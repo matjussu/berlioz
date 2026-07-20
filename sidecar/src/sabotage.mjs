@@ -40,6 +40,9 @@ export const SABOTAGES = {
   "ritual-meuble": "un rituel sans contenu fabrique des sections de remplissage",
   "ritual-advance-anyway": "le marqueur avance meme si la diffusion a echoue",
   "ritual-melange": "les bilans d'agents sont fondus dans la section factuelle",
+  "replay-auto-by-default": "la relance automatique s'obtient par omission",
+  "replay-ignore-context": "le changement de contexte est ignore avant rejeu",
+  "repair-retry-everything": "meme les pannes non reparables sont retentees",
 };
 
 /**

@@ -197,6 +197,27 @@ const CASES = [
     breaks: "le salon est route vers un agent devine",
   },
   {
+    id: "REPLAY-AUTO",
+    guarantee: "la relance automatique se demande, elle ne s'obtient pas par omission",
+    script: "test-relance-reparation.mjs",
+    sabotage: "replay-auto-by-default",
+    breaks: "l'automatisme devient le defaut",
+  },
+  {
+    id: "REPLAY-CTX",
+    guarantee: "une action dont le contexte a change n'est pas rejouee",
+    script: "test-relance-reparation.mjs",
+    sabotage: "replay-ignore-context",
+    breaks: "le changement de contexte est ignore",
+  },
+  {
+    id: "REPAIR-HUMAIN",
+    guarantee: "ce qui releve d'une decision humaine est signale, pas retente",
+    script: "test-relance-reparation.mjs",
+    sabotage: "repair-retry-everything",
+    breaks: "les pannes non reparables sont retentees en boucle",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",
