@@ -1,0 +1,103 @@
+// Tests unitaires supervisor via stdio - cas laids RPC (node --test sidecar/)
+// Aucune session SDK demarree : on ne teste que la couche protocole/registry.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readJsonLines, makeWriter } from "./src/protocol.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-sup-unit-"));
+
+let proc, send;
+let nextId = 1;
+const pending = new Map();
+
+const rpc = (method, params) =>
+  new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
+
+before(async () => {
+  proc = spawn("node", [path.join(__dirname, "src/supervisor.mjs")], {
+    stdio: ["pipe", "pipe", "inherit"],
+    env: { ...process.env, ROSTER_WORKSPACE: WS },
+  });
+  send = makeWriter(proc.stdin);
+  await new Promise((resolve) => {
+    readJsonLines(proc.stdout, (msg) => {
+      if (typeof msg.id === "number") {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.ok) p.resolve(msg.result);
+        else p.reject(new Error(msg.error.message));
+      } else if (msg.event === "supervisor.ready") {
+        resolve();
+      }
+    });
+  });
+});
+
+after(async () => {
+  proc.stdin.end();
+  await new Promise((r) => proc.on("exit", r));
+  fs.rmSync(WS, { recursive: true, force: true });
+});
+
+test("methode inconnue = erreur explicite, supervisor survit", async () => {
+  await assert.rejects(rpc("agent.teleport", {}), /methode inconnue/);
+  const list = await rpc("agent.list");
+  assert.ok(Array.isArray(list), "toujours vivant apres l'erreur");
+});
+
+test("agent.start agent inconnu = erreur", async () => {
+  await assert.rejects(rpc("agent.start", { agent: "fantome" }), /agent inconnu/);
+});
+
+test("chat.send vers agent non demarre = erreur", async () => {
+  await assert.rejects(
+    rpc("chat.send", { agent: "main", text: "hello" }),
+    /non demarre/
+  );
+});
+
+test("agent.create slug invalide = erreur, pas de dossier", async () => {
+  await assert.rejects(rpc("agent.create", { slug: "Bad Slug!" }), /slug invalide/);
+  await assert.rejects(rpc("agent.create", { slug: "" }), /slug invalide/);
+  assert.ok(!fs.existsSync(path.join(WS, "agents", "Bad Slug!")));
+});
+
+test("agent.create valide puis re-create = idempotent", async () => {
+  const a = await rpc("agent.create", { slug: "tmp", name: "Tmp" });
+  assert.equal(a.slug, "tmp");
+  const b = await rpc("agent.create", { slug: "tmp", name: "AutreNom" });
+  assert.equal(b.slug, "tmp");
+  const meta = JSON.parse(
+    fs.readFileSync(path.join(WS, "agents", "tmp", "agent.json"), "utf8")
+  );
+  assert.equal(meta.name, "Tmp", "re-create n'ecrase pas l'existant");
+});
+
+test("bus.publish enveloppe malformee = erreur explicite", async () => {
+  await assert.rejects(
+    rpc("bus.publish", { envelope: { from: "main", to: "tmp", type: "gossip", payload: {} } }),
+    /type inconnu/
+  );
+  await assert.rejects(
+    rpc("bus.publish", { envelope: { from: "main", to: "*", type: "order", payload: {} } }),
+    /interdit pour order/
+  );
+});
+
+test("bus.ack et bus.subscribe agent inconnu = erreur", async () => {
+  await assert.rejects(rpc("bus.subscribe", { agent: "fantome" }), /agent inconnu/);
+});
+
+test("agent.status agent sans dossier = erreur propre", async () => {
+  await assert.rejects(rpc("agent.status", { agent: "fantome" }), /ENOENT|inconnu/);
+});

@@ -21,18 +21,37 @@ Tauri 2 (Rust)  --spawn-->  sidecar Node "agent-host" (supervisor)
 
 ## Lancer
 
-Prerequis : Node 22+, pnpm, Claude Code CLI authentifie, toolchain Rust +
-libs Tauri Linux (webkit2gtk 4.1, gtk3, libayatana-appindicator, librsvg).
+Prerequis : Node 22+, pnpm, Claude Code CLI authentifie. Pour l'app native :
+toolchain Rust + libs Tauri Linux (webkit2gtk 4.1, gtk3,
+libayatana-appindicator, librsvg).
 
 ```bash
-pnpm install
-pnpm tauri dev          # app complete
+pnpm install && cd sidecar && pnpm install && cd ..
+pnpm tauri dev          # app native complete
+```
+
+Mode NAVIGATEUR (sans Rust, dev quotidien) : deux terminaux.
+
+```bash
+pnpm bridge             # pont WebSocket :8790 -> supervisor
+pnpm dev                # puis ouvrir http://localhost:1420
 ```
 
 Sidecar seul (sans fenetre, debug) :
 
 ```bash
 node sidecar/test-drive.mjs "ta question"
+```
+
+## Tester
+
+```bash
+pnpm test:unit          # unitaires bus + supervisor (cas laids), 21 tests
+pnpm test:bus           # vecteurs CONTRACT V1-V4 (redelivery post-restart reel)
+pnpm test:multi         # 2 agents en parallele (2 sessions SDK, personas)
+pnpm test:crash         # SIGKILL d'un agent : isolation, statut UI, resume
+pnpm verify:ui          # verify-kit : chat reel en navigateur + console
+bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 ```
 
 ## Reperes code

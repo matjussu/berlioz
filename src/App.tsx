@@ -96,6 +96,15 @@ export default function App() {
   }, [input, agent]);
 
   const busy = agent?.status === "working";
+  const stopped = agent?.status === "stopped" || agent?.status === "error";
+
+  const restart = useCallback(() => {
+    setFatal(null);
+    agentHost
+      .request<AgentStatus>("agent.start", { agent: "main" })
+      .then(setAgent)
+      .catch((e) => setFatal(String(e.message ?? e)));
+  }, []);
 
   return (
     <div className="flex h-screen bg-background text-foreground">
@@ -131,6 +140,11 @@ export default function App() {
           <span className="text-sm font-medium">Agent Main</span>
           {busy && (
             <span className="text-xs text-muted-foreground">repond...</span>
+          )}
+          {stopped && (
+            <Button size="sm" variant="outline" onClick={restart}>
+              Relancer
+            </Button>
           )}
         </header>
 

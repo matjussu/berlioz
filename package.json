@@ -9,8 +9,10 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "bridge": "node sidecar/src/dev-bridge.mjs",
+    "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs",
     "test:bus": "node sidecar/test-bus.mjs",
     "test:multi": "node sidecar/test-multi.mjs",
+    "test:crash": "node sidecar/test-crash.mjs",
     "verify:ui": "node verify/roster-ui.verif.mjs"
   },
   "dependencies": {

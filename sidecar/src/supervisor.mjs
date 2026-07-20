@@ -145,6 +145,8 @@ function startAgent(slug) {
   child.on("exit", (code) => {
     entry.status = "stopped";
     write({ event: "agent.exit", params: { agent: slug, code } });
+    // l'UI suit le statut via agent.status : refleter le crash/arret aussi la
+    write({ event: "agent.status", params: agentStatus(slug) });
   });
 
   child.send({
