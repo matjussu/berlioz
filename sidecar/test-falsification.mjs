@@ -23,10 +23,22 @@ import { SABOTAGES } from "./src/sabotage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Chaque cas tourne dans son PROPRE GROUPE DE PROCESS (detached), et le
+ * groupe entier est tue a la fin.
+ *
+ * Pourquoi (20/07) : un cas a echoue dans la suite et passe 4 fois de
+ * suite en isolation. Cause non reproduite, mais un mecanisme plausible
+ * est qu'un run SABOTE - qui echoue par construction, souvent au milieu -
+ * laisse derriere lui des supervisors ou des sessions encore vivants qui
+ * perturbent le cas suivant. Isoler les groupes supprime cette classe
+ * d'interference, qu'elle ait ete la cause ou non.
+ */
 function run(script, sabotage) {
   return new Promise((resolve) => {
     const proc = spawn("node", [path.join(__dirname, script)], {
       stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
       env: {
         ...process.env,
         ...(sabotage ? { ROSTER_SABOTAGE: sabotage } : {}),
@@ -36,13 +48,22 @@ function run(script, sabotage) {
     let out = "";
     proc.stdout.on("data", (d) => (out += d));
     proc.stderr.on("data", (d) => (out += d));
+    const killGroup = () => {
+      try {
+        process.kill(-proc.pid, "SIGKILL"); // le GROUPE, pas juste le chef
+      } catch {
+        /* deja mort */
+      }
+    };
     const timer = setTimeout(() => {
-      proc.kill("SIGKILL");
+      killGroup();
       resolve({ code: 124, out: out + "\n[TIMEOUT]" });
     }, 480_000);
     proc.on("exit", (code) => {
       clearTimeout(timer);
-      resolve({ code: code ?? 1, out });
+      killGroup(); // ne laisse aucun descendant au cas suivant
+      // court repit : laisse les ports et les locks se liberer
+      setTimeout(() => resolve({ code: code ?? 1, out }), 800);
     });
   });
 }
@@ -246,12 +267,19 @@ for (const c of CASES) {
   // 1. run normal : la garantie doit PASSER
   const normal = await run(c.script, null);
   if (normal.code !== 0) {
+    // On IMPRIME la fin de sortie : sans elle, un "CASSE" oblige a
+    // rejouer a la main pour savoir pourquoi, et invite a supposer
+    // (regression ? timeout ? quota ?). Un rapport qui ne dit pas
+    // POURQUOI oblige son lecteur a deviner.
+    const tail = normal.out.split("\n").filter(Boolean).slice(-6).join("\n      ");
     results.push({
       ...c,
       verdict: "CASSE",
       detail: `le test echoue deja sans sabotage (code ${normal.code})`,
+      tail,
     });
-    console.log(`  CASSE : echoue deja sans sabotage\n`);
+    console.log(`  CASSE : echoue deja sans sabotage (code ${normal.code})`);
+    console.log(`      ${tail}\n`);
     continue;
   }
 
@@ -294,7 +322,10 @@ if (nonFalsifiable.length) {
 }
 if (casses.length) {
   console.log("\nTests en echec hors sabotage :");
-  for (const r of casses) console.log(`  - [${r.id}] ${r.detail}`);
+  for (const r of casses) {
+    console.log(`  - [${r.id}] ${r.detail}`);
+    if (r.tail) console.log(`      ${r.tail}`);
+  }
 }
 
 console.log("");
