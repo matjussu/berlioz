@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.json">
+<link rel="stylesheet" href="/style.css">
+<title>Roster</title>
+
+<h1>Roster</h1>
+<div id="etat" class="etat">Chargement...</div>
+<div id="contenu"></div>
+
+<script type="module">
+// COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
+// definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
+const $ = (id) => document.getElementById(id);
+const jeton = localStorage.getItem("roster_jeton");
+
+const MESSAGES = {
+  "poste-eteint": "Agents hors ligne : le poste est eteint ou injoignable.",
+  "roster-arrete": "Roster est arrete, mais le poste repond.",
+  "en-marche": "En marche",
+  inconnu: "Etat indeterminable",
+};
+
+async function rafraichir() {
+  const etat = await fetch("/api/etat").then((r) => r.json()).catch(() => ({ etat: "poste-eteint" }));
+  const el = $("etat");
+  el.className = `etat etat--${etat.etat}`;
+  el.textContent = etat.message ?? MESSAGES[etat.etat] ?? etat.etat;
+
+  // Les 3 etats ne donnent pas les memes possibilites : seul "roster-arrete"
+  // permet une action a distance.
+  if (etat.peut_relancer) {
+    const b = document.createElement("button");
+    b.textContent = "Relancer Roster";
+    b.onclick = () => alert("Relance via la page de la sentinelle.");
+    el.appendChild(b);
+  }
+  if (etat.etat !== "en-marche") {
+    $("contenu").innerHTML = `<p class="attenue">Les donnees ne sont pas consultables tant que Roster ne tourne pas.</p>`;
+    return;
+  }
+  if (!jeton) {
+    $("contenu").innerHTML = `<p class="attenue">Cet appareil n'est pas appaire. Saisis le code affiche sur le poste.</p>`;
+    return;
+  }
+  const h = { "x-roster-appareil": jeton };
+  const projets = await fetch("/api/projets", { headers: h }).then((r) => r.json());
+  $("contenu").innerHTML =
+    `<h2>Projets</h2>` +
+    projets.map((p) => `<div class="carte">${p.name}</div>`).join("");
+}
+rafraichir();
+setInterval(rafraichir, 15000);
+</script>

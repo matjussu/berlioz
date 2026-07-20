@@ -1,0 +1,172 @@
+// Serveur de la vue mobile. CONSULTATION SEULE.
+//
+// AUCUNE ROUTE D'ECRITURE N'EXISTE. Ce n'est pas un drapeau desactive :
+// la table de routes ne contient que des lectures, et aucune methode autre
+// que GET n'est cablee. Meme durcissement que la suppression du jardinage
+// et que l'execution arbitraire de la sentinelle - on ne peut pas mal
+// utiliser ce qui n'existe pas.
+//
+// PLOMBERIE, PAS HABILLAGE : ce fichier ne contient AUCUNE couleur, aucune
+// dimension, aucune police. La presentation vit dans un seul fichier de
+// style, remplacable sans toucher a la logique - le design de Matteo doit
+// pouvoir tout refaire sans se battre contre ce code.
+//
+// N'ECOUTE PAS PAR DEFAUT : le serveur doit etre active explicitement.
+
+import http from "node:http";
+import { appareilAutorise, ouvrirAppairage, appairer } from "./pairing.mjs";
+import { sabotaged } from "../sabotage.mjs";
+
+/**
+ * ROUTES : lecture uniquement. Ajouter une ecriture ici serait un choix
+ * visible en revue, pas un effet de bord.
+ */
+export const ROUTES_LECTURE = [
+  "/api/projets",
+  "/api/projet",
+  "/api/attente",
+  "/api/agents",
+  "/api/etat",
+];
+
+/** Methodes acceptees. POST n'existe QUE pour l'appairage initial. */
+export const METHODES_LECTURE = sabotaged("mobile-open-writes")
+  ? ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] // sabotage : ouvre l'ecriture
+  : ["GET", "HEAD"];
+
+/**
+ * TROIS etats, pas deux - la distinction change ce que Matteo peut FAIRE
+ * depuis son telephone, pas seulement ce qu'il lit :
+ *   poste-eteint     : meme la sentinelle ne repond pas. Rien a faire a
+ *                      distance, il faut allumer le poste.
+ *   roster-arrete    : la sentinelle repond, Roster non. Un bouton
+ *                      "relancer" a du sens ici, et seulement ici.
+ *   en-marche        : tout tourne.
+ */
+export async function etatSysteme({ sentinelleUrl, fetchFn = fetch, timeoutMs = 2500 }) {
+  if (!sentinelleUrl) {
+    return {
+      etat: "inconnu",
+      message: "Aucune sentinelle configuree : impossible de savoir si le poste repond.",
+      peut_relancer: false,
+    };
+  }
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+    const res = await fetchFn(sentinelleUrl, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) throw new Error(`sentinelle ${res.status}`);
+    const s = await res.json();
+    if (s.roster === "en-marche") {
+      return { etat: "en-marche", depuis: s.depuis ?? null, peut_relancer: false };
+    }
+    return {
+      etat: "roster-arrete",
+      message: "Roster est arrete, mais le poste repond. Tu peux le relancer.",
+      peut_relancer: true,
+      abandonne: Boolean(s.abandonne),
+      dernier_arret: s.dernier_arret ?? null,
+    };
+  } catch {
+    // La sentinelle ne repond pas : le poste est eteint ou injoignable.
+    // On le DIT - jamais un ecran vide ni un chargement infini.
+    return {
+      etat: "poste-eteint",
+      message:
+        "Agents hors ligne : le poste est eteint ou injoignable. " +
+        "Rien ne peut etre relance a distance tant qu'il ne repond pas.",
+      peut_relancer: false,
+    };
+  }
+}
+
+/**
+ * Construit le serveur. `deps` fournit les lectures : aucune n'ecrit.
+ * @param {object} deps {workspaceDir, listerProjets, digest, etatAgents, sentinelleUrl}
+ */
+export function creerServeurMobile(deps) {
+  const {
+    workspaceDir,
+    listerProjets,
+    digest,
+    etatAgents,
+    sentinelleUrl = null,
+    fetchFn,
+  } = deps;
+
+  const json = (res, code, body) => {
+    res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify(body));
+  };
+
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+
+    // ---- appairage : seul POST accepte, et il n'ecrit QUE la liste
+    // d'appareils autorises. Il ne touche a aucune donnee de travail.
+    if (url.pathname === "/api/appairage" && req.method === "POST") {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      return req.on("end", () => {
+        let p = {};
+        try {
+          p = JSON.parse(body || "{}");
+        } catch {
+          /* corps invalide */
+        }
+        const r = appairer(workspaceDir, { code: p.code, appareil: { nom: p.nom } });
+        return json(res, r.ok ? 200 : 403, r);
+      });
+    }
+
+    // ---- toute autre methode que GET/HEAD est refusee AVANT tout routage
+    if (!METHODES_LECTURE.includes(req.method)) {
+      return json(res, 405, {
+        erreur: `methode ${req.method} refusee`,
+        note:
+          "la vue mobile est en CONSULTATION SEULE : aucune route d'ecriture " +
+          "n'existe. Editer se fait depuis le bureau.",
+        methodes: METHODES_LECTURE,
+      });
+    }
+
+    // ---- l'etat systeme est le SEUL point lisible sans appairage :
+    // sans lui, un telephone non appaire ne pourrait pas distinguer
+    // "poste eteint" de "pas encore appaire".
+    if (url.pathname === "/api/etat") {
+      return json(res, 200, await etatSysteme({ sentinelleUrl, fetchFn }));
+    }
+
+    // ---- AUCUNE DONNEE sans appairage, meme sur le reseau local :
+    // le WiFi n'est pas une frontiere de confiance.
+    const jeton = req.headers["x-roster-appareil"] ?? url.searchParams.get("j");
+    const appareil = appareilAutorise(workspaceDir, jeton);
+    if (!appareil) {
+      return json(res, 401, {
+        erreur: "appareil non appaire",
+        note: "saisir le code affiche sur le poste pour autoriser cet appareil",
+      });
+    }
+
+    if (!ROUTES_LECTURE.includes(url.pathname)) {
+      return json(res, 404, { erreur: "route inconnue", routes: ROUTES_LECTURE });
+    }
+
+    if (url.pathname === "/api/projets") return json(res, 200, listerProjets());
+    if (url.pathname === "/api/projet") {
+      const slug = url.searchParams.get("slug");
+      if (!slug) return json(res, 400, { erreur: "slug requis" });
+      return json(res, 200, digest(slug));
+    }
+    if (url.pathname === "/api/attente") {
+      // "ce qui t'attend", tous projets confondus
+      const tout = listerProjets().flatMap((p) => (digest(p.slug).blockers ?? []));
+      return json(res, 200, { blockers: tout });
+    }
+    if (url.pathname === "/api/agents") return json(res, 200, etatAgents());
+    return json(res, 404, { erreur: "route inconnue" });
+  });
+}
+
+export { ouvrirAppairage };

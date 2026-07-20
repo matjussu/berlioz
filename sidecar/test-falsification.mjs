@@ -225,6 +225,13 @@ const CASES = [
     breaks: "le diagnostic archive au lieu de proposer",
   },
   {
+    id: "MOB-LECTURE",
+    guarantee: "la vue mobile n'a aucune route d'ecriture",
+    script: "test-mobile.mjs",
+    sabotage: "mobile-open-writes",
+    breaks: "les methodes d'ecriture sont acceptees",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",

@@ -1,0 +1,38 @@
+/* PRESENTATION - fichier UNIQUE et remplacable.
+   Le design de Matteo arrive ce soir : tout l'habillage vit ici, aucune
+   regle de style n'est enfouie dans la logique. Remplacer ce fichier doit
+   suffire a refaire l'apparence, sans toucher au comportement.
+   Structure sobre et neutre, aucune direction esthetique choisie. */
+
+:root {
+  --fond: #111;
+  --texte: #eee;
+  --attenue: #999;
+  --surface: #1c1c1c;
+  --ok: #7ee2a8;
+  --alerte: #ff9c9c;
+  --espace: 16px;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: var(--espace);
+  background: var(--fond);
+  color: var(--texte);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+h1 { font-size: 18px; margin: 0 0 var(--espace); }
+h2 { font-size: 15px; margin: calc(var(--espace) * 1.5) 0 8px; color: var(--attenue); }
+
+/* etats : les 3 classes correspondent aux 3 etats systeme */
+.etat { padding: 12px; border-radius: 8px; background: var(--surface); }
+.etat--en-marche { color: var(--ok); }
+.etat--roster-arrete { color: var(--alerte); }
+.etat--poste-eteint { color: var(--attenue); }
+
+.carte { background: var(--surface); border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+.liste { list-style: none; padding: 0; margin: 0; }
+.liste li { padding: 8px 0; border-bottom: 1px solid #2a2a2a; }
+.attenue { color: var(--attenue); font-size: 14px; }
+button { font: inherit; padding: 14px 18px; border: 0; border-radius: 8px; background: #2a2a2a; color: var(--texte); width: 100%; }

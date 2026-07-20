@@ -44,6 +44,7 @@ export const SABOTAGES = {
   "replay-ignore-context": "le changement de contexte est ignore avant rejeu",
   "repair-retry-everything": "meme les pannes non reparables sont retentees",
   "memory-diagnose-acts": "le diagnostic archive les notes froides au lieu de proposer",
+  "mobile-open-writes": "la vue mobile accepte les methodes d'ecriture",
 };
 
 /**
