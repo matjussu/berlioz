@@ -1,0 +1,73 @@
+# Ce qui n'est PAS verifie
+
+Registre unique des affirmations que le projet n'a pas mesurees. Il existe
+parce que la journee du 20/07 a montre qu'une chose non verifiee se
+transforme silencieusement en acquis : elle est ecrite une fois dans un
+rapport, relue plus tard sans sa reserve, et devient une certitude que
+personne n'a jamais etablie.
+
+Regle : toute garantie livree qui repose sur autre chose qu'une mesure
+figure ICI, avec ce qui la fonde et ce qu'il faudrait pour la trancher.
+Une ligne ne disparait que lorsqu'elle est mesuree - jamais parce qu'on a
+fini par y croire.
+
+Format : ce qui est affirme | ce qui le fonde | ce qu'il faut pour trancher.
+
+---
+
+## 1. Rattrapage Discord apres invalidation de gateway
+
+**Affirme** : le Resume rejoue les evenements manques ; une Invalid Session
+les perd ; `GET /channels/{id}/messages?after={id}` permet de combler le
+trou, pagine par 100, sans limite de retention.
+
+**Fonde par** : la DOCUMENTATION officielle Discord (gateway + resource
+message), lue le 20/07. Aucun appel reel n'a jamais ete fait - le code n'a
+jamais parle a un serveur Discord.
+
+**Pourquoi c'est une dette et pas un detail** : le 20/07 au matin, la
+documentation du SDK decrivait un `canUseTool` qui n'etait jamais invoque.
+Une doc decrit une intention ; seul le code la tient ou non. Cette
+garantie est donc de meme nature que celle qui nous a coute une matinee.
+
+**Pour trancher** : un bot Discord de test, un serveur avec deux salons,
+et le scenario : couper la connexion, poster pendant le trou, forcer une
+invalidation de session, verifier que le rattrapage REST recupere bien les
+messages ET mesurer ce qu'il ne recupere pas (reactions, editions).
+
+**En attendant** : ne presenter ce rattrapage comme verifie ni dans l'UI,
+ni dans un rapport, ni dans une spec. Formulation a employer : "annonce par
+la doc, non mesure".
+
+---
+
+## 2. Commandes natives `/model` et `/goal`
+
+**Statut** : MESUREES le 20/07 apres levee de la consigne quota. Verdict
+NATIF-API pour les deux. **Cette ligne est resolue** et reste ici comme
+trace de la methode : elles etaient marquees "listees, non testees" et
+n'ont PAS ete comptees comme acquises tant qu'elles ne l'etaient pas.
+
+---
+
+## 3. Cas GATE instable dans la suite de falsification
+
+**Affirme** : rien. C'est l'inverse - un echec non explique.
+
+**Constate** : le test du centre d'approbation echoue parfois DANS la suite
+(code 1, pas un timeout) et passe 4 fois de suite en isolation.
+
+**Fonde par** : rien. La cause n'est pas identifiee. Une classe de cause a
+ete supprimee (isolation par groupe de process) sans preuve que c'etait LA
+cause.
+
+**Pour trancher** : le prochain run complet, avec la sortie du test casse
+que le harnais imprime desormais.
+
+---
+
+## Comment utiliser ce fichier
+
+Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
+rapport ou l'UI : chercher le sujet ici. S'il y figure, employer la
+formulation de sa ligne plutot que l'affirmation.

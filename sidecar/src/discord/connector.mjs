@@ -11,10 +11,22 @@
 // L'id d'enveloppe etant deterministe, un rattrapage qui recouvre est sans
 // consequence - les doublons sont reconnus.
 //
-// Portee HONNETE de la garantie (a dire dans l'UI, pas a masquer) :
-// le rattrapage porte sur les MESSAGES et exige READ_MESSAGE_HISTORY.
-// Les evenements non-message survenus pendant le trou (reactions,
-// editions) ne sont pas rattrapes.
+// STATUT DE CETTE GARANTIE : ANNONCEE PAR LA DOC, NON MESUREE.
+//
+// Le comportement decrit ci-dessus (Resume rejoue / Invalid Session perd /
+// REST rattrape) vient de la DOCUMENTATION Discord, pas d'une mesure : ce
+// code n'a jamais parle a un vrai serveur Discord. Or le 20/07 au matin, la
+// doc du SDK decrivait un `canUseTool` qui n'etait jamais invoque - une doc
+// peut decrire une intention que le code ne tient pas.
+//
+// Dette explicite (actee avec Jarvis) : a mesurer le jour ou un bot de test
+// existe. Jusque-la, ne pas presenter le rattrapage comme verifie, ni dans
+// l'UI, ni dans un rapport, ni dans une spec.
+//
+// Portee HONNETE de la garantie, quand elle sera confirmee (a dire dans
+// l'UI, pas a masquer) : le rattrapage porte sur les MESSAGES et exige
+// READ_MESSAGE_HISTORY. Les evenements non-message survenus pendant le trou
+// (reactions, editions) ne sont pas rattrapes.
 
 import fs from "node:fs";
 import path from "node:path";
