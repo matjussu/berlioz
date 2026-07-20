@@ -146,6 +146,50 @@ que la fuite qu'on repare.
 
 ---
 
+## Ecran 6f (quota epuise) : etat cable, declencheur non branche
+
+**Affirme** : rien. L'etat visuel existe (`QuotaState`), il n'est PAS declenche.
+
+**Constate** : le SDK renvoie une vraie erreur de rate-limit quand la limite
+d'usage est atteinte ("You've hit your session limit · resets ...", vue le
+20/07 dans un workflow reel). C'est un etat REEL, pas fictif. Mais le moteur
+ne capte pas encore cette erreur : `agent-child`/`supervisor` ne la
+transforment pas en evenement, et `agentHost` n'a donc aucun signal a
+transmettre a l'UI. Le composant `QuotaState` n'affiche l'heure de reprise
+que si elle est MESUREE (presente dans l'erreur du SDK) ; sinon il dit
+"limite atteinte" sans heure inventee.
+
+**Fonde par** : l'observabilite (`observability/state`) expose l'usage et le
+cout, jamais un signal "quota epuise" - c'est un choix delibere (afficher, ne
+pas decider). Aucune logique d'UI ne doit deduire un quota depuis un cout.
+
+**Pour trancher** : petit lot moteur separe - capter l'erreur de rate-limit
+dans `agent-child`, l'emettre en evenement (`agent.rate-limited` avec
+`reset_at` si l'erreur le porte), et brancher `QuotaState` dessus. Tant que ce
+lot n'est pas fait, 6f reste cable-mais-non-declenche : il ne s'affichera
+jamais sur une supposition.
+
+**En attendant** : ne pas presenter 6f comme actif dans une demo. L'etat est
+pret ; son declencheur est une vraie erreur, pas une invention.
+
+---
+
+## Ecran Fenetre Agent : couleur par defaut derivee du slug
+
+**Affirme** : la couleur d'un agent est une donnee reelle, persistee et
+editable dans `agent.json`.
+
+**Constate/nuance** : c'est vrai des qu'un agent a un champ `color`. Pour un
+agent cree AVANT ce champ (agent.json sans `color`), la couleur affichee est
+DERIVEE du slug de facon deterministe (`defaultColor`). C'est une valeur par
+defaut sensee, pas une mesure - elle sera remplacee des que l'ecran de
+configuration d'agent laissera Matteo choisir une pastille et l'ecrira dans
+`agent.json`. Rien ne ment : une couleur est de la presentation, pas un fait
+sur l'agent. Ligne gardee ici pour tracer que le defaut n'est pas un choix
+utilisateur tant que l'ecran de config n'existe pas.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

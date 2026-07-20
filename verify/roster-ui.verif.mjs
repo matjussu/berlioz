@@ -1,7 +1,14 @@
-// Verif interactions POC Roster en MODE NAVIGATEUR (vite dev + dev-bridge).
-// Scenario : app chargee -> supervisor connecte -> agent Main "pret" ->
-// aller-retour de chat reel (session Agent SDK) -> 0 erreur console.
-// Usage : node verify/roster-ui.verif.mjs  (depuis la racine du projet)
+// Verif interactions de la Fenetre Agent en MODE NAVIGATEUR (vite dev +
+// dev-bridge sur le workspace par defaut). Scenario REEL, rien de mocke cote
+// UI : app chargee -> equipe listee (agent.list) -> un agent relance (vrai
+// agent.start) -> aller-retour de chat (session Agent SDK) -> le bandeau
+// d'etat affiche un modele MESURE -> 0 erreur console cote page.
+//
+// Note : ce scenario consomme du quota (tour d'agent reel). Il n'est PAS dans
+// `test:sec` (qui reste a sec). Usage : node verify/roster-ui.verif.mjs
+//
+// Rappel dette (docs/NON-VERIFIE.md) : "0 erreur console" ici couvre la PAGE
+// (webview via CDP), pas le stdout du superviseur en fenetre native.
 
 import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
@@ -35,64 +42,75 @@ await new Promise((resolve, reject) => {
   });
 });
 
-// vite binaire direct : pnpm ne relaie pas --port de facon fiable ici, et
-// la config force strictPort (le CLI --port doit primer explicitement)
 const srv = await startPreview({
   command: "./node_modules/.bin/vite --port {port} --strictPort",
 });
 const s = await launchPage({ device: "desktop" });
 
 try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.body.innerText.includes("AgentDesk")
+    document.body.innerText.includes("Roster")
   );
-  check(true, "app chargee, supervisor connecte (workspace affiche)");
+  check(true, "app chargee (titre Roster)");
 
-  // agent Main demarre par l'app -> badge "pret"
+  // La sidebar liste l'equipe REELLE (agent.list), au moins l'agent Main.
+  await s.page.waitForFunction(() => document.body.innerText.includes("Main"), {
+    timeout: 30_000,
+  });
+  check(true, "equipe listee depuis agent.list (Main present)");
+
+  // Etat par defaut : agent arrete, saisie desactivee, pas de mensonge "pret".
+  const composerDisabledAtRest = await s.page.evaluate(
+    () => document.querySelector("main textarea")?.disabled === true
+  );
+  check(
+    composerDisabledAtRest,
+    "agent arrete = saisie desactivee (6a, pas de faux pret)"
+  );
+  await settle(s.page, { extraMs: 400 });
+  await s.page.screenshot({ path: "verify/captures/fenetre-agent-arrete.png" });
+
+  // Selectionner Main et le relancer (vrai agent.start)
+  await s.page.click("button:has-text('Main')");
+  await s.page.click("button:has-text('Relancer Main')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("pret"),
-    { timeout: 30_000 }
+    () => {
+      const t = document.querySelector("main textarea");
+      return t && !t.disabled;
+    },
+    { timeout: 45_000 }
   );
-  check(true, 'agent Main demarre (badge "pret")');
-  const sessionShown = await s.page.evaluate(() =>
-    document.body.innerText.includes("session ")
-  );
-  check(sessionShown, "session id affiche dans la sidebar (resume actif)");
+  check(true, "agent relance : process pret, saisie reactivee");
 
-  await settle(s.page);
-  await s.page.screenshot({ path: "verify/captures/browser-idle.png" });
-
-  // aller-retour de chat reel
-  await s.page.fill("textarea", 'Reponds exactement : "OK ROSTER" et rien d\'autre.');
-  await s.page.click("button:has-text('Envoyer')");
+  // Aller-retour de chat reel
+  await s.page.fill("main textarea", 'Reponds exactement : "OK ROSTER".');
+  await s.page.click("button[aria-label='Envoyer']");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("OK ROSTER"),
-    { timeout: 60_000 }
+    () => document.querySelector("main")?.innerText.includes("OK ROSTER"),
+    { timeout: 90_000 }
   );
   check(true, "reponse assistant recue en streaming (OK ROSTER)");
 
-  // fin de tour : indicateur "repond..." disparu, badge repasse "pret"
-  await s.page.waitForFunction(
-    () =>
-      !document.body.innerText.includes("repond...") &&
-      document.body.innerText.includes("pret"),
-    { timeout: 15_000 }
-  );
-  // le bouton se reactive des qu'un texte est saisi (il est disabled input vide)
-  await s.page.fill("textarea", "test");
-  await s.page.waitForFunction(
-    () => !document.querySelector("main button")?.disabled,
-    { timeout: 5_000 }
-  );
-  await s.page.fill("textarea", "");
-  check(true, 'fin de tour propre (badge "pret", bouton reactive sur saisie)');
+  // REGLE ROUGE : un contexte/modele affiche DOIT etre mesure. Apres un vrai
+  // tour, le modele du bandeau n'est plus "—" (il vient de system/init du SDK).
+  const modelMeasured = await s.page.evaluate(() => {
+    const bar = [...document.querySelectorAll("div")].find((d) =>
+      d.innerText.startsWith("Contexte")
+    );
+    if (!bar) return false;
+    const m = bar.innerText.match(/Modèle\s*\n?\s*(.+)$/);
+    const val = (m?.[1] ?? "").trim();
+    return val.length > 0 && val !== "—";
+  });
+  check(modelMeasured, "bandeau d'etat : modele MESURE apres le tour (pas '—')");
 
-  await settle(s.page);
-  await s.page.screenshot({ path: "verify/captures/browser-chat.png" });
+  await settle(s.page, { extraMs: 600 });
+  await s.page.screenshot({ path: "verify/captures/fenetre-agent-actif.png" });
 
   check(
     s.consoleErrors.length === 0,
-    `0 erreur console (${s.consoleErrors.length} constatee(s))`
+    `0 erreur console page (${s.consoleErrors.length} constatee(s))`
   );
   if (s.consoleErrors.length) console.error(s.consoleErrors);
 } finally {

@@ -308,7 +308,7 @@ function ensureWorkspace() {
   });
 }
 
-function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
+function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }) {
   const dir = path.join(WORKSPACE, "agents", slug);
   fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
   fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
@@ -319,7 +319,17 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
     fs.writeFileSync(
       agentFile,
       JSON.stringify(
-        { slug, name, description, allowed_tools, last_session_id: null, created: new Date().toISOString() },
+        {
+          slug,
+          name,
+          description,
+          // Couleur d'identification editable, persistee des la creation.
+          // Defaut deterministe si l'appelant n'en fournit pas.
+          color: color ?? defaultColor(slug),
+          allowed_tools,
+          last_session_id: null,
+          created: new Date().toISOString(),
+        },
         null,
         2
       ) + "\n"
@@ -342,11 +352,32 @@ function writeAgentJson(slug, data) {
 
 // ---------- agents ----------
 
+// Couleur d'identification par defaut, DETERMINISTE du slug. Sert uniquement
+// de valeur initiale : agent.json porte un champ `color` editable (ecran de
+// configuration). Une couleur presente dans agent.json l'emporte toujours.
+// Palette calee sur le design (teal/bleu/rose/vert... du canvas Roster).
+const AGENT_PALETTE = [
+  "#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a",
+  "#6fb2e8", "#d98b6a", "#b98be0", "#e0c56a",
+];
+export function defaultColor(slug) {
+  let h = 0;
+  for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+  return AGENT_PALETTE[h % AGENT_PALETTE.length];
+}
+
 function agentStatus(slug) {
   const entry = registry.get(slug);
   const meta = readAgentJson(slug);
   return {
     slug,
+    // Metadonnees d'affichage portees PAR l'evenement de statut : l'UI ne
+    // connait jamais un statut sans savoir de quel agent il s'agit (nom,
+    // role, couleur), donc aucune fenetre ou la sidebar afficherait un
+    // statut sans identite. Champs additifs, retro-compatibles.
+    name: meta.name ?? slug,
+    description: meta.description ?? null,
+    color: meta.color ?? defaultColor(slug),
     status: entry?.status ?? "stopped",
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta.last_session_id,
@@ -771,12 +802,13 @@ function startConnector(name) {
 // ---------- boucle stdio ----------
 
 const METHODS = {
-  "agent.create": ({ slug, name, description, allowed_tools, claude_md }) => {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
     ensureAgent(slug, {
       name: name ?? slug,
       description: description ?? "",
+      color,
       allowed_tools: allowed_tools ?? ["Read", "Glob", "Grep"],
       claudeMd:
         claude_md ??

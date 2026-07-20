@@ -1,0 +1,184 @@
+// Colonne laterale : equipe d'agents + projets. Chaque ligne reflete l'etat
+// REEL de l'agent (statut, approbation en attente, canal coupe). Rien de fige :
+// tout vient du store useRoster, lui-meme aliment par les evenements moteur.
+
+import type { CSSProperties } from "react";
+import type { AgentStatus } from "@/lib/agentHost";
+import type { ChannelView } from "@/hooks/useRoster";
+
+interface SidebarProps {
+  order: string[];
+  agents: Record<string, AgentStatus>;
+  selected: string | null;
+  approvals: Record<string, number>;
+  channels: Record<string, ChannelView>;
+  projects: { slug: string; name: string }[];
+  onSelect: (slug: string) => void;
+}
+
+function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
+  return Object.values(channels).some((c) => c.agent === slug && c.down);
+}
+
+function AgentRow({
+  agent,
+  selected,
+  approvalCount,
+  channelDown,
+  onSelect,
+}: {
+  agent: AgentStatus;
+  selected: boolean;
+  approvalCount: number;
+  channelDown: boolean;
+  onSelect: () => void;
+}) {
+  const stopped = agent.status === "stopped";
+  const working = agent.status === "working";
+  const starting = agent.status === "starting";
+  const errored = agent.status === "error";
+
+  // Sous-ligne : la priorite dit ce qui compte le plus a montrer.
+  let sub = agent.description ?? "";
+  let subTone = "text-rk-faint";
+  if (approvalCount > 0) {
+    sub = "Attend votre accord";
+    subTone = "text-rk-accent";
+  } else if (channelDown) {
+    sub = "Canal déconnecté";
+    subTone = "text-rk-accent";
+  } else if (errored) {
+    sub = "Erreur";
+    subTone = "text-rk-accent";
+  } else if (stopped) {
+    sub = "Arrêté";
+    subTone = "text-rk-ghost";
+  } else if (starting) {
+    sub = "Démarrage…";
+    subTone = "text-rk-accent";
+  } else if (!sub) {
+    sub = agent.status === "working" ? "En cours" : "Prêt";
+    subTone = "text-rk-faint";
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      style={{ "--agent": agent.color } as CSSProperties}
+      className={[
+        "group relative flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors duration-150",
+        selected ? "bg-rk-sel" : "hover:bg-white/[0.03]",
+      ].join(" ")}
+    >
+      {selected && (
+        <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-[var(--agent)]" />
+      )}
+      {/* Pastille : anneau si arrete, pleine sinon. */}
+      <span
+        className={[
+          "size-2 flex-none rounded-full box-border",
+          stopped
+            ? "border-[1.5px] border-[var(--agent)] bg-transparent"
+            : "bg-[var(--agent)]",
+        ].join(" ")}
+      />
+      <span className="min-w-0 flex-1">
+        <span
+          className={[
+            "block truncate text-[13px] leading-tight",
+            selected || approvalCount > 0
+              ? "font-semibold text-rk-bright"
+              : stopped
+                ? "font-medium text-rk-dim"
+                : "font-medium text-rk-mid",
+          ].join(" ")}
+        >
+          {agent.name}
+        </span>
+        <span className={`block truncate text-[11px] leading-tight ${subTone}`}>{sub}</span>
+      </span>
+      {/* Indicateur droit : badge approbation > alerte canal > pouls travail. */}
+      {approvalCount > 0 ? (
+        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+          {approvalCount}
+        </span>
+      ) : channelDown ? (
+        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+          !
+        </span>
+      ) : working ? (
+        <span className="rk-pulse size-1.5 flex-none rounded-full bg-rk-accent" />
+      ) : null}
+    </button>
+  );
+}
+
+export function Sidebar({
+  order,
+  agents,
+  selected,
+  approvals,
+  channels,
+  projects,
+  onSelect,
+}: SidebarProps) {
+  return (
+    <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
+      {/* Barre de fenetre : feux macOS (decoratifs, la vraie barre est Tauri). */}
+      <div className="flex h-[46px] flex-none items-center gap-2 px-4">
+        <span className="size-3 rounded-full bg-[#333]" />
+        <span className="size-3 rounded-full bg-[#333]" />
+        <span className="size-3 rounded-full bg-[#333]" />
+      </div>
+      <div className="flex items-baseline gap-2 px-4 pt-1 pb-5">
+        <span className="text-sm font-bold text-rk-bright">Roster</span>
+        <span className="text-[11px] text-rk-ghost">local</span>
+      </div>
+
+      {/* AGENTS */}
+      <div className="flex flex-col gap-0.5 px-2.5">
+        <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">AGENTS</div>
+        {order.length === 0 && (
+          <div className="px-2 py-1 text-[12px] text-rk-faint">Aucun agent</div>
+        )}
+        {order.map((slug) => {
+          const agent = agents[slug];
+          if (!agent) return null;
+          return (
+            <AgentRow
+              key={slug}
+              agent={agent}
+              selected={slug === selected}
+              approvalCount={approvals[slug] ?? 0}
+              channelDown={channelDownFor(channels, slug)}
+              onSelect={() => onSelect(slug)}
+            />
+          );
+        })}
+      </div>
+
+      {/* PROJETS */}
+      {projects.length > 0 && (
+        <div className="flex flex-col gap-0.5 px-2.5 pt-6">
+          <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">PROJETS</div>
+          {projects.map((p) => (
+            <div
+              key={p.slug}
+              className="flex items-center gap-2.5 rounded-lg px-2 py-[7px] transition-colors hover:bg-white/[0.03]"
+            >
+              <span className="size-2 flex-none rounded-[2px] border border-rk-mute" />
+              <span className="truncate text-[12.5px] text-rk-dim">{p.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Lueur d'agent en bas, comme le design (radial teinte agent). */}
+      <div className="flex-1" />
+      <div className="flex-none border-t border-rk-line-ghost px-[18px] py-[13px] text-[12.5px] text-rk-faint">
+        + Nouvel agent
+      </div>
+    </aside>
+  );
+}

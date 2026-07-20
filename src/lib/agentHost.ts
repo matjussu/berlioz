@@ -5,12 +5,54 @@ import { Command, type Child } from "@tauri-apps/plugin-shell";
 
 declare const __SIDECAR_PATH__: string;
 
+export type AgentState = "stopped" | "starting" | "idle" | "working" | "error";
+
 export interface AgentStatus {
   slug: string;
-  status: "stopped" | "starting" | "idle" | "working" | "error";
+  // Metadonnees d'affichage portees par l'evenement de statut (moteur =
+  // source unique). Presentes des le premier agent.status/agent.list.
+  name: string;
+  description: string | null;
+  color: string;
+  status: AgentState;
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+}
+
+// Vue publique de l'observabilite (sidecar publicView). Tout ici est MESURE
+// a partir des messages du SDK : rien n'est devine. Les champs nuls signifient
+// "pas encore mesure", et l'UI les affiche comme indisponibles, jamais 0.
+export interface ObservedState {
+  slug: string;
+  status: AgentState;
+  session_id: string | null;
+  model: string | null;
+  busy: boolean;
+  current_tool: { name: string; id: string; started_at: string } | null;
+  subagents: {
+    running: { id: string; name: string; started_at: string }[];
+    finished: number;
+  };
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+  };
+  context: {
+    window: number | null;
+    last_turn_tokens: number | null;
+  };
+  health: { repeated_tool: { tool: string; times: number; at: string } | null };
+}
+
+export interface ChannelStatus {
+  slug: string;
+  agent: string;
+  channel_id: string;
+  running: boolean;
+  last_heartbeat: string | null;
+  consecutive_errors: number;
 }
 
 // Sous-ensemble des messages SDK que l'UI consomme.
@@ -35,6 +77,30 @@ export type HostEvent =
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
   | { event: "agent.log"; params: { agent: string; stream: string; data: string } }
+  // Observabilite : etat mesure d'un agent (contexte, outil, sous-agents,
+  // modele, usage). Emis a chaque changement pendant un tour.
+  | {
+      event: "agent.observed";
+      params: { agent: string; changed: string[]; state: ObservedState };
+    }
+  // Centre d'approbation : une demande arrive / est tranchee / expire.
+  | { event: "approval.requested"; params: { approval_id: string; agent: string } }
+  | {
+      event: "approval.decided";
+      params: { approval_id: string; agent?: string; decision: string };
+    }
+  | { event: "approval.expired"; params: { approval_id: string; agent?: string } }
+  // Canaux (Telegram/Discord) : rupture, retablissement, battement.
+  | { event: "channel.status"; params: ChannelStatus }
+  | {
+      event: "channel.down";
+      params: { connector: string; agent?: string; reason?: string; stage?: string };
+    }
+  | { event: "channel.recovered"; params: { connector: string; agent?: string } }
+  | { event: "channel.heartbeat"; params: { connector: string; agent?: string } }
+  | { event: "channel.error"; params: { connector: string; message: string } }
+  // Tableau de bord projet : un projet a change (assets, decisions, digest).
+  | { event: "project.changed"; params: { slug: string } }
   // Le transport est tombe. INDISPENSABLE : sans cet evenement, l'interface
   // conserve le dernier statut connu et continue d'afficher "pret" avec un
   // identifiant de session alors que plus aucun agent ne tourne. Un etat qui
