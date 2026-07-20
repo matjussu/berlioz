@@ -1,0 +1,407 @@
+// SENTINELLE - superviseur externe de Roster.
+//
+// LE PIEGE QUI JUSTIFIE CE PROGRAMME : si Roster meurt, tout ce qu'il porte
+// meurt avec lui - la vue web, le lien Telegram, les agents. Rien de ce qui
+// vit DANS Roster ne peut servir a le relancer. Le sauveur ne peut pas etre
+// celui qui est tombe.
+//
+// CONSEQUENCE ASSUMEE : ce fichier n'importe RIEN de Roster. Ni le bus, ni
+// les gardes de chemins, ni le module de sabotage - meme s'ils sont bons et
+// que ce serait tentant. Une dependance partagee serait un point de
+// defaillance commun : un module casse emporterait Roster ET son sauveur.
+// Redondance volontaire plutot que factorisation.
+//
+// SA SIMPLICITE EST SA FIABILITE. Pas de logs applicatifs, pas de
+// metriques, pas de configuration a chaud, pas de plugins. Toute
+// fonctionnalite ajoutee ici est une facon de le faire tomber.
+//
+// Il ne fait QUE demarrer et arreter un process. Il ne touche jamais au
+// workspace ni aux memoires.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+
+const HOME = os.homedir();
+const DIR = process.env.SENTINEL_DIR || path.join(HOME, ".roster-sentinelle");
+const ETAT = path.join(DIR, "etat.json");
+const INTENTION = path.join(DIR, "arret-demande");
+const SECRET_FILE = path.join(DIR, "secret");
+
+// Bornes de relance. Une relance qui s'acharne masque la panne.
+export const MAX_RELANCES = Number(process.env.SENTINEL_MAX ?? 3);
+export const DELAI_BASE_MS = Number(process.env.SENTINEL_DELAY_MS ?? 3000);
+
+// LISTE BLANCHE STRICTE. Quatre actions, sans parametre libre.
+// Il n'existe AUCUNE primitive d'execution de chaine dans ce programme :
+// on ne peut pas mal utiliser ce qui n'existe pas.
+export const ACTIONS = ["etat", "demarrer", "arreter", "redemarrer"];
+
+// Commande de lancement : argv FIXE, jamais une chaine passee au shell.
+// Elle est lue une fois au demarrage et n'est pas modifiable par l'API.
+function lireConfig() {
+  const f = path.join(DIR, "config.json");
+  const defaut = {
+    argv: ["pnpm", "tauri", "dev"],
+    cwd: path.join(HOME, "projets", "roster-poc"),
+    port: 8791,
+  };
+  if (!fs.existsSync(f)) return defaut;
+  const c = JSON.parse(fs.readFileSync(f, "utf8"));
+  return {
+    argv: Array.isArray(c.argv) && c.argv.length ? c.argv : defaut.argv,
+    cwd: c.cwd ?? defaut.cwd,
+    port: Number(c.port ?? defaut.port),
+  };
+}
+
+export function lireEtat() {
+  if (!fs.existsSync(ETAT))
+    return { pid: null, demarre_le: null, dernier_arret: null, historique: [], relances: 0 };
+  return JSON.parse(fs.readFileSync(ETAT, "utf8"));
+}
+
+function ecrireEtat(e) {
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(ETAT, JSON.stringify(e, null, 2) + "\n");
+}
+
+export function vivant(pid) {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * PLANTAGE vs ARRET VOLONTAIRE - le coeur du lot.
+ *
+ * La nature d'un arret n'est PAS deduite du code de sortie : un code 0 peut
+ * suivre un crash gere, un code non nul peut suivre un arret demande. Elle
+ * repose sur une INTENTION declaree AVANT l'arret.
+ *
+ * Un fichier d'intention est pose par l'action "arreter" (et pourrait
+ * l'etre par Roster lui-meme lors d'une extinction propre). Un process qui
+ * disparait SANS cette intention est un plantage.
+ *
+ * Sans cette distinction, l'utilisateur ne pourrait plus jamais eteindre
+ * Roster : la sentinelle le relancerait aussitot.
+ */
+// Fenetre de validite d'une intention d'arret. Au-dela, elle ne vaut rien.
+// Une intention est une declaration sur un evenement IMMINENT, pas un etat
+// durable.
+export const INTENTION_VALIDITE_MS = Number(
+  process.env.SENTINEL_INTENT_TTL_MS ?? 5 * 60_000
+);
+
+/**
+ * Une intention d'arret n'est valable que si elle est PRESENTE et RECENTE.
+ *
+ * Cas de l'INTENTION PERIMEE (signale par Jarvis) : si le fichier survit a
+ * l'arret qu'il annoncait et que Roster est relance a la main puis plante,
+ * l'ancienne intention ferait passer un vrai plantage pour un arret voulu -
+ * donc aucune relance, panne silencieuse. Deux parades cumulees : elle est
+ * CONSOMMEE au demarrage, et elle expire.
+ *
+ * Meme forme de piege que le marqueur des rituels ce matin : un etat qui
+ * survit a l'evenement qu'il decrit.
+ */
+export function arretVolontaireDemande({ maintenant = Date.now() } = {}) {
+  if (!fs.existsSync(INTENTION)) return false;
+  try {
+    const { at } = JSON.parse(fs.readFileSync(INTENTION, "utf8"));
+    const age = maintenant - new Date(at).getTime();
+    if (age > INTENTION_VALIDITE_MS) return false; // perimee : ne vaut rien
+    return true;
+  } catch {
+    return false; // illisible : on ne lui fait pas confiance
+  }
+}
+
+/** Heure de demarrage de la machine, pour distinguer un reboot d'un crash. */
+export function bootTimeMs({ maintenant = Date.now(), uptimeSec = os.uptime() } = {}) {
+  return maintenant - uptimeSec * 1000;
+}
+
+export function poserIntentionArret(par = "utilisateur") {
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(
+    INTENTION,
+    JSON.stringify({ par, at: new Date().toISOString() }) + "\n"
+  );
+}
+
+export function leverIntentionArret() {
+  if (fs.existsSync(INTENTION)) fs.unlinkSync(INTENTION);
+}
+
+/**
+ * Classe un arret. Trois natures, pas deux.
+ *
+ * Cas du REDEMARRAGE MACHINE (signale par Jarvis) : le PC redemarre, Roster
+ * disparait sans intention. Le relancer est le bon comportement, mais
+ * l'appeler "plantage" ferait MENTIR l'historique - Matteo verrait des
+ * plantages qui n'ont pas eu lieu et cesserait de croire le compteur. On le
+ * classe donc a part, et il ne compte pas dans les relances consecutives.
+ */
+export function classerArret({
+  intentionPresente,
+  demarreLe = null,
+  bootMs = bootTimeMs(),
+}) {
+  if (intentionPresente) return { nature: "arret-volontaire", relancable: false };
+  // Roster avait ete demarre AVANT le dernier boot : il n'a pas plante, la
+  // machine a redemarre sous lui.
+  if (demarreLe && new Date(demarreLe).getTime() < bootMs) {
+    return { nature: "redemarrage-machine", relancable: true, compteDansRelances: false };
+  }
+  return { nature: "plantage", relancable: true, compteDansRelances: true };
+}
+
+// ---------- actions (liste blanche, aucune commande libre) ----------
+
+export function demarrer({ config = lireConfig(), spawnFn = spawn } = {}) {
+  const e = lireEtat();
+  if (vivant(e.pid)) return { deja_lance: true, pid: e.pid };
+  // CONSOMMATION de l'intention : elle a decrit un arret qui a eu lieu,
+  // elle ne doit pas survivre au demarrage suivant.
+  leverIntentionArret();
+
+  const [cmd, ...args] = config.argv;
+  // shell: false - aucune interpolation, aucune chaine passee a un shell
+  const child = spawnFn(cmd, args, {
+    cwd: config.cwd,
+    detached: true,
+    stdio: "ignore",
+    shell: false,
+  });
+  child.unref?.();
+
+  const maintenant = new Date().toISOString();
+  ecrireEtat({
+    ...e,
+    pid: child.pid ?? null,
+    demarre_le: maintenant,
+    historique: [...(e.historique ?? []), { evt: "demarrage", at: maintenant }].slice(-50),
+  });
+  return { demarre: true, pid: child.pid ?? null };
+}
+
+export function arreter({ killFn = (pid, sig) => process.kill(pid, sig) } = {}) {
+  const e = lireEtat();
+  // INTENTION posee AVANT de tuer : sinon la surveillance verrait un
+  // process disparu sans intention et le classerait en plantage.
+  poserIntentionArret("utilisateur");
+  const maintenant = new Date().toISOString();
+  if (e.pid && vivant(e.pid)) {
+    try {
+      killFn(e.pid, "SIGTERM");
+    } catch {
+      /* deja mort */
+    }
+  }
+  ecrireEtat({
+    ...e,
+    pid: null,
+    dernier_arret: { at: maintenant, nature: "arret-volontaire" },
+    relances: 0,
+    historique: [...(e.historique ?? []), { evt: "arret-volontaire", at: maintenant }].slice(-50),
+  });
+  return { arrete: true, nature: "arret-volontaire" };
+}
+
+export function redemarrer(opts = {}) {
+  arreter(opts);
+  leverIntentionArret();
+  return demarrer(opts);
+}
+
+export function etat() {
+  const e = lireEtat();
+  const enVie = vivant(e.pid);
+  return {
+    roster: enVie ? "en-marche" : "arrete",
+    pid: enVie ? e.pid : null,
+    depuis: enVie ? e.demarre_le : null,
+    dernier_arret: e.dernier_arret ?? null,
+    arret_volontaire_en_cours: arretVolontaireDemande(),
+    relances_consecutives: e.relances ?? 0,
+    abandonne: (e.relances ?? 0) >= MAX_RELANCES,
+    historique: (e.historique ?? []).slice(-10),
+  };
+}
+
+/**
+ * Un tour de surveillance. Retourne ce qui a ete fait, sans rien supposer.
+ * Appele periodiquement par la boucle, ou une fois par les tests.
+ */
+export function surveiller({
+  maintenant = Date.now(),
+  spawnFn = spawn,
+  bootMs = bootTimeMs({ maintenant }),
+} = {}) {
+  const e = lireEtat();
+  if (vivant(e.pid)) return { action: "rien", raison: "roster tourne" };
+
+  const classement = classerArret({
+    intentionPresente: arretVolontaireDemande({ maintenant }),
+    demarreLe: e.demarre_le,
+    bootMs,
+  });
+
+  // REGLE : on ne relance QUE ce qui est relancable. Un arret volontaire
+  // n'est jamais rattrape - sinon l'utilisateur ne pourrait plus eteindre.
+  if (!classement.relancable) {
+    return { action: "rien", raison: "arret volontaire", nature: classement.nature };
+  }
+
+  // Bornes strictes : arret DEFINITIF plutot que boucle infinie.
+  const relances = e.relances ?? 0;
+  // un redemarrage machine ne compte pas dans les relances consecutives :
+  // sinon un PC redemarre trois fois epuiserait le budget sans qu'aucune
+  // panne ne se soit produite.
+  const compte = classement.compteDansRelances !== false;
+  if (compte && relances >= MAX_RELANCES) {
+    return {
+      action: "abandon",
+      raison: `arret definitif apres ${relances} relances`,
+      nature: classement.nature,
+      alerte:
+        `Roster est tombe ${relances} fois de suite. La sentinelle ARRETE de le relancer : ` +
+        `s'acharner masquerait la panne. Une intervention est necessaire.`,
+    };
+  }
+
+  const at = new Date(maintenant).toISOString();
+  const nouvelEtat = {
+    ...e,
+    dernier_arret: { at, nature: classement.nature },
+    relances: compte ? relances + 1 : relances,
+    historique: [
+      ...(e.historique ?? []),
+      { evt: classement.nature, at, relance: compte ? relances + 1 : null },
+    ].slice(-50),
+  };
+  ecrireEtat(nouvelEtat);
+  const r = demarrer({ spawnFn });
+  return {
+    action: "relance",
+    tentative: relances + 1,
+    sur: MAX_RELANCES,
+    delai_prochaine_ms: DELAI_BASE_MS * Math.pow(2, relances),
+    nature: classement.nature,
+    ...r,
+  };
+}
+
+// ---------- page d'etat (servie par la sentinelle, donc vivante quand Roster est mort) ----------
+
+export function secret() {
+  fs.mkdirSync(DIR, { recursive: true });
+  if (!fs.existsSync(SECRET_FILE)) {
+    fs.writeFileSync(SECRET_FILE, crypto.randomBytes(24).toString("hex") + "\n", {
+      mode: 0o600,
+    });
+  }
+  return fs.readFileSync(SECRET_FILE, "utf8").trim();
+}
+
+/**
+ * Traite une requete. Le routeur n'accepte QUE les 4 actions de la liste
+ * blanche : tout le reste est refuse, y compris une action inconnue.
+ * Aucun parametre n'est interprete comme une commande.
+ */
+export function traiterAction(action, { fourniSecret, spawnFn, killFn } = {}) {
+  if (fourniSecret !== secret()) {
+    return { code: 401, body: { erreur: "secret invalide" } };
+  }
+  if (!ACTIONS.includes(action)) {
+    return {
+      code: 403,
+      body: {
+        erreur: `action refusee: "${action}"`,
+        autorisees: ACTIONS,
+        note:
+          "la sentinelle n'execute aucune commande arbitraire. Elle ne " +
+          "connait que ces quatre actions, sans parametre.",
+      },
+    };
+  }
+  if (action === "etat") return { code: 200, body: etat() };
+  if (action === "demarrer") return { code: 200, body: demarrer({ spawnFn }) };
+  if (action === "arreter") return { code: 200, body: arreter({ killFn }) };
+  return { code: 200, body: redemarrer({ spawnFn, killFn }) };
+}
+
+function pageHtml(e) {
+  const badge = e.roster === "en-marche" ? "EN MARCHE" : "ARRETE";
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Roster - sentinelle</title>
+<style>body{font:16px system-ui;margin:0;padding:24px;background:#111;color:#eee}
+h1{font-size:18px;margin:0 0 16px}.b{display:inline-block;padding:6px 12px;border-radius:6px;font-weight:600}
+.on{background:#16341f;color:#7ee2a8}.off{background:#3a1a1a;color:#ff9c9c}
+button{font:inherit;padding:14px 20px;margin:8px 8px 0 0;border:0;border-radius:8px;background:#2a2a2a;color:#eee}
+ul{padding-left:18px;color:#aaa;font-size:14px}</style>
+<h1>Roster</h1><p><span class="b ${e.roster === "en-marche" ? "on" : "off"}">${badge}</span></p>
+<p>${e.depuis ? `depuis ${new Date(e.depuis).toLocaleString("fr-FR")}` : "arrete"}</p>
+${e.abandonne ? `<p class="b off">relances abandonnees - intervention necessaire</p>` : ""}
+${e.arret_volontaire_en_cours ? `<p>arret volontaire : la sentinelle ne relancera pas</p>` : ""}
+<form method="post"><button name="a" value="redemarrer">Redemarrer</button>
+<button name="a" value="demarrer">Demarrer</button>
+<button name="a" value="arreter">Arreter</button></form>
+<h2 style="font-size:15px">Historique</h2><ul>${(e.historique ?? [])
+    .slice(-8)
+    .reverse()
+    .map((h) => `<li>${h.evt} - ${new Date(h.at).toLocaleString("fr-FR")}</li>`)
+    .join("")}</ul>`;
+}
+
+export function creerServeur() {
+  const s = secret();
+  return http.createServer((req, res) => {
+    const url = new URL(req.url, "http://x");
+    const fourni = url.searchParams.get("s") ?? req.headers["x-sentinelle"];
+    if (fourni !== s) {
+      res.writeHead(401, { "content-type": "text/plain" });
+      return res.end("secret requis");
+    }
+    if (req.method === "POST") {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      return req.on("end", () => {
+        const action = new URLSearchParams(body).get("a");
+        const r = traiterAction(action, { fourniSecret: s });
+        res.writeHead(r.code === 200 ? 303 : r.code, {
+          location: `/?s=${s}`,
+          "content-type": "application/json",
+        });
+        res.end(r.code === 200 ? "" : JSON.stringify(r.body));
+      });
+    }
+    if (url.pathname === "/api/etat") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify(etat()));
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(pageHtml(etat()));
+  });
+}
+
+// demarrage direct (pas en import de test)
+if (process.argv[1] && process.argv[1].endsWith("sentinel.mjs")) {
+  const cfg = lireConfig();
+  const srv = creerServeur();
+  srv.listen(cfg.port, () => {
+    console.log(`sentinelle : http://localhost:${cfg.port}/?s=${secret()}`);
+  });
+  setInterval(() => {
+    const r = surveiller();
+    if (r.action !== "rien") console.log(JSON.stringify(r));
+  }, 5000).unref?.();
+}

@@ -1,0 +1,232 @@
+// Sentinelle : vecteurs RES1-RES7. Suite A SEC.
+//
+// Aucun process reel n'est lance : spawn et kill sont injectes. Aucun
+// service systeme n'est installe - nos sessions tournent sur cette machine.
+// Usage : SENTINEL_DIR=<tmp> node test-sentinelle.mjs
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), "sentinelle-"));
+process.env.SENTINEL_DIR = DIR;
+process.env.SENTINEL_MAX = "3";
+
+const S = await import("./sentinel.mjs");
+
+let failures = 0;
+const check = (ok, label) => {
+  console.log(`${ok ? "OK  " : "FAIL"} ${label}`);
+  if (!ok) failures++;
+};
+
+// faux process : on simule des pid vivants sans rien lancer
+let pidSeq = 900000;
+const vivants = new Set();
+const fauxSpawn = () => {
+  const pid = ++pidSeq;
+  vivants.add(pid);
+  return { pid, unref() {} };
+};
+const fauxKill = (pid) => vivants.delete(pid);
+// on remplace la detection de vie par notre registre
+const vraiVivant = S.vivant;
+const patchVivant = () => {
+  // node ne permet pas de reassigner un export ; on simule en tuant le pid
+  // dans l'etat quand il n'est plus "vivant" selon notre registre.
+};
+patchVivant();
+void vraiVivant;
+
+const ecrireEtat = (e) =>
+  fs.writeFileSync(path.join(DIR, "etat.json"), JSON.stringify(e, null, 2));
+const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8"));
+
+// ---------- RES4 : liste blanche STRICTE (le plus sensible) ----------
+{
+  const s = S.secret();
+  check(S.ACTIONS.length === 4, "RES4: exactement 4 actions autorisees");
+  check(
+    !S.ACTIONS.some((a) => /exec|shell|run|cmd|eval/i.test(a)),
+    "RES4: aucune action d'execution generique"
+  );
+
+  for (const tentative of [
+    "exec",
+    "run",
+    "shell",
+    "eval",
+    "demarrer; rm -rf /",
+    "../../etc/passwd",
+    "",
+    null,
+  ]) {
+    const r = S.traiterAction(tentative, { fourniSecret: s });
+    check(r.code === 403, `RES4: action refusee -> ${JSON.stringify(tentative)}`);
+  }
+  const r = S.traiterAction("etat", { fourniSecret: "mauvais-secret" });
+  check(r.code === 401, "RES4: secret invalide refuse");
+
+  // AUCUNE primitive d'execution de chaine dans le source
+  const src = fs.readFileSync(new URL("./sentinel.mjs", import.meta.url), "utf8");
+  check(!/\bexec\(|execSync|shell:\s*true/.test(src), "RES4: pas d'exec ni de shell:true");
+  check(/shell:\s*false/.test(src), "RES4: spawn explicitement sans shell");
+}
+
+// ---------- RES5 : arret volontaire -> AUCUNE relance ----------
+{
+  ecrireEtat({ pid: 999999, demarre_le: new Date().toISOString(), historique: [], relances: 0 });
+  S.poserIntentionArret("utilisateur");
+  const r = S.surveiller({ spawnFn: fauxSpawn });
+  check(r.action === "rien", "RES5: aucune relance apres un arret volontaire");
+  check(r.raison === "arret volontaire", "RES5: la raison est explicite");
+  check(
+    S.arretVolontaireDemande() === true,
+    "RES5: l'intention est bien detectee comme valide"
+  );
+}
+
+// ---------- RES6 : INTENTION PERIMEE (cas 1 de Jarvis) ----------
+{
+  // une intention vieille de 3 jours ne doit plus valoir
+  fs.writeFileSync(
+    path.join(DIR, "arret-demande"),
+    JSON.stringify({ par: "utilisateur", at: new Date(Date.now() - 3 * 86_400_000).toISOString() })
+  );
+  check(
+    S.arretVolontaireDemande() === false,
+    "RES6: une intention vieille de 3 jours est PERIMEE, elle ne vaut rien"
+  );
+  // donc un vrai plantage est bien detecte malgre le fichier residuel
+  ecrireEtat({ pid: 999998, demarre_le: new Date().toISOString(), historique: [], relances: 0 });
+  const r = S.surveiller({ spawnFn: fauxSpawn });
+  check(
+    r.action === "relance",
+    "RES6: un plantage reel n'est PAS masque par une intention perimee"
+  );
+  check(r.nature === "plantage", "RES6: classe en plantage");
+
+  // et l'intention est CONSOMMEE au demarrage
+  S.poserIntentionArret("utilisateur");
+  check(fs.existsSync(path.join(DIR, "arret-demande")), "RES6: intention posee");
+  ecrireEtat({ pid: null, demarre_le: null, historique: [], relances: 0 });
+  S.demarrer({ spawnFn: fauxSpawn });
+  check(
+    !fs.existsSync(path.join(DIR, "arret-demande")),
+    "RES6: l'intention est CONSOMMEE au demarrage, elle ne survit pas"
+  );
+}
+
+// ---------- RES7 : REDEMARRAGE MACHINE (cas 2 de Jarvis) ----------
+{
+  const maintenant = Date.now();
+  const bootIlYA10min = maintenant - 10 * 60_000;
+  // Roster avait ete demarre AVANT le boot : ce n'est pas un plantage
+  const c = S.classerArret({
+    intentionPresente: false,
+    demarreLe: new Date(bootIlYA10min - 3600_000).toISOString(),
+    bootMs: bootIlYA10min,
+  });
+  check(c.nature === "redemarrage-machine", "RES7: classe en redemarrage machine, pas en plantage");
+  check(c.relancable === true, "RES7: on relance quand meme (bon comportement)");
+  check(
+    c.compteDansRelances === false,
+    "RES7: mais il ne compte PAS dans les relances consecutives"
+  );
+
+  // un vrai plantage APRES le boot reste un plantage
+  const c2 = S.classerArret({
+    intentionPresente: false,
+    demarreLe: new Date(bootIlYA10min + 60_000).toISOString(),
+    bootMs: bootIlYA10min,
+  });
+  check(c2.nature === "plantage", "RES7: un arret posterieur au boot reste un plantage");
+
+  // l'historique ne ment pas : le compteur n'est pas gonfle par des reboots
+  ecrireEtat({
+    pid: 999997,
+    demarre_le: new Date(bootIlYA10min - 3600_000).toISOString(),
+    historique: [],
+    relances: 0,
+  });
+  const r = S.surveiller({ maintenant, spawnFn: fauxSpawn, bootMs: bootIlYA10min });
+  check(r.nature === "redemarrage-machine", "RES7: la surveillance le classe correctement");
+  check(
+    lire().relances === 0,
+    "RES7: le compteur de relances n'est PAS incremente - l'historique ne ment pas"
+  );
+}
+
+// ---------- RES3 : bornes strictes, ARRET DEFINITIF ----------
+{
+  ecrireEtat({
+    pid: null,
+    demarre_le: new Date().toISOString(),
+    historique: [],
+    relances: 3,
+  });
+  const r = S.surveiller({ spawnFn: fauxSpawn });
+  check(r.action === "abandon", "RES3: arret definitif apres 3 relances");
+  check(/ARRETE de le relancer/.test(r.alerte), "RES3: une alerte explicite est produite");
+  check(
+    /intervention est necessaire/.test(r.alerte),
+    "RES3: l'alerte dit ce qu'il faut faire"
+  );
+  check(
+    /masquerait la panne/.test(r.alerte),
+    "RES3: la raison de l'abandon est dite - s'acharner masque la panne"
+  );
+}
+
+// ---------- RES1 : etat accessible quand Roster est mort ----------
+{
+  ecrireEtat({ pid: null, demarre_le: null, dernier_arret: null, historique: [], relances: 0 });
+  const e = S.etat();
+  check(e.roster === "arrete", "RES1: l'etat rapporte Roster arrete");
+  check(typeof e.historique === "object", "RES1: l'historique reste consultable");
+  // la page est servie par la sentinelle, donc vivante quand Roster est mort
+  const s = S.secret();
+  const r = S.traiterAction("etat", { fourniSecret: s });
+  check(r.code === 200 && r.body.roster === "arrete", "RES1: page d'etat disponible");
+}
+
+// ---------- RES2 : redemarrage depuis la page, et trace ----------
+{
+  ecrireEtat({ pid: null, demarre_le: null, historique: [], relances: 0 });
+  const s = S.secret();
+  const r = S.traiterAction("redemarrer", { fourniSecret: s, spawnFn: fauxSpawn, killFn: fauxKill });
+  check(r.code === 200, "RES2: redemarrage accepte");
+  check(r.body.demarre === true, "RES2: Roster est relance");
+  const h = lire().historique.map((x) => x.evt);
+  check(h.includes("demarrage"), "RES2: le demarrage est trace");
+  check(h.includes("arret-volontaire"), "RES2: l'arret prealable est trace");
+}
+
+// ---------- Installation : PREPAREE, jamais executee ----------
+{
+  const dirInstall = new URL("./install/", import.meta.url).pathname;
+  check(fs.existsSync(dirInstall), "INSTALL: le dossier de preparation existe");
+  const fichiers = fs.readdirSync(dirInstall);
+  check(fichiers.some((f) => f.endsWith(".md")), "INSTALL: documentation presente");
+  check(
+    fichiers.some((f) => f.includes("systemd") || f.endsWith(".service")),
+    "INSTALL: gabarit de service fourni"
+  );
+  // AUCUNE installation n'a eu lieu sur cette machine
+  const unitesSysteme = [
+    path.join(os.homedir(), ".config", "systemd", "user", "roster-sentinelle.service"),
+    "/etc/systemd/system/roster-sentinelle.service",
+  ];
+  check(
+    unitesSysteme.every((u) => !fs.existsSync(u)),
+    "INSTALL: AUCUN service installe sur cette machine (nos sessions y tournent)"
+  );
+}
+
+fs.rmSync(DIR, { recursive: true, force: true });
+console.log(
+  failures === 0
+    ? "\nSENTINELLE : RES1-RES7 + installation = PASS (a sec, aucun process reel)"
+    : `\nSENTINELLE : ${failures} echec(s)`
+);
+process.exit(failures === 0 ? 0 : 1);
