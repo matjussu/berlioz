@@ -45,6 +45,37 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 - Consommateurs idempotents sur `id`.
 - `order` sans ack sous 24h = alerte orchestrateur.
 
+## Livraison a un agent (garantie de reveil)
+
+Decision Jarvis 2026-07-20, implementee dans le cablage agent<->bus. C'est
+une garantie produit, pas un detail d'implementation : un agent Roster ne
+reste jamais assis sur un message non lu en attendant qu'un humain le
+reveille (defaut vecu avec claude-peers, ou un peer idle au prompt ignore
+ses notifications).
+
+- **Agent vivant et au repos** : l'enveloppe declenche un NOUVEAU TOUR de sa
+  session (injection comme message utilisateur). Aucune action humaine
+  requise.
+- **Agent vivant et en plein tour** : l'enveloppe est mise en file et
+  injectee a la FIN du tour en cours. Un tour actif n'est jamais interrompu.
+  La file est ordonnee (FIFO) et videe un message par tour.
+- **Agent arrete** : rien n'est injecte, l'enveloppe reste non ackee dans
+  `inbox.jsonl` et est redelivree au demarrage suivant (l'agent se reveille
+  avec ses messages en attente).
+- **Ack transport a l'INJECTION** : le curseur avance quand le message entre
+  dans la session, pas quand l'agent a fini de le traiter. Consequence
+  assumee : une panne pendant le traitement ne rejoue pas le message (la
+  session en garde la trace via son transcript). L'alternative (ack au
+  traitement) rejouerait indefiniment un message qui fait crasher l'agent.
+
+## Identite de l'emetteur (anti-usurpation)
+
+Un agent ne choisit JAMAIS son champ `from`. Il publie via un outil
+(`bus_publish`) dont la surface n'expose pas d'expediteur ; le supervisor
+construit l'enveloppe avec `from` = identite du canal IPC enfant qui a porte
+la demande. Aucun chemin de code du supervisor ne lit un `from` fourni par
+un client. Vecteur C1.
+
 ## Vecteurs de test (les deux cotes doivent les passer)
 
 - **V1 round-trip** : order main->dev (id `11111111-1111-4111-8111-111111111111`,
@@ -56,3 +87,8 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 - **V3 rejet** : order avec `to:"*"` -> refus supervisor, erreur explicite,
   aucune ecriture inbox.
 - **V4 pong** : ping main->dev -> pong `reply_to` correct sous 30s.
+- **C1 anti-usurpation** : un agent tente de publier en se faisant passer
+  pour un autre (`from: "hub"`) -> l'enveloppe persistee porte son identite
+  reelle. Couvre les deux surfaces : arguments de l'outil (l'agent ne peut
+  pas les utiliser pour cela) et chemin de code du supervisor (aucune
+  lecture d'un `from` client).

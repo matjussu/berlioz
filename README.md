@@ -50,6 +50,7 @@ pnpm test:unit          # unitaires bus + supervisor (cas laids), 21 tests
 pnpm test:bus           # vecteurs CONTRACT V1-V4 (redelivery post-restart reel)
 pnpm test:multi         # 2 agents en parallele (2 sessions SDK, personas)
 pnpm test:crash         # SIGKILL d'un agent : isolation, statut UI, resume
+pnpm test:wiring        # cablage agent<->bus : reveil inbound + C1 anti-usurpation
 pnpm verify:ui          # verify-kit : chat reel en navigateur + console
 bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 ```
@@ -59,7 +60,7 @@ bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 | Chemin | Role |
 |---|---|
 | `sidecar/src/supervisor.mjs` | agent-host : registry d'agents, IPC stdio JSON-lines, bootstrap workspace |
-| `sidecar/src/agent-child.mjs` | 1 process = 1 session Agent SDK (queue + AsyncGenerator, streaming, resume) |
+| `sidecar/src/agent-child.mjs` | 1 process = 1 session Agent SDK (queue + AsyncGenerator, streaming, resume) + tool `bus_publish` et injection des enveloppes entrantes |
 | `sidecar/src/bus.mjs` | bus de coordination reel (CONTRACT.md : persist-then-notify, curseur, redelivery) |
 | `sidecar/test-bus.mjs` | vecteurs V1-V4 du CONTRACT (round-trip, redelivery post-restart, rejet broadcast, ping/pong) |
 | `src/lib/agentHost.ts` | client du sidecar cote UI (plugin shell Tauri) |

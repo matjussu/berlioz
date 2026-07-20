@@ -20,9 +20,46 @@ const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "Agent
 
 const write = makeWriter(process.stdout);
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
-const bus = new Bus(WORKSPACE, (slug, envelope) =>
-  write({ event: "bus.message", params: { agent: slug, envelope } })
-);
+
+// Livraison bus -> agent. Garantie CONTRACT (section livraison) : une
+// enveloppe destinee a un agent VIVANT declenche un tour (reveil). Si un tour
+// est deja en cours, elle est mise en file et injectee a la fin de ce tour :
+// on ne coupe jamais un tour actif, et rien n'attend une action humaine.
+const bus = new Bus(WORKSPACE, (slug, envelope) => {
+  write({ event: "bus.message", params: { agent: slug, envelope } });
+  deliverToAgent(slug, envelope);
+});
+
+function deliverToAgent(slug, envelope) {
+  const entry = registry.get(slug);
+  if (!entry || entry.status === "stopped" || !entry.child) return; // reste en inbox, redelivre au restart
+  if (entry.status === "working") {
+    entry.pendingInbound.push(envelope);
+    return;
+  }
+  injectInbound(entry, slug, envelope);
+}
+
+function injectInbound(entry, slug, envelope) {
+  entry.status = "working";
+  entry.child.send({ type: "bus-in", envelope });
+  // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance des
+  // que le message est entre dans la session. Une panne pendant le traitement
+  // ne rejoue pas le message, mais la session en garde la trace.
+  bus.ack(slug, envelope.id);
+  write({
+    event: "bus.injected",
+    params: { agent: slug, id: envelope.id, from: envelope.from },
+  });
+  write({ event: "agent.status", params: agentStatus(slug) });
+}
+
+function flushPending(slug) {
+  const entry = registry.get(slug);
+  if (!entry || entry.status === "stopped") return;
+  const next = entry.pendingInbound.shift();
+  if (next) injectInbound(entry, slug, next);
+}
 
 // ---------- workspace ----------
 
@@ -111,7 +148,13 @@ function startAgent(slug) {
   const meta = readAgentJson(slug);
 
   const child = fork(CHILD_PATH, [], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
-  const entry = { child, status: "starting", sessionId: null, startedAt: new Date().toISOString() };
+  const entry = {
+    child,
+    status: "starting",
+    sessionId: null,
+    startedAt: new Date().toISOString(),
+    pendingInbound: [],
+  };
   registry.set(slug, entry);
 
   child.stdout.on("data", () => {}); // le SDK ne doit rien ecrire ici, on draine
@@ -134,6 +177,34 @@ function startAgent(slug) {
     } else if (msg.type === "idle") {
       entry.status = "idle";
       write({ event: "agent.status", params: agentStatus(slug) });
+      // fin de tour : on injecte l'enveloppe suivante mise en file
+      flushPending(slug);
+    } else if (msg.type === "bus-out") {
+      // ANTI-USURPATION (vecteur C1) : `from` est impose ici a partir du
+      // canal IPC emetteur. La valeur eventuellement fournie par l'agent
+      // n'est jamais lue.
+      try {
+        const envelope = makeEnvelope({
+          from: slug,
+          to: msg.to,
+          type: msg.msgType,
+          payload: msg.payload ?? {},
+          replyTo: msg.replyTo ?? null,
+        });
+        const id = bus.publish(envelope);
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, id });
+        write({
+          event: "bus.published",
+          params: { agent: slug, id, to: msg.to, type: msg.msgType },
+        });
+      } catch (e) {
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error: String(e?.message || e),
+        });
+      }
     } else if (msg.type === "stderr") {
       write({ event: "agent.log", params: { agent: slug, stream: "sdk-stderr", data: msg.data } });
     } else if (msg.type === "error") {
@@ -149,12 +220,20 @@ function startAgent(slug) {
     write({ event: "agent.status", params: agentStatus(slug) });
   });
 
+  const peers = fs
+    .readdirSync(path.join(WORKSPACE, "agents"))
+    .filter((s) => s !== slug);
   child.send({
     type: "start",
+    slug,
     agentDir,
     workspaceDir: WORKSPACE,
+    peers,
     resumeSessionId: meta.last_session_id || undefined,
   });
+  // Un agent qui demarre est automatiquement abonne a son inbox : les
+  // messages recus pendant qu'il etait down sont redelivres (reveil).
+  bus.subscribe(slug);
   return agentStatus(slug);
 }
 
