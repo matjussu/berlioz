@@ -1,5 +1,23 @@
 // Etat interne observable d'un agent.
 //
+// REGLE PRODUIT (Matteo via Jarvis, 20/07) : AFFICHER, NE PAS DECIDER.
+//
+// Contexte, quota et cout sont destines a l'AFFICHAGE, pour que
+// l'UTILISATEUR decide. Aucune logique d'auto-limitation cote agent ne doit
+// s'appuyer dessus : un agent qui verrait "77% de quota" et ralentirait ou
+// s'arreterait de lui-meme priverait l'utilisateur de la decision ET de
+// l'explication - il constaterait un agent qui traine sans savoir pourquoi.
+//
+// Origine : Jarvis a lu 77% de quota hebdomadaire sans base de comparaison
+// et en a tire une consigne de bridage. Matteo a corrige : 70% le matin,
+// 77% apres une matinee dense, la marge etait normale. Un chiffre brut sans
+// point de comparaison ne fonde pas une decision de gestion, et cette
+// decision n'appartient pas a l'agent.
+//
+// Consequence verifiable : aucune valeur de `usage`, `context` ou de cout
+// ne doit apparaitre dans une condition qui modifie le comportement. Elles
+// ne sont qu'accumulees et exposees.
+//
 // REGLE DURE DU LOT : ne rien inventer. Chaque metrique porte sa PROVENANCE
 // dans un champ `source` :
 //   "mesure"       le SDK la fournit telle quelle
