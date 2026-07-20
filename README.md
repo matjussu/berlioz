@@ -1,0 +1,50 @@
+# Roster (POC)
+
+App desktop locale (Tauri 2) qui transforme un setup multi-agents Claude Code
+en produit cle en main. Cible V1 : power-users Claude Code. Voir
+`docs/SPEC-v0.md` (architecture) et `CONTRACT.md` (bus de coordination).
+
+## Architecture POC
+
+```
+Tauri 2 (Rust)  --spawn-->  sidecar Node "agent-host" (supervisor)
+     |                            |  fork 1 process / agent
+  React/TS UI  <--JSON-lines-->   +-- agent-child (session Agent SDK persistante)
+```
+
+- Etat agent = fichiers lisibles dans `~/AgentDesk/` (markdown + JSON,
+  ouvrable comme vault Obsidian). L'app est une vue sur des fichiers.
+- Auth : session Claude Code locale de l'utilisateur (abonnement), aucune
+  cle API. Les variables `ANTHROPIC_*` sont retirees de l'env du SDK.
+- Resume : le `session_id` SDK est persiste dans `agent.json` et repasse en
+  `resume` au redemarrage -> la conversation survit aux restarts.
+
+## Lancer
+
+Prerequis : Node 22+, pnpm, Claude Code CLI authentifie, toolchain Rust +
+libs Tauri Linux (webkit2gtk 4.1, gtk3, libayatana-appindicator, librsvg).
+
+```bash
+pnpm install
+pnpm tauri dev          # app complete
+```
+
+Sidecar seul (sans fenetre, debug) :
+
+```bash
+node sidecar/test-drive.mjs "ta question"
+```
+
+## Reperes code
+
+| Chemin | Role |
+|---|---|
+| `sidecar/src/supervisor.mjs` | agent-host : registry d'agents, IPC stdio JSON-lines, bootstrap workspace |
+| `sidecar/src/agent-child.mjs` | 1 process = 1 session Agent SDK (queue + AsyncGenerator, streaming, resume) |
+| `sidecar/src/bus.mjs` | couche coordination MOCKEE (surface CONTRACT.md seulement) |
+| `src/lib/agentHost.ts` | client du sidecar cote UI (plugin shell Tauri) |
+| `src/App.tsx` | fenetre de chat agent Main |
+
+Etude d'architecture prealable : opcode (AGPL, inspiration structurelle
+uniquement, zero code copie) et claude-agent-sdk-starter (pattern session
+SDK streaming input). Details dans le rapport d'ordre du 2026-07-20.

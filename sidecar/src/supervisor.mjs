@@ -1,0 +1,219 @@
+// agent-host : superviseur sidecar de Roster.
+// Parle JSON-lines sur stdio avec le shell (Tauri ou script de test) et
+// spawn 1 process enfant PAR agent (session Agent SDK isolee, restart
+// individuel possible). Voir docs/SPEC-v0.md.
+//
+// Methodes POC : agent.start, agent.stop, agent.status, agent.list,
+//                chat.send (le stream arrive en events "chat.stream").
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { fork } from "node:child_process";
+import { readJsonLines, makeWriter } from "./protocol.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CHILD_PATH = path.join(__dirname, "agent-child.mjs");
+const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+
+const write = makeWriter(process.stdout);
+const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
+
+// ---------- workspace ----------
+
+function ensureWorkspace() {
+  fs.mkdirSync(path.join(WORKSPACE, "orders"), { recursive: true });
+  const wsFile = path.join(WORKSPACE, "workspace.json");
+  if (!fs.existsSync(wsFile)) {
+    fs.writeFileSync(
+      wsFile,
+      JSON.stringify({ name: "AgentDesk", version: 0, created: new Date().toISOString() }, null, 2) + "\n"
+    );
+  }
+  ensureAgent("main", {
+    name: "Main",
+    description: "Agent principal du POC Roster : assistant generaliste de l'espace de travail.",
+    allowed_tools: ["Read", "Glob", "Grep"],
+    claudeMd: [
+      "# Agent Main - Roster POC",
+      "",
+      "Tu es Main, l'agent principal de l'espace de travail Roster de Matteo.",
+      "Tu reponds en francais, de facon concise et directe.",
+      "Tu es un POC : ton perimetre est la conversation et la lecture de",
+      "fichiers dans ton dossier de travail. Pas d'ecriture, pas de shell.",
+      "Style sobre : pas d'emoji, pas de tiret long.",
+      "",
+    ].join("\n"),
+  });
+}
+
+function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
+  const dir = path.join(WORKSPACE, "agents", slug);
+  fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "bus"), { recursive: true });
+  for (const f of ["bus/inbox.jsonl", "bus/outbox.jsonl"]) {
+    const p = path.join(dir, f);
+    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
+  }
+  const agentFile = path.join(dir, "agent.json");
+  if (!fs.existsSync(agentFile)) {
+    fs.writeFileSync(
+      agentFile,
+      JSON.stringify(
+        { slug, name, description, allowed_tools, last_session_id: null, created: new Date().toISOString() },
+        null,
+        2
+      ) + "\n"
+    );
+  }
+  const claudeMdFile = path.join(dir, "CLAUDE.md");
+  if (!fs.existsSync(claudeMdFile)) fs.writeFileSync(claudeMdFile, claudeMd);
+  return dir;
+}
+
+function readAgentJson(slug) {
+  const p = path.join(WORKSPACE, "agents", slug, "agent.json");
+  return JSON.parse(fs.readFileSync(p, "utf8"));
+}
+
+function writeAgentJson(slug, data) {
+  const p = path.join(WORKSPACE, "agents", slug, "agent.json");
+  fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n");
+}
+
+// ---------- agents ----------
+
+function agentStatus(slug) {
+  const entry = registry.get(slug);
+  const meta = readAgentJson(slug);
+  return {
+    slug,
+    status: entry?.status ?? "stopped",
+    pid: entry?.child?.pid ?? null,
+    session_id: entry?.sessionId ?? meta.last_session_id,
+    started_at: entry?.startedAt ?? null,
+  };
+}
+
+function startAgent(slug) {
+  const existing = registry.get(slug);
+  if (existing && existing.status !== "stopped") {
+    return agentStatus(slug);
+  }
+  const agentDir = path.join(WORKSPACE, "agents", slug);
+  if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
+  const meta = readAgentJson(slug);
+
+  const child = fork(CHILD_PATH, [], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  const entry = { child, status: "starting", sessionId: null, startedAt: new Date().toISOString() };
+  registry.set(slug, entry);
+
+  child.stdout.on("data", () => {}); // le SDK ne doit rien ecrire ici, on draine
+  child.stderr.on("data", (d) =>
+    write({ event: "agent.log", params: { agent: slug, stream: "stderr", data: String(d) } })
+  );
+
+  child.on("message", (msg) => {
+    if (msg.type === "ready") {
+      entry.status = "idle";
+      write({ event: "agent.status", params: agentStatus(slug) });
+    } else if (msg.type === "session") {
+      entry.sessionId = msg.sessionId;
+      const meta2 = readAgentJson(slug);
+      meta2.last_session_id = msg.sessionId;
+      writeAgentJson(slug, meta2);
+      write({ event: "agent.status", params: agentStatus(slug) });
+    } else if (msg.type === "stream") {
+      write({ event: "chat.stream", params: { agent: slug, payload: msg.payload } });
+    } else if (msg.type === "idle") {
+      entry.status = "idle";
+      write({ event: "agent.status", params: agentStatus(slug) });
+    } else if (msg.type === "stderr") {
+      write({ event: "agent.log", params: { agent: slug, stream: "sdk-stderr", data: msg.data } });
+    } else if (msg.type === "error") {
+      entry.status = "error";
+      write({ event: "agent.error", params: { agent: slug, message: msg.message } });
+    }
+  });
+
+  child.on("exit", (code) => {
+    entry.status = "stopped";
+    write({ event: "agent.exit", params: { agent: slug, code } });
+  });
+
+  child.send({
+    type: "start",
+    agentDir,
+    workspaceDir: WORKSPACE,
+    resumeSessionId: meta.last_session_id || undefined,
+  });
+  return agentStatus(slug);
+}
+
+function stopAgent(slug) {
+  const entry = registry.get(slug);
+  if (entry?.child && entry.status !== "stopped") {
+    entry.child.kill("SIGTERM");
+    // SIGKILL apres 5s si le process resiste (discipline kill gradee).
+    const pid = entry.child.pid;
+    setTimeout(() => {
+      try {
+        process.kill(pid, 0); // encore vivant ?
+        process.kill(pid, "SIGKILL");
+      } catch {
+        /* deja mort */
+      }
+    }, 5000).unref();
+  }
+  return agentStatus(slug);
+}
+
+function chatSend(slug, text) {
+  const entry = registry.get(slug);
+  if (!entry || entry.status === "stopped") throw new Error(`agent non demarre: ${slug}`);
+  entry.status = "working";
+  entry.child.send({ type: "send", text });
+  write({ event: "agent.status", params: agentStatus(slug) });
+  return { queued: true };
+}
+
+// ---------- boucle stdio ----------
+
+const METHODS = {
+  "agent.start": ({ agent }) => startAgent(agent),
+  "agent.stop": ({ agent }) => stopAgent(agent),
+  "agent.status": ({ agent }) => agentStatus(agent),
+  "agent.list": () => {
+    const dir = path.join(WORKSPACE, "agents");
+    return fs.readdirSync(dir).map((slug) => agentStatus(slug));
+  },
+  "chat.send": ({ agent, text }) => chatSend(agent, text),
+};
+
+ensureWorkspace();
+write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
+
+readJsonLines(
+  process.stdin,
+  (msg) => {
+    const { id, method, params } = msg;
+    const fn = METHODS[method];
+    if (!fn) {
+      write({ id, ok: false, error: { message: `methode inconnue: ${method}` } });
+      return;
+    }
+    try {
+      write({ id, ok: true, result: fn(params ?? {}) });
+    } catch (e) {
+      write({ id, ok: false, error: { message: String(e?.message || e) } });
+    }
+  },
+  (err) => write({ event: "supervisor.log", params: { level: "warn", message: err.message } })
+);
+
+process.stdin.on("end", () => {
+  for (const slug of registry.keys()) stopAgent(slug);
+  process.exit(0);
+});

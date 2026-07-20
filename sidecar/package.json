@@ -1,0 +1,10 @@
+{
+  "name": "roster-agent-host",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/supervisor.mjs",
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.215"
+  }
+}
