@@ -72,6 +72,15 @@ export function makeEnvelope({ from, to, type, payload, replyTo = null, id, ts }
   };
 }
 
+/**
+ * Le bus ne connait que des PARTICIPANTS, pas des agents. Un participant est
+ * tout ce qui peut emettre et recevoir : un agent (process fork), un
+ * connecteur de canal (tg:<nom>), ou un service interne du supervisor (hub
+ * d'approbation). Chacun declare ou vit son dossier bus ; le bus n'a aucune
+ * connaissance de la disposition du workspace.
+ */
+export const PARTICIPANT_KINDS = ["agent", "connector", "service"];
+
 export class Bus {
   /**
    * @param {string} workspaceDir racine du workspace (~/AgentDesk)
@@ -82,14 +91,45 @@ export class Bus {
     this.workspaceDir = workspaceDir;
     this.notify = notify;
     this.subscribers = new Set();
+    this.participants = new Map(); // slug -> {kind, dir}
   }
 
-  agentBusDir(slug) {
-    return path.join(this.workspaceDir, "agents", slug, "bus");
+  /**
+   * Enregistre un participant et cree son dossier bus si besoin.
+   * @param {string} slug identite bus (agent: "main", canal: "tg:jarvis",
+   *        service: "hub")
+   * @param {{kind: string, dir: string}} opts `dir` = dossier RACINE du
+   *        participant (le bus y cree/lit un sous-dossier `bus/`)
+   */
+  register(slug, { kind, dir }) {
+    if (!PARTICIPANT_KINDS.includes(kind))
+      throw new Error(`kind de participant inconnu: ${kind}`);
+    fs.mkdirSync(path.join(dir, "bus"), { recursive: true });
+    for (const f of ["inbox.jsonl", "outbox.jsonl"]) {
+      const p = path.join(dir, "bus", f);
+      if (!fs.existsSync(p)) fs.writeFileSync(p, "");
+    }
+    this.participants.set(slug, { kind, dir });
+    return { slug, kind, dir };
+  }
+
+  isRegistered(slug) {
+    return this.participants.has(slug);
+  }
+
+  listParticipants() {
+    return [...this.participants.entries()].map(([slug, p]) => ({ slug, ...p }));
+  }
+
+  /** Dossier bus d'un participant. Ancien nom : agentBusDir. */
+  busDir(slug) {
+    const p = this.participants.get(slug);
+    if (!p) throw new Error(`participant inconnu: ${slug}`);
+    return path.join(p.dir, "bus");
   }
 
   cursorPath(slug) {
-    return path.join(this.agentBusDir(slug), "cursor.json");
+    return path.join(this.busDir(slug), "cursor.json");
   }
 
   ackedIds(slug) {
@@ -102,14 +142,14 @@ export class Bus {
   publish(envelope) {
     const err = validateEnvelope(envelope);
     if (err) throw new Error(`enveloppe invalide: ${err}`);
-    const inboxDir = this.agentBusDir(envelope.to);
-    if (!fs.existsSync(inboxDir))
+    if (!this.participants.has(envelope.to))
       throw new Error(`destinataire inconnu: ${envelope.to}`);
     const line = JSON.stringify(envelope) + "\n";
-    // 1. persistance (outbox emetteur si connu, inbox destinataire)
-    const outbox = path.join(this.agentBusDir(envelope.from), "outbox.jsonl");
-    if (fs.existsSync(path.dirname(outbox))) fs.appendFileSync(outbox, line);
-    fs.appendFileSync(path.join(inboxDir, "inbox.jsonl"), line);
+    // 1. persistance (outbox emetteur si enregistre, inbox destinataire)
+    if (this.participants.has(envelope.from)) {
+      fs.appendFileSync(path.join(this.busDir(envelope.from), "outbox.jsonl"), line);
+    }
+    fs.appendFileSync(path.join(this.busDir(envelope.to), "inbox.jsonl"), line);
     // 2. notification (uniquement si le destinataire est abonne)
     if (this.subscribers.has(envelope.to)) {
       this.notify(envelope.to, envelope);
@@ -118,13 +158,13 @@ export class Bus {
   }
 
   /**
-   * Abonne un agent : redelivre immediatement tout message de son inbox
-   * non acke (redelivery post-restart, at-least-once), puis notifie en
+   * Abonne un participant : redelivre immediatement tout message de son
+   * inbox non acke (redelivery post-restart, at-least-once), puis notifie en
    * continu les nouvelles publications.
    */
   subscribe(slug) {
-    if (!fs.existsSync(this.agentBusDir(slug)))
-      throw new Error(`agent inconnu: ${slug}`);
+    if (!this.participants.has(slug))
+      throw new Error(`participant inconnu: ${slug}`);
     this.subscribers.add(slug);
     const delivered = this.deliverPending(slug);
     return { subscribed: true, redelivered: delivered };
@@ -148,7 +188,7 @@ export class Bus {
 
   /** Redelivre les messages inbox non ackes. Retourne le nombre livre. */
   deliverPending(slug) {
-    const inbox = path.join(this.agentBusDir(slug), "inbox.jsonl");
+    const inbox = path.join(this.busDir(slug), "inbox.jsonl");
     if (!fs.existsSync(inbox)) return 0;
     const acked = this.ackedIds(slug);
     let count = 0;

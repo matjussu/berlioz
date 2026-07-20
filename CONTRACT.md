@@ -65,6 +65,23 @@ idempotence). Son slug est un pseudo-slug `tg:<nom>`.
 - Consommateurs idempotents sur `id`.
 - `order` sans ack sous 24h = alerte orchestrateur.
 
+## Participants du bus
+
+Le bus ne connait pas d'agents, il connait des **participants**. Un
+participant est tout ce qui peut emettre et recevoir sur le bus :
+
+| kind | exemple de slug | dossier |
+|---|---|---|
+| `agent` | `main` | `agents/main/` |
+| `connector` | `tg:jarvis` | `connectors/tg-jarvis/` |
+| `service` | `hub` (approbation) | `services/hub/` |
+
+Chaque participant declare son dossier racine a l'enregistrement ; le bus y
+gere un sous-dossier `bus/` (inbox, outbox, cursor). Le bus n'a aucune
+connaissance de la disposition du workspace, et un connecteur n'a plus
+besoin d'un faux dossier d'agent. Les regles (validation, persist-then-notify,
+curseur, redelivery) sont identiques pour les trois kinds.
+
 ## Livraison a un agent (garantie de reveil)
 
 Decision Jarvis 2026-07-20, implementee dans le cablage agent<->bus. C'est

@@ -8,13 +8,18 @@ import { Bus, makeEnvelope, validateEnvelope } from "./src/bus.mjs";
 
 function makeWs(...slugs) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), "roster-bus-unit-"));
-  for (const slug of slugs) {
-    const dir = path.join(ws, "agents", slug, "bus");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "inbox.jsonl"), "");
-    fs.writeFileSync(path.join(dir, "outbox.jsonl"), "");
-  }
+  ws_slugs.set(ws, slugs);
   return ws;
+}
+const ws_slugs = new Map();
+
+/** Bus avec ses participants enregistres (modele participant, 20/07). */
+function makeBus(ws, notify = () => {}) {
+  const bus = new Bus(ws, notify);
+  for (const slug of ws_slugs.get(ws) ?? []) {
+    bus.register(slug, { kind: "agent", dir: path.join(ws, "agents", slug) });
+  }
+  return bus;
 }
 
 const validEnv = (over = {}) =>
@@ -60,7 +65,7 @@ test("validateEnvelope: non-objet", () => {
 
 test("publish: destinataire inconnu = throw, zero ecriture", () => {
   const ws = makeWs("a");
-  const bus = new Bus(ws, () => {});
+  const bus = makeBus(ws);
   assert.throws(
     () => bus.publish(validEnv({ to: "fantome" })),
     /destinataire inconnu/
@@ -75,7 +80,7 @@ test("publish: destinataire inconnu = throw, zero ecriture", () => {
 
 test("publish: enveloppe malformee = throw avant toute ecriture", () => {
   const ws = makeWs("a", "b");
-  const bus = new Bus(ws, () => {});
+  const bus = makeBus(ws);
   const env = validEnv({ from: "a", to: "b" });
   delete env.id;
   assert.throws(() => bus.publish(env), /enveloppe invalide/);
@@ -86,17 +91,83 @@ test("publish: enveloppe malformee = throw avant toute ecriture", () => {
   fs.rmSync(ws, { recursive: true, force: true });
 });
 
-test("subscribe: agent inconnu = throw", () => {
+test("subscribe: participant inconnu = throw", () => {
   const ws = makeWs("a");
-  const bus = new Bus(ws, () => {});
-  assert.throws(() => bus.subscribe("fantome"), /agent inconnu/);
+  const bus = makeBus(ws);
+  assert.throws(() => bus.subscribe("fantome"), /participant inconnu/);
+  fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("register: kind invalide = throw", () => {
+  const ws = makeWs("a");
+  const bus = makeBus(ws);
+  assert.throws(
+    () => bus.register("x", { kind: "robot", dir: path.join(ws, "x") }),
+    /kind de participant inconnu/
+  );
+  fs.rmSync(ws, { recursive: true, force: true });
+});
+
+test("participants heterogenes: agent, connecteur et service coexistent", () => {
+  const ws = makeWs("main");
+  const delivered = [];
+  const bus = makeBus(ws, (slug, env) => delivered.push([slug, env.type]));
+  // un connecteur vit dans SON dossier, pas sous agents/
+  bus.register("tg:jarvis", {
+    kind: "connector",
+    dir: path.join(ws, "connectors", "tg-jarvis"),
+  });
+  // un service interne du supervisor (futur hub d'approbation)
+  bus.register("hub", { kind: "service", dir: path.join(ws, "services", "hub") });
+  bus.subscribe("main");
+  bus.subscribe("tg:jarvis");
+  bus.subscribe("hub");
+
+  bus.publish(
+    makeEnvelope({
+      from: "tg:jarvis",
+      to: "main",
+      type: "channel-in",
+      payload: { channel: "telegram", text: "salut" },
+    })
+  );
+  bus.publish(
+    makeEnvelope({
+      from: "main",
+      to: "tg:jarvis",
+      type: "channel-out",
+      payload: { channel: "telegram", text: "reponse" },
+    })
+  );
+  bus.publish(
+    makeEnvelope({ from: "hub", to: "main", type: "info", payload: { text: "hub" } })
+  );
+
+  assert.deepEqual(delivered, [
+    ["main", "channel-in"],
+    ["tg:jarvis", "channel-out"],
+    ["main", "info"],
+  ]);
+  // chaque participant ecrit dans SON dossier
+  assert.ok(
+    fs.existsSync(path.join(ws, "connectors", "tg-jarvis", "bus", "inbox.jsonl")),
+    "le connecteur a son bus chez lui"
+  );
+  assert.ok(
+    fs.existsSync(path.join(ws, "services", "hub", "bus", "outbox.jsonl")),
+    "le service a son bus chez lui"
+  );
+  assert.ok(
+    !fs.existsSync(path.join(ws, "agents", "tg:jarvis")),
+    "plus de detour par agents/ pour un connecteur"
+  );
   fs.rmSync(ws, { recursive: true, force: true });
 });
 
 test("double ack: idempotent, pas de redelivery", () => {
   const ws = makeWs("a", "b");
   const delivered = [];
-  const bus = new Bus(ws, (slug, env) => delivered.push(env.id));
+  const bus = makeBus(ws, (slug, env) => delivered.push(env.id));
   bus.subscribe("b");
   const env = validEnv({ from: "a", to: "b" });
   bus.publish(env);
@@ -112,7 +183,7 @@ test("double ack: idempotent, pas de redelivery", () => {
 
 test("ack d'un id jamais recu: inoffensif", () => {
   const ws = makeWs("b");
-  const bus = new Bus(ws, () => {});
+  const bus = makeBus(ws);
   const r = bus.ack("b", "id-inconnu");
   assert.equal(r.acked, true);
   fs.rmSync(ws, { recursive: true, force: true });
@@ -121,7 +192,7 @@ test("ack d'un id jamais recu: inoffensif", () => {
 test("notify appele seulement si abonne", () => {
   const ws = makeWs("a", "b");
   const delivered = [];
-  const bus = new Bus(ws, (slug, env) => delivered.push(env.id));
+  const bus = makeBus(ws, (slug, env) => delivered.push(env.id));
   bus.publish(validEnv({ from: "a", to: "b" }));
   assert.deepEqual(delivered, [], "pas de notif sans subscribe");
   const { redelivered } = bus.subscribe("b");

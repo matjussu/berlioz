@@ -90,6 +90,24 @@ function flushPending(slug) {
 
 function ensureWorkspace() {
   fs.mkdirSync(path.join(WORKSPACE, "orders"), { recursive: true });
+  // Re-enregistre les participants deja sur disque (agents et connecteurs) :
+  // le bus doit les connaitre des le demarrage pour la redelivery.
+  const agentsDir = path.join(WORKSPACE, "agents");
+  if (fs.existsSync(agentsDir)) {
+    for (const slug of fs.readdirSync(agentsDir)) {
+      bus.register(slug, { kind: "agent", dir: path.join(agentsDir, slug) });
+    }
+  }
+  const connDir = path.join(WORKSPACE, "connectors");
+  if (fs.existsSync(connDir)) {
+    for (const name of fs.readdirSync(connDir)) {
+      const dir = path.join(connDir, name);
+      const cfgPath = path.join(dir, "connector.json");
+      if (!fs.existsSync(cfgPath)) continue;
+      const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      bus.register(cfg.slug, { kind: "connector", dir });
+    }
+  }
   const wsFile = path.join(WORKSPACE, "workspace.json");
   if (!fs.existsSync(wsFile)) {
     fs.writeFileSync(
@@ -118,11 +136,8 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
   const dir = path.join(WORKSPACE, "agents", slug);
   fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
   fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
-  fs.mkdirSync(path.join(dir, "bus"), { recursive: true });
-  for (const f of ["bus/inbox.jsonl", "bus/outbox.jsonl"]) {
-    const p = path.join(dir, f);
-    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
-  }
+  // le bus cree le sous-dossier bus/ et connait desormais ce participant
+  bus.register(slug, { kind: "agent", dir });
   const agentFile = path.join(dir, "agent.json");
   if (!fs.existsSync(agentFile)) {
     fs.writeFileSync(
@@ -323,20 +338,13 @@ function createConnector({ name, agent, token, emojiVu }) {
     throw new Error(`agent inconnu: ${agent}`);
   if (!token) throw new Error("token requis");
   const dir = connectorDir(name);
-  fs.mkdirSync(path.join(dir, "bus"), { recursive: true });
-  for (const f of ["bus/inbox.jsonl", "bus/outbox.jsonl"]) {
-    const p = path.join(dir, f);
-    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
-  }
-  // Le connecteur est un consommateur du bus comme un autre : son inbox vit
-  // sous agents/<slug> pour que Bus le trouve (slug = "tg:<name>").
+  fs.mkdirSync(dir, { recursive: true });
+  // Participant de plein droit : son bus vit dans SON dossier (plus de
+  // detour par agents/, refactor participant du 20/07).
   const slug = `tg:${name}`;
-  const busDir = path.join(WORKSPACE, "agents", slug, "bus");
-  fs.mkdirSync(busDir, { recursive: true });
-  for (const f of ["inbox.jsonl", "outbox.jsonl"]) {
-    const p = path.join(busDir, f);
-    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
-  }
+  bus.register(slug, { kind: "connector", dir });
+  // chmod 600 : effectif sous Mac/Linux, SANS equivalent sous Windows.
+  // L'UI doit le dire honnetement ; keychain OS obligatoire en V1.1.
   fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
   fs.writeFileSync(
     path.join(dir, "connector.json"),

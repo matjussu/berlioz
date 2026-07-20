@@ -94,8 +94,11 @@ test("bus.publish enveloppe malformee = erreur explicite", async () => {
   );
 });
 
-test("bus.ack et bus.subscribe agent inconnu = erreur", async () => {
-  await assert.rejects(rpc("bus.subscribe", { agent: "fantome" }), /agent inconnu/);
+test("bus.ack et bus.subscribe participant inconnu = erreur", async () => {
+  await assert.rejects(
+    rpc("bus.subscribe", { agent: "fantome" }),
+    /participant inconnu/
+  );
 });
 
 test("agent.status agent sans dossier = erreur propre", async () => {
