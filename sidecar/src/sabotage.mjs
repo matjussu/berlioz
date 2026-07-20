@@ -34,9 +34,38 @@ export const SABOTAGES = {
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
 };
 
+/**
+ * VALIDATION AU CHARGEMENT - et non a l'usage.
+ *
+ * Incident du 20/07 (Jarvis) : une faute de frappe (`projet-guess` au lieu
+ * de `project-guess`) laissait le run entierement VERT, car aucun appel
+ * n'interrogeait ce nom-la. Le levier ne s'activait pas, le run passait
+ * pour normal, et la conclusion aurait ete "garantie non falsifiable".
+ * Une faute de frappe fabriquait donc un faux verdict, en silence.
+ *
+ * Un nom inconnu fait desormais ECHOUER le processus immediatement, avec la
+ * liste des sabotages valides. Regle generale : un levier de test qui ne
+ * s'active pas doit crier, jamais se taire - sinon il transforme une erreur
+ * d'operateur en resultat de mesure.
+ */
+function validateSabotageNames() {
+  const unknown = [...active].filter((n) => !SABOTAGES[n]);
+  if (unknown.length) {
+    const known = Object.keys(SABOTAGES).sort().join("\n  - ");
+    throw new Error(
+      `ROSTER_SABOTAGE : levier(s) inconnu(s) : ${unknown.join(", ")}\n` +
+        `Le run est interrompu : un levier qui ne s'active pas produirait un ` +
+        `faux verdict "non falsifiable".\nSabotages valides :\n  - ${known}`
+    );
+  }
+}
+validateSabotageNames();
+
 export function sabotaged(name) {
-  if (!SABOTAGES[name] && active.has(name)) {
-    throw new Error(`sabotage inconnu: ${name}`);
+  if (!SABOTAGES[name]) {
+    // un nom code en dur et absent du catalogue est une faute de frappe
+    // cote source : elle doit se voir tout de suite.
+    throw new Error(`sabotage inconnu appele dans le code: ${name}`);
   }
   return active.has(name);
 }

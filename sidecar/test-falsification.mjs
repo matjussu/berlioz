@@ -151,6 +151,27 @@ const CASES = [
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
+
+// Le harnais valide SES PROPRES noms de sabotage avant de lancer quoi que
+// ce soit : une faute de frappe ici produirait des runs "normaux" deguises
+// en runs sabotes, donc une liste de faux "non falsifiable".
+{
+  const bad = CASES.filter((c) => c.sabotage && !SABOTAGES[c.sabotage]);
+  if (bad.length) {
+    console.error(
+      `ABANDON : sabotage(s) inconnu(s) dans le harnais : ` +
+        bad.map((c) => `${c.id} -> "${c.sabotage}"`).join(", ")
+    );
+    console.error(`Valides : ${Object.keys(SABOTAGES).sort().join(", ")}`);
+    process.exit(2);
+  }
+  const unused = Object.keys(SABOTAGES).filter(
+    (s) => !CASES.some((c) => c.sabotage === s)
+  );
+  if (unused.length) {
+    console.log(`(sabotages declares mais non utilises : ${unused.join(", ")})`);
+  }
+}
 console.log(`${CASES.length} garanties, sabotages disponibles : ${Object.keys(SABOTAGES).length}\n`);
 
 const results = [];
