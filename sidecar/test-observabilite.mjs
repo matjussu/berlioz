@@ -1,0 +1,206 @@
+// Observabilite des agents : vecteurs O1-O7.
+//
+// SUITE A SEC : aucune session SDK n'est lancee. Les messages du SDK sont
+// REJOUES a partir de formes REELLES capturees par probe-observability.mjs
+// le 20/07 - pas de formes inventees, sinon on testerait un SDK imaginaire.
+// Un vecteur separe (test-observabilite-live.mjs) verifie sur session reelle.
+// Usage : node test-observabilite.mjs
+
+import assert from "node:assert/strict";
+import { emptyState, applyMessage, publicView } from "./src/observability/state.mjs";
+
+let failures = 0;
+const check = (ok, label) => {
+  console.log(`${ok ? "OK  " : "FAIL"} ${label}`);
+  if (!ok) failures++;
+  return ok;
+};
+
+// ---- formes REELLES observees par la sonde (20/07, SDK 0.3.215) ----
+const INIT = {
+  type: "system",
+  subtype: "init",
+  session_id: "sess-1",
+  model: "claude-opus-4-8[1m]",
+  tools: ["Task", "Bash", "Glob", "Read", "Edit", "WebFetch"],
+  slash_commands: new Array(43).fill("x"),
+  skills: ["verify-web", "commit"],
+  mcp_servers: [
+    { name: "claude.ai Notion", status: "pending" },
+    { name: "claude.ai Canva", status: "needs-auth" },
+  ],
+};
+const toolUse = (name, id, input = {}, caller = "direct") => ({
+  type: "assistant",
+  message: { content: [{ type: "tool_use", name, id, input, caller: { type: caller } }] },
+});
+const toolResult = (id) => ({
+  type: "user",
+  message: { content: [{ type: "tool_result", tool_use_id: id }] },
+});
+const RESULT = {
+  type: "result",
+  subtype: "success",
+  num_turns: 1,
+  total_cost_usd: 0.2626995,
+  usage: {
+    input_tokens: 4,
+    output_tokens: 255,
+    cache_read_input_tokens: 19643,
+    cache_creation_input_tokens: 24584,
+  },
+  modelUsage: {
+    "claude-opus-4-8[1m]": { contextWindow: 1000000, maxOutputTokens: 64000 },
+  },
+};
+
+// ---------- O1 disponible vs utilise ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  let v = publicView(st);
+  check(v.tooling.tools_available === 6, "O1: outils DISPONIBLES mesures depuis init");
+  check(v.tooling.tools_used.length === 0, "O1: aucun outil marque utilise avant appel");
+  check(v.tooling.mcp_called.length === 0, "O1: aucun MCP marque appele avant appel");
+
+  applyMessage(st, toolUse("Glob", "t1"));
+  v = publicView(st);
+  const used = v.tooling.tools_used.map((t) => t.name);
+  check(used.includes("Glob"), "O1: Glob apparait comme UTILISE apres appel");
+  check(!used.includes("Read"), "O1: un outil disponible mais jamais appele n'est PAS utilise");
+  check(
+    v.tooling.tools_available === 6 && used.length === 1,
+    "O1: la distinction disponible/utilise est nette"
+  );
+}
+
+// ---------- O2 occupe vs en attente ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  check(publicView(st).busy === false, "O2: agent au repos apres init");
+  applyMessage(st, toolUse("Bash", "b1", { command: "npm test" }));
+  const busy = publicView(st);
+  check(busy.busy === true, "O2: agent OCCUPE pendant un outil");
+  check(busy.current_tool?.name === "Bash", "O2: l'outil en cours est nomme");
+  // Entre deux outils, l'agent TRAVAILLE toujours (le modele genere la
+  // suite). L'afficher "en attente" a ce moment serait exactement le bug
+  // que la garantie interdit. Ce qui se vide, c'est l'outil courant.
+  applyMessage(st, toolResult("b1"));
+  const between = publicView(st);
+  check(between.current_tool === null, "O2: aucun outil en cours apres le resultat");
+  check(
+    between.busy === true,
+    "O2: l'agent reste OCCUPE entre deux outils (tour non termine)"
+  );
+  applyMessage(st, toolUse("Glob", "g1"));
+  applyMessage(st, RESULT);
+  const done = publicView(st);
+  check(done.busy === false, "O2: en attente SEULEMENT a la fin du tour");
+  check(done.current_tool === null, "O2: outil courant vide en fin de tour");
+}
+
+// ---------- O3 shells et sous-agents visibles ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  applyMessage(st, toolUse("Bash", "b1", { command: "pnpm build && pnpm test" }));
+  applyMessage(st, toolUse("Task", "t1", { subagent_type: "code-reviewer" }));
+  const v = publicView(st);
+  check(v.shells.running.length === 1, "O3: shell en cours visible");
+  check(
+    v.shells.running[0].command === "pnpm build && pnpm test",
+    "O3: la COMMANDE est visible, pas juste 'un shell tourne'"
+  );
+  check(v.subagents.running.length === 1, "O3: sous-agent en cours visible");
+  check(v.subagents.running[0].name === "code-reviewer", "O3: type du sous-agent");
+  applyMessage(st, toolResult("b1"));
+  const v2 = publicView(st);
+  check(v2.shells.running.length === 0 && v2.shells.finished === 1, "O3: shell termine");
+  check(v2.subagents.running.length === 1, "O3: le sous-agent tourne toujours");
+}
+
+// ---------- O4 MCP appele vs seulement connecte ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  check(publicView(st).tooling.mcp_servers.length === 2, "O4: serveurs MCP listes avec statut");
+  check(
+    publicView(st).tooling.mcp_servers.every((m) => m.called === false),
+    "O4: aucun marque appele au depart"
+  );
+  applyMessage(st, toolUse("mcp__Notion__notion-search", "m1"));
+  const v = publicView(st);
+  check(v.tooling.mcp_called.length === 1, "O4: le MCP reellement appele est identifie");
+  check(/Notion/.test(v.tooling.mcp_called[0]), "O4: bon serveur attribue");
+  check(
+    v.tooling.mcp_servers.find((m) => /Canva/.test(m.name)).called === false,
+    "O4: un MCP connecte mais jamais appele reste non-appele"
+  );
+}
+
+// ---------- O5 conso et contexte : mesure vs derive, jamais invente ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  const before = publicView(st);
+  check(before.context.source === "indisponible", "O5: aucun contexte avant mesure");
+  check(before.context.percent === null, "O5: PAS de pourcentage fabrique au demarrage");
+
+  applyMessage(st, RESULT);
+  const v = publicView(st);
+  check(v.usage.cost_usd > 0 && v.usage.source === "mesure", "O5: cout MESURE (total_cost_usd)");
+  check(v.usage.output_tokens === 255, "O5: tokens mesures, pas estimes");
+  check(v.context.window === 1000000, "O5: contextWindow MESURE (fourni par le SDK)");
+  check(v.context.source === "derive", "O5: occupation marquee DERIVEE, pas mesuree");
+  check(
+    v.context.percent === 4.4,
+    `O5: pourcentage calcule par formule documentee (obtenu ${v.context.percent})`
+  );
+  check(Boolean(v.context.note), "O5: la formule est explicitee a l'utilisateur");
+}
+
+// ---------- O6 modele hors table : aucun pourcentage invente ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, { ...INIT, model: "modele-inconnu-xyz" });
+  applyMessage(st, { ...RESULT, modelUsage: {} }); // le SDK ne donne pas de window
+  const v = publicView(st);
+  check(v.context.window === null, "O6: window inconnue assumee");
+  check(v.context.percent === null, "O6: AUCUN pourcentage sur denominateur inconnu");
+  check(v.context.source === "indisponible", "O6: provenance 'indisponible'");
+  check(v.usage.output_tokens > 0, "O6: les tokens BRUTS restent affiches (eux sont mesures)");
+  check(
+    /non fourni/.test(v.context.note ?? ""),
+    "O6: la raison est dite, pas juste un champ vide"
+  );
+}
+
+// ---------- O7 sante : boucle anormale ----------
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  for (let i = 0; i < 4; i++) {
+    applyMessage(st, toolUse("Bash", `b${i}`, { command: "echo x" }));
+    applyMessage(st, toolResult(`b${i}`));
+  }
+  check(publicView(st).health.repeated_tool === null, "O7: 4 appels identiques = pas encore d'alerte");
+  applyMessage(st, toolUse("Bash", "b4", { command: "echo x" }));
+  const v = publicView(st);
+  check(v.health.repeated_tool?.tool === "Bash", "O7: boucle detectee au seuil");
+  check(v.health.issues.includes("boucle-outil"), "O7: signalee dans les problemes");
+  // pas de faux positif quand les outils alternent
+  const st2 = emptyState("x");
+  applyMessage(st2, INIT);
+  for (const n of ["Bash", "Glob", "Bash", "Read", "Bash"]) {
+    applyMessage(st2, toolUse(n, n + Math.random()));
+  }
+  check(publicView(st2).health.repeated_tool === null, "O7: pas de faux positif si les outils alternent");
+}
+
+console.log(
+  failures === 0
+    ? "\nOBSERVABILITE AGENTS : O1-O7 = PASS (a sec, aucune session SDK)"
+    : `\nOBSERVABILITE AGENTS : ${failures} echec(s)`
+);
+process.exit(failures === 0 ? 0 : 1);

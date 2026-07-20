@@ -23,6 +23,7 @@ import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets } from "./projects/assets.mjs";
+import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -155,6 +156,15 @@ function finalizeOnChannel(approvalId, decision, by) {
 
 // Approbations en attente cote enfants : approval_id -> {slug, callId}
 const pendingApprovals = new Map();
+
+// Etat interne observable par agent (voir observability/state.mjs).
+// Alimente par le flux SDK qui transite deja : aucune sonde supplementaire,
+// aucune metrique fabriquee.
+const observed = new Map(); // slug -> state
+function obsState(slug) {
+  if (!observed.has(slug)) observed.set(slug, emptyState(slug));
+  return observed.get(slug);
+}
 
 // Connecteurs : slug bus ("tg:<nom>") -> TelegramConnector.
 // VERROU : un token_hash ne peut etre polle que par UN connecteur.
@@ -344,6 +354,14 @@ function startAgent(slug) {
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "stream") {
       write({ event: "chat.stream", params: { agent: slug, payload: msg.payload } });
+      const st = obsState(slug);
+      const changed = applyMessage(st, msg.payload);
+      if (changed.length) {
+        write({
+          event: "agent.observed",
+          params: { agent: slug, changed, state: publicView(st) },
+        });
+      }
     } else if (msg.type === "idle") {
       entry.status = "idle";
       write({ event: "agent.status", params: agentStatus(slug) });
@@ -445,6 +463,11 @@ function startAgent(slug) {
 
   child.on("exit", (code) => {
     entry.status = "stopped";
+    const ost = obsState(slug);
+    ost.status = "stopped";
+    ost.current_tool = null;
+    ost.health.state = code === 0 || code === null ? "stopped" : "dead";
+    write({ event: "agent.observed", params: { agent: slug, changed: ["health"], state: publicView(ost) } });
     write({ event: "agent.exit", params: { agent: slug, code } });
     // l'UI suit le statut via agent.status : refleter le crash/arret aussi la
     write({ event: "agent.status", params: agentStatus(slug) });
@@ -790,6 +813,9 @@ const METHODS = {
     appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
     return entry;
   },
+  "agent.observe": ({ agent }) => publicView(obsState(agent)),
+  "agent.observe.all": () =>
+    [...observed.keys()].map((slug) => publicView(obsState(slug))),
   "approval.list": ({ status }) => hub.list({ status }),
   // Depose une demande sans passer par un tour d'agent. Utile a l'UI (action
   // demandee manuellement) et aux tests du relais, qui n'ont pas a rejouer

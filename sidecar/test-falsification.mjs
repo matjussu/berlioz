@@ -141,6 +141,27 @@ const CASES = [
     breaks: "le digest est servi depuis le cache au lieu d'etre reconstruit",
   },
   {
+    id: "OBS-USED",
+    guarantee: "un outil disponible mais jamais appele n'apparait pas comme utilise",
+    script: "test-observabilite.mjs",
+    sabotage: "obs-tools-all-used",
+    breaks: "tout outil disponible est marque utilise",
+  },
+  {
+    id: "OBS-BUSY",
+    guarantee: "un agent occupe n'est jamais affiche en attente",
+    script: "test-observabilite.mjs",
+    sabotage: "obs-never-busy",
+    breaks: "l'agent est toujours affiche en attente",
+  },
+  {
+    id: "OBS-CTX",
+    guarantee: "aucun pourcentage de contexte sans denominateur mesure",
+    script: "test-observabilite.mjs",
+    sabotage: "obs-fake-context",
+    breaks: "un denominateur par defaut est fabrique",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",

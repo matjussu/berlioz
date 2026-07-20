@@ -55,7 +55,9 @@ pnpm test:telegram      # connecteur Telegram T1-T6 + T3bis (API MOCKEE, 0 resea
 pnpm test:approval      # centre d'approbation A1-A6 (A6 = approbation forgee impossible)
 pnpm test:relay         # relais Telegram des approbations P1-P7 (boutons inline, API MOCKEE)
 pnpm test:import        # import de setup Claude Code (I1-I5, source jamais modifiee)
+pnpm test:obs           # observabilite agents O1-O7 (a sec)
 pnpm test:projet        # tableau de bord projet D1-D8 + etancheite (a sec, sans quota)
+pnpm test:sec           # TOUTES les suites A SEC : auditables sans quota
 pnpm test:falsify       # SUITE DE FALSIFICATION : chaque garantie doit savoir echouer
 pnpm verify:ui          # verify-kit : chat reel en navigateur + console
 bash ~/projets/.claude/scripts/verify-web.sh   # gate statique

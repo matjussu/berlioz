@@ -1,0 +1,260 @@
+// Etat interne observable d'un agent.
+//
+// REGLE DURE DU LOT : ne rien inventer. Chaque metrique porte sa PROVENANCE
+// dans un champ `source` :
+//   "mesure"       le SDK la fournit telle quelle
+//   "derive"       calculee a partir de mesures, formule documentee
+//   "indisponible" non exposee : on ne l'affiche pas, on ne la fabrique pas
+//
+// Ce qui a ete MESURE le 20/07 par probe-observability.mjs (et non deduit
+// de la doc, cf. l'incident canUseTool du matin) :
+//   system/init  -> tools[], mcp_servers[{name,status}], slash_commands[],
+//                   skills, plugins, agents, model, permissionMode
+//   result       -> usage{input,output,cache_read,cache_creation},
+//                   total_cost_usd, num_turns, permission_denials,
+//                   modelUsage{<model>:{contextWindow, maxOutputTokens, ...}}
+//   assistant    -> content[].tool_use{name,id,caller.type}
+//
+// Consequence heureuse : `contextWindow` est FOURNI par le SDK, par modele.
+// Le denominateur du pourcentage d'occupation n'est donc ni devine ni
+// declare dans une table a maintenir : il est mesure.
+
+import { sabotaged } from "../sabotage.mjs";
+
+export function emptyState(slug) {
+  return {
+    slug,
+    status: "stopped",
+    session_id: null,
+    model: null,
+    // outillage : DISPONIBLE vs UTILISE (c'est la difference qui interesse)
+    tools_available: [],
+    tools_used: {}, // nom -> {count, last_at, by_subagent}
+    mcp_servers: [], // [{name, status, called: bool}]
+    skills_available: [],
+    skills_used: {},
+    slash_commands_available: 0,
+    // activite
+    current_tool: null, // outil en cours, null si en attente
+    subagents: [], // {id, name, started_at, finished_at}
+    shells: [], // {id, command, started_at, finished_at}
+    // conso
+    usage: {
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 0,
+      cost_usd: 0,
+      turns: 0,
+      source: "mesure",
+    },
+    context: {
+      window: null, // mesure (modelUsage[model].contextWindow)
+      last_turn_tokens: null, // derive
+      percent: null, // derive, seulement si window connue
+      source: "indisponible",
+      note: null,
+    },
+    health: {
+      state: "unknown",
+      last_activity_at: null,
+      repeated_tool: null, // boucle anormale detectee
+      issues: [],
+    },
+  };
+}
+
+const LOOP_THRESHOLD = Number(process.env.ROSTER_LOOP_THRESHOLD ?? 5);
+
+/**
+ * Applique un message SDK a l'etat. Retourne la liste des champs modifies
+ * (pour n'emettre que des evenements utiles).
+ */
+export function applyMessage(st, msg) {
+  const changed = new Set();
+  const now = new Date().toISOString();
+
+  if (msg.type === "system" && msg.subtype === "init") {
+    st.session_id = msg.session_id ?? st.session_id;
+    st.model = msg.model ?? st.model;
+    st.tools_available = msg.tools ?? [];
+    st.slash_commands_available = (msg.slash_commands ?? []).length;
+    st.skills_available = Array.isArray(msg.skills)
+      ? msg.skills.map((s) => (typeof s === "string" ? s : s?.name)).filter(Boolean)
+      : [];
+    // status MESURE, pas suppose : le SDK dit pending / needs-auth / connected
+    st.mcp_servers = (msg.mcp_servers ?? []).map((m) => ({
+      name: m.name,
+      status: m.status,
+      called: false,
+    }));
+    st.health.state = "idle";
+    st.health.last_activity_at = now;
+    changed.add("init");
+    return [...changed];
+  }
+
+  if (msg.type === "assistant") {
+    for (const c of msg.message?.content ?? []) {
+      if (c.type !== "tool_use") continue;
+      const bySubagent = c.caller?.type && c.caller.type !== "direct";
+      const entry = st.tools_used[c.name] ?? { count: 0, last_at: null, by_subagent: 0 };
+      entry.count++;
+      entry.last_at = now;
+      if (bySubagent) entry.by_subagent++;
+      st.tools_used[c.name] = entry;
+
+      // OCCUPE : un outil est en cours. Distinguable d'un agent en attente.
+      st.current_tool = { name: c.name, id: c.id, started_at: now };
+      st.status = "working";
+      st.health.last_activity_at = now;
+
+      // MCP appele : le nom d'outil MCP porte son serveur (mcp__<srv>__<tool>)
+      const mcpMatch = /^mcp__([^_]+(?:_[^_]+)*)__/.exec(c.name);
+      if (mcpMatch) {
+        const srv = st.mcp_servers.find((m) =>
+          m.name.replace(/[^a-z0-9]/gi, "").toLowerCase().includes(
+            mcpMatch[1].replace(/[^a-z0-9]/gi, "").toLowerCase()
+          )
+        );
+        if (srv) srv.called = true;
+      }
+      // sous-agent lance
+      if (c.name === "Task") {
+        st.subagents.push({
+          id: c.id,
+          name: c.input?.subagent_type ?? c.input?.description ?? "sous-agent",
+          started_at: now,
+          finished_at: null,
+        });
+      }
+      // shell : la commande est visible, c'est ce que Matteo veut voir
+      if (c.name === "Bash") {
+        st.shells.push({
+          id: c.id,
+          command: c.input?.command ?? null,
+          started_at: now,
+          finished_at: null,
+        });
+      }
+      // boucle anormale : meme outil N fois d'affilee
+      st.health._lastTools = (st.health._lastTools ?? []).concat(c.name).slice(-LOOP_THRESHOLD);
+      if (
+        st.health._lastTools.length === LOOP_THRESHOLD &&
+        new Set(st.health._lastTools).size === 1
+      ) {
+        st.health.repeated_tool = { tool: c.name, times: LOOP_THRESHOLD, at: now };
+        if (!st.health.issues.includes("boucle-outil")) st.health.issues.push("boucle-outil");
+      }
+      changed.add("activity");
+    }
+    return [...changed];
+  }
+
+  if (msg.type === "user") {
+    // un tool_result cloture l'outil en cours
+    for (const c of msg.message?.content ?? []) {
+      if (c.type !== "tool_result") continue;
+      const sa = st.subagents.find((s) => s.id === c.tool_use_id && !s.finished_at);
+      if (sa) sa.finished_at = now;
+      const sh = st.shells.find((s) => s.id === c.tool_use_id && !s.finished_at);
+      if (sh) sh.finished_at = now;
+      if (st.current_tool?.id === c.tool_use_id) st.current_tool = null;
+      changed.add("activity");
+    }
+    return [...changed];
+  }
+
+  if (msg.type === "result") {
+    st.status = "idle";
+    st.current_tool = null;
+    st.health.state = msg.is_error ? "error" : "idle";
+    st.health.last_activity_at = now;
+    st.usage.turns += msg.num_turns ?? 0;
+
+    const u = msg.usage ?? {};
+    st.usage.input_tokens += u.input_tokens ?? 0;
+    st.usage.output_tokens += u.output_tokens ?? 0;
+    st.usage.cache_read_input_tokens += u.cache_read_input_tokens ?? 0;
+    st.usage.cache_creation_input_tokens += u.cache_creation_input_tokens ?? 0;
+    if (typeof msg.total_cost_usd === "number") st.usage.cost_usd += msg.total_cost_usd;
+
+    // CONTEXTE. window vient de modelUsage : MESURE, pas devine.
+    const mu = msg.modelUsage ?? {};
+    const forModel = st.model && mu[st.model] ? mu[st.model] : null;
+    const window = forModel?.contextWindow ?? null;
+    // Occupation approchee du dernier tour = ce qui a ete envoye au modele.
+    // DERIVE, formule explicite, pas un chiffre sorti de nulle part.
+    const lastTurn =
+      (u.input_tokens ?? 0) +
+      (u.cache_read_input_tokens ?? 0) +
+      (u.cache_creation_input_tokens ?? 0);
+    st.context.last_turn_tokens = lastTurn || null;
+    st.context.window = window;
+    if (window && lastTurn) {
+      st.context.percent = Math.round((lastTurn / window) * 1000) / 10;
+      st.context.source = "derive";
+      st.context.note =
+        "occupation approchee du dernier tour = input + cache_read + cache_creation, " +
+        "rapportee a contextWindow fourni par le SDK. Le prompt systeme et les " +
+        "outils sont inclus dans le cache, la valeur est donc un ordre de grandeur.";
+    } else if (sabotaged("obs-fake-context") && lastTurn) {
+      // fabrique un denominateur par defaut : exactement ce qui est interdit
+      st.context.percent = Math.round((lastTurn / 200000) * 1000) / 10;
+      st.context.window = 200000;
+      st.context.source = "derive";
+      st.context.note = "estimation par defaut";
+    } else {
+      st.context.percent = null;
+      st.context.source = window ? "derive" : "indisponible";
+      st.context.note = window
+        ? "aucun tour mesure pour l'instant"
+        : "contextWindow non fourni par le SDK pour ce modele : aucun pourcentage affiche";
+    }
+    changed.add("usage");
+    changed.add("context");
+    return [...changed];
+  }
+
+  if (msg.type === "rate_limit_event") {
+    if (!st.health.issues.includes("rate-limit")) st.health.issues.push("rate-limit");
+    changed.add("health");
+  }
+  return [...changed];
+}
+
+/** Vue publique : jamais de champ interne, jamais de metrique sans provenance. */
+export function publicView(st) {
+  const { _lastTools, ...health } = st.health;
+  return {
+    slug: st.slug,
+    status: st.status,
+    session_id: st.session_id,
+    model: st.model,
+    busy: sabotaged("obs-never-busy") ? false : st.status === "working",
+    current_tool: st.current_tool,
+    subagents: {
+      running: st.subagents.filter((s) => !s.finished_at),
+      finished: st.subagents.filter((s) => s.finished_at).length,
+    },
+    shells: {
+      running: st.shells.filter((s) => !s.finished_at),
+      finished: st.shells.filter((s) => s.finished_at).length,
+    },
+    tooling: {
+      tools_available: st.tools_available.length,
+      tools_used: sabotaged("obs-tools-all-used")
+        ? st.tools_available.map((name) => ({ name, count: 1, last_at: null, by_subagent: 0 }))
+        : Object.entries(st.tools_used).map(([name, v]) => ({ name, ...v })),
+      mcp_servers: st.mcp_servers,
+      mcp_called: st.mcp_servers.filter((m) => m.called).map((m) => m.name),
+      skills_available: st.skills_available.length,
+      skills_used: Object.keys(st.skills_used),
+      slash_commands_available: st.slash_commands_available,
+      source: "mesure",
+    },
+    usage: st.usage,
+    context: st.context,
+    health,
+  };
+}

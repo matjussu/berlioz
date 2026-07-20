@@ -32,6 +32,9 @@ export const SABOTAGES = {
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
+  "obs-tools-all-used": "tout outil disponible est marque comme utilise",
+  "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
+  "obs-fake-context": "un pourcentage de contexte est fabrique sans window connue",
 };
 
 /**
