@@ -41,7 +41,8 @@ node sidecar/test-drive.mjs "ta question"
 |---|---|
 | `sidecar/src/supervisor.mjs` | agent-host : registry d'agents, IPC stdio JSON-lines, bootstrap workspace |
 | `sidecar/src/agent-child.mjs` | 1 process = 1 session Agent SDK (queue + AsyncGenerator, streaming, resume) |
-| `sidecar/src/bus.mjs` | couche coordination MOCKEE (surface CONTRACT.md seulement) |
+| `sidecar/src/bus.mjs` | bus de coordination reel (CONTRACT.md : persist-then-notify, curseur, redelivery) |
+| `sidecar/test-bus.mjs` | vecteurs V1-V4 du CONTRACT (round-trip, redelivery post-restart, rejet broadcast, ping/pong) |
 | `src/lib/agentHost.ts` | client du sidecar cote UI (plugin shell Tauri) |
 | `src/App.tsx` | fenetre de chat agent Main |
 

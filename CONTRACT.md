@@ -1,8 +1,9 @@
 # CONTRACT v0 - bus de coordination Roster
 
-Source : ordre Jarvis 2026-07-20-0800 (section CONTRACT). Le POC n'implemente
-PAS ce protocole (couche mockee dans `sidecar/src/bus.mjs`) : ce document est
-le contrat que l'implementation future ET les agents devront respecter.
+Source : ordre Jarvis 2026-07-20-0800 (section CONTRACT), amende le meme jour
+(bus promu reel). Implementation : `sidecar/src/bus.mjs` (persist-then-notify,
+curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
+`sidecar/test-bus.mjs` (4/4 PASS, V2 avec restart reel du supervisor).
 
 ## Enveloppe
 

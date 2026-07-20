@@ -41,8 +41,14 @@ interface Pending {
   reject: (err: Error) => void;
 }
 
+// Deux transports : shell Tauri (app native) ou WebSocket vers le
+// dev-bridge (mode navigateur, `node sidecar/src/dev-bridge.mjs`).
+const isTauri = () => "__TAURI_INTERNALS__" in window;
+const BRIDGE_URL = "ws://localhost:8790";
+
 export class AgentHost {
   private child: Child | null = null;
+  private ws: WebSocket | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private listeners = new Set<(msg: HostEvent) => void>();
@@ -54,34 +60,61 @@ export class AgentHost {
   }
 
   async start(): Promise<void> {
-    if (this.child) return;
-    const cmd = Command.create("node", [__SIDECAR_PATH__]);
-    cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
-    cmd.stderr.on("data", (chunk: string) =>
-      console.warn("[agent-host stderr]", chunk)
-    );
-    cmd.on("close", () => {
-      this.child = null;
-      for (const p of this.pending.values())
-        p.reject(new Error("agent-host ferme"));
-      this.pending.clear();
-    });
-    this.child = await cmd.spawn();
+    if (this.child || this.ws) return;
+    if (isTauri()) {
+      const cmd = Command.create("node", [__SIDECAR_PATH__]);
+      cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
+      cmd.stderr.on("data", (chunk: string) =>
+        console.warn("[agent-host stderr]", chunk)
+      );
+      cmd.on("close", () => {
+        this.child = null;
+        this.failPending("agent-host ferme");
+      });
+      this.child = await cmd.spawn();
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        const ws = new WebSocket(BRIDGE_URL);
+        ws.onopen = () => {
+          this.ws = ws;
+          resolve();
+        };
+        ws.onmessage = (e) => this.onData(String(e.data) + "\n");
+        ws.onclose = () => {
+          this.ws = null;
+          this.failPending("dev-bridge ferme");
+        };
+        ws.onerror = () =>
+          reject(
+            new Error(
+              `dev-bridge injoignable (${BRIDGE_URL}). Lancer: node sidecar/src/dev-bridge.mjs`
+            )
+          );
+      });
+    }
+  }
+
+  private failPending(reason: string) {
+    for (const p of this.pending.values()) p.reject(new Error(reason));
+    this.pending.clear();
   }
 
   async stop(): Promise<void> {
     await this.child?.kill();
+    this.ws?.close();
     this.child = null;
+    this.ws = null;
   }
 
   async request<T>(method: string, params?: Record<string, unknown>): Promise<T> {
-    if (!this.child) throw new Error("agent-host non demarre");
+    if (!this.child && !this.ws) throw new Error("agent-host non demarre");
     const id = this.nextId++;
     const line = JSON.stringify({ id, method, params }) + "\n";
     const promise = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
     });
-    await this.child.write(line);
+    if (this.child) await this.child.write(line);
+    else this.ws!.send(line.trim());
     return promise;
   }
 

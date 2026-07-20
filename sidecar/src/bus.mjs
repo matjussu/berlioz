@@ -1,8 +1,10 @@
-// Bus de coordination - COUCHE MOCKEE (POC).
-// Le protocole inter-agents n'est PAS implemente ici : on expose seulement
-// la surface d'API prevue par CONTRACT.md (validation d'enveloppe +
-// persist-then-notify vers les JSONL), sans curseur, sans redelivery,
-// sans consommation cote agent. Voir CONTRACT.md a la racine du repo.
+// Bus de coordination Roster - implementation v0 conforme CONTRACT.md.
+// Persist-then-notify : l'enveloppe est ecrite dans l'inbox.jsonl du
+// destinataire AVANT toute notification. At-least-once : un message non
+// acke est redelivre a chaque (re)subscribe (redelivery post-restart) ;
+// les consommateurs dedupliquent sur id. Curseur par agent :
+// bus/cursor.json = {"acked_ids": [...]}.
+// Vecteurs V1-V4 du CONTRACT : sidecar/test-bus.mjs.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -22,6 +24,7 @@ const TYPES = [
 ];
 
 export function validateEnvelope(env) {
+  if (typeof env !== "object" || env === null) return "enveloppe non-objet";
   const keys = Object.keys(env);
   for (const k of ENVELOPE_KEYS) {
     if (!keys.includes(k)) return `champ manquant: ${k}`;
@@ -36,28 +39,106 @@ export function validateEnvelope(env) {
   return null;
 }
 
-export function makeEnvelope({ from, to, type, payload, replyTo = null }) {
+export function makeEnvelope({ from, to, type, payload, replyTo = null, id, ts }) {
   return {
-    id: crypto.randomUUID(),
-    ts: new Date().toISOString(),
+    id: id ?? crypto.randomUUID(),
+    ts: ts ?? new Date().toISOString(),
     from,
     to,
     type,
     reply_to: replyTo,
-    payload,
+    payload: payload ?? {},
   };
 }
 
-// Persist-then-notify minimal : ecrit outbox emetteur + inbox destinataire.
-// La notification effective du destinataire est un no-op dans ce POC.
-export function publish(workspaceDir, envelope) {
-  const err = validateEnvelope(envelope);
-  if (err) throw new Error(`enveloppe invalide: ${err}`);
-  const line = JSON.stringify(envelope) + "\n";
-  const outbox = path.join(workspaceDir, "agents", envelope.from, "bus", "outbox.jsonl");
-  const inbox = path.join(workspaceDir, "agents", envelope.to, "bus", "inbox.jsonl");
-  fs.appendFileSync(outbox, line);
-  fs.appendFileSync(inbox, line);
-  // TODO (hors POC) : notification abonnee, curseur par agent, redelivery.
-  return envelope.id;
+export class Bus {
+  /**
+   * @param {string} workspaceDir racine du workspace (~/AgentDesk)
+   * @param {(slug: string, envelope: object) => void} notify callback de
+   *        livraison vers un abonne (appele APRES persistance)
+   */
+  constructor(workspaceDir, notify) {
+    this.workspaceDir = workspaceDir;
+    this.notify = notify;
+    this.subscribers = new Set();
+  }
+
+  agentBusDir(slug) {
+    return path.join(this.workspaceDir, "agents", slug, "bus");
+  }
+
+  cursorPath(slug) {
+    return path.join(this.agentBusDir(slug), "cursor.json");
+  }
+
+  ackedIds(slug) {
+    const p = this.cursorPath(slug);
+    if (!fs.existsSync(p)) return new Set();
+    return new Set(JSON.parse(fs.readFileSync(p, "utf8")).acked_ids ?? []);
+  }
+
+  /** Publie une enveloppe. Retourne son id. Persist-then-notify. */
+  publish(envelope) {
+    const err = validateEnvelope(envelope);
+    if (err) throw new Error(`enveloppe invalide: ${err}`);
+    const inboxDir = this.agentBusDir(envelope.to);
+    if (!fs.existsSync(inboxDir))
+      throw new Error(`destinataire inconnu: ${envelope.to}`);
+    const line = JSON.stringify(envelope) + "\n";
+    // 1. persistance (outbox emetteur si connu, inbox destinataire)
+    const outbox = path.join(this.agentBusDir(envelope.from), "outbox.jsonl");
+    if (fs.existsSync(path.dirname(outbox))) fs.appendFileSync(outbox, line);
+    fs.appendFileSync(path.join(inboxDir, "inbox.jsonl"), line);
+    // 2. notification (uniquement si le destinataire est abonne)
+    if (this.subscribers.has(envelope.to)) {
+      this.notify(envelope.to, envelope);
+    }
+    return envelope.id;
+  }
+
+  /**
+   * Abonne un agent : redelivre immediatement tout message de son inbox
+   * non acke (redelivery post-restart, at-least-once), puis notifie en
+   * continu les nouvelles publications.
+   */
+  subscribe(slug) {
+    if (!fs.existsSync(this.agentBusDir(slug)))
+      throw new Error(`agent inconnu: ${slug}`);
+    this.subscribers.add(slug);
+    const delivered = this.deliverPending(slug);
+    return { subscribed: true, redelivered: delivered };
+  }
+
+  unsubscribe(slug) {
+    this.subscribers.delete(slug);
+    return { subscribed: false };
+  }
+
+  /** Ack un message : avance le curseur (le message ne sera plus redelivre). */
+  ack(slug, id) {
+    const acked = this.ackedIds(slug);
+    acked.add(id);
+    fs.writeFileSync(
+      this.cursorPath(slug),
+      JSON.stringify({ acked_ids: [...acked] }, null, 2) + "\n"
+    );
+    return { acked: true, count: acked.size };
+  }
+
+  /** Redelivre les messages inbox non ackes. Retourne le nombre livre. */
+  deliverPending(slug) {
+    const inbox = path.join(this.agentBusDir(slug), "inbox.jsonl");
+    if (!fs.existsSync(inbox)) return 0;
+    const acked = this.ackedIds(slug);
+    let count = 0;
+    for (const raw of fs.readFileSync(inbox, "utf8").split("\n")) {
+      const line = raw.trim();
+      if (!line) continue;
+      const env = JSON.parse(line);
+      if (acked.has(env.id)) continue;
+      this.notify(slug, env);
+      count++;
+    }
+    return count;
+  }
 }

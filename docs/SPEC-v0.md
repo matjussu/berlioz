@@ -49,8 +49,9 @@ Framing retenu (implementation) : requete `{id, method, params}`, reponse
 
 - Auth : session Claude Code locale (abonnement). Aucune cle API en dur.
 - Aucun code AGPL copie depuis opcode (inspiration architecture seulement).
-- Le scaffold ne presume PAS du protocole inter-agents : couche coordination
-  vide/mockee (`sidecar/src/bus.mjs`), conforme a CONTRACT.md.
+- Bus de coordination : initialement mocke, PROMU implementation reelle par
+  amendement Jarvis du 2026-07-20 (`sidecar/src/bus.mjs`, vecteurs V1-V4
+  passants dans `sidecar/test-bus.mjs`).
 - Claude-only jusqu'au MVP.
 
 ## Contrat bus

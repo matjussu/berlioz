@@ -12,6 +12,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
+import { Bus, makeEnvelope } from "./bus.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH = path.join(__dirname, "agent-child.mjs");
@@ -19,6 +20,9 @@ const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "Agent
 
 const write = makeWriter(process.stdout);
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
+const bus = new Bus(WORKSPACE, (slug, envelope) =>
+  write({ event: "bus.message", params: { agent: slug, envelope } })
+);
 
 // ---------- workspace ----------
 
@@ -182,6 +186,19 @@ function chatSend(slug, text) {
 // ---------- boucle stdio ----------
 
 const METHODS = {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md }) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
+      throw new Error(`slug invalide: ${slug}`);
+    ensureAgent(slug, {
+      name: name ?? slug,
+      description: description ?? "",
+      allowed_tools: allowed_tools ?? ["Read", "Glob", "Grep"],
+      claudeMd:
+        claude_md ??
+        `# Agent ${name ?? slug} - Roster POC\n\nTu reponds en francais, de facon concise. Style sobre : pas d'emoji, pas de tiret long.\n`,
+    });
+    return agentStatus(slug);
+  },
   "agent.start": ({ agent }) => startAgent(agent),
   "agent.stop": ({ agent }) => stopAgent(agent),
   "agent.status": ({ agent }) => agentStatus(agent),
@@ -190,6 +207,21 @@ const METHODS = {
     return fs.readdirSync(dir).map((slug) => agentStatus(slug));
   },
   "chat.send": ({ agent, text }) => chatSend(agent, text),
+  "bus.publish": ({ envelope }) => {
+    const full = makeEnvelope({
+      from: envelope.from,
+      to: envelope.to,
+      type: envelope.type,
+      payload: envelope.payload,
+      replyTo: envelope.reply_to ?? null,
+      id: envelope.id,
+      ts: envelope.ts,
+    });
+    return { id: bus.publish(full) };
+  },
+  "bus.subscribe": ({ agent }) => bus.subscribe(agent),
+  "bus.unsubscribe": ({ agent }) => bus.unsubscribe(agent),
+  "bus.ack": ({ agent, id }) => bus.ack(agent, id),
 };
 
 ensureWorkspace();
