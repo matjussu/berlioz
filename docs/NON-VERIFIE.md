@@ -92,6 +92,47 @@ process ; seule la fenetre native fait foi sur ce point.
 
 ---
 
+## "0 erreur console" en fenetre native
+
+**Affirme** : rien. La case n'est PAS cochee, et c'est deliberé.
+
+**Constate** : la checklist du soir demandait de verifier la console du
+webview. Aucun inspecteur n'est attachable sous WSLg et les `console.warn`
+du client partent dans le webview, pas sur stdout. Je n'ai donc lu aucune
+console en mode natif.
+
+**Fonde par** : rien de suffisant. Le typecheck passe et `test:sec` est
+vert - ce ne sont PAS la meme preuve. Ni l'un ni l'autre n'observe ce que
+le webview emet a l'execution.
+
+**Pour trancher** : attacher un inspecteur distant (webkit remote
+inspector, port de debogage expose au lancement), ou faire remonter les
+`console.*` du client vers stdout du superviseur via un pont explicite -
+ce qui aurait l'avantage de rendre la trace lisible en usage reel et pas
+seulement en recette.
+
+---
+
+## Ramassage des agents orphelins (a construire, precaution donnee)
+
+**Affirme** : rien. Le trou est connu et n'est pas repare.
+
+**Constate** : apres un `kill -9` du superviseur, ses agents survivent,
+reparentes a init, chacun avec son serveur MCP - ils tirent sur le quota
+partage sans surveillance. Quatre ont ete trouves et tues a la main le
+20/07. Le verrou de workspace detecte un superviseur mort, pas ses enfants
+survivants. Meme motif que le reste de la journee : un enfant qui survit a
+son parent.
+
+**Pour trancher** : ramassage au demarrage du superviseur, a traiter avec
+le lot relance/reparation. **Precaution imperative (Jarvis, 20/07)** : le
+ramassage doit identifier NOS enfants de facon CERTAINE, par un marquage
+explicite pose au spawn - jamais par heuristique sur le nom de commande ou
+la ligne d'arguments. Tuer le mauvais process serait un incident bien pire
+que la fuite qu'on repare.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
