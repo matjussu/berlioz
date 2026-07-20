@@ -36,6 +36,7 @@ export const SABOTAGES = {
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
   "obs-fake-context": "un pourcentage de contexte est fabrique sans window connue",
   "batch-one-by-one": "l'arriere est injecte un message par tour au lieu d'un lot",
+  "discord-route-guess": "un salon sans regle ni defaut est route vers un agent devine",
 };
 
 /**

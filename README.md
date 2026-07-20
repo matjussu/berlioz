@@ -52,6 +52,7 @@ pnpm test:multi         # 2 agents en parallele (2 sessions SDK, personas)
 pnpm test:crash         # SIGKILL d'un agent : isolation, statut UI, resume
 pnpm test:wiring        # cablage agent<->bus : reveil inbound + C1 anti-usurpation
 pnpm test:telegram      # connecteur Telegram T1-T6 + T3bis (API MOCKEE, 0 reseau)
+pnpm test:discord       # connecteur Discord DC1-DC7, routage par salon (a sec)
 pnpm test:approval      # centre d'approbation A1-A6 (A6 = approbation forgee impossible)
 pnpm test:relay         # relais Telegram des approbations P1-P7 (boutons inline, API MOCKEE)
 pnpm test:import        # import de setup Claude Code (I1-I5, source jamais modifiee)

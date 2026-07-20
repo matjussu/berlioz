@@ -190,6 +190,13 @@ const CASES = [
     breaks: "un tour par message (comportement d'avant le regroupement)",
   },
   {
+    id: "DC-ROUTE",
+    guarantee: "un salon sans regle ni defaut declare n'atteint aucun agent",
+    script: "test-discord.mjs",
+    sabotage: "discord-route-guess",
+    breaks: "le salon est route vers un agent devine",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",

@@ -34,7 +34,7 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 | `ping` / `pong` | `{}` (pong sous 30s, `reply_to` = id du ping) |
 | `resume` | `{orders_active[], last_interactions[]}` |
 | `info` | `{text}` |
-| `channel-in` | `{channel, channel_id, chat_id, message_id, user, ts_channel, text, attachments[], reply_to_message_id}` |
+| `channel-in` | `{channel, channel_id, chat_id, conversation_id?, message_id, user, ts_channel, text, attachments[], reply_to_message_id}` |
 | `channel-out` | `{channel, chat_id, text, files[], reply_to_message_id, action: message\|reaction\|edit, emoji, target_message_id}` |
 | `approval-request` | `{approval_id, action_kind, title, command, cwd, risk, context, expires_at, scope_suggestion}` |
 | `approval-response` | `{approval_id, decision: approved\|denied\|expired, by: ui\|telegram, scope: once\|session\|always, note}` |
@@ -66,6 +66,30 @@ idempotence). Son slug est un pseudo-slug `tg:<nom>`.
 - Redelivery post-restart (at-least-once).
 - Consommateurs idempotents sur `id`.
 - `order` sans ack sous 24h = alerte orchestrateur.
+
+## Routage par conversation (v0.3)
+
+`channel-in.payload.conversation_id` est OPTIONNEL et porte l'unite de
+conversation de la plateforme :
+- **Discord** : id du salon ou du thread. C'est le modele idiomatique -
+  un seul bot sur le serveur, un agent par salon (#veille -> Vera,
+  #marketing -> CM).
+- **Telegram** : egal a `chat_id`. Telegram n'a ni serveur ni salons, donc
+  la conversation EST le chat. Le champ devient uniforme sans rien casser.
+
+Resolution du destinataire, dans cet ordre et sans aucune devinette :
+1. regle de salon declaree pour cette `conversation_id` ;
+2. sinon, agent par defaut DECLARE du connecteur ;
+3. sinon, "non classe" VISIBLE - le message est conserve, expose, et
+   n'atteint aucun agent.
+
+Un agent par defaut declare n'est PAS une devinette : c'est une intention
+exprimee par l'utilisateur a la creation du connecteur. La devinette
+interdite est de deduire un destinataire sans declaration, y compris "il
+n'existe qu'un seul agent donc c'est celui-la".
+
+Vecteur ETANCHEITE-SALON : un message d'une conversation sans regle ET
+sans defaut declare n'atteint AUCUN agent, meme s'il n'en existe qu'un.
 
 ## Rattachement a un projet (v0.2)
 
