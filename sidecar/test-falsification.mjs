@@ -152,6 +152,41 @@ const CASES = [
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
 
+// GARDE-FOU : identifier le code REELLEMENT mesure.
+//
+// Deux fois le 20/07 j'ai edite le code pendant que cette suite tournait :
+// elle relit les fichiers a chaque execution, donc elle mesurait un code
+// mouvant et a produit de faux "CASSE". Connaitre la regle n'a pas suffi,
+// il fallait un outil. Le SHA et l'etat de l'arbre sont donc imprimes en
+// tete, et un arbre sale est signale : un rapport de preuve doit dire SUR
+// QUOI il porte, sinon il n'est pas reproductible.
+{
+  const { execFileSync } = await import("node:child_process");
+  const git = (args) => {
+    try {
+      return execFileSync("git", args, {
+        cwd: path.join(__dirname, ".."),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      return null;
+    }
+  };
+  const sha = git(["rev-parse", "--short", "HEAD"]);
+  const dirty = git(["status", "--porcelain"]);
+  console.log(`Code mesure : ${sha ?? "(hors depot git)"}`);
+  if (dirty) {
+    console.log(
+      `AVERTISSEMENT : arbre de travail SALE (${dirty.split("\n").length} fichier(s) modifie(s)).\n` +
+        `Le resultat porte sur un code non commite et ne sera pas reproductible.\n` +
+        `Ne modifiez aucun fichier pendant l'execution : la suite relit les\n` +
+        `sources a chaque test et mesurerait un code mouvant.`
+    );
+  }
+  console.log("");
+}
+
 // Le harnais valide SES PROPRES noms de sabotage avant de lancer quoi que
 // ce soit : une faute de frappe ici produirait des runs "normaux" deguises
 // en runs sabotes, donc une liste de faux "non falsifiable".
