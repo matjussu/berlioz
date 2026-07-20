@@ -43,6 +43,7 @@ export const SABOTAGES = {
   "replay-auto-by-default": "la relance automatique s'obtient par omission",
   "replay-ignore-context": "le changement de contexte est ignore avant rejeu",
   "repair-retry-everything": "meme les pannes non reparables sont retentees",
+  "memory-diagnose-acts": "le diagnostic archive les notes froides au lieu de proposer",
 };
 
 /**

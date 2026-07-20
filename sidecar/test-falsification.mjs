@@ -218,6 +218,13 @@ const CASES = [
     breaks: "les pannes non reparables sont retentees en boucle",
   },
   {
+    id: "MEM-DIAG",
+    guarantee: "un diagnostic memoire ne modifie aucun fichier",
+    script: "test-memoire.mjs",
+    sabotage: "memory-diagnose-acts",
+    breaks: "le diagnostic archive au lieu de proposer",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",
