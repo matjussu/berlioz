@@ -45,6 +45,7 @@ class Sup {
         ROSTER_WORKSPACE: WS,
         ROSTER_TG_TRANSPORT: MOCK,
         ROSTER_TG_MOCK_STATE: STATE,
+        ...(this.extraEnv ?? {}),
       },
     });
     this.send = makeWriter(this.proc.stdin);
@@ -310,6 +311,57 @@ const SLUG = "tg:test";
   assert.equal(occurrences, 1, "T4: aucun duplique livre a l'agent");
   assert.ok(finalBox.length >= before + 1, "T4: aucun message perdu");
   console.log("T4 crash poller: PASS");
+}
+
+// ---------- T4bis : crash ENTRE publish et offset (la vraie fenetre) ----------
+//
+// T4 tuait le supervisor APRES un poll complet : les deux ecritures avaient
+// deja eu lieu, donc leur ordre n'avait aucune consequence et la regle
+// "publier PUIS avancer l'offset" n'etait verifiee par rien (constate le
+// 20/07 par la passe de falsification). Ce vecteur traverse la fenetre.
+{
+  const UPDATE_ID = 50;
+  const expectedId = (await import("./src/bus.mjs")).deterministicId(
+    "telegram",
+    tokenHash(TOKEN),
+    String(UPDATE_ID)
+  );
+  const before = inbox("assistant").filter((e) => e.id === expectedId).length;
+  assert.equal(before, 0, "T4bis: message pas encore livre");
+
+  mock.reset({ updates: [msgUpdate(UPDATE_ID, CHAT_OK, "message de la fenetre critique")] });
+
+  // le lock single-instance interdit deux supervisors sur le workspace :
+  // on libere avant de lancer celui qui va mourir.
+  await s.stop();
+
+  // supervisor dedie qui MEURT entre les deux ecritures
+  const crashing = new Sup();
+  crashing.extraEnv = { ROSTER_CRASH_AFTER: "between" };
+  await crashing.start();
+  await crashing.rpc("channel.start", { connector: "test" }).catch(() => {});
+  crashing.rpc("channel.poll", { connector: "test" }).catch(() => {});
+  const code = await new Promise((r) => crashing.proc.on("exit", r));
+  assert.equal(code, 99, "T4bis: le process est bien mort dans la fenetre");
+
+  // redemarrage : le message doit exister, quoi qu'il arrive
+  s = new Sup();
+  await s.start();
+  await s.rpc("channel.start", { connector: "test" });
+  await s.rpc("channel.poll", { connector: "test" });
+  const found = inbox("assistant").filter((e) => e.id === expectedId);
+  assert.ok(
+    found.length >= 1,
+    "T4bis: AUCUN MESSAGE PERDU apres un crash entre publish et offset"
+  );
+  assert.equal(
+    found[0].payload.text,
+    "message de la fenetre critique",
+    "T4bis: contenu intact"
+  );
+  console.log(
+    `T4bis crash entre publish et offset: PASS (message present ${found.length}x, id deterministe)`
+  );
 }
 
 // ---------- Sante : diagnostic 409 sans bouton kill ----------

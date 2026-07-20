@@ -9,6 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { sabotaged } from "./sabotage.mjs";
 
 const ENVELOPE_KEYS = ["id", "ts", "from", "to", "type", "reply_to", "payload"];
 const TYPES = [
@@ -186,6 +187,8 @@ export class Bus {
 
   /** Ack un message : avance le curseur (le message ne sera plus redelivre). */
   ack(slug, id) {
+    // sabotage v2-no-cursor : le curseur n'est jamais persiste
+    if (sabotaged("v2-no-cursor")) return { acked: false, count: 0 };
     const acked = this.ackedIds(slug);
     acked.add(id);
     fs.writeFileSync(

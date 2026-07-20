@@ -36,6 +36,32 @@ export const PROTECTED_PATHS = [
   path.join(HOME, "obsidian-vault"), // memoire longue de Jarvis
 ];
 
+/** sha256 de la chaine vide : la valeur qu'une preuve creuse renvoie. */
+export const EMPTY_SHA256 =
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/**
+ * GARDE ANTI-PREUVE-DEGENEREE.
+ *
+ * Une preuve qui ne porte sur rien passe au vert et ne prouve rien : c'est
+ * exactement le defaut du 20/07 (empreinte d'un fichier = digest de la
+ * chaine vide, donc toute modification serait passee inapercue). On refuse
+ * ici les formes degenerees connues plutot que de les laisser rassurer.
+ */
+export function assertProves(proof, label = "preuve") {
+  if (!proof || typeof proof !== "object")
+    throw new Error(`${label} : objet de preuve absent`);
+  if (proof.absent)
+    throw new Error(`${label} : porte sur un chemin ABSENT, ne prouve rien`);
+  if (!proof.files || proof.files === 0)
+    throw new Error(`${label} : porte sur 0 element, ne prouve rien`);
+  if (!proof.digest || proof.digest === EMPTY_SHA256)
+    throw new Error(
+      `${label} : digest degenere (chaine vide), ne prouve rien`
+    );
+  return proof;
+}
+
 export function realPathDeep(target) {
   let current = path.resolve(target);
   const tail = [];

@@ -16,6 +16,7 @@ import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
+import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
@@ -129,6 +130,7 @@ function deliverToAgent(slug, envelope) {
     entry.pendingInbound.push(envelope);
     return;
   }
+  if (sabotaged("wake-no-inject")) return; // sabotage : pas de reveil
   injectInbound(entry, slug, envelope);
 }
 
@@ -335,7 +337,7 @@ function startAgent(slug) {
       // le from force (qui vaudrait le slug de l'agent, jamais "hub"), on
       // refuse explicitement le type et on trace l'incident : un agent qui
       // tente de fabriquer une decision est un signal de securite.
-      if (msg.msgType === "approval-response") {
+      if (msg.msgType === "approval-response" && !sabotaged("a6-allow-child-approval")) {
         write({
           event: "security.forged-approval",
           params: {
@@ -362,7 +364,8 @@ function startAgent(slug) {
       }
       try {
         const envelope = makeEnvelope({
-          from: slug,
+          // sabotage c1-no-force : lit le from de l'enfant (usurpation possible)
+          from: sabotaged("c1-no-force") ? (msg.from ?? slug) : slug,
           to: msg.to,
           type: msg.msgType,
           payload: msg.payload ?? {},
@@ -556,7 +559,7 @@ function startConnector(name) {
   // VERROU : 1 token = 1 poller (T2). Le double-polling est notre bug le plus
   // couteux, il doit etre structurellement impossible.
   const holder = tokenLocks.get(hash);
-  if (holder && holder !== cfg.slug) {
+  if (holder && holder !== cfg.slug && !sabotaged("t2-no-token-lock")) {
     throw new Error(
       `token deja polle par le connecteur "${holder}" : 1 token = 1 poller`
     );
@@ -766,7 +769,7 @@ function acquireWorkspaceLock() {
     } catch {
       alive = false; // process mort : lock perime, on le reprend
     }
-    if (alive) {
+    if (alive && !sabotaged("lock-no-single-instance")) {
       write({
         event: "supervisor.locked",
         params: {
@@ -801,6 +804,7 @@ const restored = hub.restoreTimers();
 if (restored.restored || restored.expired_at_boot) {
   write({ event: "approval.timers-restored", params: restored });
 }
+announceSabotage(write);
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 
 readJsonLines(

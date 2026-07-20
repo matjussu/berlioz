@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
+import { sabotaged } from "../sabotage.mjs";
 import {
   formatRequest,
   formatDecided,
@@ -112,6 +113,8 @@ export class TelegramConnector {
    * CHAT soit apparie ET que l'UTILISATEUR soit approbateur declare.
    */
   isApprover(userId) {
+    // sabotage p7-no-approver-check : tout le monde peut decider
+    if (sabotaged("p7-no-approver-check")) return true;
     const list = this.allowlist;
     const approvers = list.approvers ?? [];
     // Aucun approbateur declare (workspace ancien) : personne ne decide a
@@ -228,11 +231,30 @@ export class TelegramConnector {
         },
       });
 
-      // 1. PUBLISH (persistance inbox agent) ...
-      this.bus.publish(envelope);
+      // 1. PUBLISH (persistance inbox agent) ... 2. ... PUIS offset.
+      // sabotage t1-offset-first : ordre inverse = at-most-once, un crash
+      // entre les deux perd le message.
+      //
+      // ROSTER_CRASH_AFTER=between : levier de TEST (pas un sabotage) qui
+      // tue le process ENTRE les deux ecritures. C'est la seule fenetre ou
+      // leur ordre a une consequence observable :
+      //   ordre correct  -> publie mais offset non avance : au restart
+      //                     l'update est reservi, le message survit ;
+      //   ordre inverse  -> offset avance mais rien publie : le message est
+      //                     PERDU, definitivement.
+      // Sans ce point d'arret, aucun test ne traverse cette fenetre et la
+      // regle publish-avant-offset n'est verifiee par rien.
+      const crashBetween = process.env.ROSTER_CRASH_AFTER === "between";
+      if (sabotaged("t1-offset-first")) {
+        this.setOffset(update.update_id + 1);
+        if (crashBetween) process.exit(99);
+        this.bus.publish(envelope);
+      } else {
+        this.bus.publish(envelope);
+        if (crashBetween) process.exit(99);
+        this.setOffset(update.update_id + 1);
+      }
       delivered++;
-      // 2. ... PUIS offset.
-      this.setOffset(update.update_id + 1);
     }
     return delivered;
   }
@@ -518,6 +540,8 @@ export class TelegramConnector {
   }
 
   #trace(rec) {
+    // sabotage t3bis-no-trace : aucune trace d'envoi persistee
+    if (sabotaged("t3bis-no-trace")) return;
     fs.appendFileSync(this.#file("sent.jsonl"), JSON.stringify(rec) + "\n");
   }
 

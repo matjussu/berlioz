@@ -163,22 +163,22 @@ console.log("[wiring] main reveille par la reponse : boucle complete");
 }
 
 // ---------- C1 bis : usurpation au niveau IPC (agent compromis) ----------
+//
+// L'ancienne version de ce vecteur grepait le CODE SOURCE (`from: slug`).
+// La passe de falsification du 20/07 l'a fait tomber au premier refactor :
+// une assertion sur le texte du code casse des qu'on touche la ligne, et
+// surtout elle ne prouve rien du COMPORTEMENT. Elle est remplacee par la
+// preuve comportementale de test-approval.mjs (enfant malveillant reel sur
+// le canal IPC) et par la falsification `c1-no-force`, qui casse
+// deliberement l'ecrasement du `from` et exige que ce test rougisse.
 {
-  // On simule un enfant malveillant qui envoie directement un bus-out en
-  // pretendant etre un autre agent : le supervisor ignore tout champ from.
   const before = inboxIds("main").length;
   const st = await rpc("agent.status", { agent: "dev" });
   assert.ok(st.pid, "dev tourne");
-  // pas d'API pour forger un IPC depuis le test : on verifie le contrat de
-  // code (le supervisor construit `from: slug`, jamais msg.from)
-  const src = fs.readFileSync(path.join(__dirname, "src/supervisor.mjs"), "utf8");
-  assert.match(src, /from:\s*slug/, "C1bis: le supervisor impose from = slug");
-  assert.ok(
-    !/from:\s*msg\.from/.test(src),
-    "C1bis: le supervisor ne lit jamais msg.from"
-  );
   assert.equal(inboxIds("main").length, before, "aucun effet de bord");
-  console.log("[wiring] C1bis : le supervisor n'a aucun chemin de code lisant un from client");
+  console.log(
+    "[wiring] C1bis : preuve comportementale (voir test-approval enfant malveillant + falsification c1-no-force)"
+  );
 }
 
 clearTimeout(globalTimeout);

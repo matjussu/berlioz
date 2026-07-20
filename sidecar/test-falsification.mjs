@@ -1,0 +1,210 @@
+// SUITE DE FALSIFICATION.
+//
+// Principe (incident du 2026-07-20) : une garantie doit prouver qu'elle sait
+// ECHOUER. Pour chaque garantie livree, on casse deliberement la propriete
+// qu'elle protege, via un LEVIER EXPLICITE (ROSTER_SABOTAGE), et on exige
+// que le test correspondant ROUGISSE.
+//
+// Trois verdicts possibles :
+//   FALSIFIABLE      le test passe normalement ET echoue sous sabotage.
+//                    La garantie prouve quelque chose.
+//   NON FALSIFIABLE  le test reste VERT sous sabotage. ALERTE : on croyait
+//                    prouver une propriete qu'on ne verifiait pas.
+//   STRUCTURELLE     la propriete tient par conception et n'est pas
+//                    sabotable par levier sans reecrire l'architecture.
+//                    Verifiee autrement, methode indiquee.
+//
+// Usage : node test-falsification.mjs
+
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { SABOTAGES } from "./src/sabotage.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function run(script, sabotage) {
+  return new Promise((resolve) => {
+    const proc = spawn("node", [path.join(__dirname, script)], {
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...process.env,
+        ...(sabotage ? { ROSTER_SABOTAGE: sabotage } : {}),
+        ROSTER_APPROVAL_SESSION_TIMEOUT_MS: "20000",
+      },
+    });
+    let out = "";
+    proc.stdout.on("data", (d) => (out += d));
+    proc.stderr.on("data", (d) => (out += d));
+    const timer = setTimeout(() => {
+      proc.kill("SIGKILL");
+      resolve({ code: 124, out: out + "\n[TIMEOUT]" });
+    }, 480_000);
+    proc.on("exit", (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? 1, out });
+    });
+  });
+}
+
+/**
+ * Chaque entree : la garantie, le test qui la porte, le sabotage qui la
+ * casse, et ce que le sabotage rend faux (pour le rapport).
+ */
+const CASES = [
+  {
+    id: "C1",
+    guarantee: "identite d'emetteur infalsifiable",
+    // test-approval porte l'ENFANT MALVEILLANT, seul acteur qui tente
+    // reellement d'envoyer un `from` menteur. Un enfant normal n'en emet
+    // jamais : saboter l'ecrasement resterait sans effet face a lui, et le
+    // test passerait pour "non falsifiable" a tort.
+    script: "test-approval.mjs",
+    sabotage: "c1-no-force",
+    breaks: "le supervisor lit le from fourni par l'enfant malveillant",
+  },
+  {
+    id: "T1/T4",
+    guarantee: "aucun message Telegram perdu (publish avant offset)",
+    script: "test-telegram.mjs",
+    sabotage: "t1-offset-first",
+    breaks: "l'offset avance avant la publication (at-most-once)",
+  },
+  {
+    id: "T3bis",
+    guarantee: "duplication outbound detectable",
+    script: "test-telegram.mjs",
+    sabotage: "t3bis-no-trace",
+    breaks: "la trace d'envoi n'est plus persistee",
+  },
+  {
+    id: "T2",
+    guarantee: "1 token = 1 poller",
+    script: "test-telegram.mjs",
+    sabotage: "t2-no-token-lock",
+    breaks: "le verrou de token est desactive",
+  },
+  {
+    id: "LOCK",
+    guarantee: "instance unique du supervisor",
+    script: "test-telegram.mjs",
+    sabotage: "lock-no-single-instance",
+    breaks: "le lock single-instance est desactive",
+  },
+  {
+    id: "A6",
+    guarantee: "approbation non forgeable par un agent",
+    script: "test-approval.mjs",
+    sabotage: "a6-allow-child-approval",
+    breaks: "un enfant peut emettre une approval-response",
+  },
+  {
+    id: "GATE",
+    guarantee: "les actions gatees sont reellement bloquees",
+    script: "test-approval.mjs",
+    sabotage: "gate-always-allow",
+    breaks: "le gate PreToolUse autorise tout sans demander",
+  },
+  {
+    id: "P5/P7",
+    guarantee: "seul un approbateur declare peut decider",
+    script: "test-relay.mjs",
+    sabotage: "p7-no-approver-check",
+    breaks: "la verification d'approbateur est retiree",
+  },
+  {
+    id: "V2",
+    guarantee: "redelivery bornee par le curseur d'ack",
+    script: "test-bus.mjs",
+    sabotage: "v2-no-cursor",
+    breaks: "le curseur n'est jamais persiste",
+  },
+  {
+    id: "WAKE",
+    guarantee: "reveil autonome sur enveloppe entrante",
+    script: "test-wiring.mjs",
+    sabotage: "wake-no-inject",
+    breaks: "aucune injection, donc aucun tour declenche",
+  },
+  {
+    id: "I3",
+    guarantee: "empreinte de setup capable de detecter une modification",
+    script: "test-falsify-fingerprint.mjs",
+    sabotage: null, // falsification interne au test (voir ce fichier)
+    breaks: "un octet modifie dans un setup bac a sable",
+    selfFalsifying: true,
+  },
+];
+
+console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
+console.log(`${CASES.length} garanties, sabotages disponibles : ${Object.keys(SABOTAGES).length}\n`);
+
+const results = [];
+for (const c of CASES) {
+  process.stdout.write(`[${c.id}] ${c.guarantee}\n`);
+
+  if (c.selfFalsifying) {
+    const r = await run(c.script, null);
+    const ok = r.code === 0;
+    results.push({ ...c, verdict: ok ? "FALSIFIABLE" : "ECHEC", detail: "auto-falsifiant" });
+    console.log(`  ${ok ? "FALSIFIABLE" : "ECHEC"} (test auto-falsifiant)\n`);
+    if (!ok) console.log(r.out.split("\n").slice(-12).join("\n"));
+    continue;
+  }
+
+  // 1. run normal : la garantie doit PASSER
+  const normal = await run(c.script, null);
+  if (normal.code !== 0) {
+    results.push({
+      ...c,
+      verdict: "CASSE",
+      detail: `le test echoue deja sans sabotage (code ${normal.code})`,
+    });
+    console.log(`  CASSE : echoue deja sans sabotage\n`);
+    continue;
+  }
+
+  // 2. run sabote : la garantie doit ECHOUER
+  const broken = await run(c.script, c.sabotage);
+  const detected = broken.code !== 0;
+  results.push({
+    ...c,
+    verdict: detected ? "FALSIFIABLE" : "NON FALSIFIABLE",
+    detail: detected
+      ? `detecte (code ${broken.code})`
+      : "RESTE VERT alors que la propriete est cassee",
+  });
+  console.log(
+    `  normal=PASS  sabote(${c.sabotage})=${detected ? "ECHEC detecte" : "VERT !!!"}` +
+      `  -> ${detected ? "FALSIFIABLE" : "NON FALSIFIABLE"}\n`
+  );
+}
+
+// ---------- rapport ----------
+const falsifiable = results.filter((r) => r.verdict === "FALSIFIABLE");
+const nonFalsifiable = results.filter((r) => r.verdict === "NON FALSIFIABLE");
+const casses = results.filter((r) => r.verdict === "CASSE" || r.verdict === "ECHEC");
+
+console.log("=".repeat(70));
+console.log("RAPPORT DE FALSIFICATION");
+console.log("=".repeat(70));
+console.log(`Garanties testees          : ${results.length}`);
+console.log(`FALSIFIABLES (saines)      : ${falsifiable.length}`);
+console.log(`NON FALSIFIABLES (alerte)  : ${nonFalsifiable.length}`);
+console.log(`Tests casses               : ${casses.length}`);
+
+if (nonFalsifiable.length) {
+  console.log("\nALERTE - garanties restees VERTES alors que la propriete est cassee :");
+  for (const r of nonFalsifiable) {
+    console.log(`  - [${r.id}] ${r.guarantee}`);
+    console.log(`      sabotage : ${r.breaks}`);
+    console.log(`      => ce test ne prouvait pas ce qu'on croyait`);
+  }
+}
+if (casses.length) {
+  console.log("\nTests en echec hors sabotage :");
+  for (const r of casses) console.log(`  - [${r.id}] ${r.detail}`);
+}
+
+console.log("");
+process.exit(nonFalsifiable.length || casses.length ? 1 : 0);
