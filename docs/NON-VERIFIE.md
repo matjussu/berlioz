@@ -121,12 +121,21 @@ expose au lancement), si le pont s'avere trop intrusif.
 
 **Affirme** : rien. Le trou est connu et n'est pas repare.
 
-**Constate** : apres un `kill -9` du superviseur, ses agents survivent,
+**Constate** : les agents survivent a la mort de leur superviseur,
 reparentes a init, chacun avec son serveur MCP - ils tirent sur le quota
 partage sans surveillance. Quatre ont ete trouves et tues a la main le
 20/07. Le verrou de workspace detecte un superviseur mort, pas ses enfants
-survivants. Meme motif que le reste de la journee : un enfant qui survit a
-son parent.
+survivants, et il reste en place avec un pid mort. Meme motif que le reste
+de la journee : un enfant qui survit a son parent.
+
+**CORRECTION (mesuree le meme soir)** : j'avais d'abord ecrit que la fuite
+etait "attendue apres un `kill -9`, puisqu'aucun handler ne tourne".
+C'etait FAUX, et trop rassurant. Mesure : un `kill` ordinaire (SIGTERM) sur
+le superviseur le termine bien, mais **laisse l'enfant vivant** - il a
+fallu le tuer separement. La fuite n'est donc pas le prix d'un arret
+brutal : elle se produit aussi a l'arret PROPRE, c'est-a-dire dans le cas
+nominal, a chaque fermeture de l'application. Portee bien plus large que
+rapportee, et priorite a relever d'autant.
 
 **Pour trancher** : ramassage au demarrage du superviseur, a traiter avec
 le lot relance/reparation. **Precaution imperative (Jarvis, 20/07)** : le
