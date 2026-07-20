@@ -28,6 +28,15 @@ let wake = null;
 let nextCallId = 1;
 const busCalls = new Map();
 
+// Demandes d'approbation en vol : callId -> resolve
+const approvalCalls = new Map();
+// Timeout de session sur l'attente canUseTool. On ne suspend JAMAIS une
+// session 24h sur un tool call : au dela, deny propre et l'agent conclut son
+// tour. La demande, elle, reste dans la file du hub jusqu'a expires_at.
+const SESSION_TIMEOUT_MS = Number(
+  process.env.ROSTER_APPROVAL_SESSION_TIMEOUT_MS ?? 15 * 60 * 1000
+);
+
 async function* messageGenerator() {
   while (true) {
     if (queue.length === 0) {
@@ -142,7 +151,88 @@ function buildEnv() {
   return env;
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [] }) {
+/**
+ * Gate d'approbation : hook PreToolUse, appele avant CHAQUE usage d'outil.
+ *
+ * ATTENTION (mesure le 20/07, contredit la spec v0.1) : `canUseTool` N'EST
+ * PAS un gate fiable. Le SDK ne l'invoque pas quand une allow rule le
+ * court-circuite - et une entree "bare" d'allowedTools ou une regle des
+ * settings suffit (le SDK emet lui-meme l'avertissement
+ * CLAUDE_SDK_CAN_USE_TOOL_SHADOWED). Mesure : canUseTool jamais appele en
+ * modes default / dontAsk / acceptEdits, l'outil s'executait. Le hook
+ * PreToolUse, lui, est appele systematiquement, il attend bien une decision
+ * asynchrone, et sait allow comme deny.
+ */
+let preApproved = new Set();
+
+async function preToolUseGate(input) {
+  const toolName = input.tool_name;
+  const ti = input.tool_input ?? {};
+  const target = ti.command ?? ti.file_path ?? ti.path ?? ti.url ?? null;
+
+  // Outils pre-autorises de l'agent (allowed_tools) et canal de coordination
+  // interne : ils passent sans remonter au centre d'approbation. Le hook
+  // etant appele pour TOUT outil, c'est ici qu'on honore cette liste.
+  if (preApproved.has(toolName)) {
+    return {
+      continue: true,
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "allow",
+        permissionDecisionReason: "outil pre-autorise pour cet agent",
+      },
+    };
+  }
+  const callId = nextCallId++;
+  const verdict = await new Promise((resolve) => {
+    approvalCalls.set(callId, resolve);
+    process.send?.({
+      type: "approval-request",
+      callId,
+      tool: toolName,
+      target,
+      input: ti,
+    });
+    const timer = setTimeout(() => {
+      if (approvalCalls.delete(callId)) {
+        resolve({
+          decision: "denied",
+          reason:
+            "approbation en attente : delai de session depasse. La demande reste " +
+            "dans la file, l'action sera relancee si elle est approuvee.",
+          timeout: true,
+        });
+      }
+    }, SESSION_TIMEOUT_MS);
+    timer.unref?.();
+  });
+
+  return {
+    continue: true,
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: verdict.decision === "approved" ? "allow" : "deny",
+      permissionDecisionReason:
+        verdict.decision === "approved"
+          ? verdict.reason ?? "approuve par le proprietaire"
+          : verdict.reason ?? "action refusee par le proprietaire",
+    },
+  };
+}
+
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools }) {
+  const tools = allowedTools ?? [
+    "Read",
+    "Glob",
+    "Grep",
+    "mcp__roster-bus__bus_publish",
+  ];
+  // Outils d'INFRASTRUCTURE, jamais gates : ce ne sont pas des actions sur
+  // le monde. ToolSearch est indispensable car les tools MCP sont DIFFERES :
+  // sans lui, l'agent ne peut meme pas charger le schema de bus_publish et
+  // reste bloque a demander l'autorisation de chercher un outil.
+  const INFRA_TOOLS = ["ToolSearch", "TodoWrite"];
+  preApproved = new Set([...tools, ...INFRA_TOOLS]);
   const peerLine = peers.length
     ? `Agents joignables sur le bus : ${peers.join(", ")}.`
     : "Aucun autre agent sur le bus pour l'instant.";
@@ -163,9 +253,13 @@ async function runSession({ agentDir, resumeSessionId, peers = [] }) {
         ].join("\n"),
       },
       settingSources: ["project"],
-      // Permissions reelles = outils reellement accordes (pas de flags decoratifs).
-      permissionMode: "bypassPermissions",
-      allowedTools: ["Read", "Glob", "Grep", "mcp__roster-bus__bus_publish"],
+      // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
+      // couple qui donne un gate reellement systematique.
+      permissionMode: "default",
+      // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
+      // Write, Edit, WebFetch...) traverse le centre d'approbation.
+      allowedTools: tools,
+      hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
       mcpServers: { "roster-bus": busServer },
       includePartialMessages: true,
       env: buildEnv(),
@@ -198,6 +292,12 @@ process.on("message", (msg) => {
     enqueueUserText(msg.text);
   } else if (msg.type === "bus-in") {
     injectEnvelope(msg.envelope);
+  } else if (msg.type === "approval-result") {
+    const resolve = approvalCalls.get(msg.callId);
+    if (resolve) {
+      approvalCalls.delete(msg.callId);
+      resolve({ decision: msg.decision, reason: msg.reason });
+    }
   } else if (msg.type === "bus-result") {
     const resolve = busCalls.get(msg.callId);
     if (resolve) {

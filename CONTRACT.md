@@ -36,6 +36,8 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 | `info` | `{text}` |
 | `channel-in` | `{channel, channel_id, chat_id, message_id, user, ts_channel, text, attachments[], reply_to_message_id}` |
 | `channel-out` | `{channel, chat_id, text, files[], reply_to_message_id, action: message\|reaction\|edit, emoji, target_message_id}` |
+| `approval-request` | `{approval_id, action_kind, title, command, cwd, risk, context, expires_at, scope_suggestion}` |
+| `approval-response` | `{approval_id, decision: approved\|denied\|expired, by: ui\|telegram, scope: once\|session\|always, note}` |
 
 `order_id` = `YYYY-MM-DD-HHMM-<to>-<slug>`.
 
@@ -82,6 +84,52 @@ connaissance de la disposition du workspace, et un connecteur n'a plus
 besoin d'un faux dossier d'agent. Les regles (validation, persist-then-notify,
 curseur, redelivery) sont identiques pour les trois kinds.
 
+## Types reserves au hub (A6)
+
+`approval-request` et `approval-response` ne peuvent naitre QUE du publisher
+interne du supervisor, appele en process par le hub. Trois barrieres :
+
+1. l'enum du tool `bus_publish` ne les propose pas a l'agent ;
+2. le supervisor rejette et TRACE toute enveloppe de ce type venue d'un
+   canal IPC enfant (evenement `security.forged-approval`) ;
+3. le meme refus s'applique au canal RPC (defense en profondeur).
+
+Le `from` restant impose par l'identite du canal emetteur, un agent ne peut
+de toute facon jamais porter `from: "hub"`. Vecteur A6.
+
+## Gate d'approbation : hook PreToolUse (et NON canUseTool)
+
+Mesure du 20/07 qui corrige la spec : `canUseTool` n'est pas un gate fiable.
+Le SDK ne l'invoque pas lorsqu'une allow rule court-circuite la decision, et
+une simple entree "bare" dans `allowedTools` (ou une regle des settings)
+suffit a le faire — le SDK emet lui-meme l'avertissement
+`CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`. Constate en modes `default`, `dontAsk`
+et `acceptEdits` : callback jamais appele, outil execute.
+
+Le gate retenu est le hook **PreToolUse**, avec `permissionMode: "default"` :
+appele pour chaque outil, il attend une decision asynchrone et sait `allow`
+comme `deny`.
+
+Consequence : le hook etant appele pour TOUT outil, c'est lui qui honore la
+liste des pre-autorises de l'agent (`allowed_tools`), plus les outils
+d'infrastructure (`ToolSearch`, `TodoWrite`). `ToolSearch` est
+indispensable : les tools MCP etant differes, un agent prive de ToolSearch
+ne peut meme pas charger le schema de `bus_publish`.
+
+## Attente et timeout de session
+
+Le gate est bloquant : la session de l'agent demandeur est suspendue dans
+le tool call. Le parallelisme est au niveau de l'equipe (les autres agents
+continuent), jamais dans la session bloquee.
+
+- Timeout de session (defaut 15 min) : au dela, `deny` propre avec raison,
+  l'agent conclut son tour.
+- La demande RESTE dans la file jusqu'a `expires_at` (defaut 24h). Une
+  decision tardive est enregistree, tracee, et relayee si la session vit
+  encore.
+- Les timers d'expiration sont RECONSTRUITS depuis `expires_at` au
+  demarrage du supervisor, sinon plus rien n'expire apres un restart.
+
 ## Livraison a un agent (garantie de reveil)
 
 Decision Jarvis 2026-07-20, implementee dans le cablage agent<->bus. C'est
@@ -124,6 +172,11 @@ un client. Vecteur C1.
 - **V3 rejet** : order avec `to:"*"` -> refus supervisor, erreur explicite,
   aucune ecriture inbox.
 - **V4 pong** : ping main->dev -> pong `reply_to` correct sous 30s.
+- **A1-A6 approbation** : nominal (approve once, execute, audite) ; refus
+  sans relance sauvage ; scope `always` -> regle creee puis auto-approbation
+  hors file mais tracee ; expiration + rappel ; crash de l'agent pendant
+  l'attente puis reponse retrouvee au restart ; **A6** approbation forgee
+  impossible (RPC refuse, enfant IPC rejete et trace, `from` ecrase).
 - **C1 anti-usurpation** : un agent tente de publier en se faisant passer
   pour un autre (`from: "hub"`) -> l'enveloppe persistee porte son identite
   reelle. Couvre les deux surfaces : arguments de l'outil (l'agent ne peut

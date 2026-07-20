@@ -15,7 +15,8 @@
     "test:crash": "node sidecar/test-crash.mjs",
     "test:wiring": "node sidecar/test-wiring.mjs",
     "test:telegram": "node sidecar/test-telegram.mjs",
-    "verify:ui": "node verify/roster-ui.verif.mjs"
+    "verify:ui": "node verify/roster-ui.verif.mjs",
+    "test:approval": "node sidecar/test-approval.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

@@ -12,12 +12,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
-import { Bus, makeEnvelope } from "./bus.mjs";
+import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
+import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHILD_PATH = path.join(__dirname, "agent-child.mjs");
+// Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
+// veut pouvoir brancher un enfant malveillant sur le vrai canal IPC).
+const CHILD_PATH =
+  process.env.ROSTER_CHILD_PATH || path.join(__dirname, "agent-child.mjs");
 const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
 
 const write = makeWriter(process.stdout);
@@ -31,6 +35,26 @@ const bus = new Bus(WORKSPACE, (slug, envelope) => {
   write({ event: "bus.message", params: { agent: slug, envelope } });
   deliverToAgent(slug, envelope);
 });
+
+// PUBLISHER INTERNE (arbitrage spec v0.1) : seul chemin par lequel une
+// enveloppe peut porter from="hub". Il est appele en process par le hub et
+// n'est expose NI comme methode RPC, NI au canal IPC des enfants. La regle
+// "le from est impose par l'identite du canal emetteur" reste absolue pour
+// tout ce qui vient d'un enfant ; le hub n'emprunte jamais ce chemin.
+function publishInternal(envelope) {
+  return bus.publish(envelope);
+}
+
+const hub = new ApprovalHub({
+  dir: path.join(WORKSPACE, "services", "hub"),
+  workspaceDir: WORKSPACE,
+  bus,
+  publishInternal,
+  emit: (evt, params) => write({ event: evt, params }),
+});
+
+// Approbations en attente cote enfants : approval_id -> {slug, callId}
+const pendingApprovals = new Map();
 
 // Connecteurs : slug bus ("tg:<nom>") -> TelegramConnector.
 // VERROU : un token_hash ne peut etre polle que par UN connecteur.
@@ -98,6 +122,11 @@ function ensureWorkspace() {
       bus.register(slug, { kind: "agent", dir: path.join(agentsDir, slug) });
     }
   }
+  // le hub est un participant de kind "service" (jamais un agent)
+  bus.register(HUB_SLUG, {
+    kind: "service",
+    dir: path.join(WORKSPACE, "services", "hub"),
+  });
   const connDir = path.join(WORKSPACE, "connectors");
   if (fs.existsSync(connDir)) {
     for (const name of fs.readdirSync(connDir)) {
@@ -219,10 +248,69 @@ function startAgent(slug) {
       write({ event: "agent.status", params: agentStatus(slug) });
       // fin de tour : on injecte l'enveloppe suivante mise en file
       flushPending(slug);
+    } else if (msg.type === "approval-request") {
+      // Gate canUseTool : l'enfant a suspendu son tool call.
+      try {
+        const r = hub.request({
+          agent: slug,
+          tool: msg.tool,
+          target: msg.target,
+          action_kind: classifyAction(msg.tool, msg.target),
+          risk: classifyRisk(msg.tool, msg.target),
+          context: `Session ${entry.sessionId ?? "?"}`,
+        });
+        if (r.decision === "approved") {
+          child.send({
+            type: "approval-result",
+            callId: msg.callId,
+            decision: "approved",
+          });
+        } else {
+          // en attente : on retient le callId pour repondre a la decision
+          pendingApprovals.set(r.approval_id, { slug, callId: msg.callId });
+        }
+      } catch (e) {
+        child.send({
+          type: "approval-result",
+          callId: msg.callId,
+          decision: "denied",
+          reason: String(e?.message || e),
+        });
+      }
     } else if (msg.type === "bus-out") {
       // ANTI-USURPATION (vecteur C1) : `from` est impose ici a partir du
       // canal IPC emetteur. La valeur eventuellement fournie par l'agent
       // n'est jamais lue.
+      //
+      // A6 : une approval-response ne peut PAS naitre d'un enfant. Meme avec
+      // le from force (qui vaudrait le slug de l'agent, jamais "hub"), on
+      // refuse explicitement le type et on trace l'incident : un agent qui
+      // tente de fabriquer une decision est un signal de securite.
+      if (msg.msgType === "approval-response") {
+        write({
+          event: "security.forged-approval",
+          params: {
+            agent: slug,
+            message:
+              "Un agent a tente d'emettre une approval-response. Seul le hub " +
+              "signe les decisions (publisher interne). Rejete.",
+          },
+        });
+        hub.audit({
+          event: "forged-approval-rejected",
+          agent: slug,
+          payload: msg.payload ?? {},
+        });
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error:
+            "type approval-response reserve au hub : une decision ne peut pas " +
+            "etre emise par un agent",
+        });
+        return;
+      }
       try {
         const envelope = makeEnvelope({
           from: slug,
@@ -269,6 +357,11 @@ function startAgent(slug) {
     agentDir,
     workspaceDir: WORKSPACE,
     peers,
+    // outils utilisables SANS approbation ; les autres passent par le hub
+    allowedTools: [
+      ...(meta.allowed_tools ?? ["Read", "Glob", "Grep"]),
+      "mcp__roster-bus__bus_publish",
+    ],
     resumeSessionId: meta.last_session_id || undefined,
   });
   // Un agent qui demarre est automatiquement abonne a son inbox : les
@@ -302,6 +395,47 @@ function chatSend(slug, text) {
   entry.child.send({ type: "send", text });
   write({ event: "agent.status", params: agentStatus(slug) });
   return { queued: true };
+}
+
+// ---------- approbation ----------
+
+function classifyAction(tool, target) {
+  const t = String(target ?? "");
+  if (tool !== "Bash") {
+    if (tool === "Write" || tool === "Edit") return "file-delete";
+    if (tool === "WebFetch" || tool === "WebSearch") return "network";
+    return "other";
+  }
+  if (/\bgh pr merge\b|\bgit merge\b/.test(t)) return "merge";
+  if (/\bvercel\b.*--prod|\brailway (up|redeploy)\b|\bfirebase deploy\b/.test(t))
+    return "deploy";
+  if (/\brm -rf?\b|\bgit push --force\b|\bdrop (table|database)\b/i.test(t))
+    return "file-delete";
+  return "shell";
+}
+
+function classifyRisk(tool, target) {
+  const kind = classifyAction(tool, target);
+  if (["deploy", "file-delete", "merge"].includes(kind)) return "high";
+  if (kind === "shell" || kind === "network") return "medium";
+  return "low";
+}
+
+/** Relaie une decision du hub a l'enfant qui attend (si sa session vit encore). */
+function relayDecision(approvalId, decision, reason) {
+  const waiting = pendingApprovals.get(approvalId);
+  if (!waiting) return { relayed: false };
+  pendingApprovals.delete(approvalId);
+  const entry = registry.get(waiting.slug);
+  if (!entry || entry.status === "stopped" || !entry.child)
+    return { relayed: false, agent_down: true };
+  entry.child.send({
+    type: "approval-result",
+    callId: waiting.callId,
+    decision,
+    reason,
+  });
+  return { relayed: true };
 }
 
 // ---------- connecteurs ----------
@@ -432,6 +566,25 @@ const METHODS = {
   },
   "chat.send": ({ agent, text }) => chatSend(agent, text),
   "bus.publish": ({ envelope }) => {
+    // Defense en profondeur (A6) : meme par le canal RPC, on ne fabrique pas
+    // une decision d'approbation. Seul le publisher interne le peut.
+    if (HUB_ONLY_TYPES.includes(envelope.type)) {
+      hub.audit({
+        event: "forged-approval-rejected",
+        source: "rpc",
+        payload: envelope.payload ?? {},
+      });
+      write({
+        event: "security.forged-approval",
+        params: {
+          source: "rpc",
+          message: `type ${envelope.type} reserve au hub (publisher interne)`,
+        },
+      });
+      throw new Error(
+        `type ${envelope.type} reserve au hub : emission refusee`
+      );
+    }
     const full = makeEnvelope({
       from: envelope.from,
       to: envelope.to,
@@ -442,6 +595,24 @@ const METHODS = {
       ts: envelope.ts,
     });
     return { id: bus.publish(full) };
+  },
+  "approval.list": ({ status }) => hub.list({ status }),
+  "approval.decide": ({ approval_id, decision, by, scope, note }) => {
+    const entry = hub.decide({ approval_id, decision, by, scope, note });
+    // le tool call suspendu reprend (ou apprend le refus)
+    const relay = relayDecision(
+      approval_id,
+      decision,
+      decision === "denied" ? `refuse par ${by}${note ? ` : ${note}` : ""}` : null
+    );
+    return { ...entry, relayed: relay.relayed };
+  },
+  "approval.rules": ({ agent }) => hub.readRules(agent),
+  "approval.revoke": ({ agent, rule }) => hub.revokeRule(agent, rule),
+  "approval.expire": ({ approval_id }) => {
+    const e = hub.expire(approval_id);
+    relayDecision(approval_id, "denied", "demande expiree");
+    return e;
   },
   "channel.create": ({ name, agent, token, emoji_vu }) =>
     createConnector({ name, agent, token, emojiVu: emoji_vu }),
@@ -521,6 +692,11 @@ function acquireWorkspaceLock() {
 ensureWorkspace();
 acquireWorkspaceLock();
 transportFactory = await loadTransportFactory();
+// Sans cela, plus rien n'expire apres un restart du supervisor.
+const restored = hub.restoreTimers();
+if (restored.restored || restored.expired_at_boot) {
+  write({ event: "approval.timers-restored", params: restored });
+}
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 
 readJsonLines(

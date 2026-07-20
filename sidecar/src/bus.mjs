@@ -24,7 +24,16 @@ const TYPES = [
   // CONTRACT v0.1 - types canal (connecteurs)
   "channel-in",
   "channel-out",
+  // CONTRACT v0.1 - types approbation (hub)
+  "approval-request",
+  "approval-response",
 ];
+
+// Types que SEUL le hub peut emettre, via le publisher interne du
+// supervisor. Aucun agent, aucun connecteur, aucun appel RPC ne doit
+// pouvoir en fabriquer : une decision forgee vaudrait contournement complet
+// du centre d'approbation (vecteur A6).
+export const HUB_ONLY_TYPES = ["approval-request", "approval-response"];
 
 export function validateEnvelope(env) {
   if (typeof env !== "object" || env === null) return "enveloppe non-objet";
