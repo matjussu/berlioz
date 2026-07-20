@@ -1,0 +1,177 @@
+// Detection et inventaire d'un setup Claude Code existant.
+// LECTURE SEULE : ce module ne recoit qu'un accesseur readOnlySource, il
+// n'a aucun moyen d'ecrire dans la source.
+
+import path from "node:path";
+
+/** Ce que Roster sait reprendre, et ce qu'il ne sait pas (dit honnetement). */
+export const SUPPORT = {
+  supported: ["CLAUDE.md", "skills", "agents", "commands", "settings", "mcp"],
+  unsupported: ["hooks", "plugins", "statusline", "output-styles"],
+};
+
+function readJsonSafe(src, rel) {
+  try {
+    return src.readJson(rel);
+  } catch (e) {
+    return { __error: String(e?.message || e) };
+  }
+}
+
+function listMarkdownDir(src, rel) {
+  if (!src.isDir(rel)) return [];
+  const out = [];
+  for (const name of src.list(rel)) {
+    const child = path.posix.join(rel, name);
+    if (src.isDir(child)) {
+      // skill en dossier : SKILL.md attendu a l'interieur
+      if (src.exists(path.posix.join(child, "SKILL.md"))) {
+        out.push({ name, kind: "dir", entry: path.posix.join(child, "SKILL.md") });
+      } else {
+        out.push({ name, kind: "dir", entry: null });
+      }
+    } else if (name.endsWith(".md")) {
+      out.push({ name: name.replace(/\.md$/, ""), kind: "file", entry: child });
+    }
+  }
+  return out;
+}
+
+/**
+ * Inventorie un dossier. Retourne toujours un objet exploitable, meme quand
+ * rien n'est trouve (`is_claude_setup: false`).
+ */
+export function inventory(src) {
+  const found = [];
+  const ignored = [];
+  const unsupported = [];
+
+  const hasClaudeMd = src.exists("CLAUDE.md");
+  const hasDotClaude = src.isDir(".claude");
+  const isSetup = hasClaudeMd || hasDotClaude;
+
+  const inv = {
+    root: src.root,
+    is_claude_setup: isSetup,
+    claude_md: null,
+    skills: [],
+    agents: [],
+    commands: [],
+    settings: null,
+    mcp: null,
+    model: null,
+    found,
+    ignored,
+    unsupported,
+  };
+  if (!isSetup) return inv;
+
+  if (hasClaudeMd) {
+    const text = src.read("CLAUDE.md");
+    inv.claude_md = { path: "CLAUDE.md", bytes: Buffer.byteLength(text), text };
+    found.push(`CLAUDE.md (${Math.round(Buffer.byteLength(text) / 1024)} Ko)`);
+  } else {
+    ignored.push("CLAUDE.md absent : l'agent importe n'aura pas d'instructions");
+  }
+
+  if (hasDotClaude) {
+    inv.skills = listMarkdownDir(src, ".claude/skills");
+    if (inv.skills.length) found.push(`${inv.skills.length} skill(s)`);
+    inv.agents = listMarkdownDir(src, ".claude/agents");
+    if (inv.agents.length) found.push(`${inv.agents.length} sous-agent(s)`);
+    inv.commands = listMarkdownDir(src, ".claude/commands");
+    if (inv.commands.length) found.push(`${inv.commands.length} commande(s)`);
+
+    for (const f of ["settings.json", "settings.local.json"]) {
+      const rel = `.claude/${f}`;
+      if (!src.exists(rel)) continue;
+      const data = readJsonSafe(src, rel);
+      if (data.__error) {
+        ignored.push(`${rel} illisible : ${data.__error}`);
+        continue;
+      }
+      inv.settings = { ...(inv.settings ?? {}), [f]: data };
+      found.push(rel);
+      if (data.model && !inv.model) inv.model = data.model;
+      // signale ce qu'on ne sait pas reprendre, sans faire semblant
+      if (data.hooks)
+        unsupported.push(
+          `hooks de ${rel} (${Object.keys(data.hooks).join(", ")}) : non repris, Roster n'execute pas les hooks Claude Code`
+        );
+      if (data.enabledPlugins)
+        unsupported.push(
+          `plugins actives dans ${rel} (${Object.keys(data.enabledPlugins).length}) : non repris`
+        );
+      if (data.statusLine) unsupported.push(`statusLine de ${rel} : non repris`);
+      if (data.outputStyle) unsupported.push(`outputStyle de ${rel} : non repris`);
+    }
+
+    if (src.isDir(".claude/hooks")) {
+      unsupported.push(
+        `.claude/hooks/ (${src.list(".claude/hooks").length} fichier(s)) : non repris`
+      );
+    }
+  }
+
+  // MCP : .mcp.json a la racine, ou mcpServers dans les settings
+  if (src.exists(".mcp.json")) {
+    const data = readJsonSafe(src, ".mcp.json");
+    if (data.__error) {
+      ignored.push(`.mcp.json illisible : ${data.__error}`);
+    } else {
+      inv.mcp = data.mcpServers ?? data;
+      found.push(`.mcp.json (${Object.keys(inv.mcp).length} serveur(s))`);
+    }
+  }
+  for (const key of Object.keys(inv.settings ?? {})) {
+    const s = inv.settings[key];
+    if (s?.mcpServers) {
+      inv.mcp = { ...(inv.mcp ?? {}), ...s.mcpServers };
+      found.push(`mcpServers de ${key}`);
+    }
+  }
+
+  return inv;
+}
+
+/** Rapport lisible. Ne masque JAMAIS ce qui n'a pas ete repris. */
+export function formatReport(inv, { mode, agentSlug } = {}) {
+  const lines = [];
+  if (!inv.is_claude_setup) {
+    return [
+      `Aucun setup Claude Code detecte dans ${inv.root}.`,
+      "",
+      "Attendu : un fichier CLAUDE.md ou un dossier .claude/.",
+      "Aucun agent n'a ete cree.",
+    ].join("\n");
+  }
+  lines.push(`Setup Claude Code detecte : ${inv.root}`);
+  if (agentSlug) lines.push(`Agent Roster : ${agentSlug} (mode ${mode})`);
+  lines.push("");
+  lines.push("REPRIS :");
+  for (const f of inv.found) lines.push(`  - ${f}`);
+  if (!inv.found.length) lines.push("  (rien)");
+
+  if (inv.unsupported.length) {
+    lines.push("");
+    lines.push("NON REPRIS (non supporte par Roster) :");
+    for (const u of inv.unsupported) lines.push(`  - ${u}`);
+  }
+  if (inv.ignored.length) {
+    lines.push("");
+    lines.push("IGNORE :");
+    for (const i of inv.ignored) lines.push(`  - ${i}`);
+  }
+  if (inv.mcp) {
+    const names = Object.keys(inv.mcp);
+    lines.push("");
+    lines.push(
+      `MCP declares (${names.length}) : ${names.join(", ")}.`,
+      "  Non demarres a l'import : leurs commandes et jetons doivent etre",
+      "  verifies avant activation."
+    );
+  }
+  lines.push("");
+  lines.push("La source n'a PAS ete modifiee.");
+  return lines.join("\n");
+}

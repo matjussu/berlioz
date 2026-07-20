@@ -16,6 +16,9 @@ import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
+import { importSetup } from "./import/importer.mjs";
+import { readOnlySource } from "./import/safety.mjs";
+import { inventory, formatReport } from "./import/detect.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -663,6 +666,27 @@ const METHODS = {
       ts: envelope.ts,
     });
     return { id: bus.publish(full) };
+  },
+  // Inventaire seul : aucune ecriture nulle part. A montrer AVANT d'importer.
+  "import.scan": ({ source }) => {
+    const src = readOnlySource(source);
+    const inv = inventory(src);
+    return { inventory: inv, report: formatReport(inv) };
+  },
+  "import.setup": ({ source, slug, mode, dry_run }) => {
+    const result = importSetup({
+      sourceDir: source,
+      slug,
+      mode: mode ?? "copy",
+      workspaceDir: WORKSPACE,
+      dryRun: dry_run ?? false,
+      emit: (evt, params) => write({ event: evt, params }),
+    });
+    if (result.imported) {
+      bus.register(slug, { kind: "agent", dir: result.agent_dir });
+      write({ event: "import.done", params: { slug, mode: result.mode } });
+    }
+    return result;
   },
   "approval.list": ({ status }) => hub.list({ status }),
   // Depose une demande sans passer par un tour d'agent. Utile a l'UI (action
