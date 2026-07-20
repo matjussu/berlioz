@@ -50,8 +50,54 @@ const hub = new ApprovalHub({
   workspaceDir: WORKSPACE,
   bus,
   publishInternal,
-  emit: (evt, params) => write({ event: evt, params }),
+  emit: (evt, params) => {
+    write({ event: evt, params });
+    // Push d'une nouvelle demande vers le canal de l'agent proprietaire.
+    if (evt === "approval.requested") pushApprovalToChannel(params.approval_id);
+    // Une demande decidee ailleurs (UI) ou expiree doit se refleter sur le
+    // canal : pas de bouton fantome qui survit a la decision.
+    if (evt === "approval.expired") finalizeOnChannel(params.approval_id, "expired", "ui");
+  },
 });
+
+/** Connecteur associe a un agent (V1 : 1 connecteur -> 1 agent). */
+function connectorForAgent(agent) {
+  for (const conn of connectors.values()) {
+    if (conn.agent === agent) return conn;
+  }
+  return null;
+}
+
+function pushApprovalToChannel(approvalId) {
+  const entry = hub.readQueue()[approvalId];
+  if (!entry) return;
+  const conn = connectorForAgent(entry.agent);
+  if (!conn) return; // pas de canal : la demande attend dans l'UI
+  // Le push passe par le BUS (channel-out), jamais en appel direct : il
+  // herite ainsi de la persistance et de la redelivery si le connecteur
+  // est down au moment de la demande.
+  publishInternal(
+    makeEnvelope({
+      from: HUB_SLUG,
+      to: conn.slug,
+      type: "channel-out",
+      payload: {
+        channel: "telegram",
+        chat_id: conn.ownerChatId(),
+        action: "approval-request",
+        approval_id: approvalId,
+        text: entry.title,
+      },
+    })
+  );
+}
+
+function finalizeOnChannel(approvalId, decision, by) {
+  const entry = hub.readQueue()[approvalId];
+  if (!entry) return;
+  const conn = connectorForAgent(entry.agent);
+  conn?.finalizeExternal(approvalId, decision, by).catch(() => {});
+}
 
 // Approbations en attente cote enfants : approval_id -> {slug, callId}
 const pendingApprovals = new Map();
@@ -527,7 +573,29 @@ function startConnector(name) {
     api,
     bus,
     emit: (evt, params) => write({ event: evt, params }),
+    // Relais d'une decision prise sur le canal vers le hub. Le connecteur
+    // ne decide jamais lui-meme : il transmet, le hub arbitre et signe.
+    onDecision: async ({ approval_id, decision, by, scope, note }) => {
+      try {
+        hub.decide({ approval_id, decision, by, scope, note });
+        relayDecision(
+          approval_id,
+          decision,
+          decision === "denied" ? `refuse via ${by}` : null
+        );
+        return { ok: true };
+      } catch (e) {
+        const entry = hub.readQueue()[approval_id];
+        return {
+          ok: false,
+          error: String(e?.message || e),
+          current_status: entry?.status ?? null,
+        };
+      }
+    },
   });
+  // lecture de la demande au moment du push (source de verite = le hub)
+  conn.lookupApproval = (approvalId) => hub.readQueue()[approvalId] ?? null;
   connectors.set(cfg.slug, conn);
   tokenLocks.set(hash, cfg.slug);
   // consommateur du bus : recoit les channel-out de son agent, redelivres
@@ -597,6 +665,12 @@ const METHODS = {
     return { id: bus.publish(full) };
   },
   "approval.list": ({ status }) => hub.list({ status }),
+  // Depose une demande sans passer par un tour d'agent. Utile a l'UI (action
+  // demandee manuellement) et aux tests du relais, qui n'ont pas a rejouer
+  // le gate deja couvert par A1-A6. Ne court-circuite rien : la demande
+  // suit exactement le meme chemin (file, push canal, audit).
+  "approval.seed": ({ agent, tool, target, title, risk, context }) =>
+    hub.request({ agent, tool, target, title, risk, context }),
   "approval.decide": ({ approval_id, decision, by, scope, note }) => {
     const entry = hub.decide({ approval_id, decision, by, scope, note });
     // le tool call suspendu reprend (ou apprend le refus)
@@ -629,8 +703,14 @@ const METHODS = {
     delivered: await getConnector(connector).pollOnce(),
   }),
   "channel.pairing.list": ({ connector }) => getConnector(connector).allowlist,
-  "channel.pairing.approve": ({ connector, chat_id }) =>
-    getConnector(connector).approvePairing(chat_id),
+  "channel.pairing.approve": ({ connector, chat_id, user_id }) =>
+    getConnector(connector).approvePairing(chat_id, { userId: user_id }),
+  "channel.approver.add": ({ connector, user_id }) => ({
+    approvers: getConnector(connector).addApprover(user_id),
+  }),
+  "channel.approver.list": ({ connector }) => ({
+    approvers: getConnector(connector).allowlist.approvers ?? [],
+  }),
   "channel.status": ({ connector }) => {
     const conn = getConnector(connector);
     return {

@@ -53,6 +53,7 @@ pnpm test:crash         # SIGKILL d'un agent : isolation, statut UI, resume
 pnpm test:wiring        # cablage agent<->bus : reveil inbound + C1 anti-usurpation
 pnpm test:telegram      # connecteur Telegram T1-T6 + T3bis (API MOCKEE, 0 reseau)
 pnpm test:approval      # centre d'approbation A1-A6 (A6 = approbation forgee impossible)
+pnpm test:relay         # relais Telegram des approbations P1-P7 (boutons inline, API MOCKEE)
 pnpm verify:ui          # verify-kit : chat reel en navigateur + console
 bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 ```

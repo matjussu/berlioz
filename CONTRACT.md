@@ -97,6 +97,32 @@ interne du supervisor, appele en process par le hub. Trois barrieres :
 Le `from` restant impose par l'identite du canal emetteur, un agent ne peut
 de toute facon jamais porter `from: "hub"`. Vecteur A6.
 
+## Decider a distance : lire n'est pas decider
+
+Un chat appaire peut etre un GROUPE. Verifier le seul `chat_id` laisserait
+n'importe quel membre approuver une action sensible a la place du
+proprietaire. Une decision d'approbation exige donc DEUX conditions :
+
+1. le CHAT est appaire (`allowlist.chats`) — droit de lire ;
+2. l'UTILISATEUR (`callback_query.from.id`, ou `message.from.id` pour le
+   fallback mot-cle) figure dans `allowlist.approvers` — droit de decider.
+
+Le premier utilisateur appaire devient approbateur par defaut ; les autres
+sont ajoutes explicitement. Si aucun approbateur n'est declare, personne ne
+decide a distance (refus par defaut plutot qu'ouverture). Tout tap non
+autorise est refuse, explique a son auteur via `answerCallbackQuery`, et
+trace en incident (`security.unauthorized-decision`). Vecteurs P5 (chat non
+appaire) et P7 (groupe appaire, membre non approbateur).
+
+## Confirmation des actions a risque eleve
+
+Un `risk: "high"` exige deux taps. L'etat intermediaire vit COTE CONNECTEUR,
+jamais dans le `callback_data` : ce dernier est fabricable par le client, et
+un tap "confirmer" forge sans premiere etape serait sinon accepte. Il est
+refuse et trace. Le message de confirmation reaffiche la commande exacte et
+l'identifiant de la demande : aucune approbation a risque eleve sur un
+acquiescement ambigu.
+
 ## Gate d'approbation : hook PreToolUse (et NON canUseTool)
 
 Mesure du 20/07 qui corrige la spec : `canUseTool` n'est pas un gate fiable.

@@ -49,7 +49,11 @@ export class TelegramApi {
     return this.call("getMe");
   }
 
-  getUpdates({ offset, timeout = 25, allowedUpdates = ["message"] }) {
+  getUpdates({
+    offset,
+    timeout = 25,
+    allowedUpdates = ["message", "callback_query"],
+  }) {
     return this.call("getUpdates", {
       offset,
       timeout,
@@ -57,19 +61,33 @@ export class TelegramApi {
     });
   }
 
-  sendMessage({ chatId, text, replyToMessageId }) {
+  sendMessage({ chatId, text, replyToMessageId, inlineKeyboard }) {
     return this.call("sendMessage", {
       chat_id: chatId,
       text,
       ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+      ...(inlineKeyboard
+        ? { reply_markup: { inline_keyboard: inlineKeyboard } }
+        : {}),
     });
   }
 
-  editMessageText({ chatId, messageId, text }) {
+  /** `inlineKeyboard: null` retire explicitement le clavier (anti bouton fantome). */
+  editMessageText({ chatId, messageId, text, inlineKeyboard }) {
     return this.call("editMessageText", {
       chat_id: chatId,
       message_id: messageId,
       text,
+      reply_markup: { inline_keyboard: inlineKeyboard ?? [] },
+    });
+  }
+
+  /** Acquitte un tap : sans cela le client Telegram tourne indefiniment. */
+  answerCallbackQuery({ callbackQueryId, text, showAlert = false }) {
+    return this.call("answerCallbackQuery", {
+      callback_query_id: callbackQueryId,
+      ...(text ? { text } : {}),
+      show_alert: showAlert,
     });
   }
 

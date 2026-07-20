@@ -13,6 +13,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
+import {
+  formatRequest,
+  formatDecided,
+  formatHighRiskConfirm,
+  keyboardForRequest,
+  keyboardForConfirm,
+  parseCallbackData,
+  parseKeywordDecision,
+  shortId,
+} from "./approval-relay.mjs";
 
 export class TelegramConnector {
   /**
@@ -24,17 +34,23 @@ export class TelegramConnector {
    * @param {import('../bus.mjs').Bus} opts.bus
    * @param {(evt: string, params: object) => void} opts.emit
    */
-  constructor({ dir, slug, agent, api, bus, emit }) {
+  constructor({ dir, slug, agent, api, bus, emit, onDecision }) {
     this.dir = dir;
     this.slug = slug;
     this.agent = agent;
     this.api = api;
     this.bus = bus;
     this.emit = emit ?? (() => {});
+    // callback fourni par le supervisor : relaie la decision au hub.
+    this.onDecision = onDecision ?? (() => ({ ok: false, error: "non cable" }));
     this.running = false;
     this.consecutiveErrors = 0;
     this.restarts = 0;
     this.lastHeartbeat = null;
+    // demandes poussees : short_id -> {approval_id, chat_id, message_id, entry}
+    this.pushed = new Map();
+    // confirmations high risk en cours : short_id -> {action, at}
+    this.awaitingConfirm = new Map();
   }
 
   // ---------- etat persiste ----------
@@ -69,7 +85,7 @@ export class TelegramConnector {
     return Boolean(this.allowlist.chats[String(chatId)]);
   }
 
-  approvePairing(chatId) {
+  approvePairing(chatId, { userId = null } = {}) {
     const list = this.allowlist;
     const key = String(chatId);
     const pending = list.pending[key];
@@ -78,15 +94,49 @@ export class TelegramConnector {
       paired_at: new Date().toISOString(),
     };
     delete list.pending[key];
+    // Le premier utilisateur appaire devient approbateur par defaut (le
+    // proprietaire). Les suivants doivent etre ajoutes explicitement.
+    list.approvers = list.approvers ?? [];
+    const uid = userId ?? pending?.user_id ?? null;
+    if (uid !== null && !list.approvers.includes(uid)) {
+      list.approvers.push(uid);
+    }
     this.#writeJson("allowlist.json", list);
     return list.chats[key];
   }
 
-  #addPending(chatId, name) {
+  /**
+   * LIRE n'est pas DECIDER. Un chat apparie peut etre un GROUPE : sans
+   * cette distinction, n'importe quel membre pourrait approuver une action
+   * sensible a la place du proprietaire. Une decision exige donc que le
+   * CHAT soit apparie ET que l'UTILISATEUR soit approbateur declare.
+   */
+  isApprover(userId) {
+    const list = this.allowlist;
+    const approvers = list.approvers ?? [];
+    // Aucun approbateur declare (workspace ancien) : personne ne decide a
+    // distance. On refuse plutot que d'ouvrir par defaut.
+    if (approvers.length === 0) return false;
+    return approvers.includes(userId);
+  }
+
+  addApprover(userId) {
+    const list = this.allowlist;
+    list.approvers = list.approvers ?? [];
+    if (!list.approvers.includes(userId)) list.approvers.push(userId);
+    this.#writeJson("allowlist.json", list);
+    return list.approvers;
+  }
+
+  #addPending(chatId, name, userId = null) {
     const list = this.allowlist;
     const key = String(chatId);
     if (list.chats[key] || list.pending[key]) return false;
-    list.pending[key] = { name, first_seen: new Date().toISOString() };
+    list.pending[key] = {
+      name,
+      user_id: userId,
+      first_seen: new Date().toISOString(),
+    };
     this.#writeJson("allowlist.json", list);
     return true;
   }
@@ -101,12 +151,31 @@ export class TelegramConnector {
   handleUpdates(updates) {
     let delivered = 0;
     for (const update of updates) {
+      // Taps sur les boutons inline : traites hors du chemin channel-in
+      // (une decision n'est pas un message a livrer a l'agent).
+      if (update.callback_query) {
+        const cq = update.callback_query;
+        this.pendingCallbacks = this.pendingCallbacks ?? [];
+        this.pendingCallbacks.push(cq);
+        this.setOffset(update.update_id + 1);
+        continue;
+      }
       const message = update.message;
       if (!message) {
         this.setOffset(update.update_id + 1);
         continue;
       }
       const chatId = message.chat?.id;
+
+      // Fallback mot-cle ("oui <id>" / "non <id>") : l'id est obligatoire,
+      // un simple "ok" ne vaut jamais approbation.
+      const kw = parseKeywordDecision(message.text);
+      if (kw && this.isPaired(chatId)) {
+        this.pendingKeywords = this.pendingKeywords ?? [];
+        this.pendingKeywords.push({ kw, message });
+        this.setOffset(update.update_id + 1);
+        continue;
+      }
 
       // PAIRING : un chat inconnu ne peut RIEN declencher. On avance quand
       // meme l'offset : l'update est traite (en demande de pairing), il ne
@@ -119,7 +188,7 @@ export class TelegramConnector {
             .join(" ") ||
           message.from?.username ||
           null;
-        if (this.#addPending(chatId, name)) {
+        if (this.#addPending(chatId, name, message.from?.id ?? null)) {
           this.emit("channel.pairing-request", {
             connector: this.slug,
             chat_id: chatId,
@@ -166,6 +235,246 @@ export class TelegramConnector {
       this.setOffset(update.update_id + 1);
     }
     return delivered;
+  }
+
+  // ---------- relais d'approbation ----------
+
+  /** Chat du proprietaire = premier chat apparie (V1 : un seul par connecteur). */
+  ownerChatId() {
+    const chats = Object.keys(this.allowlist.chats ?? {});
+    return chats.length ? Number(chats[0]) : null;
+  }
+
+  /** Pousse une demande d'approbation sur le canal, avec clavier inline. */
+  async pushApproval(entry) {
+    const chatId = this.ownerChatId();
+    if (chatId === null) {
+      this.emit("channel.error", {
+        connector: this.slug,
+        stage: "push-approval",
+        message: "aucun chat apparie : impossible de pousser la demande",
+      });
+      return { pushed: false };
+    }
+    const sent = await this.api.sendMessage({
+      chatId,
+      text: formatRequest(entry),
+      inlineKeyboard: keyboardForRequest(entry),
+    });
+    const sid = shortId(entry.approval_id);
+    this.pushed.set(sid, {
+      approval_id: entry.approval_id,
+      chat_id: chatId,
+      message_id: sent?.message_id ?? null,
+      entry,
+    });
+    this.#writeJson("pushed.json", Object.fromEntries(this.pushed));
+    this.emit("channel.approval-pushed", {
+      connector: this.slug,
+      approval_id: entry.approval_id,
+      chat_id: chatId,
+      message_id: sent?.message_id ?? null,
+    });
+    return { pushed: true, message_id: sent?.message_id ?? null };
+  }
+
+  #restorePushed() {
+    if (this.pushed.size) return;
+    const saved = this.#readJson("pushed.json", {});
+    for (const [k, v] of Object.entries(saved)) this.pushed.set(k, v);
+  }
+
+  /** Edite le message d'origine et RETIRE les boutons (anti double tap). */
+  #rememberDecided(rec, decision) {
+    const done = this.#readJson("decided.json", {});
+    done[shortId(rec.approval_id)] = {
+      decision,
+      at: new Date().toISOString(),
+    };
+    this.#writeJson("decided.json", done);
+  }
+
+  async #finalizeMessage(rec, decision, by) {
+    this.#rememberDecided(rec, decision);
+    try {
+      await this.api.editMessageText({
+        chatId: rec.chat_id,
+        messageId: rec.message_id,
+        text: formatDecided(rec.entry, { decision, by, at: Date.now() }),
+        inlineKeyboard: null,
+      });
+    } catch (e) {
+      this.emit("channel.error", {
+        connector: this.slug,
+        stage: "edit-decision",
+        message: String(e?.message || e),
+      });
+    }
+  }
+
+  /**
+   * Traite un tap. Verifie DEUX choses distinctes : le chat est apparie
+   * (droit de lire) ET l'utilisateur est approbateur (droit de decider).
+   */
+  async handleCallbackQuery(cq) {
+    this.#restorePushed();
+    const chatId = cq.message?.chat?.id;
+    const userId = cq.from?.id;
+    const parsed = parseCallbackData(cq.data);
+
+    const reject = async (reason, incident) => {
+      await this.api.answerCallbackQuery({
+        callbackQueryId: cq.id,
+        text: reason,
+        showAlert: true,
+      });
+      if (incident) {
+        this.emit("security.unauthorized-decision", {
+          connector: this.slug,
+          chat_id: chatId,
+          user_id: userId,
+          username: cq.from?.username ?? null,
+          reason: incident,
+        });
+      }
+      return { rejected: true, reason: incident ?? reason };
+    };
+
+    if (!parsed) return reject("Action inconnue.", null);
+    if (!this.isPaired(chatId))
+      return reject(
+        "Ce chat n'est pas appaire a Roster.",
+        "callback depuis un chat non appaire"
+      );
+    // LIRE != DECIDER : un chat apparie peut etre un groupe.
+    if (!this.isApprover(userId))
+      return reject(
+        "Tu n'es pas autorise a approuver les actions de cet agent.",
+        "utilisateur non approbateur (chat appaire)"
+      );
+
+    const rec = this.pushed.get(parsed.short_id);
+    if (!rec) {
+      // Demande deja traitee (typiquement un double tap) : on dit ce qui
+      // s'est reellement passe plutot qu'un "introuvable" trompeur.
+      const done = (this.#readJson("decided.json", {}) ?? {})[parsed.short_id];
+      const label =
+        done?.decision === "approved"
+          ? "Deja approuvee."
+          : done?.decision === "denied"
+            ? "Deja refusee."
+            : done?.decision === "expired"
+              ? "Demande expiree."
+              : "Demande introuvable ou deja archivee.";
+      await this.api.answerCallbackQuery({
+        callbackQueryId: cq.id,
+        text: done ? `${label} Aucune action supplementaire.` : label,
+      });
+      return { already_decided: Boolean(done) };
+    }
+
+    if (parsed.action === "cancel") {
+      this.awaitingConfirm.delete(parsed.short_id);
+      await this.api.editMessageText({
+        chatId: rec.chat_id,
+        messageId: rec.message_id,
+        text: formatRequest(rec.entry),
+        inlineKeyboard: keyboardForRequest(rec.entry),
+      });
+      await this.api.answerCallbackQuery({
+        callbackQueryId: cq.id,
+        text: "Annule.",
+      });
+      return { cancelled: true };
+    }
+
+    // Risque eleve : confirmation en 2 temps. L'etat vit ICI, cote
+    // connecteur, et non dans le callback_data (fabricable par le client) :
+    // un tap "confirmer" forge sans 1re etape ne passe pas.
+    const isHigh = rec.entry.risk === "high";
+    const pendingConfirm = this.awaitingConfirm.get(parsed.short_id);
+    if (isHigh && !parsed.confirm) {
+      this.awaitingConfirm.set(parsed.short_id, {
+        action: parsed.action,
+        scope: parsed.scope,
+        at: Date.now(),
+      });
+      await this.api.editMessageText({
+        chatId: rec.chat_id,
+        messageId: rec.message_id,
+        text: formatHighRiskConfirm(rec.entry, parsed.action),
+        inlineKeyboard: keyboardForConfirm(rec.entry, parsed.action),
+      });
+      await this.api.answerCallbackQuery({
+        callbackQueryId: cq.id,
+        text: "Risque eleve : confirme une seconde fois.",
+      });
+      return { awaiting_confirm: true };
+    }
+    if (parsed.confirm && !pendingConfirm) {
+      return reject(
+        "Confirmation invalide : recommence depuis la demande.",
+        "tap de confirmation sans premiere etape"
+      );
+    }
+
+    const action = pendingConfirm?.action ?? parsed.action;
+    const scope = pendingConfirm?.scope ?? parsed.scope;
+    this.awaitingConfirm.delete(parsed.short_id);
+
+    // Decision relayee au hub (par le supervisor).
+    const res = await this.onDecision({
+      approval_id: rec.approval_id,
+      decision: action === "approve" ? "approved" : "denied",
+      by: "telegram",
+      scope,
+      note: `tap de ${cq.from?.username ?? userId}`,
+    });
+
+    if (!res.ok) {
+      // deja traitee (double tap) : retour utilisateur propre, pas d'erreur
+      // silencieuse, et on nettoie le message pour retirer les boutons.
+      await this.api.answerCallbackQuery({
+        callbackQueryId: cq.id,
+        text: `Deja traitee (${res.error}).`,
+      });
+      await this.#finalizeMessage(rec, res.current_status ?? "denied", "telegram");
+      this.pushed.delete(parsed.short_id);
+      this.#writeJson("pushed.json", Object.fromEntries(this.pushed));
+      return { already_decided: true };
+    }
+
+    await this.api.answerCallbackQuery({
+      callbackQueryId: cq.id,
+      text: action === "approve" ? "Approuve." : "Refuse.",
+    });
+    await this.#finalizeMessage(
+      rec,
+      action === "approve" ? "approved" : "denied",
+      "telegram"
+    );
+    this.pushed.delete(parsed.short_id);
+    this.#writeJson("pushed.json", Object.fromEntries(this.pushed));
+    this.emit("channel.approval-decided", {
+      connector: this.slug,
+      approval_id: rec.approval_id,
+      decision: action,
+      scope,
+      user_id: userId,
+    });
+    return { decided: true, decision: action, scope };
+  }
+
+  /** Marque une demande expiree/traitee ailleurs (UI) sur le canal. */
+  async finalizeExternal(approvalId, decision, by) {
+    this.#restorePushed();
+    const sid = shortId(approvalId);
+    const rec = this.pushed.get(sid);
+    if (!rec) return { updated: false };
+    await this.#finalizeMessage(rec, decision, by);
+    this.pushed.delete(sid);
+    this.#writeJson("pushed.json", Object.fromEntries(this.pushed));
+    return { updated: true };
   }
 
   /** Reaction "vu" : posee a l'ACK D'INJECTION du channel-in (T6). */
@@ -237,6 +546,32 @@ export class TelegramConnector {
     });
 
     let result;
+    if (p.action === "approval-request") {
+      // Push d'approbation : le contenu exact du message est construit ici
+      // a partir de la demande, pas transporte dans l'enveloppe (une seule
+      // source de verite pour la commande affichee).
+      const entry = this.lookupApproval?.(p.approval_id);
+      if (!entry) {
+        this.emit("channel.error", {
+          connector: this.slug,
+          stage: "push-approval",
+          message: `demande introuvable: ${p.approval_id}`,
+        });
+        this.bus.ack(this.slug, envelope.id);
+        return { skipped: true };
+      }
+      const pushed = await this.pushApproval(entry);
+      this.#trace({
+        envelope_id: envelope.id,
+        status: "sent",
+        attempts: attempt,
+        kind: "approval-request",
+        approval_id: p.approval_id,
+        ts: new Date().toISOString(),
+      });
+      this.bus.ack(this.slug, envelope.id);
+      return { sent: true, ...pushed };
+    }
     if (p.action === "reaction") {
       result = await this.api.setMessageReaction({
         chatId: p.chat_id,
@@ -279,12 +614,65 @@ export class TelegramConnector {
 
   // ---------- boucle de polling / sante ----------
 
+  /** Traite les taps et mots-cles collectes par handleUpdates (asynchrone). */
+  async drainDecisions() {
+    const cbs = this.pendingCallbacks ?? [];
+    this.pendingCallbacks = [];
+    for (const cq of cbs) {
+      try {
+        await this.handleCallbackQuery(cq);
+      } catch (e) {
+        this.emit("channel.error", {
+          connector: this.slug,
+          stage: "callback",
+          message: String(e?.message || e),
+        });
+      }
+    }
+    const kws = this.pendingKeywords ?? [];
+    this.pendingKeywords = [];
+    for (const { kw, message } of kws) {
+      this.#restorePushed();
+      const rec = [...this.pushed.entries()].find(([sid]) =>
+        sid.startsWith(kw.short_id)
+      );
+      if (!rec) continue;
+      // meme exigence que pour un tap : lire n'est pas decider
+      if (!this.isApprover(message.from?.id)) {
+        this.emit("security.unauthorized-decision", {
+          connector: this.slug,
+          chat_id: message.chat?.id,
+          user_id: message.from?.id,
+          reason: "mot-cle de decision d'un utilisateur non approbateur",
+        });
+        continue;
+      }
+      const res = await this.onDecision({
+        approval_id: rec[1].approval_id,
+        decision: kw.action === "approve" ? "approved" : "denied",
+        by: "telegram",
+        scope: kw.scope,
+        note: "fallback mot-cle",
+      });
+      if (res.ok) {
+        await this.#finalizeMessage(
+          rec[1],
+          kw.action === "approve" ? "approved" : "denied",
+          "telegram"
+        );
+        this.pushed.delete(rec[0]);
+        this.#writeJson("pushed.json", Object.fromEntries(this.pushed));
+      }
+    }
+  }
+
   async pollOnce() {
     try {
       const updates = await this.api.getUpdates({ offset: this.offset });
       this.consecutiveErrors = 0;
       this.lastHeartbeat = new Date().toISOString();
       const n = this.handleUpdates(updates ?? []);
+      await this.drainDecisions();
       this.emit("channel.heartbeat", {
         connector: this.slug,
         ts: this.lastHeartbeat,

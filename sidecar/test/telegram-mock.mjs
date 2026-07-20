@@ -44,7 +44,21 @@ export function makeTransport(token) {
       s.next_message_id = (s.next_message_id ?? 1000) + 1;
       result = { message_id: s.next_message_id, chat: { id: params.chat_id } };
       s.sent = (s.sent ?? []).concat([
-        { chat_id: params.chat_id, text: params.text, message_id: s.next_message_id },
+        {
+          chat_id: params.chat_id,
+          text: params.text,
+          message_id: s.next_message_id,
+          reply_markup: params.reply_markup ?? null,
+        },
+      ]);
+    } else if (method === "answerCallbackQuery") {
+      result = true;
+      s.answers = (s.answers ?? []).concat([
+        {
+          callback_query_id: params.callback_query_id,
+          text: params.text ?? null,
+          show_alert: params.show_alert ?? false,
+        },
       ]);
     } else if (method === "setMessageReaction") {
       result = true;
@@ -53,6 +67,14 @@ export function makeTransport(token) {
       ]);
     } else if (method === "editMessageText") {
       result = { message_id: params.message_id, text: params.text };
+      s.edits = (s.edits ?? []).concat([
+        {
+          chat_id: params.chat_id,
+          message_id: params.message_id,
+          text: params.text,
+          reply_markup: params.reply_markup ?? null,
+        },
+      ]);
     } else {
       result = {};
     }
