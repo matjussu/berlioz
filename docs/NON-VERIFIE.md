@@ -66,6 +66,32 @@ que le harnais imprime desormais.
 
 ---
 
+## Le mode navigateur ne prouve pas le mode natif
+
+**Affirme** : que les suites a sec et le mode navigateur valident le
+cablage agent-hote. C'est FAUX, et la premiere ouverture de la fenetre
+native l'a montre en une seconde.
+
+**Constate** : `start()` etait appele deux fois (React StrictMode monte le
+composant deux fois en developpement) et le garde `if (this.child)` n'etait
+arme qu'APRES l'await du spawn - les deux appels le franchissaient. En
+navigateur, les deux appels partagent la MEME connexion au dev-bridge :
+aucun symptome. En natif, un spawn = un PROCESS : le second superviseur
+trouvait le verrou de workspace pris, sortait, et son `close` affichait
+"agent-host ferme" alors que le premier tournait parfaitement. L'appli
+marchait ; c'est son affichage qui mentait.
+
+**Corrige** : demarrage deduplique par promesse memorisee, verrou relache
+sur echec et sur fermeture. Vecteur `sidecar/test-double-start.mjs`, qui
+reproduit d'abord le bug parade retiree.
+
+**Portee residuelle** : tout ce qui distingue un transport PARTAGE d'un
+transport par PROCESS reste non couvert par le mode navigateur. Les deux
+modes ne sont pas interchangeables pour valider le cycle de vie des
+process ; seule la fenetre native fait foi sur ce point.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

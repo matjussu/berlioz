@@ -49,6 +49,11 @@ const BRIDGE_URL = "ws://localhost:8790";
 export class AgentHost {
   private child: Child | null = null;
   private ws: WebSocket | null = null;
+  // Demarrage en cours. RELACHE des que le transport tombe (echec ou
+  // fermeture), sinon un demarrage rate resterait memorise pour toujours et
+  // aucune relance ne serait plus possible : un etat qui survit a
+  // l'evenement qu'il decrit.
+  private starting: Promise<void> | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
   private listeners = new Set<(msg: HostEvent) => void>();
@@ -59,7 +64,22 @@ export class AgentHost {
     return () => this.listeners.delete(fn);
   }
 
-  async start(): Promise<void> {
+  // Demarrage DEDUPLIQUE. Le garde ne peut pas etre `if (this.child)` :
+  // `this.child` n'est affecte qu'APRES l'await du spawn, donc deux appels
+  // concurrents le franchissent tous les deux. React StrictMode monte le
+  // composant deux fois en developpement et declenche exactement ce cas.
+  //
+  // En natif, chaque spawn est un PROCESS distinct : le second superviseur
+  // trouve le verrou de workspace deja pris, sort, et son `close` faisait
+  // afficher "agent-host ferme" alors que le premier tournait tres bien.
+  // Le mode navigateur ne pouvait pas le reveler - les deux appels y
+  // partagent la meme connexion au dev-bridge. Ecart simule/reel.
+  start(): Promise<void> {
+    this.starting ??= this.doStart();
+    return this.starting;
+  }
+
+  private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
     if (isTauri()) {
       const cmd = Command.create("node", [__SIDECAR_PATH__]);
@@ -69,9 +89,15 @@ export class AgentHost {
       );
       cmd.on("close", () => {
         this.child = null;
+        this.starting = null; // relance possible
         this.failPending("agent-host ferme");
       });
-      this.child = await cmd.spawn();
+      try {
+        this.child = await cmd.spawn();
+      } catch (e) {
+        this.starting = null; // un spawn rate ne doit pas condamner l'appli
+        throw e;
+      }
     } else {
       await new Promise<void>((resolve, reject) => {
         const ws = new WebSocket(BRIDGE_URL);
@@ -82,14 +108,17 @@ export class AgentHost {
         ws.onmessage = (e) => this.onData(String(e.data) + "\n");
         ws.onclose = () => {
           this.ws = null;
+          this.starting = null; // relance possible
           this.failPending("dev-bridge ferme");
         };
-        ws.onerror = () =>
+        ws.onerror = () => {
+          this.starting = null;
           reject(
             new Error(
               `dev-bridge injoignable (${BRIDGE_URL}). Lancer: node sidecar/src/dev-bridge.mjs`
             )
           );
+        };
       });
     }
   }
