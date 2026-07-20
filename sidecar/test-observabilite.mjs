@@ -192,9 +192,12 @@ const RESULT = {
   // pas de faux positif quand les outils alternent
   const st2 = emptyState("x");
   applyMessage(st2, INIT);
-  for (const n of ["Bash", "Glob", "Bash", "Read", "Bash"]) {
-    applyMessage(st2, toolUse(n, n + Math.random()));
-  }
+  // identifiants deterministes : aucun alea dans une suite de preuve, meme
+  // quand il semble inoffensif. Un test doit pouvoir etre rejoue a
+  // l'identique par un auditeur.
+  ["Bash", "Glob", "Bash", "Read", "Bash"].forEach((n, i) => {
+    applyMessage(st2, toolUse(n, `alt-${i}`));
+  });
   check(publicView(st2).health.repeated_tool === null, "O7: pas de faux positif si les outils alternent");
 }
 

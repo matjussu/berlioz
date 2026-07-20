@@ -49,15 +49,33 @@ const check = (ok, label) => {
   // PORTEE EXACTE, mesuree et non supposee : l'empreinte inclut le mtime,
   // elle detecte donc une reecriture meme a contenu identique - c'est bien
   // "non touche" qui est prouve, pas seulement "contenu inchange".
-  // Limite connue : deux ecritures separees de MOINS d'une milliseconde
-  // partagent le meme mtime et se confondent. Irrealiste pour un import
-  // (qui lit, copie, puis re-mesure), mais a savoir avant de s'appuyer sur
-  // cette empreinte pour detecter un acces en ecriture instantane.
+  //
+  // LIMITE REELLE, documentee et NON assertee : deux ecritures separees de
+  // moins d'une milliseconde peuvent partager le meme mtime et se
+  // confondre. Irrealiste pour un import (qui lit, copie, puis re-mesure),
+  // mais vrai.
+  //
+  // Pourquoi le test ne reecrit PAS simplement le fichier ici (correction
+  // du 20/07, signalee par Jarvis apres 3 rejeux : OK, OK, FAIL) : faire
+  // une ASSERTION sur une reecriture immediate revient a dependre de
+  // l'ordonnancement. Le test devenait instable - un vert qui pouvait etre
+  // rouge sans que rien ne change ne prouve rien, et c'est d'autant plus
+  // grave ici que ce fichier teste l'outil qui garantit nos garanties.
+  // On force donc un mtime explicitement different, a contenu strictement
+  // identique : la propriete "l'empreinte capture le mtime, pas seulement
+  // le contenu" est alors verifiee de facon deterministe.
   fs.writeFileSync(p, original);
   check(fs.readFileSync(p, "utf8") === original, "contenu restaure a l'identique");
+  const st = fs.statSync(p);
+  const plusUneSeconde = new Date(st.mtimeMs + 1000);
+  fs.utimesSync(p, plusUneSeconde, plusUneSeconde);
+  check(
+    fs.readFileSync(p, "utf8") === original,
+    "contenu toujours identique apres changement de mtime"
+  );
   check(
     fingerprintSetup(setup).digest !== before,
-    "reecriture A L'IDENTIQUE detectee via le mtime : la garantie porte sur 'non touche', pas seulement sur 'contenu inchange'"
+    "mtime modifie a CONTENU IDENTIQUE detecte : la garantie porte sur 'non touche', pas seulement sur 'contenu inchange'"
   );
   // et une modification de contenu, meme d'un octet, reste detectee
   fs.writeFileSync(p, original.replace("Instructions", "Instruction"));
