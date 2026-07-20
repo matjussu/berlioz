@@ -30,6 +30,8 @@ export const SABOTAGES = {
   "wake-no-inject": "une enveloppe entrante ne declenche aucun tour",
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
+  "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
+  "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
 };
 
 export function sabotaged(name) {

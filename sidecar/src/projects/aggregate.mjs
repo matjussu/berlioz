@@ -1,0 +1,286 @@
+// Agregation d'etat projet. AUCUNE SAISIE : tout est deduit de ce que les
+// agents produisent deja (bus, audit du hub, git local).
+//
+// Regle d'etancheite (CONTRACT v0.2) : le rattachement se fait UNIQUEMENT
+// par order.payload.project. Aucune heuristique - un ordre sans projet
+// tombe en "non classe", meme s'il n'existe qu'un seul projet. Deviner
+// afficherait un etat faux, ce qui est pire que de ne rien afficher.
+
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { readJsonl, listProjects, projectDir } from "./model.mjs";
+import { sabotaged } from "../sabotage.mjs";
+
+export const UNCLASSIFIED = "__non-classe__";
+
+const HOURS = 3600_000;
+
+/** Lit toutes les enveloppes du bus (inbox de chaque participant). */
+function readAllEnvelopes(workspaceDir) {
+  const seen = new Map(); // id -> enveloppe (dedup : une enveloppe est dans 2 boites)
+  const roots = [
+    path.join(workspaceDir, "agents"),
+    path.join(workspaceDir, "connectors"),
+    path.join(workspaceDir, "services"),
+  ];
+  for (const root of roots) {
+    if (!fs.existsSync(root)) continue;
+    for (const name of fs.readdirSync(root)) {
+      for (const box of ["inbox.jsonl", "outbox.jsonl"]) {
+        const f = path.join(root, name, "bus", box);
+        for (const env of readJsonl(f)) {
+          if (!seen.has(env.id)) seen.set(env.id, env);
+        }
+      }
+    }
+  }
+  return [...seen.values()].sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+}
+
+/**
+ * Projet d'un ordre. SEULE source : le champ project du payload.
+ * Le sabotage `project-guess` active une devinette (rattacher au projet
+ * unique s'il n'y en a qu'un) : la garantie d'etancheite doit rougir.
+ */
+function projectOfOrder(orderEnv, knownProjects) {
+  const declared = orderEnv?.payload?.project;
+  if (declared) return declared;
+  // Sabotage : rattache au premier projet connu. La devinette interdite
+  // n'est pas "rattacher quand il n'y a qu'un projet", c'est rattacher un
+  // ordre qui ne declare rien - quel que soit le pretexte. Le sabotage doit
+  // donc s'activer des qu'un projet existe, sinon il resterait sans effet
+  // sur un banc a plusieurs projets et l'etancheite passerait pour
+  // infalsifiable a tort.
+  if (sabotaged("project-guess") && knownProjects.length > 0) {
+    return knownProjects[0].slug;
+  }
+  return UNCLASSIFIED;
+}
+
+/** Etat d'un ordre reconstitue depuis la chronologie du bus. */
+function ordersFromBus(envelopes, knownProjects) {
+  const orders = new Map(); // order_id -> etat
+  for (const env of envelopes) {
+    const oid = env.payload?.order_id;
+    if (!oid) continue;
+    if (env.type === "order") {
+      orders.set(oid, {
+        order_id: oid,
+        title: env.payload.title ?? oid,
+        project: projectOfOrder(env, knownProjects),
+        from: env.from,
+        to: env.to,
+        priority: env.payload.priority ?? "normal",
+        deadline: env.payload.deadline ?? null,
+        dispatched_at: env.ts,
+        status: "dispatched",
+        acked_at: null,
+        blocked: null,
+        done_at: null,
+        summary: null,
+        artifacts: [],
+      });
+      continue;
+    }
+    const cur = orders.get(oid);
+    if (!cur) continue; // reponse a un ordre inconnu : ignoree, jamais inventee
+    if (env.type === "order-ack") {
+      cur.acked_at = env.ts;
+      if (cur.status === "dispatched") cur.status = "acked";
+    } else if (env.type === "order-blocked") {
+      cur.status = "blocked";
+      cur.blocked = { reason: env.payload.reason ?? null, at: env.ts };
+    } else if (env.type === "order-unblock") {
+      if (cur.status === "blocked") cur.status = "acked";
+      cur.blocked = null;
+    } else if (env.type === "order-done") {
+      cur.status = "done";
+      cur.done_at = env.ts;
+      cur.summary = env.payload.summary ?? null;
+      cur.artifacts = env.payload.artifacts ?? [];
+    }
+  }
+  return [...orders.values()];
+}
+
+/** Approbations en attente et decisions recentes, lues dans le hub. */
+function approvalsOf(workspaceDir, orderIndex) {
+  const qf = path.join(workspaceDir, "services", "hub", "queue.json");
+  if (!fs.existsSync(qf)) return { pending: [], recent: [] };
+  const q = Object.values(JSON.parse(fs.readFileSync(qf, "utf8")));
+  const withProject = (e) => ({
+    ...e,
+    // une approbation herite du projet de l'agent SEULEMENT via son ordre ;
+    // sans ordre identifie, elle reste non classee.
+    project: orderIndex.byAgent.get(e.agent) ?? UNCLASSIFIED,
+  });
+  return {
+    pending: q.filter((e) => e.status === "pending").map(withProject),
+    recent: q.filter((e) => e.status !== "pending").slice(-20).map(withProject),
+  };
+}
+
+/** Activite git LOCALE d'un depot. Aucun appel reseau. */
+export function gitActivity(repoPath) {
+  const git = (args) =>
+    execFileSync("git", ["-C", repoPath, ...args], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  if (!fs.existsSync(path.join(repoPath, ".git")))
+    return { path: repoPath, available: false, reason: "pas un depot git" };
+  try {
+    const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
+    const status = git(["status", "--porcelain"]);
+    const commits = git([
+      "log",
+      "-10",
+      "--pretty=format:%h|%an|%ar|%s",
+    ])
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        const [sha, author, when, ...rest] = l.split("|");
+        return { sha, author, when, subject: rest.join("|") };
+      });
+    return {
+      path: repoPath,
+      available: true,
+      branch,
+      clean: status.length === 0,
+      dirty_files: status ? status.split("\n").length : 0,
+      commits,
+    };
+  } catch (e) {
+    // degradation propre : un depot illisible ne casse pas la vue
+    return { path: repoPath, available: false, reason: String(e?.message || e).slice(0, 120) };
+  }
+}
+
+/** Enrichissement gh SI present et authentifie. Degrade proprement sinon. */
+export function ghPullRequests(repoPath) {
+  try {
+    const out = execFileSync(
+      "gh",
+      ["pr", "list", "--json", "number,title,state,isDraft", "--limit", "10"],
+      { cwd: repoPath, encoding: "utf8", timeout: 8000, stdio: ["ignore", "pipe", "ignore"] }
+    );
+    return { available: true, prs: JSON.parse(out) };
+  } catch {
+    return { available: false, reason: "gh absent ou non authentifie" };
+  }
+}
+
+/**
+ * Construit le digest complet d'un projet. Fonction PURE vis-a-vis du
+ * disque de sortie : elle lit, elle ne remplit aucun cache. C'est ce qui
+ * rend digest.json supprimable sans perte (D4).
+ */
+export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false } = {}) {
+  const projects = listProjects(workspaceDir);
+  const envelopes = readAllEnvelopes(workspaceDir);
+  const allOrders = ordersFromBus(envelopes, projects);
+
+  const mine = allOrders.filter((o) => o.project === slug);
+  const byAgent = new Map();
+  for (const o of mine) byAgent.set(o.to, slug);
+  const approvals = approvalsOf(workspaceDir, { byAgent });
+
+  const now = Date.now();
+  const blockers = [
+    ...mine
+      .filter((o) => o.status === "blocked")
+      .map((o) => ({
+        kind: "order-blocked",
+        order_id: o.order_id,
+        title: o.title,
+        agent: o.to,
+        reason: o.blocked?.reason ?? null,
+        since: o.blocked?.at ?? o.dispatched_at,
+      })),
+    ...mine
+      .filter(
+        (o) =>
+          o.status === "dispatched" &&
+          now - new Date(o.dispatched_at).getTime() > 24 * HOURS
+      )
+      .map((o) => ({
+        kind: "order-sans-ack-24h",
+        order_id: o.order_id,
+        title: o.title,
+        agent: o.to,
+        since: o.dispatched_at,
+      })),
+    ...approvals.pending
+      .filter((a) => a.project === slug)
+      .map((a) => ({
+        kind: "approbation-en-attente",
+        approval_id: a.approval_id,
+        title: a.title,
+        agent: a.agent,
+        risk: a.risk,
+        since: a.created_at,
+      })),
+  ];
+
+  // "ce qui est prevu" : deduit, jamais saisi
+  const chantiersFile = path.join(projectDir(workspaceDir, slug), "chantiers.json");
+  const chantiers = fs.existsSync(chantiersFile)
+    ? JSON.parse(fs.readFileSync(chantiersFile, "utf8")).chantiers ?? []
+    : [];
+  const chantiersAvecOrdre = new Set(mine.map((o) => o.chantier).filter(Boolean));
+  const prevu = [
+    ...mine
+      .filter((o) => o.status === "dispatched" || o.status === "acked")
+      .map((o) => ({ kind: "ordre-en-cours", order_id: o.order_id, title: o.title, agent: o.to })),
+    ...chantiers
+      .filter((c) => !chantiersAvecOrdre.has(c.id))
+      .map((c) => ({ kind: "chantier-sans-ordre", id: c.id, title: c.title })),
+  ];
+
+  const project = projects.find((p) => p.slug === slug);
+  const repos = (project?.repos ?? []).map((r) => {
+    const activity = withGit ? gitActivity(r) : { path: r, available: false };
+    return withGh && activity.available ? { ...activity, gh: ghPullRequests(r) } : activity;
+  });
+
+  const assets = readJsonl(path.join(projectDir(workspaceDir, slug), "assets.jsonl"));
+
+  return {
+    slug,
+    generated_at: new Date().toISOString(),
+    project: project ?? null,
+    orders: mine,
+    blockers,
+    prevu,
+    approvals: {
+      pending: approvals.pending.filter((a) => a.project === slug),
+      recent: approvals.recent.filter((a) => a.project === slug),
+    },
+    repos,
+    assets,
+    counts: {
+      orders: mine.length,
+      done: mine.filter((o) => o.status === "done").length,
+      blockers: blockers.length,
+      assets: assets.length,
+    },
+  };
+}
+
+/** Ce qui n'appartient a aucun projet, VISIBLE et jamais absorbe. */
+export function unclassified(workspaceDir) {
+  const projects = listProjects(workspaceDir);
+  const orders = ordersFromBus(readAllEnvelopes(workspaceDir), projects);
+  const orphans = orders.filter((o) => o.project === UNCLASSIFIED);
+  return {
+    orders: orphans,
+    count: orphans.length,
+    hint:
+      orphans.length > 0
+        ? "Ces ordres ne portent pas de champ project. Ils ne sont rattaches a aucun projet : ajoutez le champ a l'emission pour qu'ils y apparaissent."
+        : null,
+  };
+}

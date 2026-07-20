@@ -20,6 +20,9 @@ import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
+import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
+import { buildDigest, unclassified } from "./projects/aggregate.mjs";
+import { attachAsset, listAssets } from "./projects/assets.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -35,10 +38,57 @@ const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid
 // enveloppe destinee a un agent VIVANT declenche un tour (reveil). Si un tour
 // est deja en cours, elle est mise en file et injectee a la fin de ce tour :
 // on ne coupe jamais un tour actif, et rien n'attend une action humaine.
-const bus = new Bus(WORKSPACE, (slug, envelope) => {
-  write({ event: "bus.message", params: { agent: slug, envelope } });
-  deliverToAgent(slug, envelope);
-});
+const bus = new Bus(
+  WORKSPACE,
+  (slug, envelope) => {
+    write({ event: "bus.message", params: { agent: slug, envelope } });
+    deliverToAgent(slug, envelope);
+  },
+  (envelope) => notifyProjectChange(envelope)
+);
+
+// LIVE (vecteur D8) : une enveloppe qui change l'etat d'un ordre emet un
+// evenement portant le projet concerne. L'UI n'a rien a rafraichir - c'est
+// la difference concrete avec le QG OrientAI, qui exige un commit et un
+// deploiement pour refleter un changement.
+const ORDER_EVENT_TYPES = new Set([
+  "order",
+  "order-ack",
+  "order-blocked",
+  "order-unblock",
+  "order-done",
+]);
+function notifyProjectChange(envelope) {
+  if (!ORDER_EVENT_TYPES.has(envelope.type)) return;
+  // le projet vient du champ declare, jamais d'une devinette : une enveloppe
+  // de suivi (ack, done) n'en porte pas, on le retrouve via l'ordre d'origine.
+  const declared = envelope.payload?.project ?? projectOfOrderId(envelope.payload?.order_id);
+  write({
+    event: "project.changed",
+    params: {
+      project: declared ?? "__non-classe__",
+      order_id: envelope.payload?.order_id ?? null,
+      type: envelope.type,
+      at: envelope.ts,
+    },
+  });
+}
+
+/** Retrouve le projet declare a l'EMISSION d'un ordre (jamais devine). */
+function projectOfOrderId(orderId) {
+  if (!orderId) return null;
+  try {
+    const u = unclassified(WORKSPACE);
+    if (u.orders.some((o) => o.order_id === orderId)) return null;
+    for (const p of listProjects(WORKSPACE)) {
+      const d = buildDigest(WORKSPACE, p.slug, { withGit: false });
+      if (d.orders.some((o) => o.order_id === orderId)) return p.slug;
+    }
+  } catch {
+    /* vue indisponible : on ne devine pas pour autant */
+  }
+  return null;
+}
 
 // PUBLISHER INTERNE (arbitrage spec v0.1) : seul chemin par lequel une
 // enveloppe peut porter from="hub". Il est appele en process par le hub et
@@ -690,6 +740,55 @@ const METHODS = {
       write({ event: "import.done", params: { slug, mode: result.mode } });
     }
     return result;
+  },
+  // ---------- tableau de bord projet ----------
+  "project.create": ({ slug, name, repos, links }) =>
+    ensureProject(WORKSPACE, slug, { name, repos, links }),
+  "project.list": () => listProjects(WORKSPACE),
+  // digest.json est un CACHE PUR : on le reconstruit toujours, on l'ecrit
+  // ensuite. Le supprimer ne perd donc rien (vecteur D4).
+  "project.digest": ({ slug, refresh, with_gh }) => {
+    // sabotage digest-stale-cache : sert le cache tel quel. Le digest cesse
+    // alors d'etre un cache PUR (une suppression perdrait de l'information,
+    // et un cache perime mentirait).
+    const cacheFile = path.join(projectDir(WORKSPACE, slug), "digest.json");
+    if (sabotaged("digest-stale-cache") && fs.existsSync(cacheFile)) {
+      return JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+    }
+    const digest = buildDigest(WORKSPACE, slug, { withGh: with_gh ?? false });
+    fs.writeFileSync(
+      path.join(projectDir(WORKSPACE, slug), "digest.json"),
+      JSON.stringify(digest, null, 2) + "\n"
+    );
+    return digest;
+  },
+  "project.unclassified": () => unclassified(WORKSPACE),
+  "project.asset.attach": ({ slug, source, agent, order_id, kind, label }) => {
+    const proj = listProjects(WORKSPACE).find((p) => p.slug === slug);
+    if (!proj) throw new Error(`projet inconnu: ${slug}`);
+    const r = attachAsset(WORKSPACE, slug, {
+      source,
+      agent,
+      order_id,
+      kind,
+      label,
+      repos: proj.repos ?? [],
+      emit: (evt, params) => write({ event: evt, params }),
+    });
+    write({ event: "project.asset-attached", params: { slug, mode: r.mode, path: r.path } });
+    return r;
+  },
+  "project.assets": ({ slug }) => listAssets(WORKSPACE, slug),
+  "project.decision": ({ slug, title, rationale, by }) => {
+    const entry = {
+      id: `${Date.now()}`,
+      title,
+      rationale: rationale ?? null,
+      by: by ?? "agent",
+      at: new Date().toISOString(),
+    };
+    appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
+    return entry;
   },
   "approval.list": ({ status }) => hub.list({ status }),
   // Depose une demande sans passer par un tour d'agent. Utile a l'UI (action

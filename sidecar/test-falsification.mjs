@@ -127,6 +127,20 @@ const CASES = [
     breaks: "aucune injection, donc aucun tour declenche",
   },
   {
+    id: "ETANCHEITE",
+    guarantee: "un ordre sans projet n'apparait dans aucun projet",
+    script: "test-projet.mjs",
+    sabotage: "project-guess",
+    breaks: "un ordre sans projet est rattache au projet unique (devinette)",
+  },
+  {
+    id: "D4",
+    guarantee: "digest.json est un cache pur (suppression sans perte)",
+    script: "test-projet.mjs",
+    sabotage: "digest-stale-cache",
+    breaks: "le digest est servi depuis le cache au lieu d'etre reconstruit",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",

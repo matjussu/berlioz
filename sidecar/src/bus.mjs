@@ -97,9 +97,13 @@ export class Bus {
    * @param {(slug: string, envelope: object) => void} notify callback de
    *        livraison vers un abonne (appele APRES persistance)
    */
-  constructor(workspaceDir, notify) {
+  constructor(workspaceDir, notify, onPublish) {
     this.workspaceDir = workspaceDir;
     this.notify = notify;
+    // appele APRES persistance pour TOUTE enveloppe, meme si le
+    // destinataire n'est pas abonne : l'etat change a la publication, pas
+    // a la livraison.
+    this.onPublish = onPublish ?? (() => {});
     this.subscribers = new Set();
     this.participants = new Map(); // slug -> {kind, dir}
   }
@@ -160,6 +164,7 @@ export class Bus {
       fs.appendFileSync(path.join(this.busDir(envelope.from), "outbox.jsonl"), line);
     }
     fs.appendFileSync(path.join(this.busDir(envelope.to), "inbox.jsonl"), line);
+    this.onPublish(envelope);
     // 2. notification (uniquement si le destinataire est abonne)
     if (this.subscribers.has(envelope.to)) {
       this.notify(envelope.to, envelope);

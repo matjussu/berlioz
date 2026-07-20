@@ -20,7 +20,8 @@
     "test:relay": "node sidecar/test-relay.mjs",
     "test:import": "node sidecar/test-import.mjs",
     "test:falsify": "node sidecar/test-falsification.mjs",
-    "test:falsify:fp": "node sidecar/test-falsify-fingerprint.mjs"
+    "test:falsify:fp": "node sidecar/test-falsify-fingerprint.mjs",
+    "test:projet": "node sidecar/test-projet.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

@@ -1,0 +1,315 @@
+// Vecteurs D1-D8 du tableau de bord projet + ETANCHEITE (CONTRACT v0.2).
+// Aucune session SDK n'est lancee : cette suite tourne A SEC, sans quota.
+// Usage : node test-projet.mjs
+
+import { spawn, execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readJsonLines, makeWriter } from "./src/protocol.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SUP = path.join(__dirname, "src/supervisor.mjs");
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projet-"));
+const REPO = fs.mkdtempSync(path.join(os.tmpdir(), "roster-repo-"));
+
+let failures = 0;
+const check = (ok, label) => {
+  console.log(`${ok ? "OK  " : "FAIL"} ${label}`);
+  if (!ok) failures++;
+  return ok;
+};
+
+// petit depot git local pour D5
+execFileSync("git", ["init", "-q", REPO]);
+execFileSync("git", ["-C", REPO, "config", "user.email", "t@t.t"]);
+execFileSync("git", ["-C", REPO, "config", "user.name", "Test"]);
+fs.writeFileSync(path.join(REPO, "a.txt"), "un\n");
+execFileSync("git", ["-C", REPO, "add", "."]);
+execFileSync("git", ["-C", REPO, "commit", "-q", "-m", "feat: premier commit du projet"]);
+
+class Sup {
+  constructor(env = {}) {
+    this.extraEnv = env;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.events = [];
+    this.waiters = [];
+  }
+  start() {
+    this.proc = spawn("node", [SUP], {
+      stdio: ["pipe", "pipe", "inherit"],
+      env: { ...process.env, ROSTER_WORKSPACE: WS, ...this.extraEnv },
+    });
+    this.send = makeWriter(this.proc.stdin);
+    readJsonLines(this.proc.stdout, (msg) => {
+      if (typeof msg.id === "number") {
+        const p = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.ok) p.resolve(msg.result);
+        else p.reject(new Error(msg.error.message));
+        return;
+      }
+      this.events.push(msg);
+      for (const w of [...this.waiters]) {
+        if (w.pred(msg)) {
+          this.waiters.splice(this.waiters.indexOf(w), 1);
+          clearTimeout(w.timer);
+          w.resolve(msg);
+        }
+      }
+    });
+    return this.wait((m) => m.event === "supervisor.ready", 10_000, "ready");
+  }
+  rpc(method, params) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.send({ id, method, params });
+    });
+  }
+  wait(pred, ms = 15_000, label = "") {
+    const hit = this.events.find(pred);
+    if (hit) return Promise.resolve(hit);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timeout ${label}`)), ms);
+      this.waiters.push({ pred, resolve, timer });
+    });
+  }
+  async stop() {
+    this.proc.stdin.end();
+    await new Promise((r) => this.proc.on("exit", r));
+  }
+}
+
+const order = (id, to, project, extra = {}) => ({
+  from: "main",
+  to,
+  type: "order",
+  payload: {
+    order_id: id,
+    title: extra.title ?? `ordre ${id}`,
+    context: "test",
+    deliverables: [],
+    constraints: [],
+    priority: extra.priority ?? "normal",
+    deadline: null,
+    ...(project ? { project } : {}),
+  },
+});
+
+let s = new Sup();
+await s.start();
+await s.rpc("agent.create", { slug: "dev", name: "Dev" });
+await s.rpc("project.create", {
+  slug: "roster",
+  name: "Roster",
+  repos: [REPO],
+  links: { github: "https://github.com/x/y" },
+});
+await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
+
+// ---------- D1 ordre dispatche puis livre, sans aucune saisie ----------
+{
+  await s.rpc("bus.publish", { envelope: order("o1", "dev", "roster", { title: "cabler le bus" }) });
+  await s.rpc("bus.publish", {
+    envelope: { from: "dev", to: "main", type: "order-ack", payload: { order_id: "o1" } },
+  });
+  await s.rpc("bus.publish", {
+    envelope: {
+      from: "dev",
+      to: "main",
+      type: "order-done",
+      payload: { order_id: "o1", summary: "fait", artifacts: ["x.png"] },
+    },
+  });
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const o = d.orders.find((x) => x.order_id === "o1");
+  check(Boolean(o), "D1: l'ordre apparait dans le projet");
+  check(o?.status === "done", "D1: etat 'done' reconstruit depuis le bus");
+  check(o?.title === "cabler le bus", "D1: titre repris de l'ordre");
+  check(d.counts.done === 1, "D1: compteur alimente sans saisie");
+}
+
+// ---------- D2 order-blocked non resolu remonte ----------
+{
+  await s.rpc("bus.publish", { envelope: order("o2", "dev", "roster", { title: "deployer" }) });
+  await s.rpc("bus.publish", {
+    envelope: {
+      from: "dev",
+      to: "main",
+      type: "order-blocked",
+      payload: { order_id: "o2", reason: "cle API manquante" },
+    },
+  });
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const b = d.blockers.find((x) => x.order_id === "o2");
+  check(Boolean(b), "D2: le blocage remonte dans 'ce qui attend un humain'");
+  check(b?.reason === "cle API manquante", "D2: raison affichee");
+  // et il disparait une fois debloque
+  await s.rpc("bus.publish", {
+    envelope: {
+      from: "main",
+      to: "dev",
+      type: "order-unblock",
+      payload: { order_id: "o2", resolution: "cle posee" },
+    },
+  });
+  const d2 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    !d2.blockers.some((x) => x.order_id === "o2"),
+    "D2: le blocage disparait apres order-unblock"
+  );
+}
+
+// ---------- D3 approbation en attente remonte ----------
+{
+  await s.rpc("approval.seed", {
+    agent: "dev",
+    tool: "Bash",
+    target: "vercel --prod",
+    title: "deployer en prod",
+    risk: "high",
+  });
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const a = d.blockers.find((x) => x.kind === "approbation-en-attente");
+  check(Boolean(a), "D3: approbation en attente remonte au meme endroit");
+  check(a?.risk === "high", "D3: risque affiche");
+}
+
+// ---------- D5 activite git locale ----------
+{
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const repo = d.repos[0];
+  check(repo?.available === true, "D5: depot git lu localement");
+  check(
+    repo?.commits?.[0]?.subject === "feat: premier commit du projet",
+    "D5: commit visible dans l'activite"
+  );
+  check(repo?.clean === true, "D5: etat propre detecte");
+  // un nouveau commit apparait
+  fs.writeFileSync(path.join(REPO, "b.txt"), "deux\n");
+  execFileSync("git", ["-C", REPO, "add", "."]);
+  execFileSync("git", ["-C", REPO, "commit", "-q", "-m", "fix: deuxieme commit"]);
+  const d2 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    d2.repos[0].commits[0].subject === "fix: deuxieme commit",
+    "D5: le nouveau commit remonte sans configuration"
+  );
+}
+
+// ---------- D6 projet vide s'affiche proprement ----------
+{
+  const d = await s.rpc("project.digest", { slug: "orientai" });
+  check(d.counts.orders === 0, "D6: projet sans ordre, aucune erreur");
+  check(Array.isArray(d.repos) && d.repos.length === 0, "D6: aucun depot lie, pas d'erreur");
+  check(d.blockers.length === 0, "D6: etat vide propre");
+}
+
+// ---------- D7 asset avec origine, survivant au redemarrage ----------
+{
+  // fichier dans un dossier TEMPORAIRE -> doit etre COPIE
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "capture-"));
+  const shot = path.join(tmp, "verif.png");
+  fs.writeFileSync(shot, "PNGDATA");
+  const r = await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: shot,
+    agent: "dev",
+    order_id: "o1",
+    label: "capture de verification",
+  });
+  check(r.mode === "copy", "D7: fichier temporaire COPIE (sinon il disparait)");
+  fs.rmSync(tmp, { recursive: true, force: true }); // la source disparait
+  const assets = await s.rpc("project.assets", { slug: "roster" });
+  const a = assets.find((x) => x.label === "capture de verification");
+  check(Boolean(a), "D7: asset present dans la galerie");
+  check(a?.agent === "dev" && a?.order_id === "o1", "D7: origine tracee (agent, ordre)");
+  check(a?.missing === false, "D7: toujours accessible apres disparition de la source");
+
+  // fichier DANS un depot lie -> doit etre REFERENCE, pas duplique
+  const inRepo = path.join(REPO, "rapport.md");
+  fs.writeFileSync(inRepo, "# rapport\n");
+  const r2 = await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: inRepo,
+    agent: "dev",
+    label: "rapport",
+  });
+  check(r2.mode === "reference", "D7: fichier d'un depot lie REFERENCE (pas de duplication)");
+  check(
+    !fs.existsSync(path.join(WS, "projects", "roster", "assets", "rapport.md")),
+    "D7: aucune copie creee pour un fichier deja versionne"
+  );
+}
+
+// ---------- D8 live : la vue change sans rafraichissement ----------
+{
+  const before = s.events.filter((e) => e.event === "project.changed").length;
+  await s.rpc("bus.publish", { envelope: order("o3", "dev", "roster", { title: "live" }) });
+  const evt = await s.wait(
+    (m) => m.event === "project.changed" && m.params.order_id === "o3",
+    10_000,
+    "project.changed"
+  );
+  check(evt.params.project === "roster", "D8: evenement live portant le bon projet");
+  check(
+    s.events.filter((e) => e.event === "project.changed").length > before,
+    "D8: la vue est notifiee sans rafraichissement"
+  );
+}
+
+// ---------- ETANCHEITE (CONTRACT v0.2) ----------
+{
+  // ordre SANS champ project, alors qu'il existe des projets
+  await s.rpc("bus.publish", { envelope: order("o-orphelin", "dev", null, { title: "sans projet" }) });
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    !d.orders.some((o) => o.order_id === "o-orphelin"),
+    "ETANCHEITE: un ordre sans projet n'apparait PAS dans roster"
+  );
+  const d2 = await s.rpc("project.digest", { slug: "orientai" });
+  check(
+    !d2.orders.some((o) => o.order_id === "o-orphelin"),
+    "ETANCHEITE: ni dans orientai"
+  );
+  const u = await s.rpc("project.unclassified", {});
+  check(
+    u.orders.some((o) => o.order_id === "o-orphelin"),
+    "ETANCHEITE: il est VISIBLE dans 'non classe'"
+  );
+  check(Boolean(u.hint), "ETANCHEITE: l'utilisateur sait quoi faire");
+
+  // et un ordre d'un AUTRE projet ne fuit pas non plus
+  await s.rpc("bus.publish", { envelope: order("o-oai", "dev", "orientai", { title: "autre projet" }) });
+  const d3 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    !d3.orders.some((o) => o.order_id === "o-oai"),
+    "ETANCHEITE: aucun melange entre projets"
+  );
+}
+
+// ---------- D4 digest.json = cache pur ----------
+{
+  const df = path.join(WS, "projects", "roster", "digest.json");
+  const first = await s.rpc("project.digest", { slug: "roster" });
+  check(fs.existsSync(df), "D4: digest.json ecrit");
+  fs.unlinkSync(df); // suppression du cache
+  const rebuilt = await s.rpc("project.digest", { slug: "roster" });
+  // on compare tout sauf l'horodatage de generation
+  const norm = (d) => JSON.stringify({ ...d, generated_at: null });
+  check(norm(first) === norm(rebuilt), "D4: reconstruit A L'IDENTIQUE apres suppression");
+  check(fs.existsSync(df), "D4: cache recree");
+}
+
+await s.stop();
+fs.rmSync(WS, { recursive: true, force: true });
+fs.rmSync(REPO, { recursive: true, force: true });
+console.log(
+  failures === 0
+    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite = PASS"
+    : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
+);
+process.exit(failures === 0 ? 0 : 1);

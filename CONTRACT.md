@@ -26,7 +26,7 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 
 | type | payload |
 |---|---|
-| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline}` |
+| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline, project?}` |
 | `order-ack` | `{order_id}` |
 | `order-blocked` | `{order_id, reason}` |
 | `order-unblock` | `{order_id, resolution}` |
@@ -66,6 +66,26 @@ idempotence). Son slug est un pseudo-slug `tg:<nom>`.
 - Redelivery post-restart (at-least-once).
 - Consommateurs idempotents sur `id`.
 - `order` sans ack sous 24h = alerte orchestrateur.
+
+## Rattachement a un projet (v0.2)
+
+`order.payload.project` est un champ OPTIONNEL portant le slug d'un projet.
+Il est la SEULE source de rattachement d'un ordre a un projet.
+
+Regle dure, et c'est une garantie testee : un ordre qui ne porte pas ce
+champ n'appartient a AUCUN projet. Il apparait dans un espace "non classe"
+visible, jamais dans un projet. Aucune heuristique de rattachement n'est
+autorisee - ni par agent, ni par depot lie, ni par titre, ni par "il n'y a
+qu'un seul projet donc c'est forcement celui-la". Deviner reviendrait a
+afficher un etat de projet faux, ce qui est pire que de ne rien afficher :
+la valeur de cette vue tient a ce qu'on puisse la croire.
+
+Consequence assumee : les ordres emis avant la v0.2 n'ont pas ce champ et
+tombent donc tous en "non classe". C'est le comportement voulu, pas une
+regression a rattraper par une migration devinette.
+
+Vecteur : ETANCHEITE (un ordre sans projet n'apparait dans aucun projet,
+meme quand un seul projet existe), avec sa falsification.
 
 ## Participants du bus
 
