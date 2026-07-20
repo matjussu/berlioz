@@ -65,16 +65,32 @@ function enqueueUserText(text) {
   }
 }
 
-// Injection inbound : l'enveloppe arrive comme un tour utilisateur, avec
-// l'enveloppe brute pour que l'agent puisse repondre (reply_to) sans deviner.
-function injectEnvelope(envelope) {
+// Injection inbound : les enveloppes arrivent comme UN tour utilisateur,
+// avec leur forme brute pour que l'agent puisse repondre (reply_to) sans
+// deviner. Un LOT est injecte en un seul tour - chaque tour coute du quota,
+// et un agent qui redemarre apres une coupure peut avoir beaucoup
+// d'arriere.
+function injectEnvelopes(envelopes) {
+  const lot = Array.isArray(envelopes) ? envelopes : [envelopes];
+  if (!lot.length) return;
+  const header =
+    lot.length === 1
+      ? `[BUS] message recu de "${lot[0].from}" (type: ${lot[0].type}).`
+      : `[BUS] ${lot.length} messages recus pendant ton absence, du plus ancien au plus recent.`;
+  const corps = lot.map(
+    (e, i) =>
+      `${lot.length > 1 ? `--- ${i + 1}/${lot.length} --- ` : ""}` +
+      `de "${e.from}" (type: ${e.type})\nEnveloppe: ${JSON.stringify(e)}`
+  );
   enqueueUserText(
     [
-      `[BUS] message recu de "${envelope.from}" (type: ${envelope.type}).`,
-      `Enveloppe: ${JSON.stringify(envelope)}`,
+      header,
       "",
-      "Traite ce message. Pour repondre, utilise l'outil bus_publish avec",
-      `to="${envelope.from}" et reply_to="${envelope.id}".`,
+      ...corps,
+      "",
+      lot.length === 1
+        ? `Traite ce message. Pour repondre, utilise l'outil bus_publish avec to="${lot[0].from}" et reply_to="${lot[0].id}".`
+        : "Traite ces messages ENSEMBLE dans ce tour. Pour repondre a l'un d'eux, utilise bus_publish avec le `to` et le `reply_to` de l'enveloppe concernee.",
     ].join("\n")
   );
 }
@@ -293,7 +309,7 @@ process.on("message", (msg) => {
   } else if (msg.type === "send") {
     enqueueUserText(msg.text);
   } else if (msg.type === "bus-in") {
-    injectEnvelope(msg.envelope);
+    injectEnvelopes(msg.envelopes ?? msg.envelope);
   } else if (msg.type === "approval-result") {
     const resolve = approvalCalls.get(msg.callId);
     if (resolve) {

@@ -35,6 +35,7 @@ export const SABOTAGES = {
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
   "obs-fake-context": "un pourcentage de contexte est fabrique sans window connue",
+  "batch-one-by-one": "l'arriere est injecte un message par tour au lieu d'un lot",
 };
 
 /**

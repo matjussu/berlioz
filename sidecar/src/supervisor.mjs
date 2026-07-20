@@ -194,31 +194,66 @@ function deliverToAgent(slug, envelope) {
   injectInbound(entry, slug, envelope);
 }
 
-function injectInbound(entry, slug, envelope) {
+/**
+ * Injecte un LOT d'enveloppes en UN SEUL tour de session.
+ *
+ * Pourquoi un lot et non une par une (remontee du 20/07, remontee en V1 par
+ * Jarvis) : chaque injection consomme un tour, donc du quota. Un agent qui
+ * redemarre apres une coupure sur un canal bavard recevait autant de tours
+ * que de messages en attente - facture surprise, et l'utilisateur voyait
+ * son agent mouliner sur des messages deja anciens. Un seul tour porte
+ * desormais tout l'arriere.
+ *
+ * Ce qui ne change PAS : l'ack reste a l'injection (par message), la
+ * reaction "vu" est posee sur CHAQUE message d'origine, et l'ordre
+ * chronologique est preserve dans le lot.
+ */
+function injectInbound(entry, slug, envelopes) {
+  const lot = Array.isArray(envelopes) ? envelopes : [envelopes];
+  if (!lot.length) return;
   entry.status = "working";
-  entry.child.send({ type: "bus-in", envelope });
-  // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance des
-  // que le message est entre dans la session. Une panne pendant le traitement
-  // ne rejoue pas le message, mais la session en garde la trace.
-  bus.ack(slug, envelope.id);
-  write({
-    event: "bus.injected",
-    params: { agent: slug, id: envelope.id, from: envelope.from },
-  });
-  write({ event: "agent.status", params: agentStatus(slug) });
-  // Reaction "vu" posee des l'injection (spec v0.1 : PAS apres traitement,
-  // sinon elle arrive avec la reponse et ne sert a rien).
-  if (envelope.type === "channel-in") {
-    const conn = connectors.get(envelope.from);
-    conn?.onInjected(envelope);
+  entry.child.send({ type: "bus-in", envelopes: lot });
+  for (const envelope of lot) {
+    // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance
+    // des que le message est entre dans la session.
+    bus.ack(slug, envelope.id);
+    write({
+      event: "bus.injected",
+      params: {
+        agent: slug,
+        id: envelope.id,
+        from: envelope.from,
+        batch_size: lot.length,
+      },
+    });
+    // Reaction "vu" posee des l'injection, sur chaque message d'origine.
+    if (envelope.type === "channel-in") {
+      const conn = connectors.get(envelope.from);
+      conn?.onInjected(envelope);
+    }
   }
+  if (lot.length > 1) {
+    write({
+      event: "bus.batched",
+      params: { agent: slug, count: lot.length, turns_saved: lot.length - 1 },
+    });
+  }
+  write({ event: "agent.status", params: agentStatus(slug) });
 }
 
 function flushPending(slug) {
   const entry = registry.get(slug);
   if (!entry || entry.status === "stopped") return;
-  const next = entry.pendingInbound.shift();
-  if (next) injectInbound(entry, slug, next);
+  // toute la file part en UN tour, pas un tour par message
+  const lot = entry.pendingInbound.splice(0);
+  if (!lot.length) return;
+  // sabotage batch-one-by-one : un tour par message (le comportement
+  // couteux d'avant le regroupement)
+  if (sabotaged("batch-one-by-one")) {
+    for (const env of lot) injectInbound(entry, slug, [env]);
+    return;
+  }
+  injectInbound(entry, slug, lot);
 }
 
 // ---------- workspace ----------
@@ -489,9 +524,17 @@ function startAgent(slug) {
     ],
     resumeSessionId: meta.last_session_id || undefined,
   });
-  // Un agent qui demarre est automatiquement abonne a son inbox : les
-  // messages recus pendant qu'il etait down sont redelivres (reveil).
+  // Un agent qui demarre est abonne a son inbox. L'ARRIERE accumule pendant
+  // qu'il etait down doit partir en UN SEUL tour : sans cela, une coupure
+  // sur un canal bavard coutait un tour - donc du quota - par message.
+  //
+  // Astuce : on marque l'agent "working" le temps du subscribe, pour que
+  // TOUTES les enveloppes redelivrees tombent dans la file au lieu d'etre
+  // injectees une par une. Un seul flush groupe suit.
+  entry.status = "working";
   bus.subscribe(slug);
+  entry.status = "starting";
+  flushPending(slug);
   return agentStatus(slug);
 }
 

@@ -203,6 +203,28 @@ export class Bus {
     return { acked: true, count: acked.size };
   }
 
+  /**
+   * Enveloppes non ackees, SANS notification. Permet a l'appelant de les
+   * traiter en LOT plutot que de les recevoir une par une (regroupement au
+   * demarrage : une injection par message consommerait un tour par message).
+   */
+  pendingFor(slug) {
+    const inbox = path.join(this.busDir(slug), "inbox.jsonl");
+    if (!fs.existsSync(inbox)) return [];
+    const acked = this.ackedIds(slug);
+    const seen = new Set();
+    const out = [];
+    for (const raw of fs.readFileSync(inbox, "utf8").split("\n")) {
+      const line = raw.trim();
+      if (!line) continue;
+      const env = JSON.parse(line);
+      if (acked.has(env.id) || seen.has(env.id)) continue;
+      seen.add(env.id);
+      out.push(env);
+    }
+    return out;
+  }
+
   /** Redelivre les messages inbox non ackes. Retourne le nombre livre. */
   deliverPending(slug) {
     const inbox = path.join(this.busDir(slug), "inbox.jsonl");

@@ -183,6 +183,13 @@ const CASES = [
     breaks: "un denominateur par defaut est fabrique",
   },
   {
+    id: "BATCH",
+    guarantee: "l'arriere au demarrage est injecte en UN tour, pas un par message",
+    script: "test-batch.mjs",
+    sabotage: "batch-one-by-one",
+    breaks: "un tour par message (comportement d'avant le regroupement)",
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",
