@@ -24,6 +24,7 @@ import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets } from "./projects/assets.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
+import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -856,6 +857,42 @@ const METHODS = {
     appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
     return entry;
   },
+  // ---------- rituels natifs ----------
+  // Le contenu vient de l'agregation du tableau de bord, la diffusion passe
+  // par le BUS (channel-out), jamais en appel direct au connecteur.
+  "ritual.create": ({ slug, libelle, kind, at, project, destination }) =>
+    createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination }),
+  "ritual.list": () => readRituals(WORKSPACE).rituals,
+  "ritual.due": () => dueRituals(WORKSPACE),
+  "ritual.run": async ({ slug, manuel }) =>
+    runRitual(WORKSPACE, slug, {
+      buildDigest: (project) => buildDigest(WORKSPACE, project, { withGit: false }),
+      diffuse: async ({ ritual, text }) => {
+        const dest = ritual.destination;
+        if (!dest?.connector) return { ok: false, error: "aucune destination" };
+        try {
+          publishInternal(
+            makeEnvelope({
+              from: HUB_SLUG,
+              to: dest.connector,
+              type: "channel-out",
+              payload: {
+                channel: dest.connector.startsWith("dc:") ? "discord" : "telegram",
+                chat_id: dest.conversation_id,
+                action: "message",
+                text,
+              },
+            })
+          );
+          return { ok: true };
+        } catch (e) {
+          // la diffusion a echoue : le marqueur NE DOIT PAS avancer, sinon
+          // la periode disparait en silence.
+          return { ok: false, error: String(e?.message || e) };
+        }
+      },
+      manuel: manuel ?? false,
+    }),
   "agent.observe": ({ agent }) => publicView(obsState(agent)),
   "agent.observe.all": () =>
     [...observed.keys()].map((slug) => publicView(obsState(slug))),

@@ -37,6 +37,8 @@ export const SABOTAGES = {
   "obs-fake-context": "un pourcentage de contexte est fabrique sans window connue",
   "batch-one-by-one": "l'arriere est injecte un message par tour au lieu d'un lot",
   "discord-route-guess": "un salon sans regle ni defaut est route vers un agent devine",
+  "ritual-meuble": "un rituel sans contenu fabrique des sections de remplissage",
+  "ritual-advance-anyway": "le marqueur avance meme si la diffusion a echoue",
 };
 
 /**
