@@ -13,6 +13,8 @@ import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope } from "./bus.mjs";
+import { TelegramApi, tokenHash } from "./telegram/api.mjs";
+import { TelegramConnector } from "./telegram/connector.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH = path.join(__dirname, "agent-child.mjs");
@@ -30,7 +32,24 @@ const bus = new Bus(WORKSPACE, (slug, envelope) => {
   deliverToAgent(slug, envelope);
 });
 
+// Connecteurs : slug bus ("tg:<nom>") -> TelegramConnector.
+// VERROU : un token_hash ne peut etre polle que par UN connecteur.
+const connectors = new Map();
+const tokenLocks = new Map(); // token_hash -> slug connecteur
+
+function deliverToConnector(slug, envelope) {
+  const conn = connectors.get(slug);
+  if (!conn) return; // reste en inbox, redelivre au restart du connecteur
+  conn.deliverOut(envelope).catch((e) =>
+    write({
+      event: "channel.error",
+      params: { connector: slug, stage: "outbound", message: String(e?.message || e) },
+    })
+  );
+}
+
 function deliverToAgent(slug, envelope) {
+  if (slug.startsWith("tg:")) return deliverToConnector(slug, envelope);
   const entry = registry.get(slug);
   if (!entry || entry.status === "stopped" || !entry.child) return; // reste en inbox, redelivre au restart
   if (entry.status === "working") {
@@ -52,6 +71,12 @@ function injectInbound(entry, slug, envelope) {
     params: { agent: slug, id: envelope.id, from: envelope.from },
   });
   write({ event: "agent.status", params: agentStatus(slug) });
+  // Reaction "vu" posee des l'injection (spec v0.1 : PAS apres traitement,
+  // sinon elle arrive avec la reponse et ne sert a rien).
+  if (envelope.type === "channel-in") {
+    const conn = connectors.get(envelope.from);
+    conn?.onInjected(envelope);
+  }
 }
 
 function flushPending(slug) {
@@ -264,6 +289,116 @@ function chatSend(slug, text) {
   return { queued: true };
 }
 
+// ---------- connecteurs ----------
+
+// Transport de test : injecte par le harnais via ROSTER_TG_TRANSPORT (chemin
+// d'un module exportant makeTransport). En production, absent -> HTTP reel.
+async function loadTransportFactory() {
+  const p = process.env.ROSTER_TG_TRANSPORT;
+  if (!p) return null;
+  const mod = await import(p);
+  return mod.makeTransport;
+}
+let transportFactory = null;
+
+function connectorDir(name) {
+  return path.join(WORKSPACE, "connectors", `tg-${stripSlug(name)}`);
+}
+
+/** Accepte indifferemment "test" ou "tg:test". */
+function stripSlug(ref) {
+  return String(ref ?? "").replace(/^tg:/, "");
+}
+
+function getConnector(ref) {
+  const conn = connectors.get(`tg:${stripSlug(ref)}`);
+  if (!conn) throw new Error(`connecteur inconnu: ${ref}`);
+  return conn;
+}
+
+function createConnector({ name, agent, token, emojiVu }) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name ?? ""))
+    throw new Error(`nom de connecteur invalide: ${name}`);
+  if (!fs.existsSync(path.join(WORKSPACE, "agents", agent)))
+    throw new Error(`agent inconnu: ${agent}`);
+  if (!token) throw new Error("token requis");
+  const dir = connectorDir(name);
+  fs.mkdirSync(path.join(dir, "bus"), { recursive: true });
+  for (const f of ["bus/inbox.jsonl", "bus/outbox.jsonl"]) {
+    const p = path.join(dir, f);
+    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
+  }
+  // Le connecteur est un consommateur du bus comme un autre : son inbox vit
+  // sous agents/<slug> pour que Bus le trouve (slug = "tg:<name>").
+  const slug = `tg:${name}`;
+  const busDir = path.join(WORKSPACE, "agents", slug, "bus");
+  fs.mkdirSync(busDir, { recursive: true });
+  for (const f of ["inbox.jsonl", "outbox.jsonl"]) {
+    const p = path.join(busDir, f);
+    if (!fs.existsSync(p)) fs.writeFileSync(p, "");
+  }
+  fs.writeFileSync(path.join(dir, "token"), token, { mode: 0o600 });
+  fs.writeFileSync(
+    path.join(dir, "connector.json"),
+    JSON.stringify(
+      {
+        slug,
+        agent,
+        token_hash: tokenHash(token),
+        emoji_vu: emojiVu ?? "\u{1F440}",
+        created: new Date().toISOString(),
+      },
+      null,
+      2
+    ) + "\n"
+  );
+  return { slug, agent, channel_id: tokenHash(token) };
+}
+
+function startConnector(name) {
+  const dir = connectorDir(name);
+  if (!fs.existsSync(dir)) throw new Error(`connecteur inconnu: ${name}`);
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "connector.json"), "utf8"));
+  const token = fs.readFileSync(path.join(dir, "token"), "utf8").trim();
+  const hash = tokenHash(token);
+
+  // VERROU : 1 token = 1 poller (T2). Le double-polling est notre bug le plus
+  // couteux, il doit etre structurellement impossible.
+  const holder = tokenLocks.get(hash);
+  if (holder && holder !== cfg.slug) {
+    throw new Error(
+      `token deja polle par le connecteur "${holder}" : 1 token = 1 poller`
+    );
+  }
+  if (connectors.has(cfg.slug)) {
+    throw new Error(`connecteur "${cfg.slug}" deja demarre`);
+  }
+
+  const api = new TelegramApi(
+    token,
+    transportFactory ? transportFactory(token) : undefined
+  );
+  const conn = new TelegramConnector({
+    dir,
+    slug: cfg.slug,
+    agent: cfg.agent,
+    api,
+    bus,
+    emit: (evt, params) => write({ event: evt, params }),
+  });
+  connectors.set(cfg.slug, conn);
+  tokenLocks.set(hash, cfg.slug);
+  // consommateur du bus : recoit les channel-out de son agent, redelivres
+  // si le connecteur etait down (T3).
+  bus.subscribe(cfg.slug);
+  return {
+    slug: cfg.slug,
+    agent: cfg.agent,
+    channel_id: hash,
+    started: true,
+  };
+}
+
 // ---------- boucle stdio ----------
 
 const METHODS = {
@@ -300,17 +435,89 @@ const METHODS = {
     });
     return { id: bus.publish(full) };
   },
+  "channel.create": ({ name, agent, token, emoji_vu }) =>
+    createConnector({ name, agent, token, emojiVu: emoji_vu }),
+  "channel.start": ({ connector }) => startConnector(stripSlug(connector)),
+  "channel.stop": ({ connector }) => {
+    const conn = getConnector(connector);
+    conn.stop();
+    tokenLocks.delete(conn.api.hash);
+    connectors.delete(conn.slug);
+    bus.unsubscribe(conn.slug);
+    return { stopped: true };
+  },
+  "channel.poll": async ({ connector }) => ({
+    delivered: await getConnector(connector).pollOnce(),
+  }),
+  "channel.pairing.list": ({ connector }) => getConnector(connector).allowlist,
+  "channel.pairing.approve": ({ connector, chat_id }) =>
+    getConnector(connector).approvePairing(chat_id),
+  "channel.status": ({ connector }) => {
+    const conn = getConnector(connector);
+    return {
+      slug: conn.slug,
+      agent: conn.agent,
+      channel_id: conn.api.hash,
+      running: conn.running,
+      last_heartbeat: conn.lastHeartbeat,
+      consecutive_errors: conn.consecutiveErrors,
+      offset: conn.offset,
+    };
+  },
   "bus.subscribe": ({ agent }) => bus.subscribe(agent),
   "bus.unsubscribe": ({ agent }) => bus.unsubscribe(agent),
   "bus.ack": ({ agent, id }) => bus.ack(agent, id),
 };
 
+// LOCK SINGLE-INSTANCE : deux supervisors sur le meme workspace = deux
+// pollers possibles sur le meme token, donc du double-polling interne. On le
+// rend impossible ici (spec v0.1, section Sante).
+function acquireWorkspaceLock() {
+  const lockFile = path.join(WORKSPACE, "supervisor.lock");
+  if (fs.existsSync(lockFile)) {
+    const { pid } = JSON.parse(fs.readFileSync(lockFile, "utf8"));
+    let alive = false;
+    try {
+      process.kill(pid, 0);
+      alive = pid !== process.pid;
+    } catch {
+      alive = false; // process mort : lock perime, on le reprend
+    }
+    if (alive) {
+      write({
+        event: "supervisor.locked",
+        params: {
+          message: `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`,
+          pid,
+        },
+      });
+      process.exit(2);
+    }
+  }
+  fs.writeFileSync(
+    lockFile,
+    JSON.stringify({ pid: process.pid, since: new Date().toISOString() }) + "\n"
+  );
+  const release = () => {
+    try {
+      const cur = JSON.parse(fs.readFileSync(lockFile, "utf8"));
+      if (cur.pid === process.pid) fs.unlinkSync(lockFile);
+    } catch {
+      /* deja libere */
+    }
+  };
+  process.on("exit", release);
+  return release;
+}
+
 ensureWorkspace();
+acquireWorkspaceLock();
+transportFactory = await loadTransportFactory();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 
 readJsonLines(
   process.stdin,
-  (msg) => {
+  async (msg) => {
     const { id, method, params } = msg;
     const fn = METHODS[method];
     if (!fn) {
@@ -318,7 +525,7 @@ readJsonLines(
       return;
     }
     try {
-      write({ id, ok: true, result: fn(params ?? {}) });
+      write({ id, ok: true, result: await fn(params ?? {}) });
     } catch (e) {
       write({ id, ok: false, error: { message: String(e?.message || e) } });
     }
@@ -327,6 +534,7 @@ readJsonLines(
 );
 
 process.stdin.on("end", () => {
+  for (const conn of connectors.values()) conn.stop();
   for (const slug of registry.keys()) stopAgent(slug);
   process.exit(0);
 });

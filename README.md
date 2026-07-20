@@ -51,6 +51,7 @@ pnpm test:bus           # vecteurs CONTRACT V1-V4 (redelivery post-restart reel)
 pnpm test:multi         # 2 agents en parallele (2 sessions SDK, personas)
 pnpm test:crash         # SIGKILL d'un agent : isolation, statut UI, resume
 pnpm test:wiring        # cablage agent<->bus : reveil inbound + C1 anti-usurpation
+pnpm test:telegram      # connecteur Telegram T1-T6 + T3bis (API MOCKEE, 0 reseau)
 pnpm verify:ui          # verify-kit : chat reel en navigateur + console
 bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 ```

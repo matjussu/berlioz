@@ -21,6 +21,9 @@ const TYPES = [
   "pong",
   "resume",
   "info",
+  // CONTRACT v0.1 - types canal (connecteurs)
+  "channel-in",
+  "channel-out",
 ];
 
 export function validateEnvelope(env) {
@@ -37,6 +40,24 @@ export function validateEnvelope(env) {
   if (typeof env.payload !== "object" || env.payload === null)
     return "payload doit etre un objet";
   return null;
+}
+
+// Id DETERMINISTE (uuid5) : indispensable pour que le dedup fonctionne au
+// retraitement d'un update Telegram apres crash (un uuid aleatoire creerait
+// une nouvelle enveloppe a chaque rejeu). Namespace fixe du projet.
+const ROSTER_NS = "6f4b1d9e-0d7a-4a2b-9c3e-8a5f1b2c3d4e";
+
+export function deterministicId(...parts) {
+  // uuid5 = sha1(namespace_bytes + name), variante RFC 4122
+  const ns = Buffer.from(ROSTER_NS.replace(/-/g, ""), "hex");
+  const hash = crypto
+    .createHash("sha1")
+    .update(Buffer.concat([ns, Buffer.from(parts.join(":"), "utf8")]))
+    .digest();
+  hash[6] = (hash[6] & 0x0f) | 0x50; // version 5
+  hash[8] = (hash[8] & 0x3f) | 0x80; // variant RFC 4122
+  const hex = hash.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
 }
 
 export function makeEnvelope({ from, to, type, payload, replyTo = null, id, ts }) {

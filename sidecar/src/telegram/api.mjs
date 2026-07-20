@@ -1,0 +1,115 @@
+// Client API Telegram a transport INJECTABLE.
+//
+// En test, on injecte un transport mock : aucun octet ne part vers
+// api.telegram.org. C'est structurel, pas une convention - le connecteur ne
+// construit jamais d'URL lui-meme, il passe par ce module.
+
+import crypto from "node:crypto";
+
+export const TELEGRAM_BASE = "https://api.telegram.org";
+
+/** Empreinte non reversible d'un token : sert d'identifiant de canal et de
+ *  cle de verrou. On ne journalise JAMAIS le token lui-meme. */
+export function tokenHash(token) {
+  return crypto.createHash("sha256").update(token).digest("hex").slice(0, 16);
+}
+
+export class TelegramApi {
+  /**
+   * @param {string} token
+   * @param {(method: string, params: object) => Promise<object>} [transport]
+   *   transport personnalise (mock en test). Par defaut : HTTP reel.
+   */
+  constructor(token, transport) {
+    this.token = token;
+    this.hash = tokenHash(token);
+    this.transport = transport ?? this.#httpTransport.bind(this);
+  }
+
+  async #httpTransport(method, params) {
+    const res = await fetch(`${TELEGRAM_BASE}/bot${this.token}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    const body = await res.json();
+    if (!body.ok) {
+      const err = new Error(body.description || `telegram ${method} echec`);
+      err.code = body.error_code;
+      throw err;
+    }
+    return body.result;
+  }
+
+  call(method, params = {}) {
+    return this.transport(method, params);
+  }
+
+  getMe() {
+    return this.call("getMe");
+  }
+
+  getUpdates({ offset, timeout = 25, allowedUpdates = ["message"] }) {
+    return this.call("getUpdates", {
+      offset,
+      timeout,
+      allowed_updates: allowedUpdates,
+    });
+  }
+
+  sendMessage({ chatId, text, replyToMessageId }) {
+    return this.call("sendMessage", {
+      chat_id: chatId,
+      text,
+      ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+    });
+  }
+
+  editMessageText({ chatId, messageId, text }) {
+    return this.call("editMessageText", {
+      chat_id: chatId,
+      message_id: messageId,
+      text,
+    });
+  }
+
+  setMessageReaction({ chatId, messageId, emoji }) {
+    return this.call("setMessageReaction", {
+      chat_id: chatId,
+      message_id: messageId,
+      reaction: emoji ? [{ type: "emoji", emoji }] : [],
+    });
+  }
+}
+
+/** Extrait les metadata de pieces jointes (V1 : PAS de getFile, metadata seule). */
+export function extractAttachments(message) {
+  const out = [];
+  if (Array.isArray(message.photo) && message.photo.length) {
+    const biggest = message.photo[message.photo.length - 1];
+    out.push({
+      kind: "photo",
+      file_id: biggest.file_id,
+      mime: "image/jpeg",
+      size: biggest.file_size ?? null,
+      name: null,
+    });
+  }
+  for (const [kind, field] of [
+    ["document", message.document],
+    ["voice", message.voice],
+    ["audio", message.audio],
+    ["video", message.video],
+  ]) {
+    if (field) {
+      out.push({
+        kind,
+        file_id: field.file_id,
+        mime: field.mime_type ?? null,
+        size: field.file_size ?? null,
+        name: field.file_name ?? null,
+      });
+    }
+  }
+  return out;
+}

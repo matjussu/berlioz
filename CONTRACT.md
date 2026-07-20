@@ -34,8 +34,28 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 | `ping` / `pong` | `{}` (pong sous 30s, `reply_to` = id du ping) |
 | `resume` | `{orders_active[], last_interactions[]}` |
 | `info` | `{text}` |
+| `channel-in` | `{channel, channel_id, chat_id, message_id, user, ts_channel, text, attachments[], reply_to_message_id}` |
+| `channel-out` | `{channel, chat_id, text, files[], reply_to_message_id, action: message\|reaction\|edit, emoji, target_message_id}` |
 
 `order_id` = `YYYY-MM-DD-HHMM-<to>-<slug>`.
+
+### Types canal (v0.1)
+
+Un connecteur est un consommateur du bus comme un autre (curseur, ack,
+idempotence). Son slug est un pseudo-slug `tg:<nom>`.
+
+- **Id deterministe obligatoire en inbound** : `uuid5(namespace_roster,
+  "telegram:<token_hash>:<update_id>")`. Un id aleatoire casserait le dedup
+  au retraitement apres crash.
+- **Ordre d'ecriture inbound** : publier sur le bus (persistance) PUIS
+  avancer l'offset getUpdates. L'inverse est de l'at-most-once.
+- **Outbound** : `sendMessage` n'est pas idempotent, la fenetre de
+  duplication (crash entre envoi et ack) est incompressible. Elle est
+  minimisee par une trace d'envoi persistee AVANT l'appel ; un renvoi est
+  marque `possible_duplicate`. La promesse est "jamais perdu", pas "jamais
+  duplique".
+- **1 token = 1 poller** : verrou par `token_hash` dans le supervisor, plus
+  un lock single-instance du workspace (`supervisor.lock`).
 
 ## Garanties
 

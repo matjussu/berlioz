@@ -25,3 +25,7 @@ dist-ssr
 
 # sidecar
 sidecar/node_modules
+
+# secrets connecteurs (tokens de bots)
+sidecar/**/token
+*.token
