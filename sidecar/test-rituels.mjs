@@ -20,6 +20,7 @@ import {
   missedOccurrences,
   dueRituals,
 } from "./src/rituals/engine.mjs";
+import { HEADERS } from "./src/rituals/render.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-rituels-"));
 let failures = 0;
@@ -302,10 +303,74 @@ const digestPlein = {
   );
 }
 
+// ---------- R8 : FAITS et POINTS DE VUE ne se melangent JAMAIS ----------
+// Arbitrage Matteo : il veut les deux, mais doit toujours pouvoir
+// distinguer "trois ordres livres" (fait verifiable) de "je pense que le
+// prochain lot prendra plus longtemps" (jugement d'un agent).
+{
+  createRitual(WS, { slug: "digest-complet", kind: "digest", project: "roster" });
+
+  // MODE RAPIDE : aucun bilan demande, aucune session consommee
+  let bilansDemandes = 0;
+  const rapide = await runRitual(WS, "digest-complet", {
+    buildDigest: () => digestPlein,
+    diffuse: async () => ({ ok: true }),
+    collectBilans: async () => {
+      bilansDemandes++;
+      return [];
+    },
+    manuel: true,
+    mode: "rapide",
+  });
+  check(bilansDemandes === 0, "R8: mode rapide ne demande AUCUN bilan (0 session)");
+  check(rapide.mode === "rapide", "R8: mode rapporte");
+  check(!rapide.text.includes(HEADERS.bilans), "R8: aucune section bilans en mode rapide");
+
+  // MODE COMPLET : bilans demandes et rendus A PART
+  const PHRASE_BILAN = "je pense que le prochain lot prendra plus longtemps";
+  const complet = await runRitual(WS, "digest-complet", {
+    buildDigest: () => digestPlein,
+    diffuse: async () => ({ ok: true }),
+    collectBilans: async (agents) => {
+      bilansDemandes++;
+      return agents.map((a) => ({ agent: a, texte: PHRASE_BILAN }));
+    },
+    manuel: true,
+    mode: "complet",
+    maintenant: T("2026-07-20T19:00:00.000Z"),
+  });
+  check(bilansDemandes === 1, "R8: mode complet demande les bilans");
+  check(complet.mode === "complet", "R8: mode complet rapporte");
+  check(complet.text.includes(HEADERS.faits), "R8: en-tete RELEVE present");
+  check(complet.text.includes(HEADERS.bilans), "R8: en-tete BILANS present");
+  check(
+    /non verifies/.test(HEADERS.bilans),
+    "R8: l'en-tete DIT que les bilans ne sont pas verifies"
+  );
+
+  // ETANCHEITE, dans les deux sens
+  const iFaits = complet.text.indexOf(HEADERS.faits);
+  const iBilans = complet.text.indexOf(HEADERS.bilans);
+  const zoneFaits = complet.text.slice(iFaits, iBilans);
+  const zoneBilans = complet.text.slice(iBilans);
+  check(
+    !zoneFaits.includes(PHRASE_BILAN),
+    "R8: une phrase de bilan n'apparait JAMAIS dans la section factuelle"
+  );
+  check(
+    !/RESTE OUVERT|LIVRE \(/.test(zoneBilans),
+    "R8: reciproquement, aucune section factuelle dans la zone des bilans"
+  );
+  check(
+    zoneBilans.includes(PHRASE_BILAN),
+    "R8: le point de vue figure bien, mais a sa place"
+  );
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nRITUELS NATIFS : R1-R7 = PASS (a sec, gabarit deterministe, 0 appel LLM, declenchement MANUEL par defaut)"
+    ? "\nRITUELS NATIFS : R1-R8 = PASS (a sec, faits et points de vue jamais melanges)"
     : `\nRITUELS NATIFS : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

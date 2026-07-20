@@ -124,8 +124,17 @@ export function missedOccurrences(ritual, maintenant) {
 export async function runRitual(
   workspaceDir,
   slug,
-  { buildDigest, diffuse, maintenant = Date.now(), manuel = false }
+  {
+    buildDigest,
+    diffuse,
+    collectBilans, // (agents[]) => [{agent, texte}] - mode complet seulement
+    maintenant = Date.now(),
+    manuel = false,
+    mode = "rapide", // CHOISI AU DECLENCHEMENT, jamais dans la config
+  }
 ) {
+  if (!["rapide", "complet"].includes(mode))
+    throw new Error(`mode inconnu: ${mode} (attendu rapide ou complet)`);
   const { data, r } = get(workspaceDir, slug);
   if (!r.actif && !manuel) return { skipped: "rituel inactif" };
 
@@ -140,10 +149,22 @@ export async function runRitual(
 
   const digest = buildDigest(r.project);
   const depuis = { at: r.last_success_at, seen_order_ids: r.seen_order_ids ?? [] };
+
+  // MODE RAPIDE : donnees seules, instantane, ZERO session consommee.
+  // MODE COMPLET : donnees + bilans demandes aux agents, un tour par agent.
+  // Le choix se fait au declenchement et non dans la config : c'est une
+  // decision de l'instant ("j'ai besoin du jugement des agents maintenant"),
+  // pas un reglage qu'on oublie et qui coute du quota a chaque execution.
+  let bilans = null;
+  if (mode === "complet" && r.kind === "digest") {
+    const agents = [...new Set((digest.orders ?? []).map((o) => o.to))].filter(Boolean);
+    bilans = agents.length && collectBilans ? await collectBilans(agents) : [];
+  }
+
   const rendu =
     r.kind === "brief"
       ? renderBrief({ digest, depuis, maintenant, enRetard })
-      : renderDigest({ digest, depuis, maintenant, enRetard });
+      : renderDigest({ digest, depuis, maintenant, enRetard, bilans });
 
   const res = r.destination
     ? await diffuse({ ritual: r, text: rendu.text })
@@ -162,6 +183,8 @@ export async function runRitual(
   return {
     slug,
     kind: r.kind,
+    mode,
+    bilans_count: rendu.bilans_count ?? 0,
     text: rendu.text,
     vide: rendu.vide,
     sections: rendu.sections,

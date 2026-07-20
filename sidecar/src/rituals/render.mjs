@@ -16,6 +16,25 @@ import { sabotaged } from "../sabotage.mjs";
 const RIEN_BRIEF = "Rien de nouveau depuis le dernier brief.";
 const RIEN_DIGEST = "Rien de nouveau depuis le dernier digest.";
 
+// SEPARATION STRICTE FAITS / POINTS DE VUE (arbitrage Matteo 20/07).
+//
+// Deux natures d'information, qui ne se melangent JAMAIS dans la sortie :
+//   - ce qui vient des DONNEES est un fait verifiable ("trois ordres
+//     livres") ;
+//   - ce qui vient d'un AGENT est son jugement ("je pense que le prochain
+//     lot prendra plus longtemps").
+// Meme logique de provenance que les metriques d'observabilite. Melanger
+// les deux ferait passer une opinion pour un releve, et l'utilisateur ne
+// pourrait plus savoir ce qu'il peut verifier.
+//
+// Pourquoi les bilans ne sont pas redondants : ils apportent ce que les
+// donnees ne contiennent jamais, c'est-a-dire le jugement. Les choses les
+// plus utiles d'une journee de travail - "ma propre preuve etait creuse",
+// "cette mesure est documentaire et non experimentale" - ne figurent dans
+// aucun journal d'activite.
+const EN_TETE_FAITS = "--- RELEVE (donnees verifiables) ---";
+const EN_TETE_BILANS = "--- BILANS DES AGENTS (points de vue, non verifies) ---";
+
 function section(titre, lignes) {
   // une section VIDE n'est pas affichee : l'afficher laisserait croire
   // qu'on a regarde et trouve un contenu nul, alors qu'il n'y a rien.
@@ -101,7 +120,13 @@ export function renderBrief({ digest, depuis, maintenant = Date.now(), enRetard 
  * d'un digest a l'autre est exactement ce qu'on reproche aux suivis
  * manuels.
  */
-export function renderDigest({ digest, depuis, maintenant = Date.now(), enRetard = null }) {
+export function renderDigest({
+  digest,
+  depuis,
+  maintenant = Date.now(),
+  enRetard = null,
+  bilans = null, // [{agent, texte}] - mode complet uniquement
+}) {
   const lignes = [];
   const t = new Date(maintenant);
   lignes.push(`Digest ${digest.slug} - ${t.toLocaleDateString("fr-FR")}`);
@@ -134,10 +159,46 @@ export function renderDigest({ digest, depuis, maintenant = Date.now(), enRetard
   sections.push(section("RESTE OUVERT (reporte)", ouverts));
 
   const corps = sections.filter(Boolean);
-  if (!corps.length) {
+  const aDesBilans = Array.isArray(bilans) && bilans.length > 0;
+
+  if (!corps.length && !aDesBilans) {
     lignes.push(RIEN_DIGEST);
-    return { text: lignes.join("\n"), vide: true, sections: 0 };
+    return { text: lignes.join("\n"), vide: true, sections: 0, mode: bilans ? "complet" : "rapide" };
   }
-  lignes.push(corps.join("\n\n"));
-  return { text: lignes.join("\n"), vide: false, sections: corps.length };
+
+  if (corps.length) {
+    lignes.push(EN_TETE_FAITS);
+    lignes.push("");
+    lignes.push(corps.join("\n\n"));
+  }
+
+  if (aDesBilans) {
+    // sabotage ritual-melange : fond les bilans dans le releve factuel
+    if (sabotaged("ritual-melange")) {
+      const idx = lignes.indexOf(EN_TETE_FAITS);
+      for (const b of bilans) lignes.push(`  - ${b.texte}`);
+      void idx;
+    } else {
+      lignes.push("");
+      lignes.push(EN_TETE_BILANS);
+      lignes.push("");
+      for (const b of bilans) {
+        lignes.push(`${b.agent} :`);
+        for (const l of String(b.texte).split("\n")) lignes.push(`  ${l}`);
+        lignes.push("");
+      }
+    }
+  }
+
+  return {
+    text: lignes.join("\n").trimEnd(),
+    vide: false,
+    sections: corps.length + (aDesBilans ? 1 : 0),
+    mode: aDesBilans ? "complet" : "rapide",
+    faits_lignes: corps.length,
+    bilans_count: aDesBilans ? bilans.length : 0,
+  };
 }
+
+/** Marqueurs d'en-tete, exposes pour que les vecteurs verifient l'etancheite. */
+export const HEADERS = { faits: EN_TETE_FAITS, bilans: EN_TETE_BILANS };

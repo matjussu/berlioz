@@ -39,6 +39,7 @@ export const SABOTAGES = {
   "discord-route-guess": "un salon sans regle ni defaut est route vers un agent devine",
   "ritual-meuble": "un rituel sans contenu fabrique des sections de remplissage",
   "ritual-advance-anyway": "le marqueur avance meme si la diffusion a echoue",
+  "ritual-melange": "les bilans d'agents sont fondus dans la section factuelle",
 };
 
 /**

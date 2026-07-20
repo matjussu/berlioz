@@ -591,6 +591,42 @@ function classifyRisk(tool, target) {
 }
 
 /** Relaie une decision du hub a l'enfant qui attend (si sa session vit encore). */
+/**
+ * Demande son bilan a un agent : UN tour de session, uniquement en mode
+ * complet. Le texte obtenu est un POINT DE VUE - il est rendu dans une
+ * section separee des faits, jamais fondu dedans.
+ */
+function askBilan(slug) {
+  const entry = registry.get(slug);
+  if (!entry?.child) return Promise.resolve("(agent indisponible)");
+  return new Promise((resolve) => {
+    let texte = "";
+    const onMsg = (msg) => {
+      if (msg.type === "stream" && msg.payload?.type === "stream_event") {
+        const d = msg.payload.event?.delta;
+        if (d?.type === "text_delta" && d.text) texte += d.text;
+      }
+      if (msg.type === "stream" && msg.payload?.type === "result") {
+        entry.child.off("message", onMsg);
+        resolve(texte.trim() || "(aucun bilan retourne)");
+      }
+    };
+    entry.child.on("message", onMsg);
+    entry.child.send({
+      type: "send",
+      text:
+        "Bilan pour le digest : en 3 lignes maximum, ce que tu retiens de ta " +
+        "periode de travail - notamment ce qui n'apparait dans aucune donnee " +
+        "(doute, limite, point de vigilance). Pas de liste de taches, elles " +
+        "sont deja dans le releve.",
+    });
+    setTimeout(() => {
+      entry.child.off("message", onMsg);
+      resolve(texte.trim() || "(pas de reponse dans le delai)");
+    }, 120_000).unref?.();
+  });
+}
+
 function relayDecision(approvalId, decision, reason) {
   const waiting = pendingApprovals.get(approvalId);
   if (!waiting) return { relayed: false };
@@ -864,8 +900,26 @@ const METHODS = {
     createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination }),
   "ritual.list": () => readRituals(WORKSPACE).rituals,
   "ritual.due": () => dueRituals(WORKSPACE),
-  "ritual.run": async ({ slug, manuel }) =>
+  // mode choisi AU DECLENCHEMENT : "rapide" (donnees seules, 0 session) ou
+  // "complet" (donnees + bilans des agents, 1 tour par agent).
+  "ritual.run": async ({ slug, manuel, mode }) =>
     runRitual(WORKSPACE, slug, {
+      mode: mode ?? "rapide",
+      collectBilans: async (agents) => {
+        const out = [];
+        for (const slugAgent of agents) {
+          const entry = registry.get(slugAgent);
+          if (!entry || entry.status === "stopped" || !entry.child) {
+            out.push({
+              agent: slugAgent,
+              texte: "(agent arrete : aucun bilan demande)",
+            });
+            continue;
+          }
+          out.push({ agent: slugAgent, texte: await askBilan(slugAgent) });
+        }
+        return out;
+      },
       buildDigest: (project) => buildDigest(WORKSPACE, project, { withGit: false }),
       diffuse: async ({ ritual, text }) => {
         const dest = ritual.destination;
