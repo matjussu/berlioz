@@ -93,6 +93,31 @@ export function inventory(src) {
       inv.settings = { ...(inv.settings ?? {}), [f]: data };
       found.push(rel);
       if (data.model && !inv.model) inv.model = data.model;
+
+      // PERMISSIONS : jamais reprises. Decision Jarvis 2026-07-20, et la
+      // raison est de securite, pas de commodite : une allow rule de
+      // settings court-circuite silencieusement les gates de permission
+      // (constate le matin meme sur canUseTool). Importer les permissions
+      // d'un setup existant pourrait donc neutraliser le centre
+      // d'approbation sans que personne le voie. Refus par defaut ASSUME.
+      const perms = data.permissions ?? {};
+      const counts = ["allow", "deny", "ask"]
+        .map((k) => (Array.isArray(perms[k]) ? `${perms[k].length} ${k}` : null))
+        .filter(Boolean);
+      if (counts.length) {
+        inv.permissions_not_imported = {
+          file: rel,
+          allow: perms.allow ?? [],
+          deny: perms.deny ?? [],
+          ask: perms.ask ?? [],
+        };
+        unsupported.push(
+          `permissions de ${rel} (${counts.join(", ")}) : NON REPRISES par ` +
+            `securite. Une allow rule peut court-circuiter le centre ` +
+            `d'approbation de Roster. Elles peuvent etre recreees en regles ` +
+            `d'approbation apres revue.`
+        );
+      }
       // signale ce qu'on ne sait pas reprendre, sans faire semblant
       if (data.hooks)
         unsupported.push(
@@ -169,6 +194,18 @@ export function formatReport(inv, { mode, agentSlug } = {}) {
       `MCP declares (${names.length}) : ${names.join(", ")}.`,
       "  Non demarres a l'import : leurs commandes et jetons doivent etre",
       "  verifies avant activation."
+    );
+  }
+  if (inv.permissions_not_imported) {
+    const p = inv.permissions_not_imported;
+    lines.push("");
+    lines.push(
+      `PERMISSIONS NON REPRISES (${p.file}) :`,
+      `  ${p.allow.length} allow, ${p.deny.length} deny, ${p.ask.length} ask.`,
+      "  Refus par defaut assume : dans Roster, le modele de permission est",
+      "  le centre d'approbation. Reprendre des allow rules pourrait le",
+      "  court-circuiter silencieusement. A recreer en regles d'approbation",
+      "  apres revue, si necessaire."
     );
   }
   lines.push("");

@@ -154,11 +154,19 @@ export function assertWritable(target, { writeRoot, emit } = {}) {
  */
 export function readOnlySource(root) {
   const realRoot = realPathDeep(root);
+  /**
+   * Deux verifications distinctes, a ne pas confondre :
+   *  - le chemin DEMANDE doit rester dans la racine (bloque un "../.."
+   *    passe en parametre) : verification LEXICALE, avant resolution ;
+   *  - la cible REELLE peut sortir de la racine si on y arrive par un lien
+   *    symbolique place dans le setup. C'est un cas legitime (un setup qui
+   *    partage ses skills), signale a la copie, pas interdit.
+   */
   const within = (rel) => {
-    const abs = realPathDeep(path.join(realRoot, rel));
-    if (!isInside(abs, realRoot))
+    const lexical = path.resolve(realRoot, rel);
+    if (!isInside(lexical, realRoot))
       throw new Error(`chemin hors de la source refuse: ${rel}`);
-    return abs;
+    return realPathDeep(lexical);
   };
   return {
     root: realRoot,
@@ -230,6 +238,38 @@ export function fingerprint(root, { maxFiles = 50000 } = {}) {
   const base = realPathDeep(root);
   const entries = [];
   let truncated = false;
+
+  // Un FICHIER isole doit etre empreint comme tel. Sans ce cas, readdirSync
+  // echoue (ENOTDIR), la liste reste vide et le digest vaut celui de la
+  // chaine vide : une "preuve" qui ne prouve rien. C'est exactement ce qui
+  // arrivait a CLAUDE.md, settings.json et .mcp.json.
+  let rootStat = null;
+  try {
+    rootStat = fs.statSync(base);
+  } catch {
+    return {
+      root: base,
+      files: 0,
+      truncated: false,
+      absent: true,
+      digest: crypto.createHash("sha256").update("__absent__").digest("hex"),
+    };
+  }
+  if (rootStat.isFile()) {
+    const hash = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(base))
+      .digest("hex");
+    return {
+      root: base,
+      files: 1,
+      truncated: false,
+      digest: crypto
+        .createHash("sha256")
+        .update(`file|${rootStat.size}|${rootStat.mtimeMs}|${hash}`)
+        .digest("hex"),
+    };
+  }
   const walk = (dir) => {
     if (entries.length > maxFiles) {
       truncated = true;

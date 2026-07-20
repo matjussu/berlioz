@@ -19,8 +19,64 @@ import {
 } from "./safety.mjs";
 import { inventory, formatReport } from "./detect.mjs";
 
-function copyTree(srcAbs, destAbs, { writeRoot, emit, skip = () => false }) {
-  const st = fs.statSync(srcAbs);
+/**
+ * Copie un arbre. Les liens symboliques sont SUIVIS (un setup qui symlinke
+ * ses skills doit les retrouver dans la copie) et chaque lien rencontre est
+ * SIGNALE : le silence sur un lien est interdit, l'utilisateur doit savoir
+ * que du contenu vient d'ailleurs. Un lien casse n'interrompt pas l'import,
+ * il est signale et ignore.
+ *
+ * @param {object[]} symlinks accumulateur de signalements
+ */
+function copyTree(srcAbs, destAbs, { writeRoot, emit, skip = () => false, symlinks, base }) {
+  let lst;
+  try {
+    lst = fs.lstatSync(srcAbs);
+  } catch (e) {
+    symlinks.push({
+      path: path.relative(base, srcAbs),
+      kind: "illisible",
+      detail: String(e?.code || e),
+      copied: false,
+    });
+    return;
+  }
+
+  if (lst.isSymbolicLink()) {
+    let target = "";
+    try {
+      target = fs.readlinkSync(srcAbs);
+    } catch {
+      /* illisible : signale plus bas comme casse */
+    }
+    let st;
+    try {
+      st = fs.statSync(srcAbs); // suit le lien
+    } catch {
+      symlinks.push({
+        path: path.relative(base, srcAbs),
+        kind: "lien casse",
+        target,
+        copied: false,
+      });
+      return; // ne fait PAS planter l'import
+    }
+    symlinks.push({
+      path: path.relative(base, srcAbs),
+      kind: st.isDirectory() ? "lien vers dossier" : "lien vers fichier",
+      target,
+      copied: true,
+    });
+    // suite du traitement sur la CIBLE (contenu reellement copie)
+  }
+
+  let st;
+  try {
+    st = fs.statSync(srcAbs);
+  } catch {
+    return;
+  }
+
   if (st.isDirectory()) {
     assertWritable(destAbs, { writeRoot, emit });
     fs.mkdirSync(destAbs, { recursive: true });
@@ -30,6 +86,8 @@ function copyTree(srcAbs, destAbs, { writeRoot, emit, skip = () => false }) {
         writeRoot,
         emit,
         skip,
+        symlinks,
+        base,
       });
     }
   } else if (st.isFile()) {
@@ -37,7 +95,6 @@ function copyTree(srcAbs, destAbs, { writeRoot, emit, skip = () => false }) {
     fs.mkdirSync(path.dirname(destAbs), { recursive: true });
     fs.copyFileSync(srcAbs, destAbs);
   }
-  // liens symboliques et fichiers speciaux : volontairement ignores
 }
 
 /**
@@ -106,6 +163,7 @@ export function importSetup({
   fs.mkdirSync(agentDir, { recursive: true });
 
   const warnings = [];
+  const symlinks = [];
 
   if (mode === "copy") {
     if (inv.claude_md) {
@@ -122,8 +180,25 @@ export function importSetup({
         // les hooks ne sont pas repris : ne pas les copier evite de laisser
         // croire qu'ils s'executeront
         skip: (name) => name === "hooks",
+        symlinks,
+        base: src.root,
       });
     }
+    const broken = symlinks.filter((s) => !s.copied);
+    const followed = symlinks.filter((s) => s.copied);
+    if (followed.length)
+      warnings.push(
+        `${followed.length} lien(s) symbolique(s) suivi(s) a la copie : ` +
+          followed.map((s) => `${s.path} -> ${s.target}`).join(", ") +
+          `. Le contenu a ete copie, la copie ne restera pas synchronisee ` +
+          `avec la cible d'origine.`
+      );
+    if (broken.length)
+      warnings.push(
+        `${broken.length} lien(s) symbolique(s) CASSE(S), non copie(s) : ` +
+          broken.map((s) => `${s.path} -> ${s.target ?? "?"}`).join(", ") +
+          `. Ce contenu est ABSENT de l'agent importe.`
+      );
   } else {
     // reference : rien n'est copie, l'agent pointe la source
     warnings.push(

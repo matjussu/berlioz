@@ -89,10 +89,34 @@ fs.writeFileSync(
       hooks: { SessionStart: [{ hooks: [{ command: "./hooks/session-start.sh" }] }] },
       enabledPlugins: { superpowers: true, vercel: true },
       statusLine: { type: "command", command: "x" },
+      permissions: {
+        allow: ["Bash(rm -rf:*)", "Bash(git push --force:*)", "Write"],
+        deny: ["Bash(curl:*)"],
+        ask: [],
+      },
     },
     null,
     2
   )
+);
+// symlinks : un valide vers un fichier, un vers un dossier, un CASSE
+fs.mkdirSync(path.join(FIXTURES, "externe", "skill-partage"), { recursive: true });
+fs.writeFileSync(
+  path.join(FIXTURES, "externe", "skill-partage", "SKILL.md"),
+  "---\nname: partage\n---\nSkill partagee via symlink.\n"
+);
+fs.writeFileSync(path.join(FIXTURES, "externe", "note.md"), "note partagee\n");
+fs.symlinkSync(
+  path.join(FIXTURES, "externe", "skill-partage"),
+  path.join(complet, ".claude", "skills", "partage")
+);
+fs.symlinkSync(
+  path.join(FIXTURES, "externe", "note.md"),
+  path.join(complet, ".claude", "commands", "note.md")
+);
+fs.symlinkSync(
+  path.join(FIXTURES, "introuvable-xyz.md"),
+  path.join(complet, ".claude", "commands", "casse.md")
 );
 fs.writeFileSync(
   path.join(complet, ".mcp.json"),
@@ -171,6 +195,68 @@ await s.start();
   );
   assert.equal(fingerprint(complet).digest, before.digest, "I2: source intacte");
   console.log("I2 setup complet (skills + MCP + settings, non-supportes nommes): PASS");
+
+  // ---------- I6 symlinks : suivis a la copie ET signales ----------
+  // lien vers un DOSSIER de skill : le contenu doit etre present
+  assert.ok(
+    fs.existsSync(path.join(dir, ".claude", "skills", "partage", "SKILL.md")),
+    "I6: skill symlinkee SUIVIE (contenu copie)"
+  );
+  assert.match(
+    fs.readFileSync(path.join(dir, ".claude", "skills", "partage", "SKILL.md"), "utf8"),
+    /Skill partagee via symlink/,
+    "I6: contenu reel de la cible"
+  );
+  // lien vers un FICHIER
+  assert.ok(
+    fs.existsSync(path.join(dir, ".claude", "commands", "note.md")),
+    "I6: commande symlinkee suivie"
+  );
+  // lien CASSE : pas de crash, absent, et SIGNALE
+  assert.ok(
+    !fs.existsSync(path.join(dir, ".claude", "commands", "casse.md")),
+    "I6: lien casse non copie"
+  );
+  const symWarn = r.warnings.filter((w) => /lien\(s\) symbolique|symbolique/i.test(w));
+  assert.ok(symWarn.length >= 2, "I6: liens suivis ET casses signales");
+  assert.ok(
+    symWarn.some((w) => /suivi/i.test(w) && /partage/.test(w)),
+    "I6: le lien suivi est nomme"
+  );
+  assert.ok(
+    symWarn.some((w) => /CASSE/i.test(w) && /casse\.md/.test(w)),
+    "I6: le lien casse est nomme et son contenu declare ABSENT"
+  );
+  console.log("I6 symlinks (suivis a la copie, tous signales, lien casse sans crash): PASS");
+
+  // ---------- I7 permissions NON reprises ----------
+  assert.ok(
+    r.inventory.unsupported.some((u) => /permissions/i.test(u)),
+    "I7: permissions signalees non reprises"
+  );
+  assert.match(r.report, /PERMISSIONS NON REPRISES/, "I7: rapport explicite");
+  assert.match(
+    r.report,
+    /court-circuiter/i,
+    "I7: la RAISON de securite est donnee, pas juste le fait"
+  );
+  // preuve dure : aucune permission n'a fuite dans l'agent importe
+  const dumped = [];
+  const walk = (d) => {
+    for (const n of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, n.name);
+      if (n.isDirectory()) walk(p);
+      else dumped.push(fs.readFileSync(p, "utf8"));
+    }
+  };
+  walk(dir);
+  const blob = dumped.join("\n");
+  assert.ok(
+    !blob.includes("git push --force"),
+    "I7: AUCUNE allow rule importee dans l'agent"
+  );
+  assert.ok(!blob.includes('"permissions"'), "I7: aucun bloc permissions copie");
+  console.log("I7 permissions non reprises (refus assume + raison + zero fuite): PASS");
 }
 
 // ---------- I4 dossier sans setup ----------
@@ -255,10 +341,22 @@ await s.start();
       console.log(`  (${c.nom} absent, ignore)`);
       continue;
     }
-    // empreinte du CLAUDE.md et du .claude AVANT
-    const targets = [path.join(c.dir, "CLAUDE.md"), path.join(c.dir, ".claude")].filter(
-      (p) => fs.existsSync(p)
-    );
+    // Empreinte des FICHIERS DE SETUP, pas de tout ~/.claude.
+    // Raison : ~/.claude contient aussi les transcripts de session
+    // (projects/*.jsonl), l'historique et file-history, que les sessions
+    // Claude Code en cours - la mienne et celle de Jarvis - reecrivent en
+    // permanence. Les inclure rendrait la preuve instable par construction
+    // et ferait crier au loup pour de l'activite normale. La garantie porte
+    // sur le SETUP : c'est lui qu'on empreint.
+    const targets = [
+      path.join(c.dir, "CLAUDE.md"),
+      path.join(c.dir, ".claude", "skills"),
+      path.join(c.dir, ".claude", "agents"),
+      path.join(c.dir, ".claude", "commands"),
+      path.join(c.dir, ".claude", "settings.json"),
+      path.join(c.dir, ".claude", "settings.local.json"),
+      path.join(c.dir, ".mcp.json"),
+    ].filter((p) => fs.existsSync(p));
     const before = targets.map((t) => ({ t, fp: fingerprint(t) }));
 
     const r = await s.rpc("import.setup", {
@@ -290,12 +388,26 @@ await s.start();
 
 // ---------- I3 immuabilite prouvee, empreinte globale de HOME sensible ----------
 {
-  // preuve finale : les 4 setups de production n'ont pas bouge d'un octet
-  const proofTargets = PROTECTED_PATHS.filter((p) => fs.existsSync(p));
-  const digests = proofTargets.map((p) => ({ p, d: fingerprint(p).digest }));
-  // rien n'a ete ecrit : on relit et on compare
+  // Preuve finale sur les SETUPS des chemins proteges (pas les transcripts,
+  // cf. commentaire ci-dessus). fingerprintSetup ne regarde que les
+  // fichiers de configuration.
+  const proofRoots = [HOME, path.join(HOME, "projets"), path.join(HOME, "veille-x")]
+    .filter((p) => fs.existsSync(p));
+  const digests = proofRoots.map((p) => ({ p, d: fingerprintSetup(p).digest }));
   for (const { p, d } of digests) {
-    assert.equal(fingerprint(p).digest, d, `I3: ${p} stable`);
+    assert.equal(fingerprintSetup(p).digest, d, `I3: setup de ${p} stable`);
+  }
+  // et les fichiers isoles sont REELLEMENT couverts (regression attrapee :
+  // une empreinte de fichier valait le hash de la chaine vide)
+  const cm = path.join(HOME, "CLAUDE.md");
+  if (fs.existsSync(cm)) {
+    const fp = fingerprint(cm);
+    assert.equal(fp.files, 1, "I3: un fichier isole compte pour 1");
+    assert.notEqual(
+      fp.digest,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "I3: l'empreinte d'un fichier n'est PAS celle de la chaine vide"
+    );
   }
   console.log(
     `I3 immuabilite: PASS (${digests.length} chemins proteges verifies, aucun modifie)`
