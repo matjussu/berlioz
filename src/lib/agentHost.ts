@@ -34,7 +34,12 @@ export type HostEvent =
   | { event: "chat.stream"; params: { agent: string; payload: StreamPayload } }
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
-  | { event: "agent.log"; params: { agent: string; stream: string; data: string } };
+  | { event: "agent.log"; params: { agent: string; stream: string; data: string } }
+  // Le transport est tombe. INDISPENSABLE : sans cet evenement, l'interface
+  // conserve le dernier statut connu et continue d'afficher "pret" avec un
+  // identifiant de session alors que plus aucun agent ne tourne. Un etat qui
+  // survit a l'evenement qu'il decrit, et qui ment dans le sens rassurant.
+  | { event: "host.down"; params: { reason: string } };
 
 interface Pending {
   resolve: (value: unknown) => void;
@@ -123,9 +128,13 @@ export class AgentHost {
     }
   }
 
+  // Rupture du transport : on rejette les requetes en vol ET on PREVIENT
+  // l'interface. Rejeter seulement ne suffit pas - sans notification, un
+  // ecran ouvert sans requete en cours garde son affichage "pret" intact.
   private failPending(reason: string) {
     for (const p of this.pending.values()) p.reject(new Error(reason));
     this.pending.clear();
+    for (const fn of this.listeners) fn({ event: "host.down", params: { reason } });
   }
 
   async stop(): Promise<void> {

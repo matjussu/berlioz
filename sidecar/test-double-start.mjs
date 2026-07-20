@@ -85,6 +85,44 @@ function fabriquerHote({ dedupe, spawnEchoue = false }) {
   check(h.etat.spawns === 2, "ECHEC: une nouvelle tentative est bien possible");
 }
 
+// ---------- Le transport tombe : l'interface ne doit PLUS annoncer "pret" ----------
+// Trouve au re-test de plantage en conditions app : apres kill -9 du
+// superviseur, la fenetre affichait toujours "Main / pret / session xxx".
+// L'agent n'existait plus. Pire que l'erreur precedente : ce mensonge-la
+// rassure.
+{
+  /** Reduction du couple transport -> interface. */
+  const fabriquerVue = ({ notifie }) => {
+    const listeners = new Set();
+    let vue = { status: "idle", session_id: "d4bbbfd5", pid: 4242 };
+    const failPending = (reason) => {
+      // (les requetes en vol sont rejetees ici dans le vrai code)
+      if (notifie) for (const fn of listeners) fn({ event: "host.down", params: { reason } });
+    };
+    listeners.add((msg) => {
+      if (msg.event === "host.down") {
+        vue = { ...vue, status: "stopped", pid: null, session_id: null };
+      }
+    });
+    return { failPending, lire: () => vue };
+  };
+
+  const sans = fabriquerVue({ notifie: false });
+  sans.failPending("agent-host ferme");
+  check(
+    sans.lire().status === "idle" && sans.lire().session_id === "d4bbbfd5",
+    "FALSIFIABLE: sans notification, l'interface annonce encore un agent pret et une session vivante (le bug est reproduit)"
+  );
+
+  const avec = fabriquerVue({ notifie: true });
+  avec.failPending("agent-host ferme");
+  check(avec.lire().status === "stopped", "HOST.DOWN: l'agent repasse a l'arret");
+  check(
+    avec.lire().session_id === null && avec.lire().pid === null,
+    "HOST.DOWN: session et pid sont EFFACES - aucun reste d'un agent disparu"
+  );
+}
+
 console.log(
   failures === 0
     ? "\nDOUBLE START : PASS (deduplique, et le verrou se relache)"

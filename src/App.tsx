@@ -45,6 +45,14 @@ export default function App() {
           .catch((e) => setFatal(String(e.message ?? e)));
       } else if (msg.event === "agent.status") {
         setAgent(msg.params);
+      } else if (msg.event === "host.down") {
+        // L'agent ne tourne plus : on cesse IMMEDIATEMENT de l'annoncer
+        // pret. Garder le dernier statut connu ferait croire a une session
+        // vivante et laisserait le champ de saisie actif dans le vide.
+        setAgent((prev) =>
+          prev ? { ...prev, status: "stopped", pid: null, session_id: null } : prev
+        );
+        setFatal(msg.params.reason);
       } else if (msg.event === "agent.error") {
         setFatal(msg.params.message);
       } else if (msg.event === "chat.stream") {
