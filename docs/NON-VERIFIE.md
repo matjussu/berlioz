@@ -105,11 +105,15 @@ console en mode natif.
 vert - ce ne sont PAS la meme preuve. Ni l'un ni l'autre n'observe ce que
 le webview emet a l'execution.
 
-**Pour trancher** : attacher un inspecteur distant (webkit remote
-inspector, port de debogage expose au lancement), ou faire remonter les
-`console.*` du client vers stdout du superviseur via un pont explicite -
-ce qui aurait l'avantage de rendre la trace lisible en usage reel et pas
-seulement en recette.
+**Pour trancher, option PRIVILEGIEE** (arbitrage Jarvis 20/07) : faire
+remonter les `console.*` du client vers le stdout du superviseur via un
+pont explicite. Raison du choix : la trace devient lisible en usage REEL,
+pas seulement en recette - un inspecteur distant ne sert que pendant qu'on
+regarde, alors qu'un pont enregistre aussi ce qui se passe quand personne
+ne regarde.
+
+**Repli** : inspecteur distant (webkit remote inspector, port de debogage
+expose au lancement), si le pont s'avere trop intrusif.
 
 ---
 
