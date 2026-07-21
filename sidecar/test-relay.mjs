@@ -476,6 +476,48 @@ await s.rpc("channel.pairing.approve", {
   console.log("Fallback mot-cle (id obligatoire): PASS");
 }
 
+// ---------- P8 : le relais est ENREGISTRE au moment du push ----------
+{
+  // Quelqu'un dont la session est suspendue veut savoir si la demande a
+  // atteint son telephone. Cette information ne se reconstitue pas apres
+  // coup : elle doit etre notee au moment du fait, succes comme echec.
+  // (a) agent AVEC canal : le relais est enregistre, et enregistre comme reussi
+  const avec = await s.rpc("approval.seed", {
+    agent: "ops",
+    tool: "Bash",
+    target: "git push origin v0.4.2",
+    title: "Demande a executer git push origin v0.4.2",
+    risk: "high",
+  });
+  let enFile = await s.rpc("approval.list", { status: "pending" });
+  const relais = enFile.find((e) => e.approval_id === avec.approval_id)?.relaye_vers;
+  assert.ok(relais, "P8: le relais est enregistre sur l'entree");
+  assert.equal(relais.canal, "telegram");
+  assert.equal(relais.ok, true, "P8: un push reussi est enregistre comme reussi");
+  assert.ok(relais.publie_le, "P8: l'instant du relais est date");
+  assert.equal(typeof relais.ok, "boolean", "P8: l'echec est representable, pas seulement le succes");
+
+  // (b) agent SANS canal : RIEN n'est enregistre. L'interface n'affichera
+  // donc aucune mention de relais, au lieu d'en affirmer un qui n'a pas eu
+  // lieu. C'est le troisieme etat, et c'est celui qu'on oublie d'habitude.
+  const sans = await s.rpc("approval.seed", {
+    agent: "main",
+    tool: "Bash",
+    target: "ls",
+    title: "Demande sans canal",
+    risk: "low",
+  });
+  enFile = await s.rpc("approval.list", { status: "pending" });
+  const sansRelais = enFile.find((e) => e.approval_id === sans.approval_id);
+  assert.ok(sansRelais, "P8: la demande sans canal est bien en file");
+  assert.equal(
+    sansRelais.relaye_vers ?? null,
+    null,
+    "P8: sans canal, AUCUN relais n'est invente"
+  );
+  console.log("P8 relais enregistre au moment du push (avec et sans canal) : PASS");
+}
+
 // ---------- garde reseau ----------
 {
   const methods = new Set((mock.read().calls ?? []).map((c) => c.method));

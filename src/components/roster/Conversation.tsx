@@ -2,23 +2,27 @@
 // la saisie locale de l'utilisateur ; aucun message decoratif. L'apparition
 // suit un "fini Apple" : montee douce, curseur clignotant pendant le stream.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 
 export function Conversation({
   agentName,
   messages,
+  toolTrace = [],
+  approvalCard = null,
 }: {
   agentName: string;
   messages: ChatMessage[];
+  toolTrace?: { id: string; name: string; done: boolean }[];
+  approvalCard?: ReactNode;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, approvalCard]);
 
-  if (messages.length === 0) {
+  if (messages.length === 0 && !approvalCard) {
     return (
       <div className="flex flex-1 items-center justify-center px-12">
         <p className="max-w-sm text-center text-[13.5px] leading-relaxed text-rk-faint">
@@ -61,6 +65,20 @@ export function Conversation({
             </div>
           ),
         )}
+        {/* Trace des outils REELLEMENT appelés pendant le tour, noms reels. */}
+        {toolTrace.length > 0 && (
+          <div className="flex flex-col gap-[7px] font-mono text-[12px] text-rk-faint">
+            {toolTrace.map((t) => (
+              <div key={t.id} className="rk-fade flex items-center gap-2.5">
+                <span className={t.done ? "text-rk-mute" : "text-rk-accent"}>
+                  {t.done ? "✓" : "•"}
+                </span>
+                <span>{t.name}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {approvalCard}
         <div ref={endRef} />
       </div>
     </div>

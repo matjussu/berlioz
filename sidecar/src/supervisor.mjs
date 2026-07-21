@@ -133,20 +133,43 @@ function pushApprovalToChannel(approvalId) {
   // Le push passe par le BUS (channel-out), jamais en appel direct : il
   // herite ainsi de la persistance et de la redelivery si le connecteur
   // est down au moment de la demande.
-  publishInternal(
-    makeEnvelope({
-      from: HUB_SLUG,
-      to: conn.slug,
-      type: "channel-out",
-      payload: {
-        channel: "telegram",
-        chat_id: conn.ownerChatId(),
-        action: "approval-request",
-        approval_id: approvalId,
-        text: entry.title,
-      },
-    })
-  );
+  let relais;
+  try {
+    publishInternal(
+      makeEnvelope({
+        from: HUB_SLUG,
+        to: conn.slug,
+        type: "channel-out",
+        payload: {
+          channel: "telegram",
+          chat_id: conn.ownerChatId(),
+          action: "approval-request",
+          approval_id: approvalId,
+          text: entry.title,
+        },
+      })
+    );
+    relais = { canal: "telegram", connecteur: conn.slug, ok: true };
+  } catch (e) {
+    relais = { canal: "telegram", connecteur: conn.slug, ok: false, erreur: String(e?.message || e) };
+  }
+  relais.publie_le = new Date().toISOString();
+
+  // ENREGISTRE AU MOMENT DU FAIT. Quelqu'un dont la session est suspendue
+  // veut savoir si la demande a atteint son telephone : c'est une
+  // information qu'on ne peut pas reconstituer apres coup. On note ce qui
+  // s'est REELLEMENT passe, l'echec comme le succes - jamais seulement le
+  // cas flatteur, sinon l'ecran affirmerait un relais jamais mesure.
+  //
+  // Portee exacte : "remis au bus pour ce canal". Le bus garantit la
+  // redelivery si le connecteur est down ; il ne garantit pas que le
+  // telephone a deja recu. L'interface combine donc ce fait avec l'etat
+  // vivant du canal plutot que d'annoncer une reception.
+  const q = hub.readQueue();
+  if (q[approvalId]) {
+    q[approvalId].relaye_vers = relais;
+    hub.writeQueue(q);
+  }
 }
 
 function finalizeOnChannel(approvalId, decision, by) {

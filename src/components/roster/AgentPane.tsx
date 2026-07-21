@@ -4,11 +4,12 @@
 // STATUT REEL de l'agent - jamais un etat choisi a la main.
 
 import type { CSSProperties } from "react";
-import type { AgentStatus, ObservedState } from "@/lib/agentHost";
+import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
 import { Conversation } from "./Conversation";
 import { StatusBar } from "./StatusBar";
 import { Composer } from "./Composer";
+import { ApprovalCard } from "./ApprovalCard";
 import { ChannelBanner, StartingState, StoppedState } from "./states";
 
 const STATUS_LABEL: Record<AgentStatus["status"], string> = {
@@ -24,21 +25,32 @@ export function AgentPane({
   observed,
   channel,
   messages,
+  approvals,
+  toolTrace,
   onSend,
   onRestart,
   onReconnect,
+  onDecide,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
   channel: ChannelView | undefined;
   messages: ChatMessage[];
+  approvals: ApprovalEntry[];
+  toolTrace: { id: string; name: string; done: boolean }[];
   onSend: (text: string) => void;
   onRestart: () => void;
   onReconnect?: () => void;
+  onDecide: (id: string, decision: "approved" | "denied") => void;
 }) {
+  // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
+  // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
+  const pending = approvals[0] ?? null;
   const stopped = agent.status === "stopped" || agent.status === "error";
   const starting = agent.status === "starting";
-  const composerDisabled = stopped || starting;
+  // On ne laisse pas ecrire pendant qu'une decision est attendue : le tour
+  // est suspendu, le message partirait dans le vide.
+  const composerDisabled = stopped || starting || Boolean(pending);
 
   return (
     <main
@@ -63,7 +75,14 @@ export function AgentPane({
             <span className="text-[12px] text-rk-ghost">{agent.description}</span>
           )}
         </div>
-        <span className="text-[12px] text-rk-faint">{STATUS_LABEL[agent.status]}</span>
+        {pending ? (
+          <span className="flex items-center gap-[7px] text-[12px] text-rk-accent">
+            <span className="size-1.5 rounded-full bg-rk-accent" />
+            Approbation requise
+          </span>
+        ) : (
+          <span className="text-[12px] text-rk-faint">{STATUS_LABEL[agent.status]}</span>
+        )}
       </div>
 
       {/* Bandeau canal coupe (6e) */}
@@ -81,11 +100,25 @@ export function AgentPane({
       ) : stopped ? (
         <StoppedState agent={agent} onRestart={onRestart} />
       ) : (
-        <Conversation agentName={agent.name} messages={messages} />
+        <Conversation
+          agentName={agent.name}
+          messages={messages}
+          toolTrace={toolTrace}
+          approvalCard={
+            pending && (
+              <ApprovalCard
+                approval={pending}
+                color={agent.color}
+                channel={channel}
+                onDecide={onDecide}
+              />
+            )
+          }
+        />
       )}
 
       {/* Bandeau d'etat mesure */}
-      <StatusBar agent={agent} observed={observed} channel={channel} />
+      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} />
 
       {/* Saisie */}
       <Composer
@@ -96,7 +129,9 @@ export function AgentPane({
             ? `Relancez ${agent.name} pour lui écrire`
             : starting
               ? `${agent.name} démarre…`
-              : undefined
+              : pending
+                ? "En attente de votre décision…"
+                : undefined
         }
         onSend={onSend}
       />

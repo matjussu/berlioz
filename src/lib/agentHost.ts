@@ -141,6 +141,38 @@ export interface Unclassified {
   hint: string | null;
 }
 
+/**
+ * Demande d'approbation telle que le hub la persiste. La session de l'agent
+ * est REELLEMENT suspendue sur le gate canUseTool tant qu'elle est pending :
+ * ce que l'ecran montre n'est pas une notification, c'est un tour en pause.
+ */
+export interface ApprovalEntry {
+  approval_id: string;
+  agent: string;
+  tool: string;
+  target: string | null;
+  action_kind: string;
+  title: string;
+  command: string | null;
+  cwd: string | null;
+  risk: "high" | "medium" | "low";
+  context: string | null;
+  created_at: string;
+  expires_at: string;
+  scope_suggestion?: string;
+  status: string;
+  // Relais canal ENREGISTRE AU MOMENT DU PUSH (succes comme echec). Absent
+  // quand aucun canal n'existe pour l'agent. Portee : "remis au bus pour ce
+  // canal", pas "recu sur le telephone".
+  relaye_vers?: {
+    canal: string;
+    connecteur: string;
+    ok: boolean;
+    erreur?: string;
+    publie_le: string;
+  } | null;
+}
+
 export interface ChannelStatus {
   slug: string;
   agent: string;
@@ -163,6 +195,17 @@ export interface StreamPayload {
   duration_ms?: number;
   num_turns?: number;
   is_error?: boolean;
+  // Messages assistant : blocs tool_use reellement appelés pendant le tour.
+  // C'est la SEULE source honnete d'une trace d'outils ordonnee - l'
+  // observabilite, elle, ne garde que des compteurs.
+  message?: {
+    content?: {
+      type: string;
+      name?: string;
+      id?: string;
+      tool_use_id?: string;
+    }[];
+  };
 }
 
 export type HostEvent =

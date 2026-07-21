@@ -13,6 +13,7 @@ import {
   type ChannelStatus,
   type HostEvent,
   type ObservedState,
+  type ApprovalEntry,
   type ProjectDigest,
   type Unclassified,
 } from "@/lib/agentHost";
@@ -48,7 +49,13 @@ export interface RosterState {
   selected: string | null;
   observed: Record<string, ObservedState>;
   channels: Record<string, ChannelView>; // par connector
-  approvals: Record<string, number>; // agent -> demandes en attente
+  // Demandes en attente PAR AGENT, entrees completes : la carte 2c a besoin
+  // de la commande exacte, du risque et du relais, pas d'un simple compteur.
+  approvals: Record<string, ApprovalEntry[]>;
+  // Outils reellement appelés pendant le tour en cours, dans l'ordre, tels
+  // qu'ils passent dans chat.stream. Seule source honnete d'une trace :
+  // l'observabilite ne garde que des compteurs.
+  toolTrace: Record<string, { id: string; name: string; done: boolean }[]>;
   messages: Record<string, ChatMessage[]>;
   projects: Project[];
   fatal: string | null;
@@ -70,6 +77,7 @@ const initial: RosterState = {
   observed: {},
   channels: {},
   approvals: {},
+  toolTrace: {},
   messages: {},
   projects: [],
   fatal: null,
@@ -84,10 +92,11 @@ type Action =
       type: "lists";
       agents: AgentStatus[];
       projects: Project[];
-      approvals: { agent: string }[];
+      approvals: ApprovalEntry[];
       observed: ObservedState[];
       channels: ChannelStatus[];
     }
+  | { type: "approvals"; entries: ApprovalEntry[] }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
@@ -134,7 +143,15 @@ function reducer(state: RosterState, action: Action): RosterState {
       return {
         ...state,
         messages: { ...state.messages, [action.slug]: [...list, msg] },
+        // nouveau tour : la trace d'outils du tour precedent est close
+        toolTrace: { ...state.toolTrace, [action.slug]: [] },
       };
+    }
+
+    case "approvals": {
+      const approvals: Record<string, ApprovalEntry[]> = {};
+      for (const a of action.entries) (approvals[a.agent] ??= []).push(a);
+      return { ...state, approvals };
     }
 
     case "lists": {
@@ -158,8 +175,8 @@ function reducer(state: RosterState, action: Action): RosterState {
           last_heartbeat: c.last_heartbeat,
         };
       }
-      const approvals: Record<string, number> = {};
-      for (const a of action.approvals) approvals[a.agent] = (approvals[a.agent] ?? 0) + 1;
+      const approvals: Record<string, ApprovalEntry[]> = {};
+      for (const a of action.approvals) (approvals[a.agent] ??= []).push(a);
       return {
         ...state,
         phase: "ready",
@@ -212,6 +229,41 @@ function reducer(state: RosterState, action: Action): RosterState {
               ];
             }
             return { ...state, messages: { ...state.messages, [agent]: next } };
+          }
+          // Trace d'outils : blocs tool_use REELS du tour, dans l'ordre, avec
+          // leur nom reel. Les libelles lisibles du design sont de la mise en
+          // scene de maquette - on n'en invente pas.
+          if (payload.type === "assistant") {
+            const uses = (payload.message?.content ?? []).filter(
+              (c) => c.type === "tool_use" && c.name && c.id,
+            );
+            if (uses.length) {
+              const prev = state.toolTrace[agent] ?? [];
+              const next = [...prev];
+              for (const u of uses) {
+                if (!next.some((t) => t.id === u.id)) {
+                  next.push({ id: u.id!, name: u.name!, done: false });
+                }
+              }
+              return { ...state, toolTrace: { ...state.toolTrace, [agent]: next } };
+            }
+          }
+          if (payload.type === "user") {
+            const results = (payload.message?.content ?? []).filter(
+              (c) => c.type === "tool_result" && c.tool_use_id,
+            );
+            if (results.length) {
+              const prev = state.toolTrace[agent] ?? [];
+              return {
+                ...state,
+                toolTrace: {
+                  ...state.toolTrace,
+                  [agent]: prev.map((t) =>
+                    results.some((r) => r.tool_use_id === t.id) ? { ...t, done: true } : t,
+                  ),
+                },
+              };
+            }
           }
           if (payload.type === "result") {
             const next = list.map((m, i) =>
@@ -301,23 +353,13 @@ function reducer(state: RosterState, action: Action): RosterState {
           };
         }
 
-        case "approval.requested": {
-          const a = ev.params.agent;
-          return {
-            ...state,
-            approvals: { ...state.approvals, [a]: (state.approvals[a] ?? 0) + 1 },
-          };
-        }
-
+        // Les evenements d'approbation ne portent qu'un identifiant : la
+        // liste complete est RELUE dans le hook, seule facon d'avoir la
+        // commande exacte et le relais sans les deviner.
+        case "approval.requested":
         case "approval.decided":
-        case "approval.expired": {
-          const a = ev.params.agent;
-          if (!a) return state;
-          return {
-            ...state,
-            approvals: { ...state.approvals, [a]: Math.max(0, (state.approvals[a] ?? 0) - 1) },
-          };
-        }
+        case "approval.expired":
+          return state;
 
         default:
           return state;
@@ -362,6 +404,16 @@ export function useRoster(): RosterApi {
       // Le tableau de bord se rafraichit sur des EVENEMENTS reels du moteur,
       // il ne sonde pas en boucle : un chiffre affiche correspond donc a un
       // fait qui vient de se produire.
+      if (
+        ev.event === "approval.requested" ||
+        ev.event === "approval.decided" ||
+        ev.event === "approval.expired"
+      ) {
+        void agentHost
+          .request<ApprovalEntry[]>("approval.list", { status: "pending" })
+          .then((entries) => dispatch({ type: "approvals", entries: entries ?? [] }))
+          .catch(() => {});
+      }
       const p = currentProject.current;
       if (
         p &&
@@ -441,7 +493,7 @@ async function loadLists(dispatch: Dispatch<Action>) {
   const [agents, projects, approvals, observed] = await Promise.all([
     safe<AgentStatus[]>("agent.list", undefined, []),
     safe<Project[]>("project.list", undefined, []),
-    safe<{ agent: string }[]>("approval.list", { status: "pending" }, []),
+    safe<ApprovalEntry[]>("approval.list", { status: "pending" }, []),
     safe<ObservedState[]>("agent.observe.all", undefined, []),
   ]);
   // channel.status exige un connector connu ; sans liste de canaux exposee, on

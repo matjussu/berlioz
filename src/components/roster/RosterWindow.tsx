@@ -61,6 +61,9 @@ export function RosterWindow() {
           observed={state.observed[agent.slug]}
           channel={channelForAgent(state.channels, agent.slug)}
           messages={state.messages[agent.slug] ?? []}
+          approvals={state.approvals[agent.slug] ?? []}
+          toolTrace={state.toolTrace[agent.slug] ?? []}
+          onDecide={decideApproval}
           onSend={(text) => send(agent.slug, text)}
           onRestart={() => start(agent.slug)}
           onReconnect={() => {

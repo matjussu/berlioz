@@ -3,7 +3,7 @@
 // Aucune valeur n'est inventee, aucune n'infule sur le comportement d'un agent.
 
 import type { ReactNode } from "react";
-import type { AgentStatus, ObservedState } from "@/lib/agentHost";
+import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { contextRatio, formatContext, formatTokens } from "@/lib/format";
 
@@ -20,10 +20,12 @@ export function StatusBar({
   agent,
   observed,
   channel,
+  pending = null,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
   channel: ChannelView | undefined;
+  pending?: ApprovalEntry | null;
 }) {
   const stopped = agent.status === "stopped";
   const ctx = observed?.context;
@@ -52,6 +54,8 @@ export function StatusBar({
             <span className="tabular-nums text-rk-strong">
               {formatContext(ctx.last_turn_tokens, ctx.window)}
             </span>
+            {/* Le tour est reellement suspendu sur le gate d'approbation. */}
+            {pending && <span className="text-rk-ghost">en pause</span>}
           </>
         ) : (
           <span className="text-rk-ghost">en attente</span>
@@ -59,7 +63,16 @@ export function StatusBar({
       </Cell>
 
       <Cell label="Outil">
-        <span className={tool ? "text-rk-strong" : "text-rk-ghost"}>{tool ?? "—"}</span>
+        {pending ? (
+          <>
+            <span className="size-1.5 rounded-full bg-rk-accent" />
+            <span className="font-mono text-[11.5px] text-rk-accent">
+              {pending.tool} · en attente
+            </span>
+          </>
+        ) : (
+          <span className={tool ? "text-rk-strong" : "text-rk-ghost"}>{tool ?? "—"}</span>
+        )}
       </Cell>
 
       <Cell label="Sous-agents">

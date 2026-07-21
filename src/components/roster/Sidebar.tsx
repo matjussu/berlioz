@@ -10,7 +10,7 @@ interface SidebarProps {
   order: string[];
   agents: Record<string, AgentStatus>;
   selected: string | null;
-  approvals: Record<string, number>;
+  approvals: Record<string, { approval_id: string }[]>;
   channels: Record<string, ChannelView>;
   projects: { slug: string; name: string }[];
   selectedProject: string | null;
@@ -156,7 +156,7 @@ export function Sidebar({
               key={slug}
               agent={agent}
               selected={slug === selected}
-              approvalCount={approvals[slug] ?? 0}
+              approvalCount={(approvals[slug] ?? []).length}
               channelDown={channelDownFor(channels, slug)}
               onSelect={() => onSelect(slug)}
             />
