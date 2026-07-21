@@ -65,8 +65,13 @@ function ecranEtat(etat) {
       <div class="etat-plein__titre">${allume ? "Roster ne répond pas" : "Vos agents sont hors ligne"}</div>
       <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
       ${etat.dernier_contact ? `<div class="etat-plein__detail">Dernier contact : ${esc(depuis(etat.dernier_contact))}</div>` : ""}
-      ${etat.peut_relancer
-        ? `<button class="bouton" id="relancer">Relancer Roster</button>`
+      ${etat.peut_relancer && etat.sentinelle_url
+        // La vue mobile n'a AUCUN pouvoir d'action : ce controle NAVIGUE vers
+        // la sentinelle, qui porte le vrai bouton de relance. C'est un lien,
+        // pas un bouton - et son libelle dit ou il emmene. Promettre
+        // "Relancer Roster" ici serait une interface qui ment, sur l'ecran
+        // dont c'est justement la seule raison d'etre.
+        ? `<a class="bouton" href="${esc(etat.sentinelle_url)}" target="_blank" rel="noreferrer">Ouvrir la sentinelle pour relancer ↗</a>`
         : `<button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`}
     </div>`;
 }
@@ -226,8 +231,9 @@ async function rafraichir() {
   const etat = await api("/api/etat").catch(() => ({ etat: "poste-eteint" }));
   if (etat.etat !== "en-marche") {
     racine.innerHTML = ecranEtat(etat);
+    // Seul "Verifier a nouveau" a un gestionnaire, et il fait exactement ce
+    // qu'il annonce : relire l'etat. La relance, elle, est un LIEN.
     document.getElementById("reverifier")?.addEventListener("click", rafraichir);
-    document.getElementById("relancer")?.addEventListener("click", rafraichir);
     return;
   }
   if (!jeton) {

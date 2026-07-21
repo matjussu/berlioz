@@ -217,10 +217,46 @@ const check = (ok, label) => {
   await new Promise((r) => srv.close(r));
 }
 
+// ---------- MOB7 aucun controle mobile ne promet une action ----------
+{
+  // Defaut reel constate le 21/07 : le bouton "Relancer Roster" de l'ecran
+  // 6d appelait rafraichir(). Le libelle promettait une relance que la vue
+  // mobile ne peut PAS faire (elle n'a aucun pouvoir d'action en V1), sur
+  // l'ecran dont c'est la seule raison d'etre. Interface qui ment.
+  const pub = new URL("./src/mobile/public/", import.meta.url).pathname;
+  const html = fs.readFileSync(path.join(pub, "index.html"), "utf8");
+  const script = html.slice(html.indexOf("<script"));
+
+  check(
+    !/method\s*:\s*["'](POST|PUT|PATCH|DELETE)/i.test(script),
+    "MOB7: la vue mobile n'emet aucune requete d'ecriture"
+  );
+  // Un controle qui parle de relance doit etre un LIEN (navigation vers la
+  // sentinelle), jamais un <button> tenu par un gestionnaire local.
+  check(
+    !/<button[^>]*>[^<]*[Rr]elanc/.test(script),
+    "MOB7: aucun bouton ne promet une relance que la vue mobile ne peut pas faire"
+  );
+  check(
+    /<a[^>]+href=[^>]*>[^<]*[Rr]elanc/.test(script),
+    "MOB7: la relance est un lien vers la sentinelle (navigation, pas action)"
+  );
+  // Et l'etat sert bien l'adresse de la sentinelle, sans son secret.
+  const et = await etatSysteme({
+    sentinelleUrl: "http://192.168.1.20:7777/api/etat?s=SECRET",
+    fetchFn: async () => ({ ok: true, json: async () => ({ roster: "arrete" }) }),
+  });
+  check(et.sentinelle_url === "http://192.168.1.20:7777", "MOB7: l'etat porte l'origine de la sentinelle");
+  check(
+    !JSON.stringify(et).includes("SECRET"),
+    "MOB7: le secret de la sentinelle n'est JAMAIS expose a la vue mobile"
+  );
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nVUE MOBILE : MOB1-MOB6 = PASS (a sec, consultation seule)"
+    ? "\nVUE MOBILE : MOB1-MOB7 = PASS (a sec, consultation seule)"
     : `\nVUE MOBILE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

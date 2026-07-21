@@ -72,6 +72,15 @@ export const METHODES_LECTURE = sabotaged("mobile-open-writes")
  *                      "relancer" a du sens ici, et seulement ici.
  *   en-marche        : tout tourne.
  */
+/** Origine d'une URL de sentinelle (jamais son secret), ou null. */
+function origineDe(u) {
+  try {
+    return new URL(u).origin;
+  } catch {
+    return null;
+  }
+}
+
 export async function etatSysteme({ sentinelleUrl, fetchFn = fetch, timeoutMs = 2500 }) {
   if (!sentinelleUrl) {
     return {
@@ -92,8 +101,13 @@ export async function etatSysteme({ sentinelleUrl, fetchFn = fetch, timeoutMs = 
     }
     return {
       etat: "roster-arrete",
-      message: "Roster est arrete, mais le poste repond. Tu peux le relancer.",
+      message: "Roster est arrete, mais le poste repond. La relance se fait depuis la sentinelle.",
       peut_relancer: true,
+      // OU se trouve le vrai bouton de relance. La vue mobile n'a AUCUN
+      // pouvoir d'action en V1 : elle ne peut donc que RENVOYER vers la
+      // sentinelle, qui elle seule relance (et demandera son secret).
+      // On expose l'origine, jamais le secret.
+      sentinelle_url: origineDe(sentinelleUrl),
       abandonne: Boolean(s.abandonne),
       dernier_arret: s.dernier_arret ?? null,
     };
