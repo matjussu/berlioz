@@ -95,13 +95,31 @@ async function deposerMessage(s, chatId, texte) {
   return r.id;
 }
 
-/** Reponse de l'agent : reply_to renseigne, chat_id ABSENT (le vrai cas). */
+/**
+ * Reponse de l'agent, dans sa FORME REELLE (capturee en e2e le 21/07) :
+ *   {from, to:"tg:...", type:"info", reply_to:<id du channel-in>,
+ *    payload:{text}}
+ * Type "info" et NON "channel-out" : l'agent repond via l'outil bus_publish,
+ * dont c'est le type par defaut - il ne produit jamais un "channel-out".
+ * Un premier jet de ce vecteur fabriquait un "channel-out" a la main : il
+ * passait au vert en testant une forme que le vrai agent ne produit pas.
+ * Aucun payload de routage : ni chat_id, ni channel, ni action.
+ */
 const reponse = (replyTo, texte) => ({
   from: "scribe",
   to: "tg:e2e",
-  type: "channel-out",
+  type: "info",
   reply_to: replyTo,
-  payload: { channel: "telegram", action: "message", text: texte },
+  payload: { text: texte },
+});
+
+/** Forme structuree explicite : elle porte deja son chat_id, elle ne doit
+ *  surtout pas etre alteree par la resolution. */
+const reponseStructuree = (chatId, texte) => ({
+  from: "scribe",
+  to: "tg:e2e",
+  type: "channel-out",
+  payload: { channel: "telegram", action: "message", chat_id: chatId, text: texte },
 });
 
 const envoyes = () => {
@@ -169,6 +187,17 @@ await s.rpc("channel.start", { connector: "e2e" });
   check(
     !envoyes().some((c) => String(c.text ?? "").includes("orpheline")),
     "R3: aucun repli sur la derniere conversation vue"
+  );
+}
+
+// ---------- R5 : un message portant DEJA son chat_id passe intact ----------
+{
+  await s.rpc("bus.publish", { envelope: reponseStructuree(CHAT_B, "structuree vers B") });
+  await new Promise((r) => setTimeout(r, 500));
+  const envoi = envoyes().find((c) => String(c.text ?? "").includes("structuree vers B"));
+  check(
+    envoi && String(envoi.chat_id) === String(CHAT_B),
+    "R5: un cas structure (chat_id deja porte) part inchange"
   );
 }
 

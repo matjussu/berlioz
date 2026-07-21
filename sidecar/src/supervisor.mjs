@@ -210,6 +210,14 @@ const tokenLocks = new Map(); // token_hash -> slug connecteur
  * l'inbox PERSISTE de l'agent, on y relit le chat_id. Ca survit a un
  * redemarrage du superviseur, contrairement a une table en memoire.
  *
+ * NE PAS SE FIER AU TYPE. Constate en e2e reel le 21/07 : l'agent repond via
+ * l'outil bus_publish, dont le type par defaut est "info" - il ne produit
+ * JAMAIS un "channel-out", ce type n'est pas dans ses mains. Ce qui fait
+ * d'un message une reponse de canal, ce n'est donc pas son type mais sa
+ * SITUATION : destine a un connecteur ET repondant a un channel-in. Un
+ * premier vecteur qui fabriquait un "channel-out" a la main testait une forme
+ * que le vrai agent ne produit pas.
+ *
  * DEUX REGLES DURES :
  *  - on ne DEVINE jamais. Sans reply_to resolvable, pas d'envoi : un routage
  *    devine enverrait potentiellement la reponse a la MAUVAISE personne, ce
@@ -252,8 +260,12 @@ function deliverToConnector(slug, envelope) {
   const conn = connectors.get(slug);
   if (!conn) return; // reste en inbox, redelivre au restart du connecteur
 
+  // La resolution s'applique a TOUT message destine a un connecteur, quel que
+  // soit son type : c'est la destination et le reply_to qui font la reponse
+  // de canal, pas l'etiquette. Les cas structures portent deja leur chat_id et
+  // ressortent inchanges.
   let aEnvoyer = envelope;
-  if (envelope.type === "channel-out") {
+  {
     const r = resoudreDestination(slug, envelope);
     if (!r.ok) {
       // ECHEC NOMME plutot que message perdu : on dit ou et pourquoi, on
