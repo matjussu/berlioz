@@ -17,6 +17,7 @@ interface SidebarProps {
   projectBlockers: Record<string, number>;
   onSelect: (slug: string) => void;
   onSelectProject: (slug: string) => void;
+  onNouvelAgent: () => void;
 }
 
 function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
@@ -128,6 +129,7 @@ export function Sidebar({
   projectBlockers,
   onSelect,
   onSelectProject,
+  onNouvelAgent,
 }: SidebarProps) {
   return (
     <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
@@ -146,7 +148,7 @@ export function Sidebar({
       <div className="flex flex-col gap-0.5 px-2.5">
         <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">AGENTS</div>
         {order.length === 0 && (
-          <div className="px-2 py-1 text-[12px] text-rk-faint">Aucun agent</div>
+          <div className="px-2 py-1 text-[12.5px] text-rk-mute">Aucun agent pour l'instant</div>
         )}
         {order.map((slug) => {
           const agent = agents[slug];
@@ -211,9 +213,19 @@ export function Sidebar({
 
       {/* Lueur d'agent en bas, comme le design (radial teinte agent). */}
       <div className="flex-1" />
-      <div className="flex-none border-t border-rk-line-ghost px-[18px] py-[13px] text-[12.5px] text-rk-faint">
+      {/* Porte de creation/import, presente sur TOUTES les planches du
+          design - et seule porte reellement atteignable tant que le moteur
+          recree un agent par defaut a chaque demarrage. */}
+      <button
+        type="button"
+        onClick={onNouvelAgent}
+        className={[
+          "flex-none border-t border-rk-line-ghost px-[18px] py-[13px] text-left text-[12.5px] transition-colors",
+          order.length === 0 ? "text-rk-accent" : "text-rk-faint hover:text-rk-dim",
+        ].join(" ")}
+      >
         + Nouvel agent
-      </div>
+      </button>
     </aside>
   );
 }

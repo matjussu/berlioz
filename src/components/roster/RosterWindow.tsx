@@ -3,11 +3,14 @@
 // d'un agent, soit le tableau de bord d'un projet, selon la selection. Aucun
 // mode d'affichage n'est force ici : tout decoule de l'etat reel du moteur.
 
+import { useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 import { useRoster, type ChannelView } from "@/hooks/useRoster";
 import { Sidebar } from "./Sidebar";
 import { AgentPane } from "./AgentPane";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
+import { FirstLaunch } from "./FirstLaunch";
+import { AgentSetup } from "./AgentSetup";
 import { ConnectingState } from "./states";
 
 function channelForAgent(
@@ -18,7 +21,9 @@ function channelForAgent(
 }
 
 export function RosterWindow() {
-  const { state, select, selectProject, send, start, decideApproval } = useRoster();
+  const { state, select, selectProject, send, start, decideApproval, refreshAgents } =
+    useRoster();
+  const [setup, setSetup] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -42,9 +47,19 @@ export function RosterWindow() {
         projectBlockers={projectBlockers}
         onSelect={select}
         onSelectProject={selectProject}
+        onNouvelAgent={() => setSetup(true)}
       />
 
-      {state.selectedProject ? (
+      {state.phase === "ready" && state.order.length === 0 ? (
+        // Espace vide : premier lancement (2d). Etat REEL - agent.list a
+        // repondu et ne contient aucun agent.
+        <FirstLaunch
+          onCree={(slug) => {
+            refreshAgents();
+            select(slug);
+          }}
+        />
+      ) : state.selectedProject ? (
         <ProjectDashboard
           key={state.selectedProject}
           slug={state.selectedProject}
@@ -75,6 +90,20 @@ export function RosterWindow() {
         <main className="relative flex min-w-0 flex-1 flex-col">
           <ConnectingState />
         </main>
+      )}
+      {setup && (
+        <div className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-8">
+          <div className="rk-scale-in rounded-[14px] border border-rk-line-soft bg-rk-panel p-6 shadow-[0_24px_80px_rgba(0,0,0,.6)]">
+            <AgentSetup
+              onDone={(slug) => {
+                setSetup(false);
+                refreshAgents();
+                select(slug);
+              }}
+              onCancel={() => setSetup(false)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

@@ -376,6 +376,7 @@ export interface RosterApi {
   select: (slug: string) => void;
   selectProject: (slug: string) => void;
   refreshProject: (slug: string) => void;
+  refreshAgents: () => void;
   decideApproval: (approvalId: string, decision: "approved" | "denied") => void;
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
@@ -445,6 +446,7 @@ export function useRoster(): RosterApi {
       void loadDigest(dispatch, slug);
     },
     refreshProject: (slug) => void loadDigest(dispatch, slug),
+    refreshAgents: () => void loadLists(dispatch),
     decideApproval: (approvalId, decision) => {
       agentHost
         .request("approval.decide", {

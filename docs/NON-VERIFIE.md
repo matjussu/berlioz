@@ -146,6 +146,67 @@ que la fuite qu'on repare.
 
 ---
 
+## Ecran 2d (premier lancement) : INATTEIGNABLE tant que `main` est recree
+
+**Affirme** : l'ecran de premier lancement existe et se rend correctement sur
+la vraie condition "agent.list a repondu une liste vide".
+
+**Constate, MESURE** : cette condition ne se produit jamais en usage.
+`ensureWorkspace()` cree un agent `main` a CHAQUE demarrage du superviseur -
+pas seulement au premier. Mesure : demarrage (agents = [main]), suppression du
+dossier (agents = []), redemarrage -> agents = [main]. L'espace ne peut donc
+pas etre vide, et personne ne verra jamais 2d.
+
+**Pourquoi ce n'est pas repare ici** : supprimer l'agent par defaut est une
+decision PRODUIT (une installation neuve livre-t-elle un agent tout fait, ou
+demande-t-elle d'en creer un ? le design dit la seconde), et elle casserait
+10 fichiers de tests qui supposent l'existence de `main`. Ce n'est pas un
+cablage a glisser en silence.
+
+**Consequence traitee** : la porte de creation/import ne pouvait pas rester
+derriere un ecran inatteignable - c'est la porte du dogfooding. Elle est donc
+AUSSI ouverte depuis "+ Nouvel agent" de la colonne laterale, entree presente
+sur toutes les planches du design. Ce chemin-la est verifie de bout en bout
+(capture + import reel d'un setup Claude Code).
+
+**Pour trancher** : decider si une installation neuve doit etre vide. Si oui :
+retirer la creation automatique de `main`, adapter les tests qui la
+presupposent, et 2d devient atteignable.
+
+---
+
+## Import d'agent : pas de selecteur de dossier natif
+
+**Affirme** : l'import fonctionne, il est cable sur import.scan / import.setup
+et verifie de bout en bout.
+
+**Reserve** : le dossier se saisit au CLAVIER (champ chemin). Il n'y a pas de
+selecteur de fichiers natif, parce qu'aucun plugin de dialogue n'est installe
+(ni `@tauri-apps/plugin-dialog` cote JS, ni la crate cote Rust, ni la
+capability). L'ajouter est une decision de dependance, pas un detail d'UI.
+
+**Pour trancher** : si Matteo veut un vrai selecteur, ajouter le plugin
+dialogue (JS + crate + capability) et remplacer le champ. En attendant, le
+champ chemin fonctionne dans les deux modes (navigateur et natif) et
+n'ajoute aucune dependance.
+
+---
+
+## Dette nommee : `approval.seed` ne classe pas l'action
+
+**Affirme** : rien. C'est une dette assumee, notee pour ne pas devenir un oubli.
+
+**Constate** : `approval.seed` n'accepte pas `action_kind` ; seul le vrai gate
+le calcule via `classifyAction`. Une demande deposee par cette voie reste donc
+`other`, et l'interface n'affiche alors aucune nature d'action (plutot qu'un
+mot de remplissage).
+
+**Decision (Jarvis, 21/07)** : NE PAS threader le champ maintenant. `seed` ne
+sert aujourd'hui qu'aux tests et a une future action manuelle depuis l'UI qui
+n'existe pas encore. On threadera quand cette UI naitra.
+
+---
+
 ## Vue mobile : habillee et servie, mais JAMAIS DEMARREE par l'application
 
 **Affirme** : la vue mobile (planche 4b + etats 6c/6d) est implementee, servie
