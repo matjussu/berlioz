@@ -878,6 +878,34 @@ const METHODS = {
     });
     return agentStatus(slug);
   },
+  // Edition de la fiche d'un agent (ecran de configuration). Ecrit dans le
+  // VRAI agent.json, pas dans une copie d'interface.
+  //
+  // Le SLUG n'est jamais modifiable : c'est le nom du dossier sur le disque,
+  // l'identite du participant sur le bus, et la clef de toutes les references
+  // deja ecrites (ordres, approbations, assets). Le renommer casserait des
+  // liens que rien ne repare. On refuse explicitement plutot que d'ignorer en
+  // silence : une demande refusee doit se voir.
+  "agent.update": ({ agent, slug, name, description, color, allowed_tools, model }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    if (slug !== undefined && slug !== agent)
+      throw new Error("le slug d'un agent ne peut pas etre modifie (nom du dossier et identite sur le bus)");
+    if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color))
+      throw new Error(`couleur invalide: ${color} (attendu #rrggbb)`);
+
+    const meta = readAgentJson(agent);
+    if (name !== undefined) meta.name = name;
+    if (description !== undefined) meta.description = description;
+    if (color !== undefined) meta.color = color;
+    if (allowed_tools !== undefined) meta.allowed_tools = allowed_tools;
+    if (model !== undefined) meta.model = model;
+    writeAgentJson(agent, meta);
+
+    // L'interface apprend le changement par l'evenement, comme tout le reste.
+    write({ event: "agent.status", params: agentStatus(agent) });
+    return agentStatus(agent);
+  },
   "agent.start": ({ agent }) => startAgent(agent),
   "agent.stop": ({ agent }) => stopAgent(agent),
   "agent.status": ({ agent }) => agentStatus(agent),

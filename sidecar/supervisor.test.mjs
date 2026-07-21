@@ -105,6 +105,43 @@ test("agent.status agent sans dossier = erreur propre", async () => {
   await assert.rejects(rpc("agent.status", { agent: "fantome" }), /ENOENT|inconnu/);
 });
 
+test("agent.update ecrit la fiche reelle et refuse de renommer le slug", async () => {
+  await rpc("agent.create", { slug: "editable", name: "Editable", description: "avant" });
+
+  const maj = await rpc("agent.update", {
+    agent: "editable",
+    name: "Renommee",
+    description: "apres",
+    color: "#8b93f8",
+    model: "claude-opus-4-8",
+  });
+  assert.equal(maj.name, "Renommee");
+  assert.equal(maj.description, "apres");
+  assert.equal(maj.color, "#8b93f8");
+
+  // ecrit dans le VRAI fichier, pas seulement en memoire
+  const surDisque = JSON.parse(
+    fs.readFileSync(path.join(WS, "agents", "editable", "agent.json"), "utf8")
+  );
+  assert.equal(surDisque.name, "Renommee");
+  assert.equal(surDisque.color, "#8b93f8");
+  assert.equal(surDisque.model, "claude-opus-4-8");
+
+  // le slug est l'identite : renommage REFUSE, pas ignore en silence
+  await assert.rejects(
+    rpc("agent.update", { agent: "editable", slug: "autre" }),
+    /slug/,
+    "renommer le slug doit etre refuse explicitement"
+  );
+  // une couleur invalide est refusee plutot qu'ecrite telle quelle
+  await assert.rejects(
+    rpc("agent.update", { agent: "editable", color: "rouge" }),
+    /couleur invalide/
+  );
+  // et un agent inconnu reste une erreur franche
+  await assert.rejects(rpc("agent.update", { agent: "fantome", name: "x" }), /inconnu/);
+});
+
 // Un agent CONNU dont l'agent.json a disparu ne doit pas faire jeter le
 // statut : c'est le chemin emprunte par stopAgent a l'arret, et un arret qui
 // jette laisse des enfants non nettoyes derriere lui (famille de bugs 20/07).

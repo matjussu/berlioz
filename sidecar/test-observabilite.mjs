@@ -74,6 +74,43 @@ const RESULT = {
   );
 }
 
+// ---------- O8 les NOMS disponibles, et leur provenance ----------
+{
+  // L'interface doit pouvoir opposer nommement "utilise" et "disponible".
+  // Les noms etaient deja mesures : on verifie qu'ils sortent, et surtout
+  // qu'ils restent une MESURE DE SESSION et non une configuration.
+  const st = emptyState("dev");
+  let v = publicView(st);
+  check(
+    v.tooling.tools_available_names.length === 0 && v.tooling.measured_at === null,
+    "O8: avant toute session, aucun outil disponible connu (et rien d'invente)"
+  );
+
+  applyMessage(st, INIT);
+  v = publicView(st);
+  check(
+    v.tooling.tools_available_names.includes("Read") &&
+      v.tooling.tools_available_names.length === v.tooling.tools_available,
+    "O8: les noms disponibles sont exposes et coherents avec le compte"
+  );
+  check(
+    typeof v.tooling.measured_at === "string",
+    "O8: la mesure est datee (l'UI peut dire QUAND elle a ete faite)"
+  );
+
+  applyMessage(st, toolUse("Glob", "t8"));
+  v = publicView(st);
+  const utilises = v.tooling.tools_used.map((t) => t.name);
+  check(
+    v.tooling.tools_available_names.includes("Glob") && utilises.includes("Glob"),
+    "O8: un outil utilise reste aussi disponible"
+  );
+  check(
+    v.tooling.tools_available_names.includes("Read") && !utilises.includes("Read"),
+    "O8: un outil disponible jamais appele n'apparait pas comme utilise"
+  );
+}
+
 // ---------- O2 occupe vs en attente ----------
 {
   const st = emptyState("dev");

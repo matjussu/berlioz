@@ -261,6 +261,20 @@ export function publicView(st) {
     },
     tooling: {
       tools_available: st.tools_available.length,
+      // NOMS des outils et skills disponibles. Deja mesures (message
+      // system/init du SDK) : on cessait simplement de les transmettre, et
+      // l'interface ne pouvait donc pas opposer "utilise" a "disponible".
+      // Champs ADDITIFS - le compte reste un nombre pour les vecteurs O1.
+      //
+      // ATTENTION, propriete importante pour l'affichage : ces listes sont
+      // une MESURE DE SESSION, pas une configuration. Elles n'existent
+      // qu'apres le demarrage d'un agent. Pour un agent arrete, elles
+      // decrivent la DERNIERE session observee - d'ou `measured_at`, que
+      // l'interface doit afficher plutot que de les presenter comme l'etat
+      // courant de la configuration.
+      tools_available_names: [...st.tools_available],
+      skills_available_names: [...st.skills_available],
+      measured_at: st.health.last_activity_at,
       tools_used: sabotaged("obs-tools-all-used")
         ? st.tools_available.map((name) => ({ name, count: 1, last_at: null, by_subagent: 0 }))
         : Object.entries(st.tools_used).map(([name, v]) => ({ name, ...v })),
