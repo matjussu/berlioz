@@ -606,6 +606,29 @@ immediatement, parce qu'elle est lue en direct dans le depot.
 
 ---
 
+## Mobile : pas de liste de projets, le 2e serait inatteignable
+
+Constate par mesure le 2026-07-21, pendant la recette telephone.
+
+La coquille mobile fait `const projet = projets[0]` : elle ouvre TOUJOURS le
+premier projet, quel que soit leur nombre. Il n'existe aucun ecran de liste,
+et aucun retour. Avec un seul projet le comportement parait naturel - c'est
+ce que Matteo a constate, et il a eu raison de le trouver normal. Avec deux,
+le second serait purement inatteignable depuis le telephone.
+
+**Ce que ce defaut nous apprend sur notre facon de verifier** : ce n'est ni un
+instrument faux, ni un decor de test different de la production, ni un verbe
+manquant - c'est le CAS UNIQUE qui masque le manque. Tant qu'il n'y a qu'un
+projet, qu'un appareil ou qu'un agent, l'absence de choix ne se voit pas.
+Quatrieme visage du meme mal dans la meme journee, et le plus patient : il
+attend le deuxieme.
+
+**A faire avant qu'il y ait plusieurs projets**, sinon quelqu'un cherchera
+pourquoi le sien "n'apparait pas" alors qu'il est simplement en deuxieme
+position. Petit lot : liste de projets + navigation retour.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
