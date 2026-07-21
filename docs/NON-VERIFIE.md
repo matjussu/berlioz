@@ -478,6 +478,47 @@ dans ce constat.
 
 ---
 
+## Import en mode COPIE : CASSE en production, mesure, NON corrige
+
+**Constate en recette native le 2026-07-21 au soir.** Un import en mode copie
+depuis une source portant un `CLAUDE.md` - c'est-a-dire le cas normal -
+n'aboutit PAS dans l'espace de travail reel. Message rendu a l'utilisateur :
+`ecriture refusee : "..." est un setup de production protege. Roster n'ecrit
+jamais dans un setup existant.`
+
+**Mecanisme** : l'import cree `~/AgentDesk/agents/<slug>/`, y copie le
+`CLAUDE.md` de la source, puis ecrit `agent.json` dans ce meme dossier. A
+cette derniere ecriture, `assertWritable` remonte les ancetres et trouve un
+dossier portant un `CLAUDE.md` - donc "setup vivant, on n'y ecrit pas". Le
+garde bloque Roster dans le dossier que Roster vient de creer. La protection
+ne protege rien ici : elle empeche l'import de se terminer.
+
+**Pourquoi les tests sont VERTS malgre tout** - c'est le point a retenir. La
+remontee des ancetres est conditionnee a rester dans le HOME
+(`if (parent === HOME || !isInside(cur, HOME)) break`). Les tests creent leur
+espace de travail dans `/tmp` : la boucle s'arrete au premier tour et le
+garde n'est jamais exerce. Mesure comparative, meme structure de dossiers :
+
+    DANS le HOME (comme ~/AgentDesk)   -> ecriture de agent.json refusee : true
+    HORS du HOME (comme /tmp en test)  -> ecriture de agent.json refusee : false
+
+Le test I1 ne passe donc pas parce que le code fonctionne, mais parce que son
+environnement DESACTIVE le chemin de code qu'il pretend couvrir.
+
+**Portee** : le mode REFERENCE n'est pas affecte (rien n'est copie, le dossier
+de l'agent reste vide, le garde ne mord pas). C'est le contournement
+disponible en attendant.
+
+**Etat : casse mesure, NON corrige.** La direction pressentie - exempter la
+zone d'ecriture Roster (`writeRoot`) de l'heuristique "dossier vivant", tout
+en gardant la liste explicite active en toutes circonstances - touche a un
+garde de SECURITE. Elle exige donc l'oeil du matin et une falsification qui
+prouve que la protection contre l'ecriture CHEZ LES AUTRES tient toujours
+apres le changement. Et le test devra tourner avec un espace de travail DANS
+le HOME, sinon il continuera de valider un chemin qu'il n'exerce pas.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
