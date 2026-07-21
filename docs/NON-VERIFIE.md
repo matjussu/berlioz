@@ -519,6 +519,35 @@ le HOME, sinon il continuera de valider un chemin qu'il n'exerce pas.
 
 ---
 
+## Vue mobile sous WSL2 : un pont Windows est OBLIGATOIRE
+
+**Contrainte de l'ENVIRONNEMENT de dogfooding, pas du produit.**
+
+Mesure du 2026-07-21 : cote Linux, le poste n'a AUCUNE interface du reseau
+local. Interfaces reelles : `lo`, `eth0` en 172.30.x (NAT prive de WSL2), et
+des ponts docker. L'adresse du poste sur le WiFi (192.168.1.13) est portee
+par Windows, pas par Linux.
+
+Consequence : quelle que soit l'interface d'ecoute choisie dans Roster - y
+compris `0.0.0.0` - un telephone du reseau local ne peut PAS joindre le
+service. Ce n'est ni un probleme de pare-feu ni d'appairage : l'adresse
+n'existe pas sur le WiFi. Il faut une redirection de port cote Windows
+(`netsh interface portproxy`) plus une regle de pare-feu. Scripts fournis et
+reversibles : `scripts/windows/roster-mobile-pont-{ajouter,retirer}.ps1`.
+
+**Ce que cela veut dire pour l'avenir** : une application native Windows ou
+Mac n'aura pas ce mur - elle ecoutera directement sur les interfaces de la
+machine. La limite est celle du bac a sable de developpement. Ne pas
+l'inscrire comme un defaut du produit, ni comme resolu par le produit.
+
+**Consequence d'affichage, tenue dans l'ecran** : l'adresse que Roster mesure
+(ce sur quoi il ecoute) n'est PAS celle que le telephone doit saisir (celle du
+pont). Les deux sont affichees SEPAREMENT et etiquetees - mesure d'un cote,
+dependance externe de l'autre. Les fondre en une seule ligne presenterait une
+supposition comme une mesure.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

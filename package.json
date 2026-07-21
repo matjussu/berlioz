@@ -23,7 +23,7 @@
     "test:falsify:fp": "node sidecar/test-falsify-fingerprint.mjs",
     "test:projet": "node sidecar/test-projet.mjs",
     "test:obs": "node sidecar/test-observabilite.mjs",
-    "test:sec": "node sidecar/test-observabilite.mjs && node sidecar/test-projet.mjs && node sidecar/test-batch.mjs && node sidecar/test-discord.mjs && node sidecar/test-rituels.mjs && node sidecar/test-relance-reparation.mjs && node sidecar/test-memoire.mjs && node sidecar/test-mobile.mjs && node sidecar/test-mobile-persistance.mjs && node sidecar/test-routage-reponse.mjs && node sidecar/test-double-start.mjs && node sentinelle/test-sentinelle.mjs && node sidecar/test-falsify-fingerprint.mjs && node sidecar/test-modele.mjs && node sidecar/test-effort.mjs && node sidecar/test-capacites.mjs && node sidecar/test-verrou-orphelin.mjs && node sidecar/test-appairage-verbe.mjs && node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs",
+    "test:sec": "node sidecar/test-observabilite.mjs && node sidecar/test-projet.mjs && node sidecar/test-batch.mjs && node sidecar/test-discord.mjs && node sidecar/test-rituels.mjs && node sidecar/test-relance-reparation.mjs && node sidecar/test-memoire.mjs && node sidecar/test-mobile.mjs && node sidecar/test-mobile-persistance.mjs && node sidecar/test-routage-reponse.mjs && node sidecar/test-double-start.mjs && node sentinelle/test-sentinelle.mjs && node sidecar/test-falsify-fingerprint.mjs && node sidecar/test-modele.mjs && node sidecar/test-effort.mjs && node sidecar/test-capacites.mjs && node sidecar/test-verrou-orphelin.mjs && node sidecar/test-appairage-verbe.mjs && node sidecar/test-ecoute-reelle.mjs && node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs",
     "test:batch": "node sidecar/test-batch.mjs",
     "test:discord": "node sidecar/test-discord.mjs",
     "test:rituels": "node sidecar/test-rituels.mjs",
@@ -36,6 +36,7 @@
     "verify:effort": "node verify/effort-ui.verif.mjs",
     "test:verrou": "node sidecar/test-verrou-orphelin.mjs",
     "test:appairage": "node sidecar/test-appairage-verbe.mjs",
+    "test:ecoute": "node sidecar/test-ecoute-reelle.mjs",
     "test:full": "pnpm test:sec && pnpm test:approval && pnpm test:relay && pnpm test:import && pnpm test:bus && pnpm test:falsify && pnpm test:wiring && pnpm test:multi && pnpm test:crash && pnpm test:telegram",
     "test:mobpers": "node sidecar/test-mobile-persistance.mjs",
     "test:routage": "node sidecar/test-routage-reponse.mjs"

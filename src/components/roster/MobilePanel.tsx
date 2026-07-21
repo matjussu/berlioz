@@ -19,6 +19,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 
+// Interface d'ecoute, decision d'exposition de Matteo (21/07) : reseau local.
+// Sous WSL2 le poste n'a aucune interface du reseau local cote Linux ; on
+// ecoute donc sur toutes les interfaces de la machine virtuelle, et c'est une
+// redirection Windows qui expose le service au WiFi. Valeur ici plutot que
+// codee dans le moteur : le moteur garde son defaut loopback, et l'ouverture
+// reste un choix ECRIT par l'appelant.
+const HOTE_ECOUTE = "0.0.0.0";
+
 interface Appareil {
   id: string;
   nom: string;
@@ -38,6 +46,7 @@ interface EtatEcoute {
   ecoute: boolean;
   host: string | null;
   port: number | null;
+  host_effectif?: string | null;
   port_effectif?: number | null;
 }
 
@@ -55,6 +64,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
   const [ecoute, setEcoute] = useState<EtatEcoute | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const [occupeEcoute, setOccupeEcoute] = useState(false);
   // Sert uniquement a re-rendre le compte a rebours chaque seconde.
   const [, tic] = useState(0);
 
@@ -93,6 +103,28 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
     };
   }, [appairage, relire]);
 
+  // Allumer / eteindre l'ecoute. L'hote n'est PAS code en dur : il vient du
+  // choix d'exposition. Sous WSL le poste n'a aucune interface du reseau
+  // local, donc on ecoute sur l'interface de la machine virtuelle et c'est
+  // une redirection Windows qui rend le service joignable - d'ou l'etiquetage
+  // separe des deux adresses a l'affichage.
+  const basculerEcoute = async () => {
+    setOccupeEcoute(true);
+    try {
+      if (ecoute?.ecoute) {
+        await agentHost.request("mobile.stop");
+      } else {
+        await agentHost.request("mobile.start", { host: HOTE_ECOUTE });
+      }
+      // On ne suppose pas le resultat : on RELIT l'etat mesure.
+      await relire();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupeEcoute(false);
+    }
+  };
+
   const ouvrir = async () => {
     setOccupe(true);
     try {
@@ -128,13 +160,50 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
               appaire ne sert a rien : le dire evite une recette qui echoue
               sans raison visible. */}
           <div>
-            <div className="mb-1.5 text-[13px] font-semibold text-rk-strong">Écoute</div>
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <span className="text-[13px] font-semibold text-rk-strong">Écoute</span>
+              <button
+                type="button"
+                disabled={occupeEcoute || ecoute === null}
+                onClick={basculerEcoute}
+                className="rounded-lg border border-[#333] px-3 py-1 text-[12px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+              >
+                {occupeEcoute ? "…" : ecoute?.ecoute ? "Arrêter" : "Allumer"}
+              </button>
+            </div>
             {ecoute === null ? (
               <div className="text-[12.5px] text-rk-ghost">Lecture de l'état…</div>
             ) : ecoute.ecoute ? (
-              <div className="font-mono text-[12.5px] text-rk-bright">
-                {ecoute.host}:{ecoute.port_effectif ?? ecoute.port}
-              </div>
+              <>
+                {/* LIGNE 1 - la verite d'ecoute : ce que le serveur ecoute
+                    REELLEMENT, port pris de l'adresse du socket. */}
+                <div className="font-mono text-[12.5px] text-rk-bright">
+                  {ecoute.host_effectif ?? ecoute.host}:
+                  {ecoute.port_effectif ?? ecoute.port}
+                </div>
+                <div className="text-[11px] text-rk-ghost">
+                  adresse réellement en écoute, mesurée sur le serveur
+                </div>
+                {/* LIGNE 2 - distincte et etiquetee : l'adresse que le
+                    telephone doit saisir peut differer de celle-ci, et elle ne
+                    depend PAS de Roster. Sous WSL, le poste n'a aucune
+                    interface du reseau local : ce qui rend le service
+                    joignable est une redirection cote Windows, exterieure a
+                    l'application. Les melanger sur une seule ligne
+                    presenterait une supposition comme une mesure. */}
+                {(ecoute.host_effectif ?? ecoute.host) !== "127.0.0.1" && (
+                  <div className="mt-2 rounded-[8px] border border-[#232323] bg-[#131313] px-3 py-2">
+                    <div className="text-[11px] text-rk-ghost">
+                      à saisir sur le téléphone - dépend d'une redirection
+                      externe à Roster (WSL)
+                    </div>
+                    <div className="font-mono text-[12.5px] text-rk-mid">
+                      http://&lt;adresse du poste sur le WiFi&gt;:
+                      {ecoute.port_effectif ?? ecoute.port}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <div className="text-[12.5px] text-rk-dim">
                 Aucune écoute active : un téléphone ne peut pas encore joindre ce poste.

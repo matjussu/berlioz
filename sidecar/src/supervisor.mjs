@@ -567,7 +567,16 @@ function ecrireConfMobile(conf) {
 function reprendreMobile() {
   const conf = lireConfMobile();
   if (!conf.active_par_l_utilisateur && !sabotaged("mobile-autostart-always")) return;
-  demarrerMobile({ port: conf.port, host: conf.host, persister: false });
+  // La reprise ne doit JAMAIS empecher le superviseur de demarrer : si le
+  // port est pris ou l'interface refusee, on le SIGNALE et on continue sans
+  // ecoute, plutot que de tomber. Un echec de reprise est un incident de
+  // confort, pas une raison de priver Matteo de son bureau.
+  demarrerMobile({ port: conf.port, host: conf.host, persister: false }).catch((e) =>
+    write({
+      event: "supervisor.log",
+      params: { level: "warn", message: `reprise de l'ecoute mobile impossible : ${e.message}` },
+    })
+  );
 }
 
 function demarrerMobile({ port, host, persister = true } = {}) {
@@ -587,11 +596,35 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
     sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
   });
-  serveurMobile.listen(p, hote);
-  ecouteMobile = { host: hote, port: p, since: new Date().toISOString() };
-  if (persister) ecrireConfMobile({ active_par_l_utilisateur: true, host: hote, port: p });
-  write({ event: "mobile.started", params: { ...ecouteMobile } });
-  return etatMobile();
+  // On ATTEND que le socket soit reellement lie avant de rendre l'etat.
+  // Sans cette attente, `address()` est encore nulle : on annoncerait une
+  // ecoute dont on ne connait pas l'adresse - et l'ecran retomberait sur ce
+  // qui a ete DEMANDE, donc afficherait le port 0 quand on demande un port
+  // ephemere. Une adresse qui n'ecoute pas est exactement ce qu'on s'interdit.
+  //
+  // L'attente sert aussi a l'ECHEC : un port deja pris ou une interface
+  // refusee levait un evenement d'erreur que personne n'ecoutait. Desormais
+  // l'appelant le recoit, et rien n'est persiste - sinon un demarrage
+  // impossible serait retente a chaque boot.
+  const serveur = serveurMobile;
+  return new Promise((resolve, reject) => {
+    const surErreur = (e) => {
+      serveur.removeListener("listening", surEcoute);
+      serveurMobile = null;
+      ecouteMobile = null;
+      reject(new Error(`ecoute mobile impossible sur ${hote}:${p} - ${e.message}`));
+    };
+    const surEcoute = () => {
+      serveur.removeListener("error", surErreur);
+      ecouteMobile = { host: hote, port: p, since: new Date().toISOString() };
+      if (persister) ecrireConfMobile({ active_par_l_utilisateur: true, host: hote, port: p });
+      write({ event: "mobile.started", params: etatMobile() });
+      resolve(etatMobile());
+    };
+    serveur.once("error", surErreur);
+    serveur.once("listening", surEcoute);
+    serveur.listen(p, hote);
+  });
 }
 
 function arreterMobile() {
@@ -613,6 +646,12 @@ function etatMobile() {
     ? {
         ecoute: true,
         ...ecouteMobile,
+        // MESURE, pas echo de la demande. `host`/`port` disent ce qui a ete
+        // DEMANDE ; `host_effectif`/`port_effectif` viennent de l'adresse
+        // reelle du socket. Si les deux divergent - un sabotage, un noyau qui
+        // ne respecte pas la demande - c'est la mesure qui doit s'afficher,
+        // sinon l'ecran annoncerait une adresse qui n'ecoute pas.
+        host_effectif: serveurMobile?.address()?.address ?? null,
         port_effectif: serveurMobile?.address()?.port ?? null,
         active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
       }

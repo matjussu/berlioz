@@ -182,6 +182,39 @@ test("mobile : rien n'ecoute au demarrage, et par defaut LOOPBACK seulement", as
   assert.equal(apres.ecoute, false, "l'arret ferme reellement l'ecoute");
 });
 
+// L'ecran de la vue mobile affiche une adresse. Elle doit venir du SOCKET,
+// pas de ce qu'on a demande : si les deux divergeaient, l'interface
+// annoncerait une adresse qui n'ecoute pas. On exerce ici le VRAI etatMobile
+// du superviseur - re-deriver l'adresse dans le test reviendrait a verifier
+// ma propre reimplementation plutot que le code qui tourne.
+test("mobile : l'adresse rendue vient du socket, pas de la demande", async () => {
+  const demarre = await rpc("mobile.start", { port: 0, host: "127.0.0.1" });
+  try {
+    assert.equal(demarre.host_effectif, "127.0.0.1", "l'hote effectif est mesure sur le socket");
+    assert.ok(demarre.port_effectif > 0, "le port effectif est celui reellement ouvert");
+
+    const etat = await rpc("mobile.status");
+    assert.equal(etat.host_effectif, "127.0.0.1");
+    assert.equal(
+      etat.port_effectif,
+      demarre.port_effectif,
+      "la relecture rend la meme adresse que le demarrage"
+    );
+
+    // Le port DEMANDE etait 0 (ephemere) : si l'ecran affichait la demande au
+    // lieu de la mesure, il annoncerait le port 0 - qui n'ecoute rien. C'est
+    // la preuve que les deux champs ne sont pas interchangeables.
+    assert.equal(etat.port, 0, "le port demande reste 0");
+    assert.notEqual(
+      etat.port_effectif,
+      etat.port,
+      "demande et mesure DIFFERENT ici : afficher la demande serait un mensonge"
+    );
+  } finally {
+    await rpc("mobile.stop");
+  }
+});
+
 test("agent.update ecrit la fiche reelle et refuse de renommer le slug", async () => {
   await rpc("agent.create", { slug: "editable", name: "Editable", description: "avant" });
 
