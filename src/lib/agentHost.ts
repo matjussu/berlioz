@@ -59,6 +59,7 @@ export interface ObservedState {
     skills_used: string[];
     mcp_servers: { name: string; status?: string; called?: boolean }[];
     mcp_called: string[];
+    slash_commands_names: { name: string; description: string | null }[];
     measured_at: string | null;
   };
   health: { repeated_tool: { tool: string; times: number; at: string } | null };

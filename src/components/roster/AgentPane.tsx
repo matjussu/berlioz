@@ -144,6 +144,8 @@ export function AgentPane({
                 : undefined
         }
         onSend={onSend}
+        commandes={observed?.tooling?.slash_commands_names ?? []}
+        mesureAbsente={!observed?.tooling?.slash_commands_names?.length}
       />
     </main>
   );

@@ -111,6 +111,25 @@ const RESULT = {
   );
 }
 
+// ---------- O9 noms des commandes disponibles ----------
+{
+  // Une palette de commandes doit lister ce que la SESSION expose reellement,
+  // jamais une liste ecrite en dur : sinon elle proposerait des commandes
+  // inexistantes, et l'utilisateur croirait a un bug de la commande.
+  const st = emptyState("dev");
+  let v = publicView(st);
+  check(v.tooling.slash_commands_names.length === 0, "O9: aucune commande connue avant session");
+
+  applyMessage(st, { ...INIT, slash_commands: ["clear", { name: "cost", description: "consommation" }] });
+  v = publicView(st);
+  const noms = v.tooling.slash_commands_names.map((c) => c.name);
+  check(noms.includes("clear") && noms.includes("cost"), "O9: les deux formes (chaine et objet) sont acceptees");
+  const cost = v.tooling.slash_commands_names.find((c) => c.name === "cost");
+  const clear = v.tooling.slash_commands_names.find((c) => c.name === "clear");
+  check(cost.description === "consommation", "O9: une description fournie est conservee");
+  check(clear.description === null, "O9: une description ABSENTE reste nulle (rien n'est invente)");
+}
+
 // ---------- O2 occupe vs en attente ----------
 {
   const st = emptyState("dev");

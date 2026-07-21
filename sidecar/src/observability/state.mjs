@@ -52,6 +52,7 @@ export function emptyState(slug) {
     skills_available: [],
     skills_used: {},
     slash_commands_available: 0,
+    slash_commands_names: [],
     // activite
     current_tool: null, // outil en cours, null si en attente
     subagents: [], // {id, name, started_at, finished_at}
@@ -97,6 +98,17 @@ export function applyMessage(st, msg) {
     st.model = msg.model ?? st.model;
     st.tools_available = msg.tools ?? [];
     st.slash_commands_available = (msg.slash_commands ?? []).length;
+    // NOMS des commandes, pas seulement leur nombre : sans eux, une palette
+    // de commandes ne pourrait afficher qu'une liste ECRITE EN DUR, donc
+    // potentiellement des commandes qui n'existent pas dans cette session.
+    // Le SDK peut les donner en chaines ou en objets : on accepte les deux
+    // et on ne fabrique aucune description absente.
+    st.slash_commands_names = (msg.slash_commands ?? [])
+      .map((c) => (typeof c === "string" ? { name: c, description: null } : {
+        name: c?.name ?? String(c),
+        description: c?.description ?? null,
+      }))
+      .filter((c) => c.name);
     st.skills_available = Array.isArray(msg.skills)
       ? msg.skills.map((s) => (typeof s === "string" ? s : s?.name)).filter(Boolean)
       : [];
@@ -283,6 +295,7 @@ export function publicView(st) {
       skills_available: st.skills_available.length,
       skills_used: Object.keys(st.skills_used),
       slash_commands_available: st.slash_commands_available,
+      slash_commands_names: st.slash_commands_names,
       source: "mesure",
     },
     usage: st.usage,

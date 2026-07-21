@@ -3,17 +3,22 @@
 // decision sur une metrique, c'est le reflet de l'etat de vie du process.
 
 import { useRef, useState } from "react";
+import { CommandPalette, type Commande } from "./CommandPalette";
 
 export function Composer({
   agentName,
   disabled,
   placeholder,
   onSend,
+  commandes = [],
+  mesureAbsente = false,
 }: {
   agentName: string;
   disabled: boolean;
   placeholder?: string;
   onSend: (text: string) => void;
+  commandes?: Commande[];
+  mesureAbsente?: boolean;
 }) {
   const [value, setValue] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -27,12 +32,31 @@ export function Composer({
   };
 
   const canSend = value.trim().length > 0 && !disabled;
+  // La palette s'ouvre des que la saisie commence par "/" et ne contient pas
+  // encore d'espace : au-dela, l'utilisateur ecrit un argument, pas une
+  // commande a choisir.
+  const paletteOuverte = !disabled && /^\/[^\s]*$/.test(value);
 
   return (
     <div className="flex-none bg-rk-bg px-12 pt-3.5 pb-5">
+      <div className="relative mx-auto max-w-[760px]">
+      {paletteOuverte && (
+        <CommandPalette
+          commandes={commandes}
+          saisie={value}
+          mesureAbsente={mesureAbsente}
+          onExecuter={(nom) => {
+            // La commande part comme un message : c'est le SDK qui
+            // l'interprete (verdict NATIF-API mesure le 20/07).
+            onSend(`/${nom}`);
+            setValue("");
+          }}
+          onFermer={() => setValue("")}
+        />
+      )}
       <div
         className={[
-          "mx-auto flex max-w-[760px] items-end gap-3 rounded-xl border px-[18px] py-3 transition-all duration-200",
+          "flex items-end gap-3 rounded-xl border px-[18px] py-3 transition-all duration-200",
           disabled
             ? "border-rk-chip bg-rk-field opacity-50"
             : "border-rk-line-soft bg-rk-raised focus-within:border-[#333]",
@@ -71,6 +95,7 @@ export function Composer({
         >
           ↑
         </button>
+      </div>
       </div>
     </div>
   );
