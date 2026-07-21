@@ -47,6 +47,7 @@ export const SABOTAGES = {
   "mobile-open-writes": "la vue mobile accepte les methodes d'ecriture",
   "meta-unguarded": "agentStatus jette quand l'agent.json d'un agent connu est illisible",
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
+  "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
 };
 
 /**

@@ -85,6 +85,16 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "MD",
+    guarantee: "le CLAUDE.md d'un agent est inatteignable hors du workspace",
+    // supervisor.test.mjs porte les tentatives de traversee. Sous sabotage,
+    // la validation du slug saute et les chemins proteges redeviennent
+    // atteignables en lecture ET en ecriture.
+    script: "supervisor.test.mjs",
+    sabotage: "claude-md-unguarded",
+    breaks: "le slug n'est plus valide : ../../../.claude redevient ouvrable",
+  },
+  {
     id: "D9",
     guarantee: "l'apercu d'asset ne lit que des assets du projet",
     script: "test-projet.mjs",

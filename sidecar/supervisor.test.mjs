@@ -105,6 +105,50 @@ test("agent.status agent sans dossier = erreur propre", async () => {
   await assert.rejects(rpc("agent.status", { agent: "fantome" }), /ENOENT|inconnu/);
 });
 
+test("agent.claude_md lit et ecrit le VRAI fichier de l'agent", async () => {
+  await rpc("agent.create", { slug: "perso", name: "Perso", description: "test" });
+  const f = path.join(WS, "agents", "perso", "CLAUDE.md");
+
+  const lu = await rpc("agent.claude_md", { agent: "perso" });
+  assert.equal(lu.exists, true);
+  assert.equal(lu.path, f);
+  assert.equal(lu.text, fs.readFileSync(f, "utf8"), "la lecture rend le contenu du fichier reel");
+
+  await rpc("agent.claude_md.write", { agent: "perso", text: "# Perso\n\nTu reponds en occitan.\n" });
+  assert.match(
+    fs.readFileSync(f, "utf8"),
+    /occitan/,
+    "l'ecriture modifie LE fichier de l'agent, pas une copie"
+  );
+});
+
+// GARDE DE CHEMIN. Le chemin n'est jamais fourni par l'appelant : la seule
+// surface d'attaque est le slug. Sans cette garde, une traversee atteindrait
+// nos setups de PRODUCTION en lecture comme en ecriture.
+test("agent.claude_md refuse toute traversee de chemin", async () => {
+  const traversees = [
+    "../../../.claude",
+    "../..",
+    "..",
+    "/home/matteo_linux/.claude",
+    "perso/../../..",
+    "./perso",
+    "PERSO",
+  ];
+  for (const mauvais of traversees) {
+    await assert.rejects(
+      rpc("agent.claude_md", { agent: mauvais }),
+      /slug invalide|hors du workspace|inconnu/,
+      `lecture refusee pour ${mauvais}`
+    );
+    await assert.rejects(
+      rpc("agent.claude_md.write", { agent: mauvais, text: "compromis" }),
+      /slug invalide|hors du workspace|inconnu/,
+      `ecriture refusee pour ${mauvais}`
+    );
+  }
+});
+
 test("agent.update ecrit la fiche reelle et refuse de renommer le slug", async () => {
   await rpc("agent.create", { slug: "editable", name: "Editable", description: "avant" });
 

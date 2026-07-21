@@ -50,6 +50,28 @@ n'ont PAS ete comptees comme acquises tant qu'elles ne l'etaient pas.
 
 ---
 
+## 2bis. Prise d'effet d'un CLAUDE.md modifie
+
+**Statut** : MESUREE le 21/07. **Cette ligne est resolue** et reste ici comme
+trace de methode - la question a ete mesuree AVANT que l'interface n'affiche
+quoi que ce soit sur le sujet.
+
+**Verdict** : le CLAUDE.md d'un agent est relu A LA SESSION SUIVANTE, jamais a
+chaud. Protocole : agent demarre, fait absent du fichier (reponse "AUCUN"),
+ecriture en vol d'un fait inedit, meme question dans la MEME session ->
+toujours "AUCUN" ; apres arret/relance -> fait connu.
+
+**Precaution de mesure qui la rend valide** : le fait interroge (un animal
+fetiche) n'existait NULLE PART avant l'ecriture. Interroger un fait deja
+mentionne aurait laisse l'agent le repeter de memoire de conversation, et on
+aurait conclu "relu a chaud" sur une reponse qui ne prouvait rien.
+
+**Consequence tenue** : `agent.claude_md.write` renvoie `effet:
+"prochain-demarrage"` et l'ecran l'affiche apres sauvegarde. Une ecriture dont
+l'effet est differe sans le dire serait un mensonge.
+
+---
+
 ## 3. Cas GATE instable dans la suite de falsification
 
 **Affirme** : rien. C'est l'inverse - un echec non explique.

@@ -414,6 +414,36 @@ function readAgentMetaTolerant(slug) {
   }
 }
 
+/**
+ * Chemin du CLAUDE.md d'un agent. LE CHEMIN N'EST JAMAIS FOURNI PAR
+ * L'APPELANT : il est construit ici depuis WORKSPACE/agents/<slug>. La seule
+ * surface d'attaque est donc le SLUG, et elle est fermee a deux tours :
+ *
+ *   1. validation stricte du slug (^[a-z0-9][a-z0-9-]*$) : ni `..`, ni `/`,
+ *      ni chemin absolu ne peuvent y survivre ;
+ *   2. defense en profondeur - le chemin RESOLU doit rester sous
+ *      WORKSPACE/agents. Si un jour la regexp est assouplie, cette seconde
+ *      barriere tient encore.
+ *
+ * Enjeu concret : sans elle, un slug de traversee atteindrait nos setups de
+ * production (~/.claude, ~/CLAUDE.md, ~/projets/.claude) en LECTURE comme en
+ * ECRITURE. Ce sont des chemins proteges du projet.
+ */
+function claudeMdPath(slug) {
+  // Le levier de falsification retire la validation du slug - et seulement
+  // elle : c'est ce qu'on veut prouver load-bearing.
+  if (!sabotaged("claude-md-unguarded") && !/^[a-z0-9][a-z0-9-]*$/.test(slug ?? "")) {
+    throw new Error(`slug invalide: ${slug}`);
+  }
+  const base = path.resolve(WORKSPACE, "agents");
+  const dir = path.resolve(base, slug ?? "");
+  if (!sabotaged("claude-md-unguarded") && dir !== base && !dir.startsWith(base + path.sep)) {
+    throw new Error("chemin hors du workspace refuse");
+  }
+  if (!fs.existsSync(dir)) throw new Error(`agent inconnu: ${slug}`);
+  return path.join(dir, "CLAUDE.md");
+}
+
 function agentStatus(slug) {
   const entry = registry.get(slug);
   // Agent INCONNU (ni au registre, ni de dossier) : on garde l'erreur franche,
@@ -905,6 +935,46 @@ const METHODS = {
     // L'interface apprend le changement par l'evenement, comme tout le reste.
     write({ event: "agent.status", params: agentStatus(agent) });
     return agentStatus(agent);
+  },
+  // Lecture / ecriture du CLAUDE.md REEL d'un agent (personnalite editable de
+  // l'ecran de configuration). C'est bien le fichier que l'agent charge, pas
+  // une copie d'interface.
+  "agent.claude_md": ({ agent }) => {
+    const f = claudeMdPath(agent);
+    return {
+      agent,
+      path: f,
+      // Un agent cree sans CLAUDE.md n'est pas une erreur : le fichier est
+      // simplement absent, et on le DIT au lieu de renvoyer du vide muet.
+      exists: fs.existsSync(f),
+      text: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "",
+    };
+  },
+  // PRISE D'EFFET : MESUREE le 21/07, pas supposee. Protocole : agent
+  // demarre, fait absent du fichier (reponse "AUCUN"), ecriture EN VOL d'un
+  // fait inedit, meme question dans la MEME session -> toujours "AUCUN" ;
+  // apres arret/relance -> le fait est connu. Le fait choisi n'existait nulle
+  // part avant l'ecriture, donc l'agent ne pouvait pas le repeter de memoire
+  // de conversation : la mesure n'est pas confondue.
+  //
+  // VERDICT : le CLAUDE.md est relu A LA SESSION SUIVANTE, jamais a chaud.
+  // `effet` le dit a l'interface, qui doit l'afficher apres sauvegarde. Une
+  // ecriture dont l'effet est differe sans le dire serait un mensonge de plus.
+  "agent.claude_md.write": ({ agent, text }) => {
+    if (typeof text !== "string") throw new Error("texte requis");
+    const f = claudeMdPath(agent);
+    fs.writeFileSync(f, text);
+    const entry = registry.get(agent);
+    const tourne = Boolean(entry) && entry.status !== "stopped";
+    return {
+      agent,
+      path: f,
+      bytes: Buffer.byteLength(text),
+      effet: "prochain-demarrage",
+      // Vrai seulement si l'agent tourne : sinon la prochaine session est
+      // aussi la premiere, et il n'y a rien a signaler a l'utilisateur.
+      redemarrage_requis: tourne,
+    };
   },
   "agent.start": ({ agent }) => startAgent(agent),
   "agent.stop": ({ agent }) => stopAgent(agent),
