@@ -423,6 +423,25 @@ l'ecran affichait un spinner eternel. Deux correctifs : fermeture du sidecar
 sur `beforeunload`/`pagehide`, et remontee du message reel du superviseur
 ("une instance tourne deja sur ce workspace, pid X") a la place du silence.
 
+**VERIFIE EN RECETTE NATIVE le 2026-07-21 au soir** - ces deux points se
+ferment sur MESURE, pas sur intention :
+
+- **(a) mesure.** Rechargement de page complet force (journal vite :
+  "page reload index.html"). Avant : superviseur pid 149873, verrou a son
+  nom. Apres : superviseur pid 156327, verrou REECRIT au nom du nouveau,
+  0,9 s plus tard, aucun orphelin. Le discriminant est le PID et non le
+  nombre : un succes et un echec donnent tous deux "1 superviseur vivant".
+- **(b) prouve en contention REELLE.** Un superviseur concurrent (pid 158033)
+  a ete lance a la main pour tenir le verrou, puis un rechargement force. Le
+  superviseur de l'application s'est heurte au verrou et l'ecran a affiche,
+  mot pour mot : "Le moteur n'a pas demarre / Une instance Roster tourne deja
+  sur ce workspace (pid 158033)." Le pid affiche est celui du VRAI detenteur,
+  donc la resolution lit l'annonce du moteur et ne recite pas une chaine.
+- **Le risque d'ordonnancement est leve, positivement.** On ignorait si la
+  derniere sortie du sidecar (l'annonce) serait livree AVANT l'evenement
+  `close` ; sinon on serait retombe sur la raison generique. La contention
+  reelle montre l'annonce livree a temps.
+
 **Ce qui n'est PAS couvert, et qu'il ne faut pas croire regle** :
 
 1. **Le correctif (a) est au mieux best-effort.** `beforeunload` et
@@ -436,7 +455,15 @@ sur `beforeunload`/`pagehide`, et remontee du message reel du superviseur
    accusant une instance qui n'a jamais existe - un faux positif qui bloque
    l'application entiere avec un message faux. Non observe, mais possible par
    construction.
-3. **La forme de fond n'est pas faite.** Un verrou pose par verrouillage
+3. **La liberation du verrou depend du MODE de mort, pas de la mort.** Mesure
+   du 21/07 : un `SIGTERM` sur le superviseur laisse le fichier de verrou en
+   place avec un pid mort ; seule la fermeture de l'entree standard emprunte
+   le chemin d'arret qui le relache (verifie dans les deux sens le meme soir).
+   Ce n'est pas bloquant - le demarrage suivant detecte le pid mort et reprend
+   le verrou - mais cela veut dire qu'un verrou traine apres tout arret brutal,
+   et c'est precisement la ou le point 2 (reutilisation de PID) devient
+   atteignable.
+4. **La forme de fond n'est pas faite.** Un verrou pose par verrouillage
    noyau (flock) se libere TOUT SEUL a la mort du process : il reglerait a la
    fois le cas 1 et le cas 2, et sans code de nettoyage a declencher. Un
    verrou qui se libere parce que le process meurt n'a pas besoin qu'on pense
