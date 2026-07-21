@@ -447,7 +447,36 @@ const PORT_MOBILE_DEFAUT = Number(process.env.ROSTER_MOBILE_PORT || 8792);
 let serveurMobile = null;
 let ecouteMobile = null;
 
-function demarrerMobile({ port, host } = {}) {
+// L'ACTIVATION EST UN CHOIX, ET LE CHOIX SE SOUVIENT.
+// Interrupteur ETEINT a l'installation. Une fois allume par un geste
+// conscient, il PERSISTE : la vue mobile repart avec Roster. Et l'inverse est
+// tout aussi important - un interrupteur eteint doit le rester apres un
+// redemarrage. Sans cette symetrie on aurait un etat qui ne survit pas a
+// l'evenement qui l'a produit, la version inverse du motif de la semaine.
+const MOBILE_CONF = () => path.join(WORKSPACE, "mobile.json");
+
+function lireConfMobile() {
+  try {
+    return JSON.parse(fs.readFileSync(MOBILE_CONF(), "utf8"));
+  } catch {
+    // Absent = jamais active. C'est l'etat d'une installation neuve.
+    return { active_par_l_utilisateur: false, host: null, port: null };
+  }
+}
+
+function ecrireConfMobile(conf) {
+  fs.mkdirSync(WORKSPACE, { recursive: true });
+  fs.writeFileSync(MOBILE_CONF(), JSON.stringify(conf, null, 2) + "\n");
+}
+
+/** Reprise au demarrage : UNIQUEMENT si l'utilisateur avait allume. */
+function reprendreMobile() {
+  const conf = lireConfMobile();
+  if (!conf.active_par_l_utilisateur && !sabotaged("mobile-autostart-always")) return;
+  demarrerMobile({ port: conf.port, host: conf.host, persister: false });
+}
+
+function demarrerMobile({ port, host, persister = true } = {}) {
   if (serveurMobile) return etatMobile();
   // LOOPBACK par defaut. Le sabotage ouvre a toutes les interfaces : c'est
   // exactement la propriete qu'on veut prouver load-bearing.
@@ -466,11 +495,17 @@ function demarrerMobile({ port, host } = {}) {
   });
   serveurMobile.listen(p, hote);
   ecouteMobile = { host: hote, port: p, since: new Date().toISOString() };
+  if (persister) ecrireConfMobile({ active_par_l_utilisateur: true, host: hote, port: p });
   write({ event: "mobile.started", params: { ...ecouteMobile } });
   return etatMobile();
 }
 
 function arreterMobile() {
+  // L'extinction se souvient AUSSI : on ecrit le flag meme si rien ne tournait,
+  // sinon un arret alors que le serveur est deja tombe laisserait le flag a
+  // "allume" et la vue reviendrait au prochain demarrage.
+  const conf = lireConfMobile();
+  ecrireConfMobile({ ...conf, active_par_l_utilisateur: false });
   if (!serveurMobile) return { ecoute: false };
   serveurMobile.close();
   serveurMobile = null;
@@ -481,8 +516,18 @@ function arreterMobile() {
 
 function etatMobile() {
   return ecouteMobile
-    ? { ecoute: true, ...ecouteMobile, port_effectif: serveurMobile?.address()?.port ?? null }
-    : { ecoute: false, host: null, port: null };
+    ? {
+        ecoute: true,
+        ...ecouteMobile,
+        port_effectif: serveurMobile?.address()?.port ?? null,
+        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+      }
+    : {
+        ecoute: false,
+        host: null,
+        port: null,
+        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+      };
 }
 
 function agentStatus(slug) {
@@ -1318,6 +1363,8 @@ if (restored.restored || restored.expired_at_boot) {
   write({ event: "approval.timers-restored", params: restored });
 }
 announceSabotage(write);
+// Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
+reprendreMobile();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 
 readJsonLines(

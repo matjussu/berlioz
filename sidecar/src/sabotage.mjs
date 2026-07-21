@@ -49,6 +49,7 @@ export const SABOTAGES = {
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
   "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
   "mobile-listen-anywhere": "la vue mobile ecoute sur toutes les interfaces par defaut",
+  "mobile-autostart-always": "la vue mobile redemarre meme quand l'interrupteur est eteint",
 };
 
 /**

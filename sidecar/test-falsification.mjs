@@ -85,6 +85,13 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "MOBILE-OFF",
+    guarantee: "un interrupteur eteint ne fait rien ecouter, meme apres redemarrage",
+    script: "test-mobile-persistance.mjs",
+    sabotage: "mobile-autostart-always",
+    breaks: "la vue mobile repart malgre l'interrupteur eteint",
+  },
+  {
     id: "MOBILE-EXPO",
     guarantee: "la vue mobile n'ecoute que sur la boucle locale par defaut",
     script: "supervisor.test.mjs",
