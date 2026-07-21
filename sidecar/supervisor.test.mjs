@@ -155,6 +155,33 @@ test("agent.claude_md refuse toute traversee de chemin", async () => {
   }
 });
 
+// EXPOSITION RESEAU. Faire ecouter un port est une decision, pas un defaut.
+// La propriete protegee : sans hote explicite, seule la machine peut joindre
+// la vue mobile. Le levier `mobile-listen-anywhere` la casse (0.0.0.0), et ce
+// test doit alors ROUGIR - sinon le garde-fou ne prouvait rien.
+test("mobile : rien n'ecoute au demarrage, et par defaut LOOPBACK seulement", async () => {
+  const avant = await rpc("mobile.status");
+  assert.equal(avant.ecoute, false, "aucune ecoute au boot du superviseur");
+
+  // port 0 = port ephemere attribue par l'OS : le test ne peut pas entrer en
+  // collision avec le dev-bridge (8790), la sentinelle (8791) ou un autre run.
+  const demarre = await rpc("mobile.start", { port: 0 });
+  assert.equal(demarre.ecoute, true);
+  assert.equal(
+    demarre.host,
+    "127.0.0.1",
+    "sans hote explicite, l'ecoute reste sur la boucle locale"
+  );
+
+  const pendant = await rpc("mobile.status");
+  assert.equal(pendant.ecoute, true);
+  assert.equal(pendant.host, "127.0.0.1");
+  assert.ok(pendant.port_effectif > 0, "le port reellement ouvert est visible");
+
+  const apres = await rpc("mobile.stop");
+  assert.equal(apres.ecoute, false, "l'arret ferme reellement l'ecoute");
+});
+
 test("agent.update ecrit la fiche reelle et refuse de renommer le slug", async () => {
   await rpc("agent.create", { slug: "editable", name: "Editable", description: "avant" });
 

@@ -85,6 +85,13 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "MOBILE-EXPO",
+    guarantee: "la vue mobile n'ecoute que sur la boucle locale par defaut",
+    script: "supervisor.test.mjs",
+    sabotage: "mobile-listen-anywhere",
+    breaks: "l'ecoute par defaut passe a 0.0.0.0 : exposee au reseau sans choix",
+  },
+  {
     id: "MD",
     guarantee: "le CLAUDE.md d'un agent est inatteignable hors du workspace",
     // supervisor.test.mjs porte les tentatives de traversee. Sous sabotage,

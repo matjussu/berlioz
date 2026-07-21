@@ -24,6 +24,7 @@ import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
+import { creerServeurMobile } from "./mobile/server.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 
@@ -439,6 +440,49 @@ function claudeMdPath(slug) {
   }
   if (!fs.existsSync(dir)) throw new Error(`agent inconnu: ${slug}`);
   return path.join(dir, "CLAUDE.md");
+}
+
+// ---------- vue mobile ----------
+const PORT_MOBILE_DEFAUT = Number(process.env.ROSTER_MOBILE_PORT || 8792);
+let serveurMobile = null;
+let ecouteMobile = null;
+
+function demarrerMobile({ port, host } = {}) {
+  if (serveurMobile) return etatMobile();
+  // LOOPBACK par defaut. Le sabotage ouvre a toutes les interfaces : c'est
+  // exactement la propriete qu'on veut prouver load-bearing.
+  const hote = host ?? (sabotaged("mobile-listen-anywhere") ? "0.0.0.0" : "127.0.0.1");
+  const p = Number(port ?? PORT_MOBILE_DEFAUT);
+  serveurMobile = creerServeurMobile({
+    workspaceDir: WORKSPACE,
+    listerProjets: () => listProjects(WORKSPACE),
+    digest: (slug) => buildDigest(WORKSPACE, slug, { withGit: true }),
+    etatAgents: () =>
+      fs.existsSync(path.join(WORKSPACE, "agents"))
+        ? fs.readdirSync(path.join(WORKSPACE, "agents")).map(agentStatus)
+        : [],
+    apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
+    sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
+  });
+  serveurMobile.listen(p, hote);
+  ecouteMobile = { host: hote, port: p, since: new Date().toISOString() };
+  write({ event: "mobile.started", params: { ...ecouteMobile } });
+  return etatMobile();
+}
+
+function arreterMobile() {
+  if (!serveurMobile) return { ecoute: false };
+  serveurMobile.close();
+  serveurMobile = null;
+  ecouteMobile = null;
+  write({ event: "mobile.stopped", params: {} });
+  return { ecoute: false };
+}
+
+function etatMobile() {
+  return ecouteMobile
+    ? { ecoute: true, ...ecouteMobile, port_effectif: serveurMobile?.address()?.port ?? null }
+    : { ecoute: false, host: null, port: null };
 }
 
 function agentStatus(slug) {
@@ -942,6 +986,17 @@ const METHODS = {
   // Lecture / ecriture du CLAUDE.md REEL d'un agent (personnalite editable de
   // l'ecran de configuration). C'est bien le fichier que l'agent charge, pas
   // une copie d'interface.
+  // ---------- vue mobile : ECOUTE EXPLICITE ----------
+  // Faire ecouter un port sur le reseau local est une decision d'exposition,
+  // pas un detail de cablage. Trois garde-fous, tous par DEFAUT :
+  //   - demarrage MANUEL : rien n'ecoute au boot du superviseur ;
+  //   - LOOPBACK seul : sans hote explicite, seule la machine peut joindre.
+  //     Ouvrir au reseau local est un choix que l'appelant doit ecrire ;
+  //   - port dedie 8792 (8790 = dev-bridge, 8791 = sentinelle).
+  // La securite d'exposition ne doit jamais dependre d'un defaut permissif.
+  "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
+  "mobile.stop": () => arreterMobile(),
+  "mobile.status": () => etatMobile(),
   "agent.claude_md": ({ agent }) => {
     const f = claudeMdPath(agent);
     return {
