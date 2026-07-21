@@ -197,10 +197,83 @@ function obsState(slug) {
 const connectors = new Map();
 const tokenLocks = new Map(); // token_hash -> slug connecteur
 
+/**
+ * ROUTAGE DE LA REPONSE CONVERSATIONNELLE.
+ *
+ * Un agent qui repond a un message de canal publie un `channel-out` avec un
+ * `reply_to` pointant le `channel-in` d'origine, mais son payload ne porte pas
+ * forcement le `chat_id` : c'est une donnee de ROUTAGE, et la confier a
+ * l'obeissance du modele est fragile - constate en test e2e reel le 21/07,
+ * "chat_id is empty", la reponse ne repartait jamais.
+ *
+ * On la resout donc STRUCTURELLEMENT : le `channel-in` d'origine est dans
+ * l'inbox PERSISTE de l'agent, on y relit le chat_id. Ca survit a un
+ * redemarrage du superviseur, contrairement a une table en memoire.
+ *
+ * DEUX REGLES DURES :
+ *  - on ne DEVINE jamais. Sans reply_to resolvable, pas d'envoi : un routage
+ *    devine enverrait potentiellement la reponse a la MAUVAISE personne, ce
+ *    qui est bien pire qu'un echec.
+ *  - en particulier, jamais de repli sur "la derniere conversation vue" : un
+ *    agent peut suivre plusieurs conversations sur le meme canal.
+ */
+function resoudreDestination(slug, envelope) {
+  const payload = envelope.payload ?? {};
+  if (payload.chat_id) return { ok: true, payload };
+  // Levier de falsification : on laisse passer sans resoudre. Le connecteur
+  // recoit alors un chat_id vide - exactement le defaut du 21/07.
+  if (sabotaged("routage-sans-resolution")) return { ok: true, payload };
+
+  const origine = envelope.reply_to
+    ? bus.trouverRecue(envelope.from, envelope.reply_to)
+    : null;
+  if (!origine || origine.type !== "channel-in" || !origine.payload?.chat_id) {
+    return {
+      ok: false,
+      raison: envelope.reply_to
+        ? `reply_to ${envelope.reply_to} introuvable ou sans chat_id : destination inconnue`
+        : "channel-out sans chat_id ni reply_to : destination inconnue",
+    };
+  }
+  return {
+    ok: true,
+    payload: {
+      ...payload,
+      chat_id: origine.payload.chat_id,
+      channel: payload.channel ?? origine.payload.channel,
+      conversation_id: payload.conversation_id ?? origine.payload.conversation_id,
+      // repondre DANS le fil du message d'origine quand le canal le permet
+      reply_to_message_id: payload.reply_to_message_id ?? origine.payload.message_id,
+    },
+  };
+}
+
 function deliverToConnector(slug, envelope) {
   const conn = connectors.get(slug);
   if (!conn) return; // reste en inbox, redelivre au restart du connecteur
-  conn.deliverOut(envelope).catch((e) =>
+
+  let aEnvoyer = envelope;
+  if (envelope.type === "channel-out") {
+    const r = resoudreDestination(slug, envelope);
+    if (!r.ok) {
+      // ECHEC NOMME plutot que message perdu : on dit ou et pourquoi, on
+      // n'envoie rien vers le vide et on n'invente aucune destination.
+      write({
+        event: "channel.error",
+        params: {
+          connector: slug,
+          stage: "routage",
+          envelope_id: envelope.id,
+          from: envelope.from,
+          message: r.raison,
+        },
+      });
+      return;
+    }
+    aEnvoyer = { ...envelope, payload: r.payload };
+  }
+
+  conn.deliverOut(aEnvoyer).catch((e) =>
     write({
       event: "channel.error",
       params: { connector: slug, stage: "outbound", message: String(e?.message || e) },

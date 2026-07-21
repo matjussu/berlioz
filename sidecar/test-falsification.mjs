@@ -85,6 +85,13 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "ROUTAGE",
+    guarantee: "la reponse d'un agent repart vers la BONNE conversation",
+    script: "test-routage-reponse.mjs",
+    sabotage: "routage-sans-resolution",
+    breaks: "le chat_id n'est plus resolu : la reponse part vers le vide",
+  },
+  {
     id: "MOBILE-OFF",
     guarantee: "un interrupteur eteint ne fait rien ecouter, meme apres redemarrage",
     script: "test-mobile-persistance.mjs",

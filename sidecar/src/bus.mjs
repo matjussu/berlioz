@@ -225,6 +225,31 @@ export class Bus {
     return out;
   }
 
+  /**
+   * Retrouve une enveloppe DEJA RECUE par un participant, par son id.
+   *
+   * Lit l'inbox PERSISTE, pas un cache memoire : c'est ce qui permet de
+   * resoudre un routage apres un redemarrage du superviseur. Une
+   * correspondance qui ne vivrait qu'en memoire disparaitrait au restart et
+   * casserait le retour en silence - un etat de routage qui ne survit pas a
+   * l'evenement qui l'a cree.
+   *
+   * L'ack ne l'efface pas : un message acke reste dans l'inbox, seul le
+   * curseur avance. Une reponse tardive reste donc resolvable.
+   */
+  trouverRecue(slug, id) {
+    if (!id) return null;
+    const inbox = path.join(this.busDir(slug), "inbox.jsonl");
+    if (!fs.existsSync(inbox)) return null;
+    for (const raw of fs.readFileSync(inbox, "utf8").split("\n")) {
+      const line = raw.trim();
+      if (!line) continue;
+      const env = JSON.parse(line);
+      if (env.id === id) return env;
+    }
+    return null;
+  }
+
   /** Redelivre les messages inbox non ackes. Retourne le nombre livre. */
   deliverPending(slug) {
     const inbox = path.join(this.busDir(slug), "inbox.jsonl");
