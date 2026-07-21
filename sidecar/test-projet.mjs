@@ -304,6 +304,66 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(fs.existsSync(df), "D4: cache recree");
 }
 
+// ---------- D9 apercu d'asset : vignette reelle, lecture bornee et gardee ----------
+{
+  // un asset texte et un asset image, attaches pour de vrai
+  const md = path.join(REPO, "changelog-0.4.2.md");
+  fs.writeFileSync(md, "## 0.4.2\n- fix : file legacy retiree\n- feat : contexte 1 M\n");
+  await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: md,
+    agent: "nora",
+    kind: "md",
+    label: "changelog-0.4.2.md",
+  });
+
+  // PNG minimal valide (1x1), ecrit en binaire
+  const png = path.join(REPO, "vignette.png");
+  fs.writeFileSync(
+    png,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64"
+    )
+  );
+  await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: png,
+    agent: "nora",
+    kind: "png",
+    label: "vignette.png",
+  });
+
+  const assets = await s.rpc("project.assets", { slug: "roster" });
+  const mdEntry = assets.find((a) => a.label === "changelog-0.4.2.md");
+  const pngEntry = assets.find((a) => a.label === "vignette.png");
+
+  const pText = await s.rpc("project.asset.preview", { slug: "roster", path: mdEntry.path });
+  check(pText.mode === "text" && pText.text.includes("0.4.2"), "D9: apercu texte = contenu REEL du fichier");
+
+  const pImg = await s.rpc("project.asset.preview", { slug: "roster", path: pngEntry.path });
+  check(
+    pImg.mode === "image" && pImg.data_url.startsWith("data:image/png;base64,"),
+    "D9: apercu image = octets REELS en data URL"
+  );
+
+  // GARDE : un fichier qui n'est pas un asset de ce projet est REFUSE, meme
+  // lisible et meme banal. C'est la propriete que le sabotage doit casser.
+  const horsProjet = path.join(REPO, "a.txt"); // existe, mais jamais attache
+  let refuse = false;
+  try {
+    await s.rpc("project.asset.preview", { slug: "roster", path: horsProjet });
+  } catch {
+    refuse = true;
+  }
+  check(refuse, "D9: apercu REFUSE pour un chemin qui n'est pas un asset du projet");
+
+  // Un asset dont le fichier a disparu se dit introuvable, il n'invente rien.
+  fs.rmSync(pngEntry.path);
+  const pGone = await s.rpc("project.asset.preview", { slug: "roster", path: pngEntry.path });
+  check(pGone.mode === "none" && pGone.missing === true, "D9: fichier disparu = introuvable, pas de vignette inventee");
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });

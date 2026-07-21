@@ -23,6 +23,7 @@ import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets } from "./projects/assets.mjs";
+import { previewAsset } from "./projects/preview.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 
@@ -952,6 +953,10 @@ const METHODS = {
     return r;
   },
   "project.assets": ({ slug }) => listAssets(WORKSPACE, slug),
+  // Apercu d'un asset pour la vignette du tableau de bord. Liste blanche par
+  // chemin exact : seul un asset reellement attache a CE projet est lisible.
+  "project.asset.preview": ({ slug, path: assetPath }) =>
+    previewAsset(WORKSPACE, slug, assetPath),
   "project.decision": ({ slug, title, rationale, by }) => {
     const entry = {
       id: `${Date.now()}`,

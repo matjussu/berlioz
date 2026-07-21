@@ -134,21 +134,36 @@ export function gitActivity(repoPath) {
   try {
     const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
     const status = git(["status", "--porcelain"]);
+    // %ar reste pour la lisibilite en console, mais il est ANGLAIS et
+    // approximatif. On ajoute %aI (ISO) pour que l'interface puisse dater en
+    // francais sans re-deviner : la date affichee vient d'un horodatage, pas
+    // d'une chaine traduite a la main.
     const commits = git([
       "log",
       "-10",
-      "--pretty=format:%h|%an|%ar|%s",
+      "--pretty=format:%h|%an|%ar|%aI|%s",
     ])
       .split("\n")
       .filter(Boolean)
       .map((l) => {
-        const [sha, author, when, ...rest] = l.split("|");
-        return { sha, author, when, subject: rest.join("|") };
+        const [sha, author, when, at, ...rest] = l.split("|");
+        return { sha, author, when, at, subject: rest.join("|") };
       });
+    // URL du remote : lecture LOCALE de la config git, aucun appel reseau et
+    // aucun token. Sert a proposer le lien du depot. Un depot sans remote
+    // renvoie null - l'UI n'affiche alors pas de lien plutot qu'un lien mort.
+    let remote = null;
+    try {
+      remote = git(["remote", "get-url", "origin"]) || null;
+    } catch {
+      remote = null;
+    }
+
     return {
       path: repoPath,
       available: true,
       branch,
+      remote,
       clean: status.length === 0,
       dirty_files: status ? status.split("\n").length : 0,
       commits,

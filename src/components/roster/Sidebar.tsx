@@ -13,7 +13,10 @@ interface SidebarProps {
   approvals: Record<string, number>;
   channels: Record<string, ChannelView>;
   projects: { slug: string; name: string }[];
+  selectedProject: string | null;
+  projectBlockers: Record<string, number>;
   onSelect: (slug: string) => void;
+  onSelectProject: (slug: string) => void;
 }
 
 function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
@@ -121,7 +124,10 @@ export function Sidebar({
   approvals,
   channels,
   projects,
+  selectedProject,
+  projectBlockers,
   onSelect,
+  onSelectProject,
 }: SidebarProps) {
   return (
     <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
@@ -162,15 +168,44 @@ export function Sidebar({
       {projects.length > 0 && (
         <div className="flex flex-col gap-0.5 px-2.5 pt-6">
           <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">PROJETS</div>
-          {projects.map((p) => (
-            <div
-              key={p.slug}
-              className="flex items-center gap-2.5 rounded-lg px-2 py-[7px] transition-colors hover:bg-white/[0.03]"
-            >
-              <span className="size-2 flex-none rounded-[2px] border border-rk-mute" />
-              <span className="truncate text-[12.5px] text-rk-dim">{p.name}</span>
-            </div>
-          ))}
+          {projects.map((p) => {
+            const active = p.slug === selectedProject;
+            const blockers = projectBlockers[p.slug] ?? 0;
+            return (
+              <button
+                type="button"
+                key={p.slug}
+                onClick={() => onSelectProject(p.slug)}
+                className={[
+                  "relative flex w-full items-center gap-2.5 rounded-lg px-2 py-[7px] text-left transition-colors duration-150",
+                  active ? "bg-rk-sel" : "hover:bg-white/[0.03]",
+                ].join(" ")}
+              >
+                {active && (
+                  <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-rk-ghost" />
+                )}
+                <span
+                  className={[
+                    "size-2 flex-none rounded-[2px] border",
+                    active ? "border-rk-dim" : "border-rk-mute",
+                  ].join(" ")}
+                />
+                <span
+                  className={[
+                    "flex-1 truncate text-[12.5px]",
+                    active ? "font-semibold text-rk-bright" : "text-rk-dim",
+                  ].join(" ")}
+                >
+                  {p.name}
+                </span>
+                {blockers > 0 && (
+                  <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+                    {blockers}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 

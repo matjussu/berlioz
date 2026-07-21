@@ -85,6 +85,13 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "D9",
+    guarantee: "l'apercu d'asset ne lit que des assets du projet",
+    script: "test-projet.mjs",
+    sabotage: "asset-preview-unguarded",
+    breaks: "la liste blanche est ignoree : un fichier quelconque devient lisible",
+  },
+  {
     id: "META",
     guarantee: "un agent.json illisible ne fait pas jeter l'arret",
     // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.

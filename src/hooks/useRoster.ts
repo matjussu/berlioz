@@ -6,13 +6,15 @@
 // oublie l'observabilite : un statut "pret" ou un contexte fige qui survit a
 // la mort du moteur est exactement le bug qu'on a eu aujourd'hui.
 
-import { useEffect, useReducer, type Dispatch } from "react";
+import { useEffect, useReducer, useRef, type Dispatch } from "react";
 import {
   agentHost,
   type AgentStatus,
   type ChannelStatus,
   type HostEvent,
   type ObservedState,
+  type ProjectDigest,
+  type Unclassified,
 } from "@/lib/agentHost";
 
 export interface ChatMessage {
@@ -50,6 +52,12 @@ export interface RosterState {
   messages: Record<string, ChatMessage[]>;
   projects: Project[];
   fatal: string | null;
+  // Vue projet : quand selectedProject est non nul, le panneau affiche le
+  // tableau de bord au lieu de la conversation. digest === null signifie
+  // "pas encore charge", jamais "vide" - la nuance est visible a l'ecran.
+  selectedProject: string | null;
+  digest: ProjectDigest | null;
+  unclassified: Unclassified | null;
 }
 
 const initial: RosterState = {
@@ -65,6 +73,9 @@ const initial: RosterState = {
   messages: {},
   projects: [],
   fatal: null,
+  selectedProject: null,
+  digest: null,
+  unclassified: null,
 };
 
 type Action =
@@ -78,6 +89,8 @@ type Action =
       channels: ChannelStatus[];
     }
   | { type: "select"; slug: string }
+  | { type: "select-project"; slug: string }
+  | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
   | { type: "user-msg"; slug: string; text: string }
   | { type: "clear-fatal" };
 
@@ -94,8 +107,18 @@ function upsertAgent(state: RosterState, s: AgentStatus): RosterState {
 function reducer(state: RosterState, action: Action): RosterState {
   switch (action.type) {
     case "select":
-      // Selectionner efface l'alerte fatale liee a l'agent precedent.
-      return { ...state, selected: action.slug };
+      // Selectionner un agent quitte la vue projet.
+      return { ...state, selected: action.slug, selectedProject: null };
+
+    case "select-project":
+      // digest remis a null : "en cours de chargement", pas "vide".
+      return { ...state, selectedProject: action.slug, digest: null, unclassified: null };
+
+    case "digest":
+      // Reponse tardive d'un projet qu'on a quitte : on l'ignore, sinon on
+      // afficherait le tableau d'un projet sous le titre d'un autre.
+      if (state.selectedProject !== action.slug) return state;
+      return { ...state, digest: action.digest, unclassified: action.unclassified };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -309,17 +332,46 @@ function reducer(state: RosterState, action: Action): RosterState {
 export interface RosterApi {
   state: RosterState;
   select: (slug: string) => void;
+  selectProject: (slug: string) => void;
+  refreshProject: (slug: string) => void;
+  decideApproval: (approvalId: string, decision: "approved" | "denied") => void;
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
   stop: (slug: string) => void;
 }
 
+async function loadDigest(dispatch: Dispatch<Action>, slug: string) {
+  const [digest, unclassified] = await Promise.all([
+    agentHost
+      .request<ProjectDigest>("project.digest", { slug, refresh: true })
+      .catch(() => null),
+    agentHost.request<Unclassified>("project.unclassified").catch(() => null),
+  ]);
+  dispatch({ type: "digest", slug, digest, unclassified });
+}
+
 export function useRoster(): RosterApi {
   const [state, dispatch] = useReducer(reducer, initial);
+  // Projet courant lu par les gestionnaires d'evenements sans les recreer.
+  const currentProject = useRef<string | null>(null);
+  currentProject.current = state.selectedProject;
 
   useEffect(() => {
     const off = agentHost.onEvent((ev) => {
       dispatch({ type: "event", ev });
+      // Le tableau de bord se rafraichit sur des EVENEMENTS reels du moteur,
+      // il ne sonde pas en boucle : un chiffre affiche correspond donc a un
+      // fait qui vient de se produire.
+      const p = currentProject.current;
+      if (
+        p &&
+        (ev.event === "project.changed" ||
+          ev.event === "approval.requested" ||
+          ev.event === "approval.decided" ||
+          ev.event === "approval.expired")
+      ) {
+        void loadDigest(dispatch, p);
+      }
       if (ev.event === "supervisor.ready") {
         // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
         // le reste : un moteur sans projets doit tout de meme afficher ses
@@ -336,6 +388,30 @@ export function useRoster(): RosterApi {
   return {
     state,
     select: (slug) => dispatch({ type: "select", slug }),
+    selectProject: (slug) => {
+      dispatch({ type: "select-project", slug });
+      void loadDigest(dispatch, slug);
+    },
+    refreshProject: (slug) => void loadDigest(dispatch, slug),
+    decideApproval: (approvalId, decision) => {
+      agentHost
+        .request("approval.decide", {
+          approval_id: approvalId,
+          decision,
+          by: "ui",
+          scope: "once",
+        })
+        .then(() => {
+          const p = currentProject.current;
+          if (p) void loadDigest(dispatch, p);
+        })
+        .catch((e) =>
+          dispatch({
+            type: "event",
+            ev: { event: "agent.error", params: { agent: "", message: String(e?.message ?? e) } },
+          }),
+        );
+    },
     send: (slug, text) => {
       dispatch({ type: "user-msg", slug, text });
       agentHost.request("chat.send", { agent: slug, text }).catch((e) =>

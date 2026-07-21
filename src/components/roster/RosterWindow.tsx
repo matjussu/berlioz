@@ -1,11 +1,13 @@
-// Fenetre Roster : assemble la sidebar et le panneau d'agent au-dessus de la
-// couche d'etat truthful (useRoster). L'ecran entier decoule de l'etat reel du
-// moteur ; il n'y a aucun mode d'affichage force ici.
+// Fenetre Roster : assemble la sidebar et le panneau de droite au-dessus de la
+// couche d'etat truthful (useRoster). Le panneau montre soit la conversation
+// d'un agent, soit le tableau de bord d'un projet, selon la selection. Aucun
+// mode d'affichage n'est force ici : tout decoule de l'etat reel du moteur.
 
 import { agentHost } from "@/lib/agentHost";
 import { useRoster, type ChannelView } from "@/hooks/useRoster";
 import { Sidebar } from "./Sidebar";
 import { AgentPane } from "./AgentPane";
+import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { ConnectingState } from "./states";
 
 function channelForAgent(
@@ -16,21 +18,43 @@ function channelForAgent(
 }
 
 export function RosterWindow() {
-  const { state, select, send, start } = useRoster();
+  const { state, select, selectProject, send, start, decideApproval } = useRoster();
   const agent = state.selected ? state.agents[state.selected] : null;
+
+  // Pastille de blocages par projet : connue pour le projet ouvert (son digest
+  // est charge). Les autres n'affichent rien plutot qu'un zero qui affirmerait
+  // "aucun blocage" sans l'avoir mesure.
+  const projectBlockers: Record<string, number> =
+    state.selectedProject && state.digest
+      ? { [state.selectedProject]: state.digest.counts.blockers }
+      : {};
 
   return (
     <div className="flex h-screen overflow-hidden bg-rk-bg text-rk-text">
       <Sidebar
         order={state.order}
         agents={state.agents}
-        selected={state.selected}
+        selected={state.selectedProject ? null : state.selected}
         approvals={state.approvals}
         channels={state.channels}
         projects={state.projects}
+        selectedProject={state.selectedProject}
+        projectBlockers={projectBlockers}
         onSelect={select}
+        onSelectProject={selectProject}
       />
-      {agent ? (
+
+      {state.selectedProject ? (
+        <ProjectDashboard
+          key={state.selectedProject}
+          slug={state.selectedProject}
+          digest={state.digest}
+          unclassified={state.unclassified}
+          agents={state.agents}
+          onDecide={decideApproval}
+          onOpenAgent={select}
+        />
+      ) : agent ? (
         <AgentPane
           key={agent.slug}
           agent={agent}

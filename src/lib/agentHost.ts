@@ -46,6 +46,101 @@ export interface ObservedState {
   health: { repeated_tool: { tool: string; times: number; at: string } | null };
 }
 
+// ---------- Tableau de bord projet ----------
+// Formes renvoyees par project.digest / project.assets / project.unclassified.
+// Tout provient du bus, du hub et de git LOCAL : aucune donnee reseau, aucune
+// donnee saisie a la main. Ce que le moteur n'expose pas (CI, deploiement,
+// URL du remote) n'a volontairement pas de champ ici - l'UI ne peut donc pas
+// l'afficher par accident.
+
+export interface OrderView {
+  order_id: string;
+  title: string;
+  project: string;
+  from: string;
+  to: string;
+  priority: string;
+  deadline: string | null;
+  dispatched_at: string;
+  status: "dispatched" | "acked" | "blocked" | "done";
+  acked_at: string | null;
+  blocked: { reason: string | null; at: string } | null;
+  done_at: string | null;
+  summary: string | null;
+}
+
+export interface Blocker {
+  kind: "order-blocked" | "order-sans-ack-24h" | "approbation-en-attente";
+  order_id?: string;
+  approval_id?: string;
+  title: string;
+  agent: string;
+  reason?: string | null;
+  risk?: string;
+  since: string;
+}
+
+export interface PrevuItem {
+  kind: "ordre-en-cours" | "chantier-sans-ordre";
+  order_id?: string;
+  id?: string;
+  title: string;
+  agent?: string;
+}
+
+export interface RepoActivity {
+  path: string;
+  available: boolean;
+  reason?: string;
+  branch?: string;
+  // URL du remote lue en LOCAL (git remote get-url). null si le depot n'en a
+  // pas : l'UI n'affiche alors pas de lien plutot qu'un lien mort.
+  remote?: string | null;
+  clean?: boolean;
+  dirty_files?: number;
+  // `when` est la forme relative anglaise de git ; `at` est l'horodatage ISO,
+  // seul utilise pour l'affichage (date en francais, jamais une traduction).
+  commits?: { sha: string; author: string; when: string; at: string; subject: string }[];
+}
+
+export interface AssetEntry {
+  label: string;
+  kind: string;
+  path: string;
+  origin_path: string;
+  agent: string | null;
+  attached_at: string;
+  missing?: boolean;
+}
+
+export interface ApprovalRecent {
+  approval_id: string;
+  title: string;
+  agent: string;
+  decision?: string;
+  by?: string;
+  decided_at?: string;
+}
+
+export interface ProjectDigest {
+  slug: string;
+  generated_at: string;
+  project: { slug: string; name: string; repos?: string[] } | null;
+  orders: OrderView[];
+  blockers: Blocker[];
+  prevu: PrevuItem[];
+  approvals: { pending: Blocker[]; recent: ApprovalRecent[] };
+  repos: RepoActivity[];
+  assets: AssetEntry[];
+  counts: { orders: number; done: number; blockers: number; assets: number };
+}
+
+export interface Unclassified {
+  orders: OrderView[];
+  count: number;
+  hint: string | null;
+}
+
 export interface ChannelStatus {
   slug: string;
   agent: string;
