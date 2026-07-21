@@ -65,7 +65,15 @@ export class TelegramApi {
     return this.call("sendMessage", {
       chat_id: chatId,
       text,
-      ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+      // Citer le message d'origine est un CONFORT ; delivrer la reponse est
+      // l'objectif. Sans `allow_sending_without_reply`, Telegram REFUSE tout
+      // l'envoi quand le message cite n'existe plus (supprime, historique
+      // vide, message trop ancien) - on perdrait la reponse pour une
+      // fioriture de presentation. On degrade donc le fil, jamais la
+      // livraison.
+      ...(replyToMessageId
+        ? { reply_to_message_id: replyToMessageId, allow_sending_without_reply: true }
+        : {}),
       ...(inlineKeyboard
         ? { reply_markup: { inline_keyboard: inlineKeyboard } }
         : {}),
