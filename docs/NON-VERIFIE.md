@@ -578,6 +578,34 @@ servie par le poste). Meme inversion, consequence differente.
 
 ---
 
+## Creation d'un projet : AUCUN geste dans l'interface
+
+Constate par mesure le 2026-07-21 : zero occurrence de `project.create` dans
+le code de l'ecran. La methode existe cote superviseur, mais elle n'est
+atteignable que par appel RPC direct. Un utilisateur ne peut donc pas creer
+de projet depuis Roster, quel que soit le chemin de clic - il n'y en a pas.
+
+C'est le QUATRIEME cas du meme motif dans la seule journee du 21/07 : un
+mecanisme complet et correct cote moteur, injoignable par un humain. Les
+trois autres etaient l'import derriere un ecran inatteignable, le code
+d'appairage affichable nulle part, et la saisie de ce code absente de l'ecran
+qui la reclamait. "Verifie jusqu'au moteur" n'est pas "atteignable par
+l'utilisateur", et c'est un ecart que les vecteurs ne voient jamais.
+
+**Portee** : tant que ce geste manque, les projets - donc l'ecran de tableau
+de bord et tout ce qui en depend - ne sont utilisables qu'en pilotant le
+moteur a la main. Pour une application qui se veut cle en main, c'est un trou
+de produit, pas un detail d'ergonomie.
+
+**Consequence mesuree pour la recette du 21/07** : l'ecran projet n'a pas pu
+etre exerce depuis le telephone. Et meme avec un projet cree par RPC, cinq de
+ses six panneaux seraient restes vides - ordres, blocages, approbations,
+assets et "ce qui est prevu" sont DEDUITS d'une activite d'agents qui n'a pas
+eu lieu sur cet espace. Seule l'activite git d'un depot rattache se remplit
+immediatement, parce qu'elle est lue en direct dans le depot.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
