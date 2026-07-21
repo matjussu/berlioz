@@ -18,6 +18,7 @@ interface SidebarProps {
   onSelect: (slug: string) => void;
   onSelectProject: (slug: string) => void;
   onNouvelAgent: () => void;
+  onMobile: () => void;
 }
 
 function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
@@ -130,6 +131,7 @@ export function Sidebar({
   onSelect,
   onSelectProject,
   onNouvelAgent,
+  onMobile,
 }: SidebarProps) {
   return (
     <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
@@ -225,6 +227,16 @@ export function Sidebar({
         ].join(" ")}
       >
         + Nouvel agent
+      </button>
+      {/* Vue mobile : porte du chemin humain (appairage + ecoute). Le moteur
+          existait deja ; sans ce geste, aucun code ne pouvait etre affiche a
+          un telephone. */}
+      <button
+        type="button"
+        onClick={onMobile}
+        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
+      >
+        Vue mobile
       </button>
     </aside>
   );

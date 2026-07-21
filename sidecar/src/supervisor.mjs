@@ -25,6 +25,7 @@ import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
+import { ouvrirAppairage, etatAppairage } from "./mobile/pairing.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
@@ -1154,6 +1155,24 @@ const METHODS = {
   // reflexion" au lieu d'un curseur inerte. Si la mesure echoue, la reponse
   // porte `mesure: false` : l'interface saura qu'elle ne SAIT pas.
   "models.capabilities": ({ models }) => capacitesEffort(models ?? []),
+  // ---------- appairage d'un telephone ----------
+  // Le mecanisme existait et etait teste, mais n'etait appelable QUE depuis
+  // les tests : aucune methode, aucun geste. Un telephone prenait donc 401
+  // sur toute donnee, sans qu'aucun code ne puisse lui etre montre. Il
+  // manquait le verbe, pas la donnee.
+  //
+  // Ouvrir un appairage REMPLACE le code precedent : il ne peut y avoir
+  // qu'une intention d'appairage a la fois, sinon on ne saurait plus lequel
+  // des codes affiches autorise quoi.
+  "mobile.appairage.ouvrir": () => {
+    ouvrirAppairage(WORKSPACE);
+    // On rend l'ETAT, pas le retour brut : l'ecran doit afficher la meme
+    // chose selon qu'il vient d'ouvrir ou qu'il relit plus tard.
+    return etatAppairage(WORKSPACE);
+  },
+  // Relecture : c'est ainsi que l'ecran apprend qu'un code a expire ou
+  // qu'un telephone vient de s'appairer. Un code mort n'est jamais rendu.
+  "mobile.appairage.etat": () => etatAppairage(WORKSPACE),
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),
