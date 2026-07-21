@@ -201,6 +201,33 @@ await s.rpc("channel.start", { connector: "e2e" });
   );
 }
 
+// ---------- R6 : le push d'approbation garde SON erreur precise ----------
+{
+  // Sans chat appaire, ownerChatId() vaut null : le payload n'a pas de
+  // chat_id. La resolution ne doit PAS intercepter ce cas, sinon elle
+  // remplace "aucun chat apparie" (precis, actionnable) par un vague
+  // "destination inconnue" qui envoie chercher un bug de routage inexistant.
+  const avant = s.events.length;
+  await s.rpc("bus.publish", {
+    envelope: {
+      from: "scribe",
+      to: "tg:e2e",
+      type: "channel-out",
+      payload: { channel: "telegram", action: "approval-request", approval_id: "inexistant" },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  const nouveaux = s.events.slice(avant).filter((e) => e.event === "channel.error");
+  check(
+    !nouveaux.some((e) => e.params?.stage === "routage"),
+    "R6: le push d'approbation n'est pas intercepte par la resolution"
+  );
+  check(
+    nouveaux.some((e) => e.params?.stage === "push-approval"),
+    "R6: c'est la couche qui SAIT qui explique (stage=push-approval)"
+  );
+}
+
 // ---------- R4 : la resolution SURVIT a un redemarrage ----------
 {
   const idTardif = await deposerMessage(s, CHAT_A, "message avant restart");

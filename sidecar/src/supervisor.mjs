@@ -228,6 +228,12 @@ const tokenLocks = new Map(); // token_hash -> slug connecteur
 function resoudreDestination(slug, envelope) {
   const payload = envelope.payload ?? {};
   if (payload.chat_id) return { ok: true, payload };
+  // Le push d'approbation resout son destinataire LUI-MEME (chat proprietaire)
+  // et porte deja sa propre erreur, precise et actionnable ("aucun chat
+  // apparie"). L'intercepter ici remplacerait ce diagnostic par un vague
+  // "destination inconnue" qui ferait chercher un bug de routage inexistant.
+  // On laisse donc passer : c'est la couche qui SAIT qui doit expliquer.
+  if (payload.action === "approval-request") return { ok: true, payload };
   // Levier de falsification : on laisse passer sans resoudre. Le connecteur
   // recoit alors un chat_id vide - exactement le defaut du 21/07.
   if (sabotaged("routage-sans-resolution")) return { ok: true, payload };
