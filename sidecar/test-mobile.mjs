@@ -16,6 +16,7 @@ import {
   etatSysteme,
   ROUTES_LECTURE,
   METHODES_LECTURE,
+  creerServeurMobile,
 } from "./src/mobile/server.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-mobile-"));
@@ -177,10 +178,49 @@ const check = (ok, label) => {
   check(manifest.display === "standalone", "HABILLAGE: affichage plein ecran (ressemble a une app)");
 }
 
+// ---------- MOB6 coquille servie, donnees toujours gardees ----------
+{
+  // La page doit s'afficher sur un telephone PAS ENCORE appaire (c'est elle
+  // qui demande le code). Mais elle ne doit porter aucune donnee.
+  const srv = creerServeurMobile({
+    workspaceDir: WS,
+    listerProjets: () => [{ slug: "p", name: "P" }],
+    digest: () => ({ orders: [], blockers: [] }),
+    etatAgents: () => [],
+    apercuAsset: () => ({ mode: "text", text: "secret" }),
+  });
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+
+  const page = await fetch(`${base}/`);
+  const html = await page.text();
+  check(page.status === 200, "MOB6: la coquille est servie sans appairage");
+  check(
+    /class="/.test(html) && !/secret/.test(html),
+    "MOB6: la coquille ne transporte AUCUNE donnee de travail"
+  );
+  const css = await fetch(`${base}/style.css`);
+  check(css.status === 200, "MOB6: la feuille de style est servie");
+
+  // La garde de donnees reste entiere : sans jeton, rien ne sort.
+  const projets = await fetch(`${base}/api/projets`);
+  check(projets.status === 401, "MOB6: les donnees restent refusees sans appairage");
+  const asset = await fetch(`${base}/api/asset?slug=p&chemin=/etc/passwd`);
+  check(asset.status === 401, "MOB6: l'apercu d'asset est garde par l'appairage");
+
+  // Aucun chemin construit depuis l'URL : la traversee n'a pas de prise.
+  const traversee = await fetch(`${base}/../../../../etc/passwd`);
+  check(
+    traversee.status !== 200 || !/root:/.test(await traversee.text()),
+    "MOB6: aucune traversee de repertoire possible sur la coquille"
+  );
+  await new Promise((r) => srv.close(r));
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nVUE MOBILE : MOB1-MOB5 = PASS (a sec, consultation seule)"
+    ? "\nVUE MOBILE : MOB1-MOB6 = PASS (a sec, consultation seule)"
     : `\nVUE MOBILE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

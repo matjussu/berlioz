@@ -146,6 +146,33 @@ que la fuite qu'on repare.
 
 ---
 
+## Vue mobile : habillee et servie, mais JAMAIS DEMARREE par l'application
+
+**Affirme** : la vue mobile (planche 4b + etats 6c/6d) est implementee, servie
+par `creerServeurMobile`, et couverte par MOB1-MOB6 a sec.
+
+**Constate, et c'est la reserve** : `creerServeurMobile` n'est appele NULLE
+PART en dehors des tests. Le superviseur n'expose aucune methode
+`mobile.start` / `mobile.stop`, donc l'application ne fait jamais ecouter ce
+serveur. Concretement : le telephone de Matteo ne peut pas encore s'y
+connecter. Ce qui est verifie l'est par construction directe du serveur dans
+les tests, pas par un usage reel depuis un telephone.
+
+**Pourquoi ce n'est pas repare en douce** : faire ecouter un serveur sur le
+reseau local est une decision de surface d'exposition, pas un detail de
+cablage - meme avec l'appairage obligatoire. Le fichier dit lui-meme
+"N'ECOUTE PAS PAR DEFAUT : le serveur doit etre active explicitement". Ce
+choix (port, interface d'ecoute, demarrage manuel ou automatique) revient a
+Matteo.
+
+**Pour trancher** : un petit lot dedie - methodes `mobile.start`/`mobile.stop`
+cote superviseur, port et interface choisis explicitement, puis une recette
+depuis un vrai telephone (appairage, consultation, coupure du poste pour voir
+6c/6d en conditions reelles). Tant que ce lot n'est pas fait, ne pas presenter
+la vue mobile comme accessible.
+
+---
+
 ## Connecteur Telegram : code valide en reel, integration non testee
 
 **Affirme** : le CODE du connecteur Telegram est valide en reel (test du 20/07

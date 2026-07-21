@@ -2,55 +2,254 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0e0e">
 <link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/style.css">
 <title>Roster</title>
 
-<h1>Roster</h1>
-<div id="etat" class="etat">Chargement...</div>
-<div id="contenu"></div>
+<div id="racine"></div>
 
 <script type="module">
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
-const $ = (id) => document.getElementById(id);
-const jeton = localStorage.getItem("roster_jeton");
+//
+// CONSULTATION SEULE : cette page ne peut rien modifier, et ce n'est pas une
+// politesse d'interface - le serveur n'expose aucune route d'ecriture. On
+// l'affiche donc clairement ("Lecture seule", "a decider sur le bureau")
+// plutot que de proposer des boutons qui echoueraient.
+//
+// Regle rouge partagee avec le bureau : ce qui n'est pas mesure n'est pas
+// affiche. Un bloc sans donnee disparait, il ne montre pas un zero rassurant.
 
-const MESSAGES = {
-  "poste-eteint": "Agents hors ligne : le poste est eteint ou injoignable.",
-  "roster-arrete": "Roster est arrete, mais le poste repond.",
-  "en-marche": "En marche",
-  inconnu: "Etat indeterminable",
+const racine = document.getElementById("racine");
+const jeton = localStorage.getItem("roster_jeton");
+const SEMAINE = 7 * 24 * 3600_000;
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+
+const heure = (iso) => {
+  const d = new Date(iso ?? "");
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-async function rafraichir() {
-  const etat = await fetch("/api/etat").then((r) => r.json()).catch(() => ({ etat: "poste-eteint" }));
-  const el = $("etat");
-  el.className = `etat etat--${etat.etat}`;
-  el.textContent = etat.message ?? MESSAGES[etat.etat] ?? etat.etat;
+const depuis = (iso) => {
+  const t = new Date(iso ?? "").getTime();
+  if (Number.isNaN(t)) return "—";
+  const min = Math.floor((Date.now() - t) / 60000);
+  if (min < 1) return "à l'instant";
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return `il y a ${Math.floor(h / 24)} j`;
+};
 
-  // Les 3 etats ne donnent pas les memes possibilites : seul "roster-arrete"
-  // permet une action a distance.
-  if (etat.peut_relancer) {
-    const b = document.createElement("button");
-    b.textContent = "Relancer Roster";
-    b.onclick = () => alert("Relance via la page de la sentinelle.");
-    el.appendChild(b);
+const api = (chemin) =>
+  fetch(chemin, { headers: { "x-roster-appareil": jeton ?? "" } }).then((r) => r.json());
+
+/* ---------- etats degrades : planche 6c / 6d ---------- */
+function ecranEtat(etat) {
+  // 6d : le poste repond, Roster non -> une relance a du sens.
+  // 6c : le poste ne repond pas -> rien a faire a distance.
+  const allume = etat.etat === "roster-arrete";
+  return `
+    <div class="etat-plein">
+      <div class="etat-plein__ecran">
+        <span class="etat-plein__cadre">${allume ? '<span class="etat-plein__voyant"></span>' : ""}</span>
+        <span class="etat-plein__pied"></span>
+      </div>
+      <div class="etat-plein__titre">${allume ? "Roster ne répond pas" : "Vos agents sont hors ligne"}</div>
+      <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
+      ${etat.dernier_contact ? `<div class="etat-plein__detail">Dernier contact : ${esc(depuis(etat.dernier_contact))}</div>` : ""}
+      ${etat.peut_relancer
+        ? `<button class="bouton" id="relancer">Relancer Roster</button>`
+        : `<button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`}
+    </div>`;
+}
+
+function ecranNonAppaire() {
+  return `
+    <div class="etat-plein">
+      <div class="etat-plein__titre">Appareil non appairé</div>
+      <div class="etat-plein__texte">Saisissez sur ce téléphone le code affiché sur le poste pour autoriser la consultation.</div>
+    </div>`;
+}
+
+/* ---------- vignette d'asset : contenu REEL, ou absence assumee ---------- */
+async function vignette(slug, asset) {
+  if (asset.missing) return `<span class="asset__absent">fichier introuvable</span>`;
+  try {
+    const p = await api(
+      `/api/asset?slug=${encodeURIComponent(slug)}&chemin=${encodeURIComponent(asset.path)}`
+    );
+    if (p.mode === "image") return `<img src="${esc(p.data_url)}" alt="${esc(asset.label)}">`;
+    if (p.mode === "text") return `<pre class="asset__texte">${esc(p.text)}</pre>`;
+    if (p.missing) return `<span class="asset__absent">fichier introuvable</span>`;
+    return `<span class="asset__type">${esc(asset.kind || "fichier")}</span>`;
+  } catch {
+    return `<span class="asset__type">${esc(asset.kind || "fichier")}</span>`;
   }
+}
+
+/* ---------- vue nominale : planche 4b ---------- */
+async function ecranProjet(projet, d, couleurs, noms) {
+  // Le moteur identifie un agent par son slug ; l'humain le connait par son
+  // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
+  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  const ordres = d.orders ?? [];
+  const ouvertes = ordres.filter((o) => o.status !== "done").length;
+  const livrees = ordres.filter(
+    (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
+  ).length;
+  const depot = (d.repos ?? []).find((r) => r.available);
+
+  // La couleur d'un agent est une DONNEE (agent.json), pas une decision
+  // d'habillage. Le comportement se contente donc de fournir la valeur sous
+  // forme de variable ; c'est la feuille de style qui decide ou et comment
+  // elle s'applique (.point { background: var(--c, ...) }). Aucune regle de
+  // style n'est ecrite ici, le rehabillage reste possible sans toucher au
+  // code.
+  const paletteAgents = Object.entries(couleurs)
+    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
+    .join("");
+
+  const blocages = d.blockers ?? [];
+  const prevu = d.prevu ?? [];
+  const assets = (d.assets ?? []).slice(0, 4);
+  const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
+  const decisions = d.approvals?.recent ?? [];
+
+  const vignettes = await Promise.all(assets.map((a) => vignette(projet.slug, a)));
+
+  racine.innerHTML = `
+    <style>${paletteAgents}</style>
+    <header class="entete">
+      <div class="entete__titre">
+        <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
+        <span class="entete__source">Roster · sur cette machine</span>
+      </div>
+      <span class="pastille-lecture">Lecture seule</span>
+    </header>
+
+    <div class="pouls">
+      <span class="pouls__item"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
+      <span class="pouls__item"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
+      ${depot?.branch
+        ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
+            depot.clean === false ? `<span class="pouls__sale">${depot.dirty_files} modifié(s)</span>` : ""
+          }</span>`
+        : ""}
+    </div>
+
+    <main>
+      ${blocages.length ? `
+      <section>
+        <div class="section__titre">En attente de vous <span class="badge">${blocages.length}</span></div>
+        <div class="attente">
+          ${blocages.map((b) => `
+            <div class="attente__ligne">
+              <span class="point" data-agent="${esc(b.agent)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(nomAgent(b.agent))} · ${esc(b.title)}</div>
+                <div class="attente__meta${b.kind === "order-sans-ack-24h" ? " attente__meta--urgent" : ""}">${esc(depuis(b.since))} · à décider sur le bureau</div>
+              </div>
+              <span class="chevron">›</span>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+
+      ${prevu.length ? `
+      <section>
+        <div class="section__titre">Prévu</div>
+        <div class="prevu">
+          ${prevu.map((p) => {
+            // Date affichee UNIQUEMENT si l'ordre porte une vraie echeance.
+            const o = ordres.find((x) => x.order_id === p.order_id);
+            const date = o?.deadline
+              ? new Date(o.deadline).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
+              : "";
+            return `<div class="prevu__ligne">
+              <span class="prevu__date">${esc(date)}</span>
+              <span class="point point--sm" data-agent="${esc(p.agent ?? '')}"></span>
+              <span class="prevu__titre">${esc(p.title)}</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </section>` : ""}
+
+      ${assets.length ? `
+      <section>
+        <div class="section__titre">Assets produits</div>
+        <div class="assets">
+          ${assets.map((a, i) => `
+            <div class="asset">
+              <div class="asset__vue">${vignettes[i]}</div>
+              <div class="asset__pied">
+                <span class="asset__nom">${esc(a.label)}</span>
+                <span class="asset__meta">
+                  <span class="point point--sm" data-agent="${esc(a.agent ?? '')}"></span>
+                  ${esc(nomAgent(a.agent))} · ${esc(depuis(a.attached_at))}
+                </span>
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+
+      ${commits.length || decisions.length ? `
+      <section>
+        <div class="section__titre section__titre--discret">Activité récente</div>
+        <div class="activite">
+          ${decisions.slice(0, 2).map((x) => `
+            <div class="activite__ligne">
+              <span class="activite__heure">${esc(heure(x.decided_at))}</span>
+              <span class="point point--sm"></span>
+              <span class="activite__texte">${esc(x.by === "ui" ? "Vous" : x.by)} · ${x.decision === "approved" ? "autorisé" : "refusé"} — ${esc(x.title)}</span>
+            </div>`).join("")}
+          ${commits.slice(0, 4).map((c) => `
+            <div class="activite__ligne">
+              <span class="activite__heure">${esc(heure(c.at))}</span>
+              <span class="point point--sm"></span>
+              <span class="activite__texte">${esc(c.author)} · ${esc(c.sha)} — ${esc(c.subject)}</span>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+    </main>`;
+}
+
+async function rafraichir() {
+  // /api/etat est le seul point lisible sans appairage : il distingue
+  // "poste eteint" de "pas encore appaire".
+  const etat = await api("/api/etat").catch(() => ({ etat: "poste-eteint" }));
   if (etat.etat !== "en-marche") {
-    $("contenu").innerHTML = `<p class="attenue">Les donnees ne sont pas consultables tant que Roster ne tourne pas.</p>`;
+    racine.innerHTML = ecranEtat(etat);
+    document.getElementById("reverifier")?.addEventListener("click", rafraichir);
+    document.getElementById("relancer")?.addEventListener("click", rafraichir);
     return;
   }
   if (!jeton) {
-    $("contenu").innerHTML = `<p class="attenue">Cet appareil n'est pas appaire. Saisis le code affiche sur le poste.</p>`;
+    racine.innerHTML = ecranNonAppaire();
     return;
   }
-  const h = { "x-roster-appareil": jeton };
-  const projets = await fetch("/api/projets", { headers: h }).then((r) => r.json());
-  $("contenu").innerHTML =
-    `<h2>Projets</h2>` +
-    projets.map((p) => `<div class="carte">${p.name}</div>`).join("");
+
+  const projets = await api("/api/projets");
+  if (!Array.isArray(projets) || projets.length === 0) {
+    racine.innerHTML = `<div class="etat-plein"><div class="etat-plein__titre">Aucun projet</div></div>`;
+    return;
+  }
+  const projet = projets[0];
+  const [d, agents] = await Promise.all([
+    api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`),
+    api("/api/agents").catch(() => []),
+  ]);
+  const couleurs = {}, noms = {};
+  for (const a of Array.isArray(agents) ? agents : []) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
+  await ecranProjet(projet, d, couleurs, noms);
 }
+
 rafraichir();
 setInterval(rafraichir, 15000);
 </script>

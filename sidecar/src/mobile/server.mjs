@@ -14,8 +14,34 @@
 // N'ECOUTE PAS PAR DEFAUT : le serveur doit etre active explicitement.
 
 import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { appareilAutorise, ouvrirAppairage, appairer } from "./pairing.mjs";
 import { sabotaged } from "../sabotage.mjs";
+
+/**
+ * COQUILLE STATIQUE (html/css/manifest). Servie AVANT l'appairage parce
+ * qu'elle ne porte aucune donnee : c'est la page qui demande le code, elle
+ * doit donc s'afficher sur un telephone pas encore appaire. Les donnees,
+ * elles, restent gardees en dessous.
+ *
+ * Correspondance par NOM EXACT, jamais un chemin construit depuis l'URL :
+ * il n'existe aucune concatenation a detourner, donc aucune traversee de
+ * repertoire possible. On ne peut pas mal utiliser ce qui n'existe pas.
+ */
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
+const COQUILLE = {
+  "/": "index.html",
+  "/index.html": "index.html",
+  "/style.css": "style.css",
+  "/manifest.json": "manifest.json",
+};
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
 
 /**
  * ROUTES : lecture uniquement. Ajouter une ecriture ici serait un choix
@@ -27,6 +53,9 @@ export const ROUTES_LECTURE = [
   "/api/attente",
   "/api/agents",
   "/api/etat",
+  // apercu d'un asset : lecture, gardee par la meme liste blanche que le
+  // bureau (seul un asset reellement attache au projet est lisible).
+  "/api/asset",
 ];
 
 /** Methodes acceptees. POST n'existe QUE pour l'appairage initial. */
@@ -91,6 +120,7 @@ export function creerServeurMobile(deps) {
     listerProjets,
     digest,
     etatAgents,
+    apercuAsset = null,
     sentinelleUrl = null,
     fetchFn,
   } = deps;
@@ -131,6 +161,18 @@ export function creerServeurMobile(deps) {
       });
     }
 
+    // ---- coquille statique : la page elle-meme, sans aucune donnee
+    if (COQUILLE[url.pathname]) {
+      const nom = COQUILLE[url.pathname];
+      try {
+        const contenu = fs.readFileSync(path.join(PUBLIC_DIR, nom));
+        res.writeHead(200, { "content-type": TYPES[path.extname(nom)] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "coquille absente" });
+      }
+    }
+
     // ---- l'etat systeme est le SEUL point lisible sans appairage :
     // sans lui, un telephone non appaire ne pourrait pas distinguer
     // "poste eteint" de "pas encore appaire".
@@ -165,6 +207,18 @@ export function creerServeurMobile(deps) {
       return json(res, 200, { blockers: tout });
     }
     if (url.pathname === "/api/agents") return json(res, 200, etatAgents());
+    if (url.pathname === "/api/asset") {
+      const slug = url.searchParams.get("slug");
+      const chemin = url.searchParams.get("chemin");
+      if (!slug || !chemin) return json(res, 400, { erreur: "slug et chemin requis" });
+      if (!apercuAsset) return json(res, 501, { erreur: "apercu non configure" });
+      try {
+        return json(res, 200, apercuAsset(slug, chemin));
+      } catch (e) {
+        // refus de la liste blanche : on le dit, on ne sert rien.
+        return json(res, 403, { erreur: String(e?.message || e) });
+      }
+    }
     return json(res, 404, { erreur: "route inconnue" });
   });
 }
