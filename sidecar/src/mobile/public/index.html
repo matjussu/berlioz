@@ -229,7 +229,16 @@ async function rafraichir() {
   // /api/etat est le seul point lisible sans appairage : il distingue
   // "poste eteint" de "pas encore appaire".
   const etat = await api("/api/etat").catch(() => ({ etat: "poste-eteint" }));
-  if (etat.etat !== "en-marche") {
+  // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
+  // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
+  // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.
+  //
+  // Avant, le test etait `!== "en-marche"` : tout ce qui n'etait pas une
+  // confirmation explicite - y compris "je ne sais pas" - faisait sortir la
+  // fonction AVANT l'ecran d'appairage, qui devenait donc inatteignable.
+  // Un doute empechait de s'appairer, alors que la page etait servie par le
+  // poste dont elle disait ignorer l'etat (recette du 21/07).
+  if (etat.etat === "poste-eteint" || etat.etat === "roster-arrete") {
     racine.innerHTML = ecranEtat(etat);
     // Seul "Verifier a nouveau" a un gestionnaire, et il fait exactement ce
     // qu'il annonce : relire l'etat. La relance, elle, est un LIEN.

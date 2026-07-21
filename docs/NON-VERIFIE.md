@@ -548,6 +548,31 @@ supposition comme une mesure.
 
 ---
 
+## Etat "Roster arrete" (6d) sur mobile : SIGNALE, NON MESURE
+
+Constate par lecture de code le 2026-07-21, pas exerce.
+
+La vue mobile obtient l'etat de la sentinelle EN PASSANT PAR le serveur
+mobile (`/api/etat` interroge la sentinelle puis relaie sa reponse). Or le
+serveur mobile est porte par Roster. Le jour ou Roster est arrete - c'est-a-dire
+exactement le cas que la sentinelle est censee couvrir - ce relais est mort
+lui aussi. Le chemin cense diagnostiquer "Roster arrete" passe donc par un
+composant qui n'existe plus dans ce cas.
+
+Si c'est confirme, l'ecran 6d n'est atteignable que si la coquille interroge
+la sentinelle DIRECTEMENT (autre origine, port 8791), et non a travers le
+serveur mobile.
+
+**Pourquoi ce n'est pas verifie** : l'exercer demande d'arreter Roster pendant
+qu'un telephone consulte, ce qui n'etait pas faisable en pleine recette. Ne
+pas inscrire 6d comme fonctionnel tant que ce point n'est pas mesure.
+
+Voisin du defaut corrige le meme soir : la coquille jugeait la vivacite
+d'apres la sentinelle alors qu'elle detenait la preuve directe (elle etait
+servie par le poste). Meme inversion, consequence differente.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

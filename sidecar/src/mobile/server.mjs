@@ -83,10 +83,28 @@ function origineDe(u) {
 
 export async function etatSysteme({ sentinelleUrl, fetchFn = fetch, timeoutMs = 2500 }) {
   if (!sentinelleUrl) {
+    // LA REPONSE EST LA MESURE. Si cette fonction s'execute, c'est que le
+    // serveur mobile tourne - donc que Roster tourne. Declarer ici "je ne
+    // sais pas si le poste repond" reviendrait a nier une preuve qu'on
+    // detient au moment meme ou on la produit.
+    //
+    // La sentinelle ne repond pas a cette question-la. Elle repond a l'autre :
+    // "le poste est-il allume alors que Roster ne repond PAS ?" - c'est-a-dire
+    // le cas ou ce code ne peut pas s'executer. C'est un secours pour le cas
+    // d'echec, jamais la source primaire de vivacite.
+    //
+    // Son absence se signale donc SEPAREMENT, comme une capacite de
+    // diagnostic manquante, et non comme une ignorance sur l'etat courant.
+    // (Defaut constate en recette du 21/07 : ce "inconnu" bloquait l'ecran
+    // d'appairage, et la page affirmait ignorer si le poste repondait alors
+    // qu'elle etait servie par lui.)
     return {
-      etat: "inconnu",
-      message: "Aucune sentinelle configuree : impossible de savoir si le poste repond.",
+      etat: "en-marche",
+      depuis: null,
       peut_relancer: false,
+      diagnostic_secours: "indisponible",
+      message_diagnostic:
+        "Aucune sentinelle configuree : si Roster s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Roster arrete.",
     };
   }
   try {
