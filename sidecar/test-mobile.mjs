@@ -227,10 +227,31 @@ const check = (ok, label) => {
   const html = fs.readFileSync(path.join(pub, "index.html"), "utf8");
   const script = html.slice(html.indexOf("<script"));
 
-  check(
-    !/method\s*:\s*["'](POST|PUT|PATCH|DELETE)/i.test(script),
-    "MOB7: la vue mobile n'emet aucune requete d'ecriture"
-  );
+  // L'invariant est "aucune ecriture sur les DONNEES DE TRAVAIL", et il ne
+  // bouge pas. Une seule exception existe, et elle est nommee : l'appairage
+  // (POST /api/appairage), qui n'ecrit QUE la liste d'appareils autorises -
+  // c'est le serveur lui-meme qui le garantit, aucune autre route d'ecriture
+  // n'existe cote serveur (MOB1). Ajoutee le 21/07 avec la saisie du code :
+  // sans elle, l'ecran demandait un code sans offrir de le saisir.
+  //
+  // On ne relache donc PAS le test en supprimant la regle : on exige que
+  // CHAQUE requete d'ecriture vise cette route precise. Une seconde ecriture,
+  // vers n'importe quoi d'autre, ferait rougir ce vecteur.
+  {
+    const morceaux = script.split("fetch(").slice(1);
+    const ecritures = morceaux.filter((m) =>
+      /method\s*:\s*["'](POST|PUT|PATCH|DELETE)/i.test(m.slice(0, 400))
+    );
+    const horsAppairage = ecritures.filter((m) => !m.slice(0, 400).includes("/api/appairage"));
+    check(
+      horsAppairage.length === 0,
+      `MOB7: aucune ecriture hors appairage (${ecritures.length} ecriture(s), ${horsAppairage.length} hors appairage)`
+    );
+    check(
+      ecritures.length === 1,
+      `MOB7: l'appairage est la SEULE ecriture de la vue mobile (${ecritures.length})`
+    );
+  }
   // Un controle qui parle de relance doit etre un LIEN (navigation vers la
   // sentinelle), jamais un <button> tenu par un gestionnaire local.
   check(

@@ -181,3 +181,28 @@ main { padding: 18px var(--espace) 28px; display: flex; flex-direction: column; 
   font-weight: 500; font-size: 13px;
 }
 .attenue { color: var(--attenue); font-size: 14px; }
+
+/* Appairage : la saisie du code, sur l'ecran qui la demande. Le code est
+   court et recopie a la main depuis le poste - d'ou les caracteres espaces
+   et centres, lisibles au premier coup d'oeil sur un telephone. */
+.appairage {
+  display: flex; gap: 10px; margin-top: 20px; width: 100%;
+  max-width: 320px; align-items: stretch;
+}
+.appairage__code {
+  flex: 1; min-width: 0; font: inherit; font-size: 19px; font-weight: 600;
+  letter-spacing: 0.12em; text-align: center; text-transform: uppercase;
+  padding: 11px 12px; border-radius: 9px;
+  border: 1px solid #333; background: #131313; color: var(--vif);
+}
+.appairage__code::placeholder { color: #3a3a3a; letter-spacing: 0.12em; }
+.appairage__code:focus { outline: none; border-color: var(--accent); }
+.appairage__valider {
+  font: inherit; font-size: 14px; font-weight: 600; padding: 11px 18px;
+  border: 0; border-radius: 9px; background: var(--accent); color: #1a1208;
+}
+/* Le refus est rendu TEL QUE LE SERVEUR LE NOMME : vide tant qu'il n'y a
+   rien a dire, donc pas de bloc d'erreur permanent qui inquiete pour rien. */
+.appairage__erreur:not(:empty) {
+  margin-top: 12px; font-size: 13px; color: var(--accent);
+}

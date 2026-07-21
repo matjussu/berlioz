@@ -76,12 +76,67 @@ function ecranEtat(etat) {
     </div>`;
 }
 
+// Cet ecran DEMANDE un code : il doit donc offrir de quoi le saisir. Il ne
+// portait qu'une consigne, sans champ ni bouton - le mecanisme existait de
+// bout en bout cote serveur, l'ecran disait quoi faire, et le geste pour le
+// faire n'existait pas (constate en recette telephone du 21/07).
+//
+// Ergonomie telephone, load-bearing ici : le code est en majuscules et sans
+// ambiguite (ni 0/O ni 1/I). Sans `autocapitalize`/`autocorrect`, le clavier
+// mobile transformerait la saisie et le code serait refuse sans que personne
+// comprenne pourquoi.
 function ecranNonAppaire() {
   return `
     <div class="etat-plein">
       <div class="etat-plein__titre">Appareil non appairé</div>
-      <div class="etat-plein__texte">Saisissez sur ce téléphone le code affiché sur le poste pour autoriser la consultation.</div>
+      <div class="etat-plein__texte">Saisissez le code affiché sur le poste pour autoriser la consultation.</div>
+      <form id="form-appairage" class="appairage" autocomplete="off">
+        <input id="code-appairage" class="appairage__code" type="text"
+               inputmode="text" autocapitalize="characters" autocorrect="off"
+               spellcheck="false" maxlength="7" placeholder="ABC-123"
+               aria-label="Code d'appairage">
+        <button id="valider-appairage" class="appairage__valider" type="submit">Appairer</button>
+      </form>
+      <div id="erreur-appairage" class="appairage__erreur" role="alert"></div>
     </div>`;
+}
+
+/**
+ * Envoie le code et range le jeton rendu. En cas de refus, on affiche la
+ * raison TELLE QUE LE SERVEUR LA NOMME (code expire / deja utilise /
+ * invalide) : la paraphraser produirait un echec muet, et on chercherait la
+ * panne alors que le serveur l'a deja expliquee.
+ */
+async function brancherAppairage() {
+  const form = document.getElementById("form-appairage");
+  const champ = document.getElementById("code-appairage");
+  const erreur = document.getElementById("erreur-appairage");
+  if (!form || !champ) return;
+  champ.focus();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = champ.value.trim().toUpperCase();
+    if (!code) return;
+    erreur.textContent = "";
+    try {
+      const r = await fetch("/api/appairage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, nom: navigator.userAgent.slice(0, 60) }),
+      });
+      const rep = await r.json().catch(() => ({}));
+      if (!rep.ok) {
+        erreur.textContent = rep.raison ?? "code refusé";
+        champ.select();
+        return;
+      }
+      localStorage.setItem("roster_jeton", rep.jeton);
+      // Rechargement complet : le jeton est lu au chargement du script.
+      location.reload();
+    } catch (err) {
+      erreur.textContent = "le poste n'a pas répondu";
+    }
+  });
 }
 
 /* ---------- vignette d'asset : contenu REEL, ou absence assumee ---------- */
@@ -247,6 +302,9 @@ async function rafraichir() {
   }
   if (!jeton) {
     racine.innerHTML = ecranNonAppaire();
+    // L'ecran demande un code : on branche la saisie dans la foulee, sinon
+    // il redeviendrait une consigne sans geste.
+    brancherAppairage();
     return;
   }
 
