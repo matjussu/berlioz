@@ -61,6 +61,9 @@ readJsonLines(sup.stdout, (msg) => {
 });
 
 await readyP;
+// PREREQUIS EXPLICITE : l'espace neuf est VIDE (plus d'agent cree
+// d'office au demarrage). Ce test declare donc l'agent dont il depend.
+await rpc("agent.create", { slug: "main", name: "Main" });
 const st1 = await rpc("agent.start", { agent: "main" });
 await rpc("chat.send", { agent: "main", text: "Reponds juste OK." });
 await waitEvent(

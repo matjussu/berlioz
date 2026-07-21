@@ -23,6 +23,7 @@ const timeout = setTimeout(() => {
 readJsonLines(sup.stdout, (msg) => {
   if (msg.event === "supervisor.ready") {
     console.log("[ready] workspace =", msg.params.workspace);
+    send({ id: nextId++, method: "agent.create", params: { slug: "main", name: "Main" } });
     send({ id: nextId++, method: "agent.start", params: { agent: "main" } });
     send({ id: nextId++, method: "chat.send", params: { agent: "main", text: question } });
   } else if (msg.event === "chat.stream") {

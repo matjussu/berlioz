@@ -315,21 +315,18 @@ function ensureWorkspace() {
       JSON.stringify({ name: "AgentDesk", version: 0, created: new Date().toISOString() }, null, 2) + "\n"
     );
   }
-  ensureAgent("main", {
-    name: "Main",
-    description: "Agent principal du POC Roster : assistant generaliste de l'espace de travail.",
-    allowed_tools: ["Read", "Glob", "Grep"],
-    claudeMd: [
-      "# Agent Main - Roster POC",
-      "",
-      "Tu es Main, l'agent principal de l'espace de travail Roster de Matteo.",
-      "Tu reponds en francais, de facon concise et directe.",
-      "Tu es un POC : ton perimetre est la conversation et la lecture de",
-      "fichiers dans ton dossier de travail. Pas d'ecriture, pas de shell.",
-      "Style sobre : pas d'emoji, pas de tiret long.",
-      "",
-    ].join("\n"),
-  });
+  // AUCUN AGENT PAR DEFAUT (decision Matteo, 21/07). Une installation neuve
+  // livre un espace VIDE : c'est l'ecran de premier lancement qui invite a
+  // creer le premier agent, ou a importer un dossier existant.
+  //
+  // Avant, `main` etait (re)cree a CHAQUE demarrage - pas seulement au
+  // premier. L'espace ne pouvait donc jamais etre vide et l'ecran de premier
+  // lancement etait inatteignable, porte d'import comprise.
+  //
+  // Consequence assumee cote tests : plus aucun ne peut compter sur un agent
+  // implicite. Chacun cree le sien, ce qui est plus sain - un test qui
+  // suppose un agent ment sur ses prerequis.
+  fs.mkdirSync(path.join(WORKSPACE, "agents"), { recursive: true });
 }
 
 function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }) {

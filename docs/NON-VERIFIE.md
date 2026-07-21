@@ -168,7 +168,7 @@ que la fuite qu'on repare.
 
 ---
 
-## Ecran 2d (premier lancement) : INATTEIGNABLE tant que `main` est recree
+## Ecran 2d (premier lancement) : RESOLU le 21/07
 
 **Affirme** : l'ecran de premier lancement existe et se rend correctement sur
 la vraie condition "agent.list a repondu une liste vide".
@@ -197,10 +197,19 @@ premiere chose que l'on voit. Les tests qui semaient `main` implicitement
 devront creer leur agent explicitement - c'est plus sain : un test qui depend
 d'un agent implicite est un test qui suppose.
 
-**Cette ligne reste ouverte tant que ce n'est pas fait**, et elle ne se ferme
-pas sur la decision : elle se fermera quand 2d aura ete RE-CAPTURE en
-conditions reelles, sur un espace reellement vide. Une decision n'est pas une
-mesure.
+**FERMEE le 21/07, sur mesure et non sur intention.** L'agent par defaut est
+supprime : `ensureWorkspace` ne cree plus rien. Constate a l'execution -
+"agents au demarrage : []" - et 2d apparait desormais SANS aucune
+manipulation, la porte d'import avec lui. Capture refaite sur cet espace
+reellement vide (premier-lancement-2d.png), import reel verifie dans la
+foulee : l'agent importe est le SEUL present ensuite.
+
+Conversion des tests : chaque suite qui dependait de l'agent implicite cree
+desormais le sien. Un cas meritait mieux qu'une conversion mecanique -
+"chat.send vers agent non demarre" visait `main` : sans agent par defaut il
+aurait continue de passer, mais pour une TOUTE AUTRE raison (agent
+inexistant) tout en pretendant couvrir le cas "existe mais pas demarre". Il
+cree donc son agent explicitement et retrouve son sens.
 
 ---
 

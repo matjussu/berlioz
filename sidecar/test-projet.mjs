@@ -102,7 +102,13 @@ const order = (id, to, project, extra = {}) => ({
 
 let s = new Sup();
 await s.start();
+// PREREQUIS EXPLICITES. L'espace neuf est desormais VIDE (plus d'agent
+// `main` cree d'office), donc ce test declare les deux participants dont il a
+// besoin : `dev` qui recoit les ordres, et `main` qui les emet et les recoit
+// en retour. Un test qui comptait sur un agent implicite mentait sur ses
+// prerequis - il passait grace a un effet de bord du demarrage.
 await s.rpc("agent.create", { slug: "dev", name: "Dev" });
+await s.rpc("agent.create", { slug: "main", name: "Main" });
 await s.rpc("project.create", {
   slug: "roster",
   name: "Roster",

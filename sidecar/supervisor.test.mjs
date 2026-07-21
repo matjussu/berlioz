@@ -60,8 +60,14 @@ test("agent.start agent inconnu = erreur", async () => {
 });
 
 test("chat.send vers agent non demarre = erreur", async () => {
+  // L'agent est cree EXPLICITEMENT : sans cela le test passerait pour une
+  // toute autre raison (agent inexistant) tout en pretendant verifier le cas
+  // "existe mais pas demarre". Il tenait auparavant a l'agent `main` cree
+  // d'office au demarrage - un prerequis implicite, donc un test qui mentait
+  // sur ce qu'il couvrait.
+  await rpc("agent.create", { slug: "dormant", name: "Dormant" });
   await assert.rejects(
-    rpc("chat.send", { agent: "main", text: "hello" }),
+    rpc("chat.send", { agent: "dormant", text: "hello" }),
     /non demarre/
   );
 });

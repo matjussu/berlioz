@@ -142,6 +142,9 @@ const hubQueue = () => {
 const s = new Sup();
 await s.start();
 await s.rpc("agent.create", { slug: "ops", name: "Ops" });
+// Agent SANS canal, cree explicitement : il sert au cas P8 "aucun relais
+// n'est invente". L'espace neuf etant vide, plus rien n'est fourni d'office.
+await s.rpc("agent.create", { slug: "main", name: "Main" });
 await s.rpc("channel.create", { name: "matteo", agent: "ops", token: TOKEN });
 await s.rpc("channel.start", { connector: "matteo" });
 // appairage du GROUPE + declaration de l'approbateur (le proprietaire)

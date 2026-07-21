@@ -91,6 +91,9 @@ const V1_ORDER_ID = "2026-07-20-0800-dev-hello-poc";
 
 let h = new Harness();
 await h.start();
+// PREREQUIS EXPLICITE : l'espace neuf est VIDE (plus d'agent cree
+// d'office au demarrage). Ce test declare donc l'agent dont il depend.
+await h.rpc("agent.create", { slug: "main", name: "Main" });
 await h.rpc("agent.create", { slug: "dev", name: "Dev" });
 await h.rpc("bus.subscribe", { agent: "dev" });
 await h.rpc("bus.subscribe", { agent: "main" });
