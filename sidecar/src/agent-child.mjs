@@ -238,7 +238,60 @@ async function preToolUseGate(input) {
   };
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools }) {
+/**
+ * Construit les options de session. EXTRAIT en fonction pure pour etre
+ * verifiable A SEC : sans cela, prouver qu'un reglage (le modele) arrive
+ * reellement jusqu'au SDK couterait une vraie session a chaque fois - et on
+ * se contenterait de supposer, ce qui est exactement le controle mort qu'on
+ * refuse.
+ */
+export function buildSessionOptions({
+  agentDir,
+  mySlug,
+  peerLine,
+  tools,
+  busServer,
+  preToolUseGate,
+  buildEnv,
+  onStderr,
+  resumeSessionId,
+  model,
+}) {
+  return {
+    cwd: agentDir,
+    // Preset claude_code + settingSources project => le CLAUDE.md du dossier
+    // de l'agent est charge comme memoire projet.
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: [
+        `Tu es l'agent "${mySlug}" dans Roster.`,
+        peerLine,
+        "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
+        "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
+      ].join("\n"),
+    },
+    settingSources: ["project"],
+    // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
+    // couple qui donne un gate reellement systematique.
+    permissionMode: "default",
+    // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
+    // Write, Edit, WebFetch...) traverse le centre d'approbation.
+    allowedTools: tools,
+    hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
+    mcpServers: { "roster-bus": busServer },
+    includePartialMessages: true,
+    env: buildEnv(),
+    stderr: onStderr,
+    ...(resumeSessionId ? { resume: resumeSessionId } : {}),
+    // Modele choisi dans les reglages de l'agent (agent.json). ABSENT tant
+    // qu'aucun choix n'est fait : on laisse alors le defaut du SDK plutot que
+    // d'imposer une valeur qu'on aurait devinee.
+    ...(model ? { model } : {}),
+  };
+}
+
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model }) {
   const tools = allowedTools ?? [
     "Read",
     "Glob",
@@ -256,34 +309,18 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools 
     : "Aucun autre agent sur le bus pour l'instant.";
   const stream = query({
     prompt: messageGenerator(),
-    options: {
-      cwd: agentDir,
-      // Preset claude_code + settingSources project => le CLAUDE.md du dossier
-      // de l'agent est charge comme memoire projet.
-      systemPrompt: {
-        type: "preset",
-        preset: "claude_code",
-        append: [
-          `Tu es l'agent "${mySlug}" dans Roster.`,
-          peerLine,
-          "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
-          "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
-        ].join("\n"),
-      },
-      settingSources: ["project"],
-      // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
-      // couple qui donne un gate reellement systematique.
-      permissionMode: "default",
-      // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
-      // Write, Edit, WebFetch...) traverse le centre d'approbation.
-      allowedTools: tools,
-      hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
-      mcpServers: { "roster-bus": busServer },
-      includePartialMessages: true,
-      env: buildEnv(),
-      stderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
-      ...(resumeSessionId ? { resume: resumeSessionId } : {}),
-    },
+    options: buildSessionOptions({
+      agentDir,
+      mySlug,
+      peerLine,
+      tools,
+      busServer,
+      preToolUseGate,
+      buildEnv,
+      onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
+      resumeSessionId,
+      model,
+    }),
   });
 
   for await (const msg of stream) {

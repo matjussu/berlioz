@@ -31,6 +31,7 @@ export function AgentPane({
   onRestart,
   onReconnect,
   onDecide,
+  onReglages,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
@@ -42,6 +43,7 @@ export function AgentPane({
   onRestart: () => void;
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
+  onReglages: () => void;
 }) {
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
@@ -69,11 +71,19 @@ export function AgentPane({
 
       {/* En-tete */}
       <div className="flex h-[46px] flex-none items-center justify-between border-b border-rk-line bg-rk-header px-7">
-        <div className="flex items-baseline gap-[9px]">
+        <div className="flex items-center gap-[9px]">
           <span className="text-[13px] font-semibold text-rk-strong">{agent.name}</span>
           {agent.description && (
             <span className="text-[12px] text-rk-ghost">{agent.description}</span>
           )}
+          <button
+            type="button"
+            onClick={onReglages}
+            aria-label={`Réglages de ${agent.name}`}
+            className="ml-1 flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-[12px] text-rk-mid transition-colors hover:text-rk-bright"
+          >
+            ⚙
+          </button>
         </div>
         {pending ? (
           <span className="flex items-center gap-[7px] text-[12px] text-rk-accent">

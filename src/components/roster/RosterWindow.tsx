@@ -11,6 +11,7 @@ import { AgentPane } from "./AgentPane";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { AgentSetup } from "./AgentSetup";
+import { AgentSettings } from "./AgentSettings";
 import { ConnectingState } from "./states";
 
 function channelForAgent(
@@ -24,6 +25,7 @@ export function RosterWindow() {
   const { state, select, selectProject, send, start, decideApproval, refreshAgents } =
     useRoster();
   const [setup, setSetup] = useState(false);
+  const [reglages, setReglages] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -79,6 +81,7 @@ export function RosterWindow() {
           approvals={state.approvals[agent.slug] ?? []}
           toolTrace={state.toolTrace[agent.slug] ?? []}
           onDecide={decideApproval}
+          onReglages={() => setReglages(true)}
           onSend={(text) => send(agent.slug, text)}
           onRestart={() => start(agent.slug)}
           onReconnect={() => {
@@ -90,6 +93,15 @@ export function RosterWindow() {
         <main className="relative flex min-w-0 flex-1 flex-col">
           <ConnectingState />
         </main>
+      )}
+      {reglages && agent && (
+        <AgentSettings
+          agent={agent}
+          observed={state.observed[agent.slug]}
+          channel={channelForAgent(state.channels, agent.slug)}
+          onClose={() => setReglages(false)}
+          onChanged={refreshAgents}
+        />
       )}
       {setup && (
         <div className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-8">

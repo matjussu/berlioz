@@ -14,6 +14,10 @@ export interface AgentStatus {
   name: string;
   description: string | null;
   color: string;
+  // Modele choisi dans les reglages. null tant qu'aucun choix n'a ete fait :
+  // le defaut du SDK s'applique alors, et l'ecran le dit au lieu de cocher
+  // un modele au hasard.
+  model?: string | null;
   status: AgentState;
   pid: number | null;
   session_id: string | null;
@@ -42,6 +46,20 @@ export interface ObservedState {
   context: {
     window: number | null;
     last_turn_tokens: number | null;
+  };
+  // Outillage MESURE pendant la session (message system/init du SDK).
+  // `*_available_names` : les noms, pas seulement le compte (lot C).
+  // `measured_at` : QUAND la mesure a ete faite - pour un agent arrete elle
+  // decrit la DERNIERE session, et l'ecran doit le dire.
+  tooling?: {
+    tools_available: number;
+    tools_available_names: string[];
+    skills_available_names: string[];
+    tools_used: { name: string; count: number; last_at: string | null }[];
+    skills_used: string[];
+    mcp_servers: { name: string; status?: string; called?: boolean }[];
+    mcp_called: string[];
+    measured_at: string | null;
   };
   health: { repeated_tool: { tool: string; times: number; at: string } | null };
 }

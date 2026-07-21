@@ -459,6 +459,7 @@ function agentStatus(slug) {
     name: meta?.name ?? slug,
     description: meta?.description ?? null,
     color: meta?.color ?? defaultColor(slug),
+    model: meta?.model ?? null,
     status: entry?.status ?? "stopped",
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
@@ -647,6 +648,11 @@ function startAgent(slug) {
       "mcp__roster-bus__bus_publish",
     ],
     resumeSessionId: meta.last_session_id || undefined,
+    // Modele choisi dans les reglages (agent.json). Transmis pour que le
+    // choix ait un EFFET : sans cette ligne, l'ecran de configuration
+    // ecrirait une valeur que personne ne lit - un reglage mort, et
+    // silencieux, donc pire qu'un bouton mort.
+    model: meta.model || undefined,
   });
   // Un agent qui demarre est abonne a son inbox. L'ARRIERE accumule pendant
   // qu'il etait down doit partir en UN SEUL tour : sans cela, une coupure
