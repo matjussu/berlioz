@@ -261,30 +261,35 @@ n'existe pas encore. On threadera quand cette UI naitra.
 
 ---
 
-## Vue mobile : habillee et servie, mais JAMAIS DEMARREE par l'application
+## Vue mobile : FERMEE sur mesure le 2026-07-21 (recette telephone reelle)
 
-**Affirme** : la vue mobile (planche 4b + etats 6c/6d) est implementee, servie
-par `creerServeurMobile`, et couverte par MOB1-MOB6 a sec.
+**Cette ligne etait ouverte** parce que `creerServeurMobile` n'etait appele
+nulle part hors des tests : le serveur n'ecoutait jamais, aucun code
+d'appairage n'etait affichable, et un telephone ne pouvait donc pas s'y
+connecter. Ce qui etait "verifie" l'etait par construction directe du serveur
+dans les tests, pas par un usage reel.
 
-**Constate, et c'est la reserve** : `creerServeurMobile` n'est appele NULLE
-PART en dehors des tests. Le superviseur n'expose aucune methode
-`mobile.start` / `mobile.stop`, donc l'application ne fait jamais ecouter ce
-serveur. Concretement : le telephone de Matteo ne peut pas encore s'y
-connecter. Ce qui est verifie l'est par construction directe du serveur dans
-les tests, pas par un usage reel depuis un telephone.
+**Ce qui a ete PROUVE EN REEL le 21/07 au soir**, un iPhone sur le WiFi
+domestique :
+- l'ecoute est allumee depuis l'interface, sur l'interface choisie, et
+  l'adresse affichee est celle du socket (mesuree, pas la demande) ;
+- le garde tient : avant appairage, le telephone recoit 401 sur les donnees
+  (verifie aussi en direct sur le serveur de production, pas seulement en
+  vecteur) ;
+- l'appairage complet fonctionne : code affiche sur le poste, saisi sur le
+  telephone, consomme en USAGE UNIQUE, appareil autorise. Le jeton n'est
+  jamais stocke en clair - seule son empreinte l'est (verifie sur disque) ;
+- la consultation en lecture seule s'affiche ensuite sur le telephone.
 
-**Pourquoi ce n'est pas repare en douce** : faire ecouter un serveur sur le
-reseau local est une decision de surface d'exposition, pas un detail de
-cablage - meme avec l'appairage obligatoire. Le fichier dit lui-meme
-"N'ECOUTE PAS PAR DEFAUT : le serveur doit etre active explicitement". Ce
-choix (port, interface d'ecoute, demarrage manuel ou automatique) revient a
-Matteo.
+**Nuance honnete, non bloquante** : l'ecran projet riche (4b) n'a PAS ete
+exerce ce soir. L'espace de travail ne contient aucun projet - il n'y a pas
+de dossier `projects/` - donc le telephone affiche "Aucun projet", ce qui est
+l'etat vide FIDELE et non un trou d'affichage (le bureau et le mobile lisent
+le meme endroit). Exercer 4b demande d'avoir un vrai projet a suivre.
 
-**Pour trancher** : un petit lot dedie - methodes `mobile.start`/`mobile.stop`
-cote superviseur, port et interface choisis explicitement, puis une recette
-depuis un vrai telephone (appairage, consultation, coupure du poste pour voir
-6c/6d en conditions reelles). Tant que ce lot n'est pas fait, ne pas presenter
-la vue mobile comme accessible.
+**Restent ouverts, voir leurs lignes dediees** : l'etat 6d (Roster arrete) est
+signale non mesure et probablement casse par construction ; 6c (poste eteint)
+n'a pas ete exerce ; et sous WSL2 un pont Windows reste obligatoire.
 
 ---
 
