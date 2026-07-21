@@ -169,9 +169,16 @@ AUSSI ouverte depuis "+ Nouvel agent" de la colonne laterale, entree presente
 sur toutes les planches du design. Ce chemin-la est verifie de bout en bout
 (capture + import reel d'un setup Claude Code).
 
-**Pour trancher** : decider si une installation neuve doit etre vide. Si oui :
-retirer la creation automatique de `main`, adapter les tests qui la
-presupposent, et 2d devient atteignable.
+**TRANCHE le 21/07 (Matteo, relaye par Jarvis)** : une installation neuve
+doit etre VIDE. L'agent par defaut est SUPPRIME et l'ecran 2d devient la
+premiere chose que l'on voit. Les tests qui semaient `main` implicitement
+devront creer leur agent explicitement - c'est plus sain : un test qui depend
+d'un agent implicite est un test qui suppose.
+
+**Cette ligne reste ouverte tant que ce n'est pas fait**, et elle ne se ferme
+pas sur la decision : elle se fermera quand 2d aura ete RE-CAPTURE en
+conditions reelles, sur un espace reellement vide. Une decision n'est pas une
+mesure.
 
 ---
 
@@ -185,10 +192,13 @@ selecteur de fichiers natif, parce qu'aucun plugin de dialogue n'est installe
 (ni `@tauri-apps/plugin-dialog` cote JS, ni la crate cote Rust, ni la
 capability). L'ajouter est une decision de dependance, pas un detail d'UI.
 
-**Pour trancher** : si Matteo veut un vrai selecteur, ajouter le plugin
-dialogue (JS + crate + capability) et remplacer le champ. En attendant, le
-champ chemin fonctionne dans les deux modes (navigateur et natif) et
-n'ajoute aucune dependance.
+**TRANCHE le 21/07 (Matteo)** : dependance APPROUVEE. Le plugin de dialogue
+Tauri officiel est le candidat ; sa surface est a verifier avant adoption.
+
+**Contrainte a ne pas oublier en l'implementant** : un selecteur natif ne
+fonctionne PAS en mode navigateur (le dev-bridge). La saisie clavier reste
+donc le repli, elle ne disparait pas - sinon l'ecran devient intestable hors
+fenetre native, et c'est precisement le mode ou tournent nos captures.
 
 ---
 
