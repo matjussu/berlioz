@@ -366,21 +366,48 @@ export function defaultColor(slug) {
   return AGENT_PALETTE[h % AGENT_PALETTE.length];
 }
 
+// Un agent CONNU (present au registre, ou dont le dossier existe) peut voir
+// son agent.json devenir illisible en cours de route : dossier supprime,
+// disque plein, ecriture interrompue. Un chemin d'ARRET ne doit jamais jeter
+// pour autant - c'est la famille de bugs du 20/07 : un arret qui echoue en
+// route laisse des enfants vivants derriere lui. On degrade l'identite (le
+// slug, lui, reste vrai) et on SIGNALE le probleme au lieu de le taire.
+const metaWarned = new Set();
+function readAgentMetaTolerant(slug) {
+  try {
+    return readAgentJson(slug);
+  } catch (e) {
+    // Levier de falsification : garde retiree, on rejette comme avant.
+    if (sabotaged("meta-unguarded")) throw e;
+    if (!metaWarned.has(slug)) {
+      metaWarned.add(slug);
+      write({
+        event: "agent.meta-unreadable",
+        params: { agent: slug, message: String(e?.message || e) },
+      });
+    }
+    return null;
+  }
+}
+
 function agentStatus(slug) {
   const entry = registry.get(slug);
-  const meta = readAgentJson(slug);
+  // Agent INCONNU (ni au registre, ni de dossier) : on garde l'erreur franche,
+  // c'est une erreur d'appel, pas un arret degrade.
+  const known = Boolean(entry) || fs.existsSync(path.join(WORKSPACE, "agents", slug));
+  const meta = known ? readAgentMetaTolerant(slug) : readAgentJson(slug);
   return {
     slug,
     // Metadonnees d'affichage portees PAR l'evenement de statut : l'UI ne
     // connait jamais un statut sans savoir de quel agent il s'agit (nom,
     // role, couleur), donc aucune fenetre ou la sidebar afficherait un
     // statut sans identite. Champs additifs, retro-compatibles.
-    name: meta.name ?? slug,
-    description: meta.description ?? null,
-    color: meta.color ?? defaultColor(slug),
+    name: meta?.name ?? slug,
+    description: meta?.description ?? null,
+    color: meta?.color ?? defaultColor(slug),
     status: entry?.status ?? "stopped",
     pid: entry?.child?.pid ?? null,
-    session_id: entry?.sessionId ?? meta.last_session_id,
+    session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
     started_at: entry?.startedAt ?? null,
   };
 }
@@ -415,9 +442,20 @@ function startAgent(slug) {
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
       entry.sessionId = msg.sessionId;
-      const meta2 = readAgentJson(slug);
-      meta2.last_session_id = msg.sessionId;
-      writeAgentJson(slug, meta2);
+      // La session vit en memoire meme si sa PERSISTANCE echoue : un
+      // gestionnaire d'evenement qui jette casserait le tour en cours. On
+      // signale au lieu de faire tomber le superviseur (meme famille que
+      // readAgentMetaTolerant).
+      try {
+        const meta2 = readAgentJson(slug);
+        meta2.last_session_id = msg.sessionId;
+        writeAgentJson(slug, meta2);
+      } catch (e) {
+        write({
+          event: "agent.meta-unwritable",
+          params: { agent: slug, message: String(e?.message || e) },
+        });
+      }
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "stream") {
       write({ event: "chat.stream", params: { agent: slug, payload: msg.payload } });

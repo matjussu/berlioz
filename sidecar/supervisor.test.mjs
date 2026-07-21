@@ -104,3 +104,31 @@ test("bus.ack et bus.subscribe participant inconnu = erreur", async () => {
 test("agent.status agent sans dossier = erreur propre", async () => {
   await assert.rejects(rpc("agent.status", { agent: "fantome" }), /ENOENT|inconnu/);
 });
+
+// Un agent CONNU dont l'agent.json a disparu ne doit pas faire jeter le
+// statut : c'est le chemin emprunte par stopAgent a l'arret, et un arret qui
+// jette laisse des enfants non nettoyes derriere lui (famille de bugs 20/07).
+// L'identite se degrade au slug - qui reste vrai - au lieu d'etre inventee.
+test("agent.json illisible sur agent connu = statut degrade, pas de crash", async () => {
+  await rpc("agent.create", {
+    slug: "sansmeta",
+    name: "SansMeta",
+    description: "agent de test",
+  });
+  fs.rmSync(path.join(WS, "agents", "sansmeta", "agent.json"));
+
+  const st = await rpc("agent.status", { agent: "sansmeta" });
+  assert.equal(st.slug, "sansmeta");
+  assert.equal(st.name, "sansmeta", "l'identite se degrade au slug");
+  assert.equal(st.description, null, "un role inconnu vaut null, pas une invention");
+  assert.equal(st.status, "stopped");
+  assert.equal(st.session_id, null);
+  assert.match(st.color, /^#[0-9a-f]{6}$/i, "couleur par defaut deterministe");
+
+  // agent.list ne doit pas tomber non plus a cause de cet agent abime
+  const list = await rpc("agent.list");
+  assert.ok(
+    list.some((a) => a.slug === "sansmeta"),
+    "l'agent abime reste liste"
+  );
+});

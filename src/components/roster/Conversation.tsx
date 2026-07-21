@@ -29,8 +29,13 @@ export function Conversation({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-12 py-6">
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-[26px]">
+    // ANCRAGE BAS (decision de design) : les messages se collent au composer,
+    // le vide se met en HAUT. `mt-auto` sur la colonne interne le fait quand la
+    // conversation est courte, et devient sans effet des qu'elle deborde - donc
+    // le defilement reste normal quand elle est pleine. `justify-end` sur le
+    // conteneur defilant, lui, rognerait le haut une fois deborde.
+    <div className="flex flex-1 flex-col overflow-y-auto px-12 py-6">
+      <div className="mx-auto mt-auto flex w-full max-w-[760px] flex-col gap-[26px]">
         {messages.map((m, i) =>
           m.role === "user" ? (
             <div

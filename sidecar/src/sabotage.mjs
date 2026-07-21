@@ -45,6 +45,7 @@ export const SABOTAGES = {
   "repair-retry-everything": "meme les pannes non reparables sont retentees",
   "memory-diagnose-acts": "le diagnostic archive les notes froides au lieu de proposer",
   "mobile-open-writes": "la vue mobile accepte les methodes d'ecriture",
+  "meta-unguarded": "agentStatus jette quand l'agent.json d'un agent connu est illisible",
 };
 
 /**

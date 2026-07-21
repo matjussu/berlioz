@@ -85,6 +85,15 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "META",
+    guarantee: "un agent.json illisible ne fait pas jeter l'arret",
+    // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.
+    // Sous sabotage, agentStatus rejette a nouveau et le test rougit.
+    script: "supervisor.test.mjs",
+    sabotage: "meta-unguarded",
+    breaks: "agentStatus jette au lieu de degrader l'identite au slug",
+  },
+  {
     id: "T1/T4",
     guarantee: "aucun message Telegram perdu (publish avant offset)",
     script: "test-telegram.mjs",

@@ -146,6 +146,33 @@ que la fuite qu'on repare.
 
 ---
 
+## Connecteur Telegram : code valide en reel, integration non testee
+
+**Affirme** : le CODE du connecteur Telegram est valide en reel (test du 20/07
+au soir avec Matteo : transport, pairing, inbound, id deterministe, reaction,
+rattrapage apres arret) ; l'integration complete supervisor -> agent n'est PAS
+testee en reel.
+
+**Fonde par** : un harnais externe isole qui a parle a la VRAIE API Telegram.
+Ce harnais appelait `onInjected` A LA MAIN. La chaine reelle
+(supervisor qui injecte -> onInjected -> reaction -> agent SDK qui repond)
+n'a donc jamais tourne de bout en bout contre l'API reelle.
+
+**Incident instructif attache** (Jarvis, 20/07) : ce meme harnais affichait
+"reaction posee" EN DUR sans la poser, parce que `onInjected` n'etait pas
+appele. Matteo n'a vu aucune reaction. Une preuve creuse, dans l'outil de
+verification lui-meme, une heure apres l'ecriture de la regle qui l'interdit.
+La regle vaut donc aussi pour les harnais, pas seulement pour le code teste.
+
+**Pour trancher** : rejouer le scenario complet sans appel manuel a
+`onInjected` - message reel envoye depuis Telegram, injecte par le supervisor,
+traite par un agent SDK, reponse et reaction observees cote application.
+
+**En attendant** : formulation a employer - "code connecteur valide en reel ;
+integration complete supervisor->agent non testee en reel".
+
+---
+
 ## Ecran 6f (quota epuise) : etat cable, declencheur non branche
 
 **Affirme** : rien. L'etat visuel existe (`QuotaState`), il n'est PAS declenche.
