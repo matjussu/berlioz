@@ -388,6 +388,33 @@ utilisateur tant que l'ecran de config n'existe pas.
 
 ---
 
+## Niveau de reflexion (effort) : portee EXACTE de ce qui est mesure
+
+**Affirme** : le niveau de reflexion choisi dans les reglages s'applique
+reellement a la session.
+
+**Mesure** (2026-07-21, sonde sur session reelle, hook PreToolUse qui rapporte
+`effort.level`, c'est-a-dire le niveau actif APRES toute retrogradation
+silencieuse) :
+- effort `low` demande sur Opus 4.8 -> hook rapporte `low` ;
+- aucun effort demande -> hook rapporte `high` (defaut du SDK).
+Le second point est la falsification du premier : il prouve que le hook
+rapporte l'etat REEL et non un echo de ce qu'on lui a passe.
+
+**Non verifie / nuance** :
+1. La mesure d'application porte sur UN niveau (`low`) et UN modele
+   (Opus 4.8). Les quatre autres niveaux sont prouves jusqu'aux options de
+   query() (vecteur E1), pas jusqu'a l'effet.
+2. Le niveau APPLIQUE n'est PAS affiche dans l'ecran : celui-ci montre le
+   niveau CONFIGURE, et se contente de ne proposer le reglage que sur un
+   modele dont la capacite a ete mesuree (`supportedModels()`). C'est
+   suffisant pour ne jamais afficher un curseur inerte, mais ce n'est pas la
+   meme chose que d'afficher l'effort reellement actif au tour en cours.
+3. La capacite est mesuree UNE FOIS a l'ouverture du panneau et gardee en
+   cache pour la duree du superviseur.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
