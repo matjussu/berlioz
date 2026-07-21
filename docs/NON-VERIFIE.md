@@ -288,30 +288,41 @@ la vue mobile comme accessible.
 
 ---
 
-## Connecteur Telegram : code valide en reel, integration non testee
+## Connecteur Telegram : boucle conversationnelle VERIFIEE EN REEL le 21/07
 
-**Affirme** : le CODE du connecteur Telegram est valide en reel (test du 20/07
-au soir avec Matteo : transport, pairing, inbound, id deterministe, reaction,
-rattrapage apres arret) ; l'integration complete supervisor -> agent n'est PAS
-testee en reel.
+**Statut** : la partie conversationnelle est MESUREE. Cette portion est
+resolue et reste ici comme trace de methode. **La portion approbation reste
+ouverte** - voir plus bas, elle n'a pas ete testee.
 
-**Fonde par** : un harnais externe isole qui a parle a la VRAIE API Telegram.
-Ce harnais appelait `onInjected` A LA MAIN. La chaine reelle
-(supervisor qui injecte -> onInjected -> reaction -> agent SDK qui repond)
-n'a donc jamais tourne de bout en bout contre l'API reelle.
+**Ce qui est VERIFIE, de bout en bout, sur la vraie API** : Matteo ecrit
+depuis son telephone -> le message monte jusqu'a Nova (vrai agent SDK) ->
+reaction "vu" posee -> Nova lit, repond -> la reponse ARRIVE sur le telephone.
+Reception confirmee par Matteo de ses yeux, pas par un log. Zero
+channel.error. Plus aucun appel manuel a `onInjected` : la chaine entiere
+tourne seule.
 
-**Incident instructif attache** (Jarvis, 20/07) : ce meme harnais affichait
-"reaction posee" EN DUR sans la poser, parce que `onInjected` n'etait pas
-appele. Matteo n'a vu aucune reaction. Une preuve creuse, dans l'outil de
-verification lui-meme, une heure apres l'ecriture de la regle qui l'interdit.
-La regle vaut donc aussi pour les harnais, pas seulement pour le code teste.
+**Ce que ce test a revele, et qu'aucun mock ne pouvait attraper** : le retour
+echouait sur "chat_id is empty". Deux causes, toutes deux corrigees :
+1. l'agent repond via bus_publish, dont le type par defaut est "info" - il ne
+   produit JAMAIS un "channel-out". La resolution de destination ne regardait
+   que ce type : elle ne voyait pas la vraie forme. Le premier vecteur ecrit
+   pour la couvrir FABRIQUAIT un "channel-out" et passait donc au vert sur une
+   forme fictive.
+2. `reply_to_message_id` sans `allow_sending_without_reply` fait refuser
+   l'envoi ENTIER par Telegram quand le message cite n'existe plus.
 
-**Pour trancher** : rejouer le scenario complet sans appel manuel a
-`onInjected` - message reel envoye depuis Telegram, injecte par le supervisor,
-traite par un agent SDK, reponse et reaction observees cote application.
+**Lecon a garder** : un test qui invente sa donnee d'entree teste l'auteur du
+test, pas le systeme - et ca ne se voit pas, puisque tout est vert. Les
+vecteurs R1-R5 utilisent desormais la forme CAPTUREE en e2e, et ils ont ete
+rejoues sur le commit fautif pour verifier qu'ils l'attrapent.
 
-**En attendant** : formulation a employer - "code connecteur valide en reel ;
-integration complete supervisor->agent non testee en reel".
+**CE QUI RESTE NON VERIFIE (la ligne ne se ferme pas la-dessus)** : le RELAIS
+D'APPROBATION depuis le telephone. Les boutons inline, la decision prise
+depuis Telegram et son retour dans l'UI du poste, ne sont testes qu'en API
+MOCKEE (P1-P8). Le scenario reel - un agent demande une action gatee,
+l'approbation arrive sur le telephone avec ses boutons, Matteo tranche depuis
+le telephone, la decision revient au poste - n'a jamais tourne en conditions
+reelles. C'est le bonus du bloc 3 de la recette.
 
 ---
 
