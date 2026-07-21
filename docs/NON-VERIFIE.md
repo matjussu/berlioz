@@ -415,6 +415,42 @@ rapporte l'etat REEL et non un echo de ce qu'on lui a passe.
 
 ---
 
+## Verrou de workspace : repare en surface, pas encore dans sa forme
+
+**Corrige le 2026-07-21 (recette native)** : au rechargement de page, le
+contexte JS etait detruit mais le sidecar survivait avec le verrou, et
+l'ecran affichait un spinner eternel. Deux correctifs : fermeture du sidecar
+sur `beforeunload`/`pagehide`, et remontee du message reel du superviseur
+("une instance tourne deja sur ce workspace, pid X") a la place du silence.
+
+**Ce qui n'est PAS couvert, et qu'il ne faut pas croire regle** :
+
+1. **Le correctif (a) est au mieux best-effort.** `beforeunload` et
+   `pagehide` couvrent le rechargement et la navigation. Ils ne couvrent NI
+   un crash de la webview, NI un `kill -9` de l'application. Dans ces cas le
+   sidecar redevient orphelin avec le verrou.
+2. **Le test de vivacite du verrou repose sur un PID, et un pid se reutilise.**
+   `acquireWorkspaceLock` teste le detenteur par `kill(pid, 0)`. Si un process
+   quelconque de la machine recupere ce numero avant la prochaine ouverture,
+   un verrou perime passera pour vivant et Roster refusera de demarrer en
+   accusant une instance qui n'a jamais existe - un faux positif qui bloque
+   l'application entiere avec un message faux. Non observe, mais possible par
+   construction.
+3. **La forme de fond n'est pas faite.** Un verrou pose par verrouillage
+   noyau (flock) se libere TOUT SEUL a la mort du process : il reglerait a la
+   fois le cas 1 et le cas 2, et sans code de nettoyage a declencher. Un
+   verrou qui se libere parce que le process meurt n'a pas besoin qu'on pense
+   a le liberer. L'autre voie est le rattachement au superviseur existant
+   plutot qu'un second spawn.
+
+**Note de methode** : le mecanisme a ete etabli par reproduction manuelle
+(`supervisor.locked` + code de sortie 2) et lecture de code. Un comptage de
+process qui semblait montrer une boucle de respawn s'est revele etre un
+artefact d'instrument (le compteur se comptait lui-meme) : il ne figure pas
+dans ce constat.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

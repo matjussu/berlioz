@@ -2,6 +2,7 @@
 // shell Tauri, protocole JSON-lines sur stdio (voir docs/SPEC-v0.md).
 
 import { Command, type Child } from "@tauri-apps/plugin-shell";
+import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -307,6 +308,14 @@ export class AgentHost {
   private pending = new Map<number, Pending>();
   private listeners = new Set<(msg: HostEvent) => void>();
   private buffer = "";
+  // Dernier blocage ANNONCE par le moteur (evenement `supervisor.locked`).
+  // Le superviseur dit precisement pourquoi il refuse de demarrer, puis sort.
+  // Sans cette memoire, sa raison mourait avec lui et l'ecran ne montrait
+  // qu'un spinner : l'interface ne mentait pas par exces d'activite, elle
+  // mentait par silence.
+  private dernierBlocage: { message: string; pid: number | null } | null = null;
+  // Detachement des ecouteurs de fermeture de contexte (voir doStart).
+  private detacherFermeture: (() => void) | null = null;
 
   onEvent(fn: (msg: HostEvent) => void): () => void {
     this.listeners.add(fn);
@@ -339,13 +348,44 @@ export class AgentHost {
       cmd.on("close", () => {
         this.child = null;
         this.starting = null; // relance possible
-        this.failPending("agent-host ferme");
+        // Si le moteur a ANNONCE pourquoi il refusait, c'est sa raison qui
+        // s'affiche - un blocage nomme, jamais une roue qui tourne.
+        this.failPending(raisonFermeture(this.dernierBlocage));
       });
       try {
         this.child = await cmd.spawn();
       } catch (e) {
         this.starting = null; // un spawn rate ne doit pas condamner l'appli
         throw e;
+      }
+      // Un demarrage REUSSI efface le blocage precedent : sinon une raison
+      // perimee resservirait a la prochaine fermeture, et l'ecran accuserait
+      // un verrou qui n'existe plus. Un etat ne doit pas survivre a
+      // l'evenement qu'il decrit.
+      this.dernierBlocage = null;
+      // FERMETURE DU CONTEXTE JS. Un rechargement de page detruit tout l'etat
+      // JavaScript, mais PAS le process sidecar : c'est un enfant Tauri, il
+      // survit avec le verrou de workspace, et le superviseur suivant se voit
+      // refuser le demarrage. Constate en recette native le 21/07.
+      //
+      // Le sidecar sait s'arreter proprement quand son entree standard se
+      // ferme - ce chemin n'etait simplement JAMAIS arme, faute d'evenement.
+      // On l'arme ici : le nettoyage n'echouait pas, il n'etait pas declenche.
+      //
+      // Portee HONNETE de ce correctif : `beforeunload`/`pagehide` couvrent le
+      // rechargement et la navigation, pas un crash de la webview. Le remede
+      // de fond (verrou libere par le noyau, ou rattachement au superviseur
+      // existant) est au registre - voir docs/NON-VERIFIE.md.
+      if (typeof window !== "undefined") {
+        const fermer = () => {
+          void this.child?.kill();
+        };
+        window.addEventListener("beforeunload", fermer);
+        window.addEventListener("pagehide", fermer);
+        this.detacherFermeture = () => {
+          window.removeEventListener("beforeunload", fermer);
+          window.removeEventListener("pagehide", fermer);
+        };
       }
     } else {
       await new Promise<void>((resolve, reject) => {
@@ -382,10 +422,13 @@ export class AgentHost {
   }
 
   async stop(): Promise<void> {
+    this.detacherFermeture?.();
+    this.detacherFermeture = null;
     await this.child?.kill();
     this.ws?.close();
     this.child = null;
     this.ws = null;
+    this.dernierBlocage = null;
   }
 
   async request<T>(method: string, params?: Record<string, unknown>): Promise<T> {
@@ -408,6 +451,10 @@ export class AgentHost {
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
+      // Annonce de blocage : on la retient AVANT tout le reste, car le
+      // superviseur sort juste apres l'avoir emise.
+      const blocage = lireBlocage(line);
+      if (blocage) this.dernierBlocage = blocage;
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(line);

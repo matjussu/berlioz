@@ -91,7 +91,9 @@ export function RosterWindow() {
         />
       ) : (
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <ConnectingState />
+          {/* `hostDown` porte la raison REELLE remontee par le moteur. Tant
+              qu'elle est nulle, on attend vraiment - et le spinner est vrai. */}
+          <ConnectingState blocage={state.hostDown} />
         </main>
       )}
       {reglages && agent && (

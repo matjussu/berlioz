@@ -16,7 +16,33 @@ function Spinner() {
   );
 }
 
-export function ConnectingState() {
+// Connexion au moteur. DEUX etats, et la distinction est tout l'interet :
+// tant qu'on attend, un spinner est honnete ; des que le moteur a REFUSE de
+// demarrer, il ne l'est plus. Le 21/07 en recette native, un superviseur
+// orphelin gardait le verrou : le moteur disait tres bien pourquoi il
+// refusait, l'interface jetait sa phrase et faisait tourner une roue. Elle ne
+// mentait pas par exces d'activite, elle mentait par SILENCE.
+export function ConnectingState({ blocage }: { blocage?: string | null }) {
+  if (blocage) {
+    return (
+      <div className="rk-fade flex flex-1 flex-col items-center justify-center px-10 text-center">
+        <div className="mb-5 flex size-[26px] items-center justify-center rounded-full border-2 border-rk-accent text-[15px] text-rk-accent">
+          !
+        </div>
+        <div className="text-[16px] font-semibold text-rk-bright">
+          Le moteur n'a pas démarré
+        </div>
+        {/* Le message vient du moteur, mot pour mot : c'est lui qui sait
+            pourquoi il refuse, l'interface n'a pas a le paraphraser. */}
+        <div className="mt-2 max-w-[460px] text-[13px] leading-relaxed text-rk-dim">
+          {blocage}
+        </div>
+        <div className="mt-3 text-[12px] text-rk-ghost">
+          Fermez l'autre fenêtre Roster, puis relancez celle-ci.
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="rk-fade flex flex-1 flex-col items-center justify-center">
       <Spinner />
