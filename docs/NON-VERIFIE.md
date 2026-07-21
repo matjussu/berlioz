@@ -213,7 +213,7 @@ cree donc son agent explicitement et retrouve son sens.
 
 ---
 
-## Import d'agent : pas de selecteur de dossier natif
+## Selecteur de dossier natif : AJOUTE, mais JAMAIS EXERCE
 
 **Affirme** : l'import fonctionne, il est cable sur import.scan / import.setup
 et verifie de bout en bout.
@@ -223,13 +223,26 @@ selecteur de fichiers natif, parce qu'aucun plugin de dialogue n'est installe
 (ni `@tauri-apps/plugin-dialog` cote JS, ni la crate cote Rust, ni la
 capability). L'ajouter est une decision de dependance, pas un detail d'UI.
 
-**TRANCHE le 21/07 (Matteo)** : dependance APPROUVEE. Le plugin de dialogue
-Tauri officiel est le candidat ; sa surface est a verifier avant adoption.
+**FAIT le 21/07** : `@tauri-apps/plugin-dialog` 2.7.2 cote JS, crate
+`tauri-plugin-dialog` cote Rust, plugin enregistre, et capability MINIMALE
+`dialog:allow-open` - ouvrir un selecteur, rien d'autre : ni lecture, ni
+ecriture de fichier n'est accordee. Le bouton "Parcourir" n'apparait QUE dans
+la fenetre native ; en navigateur le champ chemin reste le moyen principal,
+plutot qu'un bouton grise qui promettrait de l'indisponible.
 
-**Contrainte a ne pas oublier en l'implementant** : un selecteur natif ne
-fonctionne PAS en mode navigateur (le dev-bridge). La saisie clavier reste
-donc le repli, elle ne disparait pas - sinon l'ecran devient intestable hors
-fenetre native, et c'est precisement le mode ou tournent nos captures.
+**CE QUI N'EST PAS VERIFIE, et c'est la raison de cette ligne** : le selecteur
+lui-meme n'a JAMAIS ETE OUVERT. Ce qui est mesure : le Rust COMPILE
+(`cargo check` vert, donc le build natif n'est pas casse), le typecheck et le
+bundle passent, et le mode navigateur continue de fonctionner avec le champ
+texte. Ce qui ne l'est pas : qu'un vrai clic ouvre une vraie fenetre de
+selection et rende un chemin exploitable. Nos captures tournent en mode
+navigateur, ou ce bouton n'existe pas par construction - elles ne peuvent donc
+pas le prouver.
+
+**Pour trancher** : ouvrir l'application native (`pnpm tauri dev`), cliquer
+Parcourir, choisir un dossier, verifier que le chemin arrive dans le champ et
+que l'analyse suit. A faire pendant la recette du soir, avec la recette
+telephone.
 
 ---
 

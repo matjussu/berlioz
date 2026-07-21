@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "opener:default",
@@ -13,11 +15,16 @@
         {
           "name": "node",
           "cmd": "node",
-          "args": [{ "validator": "\\S+" }]
+          "args": [
+            {
+              "validator": "\\S+"
+            }
+          ]
         }
       ]
     },
     "shell:allow-stdin-write",
-    "shell:allow-kill"
+    "shell:allow-kill",
+    "dialog:allow-open"
   ]
 }

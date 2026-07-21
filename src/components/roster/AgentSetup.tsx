@@ -15,6 +15,13 @@
 import { useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 
+// Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
+// navigateur (dev-bridge, et donc nos captures) il n'y a pas de systeme de
+// fichiers accessible. Le champ chemin reste donc le moyen principal, et le
+// bouton n'apparait que la ou il fonctionne - plutot qu'un bouton grise qui
+// promettrait quelque chose d'indisponible.
+const fenetreNative = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
 // Palette proposee par le design lui-meme (prop agentColor de la planche).
 export const COULEURS = ["#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a"];
 
@@ -71,6 +78,23 @@ export function AgentSetup({
   const [inv, setInv] = useState<Inventaire | null>(null);
   const [rapport, setRapport] = useState<string | null>(null);
   const [slugImport, setSlugImport] = useState("");
+
+  const parcourir = async () => {
+    setErreur(null);
+    try {
+      // Import DYNAMIQUE : le module ne doit pas etre charge en mode
+      // navigateur, ou il n'a aucun sens.
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const choix = await open({
+        directory: true,
+        multiple: false,
+        title: "Choisir un dossier d'agent",
+      });
+      if (typeof choix === "string") setChemin(choix);
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    }
+  };
 
   const slug = versSlug(nom);
 
@@ -234,6 +258,15 @@ export function AgentSetup({
             onChange={(e) => setChemin(e.target.value)}
           />
         </label>
+        {fenetreNative() && (
+          <button
+            type="button"
+            onClick={parcourir}
+            className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+          >
+            Parcourir…
+          </button>
+        )}
         <button
           type="button"
           disabled={!chemin.trim() || occupe}
