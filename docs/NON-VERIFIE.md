@@ -316,13 +316,31 @@ test, pas le systeme - et ca ne se voit pas, puisque tout est vert. Les
 vecteurs R1-R5 utilisent desormais la forme CAPTUREE en e2e, et ils ont ete
 rejoues sur le commit fautif pour verifier qu'ils l'attrapent.
 
-**CE QUI RESTE NON VERIFIE (la ligne ne se ferme pas la-dessus)** : le RELAIS
-D'APPROBATION depuis le telephone. Les boutons inline, la decision prise
-depuis Telegram et son retour dans l'UI du poste, ne sont testes qu'en API
-MOCKEE (P1-P8). Le scenario reel - un agent demande une action gatee,
-l'approbation arrive sur le telephone avec ses boutons, Matteo tranche depuis
-le telephone, la decision revient au poste - n'a jamais tourne en conditions
-reelles. C'est le bonus du bloc 3 de la recette.
+**RELAIS D'APPROBATION : VERIFIE EN REEL le 21/07 a 09h19.** Scenario complet
+sur la vraie API : Matteo demande "lance ls" -> Nova tente Bash -> le gate
+PreToolUse suspend le tour -> approval-request -> push Telegram AVEC boutons
+inline -> Matteo tape Autoriser DEPUIS SON TELEPHONE -> decision enregistree
+"approved by telegram" (scope always) -> Nova execute reellement `ls` et
+repond le contenu du dossier.
+
+**Sur quoi repose exactement cette fermeture** (la question compte, on ferme
+sur mesure) : la trace de bout en bout du superviseur et du connecteur, ou la
+decision figure avec `by=telegram`. Ce champ prouve plus qu'un log : une
+decision ne peut porter `by=telegram` que si un bouton a ete AFFICHE sur le
+telephone et TAPE - on n'infere donc pas le rendu, il est atteste par le
+chemin qu'a pris la decision. L'execution reelle de la commande et son
+resultat renvoye ferment la boucle.
+
+**Reserve honnete au moment d'ecrire** : la confirmation visuelle de Matteo
+n'etait pas encore revenue quand cette ligne a ete fermee. Elle n'ajouterait
+que le confort de lecture des boutons ; le fait que la decision soit partie de
+son telephone, lui, est mesure.
+
+**Ce qui n'est toujours PAS couvert par ce test** : le cas "aucun chat
+appaire". Le harnais tournait sur un telephone PRE-APPAIRE, donc le chemin
+d'erreur "aucun chat apparie : impossible de pousser la demande" n'a jamais
+ete emprunte en reel. Il est couvert a sec par le vecteur R6, qui verrouille
+surtout que ce diagnostic ne soit pas confisque par la resolution de routage.
 
 ---
 
