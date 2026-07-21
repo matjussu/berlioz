@@ -256,6 +256,7 @@ export function buildSessionOptions({
   onStderr,
   resumeSessionId,
   model,
+  effort,
 }) {
   return {
     cwd: agentDir,
@@ -288,10 +289,21 @@ export function buildSessionOptions({
     // qu'aucun choix n'est fait : on laisse alors le defaut du SDK plutot que
     // d'imposer une valeur qu'on aurait devinee.
     ...(model ? { model } : {}),
+    // Niveau de reflexion choisi dans les reglages. ABSENT tant qu'aucun choix
+    // n'est fait, meme raison que le modele : le defaut appartient au SDK, on
+    // n'impose pas une valeur devinee.
+    //
+    // ATTENTION - ce reglage n'echoue JAMAIS bruyamment. Sur un modele qui ne
+    // gere pas le niveau demande, le SDK RETROGRADE EN SILENCE (xhigh -> high
+    // ailleurs, et rien du tout sur un modele sans effort). Le passer ici ne
+    // prouve donc pas qu'il s'applique : c'est le hook PreToolUse qui rapporte
+    // le niveau REELLEMENT actif (`effort.level`, "after any silent downgrade").
+    // Sans cette mesure, l'ecran afficherait un curseur inerte sans le savoir.
+    ...(effort ? { effort } : {}),
   };
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model }) {
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort }) {
   const tools = allowedTools ?? [
     "Read",
     "Glob",
@@ -320,6 +332,7 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
       onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
       resumeSessionId,
       model,
+      effort,
     }),
   });
 

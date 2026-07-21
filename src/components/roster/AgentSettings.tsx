@@ -17,7 +17,12 @@
 //    l'etat courant de la config.
 
 import { useEffect, useRef, useState } from "react";
-import { agentHost, type AgentStatus, type ObservedState } from "@/lib/agentHost";
+import {
+  agentHost,
+  type AgentStatus,
+  type EffortCapabilities,
+  type ObservedState,
+} from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 
@@ -28,6 +33,17 @@ const MODELES = [
   { id: "claude-sonnet-5", nom: "Sonnet 5", note: "équilibré" },
   { id: "claude-haiku-4-5-20251001", nom: "Haiku 4.5", note: "rapide" },
 ];
+
+// Libelles des niveaux de reflexion. L'ORDRE d'affichage vient de la mesure
+// (`supportedModels()`), pas de cette table : on n'affiche jamais un niveau
+// que le modele ne sait pas honorer. Cette table ne sert qu'a nommer.
+const LIBELLES_EFFORT: Record<string, string> = {
+  low: "Minimal",
+  medium: "Modéré",
+  high: "Approfondi",
+  xhigh: "Très approfondi",
+  max: "Maximal",
+};
 
 // Palette de la planche 5a (six pastilles).
 const COULEURS = ["#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a", "#6ab0d8", "#c9a86a"];
@@ -68,7 +84,33 @@ export function AgentSettings({
   const [etat, setEtat] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [etatModele, setEtatModele] = useState<string | null>(null);
+  const [etatEffort, setEtatEffort] = useState<string | null>(null);
+  // `undefined` = mesure en cours. On distingue "pas encore mesure" de
+  // "mesure et negatif" : afficher un curseur pendant qu'on ignore la
+  // capacite reviendrait a promettre un effet non verifie.
+  const [capacites, setCapacites] = useState<EffortCapabilities | undefined>(undefined);
   const timer = useRef<number | null>(null);
+
+  // Capacites d'effort par modele, MESUREES aupres du SDK. Une seule fois a
+  // l'ouverture du panneau : la capacite d'un modele ne change pas en cours
+  // de session, et la mesure coute quelques secondes.
+  useEffect(() => {
+    let vivant = true;
+    agentHost
+      .request<EffortCapabilities>("models.capabilities", {
+        models: MODELES.map((m) => m.id),
+      })
+      .then((c) => vivant && setCapacites(c))
+      // Un echec de mesure ne doit pas casser le panneau : il doit rendre
+      // l'ignorance VISIBLE.
+      .catch((e) =>
+        vivant &&
+        setCapacites({ mesure: false, erreur: String((e as Error)?.message ?? e), modeles: {} }),
+      );
+    return () => {
+      vivant = false;
+    };
+  }, []);
 
   useEffect(() => {
     let vivant = true;
@@ -237,6 +279,105 @@ export function AgentSettings({
                     : "Aucun modèle choisi : le défaut du SDK s'applique.")}
               </span>
             </Bloc>
+
+            {/* NIVEAU DE REFLEXION (effort).
+                La regle rouge, version effort : JAMAIS un curseur qui a l'air
+                actif sans avoir d'effet. Le piege ici n'est pas une erreur au
+                demarrage - c'est qu'il n'y en a AUCUNE : sur un modele qui ne
+                gere pas le niveau demande, le SDK retrograde EN SILENCE. Un
+                reglage inerte ne se verrait donc jamais.
+                D'ou : on n'affiche le choix que pour un modele dont la
+                capacite a ete MESUREE (supportedModels du SDK), et on nomme
+                explicitement les trois autres situations - mesure en cours,
+                mesure impossible, modele sans effort. */}
+            {(() => {
+              const modeleCourant = agent.model ?? null;
+              const cap = modeleCourant ? capacites?.modeles[modeleCourant] : undefined;
+              const nomModele =
+                MODELES.find((m) => m.id === modeleCourant)?.nom ?? modeleCourant;
+
+              let note: string;
+              if (!modeleCourant) note = "Choisissez d'abord un modèle : la capacité dépend de lui.";
+              else if (capacites === undefined) note = "Mesure des capacités du modèle…";
+              else if (!capacites.mesure)
+                note = "Capacité non mesurée : le réglage reste indisponible plutôt qu'incertain.";
+              else if (!cap?.connu) note = `Capacité inconnue pour ${nomModele} : aucun réglage proposé.`;
+              else if (!cap.supporte) note = `${nomModele} ne gère pas le niveau de réflexion.`;
+              else note = "";
+
+              const choisissable = Boolean(cap?.connu && cap.supporte && cap.niveaux.length);
+
+              return (
+                <Bloc titre="Niveau de réflexion">
+                  {choisissable && (
+                    <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
+                      {/* "Défaut du SDK" est un choix a part entiere : il rend
+                          la main plutot que d'imposer une valeur devinee. */}
+                      {[null, ...cap!.niveaux].map((niveau) => {
+                        const actif = (agent.effort ?? null) === niveau;
+                        const libelle =
+                          niveau === null
+                            ? "Défaut du SDK"
+                            : (LIBELLES_EFFORT[niveau] ?? niveau);
+                        return (
+                          <button
+                            key={niveau ?? "defaut"}
+                            type="button"
+                            onClick={() => {
+                              majFiche({ effort: niveau });
+                              setEtatEffort(
+                                agent.status === "stopped"
+                                  ? `Niveau : ${libelle}`
+                                  : `Niveau : ${libelle} · prendra effet au prochain démarrage`,
+                              );
+                            }}
+                            className={[
+                              "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 text-left transition-colors first:border-t-0",
+                              actif ? "bg-[#1d1d1d]" : "hover:bg-white/[0.03]",
+                            ].join(" ")}
+                          >
+                            <span
+                              className={[
+                                "flex size-3.5 flex-none items-center justify-center rounded-full border",
+                                actif ? "border-rk-accent" : "border-[#3a3a3a]",
+                              ].join(" ")}
+                            >
+                              {actif && <span className="size-1.5 rounded-full bg-rk-accent" />}
+                            </span>
+                            <span
+                              className={`flex-1 text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
+                            >
+                              {libelle}
+                            </span>
+                            {niveau !== null && (
+                              <span className="font-mono text-[11px] text-rk-faint">{niveau}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <span className="mt-1.5 block text-[11px] text-rk-ghost">
+                    {note || etatEffort || ""}
+                  </span>
+                  {/* Un reglage enregistre AVANT un changement de modele peut
+                      devenir inapplicable. Le taire laisserait croire qu'il
+                      s'applique encore : on le dit, sans effacer le choix de
+                      l'utilisateur a sa place. */}
+                  {agent.effort && capacites?.mesure && cap?.connu && !cap.supporte && (
+                    <span className="mt-1 block text-[11px] text-rk-accent">
+                      Réglage « {LIBELLES_EFFORT[agent.effort] ?? agent.effort} » enregistré mais
+                      non appliqué avec ce modèle.
+                    </span>
+                  )}
+                  {capacites?.mesure && capacites.mesure_a && choisissable && (
+                    <span className="mt-1 block text-[11px] text-rk-ghost">
+                      Capacités mesurées auprès du SDK {formatRelative(capacites.mesure_a)}.
+                    </span>
+                  )}
+                </Bloc>
+              );
+            })()}
 
             <Bloc titre="Couleur d'identification">
               <div className="flex items-center gap-2.5">

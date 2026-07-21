@@ -219,6 +219,41 @@ test("agent.update ecrit la fiche reelle et refuse de renommer le slug", async (
   await assert.rejects(rpc("agent.update", { agent: "fantome", name: "x" }), /inconnu/);
 });
 
+// L'effort est un ensemble FERME. Une valeur hors liste ne serait pas rejetee
+// par le SDK : elle serait ignoree en silence - donc un reglage mort, la pire
+// forme d'interface qui ment. On refuse a l'entree, et `null` reste legitime
+// (= pas de choix -> defaut du SDK, jamais une valeur devinee).
+test("agent.update persiste l'effort et refuse une valeur hors liste", async () => {
+  await rpc("agent.create", { slug: "reflechie", name: "Reflechie", description: "test effort" });
+
+  const maj = await rpc("agent.update", { agent: "reflechie", effort: "xhigh" });
+  assert.equal(maj.effort, "xhigh", "le statut expose l'effort configure");
+
+  const surDisque = JSON.parse(
+    fs.readFileSync(path.join(WS, "agents", "reflechie", "agent.json"), "utf8")
+  );
+  assert.equal(surDisque.effort, "xhigh", "ecrit dans le VRAI agent.json");
+
+  // null = pas de choix : on efface, on n'impose rien.
+  const efface = await rpc("agent.update", { agent: "reflechie", effort: null });
+  assert.equal(efface.effort, null, "null rend la main au defaut du SDK");
+
+  // Les valeurs hors grammaire sont refusees explicitement.
+  for (const mauvais of ["ultra", "HIGH", "1", "maximum"]) {
+    await assert.rejects(
+      rpc("agent.update", { agent: "reflechie", effort: mauvais }),
+      /effort invalide/,
+      `"${mauvais}" doit etre refuse plutot qu'ecrit puis ignore en silence`
+    );
+  }
+
+  // Un agent qui n'a jamais choisi expose null, pas une valeur par defaut
+  // inventee - sinon l'ecran afficherait un reglage que personne n'a fait.
+  await rpc("agent.create", { slug: "vierge", name: "Vierge", description: "sans reglage" });
+  const vierge = await rpc("agent.status", { agent: "vierge" });
+  assert.equal(vierge.effort, null, "sans choix, aucun effort n'est presume");
+});
+
 // Un agent CONNU dont l'agent.json a disparu ne doit pas faire jeter le
 // statut : c'est le chemin emprunte par stopAgent a l'arret, et un arret qui
 // jette laisse des enfants non nettoyes derriere lui (famille de bugs 20/07).

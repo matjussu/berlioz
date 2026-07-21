@@ -27,6 +27,8 @@ import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
+import { EFFORTS } from "./efforts.mjs";
+import { capacitesEffort } from "./capabilities.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -637,6 +639,10 @@ function agentStatus(slug) {
     description: meta?.description ?? null,
     color: meta?.color ?? defaultColor(slug),
     model: meta?.model ?? null,
+    // Effort CONFIGURE. A ne pas confondre avec l'effort APPLIQUE : le SDK
+    // peut retrograder en silence selon le modele. L'applique est mesure
+    // separement (hook PreToolUse) et ne se deduit jamais d'ici.
+    effort: meta?.effort ?? null,
     status: entry?.status ?? "stopped",
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
@@ -830,6 +836,11 @@ function startAgent(slug) {
     // ecrirait une valeur que personne ne lit - un reglage mort, et
     // silencieux, donc pire qu'un bouton mort.
     model: meta.model || undefined,
+    // Meme raison que le modele : sans cette ligne, l'ecran ecrirait un
+    // effort que personne ne lit. La transmettre ne suffit pourtant pas a
+    // prouver l'effet - voir la note sur la retrogradation silencieuse dans
+    // buildSessionOptions ; c'est le hook qui mesure ce qui s'applique.
+    effort: meta.effort || undefined,
   });
   // Un agent qui demarre est abonne a son inbox. L'ARRIERE accumule pendant
   // qu'il etait down doit partir en UN SEUL tour : sans cela, une coupure
@@ -1099,13 +1110,19 @@ const METHODS = {
   // deja ecrites (ordres, approbations, assets). Le renommer casserait des
   // liens que rien ne repare. On refuse explicitement plutot que d'ignorer en
   // silence : une demande refusee doit se voir.
-  "agent.update": ({ agent, slug, name, description, color, allowed_tools, model }) => {
+  "agent.update": ({ agent, slug, name, description, color, allowed_tools, model, effort }) => {
     const dir = path.join(WORKSPACE, "agents", agent ?? "");
     if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
     if (slug !== undefined && slug !== agent)
       throw new Error("le slug d'un agent ne peut pas etre modifie (nom du dossier et identite sur le bus)");
     if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color))
       throw new Error(`couleur invalide: ${color} (attendu #rrggbb)`);
+    // L'effort est un ensemble FERME (contrairement au modele, chaine libre) :
+    // une valeur hors liste ne serait pas rejetee par le SDK, elle serait
+    // ignoree en silence - donc un reglage mort. On refuse a l'entree.
+    // `null` est legitime et signifie "pas de choix" -> defaut du SDK.
+    if (effort !== undefined && effort !== null && !EFFORTS.includes(effort))
+      throw new Error(`effort invalide: ${effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
 
     const meta = readAgentJson(agent);
     if (name !== undefined) meta.name = name;
@@ -1113,6 +1130,7 @@ const METHODS = {
     if (color !== undefined) meta.color = color;
     if (allowed_tools !== undefined) meta.allowed_tools = allowed_tools;
     if (model !== undefined) meta.model = model;
+    if (effort !== undefined) meta.effort = effort;
     writeAgentJson(agent, meta);
 
     // L'interface apprend le changement par l'evenement, comme tout le reste.
@@ -1130,6 +1148,12 @@ const METHODS = {
   //     Ouvrir au reseau local est un choix que l'appelant doit ecrire ;
   //   - port dedie 8792 (8790 = dev-bridge, 8791 = sentinelle).
   // La securite d'exposition ne doit jamais dependre d'un defaut permissif.
+  // Capacites d'effort MESUREES aupres du SDK pour les modeles proposes par
+  // l'ecran. L'interface s'en sert pour n'offrir le reglage que la ou il a un
+  // effet - et pour dire clairement "ce modele ne gere pas le niveau de
+  // reflexion" au lieu d'un curseur inerte. Si la mesure echoue, la reponse
+  // porte `mesure: false` : l'interface saura qu'elle ne SAIT pas.
+  "models.capabilities": ({ models }) => capacitesEffort(models ?? []),
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),

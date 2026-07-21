@@ -18,10 +18,31 @@ export interface AgentStatus {
   // le defaut du SDK s'applique alors, et l'ecran le dit au lieu de cocher
   // un modele au hasard.
   model?: string | null;
+  // Niveau de reflexion CONFIGURE (null = pas de choix -> defaut du SDK).
+  // A ne jamais confondre avec le niveau APPLIQUE : selon le modele, le SDK
+  // retrograde en silence. Un reglage configure n'est donc pas une preuve
+  // d'effet - la capacite se lit via `models.capabilities` (mesuree).
+  effort?: string | null;
   status: AgentState;
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+}
+
+// Capacites d'effort MESUREES aupres du SDK (`supportedModels()`), jamais
+// deduites d'une table figee cote interface : une table perimerait au
+// prochain modele et l'ecran proposerait alors un curseur sans effet.
+//
+// `mesure: false` signifie que la mesure a echoue - l'interface doit alors
+// dire qu'elle ne SAIT pas, pas supposer que le reglage est disponible.
+export interface EffortCapabilities {
+  mesure: boolean;
+  mesure_a?: string;
+  erreur?: string;
+  modeles: Record<
+    string,
+    { connu: boolean; supporte: boolean; niveaux: string[] }
+  >;
 }
 
 // Vue publique de l'observabilite (sidecar publicView). Tout ici est MESURE
