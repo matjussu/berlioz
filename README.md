@@ -46,6 +46,22 @@ node sidecar/test-drive.mjs "ta question"
 ## Tester
 
 ```bash
+pnpm test:sec           # suite AUDITEE, a sec : 0 session SDK, 0 quota.
+                        # C'est celle qu'on rejoue en continu et en audit.
+pnpm test:full          # test:sec + tout le reste. A lancer AVANT une
+                        # livraison importante, et au moins une fois avant
+                        # de parler de merge sur main.
+                        #   - a sec mais hors chaine : approval, relay,
+                        #     import, bus, falsification
+                        #   - consomment de VRAIES sessions SDK (donc du
+                        #     quota) : wiring, multi, crash, telegram
+                        # Pourquoi cette cible existe : ce qui vit hors de la
+                        # suite auditee pourrit sans temoin. Le 21/07,
+                        # test-relay a casse plusieurs heures sans que rien ne
+                        # le dise, parce qu'il n'etait dans aucune chaine.
+                        # (test-drive n'y est pas : c'est un driver manuel,
+                        # pas un test - il n'affirme rien.)
+
 pnpm test:unit          # unitaires bus + supervisor (cas laids), 23 tests
 pnpm test:bus           # vecteurs CONTRACT V1-V4 (redelivery post-restart reel)
 pnpm test:multi         # 2 agents en parallele (2 sessions SDK, personas)

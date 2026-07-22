@@ -2,7 +2,7 @@
 // Aucune session SDK n'est lancee : cette suite tourne A SEC, sans quota.
 // Usage : node test-projet.mjs
 
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, execSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -102,7 +102,13 @@ const order = (id, to, project, extra = {}) => ({
 
 let s = new Sup();
 await s.start();
+// PREREQUIS EXPLICITES. L'espace neuf est desormais VIDE (plus d'agent
+// `main` cree d'office), donc ce test declare les deux participants dont il a
+// besoin : `dev` qui recoit les ordres, et `main` qui les emet et les recoit
+// en retour. Un test qui comptait sur un agent implicite mentait sur ses
+// prerequis - il passait grace a un effet de bord du demarrage.
 await s.rpc("agent.create", { slug: "dev", name: "Dev" });
+await s.rpc("agent.create", { slug: "main", name: "Main" });
 await s.rpc("project.create", {
   slug: "roster",
   name: "Roster",
@@ -304,12 +310,183 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(fs.existsSync(df), "D4: cache recree");
 }
 
+// ---------- D9 apercu d'asset : vignette reelle, lecture bornee et gardee ----------
+{
+  // un asset texte et un asset image, attaches pour de vrai
+  const md = path.join(REPO, "changelog-0.4.2.md");
+  fs.writeFileSync(md, "## 0.4.2\n- fix : file legacy retiree\n- feat : contexte 1 M\n");
+  await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: md,
+    agent: "nora",
+    kind: "md",
+    label: "changelog-0.4.2.md",
+  });
+
+  // PNG minimal valide (1x1), ecrit en binaire
+  const png = path.join(REPO, "vignette.png");
+  fs.writeFileSync(
+    png,
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64"
+    )
+  );
+  await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: png,
+    agent: "nora",
+    kind: "png",
+    label: "vignette.png",
+  });
+
+  const assets = await s.rpc("project.assets", { slug: "roster" });
+  const mdEntry = assets.find((a) => a.label === "changelog-0.4.2.md");
+  const pngEntry = assets.find((a) => a.label === "vignette.png");
+
+  const pText = await s.rpc("project.asset.preview", { slug: "roster", path: mdEntry.path });
+  check(pText.mode === "text" && pText.text.includes("0.4.2"), "D9: apercu texte = contenu REEL du fichier");
+
+  const pImg = await s.rpc("project.asset.preview", { slug: "roster", path: pngEntry.path });
+  check(
+    pImg.mode === "image" && pImg.data_url.startsWith("data:image/png;base64,"),
+    "D9: apercu image = octets REELS en data URL"
+  );
+
+  // GARDE : un fichier qui n'est pas un asset de ce projet est REFUSE, meme
+  // lisible et meme banal. C'est la propriete que le sabotage doit casser.
+  const horsProjet = path.join(REPO, "a.txt"); // existe, mais jamais attache
+  let refuse = false;
+  try {
+    await s.rpc("project.asset.preview", { slug: "roster", path: horsProjet });
+  } catch {
+    refuse = true;
+  }
+  check(refuse, "D9: apercu REFUSE pour un chemin qui n'est pas un asset du projet");
+
+  // Un asset dont le fichier a disparu se dit introuvable, il n'invente rien.
+  fs.rmSync(pngEntry.path);
+  const pGone = await s.rpc("project.asset.preview", { slug: "roster", path: pngEntry.path });
+  check(pGone.mode === "none" && pGone.missing === true, "D9: fichier disparu = introuvable, pas de vignette inventee");
+}
+
+// ---------- D11 provenance "importee" + decisions LISIBLES, survie au rejeu ----------
+// Lot adoption (22/07). Deux garanties :
+// (a) une decision de projet consignee est LISIBLE dans le digest -
+//     decisions.jsonl avait un ecrivain et zero lecteur (miroir de la
+//     boucle sourde : le geste aurait ete un vert sincere, invisible a
+//     jamais) ;
+// (b) l'etiquette de provenance "importee" (assets ET decisions) ne se perd
+//     pas en silence : posee au geste, presente dans le digest, et SURVIT
+//     au rejeu complet (redemarrage du superviseur + regeneration du
+//     digest, cache supprime). C'est la que les etiquettes meurent.
+// Falsification : sous import-etiquette-perdue, les controles de provenance
+// rougissent (l'etiquette est jetee a l'ecriture).
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "importe-"));
+  const vieux = path.join(tmp, "maquette-2025.png");
+  fs.writeFileSync(vieux, "PNGDATA-AVANT-ROSTER");
+  const rImp = await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: vieux,
+    label: "maquette d'avant Roster",
+    provenance: "importee",
+  });
+  check(rImp.entry?.provenance === "importee", "D11: l'asset importe porte son etiquette a l'ecriture");
+
+  await s.rpc("project.decision", {
+    slug: "roster",
+    title: "choix du framework, decide avant Roster",
+    rationale: "historique",
+    by: "matteo",
+    provenance: "importee",
+  });
+  await s.rpc("project.decision", {
+    slug: "roster",
+    title: "decision native du jour",
+    by: "ui",
+  });
+
+  // provenance : ensemble FERME - une valeur inconnue est refusee, pas
+  // stockee morte
+  let refuse = false;
+  try {
+    await s.rpc("project.decision", { slug: "roster", title: "x", provenance: "ancienne" });
+  } catch {
+    refuse = true;
+  }
+  check(refuse, "D11: une provenance inconnue est REFUSEE a l'entree");
+
+  const d1 = await s.rpc("project.digest", { slug: "roster" });
+  check(Array.isArray(d1.decisions), "D11: le digest EXPOSE les decisions de projet");
+  const imp = (d1.decisions ?? []).find((x) => x.provenance === "importee");
+  const nat = (d1.decisions ?? []).find((x) => x.title === "decision native du jour");
+  check(Boolean(imp), "D11: la decision importee est lisible, etiquette portee");
+  check(Boolean(nat) && nat.provenance === undefined, "D11: la native n'a PAS d'etiquette (absent = natif)");
+  check(
+    (d1.assets ?? []).some((a) => a.provenance === "importee"),
+    "D11: l'asset importe est etiquete dans le digest"
+  );
+
+  // LE REJEU : redemarrage complet + cache digest supprime + regeneration.
+  await s.stop();
+  fs.rmSync(path.join(WS, "projects", "roster", "digest.json"), { force: true });
+  s = new Sup();
+  await s.start();
+  const d2 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    (d2.decisions ?? []).some((x) => x.provenance === "importee"),
+    "D11: l'etiquette de la decision SURVIT au redemarrage + regeneration"
+  );
+  check(
+    (d2.assets ?? []).some((a) => a.provenance === "importee"),
+    "D11: l'etiquette de l'asset SURVIT au redemarrage + regeneration"
+  );
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// ---------- D12 chemin TILDE : la saisie humaine la plus naturelle ----------
+// Recette du 22/07 : Matteo a lie ses depots en tapant "~/projets/..." et le
+// lien etait MORT en silence (git cherchait un dossier litteralement nomme
+// "~"). Le moteur developpe desormais ~/ a la frontiere ensureProject. Le
+// depot de test vit sous le VRAI HOME (condition de production du tilde,
+// meme justification que test-import-copie-home), dossier jetable nettoye.
+{
+  const repoHome = fs.mkdtempSync(path.join(os.homedir(), ".roster-test-tilde-"));
+  try {
+    execSync(
+      `git init -q && git -c user.email=t@t -c user.name=Test commit -q --allow-empty -m "commit sous tilde"`,
+      { cwd: repoHome }
+    );
+    const tilde = "~/" + path.relative(os.homedir(), repoHome);
+    await s.rpc("project.create", { slug: "projet-tilde", name: "Tilde", repos: [tilde] });
+    const pj = JSON.parse(
+      fs.readFileSync(path.join(WS, "projects", "projet-tilde", "project.json"), "utf8")
+    );
+    check(
+      pj.repos[0] === repoHome,
+      `D12: le ~/ est developpe A L'ECRITURE (${pj.repos[0]})`
+    );
+    const d = await s.rpc("project.digest", { slug: "projet-tilde" });
+    check(
+      d.repos?.[0]?.available === true,
+      "D12: le depot lie en tilde est JOIGNABLE (git le trouve)"
+    );
+    check(
+      (d.repos?.[0]?.commits ?? []).length > 0,
+      "D12: ses commits reels sont lus - le lien n'est pas mort en silence"
+    );
+  } finally {
+    fs.rmSync(repoHome, { recursive: true, force: true });
+  }
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite + D11 = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

@@ -57,6 +57,40 @@ export function ouvrirAppairage(workspaceDir, { maintenant = Date.now() } = {}) 
   return { code, expire_le: data.code_en_cours.expire_le };
 }
 
+/**
+ * Etat d'appairage tel que le BUREAU doit l'afficher.
+ *
+ * Le code n'est rendu QUE s'il est encore ouvrable : ni expire, ni deja
+ * utilise. C'est la meme regle que partout ailleurs dans ce projet - un code
+ * perime qui resterait affiche serait un etat qui survit a l'evenement qu'il
+ * decrit, et il ferait echouer un appairage sans que personne ne comprenne
+ * pourquoi. L'ecran ne peut donc PAS montrer un code mort : il n'en recoit
+ * plus.
+ *
+ * `fini` distingue les deux facons dont un code cesse d'etre utilisable, car
+ * elles ne se racontent pas pareil a l'utilisateur : "utilise" (un telephone
+ * vient de s'appairer, c'est un succes) et "expire" (la fenetre est passee,
+ * il faut en ouvrir un autre).
+ */
+export function etatAppairage(workspaceDir, { maintenant = Date.now() } = {}) {
+  const data = lire(workspaceDir);
+  const c = data.code_en_cours;
+  const appareils = data.appareils
+    .filter((a) => !a.revoque)
+    .map(({ jeton_hash, ...reste }) => reste);
+  if (!c) return { ouvert: false, code: null, expire_le: null, fini: null, appareils };
+  const expire = new Date(c.expire_le).getTime() <= maintenant;
+  const ouvrable = !c.utilise && !expire;
+  return {
+    ouvert: ouvrable,
+    // JAMAIS le code d'un appairage qui ne peut plus aboutir.
+    code: ouvrable ? c.code : null,
+    expire_le: c.expire_le,
+    fini: ouvrable ? null : c.utilise ? "utilise" : "expire",
+    appareils,
+  };
+}
+
 export function codeValide(workspaceDir, { maintenant = Date.now() } = {}) {
   const c = lire(workspaceDir).code_en_cours;
   if (!c || c.utilise) return false;

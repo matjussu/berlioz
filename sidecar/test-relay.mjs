@@ -54,6 +54,9 @@ class Sup {
         ROSTER_TG_TRANSPORT: MOCK,
         ROSTER_TG_MOCK_STATE: STATE,
         ROSTER_APPROVAL_SESSION_TIMEOUT_MS: "600000",
+        // Harnais deterministe : channel.poll pilote a la main, boucle
+        // reelle coupee (couverte par test-channel-ecoute).
+        ROSTER_CANAL_SANS_BOUCLE: "1",
       },
     });
     this.send = makeWriter(this.proc.stdin);
@@ -142,6 +145,9 @@ const hubQueue = () => {
 const s = new Sup();
 await s.start();
 await s.rpc("agent.create", { slug: "ops", name: "Ops" });
+// Agent SANS canal, cree explicitement : il sert au cas P8 "aucun relais
+// n'est invente". L'espace neuf etant vide, plus rien n'est fourni d'office.
+await s.rpc("agent.create", { slug: "main", name: "Main" });
 await s.rpc("channel.create", { name: "matteo", agent: "ops", token: TOKEN });
 await s.rpc("channel.start", { connector: "matteo" });
 // appairage du GROUPE + declaration de l'approbateur (le proprietaire)
@@ -474,6 +480,48 @@ await s.rpc("channel.pairing.approve", {
     "fallback: mot-cle avec id accepte"
   );
   console.log("Fallback mot-cle (id obligatoire): PASS");
+}
+
+// ---------- P8 : le relais est ENREGISTRE au moment du push ----------
+{
+  // Quelqu'un dont la session est suspendue veut savoir si la demande a
+  // atteint son telephone. Cette information ne se reconstitue pas apres
+  // coup : elle doit etre notee au moment du fait, succes comme echec.
+  // (a) agent AVEC canal : le relais est enregistre, et enregistre comme reussi
+  const avec = await s.rpc("approval.seed", {
+    agent: "ops",
+    tool: "Bash",
+    target: "git push origin v0.4.2",
+    title: "Demande a executer git push origin v0.4.2",
+    risk: "high",
+  });
+  let enFile = await s.rpc("approval.list", { status: "pending" });
+  const relais = enFile.find((e) => e.approval_id === avec.approval_id)?.relaye_vers;
+  assert.ok(relais, "P8: le relais est enregistre sur l'entree");
+  assert.equal(relais.canal, "telegram");
+  assert.equal(relais.ok, true, "P8: un push reussi est enregistre comme reussi");
+  assert.ok(relais.publie_le, "P8: l'instant du relais est date");
+  assert.equal(typeof relais.ok, "boolean", "P8: l'echec est representable, pas seulement le succes");
+
+  // (b) agent SANS canal : RIEN n'est enregistre. L'interface n'affichera
+  // donc aucune mention de relais, au lieu d'en affirmer un qui n'a pas eu
+  // lieu. C'est le troisieme etat, et c'est celui qu'on oublie d'habitude.
+  const sans = await s.rpc("approval.seed", {
+    agent: "main",
+    tool: "Bash",
+    target: "ls",
+    title: "Demande sans canal",
+    risk: "low",
+  });
+  enFile = await s.rpc("approval.list", { status: "pending" });
+  const sansRelais = enFile.find((e) => e.approval_id === sans.approval_id);
+  assert.ok(sansRelais, "P8: la demande sans canal est bien en file");
+  assert.equal(
+    sansRelais.relaye_vers ?? null,
+    null,
+    "P8: sans canal, AUCUN relais n'est invente"
+  );
+  console.log("P8 relais enregistre au moment du push (avec et sans canal) : PASS");
 }
 
 // ---------- garde reseau ----------

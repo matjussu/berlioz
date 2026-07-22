@@ -2,55 +2,484 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e0e0e">
 <link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/style.css">
 <title>Roster</title>
 
-<h1>Roster</h1>
-<div id="etat" class="etat">Chargement...</div>
-<div id="contenu"></div>
+<div id="racine"></div>
 
 <script type="module">
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
-const $ = (id) => document.getElementById(id);
-const jeton = localStorage.getItem("roster_jeton");
+//
+// CONSULTATION SEULE : cette page ne peut rien modifier, et ce n'est pas une
+// politesse d'interface - le serveur n'expose aucune route d'ecriture. On
+// l'affiche donc clairement ("Lecture seule", "a decider sur le bureau")
+// plutot que de proposer des boutons qui echoueraient.
+//
+// Regle rouge partagee avec le bureau : ce qui n'est pas mesure n'est pas
+// affiche. Un bloc sans donnee disparait, il ne montre pas un zero rassurant.
 
-const MESSAGES = {
-  "poste-eteint": "Agents hors ligne : le poste est eteint ou injoignable.",
-  "roster-arrete": "Roster est arrete, mais le poste repond.",
-  "en-marche": "En marche",
-  inconnu: "Etat indeterminable",
+const racine = document.getElementById("racine");
+const jeton = localStorage.getItem("roster_jeton");
+// Navigation : slug du projet OUVERT par l'utilisateur, null = liste. Etat
+// de session de page ; il ne survit jamais a son referent (projet disparu
+// de la liste fraiche -> retour a la liste).
+let projetOuvert = null;
+// Garde de concurrence de rafraichir : trois declencheurs (interval 15 s,
+// clic liste, clic retour) et des await au milieu. La garde est armee AVANT
+// le premier await : un rendu dont la generation est perimee n'ecrit JAMAIS
+// l'ecran - sinon un tick lent repeindrait un projet par-dessus le retour
+// que l'utilisateur vient de faire.
+let generation = 0;
+const SEMAINE = 7 * 24 * 3600_000;
+
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
+  );
+
+const heure = (iso) => {
+  const d = new Date(iso ?? "");
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 };
 
-async function rafraichir() {
-  const etat = await fetch("/api/etat").then((r) => r.json()).catch(() => ({ etat: "poste-eteint" }));
-  const el = $("etat");
-  el.className = `etat etat--${etat.etat}`;
-  el.textContent = etat.message ?? MESSAGES[etat.etat] ?? etat.etat;
+const depuis = (iso) => {
+  const t = new Date(iso ?? "").getTime();
+  if (Number.isNaN(t)) return "—";
+  const min = Math.floor((Date.now() - t) / 60000);
+  if (min < 1) return "à l'instant";
+  if (min < 60) return `il y a ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return `il y a ${Math.floor(h / 24)} j`;
+};
 
-  // Les 3 etats ne donnent pas les memes possibilites : seul "roster-arrete"
-  // permet une action a distance.
-  if (etat.peut_relancer) {
-    const b = document.createElement("button");
-    b.textContent = "Relancer Roster";
-    b.onclick = () => alert("Relance via la page de la sentinelle.");
-    el.appendChild(b);
+const api = (chemin) =>
+  fetch(chemin, { headers: { "x-roster-appareil": jeton ?? "" } }).then((r) => r.json());
+
+/* ---------- etats degrades : planche 6c / 6d ---------- */
+function ecranEtat(etat) {
+  // 6d : le poste repond, Roster non -> une relance a du sens.
+  // 6c : le poste ne repond pas -> rien a faire a distance.
+  // injoignable : on ne sait pas LEQUEL des deux. Ce troisieme cas existe
+  // parce que le diagnostic 6c/6d passe par un serveur porte par Roster :
+  // quand il se tait, plus personne ne peut trancher. Conclure "poste
+  // eteint" ici serait une affirmation sur le monde que rien ne fonde -
+  // et c'est exactement ce que la page faisait (mesure du 22/07, voir
+  // docs/NON-VERIFIE.md). Un doute se DIT, il ne se devine pas.
+  const allume = etat.etat === "roster-arrete";
+  const inconnu = etat.etat === "injoignable";
+  const titre = inconnu
+    ? "Impossible de joindre Roster"
+    : allume
+      ? "Roster ne répond pas"
+      : "Vos agents sont hors ligne";
+  return `
+    <div class="etat-plein">
+      <div class="etat-plein__ecran">
+        <span class="etat-plein__cadre">${allume ? '<span class="etat-plein__voyant"></span>' : inconnu ? '<span class="etat-plein__voyant etat-plein__voyant--inconnu"></span>' : ""}</span>
+        <span class="etat-plein__pied"></span>
+      </div>
+      <div class="etat-plein__titre">${titre}</div>
+      <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
+      ${(() => {
+        // Une ligne "Dernier contact : —" a la forme d'une information et
+        // n'en porte aucune. Constate a la capture du vecteur 6d : la
+        // sentinelle n'avait pas de date d'arret a donner, et l'ecran
+        // affichait quand meme le champ, vide. On n'affiche que ce qu'on
+        // sait ; le reste, on se tait.
+        const c = etat.dernier_contact ? depuis(etat.dernier_contact) : null;
+        return c && c !== "—" ? `<div class="etat-plein__detail">Dernier contact : ${esc(c)}</div>` : "";
+      })()}
+      ${etat.peut_relancer && etat.sentinelle_url
+        // La vue mobile n'a AUCUN pouvoir d'action : ce controle NAVIGUE vers
+        // la sentinelle, qui porte le vrai bouton de relance. C'est un lien,
+        // pas un bouton - et son libelle dit ou il emmene. Promettre
+        // "Relancer Roster" ici serait une interface qui ment, sur l'ecran
+        // dont c'est justement la seule raison d'etre.
+        ? `<a class="bouton" href="${esc(etat.sentinelle_url)}" target="_blank" rel="noreferrer">Ouvrir la sentinelle pour relancer ↗</a>`
+        : `<button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`}
+    </div>`;
+}
+
+// Cet ecran DEMANDE un code : il doit donc offrir de quoi le saisir. Il ne
+// portait qu'une consigne, sans champ ni bouton - le mecanisme existait de
+// bout en bout cote serveur, l'ecran disait quoi faire, et le geste pour le
+// faire n'existait pas (constate en recette telephone du 21/07).
+//
+// Ergonomie telephone, load-bearing ici : le code est en majuscules et sans
+// ambiguite (ni 0/O ni 1/I). Sans `autocapitalize`/`autocorrect`, le clavier
+// mobile transformerait la saisie et le code serait refuse sans que personne
+// comprenne pourquoi.
+function ecranNonAppaire() {
+  return `
+    <div class="etat-plein">
+      <div class="etat-plein__titre">Appareil non appairé</div>
+      <div class="etat-plein__texte">Saisissez le code affiché sur le poste pour autoriser la consultation.</div>
+      <form id="form-appairage" class="appairage" autocomplete="off">
+        <input id="code-appairage" class="appairage__code" type="text"
+               inputmode="text" autocapitalize="characters" autocorrect="off"
+               spellcheck="false" maxlength="7" placeholder="ABC-123"
+               aria-label="Code d'appairage">
+        <button id="valider-appairage" class="appairage__valider" type="submit">Appairer</button>
+      </form>
+      <div id="erreur-appairage" class="appairage__erreur" role="alert"></div>
+    </div>`;
+}
+
+/**
+ * Envoie le code et range le jeton rendu. En cas de refus, on affiche la
+ * raison TELLE QUE LE SERVEUR LA NOMME (code expire / deja utilise /
+ * invalide) : la paraphraser produirait un echec muet, et on chercherait la
+ * panne alors que le serveur l'a deja expliquee.
+ */
+async function brancherAppairage() {
+  const form = document.getElementById("form-appairage");
+  const champ = document.getElementById("code-appairage");
+  const erreur = document.getElementById("erreur-appairage");
+  if (!form || !champ) return;
+  champ.focus();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = champ.value.trim().toUpperCase();
+    if (!code) return;
+    erreur.textContent = "";
+    try {
+      const r = await fetch("/api/appairage", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, nom: navigator.userAgent.slice(0, 60) }),
+      });
+      const rep = await r.json().catch(() => ({}));
+      if (!rep.ok) {
+        erreur.textContent = rep.raison ?? "code refusé";
+        champ.select();
+        return;
+      }
+      localStorage.setItem("roster_jeton", rep.jeton);
+      // Rechargement complet : le jeton est lu au chargement du script.
+      location.reload();
+    } catch (err) {
+      erreur.textContent = "le poste n'a pas répondu";
+    }
+  });
+}
+
+/* ---------- vignette d'asset : contenu REEL, ou absence assumee ---------- */
+async function vignette(slug, asset) {
+  if (asset.missing) return `<span class="asset__absent">fichier introuvable</span>`;
+  try {
+    const p = await api(
+      `/api/asset?slug=${encodeURIComponent(slug)}&chemin=${encodeURIComponent(asset.path)}`
+    );
+    if (p.mode === "image") return `<img src="${esc(p.data_url)}" alt="${esc(asset.label)}">`;
+    if (p.mode === "text") return `<pre class="asset__texte">${esc(p.text)}</pre>`;
+    if (p.missing) return `<span class="asset__absent">fichier introuvable</span>`;
+    return `<span class="asset__type">${esc(asset.kind || "fichier")}</span>`;
+  } catch {
+    return `<span class="asset__type">${esc(asset.kind || "fichier")}</span>`;
   }
-  if (etat.etat !== "en-marche") {
-    $("contenu").innerHTML = `<p class="attenue">Les donnees ne sont pas consultables tant que Roster ne tourne pas.</p>`;
+}
+
+/* ---------- vue nominale : planche 4b ---------- */
+async function ecranProjet(projet, d, couleurs, noms, perime) {
+  // Le moteur identifie un agent par son slug ; l'humain le connait par son
+  // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
+  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  const ordres = d.orders ?? [];
+  const ouvertes = ordres.filter((o) => o.status !== "done").length;
+  const livrees = ordres.filter(
+    (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
+  ).length;
+  const depot = (d.repos ?? []).find((r) => r.available);
+
+  // La couleur d'un agent est une DONNEE (agent.json), pas une decision
+  // d'habillage. Le comportement se contente donc de fournir la valeur sous
+  // forme de variable ; c'est la feuille de style qui decide ou et comment
+  // elle s'applique (.point { background: var(--c, ...) }). Aucune regle de
+  // style n'est ecrite ici, le rehabillage reste possible sans toucher au
+  // code.
+  const paletteAgents = Object.entries(couleurs)
+    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
+    .join("");
+
+  const blocages = d.blockers ?? [];
+  const prevu = d.prevu ?? [];
+  const assets = (d.assets ?? []).slice(0, 4);
+  const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
+  const decisions = d.approvals?.recent ?? [];
+
+  const vignettes = await Promise.all(assets.map((a) => vignette(projet.slug, a)));
+  // Dernier point d'ecriture apres un await : meme regle de peremption.
+  if (perime?.()) return;
+
+  racine.innerHTML = `
+    <style>${paletteAgents}</style>
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
+        <span class="entete__source">Roster · sur cette machine</span>
+      </div>
+      <span class="pastille-lecture">Lecture seule</span>
+    </header>
+
+    <div class="pouls">
+      <span class="pouls__item"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
+      <span class="pouls__item"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
+      ${depot?.branch
+        ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
+            depot.clean === false ? `<span class="pouls__sale">${depot.dirty_files} modifié(s)</span>` : ""
+          }</span>`
+        : ""}
+    </div>
+
+    <main>
+      ${blocages.length ? `
+      <section>
+        <div class="section__titre">En attente de vous <span class="badge">${blocages.length}</span></div>
+        <div class="attente">
+          ${blocages.map((b) => `
+            <div class="attente__ligne">
+              <span class="point" data-agent="${esc(b.agent)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(nomAgent(b.agent))} · ${esc(b.title)}</div>
+                <div class="attente__meta${b.kind === "order-sans-ack-24h" ? " attente__meta--urgent" : ""}">${esc(depuis(b.since))} · à décider sur le bureau</div>
+              </div>
+              <span class="chevron">›</span>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+
+      ${prevu.length ? `
+      <section>
+        <div class="section__titre">Prévu</div>
+        <div class="prevu">
+          ${prevu.map((p) => {
+            // Date affichee UNIQUEMENT si l'ordre porte une vraie echeance.
+            const o = ordres.find((x) => x.order_id === p.order_id);
+            const date = o?.deadline
+              ? new Date(o.deadline).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
+              : "";
+            return `<div class="prevu__ligne">
+              <span class="prevu__date">${esc(date)}</span>
+              <span class="point point--sm" data-agent="${esc(p.agent ?? '')}"></span>
+              <span class="prevu__titre">${esc(p.title)}</span>
+            </div>`;
+          }).join("")}
+        </div>
+      </section>` : ""}
+
+      ${assets.length ? `
+      <section>
+        <div class="section__titre">Assets produits</div>
+        <div class="assets">
+          ${assets.map((a, i) => `
+            <div class="asset">
+              <div class="asset__vue">${vignettes[i]}</div>
+              <div class="asset__pied">
+                <span class="asset__nom">${esc(a.label)}</span>
+                <span class="asset__meta">
+                  <span class="point point--sm" data-agent="${esc(a.agent ?? '')}"></span>
+                  ${esc(nomAgent(a.agent))} · ${esc(depuis(a.attached_at))}
+                </span>
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+
+      ${commits.length || decisions.length ? `
+      <section>
+        <div class="section__titre section__titre--discret">Activité récente</div>
+        <div class="activite">
+          ${decisions.slice(0, 2).map((x) => `
+            <div class="activite__ligne">
+              <span class="activite__heure">${esc(heure(x.decided_at))}</span>
+              <span class="point point--sm"></span>
+              <span class="activite__texte">${esc(x.by === "ui" ? "Vous" : x.by)} · ${x.decision === "approved" ? "autorisé" : "refusé"} — ${esc(x.title)}</span>
+            </div>`).join("")}
+          ${commits.slice(0, 4).map((c) => `
+            <div class="activite__ligne">
+              <span class="activite__heure">${esc(heure(c.at))}</span>
+              <span class="point point--sm"></span>
+              <span class="activite__texte">${esc(c.author)} · ${esc(c.sha)} — ${esc(c.subject)}</span>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+    </main>`;
+  // Le retour est un GESTE, pas une consigne : on le branche dans la foulee
+  // du rendu, comme la saisie d'appairage.
+  document.getElementById("retour")?.addEventListener("click", () => {
+    projetOuvert = null;
+    rafraichir();
+  });
+}
+
+/**
+ * Liste des projets - l'ecran qui manquait. La coquille faisait projets[0] :
+ * toujours le premier, aucune liste, aucun retour. Avec un seul projet le
+ * comportement paraissait naturel ; avec deux, le second etait purement
+ * inatteignable du telephone (registre du 21/07 : le cas unique masque le
+ * manque). PAS de cas particulier a un projet : toujours la liste - un
+ * raccourci "ouvrir direct si unique" recreerait le cas unique dans le
+ * comportement.
+ */
+function ecranListeProjets(projets) {
+  racine.innerHTML = `
+    <header class="entete">
+      <div class="entete__titre">
+        <span class="entete__projet">Projets</span>
+        <span class="entete__source">Roster · sur cette machine</span>
+      </div>
+      <span class="pastille-lecture">Lecture seule</span>
+    </header>
+    <main>
+      <section>
+        <div class="liste-projets">
+          ${projets.map((p) => `
+            <button type="button" class="liste-projets__item" data-slug="${esc(p.slug)}">
+              <span class="liste-projets__nom">${esc(p.name ?? p.slug)}</span>
+              <span class="chevron">›</span>
+            </button>`).join("")}
+        </div>
+      </section>
+    </main>`;
+  for (const b of racine.querySelectorAll(".liste-projets__item")) {
+    b.addEventListener("click", () => {
+      projetOuvert = b.dataset.slug;
+      rafraichir();
+    });
+  }
+}
+
+/**
+ * LA SENTINELLE EST INTERROGEE EN DIRECT, jamais via Roster.
+ *
+ * Le defaut mesure le 22/07 : le diagnostic "Roster arrete" passait par le
+ * serveur mobile, lui-meme porte par Roster. Le jour ou Roster tombe - le
+ * seul cas que ce diagnostic doit couvrir - le relais est mort avec lui. Le
+ * sauveur ne peut pas etre celui qui est tombe.
+ *
+ * On s'adresse donc directement a la sentinelle, sur le meme poste, port
+ * 8791. Trois issues, et chacune est une MESURE :
+ *   - elle repond "arrete"    -> Roster est tombe, le poste repond : 6d.
+ *   - elle repond "en-marche" -> Roster vient de repartir, on reessaie.
+ *   - elle ne repond pas      -> ni Roster ni la sentinelle : 6c, et cette
+ *                                fois c'est constate, plus devine.
+ */
+// L'origine est inscrite dans la page par le serveur quand il la sert. A
+// defaut, le port conventionnel de la sentinelle sur le meme poste.
+const ORIGINE_SENTINELLE =
+  document.querySelector('meta[name="roster-sentinelle"]')?.content ||
+  `${location.protocol}//${location.hostname}:8791`;
+const SENTINELLE = `${ORIGINE_SENTINELLE}/api/vivant`;
+
+async function demanderSentinelle() {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2500);
+    const r = await fetch(SENTINELLE, { signal: ctrl.signal, mode: "cors" });
+    clearTimeout(t);
+    if (!r.ok) throw new Error(String(r.status));
+    const s = await r.json();
+    if (s.roster === "en-marche") {
+      // Roster repond a la sentinelle mais pas a nous : il vient de
+      // redemarrer. On ne peut pas l'affirmer arrete.
+      return {
+        etat: "injoignable",
+        message:
+          "Roster vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
+      };
+    }
+    return {
+      etat: "roster-arrete",
+      message: "Roster est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
+      peut_relancer: true,
+      sentinelle_url: `${ORIGINE_SENTINELLE}/`,
+      abandonne: Boolean(s.abandonne),
+      dernier_contact: s.dernier_arret ?? null,
+    };
+  } catch {
+    // Personne ne repond sur ce poste : ni Roster, ni son sauveur. C'est le
+    // seul cas ou "le poste ne repond pas" est une mesure et non une
+    // supposition - et donc le seul ou on a le droit de l'ecrire.
+    return {
+      etat: "poste-eteint",
+      message:
+        "Ni Roster ni la sentinelle ne répondent : le poste est éteint ou injoignable. " +
+        "Rien ne peut être relancé à distance tant qu’il ne répond pas.",
+      peut_relancer: false,
+    };
+  }
+}
+
+async function rafraichir() {
+  // Garde armee AVANT le premier await : seul le rendu de la DERNIERE
+  // generation a le droit d'ecrire l'ecran.
+  const g = ++generation;
+  const perime = () => g !== generation;
+  // /api/etat est le seul point lisible sans appairage : il distingue
+  // "poste eteint" de "pas encore appaire".
+  // Si cet appel echoue, le serveur mobile ne repond plus. On ne peut donc
+  // plus rien apprendre DE LUI - le composant qui repondait a la question
+  // est celui qui vient de se taire. On va demander a quelqu'un d'autre :
+  // la sentinelle, qui vit hors de Roster, sur le meme poste.
+  const etat = await api("/api/etat").catch(() => demanderSentinelle());
+  if (perime()) return;
+  // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
+  // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
+  // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.
+  //
+  // Avant, le test etait `!== "en-marche"` : tout ce qui n'etait pas une
+  // confirmation explicite - y compris "je ne sais pas" - faisait sortir la
+  // fonction AVANT l'ecran d'appairage, qui devenait donc inatteignable.
+  // Un doute empechait de s'appairer, alors que la page etait servie par le
+  // poste dont elle disait ignorer l'etat (recette du 21/07).
+  if (etat.etat === "poste-eteint" || etat.etat === "roster-arrete" || etat.etat === "injoignable") {
+    racine.innerHTML = ecranEtat(etat);
+    // Seul "Verifier a nouveau" a un gestionnaire, et il fait exactement ce
+    // qu'il annonce : relire l'etat. La relance, elle, est un LIEN.
+    document.getElementById("reverifier")?.addEventListener("click", rafraichir);
     return;
   }
   if (!jeton) {
-    $("contenu").innerHTML = `<p class="attenue">Cet appareil n'est pas appaire. Saisis le code affiche sur le poste.</p>`;
+    racine.innerHTML = ecranNonAppaire();
+    // L'ecran demande un code : on branche la saisie dans la foulee, sinon
+    // il redeviendrait une consigne sans geste.
+    brancherAppairage();
     return;
   }
-  const h = { "x-roster-appareil": jeton };
-  const projets = await fetch("/api/projets", { headers: h }).then((r) => r.json());
-  $("contenu").innerHTML =
-    `<h2>Projets</h2>` +
-    projets.map((p) => `<div class="carte">${p.name}</div>`).join("");
+
+  const projets = await api("/api/projets");
+  if (perime()) return;
+  if (!Array.isArray(projets) || projets.length === 0) {
+    projetOuvert = null;
+    racine.innerHTML = `<div class="etat-plein"><div class="etat-plein__titre">Aucun projet</div></div>`;
+    return;
+  }
+  // Le projet OUVERT est retrouve dans la liste FRAICHE : un projet disparu
+  // ne reste pas ouvert par souvenir - l'etat ne survit pas a son referent,
+  // on retombe sur la liste.
+  const projet = projets.find((p) => p.slug === projetOuvert) ?? null;
+  if (!projet) {
+    projetOuvert = null;
+    ecranListeProjets(projets);
+    return;
+  }
+  const [d, agents] = await Promise.all([
+    api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`),
+    api("/api/agents").catch(() => []),
+  ]);
+  if (perime()) return;
+  const couleurs = {}, noms = {};
+  for (const a of Array.isArray(agents) ? agents : []) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
+  await ecranProjet(projet, d, couleurs, noms, perime);
 }
+
 rafraichir();
 setInterval(rafraichir, 15000);
 </script>

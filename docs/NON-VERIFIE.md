@@ -50,6 +50,28 @@ n'ont PAS ete comptees comme acquises tant qu'elles ne l'etaient pas.
 
 ---
 
+## 2bis. Prise d'effet d'un CLAUDE.md modifie
+
+**Statut** : MESUREE le 21/07. **Cette ligne est resolue** et reste ici comme
+trace de methode - la question a ete mesuree AVANT que l'interface n'affiche
+quoi que ce soit sur le sujet.
+
+**Verdict** : le CLAUDE.md d'un agent est relu A LA SESSION SUIVANTE, jamais a
+chaud. Protocole : agent demarre, fait absent du fichier (reponse "AUCUN"),
+ecriture en vol d'un fait inedit, meme question dans la MEME session ->
+toujours "AUCUN" ; apres arret/relance -> fait connu.
+
+**Precaution de mesure qui la rend valide** : le fait interroge (un animal
+fetiche) n'existait NULLE PART avant l'ecriture. Interroger un fait deja
+mentionne aurait laisse l'agent le repeter de memoire de conversation, et on
+aurait conclu "relu a chaud" sur une reponse qui ne prouvait rien.
+
+**Consequence tenue** : `agent.claude_md.write` renvoie `effet:
+"prochain-demarrage"` et l'ecran l'affiche apres sauvegarde. Une ecriture dont
+l'effet est differe sans le dire serait un mensonge.
+
+---
+
 ## 3. Cas GATE instable dans la suite de falsification
 
 **Affirme** : rien. C'est l'inverse - un echec non explique.
@@ -137,12 +159,956 @@ brutal : elle se produit aussi a l'arret PROPRE, c'est-a-dire dans le cas
 nominal, a chaque fermeture de l'application. Portee bien plus large que
 rapportee, et priorite a relever d'autant.
 
-**Pour trancher** : ramassage au demarrage du superviseur, a traiter avec
-le lot relance/reparation. **Precaution imperative (Jarvis, 20/07)** : le
+**DEUXIEME OCCURRENCE, mesuree le 2026-07-22 au matin** : quatre nouveaux
+enfants (pids 149931, 150055, 159335, 191184) trouves vivants depuis ~11 h,
+demarres la veille entre 20h11 et 21h28, reparentes a init, Roster arrete
+depuis ~21h22. Trois d'entre eux reprennent la MEME session
+(`--resume=ef075f44...`). Le verrou est la aussi reste en place avec un pid
+mort. Le compte n'est donc pas un accident du 20/07 : c'est le comportement
+nominal a chaque fermeture, confirme deux jours de suite. Lu dans le code :
+`stopAgent()` (`supervisor.mjs:899`) sait faire SIGTERM puis SIGKILL a 5 s,
+mais n'est appele que par RPC agent par agent - rien ne l'invoque a la sortie
+du superviseur. Encore "il manque le verbe, pas le mecanisme". Ces quatre
+process ont ete laisses VIVANTS a dessein, comme piece a conviction pour la
+mesure 6d ; leur nettoyage attend le go de Matteo.
+
+**CORRIGE le 22/07 (65d5d54), sur les deux chemins.** Sortie ordonnee : le
+superviseur arrete sa flotte sur SIGTERM/SIGINT/SIGHUP et sur exit -
+`stopAgent` existait, rien ne l'appelait. CRASH : l'enfant tient l'autre
+bout et part quand son canal IPC se ferme, ce que le noyau garantit quelle
+que soit la cause. Il se renvoie SIGTERM plutot que d'appeler exit, pour
+prendre le chemin d'arret que le SDK arme lui-meme - sortir autrement
+laisserait le petit-fils `claude` orphelin, donc la meme fuite un cran plus
+bas. Marquage explicite pose au spawn (`ROSTER_MARQUE`), herite par les
+petits-enfants.
+
+Vecteur `sidecar/test-arret-flotte.mjs`, hors `test:sec` (il consomme du
+quota). Il a fallu DEUX corrections pour qu'il prouve quoi que ce soit :
+il tuait pendant que l'agent parlait et restait vert meme sabote - un enfant
+qui ecrit sur un tuyau mort prend un EPIPE et meurt seul, donc c'etait le
+decor qui nettoyait ; et son second cas heritait des survivants du premier.
+Les orphelins du 21/07 etaient AU REPOS : le vecteur attend donc le repos.
+Sous `flotte-enfant-survit`, deux survivants apres SIGKILL.
+
+A NOTER, ecrit tel quel : le levier `flotte-sans-arret-ordonne` laisse TOUT
+vert. La sortie ordonnee est donc REDONDANTE avec le mecanisme structurel -
+elle n'est pas ce qui tient la propriete. Elle reste pour la trace
+(`supervisor.stopping`) et un arret plus doux, pas comme garantie prouvee.
+
+**Reste a faire** : le ramassage d'orphelins DEJA presents au demarrage
+(cas d'une version anterieure, ou d'un kill -9 du groupe entier). Le
+marquage explicite pose ce jour lui donne son critere sur. **Precaution imperative (Jarvis, 20/07)** : le
 ramassage doit identifier NOS enfants de facon CERTAINE, par un marquage
 explicite pose au spawn - jamais par heuristique sur le nom de commande ou
 la ligne d'arguments. Tuer le mauvais process serait un incident bien pire
 que la fuite qu'on repare.
+
+---
+
+## Ecran 2d (premier lancement) : RESOLU le 21/07
+
+**Affirme** : l'ecran de premier lancement existe et se rend correctement sur
+la vraie condition "agent.list a repondu une liste vide".
+
+**Constate, MESURE** : cette condition ne se produit jamais en usage.
+`ensureWorkspace()` cree un agent `main` a CHAQUE demarrage du superviseur -
+pas seulement au premier. Mesure : demarrage (agents = [main]), suppression du
+dossier (agents = []), redemarrage -> agents = [main]. L'espace ne peut donc
+pas etre vide, et personne ne verra jamais 2d.
+
+**Pourquoi ce n'est pas repare ici** : supprimer l'agent par defaut est une
+decision PRODUIT (une installation neuve livre-t-elle un agent tout fait, ou
+demande-t-elle d'en creer un ? le design dit la seconde), et elle casserait
+10 fichiers de tests qui supposent l'existence de `main`. Ce n'est pas un
+cablage a glisser en silence.
+
+**Consequence traitee** : la porte de creation/import ne pouvait pas rester
+derriere un ecran inatteignable - c'est la porte du dogfooding. Elle est donc
+AUSSI ouverte depuis "+ Nouvel agent" de la colonne laterale, entree presente
+sur toutes les planches du design. Ce chemin-la est verifie de bout en bout
+(capture + import reel d'un setup Claude Code).
+
+**TRANCHE le 21/07 (Matteo, relaye par Jarvis)** : une installation neuve
+doit etre VIDE. L'agent par defaut est SUPPRIME et l'ecran 2d devient la
+premiere chose que l'on voit. Les tests qui semaient `main` implicitement
+devront creer leur agent explicitement - c'est plus sain : un test qui depend
+d'un agent implicite est un test qui suppose.
+
+**FERMEE le 21/07, sur mesure et non sur intention.** L'agent par defaut est
+supprime : `ensureWorkspace` ne cree plus rien. Constate a l'execution -
+"agents au demarrage : []" - et 2d apparait desormais SANS aucune
+manipulation, la porte d'import avec lui. Capture refaite sur cet espace
+reellement vide (premier-lancement-2d.png), import reel verifie dans la
+foulee : l'agent importe est le SEUL present ensuite.
+
+Conversion des tests : chaque suite qui dependait de l'agent implicite cree
+desormais le sien. Un cas meritait mieux qu'une conversion mecanique -
+"chat.send vers agent non demarre" visait `main` : sans agent par defaut il
+aurait continue de passer, mais pour une TOUTE AUTRE raison (agent
+inexistant) tout en pretendant couvrir le cas "existe mais pas demarre". Il
+cree donc son agent explicitement et retrouve son sens.
+
+---
+
+## Selecteur de dossier natif : AJOUTE, mais JAMAIS EXERCE
+
+**Affirme** : l'import fonctionne, il est cable sur import.scan / import.setup
+et verifie de bout en bout.
+
+**Reserve** : le dossier se saisit au CLAVIER (champ chemin). Il n'y a pas de
+selecteur de fichiers natif, parce qu'aucun plugin de dialogue n'est installe
+(ni `@tauri-apps/plugin-dialog` cote JS, ni la crate cote Rust, ni la
+capability). L'ajouter est une decision de dependance, pas un detail d'UI.
+
+**FAIT le 21/07** : `@tauri-apps/plugin-dialog` 2.7.2 cote JS, crate
+`tauri-plugin-dialog` cote Rust, plugin enregistre, et capability MINIMALE
+`dialog:allow-open` - ouvrir un selecteur, rien d'autre : ni lecture, ni
+ecriture de fichier n'est accordee. Le bouton "Parcourir" n'apparait QUE dans
+la fenetre native ; en navigateur le champ chemin reste le moyen principal,
+plutot qu'un bouton grise qui promettrait de l'indisponible.
+
+**CE QUI N'EST PAS VERIFIE, et c'est la raison de cette ligne** : le selecteur
+lui-meme n'a JAMAIS ETE OUVERT. Ce qui est mesure : le Rust COMPILE
+(`cargo check` vert, donc le build natif n'est pas casse), le typecheck et le
+bundle passent, et le mode navigateur continue de fonctionner avec le champ
+texte. Ce qui ne l'est pas : qu'un vrai clic ouvre une vraie fenetre de
+selection et rende un chemin exploitable. Nos captures tournent en mode
+navigateur, ou ce bouton n'existe pas par construction - elles ne peuvent donc
+pas le prouver.
+
+**Pour trancher** : ouvrir l'application native (`pnpm tauri dev`), cliquer
+Parcourir, choisir un dossier, verifier que le chemin arrive dans le champ et
+que l'analyse suit. A faire pendant la recette du soir, avec la recette
+telephone.
+
+---
+
+## Dette nommee : `approval.seed` ne classe pas l'action
+
+**Affirme** : rien. C'est une dette assumee, notee pour ne pas devenir un oubli.
+
+**Constate** : `approval.seed` n'accepte pas `action_kind` ; seul le vrai gate
+le calcule via `classifyAction`. Une demande deposee par cette voie reste donc
+`other`, et l'interface n'affiche alors aucune nature d'action (plutot qu'un
+mot de remplissage).
+
+**Decision (Jarvis, 21/07)** : NE PAS threader le champ maintenant. `seed` ne
+sert aujourd'hui qu'aux tests et a une future action manuelle depuis l'UI qui
+n'existe pas encore. On threadera quand cette UI naitra.
+
+---
+
+## Vue mobile : FERMEE sur mesure le 2026-07-21 (recette telephone reelle)
+
+**Cette ligne etait ouverte** parce que `creerServeurMobile` n'etait appele
+nulle part hors des tests : le serveur n'ecoutait jamais, aucun code
+d'appairage n'etait affichable, et un telephone ne pouvait donc pas s'y
+connecter. Ce qui etait "verifie" l'etait par construction directe du serveur
+dans les tests, pas par un usage reel.
+
+**Ce qui a ete PROUVE EN REEL le 21/07 au soir**, un iPhone sur le WiFi
+domestique :
+- l'ecoute est allumee depuis l'interface, sur l'interface choisie, et
+  l'adresse affichee est celle du socket (mesuree, pas la demande) ;
+- le garde tient : avant appairage, le telephone recoit 401 sur les donnees
+  (verifie aussi en direct sur le serveur de production, pas seulement en
+  vecteur) ;
+- l'appairage complet fonctionne : code affiche sur le poste, saisi sur le
+  telephone, consomme en USAGE UNIQUE, appareil autorise. Le jeton n'est
+  jamais stocke en clair - seule son empreinte l'est (verifie sur disque) ;
+- la consultation en lecture seule s'affiche ensuite sur le telephone.
+
+**Nuance honnete, non bloquante** : l'ecran projet riche (4b) n'a PAS ete
+exerce ce soir. L'espace de travail ne contient aucun projet - il n'y a pas
+de dossier `projects/` - donc le telephone affiche "Aucun projet", ce qui est
+l'etat vide FIDELE et non un trou d'affichage (le bureau et le mobile lisent
+le meme endroit). Exercer 4b demande d'avoir un vrai projet a suivre.
+
+**Restent ouverts, voir leurs lignes dediees** : l'etat 6d (Roster arrete) a
+depuis ete MESURE le 22/07 et il est CASSE - il affiche "poste eteint" alors
+que le poste repond ; 6c (poste eteint) tombe avec lui, les deux etats sont
+indiscernables tant que la sentinelle n'existe pas sur le poste ; et sous
+WSL2 un pont Windows reste obligatoire.
+
+---
+
+## Connecteur Telegram : boucle conversationnelle VERIFIEE EN REEL le 21/07
+
+**Statut** : la partie conversationnelle est MESUREE. Cette portion est
+resolue et reste ici comme trace de methode. **La portion approbation reste
+ouverte** - voir plus bas, elle n'a pas ete testee.
+
+**Ce qui est VERIFIE, de bout en bout, sur la vraie API** : Matteo ecrit
+depuis son telephone -> le message monte jusqu'a Nova (vrai agent SDK) ->
+reaction "vu" posee -> Nova lit, repond -> la reponse ARRIVE sur le telephone.
+Reception confirmee par Matteo de ses yeux, pas par un log. Zero
+channel.error. Plus aucun appel manuel a `onInjected` : la chaine entiere
+tourne seule.
+
+**Ce que ce test a revele, et qu'aucun mock ne pouvait attraper** : le retour
+echouait sur "chat_id is empty". Deux causes, toutes deux corrigees :
+1. l'agent repond via bus_publish, dont le type par defaut est "info" - il ne
+   produit JAMAIS un "channel-out". La resolution de destination ne regardait
+   que ce type : elle ne voyait pas la vraie forme. Le premier vecteur ecrit
+   pour la couvrir FABRIQUAIT un "channel-out" et passait donc au vert sur une
+   forme fictive.
+2. `reply_to_message_id` sans `allow_sending_without_reply` fait refuser
+   l'envoi ENTIER par Telegram quand le message cite n'existe plus.
+
+**Lecon a garder** : un test qui invente sa donnee d'entree teste l'auteur du
+test, pas le systeme - et ca ne se voit pas, puisque tout est vert. Les
+vecteurs R1-R5 utilisent desormais la forme CAPTUREE en e2e, et ils ont ete
+rejoues sur le commit fautif pour verifier qu'ils l'attrapent.
+
+**RELAIS D'APPROBATION : VERIFIE EN REEL le 21/07 a 09h19.** Scenario complet
+sur la vraie API : Matteo demande "lance ls" -> Nova tente Bash -> le gate
+PreToolUse suspend le tour -> approval-request -> push Telegram AVEC boutons
+inline -> Matteo tape Autoriser DEPUIS SON TELEPHONE -> decision enregistree
+"approved by telegram" (scope always) -> Nova execute reellement `ls` et
+repond le contenu du dossier.
+
+**Sur quoi repose exactement cette fermeture** (la question compte, on ferme
+sur mesure) : la trace de bout en bout du superviseur et du connecteur, ou la
+decision figure avec `by=telegram`. Ce champ prouve plus qu'un log : une
+decision ne peut porter `by=telegram` que si un bouton a ete AFFICHE sur le
+telephone et TAPE - on n'infere donc pas le rendu, il est atteste par le
+chemin qu'a pris la decision. L'execution reelle de la commande et son
+resultat renvoye ferment la boucle.
+
+**Reserve honnete au moment d'ecrire** : la confirmation visuelle de Matteo
+n'etait pas encore revenue quand cette ligne a ete fermee. Elle n'ajouterait
+que le confort de lecture des boutons ; le fait que la decision soit partie de
+son telephone, lui, est mesure.
+
+**Ce qui n'est toujours PAS couvert par ce test** : le cas "aucun chat
+appaire". Le harnais tournait sur un telephone PRE-APPAIRE, donc le chemin
+d'erreur "aucun chat apparie : impossible de pousser la demande" n'a jamais
+ete emprunte en reel. Il est couvert a sec par le vecteur R6, qui verrouille
+surtout que ce diagnostic ne soit pas confisque par la resolution de routage.
+
+---
+
+## Ecran 6f (quota epuise) : etat cable, declencheur non branche
+
+**Affirme** : rien. L'etat visuel existe (`QuotaState`), il n'est PAS declenche.
+
+**Constate** : le SDK renvoie une vraie erreur de rate-limit quand la limite
+d'usage est atteinte ("You've hit your session limit · resets ...", vue le
+20/07 dans un workflow reel). C'est un etat REEL, pas fictif. Mais le moteur
+ne capte pas encore cette erreur : `agent-child`/`supervisor` ne la
+transforment pas en evenement, et `agentHost` n'a donc aucun signal a
+transmettre a l'UI. Le composant `QuotaState` n'affiche l'heure de reprise
+que si elle est MESUREE (presente dans l'erreur du SDK) ; sinon il dit
+"limite atteinte" sans heure inventee.
+
+**Fonde par** : l'observabilite (`observability/state`) expose l'usage et le
+cout, jamais un signal "quota epuise" - c'est un choix delibere (afficher, ne
+pas decider). Aucune logique d'UI ne doit deduire un quota depuis un cout.
+
+**Pour trancher** : petit lot moteur separe - capter l'erreur de rate-limit
+dans `agent-child`, l'emettre en evenement (`agent.rate-limited` avec
+`reset_at` si l'erreur le porte), et brancher `QuotaState` dessus. Tant que ce
+lot n'est pas fait, 6f reste cable-mais-non-declenche : il ne s'affichera
+jamais sur une supposition.
+
+**En attendant** : ne pas presenter 6f comme actif dans une demo. L'etat est
+pret ; son declencheur est une vraie erreur, pas une invention.
+
+---
+
+## Ecran Fenetre Agent : couleur par defaut derivee du slug
+
+**Affirme** : la couleur d'un agent est une donnee reelle, persistee et
+editable dans `agent.json`.
+
+**Constate/nuance** : c'est vrai des qu'un agent a un champ `color`. Pour un
+agent cree AVANT ce champ (agent.json sans `color`), la couleur affichee est
+DERIVEE du slug de facon deterministe (`defaultColor`). C'est une valeur par
+defaut sensee, pas une mesure - elle sera remplacee des que l'ecran de
+configuration d'agent laissera Matteo choisir une pastille et l'ecrira dans
+`agent.json`. Rien ne ment : une couleur est de la presentation, pas un fait
+sur l'agent. Ligne gardee ici pour tracer que le defaut n'est pas un choix
+utilisateur tant que l'ecran de config n'existe pas.
+
+---
+
+## Niveau de reflexion (effort) : portee EXACTE de ce qui est mesure
+
+**Affirme** : le niveau de reflexion choisi dans les reglages s'applique
+reellement a la session.
+
+**Mesure** (2026-07-21, sonde sur session reelle, hook PreToolUse qui rapporte
+`effort.level`, c'est-a-dire le niveau actif APRES toute retrogradation
+silencieuse) :
+- effort `low` demande sur Opus 4.8 -> hook rapporte `low` ;
+- aucun effort demande -> hook rapporte `high` (defaut du SDK).
+Le second point est la falsification du premier : il prouve que le hook
+rapporte l'etat REEL et non un echo de ce qu'on lui a passe.
+
+**Non verifie / nuance** :
+1. La mesure d'application porte sur UN niveau (`low`) et UN modele
+   (Opus 4.8). Les quatre autres niveaux sont prouves jusqu'aux options de
+   query() (vecteur E1), pas jusqu'a l'effet.
+2. Le niveau APPLIQUE n'est PAS affiche dans l'ecran : celui-ci montre le
+   niveau CONFIGURE, et se contente de ne proposer le reglage que sur un
+   modele dont la capacite a ete mesuree (`supportedModels()`). C'est
+   suffisant pour ne jamais afficher un curseur inerte, mais ce n'est pas la
+   meme chose que d'afficher l'effort reellement actif au tour en cours.
+3. La capacite est mesuree UNE FOIS a l'ouverture du panneau et gardee en
+   cache pour la duree du superviseur.
+
+---
+
+## Verrou de workspace : REPARE DANS SA FORME le 22/07 (a0f599c)
+
+Le verrou n'est plus un fichier de pid mais un nom de socket ABSTRAIT tenu
+par le noyau : il n'existe que tant que le process qui l'a lie existe, et il
+est libere a sa mort quelle qu'en soit la cause, SIGKILL compris. Il n'y a
+plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a l'evenement
+qu'il decrit. Aucune dependance ajoutee.
+
+Le detenteur repond lui-meme son pid sur ce socket : l'ecran de blocage
+n'affiche plus un pid lu dans un fichier, mais celui qu'un detenteur VIVANT
+vient de donner. Le fichier `supervisor.lock` demeure comme trace lisible,
+jamais consultee pour decider - et le vecteur mesure qu'elle survit au
+SIGKILL sans rien bloquer.
+
+Vecteur `sidecar/test-verrou-noyau.mjs` (dans `test:sec`). N3 falsifie le
+piege du pid reutilise : une trace portant le pid 1, vivant et etranger a
+Roster, n'empeche plus le demarrage - l'ancien code refusait. Sous
+`lock-no-single-instance` : 5 echecs francs.
+
+Constat d'origine ci-dessous, conserve.
+
+### Constat d'origine
+
+**Corrige le 2026-07-21 (recette native)** : au rechargement de page, le
+contexte JS etait detruit mais le sidecar survivait avec le verrou, et
+l'ecran affichait un spinner eternel. Deux correctifs : fermeture du sidecar
+sur `beforeunload`/`pagehide`, et remontee du message reel du superviseur
+("une instance tourne deja sur ce workspace, pid X") a la place du silence.
+
+**VERIFIE EN RECETTE NATIVE le 2026-07-21 au soir** - ces deux points se
+ferment sur MESURE, pas sur intention :
+
+- **(a) mesure.** Rechargement de page complet force (journal vite :
+  "page reload index.html"). Avant : superviseur pid 149873, verrou a son
+  nom. Apres : superviseur pid 156327, verrou REECRIT au nom du nouveau,
+  0,9 s plus tard, aucun orphelin. Le discriminant est le PID et non le
+  nombre : un succes et un echec donnent tous deux "1 superviseur vivant".
+- **(b) prouve en contention REELLE.** Un superviseur concurrent (pid 158033)
+  a ete lance a la main pour tenir le verrou, puis un rechargement force. Le
+  superviseur de l'application s'est heurte au verrou et l'ecran a affiche,
+  mot pour mot : "Le moteur n'a pas demarre / Une instance Roster tourne deja
+  sur ce workspace (pid 158033)." Le pid affiche est celui du VRAI detenteur,
+  donc la resolution lit l'annonce du moteur et ne recite pas une chaine.
+- **Le risque d'ordonnancement est leve, positivement.** On ignorait si la
+  derniere sortie du sidecar (l'annonce) serait livree AVANT l'evenement
+  `close` ; sinon on serait retombe sur la raison generique. La contention
+  reelle montre l'annonce livree a temps.
+
+**Ce qui n'est PAS couvert, et qu'il ne faut pas croire regle** :
+
+1. **Le correctif (a) est au mieux best-effort.** `beforeunload` et
+   `pagehide` couvrent le rechargement et la navigation. Ils ne couvrent NI
+   un crash de la webview, NI un `kill -9` de l'application. Dans ces cas le
+   sidecar redevient orphelin avec le verrou.
+2. **Le test de vivacite du verrou repose sur un PID, et un pid se reutilise.**
+   `acquireWorkspaceLock` teste le detenteur par `kill(pid, 0)`. Si un process
+   quelconque de la machine recupere ce numero avant la prochaine ouverture,
+   un verrou perime passera pour vivant et Roster refusera de demarrer en
+   accusant une instance qui n'a jamais existe - un faux positif qui bloque
+   l'application entiere avec un message faux. Non observe, mais possible par
+   construction.
+3. **La liberation du verrou depend du MODE de mort, pas de la mort.** Mesure
+   du 21/07 : un `SIGTERM` sur le superviseur laisse le fichier de verrou en
+   place avec un pid mort ; seule la fermeture de l'entree standard emprunte
+   le chemin d'arret qui le relache (verifie dans les deux sens le meme soir).
+   Ce n'est pas bloquant - le demarrage suivant detecte le pid mort et reprend
+   le verrou - mais cela veut dire qu'un verrou traine apres tout arret brutal,
+   et c'est precisement la ou le point 2 (reutilisation de PID) devient
+   atteignable.
+4. **La forme de fond n'est pas faite.** Un verrou pose par verrouillage
+   noyau (flock) se libere TOUT SEUL a la mort du process : il reglerait a la
+   fois le cas 1 et le cas 2, et sans code de nettoyage a declencher. Un
+   verrou qui se libere parce que le process meurt n'a pas besoin qu'on pense
+   a le liberer. L'autre voie est le rattachement au superviseur existant
+   plutot qu'un second spawn.
+
+**Note de methode** : le mecanisme a ete etabli par reproduction manuelle
+(`supervisor.locked` + code de sortie 2) et lecture de code. Un comptage de
+process qui semblait montrer une boucle de respawn s'est revele etre un
+artefact d'instrument (le compteur se comptait lui-meme) : il ne figure pas
+dans ce constat.
+
+---
+
+## Import en mode COPIE : CORRIGE et MESURE le 2026-07-22
+
+**Corrige** par les commits 6ffdf6b (garde) et 1f0c87a (vecteurs). Ce qui suit
+est le constat d'origine, conserve parce qu'il explique le faux vert ; l'etat
+courant est au bas de la section.
+
+---
+
+### Constat d'origine (21/07)
+
+**Constate en recette native le 2026-07-21 au soir.** Un import en mode copie
+depuis une source portant un `CLAUDE.md` - c'est-a-dire le cas normal -
+n'aboutit PAS dans l'espace de travail reel. Message rendu a l'utilisateur :
+`ecriture refusee : "..." est un setup de production protege. Roster n'ecrit
+jamais dans un setup existant.`
+
+**Mecanisme** : l'import cree `~/AgentDesk/agents/<slug>/`, y copie le
+`CLAUDE.md` de la source, puis ecrit `agent.json` dans ce meme dossier. A
+cette derniere ecriture, `assertWritable` remonte les ancetres et trouve un
+dossier portant un `CLAUDE.md` - donc "setup vivant, on n'y ecrit pas". Le
+garde bloque Roster dans le dossier que Roster vient de creer. La protection
+ne protege rien ici : elle empeche l'import de se terminer.
+
+**Pourquoi les tests sont VERTS malgre tout** - c'est le point a retenir. La
+remontee des ancetres est conditionnee a rester dans le HOME
+(`if (parent === HOME || !isInside(cur, HOME)) break`). Les tests creent leur
+espace de travail dans `/tmp` : la boucle s'arrete au premier tour et le
+garde n'est jamais exerce. Mesure comparative, meme structure de dossiers :
+
+    DANS le HOME (comme ~/AgentDesk)   -> ecriture de agent.json refusee : true
+    HORS du HOME (comme /tmp en test)  -> ecriture de agent.json refusee : false
+
+Le test I1 ne passe donc pas parce que le code fonctionne, mais parce que son
+environnement DESACTIVE le chemin de code qu'il pretend couvrir.
+
+**Portee** : le mode REFERENCE n'est pas affecte (rien n'est copie, le dossier
+de l'agent reste vide, le garde ne mord pas). C'est le contournement
+disponible en attendant.
+
+### Etat courant : corrige, avec ses preuves (22/07)
+
+L'exemption a ete posee, mais ETROITE - une exemption large aurait echange un
+defaut contre un trou de securite :
+
+- elle exige le **marqueur** `workspace.json` que Roster ecrit lui-meme, pas
+  la simple declaration d'un `writeRoot` par l'appelant. Meme discipline que
+  le ramassage de process : on identifie les siens par un marquage explicite,
+  jamais par une ressemblance ;
+- elle ne couvre que l'INTERIEUR de la zone. Un setup vivant situe
+  AU-DESSUS de la zone d'ecriture refuse toujours l'ecriture, donc une zone
+  posee a l'interieur du setup de quelqu'un d'autre reste protegee ;
+- la liste explicite des setups de production s'applique en toutes
+  circonstances, y compris avec un `writeRoot` volontairement large.
+
+**Deux vecteurs, tous deux dans la condition de production (HOME)** :
+`sidecar/test-import-copie-home.mjs` (moteur, cable dans `test:sec`) et
+`verify/import-copie-ui.verif.mjs` (le geste humain complet : premier
+lancement -> importer -> chemin -> Analyser -> nom -> Importer, puis lecture
+du DISQUE). Le premier porte un canari, F3, qui rougit si le fichier quitte
+le HOME : ce vecteur ne peut donc pas redevenir un faux vert par
+deplacement.
+
+**Falsification, deux leviers distincts** :
+
+- `import-sans-exemption` retire l'exemption et remet le defaut du 21/07.
+  Sous ce levier, le vecteur UI rougit exactement la ou il doit (agent.json
+  absent, "ecriture refusee" affichee a l'utilisateur) et le vecteur moteur
+  rougit sur H1. Les deux savent donc echouer sur le defaut qu'ils
+  pretendent couvrir.
+- `import-exempt-sans-marqueur` accorde l'exemption sur simple declaration.
+  Sous ce levier, F2 rougit : la garantie "l'exemption exige une trace, pas
+  une parole" verifie bien quelque chose.
+
+**Ce qui n'est PAS couvert par ces vecteurs** : le selecteur de dossier
+NATIF. Le bouton "Parcourir…" n'existe pas en mode navigateur ; le vecteur UI
+saisit donc le chemin au clavier, comme un utilisateur qui colle un chemin.
+Le selecteur natif a ete exerce a la main en fenetre reelle le 21/07 et
+figure a ce titre dans la section qui lui est propre - il n'est pas reprouve
+ici et ne doit pas etre affirme au titre de ce lot.
+
+**Risque residuel assume, ecrit ici plutot que taire** : un `writeRoot` qui
+porterait le marqueur Roster ET contiendrait des setups tiers inconnus ne
+serait plus protege par l'heuristique a l'interieur de cette zone. Le cas
+demande que quelqu'un pose un espace de travail Roster par-dessus les setups
+d'autrui ; la liste explicite et la remontee au-dessus de la zone couvrent
+les configurations reelles connues. A revoir si un jour l'espace de travail
+devient librement deplacable par l'utilisateur.
+
+---
+
+## Vue mobile sous WSL2 : un pont Windows est OBLIGATOIRE
+
+**Contrainte de l'ENVIRONNEMENT de dogfooding, pas du produit.**
+
+Mesure du 2026-07-21 : cote Linux, le poste n'a AUCUNE interface du reseau
+local. Interfaces reelles : `lo`, `eth0` en 172.30.x (NAT prive de WSL2), et
+des ponts docker. L'adresse du poste sur le WiFi (192.168.1.13) est portee
+par Windows, pas par Linux.
+
+Consequence : quelle que soit l'interface d'ecoute choisie dans Roster - y
+compris `0.0.0.0` - un telephone du reseau local ne peut PAS joindre le
+service. Ce n'est ni un probleme de pare-feu ni d'appairage : l'adresse
+n'existe pas sur le WiFi. Il faut une redirection de port cote Windows
+(`netsh interface portproxy`) plus une regle de pare-feu. Scripts fournis et
+reversibles : `scripts/windows/roster-mobile-pont-{ajouter,retirer}.ps1`.
+
+**Ce que cela veut dire pour l'avenir** : une application native Windows ou
+Mac n'aura pas ce mur - elle ecoutera directement sur les interfaces de la
+machine. La limite est celle du bac a sable de developpement. Ne pas
+l'inscrire comme un defaut du produit, ni comme resolu par le produit.
+
+**Consequence d'affichage, tenue dans l'ecran** : l'adresse que Roster mesure
+(ce sur quoi il ecoute) n'est PAS celle que le telephone doit saisir (celle du
+pont). Les deux sont affichees SEPAREMENT et etiquetees - mesure d'un cote,
+dependance externe de l'autre. Les fondre en une seule ligne presenterait une
+supposition comme une mesure.
+
+---
+
+## Etat "Roster arrete" (6d) sur mobile : MESURE le 2026-07-22 - CASSE
+
+Hypothese du 21/07 (lecture de code) CONFIRMEE par mesure, et la portee est
+PLUS large qu'annoncee : 6d n'est pas seulement inatteignable, il affiche une
+affirmation FAUSSE sur le monde. 6c tombe avec lui.
+
+**Conditions de la mesure** : le 22/07 vers 07h35, le poste est ALLUME et
+Roster est ARRETE depuis la veille (~21h22). Aucune mise en scene : l'etat
+etait deja celui que 6d est cense decrire. Mesure en lecture seule, sans rien
+tuer ni redemarrer.
+
+**Ce qui a ete mesure**
+
+1. Roster arrete pour de bon : aucun superviseur, aucun `tauri dev`, aucun
+   vite. `~/AgentDesk/supervisor.lock` toujours present, portant le pid
+   204668 qui est MORT (`since` 2026-07-21T19:22:04Z) : la sortie n'a pas
+   ete propre, `release` n'est branche que sur `process.on("exit")`.
+2. Port mobile 8792 : connexion REFUSEE (curl, code 000 / exit 7). Le relais
+   `/api/etat` n'existe plus. C'est la mesure directe du point du 21/07.
+3. Port sentinelle 8791 : connexion REFUSEE egalement.
+4. La sentinelle n'a JAMAIS tourne sur ce poste :
+   `systemctl is-enabled roster-sentinelle` -> `not-found`, aucune unite dans
+   `/etc/systemd/system`. Le fichier `sentinelle/install/roster-sentinelle.service`
+   n'est qu'un modele du depot. systemd tourne bien dans ce WSL (pid 1) : la
+   possibilite existait, elle n'a simplement jamais ete exercee.
+5. `ROSTER_SENTINELLE_URL` est LU une fois (`supervisor.mjs:597`) et ecrit
+   NULLE PART dans le depot (recherche complete, fichiers caches inclus). Le
+   sidecar est lance par `Command.create("node", [__SIDECAR_PATH__])`
+   (`src/lib/agentHost.ts:343`), sans environnement transmis. Dans la
+   configuration reelle de dogfooding, `sentinelleUrl` vaut donc TOUJOURS
+   `null`.
+6. Aucun service worker dans `sidecar/src/mobile/public/` (index.html,
+   manifest.json, style.css). Pas de coquille hors ligne : une fois Roster
+   arrete, le telephone qui recharge n'obtient meme pas la page, juste une
+   erreur de connexion du navigateur.
+
+**Deux ruptures independantes, chacune suffisante**
+
+(a) *Le relais meurt avec le cas qu'il decrit.* `etatSysteme` s'execute DANS
+le serveur mobile, porte par le superviseur. Mesure 2 : le port est refuse.
+Le telephone ne peut pas obtenir la reponse "roster-arrete" d'un composant
+qui, par definition du cas, est mort.
+
+(b) *Le repli MENT.* Meme page deja ouverte, `index.html:286` fait
+`api("/api/etat").catch(() => ({ etat: "poste-eteint" }))`. `ecranEtat`
+calcule alors `allume = etat.etat === "roster-arrete"` -> faux, et affiche
+"Vos agents sont hors ligne" avec "le poste est eteint ou injoignable". Or le
+poste EST allume. L'ecran dont l'unique raison d'etre est de distinguer ces
+deux cas affirme le mauvais des deux, avec aplomb. C'est la regle "l'interface
+ne ment jamais" violee a l'endroit precis qu'elle devait proteger.
+
+Exerce sur la fonction reelle, sans rien demarrer (le port 8791 mesure comme
+refus servant d'entree) :
+- `etatSysteme({sentinelleUrl: null})` -> `en-marche`, avec
+  `diagnostic_secours: "indisponible"`. Honnete quand le serveur repond,
+  inaccessible quand il ne repond plus - c'est-a-dire toujours dans ce cas.
+- `etatSysteme({sentinelleUrl: "http://127.0.0.1:8791/api/etat"})` ->
+  `poste-eteint`. Une sentinelle configuree mais morte est donc lue comme un
+  poste eteint, alors qu'elle etait le seul temoin capable de dire l'inverse.
+
+**Consequence sur les trois etats** : le modele en distingue trois, la
+realite mesuree n'en produit que deux, et l'un des deux est faux. 6c "poste
+eteint" et 6d "Roster arrete" sont a ce jour INDISCERNABLES pour
+l'utilisateur. La ligne 6c ne peut donc pas etre exercee separement tant que
+la sentinelle n'a pas d'existence reelle sur le poste.
+
+**Un quatrieme etat que le modele ignore** : au moment meme de cette mesure,
+quatre `agent-child.mjs` etaient VIVANTS depuis ~11 h (pids 149931, 150055,
+159335, 191184, reparentes a init) alors que Roster etait arrete. La verite
+du systeme etait "Roster arrete, mais quatre agents tirent encore sur le
+quota". Aucun ecran ne peut le dire : `etatAgents` est servi par le
+superviseur mort. Voir la ligne "Ramassage des agents orphelins".
+
+**Ce qui reste NON mesurable en l'etat** (et n'est donc pas affirme ici) :
+- Ce que la sentinelle repondrait reellement : elle n'a jamais tourne. Le
+  faire tourner modifie l'etat du poste, hors perimetre de cet ordre.
+- Le rendu effectivement affiche sur le telephone de Matteo aujourd'hui. Le
+  chemin de repli (b) est etabli par lecture de code plus mesure du
+  transport, PAS par une observation de l'ecran.
+
+**FERMEE le 22/07 sur mesure (commits c454f6f, a0f599c, 65d5d54).** La
+sentinelle est installee et active sur le poste (unite systemd utilisateur,
+mode observation), elle repond sur `/api/vivant` sans secret, et la coquille
+l'interroge EN DIRECT au lieu de passer par un serveur porte par Roster.
+Vecteur `verify/sentinelle-6d.verif.mjs`, sur un vrai navigateur : vraie
+sentinelle, vrai serveur mobile, Roster tue pour de bon, et l'ecran affiche
+"Roster ne repond pas / Roster est arrete, mais le poste repond" avec le
+renvoi vers la sentinelle. Capture : `verify/captures/6d-roster-arrete.png`.
+6c est ferme dans la foulee par le meme vecteur : sentinelle eteinte a son
+tour, l'ecran dit "Ni Roster ni la sentinelle ne repondent" - un constat, non
+plus une supposition.
+
+**CE QUI RESTE OUVERT ICI** : un telephone qui arrive APRES la mort de Roster
+n'obtient meme pas la page, puisque c'est Roster qui la sert et qu'il n'y a
+pas de service worker. Le cas couvert est celui d'une page DEJA ouverte. Pour
+fermer l'autre, il faudrait que la sentinelle serve elle-meme la coquille, ou
+un cache hors ligne. Non fait, non promis.
+
+**Etat anterieur, conserve pour la lecon - pansement du matin (479f212)** : le
+repli du client ne conclut plus `poste-eteint`. Un troisieme etat
+`injoignable` dit ce qui est reellement su ("le poste ne repond plus") et ce
+qui ne l'est pas ("impossible de dire d'ici lequel des deux cas"). Vecteur
+`verify/repli-injoignable.verif.mjs` : vrai serveur, vraie page, le serveur
+meurt, le port refuse, la page se rattrape par son propre rafraichissement -
+et rejeu du meme vecteur sur le commit fautif 3b4ff4e, ou il rougit. Ce
+correctif supprime le MENSONGE ; il n'apporte aucun diagnostic. 6d et 6c
+restent indiscernables et cette ligne reste OUVERTE.
+
+**Pour trancher le reste / pour reparer** : la coquille doit interroger la
+sentinelle DIRECTEMENT (autre origine), et la sentinelle doit exister sur le
+poste (unite systemd installee, URL reellement transmise au sidecar). Toute
+correction devra prouver qu'elle sait echouer : sentinelle arretee, l'ecran
+doit dire "je ne sais pas", jamais "le poste est eteint".
+
+Voisin du defaut corrige le 21/07 : la coquille jugeait la vivacite d'apres la
+sentinelle alors qu'elle detenait la preuve directe (elle etait servie par le
+poste). Meme inversion, consequence differente.
+
+---
+
+## Creation d'un projet : AUCUN geste dans l'interface
+
+Constate par mesure le 2026-07-21 : zero occurrence de `project.create` dans
+le code de l'ecran. La methode existe cote superviseur, mais elle n'est
+atteignable que par appel RPC direct. Un utilisateur ne peut donc pas creer
+de projet depuis Roster, quel que soit le chemin de clic - il n'y en a pas.
+
+**FERMEE le 22/07 (ordre 1400), sur geste reel.** "+ Nouveau projet" dans la
+colonne laterale, bloc PROJETS desormais TOUJOURS visible (la porte de
+creation ne peut pas dependre de l'existence d'un projet - motif de l'ecran
+2d). L'ADOPTION d'un existant = project.create avec depots lies : prouvee
+sur un VRAI depot git cree en decor, son commit d'avant Roster lisible au
+tableau de bord sans autre geste (vecteur projets-ui P0/P1).
+
+**Defaut de cablage trouve par le vecteur et corrige** : dans un espace SANS
+agent, l'ecran 2d recouvrait le tableau de bord d'un projet selectionne -
+adopter un projet dans un espace vierge menait a un ecran inatteignable. La
+selection d'un projet prime desormais sur 2d.
+
+**Provenance "importee" (go Jarvis 22/07, additif)** : assets et decisions
+portent une etiquette optionnelle "importee" (absent = natif, vrai pour tout
+l'existant), posee par les gestes du tableau de bord, GROUPEE a part a
+l'ecran ("Avant Roster (importe)"), jamais fondue dans le natif. Elle
+SURVIT au rejeu (redemarrage + suppression du cache digest + regeneration),
+mesure P4 et D11. Falsification : levier `import-etiquette-perdue` (cas
+ETIQUETTE-IMPORT au catalogue) - 5 controles D11 et 5 controles UI
+rougissent sous levier.
+
+**decisions.jsonl avait un ecrivain et ZERO lecteur** (mesure du 22/07) : le
+verbe project.decision consignait dans un fichier qu'aucun ecran ne lisait -
+le geste aurait ete un vert sincere, invisible a jamais (miroir de la boucle
+sourde des canaux). Le digest expose desormais `decisions`, le tableau de
+bord les rend dans une section DISTINCTE des decisions d'approbation du hub
+(deux natures, jamais fondues - exigence du go). Les gestes asset.attach et
+decision existent (formulaires toujours presents, pas gates par l'existence
+d'un premier element).
+
+C'est le QUATRIEME cas du meme motif dans la seule journee du 21/07 : un
+mecanisme complet et correct cote moteur, injoignable par un humain. Les
+trois autres etaient l'import derriere un ecran inatteignable, le code
+d'appairage affichable nulle part, et la saisie de ce code absente de l'ecran
+qui la reclamait. "Verifie jusqu'au moteur" n'est pas "atteignable par
+l'utilisateur", et c'est un ecart que les vecteurs ne voient jamais.
+
+**Portee** : tant que ce geste manque, les projets - donc l'ecran de tableau
+de bord et tout ce qui en depend - ne sont utilisables qu'en pilotant le
+moteur a la main. Pour une application qui se veut cle en main, c'est un trou
+de produit, pas un detail d'ergonomie.
+
+**Consequence mesuree pour la recette du 21/07** : l'ecran projet n'a pas pu
+etre exerce depuis le telephone. Et meme avec un projet cree par RPC, cinq de
+ses six panneaux seraient restes vides - ordres, blocages, approbations,
+assets et "ce qui est prevu" sont DEDUITS d'une activite d'agents qui n'a pas
+eu lieu sur cet espace. Seule l'activite git d'un depot rattache se remplit
+immediatement, parce qu'elle est lue en direct dans le depot.
+
+---
+
+## Mobile : pas de liste de projets, le 2e serait inatteignable
+
+Constate par mesure le 2026-07-21, pendant la recette telephone.
+
+La coquille mobile fait `const projet = projets[0]` : elle ouvre TOUJOURS le
+premier projet, quel que soit leur nombre. Il n'existe aucun ecran de liste,
+et aucun retour. Avec un seul projet le comportement parait naturel - c'est
+ce que Matteo a constate, et il a eu raison de le trouver normal. Avec deux,
+le second serait purement inatteignable depuis le telephone.
+
+**Ce que ce defaut nous apprend sur notre facon de verifier** : ce n'est ni un
+instrument faux, ni un decor de test different de la production, ni un verbe
+manquant - c'est le CAS UNIQUE qui masque le manque. Tant qu'il n'y a qu'un
+projet, qu'un appareil ou qu'un agent, l'absence de choix ne se voit pas.
+Quatrieme visage du meme mal dans la meme journee, et le plus patient : il
+attend le deuxieme.
+
+**A faire avant qu'il y ait plusieurs projets**, sinon quelqu'un cherchera
+pourquoi le sien "n'apparait pas" alors qu'il est simplement en deuxieme
+position. Petit lot : liste de projets + navigation retour.
+
+**FERMEE le 22/07 (ordre 1425), sur mesure a DEUX projets.** Ecran liste
+(toujours la liste, meme a un seul projet - un raccourci "ouvrir direct si
+unique" recreerait le cas unique dans le comportement), ouverture de chacun,
+retour, et l'etat ouvert ne survit pas a son referent (projet supprime du
+disque -> retour a la liste au rafraichissement, mesure M4). Garde 401
+avant appairage re-mesuree, lecture seule intacte. Vecteur
+verify/mobile-projets-ui.verif.mjs : vrai serveur mobile cable comme en
+prod, vrai appairage moteur, DEUX projets par construction.
+
+**Falsification par REJEU sur le code fautif** (pas de levier : la coquille
+est une page statique servie, ROSTER_SABOTAGE n'y penetre pas, et le rejeu
+sur le vrai defaut est plus fort qu'un sabotage synthetique) : sur la
+coquille projets[0] remise en place, M1 rougit de facon attribuable. Le
+rendu telephone REEL reste a re-exercer a la recette du soir (protocole
+telephone).
+
+---
+
+## AUDIT DES VERBES (22/07) : 24 methodes sur 48 n'ont aucun appelant
+
+**Pourquoi cet audit** : six fois en deux jours, le meme motif - le moteur
+repond, l'ecran existe, et aucun geste ne declenche. Chaque cas a ete trouve
+en recette, par hasard, un par un. On remplace le hasard par un inventaire.
+
+**Methode, rejouable** : `node scripts/audit-verbes.mjs`. Il extrait la table
+RPC de `supervisor.mjs`, balaie les sources d'interface (bureau `src/`,
+mobile `sidecar/src/mobile/public/`) et croise. Il s'arrete net si zero
+methode est extraite ou si AUCUNE methode n'a d'appelant : un rapport "tout
+est mort" est bien plus probablement un instrument casse qu'une verite.
+
+**Ce que l'inventaire pourrait rater, verifie a la main** : un appel dont le
+nom de methode serait CALCULE n'apparaitrait dans aucune recherche
+litterale. Le script signale ces sites ; les deux repere(s)
+(`useRoster.ts:490`, `agentHost.ts:434`) sont les enveloppes generiques, et
+tous leurs appelants passent une chaine litterale - qui est donc bien vue.
+L'inventaire n'est pas trompe.
+
+**Resultat : 24 atteignables, 24 sans appelant.** Le classement ci-dessous
+est un jugement, pas une sortie de script.
+
+### CANAUX : cables le 22/07, avec deux limites mesurees
+
+Les gestes existent desormais (panneau `ChannelsPanel`, entree "Canaux" dans
+la colonne laterale) : creer un canal Telegram, le demarrer, approuver une
+conversation en attente, ajouter un approbateur, arreter. Vecteur
+`verify/canaux-ui.verif.mjs` : le geste part de l'ECRAN, jamais du RPC, et la
+verification se fait sur le DISQUE cote moteur.
+
+**DISCORD : choix assume, HORS V1** (decision Matteo du 22/07,
+`08-Decisions/2026-07-22-roster-discord-hors-v1.md`). Le module
+`sidecar/src/discord/` reste dans le depot, teste a sec, mais il n'est
+importe nulle part dans le superviseur et `createConnector` fabrique un slug
+`tg:` en dur. L'ecran d'accueil ne cite donc plus que Telegram : il ne
+promet plus ce qui n'existe pas.
+
+**LIMITE 1 : FERMEE le 22/07 sur recette REELLE (ordre 1037,
+@RosterExerciceBot)**. Le constat reste vrai (`getConnector` lit la table en
+memoire, l'ecran dit "Canal non demarre" tant que rien ne tourne), mais les
+gestes differes sont EXERCES en reel : vecteur verify/canaux-reel.verif.mjs,
+vraie API Telegram, une vraie conversation humaine (message de Matteo au
+bot). Tout part de l'ecran, l'etat est lu sur le disque derriere chaque
+geste : creation avec le vrai jeton (fichier en 600, zero fuite DOM),
+demarrage reel (la conversation arrive par la boucle), appairage approuve a
+la souris (chats sur disque, premier appaire = approbateur proprietaire),
+approver.add + list (disque et ecran), arret (rien detruit), relance
+(appairage et approbateurs survivent, aucun re-appairage, aucun conflit 409
+grace a l'abandon du long-poll en vol). Captures hors depot : l'identifiant
+du chat de test est une donnee personnelle. Precondition du vecteur : une
+conversation reelle dans la file du bot ; sans elle il ECHOUE en le disant,
+il ne simule rien.
+
+**Nuance de fenetre de mesure : LEVEE le 22/07 a 15h12.** Le rejeu complet
+(B1-B7, 20 controles) a ete re-execute sur l'arbre final de la journee
+(4bcb0de) avec un message frais de Matteo - tout vert, zero conflit 409 a la
+relance. Le run vert et l'arbre arbitre sont desormais le meme. Reste la
+contrainte operationnelle, toujours vraie : chaque run reel consomme la
+conversation de test (offset Telegram), un rejeu futur exigera un nouveau
+message humain.
+
+**LIMITE 2 : FERMEE le 22/07 (ordre 1037)**. `channel.list` existe (lecture
+seule du disque, etat demarre/non demarre, entree illisible SIGNALEE jamais
+tue), et le panneau lit desormais cette liste : elle survit aux
+redemarrages. Mesures : test-channel-list (rouge avant l'implementation -
+methode inconnue - puis vert, y compris redemarrage moteur L3 et lecture
+seule L6) ; vecteur canaux-ui C7 (redemarrage reel du moteur + rechargement
+de page, le canal du disque reste a l'ecran), FALSIFIE par rejeu sur
+l'ancien panneau : C7 rougit, le canal disparaissait.
+
+**DEFAUT DECOUVERT ET CORRIGE au passage (exercice reel)** : la boucle de
+poll du connecteur (`conn.start`) n'etait appelee NULLE PART. Un canal
+demarre a l'ecran etait SOURD - "demarre" affiche, rien n'ecoute ; toutes
+les verifications du 21/07 vivaient par le RPC `channel.poll` des harnais.
+Corrige : `channel.start` arme la boucle reelle (cadence plancher, arret qui
+coupe le long-poll en vol pour interdire le conflit 409 a la relance), les
+harnais deterministes la coupent par l'interrupteur explicite
+`ROSTER_CANAL_SANS_BOUCLE`. Vecteur test-channel-ecoute (rouge avant, vert
+apres, re-rouge sous levier `canal-boucle-morte`), cas CANAL-ECOUTE au
+catalogue de falsification. Le classement de `channel.poll` en "mecanique
+interne (boucle du connecteur)" dans l'audit ci-dessous etait donc une
+SUPPOSITION fausse au moment ou il a ete ecrit : la boucle existait, rien ne
+la lancait.
+
+**DEUXIEME DEFAUT DE CONTRAT trouve par l'exercice reel** : le panneau
+lisait `en_attente` (tableau) la ou le moteur rend `pending` (objet indexe
+par chat_id, forme assertee par test-telegram). Une conversation en attente
+ne pouvait donc JAMAIS s'afficher a l'ecran. Meme famille que le bug
+salaire du 16/07 : contrat imagine d'un cote du pont. Corrige, panneau
+aligne sur la forme reelle.
+
+**FUITE DE JETON TROUVEE ET CORRIGEE au passage** : sur un champ React
+controle, la valeur est ecrite comme ATTRIBUT dans le DOM. Le champ
+s'affichait vide, `inputValue` rendait bien la chaine vide, et le jeton du
+bot restait pourtant en clair dans le balisage - visible dans l'inspecteur ou
+dans tout ce qui serialise le DOM. Le champ est desormais NON CONTROLE : le
+jeton n'entre jamais dans l'etat React, il est lu au moment du geste et
+efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
+
+---
+
+### Bugs - une fonction attendue, inatteignable (13, dont 6 canaux fermes le 22/07)
+
+- `project.create` : deja au registre (voir sa ligne dediee).
+- `channel.create`, `channel.pairing.list`, `channel.pairing.approve`,
+  `channel.approver.add`, `channel.approver.list`, `channel.stop`.
+  **Le plus grave du lot** : l'ecran de premier lancement PROMET "il peut
+  etre joint depuis Telegram ou Discord", et aucun geste de l'interface ne
+  permet de creer un canal, d'appairer une conversation ni de designer un
+  approbateur. `channel.start` n'est atteignable que par "reconnecter", sur
+  un canal qui existe deja - donc cree hors interface. L'interface promet ce
+  qu'elle ne permet pas d'obtenir. S'y ajoute une asymetrie : on peut
+  relancer un canal, pas l'arreter.
+- `ritual.create`, `ritual.list`, `ritual.due`, `ritual.run` : la
+  fonctionnalite rituels est entiere cote moteur, testee, et TOTALEMENT
+  absente de l'interface.
+
+  **FERME le 22/07 (ordre 1340), sur geste reel.** Panneau Rituels dans la
+  colonne laterale : creer (manuel = nominal ; programmation = option
+  explicite ; automatisme JAMAIS par omission, l'ecran l'avertit), lister
+  avec etat honnete (actif/INACTIF, dernier succes, retard via ritual.due),
+  declencher avec le CHOIX DU MODE AU GESTE (rapide/complet, le cout du
+  complet affiche au moment de choisir - arbitrage du 20/07 tenu). Vecteur
+  verify/rituels-ui.verif.mjs, chaque geste prouve ecran vers disque.
+  Falsification : levier `rituel-actif-par-omission` (nouveau) - R7 moteur
+  rougit (cas RITUEL-ACTIF au catalogue) et U2 ecran rougit (disque ET
+  affichage). Le panneau n'envoie `actif` QUE sur demande explicite : le
+  defaut appartient au moteur, seule source de verite de la regle (une
+  premiere version envoyait false explicite et rendait le levier aveugle -
+  un controle qui ne peut pas rougir se corrige).
+
+  **TROU DE CONTRAT trouve par le vecteur (U4 rouge) et corrige** : le RPC
+  `ritual.create` ne transmettait PAS `actif` au moteur - demander
+  l'automatisme etait impossible par le verbe, le moteur le supportait, le
+  RPC l'amputait. Meme famille que pairing.list du matin : le contrat se
+  verifie aux DEUX bouts, parametres compris.
+- `project.asset.attach` : le tableau de bord AFFICHE les assets d'un projet
+  (`digest.assets`) et offre leur apercu, mais rien ne permet d'en attacher
+  un. On peut lire, pas alimenter. **FERME le 22/07 (ordre 1400)** :
+  formulaire d'attache au tableau de bord, provenance importee optionnelle,
+  vecteur projets-ui P2.
+- `project.decision` : consigner une decision de projet, sans geste.
+  **FERME le 22/07 (ordre 1400)** : formulaire au tableau de bord, et le
+  fichier a enfin un LECTEUR (section Decisions de projet) - voir la ligne
+  "Creation d'un projet" pour le detail decisions.jsonl.
+
+### Choix assumes - ce ne sont pas des verbes d'ecran (9)
+
+- `bus.publish`, `bus.subscribe`, `bus.unsubscribe`, `bus.ack` : la voie des
+  AGENTS (outil MCP `roster-bus` expose dans `agent-child.mjs`), pas celle
+  de l'utilisateur. Absents de l'interface a juste titre.
+- `agent.observe` (singulier) : l'ecran utilise `agent.observe.all`.
+- `project.assets` : redondant, le tableau de bord lit `digest.assets`.
+- `approval.seed` : amorcage, voie moteur et tests.
+- `channel.poll`, `approval.expire` : mecanique interne (boucle du
+  connecteur, minuterie d'expiration).
+
+### Ambigus - TRANCHES et FERMES le 22/07 (ordre 0950)
+
+- `approval.rules`, `approval.revoke`. Verification faite avant de crier au
+  trou de securite : l'interface n'envoie QUE `scope: "once"`
+  (`useRoster.ts:456`). Aucune regle durable ne peut donc naitre d'un geste
+  utilisateur, et ne pas pouvoir les lister ni les revoquer est coherent
+  AUJOURD'HUI. Cela devient un bug le jour ou l'ecran offrira "toujours
+  autoriser". La question a trancher est donc produit, pas technique : veut-on
+  offrir la regle durable - et alors ces deux verbes sont requis en meme
+  temps - ou l'assumer comme non offerte ?
+
+  **TRANCHE (ordre 0950 du 22/07)** : la regle durable est OFFERTE, et les
+  trois verbes sont cables ENSEMBLE, comme exige ci-dessus : "Toujours
+  autoriser" sur la demande, panneau Regles (liste, avec la mention qu'une
+  regle n'expire pas), "Revoquer".
+
+  **FERME SUR GESTE REEL, pas sur preuve moteur** : vecteur
+  `verify/regles-ui.verif.mjs`, tout au clic depuis l'ecran, etat lu sur le
+  DISQUE du moteur derriere chaque geste, et cessation d'EFFET prouvee par
+  rejeu (la meme action est redemandee apres revocation, pas auto-approuvee).
+  Falsifie sous `regle-revocation-de-facade` : les deux controles G4
+  rougissent (disque ET rejeu), le reste tient. L'audit des verbes re-mesure
+  donne 16 sans appelant (18 apres le lot canaux).
+
+  **Decor du vecteur, dit honnetement** : l'agent tourne via l'enfant espion
+  (`sidecar/test/spy-child.mjs`, aucun tour SDK, zero quota) et la demande
+  est semee par le verbe moteur `approval.seed`. Ce vecteur juge les gestes
+  de GOUVERNANCE de la regle ; l'arrivee d'une vraie demande depuis un vrai
+  tour SDK est couverte ailleurs (relais d'approbation verifie en reel le
+  21/07).
+
+---
+
+## Demande en attente sur agent ARRETE : aucun geste de decision a l'ecran
+
+**Constate le 22/07** en montant le decor du vecteur regles-ui : une demande
+en file pour un agent arrete affiche bien "Approbation requise" dans
+l'en-tete de sa fenetre, mais la carte de decision (Autoriser / Toujours
+autoriser / Refuser) ne se rend QUE dans la Conversation, qui ne se rend que
+pour un agent qui tourne (`AgentPane.tsx` : un agent arrete affiche
+StoppedState). La demande est donc visible mais INDECIDABLE depuis l'ecran,
+jusqu'a son expiration.
+
+**Pourquoi c'est un cas reel et pas un artefact de test** : la file
+d'approbations est PERSISTEE et restauree au demarrage (`hub.restore()`
+re-arme les demandes pending non expirees). Apres un redemarrage de Roster,
+les agents sont arretes et toute demande restauree est exactement dans cet
+etat. Un crash d'agent pendant une demande y mene aussi.
+
+**Question produit ouverte, non tranchee ici** : que VAUT une decision sur
+une demande dont l'agent est mort ? Le tour qui l'attendait n'existe plus ;
+"toujours autoriser" garderait un sens (la regle sert les tours suivants),
+"autoriser une fois" probablement aucun. Signale plutot qu'etendu en douce.
+
+**TRANCHE le 22/07 (Matteo, 10h36, relaye par Jarvis) : choix assume V1.**
+Aucun geste de decision sur un agent arrete, mais l'ecran l'EXPLIQUE au lieu
+de le taire : "Une approbation est en attente pour cet agent. Elle ne peut
+pas etre decidee tant qu'il est arrete : demarrez-le pour voir la demande et
+trancher." Decider agent arrete (applique au redemarrage) part en backlog
+V1.1 et n'est pas construit.
+
+**FERME SUR MESURE** : vecteur regles-ui G2a - agent arrete + demande en
+file, l'explication est affichee et AUCUN bouton de decision n'existe ; puis
+G2b prouve la promesse de la phrase (Relancer depuis ce meme ecran mene a la
+carte et a la decision). Cette ligne passe de "trou" a "choix assume V1
+avec explication a l'ecran".
+
+---
+
+**Ce que cet audit ne dit PAS** : qu'un verbe atteignable fonctionne. Il
+etablit qu'un appelant existe dans le code de l'interface, pas que le geste
+aboutit - c'est la lecon du 21/07, et elle vaut aussi pour ce tableau. Les
+24 "atteignables" n'ont pas ete exerces ici.
 
 ---
 

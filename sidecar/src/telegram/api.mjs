@@ -26,11 +26,12 @@ export class TelegramApi {
     this.transport = transport ?? this.#httpTransport.bind(this);
   }
 
-  async #httpTransport(method, params) {
+  async #httpTransport(method, params, { signal } = {}) {
     const res = await fetch(`${TELEGRAM_BASE}/bot${this.token}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(params),
+      signal,
     });
     const body = await res.json();
     if (!body.ok) {
@@ -41,8 +42,11 @@ export class TelegramApi {
     return body.result;
   }
 
-  call(method, params = {}) {
-    return this.transport(method, params);
+  call(method, params = {}, opts = {}) {
+    // opts (signal d'abandon) voyage HORS des params : il ne doit jamais
+    // finir dans le corps JSON envoye a l'API. Les transports mock ignorent
+    // ce troisieme argument.
+    return this.transport(method, params, opts);
   }
 
   getMe() {
@@ -53,19 +57,32 @@ export class TelegramApi {
     offset,
     timeout = 25,
     allowedUpdates = ["message", "callback_query"],
+    signal,
   }) {
-    return this.call("getUpdates", {
-      offset,
-      timeout,
-      allowed_updates: allowedUpdates,
-    });
+    return this.call(
+      "getUpdates",
+      {
+        offset,
+        timeout,
+        allowed_updates: allowedUpdates,
+      },
+      { signal }
+    );
   }
 
   sendMessage({ chatId, text, replyToMessageId, inlineKeyboard }) {
     return this.call("sendMessage", {
       chat_id: chatId,
       text,
-      ...(replyToMessageId ? { reply_to_message_id: replyToMessageId } : {}),
+      // Citer le message d'origine est un CONFORT ; delivrer la reponse est
+      // l'objectif. Sans `allow_sending_without_reply`, Telegram REFUSE tout
+      // l'envoi quand le message cite n'existe plus (supprime, historique
+      // vide, message trop ancien) - on perdrait la reponse pour une
+      // fioriture de presentation. On degrade donc le fil, jamais la
+      // livraison.
+      ...(replyToMessageId
+        ? { reply_to_message_id: replyToMessageId, allow_sending_without_reply: true }
+        : {}),
       ...(inlineKeyboard
         ? { reply_markup: { inline_keyboard: inlineKeyboard } }
         : {}),

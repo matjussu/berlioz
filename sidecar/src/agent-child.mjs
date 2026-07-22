@@ -238,7 +238,72 @@ async function preToolUseGate(input) {
   };
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools }) {
+/**
+ * Construit les options de session. EXTRAIT en fonction pure pour etre
+ * verifiable A SEC : sans cela, prouver qu'un reglage (le modele) arrive
+ * reellement jusqu'au SDK couterait une vraie session a chaque fois - et on
+ * se contenterait de supposer, ce qui est exactement le controle mort qu'on
+ * refuse.
+ */
+export function buildSessionOptions({
+  agentDir,
+  mySlug,
+  peerLine,
+  tools,
+  busServer,
+  preToolUseGate,
+  buildEnv,
+  onStderr,
+  resumeSessionId,
+  model,
+  effort,
+}) {
+  return {
+    cwd: agentDir,
+    // Preset claude_code + settingSources project => le CLAUDE.md du dossier
+    // de l'agent est charge comme memoire projet.
+    systemPrompt: {
+      type: "preset",
+      preset: "claude_code",
+      append: [
+        `Tu es l'agent "${mySlug}" dans Roster.`,
+        peerLine,
+        "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
+        "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
+      ].join("\n"),
+    },
+    settingSources: ["project"],
+    // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
+    // couple qui donne un gate reellement systematique.
+    permissionMode: "default",
+    // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
+    // Write, Edit, WebFetch...) traverse le centre d'approbation.
+    allowedTools: tools,
+    hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
+    mcpServers: { "roster-bus": busServer },
+    includePartialMessages: true,
+    env: buildEnv(),
+    stderr: onStderr,
+    ...(resumeSessionId ? { resume: resumeSessionId } : {}),
+    // Modele choisi dans les reglages de l'agent (agent.json). ABSENT tant
+    // qu'aucun choix n'est fait : on laisse alors le defaut du SDK plutot que
+    // d'imposer une valeur qu'on aurait devinee.
+    ...(model ? { model } : {}),
+    // Niveau de reflexion choisi dans les reglages. ABSENT tant qu'aucun choix
+    // n'est fait, meme raison que le modele : le defaut appartient au SDK, on
+    // n'impose pas une valeur devinee.
+    //
+    // ATTENTION - ce reglage n'echoue JAMAIS bruyamment. Sur un modele qui ne
+    // gere pas le niveau demande, le SDK RETROGRADE EN SILENCE (xhigh -> high
+    // ailleurs, et rien du tout sur un modele sans effort). Le passer ici ne
+    // prouve donc pas qu'il s'applique : c'est le hook PreToolUse qui rapporte
+    // le niveau REELLEMENT actif (`effort.level`, "after any silent downgrade").
+    // Sans cette mesure, l'ecran afficherait un curseur inerte sans le savoir.
+    ...(effort ? { effort } : {}),
+  };
+}
+
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort }) {
   const tools = allowedTools ?? [
     "Read",
     "Glob",
@@ -256,34 +321,19 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools 
     : "Aucun autre agent sur le bus pour l'instant.";
   const stream = query({
     prompt: messageGenerator(),
-    options: {
-      cwd: agentDir,
-      // Preset claude_code + settingSources project => le CLAUDE.md du dossier
-      // de l'agent est charge comme memoire projet.
-      systemPrompt: {
-        type: "preset",
-        preset: "claude_code",
-        append: [
-          `Tu es l'agent "${mySlug}" dans Roster.`,
-          peerLine,
-          "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
-          "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
-        ].join("\n"),
-      },
-      settingSources: ["project"],
-      // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
-      // couple qui donne un gate reellement systematique.
-      permissionMode: "default",
-      // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
-      // Write, Edit, WebFetch...) traverse le centre d'approbation.
-      allowedTools: tools,
-      hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
-      mcpServers: { "roster-bus": busServer },
-      includePartialMessages: true,
-      env: buildEnv(),
-      stderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
-      ...(resumeSessionId ? { resume: resumeSessionId } : {}),
-    },
+    options: buildSessionOptions({
+      agentDir,
+      mySlug,
+      peerLine,
+      tools,
+      busServer,
+      preToolUseGate,
+      buildEnv,
+      onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
+      resumeSessionId,
+      model,
+      effort,
+    }),
   });
 
   for await (const msg of stream) {
@@ -297,6 +347,38 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools 
     }
   }
 }
+
+/**
+ * ARRET A LA MORT DU PARENT - structurel, pas discipline.
+ *
+ * Mesure du 22/07 : quatre enfants ont survecu ~11 h a l'arret de Roster,
+ * reparentes a init, chacun tirant sur le quota partage sans surveillance.
+ * Deuxieme occurrence en deux jours, donc comportement NOMINAL et non
+ * accident. Cote superviseur il manquait l'appel a stopAgent ; ici il
+ * manquait la seule chose qui couvre AUSSI le crash : quand le parent meurt,
+ * quelle qu'en soit la cause, le noyau ferme le canal IPC et cet evenement
+ * part. Rien a executer cote parent, donc rien qui puisse ne pas s'executer.
+ *
+ * On se renvoie SIGTERM plutot que d'appeler process.exit : c'est le chemin
+ * d'arret que le SDK arme lui-meme pour terminer le process `claude` qu'il
+ * a lance. Sortir sans le prendre laisserait un petit-fils orphelin, donc
+ * exactement la fuite qu'on repare, d'un cran plus bas.
+ */
+let arretEnCours = false;
+function arretPropre(raison) {
+  if (arretEnCours) return;
+  arretEnCours = true;
+  process.send?.({ type: "stderr", data: `arret de l'agent : ${raison}\n` });
+  process.kill(process.pid, "SIGTERM");
+  // Filet : si personne ne traite SIGTERM, on ne reste pas en vie a attendre.
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on("disconnect", () => {
+  // sabotage : on ignore la disparition du parent. C'est le defaut du 21/07
+  // remis en place, et c'est ce qui rend la garantie falsifiable.
+  if (sabotaged("flotte-enfant-survit")) return;
+  arretPropre("le superviseur a disparu");
+});
 
 process.on("message", (msg) => {
   if (msg.type === "start") {

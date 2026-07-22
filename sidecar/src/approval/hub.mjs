@@ -10,6 +10,7 @@
 // chemin des agents est rejetee ET tracee comme incident, meme si son
 // contenu semble correct.
 
+import { sabotaged } from "../sabotage.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -312,6 +313,13 @@ export class ApprovalHub {
   }
 
   revokeRule(agent, rule) {
+    // sabotage : on annonce la revocation sans la faire. C'est le seul
+    // moyen de prouver que le vecteur mesure la CESSATION DE L'EFFET et non
+    // la disparition d'une ligne dans un affichage.
+    if (sabotaged("regle-revocation-de-facade")) {
+      this.audit({ event: "rule-revoked", agent, rule });
+      return { revoked: true };
+    }
     const rules = this.readRules(agent);
     const before = rules.rules.length;
     rules.rules = rules.rules.filter((r) => r.rule !== rule);

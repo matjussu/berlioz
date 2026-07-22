@@ -1,0 +1,358 @@
+// Creation / import d'un agent. Les deux portes d'entree sont REELLES :
+// "Nouvel agent" appelle agent.create, l'import est cable sur import.scan puis
+// import.setup. Aucun lien mort - c'est la porte du dogfooding.
+//
+// L'import se fait en DEUX temps parce que le moteur l'impose, et qu'il a
+// raison : `import.scan` n'ecrit RIEN, il inventorie. On montre donc ce qui
+// sera repris ET ce qui ne le sera PAS avant d'ecrire quoi que ce soit. Un
+// import qui n'annoncerait que ses prises laisserait croire qu'il prend tout.
+//
+// Ce panneau sert au premier lancement (2d) ET depuis "+ Nouvel agent" de la
+// colonne laterale : l'entree existe sur toutes les planches du design, et le
+// moteur recreant toujours un agent par defaut, l'ecran 2d ne peut pas etre
+// la seule porte (voir docs/NON-VERIFIE.md).
+
+import { useState } from "react";
+import { agentHost } from "@/lib/agentHost";
+
+// Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
+// navigateur (dev-bridge, et donc nos captures) il n'y a pas de systeme de
+// fichiers accessible. Le champ chemin reste donc le moyen principal, et le
+// bouton n'apparait que la ou il fonctionne - plutot qu'un bouton grise qui
+// promettrait quelque chose d'indisponible.
+const fenetreNative = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+// Palette proposee par le design lui-meme (prop agentColor de la planche).
+export const COULEURS = ["#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a"];
+
+interface Inventaire {
+  root: string;
+  is_claude_setup: boolean;
+  skills: string[];
+  agents: string[];
+  commands: string[];
+  mcp: unknown;
+  // DEUX listes distinctes cote moteur, et il faut les DEUX : `unsupported`
+  // porte notamment le refus des permissions (raison de securite : une allow
+  // rule importee pourrait court-circuiter le centre d'approbation), tandis
+  // que `ignored` porte les manques et les fichiers illisibles. N'en montrer
+  // qu'une revenait a afficher ce que l'import prend en taisant ce qu'il
+  // refuse - la moitie flatteuse.
+  ignored?: string[];
+  unsupported?: string[];
+  claude_md?: unknown;
+}
+
+/** Slug technique derive du nom saisi, conforme au moteur (^[a-z0-9][a-z0-9-]*$). */
+export function versSlug(nom: string): string {
+  return nom
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+const champ =
+  "w-full rounded-lg border border-rk-line-soft bg-rk-field px-3 py-2 text-[13.5px] text-rk-text placeholder:text-rk-ghost focus:border-[#333] focus:outline-none";
+
+export function AgentSetup({
+  depart = "creer",
+  onDone,
+  onCancel,
+}: {
+  depart?: "creer" | "importer";
+  onDone: (slug: string) => void;
+  onCancel: () => void;
+}) {
+  const [vue, setVue] = useState<"creer" | "importer">(depart);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  const [nom, setNom] = useState("");
+  const [role, setRole] = useState("");
+  const [couleur, setCouleur] = useState(COULEURS[0]);
+
+  const [chemin, setChemin] = useState("");
+  const [inv, setInv] = useState<Inventaire | null>(null);
+  const [rapport, setRapport] = useState<string | null>(null);
+  const [slugImport, setSlugImport] = useState("");
+
+  const parcourir = async () => {
+    setErreur(null);
+    try {
+      // Import DYNAMIQUE : le module ne doit pas etre charge en mode
+      // navigateur, ou il n'a aucun sens.
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const choix = await open({
+        directory: true,
+        multiple: false,
+        title: "Choisir un dossier d'agent",
+      });
+      if (typeof choix === "string") setChemin(choix);
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    }
+  };
+
+  const slug = versSlug(nom);
+
+  const creer = async () => {
+    setErreur(null);
+    setOccupe(true);
+    try {
+      await agentHost.request("agent.create", {
+        slug,
+        name: nom.trim(),
+        description: role.trim(),
+        color: couleur,
+      });
+      onDone(slug);
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  const analyser = async () => {
+    setErreur(null);
+    setInv(null);
+    setRapport(null);
+    setOccupe(true);
+    try {
+      const r = await agentHost.request<{ inventory: Inventaire; report: string }>("import.scan", {
+        source: chemin.trim(),
+      });
+      setInv(r.inventory);
+      setRapport(r.report);
+      if (!slugImport) {
+        setSlugImport(versSlug(chemin.trim().split("/").filter(Boolean).pop() ?? ""));
+      }
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  const importer = async () => {
+    setErreur(null);
+    setOccupe(true);
+    try {
+      const r = await agentHost.request<{ imported: boolean; raison?: string }>("import.setup", {
+        source: chemin.trim(),
+        slug: slugImport,
+        mode: "copy",
+      });
+      if (!r.imported) throw new Error(r.raison ?? "import refusé");
+      onDone(slugImport);
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  if (vue === "creer") {
+    return (
+      <div className="rk-scale-in flex w-[420px] flex-col gap-4">
+        <div className="text-[17px] font-semibold text-rk-bright">Nouvel agent</div>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] text-rk-dim">Nom</span>
+          <input
+            className={champ}
+            value={nom}
+            autoFocus
+            placeholder="Nora"
+            onChange={(e) => setNom(e.target.value)}
+          />
+          {/* Le slug est DERIVE et montre : c'est le nom du dossier cree sur
+              la machine, pas un detail cache. */}
+          {slug && <span className="font-mono text-[11px] text-rk-ghost">dossier agents/{slug}</span>}
+        </label>
+
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] text-rk-dim">Rôle</span>
+          <input
+            className={champ}
+            value={role}
+            placeholder="Assistante d'ingénierie"
+            onChange={(e) => setRole(e.target.value)}
+          />
+        </label>
+
+        <div className="flex flex-col gap-2">
+          <span className="text-[12px] text-rk-dim">Couleur d'identification</span>
+          <div className="flex items-center gap-2.5">
+            {COULEURS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={`couleur ${c}`}
+                onClick={() => setCouleur(c)}
+                className={[
+                  "size-6 rounded-full transition-transform",
+                  couleur === c
+                    ? "ring-2 ring-rk-dim ring-offset-2 ring-offset-rk-bg"
+                    : "hover:scale-110",
+                ].join(" ")}
+                style={{ background: c }}
+              />
+            ))}
+          </div>
+        </div>
+
+        {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+
+        <div className="mt-1 flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={!slug || occupe}
+            onClick={creer}
+            className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+          >
+            {occupe ? "Création…" : "Créer l'agent"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setVue("importer")}
+            className="text-[12.5px] text-rk-ghost underline-offset-4 transition-colors hover:text-rk-dim hover:underline"
+          >
+            importer un dossier existant
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="ml-auto rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+          >
+            Annuler
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rk-scale-in flex w-[520px] flex-col gap-4">
+      <div className="text-[17px] font-semibold text-rk-bright">
+        Importer un dossier d'agent existant
+      </div>
+      <p className="text-[13px] leading-relaxed text-rk-dim">
+        Indiquez un dossier contenant un setup Claude Code (un{" "}
+        <span className="font-mono">CLAUDE.md</span> ou un dossier{" "}
+        <span className="font-mono">.claude/</span>). Il est d'abord analysé, sans rien écrire, et
+        le dossier source n'est jamais modifié.
+      </p>
+
+      <div className="flex items-end gap-2.5">
+        <label className="flex flex-1 flex-col gap-1.5">
+          <span className="text-[12px] text-rk-dim">Chemin du dossier</span>
+          <input
+            className={`${champ} font-mono text-[12.5px]`}
+            value={chemin}
+            autoFocus
+            placeholder="/home/vous/mon-agent"
+            onChange={(e) => setChemin(e.target.value)}
+          />
+        </label>
+        {fenetreNative() && (
+          <button
+            type="button"
+            onClick={parcourir}
+            className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+          >
+            Parcourir…
+          </button>
+        )}
+        <button
+          type="button"
+          disabled={!chemin.trim() || occupe}
+          onClick={analyser}
+          className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+        >
+          {occupe ? "…" : "Analyser"}
+        </button>
+      </div>
+
+      {inv && (
+        <div className="rk-fade flex flex-col gap-3 rounded-[10px] border border-rk-line-soft bg-rk-header px-4 py-3.5">
+          {!inv.is_claude_setup ? (
+            <div className="text-[13px] text-rk-accent">
+              Aucun setup Claude Code détecté dans ce dossier.
+            </div>
+          ) : (
+            <>
+              <div className="text-[13px] font-semibold text-rk-bright">Ce qui sera repris</div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-rk-mid">
+                {inv.claude_md ? <span>CLAUDE.md</span> : null}
+                {inv.skills.length > 0 && <span>{inv.skills.length} skill(s)</span>}
+                {inv.agents.length > 0 && <span>{inv.agents.length} sous-agent(s)</span>}
+                {inv.commands.length > 0 && <span>{inv.commands.length} commande(s)</span>}
+                {inv.mcp ? <span>serveurs MCP</span> : null}
+              </div>
+
+              {/* CE QUI NE SUIVRA PAS : permissions (refus de securite),
+                  hooks, plugins, et les manques ou fichiers illisibles. */}
+              {[...(inv.unsupported ?? []), ...(inv.ignored ?? [])].length > 0 && (
+                <>
+                  <div className="mt-1 text-[13px] font-semibold text-rk-accent">
+                    Ce qui ne sera PAS repris
+                  </div>
+                  <ul className="flex flex-col gap-1.5 text-[12px] leading-relaxed text-rk-dim">
+                    {[...(inv.unsupported ?? []), ...(inv.ignored ?? [])].map((l, i) => (
+                      <li key={i}>· {l}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              <label className="mt-1 flex flex-col gap-1.5">
+                <span className="text-[12px] text-rk-dim">Nom technique de l'agent</span>
+                <input
+                  className={`${champ} font-mono text-[12.5px]`}
+                  value={slugImport}
+                  onChange={(e) => setSlugImport(versSlug(e.target.value))}
+                />
+              </label>
+              <span className="text-[11.5px] text-rk-ghost">
+                Mode copie : le dossier source est laissé intact.
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
+      {rapport && (
+        <details className="text-[12px] text-rk-faint">
+          <summary className="cursor-pointer text-rk-ghost">Rapport détaillé</summary>
+          <pre className="mt-2 max-h-52 overflow-auto rounded-lg border border-rk-line bg-[#0c0c0c] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+            {rapport}
+          </pre>
+        </details>
+      )}
+
+      {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+
+      <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          disabled={!inv?.is_claude_setup || !slugImport || occupe}
+          onClick={importer}
+          className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+        >
+          {occupe ? "Import…" : "Importer"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="ml-auto rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+        >
+          Annuler
+        </button>
+      </div>
+    </div>
+  );
+}

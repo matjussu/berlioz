@@ -2,15 +2,239 @@
 // shell Tauri, protocole JSON-lines sur stdio (voir docs/SPEC-v0.md).
 
 import { Command, type Child } from "@tauri-apps/plugin-shell";
+import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
+export type AgentState = "stopped" | "starting" | "idle" | "working" | "error";
+
 export interface AgentStatus {
   slug: string;
-  status: "stopped" | "starting" | "idle" | "working" | "error";
+  // Metadonnees d'affichage portees par l'evenement de statut (moteur =
+  // source unique). Presentes des le premier agent.status/agent.list.
+  name: string;
+  description: string | null;
+  color: string;
+  // Modele choisi dans les reglages. null tant qu'aucun choix n'a ete fait :
+  // le defaut du SDK s'applique alors, et l'ecran le dit au lieu de cocher
+  // un modele au hasard.
+  model?: string | null;
+  // Niveau de reflexion CONFIGURE (null = pas de choix -> defaut du SDK).
+  // A ne jamais confondre avec le niveau APPLIQUE : selon le modele, le SDK
+  // retrograde en silence. Un reglage configure n'est donc pas une preuve
+  // d'effet - la capacite se lit via `models.capabilities` (mesuree).
+  effort?: string | null;
+  status: AgentState;
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+}
+
+// Capacites d'effort MESUREES aupres du SDK (`supportedModels()`), jamais
+// deduites d'une table figee cote interface : une table perimerait au
+// prochain modele et l'ecran proposerait alors un curseur sans effet.
+//
+// `mesure: false` signifie que la mesure a echoue - l'interface doit alors
+// dire qu'elle ne SAIT pas, pas supposer que le reglage est disponible.
+export interface EffortCapabilities {
+  mesure: boolean;
+  mesure_a?: string;
+  erreur?: string;
+  modeles: Record<
+    string,
+    { connu: boolean; supporte: boolean; niveaux: string[] }
+  >;
+}
+
+// Vue publique de l'observabilite (sidecar publicView). Tout ici est MESURE
+// a partir des messages du SDK : rien n'est devine. Les champs nuls signifient
+// "pas encore mesure", et l'UI les affiche comme indisponibles, jamais 0.
+export interface ObservedState {
+  slug: string;
+  status: AgentState;
+  session_id: string | null;
+  model: string | null;
+  busy: boolean;
+  current_tool: { name: string; id: string; started_at: string } | null;
+  subagents: {
+    running: { id: string; name: string; started_at: string }[];
+    finished: number;
+  };
+  usage: {
+    input_tokens: number;
+    output_tokens: number;
+    cost_usd: number;
+  };
+  context: {
+    window: number | null;
+    last_turn_tokens: number | null;
+  };
+  // Outillage MESURE pendant la session (message system/init du SDK).
+  // `*_available_names` : les noms, pas seulement le compte (lot C).
+  // `measured_at` : QUAND la mesure a ete faite - pour un agent arrete elle
+  // decrit la DERNIERE session, et l'ecran doit le dire.
+  tooling?: {
+    tools_available: number;
+    tools_available_names: string[];
+    skills_available_names: string[];
+    tools_used: { name: string; count: number; last_at: string | null }[];
+    skills_used: string[];
+    mcp_servers: { name: string; status?: string; called?: boolean }[];
+    mcp_called: string[];
+    slash_commands_names: { name: string; description: string | null }[];
+    measured_at: string | null;
+  };
+  health: { repeated_tool: { tool: string; times: number; at: string } | null };
+}
+
+// ---------- Tableau de bord projet ----------
+// Formes renvoyees par project.digest / project.assets / project.unclassified.
+// Tout provient du bus, du hub et de git LOCAL : aucune donnee reseau, aucune
+// donnee saisie a la main. Ce que le moteur n'expose pas (CI, deploiement,
+// URL du remote) n'a volontairement pas de champ ici - l'UI ne peut donc pas
+// l'afficher par accident.
+
+export interface OrderView {
+  order_id: string;
+  title: string;
+  project: string;
+  from: string;
+  to: string;
+  priority: string;
+  deadline: string | null;
+  dispatched_at: string;
+  status: "dispatched" | "acked" | "blocked" | "done";
+  acked_at: string | null;
+  blocked: { reason: string | null; at: string } | null;
+  done_at: string | null;
+  summary: string | null;
+}
+
+export interface Blocker {
+  kind: "order-blocked" | "order-sans-ack-24h" | "approbation-en-attente";
+  order_id?: string;
+  approval_id?: string;
+  title: string;
+  agent: string;
+  reason?: string | null;
+  risk?: string;
+  since: string;
+}
+
+export interface PrevuItem {
+  kind: "ordre-en-cours" | "chantier-sans-ordre";
+  order_id?: string;
+  id?: string;
+  title: string;
+  agent?: string;
+}
+
+export interface RepoActivity {
+  path: string;
+  available: boolean;
+  reason?: string;
+  branch?: string;
+  // URL du remote lue en LOCAL (git remote get-url). null si le depot n'en a
+  // pas : l'UI n'affiche alors pas de lien plutot qu'un lien mort.
+  remote?: string | null;
+  clean?: boolean;
+  dirty_files?: number;
+  // `when` est la forme relative anglaise de git ; `at` est l'horodatage ISO,
+  // seul utilise pour l'affichage (date en francais, jamais une traduction).
+  commits?: { sha: string; author: string; when: string; at: string; subject: string }[];
+}
+
+export interface AssetEntry {
+  label: string;
+  kind: string;
+  path: string;
+  origin_path: string;
+  agent: string | null;
+  attached_at: string;
+  missing?: boolean;
+  // "importee" = avant-Roster (projet adopte) ; absent = natif Roster
+  provenance?: "importee";
+}
+
+/** Decision de PROJET (decisions.jsonl) - distincte des decisions
+ *  d'approbation du hub, jamais fondues dans la meme liste. */
+export interface ProjectDecision {
+  id: string;
+  title: string;
+  rationale: string | null;
+  by: string;
+  at: string;
+  provenance?: "importee";
+}
+
+export interface ApprovalRecent {
+  approval_id: string;
+  title: string;
+  agent: string;
+  decision?: string;
+  by?: string;
+  decided_at?: string;
+}
+
+export interface ProjectDigest {
+  slug: string;
+  generated_at: string;
+  project: { slug: string; name: string; repos?: string[] } | null;
+  orders: OrderView[];
+  blockers: Blocker[];
+  prevu: PrevuItem[];
+  approvals: { pending: Blocker[]; recent: ApprovalRecent[] };
+  repos: RepoActivity[];
+  assets: AssetEntry[];
+  decisions: ProjectDecision[];
+  counts: { orders: number; done: number; blockers: number; assets: number; decisions: number };
+}
+
+export interface Unclassified {
+  orders: OrderView[];
+  count: number;
+  hint: string | null;
+}
+
+/**
+ * Demande d'approbation telle que le hub la persiste. La session de l'agent
+ * est REELLEMENT suspendue sur le gate canUseTool tant qu'elle est pending :
+ * ce que l'ecran montre n'est pas une notification, c'est un tour en pause.
+ */
+export interface ApprovalEntry {
+  approval_id: string;
+  agent: string;
+  tool: string;
+  target: string | null;
+  action_kind: string;
+  title: string;
+  command: string | null;
+  cwd: string | null;
+  risk: "high" | "medium" | "low";
+  context: string | null;
+  created_at: string;
+  expires_at: string;
+  scope_suggestion?: string;
+  status: string;
+  // Relais canal ENREGISTRE AU MOMENT DU PUSH (succes comme echec). Absent
+  // quand aucun canal n'existe pour l'agent. Portee : "remis au bus pour ce
+  // canal", pas "recu sur le telephone".
+  relaye_vers?: {
+    canal: string;
+    connecteur: string;
+    ok: boolean;
+    erreur?: string;
+    publie_le: string;
+  } | null;
+}
+
+export interface ChannelStatus {
+  slug: string;
+  agent: string;
+  channel_id: string;
+  running: boolean;
+  last_heartbeat: string | null;
+  consecutive_errors: number;
 }
 
 // Sous-ensemble des messages SDK que l'UI consomme.
@@ -26,6 +250,17 @@ export interface StreamPayload {
   duration_ms?: number;
   num_turns?: number;
   is_error?: boolean;
+  // Messages assistant : blocs tool_use reellement appelés pendant le tour.
+  // C'est la SEULE source honnete d'une trace d'outils ordonnee - l'
+  // observabilite, elle, ne garde que des compteurs.
+  message?: {
+    content?: {
+      type: string;
+      name?: string;
+      id?: string;
+      tool_use_id?: string;
+    }[];
+  };
 }
 
 export type HostEvent =
@@ -35,6 +270,30 @@ export type HostEvent =
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
   | { event: "agent.log"; params: { agent: string; stream: string; data: string } }
+  // Observabilite : etat mesure d'un agent (contexte, outil, sous-agents,
+  // modele, usage). Emis a chaque changement pendant un tour.
+  | {
+      event: "agent.observed";
+      params: { agent: string; changed: string[]; state: ObservedState };
+    }
+  // Centre d'approbation : une demande arrive / est tranchee / expire.
+  | { event: "approval.requested"; params: { approval_id: string; agent: string } }
+  | {
+      event: "approval.decided";
+      params: { approval_id: string; agent?: string; decision: string };
+    }
+  | { event: "approval.expired"; params: { approval_id: string; agent?: string } }
+  // Canaux (Telegram/Discord) : rupture, retablissement, battement.
+  | { event: "channel.status"; params: ChannelStatus }
+  | {
+      event: "channel.down";
+      params: { connector: string; agent?: string; reason?: string; stage?: string };
+    }
+  | { event: "channel.recovered"; params: { connector: string; agent?: string } }
+  | { event: "channel.heartbeat"; params: { connector: string; agent?: string } }
+  | { event: "channel.error"; params: { connector: string; message: string } }
+  // Tableau de bord projet : un projet a change (assets, decisions, digest).
+  | { event: "project.changed"; params: { slug: string } }
   // Le transport est tombe. INDISPENSABLE : sans cet evenement, l'interface
   // conserve le dernier statut connu et continue d'afficher "pret" avec un
   // identifiant de session alors que plus aucun agent ne tourne. Un etat qui
@@ -63,6 +322,14 @@ export class AgentHost {
   private pending = new Map<number, Pending>();
   private listeners = new Set<(msg: HostEvent) => void>();
   private buffer = "";
+  // Dernier blocage ANNONCE par le moteur (evenement `supervisor.locked`).
+  // Le superviseur dit precisement pourquoi il refuse de demarrer, puis sort.
+  // Sans cette memoire, sa raison mourait avec lui et l'ecran ne montrait
+  // qu'un spinner : l'interface ne mentait pas par exces d'activite, elle
+  // mentait par silence.
+  private dernierBlocage: { message: string; pid: number | null } | null = null;
+  // Detachement des ecouteurs de fermeture de contexte (voir doStart).
+  private detacherFermeture: (() => void) | null = null;
 
   onEvent(fn: (msg: HostEvent) => void): () => void {
     this.listeners.add(fn);
@@ -87,7 +354,13 @@ export class AgentHost {
   private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
     if (isTauri()) {
-      const cmd = Command.create("node", [__SIDECAR_PATH__]);
+      // L'URL de la sentinelle etait LUE par le superviseur et transmise par
+      // personne (mesure du 22/07) : `sentinelleUrl` valait donc toujours
+      // null en usage reel, et la capacite de diagnostic annoncee n'existait
+      // pas. On la transmet ici, a l'endroit meme ou le sidecar est lance.
+      const cmd = Command.create("node", [__SIDECAR_PATH__], {
+        env: { ROSTER_SENTINELLE_URL: "http://127.0.0.1:8791/api/vivant" },
+      });
       cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
       cmd.stderr.on("data", (chunk: string) =>
         console.warn("[agent-host stderr]", chunk)
@@ -95,13 +368,44 @@ export class AgentHost {
       cmd.on("close", () => {
         this.child = null;
         this.starting = null; // relance possible
-        this.failPending("agent-host ferme");
+        // Si le moteur a ANNONCE pourquoi il refusait, c'est sa raison qui
+        // s'affiche - un blocage nomme, jamais une roue qui tourne.
+        this.failPending(raisonFermeture(this.dernierBlocage));
       });
       try {
         this.child = await cmd.spawn();
       } catch (e) {
         this.starting = null; // un spawn rate ne doit pas condamner l'appli
         throw e;
+      }
+      // Un demarrage REUSSI efface le blocage precedent : sinon une raison
+      // perimee resservirait a la prochaine fermeture, et l'ecran accuserait
+      // un verrou qui n'existe plus. Un etat ne doit pas survivre a
+      // l'evenement qu'il decrit.
+      this.dernierBlocage = null;
+      // FERMETURE DU CONTEXTE JS. Un rechargement de page detruit tout l'etat
+      // JavaScript, mais PAS le process sidecar : c'est un enfant Tauri, il
+      // survit avec le verrou de workspace, et le superviseur suivant se voit
+      // refuser le demarrage. Constate en recette native le 21/07.
+      //
+      // Le sidecar sait s'arreter proprement quand son entree standard se
+      // ferme - ce chemin n'etait simplement JAMAIS arme, faute d'evenement.
+      // On l'arme ici : le nettoyage n'echouait pas, il n'etait pas declenche.
+      //
+      // Portee HONNETE de ce correctif : `beforeunload`/`pagehide` couvrent le
+      // rechargement et la navigation, pas un crash de la webview. Le remede
+      // de fond (verrou libere par le noyau, ou rattachement au superviseur
+      // existant) est au registre - voir docs/NON-VERIFIE.md.
+      if (typeof window !== "undefined") {
+        const fermer = () => {
+          void this.child?.kill();
+        };
+        window.addEventListener("beforeunload", fermer);
+        window.addEventListener("pagehide", fermer);
+        this.detacherFermeture = () => {
+          window.removeEventListener("beforeunload", fermer);
+          window.removeEventListener("pagehide", fermer);
+        };
       }
     } else {
       await new Promise<void>((resolve, reject) => {
@@ -138,10 +442,13 @@ export class AgentHost {
   }
 
   async stop(): Promise<void> {
+    this.detacherFermeture?.();
+    this.detacherFermeture = null;
     await this.child?.kill();
     this.ws?.close();
     this.child = null;
     this.ws = null;
+    this.dernierBlocage = null;
   }
 
   async request<T>(method: string, params?: Record<string, unknown>): Promise<T> {
@@ -164,6 +471,10 @@ export class AgentHost {
     for (const raw of lines) {
       const line = raw.trim();
       if (!line) continue;
+      // Annonce de blocage : on la retient AVANT tout le reste, car le
+      // superviseur sort juste apres l'avoir emise.
+      const blocage = lireBlocage(line);
+      if (blocage) this.dernierBlocage = blocage;
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(line);

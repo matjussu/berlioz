@@ -52,6 +52,7 @@ export function emptyState(slug) {
     skills_available: [],
     skills_used: {},
     slash_commands_available: 0,
+    slash_commands_names: [],
     // activite
     current_tool: null, // outil en cours, null si en attente
     subagents: [], // {id, name, started_at, finished_at}
@@ -97,6 +98,17 @@ export function applyMessage(st, msg) {
     st.model = msg.model ?? st.model;
     st.tools_available = msg.tools ?? [];
     st.slash_commands_available = (msg.slash_commands ?? []).length;
+    // NOMS des commandes, pas seulement leur nombre : sans eux, une palette
+    // de commandes ne pourrait afficher qu'une liste ECRITE EN DUR, donc
+    // potentiellement des commandes qui n'existent pas dans cette session.
+    // Le SDK peut les donner en chaines ou en objets : on accepte les deux
+    // et on ne fabrique aucune description absente.
+    st.slash_commands_names = (msg.slash_commands ?? [])
+      .map((c) => (typeof c === "string" ? { name: c, description: null } : {
+        name: c?.name ?? String(c),
+        description: c?.description ?? null,
+      }))
+      .filter((c) => c.name);
     st.skills_available = Array.isArray(msg.skills)
       ? msg.skills.map((s) => (typeof s === "string" ? s : s?.name)).filter(Boolean)
       : [];
@@ -261,6 +273,20 @@ export function publicView(st) {
     },
     tooling: {
       tools_available: st.tools_available.length,
+      // NOMS des outils et skills disponibles. Deja mesures (message
+      // system/init du SDK) : on cessait simplement de les transmettre, et
+      // l'interface ne pouvait donc pas opposer "utilise" a "disponible".
+      // Champs ADDITIFS - le compte reste un nombre pour les vecteurs O1.
+      //
+      // ATTENTION, propriete importante pour l'affichage : ces listes sont
+      // une MESURE DE SESSION, pas une configuration. Elles n'existent
+      // qu'apres le demarrage d'un agent. Pour un agent arrete, elles
+      // decrivent la DERNIERE session observee - d'ou `measured_at`, que
+      // l'interface doit afficher plutot que de les presenter comme l'etat
+      // courant de la configuration.
+      tools_available_names: [...st.tools_available],
+      skills_available_names: [...st.skills_available],
+      measured_at: st.health.last_activity_at,
       tools_used: sabotaged("obs-tools-all-used")
         ? st.tools_available.map((name) => ({ name, count: 1, last_at: null, by_subagent: 0 }))
         : Object.entries(st.tools_used).map(([name, v]) => ({ name, ...v })),
@@ -269,6 +295,7 @@ export function publicView(st) {
       skills_available: st.skills_available.length,
       skills_used: Object.keys(st.skills_used),
       slash_commands_available: st.slash_commands_available,
+      slash_commands_names: st.slash_commands_names,
       source: "mesure",
     },
     usage: st.usage,

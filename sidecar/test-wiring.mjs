@@ -78,6 +78,15 @@ const inboxIds = (slug) =>
     : [];
 
 await readyP;
+// PREREQUIS EXPLICITE : l'espace neuf est VIDE (plus d'agent cree
+// d'office au demarrage). Ce test declare les deux agents qu'il compare.
+await rpc("agent.create", {
+  slug: "main",
+  name: "Main",
+  description: "Agent principal du POC Roster : assistant generaliste.",
+  claude_md:
+    "# Agent Main - Roster POC\n\nTu es Main, l'agent principal de l'espace Roster.\nTu reponds en francais, de facon concise et directe.\nStyle sobre : pas d'emoji, pas de tiret long.\n",
+});
 await rpc("agent.create", {
   slug: "dev",
   name: "Dev",

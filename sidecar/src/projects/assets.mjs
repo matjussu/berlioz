@@ -10,6 +10,29 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { projectDir, appendJsonl, readJsonl } from "./model.mjs";
 import { assertWritable } from "../import/safety.mjs";
+import { sabotaged } from "../sabotage.mjs";
+
+/**
+ * Provenance d'un artefact : ensemble FERME. Absent = natif Roster (vrai
+ * pour tout l'existant). "importee" = section avant-Roster d'un projet
+ * adopte. Une valeur inconnue serait stockee puis ignoree par l'affichage,
+ * un reglage mort : on refuse a l'entree.
+ */
+export function validateProvenance(provenance) {
+  if (provenance !== undefined && provenance !== null && provenance !== "importee")
+    throw new Error(`provenance inconnue: ${provenance} (attendu "importee" ou rien)`);
+  return provenance ?? undefined;
+}
+
+/**
+ * L'etiquette, soumise au levier de falsification : sous
+ * import-etiquette-perdue elle est JETEE a l'ecriture - c'est la garantie
+ * "l'etiquette ne se perd pas en silence" qui doit rougir.
+ */
+export function provenanceEntry(provenance) {
+  const p = validateProvenance(provenance);
+  return p && !sabotaged("import-etiquette-perdue") ? { provenance: p } : {};
+}
 
 function isInside(child, parent) {
   const rel = path.relative(parent, child);
@@ -23,8 +46,9 @@ function isInside(child, parent) {
 export function attachAsset(
   workspaceDir,
   slug,
-  { source, agent, order_id, kind, label, repos = [], emit }
+  { source, agent, order_id, kind, label, provenance, repos = [], emit }
 ) {
+  validateProvenance(provenance);
   const abs = path.resolve(source);
   if (!fs.existsSync(abs)) throw new Error(`asset introuvable: ${source}`);
   const st = fs.statSync(abs);
@@ -61,6 +85,7 @@ export function attachAsset(
     order_id: order_id ?? null,
     bytes: st.size,
     attached_at: new Date().toISOString(),
+    ...provenanceEntry(provenance),
   };
   appendJsonl(path.join(dir, "assets.jsonl"), entry);
   return { mode, path: storedPath, entry };

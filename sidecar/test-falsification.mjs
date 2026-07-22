@@ -85,6 +85,139 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "REGLE-REVOCATION",
+    guarantee: "revoquer une regle durable en fait CESSER l'effet, pas seulement disparaitre la ligne",
+    // Le vecteur ne regarde pas si la liste est vide : il REDEMANDE l'action
+    // et exige que le moteur la remette en file. Une absence d'affichage ne
+    // prouve rien - c'est le motif du verrou qui survivait a son proprietaire.
+    script: "test-regles-durables.mjs",
+    sabotage: "regle-revocation-de-facade",
+    breaks: "la revocation se declare faite et la regle continue d'auto-approuver",
+  },
+  {
+    id: "VERROU-NOYAU",
+    guarantee: "le verrou est tenu par le noyau : libere a la mort, insensible au pid reutilise",
+    script: "test-verrou-noyau.mjs",
+    sabotage: "lock-no-single-instance",
+    breaks: "le verrou single-instance est desactive",
+  },
+  {
+    id: "FLOTTE-CRASH",
+    guarantee: "aucun agent ne survit a la mort de son superviseur, crash compris",
+    // Le vecteur attend que l'agent soit AU REPOS avant de tuer. Sans cela il
+    // restait vert meme sabote : un enfant qui ecrit sur un tuyau mort prend
+    // un EPIPE et meurt tout seul, donc c'etait le decor du test qui
+    // nettoyait, pas le mecanisme. Les orphelins du 21/07 etaient inactifs.
+    script: "test-arret-flotte.mjs",
+    sabotage: "flotte-enfant-survit",
+    breaks: "l'enfant ignore la fermeture de son canal IPC et survit",
+  },
+  {
+    id: "IMPORT-MARQUEUR",
+    guarantee: "l'exemption d'ecriture exige le MARQUEUR de Roster, pas la parole de l'appelant",
+    // Le vecteur tourne DANS le HOME : hors du HOME, la remontee des
+    // ancetres s'arrete au premier tour et le garde n'est jamais exerce -
+    // c'est precisement ce decor qui avait rendu I1 vert sur un import casse.
+    script: "test-import-copie-home.mjs",
+    sabotage: "import-exempt-sans-marqueur",
+    breaks: "n'importe quel dossier declare comme zone d'ecriture echappe a l'heuristique",
+  },
+  {
+    id: "IMPORT-EXEMPTION",
+    guarantee: "l'import en mode copie aboutit dans la condition de production (HOME)",
+    script: "test-import-copie-home.mjs",
+    sabotage: "import-sans-exemption",
+    breaks: "le garde rebloque Roster dans le dossier qu'il vient de creer (defaut du 21/07)",
+  },
+  {
+    id: "PONT-READY",
+    guarantee: "chaque client du pont de dev apprend que le superviseur est pret, pas seulement le premier",
+    // Defaut reel du 22/07 : une connexion ephemere consommait le backlog
+    // (dont supervisor.ready) et la page connectee ensuite restait en
+    // "Connexion au superviseur" pour toujours. Trouve par le vecteur
+    // regles-ui, qui butait sur une sidebar sans agents.
+    script: "test-pont-ready-rejoue.mjs",
+    sabotage: "pont-sans-rejeu-ready",
+    breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
+  },
+  {
+    id: "ETIQUETTE-IMPORT",
+    guarantee: "l'etiquette de provenance importee ne se perd jamais en silence (assets et decisions, rejeu compris)",
+    // Lot adoption (22/07) : l'avant-Roster d'un projet adopte doit rester
+    // distinguable du natif, y compris apres redemarrage et regeneration du
+    // digest - c'est la que les etiquettes meurent.
+    script: "test-projet.mjs",
+    sabotage: "import-etiquette-perdue",
+    breaks: "l'etiquette est jetee a l'ecriture : l'avant-Roster se fond dans le natif",
+  },
+  {
+    id: "RITUEL-ACTIF",
+    guarantee: "un rituel programme reste INACTIF sans demande explicite (l'automatisme se demande)",
+    // R7 verrouille la preference tracee depuis avril (manuel nominal, pas
+    // de cron par omission). Sans levier, cette garantie n'avait jamais
+    // prouve qu'elle savait echouer.
+    script: "test-rituels.mjs",
+    sabotage: "rituel-actif-par-omission",
+    breaks: "un rituel programme est cree actif par defaut",
+  },
+  {
+    id: "CANAL-ECOUTE",
+    guarantee: "un canal demarre ECOUTE : la boucle de poll part avec channel.start, et s'arrete avec lui",
+    // Defaut reel du 22/07 trouve par l'exercice avec un vrai bot : la
+    // boucle existait, testee a sec, appelee nulle part. Tout vivait par le
+    // RPC channel.poll des harnais - en production le canal etait sourd.
+    script: "test-channel-ecoute.mjs",
+    sabotage: "canal-boucle-morte",
+    breaks: "channel.start n'arme pas la boucle : demarre mais sourd",
+  },
+  {
+    id: "ROUTAGE",
+    guarantee: "la reponse d'un agent repart vers la BONNE conversation",
+    script: "test-routage-reponse.mjs",
+    sabotage: "routage-sans-resolution",
+    breaks: "le chat_id n'est plus resolu : la reponse part vers le vide",
+  },
+  {
+    id: "MOBILE-OFF",
+    guarantee: "un interrupteur eteint ne fait rien ecouter, meme apres redemarrage",
+    script: "test-mobile-persistance.mjs",
+    sabotage: "mobile-autostart-always",
+    breaks: "la vue mobile repart malgre l'interrupteur eteint",
+  },
+  {
+    id: "MOBILE-EXPO",
+    guarantee: "la vue mobile n'ecoute que sur la boucle locale par defaut",
+    script: "supervisor.test.mjs",
+    sabotage: "mobile-listen-anywhere",
+    breaks: "l'ecoute par defaut passe a 0.0.0.0 : exposee au reseau sans choix",
+  },
+  {
+    id: "MD",
+    guarantee: "le CLAUDE.md d'un agent est inatteignable hors du workspace",
+    // supervisor.test.mjs porte les tentatives de traversee. Sous sabotage,
+    // la validation du slug saute et les chemins proteges redeviennent
+    // atteignables en lecture ET en ecriture.
+    script: "supervisor.test.mjs",
+    sabotage: "claude-md-unguarded",
+    breaks: "le slug n'est plus valide : ../../../.claude redevient ouvrable",
+  },
+  {
+    id: "D9",
+    guarantee: "l'apercu d'asset ne lit que des assets du projet",
+    script: "test-projet.mjs",
+    sabotage: "asset-preview-unguarded",
+    breaks: "la liste blanche est ignoree : un fichier quelconque devient lisible",
+  },
+  {
+    id: "META",
+    guarantee: "un agent.json illisible ne fait pas jeter l'arret",
+    // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.
+    // Sous sabotage, agentStatus rejette a nouveau et le test rougit.
+    script: "supervisor.test.mjs",
+    sabotage: "meta-unguarded",
+    breaks: "agentStatus jette au lieu de degrader l'identite au slug",
+  },
+  {
     id: "T1/T4",
     guarantee: "aucun message Telegram perdu (publish avant offset)",
     script: "test-telegram.mjs",

@@ -11,6 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
+import { randomUUID, createHash } from "node:crypto";
+import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
@@ -22,9 +24,14 @@ import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
-import { attachAsset, listAssets } from "./projects/assets.mjs";
+import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
+import { previewAsset } from "./projects/preview.mjs";
+import { creerServeurMobile } from "./mobile/server.mjs";
+import { ouvrirAppairage, etatAppairage } from "./mobile/pairing.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
+import { EFFORTS } from "./efforts.mjs";
+import { capacitesEffort } from "./capabilities.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -32,6 +39,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH =
   process.env.ROSTER_CHILD_PATH || path.join(__dirname, "agent-child.mjs");
 const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+
+/**
+ * Marque de CETTE instance, posee dans l'environnement de chaque enfant.
+ * Sert a repondre avec certitude a "ce process est-il a nous ?" sans jamais
+ * interroger un nom de commande. Un test de falsification peut la lire dans
+ * /proc/<pid>/environ ; un futur ramassage d'orphelins s'appuiera dessus.
+ */
+const MARQUE = process.env.ROSTER_MARQUE_FORCEE || randomUUID();
 
 const write = makeWriter(process.stdout);
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
@@ -132,20 +147,43 @@ function pushApprovalToChannel(approvalId) {
   // Le push passe par le BUS (channel-out), jamais en appel direct : il
   // herite ainsi de la persistance et de la redelivery si le connecteur
   // est down au moment de la demande.
-  publishInternal(
-    makeEnvelope({
-      from: HUB_SLUG,
-      to: conn.slug,
-      type: "channel-out",
-      payload: {
-        channel: "telegram",
-        chat_id: conn.ownerChatId(),
-        action: "approval-request",
-        approval_id: approvalId,
-        text: entry.title,
-      },
-    })
-  );
+  let relais;
+  try {
+    publishInternal(
+      makeEnvelope({
+        from: HUB_SLUG,
+        to: conn.slug,
+        type: "channel-out",
+        payload: {
+          channel: "telegram",
+          chat_id: conn.ownerChatId(),
+          action: "approval-request",
+          approval_id: approvalId,
+          text: entry.title,
+        },
+      })
+    );
+    relais = { canal: "telegram", connecteur: conn.slug, ok: true };
+  } catch (e) {
+    relais = { canal: "telegram", connecteur: conn.slug, ok: false, erreur: String(e?.message || e) };
+  }
+  relais.publie_le = new Date().toISOString();
+
+  // ENREGISTRE AU MOMENT DU FAIT. Quelqu'un dont la session est suspendue
+  // veut savoir si la demande a atteint son telephone : c'est une
+  // information qu'on ne peut pas reconstituer apres coup. On note ce qui
+  // s'est REELLEMENT passe, l'echec comme le succes - jamais seulement le
+  // cas flatteur, sinon l'ecran affirmerait un relais jamais mesure.
+  //
+  // Portee exacte : "remis au bus pour ce canal". Le bus garantit la
+  // redelivery si le connecteur est down ; il ne garantit pas que le
+  // telephone a deja recu. L'interface combine donc ce fait avec l'etat
+  // vivant du canal plutot que d'annoncer une reception.
+  const q = hub.readQueue();
+  if (q[approvalId]) {
+    q[approvalId].relaye_vers = relais;
+    hub.writeQueue(q);
+  }
 }
 
 function finalizeOnChannel(approvalId, decision, by) {
@@ -172,10 +210,101 @@ function obsState(slug) {
 const connectors = new Map();
 const tokenLocks = new Map(); // token_hash -> slug connecteur
 
+/**
+ * ROUTAGE DE LA REPONSE CONVERSATIONNELLE.
+ *
+ * Un agent qui repond a un message de canal publie un `channel-out` avec un
+ * `reply_to` pointant le `channel-in` d'origine, mais son payload ne porte pas
+ * forcement le `chat_id` : c'est une donnee de ROUTAGE, et la confier a
+ * l'obeissance du modele est fragile - constate en test e2e reel le 21/07,
+ * "chat_id is empty", la reponse ne repartait jamais.
+ *
+ * On la resout donc STRUCTURELLEMENT : le `channel-in` d'origine est dans
+ * l'inbox PERSISTE de l'agent, on y relit le chat_id. Ca survit a un
+ * redemarrage du superviseur, contrairement a une table en memoire.
+ *
+ * NE PAS SE FIER AU TYPE. Constate en e2e reel le 21/07 : l'agent repond via
+ * l'outil bus_publish, dont le type par defaut est "info" - il ne produit
+ * JAMAIS un "channel-out", ce type n'est pas dans ses mains. Ce qui fait
+ * d'un message une reponse de canal, ce n'est donc pas son type mais sa
+ * SITUATION : destine a un connecteur ET repondant a un channel-in. Un
+ * premier vecteur qui fabriquait un "channel-out" a la main testait une forme
+ * que le vrai agent ne produit pas.
+ *
+ * DEUX REGLES DURES :
+ *  - on ne DEVINE jamais. Sans reply_to resolvable, pas d'envoi : un routage
+ *    devine enverrait potentiellement la reponse a la MAUVAISE personne, ce
+ *    qui est bien pire qu'un echec.
+ *  - en particulier, jamais de repli sur "la derniere conversation vue" : un
+ *    agent peut suivre plusieurs conversations sur le meme canal.
+ */
+function resoudreDestination(slug, envelope) {
+  const payload = envelope.payload ?? {};
+  if (payload.chat_id) return { ok: true, payload };
+  // Le push d'approbation resout son destinataire LUI-MEME (chat proprietaire)
+  // et porte deja sa propre erreur, precise et actionnable ("aucun chat
+  // apparie"). L'intercepter ici remplacerait ce diagnostic par un vague
+  // "destination inconnue" qui ferait chercher un bug de routage inexistant.
+  // On laisse donc passer : c'est la couche qui SAIT qui doit expliquer.
+  if (payload.action === "approval-request") return { ok: true, payload };
+  // Levier de falsification : on laisse passer sans resoudre. Le connecteur
+  // recoit alors un chat_id vide - exactement le defaut du 21/07.
+  if (sabotaged("routage-sans-resolution")) return { ok: true, payload };
+
+  const origine = envelope.reply_to
+    ? bus.trouverRecue(envelope.from, envelope.reply_to)
+    : null;
+  if (!origine || origine.type !== "channel-in" || !origine.payload?.chat_id) {
+    return {
+      ok: false,
+      raison: envelope.reply_to
+        ? `reply_to ${envelope.reply_to} introuvable ou sans chat_id : destination inconnue`
+        : "channel-out sans chat_id ni reply_to : destination inconnue",
+    };
+  }
+  return {
+    ok: true,
+    payload: {
+      ...payload,
+      chat_id: origine.payload.chat_id,
+      channel: payload.channel ?? origine.payload.channel,
+      conversation_id: payload.conversation_id ?? origine.payload.conversation_id,
+      // repondre DANS le fil du message d'origine quand le canal le permet
+      reply_to_message_id: payload.reply_to_message_id ?? origine.payload.message_id,
+    },
+  };
+}
+
 function deliverToConnector(slug, envelope) {
   const conn = connectors.get(slug);
   if (!conn) return; // reste en inbox, redelivre au restart du connecteur
-  conn.deliverOut(envelope).catch((e) =>
+
+  // La resolution s'applique a TOUT message destine a un connecteur, quel que
+  // soit son type : c'est la destination et le reply_to qui font la reponse
+  // de canal, pas l'etiquette. Les cas structures portent deja leur chat_id et
+  // ressortent inchanges.
+  let aEnvoyer = envelope;
+  {
+    const r = resoudreDestination(slug, envelope);
+    if (!r.ok) {
+      // ECHEC NOMME plutot que message perdu : on dit ou et pourquoi, on
+      // n'envoie rien vers le vide et on n'invente aucune destination.
+      write({
+        event: "channel.error",
+        params: {
+          connector: slug,
+          stage: "routage",
+          envelope_id: envelope.id,
+          from: envelope.from,
+          message: r.raison,
+        },
+      });
+      return;
+    }
+    aEnvoyer = { ...envelope, payload: r.payload };
+  }
+
+  conn.deliverOut(aEnvoyer).catch((e) =>
     write({
       event: "channel.error",
       params: { connector: slug, stage: "outbound", message: String(e?.message || e) },
@@ -291,24 +420,21 @@ function ensureWorkspace() {
       JSON.stringify({ name: "AgentDesk", version: 0, created: new Date().toISOString() }, null, 2) + "\n"
     );
   }
-  ensureAgent("main", {
-    name: "Main",
-    description: "Agent principal du POC Roster : assistant generaliste de l'espace de travail.",
-    allowed_tools: ["Read", "Glob", "Grep"],
-    claudeMd: [
-      "# Agent Main - Roster POC",
-      "",
-      "Tu es Main, l'agent principal de l'espace de travail Roster de Matteo.",
-      "Tu reponds en francais, de facon concise et directe.",
-      "Tu es un POC : ton perimetre est la conversation et la lecture de",
-      "fichiers dans ton dossier de travail. Pas d'ecriture, pas de shell.",
-      "Style sobre : pas d'emoji, pas de tiret long.",
-      "",
-    ].join("\n"),
-  });
+  // AUCUN AGENT PAR DEFAUT (decision Matteo, 21/07). Une installation neuve
+  // livre un espace VIDE : c'est l'ecran de premier lancement qui invite a
+  // creer le premier agent, ou a importer un dossier existant.
+  //
+  // Avant, `main` etait (re)cree a CHAQUE demarrage - pas seulement au
+  // premier. L'espace ne pouvait donc jamais etre vide et l'ecran de premier
+  // lancement etait inatteignable, porte d'import comprise.
+  //
+  // Consequence assumee cote tests : plus aucun ne peut compter sur un agent
+  // implicite. Chacun cree le sien, ce qui est plus sain - un test qui
+  // suppose un agent ment sur ses prerequis.
+  fs.mkdirSync(path.join(WORKSPACE, "agents"), { recursive: true });
 }
 
-function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
+function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }) {
   const dir = path.join(WORKSPACE, "agents", slug);
   fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
   fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
@@ -319,7 +445,17 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd }) {
     fs.writeFileSync(
       agentFile,
       JSON.stringify(
-        { slug, name, description, allowed_tools, last_session_id: null, created: new Date().toISOString() },
+        {
+          slug,
+          name,
+          description,
+          // Couleur d'identification editable, persistee des la creation.
+          // Defaut deterministe si l'appelant n'en fournit pas.
+          color: color ?? defaultColor(slug),
+          allowed_tools,
+          last_session_id: null,
+          created: new Date().toISOString(),
+        },
         null,
         2
       ) + "\n"
@@ -342,14 +478,224 @@ function writeAgentJson(slug, data) {
 
 // ---------- agents ----------
 
+// Couleur d'identification par defaut, DETERMINISTE du slug. Sert uniquement
+// de valeur initiale : agent.json porte un champ `color` editable (ecran de
+// configuration). Une couleur presente dans agent.json l'emporte toujours.
+// Palette calee sur le design (teal/bleu/rose/vert... du canvas Roster).
+const AGENT_PALETTE = [
+  "#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a",
+  "#6fb2e8", "#d98b6a", "#b98be0", "#e0c56a",
+];
+export function defaultColor(slug) {
+  let h = 0;
+  for (let i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+  return AGENT_PALETTE[h % AGENT_PALETTE.length];
+}
+
+// Un agent CONNU (present au registre, ou dont le dossier existe) peut voir
+// son agent.json devenir illisible en cours de route : dossier supprime,
+// disque plein, ecriture interrompue. Un chemin d'ARRET ne doit jamais jeter
+// pour autant - c'est la famille de bugs du 20/07 : un arret qui echoue en
+// route laisse des enfants vivants derriere lui. On degrade l'identite (le
+// slug, lui, reste vrai) et on SIGNALE le probleme au lieu de le taire.
+const metaWarned = new Set();
+function readAgentMetaTolerant(slug) {
+  try {
+    return readAgentJson(slug);
+  } catch (e) {
+    // Levier de falsification : garde retiree, on rejette comme avant.
+    if (sabotaged("meta-unguarded")) throw e;
+    if (!metaWarned.has(slug)) {
+      metaWarned.add(slug);
+      write({
+        event: "agent.meta-unreadable",
+        params: { agent: slug, message: String(e?.message || e) },
+      });
+    }
+    return null;
+  }
+}
+
+/**
+ * Chemin du CLAUDE.md d'un agent. LE CHEMIN N'EST JAMAIS FOURNI PAR
+ * L'APPELANT : il est construit ici depuis WORKSPACE/agents/<slug>. La seule
+ * surface d'attaque est donc le SLUG, et elle est fermee a deux tours :
+ *
+ *   1. validation stricte du slug (^[a-z0-9][a-z0-9-]*$) : ni `..`, ni `/`,
+ *      ni chemin absolu ne peuvent y survivre ;
+ *   2. defense en profondeur - le chemin RESOLU doit rester sous
+ *      WORKSPACE/agents. Si un jour la regexp est assouplie, cette seconde
+ *      barriere tient encore.
+ *
+ * Enjeu concret : sans elle, un slug de traversee atteindrait nos setups de
+ * production (~/.claude, ~/CLAUDE.md, ~/projets/.claude) en LECTURE comme en
+ * ECRITURE. Ce sont des chemins proteges du projet.
+ */
+function claudeMdPath(slug) {
+  // Le levier de falsification retire la validation du slug - et seulement
+  // elle : c'est ce qu'on veut prouver load-bearing.
+  if (!sabotaged("claude-md-unguarded") && !/^[a-z0-9][a-z0-9-]*$/.test(slug ?? "")) {
+    throw new Error(`slug invalide: ${slug}`);
+  }
+  const base = path.resolve(WORKSPACE, "agents");
+  const dir = path.resolve(base, slug ?? "");
+  if (!sabotaged("claude-md-unguarded") && dir !== base && !dir.startsWith(base + path.sep)) {
+    throw new Error("chemin hors du workspace refuse");
+  }
+  if (!fs.existsSync(dir)) throw new Error(`agent inconnu: ${slug}`);
+  return path.join(dir, "CLAUDE.md");
+}
+
+// ---------- vue mobile ----------
+const PORT_MOBILE_DEFAUT = Number(process.env.ROSTER_MOBILE_PORT || 8792);
+let serveurMobile = null;
+let ecouteMobile = null;
+
+// L'ACTIVATION EST UN CHOIX, ET LE CHOIX SE SOUVIENT.
+// Interrupteur ETEINT a l'installation. Une fois allume par un geste
+// conscient, il PERSISTE : la vue mobile repart avec Roster. Et l'inverse est
+// tout aussi important - un interrupteur eteint doit le rester apres un
+// redemarrage. Sans cette symetrie on aurait un etat qui ne survit pas a
+// l'evenement qui l'a produit, la version inverse du motif de la semaine.
+const MOBILE_CONF = () => path.join(WORKSPACE, "mobile.json");
+
+function lireConfMobile() {
+  try {
+    return JSON.parse(fs.readFileSync(MOBILE_CONF(), "utf8"));
+  } catch {
+    // Absent = jamais active. C'est l'etat d'une installation neuve.
+    return { active_par_l_utilisateur: false, host: null, port: null };
+  }
+}
+
+function ecrireConfMobile(conf) {
+  fs.mkdirSync(WORKSPACE, { recursive: true });
+  fs.writeFileSync(MOBILE_CONF(), JSON.stringify(conf, null, 2) + "\n");
+}
+
+/** Reprise au demarrage : UNIQUEMENT si l'utilisateur avait allume. */
+function reprendreMobile() {
+  const conf = lireConfMobile();
+  if (!conf.active_par_l_utilisateur && !sabotaged("mobile-autostart-always")) return;
+  // La reprise ne doit JAMAIS empecher le superviseur de demarrer : si le
+  // port est pris ou l'interface refusee, on le SIGNALE et on continue sans
+  // ecoute, plutot que de tomber. Un echec de reprise est un incident de
+  // confort, pas une raison de priver Matteo de son bureau.
+  demarrerMobile({ port: conf.port, host: conf.host, persister: false }).catch((e) =>
+    write({
+      event: "supervisor.log",
+      params: { level: "warn", message: `reprise de l'ecoute mobile impossible : ${e.message}` },
+    })
+  );
+}
+
+function demarrerMobile({ port, host, persister = true } = {}) {
+  if (serveurMobile) return etatMobile();
+  // LOOPBACK par defaut. Le sabotage ouvre a toutes les interfaces : c'est
+  // exactement la propriete qu'on veut prouver load-bearing.
+  const hote = host ?? (sabotaged("mobile-listen-anywhere") ? "0.0.0.0" : "127.0.0.1");
+  const p = Number(port ?? PORT_MOBILE_DEFAUT);
+  serveurMobile = creerServeurMobile({
+    workspaceDir: WORKSPACE,
+    listerProjets: () => listProjects(WORKSPACE),
+    digest: (slug) => buildDigest(WORKSPACE, slug, { withGit: true }),
+    etatAgents: () =>
+      fs.existsSync(path.join(WORKSPACE, "agents"))
+        ? fs.readdirSync(path.join(WORKSPACE, "agents")).map(agentStatus)
+        : [],
+    apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
+    sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
+  });
+  // On ATTEND que le socket soit reellement lie avant de rendre l'etat.
+  // Sans cette attente, `address()` est encore nulle : on annoncerait une
+  // ecoute dont on ne connait pas l'adresse - et l'ecran retomberait sur ce
+  // qui a ete DEMANDE, donc afficherait le port 0 quand on demande un port
+  // ephemere. Une adresse qui n'ecoute pas est exactement ce qu'on s'interdit.
+  //
+  // L'attente sert aussi a l'ECHEC : un port deja pris ou une interface
+  // refusee levait un evenement d'erreur que personne n'ecoutait. Desormais
+  // l'appelant le recoit, et rien n'est persiste - sinon un demarrage
+  // impossible serait retente a chaque boot.
+  const serveur = serveurMobile;
+  return new Promise((resolve, reject) => {
+    const surErreur = (e) => {
+      serveur.removeListener("listening", surEcoute);
+      serveurMobile = null;
+      ecouteMobile = null;
+      reject(new Error(`ecoute mobile impossible sur ${hote}:${p} - ${e.message}`));
+    };
+    const surEcoute = () => {
+      serveur.removeListener("error", surErreur);
+      ecouteMobile = { host: hote, port: p, since: new Date().toISOString() };
+      if (persister) ecrireConfMobile({ active_par_l_utilisateur: true, host: hote, port: p });
+      write({ event: "mobile.started", params: etatMobile() });
+      resolve(etatMobile());
+    };
+    serveur.once("error", surErreur);
+    serveur.once("listening", surEcoute);
+    serveur.listen(p, hote);
+  });
+}
+
+function arreterMobile() {
+  // L'extinction se souvient AUSSI : on ecrit le flag meme si rien ne tournait,
+  // sinon un arret alors que le serveur est deja tombe laisserait le flag a
+  // "allume" et la vue reviendrait au prochain demarrage.
+  const conf = lireConfMobile();
+  ecrireConfMobile({ ...conf, active_par_l_utilisateur: false });
+  if (!serveurMobile) return { ecoute: false };
+  serveurMobile.close();
+  serveurMobile = null;
+  ecouteMobile = null;
+  write({ event: "mobile.stopped", params: {} });
+  return { ecoute: false };
+}
+
+function etatMobile() {
+  return ecouteMobile
+    ? {
+        ecoute: true,
+        ...ecouteMobile,
+        // MESURE, pas echo de la demande. `host`/`port` disent ce qui a ete
+        // DEMANDE ; `host_effectif`/`port_effectif` viennent de l'adresse
+        // reelle du socket. Si les deux divergent - un sabotage, un noyau qui
+        // ne respecte pas la demande - c'est la mesure qui doit s'afficher,
+        // sinon l'ecran annoncerait une adresse qui n'ecoute pas.
+        host_effectif: serveurMobile?.address()?.address ?? null,
+        port_effectif: serveurMobile?.address()?.port ?? null,
+        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+      }
+    : {
+        ecoute: false,
+        host: null,
+        port: null,
+        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+      };
+}
+
 function agentStatus(slug) {
   const entry = registry.get(slug);
-  const meta = readAgentJson(slug);
+  // Agent INCONNU (ni au registre, ni de dossier) : on garde l'erreur franche,
+  // c'est une erreur d'appel, pas un arret degrade.
+  const known = Boolean(entry) || fs.existsSync(path.join(WORKSPACE, "agents", slug));
+  const meta = known ? readAgentMetaTolerant(slug) : readAgentJson(slug);
   return {
     slug,
+    // Metadonnees d'affichage portees PAR l'evenement de statut : l'UI ne
+    // connait jamais un statut sans savoir de quel agent il s'agit (nom,
+    // role, couleur), donc aucune fenetre ou la sidebar afficherait un
+    // statut sans identite. Champs additifs, retro-compatibles.
+    name: meta?.name ?? slug,
+    description: meta?.description ?? null,
+    color: meta?.color ?? defaultColor(slug),
+    model: meta?.model ?? null,
+    // Effort CONFIGURE. A ne pas confondre avec l'effort APPLIQUE : le SDK
+    // peut retrograder en silence selon le modele. L'applique est mesure
+    // separement (hook PreToolUse) et ne se deduit jamais d'ici.
+    effort: meta?.effort ?? null,
     status: entry?.status ?? "stopped",
     pid: entry?.child?.pid ?? null,
-    session_id: entry?.sessionId ?? meta.last_session_id,
+    session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
     started_at: entry?.startedAt ?? null,
   };
 }
@@ -363,7 +709,20 @@ function startAgent(slug) {
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
 
-  const child = fork(CHILD_PATH, [], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  // MARQUAGE EXPLICITE, pose au spawn. Un jour il faudra ramasser nos
+  // orphelins ; les reconnaitre a leur ligne de commande serait une
+  // ressemblance, et tuer le process de quelqu'un d'autre serait un incident
+  // bien pire que la fuite qu'on repare. La marque descend aussi aux
+  // petits-enfants, qui heritent de l'environnement : un seul critere suffit
+  // donc a compter les deux etages.
+  const child = fork(CHILD_PATH, [], {
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: {
+      ...process.env,
+      ROSTER_MARQUE: MARQUE,
+      ROSTER_SUPERVISOR_PID: String(process.pid),
+    },
+  });
   const entry = {
     child,
     status: "starting",
@@ -384,9 +743,20 @@ function startAgent(slug) {
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
       entry.sessionId = msg.sessionId;
-      const meta2 = readAgentJson(slug);
-      meta2.last_session_id = msg.sessionId;
-      writeAgentJson(slug, meta2);
+      // La session vit en memoire meme si sa PERSISTANCE echoue : un
+      // gestionnaire d'evenement qui jette casserait le tour en cours. On
+      // signale au lieu de faire tomber le superviseur (meme famille que
+      // readAgentMetaTolerant).
+      try {
+        const meta2 = readAgentJson(slug);
+        meta2.last_session_id = msg.sessionId;
+        writeAgentJson(slug, meta2);
+      } catch (e) {
+        write({
+          event: "agent.meta-unwritable",
+          params: { agent: slug, message: String(e?.message || e) },
+        });
+      }
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "stream") {
       write({ event: "chat.stream", params: { agent: slug, payload: msg.payload } });
@@ -524,6 +894,16 @@ function startAgent(slug) {
       "mcp__roster-bus__bus_publish",
     ],
     resumeSessionId: meta.last_session_id || undefined,
+    // Modele choisi dans les reglages (agent.json). Transmis pour que le
+    // choix ait un EFFET : sans cette ligne, l'ecran de configuration
+    // ecrirait une valeur que personne ne lit - un reglage mort, et
+    // silencieux, donc pire qu'un bouton mort.
+    model: meta.model || undefined,
+    // Meme raison que le modele : sans cette ligne, l'ecran ecrirait un
+    // effort que personne ne lit. La transmettre ne suffit pourtant pas a
+    // prouver l'effet - voir la note sur la retrogradation silencieuse dans
+    // buildSessionOptions ; c'est le hook qui mesure ce qui s'applique.
+    effort: meta.effort || undefined,
   });
   // Un agent qui demarre est abonne a son inbox. L'ARRIERE accumule pendant
   // qu'il etait down doit partir en UN SEUL tour : sans cela, une coupure
@@ -555,6 +935,31 @@ function stopAgent(slug) {
     }, 5000).unref();
   }
   return agentStatus(slug);
+}
+
+/**
+ * ARRET DE LA FLOTTE. `stopAgent` savait deja arreter UN agent : ce chemin
+ * n'etait simplement jamais declenche a la sortie du superviseur, donc les
+ * enfants survivaient a chaque fermeture (mesure du 22/07 : quatre enfants,
+ * ~11 h, deuxieme occurrence en deux jours).
+ *
+ * Ce verbe couvre la sortie ORDONNEE. Il ne couvre pas le crash - rien
+ * execute ici ne peut s'executer apres un SIGKILL - et c'est pour cela que
+ * l'enfant tient l'autre bout : il s'arrete quand son canal IPC se ferme.
+ * Les deux ensemble, jamais l'un seul.
+ */
+function stopAllAgents() {
+  const vises = [...registry.entries()].filter(
+    ([, e]) => e.child && e.status !== "stopped"
+  );
+  for (const [slug] of vises) {
+    try {
+      stopAgent(slug);
+    } catch {
+      /* un agent deja mort ne doit pas empecher d'arreter les suivants */
+    }
+  }
+  return vises.map(([slug]) => slug);
 }
 
 function chatSend(slug, text) {
@@ -702,6 +1107,45 @@ function createConnector({ name, agent, token, emojiVu }) {
   return { slug, agent, channel_id: tokenHash(token) };
 }
 
+/**
+ * Verite du DISQUE, en lecture seule : lister ne demarre rien, ne repare
+ * rien, ne supprime rien. Defaut au registre (audit du 22/07) : sans ce
+ * verbe, un canal cree puis jamais demarre disparaissait de l'ecran au
+ * redemarrage alors qu'il existait sur le disque.
+ *
+ * Une entree illisible est SIGNALEE (unreadable + erreur nommee), jamais
+ * jetee ni passee sous silence - meme famille que readAgentMetaTolerant.
+ * Ni le jeton ni son empreinte ne sortent d'ici.
+ */
+function listConnectors() {
+  const root = path.join(WORKSPACE, "connectors");
+  if (!fs.existsSync(root)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(root)) {
+    if (!entry.startsWith("tg-")) continue;
+    const slug = `tg:${entry.slice(3)}`;
+    try {
+      const dir = path.join(root, entry);
+      if (!fs.statSync(dir).isDirectory()) continue;
+      const cfg = JSON.parse(fs.readFileSync(path.join(dir, "connector.json"), "utf8"));
+      out.push({
+        slug: cfg.slug ?? slug,
+        agent: cfg.agent ?? null,
+        created: cfg.created ?? null,
+        started: connectors.has(cfg.slug ?? slug),
+      });
+    } catch (e) {
+      out.push({
+        slug,
+        unreadable: true,
+        error: String(e?.message || e),
+        started: connectors.has(slug),
+      });
+    }
+  }
+  return out;
+}
+
 function startConnector(name) {
   const dir = connectorDir(name);
   if (!fs.existsSync(dir)) throw new Error(`connecteur inconnu: ${name}`);
@@ -760,6 +1204,20 @@ function startConnector(name) {
   // consommateur du bus : recoit les channel-out de son agent, redelivres
   // si le connecteur etait down (T3).
   bus.subscribe(cfg.slug);
+  // La boucle REELLE d'ecoute. "Demarre" veut dire "ecoute" : mesure du
+  // 22/07 (exercice reel), cette boucle existait, testee a sec, et n'etait
+  // appelee NULLE PART - un canal demarre a l'ecran etait sourd, tout vivait
+  // par le RPC channel.poll des harnais. ROSTER_CANAL_SANS_BOUCLE est
+  // l'interrupteur des harnais DETERMINISTES (qui pilotent channel.poll a la
+  // main) ; la boucle elle-meme est couverte par test-channel-ecoute.
+  if (!process.env.ROSTER_CANAL_SANS_BOUCLE && !sabotaged("canal-boucle-morte")) {
+    conn.start().catch((e) =>
+      write({
+        event: "channel.error",
+        params: { connector: cfg.slug, stage: "boucle", message: String(e?.message || e) },
+      })
+    );
+  }
   return {
     slug: cfg.slug,
     agent: cfg.agent,
@@ -771,18 +1229,129 @@ function startConnector(name) {
 // ---------- boucle stdio ----------
 
 const METHODS = {
-  "agent.create": ({ slug, name, description, allowed_tools, claude_md }) => {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
     ensureAgent(slug, {
       name: name ?? slug,
       description: description ?? "",
+      color,
       allowed_tools: allowed_tools ?? ["Read", "Glob", "Grep"],
       claudeMd:
         claude_md ??
         `# Agent ${name ?? slug} - Roster POC\n\nTu reponds en francais, de facon concise. Style sobre : pas d'emoji, pas de tiret long.\n`,
     });
     return agentStatus(slug);
+  },
+  // Edition de la fiche d'un agent (ecran de configuration). Ecrit dans le
+  // VRAI agent.json, pas dans une copie d'interface.
+  //
+  // Le SLUG n'est jamais modifiable : c'est le nom du dossier sur le disque,
+  // l'identite du participant sur le bus, et la clef de toutes les references
+  // deja ecrites (ordres, approbations, assets). Le renommer casserait des
+  // liens que rien ne repare. On refuse explicitement plutot que d'ignorer en
+  // silence : une demande refusee doit se voir.
+  "agent.update": ({ agent, slug, name, description, color, allowed_tools, model, effort }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    if (slug !== undefined && slug !== agent)
+      throw new Error("le slug d'un agent ne peut pas etre modifie (nom du dossier et identite sur le bus)");
+    if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color))
+      throw new Error(`couleur invalide: ${color} (attendu #rrggbb)`);
+    // L'effort est un ensemble FERME (contrairement au modele, chaine libre) :
+    // une valeur hors liste ne serait pas rejetee par le SDK, elle serait
+    // ignoree en silence - donc un reglage mort. On refuse a l'entree.
+    // `null` est legitime et signifie "pas de choix" -> defaut du SDK.
+    if (effort !== undefined && effort !== null && !EFFORTS.includes(effort))
+      throw new Error(`effort invalide: ${effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
+
+    const meta = readAgentJson(agent);
+    if (name !== undefined) meta.name = name;
+    if (description !== undefined) meta.description = description;
+    if (color !== undefined) meta.color = color;
+    if (allowed_tools !== undefined) meta.allowed_tools = allowed_tools;
+    if (model !== undefined) meta.model = model;
+    if (effort !== undefined) meta.effort = effort;
+    writeAgentJson(agent, meta);
+
+    // L'interface apprend le changement par l'evenement, comme tout le reste.
+    write({ event: "agent.status", params: agentStatus(agent) });
+    return agentStatus(agent);
+  },
+  // Lecture / ecriture du CLAUDE.md REEL d'un agent (personnalite editable de
+  // l'ecran de configuration). C'est bien le fichier que l'agent charge, pas
+  // une copie d'interface.
+  // ---------- vue mobile : ECOUTE EXPLICITE ----------
+  // Faire ecouter un port sur le reseau local est une decision d'exposition,
+  // pas un detail de cablage. Trois garde-fous, tous par DEFAUT :
+  //   - demarrage MANUEL : rien n'ecoute au boot du superviseur ;
+  //   - LOOPBACK seul : sans hote explicite, seule la machine peut joindre.
+  //     Ouvrir au reseau local est un choix que l'appelant doit ecrire ;
+  //   - port dedie 8792 (8790 = dev-bridge, 8791 = sentinelle).
+  // La securite d'exposition ne doit jamais dependre d'un defaut permissif.
+  // Capacites d'effort MESUREES aupres du SDK pour les modeles proposes par
+  // l'ecran. L'interface s'en sert pour n'offrir le reglage que la ou il a un
+  // effet - et pour dire clairement "ce modele ne gere pas le niveau de
+  // reflexion" au lieu d'un curseur inerte. Si la mesure echoue, la reponse
+  // porte `mesure: false` : l'interface saura qu'elle ne SAIT pas.
+  "models.capabilities": ({ models }) => capacitesEffort(models ?? []),
+  // ---------- appairage d'un telephone ----------
+  // Le mecanisme existait et etait teste, mais n'etait appelable QUE depuis
+  // les tests : aucune methode, aucun geste. Un telephone prenait donc 401
+  // sur toute donnee, sans qu'aucun code ne puisse lui etre montre. Il
+  // manquait le verbe, pas la donnee.
+  //
+  // Ouvrir un appairage REMPLACE le code precedent : il ne peut y avoir
+  // qu'une intention d'appairage a la fois, sinon on ne saurait plus lequel
+  // des codes affiches autorise quoi.
+  "mobile.appairage.ouvrir": () => {
+    ouvrirAppairage(WORKSPACE);
+    // On rend l'ETAT, pas le retour brut : l'ecran doit afficher la meme
+    // chose selon qu'il vient d'ouvrir ou qu'il relit plus tard.
+    return etatAppairage(WORKSPACE);
+  },
+  // Relecture : c'est ainsi que l'ecran apprend qu'un code a expire ou
+  // qu'un telephone vient de s'appairer. Un code mort n'est jamais rendu.
+  "mobile.appairage.etat": () => etatAppairage(WORKSPACE),
+  "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
+  "mobile.stop": () => arreterMobile(),
+  "mobile.status": () => etatMobile(),
+  "agent.claude_md": ({ agent }) => {
+    const f = claudeMdPath(agent);
+    return {
+      agent,
+      path: f,
+      // Un agent cree sans CLAUDE.md n'est pas une erreur : le fichier est
+      // simplement absent, et on le DIT au lieu de renvoyer du vide muet.
+      exists: fs.existsSync(f),
+      text: fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "",
+    };
+  },
+  // PRISE D'EFFET : MESUREE le 21/07, pas supposee. Protocole : agent
+  // demarre, fait absent du fichier (reponse "AUCUN"), ecriture EN VOL d'un
+  // fait inedit, meme question dans la MEME session -> toujours "AUCUN" ;
+  // apres arret/relance -> le fait est connu. Le fait choisi n'existait nulle
+  // part avant l'ecriture, donc l'agent ne pouvait pas le repeter de memoire
+  // de conversation : la mesure n'est pas confondue.
+  //
+  // VERDICT : le CLAUDE.md est relu A LA SESSION SUIVANTE, jamais a chaud.
+  // `effet` le dit a l'interface, qui doit l'afficher apres sauvegarde. Une
+  // ecriture dont l'effet est differe sans le dire serait un mensonge de plus.
+  "agent.claude_md.write": ({ agent, text }) => {
+    if (typeof text !== "string") throw new Error("texte requis");
+    const f = claudeMdPath(agent);
+    fs.writeFileSync(f, text);
+    const entry = registry.get(agent);
+    const tourne = Boolean(entry) && entry.status !== "stopped";
+    return {
+      agent,
+      path: f,
+      bytes: Buffer.byteLength(text),
+      effet: "prochain-demarrage",
+      // Vrai seulement si l'agent tourne : sinon la prochaine session est
+      // aussi la premiere, et il n'y a rien a signaler a l'utilisateur.
+      redemarrage_requis: tourne,
+    };
   },
   "agent.start": ({ agent }) => startAgent(agent),
   "agent.stop": ({ agent }) => stopAgent(agent),
@@ -866,7 +1435,7 @@ const METHODS = {
     return digest;
   },
   "project.unclassified": () => unclassified(WORKSPACE),
-  "project.asset.attach": ({ slug, source, agent, order_id, kind, label }) => {
+  "project.asset.attach": ({ slug, source, agent, order_id, kind, label, provenance }) => {
     const proj = listProjects(WORKSPACE).find((p) => p.slug === slug);
     if (!proj) throw new Error(`projet inconnu: ${slug}`);
     const r = attachAsset(WORKSPACE, slug, {
@@ -875,6 +1444,7 @@ const METHODS = {
       order_id,
       kind,
       label,
+      provenance,
       repos: proj.repos ?? [],
       emit: (evt, params) => write({ event: evt, params }),
     });
@@ -882,13 +1452,22 @@ const METHODS = {
     return r;
   },
   "project.assets": ({ slug }) => listAssets(WORKSPACE, slug),
-  "project.decision": ({ slug, title, rationale, by }) => {
+  // Apercu d'un asset pour la vignette du tableau de bord. Liste blanche par
+  // chemin exact : seul un asset reellement attache a CE projet est lisible.
+  "project.asset.preview": ({ slug, path: assetPath }) =>
+    previewAsset(WORKSPACE, slug, assetPath),
+  "project.decision": ({ slug, title, rationale, by, provenance }) => {
+    if (!title || !String(title).trim()) throw new Error("titre de decision requis");
     const entry = {
       id: `${Date.now()}`,
       title,
       rationale: rationale ?? null,
       by: by ?? "agent",
       at: new Date().toISOString(),
+      // provenance "importee" = section avant-Roster d'un projet adopte ;
+      // absente = decision native. Meme etiquette que les assets, meme
+      // levier de falsification.
+      ...provenanceEntry(provenance),
     };
     appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
     return entry;
@@ -896,8 +1475,11 @@ const METHODS = {
   // ---------- rituels natifs ----------
   // Le contenu vient de l'agregation du tableau de bord, la diffusion passe
   // par le BUS (channel-out), jamais en appel direct au connecteur.
-  "ritual.create": ({ slug, libelle, kind, at, project, destination }) =>
-    createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination }),
+  // `actif` transite AUSSI : sans lui, demander l'automatisme etait
+  // impossible par le verbe (le moteur le supportait, le RPC l'amputait) -
+  // trouve par le vecteur rituels-ui U4, rouge sur ce manque.
+  "ritual.create": ({ slug, libelle, kind, at, project, destination, actif }) =>
+    createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination, actif }),
   "ritual.list": () => readRituals(WORKSPACE).rituals,
   "ritual.due": () => dueRituals(WORKSPACE),
   // mode choisi AU DECLENCHEMENT : "rapide" (donnees seules, 0 session) ou
@@ -976,6 +1558,7 @@ const METHODS = {
   },
   "channel.create": ({ name, agent, token, emoji_vu }) =>
     createConnector({ name, agent, token, emojiVu: emoji_vu }),
+  "channel.list": () => listConnectors(),
   "channel.start": ({ connector }) => startConnector(stripSlug(connector)),
   "channel.stop": ({ connector }) => {
     const conn = getConnector(connector);
@@ -1017,46 +1600,162 @@ const METHODS = {
 // LOCK SINGLE-INSTANCE : deux supervisors sur le meme workspace = deux
 // pollers possibles sur le meme token, donc du double-polling interne. On le
 // rend impossible ici (spec v0.1, section Sante).
-function acquireWorkspaceLock() {
-  const lockFile = path.join(WORKSPACE, "supervisor.lock");
-  if (fs.existsSync(lockFile)) {
-    const { pid } = JSON.parse(fs.readFileSync(lockFile, "utf8"));
-    let alive = false;
-    try {
-      process.kill(pid, 0);
-      alive = pid !== process.pid;
-    } catch {
-      alive = false; // process mort : lock perime, on le reprend
-    }
-    if (alive && !sabotaged("lock-no-single-instance")) {
-      write({
-        event: "supervisor.locked",
-        params: {
-          message: `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`,
-          pid,
-        },
-      });
-      process.exit(2);
-    }
+/**
+ * Nom du verrou dans l'espace ABSTRAIT des sockets Unix (Linux) : le NUL de
+ * tete le distingue d'un chemin de fichier. Derive du chemin reel de
+ * l'espace de travail, donc deux chemins menant au meme dossier partagent
+ * bien le meme verrou.
+ */
+function nomVerrou(dossier) {
+  let reel = dossier;
+  try {
+    reel = fs.realpathSync(dossier);
+  } catch {
+    /* pas encore cree : le chemin resolu suffit */
   }
-  fs.writeFileSync(
-    lockFile,
-    JSON.stringify({ pid: process.pid, since: new Date().toISOString() }) + "\n"
-  );
+  const h = createHash("sha256").update(reel).digest("hex").slice(0, 16);
+  return `\0roster-workspace-${h}`;
+}
+
+/** Demande au detenteur qui il est. Sa reponse est la mesure. */
+function interrogerDetenteur(nom, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const sock = net.connect(nom);
+    let recu = "";
+    const fini = (v) => {
+      sock.destroy();
+      resolve(v);
+    };
+    const t = setTimeout(() => fini(null), timeoutMs);
+    sock.on("data", (d) => (recu += d));
+    sock.on("end", () => {
+      clearTimeout(t);
+      try {
+        fini(JSON.parse(recu));
+      } catch {
+        fini(null);
+      }
+    });
+    sock.on("error", () => {
+      clearTimeout(t);
+      fini(null);
+    });
+  });
+}
+
+/**
+ * VERROU SINGLE-INSTANCE, TENU PAR LE NOYAU.
+ *
+ * Deux superviseurs sur un meme espace de travail, c'est deux pollers sur le
+ * meme jeton, donc du double-polling interne. On le rend impossible.
+ *
+ * POURQUOI PLUS UN FICHIER DE PID (mesure du 22/07, deux occurrences en deux
+ * jours) : un fichier survit a son proprietaire. Il restait en place avec un
+ * pid mort a chaque fermeture non ordonnee, et la reprise reposait alors sur
+ * un test de vivacite du pid - lequel ment des qu'un pid est reutilise par
+ * un process quelconque, auquel cas Roster refuse de demarrer en accusant un
+ * detenteur qui n'a jamais existe.
+ *
+ * Un nom de socket ABSTRAIT n'a pas ce defaut : il n'existe que tant que le
+ * process qui l'a lie existe, et le noyau le libere a sa mort quelle qu'en
+ * soit la cause - y compris SIGKILL, panne de courant du process, tout. Il
+ * n'y a plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a
+ * l'evenement qu'il decrit. Et le detenteur repond lui-meme son pid : on
+ * n'affiche plus un pid lu dans un fichier, on affiche celui que le
+ * detenteur vivant vient de donner.
+ *
+ * Le fichier `supervisor.lock` demeure, mais UNIQUEMENT comme trace lisible
+ * par un humain. Il n'est plus jamais consulte pour decider.
+ */
+async function acquireWorkspaceLock() {
+  const nom = nomVerrou(WORKSPACE);
+  const lockFile = path.join(WORKSPACE, "supervisor.lock");
+  const depuis = new Date().toISOString();
+
+  const serveur = net.createServer((c) => {
+    c.end(JSON.stringify({ pid: process.pid, since: depuis }) + "\n");
+  });
+
+  const pris = await new Promise((resolve) => {
+    serveur.once("error", (e) => resolve(e.code !== "EADDRINUSE" ? e.code : false));
+    serveur.listen(nom, () => resolve(true));
+  });
+
+  if (pris !== true && !sabotaged("lock-no-single-instance")) {
+    const detenteur = await interrogerDetenteur(nom);
+    const pid = detenteur?.pid ?? null;
+    write({
+      event: "supervisor.locked",
+      params: {
+        message: pid
+          ? `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`
+          : `Une instance Roster tourne deja sur ce workspace.`,
+        pid,
+      },
+    });
+    process.exit(2);
+  }
+  // Le verrou ne doit pas maintenir le process en vie a lui seul.
+  serveur.unref?.();
+
+  // Trace lisible, jamais autoritaire.
+  try {
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({
+        pid: process.pid,
+        since: depuis,
+        note: "trace lisible ; le verrou reel est un socket abstrait tenu par le noyau",
+      }) + "\n"
+    );
+  } catch {
+    /* la trace est un confort, jamais une condition */
+  }
   const release = () => {
     try {
       const cur = JSON.parse(fs.readFileSync(lockFile, "utf8"));
       if (cur.pid === process.pid) fs.unlinkSync(lockFile);
     } catch {
-      /* deja libere */
+      /* deja libere, ou jamais ecrit */
     }
   };
   process.on("exit", release);
   return release;
 }
 
+/**
+ * SORTIE ORDONNEE. `process.on("exit")` seul ne suffisait pas : il ne part
+ * ni sur SIGTERM ni sur SIGINT, et c'est ce qui laissait un verrou perime
+ * derriere chaque fermeture (deux fois en deux jours, pid mort dans le
+ * fichier). On arrete la flotte AVANT de relacher, dans cet ordre : un
+ * verrou relache devant des enfants encore vivants inviterait un second
+ * superviseur a demarrer par-dessus eux.
+ */
+function sortieOrdonnee(signal) {
+  const arretes = sabotaged("flotte-sans-arret-ordonne") ? [] : stopAllAgents();
+  write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
+  // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
+  setTimeout(() => process.exit(0), 200);
+}
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(sig, () => sortieOrdonnee(sig));
+}
+// Une sortie par n'importe quelle autre voie ne doit pas non plus laisser la
+// flotte derriere elle. Synchrone : c'est tout ce qu'un handler exit permet.
+process.on("exit", () => {
+  for (const [, e] of registry) {
+    if (e.child && e.status !== "stopped") {
+      try {
+        e.child.kill("SIGTERM");
+      } catch {
+        /* deja mort */
+      }
+    }
+  }
+});
+
 ensureWorkspace();
-acquireWorkspaceLock();
+await acquireWorkspaceLock();
 transportFactory = await loadTransportFactory();
 // Sans cela, plus rien n'expire apres un restart du supervisor.
 const restored = hub.restoreTimers();
@@ -1064,6 +1763,8 @@ if (restored.restored || restored.expired_at_boot) {
   write({ event: "approval.timers-restored", params: restored });
 }
 announceSabotage(write);
+// Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
+reprendreMobile();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 
 readJsonLines(

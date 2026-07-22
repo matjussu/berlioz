@@ -74,6 +74,62 @@ const RESULT = {
   );
 }
 
+// ---------- O8 les NOMS disponibles, et leur provenance ----------
+{
+  // L'interface doit pouvoir opposer nommement "utilise" et "disponible".
+  // Les noms etaient deja mesures : on verifie qu'ils sortent, et surtout
+  // qu'ils restent une MESURE DE SESSION et non une configuration.
+  const st = emptyState("dev");
+  let v = publicView(st);
+  check(
+    v.tooling.tools_available_names.length === 0 && v.tooling.measured_at === null,
+    "O8: avant toute session, aucun outil disponible connu (et rien d'invente)"
+  );
+
+  applyMessage(st, INIT);
+  v = publicView(st);
+  check(
+    v.tooling.tools_available_names.includes("Read") &&
+      v.tooling.tools_available_names.length === v.tooling.tools_available,
+    "O8: les noms disponibles sont exposes et coherents avec le compte"
+  );
+  check(
+    typeof v.tooling.measured_at === "string",
+    "O8: la mesure est datee (l'UI peut dire QUAND elle a ete faite)"
+  );
+
+  applyMessage(st, toolUse("Glob", "t8"));
+  v = publicView(st);
+  const utilises = v.tooling.tools_used.map((t) => t.name);
+  check(
+    v.tooling.tools_available_names.includes("Glob") && utilises.includes("Glob"),
+    "O8: un outil utilise reste aussi disponible"
+  );
+  check(
+    v.tooling.tools_available_names.includes("Read") && !utilises.includes("Read"),
+    "O8: un outil disponible jamais appele n'apparait pas comme utilise"
+  );
+}
+
+// ---------- O9 noms des commandes disponibles ----------
+{
+  // Une palette de commandes doit lister ce que la SESSION expose reellement,
+  // jamais une liste ecrite en dur : sinon elle proposerait des commandes
+  // inexistantes, et l'utilisateur croirait a un bug de la commande.
+  const st = emptyState("dev");
+  let v = publicView(st);
+  check(v.tooling.slash_commands_names.length === 0, "O9: aucune commande connue avant session");
+
+  applyMessage(st, { ...INIT, slash_commands: ["clear", { name: "cost", description: "consommation" }] });
+  v = publicView(st);
+  const noms = v.tooling.slash_commands_names.map((c) => c.name);
+  check(noms.includes("clear") && noms.includes("cost"), "O9: les deux formes (chaine et objet) sont acceptees");
+  const cost = v.tooling.slash_commands_names.find((c) => c.name === "cost");
+  const clear = v.tooling.slash_commands_names.find((c) => c.name === "clear");
+  check(cost.description === "consommation", "O9: une description fournie est conservee");
+  check(clear.description === null, "O9: une description ABSENTE reste nulle (rien n'est invente)");
+}
+
 // ---------- O2 occupe vs en attente ----------
 {
   const st = emptyState("dev");

@@ -45,6 +45,30 @@ export const SABOTAGES = {
   "repair-retry-everything": "meme les pannes non reparables sont retentees",
   "memory-diagnose-acts": "le diagnostic archive les notes froides au lieu de proposer",
   "mobile-open-writes": "la vue mobile accepte les methodes d'ecriture",
+  "meta-unguarded": "agentStatus jette quand l'agent.json d'un agent connu est illisible",
+  "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
+  "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
+  "mobile-listen-anywhere": "la vue mobile ecoute sur toutes les interfaces par defaut",
+  "routage-sans-resolution": "un channel-out sans chat_id part sans resolution du reply_to",
+  "mobile-autostart-always": "la vue mobile redemarre meme quand l'interrupteur est eteint",
+  "import-exempt-sans-marqueur":
+    "la zone d'ecriture est exemptee de l'heuristique sur simple declaration, sans marqueur Roster",
+  "regle-revocation-de-facade":
+    "la revocation se declare faite mais la regle continue d'auto-approuver",
+  "flotte-enfant-survit":
+    "l'enfant ignore la fermeture de son canal IPC : il survit a la mort du superviseur",
+  "flotte-sans-arret-ordonne":
+    "le superviseur n'arrete pas sa flotte a la sortie ordonnee",
+  "import-sans-exemption":
+    "l'exemption de la zone d'ecriture est retiree : le garde rebloque Roster dans son propre dossier",
+  "pont-sans-rejeu-ready":
+    "le pont de dev ne rejoue pas supervisor.ready : tout client apres le premier reste aveugle",
+  "canal-boucle-morte":
+    "channel.start n'arme pas la boucle d'ecoute : le canal est demarre mais sourd (defaut du 22/07)",
+  "rituel-actif-par-omission":
+    "un rituel programme est cree ACTIF sans demande explicite : l'automatisme s'obtient par omission",
+  "import-etiquette-perdue":
+    "l'etiquette de provenance importee est jetee a l'ecriture : l'avant-Roster se fond dans le natif en silence",
 };
 
 /**

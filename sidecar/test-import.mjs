@@ -4,6 +4,14 @@
 // Vera / CM) sont testes en LECTURE SEULE et en mode COPIE uniquement.
 // Le test verifie leur empreinte avant/apres et echoue bruyamment si le
 // moindre octet a bouge.
+//
+// PORTEE A CONNAITRE AVANT DE SE FIER A I1 (constat du 22/07) : ce fichier
+// travaille dans /tmp. Or la remontee des ancetres du garde d'ecriture
+// s'arrete des qu'on sort du HOME. I1 n'exerce donc PAS le garde, et il est
+// reste vert pendant que l'import en mode copie etait casse en production.
+// Ce n'est ni l'instrument ni la donnee qui mentaient, c'est le DECOR.
+// La couverture reelle de ce chemin vit dans test-import-copie-home.mjs,
+// qui tourne DANS le HOME et porte un canari s'il en sort.
 // Usage : node test-import.mjs
 
 import { spawn } from "node:child_process";

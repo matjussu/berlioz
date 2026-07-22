@@ -1,0 +1,519 @@
+// Couche d'etat TRUTHFUL de l'interface Roster.
+//
+// Regle rouge de l'ordre : l'interface ne ment jamais sur l'etat reel. Toute
+// valeur affichee provient d'un evenement du moteur. En particulier, quand le
+// transport tombe (`host.down`), on remet TOUS les agents a "stopped" et on
+// oublie l'observabilite : un statut "pret" ou un contexte fige qui survit a
+// la mort du moteur est exactement le bug qu'on a eu aujourd'hui.
+
+import { useEffect, useReducer, useRef, type Dispatch } from "react";
+import {
+  agentHost,
+  type AgentStatus,
+  type ChannelStatus,
+  type HostEvent,
+  type ObservedState,
+  type ApprovalEntry,
+  type ProjectDigest,
+  type Unclassified,
+} from "@/lib/agentHost";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  text: string;
+  done: boolean;
+  at: string;
+}
+
+export interface Project {
+  slug: string;
+  name: string;
+}
+
+export interface ChannelView {
+  connector: string;
+  agent: string;
+  running: boolean;
+  down: boolean;
+  reason: string | null;
+  consecutive_errors: number;
+  last_heartbeat: string | null;
+}
+
+export interface RosterState {
+  phase: "connecting" | "ready";
+  workspace: string | null;
+  hostDown: string | null;
+  agents: Record<string, AgentStatus>;
+  order: string[];
+  selected: string | null;
+  observed: Record<string, ObservedState>;
+  channels: Record<string, ChannelView>; // par connector
+  // Demandes en attente PAR AGENT, entrees completes : la carte 2c a besoin
+  // de la commande exacte, du risque et du relais, pas d'un simple compteur.
+  approvals: Record<string, ApprovalEntry[]>;
+  // Outils reellement appelés pendant le tour en cours, dans l'ordre, tels
+  // qu'ils passent dans chat.stream. Seule source honnete d'une trace :
+  // l'observabilite ne garde que des compteurs.
+  toolTrace: Record<string, { id: string; name: string; done: boolean }[]>;
+  messages: Record<string, ChatMessage[]>;
+  projects: Project[];
+  fatal: string | null;
+  // Vue projet : quand selectedProject est non nul, le panneau affiche le
+  // tableau de bord au lieu de la conversation. digest === null signifie
+  // "pas encore charge", jamais "vide" - la nuance est visible a l'ecran.
+  selectedProject: string | null;
+  digest: ProjectDigest | null;
+  unclassified: Unclassified | null;
+}
+
+const initial: RosterState = {
+  phase: "connecting",
+  workspace: null,
+  hostDown: null,
+  agents: {},
+  order: [],
+  selected: null,
+  observed: {},
+  channels: {},
+  approvals: {},
+  toolTrace: {},
+  messages: {},
+  projects: [],
+  fatal: null,
+  selectedProject: null,
+  digest: null,
+  unclassified: null,
+};
+
+type Action =
+  | { type: "event"; ev: HostEvent }
+  | {
+      type: "lists";
+      agents: AgentStatus[];
+      projects: Project[];
+      approvals: ApprovalEntry[];
+      observed: ObservedState[];
+      channels: ChannelStatus[];
+    }
+  | { type: "approvals"; entries: ApprovalEntry[] }
+  | { type: "select"; slug: string }
+  | { type: "select-project"; slug: string }
+  | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
+  | { type: "user-msg"; slug: string; text: string }
+  | { type: "clear-fatal" };
+
+function upsertAgent(state: RosterState, s: AgentStatus): RosterState {
+  const order = state.order.includes(s.slug) ? state.order : [...state.order, s.slug];
+  return {
+    ...state,
+    agents: { ...state.agents, [s.slug]: s },
+    order,
+    selected: state.selected ?? s.slug,
+  };
+}
+
+function reducer(state: RosterState, action: Action): RosterState {
+  switch (action.type) {
+    case "select":
+      // Selectionner un agent quitte la vue projet.
+      return { ...state, selected: action.slug, selectedProject: null };
+
+    case "select-project":
+      // digest remis a null : "en cours de chargement", pas "vide".
+      return { ...state, selectedProject: action.slug, digest: null, unclassified: null };
+
+    case "digest":
+      // Reponse tardive d'un projet qu'on a quitte : on l'ignore, sinon on
+      // afficherait le tableau d'un projet sous le titre d'un autre.
+      if (state.selectedProject !== action.slug) return state;
+      return { ...state, digest: action.digest, unclassified: action.unclassified };
+
+    case "clear-fatal":
+      return { ...state, fatal: null };
+
+    case "user-msg": {
+      const list = state.messages[action.slug] ?? [];
+      const msg: ChatMessage = {
+        role: "user",
+        text: action.text,
+        done: true,
+        at: new Date().toISOString(),
+      };
+      return {
+        ...state,
+        messages: { ...state.messages, [action.slug]: [...list, msg] },
+        // nouveau tour : la trace d'outils du tour precedent est close
+        toolTrace: { ...state.toolTrace, [action.slug]: [] },
+      };
+    }
+
+    case "approvals": {
+      const approvals: Record<string, ApprovalEntry[]> = {};
+      for (const a of action.entries) (approvals[a.agent] ??= []).push(a);
+      return { ...state, approvals };
+    }
+
+    case "lists": {
+      const agents: Record<string, AgentStatus> = {};
+      const order: string[] = [];
+      for (const a of action.agents) {
+        agents[a.slug] = a;
+        order.push(a.slug);
+      }
+      const observed: Record<string, ObservedState> = {};
+      for (const o of action.observed) observed[o.slug] = o;
+      const channels: Record<string, ChannelView> = {};
+      for (const c of action.channels) {
+        channels[c.slug] = {
+          connector: c.slug,
+          agent: c.agent,
+          running: c.running,
+          down: !c.running || c.consecutive_errors > 0,
+          reason: null,
+          consecutive_errors: c.consecutive_errors,
+          last_heartbeat: c.last_heartbeat,
+        };
+      }
+      const approvals: Record<string, ApprovalEntry[]> = {};
+      for (const a of action.approvals) (approvals[a.agent] ??= []).push(a);
+      return {
+        ...state,
+        phase: "ready",
+        agents,
+        order,
+        observed,
+        channels,
+        approvals,
+        projects: action.projects,
+        selected: state.selected ?? order[0] ?? null,
+      };
+    }
+
+    case "event": {
+      const { ev } = action;
+      switch (ev.event) {
+        case "supervisor.ready":
+          return { ...state, workspace: ev.params.workspace, hostDown: null };
+
+        case "agent.status":
+          return upsertAgent(state, ev.params);
+
+        case "agent.observed":
+          return {
+            ...state,
+            observed: { ...state.observed, [ev.params.agent]: ev.params.state },
+          };
+
+        case "agent.error":
+          return { ...state, fatal: ev.params.message };
+
+        case "chat.stream": {
+          const { agent, payload } = ev.params;
+          const list = state.messages[agent] ?? [];
+          const isDelta =
+            payload.type === "stream_event" &&
+            payload.event?.type === "content_block_delta" &&
+            payload.event.delta?.type === "text_delta" &&
+            !!payload.event.delta.text;
+          if (isDelta) {
+            const text = payload.event!.delta!.text!;
+            const last = list[list.length - 1];
+            let next: ChatMessage[];
+            if (last && last.role === "assistant" && !last.done) {
+              next = [...list.slice(0, -1), { ...last, text: last.text + text }];
+            } else {
+              next = [
+                ...list,
+                { role: "assistant", text, done: false, at: new Date().toISOString() },
+              ];
+            }
+            return { ...state, messages: { ...state.messages, [agent]: next } };
+          }
+          // Trace d'outils : blocs tool_use REELS du tour, dans l'ordre, avec
+          // leur nom reel. Les libelles lisibles du design sont de la mise en
+          // scene de maquette - on n'en invente pas.
+          if (payload.type === "assistant") {
+            const uses = (payload.message?.content ?? []).filter(
+              (c) => c.type === "tool_use" && c.name && c.id,
+            );
+            if (uses.length) {
+              const prev = state.toolTrace[agent] ?? [];
+              const next = [...prev];
+              for (const u of uses) {
+                if (!next.some((t) => t.id === u.id)) {
+                  next.push({ id: u.id!, name: u.name!, done: false });
+                }
+              }
+              return { ...state, toolTrace: { ...state.toolTrace, [agent]: next } };
+            }
+          }
+          if (payload.type === "user") {
+            const results = (payload.message?.content ?? []).filter(
+              (c) => c.type === "tool_result" && c.tool_use_id,
+            );
+            if (results.length) {
+              const prev = state.toolTrace[agent] ?? [];
+              return {
+                ...state,
+                toolTrace: {
+                  ...state.toolTrace,
+                  [agent]: prev.map((t) =>
+                    results.some((r) => r.tool_use_id === t.id) ? { ...t, done: true } : t,
+                  ),
+                },
+              };
+            }
+          }
+          if (payload.type === "result") {
+            const next = list.map((m, i) =>
+              i === list.length - 1 && m.role === "assistant" ? { ...m, done: true } : m,
+            );
+            return { ...state, messages: { ...state.messages, [agent]: next } };
+          }
+          return state;
+        }
+
+        case "host.down": {
+          // Le moteur est mort : on cesse IMMEDIATEMENT d'annoncer quoi que ce
+          // soit de vivant. Chaque agent repasse stopped, l'observabilite est
+          // oubliee (un contexte fige mentirait), les canaux passent down. La
+          // conversation, elle, est conservee : elle est deja arrivee.
+          const agents: Record<string, AgentStatus> = {};
+          for (const slug of state.order) {
+            agents[slug] = {
+              ...state.agents[slug],
+              status: "stopped",
+              pid: null,
+              session_id: null,
+            };
+          }
+          const channels: Record<string, ChannelView> = {};
+          for (const [k, c] of Object.entries(state.channels)) {
+            channels[k] = { ...c, running: false, down: true, reason: ev.params.reason };
+          }
+          return {
+            ...state,
+            agents,
+            channels,
+            observed: {},
+            hostDown: ev.params.reason,
+            fatal: ev.params.reason,
+          };
+        }
+
+        case "channel.status": {
+          const c = ev.params;
+          return {
+            ...state,
+            channels: {
+              ...state.channels,
+              [c.slug]: {
+                connector: c.slug,
+                agent: c.agent,
+                running: c.running,
+                down: !c.running || c.consecutive_errors > 0,
+                reason: null,
+                consecutive_errors: c.consecutive_errors,
+                last_heartbeat: c.last_heartbeat,
+              },
+            },
+          };
+        }
+
+        case "channel.down": {
+          const prev = state.channels[ev.params.connector];
+          const agent = ev.params.agent ?? prev?.agent ?? "";
+          return {
+            ...state,
+            channels: {
+              ...state.channels,
+              [ev.params.connector]: {
+                connector: ev.params.connector,
+                agent,
+                running: false,
+                down: true,
+                reason: ev.params.reason ?? "connexion perdue",
+                consecutive_errors: prev?.consecutive_errors ?? 0,
+                last_heartbeat: prev?.last_heartbeat ?? null,
+              },
+            },
+          };
+        }
+
+        case "channel.recovered": {
+          const prev = state.channels[ev.params.connector];
+          if (!prev) return state;
+          return {
+            ...state,
+            channels: {
+              ...state.channels,
+              [ev.params.connector]: { ...prev, running: true, down: false, reason: null },
+            },
+          };
+        }
+
+        // Les evenements d'approbation ne portent qu'un identifiant : la
+        // liste complete est RELUE dans le hook, seule facon d'avoir la
+        // commande exacte et le relais sans les deviner.
+        case "approval.requested":
+        case "approval.decided":
+        case "approval.expired":
+          return state;
+
+        default:
+          return state;
+      }
+    }
+
+    default:
+      return state;
+  }
+}
+
+export interface RosterApi {
+  state: RosterState;
+  select: (slug: string) => void;
+  selectProject: (slug: string) => void;
+  refreshProject: (slug: string) => void;
+  refreshAgents: () => void;
+  decideApproval: (
+    approvalId: string,
+    decision: "approved" | "denied",
+    scope?: "once" | "always"
+  ) => void;
+  send: (slug: string, text: string) => void;
+  start: (slug: string) => void;
+  stop: (slug: string) => void;
+}
+
+async function loadDigest(dispatch: Dispatch<Action>, slug: string) {
+  const [digest, unclassified] = await Promise.all([
+    agentHost
+      .request<ProjectDigest>("project.digest", { slug, refresh: true })
+      .catch(() => null),
+    agentHost.request<Unclassified>("project.unclassified").catch(() => null),
+  ]);
+  dispatch({ type: "digest", slug, digest, unclassified });
+}
+
+export function useRoster(): RosterApi {
+  const [state, dispatch] = useReducer(reducer, initial);
+  // Projet courant lu par les gestionnaires d'evenements sans les recreer.
+  const currentProject = useRef<string | null>(null);
+  currentProject.current = state.selectedProject;
+
+  useEffect(() => {
+    const off = agentHost.onEvent((ev) => {
+      dispatch({ type: "event", ev });
+      // Le tableau de bord se rafraichit sur des EVENEMENTS reels du moteur,
+      // il ne sonde pas en boucle : un chiffre affiche correspond donc a un
+      // fait qui vient de se produire.
+      if (
+        ev.event === "approval.requested" ||
+        ev.event === "approval.decided" ||
+        ev.event === "approval.expired"
+      ) {
+        void agentHost
+          .request<ApprovalEntry[]>("approval.list", { status: "pending" })
+          .then((entries) => dispatch({ type: "approvals", entries: entries ?? [] }))
+          .catch(() => {});
+      }
+      const p = currentProject.current;
+      if (
+        p &&
+        (ev.event === "project.changed" ||
+          ev.event === "approval.requested" ||
+          ev.event === "approval.decided" ||
+          ev.event === "approval.expired")
+      ) {
+        void loadDigest(dispatch, p);
+      }
+      if (ev.event === "supervisor.ready") {
+        // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
+        // le reste : un moteur sans projets doit tout de meme afficher ses
+        // agents. Ce qui echoue reste vide (donc "indisponible"), pas invente.
+        void loadLists(dispatch);
+      }
+    });
+    agentHost.start().catch((e) =>
+      dispatch({ type: "event", ev: { event: "host.down", params: { reason: String(e?.message ?? e) } } }),
+    );
+    return off;
+  }, []);
+
+  return {
+    state,
+    select: (slug) => dispatch({ type: "select", slug }),
+    selectProject: (slug) => {
+      dispatch({ type: "select-project", slug });
+      void loadDigest(dispatch, slug);
+    },
+    refreshProject: (slug) => void loadDigest(dispatch, slug),
+    refreshAgents: () => void loadLists(dispatch),
+    decideApproval: (approvalId, decision, scope = "once") => {
+      agentHost
+        .request("approval.decide", {
+          approval_id: approvalId,
+          decision,
+          by: "ui",
+          // La portee vient du GESTE, elle n'est plus codee en dur. Tant
+          // qu'elle l'etait, "toujours autoriser" ne pouvait pas exister -
+          // et approval.rules / approval.revoke n'avaient aucun appelant.
+          scope,
+        })
+        .then(() => {
+          const p = currentProject.current;
+          if (p) void loadDigest(dispatch, p);
+        })
+        .catch((e) =>
+          dispatch({
+            type: "event",
+            ev: { event: "agent.error", params: { agent: "", message: String(e?.message ?? e) } },
+          }),
+        );
+    },
+    send: (slug, text) => {
+      dispatch({ type: "user-msg", slug, text });
+      agentHost.request("chat.send", { agent: slug, text }).catch((e) =>
+        dispatch({ type: "event", ev: { event: "agent.error", params: { agent: slug, message: String(e?.message ?? e) } } }),
+      );
+    },
+    start: (slug) => {
+      dispatch({ type: "clear-fatal" });
+      agentHost.request<AgentStatus>("agent.start", { agent: slug }).catch((e) =>
+        dispatch({ type: "event", ev: { event: "agent.error", params: { agent: slug, message: String(e?.message ?? e) } } }),
+      );
+    },
+    stop: (slug) => {
+      agentHost.request("agent.stop", { agent: slug }).catch(() => {});
+    },
+  };
+}
+
+async function loadLists(dispatch: Dispatch<Action>) {
+  const safe = async <T>(m: string, p?: Record<string, unknown>, fallback?: T): Promise<T> => {
+    try {
+      return await agentHost.request<T>(m, p);
+    } catch {
+      return fallback as T;
+    }
+  };
+  const [agents, projects, approvals, observed] = await Promise.all([
+    safe<AgentStatus[]>("agent.list", undefined, []),
+    safe<Project[]>("project.list", undefined, []),
+    safe<ApprovalEntry[]>("approval.list", { status: "pending" }, []),
+    safe<ObservedState[]>("agent.observe.all", undefined, []),
+  ]);
+  // channel.status exige un connector connu ; sans liste de canaux exposee, on
+  // s'appuie sur les evenements channel.* emis a l'execution. Vide au demarrage
+  // = "aucun canal connu", ce qui est la verite tant qu'aucun n'a signale.
+  dispatch({
+    type: "lists",
+    agents: agents ?? [],
+    projects: projects ?? [],
+    approvals: approvals ?? [],
+    observed: observed ?? [],
+    channels: [],
+  });
+}
