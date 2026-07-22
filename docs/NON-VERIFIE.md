@@ -159,6 +159,19 @@ brutal : elle se produit aussi a l'arret PROPRE, c'est-a-dire dans le cas
 nominal, a chaque fermeture de l'application. Portee bien plus large que
 rapportee, et priorite a relever d'autant.
 
+**DEUXIEME OCCURRENCE, mesuree le 2026-07-22 au matin** : quatre nouveaux
+enfants (pids 149931, 150055, 159335, 191184) trouves vivants depuis ~11 h,
+demarres la veille entre 20h11 et 21h28, reparentes a init, Roster arrete
+depuis ~21h22. Trois d'entre eux reprennent la MEME session
+(`--resume=ef075f44...`). Le verrou est la aussi reste en place avec un pid
+mort. Le compte n'est donc pas un accident du 20/07 : c'est le comportement
+nominal a chaque fermeture, confirme deux jours de suite. Lu dans le code :
+`stopAgent()` (`supervisor.mjs:899`) sait faire SIGTERM puis SIGKILL a 5 s,
+mais n'est appele que par RPC agent par agent - rien ne l'invoque a la sortie
+du superviseur. Encore "il manque le verbe, pas le mecanisme". Ces quatre
+process ont ete laisses VIVANTS a dessein, comme piece a conviction pour la
+mesure 6d ; leur nettoyage attend le go de Matteo.
+
 **Pour trancher** : ramassage au demarrage du superviseur, a traiter avec
 le lot relance/reparation. **Precaution imperative (Jarvis, 20/07)** : le
 ramassage doit identifier NOS enfants de facon CERTAINE, par un marquage
@@ -287,9 +300,11 @@ de dossier `projects/` - donc le telephone affiche "Aucun projet", ce qui est
 l'etat vide FIDELE et non un trou d'affichage (le bureau et le mobile lisent
 le meme endroit). Exercer 4b demande d'avoir un vrai projet a suivre.
 
-**Restent ouverts, voir leurs lignes dediees** : l'etat 6d (Roster arrete) est
-signale non mesure et probablement casse par construction ; 6c (poste eteint)
-n'a pas ete exerce ; et sous WSL2 un pont Windows reste obligatoire.
+**Restent ouverts, voir leurs lignes dediees** : l'etat 6d (Roster arrete) a
+depuis ete MESURE le 22/07 et il est CASSE - il affiche "poste eteint" alors
+que le poste repond ; 6c (poste eteint) tombe avec lui, les deux etats sont
+indiscernables tant que la sentinelle n'existe pas sur le poste ; et sous
+WSL2 un pont Windows reste obligatoire.
 
 ---
 
@@ -553,28 +568,95 @@ supposition comme une mesure.
 
 ---
 
-## Etat "Roster arrete" (6d) sur mobile : SIGNALE, NON MESURE
+## Etat "Roster arrete" (6d) sur mobile : MESURE le 2026-07-22 - CASSE
 
-Constate par lecture de code le 2026-07-21, pas exerce.
+Hypothese du 21/07 (lecture de code) CONFIRMEE par mesure, et la portee est
+PLUS large qu'annoncee : 6d n'est pas seulement inatteignable, il affiche une
+affirmation FAUSSE sur le monde. 6c tombe avec lui.
 
-La vue mobile obtient l'etat de la sentinelle EN PASSANT PAR le serveur
-mobile (`/api/etat` interroge la sentinelle puis relaie sa reponse). Or le
-serveur mobile est porte par Roster. Le jour ou Roster est arrete - c'est-a-dire
-exactement le cas que la sentinelle est censee couvrir - ce relais est mort
-lui aussi. Le chemin cense diagnostiquer "Roster arrete" passe donc par un
-composant qui n'existe plus dans ce cas.
+**Conditions de la mesure** : le 22/07 vers 07h35, le poste est ALLUME et
+Roster est ARRETE depuis la veille (~21h22). Aucune mise en scene : l'etat
+etait deja celui que 6d est cense decrire. Mesure en lecture seule, sans rien
+tuer ni redemarrer.
 
-Si c'est confirme, l'ecran 6d n'est atteignable que si la coquille interroge
-la sentinelle DIRECTEMENT (autre origine, port 8791), et non a travers le
-serveur mobile.
+**Ce qui a ete mesure**
 
-**Pourquoi ce n'est pas verifie** : l'exercer demande d'arreter Roster pendant
-qu'un telephone consulte, ce qui n'etait pas faisable en pleine recette. Ne
-pas inscrire 6d comme fonctionnel tant que ce point n'est pas mesure.
+1. Roster arrete pour de bon : aucun superviseur, aucun `tauri dev`, aucun
+   vite. `~/AgentDesk/supervisor.lock` toujours present, portant le pid
+   204668 qui est MORT (`since` 2026-07-21T19:22:04Z) : la sortie n'a pas
+   ete propre, `release` n'est branche que sur `process.on("exit")`.
+2. Port mobile 8792 : connexion REFUSEE (curl, code 000 / exit 7). Le relais
+   `/api/etat` n'existe plus. C'est la mesure directe du point du 21/07.
+3. Port sentinelle 8791 : connexion REFUSEE egalement.
+4. La sentinelle n'a JAMAIS tourne sur ce poste :
+   `systemctl is-enabled roster-sentinelle` -> `not-found`, aucune unite dans
+   `/etc/systemd/system`. Le fichier `sentinelle/install/roster-sentinelle.service`
+   n'est qu'un modele du depot. systemd tourne bien dans ce WSL (pid 1) : la
+   possibilite existait, elle n'a simplement jamais ete exercee.
+5. `ROSTER_SENTINELLE_URL` est LU une fois (`supervisor.mjs:597`) et ecrit
+   NULLE PART dans le depot (recherche complete, fichiers caches inclus). Le
+   sidecar est lance par `Command.create("node", [__SIDECAR_PATH__])`
+   (`src/lib/agentHost.ts:343`), sans environnement transmis. Dans la
+   configuration reelle de dogfooding, `sentinelleUrl` vaut donc TOUJOURS
+   `null`.
+6. Aucun service worker dans `sidecar/src/mobile/public/` (index.html,
+   manifest.json, style.css). Pas de coquille hors ligne : une fois Roster
+   arrete, le telephone qui recharge n'obtient meme pas la page, juste une
+   erreur de connexion du navigateur.
 
-Voisin du defaut corrige le meme soir : la coquille jugeait la vivacite
-d'apres la sentinelle alors qu'elle detenait la preuve directe (elle etait
-servie par le poste). Meme inversion, consequence differente.
+**Deux ruptures independantes, chacune suffisante**
+
+(a) *Le relais meurt avec le cas qu'il decrit.* `etatSysteme` s'execute DANS
+le serveur mobile, porte par le superviseur. Mesure 2 : le port est refuse.
+Le telephone ne peut pas obtenir la reponse "roster-arrete" d'un composant
+qui, par definition du cas, est mort.
+
+(b) *Le repli MENT.* Meme page deja ouverte, `index.html:286` fait
+`api("/api/etat").catch(() => ({ etat: "poste-eteint" }))`. `ecranEtat`
+calcule alors `allume = etat.etat === "roster-arrete"` -> faux, et affiche
+"Vos agents sont hors ligne" avec "le poste est eteint ou injoignable". Or le
+poste EST allume. L'ecran dont l'unique raison d'etre est de distinguer ces
+deux cas affirme le mauvais des deux, avec aplomb. C'est la regle "l'interface
+ne ment jamais" violee a l'endroit precis qu'elle devait proteger.
+
+Exerce sur la fonction reelle, sans rien demarrer (le port 8791 mesure comme
+refus servant d'entree) :
+- `etatSysteme({sentinelleUrl: null})` -> `en-marche`, avec
+  `diagnostic_secours: "indisponible"`. Honnete quand le serveur repond,
+  inaccessible quand il ne repond plus - c'est-a-dire toujours dans ce cas.
+- `etatSysteme({sentinelleUrl: "http://127.0.0.1:8791/api/etat"})` ->
+  `poste-eteint`. Une sentinelle configuree mais morte est donc lue comme un
+  poste eteint, alors qu'elle etait le seul temoin capable de dire l'inverse.
+
+**Consequence sur les trois etats** : le modele en distingue trois, la
+realite mesuree n'en produit que deux, et l'un des deux est faux. 6c "poste
+eteint" et 6d "Roster arrete" sont a ce jour INDISCERNABLES pour
+l'utilisateur. La ligne 6c ne peut donc pas etre exercee separement tant que
+la sentinelle n'a pas d'existence reelle sur le poste.
+
+**Un quatrieme etat que le modele ignore** : au moment meme de cette mesure,
+quatre `agent-child.mjs` etaient VIVANTS depuis ~11 h (pids 149931, 150055,
+159335, 191184, reparentes a init) alors que Roster etait arrete. La verite
+du systeme etait "Roster arrete, mais quatre agents tirent encore sur le
+quota". Aucun ecran ne peut le dire : `etatAgents` est servi par le
+superviseur mort. Voir la ligne "Ramassage des agents orphelins".
+
+**Ce qui reste NON mesurable en l'etat** (et n'est donc pas affirme ici) :
+- Ce que la sentinelle repondrait reellement : elle n'a jamais tourne. Le
+  faire tourner modifie l'etat du poste, hors perimetre de cet ordre.
+- Le rendu effectivement affiche sur le telephone de Matteo aujourd'hui. Le
+  chemin de repli (b) est etabli par lecture de code plus mesure du
+  transport, PAS par une observation de l'ecran.
+
+**Pour trancher le reste / pour reparer** : la coquille doit interroger la
+sentinelle DIRECTEMENT (autre origine), et la sentinelle doit exister sur le
+poste (unite systemd installee, URL reellement transmise au sidecar). Toute
+correction devra prouver qu'elle sait echouer : sentinelle arretee, l'ecran
+doit dire "je ne sais pas", jamais "le poste est eteint".
+
+Voisin du defaut corrige le 21/07 : la coquille jugeait la vivacite d'apres la
+sentinelle alors qu'elle detenait la preuve directe (elle etait servie par le
+poste). Meme inversion, consequence differente.
 
 ---
 
