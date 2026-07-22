@@ -20,6 +20,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SABOTAGES } from "./src/sabotage.mjs";
+import { releverDecor, formaterReleve } from "./src/decor.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -430,6 +431,33 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     );
   }
   console.log("");
+}
+
+// GARDE-FOU DU DECOR : la suite refuse de mesurer si ce dont la mesure depend
+// n'est pas la.
+//
+// Le 22/07 au soir, un decor casse (deux arbres de dependances, un seul lie)
+// a produit 30 minutes de run et un rapport lu comme un rouge de code. La
+// suite avait su NE PAS CONCLURE - elle marquait ces cas CASSE - mais pas
+// EMPECHER. Elle empeche desormais.
+//
+// Code 2 et pas 1, deliberement : un decor casse n'est PAS un verdict rouge.
+// Les confondre, c'est faire lire une panne d'outillage comme une regression.
+{
+  const racine = process.env.ROSTER_DECOR_RACINE || undefined; // injection de test
+  const releve = releverDecor(racine ? { racine } : undefined);
+  console.log(formaterReleve(releve));
+  console.log("");
+  if (!releve.intact) {
+    console.error("ABANDON : DECOR casse, aucune mesure n'a ete prise.");
+    console.error("Un decor casse empeche la mesure, il ne la teinte pas.");
+    for (const m of releve.manques) console.error(`  - ${m}`);
+    process.exit(2);
+  }
+  if (process.env.ROSTER_FALSIFY_PREFLIGHT_SEUL) {
+    console.log("(preflight seul : decor releve, mesure non lancee)");
+    process.exit(0);
+  }
 }
 
 // Le harnais valide SES PROPRES noms de sabotage avant de lancer quoi que
