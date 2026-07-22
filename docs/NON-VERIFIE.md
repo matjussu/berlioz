@@ -1195,6 +1195,45 @@ depuis un reseau tiers".
 
 ---
 
+## Les quatre gestes mobiles : la ROUTE est prouvee, le CABLAGE ne l'est pas
+
+**Affirme** : rien de faux. MOB-CLOTURE et MOB-AGIR disent vrai sur ce
+qu'elles couvrent. C'est leur perimetre qui est plus etroit qu'il n'en a
+l'air.
+
+**Constate (22/07)** : `test-mobile-cloture.mjs` construit le serveur avec des
+DOUBLURES pour les quatre gestes - `eteindreAgent: (slug) => ({eteint: slug})`
+et compagnie. Le vrai cablage, ecrit dans `supervisor.mjs`
+(`eteindreAgent: (slug) => stopAgent(slug)`, `reglerConfortAgent -> majAgent`,
+`deciderApprobation -> hub.decide` avec `by: "mobile"`), n'est exerce par
+AUCUN test : verifie par recherche, ces noms n'apparaissent que dans le
+fichier de test et dans le superviseur.
+
+Donc ce qui est prouve : la route refuse un jeton de lecture, impose
+l'origine, filtre les champs, et appelle bien SA DEPENDANCE. Ce qui ne l'est
+pas : que cette dependance soit le verbe attendu, ni qu'elle fasse ce que son
+nom promet. Un `eteindreAgent` cable par erreur sur `startAgent` passerait
+toutes les garanties actuelles.
+
+**Pourquoi ce n'est pas un detail** : c'est exactement le defaut trouve une
+heure plus tot, un cran plus haut. `/api/agent/confort` deleguait sa garantie
+a son appelant ; on l'a corrige en faisant filtrer la route elle-meme. Mais la
+SUITE, elle, delegue toujours sa confiance a ses doublures. **Un test dont le
+vert depend de la fidelite de sa doublure ne mesure que sa doublure.** Le banc
+d'essai a remplace le systeme, et il l'a fait proprement, en vert.
+
+**Pour trancher** : un vecteur qui demarre un vrai superviseur, allume la vue
+mobile, appaire un appareil, lui accorde le droit d'agir, et verifie qu'un
+POST sur `/api/agent/eteindre` fait REELLEMENT tomber le process de l'agent -
+constat sur le systeme, pas sur une reponse HTTP. Falsifiable en inversant le
+cablage des deux gestes : le test doit rougir.
+
+**En attendant** : ne pas ecrire que les quatre gestes sont verifies. La
+formulation exacte est "les routes des quatre gestes sont verifiees ; leur
+raccordement aux verbes du bureau ne l'est pas".
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
