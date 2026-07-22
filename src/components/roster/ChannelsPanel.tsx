@@ -78,11 +78,13 @@ export function ChannelsPanel({
   agents,
   onClose,
   onChanged,
+  onOuvrirAssistant,
 }: {
   canaux: Canal[];
   agents: Array<{ slug: string; name?: string }>;
   onClose: () => void;
   onChanged: () => void;
+  onOuvrirAssistant: () => void;
 }) {
   const [nom, setNom] = useState("");
   const [agent, setAgent] = useState(agents[0]?.slug ?? "");
@@ -265,7 +267,17 @@ export function ChannelsPanel({
         <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
           {/* ---------- creer ---------- */}
           <div className="flex flex-col gap-2.5">
-            <span className="text-[13px] font-semibold text-rk-strong">Nouveau canal Telegram</span>
+            <div className="flex items-baseline justify-between">
+              <span className="text-[13px] font-semibold text-rk-strong">Nouveau canal Telegram</span>
+              {/* Le meme parcours guide que depuis l'accueil, relançable ici. */}
+              <button
+                type="button"
+                onClick={onOuvrirAssistant}
+                className="text-[12px] text-rk-ghost underline underline-offset-2 transition-colors hover:text-rk-dim"
+              >
+                Assistant pas à pas
+              </button>
+            </div>
             <p className="text-[12.5px] leading-relaxed text-rk-dim">
               Le jeton du bot est envoyé au moteur puis oublié : il n’est jamais réaffiché, et
               seule son empreinte est conservée.

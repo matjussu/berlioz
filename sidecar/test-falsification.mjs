@@ -141,6 +141,16 @@ const CASES = [
     breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
   },
   {
+    id: "WIZARD-FANTOME",
+    guarantee: "arreter un canal l'arrete VRAIMENT : l'abandon du wizard ne laisse jamais un poller fantome",
+    // Lot onboarding (22/07) : quitter le wizard en cours de route arrete le
+    // canal demarre automatiquement. Sous le levier, channel.stop devient
+    // une facade (declare stopped, boucle vivante) : E3 rougit.
+    script: "test-channel-ecoute.mjs",
+    sabotage: "wizard-etat-fantome",
+    breaks: "l'arret est declare sans arreter la boucle : poller fantome",
+  },
+  {
     id: "SELECTEUR-MODELES",
     guarantee: "le selecteur de modeles est alimente par la MESURE aupres du SDK, pas par une table figee",
     // Spec du 22/07 : Fable 5 absent du choix parce que la table locale

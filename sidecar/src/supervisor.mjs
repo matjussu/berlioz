@@ -1606,11 +1606,25 @@ const METHODS = {
   "channel.start": ({ connector }) => startConnector(stripSlug(connector)),
   "channel.stop": ({ connector }) => {
     const conn = getConnector(connector);
-    conn.stop();
+    // sabotage wizard-etat-fantome : l'arret devient une FACADE - il declare
+    // stopped sans arreter la boucle. C'est l'etat fantome exact que
+    // l'abandon du wizard doit interdire : un ecran qui croit avoir nettoye
+    // pendant qu'un poller tourne toujours. E3 (test-channel-ecoute) et le
+    // controle d'abandon du vecteur wizard doivent rougir sous ce levier.
+    if (!sabotaged("wizard-etat-fantome")) conn.stop();
     tokenLocks.delete(conn.api.hash);
     connectors.delete(conn.slug);
     bus.unsubscribe(conn.slug);
     return { stopped: true };
+  },
+  // Identite du bot d'un canal DEMARRE, mesuree en direct aupres de l'API
+  // (go Jarvis 22/07). {username, first_name} SEULEMENT - jamais le jeton ni
+  // son empreinte. Canal non demarre = erreur nommee (getConnector) : le nom
+  // appartient a la mesure, il ne survit pas en cache a un canal mort.
+  "channel.info": async ({ connector }) => {
+    const conn = getConnector(connector);
+    const me = await conn.api.getMe();
+    return { username: me?.username ?? null, first_name: me?.first_name ?? null };
   },
   "channel.poll": async ({ connector }) => ({
     delivered: await getConnector(connector).pollOnce(),

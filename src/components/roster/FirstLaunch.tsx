@@ -10,7 +10,13 @@
 import { useState } from "react";
 import { AgentSetup } from "./AgentSetup";
 
-export function FirstLaunch({ onCree }: { onCree: (slug: string) => void }) {
+export function FirstLaunch({
+  onCree,
+  onCanalWizard,
+}: {
+  onCree: (slug: string) => void;
+  onCanalWizard: () => void;
+}) {
   const [vue, setVue] = useState<"hub" | "creer" | "importer">("hub");
 
   return (
@@ -25,7 +31,18 @@ export function FirstLaunch({ onCree }: { onCree: (slug: string) => void }) {
           </div>
           <div className="mb-8 text-[14px] leading-[1.6] text-balance text-rk-dim">
             Un agent vit dans son propre dossier, avec sa personnalité, sa mémoire et ses outils.
-            Il peut être joint depuis Telegram. Rien ne quitte cette machine.
+            Il peut être{" "}
+            {/* La promesse porte enfin son chemin : l'assistant canal. Sans ce
+                lien, l'accueil promettait un parcours qui n'existait pas
+                (registre du 22/07). */}
+            <button
+              type="button"
+              onClick={onCanalWizard}
+              className="text-rk-mid underline underline-offset-2 transition-colors hover:text-rk-bright"
+            >
+              joint depuis Telegram
+            </button>
+            . Rien ne quitte cette machine.
           </div>
           <button
             type="button"

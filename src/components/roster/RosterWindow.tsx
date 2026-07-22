@@ -11,6 +11,7 @@ import { AgentPane } from "./AgentPane";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
+import { CanalWizard } from "./CanalWizard";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { ProjectSetup } from "./ProjectSetup";
 import { RitualsPanel } from "./RitualsPanel";
@@ -36,6 +37,7 @@ export function RosterWindow() {
   const [rituels, setRituels] = useState(false);
   const [regles, setRegles] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
+  const [wizardCanal, setWizardCanal] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -78,6 +80,7 @@ export function RosterWindow() {
             refreshAgents();
             select(slug);
           }}
+          onCanalWizard={() => setWizardCanal(true)}
         />
       ) : state.selectedProject ? (
         <ProjectDashboard
@@ -144,6 +147,17 @@ export function RosterWindow() {
           canaux={Object.values(state.channels)}
           agents={Object.values(state.agents)}
           onClose={() => setCanaux(false)}
+          onChanged={refreshAgents}
+          onOuvrirAssistant={() => {
+            setCanaux(false);
+            setWizardCanal(true);
+          }}
+        />
+      )}
+      {wizardCanal && (
+        <CanalWizard
+          agents={Object.values(state.agents)}
+          onClose={() => setWizardCanal(false)}
           onChanged={refreshAgents}
         />
       )}

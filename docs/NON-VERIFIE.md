@@ -988,7 +988,23 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
   **Le plus grave du lot** : l'ecran de premier lancement PROMET "il peut
   etre joint depuis Telegram ou Discord", et aucun geste de l'interface ne
   permet de creer un canal, d'appairer une conversation ni de designer un
-  approbateur. `channel.start` n'est atteignable que par "reconnecter", sur
+  approbateur.
+
+  **LA PROMESSE TIENT depuis le 22/07 (ordre 1810)** : les gestes existaient
+  (lot canaux), le PARCOURS manquait. Assistant lineaire 3 etapes (jeton
+  avec lien BotFather, appairage avec nom du bot MESURE via channel.info -
+  go Jarvis, {username, first_name} seulement, jamais le jeton -,
+  approbateur), canal vivant au recap avec etat MESURE et interrupteur
+  d'arret visible (demarrage automatique = decision Matteo). Declenchable
+  depuis la promesse de l'accueil (le texte est devenu le geste) et
+  relançable depuis le panneau canaux. ABANDON SANS ETAT FANTOME : quitter
+  en cours de parcours arrete le canal demarre par le wizard (config
+  conservee, visible "cree, non demarre"). Vecteur
+  verify/onboarding-canal-ui.verif.mjs (mock, 16 controles) ;
+  falsification : levier `wizard-etat-fantome` (channel.stop devient une
+  facade) - E3 moteur et W5/W6 ecran rougissent, cas WIZARD-FANTOME au
+  catalogue (40e). Recette au VRAI bot a faire apres l'arbitrage merge
+  (message frais requis). `channel.start` n'est atteignable que par "reconnecter", sur
   un canal qui existe deja - donc cree hors interface. L'interface promet ce
   qu'elle ne permet pas d'obtenir. S'y ajoute une asymetrie : on peut
   relancer un canal, pas l'arreter.
