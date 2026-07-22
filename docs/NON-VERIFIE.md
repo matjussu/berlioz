@@ -648,6 +648,16 @@ superviseur mort. Voir la ligne "Ramassage des agents orphelins".
   chemin de repli (b) est etabli par lecture de code plus mesure du
   transport, PAS par une observation de l'ecran.
 
+**PANSEMENT POSE le 22/07 (commit 479f212) - ne ferme PAS cette ligne** : le
+repli du client ne conclut plus `poste-eteint`. Un troisieme etat
+`injoignable` dit ce qui est reellement su ("le poste ne repond plus") et ce
+qui ne l'est pas ("impossible de dire d'ici lequel des deux cas"). Vecteur
+`verify/repli-injoignable.verif.mjs` : vrai serveur, vraie page, le serveur
+meurt, le port refuse, la page se rattrape par son propre rafraichissement -
+et rejeu du meme vecteur sur le commit fautif 3b4ff4e, ou il rougit. Ce
+correctif supprime le MENSONGE ; il n'apporte aucun diagnostic. 6d et 6c
+restent indiscernables et cette ligne reste OUVERTE.
+
 **Pour trancher le reste / pour reparer** : la coquille doit interroger la
 sentinelle DIRECTEMENT (autre origine), et la sentinelle doit exister sur le
 poste (unite systemd installee, URL reellement transmise au sidecar). Toute
