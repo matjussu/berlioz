@@ -85,6 +85,13 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "VERROU-NOYAU",
+    guarantee: "le verrou est tenu par le noyau : libere a la mort, insensible au pid reutilise",
+    script: "test-verrou-noyau.mjs",
+    sabotage: "lock-no-single-instance",
+    breaks: "le verrou single-instance est desactive",
+  },
+  {
     id: "FLOTTE-CRASH",
     guarantee: "aucun agent ne survit a la mort de son superviseur, crash compris",
     // Le vecteur attend que l'agent soit AU REPOS avant de tuer. Sans cela il

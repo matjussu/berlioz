@@ -11,7 +11,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
+import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
@@ -1536,38 +1537,123 @@ const METHODS = {
 // LOCK SINGLE-INSTANCE : deux supervisors sur le meme workspace = deux
 // pollers possibles sur le meme token, donc du double-polling interne. On le
 // rend impossible ici (spec v0.1, section Sante).
-function acquireWorkspaceLock() {
-  const lockFile = path.join(WORKSPACE, "supervisor.lock");
-  if (fs.existsSync(lockFile)) {
-    const { pid } = JSON.parse(fs.readFileSync(lockFile, "utf8"));
-    let alive = false;
-    try {
-      process.kill(pid, 0);
-      alive = pid !== process.pid;
-    } catch {
-      alive = false; // process mort : lock perime, on le reprend
-    }
-    if (alive && !sabotaged("lock-no-single-instance")) {
-      write({
-        event: "supervisor.locked",
-        params: {
-          message: `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`,
-          pid,
-        },
-      });
-      process.exit(2);
-    }
+/**
+ * Nom du verrou dans l'espace ABSTRAIT des sockets Unix (Linux) : le NUL de
+ * tete le distingue d'un chemin de fichier. Derive du chemin reel de
+ * l'espace de travail, donc deux chemins menant au meme dossier partagent
+ * bien le meme verrou.
+ */
+function nomVerrou(dossier) {
+  let reel = dossier;
+  try {
+    reel = fs.realpathSync(dossier);
+  } catch {
+    /* pas encore cree : le chemin resolu suffit */
   }
-  fs.writeFileSync(
-    lockFile,
-    JSON.stringify({ pid: process.pid, since: new Date().toISOString() }) + "\n"
-  );
+  const h = createHash("sha256").update(reel).digest("hex").slice(0, 16);
+  return `\0roster-workspace-${h}`;
+}
+
+/** Demande au detenteur qui il est. Sa reponse est la mesure. */
+function interrogerDetenteur(nom, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    const sock = net.connect(nom);
+    let recu = "";
+    const fini = (v) => {
+      sock.destroy();
+      resolve(v);
+    };
+    const t = setTimeout(() => fini(null), timeoutMs);
+    sock.on("data", (d) => (recu += d));
+    sock.on("end", () => {
+      clearTimeout(t);
+      try {
+        fini(JSON.parse(recu));
+      } catch {
+        fini(null);
+      }
+    });
+    sock.on("error", () => {
+      clearTimeout(t);
+      fini(null);
+    });
+  });
+}
+
+/**
+ * VERROU SINGLE-INSTANCE, TENU PAR LE NOYAU.
+ *
+ * Deux superviseurs sur un meme espace de travail, c'est deux pollers sur le
+ * meme jeton, donc du double-polling interne. On le rend impossible.
+ *
+ * POURQUOI PLUS UN FICHIER DE PID (mesure du 22/07, deux occurrences en deux
+ * jours) : un fichier survit a son proprietaire. Il restait en place avec un
+ * pid mort a chaque fermeture non ordonnee, et la reprise reposait alors sur
+ * un test de vivacite du pid - lequel ment des qu'un pid est reutilise par
+ * un process quelconque, auquel cas Roster refuse de demarrer en accusant un
+ * detenteur qui n'a jamais existe.
+ *
+ * Un nom de socket ABSTRAIT n'a pas ce defaut : il n'existe que tant que le
+ * process qui l'a lie existe, et le noyau le libere a sa mort quelle qu'en
+ * soit la cause - y compris SIGKILL, panne de courant du process, tout. Il
+ * n'y a plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a
+ * l'evenement qu'il decrit. Et le detenteur repond lui-meme son pid : on
+ * n'affiche plus un pid lu dans un fichier, on affiche celui que le
+ * detenteur vivant vient de donner.
+ *
+ * Le fichier `supervisor.lock` demeure, mais UNIQUEMENT comme trace lisible
+ * par un humain. Il n'est plus jamais consulte pour decider.
+ */
+async function acquireWorkspaceLock() {
+  const nom = nomVerrou(WORKSPACE);
+  const lockFile = path.join(WORKSPACE, "supervisor.lock");
+  const depuis = new Date().toISOString();
+
+  const serveur = net.createServer((c) => {
+    c.end(JSON.stringify({ pid: process.pid, since: depuis }) + "\n");
+  });
+
+  const pris = await new Promise((resolve) => {
+    serveur.once("error", (e) => resolve(e.code !== "EADDRINUSE" ? e.code : false));
+    serveur.listen(nom, () => resolve(true));
+  });
+
+  if (pris !== true && !sabotaged("lock-no-single-instance")) {
+    const detenteur = await interrogerDetenteur(nom);
+    const pid = detenteur?.pid ?? null;
+    write({
+      event: "supervisor.locked",
+      params: {
+        message: pid
+          ? `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`
+          : `Une instance Roster tourne deja sur ce workspace.`,
+        pid,
+      },
+    });
+    process.exit(2);
+  }
+  // Le verrou ne doit pas maintenir le process en vie a lui seul.
+  serveur.unref?.();
+
+  // Trace lisible, jamais autoritaire.
+  try {
+    fs.writeFileSync(
+      lockFile,
+      JSON.stringify({
+        pid: process.pid,
+        since: depuis,
+        note: "trace lisible ; le verrou reel est un socket abstrait tenu par le noyau",
+      }) + "\n"
+    );
+  } catch {
+    /* la trace est un confort, jamais une condition */
+  }
   const release = () => {
     try {
       const cur = JSON.parse(fs.readFileSync(lockFile, "utf8"));
       if (cur.pid === process.pid) fs.unlinkSync(lockFile);
     } catch {
-      /* deja libere */
+      /* deja libere, ou jamais ecrit */
     }
   };
   process.on("exit", release);
@@ -1606,7 +1692,7 @@ process.on("exit", () => {
 });
 
 ensureWorkspace();
-acquireWorkspaceLock();
+await acquireWorkspaceLock();
 transportFactory = await loadTransportFactory();
 // Sans cela, plus rien n'expire apres un restart du supervisor.
 const restored = hub.restoreTimers();
