@@ -172,8 +172,32 @@ du superviseur. Encore "il manque le verbe, pas le mecanisme". Ces quatre
 process ont ete laisses VIVANTS a dessein, comme piece a conviction pour la
 mesure 6d ; leur nettoyage attend le go de Matteo.
 
-**Pour trancher** : ramassage au demarrage du superviseur, a traiter avec
-le lot relance/reparation. **Precaution imperative (Jarvis, 20/07)** : le
+**CORRIGE le 22/07 (65d5d54), sur les deux chemins.** Sortie ordonnee : le
+superviseur arrete sa flotte sur SIGTERM/SIGINT/SIGHUP et sur exit -
+`stopAgent` existait, rien ne l'appelait. CRASH : l'enfant tient l'autre
+bout et part quand son canal IPC se ferme, ce que le noyau garantit quelle
+que soit la cause. Il se renvoie SIGTERM plutot que d'appeler exit, pour
+prendre le chemin d'arret que le SDK arme lui-meme - sortir autrement
+laisserait le petit-fils `claude` orphelin, donc la meme fuite un cran plus
+bas. Marquage explicite pose au spawn (`ROSTER_MARQUE`), herite par les
+petits-enfants.
+
+Vecteur `sidecar/test-arret-flotte.mjs`, hors `test:sec` (il consomme du
+quota). Il a fallu DEUX corrections pour qu'il prouve quoi que ce soit :
+il tuait pendant que l'agent parlait et restait vert meme sabote - un enfant
+qui ecrit sur un tuyau mort prend un EPIPE et meurt seul, donc c'etait le
+decor qui nettoyait ; et son second cas heritait des survivants du premier.
+Les orphelins du 21/07 etaient AU REPOS : le vecteur attend donc le repos.
+Sous `flotte-enfant-survit`, deux survivants apres SIGKILL.
+
+A NOTER, ecrit tel quel : le levier `flotte-sans-arret-ordonne` laisse TOUT
+vert. La sortie ordonnee est donc REDONDANTE avec le mecanisme structurel -
+elle n'est pas ce qui tient la propriete. Elle reste pour la trace
+(`supervisor.stopping`) et un arret plus doux, pas comme garantie prouvee.
+
+**Reste a faire** : le ramassage d'orphelins DEJA presents au demarrage
+(cas d'une version anterieure, ou d'un kill -9 du groupe entier). Le
+marquage explicite pose ce jour lui donne son critere sur. **Precaution imperative (Jarvis, 20/07)** : le
 ramassage doit identifier NOS enfants de facon CERTAINE, par un marquage
 explicite pose au spawn - jamais par heuristique sur le nom de commande ou
 la ligne d'arguments. Tuer le mauvais process serait un incident bien pire
@@ -435,7 +459,28 @@ rapporte l'etat REEL et non un echo de ce qu'on lui a passe.
 
 ---
 
-## Verrou de workspace : repare en surface, pas encore dans sa forme
+## Verrou de workspace : REPARE DANS SA FORME le 22/07 (a0f599c)
+
+Le verrou n'est plus un fichier de pid mais un nom de socket ABSTRAIT tenu
+par le noyau : il n'existe que tant que le process qui l'a lie existe, et il
+est libere a sa mort quelle qu'en soit la cause, SIGKILL compris. Il n'y a
+plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a l'evenement
+qu'il decrit. Aucune dependance ajoutee.
+
+Le detenteur repond lui-meme son pid sur ce socket : l'ecran de blocage
+n'affiche plus un pid lu dans un fichier, mais celui qu'un detenteur VIVANT
+vient de donner. Le fichier `supervisor.lock` demeure comme trace lisible,
+jamais consultee pour decider - et le vecteur mesure qu'elle survit au
+SIGKILL sans rien bloquer.
+
+Vecteur `sidecar/test-verrou-noyau.mjs` (dans `test:sec`). N3 falsifie le
+piege du pid reutilise : une trace portant le pid 1, vivant et etranger a
+Roster, n'empeche plus le demarrage - l'ancien code refusait. Sous
+`lock-no-single-instance` : 5 echecs francs.
+
+Constat d'origine ci-dessous, conserve.
+
+### Constat d'origine
 
 **Corrige le 2026-07-21 (recette native)** : au rechargement de page, le
 contexte JS etait detruit mais le sidecar survivait avec le verrou, et
@@ -697,7 +742,25 @@ superviseur mort. Voir la ligne "Ramassage des agents orphelins".
   chemin de repli (b) est etabli par lecture de code plus mesure du
   transport, PAS par une observation de l'ecran.
 
-**PANSEMENT POSE le 22/07 (commit 479f212) - ne ferme PAS cette ligne** : le
+**FERMEE le 22/07 sur mesure (commits c454f6f, a0f599c, 65d5d54).** La
+sentinelle est installee et active sur le poste (unite systemd utilisateur,
+mode observation), elle repond sur `/api/vivant` sans secret, et la coquille
+l'interroge EN DIRECT au lieu de passer par un serveur porte par Roster.
+Vecteur `verify/sentinelle-6d.verif.mjs`, sur un vrai navigateur : vraie
+sentinelle, vrai serveur mobile, Roster tue pour de bon, et l'ecran affiche
+"Roster ne repond pas / Roster est arrete, mais le poste repond" avec le
+renvoi vers la sentinelle. Capture : `verify/captures/6d-roster-arrete.png`.
+6c est ferme dans la foulee par le meme vecteur : sentinelle eteinte a son
+tour, l'ecran dit "Ni Roster ni la sentinelle ne repondent" - un constat, non
+plus une supposition.
+
+**CE QUI RESTE OUVERT ICI** : un telephone qui arrive APRES la mort de Roster
+n'obtient meme pas la page, puisque c'est Roster qui la sert et qu'il n'y a
+pas de service worker. Le cas couvert est celui d'une page DEJA ouverte. Pour
+fermer l'autre, il faudrait que la sentinelle serve elle-meme la coquille, ou
+un cache hors ligne. Non fait, non promis.
+
+**Etat anterieur, conserve pour la lecon - pansement du matin (479f212)** : le
 repli du client ne conclut plus `poste-eteint`. Un troisieme etat
 `injoignable` dit ce qui est reellement su ("le poste ne repond plus") et ce
 qui ne l'est pas ("impossible de dire d'ici lequel des deux cas"). Vecteur
