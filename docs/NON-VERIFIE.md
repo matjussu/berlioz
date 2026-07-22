@@ -932,13 +932,13 @@ du chat de test est une donnee personnelle. Precondition du vecteur : une
 conversation reelle dans la file du bot ; sans elle il ECHOUE en le disant,
 il ne simule rien.
 
-**Nuance de fenetre de mesure, dite plutot que tue** : le run reel vert a eu
-lieu AVANT deux retouches d'affichage du panneau (relecture des listes gatee
-sur l'etat demarre, retour de liste dans relireListe) - le rejeu complet
-consomme la conversation de test (offset Telegram), donc chaque run exige un
-nouveau message humain. Ces retouches sont couvertes en deterministe (C7 :
-aucune erreur brute). A re-exercer en un run sur l'arbre final lors de la
-recette du soir, avec un message frais.
+**Nuance de fenetre de mesure : LEVEE le 22/07 a 15h12.** Le rejeu complet
+(B1-B7, 20 controles) a ete re-execute sur l'arbre final de la journee
+(4bcb0de) avec un message frais de Matteo - tout vert, zero conflit 409 a la
+relance. Le run vert et l'arbre arbitre sont desormais le meme. Reste la
+contrainte operationnelle, toujours vraie : chaque run reel consomme la
+conversation de test (offset Telegram), un rejeu futur exigera un nouveau
+message humain.
 
 **LIMITE 2 : FERMEE le 22/07 (ordre 1037)**. `channel.list` existe (lecture
 seule du disque, etat demarre/non demarre, entree illisible SIGNALEE jamais
