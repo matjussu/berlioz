@@ -34,6 +34,7 @@
     "test:modele": "node sidecar/test-modele.mjs",
     "test:effort": "node sidecar/test-effort.mjs && node sidecar/test-capacites.mjs",
     "verify:effort": "node verify/effort-ui.verif.mjs",
+    "verify:repli": "node verify/repli-injoignable.verif.mjs",
     "test:verrou": "node sidecar/test-verrou-orphelin.mjs",
     "test:appairage": "node sidecar/test-appairage-verbe.mjs",
     "test:ecoute": "node sidecar/test-ecoute-reelle.mjs",

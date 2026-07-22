@@ -167,6 +167,9 @@ main { padding: 18px var(--espace) 28px; display: flex; flex-direction: column; 
 }
 .etat-plein__pied { width: 18px; height: 5px; background: #3a3a3a; border-radius: 0 0 2px 2px; margin-top: 2px; }
 .etat-plein__voyant { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+/* Etat indetermine : ni le vert d'un poste qui repond, ni l'ecran noir d'un
+   poste eteint. Un contour sans remplissage - il n'y a rien a affirmer. */
+.etat-plein__voyant--inconnu { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faible); }
 .etat-plein__titre { font-size: 18px; font-weight: 600; color: var(--clair); letter-spacing: -0.01em; }
 .etat-plein__texte { font-size: 14px; line-height: 1.6; color: var(--attenue); text-wrap: pretty; }
 .etat-plein__detail { font-size: 12.5px; color: var(--fantome); }

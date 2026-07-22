@@ -55,14 +55,26 @@ const api = (chemin) =>
 function ecranEtat(etat) {
   // 6d : le poste repond, Roster non -> une relance a du sens.
   // 6c : le poste ne repond pas -> rien a faire a distance.
+  // injoignable : on ne sait pas LEQUEL des deux. Ce troisieme cas existe
+  // parce que le diagnostic 6c/6d passe par un serveur porte par Roster :
+  // quand il se tait, plus personne ne peut trancher. Conclure "poste
+  // eteint" ici serait une affirmation sur le monde que rien ne fonde -
+  // et c'est exactement ce que la page faisait (mesure du 22/07, voir
+  // docs/NON-VERIFIE.md). Un doute se DIT, il ne se devine pas.
   const allume = etat.etat === "roster-arrete";
+  const inconnu = etat.etat === "injoignable";
+  const titre = inconnu
+    ? "Impossible de joindre Roster"
+    : allume
+      ? "Roster ne répond pas"
+      : "Vos agents sont hors ligne";
   return `
     <div class="etat-plein">
       <div class="etat-plein__ecran">
-        <span class="etat-plein__cadre">${allume ? '<span class="etat-plein__voyant"></span>' : ""}</span>
+        <span class="etat-plein__cadre">${allume ? '<span class="etat-plein__voyant"></span>' : inconnu ? '<span class="etat-plein__voyant etat-plein__voyant--inconnu"></span>' : ""}</span>
         <span class="etat-plein__pied"></span>
       </div>
-      <div class="etat-plein__titre">${allume ? "Roster ne répond pas" : "Vos agents sont hors ligne"}</div>
+      <div class="etat-plein__titre">${titre}</div>
       <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
       ${etat.dernier_contact ? `<div class="etat-plein__detail">Dernier contact : ${esc(depuis(etat.dernier_contact))}</div>` : ""}
       ${etat.peut_relancer && etat.sentinelle_url
@@ -283,7 +295,16 @@ async function ecranProjet(projet, d, couleurs, noms) {
 async function rafraichir() {
   // /api/etat est le seul point lisible sans appairage : il distingue
   // "poste eteint" de "pas encore appaire".
-  const etat = await api("/api/etat").catch(() => ({ etat: "poste-eteint" }));
+  // Si cet appel echoue, on sait UNE chose et une seule : le serveur mobile
+  // ne repond plus. On ne sait PAS si le poste est eteint ou si Roster seul
+  // s'est arrete - le composant qui repondait a cette question est
+  // precisement celui qui vient de se taire. On le dit tel quel.
+  const etat = await api("/api/etat").catch(() => ({
+    etat: "injoignable",
+    message:
+      "Cette page ne reçoit plus de réponse du poste. Impossible de dire d’ici " +
+      "si le poste est éteint ou si Roster seul s’est arrêté.",
+  }));
   // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
   // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
   // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.
@@ -293,7 +314,7 @@ async function rafraichir() {
   // fonction AVANT l'ecran d'appairage, qui devenait donc inatteignable.
   // Un doute empechait de s'appairer, alors que la page etait servie par le
   // poste dont elle disait ignorer l'etat (recette du 21/07).
-  if (etat.etat === "poste-eteint" || etat.etat === "roster-arrete") {
+  if (etat.etat === "poste-eteint" || etat.etat === "roster-arrete" || etat.etat === "injoignable") {
     racine.innerHTML = ecranEtat(etat);
     // Seul "Verifier a nouveau" a un gestionnaire, et il fait exactement ce
     // qu'il annonce : relire l'etat. La relance, elle, est un LIEN.
