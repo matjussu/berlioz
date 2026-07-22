@@ -2,7 +2,7 @@
 // Aucune session SDK n'est lancee : cette suite tourne A SEC, sans quota.
 // Usage : node test-projet.mjs
 
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, execFileSync, execSync } from "node:child_process";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -443,6 +443,42 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
     "D11: l'etiquette de l'asset SURVIT au redemarrage + regeneration"
   );
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// ---------- D12 chemin TILDE : la saisie humaine la plus naturelle ----------
+// Recette du 22/07 : Matteo a lie ses depots en tapant "~/projets/..." et le
+// lien etait MORT en silence (git cherchait un dossier litteralement nomme
+// "~"). Le moteur developpe desormais ~/ a la frontiere ensureProject. Le
+// depot de test vit sous le VRAI HOME (condition de production du tilde,
+// meme justification que test-import-copie-home), dossier jetable nettoye.
+{
+  const repoHome = fs.mkdtempSync(path.join(os.homedir(), ".roster-test-tilde-"));
+  try {
+    execSync(
+      `git init -q && git -c user.email=t@t -c user.name=Test commit -q --allow-empty -m "commit sous tilde"`,
+      { cwd: repoHome }
+    );
+    const tilde = "~/" + path.relative(os.homedir(), repoHome);
+    await s.rpc("project.create", { slug: "projet-tilde", name: "Tilde", repos: [tilde] });
+    const pj = JSON.parse(
+      fs.readFileSync(path.join(WS, "projects", "projet-tilde", "project.json"), "utf8")
+    );
+    check(
+      pj.repos[0] === repoHome,
+      `D12: le ~/ est developpe A L'ECRITURE (${pj.repos[0]})`
+    );
+    const d = await s.rpc("project.digest", { slug: "projet-tilde" });
+    check(
+      d.repos?.[0]?.available === true,
+      "D12: le depot lie en tilde est JOIGNABLE (git le trouve)"
+    );
+    check(
+      (d.repos?.[0]?.commits ?? []).length > 0,
+      "D12: ses commits reels sont lus - le lien n'est pas mort en silence"
+    );
+  } finally {
+    fs.rmSync(repoHome, { recursive: true, force: true });
+  }
 }
 
 await s.stop();

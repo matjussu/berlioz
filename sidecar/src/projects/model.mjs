@@ -11,10 +11,25 @@
 //   digest.json       CACHE PUR : sa suppression ne perd rien
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 export function projectDir(workspaceDir, slug) {
   return path.join(workspaceDir, "projects", slug);
+}
+
+/**
+ * Developpe le prefixe ~/ d'un chemin de depot. La saisie humaine la plus
+ * naturelle est "~/projets/x" ; sans ce developpement, le lien etait MORT
+ * en silence (git cherchait un dossier litteralement nomme "~") - recette
+ * du 22/07, les deux projets de Matteo. Le moteur connait la machine :
+ * c'est SA frontiere, pas celle de l'ecran.
+ */
+function expandTilde(p) {
+  if (typeof p !== "string") return p;
+  if (p === "~") return os.homedir();
+  if (p.startsWith("~/")) return path.join(os.homedir(), p.slice(2));
+  return p;
 }
 
 export function ensureProject(workspaceDir, slug, { name, repos, links } = {}) {
@@ -30,7 +45,7 @@ export function ensureProject(workspaceDir, slug, { name, repos, links } = {}) {
         {
           slug,
           name: name ?? slug,
-          repos: repos ?? [],
+          repos: (repos ?? []).map(expandTilde),
           links: links ?? {},
           created: new Date().toISOString(),
           archived: false,
@@ -47,7 +62,7 @@ export function ensureProject(workspaceDir, slug, { name, repos, links } = {}) {
         {
           ...cur,
           ...(name ? { name } : {}),
-          ...(repos ? { repos } : {}),
+          ...(repos ? { repos: repos.map(expandTilde) } : {}),
           ...(links ? { links: { ...cur.links, ...links } } : {}),
         },
         null,

@@ -30,7 +30,11 @@ import {
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-ui-"));
-const REPO = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-repo-"));
+// Le depot de decor vit sous le VRAI HOME et sera saisi en forme TILDE :
+// c'est la saisie humaine qui a casse la recette du 22/07 (lien mort en
+// silence). Dossier jetable, nettoye au finally.
+const REPO = fs.mkdtempSync(path.join(os.homedir(), ".roster-verif-repo-"));
+const REPO_TILDE = "~/" + path.relative(os.homedir(), REPO);
 const SLUG = "mon-projet";
 const DIR = path.join(WS, "projects", SLUG);
 
@@ -118,7 +122,8 @@ try {
   });
   await s.page.fill("input[aria-label='Slug du projet']", SLUG);
   await s.page.fill("input[aria-label='Nom du projet']", "Mon Projet");
-  await s.page.fill("textarea[aria-label='Dépôts liés']", REPO);
+  // La forme TILDE, celle qu'un humain tape (recette du 22/07).
+  await s.page.fill("textarea[aria-label='Dépôts liés']", REPO_TILDE);
   await s.page.click("button:has-text('Créer le projet')");
 
   const t0 = Date.now();
@@ -129,7 +134,7 @@ try {
   check(pj.slug === SLUG, "P1: le projet cree a l'ecran EXISTE sur le disque");
   check(
     Array.isArray(pj.repos) && pj.repos[0] === REPO,
-    "P1: le depot existant est LIE (l'adoption est ce lien)"
+    `P1: le chemin TILDE saisi est DEVELOPPE et le depot LIE (${pj.repos?.[0]})`
   );
   // Attente TRANSFORMEE en verdict : un timeout doit rougir CE controle,
   // pas crasher le vecteur (remarque de review du 22/07).
