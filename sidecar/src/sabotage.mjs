@@ -44,7 +44,10 @@ export const SABOTAGES = {
   "replay-ignore-context": "le changement de contexte est ignore avant rejeu",
   "repair-retry-everything": "meme les pannes non reparables sont retentees",
   "memory-diagnose-acts": "le diagnostic archive les notes froides au lieu de proposer",
-  "mobile-open-writes": "la vue mobile accepte les methodes d'ecriture",
+  // "mobile-open-writes" RETIRE le 22/07. Il cassait MOB-LECTURE ("la vue
+  // mobile n'a aucune route d'ecriture"), garantie remplacee par MOB-CLOTURE
+  // le jour ou les quatre gestes a distance ont ete livres. Un levier dont la
+  // propriete n'existe plus ne protege rien. Trace : docs/SUCCESSIONS.md.
   "meta-unguarded": "agentStatus jette quand l'agent.json d'un agent connu est illisible",
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
   "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
@@ -73,6 +76,22 @@ export const SABOTAGES = {
     "la mesure des modeles disponibles meurt : le selecteur doit le dire, jamais retomber sur une table locale",
   "wizard-etat-fantome":
     "channel.stop devient une facade : il declare l'arret sans arreter la boucle - l'abandon du wizard laisse un poller fantome",
+
+  // ---- MOB-CLOTURE (22/07) : cinq leviers la ou MOB-LECTURE en avait un.
+  // MOB-LECTURE tenait par NON-EXISTENCE ("aucune route d'ecriture n'existe"),
+  // et un seul sabotage suffisait a la casser. Les verbes d'action l'ont
+  // rendue fausse ; sa remplacante tient par ENUMERATION, ce qui offre
+  // davantage de facons de mentir - donc davantage de facons de rougir.
+  "mobile-verbe-hors-manifeste":
+    "la verification de cloture devient decorative : le serveur se leve avec des handlers non classes, joignables hors de toute enumeration",
+  "mobile-niveau-absent-ouvre":
+    "le deny-by-default s'inverse : une route sans niveau valide est servie en lecture libre au lieu de tomber du cote ACTION",
+  "mobile-jeton-lecture-agit":
+    "le second niveau devient decoratif : un jeton de LECTURE suffit a agir",
+  "mobile-champ-inconnu-ignore":
+    "retour au comportement historique : un champ inconnu est ignore en silence au lieu d'etre refuse avec motif",
+  "mobile-appairage-elargi":
+    "la classe joignable SANS JETON s'elargit d'une route : la categorie la plus permissive redevient extensible",
 };
 
 /**

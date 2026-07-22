@@ -12,12 +12,8 @@ import {
   revoquer,
   codeValide,
 } from "./src/mobile/pairing.mjs";
-import {
-  etatSysteme,
-  ROUTES_LECTURE,
-  METHODES_LECTURE,
-  creerServeurMobile,
-} from "./src/mobile/server.mjs";
+import { etatSysteme, creerServeurMobile } from "./src/mobile/server.mjs";
+import { EXPOSE } from "./src/mobile/expose.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-mobile-"));
 let failures = 0;
@@ -26,34 +22,31 @@ const check = (ok, label) => {
   if (!ok) failures++;
 };
 
-// ---------- MOB1 : AUCUNE route d'ecriture n'EXISTE ----------
+// ---------- MOB1 : REMPLACE (22/07) ----------
+//
+// MOB1 portait MOB-LECTURE : "aucune route d'ecriture n'existe". Une garantie
+// par NON-EXISTENCE, la forme la plus solide qui soit - et devenue FAUSSE le
+// jour ou les quatre gestes a distance ont ete livres. On ne garde pas un
+// vecteur qui affirme le contraire du code : il rougirait pour de bonnes
+// raisons, on le "reparerait" en le vidant, et il finirait par ne plus rien
+// dire tout en ayant l'air de veiller.
+//
+// La propriete vit desormais dans test-mobile-cloture.mjs sous MOB-CLOTURE :
+// "tout ce qui est expose est classe, et rien d'autre n'est joignable".
+// Succession tracee dans docs/SUCCESSIONS.md.
+//
+// Ce qui RESTE vrai ici, et qu'on continue d'exiger : le serveur mobile
+// n'ecrit aucun fichier de travail par lui-meme. Les gestes passent par les
+// verbes du bureau, ce serveur est un transport.
 {
-  check(
-    METHODES_LECTURE.every((m) => ["GET", "HEAD"].includes(m)),
-    "MOB1: seules GET et HEAD sont acceptees"
-  );
-  check(
-    !METHODES_LECTURE.some((m) => ["POST", "PUT", "PATCH", "DELETE"].includes(m)),
-    "MOB1: aucune methode d'ecriture dans la liste"
-  );
-  check(
-    ROUTES_LECTURE.every((r) => r.startsWith("/api/")),
-    "MOB1: toutes les routes sont des lectures d'API"
-  );
-  check(
-    !ROUTES_LECTURE.some((r) => /creer|modifier|supprimer|action|lancer|ecrire/i.test(r)),
-    "MOB1: aucune route au nom d'ecriture"
-  );
-
-  // preuve sur le SOURCE : aucune primitive d'ecriture de donnees de travail
   const src = fs.readFileSync(new URL("./src/mobile/server.mjs", import.meta.url), "utf8");
   check(
     !/writeFileSync|appendFileSync|rmSync|unlinkSync|renameSync/.test(src),
-    "MOB1: le serveur n'a AUCUNE primitive d'ecriture de fichier"
+    "MOB1: le serveur n'a AUCUNE primitive d'ecriture de fichier (il transporte, il n'agit pas)"
   );
   check(
-    !/req\.method\s*===\s*["'](PUT|PATCH|DELETE)/.test(src),
-    "MOB1: aucune methode d'ecriture cablee"
+    EXPOSE.every((e) => typeof e.handler === "string" && e.handler.length > 0),
+    "MOB1: chaque entree du manifeste nomme son handler (cloture verifiee au demarrage)"
   );
 }
 
@@ -297,7 +290,7 @@ const check = (ok, label) => {
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nVUE MOBILE : MOB1-MOB7 = PASS (a sec, consultation seule)"
+    ? "\nVUE MOBILE : MOB1-MOB7 = PASS (a sec ; la cloture est portee par test-mobile-cloture.mjs)"
     : `\nVUE MOBILE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

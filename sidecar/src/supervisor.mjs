@@ -27,10 +27,16 @@ import { buildDigest, unclassified } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
-import { ouvrirAppairage, etatAppairage } from "./mobile/pairing.mjs";
+import {
+  ouvrirAppairage,
+  etatAppairage,
+  accorderAgir,
+  retirerAgir,
+} from "./mobile/pairing.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
+import { CHAMPS_AGENT, classeDuChamp, trierChamps } from "./champs-agent.mjs";
 import { capacitesEffort, mesurerModeles, normaliserId } from "./capabilities.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -476,6 +482,52 @@ function writeAgentJson(slug, data) {
   fs.writeFileSync(p, JSON.stringify(data, null, 2) + "\n");
 }
 
+/**
+ * SEUL point d'ecriture de la fiche d'un agent, pour les deux verbes.
+ *
+ * `classeAutorisee` decide de ce qui passe : le verbe de confort n'ecrira
+ * jamais un droit, meme si l'appelant le glisse dans la charge utile. Le tri
+ * est deny-by-default (un champ inconnu vaut "droits"), et ce qui est ecarte
+ * est RENDU A L'APPELANT avec sa raison.
+ *
+ * L'ancien `agent.update` copiait champ a champ et ignorait l'inconnu en
+ * silence : on obtenait un 200 sur un reglage mort. Le fichier avait deja
+ * tranche ce principe pour lui-meme sur `effort` et sur `slug` - c'est
+ * generalise, pas invente.
+ */
+function majAgent(agent, champs, classeAutorisee, origine = "bureau") {
+  const dir = path.join(WORKSPACE, "agents", agent ?? "");
+  if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+
+  const { retenus, refuses } = trierChamps(champs, classeAutorisee);
+
+  if (retenus.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(retenus.color))
+    throw new Error(`couleur invalide: ${retenus.color} (attendu #rrggbb)`);
+  // L'effort est un ensemble FERME (contrairement au modele, chaine libre) :
+  // une valeur hors liste ne serait pas rejetee par le SDK, elle serait
+  // ignoree en silence - donc un reglage mort. On refuse a l'entree.
+  // `null` est legitime et signifie "pas de choix" -> defaut du SDK.
+  if (
+    retenus.effort !== undefined &&
+    retenus.effort !== null &&
+    !EFFORTS.includes(retenus.effort)
+  )
+    throw new Error(`effort invalide: ${retenus.effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
+
+  const meta = readAgentJson(agent);
+  for (const [k, v] of Object.entries(retenus)) meta[k] = v;
+  writeAgentJson(agent, meta);
+
+  // DEUX evenements distincts, et l'ORIGINE dans chacun. C'est ce qui rend
+  // comptable "des droits ont-ils ete modifies depuis le telephone".
+  write({
+    event: classeAutorisee === "droits" ? "agent.droits.modifies" : "agent.confort.modifie",
+    params: { agent, champs: Object.keys(retenus), origine },
+  });
+  write({ event: "agent.status", params: agentStatus(agent) });
+  return { ...agentStatus(agent), refuses };
+}
+
 // ---------- agents ----------
 
 // Couleur d'identification par defaut, DETERMINISTE du slug. Sert uniquement
@@ -605,6 +657,28 @@ function demarrerMobile({ port, host, persister = true } = {}) {
         : [],
     apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
     sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
+
+    // LES QUATRE GESTES. Ce serveur est un TRANSPORT : il appelle les memes
+    // verbes que le bureau, il n'en reimplemente aucun. Un nouveau transport
+    // vers un vieux verbe ne doit pas se doter de sa propre garde - c'est
+    // ainsi qu'on fabrique un contournement qu'aucune garantie ne surveille.
+    eteindreAgent: (slug) => stopAgent(slug),
+    rallumerAgent: (slug) => startAgent(slug),
+    reglerConfortAgent: (slug, champs, { origine }) =>
+      majAgent(slug, champs, "confort", origine),
+    // L'approbation ne recoit PAS de porte a elle : elle passe par le hub,
+    // garde par P5/P7 (seul un approbateur declare decide) et A6 (non
+    // forgeable par un agent). `by` est impose ici - le telephone ne peut pas
+    // se declarer "ui".
+    deciderApprobation: ({ approval_id, decision, note }) => {
+      const entry = hub.decide({ approval_id, decision, by: "mobile", note });
+      const relay = relayDecision(
+        approval_id,
+        decision,
+        decision === "denied" ? `refuse depuis le telephone${note ? ` : ${note}` : ""}` : null
+      );
+      return { ...entry, relayed: relay.relayed };
+    },
   });
   // On ATTEND que le socket soit reellement lie avant de rendre l'etat.
   // Sans cette attente, `address()` est encore nulle : on annoncerait une
@@ -1251,32 +1325,46 @@ const METHODS = {
   // deja ecrites (ordres, approbations, assets). Le renommer casserait des
   // liens que rien ne repare. On refuse explicitement plutot que d'ignorer en
   // silence : une demande refusee doit se voir.
-  "agent.update": ({ agent, slug, name, description, color, allowed_tools, model, effort }) => {
-    const dir = path.join(WORKSPACE, "agents", agent ?? "");
-    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+  // VERBE SCINDE (22/07). `agent.update` portait le confort ET les droits
+  // dans le meme appel : `model` et `allowed_tools` voyageaient ensemble.
+  // Exposer ce verbe au telephone aurait donc expose les droits avec lui.
+  //
+  // Deux verbes, et surtout deux EVENEMENTS : un verbe distinct est visible
+  // dans le log, donc "des droits ont-ils ete modifies depuis le telephone ?"
+  // devient une question a laquelle on peut repondre. Un evenement qu'on ne
+  // peut pas compter est un evenement qu'on ne surveillera pas.
+  //
+  // `agent.update` survit pour le bureau, mais il ne garde PAS sa propre table
+  // de champs : il compose les deux. Sinon le classement deriverait entre les
+  // deux chemins et on aurait deux verites, dont une seule serait testee.
+  "agent.confort": ({ agent, origine, ...champs }) =>
+    majAgent(agent, champs, "confort", origine),
+  "agent.droits": ({ agent, origine, ...champs }) =>
+    majAgent(agent, champs, "droits", origine),
+  "agent.update": ({ agent, slug, origine, ...champs }) => {
+    // Le SLUG n'est jamais modifiable : nom du dossier sur le disque, identite
+    // sur le bus, clef de toutes les references deja ecrites. On refuse
+    // explicitement plutot que d'ignorer en silence.
     if (slug !== undefined && slug !== agent)
       throw new Error("le slug d'un agent ne peut pas etre modifie (nom du dossier et identite sur le bus)");
-    if (color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(color))
-      throw new Error(`couleur invalide: ${color} (attendu #rrggbb)`);
-    // L'effort est un ensemble FERME (contrairement au modele, chaine libre) :
-    // une valeur hors liste ne serait pas rejetee par le SDK, elle serait
-    // ignoree en silence - donc un reglage mort. On refuse a l'entree.
-    // `null` est legitime et signifie "pas de choix" -> defaut du SDK.
-    if (effort !== undefined && effort !== null && !EFFORTS.includes(effort))
-      throw new Error(`effort invalide: ${effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
-
-    const meta = readAgentJson(agent);
-    if (name !== undefined) meta.name = name;
-    if (description !== undefined) meta.description = description;
-    if (color !== undefined) meta.color = color;
-    if (allowed_tools !== undefined) meta.allowed_tools = allowed_tools;
-    if (model !== undefined) meta.model = model;
-    if (effort !== undefined) meta.effort = effort;
-    writeAgentJson(agent, meta);
-
-    // L'interface apprend le changement par l'evenement, comme tout le reste.
-    write({ event: "agent.status", params: agentStatus(agent) });
-    return agentStatus(agent);
+    const confort = {};
+    const droits = {};
+    const inconnus = {};
+    for (const [k, v] of Object.entries(champs)) {
+      if (!Object.hasOwn(CHAMPS_AGENT, k)) inconnus[k] = v;
+      else (classeDuChamp(k) === "confort" ? confort : droits)[k] = v;
+    }
+    const refuses = [];
+    if (Object.keys(confort).length)
+      refuses.push(...majAgent(agent, confort, "confort", origine ?? "bureau").refuses);
+    if (Object.keys(droits).length)
+      refuses.push(...majAgent(agent, droits, "droits", origine ?? "bureau").refuses);
+    // Un champ inconnu n'est ecrit par aucun des deux verbes ; on le REND a
+    // l'appelant plutot que de l'avaler. Le bureau non plus n'a pas le droit
+    // de croire qu'il a regle quelque chose de mort.
+    if (Object.keys(inconnus).length)
+      refuses.push(...trierChamps(inconnus, "confort").refuses);
+    return { ...agentStatus(agent), refuses };
   },
   // Lecture / ecriture du CLAUDE.md REEL d'un agent (personnalite editable de
   // l'ecran de configuration). C'est bien le fichier que l'agent charge, pas
@@ -1357,6 +1445,11 @@ const METHODS = {
   // Relecture : c'est ainsi que l'ecran apprend qu'un code a expire ou
   // qu'un telephone vient de s'appairer. Un code mort n'est jamais rendu.
   "mobile.appairage.etat": () => etatAppairage(WORKSPACE),
+  // SECOND NIVEAU, accorde et retire depuis le BUREAU uniquement. Le
+  // telephone ne peut pas s'auto-promouvoir : ces deux verbes ne sont pas au
+  // manifeste mobile, donc aucune route n'y mene.
+  "mobile.agir.accorder": ({ id, duree }) => accorderAgir(WORKSPACE, id, duree ? { duree } : {}),
+  "mobile.agir.retirer": ({ id }) => retirerAgir(WORKSPACE, id),
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),
