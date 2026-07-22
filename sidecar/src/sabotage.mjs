@@ -53,6 +53,8 @@ export const SABOTAGES = {
   "mobile-autostart-always": "la vue mobile redemarre meme quand l'interrupteur est eteint",
   "import-exempt-sans-marqueur":
     "la zone d'ecriture est exemptee de l'heuristique sur simple declaration, sans marqueur Roster",
+  "import-sans-exemption":
+    "l'exemption de la zone d'ecriture est retiree : le garde rebloque Roster dans son propre dossier",
 };
 
 /**

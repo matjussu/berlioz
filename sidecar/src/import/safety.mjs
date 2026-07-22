@@ -160,8 +160,13 @@ export function estWorkspaceRoster(dir) {
 export function isProtected(target, { exemptRoot = null } = {}) {
   const real = realPathDeep(target);
   if (isProtectedExplicit(real)) return true;
+  // sabotage : on retire l'exemption, donc on remet le defaut du 21/07. Sert
+  // aux vecteurs qui pretendent couvrir ce defaut : s'ils restent verts
+  // ici, c'est qu'ils ne l'exercaient pas.
   const exempt =
-    exemptRoot && estWorkspaceRoster(exemptRoot) ? realPathDeep(exemptRoot) : null;
+    exemptRoot && !sabotaged("import-sans-exemption") && estWorkspaceRoster(exemptRoot)
+      ? realPathDeep(exemptRoot)
+      : null;
   // remonte les ancetres : ecrire dans <setup>/sous/dossier est aussi refuse
   let cur = real;
   for (;;) {

@@ -95,6 +95,13 @@ const CASES = [
     breaks: "n'importe quel dossier declare comme zone d'ecriture echappe a l'heuristique",
   },
   {
+    id: "IMPORT-EXEMPTION",
+    guarantee: "l'import en mode copie aboutit dans la condition de production (HOME)",
+    script: "test-import-copie-home.mjs",
+    sabotage: "import-sans-exemption",
+    breaks: "le garde rebloque Roster dans le dossier qu'il vient de creer (defaut du 21/07)",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",
