@@ -789,6 +789,36 @@ le code de l'ecran. La methode existe cote superviseur, mais elle n'est
 atteignable que par appel RPC direct. Un utilisateur ne peut donc pas creer
 de projet depuis Roster, quel que soit le chemin de clic - il n'y en a pas.
 
+**FERMEE le 22/07 (ordre 1400), sur geste reel.** "+ Nouveau projet" dans la
+colonne laterale, bloc PROJETS desormais TOUJOURS visible (la porte de
+creation ne peut pas dependre de l'existence d'un projet - motif de l'ecran
+2d). L'ADOPTION d'un existant = project.create avec depots lies : prouvee
+sur un VRAI depot git cree en decor, son commit d'avant Roster lisible au
+tableau de bord sans autre geste (vecteur projets-ui P0/P1).
+
+**Defaut de cablage trouve par le vecteur et corrige** : dans un espace SANS
+agent, l'ecran 2d recouvrait le tableau de bord d'un projet selectionne -
+adopter un projet dans un espace vierge menait a un ecran inatteignable. La
+selection d'un projet prime desormais sur 2d.
+
+**Provenance "importee" (go Jarvis 22/07, additif)** : assets et decisions
+portent une etiquette optionnelle "importee" (absent = natif, vrai pour tout
+l'existant), posee par les gestes du tableau de bord, GROUPEE a part a
+l'ecran ("Avant Roster (importe)"), jamais fondue dans le natif. Elle
+SURVIT au rejeu (redemarrage + suppression du cache digest + regeneration),
+mesure P4 et D11. Falsification : levier `import-etiquette-perdue` (cas
+ETIQUETTE-IMPORT au catalogue) - 5 controles D11 et 5 controles UI
+rougissent sous levier.
+
+**decisions.jsonl avait un ecrivain et ZERO lecteur** (mesure du 22/07) : le
+verbe project.decision consignait dans un fichier qu'aucun ecran ne lisait -
+le geste aurait ete un vert sincere, invisible a jamais (miroir de la boucle
+sourde des canaux). Le digest expose desormais `decisions`, le tableau de
+bord les rend dans une section DISTINCTE des decisions d'approbation du hub
+(deux natures, jamais fondues - exigence du go). Les gestes asset.attach et
+decision existent (formulaires toujours presents, pas gates par l'existence
+d'un premier element).
+
 C'est le QUATRIEME cas du meme motif dans la seule journee du 21/07 : un
 mecanisme complet et correct cote moteur, injoignable par un humain. Les
 trois autres etaient l'import derriere un ecran inatteignable, le code
@@ -971,8 +1001,13 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
   verifie aux DEUX bouts, parametres compris.
 - `project.asset.attach` : le tableau de bord AFFICHE les assets d'un projet
   (`digest.assets`) et offre leur apercu, mais rien ne permet d'en attacher
-  un. On peut lire, pas alimenter.
+  un. On peut lire, pas alimenter. **FERME le 22/07 (ordre 1400)** :
+  formulaire d'attache au tableau de bord, provenance importee optionnelle,
+  vecteur projets-ui P2.
 - `project.decision` : consigner une decision de projet, sans geste.
+  **FERME le 22/07 (ordre 1400)** : formulaire au tableau de bord, et le
+  fichier a enfin un LECTEUR (section Decisions de projet) - voir la ligne
+  "Creation d'un projet" pour le detail decisions.jsonl.
 
 ### Choix assumes - ce ne sont pas des verbes d'ecran (9)
 

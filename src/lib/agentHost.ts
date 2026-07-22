@@ -152,6 +152,19 @@ export interface AssetEntry {
   agent: string | null;
   attached_at: string;
   missing?: boolean;
+  // "importee" = avant-Roster (projet adopte) ; absent = natif Roster
+  provenance?: "importee";
+}
+
+/** Decision de PROJET (decisions.jsonl) - distincte des decisions
+ *  d'approbation du hub, jamais fondues dans la meme liste. */
+export interface ProjectDecision {
+  id: string;
+  title: string;
+  rationale: string | null;
+  by: string;
+  at: string;
+  provenance?: "importee";
 }
 
 export interface ApprovalRecent {
@@ -173,7 +186,8 @@ export interface ProjectDigest {
   approvals: { pending: Blocker[]; recent: ApprovalRecent[] };
   repos: RepoActivity[];
   assets: AssetEntry[];
-  counts: { orders: number; done: number; blockers: number; assets: number };
+  decisions: ProjectDecision[];
+  counts: { orders: number; done: number; blockers: number; assets: number; decisions: number };
 }
 
 export interface Unclassified {

@@ -8,9 +8,159 @@
 // invente serait le pire cas. Ils reviendront avec le niveau 2 de la spec
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
+import { useState } from "react";
 import type { AgentStatus, Blocker, ProjectDigest, Unclassified } from "@/lib/agentHost";
+import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { AssetCard } from "./AssetCard";
+
+const CHAMP =
+  "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+
+/**
+ * Geste "attacher un asset". La case "importe (avant Roster)" pose
+ * l'etiquette de provenance ; le defaut (natif) appartient au moteur, on
+ * n'envoie la provenance QUE sur demande explicite - meme discipline que
+ * l'activation des rituels (un defaut duplique cote ecran rendrait le
+ * levier de falsification aveugle).
+ */
+function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void }) {
+  const [chemin, setChemin] = useState("");
+  const [label, setLabel] = useState("");
+  const [importe, setImporte] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  const attacher = async () => {
+    setOccupe(true);
+    setErreur(null);
+    try {
+      await agentHost.request("project.asset.attach", {
+        slug,
+        source: chemin.trim(),
+        label: label.trim() || undefined,
+        provenance: importe ? "importee" : undefined,
+      });
+      setChemin("");
+      setLabel("");
+      setImporte(false);
+      onDone();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <input
+          className={`${CHAMP} flex-1 font-mono text-[12px]`}
+          value={chemin}
+          placeholder="chemin du fichier a attacher"
+          aria-label="Chemin de l'asset"
+          onChange={(e) => setChemin(e.target.value)}
+        />
+        <input
+          className={`${CHAMP} w-[180px]`}
+          value={label}
+          placeholder="libellé"
+          aria-label="Libellé de l'asset"
+          onChange={(e) => setLabel(e.target.value)}
+        />
+        <label className="flex items-center gap-1.5 text-[12px] text-rk-dim">
+          <input
+            type="checkbox"
+            checked={importe}
+            aria-label="Asset importé d'avant Roster"
+            onChange={(e) => setImporte(e.target.checked)}
+          />
+          importé (avant Roster)
+        </label>
+        <button
+          type="button"
+          className="rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+          disabled={!chemin.trim() || occupe}
+          onClick={attacher}
+        >
+          {occupe ? "…" : "Attacher"}
+        </button>
+      </div>
+      {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+    </div>
+  );
+}
+
+/** Geste "consigner une decision" - meme discipline de provenance. */
+function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
+  const [titre, setTitre] = useState("");
+  const [raison, setRaison] = useState("");
+  const [importe, setImporte] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  const consigner = async () => {
+    setOccupe(true);
+    setErreur(null);
+    try {
+      await agentHost.request("project.decision", {
+        slug,
+        title: titre.trim(),
+        rationale: raison.trim() || undefined,
+        by: "ui",
+        provenance: importe ? "importee" : undefined,
+      });
+      setTitre("");
+      setRaison("");
+      setImporte(false);
+      onDone();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <input
+          className={`${CHAMP} flex-1`}
+          value={titre}
+          placeholder="décision (titre)"
+          aria-label="Titre de la décision"
+          onChange={(e) => setTitre(e.target.value)}
+        />
+        <input
+          className={`${CHAMP} flex-1`}
+          value={raison}
+          placeholder="pourquoi (optionnel)"
+          aria-label="Justification de la décision"
+          onChange={(e) => setRaison(e.target.value)}
+        />
+        <label className="flex items-center gap-1.5 text-[12px] text-rk-dim">
+          <input
+            type="checkbox"
+            checked={importe}
+            aria-label="Décision importée d'avant Roster"
+            onChange={(e) => setImporte(e.target.checked)}
+          />
+          importée (avant Roster)
+        </label>
+        <button
+          type="button"
+          className="rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+          disabled={!titre.trim() || occupe}
+          onClick={consigner}
+        >
+          {occupe ? "…" : "Consigner"}
+        </button>
+      </div>
+      {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+    </div>
+  );
+}
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -55,6 +205,7 @@ export function ProjectDashboard({
   agents,
   onDecide,
   onOpenAgent,
+  onRefresh,
 }: {
   slug: string;
   digest: ProjectDigest | null;
@@ -62,6 +213,7 @@ export function ProjectDashboard({
   agents: Record<string, AgentStatus>;
   onDecide: (approvalId: string, decision: "approved" | "denied") => void;
   onOpenAgent: (slug: string) => void;
+  onRefresh: () => void;
 }) {
   const colorOf = (a?: string) => (a && agents[a]?.color) || "#4d4d4d";
   const nameOf = (a?: string) => (a && agents[a]?.name) || a || "—";
@@ -256,22 +408,90 @@ export function ProjectDashboard({
             </div>
           </div>
 
-          {/* Assets produits */}
-          {digest.assets.length > 0 && (
-            <Section title="Assets produits">
-              <div className="grid grid-cols-4 gap-4">
-                {digest.assets.map((a) => (
-                  <AssetCard
-                    key={a.path}
-                    projectSlug={slug}
-                    asset={a}
-                    agentColor={colorOf(a.agent ?? undefined)}
-                    agentName={nameOf(a.agent ?? undefined)}
-                  />
-                ))}
-              </div>
-            </Section>
-          )}
+          {/* Assets - le geste d'attache est TOUJOURS present : une section
+              qui n'apparait qu'avec des assets rendrait le premier attach
+              inatteignable (motif de l'ecran 2d). L'avant-Roster importe est
+              GROUPE A PART : il ne se fond jamais dans le natif. */}
+          <Section title="Assets" count={digest.assets.length}>
+            <div className="flex flex-col gap-4">
+              <AttachAssetForm slug={slug} onDone={onRefresh} />
+              {digest.assets.filter((a) => a.provenance !== "importee").length > 0 && (
+                <div className="grid grid-cols-4 gap-4">
+                  {digest.assets
+                    .filter((a) => a.provenance !== "importee")
+                    .map((a) => (
+                      <AssetCard
+                        key={a.path}
+                        projectSlug={slug}
+                        asset={a}
+                        agentColor={colorOf(a.agent ?? undefined)}
+                        agentName={nameOf(a.agent ?? undefined)}
+                      />
+                    ))}
+                </div>
+              )}
+              {digest.assets.some((a) => a.provenance === "importee") && (
+                <div>
+                  <div className="mb-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
+                    Avant Roster (importé)
+                  </div>
+                  <div className="grid grid-cols-4 gap-4">
+                    {digest.assets
+                      .filter((a) => a.provenance === "importee")
+                      .map((a) => (
+                        <AssetCard
+                          key={a.path}
+                          projectSlug={slug}
+                          asset={a}
+                          agentColor="#4d4d4d"
+                          agentName="importé"
+                        />
+                      ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Section>
+
+          {/* Decisions de PROJET - distinctes des decisions d'approbation du
+              hub (Activite recente) : deux natures, jamais fondues. Le
+              fichier decisions.jsonl avait un ecrivain et zero lecteur
+              jusqu'au 22/07 : consigner ecrivait dans le vide. */}
+          <Section title="Décisions de projet" count={(digest.decisions ?? []).length}>
+            <div className="flex flex-col gap-3">
+              <DecisionForm slug={slug} onDone={onRefresh} />
+              {(digest.decisions ?? []).length === 0 ? (
+                <p className="text-[12px] text-rk-faint">Aucune décision consignée.</p>
+              ) : (
+                <div className="flex flex-col">
+                  {[...(digest.decisions ?? [])].reverse().map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex items-baseline gap-3 border-t border-rk-line-faint py-2.5"
+                    >
+                      <span className="w-[130px] flex-none font-mono text-[10.5px] text-rk-ghost">
+                        {formatClock(d.at)}
+                      </span>
+                      <span className="flex-1 text-[13px] text-rk-mid">
+                        {d.title}
+                        {d.rationale && (
+                          <span className="text-rk-faint"> — {d.rationale}</span>
+                        )}
+                      </span>
+                      {d.provenance === "importee" && (
+                        <span className="flex-none rounded-[4px] border border-[#3a3a3a] px-1.5 py-[1px] text-[10.5px] text-rk-ghost">
+                          importée · avant Roster
+                        </span>
+                      )}
+                      <span className="flex-none text-[11.5px] text-rk-ghost">
+                        {d.by === "ui" ? "vous" : d.by}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Section>
 
           {/* Non classe : des ORDRES orphelins (ce que le moteur expose),
               visibles et jamais absorbes dans un projet par devinette. */}

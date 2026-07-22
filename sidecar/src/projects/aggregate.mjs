@@ -262,6 +262,11 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   });
 
   const assets = readJsonl(path.join(projectDir(workspaceDir, slug), "assets.jsonl"));
+  // Decisions de PROJET (decisions.jsonl) : a distinguer des decisions
+  // d'approbation du hub (approvals.recent) - deux natures, jamais fondues
+  // dans une meme liste a l'ecran. Ce fichier avait un ecrivain et zero
+  // lecteur : le verbe project.decision consignait dans le vide (22/07).
+  const decisions = readJsonl(path.join(projectDir(workspaceDir, slug), "decisions.jsonl"));
 
   return {
     slug,
@@ -276,11 +281,13 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     },
     repos,
     assets,
+    decisions,
     counts: {
       orders: mine.length,
       done: mine.filter((o) => o.status === "done").length,
       blockers: blockers.length,
       assets: assets.length,
+      decisions: decisions.length,
     },
   };
 }

@@ -18,6 +18,7 @@ interface SidebarProps {
   onSelect: (slug: string) => void;
   onSelectProject: (slug: string) => void;
   onNouvelAgent: () => void;
+  onNouveauProjet: () => void;
   onMobile: () => void;
   onCanaux: () => void;
   onRituels: () => void;
@@ -134,6 +135,7 @@ export function Sidebar({
   onSelect,
   onSelectProject,
   onNouvelAgent,
+  onNouveauProjet,
   onMobile,
   onCanaux,
   onRituels,
@@ -174,9 +176,11 @@ export function Sidebar({
         })}
       </div>
 
-      {/* PROJETS */}
-      {projects.length > 0 && (
-        <div className="flex flex-col gap-0.5 px-2.5 pt-6">
+      {/* PROJETS - le bloc est TOUJOURS present : la porte de creation d'un
+          projet ne peut pas dependre de l'existence d'un projet (c'etait le
+          motif de l'ecran 2d inatteignable ; project.create sans geste est
+          au registre depuis le 21/07). */}
+      <div className="flex flex-col gap-0.5 px-2.5 pt-6">
           <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">PROJETS</div>
           {projects.map((p) => {
             const active = p.slug === selectedProject;
@@ -216,8 +220,17 @@ export function Sidebar({
               </button>
             );
           })}
-        </div>
-      )}
+          <button
+            type="button"
+            onClick={onNouveauProjet}
+            className={[
+              "flex w-full items-center gap-2.5 rounded-lg px-2 py-[7px] text-left text-[12.5px] transition-colors duration-150 hover:bg-white/[0.03]",
+              projects.length === 0 ? "text-rk-faint hover:text-rk-dim" : "text-rk-ghost hover:text-rk-dim",
+            ].join(" ")}
+          >
+            + Nouveau projet
+          </button>
+      </div>
 
       {/* Lueur d'agent en bas, comme le design (radial teinte agent). */}
       <div className="flex-1" />

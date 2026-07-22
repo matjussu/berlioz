@@ -67,6 +67,8 @@ export const SABOTAGES = {
     "channel.start n'arme pas la boucle d'ecoute : le canal est demarre mais sourd (defaut du 22/07)",
   "rituel-actif-par-omission":
     "un rituel programme est cree ACTIF sans demande explicite : l'automatisme s'obtient par omission",
+  "import-etiquette-perdue":
+    "l'etiquette de provenance importee est jetee a l'ecriture : l'avant-Roster se fond dans le natif en silence",
 };
 
 /**

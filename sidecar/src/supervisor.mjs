@@ -24,7 +24,7 @@ import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
 import { buildDigest, unclassified } from "./projects/aggregate.mjs";
-import { attachAsset, listAssets } from "./projects/assets.mjs";
+import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
 import { ouvrirAppairage, etatAppairage } from "./mobile/pairing.mjs";
@@ -1435,7 +1435,7 @@ const METHODS = {
     return digest;
   },
   "project.unclassified": () => unclassified(WORKSPACE),
-  "project.asset.attach": ({ slug, source, agent, order_id, kind, label }) => {
+  "project.asset.attach": ({ slug, source, agent, order_id, kind, label, provenance }) => {
     const proj = listProjects(WORKSPACE).find((p) => p.slug === slug);
     if (!proj) throw new Error(`projet inconnu: ${slug}`);
     const r = attachAsset(WORKSPACE, slug, {
@@ -1444,6 +1444,7 @@ const METHODS = {
       order_id,
       kind,
       label,
+      provenance,
       repos: proj.repos ?? [],
       emit: (evt, params) => write({ event: evt, params }),
     });
@@ -1455,13 +1456,18 @@ const METHODS = {
   // chemin exact : seul un asset reellement attache a CE projet est lisible.
   "project.asset.preview": ({ slug, path: assetPath }) =>
     previewAsset(WORKSPACE, slug, assetPath),
-  "project.decision": ({ slug, title, rationale, by }) => {
+  "project.decision": ({ slug, title, rationale, by, provenance }) => {
+    if (!title || !String(title).trim()) throw new Error("titre de decision requis");
     const entry = {
       id: `${Date.now()}`,
       title,
       rationale: rationale ?? null,
       by: by ?? "agent",
       at: new Date().toISOString(),
+      // provenance "importee" = section avant-Roster d'un projet adopte ;
+      // absente = decision native. Meme etiquette que les assets, meme
+      // levier de falsification.
+      ...provenanceEntry(provenance),
     };
     appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
     return entry;

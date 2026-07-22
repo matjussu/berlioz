@@ -12,6 +12,7 @@ import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
+import { ProjectSetup } from "./ProjectSetup";
 import { RitualsPanel } from "./RitualsPanel";
 import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
@@ -26,7 +27,7 @@ function channelForAgent(
 }
 
 export function RosterWindow() {
-  const { state, select, selectProject, send, start, decideApproval, refreshAgents } =
+  const { state, select, selectProject, send, start, decideApproval, refreshAgents, refreshProject } =
     useRoster();
   const [setup, setSetup] = useState(false);
   const [reglages, setReglages] = useState(false);
@@ -34,6 +35,7 @@ export function RosterWindow() {
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
   const [regles, setRegles] = useState(false);
+  const [nouveauProjet, setNouveauProjet] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -58,15 +60,19 @@ export function RosterWindow() {
         onSelect={select}
         onSelectProject={selectProject}
         onNouvelAgent={() => setSetup(true)}
+        onNouveauProjet={() => setNouveauProjet(true)}
         onMobile={() => setMobile(true)}
         onCanaux={() => setCanaux(true)}
         onRituels={() => setRituels(true)}
         onRegles={() => setRegles(true)}
       />
 
-      {state.phase === "ready" && state.order.length === 0 ? (
+      {state.phase === "ready" && state.order.length === 0 && !state.selectedProject ? (
         // Espace vide : premier lancement (2d). Etat REEL - agent.list a
-        // repondu et ne contient aucun agent.
+        // repondu et ne contient aucun agent. La selection d'un PROJET prime :
+        // sans cette condition, adopter un projet dans un espace sans agent
+        // menait a un tableau de bord inatteignable (trouve par le vecteur
+        // projets-ui P1 : l'ecran 2d recouvrait le dashboard selectionne).
         <FirstLaunch
           onCree={(slug) => {
             refreshAgents();
@@ -82,6 +88,7 @@ export function RosterWindow() {
           agents={state.agents}
           onDecide={decideApproval}
           onOpenAgent={select}
+          onRefresh={() => refreshProject(state.selectedProject!)}
         />
       ) : agent ? (
         <AgentPane
@@ -122,6 +129,16 @@ export function RosterWindow() {
         <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
       )}
       {rituels && <RitualsPanel projects={state.projects} onClose={() => setRituels(false)} />}
+      {nouveauProjet && (
+        <ProjectSetup
+          onClose={() => setNouveauProjet(false)}
+          onDone={(slug) => {
+            setNouveauProjet(false);
+            refreshAgents();
+            selectProject(slug);
+          }}
+        />
+      )}
       {canaux && (
         <ChannelsPanel
           canaux={Object.values(state.channels)}

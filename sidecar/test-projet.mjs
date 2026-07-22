@@ -370,12 +370,87 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(pGone.mode === "none" && pGone.missing === true, "D9: fichier disparu = introuvable, pas de vignette inventee");
 }
 
+// ---------- D11 provenance "importee" + decisions LISIBLES, survie au rejeu ----------
+// Lot adoption (22/07). Deux garanties :
+// (a) une decision de projet consignee est LISIBLE dans le digest -
+//     decisions.jsonl avait un ecrivain et zero lecteur (miroir de la
+//     boucle sourde : le geste aurait ete un vert sincere, invisible a
+//     jamais) ;
+// (b) l'etiquette de provenance "importee" (assets ET decisions) ne se perd
+//     pas en silence : posee au geste, presente dans le digest, et SURVIT
+//     au rejeu complet (redemarrage du superviseur + regeneration du
+//     digest, cache supprime). C'est la que les etiquettes meurent.
+// Falsification : sous import-etiquette-perdue, les controles de provenance
+// rougissent (l'etiquette est jetee a l'ecriture).
+{
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "importe-"));
+  const vieux = path.join(tmp, "maquette-2025.png");
+  fs.writeFileSync(vieux, "PNGDATA-AVANT-ROSTER");
+  const rImp = await s.rpc("project.asset.attach", {
+    slug: "roster",
+    source: vieux,
+    label: "maquette d'avant Roster",
+    provenance: "importee",
+  });
+  check(rImp.entry?.provenance === "importee", "D11: l'asset importe porte son etiquette a l'ecriture");
+
+  await s.rpc("project.decision", {
+    slug: "roster",
+    title: "choix du framework, decide avant Roster",
+    rationale: "historique",
+    by: "matteo",
+    provenance: "importee",
+  });
+  await s.rpc("project.decision", {
+    slug: "roster",
+    title: "decision native du jour",
+    by: "ui",
+  });
+
+  // provenance : ensemble FERME - une valeur inconnue est refusee, pas
+  // stockee morte
+  let refuse = false;
+  try {
+    await s.rpc("project.decision", { slug: "roster", title: "x", provenance: "ancienne" });
+  } catch {
+    refuse = true;
+  }
+  check(refuse, "D11: une provenance inconnue est REFUSEE a l'entree");
+
+  const d1 = await s.rpc("project.digest", { slug: "roster" });
+  check(Array.isArray(d1.decisions), "D11: le digest EXPOSE les decisions de projet");
+  const imp = (d1.decisions ?? []).find((x) => x.provenance === "importee");
+  const nat = (d1.decisions ?? []).find((x) => x.title === "decision native du jour");
+  check(Boolean(imp), "D11: la decision importee est lisible, etiquette portee");
+  check(Boolean(nat) && nat.provenance === undefined, "D11: la native n'a PAS d'etiquette (absent = natif)");
+  check(
+    (d1.assets ?? []).some((a) => a.provenance === "importee"),
+    "D11: l'asset importe est etiquete dans le digest"
+  );
+
+  // LE REJEU : redemarrage complet + cache digest supprime + regeneration.
+  await s.stop();
+  fs.rmSync(path.join(WS, "projects", "roster", "digest.json"), { force: true });
+  s = new Sup();
+  await s.start();
+  const d2 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    (d2.decisions ?? []).some((x) => x.provenance === "importee"),
+    "D11: l'etiquette de la decision SURVIT au redemarrage + regeneration"
+  );
+  check(
+    (d2.assets ?? []).some((a) => a.provenance === "importee"),
+    "D11: l'etiquette de l'asset SURVIT au redemarrage + regeneration"
+  );
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite + D11 = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

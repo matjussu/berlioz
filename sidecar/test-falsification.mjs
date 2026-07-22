@@ -141,6 +141,16 @@ const CASES = [
     breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
   },
   {
+    id: "ETIQUETTE-IMPORT",
+    guarantee: "l'etiquette de provenance importee ne se perd jamais en silence (assets et decisions, rejeu compris)",
+    // Lot adoption (22/07) : l'avant-Roster d'un projet adopte doit rester
+    // distinguable du natif, y compris apres redemarrage et regeneration du
+    // digest - c'est la que les etiquettes meurent.
+    script: "test-projet.mjs",
+    sabotage: "import-etiquette-perdue",
+    breaks: "l'etiquette est jetee a l'ecriture : l'avant-Roster se fond dans le natif",
+  },
+  {
     id: "RITUEL-ACTIF",
     guarantee: "un rituel programme reste INACTIF sans demande explicite (l'automatisme se demande)",
     // R7 verrouille la preference tracee depuis avril (manuel nominal, pas
