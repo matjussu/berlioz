@@ -85,6 +85,17 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "FLOTTE-CRASH",
+    guarantee: "aucun agent ne survit a la mort de son superviseur, crash compris",
+    // Le vecteur attend que l'agent soit AU REPOS avant de tuer. Sans cela il
+    // restait vert meme sabote : un enfant qui ecrit sur un tuyau mort prend
+    // un EPIPE et meurt tout seul, donc c'etait le decor du test qui
+    // nettoyait, pas le mecanisme. Les orphelins du 21/07 etaient inactifs.
+    script: "test-arret-flotte.mjs",
+    sabotage: "flotte-enfant-survit",
+    breaks: "l'enfant ignore la fermeture de son canal IPC et survit",
+  },
+  {
     id: "IMPORT-MARQUEUR",
     guarantee: "l'exemption d'ecriture exige le MARQUEUR de Roster, pas la parole de l'appelant",
     // Le vecteur tourne DANS le HOME : hors du HOME, la remontee des

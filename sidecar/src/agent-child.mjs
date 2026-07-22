@@ -348,6 +348,38 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   }
 }
 
+/**
+ * ARRET A LA MORT DU PARENT - structurel, pas discipline.
+ *
+ * Mesure du 22/07 : quatre enfants ont survecu ~11 h a l'arret de Roster,
+ * reparentes a init, chacun tirant sur le quota partage sans surveillance.
+ * Deuxieme occurrence en deux jours, donc comportement NOMINAL et non
+ * accident. Cote superviseur il manquait l'appel a stopAgent ; ici il
+ * manquait la seule chose qui couvre AUSSI le crash : quand le parent meurt,
+ * quelle qu'en soit la cause, le noyau ferme le canal IPC et cet evenement
+ * part. Rien a executer cote parent, donc rien qui puisse ne pas s'executer.
+ *
+ * On se renvoie SIGTERM plutot que d'appeler process.exit : c'est le chemin
+ * d'arret que le SDK arme lui-meme pour terminer le process `claude` qu'il
+ * a lance. Sortir sans le prendre laisserait un petit-fils orphelin, donc
+ * exactement la fuite qu'on repare, d'un cran plus bas.
+ */
+let arretEnCours = false;
+function arretPropre(raison) {
+  if (arretEnCours) return;
+  arretEnCours = true;
+  process.send?.({ type: "stderr", data: `arret de l'agent : ${raison}\n` });
+  process.kill(process.pid, "SIGTERM");
+  // Filet : si personne ne traite SIGTERM, on ne reste pas en vie a attendre.
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+process.on("disconnect", () => {
+  // sabotage : on ignore la disparition du parent. C'est le defaut du 21/07
+  // remis en place, et c'est ce qui rend la garantie falsifiable.
+  if (sabotaged("flotte-enfant-survit")) return;
+  arretPropre("le superviseur a disparu");
+});
+
 process.on("message", (msg) => {
   if (msg.type === "start") {
     mySlug = msg.slug ?? null;

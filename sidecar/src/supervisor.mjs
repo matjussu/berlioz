@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
@@ -37,6 +38,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH =
   process.env.ROSTER_CHILD_PATH || path.join(__dirname, "agent-child.mjs");
 const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+
+/**
+ * Marque de CETTE instance, posee dans l'environnement de chaque enfant.
+ * Sert a repondre avec certitude a "ce process est-il a nous ?" sans jamais
+ * interroger un nom de commande. Un test de falsification peut la lire dans
+ * /proc/<pid>/environ ; un futur ramassage d'orphelins s'appuiera dessus.
+ */
+const MARQUE = process.env.ROSTER_MARQUE_FORCEE || randomUUID();
 
 const write = makeWriter(process.stdout);
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
@@ -699,7 +708,20 @@ function startAgent(slug) {
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
 
-  const child = fork(CHILD_PATH, [], { stdio: ["ignore", "pipe", "pipe", "ipc"] });
+  // MARQUAGE EXPLICITE, pose au spawn. Un jour il faudra ramasser nos
+  // orphelins ; les reconnaitre a leur ligne de commande serait une
+  // ressemblance, et tuer le process de quelqu'un d'autre serait un incident
+  // bien pire que la fuite qu'on repare. La marque descend aussi aux
+  // petits-enfants, qui heritent de l'environnement : un seul critere suffit
+  // donc a compter les deux etages.
+  const child = fork(CHILD_PATH, [], {
+    stdio: ["ignore", "pipe", "pipe", "ipc"],
+    env: {
+      ...process.env,
+      ROSTER_MARQUE: MARQUE,
+      ROSTER_SUPERVISOR_PID: String(process.pid),
+    },
+  });
   const entry = {
     child,
     status: "starting",
@@ -912,6 +934,31 @@ function stopAgent(slug) {
     }, 5000).unref();
   }
   return agentStatus(slug);
+}
+
+/**
+ * ARRET DE LA FLOTTE. `stopAgent` savait deja arreter UN agent : ce chemin
+ * n'etait simplement jamais declenche a la sortie du superviseur, donc les
+ * enfants survivaient a chaque fermeture (mesure du 22/07 : quatre enfants,
+ * ~11 h, deuxieme occurrence en deux jours).
+ *
+ * Ce verbe couvre la sortie ORDONNEE. Il ne couvre pas le crash - rien
+ * execute ici ne peut s'executer apres un SIGKILL - et c'est pour cela que
+ * l'enfant tient l'autre bout : il s'arrete quand son canal IPC se ferme.
+ * Les deux ensemble, jamais l'un seul.
+ */
+function stopAllAgents() {
+  const vises = [...registry.entries()].filter(
+    ([, e]) => e.child && e.status !== "stopped"
+  );
+  for (const [slug] of vises) {
+    try {
+      stopAgent(slug);
+    } catch {
+      /* un agent deja mort ne doit pas empecher d'arreter les suivants */
+    }
+  }
+  return vises.map(([slug]) => slug);
 }
 
 function chatSend(slug, text) {
@@ -1526,6 +1573,37 @@ function acquireWorkspaceLock() {
   process.on("exit", release);
   return release;
 }
+
+/**
+ * SORTIE ORDONNEE. `process.on("exit")` seul ne suffisait pas : il ne part
+ * ni sur SIGTERM ni sur SIGINT, et c'est ce qui laissait un verrou perime
+ * derriere chaque fermeture (deux fois en deux jours, pid mort dans le
+ * fichier). On arrete la flotte AVANT de relacher, dans cet ordre : un
+ * verrou relache devant des enfants encore vivants inviterait un second
+ * superviseur a demarrer par-dessus eux.
+ */
+function sortieOrdonnee(signal) {
+  const arretes = sabotaged("flotte-sans-arret-ordonne") ? [] : stopAllAgents();
+  write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
+  // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
+  setTimeout(() => process.exit(0), 200);
+}
+for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
+  process.on(sig, () => sortieOrdonnee(sig));
+}
+// Une sortie par n'importe quelle autre voie ne doit pas non plus laisser la
+// flotte derriere elle. Synchrone : c'est tout ce qu'un handler exit permet.
+process.on("exit", () => {
+  for (const [, e] of registry) {
+    if (e.child && e.status !== "stopped") {
+      try {
+        e.child.kill("SIGTERM");
+      } catch {
+        /* deja mort */
+      }
+    }
+  }
+});
 
 ensureWorkspace();
 acquireWorkspaceLock();
