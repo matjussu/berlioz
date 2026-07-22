@@ -20,6 +20,7 @@ interface SidebarProps {
   onNouvelAgent: () => void;
   onMobile: () => void;
   onCanaux: () => void;
+  onRegles: () => void;
 }
 
 function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
@@ -134,6 +135,7 @@ export function Sidebar({
   onNouvelAgent,
   onMobile,
   onCanaux,
+  onRegles,
 }: SidebarProps) {
   return (
     <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
@@ -249,6 +251,16 @@ export function Sidebar({
         className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
       >
         Canaux
+      </button>
+      {/* Regles : le gouvernail de "toujours autoriser". Offrir la regle
+          durable sans pouvoir la retrouver ni la retirer serait distribuer
+          des permissions qu'on ne saurait plus reprendre. */}
+      <button
+        type="button"
+        onClick={onRegles}
+        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
+      >
+        Règles
       </button>
     </aside>
   );

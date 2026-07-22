@@ -52,7 +52,7 @@ export function ApprovalCard({
   approval: ApprovalEntry;
   color: string;
   channel: ChannelView | undefined;
-  onDecide: (id: string, decision: "approved" | "denied") => void;
+  onDecide: (id: string, decision: "approved" | "denied", scope?: "once" | "always") => void;
 }) {
   // Nature omise quand le moteur n'a pas su classer l'action ("other") :
   // ecrire "— action" ajouterait un mot vide, pas une information.
@@ -86,10 +86,22 @@ export function ApprovalCard({
       <div className="flex items-center gap-2.5">
         <button
           type="button"
-          onClick={() => onDecide(approval.approval_id, "approved")}
+          onClick={() => onDecide(approval.approval_id, "approved", "once")}
           className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all duration-150 hover:bg-rk-accent-hi active:scale-[0.98]"
         >
           Autoriser
+        </button>
+        {/* TOUJOURS AUTORISER - jamais le geste par defaut, et jamais offert
+            seul : la regle qu'il cree est visible et revocable des sa
+            naissance, dans le panneau Regles. Une permission durable qu'on ne
+            peut pas retrouver ni retirer est une permission qu'on a perdue. */}
+        <button
+          type="button"
+          onClick={() => onDecide(approval.approval_id, "approved", "always")}
+          title="Crée une règle durable, visible et révocable dans le panneau Règles"
+          className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] font-medium text-rk-mid transition-colors hover:border-[#444] hover:text-rk-bright"
+        >
+          Toujours autoriser
         </button>
         <button
           type="button"

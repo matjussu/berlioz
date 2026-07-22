@@ -12,6 +12,7 @@ import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
+import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
 import { ConnectingState } from "./states";
@@ -30,6 +31,7 @@ export function RosterWindow() {
   const [reglages, setReglages] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
+  const [regles, setRegles] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -56,6 +58,7 @@ export function RosterWindow() {
         onNouvelAgent={() => setSetup(true)}
         onMobile={() => setMobile(true)}
         onCanaux={() => setCanaux(true)}
+        onRegles={() => setRegles(true)}
       />
 
       {state.phase === "ready" && state.order.length === 0 ? (
@@ -112,6 +115,9 @@ export function RosterWindow() {
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
+      {regles && (
+        <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
+      )}
       {canaux && (
         <ChannelsPanel
           canaux={Object.values(state.channels)}

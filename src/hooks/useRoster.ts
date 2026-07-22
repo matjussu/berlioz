@@ -377,7 +377,11 @@ export interface RosterApi {
   selectProject: (slug: string) => void;
   refreshProject: (slug: string) => void;
   refreshAgents: () => void;
-  decideApproval: (approvalId: string, decision: "approved" | "denied") => void;
+  decideApproval: (
+    approvalId: string,
+    decision: "approved" | "denied",
+    scope?: "once" | "always"
+  ) => void;
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
   stop: (slug: string) => void;
@@ -447,13 +451,16 @@ export function useRoster(): RosterApi {
     },
     refreshProject: (slug) => void loadDigest(dispatch, slug),
     refreshAgents: () => void loadLists(dispatch),
-    decideApproval: (approvalId, decision) => {
+    decideApproval: (approvalId, decision, scope = "once") => {
       agentHost
         .request("approval.decide", {
           approval_id: approvalId,
           decision,
           by: "ui",
-          scope: "once",
+          // La portee vient du GESTE, elle n'est plus codee en dur. Tant
+          // qu'elle l'etait, "toujours autoriser" ne pouvait pas exister -
+          // et approval.rules / approval.revoke n'avaient aucun appelant.
+          scope,
         })
         .then(() => {
           const p = currentProject.current;

@@ -53,6 +53,8 @@ export const SABOTAGES = {
   "mobile-autostart-always": "la vue mobile redemarre meme quand l'interrupteur est eteint",
   "import-exempt-sans-marqueur":
     "la zone d'ecriture est exemptee de l'heuristique sur simple declaration, sans marqueur Roster",
+  "regle-revocation-de-facade":
+    "la revocation se declare faite mais la regle continue d'auto-approuver",
   "flotte-enfant-survit":
     "l'enfant ignore la fermeture de son canal IPC : il survit a la mort du superviseur",
   "flotte-sans-arret-ordonne":
