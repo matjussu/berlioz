@@ -223,7 +223,15 @@ export function creerServeurMobile(deps) {
       return json(res, 404, { erreur: "route inconnue", routes: ROUTES_LECTURE });
     }
 
-    if (url.pathname === "/api/projets") return json(res, 200, listerProjets());
+    if (url.pathname === "/api/projets")
+      // Minimisation : la liste ne sert qu'a NOMMER et OUVRIR. Les chemins
+      // de depots locaux (repos) et le reste du project.json n'ont rien a
+      // faire sur un telephone, meme appaire.
+      return json(
+        res,
+        200,
+        (listerProjets() ?? []).map((p) => ({ slug: p.slug, name: p.name }))
+      );
     if (url.pathname === "/api/projet") {
       const slug = url.searchParams.get("slug");
       if (!slug) return json(res, 400, { erreur: "slug requis" });

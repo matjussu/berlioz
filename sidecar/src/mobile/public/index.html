@@ -23,6 +23,16 @@
 
 const racine = document.getElementById("racine");
 const jeton = localStorage.getItem("roster_jeton");
+// Navigation : slug du projet OUVERT par l'utilisateur, null = liste. Etat
+// de session de page ; il ne survit jamais a son referent (projet disparu
+// de la liste fraiche -> retour a la liste).
+let projetOuvert = null;
+// Garde de concurrence de rafraichir : trois declencheurs (interval 15 s,
+// clic liste, clic retour) et des await au milieu. La garde est armee AVANT
+// le premier await : un rendu dont la generation est perimee n'ecrit JAMAIS
+// l'ecran - sinon un tick lent repeindrait un projet par-dessus le retour
+// que l'utilisateur vient de faire.
+let generation = 0;
 const SEMAINE = 7 * 24 * 3600_000;
 
 const esc = (s) =>
@@ -176,7 +186,7 @@ async function vignette(slug, asset) {
 }
 
 /* ---------- vue nominale : planche 4b ---------- */
-async function ecranProjet(projet, d, couleurs, noms) {
+async function ecranProjet(projet, d, couleurs, noms, perime) {
   // Le moteur identifie un agent par son slug ; l'humain le connait par son
   // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
   const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
@@ -204,10 +214,13 @@ async function ecranProjet(projet, d, couleurs, noms) {
   const decisions = d.approvals?.recent ?? [];
 
   const vignettes = await Promise.all(assets.map((a) => vignette(projet.slug, a)));
+  // Dernier point d'ecriture apres un await : meme regle de peremption.
+  if (perime?.()) return;
 
   racine.innerHTML = `
     <style>${paletteAgents}</style>
     <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
         <span class="entete__source">Roster · sur cette machine</span>
@@ -298,6 +311,49 @@ async function ecranProjet(projet, d, couleurs, noms) {
         </div>
       </section>` : ""}
     </main>`;
+  // Le retour est un GESTE, pas une consigne : on le branche dans la foulee
+  // du rendu, comme la saisie d'appairage.
+  document.getElementById("retour")?.addEventListener("click", () => {
+    projetOuvert = null;
+    rafraichir();
+  });
+}
+
+/**
+ * Liste des projets - l'ecran qui manquait. La coquille faisait projets[0] :
+ * toujours le premier, aucune liste, aucun retour. Avec un seul projet le
+ * comportement paraissait naturel ; avec deux, le second etait purement
+ * inatteignable du telephone (registre du 21/07 : le cas unique masque le
+ * manque). PAS de cas particulier a un projet : toujours la liste - un
+ * raccourci "ouvrir direct si unique" recreerait le cas unique dans le
+ * comportement.
+ */
+function ecranListeProjets(projets) {
+  racine.innerHTML = `
+    <header class="entete">
+      <div class="entete__titre">
+        <span class="entete__projet">Projets</span>
+        <span class="entete__source">Roster · sur cette machine</span>
+      </div>
+      <span class="pastille-lecture">Lecture seule</span>
+    </header>
+    <main>
+      <section>
+        <div class="liste-projets">
+          ${projets.map((p) => `
+            <button type="button" class="liste-projets__item" data-slug="${esc(p.slug)}">
+              <span class="liste-projets__nom">${esc(p.name ?? p.slug)}</span>
+              <span class="chevron">›</span>
+            </button>`).join("")}
+        </div>
+      </section>
+    </main>`;
+  for (const b of racine.querySelectorAll(".liste-projets__item")) {
+    b.addEventListener("click", () => {
+      projetOuvert = b.dataset.slug;
+      rafraichir();
+    });
+  }
 }
 
 /**
@@ -362,6 +418,10 @@ async function demanderSentinelle() {
 }
 
 async function rafraichir() {
+  // Garde armee AVANT le premier await : seul le rendu de la DERNIERE
+  // generation a le droit d'ecrire l'ecran.
+  const g = ++generation;
+  const perime = () => g !== generation;
   // /api/etat est le seul point lisible sans appairage : il distingue
   // "poste eteint" de "pas encore appaire".
   // Si cet appel echoue, le serveur mobile ne repond plus. On ne peut donc
@@ -369,6 +429,7 @@ async function rafraichir() {
   // est celui qui vient de se taire. On va demander a quelqu'un d'autre :
   // la sentinelle, qui vit hors de Roster, sur le meme poste.
   const etat = await api("/api/etat").catch(() => demanderSentinelle());
+  if (perime()) return;
   // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
   // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
   // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.
@@ -394,18 +455,29 @@ async function rafraichir() {
   }
 
   const projets = await api("/api/projets");
+  if (perime()) return;
   if (!Array.isArray(projets) || projets.length === 0) {
+    projetOuvert = null;
     racine.innerHTML = `<div class="etat-plein"><div class="etat-plein__titre">Aucun projet</div></div>`;
     return;
   }
-  const projet = projets[0];
+  // Le projet OUVERT est retrouve dans la liste FRAICHE : un projet disparu
+  // ne reste pas ouvert par souvenir - l'etat ne survit pas a son referent,
+  // on retombe sur la liste.
+  const projet = projets.find((p) => p.slug === projetOuvert) ?? null;
+  if (!projet) {
+    projetOuvert = null;
+    ecranListeProjets(projets);
+    return;
+  }
   const [d, agents] = await Promise.all([
     api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`),
     api("/api/agents").catch(() => []),
   ]);
+  if (perime()) return;
   const couleurs = {}, noms = {};
   for (const a of Array.isArray(agents) ? agents : []) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
-  await ecranProjet(projet, d, couleurs, noms);
+  await ecranProjet(projet, d, couleurs, noms, perime);
 }
 
 rafraichir();

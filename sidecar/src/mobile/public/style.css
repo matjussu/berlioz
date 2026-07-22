@@ -209,3 +209,26 @@ main { padding: 18px var(--espace) 28px; display: flex; flex-direction: column; 
 .appairage__erreur:not(:empty) {
   margin-top: 12px; font-size: 13px; color: var(--accent);
 }
+
+/* Liste des projets (nav multi-projets, 22/07). Meme grammaire que les
+   lignes d'attente : rangee pleine largeur, chevron a droite. */
+.liste-projets {
+  border: 1px solid #232323; border-radius: 12px; overflow: hidden;
+  background: #121212;
+}
+.liste-projets__item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 15px 14px; border: 0; border-bottom: 1px solid #1e1e1e;
+  background: transparent; color: var(--texte); text-align: left; font: inherit;
+  cursor: pointer;
+}
+.liste-projets__item:last-child { border-bottom: 0; }
+.liste-projets__item:active { background: #1a1a1a; }
+.liste-projets__nom { font-size: 15px; font-weight: 600; color: var(--clair); }
+
+.entete__retour {
+  flex: none; width: 34px; height: 34px; border-radius: 10px;
+  border: 1px solid #2e2e2e; background: transparent; color: var(--texte);
+  font-size: 20px; line-height: 1; cursor: pointer;
+}
+.entete__retour:active { background: #1a1a1a; }

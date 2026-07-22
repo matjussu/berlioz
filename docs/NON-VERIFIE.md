@@ -861,6 +861,22 @@ attend le deuxieme.
 pourquoi le sien "n'apparait pas" alors qu'il est simplement en deuxieme
 position. Petit lot : liste de projets + navigation retour.
 
+**FERMEE le 22/07 (ordre 1425), sur mesure a DEUX projets.** Ecran liste
+(toujours la liste, meme a un seul projet - un raccourci "ouvrir direct si
+unique" recreerait le cas unique dans le comportement), ouverture de chacun,
+retour, et l'etat ouvert ne survit pas a son referent (projet supprime du
+disque -> retour a la liste au rafraichissement, mesure M4). Garde 401
+avant appairage re-mesuree, lecture seule intacte. Vecteur
+verify/mobile-projets-ui.verif.mjs : vrai serveur mobile cable comme en
+prod, vrai appairage moteur, DEUX projets par construction.
+
+**Falsification par REJEU sur le code fautif** (pas de levier : la coquille
+est une page statique servie, ROSTER_SABOTAGE n'y penetre pas, et le rejeu
+sur le vrai defaut est plus fort qu'un sabotage synthetique) : sur la
+coquille projets[0] remise en place, M1 rougit de facon attribuable. Le
+rendu telephone REEL reste a re-exercer a la recette du soir (protocole
+telephone).
+
 ---
 
 ## AUDIT DES VERBES (22/07) : 24 methodes sur 48 n'ont aucun appelant
