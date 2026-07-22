@@ -372,9 +372,30 @@ async function sonder(jeton) {
     corps.refuses?.every((x) => Boolean(x.raison?.trim())),
     "C5: chaque refus porte une RAISON - on distingue refuse de ignore"
   );
+  // TOUT OU RIEN, et la dependance n'est meme pas appelee.
+  //
+  // La route filtre ELLE-MEME depuis le 22/07 : un bout-en-bout a montre que
+  // la propriete "cette route n'ecrit que du confort" reposait entierement sur
+  // le cablage - une doublure permissive suffisait a ecrire `allowed_tools`
+  // par une route nommee "confort". Une route dont la garantie est portee par
+  // son appelant ne garantit rien.
+  //
+  // Consequence : une charge mixte est refusee EN ENTIER. Ecrire la moitie
+  // d'une demande en taisant le reste est precisement ce qu'on reproche au
+  // silence sur champ inconnu.
   check(
-    dernierConfort?.retenus?.model === "opus" && !("allowed_tools" in dernierConfort.retenus),
-    "C5: le droit n'est PAS ecrit, meme glisse dans la meme charge que du confort"
+    dernierConfort === null,
+    "C5: sur charge mixte, la dependance n'est meme pas appelee (refus tout ou rien)"
+  );
+  const propre = await fetch(`${base}/api/agent/confort`, {
+    method: "POST",
+    headers: { "x-roster-appareil": acteur },
+    body: JSON.stringify({ agent: "a", model: "opus" }),
+  });
+  check(propre.status === 200, "C5: une charge de confort pur est acceptee");
+  check(
+    dernierConfort?.retenus?.model === "opus" && !("allowed_tools" in (dernierConfort?.retenus ?? {})),
+    "C5: seul le confort atteint l'ecriture"
   );
 }
 

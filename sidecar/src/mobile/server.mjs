@@ -35,6 +35,7 @@ import {
   appairer,
 } from "./pairing.mjs";
 import { classer, verifierCloture } from "./expose.mjs";
+import { trierChamps } from "../champs-agent.mjs";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
@@ -218,7 +219,19 @@ export function creerServeurMobile(deps) {
         blockers: listerProjets().flatMap((p) => digest(p.slug).blockers ?? []),
       }),
 
-    agents: ({ res }) => json(res, 200, etatAgents()),
+    // `peut_agir` est calcule ICI, a partir de l'appareil que le transport a
+    // reconnu - l'ecran ne le declare pas, il l'apprend.
+    //
+    // C'est un INDICE D'AFFICHAGE, pas une autorisation : la fenetre peut
+    // expirer entre ce rendu et le clic, auquel cas le geste se fait refuser
+    // par la garde (403) et l'ecran le montre. L'autorite reste le serveur a
+    // chaque appel. Un ecran qui deciderait sur la foi de ce booleen
+    // porterait un etat qui survit a l'evenement qu'il decrit.
+    agents: ({ res, jeton }) =>
+      json(res, 200, {
+        agents: etatAgents(),
+        peut_agir: Boolean(appareilPeutAgir(workspaceDir, jeton)),
+      }),
 
     asset: ({ res, url }) => {
       const slug = url.searchParams.get("slug");
@@ -262,8 +275,25 @@ export function creerServeurMobile(deps) {
       if (manque) return json(res, manque.code, manque.corps);
       const { agent, ...champs } = await lireCorps(req);
       if (!agent) return json(res, 400, { erreur: "agent requis" });
+
+      // LA ROUTE FILTRE ELLE-MEME, avant de deleguer.
+      //
+      // Defaut trouve en bout-en-bout le 22/07 : ce handler passait la charge
+      // telle quelle et se contentait de relayer les refus rendus par la
+      // dependance. La propriete "cette route n'ecrit que du confort" reposait
+      // donc entierement sur le CABLAGE - vraie avec le vrai `majAgent`, et
+      // fausse avec n'importe quelle autre fonction branchee la. Une doublure
+      // permissive a suffi a ecrire `allowed_tools` par une route nommee
+      // "confort".
+      //
+      // Une route dont la garantie est portee par son appelant ne garantit
+      // rien : c'est l'appelant qui garantit. Le nom de la route doit valoir
+      // par lui-meme, sinon le test ne mesure que la fidelite de sa doublure.
+      const tri = trierChamps(champs, "confort");
+      if (tri.refuses.length)
+        return json(res, 400, { agent, retenus: {}, refuses: tri.refuses });
       try {
-        const r = await reglerConfortAgent(agent, champs, { origine });
+        const r = await reglerConfortAgent(agent, tri.retenus, { origine });
         // REFUS MOTIVE, JAMAIS SILENCIEUX. Si des champs ont ete ecartes, la
         // reponse le DIT et porte un code d'echec : sans ça on ne distingue
         // pas "refuse" de "ignore", et l'appelant croit avoir regle quelque
@@ -377,7 +407,7 @@ export function creerServeurMobile(deps) {
     const origine = appareil ? `mobile:${appareil.id}` : "mobile:anonyme";
 
     try {
-      return await handler({ req, res, url, appareil, origine });
+      return await handler({ req, res, url, appareil, origine, jeton });
     } catch (e) {
       return json(res, 500, { erreur: String(e?.message || e) });
     }

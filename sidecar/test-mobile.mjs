@@ -228,19 +228,57 @@ const check = (ok, label) => {
   // On ne relache donc PAS le test en supprimant la regle : on exige que
   // CHAQUE requete d'ecriture vise cette route precise. Une seconde ecriture,
   // vers n'importe quoi d'autre, ferait rougir ce vecteur.
+  // MOB7-COHERENCE (reformule le 22/07 avec la livraison des quatre gestes).
+  //
+  // CE VECTEUR NE PROTEGE CONTRE RIEN, et il faut le lire ainsi.
+  //
+  // Un appelant hostile n'utilise pas cette page : il parle au serveur
+  // directement. Une propriete portant sur les `fetch` du script client
+  // decrit ce que NOTRE code fait, pas ce que le serveur accepte. La surface
+  // d'ecriture est gardee cote serveur, par MOB-CLOTURE et MOB-AGIR, et par
+  // eux seuls.
+  //
+  // Le danger serait de le livrer sous un vocabulaire de securite, a cote de
+  // MOB-CLOTURE, dans la meme suite : il se lirait comme une seconde ligne de
+  // defense qu'il n'est pas, et quelqu'un conclurait dans six mois que la
+  // surface d'ecriture est verifiee des deux cotes - alors qu'un seul cote
+  // peut la verifier. Une garantie dupliquee cote ecran rend son levier
+  // aveugle.
+  //
+  // Ce qu'il attrape REELLEMENT, et qui vaut d'etre teste : une erreur de
+  // DEV. Un ecran qui appelle une route supprimee, renommee, ou jamais
+  // classee au manifeste. C'est le pendant client de "l'ecran manque, pas le
+  // tuyau" - a l'autre bout.
   {
-    const morceaux = script.split("fetch(").slice(1);
-    const ecritures = morceaux.filter((m) =>
-      /method\s*:\s*["'](POST|PUT|PATCH|DELETE)/i.test(m.slice(0, 400))
+    const { EXPOSE } = await import("./src/mobile/expose.mjs");
+    const classees = EXPOSE.map((e) => e.chemin);
+
+    // On ne compte plus les `fetch` d'ecriture : la coquille concentre
+    // desormais toute ecriture dans un emetteur unique, dont la CIBLE est un
+    // parametre. Un detecteur qui cherche un litteral a cote du mot-cle
+    // `method` ne voit alors plus rien - et il l'a prouve en declarant
+    // l'emetteur orphelin.
+    //
+    // On mesure donc ce qui est reellement verifiable statiquement, et qui
+    // couvre plus large : TOUT chemin /api/ que le script mentionne doit
+    // exister au manifeste, lectures comprises. Un gabarit
+    // (`/api/agent/${geste}`) est resolu par son prefixe.
+    const mentions = [...new Set([...script.matchAll(/["'`](\/api\/[^"'`$\s?]*)/g)].map((m) => m[1]))];
+    const orphelines = mentions.filter(
+      (c) => !classees.some((k) => k === c || k.startsWith(c))
     );
-    const horsAppairage = ecritures.filter((m) => !m.slice(0, 400).includes("/api/appairage"));
     check(
-      horsAppairage.length === 0,
-      `MOB7: aucune ecriture hors appairage (${ecritures.length} ecriture(s), ${horsAppairage.length} hors appairage)`
+      orphelines.length === 0,
+      `MOB7-COHERENCE: chaque chemin /api/ mentionne par la coquille existe au manifeste ` +
+        `(${mentions.length} mention(s), orpheline(s) : ${orphelines.join(", ") || "aucune"})`
     );
+    // Une preuve portant sur zero element ne prouve rien : si le detecteur ne
+    // voit plus aucune mention, c'est LUI qui a casse, pas le code qui s'est
+    // purifie. Le seuil est nomme plutot que "> 0" - la coquille lit au moins
+    // etat, projets, projet, agents, et ecrit vers appairage.
     check(
-      ecritures.length === 1,
-      `MOB7: l'appairage est la SEULE ecriture de la vue mobile (${ecritures.length})`
+      mentions.length >= 5,
+      `MOB7-COHERENCE: le detecteur voit encore les chemins de la coquille (${mentions.length}) - sinon il ne mesure plus rien`
     );
   }
   // Un controle qui parle de relance doit etre un LIEN (navigation vers la
