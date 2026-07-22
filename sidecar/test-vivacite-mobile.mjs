@@ -61,19 +61,23 @@ const check = (ok, label) => {
       throw new Error("injoignable");
     },
   });
-  check(muette.etat === "poste-eteint", "V3: sentinelle muette -> poste-eteint (inchange)");
-
-  const arrete = await etatSysteme({
-    sentinelleUrl: "http://x/api/etat",
-    fetchFn: async () => ({ ok: true, json: async () => ({ roster: "arrete" }) }),
-  });
-  check(arrete.etat === "roster-arrete", "V3: sentinelle repond, Roster non -> roster-arrete (inchange)");
-
-  const ok = await etatSysteme({
-    sentinelleUrl: "http://x/api/etat",
-    fetchFn: async () => ({ ok: true, json: async () => ({ roster: "en-marche" }) }),
-  });
-  check(ok.etat === "en-marche", "V3: sentinelle confirme -> en-marche (inchange)");
+  // V3 A CHANGE DE SENS le 22/07, et c'est le coeur du lot. Ce serveur ne
+  // relaie plus la sentinelle : s'il repond, Roster tourne, il ne peut donc
+  // rien dire d'autre. Le relais etait le defaut - il mourait avec le cas
+  // qu'il decrivait, et une fois la sentinelle branchee il annoncait meme un
+  // "Roster arrete" sur une page servie par un Roster vivant.
+  //
+  // Les trois etats degrades sont desormais diagnostiques par la coquille,
+  // en direct, et couverts par verify/sentinelle-6d.verif.mjs.
+  check(
+    muette.etat === "en-marche",
+    "V3: meme avec une sentinelle muette, repondre reste la mesure"
+  );
+  const avec = await etatSysteme({ sentinelleUrl: "http://x/api/vivant" });
+  check(
+    avec.etat === "en-marche" && avec.diagnostic_secours === "sentinelle configuree",
+    "V3: avec sentinelle, il annonce que la coquille saura trancher"
+  );
 }
 
 // V4 : LA REGLE DE LA COQUILLE, lue dans le fichier reellement servi. L'ecran

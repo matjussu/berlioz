@@ -12,14 +12,17 @@
 // l'environnement qui desactivait le chemin qui a masque le defaut, et la
 // meme erreur ne sera pas refaite ici.
 //
-// Il ne prouve PAS que 6d est repare : 6d demande une sentinelle, qui
-// n'existe pas encore sur le poste. Il prouve seulement que l'ecran a cesse
-// de MENTIR en attendant.
+// DEPUIS LE LOT 3, ce vecteur couvre le cas RESIDUEL : la sentinelle repond
+// et affirme que Roster tourne, alors que cette page ne le joint pas. On ne
+// peut alors rien conclure - ni "arrete" ni "poste eteint" - donc l'ecran
+// dit exactement ca et propose de reessayer. Les deux autres etats (6c et
+// 6d) sont devenus des MESURES et vivent dans verify/sentinelle-6d.verif.mjs.
 //
 // Usage : node verify/repli-injoignable.verif.mjs [--racine=<repo>]
 // L'option --racine sert au REJEU sur le commit fautif : on pointe le meme
 // scenario vers une version anterieure du code et on exige qu'il ROUGISSE.
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
@@ -42,6 +45,22 @@ const { creerServeurMobile } = await import(
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-repli-"));
 const port = await freePort(4471);
+// Sentinelle STUB, qui affirme que Roster tourne. C'est le seul cas ou
+// "injoignable" subsiste depuis le lot 3 : le poste dit que Roster est
+// debout, et pourtant cette page ne le joint pas. On ne peut alors rien
+// conclure d'autre que "reessayez" - et surtout pas "le poste est eteint".
+//
+// Elle tourne sur SON port : une vraie sentinelle est peut-etre installee
+// sur ce poste, et un vecteur qui l'interrogerait mesurerait autre chose.
+const portSent = await freePort(4771);
+const stub = http.createServer((req, res) => {
+  res.writeHead(200, {
+    "content-type": "application/json",
+    "access-control-allow-origin": "*",
+  });
+  res.end(JSON.stringify({ roster: "en-marche", depuis: null }));
+});
+await new Promise((r) => stub.listen(portSent, "127.0.0.1", r));
 let s;
 let srv;
 
@@ -62,7 +81,7 @@ try {
     listerProjets: () => [],
     digest: () => ({}),
     etatAgents: () => [],
-    sentinelleUrl: null, // configuration REELLE du dogfooding (mesure 22/07)
+    sentinelleUrl: `http://127.0.0.1:${portSent}/api/vivant`,
   });
   await new Promise((r) => srv.listen(port, "127.0.0.1", r));
   const base = `http://127.0.0.1:${port}`;
@@ -125,8 +144,12 @@ try {
     "S2: le titre n'affirme plus que les agents sont hors ligne (le mensonge du 22/07)"
   );
   check(
-    /Impossible de dire d’ici|impossible de dire d'ici/i.test(apres),
-    "S2: il dit explicitement qu'il ne peut pas trancher entre les deux cas"
+    /vient de redémarrer|Réessayez/i.test(apres),
+    "S2: il dit ce qu'il sait - le poste affirme Roster debout, la page ne le joint pas"
+  );
+  check(
+    !/le poste est éteint ou injoignable/i.test(apres),
+    "S2: et il n'affirme surtout pas que le poste est eteint"
   );
   check(
     (await s.page.locator("#reverifier").count()) === 1,
@@ -145,6 +168,7 @@ try {
 } finally {
   if (s) await s.close();
   if (srv) await new Promise((r) => srv.close(r));
+  await new Promise((r) => stub.close(r));
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

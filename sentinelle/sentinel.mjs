@@ -55,6 +55,10 @@ function lireConfig() {
     argv: Array.isArray(c.argv) && c.argv.length ? c.argv : defaut.argv,
     cwd: c.cwd ?? defaut.cwd,
     port: Number(c.port ?? defaut.port),
+    // Sans cette ligne, le drapeau lu dans le fichier n'atteignait jamais
+    // l'appelant : le mode observation aurait ete un reglage inerte, du
+    // cablage qui ne fait rien. On mesure son EFFET, pas sa presence.
+    observer_seulement: c.observer_seulement === true,
   };
 }
 
@@ -245,9 +249,25 @@ export function surveiller({
   maintenant = Date.now(),
   spawnFn = spawn,
   bootMs = bootTimeMs({ maintenant }),
+  observerSeulement = lireConfig().observer_seulement === true,
 } = {}) {
   const e = lireEtat();
   if (vivant(e.pid)) return { action: "rien", raison: "roster tourne" };
+
+  // MODE OBSERVATION. Installer la sentinelle ne doit pas, a soi seul,
+  // changer le comportement du poste : dans ce mode elle REPOND (c'est tout
+  // ce dont la vue mobile a besoin pour distinguer "poste eteint" de
+  // "Roster arrete") mais ne lance jamais rien d'elle-meme. La relance
+  // reste offerte, en un geste humain explicite depuis sa page.
+  //
+  // Mesure du 22/07 qui motive ce mode : installee en relance automatique,
+  // elle a tente trois fois de lancer `pnpm tauri dev` depuis une session
+  // systemd sans affichage, a echoue trois fois, puis a - correctement -
+  // abandonne. Une application de bureau ne se relance pas toute seule
+  // depuis un service d'arriere-plan.
+  if (observerSeulement) {
+    return { action: "rien", raison: "mode observation : aucune relance automatique" };
+  }
 
   const classement = classerArret({
     intentionPresente: arretVolontaireDemande({ maintenant }),
@@ -366,6 +386,41 @@ export function creerServeur() {
   const s = secret();
   return http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
+
+    /**
+     * VIVACITE, sans secret et en lecture seule.
+     *
+     * Pourquoi cette porte existe : la coquille mobile est servie par Roster.
+     * Quand Roster tombe, elle doit pouvoir demander a QUELQU'UN D'AUTRE si
+     * le poste repond encore - sinon elle ne peut que deviner, et le 22/07
+     * elle devinait faux ("le poste est eteint" alors qu'il repondait).
+     *
+     * Pourquoi c'est acceptable sans secret : la reponse ne dit rien de plus
+     * que ce que revele deja une tentative de connexion - Roster tourne, ou
+     * non. Aucune donnee de travail, aucun historique, aucun pid. Les
+     * ACTIONS (demarrer, arreter, redemarrer) restent derriere le secret,
+     * elles. Meme choix que `/api/etat` cote mobile, seul point lisible sans
+     * appairage, et pour la meme raison.
+     */
+    if (url.pathname === "/api/vivant") {
+      const e = etat();
+      res.writeHead(req.method === "OPTIONS" ? 204 : 200, {
+        "content-type": "application/json",
+        // La coquille est servie par une AUTRE origine (Roster, port 8792).
+        "access-control-allow-origin": "*",
+        "access-control-allow-methods": "GET, OPTIONS",
+      });
+      if (req.method === "OPTIONS") return res.end();
+      return res.end(
+        JSON.stringify({
+          roster: e.roster,
+          depuis: e.depuis,
+          dernier_arret: e.dernier_arret,
+          abandonne: e.abandonne,
+        })
+      );
+    }
+
     const fourni = url.searchParams.get("s") ?? req.headers["x-sentinelle"];
     if (fourni !== s) {
       res.writeHead(401, { "content-type": "text/plain" });

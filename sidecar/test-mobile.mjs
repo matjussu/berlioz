@@ -83,40 +83,38 @@ const check = (ok, label) => {
   check(!brut.includes(bon.jeton), "MOB2: le jeton n'est PAS stocke en clair (hash seul)");
 }
 
-// ---------- MOB3 : les TROIS etats, pas deux ----------
+// ---------- MOB3 : ce serveur ne peut dire qu'UNE chose ----------
 {
-  // poste eteint : la sentinelle ne repond pas
-  const eteint = await etatSysteme({
-    sentinelleUrl: "http://x/api/etat",
-    fetchFn: async () => {
-      throw new Error("injoignable");
-    },
-  });
-  check(eteint.etat === "poste-eteint", "MOB3: sentinelle muette -> poste eteint");
-  check(/hors ligne/i.test(eteint.message), "MOB3: le message le DIT explicitement");
-  check(eteint.peut_relancer === false, "MOB3: rien a proposer quand le poste est eteint");
-
-  // Roster arrete mais poste allume : un bouton relancer a du sens
-  const arrete = await etatSysteme({
-    sentinelleUrl: "http://x/api/etat",
-    fetchFn: async () => ({ ok: true, json: async () => ({ roster: "arrete", abandonne: false }) }),
-  });
-  check(arrete.etat === "roster-arrete", "MOB3: sentinelle repond, Roster non -> roster-arrete");
+  // CHANGEMENT DE RESPONSABILITE (22/07). Ce serveur interrogeait la
+  // sentinelle et relayait sa reponse. C'etait le defaut de fond de 6d : le
+  // diagnostic "Roster arrete" passait par un composant porte par Roster,
+  // mort dans le seul cas qu'il devait couvrir. En branchant enfin la
+  // sentinelle, ce relais s'est meme mis a annoncer "Roster est arrete" sur
+  // une page servie par un Roster vivant.
+  //
+  // Desormais : s'il repond, Roster tourne. Point. Les trois etats degrades
+  // sont diagnostiques par la COQUILLE, qui interroge la sentinelle en
+  // direct - et c'est verify/sentinelle-6d.verif.mjs qui les couvre, sur un
+  // vrai navigateur, avec une vraie sentinelle et un vrai Roster qu'on tue.
+  const sansSentinelle = await etatSysteme({ sentinelleUrl: null });
+  const avecSentinelle = await etatSysteme({ sentinelleUrl: "http://x/api/vivant" });
   check(
-    arrete.peut_relancer === true,
-    "MOB3: c'est le SEUL etat ou une action a distance a du sens"
+    sansSentinelle.etat === "en-marche" && avecSentinelle.etat === "en-marche",
+    "MOB3: repondre EST la mesure - ce serveur ne dit jamais que Roster est arrete"
   );
-
-  // tout tourne
-  const ok = await etatSysteme({
-    sentinelleUrl: "http://x/api/etat",
-    fetchFn: async () => ({
-      ok: true,
-      json: async () => ({ roster: "en-marche", depuis: "2026-07-20T10:00:00.000Z" }),
-    }),
-  });
-  check(ok.etat === "en-marche", "MOB3: tout tourne");
-  check(ok.peut_relancer === false, "MOB3: rien a relancer quand tout va bien");
+  check(
+    sansSentinelle.peut_relancer === false && avecSentinelle.peut_relancer === false,
+    "MOB3: il ne propose aucune action a distance, il n'en a aucune"
+  );
+  check(
+    sansSentinelle.diagnostic_secours === "indisponible",
+    "MOB3: sans sentinelle, il DIT que le diagnostic de secours manquera"
+  );
+  check(
+    avecSentinelle.diagnostic_secours === "sentinelle configuree",
+    "MOB3: avec sentinelle, il annonce que la coquille saura trancher"
+  );
+  const eteint = sansSentinelle, arrete = avecSentinelle, ok = avecSentinelle;
 
   // jamais d'ecran vide : les trois etats portent une information
   for (const e of [eteint, arrete, ok]) {
@@ -263,13 +261,35 @@ const check = (ok, label) => {
     "MOB7: la relance est un lien vers la sentinelle (navigation, pas action)"
   );
   // Et l'etat sert bien l'adresse de la sentinelle, sans son secret.
-  const et = await etatSysteme({
-    sentinelleUrl: "http://192.168.1.20:7777/api/etat?s=SECRET",
-    fetchFn: async () => ({ ok: true, json: async () => ({ roster: "arrete" }) }),
-  });
-  check(et.sentinelle_url === "http://192.168.1.20:7777", "MOB7: l'etat porte l'origine de la sentinelle");
+  // L'ORIGINE est desormais inscrite dans la COQUILLE au moment de la
+  // servir (meta roster-sentinelle), puisque c'est elle qui interroge. Le
+  // secret, lui, ne doit toujours JAMAIS en sortir.
+  // On SERT reellement la page et on lit ce qui part sur le reseau : lire la
+  // source du fichier ne prouverait rien de l'injection.
+  const htmlServi = await (async () => {
+    const srvT = creerServeurMobile({
+      workspaceDir: WS,
+      listerProjets: () => [],
+      digest: () => ({}),
+      etatAgents: () => [],
+      sentinelleUrl: "http://192.168.1.20:7777/api/vivant?s=SECRET",
+    });
+    await new Promise((r) => srvT.listen(0, "127.0.0.1", r));
+    const { port } = srvT.address();
+    const t = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.text());
+    await new Promise((r) => srvT.close(r));
+    return t;
+  })();
   check(
-    !JSON.stringify(et).includes("SECRET"),
+    htmlServi.includes(String.raw`<meta name="roster-sentinelle" content="http://192.168.1.20:7777">`),
+    "MOB7: la coquille porte l'ORIGINE de la sentinelle"
+  );
+  check(!htmlServi.includes("SECRET"), "MOB7: et jamais son secret");
+  const etatServi = await etatSysteme({
+    sentinelleUrl: "http://192.168.1.20:7777/api/vivant?s=SECRET",
+  });
+  check(
+    !JSON.stringify(etatServi).includes("SECRET"),
     "MOB7: le secret de la sentinelle n'est JAMAIS expose a la vue mobile"
   );
 }

@@ -76,7 +76,15 @@ function ecranEtat(etat) {
       </div>
       <div class="etat-plein__titre">${titre}</div>
       <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
-      ${etat.dernier_contact ? `<div class="etat-plein__detail">Dernier contact : ${esc(depuis(etat.dernier_contact))}</div>` : ""}
+      ${(() => {
+        // Une ligne "Dernier contact : —" a la forme d'une information et
+        // n'en porte aucune. Constate a la capture du vecteur 6d : la
+        // sentinelle n'avait pas de date d'arret a donner, et l'ecran
+        // affichait quand meme le champ, vide. On n'affiche que ce qu'on
+        // sait ; le reste, on se tait.
+        const c = etat.dernier_contact ? depuis(etat.dernier_contact) : null;
+        return c && c !== "—" ? `<div class="etat-plein__detail">Dernier contact : ${esc(c)}</div>` : "";
+      })()}
       ${etat.peut_relancer && etat.sentinelle_url
         // La vue mobile n'a AUCUN pouvoir d'action : ce controle NAVIGUE vers
         // la sentinelle, qui porte le vrai bouton de relance. C'est un lien,
@@ -292,19 +300,75 @@ async function ecranProjet(projet, d, couleurs, noms) {
     </main>`;
 }
 
+/**
+ * LA SENTINELLE EST INTERROGEE EN DIRECT, jamais via Roster.
+ *
+ * Le defaut mesure le 22/07 : le diagnostic "Roster arrete" passait par le
+ * serveur mobile, lui-meme porte par Roster. Le jour ou Roster tombe - le
+ * seul cas que ce diagnostic doit couvrir - le relais est mort avec lui. Le
+ * sauveur ne peut pas etre celui qui est tombe.
+ *
+ * On s'adresse donc directement a la sentinelle, sur le meme poste, port
+ * 8791. Trois issues, et chacune est une MESURE :
+ *   - elle repond "arrete"    -> Roster est tombe, le poste repond : 6d.
+ *   - elle repond "en-marche" -> Roster vient de repartir, on reessaie.
+ *   - elle ne repond pas      -> ni Roster ni la sentinelle : 6c, et cette
+ *                                fois c'est constate, plus devine.
+ */
+// L'origine est inscrite dans la page par le serveur quand il la sert. A
+// defaut, le port conventionnel de la sentinelle sur le meme poste.
+const ORIGINE_SENTINELLE =
+  document.querySelector('meta[name="roster-sentinelle"]')?.content ||
+  `${location.protocol}//${location.hostname}:8791`;
+const SENTINELLE = `${ORIGINE_SENTINELLE}/api/vivant`;
+
+async function demanderSentinelle() {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2500);
+    const r = await fetch(SENTINELLE, { signal: ctrl.signal, mode: "cors" });
+    clearTimeout(t);
+    if (!r.ok) throw new Error(String(r.status));
+    const s = await r.json();
+    if (s.roster === "en-marche") {
+      // Roster repond a la sentinelle mais pas a nous : il vient de
+      // redemarrer. On ne peut pas l'affirmer arrete.
+      return {
+        etat: "injoignable",
+        message:
+          "Roster vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
+      };
+    }
+    return {
+      etat: "roster-arrete",
+      message: "Roster est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
+      peut_relancer: true,
+      sentinelle_url: `${ORIGINE_SENTINELLE}/`,
+      abandonne: Boolean(s.abandonne),
+      dernier_contact: s.dernier_arret ?? null,
+    };
+  } catch {
+    // Personne ne repond sur ce poste : ni Roster, ni son sauveur. C'est le
+    // seul cas ou "le poste ne repond pas" est une mesure et non une
+    // supposition - et donc le seul ou on a le droit de l'ecrire.
+    return {
+      etat: "poste-eteint",
+      message:
+        "Ni Roster ni la sentinelle ne répondent : le poste est éteint ou injoignable. " +
+        "Rien ne peut être relancé à distance tant qu’il ne répond pas.",
+      peut_relancer: false,
+    };
+  }
+}
+
 async function rafraichir() {
   // /api/etat est le seul point lisible sans appairage : il distingue
   // "poste eteint" de "pas encore appaire".
-  // Si cet appel echoue, on sait UNE chose et une seule : le serveur mobile
-  // ne repond plus. On ne sait PAS si le poste est eteint ou si Roster seul
-  // s'est arrete - le composant qui repondait a cette question est
-  // precisement celui qui vient de se taire. On le dit tel quel.
-  const etat = await api("/api/etat").catch(() => ({
-    etat: "injoignable",
-    message:
-      "Cette page ne reçoit plus de réponse du poste. Impossible de dire d’ici " +
-      "si le poste est éteint ou si Roster seul s’est arrêté.",
-  }));
+  // Si cet appel echoue, le serveur mobile ne repond plus. On ne peut donc
+  // plus rien apprendre DE LUI - le composant qui repondait a la question
+  // est celui qui vient de se taire. On va demander a quelqu'un d'autre :
+  // la sentinelle, qui vit hors de Roster, sur le meme poste.
+  const etat = await api("/api/etat").catch(() => demanderSentinelle());
   // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
   // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
   // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.

@@ -212,14 +212,19 @@ const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8
     fichiers.some((f) => f.includes("systemd") || f.endsWith(".service")),
     "INSTALL: gabarit de service fourni"
   );
-  // AUCUNE installation n'a eu lieu sur cette machine
-  const unitesSysteme = [
-    path.join(os.homedir(), ".config", "systemd", "user", "roster-sentinelle.service"),
-    "/etc/systemd/system/roster-sentinelle.service",
-  ];
+  // Le 22/07, l'installation a ete FAITE : sans sentinelle vivante, la vue
+  // mobile ne peut pas distinguer "poste eteint" de "Roster arrete", et la
+  // ligne 6d du registre reste ouverte. Ce controle a donc change de sens -
+  // il exigeait l'absence, il exige desormais la reversibilite.
   check(
-    unitesSysteme.every((u) => !fs.existsSync(u)),
-    "INSTALL: AUCUN service installe sur cette machine (nos sessions y tournent)"
+    fichiers.includes("installer.sh") && fichiers.includes("desinstaller.sh"),
+    "INSTALL: installation ET desinstallation scriptees (rien qu'on ne sache defaire)"
+  );
+  // Une unite ne doit jamais etre posee ailleurs que chez l'utilisateur :
+  // aucun service SYSTEME, aucun droit root.
+  check(
+    !fs.existsSync("/etc/systemd/system/roster-sentinelle.service"),
+    "INSTALL: aucune unite installee au niveau SYSTEME (utilisateur uniquement)"
   );
 }
 

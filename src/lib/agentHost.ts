@@ -340,7 +340,13 @@ export class AgentHost {
   private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
     if (isTauri()) {
-      const cmd = Command.create("node", [__SIDECAR_PATH__]);
+      // L'URL de la sentinelle etait LUE par le superviseur et transmise par
+      // personne (mesure du 22/07) : `sentinelleUrl` valait donc toujours
+      // null en usage reel, et la capacite de diagnostic annoncee n'existait
+      // pas. On la transmet ici, a l'endroit meme ou le sidecar est lance.
+      const cmd = Command.create("node", [__SIDECAR_PATH__], {
+        env: { ROSTER_SENTINELLE_URL: "http://127.0.0.1:8791/api/vivant" },
+      });
       cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
       cmd.stderr.on("data", (chunk: string) =>
         console.warn("[agent-host stderr]", chunk)

@@ -47,7 +47,8 @@
     "verify:import:ui": "node verify/import-copie-ui.verif.mjs",
     "audit:verbes": "node scripts/audit-verbes.mjs",
     "test:flotte": "node sidecar/test-arret-flotte.mjs",
-    "test:verrou:noyau": "node sidecar/test-verrou-noyau.mjs"
+    "test:verrou:noyau": "node sidecar/test-verrou-noyau.mjs",
+    "verify:6d": "node verify/sentinelle-6d.verif.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

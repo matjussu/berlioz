@@ -81,65 +81,34 @@ function origineDe(u) {
   }
 }
 
-export async function etatSysteme({ sentinelleUrl, fetchFn = fetch, timeoutMs = 2500 }) {
-  if (!sentinelleUrl) {
-    // LA REPONSE EST LA MESURE. Si cette fonction s'execute, c'est que le
-    // serveur mobile tourne - donc que Roster tourne. Declarer ici "je ne
-    // sais pas si le poste repond" reviendrait a nier une preuve qu'on
-    // detient au moment meme ou on la produit.
-    //
-    // La sentinelle ne repond pas a cette question-la. Elle repond a l'autre :
-    // "le poste est-il allume alors que Roster ne repond PAS ?" - c'est-a-dire
-    // le cas ou ce code ne peut pas s'executer. C'est un secours pour le cas
-    // d'echec, jamais la source primaire de vivacite.
-    //
-    // Son absence se signale donc SEPAREMENT, comme une capacite de
-    // diagnostic manquante, et non comme une ignorance sur l'etat courant.
-    // (Defaut constate en recette du 21/07 : ce "inconnu" bloquait l'ecran
-    // d'appairage, et la page affirmait ignorer si le poste repondait alors
-    // qu'elle etait servie par lui.)
-    return {
-      etat: "en-marche",
-      depuis: null,
-      peut_relancer: false,
-      diagnostic_secours: "indisponible",
-      message_diagnostic:
-        "Aucune sentinelle configuree : si Roster s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Roster arrete.",
-    };
-  }
-  try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    const res = await fetchFn(sentinelleUrl, { signal: ctrl.signal });
-    clearTimeout(t);
-    if (!res.ok) throw new Error(`sentinelle ${res.status}`);
-    const s = await res.json();
-    if (s.roster === "en-marche") {
-      return { etat: "en-marche", depuis: s.depuis ?? null, peut_relancer: false };
-    }
-    return {
-      etat: "roster-arrete",
-      message: "Roster est arrete, mais le poste repond. La relance se fait depuis la sentinelle.",
-      peut_relancer: true,
-      // OU se trouve le vrai bouton de relance. La vue mobile n'a AUCUN
-      // pouvoir d'action en V1 : elle ne peut donc que RENVOYER vers la
-      // sentinelle, qui elle seule relance (et demandera son secret).
-      // On expose l'origine, jamais le secret.
-      sentinelle_url: origineDe(sentinelleUrl),
-      abandonne: Boolean(s.abandonne),
-      dernier_arret: s.dernier_arret ?? null,
-    };
-  } catch {
-    // La sentinelle ne repond pas : le poste est eteint ou injoignable.
-    // On le DIT - jamais un ecran vide ni un chargement infini.
-    return {
-      etat: "poste-eteint",
-      message:
-        "Agents hors ligne : le poste est eteint ou injoignable. " +
-        "Rien ne peut etre relance a distance tant qu'il ne repond pas.",
-      peut_relancer: false,
-    };
-  }
+export async function etatSysteme({ sentinelleUrl = null } = {}) {
+  // LA REPONSE EST LA MESURE, et c'est la SEULE chose que ce serveur peut
+  // honnetement dire de la vivacite de Roster. Si cette fonction s'execute,
+  // c'est que le serveur mobile tourne - donc que Roster tourne. Il n'y a
+  // pas de cas ou elle pourrait repondre "Roster est arrete" : ce jour-la,
+  // elle ne repond pas du tout.
+  //
+  // C'EST LA LECON DU 22/07, et elle a coute deux tentatives. Le code
+  // interrogeait ici la sentinelle et relayait sa reponse ; le diagnostic
+  // "Roster arrete" passait donc par un composant porte par Roster, mort
+  // dans le seul cas qu'il devait couvrir. Pire, en branchant enfin la
+  // sentinelle, ce relais s'est mis a afficher "Roster est arrete" sur une
+  // page servie par un Roster bien vivant - la sentinelle ignorant un
+  // Roster lance a la main. Le sauveur ne peut pas etre celui qui est
+  // tombe, et il ne doit pas non plus parler a sa place quand il est
+  // debout.
+  //
+  // Le diagnostic de secours vit donc cote COQUILLE, qui interroge la
+  // sentinelle en direct quand ce serveur se tait (voir index.html).
+  return {
+    etat: "en-marche",
+    depuis: null,
+    peut_relancer: false,
+    diagnostic_secours: sentinelleUrl ? "sentinelle configuree" : "indisponible",
+    message_diagnostic: sentinelleUrl
+      ? "La coquille interrogera la sentinelle en direct si ce serveur cesse de repondre."
+      : "Aucune sentinelle configuree : si Roster s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Roster arrete.",
+  };
 }
 
 /**
@@ -197,7 +166,34 @@ export function creerServeurMobile(deps) {
     if (COQUILLE[url.pathname]) {
       const nom = COQUILLE[url.pathname];
       try {
-        const contenu = fs.readFileSync(path.join(PUBLIC_DIR, nom));
+        let contenu = fs.readFileSync(path.join(PUBLIC_DIR, nom));
+        // OU JOINDRE LA SENTINELLE : inscrit dans la page AU MOMENT DE LA
+        // SERVIR. La coquille doit pouvoir l'interroger quand Roster est
+        // mort, donc elle ne peut pas demander l'adresse a ce moment-la -
+        // il faut qu'elle la porte deja. Un port en dur marcherait sur ce
+        // poste et rendrait le vecteur de test impossible a isoler ; on
+        // transmet donc l'origine reellement configuree.
+        if (nom.endsWith(".html") && origineDe(sentinelleUrl)) {
+          const ANCRE = "<title>Roster</title>";
+          const brut = String(contenu);
+          // Un remplacement qui ne trouve pas son ancre ne fait RIEN, en
+          // silence : la page partirait sans son adresse et retomberait sur
+          // le port conventionnel sans que personne le sache. Premier jet de
+          // ce code : l'ancre etait "</head>", que ce document n'a pas. On
+          // refuse desormais de servir une injection ratee sans le dire.
+          if (!brut.includes(ANCRE)) {
+            return json(res, 500, {
+              erreur: "coquille : ancre d'injection introuvable",
+              detail: `attendu ${ANCRE} dans ${nom}`,
+            });
+          }
+          contenu = Buffer.from(
+            brut.replace(
+              ANCRE,
+              `${ANCRE}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
+            )
+          );
+        }
         res.writeHead(200, { "content-type": TYPES[path.extname(nom)] });
         return res.end(contenu);
       } catch {
