@@ -40,13 +40,39 @@ export const JETONS = ["aucun", "lecture", "action"];
  * Un couple absent d'ici ne peut pas etre servi - pas parce qu'un garde le
  * refuse, mais parce qu'aucun chemin ne mene a un handler.
  */
+// REGLE POUR QUI AJOUTERA UNE ENTREE ICI.
+//
+// Une entree ne se justifie JAMAIS par comparaison a une autre entree. Chacune
+// repond pour elle-meme.
+//
+// Le 22/07, `/api/etat` a d'abord ete justifie par "de toute facon la coquille
+// divulgue davantage a la meme personne" - vrai, mesure, et sans valeur : la
+// coquille n'avait jamais ete jugee SUR CE POINT. Une justification par
+// non-aggravation aligne la classe entiere sur son membre le plus permissif,
+// une etape defendable a la fois, et chaque etape est vraie.
+//
+// La variante a refuser aussi : "qui peut lire ceci est deja sur le reseau et
+// pourrait scanner". Meme mouvement - faire porter la justification par
+// quelque chose qu'on n'a pas juge, la surface reseau au lieu d'une entree
+// voisine.
 const COQUILLE_POURQUOI =
-  "La page qui DEMANDE le code d'appairage doit s'afficher sur un telephone " +
-  "pas encore appaire : exiger un jeton ici rendrait l'appairage impossible. " +
-  "Elle ne porte aucune donnee de travail (vecteur MOB6). Elle divulgue en " +
-  "revanche l'ORIGINE de la sentinelle quand une est configuree (meta " +
-  "roster-sentinelle), jamais son secret - c'est la divulgation la plus large " +
-  "du systeme a un inconnu, et elle est mesuree, pas supposee.";
+  "NECESSAIRE a deux titres, chacun se suffisant a lui-meme. " +
+  "(1) La page qui DEMANDE le code d'appairage doit s'afficher sur un " +
+  "telephone pas encore appaire : exiger un jeton ici rendrait l'appairage " +
+  "impossible. Elle ne porte aucune donnee de travail (vecteur MOB6). " +
+  "(2) Elle doit PORTER l'origine de la sentinelle (meta roster-sentinelle), " +
+  "jamais son secret. Non pas incidemment : c'est l'adresse de son recours, et " +
+  "elle ne pourra pas la demander au moment ou elle en aura besoin. Quand " +
+  "Roster est mort, la page tourne depuis le cache et /api/etat est muet par " +
+  "construction - c'est Roster qui le sert. Mesure dans index.html : la " +
+  "bascule vers demanderSentinelle() s'execute AVANT la branche 'appareil non " +
+  "appaire', donc ce chemin est atteignable sans jeton, par conception. " +
+  "COUT EXCEDENTAIRE, accepte et non attenue : l'injection a lieu a CHAQUE " +
+  "service, donc aussi vers un inconnu qui ne s'appairera jamais et ne mettra " +
+  "rien en cache. La divulgation est plus large que le besoin. Aucune " +
+  "reduction trouvee - servir la meta aux seuls appareils appaires en " +
+  "priverait la copie en cache du telephone jamais appaire, c'est-a-dire " +
+  "exactement le cas qui en a besoin.";
 
 const EXPOSE_DECLARE = [
   // ---- coquille : la page elle-meme. Aucune donnee de travail.
@@ -88,13 +114,15 @@ const EXPOSE_DECLARE = [
       "'poste eteint' de 'pas encore appaire' - les deux se presentent comme " +
       "une page qui ne charge rien. " +
       "ACCEPTABLE parce que la reponse a ete MESUREE (22/07) et ne contient " +
-      "aucune donnee de travail : ni projet, ni ordre, ni agent. Elle porte " +
+      "aucune donnee de travail : ni projet, ni ordre, ni agent - verifie sur " +
+      "un serveur alimente en projets et en ordres, rien n'en sort. Elle porte " +
       "un etat constant ('en-marche' - repondre EST la mesure, vecteur MOB3) " +
       "et un booleen 'une sentinelle est-elle configuree'. " +
-      "Ce booleen n'ajoute RIEN : la coquille, joignable sans jeton par " +
-      "necessite, divulgue deja l'ORIGINE complete de la sentinelle a la meme " +
-      "personne. Mesure des deux reponses a l'appui - la justification n'est " +
-      "pas 'c'est le comportement actuel'.",
+      "La justification s'arrete la, et c'est delibere : un premier jet " +
+      "ajoutait 'de toute facon la coquille en divulgue davantage'. Vrai, et " +
+      "sans valeur - la coquille n'avait pas ete jugee sur ce point. Un " +
+      "raisonnement adosse a un element non juge est plus faible que le " +
+      "raisonnement seul.",
   },
 
   // ---- lectures gardees : rien ne sort sans appairage, meme sur le reseau
