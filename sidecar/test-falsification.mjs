@@ -130,6 +130,17 @@ const CASES = [
     breaks: "le garde rebloque Roster dans le dossier qu'il vient de creer (defaut du 21/07)",
   },
   {
+    id: "PONT-READY",
+    guarantee: "chaque client du pont de dev apprend que le superviseur est pret, pas seulement le premier",
+    // Defaut reel du 22/07 : une connexion ephemere consommait le backlog
+    // (dont supervisor.ready) et la page connectee ensuite restait en
+    // "Connexion au superviseur" pour toujours. Trouve par le vecteur
+    // regles-ui, qui butait sur une sidebar sans agents.
+    script: "test-pont-ready-rejoue.mjs",
+    sabotage: "pont-sans-rejeu-ready",
+    breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",

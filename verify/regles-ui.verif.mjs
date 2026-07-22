@@ -51,7 +51,17 @@ try {
 }
 const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
   stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
+  env: {
+    ...process.env,
+    ROSTER_WORKSPACE: WS,
+    // Enfant ESPION : repond "ready" sans ouvrir de session SDK, donc zero
+    // quota. La carte d'approbation ne se rend que pour un agent qui tourne
+    // (un agent arrete affiche StoppedState, sans geste de decision) : la
+    // condition de production est "demande pendant que l'agent tourne", et
+    // c'est elle qu'on reproduit - pas un vrai tour SDK, qui n'est pas ce
+    // que ce vecteur juge.
+    ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs"),
+  },
 });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
@@ -109,7 +119,11 @@ const DEMANDE = {
   risk: "low",
 };
 
-// Le decor est pose AVANT que la page ne prenne la place de client unique.
+// Le decor est pose AVANT que la page ne prenne la place de client unique :
+// l'agent DEMARRE (enfant espion), puis la demande en file. En production la
+// demande arrive pendant que l'agent tourne ; un agent arrete n'affiche
+// aucun geste de decision.
+await rpcEphemere("agent.start", { agent: AGENT });
 const seed = await rpcEphemere("approval.seed", DEMANDE);
 
 const srv = await startPreview({
@@ -128,7 +142,9 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.includes("Règles"), {
     timeout: 30_000,
   });
-  await s.page.click("button:has-text('Règles')");
+  // text-is, pas has-text : la ligne d'agent "Agent Règles" CONTIENT "Règles"
+  // et arrive avant dans le DOM - has-text cliquait l'agent, pas le panneau.
+  await s.page.click("button:text-is('Règles')");
   await s.page.waitForFunction(
     () => document.body.innerText.includes("Règles d’autorisation"),
     { timeout: 10_000 }
@@ -178,7 +194,7 @@ try {
   // ---------- G3 : elle est VISIBLE dans son gouvernail ----------
   // Falsification demandee : une regle accordee et invisible dans la liste
   // est un echec. On lit l'ecran, pas l'etat interne.
-  await s.page.click("button:has-text('Règles')");
+  await s.page.click("button:text-is('Règles')");
   await s.page.waitForFunction(
     () => document.body.innerText.includes("Règles d’autorisation"),
     { timeout: 10_000 }

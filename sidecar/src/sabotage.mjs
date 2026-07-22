@@ -61,6 +61,8 @@ export const SABOTAGES = {
     "le superviseur n'arrete pas sa flotte a la sortie ordonnee",
   "import-sans-exemption":
     "l'exemption de la zone d'ecriture est retiree : le garde rebloque Roster dans son propre dossier",
+  "pont-sans-rejeu-ready":
+    "le pont de dev ne rejoue pas supervisor.ready : tout client apres le premier reste aveugle",
 };
 
 /**

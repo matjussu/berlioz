@@ -926,7 +926,7 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
 - `channel.poll`, `approval.expire` : mecanique interne (boucle du
   connecteur, minuterie d'expiration).
 
-### Ambigus - a trancher par Matteo, je ne tranche pas (2)
+### Ambigus - TRANCHES et FERMES le 22/07 (ordre 0950)
 
 - `approval.rules`, `approval.revoke`. Verification faite avant de crier au
   trou de securite : l'interface n'envoie QUE `scope: "once"`
@@ -936,6 +936,55 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
   autoriser". La question a trancher est donc produit, pas technique : veut-on
   offrir la regle durable - et alors ces deux verbes sont requis en meme
   temps - ou l'assumer comme non offerte ?
+
+  **TRANCHE (ordre 0950 du 22/07)** : la regle durable est OFFERTE, et les
+  trois verbes sont cables ENSEMBLE, comme exige ci-dessus : "Toujours
+  autoriser" sur la demande, panneau Regles (liste, avec la mention qu'une
+  regle n'expire pas), "Revoquer".
+
+  **FERME SUR GESTE REEL, pas sur preuve moteur** : vecteur
+  `verify/regles-ui.verif.mjs`, tout au clic depuis l'ecran, etat lu sur le
+  DISQUE du moteur derriere chaque geste, et cessation d'EFFET prouvee par
+  rejeu (la meme action est redemandee apres revocation, pas auto-approuvee).
+  Falsifie sous `regle-revocation-de-facade` : les deux controles G4
+  rougissent (disque ET rejeu), le reste tient. L'audit des verbes re-mesure
+  donne 16 sans appelant (18 apres le lot canaux).
+
+  **Decor du vecteur, dit honnetement** : l'agent tourne via l'enfant espion
+  (`sidecar/test/spy-child.mjs`, aucun tour SDK, zero quota) et la demande
+  est semee par le verbe moteur `approval.seed`. Ce vecteur juge les gestes
+  de GOUVERNANCE de la regle ; l'arrivee d'une vraie demande depuis un vrai
+  tour SDK est couverte ailleurs (relais d'approbation verifie en reel le
+  21/07).
+
+---
+
+## Demande en attente sur agent ARRETE : aucun geste de decision a l'ecran
+
+**Constate le 22/07** en montant le decor du vecteur regles-ui : une demande
+en file pour un agent arrete affiche bien "Approbation requise" dans
+l'en-tete de sa fenetre, mais la carte de decision (Autoriser / Toujours
+autoriser / Refuser) ne se rend QUE dans la Conversation, qui ne se rend que
+pour un agent qui tourne (`AgentPane.tsx` : un agent arrete affiche
+StoppedState). La demande est donc visible mais INDECIDABLE depuis l'ecran,
+jusqu'a son expiration.
+
+**Pourquoi c'est un cas reel et pas un artefact de test** : la file
+d'approbations est PERSISTEE et restauree au demarrage (`hub.restore()`
+re-arme les demandes pending non expirees). Apres un redemarrage de Roster,
+les agents sont arretes et toute demande restauree est exactement dans cet
+etat. Un crash d'agent pendant une demande y mene aussi.
+
+**Question produit ouverte, non tranchee ici** : que VAUT une decision sur
+une demande dont l'agent est mort ? Le tour qui l'attendait n'existe plus ;
+"toujours autoriser" garderait un sens (la regle sert les tours suivants),
+"autoriser une fois" probablement aucun. Signale plutot qu'etendu en douce.
+
+**Pour trancher** : decision Matteo sur le geste offert dans cet etat, puis
+cabler la carte (ou un geste reduit "creer la regle / refuser") dans
+StoppedState, avec son vecteur.
+
+---
 
 **Ce que cet audit ne dit PAS** : qu'un verbe atteignable fonctionne. Il
 etablit qu'un appelant existe dans le code de l'interface, pas que le geste
