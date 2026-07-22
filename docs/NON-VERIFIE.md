@@ -1148,6 +1148,53 @@ session suffit.
 
 ---
 
+## Quatre sabotages declares n'exposent AUCUNE garantie
+
+**Affirme** : rien de faux. C'est un angle mort, pas une erreur.
+
+**Constate (runs de falsification du 22/07)** : la suite signale a chaque
+run que `ritual-meuble`, `ritual-advance-anyway`, `ritual-melange` et
+`flotte-sans-arret-ordonne` sont declares dans `SABOTAGES` sans qu'aucun
+cas ne s'y expose. Quatre leviers existent donc pour casser des proprietes
+qu'aucune garantie ne surveille.
+
+**Pourquoi ce n'est pas un detail** : le rapport annonce "40 garanties,
+toutes falsifiables". Vrai, et incomplet - il ne dit pas qu'il existe
+quatre facons declarees de casser quelque chose que personne ne regarde.
+Un lecteur presse en conclut que le perimetre sabotable est couvert.
+
+**Pour trancher** : pour chacun des quatre, soit ecrire le cas qui s'y
+expose (rituels et arret ordonne de la flotte ont tous deux des garanties
+plausibles), soit retirer le sabotage s'il ne protege plus rien. Le
+supprimer pour faire taire l'avertissement sans se poser la question
+serait le pire des trois.
+
+---
+
+## Acces distant : `acces-sans-jeton-distant` en contexte REELLEMENT distant
+
+**Affirme** : rien encore. Ligne ouverte AVANT construction, deliberement.
+
+**La garantie visee** (lot acces distant V1) : une requete arrivant par le
+tailnet SANS jeton recoit un 401. Tailscale transporte, Roster authentifie,
+aucune confiance accordee au reseau.
+
+**Ce qui ne comptera PAS comme mesure** : un tailnet exerce depuis la
+machine elle-meme. C'est du LAN deguise - le paquet ne quitte jamais
+l'hote, et la condition de production (un appareil hors du reseau local,
+en 5G) n'est pas reproduite. Un vert obtenu ainsi serait pire qu'aucun
+vert, parce qu'il fermerait la question.
+
+**Pour trancher** : le telephone de Matteo, donnees mobiles activees et
+wifi COUPE (verifie, pas suppose), requete sans jeton -> 401 constate.
+C'est une recette humaine, pas un headless ; elle se cale avec lui.
+
+**En attendant** : ne presenter l'acces distant comme "garde a distance"
+nulle part. Formulation a employer : "garde mesure en local, non mesure
+depuis un reseau tiers".
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
