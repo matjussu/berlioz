@@ -25,7 +25,7 @@ export function FirstLaunch({ onCree }: { onCree: (slug: string) => void }) {
           </div>
           <div className="mb-8 text-[14px] leading-[1.6] text-balance text-rk-dim">
             Un agent vit dans son propre dossier, avec sa personnalité, sa mémoire et ses outils.
-            Il peut être joint depuis Telegram ou Discord. Rien ne quitte cette machine.
+            Il peut être joint depuis Telegram. Rien ne quitte cette machine.
           </div>
           <button
             type="button"

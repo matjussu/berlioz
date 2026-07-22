@@ -11,6 +11,7 @@ import { AgentPane } from "./AgentPane";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
+import { ChannelsPanel } from "./ChannelsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
 import { ConnectingState } from "./states";
@@ -28,6 +29,7 @@ export function RosterWindow() {
   const [setup, setSetup] = useState(false);
   const [reglages, setReglages] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const [canaux, setCanaux] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
   // Pastille de blocages par projet : connue pour le projet ouvert (son digest
@@ -53,6 +55,7 @@ export function RosterWindow() {
         onSelectProject={selectProject}
         onNouvelAgent={() => setSetup(true)}
         onMobile={() => setMobile(true)}
+        onCanaux={() => setCanaux(true)}
       />
 
       {state.phase === "ready" && state.order.length === 0 ? (
@@ -109,6 +112,14 @@ export function RosterWindow() {
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
+      {canaux && (
+        <ChannelsPanel
+          canaux={Object.values(state.channels)}
+          agents={Object.values(state.agents)}
+          onClose={() => setCanaux(false)}
+          onChanged={refreshAgents}
+        />
+      )}
       {setup && (
         <div className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-8">
           <div className="rk-scale-in rounded-[14px] border border-rk-line-soft bg-rk-panel p-6 shadow-[0_24px_80px_rgba(0,0,0,.6)]">

@@ -19,6 +19,7 @@ interface SidebarProps {
   onSelectProject: (slug: string) => void;
   onNouvelAgent: () => void;
   onMobile: () => void;
+  onCanaux: () => void;
 }
 
 function channelDownFor(channels: Record<string, ChannelView>, slug: string): boolean {
@@ -132,6 +133,7 @@ export function Sidebar({
   onSelectProject,
   onNouvelAgent,
   onMobile,
+  onCanaux,
 }: SidebarProps) {
   return (
     <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
@@ -237,6 +239,16 @@ export function Sidebar({
         className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
       >
         Vue mobile
+      </button>
+      {/* Canaux : sans ce geste, l'ecran d'accueil promettait d'etre joignable
+          depuis Telegram et rien ne permettait de creer le canal. Le moteur
+          repondait ; personne ne pouvait le declencher (audit du 22/07). */}
+      <button
+        type="button"
+        onClick={onCanaux}
+        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
+      >
+        Canaux
       </button>
     </aside>
   );

@@ -855,7 +855,47 @@ L'inventaire n'est pas trompe.
 **Resultat : 24 atteignables, 24 sans appelant.** Le classement ci-dessous
 est un jugement, pas une sortie de script.
 
-### Bugs - une fonction attendue, inatteignable (13)
+### CANAUX : cables le 22/07, avec deux limites mesurees
+
+Les gestes existent desormais (panneau `ChannelsPanel`, entree "Canaux" dans
+la colonne laterale) : creer un canal Telegram, le demarrer, approuver une
+conversation en attente, ajouter un approbateur, arreter. Vecteur
+`verify/canaux-ui.verif.mjs` : le geste part de l'ECRAN, jamais du RPC, et la
+verification se fait sur le DISQUE cote moteur.
+
+**DISCORD : choix assume, HORS V1** (decision Matteo du 22/07,
+`08-Decisions/2026-07-22-roster-discord-hors-v1.md`). Le module
+`sidecar/src/discord/` reste dans le depot, teste a sec, mais il n'est
+importe nulle part dans le superviseur et `createConnector` fabrique un slug
+`tg:` en dur. L'ecran d'accueil ne cite donc plus que Telegram : il ne
+promet plus ce qui n'existe pas.
+
+**LIMITE 1, mesuree** : `pairing.list`, `pairing.approve`, `approver.add`,
+`approver.list` et `channel.stop` passent tous par `getConnector`, qui lit la
+table des connecteurs EN MEMOIRE. Tant qu'un canal n'est pas demarre, le
+moteur repond "connecteur inconnu". L'ecran le DIT ("Canal non demarre") et
+n'affiche aucune liste vide rassurante. Exercer ces quatre gestes de bout en
+bout demande un vrai jeton de bot et du reseau : **en attente de recette**.
+
+**LIMITE 2, verbe manquant** : il n'existe aucun `channel.list`. L'etat de
+l'interface ne connait que les canaux VIVANTS (nourri par les evenements
+`channel.*`). Un canal cree puis jamais demarre disparait donc de l'ecran au
+redemarrage suivant, alors qu'il existe sur le disque. Le panneau garde en
+memoire ce qu'il vient de creer et l'affiche "cree, non demarre" - il ne
+fabrique pas une liste qu'il n'a pas. A traiter avec un futur
+`channel.list`.
+
+**FUITE DE JETON TROUVEE ET CORRIGEE au passage** : sur un champ React
+controle, la valeur est ecrite comme ATTRIBUT dans le DOM. Le champ
+s'affichait vide, `inputValue` rendait bien la chaine vide, et le jeton du
+bot restait pourtant en clair dans le balisage - visible dans l'inspecteur ou
+dans tout ce qui serialise le DOM. Le champ est desormais NON CONTROLE : le
+jeton n'entre jamais dans l'etat React, il est lu au moment du geste et
+efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
+
+---
+
+### Bugs - une fonction attendue, inatteignable (13, dont 6 canaux fermes le 22/07)
 
 - `project.create` : deja au registre (voir sa ligne dediee).
 - `channel.create`, `channel.pairing.list`, `channel.pairing.approve`,
