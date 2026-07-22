@@ -57,10 +57,12 @@ function demarrer() {
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const fin = (p) => new Promise((r) => p.on("exit", (code) => r(code)));
 
+let a = null;
+let b = null;
 try {
   // --- A : le sidecar "orphelin". Il prend le verrou et reste vivant, comme
   //     celui qui survit au rechargement de page.
-  const a = demarrer();
+  a = demarrer();
   await attendre(1500);
   check(a.p.exitCode === null, "V1: le premier superviseur tourne et detient le verrou");
   check(
@@ -70,8 +72,14 @@ try {
 
   // --- B : le superviseur "d'apres rechargement". Il doit refuser, LE DIRE,
   //     et sortir avec un code distinct.
-  const b = demarrer();
-  const codeB = await fin(b.p);
+  //
+  // Attente BORNEE, et ce n'est pas un detail : sous sabotage
+  // (lock-no-single-instance) le verrou ne refuse rien et B ne sort JAMAIS.
+  // Mesure du 22/07 : 45 minutes de suspension reelle. Un verrou casse doit
+  // faire ROUGIR ce vecteur, pas le suspendre - on lit alors un timeout
+  // d'outil, pas un verdict.
+  b = demarrer();
+  const codeB = await Promise.race([fin(b.p), attendre(10_000).then(() => "timeout")]);
   const ligneBlocage = b.lignes.find((l) => l.includes("supervisor.locked"));
 
   check(codeB === 2, `V2: le second superviseur sort avec le code 2 (recu: ${codeB})`);
@@ -138,6 +146,12 @@ try {
     "V6: en s'arretant proprement, il RELACHE le verrou"
   );
 } finally {
+  // Les superviseurs que CE test a demarres, tues par leur HANDLE direct -
+  // jamais par un motif de nom. Sous sabotage, B ne sort pas tout seul ; et
+  // si un check a jete avant V6, A est encore vivant lui aussi.
+  for (const s of [a, b]) {
+    if (s && s.p.exitCode === null) s.p.kill("SIGKILL");
+  }
   try {
     fs.rmSync(WS, { recursive: true, force: true });
   } catch {

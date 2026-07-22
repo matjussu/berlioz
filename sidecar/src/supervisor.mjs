@@ -1107,6 +1107,45 @@ function createConnector({ name, agent, token, emojiVu }) {
   return { slug, agent, channel_id: tokenHash(token) };
 }
 
+/**
+ * Verite du DISQUE, en lecture seule : lister ne demarre rien, ne repare
+ * rien, ne supprime rien. Defaut au registre (audit du 22/07) : sans ce
+ * verbe, un canal cree puis jamais demarre disparaissait de l'ecran au
+ * redemarrage alors qu'il existait sur le disque.
+ *
+ * Une entree illisible est SIGNALEE (unreadable + erreur nommee), jamais
+ * jetee ni passee sous silence - meme famille que readAgentMetaTolerant.
+ * Ni le jeton ni son empreinte ne sortent d'ici.
+ */
+function listConnectors() {
+  const root = path.join(WORKSPACE, "connectors");
+  if (!fs.existsSync(root)) return [];
+  const out = [];
+  for (const entry of fs.readdirSync(root)) {
+    if (!entry.startsWith("tg-")) continue;
+    const slug = `tg:${entry.slice(3)}`;
+    try {
+      const dir = path.join(root, entry);
+      if (!fs.statSync(dir).isDirectory()) continue;
+      const cfg = JSON.parse(fs.readFileSync(path.join(dir, "connector.json"), "utf8"));
+      out.push({
+        slug: cfg.slug ?? slug,
+        agent: cfg.agent ?? null,
+        created: cfg.created ?? null,
+        started: connectors.has(cfg.slug ?? slug),
+      });
+    } catch (e) {
+      out.push({
+        slug,
+        unreadable: true,
+        error: String(e?.message || e),
+        started: connectors.has(slug),
+      });
+    }
+  }
+  return out;
+}
+
 function startConnector(name) {
   const dir = connectorDir(name);
   if (!fs.existsSync(dir)) throw new Error(`connecteur inconnu: ${name}`);
@@ -1165,6 +1204,20 @@ function startConnector(name) {
   // consommateur du bus : recoit les channel-out de son agent, redelivres
   // si le connecteur etait down (T3).
   bus.subscribe(cfg.slug);
+  // La boucle REELLE d'ecoute. "Demarre" veut dire "ecoute" : mesure du
+  // 22/07 (exercice reel), cette boucle existait, testee a sec, et n'etait
+  // appelee NULLE PART - un canal demarre a l'ecran etait sourd, tout vivait
+  // par le RPC channel.poll des harnais. ROSTER_CANAL_SANS_BOUCLE est
+  // l'interrupteur des harnais DETERMINISTES (qui pilotent channel.poll a la
+  // main) ; la boucle elle-meme est couverte par test-channel-ecoute.
+  if (!process.env.ROSTER_CANAL_SANS_BOUCLE && !sabotaged("canal-boucle-morte")) {
+    conn.start().catch((e) =>
+      write({
+        event: "channel.error",
+        params: { connector: cfg.slug, stage: "boucle", message: String(e?.message || e) },
+      })
+    );
+  }
   return {
     slug: cfg.slug,
     agent: cfg.agent,
@@ -1496,6 +1549,7 @@ const METHODS = {
   },
   "channel.create": ({ name, agent, token, emoji_vu }) =>
     createConnector({ name, agent, token, emojiVu: emoji_vu }),
+  "channel.list": () => listConnectors(),
   "channel.start": ({ connector }) => startConnector(stripSlug(connector)),
   "channel.stop": ({ connector }) => {
     const conn = getConnector(connector);

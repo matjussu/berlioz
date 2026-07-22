@@ -40,6 +40,9 @@ async function boot() {
       ROSTER_WORKSPACE: WS,
       ROSTER_TG_TRANSPORT: MOCK,   // API MOCKEE : aucun appel reseau
       ROSTER_TG_MOCK_STATE: STATE,
+      // Harnais deterministe : channel.poll pilote a la main, boucle reelle
+      // coupee (couverte par test-channel-ecoute).
+      ROSTER_CANAL_SANS_BOUCLE: "1",
     },
   });
   const send = makeWriter(proc.stdin);

@@ -48,6 +48,11 @@ export class TelegramConnector {
     this.consecutiveErrors = 0;
     this.restarts = 0;
     this.lastHeartbeat = null;
+    // Cadence plancher de la boucle quand un tour est instantane (voir
+    // start). Reglable pour les harnais ; 1 s par defaut.
+    this.intervalMs = Number(process.env.ROSTER_POLL_INTERVAL_MS ?? 1000);
+    // Coupe-circuit du long-poll en vol, arme par pollOnce, tire par stop().
+    this.pollAbort = null;
     // demandes poussees : short_id -> {approval_id, chat_id, message_id, entry}
     this.pushed = new Map();
     // confirmations high risk en cours : short_id -> {action, at}
@@ -692,7 +697,14 @@ export class TelegramConnector {
 
   async pollOnce() {
     try {
-      const updates = await this.api.getUpdates({ offset: this.offset });
+      // Abandonnable : stop() coupe le long-poll EN VOL. Sans cela, une
+      // relance immediate ferait un conflit 409 (deux getUpdates sur le meme
+      // jeton) pendant jusqu'a 25 s.
+      this.pollAbort = new AbortController();
+      const updates = await this.api.getUpdates({
+        offset: this.offset,
+        signal: this.pollAbort.signal,
+      });
       this.consecutiveErrors = 0;
       this.lastHeartbeat = new Date().toISOString();
       const n = this.handleUpdates(updates ?? []);
@@ -704,6 +716,9 @@ export class TelegramConnector {
       });
       return n;
     } catch (e) {
+      // Un abort declenche par stop() est un arret demande, pas une panne :
+      // ni compteur, ni evenement d'erreur.
+      if (e?.name === "AbortError") throw e;
       this.consecutiveErrors++;
       if (e.code === 409) {
         // 409 = un AUTRE process fait getUpdates sur ce token. Diagnostic
@@ -729,9 +744,12 @@ export class TelegramConnector {
   async start() {
     this.running = true;
     while (this.running) {
+      const t0 = Date.now();
       try {
         await this.pollOnce();
       } catch {
+        // Arret demande pendant le poll en vol : sortie propre, pas une panne.
+        if (!this.running) return;
         if (this.consecutiveErrors >= 3) {
           this.emit("channel.down", {
             connector: this.slug,
@@ -742,10 +760,20 @@ export class TelegramConnector {
         }
         await new Promise((r) => setTimeout(r, 1000 * this.consecutiveErrors));
       }
+      // Plancher de cadence : le vrai getUpdates tient la ligne 25 s, mais
+      // un transport instantane (mock, erreur immediate) ferait une boucle
+      // chaude. Un tour instantane attend le plancher avant le suivant.
+      if (this.running && Date.now() - t0 < 500) {
+        await new Promise((r) => setTimeout(r, this.intervalMs ?? 1000));
+      }
     }
   }
 
   stop() {
     this.running = false;
+    // Deux declencheurs de liberation : le drapeau ET la coupure du poll en
+    // vol. Sans l'abort, le long-poll (25 s) survivrait a l'arret et une
+    // relance immediate se heurterait a un conflit 409 sur le meme jeton.
+    this.pollAbort?.abort();
   }
 }

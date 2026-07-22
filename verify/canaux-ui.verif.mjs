@@ -51,19 +51,27 @@ try {
 } catch {
   /* port libre */
 }
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
+function spawnBridge() {
+  return spawn("node", ["sidecar/src/dev-bridge.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, ROSTER_WORKSPACE: WS },
   });
-});
+}
+
+function attendreDemarrage(b) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
+    b.stdout.on("data", (d) => {
+      if (String(d).includes("ws://")) {
+        clearTimeout(t);
+        resolve();
+      }
+    });
+  });
+}
+
+let bridge = spawnBridge();
+await attendreDemarrage(bridge);
 
 const srv = await startPreview({
   command: "./node_modules/.bin/vite --port {port} --strictPort",
@@ -177,6 +185,41 @@ try {
     s.consoleErrors.length === 0,
     `C6: 0 erreur console (${s.consoleErrors.join(" | ")})`
   );
+
+  // ---------- C7 : la liste SURVIT au redemarrage du moteur ----------
+  // LE defaut du registre : avant channel.list, un canal cree jamais demarre
+  // disparaissait de l'ecran au redemarrage alors qu'il existait sur le
+  // disque. On redemarre le MOTEUR pour de vrai, on recharge la page, et on
+  // exige que l'ecran remontre le canal - avec son etat redevenu honnete
+  // (le demarrage de C5 est mort avec l'ancien superviseur).
+  bridge.kill();
+  await new Promise((r) => bridge.on("exit", r));
+  bridge = spawnBridge();
+  await attendreDemarrage(bridge);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await s.page.waitForFunction(() => document.body.innerText.includes("Canaux"), {
+    timeout: 30_000,
+  });
+  await s.page.click("button:text-is('Canaux')");
+  await s.page.waitForFunction(
+    () => document.body.innerText.includes("Canaux existants"),
+    { timeout: 10_000 }
+  );
+  await settle(s.page, { extraMs: 400 });
+  const apresRedemarrage = await s.page.evaluate(() => document.body.innerText);
+  check(
+    apresRedemarrage.includes("tg:" + NOM_CANAL),
+    "C7: apres redemarrage du moteur, le canal du disque est TOUJOURS a l'ecran"
+  );
+  check(
+    /créé, non démarré/.test(apresRedemarrage),
+    "C7: et son etat est redevenu honnete (non demarre), pas un souvenir de session"
+  );
+  check(
+    !apresRedemarrage.includes("connecteur inconnu"),
+    "C7: aucune erreur brute sous l'explication - un canal non demarre n'a rien a lire"
+  );
+  await s.page.screenshot({ path: "verify/captures/canaux-apres-redemarrage.png" });
 } finally {
   await s.close();
   srv.stop();

@@ -870,20 +870,59 @@ importe nulle part dans le superviseur et `createConnector` fabrique un slug
 `tg:` en dur. L'ecran d'accueil ne cite donc plus que Telegram : il ne
 promet plus ce qui n'existe pas.
 
-**LIMITE 1, mesuree** : `pairing.list`, `pairing.approve`, `approver.add`,
-`approver.list` et `channel.stop` passent tous par `getConnector`, qui lit la
-table des connecteurs EN MEMOIRE. Tant qu'un canal n'est pas demarre, le
-moteur repond "connecteur inconnu". L'ecran le DIT ("Canal non demarre") et
-n'affiche aucune liste vide rassurante. Exercer ces quatre gestes de bout en
-bout demande un vrai jeton de bot et du reseau : **en attente de recette**.
+**LIMITE 1 : FERMEE le 22/07 sur recette REELLE (ordre 1037,
+@RosterExerciceBot)**. Le constat reste vrai (`getConnector` lit la table en
+memoire, l'ecran dit "Canal non demarre" tant que rien ne tourne), mais les
+gestes differes sont EXERCES en reel : vecteur verify/canaux-reel.verif.mjs,
+vraie API Telegram, une vraie conversation humaine (message de Matteo au
+bot). Tout part de l'ecran, l'etat est lu sur le disque derriere chaque
+geste : creation avec le vrai jeton (fichier en 600, zero fuite DOM),
+demarrage reel (la conversation arrive par la boucle), appairage approuve a
+la souris (chats sur disque, premier appaire = approbateur proprietaire),
+approver.add + list (disque et ecran), arret (rien detruit), relance
+(appairage et approbateurs survivent, aucun re-appairage, aucun conflit 409
+grace a l'abandon du long-poll en vol). Captures hors depot : l'identifiant
+du chat de test est une donnee personnelle. Precondition du vecteur : une
+conversation reelle dans la file du bot ; sans elle il ECHOUE en le disant,
+il ne simule rien.
 
-**LIMITE 2, verbe manquant** : il n'existe aucun `channel.list`. L'etat de
-l'interface ne connait que les canaux VIVANTS (nourri par les evenements
-`channel.*`). Un canal cree puis jamais demarre disparait donc de l'ecran au
-redemarrage suivant, alors qu'il existe sur le disque. Le panneau garde en
-memoire ce qu'il vient de creer et l'affiche "cree, non demarre" - il ne
-fabrique pas une liste qu'il n'a pas. A traiter avec un futur
-`channel.list`.
+**Nuance de fenetre de mesure, dite plutot que tue** : le run reel vert a eu
+lieu AVANT deux retouches d'affichage du panneau (relecture des listes gatee
+sur l'etat demarre, retour de liste dans relireListe) - le rejeu complet
+consomme la conversation de test (offset Telegram), donc chaque run exige un
+nouveau message humain. Ces retouches sont couvertes en deterministe (C7 :
+aucune erreur brute). A re-exercer en un run sur l'arbre final lors de la
+recette du soir, avec un message frais.
+
+**LIMITE 2 : FERMEE le 22/07 (ordre 1037)**. `channel.list` existe (lecture
+seule du disque, etat demarre/non demarre, entree illisible SIGNALEE jamais
+tue), et le panneau lit desormais cette liste : elle survit aux
+redemarrages. Mesures : test-channel-list (rouge avant l'implementation -
+methode inconnue - puis vert, y compris redemarrage moteur L3 et lecture
+seule L6) ; vecteur canaux-ui C7 (redemarrage reel du moteur + rechargement
+de page, le canal du disque reste a l'ecran), FALSIFIE par rejeu sur
+l'ancien panneau : C7 rougit, le canal disparaissait.
+
+**DEFAUT DECOUVERT ET CORRIGE au passage (exercice reel)** : la boucle de
+poll du connecteur (`conn.start`) n'etait appelee NULLE PART. Un canal
+demarre a l'ecran etait SOURD - "demarre" affiche, rien n'ecoute ; toutes
+les verifications du 21/07 vivaient par le RPC `channel.poll` des harnais.
+Corrige : `channel.start` arme la boucle reelle (cadence plancher, arret qui
+coupe le long-poll en vol pour interdire le conflit 409 a la relance), les
+harnais deterministes la coupent par l'interrupteur explicite
+`ROSTER_CANAL_SANS_BOUCLE`. Vecteur test-channel-ecoute (rouge avant, vert
+apres, re-rouge sous levier `canal-boucle-morte`), cas CANAL-ECOUTE au
+catalogue de falsification. Le classement de `channel.poll` en "mecanique
+interne (boucle du connecteur)" dans l'audit ci-dessous etait donc une
+SUPPOSITION fausse au moment ou il a ete ecrit : la boucle existait, rien ne
+la lancait.
+
+**DEUXIEME DEFAUT DE CONTRAT trouve par l'exercice reel** : le panneau
+lisait `en_attente` (tableau) la ou le moteur rend `pending` (objet indexe
+par chat_id, forme assertee par test-telegram). Une conversation en attente
+ne pouvait donc JAMAIS s'afficher a l'ecran. Meme famille que le bug
+salaire du 16/07 : contrat imagine d'un cote du pont. Corrige, panneau
+aligne sur la forme reelle.
 
 **FUITE DE JETON TROUVEE ET CORRIGEE au passage** : sur un champ React
 controle, la valeur est ecrite comme ATTRIBUT dans le DOM. Le champ
@@ -980,9 +1019,18 @@ une demande dont l'agent est mort ? Le tour qui l'attendait n'existe plus ;
 "toujours autoriser" garderait un sens (la regle sert les tours suivants),
 "autoriser une fois" probablement aucun. Signale plutot qu'etendu en douce.
 
-**Pour trancher** : decision Matteo sur le geste offert dans cet etat, puis
-cabler la carte (ou un geste reduit "creer la regle / refuser") dans
-StoppedState, avec son vecteur.
+**TRANCHE le 22/07 (Matteo, 10h36, relaye par Jarvis) : choix assume V1.**
+Aucun geste de decision sur un agent arrete, mais l'ecran l'EXPLIQUE au lieu
+de le taire : "Une approbation est en attente pour cet agent. Elle ne peut
+pas etre decidee tant qu'il est arrete : demarrez-le pour voir la demande et
+trancher." Decider agent arrete (applique au redemarrage) part en backlog
+V1.1 et n'est pas construit.
+
+**FERME SUR MESURE** : vecteur regles-ui G2a - agent arrete + demande en
+file, l'explication est affichee et AUCUN bouton de decision n'existe ; puis
+G2b prouve la promesse de la phrase (Relancer depuis ce meme ecran mene a la
+carte et a la decision). Cette ligne passe de "trou" a "choix assume V1
+avec explication a l'ecran".
 
 ---
 

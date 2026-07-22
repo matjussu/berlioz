@@ -45,6 +45,11 @@ class Sup {
         ROSTER_WORKSPACE: WS,
         ROSTER_TG_TRANSPORT: MOCK,
         ROSTER_TG_MOCK_STATE: STATE,
+        // Harnais DETERMINISTE : ce test pilote channel.poll a la main et
+        // asserte offsets et inboxes au coup pres. La boucle reelle d'ecoute
+        // (lancee par channel.start depuis le 22/07) est coupee ici et
+        // couverte par test-channel-ecoute.
+        ROSTER_CANAL_SANS_BOUCLE: "1",
         ...(this.extraEnv ?? {}),
       },
     });

@@ -56,10 +56,9 @@ const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
     ROSTER_WORKSPACE: WS,
     // Enfant ESPION : repond "ready" sans ouvrir de session SDK, donc zero
     // quota. La carte d'approbation ne se rend que pour un agent qui tourne
-    // (un agent arrete affiche StoppedState, sans geste de decision) : la
-    // condition de production est "demande pendant que l'agent tourne", et
-    // c'est elle qu'on reproduit - pas un vrai tour SDK, qui n'est pas ce
-    // que ce vecteur juge.
+    // (un agent arrete affiche StoppedState avec l'explication, sans geste
+    // de decision) : le geste Relancer du vecteur doit mener a la carte,
+    // pas a un vrai tour SDK, qui n'est pas ce que ce vecteur juge.
     ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs"),
   },
 });
@@ -120,10 +119,11 @@ const DEMANDE = {
 };
 
 // Le decor est pose AVANT que la page ne prenne la place de client unique :
-// l'agent DEMARRE (enfant espion), puis la demande en file. En production la
-// demande arrive pendant que l'agent tourne ; un agent arrete n'affiche
-// aucun geste de decision.
-await rpcEphemere("agent.start", { agent: AGENT });
+// la demande en file, agent ARRETE. C'est l'etat d'apres-redemarrage (file
+// restauree au boot, agents arretes) : l'ecran doit d'abord EXPLIQUER
+// pourquoi aucune decision n'est possible (arbitrage Matteo 22/07, choix
+// assume V1), et c'est le geste Relancer - le chemin que cette explication
+// indique - qui menera a la carte de decision.
 const seed = await rpcEphemere("approval.seed", DEMANDE);
 
 const srv = await startPreview({
@@ -167,11 +167,28 @@ try {
   // souris, et c'est cela qui est juge ici.
   check(Boolean(seed), "G1: une demande d'approbation reelle est en file");
 
-  // ---------- G2 : le geste "Toujours autoriser" ----------
+  // ---------- G2a : agent ARRETE, l'ecran explique au lieu de taire ----------
   // La demande s'affiche dans la fenetre de SON agent : il faut donc
   // l'ouvrir. Sans ce clic le vecteur attendait un bouton qui existe mais
   // qui n'est pas a l'ecran - encore un scenario faux sur du code juste.
   await s.page.click("button:has-text('Agent Règles')");
+  await s.page.waitForFunction(() => document.body.innerText.includes("est arrêté"), {
+    timeout: 30_000,
+  });
+  const arrete = await s.page.evaluate(() => document.body.innerText);
+  check(
+    /ne peut pas être décidée tant/.test(arrete),
+    "G2a: agent arrete + demande en attente -> l'ecran EXPLIQUE (pas de geste, pas de silence)"
+  );
+  check(
+    !arrete.includes("Toujours autoriser"),
+    "G2a: et aucun geste de decision n'est offert dans cet etat (choix assume V1)"
+  );
+
+  // ---------- G2b : Relancer, le chemin que l'explication indique ----------
+  // Le geste part de l'ECRAN. L'enfant espion repond "ready" sans session
+  // SDK : zero quota, et la carte de decision doit apparaitre.
+  await s.page.click("button:has-text('Relancer Agent Règles')");
   await s.page.waitForFunction(
     () => document.body.innerText.includes("Toujours autoriser"),
     { timeout: 30_000 }

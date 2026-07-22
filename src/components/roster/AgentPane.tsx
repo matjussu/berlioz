@@ -108,7 +108,7 @@ export function AgentPane({
       {starting ? (
         <StartingState agent={agent} />
       ) : stopped ? (
-        <StoppedState agent={agent} onRestart={onRestart} />
+        <StoppedState agent={agent} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
       ) : (
         <Conversation
           agentName={agent.name}

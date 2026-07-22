@@ -63,6 +63,8 @@ export const SABOTAGES = {
     "l'exemption de la zone d'ecriture est retiree : le garde rebloque Roster dans son propre dossier",
   "pont-sans-rejeu-ready":
     "le pont de dev ne rejoue pas supervisor.ready : tout client apres le premier reste aveugle",
+  "canal-boucle-morte":
+    "channel.start n'arme pas la boucle d'ecoute : le canal est demarre mais sourd (defaut du 22/07)",
 };
 
 /**

@@ -8,9 +8,14 @@
 // "reconnecter", sur un canal qui existait deja - donc cree hors interface.
 // Le moteur repondait, personne ne pouvait le declencher.
 //
-// Ce panneau cable les cinq verbes qui EXISTENT vraiment cote moteur :
-// channel.create, channel.pairing.list, channel.pairing.approve,
+// Ce panneau cable les verbes qui EXISTENT vraiment cote moteur :
+// channel.create, channel.list, channel.pairing.list, channel.pairing.approve,
 // channel.approver.add, channel.approver.list, channel.stop.
+//
+// La liste des canaux vient du DISQUE (channel.list, ajoute le 22/07) : elle
+// survit aux redemarrages. Avant ce verbe, l'ecran ne connaissait que les
+// canaux vivants plus une memoire de session, et un canal cree jamais demarre
+// disparaissait au redemarrage suivant.
 //
 // DISCORD N'EST PAS ICI, et ce n'est pas un oubli : mesure du 22/07, le
 // module Discord existe et est teste a sec, mais il n'est importe NULLE PART
@@ -30,9 +35,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 
+// La forme REELLE de channel.pairing.list : celle du stockage du connecteur
+// (allowlist.json), avec chats et pending en OBJETS indexes par chat_id -
+// verifiee contre sidecar/src/telegram/connector.mjs et le test moteur
+// (test-telegram.mjs asserte list.pending[chat_id]). La premiere version de
+// ce panneau lisait un tableau `en_attente` qui n'a jamais existe : la
+// conversation en attente ne pouvait donc JAMAIS s'afficher. Lecon du 21/07
+// re-payee : diff le contrat aux DEUX bouts, pas de forme imaginee.
 interface Allowlist {
-  chats?: Array<{ chat_id: number | string; user_id?: number | string; approuve_le?: string }>;
-  en_attente?: Array<{ chat_id: number | string; user_id?: number | string; vu_le?: string }>;
+  chats?: Record<string, { name?: string | null; paired_at?: string }>;
+  pending?: Record<
+    string,
+    { name?: string | null; user_id?: number | string | null; first_seen?: string }
+  >;
   approvers?: Array<number | string>;
 }
 
@@ -46,6 +61,16 @@ interface Canal {
   agent: string;
   running?: boolean;
   down?: boolean;
+}
+
+/** Forme rendue par channel.list : la verite du disque, jamais le jeton. */
+interface CanalDisque {
+  slug: string;
+  agent: string | null;
+  created: string | null;
+  started: boolean;
+  unreadable?: boolean;
+  error?: string;
 }
 
 export function ChannelsPanel({
@@ -77,12 +102,29 @@ export function ChannelsPanel({
   const [nouvelApprobateur, setNouvelApprobateur] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
-  // Canaux CREES pendant cette session mais pas encore demarres. Ils ne sont
-  // dans aucun etat du moteur : `state.channels` ne connait que les canaux
-  // VIVANTS, et il n'existe pas de verbe qui liste ceux du disque (verbe
-  // manquant signale le 22/07, voir docs/NON-VERIFIE.md). Plutot que de
-  // fabriquer une liste, on garde ce qu'on a soi-meme fait - et on le dit.
-  const [creesNonDemarres, setCreesNonDemarres] = useState<string[]>([]);
+  // La liste du DISQUE. null = pas encore mesuree : l'ecran le dit, il ne
+  // montre ni liste vide rassurante ni souvenir de session.
+  const [duDisque, setDuDisque] = useState<CanalDisque[] | null>(null);
+
+  const relireListe = useCallback(async (): Promise<CanalDisque[] | null> => {
+    try {
+      const l = await agentHost.request<CanalDisque[]>("channel.list", undefined);
+      setDuDisque(l ?? []);
+      // Sans selection (panneau rouvert : l'etat vivant ne connait que les
+      // canaux ayant deja emis un evenement), on selectionne le premier
+      // canal du DISQUE plutot que de montrer un panneau sans sections.
+      setSelection((prev) => prev ?? l?.[0]?.slug ?? null);
+      return l ?? [];
+    } catch (e) {
+      setDuDisque(null);
+      setErreur(String((e as Error)?.message ?? e));
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    void relireListe();
+  }, [relireListe]);
 
   // On relit TOUJOURS depuis le moteur. `allow` et `approbateurs` restent a
   // null tant qu'aucune lecture n'a abouti : null veut dire "pas mesure",
@@ -110,9 +152,21 @@ export function ChannelsPanel({
     }
   }, []);
 
+  // Derivations AVANT l'effet qui s'en sert.
+  const entree = duDisque?.find((c) => c.slug === selection) ?? null;
+  const selectionVivante = entree?.started === true;
+
   useEffect(() => {
+    // Un canal non demarre n'a rien a lire : le moteur repondrait
+    // "connecteur inconnu", et l'ecran EXPLIQUE deja cet etat. Lire quand
+    // meme affichait cette erreur brute sous l'explication propre.
+    if (!selectionVivante) {
+      setAllow(null);
+      setApprobateurs(null);
+      return;
+    }
     void relire(selection);
-  }, [selection, relire]);
+  }, [selection, selectionVivante, relire]);
 
   const agir = async (fn: () => Promise<unknown>) => {
     setOccupe(true);
@@ -120,7 +174,16 @@ export function ChannelsPanel({
     try {
       await fn();
       onChanged();
-      await relire(selection);
+      // Relecture APRES le geste, mais seulement ce qui est lisible : les
+      // listes d'appairage n'existent que sur un canal demarre (un canal
+      // arrete par le geste vient de cesser d'en avoir).
+      const liste = await relireListe();
+      if (liste?.find((c) => c.slug === selection)?.started === true) {
+        await relire(selection);
+      } else {
+        setAllow(null);
+        setApprobateurs(null);
+      }
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
     } finally {
@@ -140,7 +203,6 @@ export function ChannelsPanel({
       if (refJeton.current) refJeton.current.value = "";
       setJetonSaisi(false);
       setNom("");
-      setCreesNonDemarres((l) => (l.includes(r.slug) ? l : [...l, r.slug]));
       setSelection(r.slug);
     });
 
@@ -148,10 +210,7 @@ export function ChannelsPanel({
   // MEMOIRE : tant qu'il n'est pas demarre, le moteur repond "connecteur
   // inconnu". Le demarrage est donc un geste a part entiere, pas un detail.
   const demarrer = () =>
-    agir(async () => {
-      await agentHost.request("channel.start", { connector: selection });
-      setCreesNonDemarres((l) => l.filter((s) => s !== selection));
-    });
+    agir(() => agentHost.request("channel.start", { connector: selection }));
 
   const approuver = (chatId: number | string, userId?: number | string) =>
     agir(() =>
@@ -182,10 +241,11 @@ export function ChannelsPanel({
   const bouton =
     "rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40";
 
-  const enAttente = allow?.en_attente ?? [];
-  const vivants = new Set(canaux.map((c) => c.connector));
-  const tous = [...canaux.map((c) => c.connector), ...creesNonDemarres.filter((s) => !vivants.has(s))];
-  const selectionVivante = selection !== null && vivants.has(selection);
+  const enAttente = Object.entries(allow?.pending ?? {}).map(([chatId, v]) => ({
+    chat_id: chatId,
+    user_id: v?.user_id ?? undefined,
+  }));
+  const nbApprouves = Object.keys(allow?.chats ?? {}).length;
 
   return (
     <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
@@ -253,38 +313,58 @@ export function ChannelsPanel({
           {/* ---------- canaux existants ---------- */}
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold text-rk-strong">Canaux existants</span>
-            {tous.length === 0 ? (
-              <div className="text-[12.5px] text-rk-ghost">Aucun canal pour l’instant.</div>
+            {duDisque === null ? (
+              <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
+            ) : duDisque.length === 0 ? (
+              <div className="text-[12.5px] text-rk-ghost">Aucun canal sur le disque.</div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                {tous.map((slug) => {
-                  const c = canaux.find((x) => x.connector === slug);
+                {duDisque.map((c) => {
+                  const live = canaux.find((x) => x.connector === c.slug);
                   return (
                     <button
-                      key={slug}
+                      key={c.slug}
                       type="button"
-                      onClick={() => setSelection(slug)}
+                      onClick={() => setSelection(c.slug)}
                       className={`rounded-lg border px-3 py-1.5 text-[12.5px] transition-colors ${
-                        selection === slug
+                        selection === c.slug
                           ? "border-rk-accent text-rk-bright"
                           : "border-[#333] text-rk-mid hover:text-rk-bright"
                       }`}
                     >
-                      {slug}
-                      {!c ? " (créé, non démarré)" : c.down ? " (rompu)" : ""}
+                      {c.slug}
+                      {c.unreadable
+                        ? " (illisible)"
+                        : !c.started
+                          ? " (créé, non démarré)"
+                          : live?.down
+                            ? " (rompu)"
+                            : ""}
                     </button>
                   );
                 })}
               </div>
             )}
             <p className="text-[12px] leading-relaxed text-rk-ghost">
-              Cette liste montre les canaux vivants, plus ceux créés à l’instant. Le moteur
-              n’expose aucun verbe pour lister les canaux du disque : après un redémarrage, un
-              canal créé et jamais démarré n’apparaîtra pas ici.
+              Cette liste est lue sur le disque du moteur : elle survit aux redémarrages.
+              L’état de chaque canal est celui du moteur au moment de la lecture.
             </p>
           </div>
 
-          {selection && !selectionVivante && (
+          {entree?.unreadable && (
+            <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
+              <span className="text-[13px] font-semibold text-rk-strong">
+                Configuration illisible
+              </span>
+              <p className="text-[12.5px] leading-relaxed text-rk-dim">
+                Le fichier de ce canal existe sur le disque mais ne peut pas être lu :{" "}
+                <span className="font-mono">{entree.error}</span>. Aucun geste n’est possible
+                tant qu’il n’est pas réparé ou supprimé à la main.
+              </p>
+            </div>
+          )}
+
+          {selection && entree && !entree.unreadable && !selectionVivante && (
             <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
               <span className="text-[13px] font-semibold text-rk-strong">Canal non démarré</span>
               <p className="text-[12.5px] leading-relaxed text-rk-dim">
@@ -332,9 +412,9 @@ export function ChannelsPanel({
                     </div>
                   ))
                 )}
-                {(allow?.chats?.length ?? 0) > 0 && (
+                {nbApprouves > 0 && (
                   <div className="text-[12px] text-rk-ghost">
-                    {allow?.chats?.length} conversation(s) déjà approuvée(s).
+                    {nbApprouves} conversation(s) déjà approuvée(s).
                   </div>
                 )}
               </div>

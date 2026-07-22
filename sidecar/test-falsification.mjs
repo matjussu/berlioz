@@ -141,6 +141,16 @@ const CASES = [
     breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
   },
   {
+    id: "CANAL-ECOUTE",
+    guarantee: "un canal demarre ECOUTE : la boucle de poll part avec channel.start, et s'arrete avec lui",
+    // Defaut reel du 22/07 trouve par l'exercice avec un vrai bot : la
+    // boucle existait, testee a sec, appelee nulle part. Tout vivait par le
+    // RPC channel.poll des harnais - en production le canal etait sourd.
+    script: "test-channel-ecoute.mjs",
+    sabotage: "canal-boucle-morte",
+    breaks: "channel.start n'arme pas la boucle : demarre mais sourd",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",

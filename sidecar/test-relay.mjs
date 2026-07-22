@@ -54,6 +54,9 @@ class Sup {
         ROSTER_TG_TRANSPORT: MOCK,
         ROSTER_TG_MOCK_STATE: STATE,
         ROSTER_APPROVAL_SESSION_TIMEOUT_MS: "600000",
+        // Harnais deterministe : channel.poll pilote a la main, boucle
+        // reelle coupee (couverte par test-channel-ecoute).
+        ROSTER_CANAL_SANS_BOUCLE: "1",
       },
     });
     this.send = makeWriter(this.proc.stdin);

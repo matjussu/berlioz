@@ -71,9 +71,11 @@ export function StartingState({ agent }: { agent: AgentStatus }) {
 export function StoppedState({
   agent,
   onRestart,
+  approbationEnAttente = false,
 }: {
   agent: AgentStatus;
   onRestart: () => void;
+  approbationEnAttente?: boolean;
 }) {
   return (
     <div
@@ -91,6 +93,16 @@ export function StoppedState({
           Son processus ne tourne pas sur cette machine. Sa mémoire et cette conversation sont
           conservées, tout reprendra exactement où vous en étiez.
         </div>
+        {/* Choix assume V1 (arbitrage Matteo 22/07) : une demande en attente
+            sur un agent arrete n'offre AUCUN geste de decision ici - on
+            l'explique au lieu de la taire. Decider pour un agent arrete
+            (applique au redemarrage) est en backlog V1.1. */}
+        {approbationEnAttente && (
+          <div className="mb-[22px] rounded-lg border border-rk-line-soft px-4 py-3 text-[12.5px] leading-[1.6] text-rk-dim">
+            Une approbation est en attente pour cet agent. Elle ne peut pas être décidée tant
+            qu’il est arrêté : démarrez-le pour voir la demande et trancher.
+          </div>
+        )}
         <button
           type="button"
           onClick={onRestart}
