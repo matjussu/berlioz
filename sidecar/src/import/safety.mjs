@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
+import { sabotaged } from "../sabotage.mjs";
 
 const HOME = os.homedir();
 
@@ -114,20 +115,58 @@ export function isProtectedExplicit(target) {
   });
 }
 
+/** Marqueur ecrit par Roster a la creation de son espace de travail. */
+const MARQUEUR_WORKSPACE = "workspace.json";
+
+/**
+ * Un dossier est l'espace de travail de ROSTER s'il porte le marqueur que
+ * Roster y ecrit lui-meme. On ne se fie pas a la parole de l'appelant : un
+ * `writeRoot` est une intention, le marqueur est une trace.
+ *
+ * Meme discipline que le ramassage des process : on identifie les siens par
+ * un marquage explicite, jamais par une ressemblance.
+ */
+export function estWorkspaceRoster(dir) {
+  if (!dir) return false;
+  // sabotage : l'exemption s'obtient sur simple declaration. C'est ce qui
+  // rend la garantie F2 falsifiable - si elle restait verte ici, c'est
+  // qu'elle ne verifiait pas le marqueur.
+  if (sabotaged("import-exempt-sans-marqueur")) return true;
+  const real = realPathDeep(dir);
+  return fs.existsSync(path.join(real, MARQUEUR_WORKSPACE));
+}
+
 /**
  * Protege en ECRITURE : liste explicite, ou setup vivant (regle generale).
  * Un setup inconnu merite la meme prudence que les notres : on ne modifie
  * jamais la configuration de quelqu'un d'autre. En revanche, y FAIRE
  * TRAVAILLER un agent (mode reference) reste possible avec avertissement,
  * c'est justement la fonction du mode - sauf sur la liste explicite.
+ *
+ * `exemptRoot` : l'espace de travail de Roster. L'heuristique "dossier
+ * vivant" n'y mord pas, parce que ces dossiers-la sont ceux que Roster
+ * vient de creer. Sans cette exemption, l'import en mode copie se bloquait
+ * lui-meme : il copie le CLAUDE.md de la source chez l'agent, puis la
+ * regle generale voyait ce CLAUDE.md et declarait "setup vivant" le dossier
+ * que Roster venait d'ecrire (casse mesure en recette du 21/07).
+ *
+ * L'exemption est etroite, et c'est deliberé :
+ *   - elle exige le MARQUEUR de Roster, pas la simple declaration ;
+ *   - elle ne couvre QUE l'interieur de la zone ; les ancetres AU-DESSUS
+ *     restent soumis a l'heuristique, donc une zone posee a l'interieur du
+ *     setup de quelqu'un d'autre reste refusee ;
+ *   - la liste explicite, elle, s'applique en toutes circonstances.
  */
-export function isProtected(target) {
+export function isProtected(target, { exemptRoot = null } = {}) {
   const real = realPathDeep(target);
   if (isProtectedExplicit(real)) return true;
+  const exempt =
+    exemptRoot && estWorkspaceRoster(exemptRoot) ? realPathDeep(exemptRoot) : null;
   // remonte les ancetres : ecrire dans <setup>/sous/dossier est aussi refuse
   let cur = real;
   for (;;) {
-    if (looksLikeLiveSetup(cur)) return true;
+    const dansLaZone = exempt !== null && isInside(cur, exempt);
+    if (!dansLaZone && looksLikeLiveSetup(cur)) return true;
     const parent = path.dirname(cur);
     if (parent === cur || parent === HOME || !isInside(cur, HOME)) break;
     cur = parent;
@@ -163,7 +202,10 @@ export function assertWritable(target, { writeRoot, emit } = {}) {
       throw new ProtectedPathError(target, "est hors du workspace Roster");
     }
   }
-  if (isProtected(real)) {
+  // La zone d'ecriture declaree est exemptee de l'HEURISTIQUE seulement, et
+  // seulement si elle porte le marqueur Roster. La liste explicite et la
+  // remontee au-dessus de la zone continuent de s'appliquer.
+  if (isProtected(real, { exemptRoot: writeRoot })) {
     emit?.("security.protected-path-write-blocked", {
       target,
       real,

@@ -85,6 +85,16 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "IMPORT-MARQUEUR",
+    guarantee: "l'exemption d'ecriture exige le MARQUEUR de Roster, pas la parole de l'appelant",
+    // Le vecteur tourne DANS le HOME : hors du HOME, la remontee des
+    // ancetres s'arrete au premier tour et le garde n'est jamais exerce -
+    // c'est precisement ce decor qui avait rendu I1 vert sur un import casse.
+    script: "test-import-copie-home.mjs",
+    sabotage: "import-exempt-sans-marqueur",
+    breaks: "n'importe quel dossier declare comme zone d'ecriture echappe a l'heuristique",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",

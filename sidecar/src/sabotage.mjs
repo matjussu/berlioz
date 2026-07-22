@@ -51,6 +51,8 @@ export const SABOTAGES = {
   "mobile-listen-anywhere": "la vue mobile ecoute sur toutes les interfaces par defaut",
   "routage-sans-resolution": "un channel-out sans chat_id part sans resolution du reply_to",
   "mobile-autostart-always": "la vue mobile redemarre meme quand l'interrupteur est eteint",
+  "import-exempt-sans-marqueur":
+    "la zone d'ecriture est exemptee de l'heuristique sur simple declaration, sans marqueur Roster",
 };
 
 /**
