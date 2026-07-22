@@ -770,6 +770,77 @@ position. Petit lot : liste de projets + navigation retour.
 
 ---
 
+## AUDIT DES VERBES (22/07) : 24 methodes sur 48 n'ont aucun appelant
+
+**Pourquoi cet audit** : six fois en deux jours, le meme motif - le moteur
+repond, l'ecran existe, et aucun geste ne declenche. Chaque cas a ete trouve
+en recette, par hasard, un par un. On remplace le hasard par un inventaire.
+
+**Methode, rejouable** : `node scripts/audit-verbes.mjs`. Il extrait la table
+RPC de `supervisor.mjs`, balaie les sources d'interface (bureau `src/`,
+mobile `sidecar/src/mobile/public/`) et croise. Il s'arrete net si zero
+methode est extraite ou si AUCUNE methode n'a d'appelant : un rapport "tout
+est mort" est bien plus probablement un instrument casse qu'une verite.
+
+**Ce que l'inventaire pourrait rater, verifie a la main** : un appel dont le
+nom de methode serait CALCULE n'apparaitrait dans aucune recherche
+litterale. Le script signale ces sites ; les deux repere(s)
+(`useRoster.ts:490`, `agentHost.ts:434`) sont les enveloppes generiques, et
+tous leurs appelants passent une chaine litterale - qui est donc bien vue.
+L'inventaire n'est pas trompe.
+
+**Resultat : 24 atteignables, 24 sans appelant.** Le classement ci-dessous
+est un jugement, pas une sortie de script.
+
+### Bugs - une fonction attendue, inatteignable (13)
+
+- `project.create` : deja au registre (voir sa ligne dediee).
+- `channel.create`, `channel.pairing.list`, `channel.pairing.approve`,
+  `channel.approver.add`, `channel.approver.list`, `channel.stop`.
+  **Le plus grave du lot** : l'ecran de premier lancement PROMET "il peut
+  etre joint depuis Telegram ou Discord", et aucun geste de l'interface ne
+  permet de creer un canal, d'appairer une conversation ni de designer un
+  approbateur. `channel.start` n'est atteignable que par "reconnecter", sur
+  un canal qui existe deja - donc cree hors interface. L'interface promet ce
+  qu'elle ne permet pas d'obtenir. S'y ajoute une asymetrie : on peut
+  relancer un canal, pas l'arreter.
+- `ritual.create`, `ritual.list`, `ritual.due`, `ritual.run` : la
+  fonctionnalite rituels est entiere cote moteur, testee, et TOTALEMENT
+  absente de l'interface.
+- `project.asset.attach` : le tableau de bord AFFICHE les assets d'un projet
+  (`digest.assets`) et offre leur apercu, mais rien ne permet d'en attacher
+  un. On peut lire, pas alimenter.
+- `project.decision` : consigner une decision de projet, sans geste.
+
+### Choix assumes - ce ne sont pas des verbes d'ecran (9)
+
+- `bus.publish`, `bus.subscribe`, `bus.unsubscribe`, `bus.ack` : la voie des
+  AGENTS (outil MCP `roster-bus` expose dans `agent-child.mjs`), pas celle
+  de l'utilisateur. Absents de l'interface a juste titre.
+- `agent.observe` (singulier) : l'ecran utilise `agent.observe.all`.
+- `project.assets` : redondant, le tableau de bord lit `digest.assets`.
+- `approval.seed` : amorcage, voie moteur et tests.
+- `channel.poll`, `approval.expire` : mecanique interne (boucle du
+  connecteur, minuterie d'expiration).
+
+### Ambigus - a trancher par Matteo, je ne tranche pas (2)
+
+- `approval.rules`, `approval.revoke`. Verification faite avant de crier au
+  trou de securite : l'interface n'envoie QUE `scope: "once"`
+  (`useRoster.ts:456`). Aucune regle durable ne peut donc naitre d'un geste
+  utilisateur, et ne pas pouvoir les lister ni les revoquer est coherent
+  AUJOURD'HUI. Cela devient un bug le jour ou l'ecran offrira "toujours
+  autoriser". La question a trancher est donc produit, pas technique : veut-on
+  offrir la regle durable - et alors ces deux verbes sont requis en meme
+  temps - ou l'assumer comme non offerte ?
+
+**Ce que cet audit ne dit PAS** : qu'un verbe atteignable fonctionne. Il
+etablit qu'un appelant existe dans le code de l'interface, pas que le geste
+aboutit - c'est la lecon du 21/07, et elle vaut aussi pour ce tableau. Les
+24 "atteignables" n'ont pas ete exerces ici.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
