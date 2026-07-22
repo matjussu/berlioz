@@ -141,6 +141,17 @@ const CASES = [
     breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
   },
   {
+    id: "SELECTEUR-MODELES",
+    guarantee: "le selecteur de modeles est alimente par la MESURE aupres du SDK, pas par une table figee",
+    // Spec du 22/07 : Fable 5 absent du choix parce que la table locale
+    // etait en dur. Sous le levier, la mesure meurt : L1 doit rougir - et
+    // cote ecran, le selecteur DIT l'indisponibilite au lieu de retomber
+    // sur la table (verifie par le vecteur UI, second pont sabote).
+    script: "test-liste-modeles.mjs",
+    sabotage: "selecteur-liste-morte",
+    breaks: "la mesure des modeles meurt : plus aucune liste mesuree disponible",
+  },
+  {
     id: "ETIQUETTE-IMPORT",
     guarantee: "l'etiquette de provenance importee ne se perd jamais en silence (assets et decisions, rejeu compris)",
     // Lot adoption (22/07) : l'avant-Roster d'un projet adopte doit rester

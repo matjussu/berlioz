@@ -31,7 +31,7 @@ import { ouvrirAppairage, etatAppairage } from "./mobile/pairing.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
-import { capacitesEffort } from "./capabilities.mjs";
+import { capacitesEffort, mesurerModeles, normaliserId } from "./capabilities.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -1295,6 +1295,50 @@ const METHODS = {
   // reflexion" au lieu d'un curseur inerte. Si la mesure echoue, la reponse
   // porte `mesure: false` : l'interface saura qu'elle ne SAIT pas.
   "models.capabilities": ({ models }) => capacitesEffort(models ?? []),
+  // Liste des modeles DISPONIBLES, mesuree aupres du SDK (meme sonde et meme
+  // cache que les capacites d'effort). Le selecteur de l'ecran s'alimente
+  // ICI : une table locale figee perime au prochain modele, en silence -
+  // c'est comme ca que Fable 5 a manque a l'appel (spec du 22/07). En cas
+  // d'echec, mesure:false - l'ecran dira qu'il ne sait pas, il ne retombera
+  // JAMAIS en silence sur une liste locale.
+  "models.list": async () => {
+    // sabotage selecteur-liste-morte : la mesure meurt. La garantie qui doit
+    // rougir : "le selecteur est alimente par la mesure" (L1 du test) ; et
+    // celle qui doit TENIR : l'ecran le dit au lieu de retomber sur la table.
+    if (sabotaged("selecteur-liste-morte"))
+      return { mesure: false, erreur: "mesure des modeles indisponible (sabotage)", modeles: [] };
+    try {
+      const { mesure_a, lignes } = await mesurerModeles();
+      // Une mesure "reussie" portant sur ZERO modele n'est pas une mesure :
+      // c'est la forme degeneree qui passe pour verte. On la traite en echec.
+      if (!lignes?.length)
+        return { mesure: false, erreur: "mesure vide : aucun modele rendu par le SDK", modeles: [] };
+      // Dedoublonnage par modele RESOLU : la mesure liste des ALIAS, et
+      // "default" resout vers le meme modele qu'un alias concret (mesure du
+      // 22/07 : default et opus[1m] -> claude-opus-4-8[1m]). Un selecteur a
+      // deux lignes pour un meme modele serait un faux choix ; et "default"
+      // n'est pas un modele - l'ecran a deja l'etat "aucun choix = defaut
+      // du SDK". On prefere donc l'alias concret dans chaque groupe.
+      const parResolu = new Map();
+      for (const l of lignes ?? []) {
+        const cle = l.resolvedModel ?? l.value;
+        const existant = parResolu.get(cle);
+        if (!existant || existant.value === "default") parResolu.set(cle, l);
+      }
+      return {
+        mesure: true,
+        mesure_a,
+        modeles: [...parResolu.values()].map((l) => ({
+          id: normaliserId(l.resolvedModel ?? l.value),
+          alias: l.value ?? null,
+          display_name: l.displayName ?? null,
+          description: l.description ?? null,
+        })),
+      };
+    } catch (e) {
+      return { mesure: false, erreur: String(e?.message || e), modeles: [] };
+    }
+  },
   // ---------- appairage d'un telephone ----------
   // Le mecanisme existait et etait teste, mais n'etait appelable QUE depuis
   // les tests : aucune methode, aucun geste. Un telephone prenait donc 401

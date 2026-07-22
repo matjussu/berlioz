@@ -1112,6 +1112,26 @@ aboutit - c'est la lecon du 21/07, et elle vaut aussi pour ce tableau. Les
 
 ---
 
+## Identifiant de modele nu et fenetre 1M : NON MESURE
+
+**Affirme** : rien. Question ouverte, consignee pour ne pas s'evaporer.
+
+**Constate (micro-lot selecteur, 22/07)** : le SDK resout l'alias "opus" vers
+`claude-opus-4-8[1m]` (fenetre 1M), mais l'ecran persiste et transmet l'id
+NU `claude-opus-4-8` - comportement identique a avant le lot (l'ancienne
+table en dur portait deja l'id nu), donc rien de degrade, mais jamais mesure.
+
+**La question** : une session lancee avec l'id nu obtient-elle la fenetre
+1M, ou une fenetre standard ? La difference est reelle pour les taches
+longues.
+
+**Pour trancher, a bas cout** : `observability/state.mjs` capte `msg.model`
+du message init d'une vraie session - comparer ce que le SDK rapporte pour
+un agent configure `claude-opus-4-8` (id nu) vs l'alias suffixe. Un tour de
+session suffit.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
