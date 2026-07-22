@@ -498,7 +498,15 @@ dans ce constat.
 
 ---
 
-## Import en mode COPIE : CASSE en production, mesure, NON corrige
+## Import en mode COPIE : CORRIGE et MESURE le 2026-07-22
+
+**Corrige** par les commits 6ffdf6b (garde) et 1f0c87a (vecteurs). Ce qui suit
+est le constat d'origine, conserve parce qu'il explique le faux vert ; l'etat
+courant est au bas de la section.
+
+---
+
+### Constat d'origine (21/07)
 
 **Constate en recette native le 2026-07-21 au soir.** Un import en mode copie
 depuis une source portant un `CLAUDE.md` - c'est-a-dire le cas normal -
@@ -529,13 +537,54 @@ environnement DESACTIVE le chemin de code qu'il pretend couvrir.
 de l'agent reste vide, le garde ne mord pas). C'est le contournement
 disponible en attendant.
 
-**Etat : casse mesure, NON corrige.** La direction pressentie - exempter la
-zone d'ecriture Roster (`writeRoot`) de l'heuristique "dossier vivant", tout
-en gardant la liste explicite active en toutes circonstances - touche a un
-garde de SECURITE. Elle exige donc l'oeil du matin et une falsification qui
-prouve que la protection contre l'ecriture CHEZ LES AUTRES tient toujours
-apres le changement. Et le test devra tourner avec un espace de travail DANS
-le HOME, sinon il continuera de valider un chemin qu'il n'exerce pas.
+### Etat courant : corrige, avec ses preuves (22/07)
+
+L'exemption a ete posee, mais ETROITE - une exemption large aurait echange un
+defaut contre un trou de securite :
+
+- elle exige le **marqueur** `workspace.json` que Roster ecrit lui-meme, pas
+  la simple declaration d'un `writeRoot` par l'appelant. Meme discipline que
+  le ramassage de process : on identifie les siens par un marquage explicite,
+  jamais par une ressemblance ;
+- elle ne couvre que l'INTERIEUR de la zone. Un setup vivant situe
+  AU-DESSUS de la zone d'ecriture refuse toujours l'ecriture, donc une zone
+  posee a l'interieur du setup de quelqu'un d'autre reste protegee ;
+- la liste explicite des setups de production s'applique en toutes
+  circonstances, y compris avec un `writeRoot` volontairement large.
+
+**Deux vecteurs, tous deux dans la condition de production (HOME)** :
+`sidecar/test-import-copie-home.mjs` (moteur, cable dans `test:sec`) et
+`verify/import-copie-ui.verif.mjs` (le geste humain complet : premier
+lancement -> importer -> chemin -> Analyser -> nom -> Importer, puis lecture
+du DISQUE). Le premier porte un canari, F3, qui rougit si le fichier quitte
+le HOME : ce vecteur ne peut donc pas redevenir un faux vert par
+deplacement.
+
+**Falsification, deux leviers distincts** :
+
+- `import-sans-exemption` retire l'exemption et remet le defaut du 21/07.
+  Sous ce levier, le vecteur UI rougit exactement la ou il doit (agent.json
+  absent, "ecriture refusee" affichee a l'utilisateur) et le vecteur moteur
+  rougit sur H1. Les deux savent donc echouer sur le defaut qu'ils
+  pretendent couvrir.
+- `import-exempt-sans-marqueur` accorde l'exemption sur simple declaration.
+  Sous ce levier, F2 rougit : la garantie "l'exemption exige une trace, pas
+  une parole" verifie bien quelque chose.
+
+**Ce qui n'est PAS couvert par ces vecteurs** : le selecteur de dossier
+NATIF. Le bouton "Parcourir…" n'existe pas en mode navigateur ; le vecteur UI
+saisit donc le chemin au clavier, comme un utilisateur qui colle un chemin.
+Le selecteur natif a ete exerce a la main en fenetre reelle le 21/07 et
+figure a ce titre dans la section qui lui est propre - il n'est pas reprouve
+ici et ne doit pas etre affirme au titre de ce lot.
+
+**Risque residuel assume, ecrit ici plutot que taire** : un `writeRoot` qui
+porterait le marqueur Roster ET contiendrait des setups tiers inconnus ne
+serait plus protege par l'heuristique a l'interieur de cette zone. Le cas
+demande que quelqu'un pose un espace de travail Roster par-dessus les setups
+d'autrui ; la liste explicite et la remontee au-dessus de la zone couvrent
+les configurations reelles connues. A revoir si un jour l'espace de travail
+devient librement deplacable par l'utilisateur.
 
 ---
 
