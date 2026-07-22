@@ -69,6 +69,10 @@ export const SABOTAGES = {
     "un rituel programme est cree ACTIF sans demande explicite : l'automatisme s'obtient par omission",
   "import-etiquette-perdue":
     "l'etiquette de provenance importee est jetee a l'ecriture : l'avant-Roster se fond dans le natif en silence",
+  "selecteur-liste-morte":
+    "la mesure des modeles disponibles meurt : le selecteur doit le dire, jamais retomber sur une table locale",
+  "wizard-etat-fantome":
+    "channel.stop devient une facade : il declare l'arret sans arreter la boucle - l'abandon du wizard laisse un poller fantome",
 };
 
 /**

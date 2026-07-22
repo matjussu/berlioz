@@ -26,13 +26,26 @@ import {
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 
-// Modeles proposes par la planche 5a. Les identifiants sont ceux du SDK :
-// ce qui est ecrit dans agent.json est ce qui sera passe a la session.
-const MODELES = [
-  { id: "claude-opus-4-8", nom: "Opus 4.8", note: "raisonnement profond" },
-  { id: "claude-sonnet-5", nom: "Sonnet 5", note: "équilibré" },
-  { id: "claude-haiku-4-5-20251001", nom: "Haiku 4.5", note: "rapide" },
-];
+// LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
+// modeles proposables vient de la MESURE (models.list, supportedModels du
+// SDK) : une table figee perime au prochain modele en silence - c'est comme
+// ca que Fable 5 a manque a l'appel (spec du 22/07). Cette table ne CREE
+// jamais d'entree ; un modele mesure absent d'ici s'affiche sous son nom
+// systeme avec le badge "sans libelle".
+const LIBELLES_MODELES: Record<string, { nom: string; note: string }> = {
+  "claude-opus-4-8": { nom: "Opus 4.8", note: "raisonnement profond" },
+  "claude-sonnet-5": { nom: "Sonnet 5", note: "équilibré" },
+  "claude-haiku-4-5-20251001": { nom: "Haiku 4.5", note: "rapide" },
+  "claude-fable-5": { nom: "Fable 5", note: "le plus capable, tâches longues" },
+};
+
+/** Forme rendue par models.list (mesure SDK, dedoublonnee par modele). */
+interface ListeModeles {
+  mesure: boolean;
+  mesure_a?: string;
+  erreur?: string;
+  modeles: { id: string; alias: string | null; display_name: string | null; description: string | null }[];
+}
 
 // Libelles des niveaux de reflexion. L'ORDRE d'affichage vient de la mesure
 // (`supportedModels()`), pas de cette table : on n'affiche jamais un niveau
@@ -89,28 +102,48 @@ export function AgentSettings({
   // "mesure et negatif" : afficher un curseur pendant qu'on ignore la
   // capacite reviendrait a promettre un effet non verifie.
   const [capacites, setCapacites] = useState<EffortCapabilities | undefined>(undefined);
+  // `undefined` = mesure en cours. mesure:false = le selecteur le DIT - il
+  // ne retombe jamais en silence sur la table locale des libelles.
+  const [listeModeles, setListeModeles] = useState<ListeModeles | undefined>(undefined);
   const timer = useRef<number | null>(null);
 
-  // Capacites d'effort par modele, MESUREES aupres du SDK. Une seule fois a
-  // l'ouverture du panneau : la capacite d'un modele ne change pas en cours
-  // de session, et la mesure coute quelques secondes.
+  // Liste des modeles + capacites d'effort, MESUREES aupres du SDK (meme
+  // sonde, mise en cache cote moteur). A l'ouverture du panneau et a chaque
+  // changement de modele persiste : le cache moteur amortit, aucune
+  // re-sonde SDK.
   useEffect(() => {
     let vivant = true;
-    agentHost
-      .request<EffortCapabilities>("models.capabilities", {
-        models: MODELES.map((m) => m.id),
-      })
-      .then((c) => vivant && setCapacites(c))
-      // Un echec de mesure ne doit pas casser le panneau : il doit rendre
-      // l'ignorance VISIBLE.
-      .catch((e) =>
-        vivant &&
-        setCapacites({ mesure: false, erreur: String((e as Error)?.message ?? e), modeles: {} }),
-      );
+    (async () => {
+      let liste: ListeModeles;
+      try {
+        liste = await agentHost.request<ListeModeles>("models.list", undefined);
+      } catch (e) {
+        liste = { mesure: false, erreur: String((e as Error)?.message ?? e), modeles: [] };
+      }
+      if (!vivant) return;
+      setListeModeles(liste);
+      // Les capacites d'effort se demandent pour les modeles MESURES (plus
+      // le modele deja persiste de l'agent, pour que son etat d'effort
+      // reste lisible meme si la liste a echoue).
+      const ids = [
+        ...new Set([...liste.modeles.map((m) => m.id), ...(agent.model ? [agent.model] : [])]),
+      ];
+      try {
+        const c = await agentHost.request<EffortCapabilities>("models.capabilities", {
+          models: ids,
+        });
+        if (vivant) setCapacites(c);
+      } catch (e) {
+        // Un echec de mesure ne doit pas casser le panneau : il doit rendre
+        // l'ignorance VISIBLE.
+        if (vivant)
+          setCapacites({ mesure: false, erreur: String((e as Error)?.message ?? e), modeles: {} });
+      }
+    })();
     return () => {
       vivant = false;
     };
-  }, []);
+  }, [agent.model]);
 
   useEffect(() => {
     let vivant = true;
@@ -230,44 +263,68 @@ export function AgentSettings({
                 effet qu'au prochain demarrage - on le dit, exactement comme
                 pour la personnalite. */}
             <Bloc titre="Modèle">
-              <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
-                {MODELES.map((m) => {
-                  const actif = (agent.model ?? null) === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => {
-                        majFiche({ model: m.id });
-                        setEtatModele(
-                          agent.status === "stopped"
-                            ? `Modèle : ${m.nom}`
-                            : `Modèle : ${m.nom} · prendra effet au prochain démarrage`,
-                        );
-                      }}
-                      className={[
-                        "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 text-left transition-colors first:border-t-0",
-                        actif ? "bg-[#1d1d1d]" : "hover:bg-white/[0.03]",
-                      ].join(" ")}
-                    >
-                      <span
+              {listeModeles === undefined ? (
+                <div className="rounded-[10px] border border-[#232323] px-3.5 py-3 text-[12px] text-rk-ghost">
+                  Mesure des modèles disponibles…
+                </div>
+              ) : !listeModeles.mesure ? (
+                // Etat HONNETE : la mesure a echoue, on le dit. Jamais de
+                // retombee silencieuse sur la table locale des libelles.
+                <div className="rounded-[10px] border border-[#232323] px-3.5 py-3 text-[12px] leading-relaxed text-rk-dim">
+                  Mesure des modèles indisponible : le sélecteur ne peut rien proposer.
+                  <span className="mt-1 block font-mono text-[11px] text-rk-ghost">
+                    {listeModeles.erreur}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
+                  {listeModeles.modeles.map((m) => {
+                    const libelle = LIBELLES_MODELES[m.id];
+                    const nom = libelle?.nom ?? m.display_name ?? m.id;
+                    const actif = (agent.model ?? null) === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          majFiche({ model: m.id });
+                          setEtatModele(
+                            agent.status === "stopped"
+                              ? `Modèle : ${nom}`
+                              : `Modèle : ${nom} · prendra effet au prochain démarrage`,
+                          );
+                        }}
                         className={[
-                          "flex size-3.5 flex-none items-center justify-center rounded-full border",
-                          actif ? "border-rk-accent" : "border-[#3a3a3a]",
+                          "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 text-left transition-colors first:border-t-0",
+                          actif ? "bg-[#1d1d1d]" : "hover:bg-white/[0.03]",
                         ].join(" ")}
                       >
-                        {actif && <span className="size-1.5 rounded-full bg-rk-accent" />}
-                      </span>
-                      <span
-                        className={`flex-1 text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
-                      >
-                        {m.nom}
-                      </span>
-                      <span className="text-[11px] text-rk-faint">{m.note}</span>
-                    </button>
-                  );
-                })}
-              </div>
+                        <span
+                          className={[
+                            "flex size-3.5 flex-none items-center justify-center rounded-full border",
+                            actif ? "border-rk-accent" : "border-[#3a3a3a]",
+                          ].join(" ")}
+                        >
+                          {actif && <span className="size-1.5 rounded-full bg-rk-accent" />}
+                        </span>
+                        <span
+                          className={`flex-1 text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
+                        >
+                          {nom}
+                        </span>
+                        {!libelle && (
+                          <span className="rounded-[4px] border border-[#3a3a3a] px-1.5 py-[1px] text-[10px] text-rk-ghost">
+                            sans libellé
+                          </span>
+                        )}
+                        <span className="text-[11px] text-rk-faint">
+                          {libelle?.note ?? m.id}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {/* Aucun choix enregistre : on le DIT, plutot que de cocher un
                   modele au hasard et laisser croire qu'il a ete choisi. */}
               <span className="mt-1.5 block text-[11px] text-rk-ghost">
@@ -294,7 +351,9 @@ export function AgentSettings({
               const modeleCourant = agent.model ?? null;
               const cap = modeleCourant ? capacites?.modeles[modeleCourant] : undefined;
               const nomModele =
-                MODELES.find((m) => m.id === modeleCourant)?.nom ?? modeleCourant;
+                (modeleCourant && LIBELLES_MODELES[modeleCourant]?.nom) ??
+                listeModeles?.modeles.find((m) => m.id === modeleCourant)?.display_name ??
+                modeleCourant;
 
               let note: string;
               if (!modeleCourant) note = "Choisissez d'abord un modèle : la capacité dépend de lui.";
