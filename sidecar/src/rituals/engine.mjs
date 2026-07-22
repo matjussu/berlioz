@@ -78,8 +78,14 @@ export function createRitual(workspaceDir, r) {
     project: r.project,
     destination: r.destination ?? null, // null = UI seulement
     // un rituel programme est INACTIF par defaut : l'automatisme se demande,
-    // il ne s'obtient pas par omission
-    actif: programme ? r.actif === true : r.actif !== false,
+    // il ne s'obtient pas par omission.
+    // sabotage rituel-actif-par-omission : casse exactement cette garantie
+    // (R7 moteur et U2 ecran doivent rougir sous ce levier).
+    actif: sabotaged("rituel-actif-par-omission")
+      ? r.actif !== false
+      : programme
+        ? r.actif === true
+        : r.actif !== false,
     // marqueur : n'avance qu'apres diffusion REUSSIE
     last_success_at: null,
     seen_order_ids: [],

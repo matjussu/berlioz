@@ -949,6 +949,26 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
 - `ritual.create`, `ritual.list`, `ritual.due`, `ritual.run` : la
   fonctionnalite rituels est entiere cote moteur, testee, et TOTALEMENT
   absente de l'interface.
+
+  **FERME le 22/07 (ordre 1340), sur geste reel.** Panneau Rituels dans la
+  colonne laterale : creer (manuel = nominal ; programmation = option
+  explicite ; automatisme JAMAIS par omission, l'ecran l'avertit), lister
+  avec etat honnete (actif/INACTIF, dernier succes, retard via ritual.due),
+  declencher avec le CHOIX DU MODE AU GESTE (rapide/complet, le cout du
+  complet affiche au moment de choisir - arbitrage du 20/07 tenu). Vecteur
+  verify/rituels-ui.verif.mjs, chaque geste prouve ecran vers disque.
+  Falsification : levier `rituel-actif-par-omission` (nouveau) - R7 moteur
+  rougit (cas RITUEL-ACTIF au catalogue) et U2 ecran rougit (disque ET
+  affichage). Le panneau n'envoie `actif` QUE sur demande explicite : le
+  defaut appartient au moteur, seule source de verite de la regle (une
+  premiere version envoyait false explicite et rendait le levier aveugle -
+  un controle qui ne peut pas rougir se corrige).
+
+  **TROU DE CONTRAT trouve par le vecteur (U4 rouge) et corrige** : le RPC
+  `ritual.create` ne transmettait PAS `actif` au moteur - demander
+  l'automatisme etait impossible par le verbe, le moteur le supportait, le
+  RPC l'amputait. Meme famille que pairing.list du matin : le contrat se
+  verifie aux DEUX bouts, parametres compris.
 - `project.asset.attach` : le tableau de bord AFFICHE les assets d'un projet
   (`digest.assets`) et offre leur apercu, mais rien ne permet d'en attacher
   un. On peut lire, pas alimenter.

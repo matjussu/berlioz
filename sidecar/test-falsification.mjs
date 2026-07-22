@@ -141,6 +141,16 @@ const CASES = [
     breaks: "le rejeu de supervisor.ready est desactive : tout client apres le premier reste aveugle",
   },
   {
+    id: "RITUEL-ACTIF",
+    guarantee: "un rituel programme reste INACTIF sans demande explicite (l'automatisme se demande)",
+    // R7 verrouille la preference tracee depuis avril (manuel nominal, pas
+    // de cron par omission). Sans levier, cette garantie n'avait jamais
+    // prouve qu'elle savait echouer.
+    script: "test-rituels.mjs",
+    sabotage: "rituel-actif-par-omission",
+    breaks: "un rituel programme est cree actif par defaut",
+  },
+  {
     id: "CANAL-ECOUTE",
     guarantee: "un canal demarre ECOUTE : la boucle de poll part avec channel.start, et s'arrete avec lui",
     // Defaut reel du 22/07 trouve par l'exercice avec un vrai bot : la

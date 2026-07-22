@@ -65,6 +65,8 @@ export const SABOTAGES = {
     "le pont de dev ne rejoue pas supervisor.ready : tout client apres le premier reste aveugle",
   "canal-boucle-morte":
     "channel.start n'arme pas la boucle d'ecoute : le canal est demarre mais sourd (defaut du 22/07)",
+  "rituel-actif-par-omission":
+    "un rituel programme est cree ACTIF sans demande explicite : l'automatisme s'obtient par omission",
 };
 
 /**

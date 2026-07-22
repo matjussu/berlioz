@@ -20,6 +20,7 @@ interface SidebarProps {
   onNouvelAgent: () => void;
   onMobile: () => void;
   onCanaux: () => void;
+  onRituels: () => void;
   onRegles: () => void;
 }
 
@@ -135,6 +136,7 @@ export function Sidebar({
   onNouvelAgent,
   onMobile,
   onCanaux,
+  onRituels,
   onRegles,
 }: SidebarProps) {
   return (
@@ -251,6 +253,15 @@ export function Sidebar({
         className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
       >
         Canaux
+      </button>
+      {/* Rituels : brief/digest a la demande. Le moteur etait entier et
+          teste, aucun geste ne le declenchait (audit du 22/07). */}
+      <button
+        type="button"
+        onClick={onRituels}
+        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
+      >
+        Rituels
       </button>
       {/* Regles : le gouvernail de "toujours autoriser". Offrir la regle
           durable sans pouvoir la retrouver ni la retirer serait distribuer

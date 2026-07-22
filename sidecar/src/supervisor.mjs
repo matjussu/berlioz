@@ -1469,8 +1469,11 @@ const METHODS = {
   // ---------- rituels natifs ----------
   // Le contenu vient de l'agregation du tableau de bord, la diffusion passe
   // par le BUS (channel-out), jamais en appel direct au connecteur.
-  "ritual.create": ({ slug, libelle, kind, at, project, destination }) =>
-    createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination }),
+  // `actif` transite AUSSI : sans lui, demander l'automatisme etait
+  // impossible par le verbe (le moteur le supportait, le RPC l'amputait) -
+  // trouve par le vecteur rituels-ui U4, rouge sur ce manque.
+  "ritual.create": ({ slug, libelle, kind, at, project, destination, actif }) =>
+    createRitual(WORKSPACE, { slug, libelle, kind, at, project, destination, actif }),
   "ritual.list": () => readRituals(WORKSPACE).rituals,
   "ritual.due": () => dueRituals(WORKSPACE),
   // mode choisi AU DECLENCHEMENT : "rapide" (donnees seules, 0 session) ou

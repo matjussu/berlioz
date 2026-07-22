@@ -12,6 +12,7 @@ import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
+import { RitualsPanel } from "./RitualsPanel";
 import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
@@ -31,6 +32,7 @@ export function RosterWindow() {
   const [reglages, setReglages] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
+  const [rituels, setRituels] = useState(false);
   const [regles, setRegles] = useState(false);
   const agent = state.selected ? state.agents[state.selected] : null;
 
@@ -58,6 +60,7 @@ export function RosterWindow() {
         onNouvelAgent={() => setSetup(true)}
         onMobile={() => setMobile(true)}
         onCanaux={() => setCanaux(true)}
+        onRituels={() => setRituels(true)}
         onRegles={() => setRegles(true)}
       />
 
@@ -118,6 +121,7 @@ export function RosterWindow() {
       {regles && (
         <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
       )}
+      {rituels && <RitualsPanel projects={state.projects} onClose={() => setRituels(false)} />}
       {canaux && (
         <ChannelsPanel
           canaux={Object.values(state.channels)}
