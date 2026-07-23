@@ -168,6 +168,15 @@ export const SABOTAGES = {
   // cles modelUsage refletent le REEL. D1 doit rougir (declare != tourne).
   "pont-child-modele-croise":
     "l'enfant tourne un modele d'une AUTRE famille que celui declare (haiku<->opus) : vrai ecart runtime, D1 doit rougir sur les cles modelUsage reelles.",
+  // Finding #2 (mur de faux-rouges Sens 2 sur les MCP user-level herites). La
+  // parade (double capture baseline + union + flag d'instabilite) doit prouver
+  // qu'elle sait rougir si on la casse : ce levier FORCE les deux captures a
+  // rendre des sets MCP DIFFERENTS -> mcp_stable=false a coup sur. Le vecteur
+  // exige alors : D3 Sens 2 = NON MESURE (gris), JAMAIS un mur de rouge, et
+  // Sens 1 declare-mort reste deterministe. Sans ce levier deterministe, on ne
+  // prouverait "pas de cri au loup" que sur un run flaky qui a eu de la chance.
+  "pont-baseline-instable":
+    "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
 };
 
 /**

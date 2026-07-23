@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conformite - mockup (declare-vs-reel)</title>
+<style>
+  /* Palette Roster (index.css), reprise pour le mockup. MOCKUP STATIQUE non cable :
+     illustre l'architecture d'information et le rendu des 4 etats. Les hex des
+     verdicts (--ok/--danger/--neutral) sont a caler sur le canvas de Matteo. */
+  :root{
+    --rk-canvas:#060606; --rk-bg:#101010; --rk-header:#141414; --rk-panel:#151515;
+    --rk-raised:#191919; --rk-chip:#1f1f1f; --rk-line:#1e1e1e; --rk-line-soft:#262626;
+    --rk-bright:#f0efec; --rk-strong:#e8e6e3; --rk-mid:#b9b7b4; --rk-dim:#9a9a9a;
+    --rk-faint:#6a6a6a; --rk-ghost:#5a5a5a; --rk-mute:#4d4d4d; --rk-accent:#ff9f0a;
+    --agent:#3fbfae;
+    /* Verdicts (a valider Q4) */
+    --ok:#3fb27f; --danger:#e5484d; --nonmesure:#6a6a6a; --neutral:#7c8bb0;
+    --font: 'Inter', -apple-system, system-ui, sans-serif;
+    --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--rk-canvas);color:var(--rk-mid);font-family:var(--font);
+    font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;padding:28px;display:flex;flex-direction:column;gap:20px;align-items:flex-start}
+  .note{color:var(--rk-faint);font-size:12px;max-width:640px}
+  .note b{color:var(--rk-dim);font-weight:600}
+
+  /* Panneau Conformite (patron slide-over) */
+  .panel{width:560px;background:var(--rk-panel);border:1px solid var(--rk-line-soft);
+    border-radius:12px;overflow:hidden;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+  .phead{display:flex;align-items:center;justify-content:space-between;height:46px;
+    padding:0 18px;background:var(--rk-header);border-bottom:1px solid var(--rk-line)}
+  .ptitle{display:flex;align-items:center;gap:9px}
+  .ptitle .liseret{width:3px;height:16px;border-radius:2px;background:var(--agent)}
+  .ptitle .name{font-size:13px;font-weight:600;color:var(--rk-strong)}
+  .ptitle .sub{font-size:12px;color:var(--rk-faint)}
+  .phead .right{display:flex;align-items:center;gap:12px}
+  .btn{font-size:12px;color:var(--rk-mid);background:var(--rk-chip);
+    border:1px solid var(--rk-line-soft);border-radius:7px;padding:5px 11px;cursor:pointer}
+  .btn:hover{color:var(--rk-bright)}
+  .stamp{font-size:11px;color:var(--rk-ghost)}
+
+  .rows{padding:6px 0}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid var(--rk-line)}
+  .row:last-child{border-bottom:none}
+  .row .dim{width:132px;flex:none;font-size:11px;letter-spacing:.04em;
+    text-transform:uppercase;color:var(--rk-dim);font-weight:600}
+  .verdict{display:inline-flex;align-items:center;gap:7px;width:118px;flex:none;font-size:12px}
+  .glyph{width:11px;height:11px;flex:none}
+  /* Formes distinctes (a11y : forme + couleur + libelle) */
+  .g-match{border-radius:50%;background:var(--ok)}
+  .g-div{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;
+    border-bottom:11px solid var(--danger)}
+  .g-nm{border-radius:50%;background:transparent;border:1.5px solid var(--nonmesure)}
+  .g-def{width:9px;height:9px;transform:rotate(45deg);background:var(--neutral);margin:1px}
+  .v-match{color:var(--ok)} .v-div{color:var(--danger)}
+  .v-nm{color:var(--nonmesure)} .v-def{color:var(--neutral)}
+  .summary{flex:1;min-width:0;font-size:12.5px;color:var(--rk-mid)}
+  .summary .mono{font-family:var(--mono);font-size:11.5px;color:var(--rk-strong)}
+  .summary .muted{color:var(--rk-faint)}
+  .chev{color:var(--rk-faint);font-size:11px;flex:none}
+
+  /* Volets D3 (sous-lignes indentees) */
+  .volet{padding:9px 18px 9px 40px;border-bottom:1px solid var(--rk-line);
+    display:flex;align-items:flex-start;gap:12px;background:#121212}
+  .volet:last-child{border-bottom:none}
+  .volet .vlabel{width:104px;flex:none;font-size:11.5px;color:var(--rk-faint)}
+  .volet .verdict{width:118px}
+  .detail{flex:1;font-size:12px;color:var(--rk-dim)}
+  .detail .bad{color:#d98b8b}
+
+  .pfoot{padding:12px 18px;border-top:1px solid var(--rk-line);background:var(--rk-header);
+    font-size:11.5px;color:var(--rk-faint)}
+
+  /* Legende des 4 etats */
+  .legend{width:560px;display:flex;gap:18px;flex-wrap:wrap;padding:14px 18px;
+    background:var(--rk-panel);border:1px solid var(--rk-line-soft);border-radius:12px}
+  .legend .item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--rk-dim)}
+</style>
+</head>
+<body>
+
+  <div class="note">
+    <b>Mockup statique</b> - ecran de visibilite declare-vs-reel (pont, condition 3).
+    Illustre l'architecture d'information et le rendu HONNETE des 4 verdicts.
+    Non cable au moteur ; direction visuelle fine a caler sur le gout de Matteo.
+    L'interface ne ment jamais : le gris "non mesure" est un etat FORT, jamais
+    collapse en vert.
+  </div>
+
+  <div class="legend">
+    <div class="item"><span class="glyph g-match"></span> match - declare == reel</div>
+    <div class="item"><span class="glyph g-div"></span> divergence - le declare ment (detail)</div>
+    <div class="item"><span class="glyph g-nm"></span> non mesure - pas de reel (+ raison)</div>
+    <div class="item"><span class="glyph g-def"></span> defaut - rien de declare</div>
+  </div>
+
+  <!-- Panneau 1 : agent en cours, un mensonge D3 -->
+  <div class="panel">
+    <div class="phead">
+      <div class="ptitle">
+        <span class="liseret"></span>
+        <span class="name">Nora</span>
+        <span class="sub">Conformite - declare vs reel</span>
+      </div>
+      <div class="right">
+        <span class="stamp">mesure il y a 12 s</span>
+        <button class="btn">Reconcilier</button>
+      </div>
+    </div>
+
+    <div class="rows">
+      <div class="row">
+        <span class="dim">Modele</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">declare <span class="mono">opus</span> <span class="muted">·</span> tour <span class="mono">claude-opus-4-8[1m]</span></span>
+      </div>
+
+      <div class="row">
+        <span class="dim">Effort</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">declare <span class="mono">high</span> <span class="muted">·</span> applique <span class="mono">high</span></span>
+      </div>
+
+      <div class="row">
+        <span class="dim">MCP</span>
+        <span class="verdict v-div"><span class="glyph g-div"></span>divergence</span>
+        <span class="summary">1 declare mort, 0 surface</span>
+        <span class="chev">deplie ▾</span>
+      </div>
+      <div class="volet">
+        <span class="vlabel">declare mort</span>
+        <span class="verdict v-div"><span class="glyph g-div"></span>divergence</span>
+        <span class="detail"><span class="bad">« fantome »</span> declare mais absent du runtime</span>
+      </div>
+      <div class="volet">
+        <span class="vlabel">surface</span>
+        <span class="verdict v-nm"><span class="glyph g-nm"></span>non mesure</span>
+        <span class="detail">surface heritee non mesuree (baseline absente ce run) - jamais un faux rouge</span>
+      </div>
+
+      <div class="row">
+        <span class="dim">Outils</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">reel == baseline U declare <span class="muted">(aucun outil hors surface)</span></span>
+      </div>
+
+      <div class="row">
+        <span class="dim">Skills / Plugins</span>
+        <span class="verdict v-def"><span class="glyph g-def"></span>defaut</span>
+        <span class="summary">aucun skill projet declare <span class="muted">· herites lus depuis la baseline</span></span>
+      </div>
+    </div>
+
+    <div class="pfoot">D3 splitte : le signal fort (declare mort) reste visible meme quand la surface est non mesuree.</div>
+  </div>
+
+  <!-- Panneau 2 : agent qui n'a pas encore joue de tour (turn-requiring) -->
+  <div class="panel">
+    <div class="phead">
+      <div class="ptitle">
+        <span class="liseret" style="--agent:#8b93f8;background:#8b93f8"></span>
+        <span class="name">Vera</span>
+        <span class="sub">Conformite - declare vs reel</span>
+      </div>
+      <div class="right">
+        <span class="stamp">mesure il y a 3 s</span>
+        <button class="btn">Reconcilier</button>
+      </div>
+    </div>
+    <div class="rows">
+      <div class="row">
+        <span class="dim">Modele</span>
+        <span class="verdict v-nm"><span class="glyph g-nm"></span>non mesure</span>
+        <span class="summary muted">aucun tour joue - le modele reel se revele a l'usage</span>
+      </div>
+      <div class="row">
+        <span class="dim">Effort</span>
+        <span class="verdict v-nm"><span class="glyph g-nm"></span>non mesure</span>
+        <span class="summary muted">aucun tool-call - l'effort applique se revele a l'usage</span>
+      </div>
+      <div class="row">
+        <span class="dim">MCP</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">roster-bus connecte <span class="muted">· aucune surface non declaree</span></span>
+      </div>
+      <div class="row">
+        <span class="dim">Outils</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">reel == baseline U declare</span>
+      </div>
+      <div class="row">
+        <span class="dim">Skills / Plugins</span>
+        <span class="verdict v-match"><span class="glyph g-match"></span>match</span>
+        <span class="summary">2 skills projet charges <span class="muted">· herites absorbes</span></span>
+      </div>
+    </div>
+    <div class="pfoot">Turn-requiring : D1/D2 restent gris tant qu'aucun tour/tool-call - jamais un faux vert.</div>
+  </div>
+
+  <div class="note">
+    Non illustre ici (etats supplementaires du meme systeme) : <b>agent arrete</b>
+    → les 5 dimensions en "non mesure - agent arrete" (le declare reste lisible,
+    mais sans reel il n'y a pas de verdict) ; <b>divergence effort</b> → rouge
+    "configure xhigh != applique high (modele plafonne)" ; <b>divergence modele</b>
+    → rouge "declare opus, tour tourne sur haiku SEUL".
+  </div>
+
+</body>
+</html>

@@ -54,6 +54,7 @@
     "test:flotte": "node sidecar/test-arret-flotte.mjs",
     "test:verrou:noyau": "node sidecar/test-verrou-noyau.mjs",
     "verify:6d": "node verify/sentinelle-6d.verif.mjs",
+    "verify:pont": "node verify/pont-visibilite-ui.verif.mjs",
     "verify:canaux": "node verify/canaux-ui.verif.mjs",
     "test:regles": "node sidecar/test-regles-durables.mjs"
   },
