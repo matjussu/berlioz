@@ -134,20 +134,28 @@ export function gitActivity(repoPath) {
   try {
     const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]);
     const status = git(["status", "--porcelain"]);
-    // %ar reste pour la lisibilite en console, mais il est ANGLAIS et
-    // approximatif. On ajoute %aI (ISO) pour que l'interface puisse dater en
-    // francais sans re-deviner : la date affichee vient d'un horodatage, pas
-    // d'une chaine traduite a la main.
+    // On ne garde QUE `%aI` (horodatage ISO). Le `%ar` ("N seconds ago") a ete
+    // RETIRE le 23/07 : c'est un temps RELATIF, il n'a rien a faire dans le
+    // digest, qui est un CACHE PUR (D4). Il DERIVE entre deux reconstructions
+    // qui franchissent une frontiere de seconde ("0 seconds ago" -> "1 second
+    // ago") - c'etait la cause du flaky D4 (prouve deterministe : 15/15 avec un
+    // simple delai de 1.1 s, sans aucune pression disque). Un cache ne cache
+    // jamais un temps relatif : servi 5 min plus tard, il mentirait. Si un
+    // affichage relatif est un jour voulu, il se CALCULE de `at` (via
+    // formatRelative cote interface), jamais d'un `when` cache. Meme motif que
+    // le lot enum-status : le type declarait un champ que la prod produisait -
+    // le retrait aligne les deux bouts.
     const commits = git([
       "log",
       "-10",
-      "--pretty=format:%h|%an|%ar|%aI|%s",
+      "--pretty=format:%h|%an|%aI|%s",
     ])
       .split("\n")
       .filter(Boolean)
       .map((l) => {
-        const [sha, author, when, at, ...rest] = l.split("|");
-        return { sha, author, when, at, subject: rest.join("|") };
+        // Lockstep avec le format ci-dessus : 4 champs, `at` en 3e position.
+        const [sha, author, at, ...rest] = l.split("|");
+        return { sha, author, at, subject: rest.join("|") };
       });
     // URL du remote : lecture LOCALE de la config git, aucun appel reseau et
     // aucun token. Sert a proposer le lien du depot. Un depot sans remote

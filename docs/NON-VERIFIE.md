@@ -83,8 +83,57 @@ l'effet est differe sans le dire serait un mensonge.
 ete supprimee (isolation par groupe de process) sans preuve que c'etait LA
 cause.
 
-**Pour trancher** : le prochain run complet, avec la sortie du test casse
-que le harnais imprime desormais.
+**Pour trancher** : le prochain run complet. L'outillage a ete DURCI le 23/07
+(lot D9) : le harnais garde desormais la PREMIERE ligne FAIL, pas seulement la
+queue - le prochain echec dira QUEL check tombe, sans rejeu. Le centre
+d'approbation lui-meme n'a PAS ete diagnostique dans ce lot (hors scope, autre
+script que D9/test-projet) - il reste ouvert, mais desormais instrumente.
+
+---
+
+## 3bis. D9 (asset) etait D4 (digest) : temps relatif dans un cache pur - RESOLU
+
+**STATUT : RESOLU le 23/07 (lot D9-diagnostic).** Palier (a) sur le MECANISME,
+avec un residu d'identite explicite (ci-dessous). Trois choses a graver :
+
+**LE MECANISME, prouve DETERMINISTE.** L'entree falsify "D9" (l'apercu d'asset)
+a pour script `test-projet.mjs`, qui porte 47 checks (D1-D12+) : un "D9 CASSE"
+veut dire "un de ces 47 checks est tombe", pas forcement le check D9. Le check
+reellement fautif est **D4** ("digest.json est un cache pur : reconstruit a
+l'identique apres suppression"). Cause : `gitActivity` mettait dans le digest
+`commits[].when` = git `%ar` ("N seconds ago"), un temps RELATIF. Entre les deux
+builds que D4 compare, `when` DERIVE des qu'ils franchissent une frontiere de
+seconde ("0 seconds ago" -> "1 second ago"). Prouve : delai force de 1.1 s,
+ZERO pression disque -> **15/15 divergences**. La pression disque (D12 ecrit
+$HOME sur le MEME disque WSL /dev/sdd que /tmp - mesure) n'etait qu'un
+DECLENCHEUR de lenteur (2/30), pas la cause. La contention CONCURRENTE D9/D12
+est REFUTEE par l'architecture : le harnais est sequentiel (for/await), les deux
+ne tournent jamais ensemble. Ce n'etait pas non plus le timeout git (5 s).
+
+**LE FIX, a la racine.** `%ar`/`when` RETIRE de `gitActivity` (aggregate.mjs) +
+du type (agentHost.ts) en lockstep. Justifie : aucun consommateur ne lit `when`
+(tous affichent `at` ISO via formatRelative) ; un temps relatif n'a pas sa place
+dans un cache pur (servi plus tard, il mentirait). D4 avait RAISON de casser -
+il a attrape une vraie impurete, il n'etait pas sur-strict. Rejete : normaliser
+`when` hors de la comparaison D4 (test-only) aurait masque l'impurete, le cache
+aurait continue de mentir. Preuve que le fix survit a la condition forcee :
+apres retrait, delai force 1.1 s -> **0/15** (etait 15/15) ; test-projet.mjs sous
+pression disque -> **0/30** (etait 2/30).
+
+**LE RESIDU, nomme.** Je ne peux pas CERTIFIER que le flaky du 22/07 (sur
+43c7256) fut ce check : l'ancien outillage avait jete la ligne (queue-6 toute
+OK). C'est POURQUOI l'outillage existe maintenant. Le mecanisme est definitif et
+colle exactement aux conditions de la suite, mais l'identite de l'incident reste
+non certifiable. Fermeture honnete : si un flaky recidive sur un AUTRE check,
+l'outillage 1ere-ligne-FAIL le capturera - on le saura, sans rejeu.
+
+**L'OUTILLAGE (livrable, falsifiable).** Le rapport falsify garde desormais la
+PREMIERE ligne FAIL (+ contexte), pas la queue aveugle. Extracteur dans
+`src/falsify-report.mjs`, vecteur `test-falsify-report.mjs` (rouge sous
+`report-first-fail-degraded`, entree REPORT-FAIL). LIMITE connue : l'extraction
+est heuristique (motifs FAIL/not ok/AssertionError/Error/timeout) - elle attrape
+les formats d'echec connus de la suite, pas un echec muet qui n'emet aucun de ces
+motifs. L'instrument lui-meme sait echouer (c'est ce que son vecteur prouve).
 
 ---
 

@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SABOTAGES } from "./src/sabotage.mjs";
 import { releverDecor, formaterReleve } from "./src/decor.mjs";
+import { premiereLigneFail } from "./src/falsify-report.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -509,6 +510,17 @@ const CASES = [
     sabotage: "geste-approbation-hors-hub",
     breaks: "un chemin parallele annonce le succes sans que hub.decide tranche (l'approval_id reste pending)",
   },
+  // ---- Lot diagnostic D9 (23/07) : l'INSTRUMENT lui-meme sait echouer. Le
+  // rapport de CE harnais garde la 1ere ligne FAIL (pas la queue aveugle) ;
+  // l'extracteur qui le fait doit savoir echouer, sinon il ferait diagnostiquer
+  // sur une fausse ligne.
+  {
+    id: "REPORT-FAIL",
+    guarantee: "l'extracteur de 1ere ligne FAIL trouve l'echec ENFOUI (queue toute OK), pas rien",
+    script: "test-falsify-report.mjs",
+    sabotage: "report-first-fail-degraded",
+    breaks: "l'extracteur devient muet : le rapport retombe sur la queue aveugle (le trou D9)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
@@ -688,19 +700,23 @@ for (const c of A_MESURER) {
   // 1. run normal : la garantie doit PASSER
   const normal = await run(c.script, null);
   if (normal.code !== 0) {
-    // On IMPRIME la fin de sortie : sans elle, un "CASSE" oblige a
-    // rejouer a la main pour savoir pourquoi, et invite a supposer
-    // (regression ? timeout ? quota ?). Un rapport qui ne dit pas
-    // POURQUOI oblige son lecteur a deviner.
+    // On IMPRIME la PREMIERE ligne FAIL + la queue : sans elles, un "CASSE"
+    // oblige a rejouer a la main pour savoir pourquoi, et invite a supposer
+    // (regression ? timeout ? quota ?). La queue seule ment quand l'echec est
+    // en milieu de run (cas D9 : queue toute OK) - d'ou la premiere ligne FAIL,
+    // qui dit QUOI a echoue tout de suite (voir src/falsify-report.mjs).
     const tail = normal.out.split("\n").filter(Boolean).slice(-6).join("\n      ");
+    const premier = premiereLigneFail(normal.out);
     results.push({
       ...c,
       verdict: "CASSE",
       detail: `le test echoue deja sans sabotage (code ${normal.code})`,
+      premier,
       tail,
     });
     console.log(`  CASSE : echoue deja sans sabotage (code ${normal.code})`);
-    console.log(`      ${tail}\n`);
+    if (premier) console.log(`      1ere ligne FAIL (ligne ${premier.numero}) : ${premier.extrait}`);
+    console.log(`      queue : ${tail}\n`);
     continue;
   }
 
@@ -745,7 +761,8 @@ if (casses.length) {
   console.log("\nTests en echec hors sabotage :");
   for (const r of casses) {
     console.log(`  - [${r.id}] ${r.detail}`);
-    if (r.tail) console.log(`      ${r.tail}`);
+    if (r.premier) console.log(`      1ere ligne FAIL (ligne ${r.premier.numero}) : ${r.premier.extrait}`);
+    if (r.tail) console.log(`      queue : ${r.tail}`);
   }
 }
 
