@@ -31,8 +31,9 @@ Le pont est un RECONCILIATEUR PUR : il s'appuie sur l'observability existante
   controle rien. Statut par dimension socle : D3 (le status reflete l'ECHEC de
   connexion reel, pas l'echo) et D2 (le hook rapporte l'effort APPLIQUE apres
   retrogradage) sont anti-tautologiques par nature ; D1 est borde ci-dessous
-  (le reel = le modele que la session SDK TOURNE, verifie != echo par la
-  resolution alias->canonique et par une falsification a vrai ecart runtime).
+  (le reel = les cles de `result.modelUsage`, le modele que le TOUR a
+  reellement utilise ; sonde du 23/07 : `system/init.model` ECHOE la requete,
+  donc inutilisable comme reel - tautologie evitee AVANT d'etre codee).
 
 - **NON MESURE = etat fort, jamais faux match.** Un agent ARRETE n'a pas de
   `system/init` : ses dimensions runtime sont NON MESURE, pas "match". Le
@@ -91,8 +92,16 @@ MATCH | vecteur DIVERGENCE.
 - Type : identifiant de modele (string) | null.
 - Match : NORMALISER avant d'egaliser (la cle modelUsage peut etre canonique,
   ex `claude-opus-4-8[1m]`, la ou `agent.json.model` est un alias court) ->
-  meme FAMILLE canonique. `declared` null -> reel = defaut SDK (cle modelUsage),
-  ENREGISTRE comme "defaut" (ni match aveugle ni rouge - symetrie D2).
+  meme FAMILLE canonique. MULTI-CLES (fil rouge applique a D1, note Jarvis) : un
+  tour peut avoir PLUSIEURS cles modelUsage si un modele secondaire LEGITIME a
+  ete touche (fast-model / haiku en tache de fond interne). Le match n'exige donc
+  PAS "cle unique == declare" : la famille declaree doit APPARAITRE parmi les
+  cles (de preference la cle PRIMAIRE - celle qui porte le gros des tokens).
+  Divergence = la famille declaree N'EST PAS parmi les cles (le vrai mensonge :
+  declare opus, tour tourne sur haiku SEUL). Un modele secondaire routinier n'est
+  PAS une divergence (sinon faux rouge = miroir du faux vert sur D1). `declared`
+  null -> reel = defaut SDK (cle primaire), ENREGISTRE comme "defaut" (ni match
+  aveugle ni rouge - symetrie D2).
   - **Residu de scope ASSUME (note 2 de Jarvis)** : v1 = niveau FAMILLE. Une
     derive de VERSION dans la famille n'est pas attrapee en v1. Precision version
     = durcissement ulterieur, nomme, pas cache.
