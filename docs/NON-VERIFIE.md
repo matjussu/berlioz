@@ -1437,6 +1437,26 @@ n'a pas d'interface.
 
 ---
 
+## Dette de contrat : `status` est des litteraux epars, pas un enum partage
+
+**Constate (23/07, apres le fix du contrat mobile)** : le fix aligne le mobile
+sur `status` et MOB8 matche l'enum producteur/consommateur - mais il le fait en
+GREPANT les litteraux `status = "..."` dans supervisor.mjs. C'est robuste
+aujourd'hui, fragile demain : si le producteur set un status via une variable,
+ou en ajoute un dans un fichier que le grep ne couvre pas, le vecteur le rate.
+
+**La vraie robustesse** (direction "barre de confiance", PAS ce hotfix) :
+`status` devient un ENUM defini en UN endroit source-unique, importe par le
+producteur (supervisor), les consommateurs (bureau + mobile) ET le vecteur.
+Alors le desaccord de contrat devient impossible PAR CONSTRUCTION, au lieu
+d'etre rattrape par grep. Le fix actuel corrige le symptome (mobile lisait un
+champ inexistant) ; le durcissement du contrat en enum partage ferme la classe.
+
+Vaut au-dela de `status` : c'est le motif general des contrats UI/serveur - un
+enum partage source-unique plutot que des chaines dupliquees aux deux bouts.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
