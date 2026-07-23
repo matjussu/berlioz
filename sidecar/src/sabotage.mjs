@@ -92,6 +92,15 @@ export const SABOTAGES = {
     "retour au comportement historique : un champ inconnu est ignore en silence au lieu d'etre refuse avec motif",
   "mobile-appairage-elargi":
     "la classe joignable SANS JETON s'elargit d'une route : la categorie la plus permissive redevient extensible",
+
+  // ---- Volet A : acces distant Tailscale (23/07). Trois facons de mentir,
+  // un levier chacune - detection, adresse, authentification.
+  "tailscale-detect-always-up":
+    "Tailscale absent est rapporte 'connecte' avec une IP fabriquee : le guide ne se declenche pas, on compose une adresse morte",
+  "tailscale-url-guessed":
+    "l'URL montree est construite depuis l'adresse DEMANDEE, pas depuis l'adresse REELLE du socket : elle peut ne pas repondre",
+  "tailnet-trusted-as-auth":
+    "une requete dont la source est dans la plage tailnet saute la verif de jeton : le reseau devient une frontiere de confiance",
 };
 
 /**

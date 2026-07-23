@@ -421,6 +421,27 @@ const CASES = [
     breaks: "la categorie la plus permissive redevient extensible",
   },
   {
+    id: "TN-DETECT",
+    guarantee: "Tailscale absent ou down est rapporte tel quel, jamais 'connecte'",
+    script: "test-tailnet.mjs",
+    sabotage: "tailscale-detect-always-up",
+    breaks: "une IP est fabriquee et le guide ne se declenche pas",
+  },
+  {
+    id: "TN-URL",
+    guarantee: "l'URL distante est l'adresse REELLE du socket, pas la demande",
+    script: "test-tailnet.mjs",
+    sabotage: "tailscale-url-guessed",
+    breaks: "l'ecran montre une adresse qui n'ecoute pas",
+  },
+  {
+    id: "TN-GARDE",
+    guarantee: "pas de jeton -> 401, quel que soit le signal de source (le tailnet n'authentifie pas)",
+    script: "test-tailnet.mjs",
+    sabotage: "tailnet-trusted-as-auth",
+    breaks: "une source tailnet saute la verif de jeton",
+  },
+  {
     id: "MOB-LECTURE",
     guarantee: "la vue mobile n'a aucune route d'ecriture",
     script: null,

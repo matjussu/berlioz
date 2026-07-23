@@ -35,7 +35,22 @@ import {
   appairer,
 } from "./pairing.mjs";
 import { classer, verifierCloture } from "./expose.mjs";
+import { estIpTailnet } from "./tailnet.mjs";
 import { trierChamps } from "../champs-agent.mjs";
+import { sabotaged } from "../sabotage.mjs";
+
+/**
+ * Un signal de source designe-t-il le tailnet ? UNIQUEMENT appele depuis le
+ * bloc sabote de la garde (voir A3) : cette fonction existe pour MODELER le
+ * bug "confiance au tailnet", jamais pour l'incarner en production. Elle lit
+ * les deux signaux qu'un dev regarderait - l'en-tete proxy (atteignable par
+ * le harnais) et l'IP reelle du pair (que seul le 5G exerce).
+ */
+function estSourceTailnet(req) {
+  const xff = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+  const brut = xff || req.socket?.remoteAddress || "";
+  return estIpTailnet(brut.replace(/^::ffff:/, ""));
+}
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
@@ -348,6 +363,29 @@ export function creerServeurMobile(deps) {
     const classe = classer(url.pathname, req.method);
     const jeton = req.headers["x-roster-appareil"] ?? url.searchParams.get("j");
     let appareil = classe.jeton === "aucun" ? null : appareilAutorise(workspaceDir, jeton);
+
+    // ---- A3 : LE TAILNET N'EST JAMAIS UNE FRONTIERE D'AUTHENTIFICATION.
+    //
+    // La garde ci-dessus n'a lu AUCUN signal de source - ni remoteAddress, ni
+    // x-forwarded-*, ni x-real-ip (verifiable par grep sur ce fichier hors du
+    // bloc sabote ci-dessous). La classe de bug "faire confiance au tailnet
+    // parce qu'il est deja sur" est donc absente PAR CONSTRUCTION, pas par un
+    // test - c'est plus fort qu'un test.
+    //
+    // Le sabotage injecte precisement le raccourci qu'un dev ecrirait : "l'IP
+    // du pair est dans la plage tailnet, on saute la verif de jeton". C'est la
+    // SEULE occurrence d'une lecture de signal de source dans tout le chemin,
+    // et le && la rend inatteignable sans le levier actif. `estSourceTailnet`
+    // lit x-forwarded-for (atteignable par le harnais) ET remoteAddress (le
+    // vrai signal, que seul le tap 5G peut exercer avec une IP 100.x reelle).
+    if (
+      sabotaged("tailnet-trusted-as-auth") &&
+      classe.jeton !== "aucun" &&
+      !appareil &&
+      estSourceTailnet(req)
+    ) {
+      appareil = { id: "tailnet-trust", nom: "confiance tailnet (SABOTAGE)" };
+    }
 
     // ---- niveau 1 : etre appaire (sauf pour ce qui est classe "aucun")
     //

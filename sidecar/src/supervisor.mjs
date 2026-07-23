@@ -33,6 +33,7 @@ import {
   accorderAgir,
   retirerAgir,
 } from "./mobile/pairing.mjs";
+import { detecterTailnet, estIpTailnet, urlDistante } from "./mobile/tailnet.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
@@ -726,25 +727,56 @@ function arreterMobile() {
 }
 
 function etatMobile() {
-  return ecouteMobile
-    ? {
-        ecoute: true,
-        ...ecouteMobile,
-        // MESURE, pas echo de la demande. `host`/`port` disent ce qui a ete
-        // DEMANDE ; `host_effectif`/`port_effectif` viennent de l'adresse
-        // reelle du socket. Si les deux divergent - un sabotage, un noyau qui
-        // ne respecte pas la demande - c'est la mesure qui doit s'afficher,
-        // sinon l'ecran annoncerait une adresse qui n'ecoute pas.
-        host_effectif: serveurMobile?.address()?.address ?? null,
-        port_effectif: serveurMobile?.address()?.port ?? null,
-        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
-      }
-    : {
-        ecoute: false,
-        host: null,
-        port: null,
-        active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
-      };
+  if (!ecouteMobile)
+    return {
+      ecoute: false,
+      host: null,
+      port: null,
+      active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+    };
+
+  // MESURE, pas echo de la demande. `host`/`port` disent ce qui a ete DEMANDE ;
+  // `host_effectif`/`port_effectif` viennent de l'adresse reelle du socket.
+  const host_effectif = serveurMobile?.address()?.address ?? null;
+  const port_effectif = serveurMobile?.address()?.port ?? null;
+
+  // A2 - URL MESUREE depuis l'adresse REELLE du socket (fonction pure, testee
+  // en isolation dans test-tailnet.mjs).
+  const url_distante = urlDistante({
+    host: ecouteMobile.host,
+    port: ecouteMobile.port,
+    host_effectif,
+    port_effectif,
+  });
+
+  // A1 (re-mesure a la lecture) : le tailnet est-il TOUJOURS vivant et est-ce
+  // toujours SUR LUI qu'on ecoute ? On ne met rien en cache - un statut qui
+  // survit a l'evenement qu'il decrit est le motif qu'on a paye quatre fois.
+  // `vivant` exige que le tailnet soit up ET que l'IP tailnet courante soit
+  // celle du socket : si Tailscale est tombe apres le bind, le socket survit
+  // en silence, et c'est cette divergence qui le rend visible.
+  let tailnet = null;
+  if (estIpTailnet(host_effectif)) {
+    const det = detecterTailnet();
+    tailnet = {
+      present: det.present,
+      up: det.up,
+      ipv4: det.ipv4,
+      vivant: det.up && det.ipv4 === host_effectif,
+      raison: det.up && det.ipv4 === host_effectif ? null : (det.raison ?? "l'IP tailnet a change depuis le bind"),
+      guide: det.guide,
+    };
+  }
+
+  return {
+    ecoute: true,
+    ...ecouteMobile,
+    host_effectif,
+    port_effectif,
+    url_distante,
+    tailnet,
+    active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
+  };
 }
 
 function agentStatus(slug) {
@@ -1450,6 +1482,10 @@ const METHODS = {
   // manifeste mobile, donc aucune route n'y mene.
   "mobile.agir.accorder": ({ id, duree }) => accorderAgir(WORKSPACE, id, duree ? { duree } : {}),
   "mobile.agir.retirer": ({ id }) => retirerAgir(WORKSPACE, id),
+  // Detection tailnet, MESUREE et re-mesuree a chaque appel (jamais mise en
+  // cache). Le bureau s'en sert pour savoir s'il PEUT proposer l'acces
+  // distant, et pour afficher l'URL a composer sur le telephone.
+  "mobile.tailnet": () => detecterTailnet(),
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),

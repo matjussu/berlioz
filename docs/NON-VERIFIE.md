@@ -1234,6 +1234,57 @@ raccordement aux verbes du bureau ne l'est pas".
 
 ---
 
+## Acces distant : deux signaux de source, deux preuves qui ne se recouvrent pas
+
+**Affirme** : la garde 401 tient contre une source tailnet. VRAI, mais par
+deux moyens distincts qu'il ne faut pas confondre en un seul.
+
+**Constate (23/07, volet A)** : la garantie TN-GARDE ("pas de jeton -> 401,
+quel que soit le signal de source") est prouvee sur DEUX signaux differents,
+par deux instruments differents :
+- **x-forwarded-for** : couvert en headless (`test-tailnet.mjs`). Le harnais
+  envoie un XFF tailnet (fabrique 100.64.0.1, et reel 100.76.18.6 = le tel de
+  Matteo) sans jeton, exige 401. Le sabotage `tailnet-trusted-as-auth` le fait
+  rougir.
+- **remoteAddress** (l'IP reelle du pair) : STRUCTURELLEMENT hors de portee du
+  headless - toute connexion locale vient de 127.0.0.1. Ce signal n'est exerce
+  que par le **tap 2 en 5G reelle** : la, `remoteAddress` EST une vraie IP
+  100.x, et "appareil non appaire" affiche prouve que la garde refuse meme
+  face a un remoteAddress tailnet authentique.
+
+**Pourquoi ce n'est pas une redondance** : le headless et le 5G ne prouvent
+pas la meme chose deux fois. Ils couvrent deux signaux qu'un dev regarderait
+separement. C'est ce qui justifie de faire les deux. La ligne
+`acces-sans-jeton-distant` se ferme sur le tap 2 (signal remoteAddress), pas
+sur le headless seul.
+
+**Renfort structurel** : `test-tailnet.mjs` (A3-STRUCT) prouve en plus que la
+garde de PRODUCTION ne lit AUCUN signal de source hors du bloc sabote - la
+classe de bug est absente par construction, plus fort qu'un test
+comportemental. Le tap 5G ne comble donc pas un trou, il confirme sur le vrai
+chemin ce que l'inspection a deja etabli.
+
+---
+
+## Acces distant : auto-reprise du bind tailnet au boot - HORS V1
+
+**Affirme** : rien. Perimetre volontairement exclu, note ici pour ne pas
+l'oublier.
+
+**Decision (23/07)** : le bind sur l'IP tailnet est une action EXPLICITE par
+session, jamais un defaut au demarrage de Roster - coherent avec la doctrine
+"l'exposition est un choix, jamais un defaut permissif". La detection gate le
+bind (on ne lie jamais a une adresse absente).
+
+**Consequence non couverte** : apres un reboot, la vue mobile ne se rebinde
+PAS automatiquement sur le tailnet, meme si elle etait exposee avant. La faire
+reprendre proprement demande de re-detecter au boot et de ne binder que si up
+- faisable, mais c'est du cycle de vie a concevoir, pas a improviser. Tant que
+ce n'est pas fait, l'acces distant se re-arme a la main apres chaque
+redemarrage.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
