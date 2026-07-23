@@ -45,6 +45,18 @@ export function emptyState(slug) {
     status: "stopped",
     session_id: null,
     model: null,
+    // RECONCILIATION D1 (pont declare-vs-reel). Le REEL du modele = les CLES de
+    // result.modelUsage (le modele que le TOUR a monte, post-resolution), et NON
+    // `model` ci-dessus qui vient de system/init.model et ECHOE la requete (sonde
+    // du 23/07 : inutilisable comme reel, ce serait une tautologie). Turn-
+    // requiring : reste null tant qu'aucun tour result n'est arrive.
+    model_usage: null, // { keys:[], primary, subtype, measured_at } | null
+    // RECONCILIATION D2 : l'effort APPLIQUE, rapporte par le hook PreToolUse de
+    // l'enfant ("after any silent downgrade"). Pose par le superviseur a la
+    // reception du message IPC effort-applied, jamais deduit d'ici.
+    effort_applied: null, // { measured:bool, level:string|null, measured_at } | null
+    // RECONCILIATION D5 : plugins charges, mesures a system/init (comme skills).
+    plugins: [], // [name]
     // outillage : DISPONIBLE vs UTILISE (c'est la difference qui interesse)
     tools_available: [],
     tools_used: {}, // nom -> {count, last_at, by_subagent}
@@ -111,6 +123,11 @@ export function applyMessage(st, msg) {
       .filter((c) => c.name);
     st.skills_available = Array.isArray(msg.skills)
       ? msg.skills.map((s) => (typeof s === "string" ? s : s?.name)).filter(Boolean)
+      : [];
+    // Plugins charges (D5). Le SDK peut les donner en chaines ou en objets
+    // {name, path, version} : on accepte les deux et on ne garde que le nom.
+    st.plugins = Array.isArray(msg.plugins)
+      ? msg.plugins.map((p) => (typeof p === "string" ? p : p?.name)).filter(Boolean)
       : [];
     // status MESURE, pas suppose : le SDK dit pending / needs-auth / connected
     st.mcp_servers = (msg.mcp_servers ?? []).map((m) => ({
@@ -211,6 +228,24 @@ export function applyMessage(st, msg) {
 
     // CONTEXTE. window vient de modelUsage : MESURE, pas devine.
     const mu = msg.modelUsage ?? {};
+
+    // RECONCILIATION D1 : le REEL du modele = les CLES de modelUsage (le modele
+    // effectivement monte au tour, post-resolution). On enregistre AUSSI la cle
+    // PRIMAIRE (celle qui porte le gros des tokens de sortie) pour distinguer un
+    // fast-model secondaire routinier du modele principal, et le `subtype` pour
+    // reperer un tour en erreur (modele declare inutilisable). ATTENTION : c'est
+    // volontairement decorrele de `st.model` (system/init.model = ECHO de la
+    // requete) - les rapprocher rendrait D1 tautologique.
+    const muKeys = Object.keys(mu);
+    if (muKeys.length) {
+      const primary = muKeys.reduce(
+        (best, k) => ((mu[k]?.outputTokens ?? 0) > (mu[best]?.outputTokens ?? 0) ? k : best),
+        muKeys[0]
+      );
+      st.model_usage = { keys: muKeys, primary, subtype: msg.subtype ?? null, measured_at: now };
+      changed.add("model_usage");
+    }
+
     const forModel = st.model && mu[st.model] ? mu[st.model] : null;
     const window = forModel?.contextWindow ?? null;
     // Occupation approchee du dernier tour = ce qui a ete envoye au modele.
@@ -261,6 +296,12 @@ export function publicView(st) {
     status: st.status,
     session_id: st.session_id,
     model: st.model,
+    // REEL de reconciliation (pont declare-vs-reel). Exposes tels quels, sans
+    // interpretation : le comparateur (reconciliation.mjs) tranche match vs
+    // divergence. `model_usage` et `effort_applied` sont turn-requiring -> null
+    // tant qu'aucun tour / tool-call n'a eu lieu (etat NON MESURE cote pont).
+    model_usage: st.model_usage,
+    effort_applied: st.effort_applied,
     busy: sabotaged("obs-never-busy") ? false : st.status === "working",
     current_tool: st.current_tool,
     subagents: {
@@ -294,6 +335,10 @@ export function publicView(st) {
       mcp_called: st.mcp_servers.filter((m) => m.called).map((m) => m.name),
       skills_available: st.skills_available.length,
       skills_used: Object.keys(st.skills_used),
+      // Plugins charges (D5). Meme statut de MESURE DE SESSION que les skills :
+      // n'existent qu'apres le demarrage, decrivent la derniere session pour un
+      // agent arrete (cf measured_at).
+      plugins_names: [...st.plugins],
       slash_commands_available: st.slash_commands_available,
       slash_commands_names: st.slash_commands_names,
       source: "mesure",

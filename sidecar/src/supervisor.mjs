@@ -39,7 +39,9 @@ import { emptyState, applyMessage, publicView } from "./observability/state.mjs"
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
 import { CHAMPS_AGENT, classeDuChamp, trierChamps } from "./champs-agent.mjs";
-import { capacitesEffort, mesurerModeles, normaliserId } from "./capabilities.mjs";
+import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from "./capabilities.mjs";
+import { reconcilier } from "./reconciliation.mjs";
+import { capturerBaselineTolerant } from "./baseline.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -829,6 +831,91 @@ function agentStatus(slug) {
   };
 }
 
+/**
+ * Lit la surface DECLAREE d'un agent au disque : agent.json (modele, effort,
+ * outils) + .claude/settings.json (mcpServers, enabledPlugins) + .claude/skills/
+ * (skills projet). roster-bus est TOUJOURS declare : il est injecte
+ * programmatiquement par l'enfant, pas par la config.
+ */
+function lireDeclare(slug) {
+  const dir = path.join(WORKSPACE, "agents", slug);
+  const meta = readAgentMetaTolerant(slug);
+  let settings = {};
+  try {
+    const p = path.join(dir, ".claude", "settings.json");
+    if (fs.existsSync(p)) settings = JSON.parse(fs.readFileSync(p, "utf8"));
+  } catch {
+    /* settings illisible : traite comme absent, on ne devine pas */
+  }
+  const mcpDeclares = Object.keys(settings.mcpServers ?? {});
+  const enabled = settings.enabledPlugins ?? [];
+  const plugins = Array.isArray(enabled) ? enabled : Object.keys(enabled ?? {});
+  let skillsProjet = [];
+  try {
+    const sd = path.join(dir, ".claude", "skills");
+    if (fs.existsSync(sd)) skillsProjet = fs.readdirSync(sd, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+  } catch {
+    /* dossier skills absent : pas de skill projet declare */
+  }
+  return {
+    model: meta?.model ?? null,
+    effort: meta?.effort ?? null,
+    mcp: ["roster-bus", ...mcpDeclares],
+    tools: meta?.allowed_tools ?? [],
+    // outils toujours exposes par roster-bus (MCP programmatique connecte).
+    mcpTools: ["mcp__roster-bus__bus_publish"],
+    skills: skillsProjet,
+    plugins,
+  };
+}
+
+/**
+ * Assemble la RECONCILIATION declare-vs-reel d'un agent (pont, condition 3).
+ * Le REEL vient de l'introspection runtime (publicView : cles modelUsage,
+ * effort applique, statuts MCP, tools/skills/plugins de system/init), JAMAIS
+ * d'un echo de la config. La baseline (surface heritee) est capturee sur
+ * session reelle et GATE D4/D5 : absente -> NON MESURE, jamais faux rouge.
+ */
+async function construireReconciliation(slug) {
+  const declare = lireDeclare(slug);
+  const v = publicView(obsState(slug));
+
+  // Le REEL, tel que mesure. ATTENTION ANTI-TAUTOLOGIE : usage = les cles
+  // modelUsage (le modele que le tour a monte), PAS v.model (system/init.model,
+  // l'echo). Le levier pont-d1-reel-echo remplace ce reel par l'echo pour
+  // PROUVER qu'alors un modele menteur passerait en faux MATCH.
+  const usage = sabotaged("pont-d1-reel-echo")
+    ? (declare.model ? { keys: [declare.model], primary: declare.model, subtype: "success" } : null)
+    : v.model_usage;
+
+  const reel = {
+    usage,
+    effort: v.effort_applied,
+    mcp: v.session_id ? v.tooling.mcp_servers : null,
+    tools: v.session_id ? v.tooling.tools_available_names : null,
+    skills: v.session_id ? v.tooling.skills_available_names : null,
+    plugins: v.session_id ? v.tooling.plugins_names : null,
+  };
+
+  // Capacite d'effort du modele REEL (pour expliquer un retrogradage). On
+  // s'appuie sur la cle primaire mesuree ; a defaut, l'echo d'affichage.
+  let capacite;
+  try {
+    const { lignes } = await mesurerModeles();
+    const modelReel = v.model_usage?.primary ?? v.model ?? declare.model;
+    if (modelReel) capacite = capaciteEffort(lignes, modelReel);
+  } catch {
+    /* capacite indisponible : le comparateur s'en passe (detail moins riche) */
+  }
+
+  // Baseline mesuree, GATE D4/D5. Tolerante : null -> NON MESURE (jamais vide
+  // silencieux). Le levier pont-baseline-sabotee force une capture vide.
+  const { baseline, erreur: baselineErreur } = await capturerBaselineTolerant();
+
+  const dimensions = reconcilier({ declare, reel, baseline, capacite });
+  return { slug, dimensions, declare, baseline_mesuree: Boolean(baseline && baseline.tools?.length), baseline_erreur: baselineErreur };
+}
+
 function startAgent(slug) {
   const existing = registry.get(slug);
   if (existing && existing.status !== STATUS.STOPPED) {
@@ -897,6 +984,21 @@ function startAgent(slug) {
           params: { agent: slug, changed, state: publicView(st) },
         });
       }
+    } else if (msg.type === "effort-applied") {
+      // RECONCILIATION D2 : le hook PreToolUse de l'enfant rapporte l'effort
+      // REELLEMENT applique (post-retrogradage). On le pose tel quel dans l'etat
+      // observable ; le comparateur (reconciliation.mjs) tranche vs le declare.
+      // On ne le DEDUIT jamais du configure - ce serait l'echo qu'on refuse.
+      const st = obsState(slug);
+      st.effort_applied = {
+        measured: true,
+        level: msg.level ?? null,
+        measured_at: new Date().toISOString(),
+      };
+      write({
+        event: "agent.observed",
+        params: { agent: slug, changed: ["effort_applied"], state: publicView(st) },
+      });
     } else if (msg.type === "idle") {
       entry.status = STATUS.IDLE;
       write({ event: "agent.status", params: agentStatus(slug) });
@@ -1732,6 +1834,10 @@ const METHODS = {
   "agent.observe": ({ agent }) => publicView(obsState(agent)),
   "agent.observe.all": () =>
     [...observed.keys()].map((slug) => publicView(obsState(slug))),
+  // PONT declare-vs-reel (condition 3). Rend le verdict par dimension : match /
+  // divergence / non-mesure. L'appelant (UI, juge) ne recoit jamais un verdict
+  // sans savoir de quelle dimension et sur quel reel il porte.
+  "agent.reconcilier": ({ agent }) => construireReconciliation(agent),
   "approval.list": ({ status }) => hub.list({ status }),
   // Depose une demande sans passer par un tour d'agent. Utile a l'UI (action
   // demandee manuellement) et aux tests du relais, qui n'ont pas a rejouer
