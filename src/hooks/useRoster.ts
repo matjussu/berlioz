@@ -17,6 +17,7 @@ import {
   type ProjectDigest,
   type Unclassified,
 } from "@/lib/agentHost";
+import { STATUS } from "@/lib/status-agent.mjs";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -283,7 +284,7 @@ function reducer(state: RosterState, action: Action): RosterState {
           for (const slug of state.order) {
             agents[slug] = {
               ...state.agents[slug],
-              status: "stopped",
+              status: STATUS.STOPPED,
               pid: null,
               session_id: null,
             };

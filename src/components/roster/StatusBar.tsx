@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { contextRatio, formatContext, formatTokens } from "@/lib/format";
+import { STATUS } from "@/lib/status-agent.mjs";
 
 function Cell({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
   return (
@@ -27,7 +28,7 @@ export function StatusBar({
   channel: ChannelView | undefined;
   pending?: ApprovalEntry | null;
 }) {
-  const stopped = agent.status === "stopped";
+  const stopped = agent.status === STATUS.STOPPED;
   const ctx = observed?.context;
   const ratio = contextRatio(ctx?.last_turn_tokens, ctx?.window);
   const tool = observed?.current_tool?.name ?? null;

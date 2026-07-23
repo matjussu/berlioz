@@ -11,13 +11,18 @@ import { StatusBar } from "./StatusBar";
 import { Composer } from "./Composer";
 import { ApprovalCard } from "./ApprovalCard";
 import { ChannelBanner, StartingState, StoppedState } from "./states";
+import { STATUS } from "@/lib/status-agent.mjs";
 
+// Clefs calculees depuis le contrat : `Record<AgentState, string>` force tsc a
+// exiger les CINQ valeurs. Ajouter une valeur au contrat sans l'etiqueter ici
+// casse la compilation - le bureau est verrouille par le type (le mobile l'est
+// par le vecteur runtime).
 const STATUS_LABEL: Record<AgentStatus["status"], string> = {
-  stopped: "Arrêté",
-  starting: "Démarrage",
-  idle: "Au repos",
-  working: "En cours",
-  error: "Erreur",
+  [STATUS.STOPPED]: "Arrêté",
+  [STATUS.STARTING]: "Démarrage",
+  [STATUS.IDLE]: "Au repos",
+  [STATUS.WORKING]: "En cours",
+  [STATUS.ERROR]: "Erreur",
 };
 
 export function AgentPane({
@@ -48,8 +53,8 @@ export function AgentPane({
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
   const pending = approvals[0] ?? null;
-  const stopped = agent.status === "stopped" || agent.status === "error";
-  const starting = agent.status === "starting";
+  const stopped = agent.status === STATUS.STOPPED || agent.status === STATUS.ERROR;
+  const starting = agent.status === STATUS.STARTING;
   // On ne laisse pas ecrire pendant qu'une decision est attendue : le tour
   // est suspendu, le message partirait dans le vide.
   const composerDisabled = stopped || starting || Boolean(pending);

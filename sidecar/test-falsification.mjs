@@ -458,6 +458,31 @@ const CASES = [
     breaks: "un octet modifie dans un setup bac a sable",
     selfFalsifying: true,
   },
+  // ---- Lot enum-status (23/07) : le vocabulaire de statut est une source
+  // unique importee par producteur + mobile + bureau. Le desaccord doit etre
+  // impossible sans qu'un test rougisse - falsifiable des DEUX cotes (une valeur
+  // en trop, une valeur en moins) plus la derive du type.
+  {
+    id: "STATUS-A",
+    guarantee: "chaque valeur du vocabulaire de statut est traitee par le mobile (aucune valeur non traitee)",
+    script: "test-status-enum.mjs",
+    sabotage: "status-value-unhandled",
+    breaks: "une valeur du vocabulaire retombe sur 'etat inconnu' au lieu d'un libelle",
+  },
+  {
+    id: "STATUS-B",
+    guarantee: "le mobile ne traite aucune valeur hors du vocabulaire declare (conso subset source)",
+    script: "test-status-enum.mjs",
+    sabotage: "status-literal-outside-enum",
+    breaks: "un consommateur connait un status que la source unique ne declare pas (drift a.running/a.status)",
+  },
+  {
+    id: "STATUS-DTS",
+    guarantee: "l'union litterale du .d.mts == les valeurs runtime du .mjs",
+    script: "test-status-enum.mjs",
+    sabotage: "status-dts-drift",
+    breaks: "le type declare (exhaustivite bureau) derive de la source runtime en silence",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

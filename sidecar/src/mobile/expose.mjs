@@ -81,6 +81,25 @@ const EXPOSE_DECLARE = [
   { chemin: "/style.css", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
   { chemin: "/manifest.json", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
 
+  // ---- contrat de statut : la source unique du vocabulaire d'etat, servie
+  // telle quelle a la coquille (import ES). Meme nature que la coquille.
+  {
+    chemin: "/status-agent.mjs",
+    methodes: ["GET", "HEAD"],
+    niveau: "lecture",
+    jeton: "aucun",
+    handler: "contrat",
+    pourquoi_sans_jeton:
+      "MEME NATURE QUE LA COQUILLE : la page doit l'importer pour afficher " +
+      "l'ecran des agents, et comme le reste de la coquille elle se charge " +
+      "AVANT tout appairage - un telephone pas encore appaire doit pouvoir " +
+      "rendre la page. Elle ne porte AUCUNE donnee de travail : c'est un " +
+      "vocabulaire constant de noms d'etat (starting/idle/working/stopped/" +
+      "error), pas un etat d'agent, ni un projet, ni un ordre. Servir ce " +
+      "fichier physique unique - et non une copie - est ce qui rend le " +
+      "desaccord producteur/mobile/bureau impossible par construction.",
+  },
+
   // ---- appairage : la porte d'entree, celle qui DELIVRE les jetons.
   //
   // Elle etait jusqu'au 22/07 cablee en dur AVANT le routage, donc invisible

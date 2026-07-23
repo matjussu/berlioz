@@ -25,6 +25,7 @@ import {
 } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
+import { STATUS } from "@/lib/status-agent.mjs";
 
 // LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
 // modeles proposables vient de la MESURE (models.list, supportedModels du
@@ -289,7 +290,7 @@ export function AgentSettings({
                         onClick={() => {
                           majFiche({ model: m.id });
                           setEtatModele(
-                            agent.status === "stopped"
+                            agent.status === STATUS.STOPPED
                               ? `Modèle : ${nom}`
                               : `Modèle : ${nom} · prendra effet au prochain démarrage`,
                           );
@@ -385,7 +386,7 @@ export function AgentSettings({
                             onClick={() => {
                               majFiche({ effort: niveau });
                               setEtatEffort(
-                                agent.status === "stopped"
+                                agent.status === STATUS.STOPPED
                                   ? `Niveau : ${libelle}`
                                   : `Niveau : ${libelle} · prendra effet au prochain démarrage`,
                               );

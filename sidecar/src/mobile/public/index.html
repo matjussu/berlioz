@@ -10,6 +10,13 @@
 <div id="racine"></div>
 
 <script type="module">
+// CONTRAT D'ETAT PARTAGE : le vocabulaire de statut vient de la source unique
+// (src/lib/status-agent.mjs), servie a cette page par la route /status-agent.mjs
+// (voir server.mjs). On ne re-declare AUCUN litteral de statut ici - etatAgent
+// s'indexe sur les constantes importees. Un desaccord avec le producteur ou le
+// bureau devient impossible sans qu'un test rougisse.
+import { STATUS } from "./status-agent.mjs";
+
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
 //
@@ -422,13 +429,13 @@ function ecranListeProjets(projets) {
  * n'est pas idle.
  */
 function etatAgent(status) {
-  if (status === "idle" || status === "working")
+  if (status === STATUS.IDLE || status === STATUS.WORKING)
     return { libelle: "en marche", enMarche: true, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
-  if (status === "starting")
+  if (status === STATUS.STARTING)
     return { libelle: "démarrage...", enMarche: false, transitoire: true, geste: null, libelleGeste: null };
-  if (status === "stopped")
+  if (status === STATUS.STOPPED)
     return { libelle: "arrêté", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
-  if (status === "error")
+  if (status === STATUS.ERROR)
     return { libelle: "erreur", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
   // DENY-BY-DEFAULT applique au mapping d'etat : un status non prevu (un futur
   // "paused", "zombie"...) NE retombe PAS sur "arrete" - ce serait le mensonge

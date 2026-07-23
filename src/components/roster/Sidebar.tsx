@@ -5,6 +5,7 @@
 import type { CSSProperties } from "react";
 import type { AgentStatus } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
+import { STATUS } from "@/lib/status-agent.mjs";
 
 interface SidebarProps {
   order: string[];
@@ -42,10 +43,10 @@ function AgentRow({
   channelDown: boolean;
   onSelect: () => void;
 }) {
-  const stopped = agent.status === "stopped";
-  const working = agent.status === "working";
-  const starting = agent.status === "starting";
-  const errored = agent.status === "error";
+  const stopped = agent.status === STATUS.STOPPED;
+  const working = agent.status === STATUS.WORKING;
+  const starting = agent.status === STATUS.STARTING;
+  const errored = agent.status === STATUS.ERROR;
 
   // Sous-ligne : la priorite dit ce qui compte le plus a montrer.
   let sub = agent.description ?? "";
@@ -66,7 +67,7 @@ function AgentRow({
     sub = "Démarrage…";
     subTone = "text-rk-accent";
   } else if (!sub) {
-    sub = agent.status === "working" ? "En cours" : "Prêt";
+    sub = agent.status === STATUS.WORKING ? "En cours" : "Prêt";
     subTone = "text-rk-faint";
   }
 

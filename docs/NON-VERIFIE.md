@@ -1439,6 +1439,17 @@ n'a pas d'interface.
 
 ## Dette de contrat : `status` est des litteraux epars, pas un enum partage
 
+**STATUT : RESOLUE le 23/07 par le lot enum-status.** `status` est desormais un
+ENUM source-unique (`src/lib/status-agent.mjs` + `.d.mts`), importe par le
+producteur (supervisor.mjs, 22 litteraux -> STATUS.*), le mobile (import ES de
+`/status-agent.mjs`) et le bureau (type derive du .d.mts, exhaustivite tsc). Le
+desaccord est ferme PAR CONSTRUCTION (un seul fichier), plus rattrape par grep.
+Prouve par `sidecar/test-status-enum.mjs`, falsifiable des deux cotes (leviers
+STATUS-A/STATUS-B/STATUS-DTS dans test-falsification.mjs) + rejeu sur le vrai
+`a.running` d'avant 3cb13ad. Cette ligne reste ici comme trace de methode. Deux
+LIMITES connues sont nees du lot, ci-dessous - elles ne disparaissent pas parce
+que le gros de la dette est ferme.
+
 **Constate (23/07, apres le fix du contrat mobile)** : le fix aligne le mobile
 sur `status` et MOB8 matche l'enum producteur/consommateur - mais il le fait en
 GREPANT les litteraux `status = "..."` dans supervisor.mjs. C'est robuste
@@ -1454,6 +1465,63 @@ champ inexistant) ; le durcissement du contrat en enum partage ferme la classe.
 
 Vaut au-dela de `status` : c'est le motif general des contrats UI/serveur - un
 enum partage source-unique plutot que des chaines dupliquees aux deux bouts.
+
+---
+
+## Limite du scan sens-B de test-status-enum.mjs (index.html)
+
+**Affirme** : que le mobile ne lit aucun litteral de statut ni `.running`.
+
+**Fonde par** : DEUX choses de force inegale. (1) L'invariant RUNTIME
+`handled(mobile) == vocabulaire` (PART1) - garantie forte, prouvee des deux
+cotes. (2) Un SCAN de source (PART3) qui, sur index.html prive de commentaires,
+flague `.running` et tout litteral de statut en code. Le scan est la CEINTURE,
+pas la garantie.
+
+**Limite connue du scan** : heuristique. Il attrape les litteraux DIRECTS
+(`"idle"`, `a.running`) et c'est ce qui rejouait rouge sur le vrai defaut
+historique. Il NE detecte PAS un status construit dynamiquement (concatenation,
+variable intermediaire, clef calculee). Un consommateur qui ferait
+`etat[prefixe + "topped"]` echapperait au scan - mais pas a l'invariant runtime
+de PART1, qui reste la garantie forte.
+
+**Pour trancher (si un jour ça compte)** : l'invariant runtime couvre deja le
+cas ; le scan n'a de valeur qu'en anti-backslide lisible. Aucune action tant
+qu'aucun status dynamique n'apparait.
+
+---
+
+## Limite du parse .d.mts <-> .mjs (drift de type)
+
+**Affirme** : que l'union litterale `AgentState` du `.d.mts` == les valeurs
+runtime de `STATUS` (.mjs).
+
+**Fonde par** : un parse par REGEX du texte du type (`export type AgentState =
+"..." | ...;`), compare aux valeurs runtime. Falsifie par le levier
+`status-dts-drift`.
+
+**Limite connue** : meme famille heuristique que le scan. Le parse attrape une
+union litterale mal alignee (valeur en trop / en moins). Il NE suit PAS une
+acrobatie de type : union construite par `typeof`, importee d'ailleurs,
+conditionnelle, ou un `AgentState` re-derive. Le .d.mts actuel est une union
+litterale plate, donc le parse est exact AUJOURD'HUI ; il perdrait sa prise si
+quelqu'un rendait le type "malin".
+
+**Pour trancher** : garder le .d.mts en union litterale plate (c'est le point) ;
+si le type devient construit, remplacer le parse par une extraction via l'API
+TypeScript. Aucune action tant que l'union reste plate.
+
+---
+
+## Quand `shared/` vaudra le detour (note de conception, pas une dette)
+
+Le contrat de statut vit dans `src/lib/` (patron hostReason : browser-safe,
+importe par les deux arbres). Choix delibere : pour UN enum, `src/lib/` suffit
+et evite un dossier de plus. Le jour ou la surface de contrat partage grandit
+(2e, 3e enum, ou un module de contrat non lie a l'UI), un dossier `shared/`
+neutre - hors `src/` ET hors `sidecar/` - vaudra le detour, pour ne pas faire
+croire que ces contrats "appartiennent" au bureau. Bascule mecanique le moment
+venu (deplacer + reajuster 3 imports), pas une reecriture.
 
 ---
 
