@@ -135,6 +135,13 @@ export const SABOTAGES = {
   // quand le decor manque ?" - la reponse doit etre NON.
   "force-decor-absent":
     "la detection d'effet-process (le child persiste-t-il ?) est forcee a 'absent' : le harnais DOIT emettre NON MESURE, jamais compter vert.",
+  // Lot diagnostic D9 (23/07) : l'extracteur de premiere ligne FAIL est un
+  // instrument de mesure -> il doit savoir echouer. Ce levier le rend muet pour
+  // prouver que son vecteur (test-falsify-report.mjs) rougit quand l'instrument
+  // ne mesure plus. Un outillage qui rate en silence ferait diagnostiquer sur
+  // une fausse ligne = pire que pas d'outillage.
+  "report-first-fail-degraded":
+    "l'extracteur de premiere ligne FAIL devient muet (rend null) : le rapport retombe sur la queue aveugle.",
 };
 
 /**

@@ -144,9 +144,11 @@ export interface RepoActivity {
   remote?: string | null;
   clean?: boolean;
   dirty_files?: number;
-  // `when` est la forme relative anglaise de git ; `at` est l'horodatage ISO,
-  // seul utilise pour l'affichage (date en francais, jamais une traduction).
-  commits?: { sha: string; author: string; when: string; at: string; subject: string }[];
+  // `at` est l'horodatage ISO d'un commit, seul utilise pour l'affichage (date
+  // en francais via formatRelative, jamais une traduction). Le `when` relatif
+  // (%ar) a ete RETIRE le 23/07 : un temps relatif n'a pas sa place dans un
+  // cache pur (il derivait -> flaky D4). Cf aggregate.mjs.
+  commits?: { sha: string; author: string; at: string; subject: string }[];
 }
 
 export interface AssetEntry {
