@@ -147,7 +147,14 @@ function resumeGenerique(v: unknown): string | null {
   return nomDe(v);
 }
 
-// modele reel = { keys, primary } ; effort reel = { level }. Ailleurs : generique.
+function compte(n: number, singulier: string, pluriel = `${singulier}s`): string {
+  return `${n} ${n <= 1 ? singulier : pluriel}`;
+}
+
+// modele reel = { keys, primary } ; effort reel = { level }. outils/skills-plugins
+// sont des ENSEMBLES : on en donne le DECOMPTE (une liste de 28 noms n'est pas un
+// resume). Ailleurs : generique. Ces dimensions ne tombent JAMAIS a null quand le
+// verdict est mesure - le decompte existe toujours (0 inclus).
 function resumeReel(dim: Dimension, reel: unknown): string | null {
   if (reel == null) return null;
   if (dim === "modele" && typeof reel === "object" && !Array.isArray(reel)) {
@@ -163,7 +170,27 @@ function resumeReel(dim: Dimension, reel: unknown): string | null {
     const o = reel as { level?: unknown };
     return typeof o.level === "string" ? o.level : null;
   }
+  if (dim === "outils" && Array.isArray(reel)) return compte(reel.length, "outil");
+  if (dim === "skills-plugins" && typeof reel === "object" && !Array.isArray(reel)) {
+    const o = reel as { skills?: unknown; plugins?: unknown };
+    const ns = Array.isArray(o.skills) ? o.skills.length : 0;
+    const np = Array.isArray(o.plugins) ? o.plugins.length : 0;
+    return `${compte(ns, "skill")}, ${compte(np, "plugin")}`;
+  }
   return resumeGenerique(reel);
+}
+
+// Cote declare : outils = liste (courte) d'allowed_tools ; skills-plugins =
+// { skills, plugins } -> decompte, pour ne pas afficher "—" sur un ensemble vide
+// mais bien "0 skill, 0 plugin" (un vide MESURE, pas une absence de mesure).
+function resumeDeclare(dim: Dimension, declare: unknown): string | null {
+  if (dim === "skills-plugins" && declare && typeof declare === "object" && !Array.isArray(declare)) {
+    const o = declare as { skills?: unknown; plugins?: unknown };
+    const ns = Array.isArray(o.skills) ? o.skills.length : 0;
+    const np = Array.isArray(o.plugins) ? o.plugins.length : 0;
+    return `${compte(ns, "skill")}, ${compte(np, "plugin")}`;
+  }
+  return resumeGenerique(declare);
 }
 
 function detailTexte(detail: VerdictDetail | undefined): string | null {
@@ -226,18 +253,16 @@ function sommaireDimension(d: DimensionVerdict): ReactNode {
     return <span className="text-rk-mid">{raison ?? "aucune déclaration à comparer"}</span>;
   }
 
-  const decl = resumeGenerique(d.declare);
+  // On n'atteint ce point QUE pour match / divergence : le reel EST mesure. Si
+  // le narrowing ne sait pas le resumer, on rend "—" (present, non resumable),
+  // JAMAIS "non mesuré" - ce serait mentir sur une donnee bien mesuree.
+  const decl = resumeDeclare(d.dimension, d.declare);
   const reel = resumeReel(d.dimension, d.reel);
   return (
     <span className="text-rk-mid">
       déclaré <Mono>{decl ?? "—"}</Mono>
       <span className="text-rk-faint"> · </span>
-      réel{" "}
-      {reel != null ? (
-        <Mono>{reel}</Mono>
-      ) : (
-        <span className="text-rk-faint">non mesuré</span>
-      )}
+      réel <Mono>{reel ?? "—"}</Mono>
     </span>
   );
 }
