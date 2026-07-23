@@ -73,25 +73,39 @@ Le pont est un RECONCILIATEUR PUR : il s'appuie sur l'observability existante
 Format : DECLARE (source) | REEL (source) | type | regle de MATCH | vecteur
 MATCH | vecteur DIVERGENCE.
 
-### D1 - MODELE (socle)
+### D1 - MODELE (socle) - REEL = modelUsage keys, PAS system/init (anti-tautologie mesuree)
 - Declare : `agent.json.model` (string | null). Source : `agents/<slug>/agent.json`.
-- Reel : `publicView.model`. Source : SDK `system/init.model`.
+- Reel : les CLES de `result.modelUsage` (`{ [modelName]: ModelUsage }`) = le/les
+  modele(s) que l'API a REELLEMENT utilise(s) au tour, post-resolution. Source :
+  le message SDK `result` (deja parse par `observability/state.mjs:213`),
+  semantique confirmee par la doc SDK (context7). TURN-REQUIRING : le reel ne se
+  revele qu'apres un TOUR (comme l'effort applique de D2). Sans tour -> D1 NON
+  MESURE.
+  - **POURQUOI PAS `system/init.model`** : sonde du 23/07 - `system/init.model`
+    ECHOE le modele explicitement passe a query() (meme un modele invalide est
+    renvoye verbatim ; seul le defaut, aucun modele passe, montre le resolu).
+    Comparer declare a cet echo = TAUTOLOGIE verte (toujours match pour un modele
+    declare) = ne prouve rien = miroir du faux vert. Attrape par la sonde AVANT
+    d'etre code, escalade a Jarvis, refonte validee. Le reel doit etre l'EFFET
+    (le modele que le tour a monte), pas l'echo de la requete.
 - Type : identifiant de modele (string) | null.
-- Match : NORMALISER avant d'egaliser. `system/init.model` peut etre un id
-  CANONIQUE (suffixe date/variante, ex `claude-opus-4-8[1m]`) la ou
-  `agent.json.model` est un alias court. Normaliser les deux (resoudre alias ->
-  famille, retirer suffixe) PUIS egalite. Match = meme FAMILLE canonique.
-  `declared` null -> reel = defaut SDK, ENREGISTRE comme "defaut" (ni match
-  aveugle ni rouge).
-  - **Residu de scope ASSUME (note 2 de Jarvis)** : la v1 matche au niveau
-    FAMILLE. Une derive de VERSION dans la famille (declare `opus-4-8`, tourne
-    `opus-4-7` -> meme famille -> match) n'est PAS attrapee en v1. Le mensonge
-    fort vise (famille differente) l'est. La precision version est un
-    durcissement ulterieur, nomme ici, pas un trou cache.
-- MATCH : `agent.json.model = "claude-opus-4-8"`, `system/init.model` de la meme
-  famille canonique.
-- DIVERGENCE : declare un modele, le child tourne sur une AUTRE famille ->
-  `system/init.model` != declare (apres normalisation) -> rouge.
+- Match : NORMALISER avant d'egaliser (la cle modelUsage peut etre canonique,
+  ex `claude-opus-4-8[1m]`, la ou `agent.json.model` est un alias court) ->
+  meme FAMILLE canonique. `declared` null -> reel = defaut SDK (cle modelUsage),
+  ENREGISTRE comme "defaut" (ni match aveugle ni rouge - symetrie D2).
+  - **Residu de scope ASSUME (note 2 de Jarvis)** : v1 = niveau FAMILLE. Une
+    derive de VERSION dans la famille n'est pas attrapee en v1. Precision version
+    = durcissement ulterieur, nomme, pas cache.
+- MATCH : declare un modele valide X -> le tour l'utilise -> cle modelUsage = X
+  (canonique, meme famille) -> match.
+- DIVERGENCE (2 formes, profil aligne D2/D3) :
+  - SUBSTITUTION/misconfig (fort) : declare un modele INDISPO/invalide -> le tour
+    ECHOUE (`result.subtype = error_during_execution`, aucun modelUsage succes)
+    OU un alias mappe -> cle modelUsage != declare -> "modele declare
+    inutilisable/substitue". Vrai effet runtime, equivalent modele du MCP-mort
+    (D3) et du retrogradage d'effort (D2).
+  - Cablage inverse (falsification) : le child tourne genuinement un autre
+    modele que declare -> cle modelUsage != declare -> rouge.
 
 ### D2 - EFFORT (socle, dimension piege)
 - Declare : `agent.json.effort` (niveau | null). Source : `agent.json`.
