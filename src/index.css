@@ -83,6 +83,18 @@
     /* Statut degrade (danger doux) */
     --color-rk-warn-bg: #151310;
     --color-rk-warn-line: #2e2412;
+
+    /* Verdicts du pont Conformite (declare-vs-reel). QUATRE etats DISTINCTS -
+       l'honnetete est le socle : le gris "non mesure" ne doit JAMAIS pouvoir
+       passer pour le vert "match", le rouge "divergence" reste franc (non
+       adouci). Formes + libelles portent aussi la distinction (a11y). */
+    --color-rk-ok: #3fb27f;        /* match - vert sobre desature */
+    --color-rk-ok-bg: #12211a;
+    --color-rk-danger: #e5484d;    /* divergence - rouge franc (= destructive) */
+    --color-rk-danger-bg: #211314;
+    --color-rk-nm: #6a6a6a;        /* non mesure - gris franc (= rk-faint), creux */
+    --color-rk-neutral: #7c8bb0;   /* defaut - bleu-gris sobre */
+    --color-rk-neutral-bg: #15171d;
 }
 
 /* ------------------------------------------------------------------ *

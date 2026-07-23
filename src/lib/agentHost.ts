@@ -74,6 +74,18 @@ export interface ObservedState {
     window: number | null;
     last_turn_tokens: number | null;
   };
+  // RECONCILIATION (pont declare-vs-reel). Le REEL du modele = les CLES de
+  // result.modelUsage (turn-requiring : null tant qu'aucun tour), l'effort
+  // APPLIQUE vient du hook PreToolUse (null tant qu'aucun tool-call). Decorreles
+  // de `model` (echo system/init). L'ecran Conformite les rend en "non mesure"
+  // gris quand null, jamais en vert.
+  model_usage: {
+    keys: string[];
+    primary: string | null;
+    subtype: string | null;
+    measured_at: string;
+  } | null;
+  effort_applied: { measured: boolean; level: string | null; measured_at: string } | null;
   // Outillage MESURE pendant la session (message system/init du SDK).
   // `*_available_names` : les noms, pas seulement le compte (lot C).
   // `measured_at` : QUAND la mesure a ete faite - pour un agent arrete elle
@@ -86,10 +98,49 @@ export interface ObservedState {
     skills_used: string[];
     mcp_servers: { name: string; status?: string; called?: boolean }[];
     mcp_called: string[];
+    plugins_names: string[];
     slash_commands_names: { name: string; description: string | null }[];
     measured_at: string | null;
   };
   health: { repeated_tool: { tool: string; times: number; at: string } | null };
+}
+
+// ---------- Reconciliation declare-vs-reel (pont, condition 3) ----------
+// Reponse de la RPC `agent.reconcilier`. Vocabulaire de verdict = source unique
+// cote moteur (VERDICT dans sidecar/src/reconciliation.mjs). L'ecran ne fait que
+// RENDRE ces 4 etats, jamais en inventer un 5e ni collapser non-mesure en match.
+
+export type Verdict = "match" | "divergence" | "non-mesure" | "defaut";
+
+export type Dimension = "modele" | "effort" | "mcp" | "outils" | "skills-plugins";
+
+// Detail d'une divergence : soit une phrase (verbatim du moteur), soit une liste
+// d'items nommes (MCP fautifs, outils en trop...). L'ecran l'affiche tel quel.
+export type VerdictDetail = string | { mcp?: string; probleme: string }[];
+
+export interface Volet {
+  verdict: Verdict;
+  detail: VerdictDetail;
+}
+
+export interface DimensionVerdict {
+  dimension: Dimension;
+  verdict: Verdict;
+  declare: unknown;
+  reel: unknown;
+  detail?: VerdictDetail;
+  // D3 uniquement : les deux volets (declare-mort deterministe / surface gatee
+  // baseline). Le signal fort reste visible meme quand la surface est non mesuree.
+  volets?: { declare_mort: Volet; surface_non_declaree: Volet };
+  needsRemesure?: boolean;
+}
+
+export interface Reconciliation {
+  slug: string;
+  dimensions: DimensionVerdict[];
+  declare: Record<string, unknown>;
+  baseline_mesuree: boolean;
+  baseline_erreur: string | null;
 }
 
 // ---------- Tableau de bord projet ----------

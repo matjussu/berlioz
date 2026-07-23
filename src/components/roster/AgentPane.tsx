@@ -4,6 +4,7 @@
 // STATUT REEL de l'agent - jamais un etat choisi a la main.
 
 import type { CSSProperties } from "react";
+import { ShieldCheck } from "lucide-react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
 import { Conversation } from "./Conversation";
@@ -37,6 +38,7 @@ export function AgentPane({
   onReconnect,
   onDecide,
   onReglages,
+  onConformite,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
@@ -49,6 +51,7 @@ export function AgentPane({
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
+  onConformite: () => void;
 }) {
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
@@ -83,9 +86,18 @@ export function AgentPane({
           )}
           <button
             type="button"
+            onClick={onConformite}
+            aria-label={`Conformité de ${agent.name}`}
+            title="Conformité — déclaré vs réel"
+            className="ml-1 flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-rk-mid transition-colors hover:text-rk-bright"
+          >
+            <ShieldCheck size={13} strokeWidth={1.75} />
+          </button>
+          <button
+            type="button"
             onClick={onReglages}
             aria-label={`Réglages de ${agent.name}`}
-            className="ml-1 flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-[12px] text-rk-mid transition-colors hover:text-rk-bright"
+            className="flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-[12px] text-rk-mid transition-colors hover:text-rk-bright"
           >
             ⚙
           </button>

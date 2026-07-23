@@ -18,6 +18,7 @@ import { RitualsPanel } from "./RitualsPanel";
 import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
+import { ConformitePanel } from "./ConformitePanel";
 import { ConnectingState } from "./states";
 
 function channelForAgent(
@@ -32,6 +33,7 @@ export function RosterWindow() {
     useRoster();
   const [setup, setSetup] = useState(false);
   const [reglages, setReglages] = useState(false);
+  const [conformite, setConformite] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
@@ -104,6 +106,7 @@ export function RosterWindow() {
           toolTrace={state.toolTrace[agent.slug] ?? []}
           onDecide={decideApproval}
           onReglages={() => setReglages(true)}
+          onConformite={() => setConformite(true)}
           onSend={(text) => send(agent.slug, text)}
           onRestart={() => start(agent.slug)}
           onReconnect={() => {
@@ -125,6 +128,13 @@ export function RosterWindow() {
           channel={channelForAgent(state.channels, agent.slug)}
           onClose={() => setReglages(false)}
           onChanged={refreshAgents}
+        />
+      )}
+      {conformite && agent && (
+        <ConformitePanel
+          agent={agent}
+          observed={state.observed[agent.slug]}
+          onClose={() => setConformite(false)}
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
