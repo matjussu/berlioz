@@ -31,6 +31,10 @@ interface Appareil {
   id: string;
   nom: string;
   appaire_le: string;
+  // Fenetre du droit d'AGIR (accorde depuis le bureau), ISO ou absent/null si
+  // l'appareil est en LECTURE seule. C'est le moteur qui la pose (accorderAgir)
+  // et la relit : l'ecran ne devine jamais, il affiche ce que le moteur rend.
+  agir_jusqu_a?: string | null;
   revoque?: boolean;
 }
 
@@ -122,6 +126,33 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
       setErreur(String((e as Error)?.message ?? e));
     } finally {
       setOccupeEcoute(false);
+    }
+  };
+
+  // Octroi / retrait du droit d'AGIR pour un appareil appaire. Cables ENSEMBLE
+  // (regle RulesPanel du 22/07 : jamais d'octroi sans pouvoir le reprendre -
+  // sinon on distribue une permission qu'on ne sait plus retirer). On ne
+  // suppose pas le resultat : on RELIT l'etat mesure par le moteur.
+  const accorder = async (id: string) => {
+    setOccupe(true);
+    try {
+      await agentHost.request("mobile.agir.accorder", { id });
+      await relire();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+  const retirer = async (id: string) => {
+    setOccupe(true);
+    try {
+      await agentHost.request("mobile.agir.retirer", { id });
+      await relire();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
     }
   };
 
@@ -259,17 +290,41 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                 Appareils autorisés
               </div>
               <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
-                {appairage.appareils.map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center justify-between border-t border-rk-line px-3.5 py-2.5 first:border-t-0"
-                  >
-                    <span className="text-[13px] text-rk-bright">{a.nom}</span>
-                    <span className="font-mono text-[11px] text-rk-faint">
-                      {new Date(a.appaire_le).toLocaleDateString()}
-                    </span>
-                  </div>
-                ))}
+                {appairage.appareils.map((a) => {
+                  // LA FRONTIERE LIRE / AGIR, cote bureau. Un appareil appaire
+                  // LIT ; il n'AGIT que si un droit d'agir est en cours (fenetre
+                  // non expiree). L'ecran lit cet etat REEL du moteur, il ne le
+                  // suppose pas - une fenetre passee affiche "Lecture seule",
+                  // jamais un droit perime.
+                  const peutAgir =
+                    Boolean(a.agir_jusqu_a) &&
+                    new Date(a.agir_jusqu_a as string).getTime() > Date.now();
+                  return (
+                    <div
+                      key={a.id}
+                      className="flex items-center justify-between gap-3 border-t border-rk-line px-3.5 py-2.5 first:border-t-0"
+                    >
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate text-[13px] text-rk-bright">{a.nom}</span>
+                        <span className="text-[11px] text-rk-faint">
+                          {peutAgir
+                            ? `Peut agir jusqu'à ${new Date(
+                                a.agir_jusqu_a as string,
+                              ).toLocaleTimeString()}`
+                            : "Lecture seule"}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={occupe}
+                        onClick={() => (peutAgir ? retirer(a.id) : accorder(a.id))}
+                        className="flex-none rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                      >
+                        {peutAgir ? "Retirer le droit d'agir" : "Accorder le droit d'agir"}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ) : null}

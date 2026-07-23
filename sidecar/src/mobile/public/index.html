@@ -376,6 +376,7 @@ function ecranListeProjets(projets) {
     </header>
     <main>
       <section>
+        ${projets.length === 0 ? `<p class="etat-plein__texte">Aucun projet configuré sur cette machine. Les agents restent accessibles ci-dessous.</p>` : ""}
         <div class="liste-projets">
           ${projets.map((p) => `
             <button type="button" class="liste-projets__item" data-slug="${esc(p.slug)}">
@@ -623,8 +624,13 @@ async function rafraichir() {
   const projets = await api("/api/projets");
   if (perime()) return;
   if (!Array.isArray(projets) || projets.length === 0) {
+    // "Aucun projet" ne DOIT PAS cacher l'ecran agents. Avant, on rendait un
+    // cul-de-sac (un titre nu, aucun bouton) : le telephone se retrouvait
+    // bloque sans acces aux agents. On rend desormais la liste - vide, mais
+    // NAVIGABLE : elle porte toujours le bouton Agents (le chemin d'action) et
+    // un etat vide honnete. Constate en recette 5G (23/07).
     projetOuvert = null;
-    racine.innerHTML = `<div class="etat-plein"><div class="etat-plein__titre">Aucun projet</div></div>`;
+    ecranListeProjets(Array.isArray(projets) ? projets : []);
     return;
   }
   // Le projet OUVERT est retrouve dans la liste FRAICHE : un projet disparu
