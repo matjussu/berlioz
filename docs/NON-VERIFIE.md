@@ -1290,6 +1290,33 @@ redemarrage.
 
 ---
 
+## Octroi du droit d'AGIR : le verbe existe, le geste bureau non
+
+**Affirme** : rien de faux. Le verbe `mobile.agir.accorder` est reel et teste
+(test-mobile-cloture C6 : LIRE ne peut pas agir, droit borne par expiration ET
+revocation). C'est le DECLENCHEUR utilisateur qui manque.
+
+**Constate (23/07)** : grep du frontend -> aucun composant bureau n'appelle
+`mobile.agir.accorder`. Le verbe est joignable par RPC, mais aucun BOUTON ne
+le declenche. Meme motif que le cablage des quatre gestes : le moteur repond,
+l'utilisateur ne peut pas declencher.
+
+**Consequence sur la recette 5G** : le tap 3b (Matteo re-tape Eteindre apres
+octroi du droit d'agir) exerce le vrai verbe, mais DECLENCHE EN CLI (fichier-
+signal du harnais de recette), pas par un geste bureau. Il prouve donc que le
+verbe fonctionne de bout en bout sur le vrai chemin ; il NE prouve PAS qu'un
+humain peut accorder le droit d'agir depuis le bureau. Le tap 3a, lui (refus
+d'un appareil LIRE-seul), est une garantie complete : il ne depend d'aucun
+geste manquant.
+
+**Pour trancher** : un bouton bureau "autoriser cet appareil a agir
+(N heures)" qui appelle `mobile.agir.accorder`, et son pendant "retirer".
+Ferme aussi, au passage, la moitie de la frontiere qui n'a pas de geste :
+aujourd'hui on peut LIRE et, une fois autorise, AGIR - mais autoriser lui-meme
+n'a pas d'interface.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
