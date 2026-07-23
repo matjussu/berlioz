@@ -3,10 +3,26 @@
 // n'a aucun moyen d'ecrire dans la source.
 
 import path from "node:path";
+import { magasinsMemoire } from "./memoire.mjs";
 
-/** Ce que Roster sait reprendre, et ce qu'il ne sait pas (dit honnetement). */
+/**
+ * Ce que Roster sait reprendre, et ce qu'il ne sait pas (dit honnetement).
+ *
+ * `memory` a rejoint la liste le 23/07. Avant, la memoire n'etait NI dans
+ * `supported` NI dans `unsupported` : elle n'etait ni reprise, ni declaree
+ * non reprise. Une omission silencieuse est pire qu'un refus assume - le
+ * refus se lit dans le rapport, l'omission ne se lit nulle part.
+ */
 export const SUPPORT = {
-  supported: ["CLAUDE.md", "skills", "agents", "commands", "settings", "mcp"],
+  supported: [
+    "CLAUDE.md",
+    "skills",
+    "agents",
+    "commands",
+    "settings",
+    "mcp",
+    "memory",
+  ],
   unsupported: ["hooks", "plugins", "statusline", "output-styles"],
 };
 
@@ -60,6 +76,7 @@ export function inventory(src) {
     settings: null,
     mcp: null,
     model: null,
+    memory: [],
     found,
     ignored,
     unsupported,
@@ -138,6 +155,30 @@ export function inventory(src) {
     }
   }
 
+  // MEMOIRE : deux magasins possibles, distincts (cf import/memoire.mjs).
+  // Sans cette detection, un agent importe demarrait AMNESIQUE et rien dans
+  // le rapport ne le disait.
+  inv.memory = magasinsMemoire(src.root);
+  for (const m of inv.memory) {
+    const ou = m.origine === "harnais" ? "harnais Claude Code" : "convention projet";
+    found.push(
+      `memoire ${m.origine} : ${m.notes} note(s)${m.index ? " + index MEMORY.md" : ", SANS index"} (${ou}, ${m.dir})`
+    );
+    if (!m.index) {
+      // L'index est ce qui est injecte au demarrage de session. Sans lui, les
+      // notes sont copiees mais rien ne les ANNONCE a l'agent.
+      ignored.push(
+        `magasin memoire ${m.origine} sans MEMORY.md : ses notes seront copiees ` +
+          `mais aucun index ne sera injecte au demarrage de session.`
+      );
+    }
+  }
+  if (!inv.memory.length) {
+    ignored.push(
+      "aucune memoire trouvee : l'agent importe demarrera sans memoire procedurale."
+    );
+  }
+
   // MCP : .mcp.json a la racine, ou mcpServers dans les settings
   if (src.exists(".mcp.json")) {
     const data = readJsonSafe(src, ".mcp.json");
@@ -194,6 +235,33 @@ export function formatReport(inv, { mode, agentSlug } = {}) {
       `MCP declares (${names.length}) : ${names.join(", ")}.`,
       "  Non demarres a l'import : leurs commandes et jetons doivent etre",
       "  verifies avant activation."
+    );
+  }
+  if (inv.memory?.length) {
+    lines.push("");
+    lines.push(`MEMOIRE (${inv.memory.length} magasin(s)) :`);
+    for (const m of inv.memory) {
+      const cible =
+        m.origine === "harnais"
+          ? "copie dans memory/ (magasin injecte au demarrage)"
+          : "copie dans memory/projet/ (magasin de convention, non injecte)";
+      lines.push(`  - ${m.origine} : ${m.notes} note(s), ${m.dir}`);
+      lines.push(`    ${mode === "reference" ? "non copiee (mode reference)" : cible}`);
+      if (!m.dans_la_source) {
+        // Ramener des fichiers venus d'ailleurs sans le dire serait une
+        // surprise : meme regle que les liens symboliques suivis.
+        lines.push(
+          "    HORS du dossier source : lu par un accesseur lecture seule dedie,",
+          "    chemin derive de la source, jamais fourni par l'appelant."
+        );
+      }
+      if (!m.index) lines.push("    SANS MEMORY.md : rien ne sera injecte au demarrage.");
+    }
+  } else {
+    lines.push("");
+    lines.push(
+      "MEMOIRE : aucune trouvee. L'agent importe demarrera sans memoire",
+      "  procedurale (ni index injecte, ni notes a ouvrir)."
     );
   }
   if (inv.permissions_not_imported) {

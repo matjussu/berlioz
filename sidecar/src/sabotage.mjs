@@ -175,6 +175,13 @@ export const SABOTAGES = {
   // exige alors : D3 Sens 2 = NON MESURE (gris), JAMAIS un mur de rouge, et
   // Sens 1 declare-mort reste deterministe. Sans ce levier deterministe, on ne
   // prouverait "pas de cri au loup" que sur un run flaky qui a eu de la chance.
+  // Lot memoire d'agent (23/07) : l'index MEMORY.md est injecte au prompt
+  // systeme, sinon les notes importees restent des fichiers morts sur le
+  // disque. Ce levier RETIRE l'injection. Un agent interroge sur une regle qui
+  // ne vit QUE dans sa memoire doit alors echouer a repondre : c'est la seule
+  // facon de distinguer "la memoire est active" de "la memoire est presente".
+  "memoire-non-injectee":
+    "l'index MEMORY.md n'est pas ajoute au prompt systeme : l'agent demarre amnesique alors que ses notes sont bien sur le disque.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
 };

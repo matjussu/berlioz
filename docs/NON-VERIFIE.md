@@ -1678,6 +1678,34 @@ tres improbable, non elimine ; 3e capture de confirmation = option non prise".
 
 ---
 
+## Memoire d'agent : l'INDEX est injecte, le RAPPEL CONTEXTUEL ne l'est pas
+
+**Livre le 23/07** : un agent importe demarre avec sa memoire ACTIVE. L'index
+`MEMORY.md` est injecte au prompt systeme a chaque session, et les notes sont
+sur son disque. Prouve a sec (`test-memoire-injection.mjs`) et sur session
+reelle (`test-memoire-e2e.mjs` : l'agent restitue un jeton aleatoire qui ne
+vit que dans sa memoire importee, et ne le peut plus sous
+`memoire-non-injectee`, fichiers toujours en place).
+
+**Ce qui N'EST PAS livre** : le rappel CONTEXTUEL. Le harnais Claude Code
+remonte la note `feedback_*` pertinente en cours de session, au moment ou elle
+s'applique. Roster ne fait pas cela. Un agent importe SAIT qu'une note existe
+(elle est dans l'index) et peut l'ouvrir ; il ne la recoit pas spontanement au
+bon moment.
+
+**Formulation a employer** : "memoire procedurale active par l'index ; le
+rappel contextuel des notes en cours de session n'est pas reproduit". NE PAS
+ecrire "meme memoire que dans Claude Code".
+
+**Second residu, mineur** : l'encodage des chemins `~/.claude/projects/` est
+mesure (tout non-alphanumerique -> `-`, verifie sur 8 dossiers reels, et aucun
+des 593 dossiers presents ne contient `_` ni `.`). Il n'est pas documente par
+l'editeur : s'il change, la parade est qu'un chemin non existant n'est jamais
+retenu - la memoire manquante se voit alors dans le rapport d'import, elle ne
+se fabrique pas.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

@@ -194,6 +194,21 @@ const CASES = [
     breaks: "channel.start n'arme pas la boucle : demarre mais sourd",
   },
   {
+    id: "MEMOIRE-ACTIVE",
+    guarantee:
+      "un agent importe demarre avec sa memoire ACTIVE : l'index MEMORY.md est injecte au prompt systeme, pas seulement pose sur le disque",
+    // Defaut du 23/07 : l'import ignorait la memoire, et la session n'en lisait
+    // aucune. Le piege, en corrigeant, etait de livrer la copie seule - des
+    // fichiers bien presents, un agent toujours amnesique, et un rapport qui
+    // annonce "memoire reprise". Le levier retire l'injection en LAISSANT les
+    // fichiers en place : c'est la seule facon de separer "presente" d'"active".
+    // Le pendant sur session reelle est test-memoire-e2e.mjs, qui joue les deux
+    // cotes lui-meme (l'agent restitue le jeton, puis ne le peut plus).
+    script: "test-memoire-injection.mjs",
+    sabotage: "memoire-non-injectee",
+    breaks: "l'index n'est plus injecte : la memoire est sur le disque, l'agent est amnesique",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",
