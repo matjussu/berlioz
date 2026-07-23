@@ -1148,6 +1148,315 @@ session suffit.
 
 ---
 
+## Quatre sabotages declares n'exposent AUCUNE garantie
+
+**Affirme** : rien de faux. C'est un angle mort, pas une erreur.
+
+**Constate (runs de falsification du 22/07)** : la suite signale a chaque
+run que `ritual-meuble`, `ritual-advance-anyway`, `ritual-melange` et
+`flotte-sans-arret-ordonne` sont declares dans `SABOTAGES` sans qu'aucun
+cas ne s'y expose. Quatre leviers existent donc pour casser des proprietes
+qu'aucune garantie ne surveille.
+
+**Pourquoi ce n'est pas un detail** : le rapport annonce "40 garanties,
+toutes falsifiables". Vrai, et incomplet - il ne dit pas qu'il existe
+quatre facons declarees de casser quelque chose que personne ne regarde.
+Un lecteur presse en conclut que le perimetre sabotable est couvert.
+
+**Pour trancher** : pour chacun des quatre, soit ecrire le cas qui s'y
+expose (rituels et arret ordonne de la flotte ont tous deux des garanties
+plausibles), soit retirer le sabotage s'il ne protege plus rien. Le
+supprimer pour faire taire l'avertissement sans se poser la question
+serait le pire des trois.
+
+---
+
+## Acces distant : `acces-sans-jeton-distant` - FERME le 23/07 ~06h09
+
+**Statut : MESURE EN DISTANT REEL.** Ligne ouverte AVANT construction
+(deliberement), fermee par une recette humaine sur la 5G de Matteo.
+
+**La garantie visee** : une requete arrivant par le tailnet SANS jeton recoit
+un 401. Tailscale transporte, Roster authentifie, aucune confiance accordee au
+reseau.
+
+**Ce qui a ete constate (recette 23/07 ~06h09)** : telephone de Matteo, `GET
+http://100.74.235.36:8792/api/agents` sans jeton (via le lien "Verifier la
+garde"), corps affiche a l'ecran :
+`{"erreur":"appareil non appaire","note":"saisir le code affiche sur le poste
+pour autoriser cet appareil"}` - match byte-pour-byte avec l'oracle headless.
+Barre d'etat de la capture : 5G, AUCUNE icone wifi - le distant reel est
+VERIFIE sur la capture, pas suppose. Ce n'est pas la liste des agents.
+
+**Pourquoi ça ferme ce que le headless ne pouvait pas** : le paquet a traverse
+la vraie chaine (5G, DERP Tailscale, NAT, pare-feu), et `remoteAddress` etait
+une vraie IP tailnet 100.x - le signal de source que le headless ne peut pas
+fabriquer (tout y vient de 127.0.0.1). Combine a A3-STRUCT (la garde de prod
+ne lit aucun signal de source hors du bloc sabote), la classe "confiance au
+tailnet" est fermee par construction ET confirmee end-to-end.
+
+**Ce qui a rendu la mesure valide, et sans quoi elle ne valait rien** : le
+wifi coupe, LU sur la capture. Wifi allume, Tailscale aurait pu etablir un
+lien direct-local et le paquet n'aurait pas traverse la 5G - un LAN deguise.
+Le bind tailnet-seul (le LAN ne joint pas 8792) est un renfort structurel,
+mais le wifi-off restait requis et il a ete verifie.
+
+---
+
+## Les quatre gestes mobiles : la ROUTE est prouvee, le CABLAGE ne l'est pas
+
+**Affirme** : rien de faux. MOB-CLOTURE et MOB-AGIR disent vrai sur ce
+qu'elles couvrent. C'est leur perimetre qui est plus etroit qu'il n'en a
+l'air.
+
+**Constate (22/07)** : `test-mobile-cloture.mjs` construit le serveur avec des
+DOUBLURES pour les quatre gestes - `eteindreAgent: (slug) => ({eteint: slug})`
+et compagnie. Le vrai cablage, ecrit dans `supervisor.mjs`
+(`eteindreAgent: (slug) => stopAgent(slug)`, `reglerConfortAgent -> majAgent`,
+`deciderApprobation -> hub.decide` avec `by: "mobile"`), n'est exerce par
+AUCUN test : verifie par recherche, ces noms n'apparaissent que dans le
+fichier de test et dans le superviseur.
+
+Donc ce qui est prouve : la route refuse un jeton de lecture, impose
+l'origine, filtre les champs, et appelle bien SA DEPENDANCE. Ce qui ne l'est
+pas : que cette dependance soit le verbe attendu, ni qu'elle fasse ce que son
+nom promet. Un `eteindreAgent` cable par erreur sur `startAgent` passerait
+toutes les garanties actuelles.
+
+**Pourquoi ce n'est pas un detail** : c'est exactement le defaut trouve une
+heure plus tot, un cran plus haut. `/api/agent/confort` deleguait sa garantie
+a son appelant ; on l'a corrige en faisant filtrer la route elle-meme. Mais la
+SUITE, elle, delegue toujours sa confiance a ses doublures. **Un test dont le
+vert depend de la fidelite de sa doublure ne mesure que sa doublure.** Le banc
+d'essai a remplace le systeme, et il l'a fait proprement, en vert.
+
+**Pour trancher** : un vecteur qui demarre un vrai superviseur, allume la vue
+mobile, appaire un appareil, lui accorde le droit d'agir, et verifie qu'un
+POST sur `/api/agent/eteindre` fait REELLEMENT tomber le process de l'agent -
+constat sur le systeme, pas sur une reponse HTTP. Falsifiable en inversant le
+cablage des deux gestes : le test doit rougir.
+
+**En attendant** : ne pas ecrire que les quatre gestes sont verifies. La
+formulation exacte est "les routes des quatre gestes sont verifiees ; leur
+raccordement aux verbes du bureau ne l'est pas".
+
+**Point de donnee E2E (recette 5G 23/07)** : UN geste, `rallumer`, a ete
+exerce de bout en bout par un vrai geste utilisateur - tap sur le telephone de
+Matteo (5G) -> serveur mobile tailnet -> `startAgent(demo)` -> agent-child.mjs
+spawn (pid 104603, parent = le supervisor de recette) -> claude SDK spawn.
+Verifie cote SYSTEME (ps, filiation), pas a l'ecran. Le fil route -> moteur
+EXISTE et fonctionne pour ce geste.
+
+Ce point de donnee NE FERME PAS cette ligne : c'est un geste (rallumer), par
+recette MANUELLE. La ligne demande des vecteurs AUTOMATISES pour les QUATRE
+gestes (eteindre, rallumer, confort, approbation), rejoues a chaque run. Un
+geste manuel prouve que le fil existe une fois ; il ne remplace pas le harnais
+qui l'exerce a chaque fois. La formulation reste : raccordement non verifie
+par vecteur reproductible.
+
+---
+
+## Mobile : l'ecran Agents ment sur l'etat (contrat `running` vs `status`)
+
+**GRAVE. Triple-confirme** (lecture code + grep independant Jarvis + terrain
+5G Matteo, 23/07).
+
+**Constate** : l'API `/api/agents` (via `agentStatus`) emet un champ `status`
+(starting / idle / stopped) et AUCUN champ `running` (grep : 0 occurrence).
+L'UI mobile (index.html, ecran Agents) lit `a.running` pour l'affichage, le
+libelle du bouton et le geste. `a.running` est donc TOUJOURS `undefined` ->
+falsy -> l'ecran affiche TOUJOURS "arrete" + bouton "Rallumer", quel que soit
+l'etat reel de l'agent.
+
+**Consequence REELLE (severite corrigee a la baisse le 23/07)** : un agent qui
+TOURNE est indistinguable a l'ecran d'un agent arrete. CONFUSION utilisateur -
+l'humain ne peut pas savoir si l'agent tourne, le bouton dit toujours
+"Rallumer". Aucun refresh ne le corrige : le champ n'existe pas, ce n'est PAS
+un lag.
+
+**Ce qui N'EST PAS un danger, contrairement a un premier jet** : le
+multi-spawn N'est PAS atteignable. `startAgent` (supervisor.mjs:811) garde :
+`if (existing && existing.status !== "stopped") return agentStatus(slug)` -
+un re-tap sur un agent non-stopped retourne l'existant, sans fork. Et la garde
+est ATOMIQUE : `startAgent` est synchrone de `registry.get` (810) a
+`registry.set` (839), avec un `fork()` synchrone entre les deux, AUCUN await -
+donc pas de fenetre TOCTOU, deux taps quasi-simultanes ne forkent pas deux
+fois. La barriere anti-degat existe deja au SERVEUR ; l'UI cassee cree de la
+confusion, pas un dommage. (J'avais ecrit "multi-spawn atteignable" - c'etait
+une surestimation, corrigee apres lecture de la garde. Escalader un danger
+sans verifier la garde serveur est le meme defaut, dans l'autre sens, que
+rassurer sans preuve.)
+
+C'est le motif "cabler un contrat : matcher l'enum aux DEUX bouts" - le
+producteur emet `status`, le consommateur MOBILE lit `running`, ça tombe en
+silence sur le fallback falsy. Le bureau, lui, lit `status` correctement
+(AgentPane, Sidebar, StatusBar) : le mobile est le SEUL outlier, donc le fix
+aligne le mobile sur le producteur, il ne touche pas au bureau.
+
+**Pour trancher** :
+1. PRIORITE - aligner le champ : l'UI mobile lit `status` (comme le bureau et
+   le producteur), pas `running`. Grep fait : le bureau consomme deja `status`
+   correctement, le mobile est le seul outlier -> le fix ne touche que le
+   mobile. Un VECTEUR qui matche l'enum producteur/consommateur, sinon ça
+   re-derive. C'est ça qui fait que l'ecran dit la VERITE.
+2. CONFORT (pas securite) - retour synchrone au tap : le bouton passe
+   "demarrage..." immediatement au lieu d'attendre le poll. Ce n'est PAS une
+   barriere anti-degat (la garde serveur en est une), c'est du confort : eviter
+   le tap frustre et le doute. A ne pas confondre avec le point 1, qui lui est
+   correctif.
+
+---
+
+## Mobile : zero projet rend l'ecran Agents INATTEIGNABLE
+
+**Constate (recette 23/07)** : l'ecran Agents est atteint via un bouton
+"Agents" qui vit dans `ecranListeProjets`. Or `rafraichir()` court-circuite sur
+`if (projets.length === 0) { "aucun projet"; return }` AVANT de rendre
+`ecranListeProjets`. Donc avec zero projet, le bouton "Agents" n'est jamais
+rendu, et l'ecran Agents (le seul chemin vers les quatre gestes) est
+inatteignable. Matteo, appaire, a vu "aucun projet" et n'a rien pu faire
+jusqu'a ce que je seede un projet.
+
+Distinct de la ligne "pas de liste de projets" plus haut (celle-la : le 2e
+projet inatteignable). Ici : zero projet -> tout l'ecran Agents inatteignable.
+
+**Pour trancher** : le bouton "Agents" (ou la nav vers les agents) doit etre
+atteignable independamment du nombre de projets - un ecran d'accueil qui offre
+"Projets" ET "Agents" cote a cote, pas "Agents" cache derriere une liste de
+projets non vide.
+
+---
+
+## Style : un tiret cadratin dans la notice mobile (regle 11)
+
+**Mineur, backlog.** La notice "Lecture seule" de l'ecran Agents contient
+"depuis le bureau — l'autorisation" - un cadratin, interdit par la regle 11
+(style sobre). A remplacer par un tiret simple ou une virgule quand je
+repasserai sur ce texte (le fix contrat touche justement ce fichier).
+
+---
+
+## Outillage : le garde-fou dirty-tree ne protege qu'au DEMARRAGE du run
+
+**Constate (23/07, 2e occurrence du motif du 20/07)** : la suite de
+falsification verifie l'arbre propre au DEMARRAGE, puis relit les sources a
+chaque cas. J'ai lance un run sur a89f75d (arbre propre) puis commite trois
+fois PENDANT qu'il tournait -> le run a mesure un arbre MOUVANT, attribuable a
+aucun commit. Le garde-fou n'a rien vu : il ne verifie qu'au depart.
+
+Verifier au seul demarrage, c'est un etat qui ne survit pas a l'evenement
+qu'il decrit. **Pour trancher** : le run de VERDICT tourne dans un WORKTREE
+FIGE (aucun commit du repo vivant ne peut fuir dedans - parade structurelle
+deja utilisee le 22/07), OU le garde-fou re-verifie le SHA/l'arbre pendant le
+run et AVORTE si une source bouge. La discipline "je ne commite rien pendant"
+est un garde-fou dans la tete, pas dans la structure - a remplacer par l'un des
+deux.
+
+---
+
+## Acces distant : deux signaux de source, deux preuves qui ne se recouvrent pas
+
+**Affirme** : la garde 401 tient contre une source tailnet. VRAI, mais par
+deux moyens distincts qu'il ne faut pas confondre en un seul.
+
+**Constate (23/07, volet A)** - TROIS choses distinctes, que je separe parce
+que les confondre m'a deja fait surdire une fois (voir plus bas) :
+
+1. **Absence par CONSTRUCTION (A3-STRUCT, structurel).** server.mjs lit deux
+   signaux de source (x-forwarded-for + remoteAddress) - ne PAS pretendre
+   "aucun". Mais ces deux lectures sont TOUTES dans `estSourceTailnet`, dont
+   l'unique site d'appel est garde par `sabotaged("tailnet-trusted-as-auth")
+   &&` en court-circuit. En prod, l'appel n'est jamais evalue : aucun signal
+   de source n'influence aucune decision. C'est ceci - et non la 5G - qui
+   ferme la classe "confiance au remoteAddress" en prod. Prouve par le code,
+   test debout qui rougit si un second appel apparait.
+
+2. **Falsifiabilite du comportement (headless, signal XFF).** Le sabotage
+   `tailnet-trusted-as-auth` injecte le raccourci ; le harnais envoie un XFF
+   tailnet (fabrique 100.64.0.1 ET reel 100.76.18.6 = le tel de Matteo) sans
+   jeton -> normal 401, sabote 200. Prouve que le test SAIT attraper une
+   confiance au tailnet, sur le signal que le headless peut atteindre.
+
+3. **Outcome END-TO-END sur le vrai chemin (tap 2, 5G).** Ce que le tap 2
+   prouve n'est PAS "la couverture du signal remoteAddress" (ça, c'est le
+   point 1, structurel). C'est que la CHAINE DE TRANSPORT complete - pare-feu
+   Windows, NAT, DERP Tailscale, 5G - ne casse pas la garde : un appareil
+   reel, source tailnet reelle, sans jeton -> 401 constate a l'ecran. Deux
+   choses distinctes ; ne pas les faire dire la meme chose.
+
+**Pourquoi les trois** : le point 1 ferme la classe en prod, le point 2 rend
+la garantie falsifiable, le point 3 confirme que rien dans la chaine reelle ne
+contredit le point 1. La ligne `acces-sans-jeton-distant` se ferme sur le tap
+2 (outcome end-to-end), le point 1 etant deja acquis par construction.
+
+---
+
+## Acces distant : auto-reprise du bind tailnet au boot - HORS V1
+
+**Affirme** : rien. Perimetre volontairement exclu, note ici pour ne pas
+l'oublier.
+
+**Decision (23/07)** : le bind sur l'IP tailnet est une action EXPLICITE par
+session, jamais un defaut au demarrage de Roster - coherent avec la doctrine
+"l'exposition est un choix, jamais un defaut permissif". La detection gate le
+bind (on ne lie jamais a une adresse absente).
+
+**Consequence non couverte** : apres un reboot, la vue mobile ne se rebinde
+PAS automatiquement sur le tailnet, meme si elle etait exposee avant. La faire
+reprendre proprement demande de re-detecter au boot et de ne binder que si up
+- faisable, mais c'est du cycle de vie a concevoir, pas a improviser. Tant que
+ce n'est pas fait, l'acces distant se re-arme a la main apres chaque
+redemarrage.
+
+---
+
+## Octroi du droit d'AGIR : le verbe existe, le geste bureau non
+
+**Affirme** : rien de faux. Le verbe `mobile.agir.accorder` est reel et teste
+(test-mobile-cloture C6 : LIRE ne peut pas agir, droit borne par expiration ET
+revocation). C'est le DECLENCHEUR utilisateur qui manque.
+
+**Constate (23/07)** : grep du frontend -> aucun composant bureau n'appelle
+`mobile.agir.accorder`. Le verbe est joignable par RPC, mais aucun BOUTON ne
+le declenche. Meme motif que le cablage des quatre gestes : le moteur repond,
+l'utilisateur ne peut pas declencher.
+
+**Consequence sur la recette 5G** : le tap 3b (Matteo re-tape Eteindre apres
+octroi du droit d'agir) exerce le vrai verbe, mais DECLENCHE EN CLI (fichier-
+signal du harnais de recette), pas par un geste bureau. Il prouve donc que le
+verbe fonctionne de bout en bout sur le vrai chemin ; il NE prouve PAS qu'un
+humain peut accorder le droit d'agir depuis le bureau. Le tap 3a, lui (refus
+d'un appareil LIRE-seul), est une garantie complete : il ne depend d'aucun
+geste manquant.
+
+**Pour trancher** : un bouton bureau "autoriser cet appareil a agir
+(N heures)" qui appelle `mobile.agir.accorder`, et son pendant "retirer".
+Ferme aussi, au passage, la moitie de la frontiere qui n'a pas de geste :
+aujourd'hui on peut LIRE et, une fois autorise, AGIR - mais autoriser lui-meme
+n'a pas d'interface.
+
+---
+
+## Dette de contrat : `status` est des litteraux epars, pas un enum partage
+
+**Constate (23/07, apres le fix du contrat mobile)** : le fix aligne le mobile
+sur `status` et MOB8 matche l'enum producteur/consommateur - mais il le fait en
+GREPANT les litteraux `status = "..."` dans supervisor.mjs. C'est robuste
+aujourd'hui, fragile demain : si le producteur set un status via une variable,
+ou en ajoute un dans un fichier que le grep ne couvre pas, le vecteur le rate.
+
+**La vraie robustesse** (direction "barre de confiance", PAS ce hotfix) :
+`status` devient un ENUM defini en UN endroit source-unique, importe par le
+producteur (supervisor), les consommateurs (bureau + mobile) ET le vecteur.
+Alors le desaccord de contrat devient impossible PAR CONSTRUCTION, au lieu
+d'etre rattrape par grep. Le fix actuel corrige le symptome (mobile lisait un
+champ inexistant) ; le durcissement du contrat en enum partage ferme la classe.
+
+Vaut au-dela de `status` : c'est le motif general des contrats UI/serveur - un
+enum partage source-unique plutot que des chaines dupliquees aux deux bouts.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

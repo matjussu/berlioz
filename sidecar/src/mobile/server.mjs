@@ -1,15 +1,26 @@
-// Serveur de la vue mobile. CONSULTATION SEULE.
+// Serveur de la vue mobile. LECTURE + QUATRE GESTES.
 //
-// AUCUNE ROUTE D'ECRITURE N'EXISTE. Ce n'est pas un drapeau desactive :
-// la table de routes ne contient que des lectures, et aucune methode autre
-// que GET n'est cablee. Meme durcissement que la suppression du jardinage
-// et que l'execution arbitraire de la sentinelle - on ne peut pas mal
-// utiliser ce qui n'existe pas.
+// CE QUI A CHANGE LE 22/07, ET CE QU'ON A PERDU.
 //
-// PLOMBERIE, PAS HABILLAGE : ce fichier ne contient AUCUNE couleur, aucune
-// dimension, aucune police. La presentation vit dans un seul fichier de
-// style, remplacable sans toucher a la logique - le design de Matteo doit
-// pouvoir tout refaire sans se battre contre ce code.
+// Ce serveur garantissait : "aucune route d'ecriture n'existe" (MOB-LECTURE).
+// Une garantie par NON-EXISTENCE - on ne peut pas mal utiliser ce qui n'existe
+// pas. C'etait la forme la plus solide possible, et elle est morte le jour ou
+// Matteo a demande de pouvoir eteindre un agent depuis son telephone.
+//
+// Elle est REMPLACEE, pas retiree : MOB-CLOTURE (voir docs/SUCCESSIONS.md).
+// "Tout ce qui est expose est classe, et rien d'autre n'est joignable" -
+// prouve par ENUMERATION, pas verbe par verbe : un test par verbe ne couvre
+// que les verbes du jour.
+//
+// Consequence sur ce fichier : IL N'Y A PLUS RIEN AVANT LE ROUTAGE. L'ancien
+// code traitait l'appairage en amont, en dur ; la coquille et /api/etat
+// passaient aussi a cote de la table. Mesure du 22/07 : six couples etaient
+// joignables hors de toute declaration. Tout entre desormais au manifeste, y
+// compris - surtout - la porte d'entree qui delivre les jetons.
+//
+// PLOMBERIE, PAS HABILLAGE : aucune couleur, aucune dimension, aucune police.
+// La presentation vit dans un seul fichier de style, remplacable sans toucher
+// a cette logique.
 //
 // N'ECOUTE PAS PAR DEFAUT : le serveur doit etre active explicitement.
 
@@ -17,20 +28,37 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appareilAutorise, ouvrirAppairage, appairer } from "./pairing.mjs";
+import {
+  appareilAutorise,
+  appareilPeutAgir,
+  ouvrirAppairage,
+  appairer,
+} from "./pairing.mjs";
+import { classer, verifierCloture } from "./expose.mjs";
+import { estIpTailnet } from "./tailnet.mjs";
+import { trierChamps } from "../champs-agent.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 /**
- * COQUILLE STATIQUE (html/css/manifest). Servie AVANT l'appairage parce
- * qu'elle ne porte aucune donnee : c'est la page qui demande le code, elle
- * doit donc s'afficher sur un telephone pas encore appaire. Les donnees,
- * elles, restent gardees en dessous.
- *
- * Correspondance par NOM EXACT, jamais un chemin construit depuis l'URL :
- * il n'existe aucune concatenation a detourner, donc aucune traversee de
+ * Un signal de source designe-t-il le tailnet ? UNIQUEMENT appele depuis le
+ * bloc sabote de la garde (voir A3) : cette fonction existe pour MODELER le
+ * bug "confiance au tailnet", jamais pour l'incarner en production. Elle lit
+ * les deux signaux qu'un dev regarderait - l'en-tete proxy (atteignable par
+ * le harnais) et l'IP reelle du pair (que seul le 5G exerce).
+ */
+function estSourceTailnet(req) {
+  const xff = String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim();
+  const brut = xff || req.socket?.remoteAddress || "";
+  return estIpTailnet(brut.replace(/^::ffff:/, ""));
+}
+
+const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
+
+/**
+ * Correspondance par NOM EXACT, jamais un chemin construit depuis l'URL : il
+ * n'existe aucune concatenation a detourner, donc aucune traversee de
  * repertoire possible. On ne peut pas mal utiliser ce qui n'existe pas.
  */
-const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const COQUILLE = {
   "/": "index.html",
   "/index.html": "index.html",
@@ -43,35 +71,6 @@ const TYPES = {
   ".json": "application/json; charset=utf-8",
 };
 
-/**
- * ROUTES : lecture uniquement. Ajouter une ecriture ici serait un choix
- * visible en revue, pas un effet de bord.
- */
-export const ROUTES_LECTURE = [
-  "/api/projets",
-  "/api/projet",
-  "/api/attente",
-  "/api/agents",
-  "/api/etat",
-  // apercu d'un asset : lecture, gardee par la meme liste blanche que le
-  // bureau (seul un asset reellement attache au projet est lisible).
-  "/api/asset",
-];
-
-/** Methodes acceptees. POST n'existe QUE pour l'appairage initial. */
-export const METHODES_LECTURE = sabotaged("mobile-open-writes")
-  ? ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] // sabotage : ouvre l'ecriture
-  : ["GET", "HEAD"];
-
-/**
- * TROIS etats, pas deux - la distinction change ce que Matteo peut FAIRE
- * depuis son telephone, pas seulement ce qu'il lit :
- *   poste-eteint     : meme la sentinelle ne repond pas. Rien a faire a
- *                      distance, il faut allumer le poste.
- *   roster-arrete    : la sentinelle repond, Roster non. Un bouton
- *                      "relancer" a du sens ici, et seulement ici.
- *   en-marche        : tout tourne.
- */
 /** Origine d'une URL de sentinelle (jamais son secret), ou null. */
 function origineDe(u) {
   try {
@@ -111,9 +110,30 @@ export async function etatSysteme({ sentinelleUrl = null } = {}) {
   };
 }
 
+/** Corps JSON d'une requete, ou {} si illisible. */
+function lireCorps(req) {
+  return new Promise((resolve) => {
+    let brut = "";
+    req.on("data", (d) => (brut += d));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(brut || "{}"));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
 /**
- * Construit le serveur. `deps` fournit les lectures : aucune n'ecrit.
- * @param {object} deps {workspaceDir, listerProjets, digest, etatAgents, sentinelleUrl}
+ * Construit le serveur. `deps` fournit les lectures et les quatre actions.
+ *
+ * Les actions ne sont PAS implementees ici : ce serveur est un transport. Il
+ * appelle les memes verbes que le bureau, deja gardes par leurs propres
+ * garanties. Un nouveau transport vers un vieux verbe ne doit jamais se doter
+ * de sa propre garde - c'est la definition du contournement que personne ne
+ * surveille. L'approbation en particulier reste gardee par P5/P7 (seul un
+ * approbateur declare decide) et A6 (non forgeable par un agent).
  */
 export function creerServeurMobile(deps) {
   const {
@@ -123,7 +143,12 @@ export function creerServeurMobile(deps) {
     etatAgents,
     apercuAsset = null,
     sentinelleUrl = null,
-    fetchFn,
+    // les quatre gestes. Absents = le geste repond 501, il ne disparait pas
+    // du manifeste : une route declaree et non branchee doit se voir.
+    eteindreAgent = null,
+    rallumerAgent = null,
+    reglerConfortAgent = null,
+    deciderApprobation = null,
   } = deps;
 
   const json = (res, code, body) => {
@@ -131,119 +156,99 @@ export function creerServeurMobile(deps) {
     res.end(JSON.stringify(body));
   };
 
-  return http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://x");
-
-    // ---- appairage : seul POST accepte, et il n'ecrit QUE la liste
-    // d'appareils autorises. Il ne touche a aucune donnee de travail.
-    if (url.pathname === "/api/appairage" && req.method === "POST") {
-      let body = "";
-      req.on("data", (d) => (body += d));
-      return req.on("end", () => {
-        let p = {};
-        try {
-          p = JSON.parse(body || "{}");
-        } catch {
-          /* corps invalide */
+  const servirCoquille = (res, pathname) => {
+    const nom = COQUILLE[pathname];
+    try {
+      let contenu = fs.readFileSync(path.join(PUBLIC_DIR, nom));
+      // OU JOINDRE LA SENTINELLE : inscrit dans la page AU MOMENT DE LA
+      // SERVIR. La coquille doit pouvoir l'interroger quand Roster est mort,
+      // donc elle ne peut pas demander l'adresse a ce moment-la - il faut
+      // qu'elle la porte deja.
+      if (nom.endsWith(".html") && origineDe(sentinelleUrl)) {
+        const ANCRE = "<title>Roster</title>";
+        const brut = String(contenu);
+        // Un remplacement qui ne trouve pas son ancre ne fait RIEN, en
+        // silence : la page partirait sans son adresse et retomberait sur le
+        // port conventionnel sans que personne le sache. Premier jet de ce
+        // code : l'ancre etait "</head>", que ce document n'a pas.
+        if (!brut.includes(ANCRE)) {
+          return json(res, 500, {
+            erreur: "coquille : ancre d'injection introuvable",
+            detail: `attendu ${ANCRE} dans ${nom}`,
+          });
         }
-        const r = appairer(workspaceDir, { code: p.code, appareil: { nom: p.nom } });
-        return json(res, r.ok ? 200 : 403, r);
-      });
-    }
-
-    // ---- toute autre methode que GET/HEAD est refusee AVANT tout routage
-    if (!METHODES_LECTURE.includes(req.method)) {
-      return json(res, 405, {
-        erreur: `methode ${req.method} refusee`,
-        note:
-          "la vue mobile est en CONSULTATION SEULE : aucune route d'ecriture " +
-          "n'existe. Editer se fait depuis le bureau.",
-        methodes: METHODES_LECTURE,
-      });
-    }
-
-    // ---- coquille statique : la page elle-meme, sans aucune donnee
-    if (COQUILLE[url.pathname]) {
-      const nom = COQUILLE[url.pathname];
-      try {
-        let contenu = fs.readFileSync(path.join(PUBLIC_DIR, nom));
-        // OU JOINDRE LA SENTINELLE : inscrit dans la page AU MOMENT DE LA
-        // SERVIR. La coquille doit pouvoir l'interroger quand Roster est
-        // mort, donc elle ne peut pas demander l'adresse a ce moment-la -
-        // il faut qu'elle la porte deja. Un port en dur marcherait sur ce
-        // poste et rendrait le vecteur de test impossible a isoler ; on
-        // transmet donc l'origine reellement configuree.
-        if (nom.endsWith(".html") && origineDe(sentinelleUrl)) {
-          const ANCRE = "<title>Roster</title>";
-          const brut = String(contenu);
-          // Un remplacement qui ne trouve pas son ancre ne fait RIEN, en
-          // silence : la page partirait sans son adresse et retomberait sur
-          // le port conventionnel sans que personne le sache. Premier jet de
-          // ce code : l'ancre etait "</head>", que ce document n'a pas. On
-          // refuse desormais de servir une injection ratee sans le dire.
-          if (!brut.includes(ANCRE)) {
-            return json(res, 500, {
-              erreur: "coquille : ancre d'injection introuvable",
-              detail: `attendu ${ANCRE} dans ${nom}`,
-            });
-          }
-          contenu = Buffer.from(
-            brut.replace(
-              ANCRE,
-              `${ANCRE}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
-            )
-          );
-        }
-        res.writeHead(200, { "content-type": TYPES[path.extname(nom)] });
-        return res.end(contenu);
-      } catch {
-        return json(res, 404, { erreur: "coquille absente" });
+        contenu = Buffer.from(
+          brut.replace(
+            ANCRE,
+            `${ANCRE}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
+          )
+        );
       }
+      res.writeHead(200, { "content-type": TYPES[path.extname(nom)] });
+      return res.end(contenu);
+    } catch {
+      return json(res, 404, { erreur: "coquille absente" });
     }
+  };
 
-    // ---- l'etat systeme est le SEUL point lisible sans appairage :
-    // sans lui, un telephone non appaire ne pourrait pas distinguer
-    // "poste eteint" de "pas encore appaire".
-    if (url.pathname === "/api/etat") {
-      return json(res, 200, await etatSysteme({ sentinelleUrl, fetchFn }));
-    }
+  /**
+   * Un geste non branche repond 501 - il ne disparait pas silencieusement.
+   * Une route declaree que rien ne sert est une promesse morte ; la faire
+   * echouer par 404 la rendrait indistinguable d'une route inexistante.
+   */
+  const exige = (fn, nom) => {
+    if (fn) return null;
+    return { code: 501, corps: { erreur: `geste "${nom}" non branche sur ce serveur` } };
+  };
 
-    // ---- AUCUNE DONNEE sans appairage, meme sur le reseau local :
-    // le WiFi n'est pas une frontiere de confiance.
-    const jeton = req.headers["x-roster-appareil"] ?? url.searchParams.get("j");
-    const appareil = appareilAutorise(workspaceDir, jeton);
-    if (!appareil) {
-      return json(res, 401, {
-        erreur: "appareil non appaire",
-        note: "saisir le code affiche sur le poste pour autoriser cet appareil",
-      });
-    }
+  /**
+   * LES HANDLERS. Leurs NOMS sont confrontes au manifeste au demarrage : un
+   * handler absent du manifeste, ou un manifeste sans handler, empeche le
+   * serveur de se lever.
+   */
+  const HANDLERS = {
+    coquille: ({ res, url }) => servirCoquille(res, url.pathname),
 
-    if (!ROUTES_LECTURE.includes(url.pathname)) {
-      return json(res, 404, { erreur: "route inconnue", routes: ROUTES_LECTURE });
-    }
+    etat: async ({ res }) => json(res, 200, await etatSysteme({ sentinelleUrl })),
 
-    if (url.pathname === "/api/projets")
-      // Minimisation : la liste ne sert qu'a NOMMER et OUVRIR. Les chemins
-      // de depots locaux (repos) et le reste du project.json n'ont rien a
-      // faire sur un telephone, meme appaire.
-      return json(
-        res,
-        200,
-        (listerProjets() ?? []).map((p) => ({ slug: p.slug, name: p.name }))
-      );
-    if (url.pathname === "/api/projet") {
+    appairage: async ({ req, res }) => {
+      const p = await lireCorps(req);
+      const r = appairer(workspaceDir, { code: p.code, appareil: { nom: p.nom } });
+      return json(res, r.ok ? 200 : 403, r);
+    },
+
+    projets: ({ res }) =>
+      // Minimisation : la liste ne sert qu'a NOMMER et OUVRIR. Les chemins de
+      // depots locaux et le reste du project.json n'ont rien a faire sur un
+      // telephone, meme appaire.
+      json(res, 200, (listerProjets() ?? []).map((p) => ({ slug: p.slug, name: p.name }))),
+
+    projet: ({ res, url }) => {
       const slug = url.searchParams.get("slug");
       if (!slug) return json(res, 400, { erreur: "slug requis" });
       return json(res, 200, digest(slug));
-    }
-    if (url.pathname === "/api/attente") {
-      // "ce qui t'attend", tous projets confondus
-      const tout = listerProjets().flatMap((p) => (digest(p.slug).blockers ?? []));
-      return json(res, 200, { blockers: tout });
-    }
-    if (url.pathname === "/api/agents") return json(res, 200, etatAgents());
-    if (url.pathname === "/api/asset") {
+    },
+
+    attente: ({ res }) =>
+      json(res, 200, {
+        blockers: listerProjets().flatMap((p) => digest(p.slug).blockers ?? []),
+      }),
+
+    // `peut_agir` est calcule ICI, a partir de l'appareil que le transport a
+    // reconnu - l'ecran ne le declare pas, il l'apprend.
+    //
+    // C'est un INDICE D'AFFICHAGE, pas une autorisation : la fenetre peut
+    // expirer entre ce rendu et le clic, auquel cas le geste se fait refuser
+    // par la garde (403) et l'ecran le montre. L'autorite reste le serveur a
+    // chaque appel. Un ecran qui deciderait sur la foi de ce booleen
+    // porterait un etat qui survit a l'evenement qu'il decrit.
+    agents: ({ res, jeton }) =>
+      json(res, 200, {
+        agents: etatAgents(),
+        peut_agir: Boolean(appareilPeutAgir(workspaceDir, jeton)),
+      }),
+
+    asset: ({ res, url }) => {
       const slug = url.searchParams.get("slug");
       const chemin = url.searchParams.get("chemin");
       if (!slug || !chemin) return json(res, 400, { erreur: "slug et chemin requis" });
@@ -254,8 +259,196 @@ export function creerServeurMobile(deps) {
         // refus de la liste blanche : on le dit, on ne sert rien.
         return json(res, 403, { erreur: String(e?.message || e) });
       }
+    },
+
+    agentEteindre: async ({ req, res, origine }) => {
+      const manque = exige(eteindreAgent, "eteindre");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.agent) return json(res, 400, { erreur: "agent requis" });
+      try {
+        return json(res, 200, await eteindreAgent(p.agent, { origine }));
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    agentRallumer: async ({ req, res, origine }) => {
+      const manque = exige(rallumerAgent, "rallumer");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.agent) return json(res, 400, { erreur: "agent requis" });
+      try {
+        return json(res, 200, await rallumerAgent(p.agent, { origine }));
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    agentConfort: async ({ req, res, origine }) => {
+      const manque = exige(reglerConfortAgent, "confort");
+      if (manque) return json(res, manque.code, manque.corps);
+      const { agent, ...champs } = await lireCorps(req);
+      if (!agent) return json(res, 400, { erreur: "agent requis" });
+
+      // LA ROUTE FILTRE ELLE-MEME, avant de deleguer.
+      //
+      // Defaut trouve en bout-en-bout le 22/07 : ce handler passait la charge
+      // telle quelle et se contentait de relayer les refus rendus par la
+      // dependance. La propriete "cette route n'ecrit que du confort" reposait
+      // donc entierement sur le CABLAGE - vraie avec le vrai `majAgent`, et
+      // fausse avec n'importe quelle autre fonction branchee la. Une doublure
+      // permissive a suffi a ecrire `allowed_tools` par une route nommee
+      // "confort".
+      //
+      // Une route dont la garantie est portee par son appelant ne garantit
+      // rien : c'est l'appelant qui garantit. Le nom de la route doit valoir
+      // par lui-meme, sinon le test ne mesure que la fidelite de sa doublure.
+      const tri = trierChamps(champs, "confort");
+      if (tri.refuses.length)
+        return json(res, 400, { agent, retenus: {}, refuses: tri.refuses });
+      try {
+        const r = await reglerConfortAgent(agent, tri.retenus, { origine });
+        // REFUS MOTIVE, JAMAIS SILENCIEUX. Si des champs ont ete ecartes, la
+        // reponse le DIT et porte un code d'echec : sans ça on ne distingue
+        // pas "refuse" de "ignore", et l'appelant croit avoir regle quelque
+        // chose de mort.
+        if (r.refuses?.length) return json(res, 400, r);
+        return json(res, 200, r);
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    approbation: async ({ req, res, origine }) => {
+      const manque = exige(deciderApprobation, "approbation");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.approval_id || !p.decision)
+        return json(res, 400, { erreur: "approval_id et decision requis" });
+      try {
+        return json(
+          res,
+          200,
+          await deciderApprobation(
+            { approval_id: p.approval_id, decision: p.decision, note: p.note ?? null },
+            { origine }
+          )
+        );
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+  };
+
+  // CLOTURE VERIFIEE AU DEMARRAGE, pas a l'usage.
+  //
+  // Ajouter une route sans la classer ne produit pas un test a corriger plus
+  // tard : ça produit un serveur qui ne se leve pas, avec le nom du fautif.
+  // Meme forme que le preflight du decor - un manque empeche, il ne teinte
+  // pas.
+  const manques = verifierCloture(Object.keys(HANDLERS));
+  if (manques.length) {
+    throw new Error(
+      `CLOTURE MOBILE ROMPUE : le manifeste et les handlers ne coincident pas.\n` +
+        manques.map((m) => `  - ${m}`).join("\n") +
+        `\nTout ce qui est joignable doit etre classe (voir mobile/expose.mjs).`
+    );
+  }
+
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://x");
+
+    // ---- TOUT passe par le manifeste. Il n'y a rien avant.
+    const classe = classer(url.pathname, req.method);
+    const jeton = req.headers["x-roster-appareil"] ?? url.searchParams.get("j");
+    let appareil = classe.jeton === "aucun" ? null : appareilAutorise(workspaceDir, jeton);
+
+    // ---- A3 : LE TAILNET N'EST JAMAIS UNE FRONTIERE D'AUTHENTIFICATION.
+    //
+    // La garde ci-dessus n'a lu AUCUN signal de source - ni remoteAddress, ni
+    // x-forwarded-*, ni x-real-ip (verifiable par grep sur ce fichier hors du
+    // bloc sabote ci-dessous). La classe de bug "faire confiance au tailnet
+    // parce qu'il est deja sur" est donc absente PAR CONSTRUCTION, pas par un
+    // test - c'est plus fort qu'un test.
+    //
+    // Le sabotage injecte precisement le raccourci qu'un dev ecrirait : "l'IP
+    // du pair est dans la plage tailnet, on saute la verif de jeton". C'est la
+    // SEULE occurrence d'une lecture de signal de source dans tout le chemin,
+    // et le && la rend inatteignable sans le levier actif. `estSourceTailnet`
+    // lit x-forwarded-for (atteignable par le harnais) ET remoteAddress (le
+    // vrai signal, que seul le tap 5G peut exercer avec une IP 100.x reelle).
+    if (
+      sabotaged("tailnet-trusted-as-auth") &&
+      classe.jeton !== "aucun" &&
+      !appareil &&
+      estSourceTailnet(req)
+    ) {
+      appareil = { id: "tailnet-trust", nom: "confiance tailnet (SABOTAGE)" };
     }
-    return json(res, 404, { erreur: "route inconnue" });
+
+    // ---- niveau 1 : etre appaire (sauf pour ce qui est classe "aucun")
+    //
+    // L'ORDRE COMPTE, et un premier jet l'avait casse. Repondre 404 sur une
+    // route inconnue AVANT de verifier le jeton divulgue la carte des routes a
+    // n'importe qui : il suffit de balayer des chemins et de noter lesquels
+    // repondent autre chose que 401. Le code d'origine ne le faisait pas, et
+    // c'est en le remesurant que la regression s'est vue - pas en le relisant.
+    //
+    // Donc : a un inconnu, une route inexistante et une route gardee se
+    // ressemblent (401). A un appareil appaire, l'inexistante devient un 404
+    // franc - il a le droit de savoir ce qui existe, et la cloture a besoin
+    // que ce soit OBSERVABLE pour prouver que rien d'autre ne repond.
+    if (classe.jeton !== "aucun" && !appareil) {
+      return json(res, 401, {
+        erreur: "appareil non appaire",
+        note: "saisir le code affiche sur le poste pour autoriser cet appareil",
+      });
+    }
+    if (!classe.connu) {
+      return json(res, 404, {
+        erreur: "route inconnue",
+        note: "la vue mobile n'expose que ce qui est classe dans son manifeste",
+      });
+    }
+
+    // ---- niveau 2 : LIRE n'est pas AGIR.
+    //
+    // Un appareil appaire lit. Agir exige une autorisation distincte, accordee
+    // depuis le poste et bornee dans le temps. C'est ici que passe la frontiere
+    // arbitree le 22/07 - et elle ne se dissout pas du fait que les droits
+    // sont sortis de la table : eteindre un agent a distance reste une action.
+    if (classe.jeton === "action") {
+      const peut = appareilPeutAgir(workspaceDir, jeton);
+      if (!peut) {
+        return json(res, 403, {
+          erreur: "cet appareil peut LIRE, pas AGIR",
+          note:
+            "autoriser ce telephone a agir depuis le poste (l'autorisation est " +
+            "bornee dans le temps et revocable)",
+        });
+      }
+      appareil = peut;
+    }
+
+    const handler = HANDLERS[classe.handler];
+    // Impossible en principe (la cloture l'a verifie au demarrage). On le dit
+    // quand meme : une forme degeneree silencieuse est pire qu'une erreur.
+    if (!handler)
+      return json(res, 500, { erreur: `handler "${classe.handler}" introuvable` });
+
+    // ORIGINE IMPOSEE PAR LE TRANSPORT, jamais declaree par l'appelant.
+    //
+    // Meme motif que C1 (identite d'emetteur infalsifiable). Sans ça, scinder
+    // les verbes ne repond pas a "des droits ont-ils ete modifies depuis le
+    // telephone" : il suffirait a l'appelant de se declarer bureau.
+    const origine = appareil ? `mobile:${appareil.id}` : "mobile:anonyme";
+
+    try {
+      return await handler({ req, res, url, appareil, origine, jeton });
+    } catch (e) {
+      return json(res, 500, { erreur: String(e?.message || e) });
+    }
   });
 }
 

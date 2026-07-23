@@ -12,12 +12,8 @@ import {
   revoquer,
   codeValide,
 } from "./src/mobile/pairing.mjs";
-import {
-  etatSysteme,
-  ROUTES_LECTURE,
-  METHODES_LECTURE,
-  creerServeurMobile,
-} from "./src/mobile/server.mjs";
+import { etatSysteme, creerServeurMobile } from "./src/mobile/server.mjs";
+import { EXPOSE } from "./src/mobile/expose.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-mobile-"));
 let failures = 0;
@@ -26,34 +22,31 @@ const check = (ok, label) => {
   if (!ok) failures++;
 };
 
-// ---------- MOB1 : AUCUNE route d'ecriture n'EXISTE ----------
+// ---------- MOB1 : REMPLACE (22/07) ----------
+//
+// MOB1 portait MOB-LECTURE : "aucune route d'ecriture n'existe". Une garantie
+// par NON-EXISTENCE, la forme la plus solide qui soit - et devenue FAUSSE le
+// jour ou les quatre gestes a distance ont ete livres. On ne garde pas un
+// vecteur qui affirme le contraire du code : il rougirait pour de bonnes
+// raisons, on le "reparerait" en le vidant, et il finirait par ne plus rien
+// dire tout en ayant l'air de veiller.
+//
+// La propriete vit desormais dans test-mobile-cloture.mjs sous MOB-CLOTURE :
+// "tout ce qui est expose est classe, et rien d'autre n'est joignable".
+// Succession tracee dans docs/SUCCESSIONS.md.
+//
+// Ce qui RESTE vrai ici, et qu'on continue d'exiger : le serveur mobile
+// n'ecrit aucun fichier de travail par lui-meme. Les gestes passent par les
+// verbes du bureau, ce serveur est un transport.
 {
-  check(
-    METHODES_LECTURE.every((m) => ["GET", "HEAD"].includes(m)),
-    "MOB1: seules GET et HEAD sont acceptees"
-  );
-  check(
-    !METHODES_LECTURE.some((m) => ["POST", "PUT", "PATCH", "DELETE"].includes(m)),
-    "MOB1: aucune methode d'ecriture dans la liste"
-  );
-  check(
-    ROUTES_LECTURE.every((r) => r.startsWith("/api/")),
-    "MOB1: toutes les routes sont des lectures d'API"
-  );
-  check(
-    !ROUTES_LECTURE.some((r) => /creer|modifier|supprimer|action|lancer|ecrire/i.test(r)),
-    "MOB1: aucune route au nom d'ecriture"
-  );
-
-  // preuve sur le SOURCE : aucune primitive d'ecriture de donnees de travail
   const src = fs.readFileSync(new URL("./src/mobile/server.mjs", import.meta.url), "utf8");
   check(
     !/writeFileSync|appendFileSync|rmSync|unlinkSync|renameSync/.test(src),
-    "MOB1: le serveur n'a AUCUNE primitive d'ecriture de fichier"
+    "MOB1: le serveur n'a AUCUNE primitive d'ecriture de fichier (il transporte, il n'agit pas)"
   );
   check(
-    !/req\.method\s*===\s*["'](PUT|PATCH|DELETE)/.test(src),
-    "MOB1: aucune methode d'ecriture cablee"
+    EXPOSE.every((e) => typeof e.handler === "string" && e.handler.length > 0),
+    "MOB1: chaque entree du manifeste nomme son handler (cloture verifiee au demarrage)"
   );
 }
 
@@ -235,19 +228,57 @@ const check = (ok, label) => {
   // On ne relache donc PAS le test en supprimant la regle : on exige que
   // CHAQUE requete d'ecriture vise cette route precise. Une seconde ecriture,
   // vers n'importe quoi d'autre, ferait rougir ce vecteur.
+  // MOB7-COHERENCE (reformule le 22/07 avec la livraison des quatre gestes).
+  //
+  // CE VECTEUR NE PROTEGE CONTRE RIEN, et il faut le lire ainsi.
+  //
+  // Un appelant hostile n'utilise pas cette page : il parle au serveur
+  // directement. Une propriete portant sur les `fetch` du script client
+  // decrit ce que NOTRE code fait, pas ce que le serveur accepte. La surface
+  // d'ecriture est gardee cote serveur, par MOB-CLOTURE et MOB-AGIR, et par
+  // eux seuls.
+  //
+  // Le danger serait de le livrer sous un vocabulaire de securite, a cote de
+  // MOB-CLOTURE, dans la meme suite : il se lirait comme une seconde ligne de
+  // defense qu'il n'est pas, et quelqu'un conclurait dans six mois que la
+  // surface d'ecriture est verifiee des deux cotes - alors qu'un seul cote
+  // peut la verifier. Une garantie dupliquee cote ecran rend son levier
+  // aveugle.
+  //
+  // Ce qu'il attrape REELLEMENT, et qui vaut d'etre teste : une erreur de
+  // DEV. Un ecran qui appelle une route supprimee, renommee, ou jamais
+  // classee au manifeste. C'est le pendant client de "l'ecran manque, pas le
+  // tuyau" - a l'autre bout.
   {
-    const morceaux = script.split("fetch(").slice(1);
-    const ecritures = morceaux.filter((m) =>
-      /method\s*:\s*["'](POST|PUT|PATCH|DELETE)/i.test(m.slice(0, 400))
+    const { EXPOSE } = await import("./src/mobile/expose.mjs");
+    const classees = EXPOSE.map((e) => e.chemin);
+
+    // On ne compte plus les `fetch` d'ecriture : la coquille concentre
+    // desormais toute ecriture dans un emetteur unique, dont la CIBLE est un
+    // parametre. Un detecteur qui cherche un litteral a cote du mot-cle
+    // `method` ne voit alors plus rien - et il l'a prouve en declarant
+    // l'emetteur orphelin.
+    //
+    // On mesure donc ce qui est reellement verifiable statiquement, et qui
+    // couvre plus large : TOUT chemin /api/ que le script mentionne doit
+    // exister au manifeste, lectures comprises. Un gabarit
+    // (`/api/agent/${geste}`) est resolu par son prefixe.
+    const mentions = [...new Set([...script.matchAll(/["'`](\/api\/[^"'`$\s?]*)/g)].map((m) => m[1]))];
+    const orphelines = mentions.filter(
+      (c) => !classees.some((k) => k === c || k.startsWith(c))
     );
-    const horsAppairage = ecritures.filter((m) => !m.slice(0, 400).includes("/api/appairage"));
     check(
-      horsAppairage.length === 0,
-      `MOB7: aucune ecriture hors appairage (${ecritures.length} ecriture(s), ${horsAppairage.length} hors appairage)`
+      orphelines.length === 0,
+      `MOB7-COHERENCE: chaque chemin /api/ mentionne par la coquille existe au manifeste ` +
+        `(${mentions.length} mention(s), orpheline(s) : ${orphelines.join(", ") || "aucune"})`
     );
+    // Une preuve portant sur zero element ne prouve rien : si le detecteur ne
+    // voit plus aucune mention, c'est LUI qui a casse, pas le code qui s'est
+    // purifie. Le seuil est nomme plutot que "> 0" - la coquille lit au moins
+    // etat, projets, projet, agents, et ecrit vers appairage.
     check(
-      ecritures.length === 1,
-      `MOB7: l'appairage est la SEULE ecriture de la vue mobile (${ecritures.length})`
+      mentions.length >= 5,
+      `MOB7-COHERENCE: le detecteur voit encore les chemins de la coquille (${mentions.length}) - sinon il ne mesure plus rien`
     );
   }
   // Un controle qui parle de relance doit etre un LIEN (navigation vers la
@@ -294,10 +325,88 @@ const check = (ok, label) => {
   );
 }
 
+// ---------- MOB8 : le CONTRAT d'etat matche aux DEUX bouts ----------
+//
+// Defaut du 23/07 : l'UI lisait `a.running` (inexistant), l'API emet `a.status`.
+// Ce vecteur empeche la re-derive - il matche l'enum PRODUCTEUR (les valeurs
+// que supervisor.mjs met dans status) au CONSOMMATEUR (etatAgent, le seul
+// endroit du mobile qui interprete l'etat).
+{
+  const idx = fs.readFileSync(new URL("./src/mobile/public/index.html", import.meta.url), "utf8");
+
+  // 1. Plus AUCUN `.running` cote mobile en CODE : le bug ne peut pas revenir
+  //    en silence. On retire d'abord les commentaires - le JSDoc de etatAgent
+  //    MENTIONNE `a.running` pour documenter le bug corrige, et cette mention
+  //    est saine (elle empeche de le reintroduire par ignorance).
+  const script = idx
+    .slice(idx.indexOf("<script"))
+    .replace(/\/\*[\s\S]*?\*\//g, "")   // blocs /* */ (dont les JSDoc)
+    .replace(/(^|[^:])\/\/.*$/gm, "$1"); // lignes // (sans casser les URL http://)
+  check(!/\.running\b/.test(script), "MOB8: l'UI mobile ne lit plus AUCUN champ `running` en code (contrat = status)");
+
+  // 2. On evalue le VRAI etatAgent servi (pas une reimplementation) et on le
+  //    confronte a chaque status que le PRODUCTEUR peut emettre.
+  const m = script.match(/function etatAgent\(status\)\s*\{[\s\S]*?\n\}/);
+  check(Boolean(m), "MOB8: etatAgent existe dans la coquille (contrat en un seul endroit)");
+  // eslint-disable-next-line no-eval
+  const etatAgent = eval(`(${m[0].replace("function etatAgent", "function")})`);
+
+  // L'enum PRODUCTEUR, lu dans supervisor.mjs (pas invente ici) : toute valeur
+  // affectee a un status d'agent. Si le producteur en ajoute une, ce grep la
+  // capte et le test exige que le mobile la traite.
+  const sup = fs.readFileSync(new URL("./src/supervisor.mjs", import.meta.url), "utf8");
+  const enumProd = [...new Set(
+    [...sup.matchAll(/status\s*[:=]\s*"([a-z]+)"/g)].map((x) => x[1])
+  )].filter((s) => ["starting", "idle", "working", "stopped", "error"].includes(s));
+  check(enumProd.length >= 4, `MOB8: l'enum producteur est lu dans supervisor (${enumProd.join(", ")})`);
+
+  // Chaque status producteur doit etre traite SAINEMENT - jamais un default
+  // silencieux qui dirait "en marche" sur un arret ou l'inverse.
+  const attendu = {
+    starting: { enMarche: false, transitoire: true },
+    idle: { enMarche: true, transitoire: false },
+    working: { enMarche: true, transitoire: false },
+    stopped: { enMarche: false, transitoire: false },
+    error: { enMarche: false, transitoire: false },
+  };
+  for (const st of enumProd) {
+    const e = etatAgent(st);
+    check(
+      e && e.enMarche === attendu[st].enMarche && e.transitoire === attendu[st].transitoire,
+      `MOB8: status "${st}" -> enMarche=${e?.enMarche}, transitoire=${e?.transitoire} (attendu ${attendu[st].enMarche}/${attendu[st].transitoire})`
+    );
+  }
+
+  // error NE COLLAPSE PAS dans stopped : libelle distinct (l'ecran ne cache
+  // pas un plantage derriere "arrete", comme le bureau qui affiche "Erreur").
+  check(
+    etatAgent("error").libelle !== etatAgent("stopped").libelle,
+    `MOB8: error a un libelle DISTINCT de stopped ("${etatAgent("error").libelle}" vs "${etatAgent("stopped").libelle}")`
+  );
+
+  // Un agent EN MARCHE propose "eteindre", un agent ARRETE propose "rallumer" -
+  // le bouton ne ment plus sur ce qu'il declenche.
+  check(etatAgent("idle").geste === "eteindre" && etatAgent("stopped").geste === "rallumer",
+    "MOB8: le geste du bouton suit l'etat reel (idle->eteindre, stopped->rallumer)");
+
+  // LE DEFAUT SILENCIEUX, prouve avec une valeur INCONNUE (deny-by-default du
+  // mapping d'etat). Un status qu'aucun cas ne prevoit - un futur "zombie",
+  // "paused" - ne doit PAS retomber sur "arrete"/"en marche" par defaut : ce
+  // serait le mensonge silencieux qu'on vient de corriger, un cran plus loin.
+  for (const inconnu of ["zombie", "paused", "", undefined]) {
+    const e = etatAgent(inconnu);
+    check(
+      e && e.enMarche === false && !/^(arrêté|en marche)$/.test(e.libelle) && /inconnu/i.test(e.libelle),
+      `MOB8: status inconnu "${inconnu}" -> "${e?.libelle}" (honnete, jamais "arrete"/"en marche" par defaut)`
+    );
+    check(e.geste === null, `MOB8: status inconnu "${inconnu}" n'offre AUCUN geste (on ne sait pas s'il tourne)`);
+  }
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nVUE MOBILE : MOB1-MOB7 = PASS (a sec, consultation seule)"
+    ? "\nVUE MOBILE : MOB1-MOB8 = PASS (a sec ; la cloture est portee par test-mobile-cloture.mjs)"
     : `\nVUE MOBILE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

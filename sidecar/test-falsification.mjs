@@ -20,6 +20,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SABOTAGES } from "./src/sabotage.mjs";
+import { releverDecor, formaterReleve } from "./src/decor.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -378,12 +379,76 @@ const CASES = [
     sabotage: "memory-diagnose-acts",
     breaks: "le diagnostic archive au lieu de proposer",
   },
+  // MOB-LECTURE a ete REMPLACEE par les cinq entrees qui suivent (22/07).
+  // Voir docs/SUCCESSIONS.md : elle tenait par non-existence, la livraison des
+  // quatre gestes a distance l'a rendue fausse. Elle n'a pas disparu du
+  // registre, elle a un successeur nomme - et le garde-fou plus bas refuse de
+  // lancer la suite si un identifiant s'evapore sans cette trace.
+  {
+    id: "MOB-CLOTURE",
+    guarantee: "tout ce que la vue mobile expose est classe, et rien d'autre n'est joignable",
+    script: "test-mobile-cloture.mjs",
+    sabotage: "mobile-verbe-hors-manifeste",
+    breaks: "un handler joignable echappe au manifeste",
+    succedeA: "MOB-LECTURE",
+  },
+  {
+    id: "MOB-DEFAUT-SUR",
+    guarantee: "un classement absent ou illisible tombe du cote SUR, jamais en lecture libre",
+    script: "test-mobile-cloture.mjs",
+    sabotage: "mobile-niveau-absent-ouvre",
+    breaks: "le deny-by-default s'inverse",
+  },
+  {
+    id: "MOB-AGIR",
+    guarantee: "LIRE n'est pas AGIR : un jeton de lecture ne declenche aucune action",
+    script: "test-mobile-cloture.mjs",
+    sabotage: "mobile-jeton-lecture-agit",
+    breaks: "le second niveau devient decoratif",
+  },
+  {
+    id: "MOB-CHAMP",
+    guarantee: "un champ inconnu est refuse avec motif, jamais ignore en silence",
+    script: "test-mobile-cloture.mjs",
+    sabotage: "mobile-champ-inconnu-ignore",
+    breaks: "l'appelant obtient un succes sur un reglage mort",
+  },
+  {
+    id: "MOB-SANS-JETON",
+    guarantee: "la classe joignable SANS JETON est de cardinalite figee",
+    script: "test-mobile-cloture.mjs",
+    sabotage: "mobile-appairage-elargi",
+    breaks: "la categorie la plus permissive redevient extensible",
+  },
+  {
+    id: "TN-DETECT",
+    guarantee: "Tailscale absent ou down est rapporte tel quel, jamais 'connecte'",
+    script: "test-tailnet.mjs",
+    sabotage: "tailscale-detect-always-up",
+    breaks: "une IP est fabriquee et le guide ne se declenche pas",
+  },
+  {
+    id: "TN-URL",
+    guarantee: "l'URL distante est l'adresse REELLE du socket, pas la demande",
+    script: "test-tailnet.mjs",
+    sabotage: "tailscale-url-guessed",
+    breaks: "l'ecran montre une adresse qui n'ecoute pas",
+  },
+  {
+    id: "TN-GARDE",
+    guarantee: "pas de jeton -> 401, quel que soit le signal de source (le tailnet n'authentifie pas)",
+    script: "test-tailnet.mjs",
+    sabotage: "tailnet-trusted-as-auth",
+    breaks: "une source tailnet saute la verif de jeton",
+  },
   {
     id: "MOB-LECTURE",
     guarantee: "la vue mobile n'a aucune route d'ecriture",
-    script: "test-mobile.mjs",
-    sabotage: "mobile-open-writes",
-    breaks: "les methodes d'ecriture sont acceptees",
+    script: null,
+    sabotage: null,
+    remplaceePar: "MOB-CLOTURE",
+    remplaceeLe: "2026-07-22",
+    breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
     id: "I3",
@@ -432,6 +497,33 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
   console.log("");
 }
 
+// GARDE-FOU DU DECOR : la suite refuse de mesurer si ce dont la mesure depend
+// n'est pas la.
+//
+// Le 22/07 au soir, un decor casse (deux arbres de dependances, un seul lie)
+// a produit 30 minutes de run et un rapport lu comme un rouge de code. La
+// suite avait su NE PAS CONCLURE - elle marquait ces cas CASSE - mais pas
+// EMPECHER. Elle empeche desormais.
+//
+// Code 2 et pas 1, deliberement : un decor casse n'est PAS un verdict rouge.
+// Les confondre, c'est faire lire une panne d'outillage comme une regression.
+{
+  const racine = process.env.ROSTER_DECOR_RACINE || undefined; // injection de test
+  const releve = releverDecor(racine ? { racine } : undefined);
+  console.log(formaterReleve(releve));
+  console.log("");
+  if (!releve.intact) {
+    console.error("ABANDON : DECOR casse, aucune mesure n'a ete prise.");
+    console.error("Un decor casse empeche la mesure, il ne la teinte pas.");
+    for (const m of releve.manques) console.error(`  - ${m}`);
+    process.exit(2);
+  }
+  if (process.env.ROSTER_FALSIFY_PREFLIGHT_SEUL) {
+    console.log("(preflight seul : decor releve, mesure non lancee)");
+    process.exit(0);
+  }
+}
+
 // Le harnais valide SES PROPRES noms de sabotage avant de lancer quoi que
 // ce soit : une faute de frappe ici produirait des runs "normaux" deguises
 // en runs sabotes, donc une liste de faux "non falsifiable".
@@ -452,10 +544,74 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     console.log(`(sabotages declares mais non utilises : ${unused.join(", ")})`);
   }
 }
-console.log(`${CASES.length} garanties, sabotages disponibles : ${Object.keys(SABOTAGES).length}\n`);
+// GARDE-FOU DE SUCCESSION : une garantie ne s'evapore pas.
+//
+// Quand une garantie devient fausse parce qu'on a livre ce qu'elle
+// interdisait, elle est REMPLACEE et la substitution s'ecrit dans
+// docs/SUCCESSIONS.md. Sans trace, un assouplissement se relit six mois plus
+// tard comme une amelioration - on ne peut pas juger un relachement qu'on ne
+// sait plus avoir fait.
+//
+// Deux sens verifies :
+//   - une entree retiree ici DOIT avoir son entree la-bas (sinon on retire en
+//     silence) ;
+//   - un identifiant nomme comme remplace la-bas DOIT rester ici en entree
+//     retiree (sinon on efface la ligne apres coup).
+//
+// CE QUE CE GARDE-FOU NE COUVRE PAS, et il faut le dire : supprimer la
+// garantie des DEUX fichiers dans le meme geste passe. Rien d'autre que
+// l'historique git ne le verrait. Le mecanisme rend l'oubli impossible, pas
+// la volonte.
+const RETIREES = CASES.filter((c) => c.remplaceePar);
+{
+  const fichier = path.join(__dirname, "..", "docs", "SUCCESSIONS.md");
+  let texte = "";
+  try {
+    texte = (await import("node:fs")).readFileSync(fichier, "utf8");
+  } catch {
+    if (RETIREES.length) {
+      console.error(`ABANDON : ${RETIREES.length} garantie(s) retiree(s) et docs/SUCCESSIONS.md introuvable.`);
+      process.exit(2);
+    }
+  }
+
+  const manques = [];
+  for (const c of RETIREES) {
+    if (!texte.includes(c.id))
+      manques.push(`"${c.id}" est retiree du harnais mais absente de docs/SUCCESSIONS.md`);
+    if (!texte.includes(c.remplaceePar))
+      manques.push(`"${c.id}" annonce etre remplacee par "${c.remplaceePar}", introuvable dans docs/SUCCESSIONS.md`);
+    if (!CASES.some((x) => x.id === c.remplaceePar))
+      manques.push(`"${c.id}" annonce etre remplacee par "${c.remplaceePar}", absente du harnais`);
+  }
+  // sens inverse : ce que SUCCESSIONS.md dit remplace doit rester declare ici
+  for (const m of texte.matchAll(/^## ([A-Z0-9-]+) -> ([A-Z0-9-]+)$/gm)) {
+    const [, ancienne, nouvelle] = m;
+    if (!CASES.some((c) => c.id === ancienne))
+      manques.push(`docs/SUCCESSIONS.md nomme "${ancienne}" comme remplacee, mais elle a disparu du harnais`);
+    if (!CASES.some((c) => c.id === nouvelle))
+      manques.push(`docs/SUCCESSIONS.md nomme "${nouvelle}" comme remplacante, mais elle est absente du harnais`);
+  }
+  if (manques.length) {
+    console.error("ABANDON : registre des successions incoherent.");
+    for (const m of manques) console.error(`  - ${m}`);
+    console.error("Une garantie qui s'evapore en silence est la forme degeneree qu'on interdit ailleurs.");
+    process.exit(2);
+  }
+  if (RETIREES.length) {
+    console.log(
+      `(${RETIREES.length} garantie(s) remplacee(s), succession tracee : ` +
+        RETIREES.map((c) => `${c.id} -> ${c.remplaceePar}`).join(", ") +
+        `)`
+    );
+  }
+}
+
+const A_MESURER = CASES.filter((c) => !c.remplaceePar);
+console.log(`${A_MESURER.length} garanties, sabotages disponibles : ${Object.keys(SABOTAGES).length}\n`);
 
 const results = [];
-for (const c of CASES) {
+for (const c of A_MESURER) {
   process.stdout.write(`[${c.id}] ${c.guarantee}\n`);
 
   if (c.selfFalsifying) {

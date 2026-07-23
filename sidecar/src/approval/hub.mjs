@@ -177,15 +177,28 @@ export class ApprovalHub {
   }
 
   /**
-   * Decision humaine. `by` doit etre une source de confiance : "ui" ou
-   * "telegram" (canal apparie). Une decision relayee par un agent n'a
-   * aucune valeur (spec section 4) et n'atteint jamais cette methode : le
-   * supervisor rejette en amont toute approval-response venue d'un enfant.
+   * Decision humaine. `by` doit etre une source de confiance. Une decision
+   * relayee par un agent n'a aucune valeur (spec section 4) et n'atteint
+   * jamais cette methode : le supervisor rejette en amont toute
+   * approval-response venue d'un enfant.
+   *
+   * "mobile" ajoute le 22/07 avec les verbes d'action a distance. C'est un
+   * ELARGISSEMENT d'un ensemble ferme, donc une decision, pas un detail :
+   *   - il est NOMME et non fondu dans "ui" - sinon une decision prise depuis
+   *     le telephone serait indistinguable d'une decision prise au poste, et
+   *     `decided_by` cesserait de repondre a "d'ou est venue cette
+   *     autorisation" ;
+   *   - il n'est atteignable que derriere le SECOND NIVEAU (un appareil
+   *     autorise a agir, fenetre bornee, revocable) ;
+   *   - le telephone ne peut pas se declarer "ui" : `by` est impose par le
+   *     transport, jamais lu dans la charge utile.
    */
+  static SOURCES_FIABLES = ["ui", "telegram", "mobile"];
+
   decide({ approval_id, decision, by, scope = "once", note = null }) {
     if (!["approved", "denied"].includes(decision))
       throw new Error(`decision invalide: ${decision}`);
-    if (!["ui", "telegram"].includes(by))
+    if (!ApprovalHub.SOURCES_FIABLES.includes(by))
       throw new Error(`source de decision non fiable: ${by}`);
     const q = this.readQueue();
     const entry = q[approval_id];

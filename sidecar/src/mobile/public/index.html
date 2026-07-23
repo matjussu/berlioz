@@ -33,6 +33,15 @@ let projetOuvert = null;
 // l'ecran - sinon un tick lent repeindrait un projet par-dessus le retour
 // que l'utilisateur vient de faire.
 let generation = 0;
+// Ecran agents ouvert ? Meme nature que projetOuvert : etat de session de
+// page, jamais persiste.
+let vueAgents = false;
+// Cet appareil peut-il AGIR ? APPRIS du serveur a chaque lecture, jamais
+// decide ici et jamais range dans localStorage : un droit qu'on garderait en
+// memoire survivrait a son expiration, et l'ecran proposerait des gestes que
+// le serveur refuse. Indice d'affichage uniquement - l'autorite est le
+// serveur, a chaque appel.
+let peutAgir = false;
 const SEMAINE = 7 * 24 * 3600_000;
 
 const esc = (s) =>
@@ -60,6 +69,26 @@ const depuis = (iso) => {
 
 const api = (chemin) =>
   fetch(chemin, { headers: { "x-roster-appareil": jeton ?? "" } }).then((r) => r.json());
+
+/**
+ * EMETTEUR D'ACTION - le seul de cette page, avec l'appairage.
+ *
+ * Toute ecriture passe ici, et vise une route classee ACTION du manifeste
+ * (MOB7). Cette concentration est ce qui rend le vecteur verifiable : une
+ * ecriture dispersee dans le rendu serait invisible a un comptage.
+ *
+ * On ne suppose PAS le succes. Un refus (403 : la fenetre a expire entre le
+ * rendu et le clic) revient a l'appelant, qui l'affiche. Un geste qui echoue
+ * en silence laisserait l'ecran affirmer un etat que le systeme n'a pas.
+ */
+const agir = (chemin, corps) =>
+  fetch(chemin, {
+    method: "POST",
+    headers: { "x-roster-appareil": jeton ?? "", "content-type": "application/json" },
+    body: JSON.stringify(corps),
+  })
+    .then((r) => r.json())
+    .catch((e) => ({ erreur: String(e?.message ?? e) }));
 
 /* ---------- etats degrades : planche 6c / 6d ---------- */
 function ecranEtat(etat) {
@@ -128,6 +157,7 @@ function ecranNonAppaire() {
         <button id="valider-appairage" class="appairage__valider" type="submit">Appairer</button>
       </form>
       <div id="erreur-appairage" class="appairage__erreur" role="alert"></div>
+      <a class="appairage__diag" href="/api/agents">Vérifier la garde (sans code)</a>
     </div>`;
 }
 
@@ -335,7 +365,7 @@ function ecranListeProjets(projets) {
         <span class="entete__projet">Projets</span>
         <span class="entete__source">Roster · sur cette machine</span>
       </div>
-      <span class="pastille-lecture">Lecture seule</span>
+      ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
     <main>
       <section>
@@ -345,13 +375,129 @@ function ecranListeProjets(projets) {
               <span class="liste-projets__nom">${esc(p.name ?? p.slug)}</span>
               <span class="chevron">›</span>
             </button>`).join("")}
+          <button type="button" class="liste-projets__item" id="ouvrir-agents">
+            <span class="liste-projets__nom">Agents</span>
+            <span class="chevron">›</span>
+          </button>
         </div>
       </section>
     </main>`;
-  for (const b of racine.querySelectorAll(".liste-projets__item")) {
+  for (const b of racine.querySelectorAll(".liste-projets__item[data-slug]")) {
     b.addEventListener("click", () => {
       projetOuvert = b.dataset.slug;
       rafraichir();
+    });
+  }
+  document.getElementById("ouvrir-agents")?.addEventListener("click", () => {
+    vueAgents = true;
+    rafraichir();
+  });
+}
+
+/**
+ * ECRAN AGENTS - les quatre gestes arbitres le 22/07.
+ *
+ * MINIMAL, et assume : eteindre, rallumer, changer le modele ou le nom,
+ * repondre a une approbation. L'interface mobile riche est un chantier a part.
+ *
+ * CE QUI EST AFFICHE DEPEND DE CE QU'ON PEUT FAIRE. Un appareil qui n'a que
+ * le droit de LIRE ne voit pas des boutons qui echoueraient : il voit
+ * pourquoi il ne les a pas. Un controle qui promet une action impossible est
+ * une interface qui ment - c'est le defaut du 21/07 (bouton "Relancer" qui
+ * appelait rafraichir), et il ne se rejoue pas ici.
+ *
+ * Les DROITS d'un agent (allowed_tools, permissions) ne sont pas dans cet
+ * ecran et ne peuvent pas y etre : aucune route du manifeste mobile ne les
+ * porte. Ce n'est pas un choix d'affichage, c'est l'absence de tuyau.
+ */
+/**
+ * LE CONTRAT D'ETAT, UNE SEULE FOIS. L'API emet `status` (starting / idle /
+ * working / stopped / error) - le MEME champ que lit le bureau. Un premier jet
+ * de cet ecran lisait `a.running`, qui n'existe pas dans la reponse : toujours
+ * undefined, donc toujours "arrete" (defaut du 23/07, contrat non matche).
+ *
+ * On derive tout du champ REEL, ici et nulle part ailleurs. `starting` est un
+ * etat TRANSITOIRE : on l'affiche ("demarrage..."), on n'offre pas de bouton
+ * d'action dessus - agir sur un agent qui demarre n'a pas de sens tant qu'il
+ * n'est pas idle.
+ */
+function etatAgent(status) {
+  if (status === "idle" || status === "working")
+    return { libelle: "en marche", enMarche: true, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
+  if (status === "starting")
+    return { libelle: "démarrage...", enMarche: false, transitoire: true, geste: null, libelleGeste: null };
+  if (status === "stopped")
+    return { libelle: "arrêté", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+  if (status === "error")
+    return { libelle: "erreur", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+  // DENY-BY-DEFAULT applique au mapping d'etat : un status non prevu (un futur
+  // "paused", "zombie"...) NE retombe PAS sur "arrete" - ce serait le mensonge
+  // silencieux qu'on vient de corriger, un cran plus loin. On affiche l'etat
+  // BRUT et on n'offre AUCUN geste : on ne sait pas s'il tourne, on ne pretend
+  // pas. Le cote honnete, pas le cote rassurant.
+  return { libelle: `état inconnu (${status ?? "?"})`, enMarche: false, transitoire: false, geste: null, libelleGeste: null };
+}
+
+function ecranAgents(agents) {
+  racine.innerHTML = `
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">Agents</span>
+        <span class="entete__source">Roster · sur cette machine</span>
+      </div>
+      ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
+    </header>
+    <main>
+      ${peutAgir ? "" : `
+      <section>
+        <div class="attente__meta">
+          Cet appareil peut lire, pas agir. Autoriser ce téléphone à agir
+          depuis le bureau — l'autorisation est limitée dans le temps et
+          révocable.
+        </div>
+      </section>`}
+      <section>
+        <div class="liste-projets">
+          ${agents.map((a) => {
+            const e = etatAgent(a.status);
+            return `
+            <div class="liste-projets__item" data-agent="${esc(a.slug)}">
+              <span class="point" data-agent="${esc(a.slug)}"></span>
+              <span class="liste-projets__nom">${esc(a.name ?? a.slug)}</span>
+              <span class="attente__meta">${esc(e.libelle)}${
+                a.model ? ` · ${esc(a.model)}` : ""
+              }</span>
+              ${peutAgir && e.geste ? `
+                <button type="button" class="bouton" data-geste="${e.geste}"
+                        data-slug="${esc(a.slug)}">${e.libelleGeste}</button>
+              ` : ""}
+            </div>`;
+          }).join("")}
+        </div>
+      </section>
+    </main>`;
+
+  document.getElementById("retour")?.addEventListener("click", () => {
+    vueAgents = false;
+    rafraichir();
+  });
+  // Les gestes sont branches dans la foulee du rendu : un bouton sans
+  // gestionnaire serait une consigne deguisee en action.
+  for (const b of racine.querySelectorAll("[data-geste]")) {
+    b.addEventListener("click", async () => {
+      // RETOUR SYNCHRONE (confort, pas securite - la garde anti-double-fork est
+      // au serveur, startAgent:811). Le bouton donne un retour IMMEDIAT au lieu
+      // d'attendre le prochain poll : sans ça, l'utilisateur tape et ne voit
+      // rien pendant que la requete part, doute, et retape (le serveur refuse
+      // le 2e, mais le doute est reel). Disabled empeche le double-clic local.
+      b.disabled = true;
+      b.textContent = b.dataset.geste === "rallumer" ? "démarrage..." : "arrêt...";
+      const r = await agir(`/api/agent/${b.dataset.geste}`, { agent: b.dataset.slug });
+      // On REND l'echec visible. Un geste qui echoue en silence laisse
+      // l'ecran affirmer un etat que le systeme n'a pas.
+      if (r?.erreur) b.textContent = r.erreur;
+      else rafraichir();
     });
   }
 }
@@ -454,6 +600,19 @@ async function rafraichir() {
     return;
   }
 
+  // La capacite d'agir est relue a CHAQUE rafraichissement, en meme temps que
+  // les donnees. Elle n'est pas mise en cache : une fenetre expiree doit
+  // faire disparaitre les boutons, pas les laisser mentir.
+  const repAgents = await api("/api/agents").catch(() => ({ agents: [], peut_agir: false }));
+  if (perime()) return;
+  const agents = Array.isArray(repAgents?.agents) ? repAgents.agents : [];
+  peutAgir = Boolean(repAgents?.peut_agir);
+
+  if (vueAgents) {
+    ecranAgents(agents);
+    return;
+  }
+
   const projets = await api("/api/projets");
   if (perime()) return;
   if (!Array.isArray(projets) || projets.length === 0) {
@@ -470,13 +629,10 @@ async function rafraichir() {
     ecranListeProjets(projets);
     return;
   }
-  const [d, agents] = await Promise.all([
-    api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`),
-    api("/api/agents").catch(() => []),
-  ]);
+  const d = await api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`);
   if (perime()) return;
   const couleurs = {}, noms = {};
-  for (const a of Array.isArray(agents) ? agents : []) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
+  for (const a of agents) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
   await ecranProjet(projet, d, couleurs, noms, perime);
 }
 

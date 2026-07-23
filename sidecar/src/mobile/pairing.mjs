@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { sabotaged } from "../sabotage.mjs";
 
 export const CODE_VALIDITE_MS = Number(
   process.env.ROSTER_PAIRING_TTL_MS ?? 5 * 60_000
@@ -138,6 +139,68 @@ export function appareilAutorise(workspaceDir, jeton) {
     (x) => x.jeton_hash === h && !x.revoque
   );
   return a ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// SECOND NIVEAU : LIRE n'est pas AGIR.
+//
+// L'appairage autorise a LIRE. Agir - eteindre un agent, changer son modele,
+// repondre a une approbation - exige une autorisation DISTINCTE, accordee
+// depuis le poste et BORNEE DANS LE TEMPS.
+//
+// Deux declencheurs de liberation, comme partout ici : l'expiration ET la
+// revocation. Un droit qui survit a l'evenement qui l'a justifie produit une
+// decision fausse en silence, et on a deja paye ce motif quatre fois.
+//
+// Ecarte deliberement : la confirmation au poste a chaque action (elle vide
+// le cas d'usage - Matteo est loin du poste, c'est tout l'interet) et le code
+// court par action (quatre gestes deviendraient quatre saisies). Une mesure
+// de securite qui annule l'usage n'est pas adoptee, elle est contournee.
+// ---------------------------------------------------------------------------
+
+export const AGIR_DUREE_MS = Number(
+  process.env.ROSTER_AGIR_TTL_MS ?? 12 * 60 * 60_000
+);
+
+/** Accorde le droit d'AGIR a un appareil, pour une fenetre. Depuis le BUREAU. */
+export function accorderAgir(
+  workspaceDir,
+  id,
+  { maintenant = Date.now(), duree = AGIR_DUREE_MS } = {}
+) {
+  const data = lire(workspaceDir);
+  const a = data.appareils.find((x) => x.id === id);
+  if (!a) return { ok: false, raison: "appareil inconnu" };
+  if (a.revoque) return { ok: false, raison: "appareil revoque" };
+  a.agir_jusqu_a = new Date(maintenant + duree).toISOString();
+  ecrire(workspaceDir, data);
+  return { ok: true, agir_jusqu_a: a.agir_jusqu_a };
+}
+
+/** Retire le droit d'AGIR sans desappairer : l'appareil continue de LIRE. */
+export function retirerAgir(workspaceDir, id) {
+  const data = lire(workspaceDir);
+  const a = data.appareils.find((x) => x.id === id);
+  if (!a) return { ok: false, raison: "appareil inconnu" };
+  a.agir_jusqu_a = null;
+  ecrire(workspaceDir, data);
+  return { ok: true };
+}
+
+/**
+ * Cet appareil peut-il AGIR maintenant ?
+ *
+ * Renvoie l'appareil ou null. Un jeton de LECTURE valide echoue ici - c'est
+ * toute la frontiere.
+ */
+export function appareilPeutAgir(workspaceDir, jeton, { maintenant = Date.now() } = {}) {
+  const a = appareilAutorise(workspaceDir, jeton);
+  if (!a) return null;
+  // sabotage : le second niveau devient decoratif. Tout appareil appaire agit,
+  // donc un jeton de lecture agit.
+  if (sabotaged("mobile-jeton-lecture-agit")) return a;
+  if (!a.agir_jusqu_a) return null;
+  return new Date(a.agir_jusqu_a).getTime() > maintenant ? a : null;
 }
 
 export function listerAppareils(workspaceDir) {
