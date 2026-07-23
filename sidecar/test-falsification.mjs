@@ -483,6 +483,32 @@ const CASES = [
     sabotage: "status-dts-drift",
     breaks: "le type declare (exhaustivite bureau) derive de la source runtime en silence",
   },
+  // ---- Lot cablage 4 gestes E2E (23/07) : chaque geste mobile traverse
+  // jusqu'au VRAI moteur (vrai supervisor subprocess, vraie route HTTP, effet
+  // systeme reel). Falsifiables headless (wiring/disque/hub), sans decor SDK -
+  // seule la preuve POSITIVE effet-process (child reel) est decor-gate en
+  // test:full. Le croise est le danger nomme le 22/07 (eteindre -> startAgent).
+  {
+    id: "GESTE-CROISE",
+    guarantee: "eteindre eteint et rallumer rallume : le cablage route->verbe n'est pas inverse",
+    script: "test-gestes-e2e.mjs",
+    sabotage: "geste-eteindre-rallumer-croises",
+    breaks: "l'action fait le CONTRAIRE du bouton (un levier, rallumer ET eteindre rougissent)",
+  },
+  {
+    id: "GESTE-CONFORT",
+    guarantee: "le geste confort ecrit REELLEMENT agent.json (effet disque observe)",
+    script: "test-gestes-e2e.mjs",
+    sabotage: "geste-confort-noop",
+    breaks: "la route repond succes sans rien ecrire : reglage mort annonce fait",
+  },
+  {
+    id: "GESTE-APPRO",
+    guarantee: "la decision d'approbation resout REELLEMENT la demande dans le hub (P5/P7)",
+    script: "test-gestes-e2e.mjs",
+    sabotage: "geste-approbation-hors-hub",
+    breaks: "un chemin parallele annonce le succes sans que hub.decide tranche (l'approval_id reste pending)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
@@ -562,11 +588,22 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     console.error(`Valides : ${Object.keys(SABOTAGES).sort().join(", ")}`);
     process.exit(2);
   }
-  const unused = Object.keys(SABOTAGES).filter(
-    (s) => !CASES.some((c) => c.sabotage === s)
-  );
-  if (unused.length) {
-    console.log(`(sabotages declares mais non utilises : ${unused.join(", ")})`);
+  // Sabotages a SORTIE NON-ROUGE : ils ne sont PAS des entrees de ce harnais
+  // (une entree attend un ROUGE sous sabotage). Ils sont exerces par l'ASSERTION
+  // d'un test, avec une sortie ATTENDUE non-rouge - donc "utilises", pas
+  // orphelins. force-decor-absent : le harnais des gestes force la detection
+  // d'effet-process a absent et EXIGE que la sortie soit NON MESURE (ni rouge ni
+  // vert). Les distinguer ici evite de les confondre avec les VRAIS orphelins
+  // (ritual-* : levier declare, AUCUNE garantie exposee = dette a traiter).
+  const SORTIE_NON_ROUGE = new Set(["force-decor-absent"]);
+  const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
+  const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));
+  const testesParAssertion = sansEntree.filter((s) => SORTIE_NON_ROUGE.has(s));
+  if (orphelins.length) {
+    console.log(`(sabotages declares SANS garantie exposee - DETTE a traiter : ${orphelins.join(", ")})`);
+  }
+  if (testesParAssertion.length) {
+    console.log(`(sabotages a sortie non-rouge, testes par l'assertion d'un test - PAS des orphelins : ${testesParAssertion.join(", ")})`);
   }
 }
 // GARDE-FOU DE SUCCESSION : une garantie ne s'evapore pas.

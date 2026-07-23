@@ -114,6 +114,27 @@ export const SABOTAGES = {
     "SENS B : le vocabulaire PERD une valeur qu'un consommateur traite encore. Le mobile connait un status ('error') que la source unique ne declare plus - derive consommateur -> source, exactement le drift a.running/a.status du 23/07.",
   "status-dts-drift":
     "DRIFT DE TYPE : l'union litterale du .d.mts diverge des valeurs runtime du .mjs. La 2e declaration (necessaire a l'exhaustivite TS du bureau) derive de la source runtime sans qu'un test le voie.",
+
+  // ---- Lot cablage 4 gestes E2E (23/07) : chaque geste mobile doit traverser
+  // jusqu'au VRAI moteur avec effet systeme reel. Ces leviers INVERSENT le
+  // cablage dans supervisor.mjs (demarrerMobile) : la garantie doit rougir si
+  // l'action fait autre chose que ce que le bouton annonce. Le seul danger nomme
+  // le 22/07 : "eteindreAgent -> startAgent" passerait toutes les garanties par
+  // doublure - ce croise le fait rougir pour de vrai.
+  "geste-eteindre-rallumer-croises":
+    "le cablage des gestes est INVERSE : eteindre demarre l'agent, rallumer l'arrete. L'action fait le CONTRAIRE du bouton. Un levier, deux gestes rougissent.",
+  "geste-confort-noop":
+    "le geste confort ne modifie RIEN : la route repond succes sans ecrire agent.json. Le reglage est mort mais annonce fait.",
+  "geste-approbation-hors-hub":
+    "la decision d'approbation CONTOURNE le hub : succes annonce sans que hub.decide tranche la demande reelle. La demande reste pending, P5/P7 n'ont pas garde.",
+  // Ce levier agit dans le HARNAIS (test-gestes-e2e.mjs), pas le superviseur :
+  // il force la DETECTION d'effet-process a "absent" pour prouver que la SORTIE
+  // du garde-fou est alors NON MESURE, jamais un faux vert. Forcer -> NON MESURE
+  // est honnete (la sortie est vraie pour l'entree forcee) ; forcer -> vert
+  // serait le mensonge. On falsifie "le garde laisse-t-il fuiter un faux vert
+  // quand le decor manque ?" - la reponse doit etre NON.
+  "force-decor-absent":
+    "la detection d'effet-process (le child persiste-t-il ?) est forcee a 'absent' : le harnais DOIT emettre NON MESURE, jamais compter vert.",
 };
 
 /**
