@@ -91,25 +91,71 @@ const eq = (a, b, label) => check(a === b, `${label} (attendu ${b}, obtenu ${a})
   eq(reconcilierEffort({ declared: null, applied: { measured: true, level: "medium" } }).verdict, VERDICT.DEFAUT, "D2-DEFAUT: aucun effort declare -> enregistre");
 }
 
-// ---- D3 SET MCP (MCP-mort) ----
+// ---- D3 SET MCP (deux volets : Sens 1 declare-mort sans baseline, Sens 2
+// surface-non-declaree gatee baseline). baseline capturee = tools non-vides ;
+// baseline.mcp = noms herites (statut ignore).
 {
   const decl = ["roster-bus", "echo"];
-  eq(reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }, { name: "echo", status: "connected" }] }).verdict, VERDICT.MATCH, "D3-MATCH: tous declares connectes");
+  const baseline = { tools: ["Read"], mcp: [] }; // capturee, aucun MCP herite
 
-  // MCP-mort : declare mais le serveur ne demarre pas -> pending.
-  const r = reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }, { name: "echo", status: "pending" }] });
+  // MATCH : les deux volets mesures et match.
+  const ok = reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }, { name: "echo", status: "connected" }], baseline });
+  eq(ok.verdict, VERDICT.MATCH, "D3-MATCH: tous declares connectes, aucune surface");
+  eq(ok.volets.declare_mort.verdict, VERDICT.MATCH, "D3-MATCH: volet Sens 1 match");
+  eq(ok.volets.surface_non_declaree.verdict, VERDICT.MATCH, "D3-MATCH: volet Sens 2 match");
+
+  // Sens 1 : MCP declare mort (pending) -> global divergence + needsRemesure.
+  const r = reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }, { name: "echo", status: "pending" }], baseline });
   eq(r.verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: MCP declare mort (pending)");
-  check(r.needsRemesure === true, "D3-DIVERGENCE: pending -> needsRemesure (le runtime doit re-lire avant de conclure)");
+  eq(r.volets.declare_mort.verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: le volet Sens 1 porte le mort");
+  check(r.needsRemesure === true, "D3-DIVERGENCE: pending -> needsRemesure");
 
-  // Declare absent du runtime.
-  eq(reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }] }).verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: MCP declare absent du runtime");
+  // Sens 1 : declare absent du runtime.
+  eq(reconcilierMcp({ declared: decl, reel: [{ name: "roster-bus", status: "connected" }], baseline }).verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: MCP declare absent du runtime");
 
-  // Surface non declaree (bidirectionnel).
-  const r2 = reconcilierMcp({ declared: ["roster-bus"], reel: [{ name: "roster-bus", status: "connected" }, { name: "surprise", status: "connected" }] });
-  eq(r2.verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: MCP reel hors declare (surface non declaree)");
+  // Sens 2 : un MCP reel ni declare NI herite (baseline.mcp vide) = surface.
+  const r2 = reconcilierMcp({ declared: ["roster-bus"], reel: [{ name: "roster-bus", status: "connected" }, { name: "intrus", status: "connected" }], baseline });
+  eq(r2.verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: MCP reel hors declare U baseline (surface non declaree)");
+  eq(r2.volets.surface_non_declaree.verdict, VERDICT.DIVERGENCE, "D3-DIVERGENCE: le volet Sens 2 porte la surface");
 
   // NON MESURE : agent arrete.
   eq(reconcilierMcp({ declared: decl, reel: null }).verdict, VERDICT.NON_MESURE, "D3-NON_MESURE: pas de system/init");
+}
+
+// ---- D3 / OPTION (a) : les 3 vecteurs du finding "MCP user-level herites".
+{
+  // (i) UN MCP USER-LEVEL HERITE NE FAUX-ROUGIT PLUS. Il est dans baseline.mcp
+  // -> Sens 2 l'absorbe -> global match. C'est la regression du finding e2e.
+  const baseline = { tools: ["Read"], mcp: ["claude.ai Notion", "claude.ai Gmail"] };
+  const herite = reconcilierMcp({
+    declared: ["roster-bus"],
+    reel: [{ name: "roster-bus", status: "connected" }, { name: "claude.ai Notion", status: "pending" }, { name: "claude.ai Gmail", status: "needs-auth" }],
+    baseline,
+  });
+  eq(herite.verdict, VERDICT.MATCH, "D3-(i): MCP user-level herites (dans baseline.mcp) ne faux-rougissent PLUS -> match");
+  eq(herite.volets.surface_non_declaree.verdict, VERDICT.MATCH, "D3-(i): Sens 2 absorbe les herites (statut ignore)");
+
+  // (ii) MCP-MORT DECLARE ROUGIT TOUJOURS, MEME SANS BASELINE. Sens 1 ne depend
+  // pas de la baseline : on ne perd jamais le signal le plus fort.
+  const mort = reconcilierMcp({ declared: ["roster-bus", "fantome"], reel: [{ name: "roster-bus", status: "connected" }], baseline: null });
+  eq(mort.verdict, VERDICT.DIVERGENCE, "D3-(ii): mcp-mort declare rougit meme baseline=null (Sens 1 intact)");
+  eq(mort.volets.declare_mort.verdict, VERDICT.DIVERGENCE, "D3-(ii): Sens 1 mesure et divergent sans baseline");
+  eq(mort.volets.surface_non_declaree.verdict, VERDICT.NON_MESURE, "D3-(ii): Sens 2 non-mesure sans baseline");
+  check(mort.volets.declare_mort.detail.some((x) => x.mcp === "fantome"), "D3-(ii): le volet Sens 1 nomme le MCP mort");
+
+  // (iii) FORCE-BASELINE-ABSENTE : Sens 2 NON MESURE mais Sens 1 ENCORE MESURE
+  // (prouve le split). Le herite ne faux-rougit PAS non plus (gate load-bearing) :
+  // sans baseline on ne peut pas trancher, donc NON MESURE, jamais divergence.
+  // Global = NON MESURE (deny-by-default : on n'over-claime pas un match a moitie).
+  const degrade = reconcilierMcp({
+    declared: ["roster-bus"],
+    reel: [{ name: "roster-bus", status: "connected" }, { name: "claude.ai Notion", status: "pending" }],
+    baseline: null,
+  });
+  eq(degrade.volets.declare_mort.verdict, VERDICT.MATCH, "D3-(iii): Sens 1 ENCORE mesure sans baseline (roster-bus connecte)");
+  eq(degrade.volets.surface_non_declaree.verdict, VERDICT.NON_MESURE, "D3-(iii): Sens 2 NON MESURE (baseline absente)");
+  check(degrade.verdict !== VERDICT.DIVERGENCE, "D3-(iii): le herite ne faux-rougit PAS sans baseline (jamais divergence)");
+  eq(degrade.verdict, VERDICT.NON_MESURE, "D3-(iii): global NON MESURE (deny-by-default, pas de match a moitie)");
 }
 
 // ---- BASELINE GATE (load-bearing) ----

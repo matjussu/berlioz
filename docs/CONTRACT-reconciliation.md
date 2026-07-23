@@ -140,13 +140,27 @@ MATCH | vecteur DIVERGENCE.
 - Reel : `publicView.mcp_servers = [{name, status}]`. Source :
   `system/init.mcp_servers` (status connected/pending/needs-auth).
 - Type : ensemble de `{name, status}`.
-- Match : chaque MCP declare PRESENT ET `status === "connected"`.
-  `needs-auth`/`failed`/absent -> divergence. `status === "pending"` ->
-  RE-MESURE (re-lire le statut apres un court delai/poll) AVANT de conclure : un
-  MCP lent qui connecte ensuite n'est PAS une divergence ; toujours non-connecte
-  apres N re-lectures -> divergence. Bidirectionnel SCOPE : l'attendu est
-  `roster-bus ∪ mcpServers declares` ; un MCP reel HORS de cet ensemble ->
-  divergence (surface non declaree).
+- Match : DEUX VOLETS de granularite differente (raffinement 23/07, option a,
+  valide Jarvis - voir "Residu assume" plus bas) :
+  - **Sens 1 "declare mort"** : chaque MCP declare PRESENT ET
+    `status === "connected"`. `needs-auth`/`failed`/absent -> divergence.
+    `status === "pending"` -> RE-MESURE avant de conclure. Ne depend QUE de
+    declare + reel -> MESURABLE SANS BASELINE. C'est le signal le plus fort
+    (roster-bus connecte deterministiquement), on ne le perd jamais pour un
+    decor manquant.
+  - **Sens 2 "surface non declaree"** (bidirectionnel scope) : un MCP reel HORS
+    de `baseline.mcp ∪ roster-bus ∪ declares` -> divergence. GATE sur la
+    baseline (comme D4/D5) : la surface heritee (MCP user-level) est ABSORBEE
+    par `baseline.mcp` au lieu de faux-rougir. Baseline ratee -> ce volet SEUL
+    en NON MESURE, JAMAIS en divergence (sinon faux-rouge sur tout agent reel a
+    MCP herites).
+  - Verdict GLOBAL (deny-by-default) : divergence si un volet diverge ; match si
+    les DEUX mesures ET match ; NON MESURE si un volet requis non-mesure et aucun
+    ne diverge (on n'over-claime pas un match a moitie). Les deux volets restent
+    exposes (`volets.declare_mort`, `volets.surface_non_declaree`).
+  - `baseline.mcp` = noms des MCP herites, capture SOUS LES MEMES CONDITIONS que
+    les vrais agents (roster-bus programmatique, qui declenche le chargement des
+    MCP user-level - sonde du 23/07), statut IGNORE (presence heritee, pas sante).
 - MATCH : `roster-bus` + un MCP "echo" declares -> `system/init` les rend tous
   `connected`.
 - DIVERGENCE : declarer un MCP dont la commande echoue/n'existe pas ->
@@ -248,3 +262,45 @@ DANS Roster, cf note de vision Matteo) : hors v1, car le pont ne lit que le
   sinon machine-globale. A mesurer par une sonde rapide avant de figer.
 - D3 re-mesure pending vs mort : le poll de re-lecture au juge ; pour le fixture
   la commande bidon est deterministe (vraiment mort).
+
+## Residu assume - heritage MCP non deterministe (option a, 23/07)
+
+Nommer, pas cacher. Sonde du 23/07 (2 passes, sessions SDK reelles) :
+
+1. **L'heritage MCP user-level dans `system/init` est NON DETERMINISTE** dans un
+   environnement a connecteurs ambiants. MEME config (roster-bus programmatique,
+   `settingSources:["project"]`) -> 15 MCP herites a un run, 0 a cinq montages
+   d'un autre run. Cause : les connecteurs natifs (claude.ai *) de la session
+   hote fuitent dans les sessions SDK enfant selon le timing/warmth. Le
+   declencheur est le fait de passer `mcpServers` programmatiquement (roster-bus) ;
+   sans lui, 0 herite. `mcpServerStatus()` (source "settled") plante
+   `ProcessTransport is not ready for writing` -> pas un fallback simple.
+
+2. **Consequence** : l'absorption Sens 2 (`baseline.mcp` absorbe les MCP herites)
+   n'est PAS prouvable e2e de facon deterministe tant que l'heritage est flaky :
+   la baseline et l'agent echantillonnent le set flaky INDEPENDAMMENT. L'e2e la
+   marque donc NON MESURE quand l'env n'herite pas ce run-la (jamais faux vert).
+   La LOGIQUE d'absorb est prouvee A SEC (test-reconciliation D3-(i)/(ii)/(iii)).
+
+3. **Prod propre = 0 herite** (machine sans connecteurs ambiants) -> D3 strict n'a
+   AUCUN faux-rouge. Le faux-rouge observe est en grande partie un artefact de
+   l'env de dev (Roster tourne DANS une session Claude Code a 14 connecteurs).
+
+4. **Un heritage STABLE sera absorbable ET testable** : quand Matteo aura de vrais
+   MCP par agent (sa vision), injectes PROGRAMMATIQUEMENT (cf finding secondaire :
+   les MCP declares via `settings.json` projet ne se chargent PAS sous
+   `settingSources:["project"]`), le set sera stable et `baseline.mcp` l'absorbera
+   de facon deterministe. Le mecanisme (split + baseline.mcp) est bati pour ca.
+
+Le split Sens 1 / Sens 2 CIRCONSCRIT le residu : seul Sens 2 (surface) est
+affecte par la flakiness ; Sens 1 (declare mort, dont roster-bus) reste
+deterministe et fiable.
+
+### Finding secondaire (orthogonal, remonte a Matteo)
+
+Les `mcpServers` declares dans un `.claude/settings.json` PROJET ne se chargent
+PAS sous `settingSources:["project"]` (sonde : 0). Un agent Roster ne peut donc
+pas avoir un MCP externe FONCTIONNEL declare via settings.json - le declarer est
+inerte, et D3 Sens 1 le rend visible comme "declare mort". Pour la vision "MCP
+par agent" de Matteo, il faudra les injecter programmatiquement comme roster-bus.
+Chantier separe (gestion-config native), hors socle.

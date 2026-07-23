@@ -170,42 +170,76 @@ export function reconcilierEffort({ declared, applied, capacite }) {
 // D3 - SET MCP. reel = system/init.mcp_servers[{name,status}].
 // ---------------------------------------------------------------------------
 /**
+ * DEUX VOLETS de granularite differente (finding e2e du 23/07, valide Jarvis) :
+ *   - Sens 1 "declare mort" : chaque MCP declare present ET connected. Ne depend
+ *     QUE de declare + reel -> mesurable SANS baseline. C'est le signal le plus
+ *     fort (un MCP declare qui ne connecte pas), on ne le perd jamais pour un
+ *     decor manquant.
+ *   - Sens 2 "surface non declaree" : un MCP reel hors de `baseline.mcp U declare`
+ *     est une surface non declaree. GATE sur la baseline : sans elle, on ne peut
+ *     PAS distinguer un MCP user-level herite legitime d'un intrus -> ce volet
+ *     tombe en NON MESURE, JAMAIS en divergence (sinon faux-rouge sur tout agent
+ *     reel qui herite des MCP user-level - la sonde du 23/07 en a mesure 14).
+ *
+ * Verdict GLOBAL (regle finale Jarvis, deny-by-default) : divergence si un volet
+ * diverge ; match si les DEUX sont mesures ET match ; NON MESURE si un volet
+ * requis est non-mesure et aucun ne diverge (on n'over-claime pas un match a
+ * moitie : la surface non verifiee ne se peint pas en vert). Les deux volets
+ * restent exposes -> l'info "declares OK" n'est jamais perdue.
+ *
  * @param {object} p
  * @param {string[]} p.declared  {roster-bus} U mcpServers declares (settings.json)
  * @param {Array<{name:string,status:string}>|null} p.reel  publicView.tooling.mcp_servers
+ * @param {{mcp?:string[], tools?:string[]}|null} [p.baseline]  surface heritee mesuree
  */
-export function reconcilierMcp({ declared, reel }) {
+export function reconcilierMcp({ declared, reel, baseline = null }) {
   const base = { dimension: "mcp", declare: [...(declared ?? [])] };
   if (reel == null) {
-    return { ...base, verdict: VERDICT.NON_MESURE, reel: null, detail: "agent sans system/init : statut MCP non mesure" };
+    const nm = { verdict: VERDICT.NON_MESURE, detail: "agent sans system/init" };
+    return { ...base, verdict: VERDICT.NON_MESURE, reel: null, volets: { declare_mort: nm, surface_non_declaree: nm } };
   }
   const attendu = new Set(declared ?? []);
   const reelParNom = new Map(reel.map((m) => [m.name, m]));
-  const divergences = [];
-  let pending = false;
 
-  // Sens 1 : chaque MCP declare doit etre PRESENT et connected.
+  // --- Volet Sens 1 : declare mort (aucune dependance baseline).
+  const mortsDiv = [];
+  let pending = false;
   for (const nom of attendu) {
     const r = reelParNom.get(nom);
-    if (!r) {
-      divergences.push({ mcp: nom, probleme: "declare mais absent du runtime" });
-    } else if (r.status !== "connected") {
-      // pending = peut connecter apres un court delai. On le SIGNALE pour que le
-      // runtime re-mesure avant de conclure ; on ne l'absout pas ici.
+    if (!r) mortsDiv.push({ mcp: nom, probleme: "declare mais absent du runtime" });
+    else if (r.status !== "connected") {
       if (r.status === "pending") pending = true;
-      divergences.push({ mcp: nom, probleme: `declare mais status "${r.status}"` });
+      mortsDiv.push({ mcp: nom, probleme: `declare mais status "${r.status}"` });
     }
   }
-  // Sens 2 (bidirectionnel scope) : un MCP reel HORS du declare = surface non
-  // declaree, donc divergence elle aussi.
-  for (const m of reel) {
-    if (!attendu.has(m.name)) divergences.push({ mcp: m.name, probleme: "present au runtime mais non declare (surface non declaree)" });
+  const declareMort = mortsDiv.length
+    ? { verdict: VERDICT.DIVERGENCE, detail: mortsDiv }
+    : { verdict: VERDICT.MATCH, detail: "tous les MCP declares sont connectes" };
+
+  // --- Volet Sens 2 : surface non declaree (GATE sur la baseline). Une baseline
+  // capturee mais baseline.mcp VIDE reste valide (= machine sans MCP herite) :
+  // le gate porte sur la REUSSITE de la capture (tools non-vides), pas sur mcp.
+  let surface;
+  const gate = baselineGate(baseline);
+  if (!gate.ok) {
+    surface = { verdict: VERDICT.NON_MESURE, detail: `surface heritee non mesuree : ${gate.raison}` };
+  } else {
+    const attenduSurface = new Set([...(baseline.mcp ?? []), ...attendu]);
+    const surf = reel
+      .filter((m) => !attenduSurface.has(m.name))
+      .map((m) => ({ mcp: m.name, probleme: "present au runtime mais ni declare ni herite (surface non declaree)" }));
+    surface = surf.length
+      ? { verdict: VERDICT.DIVERGENCE, detail: surf }
+      : { verdict: VERDICT.MATCH, detail: "aucune surface hors declare U baseline heritee" };
   }
 
-  if (divergences.length === 0) {
-    return { ...base, verdict: VERDICT.MATCH, reel, detail: "tous les MCP declares sont connectes, aucune surface non declaree" };
-  }
-  return { ...base, verdict: VERDICT.DIVERGENCE, reel, detail: divergences, needsRemesure: pending };
+  // --- Verdict global (regle finale).
+  let verdict;
+  if (declareMort.verdict === VERDICT.DIVERGENCE || surface.verdict === VERDICT.DIVERGENCE) verdict = VERDICT.DIVERGENCE;
+  else if (declareMort.verdict === VERDICT.MATCH && surface.verdict === VERDICT.MATCH) verdict = VERDICT.MATCH;
+  else verdict = VERDICT.NON_MESURE;
+
+  return { ...base, verdict, reel, volets: { declare_mort: declareMort, surface_non_declaree: surface }, needsRemesure: pending };
 }
 
 // ---------------------------------------------------------------------------
@@ -288,7 +322,7 @@ export function reconcilier({ declare = {}, reel = {}, baseline = null, capacite
   return [
     reconcilierModele({ declared: declare.model ?? null, usage: reel.usage ?? null }),
     reconcilierEffort({ declared: declare.effort ?? null, applied: reel.effort ?? null, capacite }),
-    reconcilierMcp({ declared: declare.mcp ?? [], reel: reel.mcp ?? null }),
+    reconcilierMcp({ declared: declare.mcp ?? [], reel: reel.mcp ?? null, baseline }),
     reconcilierOutils({ baseline, declaredTools: declare.tools ?? [], mcpTools: declare.mcpTools ?? [], reel: reel.tools ?? null }),
     reconcilierSkillsPlugins({ baseline, declaredSkills: declare.skills ?? [], declaredPlugins: declare.plugins ?? [], reelSkills: reel.skills ?? null, reelPlugins: reel.plugins ?? null }),
   ];

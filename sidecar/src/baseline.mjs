@@ -24,8 +24,29 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { query } from "@anthropic-ai/claude-agent-sdk";
+import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
+import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
+
+// REPRESENTATIVITE (note 3 de Jarvis) : la baseline doit etre montee SOUS LES
+// MEMES CONDITIONS que les vrais agents. Sonde du 23/07 : passer `mcpServers`
+// programmatiquement (roster-bus) DECLENCHE le chargement des MCP user-level
+// par le SDK (un agent avec roster-bus voit les 14 connecteurs herites ; un
+// agent SANS mcpServers en voit 0). Un agent-baseline sans roster-bus serait
+// donc "trop minimal" : sa surface heritee ne representerait pas celle des vrais
+// agents, et baseline.mcp n'absorberait rien -> le faux-rouge survivrait. On
+// monte donc un roster-bus programmatique LOCAL (meme forme qu'agent-child,
+// mais SANS importer agent-child pour eviter ses effets de bord process.on).
+// roster-bus est le declencheur declare, EXCLU de baseline.mcp (deja dans
+// `declared` cote reconciliation) : la baseline mesure la surface HERITEE.
+const NOM_BUS = "roster-bus";
+function serveurBusFactice() {
+  return createSdkMcpServer({
+    name: NOM_BUS,
+    version: "0.1.0",
+    tools: [tool("bus_publish", "declencheur baseline", { to: z.string() }, async () => ({ content: [{ type: "text", text: "ok" }] }))],
+  });
+}
 
 function buildEnv() {
   const env = { ...process.env };
@@ -54,7 +75,7 @@ let cache = null;
 /**
  * Capture la baseline (tools/skills/plugins herites) sur session SDK reelle.
  *
- * @returns {Promise<{tools:string[], skills:string[], plugins:string[], model:string, mesure_a:string}>}
+ * @returns {Promise<{tools:string[], skills:string[], plugins:string[], mcp:string[], model:string, mesure_a:string}>}
  * @throws si la session ne s'ouvre pas (decor SDK absent) OU si le levier de
  *   sabotage force une capture vide. L'APPELANT convertit l'echec en NON MESURE
  *   (il ne fabrique jamais une baseline).
@@ -67,7 +88,7 @@ export async function capturerBaseline({ force = false } = {}) {
   // D4/D5 en NON MESURE. Ici on renvoie l'objet degenere sans jeter, pour
   // prouver que meme une baseline "presente mais vide" ne passe pas.
   if (sabotaged("pont-baseline-sabotee")) {
-    return { tools: [], skills: [], plugins: [], model: null, mesure_a: new Date().toISOString(), sabotee: true };
+    return { tools: [], skills: [], plugins: [], mcp: [], model: null, mesure_a: new Date().toISOString(), sabotee: true };
   }
 
   const cwd = dossierMinimal();
@@ -92,6 +113,9 @@ export async function capturerBaseline({ force = false } = {}) {
       settingSources: ["project"],
       permissionMode: "default",
       allowedTools: [],
+      // Meme condition de montage que les vrais agents : le roster-bus
+      // programmatique declenche le chargement des MCP user-level herites.
+      mcpServers: { [NOM_BUS]: serveurBusFactice() },
       includePartialMessages: false,
       env: buildEnv(),
     },
@@ -115,10 +139,18 @@ export async function capturerBaseline({ force = false } = {}) {
     const plugins = Array.isArray(init.plugins)
       ? init.plugins.map((p) => (typeof p === "string" ? p : p?.name)).filter(Boolean)
       : [];
+    // MCP herites : les noms rapportes par system/init, SAUF roster-bus (le
+    // declencheur declare). Statut IGNORE : la baseline mesure la PRESENCE
+    // heritee, pas la sante (le statut d'un connecteur user-level varie
+    // run-to-run - pending/needs-auth/connected - sans changer sa presence).
+    const mcp = (init.mcp_servers ?? [])
+      .map((m) => m.name)
+      .filter((n) => n && n !== NOM_BUS);
     cache = {
       tools: [...(init.tools ?? [])],
       skills,
       plugins,
+      mcp,
       model: init.model ?? null,
       mesure_a: new Date().toISOString(),
     };
