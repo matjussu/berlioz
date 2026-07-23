@@ -31,10 +31,14 @@ interface Appareil {
   id: string;
   nom: string;
   appaire_le: string;
-  // Fenetre du droit d'AGIR (accorde depuis le bureau), ISO ou absent/null si
-  // l'appareil est en LECTURE seule. C'est le moteur qui la pose (accorderAgir)
-  // et la relit : l'ecran ne devine jamais, il affiche ce que le moteur rend.
+  // Fenetre du droit d'AGIR TEMPOREL (accorde depuis le bureau), ISO ou
+  // absent/null. C'est le moteur qui la pose (accorderAgir) et la relit :
+  // l'ecran ne devine jamais, il affiche ce que le moteur rend.
   agir_jusqu_a?: string | null;
+  // Droit d'AGIR PERMANENT, sans expiration (ordre Matteo 23/07). Exclusif du
+  // temporel. Reste revocable et visible - l'UI dit "illimite", pas une fausse
+  // echeance.
+  agir_illimite?: boolean;
   revoque?: boolean;
 }
 
@@ -133,10 +137,13 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
   // (regle RulesPanel du 22/07 : jamais d'octroi sans pouvoir le reprendre -
   // sinon on distribue une permission qu'on ne sait plus retirer). On ne
   // suppose pas le resultat : on RELIT l'etat mesure par le moteur.
-  const accorder = async (id: string) => {
+  const accorder = async (id: string, permanent = false) => {
     setOccupe(true);
     try {
-      await agentHost.request("mobile.agir.accorder", { id });
+      await agentHost.request("mobile.agir.accorder", {
+        id,
+        ...(permanent ? { permanent: true } : {}),
+      });
       await relire();
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
@@ -292,13 +299,18 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
               <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
                 {appairage.appareils.map((a) => {
                   // LA FRONTIERE LIRE / AGIR, cote bureau. Un appareil appaire
-                  // LIT ; il n'AGIT que si un droit d'agir est en cours (fenetre
-                  // non expiree). L'ecran lit cet etat REEL du moteur, il ne le
-                  // suppose pas - une fenetre passee affiche "Lecture seule",
-                  // jamais un droit perime.
-                  const peutAgir =
+                  // LIT ; il n'AGIT que s'il a un droit en cours. Deux formes :
+                  // ILLIMITE (permanent) ou TEMPOREL (fenetre non expiree). L'UI
+                  // lit l'etat REEL du moteur et dit le TYPE exact - un droit
+                  // permanent affiche "illimite", jamais une fausse echeance ;
+                  // une fenetre passee affiche "Lecture seule", jamais un droit
+                  // perime.
+                  const illimite = Boolean(a.agir_illimite);
+                  const temporel =
+                    !illimite &&
                     Boolean(a.agir_jusqu_a) &&
                     new Date(a.agir_jusqu_a as string).getTime() > Date.now();
+                  const peutAgir = illimite || temporel;
                   return (
                     <div
                       key={a.id}
@@ -307,21 +319,44 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                       <div className="flex min-w-0 flex-col">
                         <span className="truncate text-[13px] text-rk-bright">{a.nom}</span>
                         <span className="text-[11px] text-rk-faint">
-                          {peutAgir
-                            ? `Peut agir jusqu'à ${new Date(
-                                a.agir_jusqu_a as string,
-                              ).toLocaleTimeString()}`
-                            : "Lecture seule"}
+                          {illimite
+                            ? "Peut agir (illimité)"
+                            : temporel
+                              ? `Peut agir jusqu'à ${new Date(
+                                  a.agir_jusqu_a as string,
+                                ).toLocaleTimeString()}`
+                              : "Lecture seule"}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        disabled={occupe}
-                        onClick={() => (peutAgir ? retirer(a.id) : accorder(a.id))}
-                        className="flex-none rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
-                      >
-                        {peutAgir ? "Retirer le droit d'agir" : "Accorder le droit d'agir"}
-                      </button>
+                      {peutAgir ? (
+                        <button
+                          type="button"
+                          disabled={occupe}
+                          onClick={() => retirer(a.id)}
+                          className="flex-none rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                        >
+                          Retirer le droit d'agir
+                        </button>
+                      ) : (
+                        <div className="flex flex-none gap-1.5">
+                          <button
+                            type="button"
+                            disabled={occupe}
+                            onClick={() => accorder(a.id, false)}
+                            className="rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                          >
+                            Accorder 12 h
+                          </button>
+                          <button
+                            type="button"
+                            disabled={occupe}
+                            onClick={() => accorder(a.id, true)}
+                            className="rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                          >
+                            Accorder (illimité)
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

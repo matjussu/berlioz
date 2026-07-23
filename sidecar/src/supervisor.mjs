@@ -1503,7 +1503,11 @@ const METHODS = {
   // SECOND NIVEAU, accorde et retire depuis le BUREAU uniquement. Le
   // telephone ne peut pas s'auto-promouvoir : ces deux verbes ne sont pas au
   // manifeste mobile, donc aucune route n'y mene.
-  "mobile.agir.accorder": ({ id, duree }) => accorderAgir(WORKSPACE, id, duree ? { duree } : {}),
+  "mobile.agir.accorder": ({ id, duree, permanent }) =>
+    accorderAgir(WORKSPACE, id, {
+      ...(duree ? { duree } : {}),
+      ...(permanent ? { permanent: true } : {}),
+    }),
   "mobile.agir.retirer": ({ id }) => retirerAgir(WORKSPACE, id),
   // Detection tailnet, MESUREE et re-mesuree a chaque appel (jamais mise en
   // cache). Le bureau s'en sert pour savoir s'il PEUT proposer l'acces

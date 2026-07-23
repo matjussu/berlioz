@@ -116,11 +116,13 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.includes("Appareils autorisés"), { timeout: 30_000 });
   const av = await s.page.evaluate(() => document.body.innerText);
   check(/telephone de Matteo/.test(av) && /Lecture seule/.test(av), "P0: l'appareil appaire s'affiche en Lecture seule");
-  check(/Accorder le droit d’agir|Accorder le droit d'agir/.test(av), "P0: le bouton Accorder est present (le geste existe cote bureau)");
+  // Depuis le lot droit-permanent, l'octroi temporel est le bouton "Accorder
+  // 12 h" (l'illimite a le sien). Ce vecteur teste le TEMPOREL.
+  check(/Accorder 12\s?h/.test(av), "P0: le bouton d'octroi temporel est present (le geste existe cote bureau)");
   await s.page.screenshot({ path: "verify/captures/octroi-lecture-seule.png" });
 
   // ---------- P1 : ACCORDER par le clic -> effet mobile REEL ----------
-  await s.page.click("button:has-text('Accorder le droit d’agir'), button:has-text(\"Accorder le droit d'agir\")");
+  await s.page.click("button:has-text('Accorder 12 h')");
   let t0 = Date.now();
   while (!lireAppareils()[0].agir_jusqu_a && Date.now() - t0 < 15_000) await s.page.waitForTimeout(200);
   check(Boolean(lireAppareils()[0].agir_jusqu_a), "P1: le clic pose agir_jusqu_a sur le disque du moteur");
