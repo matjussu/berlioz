@@ -162,19 +162,35 @@ export const AGIR_DUREE_MS = Number(
   process.env.ROSTER_AGIR_TTL_MS ?? 12 * 60 * 60_000
 );
 
-/** Accorde le droit d'AGIR a un appareil, pour une fenetre. Depuis le BUREAU. */
+/**
+ * Accorde le droit d'AGIR a un appareil, depuis le BUREAU.
+ *
+ * Deux formes, EXCLUSIVES : temporel (fenetre `duree`, defaut 12h) ou PERMANENT
+ * (`permanent: true`, sans expiration - ordre Matteo 23/07). Le permanent est un
+ * BOOLEEN explicite `agir_illimite`, pas une date factice : l'UI affiche
+ * "illimite", elle ne ment pas en montrant une echeance qui n'existe pas. Il
+ * reste REVOCABLE (retirerAgir l'efface) et VISIBLE (liste bureau) - le seul
+ * filet si le telephone est perdu. On ne cumule jamais les deux : accorder l'une
+ * eteint l'autre, pour que l'etat lu soit sans ambiguite.
+ */
 export function accorderAgir(
   workspaceDir,
   id,
-  { maintenant = Date.now(), duree = AGIR_DUREE_MS } = {}
+  { maintenant = Date.now(), duree = AGIR_DUREE_MS, permanent = false } = {}
 ) {
   const data = lire(workspaceDir);
   const a = data.appareils.find((x) => x.id === id);
   if (!a) return { ok: false, raison: "appareil inconnu" };
   if (a.revoque) return { ok: false, raison: "appareil revoque" };
-  a.agir_jusqu_a = new Date(maintenant + duree).toISOString();
+  if (permanent) {
+    a.agir_illimite = true;
+    a.agir_jusqu_a = null;
+  } else {
+    a.agir_illimite = false;
+    a.agir_jusqu_a = new Date(maintenant + duree).toISOString();
+  }
   ecrire(workspaceDir, data);
-  return { ok: true, agir_jusqu_a: a.agir_jusqu_a };
+  return { ok: true, agir_illimite: Boolean(a.agir_illimite), agir_jusqu_a: a.agir_jusqu_a };
 }
 
 /** Retire le droit d'AGIR sans desappairer : l'appareil continue de LIRE. */
@@ -182,7 +198,11 @@ export function retirerAgir(workspaceDir, id) {
   const data = lire(workspaceDir);
   const a = data.appareils.find((x) => x.id === id);
   if (!a) return { ok: false, raison: "appareil inconnu" };
+  // Efface les DEUX formes : temporel ET permanent. Retirer est le seul filet
+  // si le telephone est perdu ou vole - il doit couper meme un droit illimite,
+  // sinon "revocable" serait un mensonge pour le cas qui compte le plus.
   a.agir_jusqu_a = null;
+  a.agir_illimite = false;
   ecrire(workspaceDir, data);
   return { ok: true };
 }
@@ -199,6 +219,8 @@ export function appareilPeutAgir(workspaceDir, jeton, { maintenant = Date.now() 
   // sabotage : le second niveau devient decoratif. Tout appareil appaire agit,
   // donc un jeton de lecture agit.
   if (sabotaged("mobile-jeton-lecture-agit")) return a;
+  // Droit PERMANENT : peut agir sans echeance, jamais rattrape par le TTL.
+  if (a.agir_illimite) return a;
   if (!a.agir_jusqu_a) return null;
   return new Date(a.agir_jusqu_a).getTime() > maintenant ? a : null;
 }
