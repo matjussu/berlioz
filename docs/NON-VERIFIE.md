@@ -1239,30 +1239,35 @@ raccordement aux verbes du bureau ne l'est pas".
 **Affirme** : la garde 401 tient contre une source tailnet. VRAI, mais par
 deux moyens distincts qu'il ne faut pas confondre en un seul.
 
-**Constate (23/07, volet A)** : la garantie TN-GARDE ("pas de jeton -> 401,
-quel que soit le signal de source") est prouvee sur DEUX signaux differents,
-par deux instruments differents :
-- **x-forwarded-for** : couvert en headless (`test-tailnet.mjs`). Le harnais
-  envoie un XFF tailnet (fabrique 100.64.0.1, et reel 100.76.18.6 = le tel de
-  Matteo) sans jeton, exige 401. Le sabotage `tailnet-trusted-as-auth` le fait
-  rougir.
-- **remoteAddress** (l'IP reelle du pair) : STRUCTURELLEMENT hors de portee du
-  headless - toute connexion locale vient de 127.0.0.1. Ce signal n'est exerce
-  que par le **tap 2 en 5G reelle** : la, `remoteAddress` EST une vraie IP
-  100.x, et "appareil non appaire" affiche prouve que la garde refuse meme
-  face a un remoteAddress tailnet authentique.
+**Constate (23/07, volet A)** - TROIS choses distinctes, que je separe parce
+que les confondre m'a deja fait surdire une fois (voir plus bas) :
 
-**Pourquoi ce n'est pas une redondance** : le headless et le 5G ne prouvent
-pas la meme chose deux fois. Ils couvrent deux signaux qu'un dev regarderait
-separement. C'est ce qui justifie de faire les deux. La ligne
-`acces-sans-jeton-distant` se ferme sur le tap 2 (signal remoteAddress), pas
-sur le headless seul.
+1. **Absence par CONSTRUCTION (A3-STRUCT, structurel).** server.mjs lit deux
+   signaux de source (x-forwarded-for + remoteAddress) - ne PAS pretendre
+   "aucun". Mais ces deux lectures sont TOUTES dans `estSourceTailnet`, dont
+   l'unique site d'appel est garde par `sabotaged("tailnet-trusted-as-auth")
+   &&` en court-circuit. En prod, l'appel n'est jamais evalue : aucun signal
+   de source n'influence aucune decision. C'est ceci - et non la 5G - qui
+   ferme la classe "confiance au remoteAddress" en prod. Prouve par le code,
+   test debout qui rougit si un second appel apparait.
 
-**Renfort structurel** : `test-tailnet.mjs` (A3-STRUCT) prouve en plus que la
-garde de PRODUCTION ne lit AUCUN signal de source hors du bloc sabote - la
-classe de bug est absente par construction, plus fort qu'un test
-comportemental. Le tap 5G ne comble donc pas un trou, il confirme sur le vrai
-chemin ce que l'inspection a deja etabli.
+2. **Falsifiabilite du comportement (headless, signal XFF).** Le sabotage
+   `tailnet-trusted-as-auth` injecte le raccourci ; le harnais envoie un XFF
+   tailnet (fabrique 100.64.0.1 ET reel 100.76.18.6 = le tel de Matteo) sans
+   jeton -> normal 401, sabote 200. Prouve que le test SAIT attraper une
+   confiance au tailnet, sur le signal que le headless peut atteindre.
+
+3. **Outcome END-TO-END sur le vrai chemin (tap 2, 5G).** Ce que le tap 2
+   prouve n'est PAS "la couverture du signal remoteAddress" (ça, c'est le
+   point 1, structurel). C'est que la CHAINE DE TRANSPORT complete - pare-feu
+   Windows, NAT, DERP Tailscale, 5G - ne casse pas la garde : un appareil
+   reel, source tailnet reelle, sans jeton -> 401 constate a l'ecran. Deux
+   choses distinctes ; ne pas les faire dire la meme chose.
+
+**Pourquoi les trois** : le point 1 ferme la classe en prod, le point 2 rend
+la garantie falsifiable, le point 3 confirme que rien dans la chaine reelle ne
+contredit le point 1. La ligne `acces-sans-jeton-distant` se ferme sur le tap
+2 (outcome end-to-end), le point 1 etant deja acquis par construction.
 
 ---
 

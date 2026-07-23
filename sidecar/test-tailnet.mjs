@@ -151,13 +151,21 @@ async function agentsAvecSource(xff, jeton) {
 await new Promise((r) => srv.close(r));
 
 // ---------------------------------------------------------------------------
-// A3-STRUCTUREL : la garde de PRODUCTION ne lit AUCUN signal de source
+// A3-STRUCTUREL : le SEUL lecteur de signal de source est estSourceTailnet,
+// et son unique appel est gate - donc jamais evalue en production.
 //
-// Plus fort qu'un test comportemental : une absence prouvee. Le seul endroit
-// du chemin mobile qui lit un signal de source est `estSourceTailnet`, et son
-// unique appel est garde par `sabotaged("tailnet-trusted-as-auth")` - donc
-// inatteignable en production. Si quelqu'un ajoute demain une lecture de
-// remoteAddress/XFF hors de ce bloc, CE test rougit.
+// ENONCE PRECIS, ET PAS RASSURANT. server.mjs LIT bien deux signaux de source
+// (x-forwarded-for + remoteAddress) : un grep naif en trouve deux. Dire "la
+// garde ne lit rien" serait faux et surdit - le mensonge qui pietine celui
+// qui verifie (correction de Jarvis, 23/07). Le vrai enonce, celui que ce
+// test IMPRIME pour la CI : ces deux lectures sont TOUTES DEUX dans
+// estSourceTailnet, dont l'unique site d'appel est garde par
+// `sabotaged("tailnet-trusted-as-auth") &&` en court-circuit. En prod (sans
+// levier) l'appel n'est jamais evalue, donc aucun signal de source n'influence
+// aucune decision. La classe de bug est absente par construction.
+//
+// INVARIANT DURCI : UN SEUL site d'appel, ET il est gate. Un second appel -
+// gate ou non - fait rougir ce test et force une relecture humaine.
 // ---------------------------------------------------------------------------
 {
   const src = fs.readFileSync(path.join(__dirname, "src/mobile/server.mjs"), "utf8");
@@ -167,7 +175,6 @@ await new Promise((r) => srv.close(r));
     .map((l, i) => ({ l, n: i + 1 }))
     .filter((x) => SIGNAL.test(x.l) && !/^\s*(\/\/|\*)/.test(x.l)); // hors commentaires
 
-  // Toute lecture de signal doit etre DANS estSourceTailnet.
   const bornes = (() => {
     const debut = lignes.findIndex((l) => /function estSourceTailnet/.test(l));
     if (debut < 0) return null;
@@ -179,18 +186,27 @@ await new Promise((r) => srv.close(r));
     return { debut: debut + 1, fin };
   })();
   check(bornes !== null, "A3-STRUCT: estSourceTailnet existe (le modele du bug est localise)");
+
+  // Le fichier LIT des signaux de source - on ne le nie pas, on prouve OU.
+  check(hits.length >= 1,
+    `A3-STRUCT: server.mjs lit ${hits.length} signal(aux) de source - le test verifie OU, il ne pretend pas 'aucun'`);
   const horsHelper = hits.filter((h) => !bornes || h.n < bornes.debut || h.n > bornes.fin);
   check(horsHelper.length === 0,
-    `A3-STRUCT: AUCUNE lecture de signal de source hors estSourceTailnet (${horsHelper.map((h) => `L${h.n}`).join(", ") || "aucune"})`);
+    `A3-STRUCT: les ${hits.length} lecture(s) de signal de source sont TOUTES dans estSourceTailnet, aucune ailleurs (fuites: ${horsHelper.map((h) => `L${h.n}`).join(", ") || "aucune"})`);
 
-  // Et l'unique appel a estSourceTailnet est garde par le sabotage.
-  const appels = lignes.filter((l) => /estSourceTailnet\(/.test(l) && !/function estSourceTailnet/.test(l));
-  check(appels.length >= 1, "A3-STRUCT: estSourceTailnet est bien appele (sinon le sabotage ne casserait rien)");
-  // le bloc de garde contient sabotaged("tailnet-trusted-as-auth") a proximite immediate de l'appel
-  const idxAppel = lignes.findIndex((l) => /estSourceTailnet\(/.test(l) && !/function/.test(l));
-  const fenetre = lignes.slice(Math.max(0, idxAppel - 6), idxAppel + 1).join("\n");
-  check(/sabotaged\("tailnet-trusted-as-auth"\)/.test(fenetre),
-    "A3-STRUCT: l'appel a estSourceTailnet est garde par sabotaged('tailnet-trusted-as-auth') - inatteignable en prod");
+  // UN SEUL site d'appel, et il est gate. Un second (gate ou non) rougit.
+  const appels = lignes
+    .map((l, i) => ({ l, n: i + 1 }))
+    .filter((x) => /estSourceTailnet\(/.test(x.l) && !/function estSourceTailnet/.test(x.l));
+  check(appels.length === 1,
+    `A3-STRUCT: estSourceTailnet a EXACTEMENT un site d'appel (trouve ${appels.length}: ${appels.map((a) => `L${a.n}`).join(", ")}) - un second forcerait une relecture`);
+  // ce site est garde par le sabotage, en court-circuit &&
+  const gate = appels.every((a) => {
+    const fenetre = lignes.slice(Math.max(0, a.n - 7), a.n).join("\n");
+    return /sabotaged\("tailnet-trusted-as-auth"\)\s*&&/.test(fenetre);
+  });
+  check(gate && appels.length === 1,
+    "A3-STRUCT: l'unique appel est gate par sabotaged('tailnet-trusted-as-auth') && - inatteignable en prod, donc aucun signal de source n'influence une decision reelle");
 }
 
 fs.rmSync(WS, { recursive: true, force: true });
