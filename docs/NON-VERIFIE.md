@@ -1171,27 +1171,35 @@ serait le pire des trois.
 
 ---
 
-## Acces distant : `acces-sans-jeton-distant` en contexte REELLEMENT distant
+## Acces distant : `acces-sans-jeton-distant` - FERME le 23/07 ~06h09
 
-**Affirme** : rien encore. Ligne ouverte AVANT construction, deliberement.
+**Statut : MESURE EN DISTANT REEL.** Ligne ouverte AVANT construction
+(deliberement), fermee par une recette humaine sur la 5G de Matteo.
 
-**La garantie visee** (lot acces distant V1) : une requete arrivant par le
-tailnet SANS jeton recoit un 401. Tailscale transporte, Roster authentifie,
-aucune confiance accordee au reseau.
+**La garantie visee** : une requete arrivant par le tailnet SANS jeton recoit
+un 401. Tailscale transporte, Roster authentifie, aucune confiance accordee au
+reseau.
 
-**Ce qui ne comptera PAS comme mesure** : un tailnet exerce depuis la
-machine elle-meme. C'est du LAN deguise - le paquet ne quitte jamais
-l'hote, et la condition de production (un appareil hors du reseau local,
-en 5G) n'est pas reproduite. Un vert obtenu ainsi serait pire qu'aucun
-vert, parce qu'il fermerait la question.
+**Ce qui a ete constate (recette 23/07 ~06h09)** : telephone de Matteo, `GET
+http://100.74.235.36:8792/api/agents` sans jeton (via le lien "Verifier la
+garde"), corps affiche a l'ecran :
+`{"erreur":"appareil non appaire","note":"saisir le code affiche sur le poste
+pour autoriser cet appareil"}` - match byte-pour-byte avec l'oracle headless.
+Barre d'etat de la capture : 5G, AUCUNE icone wifi - le distant reel est
+VERIFIE sur la capture, pas suppose. Ce n'est pas la liste des agents.
 
-**Pour trancher** : le telephone de Matteo, donnees mobiles activees et
-wifi COUPE (verifie, pas suppose), requete sans jeton -> 401 constate.
-C'est une recette humaine, pas un headless ; elle se cale avec lui.
+**Pourquoi ça ferme ce que le headless ne pouvait pas** : le paquet a traverse
+la vraie chaine (5G, DERP Tailscale, NAT, pare-feu), et `remoteAddress` etait
+une vraie IP tailnet 100.x - le signal de source que le headless ne peut pas
+fabriquer (tout y vient de 127.0.0.1). Combine a A3-STRUCT (la garde de prod
+ne lit aucun signal de source hors du bloc sabote), la classe "confiance au
+tailnet" est fermee par construction ET confirmee end-to-end.
 
-**En attendant** : ne presenter l'acces distant comme "garde a distance"
-nulle part. Formulation a employer : "garde mesure en local, non mesure
-depuis un reseau tiers".
+**Ce qui a rendu la mesure valide, et sans quoi elle ne valait rien** : le
+wifi coupe, LU sur la capture. Wifi allume, Tailscale aurait pu etablir un
+lien direct-local et le paquet n'aurait pas traverse la 5G - un LAN deguise.
+Le bind tailnet-seul (le LAN ne joint pas 8792) est un renfort structurel,
+mais le wifi-off restait requis et il a ete verifie.
 
 ---
 
