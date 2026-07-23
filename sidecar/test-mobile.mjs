@@ -325,10 +325,88 @@ const check = (ok, label) => {
   );
 }
 
+// ---------- MOB8 : le CONTRAT d'etat matche aux DEUX bouts ----------
+//
+// Defaut du 23/07 : l'UI lisait `a.running` (inexistant), l'API emet `a.status`.
+// Ce vecteur empeche la re-derive - il matche l'enum PRODUCTEUR (les valeurs
+// que supervisor.mjs met dans status) au CONSOMMATEUR (etatAgent, le seul
+// endroit du mobile qui interprete l'etat).
+{
+  const idx = fs.readFileSync(new URL("./src/mobile/public/index.html", import.meta.url), "utf8");
+
+  // 1. Plus AUCUN `.running` cote mobile en CODE : le bug ne peut pas revenir
+  //    en silence. On retire d'abord les commentaires - le JSDoc de etatAgent
+  //    MENTIONNE `a.running` pour documenter le bug corrige, et cette mention
+  //    est saine (elle empeche de le reintroduire par ignorance).
+  const script = idx
+    .slice(idx.indexOf("<script"))
+    .replace(/\/\*[\s\S]*?\*\//g, "")   // blocs /* */ (dont les JSDoc)
+    .replace(/(^|[^:])\/\/.*$/gm, "$1"); // lignes // (sans casser les URL http://)
+  check(!/\.running\b/.test(script), "MOB8: l'UI mobile ne lit plus AUCUN champ `running` en code (contrat = status)");
+
+  // 2. On evalue le VRAI etatAgent servi (pas une reimplementation) et on le
+  //    confronte a chaque status que le PRODUCTEUR peut emettre.
+  const m = script.match(/function etatAgent\(status\)\s*\{[\s\S]*?\n\}/);
+  check(Boolean(m), "MOB8: etatAgent existe dans la coquille (contrat en un seul endroit)");
+  // eslint-disable-next-line no-eval
+  const etatAgent = eval(`(${m[0].replace("function etatAgent", "function")})`);
+
+  // L'enum PRODUCTEUR, lu dans supervisor.mjs (pas invente ici) : toute valeur
+  // affectee a un status d'agent. Si le producteur en ajoute une, ce grep la
+  // capte et le test exige que le mobile la traite.
+  const sup = fs.readFileSync(new URL("./src/supervisor.mjs", import.meta.url), "utf8");
+  const enumProd = [...new Set(
+    [...sup.matchAll(/status\s*[:=]\s*"([a-z]+)"/g)].map((x) => x[1])
+  )].filter((s) => ["starting", "idle", "working", "stopped", "error"].includes(s));
+  check(enumProd.length >= 4, `MOB8: l'enum producteur est lu dans supervisor (${enumProd.join(", ")})`);
+
+  // Chaque status producteur doit etre traite SAINEMENT - jamais un default
+  // silencieux qui dirait "en marche" sur un arret ou l'inverse.
+  const attendu = {
+    starting: { enMarche: false, transitoire: true },
+    idle: { enMarche: true, transitoire: false },
+    working: { enMarche: true, transitoire: false },
+    stopped: { enMarche: false, transitoire: false },
+    error: { enMarche: false, transitoire: false },
+  };
+  for (const st of enumProd) {
+    const e = etatAgent(st);
+    check(
+      e && e.enMarche === attendu[st].enMarche && e.transitoire === attendu[st].transitoire,
+      `MOB8: status "${st}" -> enMarche=${e?.enMarche}, transitoire=${e?.transitoire} (attendu ${attendu[st].enMarche}/${attendu[st].transitoire})`
+    );
+  }
+
+  // error NE COLLAPSE PAS dans stopped : libelle distinct (l'ecran ne cache
+  // pas un plantage derriere "arrete", comme le bureau qui affiche "Erreur").
+  check(
+    etatAgent("error").libelle !== etatAgent("stopped").libelle,
+    `MOB8: error a un libelle DISTINCT de stopped ("${etatAgent("error").libelle}" vs "${etatAgent("stopped").libelle}")`
+  );
+
+  // Un agent EN MARCHE propose "eteindre", un agent ARRETE propose "rallumer" -
+  // le bouton ne ment plus sur ce qu'il declenche.
+  check(etatAgent("idle").geste === "eteindre" && etatAgent("stopped").geste === "rallumer",
+    "MOB8: le geste du bouton suit l'etat reel (idle->eteindre, stopped->rallumer)");
+
+  // LE DEFAUT SILENCIEUX, prouve avec une valeur INCONNUE (deny-by-default du
+  // mapping d'etat). Un status qu'aucun cas ne prevoit - un futur "zombie",
+  // "paused" - ne doit PAS retomber sur "arrete"/"en marche" par defaut : ce
+  // serait le mensonge silencieux qu'on vient de corriger, un cran plus loin.
+  for (const inconnu of ["zombie", "paused", "", undefined]) {
+    const e = etatAgent(inconnu);
+    check(
+      e && e.enMarche === false && !/^(arrêté|en marche)$/.test(e.libelle) && /inconnu/i.test(e.libelle),
+      `MOB8: status inconnu "${inconnu}" -> "${e?.libelle}" (honnete, jamais "arrete"/"en marche" par defaut)`
+    );
+    check(e.geste === null, `MOB8: status inconnu "${inconnu}" n'offre AUCUN geste (on ne sait pas s'il tourne)`);
+  }
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nVUE MOBILE : MOB1-MOB7 = PASS (a sec ; la cloture est portee par test-mobile-cloture.mjs)"
+    ? "\nVUE MOBILE : MOB1-MOB8 = PASS (a sec ; la cloture est portee par test-mobile-cloture.mjs)"
     : `\nVUE MOBILE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

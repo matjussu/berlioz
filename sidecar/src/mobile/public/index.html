@@ -410,6 +410,34 @@ function ecranListeProjets(projets) {
  * ecran et ne peuvent pas y etre : aucune route du manifeste mobile ne les
  * porte. Ce n'est pas un choix d'affichage, c'est l'absence de tuyau.
  */
+/**
+ * LE CONTRAT D'ETAT, UNE SEULE FOIS. L'API emet `status` (starting / idle /
+ * working / stopped / error) - le MEME champ que lit le bureau. Un premier jet
+ * de cet ecran lisait `a.running`, qui n'existe pas dans la reponse : toujours
+ * undefined, donc toujours "arrete" (defaut du 23/07, contrat non matche).
+ *
+ * On derive tout du champ REEL, ici et nulle part ailleurs. `starting` est un
+ * etat TRANSITOIRE : on l'affiche ("demarrage..."), on n'offre pas de bouton
+ * d'action dessus - agir sur un agent qui demarre n'a pas de sens tant qu'il
+ * n'est pas idle.
+ */
+function etatAgent(status) {
+  if (status === "idle" || status === "working")
+    return { libelle: "en marche", enMarche: true, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
+  if (status === "starting")
+    return { libelle: "démarrage...", enMarche: false, transitoire: true, geste: null, libelleGeste: null };
+  if (status === "stopped")
+    return { libelle: "arrêté", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+  if (status === "error")
+    return { libelle: "erreur", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+  // DENY-BY-DEFAULT applique au mapping d'etat : un status non prevu (un futur
+  // "paused", "zombie"...) NE retombe PAS sur "arrete" - ce serait le mensonge
+  // silencieux qu'on vient de corriger, un cran plus loin. On affiche l'etat
+  // BRUT et on n'offre AUCUN geste : on ne sait pas s'il tourne, on ne pretend
+  // pas. Le cote honnete, pas le cote rassurant.
+  return { libelle: `état inconnu (${status ?? "?"})`, enMarche: false, transitoire: false, geste: null, libelleGeste: null };
+}
+
 function ecranAgents(agents) {
   racine.innerHTML = `
     <header class="entete">
@@ -431,18 +459,21 @@ function ecranAgents(agents) {
       </section>`}
       <section>
         <div class="liste-projets">
-          ${agents.map((a) => `
+          ${agents.map((a) => {
+            const e = etatAgent(a.status);
+            return `
             <div class="liste-projets__item" data-agent="${esc(a.slug)}">
               <span class="point" data-agent="${esc(a.slug)}"></span>
               <span class="liste-projets__nom">${esc(a.name ?? a.slug)}</span>
-              <span class="attente__meta">${esc(a.running ? "en marche" : "arrêté")}${
+              <span class="attente__meta">${esc(e.libelle)}${
                 a.model ? ` · ${esc(a.model)}` : ""
               }</span>
-              ${peutAgir ? `
-                <button type="button" class="bouton" data-geste="${a.running ? "eteindre" : "rallumer"}"
-                        data-slug="${esc(a.slug)}">${a.running ? "Éteindre" : "Rallumer"}</button>
+              ${peutAgir && e.geste ? `
+                <button type="button" class="bouton" data-geste="${e.geste}"
+                        data-slug="${esc(a.slug)}">${e.libelleGeste}</button>
               ` : ""}
-            </div>`).join("")}
+            </div>`;
+          }).join("")}
         </div>
       </section>
     </main>`;
@@ -455,7 +486,13 @@ function ecranAgents(agents) {
   // gestionnaire serait une consigne deguisee en action.
   for (const b of racine.querySelectorAll("[data-geste]")) {
     b.addEventListener("click", async () => {
+      // RETOUR SYNCHRONE (confort, pas securite - la garde anti-double-fork est
+      // au serveur, startAgent:811). Le bouton donne un retour IMMEDIAT au lieu
+      // d'attendre le prochain poll : sans ça, l'utilisateur tape et ne voit
+      // rien pendant que la requete part, doute, et retape (le serveur refuse
+      // le 2e, mais le doute est reel). Disabled empeche le double-clic local.
       b.disabled = true;
+      b.textContent = b.dataset.geste === "rallumer" ? "démarrage..." : "arrêt...";
       const r = await agir(`/api/agent/${b.dataset.geste}`, { agent: b.dataset.slug });
       // On REND l'echec visible. Un geste qui echoue en silence laisse
       // l'ecran affirmer un etat que le systeme n'a pas.
