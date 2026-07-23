@@ -35,6 +35,15 @@ fs.mkdirSync("verify/captures", { recursive: true });
 const RGB_DANGER = "rgb(229, 72, 77)"; // --color-rk-danger #e5484d
 const RGB_OK = "rgb(63, 178, 127)"; // --color-rk-ok #3fb27f
 
+// LEVIER DE FALSIFICATION rejouable a la main. Pose sur la PAGE HONNETE (page 1)
+// via VERIFY_UI_SABOTAGE=pont-ui-tout-vert : le rendu est alors force a "match",
+// donc les assertions rouges (divergence rouge, non-mesure gris) ECHOUENT - le
+// run rougit. C'est la preuve, cote env, que le test mesure le RENDU et pas le
+// moteur (la page 2 le prouve deja en dur, ce levier le rend reproductible sur
+// la page honnete elle-meme). Vide -> comportement normal (page 1 honnete).
+const UI_SABOTAGE = process.env.VERIFY_UI_SABOTAGE || null;
+if (UI_SABOTAGE) console.log(`[SABOTAGE UI] page honnete chargee avec roster:ui-sabotage=${UI_SABOTAGE} : les assertions rouges DOIVENT echouer.`);
+
 // ---- Espace de travail JETABLE + agent menteur pre-seme sur disque.
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-pont-ui-"));
 const AG = path.join(WS, "agents", "menteur");
@@ -139,7 +148,12 @@ async function ouvrirEtMesurer(page) {
 let page1;
 try {
   // ================= PAGE 1 : rendu HONNETE =================
-  const s = await launchPage({ device: "desktop" });
+  // (sauf sous VERIFY_UI_SABOTAGE : le rendu est force a "match" -> les
+  // assertions rouges ci-dessous DOIVENT echouer, c'est la falsification.)
+  const s = await launchPage({
+    device: "desktop",
+    initStorage: UI_SABOTAGE ? { "roster:ui-sabotage": UI_SABOTAGE } : undefined,
+  });
   page1 = s;
   await s.page.setViewportSize({ width: 1440, height: 950 });
   await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Menteur"));
