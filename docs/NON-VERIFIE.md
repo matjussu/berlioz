@@ -1240,6 +1240,118 @@ cablage des deux gestes : le test doit rougir.
 formulation exacte est "les routes des quatre gestes sont verifiees ; leur
 raccordement aux verbes du bureau ne l'est pas".
 
+**Point de donnee E2E (recette 5G 23/07)** : UN geste, `rallumer`, a ete
+exerce de bout en bout par un vrai geste utilisateur - tap sur le telephone de
+Matteo (5G) -> serveur mobile tailnet -> `startAgent(demo)` -> agent-child.mjs
+spawn (pid 104603, parent = le supervisor de recette) -> claude SDK spawn.
+Verifie cote SYSTEME (ps, filiation), pas a l'ecran. Le fil route -> moteur
+EXISTE et fonctionne pour ce geste.
+
+Ce point de donnee NE FERME PAS cette ligne : c'est un geste (rallumer), par
+recette MANUELLE. La ligne demande des vecteurs AUTOMATISES pour les QUATRE
+gestes (eteindre, rallumer, confort, approbation), rejoues a chaque run. Un
+geste manuel prouve que le fil existe une fois ; il ne remplace pas le harnais
+qui l'exerce a chaque fois. La formulation reste : raccordement non verifie
+par vecteur reproductible.
+
+---
+
+## Mobile : l'ecran Agents ment sur l'etat (contrat `running` vs `status`)
+
+**GRAVE. Triple-confirme** (lecture code + grep independant Jarvis + terrain
+5G Matteo, 23/07).
+
+**Constate** : l'API `/api/agents` (via `agentStatus`) emet un champ `status`
+(starting / idle / stopped) et AUCUN champ `running` (grep : 0 occurrence).
+L'UI mobile (index.html, ecran Agents) lit `a.running` pour l'affichage, le
+libelle du bouton et le geste. `a.running` est donc TOUJOURS `undefined` ->
+falsy -> l'ecran affiche TOUJOURS "arrete" + bouton "Rallumer", quel que soit
+l'etat reel de l'agent.
+
+**Consequence REELLE (severite corrigee a la baisse le 23/07)** : un agent qui
+TOURNE est indistinguable a l'ecran d'un agent arrete. CONFUSION utilisateur -
+l'humain ne peut pas savoir si l'agent tourne, le bouton dit toujours
+"Rallumer". Aucun refresh ne le corrige : le champ n'existe pas, ce n'est PAS
+un lag.
+
+**Ce qui N'EST PAS un danger, contrairement a un premier jet** : le
+multi-spawn N'est PAS atteignable. `startAgent` (supervisor.mjs:811) garde :
+`if (existing && existing.status !== "stopped") return agentStatus(slug)` -
+un re-tap sur un agent non-stopped retourne l'existant, sans fork. Et la garde
+est ATOMIQUE : `startAgent` est synchrone de `registry.get` (810) a
+`registry.set` (839), avec un `fork()` synchrone entre les deux, AUCUN await -
+donc pas de fenetre TOCTOU, deux taps quasi-simultanes ne forkent pas deux
+fois. La barriere anti-degat existe deja au SERVEUR ; l'UI cassee cree de la
+confusion, pas un dommage. (J'avais ecrit "multi-spawn atteignable" - c'etait
+une surestimation, corrigee apres lecture de la garde. Escalader un danger
+sans verifier la garde serveur est le meme defaut, dans l'autre sens, que
+rassurer sans preuve.)
+
+C'est le motif "cabler un contrat : matcher l'enum aux DEUX bouts" - le
+producteur emet `status`, le consommateur MOBILE lit `running`, ça tombe en
+silence sur le fallback falsy. Le bureau, lui, lit `status` correctement
+(AgentPane, Sidebar, StatusBar) : le mobile est le SEUL outlier, donc le fix
+aligne le mobile sur le producteur, il ne touche pas au bureau.
+
+**Pour trancher** :
+1. PRIORITE - aligner le champ : l'UI mobile lit `status` (comme le bureau et
+   le producteur), pas `running`. Grep fait : le bureau consomme deja `status`
+   correctement, le mobile est le seul outlier -> le fix ne touche que le
+   mobile. Un VECTEUR qui matche l'enum producteur/consommateur, sinon ça
+   re-derive. C'est ça qui fait que l'ecran dit la VERITE.
+2. CONFORT (pas securite) - retour synchrone au tap : le bouton passe
+   "demarrage..." immediatement au lieu d'attendre le poll. Ce n'est PAS une
+   barriere anti-degat (la garde serveur en est une), c'est du confort : eviter
+   le tap frustre et le doute. A ne pas confondre avec le point 1, qui lui est
+   correctif.
+
+---
+
+## Mobile : zero projet rend l'ecran Agents INATTEIGNABLE
+
+**Constate (recette 23/07)** : l'ecran Agents est atteint via un bouton
+"Agents" qui vit dans `ecranListeProjets`. Or `rafraichir()` court-circuite sur
+`if (projets.length === 0) { "aucun projet"; return }` AVANT de rendre
+`ecranListeProjets`. Donc avec zero projet, le bouton "Agents" n'est jamais
+rendu, et l'ecran Agents (le seul chemin vers les quatre gestes) est
+inatteignable. Matteo, appaire, a vu "aucun projet" et n'a rien pu faire
+jusqu'a ce que je seede un projet.
+
+Distinct de la ligne "pas de liste de projets" plus haut (celle-la : le 2e
+projet inatteignable). Ici : zero projet -> tout l'ecran Agents inatteignable.
+
+**Pour trancher** : le bouton "Agents" (ou la nav vers les agents) doit etre
+atteignable independamment du nombre de projets - un ecran d'accueil qui offre
+"Projets" ET "Agents" cote a cote, pas "Agents" cache derriere une liste de
+projets non vide.
+
+---
+
+## Style : un tiret cadratin dans la notice mobile (regle 11)
+
+**Mineur, backlog.** La notice "Lecture seule" de l'ecran Agents contient
+"depuis le bureau — l'autorisation" - un cadratin, interdit par la regle 11
+(style sobre). A remplacer par un tiret simple ou une virgule quand je
+repasserai sur ce texte (le fix contrat touche justement ce fichier).
+
+---
+
+## Outillage : le garde-fou dirty-tree ne protege qu'au DEMARRAGE du run
+
+**Constate (23/07, 2e occurrence du motif du 20/07)** : la suite de
+falsification verifie l'arbre propre au DEMARRAGE, puis relit les sources a
+chaque cas. J'ai lance un run sur a89f75d (arbre propre) puis commite trois
+fois PENDANT qu'il tournait -> le run a mesure un arbre MOUVANT, attribuable a
+aucun commit. Le garde-fou n'a rien vu : il ne verifie qu'au depart.
+
+Verifier au seul demarrage, c'est un etat qui ne survit pas a l'evenement
+qu'il decrit. **Pour trancher** : le run de VERDICT tourne dans un WORKTREE
+FIGE (aucun commit du repo vivant ne peut fuir dedans - parade structurelle
+deja utilisee le 22/07), OU le garde-fou re-verifie le SHA/l'arbre pendant le
+run et AVORTE si une source bouge. La discipline "je ne commite rien pendant"
+est un garde-fou dans la tete, pas dans la structure - a remplacer par l'un des
+deux.
+
 ---
 
 ## Acces distant : deux signaux de source, deux preuves qui ne se recouvrent pas
