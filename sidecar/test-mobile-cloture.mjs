@@ -130,6 +130,12 @@ const SANS_JETON_ATTENDU = [
   "POST /api/appairage",
   "GET /api/etat",
   "HEAD /api/etat",
+  // Ajoute DELIBEREMENT (lot enum-status, 23/07) : le contrat de statut, servi
+  // sans jeton parce qu'il est de MEME NATURE que la coquille - un vocabulaire
+  // constant de noms d'etat, aucune donnee de travail, charge avant l'appairage.
+  // Justification longue portee par la route (expose.mjs, pourquoi_sans_jeton).
+  "GET /status-agent.mjs",
+  "HEAD /status-agent.mjs",
 ];
 {
   const observe = couplesSansJeton().sort();

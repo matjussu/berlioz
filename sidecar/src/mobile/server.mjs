@@ -54,6 +54,21 @@ function estSourceTailnet(req) {
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 
+// La source unique du vocabulaire de statut, servie TELLE QUELLE au navigateur
+// mobile (import ES). Chemin FIXE, aucune entree utilisateur : rien a detourner
+// vers une traversee de repertoire. C'est le meme fichier physique qu'importent
+// le producteur (sidecar) et le bureau (Vite) - servir une COPIE rouvrirait la
+// derive que ce contrat ferme. Voir src/lib/status-agent.mjs.
+const MODULE_STATUT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "src",
+  "lib",
+  "status-agent.mjs"
+);
+
 /**
  * Correspondance par NOM EXACT, jamais un chemin construit depuis l'URL : il
  * n'existe aucune concatenation a detourner, donc aucune traversee de
@@ -69,6 +84,7 @@ const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
 };
 
 /** Origine d'une URL de sentinelle (jamais son secret), ou null. */
@@ -208,6 +224,18 @@ export function creerServeurMobile(deps) {
    */
   const HANDLERS = {
     coquille: ({ res, url }) => servirCoquille(res, url.pathname),
+
+    // Le contrat de statut, servi tel quel a la coquille (import ES). Statique,
+    // sans donnee de travail : c'est un vocabulaire de noms d'etat, pas un etat.
+    contrat: ({ res }) => {
+      try {
+        const contenu = fs.readFileSync(MODULE_STATUT);
+        res.writeHead(200, { "content-type": TYPES[".mjs"] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "contrat de statut absent" });
+      }
+    },
 
     etat: async ({ res }) => json(res, 200, await etatSysteme({ sentinelleUrl })),
 

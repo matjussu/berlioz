@@ -19,6 +19,7 @@ import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
+import { STATUS } from "../../src/lib/status-agent.mjs";
 import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
@@ -322,8 +323,8 @@ function deliverToConnector(slug, envelope) {
 function deliverToAgent(slug, envelope) {
   if (slug.startsWith("tg:")) return deliverToConnector(slug, envelope);
   const entry = registry.get(slug);
-  if (!entry || entry.status === "stopped" || !entry.child) return; // reste en inbox, redelivre au restart
-  if (entry.status === "working") {
+  if (!entry || entry.status === STATUS.STOPPED || !entry.child) return; // reste en inbox, redelivre au restart
+  if (entry.status === STATUS.WORKING) {
     entry.pendingInbound.push(envelope);
     return;
   }
@@ -348,7 +349,7 @@ function deliverToAgent(slug, envelope) {
 function injectInbound(entry, slug, envelopes) {
   const lot = Array.isArray(envelopes) ? envelopes : [envelopes];
   if (!lot.length) return;
-  entry.status = "working";
+  entry.status = STATUS.WORKING;
   entry.child.send({ type: "bus-in", envelopes: lot });
   for (const envelope of lot) {
     // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance
@@ -380,7 +381,7 @@ function injectInbound(entry, slug, envelopes) {
 
 function flushPending(slug) {
   const entry = registry.get(slug);
-  if (!entry || entry.status === "stopped") return;
+  if (!entry || entry.status === STATUS.STOPPED) return;
   // toute la file part en UN tour, pas un tour par message
   const lot = entry.pendingInbound.splice(0);
   if (!lot.length) return;
@@ -799,7 +800,7 @@ function agentStatus(slug) {
     // peut retrograder en silence selon le modele. L'applique est mesure
     // separement (hook PreToolUse) et ne se deduit jamais d'ici.
     effort: meta?.effort ?? null,
-    status: entry?.status ?? "stopped",
+    status: entry?.status ?? STATUS.STOPPED,
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
     started_at: entry?.startedAt ?? null,
@@ -808,7 +809,7 @@ function agentStatus(slug) {
 
 function startAgent(slug) {
   const existing = registry.get(slug);
-  if (existing && existing.status !== "stopped") {
+  if (existing && existing.status !== STATUS.STOPPED) {
     return agentStatus(slug);
   }
   const agentDir = path.join(WORKSPACE, "agents", slug);
@@ -831,7 +832,7 @@ function startAgent(slug) {
   });
   const entry = {
     child,
-    status: "starting",
+    status: STATUS.STARTING,
     sessionId: null,
     startedAt: new Date().toISOString(),
     pendingInbound: [],
@@ -845,7 +846,7 @@ function startAgent(slug) {
 
   child.on("message", (msg) => {
     if (msg.type === "ready") {
-      entry.status = "idle";
+      entry.status = STATUS.IDLE;
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
       entry.sessionId = msg.sessionId;
@@ -875,7 +876,7 @@ function startAgent(slug) {
         });
       }
     } else if (msg.type === "idle") {
-      entry.status = "idle";
+      entry.status = STATUS.IDLE;
       write({ event: "agent.status", params: agentStatus(slug) });
       // fin de tour : on injecte l'enveloppe suivante mise en file
       flushPending(slug);
@@ -968,15 +969,15 @@ function startAgent(slug) {
     } else if (msg.type === "stderr") {
       write({ event: "agent.log", params: { agent: slug, stream: "sdk-stderr", data: msg.data } });
     } else if (msg.type === "error") {
-      entry.status = "error";
+      entry.status = STATUS.ERROR;
       write({ event: "agent.error", params: { agent: slug, message: msg.message } });
     }
   });
 
   child.on("exit", (code) => {
-    entry.status = "stopped";
+    entry.status = STATUS.STOPPED;
     const ost = obsState(slug);
-    ost.status = "stopped";
+    ost.status = STATUS.STOPPED;
     ost.current_tool = null;
     ost.health.state = code === 0 || code === null ? "stopped" : "dead";
     write({ event: "agent.observed", params: { agent: slug, changed: ["health"], state: publicView(ost) } });
@@ -1018,16 +1019,16 @@ function startAgent(slug) {
   // Astuce : on marque l'agent "working" le temps du subscribe, pour que
   // TOUTES les enveloppes redelivrees tombent dans la file au lieu d'etre
   // injectees une par une. Un seul flush groupe suit.
-  entry.status = "working";
+  entry.status = STATUS.WORKING;
   bus.subscribe(slug);
-  entry.status = "starting";
+  entry.status = STATUS.STARTING;
   flushPending(slug);
   return agentStatus(slug);
 }
 
 function stopAgent(slug) {
   const entry = registry.get(slug);
-  if (entry?.child && entry.status !== "stopped") {
+  if (entry?.child && entry.status !== STATUS.STOPPED) {
     entry.child.kill("SIGTERM");
     // SIGKILL apres 5s si le process resiste (discipline kill gradee).
     const pid = entry.child.pid;
@@ -1056,7 +1057,7 @@ function stopAgent(slug) {
  */
 function stopAllAgents() {
   const vises = [...registry.entries()].filter(
-    ([, e]) => e.child && e.status !== "stopped"
+    ([, e]) => e.child && e.status !== STATUS.STOPPED
   );
   for (const [slug] of vises) {
     try {
@@ -1070,8 +1071,8 @@ function stopAllAgents() {
 
 function chatSend(slug, text) {
   const entry = registry.get(slug);
-  if (!entry || entry.status === "stopped") throw new Error(`agent non demarre: ${slug}`);
-  entry.status = "working";
+  if (!entry || entry.status === STATUS.STOPPED) throw new Error(`agent non demarre: ${slug}`);
+  entry.status = STATUS.WORKING;
   entry.child.send({ type: "send", text });
   write({ event: "agent.status", params: agentStatus(slug) });
   return { queued: true };
@@ -1143,7 +1144,7 @@ function relayDecision(approvalId, decision, reason) {
   if (!waiting) return { relayed: false };
   pendingApprovals.delete(approvalId);
   const entry = registry.get(waiting.slug);
-  if (!entry || entry.status === "stopped" || !entry.child)
+  if (!entry || entry.status === STATUS.STOPPED || !entry.child)
     return { relayed: false, agent_down: true };
   entry.child.send({
     type: "approval-result",
@@ -1515,7 +1516,7 @@ const METHODS = {
     const f = claudeMdPath(agent);
     fs.writeFileSync(f, text);
     const entry = registry.get(agent);
-    const tourne = Boolean(entry) && entry.status !== "stopped";
+    const tourne = Boolean(entry) && entry.status !== STATUS.STOPPED;
     return {
       agent,
       path: f,
@@ -1664,7 +1665,7 @@ const METHODS = {
         const out = [];
         for (const slugAgent of agents) {
           const entry = registry.get(slugAgent);
-          if (!entry || entry.status === "stopped" || !entry.child) {
+          if (!entry || entry.status === STATUS.STOPPED || !entry.child) {
             out.push({
               agent: slugAgent,
               texte: "(agent arrete : aucun bilan demande)",
@@ -1931,7 +1932,7 @@ for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
 // flotte derriere elle. Synchrone : c'est tout ce qu'un handler exit permet.
 process.on("exit", () => {
   for (const [, e] of registry) {
-    if (e.child && e.status !== "stopped") {
+    if (e.child && e.status !== STATUS.STOPPED) {
       try {
         e.child.kill("SIGTERM");
       } catch {

@@ -6,7 +6,12 @@ import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
-export type AgentState = "stopped" | "starting" | "idle" | "working" | "error";
+// Le vocabulaire de statut est le CONTRAT partage - source unique importee par
+// le producteur (sidecar), le mobile et le bureau. On ne le re-declare pas ici :
+// on re-exporte le type du contrat pour que les consommateurs bureau continuent
+// de l'importer depuis @/lib/agentHost sans churn. Cf src/lib/status-agent.mjs.
+import type { AgentState } from "./status-agent.mjs";
+export type { AgentState };
 
 export interface AgentStatus {
   slug: string;

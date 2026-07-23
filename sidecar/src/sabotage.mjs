@@ -101,6 +101,19 @@ export const SABOTAGES = {
     "l'URL montree est construite depuis l'adresse DEMANDEE, pas depuis l'adresse REELLE du socket : elle peut ne pas repondre",
   "tailnet-trusted-as-auth":
     "une requete dont la source est dans la plage tailnet saute la verif de jeton : le reseau devient une frontiere de confiance",
+
+  // ---- Lot enum-status (23/07) : le vocabulaire de statut est une source
+  // unique (src/lib/status-agent.mjs) importee par producteur + mobile + bureau.
+  // Le desaccord doit etre impossible sans qu'un test rougisse. Ces leviers
+  // sont appliques par le VECTEUR (sidecar/test-status-enum.mjs), qui tourne
+  // sous Node - le module lui-meme reste pur et browser-safe. Chacun casse la
+  // propriete dans un sens different, donc rougit pour une raison differente.
+  "status-value-unhandled":
+    "SENS A : le vocabulaire gagne une valeur qu'aucun consommateur ne traite. Le mobile retombe sur 'etat inconnu' (deny) au lieu d'un libelle - une valeur declaree que personne n'affiche.",
+  "status-literal-outside-enum":
+    "SENS B : le vocabulaire PERD une valeur qu'un consommateur traite encore. Le mobile connait un status ('error') que la source unique ne declare plus - derive consommateur -> source, exactement le drift a.running/a.status du 23/07.",
+  "status-dts-drift":
+    "DRIFT DE TYPE : l'union litterale du .d.mts diverge des valeurs runtime du .mjs. La 2e declaration (necessaire a l'exhaustivite TS du bureau) derive de la source runtime sans qu'un test le voie.",
 };
 
 /**

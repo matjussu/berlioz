@@ -14,6 +14,7 @@ import {
 } from "./src/mobile/pairing.mjs";
 import { etatSysteme, creerServeurMobile } from "./src/mobile/server.mjs";
 import { EXPOSE } from "./src/mobile/expose.mjs";
+import { STATUS, STATUS_VALUES } from "../src/lib/status-agent.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-mobile-"));
 let failures = 0;
@@ -348,17 +349,19 @@ const check = (ok, label) => {
   //    confronte a chaque status que le PRODUCTEUR peut emettre.
   const m = script.match(/function etatAgent\(status\)\s*\{[\s\S]*?\n\}/);
   check(Boolean(m), "MOB8: etatAgent existe dans la coquille (contrat en un seul endroit)");
+  // etatAgent s'indexe sur les constantes du contrat (STATUS.*). On l'evalue
+  // avec STATUS injecte, exactement comme le navigateur qui importe le module -
+  // on evalue le VRAI code servi, pas une reimplementation.
   // eslint-disable-next-line no-eval
-  const etatAgent = eval(`(${m[0].replace("function etatAgent", "function")})`);
+  const fabrique = eval(`(function(STATUS){ return (${m[0].replace("function etatAgent", "function")}); })`);
+  const etatAgent = fabrique(STATUS);
 
-  // L'enum PRODUCTEUR, lu dans supervisor.mjs (pas invente ici) : toute valeur
-  // affectee a un status d'agent. Si le producteur en ajoute une, ce grep la
-  // capte et le test exige que le mobile la traite.
-  const sup = fs.readFileSync(new URL("./src/supervisor.mjs", import.meta.url), "utf8");
-  const enumProd = [...new Set(
-    [...sup.matchAll(/status\s*[:=]\s*"([a-z]+)"/g)].map((x) => x[1])
-  )].filter((s) => ["starting", "idle", "working", "stopped", "error"].includes(s));
-  check(enumProd.length >= 4, `MOB8: l'enum producteur est lu dans supervisor (${enumProd.join(", ")})`);
+  // L'enum vient desormais de la SOURCE UNIQUE (le contrat), pas d'un grep des
+  // litteraux du producteur : depuis le lot enum-status, supervisor.mjs importe
+  // STATUS et n'a plus un seul litteral a greper. Le producteur, le mobile et ce
+  // test lisent le MEME fichier - c'est ce qui rend le desaccord impossible.
+  const enumProd = STATUS_VALUES;
+  check(enumProd.length === 5, `MOB8: l'enum vient du contrat unique (${enumProd.join(", ")})`);
 
   // Chaque status producteur doit etre traite SAINEMENT - jamais un default
   // silencieux qui dirait "en marche" sur un arret ou l'inverse.
