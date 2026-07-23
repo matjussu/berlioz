@@ -223,6 +223,12 @@ export function reconcilierMcp({ declared, reel, baseline = null }) {
   const gate = baselineGate(baseline);
   if (!gate.ok) {
     surface = { verdict: VERDICT.NON_MESURE, detail: `surface heritee non mesuree : ${gate.raison}` };
+  } else if (baseline.mcp_stable === false) {
+    // Finding #2 : le set MCP herite de system/init est non deterministe dans cet
+    // environnement (deux captures baseline different). On ne peut pas distinguer
+    // un connecteur herite legitime d'un intrus -> NON MESURE, JAMAIS un mur de
+    // rouges sur les connecteurs ambiants (crier au loup = detruit la confiance).
+    surface = { verdict: VERDICT.NON_MESURE, detail: "surface heritee instable dans cet environnement (set MCP herite non deterministe) - non mesuree" };
   } else {
     const attenduSurface = new Set([...(baseline.mcp ?? []), ...attendu]);
     const surf = reel

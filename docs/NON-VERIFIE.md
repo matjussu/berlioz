@@ -1667,6 +1667,15 @@ est flaky (artefact dev) ; prod propre = 0 herite". Detail : docs/CONTRACT-
 reconciliation.md section "Residu assume". Le split circonscrit le residu :
 Sens 1 (declare mort, roster-bus) reste deterministe et fiable.
 
+**MAJ finding #2 (23/07)** : la parade au MUR de faux-rouges est livree - double
+capture + UNION (absorbe) + flag d'instabilite (mcp_stable=false -> Sens 2 GRIS
+non-mesure, jamais rouge sur l'ambiant). Prouve DETERMINISTIQUEMENT (levier
+pont-baseline-instable + vecteurs D3-(iv)/FUSION + e2e sous levier). RESIDU
+RESTANT, non mesure : si les DEUX captures s'accordent faussement (ex 0) et que
+l'agent voit un set different (ex 14), Sens 2 pourrait rougir (low prob, baseline
+et agent montent identiquement, non elimine). Formulation : "faux-rouge Sens 2
+tres improbable, non elimine ; 3e capture de confirmation = option non prise".
+
 ---
 
 ## Comment utiliser ce fichier

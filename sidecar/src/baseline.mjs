@@ -72,25 +72,8 @@ const CAPTURE_TIMEOUT_MS = Number(process.env.ROSTER_BASELINE_TIMEOUT_MS ?? 3000
 // reconciliation, jamais un cache perime d'un autre process.
 let cache = null;
 
-/**
- * Capture la baseline (tools/skills/plugins herites) sur session SDK reelle.
- *
- * @returns {Promise<{tools:string[], skills:string[], plugins:string[], mcp:string[], model:string, mesure_a:string}>}
- * @throws si la session ne s'ouvre pas (decor SDK absent) OU si le levier de
- *   sabotage force une capture vide. L'APPELANT convertit l'echec en NON MESURE
- *   (il ne fabrique jamais une baseline).
- */
-export async function capturerBaseline({ force = false } = {}) {
-  if (cache && !force) return cache;
-
-  // SABOTAGE pont-baseline-sabotee : on rend une surface VIDE, comme si la
-  // capture avait rate en silence. Le gate (baselineGate) doit la REFUSER ->
-  // D4/D5 en NON MESURE. Ici on renvoie l'objet degenere sans jeter, pour
-  // prouver que meme une baseline "presente mais vide" ne passe pas.
-  if (sabotaged("pont-baseline-sabotee")) {
-    return { tools: [], skills: [], plugins: [], mcp: [], model: null, mesure_a: new Date().toISOString(), sabotee: true };
-  }
-
+/** UN montage minimal -> lit system/init, en extrait la surface heritee. */
+async function unMontage() {
   const cwd = dossierMinimal();
   let fermer;
   const jamais = new Promise((r) => (fermer = r));
@@ -120,7 +103,6 @@ export async function capturerBaseline({ force = false } = {}) {
       env: buildEnv(),
     },
   });
-
   try {
     const init = await Promise.race([
       (async () => {
@@ -132,7 +114,6 @@ export async function capturerBaseline({ force = false } = {}) {
       new Promise((_, rej) => setTimeout(() => rej(new Error("timeout capture baseline")), CAPTURE_TIMEOUT_MS).unref?.()),
     ]);
     if (!init) throw new Error("aucun system/init recu : baseline non capturable");
-
     const skills = Array.isArray(init.skills)
       ? init.skills.map((s) => (typeof s === "string" ? s : s?.name)).filter(Boolean)
       : [];
@@ -141,20 +122,9 @@ export async function capturerBaseline({ force = false } = {}) {
       : [];
     // MCP herites : les noms rapportes par system/init, SAUF roster-bus (le
     // declencheur declare). Statut IGNORE : la baseline mesure la PRESENCE
-    // heritee, pas la sante (le statut d'un connecteur user-level varie
-    // run-to-run - pending/needs-auth/connected - sans changer sa presence).
-    const mcp = (init.mcp_servers ?? [])
-      .map((m) => m.name)
-      .filter((n) => n && n !== NOM_BUS);
-    cache = {
-      tools: [...(init.tools ?? [])],
-      skills,
-      plugins,
-      mcp,
-      model: init.model ?? null,
-      mesure_a: new Date().toISOString(),
-    };
-    return cache;
+    // heritee, pas la sante (statut variable run-to-run).
+    const mcp = (init.mcp_servers ?? []).map((m) => m.name).filter((n) => n && n !== NOM_BUS);
+    return { tools: [...(init.tools ?? [])], skills, plugins, mcp, model: init.model ?? null };
   } finally {
     fermer();
     try {
@@ -168,6 +138,72 @@ export async function capturerBaseline({ force = false } = {}) {
       /* dossier temp : nettoyage best-effort */
     }
   }
+}
+
+/**
+ * Capture la baseline (tools/skills/plugins/mcp herites) sur session SDK reelle.
+ *
+ * DOUBLE CAPTURE (finding #2, 23/07) : le set MCP herite de system/init est NON
+ * DETERMINISTE en environnement a connecteurs ambiants (cf CONTRACT "Residu
+ * assume"). Une capture unique laisse une VRAIE divergence Sens 2 rouge sur ces
+ * connecteurs herites - un MUR de faux-rouges dans l'UI, exactement le "crier au
+ * loup" qui detruit la confiance autant qu'un mensonge. Parade : on capture DEUX
+ * fois. `baseline.mcp` = UNION des deux (absorbe tout herite vu par l'une OU
+ * l'autre) ; `mcp_stable` = les deux sets sont identiques. Instable -> l'appelant
+ * met le volet Sens 2 en NON MESURE (gris), jamais un rouge sur l'heritage flaky.
+ * Le signal fort (Sens 1 declare-mort, deterministe) n'en depend pas.
+ *
+ * @returns {Promise<{tools:string[], skills:string[], plugins:string[], mcp:string[], mcp_stable:boolean, model:string, mesure_a:string}>}
+ * @throws si la session ne s'ouvre pas (decor SDK absent). L'APPELANT convertit
+ *   l'echec en NON MESURE (il ne fabrique jamais une baseline).
+ */
+export async function capturerBaseline({ force = false } = {}) {
+  if (cache && !force) return cache;
+
+  // SABOTAGE pont-baseline-sabotee : surface VIDE, comme une capture ratee en
+  // silence. Le gate (baselineGate) doit la REFUSER -> D3 Sens 2 / D4 / D5 en NON
+  // MESURE. mcp_stable:false par surcroit (une baseline degeneree n'est pas stable).
+  if (sabotaged("pont-baseline-sabotee")) {
+    return { tools: [], skills: [], plugins: [], mcp: [], mcp_stable: false, model: null, mesure_a: new Date().toISOString(), sabotee: true };
+  }
+
+  const a = await unMontage();
+  const b = await unMontage();
+  // LEVIER pont-baseline-instable : la 2e capture recoit un MCP herite
+  // synthetique que la 1re n'a pas -> les deux sets DIFFERENT a coup sur ->
+  // mcp_stable=false. Prouve deterministiquement "instable -> Sens 2 gris".
+  if (sabotaged("pont-baseline-instable")) b.mcp = [...b.mcp, "__mcp-instable-force__"];
+
+  const { mcp, mcp_stable } = fusionnerCaptures(a, b);
+  cache = {
+    // tools/skills/plugins : de la 1re capture (representatifs ; leur stabilite
+    // n'est pas le sujet du finding #2, qui vise le mur de rouges MCP).
+    tools: a.tools,
+    skills: a.skills,
+    plugins: a.plugins,
+    mcp,
+    mcp_stable,
+    model: a.model,
+    mesure_a: new Date().toISOString(),
+  };
+  return cache;
+}
+
+/**
+ * Fusionne DEUX captures baseline (finding #2). Fonction PURE (testable a sec) :
+ * `mcp` = UNION des deux sets herites (absorbe tout MCP vu par l'une OU l'autre,
+ * reduit les faux-rouges Sens 2) ; `mcp_stable` = les deux sets sont identiques
+ * (sinon la source d'heritage est instable -> l'appelant grise Sens 2).
+ * @param {{mcp:string[]}} a
+ * @param {{mcp:string[]}} b
+ * @returns {{mcp:string[], mcp_stable:boolean}}
+ */
+export function fusionnerCaptures(a, b) {
+  const setA = new Set(a?.mcp ?? []);
+  const setB = new Set(b?.mcp ?? []);
+  const mcp = [...new Set([...setA, ...setB])].sort();
+  const mcp_stable = setA.size === setB.size && [...setA].every((n) => setB.has(n));
+  return { mcp, mcp_stable };
 }
 
 /**

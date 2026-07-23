@@ -296,6 +296,27 @@ Le split Sens 1 / Sens 2 CIRCONSCRIT le residu : seul Sens 2 (surface) est
 affecte par la flakiness ; Sens 1 (declare mort, dont roster-bus) reste
 deterministe et fiable.
 
+### Finding #2 - parade au MUR DE FAUX-ROUGES Sens 2 (23/07)
+
+Mesure oubliee : la PREMIERE experience de Matteo est en dev (Roster tourne dans
+sa session a ~14 connecteurs ambiants). Une capture unique laissait Sens 2 en
+VRAIE divergence rouge sur ces 14 connecteurs herites - un MUR de faux-rouges
+des la 1re ouverture, exactement le "crier au loup" qui detruit la confiance
+autant qu'un mensonge (principe de la barre). Parade (deux protections) :
+1. **Double capture + UNION** : `baseline.mcp` = union de DEUX captures ->
+   absorbe tout connecteur herite vu par l'une OU l'autre (reduit les faux-rouges).
+2. **Flag d'instabilite** : si les deux captures different (`mcp_stable=false`),
+   la source d'heritage est instable -> Sens 2 = NON MESURE gris ("surface
+   heritee instable dans cet environnement"), JAMAIS un rouge sur l'ambiant.
+Sens 1 (declare mort) reste deterministe. Prod propre (0 herite, stable) -> Sens 2
+mesure normalement. Prouve DETERMINISTIQUEMENT par le levier `pont-baseline-instable`
+(force les 2 captures a differer -> Sens 2 gris a coup sur, la garantie sait
+rougir si on la casse) + vecteurs a sec D3-(iv)/FUSION + e2e sous levier.
+Residu restant (assume) : si les DEUX captures s'accordent faussement (ex 0) mais
+l'agent voit un set different (ex 14), Sens 2 pourrait rougir - low prob (baseline
+et agent montent identiquement), non elimine, documente. La 3e capture de
+confirmation (sur surface non-vide) est une option non prise (pas de sur-ingenierie).
+
 ### Finding secondaire (orthogonal, remonte a Matteo)
 
 Les `mcpServers` declares dans un `.claude/settings.json` PROJET ne se chargent

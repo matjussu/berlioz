@@ -34,6 +34,7 @@ fs.mkdirSync("verify/captures", { recursive: true });
 // Couleurs attendues (index.css) -> rgb calcule par le navigateur.
 const RGB_DANGER = "rgb(229, 72, 77)"; // --color-rk-danger #e5484d
 const RGB_OK = "rgb(63, 178, 127)"; // --color-rk-ok #3fb27f
+const RGB_NM = "rgb(106, 106, 106)"; // --color-rk-nm #6a6a6a (non mesure, gris)
 
 // LEVIER DE FALSIFICATION rejouable a la main. Pose sur la PAGE HONNETE (page 1)
 // via VERIFY_UI_SABOTAGE=pont-ui-tout-vert : le rendu est alors force a "match",
@@ -77,9 +78,13 @@ try {
 } catch {
   /* port libre */
 }
+// ROSTER_SABOTAGE=pont-baseline-instable : FORCE l'instabilite de la baseline
+// heritee (les 2 captures different a coup sur) -> D3 Sens 2 DETERMINISTIQUEMENT
+// NON MESURE. Sans ce forcage, "instable -> gris" ne se prouverait que sur un run
+// flaky chanceux (finding #2). On prouve donc l'absence de mur de rouges A COUP SUR.
 const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
   stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
+  env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_SABOTAGE: "pont-baseline-instable" },
 });
 await new Promise((resolve, reject) => {
   const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 12_000);
@@ -192,12 +197,30 @@ try {
   });
   check(fantomeVisible, "Le MCP fautif « fantome » est NOMME a l'ecran (pas juste un rouge muet)");
 
+  // --- FINDING #2 : le volet "surface" (Sens 2) ne doit JAMAIS etre un MUR de
+  // rouges sur les connecteurs ambiants herites. Instabilite FORCEE (levier) ->
+  // il tombe DETERMINISTIQUEMENT en "non mesuré" GRIS. (Sans le gate, Matteo
+  // verrait 14 faux-rouges des sa 1re ouverture en dev.)
+  const surf = await lireChip(s.page, "surface");
+  check(surf.trouve && surf.libelle === "non mesuré", `Surface (Sens 2) = "non mesuré" sous instabilite forcee (obtenu "${surf.libelle}")`);
+  check(surf.couleur === RGB_NM, `Surface peinte en GRIS non-mesure (${surf.couleur}), ni rouge ni vert`);
+  // 0 MUR DE ROUGE : aucun connecteur ambiant accuse a l'ecran (la phrase de
+  // surface-divergence n'apparait pas ; le detail est une RAISON, pas une liste).
+  const murDeRouge = await s.page.evaluate(() => {
+    const dlg = document.querySelector('[role="dialog"][aria-label^="Conformité"]');
+    return (dlg?.innerText ?? "").includes("ni declare ni herite") || (dlg?.innerText ?? "").includes("ni déclaré ni hérité");
+  });
+  check(!murDeRouge, "AUCUN mur de rouges : pas de liste de connecteurs ambiants accuses a l'ecran");
+
   // --- NON MESURE -> GRIS, distinct du vert (D2 effort, aucun tool-call) ---
   const eff = await lireChip(s.page, "Effort");
   check(eff.trouve && eff.libelle === "non mesuré", `D2 effort rendu "non mesuré" (obtenu "${eff.libelle}")`);
   check(eff.couleur !== RGB_OK, `Le "non mesuré" n'est PAS peint en vert (${eff.couleur} != ok) - honnetete`);
 
-  await s.page.screenshot({ path: "verify/captures/pont-visibilite-divergence.png" });
+  // Nom de capture SEPARE selon le mode : un run env-sabote ne doit PAS ecraser
+  // la capture HONNETE (sinon le fichier commite montrerait le rendu menteur).
+  const capName = UI_SABOTAGE ? "pont-visibilite-ui-sabote.png" : "pont-visibilite-divergence.png";
+  await s.page.screenshot({ path: `verify/captures/${capName}` });
   check(s.consoleErrors.length === 0, `0 erreur console page honnete (${s.consoleErrors.length})`);
   if (s.consoleErrors.length) console.error(s.consoleErrors);
   await s.close();

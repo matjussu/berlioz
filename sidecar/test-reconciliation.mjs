@@ -22,6 +22,8 @@ import {
   reconcilierSkillsPlugins,
   reconcilier,
 } from "./src/reconciliation.mjs";
+// Fonction PURE (aucune session SDK a l'import) : la fusion des 2 captures.
+import { fusionnerCaptures } from "./src/baseline.mjs";
 
 let echecs = 0;
 const check = (ok, label) => {
@@ -156,6 +158,46 @@ const eq = (a, b, label) => check(a === b, `${label} (attendu ${b}, obtenu ${a})
   eq(degrade.volets.surface_non_declaree.verdict, VERDICT.NON_MESURE, "D3-(iii): Sens 2 NON MESURE (baseline absente)");
   check(degrade.verdict !== VERDICT.DIVERGENCE, "D3-(iii): le herite ne faux-rougit PAS sans baseline (jamais divergence)");
   eq(degrade.verdict, VERDICT.NON_MESURE, "D3-(iii): global NON MESURE (deny-by-default, pas de match a moitie)");
+
+  // (iv) FINDING #2 : baseline INSTABLE (set MCP herite non deterministe, 2
+  // captures differentes) -> Sens 2 NON MESURE, JAMAIS un mur de rouges sur les
+  // connecteurs ambiants. Meme avec un "intrus" reel qui aurait rougi, la source
+  // instable interdit d'accuser. Sens 1 (declare mort) reste mesure.
+  const instable = reconcilierMcp({
+    declared: ["roster-bus", "fantome"],
+    reel: [
+      { name: "roster-bus", status: "connected" },
+      { name: "claude.ai Notion", status: "pending" },
+      { name: "claude.ai Figma", status: "needs-auth" },
+    ],
+    baseline: { tools: ["Read"], mcp: ["claude.ai Notion"], mcp_stable: false },
+  });
+  eq(instable.volets.surface_non_declaree.verdict, VERDICT.NON_MESURE, "D3-(iv): baseline instable -> Sens 2 NON MESURE (pas de mur de rouges herites)");
+  check(/instable/.test(instable.volets.surface_non_declaree.detail), "D3-(iv): le detail dit que la surface heritee est INSTABLE");
+  eq(instable.volets.declare_mort.verdict, VERDICT.DIVERGENCE, "D3-(iv): Sens 1 reste mesure et rouge (fantome mort) malgre l'instabilite");
+  check(
+    !(Array.isArray(instable.volets.surface_non_declaree.detail)),
+    "D3-(iv): aucune liste de connecteurs ambiants accuses (le detail est une raison, pas un mur)",
+  );
+}
+
+// ---- FUSION des captures baseline (finding #2 : union + flag d'instabilite) ----
+{
+  // Deux captures IDENTIQUES -> stable, union = le set.
+  const s1 = fusionnerCaptures({ mcp: ["claude.ai Notion", "claude.ai Figma"] }, { mcp: ["claude.ai Figma", "claude.ai Notion"] });
+  check(s1.mcp_stable === true, "FUSION: 2 captures identiques -> stable");
+  eq(s1.mcp.join(","), "claude.ai Figma,claude.ai Notion", "FUSION: union = le set (trie)");
+
+  // Un connecteur vu par UNE SEULE capture -> present dans l'UNION (absorbe) MAIS
+  // sets differents -> instable (l'appelant grisera Sens 2). L'union reduit les
+  // faux-rouges, le flag grise honnetement le reste.
+  const s2 = fusionnerCaptures({ mcp: ["claude.ai Notion"] }, { mcp: [] });
+  check(s2.mcp.includes("claude.ai Notion"), "FUSION: connecteur vu par 1 SEULE capture -> dans l'UNION (absorbe)");
+  check(s2.mcp_stable === false, "FUSION: sets differents -> INSTABLE (flag honnete)");
+
+  // Deux vides -> stable, union vide (prod propre : 0 herite, Sens 2 mesure normalement).
+  const s3 = fusionnerCaptures({ mcp: [] }, { mcp: [] });
+  check(s3.mcp_stable === true && s3.mcp.length === 0, "FUSION: 0 herite des deux cotes -> stable, union vide (prod propre)");
 }
 
 // ---- BASELINE GATE (load-bearing) ----
