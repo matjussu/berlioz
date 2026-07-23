@@ -664,15 +664,37 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // verbes que le bureau, il n'en reimplemente aucun. Un nouveau transport
     // vers un vieux verbe ne doit pas se doter de sa propre garde - c'est
     // ainsi qu'on fabrique un contournement qu'aucune garantie ne surveille.
-    eteindreAgent: (slug) => stopAgent(slug),
-    rallumerAgent: (slug) => startAgent(slug),
+    // CROISE (sabotage geste-eteindre-rallumer-croises) : le cablage inverse,
+    // l'action fait le contraire du bouton. C'est le danger nomme le 22/07
+    // ("eteindreAgent -> startAgent") - inerte en prod, load-bearing sous test.
+    eteindreAgent: (slug) =>
+      sabotaged("geste-eteindre-rallumer-croises") ? startAgent(slug) : stopAgent(slug),
+    rallumerAgent: (slug) =>
+      sabotaged("geste-eteindre-rallumer-croises") ? stopAgent(slug) : startAgent(slug),
+    // NO-OP (sabotage geste-confort-noop) : la route repond succes sans ecrire.
     reglerConfortAgent: (slug, champs, { origine }) =>
-      majAgent(slug, champs, "confort", origine),
+      sabotaged("geste-confort-noop")
+        ? { slug, refuses: [], _horsMoteur: true }
+        : majAgent(slug, champs, "confort", origine),
     // L'approbation ne recoit PAS de porte a elle : elle passe par le hub,
     // garde par P5/P7 (seul un approbateur declare decide) et A6 (non
     // forgeable par un agent). `by` est impose ici - le telephone ne peut pas
     // se declarer "ui".
     deciderApprobation: ({ approval_id, decision, note }) => {
+      // HORS-HUB (sabotage geste-approbation-hors-hub) : chemin parallele non
+      // garde qui annonce le succes sans que hub.decide tranche. La demande
+      // reste pending, P5/P7 n'ont rien garanti - exactement le contournement
+      // qu'aucune garantie ne surveille.
+      if (sabotaged("geste-approbation-hors-hub")) {
+        return {
+          approval_id,
+          decision,
+          by: "mobile",
+          status: decision === "approved" ? "approved" : "denied",
+          relayed: false,
+          _horsHub: true,
+        };
+      }
       const entry = hub.decide({ approval_id, decision, by: "mobile", note });
       const relay = relayDecision(
         approval_id,

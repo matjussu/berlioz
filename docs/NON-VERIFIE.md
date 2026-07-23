@@ -1205,6 +1205,25 @@ mais le wifi-off restait requis et il a ete verifie.
 
 ## Les quatre gestes mobiles : la ROUTE est prouvee, le CABLAGE ne l'est pas
 
+**STATUT (23/07, lot cablage-4-gestes)** : cablage PROUVE E2E par vecteur
+AUTOMATISE reproductible (`sidecar/test-gestes-e2e.mjs`), vrai superviseur
+subprocess (jamais de doublure), vraie route HTTP, effet SYSTEME observe.
+Repartition assumee :
+- **confort + approbation : effet-systeme reel en test:sec ROUTINE** (sans decor
+  SDK). confort -> relecture disque de agent.json ; approbation -> hub audit
+  "decided" pour l'approval_id EXACT seede (meme hub, via la vraie hub.request).
+- **rallumer + eteindre, WIRING route->verbe en test:sec ROUTINE** (reponse
+  synchrone depuis baseline stopped, non racy, non doublure).
+- **rallumer + eteindre, EFFET-PROCESS en test:full** (child reel ne/tue,
+  filiation /proc, kill ESRCH), DECOR-GATE (auth SDK).
+Falsifiable par inversion : sabotages `geste-eteindre-rallumer-croises` (un
+levier, rallumer ET eteindre rougissent - le danger nomme le 22/07),
+`geste-confort-noop`, `geste-approbation-hors-hub` (approval_id laisse pending).
+Enregistres dans test-falsification.mjs (GESTE-CROISE/CONFORT/APPRO).
+
+Trois LIMITES connues nees du lot (ci-dessous, apres le corps historique). Cette
+ligne reste comme trace de methode - le trou de doublure est ferme.
+
 **Affirme** : rien de faux. MOB-CLOTURE et MOB-AGIR disent vrai sur ce
 qu'elles couvrent. C'est leur perimetre qui est plus etroit qu'il n'en a
 l'air.
@@ -1251,8 +1270,49 @@ Ce point de donnee NE FERME PAS cette ligne : c'est un geste (rallumer), par
 recette MANUELLE. La ligne demande des vecteurs AUTOMATISES pour les QUATRE
 gestes (eteindre, rallumer, confort, approbation), rejoues a chaque run. Un
 geste manuel prouve que le fil existe une fois ; il ne remplace pas le harnais
-qui l'exerce a chaque fois. La formulation reste : raccordement non verifie
-par vecteur reproductible.
+qui l'exerce a chaque fois. Ce harnais existe desormais (lot 23/07), voir le
+STATUT en tete de section.
+
+### Limite 1 - wiring rallumer/eteindre : attrape l'INVERSION, pas le NO-OP
+
+Le check wiring (test:sec, routine) lit la REPONSE SYNCHRONE d'un POST depuis un
+baseline stopped. Il attrape l'INVERSION (croise : eteindre -> "starting" au lieu
+de "stopped"). Il n'attrape PAS un no-op : un eteindre-no-op sur un agent stopped
+rend "stopped", identique au correct ; un rallumer-no-op qui ne forke rien rend
+"stopped"/pid null -> confondu avec le croise cote lecture, mais surtout le no-op
+lui-meme n'a pas de sabotage dedie. Le no-op de rallumer/eteindre est couvert par
+l'EFFET-PROCESS en test:full (le vrai child survit a un eteindre-no-op / ne nait
+pas sur un rallumer-no-op). Jeu de sabotages du lot = croise + confort-noop +
+approbation-hors-hub ; le croise est le danger principal (nomme le 22/07).
+
+### Limite 2 - effet-process : DECISION prouvee, DETECTION reelle non testable ici
+
+L'effet-process (child reel) depend de l'auth SDK abonnement = un DECOR. Deux
+proprietes du garde-fou, de statut different :
+- **DECISION/sortie** ("detection=absent -> emettre NON MESURE, jamais vert") :
+  PROUVEE par le sabotage `force-decor-absent` (force la detection a absent,
+  assert que la sortie est NON MESURE, jamais compte pass). Forcer -> NON MESURE
+  est honnete (la sortie est vraie pour l'entree forcee).
+- **DETECTION reelle** (une vraie auth-absence est bien detectee) : exercee
+  seulement en headless/cron reel SANS auth. NON reproductible sur poste (creds a
+  chemin absolu, robustes : HOME/session-vars strippes n'y changent rien ;
+  desactiver les creds live casserait tout le systeme partage). LIMITE CONNUE.
+  MITIGATION structurelle : la detection N'EST PAS un proxy, c'est le CHILD
+  lui-meme - il persiste SSI sa vraie session SDK s'etablit (agent-child.mjs:386
+  exit(1) sur echec). Detection et auth-du-child ne peuvent pas diverger : un
+  seul objet, pas deux lectures. Le trou "detection buggee qui contredit le
+  child" n'existe donc pas par construction.
+- NON MESURE n'est LEGITIME que si le fork a eu lieu (pid assigne = wiring
+  confirme) PUIS le child meurt. "Pas de fork" -> wiring ROUGE + effet-process
+  SAUTE, jamais NON MESURE : un wiring casse ne peut pas se cacher sous le gris.
+
+### Limite 3 - accounting du levier a sortie non-rouge
+
+`force-decor-absent` a une sortie ATTENDUE non-rouge (NON MESURE), il n'est donc
+pas une entree du harnais falsify (qui attend un rouge). Le harnais le liste dans
+une categorie DISTINCTE ("sortie non-rouge, teste par l'assertion d'un test"),
+jamais confondu avec les vrais orphelins ritual-* (leviers declares sans garantie
+exposee = dette). Utilise, succes non-rouge - pas "non utilise".
 
 ---
 
