@@ -187,6 +187,21 @@ async function preToolUseGate(input) {
   const ti = input.tool_input ?? {};
   const target = ti.command ?? ti.file_path ?? ti.path ?? ti.url ?? null;
 
+  // RECONCILIATION D2 : le hook PreToolUse est le SEUL endroit qui voit l'effort
+  // REELLEMENT applique au tour ("after any silent downgrade", SDK
+  // BaseHookInput.effort.level). Le champ `effort` est ABSENT quand le modele ne
+  // gere pas l'effort - on transmet donc AUSSI cette absence (level:null,
+  // measured:true), qui est une mesure a part entiere (curseur declare mort).
+  // Emis AVANT toute sortie anticipee : la plupart des outils sont pre-autorises
+  // et retournent tot ; capturer l'effort seulement au chemin d'approbation le
+  // manquerait dans le cas courant. C'est une INTROSPECTION du runtime, jamais un
+  // echo de la config passee -> coeur anti-tautologie de D2.
+  process.send?.({
+    type: "effort-applied",
+    level: input.effort?.level ?? null,
+    measured: true,
+  });
+
   // Outils pre-autorises de l'agent (allowed_tools) et canal de coordination
   // interne : ils passent sans remonter au centre d'approbation. Le hook
   // etant appele pour TOUT outil, c'est ici qu'on honore cette liste.
@@ -304,6 +319,13 @@ export function buildSessionOptions({
 }
 
 async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort }) {
+  // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
+  // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
+  // modele -> les cles modelUsage refletent le reel -> D1 rougit. Ce n'est pas un
+  // ecart injecte dans le comparateur, c'est un vrai cablage inverse.
+  if (sabotaged("pont-child-modele-croise")) {
+    model = /haiku/i.test(model ?? "") ? "claude-opus-4-8" : "claude-haiku-4-5-20251001";
+  }
   const tools = allowedTools ?? [
     "Read",
     "Glob",

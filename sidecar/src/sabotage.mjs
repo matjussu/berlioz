@@ -142,6 +142,32 @@ export const SABOTAGES = {
   // une fausse ligne = pire que pas d'outillage.
   "report-first-fail-degraded":
     "l'extracteur de premiere ligne FAIL devient muet (rend null) : le rapport retombe sur la queue aveugle.",
+
+  // ---- Lot pont reconciliation declare-vs-reel (23/07), condition 3.
+  // La baseline mesuree porte la protection anti-faux-rouge de D4/D5
+  // (attendu = baseline U declare). Ce levier CASSE la capture baseline (elle
+  // rend une capture vide) pour prouver le gate load-bearing : D4/D5 doivent
+  // tomber en NON MESURE, JAMAIS en divergence. C'est le motif faux-vert /
+  // etat-qui-survit-a-son-evenement applique a la baseline (CONTRACT note 1).
+  // Forcer la capture a vide -> exiger NON MESURE est honnete (la sortie est
+  // vraie pour l'entree cassee) ; le mensonge serait un faux-rouge sur baseline
+  // manquante, qui desarme la relecture autant qu'un faux vert.
+  "pont-baseline-sabotee":
+    "la capture de baseline rend une surface VIDE (sans built-ins) : le gate doit la refuser et mettre D4/D5 en NON MESURE, jamais en divergence.",
+  // Anti-tautologie de D1, forme falsifiable : force le REEL du modele a echoer
+  // system/init.model (l'echo de la requete) au lieu des cles modelUsage. Sur un
+  // child qui MENT (tourne un autre modele que declare), ce levier ferait passer
+  // D1 en faux MATCH -> il PROUVE que la source du reel (cles modelUsage, pas
+  // l'echo) est ce qui donne au pont son pouvoir de detection. Applique par le
+  // vecteur e2e, cote assemblage du reel.
+  "pont-d1-reel-echo":
+    "le reel de D1 echoe system/init.model au lieu des cles modelUsage : un modele menteur passerait alors en faux MATCH (demontre pourquoi l'echo est interdit).",
+  // Cablage inverse D1 (CONTRACT, forme falsification) : le child tourne
+  // GENUINEMENT un autre modele que agent.json.model. Ce n'est PAS un ecart
+  // injecte dans le comparateur : le tour monte reellement l'autre modele, les
+  // cles modelUsage refletent le REEL. D1 doit rougir (declare != tourne).
+  "pont-child-modele-croise":
+    "l'enfant tourne un modele d'une AUTRE famille que celui declare (haiku<->opus) : vrai ecart runtime, D1 doit rougir sur les cles modelUsage reelles.",
 };
 
 /**

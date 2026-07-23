@@ -1634,6 +1634,41 @@ venu (deplacer + reajuster 3 imports), pas une reecriture.
 
 ---
 
+## Pont D3 : l'absorption Sens 2 des MCP herites - NON PROUVABLE E2E (flaky)
+
+**Affirme** : `baseline.mcp` absorbe les MCP user-level herites (via
+`system/init`) pour qu'un vrai agent ne faux-rougisse pas sur eux (D3 volet
+Sens 2 "surface non declaree").
+
+**Fonde par** : la LOGIQUE est prouvee A SEC (test-reconciliation D3-(i)/(ii)/
+(iii)) : un MCP dans `baseline.mcp` -> Sens 2 match ; mcp-mort declare -> Sens 1
+rougit meme sans baseline ; baseline absente -> Sens 2 NON MESURE, Sens 1 encore
+mesure. Le mecanisme est sain. Ce qui N'EST PAS prouve : l'absorption e2e sur
+session reelle.
+
+**Pourquoi ce n'est pas prouvable e2e** : sonde du 23/07 (2 passes) - le set MCP
+herite dans `system/init` est NON DETERMINISTE (15 a un run, 0 a cinq montages
+d'un autre run, MEME config). Les connecteurs natifs ambiants de la session hote
+fuitent selon le timing. La baseline et l'agent echantillonnent ce set flaky
+INDEPENDAMMENT -> l'absorb n'est pas demontrable de facon reproductible. L'e2e la
+marque NON MESURE quand l'env n'herite pas ce run-la (jamais faux vert, jamais
+FAIL flaky). `mcpServerStatus()` (source "settled") plante `ProcessTransport is
+not ready for writing`.
+
+**Pour trancher** : un heritage MCP STABLE. Soit une prod propre (0 herite -> D3
+strict fiable, rien a absorber), soit de vrais MCP par agent injectes
+PROGRAMMATIQUEMENT (vision Matteo) - set deterministe, `baseline.mcp` l'absorbe
+et l'e2e le prouve. Alternative : trouver une source "settled" fiable du set MCP
+(mcpServerStatus reparee, ou lecture de la config disque).
+
+**En attendant** : ne PAS presenter l'absorb Sens 2 comme "verifie e2e".
+Formulation : "logique prouvee a sec ; absorb e2e NON MESURE tant que l'heritage
+est flaky (artefact dev) ; prod propre = 0 herite". Detail : docs/CONTRACT-
+reconciliation.md section "Residu assume". Le split circonscrit le residu :
+Sens 1 (declare mort, roster-bus) reste deterministe et fiable.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
