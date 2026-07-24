@@ -189,13 +189,19 @@ export function reconcilierEffort({ declared, applied, capacite }) {
  *
  * @param {object} p
  * @param {string[]} p.declared  {roster-bus} U mcpServers declares (settings.json)
- * @param {Array<{name:string,status:string}>|null} p.reel  publicView.tooling.mcp_servers
+ * @param {Array<{name:string,status:string}>|null} p.reel  etat MESURE sur la session
+ *        vivante (mcpServerStatus, cf mcp/etat-reel.mjs) - PLUS le cliche
+ *        system/init, qui annoncait zero ambiant 4 fois sur 5 pendant que huit
+ *        connecteurs tournaient (mesure du 24/07). null = pas de mesure conclue,
+ *        et alors `raisonReel` dit laquelle des deux situations on est.
  * @param {{mcp?:string[], tools?:string[]}|null} [p.baseline]  surface heritee mesuree
  */
-export function reconcilierMcp({ declared, reel, baseline = null }) {
+export function reconcilierMcp({ declared, reel, baseline = null, raisonReel = null }) {
   const base = { dimension: "mcp", declare: [...(declared ?? [])] };
   if (reel == null) {
-    const nm = { verdict: VERDICT.NON_MESURE, detail: "agent sans system/init" };
+    // La RAISON remonte telle quelle : "mesure-en-cours" et "non-mesure" ne se
+    // lisent pas pareil. La premiere se resoudra, la seconde demande une action.
+    const nm = { verdict: VERDICT.NON_MESURE, detail: raisonReel ?? "etat MCP reel non mesure" };
     return { ...base, verdict: VERDICT.NON_MESURE, reel: null, volets: { declare_mort: nm, surface_non_declaree: nm } };
   }
   const attendu = new Set(declared ?? []);
@@ -328,7 +334,12 @@ export function reconcilier({ declare = {}, reel = {}, baseline = null, capacite
   return [
     reconcilierModele({ declared: declare.model ?? null, usage: reel.usage ?? null }),
     reconcilierEffort({ declared: declare.effort ?? null, applied: reel.effort ?? null, capacite }),
-    reconcilierMcp({ declared: declare.mcp ?? [], reel: reel.mcp ?? null, baseline }),
+    reconcilierMcp({
+      declared: declare.mcp ?? [],
+      reel: reel.mcp ?? null,
+      baseline,
+      raisonReel: reel.mcpRaison ?? null,
+    }),
     reconcilierOutils({ baseline, declaredTools: declare.tools ?? [], mcpTools: declare.mcpTools ?? [], reel: reel.tools ?? null }),
     reconcilierSkillsPlugins({ baseline, declaredSkills: declare.skills ?? [], declaredPlugins: declare.plugins ?? [], reelSkills: reel.skills ?? null, reelPlugins: reel.plugins ?? null }),
   ];

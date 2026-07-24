@@ -207,6 +207,16 @@ export const SABOTAGES = {
     "la garantie d'isolation ne pose plus le reglage : l'agent monte en heritant des connecteurs claude.ai ambiants, alors qu'on le declare isole.",
   "isolation-mcp-ecrase-settings":
     "l'isolation ECRASE le settings.json au lieu de le fusionner : mcpServers declares, plugins et permissions de l'agent disparaissent en silence.",
+  // ---- Lot instrument du pont, dimension MCP (24/07). Trois facons de mentir
+  // sur l'etat reel des MCP, une par levier. Les trois produisent un mensonge
+  // RASSURANT, ce qui est le sens dangereux : un faux rouge se relit, un faux
+  // vert ne se rouvre jamais.
+  "pont-mcp-instrument-cliche":
+    "l'instrument retombe sur le cliche system/init au lieu d'interroger la session vivante : un agent qui herite reellement peut s'afficher isole (le defaut d'origine).",
+  "pont-mcp-liste-partielle":
+    "le critere de stabilite se reduit a 'aucun pending', en oubliant que la LISTE grossit encore : la lecture terminale de init+0ms passe pour un resultat.",
+  "pont-mcp-fenetre-muette":
+    "au bout de la fenetre, l'instrument rend ZERO au lieu d'avouer non-mesure : une mesure portant sur rien devient un resultat.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
 };

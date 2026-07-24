@@ -145,6 +145,65 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   };
 }
 
+/**
+ * Ouvre une session et la REND VIVANTE a l'appelant.
+ *
+ * `monterSession` ci-dessus coupe des qu'elle a lu ce qu'elle voulait ; or
+ * `mcpServerStatus()` n'est interrogeable que sur une session OUVERTE (fermer le
+ * flux ferme le canal de controle - c'est ce qui l'avait fait declarer cassee le
+ * 23/07). Les vecteurs qui mesurent l'etat reel ont donc besoin de cette
+ * variante, et de la fermer eux-memes.
+ *
+ * @returns {Promise<{stream:object, init:object|null, fermer:() => Promise<void>}>}
+ */
+export async function ouvrirSession(agentDir, { attenteInitMs = 60000 } = {}) {
+  const options = buildSessionOptions({
+    agentDir,
+    mySlug: "sonde",
+    peerLine: "Aucun autre agent sur le bus pour l'instant.",
+    tools: ["Read"],
+    busServer: busSonde,
+    preToolUseGate: async () => ({ continue: true }),
+    buildEnv: () => {
+      const env = { ...process.env };
+      delete env.ANTHROPIC_API_KEY;
+      delete env.ANTHROPIC_AUTH_TOKEN;
+      delete env.ANTHROPIC_BASE_URL;
+      return env;
+    },
+    onStderr: () => {},
+  });
+
+  const ac = new AbortController();
+  const stream = query({ prompt: unSeulTour(), options: { ...options, abortController: ac } });
+
+  let init = null;
+  const boucle = (async () => {
+    for await (const msg of stream) {
+      if (msg.type === "system" && msg.subtype === "init") init = msg;
+    }
+  })().catch(() => {});
+
+  const limite = Date.now() + attenteInitMs;
+  while (!init && Date.now() < limite) await new Promise((r) => setTimeout(r, 50));
+
+  return {
+    stream,
+    get init() {
+      return init;
+    },
+    fermer: async () => {
+      ac.abort();
+      try {
+        await stream.return?.();
+      } catch {
+        /* deja coupe */
+      }
+      await boucle;
+    },
+  };
+}
+
 /** Le CLI a-t-il REELLEMENT recupere des connecteurs ? (et combien) */
 export function serveursRecuperes(verdict) {
   for (const l of verdict) {

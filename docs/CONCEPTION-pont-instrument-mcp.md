@@ -222,6 +222,55 @@ reellement connecte -> l'instrument doit rapporter au moins un ambiant
   mesure qui l'invalide et que la laisser serait laisser un piege ; re-examiner
   la baseline ailleurs.
 
+## PERIMETRE DE CONTAMINATION (exigence Jarvis, 24/07)
+
+"Une erreur d'instrument ne se limite jamais a l'endroit ou on l'a trouvee."
+Voici ce qui a ete CONCLU a partir du comptage de `system/init.mcp_servers`.
+Inventaire, pas correction - sauf le point 2, arbitre en Q5.
+
+**1. `docs/CONTRACT-reconciliation.md`, section "Residu assume" - 4 affirmations,
+dont 2 MESUREMENT FAUSSES.**
+
+- "L'heritage MCP dans `system/init` est NON DETERMINISTE (15 a un run, 0 a cinq
+  montages)" -> ce n'est pas l'HERITAGE qui est non deterministe, c'est le
+  CLICHE. L'heritage, lui, est stable : 14 serveurs, 8 connected, sur 5
+  montages sur 5.
+- "Le declencheur est le fait de passer `mcpServers` programmatiquement
+  (roster-bus) ; sans lui, 0 herite" -> **FAUX, mesure**. Sans aucun
+  `mcpServers` : 14 connecteurs, 8 connected. Le declencheur reel est
+  l'eligibilite de la session (auth abonnement), pas roster-bus.
+- "`mcpServerStatus()` plante `ProcessTransport is not ready for writing` -> pas
+  un fallback simple" -> **FAUX, mesure**. Elle fonctionne sur session vivante,
+  9 montages sur 9 ; elle ne plante que sur session fermee.
+- "L'absorption Sens 2 n'est PAS prouvable e2e tant que l'heritage est flaky, la
+  baseline et l'agent echantillonnant le set flaky INDEPENDAMMENT" -> la premisse
+  tombe avec le reste. Si le set est stable quand on le mesure settled, alors
+  cette absorption redevient probablement prouvable e2e. **C'est la ou la
+  contamination cesse d'etre une erreur de doc et devient une occasion** : un
+  residu declare impossible depuis le 23/07 ne l'est peut-etre plus.
+
+**2. `sidecar/src/baseline.mjs` - la justification de la forme du code.**
+Lignes ~34-36 et ~100 : le motif "sans `mcpServers`, 0 herite" justifie le
+montage d'un roster-bus local pour la representativite. Lignes ~146-153 : la
+double capture + union est justifiee par "le set MCP herite de `system/init` est
+NON DETERMINISTE". Corrige DANS CE LOT (commentaire seul, comportement inchange,
+arbitrage Q5).
+
+**3. `sidecar/src/reconciliation.mjs`, lignes ~180-182 et ~227-229.** Le meme
+motif "non deterministe" justifie le passage de Sens 2 en NON MESURE via le flag
+d'instabilite. La parade reste bonne en defense en profondeur ; sa RAISON est a
+reecrire une fois cet instrument livre. Hors de ce lot.
+
+**4. `docs/NON-VERIFIE.md`, entree "Pont D3"** - deja corrigee le 24/07 avec les
+mesures (MAJ isolation MCP).
+
+**5. `docs/CONCEPTION-isolation-mcp.md`, phase 1 sections 3 et 4** - deja
+annotees "RESOLU EN PHASE 2", l'ancien texte laisse en l'etat avec son renvoi.
+
+**Ce que l'inventaire ne couvre pas** : les conclusions tirees ORALEMENT ou dans
+des rapports peers a partir de la meme sonde, qui ne laissent pas de trace dans
+l'arbre. Il n'y a pas de mecanisme pour les retrouver.
+
 ## Cout
 
 Sonde : 11 montages de session reelle, tours "ping" interrompus, aucune sortie

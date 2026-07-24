@@ -21,6 +21,7 @@ import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
+import { releverEtat } from "./mcp/etat-reel.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -327,6 +328,57 @@ export function buildSessionOptions({
   };
 }
 
+/**
+ * Mesure l'etat REEL des MCP de la session et le rapporte au superviseur.
+ *
+ * CHAQUE TRANSITION EST ENVOYEE, pas seulement le verdict final : l'attente
+ * doit se VOIR. Un ecran qui reste vide pendant qu'on mesure se lit "rien", ce
+ * qui deplacerait le mensonge au lieu de le corriger.
+ *
+ * La mesure porte l'IDENTITE DE LA SESSION. Une mesure faite sur une session
+ * qui n'existe plus n'est pas une mesure, c'est un souvenir : c'est le
+ * superviseur qui la jette au redemarrage, sur la foi de cet identifiant.
+ *
+ * Ne jette jamais : un instrument de mesure qui casse le tour de l'agent serait
+ * un remede pire que le mal.
+ */
+function mesurerMcp(stream, cliche, sessionIdMesure) {
+  releverEtat({
+    lire: () => stream.mcpServerStatus(),
+    cliche,
+    surEtape: (v) =>
+      process.send?.({
+        type: "mcp-etat",
+        session_id: sessionIdMesure,
+        etat: v.etat,
+        serveurs: v.serveurs,
+        raison: v.raison,
+        stabilise_a_ms: v.stabiliseAMs,
+      }),
+  })
+    .then((v) =>
+      process.send?.({
+        type: "mcp-etat",
+        session_id: sessionIdMesure,
+        etat: v.etat,
+        serveurs: v.serveurs,
+        raison: v.raison,
+        stabilise_a_ms: v.stabiliseAMs,
+        final: true,
+      })
+    )
+    .catch((e) =>
+      process.send?.({
+        type: "mcp-etat",
+        session_id: sessionIdMesure,
+        etat: "non-mesure",
+        serveurs: null,
+        raison: `la mesure a echoue : ${String(e?.message || e)}`,
+        final: true,
+      })
+    );
+}
+
 async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort }) {
   // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
   // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
@@ -391,6 +443,16 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     if (msg.type === "system" && msg.subtype === "init" && msg.session_id) {
       sessionId = msg.session_id;
       process.send?.({ type: "session", sessionId });
+      // MESURE DE L'ETAT REEL DES MCP. Lancee ici, en tache de fond : elle ne
+      // doit pas retarder le premier tour de l'agent. C'est le SEUL endroit
+      // d'ou `mcpServerStatus()` est joignable (l'objet query vit ici), et elle
+      // n'est interrogeable que sur une session VIVANTE - d'ou la mesure au fil
+      // de la session plutot qu'une capture au demarrage.
+      //
+      // `system/init.mcp_servers` n'est plus la source : il est passe en
+      // `cliche`, ou il ne sert QU'AU LEVIER de falsification. C'est la
+      // difference entre lire l'etat et lire un souvenir de l'etat.
+      mesurerMcp(stream, msg.mcp_servers ?? [], msg.session_id);
     }
     process.send?.({ type: "stream", payload: msg });
     if (msg.type === "result") {

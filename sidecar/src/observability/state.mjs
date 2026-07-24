@@ -60,7 +60,16 @@ export function emptyState(slug) {
     // outillage : DISPONIBLE vs UTILISE (c'est la difference qui interesse)
     tools_available: [],
     tools_used: {}, // nom -> {count, last_at, by_subagent}
-    mcp_servers: [], // [{name, status, called: bool}]
+    mcp_servers: [], // [{name, status, called: bool}] - CLICHE system/init, cf mcp_reel
+    // ETAT REEL DES MCP, mesure sur la session vivante (mcpServerStatus) et
+    // pose par le superviseur a la reception du message IPC `mcp-etat`.
+    //
+    // A NE PAS CONFONDRE avec `mcp_servers` ci-dessus, qui est le cliche de
+    // system/init : mesure du 24/07, ce cliche annonce ZERO connecteur ambiant
+    // quatre fois sur cinq alors que huit tournent, et ne montre jamais un seul
+    // serveur `connected`. Il reste expose pour l'affichage historique, il n'est
+    // plus la source du reel. null = pas encore mesure, jamais "aucun serveur".
+    mcp_reel: null, // { etat, serveurs|null, raison|null, stabilise_a_ms, session_id, mesure_a }
     skills_available: [],
     skills_used: {},
     slash_commands_available: 0,
@@ -333,6 +342,10 @@ export function publicView(st) {
         : Object.entries(st.tools_used).map(([name, v]) => ({ name, ...v })),
       mcp_servers: st.mcp_servers,
       mcp_called: st.mcp_servers.filter((m) => m.called).map((m) => m.name),
+      // Le REEL, distinct du cliche. Expose tel quel, avec son etat : l'ecran
+      // doit pouvoir dire "mesure en cours" plutot que de paraitre vide, et
+      // "non mesure" avec sa raison plutot que d'afficher zero.
+      mcp_reel: st.mcp_reel,
       skills_available: st.skills_available.length,
       skills_used: Object.keys(st.skills_used),
       // Plugins charges (D5). Meme statut de MESURE DE SESSION que les skills :
