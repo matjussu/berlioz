@@ -1764,20 +1764,56 @@ par deux leviers. Ce point-la n'est PAS une dette.
 **Ce qui reste non verifie, et qu'il ne faut pas laisser glisser** :
 
 - **Les `mcpServers` declares dans le settings.json d'un agent ne chargent
-  toujours pas.** Sonde anterieure : 0 sous `settingSources:["project"]` (cf
-  docs/CONTRACT-reconciliation.md). L'isolation les PRESERVE dans le fichier
-  (vecteur I2), elle ne les rend pas vivants. Formulation a employer : "l'agent
-  n'herite plus de l'ambiant ; ses propres MCP declares restent a cabler". C'est
-  ce qui separe aujourd'hui un Jarvis-dans-Roster de la lecture de son vault -
-  seul `roster-bus`, injecte programmatiquement, est reellement connecte. Pour
-  trancher : injecter les MCP declares par l'option SDK `mcpServers` comme
-  roster-bus, puis mesurer `connected` sur session reelle.
+  toujours pas - et on sait maintenant POURQUOI.** L'isolation les PRESERVE dans
+  le fichier (vecteur I2), elle ne les rend pas vivants. Formulation a employer :
+  "l'agent n'herite plus de l'ambiant ; ses propres MCP declares restent a
+  cabler". C'est ce qui separe aujourd'hui un Jarvis-dans-Roster de la lecture de
+  son vault - seul `roster-bus`, injecte programmatiquement, est reellement
+  connecte.
+
+  **Sonde ponctuelle du 24/07** (trois bras, meme serveur MCP stdio minimal,
+  montage identique aux vrais agents, isolation active dans les trois) :
+
+  | ou le MCP est declare | resultat mesure |
+  |---|---|
+  | `.claude/settings.json` -> `mcpServers` | JAMAIS lu : aucune mention dans le journal du CLI |
+  | `.mcp.json` a la racine du dossier de l'agent | `connected`, outil expose a l'agent |
+  | `.mcp.json` + `enableAllProjectMcpServers` | identique |
+
+  Cause, lue dans le binaire du CLI : pour le scope projet, la config MCP vient
+  des `.mcp.json` remontes depuis le cwd, PAS du `mcpServers` des settings. Les
+  scopes user et local, eux, sont ecartes par `settingSources:["project"]` -
+  c'est d'ailleurs pourquoi les MCP personnels de la machine ne fuitent pas.
+
+  **Statut de cette mesure** : sonde ponctuelle, PAS un vecteur versionne. Elle
+  oriente le lot suivant, elle ne le remplace pas, et elle n'est protegee par
+  aucune regression tant qu'un vecteur ne la porte pas.
+
+  **A trancher dans ce lot suivant, et ce n'est pas qu'un detail de plomberie** :
+  le bras `.mcp.json` seul s'est connecte SANS aucune approbation. Un dossier
+  importe qui apporte son propre `.mcp.json` ferait donc demarrer ses serveurs
+  MCP dans la session de l'agent, sans que personne l'ait valide. Choisir entre
+  l'injection programmatique (comme roster-bus : Roster decide ce qui monte) et
+  le fichier (l'utilisateur lit et edite, mais la porte est ouverte) est une
+  decision de confiance, pas de confort.
 
 - **La coupe mesuree porte sur les connecteurs claude.ai (`claudeai-proxy`).**
   Les sessions isolees observees ne montrent aucun autre serveur ambiant, mais
   aucun vecteur n'AFFIRME qu'aucune autre voie d'heritage n'existe (plugins,
   hooks, skills user-level). Formulation : "l'heritage claude.ai est coupe,
   mesure ; l'absence de TOUTE autre voie d'heritage n'est pas etablie".
+
+- **Le temoin de `test-memoire-e2e.mjs` a echoue une fois sur quatre le 24/07.**
+  Constate en controle de non-regression de ce lot : l'agent a repondu `INCONNU`
+  au lieu de restituer le jeton de sa memoire, une fois, puis a repondu juste aux
+  trois runs suivants (et une fois sur `main`, sans le lot). Aucun mecanisme
+  reliant l'isolation a cet echec n'a ete trouve - l'isolation ne touche ni
+  l'injection ni le disque, et les temoins de decor (memoire presente, index
+  porteur du jeton) etaient verts au run rate. Ce n'est donc PAS impute au lot,
+  et ce n'est pas non plus declare sans rapport : c'est une observation, avec son
+  compte. Formulation : "le bras temoin de ce vecteur depend d'une reponse de
+  modele et a montre une variance ; un echec isole dans `test:full` doit etre
+  rejoue avant d'etre lu comme une regression".
 
 - **Un `settings.json` illisible laisse l'agent NON isole.** C'est un choix : on
   ne detruit pas une config qu'on n'a pas su lire. L'enfant l'ecrit sur stderr,
