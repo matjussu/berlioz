@@ -55,6 +55,9 @@ export function emptyState(slug) {
     // l'enfant ("after any silent downgrade"). Pose par le superviseur a la
     // reception du message IPC effort-applied, jamais deduit d'ici.
     effort_applied: null, // { measured:bool, level:string|null, measured_at } | null
+    // RAPPEL CONTEXTUEL du dernier tour. null tant qu'aucun tour n'a eu lieu
+    // (etat NON MESURE, jamais confondu avec "rien n'a ete rappele").
+    rappel: null,
     // RECONCILIATION D5 : plugins charges, mesures a system/init (comme skills).
     plugins: [], // [name]
     // outillage : DISPONIBLE vs UTILISE (c'est la difference qui interesse)
@@ -311,6 +314,7 @@ export function publicView(st) {
     // tant qu'aucun tour / tool-call n'a eu lieu (etat NON MESURE cote pont).
     model_usage: st.model_usage,
     effort_applied: st.effort_applied,
+    rappel: st.rappel,
     busy: sabotaged("obs-never-busy") ? false : st.status === "working",
     current_tool: st.current_tool,
     subagents: {

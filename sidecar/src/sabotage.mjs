@@ -77,6 +77,24 @@ export const SABOTAGES = {
   "wizard-etat-fantome":
     "channel.stop devient une facade : il declare l'arret sans arreter la boucle - l'abandon du wizard laisse un poller fantome",
 
+  // ---- Lot RAPPEL CONTEXTUEL (24/07). Six leviers, un par propriete que le
+  // moteur doit tenir. Trois portent la garantie livree (rappeler, se taire,
+  // revenir), trois protegent des defauts DEJA VUS : la coupe muette
+  // (injection.mjs), le defaut de longueur mesure par Jarvis sur son corpus
+  // reel, et la requete trop courte pour accrocher quoi que ce soit.
+  "rappel-non-injecte":
+    "le moteur calcule sa selection mais ne pose RIEN en additionalContext : une regle qui ne vit que dans une note redevient inapplicable",
+  "rappel-seuil-toujours-vrai":
+    "les deux barrieres acceptent tout : la garantie anti-surcharge tombe, chaque tour recoit du rappel qu'il soit pertinent ou non",
+  "rappel-marqueur-persistant":
+    "l'anti-repetition cesse d'EXPIRER et devient un marqueur 'deja livre' definitif - motif de bug recurrent (curseur d'ack, marqueur de rituel)",
+  "rappel-coupe-muette":
+    "la coupe au plafond d'octets n'est plus annoncee : l'agent croit tenir tout ce qui etait pertinent",
+  "rappel-note-entiere":
+    "la segmentation est desactivee : une note entiere est scoree d'un bloc, donc la note la plus longue du corpus gagne par sa seule taille (defaut mesure par Jarvis le 24/07, rapport 161 entre la plus longue et la mediane)",
+  "rappel-requete-dernier-message-seul":
+    "la fenetre de requete retombe au dernier message : les formulations vagues et courtes n'accrochent plus rien",
+
   // ---- MOB-CLOTURE (22/07) : cinq leviers la ou MOB-LECTURE en avait un.
   // MOB-LECTURE tenait par NON-EXISTENCE ("aucune route d'ecriture n'existe"),
   // et un seul sabotage suffisait a la casser. Les verbes d'action l'ont

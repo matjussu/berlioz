@@ -615,6 +615,72 @@ const CASES = [
     sabotage: "report-first-fail-degraded",
     breaks: "l'extracteur devient muet : le rapport retombe sur la queue aveugle (le trou D9)",
   },
+
+  // ---- Lot RAPPEL CONTEXTUEL (24/07). Le lot memoire injectait l'INDEX au
+  // demarrage ; il declarait lui-meme ne PAS reproduire le rappel de la note
+  // pertinente au moment ou elle s'applique. Ce lot ferme ce trou.
+  //
+  // Six leviers. Trois portent la garantie livree (rappeler, savoir se taire,
+  // revenir), trois protegent des defauts DEJA VUS ailleurs : la troncature
+  // muette, le document long qui gagne par sa taille, et la requete trop
+  // courte pour accrocher quoi que ce soit.
+  {
+    id: "RAPPEL-INJECTE",
+    guarantee:
+      "une note pertinente est POSEE dans le tour (additionalContext), pas seulement selectionnee",
+    script: "test-rappel.mjs",
+    sabotage: "rappel-non-injecte",
+    breaks: "le moteur calcule sa selection et ne pose rien : la regle redevient inapplicable",
+  },
+  {
+    id: "RAPPEL-SEUIL",
+    guarantee:
+      "les DEUX barrieres sont respectees : rien n'entre sans les franchir, rien n'est ecarte au-dessus du seuil (garantie anti-surcharge)",
+    script: "test-rappel.mjs",
+    sabotage: "rappel-seuil-toujours-vrai",
+    breaks: "le seuil accepte tout : chaque tour recoit du rappel, pertinent ou non",
+  },
+  {
+    id: "RAPPEL-EXPIRATION",
+    guarantee:
+      "l'anti-repetition EXPIRE : passees ses deux bornes, la note peut revenir",
+    // Motif de bug recurrent de ce depot - un marqueur qui SURVIT a son
+    // evenement. Il a deja coute le curseur d'ack (v2-no-cursor) et le
+    // marqueur de rituel (ritual-advance-anyway).
+    script: "test-rappel.mjs",
+    sabotage: "rappel-marqueur-persistant",
+    breaks: "l'anti-repetition devient un marqueur 'deja livre' definitif : la note ne revient JAMAIS",
+  },
+  {
+    id: "RAPPEL-COUPE-DITE",
+    guarantee: "la coupe au plafond d'octets est ANNONCEE dans le bloc injecte",
+    script: "test-rappel.mjs",
+    sabotage: "rappel-coupe-muette",
+    breaks: "la troncature redevient muette : l'agent se croit complet alors qu'il ne l'est pas",
+  },
+  {
+    id: "RAPPEL-LONGUEUR",
+    guarantee:
+      "la note la PLUS LONGUE du corpus ne remonte pas par sa seule taille (l'unite scoree est le segment, pas la note)",
+    // Defaut mesure par Jarvis le 24/07 sur son corpus reel : note la plus
+    // longue 356 837 octets contre une mediane a 2 222, rapport 161. Un
+    // journal contient tout le vocabulaire, donc il couvrait n'importe quelle
+    // question par accident. Le vecteur porte une GARDE DE FIXTURE : il refuse
+    // de compter vert si son propre corpus n'a pas un rapport de taille assez
+    // marque - sans quoi une fixture devenue sage laisserait le defaut revenir
+    // derriere un vecteur toujours vert.
+    script: "test-rappel.mjs",
+    sabotage: "rappel-note-entiere",
+    breaks: "la segmentation est retiree : la note geante est scoree d'un bloc et gagne par sa taille",
+  },
+  {
+    id: "RAPPEL-FENETRE",
+    guarantee:
+      "une formulation vague et courte accroche quand meme, grace au contexte recent des tours precedents",
+    script: "test-rappel.mjs",
+    sabotage: "rappel-requete-dernier-message-seul",
+    breaks: "la requete retombe au dernier message : la formulation vague ne ramene plus rien",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

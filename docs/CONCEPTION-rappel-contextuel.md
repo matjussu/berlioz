@@ -287,6 +287,42 @@ d'index. Deux raisons, dont une mesuree :
    supposant qu'il ira lire serait donc concevoir contre une mesure. Ce qu'on
    veut qu'il applique doit etre DANS le bloc.
 
+### Deux defauts trouves par le vecteur a sec, et corriges
+
+Le vecteur a sec a fait son travail : il a rougi sur deux choses que la
+conception avait mal posees. Elles sont consignees ici parce qu'un correctif
+sans sa raison redevient une decision orpheline.
+
+**1. L'unite de SCORE et l'unite d'INJECTION ne sont pas la meme.**
+
+En n'injectant que le segment qui avait gagne le score, on livrait a l'agent
+le passage qui RESSEMBLE a sa question et on lui retirait celui qui y REPOND.
+Cas reel du vecteur : la question decrit le symptome ("le canal ne repond
+plus"), le segment gagnant est la section "Symptome", et la regle applicable
+vit dans la section "Cause". Amputation silencieuse, avec un rappel declare
+reussi.
+
+Correction : le segment reste l'unite de SCORE (c'est lui qui corrige le
+defaut de longueur), et la NOTE ENTIERE devient l'unite d'INJECTION tant
+qu'elle tient dans un budget par note (`NOTE_ENTIERE_MAX`, defaut 4000
+octets). Une note mediane passe donc entiere ; seules les notes pathologiques
+tombent au meilleur passage. Les deux problemes que la segmentation resolvait
+restent resolus, et celui qu'elle creait disparait.
+
+**2. L'anti-repetition etait clee par SEGMENT alors que l'unite injectee etait
+devenue la NOTE.**
+
+Consequence : une note injectee integralement revenait au tour suivant par un
+AUTRE de ses segments. L'anti-repetition etait contournee par sa propre cle,
+en silence, tout en se declarant active - une garantie qui se croit tenue.
+
+Correction : la cle est l'unite REELLEMENT injectee. Note entiere -> cle par
+note. Note trop longue pour tenir entiere -> cle par segment, parce que deux
+passages d'un journal sont des contenus DIFFERENTS et qu'interdire le second
+interdirait un rappel legitime. La cle est calculee a UN seul endroit et
+transportee, jamais recalculee cote appelant : deux formules qui divergeraient
+rendraient l'anti-repetition inoperante sans qu'aucun test le voie.
+
 ### Le libelle du bloc est une piece MESUREE, pas une prose
 
 Meme avertissement que `injection.mjs:141-153`, et pour la meme raison
@@ -482,3 +518,20 @@ session : c'est la raison d'etre du decoupage a sec / e2e.
   son harnais sur son corpus. Ce lot ne les reproduit pas. Ce qu'il prouve est
   binaire et strict : une regle qui n'arrive que par le rappel est appliquee,
   et cesse de l'etre quand on coupe le rappel.
+- **La VALEUR d'une note n'est pas modelisee, seulement sa correspondance
+  lexicale.** La segmentation empeche un journal de gagner par sa TAILLE ;
+  elle ne l'empeche pas de remonter quand un de ses petits passages contient
+  reellement les termes de la question. Constate pendant la mise au point :
+  une question a vocabulaire disperse peut faire remonter une entree de
+  journal qui ne porte aucune regle. Le moteur sait mesurer une
+  correspondance, il ne sait pas distinguer une regle d'une note de suivi.
+  Piste (hors lot) : le lot 2, en portant nativement la convention d'ecriture,
+  donnerait un type de note exploitable comme signal.
+- **Un cas negatif ou les jetons existent tous dans le corpus mais ou aucune
+  note n'en couvre assez.** Non constructible sur une fixture de 4 notes sans
+  tricher : avec si peu de notes, tout jeton du corpus designe fortement UNE
+  note, donc la question devient reellement pertinente. Le vecteur mesure a la
+  place l'invariant des barrieres (rien n'entre sans les franchir, rien n'est
+  ecarte au-dessus du seuil), qui est falsifiable par le meme levier. Dit
+  plutot que masque : pecher une chaine qui rend zero aurait ete ajuster le
+  test jusqu'a ce qu'il passe.
