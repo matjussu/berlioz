@@ -237,6 +237,14 @@ export const SABOTAGES = {
     "au bout de la fenetre, l'instrument rend ZERO au lieu d'avouer non-mesure : une mesure portant sur rien devient un resultat.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
+  // ---- Lot branchement des MCP par agent (24/07). Le bus et les serveurs de
+  // l'agent partagent un DICTIONNAIRE : c'est une collision de noms qui attend.
+  // Les serveurs peuvent venir d'un import, donc d'un dossier qu'on ne controle
+  // pas, et le bus porte l'identite d'expediteur (vecteur anti-usurpation C1).
+  // Un vol de place ne casserait rien de visible - l'agent aurait toujours un
+  // serveur nomme "roster-bus", avec les outils de quelqu'un d'autre derriere.
+  "mcp-nom-reserve-accepte":
+    "les serveurs declares sont fusionnes APRES le bus : un serveur importe nomme 'roster-bus' prend la place du canal qui porte l'identite d'expediteur.",
 };
 
 /**

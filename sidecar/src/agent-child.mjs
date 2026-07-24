@@ -278,6 +278,8 @@ export function buildSessionOptions({
   resumeSessionId,
   model,
   effort,
+  serveursMcp = {},
+  strictMcp = false,
 }) {
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
@@ -324,7 +326,29 @@ export function buildSessionOptions({
       PreToolUse: [{ hooks: [preToolUseGate] }],
       ...(rappelHook ? { UserPromptSubmit: [{ hooks: [rappelHook] }] } : {}),
     },
-    mcpServers: { "roster-bus": busServer },
+    // LES MCP DE L'AGENT MONTENT PAR LA MEME PORTE QUE LE BUS.
+    //
+    // C'est la seule porte qui marche, et c'est mesure : un MCP declare dans le
+    // `settings.json` de l'agent n'est JAMAIS lu par le CLI (0 demarrage apres
+    // 16150 ms, nom absent du journal), alors qu'un `.mcp.json` a la racine du
+    // dossier se connecte ET execute sa commande sans que personne ait valide
+    // (marqueur ecrit 3230 ms apres le montage). Vecteur
+    // sidecar/test-mcp-canal-e2e.mjs, 24/07, les trois bras dans le meme run.
+    //
+    // ROSTER-BUS EST ECRIT EN DERNIER, ET CE N'EST PAS COSMETIQUE. Les serveurs
+    // d'un agent peuvent venir d'un import, donc d'ailleurs. Un serveur nomme
+    // "roster-bus" prendrait la place du canal qui porte l'identite
+    // d'expediteur - celui que le vecteur anti-usurpation C1 protege cote IPC -
+    // et il le ferait sans rien casser de visible. Le bus gagne toujours.
+    mcpServers: sabotaged("mcp-nom-reserve-accepte")
+      ? { "roster-bus": busServer, ...serveursMcp }
+      : { ...serveursMcp, "roster-bus": busServer },
+    // ABSENT tant qu'on ne le demande pas, comme le modele et l'effort : ce
+    // reglage ferme des sources de configuration entieres (`.mcp.json` du
+    // projet, reglages, plugins, frontmatter des sous-agents sur disque). Le
+    // poser par defaut avant d'avoir mesure ce que la derniere ligne recouvre
+    // serait construire sur une doc plutot que sur une mesure.
+    ...(strictMcp ? { strictMcpConfig: true } : {}),
     includePartialMessages: true,
     env: buildEnv(),
     stderr: onStderr,

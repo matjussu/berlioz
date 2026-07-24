@@ -75,6 +75,7 @@ export async function monterSession(
   {
     attenteVerdictMs = 15000,
     optionsSup = {},
+    optionsBuild = {},
     attendreFichier = null,
     attenteFichierMs = 0,
   } = {}
@@ -99,6 +100,12 @@ export async function monterSession(
       return env;
     },
     onStderr: () => {},
+    // `optionsBuild` traverse la FONCTION DE PRODUCTION, il ne la contourne
+    // pas. C'est la difference entre un garde qui rejoue le chemin reel et une
+    // reconstitution : les serveurs d'un agent doivent arriver au SDK par le
+    // meme code que celui qui les y mettra en production, sinon la sonde
+    // mesurerait un montage qui n'existe nulle part.
+    ...optionsBuild,
   });
 
   const ac = new AbortController();
@@ -193,6 +200,12 @@ export async function monterSession(
     fichierVuAMs,
     attenduMs,
     init: Boolean(init),
+    // Les sous-agents SUR DISQUE que la session a reellement enregistres. Sans
+    // ce champ, "aucun serveur declare en frontmatter n'a demarre" est
+    // ambigu : on ne sait pas si la protection a joue ou si le sous-agent
+    // n'etait meme pas charge. Une absence n'est lisible que quand on peut
+    // montrer que la chose etait bien la.
+    agents: init?.agents ?? [],
     serveurs,
     ambiants: serveurs.filter((s) => !s.startsWith("roster-bus")),
     outils: init?.tools ?? [],

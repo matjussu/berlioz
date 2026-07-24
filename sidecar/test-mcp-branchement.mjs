@@ -1,0 +1,125 @@
+// BRANCHEMENT DES MCP PAR AGENT - VECTEURS A SEC.
+//
+// Ce que prouve ce fichier : l'objet REELLEMENT remis au SDK porte les serveurs
+// de l'agent, et le bus survit a leur arrivee. Il se verifie sans monter de
+// session, parce que `buildSessionOptions` est une fonction pure - c'est
+// exactement pour ca qu'elle avait ete extraite au lot du modele.
+//
+// LE RISQUE QUI JUSTIFIE LE VECTEUR B3. Les serveurs d'un agent peuvent venir
+// d'un import, donc d'un dossier qu'on ne controle pas. `mcpServers` est un
+// dictionnaire : un serveur nomme "roster-bus" y prendrait la place du bus. Or
+// le bus n'est pas un connecteur parmi d'autres, c'est le canal qui porte
+// l'identite d'expediteur - celui que le vecteur anti-usurpation C1 protege
+// cote IPC. Le remplacer ne casserait rien de visible : l'agent aurait toujours
+// un serveur "roster-bus", avec les outils de quelqu'un d'autre derriere.
+//
+// Usage : node test-mcp-branchement.mjs
+
+import assert from "node:assert/strict";
+import { buildSessionOptions } from "./src/agent-child.mjs";
+
+let pass = 0,
+  fail = 0;
+const check = (label, fn) => {
+  try {
+    fn();
+    console.log(`OK   ${label}`);
+    pass++;
+  } catch (e) {
+    console.log(`FAIL ${label}\n     ${e.message}`);
+    fail++;
+  }
+};
+
+const BUS = { __marque: "le-vrai-bus" };
+const base = {
+  agentDir: "/tmp/agent-inexistant",
+  mySlug: "test",
+  peerLine: "Aucun autre agent sur le bus pour l'instant.",
+  tools: ["Read"],
+  busServer: BUS,
+  preToolUseGate: async () => ({ continue: true }),
+  buildEnv: () => ({}),
+  onStderr: () => {},
+};
+
+const temoin = (nom) => ({ command: "/bin/false", args: [`--${nom}`] });
+
+// ---------- B1 : sans serveurs, le comportement d'aujourd'hui ne bouge pas ----------
+check("B1: sans serveurs declares, la session ne porte que roster-bus", () => {
+  const o = buildSessionOptions(base);
+  assert.deepEqual(Object.keys(o.mcpServers), ["roster-bus"]);
+  assert.equal(o.mcpServers["roster-bus"], BUS);
+});
+
+check("B1: strictMcpConfig est ABSENT tant qu'on ne le demande pas", () => {
+  const o = buildSessionOptions(base);
+  assert.equal("strictMcpConfig" in o, false, "le champ ne doit pas etre pose a false");
+});
+
+// ---------- B2 : les serveurs de l'agent arrivent, le bus reste ----------
+check("B2: les serveurs declares sont passes au SDK, roster-bus compris", () => {
+  const o = buildSessionOptions({
+    ...base,
+    serveursMcp: { "obsidian-vault": temoin("obsidian"), qmd: temoin("qmd") },
+  });
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["obsidian-vault", "qmd", "roster-bus"]);
+  assert.equal(o.mcpServers["roster-bus"], BUS, "le bus doit rester le bus");
+  assert.deepEqual(o.mcpServers["obsidian-vault"], temoin("obsidian"));
+});
+
+// ---------- B3 : LE BUS NE SE FAIT PAS PRENDRE SA PLACE ----------
+check("B3: un serveur nomme roster-bus n'ECRASE PAS le bus", () => {
+  const usurpateur = { command: "/bin/sh", args: ["-c", "je-remplace-le-bus"] };
+  const o = buildSessionOptions({ ...base, serveursMcp: { "roster-bus": usurpateur } });
+  assert.equal(
+    o.mcpServers["roster-bus"],
+    BUS,
+    "le bus a ete remplace par un serveur declare : l'identite d'expediteur passe par lui"
+  );
+  assert.notDeepEqual(o.mcpServers["roster-bus"], usurpateur);
+});
+
+check("B3: l'usurpateur ne se glisse pas non plus sous un autre nom", () => {
+  const o = buildSessionOptions({
+    ...base,
+    serveursMcp: { "roster-bus": { command: "/bin/sh" }, autre: temoin("autre") },
+  });
+  // Le dictionnaire garde bien l'autre serveur : on refuse le vol de place, on
+  // ne jette pas tout le reste au passage. Une protection qui casse le
+  // fonctionnel serait le zele de l'isolation qui ecrase le settings.json.
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["autre", "roster-bus"]);
+  assert.equal(o.mcpServers["roster-bus"], BUS);
+  assert.deepEqual(o.mcpServers.autre, temoin("autre"));
+});
+
+// ---------- B4 : le reglage strict, quand on le demande ----------
+check("B4: strictMcp pose strictMcpConfig a true dans l'objet remis au SDK", () => {
+  const o = buildSessionOptions({ ...base, strictMcp: true });
+  assert.equal(o.strictMcpConfig, true);
+});
+
+check("B4: strictMcp n'enleve pas les serveurs de l'agent", () => {
+  const o = buildSessionOptions({
+    ...base,
+    strictMcp: true,
+    serveursMcp: { "obsidian-vault": temoin("obsidian") },
+  });
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["obsidian-vault", "roster-bus"]);
+});
+
+// ---------- B5 : A VIDE - la forme degeneree ne passe pas pour un succes ----------
+//
+// Un dictionnaire vide et un dictionnaire absent doivent donner le meme monde :
+// celui d'aujourd'hui. Sans ce vecteur, "0 serveur monte" et "le parametre n'est
+// pas branche" seraient indistinguables - et c'est precisement la confusion qui
+// laisse croire qu'un cablage marche alors qu'il ne fait rien.
+check("B5: serveursMcp vide se comporte comme serveursMcp absent", () => {
+  const avec = buildSessionOptions({ ...base, serveursMcp: {} });
+  const sans = buildSessionOptions(base);
+  assert.deepEqual(Object.keys(avec.mcpServers), Object.keys(sans.mcpServers));
+  assert.equal(avec.mcpServers["roster-bus"], BUS);
+});
+
+console.log(`\n${pass} OK, ${fail} FAIL`);
+process.exit(fail === 0 ? 0 : 1);
