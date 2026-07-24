@@ -1849,6 +1849,43 @@ par deux leviers. Ce point-la n'est PAS une dette.
 
 ---
 
+## Instrument MCP du pont : la fenetre est calibree sur CINQ montages
+
+**Livre le 24/07** : la dimension MCP du reel est mesuree sur la session vivante
+(`mcpServerStatus`) et non plus lue dans le cliche `system/init`. Trois etats,
+trois leviers de falsification, un vecteur du sens rassurant sur session reelle
+(un agent qui herite 14 connecteurs ne peut pas s'afficher isole). Ce point-la
+est mesure, ce n'est pas une dette.
+
+**Ce qui reste non verifie** :
+
+- **La garantie est "stable pendant 3 releves apres un plancher de 6 s", PAS
+  "aucun serveur n'arrivera plus jamais".** Les bornes sont adossees a cinq
+  montages : stabilisation observee a 3008, 3008, 3010, 3012 et 4016 ms apres
+  l'init. **Cinq echantillons pour un maximum, c'est peu.** Un connecteur
+  anormalement lent - fetch claude.ai rate-limite (429), reseau degrade, machine
+  chargee - pourrait arriver APRES la fenetre et faire affirmer "isole" a tort.
+  Formulation a employer : "l'instrument observe pendant N et conclut, ou avoue
+  au-dela", jamais "l'instrument sait toujours". Pour trancher : rejouer la
+  calibration sur une machine chargee et en reseau degrade, et sur un
+  environnement a fetch lent.
+
+- **Les deux etats "mesure en cours" et "non mesure" sont distincts dans
+  l'instrument, mais pas encore dans le VOCABULAIRE VISUEL de l'ecran.** Le pont
+  compte quatre verdicts (seam unique `verdictVisual`, deny-by-default) ; les
+  deux etats y tombent tous deux sur l'anneau gris, et c'est le TEXTE de la
+  raison qui les separe ("mesure en cours : ..." contre "non mesure : ..."). Une
+  attente n'est donc jamais lue comme un panneau vide, mais elle a la meme
+  couleur qu'un aveu. Ajouter une 5e valeur touche l'union partagee et les
+  baselines visuelles : a arbitrer, pas a glisser.
+
+- **`needs-auth` compte comme herite** (arbitrage 24/07) : un connecteur present
+  mais non authentifie est bien dans la surface de la session et peut devenir
+  `connected` par une action faite ailleurs. Il est rendu a part. Ce qui n'est
+  pas verifie : qu'un `needs-auth` ne puisse pas etre appele par l'agent.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

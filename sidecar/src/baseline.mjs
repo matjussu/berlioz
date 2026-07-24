@@ -28,15 +28,27 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 
-// REPRESENTATIVITE (note 3 de Jarvis) : la baseline doit etre montee SOUS LES
-// MEMES CONDITIONS que les vrais agents. Sonde du 23/07 : passer `mcpServers`
-// programmatiquement (roster-bus) DECLENCHE le chargement des MCP user-level
-// par le SDK (un agent avec roster-bus voit les 14 connecteurs herites ; un
-// agent SANS mcpServers en voit 0). Un agent-baseline sans roster-bus serait
-// donc "trop minimal" : sa surface heritee ne representerait pas celle des vrais
-// agents, et baseline.mcp n'absorberait rien -> le faux-rouge survivrait. On
-// monte donc un roster-bus programmatique LOCAL (meme forme qu'agent-child,
-// mais SANS importer agent-child pour eviter ses effets de bord process.on).
+// REPRESENTATIVITE : la baseline doit etre montee SOUS LES MEMES CONDITIONS
+// que les vrais agents. On monte donc un roster-bus programmatique LOCAL (meme
+// forme qu'agent-child, mais SANS importer agent-child pour eviter ses effets
+// de bord process.on).
+//
+// CORRECTION DU 24/07 - la raison qui etait ecrite ici etait FAUSSE. Elle
+// disait : "passer mcpServers programmatiquement DECLENCHE le chargement des
+// MCP user-level ; un agent SANS mcpServers en voit 0". Mesure : une session
+// montee sans AUCUN mcpServers voit 14 connecteurs ambiants, dont 8 connected.
+// Le declencheur reel est l'eligibilite de la session (auth abonnement), pas
+// roster-bus. L'erreur venait de l'instrument : la sonde du 23/07 lisait
+// `system/init.mcp_servers`, qui annonce zero ambiant quatre fois sur cinq -
+// la meme erreur de mesure que ce que repare le lot instrument.
+//
+// CE QUI RESTE DE LA RAISON, honnetement : monter la baseline comme les vrais
+// agents reste souhaitable par principe de representativite. Mais l'argument
+// CHIFFRE qui justifiait roster-bus en particulier n'existe plus, et aucune
+// mesure ne montre aujourd'hui que sa presence change la surface heritee. Le
+// comportement est donc conserve SANS justification etablie, en attente d'un
+// reexamen de la baseline (hors lot instrument) - et il vaut mieux le lire ici
+// que de croire a un motif qui a ete mesure faux.
 // roster-bus est le declencheur declare, EXCLU de baseline.mcp (deja dans
 // `declared` cote reconciliation) : la baseline mesure la surface HERITEE.
 const NOM_BUS = "roster-bus";
@@ -96,8 +108,9 @@ async function unMontage() {
       settingSources: ["project"],
       permissionMode: "default",
       allowedTools: [],
-      // Meme condition de montage que les vrais agents : le roster-bus
-      // programmatique declenche le chargement des MCP user-level herites.
+      // Meme condition de montage que les vrais agents. ATTENTION : ce n'est
+      // PAS roster-bus qui declenche l'heritage ambiant (motif mesure faux le
+      // 24/07, cf en-tete) - c'est une mesure de representativite, rien de plus.
       mcpServers: { [NOM_BUS]: serveurBusFactice() },
       includePartialMessages: false,
       env: buildEnv(),
@@ -143,9 +156,17 @@ async function unMontage() {
 /**
  * Capture la baseline (tools/skills/plugins/mcp herites) sur session SDK reelle.
  *
- * DOUBLE CAPTURE (finding #2, 23/07) : le set MCP herite de system/init est NON
- * DETERMINISTE en environnement a connecteurs ambiants (cf CONTRACT "Residu
- * assume"). Une capture unique laisse une VRAIE divergence Sens 2 rouge sur ces
+ * DOUBLE CAPTURE (finding #2, 23/07) : le set MCP herite tel que lu dans
+ * `system/init` varie d'un montage a l'autre en environnement a connecteurs
+ * ambiants (cf CONTRACT "Residu assume").
+ *
+ * PRECISION DU 24/07 : ce n'est pas l'HERITAGE qui est non deterministe, c'est
+ * le CLICHE. L'heritage mesure sur la session vivante est stable (14 serveurs,
+ * 8 connected, 5 montages sur 5) ; `system/init` en annonce zero quatre fois
+ * sur cinq parce qu'il est emis avant que les connecteurs soient branches. La
+ * parade ci-dessous reste en place en defense en profondeur, mais sa raison
+ * d'etre a change : elle compense un instrument, pas un monde instable. Son
+ * reexamen appartient au lot qui reprendra la baseline. Une capture unique laisse une VRAIE divergence Sens 2 rouge sur ces
  * connecteurs herites - un MUR de faux-rouges dans l'UI, exactement le "crier au
  * loup" qui detruit la confiance autant qu'un mensonge. Parade : on capture DEUX
  * fois. `baseline.mcp` = UNION des deux (absorbe tout herite vu par l'une OU

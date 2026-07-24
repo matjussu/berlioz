@@ -894,10 +894,35 @@ async function construireReconciliation(slug) {
     ? (declare.model ? { keys: [declare.model], primary: declare.model, subtype: "success" } : null)
     : v.model_usage;
 
+  // Traduit la mesure d'etat reel des MCP en couple {serveurs, raison} pour le
+  // comparateur. Trois etats en entree, deux sorties possibles : une liste de
+  // serveurs quand la mesure a CONCLU, sinon null avec le motif - et le motif
+  // distingue l'attente ("mesure en cours, ca va se resoudre") de l'aveu.
+  const mcpMesure = (() => {
+    const m = v.tooling.mcp_reel;
+    if (!m) return { serveurs: null, raison: "etat MCP pas encore mesure (agent arrete ou session non demarree)" };
+    if (m.etat === "mesure") return { serveurs: m.serveurs, raison: null };
+    // Le libelle DIT lequel des deux etats on est. Le pont les rend tous deux
+    // "non mesure" dans son vocabulaire de verdicts (4 valeurs, seam unique
+    // cote UI) : tant que ce vocabulaire n'a pas de 5e valeur, c'est le TEXTE
+    // qui porte la difference entre une attente qui va se resoudre et un aveu.
+    // La distinction visuelle reste a faire - elle touche l'union partagee et
+    // les baselines de l'ecran, donc elle s'arbitre, elle ne se glisse pas.
+    const libelle = m.etat === "mesure-en-cours" ? "mesure en cours" : "non mesure";
+    return { serveurs: null, raison: `${libelle}${m.raison ? ` : ${m.raison}` : ""}` };
+  })();
+
   const reel = {
     usage,
     effort: v.effort_applied,
-    mcp: v.session_id ? v.tooling.mcp_servers : null,
+    // LA DIMENSION MCP NE VIENT PLUS DU CLICHE system/init. Elle vient de la
+    // mesure faite sur la session vivante (mcpServerStatus). Tant qu'elle n'a
+    // pas conclu - ou si elle a echoue - le pont recoit `null` ET la raison,
+    // donc D3 tombe en NON MESURE. Il ne recoit JAMAIS une liste vide, qui se
+    // lirait "cet agent n'herite de rien" : c'est precisement le faux vert que
+    // ce lot supprime.
+    mcp: mcpMesure.serveurs,
+    mcpRaison: mcpMesure.raison,
     tools: v.session_id ? v.tooling.tools_available_names : null,
     skills: v.session_id ? v.tooling.skills_available_names : null,
     plugins: v.session_id ? v.tooling.plugins_names : null,
@@ -930,6 +955,14 @@ function startAgent(slug) {
   const agentDir = path.join(WORKSPACE, "agents", slug);
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
+
+  // LA MESURE MCP MEURT AVEC SA SESSION (condition posee a l'arbitrage du
+  // 24/07). Un agent qui redemarre monte une AUTRE session : conserver l'etat
+  // mesure sur la precedente afficherait une valeur qui survit a l'evenement
+  // qui l'a produite - un souvenir presente comme une mesure. On repart donc a
+  // "pas encore mesure", ce qui est vrai, plutot qu'a la derniere valeur
+  // connue, qui serait vraisemblable et fausse.
+  obsState(slug).mcp_reel = null;
 
   // MARQUAGE EXPLICITE, pose au spawn. Un jour il faudra ramasser nos
   // orphelins ; les reconnaitre a leur ligne de commande serait une
@@ -988,6 +1021,34 @@ function startAgent(slug) {
         write({
           event: "agent.observed",
           params: { agent: slug, changed, state: publicView(st) },
+        });
+      }
+    } else if (msg.type === "mcp-etat") {
+      // ETAT REEL DES MCP, mesure sur la session vivante (mcpServerStatus), et
+      // non plus lu dans le cliche system/init - qui annoncait ZERO connecteur
+      // ambiant quatre fois sur cinq pendant que huit tournaient.
+      //
+      // L'IDENTITE DE SESSION EST PORTEE PAR LA MESURE. Une mesure venue d'une
+      // session qui n'est plus celle en cours est jetee : elle survivrait a
+      // l'evenement qui l'a produite, motif qu'on traque partout ailleurs.
+      const st = obsState(slug);
+      if (msg.session_id && entry.sessionId && msg.session_id !== entry.sessionId) {
+        write({
+          event: "agent.mcp-mesure-perimee",
+          params: { agent: slug, mesure_de: msg.session_id, session_courante: entry.sessionId },
+        });
+      } else {
+        st.mcp_reel = {
+          etat: msg.etat,
+          serveurs: msg.serveurs ?? null,
+          raison: msg.raison ?? null,
+          stabilise_a_ms: msg.stabilise_a_ms ?? null,
+          session_id: msg.session_id ?? null,
+          mesure_a: new Date().toISOString(),
+        };
+        write({
+          event: "agent.observed",
+          params: { agent: slug, changed: ["mcp_reel"], state: publicView(st) },
         });
       }
     } else if (msg.type === "effort-applied") {

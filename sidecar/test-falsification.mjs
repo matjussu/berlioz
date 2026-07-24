@@ -257,6 +257,36 @@ const CASES = [
     sabotage: "isolation-mcp-ecrase-settings",
     breaks: "le settings.json est ecrase par la seule cle d'isolation : la config de l'agent disparait en silence",
   },
+  // ---- Lot instrument du pont, dimension MCP (24/07). Le defaut repare : le
+  // pont lisait le CLICHE system/init, qui annoncait zero connecteur ambiant
+  // quatre fois sur cinq pendant que huit tournaient. Les trois leviers
+  // produisent tous un mensonge RASSURANT, qui est le sens dangereux.
+  {
+    id: "PONT-MCP-SOURCE",
+    guarantee:
+      "l'instrument mesure l'etat REEL des MCP sur la session vivante : un agent qui herite ne peut jamais s'afficher isole",
+    script: "test-pont-instrument-mcp.mjs",
+    sabotage: "pont-mcp-instrument-cliche",
+    breaks: "l'instrument retombe sur le cliche system/init : l'agent qui herite 14 connecteurs s'affiche isole",
+  },
+  {
+    id: "PONT-MCP-LISTE",
+    guarantee:
+      "une lecture terminale mais INCOMPLETE ne conclut pas : la liste des serveurs grossit encore apres l'init",
+    // Le piege central du lot, et la sonde s'y est fait prendre la premiere :
+    // a init+0ms un agent non isole rend un seul serveur, connected, aucun
+    // pending. Lecture confiante, et fausse.
+    script: "test-pont-instrument-mcp.mjs",
+    sabotage: "pont-mcp-liste-partielle",
+    breaks: "le critere retombe sur 'aucun pending' : la lecture de init+0ms passe pour un resultat",
+  },
+  {
+    id: "PONT-MCP-AVEU",
+    guarantee: "faute de stabilisation, l'instrument AVOUE (non-mesure motive) au lieu de rendre zero",
+    script: "test-pont-instrument-mcp.mjs",
+    sabotage: "pont-mcp-fenetre-muette",
+    breaks: "au bout de la fenetre, zero est rendu comme un resultat : une mesure portant sur rien passe au vert",
+  },
   {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
