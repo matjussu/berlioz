@@ -276,15 +276,29 @@ export const SETUP_PATHS = [
   ".claude/settings.json",
   ".claude/settings.local.json",
   ".claude/hooks",
+  ".claude/memory",
   ".mcp.json",
 ];
 
-export function fingerprintSetup(root) {
+/**
+ * @param {string} root
+ * @param {object} [opts]
+ * @param {string[]} [opts.extraPaths] chemins ABSOLUS a couvrir en plus des
+ *   chemins de setup. Sert au magasin de memoire gere par le harnais, qui vit
+ *   hors du dossier source (~/.claude/projects/...). Sans lui, l'empreinte ne
+ *   couvrirait PAS un contenu qu'on vient de se mettre a lire et a copier :
+ *   une preuve creuse exactement la ou on a elargi la portee, soit le defaut
+ *   du 20/07 rejoue.
+ */
+export function fingerprintSetup(root, { extraPaths = [] } = {}) {
   const base = realPathDeep(root);
   const parts = [];
   let files = 0;
-  for (const rel of SETUP_PATHS) {
-    const abs = path.join(base, rel);
+  const cibles = [
+    ...SETUP_PATHS.map((rel) => [rel, path.join(base, rel)]),
+    ...extraPaths.map((abs) => [`hors-source:${abs}`, abs]),
+  ];
+  for (const [rel, abs] of cibles) {
     if (!fs.existsSync(abs)) {
       parts.push(`${rel}|absent`);
       continue;

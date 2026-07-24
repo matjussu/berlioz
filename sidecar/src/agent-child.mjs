@@ -19,6 +19,7 @@
 import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
+import { blocMemoire } from "./memory/injection.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -273,6 +274,12 @@ export function buildSessionOptions({
   model,
   effort,
 }) {
+  // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
+  // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
+  // memory/ ET les sous-magasins qui y ont ete deposes, chacun nomme avec son
+  // propre index. Rend null quand il n'y a rien du tout - on n'injecte pas une
+  // section vide qui aurait l'air d'une memoire (cf memory/injection.mjs).
+  const memoire = blocMemoire(agentDir);
   return {
     cwd: agentDir,
     // Preset claude_code + settingSources project => le CLAUDE.md du dossier
@@ -285,6 +292,7 @@ export function buildSessionOptions({
         peerLine,
         "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
         "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
+        ...(memoire ? ["", memoire] : []),
       ].join("\n"),
     },
     settingSources: ["project"],

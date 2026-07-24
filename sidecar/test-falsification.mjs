@@ -194,6 +194,46 @@ const CASES = [
     breaks: "channel.start n'arme pas la boucle : demarre mais sourd",
   },
   {
+    id: "MEMOIRE-ACTIVE",
+    guarantee:
+      "un agent importe demarre avec sa memoire ACTIVE : l'index MEMORY.md est injecte au prompt systeme, pas seulement pose sur le disque",
+    // Defaut du 23/07 : l'import ignorait la memoire, et la session n'en lisait
+    // aucune. Le piege, en corrigeant, etait de livrer la copie seule - des
+    // fichiers bien presents, un agent toujours amnesique, et un rapport qui
+    // annonce "memoire reprise". Le levier retire l'injection en LAISSANT les
+    // fichiers en place : c'est la seule facon de separer "presente" d'"active".
+    // Le pendant sur session reelle est test-memoire-e2e.mjs, qui joue les deux
+    // cotes lui-meme (l'agent restitue le jeton, puis ne le peut plus).
+    script: "test-memoire-injection.mjs",
+    sabotage: "memoire-non-injectee",
+    breaks: "l'index n'est plus injecte : la memoire est sur le disque, l'agent est amnesique",
+  },
+  {
+    id: "MEMOIRE-SOUS-MAGASINS",
+    guarantee:
+      "les SOUS-MAGASINS deposes sous memory/ sont nommes dans le bloc injecte, avec leur propre index",
+    // Le meme defaut, un cran plus loin (24/07) : un setup a deux magasins voit
+    // le second copie dans memory/projet/ avec son MEMORY.md a lui, et le bloc
+    // ne nommait que la racine. Memoire presente, memoire inconnue - et cette
+    // fois sans meme un fichier manquant pour le trahir.
+    script: "test-memoire-injection.mjs",
+    sabotage: "memoire-sous-magasins-muets",
+    breaks: "le bloc redevient aveugle aux sous-magasins : leur index n'est jamais annonce",
+  },
+  {
+    id: "MEMOIRE-NON-REPRISE-DECLAREE",
+    guarantee:
+      "les magasins de memoire que l'import NE transporte PAS (harnais des sous-projets) sont enumeres et declares non repris",
+    // Troisieme cran, cote rapport. magasinsMemoire ne regarde que l'encodage
+    // de la racine source : sur ~/projets, 9 magasins de sous-projets (62
+    // notes) sortaient du rapport sans un mot. Le levier fait rendre une liste
+    // VIDE a leur enumeration - forme degeneree exacte de l'omission d'origine,
+    // celle qui laisse un rapport paraitre complet.
+    script: "test-memoire-injection.mjs",
+    sabotage: "import-sous-magasins-muets",
+    breaks: "l'enumeration rend une liste vide : le rapport n'a plus rien a declarer, en silence",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",

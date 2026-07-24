@@ -18,6 +18,7 @@ import {
   fingerprintSetup,
 } from "./safety.mjs";
 import { inventory, formatReport } from "./detect.mjs";
+import { dossierMemoireHarnais } from "./memoire.mjs";
 
 /**
  * Copie un arbre. Les liens symboliques sont SUIVIS (un setup qui symlinke
@@ -121,8 +122,17 @@ export function importSetup({
   if (!fs.existsSync(src.root))
     throw new Error(`dossier introuvable: ${sourceDir}`);
 
+  // Le magasin de memoire du harnais vit HORS du dossier source quand celui-ci
+  // n'est pas le HOME (~/.claude/projects/<cwd encode>/memory). On le fait
+  // entrer dans le perimetre de l'empreinte : sans cela, la preuve
+  // "source intacte" ne couvrirait pas ce qu'on lit et copie desormais.
+  const memoireHorsSource = dossierMemoireHarnais(src.root);
+  const fpOpts = {
+    extraPaths: memoireHorsSource ? [memoireHorsSource] : [],
+  };
+
   // Empreinte AVANT : sert de preuve d'immuabilite (I3).
-  const before = fingerprintSetup(src.root);
+  const before = fingerprintSetup(src.root, fpOpts);
 
   const inv = inventory(src);
   if (!inv.is_claude_setup) {
@@ -132,7 +142,7 @@ export function importSetup({
       inventory: inv,
       report: formatReport(inv),
       fingerprint_before: before.digest,
-      fingerprint_after: fingerprintSetup(src.root).digest,
+      fingerprint_after: fingerprintSetup(src.root, fpOpts).digest,
     };
   }
 
@@ -154,7 +164,7 @@ export function importSetup({
       inventory: inv,
       report: formatReport(inv, { mode, agentSlug: slug }),
       fingerprint_before: before.digest,
-      fingerprint_after: fingerprintSetup(src.root).digest,
+      fingerprint_after: fingerprintSetup(src.root, fpOpts).digest,
     };
   }
 
@@ -184,6 +194,66 @@ export function importSetup({
         base: src.root,
       });
     }
+    // MEMOIRE. Les magasins restent SEPARES et etiquetes : sur un setup reel
+    // (Claudette) les deux portent chacun un MEMORY.md, et une fusion a plat
+    // en ecraserait un par l'autre sans que personne le voie. Le magasin
+    // injecte au demarrage prend la racine memory/ ; l'autre va dans un
+    // sous-dossier, ou le jardinage (memory/diagnose.mjs) le voit quand meme
+    // puisque sa marche est recursive.
+    const seulMagasin = inv.memory.length === 1;
+    for (const m of inv.memory) {
+      let sous = "memory";
+      if (!seulMagasin && m.origine === "projet") {
+        // Le magasin injecte est deja pose a la racine. Si celui-ci portait
+        // deja un dossier "projet", on ne se pose pas dessus : on prend un
+        // nom libre et on le DIT. Ecraser des notes en silence pour gagner un
+        // nom serait la perte de memoire qu'on est en train de reparer.
+        let nom = "projet";
+        for (let i = 2; fs.existsSync(path.join(agentDir, "memory", nom)); i++)
+          nom = `projet-${i}`;
+        if (nom !== "projet")
+          warnings.push(
+            `Le magasin de memoire de convention a ete depose dans ` +
+              `memory/${nom}/ : un dossier "projet" existait deja dans la ` +
+              `memoire reprise, et rien n'a ete ecrase.`
+          );
+        sous = path.join("memory", nom);
+      }
+      copyTree(m.dir, path.join(agentDir, sous), {
+        writeRoot: workspaceDir,
+        emit,
+        symlinks,
+        base: m.dir,
+      });
+      emit?.("memory.imported", {
+        agent: slug,
+        origine: m.origine,
+        source: m.dir,
+        notes: m.notes,
+        index: m.index,
+        destination: sous,
+      });
+    }
+    if (inv.memory.length) {
+      warnings.push(
+        `Memoire reprise : ` +
+          inv.memory
+            .map(
+              (m) =>
+                `${m.notes} note(s) ${m.origine}${m.index ? " avec index" : " SANS index"}` +
+                (m.dans_la_source ? "" : ` (lues HORS du dossier source : ${m.dir})`)
+            )
+            .join(" ; ") +
+          `. Copie : l'agent Roster fait vivre la sienne, la memoire d'origine ` +
+          `reste celle de l'agent source.`
+      );
+    } else {
+      warnings.push(
+        "Aucune memoire trouvee dans la source : l'agent importe demarrera " +
+          "sans memoire procedurale."
+      );
+    }
+
     const broken = symlinks.filter((s) => !s.copied);
     const followed = symlinks.filter((s) => s.copied);
     if (followed.length)
@@ -206,6 +276,13 @@ export function importSetup({
         "Les fichiers sont partages avec la session Claude Code existante ; " +
         "des modifications simultanees peuvent se marcher dessus."
     );
+    if (inv.memory.length)
+      warnings.push(
+        `Memoire NON copiee (mode reference) : ${inv.memory
+          .map((m) => `${m.notes} note(s) ${m.origine}`)
+          .join(", ")}. L'agent Roster ecrira dans la memoire de l'agent ` +
+          `source, qui n'est pas la sienne.`
+      );
   }
 
   // agent.json : la config Roster de l'agent importe
@@ -222,6 +299,29 @@ export function importSetup({
     working_dir: mode === "reference" ? src.root : agentDir,
     mcp_declared: inv.mcp ? Object.keys(inv.mcp) : [],
     model: inv.model ?? null,
+    // Provenance de la memoire : d'ou elle vient, combien de notes, et si un
+    // index a suivi. En mode reference rien n'est copie, la liste reste vide
+    // et le rapport le dit - plutot qu'une liste qui laisserait croire l'inverse.
+    memory_imported:
+      mode === "copy"
+        ? inv.memory.map((m) => ({
+            origine: m.origine,
+            source: m.dir,
+            notes: m.notes,
+            index: m.index,
+          }))
+        : [],
+    // Ce qui N'A PAS suivi, trace a cote de ce qui a suivi : les magasins
+    // harnais des sous-projets de la source. Sans cette trace, six mois plus
+    // tard, agent.json laisserait croire que la memoire reprise etait toute
+    // la memoire.
+    memory_non_reprise: (inv.memory_sous_projets ?? []).map((m) => ({
+      sous_projet: m.sous_projet,
+      chemin_confirme: m.chemin_confirme,
+      source: m.dir,
+      notes: m.notes,
+      index: m.index,
+    })),
   };
   const metaPath = path.join(agentDir, "agent.json");
   assertWritable(metaPath, { writeRoot: workspaceDir, emit });
@@ -243,7 +343,7 @@ export function importSetup({
   }
 
   const report = formatReport(inv, { mode, agentSlug: slug });
-  const after = fingerprintSetup(src.root);
+  const after = fingerprintSetup(src.root, fpOpts);
   const untouched = before.digest === after.digest;
   if (!untouched) {
     emit?.("security.source-modified", {
@@ -264,6 +364,7 @@ export function importSetup({
       unsupported: inv.unsupported,
       ignored: inv.ignored,
       mcp: meta.mcp_declared,
+      memory: meta.memory_imported,
     },
     warnings: [...warnings, ...inv.unsupported.map((u) => `Non repris : ${u}`)],
     report,
