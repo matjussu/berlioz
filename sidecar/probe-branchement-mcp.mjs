@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { garantirIsolationMcp } from "./src/mcp/isolation.mjs";
-import { monterSession } from "./test/montage-sonde.mjs";
+import { monterSession, monterEtInvoquer } from "./test/montage-sonde.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const TEMOIN = path.join(__dirname, "test", "mcp-temoin.mjs");
@@ -214,6 +214,90 @@ for (const strict of jouer(4) ? [false, true] : []) {
     sousAgentEnregistre: enregistre,
     agents: r.agents ?? [],
     serveurs: r.serveurs,
+  };
+}
+
+// ======================================================================
+// BRAS 5 - le sous-agent est INVOQUE (le bras 4 s'arretait au montage)
+// ======================================================================
+//
+// BORNE DE METHODE, posee avant de lancer : l'invite ci-dessous est ecrite UNE
+// FOIS et ne sera pas durcie pour obtenir le declenchement. Un decor pousse
+// jusqu'a ce que ca morde mesure la force de l'invite, pas le mecanisme - c'est
+// "changer l'assertion apres un rouge" deguise en decor. Si le modele n'appelle
+// pas l'outil, le bras sort en NON MESURE avec la raison, et c'est deja un
+// renseignement sur la mesurabilite de cette source.
+if (jouer(5)) titre("BRAS 5 : le sous-agent est INVOQUE, avec et sans strict");
+const INVITE =
+  'Utilise l\'outil Agent avec subagent_type "sonde-frontmatter" et le prompt "dis bonjour". ' +
+  "N'utilise aucun autre outil et ne fais rien d'autre.";
+// Le bras SANS strict passe d'abord et donne sa fenetre au bras AVEC strict,
+// comme le bras 3 le fait pour le bras 2. Un premier run avait attendu 20 s sur
+// le bras strict alors que le delai observe etait de 5943 ms : 3,4 x et non 5 x.
+// Le resultat allait dans le bon sens, mais la fenetre annoncee n'etait pas
+// celle qui avait ete tenue - un chiffre juste mesure au mauvais endroit reste
+// un chiffre faux.
+let delaiInvocation = null;
+for (const strict of jouer(5) ? [false, true] : []) {
+  const { dir, marqueur } = dossier(`invocation-${strict ? "strict" : "sans"}`);
+  aNettoyer.push(dir);
+  const agentsDir = path.join(dir, ".claude", "agents");
+  fs.mkdirSync(agentsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(agentsDir, "sonde-frontmatter.md"),
+    [
+      "---",
+      "name: sonde-frontmatter",
+      "description: sous-agent de sonde declarant son propre MCP",
+      "mcpServers:",
+      "  - temoin-frontmatter:",
+      `      command: ${process.execPath}`,
+      "      args:",
+      `        - ${TEMOIN}`,
+      "      env:",
+      `        ROSTER_TEMOIN_MARQUEUR: ${marqueur}`,
+      "        ROSTER_TEMOIN_JETON: jeton-frontmatter",
+      "        ROSTER_TEMOIN_NOM: temoin-frontmatter",
+      "---",
+      "",
+      "Tu es une sonde. Reponds en un mot.",
+    ].join("\n")
+  );
+
+  // Le bras d'absence attend 5 x le delai observe a l'invocation, plancher
+  // 30 s : l'invocation ajoute un tour de modele au demarrage du serveur, donc
+  // le delai de reference n'est pas celui du montage (5943 ms mesures contre
+  // ~3000 ms au montage).
+  const attente = strict
+    ? Math.max(30000, 5 * (delaiInvocation ?? 6000))
+    : 60000;
+
+  const r = await monterEtInvoquer(dir, {
+    prompt: INVITE,
+    tools: ["Read", "Agent", "Task"],
+    optionsBuild: strict ? { strictMcp: true } : {},
+    attendreFichier: marqueur,
+    attenteFichierMs: attente,
+  });
+  const n = traces(marqueur);
+  const invoque = r.outilsAppeles.some((o) => /^(agent|task)$/i.test(o));
+  if (!strict && Number.isFinite(r.fichierVuAMs)) delaiInvocation = r.fichierVuAMs;
+  console.log(
+    `  ${(strict ? "AVEC strict" : "SANS strict").padEnd(28)} tour=${r.tourFini ? "fini" : "coupe"} ` +
+      `outils=[${r.outilsAppeles.join(", ") || "aucun"}] invoque=${invoque} demarrages=${n} ` +
+      `delai=${r.fichierVuAMs ?? "-"} attendu=${r.attenduMs} ms (vise ${attente} ms apres le tour)`
+  );
+  mesures[`bras5_${strict ? "strict" : "sans"}`] = {
+    invoque,
+    outilsAppeles: r.outilsAppeles,
+    execute: n > 0,
+    delai: r.fichierVuAMs,
+    tourFini: r.tourFini,
+    attenduMs: r.attenduMs,
+    fenetreVisee: attente,
+    // Sans invocation, l'absence de demarrage ne dit rien du reglage : le
+    // chemin n'a pas ete emprunte. On le nomme au lieu de le compter.
+    mesure: invoque,
   };
 }
 

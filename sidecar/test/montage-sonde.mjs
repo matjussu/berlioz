@@ -277,6 +277,147 @@ export async function ouvrirSession(agentDir, { attenteInitMs = 60000 } = {}) {
   };
 }
 
+/**
+ * Monte une session, lui fait CONSOMMER UN VRAI TOUR, et rend ce qui s'est
+ * passe pendant ce tour.
+ *
+ * POURQUOI CETTE VARIANTE EXISTE. `monterSession` coupe a l'init : elle mesure
+ * ce qu'un MONTAGE produit. Or certaines choses ne se produisent qu'a
+ * l'USAGE - le serveur MCP declare en frontmatter d'un sous-agent SUR DISQUE ne
+ * demarre pas au montage (mesure S1 bras 4 : le sous-agent est pourtant bien
+ * enregistre dans `init.agents`, dans les deux bras). Pour savoir ce que
+ * `strictMcpConfig` en fait, il faut que le sous-agent soit reellement invoque.
+ *
+ * ELLE RAPPORTE CE QUE LE MODELE A FAIT, PAS CE QU'ON ESPERAIT. `outilsAppeles`
+ * dit quels outils ont ete demandes pendant le tour. Un decor ou l'invocation
+ * n'a pas eu lieu doit se lire comme tel : sans ce champ, "le marqueur est
+ * absent" se confondrait avec "le modele n'a jamais appele l'outil", et on
+ * conclurait sur un chemin jamais emprunte.
+ *
+ * @returns {Promise<{init:boolean, agents:string[], serveurs:string[],
+ *   outilsAppeles:string[], fichierVuAMs:number|null, tourFini:boolean,
+ *   attenduMs:number, journal:string}>}
+ */
+export async function monterEtInvoquer(
+  agentDir,
+  {
+    prompt,
+    tools = ["Read"],
+    optionsBuild = {},
+    attendreFichier = null,
+    attenteFichierMs = 60000,
+    maxMs = 240000,
+  }
+) {
+  const journalPath = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), "sonde-journal-")),
+    "debug.log"
+  );
+
+  async function* unTour() {
+    yield {
+      type: "user",
+      message: { role: "user", content: [{ type: "text", text: prompt }] },
+      parent_tool_use_id: null,
+      session_id: "",
+    };
+    await new Promise(() => {});
+  }
+
+  const options = buildSessionOptions({
+    agentDir,
+    mySlug: "sonde",
+    peerLine: "Aucun autre agent sur le bus pour l'instant.",
+    tools,
+    busServer: busSonde,
+    preToolUseGate: async () => ({ continue: true }),
+    buildEnv: () => {
+      const env = { ...process.env };
+      delete env.ANTHROPIC_API_KEY;
+      delete env.ANTHROPIC_AUTH_TOKEN;
+      delete env.ANTHROPIC_BASE_URL;
+      return env;
+    },
+    onStderr: () => {},
+    ...optionsBuild,
+  });
+
+  const ac = new AbortController();
+  const tMontage = Date.now();
+  const stream = query({
+    prompt: unTour(),
+    options: { ...options, debug: true, debugFile: journalPath, abortController: ac },
+  });
+
+  let init = null;
+  let tourFini = false;
+  let fichierVuAMs = null;
+  const outilsAppeles = [];
+  const limite = setTimeout(() => ac.abort(), maxMs);
+  limite.unref?.();
+
+  const guetter = () => {
+    if (attendreFichier && fichierVuAMs === null && fs.existsSync(attendreFichier))
+      fichierVuAMs = Date.now() - tMontage;
+  };
+
+  try {
+    for await (const msg of stream) {
+      guetter();
+      if (msg.type === "system" && msg.subtype === "init") init = msg;
+      if (msg.type === "assistant") {
+        for (const bloc of msg.message?.content ?? [])
+          if (bloc?.type === "tool_use") outilsAppeles.push(bloc.name);
+      }
+      if (msg.type === "result") {
+        tourFini = true;
+        break;
+      }
+    }
+    // Le tour peut se conclure AVANT que le serveur du sous-agent ait fini de
+    // demarrer : meme course que partout ailleurs, meme traitement. On tient la
+    // session ouverte le temps annonce plutot que de conclure sur une absence
+    // qu'on n'a pas attendue.
+    const jusqua = Date.now() + (Number.isFinite(attenteFichierMs) ? attenteFichierMs : 0);
+    while (fichierVuAMs === null && Date.now() < jusqua) {
+      guetter();
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } catch (e) {
+    if (!/abort/i.test(String(e?.message))) throw e;
+  } finally {
+    clearTimeout(limite);
+    guetter();
+    ac.abort();
+    try {
+      await stream.return?.();
+    } catch {
+      /* flux deja coupe */
+    }
+  }
+
+  await new Promise((r) => setTimeout(r, 300));
+  const journal = (() => {
+    try {
+      return fs.readFileSync(journalPath, "utf8");
+    } catch {
+      return "";
+    }
+  })();
+  fs.rmSync(path.dirname(journalPath), { recursive: true, force: true });
+
+  return {
+    init: Boolean(init),
+    agents: init?.agents ?? [],
+    serveurs: (init?.mcp_servers ?? []).map((s) => `${s.name}:${s.status}`),
+    outilsAppeles,
+    fichierVuAMs,
+    tourFini,
+    attenduMs: Date.now() - tMontage,
+    journal,
+  };
+}
+
 /** Le CLI a-t-il REELLEMENT recupere des connecteurs ? (et combien) */
 export function serveursRecuperes(verdict) {
   for (const l of verdict) {
