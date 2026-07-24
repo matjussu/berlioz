@@ -102,6 +102,29 @@ sidecar, ni l'interface. Le montage prend toujours `cwd: agentDir`
 pas dans sa source, contrairement a ce que le champ annonce. Je ne le traite pas
 ici (ce serait elargir le lot) : il part dans `docs/NON-VERIFIE.md`.
 
+**Et il y a pire que le champ muet, trouve par Jarvis a la relecture** :
+`test-import.mjs:294` asserte `r.working_dir === realpath(source)` sous le
+libelle **"I5: travaille dans la source"**. Le libelle affirme un COMPORTEMENT
+que l'assertion ne mesure pas : elle ne verifie qu'un champ que rien ne lit. Un
+champ orphelin est muet ; ce test-la PARLE, et il fait croire le comportement
+couvert a qui parcourt la suite. C'est un vert sincere, du meme genre que celui
+du 20/07. Il part dans `NON-VERIFIE.md` avec le champ, et le libelle sera
+corrige (l'assertion peut rester, c'est son titre qui ment).
+
+### 2.6 Le pont declare aujourd'hui une source MESUREE MORTE
+
+`supervisor.mjs:869` : `declare.mcp = ["roster-bus", ...Object.keys(
+settings.mcpServers)]`. La reconciliation compare donc l'attendu au reel a
+partir des `mcpServers` du `settings.json` - la source dont 2.1 mesure qu'elle
+n'est JAMAIS lue par le CLI. Tout agent qui en porterait verrait son volet
+"declare mort" diverger par construction : declare, jamais connecte, jamais
+connectable.
+
+Ce n'est pas visible aujourd'hui parce que l'import ne copie pas le
+`settings.json` (2.2), donc le dictionnaire est vide en pratique. Mais c'est le
+point de branchement exact du lot : ce qui doit alimenter `declare.mcp`, c'est
+l'ensemble VALIDE, pas une source morte.
+
 ---
 
 ## 3. Ce que je livre en premier, avant le moteur
@@ -257,6 +280,25 @@ fichier marqueur des son demarrage, et le vecteur exige l'ABSENCE de ce fichier.
 Un statut `connected` absent prouverait seulement que le CLI n'a pas fini de se
 connecter ; un marqueur absent prouve que la commande n'a pas tourne.
 
+**Et cette absence a une COURSE dedans** (correction Jarvis, et c'est la
+correction la plus importante de la relecture). `sdk.d.ts:1148-1160` le dit :
+le demarrage MCP est NON BLOQUANT par defaut. Un vecteur d'absence qui regarde
+trop tot est donc vert **parce qu'il n'a pas attendu**, pas parce que la
+protection a tenu. C'est mot pour mot la course qui a fait diagnostiquer un
+heritage "intermittent" en phase 1 de l'isolation - 14 serveurs un jour, 0 le
+lendemain, meme decision derriere.
+
+Regle retenue, calquee sur le plancher de 6 s de `mcp/etat-reel.mjs` (adosse aux
+5 stabilisations mesurees, pas devine) : **la fenetre d'attente du vecteur
+hostile est adossee a une mesure, pas choisie.** Le bras 3 de S1 ne rend pas un
+booleen mais un DELAI - temps entre le montage et l'apparition du marqueur, sur
+plusieurs echantillons - et la fenetre vaut un multiple annonce du maximum
+observe. Le marqueur porte donc son horodatage a l'ecriture.
+
+Tant que ce delai n'est pas mesure, le vecteur hostile ne peut pas conclure : il
+sort en NON MESURE, comme le reste du repo. Un vecteur d'absence sans fenetre
+justifiee est une preuve qui ne peut pas rougir.
+
 Et, avant tout comptage : le vecteur tourne **A VIDE d'abord** - aucun serveur
 valide, le montage doit rendre zero. Un compteur qui n'a jamais rendu zero ne
 compte rien (`feedback_process_cleanup_explicit_marking`).
@@ -277,14 +319,29 @@ Trois bras, sessions SDK reelles, montage identique aux vrais agents :
    est-il absent ?
 3. sans `strictMcpConfig`, meme decor -> le marqueur est-il present ? (c'est le
    controle : sans lui, le bras 2 pourrait etre vert parce que le temoin ne
-   demarre jamais, pas parce que la protection tient)
+   demarre jamais, pas parce que la protection tient). **Ce bras rend un DELAI,
+   pas un booleen** : temps montage -> marqueur, sur plusieurs echantillons.
+   C'est lui qui donne sa fenetre au vecteur hostile (section 5).
+4. **sous-agent sur disque declarant du MCP en frontmatter, avec et sans
+   `strictMcpConfig`** (bras ajoute par Jarvis). Raison : le verbatim que je
+   cite en 2.3 nomme "plugins, and on-disk agent frontmatter - including
+   subagent frontmatter MCP" parmi les sources ignorees, **et l'import copie
+   `.claude/agents/` sur disque** (`importer.mjs:184-194`). Un setup importe
+   arrive donc avec des definitions de sous-agents que le reglage nomme
+   explicitement. Ce que "subagent frontmatter MCP" recouvre exactement n'est
+   pas etabli, et sur le setup de Matteo les frontmatters listent des NOMS
+   d'outils MCP, pas des declarations de serveurs : les deux lectures restent
+   ouvertes et je ne les tranche pas au raisonnement. Cout marginal : une a deux
+   sessions, sur une sonde qui tourne de toute facon. Ce qu'on evite : livrer
+   une regression silencieuse sur le cas d'usage central du lot, l'agent
+   importe.
 
 ### Cout en sessions, annonce AVANT lancement
 
-- S1 : **3 sessions** par execution, disons **~15** en comptant les mises au
-  point.
+- S1 : **5 sessions** par execution (bras 3 en plusieurs echantillons pour le
+  delai, bras 4 en deux montages), disons **~20** en comptant les mises au point.
 - Vecteurs e2e ensuite : **5 a 7 sessions** par run complet, et l'ordre de
-  grandeur du developpement du lot est **~40 sessions au total**.
+  grandeur du developpement du lot est **~45 sessions au total**.
 
 Pour comparaison, la campagne du lot memoire etait de 160 sessions appariees.
 Je considere donc que ce lot n'est PAS une campagne au sens de la contrainte, et
@@ -307,37 +364,57 @@ a coute 75 % du quota hebdomadaire. Je ne relancerai pas la question apres coup.
 
 ---
 
-## 8. Questions ouvertes
+## 8. Questions - reponses de la relecture Jarvis (24/07)
 
-- **Q1 - `strictMcpConfig` au montage : oui ?** Ma reco : oui, c'est ce qui rend
-  la garantie structurelle plutot que declarative. Contrepartie a accepter : un
-  `.mcp.json` legitime depose a la main dans un dossier d'agent cessera d'etre lu
-  (aujourd'hui il serait lu - sans validation).
-- **Q2 - stockage : (A) fichier `mcp.json` par agent, ou (B) tout dans
-  `agent.json` ?** Ma reco : (A), avec lecture unique de l'ancien
-  `mcp-imported.json` pour ne pas perdre les dossiers deja importes.
-- **Q3 - qui peut valider ?** Ma reco : verbe dedie, bureau seulement, jamais le
-  telephone. Confirmes-tu, ou veux-tu que ce soit atteignable depuis le mobile
-  appaire "agir" ?
-- **Q4 - peremption stricte ?** Ma reco : oui, discordance d'empreinte = rien ne
-  monte + rapport. L'alternative douce (monter ce qui n'a pas change) fabrique un
-  etat partiel difficile a lire ; je la deconseille.
-- **Q5 - un serveur valide qui ne demarre pas** (commande absente, jeton mort) :
-  je propose de le RAPPORTER et de laisser la session monter sans lui, plutot que
-  de refuser le montage. Un agent inutilisable parce qu'un connecteur secondaire
-  est casse serait un remede pire que le mal - meme regle que l'instrument MCP.
-  Tu confirmes ?
-- **Q6 - lecture du budget de sessions (section 6)** : mon compte te va, ou tu
-  veux le go explicite de Matteo avant la sonde S1 ?
+- **Q1 - `strictMcpConfig` au montage : OUI**, tranche. Deux contreparties
+  acceptees, pas une : (a) un `.mcp.json` legitime depose a la main dans un
+  dossier d'agent cessera d'etre lu ; (b) le frontmatter des sous-agents sur
+  disque est nomme dans la meme liste d'ignores - non etabli, mesure par le bras
+  4 de S1 (section 6) avant livraison.
+- **Q2 - (A)**, fichier `mcp.json` par agent, avec lecture unique de l'ancien
+  nom. Raison retenue : ne pas mettre des `env` porteurs de jetons dans
+  `agent.json`, que deux verbes d'ecriture manipulent deja.
+- **Q3 - bureau seulement**, jamais le telephone. Un serveur MCP execute : il est
+  au moins aussi sensible que `allowed_tools`, deja classe "droits". Le mobile
+  "agir" sert a decider dans le fil du travail, pas a elargir la surface
+  d'execution d'un agent.
+- **Q4 - peremption stricte, oui.** Discordance d'empreinte = rien ne monte +
+  rapport.
+- **Q5 - un serveur valide qui ne demarre pas** : rapporter et monter sans lui,
+  d'accord sur le fond - **mais par l'instrument qui existe deja**, pas par un
+  second chemin ecrit pour ce lot. Deux instruments qui disent l'etat des MCP
+  d'une session, c'est le motif de contamination paye sur la baseline.
+
+  **Verification faite, et l'instrument sait deja le dire.** `reconcilierMcp`
+  (`reconciliation.mjs:199-223`), volet Sens 1 "declare mort" : un nom attendu
+  dont le statut reel n'est pas `connected` rend
+  `declare mais status "<statut>"` en DIVERGENCE. Un serveur valide qui ne
+  demarre pas est exactement ce cas - `failed`, `needs-auth`, ou absent du
+  runtime. Aucune extension de l'instrument n'est necessaire.
+
+  **Ce qui change n'est pas l'instrument, c'est sa SOURCE** (cf 2.6) :
+  `supervisor.mjs:869` alimente `declare.mcp` avec les `mcpServers` du
+  `settings.json`, source dont 2.1 mesure qu'elle n'est jamais lue. Elle doit
+  etre remplacee par l'ensemble VALIDE. Un seul instrument, une seule source, et
+  au passage on supprime un generateur latent de faux-rouges.
+- **Q6 - remontee a Matteo par Jarvis.** Rien n'est lance tant qu'il n'a pas
+  rendu, **y compris V0**. Estimation revisee ci-dessus (section 6) : ~20
+  sessions pour S1, ~45 sur tout le lot.
 
 ---
 
-## 9. Ordre d'execution propose
+## 9. Ordre d'execution
 
-1. V0, le temoin de premisse versionne (section 3). **Avant tout le reste.**
-2. Sonde S1 (section 6), et je rends compte de ce qu'elle a mesure.
-3. Moteur : source de donnees, verbe de validation, peremption, montage.
+**Etape 0 - sans session SDK, faisable pendant l'attente de Q6** : le serveur
+temoin stdio, le squelette de V0, les leviers de sabotage. Rien qui monte une
+session.
+
+1. V0, le temoin de premisse versionne (section 3). **Consomme des sessions :
+   attend Q6.**
+2. Sonde S1, quatre bras (section 6), et je rends compte de ce qu'elle a mesure -
+   y compris du delai qui donnera sa fenetre au vecteur hostile.
+3. Moteur : source de donnees, verbe de validation, peremption, montage,
+   rebranchement de `declare.mcp` sur l'ensemble valide (2.6).
 4. Vecteurs a sec + e2e, leviers de falsification, `test:falsify`.
-5. `NON-VERIFIE.md`, PR, `pnpm test:sec` vert, SHA a l'`order-done`.
-
-Je m'arrete ici et j'attends ta relecture avant l'etape 1.
+5. `NON-VERIFIE.md` (residus + `working_dir` + le libelle menteur de I5), PR,
+   `pnpm test:sec` vert, SHA a l'`order-done`.
