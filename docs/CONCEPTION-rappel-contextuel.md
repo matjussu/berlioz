@@ -2,9 +2,23 @@
 
 Ordre du 2026-07-24, lot 1 sur 2. Design-first : ce document fige la
 conception AVANT le build. Il separe ce qui est MESURE de ce qui est SUPPOSE,
-il nomme la sonde qui manque, et il porte les vecteurs de falsification exiges.
+et il porte les vecteurs de falsification exiges.
 
-Aucune ligne de code n'est ecrite tant que ce document n'est pas arbitre.
+Revision du 24/07 apres retour de Jarvis. Trois changements de fond :
+
+1. la sonde S1 a ete EXECUTEE - le declenchement du hook n'est plus une
+   hypothese, il est mesure (verdict vert) ;
+2. **un defaut reel du scoring, trouve et mesure par Jarvis, est corrige** :
+   la premiere version scorait des notes entieres et laissait donc la note la
+   plus longue du corpus gagner par accident. L'unite scoree devient le
+   segment ;
+3. la requete cesse d'etre le seul dernier message, sur une observation de
+   Jarvis sur les formulations vagues.
+
+Deux arbitrages de Jarvis sont integres : le lot 2 est le chemin d'ECRITURE
+de la memoire (et non la reecriture des descriptions, qui est son travail a
+lui, deja fait), et `PreToolUse` reste hors perimetre parce que l'hypothese
+qui le motive n'est pas testee.
 
 ## Le manque
 
@@ -40,67 +54,72 @@ Mesures faites le 24/07 sur ce depot, lecture seule.
 | `PreToolUse` accepte AUSSI `additionalContext` | `sdk.d.ts:2228-2234`. Confirme le point de Jarvis. Hors perimetre de ce lot, voir "Ce que ce lot ne fait pas". |
 | Le hook `PreToolUse` est deja cable et fonctionne en session reelle | `agent-child.mjs:189-258`, `buildSessionOptions.hooks`, mesure du 20/07 citee sur place |
 
-### Mesures de Jarvis, citees comme siennes
+### Mesures de Jarvis, citees comme siennes, avec leurs limites
 
-Sur 103 notes reelles et 30 situations reelles : recherche sur les seules
-descriptions, 53 % de rappel ; en ajoutant le corps, 70 %. Apres reecriture
-des descriptions pour qu'elles portent la SITUATION declenchante et non la
-regle, 25 % -> 50 % sur un jeu tenu a l'ecart.
+Source : **mesure Jarvis, 24/07, N=30 situations sur 103 notes, etiquetage par
+l'auteur des notes.** Recherche sur les seules descriptions, 53 % de rappel ;
+en ajoutant le corps, 70 %. Apres reecriture des descriptions pour qu'elles
+portent la SITUATION declenchante et non la regle, 25 % -> 50 % sur un jeu
+tenu a l'ecart.
 
-Je ne les reproduis pas et je ne les revendique pas. Elles sont la SOURCE de
-deux decisions de ce document : le corps entre dans le champ de recherche
-(sans le corps on perd 17 points), et la reecriture des descriptions est un
-levier reel mais qui porte sur les NOTES et non sur le moteur, donc lot 2.
+Limites que Jarvis pose lui-meme et que je reprends telles quelles : 30 cas
+suffisent a decider d'une DIRECTION, pas a affirmer un TAUX ; et l'etiquetage
+a ete fait par l'auteur des notes, en les connaissant - biais reduit (depart de
+messages verbatim et de situations averees) mais non elimine.
 
-## Etat du terrain : ce qui est SUPPOSE, et la sonde qui le tranche
+Ces chiffres ne sont donc jamais cites ici comme reference. Ils fondent une
+seule decision : **le corps entre dans le champ de recherche**, parce que
+l'ecart 53 -> 70 va dans un sens net.
 
-**Le hook `UserPromptSubmit` se declenche-t-il reellement, a chaque tour,
-dans une session a ENTREE STREAMEE ?**
+Une troisieme observation de Jarvis, qualitative celle-la, commande une
+decision de conception a part entiere : ce qui echoue encore APRES reecriture,
+ce sont les formulations **vagues et courtes** ("il ne repond plus, bizarre"
+ne ramene pas la note sur les sessions muettes). Trop peu de mots pour
+accrocher quoi que ce soit. Voir "La requete n'est pas le seul dernier
+message".
 
-Ce que je viens de mesurer prouve la SURFACE de l'API : le type existe, le
-champ existe. Cela ne prouve pas le DECLENCHEMENT. Roster n'alimente pas une
-session interactive : `agent-child.mjs:449` passe un generateur asynchrone
-(`query({ prompt: messageGenerator() })`) et pousse les tours par
-`enqueueUserText`. Le commentaire du SDK sur `UserPromptSubmitHookInput.source`
-distingue d'ailleurs `user` (composeur interactif) de `sdk` (entree non
-interactive), ce qui suggere que les deux passent, sans le demontrer.
+## Sonde S1 : le declenchement, MESURE et non suppose
 
-Affirmer aujourd'hui "le hook se declenche a chaque tour" serait exactement le
-defaut de `baseline.mjs` du 24/07 : une affirmation porteuse, plausible, non
-mesuree, qui commande la forme du code. Tant qu'elle n'est pas mesuree, elle
-est marquee **A VERIFIER**.
+La question etait : **le hook `UserPromptSubmit` se declenche-t-il reellement,
+a chaque tour, dans une session a ENTREE STREAMEE ?** Les types prouvent la
+SURFACE de l'API, jamais le DECLENCHEMENT. Roster n'alimente pas une session
+interactive : `agent-child.mjs:449` passe un generateur asynchrone et pousse
+les tours par `enqueueUserText`. L'affirmer sans mesure aurait ete le defaut
+de `baseline.mjs` reproduit a l'identique.
 
-### Sonde S1 (bloquante, avant tout code de selection)
+**Sonde `sidecar/probe-rappel-s1.mjs`, executee le 24/07, 1 session, 2 tours.**
 
-Une session SDK reelle, deux tours, avec un hook `UserPromptSubmit` qui ne
-fait RIEN d'autre que se declarer et renvoyer un `additionalContext` portant
-un jeton aleatoire. On mesure trois choses :
+Anti-tautologie : la sonde n'ecrit pas ses propres options de session, elle
+appelle `buildSessionOptions` DE LA PRODUCTION et y greffe le hook mesure. Une
+sonde qui reconstruirait le montage mesurerait sa reconstitution, pas Roster.
+Un jeton aleatoire DIFFERENT PAR TOUR : sans cela, un jeton unique ne
+distinguerait pas "le hook a repondu au tour 2" de "le modele se souvient du
+tour 1".
 
-1. le hook est-il appele, et a chaque tour (compteur d'appels vs compteur de
-   tours) ;
-2. le champ `prompt` recu contient-il bien le texte du tour, y compris pour un
-   tour issu du bus (`injectEnvelopes`, qui passe par le meme
-   `enqueueUserText`) ;
-3. le jeton rendu par `additionalContext` parvient-il au modele : on interroge
-   l'agent dessus au tour suivant.
+| Question | Verdict mesure |
+|---|---|
+| Q1 un appel de hook par tour, entree streamee | **OUI** - 2 appels pour 2 tours |
+| Q2 le champ `prompt` porte le texte du tour, y compris de forme BUS | **OUI** - 142 octets au tour 1, 368 au tour 2, texte retrouve dans les deux |
+| Q3 `additionalContext` parvient au modele | **OUI** - chaque tour a rendu SON propre jeton (`S1-45AB3B6844` puis `S1-73CBBC0FEC`) |
 
-Cout : 1 session, 2 a 3 tours. C'est le seul poste de quota avant l'ecriture
-du code.
+**VERDICT S1 : VERT.** On construit sur le hook `UserPromptSubmit`. Le repli
+sur `enqueueUserText` n'est pas construit et devient inutile ; il reste decrit
+ici comme trace de la decision, avec sa contrepartie (le rappel deviendrait un
+morceau du message utilisateur, donc cumulatif dans l'historique au lieu
+d'etre attache au tour).
 
-**Verdict S1 vert** : on construit sur le hook, comme prevu.
+Deux releves annexes, dits sans conclusion :
 
-**Verdict S1 rouge** : repli DECLARE, deja concu, non construit d'avance.
-Le point d'injection devient `enqueueUserText` (`agent-child.mjs:58-70`), que
-Roster possede entierement et qui est traverse par les DEUX sources de tour
-(canal utilisateur et bus). Le moteur de selection est le meme, seule la pose
-change. Contrepartie a dire si on y vient : le rappel devient un morceau du
-message utilisateur, donc il reste dans l'historique de la conversation au
-lieu d'etre attache au tour ; le cout de contexte n'est plus borne par tour
-mais cumulatif. C'est un repli plus lourd, pas equivalent.
-
-**Non mesure dans les deux cas, et declare tel quel** : la persistance de
-`additionalContext` dans l'historique. Je ne sais pas s'il est ephemere ou
-conserve. La sonde S1 ne le dit pas et je ne le supposerai pas.
+- le champ `source` est **absent** des deux appels. Le SDK le declare
+  "Anthropic-internal only while the field is trialed" (`sdk.d.ts:7007-7010`),
+  ce qui est coherent. **Consequence de conception : ne rien construire qui
+  dependrait de `source`.** On ne pourra pas distinguer un tour utilisateur
+  d'un tour machine par ce champ.
+- **NON MESURE, et declare tel quel** : la persistance de `additionalContext`
+  dans l'historique de conversation. Ephemere ou conserve, je ne sais pas. S1
+  ne le dit pas et je ne le supposerai pas. Si `additionalContext` s'accumule,
+  le plafond d'octets par tour ne borne pas le cout total de la session - a
+  mesurer avant d'affirmer quoi que ce soit sur le cout de contexte.
 
 ## Le moteur : selection lexicale deterministe
 
@@ -131,57 +150,169 @@ Le lecteur de note (`readNote`) existe dans `diagnose.mjs:37` mais n'est pas
 exporte. Il sera exporte plutot que duplique : deux parseurs de frontmatter
 qui derivent, c'est une divergence silencieuse en attente.
 
+### Le defaut de longueur, mesure par Jarvis, et sa correction
+
+La premiere version de ce document scorait une NOTE par la fraction du poids
+IDF de la question qu'elle couvre. **Jarvis a mesure que cette formule est
+cassee sur un corpus reel** : sur son vault, la note la plus longue fait
+356 837 octets contre une mediane a 2 222, soit un rapport de **161**.
+
+Son `agent_journal.md` contient a peu pres tout son vocabulaire de travail. Il
+couvre donc une grande part du poids IDF de presque n'importe quelle question,
+**par accident et non par pertinence**. Pire, mon plancher de masse absolue ne
+l'arretait pas : il l'AIDAIT, puisque cette note est justement celle qui
+couvre le plus de masse.
+
+Diagnostic exact : en bornant le score dans [0,1] pour rendre le seuil
+portable - ce qui reste le bon choix - j'avais retire la penalite de longueur
+que BM25 apporte par construction. La ligne "normalise par la longueur du
+champ" que portait la premiere version etait trop faible pour ca : une
+normalisation de contribution ne compense pas un document qui contient
+simplement TOUT.
+
+**Correction : l'unite scoree n'est plus la note, c'est le SEGMENT.**
+
+Le defaut n'etait pas dans la formule de couverture, il etait dans l'unite :
+j'appliquais un ratio borne a un objet de taille non bornee. On borne l'objet.
+
+- Chaque note est decoupee en segments a frontieres STRUCTURELLES (titres
+  markdown, puis groupes de paragraphes), chacun plafonne en octets. Un
+  segment qui deborde est reparti en morceaux consecutifs avec un paragraphe
+  de recouvrement, pour qu'une regle a cheval sur une frontiere ne soit pas
+  coupee en deux moities faibles.
+- Le score d'un segment est la fraction du poids IDF de la question qu'il
+  couvre - la formule d'origine, inchangee.
+- Le score d'une note est celui de son MEILLEUR segment.
+
+Ce qui change pour le journal de 356 Ko : il devient environ 200 segments, et
+chacun doit couvrir la question PAR LUI-MEME. Sa taille cesse d'etre un
+avantage. Ce qui change pour une note mediane de 2 Ko : rien, elle fait un ou
+deux segments. **La correction est un no-op sur le cas courant et ne mord que
+sur le cas pathologique** - c'est le signe qu'elle est au bon endroit.
+
+Benefice non cherche mais reel : le segment est aussi ce qu'on INJECTE. Sans
+lui, "injecter le corps de la note" etait irrealisable sur un journal de
+356 Ko, et le plafond d'octets aurait ete creve par une seule note.
+
+Options ecartees, et pourquoi :
+
+- **Exclure les journaux du corpus** : liste noire par nom de fichier. Elle se
+  perime en silence des qu'une note longue porte un autre nom, et un journal
+  contient de vrais rappels. Refus.
+- **Plafonner la contribution d'une note, ou diviser par log(longueur)** :
+  reglage empirique dont la valeur juste n'est etablie par rien, donc
+  infalsifiable. Refus.
+
 ### Score : couverture du poids informationnel de la question
 
-Le score d'une note est la FRACTION du poids informationnel de la question que
-cette note couvre. Borne dans [0,1] par construction.
-
-- Tokenisation identique pour la question et les notes : minuscules,
+- Tokenisation identique pour la question et les segments : minuscules,
   ponctuation retiree, jetons de moins de 3 caracteres ecartes, liste d'arret
   FR et EN.
-- Poids d'un jeton : IDF calcule sur le corpus de notes de CET agent. Un
-  terme present partout ne discrimine rien et pese quasi zero.
-- Contribution d'un jeton present dans une note : son IDF, sature (une
-  occurrence suffit largement ; 40 occurrences ne valent pas 40 fois plus),
-  pondere par le champ ou il apparait, et normalise par la longueur du champ
-  pour qu'une note longue ne gagne pas par sa seule taille.
+- Poids d'un jeton : IDF calcule sur le corpus de notes de CET agent. Un terme
+  present partout ne discrimine rien et pese quasi zero.
+- Contribution d'un jeton present dans un segment : son IDF, sature (une
+  occurrence suffit ; 40 occurrences ne valent pas 40 fois plus), pondere par
+  le champ ou il apparait (`nom`, `description`, `corps`).
 - Score = somme des contributions / masse IDF totale des jetons discriminants
-  de la question.
+  de la question. Borne dans [0,1] par construction.
 
-Pourquoi cette forme et pas un BM25 brut : un score BM25 n'est pas borne et
-depend du corpus, donc aucun seuil absolu n'y est portable d'un agent a
-l'autre. Un seuil non portable finit regle empiriquement sur un agent, puis
-faux sur tous les autres, sans que rien ne le signale.
+Pourquoi pas un BM25 brut : un score BM25 n'est pas borne et depend du corpus,
+donc aucun seuil absolu n'y est portable d'un agent a l'autre. Un seuil non
+portable finit regle empiriquement sur un agent, puis faux sur tous les
+autres, sans que rien ne le signale. La segmentation rend la penalite de
+longueur inutile plutot que de la reintroduire.
 
 ### Le seuil, et pas un nombre fixe
 
 Deux barrieres INDEPENDANTES. Une note doit franchir les deux.
 
 1. **Fraction couverte >= SEUIL** (defaut 0.35, reglable par variable
-   d'environnement). C'est "cette note repond a une part reelle de la
+   d'environnement). C'est "ce segment repond a une part reelle de la
    question".
-2. **Masse IDF absolue couverte >= PLANCHER**. C'est "ce qu'elle couvre pese
+2. **Masse IDF absolue couverte >= PLANCHER**. C'est "ce qu'il couvre pese
    quelque chose". Sans cette seconde barriere, une question d'un seul mot
-   rare donnerait une fraction de 1.0 a n'importe quelle note contenant ce
+   rare donnerait une fraction de 1.0 a n'importe quel segment contenant ce
    mot, y compris par accident.
 
-Si aucune note ne franchit les deux, **on n'injecte RIEN**. C'est la garantie
-anti-surcharge, et elle est falsifiable au meme titre que le reste (levier
-`rappel-seuil-toujours-vrai` ci-dessous).
+Note sur la seconde barriere : appliquee a des NOTES entieres, elle aggravait
+le defaut de longueur au lieu de le corriger (c'est le point de Jarvis). Sur
+des SEGMENTS de taille bornee, elle retrouve son role : ecarter les
+coincidences sur un seul terme.
+
+Si aucun segment ne franchit les deux, **on n'injecte RIEN**. C'est la
+garantie anti-surcharge, et elle est falsifiable au meme titre que le reste
+(levier `rappel-seuil-toujours-vrai` ci-dessous).
 
 Aucun nombre fixe de notes retenues. Le nombre est ce que le seuil laisse
 passer, borne ensuite par le plafond d'octets.
 
+### La requete n'est pas le seul dernier message
+
+Observation de Jarvis (qualitative, non chiffree) : ce qui echoue encore apres
+reecriture des descriptions, ce sont les formulations **vagues et courtes**.
+"Il ne repond plus, bizarre" ne ramene pas la note sur les sessions muettes ;
+"quelle allure tu donnerais a cette interface" ne ramene pas la regle de
+design. Trop peu de jetons discriminants pour franchir quelque seuil que ce
+soit.
+
+C'est le mode d'echec le plus important pour ce lot : un rappel qui ne part
+pas quand il devait partir est precisement le manque qu'on repare.
+
+Decision : la requete est une **fenetre glissante deterministe** - le tour
+courant PLUS les K tours utilisateur precedents, les jetons des tours anciens
+comptes avec un poids decroissant. Bornee, rejouable, et sans etat cache.
+
+Ce que je REFUSE d'affirmer : la valeur juste de K et de la decroissance. Rien
+ne les etablit aujourd'hui. Elles sont posees comme **defauts non mesures**,
+reglables par environnement, et marquees comme telles dans le code. Le vecteur
+ne prouvera qu'une propriete binaire : une question vague qui ne ramene RIEN
+seule ramene la bonne note avec sa fenetre (levier
+`rappel-requete-dernier-message-seul`).
+
+Contrepartie assumee, et c'est la raison pour laquelle elle est falsifiee :
+elargir la requete augmente mecaniquement le risque de faux positif, donc de
+surcharge. Le cas negatif obligatoire de la serie a sec est donc joue
+**fenetre ACTIVE** : une conversation sans rapport avec le corpus doit
+toujours n'injecter RIEN.
+
+### Ce qui est injecte : le SEGMENT, jamais un resume
+
+Le contenu injecte est le **segment de corps** retenu, jamais la ligne
+d'index. Deux raisons, dont une mesuree :
+
+1. l'index est deja injecte au demarrage par le lot precedent ; apporter une
+   seconde fois un resume ne serait pas un rappel ;
+2. **mesure du lot temoin (24/07)** : un agent qui a un resume sous les yeux
+   n'ouvre PAS la note, 15 fois sur 20 avant toute intervention. Concevoir en
+   supposant qu'il ira lire serait donc concevoir contre une mesure. Ce qu'on
+   veut qu'il applique doit etre DANS le bloc.
+
+### Le libelle du bloc est une piece MESUREE, pas une prose
+
+Meme avertissement que `injection.mjs:141-153`, et pour la meme raison
+mesuree : le bloc d'index disait "les notes COMPLETES sont dans memory/", et
+l'agent en deduisait que ce qu'il avait sous les yeux etait incomplet, donc
+non su - il se declarait ignorant d'une information ecrite en toutes lettres
+dans son propre prompt.
+
+Le bloc de rappel presente donc le segment comme un **contenu acquis et
+actionnable tel quel**. Avec une distinction qui est vraie dans les deux cas :
+
+- note tenant en **un seul segment** (le cas median, 2 Ko) : le bloc porte la
+  note entiere. Il ne mentionne aucune incompletude, parce qu'il n'y en a pas.
+- note **segmentee** (cas du journal) : le bloc dit que c'est un extrait et
+  nomme la note, parce que l'omission est reelle et qu'un qualificatif de la
+  regle peut vivre dans un autre segment.
+
+Toute reecriture de ces lignes doit rejouer une sonde : ce libelle porte un
+comportement, il ne s'ajuste pas a l'oreille.
+
 ### Plafond d'octets, et la coupe est DITE
 
 Meme regle que le bloc d'index (`injection.mjs:124-131`) : au-dela du plafond,
-on coupe, et la coupe est annoncee DANS le bloc, avec le nombre de notes
-retenues, le nombre effectivement injectees, et l'endroit ou lire les autres.
-Une troncature muette ferait croire l'agent complet alors qu'il ne l'est pas.
-
-Le contenu injecte est le CORPS de la note, pas sa ligne d'index : l'index est
-deja la depuis le demarrage, et apporter une seconde fois un resume ne serait
-pas un rappel.
+on coupe, et la coupe est annoncee DANS le bloc, avec le nombre de segments
+retenus, le nombre effectivement injectes, et ou lire les autres. Une
+troncature muette ferait croire l'agent complet alors qu'il ne l'est pas.
 
 ### Anti-repetition A EXPIRATION
 
@@ -226,6 +357,8 @@ sans injection emet quand meme son evenement, avec sa raison.
 | `rappel-seuil-toujours-vrai` | le seuil accepte tout. C'est la surcharge que la garantie anti-surcharge est censee interdire. |
 | `rappel-marqueur-persistant` | l'anti-repetition devient un marqueur definitif : une note servie une fois ne revient JAMAIS. Forme exacte du bug recurrent. |
 | `rappel-coupe-muette` | la coupe au plafond n'est plus annoncee. |
+| `rappel-note-entiere` | la segmentation est desactivee : on redevient l'etat casse du 24/07, une note entiere scoree d'un bloc. C'est le defaut mesure par Jarvis, remis en place. |
+| `rappel-requete-dernier-message-seul` | la fenetre de contexte est reduite au dernier message. |
 
 ### Vecteur a sec (`sidecar/test-rappel.mjs`, sans session)
 
@@ -241,6 +374,19 @@ Corpus synthetique, questions construites, verdicts attendus explicites.
   fenetre, revient. Sous `rappel-marqueur-persistant`, elle ne revient pas.
 - **Coupe annoncee** : selection au-dela du plafond, l'annonce est presente ;
   absente sous `rappel-coupe-muette`.
+- **La note la plus longue ne gagne pas par sa taille** (vecteur exige par
+  Jarvis). Corpus de fixture portant une note geante, de meme ORDRE de rapport
+  que le corpus reel mesure (161 fois la mediane). Une question sans rapport
+  avec cette note ne doit PAS la faire remonter. Sous `rappel-note-entiere`,
+  elle DOIT remonter - sinon la fixture ne reproduit pas le defaut et le
+  vecteur ne prouve rien.
+  **Garde de fixture** : le vecteur refuse de compter vert si le rapport
+  taille max / taille mediane du corpus de fixture est inferieur a un plancher.
+  Une fixture trop sage laisserait le defaut revenir en silence, ce qui est
+  exactement ce que Jarvis demande d'empecher.
+- **Question vague** : une formulation courte qui ne ramene rien seule ramene
+  la bonne note avec la fenetre de contexte. Sous
+  `rappel-requete-dernier-message-seul`, elle ne la ramene pas.
 
 ### Vecteur e2e (`sidecar/test-rappel-e2e.mjs`, session SDK reelle)
 
@@ -277,36 +423,56 @@ refusent de compter vert si :
   (controle du fichier avant le run, comme dans le lot memoire) ;
 - la masse IDF totale du corpus est nulle ;
 - le seuil effectif est 0 ou negatif ;
-- le cas negatif obligatoire est absent de la serie.
+- le cas negatif obligatoire est absent de la serie ;
+- la fixture ne contient aucune note segmentee en plus d'un segment (sans
+  quoi la segmentation est prouvee sur un corpus ou elle n'a rien a faire) ;
+- le rapport taille max / mediane de la fixture est sous le plancher.
 
 ## Cout quota, annonce AVANT et non apres
 
 Quota hebdomadaire a 75 %, reset mardi. Rien ne part sans go explicite.
 
-| Poste | Sessions | Tours |
+Matteo gere le quota (Jarvis, 24/07). La regle qui demeure : une campagne est
+ANNONCEE avant d'etre lancee, jamais apres.
+
+| Poste | Sessions | Etat |
 |---|---|---|
-| Sonde S1 (bloquante, avant le code) | 1 | 2 a 3 |
-| Vecteur e2e, run sans levier | 1 | 3 a 4 |
-| Vecteur e2e, run sous `rappel-non-injecte` | 1 | 3 a 4 |
+| Sonde S1 | 1 | **CONSOMMEE** le 24/07, verdict vert |
+| Vecteur e2e, run sans levier | 1 | a lancer quand le moteur est pret |
+| Vecteur e2e, run sous `rappel-non-injecte` | 1 | idem |
 
-Total pour le lot : **3 sessions**. Le vecteur a sec, les quatre leviers et
-toute la mise au point du moteur ne consomment AUCUNE session.
-
-**Demande immediate** : go pour la SEULE sonde S1 (1 session). Tout le design
-ci-dessus repose sur une affirmation que je refuse de tenir pour acquise. Les
-deux sessions e2e feront l'objet d'une demande separee, au moment ou le code
-sera pret a etre falsifie.
+Total pour le lot : **3 sessions**, dont 1 deja depensee. Le vecteur a sec,
+les six leviers et toute la mise au point du moteur ne consomment AUCUNE
+session : c'est la raison d'etre du decoupage a sec / e2e.
 
 ## Ce que ce lot ne fait PAS, et le dit
 
-- **Le rappel avant un outil.** `PreToolUse` accepte `additionalContext`
-  (mesure ci-dessus) et Roster y a deja un hook. Remonter la regle juste avant
-  l'action qu'elle encadre est probablement le declencheur a plus forte
-  valeur. Il n'est PAS dans ce lot : un seul point de pose a la fois, chacun
-  avec sa falsification.
-- **La reecriture des descriptions.** Le gain mesure par Jarvis (25 -> 50 %)
-  porte sur les NOTES, pas sur le moteur. Ma lecture du decoupage : c'est le
-  lot 2. A confirmer par Jarvis, sans bloquer ce lot.
+- **Le rappel avant un outil (`PreToolUse`).** Le champ existe (mesure
+  ci-dessus) et Roster y a deja un hook. L'idee est qu'une regle d'action
+  ("avant d'ecraser un fichier, regarde ce qu'il contient") doit arriver au
+  moment de l'ECRITURE, pas quand Matteo parle - d'ou deux familles, notes de
+  sujet sur `UserPromptSubmit`, notes d'action sur `PreToolUse`.
+
+  **Cette hypothese n'est ni validee ni refutee, Jarvis le dit lui-meme** : sa
+  mesure comparait deux familles de REQUETES differentes, pas la meme regle
+  interrogee des deux facons. La construire maintenant reviendrait a poser un
+  second point d'injection sur une hypothese non testee - le defaut du 24/07
+  transpose a l'architecture. Elle reste en file.
+
+  Protocole pour la trancher, donne par Jarvis et consigne ici pour qu'il
+  survive a ma session : prendre N regles d'action, interroger chacune DEUX
+  fois - une par une phrase de Matteo, une par la description de l'appel
+  d'outil - et comparer les rappels. Tant que ce n'est pas fait, le double
+  declencheur n'est pas un acquis.
+- **Le chemin d'ECRITURE de la memoire, qui est le lot 2** (arbitrage Jarvis,
+  correction de ma lecture initiale). La reecriture des descriptions qui a
+  produit le 25 -> 50 est le travail de Jarvis sur ses propres notes, deja
+  fait : elle ameliore la MATIERE EXISTANTE. Le lot 2 cote Roster fait en
+  sorte que **la matiere future naisse bonne** : porter nativement la
+  convention (note atomique, description ecrite POUR etre retrouvee), tenir
+  l'index a jour quand une note nait, et DEDUPLIQUER a l'ecriture. Ce dernier
+  point est un garde-fou anti-surcharge direct pour le present lot : des
+  doublons polluent CHAQUE rappel, pas seulement l'index.
 - **La semantique.** Ecartee pour le determinisme, pas parce qu'elle
   n'apporterait rien. Le plafond de ce qu'un moteur lexical peut rappeler
   n'est pas mesure ici.
