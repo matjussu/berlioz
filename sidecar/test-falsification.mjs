@@ -233,6 +233,30 @@ const CASES = [
     sabotage: "import-sous-magasins-muets",
     breaks: "l'enumeration rend une liste vide : le rapport n'a plus rien a declarer, en silence",
   },
+  // ---- Lot isolation MCP par agent (24/07). Deux facons de rater : ne rien
+  // faire, ou faire trop. Le vecteur a sec porte les deux ; son pendant sur
+  // sessions REELLES est test-isolation-mcp-e2e.mjs, ou le CLI annonce
+  // lui-meme s'il coupe l'auto-fetch et pourquoi (14 connecteurs recuperes +
+  // 16 transports ouverts sans le reglage, 0 et 0 avec, meme run).
+  {
+    id: "ISOLATION-MCP",
+    guarantee:
+      "chaque agent monte SANS heriter des connecteurs claude.ai ambiants : le reglage est pose dans son settings.json, a la creation ET au montage",
+    script: "test-isolation-mcp.mjs",
+    sabotage: "isolation-mcp-absente",
+    breaks: "le reglage n'est plus pose : l'agent herite des 14 connecteurs de la maison alors qu'on le declare isole",
+  },
+  {
+    id: "ISOLATION-FUSION",
+    guarantee:
+      "l'isolation FUSIONNE le settings.json de l'agent : ses MCP declares, plugins et permissions survivent",
+    // La contrainte dure du lot. Un agent importe (Jarvis) arrive avec ses
+    // propres MCP dans ce fichier : gagner l'isolation en les effacant serait
+    // casser le fonctionnel tout en paraissant reussir.
+    script: "test-isolation-mcp.mjs",
+    sabotage: "isolation-mcp-ecrase-settings",
+    breaks: "le settings.json est ecrase par la seule cle d'isolation : la config de l'agent disparait en silence",
+  },
   {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",

@@ -20,6 +20,7 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
+import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -349,6 +350,26 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   const peerLine = peers.length
     ? `Agents joignables sur le bus : ${peers.join(", ")}.`
     : "Aucun autre agent sur le bus pour l'instant.";
+
+  // ISOLATION MCP, GARANTIE AU MONTAGE (et pas seulement a la creation).
+  // C'est ce qui couvre les agents nes avant ce lot et les dossiers IMPORTES,
+  // qui arrivent avec le settings.json de leur ancienne vie. Idempotent : deja
+  // pose -> aucune ecriture. Le reglage doit etre au disque AVANT query(), le
+  // CLI lisant les settings du cwd a l'ouverture de la session.
+  //
+  // Un echec est DIT, jamais avale : croire isole un agent qui ne l'est pas
+  // est exactement le faux vert que ce lot combat.
+  const iso = garantirIsolationMcp(agentDir);
+  if (iso.etat === ETAT.ILLISIBLE) {
+    process.send?.({
+      type: "stderr",
+      data:
+        `isolation MCP NON GARANTIE : ${iso.chemin} est illisible (JSON invalide). ` +
+        `Le fichier n'a PAS ete touche ; cet agent peut heriter des connecteurs ` +
+        `claude.ai ambiants.\n`,
+    });
+  }
+
   const stream = query({
     prompt: messageGenerator(),
     options: buildSessionOptions({

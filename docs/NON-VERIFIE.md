@@ -1667,6 +1667,21 @@ est flaky (artefact dev) ; prod propre = 0 herite". Detail : docs/CONTRACT-
 reconciliation.md section "Residu assume". Le split circonscrit le residu :
 Sens 1 (declare mort, roster-bus) reste deterministe et fiable.
 
+**MAJ isolation MCP (24/07) - LE DIAGNOSTIC "FLAKY" ETAIT UNE ERREUR
+D'INSTRUMENT** : l'heritage ambiant n'est pas non deterministe. Le CLI declare
+lui-meme `[MCP] claude.ai connectors running fully async (nonblocking)` : la
+DECISION d'aller chercher les connecteurs est deterministe (et journalisee :
+`[claudeai-mcp] Fetched N servers` ou `Disabled via <raison>`), mais leur
+branchement est une COURSE avec l'emission de `system/init`. Les "15 a un run, 0
+a cinq montages" mesuraient qui gagnait la course, pas ce que la session
+heritait. **Consequence a retenir au-dela de ce lot** : compter les MCP dans
+`system/init` n'est fiable dans AUCUN sens - un agent non isole peut afficher 0
+ambiant a l'init et heriter 300 ms plus tard. Toute mesure d'heritage doit lire
+le verdict du CLI (journal de debug), pas le comptage. La parade union+flag
+reste en place (defense en profondeur) ; l'isolation, elle, supprime la source :
+en monde isole, l'ambiant vaut 0 par decision, plus par chance. Detail et
+mesures : docs/CONCEPTION-isolation-mcp.md section PHASE 2.
+
 **MAJ finding #2 (23/07)** : la parade au MUR de faux-rouges est livree - double
 capture + UNION (absorbe) + flag d'instabilite (mcp_stable=false -> Sens 2 GRIS
 non-mesure, jamais rouge sur l'ambiant). Prouve DETERMINISTIQUEMENT (levier
@@ -1735,6 +1750,40 @@ Restent non couverts :
   elimine). C'est l'inverse du risque qu'on a supprime (un faux VERT sur une
   panne muette), et c'est le sens choisi : un faux rouge se relit, un faux
   vert ne se rouvre jamais. Une reponse vide reste NON MESURE.
+
+---
+
+## Isolation MCP : l'ambiant est coupe, les MCP declares ne sont pas pour autant FONCTIONNELS
+
+**Livre le 24/07** : chaque agent monte avec `disableClaudeAiConnectors` dans son
+`settings.json` (pose a la creation, garanti au montage). Mesure sur sessions
+reelles, meme run : 14 connecteurs recuperes et 16 transports ouverts sans le
+reglage, 0 et 0 avec. Le CLI annonce lui-meme la raison de la coupe. Falsifiable
+par deux leviers. Ce point-la n'est PAS une dette.
+
+**Ce qui reste non verifie, et qu'il ne faut pas laisser glisser** :
+
+- **Les `mcpServers` declares dans le settings.json d'un agent ne chargent
+  toujours pas.** Sonde anterieure : 0 sous `settingSources:["project"]` (cf
+  docs/CONTRACT-reconciliation.md). L'isolation les PRESERVE dans le fichier
+  (vecteur I2), elle ne les rend pas vivants. Formulation a employer : "l'agent
+  n'herite plus de l'ambiant ; ses propres MCP declares restent a cabler". C'est
+  ce qui separe aujourd'hui un Jarvis-dans-Roster de la lecture de son vault -
+  seul `roster-bus`, injecte programmatiquement, est reellement connecte. Pour
+  trancher : injecter les MCP declares par l'option SDK `mcpServers` comme
+  roster-bus, puis mesurer `connected` sur session reelle.
+
+- **La coupe mesuree porte sur les connecteurs claude.ai (`claudeai-proxy`).**
+  Les sessions isolees observees ne montrent aucun autre serveur ambiant, mais
+  aucun vecteur n'AFFIRME qu'aucune autre voie d'heritage n'existe (plugins,
+  hooks, skills user-level). Formulation : "l'heritage claude.ai est coupe,
+  mesure ; l'absence de TOUTE autre voie d'heritage n'est pas etablie".
+
+- **Un `settings.json` illisible laisse l'agent NON isole.** C'est un choix : on
+  ne detruit pas une config qu'on n'a pas su lire. L'enfant l'ecrit sur stderr,
+  mais rien ne le remonte a l'ecran aujourd'hui - un utilisateur peut donc avoir
+  un agent non isole sans le voir dans l'interface. Vecteur I4 pour le
+  comportement, dette pour la remontee.
 
 ---
 
