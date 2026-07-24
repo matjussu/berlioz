@@ -365,6 +365,31 @@ partir du taux MESURE APRES reformulation, et exigence de zero reussite du bras
 sabote sur les memes K. Elle n'est defendable qu'apres (2) : seule, elle aurait
 masque la cause que le run 3 a revelee.
 
+---
+
+# PHASE 5 - CE QUI EST FIGE (24/07)
+
+Le lot s'arrete ici. Etat retenu : le libelle du commit `c5875cf`, celui qui a
+ete mesure sur deux campagnes de chaque cote.
+
+**La variante n'a pas eu lieu.** Une seule iteration avait ete accordee pour
+tester l'hypothese "c'est la ligne `jamais pour confirmer ce qui est deja ecrit
+ici` qui achete la sur-affirmation". Elle a ete ecrite, une campagne a tourne
+(temoin 20/20, ouverture 1/10), et la seconde a ete ARRETEE en cours : quota
+hebdomadaire a 75 %, arbitrage Matteo de ne pas depenser. Le fichier a ete
+restaure a `c5875cf`. Une campagne seule ne conclut rien selon le protocole de ce
+lot : l'hypothese reste PLAUSIBLE ET NON TESTEE, et elle est ecrite comme telle
+dans `NON-VERIFIE.md`. Elle n'est pas comptee comme un echec de la variante.
+
+**Ce que ce lot laisse a la suite** : la piste fraicheur/completude d'une entree
+d'index, en file, avec son protocole exige (deux campagnes de chaque cote, decor
+de nuance inchange, garde de la question alternee).
+
+**La regle de methode qui sort de ce lot et depasse ce lot** : un avant/apres
+apparie exige DEUX campagnes de chaque cote. Deux campagnes AVANT a code
+identique ont donne 6 puis 2 echecs sur 20 - une seule de chaque cote aurait fait
+lire du bruit comme un gain.
+
 ## Perimetre de contamination
 
 Touche : `agent-child.mjs` (un bloc de trace inerte avant `query()`),

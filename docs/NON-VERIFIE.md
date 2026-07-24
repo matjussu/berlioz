@@ -1869,32 +1869,58 @@ qui reussit et un run qui echoue (instrument `ROSTER_TRACE_PROMPT_SYSTEME`).
 | sabote (`memoire-non-injectee`) - zero jumeau exige | 0 jumeau / 20 | 0 jumeau / 20 |
 | sur-affirmation - OUVRE la note qui contredit le resume | 5/20 | **0/20** |
 
-**Le taux a bouge, et il a bouge dans les deux sens.** Le gain sur le temoin est
-net. La contrepartie est mesuree, pas devinee : sur un decor ou la ligne d'index
-RESUME et ou le fichier CONTREDIT (commande annoncee obsolete dans la note),
-l'agent repondait deja depuis le resume 15 fois sur 20 AVANT la reformulation ;
-il le fait 20 fois sur 20 APRES. Fisher bilateral p ~ 0,05 : reel, faible, sur
-une base deja mauvaise. Le nouveau texte n'a pas cree ce comportement, il a
-supprime le quart de runs qui ouvraient encore la note.
+**LE PERIMETRE DU GAIN EST ETROIT, et c'est ce qu'il faut retenir.** La question
+neutre - meme information demandee, sans le mot "jeton" et sans offrir "INCONNU"
+comme reponse toute prete - etait **deja a 20/20 AVANT**. Le defaut ne se
+declenchait que sur la question d'origine, qui offrait un mot de sortie ET
+interdisait la seule action que l'ancien libelle presentait comme legitime
+("ouvre le fichier concerne"). Le texte n'etait donc pas mauvais : il etait
+mauvais SOUS PRESSION, quand une consigne le contredit. Ne pas ecrire "la
+reformulation a repare la memoire" : elle a supprime un mode d'echec sous
+consigne contradictoire, et on ne peut pas mesurer d'amelioration sur un cas qui
+n'echouait deja pas.
+
+**LA CONTREPARTIE, et son etat AVANT toute intervention.** Sur un decor ou la
+ligne d'index RESUME et ou le fichier CONTREDIT (commande annoncee obsolete dans
+la note), l'agent repondait depuis le resume **15 fois sur 20 AVANT** la
+reformulation, et 20 fois sur 20 apres. Fisher bilateral p ~ 0,05 : reel, faible.
+**Le probleme PREEXISTE au texte.** Le nouveau libelle n'a pas cree la
+sur-affirmation, il a supprime le quart de runs qui ouvraient encore la note.
+C'est un fait sur notre memoire, pas sur ce paragraphe.
 
 **Formulation a employer** : "l'index est presente comme un contenu SU, et c'est
 mesure ; un agent qui a une entree d'index resumee sous les yeux ne va PAS ouvrir
-la note pour verifier, meme quand la note contredit - mesure a 20/20, et deja a
-15/20 avec l'ancien libelle". NE PAS ecrire "l'agent consulte sa memoire quand il
-en a besoin".
+la note pour verifier, meme quand la note contredit - mesure a 20/20 apres, et
+deja a 15/20 AVANT toute intervention, donc le comportement preexiste au
+libelle". NE PAS ecrire "l'agent consulte sa memoire quand il en a besoin", ni
+"la reformulation a cause la sur-affirmation".
 
 **Ce qui reste ouvert** :
 
-- **La regression de sur-affirmation n'est pas reparee.** La ligne "la note FAIT
-  AUTORITE sur le resume" est dans le bloc et ne suffit pas. Piste non essayee :
-  une entree d'index pourrait porter une marque de fraicheur ou de completude,
-  pour que l'agent sache QUAND le resume ne suffit pas. Rien de tout cela n'est
-  construit ni mesure.
-- **Le taux de base est bruite.** Deux campagnes AVANT identiques ont donne 6 et
-  2 echecs sur 20. A N=20, une campagne unique de chaque cote aurait pu faire
-  lire du bruit comme un gain : c'est pourquoi le protocole en exige deux de
-  chaque cote. Toute reecriture future de ces lignes doit rejouer la sonde selon
-  le meme protocole.
+- **La regression de sur-affirmation n'est pas reparee, et la cause n'est pas
+  etablie.** Hypothese formulee le 24/07 : c'est la ligne "et jamais pour
+  confirmer ce qui est deja ecrit ici" qui l'achete, puisqu'elle interdit
+  explicitement la verification. **Cette hypothese n'est PAS testee.** Une
+  variante la retirant a ete ecrite puis RETIREE sans conclusion : la campagne
+  appariee a ete arretee en cours (arbitrage Matteo, quota hebdomadaire a 75 %).
+  Une seule campagne de la variante existe - temoin 20/20, ouverture 1/10 - et
+  **une campagne seule ne conclut rien** par le protocole ci-dessous. Elle est
+  citee comme observation, pas comme resultat : a N=10, 1/10 ne se distingue pas
+  de 0/20. Formulation : "l'hypothese de l'interdiction est plausible et non
+  testee".
+- **Piste EN FILE, non construite et non mesuree : marquer la FRAICHEUR ou la
+  COMPLETUDE d'une entree d'index**, pour que l'agent sache QUAND le resume ne
+  suffit pas, au lieu de le lui interdire ou de le lui ordonner en bloc. Rien
+  n'en est ecrit. Protocole exige si elle est ouverte : meme sonde, decor de
+  nuance inchange, **deux campagnes de chaque cote**, et la garde de la question
+  alternee - un gain qui n'apparait que sur la question d'origine signifie que le
+  texte a appris le test.
+- **REGLE DE PROTOCOLE, valable au-dela de ce lot : un avant/apres apparie exige
+  DEUX campagnes de chaque cote.** Deux campagnes AVANT identiques, code
+  identique, ont donne 6 puis 2 echecs sur 20. A N=20, une seule campagne de
+  chaque cote aurait fait lire du bruit comme un gain - avec l'air d'etre
+  rigoureux. Toute reecriture future de ces lignes doit rejouer la sonde selon ce
+  protocole.
 - **L'instrument de trace ecrit le prompt systeme EN CLAIR.** Pose sur un agent
   reel, `ROSTER_TRACE_PROMPT_SYSTEME` ecrirait l'index de memoire de cet agent
   dans un fichier. Il est inerte par defaut (M14), reserve aux montages de test,
