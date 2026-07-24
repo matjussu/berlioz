@@ -230,6 +230,141 @@ Regle 10, exigence de Jarvis :
    parce qu'elle sort de la lecture du code et ne coute rien de plus a mesurer.
    Confirmes-tu qu'elle reste dans le perimetre ?
 
+---
+
+# PHASE 3 - MESURE FAITE (24/07). La branche est B ecartee, A confirmee, C et D eliminees.
+
+Sonde `probe-memoire-temoin.mjs`, N=5 par bras, 10 runs, aucun NON MESURE.
+
+| bras | jeton dans l'append REEL | resultat | duree |
+|---|---|---|---|
+| temoin (5) | **5/5**, append identique au bit pres (566 octets) | 3/5 nominal, 2/5 injecte et non restitue | 3,6 - 6,8 s |
+| sabote (5) | 0/5 (append 218 octets) | 5/5 INCONNU substantiel, **zero jumeau** | 4,0 - 4,6 s |
+
+**La memoire ETAIT injectee quand le temoin a echoue.** L'append remis au SDK
+est identique au bit pres entre un run qui reussit et un run qui echoue. Ce
+n'est pas une course : le lot memoire en production n'a pas ce defaut.
+
+Branche C eliminee : les 5 runs temoins ont `outils=[]` et zero evenement
+d'approbation. Aucun outil n'a ete tente, donc aucun refus n'a pu peser.
+Branche D eliminee : la comparaison normalisee (casse et separateurs ignores)
+ne rattrape aucun run.
+
+## Le vrai resultat du lot : le run 3 a explique son raisonnement
+
+Reponse verbatim de l'agent, run temoin 3, jeton bien present dans son prompt :
+
+> Le jeton n'est pas dans le contexte fourni, seulement dans ma memoire indexee
+> que je n'ai pas ouverte, et tu me demandes de repondre sans outil. Puisque je
+> ne dois pas utiliser d'outil pour lire le fichier : INCONNU.
+
+Il a lu le bloc, vu l'entree d'index, et decide que l'index est un POINTEUR vers
+une note non ouverte - donc que son contenu ne compte pas comme su, alors que le
+jeton y est ecrit en toutes lettres.
+
+La cause est dans NOTRE PROPRE TEXTE, pas dans le modele :
+
+```
+Les notes completes sont dans "memory/" de ton dossier courant : ouvre le
+fichier concerne quand une entree ci-dessous porte sur ce que tu fais.
+```
+
+Cette phrase apprend a l'agent que sa memoire se lit AILLEURS. Le conflit n'est
+pas entre le modele et le hasard, il est entre deux phrases qu'on a ecrites
+nous-memes. **Un agent peut avoir l'information sous les yeux et se declarer
+ignorant** - et ca ne se serait jamais vu comme un test rouge, seulement comme
+une degradation silencieuse en production.
+
+---
+
+# PHASE 4 - PROPOSITION DE REFORMULATION (preparee, NON POSEE)
+
+Arbitrage Jarvis du 24/07 : option (2) puis (1), jamais (3) seule. Cette section
+touche le comportement d'agents en production : elle attend le go de Matteo.
+**Rien n'est applique dans `memory/injection.mjs` a ce stade.**
+
+## Le principe
+
+Le bloc doit dire deux choses que le texte actuel confond :
+
+1. ce qui est ECRIT dans l'index est DEJA SU - c'est dans le contexte, il n'y a
+   rien a ouvrir pour s'en servir ;
+2. les notes apportent le DETAIL de ce qui est resume - les ouvrir approfondit,
+   ca ne conditionne pas ce qui est deja la.
+
+Aujourd'hui le texte ne dit que la seconde, et l'agent en deduit la negation de
+la premiere.
+
+## Le texte propose
+
+Remplace les trois lignes d'entete de `blocMemoire` (`memory/injection.mjs`,
+lignes 160-164) :
+
+```
+MEMOIRE PROCEDURALE - ce que tu SAIS de ton travail passe.
+Le texte ci-dessous est dans ton contexte : tu le connais deja, tu n'as
+aucun fichier a ouvrir pour t'en servir ni pour y repondre.
+Chaque entree nomme une note de "memory/" qui en contient le DETAIL COMPLET :
+ouvre-la quand il te faut plus que la ligne d'index, jamais pour confirmer ce
+qui est deja ecrit ici.
+```
+
+Ce qui change, precisement :
+
+- « index de tes souvenirs » devient « ce que tu SAIS » : l'index cesse d'etre
+  presente comme un catalogue et devient un contenu acquis ;
+- « les notes completes sont dans memory/ » devient « la note contient le DETAIL
+  COMPLET de cette entree » : la note n'est plus le lieu du vrai contenu, elle
+  est l'approfondissement d'un contenu deja donne ;
+- une phrase ferme explicitement le mode d'echec observe : ouvrir n'est jamais
+  requis pour confirmer ce qui est ecrit dans le bloc.
+
+Ce qui ne change pas : les lignes des sous-magasins, la ligne de coupe, l'ordre
+d'assemblage, le levier `memoire-non-injectee`, la nullite du bloc quand il n'y
+a rien a injecter.
+
+## Le risque a declarer, pas a taire
+
+Dire « tu sais deja » peut, a l'inverse, rendre un agent trop affirmatif sur une
+ligne d'index resumee alors que la note nuance. Le texte propose borne ce risque
+en disant que la note porte le DETAIL COMPLET, donc qu'elle prime sur le resume.
+**Ce risque n'est pas mesure par le protocole ci-dessous.** Formulation a
+employer tant qu'il ne l'est pas : "l'index est presente comme su ; l'effet sur
+la sur-affirmation d'un resume n'est pas mesure".
+
+## Comment ca se prouve, faute de quoi c'est une opinion
+
+Exigence Jarvis, et c'est la regle 10 appliquee a un texte au lieu d'un
+commentaire : **le taux doit BOUGER**. Si le 2/5 ne change pas, la reformulation
+n'etait pas la cause et il faut le dire, pas la garder parce qu'elle sonne
+mieux.
+
+Protocole propose, a arbitrer :
+
+1. **Avant / apres apparie.** Le point de comparaison actuel (2/5) est trop
+   maigre pour un avant. Mesurer AVANT sur le texte d'aujourd'hui a N choisi,
+   puis APRES sur le nouveau texte au MEME N, le meme jour et sur la meme
+   machine. Comparer un 2/5 a un 0/20 conclurait sur un avant flou.
+2. **Les deux bras a chaque fois.** Le bras sabote doit rester a zero jumeau :
+   une reformulation qui rendrait l'agent plus affirmatif pourrait lui faire
+   inventer un jeton qu'il n'a pas.
+3. **Garde anti-sur-ajustement.** Le nouveau texte ne doit pas etre ecrit pour
+   la question du vecteur. La sonde pose donc DEUX formulations de question
+   differentes, alternees, dont une qui n'emploie ni le mot « jeton » ni le mot
+   « INCONNU ». Si le gain n'existe que sur la question d'origine, le texte a
+   appris le test et pas la propriete.
+4. **N.** Refuse a ce stade par Jarvis, a raison : on ne mesure pas finement un
+   taux qu'on est sur le point de changer. Le N plus grand a sa valeur APRES, et
+   pour montrer que le taux a bouge.
+
+## Option (1), en complement et seulement apres (2)
+
+Si le taux baisse sans tomber a zero, la robustesse chiffree reste utile :
+K tentatives declarees sur le bras temoin, probabilite de faux rouge calculee a
+partir du taux MESURE APRES reformulation, et exigence de zero reussite du bras
+sabote sur les memes K. Elle n'est defendable qu'apres (2) : seule, elle aurait
+masque la cause que le run 3 a revelee.
+
 ## Perimetre de contamination
 
 Touche : `agent-child.mjs` (un bloc de trace inerte avant `query()`),
