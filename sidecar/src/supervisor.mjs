@@ -42,6 +42,7 @@ import { CHAMPS_AGENT, classeDuChamp, trierChamps } from "./champs-agent.mjs";
 import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from "./capabilities.mjs";
 import { reconcilier } from "./reconciliation.mjs";
 import { capturerBaselineTolerant } from "./baseline.mjs";
+import { garantirIsolationMcp } from "./mcp/isolation.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -473,6 +474,11 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }
   }
   const claudeMdFile = path.join(dir, "CLAUDE.md");
   if (!fs.existsSync(claudeMdFile)) fs.writeFileSync(claudeMdFile, claudeMd);
+  // ISOLATION MCP des la creation : le settings.json de l'agent porte le
+  // reglage, donc un humain qui ouvre le fichier VOIT que cet agent n'herite
+  // pas des connecteurs de la maison. L'enfant le regarantit au montage (les
+  // agents nes avant ce lot, et les dossiers importes, passent par la).
+  garantirIsolationMcp(dir);
   return dir;
 }
 

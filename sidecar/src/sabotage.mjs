@@ -197,6 +197,16 @@ export const SABOTAGES = {
   // liste VIDE a leur enumeration - forme degeneree exacte de l'ancien defaut.
   "import-sous-magasins-muets":
     "l'enumeration des magasins harnais de sous-projets rend une liste vide : le rapport n'a plus rien a declarer non repris, en silence.",
+  // ---- Lot isolation MCP par agent (24/07). Deux facons de rater, un levier
+  // chacune. La premiere est l'omission (la garantie ne fait rien) ; la seconde
+  // est le zele (elle gagne l'isolation en detruisant la config de l'agent).
+  // Le second compte autant que le premier : la contrainte dure du lot est
+  // "ne casse pas le fonctionnel", et une isolation qui efface les MCP declares
+  // d'un agent importe l'aurait cassee tout en paraissant reussie.
+  "isolation-mcp-absente":
+    "la garantie d'isolation ne pose plus le reglage : l'agent monte en heritant des connecteurs claude.ai ambiants, alors qu'on le declare isole.",
+  "isolation-mcp-ecrase-settings":
+    "l'isolation ECRASE le settings.json au lieu de le fusionner : mcpServers declares, plugins et permissions de l'agent disparaissent en silence.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
 };
