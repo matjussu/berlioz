@@ -115,11 +115,32 @@ Deux releves annexes, dits sans conclusion :
   ce qui est coherent. **Consequence de conception : ne rien construire qui
   dependrait de `source`.** On ne pourra pas distinguer un tour utilisateur
   d'un tour machine par ce champ.
-- **NON MESURE, et declare tel quel** : la persistance de `additionalContext`
-  dans l'historique de conversation. Ephemere ou conserve, je ne sais pas. S1
-  ne le dit pas et je ne le supposerai pas. Si `additionalContext` s'accumule,
-  le plafond d'octets par tour ne borne pas le cout total de la session - a
-  mesurer avant d'affirmer quoi que ce soit sur le cout de contexte.
+- la persistance de `additionalContext` dans l'historique etait NON MESUREE au
+  moment de S1, et declaree telle quelle. **Elle est MESUREE depuis** (voir
+  "Persistance" ci-dessous) : elle persiste. Cette ligne ne doit donc plus etre
+  citee comme une inconnue - une limite levee qui reste ecrite au present est
+  une affirmation fausse en attente d'etre citee.
+
+### Persistance : MESUREE, et elle change une borne
+
+Observation faite **deux fois, sur deux runs e2e independants** (24/07), au
+cout de zero session supplementaire : elle est greffee sur le vecteur e2e que
+le lot exigeait de toute facon. L'idee vient de Jarvis.
+
+Un SECOND jeton de la meme note, jamais prononce par l'agent avant, est demande
+au tour 3 alors que l'anti-repetition retient la note - donc sans aucune
+injection fraiche. Il est restitue. Le bloc pose au tour 1 est donc encore dans
+le contexte.
+
+Le protocole ecarte la confusion evidente : interroger sur le PREMIER jeton
+n'aurait rien prouve, l'agent l'ayant prononce au tour 1, et l'on aurait mesure
+l'historique de conversation. Le vecteur refuse aussi de conclure si la note a
+ete re-rappelee au tour 3.
+
+**Consequence** : le plafond d'octets est PAR TOUR ; il ne borne donc pas le
+cout de contexte d'une session longue. Un plafond de SESSION reste a concevoir.
+A dire "le cout du rappel est borne par tour, pas par session", jamais "le cout
+du rappel est borne".
 
 ## Le moteur : selection lexicale deterministe
 
