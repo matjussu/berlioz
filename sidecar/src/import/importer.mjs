@@ -311,6 +311,17 @@ export function importSetup({
             index: m.index,
           }))
         : [],
+    // Ce qui N'A PAS suivi, trace a cote de ce qui a suivi : les magasins
+    // harnais des sous-projets de la source. Sans cette trace, six mois plus
+    // tard, agent.json laisserait croire que la memoire reprise etait toute
+    // la memoire.
+    memory_non_reprise: (inv.memory_sous_projets ?? []).map((m) => ({
+      sous_projet: m.sous_projet,
+      chemin_confirme: m.chemin_confirme,
+      source: m.dir,
+      notes: m.notes,
+      index: m.index,
+    })),
   };
   const metaPath = path.join(agentDir, "agent.json");
   assertWritable(metaPath, { writeRoot: workspaceDir, emit });

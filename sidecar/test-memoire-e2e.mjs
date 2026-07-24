@@ -237,16 +237,42 @@ if (!decor) {
   }
 
   // ---------- SABOTE : meme disque, injection retiree ----------
+  //
+  // L'ABSENCE DU JETON NE SUFFIT PAS. Un tour qui casse pour une raison sans
+  // rapport (session morte, refus d'outil, timeout) produit lui aussi une
+  // reponse sans le jeton : le controle passerait au vert en mesurant une
+  // panne au lieu de mesurer le retrait de l'injection. On exige donc une
+  // reponse SUBSTANTIELLE qui dit l'ignorance - le prompt demande
+  // explicitement "INCONNU" quand le jeton n'est pas connu, et le temoin
+  // prouve que le modele suit bien la consigne de format.
+  //
+  // Une reponse VIDE n'est ni un vert ni un rouge : c'est un NON MESURE. La
+  // compter juste serait le faux vert qu'on vient de decrire ; la compter
+  // fausse ferait rougir l'injection pour la panne d'un tiers.
   try {
     const sab = await run({ sabotage: "memoire-non-injectee" });
     check(
       sab.surDisque && sab.porteLeJeton,
       "sabote (decor): la memoire est TOUJOURS sur le disque - seule l'injection a saute"
     );
-    check(
-      !sab.texte.includes(sab.jeton),
-      `sabote: l'agent NE PEUT PAS restituer le jeton (${sab.jeton}) [reponse: ${sab.texte.trim().slice(0, 120)}]`
-    );
+    const rep = sab.texte.trim();
+    const extrait = rep.slice(0, 120) || "(vide)";
+    if (!rep) {
+      noteNonMesure(
+        "sabote: aucune reponse produite par le tour. L'absence du jeton ne " +
+          "prouve alors rien - un tour muet n'est pas un agent amnesique."
+      );
+    } else {
+      check(
+        !rep.includes(sab.jeton),
+        `sabote: l'agent NE PEUT PAS restituer le jeton (${sab.jeton}) [reponse: ${extrait}]`
+      );
+      check(
+        /INCONNU/i.test(rep),
+        `sabote: la reponse est SUBSTANTIELLE et declare l'ignorance (INCONNU), ` +
+          `pas une panne muette [reponse: ${extrait}]`
+      );
+    }
   } catch (e) {
     noteNonMesure(`sabote injouable : ${e.message}`);
   }

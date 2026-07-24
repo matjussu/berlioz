@@ -1704,6 +1704,38 @@ l'editeur : s'il change, la parade est qu'un chemin non existant n'est jamais
 retenu - la memoire manquante se voit alors dans le rapport d'import, elle ne
 se fabrique pas.
 
+**MAJ 24/07 - trois crans du meme defaut, fermes ; ce qui reste ouvert.**
+
+Ferme : (1) les SOUS-MAGASINS de `memory/` sont nommes dans le bloc injecte
+avec leur propre index (le `memory/projet/` que l'import depose n'etait pas
+annonce : memoire presente et inconnue) ; (2) les magasins harnais des
+SOUS-PROJETS de la source sont enumeres et declares NON REPRIS dans le rapport
+(mesure sur `~/projets` : 9 magasins, 62 notes, sortis du rapport sans un mot
+jusque-la) ; (3) le cote sabote de l'e2e exige une reponse SUBSTANTIELLE, pas
+seulement l'absence du jeton. Leviers : `memoire-sous-magasins-muets`,
+`import-sous-magasins-muets`.
+
+Restent non couverts :
+
+- **Profondeur des sous-magasins nommes : UN niveau.** Les enfants directs de
+  `memory/` sont nommes ; leurs notes sont comptees recursivement. Un magasin
+  enterre plus bas (`memory/a/b/`) est donc compte dans `a` SANS etre nomme.
+  C'est la profondeur que l'import produit aujourd'hui. Formulation : "les
+  sous-magasins deposes par l'import sont annonces", pas "tout magasin, a
+  toute profondeur".
+- **Chemin de travail d'un magasin non repris : peut rester NON CONFIRME.**
+  L'encodage du harnais est a sens unique. La resolution descend l'arbre reel
+  en re-encodant les noms, donc elle ne devine pas ; quand rien ne repond, le
+  magasin est declare quand meme avec la mention. Mesure du 24/07 : 9/9
+  confirmes sur `~/projets`. Un magasin dont le dossier a ete renomme ou
+  supprime sera declare sans chemin - c'est voulu, il vaut mieux qu'il se voie.
+- **Le cote sabote de l'e2e attend le mot `INCONNU`**, que le prompt demande
+  explicitement. Si le modele formule autrement son ignorance, le vecteur
+  ROUGIT alors que l'injection a bien saute (faux rouge possible, non
+  elimine). C'est l'inverse du risque qu'on a supprime (un faux VERT sur une
+  panne muette), et c'est le sens choisi : un faux rouge se relit, un faux
+  vert ne se rouvre jamais. Une reponse vide reste NON MESURE.
+
 ---
 
 ## Comment utiliser ce fichier

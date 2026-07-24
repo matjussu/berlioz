@@ -209,6 +209,31 @@ const CASES = [
     breaks: "l'index n'est plus injecte : la memoire est sur le disque, l'agent est amnesique",
   },
   {
+    id: "MEMOIRE-SOUS-MAGASINS",
+    guarantee:
+      "les SOUS-MAGASINS deposes sous memory/ sont nommes dans le bloc injecte, avec leur propre index",
+    // Le meme defaut, un cran plus loin (24/07) : un setup a deux magasins voit
+    // le second copie dans memory/projet/ avec son MEMORY.md a lui, et le bloc
+    // ne nommait que la racine. Memoire presente, memoire inconnue - et cette
+    // fois sans meme un fichier manquant pour le trahir.
+    script: "test-memoire-injection.mjs",
+    sabotage: "memoire-sous-magasins-muets",
+    breaks: "le bloc redevient aveugle aux sous-magasins : leur index n'est jamais annonce",
+  },
+  {
+    id: "MEMOIRE-NON-REPRISE-DECLAREE",
+    guarantee:
+      "les magasins de memoire que l'import NE transporte PAS (harnais des sous-projets) sont enumeres et declares non repris",
+    // Troisieme cran, cote rapport. magasinsMemoire ne regarde que l'encodage
+    // de la racine source : sur ~/projets, 9 magasins de sous-projets (62
+    // notes) sortaient du rapport sans un mot. Le levier fait rendre une liste
+    // VIDE a leur enumeration - forme degeneree exacte de l'omission d'origine,
+    // celle qui laisse un rapport paraitre complet.
+    script: "test-memoire-injection.mjs",
+    sabotage: "import-sous-magasins-muets",
+    breaks: "l'enumeration rend une liste vide : le rapport n'a plus rien a declarer, en silence",
+  },
+  {
     id: "ROUTAGE",
     guarantee: "la reponse d'un agent repart vers la BONNE conversation",
     script: "test-routage-reponse.mjs",

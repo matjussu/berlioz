@@ -88,8 +88,8 @@ en abimant la barriere la plus forte du module. Refus.
    - le magasin **harnais** dans `<agent>/memory/` (racine), parce que c'est
      celui dont la semantique est "injecte a chaque session" ;
    - le magasin **projet** dans `<agent>/memory/projet/`, sous-dossier
-     etiquete. `diagnose.mjs` le voit (sa marche est recursive), l'index
-     racine reste unique, et **aucun fichier n'en ecrase un autre**.
+     etiquete. `diagnose.mjs` le voit (sa marche est recursive), chaque
+     magasin garde SON index, et **aucun fichier n'en ecrase un autre**.
    - Quand un seul magasin existe, il va a la racine.
 4. `SETUP_PATHS` gagne `.claude/memory`, et l'empreinte de la source integre
    le magasin harnais hors racine. La preuve "source intacte" couvre alors ce
@@ -112,7 +112,34 @@ en abimant la barriere la plus forte du module. Refus.
   lui-meme. Une troncature muette ferait croire l'agent complet alors qu'il
   ne l'est pas ;
 - index absent ou vide : aucun bloc, et un evenement le trace. On n'injecte
-  pas une section vide qui aurait l'air d'une memoire.
+  pas une section vide qui aurait l'air d'une memoire ;
+- les **sous-magasins** de `memory/` (le `memory/projet/` que la phase A vient
+  de deposer) sont NOMMES dans le bloc, chacun avec son propre `MEMORY.md`.
+  Sinon le second magasin serait copie puis jamais annonce : le meme defaut
+  qu'a l'origine, deplace d'un cran, et sans fichier manquant pour le trahir.
+  Un sous-magasin sans index est nomme et compte quand meme, en disant qu'il
+  n'a rien a injecter. Un dossier sans note ni index n'est pas annonce : on ne
+  fabrique pas une memoire qui n'existe pas.
+
+## Ce que l'import NE transporte PAS, et le dit
+
+Le harnais tient un magasin **par dossier de travail**. Une source comme
+`~/projets` en a donc un pour elle-meme (repris) et un par SOUS-PROJET ou une
+session a deja tourne : mesure du 24/07, **9 magasins, 62 notes** (OrientIA 19,
+RidKod/marketing 15, Picsou_back 10, Picsou-front 4, RidKod 4, WarNews 4,
+OrientAI_Platform 2, PFT 2, Site-les-100 2).
+
+Aucun ne part - `magasinsMemoire` ne regarde que l'encodage de la racine. Le
+rapport les **enumere et les declare NON REPRIS**, un par un, avec leur compte
+et leur chemin ; `agent.json` en garde la trace (`memory_non_reprise`). Les
+taire aurait reproduit l'omission silencieuse que ce lot repare.
+
+Le nom de dossier du harnais est un encodage a sens unique (`/`, `-`, `_`, `.`
+deviennent tous `-`). On ne devine donc pas le chemin d'origine : on descend
+l'arbre REEL en re-encodant chaque nom d'enfant avec la meme regle. Quand
+aucun dossier ne repond, le magasin est declare quand meme, avec la mention
+`chemin de travail NON CONFIRME` - il pourrait appartenir a un voisin plutot
+qu'a un sous-projet.
 
 Invariants a ne pas casser : `roster-bus`, le `CLAUDE.md` projet
 (`settingSources: ["project"]`), le modele et l'effort restent inchanges.
@@ -140,8 +167,24 @@ l'usage par l'agent.
   fichier en explorant son dossier, et le vecteur mesurerait l'exploration au
   lieu de l'injection.
 - Sans sabotage : la reponse DOIT porter le jeton.
-- Avec `memoire-non-injectee` : la reponse NE DOIT PAS le porter.
+- Avec `memoire-non-injectee` : la reponse ne doit pas le porter, ET doit etre
+  SUBSTANTIELLE - elle declare l'ignorance (`INCONNU`, demande par le prompt).
+  L'absence du jeton seule ne suffit pas : un tour casse pour une raison sans
+  rapport produit lui aussi une reponse sans le jeton, et le controle
+  passerait au vert en mesurant une panne. Une reponse VIDE est **NON MESURE**,
+  ni vert ni rouge.
 - Auth SDK absente : **NON MESURE**, jamais fondu dans le vert.
+
+Deux leviers ajoutes le 24/07, un par cran du meme defaut (vecteur
+`test-memoire-injection.mjs`, cas `MEMOIRE-SOUS-MAGASINS` et
+`MEMOIRE-NON-REPRISE-DECLAREE` de la suite de falsification) :
+
+- `memoire-sous-magasins-muets` : le bloc redevient aveugle aux sous-magasins.
+  Les fichiers restent sur le disque, plus rien ne les nomme.
+- `import-sous-magasins-muets` : l'enumeration des magasins de sous-projets
+  rend une liste VIDE - forme degeneree exacte de l'omission d'origine, celle
+  qui laisse un rapport paraitre complet. Le vecteur porte des controles de
+  decor : il refuse de compter vert sur une liste vide.
 
 ## Ce que cette livraison ne prouve pas
 

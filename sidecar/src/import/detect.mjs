@@ -3,7 +3,7 @@
 // n'a aucun moyen d'ecrire dans la source.
 
 import path from "node:path";
-import { magasinsMemoire } from "./memoire.mjs";
+import { magasinsMemoire, magasinsHarnaisSousProjets } from "./memoire.mjs";
 
 /**
  * Ce que Roster sait reprendre, et ce qu'il ne sait pas (dit honnetement).
@@ -12,6 +12,10 @@ import { magasinsMemoire } from "./memoire.mjs";
  * `supported` NI dans `unsupported` : elle n'etait ni reprise, ni declaree
  * non reprise. Une omission silencieuse est pire qu'un refus assume - le
  * refus se lit dans le rapport, l'omission ne se lit nulle part.
+ *
+ * `memory` ici veut dire : les magasins du DOSSIER SOURCE lui-meme. Ceux que
+ * le harnais tient pour ses SOUS-PROJETS ne partent pas, et sont enumeres
+ * dans `unsupported` a l'inventaire (24/07) - meme regle, un cran plus loin.
  */
 export const SUPPORT = {
   supported: [
@@ -57,7 +61,8 @@ function listMarkdownDir(src, rel) {
  * Inventorie un dossier. Retourne toujours un objet exploitable, meme quand
  * rien n'est trouve (`is_claude_setup: false`).
  */
-export function inventory(src) {
+export function inventory(src, { home } = {}) {
+  const optsMem = home ? { home } : {};
   const found = [];
   const ignored = [];
   const unsupported = [];
@@ -77,6 +82,7 @@ export function inventory(src) {
     mcp: null,
     model: null,
     memory: [],
+    memory_sous_projets: [],
     found,
     ignored,
     unsupported,
@@ -158,7 +164,7 @@ export function inventory(src) {
   // MEMOIRE : deux magasins possibles, distincts (cf import/memoire.mjs).
   // Sans cette detection, un agent importe demarrait AMNESIQUE et rien dans
   // le rapport ne le disait.
-  inv.memory = magasinsMemoire(src.root);
+  inv.memory = magasinsMemoire(src.root, optsMem);
   for (const m of inv.memory) {
     const ou = m.origine === "harnais" ? "harnais Claude Code" : "convention projet";
     found.push(
@@ -177,6 +183,34 @@ export function inventory(src) {
     ignored.push(
       "aucune memoire trouvee : l'agent importe demarrera sans memoire procedurale."
     );
+  }
+
+  // MAGASINS HARNAIS DES SOUS-PROJETS. Le harnais en tient un par dossier de
+  // travail : une source comme ~/projets en a un pour elle-meme (repris) et un
+  // par sous-projet ou une session a tourne (jamais repris). magasinsMemoire ne
+  // regarde que l'encodage de la racine, donc ceux-la sortaient du rapport sans
+  // un mot. On les ENUMERE : l'omission silencieuse est ce que ce lot repare,
+  // la reproduire un cran plus loin serait le meme mensonge deplace.
+  inv.memory_sous_projets = magasinsHarnaisSousProjets(src.root, optsMem);
+  if (inv.memory_sous_projets.length) {
+    const total = inv.memory_sous_projets.reduce((a, m) => a + m.notes, 0);
+    unsupported.push(
+      `${inv.memory_sous_projets.length} magasin(s) de memoire harnais de ` +
+        `SOUS-PROJETS (${total} note(s) au total) : NON REPRIS. L'import ne ` +
+        `transporte que le magasin du dossier source lui-meme. Detail ci-dessous.`
+    );
+    for (const m of inv.memory_sous_projets) {
+      unsupported.push(
+        `  memoire harnais de "${m.sous_projet}" : ${m.notes} note(s)` +
+          `${m.index ? " + index MEMORY.md" : ", SANS index"} (${m.dir}) : ` +
+          `NON REPRISE` +
+          (m.chemin_confirme
+            ? "."
+            : ` (chemin de travail NON CONFIRME : l'encodage du harnais est a ` +
+              `sens unique, ce magasin peut appartenir a un dossier voisin ` +
+              `plutot qu'a un sous-projet de la source).`)
+      );
+    }
   }
 
   // MCP : .mcp.json a la racine, ou mcpServers dans les settings
@@ -262,6 +296,17 @@ export function formatReport(inv, { mode, agentSlug } = {}) {
     lines.push(
       "MEMOIRE : aucune trouvee. L'agent importe demarrera sans memoire",
       "  procedurale (ni index injecte, ni notes a ouvrir)."
+    );
+  }
+  // Sans ce rappel, la section MEMOIRE se lirait comme un inventaire complet
+  // alors qu'elle ne couvre que ce qui est repris.
+  if (inv.memory_sous_projets?.length) {
+    const total = inv.memory_sous_projets.reduce((a, m) => a + m.notes, 0);
+    lines.push("");
+    lines.push(
+      `  + ${inv.memory_sous_projets.length} magasin(s) harnais de sous-projets`,
+      `  (${total} note(s)) NON REPRIS - enumeres en section NON REPRIS :`,
+      `  ${inv.memory_sous_projets.map((m) => `${m.sous_projet} (${m.notes})`).join(", ")}.`
     );
   }
   if (inv.permissions_not_imported) {

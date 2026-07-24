@@ -275,9 +275,10 @@ export function buildSessionOptions({
   effort,
 }) {
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
-  // l'identite et la ligne des pairs restent en tete. Rend null quand il n'y a
-  // pas d'index - on n'injecte pas une section vide qui aurait l'air d'une
-  // memoire (cf memory/injection.mjs).
+  // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
+  // memory/ ET les sous-magasins qui y ont ete deposes, chacun nomme avec son
+  // propre index. Rend null quand il n'y a rien du tout - on n'injecte pas une
+  // section vide qui aurait l'air d'une memoire (cf memory/injection.mjs).
   const memoire = blocMemoire(agentDir);
   return {
     cwd: agentDir,

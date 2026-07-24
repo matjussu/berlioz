@@ -182,6 +182,21 @@ export const SABOTAGES = {
   // facon de distinguer "la memoire est active" de "la memoire est presente".
   "memoire-non-injectee":
     "l'index MEMORY.md n'est pas ajoute au prompt systeme : l'agent demarre amnesique alors que ses notes sont bien sur le disque.",
+  // Meme defaut, un cran plus loin (24/07). Un import a DEUX magasins depose
+  // le second dans memory/projet/ ; le bloc injecte ne nommait que la racine.
+  // Le magasin etait donc copie et jamais annonce - memoire presente et
+  // INCONNUE. Ce levier rend le bloc aveugle aux sous-magasins (comportement
+  // d'avant correctif) : un vecteur qui reste vert sous ce levier ne mesure
+  // pas leur annonce.
+  "memoire-sous-magasins-muets":
+    "le bloc injecte ignore les sous-magasins de memory/ : leur index n'est jamais nomme, alors que leurs notes sont sur le disque.",
+  // Troisieme cran (24/07), cote RAPPORT d'import. magasinsMemoire ne regarde
+  // que l'encodage de la RACINE source : les magasins harnais des sous-projets
+  // (~/.claude/projects/<racine>-<sous-projet>/memory) ne sont pas transportes.
+  // Les taire reproduirait l'omission silencieuse. Ce levier fait rendre une
+  // liste VIDE a leur enumeration - forme degeneree exacte de l'ancien defaut.
+  "import-sous-magasins-muets":
+    "l'enumeration des magasins harnais de sous-projets rend une liste vide : le rapport n'a plus rien a declarer non repris, en silence.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
 };
