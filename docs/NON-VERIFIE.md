@@ -1723,15 +1723,21 @@ reelle (`test-memoire-e2e.mjs` : l'agent restitue un jeton aleatoire qui ne
 vit que dans sa memoire importee, et ne le peut plus sous
 `memoire-non-injectee`, fichiers toujours en place).
 
-**Ce qui N'EST PAS livre** : le rappel CONTEXTUEL. Le harnais Claude Code
-remonte la note `feedback_*` pertinente en cours de session, au moment ou elle
-s'applique. Roster ne fait pas cela. Un agent importe SAIT qu'une note existe
-(elle est dans l'index) et peut l'ouvrir ; il ne la recoit pas spontanement au
-bon moment.
+**Ce qui N'ETAIT PAS livre, et qui l'est depuis le 24/07** : le rappel
+CONTEXTUEL. Le harnais Claude Code remonte la note pertinente en cours de
+session, au moment ou elle s'applique ; Roster ne le faisait pas. Un agent
+importe SAVAIT qu'une note existe et pouvait l'ouvrir, sans jamais la recevoir
+au bon moment.
 
-**Formulation a employer** : "memoire procedurale active par l'index ; le
-rappel contextuel des notes en cours de session n'est pas reproduit". NE PAS
-ecrire "meme memoire que dans Claude Code".
+C'est l'objet du lot rappel contextuel (`sidecar/src/memory/rappel.mjs`, hook
+`UserPromptSubmit`). **Cette limite ne doit donc plus etre citee au present** :
+la formulation "le rappel contextuel n'est pas reproduit" est PERIMEE. Ses
+residus propres sont plus bas, section "Rappel contextuel".
+
+**Formulation a employer** : "memoire procedurale active par l'index au
+demarrage, et par un rappel lexical de la note pertinente a chaque tour". NE
+PAS ecrire "meme memoire que dans Claude Code" - le mecanisme de selection est
+different et ses limites sont declarees a part.
 
 **Second residu, mineur** : l'encodage des chemins `~/.claude/projects/` est
 mesure (tout non-alphanumerique -> `-`, verifie sur 8 dossiers reels, et aucun
@@ -1771,6 +1777,113 @@ Restent non couverts :
   elimine). C'est l'inverse du risque qu'on a supprime (un faux VERT sur une
   panne muette), et c'est le sens choisi : un faux rouge se relit, un faux
   vert ne se rouvre jamais. Une reponse vide reste NON MESURE.
+
+---
+
+## Rappel contextuel : ce qu'il rappelle, et ce qu'il peut AMPUTER
+
+**Livre le 24/07** (lot 1 sur 2). A chaque tour, le hook `UserPromptSubmit`
+selectionne la note pertinente dans la memoire de l'agent et la pose en
+`additionalContext`. Declenchement MESURE, pas suppose : sonde
+`sidecar/probe-rappel-s1.mjs`, session SDK reelle a entree streamee, un appel
+par tour, le champ `prompt` porte le texte du tour y compris de forme BUS, et
+le contenu rendu parvient au modele.
+
+Prouve a sec (`test-rappel.mjs`, 32 controles, rouge sous chacun des six
+leviers) ET sur session reelle (`test-rappel-e2e.mjs`, 8 controles) : mis dans
+la SITUATION sans qu'on lui nomme la note, l'agent applique une regle dont le
+code ne vit QUE dans le corps d'une note ; sous `rappel-non-injecte`, meme
+disque, il ne le peut plus et declare son ignorance.
+
+### RESIDU MESURE : `additionalContext` PERSISTE dans l'historique
+
+**Observation faite deux fois, sur deux runs independants (24/07).** Un second
+jeton de la meme note, JAMAIS prononce par l'agent avant, a ete restitue au
+tour 3 alors que l'anti-repetition retenait la note - donc sans aucune
+injection fraiche. Le bloc pose au tour 1 etait encore dans le contexte.
+
+Le protocole ecarte la confusion evidente : interroger sur le PREMIER jeton
+n'aurait rien prouve, l'agent l'ayant prononce au tour 1 (on aurait mesure
+l'historique de conversation). Le vecteur refuse d'ailleurs de conclure si la
+note a ete re-rappelee au tour 3.
+
+**Consequence a tenir** : le plafond d'octets est PAR TOUR. Il ne borne donc
+PAS le cout de contexte d'une session longue, les blocs s'accumulant.
+Formulation a employer : "le cout du rappel est borne par tour, pas par
+session". Un plafond de SESSION reste a concevoir. NE PAS ecrire "le cout du
+rappel est borne".
+
+Ce que l'observation ne dit pas : la duree de vie exacte des blocs, ni leur
+comportement apres compaction du contexte. Deux runs sur trois tours, ce n'est
+pas une courbe.
+
+### Residu principal : une note qui depasse le budget peut etre AMPUTEE
+
+L'unite de SCORE est le segment (c'est ce qui empeche une note longue de
+gagner par sa taille). L'unite d'INJECTION est la note ENTIERE tant qu'elle
+tient dans `NOTE_ENTIERE_MAX` (4000 octets par defaut), sinon le meilleur
+segment.
+
+**Consequence, signalee par Jarvis le 24/07** : pour une note qui DEPASSE ce
+budget - c'est-a-dire exactement la note pathologique qui avait motive la
+segmentation, son `agent_journal.md` de 356 Ko - l'injection retombe au
+meilleur segment. Le defaut d'amputation est donc toujours la pour elle : le
+passage qui RESSEMBLE a la question peut arriver sans celui qui y REPOND.
+
+Le bloc annonce l'extrait (`PASSAGE n sur m`) et nomme la note. **Cela declare
+le probleme, cela ne le supprime pas** : l'agent est prevenu que la note a
+d'autres passages, il n'a aucun moyen de savoir que le passage manquant etait
+celui qui portait la regle - et la mesure du lot temoin dit qu'avec un contenu
+sous les yeux, il n'ira pas ouvrir la note (15/20).
+
+Formulation a employer : "pour une note depassant le budget, l'injection
+retombe au meilleur passage ; le bloc annonce l'extrait, il ne garantit pas la
+completude". NE PAS ecrire "la note pertinente est rappelee" sans qualifier.
+
+Compromis assume et non corrige dans ce lot : injecter entierement une note de
+356 Ko creverait le plafond du tour et rendrait le rappel inutilisable. Les
+deux sorties possibles appartiennent au lot 2 (couper les notes longues a
+l'ecriture) ou a un lot ulterieur (rappeler plusieurs passages d'une meme note
+quand le budget le permet).
+
+### Autres residus
+
+- **La VALEUR d'une note n'est pas modelisee**, seulement sa correspondance
+  lexicale. La segmentation empeche un journal de gagner par sa TAILLE ; elle
+  ne l'empeche pas de remonter quand un de ses petits passages contient
+  reellement les termes de la question. Constate pendant la mise au point. Le
+  moteur ne sait pas distinguer une regle d'une note de suivi.
+- **`K` (fenetre de requete) et la decroissance des tours anciens sont des
+  defauts NON MESURES.** Rien n'etablit leur valeur juste. Ce qui est prouve
+  est binaire : une formulation vague qui ne ramene rien seule ramene la bonne
+  note avec sa fenetre.
+- **Le SEUIL et le PLANCHER ne sont pas calibres sur un corpus reel.** Le
+  seuil (fraction couverte) est portable par construction ; le plancher de
+  masse absolue ne l'est PAS au sens strict, l'IDF croissant avec la taille du
+  corpus. C'est la fraction qui porte la comparabilite, le plancher n'est
+  qu'un filtre a coincidences.
+- **Aucun taux de rappel n'est mesure pour Roster.** Les chiffres cites en
+  conception (53 % descriptions seules, 70 % avec le corps, 25 -> 50 % apres
+  reecriture) sont une **mesure Jarvis du 24/07, N=30 situations sur 103
+  notes, etiquetage par l'auteur des notes**. Assez pour decider d'une
+  direction, pas pour affirmer un taux, et jamais a citer comme un chiffre de
+  Roster.
+- **Un cas negatif "jetons tous presents, aucune note ne couvre assez"
+  n'existe pas dans le vecteur**, et c'est delibere : sur une fixture de 4
+  notes il n'est pas constructible sans tricher, tout jeton du corpus y
+  designant fortement une note. Le vecteur mesure a la place l'invariant des
+  barrieres, casse par le meme levier. Ce qui a ete essaye est ecrit dans le
+  vecteur, pour qu'on ne recommence pas.
+- **Le champ `source` du hook est ABSENT** (le SDK le declare
+  Anthropic-internal). On ne peut donc pas distinguer un tour utilisateur d'un
+  tour machine par ce champ. Rien n'en depend aujourd'hui ; **rien ne doit en
+  dependre** - notamment un futur lot `PreToolUse`.
+- **Le double declencheur (`PreToolUse` pour les regles d'action) n'est PAS
+  construit, et son hypothese n'est ni validee ni refutee.** La mesure de
+  Jarvis comparait deux familles de REQUETES, pas la meme regle interrogee des
+  deux facons. Protocole pour trancher : N regles d'action, interrogees une
+  fois par une phrase de l'utilisateur et une fois par la description de
+  l'appel d'outil, puis comparaison.
 
 ---
 

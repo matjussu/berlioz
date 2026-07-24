@@ -1051,6 +1051,22 @@ function startAgent(slug) {
           params: { agent: slug, changed: ["mcp_reel"], state: publicView(st) },
         });
       }
+    } else if (msg.type === "rappel") {
+      // RAPPEL CONTEXTUEL, emis a CHAQUE tour - y compris quand rien n'est
+      // injecte. C'est la lecon du lot temoin : une injection qui n'a pas lieu
+      // doit se VOIR, sinon "rien n'est parti" recouvre trois causes tres
+      // differentes (rien de pertinent, deja servi, moteur mort) et l'ecran
+      // les confond. La trace porte les trois separement.
+      const st = obsState(slug);
+      st.rappel = {
+        injecte: !!msg.injecte,
+        ...(msg.trace ?? {}),
+        mesure_a: new Date().toISOString(),
+      };
+      write({
+        event: "agent.observed",
+        params: { agent: slug, changed: ["rappel"], state: publicView(st) },
+      });
     } else if (msg.type === "effort-applied") {
       // RECONCILIATION D2 : le hook PreToolUse de l'enfant rapporte l'effort
       // REELLEMENT applique (post-retrogradage). On le pose tel quel dans l'etat

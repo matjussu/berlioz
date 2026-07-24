@@ -20,6 +20,7 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
+import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
@@ -271,6 +272,7 @@ export function buildSessionOptions({
   tools,
   busServer,
   preToolUseGate,
+  rappelHook,
   buildEnv,
   onStderr,
   resumeSessionId,
@@ -305,7 +307,23 @@ export function buildSessionOptions({
     // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
     // Write, Edit, WebFetch...) traverse le centre d'approbation.
     allowedTools: tools,
-    hooks: { PreToolUse: [{ hooks: [preToolUseGate] }] },
+    // RAPPEL CONTEXTUEL : hook UserPromptSubmit, appele UNE FOIS PAR TOUR.
+    //
+    // Le declenchement n'est pas suppose, il est MESURE : sonde
+    // sidecar/probe-rappel-s1.mjs, 24/07, session SDK reelle a entree streamee
+    // (la seule forme que Roster utilise) - 2 appels pour 2 tours, le champ
+    // `prompt` portait le texte du tour y compris de forme BUS, et le
+    // `additionalContext` rendu est parvenu au modele. Le champ `source` etait
+    // ABSENT des deux appels (le SDK le declare Anthropic-internal) : rien ici
+    // n'en depend, et rien ne doit en dependre plus tard.
+    //
+    // ABSENT quand aucun hook n'est fourni, plutot que cable a vide : un hook
+    // qui tourne pour ne rien poser couterait un calcul par tour sans rien
+    // rendre.
+    hooks: {
+      PreToolUse: [{ hooks: [preToolUseGate] }],
+      ...(rappelHook ? { UserPromptSubmit: [{ hooks: [rappelHook] }] } : {}),
+    },
     mcpServers: { "roster-bus": busServer },
     includePartialMessages: true,
     env: buildEnv(),
@@ -423,6 +441,40 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     });
   }
 
+  // RAPPEL CONTEXTUEL. Le moteur vit ICI, dans la session, et non en variable
+  // de module : son index et son etat d'anti-repetition appartiennent a CET
+  // agent. Deux agents dans un meme process ne doivent pas partager une
+  // memoire, ni un compteur de tours.
+  const moteurRappel = creerMoteur(agentDir);
+  async function rappelHook(input) {
+    let resultat;
+    try {
+      resultat = moteurRappel.pourTour(input?.prompt ?? "");
+    } catch (e) {
+      // Un moteur de rappel qui casse le TOUR de l'agent serait un remede pire
+      // que le mal : meme regle que l'instrument MCP. On le dit et on laisse
+      // passer le tour.
+      process.send?.({
+        type: "stderr",
+        data: `rappel contextuel : la selection a echoue (${String(e?.message || e)})\n`,
+      });
+      return { continue: true };
+    }
+    // TOUJOURS EMIS, y compris quand rien n'est injecte. "Rien n'est parti"
+    // doit rester separable en trois causes - rien de pertinent, deja servi,
+    // moteur mort - sinon on retombe sur l'ambiguite qui nous a coute des
+    // heures au lot temoin.
+    process.send?.({ type: "rappel", trace: resultat.trace, injecte: !!resultat.bloc });
+    if (!resultat.bloc) return { continue: true };
+    return {
+      continue: true,
+      hookSpecificOutput: {
+        hookEventName: "UserPromptSubmit",
+        additionalContext: resultat.bloc,
+      },
+    };
+  }
+
   // Options EXTRAITES pour que l'instrument lise l'objet REELLEMENT remis au
   // SDK, et non le retour de blocMemoire : tracer la fonction prouverait
   // qu'elle sait calculer, tracer l'objet prouve qu'il a ete transmis.
@@ -433,6 +485,7 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     tools,
     busServer,
     preToolUseGate,
+    rappelHook,
     buildEnv,
     onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
     resumeSessionId,
