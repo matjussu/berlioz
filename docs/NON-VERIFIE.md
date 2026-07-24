@@ -1682,6 +1682,27 @@ reste en place (defense en profondeur) ; l'isolation, elle, supprime la source :
 en monde isole, l'ambiant vaut 0 par decision, plus par chance. Detail et
 mesures : docs/CONCEPTION-isolation-mcp.md section PHASE 2.
 
+**MESURE du 24/07 - le pont peut mentir dans le sens RASSURANT (3 montages,
+sans isolation, session tenue ouverte 25 s apres l'init)** :
+
+| montage | ambiant dans `system/init` | ambiant REELLEMENT connecte |
+|---|---|---|
+| 1 | 14 (`pending` / `needs-auth`) | 8 |
+| 2 | **0** | **8** |
+| 3 | **0** | **8** |
+
+Deux montages sur trois affichent ZERO connecteur ambiant a l'init alors que
+HUIT se connectent vraiment dans la meme session (`Successfully connected
+(transport: claudeai-proxy)`). Et quand l'init en montre 14, aucun n'y est
+`connected` - le cliche de l'init ne reflete l'etat final dans AUCUN des cas.
+
+Ce n'est donc plus une deduction : un agent non isole peut etre affiche "0
+herite" pendant que huit serveurs tournent dans sa session. La lecture d'heritage
+fondee sur `system/init` peut donc rassurer a tort - ce qui est plus grave qu'un
+faux rouge, puisqu'un vert ne se rouvre pas. Le lot isolation supprime la source
+du probleme pour les agents Roster ; il ne repare PAS l'instrument du pont, qui
+lit toujours l'init. Correctif a dispatcher a part (arbitrage Jarvis, 24/07).
+
 **MAJ finding #2 (23/07)** : la parade au MUR de faux-rouges est livree - double
 capture + UNION (absorbe) + flag d'instabilite (mcp_stable=false -> Sens 2 GRIS
 non-mesure, jamais rouge sur l'ambiant). Prouve DETERMINISTIQUEMENT (levier
@@ -1789,13 +1810,18 @@ par deux leviers. Ce point-la n'est PAS une dette.
   oriente le lot suivant, elle ne le remplace pas, et elle n'est protegee par
   aucune regression tant qu'un vecteur ne la porte pas.
 
-  **A trancher dans ce lot suivant, et ce n'est pas qu'un detail de plomberie** :
-  le bras `.mcp.json` seul s'est connecte SANS aucune approbation. Un dossier
-  importe qui apporte son propre `.mcp.json` ferait donc demarrer ses serveurs
-  MCP dans la session de l'agent, sans que personne l'ait valide. Choisir entre
-  l'injection programmatique (comme roster-bus : Roster decide ce qui monte) et
-  le fichier (l'utilisateur lit et edite, mais la porte est ouverte) est une
-  decision de confiance, pas de confort.
+  **TRANCHE (arbitrage Jarvis, 24/07), et ce n'etait pas un detail de
+  plomberie** : le bras `.mcp.json` seul s'est connecte SANS aucune approbation.
+  Un dossier importe qui apporte son propre `.mcp.json` ferait donc demarrer ses
+  serveurs MCP dans la session de l'agent sans que personne l'ait valide.
+  Decision : **l'injection PROGRAMMATIQUE est le defaut - Roster decide ce qui
+  monte.** Un `.mcp.json` apporte par un import doit etre DECLARE au rapport
+  d'import et passer par une approbation explicite avant que ses serveurs
+  tournent. Raison retenue : l'import refuse deja de reprendre les permissions
+  par securite, or un serveur MCP est plus puissant qu'une permission puisqu'il
+  EXECUTE ; et "l'utilisateur peut lire le fichier" ne tient pas, la porte serait
+  ouverte par defaut et il ne lit que s'il y pense. A implementer dans le lot
+  suivant - rien de tout cela n'est construit a ce jour.
 
 - **La coupe mesuree porte sur les connecteurs claude.ai (`claudeai-proxy`).**
   Les sessions isolees observees ne montrent aucun autre serveur ambiant, mais

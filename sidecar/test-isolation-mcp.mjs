@@ -104,14 +104,30 @@ const lireSettings = (dir) => {
 }
 
 // ---------- I3 : idempotence ----------
+//
+// L'EXISTENCE EST ASSERTEE AVANT D'ETRE LUE. Sans cela, sous le levier
+// "isolation-mcp-absente" (aucun fichier ecrit), la lecture jetait un ENOENT et
+// le vecteur SORTAIT PAR UN CRASH : I4 a I7 ne tournaient jamais sous ce levier,
+// donc une regression y serait restee invisible, et le nombre de rouges cessait
+// d'etre une mesure. Un levier doit produire un ROUGE PROPRE, pas une pile
+// d'appels - sinon on ne mesure plus la garantie, on mesure l'endroit ou le
+// test s'est interrompu. (Correction demandee par l'audit du 24/07.)
 {
   const dir = neuf("idem");
   garantirIsolationMcp(dir);
-  const contenu1 = fs.readFileSync(path.join(dir, ".claude", "settings.json"), "utf8");
-  const r2 = garantirIsolationMcp(dir);
-  const contenu2 = fs.readFileSync(path.join(dir, ".claude", "settings.json"), "utf8");
-  check(r2.etat === ETAT.DEJA, "I3: 2e appel -> etat DEJA (aucune ecriture)");
-  check(contenu1 === contenu2, "I3: le fichier est identique octet pour octet");
+  const p = path.join(dir, ".claude", "settings.json");
+  if (check(fs.existsSync(p), "I3: le settings.json existe apres le 1er appel (prealable a l'idempotence)")) {
+    const contenu1 = fs.readFileSync(p, "utf8");
+    const r2 = garantirIsolationMcp(dir);
+    const contenu2 = fs.readFileSync(p, "utf8");
+    check(r2.etat === ETAT.DEJA, "I3: 2e appel -> etat DEJA (aucune ecriture)");
+    check(contenu1 === contenu2, "I3: le fichier est identique octet pour octet");
+  } else {
+    // Le prealable est faux : on le DIT pour chaque assertion qui en depend,
+    // au lieu de les taire (un vecteur muet se lit comme un vecteur satisfait).
+    check(false, "I3: 2e appel -> etat DEJA (non evaluable : aucun settings.json a comparer)");
+    check(false, "I3: le fichier est identique octet pour octet (non evaluable : aucun fichier)");
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
