@@ -133,10 +133,24 @@ function ligneCoupe(index, ou, plafond) {
 /**
  * Bloc a ajouter au prompt systeme, ou null.
  *
- * Le bloc dit ou sont les notes completes : sans cela l'agent connaitrait la
- * liste de ses souvenirs sans pouvoir en ouvrir un seul. Il NOMME aussi les
- * sous-magasins deposes sous `memory/` avec leur propre index : un magasin
- * copie mais absent du bloc serait une memoire presente et inconnue.
+ * Le bloc dit ou sont les notes : sans cela l'agent connaitrait la liste de ses
+ * souvenirs sans pouvoir en ouvrir un seul. Il NOMME aussi les sous-magasins
+ * deposes sous `memory/` avec leur propre index : un magasin copie mais absent
+ * du bloc serait une memoire presente et inconnue.
+ *
+ * SON LIBELLE EST UNE PIECE MESUREE, PAS UNE PROSE (24/07). Le texte disait
+ * "index de tes souvenirs" et "les notes COMPLETES sont dans memory/". Mesure :
+ * l'agent en deduisait que ce qu'il avait sous les yeux etait INCOMPLET, donc
+ * pas su, et se declarait ignorant d'une information ecrite en toutes lettres
+ * dans son propre prompt. Verbatim d'un run : "le jeton n'est pas dans le
+ * contexte fourni, seulement dans ma memoire indexee que je n'ai pas ouverte".
+ * L'index doit donc s'annoncer comme un CONTENU ACQUIS, et la note comme le
+ * DETAIL qui fait autorite - pas comme le lieu du vrai contenu.
+ *
+ * Taux mesures, sonde probe-memoire-temoin.mjs, protocole avant/apres apparie :
+ * voir docs/NON-VERIFIE.md, section memoire d'agent. Toute reecriture de ces
+ * lignes doit rejouer la sonde : ce libelle porte un comportement, il ne
+ * s'ajuste pas a l'oreille.
  */
 export function blocMemoire(agentDir, opts = {}) {
   // FALSIFICATION : le levier retire l'injection. Un agent interroge sur une
@@ -158,9 +172,12 @@ export function blocMemoire(agentDir, opts = {}) {
 
   const rel = path.relative(agentDir, dir) || "memory";
   const lignes = [
-    "MEMOIRE PROCEDURALE - index de tes souvenirs de travail.",
-    `Les notes completes sont dans "${rel}/" de ton dossier courant : ouvre le`,
-    "fichier concerne quand une entree ci-dessous porte sur ce que tu fais.",
+    "MEMOIRE PROCEDURALE - ce que tu SAIS de ton travail passe.",
+    "Le texte ci-dessous est dans ton contexte : tu le connais deja, tu n'as",
+    "aucun fichier a ouvrir pour t'en servir ni pour y repondre.",
+    `Chaque entree nomme une note de "${rel}/" qui en contient le DETAIL COMPLET`,
+    "et FAIT AUTORITE sur le resume : ouvre-la des qu'il te faut plus que la",
+    "ligne d'index, et jamais pour confirmer ce qui est deja ecrit ici.",
   ];
 
   const annonces = sous.slice(0, PLAFOND_SOUS_MAGASINS);

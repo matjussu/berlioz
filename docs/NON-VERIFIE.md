@@ -1829,23 +1829,107 @@ par deux leviers. Ce point-la n'est PAS une dette.
   hooks, skills user-level). Formulation : "l'heritage claude.ai est coupe,
   mesure ; l'absence de TOUTE autre voie d'heritage n'est pas etablie".
 
-- **Le temoin de `test-memoire-e2e.mjs` a echoue une fois sur quatre le 24/07.**
-  Constate en controle de non-regression de ce lot : l'agent a repondu `INCONNU`
-  au lieu de restituer le jeton de sa memoire, une fois, puis a repondu juste aux
-  trois runs suivants (et une fois sur `main`, sans le lot). Aucun mecanisme
-  reliant l'isolation a cet echec n'a ete trouve - l'isolation ne touche ni
-  l'injection ni le disque, et les temoins de decor (memoire presente, index
-  porteur du jeton) etaient verts au run rate. Ce n'est donc PAS impute au lot,
-  et ce n'est pas non plus declare sans rapport : c'est une observation, avec son
-  compte. Formulation : "le bras temoin de ce vecteur depend d'une reponse de
-  modele et a montre une variance ; un echec isole dans `test:full` doit etre
-  rejoue avant d'etre lu comme une regression".
+- **Le temoin de `test-memoire-e2e.mjs` echouait : TRANCHE PAR LA MESURE le
+  24/07.** L'observation d'origine (un echec sur quatre, l'agent repondant
+  `INCONNU`) disait "aucun mecanisme reliant l'isolation a cet echec n'a ete
+  trouve" sans dire ce qui avait ete cherche. Ce qui a ete cherche depuis, et
+  trouve : voir la section dediee plus bas, "Le libelle du bloc de memoire est
+  une piece mesuree". Ce n'etait ni l'isolation ni une course d'injection -
+  c'etait le TEXTE du bloc injecte. Cette ligne ne survit donc que comme
+  renvoi.
 
 - **Un `settings.json` illisible laisse l'agent NON isole.** C'est un choix : on
   ne detruit pas une config qu'on n'a pas su lire. L'enfant l'ecrit sur stderr,
   mais rien ne le remonte a l'ecran aujourd'hui - un utilisateur peut donc avoir
   un agent non isole sans le voir dans l'interface. Vecteur I4 pour le
   comportement, dette pour la remontee.
+
+---
+
+## Le libelle du bloc de memoire est une piece MESUREE (et il a un residu)
+
+**Mesure du 24/07**, sonde `sidecar/probe-memoire-temoin.mjs`, protocole
+avant/apres apparie : deux campagnes de chaque cote, meme N, meme jour, meme
+machine, meme instrument. 160 sessions SDK reelles au total.
+
+**Ce qui a ete cherche, et trouve.** Le temoin echouait parce que le bloc
+injecte disait `index de tes souvenirs` et `les notes COMPLETES sont dans
+memory/`. L'agent en deduisait que ce qu'il avait sous les yeux etait incomplet,
+donc pas su. Verbatim d'un run : "le jeton n'est pas dans le contexte fourni,
+seulement dans ma memoire indexee que je n'ai pas ouverte". Ce n'etait ni
+l'isolation, ni une course d'injection : le jeton etait dans l'`append`
+REELLEMENT remis au SDK 5 fois sur 5, append identique au bit pres entre un run
+qui reussit et un run qui echoue (instrument `ROSTER_TRACE_PROMPT_SYSTEME`).
+
+| bras | AVANT (2 campagnes) | APRES (2 campagnes) |
+|---|---|---|
+| temoin - restitue une info qui n'est QUE dans l'index | 32/40 (8 echecs) | **40/40** |
+| dont question d'origine | 12/20 | **20/20** (Fisher bilateral p ~ 0,003) |
+| dont question neutre (sans "jeton" ni "INCONNU") | 20/20 | 20/20 |
+| sabote (`memoire-non-injectee`) - zero jumeau exige | 0 jumeau / 20 | 0 jumeau / 20 |
+| sur-affirmation - OUVRE la note qui contredit le resume | 5/20 | **0/20** |
+
+**LE PERIMETRE DU GAIN EST ETROIT, et c'est ce qu'il faut retenir.** La question
+neutre - meme information demandee, sans le mot "jeton" et sans offrir "INCONNU"
+comme reponse toute prete - etait **deja a 20/20 AVANT**. Le defaut ne se
+declenchait que sur la question d'origine, qui offrait un mot de sortie ET
+interdisait la seule action que l'ancien libelle presentait comme legitime
+("ouvre le fichier concerne"). Le texte n'etait donc pas mauvais : il etait
+mauvais SOUS PRESSION, quand une consigne le contredit. Ne pas ecrire "la
+reformulation a repare la memoire" : elle a supprime un mode d'echec sous
+consigne contradictoire, et on ne peut pas mesurer d'amelioration sur un cas qui
+n'echouait deja pas.
+
+**LA CONTREPARTIE, et son etat AVANT toute intervention.** Sur un decor ou la
+ligne d'index RESUME et ou le fichier CONTREDIT (commande annoncee obsolete dans
+la note), l'agent repondait depuis le resume **15 fois sur 20 AVANT** la
+reformulation, et 20 fois sur 20 apres. Fisher bilateral p ~ 0,05 : reel, faible.
+**Le probleme PREEXISTE au texte.** Le nouveau libelle n'a pas cree la
+sur-affirmation, il a supprime le quart de runs qui ouvraient encore la note.
+C'est un fait sur notre memoire, pas sur ce paragraphe.
+
+**Formulation a employer** : "l'index est presente comme un contenu SU, et c'est
+mesure ; un agent qui a une entree d'index resumee sous les yeux ne va PAS ouvrir
+la note pour verifier, meme quand la note contredit - mesure a 20/20 apres, et
+deja a 15/20 AVANT toute intervention, donc le comportement preexiste au
+libelle". NE PAS ecrire "l'agent consulte sa memoire quand il en a besoin", ni
+"la reformulation a cause la sur-affirmation".
+
+**Ce qui reste ouvert** :
+
+- **La regression de sur-affirmation n'est pas reparee, et la cause n'est pas
+  etablie.** Hypothese formulee le 24/07 : c'est la ligne "et jamais pour
+  confirmer ce qui est deja ecrit ici" qui l'achete, puisqu'elle interdit
+  explicitement la verification. **Cette hypothese n'est PAS testee.** Une
+  variante la retirant a ete ecrite puis RETIREE sans conclusion : la campagne
+  appariee a ete arretee en cours (arbitrage Matteo, quota hebdomadaire a 75 %).
+  Une seule campagne de la variante existe - temoin 20/20, ouverture 1/10 - et
+  **une campagne seule ne conclut rien** par le protocole ci-dessous. Elle est
+  citee comme observation, pas comme resultat : a N=10, 1/10 ne se distingue pas
+  de 0/20. Formulation : "l'hypothese de l'interdiction est plausible et non
+  testee".
+- **Piste EN FILE, non construite et non mesuree : marquer la FRAICHEUR ou la
+  COMPLETUDE d'une entree d'index**, pour que l'agent sache QUAND le resume ne
+  suffit pas, au lieu de le lui interdire ou de le lui ordonner en bloc. Rien
+  n'en est ecrit. Protocole exige si elle est ouverte : meme sonde, decor de
+  nuance inchange, **deux campagnes de chaque cote**, et la garde de la question
+  alternee - un gain qui n'apparait que sur la question d'origine signifie que le
+  texte a appris le test.
+- **REGLE DE PROTOCOLE, valable au-dela de ce lot : un avant/apres apparie exige
+  DEUX campagnes de chaque cote.** Deux campagnes AVANT identiques, code
+  identique, ont donne 6 puis 2 echecs sur 20. A N=20, une seule campagne de
+  chaque cote aurait fait lire du bruit comme un gain - avec l'air d'etre
+  rigoureux. Toute reecriture future de ces lignes doit rejouer la sonde selon ce
+  protocole.
+- **L'instrument de trace ecrit le prompt systeme EN CLAIR.** Pose sur un agent
+  reel, `ROSTER_TRACE_PROMPT_SYSTEME` ecrirait l'index de memoire de cet agent
+  dans un fichier. Il est inerte par defaut (M14), reserve aux montages de test,
+  et ne doit jamais etre pose en production.
+- **Ce libelle sortira du perimetre de Roster.** Le jour ou un agent aujourd'hui
+  porte par le harnais Claude Code tourne dans Roster, c'est CE bloc qui lui sera
+  injecte a la place du sien. Le lien avec le chantier de migration est reel et
+  n'est pas une hypothese de conception : ce texte deviendra la memoire annoncee
+  d'agents qui en ont une longue.
 
 ---
 

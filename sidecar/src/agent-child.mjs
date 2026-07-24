@@ -20,6 +20,7 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
+import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
@@ -422,22 +423,30 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     });
   }
 
-  const stream = query({
-    prompt: messageGenerator(),
-    options: buildSessionOptions({
-      agentDir,
-      mySlug,
-      peerLine,
-      tools,
-      busServer,
-      preToolUseGate,
-      buildEnv,
-      onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
-      resumeSessionId,
-      model,
-      effort,
-    }),
+  // Options EXTRAITES pour que l'instrument lise l'objet REELLEMENT remis au
+  // SDK, et non le retour de blocMemoire : tracer la fonction prouverait
+  // qu'elle sait calculer, tracer l'objet prouve qu'il a ete transmis.
+  const sessionOptions = buildSessionOptions({
+    agentDir,
+    mySlug,
+    peerLine,
+    tools,
+    busServer,
+    preToolUseGate,
+    buildEnv,
+    onStderr: (data) => process.send?.({ type: "stderr", data: String(data) }),
+    resumeSessionId,
+    model,
+    effort,
   });
+  // Inerte sans ROSTER_TRACE_PROMPT_SYSTEME : ne lit rien, n'ecrit rien, et ne
+  // touche jamais `sessionOptions` (cf memory/trace-prompt.mjs).
+  tracerPromptSysteme(sessionOptions, {
+    slug: mySlug,
+    onErreur: (data) => process.send?.({ type: "stderr", data: `${data}\n` }),
+  });
+
+  const stream = query({ prompt: messageGenerator(), options: sessionOptions });
 
   for await (const msg of stream) {
     if (msg.type === "system" && msg.subtype === "init" && msg.session_id) {

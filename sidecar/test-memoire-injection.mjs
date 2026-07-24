@@ -35,6 +35,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildSessionOptions } from "./src/agent-child.mjs";
 import { PLAFOND_INDEX } from "./src/memory/injection.mjs";
+import { tracerPromptSysteme, lireTraces } from "./src/memory/trace-prompt.mjs";
 import { inventory, formatReport } from "./src/import/detect.mjs";
 import { encodagesProjet, magasinsHarnaisSousProjets } from "./src/import/memoire.mjs";
 import { readOnlySource } from "./src/import/safety.mjs";
@@ -330,13 +331,87 @@ try {
 
     fs.rmSync(base, { recursive: true, force: true });
   }
+
+  // ---------- M13-M15 : l'INSTRUMENT de trace du prompt systeme ----------
+  //
+  // Ajoute le 24/07. Le temoin de test-memoire-e2e echouait 1 fois sur 4 et
+  // rien n'observait le prompt systeme : impossible de distinguer une course
+  // d'injection (defaut de production) d'une variance du modele. L'instrument
+  // repare cet aveuglement, et il doit lui-meme prouver trois choses.
+  {
+    const { dir, jeton } = agentAvecMemoire("trace", "memory");
+    const fichier = path.join(RACINE, "traces", "prompt.jsonl");
+    const options = buildSessionOptions({ ...base, agentDir: dir });
+
+    // M14 d'abord : SANS la variable, l'instrument ne fait RIEN. Un instrument
+    // qui modifie ce qu'il observe ne vaut rien - on compare l'objet d'options
+    // avant et apres l'appel, pas seulement le fichier absent.
+    const avant = JSON.stringify(options.systemPrompt);
+    const inerte = tracerPromptSysteme(options, { slug: "nora", env: {} });
+    check(inerte === null, "M14: sans la variable d'environnement, l'instrument est inerte");
+    check(
+      !fs.existsSync(fichier),
+      "M14: sans la variable, aucun fichier de trace n'est ecrit"
+    );
+    check(
+      JSON.stringify(options.systemPrompt) === avant,
+      "M14: l'instrument ne touche PAS l'objet d'options qu'il observe"
+    );
+
+    // M13 : avec la variable, la trace porte ce que le SDK recevrait.
+    const ecrit = tracerPromptSysteme(options, {
+      slug: "nora",
+      env: { ROSTER_TRACE_PROMPT_SYSTEME: fichier },
+    });
+    check(ecrit === fichier, "M13: avec la variable, l'instrument ecrit sa trace");
+    const traces = lireTraces(fichier);
+    // Cette ligne-ci reste VERTE sous le levier : elle prouve que l'instrument
+    // a bien tourne. C'est ce qui rend le rouge de la suivante attribuable a
+    // l'injection retiree, et non a une panne d'instrument.
+    check(traces.length === 1, "M13: la trace est relisible, une ligne par montage");
+    const t = traces[0] ?? {};
+    check(
+      t.append === options.systemPrompt.append,
+      "M13: la trace porte l'append REELLEMENT remis au SDK, mot pour mot"
+    );
+    check(
+      t.bytes === Buffer.byteLength(options.systemPrompt.append) && t.bytes > 0,
+      `M13 (decor): la taille tracee est celle de l'append (${t.bytes} octets), pas zero`
+    );
+    check(
+      t.sha256 ===
+        crypto.createHash("sha256").update(options.systemPrompt.append).digest("hex"),
+      "M13: l'empreinte tracee est celle de l'append, pas celle de la chaine vide"
+    );
+
+    // M15 : LA FALSIFICATION. Sous ROSTER_SABOTAGE=memoire-non-injectee, le
+    // bloc ne part pas et ces deux lignes DOIVENT rougir. Un instrument qui
+    // repondrait "injecte" des deux cotes ne mesurerait rien - c'est le defaut
+    // meme qu'on repare. Rejoue par test:falsify via l'entree deja existante
+    // sur ce script et ce levier.
+    check(
+      t.bloc_memoire_present === true,
+      "M15: l'instrument voit le bloc memoire dans l'append (FAUX sous memoire-non-injectee)"
+    );
+    check(
+      typeof t.append === "string" && t.append.includes(jeton),
+      "M15: le jeton du decor est dans l'append trace (ABSENT sous memoire-non-injectee)"
+    );
+
+    // Une trace ABSENTE n'est pas une injection absente : la relecture rend []
+    // et c'est a l'appelant de le lire NON MESURE. La sonde le fait.
+    check(
+      lireTraces(path.join(RACINE, "traces", "jamais-ecrit.jsonl")).length === 0,
+      "M13: un fichier de trace absent rend une liste vide, pas une mesure fabriquee"
+    );
+  }
 } finally {
   fs.rmSync(RACINE, { recursive: true, force: true });
 }
 
 console.log(
   echecs === 0
-    ? "\nMEMOIRE ANNONCEE : M1-M12 = PASS (a sec)"
+    ? "\nMEMOIRE ANNONCEE : M1-M15 = PASS (a sec)"
     : `\nMEMOIRE ANNONCEE : ${echecs} echec(s)`
 );
 process.exit(echecs === 0 ? 0 : 1);
