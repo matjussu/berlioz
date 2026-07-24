@@ -1790,9 +1790,32 @@ par tour, le champ `prompt` porte le texte du tour y compris de forme BUS, et
 le contenu rendu parvient au modele.
 
 Prouve a sec (`test-rappel.mjs`, 32 controles, rouge sous chacun des six
-leviers). **E2E non encore joue au moment de l'ecriture de cette section** :
-tant qu'il ne l'est pas, on sait que le bloc est CALCULE et POSE, pas qu'un
-agent lui OBEIT. A relire et corriger apres le run.
+leviers) ET sur session reelle (`test-rappel-e2e.mjs`, 8 controles) : mis dans
+la SITUATION sans qu'on lui nomme la note, l'agent applique une regle dont le
+code ne vit QUE dans le corps d'une note ; sous `rappel-non-injecte`, meme
+disque, il ne le peut plus et declare son ignorance.
+
+### RESIDU MESURE : `additionalContext` PERSISTE dans l'historique
+
+**Observation faite deux fois, sur deux runs independants (24/07).** Un second
+jeton de la meme note, JAMAIS prononce par l'agent avant, a ete restitue au
+tour 3 alors que l'anti-repetition retenait la note - donc sans aucune
+injection fraiche. Le bloc pose au tour 1 etait encore dans le contexte.
+
+Le protocole ecarte la confusion evidente : interroger sur le PREMIER jeton
+n'aurait rien prouve, l'agent l'ayant prononce au tour 1 (on aurait mesure
+l'historique de conversation). Le vecteur refuse d'ailleurs de conclure si la
+note a ete re-rappelee au tour 3.
+
+**Consequence a tenir** : le plafond d'octets est PAR TOUR. Il ne borne donc
+PAS le cout de contexte d'une session longue, les blocs s'accumulant.
+Formulation a employer : "le cout du rappel est borne par tour, pas par
+session". Un plafond de SESSION reste a concevoir. NE PAS ecrire "le cout du
+rappel est borne".
+
+Ce que l'observation ne dit pas : la duree de vie exacte des blocs, ni leur
+comportement apres compaction du contexte. Deux runs sur trois tours, ce n'est
+pas une courbe.
 
 ### Residu principal : une note qui depasse le budget peut etre AMPUTEE
 

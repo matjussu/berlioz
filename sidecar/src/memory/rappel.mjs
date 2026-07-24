@@ -392,7 +392,25 @@ export function construireRequete(tours, idf, opts = {}) {
  * recemment, ou moteur mort. Les confondre est ce qui nous a coute des heures
  * (lecon du lot temoin, 5ffcbaa).
  */
-export function selectionner(index, requete, opts = {}) {
+export function selectionner(index, requeteOuListe, opts = {}) {
+  // LA FENETRE EST UNE CHANCE DE PLUS, JAMAIS UNE DILUTION.
+  //
+  // Defaut mesure en session reelle le 24/07 : au tour 2, sur un CHANGEMENT DE
+  // SUJET, la note pertinente n'etait plus rappelee. Cause : les jetons du
+  // tour 1 entraient dans la MASSE de la requete (le denominateur), donc la
+  // note du tour 2 couvrait une fraction plus faible et tombait sous le seuil.
+  // La fenetre, ajoutee pour rattraper les formulations vagues, faisait perdre
+  // les changements de sujet - elle deplacait le silence au lieu de le
+  // reduire.
+  //
+  // Correction : on evalue DEUX requetes, le tour courant SEUL et la fenetre
+  // complete, et on garde le MEILLEUR score par segment. Un tour precis se
+  // juge sur lui-meme ; un tour vague est rattrape par sa fenetre. Aucune des
+  // deux situations ne peut plus penaliser l'autre.
+  const requetes = (Array.isArray(requeteOuListe) ? requeteOuListe : [requeteOuListe]).filter(
+    (r) => r && r.masse > 0
+  );
+  const requete = requetes[0] ?? { poids: new Map(), masse: 0 };
   const tour = opts.tour ?? 0;
   const maintenant = opts.maintenant ?? Date.now();
   const servis = opts.servis ?? new Map();
@@ -406,6 +424,12 @@ export function selectionner(index, requete, opts = {}) {
     notes: index.notes.length,
     jetons_requete: requete.poids.size,
     masse_requete: arrondi(requete.masse),
+    // Les DEUX requetes evaluees (tour seul, fenetre). Les tracer separement
+    // permet de voir laquelle a fait remonter une note - sans quoi un reglage
+    // de fenetre se deboguerait a l'aveugle.
+    requetes_evaluees: (Array.isArray(requeteOuListe) ? requeteOuListe : [requeteOuListe])
+      .filter(Boolean)
+      .map((r) => ({ jetons: r.poids.size, masse: arrondi(r.masse) })),
     seuil,
     plancher,
     retenus: [],
@@ -419,7 +443,7 @@ export function selectionner(index, requete, opts = {}) {
   // Une requete sans jeton discriminant ne peut RIEN etablir. On sort avant de
   // diviser par zero : un score 0/0 serait une forme degeneree qui vaudrait
   // "tout est pertinent" ou "rien ne l'est" selon l'arrondi.
-  if (!requete.masse || !index.segments.length) {
+  if (!requetes.length || !index.segments.length) {
     trace.raison = !index.segments.length
       ? "corpus vide : aucun segment a evaluer"
       : "aucun jeton discriminant dans la requete";
@@ -431,22 +455,34 @@ export function selectionner(index, requete, opts = {}) {
 
   const candidats = [];
   for (const s of index.segments) {
+    // MEILLEURE des requetes evaluees (tour seul / fenetre). Voir plus haut :
+    // la fenetre ajoute une chance, elle n'en retire jamais une.
     let couvert = 0;
-    const termes = [];
-    for (const [t, p] of requete.poids) {
-      // Nom et description comptent plein, le corps sature a POIDS_CORPS.
-      // Facteur dans [0,1] : le score reste borne, donc le seuil reste
-      // comparable d'un agent a l'autre.
-      const presence = s.jetonsMeta.has(t)
-        ? 1
-        : s.jetonsCorps.has(t)
-          ? POIDS_CORPS
-          : 0;
-      if (!presence) continue;
-      couvert += p * presence;
-      termes.push(t);
+    let score = 0;
+    let termes = [];
+    for (const req of requetes) {
+      let c = 0;
+      const t2 = [];
+      for (const [t, p] of req.poids) {
+        // Nom et description comptent plein, le corps sature a POIDS_CORPS.
+        // Facteur dans [0,1] : le score reste borne, donc le seuil reste
+        // comparable d'un agent a l'autre.
+        const presence = s.jetonsMeta.has(t)
+          ? 1
+          : s.jetonsCorps.has(t)
+            ? POIDS_CORPS
+            : 0;
+        if (!presence) continue;
+        c += p * presence;
+        t2.push(t);
+      }
+      const sc = c / req.masse;
+      if (sc > score) {
+        score = sc;
+        couvert = c;
+        termes = t2;
+      }
     }
-    const score = couvert / requete.masse;
     const passe = toujoursVrai || (score >= seuil && couvert >= plancher);
     if (!passe) {
       if (!trace.meilleur_rejete || score > trace.meilleur_rejete.score) {
@@ -656,8 +692,12 @@ export function creerMoteur(agentDir, opts = {}) {
           trace: { tour, raison: "aucun dossier de memoire pour cet agent", retenus: [] },
         };
       }
-      const requete = construireRequete(historique, idx.idf, opts);
-      const { retenus, trace } = selectionner(idx, requete, {
+      // DEUX requetes : le tour courant SEUL, et la fenetre glissante. La
+      // seconde rattrape les formulations vagues, la premiere protege les
+      // changements de sujet. Le moteur garde le meilleur des deux.
+      const requeteTour = construireRequete([texte ?? ""], idx.idf, opts);
+      const requeteFenetre = construireRequete(historique, idx.idf, opts);
+      const { retenus, trace } = selectionner(idx, [requeteTour, requeteFenetre], {
         ...opts,
         tour,
         maintenant,

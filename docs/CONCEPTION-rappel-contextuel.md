@@ -323,6 +323,44 @@ interdirait un rappel legitime. La cle est calculee a UN seul endroit et
 transportee, jamais recalculee cote appelant : deux formules qui divergeraient
 rendraient l'anti-repetition inoperante sans qu'aucun test le voie.
 
+### Troisieme defaut, trouve en SESSION REELLE : la fenetre diluait
+
+Le premier run e2e a rougi sur un changement de sujet : au tour 2, la note
+pertinente n'etait plus rappelee.
+
+Cause mesuree : les jetons du tour precedent entraient dans la MASSE de la
+requete, donc au denominateur. Sur un changement de sujet, la note du tour
+courant couvrait une fraction plus faible et tombait sous le seuil. **La
+fenetre, ajoutee pour rattraper les formulations vagues, faisait perdre les
+changements de sujet** : elle deplacait le silence au lieu de le reduire.
+
+Correction : on evalue DEUX requetes - le tour courant SEUL, et la fenetre
+complete - et on garde le MEILLEUR score par segment. Un tour precis se juge
+sur lui-meme ; un tour vague est rattrape par sa fenetre. Aucune des deux
+situations ne penalise l'autre. La fenetre devient une chance de plus, jamais
+une dilution.
+
+### Et le garde a sec, lui, etait FAUX
+
+Ce defaut avait une garde censee l'attraper avant toute session : elle
+verifiait que la fixture declenchait bien le rappel attendu. Elle etait VERTE
+pendant que la session echouait.
+
+Raison : elle evaluait chaque tour ISOLEMENT, alors que la session compose une
+fenetre CUMULATIVE. Un controle qui ne reproduit pas le chemin reel ne garde
+rien - il rassure. C'est la meme classe de defaut que la sonde qui lisait
+`system/init` (lot pont D3) ou que l'empreinte qui hachait la chaine vide (lot
+du 20/07) : le controle existait, il ne portait pas sur l'objet reel.
+
+La garde rejoue desormais la vraie sequence avec le MOTEUR de production
+(historique cumulatif, fenetre, anti-repetition d'un tour a l'autre). Elle
+reproduit l'echec a l'identique, gratuitement.
+
+Regle a retenir pour les prochains gardes : **un garde a sec doit appeler le
+chemin de production, pas une reconstitution du chemin de production.** C'est
+deja pour cela que la sonde S1 appelle `buildSessionOptions` ; le garde de
+fixture, lui, avait ete ecrit sans cette discipline.
+
 ### Le libelle du bloc est une piece MESUREE, pas une prose
 
 Meme avertissement que `injection.mjs:141-153`, et pour la meme raison
@@ -473,11 +511,13 @@ ANNONCEE avant d'etre lancee, jamais apres.
 
 | Poste | Sessions | Etat |
 |---|---|---|
-| Sonde S1 | 1 | **CONSOMMEE** le 24/07, verdict vert |
-| Vecteur e2e, run sans levier | 1 | a lancer quand le moteur est pret |
-| Vecteur e2e, run sous `rappel-non-injecte` | 1 | idem |
+| Sonde S1 | 1 | CONSOMMEE, verdict vert |
+| Vecteur e2e, 1re passe | 2 | CONSOMMEES - 2 rouges, tous deux de vrais resultats (dilution de la fenetre, assertion `INCONNU` trop etroite) |
+| Vecteur e2e, 2e passe apres correction | 2 | CONSOMMEES - **8 controles, 0 rouge** |
 
-Total pour le lot : **3 sessions**, dont 1 deja depensee. Le vecteur a sec,
+Total reel pour le lot : **5 sessions**, contre 3 annoncees. L'ecart vient
+d'une passe e2e supplementaire, rendue necessaire par un defaut que seule la
+session reelle pouvait reveler. Il a ete annonce avant d'etre lance. Le vecteur a sec,
 les six leviers et toute la mise au point du moteur ne consomment AUCUNE
 session : c'est la raison d'etre du decoupage a sec / e2e.
 

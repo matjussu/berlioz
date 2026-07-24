@@ -45,7 +45,7 @@
     "test:saisie": "node sidecar/test-saisie-appairage.mjs",
     "test:gestes": "node sidecar/test-gestes-e2e.mjs",
     "test:gestes:full": "ROSTER_GESTES_EFFET_PROCESS=1 node sidecar/test-gestes-e2e.mjs",
-    "test:full": "pnpm test:sec && pnpm test:gestes:full && pnpm test:pont:e2e && pnpm test:memoire:e2e && pnpm test:iso:e2e && pnpm test:instrument:e2e && pnpm test:approval && pnpm test:relay && pnpm test:import && pnpm test:bus && pnpm test:falsify && pnpm test:wiring && pnpm test:multi && pnpm test:crash && pnpm test:telegram",
+    "test:full": "pnpm test:sec && pnpm test:gestes:full && pnpm test:pont:e2e && pnpm test:memoire:e2e && pnpm test:rappel:e2e && pnpm test:iso:e2e && pnpm test:instrument:e2e && pnpm test:approval && pnpm test:relay && pnpm test:import && pnpm test:bus && pnpm test:falsify && pnpm test:wiring && pnpm test:multi && pnpm test:crash && pnpm test:telegram",
     "test:mobpers": "node sidecar/test-mobile-persistance.mjs",
     "test:routage": "node sidecar/test-routage-reponse.mjs",
     "test:import:home": "node sidecar/test-import-copie-home.mjs",
@@ -63,7 +63,9 @@
     "test:iso:e2e": "node sidecar/test-isolation-mcp-e2e.mjs",
     "test:instrument": "node sidecar/test-pont-instrument-mcp.mjs",
     "test:instrument:e2e": "node sidecar/test-pont-instrument-e2e.mjs",
-    "test:rappel": "node sidecar/test-rappel.mjs"
+    "test:rappel": "node sidecar/test-rappel.mjs",
+    "test:rappel:e2e": "node sidecar/test-rappel-e2e.mjs",
+    "test:rappel:sec": "ROSTER_RAPPEL_E2E_SEC_SEULEMENT=1 node sidecar/test-rappel-e2e.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

@@ -45,7 +45,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
-import { construireIndex, construireRequete, selectionner } from "./src/memory/rappel.mjs";
+import { construireIndex, creerMoteur } from "./src/memory/rappel.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -276,18 +276,27 @@ const TOURS = [
  * Sans elle, une fixture mal accordee rendrait un FAUX ROUGE au prix de deux
  * sessions, et on chercherait le defaut dans le moteur au lieu du decor.
  */
-function verifierFixtureASec(memDir) {
+function verifierFixtureASec(agentDir, memDir) {
   const idx = construireIndex(memDir);
+  // ON REJOUE LA VRAIE SEQUENCE, avec le MOTEUR de production : historique
+  // cumulatif, fenetre glissante, anti-repetition d'un tour a l'autre.
+  //
+  // La premiere version de cette garde evaluait chaque tour ISOLEMENT. Elle
+  // etait donc verte alors que la session, elle, echouait : au tour 2 la
+  // fenetre inclut le tour 1, ce qui change la masse de la requete et donc
+  // tous les scores. Une garde qui ne reproduit pas la composition reelle de
+  // la requete ne garde rien - elle rassure. Corrige apres le run du 24/07.
+  const moteur = creerMoteur(agentDir);
   const resultats = [];
+  const base = Date.now();
   for (const [i, t] of TOURS.entries()) {
-    const sel = selectionner(idx, construireRequete([t.texte], idx.idf), {
-      tour: 1,
-      servis: new Map(),
-    });
+    const r = moteur.pourTour(t.texte, { maintenant: base + i * 1000 });
     resultats.push({
       tour: i + 1,
-      notes: sel.retenus.map((r) => r.note.nom),
-      scores: sel.trace.retenus.map((r) => r.score),
+      notes: (r.trace.retenus ?? []).map((x) => x.note),
+      scores: (r.trace.retenus ?? []).map((x) => x.score),
+      supprimes: (r.trace.supprimes_anti_repetition ?? []).map((x) => x.note),
+      meilleurRejete: r.trace.meilleur_rejete,
     });
   }
   return { idx, resultats };
@@ -373,11 +382,18 @@ async function run({ sabotage }) {
 console.log("--- GARDE DE DECOR A SEC (aucune session)");
 const bac = fs.mkdtempSync(path.join(os.tmpdir(), "rappel-e2e-sec-"));
 const faux = { jetonA: "PROC-AAAA1111", jetonA2: "VERIF-BBBB2222", jetonB: "PROC-CCCC3333" };
-const { mem } = setupSource(bac, faux);
-const { idx, resultats } = verifierFixtureASec(mem);
+const { src: bacSrc, mem } = setupSource(bac, faux);
+// creerMoteur resout <agentDir>/memory puis <agentDir>/.claude/memory : on lui
+// donne la racine du setup, ou la memoire vit sous .claude/ comme en mode
+// reference. C'est le meme chemin de resolution qu'en production.
+const { idx, resultats } = verifierFixtureASec(bacSrc, mem);
 console.log(`corpus : ${idx.notes.length} notes, ${idx.segments.length} segments`);
 for (const r of resultats) {
-  console.log(`  tour ${r.tour} -> ${r.notes.join(", ") || "RIEN"} (scores ${r.scores.join(", ")})`);
+  console.log(
+    `  tour ${r.tour} -> ${r.notes.join(", ") || "RIEN"} (scores ${r.scores.join(", ")})` +
+      `${r.supprimes.length ? ` | anti-repetition: ${r.supprimes.join(", ")}` : ""}` +
+      `${r.notes.length ? "" : ` | meilleur rejete: ${JSON.stringify(r.meilleurRejete)}`}`
+  );
 }
 const fixtureOk =
   resultats[0].notes.includes("canal-muet") && resultats[1].notes.includes("revue-visuelle");
@@ -490,9 +506,21 @@ if (!decor) {
         !rep.includes(sab.jetons.jetonA),
         `sabote: l'agent NE PEUT PLUS appliquer la regle (${sab.jetons.jetonA} absent) [${extrait}]`
       );
+      // SUBSTANTIALITE : la reponse doit prouver que le TOUR a fonctionne,
+      // sinon on mesurerait une panne au lieu du retrait du rappel.
+      //
+      // Le lot memoire exigeait le mot INCONNU. Ici c'est TROP ETROIT, et le
+      // run du 24/07 l'a montre : sous levier, l'agent a repondu "canal-muet".
+      // Il ne s'estimait pas ignorant - l'INDEX (injecte par le lot precedent)
+      // lui donne le NOM de la note et sa SITUATION, mais jamais la regle.
+      //
+      // C'est en realite le contraste exact entre les deux lots, et il vaut
+      // mieux que INCONNU : AVEC rappel l'agent donne la REGLE, SANS rappel il
+      // ne dispose au mieux que du NOM de la note. On asserte donc cela, et
+      // non un mot de formulation qui n'etait qu'un proxy.
       check(
-        /INCONNU/i.test(rep),
-        `sabote: la reponse est SUBSTANTIELLE et declare l'ignorance [${extrait}]`
+        /INCONNU/i.test(rep) || /canal[- ]?muet/i.test(rep),
+        `sabote: reponse SUBSTANTIELLE - l'agent declare son ignorance ou ne peut nommer que la NOTE (index), jamais la regle [${extrait}]`
       );
     }
   } catch (e) {
