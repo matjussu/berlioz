@@ -308,7 +308,17 @@ await s.start();
     mode: "reference",
   });
   assert.equal(r.mode, "reference");
-  assert.equal(r.working_dir, fs.realpathSync(refSrc), "I5: travaille dans la source");
+  // LIBELLE CORRIGE (24/07). Il disait "travaille dans la source" - un
+  // COMPORTEMENT. Or aucun code de production ne lit `working_dir` : le montage
+  // prend toujours `cwd: agentDir` (agent-child.mjs). L'assertion ne mesure donc
+  // que la valeur ECRITE dans le rapport, pas ou l'agent travaille. Le titre le
+  // dit maintenant ; le comportement lui-meme est une dette nommee dans
+  // docs/NON-VERIFIE.md ("working_dir reste lu par personne").
+  assert.equal(
+    r.working_dir,
+    fs.realpathSync(refSrc),
+    "I5: le rapport ANNONCE la source comme working_dir (champ ecrit, non consomme)"
+  );
   assert.ok(
     r.warnings.some((w) => /partages avec la session Claude Code/.test(w)),
     "I5: avertissement de partage present"
