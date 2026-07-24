@@ -57,10 +57,28 @@ const VERDICTS = /\[claudeai-mcp\] (Disabled|No access token|Missing|Fetched|Fet
  * @param {string} agentDir dossier de l'agent (son .claude/settings.json fait foi)
  * @param {object} opts
  * @param {number} opts.attenteVerdictMs delai max d'attente du verdict CLI
+ * @param {object} [opts.optionsSup] options SDK ajoutees au montage (mcpServers
+ *        supplementaires, strictMcpConfig...). Le lot du branchement des MCP en a
+ *        besoin pour faire VARIER le site de declaration d'un bras a l'autre ;
+ *        sans ce point d'entree, chaque bras se monterait a sa facon et on
+ *        comparerait des montages plutot que des sites de declaration.
+ * @param {string} [opts.attendreFichier] chemin dont on attend l'APPARITION. Sert
+ *        au temoin MCP, qui trace son demarrage : c'est la mesure d'execution, et
+ *        c'est elle qui donne son delai de reference a un vecteur d'absence.
+ * @param {number} [opts.attenteFichierMs] duree max d'attente de ce fichier
  * @returns {Promise<{init:boolean, serveurs:string[], ambiants:string[],
- *   outils:string[], verdict:string[], connexionsAmbiantes:string[], journal:string}>}
+ *   outils:string[], verdict:string[], connexionsAmbiantes:string[],
+ *   fichierVuAMs:number|null, attenduMs:number, journal:string}>}
  */
-export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {}) {
+export async function monterSession(
+  agentDir,
+  {
+    attenteVerdictMs = 15000,
+    optionsSup = {},
+    attendreFichier = null,
+    attenteFichierMs = 0,
+  } = {}
+) {
   const journalPath = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), "sonde-journal-")),
     "debug.log"
@@ -84,9 +102,20 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   });
 
   const ac = new AbortController();
+  // Reference de temps du DELAI D'EXECUTION : l'instant du montage, pas celui
+  // de l'init. Un vecteur d'absence attend depuis le moment ou il a monte, donc
+  // c'est ce delai-la qu'il faut lui donner - et pas un delai compte depuis un
+  // evenement qui arrive lui-meme apres un temps variable.
+  const tMontage = Date.now();
   const stream = query({
     prompt: unSeulTour(),
-    options: { ...options, debug: true, debugFile: journalPath, abortController: ac },
+    options: {
+      ...options,
+      ...optionsSup,
+      debug: true,
+      debugFile: journalPath,
+      abortController: ac,
+    },
   });
 
   const lire = () => {
@@ -98,6 +127,8 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   };
 
   let init = null;
+  let fichierVuAMs = null;
+  let attenduMs = 0;
   const limite = setTimeout(() => ac.abort(), 120000);
   limite.unref?.();
   try {
@@ -109,9 +140,32 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
     }
     // Le verdict d'eligibilite peut arriver APRES l'init (course asynchrone) :
     // on l'attend explicitement au lieu de conclure sur ce qui se trouvait la.
-    const jusqua = Date.now() + attenteVerdictMs;
-    while (Date.now() < jusqua && !VERDICTS.test(lire())) {
-      await new Promise((r) => setTimeout(r, 250));
+    //
+    // Le fichier attendu suit la meme logique, pour la meme raison : le
+    // demarrage des MCP est NON BLOQUANT (sdk.d.ts:1148-1160). On tient donc la
+    // session ouverte au moins aussi longtemps qu'on pretend avoir attendu -
+    // sinon un vecteur d'absence conclurait sur une session qu'il a coupee
+    // avant que le serveur ait eu sa chance de demarrer.
+    //
+    // LA DUREE D'ATTENTE EST ASSAINIE, et ce n'est pas de la prudence
+    // decorative : au premier run de V0, un delai jamais rendu par ce harnais a
+    // produit une fenetre NaN. `Date.now() >= NaN` est FAUX pour toujours, donc
+    // la borne cessait d'exister en silence - le montage attendait sans fin, en
+    // se presentant comme une mesure en cours. Une duree non finie est un
+    // defaut d'appelant : on retombe sur l'attente de verdict, on ne s'y suspend
+    // pas.
+    const attenteFichierSaine = Number.isFinite(attenteFichierMs)
+      ? Math.max(0, attenteFichierMs)
+      : 0;
+    attenduMs = Math.max(attenteVerdictMs, attenteFichierSaine);
+    const jusqua = Date.now() + attenduMs;
+    for (;;) {
+      if (attendreFichier && fichierVuAMs === null && fs.existsSync(attendreFichier))
+        fichierVuAMs = Date.now() - tMontage;
+      const verdictLu = VERDICTS.test(lire());
+      const fichierFini = !attendreFichier || fichierVuAMs !== null;
+      if ((verdictLu && fichierFini) || Date.now() >= jusqua) break;
+      await new Promise((r) => setTimeout(r, 100));
     }
   } catch (e) {
     if (!/abort/i.test(String(e?.message))) throw e;
@@ -132,6 +186,12 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   const lignes = journal.split("\n");
   const serveurs = (init?.mcp_servers ?? []).map((s) => `${s.name}:${s.status}`);
   return {
+    // Le delai d'execution et la duree REELLEMENT attendue sortent d'ici. Les
+    // avoir calcules sans les rendre, c'etait laisser l'appelant croire qu'il
+    // les avait : `undefined` s'est propage en NaN, et la fenetre d'un vecteur
+    // d'absence a disparu sans un mot.
+    fichierVuAMs,
+    attenduMs,
     init: Boolean(init),
     serveurs,
     ambiants: serveurs.filter((s) => !s.startsWith("roster-bus")),
