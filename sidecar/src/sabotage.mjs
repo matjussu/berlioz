@@ -237,6 +237,29 @@ export const SABOTAGES = {
     "au bout de la fenetre, l'instrument rend ZERO au lieu d'avouer non-mesure : une mesure portant sur rien devient un resultat.",
   "pont-baseline-instable":
     "la 2e capture baseline recoit un MCP herite synthetique que la 1re n'a pas : les deux sets different a coup sur -> mcp_stable=false -> Sens 2 doit tomber en NON MESURE, jamais rouge.",
+  // ---- Lot branchement des MCP par agent (24/07). Le bus et les serveurs de
+  // l'agent partagent un DICTIONNAIRE : c'est une collision de noms qui attend.
+  // Les serveurs peuvent venir d'un import, donc d'un dossier qu'on ne controle
+  // pas, et le bus porte l'identite d'expediteur (vecteur anti-usurpation C1).
+  // Un vol de place ne casserait rien de visible - l'agent aurait toujours un
+  // serveur nomme "roster-bus", avec les outils de quelqu'un d'autre derriere.
+  "mcp-nom-reserve-accepte":
+    "les serveurs declares sont fusionnes APRES le bus : un serveur importe nomme 'roster-bus' prend la place du canal qui porte l'identite d'expediteur.",
+  // Les trois facons de rater le branchement lui-meme. L'omission (rien ne
+  // monte alors qu'on l'annonce), le laxisme (du tiers jamais montre tourne),
+  // et l'etat perime (un tampon d'hier couvre une commande d'aujourd'hui).
+  "mcp-agent-non-monte":
+    "les serveurs valides ne sont plus passes au SDK : l'agent est declare branche et ne l'est pas.",
+  "mcp-agent-monte-sans-validation":
+    "le montage prend les serveurs DECLARES au lieu des serveurs VALIDES : du tiers que personne n'a vu s'execute au demarrage de la session.",
+  "mcp-validation-perimee-acceptee":
+    "l'empreinte n'est plus comparee : une validation d'hier couvre une declaration modifiee depuis, donc une commande que personne n'a jamais vue.",
+  // La garantie de fermeture. Sans ce reglage, deux chemins mesures demarrent
+  // du tiers sans validation : le .mcp.json du dossier (~3 s apres le montage)
+  // et le MCP declare en frontmatter d'un sous-agent sur disque (a son
+  // invocation). Le second arrive avec tout dossier importe.
+  "mcp-strict-desactive":
+    "strictMcpConfig n'est plus pose : le .mcp.json du dossier et le frontmatter des sous-agents redeviennent des sources d'execution.",
 };
 
 /**

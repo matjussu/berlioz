@@ -57,10 +57,29 @@ const VERDICTS = /\[claudeai-mcp\] (Disabled|No access token|Missing|Fetched|Fet
  * @param {string} agentDir dossier de l'agent (son .claude/settings.json fait foi)
  * @param {object} opts
  * @param {number} opts.attenteVerdictMs delai max d'attente du verdict CLI
+ * @param {object} [opts.optionsSup] options SDK ajoutees au montage (mcpServers
+ *        supplementaires, strictMcpConfig...). Le lot du branchement des MCP en a
+ *        besoin pour faire VARIER le site de declaration d'un bras a l'autre ;
+ *        sans ce point d'entree, chaque bras se monterait a sa facon et on
+ *        comparerait des montages plutot que des sites de declaration.
+ * @param {string} [opts.attendreFichier] chemin dont on attend l'APPARITION. Sert
+ *        au temoin MCP, qui trace son demarrage : c'est la mesure d'execution, et
+ *        c'est elle qui donne son delai de reference a un vecteur d'absence.
+ * @param {number} [opts.attenteFichierMs] duree max d'attente de ce fichier
  * @returns {Promise<{init:boolean, serveurs:string[], ambiants:string[],
- *   outils:string[], verdict:string[], connexionsAmbiantes:string[], journal:string}>}
+ *   outils:string[], verdict:string[], connexionsAmbiantes:string[],
+ *   fichierVuAMs:number|null, attenduMs:number, journal:string}>}
  */
-export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {}) {
+export async function monterSession(
+  agentDir,
+  {
+    attenteVerdictMs = 15000,
+    optionsSup = {},
+    optionsBuild = {},
+    attendreFichier = null,
+    attenteFichierMs = 0,
+  } = {}
+) {
   const journalPath = path.join(
     fs.mkdtempSync(path.join(os.tmpdir(), "sonde-journal-")),
     "debug.log"
@@ -81,12 +100,29 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
       return env;
     },
     onStderr: () => {},
+    // `optionsBuild` traverse la FONCTION DE PRODUCTION, il ne la contourne
+    // pas. C'est la difference entre un garde qui rejoue le chemin reel et une
+    // reconstitution : les serveurs d'un agent doivent arriver au SDK par le
+    // meme code que celui qui les y mettra en production, sinon la sonde
+    // mesurerait un montage qui n'existe nulle part.
+    ...optionsBuild,
   });
 
   const ac = new AbortController();
+  // Reference de temps du DELAI D'EXECUTION : l'instant du montage, pas celui
+  // de l'init. Un vecteur d'absence attend depuis le moment ou il a monte, donc
+  // c'est ce delai-la qu'il faut lui donner - et pas un delai compte depuis un
+  // evenement qui arrive lui-meme apres un temps variable.
+  const tMontage = Date.now();
   const stream = query({
     prompt: unSeulTour(),
-    options: { ...options, debug: true, debugFile: journalPath, abortController: ac },
+    options: {
+      ...options,
+      ...optionsSup,
+      debug: true,
+      debugFile: journalPath,
+      abortController: ac,
+    },
   });
 
   const lire = () => {
@@ -98,6 +134,8 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   };
 
   let init = null;
+  let fichierVuAMs = null;
+  let attenduMs = 0;
   const limite = setTimeout(() => ac.abort(), 120000);
   limite.unref?.();
   try {
@@ -109,9 +147,32 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
     }
     // Le verdict d'eligibilite peut arriver APRES l'init (course asynchrone) :
     // on l'attend explicitement au lieu de conclure sur ce qui se trouvait la.
-    const jusqua = Date.now() + attenteVerdictMs;
-    while (Date.now() < jusqua && !VERDICTS.test(lire())) {
-      await new Promise((r) => setTimeout(r, 250));
+    //
+    // Le fichier attendu suit la meme logique, pour la meme raison : le
+    // demarrage des MCP est NON BLOQUANT (sdk.d.ts:1148-1160). On tient donc la
+    // session ouverte au moins aussi longtemps qu'on pretend avoir attendu -
+    // sinon un vecteur d'absence conclurait sur une session qu'il a coupee
+    // avant que le serveur ait eu sa chance de demarrer.
+    //
+    // LA DUREE D'ATTENTE EST ASSAINIE, et ce n'est pas de la prudence
+    // decorative : au premier run de V0, un delai jamais rendu par ce harnais a
+    // produit une fenetre NaN. `Date.now() >= NaN` est FAUX pour toujours, donc
+    // la borne cessait d'exister en silence - le montage attendait sans fin, en
+    // se presentant comme une mesure en cours. Une duree non finie est un
+    // defaut d'appelant : on retombe sur l'attente de verdict, on ne s'y suspend
+    // pas.
+    const attenteFichierSaine = Number.isFinite(attenteFichierMs)
+      ? Math.max(0, attenteFichierMs)
+      : 0;
+    attenduMs = Math.max(attenteVerdictMs, attenteFichierSaine);
+    const jusqua = Date.now() + attenduMs;
+    for (;;) {
+      if (attendreFichier && fichierVuAMs === null && fs.existsSync(attendreFichier))
+        fichierVuAMs = Date.now() - tMontage;
+      const verdictLu = VERDICTS.test(lire());
+      const fichierFini = !attendreFichier || fichierVuAMs !== null;
+      if ((verdictLu && fichierFini) || Date.now() >= jusqua) break;
+      await new Promise((r) => setTimeout(r, 100));
     }
   } catch (e) {
     if (!/abort/i.test(String(e?.message))) throw e;
@@ -132,7 +193,19 @@ export async function monterSession(agentDir, { attenteVerdictMs = 15000 } = {})
   const lignes = journal.split("\n");
   const serveurs = (init?.mcp_servers ?? []).map((s) => `${s.name}:${s.status}`);
   return {
+    // Le delai d'execution et la duree REELLEMENT attendue sortent d'ici. Les
+    // avoir calcules sans les rendre, c'etait laisser l'appelant croire qu'il
+    // les avait : `undefined` s'est propage en NaN, et la fenetre d'un vecteur
+    // d'absence a disparu sans un mot.
+    fichierVuAMs,
+    attenduMs,
     init: Boolean(init),
+    // Les sous-agents SUR DISQUE que la session a reellement enregistres. Sans
+    // ce champ, "aucun serveur declare en frontmatter n'a demarre" est
+    // ambigu : on ne sait pas si la protection a joue ou si le sous-agent
+    // n'etait meme pas charge. Une absence n'est lisible que quand on peut
+    // montrer que la chose etait bien la.
+    agents: init?.agents ?? [],
     serveurs,
     ambiants: serveurs.filter((s) => !s.startsWith("roster-bus")),
     outils: init?.tools ?? [],
@@ -201,6 +274,147 @@ export async function ouvrirSession(agentDir, { attenteInitMs = 60000 } = {}) {
       }
       await boucle;
     },
+  };
+}
+
+/**
+ * Monte une session, lui fait CONSOMMER UN VRAI TOUR, et rend ce qui s'est
+ * passe pendant ce tour.
+ *
+ * POURQUOI CETTE VARIANTE EXISTE. `monterSession` coupe a l'init : elle mesure
+ * ce qu'un MONTAGE produit. Or certaines choses ne se produisent qu'a
+ * l'USAGE - le serveur MCP declare en frontmatter d'un sous-agent SUR DISQUE ne
+ * demarre pas au montage (mesure S1 bras 4 : le sous-agent est pourtant bien
+ * enregistre dans `init.agents`, dans les deux bras). Pour savoir ce que
+ * `strictMcpConfig` en fait, il faut que le sous-agent soit reellement invoque.
+ *
+ * ELLE RAPPORTE CE QUE LE MODELE A FAIT, PAS CE QU'ON ESPERAIT. `outilsAppeles`
+ * dit quels outils ont ete demandes pendant le tour. Un decor ou l'invocation
+ * n'a pas eu lieu doit se lire comme tel : sans ce champ, "le marqueur est
+ * absent" se confondrait avec "le modele n'a jamais appele l'outil", et on
+ * conclurait sur un chemin jamais emprunte.
+ *
+ * @returns {Promise<{init:boolean, agents:string[], serveurs:string[],
+ *   outilsAppeles:string[], fichierVuAMs:number|null, tourFini:boolean,
+ *   attenduMs:number, journal:string}>}
+ */
+export async function monterEtInvoquer(
+  agentDir,
+  {
+    prompt,
+    tools = ["Read"],
+    optionsBuild = {},
+    attendreFichier = null,
+    attenteFichierMs = 60000,
+    maxMs = 240000,
+  }
+) {
+  const journalPath = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), "sonde-journal-")),
+    "debug.log"
+  );
+
+  async function* unTour() {
+    yield {
+      type: "user",
+      message: { role: "user", content: [{ type: "text", text: prompt }] },
+      parent_tool_use_id: null,
+      session_id: "",
+    };
+    await new Promise(() => {});
+  }
+
+  const options = buildSessionOptions({
+    agentDir,
+    mySlug: "sonde",
+    peerLine: "Aucun autre agent sur le bus pour l'instant.",
+    tools,
+    busServer: busSonde,
+    preToolUseGate: async () => ({ continue: true }),
+    buildEnv: () => {
+      const env = { ...process.env };
+      delete env.ANTHROPIC_API_KEY;
+      delete env.ANTHROPIC_AUTH_TOKEN;
+      delete env.ANTHROPIC_BASE_URL;
+      return env;
+    },
+    onStderr: () => {},
+    ...optionsBuild,
+  });
+
+  const ac = new AbortController();
+  const tMontage = Date.now();
+  const stream = query({
+    prompt: unTour(),
+    options: { ...options, debug: true, debugFile: journalPath, abortController: ac },
+  });
+
+  let init = null;
+  let tourFini = false;
+  let fichierVuAMs = null;
+  const outilsAppeles = [];
+  const limite = setTimeout(() => ac.abort(), maxMs);
+  limite.unref?.();
+
+  const guetter = () => {
+    if (attendreFichier && fichierVuAMs === null && fs.existsSync(attendreFichier))
+      fichierVuAMs = Date.now() - tMontage;
+  };
+
+  try {
+    for await (const msg of stream) {
+      guetter();
+      if (msg.type === "system" && msg.subtype === "init") init = msg;
+      if (msg.type === "assistant") {
+        for (const bloc of msg.message?.content ?? [])
+          if (bloc?.type === "tool_use") outilsAppeles.push(bloc.name);
+      }
+      if (msg.type === "result") {
+        tourFini = true;
+        break;
+      }
+    }
+    // Le tour peut se conclure AVANT que le serveur du sous-agent ait fini de
+    // demarrer : meme course que partout ailleurs, meme traitement. On tient la
+    // session ouverte le temps annonce plutot que de conclure sur une absence
+    // qu'on n'a pas attendue.
+    const jusqua = Date.now() + (Number.isFinite(attenteFichierMs) ? attenteFichierMs : 0);
+    while (fichierVuAMs === null && Date.now() < jusqua) {
+      guetter();
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } catch (e) {
+    if (!/abort/i.test(String(e?.message))) throw e;
+  } finally {
+    clearTimeout(limite);
+    guetter();
+    ac.abort();
+    try {
+      await stream.return?.();
+    } catch {
+      /* flux deja coupe */
+    }
+  }
+
+  await new Promise((r) => setTimeout(r, 300));
+  const journal = (() => {
+    try {
+      return fs.readFileSync(journalPath, "utf8");
+    } catch {
+      return "";
+    }
+  })();
+  fs.rmSync(path.dirname(journalPath), { recursive: true, force: true });
+
+  return {
+    init: Boolean(init),
+    agents: init?.agents ?? [],
+    serveurs: (init?.mcp_servers ?? []).map((s) => `${s.name}:${s.status}`),
+    outilsAppeles,
+    fichierVuAMs,
+    tourFini,
+    attenduMs: Date.now() - tMontage,
+    journal,
   };
 }
 

@@ -1897,13 +1897,16 @@ par deux leviers. Ce point-la n'est PAS une dette.
 
 **Ce qui reste non verifie, et qu'il ne faut pas laisser glisser** :
 
-- **Les `mcpServers` declares dans le settings.json d'un agent ne chargent
-  toujours pas - et on sait maintenant POURQUOI.** L'isolation les PRESERVE dans
-  le fichier (vecteur I2), elle ne les rend pas vivants. Formulation a employer :
+- **RESOLU le 24/07 (lot branchement des MCP par agent).** Les MCP d'un agent
+  montent maintenant par l'option SDK `mcpServers`, la seule porte mesuree comme
+  vivante, apres avoir ete declares puis MONTRES une fois. Un Jarvis-dans-Roster
+  peut donc lire son vault, une fois sa declaration validee. Mesure sur session
+  reelle (`test-mcp-declares-e2e.mjs`) : un serveur valide monte et execute sa
+  commande, le meme serveur non valide n'execute rien. La formulation
   "l'agent n'herite plus de l'ambiant ; ses propres MCP declares restent a
-  cabler". C'est ce qui separe aujourd'hui un Jarvis-dans-Roster de la lecture de
-  son vault - seul `roster-bus`, injecte programmatiquement, est reellement
-  connecte.
+  cabler" a decrit l'etat entre les deux lots ; elle ne survit que comme
+  historique. Ce qui RESTE non verifie de ce lot est regroupe plus bas, section
+  "Branchement des MCP par agent".
 
   **Sonde ponctuelle du 24/07** (trois bras, meme serveur MCP stdio minimal,
   montage identique aux vrais agents, isolation active dans les trois) :
@@ -1956,6 +1959,71 @@ par deux leviers. Ce point-la n'est PAS une dette.
   mais rien ne le remonte a l'ecran aujourd'hui - un utilisateur peut donc avoir
   un agent non isole sans le voir dans l'interface. Vecteur I4 pour le
   comportement, dette pour la remontee.
+
+---
+
+## Branchement des MCP par agent : ce qui monte est mesure, ces bords ne le sont pas
+
+**Livre le 24/07.** Un MCP declare pour un agent monte par l'option SDK
+`mcpServers` apres avoir ete montre et valide une fois ; `strictMcpConfig` ferme
+les sources d'execution non voulues. Mesure sur sessions reelles : la premisse
+(l'option connecte un stdio EXTERNE), la garantie (serveur valide execute,
+non-valide n'execute rien, meme run), et la fermeture (`.mcp.json` et frontmatter
+de sous-agent n'executent plus). Ces points-la ne sont PAS des dettes.
+
+**Ce qui reste non verifie** :
+
+- **La contrepartie de `strictMcpConfig` est reelle : il prive un sous-agent
+  legitime de son MCP en frontmatter a l'invocation.** Mesure (bras 5, deux
+  runs). Elle ne mord sur aucun setup de Matteo A CETTE DATE : aucun des 12
+  fichiers d'agent trouves recursivement sous `~/.claude/agents`,
+  `~/projets/.claude/agents` et `~/projets/RidKod/marketing/.claude/agents` (le
+  24/07) ne declare de `mcpServers` en frontmatter. **Releve date, pas
+  propriete** : le jour ou l'un d'eux en declarerait un, ou qu'un dossier
+  important en apporterait, la contrepartie mordrait. Le jour ou quelqu'un
+  voudra AUTORISER un tel MCP, il faudra un chemin qui n'existe pas ici.
+
+- **L'execution du MCP d'un sous-agent situe en SOUS-DOSSIER n'est pas mesuree.**
+  Deux faits separes : l'enregistrement d'un fichier d'agent en sous-dossier est
+  OBSERVE (source : le roster des types d'agent d'une session Claude Code reelle
+  liste `recherche` et `redacteur`, qui vivent en sous-dossier, 24/07) ; que leur
+  frontmatter MCP declenche le meme chemin d'execution a l'invocation est NON
+  MESURE. Ma mesure du bras 5 portait sur un fichier a la RACINE de
+  `.claude/agents/`. Sans importance pratique aujourd'hui - `strictMcpConfig`
+  ferme la source `on-disk agent frontmatter` sans distinction de profondeur,
+  donc le remede est le meme. A mesurer le jour ou l'on veut en AUTORISER un.
+
+- **"L'heritage claude.ai est coupe" ne dit pas "toute autre voie d'heritage est
+  coupe".** Le lot isolation a mesure la coupe des connecteurs `claudeai-proxy` ;
+  `strictMcpConfig` ferme en plus `.mcp.json` du projet, settings, plugins et
+  frontmatter de sous-agents, tels que la doc SDK les nomme. Mais aucun vecteur
+  n'AFFIRME l'exhaustivite de cette liste : si le CLI acquiert demain une
+  nouvelle source de MCP non nommee par `strictMcpConfig`, rien ici ne la
+  detecterait. La surface fermee est celle que la doc 0.3.215 enumere, pas une
+  fermeture prouvee exhaustive.
+
+- **La validation prend effet au PROCHAIN demarrage de l'agent, pas a chaud.**
+  Choix, pas limite subie : `setMcpServers()` sur la session vivante n'affecte
+  pas les serveurs venus des settings et des plugins (doc SDK 2523), donc le
+  brancher a chaud ouvrirait un second chemin de montage couvrant un ensemble
+  different - la divergence declare/reel que ce lot supprime. Le verbe rend le
+  champ `actif_au_prochain_demarrage: true` : l'etat "valide mais pas encore
+  monte" est une DONNEE, pas une phrase a deviner. Le confort d'un branchement a
+  chaud, s'il devient un point de friction, sera un lot dedie avec sa mesure.
+
+- **Les jetons des serveurs importes sont recopies EN CLAIR dans le workspace.**
+  Un `.mcp.json` source portant un `env` avec un jeton arrive tel quel dans
+  `<agentDir>/mcp.json`. Ce n'est pas une aggravation (l'import copiait deja les
+  fichiers en clair), mais ce n'est pas une bonne nouvelle : un magasin d'agent
+  peut contenir des secrets en clair. Pas de chiffrement au repos a ce jour.
+
+- **`agent.json.working_dir` reste lu par personne.** Trouve en chemin, hors
+  perimetre de ce lot. Le montage prend toujours `cwd: agentDir`
+  (`agent-child.mjs`), donc un agent importe en mode `reference` ne travaille pas
+  dans sa source, contrairement a ce que le champ annonce. Et
+  `test-import.mjs:294` asserte ce champ sous le libelle "I5: travaille dans la
+  source" - un COMPORTEMENT que l'assertion ne mesure pas (elle ne lit qu'un
+  champ que rien ne consomme). Lot candidat, pas traite ici.
 
 ---
 

@@ -23,6 +23,7 @@ import { blocMemoire } from "./memory/injection.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
+import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
 let sessionId = null;
@@ -278,6 +279,8 @@ export function buildSessionOptions({
   resumeSessionId,
   model,
   effort,
+  serveursMcp = {},
+  strictMcp = false,
 }) {
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
@@ -324,7 +327,29 @@ export function buildSessionOptions({
       PreToolUse: [{ hooks: [preToolUseGate] }],
       ...(rappelHook ? { UserPromptSubmit: [{ hooks: [rappelHook] }] } : {}),
     },
-    mcpServers: { "roster-bus": busServer },
+    // LES MCP DE L'AGENT MONTENT PAR LA MEME PORTE QUE LE BUS.
+    //
+    // C'est la seule porte qui marche, et c'est mesure : un MCP declare dans le
+    // `settings.json` de l'agent n'est JAMAIS lu par le CLI (0 demarrage apres
+    // 16150 ms, nom absent du journal), alors qu'un `.mcp.json` a la racine du
+    // dossier se connecte ET execute sa commande sans que personne ait valide
+    // (marqueur ecrit 3230 ms apres le montage). Vecteur
+    // sidecar/test-mcp-canal-e2e.mjs, 24/07, les trois bras dans le meme run.
+    //
+    // ROSTER-BUS EST ECRIT EN DERNIER, ET CE N'EST PAS COSMETIQUE. Les serveurs
+    // d'un agent peuvent venir d'un import, donc d'ailleurs. Un serveur nomme
+    // "roster-bus" prendrait la place du canal qui porte l'identite
+    // d'expediteur - celui que le vecteur anti-usurpation C1 protege cote IPC -
+    // et il le ferait sans rien casser de visible. Le bus gagne toujours.
+    mcpServers: sabotaged("mcp-nom-reserve-accepte")
+      ? { "roster-bus": busServer, ...serveursMcp }
+      : { ...serveursMcp, "roster-bus": busServer },
+    // ABSENT tant qu'on ne le demande pas, comme le modele et l'effort : ce
+    // reglage ferme des sources de configuration entieres (`.mcp.json` du
+    // projet, reglages, plugins, frontmatter des sous-agents sur disque). Le
+    // poser par defaut avant d'avoir mesure ce que la derniere ligne recouvre
+    // serait construire sur une doc plutot que sur une mesure.
+    ...(strictMcp && !sabotaged("mcp-strict-desactive") ? { strictMcpConfig: true } : {}),
     includePartialMessages: true,
     env: buildEnv(),
     stderr: onStderr,
@@ -441,6 +466,25 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     });
   }
 
+  // LES MCP DE L'AGENT. Seuls montent ceux qui ont ete DECLARES puis MONTRES
+  // une fois, et dont la declaration n'a pas bouge depuis (cf mcp/declares.mjs).
+  //
+  // Les leviers de sabotage vivent au POINT DE DECISION (mcp/declares.mjs), pas
+  // ici : c'est ce qui les rend falsifiables a sec, sans monter de session.
+  const aMonter = serveursAMonter(agentDir);
+  // RIEN NE MONTE SANS RAISON DITE. Un agent dont les MCP ne sont pas la doit
+  // pouvoir dire pourquoi : sinon on cherche une panne de serveur la ou il
+  // manque un tampon. Meme regle que l'isolation, meme canal.
+  if (aMonter.raison) {
+    process.send?.({ type: "stderr", data: `MCP de l'agent : ${aMonter.raison}\n` });
+  }
+  process.send?.({
+    type: "mcp-declares",
+    etat: aMonter.etat,
+    serveurs: Object.keys(aMonter.serveurs),
+    raison: aMonter.raison ?? null,
+  });
+
   // RAPPEL CONTEXTUEL. Le moteur vit ICI, dans la session, et non en variable
   // de module : son index et son etat d'anti-repetition appartiennent a CET
   // agent. Deux agents dans un meme process ne doivent pas partager une
@@ -491,6 +535,13 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     resumeSessionId,
     model,
     effort,
+    serveursMcp: aMonter.serveurs,
+    // TOUJOURS pose en production. Il ne ferme pas seulement le `.mcp.json` du
+    // dossier : il ferme aussi le MCP declare en frontmatter d'un sous-agent
+    // SUR DISQUE, chemin d'execution mesure le 24/07 (bras 5, deux runs) et
+    // qui arrive avec tout dossier importe, puisque l'import copie
+    // `.claude/agents/`.
+    strictMcp: true,
   });
   // Inerte sans ROSTER_TRACE_PROMPT_SYSTEME : ne lit rien, n'ecrit rien, et ne
   // touche jamais `sessionOptions` (cf memory/trace-prompt.mjs).

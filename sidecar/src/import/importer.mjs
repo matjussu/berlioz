@@ -19,6 +19,7 @@ import {
 } from "./safety.mjs";
 import { inventory, formatReport } from "./detect.mjs";
 import { dossierMemoireHarnais } from "./memoire.mjs";
+import { declarer, FICHIER as FICHIER_MCP } from "../mcp/declares.mjs";
 
 /**
  * Copie un arbre. Les liens symboliques sont SUIVIS (un setup qui symlinke
@@ -327,19 +328,29 @@ export function importSetup({
   assertWritable(metaPath, { writeRoot: workspaceDir, emit });
   fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2) + "\n");
 
-  // Config MCP recopiee mais NON activee : demarrer des serveurs tiers a
-  // l'insu de l'utilisateur serait une mauvaise surprise.
+  // Config MCP recopiee, DECLAREE, et qui ne monte pas tant qu'elle n'a pas
+  // ete montree une fois.
+  //
+  // AVANT, ce bloc ecrivait `mcp-imported.json` avec `activated:false` - un
+  // drapeau que PERSONNE ne lisait. Le fichier decrivait une protection qui
+  // n'existait pas : rien ne montait, mais rien n'aurait empeche de monter non
+  // plus. Il est remplace par un magasin dont le montage LIT reellement l'etat
+  // (mcp/declares.mjs), avec `valides` vide a l'import.
   if (inv.mcp) {
-    const mcpPath = path.join(agentDir, "mcp-imported.json");
+    const mcpPath = path.join(agentDir, FICHIER_MCP);
     assertWritable(mcpPath, { writeRoot: workspaceDir, emit });
-    fs.writeFileSync(
-      mcpPath,
-      JSON.stringify({ mcpServers: inv.mcp, activated: false }, null, 2) + "\n"
-    );
+    const pose = declarer(agentDir, inv.mcp);
+    const n = Object.keys(pose.declares).length;
     warnings.push(
-      `${Object.keys(inv.mcp).length} serveur(s) MCP declares mais NON actives : ` +
-        `verifier commandes et jetons avant activation.`
+      `${n} serveur(s) MCP DECLARES et non montes : un serveur MCP execute une ` +
+        `commande, il ne demarrera qu'apres avoir ete montre et valide en une ` +
+        `fois. Empreinte a valider : ${pose.empreinte}.`
     );
+    // Un nom refuse n'est pas une broutille : "roster-bus" est le canal qui
+    // porte l'identite d'expediteur. Le taire laisserait croire le serveur
+    // repris.
+    for (const r of pose.refuses)
+      warnings.push(`Serveur MCP "${r.nom}" NON repris : ${r.raison}.`);
   }
 
   const report = formatReport(inv, { mode, agentSlug: slug });

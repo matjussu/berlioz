@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
 import { fingerprintSetup, fingerprint, isProtected, PROTECTED_PATHS } from "./src/import/safety.mjs";
+import { nomsAMonter, FICHIER as FICHIER_MCP } from "./src/mcp/declares.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -190,8 +191,24 @@ await s.start();
   const meta = JSON.parse(fs.readFileSync(path.join(dir, "agent.json"), "utf8"));
   assert.equal(meta.model, "claude-fable-5", "I2: modele repris");
   assert.deepEqual(meta.mcp_declared, ["obsidian"], "I2: MCP declare");
-  const mcp = JSON.parse(fs.readFileSync(path.join(dir, "mcp-imported.json"), "utf8"));
-  assert.equal(mcp.activated, false, "I2: MCP NON active a l'import");
+  // I2 : le MCP importe est DECLARE et ne monte pas.
+  //
+  // Cette assertion portait sur `mcp-imported.json` et son drapeau
+  // `activated:false` - un drapeau que PERSONNE ne lisait. Elle verifiait donc
+  // qu'un fichier contenait un mot, pas qu'un serveur ne demarrait pas. Elle
+  // porte maintenant sur ce que le MONTAGE lit reellement.
+  const mcp = JSON.parse(fs.readFileSync(path.join(dir, FICHIER_MCP), "utf8"));
+  assert.deepEqual(Object.keys(mcp.declares), ["obsidian"], "I2: MCP declare au magasin");
+  assert.deepEqual(mcp.valides, [], "I2: rien n'est valide a l'import");
+  assert.deepEqual(
+    nomsAMonter(dir),
+    [],
+    "I2: un serveur importe ne monte PAS tant qu'il n'a pas ete montre une fois"
+  );
+  assert.ok(
+    r.warnings.some((w) => /DECLARES et non montes/.test(w)),
+    "I2: l'import DIT que les serveurs ne demarreront pas"
+  );
 
   // rapport honnete : les non-supportes sont nommes
   assert.match(r.report, /hooks/i, "I2: hooks signales non repris");
@@ -291,7 +308,17 @@ await s.start();
     mode: "reference",
   });
   assert.equal(r.mode, "reference");
-  assert.equal(r.working_dir, fs.realpathSync(refSrc), "I5: travaille dans la source");
+  // LIBELLE CORRIGE (24/07). Il disait "travaille dans la source" - un
+  // COMPORTEMENT. Or aucun code de production ne lit `working_dir` : le montage
+  // prend toujours `cwd: agentDir` (agent-child.mjs). L'assertion ne mesure donc
+  // que la valeur ECRITE dans le rapport, pas ou l'agent travaille. Le titre le
+  // dit maintenant ; le comportement lui-meme est une dette nommee dans
+  // docs/NON-VERIFIE.md ("working_dir reste lu par personne").
+  assert.equal(
+    r.working_dir,
+    fs.realpathSync(refSrc),
+    "I5: le rapport ANNONCE la source comme working_dir (champ ecrit, non consomme)"
+  );
   assert.ok(
     r.warnings.some((w) => /partages avec la session Claude Code/.test(w)),
     "I5: avertissement de partage present"

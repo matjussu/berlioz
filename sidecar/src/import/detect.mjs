@@ -267,8 +267,12 @@ export function formatReport(inv, { mode, agentSlug } = {}) {
     lines.push("");
     lines.push(
       `MCP declares (${names.length}) : ${names.join(", ")}.`,
-      "  Non demarres a l'import : leurs commandes et jetons doivent etre",
-      "  verifies avant activation."
+      "  Un serveur MCP EXECUTE une commande dans la session de l'agent. Aucun",
+      "  de ceux-ci ne demarrera tant que l'ensemble n'aura pas ete montre et",
+      "  valide en une fois. Verifier les commandes et les jetons avant.",
+      "  Mesure du 24/07 : sans cette retenue, un .mcp.json apporte par le",
+      "  dossier demarre ses serveurs ~3 s apres le montage, et un MCP declare",
+      "  en frontmatter d'un sous-agent demarre a la premiere invocation."
     );
   }
   if (inv.memory?.length) {
