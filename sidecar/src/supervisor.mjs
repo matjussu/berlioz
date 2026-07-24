@@ -43,6 +43,7 @@ import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from ".
 import { reconcilier } from "./reconciliation.mjs";
 import { capturerBaselineTolerant } from "./baseline.mjs";
 import { garantirIsolationMcp } from "./mcp/isolation.mjs";
+import { lire as lireMcp, valider as validerMcp, empreinte as empreinteMcp, nomsAMonter, serveursAMonter } from "./mcp/declares.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -853,7 +854,18 @@ function lireDeclare(slug) {
   } catch {
     /* settings illisible : traite comme absent, on ne devine pas */
   }
-  const mcpDeclares = Object.keys(settings.mcpServers ?? {});
+  // CE QUE LE PONT DECLARE DOIT ETRE CE QUI MONTE.
+  //
+  // Avant, cette ligne lisait `settings.mcpServers` - la source dont la mesure
+  // du 24/07 dit qu'elle n'est JAMAIS lue par le CLI (0 demarrage apres
+  // 16150 ms, nom absent du journal). Le pont declarait donc des serveurs qui
+  // ne pouvaient pas se connecter : le volet "declare mort" divergeait par
+  // construction pour tout agent qui en portait. Ce n'etait pas visible parce
+  // que l'import ne copie pas le settings.json, donc le dictionnaire etait
+  // vide en pratique - un faux-rouge latent, pas un faux-rouge actif.
+  //
+  // La reparation ne rend rien plus couvert : elle rend le tableau plus vrai.
+  const mcpDeclares = nomsAMonter(dir);
   const enabled = settings.enabledPlugins ?? [];
   const plugins = Array.isArray(enabled) ? enabled : Object.keys(enabled ?? {});
   let skillsProjet = [];
@@ -1776,6 +1788,53 @@ const METHODS = {
       ts: envelope.ts,
     });
     return { id: bus.publish(full) };
+  },
+  // ---------- MCP par agent ----------
+  //
+  // DEUX VERBES, PAS UN. Montrer et valider sont deux gestes distincts, et le
+  // second cite ce que le premier a rendu : sans cela on validerait un fichier
+  // au lieu de valider ce qu'un humain a eu sous les yeux.
+  //
+  // Ces verbes ne passent NI par `agent.update` (confort) NI par le verbe de
+  // droits : un serveur MCP execute une commande, donc il n'est pas atteignable
+  // depuis le telephone. Le mobile "agir" sert a decider dans le fil du
+  // travail, pas a elargir la surface d'execution d'un agent.
+  "agent.mcp.etat": ({ slug }) => {
+    const dir = path.join(WORKSPACE, "agents", slug);
+    const magasin = lireMcp(dir);
+    const montage = serveursAMonter(dir);
+    return {
+      slug,
+      declares: magasin.declares ?? {},
+      valides: magasin.valides ?? [],
+      valide_le: magasin.valide_le ?? null,
+      // L'empreinte de CE QUI EST MONTRE : c'est elle que la validation devra
+      // citer. Elle vaut null quand il n'y a rien - une empreinte de rien
+      // serait la meme pour tous les agents.
+      empreinte: empreinteMcp(magasin.declares ?? {}),
+      etat: montage.etat,
+      raison: montage.raison,
+      monte: Object.keys(montage.serveurs),
+    };
+  },
+  "agent.mcp.valider": ({ slug, empreinte }) => {
+    const dir = path.join(WORKSPACE, "agents", slug);
+    const r = validerMcp(dir, { empreinte_vue: empreinte ?? null });
+    if (!r.ok) {
+      // Un refus MOTIVE, jamais silencieux : l'appelant doit pouvoir
+      // distinguer "declaration changee depuis l'affichage" de "rien a
+      // valider".
+      write({ event: "mcp.validation-refusee", params: { agent: slug, raison: r.raison } });
+      throw new Error(r.raison);
+    }
+    write({
+      event: "mcp.valide",
+      params: { agent: slug, serveurs: r.valides, empreinte: r.empreinte },
+    });
+    // Le montage suivant les prendra : une session DEJA ouverte garde la
+    // surface avec laquelle elle a demarre. On le dit plutot que de laisser
+    // croire a un effet immediat.
+    return { ...r, actif_au_prochain_demarrage: true };
   },
   // Inventaire seul : aucune ecriture nulle part. A montrer AVANT d'importer.
   "import.scan": ({ source }) => {

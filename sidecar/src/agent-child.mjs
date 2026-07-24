@@ -23,6 +23,7 @@ import { blocMemoire } from "./memory/injection.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
+import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
 let sessionId = null;
@@ -348,7 +349,7 @@ export function buildSessionOptions({
     // projet, reglages, plugins, frontmatter des sous-agents sur disque). Le
     // poser par defaut avant d'avoir mesure ce que la derniere ligne recouvre
     // serait construire sur une doc plutot que sur une mesure.
-    ...(strictMcp ? { strictMcpConfig: true } : {}),
+    ...(strictMcp && !sabotaged("mcp-strict-desactive") ? { strictMcpConfig: true } : {}),
     includePartialMessages: true,
     env: buildEnv(),
     stderr: onStderr,
@@ -465,6 +466,25 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     });
   }
 
+  // LES MCP DE L'AGENT. Seuls montent ceux qui ont ete DECLARES puis MONTRES
+  // une fois, et dont la declaration n'a pas bouge depuis (cf mcp/declares.mjs).
+  //
+  // Les leviers de sabotage vivent au POINT DE DECISION (mcp/declares.mjs), pas
+  // ici : c'est ce qui les rend falsifiables a sec, sans monter de session.
+  const aMonter = serveursAMonter(agentDir);
+  // RIEN NE MONTE SANS RAISON DITE. Un agent dont les MCP ne sont pas la doit
+  // pouvoir dire pourquoi : sinon on cherche une panne de serveur la ou il
+  // manque un tampon. Meme regle que l'isolation, meme canal.
+  if (aMonter.raison) {
+    process.send?.({ type: "stderr", data: `MCP de l'agent : ${aMonter.raison}\n` });
+  }
+  process.send?.({
+    type: "mcp-declares",
+    etat: aMonter.etat,
+    serveurs: Object.keys(aMonter.serveurs),
+    raison: aMonter.raison ?? null,
+  });
+
   // RAPPEL CONTEXTUEL. Le moteur vit ICI, dans la session, et non en variable
   // de module : son index et son etat d'anti-repetition appartiennent a CET
   // agent. Deux agents dans un meme process ne doivent pas partager une
@@ -515,6 +535,13 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     resumeSessionId,
     model,
     effort,
+    serveursMcp: aMonter.serveurs,
+    // TOUJOURS pose en production. Il ne ferme pas seulement le `.mcp.json` du
+    // dossier : il ferme aussi le MCP declare en frontmatter d'un sous-agent
+    // SUR DISQUE, chemin d'execution mesure le 24/07 (bras 5, deux runs) et
+    // qui arrive avec tout dossier importe, puisque l'import copie
+    // `.claude/agents/`.
+    strictMcp: true,
   });
   // Inerte sans ROSTER_TRACE_PROMPT_SYSTEME : ne lit rien, n'ecrit rien, et ne
   // touche jamais `sessionOptions` (cf memory/trace-prompt.mjs).

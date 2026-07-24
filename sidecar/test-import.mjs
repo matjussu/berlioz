@@ -22,6 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
 import { fingerprintSetup, fingerprint, isProtected, PROTECTED_PATHS } from "./src/import/safety.mjs";
+import { nomsAMonter, FICHIER as FICHIER_MCP } from "./src/mcp/declares.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -190,8 +191,24 @@ await s.start();
   const meta = JSON.parse(fs.readFileSync(path.join(dir, "agent.json"), "utf8"));
   assert.equal(meta.model, "claude-fable-5", "I2: modele repris");
   assert.deepEqual(meta.mcp_declared, ["obsidian"], "I2: MCP declare");
-  const mcp = JSON.parse(fs.readFileSync(path.join(dir, "mcp-imported.json"), "utf8"));
-  assert.equal(mcp.activated, false, "I2: MCP NON active a l'import");
+  // I2 : le MCP importe est DECLARE et ne monte pas.
+  //
+  // Cette assertion portait sur `mcp-imported.json` et son drapeau
+  // `activated:false` - un drapeau que PERSONNE ne lisait. Elle verifiait donc
+  // qu'un fichier contenait un mot, pas qu'un serveur ne demarrait pas. Elle
+  // porte maintenant sur ce que le MONTAGE lit reellement.
+  const mcp = JSON.parse(fs.readFileSync(path.join(dir, FICHIER_MCP), "utf8"));
+  assert.deepEqual(Object.keys(mcp.declares), ["obsidian"], "I2: MCP declare au magasin");
+  assert.deepEqual(mcp.valides, [], "I2: rien n'est valide a l'import");
+  assert.deepEqual(
+    nomsAMonter(dir),
+    [],
+    "I2: un serveur importe ne monte PAS tant qu'il n'a pas ete montre une fois"
+  );
+  assert.ok(
+    r.warnings.some((w) => /DECLARES et non montes/.test(w)),
+    "I2: l'import DIT que les serveurs ne demarreront pas"
+  );
 
   // rapport honnete : les non-supportes sont nommes
   assert.match(r.report, /hooks/i, "I2: hooks signales non repris");

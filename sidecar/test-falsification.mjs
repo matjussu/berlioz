@@ -261,6 +261,56 @@ const CASES = [
   // pont lisait le CLICHE system/init, qui annoncait zero connecteur ambiant
   // quatre fois sur cinq pendant que huit tournaient. Les trois leviers
   // produisent tous un mensonge RASSURANT, qui est le sens dangereux.
+  // ---- Lot branchement des MCP par agent (24/07). La garantie porte sur des
+  // serveurs qui EXECUTENT une commande, et deux chemins mesures les font
+  // demarrer sans validation : le .mcp.json du dossier (~3 s apres le montage)
+  // et le MCP declare en frontmatter d'un sous-agent SUR DISQUE (a son
+  // invocation, ~4 a 6 s - et l'import copie .claude/agents/). Cinq facons de
+  // rater, un levier chacune.
+  {
+    id: "MCP-VALIDATION",
+    guarantee:
+      "un serveur MCP declare ne s'execute QUE s'il a ete montre et valide une fois : sinon rien ne monte, et l'agent dit pourquoi",
+    script: "test-mcp-declares.mjs",
+    sabotage: "mcp-agent-monte-sans-validation",
+    breaks: "le montage prend les serveurs DECLARES au lieu des VALIDES : du tiers que personne n'a vu s'execute au demarrage",
+  },
+  {
+    id: "MCP-PEREMPTION",
+    guarantee:
+      "une validation se perime avec ce qu'elle decrivait : declaration modifiee -> plus rien ne monte",
+    // Le motif no1 de la serie : un etat qui survit a l'evenement qu'il decrit.
+    // Ici le tampon d'hier couvrirait une COMMANDE d'aujourd'hui.
+    script: "test-mcp-declares.mjs",
+    sabotage: "mcp-validation-perimee-acceptee",
+    breaks: "l'empreinte n'est plus comparee : une commande jamais montree monte sous un ancien tampon",
+  },
+  {
+    id: "MCP-MONTE",
+    guarantee:
+      "les serveurs valides montent REELLEMENT dans la session de l'agent",
+    // Le pendant de MCP-VALIDATION : l'omission plutot que le laxisme. Un lot
+    // qui ne saurait que fermer aurait rendu les agents propres et muets.
+    script: "test-mcp-declares.mjs",
+    sabotage: "mcp-agent-non-monte",
+    breaks: "rien n'est passe au SDK alors que l'etat annonce VALIDE : l'agent est declare branche et ne l'est pas",
+  },
+  {
+    id: "MCP-BUS-NOM",
+    guarantee:
+      "un serveur declare ne peut pas prendre la place de roster-bus, qui porte l'identite d'expediteur",
+    script: "test-mcp-branchement.mjs",
+    sabotage: "mcp-nom-reserve-accepte",
+    breaks: "les serveurs declares sont fusionnes APRES le bus : un serveur importe nomme 'roster-bus' remplace le canal, sans rien casser de visible",
+  },
+  {
+    id: "MCP-STRICT",
+    guarantee:
+      "strictMcpConfig est pose au montage : le .mcp.json du dossier et le frontmatter des sous-agents cessent d'etre des sources d'execution",
+    script: "test-mcp-branchement.mjs",
+    sabotage: "mcp-strict-desactive",
+    breaks: "le reglage n'est plus pose : les deux chemins d'execution mesures le 24/07 se rouvrent",
+  },
   {
     id: "PONT-MCP-SOURCE",
     guarantee:
