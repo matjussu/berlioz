@@ -189,10 +189,13 @@ Deux leviers ajoutes le 24/07, un par cran du meme defaut (vecteur
 ## Ce que cette livraison ne prouve pas
 
 - Le **rappel contextuel** des `feedback_*` (le harnais remonte la note
-  pertinente en cours de session) n'est PAS reproduit. Seul l'index est
-  injecte. Un agent importe saura donc qu'une note existe et pourra l'ouvrir ;
-  il ne la recevra pas spontanement au bon moment. A declarer tel quel, pas a
-  laisser croire.
+  pertinente en cours de session) n'etait PAS reproduit par CE lot. Seul
+  l'index etait injecte : un agent importe savait qu'une note existe et
+  pouvait l'ouvrir, sans la recevoir spontanement au bon moment.
+  **LEVE LE 24/07** par le lot rappel contextuel
+  (`docs/CONCEPTION-rappel-contextuel.md`, `sidecar/src/memory/rappel.mjs`).
+  Cette limite ne doit plus etre citee au present ; les residus du nouveau
+  lot sont dans `docs/NON-VERIFIE.md`, section "Rappel contextuel".
 - L'encodage des chemins harnais comportant un point n'est pas verifie faute
   de cas sur cette machine ; la parade est de n'accepter que les chemins qui
   existent, pas de deviner.

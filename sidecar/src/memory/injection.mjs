@@ -7,9 +7,15 @@
 //
 // Mecanisme de reference (Claude Code) : l'INDEX (MEMORY.md) est injecte au
 // prompt systeme a chaque session ; les notes elles-memes sont ouvertes a la
-// demande. On reproduit l'index, PAS le rappel contextuel des feedback_* en
-// cours de session - et c'est dit tel quel dans docs/CONCEPTION-memoire-agent.md
-// plutot que laisse croire.
+// demande. Ce module reproduit l'INDEX.
+//
+// Le RAPPEL CONTEXTUEL (la note pertinente remontee en cours de session, au
+// moment ou elle s'applique) etait declare ici comme NON reproduit. Il l'est
+// depuis le 24/07 : c'est `memory/rappel.mjs`, pose sur le hook
+// UserPromptSubmit. Les deux mecanismes sont complementaires et n'ont pas la
+// meme portee - l'index dit ce qu'on SAIT exister, le rappel apporte le
+// contenu applicable. Ses limites propres sont dans docs/NON-VERIFIE.md,
+// section "Rappel contextuel".
 
 import fs from "node:fs";
 import path from "node:path";
