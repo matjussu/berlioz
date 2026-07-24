@@ -87,7 +87,9 @@ export function trancher(releves, bornes = BORNES) {
   //
   // Tot dans la fenetre, une liste vide est simplement une liste pas encore
   // remplie : EN COURS. A la fin, c'est un aveu : NON MESURE.
-  const bons = suite.filter((r) => !r.erreur && Array.isArray(r.serveurs) && r.serveurs.length > 0);
+  const exploitable = (r) => !r.erreur && Array.isArray(r.serveurs) && r.serveurs.length > 0;
+  const bons = suite.filter(exploitable);
+  const echecs = suite.filter((r) => r.erreur).length;
   if (!bons.length) {
     const derniere = suite[suite.length - 1];
     const vide = derniere && !derniere.erreur;
@@ -105,7 +107,31 @@ export function trancher(releves, bornes = BORNES) {
     };
   }
 
-  const dernier = bons[bons.length - 1];
+  // UN ECHEC DE LECTURE CASSE LA SERIE (correction d'audit, 24/07).
+  //
+  // Le defaut trouve par l'audit : `bons` filtrait les erreurs, puis le quorum
+  // portait sur les 3 dernieres lectures EXPLOITABLES - pas sur 3 releves
+  // CONSECUTIFS. Une suite ok / ECHEC / ok / ECHEC / ok concluait donc MESURE
+  // alors que la session avait echoue deux fois. Le code implementait "3
+  // lectures exploitables, eventuellement espacees par des pannes" pendant que
+  // la conception et les commentaires annoncaient "stable sur 3 releves".
+  // L'ecart entre l'affirmation et l'implementation, dans le lot qui repare un
+  // instrument : exactement ce que la regle 10 interdit.
+  //
+  // Arbitrage : l'echec casse la serie, plutot que d'ecrire la garantie faible.
+  // Une session qui repond par intermittence est instable, et c'est LE cas ou on
+  // veut un aveu plutot qu'une conclusion. Le cout mesure est nul : sur session
+  // vivante, mcpServerStatus a repondu 9 fois sur 9 (sonde du 24/07) - la regle
+  // stricte ne mord que la ou on veut qu'elle morde.
+  const dernier = suite[suite.length - 1];
+  if (!exploitable(dernier)) {
+    const raison = dernier.erreur
+      ? `la session n'a pas repondu au dernier releve : ${dernier.erreur}`
+      : "aucun serveur inscrit au dernier releve";
+    return dernier.tMs >= FENETRE_MS
+      ? { etat: ETAT.NON_MESURE, serveurs: null, raison, echecs, stabiliseAMs: null }
+      : { etat: ETAT.EN_COURS, serveurs: null, raison, echecs, stabiliseAMs: null };
+  }
 
   // SABOTAGE : le critere retombe sur "aucun pending", en oubliant que la LISTE
   // peut encore grossir. C'est la faute exacte que la sonde a commise a son
@@ -124,30 +150,44 @@ export function trancher(releves, bornes = BORNES) {
           etat: ETAT.NON_MESURE,
           serveurs: null,
           raison: `des serveurs sont encore en attente apres ${FENETRE_MS} ms`,
+          echecs,
           stabiliseAMs: null,
         }
-      : { etat: ETAT.EN_COURS, serveurs: null, raison: "des serveurs sont encore en attente", stabiliseAMs: null };
+      : { etat: ETAT.EN_COURS, serveurs: null, raison: "des serveurs sont encore en attente", echecs, stabiliseAMs: null };
   }
 
   // Condition 2 : la signature ne bouge plus depuis QUORUM releves. C'est CE
   // critere qui protege de la liste incomplete - une lecture terminale mais
   // partielle ne tient pas le quorum, puisque la liste grossit ensuite.
+  //
+  // Le quorum porte sur la SUITE BRUTE, pas sur les seules lectures reussies :
+  // trois releves consecutifs, tous exploitables, tous de meme signature.
   const sig = signature(dernier.serveurs);
-  const queue = bons.slice(-QUORUM);
-  const quorumTenu = queue.length >= QUORUM && queue.every((r) => signature(r.serveurs) === sig);
+  const queue = suite.slice(-QUORUM);
+  const quorumTenu =
+    queue.length >= QUORUM && queue.every((r) => exploitable(r) && signature(r.serveurs) === sig);
 
   // Condition 3 : le plancher. Meme quorum tenu, on n'affirme pas avant, parce
   // qu'un monde pas encore arrive peut tenir un quorum sur une liste partielle.
-  const premierDeLaSerie = bons.find(
-    (r, i) => bons.slice(i).every((x) => signature(x.serveurs) === sig)
-  );
+  // La serie finale se compte elle aussi sur la suite brute : un echec en plein
+  // milieu la rouvre, il ne s'efface pas.
+  let premierDeLaSerie = dernier;
+  for (let i = suite.length - 1; i >= 0; i--) {
+    const r = suite[i];
+    if (!exploitable(r) || signature(r.serveurs) !== sig) break;
+    premierDeLaSerie = r;
+  }
 
   if (quorumTenu && dernier.tMs >= PLANCHER_MS) {
     return {
       etat: ETAT.MESURE,
       serveurs: dernier.serveurs,
       raison: null,
-      stabiliseAMs: premierDeLaSerie?.tMs ?? dernier.tMs,
+      // Les echecs RENCONTRES avant la serie finale sont rapportes meme quand on
+      // conclut : la mesure est valide, le chemin pour y arriver a cahote, et
+      // taire le second ferait passer une lecture agitee pour une lecture calme.
+      echecs,
+      stabiliseAMs: premierDeLaSerie.tMs,
     };
   }
 
@@ -162,6 +202,7 @@ export function trancher(releves, bornes = BORNES) {
       etat: ETAT.NON_MESURE,
       serveurs: null,
       raison: `pas de stabilisation dans les ${FENETRE_MS} ms suivant l'init`,
+      echecs,
       stabiliseAMs: null,
     };
   }
@@ -169,7 +210,16 @@ export function trancher(releves, bornes = BORNES) {
   return {
     etat: ETAT.EN_COURS,
     serveurs: null,
-    raison: quorumTenu ? "en attente du plancher d'observation" : "la liste bouge encore",
+    // La raison DIT ce qui manque, et distingue les trois causes : on attend le
+    // plancher, la liste bouge encore, ou la serie a ete cassee par un echec de
+    // lecture. Les confondre ferait diagnostiquer une session instable comme un
+    // monde qui n'a pas fini d'arriver.
+    raison: quorumTenu
+      ? "en attente du plancher d'observation"
+      : queue.some((r) => !exploitable(r))
+        ? "la serie a ete interrompue par un releve en echec"
+        : "la liste bouge encore",
+    echecs,
     stabiliseAMs: null,
   };
 }
@@ -239,9 +289,20 @@ export function ambiants(serveurs, declares = []) {
 }
 
 /**
- * Verdict d'isolation POUR L'AFFICHAGE. Le seul point ou "isole" peut etre
- * prononce - et il exige une mesure. Sans mesure, on ne dit pas "isole" : on dit
- * qu'on ne sait pas encore, ou qu'on n'a pas su.
+ * Verdict d'isolation - AIDE DE VERIFICATION, pas un chemin de production.
+ *
+ * CORRECTION D'AUDIT (24/07) : ce commentaire affirmait etre "le seul point ou
+ * 'isole' peut etre prononce". C'etait FAUX. En production, personne n'appelle
+ * cette fonction ni `ambiants` : c'est `reconcilierMcp` qui tranche la dimension
+ * MCP a partir de la mesure. Les deux servent aux vecteurs, qui ont besoin de
+ * poser la question "cet agent peut-il s'afficher isole ?" sans rejouer tout le
+ * comparateur. Une affirmation d'exclusivite qu'aucun cablage ne soutient est
+ * precisement le motif de baseline.mjs, en plus petit - donc corrigee, pas
+ * conservee.
+ *
+ * Ce qu'elle garantit, elle, reste vrai et c'est ce qui compte pour les
+ * vecteurs : sans mesure conclue, "isole" ne se prononce pas. On rend `null` -
+ * ni oui ni non - parce que l'absence de mesure n'est pas une innocence.
  */
 export function verdictIsolation(mesure, declares = []) {
   if (!mesure || mesure.etat !== ETAT.MESURE) {

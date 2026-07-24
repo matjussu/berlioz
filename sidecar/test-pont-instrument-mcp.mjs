@@ -233,6 +233,58 @@ const TRAJECTOIRE_REELLE = [
   );
 }
 
+// ---------- P13 : UN ECHEC DE LECTURE CASSE LA SERIE ----------
+// Cas exact remonte par l'audit du 24/07 : le quorum portait sur les 3
+// dernieres lectures EXPLOITABLES, donc une suite ok/ECHEC/ok/ECHEC/ok
+// concluait MESURE alors que la session avait echoue deux fois. Le code
+// implementait "3 lectures exploitables, eventuellement espacees par des
+// pannes" pendant que la conception annoncait "stable sur 3 releves".
+{
+  const STABLE = [BUS, ambiant(1, "connected")];
+  const boiteux = [
+    { tMs: 6000, serveurs: STABLE },
+    { tMs: 7000, erreur: "ProcessTransport is not ready for writing" },
+    { tMs: 8000, serveurs: STABLE },
+    { tMs: 9000, erreur: "ProcessTransport is not ready for writing" },
+    { tMs: 10000, serveurs: STABLE },
+  ];
+  const v = trancher(boiteux);
+  check(
+    v.etat !== ETAT.MESURE,
+    `P13: une session qui echoue par intermittence ne fait PAS conclure (obtenu ${v.etat})`
+  );
+  check(v.echecs === 2, `P13: les echecs sont COMPTES (obtenu ${v.echecs})`);
+  check(
+    /interrompue par un releve en echec/.test(v.raison ?? ""),
+    `P13: et la raison nomme la cause, sans la confondre avec "la liste bouge" (obtenu: ${v.raison})`
+  );
+
+  // Meme suite, poussee jusqu'au bout de la fenetre : ca devient un aveu.
+  const jusquAuBout = [...boiteux, { tMs: BORNES.FENETRE_MS, erreur: "toujours mort" }];
+  check(
+    trancher(jusquAuBout).etat === ETAT.NON_MESURE,
+    "P13: au bout de la fenetre, une session qui ne repond plus -> NON MESURE"
+  );
+
+  // Un echec ANCIEN, suivi d'une serie propre, laisse conclure - mais il est dit.
+  const cahote = [
+    { tMs: 0, erreur: "boom" },
+    { tMs: 6000, serveurs: STABLE },
+    { tMs: 7000, serveurs: STABLE },
+    { tMs: 8000, serveurs: STABLE },
+  ];
+  const w = trancher(cahote);
+  check(w.etat === ETAT.MESURE, `P13: une serie propre APRES un echec conclut (obtenu ${w.etat})`);
+  check(
+    w.echecs === 1,
+    "P13: et l'echec traverse est rapporte quand meme - une lecture agitee ne se presente pas comme une lecture calme"
+  );
+  check(
+    w.stabiliseAMs === 6000,
+    `P13: la serie finale demarre APRES l'echec, il ne s'efface pas (obtenu ${w.stabiliseAMs})`
+  );
+}
+
 // ---------- P10 : la signature distingue composition ET statuts ----------
 {
   check(

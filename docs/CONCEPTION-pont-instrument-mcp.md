@@ -139,7 +139,25 @@ pour ce qu'il porte legitimement (tools, skills, plugins).
 1. `mcpServerStatus()` repond (session vivante) ;
 2. aucun serveur en `pending` ;
 3. la SIGNATURE (noms + statuts tries) est identique sur `K` releves
-   consecutifs espaces de `PAS`, ET l'observation a dure au moins `PLANCHER`.
+   CONSECUTIFS de la suite brute - tous exploitables - espaces de `PAS`, ET
+   l'observation a dure au moins `PLANCHER`.
+
+**Precision apportee par l'audit du 24/07, et elle change le sens de la
+garantie** : "consecutifs de la suite brute" veut dire qu'un releve EN ECHEC
+casse la serie. La premiere implementation comptait les 3 dernieres lectures
+EXPLOITABLES, ce qui laissait conclure sur une suite `ok / ECHEC / ok / ECHEC /
+ok` : la session avait echoue deux fois et l'instrument concluait quand meme. Le
+code disait alors "3 lectures exploitables, eventuellement espacees par des
+pannes" pendant que ce document disait "stable sur 3 releves" - l'ecart exact
+que la regle 10 interdit, dans le lot qui repare un instrument.
+
+Arbitrage retenu : l'echec casse la serie, plutot que d'affaiblir la garantie
+ecrite. Une session qui repond par intermittence est instable, et c'est
+precisement le cas ou l'aveu vaut mieux que la conclusion. Cout mesure : nul -
+`mcpServerStatus()` a repondu 9 fois sur 9 sur session vivante (sonde du 24/07),
+donc la regle stricte ne mord que la ou on veut qu'elle morde. Les echecs
+traverses sont COMPTES et rapportes meme quand la mesure aboutit : une lecture
+agitee ne doit pas se presenter comme une lecture calme.
 
 La condition 3 est ce qui protege du piege de la liste incomplete. Les deux
 premieres seules laisseraient passer la lecture `1 serveur connected` a
