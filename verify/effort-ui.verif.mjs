@@ -64,7 +64,7 @@ const s = await launchPage({ device: "desktop" });
 async function ouvrirReglages(page) {
   await page.click("button[aria-label^='Réglages de']");
   await page.waitForFunction(
-    () => document.body.innerText.includes("Niveau de réflexion"),
+    () => document.body.innerText.toLowerCase().includes("niveau de réflexion"),
     { timeout: 15_000 }
   );
 }
@@ -86,9 +86,9 @@ async function lireBlocEffort(page) {
 try {
   await s.page.setViewportSize({ width: 1440, height: 950 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.body.innerText.includes("Roster")
+    document.querySelector('[data-surface="colonne"]') !== null
   );
-  await s.page.waitForFunction(() => document.body.innerText.includes("Main"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,
   });
   await ouvrirReglages(s.page);
@@ -97,7 +97,7 @@ try {
   await s.page.click("button:has-text('Opus 4.8')");
   // La capacite est MESUREE aupres du SDK : laisser le temps a la mesure.
   await s.page.waitForFunction(
-    () => !document.body.innerText.includes("Mesure des capacités"),
+    () => !document.body.innerText.toLowerCase().includes("mesure des capacités"),
     { timeout: 60_000 }
   );
   await settle(s.page, { extraMs: 400 });
@@ -120,7 +120,7 @@ try {
   // ---------- CAS 2 : modele SANS effort ----------
   await s.page.click("button:has-text('Haiku 4.5')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("ne gère pas le niveau de réflexion"),
+    () => document.body.innerText.toLowerCase().includes("ne gère pas le niveau de réflexion"),
     { timeout: 30_000 }
   );
   await settle(s.page, { extraMs: 400 });

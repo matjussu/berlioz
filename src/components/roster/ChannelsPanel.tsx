@@ -239,9 +239,9 @@ export function ChannelsPanel({
     });
 
   const champ =
-    "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[13px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+    "rk-champ";
   const bouton =
-    "rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40";
+    "rk-btn-3";
 
   const enAttente = Object.entries(allow?.pending ?? {}).map(([chatId, v]) => ({
     chat_id: chatId,
@@ -250,10 +250,10 @@ export function ChannelsPanel({
   const nbApprouves = Object.keys(allow?.chats ?? {}).length;
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex max-h-full w-[560px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div data-surface="canaux" className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex max-h-full w-[560px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
-          <span className="text-[15px] font-semibold text-rk-bright">Canaux</span>
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Canaux</span>
           <button
             type="button"
             aria-label="Fermer"
@@ -268,7 +268,7 @@ export function ChannelsPanel({
           {/* ---------- creer ---------- */}
           <div className="flex flex-col gap-2.5">
             <div className="flex items-baseline justify-between">
-              <span className="text-[13px] font-semibold text-rk-strong">Nouveau canal Telegram</span>
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Nouveau canal Telegram</span>
               {/* Le meme parcours guide que depuis l'accueil, relançable ici. */}
               <button
                 type="button"
@@ -278,7 +278,7 @@ export function ChannelsPanel({
                 Assistant pas à pas
               </button>
             </div>
-            <p className="text-[12.5px] leading-relaxed text-rk-dim">
+            <p className="rk-prose">
               Le jeton du bot est envoyé au moteur puis oublié : il n’est jamais réaffiché, et
               seule son empreinte est conservée.
             </p>
@@ -314,7 +314,7 @@ export function ChannelsPanel({
             />
             <button
               type="button"
-              className="self-start rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+              className="self-start rk-btn"
               disabled={!nom.trim() || !jetonSaisi || !agent || occupe}
               onClick={creer}
             >
@@ -324,7 +324,7 @@ export function ChannelsPanel({
 
           {/* ---------- canaux existants ---------- */}
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-rk-strong">Canaux existants</span>
+            <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Canaux existants</span>
             {duDisque === null ? (
               <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
             ) : duDisque.length === 0 ? (
@@ -338,10 +338,13 @@ export function ChannelsPanel({
                       key={c.slug}
                       type="button"
                       onClick={() => setSelection(c.slug)}
-                      className={`rounded-lg border px-3 py-1.5 text-[12.5px] transition-colors ${
+                      className={` border px-3 py-1.5 text-[12.5px] transition-colors ${
+                        // Selectionner n'est pas agir : le filet de selection
+                        // est en encre. Le vermillon reste pour ce qui attend
+                        // un geste, sinon il finit par tout couvrir.
                         selection === c.slug
-                          ? "border-rk-accent text-rk-bright"
-                          : "border-[#333] text-rk-mid hover:text-rk-bright"
+                          ? "border-rk-rule bg-rk-sel text-rk-bright"
+                          : "border-rk-line text-rk-mid hover:text-rk-bright"
                       }`}
                     >
                       {c.slug}
@@ -357,7 +360,7 @@ export function ChannelsPanel({
                 })}
               </div>
             )}
-            <p className="text-[12px] leading-relaxed text-rk-ghost">
+            <p className="rk-prose">
               Cette liste est lue sur le disque du moteur : elle survit aux redémarrages.
               L’état de chaque canal est celui du moteur au moment de la lecture.
             </p>
@@ -365,12 +368,12 @@ export function ChannelsPanel({
 
           {entree?.unreadable && (
             <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
-              <span className="text-[13px] font-semibold text-rk-strong">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                 Configuration illisible
               </span>
-              <p className="text-[12.5px] leading-relaxed text-rk-dim">
+              <p className="rk-prose">
                 Le fichier de ce canal existe sur le disque mais ne peut pas être lu :{" "}
-                <span className="font-mono">{entree.error}</span>. Aucun geste n’est possible
+                <span className="">{entree.error}</span>. Aucun geste n’est possible
                 tant qu’il n’est pas réparé ou supprimé à la main.
               </p>
             </div>
@@ -378,8 +381,8 @@ export function ChannelsPanel({
 
           {selection && entree && !entree.unreadable && !selectionVivante && (
             <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
-              <span className="text-[13px] font-semibold text-rk-strong">Canal non démarré</span>
-              <p className="text-[12.5px] leading-relaxed text-rk-dim">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Canal non démarré</span>
+              <p className="rk-prose">
                 Les conversations et les approbateurs vivent dans la liaison active : tant que ce
                 canal n’est pas démarré, le moteur n’a rien à en dire. Le démarrage exige un jeton
                 de bot valide et un accès réseau.
@@ -394,7 +397,7 @@ export function ChannelsPanel({
             <>
               {/* ---------- appairage ---------- */}
               <div className="flex flex-col gap-2">
-                <span className="text-[13px] font-semibold text-rk-strong">
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                   Conversations en attente
                 </span>
                 {allow === null ? (
@@ -408,9 +411,9 @@ export function ChannelsPanel({
                   enAttente.map((d) => (
                     <div
                       key={String(d.chat_id)}
-                      className="flex items-center justify-between rounded-lg border border-rk-line-soft px-3 py-2"
+                      className="flex items-center justify-between border border-rk-line-soft px-3 py-2"
                     >
-                      <span className="font-mono text-[12.5px] text-rk-mid">
+                      <span className=" text-[12.5px] text-rk-mid">
                         chat {String(d.chat_id)}
                       </span>
                       <button
@@ -433,7 +436,7 @@ export function ChannelsPanel({
 
               {/* ---------- approbateurs ---------- */}
               <div className="flex flex-col gap-2">
-                <span className="text-[13px] font-semibold text-rk-strong">Approbateurs</span>
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Approbateurs</span>
                 {approbateurs === null ? (
                   <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
                 ) : approbateurs.length === 0 ? (
@@ -441,7 +444,7 @@ export function ChannelsPanel({
                     Personne ne peut approuver depuis ce canal.
                   </div>
                 ) : (
-                  <div className="font-mono text-[12.5px] text-rk-mid">
+                  <div className=" text-[12.5px] text-rk-mid">
                     {approbateurs.map(String).join(", ")}
                   </div>
                 )}

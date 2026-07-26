@@ -30,6 +30,7 @@ import {
 } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { NonMesure } from "./NonMesure";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 // Libelles francais des cinq dimensions, dans l'ORDRE du moteur. Table de NOMS
@@ -72,8 +73,8 @@ export function verdictVisual(verdict: Verdict): VerdictVisual {
       return {
         label: "match",
         textClass: "text-rk-ok",
-        glyph: <span className="size-[10px] flex-none rounded-full bg-rk-ok" />,
-        blocClass: "border-rk-line bg-rk-canvas text-rk-dim",
+        glyph: <span className="size-[10px] flex-none bg-rk-ok" />,
+        blocClass: "border-rk-line border-l-[3px] border-l-rk-ok bg-rk-canvas text-rk-dim",
         nomClass: "text-rk-strong",
       };
     case "divergence":
@@ -85,7 +86,7 @@ export function verdictVisual(verdict: Verdict): VerdictVisual {
         glyph: (
           <span className="size-0 flex-none border-b-[11px] border-l-[6px] border-r-[6px] border-b-rk-danger border-l-transparent border-r-transparent" />
         ),
-        blocClass: "border-rk-danger/40 bg-rk-danger-bg text-rk-strong",
+        blocClass: "border-rk-line border-l-[3px] border-l-rk-danger bg-rk-danger-bg text-rk-strong",
         nomClass: "text-rk-danger",
       };
     case "defaut":
@@ -95,21 +96,22 @@ export function verdictVisual(verdict: Verdict): VerdictVisual {
         label: "défaut",
         textClass: "text-rk-neutral",
         glyph: <span className="size-[9px] flex-none rotate-45 bg-rk-neutral" />,
-        blocClass: "border-rk-neutral/30 bg-rk-neutral-bg text-rk-mid",
+        blocClass: "border-rk-line border-l-[3px] border-l-rk-neutral bg-rk-neutral-bg text-rk-mid",
         nomClass: "text-rk-strong",
       };
     case "non-mesure":
     default:
-      // Anneau CREUX gris. Le creux est le message : pas de reel a comparer.
-      // Volontairement a l'oppose du point vert plein. Toute valeur hors des
+      // Carre HACHURE gris. Le creux hachure est le message : pas de reel a
+      // comparer. Volontairement a l'oppose du carre plein, et volontairement
+      // la MEME texture que le non-mesure du reste de l'application
+      // (`.rk-nm-creux`, cf. NonMesure) : le non-mesure est un element du
+      // systeme, pas un cas particulier de cet ecran. Toute valeur hors des
       // quatre etats connus atterrit ici (deny-by-default), jamais en match.
       return {
         label: "non mesuré",
         textClass: "text-rk-nm",
-        glyph: (
-          <span className="size-[10px] flex-none rounded-full border-[1.5px] border-rk-nm bg-transparent" />
-        ),
-        blocClass: "border-rk-line bg-rk-canvas text-rk-dim",
+        glyph: <span className="rk-nm-creux size-[11px] flex-none p-0" />,
+        blocClass: "border-rk-line border-l-[3px] border-l-rk-nm bg-rk-canvas text-rk-dim",
         nomClass: "text-rk-strong",
       };
   }
@@ -225,7 +227,7 @@ function autoOuvert(d: DimensionVerdict): boolean {
 }
 
 function Mono({ children }: { children: ReactNode }) {
-  return <span className="font-mono text-[11.5px] text-rk-strong">{children}</span>;
+  return <span className=" text-[11.5px] text-rk-strong">{children}</span>;
 }
 
 // Resume d'une ligne : declare X · reel Y quand les deux se narrowent ; sinon la
@@ -260,9 +262,9 @@ function sommaireDimension(d: DimensionVerdict): ReactNode {
   const reel = resumeReel(d.dimension, d.reel);
   return (
     <span className="text-rk-mid">
-      déclaré <Mono>{decl ?? "—"}</Mono>
+      déclaré {decl ? <Mono>{decl}</Mono> : <NonMesure quoi="Déclaré" />}
       <span className="text-rk-faint"> · </span>
-      réel <Mono>{reel ?? "—"}</Mono>
+      réel {reel ? <Mono>{reel}</Mono> : <NonMesure quoi="Réel" />}
     </span>
   );
 }
@@ -282,7 +284,7 @@ function ListeFautifs({
         <li key={i} className="flex gap-2">
           <span className="flex-none text-rk-faint">-</span>
           <span className="min-w-0">
-            {it.mcp && <span className={`font-mono text-[11.5px] ${nomClass}`}>{it.mcp} </span>}
+            {it.mcp && <span className={` text-[11.5px] ${nomClass}`}>{it.mcp} </span>}
             <span>{it.probleme}</span>
           </span>
         </li>
@@ -307,7 +309,7 @@ function VoletLigne({ label, volet }: { label: string; volet: Volet }) {
         {v.label}
       </span>
       <span className="min-w-0 flex-1 text-[12px] text-rk-dim">
-        {items ? <ListeFautifs items={items} nomClass={v.nomClass} /> : (texte ?? "—")}
+        {items ? <ListeFautifs items={items} nomClass={v.nomClass} /> : (texte ?? <NonMesure quoi="Détail" />)}
       </span>
     </div>
   );
@@ -319,7 +321,7 @@ function VoletLigne({ label, volet }: { label: string; volet: Volet }) {
 function ContenuDetail({ d }: { d: DimensionVerdict }) {
   if (d.dimension === "mcp" && d.volets) {
     return (
-      <div className="mt-1 rounded-[8px] border border-rk-line bg-rk-canvas px-3">
+      <div className="mt-1 border border-rk-line bg-rk-canvas px-3">
         <VoletLigne label="déclaré mort" volet={d.volets.declare_mort} />
         <VoletLigne label="surface" volet={d.volets.surface_non_declaree} />
       </div>
@@ -330,7 +332,7 @@ function ContenuDetail({ d }: { d: DimensionVerdict }) {
   const items = detailItems(d.detail);
   if (items) {
     return (
-      <div className={`mt-1 rounded-[8px] border px-3.5 py-2.5 text-[12px] ${v.blocClass}`}>
+      <div className={`mt-1 border px-3.5 py-2.5 text-[12px] ${v.blocClass}`}>
         <ListeFautifs items={items} nomClass={v.nomClass} />
       </div>
     );
@@ -340,7 +342,7 @@ function ContenuDetail({ d }: { d: DimensionVerdict }) {
   if (texte) {
     return (
       <div
-        className={`mt-1 rounded-[8px] border px-3.5 py-2.5 text-[12px] leading-relaxed ${v.blocClass}`}
+        className={`mt-1 border px-3.5 py-2.5 text-[12px] leading-relaxed ${v.blocClass}`}
       >
         {texte}
       </div>
@@ -363,7 +365,7 @@ function DimensionRow({ d }: { d: DimensionVerdict }) {
     <div className="border-b border-rk-line last:border-b-0">
       <div
         className={`flex items-center gap-3 px-[18px] py-[11px] transition-colors ${
-          expandable ? "cursor-pointer hover:bg-white/[0.02]" : ""
+          expandable ? "cursor-pointer hover:bg-rk-sel" : ""
         }`}
         role={expandable ? "button" : undefined}
         tabIndex={expandable ? 0 : undefined}
@@ -392,7 +394,7 @@ function DimensionRow({ d }: { d: DimensionVerdict }) {
         <span className="min-w-0 flex-1 text-[12.5px]">{sommaireDimension(d)}</span>
         {d.needsRemesure && (
           <span className="inline-flex flex-none items-center gap-1.5 text-[11px] text-rk-accent">
-            <span className="rk-pulse size-1.5 rounded-full bg-rk-accent" />
+            <span className="rk-pulse size-1.5 bg-rk-accent" />
             connexion en cours
           </span>
         )}
@@ -431,8 +433,8 @@ function DimensionRow({ d }: { d: DimensionVerdict }) {
 function EtatChargement() {
   return (
     <div className="rk-fade flex flex-col items-center justify-center px-10 py-16 text-center">
-      <span className="rk-spin mb-5 box-border inline-block size-[26px] rounded-full border-2 border-[#2a2a2a] border-t-rk-accent" />
-      <div className="text-[14px] font-semibold text-rk-bright">Réconciliation en cours…</div>
+      <span className="rk-blink mb-5 inline-block size-[10px] bg-rk-rule" />
+      <div className="text-[12px] font-bold tracking-[0.16em] uppercase text-rk-bright">Réconciliation en cours…</div>
       <div className="mt-1.5 text-[12px] text-rk-faint">Mesure du déclaré face au réel.</div>
     </div>
   );
@@ -442,17 +444,17 @@ function EtatChargement() {
 function EtatErreur({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="rk-fade flex flex-col items-center justify-center px-10 py-14 text-center">
-      <div className="mb-4 flex size-[26px] items-center justify-center rounded-full border-2 border-rk-danger text-[15px] text-rk-danger">
+      <span className="mb-4 flex size-[20px] items-center justify-center bg-rk-accent text-[12px] font-bold text-rk-accent-fg">
         !
-      </div>
-      <div className="text-[14px] font-semibold text-rk-bright">La réconciliation a échoué</div>
-      <div className="mt-2 max-w-[440px] font-mono text-[11.5px] leading-relaxed text-rk-dim">
-        {message}
-      </div>
+      </span>
+      <div className="text-[12px] font-bold tracking-[0.16em] uppercase text-rk-bright">La réconciliation a échoué</div>
+      {/* Phrase du moteur, mot pour mot : zone de prose longue, donc colonne
+          bloquee et interligne compense. */}
+      <div className="rk-prose mt-2 text-left">{message}</div>
       <button
         type="button"
         onClick={onRetry}
-        className="mt-4 rounded-md bg-rk-accent px-4 py-[7px] text-[12px] font-semibold text-rk-accent-fg transition-all duration-150 hover:bg-rk-accent-hi active:scale-[0.98]"
+        className="rk-btn mt-4"
       >
         Réessayer
       </button>
@@ -548,12 +550,12 @@ export function ConformitePanel({
   }
 
   return (
-    <div
-      className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-8"
+    <div data-surface="conformite"
+      className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-rk-voile p-8"
       onClick={onClose}
     >
       <div
-        className="rk-scale-in flex max-h-full w-[620px] flex-col overflow-hidden rounded-[14px] border border-rk-line-soft bg-rk-panel shadow-[0_24px_80px_rgba(0,0,0,.6)]"
+        className="rk-scale-in flex max-h-full w-[620px] flex-col overflow-hidden border border-rk-line-soft bg-rk-panel"
         style={{ "--agent": agent.color } as CSSProperties}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
@@ -563,10 +565,10 @@ export function ConformitePanel({
         <div className="flex flex-none items-center justify-between gap-4 border-b border-rk-line bg-rk-header px-[18px] py-[14px]">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
-              className="h-4 w-[3px] flex-none rounded-[2px]"
+              className="h-4 w-[3px] flex-none"
               style={{ background: agent.color }}
             />
-            <span className="truncate text-[15px] font-semibold text-rk-bright">
+            <span className="truncate text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">
               Conformité de {agent.name}
             </span>
             <span className="flex-none text-[12px] text-rk-faint">déclaré vs réel</span>
@@ -581,10 +583,10 @@ export function ConformitePanel({
               type="button"
               onClick={reconcilier}
               disabled={chargement}
-              className="inline-flex items-center gap-2 rounded-[7px] border border-rk-line-soft bg-rk-chip px-[11px] py-[5px] text-[12px] text-rk-mid transition-all duration-150 hover:text-rk-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 border border-rk-line-soft bg-rk-chip px-[11px] py-[5px] text-[12px] text-rk-mid transition-all duration-150 hover:text-rk-bright active:scale-[0.98] disabled:cursor-not-allowed disabled:text-rk-mute"
             >
               {chargement && (
-                <span className="rk-spin size-3 rounded-full border-[1.5px] border-rk-line-soft border-t-rk-accent" />
+                <span className="rk-spin size-3 border-[1.5px] border-rk-line-soft border-t-rk-accent" />
               )}
               Réconcilier
             </button>
@@ -592,7 +594,7 @@ export function ConformitePanel({
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="flex size-6 items-center justify-center rounded-md border border-rk-line-soft text-[13px] text-rk-dim transition-colors hover:text-rk-bright"
+              className="flex size-6 items-center justify-center border border-rk-line-soft text-[13px] text-rk-dim transition-colors hover:text-rk-bright"
             >
               ✕
             </button>
@@ -603,7 +605,7 @@ export function ConformitePanel({
             fabrique pas un ecran vide - le declare reste lisible en dessous. */}
         {arrete && (
           <div className="flex flex-none items-center gap-2.5 border-b border-rk-line bg-rk-warn-bg px-[18px] py-2.5">
-            <span className="size-1.5 flex-none rounded-full bg-rk-mute" />
+            <span className="size-1.5 flex-none bg-rk-mute" />
             <span className="text-[12px] text-rk-dim">
               Agent arrêté - pas de session, dimensions non mesurées. Le déclaré reste lisible.
             </span>

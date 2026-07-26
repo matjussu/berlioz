@@ -39,7 +39,7 @@ export function Composer({
 
   return (
     <div className="flex-none bg-rk-bg px-12 pt-3.5 pb-5">
-      <div className="relative mx-auto max-w-[760px]">
+      <div className="relative mx-auto max-w-[76ch]">
       {paletteOuverte && (
         <CommandPalette
           commandes={commandes}
@@ -54,12 +54,17 @@ export function Composer({
           onFermer={() => setValue("")}
         />
       )}
+      {/* La saisie est un CHAMP CREUSE : filet 1 px, fond de Feuille, aucun
+          rayon. Desactivee, elle ne s'efface pas par une opacite globale (en
+          mode clair, un texte a 50 % devient illisible sans avoir l'air
+          desactive) : le filet et le texte prennent des tons attenues francs,
+          et le placeholder dit pourquoi. */}
       <div
         className={[
-          "flex items-end gap-3 rounded-xl border px-[18px] py-3 transition-all duration-200",
+          "flex items-end gap-3 border px-[18px] py-3 transition-colors duration-150",
           disabled
-            ? "border-rk-chip bg-rk-field opacity-50"
-            : "border-rk-line-soft bg-rk-raised focus-within:border-[#333]",
+            ? "border-rk-line bg-transparent"
+            : "border-rk-line bg-rk-field focus-within:border-rk-rule",
         ].join(" ")}
       >
         <textarea
@@ -79,19 +84,17 @@ export function Composer({
               submit();
             }
           }}
-          className="max-h-40 flex-1 resize-none self-center bg-transparent text-[14px] leading-relaxed text-rk-text placeholder:text-rk-ghost focus:outline-none disabled:cursor-not-allowed"
+          className="max-h-40 flex-1 resize-none self-center bg-transparent text-[13.5px] leading-[1.7] text-rk-text placeholder:text-rk-mute focus:outline-none disabled:cursor-not-allowed disabled:text-rk-mute"
         />
+        {/* Envoyer : geste primaire, donc encre pleine, carree. Elle passe au
+            vermillon au survol - l'inversion suffit a marquer l'imminence du
+            geste, sans ombre ni deplacement. */}
         <button
           type="button"
           onClick={submit}
           disabled={!canSend}
           aria-label="Envoyer"
-          className={[
-            "flex size-[30px] flex-none items-center justify-center rounded-full text-[15px] font-bold transition-all duration-200",
-            canSend
-              ? "bg-rk-accent text-rk-accent-fg hover:bg-rk-accent-hi active:scale-95"
-              : "bg-[#2a2a2a] text-rk-ghost",
-          ].join(" ")}
+          className="rk-btn flex size-[30px] flex-none items-center justify-center p-0 text-[14px] font-bold"
         >
           ↑
         </button>

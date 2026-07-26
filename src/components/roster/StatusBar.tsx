@@ -1,17 +1,33 @@
 // Bandeau d'etat bas. REGLE : afficher, ne pas decider. Chaque metrique vient
-// d'une mesure (observabilite du moteur) ou s'affiche comme indisponible ("—").
-// Aucune valeur n'est inventee, aucune n'infule sur le comportement d'un agent.
+// d'une mesure (observabilite du moteur) ou se rend comme NON MESUREE. Aucune
+// valeur n'est inventee, aucune n'influe sur le comportement d'un agent.
+//
+// Langage Berlioz : intitules en libelles majuscules, chiffres tabulaires, et
+// surtout le tiret "—" remplace par le rendu systeme du non-mesure (NonMesure).
+// Le tiret disait "il n'y a rien" ; ce n'est pas ce qu'on sait. On sait qu'on
+// n'a pas mesure, et c'est une autre affirmation.
 
 import type { ReactNode } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { contextRatio, formatContext, formatTokens } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { NonMesure } from "./NonMesure";
 
-function Cell({ label, children, className = "" }: { label: string; children: ReactNode; className?: string }) {
+function Cell({
+  label,
+  children,
+  className = "",
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className={`flex items-center gap-2 border-r border-rk-line px-[18px] first:pr-[18px] first:pl-0 ${className}`}>
-      <span className="text-rk-faint">{label}</span>
+    <div
+      className={`flex items-center gap-2 border-r border-rk-line px-[18px] first:pr-[18px] first:pl-0 ${className}`}
+    >
+      <span className="rk-libelle-fin">{label}</span>
       {children}
     </div>
   );
@@ -36,73 +52,75 @@ export function StatusBar({
   const model = observed?.model ?? null;
 
   return (
-    <div className="flex h-10 flex-none items-center border-t border-rk-line bg-rk-footer px-7 text-[12px] text-rk-mid">
+    <div className="flex h-10 flex-none items-center border-t border-rk-rule bg-rk-footer px-7 text-[12px] text-rk-mid">
       {/* Contexte : mesure (context.window vient du SDK). Sur agent arrete, la
           derniere valeur connue est CONSERVEE et libellee comme telle. */}
       <Cell label="Contexte">
         {stopped ? (
-          <span className="text-rk-faint">
+          <span className="text-rk-dim">
             conservé{ctx?.last_turn_tokens != null ? ` · ${formatTokens(ctx.last_turn_tokens)}` : ""}
           </span>
         ) : ctx?.window ? (
           <>
-            <span className="inline-block h-1 w-[72px] overflow-hidden rounded-full bg-[#242424]">
+            {/* Jauge de remplissage du contexte : un rail plein, sans rayon.
+                Elle est en encre et non en vermillon - c'est une valeur
+                passive, on n'agit pas dessus. */}
+            <span className="inline-block h-[5px] w-[72px] overflow-hidden bg-rk-line">
               <span
-                className="block h-full bg-rk-mute transition-[width] duration-500"
+                className="block h-full bg-rk-rule transition-[width] duration-500"
                 style={{ width: `${Math.max(2, (ratio ?? 0) * 100)}%` }}
               />
             </span>
-            <span className="tabular-nums text-rk-strong">
+            <span className="text-rk-strong tabular-nums">
               {formatContext(ctx.last_turn_tokens, ctx.window)}
             </span>
             {/* Le tour est reellement suspendu sur le gate d'approbation. */}
-            {pending && <span className="text-rk-ghost">en pause</span>}
+            {pending && <span className="text-rk-dim">en pause</span>}
           </>
         ) : (
-          <span className="text-rk-ghost">en attente</span>
+          <NonMesure quoi="Contexte" />
         )}
       </Cell>
 
       <Cell label="Outil">
         {pending ? (
-          <>
-            <span className="size-1.5 rounded-full bg-rk-accent" />
-            <span className="font-mono text-[11.5px] text-rk-accent">
-              {pending.tool} · en attente
-            </span>
-          </>
+          <span className="text-[11.5px] text-rk-accent">{pending.tool} · en attente</span>
+        ) : tool ? (
+          <span className="text-rk-strong">{tool}</span>
         ) : (
-          <span className={tool ? "text-rk-strong" : "text-rk-ghost"}>{tool ?? "—"}</span>
+          <NonMesure quoi="Outil en cours" />
         )}
       </Cell>
 
       <Cell label="Sous-agents">
-        <span className={subagents ? "text-rk-strong" : "text-rk-ghost"}>{subagents || "—"}</span>
+        {/* Zero sous-agent EST une mesure : elle s'ecrit 0, pas "non mesure".
+            La nuance est tout l'objet du systeme. */}
+        {observed ? (
+          <span className={subagents ? "text-rk-strong" : "text-rk-dim"}>{subagents}</span>
+        ) : (
+          <NonMesure quoi="Sous-agents" />
+        )}
       </Cell>
 
       <Cell label="Telegram">
         {channel ? (
           channel.down ? (
-            <>
-              <span className="text-rk-accent">
-                {channel.connector.replace(/^tg:/, "@")} · déconnecté
-              </span>
-              <span className="rk-pulse inline-block size-[5px] rounded-full bg-rk-accent" />
-            </>
+            <span className="text-rk-accent">
+              {channel.connector.replace(/^tg:/, "@")} · déconnecté
+            </span>
           ) : (
-            <>
-              <span className="text-rk-strong">{channel.connector.replace(/^tg:/, "@")}</span>
-              <span className="inline-block size-[5px] rounded-full bg-[#58a86f]" />
-            </>
+            <span className="text-rk-strong">{channel.connector.replace(/^tg:/, "@")}</span>
           )
+        ) : stopped ? (
+          <span className="text-rk-dim">en veille</span>
         ) : (
-          <span className="text-rk-ghost">{stopped ? "en veille" : "—"}</span>
+          <NonMesure quoi="Canal" />
         )}
       </Cell>
 
       <div className="ml-auto flex items-center gap-2">
-        <span className="text-rk-faint">Modèle</span>
-        <span className={model ? "text-rk-strong" : "text-rk-ghost"}>{model ?? "—"}</span>
+        <span className="rk-libelle-fin">Modèle</span>
+        {model ? <span className="text-rk-strong">{model}</span> : <NonMesure quoi="Modèle" />}
       </div>
     </div>
   );

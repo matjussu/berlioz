@@ -48,13 +48,13 @@ export function ProjectSetup({
   };
 
   const champ =
-    "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[13px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+    "rk-champ";
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex w-[520px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex w-[520px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
-          <span className="text-[15px] font-semibold text-rk-bright">Nouveau projet</span>
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Nouveau projet</span>
           <button
             type="button"
             aria-label="Fermer"
@@ -65,9 +65,9 @@ export function ProjectSetup({
           </button>
         </div>
         <div className="flex flex-col gap-3 px-6 py-5">
-          <p className="text-[12.5px] leading-relaxed text-rk-dim">
+          <p className="rk-prose">
             Pour adopter un projet existant, liez son dépôt : l’activité git apparaît
-            immédiatement. L’historique d’avant Roster s’importe ensuite depuis le tableau de
+            immédiatement. L’historique d’avant Berlioz s’importe ensuite depuis le tableau de
             bord, étiqueté comme importé.
           </p>
           <div className="flex gap-2">
@@ -87,7 +87,7 @@ export function ProjectSetup({
             />
           </div>
           <textarea
-            className={`${champ} min-h-[64px] font-mono text-[12px]`}
+            className={`${champ} min-h-[64px] text-[12px]`}
             value={depots}
             placeholder={"chemins des dépôts liés, un par ligne (vide : aucun)"}
             aria-label="Dépôts liés"
@@ -95,7 +95,7 @@ export function ProjectSetup({
           />
           <button
             type="button"
-            className="self-start rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+            className="self-start rk-btn"
             disabled={!slug.trim() || occupe}
             onClick={creer}
           >

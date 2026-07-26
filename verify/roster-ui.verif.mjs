@@ -50,12 +50,12 @@ const s = await launchPage({ device: "desktop" });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.body.innerText.includes("Roster")
+    document.querySelector('[data-surface="colonne"]') !== null
   );
   check(true, "app chargee (titre Roster)");
 
   // La sidebar liste l'equipe REELLE (agent.list), au moins l'agent Main.
-  await s.page.waitForFunction(() => document.body.innerText.includes("Main"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,
   });
   check(true, "equipe listee depuis agent.list (Main present)");

@@ -20,16 +20,16 @@ export function FirstLaunch({
   const [vue, setVue] = useState<"hub" | "creer" | "importer">("hub");
 
   return (
-    <main className="flex min-w-0 flex-1 items-center justify-center px-12">
+    <main data-surface="premier-lancement" className="flex min-w-0 flex-1 items-center justify-center px-12">
       {vue === "hub" ? (
-        <div className="rk-fade flex max-w-[420px] flex-col items-center text-center">
-          <span className="mb-7 flex size-11 items-center justify-center rounded-[11px] border border-rk-line-soft">
-            <span className="size-2 rounded-full bg-rk-accent" />
-          </span>
-          <div className="mb-3 text-[22px] font-semibold tracking-[-0.01em] text-rk-bright">
+        <div className="rk-fade flex max-w-[70ch] flex-col items-start">
+          {/* Alignement a GAUCHE, pas centre : une prose centree se relit mal,
+              et en monospace le decalage des lignes devient franchement
+              desagreable. Le vide autour suffit a poser l'ecran. */}
+          <div className="mb-4 text-[13px] font-bold tracking-[0.18em] text-rk-bright uppercase">
             Créez votre premier agent
           </div>
-          <div className="mb-8 text-[14px] leading-[1.6] text-balance text-rk-dim">
+          <div className="rk-prose mb-7">
             Un agent vit dans son propre dossier, avec sa personnalité, sa mémoire et ses outils.
             Il peut être{" "}
             {/* La promesse porte enfin son chemin : l'assistant canal. Sans ce
@@ -38,7 +38,7 @@ export function FirstLaunch({
             <button
               type="button"
               onClick={onCanalWizard}
-              className="text-rk-mid underline underline-offset-2 transition-colors hover:text-rk-bright"
+              className="text-rk-text underline underline-offset-2 transition-colors hover:text-rk-accent"
             >
               joint depuis Telegram
             </button>
@@ -47,14 +47,14 @@ export function FirstLaunch({
           <button
             type="button"
             onClick={() => setVue("creer")}
-            className="rounded-[9px] bg-rk-accent px-[22px] py-2.5 text-[14px] font-semibold text-rk-accent-fg transition-all duration-150 hover:bg-rk-accent-hi active:scale-[0.98]"
+            className="rk-btn"
           >
             Nouvel agent
           </button>
           <button
             type="button"
             onClick={() => setVue("importer")}
-            className="mt-4 text-[12.5px] text-rk-ghost underline-offset-4 transition-colors hover:text-rk-dim hover:underline"
+            className="mt-4 text-[11px] tracking-[0.12em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
           >
             ou importer un dossier d'agent existant
           </button>

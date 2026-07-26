@@ -16,6 +16,8 @@
     "test:wiring": "node sidecar/test-wiring.mjs",
     "test:telegram": "node sidecar/test-telegram.mjs",
     "verify:ui": "node verify/roster-ui.verif.mjs",
+    "verify:berlioz": "node verify/berlioz-surfaces.verif.mjs",
+    "verify:berlioz:avant": "BERLIOZ_JEU=avant node verify/berlioz-surfaces.verif.mjs",
     "test:approval": "node sidecar/test-approval.mjs",
     "test:relay": "node sidecar/test-relay.mjs",
     "test:import": "node sidecar/test-import.mjs",

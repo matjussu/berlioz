@@ -1,107 +1,265 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
-/* ------------------------------------------------------------------ *
- * Palette Roster - valeurs exactes du design (canvas claude.ai/design)
- * "Fenetre Agent". Ces tokens sont la source unique : les composants de
- * la coquille s'y referent, jamais a des hex en dur.
- * ------------------------------------------------------------------ */
+/* ==================================================================== *
+ * BERLIOZ - systeme visuel.
+ *
+ * Quatre valeurs, et rien d'autre :
+ *   Encre     #131316
+ *   Papier    #e4e3df
+ *   Feuille   #f3f2ef
+ *   Vermillon #f24405
+ *
+ * Les tons intermediaires (filets, texte attenue, surfaces creusees) ne
+ * sont pas inventes : ils sont MESURES sur les planches de reference,
+ * ~/projets/UI-roster/Regie.dc.html et Regie Prototype.dc.html, releve du
+ * 2026-07-26. Chaque valeur porte ci-dessous d'ou elle vient. Ce qui n'a pas
+ * pu etre mesure est DERIVE par color-mix des valeurs mesurees, et signale
+ * comme tel : aucune teinte nouvelle n'entre dans le systeme.
+ *
+ * Le mode CLAIR est le mode par defaut. Le mode sombre est une preference :
+ * il inverse Encre et Papier, il n'introduit aucune couleur nouvelle.
+ * ==================================================================== */
+
 @theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
-    --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+    /* UNE SEULE FAMILLE TYPOGRAPHIQUE, parti pris d'identite assume
+       (arbitrage Matteo du 25/07 au soir, cf. ANALYSE section 9). Aucune
+       police n'est chargee : la pile systeme suffit, et rien ne part sur le
+       reseau. La hierarchie se fait par la taille, la graisse, l'interlettrage
+       et la casse - jamais par un changement de famille.
+       Contrepartie obligatoire sur la prose longue : voir .rk-prose. */
+    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --font-sans: var(--font-mono);
+    --font-heading: var(--font-mono);
 
-    /* Mappings shadcn -> utilitaires (border-border, bg-background, bg-muted,
-       text-muted-foreground...). Requis par les primitives reutilisees. */
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-card-foreground: var(--card-foreground);
-    --color-popover: var(--popover);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-muted: var(--muted);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-destructive: var(--destructive);
-    --color-border: var(--border);
-    --color-input: var(--input);
-    --color-ring: var(--ring);
-    --color-sidebar: var(--sidebar);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar-border: var(--sidebar-border);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
+    /* Mappings shadcn -> utilitaires. Ils passent par les memes variables
+       que le reste : une primitive reutilisee ne peut pas deriver du systeme. */
+    --color-background: var(--rk-bg);
+    --color-foreground: var(--rk-text);
+    --color-card: var(--rk-panel);
+    --color-card-foreground: var(--rk-bright);
+    --color-popover: var(--rk-panel);
+    --color-popover-foreground: var(--rk-bright);
+    --color-primary: var(--rk-act);
+    --color-primary-foreground: var(--rk-act-fg);
+    --color-secondary: var(--rk-chip);
+    --color-secondary-foreground: var(--rk-strong);
+    --color-muted: var(--rk-chip);
+    --color-muted-foreground: var(--rk-dim);
+    --color-accent: var(--rk-chip);
+    --color-accent-foreground: var(--rk-bright);
+    --color-destructive: var(--rk-danger);
+    --color-border: var(--rk-line);
+    --color-input: var(--rk-line);
+    --color-ring: var(--rk-accent);
+    --color-sidebar: var(--rk-sidebar);
+    --color-sidebar-foreground: var(--rk-text);
+    --color-sidebar-border: var(--rk-line);
 
-    /* Surfaces */
-    --color-rk-canvas: #060606;
-    --color-rk-bg: #101010;
-    --color-rk-sidebar: #0b0b0b;
-    --color-rk-header: #141414;
-    --color-rk-footer: #0d0d0d;
-    --color-rk-panel: #151515;
-    --color-rk-raised: #191919;
-    --color-rk-field: #141414;
-    --color-rk-sel: #181818;
-    --color-rk-chip: #1f1f1f;
+    /* RAYON ZERO PARTOUT. Les quatre echelons existent encore parce que les
+       primitives shadcn les nomment ; ils valent tous zero. */
+    --radius-sm: 0px;
+    --radius-md: 0px;
+    --radius-lg: 0px;
+    --radius-xl: 0px;
 
-    /* Lignes */
-    --color-rk-line: #1e1e1e;
-    --color-rk-line-soft: #262626;
-    --color-rk-line-faint: #1c1c1c;
-    --color-rk-line-ghost: #171717;
+    /* Surfaces. Deux seulement dans le systeme : l'ecran et le panneau. Les
+       autres noms sont conserves parce que les composants s'y referent, mais
+       ils retombent sur ces deux valeurs. C'est le FILET qui separe deux
+       surfaces, pas un ecart de clarte. */
+    --color-rk-canvas: var(--rk-canvas);
+    --color-rk-bg: var(--rk-bg);
+    --color-rk-sidebar: var(--rk-sidebar);
+    --color-rk-header: var(--rk-header);
+    --color-rk-footer: var(--rk-footer);
+    --color-rk-panel: var(--rk-panel);
+    --color-rk-raised: var(--rk-raised);
+    --color-rk-field: var(--rk-field);
+    --color-rk-sel: var(--rk-sel);
+    --color-rk-chip: var(--rk-chip);
+    --color-rk-user: var(--rk-user);
 
-    /* Texte */
-    --color-rk-text: #d6d4d0;
-    --color-rk-bright: #f0efec;
-    --color-rk-strong: #e8e6e3;
-    --color-rk-mid: #b9b7b4;
-    --color-rk-dim: #9a9a9a;
-    --color-rk-faint: #6a6a6a;
-    --color-rk-ghost: #5a5a5a;
-    --color-rk-mute: #4d4d4d;
+    /* Filets. `rule` est le filet FORT : il ne separe pas deux blocs, il
+       separe deux zones de sens (sous la barre haute, au-dessus du registre
+       des agents sur les planches). */
+    --color-rk-line: var(--rk-line);
+    --color-rk-line-soft: var(--rk-line-soft);
+    --color-rk-line-faint: var(--rk-line-faint);
+    --color-rk-line-ghost: var(--rk-line-ghost);
+    --color-rk-rule: var(--rk-rule);
 
-    /* Accent (amber) + agent (teal par defaut, surcharge par --agent) */
-    --color-rk-accent: #ff9f0a;
-    --color-rk-accent-hi: #ffb54d;
-    --color-rk-accent-fg: #1a1208;
-    --color-rk-agent: #3fbfae;
+    /* Texte : trois tons portants (encre, attenue, efface) et des paliers
+       derives pour les etats desactives. */
+    --color-rk-text: var(--rk-text);
+    --color-rk-bright: var(--rk-bright);
+    --color-rk-strong: var(--rk-strong);
+    --color-rk-mid: var(--rk-mid);
+    --color-rk-dim: var(--rk-dim);
+    --color-rk-faint: var(--rk-faint);
+    --color-rk-ghost: var(--rk-ghost);
+    --color-rk-mute: var(--rk-mute);
 
-    /* Bulles */
-    --color-rk-user: #1d1d1d;
+    /* VERMILLON : ce sur quoi l'utilisateur peut ou doit agir, et rien
+       d'autre. Le critere se teste en une question devant chaque element :
+       est-ce que je peux faire quelque chose avec. Une valeur passive
+       (agent silencieux, en pause, jetons consommes, duree) n'y a pas droit,
+       meme quand elle est importante. */
+    --color-rk-accent: var(--rk-accent);
+    --color-rk-accent-hi: var(--rk-accent-hi);
+    --color-rk-accent-fg: var(--rk-accent-fg);
 
-    /* Statut degrade (danger doux) */
-    --color-rk-warn-bg: #151310;
-    --color-rk-warn-line: #2e2412;
+    /* Le geste primaire est en ENCRE PLEINE, pas en vermillon. C'est ce que
+       font les planches (Regie Prototype : `background:#131316; color:#e4e3df`
+       sur le bouton d'acceptation) et c'est ce qui garde au vermillon son
+       pouvoir de designation : sur un ecran a six boutons, un vermillon
+       partout ne designe plus rien. Le vermillon dit "ceci t'attend", l'encre
+       pleine dit "voici le geste". */
+    /* VOILE des panneaux superposes. Il est toujours a base d'ENCRE, dans les
+       deux modes : en mode clair, un voile de Feuille sur du Feuille ne
+       detache rien - constate sur la premiere passe, les panneaux flottaient
+       sur un fond entierement lisible et l'ecran entier semblait delave. Un
+       ecran d'encre est la seule facon de reculer le fond sans introduire de
+       couleur ni d'ombre. */
+    --color-rk-voile: var(--rk-voile);
+    --color-rk-act: var(--rk-act);
+    --color-rk-act-fg: var(--rk-act-fg);
+    --color-rk-agent: var(--rk-agent);
 
-    /* Verdicts du pont Conformite (declare-vs-reel). QUATRE etats DISTINCTS -
-       l'honnetete est le socle : le gris "non mesure" ne doit JAMAIS pouvoir
-       passer pour le vert "match", le rouge "divergence" reste franc (non
-       adouci). Formes + libelles portent aussi la distinction (a11y). */
-    --color-rk-ok: #3fb27f;        /* match - vert sobre desature */
-    --color-rk-ok-bg: #12211a;
-    --color-rk-danger: #e5484d;    /* divergence - rouge franc (= destructive) */
-    --color-rk-danger-bg: #211314;
-    --color-rk-nm: #6a6a6a;        /* non mesure - gris franc (= rk-faint), creux */
-    --color-rk-neutral: #7c8bb0;   /* defaut - bleu-gris sobre */
-    --color-rk-neutral-bg: #15171d;
+    /* Etat degrade doux. */
+    --color-rk-warn-bg: var(--rk-warn-bg);
+    --color-rk-warn-line: var(--rk-warn-line);
+
+    /* Verdicts du pont Conformite. QUATRE etats qui doivent rester DISTINCTS,
+       en clair comme en sombre : l'honnetete est le socle. Le gris "non
+       mesure" ne doit JAMAIS pouvoir passer pour le vert "match", et la
+       divergence reste franche, non adoucie. Le vert est celui des lignes
+       ajoutees des planches (#1c6b4a en clair, #5fbf8f en sombre) : aucune
+       teinte nouvelle. La divergence prend le vermillon parce qu'elle appelle
+       une action - c'est exactement le critere. Formes et libelles portent
+       aussi la distinction (a11y) : la couleur n'est jamais seule. */
+    --color-rk-ok: var(--rk-ok);
+    --color-rk-ok-bg: var(--rk-ok-bg);
+    --color-rk-danger: var(--rk-danger);
+    --color-rk-danger-bg: var(--rk-danger-bg);
+    --color-rk-nm: var(--rk-nm);
+    --color-rk-neutral: var(--rk-neutral);
+    --color-rk-neutral-bg: var(--rk-neutral-bg);
 }
 
-/* ------------------------------------------------------------------ *
- * Animations. Reprises du design (pulse/blink/spin) + entrees "fini
- * Apple" : montee douce des messages, fondu des vues, glissement du
- * panneau. Toutes en transform/opacity (composited, 60fps).
- * ------------------------------------------------------------------ */
+/* -------------------------------------------------------------------- *
+ * MODE CLAIR - le defaut.
+ * -------------------------------------------------------------------- */
+:root {
+    --radius: 0px;
+
+    --rk-canvas: #f3f2ef;   /* Feuille - fond d'ecran (charte) */
+    --rk-bg: #f3f2ef;
+    --rk-sidebar: #e4e3df;  /* Papier - panneaux et surfaces surelevees */
+    --rk-header: #e4e3df;
+    --rk-footer: #e4e3df;
+    --rk-panel: #e4e3df;
+    --rk-raised: #e4e3df;
+    --rk-field: #f3f2ef;    /* un champ est CREUSE : il retombe sur la Feuille */
+    --rk-sel: #e6e5e1;      /* mesure : puce du prototype */
+    --rk-chip: #e6e5e1;     /* mesure : puce du prototype */
+    --rk-user: #e6e5e1;
+
+    --rk-line: #c3c1bb;     /* mesure : 163 occurrences sur les planches */
+    --rk-line-soft: #c3c1bb;
+    --rk-line-faint: #c3c1bb;
+    --rk-line-ghost: #c3c1bb;
+    --rk-rule: #131316;     /* mesure : filet fort sous la barre haute */
+
+    --rk-text: #131316;     /* Encre */
+    --rk-bright: #131316;
+    --rk-strong: #131316;
+    --rk-mid: color-mix(in oklab, #131316 62%, #75736e);   /* derive */
+    --rk-dim: #75736e;      /* mesure : 187 occurrences */
+    --rk-faint: #75736e;
+    --rk-ghost: color-mix(in oklab, #75736e 66%, #f3f2ef); /* derive */
+    --rk-mute: color-mix(in oklab, #75736e 44%, #f3f2ef);  /* derive */
+
+    --rk-accent: #f24405;   /* Vermillon */
+    --rk-accent-hi: #f24405;
+    --rk-accent-fg: #f3f2ef;
+    --rk-voile: rgb(19 19 22 / .42);
+    --rk-act: #131316;
+    --rk-act-fg: #e4e3df;
+    --rk-agent: #131316;
+
+    --rk-warn-bg: #e6e5e1;
+    --rk-warn-line: #f24405;
+
+    --rk-ok: #1c6b4a;       /* mesure : lignes ajoutees du prototype */
+    --rk-ok-bg: #e6e5e1;
+    --rk-danger: #f24405;
+    --rk-danger-bg: #e6e5e1;
+    --rk-nm: #75736e;
+    --rk-neutral: color-mix(in oklab, #131316 62%, #75736e);
+    --rk-neutral-bg: #e6e5e1;
+}
+
+/* -------------------------------------------------------------------- *
+ * MODE SOMBRE - une preference, pas un second systeme.
+ * Encre et Papier s'inversent. Aucune couleur nouvelle : le vermillon ne
+ * bouge pas, le vert passe a sa valeur sombre mesuree sur les planches.
+ * -------------------------------------------------------------------- */
+.dark {
+    --rk-canvas: #131316;
+    --rk-bg: #131316;
+    --rk-sidebar: #1b1b1e;  /* mesure : panneaux des planches sombres */
+    --rk-header: #1b1b1e;
+    --rk-footer: #1b1b1e;
+    --rk-panel: #1b1b1e;
+    --rk-raised: #1b1b1e;
+    --rk-field: #131316;
+    --rk-sel: #26262a;      /* mesure : puce des planches sombres */
+    --rk-chip: #26262a;
+    --rk-user: #26262a;
+
+    --rk-line: #3a3a3e;     /* mesure : 133 occurrences */
+    --rk-line-soft: #3a3a3e;
+    --rk-line-faint: #3a3a3e;
+    --rk-line-ghost: #3a3a3e;
+    --rk-rule: #e4e3df;
+
+    --rk-text: #e4e3df;     /* Papier */
+    --rk-bright: #e4e3df;
+    --rk-strong: #e4e3df;
+    --rk-mid: color-mix(in oklab, #e4e3df 62%, #8a8781);   /* derive */
+    --rk-dim: #8a8781;      /* mesure : 151 occurrences */
+    --rk-faint: #8a8781;
+    --rk-ghost: #4a4945;    /* mesure : mentions basses des planches */
+    --rk-mute: color-mix(in oklab, #4a4945 72%, #131316);  /* derive */
+
+    --rk-accent: #f24405;
+    --rk-accent-hi: #f24405;
+    --rk-accent-fg: #f3f2ef;
+    --rk-voile: rgb(19 19 22 / .72);
+    --rk-act: #e4e3df;
+    --rk-act-fg: #131316;
+    --rk-agent: #e4e3df;
+
+    --rk-warn-bg: #26262a;
+    --rk-warn-line: #f24405;
+
+    --rk-ok: #5fbf8f;       /* mesure : planches sombres */
+    --rk-ok-bg: #26262a;
+    --rk-danger: #f24405;
+    --rk-danger-bg: #26262a;
+    --rk-nm: #8a8781;
+    --rk-neutral: color-mix(in oklab, #e4e3df 62%, #8a8781);
+    --rk-neutral-bg: #26262a;
+}
+
+/* -------------------------------------------------------------------- *
+ * Animations. Aucune n'introduit de relief : uniquement opacite et
+ * translation, jamais d'echelle sur une surface a angle vif (une carte qui
+ * grandit trahit le rayon zero). `rk-scale-in` devient une montee.
+ * -------------------------------------------------------------------- */
 @keyframes rk-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .3 } }
 @keyframes rk-blink { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
 @keyframes rk-spin { to { transform: rotate(360deg) } }
@@ -114,8 +272,8 @@
     to { opacity: 1 }
 }
 @keyframes rk-scale-in {
-    from { opacity: 0; transform: scale(.97) }
-    to { opacity: 1; transform: scale(1) }
+    from { opacity: 0; transform: translateY(4px) }
+    to { opacity: 1; transform: translateY(0) }
 }
 
 @utility rk-pulse { animation: rk-pulse 1.4s ease-in-out infinite; }
@@ -125,39 +283,6 @@
 @utility rk-rise { animation: rk-rise .34s cubic-bezier(.22,.61,.36,1) both; }
 @utility rk-fade { animation: rk-fade .3s ease both; }
 @utility rk-scale-in { animation: rk-scale-in .22s cubic-bezier(.22,.61,.36,1) both; }
-
-/* ------------------------------------------------------------------ *
- * shadcn : on remappe le theme dark sur la palette Roster pour que les
- * primitives reutilisees (Textarea, ScrollArea) se fondent dans la
- * coquille sans hex en dur.
- * ------------------------------------------------------------------ */
-:root {
-    --radius: 0.75rem;
-}
-
-.dark {
-    --background: #101010;
-    --foreground: #d6d4d0;
-    --card: #151515;
-    --card-foreground: #f0efec;
-    --popover: #151515;
-    --popover-foreground: #f0efec;
-    --primary: #ff9f0a;
-    --primary-foreground: #1a1208;
-    --secondary: #1f1f1f;
-    --secondary-foreground: #e8e6e3;
-    --muted: #191919;
-    --muted-foreground: #9a9a9a;
-    --accent: #1f1f1f;
-    --accent-foreground: #f0efec;
-    --destructive: #e5484d;
-    --border: #262626;
-    --input: #262626;
-    --ring: #ff9f0a;
-    --sidebar: #0b0b0b;
-    --sidebar-foreground: #d6d4d0;
-    --sidebar-border: #1c1c1c;
-}
 
 @layer base {
   * {
@@ -169,13 +294,193 @@
   body {
     @apply bg-rk-bg text-rk-text font-sans antialiased;
     margin: 0;
+    /* Chiffres toujours tabulaires : une valeur qui change ne doit pas faire
+       danser la colonne qui la porte. */
+    font-variant-numeric: tabular-nums;
   }
-  /* Molette discrete facon macOS, coherente avec le design sombre. */
+  /* Aucun angle arrondi nulle part. La regle est posee ICI, une fois, plutot
+     que traquee classe par classe : une primitive shadcn ajoutee demain
+     retombera dessus toute seule. Les seules exceptions sont explicites et
+     portent `rk-rond` (le pouls d'activite, qui est un point, pas une
+     surface). */
+  *:not(.rk-rond):not(.rk-rond *) {
+    border-radius: 0 !important;
+  }
+  /* Aucune ombre, aucun relief : ils n'existent pas dans ce systeme. Meme
+     raisonnement que ci-dessus - la regle vaut mieux que la chasse. */
+  * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+  /* CONSEQUENCE A TRAITER, PAS A SUBIR : les primitives shadcn dessinent leur
+     anneau de focus en `box-shadow` (utilitaires `ring-*`). La regle ci-dessus
+     l'efface donc, et un focus clavier invisible serait une regression
+     d'accessibilite, pas un choix de style. Le focus est redonne ici en
+     `outline`, qui n'est pas une ombre - et en vermillon, parce qu'un element
+     qui a le focus est precisement celui sur lequel on est en train d'agir. */
+  :focus-visible {
+    outline: 2px solid var(--rk-accent);
+    outline-offset: 1px;
+  }
+  /* Molette : un rail, pas une pilule. */
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb {
-    background: #2a2a2a; border-radius: 8px;
+    background: var(--rk-line);
     border: 3px solid transparent; background-clip: padding-box;
   }
-  ::-webkit-scrollbar-thumb:hover { background: #363636; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--rk-dim); background-clip: padding-box; }
   ::-webkit-scrollbar-track { background: transparent; }
+  ::selection { background: var(--rk-accent); color: var(--rk-accent-fg); }
+}
+
+/* ==================================================================== *
+ * ELEMENTS DU SYSTEME.
+ *
+ * Ils existent pour que les regles de la charte soient portees UNE FOIS et
+ * pas re-decidees ecran par ecran. En particulier .rk-nm : "non mesure" est
+ * un element du systeme, pas un cas particulier de chaque surface.
+ * ==================================================================== */
+@layer components {
+
+  /* Libelle d'interface : majuscules, interlettrage large, petit corps.
+     C'est la seule facon de faire une hierarchie sans changer de famille. */
+  .rk-libelle {
+    font-size: 10px;
+    line-height: 1.4;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-libelle-fin { font-size: 9px; letter-spacing: .14em; }
+  .rk-libelle-fort {
+    font-size: 11px;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--rk-bright);
+  }
+
+  /* PROSE LONGUE : contrepartie NON OPTIONNELLE du tout-monospace.
+     La mono fatigue sur la prose. Partout ou un humain LIT (fil de
+     conversation, message d'erreur verbatim du moteur, texte explicatif),
+     on compense : corps 13,5 px au lieu de 12, interligne 1,7, et surtout
+     largeur de colonne bloquee vers 70 caracteres. Un paragraphe ne court
+     JAMAIS sur toute la largeur de la fenetre. */
+  .rk-prose {
+    font-size: 13.5px;
+    line-height: 1.7;
+    max-width: 70ch;
+    color: var(--rk-dim);
+  }
+  .rk-prose-fort { color: var(--rk-text); }
+
+  /* Gestes. Trois rangs, et un seul plein : le rang plein designe LE geste.
+     Rayon zero, filet 1 px, aucun relief - l'etat de survol se joue par
+     l'inversion encre/papier, jamais par une ombre ou un deplacement. */
+  .rk-btn, .rk-btn-2, .rk-btn-3 {
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    padding: 9px 15px;
+    border: 1px solid;
+    cursor: pointer;
+    /* Un libelle de geste ne se coupe pas en deux lignes : en capitales
+       interlettrees il est large, et un bouton casse se lit comme deux. */
+    white-space: nowrap;
+    transition: background-color .12s linear, color .12s linear, border-color .12s linear;
+  }
+  .rk-btn {
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+    color: var(--rk-act-fg);
+  }
+  .rk-btn:hover:not(:disabled) {
+    background: var(--rk-accent);
+    border-color: var(--rk-accent);
+    color: var(--rk-accent-fg);
+  }
+  .rk-btn-2 {
+    background: transparent;
+    border-color: var(--rk-rule);
+    color: var(--rk-text);
+  }
+  .rk-btn-2:hover:not(:disabled) { background: var(--rk-sel); }
+  .rk-btn-3 {
+    background: transparent;
+    border-color: var(--rk-line);
+    color: var(--rk-dim);
+  }
+  .rk-btn-3:hover:not(:disabled) { color: var(--rk-text); border-color: var(--rk-rule); }
+  .rk-btn:disabled, .rk-btn-2:disabled, .rk-btn-3:disabled {
+    color: var(--rk-mute);
+    border-color: var(--rk-line);
+    background: transparent;
+    cursor: not-allowed;
+  }
+  .rk-btn-mini { padding: 5px 9px; font-size: 10px; letter-spacing: .12em; }
+
+  /* Champs de saisie : creuses, filet 1 px, aucun anneau de focus flou -
+     le focus se dit par le filet qui passe en vermillon, parce qu'un champ
+     actif EST une chose sur laquelle on agit. */
+  .rk-champ {
+    background: var(--rk-field);
+    border: 1px solid var(--rk-line);
+    color: var(--rk-text);
+    font: inherit;
+    font-size: 12.5px;
+    padding: 8px 10px;
+    outline: none;
+  }
+  .rk-champ::placeholder { color: var(--rk-mute); }
+  .rk-champ:focus { border-color: var(--rk-accent); }
+  .rk-champ:disabled { color: var(--rk-mute); background: transparent; }
+
+  /* Puce : un fragment de machine cite dans une phrase (nom de branche,
+     version, chemin). Filet plein, fond de puce, jamais de rayon. */
+  .rk-puce {
+    display: inline-block;
+    background: var(--rk-chip);
+    border: 1px solid var(--rk-rule);
+    padding: 1px 6px;
+    font-size: .82em;
+  }
+  .rk-puce-agir { color: var(--rk-accent); }
+
+  /* ------------------------------------------------------------------ *
+   * NON MESURE - l'element le plus important du systeme.
+   *
+   * Regle de non-mensonge : une valeur qui n'a pas ete mesuree se rend
+   * comme non mesuree, DISTINCTE de zero et DISTINCTE d'un etat sain.
+   * Ici la distinction ne repose pas sur la couleur (un gris peut passer
+   * pour un gris) mais sur une TEXTURE : une hachure fine, qu'aucune
+   * valeur reelle ne porte jamais. On peut donc la reconnaitre en un coup
+   * d'oeil, en clair comme en sombre, et meme sans distinguer les couleurs.
+   * ------------------------------------------------------------------ */
+  .rk-nm {
+    color: var(--rk-nm);
+    font-style: normal;
+  }
+  .rk-nm-creux {
+    display: inline-block;
+    min-width: 2ch;
+    color: var(--rk-nm);
+    background-image: repeating-linear-gradient(
+      -45deg,
+      color-mix(in oklab, var(--rk-nm) 34%, transparent) 0 1px,
+      transparent 1px 4px
+    );
+    border: 1px solid color-mix(in oklab, var(--rk-nm) 42%, transparent);
+    padding: 0 5px;
+  }
+
+  /* Filet fort : separe deux zones de sens, pas deux blocs. */
+  .rk-filet-fort { border-color: var(--rk-rule); }
+
+  /* SEULE forme ronde du systeme : le point de pouls d'activite. Les planches
+     le dessinent ainsi (`border-radius:50%` sur le pouls du prototype) et il
+     n'est pas une surface - c'est un signe. Il est aussi le seul element
+     dispense de la regle de rayon zero, d'ou son nom explicite : on ne peut
+     pas arrondir quelque chose par megarde, il faut le demander. */
+  .rk-rond { border-radius: 9999px; }
 }

@@ -158,17 +158,17 @@ export function RitualsPanel({
   };
 
   const champ =
-    "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[13px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+    "rk-champ";
   const bouton =
-    "rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40";
+    "rk-btn-3";
 
   const canauxDemarrables = (canaux ?? []).filter((c) => !c.unreadable);
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex max-h-full w-[620px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div data-surface="rituels" className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex max-h-full w-[620px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
-          <span className="text-[15px] font-semibold text-rk-bright">Rituels</span>
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Rituels</span>
           <button
             type="button"
             aria-label="Fermer"
@@ -182,8 +182,8 @@ export function RitualsPanel({
         <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
           {/* ---------- creer ---------- */}
           <div className="flex flex-col gap-2.5">
-            <span className="text-[13px] font-semibold text-rk-strong">Nouveau rituel</span>
-            <p className="text-[12.5px] leading-relaxed text-rk-dim">
+            <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Nouveau rituel</span>
+            <p className="rk-prose">
               Un rituel produit un brief ou un digest de projet, à la demande. Le déclenchement
               manuel est le mode nominal.
             </p>
@@ -259,7 +259,7 @@ export function RitualsPanel({
                       Activer l’exécution automatique
                     </label>
                     {!activer && (
-                      <p className="text-[12px] leading-relaxed text-rk-ghost">
+                      <p className="rk-prose">
                         Sans cette case, le rituel est créé INACTIF : l’automatisme se demande,
                         il ne s’obtient pas par omission. Le déclenchement manuel reste possible.
                       </p>
@@ -295,7 +295,7 @@ export function RitualsPanel({
 
                 <button
                   type="button"
-                  className="self-start rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+                  className="self-start rk-btn"
                   disabled={
                     !slug.trim() ||
                     !projet ||
@@ -312,7 +312,7 @@ export function RitualsPanel({
 
           {/* ---------- liste ---------- */}
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold text-rk-strong">Rituels existants</span>
+            <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Rituels existants</span>
             {rituels === null ? (
               <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
             ) : rituels.length === 0 ? (
@@ -323,18 +323,18 @@ export function RitualsPanel({
                 return (
                   <div
                     key={r.slug}
-                    className="flex flex-col gap-2 rounded-lg border border-rk-line-soft px-3 py-2.5"
+                    className="flex flex-col gap-2 border border-rk-line-soft px-3 py-2.5"
                   >
                     <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-semibold text-rk-bright">
+                      <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-bright">
                         {r.libelle}
                       </span>
-                      <span className="font-mono text-[11.5px] text-rk-ghost">{r.slug}</span>
+                      <span className=" text-[11.5px] text-rk-ghost">{r.slug}</span>
                       <span className="text-[11.5px] text-rk-faint">{r.kind}</span>
                       <span className="text-[11.5px] text-rk-faint">projet {r.project}</span>
                       <span className="flex-1" />
                       {du && (
-                        <span className="rounded-[9px] bg-rk-accent px-[7px] py-[1px] text-[11px] font-bold text-rk-accent-fg">
+                        <span className=" bg-rk-accent px-[7px] py-[1px] text-[11px] font-bold text-rk-accent-fg">
                           En retard
                         </span>
                       )}
@@ -404,7 +404,7 @@ export function RitualsPanel({
           {resultat && (
             <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
               <div className="flex items-center gap-2">
-                <span className="text-[13px] font-semibold text-rk-strong">
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                   Résultat : {resultat.slug}
                 </span>
                 <span className="text-[11.5px] text-rk-faint">mode {resultat.mode}</span>
@@ -427,7 +427,7 @@ export function RitualsPanel({
                     : "Diffusion ÉCHOUÉE : le marqueur n'a pas avancé, la période sera reprise au prochain succès."}
                 </p>
               )}
-              <pre className="max-h-[260px] overflow-y-auto rounded-lg border border-rk-line-soft bg-[#141414] px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap text-rk-mid">
+              <pre className="max-h-[260px] overflow-y-auto border border-rk-line-soft bg-rk-field px-3 py-2 text-[12px] leading-relaxed whitespace-pre-wrap text-rk-mid">
                 {resultat.text}
               </pre>
             </div>

@@ -179,10 +179,10 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
   const codeVisible = appairage?.ouvert && appairage.code && reste;
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex w-[520px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div data-surface="vue-mobile" className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex w-[520px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
-          <span className="text-[15px] font-semibold text-rk-bright">Vue mobile</span>
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Vue mobile</span>
           <button
             type="button"
             aria-label="Fermer"
@@ -199,12 +199,12 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
               sans raison visible. */}
           <div>
             <div className="mb-1.5 flex items-baseline justify-between">
-              <span className="text-[13px] font-semibold text-rk-strong">Écoute</span>
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Écoute</span>
               <button
                 type="button"
                 disabled={occupeEcoute || ecoute === null}
                 onClick={basculerEcoute}
-                className="rounded-lg border border-[#333] px-3 py-1 text-[12px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                className=" border border-rk-line px-3 py-1 text-[12px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
               >
                 {occupeEcoute ? "…" : ecoute?.ecoute ? "Arrêter" : "Allumer"}
               </button>
@@ -215,7 +215,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
               <>
                 {/* LIGNE 1 - la verite d'ecoute : ce que le serveur ecoute
                     REELLEMENT, port pris de l'adresse du socket. */}
-                <div className="font-mono text-[12.5px] text-rk-bright">
+                <div className=" text-[12.5px] text-rk-bright">
                   {ecoute.host_effectif ?? ecoute.host}:
                   {ecoute.port_effectif ?? ecoute.port}
                 </div>
@@ -224,18 +224,18 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                 </div>
                 {/* LIGNE 2 - distincte et etiquetee : l'adresse que le
                     telephone doit saisir peut differer de celle-ci, et elle ne
-                    depend PAS de Roster. Sous WSL, le poste n'a aucune
+                    depend PAS de Berlioz. Sous WSL, le poste n'a aucune
                     interface du reseau local : ce qui rend le service
                     joignable est une redirection cote Windows, exterieure a
                     l'application. Les melanger sur une seule ligne
                     presenterait une supposition comme une mesure. */}
                 {(ecoute.host_effectif ?? ecoute.host) !== "127.0.0.1" && (
-                  <div className="mt-2 rounded-[8px] border border-[#232323] bg-[#131313] px-3 py-2">
+                  <div className="mt-2 border border-rk-line bg-rk-field px-3 py-2">
                     <div className="text-[11px] text-rk-ghost">
                       à saisir sur le téléphone - dépend d'une redirection
-                      externe à Roster (WSL)
+                      externe à Berlioz (WSL)
                     </div>
-                    <div className="font-mono text-[12.5px] text-rk-mid">
+                    <div className=" text-[12.5px] text-rk-mid">
                       http://&lt;adresse du poste sur le WiFi&gt;:
                       {ecoute.port_effectif ?? ecoute.port}
                     </div>
@@ -252,7 +252,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
           {/* APPAIRAGE */}
           <div>
             <div className="mb-1.5 flex items-baseline justify-between">
-              <span className="text-[13px] font-semibold text-rk-strong">Appairage</span>
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Appairage</span>
               {appairage?.appareils.length ? (
                 <span className="text-[11.5px] text-rk-ghost">
                   {appairage.appareils.length} appareil
@@ -263,8 +263,8 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
             </div>
 
             {codeVisible ? (
-              <div className="rounded-[10px] border border-[#232323] bg-[#131313] px-4 py-3.5">
-                <div className="font-mono text-[26px] tracking-[0.18em] text-rk-bright">
+              <div className=" border border-rk-line bg-rk-field px-4 py-3.5">
+                <div className=" text-[26px] tracking-[0.18em] text-rk-bright">
                   {appairage!.code}
                 </div>
                 <div className="mt-1 text-[11.5px] text-rk-ghost">
@@ -285,7 +285,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
               type="button"
               disabled={occupe}
               onClick={ouvrir}
-              className="mt-3 rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+              className="mt-3 border border-rk-line px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
             >
               {occupe ? "…" : codeVisible ? "Générer un autre code" : "Afficher un code"}
             </button>
@@ -293,10 +293,10 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
 
           {appairage?.appareils.length ? (
             <div>
-              <div className="mb-1.5 text-[13px] font-semibold text-rk-strong">
+              <div className="mb-1.5 text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                 Appareils autorisés
               </div>
-              <div className="flex flex-col overflow-hidden rounded-[10px] border border-[#232323]">
+              <div className="flex flex-col overflow-hidden border border-rk-line">
                 {appairage.appareils.map((a) => {
                   // LA FRONTIERE LIRE / AGIR, cote bureau. Un appareil appaire
                   // LIT ; il n'AGIT que s'il a un droit en cours. Deux formes :
@@ -333,7 +333,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                           type="button"
                           disabled={occupe}
                           onClick={() => retirer(a.id)}
-                          className="flex-none rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                          className="flex-none border border-rk-line px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
                         >
                           Retirer le droit d'agir
                         </button>
@@ -343,7 +343,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                             type="button"
                             disabled={occupe}
                             onClick={() => accorder(a.id, false)}
-                            className="rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                            className=" border border-rk-line px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
                           >
                             Accorder 12 h
                           </button>
@@ -351,7 +351,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                             type="button"
                             disabled={occupe}
                             onClick={() => accorder(a.id, true)}
-                            className="rounded-md border border-[#333] px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                            className=" border border-rk-line px-2.5 py-1 text-[11.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
                           >
                             Accorder (illimité)
                           </button>

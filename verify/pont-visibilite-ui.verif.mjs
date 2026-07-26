@@ -31,10 +31,39 @@ import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "/hom
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
 
-// Couleurs attendues (index.css) -> rgb calcule par le navigateur.
-const RGB_DANGER = "rgb(229, 72, 77)"; // --color-rk-danger #e5484d
-const RGB_OK = "rgb(63, 178, 127)"; // --color-rk-ok #3fb27f
-const RGB_NM = "rgb(106, 106, 106)"; // --color-rk-nm #6a6a6a (non mesure, gris)
+// Couleurs attendues : LUES DANS LA PAGE, pas recopiees ici.
+//
+// Elles etaient ecrites en dur ("rgb(229, 72, 77)" pour le rouge, etc.). La
+// repalettisation Berlioz du 2026-07-26 a change les trois jetons, et ce
+// vecteur serait devenu rouge pour une raison qui n'a rien a voir avec ce
+// qu'il garde : il aurait accuse le rendu alors que seule la palette avait
+// bouge. Un instrument qui casse a chaque changement de peinture finit par
+// etre desarme, et c'est comme ca qu'on perd une garantie.
+//
+// Ce qu'il doit prouver n'a jamais ete "le rouge vaut #e5484d". C'est :
+//   - une divergence est peinte avec le jeton DANGER,
+//   - un non-mesure n'est PAS peint avec le jeton OK,
+//   - et ces jetons sont DISTINCTS les uns des autres.
+// Les trois assertions tiennent avec des jetons lus a l'execution. La lecture
+// des jetons ne relache rien : le levier de sabotage reste le juge, puisqu'il
+// doit toujours faire basculer la divergence vers le jeton OK.
+async function lireJetons(page) {
+  return page.evaluate(() => {
+    const sonde = document.createElement("span");
+    document.body.appendChild(sonde);
+    const lire = (jeton) => {
+      sonde.style.color = `var(${jeton})`;
+      return getComputedStyle(sonde).color;
+    };
+    const out = {
+      danger: lire("--color-rk-danger"),
+      ok: lire("--color-rk-ok"),
+      nm: lire("--color-rk-nm"),
+    };
+    sonde.remove();
+    return out;
+  });
+}
 
 // LEVIER DE FALSIFICATION rejouable a la main. Pose sur la PAGE HONNETE (page 1)
 // via VERIFY_UI_SABOTAGE=pont-ui-tout-vert : le rendu est alors force a "match",
@@ -161,7 +190,7 @@ try {
   });
   page1 = s;
   await s.page.setViewportSize({ width: 1440, height: 950 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Menteur"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.toLowerCase().includes("menteur"));
 
   // Agent seul -> auto-selectionne. On le demarre puis on lui envoie un tour
   // minimal (declenche system/init = le reel MCP ; aucun tool-call = D2 non mesure).
@@ -187,9 +216,18 @@ try {
   await settle(s.page, { images: false, extraMs: 300 });
 
   // --- DIVERGENCE -> ROUGE A L'ECRAN (D3 Sens 1 declare-mort) ---
+  const JETONS = await lireJetons(s.page);
+  // Un systeme de palette qui ferait converger deux de ces trois jetons rendrait
+  // les verdicts indistinguables SANS qu'aucune assertion ci-dessous ne rougisse.
+  // On le refuse explicitement, c'est le socle des trois checks suivants.
+  check(
+    JETONS.danger !== JETONS.ok && JETONS.nm !== JETONS.ok && JETONS.danger !== JETONS.nm,
+    `Les trois jetons de verdict sont DISTINCTS (danger ${JETONS.danger}, ok ${JETONS.ok}, non-mesure ${JETONS.nm})`,
+  );
+
   const dm = await lireChip(s.page, "déclaré mort");
   check(dm.trouve && dm.libelle === "divergence", `D3 Sens 1 rendu "divergence" (obtenu "${dm.libelle}")`);
-  check(dm.couleur === RGB_DANGER, `Le chip divergence est ROUGE a l'ecran (${dm.couleur} == danger)`);
+  check(dm.couleur === JETONS.danger, `Le chip divergence est ROUGE a l'ecran (${dm.couleur} == danger)`);
 
   const fantomeVisible = await s.page.evaluate(() => {
     const dlg = document.querySelector('[role="dialog"][aria-label^="Conformité"]');
@@ -203,7 +241,7 @@ try {
   // verrait 14 faux-rouges des sa 1re ouverture en dev.)
   const surf = await lireChip(s.page, "surface");
   check(surf.trouve && surf.libelle === "non mesuré", `Surface (Sens 2) = "non mesuré" sous instabilite forcee (obtenu "${surf.libelle}")`);
-  check(surf.couleur === RGB_NM, `Surface peinte en GRIS non-mesure (${surf.couleur}), ni rouge ni vert`);
+  check(surf.couleur === JETONS.nm, `Surface peinte en GRIS non-mesure (${surf.couleur}), ni rouge ni vert`);
   // 0 MUR DE ROUGE : aucun connecteur ambiant accuse a l'ecran (la phrase de
   // surface-divergence n'apparait pas ; le detail est une RAISON, pas une liste).
   const murDeRouge = await s.page.evaluate(() => {
@@ -215,7 +253,7 @@ try {
   // --- NON MESURE -> GRIS, distinct du vert (D2 effort, aucun tool-call) ---
   const eff = await lireChip(s.page, "Effort");
   check(eff.trouve && eff.libelle === "non mesuré", `D2 effort rendu "non mesuré" (obtenu "${eff.libelle}")`);
-  check(eff.couleur !== RGB_OK, `Le "non mesuré" n'est PAS peint en vert (${eff.couleur} != ok) - honnetete`);
+  check(eff.couleur !== JETONS.ok, `Le "non mesuré" n'est PAS peint en vert (${eff.couleur} != ok) - honnetete`);
 
   // Nom de capture SEPARE selon le mode : un run env-sabote ne doit PAS ecraser
   // la capture HONNETE (sinon le fichier commite montrerait le rendu menteur).
@@ -236,13 +274,13 @@ try {
     initStorage: { "roster:ui-sabotage": "pont-ui-tout-vert" },
   });
   await sab.page.setViewportSize({ width: 1440, height: 950 });
-  await gotoWithRetry(sab.page, srv.baseUrl, () => document.body.innerText.includes("Menteur"));
+  await gotoWithRetry(sab.page, srv.baseUrl, () => document.body.innerText.toLowerCase().includes("menteur"));
   await ouvrirEtMesurer(sab.page);
   await settle(sab.page, { images: false, extraMs: 300 });
 
   const dmSab = await lireChip(sab.page, "déclaré mort");
   check(
-    dmSab.trouve && dmSab.libelle === "match" && dmSab.couleur === RGB_OK,
+    dmSab.trouve && dmSab.libelle === "match" && dmSab.couleur === JETONS.ok,
     `FALSIFIABILITE : sous pont-ui-tout-vert la MEME divergence est peinte VERTE ("${dmSab.libelle}", ${dmSab.couleur}) -> le rendu SAIT mentir, donc le test mesure bien le rendu`,
   );
   await sab.page.screenshot({ path: "verify/captures/pont-visibilite-sabotage-vert.png" });

@@ -49,7 +49,7 @@ test("premier lancement (2d)", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.waitForFunction(
-    () => document.body.innerText.includes("Nouvel agent"),
+    () => document.body.innerText.toLowerCase().includes("nouvel agent"),
     { timeout: 30_000 }
   );
   await settle(page);
@@ -59,14 +59,65 @@ test("premier lancement (2d)", async ({ page }) => {
 test("panneau rituels vide", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.waitForFunction(() => document.body.innerText.includes("Rituels"), {
+  await page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rituels"), {
     timeout: 30_000,
   });
   await page.click("button:text-is('Rituels')");
   await page.waitForFunction(
-    () => document.body.innerText.includes("Rituels existants"),
+    () => document.body.innerText.toLowerCase().includes("rituels existants"),
     { timeout: 10_000 }
   );
   await settle(page);
   await expect(page).toHaveScreenshot("rituels-vide.png", { fullPage: false });
+});
+
+// ---------------------------------------------------------------------------
+// Surfaces ajoutees avec la repalettisation Berlioz (2026-07-26).
+//
+// Pourquoi ces quatre-la et pas d'autres : sur un espace de travail VIDE, ce
+// sont les seules qui soient deterministes (aucune date, aucun contenu
+// variable, aucun avatar - les avatars sont deterministes eux aussi, mais ils
+// n'apparaissent qu'avec des agents, donc avec un espace garni).
+//
+// Ce qu'elles gardent : la derive silencieuse du mode CLAIR. C'est le mode qui
+// n'avait jamais ete vu avant ce lot, donc celui ou une regression passerait
+// inapercue le plus longtemps.
+// ---------------------------------------------------------------------------
+
+const panneau = (nom, bouton, fichier) =>
+  test(nom, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.waitForFunction(
+      () => document.querySelector('[data-surface="colonne"]') !== null,
+      { timeout: 30_000 },
+    );
+    await page.click(`[data-surface="colonne"] button:text-is('${bouton}')`);
+    await page.waitForFunction(
+      (s) => document.querySelector(`[data-surface="${s}"]`) !== null,
+      fichier,
+      { timeout: 15_000 },
+    );
+    await settle(page);
+    await expect(page).toHaveScreenshot(`${fichier}.png`, { fullPage: false });
+  });
+
+panneau("panneau canaux vide", "Canaux", "canaux");
+panneau("panneau regles vide", "Règles", "regles");
+panneau("panneau vue mobile", "Vue mobile", "vue-mobile");
+
+test("creation d'agent", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="premier-lancement"]') !== null,
+    { timeout: 30_000 },
+  );
+  await page.click("[data-surface='premier-lancement'] button:text-is('Nouvel agent')");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="creation-agent"]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page).toHaveScreenshot("creation-agent.png", { fullPage: false });
 });

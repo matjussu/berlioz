@@ -99,12 +99,12 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   const ouvrirPanneau = async () => {
     await s.page.click("button:text-is('Canaux')");
     await s.page.waitForFunction(
-      () => document.body.innerText.includes("Canaux existants"),
+      () => document.body.innerText.toLowerCase().includes("canaux existants"),
       { timeout: 10_000 }
     );
     await settle(s.page, { extraMs: 400 });
@@ -112,13 +112,13 @@ try {
   const fermerPanneau = async () => {
     await s.page.click("button[aria-label='Fermer']");
     await s.page.waitForFunction(
-      () => !document.body.innerText.includes("Canaux existants"),
+      () => !document.body.innerText.toLowerCase().includes("canaux existants"),
       { timeout: 5_000 }
     );
   };
 
   // ---------- B1 : creation avec le VRAI jeton, depuis l'ecran ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("Canaux"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
     timeout: 30_000,
   });
   await ouvrirPanneau();
@@ -228,7 +228,7 @@ try {
   await s.page.click(`button:has-text('tg:${CANAL}')`);
   await s.page.click("button:text-is('Démarrer le canal')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Conversations en attente"),
+    () => document.body.innerText.toLowerCase().includes("conversations en attente"),
     { timeout: 15_000 }
   );
   await settle(s.page, { extraMs: 600 });

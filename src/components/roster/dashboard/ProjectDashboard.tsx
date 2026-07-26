@@ -15,10 +15,10 @@ import { formatClock, formatRelative } from "@/lib/format";
 import { AssetCard } from "./AssetCard";
 
 const CHAMP =
-  "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+  " border border-rk-line bg-rk-field px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-rk-line";
 
 /**
- * Geste "attacher un asset". La case "importe (avant Roster)" pose
+ * Geste "attacher un asset". La case "importe (avant Berlioz)" pose
  * l'etiquette de provenance ; le defaut (natif) appartient au moteur, on
  * n'envoie la provenance QUE sur demande explicite - meme discipline que
  * l'activation des rituels (un defaut duplique cote ecran rendrait le
@@ -56,7 +56,7 @@ function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void })
     <div className="flex flex-col gap-2">
       <div className="flex gap-2">
         <input
-          className={`${CHAMP} flex-1 font-mono text-[12px]`}
+          className={`${CHAMP} flex-1 text-[12px]`}
           value={chemin}
           placeholder="chemin du fichier a attacher"
           aria-label="Chemin de l'asset"
@@ -73,14 +73,14 @@ function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void })
           <input
             type="checkbox"
             checked={importe}
-            aria-label="Asset importé d'avant Roster"
+            aria-label="Asset importé d'avant Berlioz"
             onChange={(e) => setImporte(e.target.checked)}
           />
-          importé (avant Roster)
+          importé (avant Berlioz)
         </label>
         <button
           type="button"
-          className="rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+          className="rk-btn-3"
           disabled={!chemin.trim() || occupe}
           onClick={attacher}
         >
@@ -143,14 +143,14 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
           <input
             type="checkbox"
             checked={importe}
-            aria-label="Décision importée d'avant Roster"
+            aria-label="Décision importée d'avant Berlioz"
             onChange={(e) => setImporte(e.target.checked)}
           />
-          importée (avant Roster)
+          importée (avant Berlioz)
         </label>
         <button
           type="button"
-          className="rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+          className="rk-btn-3"
           disabled={!titre.trim() || occupe}
           onClick={consigner}
         >
@@ -173,22 +173,25 @@ function repoWebUrl(remote: string | null | undefined): string | null {
   return null;
 }
 
-function Dot({ color, size = 7 }: { color: string; size?: number }) {
-  return (
-    <span
-      className="flex-none rounded-full"
-      style={{ width: size, height: size, background: color }}
-    />
-  );
+/**
+ * Point de rang : un carre d'encre, plus une pastille teintee par agent.
+ *
+ * La couleur par agent disait "cette ligne appartient au turquoise", ce qui
+ * suppose d'avoir appris la convention. Elle est remplacee, la ou l'agent
+ * compte vraiment, par son avatar - reconnaissable sans convention. Partout
+ * ailleurs le point redevient ce qu'il est : une puce de liste.
+ */
+function Puce({ size = 7 }: { size?: number }) {
+  return <span className="flex-none bg-rk-dim" style={{ width: size, height: size }} />;
 }
 
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
     <div>
       <div className="mb-3.5 flex items-center gap-2.5">
-        <span className="text-[15px] font-semibold text-rk-bright">{title}</span>
+        <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">{title}</span>
         {count !== undefined && count > 0 && (
-          <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+          <span className="flex h-[18px] min-w-[18px] items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
             {count}
           </span>
         )}
@@ -215,14 +218,15 @@ export function ProjectDashboard({
   onOpenAgent: (slug: string) => void;
   onRefresh: () => void;
 }) {
-  const colorOf = (a?: string) => (a && agents[a]?.color) || "#4d4d4d";
-  const nameOf = (a?: string) => (a && agents[a]?.name) || a || "—";
+  // Un agent absent du registre n'est pas "rien" : son nom n'a pas ete
+  // mesure. Le libelle le dit en toutes lettres plutot qu'en tiret.
+  const nameOf = (a?: string) => (a && agents[a]?.name) || a || "non mesuré";
 
   if (!digest) {
     return (
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-[52px] flex-none items-center border-b border-rk-line bg-rk-header px-12">
-          <span className="text-[13px] font-semibold text-rk-strong">{slug}</span>
+          <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">{slug}</span>
         </div>
         <div className="rk-fade flex flex-1 items-center justify-center text-[13px] text-rk-faint">
           Lecture du tableau de bord…
@@ -247,11 +251,11 @@ export function ProjectDashboard({
   const decisions = digest.approvals.recent ?? [];
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col">
+    <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
       {/* Pouls du projet */}
       <div className="flex h-[52px] flex-none items-center justify-between border-b border-rk-line bg-rk-header px-12">
         <div className="flex items-baseline gap-2.5">
-          <span className="text-[13px] font-semibold text-rk-strong">
+          <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
             {digest.project?.name ?? slug}
           </span>
           <span className="text-[12px] text-rk-ghost">
@@ -263,13 +267,13 @@ export function ProjectDashboard({
             <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{open}</span>
             ouvertes
           </span>
-          <span className="ml-4 flex items-baseline gap-1.5 border-l border-[#242424] pl-4">
+          <span className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4">
             <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{doneThisWeek}</span>
             livrées cette sem.
           </span>
           {repo?.branch && (
-            <span className="ml-4 flex items-center gap-2 border-l border-[#242424] pl-4">
-              <span className="font-mono text-[11.5px] text-rk-mid">{repo.branch}</span>
+            <span className="ml-4 flex items-center gap-2 border-l border-rk-line pl-4">
+              <span className=" text-[11.5px] text-rk-mid">{repo.branch}</span>
               {repo.clean === false && (
                 <span className="text-rk-accent">{repo.dirty_files} modifié(s)</span>
               )}
@@ -280,7 +284,7 @@ export function ProjectDashboard({
               href={web}
               target="_blank"
               rel="noreferrer"
-              className="ml-4 border-l border-[#242424] pl-4 text-rk-dim transition-colors hover:text-rk-accent"
+              className="ml-4 border-l border-rk-line pl-4 text-rk-dim transition-colors hover:text-rk-accent"
             >
               Dépôt ↗
             </a>
@@ -293,13 +297,13 @@ export function ProjectDashboard({
           {/* En attente de vous */}
           {digest.blockers.length > 0 && (
             <Section title="En attente de vous" count={digest.blockers.length}>
-              <div className="flex flex-col rounded-[10px] border border-rk-warn-line border-l-2 border-l-rk-accent bg-rk-warn-bg">
+              <div className="flex flex-col border border-rk-warn-line border-l-2 border-l-rk-accent bg-rk-warn-bg">
                 {digest.blockers.map((b: Blocker, i) => (
                   <div
                     key={`${b.kind}-${b.approval_id ?? b.order_id ?? i}`}
-                    className="flex items-center gap-3 border-b border-[#221d12] px-[18px] py-3.5 last:border-b-0"
+                    className="flex items-center gap-3 border-b border-rk-warn-line px-[18px] py-3.5 last:border-b-0"
                   >
-                    <Dot color={colorOf(b.agent)} />
+                    <Puce />
                     <span className="w-[52px] flex-none truncate text-[12px] font-semibold text-rk-dim">
                       {nameOf(b.agent)}
                     </span>
@@ -312,14 +316,14 @@ export function ProjectDashboard({
                         <button
                           type="button"
                           onClick={() => onDecide(b.approval_id!, "approved")}
-                          className="flex-none rounded-md bg-rk-accent px-3.5 py-[5px] text-[12px] font-semibold text-rk-accent-fg transition-colors hover:bg-rk-accent-hi"
+                          className="rk-btn rk-btn-mini flex-none"
                         >
                           Autoriser
                         </button>
                         <button
                           type="button"
                           onClick={() => onDecide(b.approval_id!, "denied")}
-                          className="flex-none rounded-md border border-[#333] px-3.5 py-[5px] text-[12px] font-medium text-rk-mid transition-colors hover:border-[#444] hover:text-rk-bright"
+                          className="flex-none border border-rk-line px-3.5 py-[5px] text-[12px] font-medium text-rk-mid transition-colors hover:border-rk-line hover:text-rk-bright"
                         >
                           Refuser
                         </button>
@@ -328,7 +332,7 @@ export function ProjectDashboard({
                       <button
                         type="button"
                         onClick={() => onOpenAgent(b.agent)}
-                        className="flex-none rounded-md border border-[#333] px-3.5 py-[5px] text-[12px] font-medium text-rk-mid transition-colors hover:border-[#444] hover:text-rk-bright"
+                        className="flex-none border border-rk-line px-3.5 py-[5px] text-[12px] font-medium text-rk-mid transition-colors hover:border-rk-line hover:text-rk-bright"
                       >
                         Répondre
                       </button>
@@ -355,7 +359,7 @@ export function ProjectDashboard({
                     const deadline = order?.deadline ?? null;
                     return (
                       <div key={p.order_id ?? p.id ?? i} className="flex items-center gap-3.5">
-                        <span className="w-[58px] flex-none font-mono text-[11px] text-rk-dim">
+                        <span className="w-[58px] flex-none text-[11px] text-rk-dim">
                           {deadline
                             ? new Date(deadline).toLocaleDateString("fr-FR", {
                                 weekday: "short",
@@ -363,7 +367,7 @@ export function ProjectDashboard({
                               })
                             : ""}
                         </span>
-                        <Dot color={colorOf(p.agent)} size={6} />
+                        <Puce size={6} />
                         <span className="flex-1 text-[13.5px] text-rk-strong">{p.title}</span>
                         <span className="text-[12px] text-rk-ghost">
                           {p.agent ? nameOf(p.agent) : "sans agent"}
@@ -383,23 +387,23 @@ export function ProjectDashboard({
                 <div className="flex flex-col gap-2">
                   {decisions.slice(0, 3).map((d) => (
                     <div key={d.approval_id} className="flex items-center gap-2.5">
-                      <span className="w-11 flex-none font-mono text-[10.5px] text-rk-ghost">
+                      <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
                         {formatClock(d.decided_at)}
                       </span>
-                      <Dot color="#4d4d4d" size={4} />
+                      <Puce size={4} />
                       <span className="flex-1 truncate text-[12px] text-rk-dim">
-                        {d.by === "ui" ? "Vous" : d.by} · {d.decision === "approved" ? "autorisé" : "refusé"} — {d.title}
+                        {d.by === "ui" ? "Vous" : d.by} · {d.decision === "approved" ? "autorisé" : "refusé"} · {d.title}
                       </span>
                     </div>
                   ))}
                   {commits.slice(0, 6).map((c) => (
                     <div key={c.sha} className="flex items-center gap-2.5">
-                      <span className="w-11 flex-none font-mono text-[10.5px] text-rk-ghost">
+                      <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
                         {formatClock(c.at)}
                       </span>
-                      <Dot color="#4d4d4d" size={4} />
+                      <Puce size={4} />
                       <span className="flex-1 truncate text-[12px] text-rk-dim">
-                        {c.author} · {c.sha} — {c.subject}
+                        {c.author} · {c.sha} · {c.subject}
                       </span>
                     </div>
                   ))}
@@ -424,7 +428,6 @@ export function ProjectDashboard({
                         key={a.path}
                         projectSlug={slug}
                         asset={a}
-                        agentColor={colorOf(a.agent ?? undefined)}
                         agentName={nameOf(a.agent ?? undefined)}
                       />
                     ))}
@@ -433,7 +436,7 @@ export function ProjectDashboard({
               {digest.assets.some((a) => a.provenance === "importee") && (
                 <div>
                   <div className="mb-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
-                    Avant Roster (importé)
+                    Avant Berlioz (importé)
                   </div>
                   <div className="grid grid-cols-4 gap-4">
                     {digest.assets
@@ -443,7 +446,6 @@ export function ProjectDashboard({
                           key={a.path}
                           projectSlug={slug}
                           asset={a}
-                          agentColor="#4d4d4d"
                           agentName="importé"
                         />
                       ))}
@@ -469,18 +471,18 @@ export function ProjectDashboard({
                       key={d.id}
                       className="flex items-baseline gap-3 border-t border-rk-line-faint py-2.5"
                     >
-                      <span className="w-[130px] flex-none font-mono text-[10.5px] text-rk-ghost">
+                      <span className="w-[130px] flex-none text-[10.5px] text-rk-ghost">
                         {formatClock(d.at)}
                       </span>
                       <span className="flex-1 text-[13px] text-rk-mid">
                         {d.title}
                         {d.rationale && (
-                          <span className="text-rk-faint"> — {d.rationale}</span>
+                          <span className="text-rk-dim"> · {d.rationale}</span>
                         )}
                       </span>
                       {d.provenance === "importee" && (
-                        <span className="flex-none rounded-[4px] border border-[#3a3a3a] px-1.5 py-[1px] text-[10.5px] text-rk-ghost">
-                          importée · avant Roster
+                        <span className="flex-none border border-rk-line px-1.5 py-[1px] text-[10.5px] text-rk-ghost">
+                          importée · avant Berlioz
                         </span>
                       )}
                       <span className="flex-none text-[11.5px] text-rk-ghost">
@@ -507,7 +509,7 @@ export function ProjectDashboard({
                     key={o.order_id}
                     className="flex items-center gap-3 border-t border-rk-line-faint py-2.5"
                   >
-                    <Dot color={colorOf(o.to)} size={6} />
+                    <Puce size={6} />
                     <span className="flex-1 truncate text-[13px] text-rk-mid">
                       {o.title} · {nameOf(o.to)} · {formatRelative(o.dispatched_at)}
                     </span>

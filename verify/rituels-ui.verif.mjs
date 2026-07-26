@@ -119,19 +119,19 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- U0 : le geste existe, l'etat vide est DIT ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("Rituels"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rituels"), {
     timeout: 30_000,
   });
   await s.page.click("button:text-is('Rituels')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Rituels existants"),
+    () => document.body.innerText.toLowerCase().includes("rituels existants"),
     { timeout: 10_000 }
   );
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Aucun rituel pour l’instant."),
+    () => document.body.innerText.toLowerCase().includes("aucun rituel pour l’instant."),
     { timeout: 10_000 }
   );
   check(true, "U0: le panneau Rituels s'ouvre et DIT qu'il n'y a aucun rituel");
@@ -217,7 +217,7 @@ try {
   // ---------- U5 : declencher, mode choisi AU GESTE ----------
   await s.page.click("button[aria-label='Déclencher digest-soir']");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Rapide : données seules"),
+    () => document.body.innerText.toLowerCase().includes("rapide : données seules"),
     { timeout: 10_000 }
   );
   const choix = await s.page.evaluate(() => document.body.innerText);
@@ -239,7 +239,7 @@ try {
     "U5: apres le geste rapide, le marqueur a avance sur le DISQUE"
   );
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Résultat : digest-soir"),
+    () => document.body.innerText.toLowerCase().includes("résultat : digest-soir"),
     { timeout: 10_000 }
   );
   const resultat = await s.page.evaluate(() => document.body.innerText);

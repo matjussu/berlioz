@@ -80,10 +80,10 @@ const s = await launchPage({ device: "desktop" });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- C0 : le geste EXISTE dans la colonne laterale ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("Canaux"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
     timeout: 30_000,
   });
   check(true, "C0: le geste 'Canaux' existe dans l'interface");
@@ -94,7 +94,7 @@ try {
 
   await s.page.click("button:has-text('Canaux')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Nouveau canal Telegram"),
+    () => document.body.innerText.toLowerCase().includes("nouveau canal telegram"),
     { timeout: 10_000 }
   );
 
@@ -196,13 +196,13 @@ try {
   await new Promise((r) => bridge.on("exit", r));
   bridge = spawnBridge();
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
-  await s.page.waitForFunction(() => document.body.innerText.includes("Canaux"), {
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
     timeout: 30_000,
   });
   await s.page.click("button:text-is('Canaux')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Canaux existants"),
+    () => document.body.innerText.toLowerCase().includes("canaux existants"),
     { timeout: 10_000 }
   );
   await settle(s.page, { extraMs: 400 });

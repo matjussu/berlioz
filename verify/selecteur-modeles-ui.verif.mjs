@@ -123,17 +123,17 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- S1 : le selecteur affiche LA MESURE (parite exigee) ----------
   await s.page.click("button:has-text('Agent Modele')");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Modèle"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("modèle"), {
     timeout: 15_000,
   });
   // La sonde est en cache moteur (S0 l'a payee) : l'affichage suit vite.
   const affiche = await s.page
-    .waitForFunction(() => !document.body.innerText.includes("Mesure des modèles disponibles"), {
+    .waitForFunction(() => !document.body.innerText.toLowerCase().includes("mesure des modèles disponibles"), {
       timeout: 30_000,
     })
     .then(() => true)
@@ -178,11 +178,11 @@ try {
   await new Promise((r) => bridge.on("exit", r));
   bridge = spawnBridge({ ROSTER_SABOTAGE: "selecteur-liste-morte" });
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
   await s.page.click("button:has-text('Agent Modele')");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Mesure des modèles indisponible"),
+    () => document.body.innerText.toLowerCase().includes("mesure des modèles indisponible"),
     { timeout: 15_000 }
   );
   check(true, "S3: mesure morte -> l'ecran le DIT");

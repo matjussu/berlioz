@@ -103,10 +103,10 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- P0 : la porte existe SANS aucun projet ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("PROJETS"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("projets"), {
     timeout: 30_000,
   });
   const vide = await s.page.evaluate(() => document.body.innerText);
@@ -117,7 +117,7 @@ try {
 
   // ---------- P1 : creer = ADOPTER, avec un vrai depot lie ----------
   await s.page.click("button:has-text('+ Nouveau projet')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Nouveau projet"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("nouveau projet"), {
     timeout: 10_000,
   });
   await s.page.fill("input[aria-label='Slug du projet']", SLUG);
@@ -139,7 +139,7 @@ try {
   // Attente TRANSFORMEE en verdict : un timeout doit rougir CE controle,
   // pas crasher le vecteur (remarque de review du 22/07).
   const gitVisible = await s.page
-    .waitForFunction(() => document.body.innerText.includes("premier commit avant roster"), {
+    .waitForFunction(() => document.body.innerText.toLowerCase().includes("premier commit avant roster"), {
       timeout: 30_000,
     })
     .then(() => true)
@@ -152,7 +152,7 @@ try {
   // ---------- P2 : attacher un asset IMPORTE, et un natif ----------
   await s.page.fill("input[aria-label=\"Chemin de l'asset\"]", VIEUX);
   await s.page.fill("input[aria-label=\"Libellé de l'asset\"]", "maquette avant Roster");
-  await s.page.check('input[aria-label="Asset importé d\'avant Roster"]');
+  await s.page.check('input[aria-label="Asset importé d\'avant Berlioz"]');
   await s.page.click("button:text-is('Attacher')");
   const t1 = Date.now();
   while (!lireAssets().some((a) => a.label === "maquette avant Roster") && Date.now() - t1 < 15_000) {
@@ -166,7 +166,7 @@ try {
   // suivant : pendant la relecture, le tableau de bord se re-rend et un
   // formulaire rempli trop tot perd sa saisie.
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("maquette avant Roster"),
+    () => document.body.innerText.toLowerCase().includes("maquette avant roster"),
     { timeout: 15_000 }
   );
   await s.page.fill("input[aria-label=\"Chemin de l'asset\"]", NATIF);
@@ -178,7 +178,7 @@ try {
   }
   const natif = lireAssets().find((a) => a.label === "rapport du jour");
   check(natif && natif.provenance === undefined, "P2: l'asset natif n'a PAS d'etiquette (absent = natif)");
-  await s.page.waitForFunction(() => document.body.innerText.includes("rapport du jour"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rapport du jour"), {
     timeout: 15_000,
   });
   await settle(s.page, { extraMs: 400 });
@@ -190,7 +190,7 @@ try {
 
   // ---------- P3 : decisions consignees, LISIBLES, jamais fondues ----------
   await s.page.fill("input[aria-label='Titre de la décision']", "framework choisi avant Roster");
-  await s.page.check('input[aria-label="Décision importée d\'avant Roster"]');
+  await s.page.check('input[aria-label="Décision importée d\'avant Berlioz"]');
   await s.page.click("button:text-is('Consigner')");
   const t3 = Date.now();
   while (lireDecisions().length < 1 && Date.now() - t3 < 15_000) {
@@ -201,7 +201,7 @@ try {
     "P3: la decision importee porte l'etiquette sur le DISQUE"
   );
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("framework choisi avant Roster"),
+    () => document.body.innerText.toLowerCase().includes("framework choisi avant roster"),
     { timeout: 15_000 }
   );
   await s.page.fill("input[aria-label='Titre de la décision']", "decision native du jour");
@@ -215,7 +215,7 @@ try {
   const ecranDecisions = await s.page.evaluate(() => document.body.innerText);
   check(
     ecranDecisions.includes("framework choisi avant Roster") &&
-      ecranDecisions.includes("importée · avant Roster"),
+      ecranDecisions.includes("importée · avant Berlioz"),
     "P3: la decision importee est VISIBLE, badge porte - plus d'ecrivain sans lecteur"
   );
   check(
@@ -245,20 +245,20 @@ try {
   fs.rmSync(path.join(DIR, "digest.json"), { force: true });
   bridge = spawnBridge();
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
-  await s.page.waitForFunction(() => document.body.innerText.includes("Mon Projet"), {
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("mon projet"), {
     timeout: 30_000,
   });
   await s.page.click("button:has-text('Mon Projet')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Décisions de projet"),
+    () => document.body.innerText.toLowerCase().includes("décisions de projet"),
     { timeout: 30_000 }
   );
   await settle(s.page, { extraMs: 400 });
   const apresRejeu = await s.page.evaluate(() => document.body.innerText);
   check(
     apresRejeu.includes("Avant Roster (importé)") &&
-      apresRejeu.includes("importée · avant Roster"),
+      apresRejeu.includes("importée · avant Berlioz"),
     "P4: l'etiquette importee SURVIT au redemarrage + regeneration du digest, jusqu'a l'ecran"
   );
 
