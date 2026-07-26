@@ -1,14 +1,56 @@
-// Fenetre Roster : assemble la sidebar et le panneau de droite au-dessus de la
-// couche d'etat truthful (useRoster). Le panneau montre soit la conversation
-// d'un agent, soit le tableau de bord d'un projet, selon la selection. Aucun
-// mode d'affichage n'est force ici : tout decoule de l'etat reel du moteur.
+// FENETRE BERLIOZ - la coquille.
+//
+// Elle s'ouvrait sur une conversation. Elle s'ouvre maintenant sur ce qui
+// attend une decision, ce qui est le produit en une phrase.
+//
+// QUATRE ONGLETS en barre haute. La colonne laterale a disparu : elle melait
+// trois choses sans rapport - la liste des agents, la liste des projets, et
+// les portes des surfaces rares. Chacune a retrouve sa place : les agents dans
+// le registre de l'accueil, les projets dans leur onglet, les surfaces rares
+// dans Reglages.
+//
+// ------------------------------------------------------------------------
+// LA GARANTIE DE CE LOT : AUCUNE SURFACE NE DEVIENT INJOIGNABLE
+//
+// Le danger d'une refonte de navigation n'est pas de supprimer un ecran, c'est
+// de DEPLACER SA PORTE sans s'en apercevoir. Le 22/07, le connecteur Telegram
+// et les rituels etaient entiers, testes, et declenchables par aucun geste :
+// le moteur repondait, personne ne pouvait lui parler.
+//
+// Table des portes APRES refonte. Chacune est parcourue par le vecteur
+// verify/berlioz-surfaces.verif.mjs, qui rougit si l'une devient inatteignable.
+//
+//   accueil                onglet ACCUEIL (defaut au demarrage)
+//   planning               onglet PLANNING
+//   tableau de bord projet onglet PROJETS, puis un projet
+//   creation de projet     onglet PROJETS, bouton
+//   reglages (hub)         onglet REGLAGES
+//   creation d'agent       REGLAGES > Nouvel agent
+//   import                 REGLAGES > Nouvel agent > importer un dossier
+//   canaux                 REGLAGES > Canaux
+//   assistant de canal     REGLAGES > Canaux > Assistant pas a pas
+//   rituels                REGLAGES > Rituels
+//   regles                 REGLAGES > Regles
+//   vue mobile             REGLAGES > Vue mobile
+//   conversation agent     ACCUEIL > un agent du registre (panneau coulissant)
+//   reglages d'un agent    panneau agent > Reglages
+//   conformite             panneau agent > Conformite
+//   fiche d'ordre          PLANNING > une carte, ou ACCUEIL vide > un ordre
+//   premier lancement      etat REEL : aucun agent
+//   moteur injoignable     etat REEL : le transport est tombe
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
+import type { OrderView } from "@/lib/agentHost";
 import { useRoster, type ChannelView } from "@/hooks/useRoster";
-import { Sidebar } from "./Sidebar";
-import { AgentPane } from "./AgentPane";
-import { ProjectDashboard } from "./dashboard/ProjectDashboard";
+import { STATUS } from "@/lib/status-agent.mjs";
+import { BarreHaute, type Onglet } from "./BarreHaute";
+import { Accueil } from "./Accueil";
+import { Planning } from "./Planning";
+import { Projets } from "./Projets";
+import { Reglages } from "./Reglages";
+import { PanneauAgent } from "./PanneauAgent";
+import { FicheOrdre } from "./FicheOrdre";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { CanalWizard } from "./CanalWizard";
@@ -29,10 +71,16 @@ function channelForAgent(
 }
 
 export function RosterWindow() {
-  const { state, select, selectProject, send, start, decideApproval, refreshAgents, refreshProject } =
-    useRoster();
+  const r = useRoster();
+  const { state } = r;
+
+  const [onglet, setOnglet] = useState<Onglet>("accueil");
+  const [agentOuvert, setAgentOuvert] = useState<string | null>(null);
+  const [decision, setDecision] = useState<string | null>(null);
+  const [fiche, setFiche] = useState<OrderView | null>(null);
+
   const [setup, setSetup] = useState(false);
-  const [reglages, setReglages] = useState(false);
+  const [reglagesAgent, setReglagesAgent] = useState(false);
   const [conformite, setConformite] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
@@ -40,97 +88,176 @@ export function RosterWindow() {
   const [regles, setRegles] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
   const [wizardCanal, setWizardCanal] = useState(false);
-  const agent = state.selected ? state.agents[state.selected] : null;
 
-  // Pastille de blocages par projet : connue pour le projet ouvert (son digest
-  // est charge). Les autres n'affichent rien plutot qu'un zero qui affirmerait
-  // "aucun blocage" sans l'avoir mesure.
-  const projectBlockers: Record<string, number> =
-    state.selectedProject && state.digest
-      ? { [state.selectedProject]: state.digest.counts.blockers }
-      : {};
+  const agent = agentOuvert ? state.agents[agentOuvert] : null;
+  const file = Object.values(state.approvals).flat();
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-rk-bg text-rk-text">
-      <Sidebar
-        order={state.order}
-        agents={state.agents}
-        selected={state.selectedProject ? null : state.selected}
-        approvals={state.approvals}
-        channels={state.channels}
-        projects={state.projects}
-        selectedProject={state.selectedProject}
-        projectBlockers={projectBlockers}
-        observed={state.observed}
-        activite={state.activite}
-        quota={state.quota}
-        onSelect={select}
-        onSelectProject={selectProject}
-        onNouvelAgent={() => setSetup(true)}
-        onNouveauProjet={() => setNouveauProjet(true)}
-        onMobile={() => setMobile(true)}
-        onCanaux={() => setCanaux(true)}
-        onRituels={() => setRituels(true)}
-        onRegles={() => setRegles(true)}
-      />
+  // La decision depliee suit la file : si celle qu'on regardait vient d'etre
+  // tranchee, on se rabat sur la suivante plutot que de laisser un panneau
+  // vide. Sans cela, decider fait disparaitre l'ecran qu'on regardait.
+  useEffect(() => {
+    if (decision && !file.some((d) => d.approval_id === decision)) {
+      setDecision(file[0]?.approval_id ?? null);
+    }
+  }, [file, decision]);
 
-      {state.phase === "ready" && state.order.length === 0 && !state.selectedProject ? (
-        // Espace vide : premier lancement (2d). Etat REEL - agent.list a
-        // repondu et ne contient aucun agent. La selection d'un PROJET prime :
-        // sans cette condition, adopter un projet dans un espace sans agent
-        // menait a un tableau de bord inatteignable (trouve par le vecteur
-        // projets-ui P1 : l'ecran 2d recouvrait le dashboard selectionne).
-        <FirstLaunch
-          onCree={(slug) => {
-            refreshAgents();
-            select(slug);
-          }}
-          onCanalWizard={() => setWizardCanal(true)}
-        />
-      ) : state.selectedProject ? (
-        <ProjectDashboard
-          key={state.selectedProject}
-          slug={state.selectedProject}
-          digest={state.digest}
-          unclassified={state.unclassified}
-          agents={state.agents}
-          onDecide={decideApproval}
-          onOpenAgent={select}
-          onRefresh={() => refreshProject(state.selectedProject!)}
-        />
-      ) : agent ? (
-        <AgentPane
-          key={agent.slug}
-          agent={agent}
-          observed={state.observed[agent.slug]}
-          channel={channelForAgent(state.channels, agent.slug)}
-          messages={state.messages[agent.slug] ?? []}
-          approvals={state.approvals[agent.slug] ?? []}
-          toolTrace={state.toolTrace[agent.slug] ?? []}
-          onDecide={decideApproval}
-          onReglages={() => setReglages(true)}
-          onConformite={() => setConformite(true)}
-          onSend={(text) => send(agent.slug, text)}
-          onRestart={() => start(agent.slug)}
-          onReconnect={() => {
-            const ch = channelForAgent(state.channels, agent.slug);
-            if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});
-          }}
-        />
-      ) : (
+  const arretes = state.order.filter(
+    (s) => state.agents[s]?.status === STATUS.STOPPED || state.agents[s]?.status === STATUS.ERROR,
+  ).length;
+
+  // Le moteur n'a pas encore repondu, ou il a REFUSE de demarrer. `hostDown`
+  // porte sa raison, mot pour mot.
+  if (state.phase !== "ready") {
+    return (
+      <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
         <main className="relative flex min-w-0 flex-1 flex-col">
-          {/* `hostDown` porte la raison REELLE remontee par le moteur. Tant
-              qu'elle est nulle, on attend vraiment - et le spinner est vrai. */}
           <ConnectingState blocage={state.hostDown} />
         </main>
+      </div>
+    );
+  }
+
+  // Projet ou s'inscrit un chantier. Sans projet, le geste n'est pas offert :
+  // ecrire dans un projet devine serait pire que ne pas ecrire.
+  const projetCourant = state.selectedProject ?? state.projects[0]?.slug ?? null;
+  const chantiers = state.digest?.chantiers ?? [];
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
+      <BarreHaute
+        onglet={onglet}
+        decisions={file.length}
+        agentsArretes={arretes}
+        agentsTotal={state.order.length}
+        quota={state.quota}
+        onOnglet={(o) => {
+          setOnglet(o);
+          // Changer d'onglet ferme le panneau : le panneau est une VUE SUR un
+          // agent, pas une fenetre independante. Le laisser ouvert par-dessus
+          // un autre onglet ferait deux navigations concurrentes.
+          setAgentOuvert(null);
+        }}
+      />
+
+      <div className="relative flex min-h-0 flex-1">
+        {/* PREMIER LANCEMENT : etat REEL, `agent.list` a repondu et ne contient
+            aucun agent. Il occupe l'onglet Accueil, PAS toute la fenetre.
+            Premiere version de ce lot : il prenait la fenetre entiere, et la
+            barre haute disparaissait avec elle - Canaux, Rituels, Regles et
+            Vue mobile redevenaient injoignables tant qu'aucun agent n'existait.
+            La colonne laterale d'avant, elle, restait la. C'etait donc bien
+            une regression, et exactement celle contre laquelle ce lot se
+            garde : pas une surface supprimee, une porte deplacee sans qu'on
+            s'en apercoive. */}
+        {onglet === "accueil" && state.order.length === 0 && (
+          <FirstLaunch
+            onCree={(slug) => {
+              r.refreshAgents();
+              setAgentOuvert(slug);
+            }}
+            onCanalWizard={() => setWizardCanal(true)}
+          />
+        )}
+        {onglet === "accueil" && state.order.length > 0 && (
+          <Accueil
+            order={state.order}
+            agents={state.agents}
+            observed={state.observed}
+            activite={state.activite}
+            approvals={state.approvals}
+            ordres={state.ordres}
+            selection={decision}
+            onSelection={setDecision}
+            onDecide={r.decideApproval}
+            onOuvrirAgent={setAgentOuvert}
+            onOuvrirOrdre={setFiche}
+          />
+        )}
+        {onglet === "planning" && (
+          <Planning
+            order={state.order}
+            agents={state.agents}
+            ordres={state.ordres}
+            chantiers={chantiers}
+            projetCourant={projetCourant}
+            onOuvrirOrdre={setFiche}
+            onInscrireChantier={(t) => projetCourant && r.inscrireChantier(projetCourant, t)}
+            onRetirerChantier={(id) => projetCourant && r.retirerChantier(projetCourant, id)}
+          />
+        )}
+        {onglet === "projets" && (
+          <Projets
+            projects={state.projects}
+            selected={state.selectedProject}
+            digest={state.digest}
+            unclassified={state.unclassified}
+            agents={state.agents}
+            onSelect={r.selectProject}
+            onNouveauProjet={() => setNouveauProjet(true)}
+            onDecide={r.decideApproval}
+            onOpenAgent={setAgentOuvert}
+            onRefresh={() => state.selectedProject && r.refreshProject(state.selectedProject)}
+          />
+        )}
+        {onglet === "reglages" && (
+          <Reglages
+            onNouvelAgent={() => setSetup(true)}
+            onCanaux={() => setCanaux(true)}
+            onRituels={() => setRituels(true)}
+            onRegles={() => setRegles(true)}
+            onMobile={() => setMobile(true)}
+          />
+        )}
+
+        {agent && (
+          <PanneauAgent
+            ouvert
+            order={state.order}
+            agents={state.agents}
+            agent={agent}
+            observed={state.observed[agent.slug]}
+            channel={channelForAgent(state.channels, agent.slug)}
+            messages={state.messages[agent.slug] ?? []}
+            approvals={state.approvals}
+            toolTrace={state.toolTrace[agent.slug] ?? []}
+            onSelect={setAgentOuvert}
+            onFermer={() => setAgentOuvert(null)}
+            onDecide={r.decideApproval}
+            onReglages={() => setReglagesAgent(true)}
+            onConformite={() => setConformite(true)}
+            onSend={(text) => r.send(agent.slug, text)}
+            onRestart={() => r.start(agent.slug)}
+            onReconnect={() => {
+              const ch = channelForAgent(state.channels, agent.slug);
+              if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});
+            }}
+          />
+        )}
+      </div>
+
+      {fiche && (
+        <FicheOrdre
+          ordre={fiche}
+          aval={state.ordres.filter((o) => fiche.aval_ids.includes(o.order_id))}
+          onFermer={() => setFiche(null)}
+          onClore={(id) => {
+            r.clore(id);
+            setFiche(null);
+          }}
+          onRouvrir={(id) => {
+            r.rouvrir(id);
+            setFiche(null);
+          }}
+        />
       )}
-      {reglages && agent && (
+
+      {reglagesAgent && agent && (
         <AgentSettings
           agent={agent}
           observed={state.observed[agent.slug]}
           channel={channelForAgent(state.channels, agent.slug)}
-          onClose={() => setReglages(false)}
-          onChanged={refreshAgents}
+          onClose={() => setReglagesAgent(false)}
+          onChanged={r.refreshAgents}
         />
       )}
       {conformite && agent && (
@@ -150,8 +277,8 @@ export function RosterWindow() {
           onClose={() => setNouveauProjet(false)}
           onDone={(slug) => {
             setNouveauProjet(false);
-            refreshAgents();
-            selectProject(slug);
+            r.refreshAgents();
+            r.selectProject(slug);
           }}
         />
       )}
@@ -160,7 +287,7 @@ export function RosterWindow() {
           canaux={Object.values(state.channels)}
           agents={Object.values(state.agents)}
           onClose={() => setCanaux(false)}
-          onChanged={refreshAgents}
+          onChanged={r.refreshAgents}
           onOuvrirAssistant={() => {
             setCanaux(false);
             setWizardCanal(true);
@@ -171,7 +298,7 @@ export function RosterWindow() {
         <CanalWizard
           agents={Object.values(state.agents)}
           onClose={() => setWizardCanal(false)}
-          onChanged={refreshAgents}
+          onChanged={r.refreshAgents}
         />
       )}
       {setup && (
@@ -180,8 +307,8 @@ export function RosterWindow() {
             <AgentSetup
               onDone={(slug) => {
                 setSetup(false);
-                refreshAgents();
-                select(slug);
+                r.refreshAgents();
+                setAgentOuvert(slug);
               }}
               onCancel={() => setSetup(false)}
             />

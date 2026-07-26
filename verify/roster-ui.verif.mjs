@@ -19,6 +19,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
@@ -50,15 +51,23 @@ const s = await launchPage({ device: "desktop" });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.querySelector('[data-surface="colonne"]') !== null
+    document.querySelector('[data-surface="barre-haute"]') !== null
   );
   check(true, "app chargee (titre Roster)");
 
-  // La sidebar liste l'equipe REELLE (agent.list), au moins l'agent Main.
+  // Le REGISTRE de l'accueil liste l'equipe REELLE (agent.list). Il a remplace
+  // la colonne laterale avec la refonte du 26/07 ; ce que cette assertion
+  // verifie est inchange - l'equipe vient du moteur, pas d'une liste ecrite.
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,
   });
   check(true, "equipe listee depuis agent.list (Main present)");
+
+  // La conversation vit desormais dans le PANNEAU AGENT, qui glisse depuis la
+  // droite. Il faut donc l'ouvrir pour juger la saisie - ce n'est pas un
+  // relachement : l'assertion porte toujours sur "un agent arrete n'offre pas
+  // une saisie qui ferait croire qu'il est pret".
+  await ouvrirAgent(s.page, "Main");
 
   // Etat par defaut : agent arrete, saisie desactivee, pas de mensonge "pret".
   const composerDisabledAtRest = await s.page.evaluate(
@@ -71,8 +80,7 @@ try {
   await settle(s.page, { extraMs: 400 });
   await s.page.screenshot({ path: "verify/captures/fenetre-agent-arrete.png" });
 
-  // Selectionner Main et le relancer (vrai agent.start)
-  await s.page.click("button:has-text('Main')");
+  // Relancer Main (vrai agent.start). Le panneau est deja ouvert.
   await s.page.click("button:has-text('Relancer Main')");
   await s.page.waitForFunction(
     () => {
@@ -86,8 +94,16 @@ try {
   // Aller-retour de chat reel
   await s.page.fill("main textarea", 'Reponds exactement : "OK ROSTER".');
   await s.page.click("button[aria-label='Envoyer']");
+  // SCOPE A LA CONVERSATION. Depuis la refonte du 26/07 il y a DEUX `main`
+  // dans la page : celui de l'onglet ouvert et celui du panneau agent qui
+  // glisse par-dessus. `querySelector("main")` rendait le premier, donc
+  // l'accueil - et la reponse de l'agent n'y apparait jamais. L'assertion ne
+  // change pas, elle regarde au bon endroit.
   await s.page.waitForFunction(
-    () => document.querySelector("main")?.innerText.includes("OK ROSTER"),
+    () =>
+      document
+        .querySelector('[data-surface="conversation-agent"]')
+        ?.innerText.includes("OK ROSTER"),
     { timeout: 90_000 }
   );
   check(true, "reponse assistant recue en streaming (OK ROSTER)");

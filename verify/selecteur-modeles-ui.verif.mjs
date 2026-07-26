@@ -28,6 +28,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirAgent, fermer } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-selecteur-"));
@@ -123,10 +124,10 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- S1 : le selecteur affiche LA MESURE (parite exigee) ----------
-  await s.page.click("button:has-text('Agent Modele')");
+  await ouvrirAgent(s.page, "Agent Modele");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("modèle"), {
     timeout: 15_000,
@@ -169,7 +170,10 @@ try {
     `S2: le choix ecran est PERSISTE dans agent.json (${lireAgent().model})`
   );
   await s.page.screenshot({ path: path.join(CAPTURES, "selecteur-modeles.png") });
-  await s.page.click("button[aria-label='Fermer']");
+  // La fermeture est SCOPEE a la surface : depuis que le panneau agent porte
+  // lui aussi un bouton "Fermer", un selecteur global en trouve deux et le
+  // clic part sur le mauvais (ou sur aucun). Le savoir vit dans portes.mjs.
+  await fermer(s.page, "reglages-agent");
 
   // ---------- S3 : DEGRADATION HONNETE, mesuree sur un pont SABOTE ----------
   // Le levier est un DECOR ici : on tue la mesure cote moteur et on exige
@@ -178,8 +182,8 @@ try {
   await new Promise((r) => bridge.on("exit", r));
   bridge = spawnBridge({ ROSTER_SABOTAGE: "selecteur-liste-morte" });
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
-  await s.page.click("button:has-text('Agent Modele')");
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+  await ouvrirAgent(s.page, "Agent Modele");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("mesure des modèles indisponible"),

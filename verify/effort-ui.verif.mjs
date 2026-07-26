@@ -25,6 +25,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
@@ -62,6 +63,13 @@ const s = await launchPage({ device: "desktop" });
 
 /** Ouvre le panneau de reglages du premier agent liste. */
 async function ouvrirReglages(page) {
+  // Le bouton "Reglages de X" vit dans l'en-tete du PANNEAU AGENT, qui glisse
+  // depuis la droite : il faut donc ouvrir l'agent d'abord. Avant la refonte
+  // du 26/07, la fenetre agent etait l'ecran par defaut et le bouton etait
+  // toujours la.
+  if (!(await page.$('[data-surface="panneau-agent"]'))) {
+    await ouvrirAgent(page, "Main");
+  }
   await page.click("button[aria-label^='Réglages de']");
   await page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("niveau de réflexion"),
@@ -86,7 +94,7 @@ async function lireBlocEffort(page) {
 try {
   await s.page.setViewportSize({ width: 1440, height: 950 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.querySelector('[data-surface="colonne"]') !== null
+    document.querySelector('[data-surface="barre-haute"]') !== null
   );
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,

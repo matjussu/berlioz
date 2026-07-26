@@ -28,6 +28,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage, ongletHaut, appMontee, ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const JEU = process.env.BERLIOZ_JEU ?? "apres";
@@ -241,6 +242,19 @@ pont = await monterPont(WS);
 // Decor pose AVANT la page. Trois agents (dont un nom long, pour eprouver la
 // troncature), un projet, une demande en attente, un canal non demarre (donc
 // coupe : c'est l'etat de la banniere), un rituel.
+// L'EMETTEUR DOIT EXISTER. Les reponses d'un ordre (`order-ack`,
+// `order-blocked`, `order-done`) sont adressees A l'emetteur : sans
+// destinataire connu, le bus n'a aucune boite ou les ecrire et elles
+// disparaissent. Les trois ordres restaient alors "envoye" alors que deux
+// avaient repondu - constate le 26/07, et c'est le genre de decor faux qui
+// fait douter de l'ecran plutot que du decor.
+await rpc("agent.create", {
+  slug: "jarvis",
+  name: "Jarvis",
+  description: "orchestration",
+  allowed_tools: ["Read"],
+  claude_md: "# Jarvis\n",
+});
 await rpc("agent.create", {
   slug: "claudette",
   name: "Claudette",
@@ -336,6 +350,70 @@ await rpc("channel.create", {
   agent: "archiviste",
   token: "0000000000:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 }).catch((e) => erreurs.push(`channel.create: ${e.message}`));
+// ORDRES SUR LE BUS. Sans eux, la matrice et l'accueil au repos seraient
+// vides - et on ne saurait pas s'ils sont vides parce que le decor l'est ou
+// parce que l'ecran ne sait pas lire. Publies par le VERBE du bus, comme le
+// ferait un vrai emetteur : le vecteur ne fabrique pas de fichier a la main.
+// HORODATAGES CROISSANTS, et ce n'est pas un detail. `ordersFromBus` ignore
+// une reponse dont il n'a pas encore vu l'ordre, et il trie les enveloppes par
+// `ts`. Avec un horodatage identique pour toutes, le tri est stable mais
+// l'ordre d'origine est celui des dossiers sur le disque : les reponses
+// pouvaient etre lues AVANT leur ordre, et etaient alors jetees en silence -
+// les trois ordres restaient "envoye" alors que deux avaient repondu.
+// Un vrai emetteur produit des instants distincts ; le decor doit faire pareil.
+let rang = 0;
+const env = (type, payload, from, to) => ({
+  id: `${type}-${payload.order_id}`,
+  v: 0,
+  ts: new Date(EPOQUE - 3600_000 + rang++ * 60_000).toISOString(),
+  from,
+  to,
+  type,
+  payload,
+});
+await rpc("bus.publish", {
+  envelope: env("order", {
+    order_id: "2026-07-26-0900-claudette-socle",
+    title: "Socle de reprise sur crash",
+    project: "berlioz",
+    priority: "high",
+  }, "jarvis", "claudette"),
+}).catch((e) => erreurs.push(`ordre socle: ${e.message}`));
+await rpc("bus.publish", {
+  envelope: env("order", {
+    order_id: "2026-07-26-0930-vigie-veille",
+    title: "Veille sur les appels d'offres GovTech",
+    project: "berlioz",
+    priority: "normal",
+    // Il ATTEND le socle : c'est ce lien qui fait vivre la colonne "en aval".
+    depends_on: ["2026-07-26-0900-claudette-socle"],
+  }, "jarvis", "vigie"),
+}).catch((e) => erreurs.push(`ordre veille: ${e.message}`));
+await rpc("bus.publish", {
+  envelope: env("order-ack", { order_id: "2026-07-26-0900-claudette-socle" }, "claudette", "jarvis"),
+}).catch(() => {});
+await rpc("bus.publish", {
+  envelope: env("order-blocked", {
+    order_id: "2026-07-26-0900-claudette-socle",
+    reason: "le merge vise une branche protégée, il faut votre accord",
+  }, "claudette", "jarvis"),
+}).catch(() => {});
+await rpc("bus.publish", {
+  envelope: env("order", {
+    order_id: "2026-07-26-0800-archiviste-fiches",
+    title: "Réindexation des fiches ROME 4.0",
+    project: "berlioz",
+    priority: "low",
+  }, "jarvis", "archiviste"),
+}).catch(() => {});
+await rpc("bus.publish", {
+  envelope: env("order-done", {
+    order_id: "2026-07-26-0800-archiviste-fiches",
+    summary: "4210 fiches réindexées, aucune perte.",
+    artifacts: [],
+  }, "archiviste", "jarvis"),
+}).catch(() => {});
+
 await rpc("ritual.create", {
   slug: "brief-matin",
   libelle: "Brief du matin",
@@ -351,14 +429,55 @@ try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, contient("Claudette"));
 
-  await surface(s.page, "01-accueil", { attendre: contient("Archiviste") });
+  // ACCUEIL, FILE AU REPOS : une decision listee, aucune depliee. C'est
+  // l'etat par defaut au demarrage.
+  await surface(s.page, "01-accueil", { attendre: surfaceVisible("accueil"), avant: 400 });
+
+  // ACCUEIL, FILE PLEINE : la tete depliee, les autres en colonne.
+  await surface(s.page, "19-accueil-file-pleine", {
+    ouvrir: () => s.page.click("[data-surface='accueil'] button:has-text('Détail')"),
+    attendre: () => document.body.innerText.toLowerCase().includes("replier la file"),
+    avant: 300,
+  });
+  await s.page.click("[data-surface='accueil'] button:has-text('Replier la file')").catch(() => {});
+
+  // PLANNING : la matrice a six colonnes, avec des ordres REELS publies sur le
+  // bus (un bloque, un livre, un qui en attend un autre).
+  await surface(s.page, "20-planning", {
+    ouvrir: () => ongletHaut(s.page, "Planning"),
+    attendre: surfaceVisible("planning"),
+    avant: 500,
+  });
+
+  // FICHE D'ORDRE : chronologie, motif de blocage, ordres en aval, cloture.
+  await surface(s.page, "21-fiche-ordre", {
+    ouvrir: () => s.page.click("[data-surface='planning'] button:has-text('Socle de reprise')"),
+    attendre: surfaceVisible("fiche-ordre"),
+    avant: 300,
+  });
+  await fermer(s.page, "fiche-ordre");
+
+  // PROJETS : la liste et le tableau de bord.
+  await surface(s.page, "22-projets", {
+    ouvrir: () => ongletHaut(s.page, "Projets"),
+    attendre: surfaceVisible("projets"),
+    avant: 400,
+  });
+
+  // REGLAGES : le hub des surfaces rares. C'est la porte qui a demenage, donc
+  // celle qui pouvait faire disparaitre cinq surfaces d'un coup.
+  await surface(s.page, "23-reglages-hub", {
+    ouvrir: () => ongletHaut(s.page, "Réglages"),
+    attendre: surfaceVisible("reglages"),
+    avant: 300,
+  });
 
   // Canaux. Le canal existe sur le disque, cree mais non demarre : c'est l'etat
   // que le panneau doit savoir dire ("cree, non demarre"), et il en porte la
   // porte de demarrage. Cf. la note sur la banniere en fin de phase.
   await surface(s.page, "07-canaux", {
     ouvrir: async () => {
-      await s.page.click("[data-surface='colonne'] button:text-is('Canaux')");
+      await ouvrirReglage(s.page, "canaux");
       await s.page.waitForFunction(surfaceVisible("canaux"), null, { timeout: 15_000 });
       await s.page.click("button:has-text('(créé, non démarré)')").catch(() => {});
     },
@@ -378,8 +497,9 @@ try {
   // l'etat d'apres-redemarrage, qui EXPLIQUE pourquoi aucune decision n'est
   // possible au lieu de la taire (arbitrage du 22/07).
   await surface(s.page, "14-agent-arrete-approbation", {
-    ouvrir: () => s.page.click("button:has-text('Claudette')"),
+    ouvrir: () => ouvrirAgent(s.page, "Claudette"),
     attendre: contient("est arrêté"),
+    avant: 300,
   });
 
   // Relance : la carte de decision devient atteignable.
@@ -391,7 +511,7 @@ try {
   // Conversation : un vrai aller-retour, sur le flux canne de la doublure.
   await surface(s.page, "02-conversation-agent", {
     ouvrir: async () => {
-      await s.page.click("button:has-text('Vigie')");
+      await ouvrirAgent(s.page, "Vigie");
       await s.page.click("button:has-text('Relancer Vigie')");
       await s.page.waitForFunction(
         () => {
@@ -443,38 +563,84 @@ try {
   await fermer(s.page, "conformite");
 
   await surface(s.page, "06-tableau-bord-projet", {
-    ouvrir: () => s.page.click("[data-surface='colonne'] button:has-text('Berlioz')"),
+    ouvrir: async () => {
+      await ongletHaut(s.page, "Projets");
+      await s.page.click("[data-surface='projets'] button:has-text('Berlioz')");
+    },
     attendre: surfaceVisible("tableau-bord-projet"),
     avant: 900,
   });
 
   await surface(s.page, "09-regles", {
-    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Règles')"),
+    ouvrir: () => ouvrirReglage(s.page, "regles"),
     attendre: surfaceVisible("regles"),
     avant: 400,
   });
   await fermer(s.page, "regles");
 
   await surface(s.page, "10-rituels", {
-    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Rituels')"),
+    ouvrir: () => ouvrirReglage(s.page, "rituels"),
     attendre: surfaceVisible("rituels"),
     avant: 400,
   });
   await fermer(s.page, "rituels");
 
   await surface(s.page, "11-vue-mobile", {
-    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Vue mobile')"),
+    ouvrir: () => ouvrirReglage(s.page, "mobile"),
     attendre: surfaceVisible("vue-mobile"),
     avant: 600,
   });
   await fermer(s.page, "vue-mobile");
 
   await surface(s.page, "03-creation-agent", {
-    ouvrir: () => s.page.click("[data-surface='colonne'] button:has-text('+ Nouvel agent')"),
+    ouvrir: () => ouvrirReglage(s.page, "agent"),
     attendre: surfaceVisible("creation-agent"),
     avant: 300,
   });
   await s.page.click("[data-surface='creation-agent'] button:has-text('Annuler')").catch(() => {});
+
+  // CLOTURE : geste HUMAIN, qui n'existait nulle part avant ce lot. On ouvre la
+  // fiche de l'ordre LIVRE et on le marque clos. La colonne Clos cesse alors
+  // d'etre un decor - c'est tout l'objet du geste.
+  await surface(s.page, "24-ordre-clos", {
+    ouvrir: async () => {
+      await ongletHaut(s.page, "Planning");
+      await s.page.click("[data-surface='planning'] button:has-text('Réindexation')");
+      await s.page.waitForFunction(surfaceVisible("fiche-ordre"), null, { timeout: 15_000 });
+      await s.page.click("[data-surface='fiche-ordre'] button:has-text('Marquer clos')");
+      await s.page.waitForTimeout(600);
+    },
+    attendre: () => document.body.innerText.toLowerCase().includes("clos · 1"),
+    avant: 400,
+  });
+
+  // INSCRIPTION D'UN CHANTIER : l'autre geste qui manquait. Le fichier existait
+  // et personne ne pouvait y ecrire, donc la colonne Backlog etait mort-nee.
+  await surface(s.page, "25-backlog-chantier", {
+    ouvrir: async () => {
+      await s.page.fill(
+        "[data-surface='planning'] input[aria-label='Titre du chantier']",
+        "Reprendre la recette téléphone",
+      );
+      await s.page.click("[data-surface='planning'] button:has-text('Inscrire')");
+      await s.page.waitForTimeout(700);
+    },
+    attendre: () => document.body.innerText.toLowerCase().includes("recette téléphone"),
+    avant: 400,
+  });
+
+  // ACCUEIL, FILE VIDE : on tranche la seule decision en attente, et l'ecran
+  // bascule sur la CASCADE - rien n'attend votre decision, mais voici ce qui
+  // est bloque. C'est l'etat le plus frequent de la journee.
+  await surface(s.page, "26-accueil-file-vide", {
+    ouvrir: async () => {
+      await ongletHaut(s.page, "Accueil");
+      await s.page.click("[data-surface='accueil'] button:has-text('Autoriser')").catch(() => {});
+      await s.page.waitForTimeout(900);
+    },
+    attendre: () => document.body.innerText.toLowerCase().includes("rien n'attend votre décision"),
+    avant: 400,
+  });
 
   // ------------------------------------------------------------------------
   // BANNIERE DE CANAL COUPE : NON CAPTUREE, ET CE N'EST PAS UN OUBLI.

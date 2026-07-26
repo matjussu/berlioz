@@ -18,6 +18,7 @@ import {
   type Unclassified,
   type QuotaView,
   type ActiviteView,
+  type OrderView,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 
@@ -78,6 +79,10 @@ export interface RosterState {
   // sans le disque, un rechargement de fenetre montre une bande vide apres
   // une heure de travail ; sans les evenements, il faudrait sonder.
   activite: Record<string, ActiviteView>;
+  // TOUS les ordres du bus, toutes provenances. L'accueil et la matrice
+  // raisonnent sur la FLOTTE : "qu'est-ce qui est bloque" ne se pose pas
+  // projet par projet quand on ouvre l'application le matin.
+  ordres: OrderView[];
 }
 
 const initial: RosterState = {
@@ -99,6 +104,7 @@ const initial: RosterState = {
   unclassified: null,
   quota: null,
   activite: {},
+  ordres: [],
 };
 
 type Action =
@@ -114,6 +120,7 @@ type Action =
   | { type: "approvals"; entries: ApprovalEntry[] }
   | { type: "quota"; quota: QuotaView }
   | { type: "activite"; par_agent: Record<string, ActiviteView> }
+  | { type: "ordres"; ordres: OrderView[] }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
@@ -151,6 +158,9 @@ function reducer(state: RosterState, action: Action): RosterState {
 
     case "activite":
       return { ...state, activite: { ...state.activite, ...action.par_agent } };
+
+    case "ordres":
+      return { ...state, ordres: action.ordres };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -428,6 +438,10 @@ export interface RosterApi {
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
   stop: (slug: string) => void;
+  inscrireChantier: (projet: string, titre: string) => void;
+  retirerChantier: (projet: string, id: string) => void;
+  clore: (order_id: string) => void;
+  rouvrir: (order_id: string) => void;
 }
 
 async function loadDigest(dispatch: Dispatch<Action>, slug: string) {
@@ -471,6 +485,19 @@ export function useRoster(): RosterApi {
           ev.event === "approval.expired")
       ) {
         void loadDigest(dispatch, p);
+      }
+      if (
+        ev.event === "project.changed" ||
+        ev.event === "approval.decided" ||
+        ev.event === "approval.requested"
+      ) {
+        // Les ordres se relisent sur un EVENEMENT reel, jamais en sondage :
+        // un chiffre affiche correspond donc a un fait qui vient de se
+        // produire, et non a la derniere fois qu'on a pense a demander.
+        void agentHost
+          .request<OrderView[]>("order.list")
+          .then((o) => dispatch({ type: "ordres", ordres: o ?? [] }))
+          .catch(() => {});
       }
       if (ev.event === "supervisor.ready") {
         // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
@@ -531,7 +558,40 @@ export function useRoster(): RosterApi {
     stop: (slug) => {
       agentHost.request("agent.stop", { agent: slug }).catch(() => {});
     },
+    inscrireChantier: (projet, titre) => {
+      agentHost
+        .request("project.chantier", { slug: projet, title: titre })
+        .then(() => loadOrdres(dispatch))
+        .catch(() => {});
+    },
+    retirerChantier: (projet, id) => {
+      agentHost
+        .request("project.chantier.retirer", { slug: projet, id })
+        .then(() => loadOrdres(dispatch))
+        .catch(() => {});
+    },
+    clore: (order_id) => {
+      agentHost
+        .request("order.clore", { order_id })
+        .then(() => loadOrdres(dispatch))
+        .catch(() => {});
+    },
+    rouvrir: (order_id) => {
+      agentHost
+        .request("order.rouvrir", { order_id })
+        .then(() => loadOrdres(dispatch))
+        .catch(() => {});
+    },
   };
+}
+
+async function loadOrdres(dispatch: Dispatch<Action>) {
+  try {
+    const o = await agentHost.request<OrderView[]>("order.list");
+    dispatch({ type: "ordres", ordres: o ?? [] });
+  } catch {
+    /* le moteur n'a pas repondu : on garde ce qu'on avait, sans inventer */
+  }
 }
 
 async function loadLists(dispatch: Dispatch<Action>) {
@@ -570,6 +630,9 @@ async function loadLists(dispatch: Dispatch<Action>) {
     ] as const),
   );
   dispatch({ type: "activite", par_agent: Object.fromEntries(journaux) });
+
+  const ordres = await safe<OrderView[]>("order.list", undefined, []);
+  dispatch({ type: "ordres", ordres: ordres ?? [] });
   // channel.status exige un connector connu ; sans liste de canaux exposee, on
   // s'appuie sur les evenements channel.* emis a l'execution. Vide au demarrage
   // = "aucun canal connu", ce qui est la verite tant qu'aucun n'a signale.

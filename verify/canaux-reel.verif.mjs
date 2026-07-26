@@ -29,6 +29,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 
@@ -99,10 +100,10 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   const ouvrirPanneau = async () => {
-    await s.page.click("button:text-is('Canaux')");
+    await ouvrirReglage(s.page, "canaux");
     await s.page.waitForFunction(
       () => document.body.innerText.toLowerCase().includes("canaux existants"),
       { timeout: 10_000 }
@@ -118,9 +119,8 @@ try {
   };
 
   // ---------- B1 : creation avec le VRAI jeton, depuis l'ecran ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
+  // Le mot "canaux" n'apparait plus avant d'avoir ouvert l'onglet Reglages
+  // (refonte du 26/07) : `ouvrirPanneau` porte l'attente.
   await ouvrirPanneau();
   await s.page.fill("input[aria-label='Nom du canal']", CANAL);
   await s.page.selectOption("select[aria-label='Agent joint par ce canal']", AGENT);

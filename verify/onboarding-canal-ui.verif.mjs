@@ -24,6 +24,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-onboarding-"));
@@ -123,13 +124,13 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- W1 : relançable depuis le panneau canaux ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
-  await s.page.click("button:text-is('Canaux')");
+  // L'attente sur le mot "canaux" a saute : la porte est dans l'onglet
+  // Reglages depuis le 26/07, le mot n'apparait donc qu'apres l'ouverture.
+  // `ouvrirReglage` attend deja la surface Reglages puis la surface visee.
+  await ouvrirReglage(s.page, "canaux");
   await s.page.click("button:text-is('Assistant pas à pas')");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("le jeton de votre bot"),
@@ -217,7 +218,7 @@ try {
   await s.page.click("button:text-is('Fermer')");
 
   // ---------- W6 : ABANDON sans etat fantome ----------
-  await s.page.click("button:text-is('Canaux')");
+  await ouvrirReglage(s.page, "canaux");
   await s.page.click("button:text-is('Assistant pas à pas')");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("le jeton de votre bot"),

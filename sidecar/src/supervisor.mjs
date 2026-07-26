@@ -24,7 +24,7 @@ import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
-import { buildDigest, unclassified } from "./projects/aggregate.mjs";
+import { buildDigest, unclassified, tousLesOrdres } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
@@ -1965,6 +1965,83 @@ const METHODS = {
     appendJsonl(path.join(projectDir(WORKSPACE, slug), "decisions.jsonl"), entry);
     return entry;
   },
+  // TOUS les ordres, toutes provenances. L'accueil et la matrice raisonnent
+  // sur la flotte : "qu'est-ce qui est bloque" ne se pose pas projet par
+  // projet quand on ouvre l'application le matin.
+  "order.list": () => tousLesOrdres(WORKSPACE),
+
+  // ---------- chantiers : LE GESTE QUI MANQUAIT ----------
+  //
+  // `chantiers.json` existait dans le modele projet, et `aggregate.mjs`
+  // calculait deja "chantier sans ordre". Mais AUCUN verbe ne permettait d'en
+  // inscrire un : le fichier avait un lecteur et zero ecrivain. C'est le meme
+  // motif que `decisions.jsonl` le 22/07, qui consignait dans le vide, en
+  // miroir. Une colonne Backlog sans ce geste aurait ete mort-nee.
+  //
+  // Un chantier est du GROS GRAIN saisi par l'humain : ce qu'on a decide de
+  // faire, avant qu'un ordre existe. C'est la memoire du plan de la journee.
+  "project.chantier": ({ slug, title }) => {
+    if (!title || !String(title).trim()) throw new Error("titre de chantier requis");
+    const fichier = path.join(projectDir(WORKSPACE, slug), "chantiers.json");
+    const lu = fs.existsSync(fichier)
+      ? JSON.parse(fs.readFileSync(fichier, "utf8"))
+      : { chantiers: [] };
+    const entry = {
+      id: `ch-${Date.now()}`,
+      title: String(title).trim(),
+      at: new Date().toISOString(),
+    };
+    lu.chantiers = [...(lu.chantiers ?? []), entry];
+    fs.writeFileSync(fichier, JSON.stringify(lu, null, 2) + "\n");
+    write({ event: "project.changed", params: { slug } });
+    return entry;
+  },
+  "project.chantier.retirer": ({ slug, id }) => {
+    const fichier = path.join(projectDir(WORKSPACE, slug), "chantiers.json");
+    if (!fs.existsSync(fichier)) return { retire: false };
+    const lu = JSON.parse(fs.readFileSync(fichier, "utf8"));
+    const avant = (lu.chantiers ?? []).length;
+    lu.chantiers = (lu.chantiers ?? []).filter((c) => c.id !== id);
+    fs.writeFileSync(fichier, JSON.stringify(lu, null, 2) + "\n");
+    write({ event: "project.changed", params: { slug } });
+    // On DIT si le retrait a eu lieu : un geste qui declare avoir agi sans
+    // avoir rien change est le motif de la revocation de facade (22/07).
+    return { retire: lu.chantiers.length < avant };
+  },
+
+  // ---------- cloture d'un ordre : UN GESTE HUMAIN, PAS UNE MESURE ----------
+  //
+  // Le moteur sait qu'un agent a LIVRE (`order-done` sur le bus). Il ne sait
+  // pas, et ne peut pas savoir, que l'humain a REGARDE, integre, et considere
+  // l'affaire finie. Ces deux faits ne sont pas le meme et les fondre ferait
+  // disparaitre le second : un ordre livre resterait indefiniment dans la
+  // colonne "livre", ou pire, une cloture serait deduite du temps ecoule.
+  //
+  // La cloture vit donc a part, dans `clotures.jsonl` du workspace, en
+  // append-only. Elle ne modifie AUCUNE enveloppe du bus : le bus est le
+  // journal de ce que les agents ont fait, pas de ce que l'humain en pense.
+  "order.clore": ({ order_id, note }) => {
+    if (!order_id || !String(order_id).trim()) throw new Error("order_id requis");
+    const entry = {
+      order_id: String(order_id).trim(),
+      note: note ?? null,
+      at: new Date().toISOString(),
+      by: "ui",
+    };
+    appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
+    write({ event: "project.changed", params: { slug: null } });
+    return entry;
+  },
+  "order.rouvrir": ({ order_id }) => {
+    // Rouvrir = consigner l'inverse, jamais effacer. Le journal garde les deux
+    // gestes : "j'ai clos" puis "je rouvre" est une information, un fichier
+    // reecrit n'en est pas une.
+    const entry = { order_id, at: new Date().toISOString(), by: "ui", rouvert: true };
+    appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
+    write({ event: "project.changed", params: { slug: null } });
+    return entry;
+  },
+
   // ---------- rituels natifs ----------
   // Le contenu vient de l'agregation du tableau de bord, la diffusion passe
   // par le BUS (channel-out), jamais en appel direct au connecteur.

@@ -135,7 +135,7 @@ async function observerBande(initStorage) {
     await gotoWithRetry(
       s.page,
       srv.baseUrl,
-      () => document.querySelector('[data-surface="colonne"]') !== null,
+      () => document.querySelector('[data-surface="barre-haute"]') !== null,
     );
     await settle(s.page, { extraMs: 500 });
     const positions = await s.page.evaluate(() => {

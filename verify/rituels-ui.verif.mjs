@@ -20,6 +20,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-rituels-ui-"));
@@ -119,13 +120,15 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- U0 : le geste existe, l'etat vide est DIT ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rituels"), {
-    timeout: 30_000,
-  });
-  await s.page.click("button:text-is('Rituels')");
+  // L'attente sur le mot "rituels" a saute : depuis la refonte du 26/07, la
+  // porte est dans l'onglet Reglages, donc le mot n'apparait qu'APRES
+  // l'ouverture. `ouvrirReglage` attend deja la surface Reglages puis la
+  // surface visee - l'attente d'avant verifiait la presence d'un bouton de
+  // colonne laterale qui n'existe plus.
+  await ouvrirReglage(s.page, "rituels");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("rituels existants"),
     { timeout: 10_000 }
