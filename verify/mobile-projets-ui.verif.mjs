@@ -79,8 +79,8 @@ try {
   const listeAffichee = await s.page
     .waitForFunction(
       () =>
-        document.body.innerText.includes("Projet Alpha") &&
-        document.body.innerText.includes("Projet Beta"),
+        document.body.innerText.toLowerCase().includes("projet alpha") &&
+        document.body.innerText.toLowerCase().includes("projet beta"),
       { timeout: 15_000 }
     )
     .then(() => true)
@@ -115,8 +115,8 @@ try {
   const revenu = await s.page
     .waitForFunction(
       () =>
-        document.body.innerText.includes("Projet Alpha") &&
-        document.body.innerText.includes("Projet Beta"),
+        document.body.innerText.toLowerCase().includes("projet alpha") &&
+        document.body.innerText.toLowerCase().includes("projet beta"),
       { timeout: 15_000 }
     )
     .then(() => true)
@@ -136,8 +136,8 @@ try {
   const retombe = await s.page
     .waitForFunction(
       () =>
-        document.body.innerText.includes("Projet Alpha") &&
-        !document.body.innerText.includes("Projet Beta"),
+        document.body.innerText.toLowerCase().includes("projet alpha") &&
+        !document.body.innerText.toLowerCase().includes("projet beta"),
       { timeout: 20_000 }
     )
     .then(() => true)

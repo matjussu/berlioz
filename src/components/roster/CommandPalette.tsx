@@ -71,10 +71,10 @@ export function CommandPalette({
   }, [curseur]);
 
   return (
-    <div className="rk-scale-in absolute bottom-16 left-0 z-20 w-[560px] overflow-hidden rounded-xl border border-[#2c2c2c] bg-[#171717] shadow-[0_16px_48px_rgba(0,0,0,.55)]">
-      <div className="flex items-baseline justify-between border-b border-[#222] px-4 py-2.5">
-        <span className="text-[11px] tracking-[0.08em] text-rk-faint">COMMANDES</span>
-        <span className="text-[11px] text-rk-ghost">
+    <div className="rk-scale-in absolute bottom-16 left-0 z-20 w-[560px] overflow-hidden border border-rk-rule bg-rk-panel">
+      <div className="flex items-baseline justify-between border-b border-rk-line px-4 py-2.5">
+        <span className="rk-libelle">Commandes</span>
+        <span className="rk-libelle">
           {mesureAbsente
             ? "aucune mesure"
             : `${resultats.length} résultat${resultats.length > 1 ? "s" : ""}`}
@@ -84,14 +84,14 @@ export function CommandPalette({
       {mesureAbsente ? (
         // Rien de MESURE : on l'explique au lieu de proposer une liste
         // plausible qui echouerait a l'execution.
-        <p className="px-4 py-3 text-[12.5px] leading-relaxed text-rk-faint">
+        <p className="rk-prose px-4 py-3">
           Les commandes disponibles sont fournies par la session elle-même. Elles apparaîtront
           après le premier démarrage de cet agent.
         </p>
       ) : resultats.length === 0 ? (
-        <p className="px-4 py-3 text-[12.5px] text-rk-faint">Aucune commande ne correspond.</p>
+        <p className="rk-prose px-4 py-3">Aucune commande ne correspond.</p>
       ) : (
-        <div ref={listeRef} className="flex max-h-72 flex-col overflow-y-auto p-1.5">
+        <div ref={listeRef} className="flex max-h-72 flex-col overflow-y-auto">
           {resultats.map((c, i) => {
             const actif = i === curseur;
             return (
@@ -102,33 +102,34 @@ export function CommandPalette({
                 onMouseEnter={() => setCurseur(i)}
                 onClick={() => onExecuter(c.name)}
                 className={[
-                  "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors",
-                  actif ? "bg-[#242424]" : "hover:bg-white/[0.03]",
+                  "relative flex items-center gap-3 border-b border-rk-line px-4 py-2.5 text-left transition-colors",
+                  actif ? "bg-rk-sel" : "hover:bg-rk-sel",
                 ].join(" ")}
               >
-                {actif && (
-                  <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-rk-accent" />
-                )}
+                {/* Le filet de curseur est en encre : parcourir une liste
+                    n'est pas encore agir. Le vermillon reste pour le fragment
+                    deja saisi, qui dit ou en est le geste. */}
+                {actif && <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-rk-rule" />}
                 <span
-                  className={`w-[110px] flex-none font-mono text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
+                  className={`w-[110px] flex-none text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
                 >
-                  /<span className="text-rk-accent">{c.name.slice(0, filtre.length)}</span>
+                  /<span className="text-rk-accent-txt">{c.name.slice(0, filtre.length)}</span>
                   {c.name.slice(filtre.length)}
                 </span>
                 <span className="flex-1 truncate text-[12.5px] text-rk-dim">
                   {c.description ?? ""}
                 </span>
-                {actif && <span className="font-mono text-[11px] text-rk-ghost">↵</span>}
+                {actif && <span className="rk-libelle-fin">↵</span>}
               </button>
             );
           })}
         </div>
       )}
 
-      <div className="flex gap-4 border-t border-[#222] px-4 py-2 text-[11px] text-rk-ghost">
-        <span>↑↓ naviguer</span>
-        <span>↵ exécuter</span>
-        <span>esc fermer</span>
+      <div className="flex gap-5 border-t border-rk-line px-4 py-2.5">
+        <span className="rk-libelle-fin">↑↓ naviguer</span>
+        <span className="rk-libelle-fin">↵ exécuter</span>
+        <span className="rk-libelle-fin">esc fermer</span>
       </div>
     </div>
   );

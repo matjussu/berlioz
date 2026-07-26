@@ -77,14 +77,14 @@ const s = await launchPage({ device: "desktop" });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.body.innerText.includes("Roster")
+    document.querySelector('[data-surface="colonne"]') !== null
   );
 
   // ---------- U0 : l'espace est VIDE, donc l'ecran de premier lancement ----------
   // Sans ce point de depart, on ne saurait pas si l'import a cree l'agent ou
   // s'il etait deja la. Une preuve doit partir d'un etat connu.
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Créez votre premier agent"),
+    () => document.body.innerText.toLowerCase().includes("créez votre premier agent"),
     { timeout: 30_000 }
   );
   check(
@@ -95,7 +95,7 @@ try {
   // ---------- U1 : le geste existe et mene quelque part ----------
   await s.page.click("button:has-text(\"ou importer un dossier d'agent existant\")");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Importer un dossier d'agent existant"),
+    () => document.body.innerText.toLowerCase().includes("importer un dossier d'agent existant"),
     { timeout: 10_000 }
   );
   check(true, "U1: l'ecran d'import s'ouvre depuis le premier lancement");
@@ -105,7 +105,7 @@ try {
   await champChemin.fill(SRC);
   await s.page.click("button:has-text('Analyser')");
   await s.page.waitForFunction(
-    () => !document.body.innerText.includes("Aucun setup Claude Code détecté"),
+    () => !document.body.innerText.toLowerCase().includes("aucun setup claude code détecté"),
     { timeout: 20_000 }
   );
   await settle(s.page, { extraMs: 300 });
@@ -143,7 +143,7 @@ try {
 
   // ---------- U5 : l'ecran ne montre AUCUNE erreur ----------
   // Le defaut du 21/07 se voyait ici, en toutes lettres : "ecriture refusee".
-  const texte = await s.page.evaluate(() => document.body.innerText);
+  const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     !/écriture refusée|ecriture refusee|import refusé/i.test(texte),
     "U5: aucune erreur d'ecriture refusee affichee a l'utilisateur"

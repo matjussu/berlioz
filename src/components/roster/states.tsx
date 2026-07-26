@@ -5,19 +5,31 @@
 //   StoppedState     -> agent.status === "stopped" (6a)
 //   ChannelBanner    -> channel.down pour le canal de l'agent (6e)
 //   QuotaState       -> vraie erreur de rate-limit du SDK (6f) - voir note.
+//
+// Langage Berlioz. Deux points meritent d'etre dits, parce qu'ils ne sont pas
+// que de la teinte :
+//
+// 1. L'attente n'est plus une roue qui tourne. Un anneau en rotation est une
+//    forme ronde et un degrade de bordure, deux choses que ce systeme n'a pas.
+//    Elle est remplacee par un carre qui bat, qui est l'idiome du curseur
+//    monospace. L'information portee est la meme : ca vit, ca n'a pas fini.
+// 2. Les messages qui viennent du moteur MOT POUR MOT sont de la prose longue
+//    lue par un humain, donc soumis a la compensation du monospace : .rk-prose
+//    bloque la colonne vers 70 caracteres. Un message de refus du superviseur
+//    peut atteindre 300 caracteres ; en pleine largeur de fenetre, en mono, il
+//    devient illisible exactement au moment ou il compte le plus.
 
-import type { CSSProperties } from "react";
 import type { AgentStatus } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
+import { AgentAvatar } from "./AgentAvatar";
 
-function Spinner() {
-  return (
-    <span className="rk-spin mb-6 box-border inline-block size-[26px] rounded-full border-2 border-[#2a2a2a] border-t-rk-accent" />
-  );
+/** Battement d'attente : un carre plein qui clignote, idiome du curseur. */
+function Battement({ className = "" }: { className?: string }) {
+  return <span className={`rk-blink inline-block size-[9px] bg-rk-rule ${className}`} />;
 }
 
 // Connexion au moteur. DEUX etats, et la distinction est tout l'interet :
-// tant qu'on attend, un spinner est honnete ; des que le moteur a REFUSE de
+// tant qu'on attend, un battement est honnete ; des que le moteur a REFUSE de
 // demarrer, il ne l'est plus. Le 21/07 en recette native, un superviseur
 // orphelin gardait le verrou : le moteur disait tres bien pourquoi il
 // refusait, l'interface jetait sa phrase et faisait tourner une roue. Elle ne
@@ -25,44 +37,47 @@ function Spinner() {
 export function ConnectingState({ blocage }: { blocage?: string | null }) {
   if (blocage) {
     return (
-      <div className="rk-fade flex flex-1 flex-col items-center justify-center px-10 text-center">
-        <div className="mb-5 flex size-[26px] items-center justify-center rounded-full border-2 border-rk-accent text-[15px] text-rk-accent">
-          !
-        </div>
-        <div className="text-[16px] font-semibold text-rk-bright">
-          Le moteur n'a pas démarré
-        </div>
-        {/* Le message vient du moteur, mot pour mot : c'est lui qui sait
-            pourquoi il refuse, l'interface n'a pas a le paraphraser. */}
-        <div className="mt-2 max-w-[460px] text-[13px] leading-relaxed text-rk-dim">
-          {blocage}
-        </div>
-        <div className="mt-3 text-[12px] text-rk-ghost">
-          Fermez l'autre fenêtre Roster, puis relancez celle-ci.
+      <div
+        data-surface="moteur-injoignable"
+        className="rk-fade flex flex-1 flex-col items-center justify-center px-10"
+      >
+        <div className="flex w-full max-w-[70ch] flex-col border border-rk-rule bg-rk-panel">
+          <div className="flex items-center gap-3 border-b border-rk-rule px-5 py-3">
+            {/* Vermillon : il y a un geste a faire, et il est dit plus bas. */}
+            <span className="flex size-[18px] flex-none items-center justify-center bg-rk-accent text-[12px] font-bold text-rk-accent-fg">
+              !
+            </span>
+            <span className="rk-libelle-fort">Le moteur n'a pas démarré</span>
+          </div>
+          {/* Le message vient du moteur, mot pour mot : c'est lui qui sait
+              pourquoi il refuse, l'interface n'a pas a le paraphraser. */}
+          <div className="rk-prose rk-prose-fort px-5 py-4">{blocage}</div>
+          <div className="border-t border-rk-line px-5 py-3">
+            <span className="rk-prose block text-[12.5px]">
+              Fermez l'autre fenêtre Berlioz, puis relancez celle-ci.
+            </span>
+          </div>
         </div>
       </div>
     );
   }
   return (
-    <div className="rk-fade flex flex-1 flex-col items-center justify-center">
-      <Spinner />
-      <div className="text-[16px] font-semibold text-rk-bright">Connexion au superviseur</div>
-      <div className="mt-2 text-[13px] text-rk-faint">Démarrage du moteur local…</div>
+    <div className="rk-fade flex flex-1 flex-col items-center justify-center gap-4">
+      <Battement />
+      <div className="rk-libelle-fort">Connexion au superviseur</div>
+      <div className="rk-prose text-center">Démarrage du moteur local…</div>
     </div>
   );
 }
 
 export function StartingState({ agent }: { agent: AgentStatus }) {
   return (
-    <div
-      className="rk-fade flex flex-1 flex-col items-center justify-center"
-      style={{ "--agent": agent.color } as CSSProperties}
-    >
-      <Spinner />
-      <div className="text-[16px] font-semibold text-rk-bright">Démarrage de {agent.name}</div>
-      <div className="mt-2 flex items-center gap-2 text-[13px] text-rk-faint">
-        <span className="size-1.5 rounded-full bg-[var(--agent)]" />
-        Chargement de la mémoire et de la session…
+    <div className="rk-fade flex flex-1 flex-col items-center justify-center gap-4">
+      <AgentAvatar slug={agent.slug} taille={44} etat="actif" />
+      <div className="rk-libelle-fort">Démarrage de {agent.name}</div>
+      <div className="flex items-center gap-2.5">
+        <Battement className="size-[7px]" />
+        <span className="rk-prose">Chargement de la mémoire et de la session…</span>
       </div>
     </div>
   );
@@ -78,41 +93,40 @@ export function StoppedState({
   approbationEnAttente?: boolean;
 }) {
   return (
-    <div
-      className="rk-fade flex flex-1 items-center justify-center px-12"
-      style={{ "--agent": agent.color } as CSSProperties}
-    >
-      <div className="flex max-w-[400px] flex-col items-center text-center">
-        <span className="mb-5 box-border flex size-10 items-center justify-center rounded-full border-[1.5px] border-[var(--agent)]">
-          <span className="size-2.5 rounded-[2px] bg-rk-mute" />
-        </span>
-        <div className="mb-2 text-[17px] font-semibold text-rk-bright">
-          {agent.name} est arrêté
+    <div className="rk-fade flex flex-1 items-center justify-center px-12">
+      <div className="flex max-w-[70ch] flex-col items-start">
+        <div className="mb-5 flex items-center gap-3.5">
+          <AgentAvatar slug={agent.slug} taille={44} etat="arrete" />
+          <div>
+            <div className="rk-libelle-fort">{agent.name} est arrêté</div>
+            <div className="rk-libelle mt-1">
+              {agent.started_at
+                ? `Démarré ${formatRelative(agent.started_at)}`
+                : "Aucune session en cours"}
+            </div>
+          </div>
         </div>
-        <div className="mb-[22px] text-[13.5px] leading-[1.6] text-balance text-rk-dim">
+        <div className="rk-prose mb-5">
           Son processus ne tourne pas sur cette machine. Sa mémoire et cette conversation sont
           conservées, tout reprendra exactement où vous en étiez.
         </div>
         {/* Choix assume V1 (arbitrage Matteo 22/07) : une demande en attente
             sur un agent arrete n'offre AUCUN geste de decision ici - on
             l'explique au lieu de la taire. Decider pour un agent arrete
-            (applique au redemarrage) est en backlog V1.1. */}
+            (applique au redemarrage) est en backlog V1.1.
+            Le filet est vermillon parce que quelque chose attend bien un geste
+            de l'utilisateur ; le texte, lui, reste en encre : il informe. */}
         {approbationEnAttente && (
-          <div className="mb-[22px] rounded-lg border border-rk-line-soft px-4 py-3 text-[12.5px] leading-[1.6] text-rk-dim">
-            Une approbation est en attente pour cet agent. Elle ne peut pas être décidée tant
-            qu’il est arrêté : démarrez-le pour voir la demande et trancher.
+          <div className="mb-5 border border-rk-line border-l-[3px] border-l-rk-accent px-4 py-3">
+            <span className="rk-prose block">
+              Une approbation est en attente pour cet agent. Elle ne peut pas être décidée tant
+              qu’il est arrêté : démarrez-le pour voir la demande et trancher.
+            </span>
           </div>
         )}
-        <button
-          type="button"
-          onClick={onRestart}
-          className="rounded-lg bg-rk-accent px-5 py-[9px] text-[13px] font-semibold text-rk-accent-fg transition-all duration-150 hover:bg-rk-accent-hi active:scale-[0.98]"
-        >
+        <button type="button" onClick={onRestart} className="rk-btn">
           Relancer {agent.name}
         </button>
-        <span className="mt-3.5 text-[12px] text-rk-ghost">
-          {agent.started_at ? `Démarré ${formatRelative(agent.started_at)}` : "Aucune session en cours"}
-        </span>
       </div>
     </div>
   );
@@ -129,18 +143,14 @@ export function ChannelBanner({
 }) {
   const handle = connector.replace(/^tg:/, "@");
   return (
-    <div className="rk-fade flex flex-none items-center gap-3 border-b border-rk-warn-line bg-rk-warn-bg px-7 py-[11px]">
-      <span className="size-[7px] flex-none rounded-full bg-rk-accent" />
-      <span className="flex-1 text-[13px] text-rk-strong">
-        Le canal <span className="font-mono text-[12.5px]">{handle}</span> a perdu la connexion
-        {reason ? ` (${reason})` : ""}. Les messages envoyés depuis votre téléphone n'arrivent plus.
+    <div className="rk-fade flex flex-none items-center gap-4 border-b border-rk-line border-l-[3px] border-l-rk-accent bg-rk-warn-bg px-7 py-3">
+      <span className="rk-prose rk-prose-fort flex-1">
+        Le canal <span className="rk-puce rk-puce-agir">{handle}</span> a perdu la connexion
+        {reason ? ` (${reason})` : ""}. Les messages envoyés depuis votre téléphone n'arrivent
+        plus.
       </span>
       {onReconnect && (
-        <button
-          type="button"
-          onClick={onReconnect}
-          className="flex-none rounded-md bg-rk-accent px-3.5 py-[5px] text-[12px] font-semibold text-rk-accent-fg transition-colors hover:bg-rk-accent-hi"
-        >
+        <button type="button" onClick={onReconnect} className="rk-btn rk-btn-mini flex-none">
           Reconnecter
         </button>
       )}
@@ -153,28 +163,20 @@ export function ChannelBanner({
 // docs/NON-VERIFIE.md). Composant pret ; il ne s'affiche que sur un vrai
 // signal, jamais sur une supposition. `resetAt` n'est rendu que s'il est MESURE
 // (present dans l'erreur du SDK), sinon on dit "limite atteinte" sans heure.
-export function QuotaState({
-  agent,
-  resetAt,
-}: {
-  agent: AgentStatus;
-  resetAt: string | null;
-}) {
+export function QuotaState({ agent, resetAt }: { agent: AgentStatus; resetAt: string | null }) {
   return (
-    <div className="rk-fade flex max-w-[74%] flex-col gap-3 rounded-[10px] border border-rk-line-soft bg-rk-header px-5 py-[18px]">
-      <div className="text-[13px] font-semibold text-rk-bright">
-        {agent.name} a atteint sa limite d'usage
+    <div className="rk-fade flex max-w-[70ch] flex-col border border-rk-line bg-rk-raised">
+      <div className="border-b border-rk-line px-5 py-3">
+        <span className="rk-libelle-fort">{agent.name} a atteint sa limite d'usage</span>
       </div>
-      <div className="text-[13.5px] leading-[1.6] text-balance text-rk-dim">
+      <div className="rk-prose px-5 py-4">
         La limite de calcul autorisée est atteinte. Votre message est gardé, il sera traité à la
         reprise.
       </div>
       {resetAt && (
-        <div className="flex items-center gap-2.5 text-[12px] text-rk-strong">
-          <span className="inline-block h-1 w-[120px] overflow-hidden rounded-full bg-[#242424]">
-            <span className="block h-full w-full bg-rk-mute" />
-          </span>
-          Reprise à {formatClock(resetAt)}
+        <div className="flex items-center gap-3 border-t border-rk-line px-5 py-2.5">
+          <span className="rk-libelle">Reprise</span>
+          <span className="text-[12px] text-rk-strong tabular-nums">{formatClock(resetAt)}</span>
         </div>
       )}
     </div>

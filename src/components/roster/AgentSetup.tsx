@@ -14,6 +14,8 @@
 
 import { useState } from "react";
 import { agentHost } from "@/lib/agentHost";
+import { couleurAgent } from "@/lib/agentAvatar";
+import { AgentAvatar } from "./AgentAvatar";
 
 // Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
 // navigateur (dev-bridge, et donc nos captures) il n'y a pas de systeme de
@@ -22,8 +24,13 @@ import { agentHost } from "@/lib/agentHost";
 // promettrait quelque chose d'indisponible.
 const fenetreNative = () => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-// Palette proposee par le design lui-meme (prop agentColor de la planche).
-export const COULEURS = ["#3fbfae", "#8b93f8", "#e08bc0", "#a3c96a"];
+// La couleur d'agent n'est plus CHOISIE. Elle est derivee de la meme graine
+// que l'avatar (couleurAgent), pour deux raisons : le bureau n'affiche plus
+// aucune pastille de couleur - un choix sans effet visible serait un controle
+// qui ment - et laisser choisir une teinte a cote d'un avatar deja colore
+// donnerait deux identites concurrentes au meme agent. Le champ `color`
+// continue d'etre ecrit dans agent.json (le moteur le range dans le confort,
+// champs-agent.mjs:28) : la valeur reste reelle, elle n'est plus arbitraire.
 
 interface Inventaire {
   root: string;
@@ -55,7 +62,7 @@ export function versSlug(nom: string): string {
 }
 
 const champ =
-  "w-full rounded-lg border border-rk-line-soft bg-rk-field px-3 py-2 text-[13.5px] text-rk-text placeholder:text-rk-ghost focus:border-[#333] focus:outline-none";
+  "rk-champ w-full";
 
 export function AgentSetup({
   depart = "creer",
@@ -72,7 +79,6 @@ export function AgentSetup({
 
   const [nom, setNom] = useState("");
   const [role, setRole] = useState("");
-  const [couleur, setCouleur] = useState(COULEURS[0]);
 
   const [chemin, setChemin] = useState("");
   const [inv, setInv] = useState<Inventaire | null>(null);
@@ -106,7 +112,7 @@ export function AgentSetup({
         slug,
         name: nom.trim(),
         description: role.trim(),
-        color: couleur,
+        color: couleurAgent(slug),
       });
       onDone(slug);
     } catch (e) {
@@ -157,8 +163,8 @@ export function AgentSetup({
 
   if (vue === "creer") {
     return (
-      <div className="rk-scale-in flex w-[420px] flex-col gap-4">
-        <div className="text-[17px] font-semibold text-rk-bright">Nouvel agent</div>
+      <div data-surface="creation-agent" className="rk-scale-in flex w-[460px] flex-col gap-4">
+        <div className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">Nouvel agent</div>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] text-rk-dim">Nom</span>
@@ -171,7 +177,7 @@ export function AgentSetup({
           />
           {/* Le slug est DERIVE et montre : c'est le nom du dossier cree sur
               la machine, pas un detail cache. */}
-          {slug && <span className="font-mono text-[11px] text-rk-ghost">dossier agents/{slug}</span>}
+          {slug && <span className=" text-[11px] text-rk-ghost">dossier agents/{slug}</span>}
         </label>
 
         <label className="flex flex-col gap-1.5">
@@ -184,49 +190,49 @@ export function AgentSetup({
           />
         </label>
 
-        <div className="flex flex-col gap-2">
-          <span className="text-[12px] text-rk-dim">Couleur d'identification</span>
-          <div className="flex items-center gap-2.5">
-            {COULEURS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={`couleur ${c}`}
-                onClick={() => setCouleur(c)}
-                className={[
-                  "size-6 rounded-full transition-transform",
-                  couleur === c
-                    ? "ring-2 ring-rk-dim ring-offset-2 ring-offset-rk-bg"
-                    : "hover:scale-110",
-                ].join(" ")}
-                style={{ background: c }}
-              />
-            ))}
+        {/* Apercu de l'avatar : deterministe, donc il apparait des que le nom
+            donne un slug, et ce sera exactement celui de l'agent cree. Ce
+            n'est pas une decoration, c'est la seule identite visuelle qu'il
+            aura. */}
+        <div className="flex items-center gap-3.5 border border-rk-line px-3.5 py-3">
+          {slug ? (
+            <AgentAvatar slug={slug} taille={44} etat="actif" />
+          ) : (
+            <span className="size-[44px] flex-none border border-rk-line bg-rk-field" />
+          )}
+          <div className="flex flex-col gap-1">
+            <span className="rk-libelle">Signe de l'agent</span>
+            <span className="text-[11.5px] text-rk-dim">
+              {slug ? "Dérivé du nom, il ne changera plus." : "Apparaît dès que le nom est saisi."}
+            </span>
           </div>
         </div>
 
-        {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+        {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
-        <div className="mt-1 flex items-center gap-2.5">
+        {/* Les libelles de geste sont en capitales et interlettres : ils sont
+            plus larges qu'en bas de casse. La rangee se replie au lieu de
+            couper un mot en deux, constate sur "CRÉER L'AGENT" a 420 px. */}
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button"
             disabled={!slug || occupe}
             onClick={creer}
-            className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+            className="rk-btn"
           >
             {occupe ? "Création…" : "Créer l'agent"}
           </button>
           <button
             type="button"
             onClick={() => setVue("importer")}
-            className="text-[12.5px] text-rk-ghost underline-offset-4 transition-colors hover:text-rk-dim hover:underline"
+            className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
           >
             importer un dossier existant
           </button>
           <button
             type="button"
             onClick={onCancel}
-            className="ml-auto rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+            className="rk-btn-3 ml-auto"
           >
             Annuler
           </button>
@@ -236,14 +242,14 @@ export function AgentSetup({
   }
 
   return (
-    <div className="rk-scale-in flex w-[520px] flex-col gap-4">
-      <div className="text-[17px] font-semibold text-rk-bright">
+    <div data-surface="import" className="rk-scale-in flex w-[520px] flex-col gap-4">
+      <div className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">
         Importer un dossier d'agent existant
       </div>
-      <p className="text-[13px] leading-relaxed text-rk-dim">
+      <p className="rk-prose">
         Indiquez un dossier contenant un setup Claude Code (un{" "}
-        <span className="font-mono">CLAUDE.md</span> ou un dossier{" "}
-        <span className="font-mono">.claude/</span>). Il est d'abord analysé, sans rien écrire, et
+        <span className="">CLAUDE.md</span> ou un dossier{" "}
+        <span className="">.claude/</span>). Il est d'abord analysé, sans rien écrire, et
         le dossier source n'est jamais modifié.
       </p>
 
@@ -251,7 +257,7 @@ export function AgentSetup({
         <label className="flex flex-1 flex-col gap-1.5">
           <span className="text-[12px] text-rk-dim">Chemin du dossier</span>
           <input
-            className={`${champ} font-mono text-[12.5px]`}
+            className={`${champ} text-[12.5px]`}
             value={chemin}
             autoFocus
             placeholder="/home/vous/mon-agent"
@@ -262,30 +268,38 @@ export function AgentSetup({
           <button
             type="button"
             onClick={parcourir}
-            className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+            className="rk-btn-3"
           >
             Parcourir…
           </button>
         )}
+        {/* HIERARCHIE DES GESTES SUR CET ECRAN (retour Matteo du 26/07).
+            Le texte au-dessus promet que le dossier est D'ABORD analyse, sans
+            rien ecrire. Le geste dominant doit donc etre l'analyse tant que
+            rien n'a ete lu - sur une surface qui touche a des fichiers
+            existants, l'action la plus engageante ne doit pas tirer l'oeil
+            devant un champ vide. Une fois le scan rendu, l'analyse recule et
+            l'import prend le premier rang : c'est l'inventaire qui decide,
+            pas la mise en page. */}
         <button
           type="button"
           disabled={!chemin.trim() || occupe}
           onClick={analyser}
-          className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+          className={inv ? "rk-btn-2" : "rk-btn"}
         >
           {occupe ? "…" : "Analyser"}
         </button>
       </div>
 
       {inv && (
-        <div className="rk-fade flex flex-col gap-3 rounded-[10px] border border-rk-line-soft bg-rk-header px-4 py-3.5">
+        <div className="rk-fade flex flex-col gap-3 border border-rk-line-soft bg-rk-header px-4 py-3.5">
           {!inv.is_claude_setup ? (
-            <div className="text-[13px] text-rk-accent">
+            <div className="text-[13px] text-rk-accent-txt">
               Aucun setup Claude Code détecté dans ce dossier.
             </div>
           ) : (
             <>
-              <div className="text-[13px] font-semibold text-rk-bright">Ce qui sera repris</div>
+              <div className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-bright">Ce qui sera repris</div>
               <div className="flex flex-wrap gap-x-5 gap-y-1 text-[12.5px] text-rk-mid">
                 {inv.claude_md ? <span>CLAUDE.md</span> : null}
                 {inv.skills.length > 0 && <span>{inv.skills.length} skill(s)</span>}
@@ -298,7 +312,7 @@ export function AgentSetup({
                   hooks, plugins, et les manques ou fichiers illisibles. */}
               {[...(inv.unsupported ?? []), ...(inv.ignored ?? [])].length > 0 && (
                 <>
-                  <div className="mt-1 text-[13px] font-semibold text-rk-accent">
+                  <div className="mt-1 text-[13px] font-semibold text-rk-accent-txt">
                     Ce qui ne sera PAS repris
                   </div>
                   <ul className="flex flex-col gap-1.5 text-[12px] leading-relaxed text-rk-dim">
@@ -312,7 +326,7 @@ export function AgentSetup({
               <label className="mt-1 flex flex-col gap-1.5">
                 <span className="text-[12px] text-rk-dim">Nom technique de l'agent</span>
                 <input
-                  className={`${champ} font-mono text-[12.5px]`}
+                  className={`${champ} text-[12.5px]`}
                   value={slugImport}
                   onChange={(e) => setSlugImport(versSlug(e.target.value))}
                 />
@@ -328,27 +342,27 @@ export function AgentSetup({
       {rapport && (
         <details className="text-[12px] text-rk-faint">
           <summary className="cursor-pointer text-rk-ghost">Rapport détaillé</summary>
-          <pre className="mt-2 max-h-52 overflow-auto rounded-lg border border-rk-line bg-[#0c0c0c] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+          <pre className="mt-2 max-h-52 overflow-auto border border-rk-line bg-rk-field p-3 text-[11px] leading-relaxed whitespace-pre-wrap">
             {rapport}
           </pre>
         </details>
       )}
 
-      {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+      {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
       <div className="flex items-center gap-2.5">
         <button
           type="button"
           disabled={!inv?.is_claude_setup || !slugImport || occupe}
           onClick={importer}
-          className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40"
+          className={inv?.is_claude_setup ? "rk-btn" : "rk-btn-3"}
         >
           {occupe ? "Import…" : "Importer"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="ml-auto rounded-lg border border-[#333] px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+          className="rk-btn-3 ml-auto"
         >
           Annuler
         </button>

@@ -123,26 +123,26 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- S1 : le selecteur affiche LA MESURE (parite exigee) ----------
   await s.page.click("button:has-text('Agent Modele')");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Modèle"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("modèle"), {
     timeout: 15_000,
   });
   // La sonde est en cache moteur (S0 l'a payee) : l'affichage suit vite.
   const affiche = await s.page
-    .waitForFunction(() => !document.body.innerText.includes("Mesure des modèles disponibles"), {
+    .waitForFunction(() => !document.body.innerText.toLowerCase().includes("mesure des modèles disponibles"), {
       timeout: 30_000,
     })
     .then(() => true)
     .catch(() => false);
   check(affiche, "S1: la mesure aboutit a l'ecran");
   await settle(s.page, { extraMs: 300 });
-  const texte = await s.page.evaluate(() => document.body.innerText);
+  const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   const manquants = mesure.modeles.filter(
-    (m) => !texte.includes(m.display_name ?? m.id) && !texte.includes(m.id)
+    (m) => !texte.includes((m.display_name ?? m.id).toLowerCase()) && !texte.includes(m.id.toLowerCase())
   );
   // Parite ancree sur une mesure NON VIDE : une preuve portant sur zero
   // element doit echouer, pas passer (regle des formes degenerees).
@@ -151,7 +151,7 @@ try {
     `S1: CHAQUE modele mesure est propose a l'ecran (manquants: ${manquants.map((m) => m.id).join(", ") || "aucun"})`
   );
   check(
-    texte.includes("Fable"),
+    texte.includes("fable"),
     "S1: Fable 5 est propose (il etait absent de la table figee - le but du lot)"
   );
 
@@ -178,17 +178,17 @@ try {
   await new Promise((r) => bridge.on("exit", r));
   bridge = spawnBridge({ ROSTER_SABOTAGE: "selecteur-liste-morte" });
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
   await s.page.click("button:has-text('Agent Modele')");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Mesure des modèles indisponible"),
+    () => document.body.innerText.toLowerCase().includes("mesure des modèles indisponible"),
     { timeout: 15_000 }
   );
   check(true, "S3: mesure morte -> l'ecran le DIT");
-  const degrade = await s.page.evaluate(() => document.body.innerText);
+  const degrade = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    !/Opus 4\.8|Sonnet 5|Haiku 4\.5|Fable 5/.test(degrade),
+    !/Opus 4\.8|Sonnet 5|Haiku 4\.5|Fable 5/i.test(degrade),
     "S3: AUCUNE retombee silencieuse sur la table locale - zero modele propose"
   );
   await s.page.screenshot({ path: path.join(CAPTURES, "selecteur-modeles-indisponible.png") });

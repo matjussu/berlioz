@@ -123,26 +123,26 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- W1 : relançable depuis le panneau canaux ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("Canaux"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
     timeout: 30_000,
   });
   await s.page.click("button:text-is('Canaux')");
   await s.page.click("button:text-is('Assistant pas à pas')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Le jeton de votre bot"),
+    () => document.body.innerText.toLowerCase().includes("le jeton de votre bot"),
     { timeout: 10_000 }
   );
-  const etape1 = await s.page.evaluate(() => document.body.innerText);
-  check(etape1.includes("BotFather"), "W1: l'etape 1 guide vers BotFather");
+  const etape1 = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(etape1.includes("botfather"), "W1: l'etape 1 guide vers BotFather");
 
   // ---------- W2 : jeton -> canal cree ET demarre, bot NOMME par mesure ----------
   await s.page.fill("input[aria-label='Nom du canal']", "canal-wizard");
   await s.page.fill("input[aria-label='Jeton du bot']", JETON_FACTICE);
   await s.page.click("button:has-text('Créer et démarrer le canal')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Appairage"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("appairage"), {
     timeout: 15_000,
   });
   check(
@@ -150,7 +150,7 @@ try {
     "W2: le canal existe sur le disque"
   );
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("@roster_test_bot"),
+    () => document.body.innerText.toLowerCase().includes("@roster_test_bot"),
     { timeout: 10_000 }
   );
   check(true, "W2: le nom du bot est MESURE et affiche (channel.info -> getMe)");
@@ -161,7 +161,7 @@ try {
   );
 
   // ---------- W3 : la conversation entrante arrive et s'approuve ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("chat 5151"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("chat 5151"), {
     timeout: 20_000,
   });
   check(true, "W3: la conversation entrante est VISIBLE (boucle reelle + relecture)");
@@ -177,10 +177,10 @@ try {
   await s.page.click("button:text-is('Continuer')");
 
   // ---------- W4 : approbateurs, puis recap a l'etat MESURE ----------
-  await s.page.waitForFunction(() => document.body.innerText.includes("Approbateurs"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("approbateurs"), {
     timeout: 10_000,
   });
-  const etape3 = await s.page.evaluate(() => document.body.innerText);
+  const etape3 = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(etape3.includes(String(CHAT)), "W4: le premier appaire est deja approbateur (montre)");
   await s.page.fill('input[aria-label="Identifiant de l\'approbateur supplémentaire"]', "424243");
   await s.page.click("button:text-is('Ajouter')");
@@ -196,21 +196,21 @@ try {
     "W4: l'approbateur ajoute est sur le DISQUE"
   );
   await s.page.click("button:text-is('Terminer')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Canal vivant"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canal vivant"), {
     timeout: 10_000,
   });
   await settle(s.page, { extraMs: 300 });
-  const recap = await s.page.evaluate(() => document.body.innerText);
+  const recap = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /Démarré · 1 conversation\(s\) appairée\(s\) · 2 approbateur\(s\)/.test(recap),
+    /Démarré · 1 conversation\(s\) appairée\(s\) · 2 approbateur\(s\)/i.test(recap),
     "W4: le recap est un etat MESURE (demarre, 1 conversation, 2 approbateurs)"
   );
-  check(recap.includes("Arrêter le canal"), "W4: l'interrupteur d'arret est BIEN VISIBLE");
+  check(recap.includes("arrêter le canal"), "W4: l'interrupteur d'arret est BIEN VISIBLE");
   await s.page.screenshot({ path: path.join(CAPTURES, "onboarding-recap.png") });
 
   // ---------- W5 : l'interrupteur arrete VRAIMENT ----------
   await s.page.click("button:text-is('Arrêter le canal')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Le canal est arrêté"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("le canal est arrêté"), {
     timeout: 10_000,
   });
   check(await pollFige(s.page), "W5: apres l'interrupteur, le poll est FIGE (arret reel)");
@@ -220,13 +220,13 @@ try {
   await s.page.click("button:text-is('Canaux')");
   await s.page.click("button:text-is('Assistant pas à pas')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Le jeton de votre bot"),
+    () => document.body.innerText.toLowerCase().includes("le jeton de votre bot"),
     { timeout: 10_000 }
   );
   await s.page.fill("input[aria-label='Nom du canal']", "canal-abandon");
   await s.page.fill("input[aria-label='Jeton du bot']", JETON_FACTICE);
   await s.page.click("button:has-text('Créer et démarrer le canal')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Appairage"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("appairage"), {
     timeout: 15_000,
   });
   // On QUITTE en pleine etape 2. Le canal demarre par le wizard doit etre

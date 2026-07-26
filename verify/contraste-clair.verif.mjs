@@ -1,0 +1,208 @@
+// CONTRASTE DU MODE CLAIR - mesure, pas jugement a l'oeil.
+//
+// Le mode sombre pardonne : un gris moyen se detache toujours d'un fond
+// presque noir. Le mode clair ne pardonne pas, et il n'avait jamais ete vu
+// avant ce lot. Ce vecteur PARCOURT le DOM reel de chaque surface, calcule le
+// ratio WCAG de chaque noeud de texte contre son fond effectif, et rougit sous
+// le seuil AA (4,5:1 pour le petit texte, 3:1 a partir de 18,66 px ou de 14 px
+// en gras).
+//
+// Il ne juge pas une palette dans l'abstrait : il juge ce qui est PEINT.
+// Un jeton peut etre conforme et se retrouver pose sur la mauvaise surface.
+//
+// Usage : node verify/contraste-clair.verif.mjs
+// Zero quota : meme decor que berlioz-surfaces (doublure d'enfant).
+
+import { spawn, execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  startPreview,
+  launchPage,
+  makeCheck,
+  gotoWithRetry,
+  settle,
+} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+
+const { check, done } = makeCheck();
+const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+
+// Sonde injectee dans la page. Le fond EFFECTIF est cherche en remontant les
+// ancetres jusqu'au premier fond non transparent : un texte pose sur un
+// conteneur transparent herite du fond de son parent, pas du blanc.
+const SONDE = `
+(() => {
+  const lum = (c) => {
+    const [r, g, b] = c.match(/\\d+(\\.\\d+)?/g).slice(0, 3).map(Number);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const opaque = (c) => c && c !== "transparent" && !/rgba\\(.*,\\s*0\\)$/.test(c);
+  const fondDe = (el) => {
+    for (let n = el; n; n = n.parentElement) {
+      const bg = getComputedStyle(n).backgroundColor;
+      if (opaque(bg)) return bg;
+    }
+    return getComputedStyle(document.body).backgroundColor;
+  };
+  const fautes = [];
+  for (const el of document.querySelectorAll("body *")) {
+    // Seuls les noeuds qui portent DIRECTEMENT du texte visible.
+    const propre = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!propre) continue;
+    const st = getComputedStyle(el);
+    if (st.visibility === "hidden" || st.display === "none" || parseFloat(st.opacity) < 0.5) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const px = parseFloat(st.fontSize);
+    const gras = parseInt(st.fontWeight, 10) >= 700;
+    // Seuils WCAG : le "grand texte" commence a 24 px, ou 18,66 px en gras.
+    const seuil = px >= 24 || (gras && px >= 18.66) ? 3 : 4.5;
+    const a = lum(st.color), b = lum(fondDe(el));
+    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < seuil) {
+      fautes.push({
+        texte: el.textContent.trim().slice(0, 42),
+        couleur: st.color,
+        fond: fondDe(el),
+        px: Math.round(px * 10) / 10,
+        ratio: Math.round(ratio * 100) / 100,
+        seuil,
+      });
+    }
+  }
+  return fautes;
+})()`;
+
+try {
+  execSync("fuser -k 8790/tcp 2>/dev/null");
+} catch {
+  /* port libre */
+}
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-contraste-"));
+const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
+  stdio: ["ignore", "pipe", "inherit"],
+  env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_CHILD_PATH: ENFANT },
+});
+await new Promise((resolve, reject) => {
+  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
+  pont.stdout.on("data", (d) => {
+    if (String(d).includes("ws://")) {
+      clearTimeout(t);
+      resolve();
+    }
+  });
+});
+
+async function rpc(method, params) {
+  const ws = new WebSocket("ws://localhost:8790");
+  await new Promise((r, j) => {
+    ws.addEventListener("open", r);
+    ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${method} sans reponse`)), 15_000);
+      ws.addEventListener("message", (e) => {
+        for (const l of String(e.data).split("\n").filter(Boolean)) {
+          let m;
+          try {
+            m = JSON.parse(l);
+          } catch {
+            continue;
+          }
+          if (m.id === 1) {
+            clearTimeout(t);
+            m.ok ? resolve(m.result) : reject(new Error(m.error?.message ?? "echec"));
+          }
+        }
+      });
+      ws.send(JSON.stringify({ id: 1, method, params }));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+await rpc("agent.create", {
+  slug: "claudette",
+  name: "Claudette",
+  description: "développement",
+  allowed_tools: ["Read", "Bash"],
+  claude_md: "# Claudette\n",
+});
+await rpc("agent.create", {
+  slug: "vigie",
+  name: "Vigie",
+  description: "veille et arbitrage",
+  allowed_tools: ["Read"],
+  claude_md: "# Vigie\n",
+});
+await rpc("project.create", { slug: "berlioz", name: "Berlioz", repos: [], links: [] });
+await rpc("approval.seed", {
+  agent: "claudette",
+  tool: "Bash",
+  target: "git push origin main",
+  title: "pousser la branche de correctif",
+  risk: "high",
+});
+
+const srv = await startPreview({
+  command: "./node_modules/.bin/vite --port {port} --strictPort",
+});
+// colorScheme "light" EXPLICITE : c'est le mode par defaut du produit, donc
+// celui que ce vecteur doit juger. Sans ce forcage, un poste en preference
+// sombre rendrait le vecteur vert pour de mauvaises raisons.
+const s = await launchPage({ device: "desktop" });
+await s.page.emulateMedia({ colorScheme: "light" });
+
+const SURFACES = [
+  ["colonne + panneau agent", null],
+  ["reglages agent", "button[aria-label^='Réglages de']"],
+  ["canaux", "[data-surface='colonne'] button:text-is('Canaux')"],
+  ["regles", "[data-surface='colonne'] button:text-is('Règles')"],
+  ["rituels", "[data-surface='colonne'] button:text-is('Rituels')"],
+  ["vue mobile", "[data-surface='colonne'] button:text-is('Vue mobile')"],
+  ["creation agent", "[data-surface='colonne'] button:has-text('+ Nouvel agent')"],
+];
+
+let totalFautes = 0;
+try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  await gotoWithRetry(s.page, srv.baseUrl, () =>
+    document.querySelector('[data-surface="colonne"]') !== null,
+  );
+
+  for (const [nom, ouvrir] of SURFACES) {
+    if (ouvrir) {
+      await s.page.click(ouvrir).catch(() => {});
+      await s.page.waitForTimeout(500);
+    }
+    await settle(s.page, { extraMs: 300 });
+    const fautes = await s.page.evaluate(SONDE);
+    totalFautes += fautes.length;
+    check(
+      fautes.length === 0,
+      `${nom} : ${fautes.length} texte(s) sous le seuil AA`,
+    );
+    for (const f of fautes) {
+      console.log(
+        `      "${f.texte}" ${f.px}px ${f.couleur} sur ${f.fond} = ${f.ratio}:1 (seuil ${f.seuil})`,
+      );
+    }
+    // Referme ce qui est ouvert avant la surface suivante.
+    await s.page.click("button[aria-label^='Fermer']").catch(() => {});
+    await s.page.waitForTimeout(300);
+  }
+
+  check(s.consoleErrors.length === 0, `0 erreur console (${s.consoleErrors.length})`);
+} finally {
+  await s.close();
+  srv.stop();
+  pont.kill();
+  fs.rmSync(WS, { recursive: true, force: true });
+}
+
+console.log(`\n  ${totalFautes} texte(s) sous le seuil, toutes surfaces confondues`);
+done();

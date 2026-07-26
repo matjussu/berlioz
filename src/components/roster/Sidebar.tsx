@@ -1,11 +1,16 @@
 // Colonne laterale : equipe d'agents + projets. Chaque ligne reflete l'etat
 // REEL de l'agent (statut, approbation en attente, canal coupe). Rien de fige :
-// tout vient du store useRoster, lui-meme aliment par les evenements moteur.
+// tout vient du store useRoster, lui-meme alimente par les evenements moteur.
+//
+// Langage Berlioz : la pastille de couleur a cede la place a l'avatar
+// deterministe, les intitules de section sont des libelles en majuscules, et
+// le vermillon ne sert qu'a ce qui attend un geste (compteur de decisions,
+// canal rompu, erreur). Un agent arrete ou au repos reste en encre attenuee.
 
-import type { CSSProperties } from "react";
 import type { AgentStatus } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { AgentAvatar } from "./AgentAvatar";
 
 interface SidebarProps {
   order: string[];
@@ -48,60 +53,51 @@ function AgentRow({
   const starting = agent.status === STATUS.STARTING;
   const errored = agent.status === STATUS.ERROR;
 
-  // Sous-ligne : la priorite dit ce qui compte le plus a montrer.
+  // Sous-ligne : la priorite dit ce qui compte le plus a montrer. Le ton
+  // vermillon est reserve a ce qui appelle un geste de l'utilisateur.
   let sub = agent.description ?? "";
-  let subTone = "text-rk-faint";
+  let subTone = "text-rk-dim";
   if (approvalCount > 0) {
     sub = "Attend votre accord";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (channelDown) {
     sub = "Canal déconnecté";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (errored) {
     sub = "Erreur";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (stopped) {
     sub = "Arrêté";
     subTone = "text-rk-ghost";
   } else if (starting) {
     sub = "Démarrage…";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-dim";
   } else if (!sub) {
-    sub = agent.status === STATUS.WORKING ? "En cours" : "Prêt";
-    subTone = "text-rk-faint";
+    sub = working ? "En cours" : "Prêt";
+    subTone = "text-rk-dim";
   }
 
   return (
     <button
       type="button"
       onClick={onSelect}
-      style={{ "--agent": agent.color } as CSSProperties}
       className={[
-        "group relative flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition-colors duration-150",
-        selected ? "bg-rk-sel" : "hover:bg-white/[0.03]",
+        "group relative flex w-full items-center gap-3 border-b border-rk-line px-3 py-2.5 text-left transition-colors duration-100",
+        selected ? "bg-rk-sel" : "hover:bg-rk-sel",
       ].join(" ")}
     >
-      {selected && (
-        <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-[var(--agent)]" />
-      )}
-      {/* Pastille : anneau si arrete, pleine sinon. */}
-      <span
-        className={[
-          "size-2 flex-none rounded-full box-border",
-          stopped
-            ? "border-[1.5px] border-[var(--agent)] bg-transparent"
-            : "bg-[var(--agent)]",
-        ].join(" ")}
+      {/* Marque de selection : un filet fort, pas une teinte. */}
+      {selected && <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-rk-rule" />}
+      <AgentAvatar
+        slug={agent.slug}
+        taille={30}
+        etat={approvalCount > 0 ? "attente" : stopped ? "arrete" : "actif"}
       />
       <span className="min-w-0 flex-1">
         <span
           className={[
-            "block truncate text-[13px] leading-tight",
-            selected || approvalCount > 0
-              ? "font-semibold text-rk-bright"
-              : stopped
-                ? "font-medium text-rk-dim"
-                : "font-medium text-rk-mid",
+            "block truncate text-[11px] font-bold tracking-[0.09em] uppercase",
+            stopped && !approvalCount ? "text-rk-dim" : "text-rk-bright",
           ].join(" ")}
         >
           {agent.name}
@@ -110,15 +106,18 @@ function AgentRow({
       </span>
       {/* Indicateur droit : badge approbation > alerte canal > pouls travail. */}
       {approvalCount > 0 ? (
-        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
           {approvalCount}
         </span>
       ) : channelDown ? (
-        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+        <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
           !
         </span>
       ) : working ? (
-        <span className="rk-pulse size-1.5 flex-none rounded-full bg-rk-accent" />
+        // Pouls d'activite : un point, seule forme ronde toleree du systeme
+        // (d'ou `rk-rond`, qui la dispense de la regle de rayon zero). Il est
+        // en encre, pas en vermillon : un agent qui travaille n'attend rien.
+        <span className="rk-rond rk-pulse size-1.5 flex-none bg-rk-rule" />
       ) : null}
     </button>
   );
@@ -142,24 +141,31 @@ export function Sidebar({
   onRituels,
   onRegles,
 }: SidebarProps) {
+  const enBas =
+    "flex-none border-t border-rk-line px-[18px] py-[11px] text-left text-[11px] tracking-[0.14em] uppercase text-rk-dim transition-colors hover:bg-rk-sel hover:text-rk-bright";
+
   return (
-    <aside className="flex w-60 flex-none flex-col border-r border-rk-line-faint bg-rk-sidebar">
-      {/* Barre de fenetre : feux macOS (decoratifs, la vraie barre est Tauri). */}
-      <div className="flex h-[46px] flex-none items-center gap-2 px-4">
-        <span className="size-3 rounded-full bg-[#333]" />
-        <span className="size-3 rounded-full bg-[#333]" />
-        <span className="size-3 rounded-full bg-[#333]" />
-      </div>
-      <div className="flex items-baseline gap-2 px-4 pt-1 pb-5">
-        <span className="text-sm font-bold text-rk-bright">Roster</span>
-        <span className="text-[11px] text-rk-ghost">local</span>
+    <aside
+      data-surface="colonne"
+      className="flex w-[248px] flex-none flex-col border-r border-rk-rule bg-rk-sidebar"
+    >
+      {/* Bandeau de titre. Le filet est FORT : il separe l'identite du produit
+          du registre des agents, pas deux blocs de meme rang. */}
+      <div className="flex h-[52px] flex-none items-baseline gap-2 border-b border-rk-rule px-4">
+        <span className="rk-libelle-fort">Berlioz</span>
+        <span className="rk-libelle-fin">local</span>
       </div>
 
       {/* AGENTS */}
-      <div className="flex flex-col gap-0.5 px-2.5">
-        <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">AGENTS</div>
+      <div className="flex flex-col">
+        <div className="flex items-baseline justify-between border-b border-rk-line px-4 py-2.5">
+          <span className="rk-libelle">Agents</span>
+          <span className="rk-libelle">{order.length}</span>
+        </div>
         {order.length === 0 && (
-          <div className="px-2 py-1 text-[12.5px] text-rk-mute">Aucun agent pour l'instant</div>
+          <div className="border-b border-rk-line px-4 py-3 text-[12px] text-rk-ghost">
+            Aucun agent pour l'instant
+          </div>
         )}
         {order.map((slug) => {
           const agent = agents[slug];
@@ -181,110 +187,76 @@ export function Sidebar({
           projet ne peut pas dependre de l'existence d'un projet (c'etait le
           motif de l'ecran 2d inatteignable ; project.create sans geste est
           au registre depuis le 21/07). */}
-      <div className="flex flex-col gap-0.5 px-2.5 pt-6">
-          <div className="px-2 pb-2 text-[10px] tracking-[0.09em] text-rk-ghost">PROJETS</div>
-          {projects.map((p) => {
-            const active = p.slug === selectedProject;
-            const blockers = projectBlockers[p.slug] ?? 0;
-            return (
-              <button
-                type="button"
-                key={p.slug}
-                onClick={() => onSelectProject(p.slug)}
+      <div className="flex flex-col pt-5">
+        <div className="border-b border-rk-line px-4 py-2.5">
+          <span className="rk-libelle">Projets</span>
+        </div>
+        {projects.map((p) => {
+          const active = p.slug === selectedProject;
+          const blockers = projectBlockers[p.slug] ?? 0;
+          return (
+            <button
+              type="button"
+              key={p.slug}
+              onClick={() => onSelectProject(p.slug)}
+              className={[
+                "relative flex w-full items-center gap-2.5 border-b border-rk-line px-4 py-2.5 text-left transition-colors duration-100",
+                active ? "bg-rk-sel" : "hover:bg-rk-sel",
+              ].join(" ")}
+            >
+              {active && <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-rk-rule" />}
+              <span
                 className={[
-                  "relative flex w-full items-center gap-2.5 rounded-lg px-2 py-[7px] text-left transition-colors duration-150",
-                  active ? "bg-rk-sel" : "hover:bg-white/[0.03]",
+                  "flex-1 truncate text-[11px] tracking-[0.09em] uppercase",
+                  active ? "font-bold text-rk-bright" : "text-rk-dim",
                 ].join(" ")}
               >
-                {active && (
-                  <span className="absolute top-2 bottom-2 left-0 w-0.5 rounded-full bg-rk-ghost" />
-                )}
-                <span
-                  className={[
-                    "size-2 flex-none rounded-[2px] border",
-                    active ? "border-rk-dim" : "border-rk-mute",
-                  ].join(" ")}
-                />
-                <span
-                  className={[
-                    "flex-1 truncate text-[12.5px]",
-                    active ? "font-semibold text-rk-bright" : "text-rk-dim",
-                  ].join(" ")}
-                >
-                  {p.name}
+                {p.name}
+              </span>
+              {/* Le compteur de blocages est vermillon : c'est litteralement
+                  ce qui attend une decision. Il n'apparait QUE pour le projet
+                  ouvert, dont le digest a ete lu - ailleurs, ne rien afficher
+                  vaut mieux qu'un zero qui affirmerait "aucun blocage" sans
+                  l'avoir mesure. */}
+              {blockers > 0 && (
+                <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+                  {blockers}
                 </span>
-                {blockers > 0 && (
-                  <span className="flex h-[17px] min-w-[17px] flex-none items-center justify-center rounded-[9px] bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
-                    {blockers}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={onNouveauProjet}
-            className={[
-              "flex w-full items-center gap-2.5 rounded-lg px-2 py-[7px] text-left text-[12.5px] transition-colors duration-150 hover:bg-white/[0.03]",
-              projects.length === 0 ? "text-rk-faint hover:text-rk-dim" : "text-rk-ghost hover:text-rk-dim",
-            ].join(" ")}
-          >
-            + Nouveau projet
-          </button>
+              )}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={onNouveauProjet}
+          className="flex w-full items-center border-b border-rk-line px-4 py-2.5 text-left text-[11px] tracking-[0.09em] text-rk-dim uppercase transition-colors hover:bg-rk-sel hover:text-rk-bright"
+        >
+          + Nouveau projet
+        </button>
       </div>
 
-      {/* Lueur d'agent en bas, comme le design (radial teinte agent). */}
       <div className="flex-1" />
-      {/* Porte de creation/import, presente sur TOUTES les planches du
-          design - et seule porte reellement atteignable tant que le moteur
-          recree un agent par defaut a chaque demarrage. */}
+
+      {/* Portes du bas. Chacune ouvre une surface que le moteur savait deja
+          servir et que rien ne permettait de declencher (audit du 22/07) :
+          creation/import d'agent, vue mobile, canaux, rituels, regles. */}
       <button
         type="button"
         onClick={onNouvelAgent}
-        className={[
-          "flex-none border-t border-rk-line-ghost px-[18px] py-[13px] text-left text-[12.5px] transition-colors",
-          order.length === 0 ? "text-rk-accent" : "text-rk-faint hover:text-rk-dim",
-        ].join(" ")}
+        className={`${enBas} ${order.length === 0 ? "text-rk-accent-txt" : ""}`}
       >
         + Nouvel agent
       </button>
-      {/* Vue mobile : porte du chemin humain (appairage + ecoute). Le moteur
-          existait deja ; sans ce geste, aucun code ne pouvait etre affiche a
-          un telephone. */}
-      <button
-        type="button"
-        onClick={onMobile}
-        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
-      >
+      <button type="button" onClick={onMobile} className={enBas}>
         Vue mobile
       </button>
-      {/* Canaux : sans ce geste, l'ecran d'accueil promettait d'etre joignable
-          depuis Telegram et rien ne permettait de creer le canal. Le moteur
-          repondait ; personne ne pouvait le declencher (audit du 22/07). */}
-      <button
-        type="button"
-        onClick={onCanaux}
-        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
-      >
+      <button type="button" onClick={onCanaux} className={enBas}>
         Canaux
       </button>
-      {/* Rituels : brief/digest a la demande. Le moteur etait entier et
-          teste, aucun geste ne le declenchait (audit du 22/07). */}
-      <button
-        type="button"
-        onClick={onRituels}
-        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
-      >
+      <button type="button" onClick={onRituels} className={enBas}>
         Rituels
       </button>
-      {/* Regles : le gouvernail de "toujours autoriser". Offrir la regle
-          durable sans pouvoir la retrouver ni la retirer serait distribuer
-          des permissions qu'on ne saurait plus reprendre. */}
-      <button
-        type="button"
-        onClick={onRegles}
-        className="flex-none border-t border-rk-line-ghost px-[18px] py-[11px] text-left text-[12.5px] text-rk-faint transition-colors hover:text-rk-dim"
-      >
+      <button type="button" onClick={onRegles} className={enBas}>
         Règles
       </button>
     </aside>

@@ -80,10 +80,10 @@ const s = await launchPage({ device: "desktop" });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   await s.page.click("button:has-text('Vue mobile')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("Appareils autorisés"), { timeout: 30_000 });
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("appareils autorisés"), { timeout: 30_000 });
 
   // ---------- Q0 : depart lecture seule, les DEUX boutons d'octroi ----------
   check((await peutAgirMobile()) === false, "Q0: avant tout geste, /api/agents peut_agir=false");

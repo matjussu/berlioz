@@ -133,29 +133,29 @@ const s = await launchPage({ device: "desktop" });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.body.innerText.includes("Roster"));
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
 
   // ---------- G0 : compteur a vide ----------
   check(lireRegles().length === 0, "G0: aucune regle sur le disque au depart");
 
   // Le panneau doit le DIRE, pas laisser une zone vide ambigue.
-  await s.page.waitForFunction(() => document.body.innerText.includes("Règles"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("règles"), {
     timeout: 30_000,
   });
   // text-is, pas has-text : la ligne d'agent "Agent Règles" CONTIENT "Règles"
   // et arrive avant dans le DOM - has-text cliquait l'agent, pas le panneau.
   await s.page.click("button:text-is('Règles')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Règles d’autorisation"),
+    () => document.body.innerText.toLowerCase().includes("règles d’autorisation"),
     { timeout: 10_000 }
   );
-  const vide = await s.page.evaluate(() => document.body.innerText);
+  const vide = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /Aucune règle durable/.test(vide),
+    /Aucune règle durable/i.test(vide),
     "G0: l'ecran dit qu'il n'y a aucune regle, il ne laisse pas un vide ambigu"
   );
   check(
-    /n’expire pas|n'expire pas/.test(vide),
+    /n’expire pas|n'expire pas/i.test(vide),
     "G0: il dit aussi qu'une regle N'EXPIRE PAS - aucune permission temporaire promise"
   );
   await s.page.click("button[aria-label='Fermer']");
@@ -172,16 +172,16 @@ try {
   // l'ouvrir. Sans ce clic le vecteur attendait un bouton qui existe mais
   // qui n'est pas a l'ecran - encore un scenario faux sur du code juste.
   await s.page.click("button:has-text('Agent Règles')");
-  await s.page.waitForFunction(() => document.body.innerText.includes("est arrêté"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("est arrêté"), {
     timeout: 30_000,
   });
-  const arrete = await s.page.evaluate(() => document.body.innerText);
+  const arrete = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /ne peut pas être décidée tant/.test(arrete),
+    /ne peut pas être décidée tant/i.test(arrete),
     "G2a: agent arrete + demande en attente -> l'ecran EXPLIQUE (pas de geste, pas de silence)"
   );
   check(
-    !arrete.includes("Toujours autoriser"),
+    !arrete.includes("toujours autoriser"),
     "G2a: et aucun geste de decision n'est offert dans cet etat (choix assume V1)"
   );
 
@@ -190,7 +190,7 @@ try {
   // SDK : zero quota, et la carte de decision doit apparaitre.
   await s.page.click("button:has-text('Relancer Agent Règles')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Toujours autoriser"),
+    () => document.body.innerText.toLowerCase().includes("toujours autoriser"),
     { timeout: 30_000 }
   );
   check(true, "G2: le geste 'Toujours autoriser' est present sur la demande");
@@ -213,16 +213,16 @@ try {
   // est un echec. On lit l'ecran, pas l'etat interne.
   await s.page.click("button:text-is('Règles')");
   await s.page.waitForFunction(
-    () => document.body.innerText.includes("Règles d’autorisation"),
+    () => document.body.innerText.toLowerCase().includes("règles d’autorisation"),
     { timeout: 10_000 }
   );
   await settle(s.page, { extraMs: 400 });
-  const listee = await s.page.evaluate(() => document.body.innerText);
+  const listee = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    listee.includes(creees[0].rule),
+    listee.includes(creees[0].rule.toLowerCase()),
     `G3: la regle accordee APPARAIT dans la liste (${creees[0].rule})`
   );
-  check(!/Aucune règle durable/.test(listee), "G3: l'ecran ne dit plus qu'il n'y en a aucune");
+  check(!/Aucune règle durable/i.test(listee), "G3: l'ecran ne dit plus qu'il n'y en a aucune");
   await s.page.screenshot({ path: "verify/captures/regles-liste.png" });
 
   // ---------- G4 : revoquer, et prouver la CESSATION DE L'EFFET ----------

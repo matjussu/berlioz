@@ -172,8 +172,8 @@ export function RosterWindow() {
         />
       )}
       {setup && (
-        <div className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-8">
-          <div className="rk-scale-in rounded-[14px] border border-rk-line-soft bg-rk-panel p-6 shadow-[0_24px_80px_rgba(0,0,0,.6)]">
+        <div className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-rk-voile p-8">
+          <div className="rk-scale-in border border-rk-rule bg-rk-panel p-6">
             <AgentSetup
               onDone={(slug) => {
                 setSetup(false);

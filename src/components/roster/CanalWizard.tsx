@@ -194,22 +194,22 @@ export function CanalWizard({
   };
 
   const champ =
-    "rounded-lg border border-[#2a2a2a] bg-[#141414] px-3 py-2 text-[13px] text-rk-bright outline-none focus:border-[#3a3a3a]";
+    "rk-champ";
   const bouton =
-    "rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40";
+    "rk-btn-3";
   const principal =
-    "self-start rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all hover:bg-rk-accent-hi disabled:opacity-40";
+    "self-start rk-btn";
 
   const enAttente = Object.entries(allow?.pending ?? {});
   const chats = Object.keys(allow?.chats ?? {});
   const approbateurs = (allow?.approvers ?? []).map(String);
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex max-h-full w-[560px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div data-surface="assistant-canal" className="absolute inset-0 z-30 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex max-h-full w-[560px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
           <div className="flex items-baseline gap-3">
-            <span className="text-[15px] font-semibold text-rk-bright">Canal Telegram</span>
+            <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Canal Telegram</span>
             <span className="text-[12px] text-rk-ghost">
               {termine ? "terminé" : `étape ${etape} sur 3`}
             </span>
@@ -227,16 +227,16 @@ export function CanalWizard({
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5">
           {etape === 1 && (
             <>
-              <span className="text-[13px] font-semibold text-rk-strong">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                 1. Le jeton de votre bot
               </span>
               {agents.length === 0 ? (
-                <p className="text-[12.5px] leading-relaxed text-rk-dim">
+                <p className="rk-prose">
                   Créez d’abord un agent : un canal joint toujours un agent.
                 </p>
               ) : (
                 <>
-                  <p className="text-[12.5px] leading-relaxed text-rk-dim">
+                  <p className="rk-prose">
                     Créez un bot auprès de{" "}
                     <a
                       href="https://t.me/BotFather"
@@ -294,8 +294,8 @@ export function CanalWizard({
 
           {etape === 2 && (
             <>
-              <span className="text-[13px] font-semibold text-rk-strong">2. Appairage</span>
-              <p className="text-[12.5px] leading-relaxed text-rk-dim">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">2. Appairage</span>
+              <p className="rk-prose">
                 {bot === "echec"
                   ? "Le nom du bot n’a pas pu être mesuré (le canal répond pourtant) : écrivez à votre bot depuis Telegram."
                   : bot?.username
@@ -313,9 +313,9 @@ export function CanalWizard({
                 enAttente.map(([chatId, v]) => (
                   <div
                     key={chatId}
-                    className="flex items-center justify-between rounded-lg border border-rk-line-soft px-3 py-2"
+                    className="flex items-center justify-between border border-rk-line-soft px-3 py-2"
                   >
-                    <span className="font-mono text-[12.5px] text-rk-mid">chat {chatId}</span>
+                    <span className=" text-[12.5px] text-rk-mid">chat {chatId}</span>
                     <button
                       type="button"
                       className={bouton}
@@ -340,13 +340,13 @@ export function CanalWizard({
 
           {etape === 3 && (
             <>
-              <span className="text-[13px] font-semibold text-rk-strong">3. Approbateurs</span>
-              <p className="text-[12.5px] leading-relaxed text-rk-dim">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">3. Approbateurs</span>
+              <p className="rk-prose">
                 Seul un approbateur peut autoriser une action sensible depuis Telegram. Le premier
                 appairé l’est déjà.
               </p>
               {approbateurs.length > 0 && (
-                <div className="font-mono text-[12.5px] text-rk-mid">
+                <div className=" text-[12.5px] text-rk-mid">
                   {approbateurs.join(", ")}
                 </div>
               )}
@@ -384,15 +384,15 @@ export function CanalWizard({
 
           {termine && (
             <>
-              <span className="text-[13px] font-semibold text-rk-strong">Canal vivant</span>
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Canal vivant</span>
               {/* Etat MESURE, pas un resume de ce qu'on vient de demander. */}
-              <div className="flex flex-col gap-1.5 rounded-lg border border-rk-line-soft px-3.5 py-3 text-[12.5px] text-rk-dim">
+              <div className="flex flex-col gap-1.5 border border-rk-line-soft px-3.5 py-3 text-[12.5px] text-rk-dim">
                 <span>
                   {demarre ? "Démarré" : "Arrêté"} · {chats.length} conversation(s) appairée(s) ·{" "}
                   {approbateurs.length} approbateur(s)
                 </span>
                 {bot !== "echec" && bot?.username && (
-                  <span className="font-mono text-[12px] text-rk-ghost">@{bot.username}</span>
+                  <span className=" text-[12px] text-rk-ghost">@{bot.username}</span>
                 )}
               </div>
               {/* L'interrupteur d'arret, BIEN VISIBLE (decision Matteo) : le
@@ -413,7 +413,7 @@ export function CanalWizard({
             </>
           )}
 
-          {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+          {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
         </div>
       </div>
     </div>

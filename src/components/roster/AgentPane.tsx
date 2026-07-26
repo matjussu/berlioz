@@ -3,10 +3,9 @@
 // d'etat mesure et la zone de saisie. Le corps affiche est une pure fonction du
 // STATUT REEL de l'agent - jamais un etat choisi a la main.
 
-import type { CSSProperties } from "react";
-import { ShieldCheck } from "lucide-react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
+import { AgentAvatar } from "./AgentAvatar";
 import { Conversation } from "./Conversation";
 import { StatusBar } from "./StatusBar";
 import { Composer } from "./Composer";
@@ -63,53 +62,52 @@ export function AgentPane({
   const composerDisabled = stopped || starting || Boolean(pending);
 
   return (
-    <main
-      className="relative flex min-w-0 flex-1 flex-col"
-      style={{ "--agent": agent.color } as CSSProperties}
-    >
-      {/* Liseret d'agent sur le bord gauche du panneau (identite couleur). */}
-      <span
-        className="absolute top-0 bottom-0 left-0 z-10 w-0.5"
-        style={{
-          background:
-            "linear-gradient(to bottom, transparent, var(--agent) 12%, var(--agent) 88%, transparent)",
-          opacity: stopped ? 0.35 : 0.8,
-        }}
-      />
-
-      {/* En-tete */}
-      <div className="flex h-[46px] flex-none items-center justify-between border-b border-rk-line bg-rk-header px-7">
-        <div className="flex items-center gap-[9px]">
-          <span className="text-[13px] font-semibold text-rk-strong">{agent.name}</span>
+    <main data-surface="conversation-agent" className="relative flex min-w-0 flex-1 flex-col">
+      {/* En-tete. L'identite de l'agent est portee par son AVATAR, plus par un
+          liseret teinte : la teinte demandait d'avoir appris la convention, et
+          un degrade n'existe pas dans ce systeme. Les deux portes (conformite,
+          reglages) sont des mots, pas des pictogrammes - la charte n'a aucune
+          icone dessinee, et un mot n'a pas besoin d'infobulle pour se lire. */}
+      <div className="flex h-[52px] flex-none items-center justify-between border-b border-rk-rule bg-rk-header px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <AgentAvatar
+            slug={agent.slug}
+            taille={26}
+            etat={pending ? "attente" : stopped ? "arrete" : "actif"}
+          />
+          <span className="truncate text-[12px] font-bold tracking-[0.12em] text-rk-bright uppercase">
+            {agent.name}
+          </span>
           {agent.description && (
-            <span className="text-[12px] text-rk-ghost">{agent.description}</span>
+            <span className="truncate text-[11.5px] text-rk-dim">{agent.description}</span>
+          )}
+        </div>
+        <div className="flex flex-none items-center gap-2">
+          {pending ? (
+            <span className="mr-2 bg-rk-accent px-2 py-1 text-[10px] tracking-[0.14em] text-rk-accent-fg uppercase">
+              Approbation requise
+            </span>
+          ) : (
+            <span className="rk-libelle mr-2">{STATUS_LABEL[agent.status]}</span>
           )}
           <button
             type="button"
             onClick={onConformite}
             aria-label={`Conformité de ${agent.name}`}
-            title="Conformité — déclaré vs réel"
-            className="ml-1 flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-rk-mid transition-colors hover:text-rk-bright"
+            title="Conformité : déclaré face au réel"
+            className="rk-btn-3 rk-btn-mini"
           >
-            <ShieldCheck size={13} strokeWidth={1.75} />
+            Conformité
           </button>
           <button
             type="button"
             onClick={onReglages}
             aria-label={`Réglages de ${agent.name}`}
-            className="flex size-[22px] items-center justify-center rounded-md border border-rk-line-soft bg-rk-chip text-[12px] text-rk-mid transition-colors hover:text-rk-bright"
+            className="rk-btn-3 rk-btn-mini"
           >
-            ⚙
+            Réglages
           </button>
         </div>
-        {pending ? (
-          <span className="flex items-center gap-[7px] text-[12px] text-rk-accent">
-            <span className="size-1.5 rounded-full bg-rk-accent" />
-            Approbation requise
-          </span>
-        ) : (
-          <span className="text-[12px] text-rk-faint">{STATUS_LABEL[agent.status]}</span>
-        )}
       </div>
 
       {/* Bandeau canal coupe (6e) */}
@@ -133,12 +131,7 @@ export function AgentPane({
           toolTrace={toolTrace}
           approvalCard={
             pending && (
-              <ApprovalCard
-                approval={pending}
-                color={agent.color}
-                channel={channel}
-                onDecide={onDecide}
-              />
+              <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
             )
           }
         />

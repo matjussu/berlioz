@@ -6,7 +6,6 @@
 // boutons appellent approval.decide, qui debloque (ou refuse) le tool call en
 // attente. Aucun bouton decoratif.
 
-import type { CSSProperties } from "react";
 import type { ApprovalEntry } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 
@@ -45,12 +44,10 @@ function mentionRelais(
 
 export function ApprovalCard({
   approval,
-  color,
   channel,
   onDecide,
 }: {
   approval: ApprovalEntry;
-  color: string;
   channel: ChannelView | undefined;
   onDecide: (id: string, decision: "approved" | "denied", scope?: "once" | "always") => void;
 }) {
@@ -61,33 +58,33 @@ export function ApprovalCard({
   const relais = mentionRelais(approval.relaye_vers, channel);
 
   return (
-    <div
-      className="rk-rise flex max-w-[74%] flex-col gap-3.5 rounded-[10px] border border-rk-warn-line border-l-2 border-l-rk-accent bg-rk-warn-bg px-5 py-[18px]"
-      style={{ "--agent": color } as CSSProperties}
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="text-[13px] font-semibold text-rk-bright">Autorisation requise</span>
-        <span className="text-[12px] text-[#8f7a4d]">
-          {nature ? `${risque} — ${nature}` : risque}
-        </span>
+    // Le filet gauche est VERMILLON : c'est exactement l'element de l'ecran
+    // sur lequel l'utilisateur doit agir, et la session de l'agent est
+    // reellement suspendue derriere. Le reste de la carte reste en encre : si
+    // tout etait vermillon, plus rien ne designerait le geste.
+    <div className="rk-rise flex flex-col border border-rk-line border-l-[3px] border-l-rk-accent bg-rk-warn-bg">
+      <div className="flex items-baseline gap-3 border-b border-rk-line px-5 py-3">
+        <span className="rk-libelle-fort">Autorisation requise</span>
+        <span className="rk-libelle">{nature ? `${risque} · ${nature}` : risque}</span>
       </div>
+      <div className="flex flex-col gap-3.5 px-5 py-4">
 
       {/* La commande EXACTE que l'agent veut executer, telle que le hub l'a
           enregistree. Jamais une reformulation : c'est ce qui sera lance. */}
       {approval.command && (
-        <div className="rounded-[7px] border border-[#242424] bg-[#0c0c0c] px-3.5 py-2.5 font-mono text-[13px] break-all text-rk-strong">
+        <div className="border border-rk-line bg-rk-field px-3.5 py-2.5 text-[13px] leading-[1.6] break-all text-rk-strong">
           {approval.command}
         </div>
       )}
       {approval.cwd && (
-        <div className="font-mono text-[11.5px] text-rk-faint">dans {approval.cwd}</div>
+        <div className="text-[11.5px] text-rk-dim">dans {approval.cwd}</div>
       )}
 
       <div className="flex items-center gap-2.5">
         <button
           type="button"
           onClick={() => onDecide(approval.approval_id, "approved", "once")}
-          className="rounded-lg bg-rk-accent px-[18px] py-2 text-[13px] font-semibold text-rk-accent-fg transition-all duration-150 hover:bg-rk-accent-hi active:scale-[0.98]"
+          className="rk-btn"
         >
           Autoriser
         </button>
@@ -99,24 +96,28 @@ export function ApprovalCard({
           type="button"
           onClick={() => onDecide(approval.approval_id, "approved", "always")}
           title="Crée une règle durable, visible et révocable dans le panneau Règles"
-          className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] font-medium text-rk-mid transition-colors hover:border-[#444] hover:text-rk-bright"
+          className="rk-btn-2"
         >
           Toujours autoriser
         </button>
         <button
           type="button"
           onClick={() => onDecide(approval.approval_id, "denied")}
-          className="rounded-lg border border-[#333] px-[18px] py-2 text-[13px] font-medium text-rk-mid transition-colors hover:border-[#444] hover:text-rk-bright"
+          // Filet fort et texte en encre, comme "Toujours autoriser" : le
+          // refus a moins de poids que l'accord, jamais moins de lisibilite
+          // (retour Matteo du 26/07).
+          className="rk-btn-2"
         >
           Refuser
         </button>
         {relais && (
           <span
-            className={`ml-auto text-[12px] ${relais.alerte ? "text-rk-accent" : "text-rk-ghost"}`}
+            className={`ml-auto text-[11.5px] ${relais.alerte ? "text-rk-accent-txt" : "text-rk-dim"}`}
           >
             {relais.texte}
           </span>
         )}
+      </div>
       </div>
     </div>
   );

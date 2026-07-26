@@ -1,0 +1,448 @@
+// VECTEUR DE CAPTURE DES SURFACES - repalettisation Berlioz.
+//
+// Ce que ce vecteur juge : que CHAQUE surface de l'application est ATTEIGNABLE
+// et se rend sans erreur console, et il en garde une capture. Il ne juge pas le
+// style : c'est l'oracle vision qui lit les captures ensuite. Les deux jeux
+// (avant / apres) se comparent surface par surface.
+//
+//   BERLIOZ_JEU=avant node verify/berlioz-surfaces.verif.mjs
+//   BERLIOZ_JEU=apres node verify/berlioz-surfaces.verif.mjs
+//
+// ZERO QUOTA : le superviseur tourne sur un espace de travail jetable, avec
+// une doublure d'enfant (sidecar/test/berlioz-child.mjs) qui rejoue un flux
+// canne au format du SDK. Aucune session Agent SDK n'est ouverte.
+//
+// Le pont est MONO-CLIENT ("le dernier client connecte recoit tout") : le decor
+// est donc pose par des connexions EPHEMERES, AVANT que la page ne prenne la
+// place. Une connexion gardee ouverte pendant que la page charge lui vole sa
+// place et l'appel reste en l'air (constate sur le vecteur regles).
+
+import { spawn, execSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  startPreview,
+  launchPage,
+  makeCheck,
+  gotoWithRetry,
+  settle,
+} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+
+const { check, done } = makeCheck();
+const JEU = process.env.BERLIOZ_JEU ?? "apres";
+const OUT = path.join("verify/captures/berlioz", JEU);
+fs.mkdirSync(OUT, { recursive: true });
+
+const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+const erreurs = [];
+const capturees = [];
+
+// --------------------------------------------------------------------------
+// Outils
+// --------------------------------------------------------------------------
+
+function tuerPont() {
+  try {
+    execSync("fuser -k 8790/tcp 2>/dev/null");
+  } catch {
+    /* port libre */
+  }
+}
+
+async function monterPont(ws) {
+  tuerPont();
+  const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: { ...process.env, ROSTER_WORKSPACE: ws, ROSTER_CHILD_PATH: ENFANT },
+  });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
+    pont.stdout.on("data", (d) => {
+      if (String(d).includes("ws://")) {
+        clearTimeout(t);
+        resolve();
+      }
+    });
+  });
+  return pont;
+}
+
+/** Un appel, une connexion, puis on referme (cf. note mono-client en tete). */
+async function rpc(method, params) {
+  const ws = new WebSocket("ws://localhost:8790");
+  await new Promise((r, j) => {
+    ws.addEventListener("open", r);
+    ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${method} sans reponse`)), 15_000);
+      ws.addEventListener("message", (e) => {
+        for (const ligne of String(e.data).split("\n").filter(Boolean)) {
+          let m;
+          try {
+            m = JSON.parse(ligne);
+          } catch {
+            continue;
+          }
+          if (m.id === 1) {
+            clearTimeout(t);
+            m.ok ? resolve(m.result) : reject(new Error(m.error?.message ?? "echec"));
+          }
+        }
+      });
+      ws.send(JSON.stringify({ id: 1, method, params }));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+/**
+ * Capture une surface. La surface est comptee ATTEINTE seulement si le
+ * predicat d'arrivee a ete verifie : une capture d'un ecran qu'on n'a pas
+ * su ouvrir serait une preuve de rien.
+ */
+async function surface(page, nom, { ouvrir, attendre, avant = 0 }) {
+  try {
+    if (ouvrir) await ouvrir();
+    if (attendre) await page.waitForFunction(attendre, null, { timeout: 20_000 });
+    await settle(page, { extraMs: 500 + avant });
+    await page.screenshot({ path: path.join(OUT, `${nom}.png`) });
+    capturees.push(nom);
+    check(true, `surface atteinte et capturee : ${nom}`);
+  } catch (e) {
+    erreurs.push(`${nom}: ${e.message}`);
+    // Capture quand meme : une surface manquee se juge mieux sur piece.
+    await page.screenshot({ path: path.join(OUT, `ECHEC-${nom}.png`) }).catch(() => {});
+    check(false, `surface ${nom} : ${e.message}`);
+  }
+}
+
+// Comparaison INSENSIBLE A LA CASSE, et ce n'est pas du confort : le langage
+// Berlioz met les libelles d'interface en majuscules par `text-transform`, et
+// `innerText` rend le texte TRANSFORME. Un predicat sensible a la casse
+// rougissait donc sur "Claudette" devenu "CLAUDETTE" - le vecteur aurait
+// signale une surface perdue alors que seule la casse rendue avait change.
+const contient = (t) =>
+  new Function(
+    `return document.body.innerText.toLowerCase().includes(${JSON.stringify(t.toLowerCase())})`,
+  );
+
+// Prise de verification INDEPENDANTE DU STYLE : chaque surface porte un
+// `data-surface` sur sa racine. Attendre un texte ou une classe rendrait le
+// vecteur solidaire de la repalettisation qu'il doit justement juger - il
+// rougirait pour un libelle deplace, pas pour une surface perdue.
+const surfaceVisible = (nom) =>
+  new Function(`return !!document.querySelector('[data-surface=${JSON.stringify(nom)}]')`);
+const surfaceAbsente = (nom) =>
+  new Function(`return !document.querySelector('[data-surface=${JSON.stringify(nom)}]')`);
+
+/** Ferme le panneau ouvert et ATTEND sa disparition (sinon le voile suivant
+ *  intercepte les clics : c'est ce qui a fait tomber neuf surfaces au 1er jet).
+ *  Le libelle exact varie ("Fermer", "Fermer l'assistant"), d'ou le prefixe. */
+async function fermer(page, nom) {
+  if (!(await page.$(`[data-surface="${nom}"]`))) return;
+  await page.click(`[data-surface="${nom}"] button[aria-label^="Fermer"]`).catch(() => {});
+  try {
+    await page.waitForFunction(surfaceAbsente(nom), null, { timeout: 10_000 });
+  } catch {
+    erreurs.push(`fermeture de ${nom} : le panneau est reste ouvert`);
+    check(false, `fermeture de ${nom}`);
+  }
+}
+
+// --------------------------------------------------------------------------
+// PHASE A - espace VIDE : premier lancement et import
+// --------------------------------------------------------------------------
+
+const WS_VIDE = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-vide-"));
+let pont = await monterPont(WS_VIDE);
+const srv = await startPreview({
+  command: "./node_modules/.bin/vite --port {port} --strictPort",
+});
+let s = await launchPage({ device: "desktop" });
+
+try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  await gotoWithRetry(s.page, srv.baseUrl, contient("Nouvel agent"));
+
+  await surface(s.page, "13-premier-lancement", {
+    attendre: surfaceVisible("premier-lancement"),
+  });
+
+  await surface(s.page, "12-import", {
+    ouvrir: () => s.page.click("button:has-text('importer un dossier d')"),
+    attendre: surfaceVisible("import"),
+  });
+} finally {
+  await s.close();
+  pont.kill();
+}
+
+// --------------------------------------------------------------------------
+// PHASE B - espace GARNI : les onze autres surfaces
+// --------------------------------------------------------------------------
+
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-"));
+pont = await monterPont(WS);
+
+// Decor pose AVANT la page. Trois agents (dont un nom long, pour eprouver la
+// troncature), un projet, une demande en attente, un canal non demarre (donc
+// coupe : c'est l'etat de la banniere), un rituel.
+await rpc("agent.create", {
+  slug: "claudette",
+  name: "Claudette",
+  description: "développement",
+  allowed_tools: ["Read", "Bash", "Edit"],
+  claude_md: "# Claudette\n\nAgent de développement.\n",
+  color: "#3fbfae",
+});
+await rpc("agent.create", {
+  slug: "vigie",
+  name: "Vigie",
+  description: "veille et arbitrage",
+  allowed_tools: ["Read", "WebSearch"],
+  claude_md: "# Vigie\n\nAgent de veille.\n",
+  color: "#c08bd8",
+});
+await rpc("agent.create", {
+  slug: "archiviste",
+  name: "Archiviste",
+  description: "classement des sources",
+  allowed_tools: ["Read"],
+  claude_md: "# Archiviste\n",
+  color: "#d8a05a",
+});
+await rpc("project.create", {
+  slug: "berlioz",
+  name: "Berlioz",
+  repos: [],
+  links: [],
+}).catch((e) => erreurs.push(`project.create: ${e.message}`));
+await rpc("approval.seed", {
+  agent: "claudette",
+  tool: "Bash",
+  target: "git push origin main",
+  title: "pousser la branche de correctif sur main",
+  risk: "high",
+}).catch((e) => erreurs.push(`approval.seed: ${e.message}`));
+await rpc("channel.create", {
+  name: "veille",
+  agent: "archiviste",
+  token: "0000000000:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+}).catch((e) => erreurs.push(`channel.create: ${e.message}`));
+await rpc("ritual.create", {
+  slug: "brief-matin",
+  libelle: "Brief du matin",
+  kind: "brief",
+  at: "08:30",
+  project: "berlioz",
+  actif: true,
+}).catch((e) => erreurs.push(`ritual.create: ${e.message}`));
+
+s = await launchPage({ device: "desktop" });
+
+try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  await gotoWithRetry(s.page, srv.baseUrl, contient("Claudette"));
+
+  await surface(s.page, "01-accueil", { attendre: contient("Archiviste") });
+
+  // Canaux. Le canal existe sur le disque, cree mais non demarre : c'est l'etat
+  // que le panneau doit savoir dire ("cree, non demarre"), et il en porte la
+  // porte de demarrage. Cf. la note sur la banniere en fin de phase.
+  await surface(s.page, "07-canaux", {
+    ouvrir: async () => {
+      await s.page.click("[data-surface='colonne'] button:text-is('Canaux')");
+      await s.page.waitForFunction(surfaceVisible("canaux"), null, { timeout: 15_000 });
+      await s.page.click("button:has-text('(créé, non démarré)')").catch(() => {});
+    },
+    attendre: surfaceVisible("canaux"),
+    avant: 400,
+  });
+
+  await surface(s.page, "08-assistant-canal", {
+    ouvrir: () => s.page.click("button:has-text('Assistant pas à pas')"),
+    attendre: surfaceVisible("assistant-canal"),
+    avant: 400,
+  });
+  await fermer(s.page, "assistant-canal");
+  await fermer(s.page, "canaux");
+
+  // Claudette porte la demande en attente et n'est pas demarree : c'est
+  // l'etat d'apres-redemarrage, qui EXPLIQUE pourquoi aucune decision n'est
+  // possible au lieu de la taire (arbitrage du 22/07).
+  await surface(s.page, "14-agent-arrete-approbation", {
+    ouvrir: () => s.page.click("button:has-text('Claudette')"),
+    attendre: contient("est arrêté"),
+  });
+
+  // Relance : la carte de decision devient atteignable.
+  await surface(s.page, "02b-carte-decision", {
+    ouvrir: () => s.page.click("button:has-text('Relancer Claudette')"),
+    attendre: contient("git push origin main"),
+  });
+
+  // Conversation : un vrai aller-retour, sur le flux canne de la doublure.
+  await surface(s.page, "02-conversation-agent", {
+    ouvrir: async () => {
+      await s.page.click("button:has-text('Vigie')");
+      await s.page.click("button:has-text('Relancer Vigie')");
+      await s.page.waitForFunction(
+        () => {
+          const t = document.querySelector("main textarea");
+          return t && !t.disabled;
+        },
+        null,
+        { timeout: 30_000 },
+      );
+      await s.page.fill("main textarea", "Où en est le correctif de reprise après crash ?");
+      await s.page.click("button[aria-label='Envoyer']");
+    },
+    attendre: contient("le correctif tient en une ligne de garde"),
+  });
+
+  await surface(s.page, "04-reglages-agent", {
+    ouvrir: () => s.page.click("button[aria-label='Réglages de Vigie']"),
+    attendre: surfaceVisible("reglages-agent"),
+    avant: 400,
+  });
+  await fermer(s.page, "reglages-agent");
+
+  // Conformite. Ce que cette capture montre ICI est l'etat de MESURE EN COURS,
+  // et c'est tout ce qu'elle peut montrer : la reconciliation confronte le
+  // declare au reel, et le reel vient de `system/init` d'une vraie session SDK.
+  // La doublure d'enfant n'en ouvre aucune, donc la mesure n'aboutit jamais
+  // (constate : 20 s sans sortir du chargement). On ne va pas semer un faux
+  // verdict pour faire une jolie capture - ce serait exactement le mensonge
+  // que cet ecran existe pour empecher.
+  //
+  // Les QUATRE verdicts en mode clair sont juges ailleurs, sur des verdicts
+  // REELS : verify/pont-visibilite-ui.verif.mjs monte un agent qui declare un
+  // MCP mort, paie un vrai tour, et commite
+  // verify/captures/pont-visibilite-divergence.png. C'est aussi lui qui porte
+  // le test de falsification du rendu.
+  await surface(s.page, "05-conformite", {
+    ouvrir: () => s.page.click("button[aria-label='Conformité de Vigie']"),
+    attendre: surfaceVisible("conformite"),
+    avant: 600,
+  });
+  await fermer(s.page, "conformite");
+
+  await surface(s.page, "06-tableau-bord-projet", {
+    ouvrir: () => s.page.click("[data-surface='colonne'] button:has-text('Berlioz')"),
+    attendre: surfaceVisible("tableau-bord-projet"),
+    avant: 900,
+  });
+
+  await surface(s.page, "09-regles", {
+    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Règles')"),
+    attendre: surfaceVisible("regles"),
+    avant: 400,
+  });
+  await fermer(s.page, "regles");
+
+  await surface(s.page, "10-rituels", {
+    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Rituels')"),
+    attendre: surfaceVisible("rituels"),
+    avant: 400,
+  });
+  await fermer(s.page, "rituels");
+
+  await surface(s.page, "11-vue-mobile", {
+    ouvrir: () => s.page.click("[data-surface='colonne'] button:text-is('Vue mobile')"),
+    attendre: surfaceVisible("vue-mobile"),
+    avant: 600,
+  });
+  await fermer(s.page, "vue-mobile");
+
+  await surface(s.page, "03-creation-agent", {
+    ouvrir: () => s.page.click("[data-surface='colonne'] button:has-text('+ Nouvel agent')"),
+    attendre: surfaceVisible("creation-agent"),
+    avant: 300,
+  });
+  await s.page.click("[data-surface='creation-agent'] button:has-text('Annuler')").catch(() => {});
+
+  // ------------------------------------------------------------------------
+  // BANNIERE DE CANAL COUPE : NON CAPTUREE, ET CE N'EST PAS UN OUBLI.
+  //
+  // Mesure du 2026-07-26, sonde `channel.start` sur un jeton faux : le moteur
+  // emet bien `channel.down`, en 5 s. Mais la banniere ne peut PAS s'afficher,
+  // pour deux raisons cumulees, toutes deux anterieures a ce lot :
+  //
+  //   1. telegram/connector.mjs:753-757 emet `{connector, errors}` : l'enveloppe
+  //      ne porte AUCUN agent.
+  //   2. useRoster.ts charge `channels: []` au demarrage (choix documente sur
+  //      place), donc le reducteur n'a pas d'etat anterieur d'ou tirer l'agent.
+  //
+  // Le reducteur retombe alors sur `agent: ""` (useRoster.ts:327), et
+  // `channelForAgent` ne trouve jamais de correspondance. Le composant
+  // ChannelBanner est donc du code atteignable par aucun etat reel aujourd'hui.
+  //
+  // Ce lot etant purement de presentation, on ne corrige ni l'un ni l'autre :
+  // on le CONSTATE. Le composant est repalettise et relu, il n'est pas capture,
+  // et cette ligne est la trace de pourquoi.
+  check(true, "15-banniere-canal : non atteignable (cause mesuree, cf. commentaire)");
+
+  check(
+    s.consoleErrors.length === 0,
+    `0 erreur console phase B (${s.consoleErrors.length} constatee(s))`,
+  );
+  if (s.consoleErrors.length) console.error(s.consoleErrors);
+} finally {
+  await s.close();
+  pont.kill();
+}
+
+// --------------------------------------------------------------------------
+// PHASE C - AUCUN moteur : le refus de demarrer, mot pour mot
+// --------------------------------------------------------------------------
+// C'est l'etat du 21/07 en recette native : le moteur dit tres bien pourquoi il
+// refuse. L'ecran doit porter sa phrase, pas la remplacer par une roue qui
+// tourne. Cette phrase est une zone de PROSE LONGUE : la compensation du
+// monospace s'y juge.
+
+tuerPont();
+s = await launchPage({ device: "desktop" });
+try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  await s.page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
+
+  // Le spinner precede le refus : on le prend au vol, sans exiger qu'il soit
+  // la (l'echec du transport peut etre immediat).
+  await settle(s.page, { extraMs: 150 });
+  const spinnerVu = await s.page.evaluate(() =>
+    document.body.innerText.toLowerCase().includes("connexion au superviseur"),
+  );
+  if (spinnerVu) {
+    await s.page.screenshot({ path: path.join(OUT, "17-connexion-en-cours.png") });
+    capturees.push("17-connexion-en-cours");
+  }
+  check(true, `etat transitoire de connexion ${spinnerVu ? "capture" : "non observe (trop bref)"}`);
+
+  await surface(s.page, "16-moteur-injoignable", {
+    attendre: surfaceVisible("moteur-injoignable"),
+  });
+} finally {
+  await s.close();
+  srv.stop();
+}
+
+// --------------------------------------------------------------------------
+// Bilan
+// --------------------------------------------------------------------------
+
+fs.rmSync(WS_VIDE, { recursive: true, force: true });
+fs.rmSync(WS, { recursive: true, force: true });
+
+console.log(`\n  jeu "${JEU}" : ${capturees.length} captures dans ${OUT}`);
+if (erreurs.length) console.log(`  ${erreurs.length} anomalie(s) :\n   - ${erreurs.join("\n   - ")}`);
+
+// QuotaState (states.tsx, 6f) n'est PAS capture : son declencheur n'est pas
+// encore capte par le moteur (docs/NON-VERIFIE.md). Le composant existe et se
+// rend sur un vrai signal ; tant qu'aucun signal ne peut etre produit sans
+// mentir, il reste hors du jeu de captures. Idem StartingState, trop bref pour
+// etre pris de facon deterministe.
+done();

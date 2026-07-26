@@ -24,12 +24,10 @@ interface Preview {
 export function AssetCard({
   projectSlug,
   asset,
-  agentColor,
   agentName,
 }: {
   projectSlug: string;
   asset: AssetEntry;
-  agentColor: string;
   agentName: string;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -54,8 +52,8 @@ export function AssetCard({
   }, [projectSlug, asset.path, asset.missing]);
 
   return (
-    <div className="rk-fade overflow-hidden rounded-[10px] border border-[#222] bg-rk-header transition-colors hover:border-[#2e2e2e]">
-      <div className="flex h-[104px] items-center justify-center overflow-hidden bg-[#0e0e0e]">
+    <div className="rk-fade overflow-hidden border border-rk-line bg-rk-header transition-colors hover:border-rk-line">
+      <div className="flex h-[104px] items-center justify-center overflow-hidden bg-rk-field">
         {preview === null ? (
           <span className="rk-pulse-slow text-[11px] text-rk-ghost">chargement…</span>
         ) : preview.mode === "image" ? (
@@ -65,16 +63,16 @@ export function AssetCard({
             className="max-h-full max-w-full object-contain"
           />
         ) : preview.mode === "text" ? (
-          <pre className="h-full w-full overflow-hidden px-4 py-3 font-mono text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
+          <pre className="h-full w-full overflow-hidden px-4 py-3 text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
             {preview.text}
           </pre>
         ) : (
           <div className="flex flex-col items-center gap-1.5">
-            <span className="rounded-[5px] border border-rk-mute px-2 py-1 font-mono text-[9.5px] text-rk-faint uppercase">
+            <span className=" border border-rk-mute px-2 py-1 text-[9.5px] text-rk-faint uppercase">
               {asset.kind || "fichier"}
             </span>
             {(preview.missing || preview.reason) && (
-              <span className="px-3 text-center text-[10px] text-rk-accent">
+              <span className="px-3 text-center text-[10px] text-rk-accent-txt">
                 {preview.missing ? "fichier introuvable" : preview.reason}
               </span>
             )}
@@ -84,7 +82,7 @@ export function AssetCard({
       <div className="flex flex-col gap-[5px] border-t border-rk-line px-3 py-2.5">
         <span className="truncate text-[12.5px] font-medium text-rk-strong">{asset.label}</span>
         <span className="flex items-center gap-1.5 text-[11px] text-rk-faint">
-          <span className="size-[5px] flex-none rounded-full" style={{ background: agentColor }} />
+          <span className="size-[5px] flex-none bg-rk-dim" />
           <span className="truncate">
             {agentName} · {formatRelative(asset.attached_at)}
           </span>

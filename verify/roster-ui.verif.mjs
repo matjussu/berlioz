@@ -50,12 +50,12 @@ const s = await launchPage({ device: "desktop" });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.body.innerText.includes("Roster")
+    document.querySelector('[data-surface="colonne"]') !== null
   );
   check(true, "app chargee (titre Roster)");
 
   // La sidebar liste l'equipe REELLE (agent.list), au moins l'agent Main.
-  await s.page.waitForFunction(() => document.body.innerText.includes("Main"), {
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,
   });
   check(true, "equipe listee depuis agent.list (Main present)");
@@ -93,17 +93,33 @@ try {
   check(true, "reponse assistant recue en streaming (OK ROSTER)");
 
   // REGLE ROUGE : un contexte/modele affiche DOIT etre mesure. Apres un vrai
-  // tour, le modele du bandeau n'est plus "—" (il vient de system/init du SDK).
+  // tour, le modele du bandeau porte une valeur (elle vient de system/init du
+  // SDK) et non le rendu "non mesure".
+  //
+  // Deux mises a jour dictees par la repalettisation Berlioz du 26/07, et
+  // aucune des deux ne relache l'assertion :
+  //  - le libelle "Contexte" est rendu en capitales (`text-transform`), et
+  //    `innerText` rend le texte TRANSFORME : la recherche du bandeau devient
+  //    insensible a la casse ;
+  //  - le tiret "—" a disparu. Il disait "il n'y a rien" alors qu'on voulait
+  //    dire "je n'ai pas mesure". Le non-mesure est desormais un element du
+  //    systeme, porte par un noeud `.rk-nm-creux` hachure. On le cherche donc
+  //    par ce qu'il EST, pas par le caractere qu'il affichait.
   const modelMeasured = await s.page.evaluate(() => {
     const bar = [...document.querySelectorAll("div")].find((d) =>
-      d.innerText.startsWith("Contexte")
+      d.innerText.toLowerCase().startsWith("contexte")
     );
     if (!bar) return false;
-    const m = bar.innerText.match(/Modèle\s*\n?\s*(.+)$/);
+    // Le rendu "non mesure" du modele, s'il est la, est un noeud dedie.
+    const nonMesure = [...bar.querySelectorAll(".rk-nm-creux")].some((n) =>
+      (n.getAttribute("aria-label") ?? "").toLowerCase().includes("modèle"),
+    );
+    if (nonMesure) return false;
+    const m = bar.innerText.match(/Modèle\s*\n?\s*(.+)$/i);
     const val = (m?.[1] ?? "").trim();
-    return val.length > 0 && val !== "—";
+    return val.length > 0;
   });
-  check(modelMeasured, "bandeau d'etat : modele MESURE apres le tour (pas '—')");
+  check(modelMeasured, "bandeau d'etat : modele MESURE apres le tour (pas le rendu non-mesure)");
 
   await settle(s.page, { extraMs: 600 });
   await s.page.screenshot({ path: "verify/captures/fenetre-agent-actif.png" });

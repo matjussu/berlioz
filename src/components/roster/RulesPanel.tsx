@@ -95,10 +95,10 @@ export function RulesPanel({
     parAgent === null ? null : Object.values(parAgent).reduce((n, l) => n + l.length, 0);
 
   return (
-    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-8">
-      <div className="flex max-h-full w-[560px] flex-col overflow-hidden rounded-[14px] border border-[#232323] bg-[#0f0f0f]">
+    <div data-surface="regles" className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
+      <div className="flex max-h-full w-[560px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex items-center justify-between border-b border-rk-line px-6 py-4">
-          <span className="text-[15px] font-semibold text-rk-bright">Règles d’autorisation</span>
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">Règles d’autorisation</span>
           <button
             type="button"
             aria-label="Fermer"
@@ -110,7 +110,7 @@ export function RulesPanel({
         </div>
 
         <div className="flex flex-col gap-5 overflow-y-auto px-6 py-5">
-          <p className="text-[12.5px] leading-relaxed text-rk-dim">
+          <p className="rk-prose">
             Chaque règle autorise un geste sans redemander. Elle n’expire pas : elle vaut jusqu’à
             ce que vous la révoquiez ici.
           </p>
@@ -129,16 +129,16 @@ export function RulesPanel({
               if (regles.length === 0) return null;
               return (
                 <div key={a.slug} className="flex flex-col gap-2">
-                  <span className="text-[13px] font-semibold text-rk-strong">
+                  <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
                     {a.name ?? a.slug}
                   </span>
                   {regles.map((r) => (
                     <div
                       key={r.rule}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-rk-line-soft px-3 py-2"
+                      className="flex items-center justify-between gap-3 border border-rk-line-soft px-3 py-2"
                     >
                       <div className="flex min-w-0 flex-col">
-                        <span className="truncate font-mono text-[12.5px] text-rk-bright">
+                        <span className="truncate text-[12.5px] text-rk-bright">
                           {r.rule}
                         </span>
                         <span className="text-[11.5px] text-rk-ghost">
@@ -155,7 +155,7 @@ export function RulesPanel({
                         type="button"
                         disabled={occupe === `${a.slug}|${r.rule}`}
                         onClick={() => revoquer(a.slug, r.rule)}
-                        className="flex-none rounded-lg border border-[#333] px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:opacity-40"
+                        className="flex-none border border-rk-line px-3 py-1.5 text-[12.5px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
                       >
                         {occupe === `${a.slug}|${r.rule}` ? "…" : "Révoquer"}
                       </button>
@@ -167,7 +167,7 @@ export function RulesPanel({
           )}
 
           {erreur && parAgent !== null && (
-            <div className="text-[12.5px] text-rk-accent">{erreur}</div>
+            <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>
           )}
         </div>
       </div>
