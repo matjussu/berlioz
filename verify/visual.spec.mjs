@@ -14,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, expect } from "/home/matteo_linux/projets/.claude/verify-kit/test.mjs";
 import { settle } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage, appMontee } from "./portes.mjs";
 
 let bridge = null;
 let WS = null;
@@ -59,10 +60,8 @@ test("premier lancement (2d)", async ({ page }) => {
 test("panneau rituels vide", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rituels"), {
-    timeout: 30_000,
-  });
-  await page.click("button:text-is('Rituels')");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ouvrirReglage(page, "rituels");
   await page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("rituels existants"),
     { timeout: 10_000 }
@@ -84,15 +83,15 @@ test("panneau rituels vide", async ({ page }) => {
 // inapercue le plus longtemps.
 // ---------------------------------------------------------------------------
 
-const panneau = (nom, bouton, fichier) =>
+// Le savoir de navigation vit dans verify/portes.mjs : ces surfaces ont
+// demenage de la colonne laterale vers l'onglet Reglages avec la refonte du
+// 26/07, et un seul endroit le sait.
+const panneau = (nom, porte, fichier) =>
   test(nom, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await page.waitForFunction(
-      () => document.querySelector('[data-surface="colonne"]') !== null,
-      { timeout: 30_000 },
-    );
-    await page.click(`[data-surface="colonne"] button:text-is('${bouton}')`);
+    await page.waitForFunction(appMontee, { timeout: 30_000 });
+    await ouvrirReglage(page, porte);
     await page.waitForFunction(
       (s) => document.querySelector(`[data-surface="${s}"]`) !== null,
       fichier,
@@ -102,9 +101,9 @@ const panneau = (nom, bouton, fichier) =>
     await expect(page).toHaveScreenshot(`${fichier}.png`, { fullPage: false });
   });
 
-panneau("panneau canaux vide", "Canaux", "canaux");
-panneau("panneau regles vide", "Règles", "regles");
-panneau("panneau vue mobile", "Vue mobile", "vue-mobile");
+panneau("panneau canaux vide", "canaux", "canaux");
+panneau("panneau regles vide", "regles", "regles");
+panneau("panneau vue mobile", "mobile", "vue-mobile");
 
 test("creation d'agent", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

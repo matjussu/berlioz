@@ -86,7 +86,7 @@ async function lireBlocEffort(page) {
 try {
   await s.page.setViewportSize({ width: 1440, height: 950 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.querySelector('[data-surface="colonne"]') !== null
+    document.querySelector('[data-surface="barre-haute"]') !== null
   );
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("main"), {
     timeout: 30_000,

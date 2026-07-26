@@ -30,6 +30,7 @@ import {
   settle,
   freePort,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const RACINE = process.cwd();
@@ -108,11 +109,11 @@ const s = await launchPage({ device: "desktop" });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- P0 : depart LECTURE seule (frontiere fermee) ----------
   check((await peutAgirMobile()) === false, "P0: avant tout geste, /api/agents renvoie peut_agir=false (lecture seule)");
-  await s.page.click("button:has-text('Vue mobile')");
+  await ouvrirReglage(s.page, "mobile");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("appareils autorisés"), { timeout: 30_000 });
   const av = await s.page.evaluate(() => document.body.innerText);
   check(/telephone de Matteo/.test(av) && /Lecture seule/.test(av), "P0: l'appareil appaire s'affiche en Lecture seule");

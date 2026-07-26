@@ -24,6 +24,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage, ongletHaut, appMontee } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
@@ -157,26 +158,30 @@ const srv = await startPreview({
 const s = await launchPage({ device: "desktop" });
 await s.page.emulateMedia({ colorScheme: "light" });
 
+// Chaque surface, et le geste qui l'ouvre. Le savoir de navigation vit dans
+// verify/portes.mjs : ici on ne fait que le nommer.
 const SURFACES = [
-  ["colonne + panneau agent", null],
-  ["reglages agent", "button[aria-label^='Réglages de']"],
-  ["canaux", "[data-surface='colonne'] button:text-is('Canaux')"],
-  ["regles", "[data-surface='colonne'] button:text-is('Règles')"],
-  ["rituels", "[data-surface='colonne'] button:text-is('Rituels')"],
-  ["vue mobile", "[data-surface='colonne'] button:text-is('Vue mobile')"],
-  ["creation agent", "[data-surface='colonne'] button:has-text('+ Nouvel agent')"],
+  ["accueil", null],
+  ["planning", async (page) => ongletHaut(page, "Planning")],
+  ["projets", async (page) => ongletHaut(page, "Projets")],
+  ["reglages", async (page) => ongletHaut(page, "Réglages")],
+  ["canaux", async (page) => ouvrirReglage(page, "canaux")],
+  ["regles", async (page) => ouvrirReglage(page, "regles")],
+  ["rituels", async (page) => ouvrirReglage(page, "rituels")],
+  ["vue mobile", async (page) => ouvrirReglage(page, "mobile")],
+  ["creation agent", async (page) => ouvrirReglage(page, "agent")],
 ];
 
 let totalFautes = 0;
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.querySelector('[data-surface="colonne"]') !== null,
+    document.querySelector('[data-surface="barre-haute"]') !== null,
   );
 
   for (const [nom, ouvrir] of SURFACES) {
     if (ouvrir) {
-      await s.page.click(ouvrir).catch(() => {});
+      await ouvrir(s.page).catch(() => {});
       await s.page.waitForTimeout(500);
     }
     await settle(s.page, { extraMs: 300 });

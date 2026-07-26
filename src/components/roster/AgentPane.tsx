@@ -38,6 +38,7 @@ export function AgentPane({
   onDecide,
   onReglages,
   onConformite,
+  onFermer,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
@@ -51,6 +52,9 @@ export function AgentPane({
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
   onConformite: () => void;
+  /** Present quand le panneau coulisse au-dessus d'un autre ecran. Absent
+   *  quand la fenetre agent EST l'ecran (premier lancement, moteur muet). */
+  onFermer?: () => void;
 }) {
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
@@ -107,6 +111,19 @@ export function AgentPane({
           >
             Réglages
           </button>
+          {/* PORTE VISIBLE de fermeture. Echap ferme aussi, mais aucune
+              fonction ne doit dependre du seul clavier : le raccourci est un
+              accelerateur, jamais le seul chemin. */}
+          {onFermer && (
+            <button
+              type="button"
+              onClick={onFermer}
+              aria-label="Fermer"
+              className="rk-btn-3 rk-btn-mini"
+            >
+              Fermer
+            </button>
+          )}
         </div>
       </div>
 

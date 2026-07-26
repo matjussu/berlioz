@@ -189,6 +189,11 @@ export interface OrderView {
   blocked: { reason: string | null; at: string } | null;
   done_at: string | null;
   summary: string | null;
+  // CLOTURE : ce que l'HUMAIN a marque comme fini, distinct de ce que l'agent
+  // a LIVRE. Le bus dit `done` ; il ne peut pas dire "j'ai regarde, c'est
+  // integre". `null` = jamais clos, ce qui n'est pas la meme chose que pas
+  // encore livre.
+  clos: { at: string; note: string | null; by: string } | null;
   // ---- CONTRACT v0.4 : dependance entre ordres ----
   // `depends_on` nomme l'AMONT, verbatim, y compris des identifiants que le
   // bus ne connait pas. `aval_bloque` est l'inverse, calcule PAR LE MOTEUR :
@@ -274,11 +279,21 @@ export interface ApprovalRecent {
   decided_at?: string;
 }
 
+export interface Chantier {
+  id: string;
+  title: string;
+  at: string | null;
+}
+
 export interface ProjectDigest {
   slug: string;
   generated_at: string;
   project: { slug: string; name: string; repos?: string[] } | null;
   orders: OrderView[];
+  // Colonne BACKLOG : les chantiers saisis qui n'ont pas encore d'ordre. Un
+  // chantier n'a pas de destinataire - c'est ce qu'on a decide de faire avant
+  // qu'un ordre existe.
+  chantiers: Chantier[];
   blockers: Blocker[];
   prevu: PrevuItem[];
   approvals: { pending: Blocker[]; recent: ApprovalRecent[] };

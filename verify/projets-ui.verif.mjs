@@ -103,7 +103,7 @@ try {
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- P0 : la porte existe SANS aucun projet ----------
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("projets"), {
@@ -245,7 +245,7 @@ try {
   fs.rmSync(path.join(DIR, "digest.json"), { force: true });
   bridge = spawnBridge();
   await attendreDemarrage(bridge);
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("mon projet"), {
     timeout: 30_000,
   });

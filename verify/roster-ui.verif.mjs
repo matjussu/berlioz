@@ -50,7 +50,7 @@ const s = await launchPage({ device: "desktop" });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () =>
-    document.querySelector('[data-surface="colonne"]') !== null
+    document.querySelector('[data-surface="barre-haute"]') !== null
   );
   check(true, "app chargee (titre Roster)");
 

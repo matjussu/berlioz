@@ -61,7 +61,29 @@ function projectOfOrder(orderEnv, knownProjects) {
 }
 
 /** Etat d'un ordre reconstitue depuis la chronologie du bus. */
-function ordersFromBus(envelopes, knownProjects) {
+/**
+ * CLOTURES : ce que l'HUMAIN a marque comme fini, a distinguer de ce que
+ * l'agent a LIVRE.
+ *
+ * Le bus dit qu'un agent a livre (`order-done`). Il ne dit pas, et ne peut pas
+ * dire, que l'humain a regarde, integre, et considere l'affaire close. Fondre
+ * les deux ferait disparaitre le second - un ordre livre resterait pour
+ * toujours dans "livre", ou pire, une cloture serait DEDUITE du temps ecoule,
+ * ce qui serait une valeur inventee.
+ *
+ * Journal append-only : "j'ai clos" puis "je rouvre" laissent les deux traces.
+ * La DERNIERE entree par ordre fait foi.
+ */
+function cloturesDepuisDisque(workspaceDir) {
+  const clos = new Map();
+  for (const e of readJsonl(path.join(workspaceDir, "clotures.jsonl"))) {
+    if (!e?.order_id) continue;
+    clos.set(e.order_id, e.rouvert ? null : e);
+  }
+  return clos;
+}
+
+function ordersFromBus(envelopes, knownProjects, clotures = new Map()) {
   const orders = new Map(); // order_id -> etat
   for (const env of envelopes) {
     const oid = env.payload?.order_id;
@@ -115,6 +137,14 @@ function ordersFromBus(envelopes, knownProjects) {
   // derriere celui-ci" sans refaire le graphe. Un calcul refait cote ecran
   // serait un second exemplaire de la regle, donc une seconde occasion de
   // diverger.
+  // CLOS n'est pas un cinquieme statut du bus : c'est une couche HUMAINE
+  // par-dessus. Un ordre clos reste `done` cote bus - on n'ecrase pas ce que
+  // les agents ont dit, on ajoute ce que l'humain en a fait.
+  for (const o of liste) {
+    const c = clotures.get(o.order_id) ?? null;
+    o.clos = c ? { at: c.at, note: c.note ?? null, by: c.by ?? "ui" } : null;
+  }
+
   const deps = calculerDependances(liste);
   for (const o of liste) {
     const d = deps.get(o.order_id);
@@ -228,7 +258,7 @@ export function ghPullRequests(repoPath) {
 export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false } = {}) {
   const projects = listProjects(workspaceDir);
   const envelopes = readAllEnvelopes(workspaceDir);
-  const allOrders = ordersFromBus(envelopes, projects);
+  const allOrders = ordersFromBus(envelopes, projects, cloturesDepuisDisque(workspaceDir));
 
   const mine = allOrders.filter((o) => o.project === slug);
   const byAgent = new Map();
@@ -278,6 +308,12 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     ? JSON.parse(fs.readFileSync(chantiersFile, "utf8")).chantiers ?? []
     : [];
   const chantiersAvecOrdre = new Set(mine.map((o) => o.chantier).filter(Boolean));
+  // Les chantiers SAISIS, exposes tels quels : c'est la colonne Backlog. Un
+  // chantier n'est pas un ordre, il n'a ni agent ni echeance - le confondre
+  // avec un ordre inventerait un destinataire.
+  const chantiersOuverts = chantiers
+    .filter((c) => !chantiersAvecOrdre.has(c.id))
+    .map((c) => ({ id: c.id, title: c.title, at: c.at ?? null }));
   const prevu = [
     ...mine
       .filter((o) => o.status === "dispatched" || o.status === "acked")
@@ -314,9 +350,16 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     repos,
     assets,
     decisions,
+    // Colonne BACKLOG de la matrice : les chantiers saisis qui n'ont pas
+    // encore d'ordre. Liste, pas compteur : la matrice les affiche un par un.
+    chantiers: chantiersOuverts,
     counts: {
       orders: mine.length,
       done: mine.filter((o) => o.status === "done").length,
+      // CLOS est distinct de DONE : livre par l'agent d'un cote, marque fini
+      // par l'humain de l'autre. Les compter ensemble effacerait le geste.
+      clos: mine.filter((o) => o.clos).length,
+      chantiers: chantiersOuverts.length,
       blockers: blockers.length,
       assets: assets.length,
       decisions: decisions.length,
@@ -324,10 +367,27 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   };
 }
 
+/**
+ * TOUS les ordres du bus, sans filtre de projet.
+ *
+ * L'accueil et la matrice raisonnent sur la FLOTTE, pas sur un projet : "qu'
+ * est-ce qui est bloque" n'a pas de sens projet par projet quand on ouvre
+ * l'application le matin. `buildDigest` filtre par projet et restait donc
+ * inutilisable pour ces deux ecrans - la donnee existait, personne ne pouvait
+ * la demander en entier.
+ */
+export function tousLesOrdres(workspaceDir) {
+  return ordersFromBus(
+    readAllEnvelopes(workspaceDir),
+    listProjects(workspaceDir),
+    cloturesDepuisDisque(workspaceDir),
+  );
+}
+
 /** Ce qui n'appartient a aucun projet, VISIBLE et jamais absorbe. */
 export function unclassified(workspaceDir) {
   const projects = listProjects(workspaceDir);
-  const orders = ordersFromBus(readAllEnvelopes(workspaceDir), projects);
+  const orders = ordersFromBus(readAllEnvelopes(workspaceDir), projects, cloturesDepuisDisque(workspaceDir));
   const orphans = orders.filter((o) => o.project === UNCLASSIFIED);
   return {
     orders: orphans,

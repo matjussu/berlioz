@@ -21,6 +21,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ouvrirReglage, ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-regles-ui-"));
@@ -133,7 +134,7 @@ const s = await launchPage({ device: "desktop" });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
-  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="colonne"]') !== null);
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- G0 : compteur a vide ----------
   check(lireRegles().length === 0, "G0: aucune regle sur le disque au depart");
@@ -144,7 +145,7 @@ try {
   });
   // text-is, pas has-text : la ligne d'agent "Agent Règles" CONTIENT "Règles"
   // et arrive avant dans le DOM - has-text cliquait l'agent, pas le panneau.
-  await s.page.click("button:text-is('Règles')");
+  await ouvrirReglage(s.page, "regles");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("règles d’autorisation"),
     { timeout: 10_000 }
@@ -171,7 +172,7 @@ try {
   // La demande s'affiche dans la fenetre de SON agent : il faut donc
   // l'ouvrir. Sans ce clic le vecteur attendait un bouton qui existe mais
   // qui n'est pas a l'ecran - encore un scenario faux sur du code juste.
-  await s.page.click("button:has-text('Agent Règles')");
+  await ouvrirAgent(s.page, "Agent Règles");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("est arrêté"), {
     timeout: 30_000,
   });
@@ -211,7 +212,7 @@ try {
   // ---------- G3 : elle est VISIBLE dans son gouvernail ----------
   // Falsification demandee : une regle accordee et invisible dans la liste
   // est un echec. On lit l'ecran, pas l'etat interne.
-  await s.page.click("button:text-is('Règles')");
+  await ouvrirReglage(s.page, "regles");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("règles d’autorisation"),
     { timeout: 10_000 }
