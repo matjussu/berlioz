@@ -2,6 +2,8 @@
 // donnee MESUREE ; une valeur nulle veut dire "pas encore mesuree" et n'est
 // jamais rendue comme un zero rassurant (on retourne le tiret cadratin doux).
 
+import { maintenant } from "./horloge";
+
 const NBSP = " "; // espace insecable, pour "1 M" et "il y a 4 min"
 
 /** 14700 -> "14,7 k", 1_000_000 -> "1 M", null -> "—". */
@@ -36,7 +38,7 @@ export function contextRatio(
 }
 
 /** "il y a 4 min", "il y a 2 h", "hier 18:42", "à l'instant". */
-export function formatRelative(iso: string | null | undefined, now = Date.now()): string {
+export function formatRelative(iso: string | null | undefined, now = maintenant()): string {
   if (!iso) return "—";
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return "—";

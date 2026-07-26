@@ -115,17 +115,21 @@ process.on("message", async (msg) => {
       ["tu_rm", "Bash", { command: "rm -rf dist" }],
       ["tu_task", "Task", { subagent_type: "verificateur" }],
     ];
+    // EMISSION SYNCHRONE, SANS ATTENTE. Mesure du 26/07 : avec un `dodo` entre
+    // chaque appel, la salve du demarrage arrivait a cheval sur le premier
+    // message de l'utilisateur. Or l'envoi d'un message VIDE la trace d'outils
+    // (nouveau tour) : selon l'instant ou la salve tombait, la trace affichee
+    // gardait cinq entrees ou sept, et trois captures bougeaient a chaque
+    // execution. Emise d'un bloc, la salve est entierement consommee avant que
+    // la page ne puisse envoyer quoi que ce soit.
     for (const [id, nom, entree] of appels) {
-      await dodo(15);
       process.send?.(outil(id, nom, entree));
       process.send?.(resultat(id));
     }
 
     // PROGRESSION : un plan, puis le meme plan allonge.
-    await dodo(30);
     process.send?.(outil("tu_todo1", "TodoWrite", { todos: PLAN_7 }));
     process.send?.(resultat("tu_todo1"));
-    await dodo(30);
     process.send?.(outil("tu_todo2", "TodoWrite", { todos: PLAN_9 }));
     process.send?.(resultat("tu_todo2"));
     return;

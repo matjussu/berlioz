@@ -14,6 +14,8 @@ import { sabotaged } from "../sabotage.mjs";
 
 export const UNCLASSIFIED = "__non-classe__";
 
+import { calculerDependances } from "./dependances.mjs";
+
 const HOURS = 3600_000;
 
 /** Lit toutes les enveloppes du bus (inbox de chaque participant). */
@@ -73,6 +75,11 @@ function ordersFromBus(envelopes, knownProjects) {
         to: env.to,
         priority: env.payload.priority ?? "normal",
         deadline: env.payload.deadline ?? null,
+        // CONTRACT v0.4. Optionnel : absent, il vaut liste vide et l'ordre se
+        // comporte exactement comme avant. Repris VERBATIM, y compris les
+        // identifiants que le bus ne connait pas - c'est le calcul qui dira
+        // qu'ils sont inconnus, pas la lecture qui les jettera en silence.
+        depends_on: Array.isArray(env.payload.depends_on) ? env.payload.depends_on : [],
         dispatched_at: env.ts,
         status: "dispatched",
         acked_at: null,
@@ -101,7 +108,24 @@ function ordersFromBus(envelopes, knownProjects) {
       cur.artifacts = env.payload.artifacts ?? [];
     }
   }
-  return [...orders.values()];
+  const liste = [...orders.values()];
+
+  // FERMETURE TRANSITIVE DE L'AVAL. Calculee ICI, une fois, et posee sur
+  // chaque ordre : l'interface doit pouvoir dire "trois ordres a l'arret
+  // derriere celui-ci" sans refaire le graphe. Un calcul refait cote ecran
+  // serait un second exemplaire de la regle, donc une seconde occasion de
+  // diverger.
+  const deps = calculerDependances(liste);
+  for (const o of liste) {
+    const d = deps.get(o.order_id);
+    o.aval_bloque = d.aval;
+    o.aval_ids = d.aval_ids;
+    // Un cycle est une ERREUR DE DISPATCH, pas une donnee. Il remonte en clair
+    // jusqu'a l'ecran plutot que d'etre corrige en silence.
+    o.cycle = d.cycle;
+    o.amont_inconnu = d.amont_inconnu;
+  }
+  return liste;
 }
 
 /** Approbations en attente et decisions recentes, lues dans le hub. */

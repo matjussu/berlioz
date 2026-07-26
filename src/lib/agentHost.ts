@@ -189,6 +189,21 @@ export interface OrderView {
   blocked: { reason: string | null; at: string } | null;
   done_at: string | null;
   summary: string | null;
+  // ---- CONTRACT v0.4 : dependance entre ordres ----
+  // `depends_on` nomme l'AMONT, verbatim, y compris des identifiants que le
+  // bus ne connait pas. `aval_bloque` est l'inverse, calcule PAR LE MOTEUR :
+  // combien d'ordres attendent celui-ci, transitivement, en excluant les
+  // livres. L'interface ne refait pas le graphe - un second exemplaire de la
+  // regle serait une seconde occasion de diverger.
+  depends_on: string[];
+  aval_bloque: number;
+  aval_ids: string[];
+  // Un cycle est une ERREUR DE DISPATCH, pas une donnee : il remonte en clair
+  // pour etre montre, jamais corrige en silence.
+  cycle: string[] | null;
+  // Amonts cites que le bus n'a jamais vus. Ils BLOQUENT (on ne peut pas
+  // prouver leur livraison) et ils se nomment.
+  amont_inconnu: string[];
 }
 
 export interface Blocker {

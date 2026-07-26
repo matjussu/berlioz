@@ -35,6 +35,56 @@ const OUT = path.join("verify/captures/berlioz", JEU);
 fs.mkdirSync(OUT, { recursive: true });
 
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+
+// ---------------------------------------------------------------------------
+// REPRODUCTIBILITE DES CAPTURES
+//
+// Deux sources de variation faisaient bouger onze fichiers a chaque execution,
+// et un jeu de pieces a conviction qui se salit tout seul apprend a ignorer
+// `git status` - c'est la qu'une vraie modification finit par passer inapercue.
+//
+//  1. L'HORLOGE. La bande d'activite place ses traits relativement a l'instant
+//     present. On epingle l'horloge du TEST (lib/horloge.ts, inerte hors
+//     harnais) et on aligne les horodatages du decor sur la meme epoque.
+//  2. LE CHEMIN DE L'ESPACE DE TRAVAIL. `mkdtemp` donnait un dossier different
+//     a chaque run, et l'ecran des reglages affiche le VRAI chemin de l'agent -
+//     ce qu'on lui demande de faire. On fixe donc le chemin cote vecteur au
+//     lieu de demander a l'ecran de mentir.
+//
+// L'epoque est arbitraire mais FIXE, et posterieure aux horodatages du decor.
+const EPOQUE = Date.parse("2026-07-26T14:00:00.000Z");
+const RACINE_JETABLE = path.join(os.tmpdir(), "berlioz-captures");
+const EPINGLE = { "roster:horloge-epinglee": String(EPOQUE) };
+
+/**
+ * Fige les animations de la page capturee.
+ *
+ * Troisieme source de variation, apres l'horloge et le chemin d'espace de
+ * travail : les entrees animees (`rk-rise`, `rk-fade`) et le curseur clignotant
+ * ne sont pas au meme point d'une execution a l'autre. Un `settle` plus long
+ * n'y suffit pas, parce que ce n'est pas une question d'attente mais de PHASE.
+ *
+ * C'est du reglage de HARNAIS, pas de produit : on n'enleve pas les animations,
+ * on les arrete pendant qu'on photographie. La configuration de regression
+ * visuelle du kit fait exactement la meme chose pour ses baselines.
+ */
+const FIGER_ANIMATIONS = () => {
+  const poser = () => {
+    const st = document.createElement("style");
+    st.textContent =
+      "*,*::before,*::after{animation:none!important;transition:none!important;" +
+      "animation-duration:0s!important;caret-color:transparent!important}";
+    document.head.appendChild(st);
+  };
+  if (document.head) poser();
+  else document.addEventListener("DOMContentLoaded", poser);
+};
+const neufDossier = (nom) => {
+  const d = path.join(RACINE_JETABLE, nom);
+  fs.rmSync(d, { recursive: true, force: true });
+  fs.mkdirSync(d, { recursive: true });
+  return d;
+};
 const erreurs = [];
 const capturees = [];
 
@@ -157,12 +207,12 @@ async function fermer(page, nom) {
 // PHASE A - espace VIDE : premier lancement et import
 // --------------------------------------------------------------------------
 
-const WS_VIDE = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-vide-"));
+const WS_VIDE = neufDossier("vide");
 let pont = await monterPont(WS_VIDE);
 const srv = await startPreview({
   command: "./node_modules/.bin/vite --port {port} --strictPort",
 });
-let s = await launchPage({ device: "desktop" });
+let s = await launchPage({ device: "desktop", initStorage: EPINGLE, reducedMotion: "reduce", init: FIGER_ANIMATIONS });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -185,7 +235,7 @@ try {
 // PHASE B - espace GARNI : les onze autres surfaces
 // --------------------------------------------------------------------------
 
-const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-"));
+const WS = neufDossier("garni");
 pont = await monterPont(WS);
 
 // Decor pose AVANT la page. Trois agents (dont un nom long, pour eprouver la
@@ -228,7 +278,7 @@ await rpc("agent.create", {
 // empilerait ses traits sur le bord droit : la bande serait juste, et
 // illisible.
 {
-  const t0 = Date.now();
+  const t0 = EPOQUE;
   const ecrire = (slug, entrees) => {
     const dossier = path.join(WS, "agents", slug);
     fs.mkdirSync(dossier, { recursive: true });
@@ -295,7 +345,7 @@ await rpc("ritual.create", {
   actif: true,
 }).catch((e) => erreurs.push(`ritual.create: ${e.message}`));
 
-s = await launchPage({ device: "desktop" });
+s = await launchPage({ device: "desktop", initStorage: EPINGLE, reducedMotion: "reduce", init: FIGER_ANIMATIONS });
 
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -466,7 +516,7 @@ try {
 // monospace s'y juge.
 
 tuerPont();
-s = await launchPage({ device: "desktop" });
+s = await launchPage({ device: "desktop", initStorage: EPINGLE, reducedMotion: "reduce", init: FIGER_ANIMATIONS });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await s.page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
@@ -495,8 +545,10 @@ try {
 // Bilan
 // --------------------------------------------------------------------------
 
-fs.rmSync(WS_VIDE, { recursive: true, force: true });
-fs.rmSync(WS, { recursive: true, force: true });
+// Les espaces jetables sont recrees a chaque run (neufDossier les efface
+// d'abord) : on les laisse en place pour qu'un echec puisse etre inspecte.
+// Ils vivent tous sous une racine unique, donc rien ne s'accumule.
+fs.rmSync(RACINE_JETABLE, { recursive: true, force: true });
 
 console.log(`\n  jeu "${JEU}" : ${capturees.length} captures dans ${OUT}`);
 if (erreurs.length) console.log(`  ${erreurs.length} anomalie(s) :\n   - ${erreurs.join("\n   - ")}`);
