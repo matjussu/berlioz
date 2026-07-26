@@ -33,10 +33,101 @@ const REPONSE = [
   "qui ne plantait pas.",
 ];
 
+/** Un bloc tool_use au format exact du flux SDK. */
+const outil = (id, name, input = {}, caller = null) => ({
+  type: "stream",
+  payload: {
+    type: "assistant",
+    message: {
+      content: [{ type: "tool_use", id, name, input, ...(caller ? { caller } : {}) }],
+    },
+  },
+});
+
+/** Ferme un tool_use : sans resultat, la trace affiche tout "en cours". */
+const resultat = (id) => ({
+  type: "stream",
+  payload: { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id }] } },
+});
+
+const todo = (content, status, activeForm) => ({ content, status, activeForm });
+
+// Plan de sept etapes, puis de NEUF : l'agent en decouvre deux en cours de
+// route. La progression RECULE, ce qui est du travail reel et doit se rendre
+// sans avoir l'air casse.
+const PLAN_7 = [
+  todo("Lire le contrat", "completed", "Lecture du contrat"),
+  todo("Sonder le SDK", "completed", "Sondage du SDK"),
+  todo("Ecrire le magasin", "completed", "Écriture du magasin"),
+  todo("Cabler le superviseur", "completed", "Câblage du superviseur"),
+  todo("Cabler le connecteur", "in_progress", "Câblage du connecteur"),
+  todo("Rendre a l'ecran", "pending", "Rendu à l'écran"),
+  todo("Verifier", "pending", "Vérification"),
+];
+const PLAN_9 = [
+  ...PLAN_7,
+  todo("Ecrire la falsification", "pending", "Écriture de la falsification"),
+  todo("Relire", "pending", "Relecture"),
+];
+
 process.on("message", async (msg) => {
   if (msg.type === "start") {
     process.send?.({ type: "ready" });
     process.send?.({ type: "session", sessionId: "berlioz-capture" });
+
+    // QUOTA. Forme exacte de SDKRateLimitEvent (sdk.d.ts:4182). Emise ici parce
+    // que le vrai SDK l'emet des que l'information est connue, et qu'une seule
+    // suffit a faire passer l'ecran de "non mesure" a "mesure".
+    process.send?.({
+      type: "stream",
+      payload: {
+        type: "rate_limit_event",
+        session_id: "berlioz-capture",
+        rate_limit_info: {
+          status: "allowed",
+          rateLimitType: "five_hour",
+          utilization: 68,
+          resetsAt: Math.floor(Date.now() / 1000) + 3 * 3600,
+        },
+      },
+    });
+    process.send?.({
+      type: "stream",
+      payload: {
+        type: "rate_limit_event",
+        session_id: "berlioz-capture",
+        rate_limit_info: {
+          status: "allowed",
+          rateLimitType: "seven_day",
+          utilization: 41,
+          resetsAt: Math.floor(Date.now() / 1000) + 4 * 86400,
+        },
+      },
+    });
+
+    // BANDE D'ACTIVITE : de quoi montrer les TROIS motifs. Des lectures, des
+    // ecritures, et une delegation - sans elle la bande serait plate pendant
+    // qu'un sous-agent travaille, ce qui se lirait "arrete".
+    const appels = [
+      ...Array.from({ length: 9 }, (_, i) => [`tu_r${i}`, "Read", { file_path: `/x/${i}.ts` }]),
+      ...Array.from({ length: 4 }, (_, i) => [`tu_w${i}`, "Edit", { file_path: `/x/${i}.ts` }]),
+      ["tu_ls", "Bash", { command: "ls -la src" }],
+      ["tu_rm", "Bash", { command: "rm -rf dist" }],
+      ["tu_task", "Task", { subagent_type: "verificateur" }],
+    ];
+    for (const [id, nom, entree] of appels) {
+      await dodo(15);
+      process.send?.(outil(id, nom, entree));
+      process.send?.(resultat(id));
+    }
+
+    // PROGRESSION : un plan, puis le meme plan allonge.
+    await dodo(30);
+    process.send?.(outil("tu_todo1", "TodoWrite", { todos: PLAN_7 }));
+    process.send?.(resultat("tu_todo1"));
+    await dodo(30);
+    process.send?.(outil("tu_todo2", "TodoWrite", { todos: PLAN_9 }));
+    process.send?.(resultat("tu_todo2"));
     return;
   }
   if (msg.type !== "send") return;

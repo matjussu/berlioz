@@ -7,10 +7,13 @@
 // le vermillon ne sert qu'a ce qui attend un geste (compteur de decisions,
 // canal rompu, erreur). Un agent arrete ou au repos reste en encre attenuee.
 
-import type { AgentStatus } from "@/lib/agentHost";
+import type { ActiviteView, AgentStatus, ObservedState, QuotaView } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { AgentAvatar } from "./AgentAvatar";
+import { BandeActivite } from "./BandeActivite";
+import { JaugeQuota } from "./JaugeQuota";
+import { Progression } from "./Progression";
 
 interface SidebarProps {
   order: string[];
@@ -21,6 +24,9 @@ interface SidebarProps {
   projects: { slug: string; name: string }[];
   selectedProject: string | null;
   projectBlockers: Record<string, number>;
+  observed: Record<string, ObservedState>;
+  activite: Record<string, ActiviteView>;
+  quota: QuotaView | null;
   onSelect: (slug: string) => void;
   onSelectProject: (slug: string) => void;
   onNouvelAgent: () => void;
@@ -40,12 +46,16 @@ function AgentRow({
   selected,
   approvalCount,
   channelDown,
+  observed,
+  activite,
   onSelect,
 }: {
   agent: AgentStatus;
   selected: boolean;
   approvalCount: number;
   channelDown: boolean;
+  observed: ObservedState | undefined;
+  activite: ActiviteView | undefined;
   onSelect: () => void;
 }) {
   const stopped = agent.status === STATUS.STOPPED;
@@ -82,12 +92,13 @@ function AgentRow({
       type="button"
       onClick={onSelect}
       className={[
-        "group relative flex w-full items-center gap-3 border-b border-rk-line px-3 py-2.5 text-left transition-colors duration-100",
+        "group relative flex w-full flex-col gap-1.5 border-b border-rk-line px-3 py-2.5 text-left transition-colors duration-100",
         selected ? "bg-rk-sel" : "hover:bg-rk-sel",
       ].join(" ")}
     >
       {/* Marque de selection : un filet fort, pas une teinte. */}
       {selected && <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-rk-rule" />}
+      <span className="flex w-full items-center gap-3">
       <AgentAvatar
         slug={agent.slug}
         taille={30}
@@ -102,7 +113,18 @@ function AgentRow({
         >
           {agent.name}
         </span>
-        <span className={`block truncate text-[11px] leading-tight ${subTone}`}>{sub}</span>
+        {/* Quand un plan est MESURE, il remplace le libelle generique : "en
+            cours" ne dit rien que "Cablage du connecteur, etape 4 sur 9" ne
+            dise mieux. Sans plan mesure, on garde la sous-ligne d'etat - on ne
+            met pas de hachure ici, elle est deja sur la bande juste en dessous
+            et deux hachures cote a cote ne diraient pas deux ignorances. */}
+        {observed?.plan?.total != null && !approvalCount ? (
+          <span className="block truncate text-[11px] leading-tight text-rk-dim">
+            <Progression plan={observed.plan} compact />
+          </span>
+        ) : (
+          <span className={`block truncate text-[11px] leading-tight ${subTone}`}>{sub}</span>
+        )}
       </span>
       {/* Indicateur droit : badge approbation > alerte canal > pouls travail. */}
       {approvalCount > 0 ? (
@@ -119,6 +141,12 @@ function AgentRow({
         // en encre, pas en vermillon : un agent qui travaille n'attend rien.
         <span className="rk-rond rk-pulse size-1.5 flex-none bg-rk-rule" />
       ) : null}
+      </span>
+      {/* BANDE D'ACTIVITE, sous la ligne : c'est une frise, elle a besoin de la
+          largeur. Elle dit ce que le pouls ne dit pas - depuis quand, et quoi.
+          Sans journal, elle prend la hachure du non-mesure : une bande plate
+          se lirait "il n'a rien fait", ce qu'on ne sait pas. */}
+      <BandeActivite activite={activite} hauteur={22} />
     </button>
   );
 }
@@ -132,6 +160,9 @@ export function Sidebar({
   projects,
   selectedProject,
   projectBlockers,
+  observed,
+  activite,
+  quota,
   onSelect,
   onSelectProject,
   onNouvelAgent,
@@ -151,9 +182,14 @@ export function Sidebar({
     >
       {/* Bandeau de titre. Le filet est FORT : il separe l'identite du produit
           du registre des agents, pas deux blocs de meme rang. */}
-      <div className="flex h-[52px] flex-none items-baseline gap-2 border-b border-rk-rule px-4">
+      <div className="flex h-[52px] flex-none items-baseline gap-2 border-b border-rk-line px-4">
         <span className="rk-libelle-fort">Berlioz</span>
         <span className="rk-libelle-fin">local</span>
+      </div>
+      {/* QUOTA : indicateur GLOBAL, donc en barre haute et jamais sur une ligne
+          d'agent. C'est le quota de l'abonnement, partage par tous. */}
+      <div className="flex flex-none flex-col gap-2 border-b border-rk-rule px-4 py-3">
+        <JaugeQuota quota={quota} />
       </div>
 
       {/* AGENTS */}
@@ -177,6 +213,8 @@ export function Sidebar({
               selected={slug === selected}
               approvalCount={(approvals[slug] ?? []).length}
               channelDown={channelDownFor(channels, slug)}
+              observed={observed[slug]}
+              activite={activite[slug]}
               onSelect={() => onSelect(slug)}
             />
           );

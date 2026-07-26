@@ -86,6 +86,31 @@ export interface ObservedState {
     measured_at: string;
   } | null;
   effort_applied: { measured: boolean; level: string | null; measured_at: string } | null;
+  // PLAN DE L'AGENT, lu dans ses appels TodoWrite (sdk-tools.d.ts:813).
+  //
+  // `null` EST UNE VALEUR : il dit "aucun plan mesure". TodoWrite n'est pas
+  // obligatoire, un agent peut travailler sans jamais en appeler. La
+  // progression est donc PRESENTE ou ABSENTE, jamais "0 sur 0" - un 0/0 se
+  // lirait comme "zero avancement" alors qu'on ne sait rien.
+  //
+  // `total` peut DIMINUER d'une mesure a l'autre... ou plutot augmenter et
+  // faire reculer la progression : la liste est reecrite en entier a chaque
+  // appel, un agent qui decouvre deux etapes passe de 5/7 a 5/9. L'interface
+  // doit encaisser ce recul sans avoir l'air cassee, c'est du travail reel.
+  //
+  // `en_cours` est la formulation en cours d'action, ECRITE PAR L'AGENT
+  // (activeForm), en francais. Elle permet de dire "Cablage du connecteur"
+  // plutot que "en cours".
+  plan: {
+    total: number | null;
+    faits: number | null;
+    en_cours: string | null;
+    etape: number | null;
+    mesure_a: string | null;
+    // Un sous-agent tient son propre plan, invisible d'ici. On le NOMME au
+    // lieu de le masquer.
+    sous_agent_masque: boolean;
+  } | null;
   // Outillage MESURE pendant la session (message system/init du SDK).
   // `*_available_names` : les noms, pas seulement le compte (lot C).
   // `measured_at` : QUAND la mesure a ete faite - pour un agent arrete elle
@@ -295,6 +320,49 @@ export interface ChannelStatus {
   consecutive_errors: number;
 }
 
+/**
+ * QUOTA D'ABONNEMENT. GLOBAL, jamais par agent : c'est le quota du compte,
+ * partage par tous les agents. Deux agents affichant "68 %" chacun feraient
+ * croire a deux consommations distinctes.
+ *
+ * L'ETAT est nomme, et c'est lui qui commande le rendu. Il n'existe aucun
+ * chemin ou l'absence de mesure ressemble a zero :
+ *   "non-mesure"  aucun evenement recu. L'evenement SDK n'est emis qu'au
+ *                 CHANGEMENT : avant le premier tour, il n'y a rien.
+ *   "sans-objet"  les limites de plan ne s'appliquent pas (cle API, Bedrock,
+ *                 Vertex). Aucune valeur n'arrivera jamais.
+ *   "mesure"      au moins une fenetre rapportee par le SDK.
+ */
+export interface QuotaView {
+  etat: "non-mesure" | "sans-objet" | "mesure";
+  raison: string | null;
+  fenetres: {
+    type: string;
+    // `utilization` est OPTIONNEL au contrat SDK : null quand il est absent,
+    // et surtout jamais 0 - "je ne sais pas" n'est pas "rien n'est consomme".
+    utilisation: number | null;
+    statut: string | null;
+    reinitialise_a: string | null;
+    mesure_a: string | null;
+    amorce?: boolean;
+  }[];
+  mesure_a: string | null;
+}
+
+/**
+ * JOURNAL D'ACTIVITE d'un agent. `mesure:false` quand aucun journal n'existe.
+ *
+ * La distinction porte : un journal ABSENT (cet agent n'a jamais rien fait
+ * qu'on ait observe) ne se rend pas comme un journal VIDE sur la fenetre
+ * demandee (mesure, et il n'a rien fait pendant ce temps). Sans elle, un agent
+ * jamais demarre ressemble a un agent au repos.
+ */
+export interface ActiviteView {
+  mesure: boolean;
+  depuis: string | null;
+  entrees: { at: string; outil: string; sens: "lecture" | "ecriture" | "delegation"; id: string | null }[];
+}
+
 // Sous-ensemble des messages SDK que l'UI consomme.
 export interface StreamPayload {
   type: string;
@@ -328,6 +396,14 @@ export type HostEvent =
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
   | { event: "agent.log"; params: { agent: string; stream: string; data: string } }
+  // Quota d'abonnement. GLOBAL : l'evenement ne porte aucun agent, parce que
+  // la valeur n'appartient a aucun.
+  | { event: "quota.observed"; params: QuotaView }
+  // Entrees d'activite qui viennent d'etre journalisees. Poussees plutot que
+  // sondees : un sondage ferait avancer la bande par a-coups sans rien
+  // mesurer de plus, et le classement lecture/ecriture/delegation reste au
+  // moteur - l'interface ne re-classe jamais.
+  | { event: "agent.activite"; params: { agent: string; entrees: ActiviteView["entrees"] } }
   // Observabilite : etat mesure d'un agent (contexte, outil, sous-agents,
   // modele, usage). Emis a chaque changement pendant un tour.
   | {

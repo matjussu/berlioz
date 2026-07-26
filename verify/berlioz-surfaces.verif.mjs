@@ -215,6 +215,59 @@ await rpc("agent.create", {
   claude_md: "# Archiviste\n",
   color: "#d8a05a",
 });
+// JOURNAL D'ACTIVITE PREEXISTANT, ecrit directement sur le disque du moteur.
+//
+// Ce n'est pas de la mise en scene : c'est le chemin que le lot doit prouver.
+// La bande a DEUX sources, et la premiere est la seule qui compte pour la
+// garantie livree - l'historique vient du DISQUE, relu au demarrage, et c'est
+// ce qui la fait survivre a un rechargement de fenetre. Les evenements du flux
+// ne fournissent que le direct.
+//
+// Les instants sont etales sur les dix dernieres minutes parce que c'est la
+// fenetre que la bande montre. Une doublure qui emet tout en une seconde
+// empilerait ses traits sur le bord droit : la bande serait juste, et
+// illisible.
+{
+  const t0 = Date.now();
+  const ecrire = (slug, entrees) => {
+    const dossier = path.join(WS, "agents", slug);
+    fs.mkdirSync(dossier, { recursive: true });
+    fs.writeFileSync(
+      path.join(dossier, "activite.jsonl"),
+      entrees.map((e) => JSON.stringify(e)).join("\n") + "\n",
+    );
+  };
+  const trait = (ilya, outil, sens) => ({
+    at: new Date(t0 - ilya * 1000).toISOString(),
+    outil,
+    sens,
+    id: `seed-${ilya}-${outil}`,
+  });
+  // Vigie : les TROIS motifs, etales. C'est la ligne qui montre le langage.
+  ecrire("vigie", [
+    trait(560, "Read", "lecture"),
+    trait(540, "Read", "lecture"),
+    trait(505, "Grep", "lecture"),
+    trait(470, "Edit", "ecriture"),
+    trait(455, "Read", "lecture"),
+    trait(430, "Task", "delegation"),
+    trait(300, "Task", "delegation"),
+    trait(240, "Write", "ecriture"),
+    trait(210, "Read", "lecture"),
+    trait(180, "Edit", "ecriture"),
+    trait(150, "Read", "lecture"),
+    trait(120, "Bash", "ecriture"),
+    trait(90, "Read", "lecture"),
+    trait(60, "Edit", "ecriture"),
+    trait(25, "Read", "lecture"),
+  ]);
+  // Claudette : peu d'activite, et ancienne. Une bande peut etre mesuree ET
+  // presque vide - ce n'est pas la meme chose qu'une bande non mesuree.
+  ecrire("claudette", [trait(580, "Read", "lecture"), trait(520, "Bash", "ecriture")]);
+  // Archiviste : AUCUN journal. Il doit prendre la hachure du non-mesure, et
+  // surtout pas une bande plate qui se lirait "il n'a rien fait".
+}
+
 await rpc("project.create", {
   slug: "berlioz",
   name: "Berlioz",
@@ -302,6 +355,14 @@ try {
       await s.page.click("button[aria-label='Envoyer']");
     },
     attendre: contient("le correctif tient en une ligne de garde"),
+  });
+
+  // TROIS FAMILLES MESUREES EN MEME TEMPS : quota en barre haute, bande
+  // d'activite sous la ligne d'agent, progression sur la ligne et au bandeau
+  // d'etat. C'est la capture qui juge le lot "donnees observables".
+  await surface(s.page, "18-donnees-mesurees", {
+    attendre: () => document.body.innerText.toLowerCase().includes("quota 5 h"),
+    avant: 700,
   });
 
   await surface(s.page, "04-reglages-agent", {

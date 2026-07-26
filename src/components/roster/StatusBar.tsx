@@ -13,6 +13,7 @@ import type { ChannelView } from "@/hooks/useRoster";
 import { contextRatio, formatContext, formatTokens } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { NonMesure } from "./NonMesure";
+import { Progression } from "./Progression";
 
 function Cell({
   label,
@@ -90,6 +91,13 @@ export function StatusBar({
         ) : (
           <NonMesure quoi="Outil en cours" />
         )}
+      </Cell>
+
+      {/* PLAN : la progression de l'agent sur son propre decoupage, lue dans
+          ses appels TodoWrite. Elle a sa place ici, parmi les mesures de
+          session - et nulle part ailleurs sans nouvel ecran. */}
+      <Cell label="Plan">
+        <Progression plan={observed?.plan} compact />
       </Cell>
 
       <Cell label="Sous-agents">
