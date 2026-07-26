@@ -36,6 +36,12 @@ import {
 } from "./mobile/pairing.mjs";
 import { detecterTailnet, estIpTailnet, urlDistante } from "./mobile/tailnet.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
+import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
+import {
+  appliquerEvenement as appliquerQuota,
+  appliquerAmorce as appliquerAmorceQuota,
+  vuePublique as vueQuota,
+} from "./observability/quota.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
 import { CHAMPS_AGENT, classeDuChamp, trierChamps } from "./champs-agent.mjs";
@@ -1035,6 +1041,49 @@ function startAgent(slug) {
           params: { agent: slug, changed, state: publicView(st) },
         });
       }
+      // JOURNAL D'ACTIVITE. Les tool_use passaient deja ici, nommes, et on les
+      // laissait filer : `toolTrace` cote interface est vide a chaque nouveau
+      // message. Sans trace sur disque, un rechargement de fenetre efface
+      // l'historique et la bande repart vide - elle dirait "il ne s'est rien
+      // passe" apres une heure de travail.
+      try {
+        const entrees = entreesDepuis(msg.payload);
+        journaliser(path.join(WORKSPACE, "agents", slug), entrees);
+        // Pousse les entrees dans la foulee. Sans cet evenement, l'interface
+        // devrait SONDER le journal pour rester a jour, et un sondage donne
+        // une bande qui avance par a-coups sans rien mesurer de plus. Un seul
+        // classement, celui du moteur : l'interface ne re-classe rien.
+        if (entrees.length) write({ event: "agent.activite", params: { agent: slug, entrees } });
+      } catch (e) {
+        // Un journal qu'on n'arrive pas a ecrire ne doit jamais emporter la
+        // session : la bande est de l'observation, la conversation est le
+        // produit. On le DIT plutot que de l'avaler.
+        write({
+          event: "agent.activite-injournalisable",
+          params: { agent: slug, message: String(e?.message || e) },
+        });
+      }
+      // QUOTA. L'evenement arrivait deja jusqu'ici et n'y laissait qu'un drapeau
+      // booleen dans la sante de l'agent : tout le contenu etait jete. Il part
+      // maintenant dans le magasin GLOBAL - le quota est celui de l'abonnement,
+      // pas d'un agent.
+      if (msg.payload?.type === "rate_limit_event") {
+        const bouge = appliquerQuota(msg.payload.rate_limit_info, {
+          agent: slug,
+          session_id: msg.payload.session_id ?? null,
+        });
+        if (bouge) write({ event: "quota.observed", params: vueQuota() });
+      }
+    } else if (msg.type === "quota-amorce") {
+      // AMORCAGE du quota par la methode de controle du SDK. Elle ne sert qu'a
+      // repondre a une question binaire et stable - cet abonnement porte-t-il
+      // des limites de plan - sans laquelle "sans objet" serait indiscernable
+      // de "pas encore mesure". Voir la justification complete dans
+      // observability/quota.mjs : son echec degrade vers l'aveu d'ignorance,
+      // jamais vers une affirmation.
+      if (appliquerAmorceQuota(msg.payload, { agent: slug, session_id: msg.session_id ?? null })) {
+        write({ event: "quota.observed", params: vueQuota() });
+      }
     } else if (msg.type === "mcp-etat") {
       // ETAT REEL DES MCP, mesure sur la session vivante (mcpServerStatus), et
       // non plus lu dans le cliche system/init - qui annoncait ZERO connecteur
@@ -1976,6 +2025,20 @@ const METHODS = {
   "agent.observe": ({ agent }) => publicView(obsState(agent)),
   "agent.observe.all": () =>
     [...observed.keys()].map((slug) => publicView(obsState(slug))),
+
+  // ETAT DU QUOTA D'ABONNEMENT, global. Il faut un verbe de LECTURE en plus de
+  // l'evenement : l'evenement SDK n'est emis qu'au CHANGEMENT, donc une fenetre
+  // qui s'ouvre apres coup n'en verrait aucun et resterait aveugle sur une
+  // valeur pourtant deja connue du moteur.
+  "quota.get": () => vueQuota(),
+
+  // JOURNAL D'ACTIVITE d'un agent. `mesure:false` quand aucun journal n'existe :
+  // un agent qui n'a jamais rien fait qu'on ait observe ne se rend pas comme un
+  // agent au repos.
+  "agent.activite": ({ agent, depuis = null, max = 500 }) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(agent ?? "")) throw new Error(`slug invalide: ${agent}`);
+    return lireActivite(path.join(WORKSPACE, "agents", agent), { depuis, max });
+  },
   // PONT declare-vs-reel (condition 3). Rend le verdict par dimension : match /
   // divergence / non-mesure. L'appelant (UI, juge) ne recoit jamais un verdict
   // sans savoir de quelle dimension et sur quel reel il porte.

@@ -260,6 +260,27 @@ export const SABOTAGES = {
   // invocation). Le second arrive avec tout dossier importe.
   "mcp-strict-desactive":
     "strictMcpConfig n'est plus pose : le .mcp.json du dossier et le frontmatter des sous-agents redeviennent des sources d'execution.",
+
+  // ---- Lot DONNEES OBSERVABLES (26/07) : quota, bande d'activite,
+  // progression d'ordre. Trois familles que le SDK emet deja et que le moteur
+  // jetait. La garantie commune n'est pas "la valeur est juste" mais "une
+  // valeur NON MESUREE ne peut pas s'afficher comme mesuree". Chaque levier
+  // casse cette propriete par un chemin different, donc rougit pour une
+  // raison differente.
+  "obs-plan-invente":
+    "un plan complet est fabrique pour un agent qui n'a jamais appele TodoWrite : l'absence de mesure se rend comme un travail acheve.",
+  "obs-plan-borne":
+    "la progression est bornee a son maximum passe, donc elle ne RECULE jamais. Un plan qui s'allonge (7 puis 9 etapes) est du travail reel ; le borner fabrique une progression monotone qui n'a jamais existe.",
+  "quota-invente":
+    "la vue du quota annonce 'mesure' avec un pourcentage alors qu'aucun evenement n'est arrive : 'pas encore mesure' devient un chiffre.",
+  "quota-amorce-prime":
+    "l'amorcage par l'API experimentale ecrase une mesure d'evenement : une source instable prend le pas sur le contrat stable.",
+  "activite-doute-vers-lecture":
+    "la regle du doute s'inverse : un outil inconnu ou une commande ambigue sont classes LECTURE. On suggere alors moins d'effet qu'il n'y en a eu, ce qui est le sens dangereux.",
+  "activite-delegation-plate":
+    "la delegation cesse d'avoir son motif propre et disparait de la bande : un agent qui fait travailler un sous-agent a plein regime affiche une bande plate, donc 'arrete'.",
+  "activite-non-persistee":
+    "le journal d'activite n'est pas ecrit sur disque : un rechargement de fenetre efface l'historique et la bande repart vide, comme s'il ne s'etait rien passe.",
 };
 
 /**

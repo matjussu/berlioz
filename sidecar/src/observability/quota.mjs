@@ -1,0 +1,209 @@
+// QUOTA D'ABONNEMENT - magasin GLOBAL.
+//
+// POURQUOI GLOBAL, ET PAS DANS ObservedState. Le quota est celui de
+// l'ABONNEMENT, donc partage par tous les agents. Le ranger dans l'etat d'un
+// agent en ferait une valeur par agent : deux agents afficheraient "68 %"
+// chacun et on croirait a deux consommations distinctes, alors que c'est la
+// meme. C'est un indicateur de barre haute, jamais une colonne de ligne.
+//
+// REGLE PRODUIT, heritee de observability/state.mjs:5-11 et qui vaut ici plus
+// qu'ailleurs : AFFICHER, NE PAS DECIDER. Cette valeur informe pour que
+// l'HUMAIN arbitre. Aucun code ne doit la lire pour brider, ralentir ou
+// arreter un agent de lui-meme. Origine : le 20/07, un agent a lu "77 %" sans
+// base de comparaison et en a tire une consigne de bridage ; 70 % le matin et
+// 77 % apres une matinee dense, la marge etait normale. Un chiffre brut sans
+// point de comparaison ne fonde pas une decision de gestion.
+//
+// Consequence verifiable : `utilisation` ne doit apparaitre dans AUCUNE
+// condition qui modifie un comportement. Elle est accumulee et exposee.
+//
+// ------------------------------------------------------------------------
+// TROIS ETATS, ET ILS NE SE CONFONDENT PAS
+//
+//   "non-mesure"  aucun evenement recu. L'evenement SDK n'est emis QUE quand
+//                 l'information CHANGE : avant le premier tour, il n'y a rien.
+//                 Ce n'est pas 0 %, c'est l'absence de mesure.
+//   "sans-objet"  les limites d'abonnement ne s'appliquent pas a cette session
+//                 (cle API, Bedrock, Vertex). Il n'y aura jamais de valeur, et
+//                 attendre indefiniment un chiffre serait mentir par silence.
+//   "mesure"      au moins une fenetre a ete rapportee par le SDK.
+//
+// Mesure du 2026-07-26 dans le SDK 0.3.215 :
+//   sdk.d.ts:4182  SDKRateLimitEvent { type:'rate_limit_event', rate_limit_info }
+//   sdk.d.ts:4195  SDKRateLimitInfo { status, resetsAt?, rateLimitType?,
+//                                     utilization?, ... }
+// Aujourd'hui observability/state.mjs recevait cet evenement et n'en gardait
+// qu'un drapeau booleen "rate-limit" dans les issues de sante : tout le reste
+// etait jete. Ce module ne construit pas une mesure, il arrete d'en perdre.
+
+import { sabotaged } from "../sabotage.mjs";
+
+/** Fenetres que l'on expose. Les quatre existent ; Matteo en veut deux
+ *  (arbitrage du 25/07 : les deux principales plutot que les quatre). */
+export const FENETRES_PRINCIPALES = ["five_hour", "seven_day"];
+
+function etatVide() {
+  return {
+    // null = on ne sait pas encore si l'abonnement porte des limites.
+    // C'est DIFFERENT de false, qui est une mesure d'amorcage negative.
+    applicable: null,
+    fenetres: {}, // rateLimitType -> { utilisation, statut, reinitialise_a, mesure_a }
+    mesure_a: null,
+    // Trace de l'amorcage, s'il a eu lieu. Sert a expliquer d'ou vient
+    // `applicable` sans avoir a le deviner en lisant le code.
+    amorce: null, // { mesure_a, session_id, agent }
+  };
+}
+
+let etat = etatVide();
+
+/** Remet le magasin a zero. Reserve aux vecteurs : un test ne doit jamais
+ *  heriter de l'etat d'un autre. */
+export function reinitialiser() {
+  etat = etatVide();
+}
+
+/**
+ * Applique un `rate_limit_event` du SDK.
+ *
+ * On ne garde QUE ce que l'evenement porte. Un champ absent reste absent :
+ * `utilization` est optionnel au contrat, et fabriquer un 0 a sa place
+ * transformerait "je ne sais pas" en "rien n'est consomme".
+ *
+ * @returns {boolean} vrai si l'etat a change (donc s'il faut emettre)
+ */
+export function appliquerEvenement(info, { agent = null, session_id = null, maintenant = new Date().toISOString() } = {}) {
+  if (!info || typeof info !== "object") return false;
+  const type = info.rateLimitType;
+  if (!type) return false;
+
+  const avant = JSON.stringify(etat.fenetres[type] ?? null);
+  etat.fenetres[type] = {
+    // `utilization` est OPTIONNEL au contrat SDK : absent -> null, jamais 0.
+    utilisation: typeof info.utilization === "number" ? info.utilization : null,
+    statut: info.status ?? null,
+    // `resetsAt` est un nombre (epoch) au contrat. On le rend en ISO pour que
+    // l'interface n'ait pas a deviner l'unite, et null s'il est absent.
+    reinitialise_a:
+      typeof info.resetsAt === "number" ? new Date(info.resetsAt * 1000).toISOString() : null,
+    mesure_a: maintenant,
+    agent,
+    session_id,
+  };
+  // Recevoir un evenement PROUVE que les limites d'abonnement s'appliquent :
+  // le SDK ne l'emet que pour les sessions claude.ai. C'est une mesure, pas
+  // une supposition, et elle est plus forte que l'amorcage.
+  etat.applicable = true;
+  etat.mesure_a = maintenant;
+  return JSON.stringify(etat.fenetres[type]) !== avant;
+}
+
+/**
+ * AMORCAGE par la methode de controle du SDK.
+ *
+ * POURQUOI C'EST ACCEPTABLE malgre son nom
+ * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`), qu'Anthropic
+ * documente comme instable et susceptible de disparaitre sans preavis :
+ *
+ *  1. Elle n'est JAMAIS la source d'une valeur affichee comme mesuree. Les
+ *     pourcentages affiches viennent des evenements, qui sont au contrat
+ *     stable. L'amorcage ne sert qu'a repondre a une question binaire et
+ *     STABLE dans le temps : cet abonnement porte-t-il des limites de plan ?
+ *  2. Sa disparition ou son echec ne peut produire AUCUN affichage faux. On
+ *     retombe sur `applicable = null`, c'est-a-dire "on ne sait pas encore",
+ *     qui est la verite. Le mode de degradation va vers l'aveu d'ignorance,
+ *     jamais vers une affirmation.
+ *  3. Sans elle, "sans objet" serait indiscernable de "pas encore mesure" :
+ *     sur une cle API, aucun evenement n'arrive JAMAIS, et l'ecran attendrait
+ *     indefiniment un chiffre qui ne viendra pas. Ce serait mentir par silence.
+ *
+ * Si un jour cette methode ment au lieu d'echouer, la propriete 2 tombe. C'est
+ * le risque assume, et il est borne au seul champ `applicable`.
+ */
+export function appliquerAmorce(reponse, { agent = null, session_id = null, maintenant = new Date().toISOString() } = {}) {
+  if (!reponse || typeof reponse !== "object") return false;
+  if (typeof reponse.rate_limits_available !== "boolean") return false;
+
+  let change = false;
+  // Un evenement recu prime : c'est la mesure du contrat stable. L'amorcage ne
+  // peut que RENSEIGNER une ignorance, jamais contredire une mesure.
+  // Levier : l'amorcage ecrase la mesure, donc une API declaree instable
+  // reprend la main sur le contrat stable.
+  if (etat.applicable === null || sabotaged("quota-amorce-prime")) {
+    etat.applicable = reponse.rate_limits_available;
+    change = true;
+  }
+  etat.amorce = { mesure_a: maintenant, session_id, agent };
+
+  // Les fenetres de l'amorcage ne sont posees que si on n'a RIEN d'autre, et
+  // elles portent leur provenance pour que l'ecran puisse la dire.
+  const fen = reponse.rate_limits ?? null;
+  if (fen && etat.applicable) {
+    for (const [type, v] of Object.entries(fen)) {
+      if (!v || (etat.fenetres[type] && !sabotaged("quota-amorce-prime"))) continue;
+      if (typeof v.utilization !== "number") continue;
+      etat.fenetres[type] = {
+        utilisation: v.utilization,
+        statut: null,
+        reinitialise_a: v.resets_at ?? null,
+        mesure_a: maintenant,
+        agent,
+        session_id,
+        // Marque explicite : cette fenetre vient d'une API instable. L'ecran
+        // n'a pas a la traiter differemment, mais une enquete doit pouvoir
+        // remonter a sa source sans relire ce fichier.
+        amorce: true,
+      };
+      etat.mesure_a = maintenant;
+      change = true;
+    }
+  }
+  return change;
+}
+
+/**
+ * Vue publique. Rend un ETAT nomme, jamais un nombre nu : c'est l'etat qui dit
+ * a l'interface quoi rendre, et il n'y a aucun chemin ou l'absence de mesure
+ * ressemble a zero.
+ */
+export function vuePublique() {
+  // Levier : on annonce une mesure la ou il n'y en a aucune. C'est le
+  // mensonge exact que ce lot doit rendre impossible - "pas encore mesure"
+  // devenu un pourcentage.
+  if (sabotaged("quota-invente")) {
+    return {
+      etat: "mesure",
+      raison: null,
+      fenetres: [{ type: "five_hour", utilisation: 68, statut: "allowed", reinitialise_a: null, mesure_a: null }],
+      mesure_a: null,
+    };
+  }
+  if (etat.applicable === false) {
+    return {
+      etat: "sans-objet",
+      raison:
+        "Les limites de plan ne s'appliquent pas a cette session (cle API, Bedrock ou Vertex).",
+      fenetres: [],
+      mesure_a: null,
+    };
+  }
+  const fenetres = FENETRES_PRINCIPALES.filter((t) => etat.fenetres[t]).map((t) => ({
+    type: t,
+    ...etat.fenetres[t],
+  }));
+  if (!fenetres.length) {
+    return {
+      etat: "non-mesure",
+      raison:
+        "Le moteur n'a recu aucune mesure de quota. L'evenement n'est emis qu'au changement : il n'y en a pas avant le premier tour.",
+      fenetres: [],
+      mesure_a: null,
+    };
+  }
+  return { etat: "mesure", raison: null, fenetres, mesure_a: etat.mesure_a };
+}
+
+/** Lecture brute, pour les vecteurs. Jamais consommee par une surface. */
+export function etatInterne() {
+  return JSON.parse(JSON.stringify(etat));
+}

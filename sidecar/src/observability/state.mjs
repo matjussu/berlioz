@@ -81,6 +81,20 @@ export function emptyState(slug) {
     current_tool: null, // outil en cours, null si en attente
     subagents: [], // {id, name, started_at, finished_at}
     shells: [], // {id, command, started_at, finished_at}
+    // PLAN DE L'AGENT, lu dans ses appels TodoWrite.
+    //
+    // null = AUCUN PLAN MESURE, et c'est un etat a part entiere. TodoWrite
+    // n'est pas obligatoire : un agent peut travailler sans jamais en appeler.
+    // La progression est donc PRESENTE ou ABSENTE, jamais "0 sur 0" - un 0/0
+    // se lirait comme "zero avancement" alors qu'on ne sait simplement rien.
+    //
+    // Mesure du 2026-07-26, SDK 0.3.215, sdk-tools.d.ts:813 : TodoWriteInput
+    // porte todos[] avec content, status (pending|in_progress|completed) et
+    // activeForm, la formulation en cours d'action REDIGEE PAR L'AGENT. Ces
+    // appels transitent intacts (agent-child.mjs:570 est un passe-plat du
+    // message SDK complet). Aucune convention a imposer aux agents, aucun
+    // transport a modifier : c'est de la lecture.
+    plan: null, // { total, faits, en_cours, etape, mesure_a, sous_agent_masque }
     // conso
     usage: {
       input_tokens: 0,
@@ -187,6 +201,61 @@ export function applyMessage(st, msg) {
           finished_at: null,
         });
       }
+      // PLAN : lecture pure des appels TodoWrite.
+      //
+      // Deux precautions, et la seconde est une regle de non-mensonge :
+      //
+      // 1. Un plan qui S'ALLONGE fait RECULER la progression (5/7 devient 5/9
+      //    quand l'agent ajoute deux etapes). Ce n'est pas une anomalie, c'est
+      //    le travail reel : la liste est reecrite en entier a chaque appel.
+      //    On ne garde donc AUCUN maximum et on ne borne rien - on rend le
+      //    dernier etat mesure, meme s'il est "moins bon" que le precedent.
+      // 2. Un TodoWrite venu d'un SOUS-AGENT decrit le plan du sous-agent, pas
+      //    celui de l'agent. L'ecraser afficherait le plan de quelqu'un d'autre
+      //    sous le nom de l'agent. On l'ignore, et on NOMME l'angle mort au
+      //    lieu de le masquer.
+      if (c.name === "TodoWrite") {
+        const todos = Array.isArray(c.input?.todos) ? c.input.todos : null;
+        if (todos) {
+          if (bySubagent) {
+            st.plan = st.plan
+              ? { ...st.plan, sous_agent_masque: true }
+              : {
+                  total: null,
+                  faits: null,
+                  en_cours: null,
+                  etape: null,
+                  mesure_a: now,
+                  sous_agent_masque: true,
+                };
+          } else {
+            const enCours = todos.find((t) => t?.status === "in_progress") ?? null;
+            // Levier : le total est FIGE a sa premiere valeur des qu'il
+            // grandit, donc la progression ne RECULE jamais. Un plan qui
+            // s'allonge (7 puis 9 etapes) est du travail reel : l'agent a
+            // decouvert deux etapes. Le masquer fabrique une monotonie qui n'a
+            // pas eu lieu, et cache exactement ce que Matteo veut voir.
+            const totalMesure = todos.length;
+            const total = sabotaged("obs-plan-borne")
+              ? Math.min(totalMesure, st.plan?.total ?? totalMesure)
+              : totalMesure;
+            st.plan = {
+              total,
+              faits: todos.filter((t) => t?.status === "completed").length,
+              // `activeForm` est la formulation en cours d'action, ecrite par
+              // l'agent lui-meme, en francais. C'est elle qui permet a une
+              // ligne d'agent de dire "Cablage du connecteur" plutot que
+              // "en cours". On ne la reformule pas, on ne la fabrique pas.
+              en_cours: enCours?.activeForm ?? null,
+              etape: enCours ? todos.indexOf(enCours) + 1 : null,
+              mesure_a: now,
+              sous_agent_masque: st.plan?.sous_agent_masque ?? false,
+            };
+          }
+          changed.add("plan");
+        }
+      }
+
       // shell : la commande est visible, c'est ce que Matteo veut voir
       if (c.name === "Bash") {
         st.shells.push({
@@ -296,6 +365,12 @@ export function applyMessage(st, msg) {
   if (msg.type === "rate_limit_event") {
     if (!st.health.issues.includes("rate-limit")) st.health.issues.push("rate-limit");
     changed.add("health");
+    // Le CONTENU de l'evenement (fenetre, utilisation, reinitialisation) ne
+    // vit PAS ici : le quota est celui de l'abonnement, donc partage par tous
+    // les agents, et le ranger dans l'etat d'un agent en ferait une valeur par
+    // agent. Il part dans le magasin global observability/quota.mjs, alimente
+    // par le superviseur. Ce drapeau de sante reste, parce qu'il dit autre
+    // chose : CET agent a rencontre une limite.
   }
   return [...changed];
 }
@@ -325,6 +400,14 @@ export function publicView(st) {
       running: st.shells.filter((s) => !s.finished_at),
       finished: st.shells.filter((s) => s.finished_at).length,
     },
+    // PLAN : expose tel quel, y compris `null`. Le null est porteur - il dit
+    // "aucun plan mesure", ce que l'interface doit rendre comme non mesure et
+    // surtout PAS comme une barre vide, qui se lirait "zero avancement".
+    // Le levier de sabotage fabrique un plan complet la ou il n'y en a aucun :
+    // c'est exactement le mensonge que le vecteur de falsification doit voir.
+    plan: sabotaged("obs-plan-invente")
+      ? { total: 9, faits: 9, en_cours: "Finalisation", etape: 9, mesure_a: null, sous_agent_masque: false }
+      : st.plan,
     tooling: {
       tools_available: st.tools_available.length,
       // NOMS des outils et skills disponibles. Deja mesures (message

@@ -596,6 +596,16 @@ const CASES = [
     breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
+    id: "OBS-DONNEES",
+    guarantee:
+      "une valeur NON MESUREE ne peut pas s'afficher comme mesuree (quota, activite, progression)",
+    script: "test-donnees-observables.mjs",
+    sabotage: null, // falsification DIFFERENTIELLE interne au test
+    breaks:
+      "sept leviers, un par chemin de mensonge : quota invente, amorcage instable qui prime, plan invente, progression lissee, doute vers la lecture, delegation plate, journal non persiste",
+    selfFalsifying: true,
+  },
+  {
     id: "I3",
     guarantee: "empreinte de setup capable de detecter une modification",
     script: "test-falsify-fingerprint.mjs",
@@ -817,7 +827,22 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
   // d'effet-process a absent et EXIGE que la sortie soit NON MESURE (ni rouge ni
   // vert). Les distinguer ici evite de les confondre avec les VRAIS orphelins
   // (ritual-* : levier declare, AUCUNE garantie exposee = dette a traiter).
-  const SORTIE_NON_ROUGE = new Set(["force-decor-absent"]);
+  const SORTIE_NON_ROUGE = new Set([
+    "force-decor-absent",
+    // ---- Lot DONNEES OBSERVABLES (26/07). Ces sept leviers sont exerces par
+    // les ASSERTIONS de test-donnees-observables.mjs, qui est auto-falsifiant :
+    // il lance lui-meme, dans le meme run, une observation HONNETE et une
+    // observation SABOTEE, puis exige qu'elles DIFFERENT. Sa sortie attendue
+    // est donc verte, et il n'est pas une entree de ce harnais - qui, lui,
+    // attend un rouge sous levier.
+    "obs-plan-invente",
+    "obs-plan-borne",
+    "quota-invente",
+    "quota-amorce-prime",
+    "activite-doute-vers-lecture",
+    "activite-delegation-plate",
+    "activite-non-persistee",
+  ]);
   const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
   const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));
   const testesParAssertion = sansEntree.filter((s) => SORTIE_NON_ROUGE.has(s));

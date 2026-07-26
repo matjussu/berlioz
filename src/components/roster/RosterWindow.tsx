@@ -61,6 +61,9 @@ export function RosterWindow() {
         projects={state.projects}
         selectedProject={state.selectedProject}
         projectBlockers={projectBlockers}
+        observed={state.observed}
+        activite={state.activite}
+        quota={state.quota}
         onSelect={select}
         onSelectProject={selectProject}
         onNouvelAgent={() => setSetup(true)}

@@ -16,6 +16,8 @@ import {
   type ApprovalEntry,
   type ProjectDigest,
   type Unclassified,
+  type QuotaView,
+  type ActiviteView,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 
@@ -66,6 +68,16 @@ export interface RosterState {
   selectedProject: string | null;
   digest: ProjectDigest | null;
   unclassified: Unclassified | null;
+  // QUOTA D'ABONNEMENT, GLOBAL. Il ne vit pas dans `observed` (qui est par
+  // agent) parce que la valeur n'appartient a aucun agent : c'est celle du
+  // compte, partagee. `null` = le moteur n'a pas encore repondu, ce qui est
+  // encore une autre chose que son etat "non-mesure".
+  quota: QuotaView | null;
+  // JOURNAL D'ACTIVITE par agent. L'HISTORIQUE vient du disque (lu au
+  // demarrage), le DIRECT vient des evenements. Les deux sont necessaires :
+  // sans le disque, un rechargement de fenetre montre une bande vide apres
+  // une heure de travail ; sans les evenements, il faudrait sonder.
+  activite: Record<string, ActiviteView>;
 }
 
 const initial: RosterState = {
@@ -85,6 +97,8 @@ const initial: RosterState = {
   selectedProject: null,
   digest: null,
   unclassified: null,
+  quota: null,
+  activite: {},
 };
 
 type Action =
@@ -98,6 +112,8 @@ type Action =
       channels: ChannelStatus[];
     }
   | { type: "approvals"; entries: ApprovalEntry[] }
+  | { type: "quota"; quota: QuotaView }
+  | { type: "activite"; par_agent: Record<string, ActiviteView> }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
@@ -129,6 +145,12 @@ function reducer(state: RosterState, action: Action): RosterState {
       // afficherait le tableau d'un projet sous le titre d'un autre.
       if (state.selectedProject !== action.slug) return state;
       return { ...state, digest: action.digest, unclassified: action.unclassified };
+
+    case "quota":
+      return { ...state, quota: action.quota };
+
+    case "activite":
+      return { ...state, activite: { ...state.activite, ...action.par_agent } };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -208,6 +230,22 @@ function reducer(state: RosterState, action: Action): RosterState {
 
         case "agent.error":
           return { ...state, fatal: ev.params.message };
+
+        case "quota.observed":
+          return { ...state, quota: ev.params };
+
+        case "agent.activite": {
+          const { agent, entrees } = ev.params;
+          const avant = state.activite[agent];
+          // Recevoir des entrees PROUVE que l'activite est mesuree pour cet
+          // agent, meme si le disque n'avait pas encore ete lu.
+          const fusion: ActiviteView = {
+            mesure: true,
+            depuis: avant?.depuis ?? null,
+            entrees: [...(avant?.entrees ?? []), ...entrees].slice(-500),
+          };
+          return { ...state, activite: { ...state.activite, [agent]: fusion } };
+        }
 
         case "chat.stream": {
           const { agent, payload } = ev.params;
@@ -293,6 +331,10 @@ function reducer(state: RosterState, action: Action): RosterState {
           for (const [k, c] of Object.entries(state.channels)) {
             channels[k] = { ...c, running: false, down: true, reason: ev.params.reason };
           }
+          // Le quota N'EST PAS remis a zero ici, contrairement a
+          // l'observabilite. Il decrit la consommation du COMPTE, pas l'etat
+          // du moteur local : elle reste vraie quand le transport meurt. La
+          // remettre a "non mesure" ferait disparaitre une valeur exacte.
           return {
             ...state,
             agents,
@@ -500,12 +542,34 @@ async function loadLists(dispatch: Dispatch<Action>) {
       return fallback as T;
     }
   };
-  const [agents, projects, approvals, observed] = await Promise.all([
+  // Le quota se LIT au demarrage en plus d'etre pousse par evenement :
+  // l'evenement SDK n'est emis qu'au CHANGEMENT, donc une fenetre ouverte
+  // apres coup n'en verrait aucun et resterait aveugle sur une valeur que le
+  // moteur connait deja.
+  const [agents, projects, approvals, observed, quota] = await Promise.all([
     safe<AgentStatus[]>("agent.list", undefined, []),
     safe<Project[]>("project.list", undefined, []),
     safe<ApprovalEntry[]>("approval.list", { status: "pending" }, []),
     safe<ObservedState[]>("agent.observe.all", undefined, []),
+    safe<QuotaView | null>("quota.get", undefined, null),
   ]);
+  if (quota) dispatch({ type: "quota", quota });
+
+  // Historique d'activite, lu sur le disque du moteur. Un agent SANS journal
+  // rend `mesure:false`, ce qui n'est pas la meme chose qu'un journal vide :
+  // sans cette nuance, un agent jamais demarre ressemblerait a un agent au
+  // repos. On ne fabrique donc aucune entree par defaut.
+  const journaux = await Promise.all(
+    (agents ?? []).map(async (a) => [
+      a.slug,
+      await safe<ActiviteView>("agent.activite", { agent: a.slug }, {
+        mesure: false,
+        depuis: null,
+        entrees: [],
+      }),
+    ] as const),
+  );
+  dispatch({ type: "activite", par_agent: Object.fromEntries(journaux) });
   // channel.status exige un connector connu ; sans liste de canaux exposee, on
   // s'appuie sur les evenements channel.* emis a l'execution. Vide au demarrage
   // = "aucun canal connu", ce qui est la verite tant qu'aucun n'a signale.
