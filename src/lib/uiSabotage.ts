@@ -20,6 +20,15 @@
 const SABOTAGES_UI = {
   "pont-ui-tout-vert":
     "le rendu du verdict affiche 'match' quel que soit le verdict moteur (casse la fidelite du rendu)",
+  // L'horloge epinglable (lib/horloge.ts) est INERTE hors harnais par
+  // construction : sans la cle, elle rend Date.now(). C'est une garantie
+  // STRUCTURELLE, donc non falsifiable telle quelle - et une garantie qu'on ne
+  // sait pas casser est une garantie qu'on ne sait pas mesurer. Ce levier lui
+  // retire son caractere structurel : sous ce reglage, une epoque fixe est
+  // servie MEME sans cle, comme le ferait un epinglage qui aurait fuit en
+  // production. Le vecteur doit alors rougir.
+  "horloge-epinglee-en-production":
+    "l'horloge de test cesse d'exiger la cle du harnais : un ecran qui doit afficher l'heure reelle sert l'heure du test",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
@@ -40,6 +49,12 @@ const active: ReadonlySet<string> = (() => {
 
 export function uiSabotaged(name: UiSabotage): boolean {
   return active.has(name);
+}
+
+/** L'horloge est-elle forcee hors harnais ? Isole pour que lib/horloge.ts n'ait
+ *  pas a connaitre le vocabulaire des sabotages. */
+export function sabotageHorlogeActif(): boolean {
+  return active.has("horloge-epinglee-en-production");
 }
 
 /** Trace visible : un run sabote ne doit jamais passer pour un run normal. */

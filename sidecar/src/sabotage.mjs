@@ -281,6 +281,26 @@ export const SABOTAGES = {
     "la delegation cesse d'avoir son motif propre et disparait de la bande : un agent qui fait travailler un sous-agent a plein regime affiche une bande plate, donc 'arrete'.",
   "activite-non-persistee":
     "le journal d'activite n'est pas ecrit sur disque : un rechargement de fenetre efface l'historique et la bande repart vide, comme s'il ne s'etait rien passe.",
+
+  // ---- Lot HORLOGE ET DEPENDANCES (26/07). Quatre leviers, un par regle du
+  // contrat v0.4 sur `depends_on`. Chacun casse une regle differente, donc
+  // rougit pour une raison differente - et chacune de ces regles porte un
+  // chiffre que l'accueil affichera.
+  "deps-non-transitif":
+    "seul l'aval DIRECT est compte : une chaine de trois annonce un ordre bloque au lieu de deux. Le compte sous-estime toujours, et le plus quand la chaine est longue.",
+  "deps-amont-livre-bloque":
+    "un ordre LIVRE continue de bloquer son aval : le compteur ne redescend jamais et l'ecran annonce une file qui n'existe plus.",
+  "deps-cycle-avale":
+    "les cycles ne sont plus nommes : une erreur de dispatch passe pour une donnee, et le chiffre rendu n'a plus de sens verifiable.",
+  "deps-amont-inconnu-ignore":
+    "un `depends_on` citant un ordre jamais vu est ignore au lieu d'etre nomme : un ordre dont l'amont a ete perdu parait libre.",
+
+  // Horloge de TEST epinglee. Le levier ne sert pas a casser une garantie de
+  // production mais a prouver que le mecanisme d'epinglage est inerte hors
+  // harnais : sous ce reglage, l'horloge du produit serait epinglee elle
+  // aussi, ce qu'un vecteur doit voir.
+  "horloge-epinglee-en-production":
+    "l'horloge epinglable cesse d'exiger la cle du harnais : un ecran qui doit afficher l'heure reelle afficherait l'heure du test.",
 };
 
 /**

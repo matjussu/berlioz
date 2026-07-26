@@ -596,6 +596,16 @@ const CASES = [
     breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
+    id: "OBS-DEPS",
+    guarantee:
+      "le compte d'ordres a l'arret derriere un ordre est transitif, s'arrete aux livres, et nomme les cycles (CONTRACT v0.4)",
+    script: "test-dependances.mjs",
+    sabotage: null, // falsification DIFFERENTIELLE interne au test
+    breaks:
+      "quatre leviers, un par regle du contrat : compte direct au lieu de transitif, livre qui bloque encore, cycle avale, amont inconnu ignore",
+    selfFalsifying: true,
+  },
+  {
     id: "OBS-DONNEES",
     guarantee:
       "une valeur NON MESUREE ne peut pas s'afficher comme mesuree (quota, activite, progression)",
@@ -842,6 +852,14 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     "activite-doute-vers-lecture",
     "activite-delegation-plate",
     "activite-non-persistee",
+    // ---- Lot HORLOGE ET DEPENDANCES (26/07). Meme forme : exerces par les
+    // assertions de test-dependances.mjs (auto-falsifiant, differentiel) et de
+    // verify/horloge-inerte.verif.mjs, dont les sorties attendues sont vertes.
+    "deps-non-transitif",
+    "deps-amont-livre-bloque",
+    "deps-cycle-avale",
+    "deps-amont-inconnu-ignore",
+    "horloge-epinglee-en-production",
   ]);
   const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
   const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));

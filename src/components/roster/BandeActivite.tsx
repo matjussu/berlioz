@@ -23,6 +23,7 @@
 
 import { useMemo } from "react";
 import type { ActiviteView } from "@/lib/agentHost";
+import { maintenant as horlogeMaintenant } from "@/lib/horloge";
 
 /** Fenetre montree, en minutes. Le reste du journal existe, il n'est pas ici. */
 const FENETRE_MIN = 10;
@@ -37,7 +38,10 @@ export function BandeActivite({
   /** Injectable pour que les captures soient deterministes. */
   maintenant?: number;
 }) {
-  const fin = maintenant ?? Date.now();
+  // L'horloge du TEST, pas celle du produit : `horlogeMaintenant()` rend
+  // `Date.now()` en usage et l'instant epingle sous harnais. Sans cela, cette
+  // frise faisait bouger onze captures a chaque execution.
+  const fin = maintenant ?? horlogeMaintenant();
   const debut = fin - FENETRE_MIN * 60_000;
 
   const traits = useMemo(() => {

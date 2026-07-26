@@ -26,7 +26,19 @@ export function Conversation({
 }) {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Le defilement suit la PREFERENCE DE MOUVEMENT du poste. Quelqu'un qui a
+    // demande moins d'animation ne veut pas d'un defilement glissant a chaque
+    // message qui arrive, et c'est ici qu'il y en avait le plus.
+    //
+    // Effet second, mesure le 26/07 : un defilement anime n'atterrit pas au
+    // meme pixel d'une execution a l'autre. C'est ce qui faisait bouger trois
+    // captures a chaque run, apres meme l'epinglage de l'horloge. La
+    // correction d'accessibilite et la reproductibilite tombent du meme cote,
+    // ce qui est plutot bon signe.
+    const doux =
+      typeof window !== "undefined" &&
+      !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: doux ? "smooth" : "auto" });
   }, [messages, approvalCard]);
 
   if (messages.length === 0 && !approvalCard) {

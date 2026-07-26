@@ -26,7 +26,7 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 
 | type | payload |
 |---|---|
-| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline, project?}` |
+| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline, project?, depends_on?: [order_id]}` |
 | `order-ack` | `{order_id}` |
 | `order-blocked` | `{order_id, reason}` |
 | `order-unblock` | `{order_id, resolution}` |
@@ -40,6 +40,49 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 | `approval-response` | `{approval_id, decision: approved\|denied\|expired, by: ui\|telegram, scope: once\|session\|always, note}` |
 
 `order_id` = `YYYY-MM-DD-HHMM-<to>-<slug>`.
+
+### Dependance entre ordres : `depends_on` (v0.4)
+
+`depends_on` est un tableau d'`order_id` OPTIONNEL sur le payload `order`. Il
+nomme les ordres que celui-ci ATTEND - l'amont, jamais l'aval.
+
+**Absent par defaut.** Aucun ordre existant ne devient invalide, et un
+producteur qui ignore ce champ reste conforme. Un consommateur qui ne le lit
+pas se comporte comme avant.
+
+**Ce que le bus en calcule.** L'inverse : pour un ordre donne, combien d'ordres
+l'attendent, transitivement. C'est ce chiffre qui permet de dire "trois ordres
+a l'arret derriere celui-ci", et c'est le seul interet du champ - un lien
+declare que personne ne remonte ne sert a rien.
+
+**Regles, et elles portent toutes sur des cas qui se produiront :**
+
+1. **Un ordre livre ne bloque plus.** Des qu'un ordre passe `done`, il sort de
+   l'ensemble bloquant et ses dependants ne le comptent plus. Sans cette regle
+   le compteur ne redescend jamais, et l'ecran annonce une file qui n'existe
+   plus. Un ordre `blocked` bloque toujours : il n'est pas livre.
+2. **La fermeture est TRANSITIVE.** Si C attend B qui attend A, debloquer A
+   libere deux ordres, pas un. Un compte non transitif sous-estime toujours, et
+   il sous-estime le plus quand la chaine est longue - c'est-a-dire quand
+   l'information compte le plus.
+3. **Les cycles sont NOMMES, jamais avales.** Rien n'empeche A d'attendre B qui
+   attend A : c'est une erreur de dispatch, pas une donnee. Le calcul TERMINE
+   (marquage des visites) et rend le cycle en clair. Un cycle silencieux se
+   traduirait par un compteur faux ou par une boucle infinie, et les deux sont
+   pires que l'aveu. Une auto-dependance (`A` dans le `depends_on` de `A`) est
+   un cycle de longueur un, traite pareil.
+4. **Un amont INCONNU du bus est nomme, et il bloque.** Si `depends_on` cite un
+   `order_id` que le bus n'a jamais vu, on ne peut pas prouver qu'il est livre :
+   il est donc compte comme bloquant, et signale comme inconnu. Le sens prudent
+   est de surestimer le blocage, jamais de le taire - un ordre dont l'amont a ete
+   perdu ne doit pas paraitre libre.
+5. **Le lien est declare a l'emission, jamais deduit apres coup.** Deviner une
+   dependance a partir de titres ou d'horodatages fabriquerait une donnee ; le
+   champ existe pour que l'emetteur la dise.
+
+**Ce que le bus expose en retour**, pour que l'interface n'ait rien a
+recalculer : `depends_on` verbatim, le compte d'ordres a l'arret en aval, le
+cycle s'il y en a un, et la liste des amonts inconnus.
 
 ### Types canal (v0.1)
 
@@ -252,3 +295,17 @@ un client. Vecteur C1.
   reelle. Couvre les deux surfaces : arguments de l'outil (l'agent ne peut
   pas les utiliser pour cela) et chemin de code du supervisor (aucune
   lecture d'un `from` client).
+- **V5 sans depends_on** : un ordre sans le champ -> `depends_on` vide, aucun
+  ordre compte en aval, aucun cycle, aucun amont inconnu. C'est le cas par
+  defaut et il doit rester exactement le comportement d'avant v0.4.
+- **V6 chaine de trois** : A <- B <- C (C attend B, B attend A). L'aval de A
+  vaut DEUX (fermeture transitive), celui de B vaut UN, celui de C vaut ZERO.
+  Un calcul non transitif rendrait un pour A : c'est la valeur que ce vecteur
+  refuse.
+- **V7 cycle** : A attend B, B attend A. Le calcul TERMINE, le cycle est rendu
+  en clair sur les deux ordres, et aucun compteur n'est invente. Inclut
+  l'auto-dependance (A attend A) comme cycle de longueur un.
+- **V8 amont livre** : A <- B, puis A passe `done`. L'aval de A retombe a ZERO
+  et B n'est plus compte comme bloque par A. Le meme vecteur couvre l'amont
+  INCONNU : un `depends_on` citant un ordre jamais vu bloque et est nomme,
+  parce qu'on ne peut pas prouver sa livraison.
