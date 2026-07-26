@@ -143,7 +143,7 @@ try {
 
   // ---------- U5 : l'ecran ne montre AUCUNE erreur ----------
   // Le defaut du 21/07 se voyait ici, en toutes lettres : "ecriture refusee".
-  const texte = await s.page.evaluate(() => document.body.innerText);
+  const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     !/écriture refusée|ecriture refusee|import refusé/i.test(texte),
     "U5: aucune erreur d'ecriture refusee affichee a l'utilisateur"

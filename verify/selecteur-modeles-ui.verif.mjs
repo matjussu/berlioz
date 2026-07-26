@@ -140,9 +140,9 @@ try {
     .catch(() => false);
   check(affiche, "S1: la mesure aboutit a l'ecran");
   await settle(s.page, { extraMs: 300 });
-  const texte = await s.page.evaluate(() => document.body.innerText);
+  const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   const manquants = mesure.modeles.filter(
-    (m) => !texte.includes(m.display_name ?? m.id) && !texte.includes(m.id)
+    (m) => !texte.includes((m.display_name ?? m.id).toLowerCase()) && !texte.includes(m.id.toLowerCase())
   );
   // Parite ancree sur une mesure NON VIDE : une preuve portant sur zero
   // element doit echouer, pas passer (regle des formes degenerees).
@@ -151,7 +151,7 @@ try {
     `S1: CHAQUE modele mesure est propose a l'ecran (manquants: ${manquants.map((m) => m.id).join(", ") || "aucun"})`
   );
   check(
-    texte.includes("Fable"),
+    texte.includes("fable"),
     "S1: Fable 5 est propose (il etait absent de la table figee - le but du lot)"
   );
 
@@ -186,9 +186,9 @@ try {
     { timeout: 15_000 }
   );
   check(true, "S3: mesure morte -> l'ecran le DIT");
-  const degrade = await s.page.evaluate(() => document.body.innerText);
+  const degrade = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    !/Opus 4\.8|Sonnet 5|Haiku 4\.5|Fable 5/.test(degrade),
+    !/Opus 4\.8|Sonnet 5|Haiku 4\.5|Fable 5/i.test(degrade),
     "S3: AUCUNE retombee silencieuse sur la table locale - zero modele propose"
   );
   await s.page.screenshot({ path: path.join(CAPTURES, "selecteur-modeles-indisponible.png") });

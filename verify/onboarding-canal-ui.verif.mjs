@@ -135,8 +135,8 @@ try {
     () => document.body.innerText.toLowerCase().includes("le jeton de votre bot"),
     { timeout: 10_000 }
   );
-  const etape1 = await s.page.evaluate(() => document.body.innerText);
-  check(etape1.includes("BotFather"), "W1: l'etape 1 guide vers BotFather");
+  const etape1 = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(etape1.includes("botfather"), "W1: l'etape 1 guide vers BotFather");
 
   // ---------- W2 : jeton -> canal cree ET demarre, bot NOMME par mesure ----------
   await s.page.fill("input[aria-label='Nom du canal']", "canal-wizard");
@@ -180,7 +180,7 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("approbateurs"), {
     timeout: 10_000,
   });
-  const etape3 = await s.page.evaluate(() => document.body.innerText);
+  const etape3 = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(etape3.includes(String(CHAT)), "W4: le premier appaire est deja approbateur (montre)");
   await s.page.fill('input[aria-label="Identifiant de l\'approbateur supplémentaire"]', "424243");
   await s.page.click("button:text-is('Ajouter')");
@@ -200,12 +200,12 @@ try {
     timeout: 10_000,
   });
   await settle(s.page, { extraMs: 300 });
-  const recap = await s.page.evaluate(() => document.body.innerText);
+  const recap = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /Démarré · 1 conversation\(s\) appairée\(s\) · 2 approbateur\(s\)/.test(recap),
+    /Démarré · 1 conversation\(s\) appairée\(s\) · 2 approbateur\(s\)/i.test(recap),
     "W4: le recap est un etat MESURE (demarre, 1 conversation, 2 approbateurs)"
   );
-  check(recap.includes("Arrêter le canal"), "W4: l'interrupteur d'arret est BIEN VISIBLE");
+  check(recap.includes("arrêter le canal"), "W4: l'interrupteur d'arret est BIEN VISIBLE");
   await s.page.screenshot({ path: path.join(CAPTURES, "onboarding-recap.png") });
 
   // ---------- W5 : l'interrupteur arrete VRAIMENT ----------

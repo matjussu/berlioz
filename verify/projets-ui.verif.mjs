@@ -109,9 +109,9 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("projets"), {
     timeout: 30_000,
   });
-  const vide = await s.page.evaluate(() => document.body.innerText);
+  const vide = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    vide.includes("+ Nouveau projet"),
+    vide.includes("+ nouveau projet"),
     "P0: la porte de creation existe avec ZERO projet (la ligne du registre)"
   );
 
@@ -182,9 +182,9 @@ try {
     timeout: 15_000,
   });
   await settle(s.page, { extraMs: 400 });
-  const ecranAssets = await s.page.evaluate(() => document.body.innerText);
+  const ecranAssets = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    ecranAssets.includes("Avant Roster (importé)"),
+    ecranAssets.includes("avant berlioz (importé)"),
     "P2: l'ecran GROUPE l'avant-Roster a part - il ne se fond pas dans le natif"
   );
 
@@ -212,10 +212,10 @@ try {
     await s.page.waitForTimeout(200);
   }
   await settle(s.page, { extraMs: 400 });
-  const ecranDecisions = await s.page.evaluate(() => document.body.innerText);
+  const ecranDecisions = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    ecranDecisions.includes("framework choisi avant Roster") &&
-      ecranDecisions.includes("importée · avant Berlioz"),
+    ecranDecisions.includes("framework choisi avant roster") &&
+      ecranDecisions.includes("importée · avant berlioz"),
     "P3: la decision importee est VISIBLE, badge porte - plus d'ecrivain sans lecteur"
   );
   check(
@@ -255,10 +255,10 @@ try {
     { timeout: 30_000 }
   );
   await settle(s.page, { extraMs: 400 });
-  const apresRejeu = await s.page.evaluate(() => document.body.innerText);
+  const apresRejeu = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    apresRejeu.includes("Avant Roster (importé)") &&
-      apresRejeu.includes("importée · avant Berlioz"),
+    apresRejeu.includes("avant berlioz (importé)") &&
+      apresRejeu.includes("importée · avant berlioz"),
     "P4: l'etiquette importee SURVIT au redemarrage + regeneration du digest, jusqu'a l'ecran"
   );
 

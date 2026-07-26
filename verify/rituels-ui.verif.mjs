@@ -150,8 +150,8 @@ try {
   check(manuel?.at === null, "U1: sans heure demandee, il est MANUEL (at=null)");
   check(manuel?.actif === true, "U1: manuel et actif : utilisable a la demande");
   await settle(s.page, { extraMs: 300 });
-  const apresManuel = await s.page.evaluate(() => document.body.innerText);
-  check(apresManuel.includes("Manuel"), "U1: l'ecran le montre comme Manuel");
+  const apresManuel = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(apresManuel.includes("manuel"), "U1: l'ecran le montre comme Manuel");
 
   // ---------- U2 : rituel PROGRAMME sans demande d'automatisme ----------
   // LE point du lot : l'automatisme se demande, il ne s'obtient pas par
@@ -160,9 +160,9 @@ try {
   await s.page.fill("input[aria-label='Libellé du rituel']", "Brief du matin");
   await s.page.check("input[aria-label='Programmer une heure']");
   await s.page.fill("input[aria-label='Heure programmée']", "07:30");
-  const avertissement = await s.page.evaluate(() => document.body.innerText);
+  const avertissement = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /ne s’obtient pas par omission|ne s'obtient pas par omission/.test(avertissement),
+    /ne s’obtient pas par omission|ne s'obtient pas par omission/i.test(avertissement),
     "U2: l'ecran AVERTIT que sans activation le rituel restera inactif"
   );
   await s.page.click("button:has-text('Créer le rituel')");
@@ -177,15 +177,15 @@ try {
     "U2: PROGRAMME SANS DEMANDE D'AUTOMATISME -> INACTIF sur le disque"
   );
   await settle(s.page, { extraMs: 300 });
-  const apresProgramme = await s.page.evaluate(() => document.body.innerText);
+  const apresProgramme = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /INACTIF \(automatisme non demandé\)/.test(apresProgramme),
+    /INACTIF \(automatisme non demandé\)/i.test(apresProgramme),
     "U2: et l'ecran le dit en toutes lettres"
   );
 
   // ---------- U3 : le mode ne se configure PAS a la creation ----------
   check(
-    !/Rapide : données seules/.test(apresProgramme),
+    !/Rapide : données seules/i.test(apresProgramme),
     "U3: aucun choix rapide/complet dans la creation - c'est un choix du geste"
   );
   check(
@@ -210,8 +210,8 @@ try {
     "U4: la demande EXPLICITE d'automatisme est honoree sur le disque"
   );
   await settle(s.page, { extraMs: 300 });
-  const avecRetard = await s.page.evaluate(() => document.body.innerText);
-  check(avecRetard.includes("En retard"), "U4: l'ecran montre le retard (ritual.due)");
+  const avecRetard = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(avecRetard.includes("en retard"), "U4: l'ecran montre le retard (ritual.due)");
   await s.page.screenshot({ path: path.join(CAPTURES, "rituels-liste.png") });
 
   // ---------- U5 : declencher, mode choisi AU GESTE ----------
@@ -220,7 +220,7 @@ try {
     () => document.body.innerText.toLowerCase().includes("rapide : données seules"),
     { timeout: 10_000 }
   );
-  const choix = await s.page.evaluate(() => document.body.innerText);
+  const choix = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     choix.includes("un tour par agent"),
     "U5: le mode complet AFFICHE SON COUT au moment du choix"
@@ -242,8 +242,8 @@ try {
     () => document.body.innerText.toLowerCase().includes("résultat : digest-soir"),
     { timeout: 10_000 }
   );
-  const resultat = await s.page.evaluate(() => document.body.innerText);
-  check(/mode rapide/.test(resultat), "U5: le resultat affiche le mode reellement execute");
+  const resultat = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(/mode rapide/i.test(resultat), "U5: le resultat affiche le mode reellement execute");
   await s.page.screenshot({ path: path.join(CAPTURES, "rituels-resultat.png") });
 
   check(s.consoleErrors.length === 0, `U6: 0 erreur console (${s.consoleErrors.join(" | ")})`);

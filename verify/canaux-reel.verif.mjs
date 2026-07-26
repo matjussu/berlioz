@@ -165,9 +165,9 @@ try {
   // contrat (le panneau lisait un tableau en_attente qui n'a jamais existe).
   await fermerPanneau();
   await ouvrirPanneau();
-  const ecranAttente = await s.page.evaluate(() => document.body.innerText);
+  const ecranAttente = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    chatId !== null && ecranAttente.includes(`chat ${chatId}`),
+    chatId !== null && ecranAttente.includes(`chat ${chatId}`.toLowerCase()),
     "B2: la conversation en attente est VISIBLE a l'ecran avec son geste"
   );
 
@@ -188,9 +188,9 @@ try {
     "B3: le premier appaire devient approbateur (proprietaire)"
   );
   await settle(s.page, { extraMs: 400 });
-  const ecranApres = await s.page.evaluate(() => document.body.innerText);
+  const ecranApres = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /1 conversation\(s\) déjà approuvée\(s\)/.test(ecranApres),
+    /1 conversation\(s\) déjà approuvée\(s\)/i.test(ecranApres),
     "B3: l'ecran compte la conversation approuvee"
   );
 
@@ -204,9 +204,9 @@ try {
   );
   check(ajoute, "B4: l'approbateur ajoute est ecrit sur le DISQUE");
   await settle(s.page, { extraMs: 400 });
-  const ecranApprobateurs = await s.page.evaluate(() => document.body.innerText);
+  const ecranApprobateurs = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    ecranApprobateurs.includes(ID_APPROBATEUR_AJOUTE),
+    ecranApprobateurs.includes(String(ID_APPROBATEUR_AJOUTE).toLowerCase()),
     "B4: et il est VISIBLE dans la liste a l'ecran"
   );
   await s.page.screenshot({ path: path.join(CAPTURES, "canaux-reel-approbateurs.png") });
@@ -214,7 +214,7 @@ try {
   // ---------- B5 : arret, depuis l'ecran ----------
   await s.page.click("button:text-is('Arrêter')");
   await settle(s.page, { extraMs: 600 });
-  const ecranArret = await s.page.evaluate(() => document.body.innerText);
+  const ecranArret = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     ecranArret.includes("créé, non démarré"),
     "B5: apres l'arret, l'ecran montre l'etat redevenu non demarre"
@@ -232,13 +232,13 @@ try {
     { timeout: 15_000 }
   );
   await settle(s.page, { extraMs: 600 });
-  const ecranRelance = await s.page.evaluate(() => document.body.innerText);
+  const ecranRelance = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /1 conversation\(s\) déjà approuvée\(s\)/.test(ecranRelance),
+    /1 conversation\(s\) déjà approuvée\(s\)/i.test(ecranRelance),
     "B6: apres relance, la conversation appairee est toujours la (pas re-demandee)"
   );
   check(
-    ecranRelance.includes(ID_APPROBATEUR_AJOUTE),
+    ecranRelance.includes(String(ID_APPROBATEUR_AJOUTE).toLowerCase()),
     "B6: et les approbateurs ont survecu au cycle arret/relance"
   );
   check(

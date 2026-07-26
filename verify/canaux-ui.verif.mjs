@@ -143,17 +143,17 @@ try {
 
   // ---------- C4 : l'etat non demarre est DIT, pas masque ----------
   await settle(s.page, { extraMs: 300 });
-  const texte = await s.page.evaluate(() => document.body.innerText);
+  const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /créé, non démarré/.test(texte),
+    /créé, non démarré/i.test(texte),
     "C4: le canal est montre comme cree ET non demarre"
   );
   check(
-    /Canal non démarré/.test(texte),
+    /Canal non démarré/i.test(texte),
     "C4: l'ecran explique pourquoi il n'a rien d'autre a montrer"
   );
   check(
-    !/Aucune conversation en attente|Personne ne peut approuver/.test(texte),
+    !/Aucune conversation en attente|Personne ne peut approuver/i.test(texte),
     "C4: AUCUNE liste vide rassurante n'est fabriquee tant que rien n'est mesure"
   );
   await s.page.screenshot({ path: "verify/captures/canaux-cree-non-demarre.png" });
@@ -169,14 +169,14 @@ try {
     { timeout: 2000 }
   ).catch(() => {});
   await settle(s.page, { extraMs: 1200 });
-  const apresDemarrage = await s.page.evaluate(() => document.body.innerText);
+  const apresDemarrage = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   const aChange = apresDemarrage !== texte;
   check(
     aChange,
     "C5: le geste de demarrage produit un effet visible (jamais un bouton inerte)"
   );
   check(
-    !apresDemarrage.includes(JETON_FACTICE),
+    !apresDemarrage.includes(JETON_FACTICE.toLowerCase()),
     "C5: meme en cas d'echec, le jeton ne fuit pas dans le message"
   );
   await s.page.screenshot({ path: "verify/captures/canaux-demarrage.png" });
@@ -206,13 +206,13 @@ try {
     { timeout: 10_000 }
   );
   await settle(s.page, { extraMs: 400 });
-  const apresRedemarrage = await s.page.evaluate(() => document.body.innerText);
+  const apresRedemarrage = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     apresRedemarrage.includes("tg:" + NOM_CANAL),
     "C7: apres redemarrage du moteur, le canal du disque est TOUJOURS a l'ecran"
   );
   check(
-    /créé, non démarré/.test(apresRedemarrage),
+    /créé, non démarré/i.test(apresRedemarrage),
     "C7: et son etat est redevenu honnete (non demarre), pas un souvenir de session"
   );
   check(

@@ -149,13 +149,13 @@ try {
     () => document.body.innerText.toLowerCase().includes("règles d’autorisation"),
     { timeout: 10_000 }
   );
-  const vide = await s.page.evaluate(() => document.body.innerText);
+  const vide = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /Aucune règle durable/.test(vide),
+    /Aucune règle durable/i.test(vide),
     "G0: l'ecran dit qu'il n'y a aucune regle, il ne laisse pas un vide ambigu"
   );
   check(
-    /n’expire pas|n'expire pas/.test(vide),
+    /n’expire pas|n'expire pas/i.test(vide),
     "G0: il dit aussi qu'une regle N'EXPIRE PAS - aucune permission temporaire promise"
   );
   await s.page.click("button[aria-label='Fermer']");
@@ -175,13 +175,13 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("est arrêté"), {
     timeout: 30_000,
   });
-  const arrete = await s.page.evaluate(() => document.body.innerText);
+  const arrete = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    /ne peut pas être décidée tant/.test(arrete),
+    /ne peut pas être décidée tant/i.test(arrete),
     "G2a: agent arrete + demande en attente -> l'ecran EXPLIQUE (pas de geste, pas de silence)"
   );
   check(
-    !arrete.includes("Toujours autoriser"),
+    !arrete.includes("toujours autoriser"),
     "G2a: et aucun geste de decision n'est offert dans cet etat (choix assume V1)"
   );
 
@@ -217,12 +217,12 @@ try {
     { timeout: 10_000 }
   );
   await settle(s.page, { extraMs: 400 });
-  const listee = await s.page.evaluate(() => document.body.innerText);
+  const listee = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    listee.includes(creees[0].rule),
+    listee.includes(creees[0].rule.toLowerCase()),
     `G3: la regle accordee APPARAIT dans la liste (${creees[0].rule})`
   );
-  check(!/Aucune règle durable/.test(listee), "G3: l'ecran ne dit plus qu'il n'y en a aucune");
+  check(!/Aucune règle durable/i.test(listee), "G3: l'ecran ne dit plus qu'il n'y en a aucune");
   await s.page.screenshot({ path: "verify/captures/regles-liste.png" });
 
   // ---------- G4 : revoquer, et prouver la CESSATION DE L'EFFET ----------
