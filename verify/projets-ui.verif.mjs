@@ -27,6 +27,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { ongletHaut } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-ui-"));
@@ -106,9 +107,14 @@ try {
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- P0 : la porte existe SANS aucun projet ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("projets"), {
-    timeout: 30_000,
-  });
+  // La liste des projets et sa porte de creation vivent dans l'onglet PROJETS
+  // depuis la refonte du 26/07 : elles etaient dans la colonne laterale, au
+  // milieu des agents, avec lesquels elles n'avaient aucun rapport.
+  await ongletHaut(s.page, "Projets");
+  await s.page.waitForFunction(
+    () => document.querySelector('[data-surface="projets"]') !== null,
+    { timeout: 30_000 },
+  );
   const vide = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
     vide.includes("+ nouveau projet"),
@@ -246,10 +252,13 @@ try {
   bridge = spawnBridge();
   await attendreDemarrage(bridge);
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+  // Apres rechargement on revient sur l'ACCUEIL : la liste des projets vit
+  // dans son onglet depuis la refonte du 26/07.
+  await ongletHaut(s.page, "Projets");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("mon projet"), {
     timeout: 30_000,
   });
-  await s.page.click("button:has-text('Mon Projet')");
+  await s.page.click("[data-surface='projets'] button:has-text('Mon Projet')");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("décisions de projet"),
     { timeout: 30_000 }

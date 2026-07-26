@@ -119,9 +119,8 @@ try {
   };
 
   // ---------- B1 : creation avec le VRAI jeton, depuis l'ecran ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
+  // Le mot "canaux" n'apparait plus avant d'avoir ouvert l'onglet Reglages
+  // (refonte du 26/07) : `ouvrirPanneau` porte l'attente.
   await ouvrirPanneau();
   await s.page.fill("input[aria-label='Nom du canal']", CANAL);
   await s.page.selectOption("select[aria-label='Agent joint par ce canal']", AGENT);

@@ -127,9 +127,9 @@ try {
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
   // ---------- W1 : relançable depuis le panneau canaux ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
+  // L'attente sur le mot "canaux" a saute : la porte est dans l'onglet
+  // Reglages depuis le 26/07, le mot n'apparait donc qu'apres l'ouverture.
+  // `ouvrirReglage` attend deja la surface Reglages puis la surface visee.
   await ouvrirReglage(s.page, "canaux");
   await s.page.click("button:text-is('Assistant pas à pas')");
   await s.page.waitForFunction(

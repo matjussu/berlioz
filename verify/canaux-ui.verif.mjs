@@ -29,7 +29,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
-import { ouvrirReglage } from "./portes.mjs";
+import { ouvrirReglage, ongletHaut } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-canaux-"));
@@ -83,11 +83,18 @@ try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
 
-  // ---------- C0 : le geste EXISTE dans la colonne laterale ----------
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
-  check(true, "C0: le geste 'Canaux' existe dans l'interface");
+  // ---------- C0 : LA PORTE EXISTE ----------
+  // L'assertion cherchait le mot "canaux" dans la page, ce qui marchait tant
+  // que la porte etait un bouton de colonne laterale toujours visible. Depuis
+  // la refonte du 26/07 elle est dans l'onglet Reglages. On verifie donc la
+  // PORTE elle-meme plutot qu'un mot : c'est plus etroit, et c'est exactement
+  // ce que l'assertion voulait dire - le geste est atteignable.
+  await ongletHaut(s.page, "Réglages");
+  await s.page.waitForFunction(
+    () => document.querySelector('[data-surface="reglages"] button[data-porte="canaux"]') !== null,
+    { timeout: 30_000 },
+  );
+  check(true, "C0: la porte 'Canaux' existe et est atteignable");
   check(
     !fs.existsSync(path.join(WS, "connectors", "tg-" + NOM_CANAL)),
     "C0: aucun canal sur le disque au depart (etat connu)"
@@ -198,9 +205,8 @@ try {
   bridge = spawnBridge();
   await attendreDemarrage(bridge);
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("canaux"), {
-    timeout: 30_000,
-  });
+  // Meme correction qu'en C0 : le mot "canaux" n'est plus visible avant
+  // d'avoir ouvert l'onglet Reglages. `ouvrirReglage` porte l'attente.
   await ouvrirReglage(s.page, "canaux");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("canaux existants"),

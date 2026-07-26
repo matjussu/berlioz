@@ -28,7 +28,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, fermer } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-selecteur-"));
@@ -170,7 +170,10 @@ try {
     `S2: le choix ecran est PERSISTE dans agent.json (${lireAgent().model})`
   );
   await s.page.screenshot({ path: path.join(CAPTURES, "selecteur-modeles.png") });
-  await s.page.click("button[aria-label='Fermer']");
+  // La fermeture est SCOPEE a la surface : depuis que le panneau agent porte
+  // lui aussi un bouton "Fermer", un selecteur global en trouve deux et le
+  // clic part sur le mauvais (ou sur aucun). Le savoir vit dans portes.mjs.
+  await fermer(s.page, "reglages-agent");
 
   // ---------- S3 : DEGRADATION HONNETE, mesuree sur un pont SABOTE ----------
   // Le levier est un DECOR ici : on tue la mesure cote moteur et on exige
