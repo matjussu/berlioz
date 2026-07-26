@@ -87,7 +87,7 @@ function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void })
           {occupe ? "…" : "Attacher"}
         </button>
       </div>
-      {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+      {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
     </div>
   );
 }
@@ -157,7 +157,7 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
           {occupe ? "…" : "Consigner"}
         </button>
       </div>
-      {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+      {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
     </div>
   );
 }
@@ -275,7 +275,7 @@ export function ProjectDashboard({
             <span className="ml-4 flex items-center gap-2 border-l border-rk-line pl-4">
               <span className=" text-[11.5px] text-rk-mid">{repo.branch}</span>
               {repo.clean === false && (
-                <span className="text-rk-accent">{repo.dirty_files} modifié(s)</span>
+                <span className="text-rk-accent-txt">{repo.dirty_files} modifié(s)</span>
               )}
             </span>
           )}
@@ -284,7 +284,7 @@ export function ProjectDashboard({
               href={web}
               target="_blank"
               rel="noreferrer"
-              className="ml-4 border-l border-rk-line pl-4 text-rk-dim transition-colors hover:text-rk-accent"
+              className="ml-4 border-l border-rk-line pl-4 text-rk-dim transition-colors hover:text-rk-accent-txt"
             >
               Dépôt ↗
             </a>

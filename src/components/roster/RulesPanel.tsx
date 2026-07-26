@@ -167,7 +167,7 @@ export function RulesPanel({
           )}
 
           {erreur && parAgent !== null && (
-            <div className="text-[12.5px] text-rk-accent">{erreur}</div>
+            <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>
           )}
         </div>
       </div>

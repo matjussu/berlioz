@@ -301,7 +301,7 @@ try {
       await s.page.fill("main textarea", "Où en est le correctif de reprise après crash ?");
       await s.page.click("button[aria-label='Envoyer']");
     },
-    attendre: contient("Le correctif tient en une ligne de garde"),
+    attendre: contient("le correctif tient en une ligne de garde"),
   });
 
   await surface(s.page, "04-reglages-agent", {

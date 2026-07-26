@@ -208,7 +208,7 @@ export function AgentSetup({
           </div>
         </div>
 
-        {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+        {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
         {/* Les libelles de geste sont en capitales et interlettres : ils sont
             plus larges qu'en bas de casse. La rangee se replie au lieu de
@@ -268,16 +268,24 @@ export function AgentSetup({
           <button
             type="button"
             onClick={parcourir}
-            className=" border border-rk-line px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+            className="rk-btn-3"
           >
             Parcourir…
           </button>
         )}
+        {/* HIERARCHIE DES GESTES SUR CET ECRAN (retour Matteo du 26/07).
+            Le texte au-dessus promet que le dossier est D'ABORD analyse, sans
+            rien ecrire. Le geste dominant doit donc etre l'analyse tant que
+            rien n'a ete lu - sur une surface qui touche a des fichiers
+            existants, l'action la plus engageante ne doit pas tirer l'oeil
+            devant un champ vide. Une fois le scan rendu, l'analyse recule et
+            l'import prend le premier rang : c'est l'inventaire qui decide,
+            pas la mise en page. */}
         <button
           type="button"
           disabled={!chemin.trim() || occupe}
           onClick={analyser}
-          className=" border border-rk-line px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
+          className={inv ? "rk-btn-2" : "rk-btn"}
         >
           {occupe ? "…" : "Analyser"}
         </button>
@@ -286,7 +294,7 @@ export function AgentSetup({
       {inv && (
         <div className="rk-fade flex flex-col gap-3 border border-rk-line-soft bg-rk-header px-4 py-3.5">
           {!inv.is_claude_setup ? (
-            <div className="text-[13px] text-rk-accent">
+            <div className="text-[13px] text-rk-accent-txt">
               Aucun setup Claude Code détecté dans ce dossier.
             </div>
           ) : (
@@ -304,7 +312,7 @@ export function AgentSetup({
                   hooks, plugins, et les manques ou fichiers illisibles. */}
               {[...(inv.unsupported ?? []), ...(inv.ignored ?? [])].length > 0 && (
                 <>
-                  <div className="mt-1 text-[13px] font-semibold text-rk-accent">
+                  <div className="mt-1 text-[13px] font-semibold text-rk-accent-txt">
                     Ce qui ne sera PAS repris
                   </div>
                   <ul className="flex flex-col gap-1.5 text-[12px] leading-relaxed text-rk-dim">
@@ -340,21 +348,21 @@ export function AgentSetup({
         </details>
       )}
 
-      {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+      {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
       <div className="flex items-center gap-2.5">
         <button
           type="button"
           disabled={!inv?.is_claude_setup || !slugImport || occupe}
           onClick={importer}
-          className="rk-btn"
+          className={inv?.is_claude_setup ? "rk-btn" : "rk-btn-3"}
         >
           {occupe ? "Import…" : "Importer"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="ml-auto border border-rk-line px-[18px] py-2 text-[13px] text-rk-mid transition-colors hover:text-rk-bright"
+          className="rk-btn-3 ml-auto"
         >
           Annuler
         </button>

@@ -239,7 +239,7 @@ export function AgentSettings({
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Personnalité &amp; règles</span>
               {fichier && !fichier.exists && (
-                <span className="text-[11.5px] text-rk-accent">fichier absent, il sera créé</span>
+                <span className="text-[11.5px] text-rk-accent-txt">fichier absent, il sera créé</span>
               )}
             </div>
             <textarea
@@ -425,7 +425,7 @@ export function AgentSettings({
                       s'applique encore : on le dit, sans effacer le choix de
                       l'utilisateur a sa place. */}
                   {agent.effort && capacites?.mesure && cap?.connu && !cap.supporte && (
-                    <span className="mt-1 block text-[11px] text-rk-accent">
+                    <span className="mt-1 block text-[11px] text-rk-accent-txt">
                       Réglage « {LIBELLES_EFFORT[agent.effort] ?? agent.effort} » enregistré mais
                       non appliqué avec ce modèle.
                     </span>
@@ -528,7 +528,7 @@ export function AgentSettings({
               )}
             </Bloc>
 
-            {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+            {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
           </div>
         </div>
       </div>

@@ -421,7 +421,7 @@ export function RitualsPanel({
                 </p>
               )}
               {resultat.diffuse && (
-                <p className={`text-[12px] ${resultat.diffusion_ok ? "text-rk-dim" : "text-rk-accent"}`}>
+                <p className={`text-[12px] ${resultat.diffusion_ok ? "text-rk-dim" : "text-rk-accent-txt"}`}>
                   {resultat.diffusion_ok
                     ? "Diffusé sur le canal. Le marqueur de période a avancé."
                     : "Diffusion ÉCHOUÉE : le marqueur n'a pas avancé, la période sera reprise au prochain succès."}
@@ -433,7 +433,7 @@ export function RitualsPanel({
             </div>
           )}
 
-          {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+          {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
         </div>
       </div>
     </div>

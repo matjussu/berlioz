@@ -110,6 +110,14 @@
     --color-rk-accent: var(--rk-accent);
     --color-rk-accent-hi: var(--rk-accent-hi);
     --color-rk-accent-fg: var(--rk-accent-fg);
+    /* VERMILLON DE TEXTE. Meme teinte, assombrie pour le mode clair.
+       Mesure du 2026-07-26 (verify/contraste-clair.verif.mjs) : #f24405 en
+       TEXTE sur du Papier donne 2,92:1, tres en dessous du seuil AA de 4,5:1
+       pour du petit texte. En APLAT il n'y a aucun probleme, et en mode sombre
+       le meme vermillon donne 4,58:1 : c'est le papier clair qui ne le porte
+       pas. On ne renonce donc ni au vermillon ni a son role - on l'assombrit
+       la ou il sert d'encre, et seulement la. */
+    --color-rk-accent-txt: var(--rk-accent-txt);
 
     /* Le geste primaire est en ENCRE PLEINE, pas en vermillon. C'est ce que
        font les planches (Regie Prototype : `background:#131316; color:#e4e3df`
@@ -176,15 +184,31 @@
     --rk-text: #131316;     /* Encre */
     --rk-bright: #131316;
     --rk-strong: #131316;
-    --rk-mid: color-mix(in oklab, #131316 62%, #75736e);   /* derive */
-    --rk-dim: #75736e;      /* mesure : 187 occurrences */
-    --rk-faint: #75736e;
-    --rk-ghost: color-mix(in oklab, #75736e 66%, #f3f2ef); /* derive */
-    --rk-mute: color-mix(in oklab, #75736e 44%, #f3f2ef);  /* derive */
+    --rk-mid: color-mix(in oklab, #131316 62%, #65635d);   /* derive */
+    /* MESURE, PAS RELEVE. Les planches posent #75736e pour le texte attenue ;
+       sur du Papier cela donne 3,69:1, sous le seuil AA de 4,5:1 pour le petit
+       texte (verify/contraste-clair.verif.mjs, 2026-07-26 : 182 textes sous le
+       seuil avec la valeur des planches). Les planches sont majoritairement
+       sombres, ou ce gris passe ; le mode clair ne le porte pas. On assombrit
+       du strict necessaire : #65635d donne 4,68:1, l'ecart a l'oeil est
+       imperceptible, et l'ecran devient lisible. C'est un ecart ASSUME a la
+       reference, mesure, et il vaut mieux qu'une fidelite illisible. */
+    --rk-dim: #65635d;
+    --rk-faint: #65635d;
+    /* Tons d'effacement, derives du precedent. Ils ne portent JAMAIS de texte
+       a lire : uniquement des marques de saisie (placeholder) et des controles
+       desactives, que WCAG 1.4.3 exempte explicitement. */
+    --rk-ghost: color-mix(in oklab, #65635d 78%, #f3f2ef); /* derive */
+    --rk-mute: color-mix(in oklab, #65635d 56%, #f3f2ef);  /* derive */
 
-    --rk-accent: #f24405;   /* Vermillon */
+    --rk-accent: #f24405;   /* Vermillon, en aplat */
     --rk-accent-hi: #f24405;
-    --rk-accent-fg: #f3f2ef;
+    --rk-accent-txt: #b83303; /* le meme, portable en texte sur du clair : 4,65:1 */
+    /* Encre sur vermillon : 5,02:1. La charte pose du blanc (`color:#fff` sur
+       la puce du prototype), qui ne donne que 3,35:1 et tombe sous le seuil.
+       L'encre est l'une des quatre valeurs, elle ne fait entrer aucune teinte
+       nouvelle, et elle se lit. */
+    --rk-accent-fg: #131316;
     --rk-voile: rgb(19 19 22 / .42);
     --rk-act: #131316;
     --rk-act-fg: #e4e3df;
@@ -197,8 +221,8 @@
     --rk-ok-bg: #e6e5e1;
     --rk-danger: #f24405;
     --rk-danger-bg: #e6e5e1;
-    --rk-nm: #75736e;
-    --rk-neutral: color-mix(in oklab, #131316 62%, #75736e);
+    --rk-nm: #65635d;
+    --rk-neutral: color-mix(in oklab, #131316 62%, #65635d);
     --rk-neutral-bg: #e6e5e1;
 }
 
@@ -237,7 +261,11 @@
 
     --rk-accent: #f24405;
     --rk-accent-hi: #f24405;
-    --rk-accent-fg: #f3f2ef;
+    /* Mesure : #f24405 en texte sur le panneau sombre donne 4,58:1, au-dessus
+       du seuil. Aucune raison de l'assombrir ici, et l'assombrir le rendrait
+       terne sur fond d'encre. */
+    --rk-accent-txt: #f24405;
+    --rk-accent-fg: #131316;
     --rk-voile: rgb(19 19 22 / .72);
     --rk-act: #e4e3df;
     --rk-act-fg: #131316;

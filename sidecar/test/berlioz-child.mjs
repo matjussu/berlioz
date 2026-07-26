@@ -20,13 +20,16 @@ const dodo = (ms) => new Promise((r) => setTimeout(r, ms));
 // Prose deliberement longue : elle DOIT depasser 70 caracteres par ligne pour
 // que la capture montre si la colonne est bloquee ou si le paragraphe court sur
 // toute la largeur de la fenetre.
+// Accentuee correctement : ce texte finit sur des captures montrees a Matteo,
+// et un francais sans accents y passerait pour du rendu casse plutot que pour
+// du decor de vecteur.
 const REPONSE = [
-  "J'ai relu le chemin de reprise apres crash. Le journal est bien ecrit a ",
-  "chaque lot, mais la relecture repartait de zero quand le fichier existait ",
-  "sans contenu : `int(\"\")` levait, l'exception etait avalee, et l'index ",
-  "retombait a 0 sans que personne ne le voie.\n\n",
-  "Le correctif tient en une ligne de garde et une valeur par defaut. J'ai ",
-  "ajoute le cas du fichier vide au vecteur, parce que c'est exactement celui ",
+  "J'ai relu le chemin de reprise après crash. Le journal est bien écrit à ",
+  "chaque lot, mais la relecture repartait de zéro quand le fichier existait ",
+  "sans contenu : `int(\"\")` levait, l'exception était avalée, et l'index ",
+  "retombait à 0 sans que personne ne le voie.\n\n",
+  "Le correctif tient en une ligne de garde et une valeur par défaut. J'ai ",
+  "ajouté le cas du fichier vide au vecteur, parce que c'est exactement celui ",
   "qui ne plantait pas.",
 ];
 

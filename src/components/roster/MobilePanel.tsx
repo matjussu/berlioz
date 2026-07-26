@@ -364,7 +364,7 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
             </div>
           ) : null}
 
-          {erreur && <div className="text-[12px] text-rk-accent">{erreur}</div>}
+          {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
         </div>
       </div>
     </div>

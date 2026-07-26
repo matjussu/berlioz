@@ -72,7 +72,7 @@ export function AssetCard({
               {asset.kind || "fichier"}
             </span>
             {(preview.missing || preview.reason) && (
-              <span className="px-3 text-center text-[10px] text-rk-accent">
+              <span className="px-3 text-center text-[10px] text-rk-accent-txt">
                 {preview.missing ? "fichier introuvable" : preview.reason}
               </span>
             )}

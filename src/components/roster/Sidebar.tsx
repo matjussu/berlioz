@@ -59,13 +59,13 @@ function AgentRow({
   let subTone = "text-rk-dim";
   if (approvalCount > 0) {
     sub = "Attend votre accord";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (channelDown) {
     sub = "Canal déconnecté";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (errored) {
     sub = "Erreur";
-    subTone = "text-rk-accent";
+    subTone = "text-rk-accent-txt";
   } else if (stopped) {
     sub = "Arrêté";
     subTone = "text-rk-ghost";
@@ -243,7 +243,7 @@ export function Sidebar({
       <button
         type="button"
         onClick={onNouvelAgent}
-        className={`${enBas} ${order.length === 0 ? "text-rk-accent" : ""}`}
+        className={`${enBas} ${order.length === 0 ? "text-rk-accent-txt" : ""}`}
       >
         + Nouvel agent
       </button>

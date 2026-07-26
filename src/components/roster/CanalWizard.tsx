@@ -413,7 +413,7 @@ export function CanalWizard({
             </>
           )}
 
-          {erreur && <div className="text-[12.5px] text-rk-accent">{erreur}</div>}
+          {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
         </div>
       </div>
     </div>

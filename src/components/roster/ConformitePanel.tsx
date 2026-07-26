@@ -393,7 +393,7 @@ function DimensionRow({ d }: { d: DimensionVerdict }) {
         </span>
         <span className="min-w-0 flex-1 text-[12.5px]">{sommaireDimension(d)}</span>
         {d.needsRemesure && (
-          <span className="inline-flex flex-none items-center gap-1.5 text-[11px] text-rk-accent">
+          <span className="inline-flex flex-none items-center gap-1.5 text-[11px] text-rk-accent-txt">
             <span className="rk-pulse size-1.5 bg-rk-accent" />
             connexion en cours
           </span>

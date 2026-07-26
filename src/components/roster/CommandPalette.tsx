@@ -113,7 +113,7 @@ export function CommandPalette({
                 <span
                   className={`w-[110px] flex-none text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
                 >
-                  /<span className="text-rk-accent">{c.name.slice(0, filtre.length)}</span>
+                  /<span className="text-rk-accent-txt">{c.name.slice(0, filtre.length)}</span>
                   {c.name.slice(filtre.length)}
                 </span>
                 <span className="flex-1 truncate text-[12.5px] text-rk-dim">

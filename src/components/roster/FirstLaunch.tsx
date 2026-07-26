@@ -38,11 +38,11 @@ export function FirstLaunch({
             <button
               type="button"
               onClick={onCanalWizard}
-              className="text-rk-text underline underline-offset-2 transition-colors hover:text-rk-accent"
+              className="text-rk-text underline underline-offset-2 transition-colors hover:text-rk-accent-txt"
             >
               joint depuis Telegram
             </button>
-            . Rien ne quitte cette machine.
+            {". Rien ne quitte cette machine."}
           </div>
           <button
             type="button"

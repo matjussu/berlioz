@@ -103,13 +103,16 @@ export function ApprovalCard({
         <button
           type="button"
           onClick={() => onDecide(approval.approval_id, "denied")}
-          className="rk-btn-3"
+          // Filet fort et texte en encre, comme "Toujours autoriser" : le
+          // refus a moins de poids que l'accord, jamais moins de lisibilite
+          // (retour Matteo du 26/07).
+          className="rk-btn-2"
         >
           Refuser
         </button>
         {relais && (
           <span
-            className={`ml-auto text-[11.5px] ${relais.alerte ? "text-rk-accent" : "text-rk-dim"}`}
+            className={`ml-auto text-[11.5px] ${relais.alerte ? "text-rk-accent-txt" : "text-rk-dim"}`}
           >
             {relais.texte}
           </span>

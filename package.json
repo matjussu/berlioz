@@ -17,6 +17,7 @@
     "test:telegram": "node sidecar/test-telegram.mjs",
     "verify:ui": "node verify/roster-ui.verif.mjs",
     "verify:berlioz": "node verify/berlioz-surfaces.verif.mjs",
+    "verify:contraste": "node verify/contraste-clair.verif.mjs",
     "verify:berlioz:avant": "BERLIOZ_JEU=avant node verify/berlioz-surfaces.verif.mjs",
     "test:approval": "node sidecar/test-approval.mjs",
     "test:relay": "node sidecar/test-relay.mjs",

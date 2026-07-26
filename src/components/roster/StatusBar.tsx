@@ -84,7 +84,7 @@ export function StatusBar({
 
       <Cell label="Outil">
         {pending ? (
-          <span className="text-[11.5px] text-rk-accent">{pending.tool} · en attente</span>
+          <span className="text-[11.5px] text-rk-accent-txt">{pending.tool} · en attente</span>
         ) : tool ? (
           <span className="text-rk-strong">{tool}</span>
         ) : (
@@ -105,7 +105,7 @@ export function StatusBar({
       <Cell label="Telegram">
         {channel ? (
           channel.down ? (
-            <span className="text-rk-accent">
+            <span className="text-rk-accent-txt">
               {channel.connector.replace(/^tg:/, "@")} · déconnecté
             </span>
           ) : (
