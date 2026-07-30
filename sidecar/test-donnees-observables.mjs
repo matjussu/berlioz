@@ -391,18 +391,47 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
 // elle mesurait a cote. Celle-ci est plus etroite sur le motif ET plus large
 // sur le perimetre : elle balaye tout sidecar/src, pas le seul magasin.
 {
-  const racine = path.join(path.dirname(__filename), "src");
+  // PERIMETRE ETENDU A `src/lib`, et voici pourquoi il ne l'etait pas.
+  //
+  // Ce balayage ne regardait que `sidecar/src`. Le lot quota du 31/07 a
+  // deplace la seule comparaison d'utilisation du depot dans
+  // `src/lib/fenetres-quota.mjs`, parce qu'elle est partagee avec
+  // l'interface : la garantie s'arretait donc juste avant le code nouveau.
+  //
+  // MESURE, pas supposition (sonde de Jarvis, 31/07 00h20) : un fichier
+  // `src/lib/bridage-audit.mjs` contenant
+  // `if (fenetre.utilisation > 90) return false;` - un bridage caracterise -
+  // laissait cette suite ENTIEREMENT VERTE. Le trou etait reel, pas theorique.
+  //
+  // `src/lib` seulement, et pas tout `src` : les composants d'ecran RENDENT
+  // des pourcentages et compareraient legitimement pour choisir une couleur.
+  // La garantie porte sur le MOTEUR et la logique partagee - ce qui decide -
+  // pas sur ce qui peint.
+  const racines = [
+    path.join(path.dirname(__filename), "src"),
+    path.resolve(path.dirname(__filename), "..", "src", "lib"),
+  ];
   const fichiers = [];
   const balayer = (d) => {
+    if (!fs.existsSync(d)) return;
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const f = path.join(d, e.name);
       if (e.isDirectory()) balayer(f);
       else if (e.name.endsWith(".mjs")) fichiers.push(f);
     }
   };
-  balayer(racine);
+  racines.forEach(balayer);
+
+  // EXEMPTION NOMMEE, et une seule. Un motif textuel ne sait pas distinguer un
+  // comparateur de tri d'un bridage ; ce fichier est donc exempte du MOTIF
+  // mais pas de la garantie - A12b le juge sur son COMPORTEMENT. Une exemption
+  // NOMMEE vaut mieux qu'une absence de couverture : elle se voit, elle se
+  // discute, et le jour ou un second fichier veut y entrer, quelqu'un doit
+  // l'ecrire ici.
+  const EXEMPTES = ["fenetres-quota.mjs"];
   const bridages = [];
   for (const f of fichiers) {
+    if (EXEMPTES.includes(path.basename(f))) continue;
     fs.readFileSync(f, "utf8")
       .split("\n")
       .forEach((ligne, i) => {
@@ -414,7 +443,7 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
         if (!/utilisation|utilization/.test(l)) return;
         // Une comparaison de GRANDEUR : c'est par la qu'un bridage s'ecrit.
         if (/(utilisation|utilization)[^\n]*[<>]=?|[<>]=?[^\n]*(utilisation|utilization)/.test(l)) {
-          bridages.push(`${path.relative(racine, f)}:${i + 1}`);
+          bridages.push(`${path.relative(process.cwd(), f)}:${i + 1}`);
         }
       });
   }
