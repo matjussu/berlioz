@@ -55,7 +55,7 @@ import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { CanalWizard } from "./CanalWizard";
 import { ChannelsPanel } from "./ChannelsPanel";
-import { ProjectSetup } from "./ProjectSetup";
+import { Intendance } from "./Intendance";
 import { RitualsPanel } from "./RitualsPanel";
 import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
@@ -100,6 +100,18 @@ export function RosterWindow() {
       setDecision(file[0]?.approval_id ?? null);
     }
   }, [file, decision]);
+
+  // UNE OPERATION D'INTENDANCE QUI SE TERMINE A CREE DES PROJETS. Sans ce
+  // rafraichissement, l'import reussit, le journal le dit, et la liste des
+  // projets reste vide a cote - l'ecran contredit alors son propre compte
+  // rendu, ce qui est pire que les deux versions separement.
+  //
+  // Declenche sur `close_a` et non sur l'objet : l'operation est reemise a
+  // chaque ecriture, et recharger les listes a chaque ecriture ferait un appel
+  // par chantier trouve.
+  useEffect(() => {
+    if (state.intendance?.close_a) r.refreshAgents();
+  }, [state.intendance?.close_a]);
 
   const arretes = state.order.filter(
     (s) => state.agents[s]?.status === STATUS.STOPPED || state.agents[s]?.status === STATUS.ERROR,
@@ -272,13 +284,27 @@ export function RosterWindow() {
         <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
       )}
       {rituels && <RitualsPanel projects={state.projects} onClose={() => setRituels(false)} />}
+      {/* PROJET : le geste passe par un AGENT, plus par un formulaire.
+          `ProjectSetup` demandait un slug, un nom et des chemins de depots,
+          puis appelait `project.create` - c'est-a-dire qu'il faisait faire a
+          l'humain le travail de reperage que le moteur ne savait pas faire.
+          L'intendant lit le dossier et remplit lui-meme. */}
       {nouveauProjet && (
-        <ProjectSetup
+        <Intendance
+          operation={state.intendance}
           onClose={() => setNouveauProjet(false)}
-          onDone={(slug) => {
-            setNouveauProjet(false);
-            r.refreshAgents();
-            r.selectProject(slug);
+          onOuvrirIntendant={async (slug) => {
+            // ON ATTEND le rafraichissement AVANT d'ouvrir. L'intendant vient
+            // peut-etre d'etre cree : sans l'attente, `setAgentOuvert` designe
+            // un agent que l'etat ne connait pas encore, et le panneau ne
+            // s'ouvre tout simplement pas. Une porte qui ne s'ouvre qu'une
+            // fois sur deux est pire qu'une porte absente - on la croit
+            // cassee au hasard.
+            await r.refreshAgents();
+            // ON NE FERME PAS l'ecran d'intendance : son journal dit ce que
+            // l'agent a ecrit, et on veut pouvoir y revenir apres l'avoir
+            // regarde travailler.
+            setAgentOuvert(slug);
           }}
         />
       )}

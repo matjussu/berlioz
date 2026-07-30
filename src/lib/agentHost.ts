@@ -397,6 +397,39 @@ export interface QuotaView {
 }
 
 /**
+ * UNE OPERATION D'INTENDANCE : un import ou une creation de projet, faits par
+ * un agent.
+ *
+ * L'ETAT EST DERIVE PAR LE MOTEUR a partir de son journal, jamais declare -
+ * ni par le moteur, ni par cet ecran. Quatre valeurs, et "partielle" est
+ * celle qui porte le lot : de vrais fichiers ont ete touches et l'operation
+ * s'est arretee en route. Ce n'est ni un succes ni un echec, et c'est le seul
+ * etat qui demande a l'utilisateur d'aller regarder.
+ */
+export interface OperationIntendance {
+  id: string;
+  genre: "import" | "creation" | null;
+  cible: string | null;
+  projet: string | null;
+  ouverte_a: string | null;
+  close_a: string | null;
+  raison: string | null;
+  etat: "en-cours" | "faite" | "partielle" | "vaine";
+  /** Ce que l'agent a REELLEMENT ecrit, y compris ce qu'il n'a pas pu ecrire.
+   *  Un journal qui ne garderait que les succes rendrait un import a moitie
+   *  casse indiscernable d'un import plus court. */
+  ecritures: {
+    verbe: string;
+    cible: string;
+    ok: boolean;
+    detail: string | null;
+    at: string;
+  }[];
+  reussies: number;
+  echouees: number;
+}
+
+/**
  * JOURNAL D'ACTIVITE d'un agent. `mesure:false` quand aucun journal n'existe.
  *
  * La distinction porte : un journal ABSENT (cet agent n'a jamais rien fait
@@ -438,6 +471,11 @@ export interface StreamPayload {
 
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
+  // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
+  // cloture. Jamais un increment : l'etat se derive cote moteur, et une
+  // seconde regle de derivation cote ecran divergerait au premier evenement
+  // perdu.
+  | { event: "intendance.operation"; params: OperationIntendance }
   | { event: "agent.status"; params: AgentStatus }
   | { event: "chat.stream"; params: { agent: string; payload: StreamPayload } }
   | { event: "agent.error"; params: { agent: string; message: string } }

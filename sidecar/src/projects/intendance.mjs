@@ -1,0 +1,270 @@
+// L'INTENDANCE - importer et creer un projet, par un agent.
+//
+// POURQUOI UN AGENT ET PAS DU CODE QUI ANALYSE. Deux raisons, la seconde est
+// la plus forte (arbitrage de Matteo, 26/07) :
+//  - une passerelle codee en dur casse des qu'un projet change de forme ;
+//  - aucun code ne reconnaitra jamais un backlog ecrit a la main dans un
+//    format libre, alors qu'un agent qui lit le dossier le reconnaitra. Ce
+//    n'est pas seulement plus robuste, c'est la seule facon que ca marche.
+// Coherence produit : Berlioz pilote des agents, et son geste d'import est
+// lui-meme un agent.
+//
+// ------------------------------------------------------------------------
+// CE QUE CE MODULE EST, ET CE QU'IL N'EST PAS
+//
+// Il ne lit AUCUN dossier de projet. C'est le travail de l'agent, et lui seul.
+// Ce module tient le JOURNAL de ce que l'agent a ecrit, et c'est tout - mais
+// c'est ce qui rend le geste utilisable.
+//
+// L'IMPORT EST UNE OPERATION LONGUE QUI TOUCHE DE VRAIS FICHIERS ET QUI PEUT
+// ECHOUER A MOITIE. C'est la propriete qui commande toute la conception. Un
+// import qui cree le projet, retrouve trois decisions, puis se casse sur les
+// assets n'est ni un succes ni un echec : c'est un etat dont il faut pouvoir
+// sortir. Un ecran qui n'afficherait que "reussi" ou "echoue" obligerait a
+// aller lire le disque pour savoir ou on en est - donc a faire a la main
+// exactement ce qu'on venait d'automatiser.
+//
+// Le journal est APPEND-ONLY et il est ecrit AU MOMENT de l'ecriture, pas a la
+// fin. Une operation interrompue par un arret du moteur laisse donc une trace
+// de ce qui avait deja ete fait. Un journal ecrit a la fin ne survit pas a ce
+// qu'il est cense documenter.
+
+import fs from "node:fs";
+import path from "node:path";
+
+/** Slug de l'agent d'intendance. Un seul, partage par les operations : c'est
+ *  une fonction du produit, pas un agent de l'utilisateur. */
+export const SLUG_INTENDANT = "intendance";
+
+const dossier = (workspace) => path.join(workspace, "intendance");
+const fichier = (workspace, id) => path.join(dossier(workspace), `${id}.jsonl`);
+
+/** Les verbes que l'intendant a le droit d'appeler. Liste FERMEE : un agent
+ *  qui remplit un tableau de bord n'a aucune raison de pouvoir demarrer un
+ *  autre agent ou toucher aux canaux. */
+export const VERBES_INTENDANCE = [
+  "project.create",
+  "project.decision",
+  "project.chantier",
+  "project.asset.attach",
+];
+
+/**
+ * Ouvre une operation et rend son identifiant.
+ *
+ * L'identifiant est DERIVE de l'horodatage et du genre, jamais tire au sort :
+ * deux operations lancees dans la meme milliseconde sont un cas qui n'existe
+ * pas ici (elles viennent d'un geste humain), et un identifiant lisible se
+ * retrouve a l'oeil dans le dossier.
+ */
+export function ouvrirOperation(workspace, { genre, cible, projet = null, maintenant = new Date().toISOString() }) {
+  fs.mkdirSync(dossier(workspace), { recursive: true });
+  const id = `${maintenant.replace(/[:.]/g, "-")}-${genre}`;
+  ajouter(workspace, id, {
+    t: "ouverture",
+    genre,
+    cible,
+    projet,
+    at: maintenant,
+  });
+  return id;
+}
+
+/** Une ligne de journal. Append-only, une ecriture par ligne. */
+function ajouter(workspace, id, ligne) {
+  fs.mkdirSync(dossier(workspace), { recursive: true });
+  fs.appendFileSync(fichier(workspace, id), JSON.stringify(ligne) + "\n");
+}
+
+/**
+ * Note une ECRITURE tentee par l'intendant, qu'elle ait reussi ou non.
+ *
+ * On note AUSSI les echecs, et c'est le point : un journal qui ne garderait
+ * que les succes rendrait un import a moitie casse indiscernable d'un import
+ * plus court. C'est la difference entre "il n'a pas trouve de decisions" et
+ * "il n'a pas pu les ecrire".
+ */
+export function noterEcriture(workspace, id, { verbe, cible, ok, detail = null, maintenant = new Date().toISOString() }) {
+  if (!id) return;
+  ajouter(workspace, id, { t: "ecriture", verbe, cible, ok: Boolean(ok), detail, at: maintenant });
+}
+
+/**
+ * Clot une operation.
+ *
+ * L'ETAT EST CALCULE, jamais declare par l'appelant. Un appelant qui dirait
+ * "reussi" pendant que le journal porte trois echecs produirait exactement le
+ * mensonge que ce journal existe pour empecher.
+ */
+export function cloreOperation(workspace, id, { raison = null, maintenant = new Date().toISOString() } = {}) {
+  if (!id) return null;
+  ajouter(workspace, id, { t: "cloture", raison, at: maintenant });
+  return lireOperation(workspace, id);
+}
+
+/**
+ * Relit une operation et en DERIVE l'etat.
+ *
+ * Quatre etats, et ils ne se confondent pas :
+ *   "en-cours"   ouverte, pas encore close
+ *   "faite"      close, au moins une ecriture, aucune en echec
+ *   "partielle"  close, des ecritures reussies ET des ecritures en echec
+ *   "vaine"      close, aucune ecriture reussie
+ *
+ * "partielle" n'est pas un demi-echec de politesse : c'est l'etat ou de vrais
+ * fichiers ont ete touches et ou l'utilisateur doit savoir lesquels.
+ */
+export function lireOperation(workspace, id) {
+  const f = fichier(workspace, id);
+  if (!fs.existsSync(f)) return null;
+  const lignes = fs
+    .readFileSync(f, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => {
+      try {
+        return JSON.parse(l);
+      } catch {
+        return null;
+      }
+    })
+    .filter(Boolean);
+
+  const ouverture = lignes.find((l) => l.t === "ouverture") ?? null;
+  const cloture = lignes.find((l) => l.t === "cloture") ?? null;
+  const ecritures = lignes.filter((l) => l.t === "ecriture");
+  const reussies = ecritures.filter((e) => e.ok);
+  const echouees = ecritures.filter((e) => !e.ok);
+
+  let etat;
+  if (!cloture) etat = "en-cours";
+  else if (echouees.length > 0 && reussies.length > 0) etat = "partielle";
+  else if (reussies.length === 0) etat = "vaine";
+  else etat = "faite";
+
+  return {
+    id,
+    genre: ouverture?.genre ?? null,
+    cible: ouverture?.cible ?? null,
+    projet: ouverture?.projet ?? null,
+    ouverte_a: ouverture?.at ?? null,
+    close_a: cloture?.at ?? null,
+    raison: cloture?.raison ?? null,
+    etat,
+    // CE QU'IL A ECRIT, nommement. C'est la moitie de la demande : on voit
+    // l'agent travailler, et on sait ce qu'il a laisse derriere lui.
+    ecritures: ecritures.map((e) => ({
+      verbe: e.verbe,
+      cible: e.cible,
+      ok: e.ok,
+      detail: e.detail ?? null,
+      at: e.at,
+    })),
+    reussies: reussies.length,
+    echouees: echouees.length,
+  };
+}
+
+/** Les operations, la plus recente en tete. */
+export function listerOperations(workspace) {
+  const d = dossier(workspace);
+  if (!fs.existsSync(d)) return [];
+  return fs
+    .readdirSync(d)
+    .filter((n) => n.endsWith(".jsonl"))
+    .map((n) => n.slice(0, -6))
+    .sort()
+    .reverse()
+    .map((id) => lireOperation(workspace, id))
+    .filter(Boolean);
+}
+
+/** L'operation encore ouverte, s'il y en a une. Il ne peut y en avoir qu'une :
+ *  l'intendant est un agent unique et il ne fait qu'une chose a la fois. */
+export function operationEnCours(workspace) {
+  return listerOperations(workspace).find((o) => o.etat === "en-cours") ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// LES CONSIGNES DONNEES A L'AGENT
+//
+// Elles sont ICI et pas dans l'interface : ce sont des consignes de produit,
+// pas un texte d'ecran. Elles disent QUOI faire et surtout ou s'arreter.
+// ---------------------------------------------------------------------------
+
+/** CLAUDE.md de l'agent d'intendance. */
+export const CLAUDE_MD_INTENDANT = `# Intendance
+
+Tu remplis les tableaux de bord de Berlioz a partir de vrais dossiers de projet.
+
+## Comment tu explores un dossier
+
+Tu utilises \`Glob\` pour lister, \`Grep\` pour chercher, \`Read\` pour lire.
+N'utilise PAS \`Bash\`, meme pour un simple \`find\` ou \`ls\`. Ce n'est pas une
+question de style : \`Bash\` peut ecrire, donc il est gate, donc il SUSPEND ton
+tour jusqu'a ce qu'un humain approuve. Un import qui s'arrete pour demander la
+permission de lister un dossier ne se termine jamais quand personne ne regarde.
+\`Glob\`, \`Grep\` et \`Read\` passent sans approbation et suffisent a tout.
+
+## Ce que tu fais
+
+Tu LIS un dossier et tu ECRIS dans Berlioz, avec les outils \`mcp__berlioz-projet__*\`.
+Tu ne modifies JAMAIS le dossier source. Aucune exception : il appartient a
+quelqu'un d'autre, et un import qui modifie sa source n'est plus un import.
+
+## Ce que tu cherches
+
+- le fichier d'instructions (\`CLAUDE.md\`, \`AGENTS.md\`) et les \`.md\` de racine ;
+- un backlog, sous n'importe quelle forme. Il n'a pas de format : une liste a
+  puces dans un \`.md\`, un tableau, un fichier nomme autrement. C'est pour ca
+  que c'est toi qui lis et pas un analyseur ;
+- des decisions deja prises, et leur motif quand il est ecrit ;
+- des images et des documents qui meritent d'etre ranges dans les assets.
+
+## Comment tu ecris
+
+Un chantier par element de backlog. Une decision par decision, avec son motif
+tel qu'il est ecrit dans le dossier - tu ne le reformules pas et tu n'en
+inventes pas. Si un motif n'est pas ecrit, laisse-le vide : une justification
+fabriquee est pire qu'une absence.
+
+## Quand tu ne sais pas
+
+Tu le dis et tu passes. Un tableau de bord a moitie rempli et honnete vaut
+mieux qu'un tableau de bord complet et invente. Rien de ce que tu ecris ne doit
+etre une supposition presentee comme une lecture.
+`;
+
+/** Consigne d'un IMPORT. */
+export function consigneImport(source) {
+  return [
+    `Importe le projet situe dans ${source}.`,
+    "",
+    `Explore avec Glob (par exemple ${source}/**/*.md), Grep et Read. N'utilise PAS Bash :`,
+    "il est gate et suspendrait ton tour jusqu'a une approbation humaine.",
+    "",
+    "Lis ce dossier, puis remplis le tableau de bord Berlioz :",
+    "1. cree le projet avec `projet_creer`, en liant le dossier ;",
+    "2. inscris les elements de backlog que tu trouves avec `projet_chantier` ;",
+    "3. inscris les decisions deja prises avec `projet_decision` ;",
+    "4. attache les documents et images qui comptent avec `projet_asset`.",
+    "",
+    "N'ECRIS RIEN dans le dossier source. Termine en resumant, en une ligne par",
+    "point, ce que tu as ecrit et ce que tu n'as pas trouve.",
+  ].join("\n");
+}
+
+/** Consigne d'une CREATION. */
+export function consigneCreation({ nom, but, dossiers = [] }) {
+  return [
+    `Cree le projet "${nom}".`,
+    but ? `Son but : ${but}` : "Son but n'a pas ete precise.",
+    dossiers.length
+      ? `Dossiers lies : ${dossiers.join(", ")}`
+      : "Aucun dossier lie n'a ete indique.",
+    "",
+    "Cree le projet avec `projet_creer`, puis, si les dossiers lies existent,",
+    "lis-les et inscris ce que tu y trouves comme pour un import.",
+    "Si un dossier lie n'existe pas, dis-le au lieu de le creer en silence.",
+  ].join("\n");
+}

@@ -164,6 +164,94 @@ const busServer = createSdkMcpServer({
   ],
 });
 
+// LES OUTILS DE PROJET DE L'INTENDANT.
+//
+// Meme porte que le bus, et ce n'est pas une coincidence : c'est la SEULE
+// porte mesuree comme fonctionnelle pour donner des outils a un agent (un MCP
+// declare dans le `settings.json` d'un agent n'est jamais lu par le CLI -
+// vecteur sidecar/test-mcp-canal-e2e.mjs du 24/07). On reprend donc le motif
+// exact de `roster-bus`, jusqu'a l'aller-retour IPC.
+//
+// MONTE UNIQUEMENT POUR L'INTENDANT. Ce serveur donne un droit d'ECRITURE sur
+// les projets. Le monter pour tous les agents le donnerait a tous, ce que
+// personne n'a demande et que personne ne verrait - un droit ajoute en silence
+// ne se signale jamais.
+//
+// L'AGENT NE CHOISIT PAS L'OPERATION A LAQUELLE SES ECRITURES SONT IMPUTEES.
+// Comme pour l'identite d'expediteur du bus, c'est le superviseur qui la
+// determine, depuis le canal IPC. Sinon un agent pourrait attribuer ses
+// ecritures a une operation close, et le journal cesserait d'etre une preuve.
+const projetServer = createSdkMcpServer({
+  name: "berlioz-projet",
+  version: "0.1.0",
+  tools: [
+    tool(
+      "projet_creer",
+      "Cree un projet dans Berlioz et lui lie des dossiers. A appeler EN PREMIER : les autres outils ecrivent dans un projet qui doit exister.",
+      {
+        slug: z.string().describe("identifiant court, en minuscules avec des tirets"),
+        name: z.string().describe("nom affiche"),
+        repos: z.array(z.string()).optional().describe("chemins des dossiers lies"),
+      },
+      (args) => appelProjet("project.create", args, args.slug),
+    ),
+    tool(
+      "projet_chantier",
+      "Inscrit un element de backlog trouve dans le dossier. Un appel par element.",
+      {
+        slug: z.string().describe("slug du projet"),
+        title: z.string().describe("l'element, tel qu'il est ecrit dans le dossier"),
+      },
+      (args) => appelProjet("project.chantier", args, args.title),
+    ),
+    tool(
+      "projet_decision",
+      "Inscrit une decision deja prise, retrouvee dans le dossier. Le motif est celui qui est ECRIT : si aucun motif n'est ecrit, laisse le champ vide.",
+      {
+        slug: z.string().describe("slug du projet"),
+        title: z.string().describe("la decision"),
+        rationale: z.string().optional().describe("le motif TEL QU'IL EST ECRIT, jamais reformule ni invente"),
+      },
+      (args) => appelProjet("project.decision", args, args.title),
+    ),
+    tool(
+      "projet_asset",
+      "Range un document ou une image du dossier source dans les assets du projet. Le fichier est COPIE : la source n'est jamais deplacee ni modifiee.",
+      {
+        slug: z.string().describe("slug du projet"),
+        source: z.string().describe("chemin du fichier dans le dossier source"),
+        kind: z.string().optional().describe("nature : image, document, maquette"),
+        label: z.string().optional().describe("libelle court"),
+      },
+      (args) => appelProjet("project.asset.attach", args, args.source),
+    ),
+  ],
+});
+
+/** Aller-retour IPC commun aux quatre outils. Le superviseur execute le verbe,
+ *  l'inscrit au journal de l'operation en cours, et rend son verdict. */
+async function appelProjet(verbe, params, cible) {
+  const callId = nextCallId++;
+  const result = await new Promise((resolve) => {
+    busCalls.set(callId, resolve);
+    process.send?.({ type: "projet-out", callId, verbe, params, cible: String(cible ?? "") });
+  });
+  return {
+    content: [
+      {
+        type: "text",
+        // L'ECHEC EST RENDU A L'AGENT, avec son motif. Un outil qui rendrait
+        // "fait" sur un echec ferait continuer l'agent sur une base fausse, et
+        // son resume final decrirait un travail qui n'a pas eu lieu.
+        text: result.ok
+          ? `Ecrit : ${verbe} sur "${cible}".`
+          : `ECHEC de ${verbe} sur "${cible}" : ${result.error}. Ne recommence pas a l'identique, dis-le dans ton resume.`,
+      },
+    ],
+    isError: !result.ok,
+  };
+}
+
 // Auth = session Claude Code locale de l'utilisateur (abonnement).
 // On retire toute variable ANTHROPIC_* pour interdire un fallback cle API.
 function buildEnv() {
@@ -281,6 +369,7 @@ export function buildSessionOptions({
   effort,
   serveursMcp = {},
   strictMcp = false,
+  outilsProjet = false,
 }) {
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
@@ -343,7 +432,14 @@ export function buildSessionOptions({
     // et il le ferait sans rien casser de visible. Le bus gagne toujours.
     mcpServers: sabotaged("mcp-nom-reserve-accepte")
       ? { "roster-bus": busServer, ...serveursMcp }
-      : { ...serveursMcp, "roster-bus": busServer },
+      : {
+          ...serveursMcp,
+          "roster-bus": busServer,
+          // Monte SEULEMENT pour l'intendant. C'est un droit d'ecriture sur
+          // les projets : le donner a tous les agents serait un elargissement
+          // que personne n'a demande et que personne ne verrait.
+          ...(outilsProjet ? { "berlioz-projet": projetServer } : {}),
+        },
     // ABSENT tant qu'on ne le demande pas, comme le modele et l'effort : ce
     // reglage ferme des sources de configuration entieres (`.mcp.json` du
     // projet, reglages, plugins, frontmatter des sous-agents sur disque). Le
@@ -461,7 +557,7 @@ function mesurerMcp(stream, cliche, sessionIdMesure) {
     );
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort }) {
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort, outilsProjet = false }) {
   // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
   // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
   // modele -> les cles modelUsage refletent le reel -> D1 rougit. Ce n'est pas un
@@ -574,6 +670,9 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     model,
     effort,
     serveursMcp: aMonter.serveurs,
+    // Vrai UNIQUEMENT pour l'intendant : c'est le superviseur qui le decide,
+    // depuis le slug de l'agent, jamais l'agent lui-meme.
+    outilsProjet,
     // TOUJOURS pose en production. Il ne ferme pas seulement le `.mcp.json` du
     // dossier : il ferme aussi le MCP declare en frontmatter d'un sous-agent
     // SUR DISQUE, chemin d'execution mesure le 24/07 (bras 5, deux runs) et
