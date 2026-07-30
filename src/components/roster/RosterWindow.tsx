@@ -209,6 +209,7 @@ export function RosterWindow() {
             onDecide={r.decideApproval}
             onOpenAgent={setAgentOuvert}
             onRefresh={() => state.selectedProject && r.refreshProject(state.selectedProject)}
+            onRetour={() => r.selectProject(null)}
           />
         )}
         {onglet === "reglages" && (

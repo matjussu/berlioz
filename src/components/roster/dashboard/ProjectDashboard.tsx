@@ -31,6 +31,18 @@ function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void })
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
 
+  const choisirFichier = async () => {
+    setErreur(null);
+    try {
+      // Import DYNAMIQUE : le module n'a aucun sens en mode navigateur.
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const choix = await open({ multiple: false, title: "Fichier à attacher au projet" });
+      if (typeof choix === "string") setChemin(choix);
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    }
+  };
+
   const attacher = async () => {
     setOccupe(true);
     setErreur(null);
@@ -55,13 +67,28 @@ function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void })
   return (
     <div className="flex flex-col gap-2">
       <div className="flex gap-2">
-        <input
-          className={`${CHAMP} flex-1 text-[12px]`}
-          value={chemin}
-          placeholder="chemin du fichier a attacher"
-          aria-label="Chemin de l'asset"
-          onChange={(e) => setChemin(e.target.value)}
-        />
+        {/* LE CHAMP DE CHEMIN EST REMPLACE PAR UN SELECTEUR.
+            Il existait parce que le moteur avait besoin qu'on lui dise ou
+            regarder ; taper un chemin absolu a la main est un geste qu'aucun
+            utilisateur ne reussit du premier coup, et une faute de frappe y
+            produit un "asset introuvable" qui ressemble a un defaut du
+            produit. Le chemin choisi reste AFFICHE, en lecture seule : on
+            doit pouvoir verifier ce qu'on est en train d'attacher. */}
+        <button
+          type="button"
+          className="rk-btn-3 flex-none"
+          onClick={choisirFichier}
+          aria-label="Choisir le fichier à attacher"
+        >
+          Choisir un fichier
+        </button>
+        <span
+          className="min-w-0 flex-1 truncate text-[12px] text-rk-dim"
+          data-chemin-asset={chemin || undefined}
+          title={chemin || undefined}
+        >
+          {chemin || "aucun fichier choisi"}
+        </span>
         <input
           className={`${CHAMP} w-[180px]`}
           value={label}

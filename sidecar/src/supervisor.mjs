@@ -2085,8 +2085,8 @@ const METHODS = {
   "intendance.en-cours": () => operationEnCours(WORKSPACE),
 
   // ---------- tableau de bord projet ----------
-  "project.create": ({ slug, name, repos, links }) =>
-    ensureProject(WORKSPACE, slug, { name, repos, links }),
+  "project.create": ({ slug, name, repos, links, description }) =>
+    ensureProject(WORKSPACE, slug, { name, repos, links, description }),
   "project.list": () => listProjects(WORKSPACE),
   // digest.json est un CACHE PUR : on le reconstruit toujours, on l'ecrit
   // ensuite. Le supprimer ne perd donc rien (vecteur D4).

@@ -191,6 +191,12 @@ const projetServer = createSdkMcpServer({
       {
         slug: z.string().describe("identifiant court, en minuscules avec des tirets"),
         name: z.string().describe("nom affiche"),
+        description: z
+          .string()
+          .optional()
+          .describe(
+            "UNE phrase disant de quoi il s'agit, tiree de ce que tu as lu. Laisse vide si le dossier ne le dit pas : une description inventee est pire qu'une absente.",
+          ),
         repos: z.array(z.string()).optional().describe("chemins des dossiers lies"),
       },
       (args) => appelProjet("project.create", args, args.slug),
