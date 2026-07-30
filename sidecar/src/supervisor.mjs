@@ -20,6 +20,19 @@ import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
+import {
+  SLUG_INTENDANT,
+  VERBES_INTENDANCE,
+  CLAUDE_MD_INTENDANT,
+  consigneImport,
+  consigneCreation,
+  ouvrirOperation,
+  noterEcriture,
+  cloreOperation,
+  lireOperation,
+  listerOperations,
+  operationEnCours,
+} from "./projects/intendance.mjs";
 import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
@@ -68,6 +81,16 @@ const MARQUE = process.env.ROSTER_MARQUE_FORCEE || randomUUID();
 
 const write = makeWriter(process.stdout);
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
+
+// L'OPERATION D'INTENDANCE OUVERTE, s'il y en a une. Une seule a la fois :
+// l'intendant est un agent unique et il ne fait qu'une chose par tour.
+//
+// Elle vit ICI et pas dans l'agent, parce que c'est elle qui impute les
+// ecritures. Un agent qui choisirait son operation pourrait attribuer ses
+// ecritures a une operation close, et le journal cesserait d'etre une preuve -
+// meme raison que l'identite d'expediteur du bus, qui est imposee et non
+// declaree.
+let operationCourante = null;
 
 // Livraison bus -> agent. Garantie CONTRACT (section livraison) : une
 // enveloppe destinee a un agent VIVANT declenche un tour (reveil). Si un tour
@@ -1010,7 +1033,7 @@ function startAgent(slug) {
     write({ event: "agent.log", params: { agent: slug, stream: "stderr", data: String(d) } })
   );
 
-  child.on("message", (msg) => {
+  child.on("message", async (msg) => {
     if (msg.type === "ready") {
       entry.status = STATUS.IDLE;
       write({ event: "agent.status", params: agentStatus(slug) });
@@ -1145,6 +1168,22 @@ function startAgent(slug) {
       });
     } else if (msg.type === "idle") {
       entry.status = STATUS.IDLE;
+      // FIN DE TOUR DE L'INTENDANT = FIN DE L'OPERATION.
+      //
+      // On clot ICI et pas dans le verbe qui l'a ouverte : le verbe rend la
+      // main des que l'agent est lance, or l'operation dure tout le tour. La
+      // clore a l'appel aurait produit un "faite" avant la premiere ecriture.
+      //
+      // L'etat n'est PAS declare : `cloreOperation` le derive du journal. Un
+      // tour qui se termine proprement apres trois echecs d'ecriture donne
+      // "partielle", pas "faite".
+      if (slug === SLUG_INTENDANT && operationCourante) {
+        const close = cloreOperation(WORKSPACE, operationCourante, {
+          raison: "fin du tour de l'intendant",
+        });
+        write({ event: "intendance.operation", params: close });
+        operationCourante = null;
+      }
       write({ event: "agent.status", params: agentStatus(slug) });
       // fin de tour : on injecte l'enveloppe suivante mise en file
       flushPending(slug);
@@ -1176,6 +1215,65 @@ function startAgent(slug) {
           decision: "denied",
           reason: String(e?.message || e),
         });
+      }
+    } else if (msg.type === "projet-out") {
+      // ECRITURE DE L'INTENDANT.
+      //
+      // Trois refus AVANT toute execution, et l'ordre compte : on refuse
+      // d'abord l'agent, puis le verbe, puis l'absence d'operation. Chacun
+      // rend un motif distinct, parce qu'un "refuse" sans motif renverrait
+      // l'agent boucler sur la mauvaise correction.
+      const refus =
+        slug !== SLUG_INTENDANT
+          ? `les outils de projet sont reserves a l'agent d'intendance (recu de "${slug}")`
+          : !VERBES_INTENDANCE.includes(msg.verbe)
+            ? `verbe "${msg.verbe}" hors du perimetre de l'intendance`
+            : !operationCourante
+              ? "aucune operation d'intendance ouverte : ces outils ne s'utilisent pas hors d'un import ou d'une creation"
+              : null;
+      if (refus) {
+        // Un refus est journalise QUAND une operation existe : c'est une
+        // tentative d'ecriture, elle appartient au recit de l'operation meme
+        // si rien n'a ete ecrit.
+        if (operationCourante) {
+          noterEcriture(WORKSPACE, operationCourante, {
+            verbe: msg.verbe,
+            cible: msg.cible,
+            ok: false,
+            detail: refus,
+          });
+        }
+        child.send({ type: "bus-result", callId: msg.callId, ok: false, error: refus });
+        return;
+      }
+      try {
+        // Le verbe est execute par la MEME implementation que celle de
+        // l'interface. Une seconde implementation "pour l'agent" divergerait,
+        // et c'est toujours celle qu'on ne teste pas qui derive.
+        const r = await Promise.resolve(methods[msg.verbe](msg.params ?? {}));
+        noterEcriture(WORKSPACE, operationCourante, {
+          verbe: msg.verbe,
+          cible: msg.cible,
+          ok: true,
+        });
+        write({
+          event: "intendance.ecriture",
+          params: { operation: operationCourante, verbe: msg.verbe, cible: msg.cible, ok: true },
+        });
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, id: r?.slug ?? null });
+      } catch (e) {
+        const detail = String(e?.message ?? e);
+        noterEcriture(WORKSPACE, operationCourante, {
+          verbe: msg.verbe,
+          cible: msg.cible,
+          ok: false,
+          detail,
+        });
+        write({
+          event: "intendance.ecriture",
+          params: { operation: operationCourante, verbe: msg.verbe, cible: msg.cible, ok: false, detail },
+        });
+        child.send({ type: "bus-result", callId: msg.callId, ok: false, error: detail });
       }
     } else if (msg.type === "bus-out") {
       // ANTI-USURPATION (vecteur C1) : `from` est impose ici a partir du
@@ -1268,6 +1366,10 @@ function startAgent(slug) {
       ...(meta.allowed_tools ?? ["Read", "Glob", "Grep"]),
       "mcp__roster-bus__bus_publish",
     ],
+    // LES OUTILS DE PROJET SE DECIDENT ICI, depuis le slug, et jamais depuis
+    // une valeur que l'agent porterait. Un droit d'ecriture qu'un agent peut
+    // se declarer n'est pas un droit, c'est une formalite.
+    outilsProjet: slug === SLUG_INTENDANT,
     resumeSessionId: meta.last_session_id || undefined,
     // Modele choisi dans les reglages (agent.json). Transmis pour que le
     // choix ait un EFFET : sans cette ligne, l'ecran de configuration
@@ -1292,6 +1394,71 @@ function startAgent(slug) {
   entry.status = STATUS.STARTING;
   flushPending(slug);
   return agentStatus(slug);
+}
+
+/**
+ * LANCE UNE OPERATION D'INTENDANCE.
+ *
+ * ORDRE DES OPERATIONS, ET IL EST DELIBERE : on ouvre l'operation AVANT
+ * d'envoyer la consigne. Si on l'ouvrait apres, l'agent pourrait appeler un
+ * outil de projet avant qu'elle n'existe - le superviseur refuserait
+ * l'ecriture pour "aucune operation ouverte", et l'agent recevrait un echec
+ * dont il n'est pas la cause. C'est une course qu'on ne verrait qu'une fois
+ * sur vingt, donc jamais en developpement et toujours chez l'utilisateur.
+ *
+ * ON REFUSE SI UNE OPERATION EST DEJA EN COURS, au lieu d'empiler. Deux
+ * imports simultanes ecriraient leurs ecritures dans le journal de l'autre :
+ * le compte serait juste et l'imputation fausse, ce qui est le pire des deux.
+ */
+async function lancerIntendance(genre, cible, consigne) {
+  if (operationCourante) {
+    const en = lireOperation(WORKSPACE, operationCourante);
+    throw new Error(
+      `une operation d'intendance est deja en cours (${en?.genre ?? "?"} sur ${en?.cible ?? "?"}). ` +
+        `Attendez qu'elle se termine : deux operations melangeraient leurs ecritures.`,
+    );
+  }
+
+  // L'intendant est cree A LA DEMANDE, et il est idempotent. Il n'apparait
+  // donc pas dans une installation qui n'a jamais importe de projet - un agent
+  // qu'on n'a pas demande dans la liste serait une surprise, pas une aide.
+  ensureAgent(SLUG_INTENDANT, {
+    name: "Intendance",
+    description: "remplit les tableaux de bord depuis de vrais dossiers",
+    // LECTURE SEULE SANS APPROBATION. Ecrire dans Berlioz passe par les outils
+    // MCP, qui sont journalises. Ecrire sur le DISQUE (Write, Edit, Bash) n'est
+    // pas dans cette liste : ces appels traversent le centre d'approbation
+    // comme pour n'importe quel agent. Un import ne doit pas pouvoir modifier
+    // sa source sans que personne ne l'ait vu passer.
+    allowed_tools: [
+      "Read",
+      "Glob",
+      "Grep",
+      "mcp__berlioz-projet__projet_creer",
+      "mcp__berlioz-projet__projet_chantier",
+      "mcp__berlioz-projet__projet_decision",
+      "mcp__berlioz-projet__projet_asset",
+    ],
+    claudeMd: CLAUDE_MD_INTENDANT,
+  });
+
+  const entry = registry.get(SLUG_INTENDANT);
+  if (!entry?.child || entry.status === STATUS.STOPPED) startAgent(SLUG_INTENDANT);
+
+  operationCourante = ouvrirOperation(WORKSPACE, { genre, cible });
+  write({
+    event: "intendance.operation",
+    params: lireOperation(WORKSPACE, operationCourante),
+  });
+
+  chatSend(SLUG_INTENDANT, consigne);
+  return {
+    agent: SLUG_INTENDANT,
+    operation: operationCourante,
+    // L'appelant sait qu'il doit AILLER REGARDER. Le verbe ne rend pas un
+    // resultat d'import parce qu'il n'en a pas : le travail commence a peine.
+    suivre: "intendance.operation",
+  };
 }
 
 function stopAgent(slug) {
@@ -1906,6 +2073,19 @@ const METHODS = {
     }
     return result;
   },
+  // ---------- intendance : importer et creer un projet, par un agent ----------
+  //
+  // Les deux verbes font la MEME chose a une consigne pres : ils s'assurent
+  // que l'intendant existe, le demarrent, ouvrent une operation, et lui
+  // envoient sa consigne. Ils rendent la main TOUT DE SUITE - l'operation dure
+  // le tour de l'agent, et c'est l'ecran qui la suit.
+  "intendance.importer": async ({ source }) => lancerIntendance("import", source, consigneImport(source)),
+  "intendance.creer": async ({ nom, but, dossiers }) =>
+    lancerIntendance("creation", nom, consigneCreation({ nom, but, dossiers: dossiers ?? [] })),
+  "intendance.operations": () => listerOperations(WORKSPACE),
+  "intendance.operation": ({ id }) => lireOperation(WORKSPACE, id),
+  "intendance.en-cours": () => operationEnCours(WORKSPACE),
+
   // ---------- tableau de bord projet ----------
   "project.create": ({ slug, name, repos, links }) =>
     ensureProject(WORKSPACE, slug, { name, repos, links }),
