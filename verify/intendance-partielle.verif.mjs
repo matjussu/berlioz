@@ -153,6 +153,34 @@ try {
   // ---------------------------------------------------------------------
   // L'IMPORT PART, ET IL PART VERS UN AGENT
   // ---------------------------------------------------------------------
+  // ON PASSE PAR LE REPLI, ET ON LE DIT.
+  //
+  // En application, le dossier se choisit par le selecteur natif ; le champ de
+  // saisie de chemin a ete retire (lot 3b). Ce selecteur n'existe pas en mode
+  // navigateur, ou tourne ce vecteur : l'ecran le DETECTE et ouvre la saisie.
+  // C'est donc le repli qui est exerce ici, pas le geste de production.
+  //
+  // CE QUI RESTE NON COUVERT EN HEADLESS : que le selecteur natif rende bien
+  // un chemin utilisable. Ca se verifie en application, a la main. On le note
+  // au lieu de laisser croire que ce vecteur couvre le geste reel.
+  await s.page.click('[data-surface="intendance"] button[aria-label="Choisir le dossier du projet à importer"]');
+  const SAISIE_REPLI =
+    '[data-surface="intendance"] input[aria-label="Dossier du projet à importer"]';
+  await s.page
+    .waitForFunction((sel) => document.querySelector(sel) !== null, SAISIE_REPLI, {
+      timeout: 10_000,
+    })
+    .catch(() => {});
+  const repliOuvert = await s.page.evaluate(
+    (sel) => document.querySelector(sel) !== null,
+    SAISIE_REPLI,
+  );
+  check(
+    repliOuvert,
+    repliOuvert
+      ? "le selecteur natif est ABSENT en navigateur, l'ecran le DETECTE et ouvre la saisie de repli"
+      : "aucun repli : le selecteur natif est indisponible et l'ecran n'offre rien d'autre, le dossier est inchoisissable",
+  );
   await s.page.fill('[data-surface="intendance"] input[aria-label="Dossier du projet à importer"]', SOURCE);
   // SELECTEUR PRECIS. `has-text("Importer")` matchait AUSSI l'onglet
   // "Importer un dossier" : le vecteur cliquait l'onglet, aucun import ne

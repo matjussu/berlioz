@@ -133,6 +133,17 @@ export function Intendance({
   const [nom, setNom] = useState("");
   const [but, setBut] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
+  // LE SELECTEUR NATIF N'EXISTE PAS EN MODE NAVIGATEUR (vite dev, vecteurs).
+  //
+  // On le DETECTE au lieu de le supposer, et on offre alors la saisie. Ce
+  // n'est pas un champ de confort qu'on aurait garde : c'est le repli d'un
+  // environnement ou la porte principale n'existe pas. En application, seul
+  // le selecteur est offert - c'est bien le champ de saisie de chemin que
+  // l'ordre demande de retirer.
+  //
+  // Detecte, et non deduit d'un drapeau de build : un drapeau dirait ce qu'on
+  // a compile, la detection dit ce qui repond.
+  const [selecteurAbsent, setSelecteurAbsent] = useState(false);
   const [occupe, setOccupe] = useState(false);
 
   const parcourir = async () => {
@@ -147,8 +158,11 @@ export function Intendance({
         title: "Choisir le dossier du projet à importer",
       });
       if (typeof choix === "string") setSource(choix);
-    } catch (e) {
-      setErreur(String((e as Error)?.message ?? e));
+    } catch {
+      // On ne montre PAS l'erreur technique : elle dirait "plugin-dialog
+      // introuvable", ce qui n'apprend rien a qui utilise l'application. On
+      // ouvre la saisie, qui est ce dont la personne a besoin.
+      setSelecteurAbsent(true);
     }
   };
 
@@ -222,17 +236,40 @@ export function Intendance({
                 d’instructions, et range les documents dans les assets. Il n’écrit rien dans
                 le dossier source.
               </p>
-              <div className="flex gap-2">
-                <input
-                  className="rk-champ flex-1"
-                  value={source}
-                  placeholder="dossier du projet"
-                  aria-label="Dossier du projet à importer"
-                  onChange={(e) => setSource(e.target.value)}
-                />
-                <button type="button" className="rk-btn-3" onClick={parcourir}>
-                  Parcourir
-                </button>
+              {/* PAS DE CHAMP DE SAISIE DE CHEMIN. On choisit un dossier, on
+                  ne le tape pas : c'est un geste qu'on ne reussit pas du
+                  premier coup, et une faute de frappe y produit une erreur
+                  qui ressemble a un defaut du produit. Le chemin choisi reste
+                  AFFICHE - on doit pouvoir verifier ce qu'on importe avant de
+                  lancer un agent dessus. */}
+              <div className="flex items-center gap-3">
+                {selecteurAbsent ? (
+                  <input
+                    className="rk-champ flex-1"
+                    value={source}
+                    placeholder="dossier du projet"
+                    aria-label="Dossier du projet à importer"
+                    onChange={(e) => setSource(e.target.value)}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="rk-btn-3 flex-none"
+                      onClick={parcourir}
+                      aria-label="Choisir le dossier du projet à importer"
+                    >
+                      Choisir un dossier
+                    </button>
+                    <span
+                      className="min-w-0 flex-1 truncate text-[12px] text-rk-dim"
+                      data-dossier-source={source || undefined}
+                      title={source || undefined}
+                    >
+                      {source || "aucun dossier choisi"}
+                    </span>
+                  </>
+                )}
               </div>
             </>
           ) : (
@@ -255,17 +292,18 @@ export function Intendance({
                 aria-label="But du projet"
                 onChange={(e) => setBut(e.target.value)}
               />
-              <div className="flex gap-2">
-                <input
-                  className="rk-champ flex-1"
-                  value={source}
-                  placeholder="dossier lié (facultatif)"
-                  aria-label="Dossier lié"
-                  onChange={(e) => setSource(e.target.value)}
-                />
-                <button type="button" className="rk-btn-3" onClick={parcourir}>
-                  Parcourir
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  className="rk-btn-3 flex-none"
+                  onClick={parcourir}
+                  aria-label="Choisir un dossier lié"
+                >
+                  Choisir un dossier lié
                 </button>
+                <span className="min-w-0 flex-1 truncate text-[12px] text-rk-dim" title={source || undefined}>
+                  {source || "aucun (facultatif)"}
+                </span>
               </div>
             </>
           )}

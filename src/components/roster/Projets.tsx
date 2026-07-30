@@ -12,6 +12,7 @@
 import type { AgentStatus, ProjectDigest, Unclassified } from "@/lib/agentHost";
 import type { Project } from "@/hooks/useRoster";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
+import { AccueilProjets } from "./AccueilProjets";
 
 export function Projets({
   projects,
@@ -24,6 +25,7 @@ export function Projets({
   onDecide,
   onOpenAgent,
   onRefresh,
+  onRetour,
 }: {
   projects: Project[];
   selected: string | null;
@@ -35,12 +37,22 @@ export function Projets({
   onDecide: (id: string, d: "approved" | "denied", scope?: "once" | "always") => void;
   onOpenAgent: (slug: string) => void;
   onRefresh: () => void;
+  /** Revenir a la vitrine. Une page d'accueil sans porte de retour n'est
+   *  atteignable qu'au demarrage, c'est-a-dire presque jamais. */
+  onRetour: () => void;
 }) {
   return (
     <div data-surface="projets" className="flex min-w-0 flex-1 overflow-hidden">
       <div className="flex w-[240px] flex-none flex-col border-r border-rk-rule bg-rk-sidebar">
         <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-4 py-2.5">
-          <span className="rk-libelle">Projets</span>
+          <button
+            type="button"
+            onClick={onRetour}
+            aria-label="Revenir à tous les projets"
+            className="rk-libelle transition-colors hover:text-rk-bright"
+          >
+            Projets
+          </button>
           <span className="rk-libelle">{projects.length}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -91,13 +103,13 @@ export function Projets({
           onRefresh={onRefresh}
         />
       ) : (
-        <main className="flex min-w-0 flex-1 items-center justify-center px-10">
-          <p className="rk-prose">
-            {projects.length
-              ? "Choisissez un projet pour voir son tableau de bord."
-              : "Créez un projet pour rassembler ses ordres, ses dépôts et ses livrables."}
-          </p>
-        </main>
+        // L'ETAT PAR DEFAUT. Il ne disait rien ("Choisissez un projet") ; il
+        // montre maintenant les projets, avec de quoi les reconnaitre.
+        <AccueilProjets
+          projects={projects}
+          onOuvrir={onSelect}
+          onNouveau={onNouveauProjet}
+        />
       )}
     </div>
   );

@@ -33,6 +33,13 @@ export interface ChatMessage {
 export interface Project {
   slug: string;
   name: string;
+  /** Une phrase, ecrite par l'agent qui a lu le dossier. Vide quand le dossier
+   *  ne le dit pas : une description fabriquee est pire qu'une absente. */
+  description?: string;
+  /** Chemin de l'asset servant de logo, DERIVE par le moteur parmi les assets
+   *  du projet. Il n'y a pas de champ "logo" a saisir. null = illustration
+   *  generee. */
+  logo?: string | null;
 }
 
 export interface ChannelView {
@@ -130,7 +137,7 @@ type Action =
   | { type: "activite"; par_agent: Record<string, ActiviteView> }
   | { type: "ordres"; ordres: OrderView[] }
   | { type: "select"; slug: string }
-  | { type: "select-project"; slug: string }
+  | { type: "select-project"; slug: string | null }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
   | { type: "user-msg"; slug: string; text: string }
   | { type: "clear-fatal" };
@@ -448,7 +455,10 @@ function reducer(state: RosterState, action: Action): RosterState {
 export interface RosterApi {
   state: RosterState;
   select: (slug: string) => void;
-  selectProject: (slug: string) => void;
+  /** `null` revient a la vitrine des projets, qui est l'etat par defaut de
+   *  l'onglet. On ne charge alors AUCUN digest : la vitrine ne montre pas
+   *  d'information de suivi (decision de Matteo, backlog section 4.2). */
+  selectProject: (slug: string | null) => void;
   refreshProject: (slug: string) => void;
   refreshAgents: () => void;
   decideApproval: (
@@ -538,7 +548,7 @@ export function useRoster(): RosterApi {
     select: (slug) => dispatch({ type: "select", slug }),
     selectProject: (slug) => {
       dispatch({ type: "select-project", slug });
-      void loadDigest(dispatch, slug);
+      if (slug) void loadDigest(dispatch, slug);
     },
     refreshProject: (slug) => void loadDigest(dispatch, slug),
     refreshAgents: () => void loadLists(dispatch),
