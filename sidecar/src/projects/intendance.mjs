@@ -197,6 +197,15 @@ export const CLAUDE_MD_INTENDANT = `# Intendance
 
 Tu remplis les tableaux de bord de Berlioz a partir de vrais dossiers de projet.
 
+## Comment tu explores un dossier
+
+Tu utilises \`Glob\` pour lister, \`Grep\` pour chercher, \`Read\` pour lire.
+N'utilise PAS \`Bash\`, meme pour un simple \`find\` ou \`ls\`. Ce n'est pas une
+question de style : \`Bash\` peut ecrire, donc il est gate, donc il SUSPEND ton
+tour jusqu'a ce qu'un humain approuve. Un import qui s'arrete pour demander la
+permission de lister un dossier ne se termine jamais quand personne ne regarde.
+\`Glob\`, \`Grep\` et \`Read\` passent sans approbation et suffisent a tout.
+
 ## Ce que tu fais
 
 Tu LIS un dossier et tu ECRIS dans Berlioz, avec les outils \`mcp__berlioz-projet__*\`.
@@ -230,6 +239,9 @@ etre une supposition presentee comme une lecture.
 export function consigneImport(source) {
   return [
     `Importe le projet situe dans ${source}.`,
+    "",
+    `Explore avec Glob (par exemple ${source}/**/*.md), Grep et Read. N'utilise PAS Bash :`,
+    "il est gate et suspendrait ton tour jusqu'a une approbation humaine.",
     "",
     "Lis ce dossier, puis remplis le tableau de bord Berlioz :",
     "1. cree le projet avec `projet_creer`, en liant le dossier ;",
