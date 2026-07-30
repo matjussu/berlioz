@@ -136,6 +136,11 @@ const geometrie = () =>
       scrollHeight: Math.round(fil.scrollHeight),
       clientHeight: Math.round(fil.clientHeight),
       restant: Math.round(fil.scrollHeight - fil.scrollTop - fil.clientHeight),
+      // Hauteur du CONTENU, mesuree sur la colonne interne. Elle ne depend
+      // PAS de la place que le fil a recue, donc elle survit au defaut : c'est
+      // elle qui dit si le decor a produit assez de conversation.
+      contenu: Math.round(fil.firstElementChild?.getBoundingClientRect().height ?? 0),
+      fenetre: window.innerHeight,
     };
   });
 
@@ -177,27 +182,47 @@ try {
   await settle(s.page, { extraMs: 600 });
 
   // ---------------------------------------------------------------------
-  // GARDE ANTI-TAUTOLOGIE. Elle passe AVANT tout le reste. Si le decor ne
-  // produit pas un fil plus haut que sa fenetre, il n'y a rien a faire
-  // defiler et toutes les assertions qui suivent verdiraient sans rien
-  // mesurer. C'est le motif "une preuve portant sur zero element doit
-  // echouer, pas passer" (CLAUDE.md, regle 9).
+  // GARDE ANTI-TAUTOLOGIE, ET POURQUOI ELLE NE PORTE PAS SUR LE DEBORDEMENT
+  //
+  // Premiere version de ce vecteur : la garde mesurait `scrollHeight -
+  // clientHeight` du fil. Rejoue sur le commit fautif, il rougissait bien -
+  // mais SUR LA GARDE, en annoncant "decor insuffisant : NON MESURE". C'est
+  // le pire des rouges : il accuse le harnais quand le produit est casse, et
+  // l'auteur du prochain rejeu ira epaissir le decor au lieu de regarder
+  // l'application. Un troisieme etat ne doit jamais avaler un vrai rouge.
+  //
+  // La garde porte donc sur ce que le DECOR controle et que le defaut ne
+  // touche pas : la hauteur du CONTENU par rapport a la fenetre. Le contenu
+  // fait la meme hauteur que le produit soit sain ou casse - ce qui change,
+  // c'est la place qu'on lui donne. Assez de conversation pour deborder est
+  // une propriete du decor ; deborder effectivement est une propriete du
+  // produit, et c'est l'assertion 1 qui la juge.
   // ---------------------------------------------------------------------
   const g0 = await geometrie();
   if (!g0) {
     check(false, "NON MESURE : le fil de conversation est introuvable dans le DOM");
     throw new Error("fil absent");
   }
-  const deborde = g0.scrollHeight - g0.clientHeight;
   check(
-    deborde > 300,
-    `decor valide : le fil deborde de ${deborde} px apres ${NB_TOURS} tours (sinon rien a defiler, et rien de prouve)`,
+    g0.contenu > g0.fenetre + 300,
+    `decor valide : ${NB_TOURS} tours produisent ${g0.contenu} px de conversation pour une fenetre de ${g0.fenetre} px`,
   );
-  if (deborde <= 300) throw new Error("decor insuffisant : NON MESURE");
+  if (g0.contenu <= g0.fenetre + 300) throw new Error("decor insuffisant : NON MESURE");
 
   // ---------------------------------------------------------------------
   // 1. LE FIL DEFILE
+  //
+  // C'EST L'ASSERTION QUI PORTE LE DEFAUT. Le contenu depasse la fenetre (on
+  // vient de le mesurer) : si le fil n'a pas de course de defilement, c'est
+  // que la contrainte de hauteur ne lui est pas descendue.
   // ---------------------------------------------------------------------
+  const deborde = g0.scrollHeight - g0.clientHeight;
+  check(
+    deborde > 300,
+    deborde > 300
+      ? `le fil a une course de defilement de ${deborde} px`
+      : `le fil n'a AUCUNE course de defilement (${deborde} px) alors que la conversation fait ${g0.contenu} px : la contrainte de hauteur ne descend pas jusqu'a lui`,
+  );
   await s.page.evaluate(() => {
     document.querySelector('[data-fil="conversation"]').scrollTop = 0;
   });
@@ -218,18 +243,25 @@ try {
     );
     if (!n) return { trouve: false };
     const r = n.getBoundingClientRect();
-    const fil = document.querySelector('[data-fil="conversation"]').getBoundingClientRect();
+    // ON COMPARE A LA FENETRE, PAS AU FIL. Premiere version : la comparaison
+    // se faisait au rectangle du fil - or c'est justement le fil qui gonfle
+    // hors de l'ecran quand le defaut est la. Rejoue sur le commit fautif,
+    // l'assertion passait au VERT avec un message a -855 px : elle affirmait
+    // "visible" pour quelque chose que personne ne pouvait voir. L'instrument
+    // mentait exactement sur le defaut qu'il devait attraper.
     return {
       trouve: true,
       top: Math.round(r.top),
       bottom: Math.round(r.bottom),
-      dansLeFil: r.top >= fil.top - 1 && r.bottom <= fil.bottom + 1,
+      visible: r.top >= 0 && r.bottom <= window.innerHeight,
     };
   }, PREMIER);
   check(premierVisible.trouve, "le premier message est toujours dans le DOM");
   check(
-    premierVisible.dansLeFil,
-    `le premier message est VISIBLE apres remontee (haut a ${premierVisible.top} px, dans la fenetre du fil)`,
+    premierVisible.visible,
+    premierVisible.visible
+      ? `le premier message est VISIBLE a l'ecran apres remontee (haut a ${premierVisible.top} px)`
+      : `le premier message est HORS DE L'ECRAN (haut a ${premierVisible.top} px, fenetre de 0 a 900) : ce qui a ete dit est perdu`,
   );
   await s.page.screenshot({ path: path.join(OUT, "defilement-fil-remonte.png") });
 
@@ -284,9 +316,15 @@ try {
   );
   await settle(s.page, { extraMs: 400 });
   const gBas = await geometrie();
+  // PRECONDITION POSITIVE. Sans course de defilement, "on est reste en bas"
+  // est vrai par construction : il n'y a pas d'ailleurs ou etre. L'assertion
+  // verdirait sur un produit casse. On exige donc que la course existe, et on
+  // le dit dans le libelle plutot que de laisser croire a une mesure.
   check(
-    gBas.restant <= 64,
-    `ancrage conserve : a l'arrivee du message on est reste en bas (${gBas.restant} px sous le bord)`,
+    gBas.scrollHeight - gBas.clientHeight > 300 && gBas.restant <= 64,
+    gBas.scrollHeight - gBas.clientHeight > 300
+      ? `ancrage conserve : a l'arrivee du message on est reste en bas (${gBas.restant} px sous le bord)`
+      : "ancrage NON MESURABLE : le fil n'a pas de course de defilement, etre 'en bas' ne veut rien dire",
   );
   await s.page.screenshot({ path: path.join(OUT, "defilement-fil-ancre-bas.png") });
 
@@ -316,9 +354,13 @@ try {
   );
   await settle(s.page, { extraMs: 400 });
   const gLecture = await geometrie();
+  // Meme precondition que ci-dessus : "on n'a pas ete arrache du haut" est
+  // vrai gratuitement quand on ne peut pas quitter le haut.
   check(
-    gLecture.scrollTop <= 64,
-    `lecture preservee : un message qui arrive n'arrache pas la vue (scrollTop reste a ${gLecture.scrollTop})`,
+    gLecture.scrollHeight - gLecture.clientHeight > 300 && gLecture.scrollTop <= 64,
+    gLecture.scrollHeight - gLecture.clientHeight > 300
+      ? `lecture preservee : un message qui arrive n'arrache pas la vue (scrollTop reste a ${gLecture.scrollTop})`
+      : "lecture NON MESURABLE : sans course de defilement, rester en haut n'est pas un choix",
   );
 
   // ---------------------------------------------------------------------
