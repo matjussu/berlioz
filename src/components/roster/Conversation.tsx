@@ -24,8 +24,23 @@ export function Conversation({
   toolTrace?: { id: string; name: string; done: boolean }[];
   approvalCard?: ReactNode;
 }) {
-  const endRef = useRef<HTMLDivElement>(null);
+  const filRef = useRef<HTMLDivElement>(null);
+  // Est-on colle au bas au moment ou le message arrive ? La reponse doit etre
+  // prise AVANT que le DOM ne grandisse, donc dans le rendu et non dans
+  // l'effet - une fois le noeud insere, `scrollHeight` a deja change et on ne
+  // sait plus dire ou l'utilisateur regardait.
+  const colleEnBas = useRef(true);
+
   useEffect(() => {
+    const fil = filRef.current;
+    if (!fil) return;
+    // ANCRAGE CONDITIONNEL. On ne redescend que si l'utilisateur etait deja en
+    // bas. Un ancrage inconditionnel rend la conversation illisible pendant
+    // qu'un agent ecrit : la reponse arrive en dizaines de deltas, et chacun
+    // arracherait la vue a ce qu'on est en train de relire plus haut. Le
+    // defaut qu'on corrige est "on ne peut pas remonter" ; un ancrage force
+    // le rejouerait sous une autre forme.
+    if (!colleEnBas.current) return;
     // Le defilement suit la PREFERENCE DE MOUVEMENT du poste. Quelqu'un qui a
     // demande moins d'animation ne veut pas d'un defilement glissant a chaque
     // message qui arrive, et c'est ici qu'il y en avait le plus.
@@ -38,7 +53,11 @@ export function Conversation({
     const doux =
       typeof window !== "undefined" &&
       !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    endRef.current?.scrollIntoView({ behavior: doux ? "smooth" : "auto" });
+    // On defile LE CONTENEUR, pas `scrollIntoView` sur une ancre : ce dernier
+    // remonte a l'ancetre defilant le plus proche, quel qu'il soit, et
+    // deplacerait aussi bien la page entiere le jour ou la chaine de mise en
+    // page change. Ici la cible est nommee.
+    fil.scrollTo({ top: fil.scrollHeight, behavior: doux ? "smooth" : "auto" });
   }, [messages, approvalCard]);
 
   if (messages.length === 0 && !approvalCard) {
@@ -57,7 +76,26 @@ export function Conversation({
     // conversation est courte, et devient sans effet des qu'elle deborde - donc
     // le defilement reste normal quand elle est pleine. `justify-end` sur le
     // conteneur defilant, lui, rognerait le haut une fois deborde.
-    <div className="flex flex-1 flex-col overflow-y-auto px-12 py-6">
+    <div
+      ref={filRef}
+      data-fil="conversation"
+      tabIndex={0}
+      role="log"
+      aria-label={`Conversation avec ${agentName}`}
+      // `tabIndex` + `role="log"` : une zone qui defile doit etre atteignable
+      // au clavier seul, sinon son contenu deborde est perdu pour qui ne
+      // pointe pas. Le role annonce aussi aux lecteurs d'ecran que du texte
+      // s'y ajoute au fil de l'eau.
+      onScroll={(e) => {
+        // TOLERANCE DE 64 px. Un "colle en bas" strict a l'egalite ne tient
+        // pas : le defilement doux atterrit a un pixel pres, et les hauteurs
+        // fractionnaires du rendu suffisent a le mettre en defaut. La marge
+        // vaut environ une ligne de prose.
+        const el = e.currentTarget;
+        colleEnBas.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+      }}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-12 py-6"
+    >
       <div className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-6">
         {messages.map((m, i) =>
           m.role === "user" ? (
@@ -110,7 +148,6 @@ export function Conversation({
           </div>
         )}
         {approvalCard}
-        <div ref={endRef} />
       </div>
     </div>
   );
