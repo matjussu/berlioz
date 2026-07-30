@@ -133,12 +133,27 @@ try {
   await s.page.click(`[data-surface="barre-haute"] button:text-is('Projets')`);
   await s.page.waitForTimeout(200);
   await s.page.click("button:has-text('Nouveau projet')");
-  await s.page.waitForFunction(
+  // On attend, PUIS on mesure. Le garde d'absence de verdict du harnais rend
+  // desormais visible un vecteur qui meurt sur une attente ; ici on va plus
+  // loin et on le fait ROUGIR, parce que c'est la premiere porte du lot et
+  // qu'un rouge nomme vaut mieux qu'un "aucun verdict" a interpreter.
+  await s.page
+    .waitForFunction(
+      () => document.querySelector('[data-surface="intendance"]') !== null,
+      null,
+      { timeout: 15_000 },
+    )
+    .catch(() => {});
+  const gesteOuvert = await s.page.evaluate(
     () => document.querySelector('[data-surface="intendance"]') !== null,
-    null,
-    { timeout: 15_000 },
   );
-  check(true, "le geste d'intendance est atteignable depuis l'onglet Projets");
+  check(
+    gesteOuvert,
+    gesteOuvert
+      ? "le geste d'intendance est atteignable depuis l'onglet Projets"
+      : "la porte d'intendance n'ouvre RIEN : le geste de projet est injoignable depuis l'onglet Projets",
+  );
+  if (!gesteOuvert) throw new Error("porte d'intendance injoignable : la suite ne mesurerait rien");
 
   const gestes = await s.page.evaluate(() =>
     [...document.querySelectorAll('[data-surface="intendance"] [data-geste]')].map((e) =>
