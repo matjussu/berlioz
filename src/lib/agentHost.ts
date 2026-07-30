@@ -376,6 +376,23 @@ export interface QuotaView {
     mesure_a: string | null;
     amorce?: boolean;
   }[];
+  /**
+   * CE QUE L'ECRAN MONTRE : la fenetre la plus contraignante de chaque
+   * horizon, calculee par le moteur (src/lib/fenetres-quota.mjs). `fenetres`
+   * reste complet a cote - on n'a pas remplace un filtre en dur par un autre.
+   *
+   * Optionnel parce qu'un moteur anterieur au 31/07, ou la doublure d'un
+   * vecteur, ne l'envoie pas ; l'ecran recalcule alors avec LA MEME fonction.
+   */
+  retenues?: {
+    type: string;
+    utilisation: number | null;
+    mesure_a: string | null;
+    horizon: string;
+    libelle: string;
+    precision: string | null;
+    concurrentes: string[];
+  }[];
   mesure_a: string | null;
 }
 

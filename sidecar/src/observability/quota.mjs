@@ -37,10 +37,24 @@
 // etait jete. Ce module ne construit pas une mesure, il arrete d'en perdre.
 
 import { sabotaged } from "../sabotage.mjs";
+import { plusContraignantes } from "../../../src/lib/fenetres-quota.mjs";
 
-/** Fenetres que l'on expose. Les quatre existent ; Matteo en veut deux
- *  (arbitrage du 25/07 : les deux principales plutot que les quatre). */
-export const FENETRES_PRINCIPALES = ["five_hour", "seven_day"];
+// FENETRES EXPOSEES : TOUTES.
+//
+// Il y avait ici une liste de deux types, `["five_hour", "seven_day"]`, avec
+// pour justification que Matteo n'en voulait que deux a l'ecran. La
+// justification etait vraie et la consequence fausse : filtrer a la SOURCE ne
+// reduisait pas l'affichage a deux, il jetait les deux autres mesures avant
+// que quiconque puisse les comparer. Le 26/07, l'ecran a donc affiche 1 % de
+// consommation hebdomadaire pendant que le compte etait a 98 % - la fenetre
+// qui contraignait reellement Matteo (`seven_day_opus`) n'arrivait jamais
+// jusqu'a lui.
+//
+// Le magasin garde donc TOUT ce que le SDK rapporte. Le choix de ce qu'on
+// montre est un choix d'AFFICHAGE, il se fait en aval et il se calcule :
+// src/lib/fenetres-quota.mjs retient la plus contraignante de chaque horizon.
+// Deux jauges a l'ecran, quatre mesures dans le magasin, et la selection suit
+// le changement de modele sans qu'on retouche une liste.
 
 function etatVide() {
   return {
@@ -171,10 +185,18 @@ export function vuePublique() {
   // mensonge exact que ce lot doit rendre impossible - "pas encore mesure"
   // devenu un pourcentage.
   if (sabotaged("quota-invente")) {
+    // Le mensonge doit avoir la FORME d'une vue honnete, `retenues` comprises.
+    // Un sabotage qui rend une structure incomplete ne teste plus le mensonge
+    // qu'on vise, il fait planter les lecteurs sur un champ absent - et un
+    // vecteur qui plante est un vecteur qui ne conclut pas.
+    const fenetres = [
+      { type: "five_hour", utilisation: 68, statut: "allowed", reinitialise_a: null, mesure_a: null },
+    ];
     return {
       etat: "mesure",
       raison: null,
-      fenetres: [{ type: "five_hour", utilisation: 68, statut: "allowed", reinitialise_a: null, mesure_a: null }],
+      fenetres,
+      retenues: plusContraignantes(fenetres),
       mesure_a: null,
     };
   }
@@ -187,10 +209,13 @@ export function vuePublique() {
       mesure_a: null,
     };
   }
-  const fenetres = FENETRES_PRINCIPALES.filter((t) => etat.fenetres[t]).map((t) => ({
-    type: t,
-    ...etat.fenetres[t],
-  }));
+  // Ordre de sortie STABLE : `Object.keys` suit l'ordre d'insertion, donc
+  // l'ordre d'arrivee des evenements, qui n'a aucune raison d'etre le meme
+  // d'une session a l'autre. Un ordre instable ferait bouger l'ecran et les
+  // captures sans que rien n'ait change.
+  const fenetres = Object.keys(etat.fenetres)
+    .sort()
+    .map((t) => ({ type: t, ...etat.fenetres[t] }));
   if (!fenetres.length) {
     return {
       etat: "non-mesure",
@@ -200,7 +225,16 @@ export function vuePublique() {
       mesure_a: null,
     };
   }
-  return { etat: "mesure", raison: null, fenetres, mesure_a: etat.mesure_a };
+  return {
+    etat: "mesure",
+    raison: null,
+    fenetres,
+    // CE QUE L'ECRAN MONTRE, calcule ici pour que le choix soit verifiable a
+    // sec, sans navigateur. `fenetres` reste complet a cote : on n'a pas
+    // remplace un filtre en dur par un autre, on a ajoute une lecture.
+    retenues: plusContraignantes(fenetres),
+    mesure_a: etat.mesure_a,
+  };
 }
 
 /** Lecture brute, pour les vecteurs. Jamais consommee par une surface. */
