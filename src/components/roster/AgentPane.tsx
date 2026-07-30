@@ -66,7 +66,19 @@ export function AgentPane({
   const composerDisabled = stopped || starting || Boolean(pending);
 
   return (
-    <main data-surface="conversation-agent" className="relative flex min-w-0 flex-1 flex-col">
+    // `min-h-0` N'EST PAS DECORATIF ICI, c'est le correctif du defaut de
+    // defilement du 26/07 (mesure du 31/07). Ce <main> est un element flex
+    // d'une colonne : sans `min-height: 0`, sa taille minimale automatique
+    // vaut la hauteur de son CONTENU, donc il gonfle a 2191 px dans un parent
+    // de 848 et la contrainte de hauteur cesse de descendre. Le fil de
+    // conversation recevait alors 2009 px de place, n'avait rien a faire
+    // defiler, et le premier message se retrouvait a -1195 px du haut de la
+    // fenetre - hors d'atteinte, coupe par l'`overflow-hidden` de la racine.
+    //
+    // C'etait le SEUL lien casse de la chaine : `Conversation` porte
+    // `overflow-y-auto`, ce qui annule deja sa propre taille minimale
+    // automatique, et le conteneur de `RosterWindow` porte deja `min-h-0`.
+    <main data-surface="conversation-agent" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {/* En-tete. L'identite de l'agent est portee par son AVATAR, plus par un
           liseret teinte : la teinte demandait d'avoir appris la convention, et
           un degrade n'existe pas dans ce systeme. Les deux portes (conformite,
