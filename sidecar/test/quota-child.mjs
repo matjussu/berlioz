@@ -16,6 +16,8 @@
 // en usage - le superviseur ne prend ce chemin que si ROSTER_CHILD_PATH la
 // designe explicitement.
 
+import { FENETRES_DECOR } from "./quota-fenetres-decor.mjs";
+
 const dodo = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Forme exacte de SDKRateLimitEvent (sdk.d.ts:4182). */
@@ -33,19 +35,11 @@ const quota = (rateLimitType, utilization, heures) => ({
   },
 });
 
-// Ordre d'emission DELIBERE : la contraignante en dernier.
-const FENETRES = [
-  ["five_hour", 43, 3],
-  ["seven_day", 1, 96],
-  ["seven_day_sonnet", 12, 96],
-  ["seven_day_opus", 98, 96],
-];
-
 process.on("message", async (msg) => {
   if (msg.type === "start") {
     process.send?.({ type: "ready" });
     process.send?.({ type: "session", sessionId: "quota-vecteur" });
-    for (const [type, utilisation, heures] of FENETRES) {
+    for (const [type, utilisation, heures] of FENETRES_DECOR) {
       process.send?.(quota(type, utilisation, heures));
       await dodo(10);
     }

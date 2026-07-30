@@ -31,6 +31,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { FENETRES_DECOR } from "../sidecar/test/quota-fenetres-decor.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/quota-child.mjs");
@@ -135,18 +136,42 @@ try {
   await settle(s.page, { extraMs: 600 });
 
   // -------------------------------------------------------------------
-  // GARDE ANTI-TAUTOLOGIE. Elle porte sur ce que le DECOR controle - les
-  // quatre fenetres sont-elles bien arrivees au moteur - et pas sur ce que le
-  // produit en fait. Si elle portait sur l'affichage, un ecran casse la ferait
-  // rougir en accusant le harnais.
+  // GARDE ANTI-TAUTOLOGIE, ET OU ELLE DOIT S'ARRETER
+  //
+  // Premiere version : elle lisait `quota.get` et exigeait quatre fenetres.
+  // Or `quota.get` est une surface du PRODUIT. Rejouee avec le defaut du 26/07
+  // remis en place, elle rougissait la premiere en annoncant "decor
+  // insuffisant : NON MESURE" - alors que le decor etait parfait et que
+  // c'etait le produit qui jetait deux mesures. Le vecteur accusait le
+  // harnais, et le prochain lecteur serait alle reparer le mauvais fichier.
+  //
+  // Elle porte donc sur le seul objet que le decor controle : le jeu de
+  // fenetres que la doublure emet, declare a cote d'elle. Ce que le moteur en
+  // garde et ce que l'ecran en montre sont des proprietes du produit, jugees
+  // par les assertions suivantes.
+  // -------------------------------------------------------------------
+  check(
+    FENETRES_DECOR.length === 4 &&
+      FENETRES_DECOR[FENETRES_DECOR.length - 1][0] === "seven_day_opus" &&
+      FENETRES_DECOR.some(([, u]) => u === 1),
+    `decor valide : la doublure emet ${FENETRES_DECOR.length} fenetres, la contraignante en dernier, et la generique a 1 % (le chiffre du defaut)`,
+  );
+
+  // -------------------------------------------------------------------
+  // 0. LE MOTEUR NE JETTE PLUS RIEN
+  //
+  // Assertion PRODUIT, et c'est celle qui rougit si le filtrage a la source
+  // revient. Elle est distincte de l'affichage : le magasin garde les quatre,
+  // l'ecran en montre deux, et ce sont deux proprietes differentes.
   // -------------------------------------------------------------------
   const vue = await rpc("quota.get", undefined);
   const types = (vue?.fenetres ?? []).map((f) => f.type).sort();
   check(
     types.length === 4,
-    `decor valide : le moteur a recu les QUATRE fenetres du SDK (${types.join(", ") || "aucune"})`,
+    types.length === 4
+      ? `le moteur conserve les QUATRE fenetres du SDK (${types.join(", ")})`
+      : `le moteur en a JETE : il n'expose que ${types.join(", ") || "aucune"}. C'est le filtrage a la source qui a produit le defaut du 26/07`,
   );
-  if (types.length !== 4) throw new Error("decor insuffisant : NON MESURE");
 
   // -------------------------------------------------------------------
   // 1. C'EST LA PLUS CONTRAIGNANTE QUI EST A L'ECRAN
