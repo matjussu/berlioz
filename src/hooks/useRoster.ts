@@ -19,6 +19,7 @@ import {
   type QuotaView,
   type ActiviteView,
   type OrderView,
+  type OperationIntendance,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 
@@ -74,6 +75,11 @@ export interface RosterState {
   // compte, partagee. `null` = le moteur n'a pas encore repondu, ce qui est
   // encore une autre chose que son etat "non-mesure".
   quota: QuotaView | null;
+  // L'OPERATION D'INTENDANCE suivie (import ou creation de projet par un
+  // agent). Poussee par evenement : le moteur emet a chaque ecriture, donc
+  // l'ecran n'a jamais a sonder. `null` = aucune operation depuis le
+  // demarrage, ce qui n'est pas la meme chose qu'une operation sans effet.
+  intendance: OperationIntendance | null;
   // JOURNAL D'ACTIVITE par agent. L'HISTORIQUE vient du disque (lu au
   // demarrage), le DIRECT vient des evenements. Les deux sont necessaires :
   // sans le disque, un rechargement de fenetre montre une bande vide apres
@@ -103,6 +109,7 @@ const initial: RosterState = {
   digest: null,
   unclassified: null,
   quota: null,
+  intendance: null,
   activite: {},
   ordres: [],
 };
@@ -119,6 +126,7 @@ type Action =
     }
   | { type: "approvals"; entries: ApprovalEntry[] }
   | { type: "quota"; quota: QuotaView }
+  | { type: "intendance"; operation: OperationIntendance }
   | { type: "activite"; par_agent: Record<string, ActiviteView> }
   | { type: "ordres"; ordres: OrderView[] }
   | { type: "select"; slug: string }
@@ -155,6 +163,9 @@ function reducer(state: RosterState, action: Action): RosterState {
 
     case "quota":
       return { ...state, quota: action.quota };
+
+    case "intendance":
+      return { ...state, intendance: action.operation };
 
     case "activite":
       return { ...state, activite: { ...state.activite, ...action.par_agent } };
@@ -243,6 +254,16 @@ function reducer(state: RosterState, action: Action): RosterState {
 
         case "quota.observed":
           return { ...state, quota: ev.params };
+
+        // L'OPERATION ENTIERE, a chaque fois, et jamais un delta.
+        //
+        // Le moteur reemet l'operation complete plutot qu'un increment, et
+        // l'ecran la remplace. Un ecran qui accumulerait les ecritures aurait
+        // sa PROPRE regle de derivation d'etat, differente de celle du moteur,
+        // et les deux divergeraient le jour ou un evenement se perd. Il ne
+        // doit exister qu'une seule regle, et elle est cote moteur.
+        case "intendance.operation":
+          return { ...state, intendance: ev.params };
 
         case "agent.activite": {
           const { agent, entrees } = ev.params;

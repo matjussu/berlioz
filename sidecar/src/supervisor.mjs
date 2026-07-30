@@ -1250,16 +1250,17 @@ function startAgent(slug) {
         // Le verbe est execute par la MEME implementation que celle de
         // l'interface. Une seconde implementation "pour l'agent" divergerait,
         // et c'est toujours celle qu'on ne teste pas qui derive.
-        const r = await Promise.resolve(methods[msg.verbe](msg.params ?? {}));
+        const r = await Promise.resolve(METHODS[msg.verbe](msg.params ?? {}));
         noterEcriture(WORKSPACE, operationCourante, {
           verbe: msg.verbe,
           cible: msg.cible,
           ok: true,
         });
-        write({
-          event: "intendance.ecriture",
-          params: { operation: operationCourante, verbe: msg.verbe, cible: msg.cible, ok: true },
-        });
+        // ON REEMET L'OPERATION ENTIERE, pas un increment. Un ecran qui
+        // accumulerait les deltas aurait sa PROPRE regle de derivation
+        // d'etat, differente de celle du moteur, et les deux divergeraient au
+        // premier evenement perdu. Il ne doit exister qu'une regle.
+        write({ event: "intendance.operation", params: lireOperation(WORKSPACE, operationCourante) });
         child.send({ type: "bus-result", callId: msg.callId, ok: true, id: r?.slug ?? null });
       } catch (e) {
         const detail = String(e?.message ?? e);
@@ -1269,10 +1270,7 @@ function startAgent(slug) {
           ok: false,
           detail,
         });
-        write({
-          event: "intendance.ecriture",
-          params: { operation: operationCourante, verbe: msg.verbe, cible: msg.cible, ok: false, detail },
-        });
+        write({ event: "intendance.operation", params: lireOperation(WORKSPACE, operationCourante) });
         child.send({ type: "bus-result", callId: msg.callId, ok: false, error: detail });
       }
     } else if (msg.type === "bus-out") {
