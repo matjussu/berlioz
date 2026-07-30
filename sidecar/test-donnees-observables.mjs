@@ -48,6 +48,7 @@ import { emptyState, applyMessage, publicView } from "./src/observability/state.
 import { sensOutil, sensCommande, SENS } from "./src/observability/sens-outil.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./src/observability/activite.mjs";
 import * as quota from "./src/observability/quota.mjs";
+import { plusContraignantes } from "../src/lib/fenetres-quota.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -116,6 +117,44 @@ function observer() {
   quota.appliquerAmorce({ rate_limits_available: false, rate_limits: null }, { agent: "a" });
   const quotaApresContradiction = quota.vuePublique().etat;
 
+  // -- quota, LES QUATRE FENETRES DU SDK
+  //
+  // Le cas ou ca compte, et il est construit pour que les mauvaises reponses
+  // soient discernables de la bonne. La fenetre contraignante arrive EN
+  // DERNIER, elle n'est donc pas celle qu'un code qui prend "la premiere"
+  // sortirait ; et la generique `seven_day`, qui etait l'une des deux
+  // retenues d'avance jusqu'ici, est a 1 % - c'est le chiffre exact qui
+  // s'affichait le 26/07 pendant que le compte etait a 98 %.
+  const ev = (rateLimitType, utilization) =>
+    quota.appliquerEvenement(
+      { status: "allowed", rateLimitType, utilization, resetsAt: 1800000000 },
+      { agent: "a", session_id: "s" },
+    );
+  quota.reinitialiser();
+  ev("five_hour", 43);
+  ev("seven_day", 1);
+  ev("seven_day_sonnet", 12);
+  ev("seven_day_opus", 98);
+  const vue4 = quota.vuePublique();
+  const quatreFenetres = vue4.fenetres.length;
+  const retenue7j = vue4.retenues.find((r) => r.horizon === "sept-jours")?.type ?? null;
+  const retenue5h = vue4.retenues.find((r) => r.horizon === "cinq-heures")?.type ?? null;
+  const utilisation7j = vue4.retenues.find((r) => r.horizon === "sept-jours")?.utilisation ?? null;
+
+  // -- et le meme jeu avec un AUTRE gagnant.
+  //
+  // Sans ce second cas, "retenue = seven_day_opus" serait aussi la reponse
+  // d'un code qui prendrait simplement le premier type de la liste declaree.
+  // Ici Sonnet est le plus contraignant alors qu'Opus le precede dans cette
+  // liste : seul un calcul sur l'utilisation peut sortir Sonnet.
+  quota.reinitialiser();
+  ev("five_hour", 43);
+  ev("seven_day", 1);
+  ev("seven_day_opus", 40);
+  ev("seven_day_sonnet", 99);
+  const retenue7jAutre =
+    quota.vuePublique().retenues.find((r) => r.horizon === "sept-jours")?.type ?? null;
+
   // -- plan absent : l'agent travaille sans jamais appeler TodoWrite
   const stSansPlan = emptyState("a");
   applyMessage(stSansPlan, OUTIL("Read", { file_path: "/x" }));
@@ -143,6 +182,11 @@ function observer() {
   return {
     quotaVide,
     quotaApresContradiction,
+    quatreFenetres,
+    retenue7j,
+    retenue5h,
+    utilisation7j,
+    retenue7jAutre,
     planAbsent,
     totalAvant,
     totalApres,
@@ -225,9 +269,31 @@ console.log("\n--- A. Ce que le moteur expose, sans levier ---");
 const honnete = observerAvec(null);
 
 check(honnete.quotaVide === "non-mesure", "A1: sans aucun evenement, le quota est NON MESURE (pas 0 %)");
+// Cette assertion verifiait auparavant que le moteur n'exposait QUE deux
+// fenetres, `five_hour` et `seven_day`, au nom d'un arbitrage du 25/07 : deux
+// jauges a l'ecran plutot que quatre. L'arbitrage sur l'affichage tient
+// toujours ; le filtrage a la SOURCE qu'il justifiait est retire, et cette
+// assertion garde desormais la propriete inverse. Motif du renversement :
+// filtrer a la source ne reduisait pas l'ecran a deux jauges, il jetait deux
+// mesures. Le 26/07, l'ecran affichait 1 % de consommation hebdomadaire
+// pendant que le compte etait a 98 %, parce que `seven_day_opus` n'arrivait
+// jamais jusqu'a lui. Le choix de ce qu'on montre se calcule maintenant en
+// aval (src/lib/fenetres-quota.mjs).
 check(
-  quota.FENETRES_PRINCIPALES.join(",") === "five_hour,seven_day",
-  "A1: deux fenetres exposees (arbitrage du 25/07), pas les quatre",
+  honnete.quatreFenetres === 4,
+  `A1: les QUATRE fenetres du SDK sont conservees (${honnete.quatreFenetres}), le choix d'affichage se fait en aval`,
+);
+check(
+  honnete.retenue7j === "seven_day_opus" && honnete.utilisation7j === 98,
+  `A1b: parmi quatre fenetres, l'horizon semaine retient LA PLUS CONTRAIGNANTE (${honnete.retenue7j} a ${honnete.utilisation7j} %), et non la generique a 1 % qui s'affichait le 26/07`,
+);
+check(
+  honnete.retenue7jAutre === "seven_day_sonnet",
+  `A1c: le gagnant CHANGE avec les chiffres (${honnete.retenue7jAutre} l'emporte quand il est le plus contraignant, alors que seven_day_opus le precede dans l'ordre declare) - la selection est calculee, pas listee`,
+);
+check(
+  honnete.retenue5h === "five_hour",
+  "A1d: les deux horizons restent distincts - une semaine a 98 % ne fait pas disparaitre le rythme a 5 h",
 );
 
 // Un amorcage ne peut pas contredire une mesure d'evenement : le contrat
@@ -355,6 +421,44 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
   check(
     bridages.length === 0,
     `A12: AUCUNE comparaison de grandeur sur le quota dans tout le moteur (afficher, ne pas decider)${bridages.length ? " - " + bridages.join(", ") : ""}`,
+  );
+}
+
+// A12b - LE TROU QUE LE LOT QUOTA DU 31/07 AURAIT OUVERT.
+//
+// Le balayage ci-dessus ne regarde que `sidecar/src`. La selection de la
+// fenetre la plus contraignante vit dans `src/lib/fenetres-quota.mjs`, parce
+// qu'elle est partagee avec l'interface - elle serait donc passee A COTE du
+// garde-fou, et c'est precisement le seul fichier du depot qui compare des
+// utilisations. Une garantie dont le perimetre s'arrete juste avant le code
+// nouveau ne garantit plus rien.
+//
+// Ce fichier est donc EXEMPTE DU MOTIF mais pas de la garantie. Le motif
+// textuel ne sait pas distinguer un comparateur de tri d'un bridage ; on
+// remplace donc l'examen du texte par un examen du COMPORTEMENT, qui est ce
+// qu'on voulait garantir depuis le debut : la valeur informe, elle ne decide
+// pas. On lui donne des quotas satures et on exige que rien ne disparaisse et
+// que rien ne se ferme.
+{
+  const extreme = plusContraignantes([
+    { type: "five_hour", utilisation: 100 },
+    { type: "seven_day", utilisation: 100 },
+    { type: "seven_day_opus", utilisation: 100 },
+  ]);
+  const vide = plusContraignantes([
+    { type: "five_hour", utilisation: 0 },
+    { type: "seven_day", utilisation: 0 },
+    { type: "seven_day_opus", utilisation: 0 },
+  ]);
+  check(
+    extreme.length === 2 && vide.length === 2,
+    `A12b: a 100 % comme a 0 %, la selection rend les MEMES deux horizons (${extreme.length} et ${vide.length}) - aucun horizon ne disparait quand ca sature`,
+  );
+  const champs = new Set(extreme.flatMap((r) => Object.keys(r)));
+  const gates = [...champs].filter((c) => /bloqu|brid|interdit|autoris|refus|permis/i.test(c));
+  check(
+    gates.length === 0,
+    `A12b: la selection n'expose AUCUN champ de decision (${gates.join(", ") || "aucun"}) - elle nomme une fenetre, elle n'autorise rien`,
   );
 }
 
