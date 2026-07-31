@@ -33,8 +33,30 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
-**Rien.** Le lot 4 est terminé le 31/07 à 09h35, `main` à `d8d1877`. Les quatre capacités
-livrées sans geste sont fermées. Le prochain chantier se décide avec Matteo.
+**Rien.** `main` à `56aea84`. Le chantier mobile est **clôturé par Matteo le 31/07 à 15h20**,
+sous une réserve nommée (voir 3.1). **Le prochain chantier est 2.3**, brancher le planning sur
+les vrais ordres - deuxième de l'ordre de priorité qu'il a validé le 31/07 au matin.
+
+### Ce que la journée du 31/07 a livré, dans l'ordre
+
+Neuf ordres dispatchés, neuf livrés, tous vérifiés par Jarvis avant push.
+
+| lot | commit | ce qu'il ferme |
+|---|---|---|
+| Dossier unique et remote | `464bf66` | dépôt renommé `berlioz`, backlog dans les diffs, historique sur GitHub privé |
+| Résidus du renommage | `ef4b9e3` | lib Rust, fixtures mortes, sources Tailwind, un rouge déclaré |
+| Refonte mobile lot A | `793b609` | un refus n'est plus un vide, et le câblage de production a un vecteur |
+| Refonte mobile lot B | `1f67dc5` | trois états, un planning, des gestes qui savent échouer |
+| Sentinelle | `14de947` | elle survit au lancement qu'elle ne peut pas faire |
+| Relance automatique | `794bf32` | Berlioz se relève seul, et son compteur de borne était mal remis à zéro |
+| Droit d'agir, surface | `e193d7c` | approbations et confort depuis le téléphone |
+| Droit d'agir, octroi | `e5c5aac` | un code de sentinelle accorde l'action, sans bureau |
+| Canal Telegram et noms | `59ee75c` | l'état d'un canal se mesure, et se relance depuis le téléphone |
+
+**Ce que la recette de Matteo a trouvé et qu'aucun vecteur n'avait vu** : un bouton de relance
+qui ouvrait un 401 depuis toujours, une sentinelle qui mourait du geste censé sauver, un droit
+d'agir inatteignable depuis l'appareil censé s'en servir, et un écran incapable de dire si un
+agent travaillait - la question même qu'il posait.
 
 ### Ce que le lot 4 a fermé, pour mémoire
 
@@ -197,9 +219,29 @@ La question à trancher avant de coder n'est pas une route de plus : **est-ce qu
 cette installation est un poste de travail qui a perdu son écran, ou un serveur
 qui n'en a jamais eu ?** Les deux ne se réparent pas pareil.
 
-**3.1 La refonte de l'interface téléphone** - OUVERT, annoncé par Matteo le 31/07, pas encore
-spécifié. C'est un chantier à part entière et probablement gros. Le 3.0 en est le premier
-morceau naturel.
+**3.1 La refonte de l'interface téléphone** - **FAIT et CLÔTURÉ par Matteo le 31/07 à 15h20,
+sous une réserve.** Spec : `Berlioz-Spec-Refonte-Mobile-2026-07-31` (vault). Périmètre donné
+par lui : allumer et éteindre des agents avec leur statut, relancer Berlioz, voir les projets,
+voir le planning. La communication et les commandes `/clear` restent sur Telegram, par son
+arbitrage - ce n'est pas un manque, c'est un partage assumé entre deux surfaces.
+
+Livré et vérifié par lui en usage réel, depuis l'extérieur en 5G : les quatre besoins, le
+statut à trois valeurs, les approbations, le réglage du modèle et de l'effort, la gestion d'un
+canal Telegram. Inventaire de référence : `docs/PERIMETRE-MOBILE.md`.
+
+**LA RÉSERVE, et elle n'est pas levée** : l'octroi du droit d'agir par code de sentinelle
+(`e5c5aac`) est livré, testé et poussé, mais **la sentinelle tourne du code d'avant** - elle a
+démarré à 13h28, le correctif date de 14h55. Tant qu'elle n'a pas redémarré, le droit d'agir
+de Matteo tient à l'octroi manuel que Jarvis lui a accordé à 13h30
+(`accorderAgir`, `permanent: true`). **La propriété « je peux m'accorder mes droits sans
+Jarvis » est donc livrée et non vérifiée.**
+
+Le test d'extinction (3.7) lève les deux d'un coup : il redémarre la sentinelle, donc active
+l'octroi, et prouve le chemin froid.
+
+**Reporté explicitement par Matteo le 31/07 à 14h05** : le front, qu'il trouve « un peu brutal
+et pas très très bien pensé ». « On verra plus tard, ce n'est pas du tout le plus important. »
+Ne pas le reprendre sans lui - c'est sa main sur le design.
 
 **Conséquence immédiate et déjà appliquée** : la règle du 22/07 qui tient la vue mobile à
 l'écart des droits d'un agent est **en sursis, pas acquise**. Un durcissement qui la
@@ -226,6 +268,58 @@ purge livrée.
 
 **3.6 Calibration de la fenêtre du pont** - OUVERT. Cinq échantillons pour un maximum, à
 rejouer sur machine chargée et réseau dégradé.
+
+**3.7 Le réveil depuis Windows** - **FAIT le 31/07 à 14h15, avec un maillon non prouvé.**
+C'était le point que Matteo a nommé comme le plus important de sa liste mobile.
+
+Ce qui est posé : tâche planifiée Windows `Berlioz-Reveil-WSL`, toutes les 5 minutes, dans sa
+session, invisible (`C:\Users\MatteoLEPIETRE\berlioz-reveil.vbs`, `Run` avec 0).
+`LastTaskResult` 0.
+
+**Le piège mesuré, et la première version était fausse** : ni `wsl.exe -d Ubuntu -e /bin/true`
+ni `wsl.exe -d Ubuntu bash -lc true` ne créent de session logind - zéro nouvelle session au
+journal après chacun. Or c'est logind qui lit le `linger` et démarre `user@1000.service`, qui
+porte la sentinelle. Preuve dans le journal du 30/07 : systemd (PID 1) à 17h48, logind et
+`user@1000` seulement à **18h21**, à l'ouverture du premier terminal. Une commande qui ne crée
+pas de session aurait donc rallumé la machine en laissant la sentinelle morte.
+**Commande retenue** : `wsl.exe -d Ubuntu -u root -e systemctl start user@1000.service`, qui
+ne dépend ni de logind ni du linger.
+
+**Ce qui n'est PAS prouvé** : le chemin froid complet, Ubuntu réellement tombé puis tout qui
+revient. Le prouver demande d'éteindre WSL, ce qui tue la session qui sert à le prouver.
+Protocole proposé à Matteo et **reporté par lui le 31/07 à 16h09** : une tâche Windows à usage
+unique éteint WSL à l'heure qu'il choisit, la tâche récurrente rattrape, il regarde son
+téléphone. Motif du report : ça fermerait aussi la session de Claudette, et ils travaillaient.
+
+**Contexte du poste, mesuré** : session Windows **non administrateur**, PC géré par l'annuaire
+du CFA (`startumcfa.onmicrosoft.com`), pas de blocage MSI par GPO. **Tailscale n'est pas
+installé sur Windows et ne peut pas l'être sans élévation** - donc pas de bouton depuis le
+téléphone vers Windows, l'option est fermée et non reportée.
+
+**3.8 La sentinelle emporte ce qu'elle surveille** - **OUVERT, arbitrage en attente de
+Matteo.** Mesure du 31/07 : `detached: true` et `unref()` ne font pas sortir un enfant du
+cgroup de l'unité systemd, et `KillMode` vaut `control-group`. Le groupe contient la
+sentinelle, Berlioz, **et les agents en cours avec leurs sessions Claude** - 57 tâches
+relevées. Redémarrer l'unité n'interrompt donc pas un service, elle interrompt **du travail**.
+
+**Ce défaut s'est payé le jour même, sur un correctif de la sentinelle elle-même** (voir la
+réserve en 3.1). La phrase à retenir : **on ne peut plus corriger la sentinelle sans
+interrompre ce qu'elle surveille.** Et depuis la relance automatique, ça se répare tout seul
+en cinq secondes, **donc ça cesse de se voir** - un défaut qui s'auto-répare est un défaut
+qu'on n'instruit jamais.
+
+Piste proposée par Jarvis, **non tranchée** : que Berlioz soit sa propre unité, commandée par
+la sentinelle au lieu d'être portée par elle. **Contrainte dure identifiée par Claudette avant
+toute spec** : cette unité doit porter `Restart=no`, sinon systemd devient un second
+superviseur et son `always` défait silencieusement le `MAX_RELANCES` qu'on vient de prouver -
+la borne existerait dans le code et plus dans le monde, et le vecteur resterait vert. Trois
+points à instruire avec : passer de `process.kill(pid, 0)` à `systemctl is-active` remplace une
+mesure par une déclaration ; la distinction arrêt-volontaire / plantage aurait deux sources de
+vérité ; la sentinelle piloterait un autre démon au lieu de lancer un argv figé.
+
+**Propriété qui manque quelle que soit la forme, et qui n'a aucun témoin aujourd'hui** :
+« redémarrer le sauveur ne coûte pas le sauvé ». Elle est testable - démarrer, redémarrer
+l'unité, exiger que le surveillé et un tour d'agent en cours aient survécu.
 
 **Le superviseur externe est FAIT** et ne doit plus être redemandé : `sentinelle/sentinel.mjs`
 existe, avec sa suite de vecteurs. Il n'importe rien de Berlioz par choix - une dépendance
@@ -387,6 +481,39 @@ fait rougir aucune des cinq suites testées. La mesure est vraie, la conclusion 
 était fausse, et Matteo a tranché : il veut plus de contrôle depuis le mobile, pas moins. Une
 garde posée ici construirait contre la direction annoncée. Inscrit pour empêcher qu'une
 lecture fraîche de la mesure ne fasse reposer la garde.
+
+**QUESTION REPOSÉE À MATTEO le 31/07 à 15h30, en attente de sa réponse.** Il a demandé ce
+qu'étaient « les droits d'outils tranchés le 22 juillet », signe que la décision ne lui était
+pas présente. Formulation qui lui a été rendue, et qui est celle du code : `allowed_tools` **ne
+dit pas ce qu'un agent a le droit de faire, il dit ce qui passe sans réveiller un humain** -
+retirer un outil ne l'interdit pas, ça le fait passer en demande d'approbation. C'est le
+curseur entre un agent qui agit seul et un agent qui sollicite.
+
+**Distinction à ne pas perdre, relevée par Claudette le 31/07 à 16h23, et Jarvis les avait
+fondues.** Ce sont **deux questions**, pas une :
+
+1. **Lire.** Faut-il poser une garde empêchant `allowed_tools` de fuir vers le téléphone en
+   lecture ? C'est l'objet du 7.3 ci-dessus, et la réponse est **non, ne pas durcir**.
+2. **Écrire.** Le téléphone doit-il pouvoir **modifier** `allowed_tools` ? **Cette question
+   n'a jamais été posée ni tranchée.** Le 7.3 ne la contient pas.
+
+Les fondre ferait livrer plus que ce que Matteo a demandé : « je veux plus de contrôle depuis
+le mobile » ne dit pas jusqu'où, et l'écriture des droits est le point le plus haut de
+l'échelle.
+
+**Question exacte posée à Matteo, et c'est la deuxième** : veut-il pouvoir modifier depuis son
+téléphone ce qu'un agent fait sans le solliciter ? À refermer par une réponse, jamais par une
+déduction tirée du 7.3.
+
+**Divergence à corriger quand il aura répondu** : `docs/PERIMETRE-MOBILE.md` présente cette
+séparation comme « arbitrage Matteo du 22/07, **non rouvert** ». Elle est en réalité **en
+sursis** depuis le 31/07 au matin. Un document qui dit « non rouvert » sur une question
+rouverte fait prendre une décision passée pour une décision courante.
+
+Rappel du classement, pour que la question soit lisible : `champs-agent.mjs` classe `name`,
+`description`, `color`, `model` et `effort` en **confort**, atteignables depuis le téléphone,
+et `allowed_tools` seul en **droits**, hors de portée. Le classement est en refus par défaut :
+tout champ ajouté demain et oublié est traité comme un droit.
 
 ---
 
