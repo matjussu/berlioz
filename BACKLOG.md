@@ -462,6 +462,33 @@ Traitement attendu : un levier par propriété. Pour la première, une phrase qu
 banni. Pour la seconde, un timeout forcé et une erreur non franche forcée, avec l'exigence que
 l'écran dise « on ne sait pas » et non « ne répond pas ».
 
+**6.9 Trois désaccords entre trois sources du fournisseur sur `permissionMode`** - OUVERT,
+mesuré le 31/07 sur `@anthropic-ai/claude-agent-sdk` 0.3.215. Ce n'est pas notre code, et
+c'est justement ce qui le rend dangereux : on lit ça comme un contrat.
+
+| source | ce qu'elle dit |
+|---|---|
+| le type `PermissionMode` | `default \| acceptEdits \| bypassPermissions \| plan \| dontAsk \| auto` |
+| le bloc de doc du champ | décrit CINQ modes, **`auto` n'y figure pas** |
+| `claude --help` | `acceptEdits, auto, bypassPermissions, manual, dontAsk, plan` |
+
+Trois écarts, chacun mesuré : **`auto` est dans le type et absent de sa propre documentation** ;
+**`default` est dans le type et n'est pas déclaré par le CLI** - qui l'accepte pourtant, code de
+sortie 0 ; **`manual` est déclaré par le CLI et absent du type**.
+
+Ce que ça coûte, si on ne le sait pas : on choisit un mode en lisant la doc du champ (donc sans
+jamais voir `auto`), ou on suppose que `default` est le nom officiel du comportement par défaut
+alors que le CLI l'appelle probablement `manual`. Les deux mènent à raisonner sur un contrat
+qui n'existe pas.
+
+**Rien à corriger de notre côté** - c'est un constat sur une dépendance. Ce qui est à faire :
+que la sonde `sidecar/probe-mode-permission.mjs` soit rejouée à chaque montée de version du SDK,
+parce qu'un comportement non documenté change sans préavis. Elle établit notamment le fait qui
+a décidé du lot du 31/07 : **le hook `PreToolUse` est appelé en `auto`**, donc le centre
+d'approbation ne dépend pas du mode.
+
+---
+
 ---
 
 ## 7. SÉCURITÉ ET PARTAGE
