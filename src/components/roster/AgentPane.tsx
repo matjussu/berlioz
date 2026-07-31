@@ -155,6 +155,7 @@ export function AgentPane({
         <StoppedState agent={agent} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
       ) : (
         <Conversation
+          agentSlug={agent.slug}
           agentName={agent.name}
           messages={messages}
           toolTrace={toolTrace}

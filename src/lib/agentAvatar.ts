@@ -338,6 +338,57 @@ export const FAMILLES = [
   { id: "trame", name: "Trame", fn: famTrame },
 ] as const;
 
+/* ---------- palettes de PROJET ----------
+   Demande de Matteo le 31/07 : l'illustration de projet en couleur.
+   Ma premiere version tirait parmi les sept palettes ci-dessus et rendait une
+   grille rose vif et bleu electrique - il l'a refusee, et c'etait le contraire
+   de la fonction de la page, qui est de retrouver un projet et de respirer.
+   J'avais alors bascule en achromatique ; il veut de la couleur.
+
+   Entre les deux il y a de la place, et c'est ici. Ces rampes sont
+   DESATUREES et sombres : elles portent une teinte reconnaissable a
+   distance, sans crier a cote d'une page ou la couleur est rare.
+
+   AUCUNE NE CONTIENT DE VERMILLON, ni rien qui puisse s'y confondre. Le
+   vermillon (#f24405) marque ce qui appelle un geste ; une vitrine n'en
+   appelle aucun, et une carte qui tirerait un orange vif prendrait l'oeil
+   comme une alerte. C'est la contrainte dure de cette table - le reste est
+   du gout.
+
+   Elles sont SEPAREES de PALETTES et non ajoutees a la fin : les avatars
+   d'agents tirent au hasard dans PALETTES, et y ajouter des entrees
+   changerait TOUS les avatars existants, qui sont l'identite visuelle des
+   agents de Matteo. */
+export const PALETTES_PROJET = [
+  { id: "ardoise", name: "Ardoise", ramp: ["#12161c", "#243447", "#3d5a75", "#7d99b0", "#c2cedb", "#eef2f6"] },
+  { id: "mousse-sourde", name: "Mousse sourde", ramp: ["#101711", "#1f3324", "#375441", "#6b8c72", "#adc4b1", "#e8efe9"] },
+  { id: "terre", name: "Terre", ramp: ["#191310", "#33241c", "#563d2d", "#8a6a52", "#bda58f", "#f0e7dc"] },
+  { id: "prune", name: "Prune", ramp: ["#150f18", "#2b1d33", "#48334f", "#775f7e", "#b09fb5", "#ece5ee"] },
+  { id: "indigo-sourd", name: "Indigo sourd", ramp: ["#0f1220", "#1e2440", "#343e69", "#5f6b9c", "#9aa3c6", "#e6e9f2"] },
+  { id: "olive", name: "Olive", ramp: ["#15150e", "#2a2a17", "#474526", "#77734a", "#aaa580", "#eceadb"] },
+] as const;
+
+/**
+ * Illustration d'un PROJET. Meme grammaire geometrique que les avatars - la
+ * charte le demande - mais son propre jeu de palettes et sa propre graine.
+ *
+ * La graine est prefixee par l'appelant (`projet:<slug>`) : sans ca, un projet
+ * et un agent de meme slug auraient la meme image, et on lirait une parente
+ * qui n'existe pas.
+ */
+export function illustrationProjet(graine: string): string {
+  const r = mulberry32(fnv1a(graine));
+  const fam = FAMILLES[Math.floor(r() * FAMILLES.length)];
+  const pal = PALETTES_PROJET[Math.floor(r() * PALETTES_PROJET.length)];
+  const corps = fam.fn(r, pal.ramp);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" ` +
+    `shape-rendering="crispEdges" role="presentation" aria-hidden="true" ` +
+    `style="display:block;width:100%;height:100%">` +
+    `<rect width="100" height="100" fill="${pal.ramp[0]}"/>${corps}</svg>`
+  );
+}
+
 /* ================= API ================= */
 
 /** Echappement du seul fragment de texte qui entre dans le SVG. La graine est
