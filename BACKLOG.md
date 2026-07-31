@@ -137,6 +137,19 @@ page a montré deux choses qu'aucun vecteur ne pouvait voir.
   3. Si le téléphone avait PERDU son jeton (localStorage vidé), la page aurait affiché
      l'écran d'appairage, pas une liste vide.
 
+  **Piste concurrente, relevée le 31/07 à 13h24 - donnée, pas conclusion.** Après
+  le ré-appairage de Matteo, `services/mobile/appareils.json` porte DEUX
+  appareils non révoqués : `2026-07-21T19:01:35Z` avec l'agent
+  `iPhone; CPU iPhone OS 26_0_1`, et `2026-07-31T11:22:42Z` avec
+  `iPhone; CPU iPhone OS 18_7`. Deux chaînes différentes pour un même
+  téléphone. L'enregistrement du 21/07 était donc bien là - ce qui reste vrai -
+  mais **le contexte de navigation ouvert ce matin-là n'était peut-être pas
+  celui qui portait le jeton**, ce qui produirait le refus de lecture par le
+  chemin décrit ci-dessus. Non tranché : l'écart d'agent peut venir d'un
+  navigateur différent comme d'autre chose. Ça déplace la question de « quel
+  workspace servait ce serveur » vers « quel contexte portait le jeton », et
+  c'est vérifiable au prochain écran vide.
+
   Ces trois-là excluent « pas appairé », « appairage expiré » et « jeton perdu ».
   L'explication qui reste cohérente avec l'observation est que **le serveur joint par Matteo
   ne servait pas `~/AgentDesk`** - un `ROSTER_WORKSPACE` hérité de l'environnement de

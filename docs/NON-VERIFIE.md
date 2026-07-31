@@ -2250,6 +2250,49 @@ sentinelle".
 
 ---
 
+## Relance automatique : la borne ne couvre pas un battement lent
+
+**Livre le 31/07** (arbitrage Matteo, 13h20) : `observer_seulement: false`, Berlioz
+se releve seul. Prouve en tuant, pas en lisant
+(`sentinelle/test-relance-automatique.mjs`) : la sentinelle leve Berlioz sans
+qu'on lui demande rien, le releve sous un nouveau pid apres un SIGKILL, et
+finit par renoncer apres `MAX_RELANCES` en le DISANT.
+
+**Le defaut repare au passage** : le champ s'appelait `relances_consecutives`
+et rien ne le remettait a zero, sauf un arret volontaire. Un Berlioz tombant une
+fois par semaine epuisait donc son budget en trois semaines et la sentinelle
+renoncait sans qu'aucune crise n'ait eu lieu. Inerte tant que le drapeau valait
+`true` (`surveiller` n'atteignait jamais le compteur), il devenait load-bearing
+le jour de la bascule. Une observation de vivacite rompt desormais la chaine -
+le sens litteral du mot, pas un seuil invente.
+
+**LA BORNE QUI RESTE, et elle est structurelle** : un Berlioz qui survit a plus
+d'un tour de surveillance (5 s) entre deux chutes remet le compteur a zero a
+chaque fois, donc **n'epuise jamais son budget**. Un battement lent - tomber
+toutes les 30 secondes, indefiniment - n'est PAS attrape par
+`MAX_RELANCES`. La sentinelle relancerait sans fin, ce qui est exactement ce que
+la borne existe pour eviter.
+
+**Ce qui a ete ecarte, et pourquoi** : compter les relances sur une fenetre
+glissante, ou exiger une duree de vie minimale avant de remettre a zero. Les
+deux marchent, et les deux demandent un SEUIL - "vivant pendant N secondes
+compte comme retabli". Aucune mesure ne fonde N aujourd'hui : on ne sait pas a
+quelle cadence Berlioz tombe quand il tombe, puisqu'il ne tombait pas encore
+sous relance automatique. Inventer N maintenant, c'est poser un chiffre que
+personne ne pourra defendre dans trois mois.
+
+**Pour trancher** : laisser tourner la relance automatique, et RELEVER les
+chutes reelles (`etat.json`, champ `historique`, evenements `plantage`). Une
+fois qu'on aura une cadence mesuree, le seuil se derivera d'elle. D'ici la, la
+borne couvre le cas pour lequel elle a ete ecrite - un plantage repete
+immediat - et pas le battement lent.
+
+**En attendant** : ne pas ecrire ni dire que la sentinelle "ne peut pas
+s'acharner". Formulation a employer : "elle abandonne apres N chutes
+rapprochees ; un battement plus lent que son tour de boucle n'est pas borne".
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

@@ -397,19 +397,60 @@ export function surveiller({
   observerSeulement = lireConfig().observer_seulement === true,
 } = {}) {
   const e = lireEtat();
-  if (vivant(e.pid)) return { action: "rien", raison: "roster tourne" };
+  if (vivant(e.pid)) {
+    /**
+     * LE COMPTEUR S'APPELAIT "CONSECUTIVES" ET NE L'ETAIT PAS.
+     *
+     * Rien ne le remettait a zero, sauf un arret volontaire. Un Berlioz qui
+     * tombait une fois par semaine epuisait donc son budget en trois semaines,
+     * et la sentinelle renoncait a le relancer alors qu'il n'y avait jamais eu
+     * de crise. Le defaut etait INERTE tant que `observer_seulement` valait
+     * true - `surveiller` n'atteignait jamais le compteur. Il devient
+     * load-bearing le jour ou l'on active la relance, c'est-a-dire
+     * aujourd'hui.
+     *
+     * Une observation de vivacite ROMPT la chaine, et c'est le sens litteral
+     * du mot : pas un seuil invente pour l'occasion, juste le fait constate
+     * qu'il tourne.
+     *
+     * BORNE CONNUE, ecrite plutot que masquee : un processus qui survit a plus
+     * d'un tour de surveillance entre deux chutes remet le compteur a zero a
+     * chaque fois, donc n'epuise jamais le budget. Un battement plus lent que
+     * le tour de boucle n'est pas attrape par cette borne-ci. Voir
+     * docs/NON-VERIFIE.md.
+     */
+    if ((e.relances ?? 0) !== 0) ecrireEtat({ ...e, relances: 0 });
+    return { action: "rien", raison: "roster tourne", relances_remises_a_zero: (e.relances ?? 0) !== 0 };
+  }
 
-  // MODE OBSERVATION. Installer la sentinelle ne doit pas, a soi seul,
-  // changer le comportement du poste : dans ce mode elle REPOND (c'est tout
-  // ce dont la vue mobile a besoin pour distinguer "poste eteint" de
-  // "Roster arrete") mais ne lance jamais rien d'elle-meme. La relance
-  // reste offerte, en un geste humain explicite depuis sa page.
-  //
-  // Mesure du 22/07 qui motive ce mode : installee en relance automatique,
-  // elle a tente trois fois de lancer `pnpm tauri dev` depuis une session
-  // systemd sans affichage, a echoue trois fois, puis a - correctement -
-  // abandonne. Une application de bureau ne se relance pas toute seule
-  // depuis un service d'arriere-plan.
+  /**
+   * MODE OBSERVATION. Dans ce mode elle REPOND - c'est tout ce dont la vue
+   * mobile a besoin pour distinguer "poste eteint" de "Berlioz arrete" - mais
+   * ne lance jamais rien d'elle-meme. La relance reste offerte, en un geste
+   * humain explicite depuis sa page.
+   *
+   * POURQUOI CE DRAPEAU EXISTE, ET POURQUOI IL EST DESORMAIS A false CHEZ
+   * MATTEO. L'histoire compte ici, parce que sans elle on croirait qu'on a
+   * corrige une erreur, alors qu'on a suivi un fait qui a bouge.
+   *
+   * Mesure du 22/07 : installee en relance automatique, la sentinelle a tente
+   * trois fois de lancer `pnpm tauri dev` depuis une session systemd sans
+   * affichage, a echoue trois fois, puis a - correctement - abandonne. La
+   * conclusion tiree a l'epoque : "une application de bureau ne se relance pas
+   * toute seule depuis un service d'arriere-plan". Le constat etait juste.
+   *
+   * Ce qu'il avait de trop general, on ne l'a vu que le 31/07 : ce n'etait pas
+   * la RELANCE qui etait impossible, c'etait CETTE COMMANDE-LA. Mesure du
+   * 31/07 : le gestionnaire systemd utilisateur ne porte ni DISPLAY ni
+   * WAYLAND_DISPLAY - `tauri dev` n'a aucun ecran ou s'ouvrir, quel que soit
+   * celui qui le lance. La config lance desormais le SIDECAR, qui n'a besoin
+   * d'aucun affichage, et l'obstacle disparait avec la commande.
+   *
+   * Le drapeau reste, et il garde son sens : une installation peut vouloir une
+   * sentinelle qui observe sans agir. Ce qui a change n'est pas le mecanisme,
+   * c'est que sa raison d'etre par defaut ne s'applique plus a ce qu'on lance.
+   * Arbitrage Matteo du 31/07 a 13h20.
+   */
   if (observerSeulement) {
     return { action: "rien", raison: "mode observation : aucune relance automatique" };
   }
