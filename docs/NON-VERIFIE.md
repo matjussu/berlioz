@@ -2351,9 +2351,24 @@ processus surveille - ET un tour d'agent en cours - aient survecu. La propriete
 est "redemarrer le sauveur ne coute pas le sauve", et elle n'a aujourd'hui aucun
 temoin.
 
+**CE QUE CE DEFAUT A COUTE, MESURE LE JOUR MEME.** 31/07, 15h09 : le correctif
+d'octroi par code de sentinelle est livre, pousse, et **il n'est pas actif**. La
+sentinelle tourne depuis 13h28, le code date de 14h55. L'activer demanderait de
+redemarrer l'unite - donc d'emporter Berlioz et les deux agents en cours. Il a
+ete laisse inactif, et personne n'etait bloque parce que le droit avait ete
+accorde a la main a midi.
+
+C'est la premiere fois que ce defaut se paye, et il se paye sur la livraison
+d'un correctif qui concerne la sentinelle elle-meme : **on ne peut plus corriger
+la sentinelle sans interrompre ce qu'elle surveille.** Note ici plutot que
+traite comme une gene passagere - c'est l'argument le plus concret pour
+l'arbitrage en attente (Berlioz en unite propre), et il est date.
+
 **En attendant** : ne pas redemarrer `roster-sentinelle.service` pendant qu'un
 agent travaille. Ce n'est pas un redemarrage de service, c'est une interruption
-de travail.
+de travail. Corollaire nouveau : un correctif de la sentinelle attend une
+fenetre ou rien ne travaille, et il faut le dire au moment de le livrer plutot
+que de le croire actif.
 
 ---
 
