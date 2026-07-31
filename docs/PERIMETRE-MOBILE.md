@@ -93,7 +93,28 @@ Trois niveaux d'acces, et ils ne se recouvrent pas :
 modele : `champs-agent.mjs` classe les champs en « confort » et « droits », et
 le mobile n'atteint que le premier. Un `allowed_tools` elargi depuis un
 telephone perdu changerait ce qu'un agent a le droit de faire sur la machine,
-sans que personne soit devant. **Arbitrage Matteo du 22/07, non rouvert.**
+sans que personne soit devant.
+
+**ETAT DE LA DECISION, ET IL N'EST PAS TRANCHE** - cette ligne a d'abord ete
+ecrite « arbitrage Matteo du 22/07, non rouvert », et c'etait faux le jour meme
+ou je l'ecrivais.
+
+- Ce qui est VRAI : l'arbitrage du 22/07 existe, et le code s'y conforme
+  aujourd'hui - aucune route mobile n'ecrit un champ classe « droits ».
+- Ce qui etait FAUX : « non rouvert ». Le 31/07, Matteo a dit vouloir beaucoup
+  plus de controle depuis son telephone, et le backlog l'inscrit en 7.3 sous
+  **NE PAS DURCIR**.
+
+**Deux questions distinctes, et les confondre serait ma propre imprecision.** Le
+point 7.3 porte sur le fait de ne pas poser de GARDE contre la fuite de
+`allowed_tools` en LECTURE - il constate qu'une telle fuite ne fait rougir aucune
+suite, et refuse qu'on construise contre la direction annoncee. Il ne dit pas
+que le telephone doit pouvoir ECRIRE les droits. La question ouverte est donc :
+jusqu'ou va « plus de controle », et l'ecriture des droits en fait-elle partie.
+
+**En attendant une reponse** : le comportement decrit ci-dessus est l'etat
+courant, pas une decision definitive. Ne pas s'en servir pour refuser une
+demande - la question est posee a Matteo depuis le 31/07.
 
 **S'accorder le droit d'agir SANS second facteur.** Un appareil appaire ne peut
 pas se donner l'action tout seul : il lui faut un code emis par la sentinelle
