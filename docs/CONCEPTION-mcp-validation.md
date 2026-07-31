@@ -270,6 +270,15 @@ toujours, parce que c'est la garantie que mon ecran DECRIT.
   conception ; je le dis comme tel plutot que de le presenter comme mesure.
 - Le durcissement du moteur sur l'empreinte omise (§1, FINDING) n'est pas
   fait. Le trou reste ouvert et connu.
+- **Le garde de vocabulaire est un garde PAR MOTIF, et il ne couvre pas la
+  paraphrase.** Il interdit une liste de mots ; il n'a aucun moyen d'attraper
+  une phrase qui ment sans les employer - "Roster a regarde ces commandes pour
+  vous" ne contient aucun mot banni et fabrique la meme fausse garantie. C'est
+  la faiblesse structurelle de ce genre de garde, et elle n'est pas mesuree :
+  je ne sais pas combien de formulations trompeuses passent. Ecrit ici le
+  31/07 pendant l'attente d'audit, SANS toucher au garde - Jarvis construit sa
+  falsification sur cet axe, et la renforcer maintenant la lui retirerait.
+  Ce que le garde couvre reellement se saura de sa main, pas de la mienne.
 - L'observation sur `nomsAMonter` et D3 (§1) reste non mesuree.
 
 ---
