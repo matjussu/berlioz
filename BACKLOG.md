@@ -329,6 +329,43 @@ partagée serait un point de défaillance commun entre l'application et son sauv
 
 ## 4. SURFACES PRODUIT
 
+**4.0 LES DÉCISIONS** - OUVERT, **design validé par Matteo le 31/07 à 17h19**, spec écrite :
+`Berlioz-Spec-Decisions-2026-07-31` (vault). **Ce chantier recadre le produit** : Matteo, 16h47,
+« il faut vraiment penser Berlioz autour de ça, et beaucoup moins comme avant sur les demandes
+de commande ».
+
+Deux besoins à ne pas confondre : les **commandes** ne remontent plus jamais à lui, décidées
+automatiquement ; les **décisions** remontent toujours et ne se perdent jamais. Une décision
+demande un arbitrage, pas une autorisation - le mot « approbation » est déjà pris.
+
+Le mal traité, dans ses mots : ces questions sans réponse deviennent une dette inutile « parce
+que toi, en tant que modèle, tu les lis comme des priorités importantes pour le projet, alors
+qu'au fur et à mesure certaines ne le sont plus ou ont changé ».
+
+**Les quatre points qui portent la spec** :
+
+1. **Cycle de vie** : sans réponse après un délai, une décision passe à `à revalider` et
+   **cesse de compter comme priorité**. C'est l'agent qui l'a posée qui dit si elle a encore un
+   objet. Jamais de disparition silencieuse. Motif : une question qui vieillit ne devient pas
+   fausse, **elle devient non établie**. Expiration et insistance écartées avec leur raison.
+2. **L'agent écrit lui-même**, pas Jarvis. Aujourd'hui tout passe par son jugement, donc
+   **Jarvis est le trou** : ce qu'il ne relaie pas est invisible pour Matteo.
+3. **Projet et ordre deviennent facultatifs, jamais des clés de rapprochement.** Un objet qui
+   n'a rien à retrouver ne peut pas être jeté - c'est la réponse directe au défaut 8.3, où
+   `ordersFromBus` jette en silence une réponse dont l'ordre est inconnu, cas exact d'un agent
+   allumé depuis le téléphone.
+4. **Garantie contre les trous** : un compte qui ne peut pas mentir, un vecteur qui crée une
+   décision rattachée à rien et exige qu'elle soit visible, **et le témoin qui casse
+   volontairement l'affichage pour que le compte diverge**. Sans ce dernier, un vert dirait
+   « rien ne se perd » aussi bien que « je ne compte rien ».
+
+**Séquencement** : dépend de 2.3. Les décisions s'affichent sur le planning, qui ne montre
+aujourd'hui que le bac à sable.
+
+**Conséquence sur 8.3** : le défaut écarté par Matteo le 31/07 au matin n'avale pas seulement
+une ligne de planning, **il avalerait une demande de directive**. Écarté sur une information
+incomplète ; à reprendre avec ce fait neuf.
+
 **4.1 Le dispatch d'un chantier vers un ordre** - REPORTÉ par Matteo le 31/07, gardé au
 backlog. Glisser un chantier sur un agent doit ouvrir la rédaction de l'ordre ; le chantier
 reste, l'ordre naît. C'est le chantier qui fait le plus basculer le produit, parce qu'il fait
