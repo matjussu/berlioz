@@ -351,9 +351,11 @@ qu'au fur et à mesure certaines ne le sont plus ou ont changé ».
 2. **L'agent écrit lui-même**, pas Jarvis. Aujourd'hui tout passe par son jugement, donc
    **Jarvis est le trou** : ce qu'il ne relaie pas est invisible pour Matteo.
 3. **Projet et ordre deviennent facultatifs, jamais des clés de rapprochement.** Un objet qui
-   n'a rien à retrouver ne peut pas être jeté - c'est la réponse directe au défaut 8.3, où
-   `ordersFromBus` jette en silence une réponse dont l'ordre est inconnu, cas exact d'un agent
-   allumé depuis le téléphone.
+   n'a rien à retrouver ne peut pas être jeté - c'est la réponse directe au défaut
+   `ordersFromBus` (écarté en section 8 ci-dessous, détail dans
+   `docs/conception/BACKLOG-Berlioz.md` section 8.3), où une réponse dont l'ordre est inconnu
+   est jetée en silence à `aggregate.mjs:116`. Cas exact d'un agent allumé depuis le téléphone,
+   puisqu'il n'a pas d'ordre.
 4. **Garantie contre les trous** : un compte qui ne peut pas mentir, un vecteur qui crée une
    décision rattachée à rien et exige qu'elle soit visible, **et le témoin qui casse
    volontairement l'affichage pour que le compte diverge**. Sans ce dernier, un vert dirait
@@ -362,9 +364,11 @@ qu'au fur et à mesure certaines ne le sont plus ou ont changé ».
 **Séquencement** : dépend de 2.3. Les décisions s'affichent sur le planning, qui ne montre
 aujourd'hui que le bac à sable.
 
-**Conséquence sur 8.3** : le défaut écarté par Matteo le 31/07 au matin n'avale pas seulement
-une ligne de planning, **il avalerait une demande de directive**. Écarté sur une information
-incomplète ; à reprendre avec ce fait neuf.
+**Conséquence sur le défaut `ordersFromBus`**, écarté par Matteo le 31/07 au matin parmi les
+trois postes de dette d'outillage (section 8) : il n'avale pas seulement une ligne de planning,
+**il avalerait une demande de directive**. Écarté sur une information incomplète - la
+conséquence qui comptait n'était pas connue à ce moment-là. À reprendre avec ce fait neuf, et à
+lui présenter comme tel plutôt que comme un retour sur sa décision.
 
 **4.1 Le dispatch d'un chantier vers un ordre** - REPORTÉ par Matteo le 31/07, gardé au
 backlog. Glisser un chantier sur un agent doit ouvrir la rédaction de l'ordre ; le chantier
