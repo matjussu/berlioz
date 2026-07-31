@@ -172,6 +172,11 @@ export function creerServeurMobile(deps) {
     // ou un refus s'affichait comme une absence. Un vide doit venir d'une
     // mesure, pas d'un cablage manquant.
     listerOrdres = null,
+    // Le vocabulaire du confort. Absent = 501 : un selecteur alimente par une
+    // liste vide serait un choix qui n'en est pas un.
+    listerConfort = null,
+    // Les approbations en attente, TOUTES, classees ou non.
+    listerApprobations = null,
     sentinelleUrl = null,
     // LE LIEN DE SECOURS, secret compris. Fourni par l'appelant, JAMAIS lu ici :
     // ce serveur ne sait pas ou vit la sentinelle sur le disque, et il ne doit
@@ -343,9 +348,48 @@ export function creerServeurMobile(deps) {
       return json(res, 200, { url });
     },
 
+    /**
+     * CE QU'UN ECRAN A LE DROIT DE PROPOSER en reglant le confort.
+     *
+     * La liste des modeles est MESUREE (meme fonction que le bureau), les
+     * efforts viennent de la source unique. Si la mesure echoue, on rend son
+     * echec tel quel - `mesure: false` - au lieu d'un tableau vide : l'ecran
+     * doit pouvoir dire "je ne sais pas quels modeles existent", ce qui n'est
+     * pas la meme chose que "il n'y en a aucun".
+     */
+    confort: async ({ res }) => {
+      if (!listerConfort)
+        return json(res, 501, { erreur: "vocabulaire de confort non branche sur ce serveur" });
+      try {
+        return json(res, 200, await listerConfort());
+      } catch (e) {
+        return json(res, 500, { erreur: String(e?.message || e) });
+      }
+    },
+
+    /**
+     * CE QUI ATTEND UN HUMAIN, toutes surfaces confondues.
+     *
+     * Cette route existait depuis longtemps et PERSONNE NE L'APPELAIT - une
+     * capacite sans geste, dans le meme fichier que celles qu'on vient de
+     * brancher. Elle est desormais la source de l'ecran d'accueil du
+     * telephone.
+     *
+     * Et elle gagne les APPROBATIONS, qui manquaient. Une approbation herite
+     * du projet de son agent via son ordre : un agent sans ordre produit une
+     * demande non classee, qu'aucun digest de projet ne montrait. C'est
+     * precisement le cas du telephone - on allume un agent a distance, il n'a
+     * pas d'ordre, et tout ce qu'il demanderait restait invisible. Les
+     * blockers restent groupes par projet, les approbations non.
+     */
     attente: ({ res }) =>
       json(res, 200, {
         blockers: listerProjets().flatMap((p) => digest(p.slug).blockers ?? []),
+        approbations: listerApprobations ? listerApprobations() : [],
+        // Distinguer "pas branche" de "rien en attente" : sans ce drapeau,
+        // un serveur sans source d'approbations et un bus vide se
+        // ressemblent, et c'est le defaut du 31/07 au matin.
+        approbations_mesurees: Boolean(listerApprobations),
       }),
 
     // `peut_agir` est calcule ICI, a partir de l'appareil que le transport a

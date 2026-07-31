@@ -254,6 +254,39 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
   border-left: 2px solid var(--vermillon); padding-left: 10px;
 }
 
+/* ---------- decision sur une approbation ---------- */
+.decision { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.decision__retour:not(:empty) { font-size: 11.5px; color: var(--vermillon-texte); }
+.bouton--petit { margin-top: 0; min-height: 38px; padding: 8px 12px; font-size: 11.5px; }
+
+/* ---------- reglage du confort ---------- */
+.ligne-agent { grid-template-areas:
+  "point nom bouton"
+  "point etat bouton"
+  "note note note"
+  "reglage reglage reglage"; }
+/* Les deux actions d'une ligne s'empilent dans la meme colonne : sur un
+   telephone, cote a cote elles tomberaient sous la largeur du pouce. */
+.ligne-agent__actions {
+  grid-area: bouton; display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+}
+.ligne-agent__actions .bouton { margin-top: 0; }
+.reglage {
+  grid-area: reglage; margin-top: 10px; padding: 12px;
+  background: var(--feuille); border: 1px solid var(--filet);
+  display: flex; flex-direction: column; gap: 10px;
+  font-size: 12.5px; color: var(--attenue);
+}
+.reglage[hidden] { display: none; }
+.reglage__champ { display: flex; flex-direction: column; gap: 5px; color: var(--encre); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.reglage__select {
+  font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0;
+  min-height: 44px; padding: 8px 10px; border-radius: 0;
+  border: 1px solid var(--filet); background: var(--papier); color: var(--encre);
+}
+.reglage__note { line-height: 1.55; }
+.reglage__retour:not(:empty) { font-size: 11.5px; color: var(--vermillon-texte); }
+
 /* ---------- secours ----------
    Le lien porte un jeton : il doit se lire et se copier, pas se survoler.
    D'ou la coupure de mot forcee et la taille confortable - un secret tronque
@@ -404,3 +437,7 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
 .liste-projets__item:last-child { border-bottom: 0; }
 .liste-projets__item:active { background: var(--puce); }
 .liste-projets__nom { font-size: 15px; font-weight: 700; color: var(--encre); }
+
+/* La valeur COURANTE se lit, elle n'est pas preselectionnee dans le
+   selecteur : preselectionner ferait reecrire a chaque "Appliquer". */
+.reglage__courant { text-transform: none; letter-spacing: 0; color: var(--attenue); font-size: 10.5px; }

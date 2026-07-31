@@ -37,7 +37,7 @@ import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
-import { buildDigest, unclassified, tousLesOrdres } from "./projects/aggregate.mjs";
+import { buildDigest, unclassified, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
@@ -61,7 +61,7 @@ import {
 } from "./observability/quota.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import { EFFORTS } from "./efforts.mjs";
-import { CHAMPS_AGENT, classeDuChamp, trierChamps } from "./champs-agent.mjs";
+import { CHAMPS_AGENT, classeDuChamp, trierChamps, champsDeConfort } from "./champs-agent.mjs";
 import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from "./capabilities.mjs";
 import { reconcilier } from "./reconciliation.mjs";
 import { capturerBaselineTolerant } from "./baseline.mjs";
@@ -697,6 +697,26 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Le planning du telephone lit la MEME source que l'onglet Planning du
     // bureau. Pas de seconde notion d'ordre, pas de second calcul.
     listerOrdres: () => tousLesOrdres(WORKSPACE),
+    // Les approbations en attente, y compris celles d'agents SANS ordre - le
+    // cas courant quand Matteo allume un agent depuis son telephone.
+    listerApprobations: () => toutesLesApprobations(WORKSPACE),
+    /**
+     * LE VOCABULAIRE DU CONFORT : ce qu'un ecran a le droit de PROPOSER.
+     *
+     * Sans lui, un selecteur de modele sur le telephone serait alimente par
+     * une table ecrite en dur - c'est-a-dire par une supposition sur ce que le
+     * SDK accepte. Les modeles viennent de la MESURE (la meme que le bureau,
+     * `listeModelesPourEcran`), les efforts de la source unique `EFFORTS`.
+     * Aucun litteral n'est redeclare cote page.
+     *
+     * Si la mesure echoue, `mesure: false` remonte tel quel : l'ecran saura
+     * qu'il ne SAIT pas, au lieu d'afficher un choix invente.
+     */
+    listerConfort: async () => ({
+      ...(await listeModelesPourEcran()),
+      efforts: EFFORTS,
+      champs: champsDeConfort(),
+    }),
     digest: (slug) => buildDigest(WORKSPACE, slug, { withGit: true }),
     etatAgents: () =>
       fs.existsSync(path.join(WORKSPACE, "agents"))
@@ -1868,6 +1888,54 @@ function startConnector(name) {
 
 // ---------- boucle stdio ----------
 
+/**
+ * LA LISTE DES MODELES POUR UN ECRAN - une seule fois, pour les deux ecrans.
+ *
+ * Le bureau la lisait par `models.list`. Le telephone en a besoin depuis le
+ * 31/07 (reglage du confort a distance). La recopier aurait cree une seconde
+ * source pour la meme question : deux dedoublonnages, deux facons de traiter
+ * une mesure vide, et la certitude qu'ils divergent un jour. Les deux
+ * appelants passent donc par ici.
+ */
+async function listeModelesPourEcran() {
+    // sabotage selecteur-liste-morte : la mesure meurt. La garantie qui doit
+    // rougir : "le selecteur est alimente par la mesure" (L1 du test) ; et
+    // celle qui doit TENIR : l'ecran le dit au lieu de retomber sur la table.
+    if (sabotaged("selecteur-liste-morte"))
+      return { mesure: false, erreur: "mesure des modeles indisponible (sabotage)", modeles: [] };
+    try {
+      const { mesure_a, lignes } = await mesurerModeles();
+      // Une mesure "reussie" portant sur ZERO modele n'est pas une mesure :
+      // c'est la forme degeneree qui passe pour verte. On la traite en echec.
+      if (!lignes?.length)
+        return { mesure: false, erreur: "mesure vide : aucun modele rendu par le SDK", modeles: [] };
+      // Dedoublonnage par modele RESOLU : la mesure liste des ALIAS, et
+      // "default" resout vers le meme modele qu'un alias concret (mesure du
+      // 22/07 : default et opus[1m] -> claude-opus-4-8[1m]). Un selecteur a
+      // deux lignes pour un meme modele serait un faux choix ; et "default"
+      // n'est pas un modele - l'ecran a deja l'etat "aucun choix = defaut
+      // du SDK". On prefere donc l'alias concret dans chaque groupe.
+      const parResolu = new Map();
+      for (const l of lignes ?? []) {
+        const cle = l.resolvedModel ?? l.value;
+        const existant = parResolu.get(cle);
+        if (!existant || existant.value === "default") parResolu.set(cle, l);
+      }
+      return {
+        mesure: true,
+        mesure_a,
+        modeles: [...parResolu.values()].map((l) => ({
+          id: normaliserId(l.resolvedModel ?? l.value),
+          alias: l.value ?? null,
+          display_name: l.displayName ?? null,
+          description: l.description ?? null,
+        })),
+      };
+    } catch (e) {
+      return { mesure: false, erreur: String(e?.message || e), modeles: [] };
+    }
+  }
+
 const METHODS = {
   "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
@@ -1981,44 +2049,8 @@ const METHODS = {
   // c'est comme ca que Fable 5 a manque a l'appel (spec du 22/07). En cas
   // d'echec, mesure:false - l'ecran dira qu'il ne sait pas, il ne retombera
   // JAMAIS en silence sur une liste locale.
-  "models.list": async () => {
-    // sabotage selecteur-liste-morte : la mesure meurt. La garantie qui doit
-    // rougir : "le selecteur est alimente par la mesure" (L1 du test) ; et
-    // celle qui doit TENIR : l'ecran le dit au lieu de retomber sur la table.
-    if (sabotaged("selecteur-liste-morte"))
-      return { mesure: false, erreur: "mesure des modeles indisponible (sabotage)", modeles: [] };
-    try {
-      const { mesure_a, lignes } = await mesurerModeles();
-      // Une mesure "reussie" portant sur ZERO modele n'est pas une mesure :
-      // c'est la forme degeneree qui passe pour verte. On la traite en echec.
-      if (!lignes?.length)
-        return { mesure: false, erreur: "mesure vide : aucun modele rendu par le SDK", modeles: [] };
-      // Dedoublonnage par modele RESOLU : la mesure liste des ALIAS, et
-      // "default" resout vers le meme modele qu'un alias concret (mesure du
-      // 22/07 : default et opus[1m] -> claude-opus-4-8[1m]). Un selecteur a
-      // deux lignes pour un meme modele serait un faux choix ; et "default"
-      // n'est pas un modele - l'ecran a deja l'etat "aucun choix = defaut
-      // du SDK". On prefere donc l'alias concret dans chaque groupe.
-      const parResolu = new Map();
-      for (const l of lignes ?? []) {
-        const cle = l.resolvedModel ?? l.value;
-        const existant = parResolu.get(cle);
-        if (!existant || existant.value === "default") parResolu.set(cle, l);
-      }
-      return {
-        mesure: true,
-        mesure_a,
-        modeles: [...parResolu.values()].map((l) => ({
-          id: normaliserId(l.resolvedModel ?? l.value),
-          alias: l.value ?? null,
-          display_name: l.displayName ?? null,
-          description: l.description ?? null,
-        })),
-      };
-    } catch (e) {
-      return { mesure: false, erreur: String(e?.message || e), modeles: [] };
-    }
-  },
+  "models.list": listeModelesPourEcran,
+
   // ---------- appairage d'un telephone ----------
   // Le mecanisme existait et etait teste, mais n'etait appelable QUE depuis
   // les tests : aucune methode, aucun geste. Un telephone prenait donc 401

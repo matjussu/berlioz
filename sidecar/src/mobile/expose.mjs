@@ -167,6 +167,11 @@ const EXPOSE_DECLARE = [
   // l'onglet Planning du bureau (`tousLesOrdres`). Lecture gardee comme les
   // autres : un ordre porte un titre de travail, ca ne sort pas sans jeton.
   { chemin: "/api/planning", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "planning" },
+  // Le VOCABULAIRE du confort : quels modeles et quels efforts un ecran a le
+  // droit de proposer. Lecture gardee comme le reste - ca ne dit rien du
+  // travail en cours, mais ca decrit la machine, et la regle ici est que rien
+  // ne sort sans appairage sauf ce qui est justifie une entree a la fois.
+  { chemin: "/api/confort", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "confort" },
   { chemin: "/api/asset", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "asset" },
 
   // ---- LES QUATRE GESTES. Frontiere LIRE / AGIR, et non confort / droits :

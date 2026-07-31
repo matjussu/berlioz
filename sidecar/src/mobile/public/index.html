@@ -370,15 +370,41 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
       <section>
         <div class="section__titre">En attente de vous <span class="badge">${blocages.length}</span></div>
         <div class="attente">
-          ${blocages.map((b) => `
-            <div class="attente__ligne">
+          ${blocages.map((b) => {
+            /**
+             * « A DECIDER SUR LE BUREAU » ETAIT UNE IMPASSE, et pas une
+             * information. Une approbation en attente est le seul de ces
+             * blocages qui se REPOND, la route existe depuis le 22/07
+             * (`/api/approbation`), et l'ecran renvoyait vers une surface qui
+             * n'existe pas sur une installation sans ecran.
+             *
+             * Les deux autres genres - ordre bloque, ordre sans accuse - ne se
+             * repondent pas d'un bouton : ils demandent un arbitrage ou une
+             * relance d'agent. On ne leur invente donc PAS de geste. Le
+             * libelle dit ce qu'ils attendent, sans promettre un endroit.
+             */
+            const repondable = b.kind === "approbation-en-attente" && b.approval_id;
+            return `
+            <div class="attente__ligne" data-blocage="${esc(b.kind)}">
               <span class="point" data-agent="${esc(b.agent)}"></span>
               <div class="attente__corps">
                 <div class="attente__texte">${esc(nomAgent(b.agent))} · ${esc(b.title)}</div>
-                <div class="attente__meta${b.kind === "order-sans-ack-24h" ? " attente__meta--urgent" : ""}">${esc(depuis(b.since))} · à décider sur le bureau</div>
+                <div class="attente__meta${b.kind === "order-sans-ack-24h" ? " attente__meta--urgent" : ""}">${esc(depuis(b.since))}${
+                  b.risk ? ` · risque ${esc(b.risk)}` : ""
+                }</div>
+                ${repondable && peutAgir ? `
+                <div class="decision">
+                  <button type="button" class="bouton bouton--petit" data-decision="approve"
+                          data-approbation="${esc(b.approval_id)}">Approuver</button>
+                  <button type="button" class="bouton bouton--petit bouton--discret" data-decision="deny"
+                          data-approbation="${esc(b.approval_id)}">Refuser</button>
+                  <span class="decision__retour"></span>
+                </div>` : ""}
+                ${repondable && !peutAgir ? `<div class="attente__meta">Cet appareil peut lire, pas décider.</div>` : ""}
               </div>
-              <span class="chevron">›</span>
-            </div>`).join("")}
+              ${repondable ? "" : `<span class="chevron">›</span>`}
+            </div>`;
+          }).join("")}
         </div>
       </section>` : ""}
 
@@ -444,6 +470,60 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
     projetOuvert = null;
     rafraichir();
   });
+
+  brancherDecisions();
+}
+
+/**
+ * REPONDRE A UNE APPROBATION.
+ *
+ * Le geste est ARME EN DEUX TEMPS comme l'extinction d'un agent au travail,
+ * et pour la meme raison : une decision ne se defait pas. `deny` en
+ * particulier ferme une demande qu'un agent attend - il faut un second
+ * appui, et la ligne dit ce qui va etre decide.
+ *
+ * L'ecran n'affirme RIEN avant la reponse du serveur. L'autorite est le hub
+ * (P5/P7 : seul un approbateur declare decide), et il peut refuser - la
+ * fenetre d'action a pu expirer entre le rendu et le clic. On rend son
+ * verdict, pas notre intention.
+ */
+function brancherDecisions() {
+  for (const b of racine.querySelectorAll("[data-approbation]")) {
+  b.addEventListener("click", async () => {
+    const zone = b.closest(".decision");
+    const retour = zone?.querySelector(".decision__retour");
+    const mot = b.dataset.decision === "approve" ? "Approuver" : "Refuser";
+    if (b.dataset.arme !== "1") {
+      b.dataset.arme = "1";
+      b.textContent = `Confirmer : ${mot.toLowerCase()}`;
+      b.classList.add("bouton--confirmer");
+      clearTimeout(b._minuterie);
+      b._minuterie = setTimeout(() => {
+        if (!b.isConnected) return;
+        b.dataset.arme = "0";
+        b.textContent = mot;
+        b.classList.remove("bouton--confirmer");
+      }, 8000);
+      return;
+    }
+    clearTimeout(b._minuterie);
+    for (const autre of zone?.querySelectorAll("button") ?? []) autre.disabled = true;
+    if (retour) retour.textContent = "envoi...";
+    const r = await agir("/api/approbation", {
+      approval_id: b.dataset.approbation,
+      decision: b.dataset.decision,
+    });
+    if (r?.erreur) {
+      // Un refus du hub se VOIT. Sans ça, l'ecran laisserait croire que la
+      // demande est tranchee alors qu'elle attend toujours.
+      if (retour) retour.textContent = r.erreur;
+      for (const autre of zone?.querySelectorAll("button") ?? []) autre.disabled = false;
+      b.dataset.arme = "0";
+      b.textContent = mot;
+      b.classList.remove("bouton--confirmer");
+    } else rafraichir();
+  });
+}
 }
 
 /**
@@ -455,7 +535,18 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
  * raccourci "ouvrir direct si unique" recreerait le cas unique dans le
  * comportement.
  */
-function ecranListeProjets(projets) {
+/**
+ * L'ACCUEIL PORTE CE QUI ATTEND UN HUMAIN, et pas seulement la liste des
+ * projets.
+ *
+ * Pourquoi ici et pas dans l'ecran d'un projet : une approbation herite du
+ * projet de son agent VIA SON ORDRE. Un agent sans ordre produit une demande
+ * non classee, qu'aucun ecran de projet ne montrait - et c'est le cas courant
+ * du telephone, ou l'on allume un agent a distance qui n'a pas d'ordre. La
+ * ranger sous un projet, c'est la perdre.
+ */
+function ecranListeProjets(projets, attente = null) {
+  const enAttente = (attente?.approbations ?? []).filter((a) => a.approval_id);
   racine.innerHTML = `
     <header class="entete">
       <div class="entete__titre">
@@ -465,6 +556,30 @@ function ecranListeProjets(projets) {
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
     <main>
+      ${enAttente.length ? `
+      <section>
+        <div class="section__titre">En attente de vous <span class="badge">${enAttente.length}</span></div>
+        <div class="attente">
+          ${enAttente.map((a) => `
+            <div class="attente__ligne">
+              <span class="point" data-agent="${esc(a.agent)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(a.agent)} · ${esc(a.title ?? a.tool ?? a.approval_id)}</div>
+                <div class="attente__meta">${esc(depuis(a.created_at))}${a.risk ? ` · risque ${esc(a.risk)}` : ""}${
+                  a.target ? ` · ${esc(a.target)}` : ""
+                }</div>
+                ${peutAgir ? `
+                <div class="decision">
+                  <button type="button" class="bouton bouton--petit" data-decision="approve"
+                          data-approbation="${esc(a.approval_id)}">Approuver</button>
+                  <button type="button" class="bouton bouton--petit bouton--discret" data-decision="deny"
+                          data-approbation="${esc(a.approval_id)}">Refuser</button>
+                  <span class="decision__retour"></span>
+                </div>` : `<div class="attente__meta">Cet appareil peut lire, pas décider.</div>`}
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
       <section>
         ${projets.length === 0 ? `<p class="etat-plein__texte">Aucun projet configuré sur cette machine. Les agents restent accessibles ci-dessous.</p>` : ""}
         <div class="liste-projets">
@@ -498,6 +613,9 @@ function ecranListeProjets(projets) {
     vuePlanning = true;
     rafraichir();
   });
+  // Les decisions vivent aussi sur l'accueil : c'est la que remontent les
+  // demandes d'agents SANS ordre, que nul ecran de projet ne montre.
+  brancherDecisions();
 }
 
 /**
@@ -642,6 +760,64 @@ function etatAgent(status) {
   return { libelle: `état inconnu (${status ?? "?"})`, ton: "inconnu", enMarche: false, auTravail: false, transitoire: false, geste: null, libelleGeste: null };
 }
 
+/**
+ * Le selecteur d'effort. Les valeurs viennent du serveur, jamais d'ici.
+ *
+ * LA VALEUR COURANTE EST AFFICHEE, PAS PRESELECTIONNEE. Un premier jet la
+ * marquait `selected` : le selecteur valait alors la valeur actuelle, et
+ * chaque "Appliquer" la REECRIVAIT - une ecriture que l'utilisateur n'avait pas
+ * demandee, dans le journal de l'agent, indistinguable d'une intention. Le
+ * selecteur dit ce vers quoi on CHANGE ; ce qui est en place se lit a cote.
+ */
+function selecteurEffort(efforts, courant) {
+  if (!efforts.length) return "";
+  return `<label class="reglage__champ">Effort${
+    courant ? ` <span class="reglage__courant">actuellement ${esc(courant)}</span>` : ""
+  }
+    <select class="reglage__select" name="effort">
+      <option value="" selected>— inchangé —</option>
+      ${efforts.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join("")}
+    </select>
+  </label>`;
+}
+
+/**
+ * Applique le confort, et RENDS CE QUE LE SERVEUR REPOND.
+ *
+ * La route refuse motive : si un champ a ete ecarte, elle repond 400 avec la
+ * liste des refuses. On l'affiche - sans ça on ne distingue pas "refuse" de
+ * "ignore", et l'utilisateur croirait avoir regle quelque chose de mort.
+ *
+ * On n'envoie QUE ce qui a ete choisi : un champ laisse a "inchange" n'est pas
+ * transmis. Envoyer la valeur courante ferait une ecriture a chaque appui, et
+ * une ecriture sans intention est indistinguable d'une intention.
+ */
+function brancherAppliquer(zone, slug) {
+  const bouton = zone.querySelector("[data-appliquer]");
+  const retour = zone.querySelector(".reglage__retour");
+  bouton?.addEventListener("click", async () => {
+    const corps = { agent: slug };
+    for (const sel of zone.querySelectorAll(".reglage__select")) {
+      if (sel.value) corps[sel.name] = sel.value;
+    }
+    if (Object.keys(corps).length === 1) {
+      if (retour) retour.textContent = "rien à changer";
+      return;
+    }
+    bouton.disabled = true;
+    if (retour) retour.textContent = "envoi...";
+    const r = await agir("/api/agent/confort", corps);
+    if (r?.erreur || r?.refuses?.length) {
+      if (retour)
+        retour.textContent = r.erreur ?? `refusé : ${r.refuses.join(", ")}`;
+      bouton.disabled = false;
+      return;
+    }
+    if (retour) retour.textContent = "appliqué";
+    rafraichir();
+  });
+}
+
 function ecranAgents(agents) {
   racine.innerHTML = `
     <header class="entete">
@@ -671,11 +847,16 @@ function ecranAgents(agents) {
               <span class="ligne-agent__nom">${esc(a.name ?? a.slug)}</span>
               <span class="ligne-agent__etat" data-etat="${esc(e.ton)}">${esc(e.libelle)}</span>
               ${a.model ? `<span class="ligne-agent__modele">${esc(a.model)}</span>` : ""}
-              ${peutAgir && e.geste ? `
+              ${peutAgir ? `
+              <div class="ligne-agent__actions">
+                ${e.geste ? `
                 <button type="button" class="bouton" data-geste="${e.geste}"
                         data-slug="${esc(a.slug)}"
-                        data-travail="${e.auTravail ? "1" : "0"}">${e.libelleGeste}</button>
-              ` : ""}
+                        data-travail="${e.auTravail ? "1" : "0"}">${e.libelleGeste}</button>` : ""}
+                <button type="button" class="bouton bouton--discret bouton--petit"
+                        data-regler="${esc(a.slug)}">Régler</button>
+              </div>
+              <div class="reglage" data-reglage="${esc(a.slug)}" hidden></div>` : ""}
             </div>`;
           }).join("")}
         </div>
@@ -741,6 +922,70 @@ function ecranAgents(agents) {
       cible.innerHTML = `<div class="secours__note">${esc(err?.message ?? "lien indisponible")}</div>`;
     }
   });
+
+  /**
+   * REGLER LE CONFORT D'UN AGENT - modele et effort, depuis le telephone.
+   *
+   * LE VOCABULAIRE VIENT DU SERVEUR, jamais d'une table ecrite ici. Les
+   * modeles sont MESURES (la meme fonction que le bureau), les efforts
+   * viennent de la source unique. Une liste ecrite en dur dans cette page
+   * serait une supposition sur ce que le SDK accepte, et elle vieillirait en
+   * silence.
+   *
+   * SI LA MESURE A ECHOUE, ON LE DIT ET ON N'OFFRE PAS DE CHOIX. Un selecteur
+   * alimente par une liste vide est un choix qui n'en est pas un, et proposer
+   * un modele qu'on n'a pas mesure serait affirmer qu'il existe.
+   *
+   * La demande est PARESSEUSE : le vocabulaire n'est demande qu'au premier
+   * "Regler". Le charger a chaque rendu ferait une mesure toutes les 15
+   * secondes pour un geste rare.
+   */
+  for (const b of racine.querySelectorAll("[data-regler]")) {
+    b.addEventListener("click", async () => {
+      const slug = b.dataset.regler;
+      const zone = racine.querySelector(`[data-reglage="${CSS.escape(slug)}"]`);
+      if (!zone) return;
+      if (!zone.hidden) {
+        zone.hidden = true;
+        return;
+      }
+      zone.hidden = false;
+      zone.textContent = "lecture des réglages disponibles...";
+      let voc;
+      try {
+        voc = await api("/api/confort");
+      } catch (err) {
+        zone.innerHTML = `<div class="reglage__note">${esc(err?.message ?? "vocabulaire indisponible")}</div>`;
+        return;
+      }
+      const agent = agents.find((x) => x.slug === slug) ?? {};
+      if (!voc?.mesure) {
+        // On NOMME l'echec de mesure au lieu de rendre une liste vide.
+        zone.innerHTML = `<div class="reglage__note">Les modèles disponibles n'ont pas pu être mesurés${
+          voc?.erreur ? ` : ${esc(voc.erreur)}` : ""
+        }. Aucun choix n'est proposé plutôt qu'un choix inventé. L'effort reste réglable.</div>
+        ${selecteurEffort(voc?.efforts ?? [], agent.effort)}
+        <button type="button" class="bouton bouton--petit" data-appliquer="${esc(slug)}">Appliquer</button>
+        <span class="reglage__retour"></span>`;
+      } else {
+        zone.innerHTML = `
+          <label class="reglage__champ">Modèle${
+            agent.model ? ` <span class="reglage__courant">actuellement ${esc(agent.model)}</span>` : ""
+          }
+            <select class="reglage__select" name="model">
+              <option value="" selected>— inchangé —</option>
+              ${voc.modeles
+                .map((m) => `<option value="${esc(m.id)}">${esc(m.display_name ?? m.id)}</option>`)
+                .join("")}
+            </select>
+          </label>
+          ${selecteurEffort(voc.efforts ?? [], agent.effort)}
+          <button type="button" class="bouton bouton--petit" data-appliquer="${esc(slug)}">Appliquer</button>
+          <span class="reglage__retour"></span>`;
+      }
+      brancherAppliquer(zone, slug);
+    });
+  }
 
   // Les gestes sont branches dans la foulee du rendu : un bouton sans
   // gestionnaire serait une consigne deguisee en action.
@@ -859,6 +1104,20 @@ async function demanderSentinelle() {
   }
 }
 
+/**
+ * CE QUI ATTEND UN HUMAIN. Lecture TOLERANTE : si elle echoue, l'accueil rend
+ * quand meme la liste des projets - une panne sur cette section ne doit pas
+ * emporter l'ecran entier. Mais on ne fabrique pas un vide : `null` veut dire
+ * "on n'a pas pu lire", et la section disparait au lieu d'afficher zero.
+ */
+async function lireAttente() {
+  try {
+    return await api("/api/attente");
+  } catch {
+    return null;
+  }
+}
+
 async function rafraichir() {
   // Garde armee AVANT le premier await : seul le rendu de la DERNIERE
   // generation a le droit d'ecrire l'ecran.
@@ -969,7 +1228,7 @@ async function rafraichir() {
     // NAVIGABLE : elle porte toujours le bouton Agents (le chemin d'action) et
     // un etat vide honnete. Constate en recette 5G (23/07).
     projetOuvert = null;
-    ecranListeProjets(Array.isArray(projets) ? projets : []);
+    ecranListeProjets(Array.isArray(projets) ? projets : [], await lireAttente());
     return;
   }
   // Le projet OUVERT est retrouve dans la liste FRAICHE : un projet disparu
@@ -978,7 +1237,7 @@ async function rafraichir() {
   const projet = projets.find((p) => p.slug === projetOuvert) ?? null;
   if (!projet) {
     projetOuvert = null;
-    ecranListeProjets(projets);
+    ecranListeProjets(projets, await lireAttente());
     return;
   }
   let d;

@@ -384,6 +384,31 @@ export function tousLesOrdres(workspaceDir) {
   );
 }
 
+/**
+ * TOUTES les approbations en attente, classees ou non.
+ *
+ * LE TROU QU'ELLE FERME, mesure le 31/07. Une approbation herite du projet de
+ * son agent VIA SON ORDRE ; un agent sans ordre produit donc une approbation
+ * `__non-classe__`. Or la seule surface qui listait les approbations etait le
+ * digest d'un projet, qui filtre sur son slug. Une demande venant d'un agent
+ * sans ordre n'apparaissait donc SUR AUCUN ECRAN - et c'est le cas courant du
+ * telephone : Matteo allume un agent a distance, cet agent n'a pas d'ordre, et
+ * tout ce qu'il demanderait resterait invisible.
+ *
+ * Meme motif que `tousLesOrdres` : la donnee existait, personne ne pouvait la
+ * demander en entier.
+ */
+export function toutesLesApprobations(workspaceDir) {
+  const orders = ordersFromBus(
+    readAllEnvelopes(workspaceDir),
+    listProjects(workspaceDir),
+    cloturesDepuisDisque(workspaceDir),
+  );
+  const byAgent = new Map();
+  for (const o of orders) if (!byAgent.has(o.to)) byAgent.set(o.to, o.project);
+  return approvalsOf(workspaceDir, { byAgent }).pending;
+}
+
 /** Ce qui n'appartient a aucun projet, VISIBLE et jamais absorbe. */
 export function unclassified(workspaceDir) {
   const projects = listProjects(workspaceDir);
