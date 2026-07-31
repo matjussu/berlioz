@@ -38,6 +38,33 @@
 ' le gestionnaire utilisateur est demarre par le linger, pose par
 ' sentinelle/install/installer.sh.
 '
+' CE CORRECTIF REPOSE SUR UNE HYPOTHESE NON TRANCHEE. Lire ceci avant de le
+' citer. Ce qui est prouve : l'init WSL (PID 188) rompt sa liaison 9p a
+' 19:06:21.785 ("Operation canceled @p9io.cpp:258"), logind annonce l'arret 7 ms
+' plus tard, et la distribution n'etait PAS vide - la sentinelle y tournait
+' encore. Ce qui n'est PAS prouve : que ce soit l'absence de client attache qui
+' declenche l'arret. Une correlation a 7 ms est forte, elle ne nomme pas
+' l'appelant. La capture D-Bus qui devait le trancher n'a jamais tourne sur un
+' vrai arret.
+' Autrement dit, ce correctif traite une cause vraisemblable, pas une cause
+' etablie. S'il ne suffit pas, ce n'est pas une surprise : c'est ce paragraphe.
+'
+' ET IL N'A PAS ETE PROUVE DE BOUT EN BOUT. Le test qui l'aurait prouve - eteindre
+' Ubuntu, ne rien ouvrir, verifier que Berlioz repond en continu pendant dix
+' minutes - etait pret, avec son temoin sur la configuration non corrigee. Matteo
+' l'a ecarte le 31/07 a 23h09 et a demande a poser A sans le jouer, le concierge
+' Windows couvrant l'echec. Ce qui a ete mesure apres application : un client WSL
+' persistant existe et survit. Ce qui reste non mesure : le cycle complet, arret
+' puis retour durable.
+' Protocole conserve : docs/PROTOCOLE-test-extinction.md dans le depot berlioz.
+'
+' PIEGE DE MESURE, a retenir avant de juger de la sante de Berlioz. "uptime -s"
+' et "journalctl --list-boots" ne voient PAS l'arret d'une distribution : ils
+' mesurent le noyau, donc la VM, qui survit. Le 31/07 a 19h25 ils ne montraient
+' qu'un seul demarrage depuis 19:06:03, alors que la distribution s'etait arretee
+' a 19:06:22 et relancee a 19:06:50. Pour voir les instances, lire les
+' "Journal started" et "Shutting down." du journal.
+'
 ' CE QUE CE FICHIER LAISSE OUVERT. La tache tourne en LogonType=Interactive : si
 ' Windows demarre sans que Matteo ouvre sa session, rien ne tourne. Ce trou
 ' existait deja avant ce correctif et n'est pas traite ici.
