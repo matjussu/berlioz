@@ -2293,6 +2293,70 @@ rapprochees ; un battement plus lent que son tour de boucle n'est pas borne".
 
 ---
 
+## Redemarrer la sentinelle tue Berlioz ET LE TRAVAIL EN COURS
+
+**Mesure du 31/07 a 13h28, faite en la redemarrant pour de vrai.** `detached:
+true` et `unref()` ne font pas sortir un enfant du CGROUP d'une unite systemd.
+`systemctl --user restart` tue le groupe entier.
+
+**Et le perimetre est plus large qu'un premier releve ne le disait.** J'avais
+d'abord ecrit "elle tue Berlioz". Releve complet de l'unite, meme instant, 57
+taches comptees par systemd, dont :
+
+```
+CGroup: .../app.slice/roster-sentinelle.service
+  309537 sentinelle/sentinel.mjs
+  309548 sidecar/src/dev-bridge.mjs
+  309556 sidecar/src/supervisor.mjs
+  310048 sidecar/src/agent-child.mjs
+  310062 claude ... --model claude-sonnet-5   --resume=ef075f44...
+  310547 sidecar/src/agent-child.mjs
+  310555 claude ... --model claude-haiku-4-5  --resume=d4bbbfd5...
+```
+
+Ce ne sont pas seulement la sentinelle et Berlioz : **les agents en cours et
+leurs sessions Claude sont dans le meme groupe**. Redemarrer l'unite tue donc
+les TOURS D'AGENT EN COURS - du travail, pas seulement un service. Matteo avait
+allume Dev et Main depuis son telephone quelques minutes plus tot.
+
+**CE QUI REND CE DEFAUT DANGEREUX N'EST PAS SA GRAVITE, C'EST QU'IL SE REPARE
+TOUT SEUL.** Avant le 31/07, il laissait Berlioz mort jusqu'a un geste manuel :
+visible. Depuis l'activation de la relance automatique, il est rattrape en cinq
+secondes (`{"action":"relance","tentative":1,"sur":3}` au journal). Le service
+revient, le travail en cours, non - et plus personne ne voit le probleme. Un
+defaut qui s'auto-repare cesse d'etre instruit.
+
+**Non corrige, et pas par negligence** : les deux formes evidentes ont chacune
+leur revers.
+- `KillMode=process` sur l'unite : Berlioz survivrait a l'arret VOLONTAIRE de
+  son surveillant, c'est-a-dire un orphelin que plus personne ne surveille.
+- Statu quo : on garde ce qui est decrit ici.
+
+**Piste privilegiee, non tranchee (Jarvis, 31/07)** : que Berlioz soit sa PROPRE
+unite, que la sentinelle demarre et arrete - le surveillant COMMANDE le surveille
+au lieu de le PORTER. Ca reglerait le cgroup, l'orphelin, et le fait que
+redemarrer le sauveur coute le sauve.
+
+**Le defaut a verifier avant d'adopter cette piste**, et il n'est pas dans le
+cgroup : si la nouvelle unite porte un `Restart=`, **systemd devient un SECOND
+superviseur**. Les deux relancent alors, et le `Restart=always` de systemd
+defait silencieusement le `MAX_RELANCES` de la sentinelle - la borne prouvee le
+31/07 existerait dans le code et plus dans le monde. Une unite Berlioz doit donc
+porter `Restart=no` : l'autorite de relance reste a UN seul surveillant, et
+c'est celui qui sait renoncer.
+
+**Pour trancher** : quelle que soit la forme retenue, elle se prouve par un
+vecteur qui demarre, redemarre l'unite de la sentinelle, et exige que le
+processus surveille - ET un tour d'agent en cours - aient survecu. La propriete
+est "redemarrer le sauveur ne coute pas le sauve", et elle n'a aujourd'hui aucun
+temoin.
+
+**En attendant** : ne pas redemarrer `roster-sentinelle.service` pendant qu'un
+agent travaille. Ce n'est pas un redemarrage de service, c'est une interruption
+de travail.
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
