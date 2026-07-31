@@ -46,7 +46,7 @@ function lireConfig() {
   const f = path.join(DIR, "config.json");
   const defaut = {
     argv: ["pnpm", "tauri", "dev"],
-    cwd: path.join(HOME, "projets", "roster-poc"),
+    cwd: path.join(HOME, "projets", "berlioz"),
     port: 8791,
   };
   if (!fs.existsSync(f)) return defaut;

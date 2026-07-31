@@ -1,0 +1,412 @@
+# Berlioz - backlog unique
+
+> Établi le 2026-07-31 sur demande de Matteo : « je voudrais tout regrouper dans un même
+> backlog pour mieux diriger le projet ». Il remplace la tenue éclatée sur des notes datées,
+> qui est exactement ce qui fait qu'on perd des chantiers - le motif était déjà documenté le
+> 24/07, où une liste annoncée comme complète ne l'était pas parce que le backlog vivait à
+> deux endroits.
+
+**Ce document est la source. Les notes datées restent en place comme archives et ne bougent
+plus.** Elles sont citées ligne par ligne pour qu'on puisse remonter au raisonnement d'origine.
+
+État du produit au moment de l'établissement : `main` à `e35d2df`, 25 surfaces atteignables,
+mode clair par défaut, 68 méthodes moteur dont 14 sans appel dans l'interface.
+
+---
+
+## Comment lire ce document
+
+Chaque ligne porte trois choses : ce que c'est, d'où ça vient, et son statut.
+
+Les statuts employés, et ils veulent dire ce qu'ils disent :
+
+- **OUVERT** - jamais commencé.
+- **EN COURS** - une branche existe.
+- **FAIT** - livré et mergé, vérifié à cette date.
+- **ÉCARTÉ** - décision explicite de ne pas le faire, avec sa date.
+- **NON REVÉRIFIÉ** - c'était le statut à sa date d'origine, et je ne l'ai pas remesuré le
+  31/07. À traiter comme une hypothèse, pas comme un état. Il y en a, ils sont marqués, et
+  c'est délibéré : une liste qui affirme des statuts qu'elle n'a pas mesurés vaut moins
+  qu'une liste qui dit lesquels elle ignore.
+
+---
+
+## 1. EN COURS
+
+**Rien.** Le lot 4 est terminé le 31/07 à 09h35, `main` à `d8d1877`. Les quatre capacités
+livrées sans geste sont fermées. Le prochain chantier se décide avec Matteo.
+
+### Ce que le lot 4 a fermé, pour mémoire
+
+- `agent.droits` - `2a53fe4`. Le seul champ classé droit, `allowed_tools`, n'était écrit
+  nulle part. Vocabulaire tenu : la liste dit ce qui passe **sans approbation**, pas ce qui
+  est permis - retirer un outil ne l'interdit pas, ça demande à être réveillé.
+- `agent.mcp.etat` et `agent.mcp.valider` - `ca201ed`. Valider dit qu'on les a vus, pas
+  qu'ils sont sûrs. Ici, contrairement à `allowed_tools`, la promesse de blocage est vraie et
+  l'écran a le droit de l'écrire. Valeurs d'environnement jamais rendues : le masquage est
+  structurel, seules les clés passent dans le JSX.
+- `mobile.tailnet` - `d8d1877`. L'accès distant se mesure au lieu de se deviner : le serveur
+  compose réellement son adresse tailnet et rapporte ce qu'elle a répondu.
+- L'accueil au repos - `004c11f`, et l'extension de la garantie anti-bridage à `src/lib`
+  plus la surveillance de l'absence de verdict - `4e72c0d`.
+
+**Deux trous mesurés pendant les audits, non bloquants, à traiter en suivant** (détail en 6.6,
+6.7 et 6.8).
+
+---
+
+## 2. LA MIGRATION - le chemin critique
+
+C'est le chantier que Matteo a nommé en premier le 30/07 au soir, et il est le plus ancien
+du backlog : faire tourner Jarvis et Claudette **dans** Berlioz au lieu de terminaux séparés.
+Les deux prérequis identifiés le 23/07 sont tombés (mémoire procédurale mergée le 23,
+MCP par agent mergé le 24).
+
+Source de l'ensemble : `Roster-Migration-Setup-2026-07-23`, `Roster-Plan-Priorise-2026-07-24`
+axe 1.
+
+**2.1 Reprendre la mémoire procédurale à l'import** - OUVERT. Aujourd'hui l'import crée un
+dossier mémoire vide : un Jarvis importé repart sans `MEMORY.md`, sans `feedback_*`, sans
+journal. C'est le premier vrai bloqueur.
+
+**2.2 Relier le vault par le connecteur `obsidian-vault`** - OUVERT. Option (b) tranchée le
+23/07 : le vault reste séparé, Berlioz s'y relie. C'est un serveur local, l'isolation ne le
+coupe pas, il suffit de l'injecter comme `roster-bus`. Injecter aussi `qmd` pour Jarvis,
+`context7` pour Claudette. À ce point, un Jarvis-dans-Berlioz lit son vault.
+
+**2.3 Brancher le planning sur les vrais ordres** - OUVERT, et c'est le moins cher de tous.
+Le planning est vide aujourd'hui parce que le bus ne contient que ce qu'on y met à la main.
+Branché sur les ordres réels, il se peuple seul. C'est aussi le premier test de bout en bout
+sur des données réelles. Source : `BACKLOG-Berlioz.md` point 7.
+
+**2.4 Recréer les permissions en règles d'approbation** - OUVERT. L'import ne reprend pas les
+permissions, refus de sécurité assumé.
+
+**2.5 Réintroduire les connecteurs claude.ai par agent** - OUVERT. Google, Gmail, Agenda,
+Notion, Vercel sont coupés par l'isolation, à rebrancher explicitement là où c'est nécessaire.
+
+**2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
+Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
+
+**2.7 Reprendre les skills fournis par plugins** - OUVERT. Superpowers, vercel,
+frontend-design, context7, last30days. Seuls les skills locaux sont copiés aujourd'hui.
+
+**2.8 Reconfigurer Telegram et brancher Discord pour Vera** - OUVERT. Le connecteur Telegram
+est éprouvé, le token et l'appairage sont à refaire. Discord est nécessaire à Vera.
+
+**2.9 Recette en double-run puis bascule** - OUVERT. « Du jour au lendemain » est vrai côté
+bascule, pas côté préparation.
+
+---
+
+## 3. ACCÈS DISTANT ET RÉSILIENCE
+
+Matteo, 22/07 : « très important pour le produit, un des aspects les plus intéressants ».
+Réaffirmé le 31/07 : il veut beaucoup plus de contrôle depuis son téléphone, c'est là qu'il
+travaille le plus, et il annonce une refonte de l'interface téléphone.
+
+Source : `Roster-Spec-Acces-Distant`, `Roster-Spec-Acces-Mobile`.
+
+**3.0 La page mobile est un angle mort, et deux défauts y ont été trouvés par le premier test
+réel** - OUVERT, mesuré le 31/07 à 09h48. Matteo a ouvert
+`http://100.74.235.36:8792/` depuis son iPhone en 5G, hors WiFi. **L'accès distant
+fonctionne** - la boucle locale prédisait bien l'accès réel sur cette configuration. Mais la
+page a montré deux choses qu'aucun vecteur ne pouvait voir.
+
+- **Elle s'appelle encore Roster.** `sidecar/src/mobile/public/index.html` porte 22
+  occurrences du nom, dont le `<title>` et trois `entete__source` affichés à l'écran
+  (« Roster · sur cette machine »). Le renommage du 25/07 n'y est jamais allé.
+- **Elle affiche « Aucun projet configuré sur cette machine » alors qu'il y en a quatre.**
+  `~/AgentDesk/projects/` contient `ridlkod`, `roster`, `roster-poc` et `test1`, chacun avec
+  son `project.json`, ses chantiers, ses décisions et son digest. Cause non instruite : soit
+  la page n'interroge pas la bonne route, soit elle ne sait pas rendre ce qu'on lui répond.
+  **Plus grave que le nom** : elle montre un vide qui n'existe pas.
+
+**Pourquoi rien ne l'avait vu** : cette page est du HTML statique servi par le sidecar, hors
+du React, et aucun vecteur ne la charge. Les vecteurs mobiles existants exercent le panneau
+de réglages côté bureau, pas la page servie au téléphone. Traitement attendu : corriger les
+deux, et poser un vecteur qui charge réellement cette page pour qu'elle cesse d'être un angle
+mort.
+
+**3.1 La refonte de l'interface téléphone** - OUVERT, annoncé par Matteo le 31/07, pas encore
+spécifié. C'est un chantier à part entière et probablement gros. Le 3.0 en est le premier
+morceau naturel.
+
+**Conséquence immédiate et déjà appliquée** : la règle du 22/07 qui tient la vue mobile à
+l'écart des droits d'un agent est **en sursis, pas acquise**. Un durcissement qui la
+verrouillait a été préparé le 31/07 puis annulé par Matteo avant d'être posé. Ne pas le
+ressusciter. Voir aussi la section 7.
+
+**3.2 Le tunnel intégré (V2 de l'accès distant)** - OUVERT. Pour le grand public sans compte
+tiers : relais maison ou Cloudflare Tunnel en marque blanche. Matteo, 22/07 : garder une trace
+explicite, y revenir une fois la plupart des chantiers finis. Le choix reste ouvert et n'est
+pas bloquant.
+
+**3.3 État hors ligne explicite côté mobile** quand le poste est éteint - NON REVÉRIFIÉ.
+Déclaré non fait au 24/07. Un silence ambigu est pire qu'une panne annoncée. Des vecteurs de
+repli existent aujourd'hui (`repli-injoignable`, `mobile-aucun-projet-ui`), donc c'est peut-
+être couvert : à mesurer avant de le dispatcher.
+
+**3.4 Latence du bus** - OUVERT. Le bus conserve mais ne pousse pas. Tant qu'un agent est au
+repos, une décision peut dormir sans que rien ne le signale, il faut aller la chercher. Coût
+constaté le 24/07 : plusieurs réveils manuels par heure, et un incident où des campagnes
+refusées ont tourné parce qu'une décision n'était pas parvenue.
+
+**3.5 Purge du bus** - OUVERT. La base grossit, plus rien n'est supprimé, aucune politique de
+purge livrée.
+
+**3.6 Calibration de la fenêtre du pont** - OUVERT. Cinq échantillons pour un maximum, à
+rejouer sur machine chargée et réseau dégradé.
+
+**Le superviseur externe est FAIT** et ne doit plus être redemandé : `sentinelle/sentinel.mjs`
+existe, avec sa suite de vecteurs. Il n'importe rien de Berlioz par choix - une dépendance
+partagée serait un point de défaillance commun entre l'application et son sauveur.
+
+---
+
+## 4. SURFACES PRODUIT
+
+**4.1 Le dispatch d'un chantier vers un ordre** - REPORTÉ par Matteo le 31/07, gardé au
+backlog. Glisser un chantier sur un agent doit ouvrir la rédaction de l'ordre ; le chantier
+reste, l'ordre naît. C'est le chantier qui fait le plus basculer le produit, parce qu'il fait
+passer de regarder à lancer. Source : `BACKLOG-Berlioz.md` point 6.
+
+**4.2 Vue de la mémoire d'un agent** - OUVERT, revérifié le 31/07. L'éditeur de `CLAUDE.md`
+est FAIT (`agent.claude_md.write`, appelé par `AgentSettings`). La vue de la mémoire n'existe
+pas : aucun composant de `src/components/roster/` ne la touche. Devient plus intéressant
+maintenant que la mémoire est active et rappelée.
+
+**4.3 Exposition produit du jardinage mémoire** - OUVERT. Le moteur existe (diagnose, apply,
+refus structurel de supprimer). Il n'a pas de surface.
+
+**4.4 Distinction VISUELLE entre « mesure en cours » et « non mesuré »** - OUVERT, précisé le
+31/07. Le moteur les sépare bien (`mcp/etat-reel.mjs:40` porte `EN_COURS` comme état
+transitoire visible et jamais rendu comme vide ; `supervisor.mjs:989` leur donne deux
+libellés). Ce qui reste est la partie visuelle : les deux tombent sur le même gris à l'écran.
+Ajouter une cinquième valeur touche l'union partagée des verdicts et les baselines visuelles,
+donc lot dédié - sinon le diff devient inauditable.
+
+**4.5 Gestion des connecteurs : ajout, affectation, réaffectation à chaud** - NON REVÉRIFIÉ.
+Un écran Canaux existe. Le périmètre exact reste à comparer à la demande d'origine.
+
+**4.6 Relance automatique après approbation tardive** et **décision sur agent arrêté** -
+OUVERT, tous deux marqués V1.1 au 24/07.
+
+---
+
+## 5. À MESURER AVANT DE CONSTRUIRE
+
+Ces points ne mordent que quand des agents tournent réellement dans Berlioz. Les dimensionner
+sans usage réel reviendrait à choisir des chiffres au jugé - décision de séquencement prise
+avec Matteo le 24/07.
+
+**5.1 Rappel contextuel, lot 2 : le chemin d'écriture** - OUVERT. Porter nativement la
+convention, maintenir l'index quand une note naît, dédupliquer à l'écriture. Formule retenue :
+le travail du 24/07 a amélioré la matière existante, ce lot fait en sorte que la matière
+future naisse bonne.
+
+**5.2 Le second déclencheur du rappel (PreToolUse)** - OUVERT, et à trancher par la mesure.
+Probablement le plus utile : la règle arrive juste avant l'action qu'elle encadre. Mais
+l'hypothèse des deux familles n'est ni validée ni réfutée. Protocole consigné le 24/07 :
+N règles d'action, interrogées une fois par une phrase et une fois par la description de
+l'appel d'outil, puis comparer.
+
+**5.3 Plafond de session du rappel** - OUVERT. Mesuré deux fois le 24/07 : le coût du rappel
+est borné par tour, pas par session. Sur une session longue, l'injection s'accumule sans
+plafond.
+
+**5.4 Le problème de sur-affirmation de la mémoire** - OUVERT. Mesuré : un agent qui a une
+entrée d'index résumée sous les yeux n'ouvre pas la note pour vérifier, même quand la note le
+contredit. 15/20 avant intervention, 20/20 après reformulation. Demande sa propre campagne
+appariée. Piste : marquer la fraîcheur ou la complétude d'une entrée.
+
+**5.5 La valeur d'une note n'est pas modélisée** - OUVERT. Le moteur mesure une correspondance
+lexicale, pas une pertinence. Il ne distingue pas une règle d'une note de suivi.
+
+**5.6 Amputation d'une note trop longue** - OUVERT. Elle retombe au meilleur segment, donc
+peut livrer le passage qui ressemble à la question sans celui qui y répond.
+
+**5.7 Commandes natives Claude Code depuis Berlioz** - OUVERT, et la mesure n'a jamais été
+faite. `/clear`, `/compact`, `/context`, `/agents`, `/mcp`, `/model`, `/cost`, skills custom.
+Limite réelle vécue : Matteo ne peut pas les utiliser depuis Telegram - et le 31/07 il a dû
+taper `/clear` lui-même dans le terminal de Claudette, faute que je puisse le faire. Mesurer
+d'abord ce que le SDK expose, spécifier ensuite. Source : `Roster-Spec-Commandes-Slash`.
+
+---
+
+## 6. DETTE DE VÉRITÉ - ce qu'on sait faux
+
+Peu coûteux, protège tout ce qui vient après. Source : `Roster-Plan-Priorise-2026-07-24`
+axe 2, plus deux trouvailles du 31/07.
+
+**6.1 La baseline lit encore le cliché** - PROBABLEMENT OUVERT, indice mesuré le 31/07.
+`baseline.mjs` lit toujours `system/init` pour établir la surface héritée. C'est exactement la
+source dont il a été établi qu'elle annonce zéro connecteur ambiant quatre fois sur cinq. Le
+fichier porte cependant une correction postérieure et une mesure citée : la lecture rapide ne
+permet pas de dire si le défaut du 24/07 tient encore tel quel. À instruire avant de
+dispatcher - ne pas partir du principe que c'est cassé, ni que c'est réparé.
+
+**6.2 `reconciliation.mjs` porte un motif contaminé** dans ses commentaires - PROBABLEMENT
+CORRIGÉ, indice mesuré le 31/07. Le motif « set MCP hérité non déterministe » n'apparaît plus
+sous cette forme ; les commentaires parlent de surface héritée mesurée et citent la sonde du
+23/07 avec ses 14 connecteurs. À confirmer par une lecture complète du fichier avant de le
+retirer d'ici.
+
+**6.3 Le résidu « absorption Sens 2 non prouvable e2e »** - NON REVÉRIFIÉ. Sa prémisse est
+tombée le 24/07 : il ne devient pas faux, il redevient non établi.
+
+**6.4 `working_dir` est un champ que personne ne lit** - OUVERT, revérifié le 31/07.
+`importer.mjs:300` l'écrit, `importer.mjs:372` le recopie dans le rapport, et c'est tout : le
+montage prend toujours `cwd: agentDir`. Un agent importé en mode référence ne travaille donc
+pas dans sa source, contrairement à ce que le champ annonce. Deux sorties : le champ devient
+vrai, ou il disparaît.
+
+**6.5 ~~Un libellé de test qui affirme plus que son assertion~~ - FAIT**, constaté le 31/07.
+`test-import.mjs:320` dit désormais « le rapport ANNONCE la source comme `working_dir` (champ
+écrit, non consommé) ». Le libellé décrit ce que l'assertion mesure, et il nomme le défaut 6.4
+au lieu de le masquer. C'est la bonne moitié de la correction ; l'autre moitié reste 6.4.
+
+**6.6 `valider()` accepte une empreinte nulle** - OUVERT, trouvé le 31/07. Le garde-fou est
+conditionné à la présence du paramètre : un appelant qui ne l'envoie pas tamponne ce qui est
+au disque sans que rien n'ait été montré. La protection est portée par l'appelant, pas par le
+moteur. Risque théorique tant que l'unique appelant cite l'empreinte, ce qu'un levier prouve.
+Le commentaire du moteur a été corrigé pour ne plus promettre ce qu'il n'impose pas.
+
+**6.7 `mcp-declares` est une mesure produite puis jetée** - OUVERT, trouvé le 31/07.
+`agent-child.mjs:622` émet l'état et les serveurs réellement montés par la session, et
+personne ne le consomme. Le brancher rendrait exacte, au lieu de vague, la phrase de l'écran
+MCP sur ce qu'une session vivante continue d'exécuter.
+
+**6.8 Deux garanties correctement implémentées et gardées par rien** - OUVERT, mesuré le
+31/07 pendant les audits. Les deux sont sur du texte ou sur un contrat d'état, c'est-à-dire
+sur ce qui se perd le plus facilement en passant.
+
+- **Le garde de vocabulaire de l'écran MCP ne couvre pas la paraphrase.** Il interdit une
+  liste de mots. Falsification Jarvis : ajouter « Roster a passé ces commandes en revue avant
+  de vous les proposer. Elles ont été contrôlées une par une. » sans retirer aucune phrase
+  exigée et sans employer un mot banni laisse **22/22 vert**. L'écran affirmerait alors
+  exactement la garantie que le moteur ne donne pas. Claudette l'avait inscrit comme non
+  mesuré avant le test ; c'est désormais mesuré, avec la phrase exacte.
+- **Les trois états de la sonde tailnet ne sont exercés que sur deux.** Falsification Jarvis :
+  effondrer `repond` / `ne-repond-pas` / `non-mesure` en deux, un délai dépassé devenant un
+  verdict négatif, laisse **16/16 vert**. Le vecteur exerce `repond` et le cas sans écoute,
+  lequel passe par le retour anticipé et jamais par la sonde HTTP. Ni un délai dépassé ni une
+  erreur réseau non franche ne sont exercés. **Ce garde-fou avait été imposé par Jarvis le
+  31/07 sans qu'il en exige le levier** - demander qu'une propriété soit présente n'est pas
+  vérifier qu'elle sait manquer.
+
+Traitement attendu : un levier par propriété. Pour la première, une phrase qui ment sans mot
+banni. Pour la seconde, un timeout forcé et une erreur non franche forcée, avec l'exigence que
+l'écran dise « on ne sait pas » et non « ne répond pas ».
+
+---
+
+## 7. SÉCURITÉ ET PARTAGE
+
+**7.1 Chiffrement des jetons des serveurs MCP importés** - OUVERT. Un `.mcp.json` recopié à
+l'import porte ses variables d'environnement en clair dans l'espace de l'agent. Ce n'est pas
+une régression, mais c'est un vrai sujet pour « importer le setup de quelqu'un d'autre ».
+Lié à l'empaquetage (9.3).
+
+**7.2 Autorisation explicite d'un serveur MCP de sous-agent** - OUVERT. Fermé par sécurité le
+24/07 (il s'exécutait à l'invocation sans validation). À rouvrir comme fonctionnalité sur
+décision produit, avec sa mesure : l'exécution en sous-dossier n'est pas mesurée aujourd'hui.
+
+**7.3 La séparation entre la vue mobile et les droits d'un agent** - **NE PAS DURCIR.**
+Mesure du 31/07 : faire fuir `allowed_tools` dans `agent.status`, donc vers le téléphone, ne
+fait rougir aucune des cinq suites testées. La mesure est vraie, la conclusion qu'on en tirait
+était fausse, et Matteo a tranché : il veut plus de contrôle depuis le mobile, pas moins. Une
+garde posée ici construirait contre la direction annoncée. Inscrit pour empêcher qu'une
+lecture fraîche de la mesure ne fasse reposer la garde.
+
+---
+
+## 8. CE QUI EST ÉCARTÉ - ne pas rouvrir sans décision nouvelle
+
+**Décision de Matteo du 31/07 au matin :**
+
+- Les trois postes de dette d'outillage (captures qui vieillissent, `pont-visibilite-ui` qui
+  ne conclut plus, `ordersFromBus` qui jette une réponse en silence). Détail conservé dans
+  `BACKLOG-Berlioz.md` section 8. Réserve signalée et non tranchée : `ordersFromBus` n'est pas
+  de l'outillage, c'est un calcul du produit, et il redevient pertinent avec 2.3.
+- Les deux vérifications qui lui revenaient : le sélecteur natif de dossier à l'import, et la
+  recette visuelle de l'application. Il préviendra s'il constate un problème.
+- Le dépôt de marque INPI et EUIPO, qu'il prend en main lui-même.
+
+**Décisions antérieures :**
+
+- Le nom **Berlioz** est gardé malgré `berlioz.ai`, occupé par un assistant juridique IA
+  français. Terrains distincts, pas de finalité commerciale à ce stade, risque assumé et non
+  ignoré. Décision de Matteo du 26/07, à réexaminer si le produit devient commercial.
+- La carte de projet sur la vitrine ne porte **aucune** information de suivi. Décision du
+  26/07, motif : entre le planning et l'accueil il y a déjà beaucoup d'information, et cette
+  page doit servir à retrouver un projet et à respirer.
+- **Monospace partout**, une seule famille, avec la compensation obligatoire sur la prose
+  longue (13-14 px, interligne 1,7, colonne bornée vers 70 caractères).
+- **Mode clair par défaut**, sombre en préférence.
+- Le **vermillon** marque ce sur quoi l'utilisateur peut ou doit agir, jamais les valeurs
+  passives.
+- Pas de porte vers les sous-agents de `~/projets/.claude/agents` depuis le dépôt : ce serait
+  investir dans un setup que Berlioz doit remplacer.
+
+---
+
+## 9. DÉCISIONS QUI APPARTIENNENT À MATTEO
+
+**9.1 Open source ou open core** - non tranché. À décider après étude du post-mortem de Bloop,
+26 000 étoiles, fermé faute de modèle économique, le cas le plus proche du produit envisagé.
+
+**9.2 Le dépôt de marque** - il le prend en main (cf section 8).
+
+**9.3 Empaquetage** - installeurs signés Mac et Windows, trousseau système pour les jetons.
+Lié à 7.1.
+
+---
+
+## 10. APRÈS LE MVP
+
+**10.1 Multi-LLM** - nécessitera une couche d'abstraction au-dessus de l'Agent SDK, qui n'est
+pas agnostique.
+
+---
+
+## 11. REGISTRE DU NON-VÉRIFIÉ
+
+Ce qui est affirmé quelque part sans avoir été mesuré, ou mesuré une seule fois. À ne pas
+transformer en acquis.
+
+- **« L'intendant évite Bash »** - règle de prompt, mesurée une fois le 31/07. Ce qui tient
+  structurellement est l'autre bout : il n'a ni `Write`, ni `Edit`, ni `Bash` sans
+  approbation, donc le pire cas est un import suspendu, pas une source modifiée.
+- **« Périmer n'éteint pas une session vivante »** - établi structurellement (appel unique de
+  `serveursAMonter` à l'ouverture, vérifié par lecture), pas par une session réelle qu'on
+  périmerait en cours de route.
+- **Le sélecteur natif de dossier** n'est pas couvert en mode navigateur : les vecteurs
+  exercent le repli de saisie, pas le geste de production.
+- **`supervisor.mjs:897`** ferait dire au pont que le déclaré de D3 est `nomsAMonter`. Une
+  session qui tourne avec des serveurs montés et dont la déclaration a changé pourrait donc
+  faire rougir « surface non déclarée » sur des serveurs légitimes. Plausible, non mesuré.
+- **Les treize journaux `check(true, ...)`** posés après une attente non rattrapée. Le garde
+  du harnais partagé rend l'absence de verdict visible ; il ne corrige pas les sites.
+- **Les réglages du rappel contextuel** (taille de la fenêtre, décroissance) sont réglables et
+  non mesurés. Aucun taux de rappel n'a jamais été mesuré pour Berlioz.
+
+---
+
+## 12. SOURCES ABSORBÉES
+
+Ces notes restent en place comme archives. Elles ne sont plus la source, et ne doivent plus
+être mises à jour.
+
+- `BACKLOG-Berlioz.md` (dépôt) - recette du 26/07. Toujours utile pour le détail des
+  décisions d'interface, absorbé ici pour les chantiers.
+- `Roster-Backlog-Chantiers-2026-07-24` (vault) - inventaire A à AN, six parties.
+- `Roster-Plan-Priorise-2026-07-24` (vault) - huit axes, lecture ordonnée du précédent.
+- `Roster-Migration-Setup-2026-07-23` (vault) - analyse de la migration, phases, risques.
+- `Roster-Spec-Acces-Distant`, `Roster-Spec-Acces-Mobile` (vault).
+- `Roster-Vision-Confiance-2026-07-23`, `Roster-Audit-UX-2026-07-23` (vault).
+- Les neuf autres specs `Roster-Spec-*` du vault, non relues ligne à ligne le 31/07 : leur
+  contenu de conception reste valide, leur statut de livraison est à considérer comme non
+  revérifié.
+- `08-Decisions/2026-07-25-roster-devient-berlioz-et-refonte-ui` (vault) - renommage, palette,
+  typographie, antériorité du nom.

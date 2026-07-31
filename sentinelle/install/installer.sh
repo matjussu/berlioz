@@ -46,7 +46,7 @@ fi
 # chemin reel du node qui fait tourner le projet.
 NODE_BIN="$(command -v node)"
 echo "interpreteur epingle : $NODE_BIN ($($NODE_BIN --version))"
-sed -e "s|%h/projets/roster-poc|$REPO|g" -e "s|/usr/bin/env node|$NODE_BIN|g" \
+sed -e "s|%h/projets/berlioz|$REPO|g" -e "s|/usr/bin/env node|$NODE_BIN|g" \
   "$SRC/$UNITE" > "$DEST/$UNITE"
 systemctl --user daemon-reload
 systemctl --user enable --now "$UNITE"

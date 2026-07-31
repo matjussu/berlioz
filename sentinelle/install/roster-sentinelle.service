@@ -8,7 +8,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/env node %h/projets/roster-poc/sentinelle/sentinel.mjs
+ExecStart=/usr/bin/env node %h/projets/berlioz/sentinelle/sentinel.mjs
 Restart=always
 RestartSec=10
 # La sentinelle ne doit jamais ecrire ailleurs que dans son propre dossier.

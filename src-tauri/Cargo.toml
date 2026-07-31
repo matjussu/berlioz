@@ -1,5 +1,5 @@
 [package]
-name = "roster-poc"
+name = "berlioz"
 version = "0.1.0"
 description = "A Tauri App"
 authors = ["you"]

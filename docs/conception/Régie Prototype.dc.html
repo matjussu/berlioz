@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+  body { margin:0; background:#cfcec9; display:flex; align-items:flex-start; justify-content:center; padding:24px; }
+  a { color:#131316; } a:hover { color:#f24405; }
+</style>
+</helmet>
+
+<div style="width:1440px; height:960px; overflow:hidden; background:#e4e3df; color:#131316; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; -webkit-font-smoothing:antialiased; display:flex; flex-direction:column; border:1px solid #c3c1bb;">
+
+  <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #131316; flex:0 0 auto;">
+    <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+    <nav style="display:flex; align-self:stretch;">
+      <button onClick="{{ goAccueil }}" style="border:0; border-left:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; cursor:pointer; background:{{ accueilBg }}; color:{{ accueilFg }};">Accueil
+        <sc-if value="{{ hasDecisions }}" hint-placeholder-val="{{ true }}"><i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">{{ waitingCount }}</i></sc-if>
+      </button>
+      <button onClick="{{ goPlanning }}" style="border:0; border-left:1px solid #c3c1bb; border-right:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; cursor:pointer; background:{{ planningBg }}; color:{{ planningFg }};">Planning</button>
+    </nav>
+    <div style="flex:1;"></div>
+    <div style="display:flex; align-items:center; gap:28px;">
+      <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ quota5 }}%; background-color: #F24405"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">{{ quota5 }} %</b></div>
+      <div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; background:#131316; width:{{ quotaS }}%;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">{{ quotaS }} %</b></div>
+    </div>
+    <div style="flex:1;"></div>
+    <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">agents à l'arrêt</span><b style="font-size: 17px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: #131316EB">{{ haltRatio }}</b></div>
+    <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">{{ hh }}<span style="color:#f24405;">:</span>{{ mm }}</b></div>
+  </div>
+
+  <!-- ===================== ACCUEIL ===================== -->
+  <sc-if value="{{ onAccueil }}" hint-placeholder-val="{{ true }}">
+    <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+
+      <!-- file au repos -->
+      <sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:0 0 auto; display:flex; flex-direction:column; height:{{ listHeight }}px;">
+          <sc-for list="{{ decisions }}" as="d" hint-placeholder-count="4">
+            <div style="flex:1; display:grid; grid-template-columns:48px 1fr auto; gap:18px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+              <img data-src="{{ d.faceSrc }}" alt="{{ d.agent }}" style="display:block; width:40px; height:40px; border:2px solid #f24405;">
+              <div>
+                <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.005em; width:100%;"><strong>{{ d.agent }}</strong> {{ d.t1 }}<sc-if value="{{ d.token }}" hint-placeholder-val="{{ true }}"><em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.76em; background:#e6e5e1; padding:1px 6px; border:1px solid #131316; color:#f24405;">{{ d.token }}</em></sc-if>{{ d.t2 }}</h2>
+              </div>
+              <div style="display:flex; gap:8px; justify-content:flex-end;">
+                <button onClick="{{ d.accept }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">{{ d.acceptLabel }}</button>
+                <button onClick="{{ d.open }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Détail</button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <!-- décision dépliée -->
+      <sc-if value="{{ showDetail }}" hint-placeholder-val="{{ true }}">
+        <div style="flex:1 1 auto; display:grid; grid-template-columns:300px 1fr; min-height:0; border-bottom:1px solid #c3c1bb;">
+          <div style="border-right:1px solid #c3c1bb; display:flex; flex-direction:column;">
+            <div style="padding:12px 16px 10px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb; display:flex; justify-content:space-between;"><span>File</span><span>{{ waitingCount }}</span></div>
+            <sc-for list="{{ decisions }}" as="d" hint-placeholder-count="4">
+              <div onClick="{{ d.open }}" style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #c3c1bb; cursor:pointer; background:{{ d.rowBg }}; color:{{ d.rowFg }};">
+                <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">{{ d.rank }}</span>
+                <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase;">{{ d.agent }} · {{ d.short }}</span>
+                <span style="font-size:12px; font-variant-numeric:tabular-nums;">{{ d.wait }}</span>
+              </div>
+            </sc-for>
+            <div style="flex:1;"></div>
+            <button onClick="{{ closeDetail }}" style="font:inherit; cursor:pointer; border-radius:0; margin:16px; padding:10px; font-size:10px; letter-spacing:.12em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Replier la file</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; min-height:0;">
+            <div style="display:grid; grid-template-columns:64px 1fr auto; gap:18px; align-items:center; padding:20px 28px; border-bottom:1px solid #c3c1bb;">
+              <img data-src="{{ current.faceSrc }}" alt="{{ current.agent }}" style="display:block; width:64px; height:64px; border:2px solid #f24405;">
+              <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:25px; font-weight:600; line-height:1.35; letter-spacing:-.01em; width:100%;"><strong>{{ current.agent }}</strong> {{ current.t1 }}<sc-if value="{{ current.token }}" hint-placeholder-val="{{ true }}"><em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.72em; background:#e6e5e1; padding:2px 7px; border:1px solid #131316; color:#f24405;">{{ current.token }}</em></sc-if>{{ current.t2 }}</h2>
+              <div style="text-align:right; white-space:nowrap;"><b style="display:block; font-size:32px; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:#f24405;">{{ current.wait }}</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">{{ current.impact }}</span></div>
+            </div>
+
+            <div style="flex:1; padding:18px 28px; display:grid; gap:14px; align-content:start; min-height:0;">
+              <div style="border:1px solid #c3c1bb; background:#f3f2ef; padding:13px 15px; font-size:12px; line-height:1.65; max-height:230px; overflow:auto;">
+                <sc-for list="{{ current.body }}" as="line" hint-placeholder-count="7">
+                  <div style="white-space:pre-wrap; color:{{ line.color }};">{{ line.text }}</div>
+                </sc-for>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid #c3c1bb; border-bottom:1px solid #c3c1bb;">
+                <sc-for list="{{ current.facts }}" as="f" hint-placeholder-count="3">
+                  <div style="padding:11px 0;"><b style="display:block; font-size:15px; font-weight:700; font-variant-numeric:tabular-nums;">{{ f.value }}</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">{{ f.label }}</span></div>
+                </sc-for>
+              </div>
+              <div style="display:flex; gap:9px; flex-wrap:wrap;">
+                <button onClick="{{ acceptCurrent }}" style="font:inherit; cursor:pointer; border-radius:0; padding:12px 18px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">{{ current.acceptLabel }}</button>
+                <button onClick="{{ acceptCurrent }}" style="font:inherit; cursor:pointer; border-radius:0; padding:12px 18px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #131316; color:#131316;">{{ current.ruleLabel }}</button>
+                <button onClick="{{ refuseCurrent }}" style="font:inherit; cursor:pointer; border-radius:0; padding:12px 18px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">{{ current.refuseLabel }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <div style="height:1px; background:#131316; flex:0 0 auto;"></div>
+
+      <!-- agents -->
+      <div style="flex:1 1 auto; display:flex; flex-direction:column; min-height:0;">
+        <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:11px 24px 7px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb;">
+          <div>Agents · 6</div>
+          <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+          <div style="text-align:right;">Jetons · depuis</div>
+        </div>
+        <sc-for list="{{ agents }}" as="a" hint-placeholder-count="6">
+          <div style="flex:1 1 auto; min-height:0; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img data-src="{{ a.faceSrc }}" alt="{{ a.name }}" style="display:block; width:44px; height:44px; border:{{ a.frame }}; opacity:{{ a.opacity }};">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:{{ a.nameColor }};">{{ a.name }}</div><div style="font-size:11px; color:{{ a.subColor }};">{{ a.sub }}</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0; width:{{ a.railWidth }}%;"></i>
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0; width:{{ a.liveWidth }}%;"></i>
+              <sc-for list="{{ a.writes }}" as="w" hint-placeholder-count="4">
+                <i style="position:absolute; bottom:50%; margin-bottom:2px; width:3px; background:#131316; left:{{ w.x }}%; height:{{ w.h }}px;"></i>
+              </sc-for>
+              <sc-for list="{{ a.hollows }}" as="w" hint-placeholder-count="0">
+                <i style="position:absolute; bottom:50%; margin-bottom:2px; width:5px; box-sizing:border-box; border:1px solid #131316; background:transparent; left:{{ w.x }}%; height:{{ w.h }}px;"></i>
+              </sc-for>
+              <sc-for list="{{ a.reads }}" as="r" hint-placeholder-count="10">
+                <i style="position:absolute; top:50%; margin-top:3px; width:2px; background:#75736e; left:{{ r.x }}%; height:{{ r.h }}px;"></i>
+              </sc-for>
+              <sc-if value="{{ a.askAt }}" hint-placeholder-val="{{ false }}"><i style="position:absolute; top:6px; bottom:6px; width:3px; background:#f24405; left:{{ a.askAt }}%;"></i></sc-if>
+              <sc-if value="{{ a.pulse }}" hint-placeholder-val="{{ true }}"><i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; border-radius:50%; background:{{ a.pulseColor }};"></i></sc-if>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:{{ a.nameColor }};">{{ a.tokens }}<span style="display:block; color:#75736e; font-size:11px;">{{ a.elapsed }}</span></div>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- ===================== PLANNING ===================== -->
+  <sc-if value="{{ onPlanning }}" hint-placeholder-val="{{ false }}">
+    <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+      <div style="display:grid; grid-template-columns:150px repeat(5,1fr); border-bottom:1px solid #131316; flex:0 0 auto;">
+        <div style="padding:11px 16px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e;">Agent</div>
+        <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Backlog</div>
+        <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">En cours</div>
+        <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:{{ blockedColor }}; border-left:1px solid #c3c1bb;">Bloqué · {{ blockedCount }}</div>
+        <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Livré</div>
+        <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Mergé</div>
+      </div>
+
+      <div style="flex:1; display:grid; grid-template-columns:150px repeat(5,1fr); grid-auto-rows:minmax(min-content,1fr); min-height:0;">
+        <sc-for list="{{ matrix }}" as="row" hint-placeholder-count="6">
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;">
+            <img data-src="{{ row.faceSrc }}" alt="{{ row.name }}" style="display:block; width:32px; height:32px; border:{{ row.frame }}; opacity:{{ row.opacity }};">
+            <span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:{{ row.nameColor }};">{{ row.name }}</span>
+          </div>
+          <sc-for list="{{ row.cells }}" as="cell" hint-placeholder-count="5">
+            <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; padding:{{ cell.padding }}; background:{{ cell.bg }};">
+              <sc-if value="{{ cell.order }}" hint-placeholder-val="{{ true }}">
+                <div>
+                  <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>{{ cell.order.id }}</span><span>{{ cell.order.etape }}</span></div>
+                  <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px; color:{{ cell.order.titleColor }};">{{ cell.order.title }}</div>
+                  <div style="display:flex; gap:3px; margin-bottom:5px;">
+                    <sc-for list="{{ cell.order.steps }}" as="s" hint-placeholder-count="3">
+                      <i style="flex:1; height:4px; background:{{ s.color }};"></i>
+                    </sc-for>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>{{ cell.order.progress }}</span><span>{{ cell.order.elapsed }}</span></div>
+                  <sc-if value="{{ cell.order.blocked }}" hint-placeholder-val="{{ false }}">
+                    <div style="margin-top:8px; border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;">
+                      <b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">{{ cell.order.blockedSince }}</b>{{ cell.order.reason }}
+                      <button onClick="{{ cell.order.treat }}" style="font:inherit; cursor:pointer; border-radius:0; margin-top:7px; width:100%; padding:6px; font-size:10px; letter-spacing:.1em; text-transform:uppercase; background:#f24405; border:1px solid #f24405; color:#fff;">Traiter la décision</button>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1488,&quot;height&quot;:1008}}">
+class Component extends DCLogic {
+  state = { tab: 'accueil', selected: null, treated: [], now: 9 * 60 + 42 };
+
+  // ---------- données ----------
+  allDecisions() {
+    return [
+      { id: 'OR-118', agent: 'Claudette', face: 'claudette', short: 'merge', wait: '47 min', waitMin: 47,
+        t1: 'a fini le correctif de reprise sur crash et demande le merge sur ', token: 'main', t2: '',
+        impact: "3 ordres à l'arrêt", acceptLabel: 'Merger', ruleLabel: 'Merger et retenir la règle pour ce dépôt', refuseLabel: 'Demander des modifications',
+        body: [
+          { text: '  reprise.py  +64 −12', color: '#75736e' },
+          { text: '+ def resume_from(journal: Path) -> int:', color: '#1c6b4a' },
+          { text: '+     """Reprend au dernier lot journalisé."""', color: '#1c6b4a' },
+          { text: '+     if not journal.exists(): return 0', color: '#1c6b4a' },
+          { text: '-     idx = 0   # repartait toujours de zéro', color: '#f24405' },
+          { text: '+     return int(journal.read_text().strip() or 0)', color: '#1c6b4a' },
+          { text: ' ', color: '#131316' },
+          { text: '  tests  45 passés · 0 échec · 3 min 12', color: '#75736e' }
+        ],
+        facts: [ { value: 'OR-118 · OR-124 · OR-125', label: 'débloqués par ce merge' }, { value: '2 h 15', label: "Claudette sur l'ordre" }, { value: '1,28 M', label: 'jetons consommés' } ] },
+
+      { id: 'OR-121', agent: 'Frontia', face: 'frontia', short: 'dépendance', wait: '13 min', waitMin: 13,
+        t1: 'veut installer ', token: 'sharp@0.33', t2: ' pour générer les miniatures',
+        impact: "1 ordre à l'arrêt", acceptLabel: 'Autoriser', ruleLabel: 'Autoriser et retenir la règle', refuseLabel: 'Refuser',
+        body: [
+          { text: 'sharp@0.33.4', color: '#131316' },
+          { text: '  licence            Apache-2.0', color: '#75736e' },
+          { text: '  publiée            il y a 6 jours', color: '#75736e' },
+          { text: '  téléchargements    8,4 M / semaine', color: '#75736e' },
+          { text: '  binaire natif      libvips, compilé à l\u2019installation', color: '#75736e' },
+          { text: '  alternative        @squoosh/lib, pur JS, 4× plus lent', color: '#75736e' }
+        ],
+        facts: [ { value: 'OR-121', label: 'débloqué' }, { value: '1 h 30', label: "Frontia sur l'ordre" }, { value: '596 k', label: 'jetons consommés' } ] },
+
+      { id: 'OR-122', agent: 'CM', face: 'cm', short: 'publication', wait: '7 min', waitMin: 7,
+        t1: 'a fini le post LinkedIn et attend ton feu vert avant publication', token: null, t2: '',
+        impact: "1 ordre à l'arrêt", acceptLabel: 'Publier', ruleLabel: 'Publier et ne plus me demander', refuseLabel: 'Modifier le texte',
+        body: [
+          { text: "Trois semaines après VivaTech, la question qu'on nous pose le plus n'est pas technique. Elle est simple : est-ce que ça aide vraiment quelqu'un à choisir.", color: '#131316' },
+          { text: ' ', color: '#131316' },
+          { text: "On a repris les 71 questions du banc d'essai et regardé, une par une, ce qu'un lycéen en aurait tiré. Voilà ce qu'on a appris.", color: '#131316' },
+          { text: ' ', color: '#131316' },
+          { text: '[ 1 240 signes · publication prévue mardi 9 h ]', color: '#75736e' }
+        ],
+        facts: [ { value: 'OR-122', label: 'débloqué' }, { value: '45 min', label: "CM sur l'ordre" }, { value: '143 k', label: 'jetons consommés' } ] },
+
+      { id: 'OR-119', agent: 'Vigie', face: 'vigie', short: 'arbitrage', wait: '3 min', waitMin: 3,
+        t1: "a deux montants contradictoires pour le même appel d'offres et te demande lequel retenir", token: null, t2: '',
+        impact: "1 ordre à l'arrêt", acceptLabel: 'Retenir 410 000 €', ruleLabel: 'Retenir 340 000 €', refuseLabel: 'Demander confirmation',
+        body: [
+          { text: 'BOAMP, publié le 21/07      →  montant 340 000 € HT', color: '#131316' },
+          { text: 'Profil acheteur, le 23/07   →  montant 410 000 € HT, rectificatif', color: '#131316' },
+          { text: ' ', color: '#131316' },
+          { text: "Le rectificatif est plus récent mais ne mentionne pas l'avis initial.", color: '#75736e' }
+        ],
+        facts: [ { value: 'OR-119', label: 'débloqué' }, { value: '1 h 10', label: "Vigie sur l'ordre" }, { value: '88 k', label: 'jetons consommés' } ] }
+    ];
+  }
+
+  pending() { return this.allDecisions().filter(d => this.state.treated.indexOf(d.id) < 0); }
+
+  profile(name) {
+    const P = {
+      Jarvis:     { w: [9.4, 33, 61, 88.5], r: [2, 8, 17, 24, 30, 47, 54, 59, 70, 78, 83, 96], hollow: [41.6] },
+      Claudette:  { w: [6, 18.5, 31, 44, 57.5, 70, 83, 94], r: [3, 12, 25, 38, 50, 63, 76, 89], hollow: [] },
+      Frontia:    { w: [14, 39, 58, 80.5], r: [4.5, 10, 21, 28, 34, 47, 53, 66, 73, 86, 92, 97], hollow: [] },
+      CM:         { w: [26, 71], r: [5, 13, 19, 33, 41, 48, 56, 63, 78, 85, 93], hollow: [] },
+      Vigie:      { w: [45.5], r: [2.5, 6, 11, 16, 22, 27, 32, 38, 43, 51, 57, 62, 68, 74, 79, 85, 91, 96], hollow: [] },
+      Archiviste: { w: [], r: [], hollow: [] }
+    };
+    return P[name] || P.Jarvis;
+  }
+
+  track(name, mode) {
+    const p = this.profile(name);
+    const out = { writes: [], hollows: [], reads: [], askAt: null, pulse: true, pulseColor: '#131316', railWidth: 100, liveWidth: 100 };
+    if (mode === 'attente') {
+      out.liveWidth = 0; out.pulseColor = '#f24405';
+    } else if (mode === 'pause') {
+      out.railWidth = 47.2; out.liveWidth = 0; out.pulse = false;
+    } else if (mode === 'silencieux') {
+      out.liveWidth = 27.8;
+      out.writes = [{ x: 13.9, h: 15 }, { x: 27.8, h: 21 }];
+      out.reads = [2.5, 6, 11, 16, 22].map((x, i) => ({ x, h: i % 3 === 2 ? 12 : 9 }));
+      out.askAt = 55.6;
+    } else {
+      out.writes = p.w.map((x, i) => ({ x, h: (i === p.w.length - 1 && p.w.length > 1) ? 21 : 15 }));
+      out.hollows = p.hollow.map(x => ({ x, h: 21 }));
+      out.reads = p.r.map((x, i) => ({ x, h: i % 3 === 2 ? 12 : 9 }));
+    }
+    return out;
+  }
+
+  agentList() {
+    const t = this.state.treated;
+    const halted = id => t.indexOf(id) < 0;
+    const defs = [
+      { name: 'Jarvis', face: 'jarvis', mode: 'marche', sub: 'OR-120 · mesure · 212/500 requêtes', tokens: '412 k', elapsed: '57 min' },
+      { name: 'Claudette', face: 'claudette', order: 'OR-118', sub: 'OR-118 · à l\u2019arrêt depuis 47 min', back: 'OR-118 · moteur · reprend le pipeline', tokens: '1,28 M', elapsed: '2 h 15' },
+      { name: 'Frontia', face: 'frontia', order: 'OR-121', sub: 'OR-121 · à l\u2019arrêt depuis 13 min', back: 'OR-121 · composants · 6/14 composants', tokens: '596 k', elapsed: '1 h 30' },
+      { name: 'CM', face: 'cm', order: 'OR-122', sub: 'OR-122 · à l\u2019arrêt depuis 7 min', back: 'OR-122 · publication · 3/3 posts', tokens: '143 k', elapsed: '45 min' },
+      { name: 'Vigie', face: 'vigie', order: 'OR-119', sub: 'OR-119 · silencieux depuis 3 min', back: 'OR-119 · collecte · 31/40 sources', mode: 'silencieux', tokens: '88 k', elapsed: '1 h 10' },
+      { name: 'Archiviste', face: 'archiviste', mode: 'pause', sub: 'OR-123 · en pause', tokens: '31 k', elapsed: '10 min' }
+    ];
+    return defs.map(d => {
+      let mode = d.mode || 'attente';
+      let sub = d.sub, subColor = '#f24405';
+      if (d.order && !halted(d.order)) { mode = 'marche'; sub = d.back; subColor = '#75736e'; }
+      else if (mode === 'marche' || mode === 'pause') { subColor = '#75736e'; }
+      const tr = this.track(d.name, mode);
+      return Object.assign({
+        name: d.name, face: d.face, faceSrc: 'faces/' + d.face + '.svg', sub, subColor, tokens: d.tokens, elapsed: d.elapsed,
+        frame: mode === 'attente' ? '2px solid #f24405' : mode === 'pause' ? '1px solid #c3c1bb' : '2px solid #131316',
+        opacity: mode === 'pause' ? 0.42 : 1,
+        nameColor: mode === 'pause' ? '#75736e' : '#131316'
+      }, tr);
+    });
+  }
+
+  orders() {
+    const t = this.state.treated;
+    const done = id => t.indexOf(id) >= 0;
+    const ink = '#131316', pale = '#c3c1bb', red = '#f24405';
+    const st = arr => arr.map(c => ({ color: c }));
+    return [
+      { id: 'OR-123', agent: 'Archiviste', col: 'backlog', etape: 'inventaire', title: 'Rangement PARA de la semaine 30', steps: st([pale, pale, pale]), progress: '0/96 notes', elapsed: '10 min', titleColor: '#131316' },
+      { id: 'OR-120', agent: 'Jarvis', col: 'encours', etape: 'mesure', title: "Sonde de latence sur l'index FAISS", steps: st([ink, ink, pale]), progress: '212/500 requêtes', elapsed: '57 min', titleColor: '#131316' },
+      { id: 'OR-118', agent: 'Claudette', col: done('OR-118') ? 'encours' : 'bloque', etape: 'moteur', title: "Reprise sur crash du pipeline d'indexation", steps: st([ink, ink, done('OR-118') ? ink : red, pale]), progress: '18/45 sessions', elapsed: '2 h 15', titleColor: '#131316', blockedSince: 'bloqué 47 min · 2 en aval', reason: 'merge sur branche protégée' },
+      { id: 'OR-121', agent: 'Frontia', col: done('OR-121') ? 'encours' : 'bloque', etape: 'composants', title: 'Vue Kanban en composants isolés', steps: st([ink, done('OR-121') ? ink : red, pale, pale]), progress: '6/14 composants', elapsed: '1 h 30', titleColor: '#131316', blockedSince: 'bloqué 13 min', reason: 'dépendance hors liste blanche' },
+      { id: 'OR-122', agent: 'CM', col: done('OR-122') ? 'livre' : 'bloque', etape: 'publication', title: 'Fil de la semaine sur OrientAI', steps: st([ink, ink, ink, done('OR-122') ? ink : red]), progress: '3/3 posts', elapsed: '45 min', titleColor: '#131316', blockedSince: 'bloqué 7 min', reason: 'publication externe au nom du compte' },
+      { id: 'OR-119', agent: 'Vigie', col: done('OR-119') ? 'encours' : 'bloque', etape: 'collecte', title: "Veille appels d'offres GovTech", steps: st([ink, pale, pale]), progress: '31/40 sources', elapsed: '1 h 10', titleColor: '#131316', blockedSince: 'bloqué 3 min', reason: 'sources officielles divergentes' },
+      { id: 'OR-117', agent: 'Claudette', col: 'livre', etape: 'arbitrage', title: 'Benchmark 71 questions, juge externe', steps: st([ink, ink, ink]), progress: '71/71 questions', elapsed: '6 h 57', titleColor: '#131316' },
+      { id: 'OR-115', agent: 'Claudette', col: 'merge', etape: 'tests', title: 'Correctif du padding SCRFD', steps: st([ink, ink, ink]), progress: '9/9 cas', elapsed: '16 h 57', titleColor: '#75736e' },
+      { id: 'OR-114', agent: 'Archiviste', col: 'merge', etape: 'index', title: 'Fiches ROME 4.0 réindexées', steps: st([ink, ink, ink]), progress: '4210/4210 fiches', elapsed: '27 h 13', titleColor: '#75736e' }
+    ];
+  }
+
+  componentDidMount() { this.syncFaces(); }
+  componentDidUpdate() { this.syncFaces(); }
+  syncFaces() {
+    document.querySelectorAll('img[data-src]').forEach(i => {
+      const v = i.getAttribute('data-src');
+      if (v && v.indexOf('{{') < 0 && i.getAttribute('src') !== v) i.setAttribute('src', v);
+    });
+  }
+
+  // ---------- actions ----------
+  open(id) { this.setState({ tab: 'accueil', selected: id }); }
+  close() { this.setState({ selected: null }); }
+  treat(id) {
+    this.setState(s => {
+      const treated = s.treated.concat([id]);
+      const rest = this.allDecisions().filter(d => treated.indexOf(d.id) < 0);
+      return { treated, selected: s.selected === id ? (rest.length ? rest[0].id : null) : s.selected };
+    });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const pending = this.pending();
+    const selected = pending.some(d => d.id === s.selected) ? s.selected : null;
+    const currentRaw = selected ? pending.find(d => d.id === selected) : null;
+    const current = currentRaw ? Object.assign({}, currentRaw, { faceSrc: 'faces/' + currentRaw.face + '.svg' }) : null;
+    const halted = this.agentList().filter(a => a.frame === '2px solid #f24405').length;
+    const treatedN = s.treated.length;
+
+    const decisions = pending.map((d, i) => Object.assign({}, d, {
+      faceSrc: 'faces/' + d.face + '.svg',
+      rank: String(i + 1).padStart(2, '0'),
+      rowBg: d.id === selected ? '#f24405' : 'transparent',
+      rowFg: d.id === selected ? '#ffffff' : '#131316',
+      open: () => this.open(d.id),
+      accept: () => this.treat(d.id)
+    }));
+
+    const cols = ['backlog', 'encours', 'bloque', 'livre', 'merge'];
+    const ords = this.orders();
+    const matrix = this.agentList().map(a => ({
+      name: a.name, face: a.face, faceSrc: a.faceSrc, frame: a.frame, opacity: a.opacity, nameColor: a.nameColor,
+      cells: cols.map(col => {
+        const o = ords.find(x => x.agent === a.name && x.col === col);
+        return {
+          bg: col === 'bloque' ? '#f3f2ef' : 'transparent',
+          padding: o ? '12px 14px' : '0px',
+          order: o ? Object.assign({}, o, { blocked: col === 'bloque', treat: () => this.open(o.id) }) : null
+        };
+      })
+    }));
+
+    const blockedCount = ords.filter(o => o.col === 'bloque').length;
+    const minutes = 9 * 60 + 42 + treatedN * 3;
+
+    return {
+      onAccueil: s.tab === 'accueil',
+      onPlanning: s.tab === 'planning',
+      goAccueil: () => this.setState({ tab: 'accueil' }),
+      goPlanning: () => this.setState({ tab: 'planning' }),
+      accueilBg: s.tab === 'accueil' ? '#131316' : 'transparent',
+      accueilFg: s.tab === 'accueil' ? '#e4e3df' : '#75736e',
+      planningBg: s.tab === 'planning' ? '#131316' : 'transparent',
+      planningFg: s.tab === 'planning' ? '#e4e3df' : '#75736e',
+
+      hasDecisions: pending.length > 0,
+      waitingCount: pending.length,
+      showList: pending.length > 0 && !selected,
+      showDetail: !!current,
+      listHeight: pending.length * 86,
+      decisions, current,
+      closeDetail: () => this.close(),
+      acceptCurrent: () => current && this.treat(current.id),
+      refuseCurrent: () => current && this.treat(current.id),
+
+      agents: this.agentList(),
+      matrix, blockedCount,
+      blockedColor: blockedCount ? '#f24405' : '#75736e',
+
+      haltRatio: halted + '/5',
+      haltColor: halted ? '#f24405' : '#131316',
+      quota5: 68 + treatedN,
+      quotaS: 41,
+      hh: String(Math.floor(minutes / 60)).padStart(2, '0'),
+      mm: String(minutes % 60).padStart(2, '0')
+    };
+  }
+}
+</script>
+</body>
+</html>

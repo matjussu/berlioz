@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<style>
+  body { margin:0; background:#cfcec9; }
+  a { color:#131316; } a:hover { color:#f24405; }
+</style>
+</helmet>
+
+
+
+<section style="display:flex; flex-direction:column; gap:18px; padding:40px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">
+  <div style="display:flex; align-items:baseline; gap:12px;">
+    <span style="font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:#4a4945;">Régie · version nuit · accueil (décisions + agents) et ordres</span>
+  </div>
+
+  <div style="display:flex; align-items:flex-start; gap:56px;">
+
+    <!-- ============ ACCUEIL · FILE PLEINE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">3a</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Accueil · quatre décisions en file</span>
+      </div>
+
+      <div data-screen-label="Accueil · file pleine" style="width:1440px; height:1280px; overflow:hidden; background:#131316; color:#e4e3df; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #e4e3df; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:#e4e3df; color:#131316;">Accueil <i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">4</i></button>
+            <button style="border:0; border-left:1px solid #3a3a3e; border-right:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:transparent; color:#8a8781;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:68%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">68 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:41%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">41 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:#f24405;">3/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">09<span style="color:#f24405;">:</span>42</b></div>
+        </div>
+
+        <!-- ---- registre haut : décisions ---- -->
+        <div style="height:686px; display:grid; grid-template-columns:300px 1fr; min-height:0;">
+          <div style="border-right:1px solid #3a3a3e; display:flex; flex-direction:column;">
+            <div style="padding:12px 16px 10px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-bottom:1px solid #3a3a3e; display:flex; justify-content:space-between;"><span>File · par ordres bloqués</span><span>4</span></div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #3a3a3e; background:#f24405; color:#fff;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">01</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase;">Claudette · merge</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">47 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #3a3a3e; color:#8a8781;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">02</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#e4e3df;">Frontia · dépendance</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">13 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #3a3a3e; color:#8a8781;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">03</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#e4e3df;">CM · publication</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">7 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #3a3a3e; color:#8a8781;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">04</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#e4e3df;">Vigie · arbitrage</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">3 min</span>
+            </div>
+            <div style="flex:1;"></div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; min-height:0;">
+            <div style="display:grid; grid-template-columns:64px 1fr auto; gap:18px; align-items:center; padding:22px 28px; border-bottom:1px solid #3a3a3e;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:64px; height:64px; border:2px solid #f24405;">
+              <div>
+                <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:25px; font-weight:600; line-height:1.35; letter-spacing:-.01em; width:100%;"><strong>Claudette</strong> a fini le correctif de reprise sur crash et demande le merge sur <em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.72em; background:#26262a; padding:2px 7px; border:1px solid #e4e3df; color:#f24405;">main</em></h2>
+              </div>
+              <div style="text-align:right; white-space:nowrap;"><b style="display:block; font-size:34px; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:#f24405;">47 min</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">3 ordres à l'arrêt</span></div>
+            </div>
+            <div style="flex:1; padding:20px 28px; display:grid; gap:16px; align-content:start; min-height:0;">
+              <div style="border:1px solid #3a3a3e; background:#1b1b1e; padding:16px 18px; font-size:13px; line-height:1.7;">
+                <div style="white-space:pre; color:#8a8781;">  reprise.py  +64 −12</div>
+                <div style="white-space:pre; color:#5fbf8f;">+ def resume_from(journal: Path) -&gt; int:</div>
+                <div style="white-space:pre; color:#5fbf8f;">+     """Reprend au dernier lot journalisé."""</div>
+                <div style="white-space:pre; color:#5fbf8f;">+     if not journal.exists(): return 0</div>
+                <div style="white-space:pre; color:#f24405;">-     idx = 0   # repartait toujours de zéro</div>
+                <div style="white-space:pre; color:#5fbf8f;">+     return int(journal.read_text().strip() or 0)</div>
+                <div style="white-space:pre;">&nbsp;</div>
+                <div style="white-space:pre; color:#8a8781;">  tests  45 passés · 0 échec · 3 min 12</div>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid #3a3a3e; border-bottom:1px solid #3a3a3e;">
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">OR-118 · OR-124 · OR-125</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">débloqués par ce merge</span></div>
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">2 h 15</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">Claudette sur l'ordre</span></div>
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">1,28 M</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">jetons consommés</span></div>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:#e4e3df; border:1px solid #e4e3df; color:#131316;">Merger<kbd style="font:inherit; font-size:9px; border:1px solid currentColor; padding:0 4px; margin-left:9px; opacity:.65;">A</kbd></button>
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #e4e3df; color:#e4e3df;">Merger et ne plus me demander pour ce dépôt</button>
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #3a3a3e; color:#8a8781;">Demander des modifications<kbd style="font:inherit; font-size:9px; border:1px solid currentColor; padding:0 4px; margin-left:9px; opacity:.65;">R</kbd></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ---- coupure ---- -->
+        <div style="height:1px; background:#e4e3df; flex:0 0 auto;"></div>
+
+        <!-- ---- registre bas : agents ---- -->
+        <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+          <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:12px 24px 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-bottom:1px solid #3a3a3e;">
+            <div>Agents · 6</div>
+            <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+            <div style="text-align:right;">Jetons · depuis</div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Jarvis</div><div style="color:#8a8781; font-size:11px;">OR-120 · mesure · 212/500 requêtes</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:9.4%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:33%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:61%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:88.5%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:41.6%; width:5px; box-sizing:border-box; border:1px solid #e4e3df; background:transparent; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:2%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:8%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:17%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:24%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:30%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:54%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:59%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:70%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:83%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">412 k<span style="display:block; color:#8a8781; font-size:11px;">57 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Claudette</div><div style="font-size:11px; color:#f24405;">OR-118 · à l'arrêt depuis 47 min · décision 01</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">1,28 M<span style="display:block; color:#8a8781; font-size:11px;">2 h 15</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Frontia</div><div style="font-size:11px; color:#f24405;">OR-121 · à l'arrêt depuis 13 min · décision 02</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">596 k<span style="display:block; color:#8a8781; font-size:11px;">1 h 30</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/cm.svg" alt="CM" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">CM</div><div style="font-size:11px; color:#f24405;">OR-122 · à l'arrêt depuis 7 min · décision 03</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">143 k<span style="display:block; color:#8a8781; font-size:11px;">45 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Vigie</div><div style="font-size:11px; color:#f24405;">OR-119 · silencieux depuis 3 min</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:27.8%;"></i>
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:27.8%; width:72.2%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:13.9%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:27.8%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:2.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:6%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:11%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:16%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:22%;"></i>
+              <i style="position:absolute; top:6px; bottom:6px; width:3px; background:#f24405; left:55.6%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">88 k<span style="display:block; color:#8a8781; font-size:11px;">1 h 10</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:44px; height:44px; border:1px solid #3a3a3e; opacity:.42;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:#8a8781;">Archiviste</div><div style="color:#8a8781; font-size:11px;">OR-123 · en pause</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:0%; width:47.2%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:#8a8781;">31 k<span style="display:block; font-size:11px;">10 min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ ACCUEIL · FILE VIDE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">3b</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Accueil · rien n'attend</span>
+      </div>
+
+      <div data-screen-label="Accueil · file vide" style="width:1440px; height:900px; overflow:hidden; background:#131316; color:#e4e3df; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #e4e3df; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:#e4e3df; color:#131316;">Accueil</button>
+            <button style="border:0; border-left:1px solid #3a3a3e; border-right:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:transparent; color:#8a8781;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:74%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">74 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:43%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">43 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">0/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">10<span style="color:#f24405;">:</span>14</b></div>
+        </div>
+
+        <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+          <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:12px 24px 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-bottom:1px solid #3a3a3e;">
+            <div>Agents · 6</div>
+            <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+            <div style="text-align:right;">Jetons · depuis</div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Jarvis</div><div style="color:#8a8781; font-size:11px;">OR-120 · rapport · 468/500 requêtes</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:9.4%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:33%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:61%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:88.5%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:41.6%; width:5px; box-sizing:border-box; border:1px solid #e4e3df; background:transparent; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:2%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:8%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:17%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:24%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:30%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:54%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:59%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:70%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:83%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">487 k<span style="display:block; color:#8a8781; font-size:11px;">1 h 29</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Claudette</div><div style="color:#8a8781; font-size:11px;">OR-124 · conception · 2/12 sessions</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:6%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:18.5%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:31%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:44%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:57.5%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:70%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:83%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:94%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:3%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:12%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:25%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:38%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:50%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:63%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:76%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:89%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">1,31 M<span style="display:block; color:#8a8781; font-size:11px;">14 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Frontia</div><div style="color:#8a8781; font-size:11px;">OR-121 · composants · 9/14 composants</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:14%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:39%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:58%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:80.5%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:4.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:10%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:21%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:28%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:34%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:53%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:66%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:73%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:86%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:92%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:97%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">641 k<span style="display:block; color:#8a8781; font-size:11px;">2 h 02</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/cm.svg" alt="CM" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">CM</div><div style="color:#8a8781; font-size:11px;">OR-126 · angle · 1/4 posts</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:26%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:71%; width:3px; background:#e4e3df; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:13%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:19%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:33%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:41%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:48%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:56%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:63%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:85%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:93%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">158 k<span style="display:block; color:#8a8781; font-size:11px;">21 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #3a3a3e;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:44px; height:44px; border:2px solid #e4e3df;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Vigie</div><div style="color:#8a8781; font-size:11px;">OR-119 · fiches · 38/40 sources</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#e4e3df; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:45.5%; width:3px; background:#e4e3df; height:15px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:2.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:6%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:11%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:16%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:22%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:27%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:32%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:38%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:43%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:51%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:57%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:62%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:68%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:74%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:79%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:85%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#8a8781; left:91%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#8a8781; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#e4e3df; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">104 k<span style="display:block; color:#8a8781; font-size:11px;">1 h 42</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:44px; height:44px; border:1px solid #3a3a3e; opacity:.42;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:#8a8781;">Archiviste</div><div style="color:#8a8781; font-size:11px;">OR-123 · en pause</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #3a3a3e; border-right:1px solid #e4e3df;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#3a3a3e; left:0%; width:47.2%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:#8a8781;">31 k<span style="display:block; font-size:11px;">42 min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ ORDRES · MATRICE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">3c</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Ordres · matrice agents × états</span>
+      </div>
+
+      <div data-screen-label="Ordres" style="width:1440px; height:1100px; overflow:hidden; background:#131316; color:#e4e3df; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #e4e3df; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:transparent; color:#8a8781;">Accueil <i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">4</i></button>
+            <button style="border:0; border-left:1px solid #3a3a3e; border-right:1px solid #3a3a3e; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:#e4e3df; color:#131316;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:68%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">68 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#3a3a3e;"><i style="position:absolute; left:0; top:0; bottom:0; width:41%; background:#e4e3df;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">41 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:#f24405;">3/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#8a8781;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">09<span style="color:#f24405;">:</span>42</b></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:150px repeat(5,1fr); border-bottom:1px solid #e4e3df;">
+          <div style="padding:11px 16px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781;">Agent</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-left:1px solid #3a3a3e;">Backlog</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-left:1px solid #3a3a3e;">En cours</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#f24405; border-left:1px solid #3a3a3e;">Bloqué · 3</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-left:1px solid #3a3a3e;">Livré</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#8a8781; border-left:1px solid #3a3a3e;">Mergé</div>
+        </div>
+
+        <div style="flex:1; display:grid; grid-template-columns:150px repeat(5,1fr); grid-auto-rows:minmax(min-content,1fr); min-height:0;">
+
+          <div style="border-bottom:1px solid #3a3a3e; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:32px; height:32px; border:2px solid #e4e3df;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Jarvis</span></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-120</span><span>mesure</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Sonde de latence sur l'index FAISS</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>212/500 requêtes</span><span>57 min</span></div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; background:#1b1b1e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+
+          <div style="border-bottom:1px solid #3a3a3e; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/claudette.svg" alt="Claudette" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Claudette</span></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; background:#1b1b1e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-118</span><span>moteur</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Reprise sur crash du pipeline d'indexation</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#f24405;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>18/45 sessions</span><span>2 h 15</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 47 min · 2 en aval</b>merge sur branche protégée</div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-117</span><span>arbitrage</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Benchmark 71 questions, juge externe</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>71/71 questions</span><span>6 h 57</span></div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-115</span><span>tests</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px; color:#8a8781;">Correctif du padding SCRFD</div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>9/9 cas</span><span>16 h 57</span></div>
+          </div>
+
+          <div style="border-bottom:1px solid #3a3a3e; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/frontia.svg" alt="Frontia" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Frontia</span></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; background:#1b1b1e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-121</span><span>composants</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Vue Kanban en composants isolés</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#f24405;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>6/14 composants</span><span>1 h 30</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 13 min</b>dépendance hors liste blanche</div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+
+          <div style="border-bottom:1px solid #3a3a3e; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/cm.svg" alt="CM" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">CM</span></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; background:#1b1b1e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-122</span><span>publication</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Fil de la semaine sur OrientAI</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#f24405;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>3/3 posts</span><span>45 min</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 7 min</b>publication externe au nom du compte</div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+
+          <div style="border-bottom:1px solid #3a3a3e; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/vigie.svg" alt="Vigie" style="display:block; width:32px; height:32px; border:2px solid #e4e3df;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Vigie</span></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-119</span><span>collecte</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Veille appels d'offres GovTech</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#e4e3df;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>31/40 sources</span><span>1 h 10</span></div>
+            <div style="font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#f24405; margin-top:6px;">silencieux depuis 3 min</div>
+          </div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e; background:#1b1b1e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+          <div style="border-bottom:1px solid #3a3a3e; border-left:1px solid #3a3a3e;"></div>
+
+          <div style="padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:32px; height:32px; border:1px solid #3a3a3e; opacity:.42;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#8a8781;">Archiviste</span></div>
+          <div style="border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-123</span><span>inventaire</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Rangement PARA de la semaine 30</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#3a3a3e;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i><i style="flex:1; height:4px; background:#3a3a3e;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>0/96 notes · en pause</span><span>10 min</span></div>
+          </div>
+          <div style="border-left:1px solid #3a3a3e;"></div>
+          <div style="border-left:1px solid #3a3a3e; background:#1b1b1e;"></div>
+          <div style="border-left:1px solid #3a3a3e;"></div>
+          <div style="border-left:1px solid #3a3a3e; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#8a8781; display:flex; justify-content:space-between;"><span>OR-114</span><span>index</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px; color:#8a8781;">Fiches ROME 4.0 réindexées</div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#8a8781; font-variant-numeric:tabular-nums;"><span>4210/4210 fiches</span><span>27 h 13</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<section style="display:flex; flex-direction:column; gap:18px; padding:40px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">
+  <div style="display:flex; align-items:baseline; gap:12px;">
+    <span style="font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:#4a4945;">Régie · version claire · mêmes trois écrans</span>
+  </div>
+
+  <div style="display:flex; align-items:flex-start; gap:56px;">
+
+    <!-- ============ ACCUEIL · FILE PLEINE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">4a</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Accueil · quatre décisions en file</span>
+      </div>
+
+      <div data-screen-label="Clair · Accueil file pleine" style="width:1440px; height:1280px; overflow:hidden; background:#e4e3df; color:#131316; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #131316; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:#131316; color:#e4e3df;">Accueil <i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">4</i></button>
+            <button style="border:0; border-left:1px solid #c3c1bb; border-right:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:transparent; color:#75736e;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 68%; background-color: #F24405"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">68 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; width:41%; background:#131316;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">41 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size: 17px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: #000000">3/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">09<span style="color:#f24405;">:</span>42</b></div>
+        </div>
+
+        <!-- ---- registre haut : décisions ---- -->
+        <div style="height:686px; display:grid; grid-template-columns:300px 1fr; min-height:0;">
+          <div style="border-right:1px solid #c3c1bb; display:flex; flex-direction:column;">
+            <div style="padding:12px 16px 10px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb; display:flex; justify-content:space-between;"><span>File · par ordres bloqués</span><span>4</span></div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #c3c1bb; background:#f24405; color:#fff;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">01</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase;">Claudette · merge</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">47 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #c3c1bb; color:#75736e;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">02</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#131316;">Frontia · dépendance</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">13 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #c3c1bb; color:#75736e;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">03</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#131316;">CM · publication</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">7 min</span>
+            </div>
+            <div style="display:grid; grid-template-columns:34px 1fr auto; gap:10px; align-items:center; padding:13px 16px; border-bottom:1px solid #c3c1bb; color:#75736e;">
+              <span style="font-size:11px; font-variant-numeric:tabular-nums; letter-spacing:.1em;">04</span>
+              <span style="font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:#131316;">Vigie · arbitrage</span>
+              <span style="font-size:12px; font-variant-numeric:tabular-nums;">3 min</span>
+            </div>
+            <div style="flex:1;"></div>
+          </div>
+
+          <div style="display:flex; flex-direction:column; min-height:0;">
+            <div style="display:grid; grid-template-columns:64px 1fr auto; gap:18px; align-items:center; padding:22px 28px; border-bottom:1px solid #c3c1bb;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:64px; height:64px; border:2px solid #f24405;">
+              <div>
+                <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:25px; font-weight:600; line-height:1.35; letter-spacing:-.01em; width:100%;"><strong>Claudette</strong> a fini le correctif de reprise sur crash et demande le merge sur <em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.76em; background:#e6e5e1; padding:1px 6px; border:1px solid #131316; color:#f24405;">main</em></h2>
+              </div>
+              <div style="text-align:right; white-space:nowrap;"><b style="display:block; font-size:34px; font-weight:700; letter-spacing:-.04em; font-variant-numeric:tabular-nums; color:#f24405;">47 min</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">3 ordres à l'arrêt</span></div>
+            </div>
+            <div style="flex:1; padding:20px 28px; display:grid; gap:16px; align-content:start; min-height:0;">
+              <div style="border:1px solid #c3c1bb; background:#f3f2ef; padding:16px 18px; font-size:13px; line-height:1.7;">
+                <div style="white-space:pre; color:#75736e;">  reprise.py  +64 −12</div>
+                <div style="white-space:pre; color:#1c6b4a;">+ def resume_from(journal: Path) -&gt; int:</div>
+                <div style="white-space:pre; color:#1c6b4a;">+     """Reprend au dernier lot journalisé."""</div>
+                <div style="white-space:pre; color:#1c6b4a;">+     if not journal.exists(): return 0</div>
+                <div style="white-space:pre; color:#f24405;">-     idx = 0   # repartait toujours de zéro</div>
+                <div style="white-space:pre; color:#1c6b4a;">+     return int(journal.read_text().strip() or 0)</div>
+                <div style="white-space:pre;">&nbsp;</div>
+                <div style="white-space:pre; color:#75736e;">  tests  45 passés · 0 échec · 3 min 12</div>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid #c3c1bb; border-bottom:1px solid #c3c1bb;">
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">OR-118 · OR-124 · OR-125</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">débloqués par ce merge</span></div>
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">2 h 15</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">Claudette sur l'ordre</span></div>
+                <div style="padding:12px 0;"><b style="display:block; font-size:16px; font-weight:700; font-variant-numeric:tabular-nums;">1,28 M</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">jetons consommés</span></div>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">Merger<kbd style="font:inherit; font-size:9px; border:1px solid currentColor; padding:0 4px; margin-left:9px; opacity:.65;">A</kbd></button>
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #131316; color:#131316;">Merger et ne plus me demander pour ce dépôt</button>
+                <button style="font:inherit; cursor:pointer; border-radius:0; padding:13px 20px; font-size:12px; letter-spacing:.1em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Demander des modifications<kbd style="font:inherit; font-size:9px; border:1px solid currentColor; padding:0 4px; margin-left:9px; opacity:.65;">R</kbd></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ---- coupure ---- -->
+        <div style="height:1px; background:#131316; flex:0 0 auto;"></div>
+
+        <!-- ---- registre bas : agents ---- -->
+        <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+          <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:12px 24px 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb;">
+            <div>Agents · 6</div>
+            <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+            <div style="text-align:right;">Jetons · depuis</div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Jarvis</div><div style="color:#75736e; font-size:11px;">OR-120 · mesure · 212/500 requêtes</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:9.4%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:33%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:61%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:88.5%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:41.6%; width:5px; box-sizing:border-box; border:1px solid #131316; background:transparent; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:8%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:17%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:24%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:30%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:54%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:59%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:70%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:83%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">412 k<span style="display:block; color:#75736e; font-size:11px;">57 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Claudette</div><div style="font-size:11px; color:#f24405;">OR-118 · à l'arrêt depuis 47 min · décision 01</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">1,28 M<span style="display:block; color:#75736e; font-size:11px;">2 h 15</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Frontia</div><div style="font-size:11px; color:#f24405;">OR-121 · à l'arrêt depuis 13 min · décision 02</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">596 k<span style="display:block; color:#75736e; font-size:11px;">1 h 30</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/cm.svg" alt="CM" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">CM</div><div style="font-size:11px; color:#f24405;">OR-122 · à l'arrêt depuis 7 min · décision 03</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">143 k<span style="display:block; color:#75736e; font-size:11px;">45 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Vigie</div><div style="font-size:11px; color:#f24405;">OR-119 · silencieux depuis 3 min</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:27.8%;"></i>
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:27.8%; width:72.2%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:13.9%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:27.8%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:6%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:11%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:16%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:22%;"></i>
+              <i style="position:absolute; top:6px; bottom:6px; width:3px; background:#f24405; left:55.6%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">88 k<span style="display:block; color:#75736e; font-size:11px;">1 h 10</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:44px; height:44px; border:1px solid #c3c1bb; opacity:.42;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:#75736e;">Archiviste</div><div style="color:#75736e; font-size:11px;">OR-123 · en pause</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:47.2%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:#75736e;">31 k<span style="display:block; font-size:11px;">10 min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ ACCUEIL · FILE VIDE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">4b</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Accueil · rien n'attend</span>
+      </div>
+
+      <div data-screen-label="Clair · Accueil file vide" style="width:1440px; height:900px; overflow:hidden; background:#e4e3df; color:#131316; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #131316; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:#131316; color:#e4e3df;">Accueil</button>
+            <button style="border:0; border-left:1px solid #c3c1bb; border-right:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:transparent; color:#75736e;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 74%; background-color: #F24405"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">74 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; width:43%; background:#131316;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">43 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">0/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">10<span style="color:#f24405;">:</span>14</b></div>
+        </div>
+
+        <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+          <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:12px 24px 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb;">
+            <div>Agents · 6</div>
+            <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+            <div style="text-align:right;">Jetons · depuis</div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Jarvis</div><div style="color:#75736e; font-size:11px;">OR-120 · rapport · 468/500 requêtes</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:9.4%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:33%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:61%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:88.5%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:41.6%; width:5px; box-sizing:border-box; border:1px solid #131316; background:transparent; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:8%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:17%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:24%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:30%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:54%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:59%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:70%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:83%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">487 k<span style="display:block; color:#75736e; font-size:11px;">1 h 29</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Claudette</div><div style="color:#75736e; font-size:11px;">OR-124 · conception · 2/12 sessions</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:6%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:18.5%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:31%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:44%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:57.5%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:70%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:83%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:94%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:3%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:12%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:25%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:38%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:50%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:63%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:76%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:89%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">1,31 M<span style="display:block; color:#75736e; font-size:11px;">14 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Frontia</div><div style="color:#75736e; font-size:11px;">OR-121 · composants · 9/14 composants</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:14%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:39%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:58%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:80.5%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:4.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:10%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:21%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:28%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:34%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:53%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:66%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:73%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:86%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:92%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:97%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">641 k<span style="display:block; color:#75736e; font-size:11px;">2 h 02</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/cm.svg" alt="CM" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">CM</div><div style="color:#75736e; font-size:11px;">OR-126 · angle · 1/4 posts</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:26%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:71%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:13%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:19%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:33%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:41%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:48%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:56%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:63%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:85%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:93%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">158 k<span style="display:block; color:#75736e; font-size:11px;">21 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Vigie</div><div style="color:#75736e; font-size:11px;">OR-119 · fiches · 38/40 sources</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:45.5%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:6%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:11%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:16%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:22%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:27%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:32%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:38%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:43%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:51%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:57%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:62%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:68%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:74%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:79%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:85%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:91%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">104 k<span style="display:block; color:#75736e; font-size:11px;">1 h 42</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:44px; height:44px; border:1px solid #c3c1bb; opacity:.42;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:#75736e;">Archiviste</div><div style="color:#75736e; font-size:11px;">OR-123 · en pause</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:47.2%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:#75736e;">31 k<span style="display:block; font-size:11px;">42 min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ ORDRES · MATRICE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">4c</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Ordres · matrice agents × états</span>
+      </div>
+
+      <div data-screen-label="Clair · Ordres" style="width:1440px; height:1100px; overflow:hidden; background:#e4e3df; color:#131316; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #131316; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:transparent; color:#75736e;">Accueil <i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">4</i></button>
+            <button style="border:0; border-left:1px solid #c3c1bb; border-right:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position: absolute; left: 0; top: 0; bottom: 0; width: 68%; background-color: #F24405"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">68 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; width:41%; background:#131316;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">41 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size: 17px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: rgb(19, 19, 22)">3/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">agents à l'arrêt</span></div>
+          
+          
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">09<span style="color:#f24405;">:</span>42</b></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:150px repeat(5,1fr); border-bottom:1px solid #131316;">
+          <div style="padding:11px 16px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e;">Agent</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Backlog</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">En cours</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#f24405; border-left:1px solid #c3c1bb;">Bloqué · 3</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Livré</div>
+          <div style="padding:11px 14px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-left:1px solid #c3c1bb;">Mergé</div>
+        </div>
+
+        <div style="flex:1; display:grid; grid-template-columns:150px repeat(5,1fr); grid-auto-rows:minmax(min-content,1fr); min-height:0;">
+
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:32px; height:32px; border:2px solid #131316;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Jarvis</span></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-120</span><span>mesure</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Sonde de latence sur l'index FAISS</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>212/500 requêtes</span><span>57 min</span></div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; background:#f3f2ef;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/claudette.svg" alt="Claudette" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Claudette</span></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; background:#f3f2ef; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-118</span><span>moteur</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Reprise sur crash du pipeline d'indexation</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#f24405;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>18/45 sessions</span><span>2 h 15</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 47 min · 2 en aval</b>merge sur branche protégée</div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-117</span><span>arbitrage</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Benchmark 71 questions, juge externe</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>71/71 questions</span><span>6 h 57</span></div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-115</span><span>tests</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px; color:#75736e;">Correctif du padding SCRFD</div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>9/9 cas</span><span>16 h 57</span></div>
+          </div>
+
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/frontia.svg" alt="Frontia" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Frontia</span></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; background:#f3f2ef; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-121</span><span>composants</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Vue Kanban en composants isolés</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#f24405;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>6/14 composants</span><span>1 h 30</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 13 min</b>dépendance hors liste blanche</div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/cm.svg" alt="CM" style="display:block; width:32px; height:32px; border:2px solid #f24405;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">CM</span></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; background:#f3f2ef; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-122</span><span>publication</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Fil de la semaine sur OrientAI</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#f24405;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums; margin-bottom:8px;"><span>3/3 posts</span><span>45 min</span></div>
+            <div style="border:1px solid #f24405; padding:7px 9px; font-size:10px; line-height:1.4;"><b style="display:block; letter-spacing:.12em; text-transform:uppercase; color:#f24405; font-weight:400;">bloqué 7 min</b>publication externe au nom du compte</div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+
+          <div style="border-bottom:1px solid #c3c1bb; padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/vigie.svg" alt="Vigie" style="display:block; width:32px; height:32px; border:2px solid #131316;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;">Vigie</span></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-119</span><span>collecte</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Veille appels d'offres GovTech</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#131316;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>31/40 sources</span><span>1 h 10</span></div>
+            <div style="font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#f24405; margin-top:6px;">silencieux depuis 3 min</div>
+          </div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb; background:#f3f2ef;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+          <div style="border-bottom:1px solid #c3c1bb; border-left:1px solid #c3c1bb;"></div>
+
+          <div style="padding:12px 16px; display:flex; align-items:center; gap:10px;"><img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:32px; height:32px; border:1px solid #c3c1bb; opacity:.42;"><span style="font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#75736e;">Archiviste</span></div>
+          <div style="border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-123</span><span>inventaire</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px;">Rangement PARA de la semaine 30</div>
+            <div style="display:flex; gap:3px; margin-bottom:5px;"><i style="flex:1; height:4px; background:#c3c1bb;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i><i style="flex:1; height:4px; background:#c3c1bb;"></i></div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>0/96 notes · en pause</span><span>10 min</span></div>
+          </div>
+          <div style="border-left:1px solid #c3c1bb;"></div>
+          <div style="border-left:1px solid #c3c1bb; background:#f3f2ef;"></div>
+          <div style="border-left:1px solid #c3c1bb;"></div>
+          <div style="border-left:1px solid #c3c1bb; padding:12px 14px;">
+            <div style="font-size:10px; letter-spacing:.12em; color:#75736e; display:flex; justify-content:space-between;"><span>OR-114</span><span>index</span></div>
+            <div style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; font-weight:600; line-height:1.4; letter-spacing:-.005em; margin:4px 0 8px; color:#75736e;">Fiches ROME 4.0 réindexées</div>
+            <div style="display:flex; justify-content:space-between; font-size:10px; color:#75736e; font-variant-numeric:tabular-nums;"><span>4210/4210 fiches</span><span>27 h 13</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+<!-- ============ ACCUEIL · FILE PLEINE ============ -->
+    <div style="display:flex; flex-direction:column; gap:10px;">
+      <div style="display:flex; align-items:baseline; gap:12px;">
+        <span style="font-size:11px; letter-spacing:.14em; text-transform:uppercase; background:#131316; color:#e4e3df; padding:3px 8px;">4d</span>
+        <span style="font-size:13px; font-weight:700; text-transform:uppercase; color:#131316;">Accueil · file au repos, rien de déplié</span>
+      </div>
+
+      <div data-screen-label="Clair · Accueil file au repos" style="width:1440px; height:938px; overflow:hidden; background:#e4e3df; color:#131316; font: 400 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; display:flex; flex-direction:column;">
+
+        <div style="display:flex; align-items:center; gap:22px; padding:0 20px; height:52px; border-bottom:1px solid #131316; flex:0 0 auto;">
+          <h1 style="margin:0; font-size:11px; letter-spacing:.24em; text-transform:uppercase; font-weight:700;">Régie</h1>
+          <nav style="display:flex; align-self:stretch;">
+            <button style="border:0; border-left:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; display:flex; align-items:center; gap:8px; background:#131316; color:#e4e3df;">Accueil <i style="background:#f24405; color:#fff; font-size:10px; padding:1px 6px; letter-spacing:0; font-style:normal;">4</i></button>
+            <button style="border:0; border-left:1px solid #c3c1bb; border-right:1px solid #c3c1bb; padding:0 16px; font:inherit; font-size:10px; letter-spacing:.14em; text-transform:uppercase; background:transparent; color:#75736e;">Planning</button>
+          </nav>
+          <div style="flex:1;"></div>
+          <div style="display:flex; align-items:center; gap:28px;"><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; width:68%; background:#131316;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">68 %</b></div><div style="display:flex; align-items:center; gap:10px;"><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota semaine</span><span style="position:relative; display:block; width:104px; height:5px; background:#c3c1bb;"><i style="position:absolute; left:0; top:0; bottom:0; width:41%; background:#131316;"></i></span><b style="font-size:12px; font-weight:700; font-variant-numeric:tabular-nums;">41 %</b></div></div>
+          <div style="flex:1;"></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; color:#f24405;">3/5</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">agents à l'arrêt</span></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">68 %</b><span style="font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:#75736e;">quota 5 h</span></div>
+          
+          <div style="display:flex; align-items:baseline; gap:6px; white-space:nowrap;"><b style="font-size:17px; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums;">09<span style="color:#f24405;">:</span>42</b></div>
+        </div>
+
+        <!-- ---- registre haut : décisions ---- -->
+        <div style="height:344px; display:flex; flex-direction:column; min-height:0;">
+
+          <div style="flex:1; display:grid; grid-template-columns:48px 1fr auto; gap:18px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:40px; height:40px; border:2px solid #f24405;">
+            
+            <div>
+              <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.005em; width:100%;"><strong>Claudette</strong> a fini le correctif de reprise sur crash et demande le merge sur <em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.76em; background:#e6e5e1; padding:1px 6px; border:1px solid #131316; color:#f24405;">main</em></h2>
+            </div><div style="display:flex; gap:8px; justify-content:flex-end;"><button style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">Accepter</button><button onClick="{{ goDetail }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Détail</button></div>
+          </div>
+          <div style="flex:1; display:grid; grid-template-columns:48px 1fr auto; gap:18px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:40px; height:40px; border:2px solid #f24405;">
+            <div>
+              <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.005em; width:100%;"><strong>Frontia</strong> veut installer <em style="font-style:normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.76em; background:#e6e5e1; padding:1px 6px; border:1px solid #131316; color:#f24405;">sharp@0.33</em> pour générer les miniatures</h2>
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;"><button style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">Accepter</button><button onClick="{{ goDetail }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Détail</button></div>
+          </div>
+          <div style="flex:1; display:grid; grid-template-columns:48px 1fr auto; gap:18px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <img src="faces/cm.svg" alt="CM" style="display:block; width:40px; height:40px; border:2px solid #f24405;">
+            <div>
+              <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.005em; width:100%;"><strong>CM</strong> a fini le post LinkedIn et attend ton feu vert avant publication</h2>
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;"><button style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">Accepter</button><button onClick="{{ goDetail }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Détail</button></div>
+          </div>
+          <div style="flex:1; display:grid; grid-template-columns:48px 1fr auto; gap:18px; align-items:center; padding:0 24px;">
+            <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:40px; height:40px; border:2px solid #f24405;">
+            <div>
+              <h2 style="margin:0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:17px; font-weight:600; line-height:1.4; letter-spacing:-.005em; width:100%;"><strong>Vigie</strong> a deux montants contradictoires pour le même appel d'offres et te demande lequel retenir</h2>
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;"><button style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:#131316; border:1px solid #131316; color:#e4e3df;">Accepter</button><button onClick="{{ goDetail }}" style="font:inherit; cursor:pointer; border-radius:0; padding:10px 15px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; background:transparent; border:1px solid #c3c1bb; color:#75736e;">Détail</button></div>
+          </div>
+        </div>
+
+        <!-- ---- coupure ---- -->
+        <div style="height:1px; background:#131316; flex:0 0 auto;"></div>
+
+        <!-- ---- registre bas : agents ---- -->
+        <div style="flex:1; display:flex; flex-direction:column; min-height:0;">
+          <div style="display:grid; grid-template-columns:300px 1fr 150px; padding:12px 24px 8px; font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:#75736e; border-bottom:1px solid #c3c1bb;">
+            <div>Agents · 6</div>
+            <div style="display:flex; justify-content:space-between;"><span>−6 min</span><span>−4</span><span>−2</span><span>maintenant</span></div>
+            <div style="text-align:right;">Jetons · depuis</div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/jarvis.svg" alt="Jarvis" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Jarvis</div><div style="color:#75736e; font-size:11px;">OR-120 · mesure · 212/500 requêtes</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:100%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:9.4%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:33%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:61%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:88.5%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:41.6%; width:5px; box-sizing:border-box; border:1px solid #131316; background:transparent; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:8%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:17%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:24%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:30%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:47%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:54%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:59%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:70%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:78%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:83%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:96%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">412 k<span style="display:block; color:#75736e; font-size:11px;">57 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/claudette.svg" alt="Claudette" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Claudette</div><div style="font-size:11px; color:#f24405;">OR-118 · à l'arrêt depuis 47 min · décision 01</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">1,28 M<span style="display:block; color:#75736e; font-size:11px;">2 h 15</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/frontia.svg" alt="Frontia" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Frontia</div><div style="font-size:11px; color:#f24405;">OR-121 · à l'arrêt depuis 13 min · décision 02</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">596 k<span style="display:block; color:#75736e; font-size:11px;">1 h 30</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/cm.svg" alt="CM" style="display:block; width:44px; height:44px; border:2px solid #f24405;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">CM</div><div style="font-size:11px; color:#f24405;">OR-122 · à l'arrêt depuis 7 min · décision 03</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:100%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#f24405; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">143 k<span style="display:block; color:#75736e; font-size:11px;">45 min</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px; border-bottom:1px solid #c3c1bb;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/vigie.svg" alt="Vigie" style="display:block; width:44px; height:44px; border:2px solid #131316;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px;">Vigie</div><div style="font-size:11px; color:#f24405;">OR-119 · silencieux depuis 3 min</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#131316; left:0%; width:27.8%;"></i>
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:27.8%; width:72.2%;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:13.9%; width:3px; background:#131316; height:15px;"></i>
+              <i style="position:absolute; bottom:50%; margin-bottom:2px; left:27.8%; width:3px; background:#131316; height:21px;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:2.5%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:6%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:12px; background:#75736e; left:11%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:16%;"></i>
+              <i style="position:absolute; top:50%; margin-top:3px; width:2px; height:9px; background:#75736e; left:22%;"></i>
+              <i style="position:absolute; top:6px; bottom:6px; width:3px; background:#f24405; left:55.6%;"></i>
+              <i style="position:absolute; top:50%; right:-4px; width:9px; height:9px; margin-top:-4px; background:#131316; border-radius:50%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px;">88 k<span style="display:block; color:#75736e; font-size:11px;">1 h 10</span></div>
+          </div>
+
+          <div style="flex:1; display:grid; grid-template-columns:300px 1fr 150px; align-items:center; padding:0 24px;">
+            <div style="display:flex; align-items:center; gap:14px;">
+              <img src="faces/archiviste.svg" alt="Archiviste" style="display:block; width:44px; height:44px; border:1px solid #c3c1bb; opacity:.42;">
+              <div><div style="font-weight:700; letter-spacing:.06em; text-transform:uppercase; font-size:12px; color:#75736e;">Archiviste</div><div style="color:#75736e; font-size:11px;">OR-123 · en pause</div></div>
+            </div>
+            <div style="position:relative; height:52px; border-left:1px solid #c3c1bb; border-right:1px solid #131316;">
+              <i style="position:absolute; top:50%; height:3px; margin-top:-1px; background:#c3c1bb; left:0%; width:47.2%;"></i>
+            </div>
+            <div style="text-align:right; font-variant-numeric:tabular-nums; font-size:13px; color:#75736e;">31 k<span style="display:block; font-size:11px;">10 min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    </section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      goDetail: () => {
+        const el = document.querySelector('[data-screen-label="Clair · Accueil file pleine"]');
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        window.scrollTo({ left: window.scrollX + r.left - 48, top: window.scrollY + r.top - 48, behavior: 'smooth' });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
