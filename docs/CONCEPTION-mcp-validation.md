@@ -270,5 +270,14 @@ toujours, parce que c'est la garantie que mon ecran DECRIT.
 
 ## 7. Ce que je ne fais pas dans ce lot
 
-`mobile.tailnet`, le dispatch d'un chantier vers un ordre, le rejeu de la
-mesure de couverture. Un geste de droits a la fois, audit avant d'enchainer.
+`mobile.tailnet` : confirme par Matteo le 31/07 et qualifie d'important, mais
+il vient APRES l'audit de ce lot. Un geste de droits a la fois.
+
+Le dispatch d'un chantier vers un ordre et le rejeu global de la mesure de
+couverture sont REPORTES par Matteo le 31/07 (backlog, "un test global plus
+tard").
+
+Le report du rejeu global ne dispense pas du controle local : **ce lot
+n'ajoute aucun verbe**. Il consomme `agent.mcp.etat` et `agent.mcp.valider`,
+tous deux poses le 24/07 et jusqu'ici sans appelant. Il ne peut donc pas creer
+d'orpheline - il en ferme deux.
