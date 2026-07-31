@@ -172,6 +172,9 @@ const EXPOSE_DECLARE = [
   // travail en cours, mais ca decrit la machine, et la regle ici est que rien
   // ne sort sans appairage sauf ce qui est justifie une entree a la fois.
   { chemin: "/api/confort", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "confort" },
+  // L'ETAT DES CANAUX. Lecture gardee : ca ne porte aucun message, mais ca dit
+  // quel agent parle par quel canal, et c'est de la structure de travail.
+  { chemin: "/api/canaux", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "canaux" },
   { chemin: "/api/asset", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "asset" },
 
   // ---- LES QUATRE GESTES. Frontiere LIRE / AGIR, et non confort / droits :
@@ -224,6 +227,12 @@ const EXPOSE_DECLARE = [
   { chemin: "/api/agent/rallumer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentRallumer" },
   { chemin: "/api/agent/confort", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentConfort" },
   { chemin: "/api/approbation", methodes: ["POST"], niveau: "action", jeton: "action", handler: "approbation" },
+  // RELANCER UN CANAL depuis le telephone. C'est le geste que Matteo a demande
+  // le 31/07 : "Telegram est ma facon de communiquer avec l'agent, si ce
+  // dernier a un probleme je perds le contact sans rien pouvoir faire". Le
+  // canal qui repare ne doit pas etre le canal casse - cette page ne depend
+  // pas de Telegram, elle est donc le bon endroit.
+  { chemin: "/api/canal/relancer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "canalRelancer" },
 ];
 
 /**

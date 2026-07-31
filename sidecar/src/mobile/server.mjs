@@ -180,6 +180,9 @@ export function creerServeurMobile(deps) {
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
+    // L'etat des canaux, et leur relance. Absents = 501.
+    listerCanaux = null,
+    relancerCanal = null,
     sentinelleUrl = null,
     // LE LIEN DE SECOURS, secret compris. Fourni par l'appelant, JAMAIS lu ici :
     // ce serveur ne sait pas ou vit la sentinelle sur le disque, et il ne doit
@@ -341,6 +344,42 @@ export function creerServeurMobile(deps) {
      * elle servira, ce serveur sera mort - c'est pour ca qu'on la demande
      * avant.
      */
+    /**
+     * L'ETAT DES CANAUX - mesure, pas declare.
+     *
+     * On ne rend PAS "canal configure" : ca ne veut rien dire au moment ou ca
+     * casse, et c'est de la valeur non mesuree rendue comme mesuree. Ce qui
+     * remonte est ce que le moteur sait vraiment - le battement de la boucle,
+     * le dernier message, la derniere erreur - et un verdict derive du
+     * battement, jamais du drapeau `running`.
+     */
+    canaux: async ({ res }) => {
+      if (!listerCanaux)
+        return json(res, 501, { erreur: "etat des canaux non branche sur ce serveur" });
+      try {
+        return json(res, 200, { canaux: await listerCanaux() });
+      } catch (e) {
+        return json(res, 500, { erreur: String(e?.message || e) });
+      }
+    },
+
+    /**
+     * RELANCER UN CANAL. Le geste doit savoir echouer : relancer un canal dont
+     * le jeton est invalide doit le DIRE, pas retomber sur un ecran vert.
+     */
+    canalRelancer: async ({ req, res, origine }) => {
+      const manque = exige(relancerCanal, "relancer le canal");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.canal) return json(res, 400, { erreur: "canal requis" });
+      try {
+        const r = await relancerCanal(String(p.canal), { origine });
+        return json(res, r?.ok === false ? 400 : 200, r);
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
     /**
      * ECHANGER UN CODE DE SENTINELLE CONTRE LE DROIT D'AGIR.
      *

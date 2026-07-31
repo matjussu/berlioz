@@ -291,9 +291,36 @@ const check = (ok, label) => {
   }
   // Un controle qui parle de relance doit etre un LIEN (navigation vers la
   // sentinelle), jamais un <button> tenu par un gestionnaire local.
+  /**
+   * MOB7-PROMESSE, reformule le 31/07 - et la propriete ne bouge pas, c'est le
+   * MONDE qui a bouge.
+   *
+   * L'assertion interdisait TOUT bouton portant "relanc", parce qu'a l'epoque
+   * la vue mobile n'avait aucun pouvoir d'action : promettre une relance etait
+   * forcement mentir. Depuis le 31/07 elle peut RELANCER UN CANAL - la route
+   * existe, elle est branchee, et c'est le geste que Matteo a demande.
+   *
+   * Ce qui reste impossible, et le restera par construction, c'est de relancer
+   * BERLIOZ depuis cette page : elle est servie PAR Berlioz. Un bouton qui le
+   * promettrait mentirait sur l'ecran dont c'est justement la seule raison
+   * d'etre.
+   *
+   * On interdit donc la PROMESSE IMPOSSIBLE, pas le mot. Elargir l'assertion a
+   * "aucun bouton ne dit relancer" aurait interdit le geste legitime en meme
+   * temps que le mensonge ; la retirer aurait laisse passer les deux.
+   */
+  const boutonsRelance = [...script.matchAll(/<button[^>]*>([^<]*[Rr]elanc[^<]*)</g)].map((m) =>
+    m[1].trim()
+  );
   check(
-    !/<button[^>]*>[^<]*[Rr]elanc/.test(script),
-    "MOB7: aucun bouton ne promet une relance que la vue mobile ne peut pas faire"
+    !boutonsRelance.some((t) => /berlioz|roster/i.test(t)),
+    `MOB7: aucun bouton ne promet de relancer BERLIOZ, ce que cette page ne peut pas faire (boutons trouves : ${
+      boutonsRelance.join(" | ") || "aucun"
+    })`
+  );
+  check(
+    boutonsRelance.length > 0,
+    `MOB7: et le detecteur voit bien les boutons de relance existants (${boutonsRelance.length}) - sinon il ne mesure plus rien`
   );
   /**
    * MOB7-RELANCE, reformule le 31/07 apres MESURE.

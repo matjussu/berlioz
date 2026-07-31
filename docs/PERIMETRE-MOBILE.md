@@ -17,7 +17,7 @@ document a jour se verra, parce que les deux comptes divergeront.
 
 ---
 
-## Les 22 routes exposees, telles que le manifeste les declare
+## Les 24 routes exposees, telles que le manifeste les declare
 
 | route | niveau | jeton exige |
 |---|---|---|
@@ -36,6 +36,7 @@ document a jour se verra, parce que les deux comptes divergeront.
 | `GET/HEAD /api/agents` | lecture | lecture |
 | `GET/HEAD /api/planning` | lecture | lecture |
 | `GET/HEAD /api/confort` | lecture | lecture |
+| `GET/HEAD /api/canaux` | lecture | lecture |
 | `GET/HEAD /api/asset` | lecture | lecture |
 | `GET/HEAD /api/sentinelle/lien` | action | action |
 | `POST /api/agir/reclamer` | action | **lecture** |
@@ -43,6 +44,7 @@ document a jour se verra, parce que les deux comptes divergeront.
 | `POST /api/agent/rallumer` | action | action |
 | `POST /api/agent/confort` | action | action |
 | `POST /api/approbation` | action | action |
+| `POST /api/canal/relancer` | action | action |
 
 Trois niveaux d'acces, et ils ne se recouvrent pas :
 
@@ -66,7 +68,10 @@ Trois niveaux d'acces, et ils ne se recouvrent pas :
   leur raison ;
 - ce qui attend un humain, sur l'accueil : les approbations en attente, **y
   compris celles d'agents sans ordre** ;
-- les apercus d'assets d'un projet.
+- les apercus d'assets d'un projet ;
+- **l'etat REEL des canaux Telegram** : le verdict d'ecoute (vivante, endormie,
+  arretee, non mesuree), la date du dernier message, la derniere erreur telle
+  que le connecteur l'a nommee.
 
 **Agir** (jeton d'action exige)
 - allumer et eteindre un agent - avec confirmation en deux temps si l'agent
@@ -74,7 +79,11 @@ Trois niveaux d'acces, et ils ne se recouvrent pas :
 - **repondre a une approbation**, approuver ou refuser, avec confirmation ;
 - **regler le confort d'un agent** : modele et effort. Les valeurs proposees
   sont MESUREES par le serveur, jamais ecrites dans la page ;
-- obtenir le lien de secours de la sentinelle, a mettre en favori.
+- obtenir le lien de secours de la sentinelle, a mettre en favori ;
+- **relancer un canal Telegram**. C'est le geste demande par Matteo le 31/07 :
+  « Telegram est ma facon de communiquer avec l'agent, si ce dernier a un
+  probleme je perds le contact sans rien pouvoir faire ». LE CANAL QUI REPARE
+  NE DOIT PAS ETRE LE CANAL CASSE - cette page ne depend pas de Telegram.
 
 ---
 
@@ -161,6 +170,39 @@ projet ou d'un ordre n'existe toujours que sur le bureau, donc nulle part sur
 une installation sans ecran. L'octroi etait le symptome le plus urgent, pas la
 famille entiere. Enonce a traiter : « Berlioz doit etre pilotable sans ecran »,
 au backlog.
+
+---
+
+## Ce qui est MESURE d'un canal, et ce qui ne l'est pas
+
+**On n'affiche pas « canal configure ».** Ca ne veut rien dire au moment ou ca
+casse. Le mode de panne classique d'un bot Telegram est une ECOUTE MORTE QUI
+GARDE TOUTES LES APPARENCES D'UN CANAL CONFIGURE - deux causes vecues sur le
+canal de Jarvis : une boucle qui s'endort sans que rien ne le signale, et deux
+ecoutes concurrentes sur le meme jeton (409) ou les messages partent chez
+l'autre. Dans les deux cas la configuration est parfaite et le contact est
+perdu.
+
+| ce qui est rendu | comment c'est obtenu |
+|---|---|
+| verdict d'ecoute | DERIVE du `lastHeartbeat`, reecrit a chaque tour de boucle reussi |
+| date du dernier message | posee quand un tour livre au moins un message |
+| derniere erreur | RETENUE par le connecteur (elle etait emise et perdue) |
+| `running` | rendu, mais il ne fait PAS le verdict |
+
+**`running` est le drapeau qui ment**, et c'est pourquoi il ne decide de rien :
+pose a `true` au demarrage, il ne redescend que sur un arret explicite ou trois
+erreurs d'affilee. Une boucle suspendue le laisse a `true` pour toujours - il
+dirait « en marche » au moment precis ou le contact est perdu.
+
+Le seuil de sommeil est **derive, pas choisi** : `getUpdates` est appele avec
+`timeout = 25`, donc un tour sain dure au plus ~26 s ; le seuil vaut trois fois
+ce plafond. Si le plafond change, le seuil doit changer avec.
+
+**Ce qui a du etre AJOUTE pour tenir cette promesse** : la derniere erreur et la
+date du dernier message etaient EMISES en evenements et retenues par personne.
+Un ecran qui arrive apres la panne - c'est-a-dire toujours - ne pouvait donc pas
+dire pourquoi. Retenir ce qui existait deja n'ajoute aucun comportement.
 
 ---
 

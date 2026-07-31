@@ -48,6 +48,25 @@ export class TelegramConnector {
     this.consecutiveErrors = 0;
     this.restarts = 0;
     this.lastHeartbeat = null;
+    /**
+     * CE QUE LE CONNECTEUR EMETTAIT SANS LE RETENIR.
+     *
+     * Les erreurs et les conflits partaient en evenements (`channel.error`,
+     * `channel.conflict`) et personne ne les gardait. Un ecran qui arrive
+     * APRES la panne - c'est-a-dire toujours, puisqu'on regarde quand ca ne
+     * marche plus - ne pouvait donc pas dire POURQUOI. Retenir la derniere
+     * n'ajoute aucun comportement : ca garde ce qui existait deja et qui se
+     * perdait.
+     */
+    this.lastError = null;
+    /**
+     * Date du dernier MESSAGE recu, distincte du battement. Le battement dit
+     * que la boucle tourne ; celle-ci dit que quelqu'un a parle. Une boucle
+     * vivante sur un canal silencieux depuis trois jours est un etat
+     * parfaitement sain, et un canal qui n'a jamais rien recu est une
+     * information utile au moment de l'appairage.
+     */
+    this.lastMessageAt = null;
     // Cadence plancher de la boucle quand un tour est instantane (voir
     // start). Reglable pour les harnais ; 1 s par defaut.
     this.intervalMs = Number(process.env.ROSTER_POLL_INTERVAL_MS ?? 1000);
@@ -708,6 +727,7 @@ export class TelegramConnector {
       this.consecutiveErrors = 0;
       this.lastHeartbeat = new Date().toISOString();
       const n = this.handleUpdates(updates ?? []);
+      if (n > 0) this.lastMessageAt = this.lastHeartbeat;
       await this.drainDecisions();
       this.emit("channel.heartbeat", {
         connector: this.slug,
@@ -724,6 +744,12 @@ export class TelegramConnector {
         // 409 = un AUTRE process fait getUpdates sur ce token. Diagnostic
         // explicite, pas de bouton kill : le concurrent peut tourner sur une
         // autre machine, on ne peut pas le tuer de maniere fiable.
+        this.lastError = {
+          at: new Date().toISOString(),
+          stage: "conflit",
+          message:
+            "un autre process interroge ce bot sur le meme jeton (409) : les messages peuvent partir chez lui",
+        };
         this.emit("channel.conflict", {
           connector: this.slug,
           message:
@@ -731,6 +757,11 @@ export class TelegramConnector {
             "Arretez-le manuellement : Roster ne peut pas le tuer a distance.",
         });
       } else {
+        this.lastError = {
+          at: new Date().toISOString(),
+          stage: "poll",
+          message: String(e?.message || e),
+        };
         this.emit("channel.error", {
           connector: this.slug,
           stage: "poll",

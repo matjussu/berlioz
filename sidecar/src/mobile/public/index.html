@@ -65,6 +65,8 @@ let generation = 0;
 let vueAgents = false;
 // Ecran planning ouvert ? Meme nature que vueAgents.
 let vuePlanning = false;
+// Ecran canaux ouvert ? Meme nature.
+let vueCanaux = false;
 // Cet appareil peut-il AGIR ? APPRIS du serveur a chaque lecture, jamais
 // decide ici et jamais range dans localStorage : un droit qu'on garderait en
 // memoire survivrait a son expiration, et l'ecran proposerait des gestes que
@@ -596,6 +598,10 @@ function ecranListeProjets(projets, attente = null) {
             <span class="liste-projets__nom">Planning</span>
             <span class="chevron">›</span>
           </button>
+          <button type="button" class="liste-projets__item" id="ouvrir-canaux">
+            <span class="liste-projets__nom">Canaux</span>
+            <span class="chevron">›</span>
+          </button>
         </div>
       </section>
     </main>`;
@@ -611,6 +617,10 @@ function ecranListeProjets(projets, attente = null) {
   });
   document.getElementById("ouvrir-planning")?.addEventListener("click", () => {
     vuePlanning = true;
+    rafraichir();
+  });
+  document.getElementById("ouvrir-canaux")?.addEventListener("click", () => {
+    vueCanaux = true;
     rafraichir();
   });
   // Les decisions vivent aussi sur l'accueil : c'est la que remontent les
@@ -638,6 +648,99 @@ const LIBELLE_STATUT = {
   acked: "en cours",
   done: "livré",
 };
+
+/**
+ * LES CANAUX - et ce qui s'affiche ici est le coeur du lot.
+ *
+ * Demande de Matteo, 31/07 : "Telegram est ma facon de communiquer avec
+ * l'agent, si ce dernier a un probleme je perds le contact sans rien pouvoir
+ * faire". Cette page ne depend pas de Telegram : c'est ce qui la rend
+ * legitime a le reparer. LE CANAL QUI REPARE NE DOIT PAS ETRE LE CANAL CASSE.
+ *
+ * ON N'AFFICHE PAS "CANAL CONFIGURE". Ca ne veut rien dire au moment ou ca
+ * casse, et c'est de la valeur non mesuree rendue comme mesuree. Le mode de
+ * panne classique d'un bot Telegram est justement une ECOUTE MORTE QUI GARDE
+ * TOUTES LES APPARENCES D'UN CANAL CONFIGURE - une boucle endormie, ou deux
+ * ecoutes concurrentes sur le meme jeton ou les messages partent chez l'autre.
+ * Dans les deux cas la configuration est parfaite et le contact est perdu.
+ *
+ * On rend donc le VERDICT, derive du battement de la boucle et jamais du
+ * drapeau `running` (voir telegram/sante.mjs), la date du dernier message, et
+ * la derniere erreur telle que le connecteur l'a nommee.
+ */
+const TON_ECOUTE = {
+  vivante: "travail",
+  endormie: "panne",
+  arretee: "arret",
+  "non-mesuree": "inconnu",
+};
+
+function ecranCanaux(canaux) {
+  racine.innerHTML = `
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">Canaux</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
+      </div>
+      ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
+    </header>
+    <main>
+      ${
+        canaux.length === 0
+          ? `<section><p class="etat-plein__texte">Aucun canal déclaré sur cette machine. La liste est vide parce qu'il n'y en a pas, ce n'est pas une panne d'affichage.</p></section>`
+          : `
+      <section>
+        <div class="liste-projets">
+          ${canaux
+            .map((c) => {
+              const e = c.ecoute ?? { etat: "non-mesuree", raison: "état non rendu par le moteur" };
+              return `
+            <div class="ligne-agent" data-canal="${esc(c.slug)}">
+              <span class="point point--${esc(TON_ECOUTE[e.etat] ?? "inconnu")}"></span>
+              <span class="ligne-agent__nom">${esc(c.agent ?? c.slug)}</span>
+              <span class="ligne-agent__etat" data-etat="${esc(TON_ECOUTE[e.etat] ?? "inconnu")}">écoute ${esc(e.etat)}</span>
+              ${peutAgir ? `
+              <div class="ligne-agent__actions">
+                <button type="button" class="bouton bouton--petit" data-relancer="${esc(c.slug)}">Relancer</button>
+              </div>` : ""}
+              <div class="ligne-agent__note">
+                ${esc(e.raison ?? "")}
+                <br>Dernier message : ${c.dernier_message ? esc(depuis(c.dernier_message)) : "aucun depuis le démarrage"}
+                ${
+                  c.derniere_erreur
+                    ? `<br><strong>Dernière erreur (${esc(c.derniere_erreur.stage)}, ${esc(
+                        depuis(c.derniere_erreur.at)
+                      )})</strong> : ${esc(c.derniere_erreur.message)}`
+                    : ""
+                }
+              </div>
+            </div>`;
+            })
+            .join("")}
+        </div>
+      </section>`
+      }
+    </main>`;
+  document.getElementById("retour")?.addEventListener("click", () => {
+    vueCanaux = false;
+    rafraichir();
+  });
+  for (const b of racine.querySelectorAll("[data-relancer]")) {
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      b.textContent = "relance...";
+      const r = await agir("/api/canal/relancer", { canal: b.dataset.relancer });
+      // RELANCER UN CANAL CASSE DOIT LE DIRE. Un jeton invalide fait lever
+      // `startConnector` : la reponse porte l'erreur, et l'ecran la rend
+      // plutot que de retomber sur un vert.
+      if (r?.erreur || r?.ok === false) {
+        b.textContent = r.erreur ?? r.raison ?? "relance refusée";
+        b.classList.add("bouton--echec");
+      } else rafraichir();
+    });
+  }
+}
 
 function ecranPlanning(ordres) {
   const tries = [...ordres].sort(
@@ -1226,6 +1329,19 @@ async function rafraichir() {
 
   if (vueAgents) {
     ecranAgents(agents);
+    return;
+  }
+
+  if (vueCanaux) {
+    let rep;
+    try {
+      rep = await api("/api/canaux");
+    } catch (err) {
+      if (perime()) return;
+      return rendreEchecLecture(err);
+    }
+    if (perime()) return;
+    ecranCanaux(Array.isArray(rep?.canaux) ? rep.canaux : []);
     return;
   }
 

@@ -49,6 +49,7 @@ import {
   appareilAutorise,
 } from "./mobile/pairing.mjs";
 import { reclamerAgirAvecCode } from "./mobile/octroi.mjs";
+import { verdictEcoute } from "./telegram/sante.mjs";
 // `estIpTailnet` n'est plus importe ici : la seule condition qui l'appelait
 // gardait un bloc mort (cf etatMobile). Elle reste exportee et testee pour ses
 // autres appelants.
@@ -702,6 +703,50 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Les approbations en attente, y compris celles d'agents SANS ordre - le
     // cas courant quand Matteo allume un agent depuis son telephone.
     listerApprobations: () => toutesLesApprobations(WORKSPACE),
+    /**
+     * L'ETAT DE TOUS LES CANAUX. Un canal declare mais non demarre n'a pas de
+     * connecteur en memoire : il est rendu quand meme, avec son verdict
+     * "arretee". L'omettre ferait disparaitre de l'ecran precisement le canal
+     * qu'on cherche quand on a perdu le contact.
+     */
+    listerCanaux: () =>
+      listConnectors().map((c) => {
+        const conn = connectors.get(c.slug);
+        if (!conn)
+          return {
+            slug: c.slug,
+            agent: c.agent,
+            running: false,
+            ecoute: verdictEcoute({ running: false, lastHeartbeat: null }),
+            dernier_message: null,
+            derniere_erreur: null,
+            illisible: Boolean(c.unreadable),
+            mesure_a: new Date().toISOString(),
+          };
+        return etatCanal(conn);
+      }),
+    /**
+     * RELANCER UN CANAL : arret puis demarrage, et on RESSAIE de mesurer.
+     *
+     * `startConnector` leve si le jeton est invalide - c'est ce qu'on veut :
+     * relancer un canal casse doit le DIRE. On ne rend pas `ok: true` sur une
+     * relance qui n'a pas abouti.
+     */
+    relancerCanal: async (slug) => {
+      const propre = stripSlug(slug);
+      try {
+        const conn = connectors.get(propre);
+        if (conn) {
+          conn.stop();
+          connectors.delete(propre);
+        }
+      } catch {
+        /* deja arrete : ce n'est pas une panne */
+      }
+      const r = await startConnector(propre);
+      const conn = connectors.get(propre);
+      return { ok: true, ...r, etat: conn ? etatCanal(conn) : null };
+    },
     /**
      * L'ECHANGE : un code de sentinelle contre le droit d'AGIR.
      *
@@ -1963,6 +2008,33 @@ async function listeModelesPourEcran() {
     }
   }
 
+/**
+ * L'ETAT D'UN CANAL, MESURE - une seule fois, pour le bureau et le telephone.
+ *
+ * Le verdict d'ecoute ne se lit PAS dans `running` : ce drapeau est pose au
+ * demarrage et ne redescend que sur un arret ou trois erreurs. Une boucle
+ * suspendue le laisse a `true` pour toujours - il dirait "en marche" au moment
+ * precis ou le contact est perdu. On le rend quand meme, parce qu'il decrit une
+ * intention, mais le VERDICT vient du battement (voir telegram/sante.mjs).
+ */
+function etatCanal(conn) {
+  return {
+    slug: conn.slug,
+    agent: conn.agent,
+    channel_id: conn.api.hash,
+    // L'INTENTION : on a demande a ce canal d'ecouter.
+    running: conn.running,
+    // LA MESURE : la boucle a-t-elle tourne, et quand.
+    last_heartbeat: conn.lastHeartbeat,
+    ecoute: verdictEcoute({ running: conn.running, lastHeartbeat: conn.lastHeartbeat }),
+    dernier_message: conn.lastMessageAt ?? null,
+    derniere_erreur: conn.lastError ?? null,
+    consecutive_errors: conn.consecutiveErrors,
+    offset: conn.offset,
+    mesure_a: new Date().toISOString(),
+  };
+}
+
 const METHODS = {
   "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
@@ -2559,18 +2631,7 @@ const METHODS = {
   "channel.approver.list": ({ connector }) => ({
     approvers: getConnector(connector).allowlist.approvers ?? [],
   }),
-  "channel.status": ({ connector }) => {
-    const conn = getConnector(connector);
-    return {
-      slug: conn.slug,
-      agent: conn.agent,
-      channel_id: conn.api.hash,
-      running: conn.running,
-      last_heartbeat: conn.lastHeartbeat,
-      consecutive_errors: conn.consecutiveErrors,
-      offset: conn.offset,
-    };
-  },
+  "channel.status": ({ connector }) => etatCanal(getConnector(connector)),
   "bus.subscribe": ({ agent }) => bus.subscribe(agent),
   "bus.unsubscribe": ({ agent }) => bus.unsubscribe(agent),
   "bus.ack": ({ agent, id }) => bus.ack(agent, id),
