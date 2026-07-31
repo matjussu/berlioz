@@ -117,6 +117,8 @@ export const SABOTAGES = {
     "Tailscale absent est rapporte 'connecte' avec une IP fabriquee : le guide ne se declenche pas, on compose une adresse morte",
   "tailscale-url-guessed":
     "l'URL montree est construite depuis l'adresse DEMANDEE, pas depuis l'adresse REELLE du socket : elle peut ne pas repondre",
+  "tailnet-joignable-suppose":
+    "l'adresse distante est rapportee joignable sans avoir ete composee : on rededuit d'un drapeau ce qu'on pretendait mesurer",
   "tailnet-trusted-as-auth":
     "une requete dont la source est dans la plage tailnet saute la verif de jeton : le reseau devient une frontiere de confiance",
 

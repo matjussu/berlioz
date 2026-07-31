@@ -55,6 +55,14 @@ const SABOTAGES_UI = {
   // vocabulaire, donc c'est lui qu'il faut savoir casser.
   "mcp-vocabulaire-affirmatif":
     "l'ecran affirme que les serveurs valides sont surs, et annonce un arret au lieu d'un non-demarrage",
+  // --- acces distant / tailnet (31/07) ---
+  "tailnet-sonde-debranchee":
+    "l'ecran n'appelle plus mobile.joignable : il affiche l'adresse sans jamais l'avoir composee",
+  // La portee est une garantie faite de TEXTE, et c'est la plus facile a perdre
+  // en passant : sans elle, "a repondu depuis ce poste" se lit "le telephone y
+  // accede", ce qui n'a jamais ete mesure.
+  "tailnet-portee-muette":
+    "l'ecran cesse de dire que sa verification part de ce poste et n'atteste pas l'acces du telephone",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
