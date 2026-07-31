@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#0e0e0e">
 <link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/style.css">
-<title>Roster</title>
+<title>Berlioz</title>
 
 <div id="racine"></div>
 
@@ -29,6 +29,26 @@ import { STATUS } from "./status-agent.mjs";
 // affiche. Un bloc sans donnee disparait, il ne montre pas un zero rassurant.
 
 const racine = document.getElementById("racine");
+/**
+ * CLE DE STOCKAGE, ECRITE EN TOUTES LETTRES ET QUI DOIT LE RESTER.
+ *
+ * "roster_jeton" garde son ancien nom alors que le produit s'appelle Berlioz,
+ * et c'est DELIBERE : c'est la cle sous laquelle les telephones deja appaires
+ * ont range leur jeton. La renommer ne renomme rien du cote des appareils -
+ * elle les deconnecte, en silence, et il faut re-saisir un code sur chacun.
+ * Un renommage de confort qui coute un reappairage n'est pas un renommage de
+ * confort.
+ *
+ * Ne pas la remplacer par une constante partagee "pour faire propre" : le
+ * vecteur qui la surveille (mobile-projets-ui, controle N2) affirme la CHAINE
+ * LITTERALE des deux cotes. S'il la relisait d'ici, le contrat se comparerait
+ * a lui-meme et un renommage simultane des deux moities resterait vert - le
+ * temoin disparaitrait en ayant l'air d'avoir ete ameliore.
+ *
+ * Le jour ou il faudra vraiment en changer : c'est une migration de donnee
+ * (lire l'ancienne cle, ecrire la nouvelle, garder les deux un temps), pas
+ * une substitution de chaine.
+ */
 const jeton = localStorage.getItem("roster_jeton");
 // Navigation : slug du projet OUVERT par l'utilisateur, null = liste. Etat
 // de session de page ; il ne survit jamais a son referent (projet disparu
@@ -74,8 +94,38 @@ const depuis = (iso) => {
   return `il y a ${Math.floor(h / 24)} j`;
 };
 
-const api = (chemin) =>
-  fetch(chemin, { headers: { "x-roster-appareil": jeton ?? "" } }).then((r) => r.json());
+/**
+ * LECTEUR - et il applique enfin la meme regle que l'emetteur d'action juste
+ * en dessous.
+ *
+ * `agir` porte noir sur blanc : "On ne suppose PAS le succes. Un geste qui
+ * echoue en silence laisserait l'ecran affirmer un etat que le systeme n'a
+ * pas." Cette regle avait ete pensee, ecrite et appliquee au chemin
+ * d'ECRITURE, jamais au chemin de LECTURE - elle n'avait qu'une moitie de
+ * portee.
+ *
+ * Ce que ca coutait : ce helper rendait `r.json()` quel que soit le statut. Un
+ * 401 ou un 403 porte un corps JSON (`{erreur: ...}`), donc il arrivait au
+ * rendu sous la forme d'un objet qui n'est pas un tableau, et l'ecran des
+ * projets concluait "Aucun projet configuré sur cette machine". UN REFUS
+ * S'AFFICHAIT COMME UN VIDE : la page montrait une absence que la machine ne
+ * portait pas. Constate par Matteo le 31/07 a 09h48, telephone en 5G.
+ *
+ * Desormais un statut non-2xx LEVE, en portant le statut. L'appelant doit
+ * choisir - montrer le refus, ou se replier - mais il ne peut plus le
+ * confondre avec une donnee.
+ */
+const api = async (chemin) => {
+  const r = await fetch(chemin, { headers: { "x-roster-appareil": jeton ?? "" } });
+  const corps = await r.json().catch(() => null);
+  if (!r.ok) {
+    throw Object.assign(new Error(corps?.erreur ?? `HTTP ${r.status}`), {
+      statut: r.status,
+      corps,
+    });
+  }
+  return corps;
+};
 
 /**
  * EMETTEUR D'ACTION - le seul de cette page, avec l'appairage.
@@ -110,9 +160,9 @@ function ecranEtat(etat) {
   const allume = etat.etat === "roster-arrete";
   const inconnu = etat.etat === "injoignable";
   const titre = inconnu
-    ? "Impossible de joindre Roster"
+    ? "Impossible de joindre Berlioz"
     : allume
-      ? "Roster ne répond pas"
+      ? "Berlioz ne répond pas"
       : "Vos agents sont hors ligne";
   return `
     <div class="etat-plein">
@@ -151,10 +201,11 @@ function ecranEtat(etat) {
 // ambiguite (ni 0/O ni 1/I). Sans `autocapitalize`/`autocorrect`, le clavier
 // mobile transformerait la saisie et le code serait refuse sans que personne
 // comprenne pourquoi.
-function ecranNonAppaire() {
+function ecranNonAppaire(raison = null) {
   return `
     <div class="etat-plein">
       <div class="etat-plein__titre">Appareil non appairé</div>
+      ${raison ? `<div class="etat-plein__texte" role="alert">${esc(raison)}</div>` : ""}
       <div class="etat-plein__texte">Saisissez le code affiché sur le poste pour autoriser la consultation.</div>
       <form id="form-appairage" class="appairage" autocomplete="off">
         <input id="code-appairage" class="appairage__code" type="text"
@@ -165,6 +216,35 @@ function ecranNonAppaire() {
       </form>
       <div id="erreur-appairage" class="appairage__erreur" role="alert"></div>
       <a class="appairage__diag" href="/api/agents">Vérifier la garde (sans code)</a>
+    </div>`;
+}
+
+/**
+ * LA LECTURE A ETE REFUSEE, ET ON LE DIT.
+ *
+ * L'ecran qui manquait : avant, toute lecture qui echouait retombait sur la
+ * liste vide, donc sur la phrase "Aucun projet configuré sur cette machine".
+ * Le telephone annoncait une machine nue alors qu'il n'avait simplement pas
+ * obtenu de reponse utilisable.
+ *
+ * Il y a deux issues distinctes et elles ne se soignent pas pareil, donc elles
+ * ne se rendent pas pareil : un refus d'autorisation (401/403) renvoie a
+ * l'appairage, parce que le geste qui repare est de saisir un code ; tout le
+ * reste s'affiche comme une lecture impossible, avec le statut et ce que le
+ * serveur en a dit. On ne devine pas laquelle des deux c'est.
+ */
+function ecranLectureImpossible(err) {
+  const statut = err?.statut ? `HTTP ${err.statut}` : "pas de réponse";
+  return `
+    <div class="etat-plein">
+      <div class="etat-plein__titre">Lecture impossible</div>
+      <div class="etat-plein__texte" role="alert">
+        Le poste a répondu, mais pas avec des données lisibles (${esc(statut)}).
+        Rien n'est affiché plutôt qu'un contenu vide qui laisserait croire que
+        cette machine ne porte rien.
+      </div>
+      ${err?.message ? `<div class="etat-plein__texte">${esc(err.message)}</div>` : ""}
+      <button type="button" class="bouton" id="reverifier">Réessayer</button>
     </div>`;
 }
 
@@ -260,7 +340,7 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
-        <span class="entete__source">Roster · sur cette machine</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
       </div>
       <span class="pastille-lecture">Lecture seule</span>
     </header>
@@ -370,7 +450,7 @@ function ecranListeProjets(projets) {
     <header class="entete">
       <div class="entete__titre">
         <span class="entete__projet">Projets</span>
-        <span class="entete__source">Roster · sur cette machine</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
@@ -452,7 +532,7 @@ function ecranAgents(agents) {
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">Agents</span>
-        <span class="entete__source">Roster · sur cette machine</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
@@ -546,12 +626,12 @@ async function demanderSentinelle() {
       return {
         etat: "injoignable",
         message:
-          "Roster vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
+          "Berlioz vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
       };
     }
     return {
       etat: "roster-arrete",
-      message: "Roster est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
+      message: "Berlioz est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
       peut_relancer: true,
       sentinelle_url: `${ORIGINE_SENTINELLE}/`,
       abandonne: Boolean(s.abandonne),
@@ -564,7 +644,7 @@ async function demanderSentinelle() {
     return {
       etat: "poste-eteint",
       message:
-        "Ni Roster ni la sentinelle ne répondent : le poste est éteint ou injoignable. " +
+        "Ni Berlioz ni la sentinelle ne répondent : le poste est éteint ou injoignable. " +
         "Rien ne peut être relancé à distance tant qu’il ne répond pas.",
       peut_relancer: false,
     };
@@ -608,10 +688,33 @@ async function rafraichir() {
     return;
   }
 
+  // TOUTE lecture refusee se rend comme un refus, jamais comme un vide. Le
+  // `catch` qui trainait ici repliait n'importe quel echec sur une liste
+  // d'agents vide : c'est la moitie agents du meme defaut que la moitie
+  // projets, et elle etait plus discrete parce qu'un ecran d'agents vide
+  // ressemble a un poste au repos.
+  const rendreEchecLecture = (err) => {
+    if (err?.statut === 401 || err?.statut === 403) {
+      racine.innerHTML = ecranNonAppaire(
+        "Cet appareil n'est plus autorisé : son jeton a été révoqué ou n'est plus reconnu."
+      );
+      brancherAppairage();
+      return;
+    }
+    racine.innerHTML = ecranLectureImpossible(err);
+    document.getElementById("reverifier")?.addEventListener("click", rafraichir);
+  };
+
   // La capacite d'agir est relue a CHAQUE rafraichissement, en meme temps que
   // les donnees. Elle n'est pas mise en cache : une fenetre expiree doit
   // faire disparaitre les boutons, pas les laisser mentir.
-  const repAgents = await api("/api/agents").catch(() => ({ agents: [], peut_agir: false }));
+  let repAgents;
+  try {
+    repAgents = await api("/api/agents");
+  } catch (err) {
+    if (perime()) return;
+    return rendreEchecLecture(err);
+  }
   if (perime()) return;
   const agents = Array.isArray(repAgents?.agents) ? repAgents.agents : [];
   peutAgir = Boolean(repAgents?.peut_agir);
@@ -621,9 +724,21 @@ async function rafraichir() {
     return;
   }
 
-  const projets = await api("/api/projets");
+  let projets;
+  try {
+    projets = await api("/api/projets");
+  } catch (err) {
+    if (perime()) return;
+    return rendreEchecLecture(err);
+  }
   if (perime()) return;
   if (!Array.isArray(projets) || projets.length === 0) {
+    // ON N'ARRIVE PLUS ICI QUE SUR UN VRAI VIDE. Les refus sont partis dans
+    // `rendreEchecLecture` au-dessus ; ce qui atteint cette branche est une
+    // reponse 2xx qui porte reellement zero projet. C'est ce qui rend la
+    // phrase "Aucun projet configuré sur cette machine" honnete - avant, elle
+    // servait aussi de rendu par defaut a tout ce qui avait echoue.
+    //
     // "Aucun projet" ne DOIT PAS cacher l'ecran agents. Avant, on rendait un
     // cul-de-sac (un titre nu, aucun bouton) : le telephone se retrouvait
     // bloque sans acces aux agents. On rend desormais la liste - vide, mais
@@ -642,7 +757,15 @@ async function rafraichir() {
     ecranListeProjets(projets);
     return;
   }
-  const d = await api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`);
+  let d;
+  try {
+    d = await api(`/api/projet?slug=${encodeURIComponent(projet.slug)}`);
+  } catch (err) {
+    if (perime()) return;
+    // Meme regle un cran plus bas : le detail d'un projet qui se refuse ne
+    // doit pas se rendre comme un projet sans contenu.
+    return rendreEchecLecture(err);
+  }
   if (perime()) return;
   const couleurs = {}, noms = {};
   for (const a of agents) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }

@@ -73,6 +73,43 @@ try {
   s = await launchPage({ device: "mobile", initStorage: { roster_jeton: r.jeton } });
   await s.page.goto(BASE, { waitUntil: "networkidle" });
 
+  // ---------- N1 : LE NOM DU PRODUIT, dans le DOM ----------
+  // Le renommage du 25/07 n'avait AUCUN temoin sur cette page : elle a porte
+  // l'ancien nom pendant six jours sans qu'un seul controle rougisse. Ce
+  // vecteur est l'un des deux seuls a avoir le DOM de la page servie sous la
+  // main, donc c'est ici que l'assertion a sa place.
+  const titre = await s.page.title();
+  check(titre === "Berlioz", `N1: l'onglet porte le nom du produit (recu "${titre}")`);
+  const entete = await s.page.evaluate(
+    () => document.querySelector(".entete__source")?.textContent ?? ""
+  );
+  check(
+    entete.includes("Berlioz"),
+    `N1: l'en-tete nomme le produit (recu "${entete}")`
+  );
+  const ecranEntier = await s.page.evaluate(() => document.body.innerText);
+  check(
+    !/\bRoster\b/.test(ecranEntier) && !/\bRoster\b/.test(titre),
+    "N1: plus aucune trace de l'ancien nom a l'ecran"
+  );
+
+  // ---------- N2 : LA CLE DE STOCKAGE EST UN CONTRAT, pas une variable ----------
+  // La chaine attendue est ecrite ICI, en toutes lettres, et n'est PAS relue
+  // de la page. C'est tout l'interet : si l'attendu venait de la page, les
+  // deux moities pourraient etre renommees ensemble et ce controle resterait
+  // vert - il se comparerait a lui-meme. Or un renommage silencieux de cette
+  // cle deconnecte tous les telephones deja appaires, dont celui de Matteo,
+  // sans qu'aucune autre alarme ne sonne (le reappairage n'est visible que
+  // sur l'appareil).
+  //
+  // On lit la SOURCE SERVIE, pas le fichier du depot : ce qui compte est ce
+  // que le telephone recoit.
+  const source = await (await fetch(`${BASE}/`)).text();
+  check(
+    source.includes(`localStorage.getItem("roster_jeton")`),
+    'N2: la page lit toujours la cle litterale "roster_jeton" (renommer = deconnecter les appareils appaires)'
+  );
+
   // ---------- M1 : la LISTE, pas le premier d'office ----------
   // Attente en VERDICT : sur la coquille fautive (projets[0]), ce controle
   // doit rougir de facon attribuable, pas crasher en timeout d'outil.

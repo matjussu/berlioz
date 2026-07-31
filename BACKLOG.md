@@ -113,20 +113,60 @@ réel** - OUVERT, mesuré le 31/07 à 09h48. Matteo a ouvert
 fonctionne** - la boucle locale prédisait bien l'accès réel sur cette configuration. Mais la
 page a montré deux choses qu'aucun vecteur ne pouvait voir.
 
-- **Elle s'appelle encore Roster.** `sidecar/src/mobile/public/index.html` porte 22
-  occurrences du nom, dont le `<title>` et trois `entete__source` affichés à l'écran
-  (« Roster · sur cette machine »). Le renommage du 25/07 n'y est jamais allé.
-- **Elle affiche « Aucun projet configuré sur cette machine » alors qu'il y en a quatre.**
-  `~/AgentDesk/projects/` contient `ridlkod`, `roster`, `roster-poc` et `test1`, chacun avec
-  son `project.json`, ses chantiers, ses décisions et son digest. Cause non instruite : soit
-  la page n'interroge pas la bonne route, soit elle ne sait pas rendre ce qu'on lui répond.
-  **Plus grave que le nom** : elle montre un vide qui n'existe pas.
+- **Elle s'appelle encore Roster.** `sidecar/src/mobile/public/index.html` porte **32**
+  occurrences du nom (23 `Roster`, 9 `roster`), dont **9 sont affichées** : le `<title>`,
+  trois `entete__source` (« Roster · sur cette machine ») et cinq messages d'états dégradés.
+  Le renommage du 25/07 n'y est jamais allé. *Corrigé le 31/07 (lot A) : les 9 affichées
+  passent à Berlioz ; les 23 restantes sont techniques et `roster_jeton` reste délibérément
+  en place, c'est la clé de stockage des téléphones déjà appairés.*
+- **Elle affiche « Aucun projet configuré sur cette machine » alors que la machine en
+  porte.** Le MÉCANISME D'AFFICHAGE est instruit et corrigé : le lecteur `api()` ne regardait
+  pas `r.status` et rendait le corps JSON de n'importe quelle réponse, donc un 401 arrivait
+  au rendu comme un objet non-tableau et l'écran concluait au vide. **Un refus s'affichait
+  comme une absence.** Cohérent avec la réponse de Matteo à 11h47 : les agents n'étaient pas
+  listés non plus, donc les deux lectures avaient été refusées et les deux refus maquillés.
+  **Plus grave que le nom** : elle montrait un vide qui n'existait pas.
 
-**Pourquoi rien ne l'avait vu** : cette page est du HTML statique servi par le sidecar, hors
-du React, et aucun vecteur ne la charge. Les vecteurs mobiles existants exercent le panneau
-de réglages côté bureau, pas la page servie au téléphone. Traitement attendu : corriger les
-deux, et poser un vecteur qui charge réellement cette page pour qu'elle cesse d'être un angle
-mort.
+  **CE QUI A CAUSÉ LE REFUS RESTE OUVERT**, et il faut le dire séparément : corriger
+  l'affichage n'explique pas pourquoi le serveur a refusé. Trois mesures du 31/07 réduisent
+  le champ sans le fermer.
+  1. L'iPhone de Matteo EST appairé sur `~/AgentDesk` depuis le 21/07 à 21h01,
+     `revoque: false`, et le fichier n'a pas été réécrit depuis (mtime du 21/07).
+  2. Un jeton de LECTURE n'expire pas : `appareilAutorise` ne teste que le hash et la
+     révocation. Il n'y a pas de péremption qui aurait pu le tuer entre-temps.
+  3. Si le téléphone avait PERDU son jeton (localStorage vidé), la page aurait affiché
+     l'écran d'appairage, pas une liste vide.
+
+  Ces trois-là excluent « pas appairé », « appairage expiré » et « jeton perdu ».
+  L'explication qui reste cohérente avec l'observation est que **le serveur joint par Matteo
+  ne servait pas `~/AgentDesk`** - un `ROSTER_WORKSPACE` hérité de l'environnement de
+  lancement, par exemple. Non tranché : le processus concerné n'existe plus, son
+  environnement n'est plus mesurable. À rouvrir si le symptôme réapparaît, en relevant
+  `/proc/<pid>/environ` du superviseur AVANT de le redémarrer.
+
+  Ce que le nouveau vecteur établit, et rien de plus : la branche PAR DÉFAUT de la
+  désignation (`os.homedir()/AgentDesk`, `supervisor.mjs:76`), exercée de bout en bout par
+  le vrai superviseur, montre bien les projets de la machine
+  (`verify/mobile-cablage-production.verif.mjs`). Il ne dit rien de la configuration qu'avait
+  le processus de Matteo ce matin-là.
+  *Note de décompte* : au moment de l'observation, `~/AgentDesk/projects/` portait quatre
+  projets (`ridlkod`, `roster`, `roster-poc`, `test1`). Il en porte **deux** depuis le
+  31/07 : `roster` et `test1` étaient des fixtures dont le dépôt pointait un chemin mort,
+  archivées sous `~/AgentDesk/_archive-fixtures-2026-07-31/`. L'observation de Matteo reste
+  entière, seul le chiffre a bougé.
+
+**Rectification du 31/07 sur « aucun vecteur ne la charge »** : c'était faux, et l'erreur
+était dans ce document. **Deux** vecteurs chargent réellement la page servie
+(`mobile-projets-ui` et `mobile-aucun-projet-ui`, profil `device: "mobile"`, vrai appairage,
+`page.goto`). Deux autres (`mobile-droit-permanent-ui`, `mobile-octroi-agir-ui`) exercent
+l'API mobile depuis un navigateur **bureau** et n'ont jamais le DOM de la page.
+
+Ce que ces vecteurs ne couvraient pas, et c'est le vrai angle mort : ils fabriquent tous leur
+workspace par `mkdtempSync`, donc ils prouvent que la page rend le workspace **qu'on lui
+donne** et jamais **quel workspace la production lui donne** ; l'écran vide y est un état
+*assertté et voulu*, si bien que la question posée était « la page gère-t-elle zéro projet »
+et jamais « zéro est-il la bonne réponse ici » ; et aucune assertion ne portait sur le nom,
+ce qui est pourquoi le renommage du 25/07 n'a eu aucun témoin.
 
 **3.1 La refonte de l'interface téléphone** - OUVERT, annoncé par Matteo le 31/07, pas encore
 spécifié. C'est un chantier à part entière et probablement gros. Le 3.0 en est le premier

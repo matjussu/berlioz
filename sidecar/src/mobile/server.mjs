@@ -181,22 +181,31 @@ export function creerServeurMobile(deps) {
       // donc elle ne peut pas demander l'adresse a ce moment-la - il faut
       // qu'elle la porte deja.
       if (nom.endsWith(".html") && origineDe(sentinelleUrl)) {
-        const ANCRE = "<title>Roster</title>";
+        // L'ANCRE NE PORTE PLUS LE NOM DU PRODUIT, et c'est une lecon du
+        // 31/07. Elle valait "<title>Roster</title>" : le renommage du titre
+        // en Berlioz l'a donc cassee net, et la page a repondu 500 a tout
+        // client configure avec une sentinelle. Un nom de produit change ; la
+        // balise qui le contient, non. On s'ancre desormais sur la BALISE.
+        //
+        // Ce couplage etait invisible a un grep sur index.html : le contrat
+        // vivait de l'autre cote, dans le serveur.
+        const ANCRE = /<title>[^<]*<\/title>/;
         const brut = String(contenu);
         // Un remplacement qui ne trouve pas son ancre ne fait RIEN, en
         // silence : la page partirait sans son adresse et retomberait sur le
         // port conventionnel sans que personne le sache. Premier jet de ce
         // code : l'ancre etait "</head>", que ce document n'a pas.
-        if (!brut.includes(ANCRE)) {
+        const trouvee = brut.match(ANCRE);
+        if (!trouvee) {
           return json(res, 500, {
             erreur: "coquille : ancre d'injection introuvable",
-            detail: `attendu ${ANCRE} dans ${nom}`,
+            detail: `attendu une balise <title> dans ${nom}`,
           });
         }
         contenu = Buffer.from(
           brut.replace(
             ANCRE,
-            `${ANCRE}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
+            `${trouvee[0]}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
           )
         );
       }

@@ -106,25 +106,25 @@ try {
   );
   const avant = await s.page.evaluate(() => document.body.innerText);
   check(
-    !/Roster ne répond pas|hors ligne/i.test(avant),
+    !/Berlioz ne répond pas|hors ligne/i.test(avant),
     "S2: Roster vivant -> aucun ecran degrade (l'instrument part du bon etat)"
   );
 
   // ---------- L'EVENEMENT : Roster meurt, la sentinelle reste
   await new Promise((r) => srv.close(r));
   srv = null;
-  check(await refuse(portMobile), "S3: le port de Roster REFUSE (condition reelle, mesuree)");
+  check(await refuse(portMobile), "S3: le port de Berlioz REFUSE (condition reelle, mesuree)");
   check(!(await refuse(portSent)), "S3: la sentinelle, elle, repond toujours");
 
   await s.page.waitForFunction(
-    () => /Roster ne répond pas|hors ligne|Impossible de joindre/i.test(document.body.innerText),
+    () => /Berlioz ne répond pas|hors ligne|Impossible de joindre/i.test(document.body.innerText),
     null,
     { timeout: 30000 }
   );
   const ecran6d = await s.page.evaluate(() => document.body.innerText);
 
   check(
-    /Roster ne répond pas/.test(ecran6d),
+    /Berlioz ne répond pas/.test(ecran6d),
     "S4 (6d): l'ecran dit que ROSTER ne repond pas - pas que le poste est eteint"
   );
   check(
@@ -153,7 +153,7 @@ try {
   );
   const ecran6c = await s.page.evaluate(() => document.body.innerText);
   check(
-    /Ni Roster ni la sentinelle ne répondent/i.test(ecran6c),
+    /Ni Berlioz ni la sentinelle ne répondent/i.test(ecran6c),
     "S5 (6c): l'ecran distingue ce cas-ci du precedent, et dit ce qu'il a constate"
   );
   await s.page.screenshot({ path: "verify/captures/6c-poste-eteint.png" });

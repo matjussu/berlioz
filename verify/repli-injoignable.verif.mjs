@@ -100,7 +100,7 @@ try {
   // lisait le code au lieu de lire l'ecran.
   const avant = await s.page.evaluate(() => document.body.innerText);
   check(
-    !/Impossible de joindre Roster|hors ligne|éteint/i.test(avant),
+    !/Impossible de joindre Berlioz|hors ligne|éteint/i.test(avant),
     "S0: serveur VIVANT -> aucun ecran degrade (l'instrument part du bon etat)"
   );
   check(avant.trim().length > 0, "S0: la page a bien rendu quelque chose");
@@ -114,15 +114,15 @@ try {
   // On ne force rien : c'est le rafraichissement periodique de la page qui
   // declenche l'appel qui echoue. Le vrai chemin, pas un raccourci de test.
   await s.page.waitForFunction(
-    () => /Impossible de joindre Roster|hors ligne|éteint/i.test(document.body.innerText),
+    () => /Impossible de joindre Berlioz|hors ligne|éteint/i.test(document.body.innerText),
     null,
     { timeout: 30000 }
   );
   const apres = await s.page.evaluate(() => document.body.innerText);
 
   check(
-    /Impossible de joindre Roster/.test(apres),
-    "S2: l'ecran nomme ce qu'il constate - Roster ne repond plus"
+    /Impossible de joindre Berlioz/.test(apres),
+    "S2: l'ecran nomme ce qu'il constate - Berlioz ne repond plus"
   );
   // On cible l'AFFIRMATION, pas le mot. Le nouveau message contient lui aussi
   // "le poste est éteint" - dans "impossible de dire si le poste est éteint
@@ -145,7 +145,7 @@ try {
   );
   check(
     /vient de redémarrer|Réessayez/i.test(apres),
-    "S2: il dit ce qu'il sait - le poste affirme Roster debout, la page ne le joint pas"
+    "S2: il dit ce qu'il sait - le poste affirme Berlioz debout, la page ne le joint pas"
   );
   check(
     !/le poste est éteint ou injoignable/i.test(apres),

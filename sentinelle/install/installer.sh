@@ -46,8 +46,25 @@ fi
 # chemin reel du node qui fait tourner le projet.
 NODE_BIN="$(command -v node)"
 echo "interpreteur epingle : $NODE_BIN ($($NODE_BIN --version))"
-sed -e "s|%h/projets/berlioz|$REPO|g" -e "s|/usr/bin/env node|$NODE_BIN|g" \
-  "$SRC/$UNITE" > "$DEST/$UNITE"
+# L'EN-TETE DU GABARIT NE SUIT PAS DANS LA COPIE INSTALLEE. Il decrit un
+# fichier modele ; recopie tel quel, il ferait dire a l'unite active qu'elle
+# n'est pas l'unite active. C'est exactement le defaut du 31/07, ou la copie
+# installee affirmait "NON INSTALLE" en tournant depuis des jours. On coupe
+# donc au repere et on estampille ce que cette copie EST.
+{
+  cat <<ENTETE
+# Unite systemd (utilisateur) de la sentinelle Berlioz - COPIE INSTALLEE,
+# produite par sentinelle/install/installer.sh a partir du gabarit du depot.
+# Ne pas l'editer a la main : une reinstallation l'ecrase. Le modele vit dans
+# $SRC/$UNITE.
+#
+# Etat reel de cette unite : \`systemctl --user is-active $UNITE\`.
+ENTETE
+  sed -e "1,/^# --- fin en-tete gabarit ---\$/d" \
+      -e "s|%h/projets/berlioz|$REPO|g" \
+      -e "s|/usr/bin/env node|$NODE_BIN|g" \
+      "$SRC/$UNITE"
+} > "$DEST/$UNITE"
 systemctl --user daemon-reload
 systemctl --user enable --now "$UNITE"
 
