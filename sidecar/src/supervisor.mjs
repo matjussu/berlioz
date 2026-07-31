@@ -1387,6 +1387,14 @@ function startAgent(slug) {
   // Astuce : on marque l'agent "working" le temps du subscribe, pour que
   // TOUTES les enveloppes redelivrees tombent dans la file au lieu d'etre
   // injectees une par une. Un seul flush groupe suit.
+  // DROITS EFFECTIFS DE CETTE SESSION, retenus au moment ou on les envoie.
+  //
+  // Une session tourne avec les droits qu'elle avait AU DEMARRAGE : le SDK lit
+  // ses options a l'ouverture. Sans cette trace, l'ecran ne pourrait comparer
+  // que le disque avec lui-meme, et un droit modifie apparaitrait comme actif
+  // alors que l'agent en cours ne le connait pas. C'est le meme motif que la
+  // validation MCP, qui ne prend qu'au montage suivant.
+  entry.droitsAuDemarrage = [...(meta.allowed_tools ?? ["Read", "Glob", "Grep"])];
   entry.status = STATUS.WORKING;
   bus.subscribe(slug);
   entry.status = STATUS.STARTING;
@@ -1807,6 +1815,32 @@ const METHODS = {
     majAgent(agent, champs, "confort", origine),
   "agent.droits": ({ agent, origine, ...champs }) =>
     majAgent(agent, champs, "droits", origine),
+  /**
+   * LECTURE des droits d'un agent.
+   *
+   * Verbe SEPARE, et non un champ ajoute a `agent.status`. Le statut est
+   * diffuse partout, y compris a la vue mobile, qui est deliberement tenue a
+   * l'ecart des droits (c'est la raison d'etre de la scission du 22/07).
+   * Ajouter `allowed_tools` au statut aurait elargi cette surface en silence,
+   * pour la commodite d'un ecran.
+   *
+   * Il rend AUSSI l'etat de la session en cours : un agent demarre tourne avec
+   * les droits qu'il avait AU DEMARRAGE. Sans cette information, l'ecran
+   * afficherait la valeur du disque et laisserait croire qu'elle s'applique.
+   */
+  "agent.droits.lire": ({ agent }) => {
+    const meta = readAgentJson(agent);
+    const entry = registry.get(agent);
+    const enCours = entry?.child && entry.status !== STATUS.STOPPED;
+    return {
+      agent,
+      allowed_tools: meta.allowed_tools ?? [],
+      // Ce que la session VIVANTE utilise. `null` quand aucune ne tourne :
+      // c'est une absence, pas une egalite.
+      actifs: enCours ? (entry.droitsAuDemarrage ?? null) : null,
+      session_en_cours: Boolean(enCours),
+    };
+  },
   "agent.update": ({ agent, slug, origine, ...champs }) => {
     // Le SLUG n'est jamais modifiable : nom du dossier sur le disque, identite
     // sur le bus, clef de toutes les references deja ecrites. On refuse

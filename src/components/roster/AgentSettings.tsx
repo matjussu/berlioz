@@ -27,6 +27,7 @@ import {
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { DroitsAgent } from "./DroitsAgent";
 
 // LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
 // modeles proposables vient de la MESURE (models.list, supportedModels du
@@ -254,6 +255,16 @@ export function AgentSettings({
             <span className="text-[11.5px] text-rk-ghost">
               {etat ?? (fichier ? `Enregistré automatiquement dans ${fichier.path.split("/").pop()}` : "Lecture…")}
             </span>
+
+            {/* ---------- DROITS ----------
+                Sous la personnalite et non dans la colonne de droite : c'est
+                le seul reglage de cet ecran qui touche a ce qu'un agent peut
+                faire sans qu'on le lui demande. Le ranger avec le modele et
+                l'effort - qui sont du confort - l'aurait fait lire comme une
+                preference de plus. */}
+            <div className="mt-2 border-t border-rk-line pt-5">
+              <DroitsAgent agent={agent} />
+            </div>
           </div>
 
           {/* ---------- colonne de droite ---------- */}
