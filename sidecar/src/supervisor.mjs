@@ -47,7 +47,11 @@ import {
   accorderAgir,
   retirerAgir,
 } from "./mobile/pairing.mjs";
-import { detecterTailnet, estIpTailnet, urlDistante } from "./mobile/tailnet.mjs";
+// `estIpTailnet` n'est plus importe ici : la seule condition qui l'appelait
+// gardait un bloc mort (cf etatMobile). Elle reste exportee et testee pour ses
+// autres appelants.
+import { detecterTailnet, urlDistante } from "./mobile/tailnet.mjs";
+import { sonderJoignable } from "./mobile/joignable.mjs";
 import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
 import {
@@ -788,11 +792,37 @@ function arreterMobile() {
 }
 
 function etatMobile() {
+  // LA DETECTION TAILNET NE DEPEND PAS DE L'ECOUTE, et le sortir de la branche
+  // "on ecoute" repare un trou trouve le 31/07 par son vecteur.
+  //
+  // Avant, le retour anticipe ci-dessous ne portait aucun champ `tailnet`. La
+  // vue mobile, qui rend "Mesure du reseau..." tant que le champ est absent,
+  // restait donc sur ce libelle A VIE des que l'ecoute etait eteinte : une
+  // attente qui n'attend rien. C'est le cousin de la colonne qui ne pouvait
+  // jamais se remplir (30/07) - une surface qui ne peut structurellement rien
+  // montrer, et qui a l'air d'etre en train de charger.
+  //
+  // Or la question "Tailscale tourne-t-il, et a quelle adresse" a une reponse
+  // que l'ecoute soit allumee ou non. C'est meme dans cet etat qu'elle est la
+  // plus utile : elle dit ce qui manque AVANT d'allumer.
+  const det = detecterTailnet();
+
   if (!ecouteMobile)
     return {
       ecoute: false,
       host: null,
       port: null,
+      url_distante: null,
+      tailnet: {
+        present: det.present,
+        up: det.up,
+        ipv4: det.ipv4,
+        // Rien n'ecoute : l'adresse tailnet existe peut-etre, mais elle n'est
+        // couverte par aucun socket. On le dit plutot que de laisser croire.
+        couvert: false,
+        raison: det.raison ?? "aucune ecoute mobile active : rien ne repond a cette adresse",
+        guide: det.guide,
+      },
       active_par_l_utilisateur: lireConfMobile().active_par_l_utilisateur,
     };
 
@@ -801,33 +831,65 @@ function etatMobile() {
   const host_effectif = serveurMobile?.address()?.address ?? null;
   const port_effectif = serveurMobile?.address()?.port ?? null;
 
-  // A2 - URL MESUREE depuis l'adresse REELLE du socket (fonction pure, testee
-  // en isolation dans test-tailnet.mjs).
-  const url_distante = urlDistante({
-    host: ecouteMobile.host,
-    port: ecouteMobile.port,
-    host_effectif,
-    port_effectif,
-  });
-
-  // A1 (re-mesure a la lecture) : le tailnet est-il TOUJOURS vivant et est-ce
-  // toujours SUR LUI qu'on ecoute ? On ne met rien en cache - un statut qui
+  // A1 (re-mesure a la lecture) : le tailnet est-il vivant, et l'ecoute
+  // courante le rend-elle joignable ? On ne met rien en cache - un statut qui
   // survit a l'evenement qu'il decrit est le motif qu'on a paye quatre fois.
-  // `vivant` exige que le tailnet soit up ET que l'IP tailnet courante soit
-  // celle du socket : si Tailscale est tombe apres le bind, le socket survit
-  // en silence, et c'est cette divergence qui le rend visible.
-  let tailnet = null;
-  if (estIpTailnet(host_effectif)) {
-    const det = detecterTailnet();
-    tailnet = {
-      present: det.present,
-      up: det.up,
-      ipv4: det.ipv4,
-      vivant: det.up && det.ipv4 === host_effectif,
-      raison: det.up && det.ipv4 === host_effectif ? null : (det.raison ?? "l'IP tailnet a change depuis le bind"),
-      guide: det.guide,
-    };
-  }
+  //
+  // ------------------------------------------------------------------------
+  // CE BLOC ETAIT MORT PAR CONSTRUCTION, et il l'est reste jusqu'au 31/07.
+  //
+  // Il etait garde par `if (estIpTailnet(host_effectif))`, c'est-a-dire par la
+  // condition que le socket soit lie a l'IP tailnet elle-meme. Or la vue mobile
+  // ecoute sur `0.0.0.0` (MobilePanel, HOTE_ECOUTE) - decision d'exposition de
+  // Matteo, parce que sous WSL le chemin qui rend le service joignable au WiFi
+  // est une redirection Windows. `estIpTailnet("0.0.0.0")` est faux a tous les
+  // coups : ce bloc ne s'est donc JAMAIS execute en usage reel, et `tailnet`
+  // valait null a chaque lecture.
+  //
+  // Un calcul dont la propre condition interdit l'execution ne plante pas : il
+  // rend une valeur d'absence qu'on lit comme une information. C'est le cousin
+  // du faux vert, cote donnee.
+  //
+  // REPARE, PAS RETIRE, et le choix se justifie : la question "ce poste est-il
+  // joignable par le tailnet" a un sens quelle que soit l'interface d'ecoute -
+  // ecouter sur 0.0.0.0 inclut l'interface tailnet. On mesure donc la DETECTION
+  // (independante du bind), et `couvert` dit si l'ecoute courante englobe
+  // effectivement l'adresse tailnet. Le bind n'est pas touche.
+  const ecouteToutes = host_effectif === "0.0.0.0" || host_effectif === "::";
+  const couvert = det.up && !!det.ipv4 && (ecouteToutes || det.ipv4 === host_effectif);
+  const tailnet = {
+    present: det.present,
+    up: det.up,
+    ipv4: det.ipv4,
+    // `couvert` remplace l'ancien `vivant` : l'ancien exigeait l'egalite avec
+    // l'adresse du socket, ce qui etait faux des qu'on ecoute sur toutes les
+    // interfaces - et c'est le cas nominal.
+    couvert,
+    raison: couvert
+      ? null
+      : (det.raison ?? "l'ecoute courante ne couvre pas l'adresse tailnet de ce poste"),
+    guide: det.guide,
+  };
+
+  // A2 - L'ADRESSE A COMPOSER SUR LE TELEPHONE, et elle vient de la MESURE.
+  //
+  // Elle etait construite depuis `host_effectif`, donc `http://0.0.0.0:8792/`
+  // en usage reel : une adresse qui ne se compose pas. On la construit
+  // desormais depuis l'IP tailnet MESUREE, et seulement quand l'ecoute la
+  // couvre - sinon `null`, parce qu'une adresse qu'on ne peut pas justifier ne
+  // vaut pas mieux que pas d'adresse (regle du module : ne jamais fabriquer).
+  //
+  // La fonction pure garde son contrat et son levier (`tailscale-url-guessed`
+  // la reconstruit depuis ce qui a ete DEMANDE - soit `0.0.0.0`, une adresse
+  // morte).
+  const url_distante = tailnet.couvert
+    ? urlDistante({
+        host: ecouteMobile.host,
+        port: ecouteMobile.port,
+        host_effectif: tailnet.ipv4,
+        port_effectif,
+      })
+    : null;
 
   return {
     ecoute: true,
@@ -1958,6 +2020,20 @@ const METHODS = {
   // cache). Le bureau s'en sert pour savoir s'il PEUT proposer l'acces
   // distant, et pour afficher l'URL a composer sur le telephone.
   "mobile.tailnet": () => detecterTailnet(),
+  // COMPOSE REELLEMENT l'adresse distante et rapporte ce qui revient.
+  //
+  // Verbe distinct de `mobile.tailnet`, et il le reste : la detection est pure
+  // et gratuite, la sonde ouvre une connexion. Les fondre ferait payer un
+  // aller-retour reseau a chaque lecture d'etat, et surtout ferait dependre une
+  // mesure honnete (Tailscale tourne) d'une mesure qui peut expirer.
+  //
+  // Trois etats rendus, jamais deux : un delai depasse est une IGNORANCE, pas
+  // un verdict negatif.
+  "mobile.joignable": async () => {
+    const det = detecterTailnet();
+    const port_effectif = serveurMobile?.address()?.port ?? null;
+    return sonderJoignable({ ipv4: det.ipv4, port: port_effectif });
+  },
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),

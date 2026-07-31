@@ -75,7 +75,9 @@
     "test:rappel:sec": "ROSTER_RAPPEL_E2E_SEC_SEULEMENT=1 node sidecar/test-rappel-e2e.mjs",
     "test:mcp": "node sidecar/test-mcp-declares.mjs && node sidecar/test-mcp-branchement.mjs",
     "test:mcp:e2e": "node sidecar/test-mcp-canal-e2e.mjs && node sidecar/test-mcp-declares-e2e.mjs",
-    "verify:mcp": "node verify/mcp-validation-ui.verif.mjs"
+    "verify:mcp": "node verify/mcp-validation-ui.verif.mjs",
+    "verify:tailnet": "node verify/mobile-tailnet-ui.verif.mjs",
+    "test:tailnet": "node sidecar/test-tailnet.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
+import { uiSabotaged } from "@/lib/uiSabotage";
 
 // Interface d'ecoute, decision d'exposition de Matteo (21/07) : reseau local.
 // Sous WSL2 le poste n'a aucune interface du reseau local cote Linux ; on
@@ -50,12 +51,48 @@ interface EtatAppairage {
   appareils: Appareil[];
 }
 
+/** Detection Tailscale, MESUREE a chaque lecture (jamais mise en cache). */
+interface EtatTailnet {
+  present: boolean;
+  up: boolean;
+  ipv4: string | null;
+  /** L'ecoute courante englobe-t-elle l'adresse tailnet de ce poste ? */
+  couvert: boolean;
+  raison: string | null;
+  /** Commande a taper sur le poste quand il manque quelque chose. */
+  guide: string | null;
+}
+
 interface EtatEcoute {
   ecoute: boolean;
   host: string | null;
   port: number | null;
   host_effectif?: string | null;
   port_effectif?: number | null;
+  // CES DEUX CHAMPS ETAIENT ENVOYES PAR LE MOTEUR ET JETES PAR CE TYPE.
+  // `mobile.status` les rend depuis toujours ; ne pas les declarer ici les
+  // faisait disparaitre en silence - une donnee produite puis perdue, sans que
+  // rien ne plante ni ne le signale.
+  url_distante?: string | null;
+  tailnet?: EtatTailnet | null;
+}
+
+/** Resultat de la sonde : l'adresse a ete COMPOSEE, voici ce qui est revenu. */
+interface Joignable {
+  etat: "repond" | "ne-repond-pas" | "non-mesure";
+  code: number | null;
+  url: string | null;
+  raison: string | null;
+  mesure_a: string;
+}
+
+/** Heure d'une mesure. Une mesure sans son heure se lit comme un etat courant :
+ *  une reponse obtenue il y a dix minutes n'est pas une reponse maintenant. */
+function heure(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? "?"
+    : d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 /** Temps restant, rendu lisible. `null` si la fenetre est passee. */
@@ -73,6 +110,10 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
   const [occupeEcoute, setOccupeEcoute] = useState(false);
+  // Sonde d'accessibilite. `undefined` = jamais lancee, `null` = en cours.
+  // Trois valeurs distinctes, parce que "pas encore demande" n'est pas "en
+  // train de mesurer" et n'est surtout pas "ne repond pas".
+  const [joignable, setJoignable] = useState<Joignable | null | undefined>(undefined);
   // Sert uniquement a re-rendre le compte a rebours chaque seconde.
   const [, tic] = useState(0);
 
@@ -90,9 +131,35 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
     }
   }, []);
 
+  // LA SONDE OUVRE UNE CONNEXION : elle n'a rien a faire dans la relecture
+  // periodique. `relire()` tourne toutes les 5 s pour le compte a rebours de
+  // l'appairage ; y greffer un aller-retour reseau ferait frapper le serveur
+  // douze fois par minute pour une information qui ne bouge pas si vite. Elle
+  // se lance a l'ouverture, et sur demande.
+  const sonder = useCallback(async () => {
+    setJoignable(null);
+    // SABOTAGE : l'ecran n'appelle plus le verbe. Il affiche alors une adresse
+    // qu'il n'a jamais composee - exactement le drapeau qu'on remplace.
+    if (uiSabotaged("tailnet-sonde-debranchee")) return;
+    try {
+      setJoignable(await agentHost.request<Joignable>("mobile.joignable"));
+    } catch (e) {
+      // Un echec d'appel n'est pas un verdict sur l'adresse : c'est une
+      // ignorance, et elle se dit comme telle.
+      setJoignable({
+        etat: "non-mesure",
+        code: null,
+        url: null,
+        raison: String((e as Error)?.message ?? e),
+        mesure_a: new Date().toISOString(),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     void relire();
-  }, [relire]);
+    void sonder();
+  }, [relire, sonder]);
 
   // Le compte a rebours est un affichage, pas une source de verite : c'est le
   // MOTEUR qui decide qu'un code est mort (il cesse de le rendre). On relit
@@ -124,8 +191,11 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
       } else {
         await agentHost.request("mobile.start", { host: HOTE_ECOUTE });
       }
-      // On ne suppose pas le resultat : on RELIT l'etat mesure.
+      // On ne suppose pas le resultat : on RELIT l'etat mesure. Et on
+      // RE-SONDE : allumer ou eteindre l'ecoute change ce que l'adresse
+      // repond, donc la mesure precedente vient de perimer.
       await relire();
+      void sonder();
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
     } finally {
@@ -231,9 +301,17 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
                     presenterait une supposition comme une mesure. */}
                 {(ecoute.host_effectif ?? ecoute.host) !== "127.0.0.1" && (
                   <div className="mt-2 border border-rk-line bg-rk-field px-3 py-2">
+                    {/* ETIQUETTE PRECISEE LE 31/07. Elle disait "a saisir sur
+                        le telephone", et la section Acces distant en dessous dit
+                        desormais la meme chose avec une adresse MESUREE. Deux
+                        blocs portant la meme consigne, dont l'un est un gabarit
+                        a trous, laissent choisir entre une adresse a deviner et
+                        une adresse connue - en mettant la devinette en premier.
+                        On dit donc de quel chemin il s'agit, et qu'ici Berlioz
+                        ne connait pas l'adresse. */}
                     <div className="text-[11px] text-rk-ghost">
-                      à saisir sur le téléphone - dépend d'une redirection
-                      externe à Berlioz (WSL)
+                      par le WiFi - adresse inconnue de Berlioz, elle dépend
+                      d'une redirection externe (WSL)
                     </div>
                     <div className=" text-[12.5px] text-rk-mid">
                       http://&lt;adresse du poste sur le WiFi&gt;:
@@ -245,6 +323,119 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
             ) : (
               <div className="text-[12.5px] text-rk-dim">
                 Aucune écoute active : un téléphone ne peut pas encore joindre ce poste.
+              </div>
+            )}
+          </div>
+
+          {/* ACCES DISTANT - ce que cet ecran ne savait pas dire.
+              Il parlait d'exposition reseau sans jamais rien mesurer : ni si
+              Tailscale tournait, ni a quelle adresse ce poste repond. Il
+              proposait "http://<adresse du poste sur le WiFi>" - un trou a
+              remplir a la main - alors que le moteur connaissait l'adresse et
+              la jetait. */}
+          <div data-surface="acces-distant">
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
+                Accès distant
+              </span>
+              {ecoute?.tailnet?.up && (
+                <button
+                  type="button"
+                  data-geste="sonder"
+                  disabled={joignable === null}
+                  onClick={() => void sonder()}
+                  className="border border-rk-line px-3 py-1 text-[12px] text-rk-mid transition-colors hover:text-rk-bright disabled:text-rk-mute"
+                >
+                  {joignable === null ? "…" : "Vérifier"}
+                </button>
+              )}
+            </div>
+
+            {!ecoute?.tailnet ? (
+              <div className="text-[12.5px] text-rk-ghost">Mesure du réseau…</div>
+            ) : !ecoute.tailnet.up ? (
+              // TAILSCALE MANQUE OU DORT. On dit lequel des deux - les
+              // confondre enverrait installer ce qui est deja installe - et on
+              // donne la commande exacte plutot qu'un conseil.
+              <div data-tailnet="absent">
+                <div className="text-[12.5px] text-rk-dim">
+                  Ce poste n’est pas joignable à distance : {ecoute.tailnet.raison}
+                </div>
+                {ecoute.tailnet.guide && (
+                  <div className="mt-1.5 border border-rk-line bg-rk-field px-3 py-2 font-mono text-[11.5px] break-all text-rk-mid">
+                    {ecoute.tailnet.guide}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div data-tailnet="up">
+                <div className="text-[12.5px] text-rk-bright">{ecoute.tailnet.ipv4}</div>
+                <div className="text-[11px] text-rk-ghost">
+                  adresse de ce poste sur le tailnet, mesurée à l’instant
+                </div>
+
+                {ecoute.url_distante ? (
+                  <div className="mt-2 border border-rk-line bg-rk-field px-3 py-2">
+                    <div className="text-[11px] text-rk-ghost">à saisir sur le téléphone</div>
+                    <div
+                      data-url-distante
+                      className="font-mono text-[12.5px] break-all text-rk-mid"
+                    >
+                      {ecoute.url_distante}
+                    </div>
+                  </div>
+                ) : (
+                  // AUCUNE ADRESSE PLUTOT QU'UNE ADRESSE INVENTEE. Le tailnet
+                  // est la, mais l'ecoute ne le couvre pas : composer quand
+                  // meme enverrait sur une adresse morte.
+                  <div className="mt-2 text-[12.5px] text-rk-dim">
+                    Aucune adresse à composer : {ecoute.tailnet.raison ?? "l’écoute mobile est éteinte"}
+                  </div>
+                )}
+
+                {/* LE RESULTAT DE LA SONDE, EN TROIS ETATS.
+                    Un delai depasse n'est PAS "ne repond pas" : ce peut etre un
+                    demarrage en cours ou une machine chargee. Le rendre comme un
+                    verdict negatif fabriquerait une certitude a partir d'une
+                    absence - le defaut qu'on repare, retourne. */}
+                <div data-sonde={joignable === undefined ? "jamais" : (joignable?.etat ?? "en-cours")} className="mt-2">
+                  {joignable === undefined ? (
+                    <div className="text-[11.5px] text-rk-ghost">Adresse pas encore composée.</div>
+                  ) : joignable === null ? (
+                    <div className="text-[11.5px] text-rk-ghost">Composition de l’adresse…</div>
+                  ) : joignable.etat === "repond" ? (
+                    <div className="text-[12px] text-rk-mid">
+                      Cette adresse a répondu depuis ce poste
+                      {joignable.code ? ` (${joignable.code})` : ""}, à {heure(joignable.mesure_a)}.
+                    </div>
+                  ) : joignable.etat === "ne-repond-pas" ? (
+                    <div className="text-[12px] text-rk-accent-txt">
+                      Composée à {heure(joignable.mesure_a)} : rien n’a répondu. {joignable.raison}
+                    </div>
+                  ) : (
+                    <div className="text-[12px] text-rk-dim">
+                      Non mesuré à {heure(joignable.mesure_a)} : {joignable.raison}
+                    </div>
+                  )}
+                </div>
+
+                {/* LA PORTEE DE LA MESURE, ET ELLE S'ARRETE AVANT LE TELEPHONE.
+                    Deux limites, pas une, et la seconde est la plus facile a
+                    oublier parce que la sonde a l'air d'etre une mesure de bout
+                    en bout :
+                    - l'etat du tailnet cote telephone ne se mesure pas d'ici ;
+                    - une requete que le poste s'adresse a lui-meme peut boucler
+                      dans la pile locale sans sortir, donc reussir la ou un
+                      pare-feu entrant bloquerait un vrai client.
+                    Sans cette phrase, "a repondu" se lit "le telephone y
+                    accede", et ce n'est pas ce qui a ete mesure. */}
+                {!uiSabotaged("tailnet-portee-muette") && (
+                <p data-portee className="mt-2 text-[11px] leading-relaxed text-rk-ghost">
+                  Cette vérification part de ce poste et y revient : elle montre que le service
+                  écoute à cette adresse, pas que votre téléphone l’atteint. Une requête locale peut
+                  ne pas sortir de la machine, et rien ici ne mesure le tailnet côté téléphone.
+                </p>
+                )}
               </div>
             )}
           </div>
