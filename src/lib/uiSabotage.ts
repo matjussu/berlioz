@@ -48,6 +48,13 @@ const SABOTAGES_UI = {
   // tournent encore.
   "mcp-session-vivante-muette":
     "l'ecran cesse de dire qu'une peremption n'eteint pas les serveurs deja demarres",
+  // Le quatrieme est ne d'une relecture a froid : les deux assertions de
+  // VOCABULAIRE de ce lot n'avaient rien pour rougir. Elles gardent la
+  // difference entre "je les ai vus" et "ils sont surs", et entre "plus rien
+  // ne demarrera" et "c'est coupe" - la garantie de cet ecran EST son
+  // vocabulaire, donc c'est lui qu'il faut savoir casser.
+  "mcp-vocabulaire-affirmatif":
+    "l'ecran affirme que les serveurs valides sont surs, et annonce un arret au lieu d'un non-demarrage",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

@@ -241,19 +241,34 @@ export function McpAgent({ agent }: { agent: AgentStatus }) {
         </ul>
       )}
 
-      {vue.etat === ETAT.ATTENTE && (
-        <p className="rk-prose">
-          Ces serveurs sont déclarés mais n’ont jamais été montrés à personne : aucun ne démarrera
-          avec {agent.name} tant que vous ne les aurez pas validés.
-        </p>
-      )}
+      {/* LEVIER DE VOCABULAIRE. La garantie de cet ecran EST le choix des mots
+          - "je les ai vus" et non "ils sont surs", "plus rien ne demarrera" et
+          non "c'est coupe". Une garantie faite de mots doit pouvoir etre
+          cassee, sinon les assertions qui la tiennent ne prouvent rien. */}
+      {vue.etat === ETAT.ATTENTE &&
+        (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
+          <p className="rk-prose">
+            Ces serveurs sont sûrs : Roster a vérifié leurs commandes. Validez-les pour les
+            autoriser.
+          </p>
+        ) : (
+          <p className="rk-prose">
+            Ces serveurs sont déclarés mais n’ont jamais été montrés à personne : aucun ne
+            démarrera avec {agent.name} tant que vous ne les aurez pas validés.
+          </p>
+        ))}
 
-      {vue.etat === ETAT.PERIME && (
-        <p className="rk-prose rk-prose-fort">
-          La déclaration a changé depuis la dernière validation. Plus aucun de ces serveurs ne
-          démarrera au prochain lancement de {agent.name} tant que vous ne l’aurez pas revue.
-        </p>
-      )}
+      {vue.etat === ETAT.PERIME &&
+        (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
+          <p className="rk-prose rk-prose-fort">
+            La déclaration a changé : ces serveurs sont bloqués, {agent.name} les a arrêtés.
+          </p>
+        ) : (
+          <p className="rk-prose rk-prose-fort">
+            La déclaration a changé depuis la dernière validation. Plus aucun de ces serveurs ne
+            démarrera au prochain lancement de {agent.name} tant que vous ne l’aurez pas revue.
+          </p>
+        ))}
 
       {vue.etat === ETAT.VALIDE && (
         <p className="rk-prose">
