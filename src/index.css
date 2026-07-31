@@ -2,6 +2,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* docs/ porte les planches de conception rapatriees le 31/07 (maquettes HTML,
+ * prototypes). Ce n'est pas du produit, mais Tailwind balaie par defaut tout
+ * le projet non-gitignore et indexait donc leurs classes.
+ * Mesure A/B du 31/07 sur pnpm build : 49,61 ko de CSS sans docs/, 51,13 ko
+ * avec, soit 1,5 ko de classes qui ne servent aucun ecran livre. */
+@source not "../docs";
+
 @custom-variant dark (&:is(.dark *));
 
 /* ==================================================================== *

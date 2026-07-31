@@ -2151,6 +2151,53 @@ est mesure, ce n'est pas une dette.
 
 ---
 
+## `verify:ui` reste ROUGE sur le bandeau modele - ECARTE par decision, pas repare
+
+**Nature de cette ligne, et pourquoi elle est ici.** Les autres entrees de ce
+fichier sont des affirmations non mesurees. Celle-ci est l'inverse : une mesure
+qui rougit et qu'on a decide de ne pas traiter. Elle y figure quand meme parce
+qu'un rouge permanent et MUET est le pire des deux mondes - il apprend a passer
+au-dessus des rouges, et c'est comme ca qu'on cesse de voir un vrai. Tant qu'il
+est declare, il n'apprend rien de faux.
+
+**Le vecteur** : `pnpm verify:ui` (`verify/roster-ui.verif.mjs`), 1 echec sur 7
+controles, les six autres verts. Libelle exact du controle qui rougit :
+`bandeau d'etat : modele MESURE apres le tour (pas le rendu non-mesure)`.
+Reproductible : rejoue 3 fois le 31/07, echec identique a chaque fois. Ce
+vecteur consomme du quota (tour d'agent reel), il n'est pas dans `test:sec`.
+
+**Ce qui est ETABLI, et par quel moyen.** Il PREEXISTE au renommage du depot du
+31/07, et c'est etabli par rejeu, pas par raisonnement :
+
+- SDK re-epingle a `@anthropic-ai/claude-agent-sdk@0.3.215`, la version
+  installee avant le lot : echoue a l'identique. La derive vers 0.3.220 est donc
+  hors de cause.
+- Dossier renomme en arriere en `roster-poc`, vecteur rejoue depuis l'ancien
+  chemin : echoue a l'identique. Le nom du dossier est donc hors de cause.
+
+Deux causes candidates eliminees par mesure. Ce qui reste n'a pas ete instruit.
+
+**Ce que ca touche** : la reconciliation D1, c'est-a-dire le REEL du modele lu
+dans les cles de `result.modelUsage` et non dans `system/init.model` qui n'est
+que l'echo de la requete. Le bandeau affiche le rendu "non mesure" la ou le
+vecteur attend une valeur mesuree. Le sujet est exactement celui de la mesure du
+24/07 sur la source du reel.
+
+**Statut** : ECARTE par decision de Matteo du 31/07 a 11h16. Non corrige, non
+desactive, non rendu vert, non ignore en configuration. Le vecteur reste rouge
+et reste branche.
+
+**Pour trancher** : rouvrir demande une decision NOUVELLE, pas une initiative.
+L'instruction commencerait par mesurer si `result.modelUsage` arrive vraiment au
+superviseur sur ce scenario, ou s'il arrive et se perd entre le superviseur et
+le bandeau - les deux hypotheses n'ont pas le meme cout.
+
+**En attendant** : ne pas ecrire "verify:ui vert" ni "le bandeau affiche un
+modele mesure". Formulation a employer : "verify:ui a un echec connu et ecarte
+sur le bandeau modele, les six autres controles sont verts".
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un
