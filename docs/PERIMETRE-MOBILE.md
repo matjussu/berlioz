@@ -17,7 +17,7 @@ document a jour se verra, parce que les deux comptes divergeront.
 
 ---
 
-## Les 21 routes exposees, telles que le manifeste les declare
+## Les 22 routes exposees, telles que le manifeste les declare
 
 | route | niveau | jeton exige |
 |---|---|---|
@@ -38,6 +38,7 @@ document a jour se verra, parce que les deux comptes divergeront.
 | `GET/HEAD /api/confort` | lecture | lecture |
 | `GET/HEAD /api/asset` | lecture | lecture |
 | `GET/HEAD /api/sentinelle/lien` | action | action |
+| `POST /api/agir/reclamer` | action | **lecture** |
 | `POST /api/agent/eteindre` | action | action |
 | `POST /api/agent/rallumer` | action | action |
 | `POST /api/agent/confort` | action | action |
@@ -85,10 +86,11 @@ le mobile n'atteint que le premier. Un `allowed_tools` elargi depuis un
 telephone perdu changerait ce qu'un agent a le droit de faire sur la machine,
 sans que personne soit devant. **Arbitrage Matteo du 22/07, non rouvert.**
 
-**S'accorder a soi-meme le droit d'agir.** Le second niveau ne s'obtient
-aujourd'hui que depuis le bureau. C'est un TROU CONNU sur une installation sans
-ecran (voir plus bas), pas une decision - mais la forme de sa reparation est un
-sujet de securite, pas d'ergonomie.
+**S'accorder le droit d'agir SANS second facteur.** Un appareil appaire ne peut
+pas se donner l'action tout seul : il lui faut un code emis par la sentinelle
+(voir plus bas). Le jeton de lecture ne suffit pas, et c'est la seule ligne du
+tableau ou le jeton exige est plus faible que le niveau - lire la justification
+dans le manifeste avant d'y toucher.
 
 **Creer ou supprimer un agent, un projet, un ordre.** Aucune route. Le telephone
 pilote ce qui existe, il ne fabrique pas la structure.
@@ -105,7 +107,7 @@ sentinelle, a mettre en favori pendant que tout repond. Voir `NON-VERIFIE.md`.
 
 ---
 
-## LE TROU CONNU : l'octroi du droit d'agir
+## L'OCTROI DU DROIT D'AGIR (trou ferme le 31/07 a 15h)
 
 `accorderAgir` n'est appelable que depuis `MobilePanel.tsx`, donc depuis le
 bureau. Or **le bureau ne peut pas s'ouvrir sur une installation sans ecran** -
@@ -116,7 +118,33 @@ par aucun chemin, et Matteo a ete debloque a la main.
 **Le defaut n'est PAS universel** : sur une machine avec ecran, le bureau existe
 et l'octroi fonctionne. Ce qui est casse, c'est Berlioz sans ecran.
 
-**Deux bornes de conception, etablies avant de chercher une forme** :
+**LA FORME RETENUE** (arbitrage Matteo, 31/07 14h42) : la sentinelle emet sur sa
+page un code a usage unique et borne dans le temps, prefixe `AGIR-`. Le
+telephone le saisit dans Berlioz, qui l'echange contre le droit d'agir.
+
+Pourquoi ca tient, alors que les deux bornes ci-dessous ferment presque tout :
+la sentinelle porte une asymetrie **d'une autre nature** que les jetons du
+mobile - la possession de son secret, qui permet deja d'arreter et de relancer
+Berlioz. **L'autorite existait ; elle etait mal cablee.** On n'en a pas fabrique
+une, on a branche celle qui etait la.
+
+Ce que la sentinelle NE FAIT PAS, et c'est ce qui garde son independance : elle
+n'ecrit rien dans le workspace de Berlioz, ne connait aucun appareil, ne sait
+pas ce qu'est un jeton mobile. Berlioz lit son dossier ; jamais l'inverse.
+L'usage unique est tenu par Berlioz, sous forme d'empreinte.
+
+**REVOCATION, et elle est DOUBLE** - le dire en une moitie serait faux :
+- revoquer l'appareil retire la lecture ET l'action ;
+- faire tourner le secret de la sentinelle (`rm ~/.roster-sentinelle/secret` puis
+  redemarrage) retire le pouvoir de s'en re-accorder.
+
+Le droit accorde est PERMANENT, delibere : borner dans le temps protegerait d'un
+telephone vole qui garderait le droit, or ce meme telephone porte le lien de
+secours et peut se re-emettre un code quand il veut. Borner ne couterait qu'a
+l'utilisateur legitime. Ce serait du theatre.
+
+**Les deux bornes de conception, etablies avant de chercher une forme, et que
+la solution retenue respecte** :
 
 1. Le second niveau ne peut pas s'accorder par une route du MEME systeme de
    jetons. Classee `action`, elle est inutile - elle exige deja ce qu'elle
@@ -126,7 +154,13 @@ et l'octroi fonctionne. Ce qui est casse, c'est Berlioz sans ecran.
    d'etre devant la machine), alors un mecanisme moins couteux est moins
    asymetrique, donc n'est plus un second niveau.
 
-Ce qui reste entre les deux est etroit, et c'est une bonne nouvelle.
+Ce qui reste entre les deux est etroit, et c'est ce qui a permis de trouver vite.
+
+**CE QUI RESTE OUVERT, plus large que l'octroi** : la creation d'un agent, d'un
+projet ou d'un ordre n'existe toujours que sur le bureau, donc nulle part sur
+une installation sans ecran. L'octroi etait le symptome le plus urgent, pas la
+famille entiere. Enonce a traiter : « Berlioz doit etre pilotable sans ecran »,
+au backlog.
 
 ---
 

@@ -38,7 +38,75 @@ export const DELAI_BASE_MS = Number(process.env.SENTINEL_DELAY_MS ?? 3000);
 // LISTE BLANCHE STRICTE. Quatre actions, sans parametre libre.
 // Il n'existe AUCUNE primitive d'execution de chaine dans ce programme :
 // on ne peut pas mal utiliser ce qui n'existe pas.
-export const ACTIONS = ["etat", "demarrer", "arreter", "redemarrer"];
+export const ACTIONS = ["etat", "demarrer", "arreter", "redemarrer", "code-agir"];
+
+/**
+ * LE CODE D'OCTROI - la SEULE chose que la sentinelle ajoute a son role, et
+ * il faut dire precisement ce qu'elle ne fait pas.
+ *
+ * LE PROBLEME, mesure le 31/07. Le droit d'AGIR d'un telephone ne s'accordait
+ * que depuis l'interface bureau, laquelle ne peut pas s'ouvrir sur une
+ * installation sans ecran (ni DISPLAY ni WAYLAND_DISPLAY dans le gestionnaire
+ * systemd utilisateur). Sur cette machine, le second niveau etait donc
+ * inatteignable par tout chemin.
+ *
+ * POURQUOI C'EST LA SENTINELLE QUI LE PORTE. Le second niveau ne peut pas
+ * s'accorder par une route du meme systeme de jetons : classee "action" elle
+ * exigerait deja ce qu'elle accorde, classee "lecture" tout appareil appaire
+ * se l'accorderait. Il faut une SECONDE asymetrie, d'une autre nature. La
+ * sentinelle en porte deja une : la possession de son secret, qui vit hors du
+ * systeme de jetons du mobile et permet deja d'arreter et de relancer
+ * Berlioz. L'autorite existait ; elle etait mal cablee.
+ *
+ * CE QUE CETTE FONCTION NE FAIT PAS, et c'est ce qui garde la sentinelle
+ * independante de ce qu'elle sauve : elle n'ecrit RIEN dans le workspace de
+ * Berlioz, ne connait aucun appareil, ne sait pas ce qu'est un jeton mobile.
+ * Elle affiche un secret de plus dans SON dossier. C'est Berlioz qui echange
+ * ce code contre un droit, et c'est Berlioz qui se souvient de l'avoir
+ * consomme.
+ *
+ * VOCABULAIRE DISTINCT DU CODE D'APPAIRAGE, delibere : deux niveaux, deux
+ * formes. Un code d'appairage vaut "ABC-234" ; celui-ci est prefixe AGIR-.
+ * Confondre les deux ferait saisir un code de premier niveau la ou l'on
+ * demande le second, et un utilisateur ne doit pas avoir a se souvenir lequel
+ * est lequel.
+ */
+const CODE_AGIR_FICHIER = () => path.join(DIR, "code-agir.json");
+export const CODE_AGIR_VALIDITE_MS = Number(
+  process.env.SENTINEL_CODE_TTL_MS ?? 5 * 60_000
+);
+
+function genererCodeAgir() {
+  // Recopie a la main : ni 0/O ni 1/I.
+  const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let out = "";
+  for (const b of crypto.randomBytes(8)) out += alphabet[b % alphabet.length];
+  return `AGIR-${out.slice(0, 4)}-${out.slice(4)}`;
+}
+
+/** Emet un code d'octroi. Remplace tout code en attente. */
+export function ouvrirCodeAgir({ maintenant = Date.now() } = {}) {
+  fs.mkdirSync(DIR, { recursive: true });
+  const code = genererCodeAgir();
+  const entree = {
+    code,
+    cree_le: new Date(maintenant).toISOString(),
+    expire_le: new Date(maintenant + CODE_AGIR_VALIDITE_MS).toISOString(),
+  };
+  fs.writeFileSync(CODE_AGIR_FICHIER(), JSON.stringify(entree, null, 2) + "\n", { mode: 0o600 });
+  return entree;
+}
+
+/** Le code en cours, ou null. Lecture seule - la consommation est chez Berlioz. */
+export function codeAgirEnCours({ maintenant = Date.now() } = {}) {
+  try {
+    const e = JSON.parse(fs.readFileSync(CODE_AGIR_FICHIER(), "utf8"));
+    if (new Date(e.expire_le).getTime() <= maintenant) return null;
+    return e;
+  } catch {
+    return null;
+  }
+}
 
 // Commande de lancement : argv FIXE, jamais une chaine passee au shell.
 // Elle est lue une fois au demarrage et n'est pas modifiable par l'API.
@@ -542,6 +610,7 @@ export function traiterAction(action, { fourniSecret, spawnFn, killFn } = {}) {
   if (action === "etat") return { code: 200, body: etat() };
   if (action === "demarrer") return { code: 200, body: demarrer({ spawnFn }) };
   if (action === "arreter") return { code: 200, body: arreter({ killFn }) };
+  if (action === "code-agir") return { code: 200, body: ouvrirCodeAgir() };
   return { code: 200, body: redemarrer({ spawnFn, killFn }) };
 }
 
@@ -551,6 +620,7 @@ const ech = (s) =>
 
 function pageHtml(e) {
   const badge = e.roster === "en-marche" ? "EN MARCHE" : "ARRETE";
+  const codeAgir = codeAgirEnCours();
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Roster - sentinelle</title>
 <style>body{font:16px system-ui;margin:0;padding:24px;background:#111;color:#eee}
@@ -558,6 +628,7 @@ h1{font-size:18px;margin:0 0 16px}.b{display:inline-block;padding:6px 12px;borde
 .on{background:#16341f;color:#7ee2a8}.off{background:#3a1a1a;color:#ff9c9c}
 button{font:inherit;padding:14px 20px;margin:8px 8px 0 0;border:0;border-radius:8px;background:#2a2a2a;color:#eee}
 ul{padding-left:18px;color:#aaa;font-size:14px}
+.code{font:700 26px ui-monospace,Menlo,monospace;letter-spacing:.12em;margin:8px 0 4px;color:#7ee2a8}
 .ec{margin:16px 0;padding:12px 14px;border:1px solid #f24405;background:#2a1410;color:#ffd9cc;font-size:14px;line-height:1.5}
 .ec details{margin-top:8px}.ec summary{cursor:pointer;color:#ff9c9c}
 .ec ul{color:#c9b6b0;font-size:12px;word-break:break-all}
@@ -586,6 +657,18 @@ ${
 <form method="post"><button name="a" value="redemarrer">Redemarrer</button>
 <button name="a" value="demarrer">Demarrer</button>
 <button name="a" value="arreter">Arreter</button></form>
+<h2 style="font-size:15px">Autoriser un telephone a AGIR</h2>
+<p class="ec__note" style="margin:0 0 8px">Un telephone appaire peut LIRE. Pour qu'il puisse aussi
+agir - allumer, eteindre, decider - saisissez ce code dans Berlioz sur le telephone.
+Il vaut ${Math.round(CODE_AGIR_VALIDITE_MS / 60000)} min et ne sert qu'UNE fois.</p>
+${
+  codeAgir
+    ? `<p class="code">${ech(codeAgir.code)}</p><p class="ec__note">expire ${new Date(
+        codeAgir.expire_le
+      ).toLocaleTimeString("fr-FR")}</p>`
+    : ""
+}
+<form method="post"><button name="a" value="code-agir">${codeAgir ? "Emettre un autre code" : "Emettre un code"}</button></form>
 <h2 style="font-size:15px">Historique</h2><ul>${(e.historique ?? [])
     .slice(-8)
     .reverse()

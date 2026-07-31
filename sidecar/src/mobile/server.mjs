@@ -177,6 +177,9 @@ export function creerServeurMobile(deps) {
     listerConfort = null,
     // Les approbations en attente, TOUTES, classees ou non.
     listerApprobations = null,
+    // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
+    // la route se voit, et elle dit qu'elle n'est pas branchee.
+    reclamerAgir = null,
     sentinelleUrl = null,
     // LE LIEN DE SECOURS, secret compris. Fourni par l'appelant, JAMAIS lu ici :
     // ce serveur ne sait pas ou vit la sentinelle sur le disque, et il ne doit
@@ -338,6 +341,30 @@ export function creerServeurMobile(deps) {
      * elle servira, ce serveur sera mort - c'est pour ca qu'on la demande
      * avant.
      */
+    /**
+     * ECHANGER UN CODE DE SENTINELLE CONTRE LE DROIT D'AGIR.
+     *
+     * Ce serveur ne VALIDE rien lui-meme : il transporte. La verification du
+     * code, sa consommation et l'octroi sont chez l'appelant, qui seul sait ou
+     * vit la sentinelle et ce qu'est un appareil. Un transport qui se doterait
+     * de sa propre garde serait le contournement que personne ne surveille.
+     */
+    reclamerAgir: async ({ req, res, jeton }) => {
+      if (!reclamerAgir)
+        return json(res, 501, { erreur: "octroi par code non branche sur ce serveur" });
+      const p = await lireCorps(req);
+      if (!p.code) return json(res, 400, { erreur: "code requis" });
+      try {
+        const r = await reclamerAgir({ code: String(p.code), jeton });
+        // Un refus est un REFUS, avec sa raison. Repondre 200 sur un code
+        // invalide laisserait l'ecran annoncer un droit que le systeme n'a pas
+        // accorde.
+        return json(res, r?.ok ? 200 : 403, r);
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
     sentinelleLien: ({ res }) => {
       const url = typeof lienSentinelle === "function" ? lienSentinelle() : lienSentinelle;
       if (!url)

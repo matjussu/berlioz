@@ -46,7 +46,9 @@ import {
   etatAppairage,
   accorderAgir,
   retirerAgir,
+  appareilAutorise,
 } from "./mobile/pairing.mjs";
+import { reclamerAgirAvecCode } from "./mobile/octroi.mjs";
 // `estIpTailnet` n'est plus importe ici : la seule condition qui l'appelait
 // gardait un bloc mort (cf etatMobile). Elle reste exportee et testee pour ses
 // autres appelants.
@@ -700,6 +702,31 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Les approbations en attente, y compris celles d'agents SANS ordre - le
     // cas courant quand Matteo allume un agent depuis son telephone.
     listerApprobations: () => toutesLesApprobations(WORKSPACE),
+    /**
+     * L'ECHANGE : un code de sentinelle contre le droit d'AGIR.
+     *
+     * LE SENS DE LECTURE COMPTE. Berlioz LIT le dossier de la sentinelle ; la
+     * sentinelle ne lit rien de Berlioz et ne sait rien des appareils. Elle a
+     * emis un secret de plus sur sa page, c'est tout. L'inverse - une
+     * sentinelle qui ecrirait un droit dans ce workspace - lui donnerait une
+     * raison de connaitre l'etat de ce qu'elle sauve, et c'est exactement ce
+     * que son independance interdit.
+     *
+     * L'USAGE UNIQUE EST TENU ICI, pas chez elle : un code consomme est
+     * inscrit dans le workspace de Berlioz. Un code a usage unique qui
+     * resservirait serait un etat qui survit a son evenement, motif paye
+     * quatre fois.
+     *
+     * LE DROIT ACCORDE EST PERMANENT, et ce n'est pas un relachement. Une
+     * borne temporelle protege d'un telephone vole qui garderait le droit ;
+     * or ce meme telephone porte le lien de secours, donc il peut se
+     * re-emettre un code quand il veut. Borner ne couterait qu'a Matteo, sans
+     * rien retirer a l'attaquant : ce serait du theatre. La revocation reelle
+     * est double et elle est documentee - revoquer l'appareil retire lecture
+     * ET action, faire tourner le secret de la sentinelle retire le pouvoir
+     * de se re-accorder.
+     */
+    reclamerAgir: ({ code, jeton }) => reclamerAgirAvecCode(WORKSPACE, { code, jeton }),
     /**
      * LE VOCABULAIRE DU CONFORT : ce qu'un ecran a le droit de PROPOSER.
      *

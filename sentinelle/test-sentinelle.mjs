@@ -45,7 +45,25 @@ const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8
 // ---------- RES4 : liste blanche STRICTE (le plus sensible) ----------
 {
   const s = S.secret();
-  check(S.ACTIONS.length === 4, "RES4: exactement 4 actions autorisees");
+  /**
+   * LA LISTE LITTERALE, ECRITE ICI, et pas un simple compte.
+   *
+   * Elle valait `ACTIONS.length === 4`. Un compte se met a jour sans qu'on
+   * regarde CE QU'ON A AJOUTE : le 31/07 une cinquieme action est arrivee
+   * (`code-agir`), et un `=== 5` aurait passe sans que personne relise la
+   * nouvelle entree. Or c'est la liste la plus sensible du programme - celle
+   * qui borne ce qu'un porteur du secret peut declencher.
+   *
+   * L'attendu est donc ECRIT ICI, en toutes lettres, et non relu du module :
+   * sinon la liste se comparerait a elle-meme. Ajouter une action fait rougir
+   * ce controle, et c'est voulu - on veut que quelqu'un dise oui a chaque
+   * elargissement de cette surface.
+   */
+  check(
+    JSON.stringify([...S.ACTIONS].sort()) ===
+      JSON.stringify(["arreter", "code-agir", "demarrer", "etat", "redemarrer"]),
+    `RES4: la liste blanche est EXACTEMENT celle attendue (recu: ${S.ACTIONS.join(", ")})`
+  );
   check(
     !S.ACTIONS.some((a) => /exec|shell|run|cmd|eval/i.test(a)),
     "RES4: aucune action d'execution generique"

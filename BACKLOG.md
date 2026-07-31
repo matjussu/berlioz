@@ -181,6 +181,22 @@ donne** et jamais **quel workspace la production lui donne** ; l'écran vide y e
 et jamais « zéro est-il la bonne réponse ici » ; et aucune assertion ne portait sur le nom,
 ce qui est pourquoi le renommage du 25/07 n'a eu aucun témoin.
 
+**3.2 Berlioz doit être pilotable sans écran** - OUVERT, énoncé posé le 31/07 à 15h.
+
+Le défaut trouvé ce jour-là - le droit d'agir ne s'accordait que depuis le bureau -
+est fermé (code de sentinelle, cf. `docs/PERIMETRE-MOBILE.md`). **Mais c'était un
+symptôme, pas la famille.** Mesure du 31/07 : le gestionnaire systemd utilisateur
+ne porte ni `DISPLAY` ni `WAYLAND_DISPLAY`, donc l'interface bureau ne s'ouvre pas
+sur cette installation - et tout ce qui n'existe que là est inatteignable.
+
+Inventaire de ce qui est dans le même cas, relevé en écrivant
+`docs/PERIMETRE-MOBILE.md` : créer un agent, créer un projet, dispatcher un ordre,
+modifier les droits (`allowed_tools`, celui-là par arbitrage et non par oubli).
+
+La question à trancher avant de coder n'est pas une route de plus : **est-ce que
+cette installation est un poste de travail qui a perdu son écran, ou un serveur
+qui n'en a jamais eu ?** Les deux ne se réparent pas pareil.
+
 **3.1 La refonte de l'interface téléphone** - OUVERT, annoncé par Matteo le 31/07, pas encore
 spécifié. C'est un chantier à part entière et probablement gros. Le 3.0 en est le premier
 morceau naturel.

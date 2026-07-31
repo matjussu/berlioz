@@ -196,6 +196,30 @@ const EXPOSE_DECLARE = [
   //      et dans docs/NON-VERIFIE.md.
   { chemin: "/api/sentinelle/lien", methodes: ["GET", "HEAD"], niveau: "action", jeton: "action", handler: "sentinelleLien" },
 
+  /**
+   * RECLAMER LE DROIT D'AGIR - la SEULE entree dont le jeton est plus faible
+   * que le niveau, et il faut lire pourquoi avant d'y toucher.
+   *
+   * `niveau: "action"` (elle ECRIT : elle accorde un droit) mais
+   * `jeton: "lecture"`. Ce n'est PAS un relachement, c'est la seule forme
+   * possible :
+   *   - classee `jeton: "action"`, elle exigerait deja ce qu'elle accorde -
+   *     inutile a qui l'a, inatteignable a qui ne l'a pas ;
+   *   - classee `jeton: "lecture"` SANS second facteur, tout appareil appaire
+   *     s'accorderait l'action et le second niveau ne voudrait plus rien dire.
+   *
+   * CE QUI LA GARDE N'EST DONC PAS LE JETON, C'EST LE CODE. Un code a usage
+   * unique et borne dans le temps, emis par la SENTINELLE sur sa propre page,
+   * derriere SON secret - une asymetrie d'une autre nature que les jetons du
+   * mobile, et qui vit hors de ce systeme. Le jeton de lecture ne sert ici qu'a
+   * savoir A QUEL APPAREIL accorder ; il n'autorise rien.
+   *
+   * NE PAS "SIMPLIFIER" CETTE LIGNE en alignant jeton sur niveau. Ce serait
+   * rendre la route inutile en croyant la durcir - le durcissement qui casse,
+   * pendant du relachement qui a l'air d'un durcissement.
+   */
+  { chemin: "/api/agir/reclamer", methodes: ["POST"], niveau: "action", jeton: "lecture", handler: "reclamerAgir" },
+
   { chemin: "/api/agent/eteindre", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentEteindre" },
   { chemin: "/api/agent/rallumer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentRallumer" },
   { chemin: "/api/agent/confort", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentConfort" },
