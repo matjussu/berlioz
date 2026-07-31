@@ -1,0 +1,31 @@
+# Instrument TEMPORAIRE de diagnostic. Ne fait pas partie du fonctionnement de
+# Berlioz. Il se pose avant un test d'extinction et se retire apres.
+#
+# POURQUOI UNE UNITE, ET PAS UNE COMMANDE LANCEE A LA MAIN. L'arret a mesurer
+# ne se produit pas dans l'instance ou l'on prepare le test : il se produit dans
+# l'instance SUIVANTE, celle que la tache planifiee demarre apres l'extinction.
+# Une capture lancee a la main mourrait avec l'instance courante et manquerait
+# l'evenement. Il faut donc qu'elle redemarre avec la distribution.
+#
+# POURQUOI ELLE NE MAINTIENT PAS LA DISTRIBUTION. C'est un processus Linux, pas
+# un client Windows. Mesure du 31/07/2026 : a 19:06:21 la distribution a ete
+# arretee alors que roster-sentinelle.service et tmux-claude.service tournaient.
+# Des processus Linux vivants n'empechent pas l'arret.
+#
+# RuntimeMaxSec : filet. Si on oublie de retirer cette unite, elle s'arrete
+# d'elle-meme au bout de 30 minutes au lieu de laisser un busctl root tourner
+# indefiniment. Un instrument oublie est une dette, pas une trace.
+
+[Unit]
+Description=Capture de l'appelant de l'arret de la distribution (diagnostic temporaire)
+After=dbus.service
+Requires=dbus.service
+
+[Service]
+Type=simple
+ExecStart=/home/matteo_linux/projets/berlioz/scripts/berlioz-capture-arret.sh
+RuntimeMaxSec=1800
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
