@@ -27,10 +27,33 @@ fi
 mkdir -p "$DEST" "$HOME/.roster-sentinelle"
 
 # La configuration dit QUOI lancer. argv fixe, jamais une chaine shell.
+#
+# CHEMIN ABSOLU, RESOLU ICI, et pas un nom nu. Mesure du 31/07 a 12h36 : la
+# config portait `["pnpm", ...]`, le service systemd utilisateur a un PATH
+# minimal (neuf repertoires, aucun nvm), et `spawn` a emis un ENOENT
+# ASYNCHRONE qui a TUE la sentinelle. Le meme raisonnement que pour
+# l'interpreteur node epingle plus bas : ce qui est resolu a l'installation ne
+# depend plus de l'environnement du service.
+#
+# Pourquoi ici plutot qu'un PATH complet dans l'unite : les deux figent la
+# version de node, donc ni l'un ni l'autre n'est plus durable. Ce qui les
+# separe est la FACON D'ECHOUER. Un chemin absolu est verifie AVANT le
+# lancement (`resoudreBinaire`) et l'echec est nomme sur la page ; un nom nu
+# resolu par le PATH echoue a l'interieur de `spawn`, de facon asynchrone -
+# c'est-a-dire exactement le defaut qu'on vient de payer.
+#
+# CE QUI EST LANCE : le sidecar, pas l'application de bureau. Mesure du 31/07 :
+# le gestionnaire systemd utilisateur ne porte NI DISPLAY NI WAYLAND_DISPLAY,
+# donc `tauri dev` n'a pas d'ecran ou s'ouvrir depuis ce contexte - c'est ce
+# qu'avait deja constate la mesure du 22/07. Le sidecar, lui, sert la vue
+# mobile sans affichage, et c'est ce dont on a besoin quand on relance a
+# distance : etre injoignable est justement la situation ou l'on n'est pas
+# devant l'ecran.
 if [ ! -f "$HOME/.roster-sentinelle/config.json" ]; then
+  NODE_POUR_CONFIG="$(command -v node)"
   cat > "$HOME/.roster-sentinelle/config.json" <<JSON
 {
-  "argv": ["pnpm", "tauri", "dev"],
+  "argv": ["$NODE_POUR_CONFIG", "$REPO/sidecar/src/dev-bridge.mjs"],
   "cwd": "$REPO",
   "port": 8791,
   "observer_seulement": true

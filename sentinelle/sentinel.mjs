@@ -84,6 +84,70 @@ export function vivant(pid) {
 }
 
 /**
+ * OU EST LE BINAIRE - et on le sait AVANT de tenter.
+ *
+ * CE QUI JUSTIFIE CETTE FONCTION, mesure le 31/07 a 12h36. Matteo appuie sur
+ * Demarrer depuis son telephone. La config portait `argv: ["pnpm", ...]`, un
+ * nom nu ; la sentinelle tourne en service systemd UTILISATEUR, dont le PATH
+ * est minimal et ne contient pas le repertoire nvm ou vit pnpm. `spawn` a
+ * donc emis un `error` ENOENT - de facon ASYNCHRONE, apres le retour de
+ * `demarrer`, sur un ChildProcess sans ecouteur. Exception non captee, et LA
+ * SENTINELLE EST MORTE. Le geste cense relancer Berlioz a tue le programme
+ * qui surveille Berlioz.
+ *
+ * Un ENOENT asynchrone est la pire forme d'echec ici : il arrive apres qu'on
+ * a repondu, donc l'appelant a deja recu un succes, et il tue le processus
+ * plutot que la requete. On le transforme donc en refus SYNCHRONE : on
+ * regarde si le binaire existe avant de le lancer, et on nomme ce qu'on a
+ * cherche. Un echec qui se produit avant l'action est un echec qu'on peut
+ * raconter.
+ *
+ * Le garde asynchrone reste pose quand meme (voir `demarrer`) : cette
+ * fonction couvre le cas mesure, pas tous les cas. Un binaire present mais
+ * non executable, un cwd disparu, une limite de processus atteinte, echouent
+ * encore a l'autre bout - et ne doivent pas plus tuer la sentinelle.
+ */
+export function resoudreBinaire(cmd, { env = process.env, acces = fs.accessSync } = {}) {
+  if (!cmd || typeof cmd !== "string")
+    return { ok: false, raison: "aucune commande configuree (argv vide)" };
+
+  const executable = (p) => {
+    try {
+      acces(p, fs.constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // Chemin ABSOLU : c'est la forme que l'installateur pose, et la seule qui
+  // ne depende pas du PATH du service.
+  if (cmd.includes("/")) {
+    return executable(cmd)
+      ? { ok: true, chemin: cmd }
+      : {
+          ok: false,
+          raison: `binaire introuvable ou non executable : ${cmd}`,
+          cherche: [cmd],
+        };
+  }
+
+  // Nom NU : on refait ce que ferait spawn, mais en le RACONTANT. La liste
+  // des chemins essayes part dans la reponse : "pnpm introuvable" sans dire ou
+  // on a cherche oblige a deviner, et c'est justement ce que Matteo a vecu.
+  const chemins = String(env.PATH ?? "").split(":").filter(Boolean);
+  const essayes = chemins.map((d) => path.join(d, cmd));
+  const trouve = essayes.find(executable);
+  return trouve
+    ? { ok: true, chemin: trouve }
+    : {
+        ok: false,
+        raison: `"${cmd}" introuvable dans le PATH du service (${chemins.length} repertoire(s))`,
+        cherche: essayes,
+      };
+}
+
+/**
  * PLANTAGE vs ARRET VOLONTAIRE - le coeur du lot.
  *
  * La nature d'un arret n'est PAS deduite du code de sortie : un code 0 peut
@@ -170,31 +234,106 @@ export function classerArret({
 
 // ---------- actions (liste blanche, aucune commande libre) ----------
 
+/** Consigne un echec de lancement dans l'etat, sans jamais lever. */
+function consignerEchec(raison, { cherche = null } = {}) {
+  const maintenant = new Date().toISOString();
+  try {
+    const e = lireEtat();
+    ecrireEtat({
+      ...e,
+      pid: null,
+      dernier_echec: { at: maintenant, raison, cherche },
+      historique: [...(e.historique ?? []), { evt: "echec-lancement", at: maintenant, raison }].slice(-50),
+    });
+  } catch {
+    // Meme le journal ne doit pas pouvoir tuer la sentinelle. Un disque plein
+    // fait perdre la trace, pas le surveillant.
+  }
+  return { at: maintenant, raison, cherche };
+}
+
 export function demarrer({ config = lireConfig(), spawnFn = spawn } = {}) {
   const e = lireEtat();
   if (vivant(e.pid)) return { deja_lance: true, pid: e.pid };
+
+  const [cmd, ...args] = config.argv;
+
+  // PRE-VOL. On refuse AVANT de tenter, et on dit ce qu'on a cherche.
+  const bin = resoudreBinaire(cmd);
+  if (!bin.ok) {
+    const echec = consignerEchec(bin.raison, { cherche: bin.cherche ?? null });
+    return { demarre: false, pid: null, erreur: echec.raison, cherche: echec.cherche };
+  }
+
   // CONSOMMATION de l'intention : elle a decrit un arret qui a eu lieu,
   // elle ne doit pas survivre au demarrage suivant.
   leverIntentionArret();
 
-  const [cmd, ...args] = config.argv;
-  // shell: false - aucune interpolation, aucune chaine passee a un shell
-  const child = spawnFn(cmd, args, {
-    cwd: config.cwd,
-    detached: true,
-    stdio: "ignore",
-    shell: false,
+  let child;
+  try {
+    // shell: false - aucune interpolation, aucune chaine passee a un shell
+    child = spawnFn(bin.chemin, args, {
+      cwd: config.cwd,
+      detached: true,
+      stdio: "ignore",
+      shell: false,
+      /**
+       * LE PATH DE L'ENFANT PORTE LE DOSSIER DU BINAIRE.
+       *
+       * Resoudre le lanceur en chemin absolu ne suffit pas : un lanceur
+       * cherche ses voisins. `pnpm` invoque `node`, et tous deux vivent dans
+       * le meme repertoire nvm - absent du PATH minimal d'un service systemd
+       * utilisateur (mesure du 31/07 : ni /home/.../nvm/... ni rien d'
+       * approchant dans les neuf repertoires du service). Sans cette ligne, on
+       * deplace l'ENOENT du parent vers l'enfant, et il redevient invisible.
+       *
+       * On PREFIXE, on ne remplace pas : ce qui etait joignable le reste.
+       */
+      env: {
+        ...process.env,
+        PATH: `${path.dirname(bin.chemin)}:${process.env.PATH ?? ""}`,
+      },
+    });
+  } catch (err) {
+    // Echec SYNCHRONE (cwd inexistant, arguments invalides).
+    const echec = consignerEchec(`lancement refuse : ${String(err?.message ?? err)}`);
+    return { demarre: false, pid: null, erreur: echec.raison };
+  }
+
+  /**
+   * LE GARDE QUI MANQUAIT, et c'est lui qui a coute la sentinelle.
+   *
+   * `spawn` ne leve pas : il emet `error` sur l'enfant, plus tard, sur une
+   * autre boucle. Un ChildProcess sans ecouteur `error` transforme cet
+   * evenement en exception non captee - donc en mort du processus PARENT.
+   * Le 31/07, le parent etait la sentinelle.
+   *
+   * Cet ecouteur ne repare rien : il ENREGISTRE et il se tait. C'est
+   * exactement ce qu'on veut d'un surveillant - il n'a pas a savoir relancer
+   * ce qui ne se lance pas, il a a rester debout pour le dire.
+   */
+  child.on?.("error", (err) => {
+    consignerEchec(`lancement echoue : ${String(err?.message ?? err)}`);
   });
   child.unref?.();
+
+  // PAS DE PID, PAS DE DEMARRAGE. Avant, l'etat etait ecrit avec `pid: null`
+  // et la reponse annoncait `demarre: true` - un succes affirme sur un
+  // lancement qui n'avait pas eu lieu.
+  if (!child.pid) {
+    const echec = consignerEchec("lancement sans pid : le processus n'a pas ete cree");
+    return { demarre: false, pid: null, erreur: echec.raison };
+  }
 
   const maintenant = new Date().toISOString();
   ecrireEtat({
     ...e,
-    pid: child.pid ?? null,
+    pid: child.pid,
     demarre_le: maintenant,
+    dernier_echec: null,
     historique: [...(e.historique ?? []), { evt: "demarrage", at: maintenant }].slice(-50),
   });
-  return { demarre: true, pid: child.pid ?? null };
+  return { demarre: true, pid: child.pid, binaire: bin.chemin };
 }
 
 export function arreter({ killFn = (pid, sig) => process.kill(pid, sig) } = {}) {
@@ -237,6 +376,12 @@ export function etat() {
     arret_volontaire_en_cours: arretVolontaireDemande(),
     relances_consecutives: e.relances ?? 0,
     abandonne: (e.relances ?? 0) >= MAX_RELANCES,
+    // LE DERNIER ECHEC DE LANCEMENT, s'il y en a eu un. Il sort de l'etat
+    // parce qu'un geste qui echoue doit se voir SUR LA PAGE : le 31/07,
+    // Matteo a appuye et n'a rien su, sinon que "ca plante". La sentinelle
+    // est precisement l'endroit ou l'on se trouve quand plus rien d'autre ne
+    // parle - c'est le dernier endroit qui a le droit de se taire.
+    dernier_echec: e.dernier_echec ?? null,
     historique: (e.historique ?? []).slice(-10),
   };
 }
@@ -359,6 +504,10 @@ export function traiterAction(action, { fourniSecret, spawnFn, killFn } = {}) {
   return { code: 200, body: redemarrer({ spawnFn, killFn }) };
 }
 
+/** Echappement minimal : cette page compose des messages systeme. */
+const ech = (s) =>
+  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
 function pageHtml(e) {
   const badge = e.roster === "en-marche" ? "EN MARCHE" : "ARRETE";
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -367,11 +516,32 @@ function pageHtml(e) {
 h1{font-size:18px;margin:0 0 16px}.b{display:inline-block;padding:6px 12px;border-radius:6px;font-weight:600}
 .on{background:#16341f;color:#7ee2a8}.off{background:#3a1a1a;color:#ff9c9c}
 button{font:inherit;padding:14px 20px;margin:8px 8px 0 0;border:0;border-radius:8px;background:#2a2a2a;color:#eee}
-ul{padding-left:18px;color:#aaa;font-size:14px}</style>
+ul{padding-left:18px;color:#aaa;font-size:14px}
+.ec{margin:16px 0;padding:12px 14px;border:1px solid #f24405;background:#2a1410;color:#ffd9cc;font-size:14px;line-height:1.5}
+.ec details{margin-top:8px}.ec summary{cursor:pointer;color:#ff9c9c}
+.ec ul{color:#c9b6b0;font-size:12px;word-break:break-all}
+.ec__note{margin:8px 0 0;color:#c9b6b0;font-size:12px}</style>
 <h1>Roster</h1><p><span class="b ${e.roster === "en-marche" ? "on" : "off"}">${badge}</span></p>
 <p>${e.depuis ? `depuis ${new Date(e.depuis).toLocaleString("fr-FR")}` : "arrete"}</p>
 ${e.abandonne ? `<p class="b off">relances abandonnees - intervention necessaire</p>` : ""}
 ${e.arret_volontaire_en_cours ? `<p>arret volontaire : la sentinelle ne relancera pas</p>` : ""}
+${
+  // UN GESTE QUI ECHOUE SE VOIT ICI. Il est rendu avec ce qui a ete cherche :
+  // "pnpm introuvable" sans dire ou oblige a deviner, et c'est ce que Matteo
+  // a vecu le 31/07. On echappe : la raison vient d'un message systeme, donc
+  // d'une chaine qu'on ne compose pas.
+  e.dernier_echec
+    ? `<div class="ec"><strong>Le dernier lancement a echoue</strong><br>${ech(e.dernier_echec.raison)}
+${
+  e.dernier_echec.cherche?.length
+    ? `<details><summary>chemins essayes (${e.dernier_echec.cherche.length})</summary><ul>${e.dernier_echec.cherche
+        .map((c) => `<li>${ech(c)}</li>`)
+        .join("")}</ul></details>`
+    : ""
+}
+<p class="ec__note">La sentinelle, elle, est toujours debout - c'est pour ca que vous lisez ceci.</p></div>`
+    : ""
+}
 <form method="post"><button name="a" value="redemarrer">Redemarrer</button>
 <button name="a" value="demarrer">Demarrer</button>
 <button name="a" value="arreter">Arreter</button></form>
