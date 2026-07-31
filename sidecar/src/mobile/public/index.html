@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0e0e0e">
+<meta name="theme-color" content="#f3f2ef">
 <link rel="manifest" href="/manifest.json">
 <link rel="stylesheet" href="/style.css">
 <title>Berlioz</title>
@@ -63,6 +63,8 @@ let generation = 0;
 // Ecran agents ouvert ? Meme nature que projetOuvert : etat de session de
 // page, jamais persiste.
 let vueAgents = false;
+// Ecran planning ouvert ? Meme nature que vueAgents.
+let vuePlanning = false;
 // Cet appareil peut-il AGIR ? APPRIS du serveur a chaque lecture, jamais
 // decide ici et jamais range dans localStorage : un droit qu'on garderait en
 // memoire survivrait a son expiration, et l'ecran proposerait des gestes que
@@ -181,13 +183,21 @@ function ecranEtat(etat) {
         const c = etat.dernier_contact ? depuis(etat.dernier_contact) : null;
         return c && c !== "—" ? `<div class="etat-plein__detail">Dernier contact : ${esc(c)}</div>` : "";
       })()}
-      ${etat.peut_relancer && etat.sentinelle_url
-        // La vue mobile n'a AUCUN pouvoir d'action : ce controle NAVIGUE vers
-        // la sentinelle, qui porte le vrai bouton de relance. C'est un lien,
-        // pas un bouton - et son libelle dit ou il emmene. Promettre
-        // "Relancer Roster" ici serait une interface qui ment, sur l'ecran
-        // dont c'est justement la seule raison d'etre.
-        ? `<a class="bouton" href="${esc(etat.sentinelle_url)}" target="_blank" rel="noreferrer">Ouvrir la sentinelle pour relancer ↗</a>`
+      ${etat.peut_relancer
+        /**
+         * LE LIEN NU NE MARCHAIT PAS, et c'est mesure : la sentinelle repond
+         * 401 "secret requis" sur `/` sans `?s=`. Le bouton apparaissait donc
+         * exactement quand Berlioz tombait, et ouvrait une page qui refuse -
+         * un cul-de-sac au moment ou il ne fallait pas.
+         *
+         * Et il ne peut PAS etre repare ici : cet ecran s'affiche quand
+         * Berlioz est mort, or c'est Berlioz qui detient le secret. La seule
+         * chose vraie a dire a cet instant est ou le lien se trouve DEJA -
+         * dans les favoris, s'il y a ete mis pendant que tout allait bien.
+         * L'ecran des agents propose ce geste, c'est le bon moment.
+         */
+        ? `<div class="etat-plein__texte">Le redémarrage se fait depuis la sentinelle, qui vit hors de Berlioz et répond encore. Ouvrez le lien de secours que vous avez mis en favori — il porte le jeton nécessaire. Cette page ne peut pas vous le redonner maintenant : c'est Berlioz qui le détient, et il est arrêté.</div>
+           <button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`
         : `<button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`}
     </div>`;
 }
@@ -467,6 +477,10 @@ function ecranListeProjets(projets) {
             <span class="liste-projets__nom">Agents</span>
             <span class="chevron">›</span>
           </button>
+          <button type="button" class="liste-projets__item" id="ouvrir-planning">
+            <span class="liste-projets__nom">Planning</span>
+            <span class="chevron">›</span>
+          </button>
         </div>
       </section>
     </main>`;
@@ -478,6 +492,86 @@ function ecranListeProjets(projets) {
   }
   document.getElementById("ouvrir-agents")?.addEventListener("click", () => {
     vueAgents = true;
+    rafraichir();
+  });
+  document.getElementById("ouvrir-planning")?.addEventListener("click", () => {
+    vuePlanning = true;
+    rafraichir();
+  });
+}
+
+/**
+ * LE PLANNING - la meme source que l'onglet Planning du bureau
+ * (`tousLesOrdres`), pas une seconde notion d'ordre inventee pour le
+ * telephone.
+ *
+ * Ce qu'on rend, et dans cet ordre : ce qui est BLOQUE d'abord, parce que
+ * c'est la seule categorie qui reclame quelque chose de Matteo et donc la
+ * seule raison de sortir son telephone. Le reste suit par etat.
+ *
+ * Un ordre bloque porte sa RAISON. Une alerte sans son motif oblige a ouvrir
+ * le bureau pour savoir de quoi il s'agit : elle deplace le probleme au lieu
+ * de le porter.
+ */
+const RANG_STATUT = { blocked: 0, dispatched: 1, acked: 2, done: 3 };
+const LIBELLE_STATUT = {
+  blocked: "bloqué",
+  dispatched: "envoyé",
+  acked: "en cours",
+  done: "livré",
+};
+
+function ecranPlanning(ordres) {
+  const tries = [...ordres].sort(
+    (a, b) =>
+      (RANG_STATUT[a.status] ?? 9) - (RANG_STATUT[b.status] ?? 9) ||
+      String(b.dispatched_at ?? "").localeCompare(String(a.dispatched_at ?? ""))
+  );
+  const bloques = tries.filter((o) => o.status === "blocked").length;
+  racine.innerHTML = `
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">Planning</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
+      </div>
+      ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
+    </header>
+    <main>
+      ${
+        tries.length === 0
+          ? `<section><p class="etat-plein__texte">Aucun ordre au bus. Rien n'est en attente, et ce n'est pas une panne d'affichage : la liste est vide parce que le bus est vide.</p></section>`
+          : `
+      <section>
+        <div class="resume-planning">${tries.length} ordre${tries.length > 1 ? "s" : ""}${
+              bloques ? ` · <strong class="resume-planning__bloques">${bloques} bloqué${bloques > 1 ? "s" : ""}</strong>` : ""
+            }</div>
+        <div class="liste-ordres">
+          ${tries
+            .map(
+              (o) => `
+            <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(o.status)}">
+              <span class="ligne-ordre__etat" data-statut="${esc(o.status)}">${esc(
+                LIBELLE_STATUT[o.status] ?? o.status ?? "?"
+              )}</span>
+              <span class="ligne-ordre__titre">${esc(o.title ?? o.order_id)}</span>
+              <span class="ligne-ordre__meta">${esc(o.agent ?? "—")}${
+                o.dispatched_at ? ` · ${esc(depuis(o.dispatched_at))}` : ""
+              }</span>
+              ${
+                o.raison_blocage
+                  ? `<span class="ligne-ordre__raison">${esc(o.raison_blocage)}</span>`
+                  : ""
+              }
+            </div>`
+            )
+            .join("")}
+        </div>
+      </section>`
+      }
+    </main>`;
+  document.getElementById("retour")?.addEventListener("click", () => {
+    vuePlanning = false;
     rafraichir();
   });
 }
@@ -509,21 +603,43 @@ function ecranListeProjets(projets) {
  * d'action dessus - agir sur un agent qui demarre n'a pas de sens tant qu'il
  * n'est pas idle.
  */
+/**
+ * AU TRAVAIL N'EST PAS EN MARCHE, et c'est le besoin exprime par Matteo :
+ * "voir leur statut, s'il travaille ou non".
+ *
+ * Cette fonction rendait "en marche" pour `idle` COMME pour `working` - deux
+ * etats que le producteur distingue depuis toujours (`state.mjs` pose
+ * `working` a l'ouverture d'un tour et `idle` a sa fermeture) et que l'ecran
+ * ecrasait en un seul mot. La question a laquelle Matteo voulait une reponse
+ * etait donc precisement celle que la page ne pouvait pas rendre.
+ *
+ * C'est le meme effondrement que celui du 4.4 entre "mesure en cours" et "non
+ * mesure" : deux etats distincts a la source, un seul a l'ecran, et l'ecran
+ * cesse de repondre a la question qu'on lui pose.
+ *
+ * Les CINQ valeurs du vocabulaire restent traitees - le contrat partage
+ * (`status-agent.mjs`) l'exige des deux cotes et `test-status-enum` le prouve.
+ * Trois sont des etats de repos ou de travail, deux sont des etats de bord
+ * (transitoire, panne). Ce qui change ici, c'est qu'aucune des cinq n'est plus
+ * confondue avec une autre.
+ */
 function etatAgent(status) {
-  if (status === STATUS.IDLE || status === STATUS.WORKING)
-    return { libelle: "en marche", enMarche: true, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
+  if (status === STATUS.WORKING)
+    return { libelle: "au travail", ton: "travail", enMarche: true, auTravail: true, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
+  if (status === STATUS.IDLE)
+    return { libelle: "au repos", ton: "repos", enMarche: true, auTravail: false, transitoire: false, geste: "eteindre", libelleGeste: "Éteindre" };
   if (status === STATUS.STARTING)
-    return { libelle: "démarrage...", enMarche: false, transitoire: true, geste: null, libelleGeste: null };
+    return { libelle: "démarrage...", ton: "transitoire", enMarche: false, auTravail: false, transitoire: true, geste: null, libelleGeste: null };
   if (status === STATUS.STOPPED)
-    return { libelle: "arrêté", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+    return { libelle: "arrêté", ton: "arret", enMarche: false, auTravail: false, transitoire: false, geste: "rallumer", libelleGeste: "Allumer" };
   if (status === STATUS.ERROR)
-    return { libelle: "erreur", enMarche: false, transitoire: false, geste: "rallumer", libelleGeste: "Rallumer" };
+    return { libelle: "erreur", ton: "panne", enMarche: false, auTravail: false, transitoire: false, geste: "rallumer", libelleGeste: "Allumer" };
   // DENY-BY-DEFAULT applique au mapping d'etat : un status non prevu (un futur
   // "paused", "zombie"...) NE retombe PAS sur "arrete" - ce serait le mensonge
   // silencieux qu'on vient de corriger, un cran plus loin. On affiche l'etat
   // BRUT et on n'offre AUCUN geste : on ne sait pas s'il tourne, on ne pretend
   // pas. Le cote honnete, pas le cote rassurant.
-  return { libelle: `état inconnu (${status ?? "?"})`, enMarche: false, transitoire: false, geste: null, libelleGeste: null };
+  return { libelle: `état inconnu (${status ?? "?"})`, ton: "inconnu", enMarche: false, auTravail: false, transitoire: false, geste: null, libelleGeste: null };
 }
 
 function ecranAgents(agents) {
@@ -550,30 +666,120 @@ function ecranAgents(agents) {
           ${agents.map((a) => {
             const e = etatAgent(a.status);
             return `
-            <div class="liste-projets__item" data-agent="${esc(a.slug)}">
-              <span class="point" data-agent="${esc(a.slug)}"></span>
-              <span class="liste-projets__nom">${esc(a.name ?? a.slug)}</span>
-              <span class="attente__meta">${esc(e.libelle)}${
-                a.model ? ` · ${esc(a.model)}` : ""
-              }</span>
+            <div class="ligne-agent" data-agent="${esc(a.slug)}">
+              <span class="point point--${esc(e.ton)}" data-agent="${esc(a.slug)}"></span>
+              <span class="ligne-agent__nom">${esc(a.name ?? a.slug)}</span>
+              <span class="ligne-agent__etat" data-etat="${esc(e.ton)}">${esc(e.libelle)}</span>
+              ${a.model ? `<span class="ligne-agent__modele">${esc(a.model)}</span>` : ""}
               ${peutAgir && e.geste ? `
                 <button type="button" class="bouton" data-geste="${e.geste}"
-                        data-slug="${esc(a.slug)}">${e.libelleGeste}</button>
+                        data-slug="${esc(a.slug)}"
+                        data-travail="${e.auTravail ? "1" : "0"}">${e.libelleGeste}</button>
               ` : ""}
             </div>`;
           }).join("")}
         </div>
       </section>
+      ${peutAgir ? `
+      <section>
+        <div class="section__titre section__titre--discret">Secours</div>
+        <div class="secours">
+          <div class="secours__texte">
+            Si Berlioz s'arrête, cette page s'arrête avec lui. Le redémarrage
+            passe par la sentinelle, qui vit à côté et survit. Mettez son lien
+            en favori maintenant, pendant que tout répond.
+          </div>
+          <button type="button" class="bouton" id="afficher-secours">Afficher le lien de secours</button>
+          <div id="secours-lien" class="secours__lien"></div>
+        </div>
+      </section>` : ""}
     </main>`;
 
   document.getElementById("retour")?.addEventListener("click", () => {
     vueAgents = false;
     rafraichir();
   });
+
+  /**
+   * LE LIEN DE SECOURS EST AFFICHE, JAMAIS RANGE.
+   *
+   * Aucun localStorage, aucune variable qui survit a ce rendu : il est
+   * demande au serveur, ecrit dans le DOM, et disparait au rafraichissement
+   * suivant. C'est ce qui distingue ce choix de "la page detient le secret" -
+   * il passe par les yeux de Matteo et va dans ses favoris, il ne s'installe
+   * pas dans le stockage du navigateur ou n'importe quel script le relirait.
+   *
+   * Et on dit sa limite au moment ou on le donne, pas dans un document que
+   * personne ne rouvrira : revoquer ce telephone dans Berlioz ne retire PAS
+   * ce lien. La sentinelle ne connait pas la liste des appareils - c'est
+   * precisement ce qui la garde independante de ce qu'elle sauve. La vraie
+   * revocation est la rotation du secret, et la commande est ecrite a l'ecran
+   * plutot que sous-entendue.
+   */
+  document.getElementById("afficher-secours")?.addEventListener("click", async (ev) => {
+    const cible = document.getElementById("secours-lien");
+    if (!cible) return;
+    ev.currentTarget.disabled = true;
+    try {
+      const r = await api("/api/sentinelle/lien");
+      cible.innerHTML = `
+        <a class="secours__url" href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.url)}</a>
+        <div class="secours__note">
+          Ce lien porte le jeton de la sentinelle. Mettez-le en favori, ne le
+          transmettez par aucune messagerie.
+        </div>
+        <div class="secours__note">
+          Révoquer ce téléphone dans Berlioz ne retire pas ce lien : la
+          sentinelle ignore volontairement la liste des appareils. Pour le
+          rendre inutilisable, faire tourner son jeton sur le poste :
+          <code class="secours__code">rm ~/.roster-sentinelle/secret &amp;&amp; systemctl --user restart roster-sentinelle.service</code>
+        </div>`;
+    } catch (err) {
+      // Un lien indisponible se DIT. Afficher un champ vide laisserait croire
+      // qu'il n'y a rien a mettre en favori, alors qu'il y a une sentinelle a
+      // installer ou un secret illisible a reparer.
+      cible.innerHTML = `<div class="secours__note">${esc(err?.message ?? "lien indisponible")}</div>`;
+    }
+  });
+
   // Les gestes sont branches dans la foulee du rendu : un bouton sans
   // gestionnaire serait une consigne deguisee en action.
   for (const b of racine.querySelectorAll("[data-geste]")) {
     b.addEventListener("click", async () => {
+      /**
+       * ETEINDRE UN AGENT AU TRAVAIL N'EST PAS L'ETEINDRE AU REPOS.
+       *
+       * Au repos, on ferme une porte ouverte. En plein tour, on interrompt un
+       * travail en cours - le tour est perdu, pas mis en pause. Le geste porte
+       * le meme nom, la consequence n'est pas la meme, donc il ne se declenche
+       * pas de la meme facon : un pouce sur un telephone se pose vite.
+       *
+       * Deux temps plutot qu'une boite de dialogue : la confirmation reste
+       * DANS le bouton, a l'endroit exact ou le doigt est deja, et elle dit ce
+       * qu'elle interrompt. Le second temps expire (8 s) - une confirmation
+       * armee qui attendrait indefiniment serait un etat qui survit a
+       * l'intention qui l'a arme.
+       */
+      if (b.dataset.travail === "1" && b.dataset.arme !== "1") {
+        b.dataset.arme = "1";
+        b.classList.add("bouton--confirmer");
+        b.textContent = "Confirmer l'arrêt";
+        const ligne = b.closest(".ligne-agent");
+        const note = document.createElement("span");
+        note.className = "ligne-agent__note";
+        note.textContent = "Cet agent travaille : l'éteindre interrompt son tour en cours. Il n'est pas supprimé, il pourra être rallumé.";
+        ligne?.appendChild(note);
+        clearTimeout(b._minuterie);
+        b._minuterie = setTimeout(() => {
+          if (!b.isConnected) return;
+          b.dataset.arme = "0";
+          b.classList.remove("bouton--confirmer");
+          b.textContent = "Éteindre";
+          note.remove();
+        }, 8000);
+        return;
+      }
+      clearTimeout(b._minuterie);
       // RETOUR SYNCHRONE (confort, pas securite - la garde anti-double-fork est
       // au serveur, startAgent:811). Le bouton donne un retour IMMEDIAT au lieu
       // d'attendre le prochain poll : sans ça, l'utilisateur tape et ne voit
@@ -584,8 +790,10 @@ function ecranAgents(agents) {
       const r = await agir(`/api/agent/${b.dataset.geste}`, { agent: b.dataset.slug });
       // On REND l'echec visible. Un geste qui echoue en silence laisse
       // l'ecran affirmer un etat que le systeme n'a pas.
-      if (r?.erreur) b.textContent = r.erreur;
-      else rafraichir();
+      if (r?.erreur) {
+        b.textContent = r.erreur;
+        b.classList.add("bouton--echec");
+      } else rafraichir();
     });
   }
 }
@@ -721,6 +929,22 @@ async function rafraichir() {
 
   if (vueAgents) {
     ecranAgents(agents);
+    return;
+  }
+
+  if (vuePlanning) {
+    let ordres;
+    try {
+      ordres = await api("/api/planning");
+    } catch (err) {
+      if (perime()) return;
+      // Un planning non branche repond 501 et tombe donc ici, dans "lecture
+      // impossible" - PAS dans une liste vide. Une source absente et un bus
+      // vide ne se ressemblent que si on les laisse se ressembler.
+      return rendreEchecLecture(err);
+    }
+    if (perime()) return;
+    ecranPlanning(Array.isArray(ordres) ? ordres : []);
     return;
   }
 

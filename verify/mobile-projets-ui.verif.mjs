@@ -144,7 +144,10 @@ try {
     .catch(() => false);
   check(betaOuvert, "M2: le SECOND projet s'ouvre depuis le telephone (il etait inatteignable)");
   const ecranBeta = await s.page.evaluate(() => document.body.innerText);
-  check(ecranBeta.includes("Lecture seule"), "M2: la pastille lecture seule est toujours la");
+  // Insensible a la casse : la charte compose ce badge en capitales, et un
+  // controle qui depend de la casse mesure la feuille de style au lieu de la
+  // propriete ("l'ecran dit qu'on ne peut pas agir").
+  check(/lecture seule/i.test(ecranBeta), "M2: la pastille lecture seule est toujours la");
   await s.page.screenshot({ path: "verify/captures/mobile-projet-ouvert.png" });
 
   // ---------- M3 : retour a la liste ----------

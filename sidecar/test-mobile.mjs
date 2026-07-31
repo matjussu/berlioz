@@ -179,7 +179,14 @@ const check = (ok, label) => {
     listerProjets: () => [{ slug: "p", name: "P" }],
     digest: () => ({ orders: [], blockers: [] }),
     etatAgents: () => [],
-    apercuAsset: () => ({ mode: "text", text: "secret" }),
+    // CANARI DISTINCTIF, et il l'est devenu le 31/07. Il valait "secret" -
+    // un mot ordinaire du francais, que la coquille s'est mise a employer
+    // legitimement en expliquant la rotation du jeton de la sentinelle. Le
+    // controle rougissait alors sur du TEXTE D'INTERFACE au lieu d'une fuite
+    // de donnee. Un canari doit etre un mot que personne n'ecrira par hasard :
+    // sinon on finit par elargir le controle pour epargner sa propre phrase,
+    // et on epargne du meme coup la fuite qui lui ressemble.
+    apercuAsset: () => ({ mode: "text", text: "CANARI-DONNEE-DE-TRAVAIL" }),
   });
   await new Promise((r) => srv.listen(0, r));
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -188,7 +195,7 @@ const check = (ok, label) => {
   const html = await page.text();
   check(page.status === 200, "MOB6: la coquille est servie sans appairage");
   check(
-    /class="/.test(html) && !/secret/.test(html),
+    /class="/.test(html) && !/CANARI-DONNEE-DE-TRAVAIL/.test(html),
     "MOB6: la coquille ne transporte AUCUNE donnee de travail"
   );
   const css = await fetch(`${base}/style.css`);
@@ -288,9 +295,33 @@ const check = (ok, label) => {
     !/<button[^>]*>[^<]*[Rr]elanc/.test(script),
     "MOB7: aucun bouton ne promet une relance que la vue mobile ne peut pas faire"
   );
+  /**
+   * MOB7-RELANCE, reformule le 31/07 apres MESURE.
+   *
+   * L'assertion precedente exigeait qu'un LIEN "Relancer..." existe sur
+   * l'ecran degrade. Elle etait verte, et ce qu'elle gardait ne marchait pas :
+   * le lien pointait `<origine sentinelle>/` SANS le secret, et la sentinelle
+   * repond 401 "secret requis" sur cette route (mesure du 31/07). Le controle
+   * apparaissait donc exactement quand Berlioz tombait, et ouvrait une page
+   * qui refuse. Un vert sur l'EXISTENCE d'un controle ne dit rien de son
+   * ABOUTISSEMENT.
+   *
+   * La propriete gardee reste la meme - aucun controle ne promet ce que la vue
+   * ne peut pas faire - mais elle porte desormais sur les deux moities du
+   * chemin reel :
+   *   1. l'ecran degrade ne propose plus de porte qui refuse ; il RENVOIE au
+   *      lien de secours deja mis en favori, parce qu'a cet instant Berlioz
+   *      est mort et ne peut plus rien donner ;
+   *   2. le lien de secours, lui, est servi pendant que tout va bien, et c'est
+   *      une NAVIGATION (<a href>), jamais un bouton tenu par un gestionnaire.
+   */
   check(
-    /<a[^>]+href=[^>]*>[^<]*[Rr]elanc/.test(script),
-    "MOB7: la relance est un lien vers la sentinelle (navigation, pas action)"
+    /mis en favori/i.test(script),
+    "MOB7: l'ecran degrade renvoie au lien de secours au lieu d'une porte qui refuse"
+  );
+  check(
+    /<a class="secours__url" href=/.test(script),
+    "MOB7: le lien de secours est une NAVIGATION, pas une action locale"
   );
   // Et l'etat sert bien l'adresse de la sentinelle, sans son secret.
   // L'ORIGINE est desormais inscrite dans la COQUILLE au moment de la

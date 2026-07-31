@@ -2198,6 +2198,58 @@ sur le bandeau modele, les six autres controles sont verts".
 
 ---
 
+## Lien de secours : revoquer le telephone ne revoque PAS l'acces a la sentinelle
+
+**Livre le 31/07** : `GET /api/sentinelle/lien`, classee ACTION au manifeste,
+rend l'URL de la sentinelle avec son jeton, pour que Matteo la mette en favori
+pendant que tout va bien. La page l'AFFICHE et ne la RANGE pas - le jeton
+n'entre jamais dans le stockage du navigateur (vecteur `mobile-refonte`,
+controle R3, falsifie : ranger le jeton fait rougir R3 et lui seul).
+
+**La limite, et elle est structurelle** : une fois le lien en favori, **revoquer
+cet appareil dans Berlioz ne lui retire rien**. La sentinelle ne connait pas la
+liste des appareils appaires, et elle ne doit pas la connaitre : c'est ce qui la
+garde independante de ce qu'elle sauve. Un couplage dans ce sens ferait dependre
+le sauveur de l'etat de ce qui est tombe.
+
+**Ce qui a ete pese, et ecarte** :
+
+- *Donner a la sentinelle son propre appairage* (liste d'appareils, jetons,
+  expiration). Ca reglerait la revocation proprement. Ecarte : l'en-tete de
+  `sentinelle/sentinel.mjs` pose que sa simplicite EST sa fiabilite, et que
+  toute fonctionnalite ajoutee la est une facon de la faire tomber. On
+  echangerait une exposition bornee contre un risque de panne du sauveur.
+- *Faire tourner le jeton depuis Berlioz a chaque revocation*. Ecarte pour la
+  meme raison, dans l'autre sens : Berlioz ecrirait chez la sentinelle.
+
+**Le remede, et il est manuel** - c'est ce qui distingue une limite documentee
+d'une limite subie :
+
+```
+rm ~/.roster-sentinelle/secret && systemctl --user restart roster-sentinelle.service
+```
+
+La sentinelle regenere son jeton au demarrage (`secret()`, `sentinel.mjs:325`),
+et tous les liens deja distribues deviennent caducs. Le lien servi par Berlioz
+est recalcule a chaque appel, jamais mis en cache : la rotation prend effet tout
+de suite. La commande est aussi ecrite A L'ECRAN, au moment ou le lien est
+donne - une limite qu'on ne lit que dans un document est une limite que personne
+ne lira.
+
+**Non mesure, et assume** : ce que fait iOS de ce lien une fois en favori
+(synchronisation iCloud vers les autres appareils du compte, sauvegarde
+chiffree). Le jeton sort alors du telephone sans que rien ici ne le sache. Pour
+trancher : rien de mesurable depuis ce depot. Formulation a employer : "le jeton
+vit dans les favoris du telephone, et ce que le telephone en fait n'est pas
+sous notre controle".
+
+**En attendant** : ne pas ecrire ni dire que revoquer un appareil coupe son
+acces a la relance. C'est faux. Formulation a employer : "revoquer coupe la
+lecture et les gestes ; la relance se coupe en faisant tourner le jeton de la
+sentinelle".
+
+---
+
 ## Comment utiliser ce fichier
 
 Avant d'ecrire "verifie", "garanti" ou "deja couvert" dans une spec, un

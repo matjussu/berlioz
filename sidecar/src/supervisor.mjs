@@ -694,6 +694,9 @@ function demarrerMobile({ port, host, persister = true } = {}) {
   serveurMobile = creerServeurMobile({
     workspaceDir: WORKSPACE,
     listerProjets: () => listProjects(WORKSPACE),
+    // Le planning du telephone lit la MEME source que l'onglet Planning du
+    // bureau. Pas de seconde notion d'ordre, pas de second calcul.
+    listerOrdres: () => tousLesOrdres(WORKSPACE),
     digest: (slug) => buildDigest(WORKSPACE, slug, { withGit: true }),
     etatAgents: () =>
       fs.existsSync(path.join(WORKSPACE, "agents"))
@@ -701,6 +704,33 @@ function demarrerMobile({ port, host, persister = true } = {}) {
         : [],
     apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
     sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
+    /**
+     * LE LIEN DE SECOURS, compose ICI et nulle part ailleurs.
+     *
+     * Berlioz lit le secret de la sentinelle ; la sentinelle ne lit rien de
+     * Berlioz. Le sens compte : c'est l'INVERSE qui serait dangereux, un
+     * sauveur qui depend de ce qu'il sauve. Ici, le pire cas est que le fichier
+     * soit illisible - la route repond 501 et l'ecran le dit.
+     *
+     * Recalcule a chaque appel, jamais mis en cache : un secret tourne (le
+     * geste de revocation documente) doit invalider l'ancien lien tout de
+     * suite, pas au prochain redemarrage.
+     */
+    lienSentinelle: () => {
+      let origine = null;
+      try {
+        origine = new URL(process.env.ROSTER_SENTINELLE_URL ?? "").origin;
+      } catch {
+        return null;
+      }
+      try {
+        const dir = process.env.SENTINEL_DIR || path.join(os.homedir(), ".roster-sentinelle");
+        const s = fs.readFileSync(path.join(dir, "secret"), "utf8").trim();
+        return s ? `${origine}/?s=${encodeURIComponent(s)}` : null;
+      } catch {
+        return null;
+      }
+    },
 
     // LES QUATRE GESTES. Ce serveur est un TRANSPORT : il appelle les memes
     // verbes que le bureau, il n'en reimplemente aucun. Un nouveau transport

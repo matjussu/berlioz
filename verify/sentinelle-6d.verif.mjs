@@ -135,9 +135,31 @@ try {
     !/le poste est éteint ou injoignable/i.test(ecran6d),
     "S4 (6d): il n'affirme plus le contraire (le mensonge du 22/07)"
   );
+  /**
+   * S4-RENVOI, reformule le 31/07 apres MESURE.
+   *
+   * Ce controle exigeait qu'un lien `a.bouton` soit offert ici. Il etait vert,
+   * et ce qu'il gardait ne fonctionnait pas : le lien pointait
+   * `<origine sentinelle>/` SANS le secret, et la sentinelle repond 401
+   * "secret requis" sur cette route. Mesure du 31/07 :
+   *   GET http://127.0.0.1:8791/           -> 401
+   *   GET http://127.0.0.1:8791/api/vivant -> 200
+   * Le controle apparaissait donc exactement quand Berlioz tombait, et ouvrait
+   * une page qui refuse. Compter un lien ne mesure pas ou il mene.
+   *
+   * Et il ne peut pas etre repare ICI : cet ecran s'affiche quand Berlioz est
+   * mort, or c'est Berlioz qui detient le secret. La seule chose vraie a dire
+   * a cet instant est ou le lien se trouve DEJA. Le geste utile a donc ete
+   * deplace la ou il est possible - l'ecran des agents, pendant que tout
+   * repond (`/api/sentinelle/lien`, vecteur mobile-refonte, controles R1-R3).
+   */
   check(
-    (await s.page.locator("a.bouton").count()) === 1,
-    "S4 (6d): le renvoi vers la sentinelle est offert - le seul geste qui relance"
+    /favori/i.test(ecran6d),
+    "S4 (6d): l'ecran renvoie au lien de secours deja mis en favori"
+  );
+  check(
+    (await s.page.locator("a.bouton").count()) === 0,
+    "S4 (6d): et il n'offre plus de porte qui refuse (le lien nu repondait 401)"
   );
   await s.page.screenshot({ path: "verify/captures/6d-roster-arrete.png" });
 

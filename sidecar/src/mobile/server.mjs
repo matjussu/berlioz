@@ -79,12 +79,21 @@ const COQUILLE = {
   "/index.html": "index.html",
   "/style.css": "style.css",
   "/manifest.json": "manifest.json",
+  // LES ICONES SONT SERVIES, et c'est ce qui manquait. Le manifeste les
+  // declarait depuis toujours ; elles n'existaient ni dans public/ ni dans
+  // cette table, donc elles repondaient 404 et l'ajout a l'ecran d'accueil se
+  // faisait sans icone. Une declaration sans referent n'est pas un detail
+  // cosmetique : c'est une promesse que rien ne tient, et elle a survecu
+  // parce qu'aucun vecteur ne demandait les fichiers qu'un manifeste annonce.
+  "/icone-192.png": "icone-192.png",
+  "/icone-512.png": "icone-512.png",
 };
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".mjs": "text/javascript; charset=utf-8",
+  ".png": "image/png",
 };
 
 /** Origine d'une URL de sentinelle (jamais son secret), ou null. */
@@ -122,7 +131,7 @@ export async function etatSysteme({ sentinelleUrl = null } = {}) {
     diagnostic_secours: sentinelleUrl ? "sentinelle configuree" : "indisponible",
     message_diagnostic: sentinelleUrl
       ? "La coquille interrogera la sentinelle en direct si ce serveur cesse de repondre."
-      : "Aucune sentinelle configuree : si Roster s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Roster arrete.",
+      : "Aucune sentinelle configuree : si Berlioz s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Berlioz arrete.",
   };
 }
 
@@ -158,7 +167,16 @@ export function creerServeurMobile(deps) {
     digest,
     etatAgents,
     apercuAsset = null,
+    // LE PLANNING. Absent = 501, jamais une liste vide : rendre "aucun ordre"
+    // quand la source n'est pas branchee, c'est exactement le defaut du 31/07
+    // ou un refus s'affichait comme une absence. Un vide doit venir d'une
+    // mesure, pas d'un cablage manquant.
+    listerOrdres = null,
     sentinelleUrl = null,
+    // LE LIEN DE SECOURS, secret compris. Fourni par l'appelant, JAMAIS lu ici :
+    // ce serveur ne sait pas ou vit la sentinelle sur le disque, et il ne doit
+    // pas l'apprendre. Absent = 501, comme un geste non branche.
+    lienSentinelle = null,
     // les quatre gestes. Absents = le geste repond 501, il ne disparait pas
     // du manifeste : une route declaree et non branchee doit se voir.
     eteindreAgent = null,
@@ -264,6 +282,65 @@ export function creerServeurMobile(deps) {
       const slug = url.searchParams.get("slug");
       if (!slug) return json(res, 400, { erreur: "slug requis" });
       return json(res, 200, digest(slug));
+    },
+
+    /**
+     * LE PLANNING - meme source que l'onglet Planning du bureau.
+     *
+     * Minimisation, meme regle que /api/projets : un telephone appaire a
+     * besoin de savoir QUOI, QUI et OU CA EN EST. Il n'a pas besoin du
+     * resume de livraison ni de la liste d'artefacts - ce sont des chemins de
+     * fichiers et du texte long, sans usage sur cet ecran.
+     *
+     * `blocked.reason` fait exception et sort : un ordre bloque sans sa
+     * raison, c'est une alerte qui n'apprend rien, et c'est justement
+     * l'information qui fait qu'on regarde son telephone.
+     */
+    planning: ({ res }) => {
+      if (!listerOrdres)
+        return json(res, 501, { erreur: "planning non branche sur ce serveur" });
+      return json(
+        res,
+        200,
+        (listerOrdres() ?? []).map((o) => ({
+          order_id: o.order_id,
+          title: o.title,
+          agent: o.to,
+          project: o.project,
+          status: o.status,
+          priority: o.priority,
+          dispatched_at: o.dispatched_at,
+          raison_blocage: o.blocked?.reason ?? null,
+        }))
+      );
+    },
+
+    /**
+     * LE LIEN DE SECOURS - a mettre en favori PENDANT QUE TOUT VA BIEN.
+     *
+     * Le probleme qu'il resout n'est pas le secret, c'est son TRAJET. Le
+     * besoin "relancer Berlioz s'il est tombe" suppose d'avoir sous la main
+     * une adresse que Matteo n'a nulle part : elle n'est imprimee que dans le
+     * journal systemd du poste, c'est-a-dire sur la machine qu'on n'a
+     * justement pas. La faire transiter par une messagerie la deposerait chez
+     * un tiers et dans un historique de conversation.
+     *
+     * Ici, elle passe entre deux appareils deja apparies, sur le tailnet, et
+     * au seul moment ou c'est possible : quand Berlioz repond encore.
+     *
+     * CE QUE CETTE ROUTE NE FAIT PAS : elle ne dit pas si la sentinelle est
+     * joignable, et elle ne relance rien. Elle donne une adresse. Le jour ou
+     * elle servira, ce serveur sera mort - c'est pour ca qu'on la demande
+     * avant.
+     */
+    sentinelleLien: ({ res }) => {
+      const url = typeof lienSentinelle === "function" ? lienSentinelle() : lienSentinelle;
+      if (!url)
+        return json(res, 501, {
+          erreur:
+            "aucun lien de sentinelle disponible sur ce poste : sentinelle non installee, ou son secret illisible",
+        });
+      return json(res, 200, { url });
     },
 
     attente: ({ res }) =>

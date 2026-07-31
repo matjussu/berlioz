@@ -1,38 +1,89 @@
 /* PRESENTATION MOBILE - fichier UNIQUE et remplacable.
-   Habillage du design Roster (planche 4b, consultation seule) ; les etats
-   degrades reprennent la planche 6c/6d. Aucune regle de style n'est enfouie
-   dans la logique : index.html ne pose que des noms de classes definis ici.
-   Remplacer ce fichier suffit a refaire l'apparence.
+   index.html ne pose que des noms de classes definis ici : aucune regle de
+   style n'est enfouie dans la logique. Remplacer ce fichier suffit a refaire
+   l'apparence.
 
-   Les couleurs sont celles du design de bureau, pour que le telephone et le
-   poste soient visiblement la meme application. */
+   ====================================================================
+   CHARTE BERLIOZ, MODE CLAIR PAR DEFAUT.
+
+   Le telephone et le poste sont visiblement la meme application : les valeurs
+   ci-dessous sont REPRISES A L'IDENTIQUE de src/index.css, ou elles sont
+   mesurees sur les planches de reference (releve du 26/07). Aucune teinte
+   n'est inventee ici, et aucune n'est derivee : si une valeur manque, elle se
+   prend la-bas plutot que de se fabriquer ici. Deux systemes qui derivent
+   chacun de leur cote cessent d'etre le meme produit.
+
+   Quatre valeurs, et rien d'autre :
+     Encre     #131316
+     Papier    #e4e3df
+     Feuille   #f3f2ef
+     Vermillon #f24405
+
+   RAYON ZERO partout, UNE SEULE FAMILLE typographique (monospace systeme,
+   rien ne part sur le reseau). La hierarchie se fait par la taille, la
+   graisse et l'interlettrage, jamais par un changement de famille.
+
+   OU VA LE VERMILLON, et c'est une regle et pas un gout : il marque ce qui
+   APPELLE ou DEMANDE UN GESTE. Les boutons d'allumage et d'extinction, donc.
+   JAMAIS un statut - un agent au travail n'est pas une alerte, et teinter son
+   etat en vermillon apprendrait a lire l'alarme comme du decor. Les etats se
+   distinguent par la FORME de leur pastille et par leur mot, en Encre et en
+   attenue. Le seul degrade d'emphase vermillon va du contour (le geste est
+   offert) a l'aplat (le geste est arme et attend le second appui).
+
+   MOBILE D'ABORD : un pouce, souvent en 5G, quatre besoins. Les cibles font
+   44 px de haut au minimum, les listes sont pleine largeur, et rien ne
+   suppose un survol.
+   ==================================================================== */
 
 :root {
-  --fond: #0e0e0e;
-  --surface: #141414;
-  --ligne: #1c1c1c;
-  --ligne-douce: #222;
-  --texte: #e8e6e3;
-  --clair: #f0efec;
-  --moyen: #b9b7b4;
-  --attenue: #8f8d8a;
-  --faible: #6a6a6a;
-  --fantome: #5a5a5a;
-  --accent: #ff9f0a;
-  --accent-fond: #151310;
-  --accent-ligne: #2e2412;
-  --ok: #58a86f;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --espace: 20px;
+  /* Fonds - mesures (src/index.css:173-183) */
+  --feuille: #f3f2ef;   /* fond d'ecran */
+  --papier: #e4e3df;    /* panneaux et surfaces surelevees */
+  --puce: #e6e5e1;      /* puces, surfaces creusees */
+
+  /* Filets - mesure : 163 occurrences sur les planches */
+  --filet: #c3c1bb;
+  --filet-fort: #131316;
+
+  /* Encre et attenue - mesures */
+  --encre: #131316;
+  --attenue: #65635d;
+
+  /* Vermillon - aplat, et sa variante portable en texte sur du clair (4,65:1) */
+  --vermillon: #f24405;
+  --vermillon-texte: #b83303;
+
+  /* Vert de mesure (lignes ajoutees du prototype) - sert au voyant "le poste
+     repond", qui est une MESURE et non un statut d'agent. */
+  --ok: #1c6b4a;
+
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --espace: 18px;
+
+  /* Alias de compatibilite : des regles anciennes les nomment encore. Ils
+     pointent la charte, ils n'ajoutent aucune teinte. */
+  --fond: var(--feuille);
+  --surface: var(--papier);
+  --ligne: var(--filet);
+  --ligne-douce: var(--filet);
+  --texte: var(--encre);
+  --clair: var(--encre);
+  --moyen: var(--attenue);
+  --faible: var(--attenue);
+  --fantome: var(--attenue);
+  --accent: var(--vermillon);
+  --accent-fond: var(--puce);
+  --accent-ligne: var(--vermillon);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--fond);
-  color: var(--texte);
-  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  background: var(--feuille);
+  color: var(--encre);
+  font: 15px/1.55 var(--mono);
   -webkit-font-smoothing: antialiased;
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -44,144 +95,268 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding: 14px var(--espace);
+  background: var(--papier);
+  border-bottom: 1px solid var(--filet-fort);
 }
-.entete__titre { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.entete__titre { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .entete__projet {
-  font-size: 19px; font-weight: 700; color: var(--clair);
-  letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 17px; font-weight: 700; color: var(--encre);
+  letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.entete__source { font-size: 12px; color: var(--faible); }
+.entete__source { font-size: 11px; color: var(--attenue); letter-spacing: 0.02em; }
 .pastille-lecture {
-  flex: none; font-size: 11px; color: #9a9a9a;
-  border: 1px solid #2e2e2e; border-radius: 11px; padding: 4px 10px;
+  flex: none; font-size: 10.5px; color: var(--attenue);
+  border: 1px solid var(--filet); border-radius: 0; padding: 5px 9px;
+  text-transform: uppercase; letter-spacing: 0.06em;
 }
+.entete__retour {
+  flex: none; width: 44px; height: 44px; border-radius: 0;
+  border: 1px solid var(--filet); background: var(--feuille); color: var(--encre);
+  font: inherit; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.entete__retour:active { background: var(--puce); }
 
 /* ---------- pouls ---------- */
 .pouls {
   display: flex; align-items: center; gap: 14px;
-  padding: 0 var(--espace) 14px;
-  border-bottom: 1px solid var(--ligne);
-  font-size: 11.5px; color: var(--attenue);
+  padding: 10px var(--espace);
+  border-bottom: 1px solid var(--filet);
+  font-size: 11px; color: var(--attenue);
   white-space: nowrap; overflow-x: auto; scrollbar-width: none;
 }
 .pouls::-webkit-scrollbar { display: none; }
 .pouls__item { display: flex; align-items: baseline; gap: 4px; }
-.pouls__valeur { font-size: 13px; font-weight: 600; color: var(--clair); font-variant-numeric: tabular-nums; }
-.pouls__branche { font-family: var(--mono); font-size: 11px; color: var(--moyen); }
-.pouls__sale { color: var(--accent); }
+.pouls__valeur { font-size: 13px; font-weight: 700; color: var(--encre); font-variant-numeric: tabular-nums; }
+.pouls__branche { font-size: 11px; color: var(--attenue); }
+.pouls__sale { color: var(--vermillon-texte); }
 
 /* ---------- sections ---------- */
-main { padding: 18px var(--espace) 28px; display: flex; flex-direction: column; gap: 22px; }
+main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; gap: 20px; }
 .section__titre {
   display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
-  font-size: 14px; font-weight: 600; color: var(--clair);
+  font-size: 11px; font-weight: 700; color: var(--attenue);
+  text-transform: uppercase; letter-spacing: 0.08em;
 }
-.section__titre--discret { font-size: 12px; color: var(--attenue); margin-bottom: 9px; }
+.section__titre--discret { font-size: 11px; color: var(--attenue); margin-bottom: 9px; }
 .badge {
-  min-width: 17px; height: 17px; border-radius: 9px; padding: 0 5px;
-  background: var(--accent); color: #1a1208;
+  min-width: 18px; height: 18px; border-radius: 0; padding: 0 5px;
+  background: var(--vermillon); color: var(--encre);
   font-size: 11px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
 }
 
 /* ---------- en attente de vous ---------- */
 .attente {
-  border: 1px solid var(--accent-ligne); border-left: 2px solid var(--accent);
-  border-radius: 10px; background: var(--accent-fond);
+  border: 1px solid var(--filet); border-left: 2px solid var(--vermillon);
+  border-radius: 0; background: var(--papier);
   display: flex; flex-direction: column;
 }
 .attente__ligne {
   display: flex; align-items: center; gap: 10px;
-  padding: 12px 14px; border-bottom: 1px solid #221d12;
+  padding: 12px 14px; border-bottom: 1px solid var(--filet);
 }
 .attente__ligne:last-child { border-bottom: 0; }
 .attente__corps { flex: 1; min-width: 0; }
-.attente__texte { font-size: 13px; color: var(--texte); line-height: 1.45; }
-.attente__meta { font-size: 11px; color: var(--faible); margin-top: 2px; }
-.attente__meta--urgent { color: var(--accent); }
-.chevron { color: #4d4d4d; font-size: 14px; flex: none; }
+.attente__texte { font-size: 13px; color: var(--encre); line-height: 1.45; }
+.attente__meta { font-size: 11px; color: var(--attenue); margin-top: 2px; }
+.attente__meta--urgent { color: var(--vermillon-texte); }
+.chevron { color: var(--attenue); font-size: 14px; flex: none; }
 
 /* ---------- prevu ---------- */
 .prevu { display: flex; flex-direction: column; gap: 11px; }
 .prevu__ligne { display: flex; align-items: center; gap: 10px; }
-.prevu__date {
-  font-family: var(--mono); font-size: 11px; color: var(--attenue);
-  width: 52px; flex: none;
-}
-.prevu__titre { font-size: 13px; color: var(--texte); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.prevu__date { font-size: 11px; color: var(--attenue); width: 52px; flex: none; }
+.prevu__titre { font-size: 13px; color: var(--encre); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- assets ---------- */
 .assets { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.asset { background: var(--surface); border: 1px solid var(--ligne-douce); border-radius: 10px; overflow: hidden; }
+.asset { background: var(--papier); border: 1px solid var(--filet); border-radius: 0; overflow: hidden; }
 .asset__vue {
-  height: 76px; background: #0e0e0e;
+  height: 76px; background: var(--feuille);
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
 .asset__vue img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .asset__texte {
   width: 100%; height: 100%; margin: 0; padding: 10px 12px;
-  font-family: var(--mono); font-size: 8.5px; line-height: 1.5;
-  color: var(--faible); white-space: pre-wrap; overflow: hidden;
+  font-size: 8.5px; line-height: 1.5;
+  color: var(--attenue); white-space: pre-wrap; overflow: hidden;
 }
 .asset__type {
-  border: 1px solid #4d4d4d; border-radius: 5px; padding: 4px 8px;
-  font-family: var(--mono); font-size: 9px; color: var(--attenue); text-transform: uppercase;
+  border: 1px solid var(--filet); border-radius: 0; padding: 4px 8px;
+  font-size: 9px; color: var(--attenue); text-transform: uppercase;
 }
-.asset__absent { font-size: 10px; color: var(--accent); text-align: center; padding: 0 8px; }
+.asset__absent { font-size: 10px; color: var(--vermillon-texte); text-align: center; padding: 0 8px; }
 .asset__pied {
   padding: 9px 11px; display: flex; flex-direction: column; gap: 4px;
-  border-top: 1px solid #1e1e1e;
+  border-top: 1px solid var(--filet);
 }
-.asset__nom { font-size: 12px; font-weight: 500; color: var(--texte); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.asset__meta { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--faible); }
+.asset__nom { font-size: 12px; font-weight: 600; color: var(--encre); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset__meta { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--attenue); }
 
 /* ---------- activite ---------- */
 .activite { display: flex; flex-direction: column; gap: 8px; }
 .activite__ligne { display: flex; align-items: center; gap: 9px; }
-.activite__heure { font-family: var(--mono); font-size: 10.5px; color: var(--fantome); width: 40px; flex: none; }
+.activite__heure { font-size: 10.5px; color: var(--attenue); width: 40px; flex: none; }
 .activite__texte {
   flex: 1; font-size: 12px; color: var(--attenue);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* ---------- pastilles d'agent ----------
-   La couleur vient d'une DONNEE (agent.json) fournie par le comportement sous
-   forme de variable --c ; c'est ici, et seulement ici, qu'on decide comment
-   elle s'applique. Sans donnee, repli neutre. */
+/* ---------- pastilles ----------
+   La couleur d'un agent vient d'une DONNEE (agent.json) fournie sous forme de
+   variable --c ; c'est ici, et seulement ici, qu'on decide comment elle
+   s'applique. Sans donnee, repli neutre. */
 .point {
-  border-radius: 50%; flex: none; width: 6px; height: 6px;
-  background: var(--c, #4d4d4d);
+  border-radius: 50%; flex: none; width: 8px; height: 8px;
+  background: var(--c, var(--attenue));
 }
 .point--sm { width: 4px; height: 4px; }
+
+/* LES TROIS ETATS SE LISENT A LA FORME, PAS A LA COULEUR.
+   Vermillon exclu ici par regle : un statut n'appelle pas un geste, il decrit.
+   Au travail = plein. Au repos = contour (present, mais rien en cours).
+   Arrete = attenue. Demarrage = contour attenue. Erreur = carre, la seule
+   forme qui rompt la serie, pour qu'elle se remarque sans crier. */
+.point--travail { background: var(--encre); }
+.point--repos { background: transparent; box-shadow: inset 0 0 0 1.5px var(--encre); }
+.point--arret { background: var(--filet); }
+.point--transitoire { background: transparent; box-shadow: inset 0 0 0 1.5px var(--attenue); }
+.point--panne { border-radius: 0; background: var(--encre); }
+.point--inconnu { background: transparent; box-shadow: inset 0 0 0 1.5px var(--filet); }
+
+/* ---------- ligne d'agent ---------- */
+.ligne-agent {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "point nom bouton"
+    "point etat bouton"
+    "note note note";
+  align-items: center;
+  gap: 2px 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--filet);
+  background: var(--papier);
+}
+.ligne-agent:last-child { border-bottom: 0; }
+.ligne-agent .point { grid-area: point; }
+.ligne-agent__nom { grid-area: nom; font-size: 15px; font-weight: 700; color: var(--encre); }
+.ligne-agent__etat {
+  grid-area: etat; font-size: 11.5px; color: var(--attenue);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.ligne-agent__etat[data-etat="travail"] { color: var(--encre); font-weight: 700; }
+.ligne-agent__modele { display: none; }
+.ligne-agent .bouton { grid-area: bouton; margin-top: 0; }
+.ligne-agent__note {
+  grid-area: note; margin-top: 8px;
+  font-size: 12px; line-height: 1.5; color: var(--attenue);
+  border-left: 2px solid var(--vermillon); padding-left: 10px;
+}
+
+/* ---------- secours ----------
+   Le lien porte un jeton : il doit se lire et se copier, pas se survoler.
+   D'ou la coupure de mot forcee et la taille confortable - un secret tronque
+   par une ellipse serait un lien qui a l'air complet et ne l'est pas. */
+.secours { border: 1px solid var(--filet); background: var(--papier); padding: 14px; }
+.secours__texte { font-size: 12.5px; line-height: 1.55; color: var(--attenue); }
+.secours__lien:not(:empty) { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.secours__url {
+  font-size: 12px; line-height: 1.5; color: var(--encre);
+  word-break: break-all; overflow-wrap: anywhere;
+  border-left: 2px solid var(--vermillon); padding-left: 10px;
+}
+.secours__note { font-size: 11.5px; line-height: 1.55; color: var(--attenue); }
+.secours__code {
+  display: block; margin-top: 6px; padding: 8px 10px;
+  background: var(--feuille); border: 1px solid var(--filet);
+  font-size: 11px; word-break: break-all; overflow-wrap: anywhere; color: var(--encre);
+}
+
+/* ---------- planning ---------- */
+.resume-planning {
+  font-size: 11px; color: var(--attenue); margin-bottom: 10px;
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.resume-planning__bloques { color: var(--vermillon-texte); }
+.liste-ordres { border: 1px solid var(--filet); background: var(--papier); }
+.ligne-ordre {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "etat titre"
+    "etat meta"
+    "raison raison";
+  gap: 2px 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--filet);
+}
+.ligne-ordre:last-child { border-bottom: 0; }
+.ligne-ordre__etat {
+  grid-area: etat; align-self: start;
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+  border: 1px solid var(--filet); padding: 3px 7px; color: var(--attenue);
+  white-space: nowrap;
+}
+/* Bloque : le seul etat qui reclame quelque chose de Matteo, donc le seul qui
+   porte le vermillon sur cet ecran. Ce n'est pas un statut d'agent, c'est un
+   appel. */
+.ligne-ordre__etat[data-statut="blocked"] {
+  border-color: var(--vermillon); color: var(--vermillon-texte); font-weight: 700;
+}
+.ligne-ordre__etat[data-statut="done"] { color: var(--ok); border-color: var(--ok); }
+.ligne-ordre__titre { grid-area: titre; font-size: 14px; font-weight: 600; color: var(--encre); }
+.ligne-ordre__meta { grid-area: meta; font-size: 11px; color: var(--attenue); }
+.ligne-ordre__raison {
+  grid-area: raison; margin-top: 8px;
+  font-size: 12px; line-height: 1.5; color: var(--encre);
+  border-left: 2px solid var(--vermillon); padding-left: 10px;
+}
 
 /* ---------- etats degrades (planche 6c / 6d) ---------- */
 .etat-plein {
   min-height: 100vh; display: flex; flex-direction: column;
   align-items: center; justify-content: center; text-align: center;
-  padding: 0 36px; gap: 10px;
+  padding: 0 32px; gap: 10px;
 }
 .etat-plein__ecran { display: flex; flex-direction: column; align-items: center; margin-bottom: 16px; }
 .etat-plein__cadre {
-  width: 52px; height: 36px; border: 1.5px solid #3a3a3a; border-radius: 5px;
+  width: 52px; height: 36px; border: 1.5px solid var(--encre); border-radius: 0;
   display: flex; align-items: center; justify-content: center;
 }
-.etat-plein__pied { width: 18px; height: 5px; background: #3a3a3a; border-radius: 0 0 2px 2px; margin-top: 2px; }
+.etat-plein__pied { width: 18px; height: 5px; background: var(--encre); margin-top: 2px; }
 .etat-plein__voyant { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
-/* Etat indetermine : ni le vert d'un poste qui repond, ni l'ecran noir d'un
-   poste eteint. Un contour sans remplissage - il n'y a rien a affirmer. */
-.etat-plein__voyant--inconnu { background: transparent; box-shadow: inset 0 0 0 1.5px var(--faible); }
-.etat-plein__titre { font-size: 18px; font-weight: 600; color: var(--clair); letter-spacing: -0.01em; }
-.etat-plein__texte { font-size: 14px; line-height: 1.6; color: var(--attenue); text-wrap: pretty; }
-.etat-plein__detail { font-size: 12.5px; color: var(--fantome); }
+/* Etat indetermine : ni le vert d'un poste qui repond, ni le plein d'un poste
+   eteint. Un contour sans remplissage - il n'y a rien a affirmer. */
+.etat-plein__voyant--inconnu { background: transparent; box-shadow: inset 0 0 0 1.5px var(--attenue); }
+.etat-plein__titre { font-size: 17px; font-weight: 700; color: var(--encre); letter-spacing: -0.02em; }
+.etat-plein__texte { font-size: 13.5px; line-height: 1.6; color: var(--attenue); text-wrap: pretty; }
+.etat-plein__detail { font-size: 12px; color: var(--attenue); }
+
+/* ---------- boutons ----------
+   Le vermillon en CONTOUR : le geste est offert. En APLAT : il est arme et
+   attend le second appui. Un seul degrade d'emphase, et il suit l'intention
+   de l'utilisateur au lieu de la devancer. */
 .bouton {
-  font: inherit; font-size: 14px; font-weight: 600; margin-top: 16px;
-  padding: 10px 22px; border: 0; border-radius: 9px;
-  background: var(--accent); color: #1a1208;
-  display: inline-block; text-decoration: none;
+  font: inherit; font-size: 13px; font-weight: 700; margin-top: 16px;
+  min-height: 44px; padding: 11px 18px; border-radius: 0;
+  border: 1px solid var(--vermillon); background: var(--feuille); color: var(--vermillon-texte);
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none; cursor: pointer;
+  text-transform: uppercase; letter-spacing: 0.04em;
 }
+.bouton:active { background: var(--puce); }
+.bouton--confirmer { background: var(--vermillon); color: var(--encre); border-color: var(--vermillon); }
+/* Un geste refuse porte le texte du serveur : il doit rester lisible, donc il
+   perd l'emphase au lieu d'en gagner. Ce n'est plus un appel a l'action. */
+.bouton--echec {
+  border-color: var(--filet); color: var(--attenue); background: var(--feuille);
+  text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 11.5px;
+}
+.bouton[disabled] { opacity: 0.6; }
 .bouton--discret {
-  background: transparent; border: 1px solid #333; color: var(--moyen);
-  font-weight: 500; font-size: 13px;
+  background: transparent; border: 1px solid var(--filet); color: var(--attenue);
+  font-weight: 500;
 }
 .attenue { color: var(--attenue); font-size: 14px; }
 
@@ -193,42 +368,39 @@ main { padding: 18px var(--espace) 28px; display: flex; flex-direction: column; 
   max-width: 320px; align-items: stretch;
 }
 .appairage__code {
-  flex: 1; min-width: 0; font: inherit; font-size: 19px; font-weight: 600;
+  flex: 1; min-width: 0; font: inherit; font-size: 19px; font-weight: 700;
   letter-spacing: 0.12em; text-align: center; text-transform: uppercase;
-  padding: 11px 12px; border-radius: 9px;
-  border: 1px solid #333; background: #131313; color: var(--vif);
+  min-height: 44px; padding: 11px 12px; border-radius: 0;
+  border: 1px solid var(--filet); background: var(--feuille); color: var(--encre);
 }
-.appairage__code::placeholder { color: #3a3a3a; letter-spacing: 0.12em; }
-.appairage__code:focus { outline: none; border-color: var(--accent); }
+.appairage__code::placeholder { color: var(--filet); letter-spacing: 0.12em; }
+.appairage__code:focus { outline: none; border-color: var(--vermillon); }
 .appairage__valider {
-  font: inherit; font-size: 14px; font-weight: 600; padding: 11px 18px;
-  border: 0; border-radius: 9px; background: var(--accent); color: #1a1208;
+  font: inherit; font-size: 13px; font-weight: 700; padding: 11px 18px;
+  min-height: 44px; border: 1px solid var(--vermillon); border-radius: 0;
+  background: var(--vermillon); color: var(--encre);
+  text-transform: uppercase; letter-spacing: 0.04em;
 }
+.appairage__diag { font-size: 11.5px; color: var(--attenue); margin-top: 14px; }
 /* Le refus est rendu TEL QUE LE SERVEUR LE NOMME : vide tant qu'il n'y a
    rien a dire, donc pas de bloc d'erreur permanent qui inquiete pour rien. */
 .appairage__erreur:not(:empty) {
-  margin-top: 12px; font-size: 13px; color: var(--accent);
+  margin-top: 12px; font-size: 13px; color: var(--vermillon-texte);
 }
 
 /* Liste des projets (nav multi-projets, 22/07). Meme grammaire que les
    lignes d'attente : rangee pleine largeur, chevron a droite. */
 .liste-projets {
-  border: 1px solid #232323; border-radius: 12px; overflow: hidden;
-  background: #121212;
+  border: 1px solid var(--filet); border-radius: 0; overflow: hidden;
+  background: var(--papier);
 }
 .liste-projets__item {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; padding: 15px 14px; border: 0; border-bottom: 1px solid #1e1e1e;
-  background: transparent; color: var(--texte); text-align: left; font: inherit;
+  width: 100%; min-height: 52px; padding: 15px 14px;
+  border: 0; border-bottom: 1px solid var(--filet);
+  background: transparent; color: var(--encre); text-align: left; font: inherit;
   cursor: pointer;
 }
 .liste-projets__item:last-child { border-bottom: 0; }
-.liste-projets__item:active { background: #1a1a1a; }
-.liste-projets__nom { font-size: 15px; font-weight: 600; color: var(--clair); }
-
-.entete__retour {
-  flex: none; width: 34px; height: 34px; border-radius: 10px;
-  border: 1px solid #2e2e2e; background: transparent; color: var(--texte);
-  font-size: 20px; line-height: 1; cursor: pointer;
-}
-.entete__retour:active { background: #1a1a1a; }
+.liste-projets__item:active { background: var(--puce); }
+.liste-projets__nom { font-size: 15px; font-weight: 700; color: var(--encre); }

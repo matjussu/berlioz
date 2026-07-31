@@ -97,7 +97,7 @@ try {
     .catch(() => false);
   check(agentsOuvert, "A2: le bouton Agents ouvre REELLEMENT l'ecran agents (atteignable sans projet)");
   const ecran = await s.page.evaluate(() => document.body.innerText);
-  check(/Lecture seule/.test(ecran), "A2: l'ecran agents montre l'etat reel (lecture seule, pas de droit d'agir)");
+  check(/lecture seule/i.test(ecran), "A2: l'ecran agents montre l'etat reel (lecture seule, pas de droit d'agir)");
   await s.page.screenshot({ path: "verify/captures/mobile-agents-sans-projet.png" });
 
   // ---------- A3 : retour a la liste (vide) navigable ----------

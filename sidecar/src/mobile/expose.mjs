@@ -63,8 +63,8 @@ const COQUILLE_POURQUOI =
   "(2) Elle doit PORTER l'origine de la sentinelle (meta roster-sentinelle), " +
   "jamais son secret. Non pas incidemment : c'est l'adresse de son recours, et " +
   "elle ne pourra pas la demander au moment ou elle en aura besoin. Quand " +
-  "Roster est mort, la page tourne depuis le cache et /api/etat est muet par " +
-  "construction - c'est Roster qui le sert. Mesure dans index.html : la " +
+  "Berlioz est mort, la page tourne depuis le cache et /api/etat est muet par " +
+  "construction - c'est Berlioz qui le sert. Mesure dans index.html : la " +
   "bascule vers demanderSentinelle() s'execute AVANT la branche 'appareil non " +
   "appaire', donc ce chemin est atteignable sans jeton, par conception. " +
   "COUT EXCEDENTAIRE, accepte et non attenue : l'injection a lieu a CHAQUE " +
@@ -80,6 +80,19 @@ const EXPOSE_DECLARE = [
   { chemin: "/index.html", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
   { chemin: "/style.css", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
   { chemin: "/manifest.json", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
+  // Les ICONES du manifeste. Meme nature que la coquille : elles se chargent
+  // avant tout appairage (l'ajout a l'ecran d'accueil se fait depuis la page
+  // d'appairage) et ne portent aucune donnee de travail - deux aplats et une
+  // lettre.
+  //
+  // LECON DE CETTE ENTREE : les ajouter a la table COQUILLE de server.mjs ne
+  // suffisait pas. Le routeur classe par MANIFESTE, et l'inconnu tombe du cote
+  // sur - elles repondaient donc 401. Le deny-by-default a fait son travail.
+  // Et la verification de cloture ne pouvait PAS le voir : elle compare des
+  // noms de HANDLERS, or ces chemins reutilisent "coquille", deja declare. Une
+  // cloture par handler ne mesure pas l'exhaustivite des CHEMINS.
+  { chemin: "/icone-192.png", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
+  { chemin: "/icone-512.png", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "aucun", handler: "coquille", pourquoi_sans_jeton: COQUILLE_POURQUOI },
 
   // ---- contrat de statut : la source unique du vocabulaire d'etat, servie
   // telle quelle a la coquille (import ES). Meme nature que la coquille.
@@ -150,6 +163,10 @@ const EXPOSE_DECLARE = [
   { chemin: "/api/projet", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "projet" },
   { chemin: "/api/attente", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "attente" },
   { chemin: "/api/agents", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "agents" },
+  // Le PLANNING, c'est-a-dire les ordres de la flotte - la meme source que
+  // l'onglet Planning du bureau (`tousLesOrdres`). Lecture gardee comme les
+  // autres : un ordre porte un titre de travail, ca ne sort pas sans jeton.
+  { chemin: "/api/planning", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "planning" },
   { chemin: "/api/asset", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "asset" },
 
   // ---- LES QUATRE GESTES. Frontiere LIRE / AGIR, et non confort / droits :
@@ -157,6 +174,23 @@ const EXPOSE_DECLARE = [
   // 22/07), donc ils ne peuvent pas servir de ligne de partage. Eteindre un
   // agent a distance reste une action, et repondre a une approbation est le
   // geste par lequel on autorise tout le reste.
+  // ---- LE LIEN DE SECOURS. Classe ACTION, et pas lecture : demander de quoi
+  // relancer Berlioz n'est pas une consultation, c'est reclamer une autorite.
+  // Il exige donc le second niveau, comme les gestes eux-memes.
+  //
+  // Ce qu'il rend est le lien de la sentinelle AVEC son secret. Trois choses
+  // que ce choix implique, ecrites ici parce que c'est ici qu'on les accepte :
+  //   1. Le secret finit sur le telephone (dans les favoris de Matteo). C'est
+  //      le cout commun a toutes les options qui rendent le besoin faisable.
+  //   2. La page l'AFFICHE et ne le RANGE pas : il n'entre jamais dans le
+  //      stockage du navigateur, il passe par les yeux et va dans un favori.
+  //   3. REVOQUER L'APPAREIL COTE BERLIOZ NE RETIRE PAS CE SECRET. La
+  //      sentinelle ne connait pas la liste des appareils et ne doit pas la
+  //      connaitre - c'est ce qui la garde independante de ce qu'elle sauve.
+  //      La revocation reelle est la rotation du secret, documentee a l'ecran
+  //      et dans docs/NON-VERIFIE.md.
+  { chemin: "/api/sentinelle/lien", methodes: ["GET", "HEAD"], niveau: "action", jeton: "action", handler: "sentinelleLien" },
+
   { chemin: "/api/agent/eteindre", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentEteindre" },
   { chemin: "/api/agent/rallumer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentRallumer" },
   { chemin: "/api/agent/confort", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentConfort" },
