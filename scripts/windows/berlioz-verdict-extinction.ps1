@@ -21,10 +21,28 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$Fichier,
 
-  [int]$DureeMinimaleMinutes = 10
+  [int]$DureeMinimaleMinutes = 10,
+
+  # Journal de l'instrument de capture. Il sert ici a une seule chose, decrite
+  # au bas de ce fichier : separer deux causes qui rendent le meme symptome.
+  [string]$JournalCapture = '\\wsl.localhost\Ubuntu\var\log\berlioz-capture-arret.log'
 )
 
 $ErrorActionPreference = 'Stop'
+
+# COMBIEN D'INSTANCES DE DISTRIBUTION ONT DEMARRE PENDANT LE RUN.
+# L'instrument de capture ecrit "=== capture demarree ===" a chaque fois qu'il
+# demarre, donc une fois par instance de distribution. Les compter donne un
+# chiffre que le CSV ne peut pas donner, et qui est mesure ailleurs que dans
+# l'instrument suspect.
+function Get-NombreInstances {
+  param([string]$Chemin)
+  try {
+    if (-not (Test-Path $Chemin)) { return -1 }
+    return @(Select-String -Path $Chemin -Pattern 'capture demarree' -SimpleMatch).Count
+  }
+  catch { return -1 }
+}
 
 if (-not (Test-Path $Fichier)) {
   Write-Host "ECHEC : fichier introuvable : $Fichier"
@@ -47,11 +65,43 @@ Write-Host "Fichier   : $Fichier"
 Write-Host "Releves   : $($lignes.Count) ($nbOK OK, $nbKO KO)"
 Write-Host "Fenetre   : $premier -> $dernier"
 
+$instances = Get-NombreInstances -Chemin $JournalCapture
+if ($instances -ge 0) {
+  Write-Host "Instances : $instances demarrage(s) de distribution pendant le run"
+}
+else {
+  Write-Host "Instances : journal de capture illisible, comptage indisponible"
+}
+
 # Condition 1 : une coupure reelle a bien eu lieu.
 if ($nbKO -eq 0) {
   Write-Host ""
   Write-Host "ECHEC : aucune coupure dans le run. Ubuntu n'a jamais ete arrete,"
   Write-Host "        ce CSV ne prouve donc rien sur le retour ni sur le maintien."
+  Write-Host ""
+  # DEUX CAUSES, UN SEUL SYMPTOME. Un CSV sans coupure veut dire soit que le
+  # protocole ne coupe rien, soit que l'observateur MAINTIENT la distribution -
+  # son appel "wsl.exe --list --running" toutes les 5 secondes la redemarrerait
+  # alors sans arret. Les deux rendent le meme CSV. Le comptage d'instances les
+  # separe, et il est mesure ailleurs que dans l'instrument suspect.
+  if ($instances -gt 3) {
+    Write-Host "        CAUSE PROBABLE : l'observateur maintient ce qu'il mesure."
+    Write-Host "        $instances demarrages de distribution pour un run sans coupure visible :"
+    Write-Host "        la distribution est redemarree en boucle, vraisemblablement par"
+    Write-Host "        l'appel wsl.exe --list --running de l'observateur. Retirer cet"
+    Write-Host "        appel de l'observateur et rejouer. Le protocole n'est pas en cause."
+  }
+  elseif ($instances -ge 0) {
+    Write-Host "        CAUSE PROBABLE : le protocole ne coupe rien."
+    Write-Host "        $instances demarrage(s) seulement : la distribution ne redemarre pas"
+    Write-Host "        en boucle, l'observateur n'est donc pas en cause. C'est l'extinction"
+    Write-Host "        elle-meme qui n'a pas eu lieu, ou pas ete vue."
+  }
+  else {
+    Write-Host "        CAUSE NON SEPAREE : sans le journal de capture, on ne peut pas"
+    Write-Host "        dire si le protocole ne coupe rien ou si l'observateur maintient"
+    Write-Host "        ce qu'il mesure. Ne pas conclure."
+  }
   exit 1
 }
 

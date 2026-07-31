@@ -67,34 +67,22 @@ La fenetre bleue affiche `Observateur termine` quand c'est fini.
 
 ### 4. Lire le verdict
 
-Ouvrir PowerShell et coller :
+Double-cliquer, dans le depot Berlioz :
 
-```powershell
-$dernier = Get-ChildItem "$env:USERPROFILE\berlioz-extinction-temoin-*.csv" |
-  Sort-Object LastWriteTime | Select-Object -Last 1
-& "$env:USERPROFILE\berlioz-verdict-extinction.ps1" -Fichier $dernier.FullName
-```
+`\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\Berlioz - VERDICT du test.vbs`
+
+Il prend le releve le plus recent tout seul et affiche le resultat en clair.
 
 **Resultat attendu : ECHEC**, avec la mention "revient mais ne se maintient pas".
 C'est la preuve que le protocole sait detecter le defaut.
 
-Si le verdict rend REUSSITE : s'arreter, tout garder, et le dire. Le protocole
-serait a revoir avant d'aller plus loin.
+Si le verdict rend REUSSITE : s'arreter, ne rien effacer, et le dire. Le
+protocole serait a revoir avant d'aller plus loin.
 
 ### 5. Relancer les terminaux
 
-Maintenant seulement : relancer Jarvis et Claudette normalement.
-
-### 6. Ce qu'il faut nous montrer
-
-Trois chemins :
-
-- `%USERPROFILE%\berlioz-extinction-temoin-*.csv` (le plus recent)
-- `\\wsl.localhost\Ubuntu\var\log\berlioz-capture-arret.log`
-- `\\wsl.localhost\Ubuntu\var\log\berlioz-capture-connexions.log`
-
-Le premier dit si Berlioz s'est maintenu. Les deux autres disent QUI a arrete
-Ubuntu, ce que la mesure du 31/07 n'a pas su nommer.
+Maintenant seulement : relancer Jarvis et Claudette normalement. Ils vont lire
+eux-memes le releve et les journaux, il n'y a rien a aller chercher.
 
 ---
 
@@ -123,13 +111,8 @@ la fenetre bleue ouverte par le preparateur et en ouvrir une avec :
 & "$env:USERPROFILE\berlioz-observateur-extinction.ps1" -Label corrige -DureeMinutes 20
 ```
 
-A l'etape 4, lire le verdict sur le fichier `corrige` :
-
-```powershell
-$dernier = Get-ChildItem "$env:USERPROFILE\berlioz-extinction-corrige-*.csv" |
-  Sort-Object LastWriteTime | Select-Object -Last 1
-& "$env:USERPROFILE\berlioz-verdict-extinction.ps1" -Fichier $dernier.FullName
-```
+A l'etape 4, le meme `Berlioz - VERDICT du test.vbs` : il prend a nouveau le
+releve le plus recent, donc celui du run 2, et affiche l'etiquette qu'il a lue.
 
 **Resultat attendu : REUSSITE**, avec au moins 10 minutes ininterrompues.
 
@@ -186,8 +169,25 @@ Verifie le 31/07/2026, avant tout run reel :
 - L'instrument de capture pose son controle positif et ECHOUE quand on le
   sabote (fichier `/run/berlioz-sabotage` contenant `muet`).
 - `berlioz-tache.ps1 -Action etat` lit bien la tache.
+- `Berlioz - VERDICT du test.vbs` choisit le bon releve, lance le verdict,
+  recupere sa sortie et l'affiche. Verifie de bout en bout, boite affichee.
 
 **Non verifie a ce jour :** que `wsl.exe --list --running`, appele par
-l'observateur toutes les 5 secondes, ne demarre pas la distribution. Le run 1 le
-dira : si c'etait le cas, le journal montrerait un demarrage toutes les
-5 secondes et le CSV n'aurait presque aucun `down`. A regarder en relisant.
+l'observateur toutes les 5 secondes, ne demarre pas la distribution.
+
+Ce non-verifie a une propriete desagreable : s'il demarrait la distribution,
+le CSV n'aurait presque aucun `down`, donc le run 1 ne rougirait pas - et un
+temoin qui ne rougit pas declenche le critere d'arret. "Le protocole est faux"
+et "l'instrument maintient ce qu'il mesure" rendraient donc le meme symptome.
+
+Ils sont separes par un chiffre mesure AILLEURS que dans l'instrument suspect :
+l'instrument de capture ecrit une ligne a chaque fois qu'il demarre, donc une
+fois par instance de distribution. Le verdict les compte et l'affiche a chaque
+run. Un run sans coupure avec une seule instance dit que rien n'a ete coupe ;
+le meme run avec beaucoup d'instances dit que la distribution est redemarree en
+boucle, donc que l'observateur maintient ce qu'il mesure. Si le journal de
+capture est illisible, le verdict le dit et refuse de trancher plutot que de
+choisir la cause la plus commode.
+
+Les trois branches ont ete verifiees le 31/07, dont celle a beaucoup
+d'instances, obtenue en pointant le verdict sur un journal fabrique.
