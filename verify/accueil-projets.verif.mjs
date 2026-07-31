@@ -278,6 +278,58 @@ try {
           .join(" ; ")}`,
   );
 
+  // -------------------------------------------------------------------
+  // 4bis. L'ILLUSTRATION EST EN COULEUR, ET LA COULEUR RESTE DANS LA CHARTE
+  //
+  // Demande de Matteo du 31/07. Les deux moities comptent autant : une
+  // illustration grise ne repond pas a la demande, et une illustration qui
+  // tire un orange vif prendrait l'oeil comme une alerte sur une page qui
+  // n'appelle aucun geste. Le vermillon marque ce sur quoi on agit ; il ne
+  // doit apparaitre nulle part ici.
+  // -------------------------------------------------------------------
+  const teintes = await s.page.evaluate(() => {
+    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const remplissages = [
+      ...document.querySelectorAll('[data-surface="accueil-projets"] [data-projet] svg *[fill]'),
+    ]
+      .map((e) => e.getAttribute("fill"))
+      .filter((f) => /^#[0-9a-f]{6}$/i.test(f ?? ""));
+    const uniques = [...new Set(remplissages)];
+    // Saturation approchee : ecart entre la composante la plus forte et la
+    // plus faible. Un gris a un ecart nul.
+    const ecart = (h) => {
+      const [r, g, b] = hex(h);
+      return Math.max(r, g, b) - Math.min(r, g, b);
+    };
+    // Distance au vermillon de la charte, mesuree sur le jeton REEL et non sur
+    // une valeur recopiee ici : un vecteur qui porte sa propre copie de la
+    // palette derive a la premiere repalettisation.
+    const sonde = document.createElement("span");
+    sonde.className = "bg-rk-accent";
+    document.body.appendChild(sonde);
+    const acc = getComputedStyle(sonde).backgroundColor.match(/\d+/g).map(Number);
+    sonde.remove();
+    const distance = (h) => {
+      const [r, g, b] = hex(h);
+      return Math.hypot(r - acc[0], g - acc[1], b - acc[2]);
+    };
+    return {
+      uniques,
+      colorees: uniques.filter((h) => ecart(h) >= 12).length,
+      procheVermillon: uniques.filter((h) => distance(h) < 70),
+    };
+  });
+  check(
+    teintes.colorees > 0,
+    `les illustrations sont EN COULEUR (${teintes.colorees} teinte(s) non grise sur ${teintes.uniques.length}) - une grille grise ne repond pas a la demande`,
+  );
+  check(
+    teintes.procheVermillon.length === 0,
+    teintes.procheVermillon.length === 0
+      ? "et aucune ne s'approche du vermillon, qui reste reserve a ce qui appelle un geste"
+      : `une illustration tire une teinte proche du vermillon (${teintes.procheVermillon.join(", ")}) : sur une page qui n'appelle aucun geste, elle se lirait comme une alerte`,
+  );
+
   await settle(s.page, { extraMs: 400 });
   await s.page.screenshot({ path: path.join(OUT, "accueil-projets-vitrine.png") });
 

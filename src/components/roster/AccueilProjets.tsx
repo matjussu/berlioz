@@ -29,17 +29,26 @@
 // La graine est prefixee `projet:` : sans ca, un projet et un agent portant le
 // meme slug auraient la meme image, et on lirait une parente qui n'existe pas.
 //
-// PALETTE ACHROMATIQUE, et c'est un choix, pas un defaut. Les avatars d'agents
-// tirent parmi sept palettes saturees ; une grille de six cartes en rose vif et
-// bleu electrique est le contraire exact de "respirer", qui est la raison
-// d'etre de cette page. Le gris tient aussi la charte, ou la couleur est rare
-// et le vermillon reserve a ce qui appelle un geste - une vitrine n'appelle
-// aucun geste. Effet second utile : un projet ne peut plus etre confondu avec
-// un agent, puisque les agents sont colores et les projets non.
+// EN COULEUR, SUR SES PROPRES PALETTES (demande de Matteo, 31/07).
+//
+// Historique en deux temps, parce qu'il explique la forme actuelle. Premiere
+// version : les sept palettes saturees des avatars, qui rendaient une grille
+// rose vif et bleu electrique - refusee, et c'etait le contraire de la
+// fonction de la page. J'ai alors bascule en achromatique ; Matteo veut de la
+// couleur. Entre les deux il y a de la place, et c'est la qu'on travaille.
+//
+// `PALETTES_PROJET` est donc un jeu SEPARE, desature et sombre : une teinte
+// reconnaissable a distance, sans crier a cote d'une page ou la couleur est
+// rare. Aucune ne contient de vermillon ni rien qui s'y confonde - il marque
+// ce qui appelle un geste, et une carte qui tirerait un orange vif prendrait
+// l'oeil comme une alerte.
+//
+// Separe et non ajoute a la table des avatars : y ajouter des entrees
+// changerait TOUS les avatars d'agents existants, qui sont leur identite.
 
 import { useEffect, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
-import { avatarAgent } from "@/lib/agentAvatar";
+import { illustrationProjet } from "@/lib/agentAvatar";
 import type { Project } from "@/hooks/useRoster";
 
 /** Apercu du logo, charge a la demande. Absent = illustration generee. */
@@ -83,9 +92,7 @@ function Illustration({ projet }: { projet: Project }) {
       // projet est juste en dessous, en texte - un lecteur d'ecran n'a rien a
       // gagner a entendre decrire une texture generee.
       aria-hidden="true"
-      dangerouslySetInnerHTML={{
-        __html: avatarAgent(`projet:${projet.slug}`, { palette: "graphite" }),
-      }}
+      dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${projet.slug}`) }}
     />
   );
 }

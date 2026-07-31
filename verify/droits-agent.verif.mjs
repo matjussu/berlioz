@@ -222,7 +222,22 @@ try {
   );
   check(
     /ne l’interdit pas|ne l'interdit pas/i.test(texte),
-    "l'ecran DIT explicitement que retirer un outil ne l'interdit pas - sans cette phrase, on se croit protege",
+    "l'avertissement est lisible SANS RIEN OUVRIR - c'est ce qui rend le repli acceptable",
+  );
+
+  // REPLIEE EST ACCEPTABLE, SUPPRIMEE NE L'EST PAS.
+  //
+  // L'assertion precedente lit `innerText`, qui ignore le contenu d'un
+  // `<details>` ferme : elle passerait donc a l'identique si l'explication du
+  // MECANISME avait ete supprimee, puisque le libelle du depliant suffit a la
+  // satisfaire. Elle garde l'avertissement, pas l'explication. On mesure donc
+  // separement que le mecanisme est toujours la, DANS LE DOM, meme replie.
+  const mecanisme = await s.page.evaluate(
+    () => document.querySelector('[data-surface="droits-agent"] details')?.textContent ?? "",
+  );
+  check(
+    /centre d’approbation|centre d'approbation/i.test(mecanisme),
+    `l'explication du mecanisme est REPLIEE, pas supprimee (${mecanisme.replace(/\s+/g, " ").slice(0, 90)})`,
   );
 
   // -------------------------------------------------------------------

@@ -9,16 +9,39 @@
 // le plus : une reponse d'agent qui court sur 1400 px de fenetre en monospace
 // est illisible, quelle que soit la taille du texte.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 
+// POSITIONS DE LECTURE, PAR AGENT ET HORS DU COMPOSANT.
+//
+// Changer d'agent REMONTE `AgentPane` (`key={agent.slug}`), donc ce composant
+// est demonte et remonte. Une position gardee dans un `useRef` mourrait avec
+// lui : on revenait sur un agent dont on avait remonte le fil et on atterrissait
+// en bas. C'est le defaut du lot 1 - ce qui a ete dit devient inaccessible -
+// sous une autre forme, et PIRE : le fil defilant, on peut y retourner a la
+// main, donc personne ne le signale jamais.
+//
+// Une Map de module survit au remontage sans faire remonter l'etat jusqu'a
+// `useRoster`, ou une position de defilement n'a rien a faire : ce n'est pas
+// une donnee du produit, c'est un etat de vue.
+//
+// Elle N'EST PAS purgee quand un agent disparait. Le cout est une entree de
+// quelques octets par agent jamais revu ; la purger demanderait de savoir
+// quand un agent est supprime, donc de cabler cette Map au cycle de vie des
+// agents pour economiser une poignee d'octets.
+const positionsLecture = new Map<string, { top: number; enBas: boolean }>();
+
 export function Conversation({
+  agentSlug,
   agentName,
   messages,
   toolTrace = [],
   approvalCard = null,
 }: {
+  /** Identite STABLE du fil. `agentName` est un libelle, il peut changer sans
+   *  que le fil change - la position se range donc par slug. */
+  agentSlug: string;
   agentName: string;
   messages: ChatMessage[];
   toolTrace?: { id: string; name: string; done: boolean }[];
@@ -29,7 +52,24 @@ export function Conversation({
   // prise AVANT que le DOM ne grandisse, donc dans le rendu et non dans
   // l'effet - une fois le noeud insere, `scrollHeight` a deja change et on ne
   // sait plus dire ou l'utilisateur regardait.
-  const colleEnBas = useRef(true);
+  //
+  // A la premiere monte, elle vaut ce qu'elle valait quand on a QUITTE cet
+  // agent : sans ca, revenir sur un fil remonte le collerait au bas au premier
+  // message recu, alors qu'on etait en train d'y lire.
+  const colleEnBas = useRef(positionsLecture.get(agentSlug)?.enBas ?? true);
+
+  // RESTAURATION AVANT PEINTURE. `useLayoutEffect` et non `useEffect` : avec
+  // ce dernier, le navigateur peint d'abord la position par defaut, et on voit
+  // le fil sauter. Ici la position est posee avant que quoi que ce soit ne
+  // s'affiche.
+  useLayoutEffect(() => {
+    const fil = filRef.current;
+    if (!fil) return;
+    const memo = positionsLecture.get(agentSlug);
+    // Rien de memorise = premiere visite : on va en bas, qui est l'ancrage de
+    // ce fil. Memorise = on rend la vue telle qu'on l'a laissee.
+    fil.scrollTop = memo ? memo.top : fil.scrollHeight;
+  }, [agentSlug]);
 
   useEffect(() => {
     const fil = filRef.current;
@@ -58,7 +98,8 @@ export function Conversation({
     // deplacerait aussi bien la page entiere le jour ou la chaine de mise en
     // page change. Ici la cible est nommee.
     fil.scrollTo({ top: fil.scrollHeight, behavior: doux ? "smooth" : "auto" });
-  }, [messages, approvalCard]);
+    positionsLecture.set(agentSlug, { top: fil.scrollHeight, enBas: true });
+  }, [messages, approvalCard, agentSlug]);
 
   if (messages.length === 0 && !approvalCard) {
     return (
@@ -93,6 +134,14 @@ export function Conversation({
         // vaut environ une ligne de prose.
         const el = e.currentTarget;
         colleEnBas.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+        // On memorise A CHAQUE defilement, pas au demontage : un demontage
+        // peut arriver sans que le composant ait la main (fermeture de la
+        // fenetre, changement d'onglet), et une position sauvegardee trop tard
+        // n'est jamais sauvegardee.
+        positionsLecture.set(agentSlug, {
+          top: el.scrollTop,
+          enBas: colleEnBas.current,
+        });
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto px-12 py-6"
     >

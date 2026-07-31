@@ -129,22 +129,37 @@ export function DroitsAgent({ agent }: { agent: AgentStatus }) {
   };
 
   return (
-    <div data-surface="droits-agent" className="flex flex-col gap-3">
+    <div data-surface="droits-agent" className="flex flex-col gap-2">
       <div className="flex items-baseline gap-3">
         <span className="rk-libelle">Sans approbation</span>
         <span className="rk-libelle-fin">{brouillon.length} outil{brouillon.length > 1 ? "s" : ""}</span>
       </div>
 
-      {/* LA PHRASE QUI EMPECHE LE MALENTENDU. Elle n'est pas de la
-          documentation : sans elle, retirer un outil se lit "interdit", et
-          quelqu'un se croira protege par une liste qui ne protege pas. */}
-      <p className="rk-prose">
-        Ces outils s’exécutent <strong className="text-rk-text">sans vous demander</strong>. Retirer
-        un outil ne l’interdit pas : il passera par le centre d’approbation, et c’est vous qui
-        trancherez à chaque appel.
-      </p>
+      {/* LA PHRASE QUI EMPECHE LE MALENTENDU, REPLIEE mais atteignable.
+          Resserrage demande le 31/07 : l'ecran prenait trop de place. Elle
+          n'est pas de la documentation - sans elle, retirer un outil se lit
+          "interdit" et quelqu'un se croit protege par une liste qui ne protege
+          pas.
+          CE QUI LA REND REPLIABLE SANS PERTE : le libelle du depliant porte
+          deja l'essentiel ("ne les interdit pas"). Quelqu'un qui n'ouvre jamais
+          ce detail lit quand meme la seule chose qui pouvait le tromper. Le
+          detail donne le mecanisme ; le libelle donne l'avertissement. */}
+      <details className="rk-prose">
+        <summary className="cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
+          S’exécutent sans vous demander · en retirer un ne l’interdit pas
+        </summary>
+        <p className="mt-2">
+          Retirer un outil ne l’interdit pas : il passera par le centre d’approbation, et c’est
+          vous qui trancherez à chaque appel.
+        </p>
+      </details>
 
-      <div className="flex flex-wrap gap-2">
+      {/* LIGNE COMPACTE, MAIS AUCUNE TRONCATURE. Un "Read, Glob, +2"
+          reintroduirait le compte par la fenetre, alors que la seule question
+          qu'on se pose ici est "est-ce que Bash est dedans". On resserre donc
+          l'espacement et la taille, jamais la LISTE : elle passe a la ligne
+          plutot que de se couper. */}
+      <div className="flex flex-wrap gap-1.5">
         {[...new Set([...COURANTS, ...brouillon])].map((outil) => {
           const actif = brouillon.includes(outil);
           return (
@@ -155,7 +170,7 @@ export function DroitsAgent({ agent }: { agent: AgentStatus }) {
               data-actif={actif ? "oui" : "non"}
               onClick={() => basculer(outil)}
               className={[
-                "border px-2.5 py-1 text-[11.5px] transition-colors",
+                "border px-2 py-0.5 text-[11px] transition-colors",
                 actif
                   ? "border-rk-rule bg-rk-sel text-rk-bright"
                   : "border-rk-line text-rk-dim hover:text-rk-bright",
