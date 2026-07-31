@@ -144,13 +144,19 @@ cinq. Aucune retombee muette.
 |---|---|---|
 | `aucun` | "Aucun serveur MCP declare pour cet agent." | **aucun bouton** |
 | `en-attente-de-validation` | "N serveurs declares. Aucun ne demarrera tant que vous ne les aurez pas vus." | le geste |
-| `valide` | "Vus et valides le \<date\>. Ils demarreront au prochain lancement." | re-voir |
+| `valide` | "Vus et valides le \<date\>. Ils demarreront au prochain lancement." | **aucun bouton** |
 | `validation-perimee` | "La declaration a change depuis. Plus rien ne demarrera au prochain lancement." + l'avertissement session vivante | le geste |
 | `illisible` | "\<chemin\> n'est pas lisible : rien ne demarrera, et rien ne peut etre valide." | **aucun bouton** |
 
 **Pas de bouton sur `aucun` ni `illisible`** : le moteur refuse les deux
 (mesure, passes 5bis et le garde `ILLISIBLE`). Un bouton qui echoue toujours
 est un mensonge de plus petite taille, mais un mensonge.
+
+**Pas de bouton sur `valide` non plus** - correction apportee a la
+construction. La conception prevoyait un "re-voir" ; il n'aurait rien fait.
+Sur un ensemble deja valide, `valider()` reussit et n'ecrit rien de nouveau :
+le bouton aurait annonce un geste sans effet, exactement le meme defaut que
+sur `aucun`, en plus discret. L'ecran affiche la date de validation et se tait.
 
 ### La phrase qui empeche le malentendu
 
