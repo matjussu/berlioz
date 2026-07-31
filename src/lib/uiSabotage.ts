@@ -29,6 +29,32 @@ const SABOTAGES_UI = {
   // production. Le vecteur doit alors rougir.
   "horloge-epinglee-en-production":
     "l'horloge de test cesse d'exiger la cle du harnais : un ecran qui doit afficher l'heure reelle sert l'heure du test",
+  // --- validation MCP (31/07) ---
+  //
+  // Le premier est le levier ordinaire de la porte : sans lui, "l'ecran appelle
+  // le verbe" ne serait prouve par rien.
+  "mcp-geste-debranche":
+    "le bouton de validation MCP n'appelle plus agent.mcp.valider : la porte est peinte, elle ne s'ouvre pas",
+  // Le deuxieme porte le FINDING du 31/07. `valider()` accepte
+  // `empreinte_vue: null` et tamponne alors ce qui est AU DISQUE : sa garantie
+  // est portee par son appelant, et l'unique appelant est cet ecran. Sous ce
+  // levier, l'ecran cesse de citer ce qu'il a montre - et un serveur ajoute
+  // derriere son dos se retrouve valide.
+  "mcp-valide-sans-empreinte":
+    "l'ecran valide sans citer l'empreinte qu'il a affichee : le moteur tamponne le disque au lieu de ce qu'un humain a vu",
+  // Le troisieme protege une garantie faite de TEXTE, donc la plus fragile :
+  // une peremption n'ETEINT PAS une session vivante, et sans cette phrase un
+  // rouge "validation perimee" se lit "c'est coupe" alors que les commandes
+  // tournent encore.
+  "mcp-session-vivante-muette":
+    "l'ecran cesse de dire qu'une peremption n'eteint pas les serveurs deja demarres",
+  // Le quatrieme est ne d'une relecture a froid : les deux assertions de
+  // VOCABULAIRE de ce lot n'avaient rien pour rougir. Elles gardent la
+  // difference entre "je les ai vus" et "ils sont surs", et entre "plus rien
+  // ne demarrera" et "c'est coupe" - la garantie de cet ecran EST son
+  // vocabulaire, donc c'est lui qu'il faut savoir casser.
+  "mcp-vocabulaire-affirmatif":
+    "l'ecran affirme que les serveurs valides sont surs, et annonce un arret au lieu d'un non-demarrage",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

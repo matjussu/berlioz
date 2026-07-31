@@ -202,9 +202,24 @@ export function valider(agentDir, { empreinte_vue, maintenant = new Date().toISO
     };
 
   const actuelle = empreinte(etat.declares);
-  // ON VALIDE CE QUI A ETE MONTRE, PAS CE QUI EST AU DISQUE. Sans cette
-  // comparaison, un ecran affiche il y a dix minutes validerait un fichier
-  // modifie depuis - on tamponnerait une capture d'ecran.
+  // ON VALIDE CE QUI A ETE MONTRE, PAS CE QUI EST AU DISQUE - MAIS SEULEMENT
+  // SI L'APPELANT CITE CE QU'IL A MONTRE.
+  //
+  // La condition porte sur la PRESENCE de `empreinte_vue`. Un appelant qui
+  // n'en fournit pas tamponne donc ce qui est au disque, sans que rien n'ait
+  // ete montre a personne (mesure du 31/07, `probe-mcp-validation.mjs` passe 6
+  // : `valider(dir, { empreinte_vue: null })` rend `ok: true`).
+  //
+  // La version precedente de ce commentaire affirmait la protection sans la
+  // condition. C'etait faux, et c'est le genre d'affirmation qui ne plante
+  // jamais : elle attend d'etre citee. La protection existe, elle est portee
+  // par l'appelant, elle n'est pas imposee ici.
+  //
+  // COMPORTEMENT NON TRANCHE, et il attend un arbitrage (31/07) : faut-il
+  // refuser une validation qui ne cite aucune empreinte ? Le risque reste
+  // theorique tant que l'unique appelant la cite toujours - c'est le cas de
+  // l'ecran des serveurs MCP (src/components/roster/McpAgent.tsx), et son
+  // vecteur le prouve par le levier `mcp-valide-sans-empreinte`.
   if (empreinte_vue && empreinte_vue !== actuelle)
     return {
       ok: false,

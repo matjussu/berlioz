@@ -28,6 +28,7 @@ import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { DroitsAgent } from "./DroitsAgent";
+import { McpAgent } from "./McpAgent";
 
 // LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
 // modeles proposables vient de la MESURE (models.list, supportedModels du
@@ -264,6 +265,16 @@ export function AgentSettings({
                 preference de plus. */}
             <div className="mt-2 border-t border-rk-line pt-5">
               <DroitsAgent agent={agent} />
+            </div>
+
+            {/* ---------- SERVEURS MCP ----------
+                Sous les droits, et pour la meme raison, un cran plus fort : un
+                serveur MCP n'est pas une permission, il EXECUTE une commande.
+                `allowed_tools` decide de ce qui reveille un humain ; ceci
+                decide de ce qui demarre. Les deux vont ensemble, et aucun des
+                deux ne va dans la colonne des preferences. */}
+            <div className="mt-2 border-t border-rk-line pt-5">
+              <McpAgent agent={agent} />
             </div>
           </div>
 
