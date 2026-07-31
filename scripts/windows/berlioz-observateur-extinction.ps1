@@ -46,12 +46,44 @@ $horodatage = (Get-Date).ToString('yyyyMMdd-HHmmss')
 $sortie = Join-Path $env:USERPROFILE "berlioz-extinction-$Label-$horodatage.csv"
 $fin = (Get-Date).AddMinutes($DureeMinutes)
 
+# RAPATRIEMENT DES JOURNAUX DE CAPTURE, et pourquoi il se fait PENDANT le run.
+# Les journaux de l'instrument de capture vivent dans la distribution, sous
+# \\wsl.localhost. Or au moment ou le verdict se lit, la distribution est encore
+# dans l'etat intermittent que le run vient de mesurer : ce chemin est
+# injoignable la plupart du temps. Un verdict qui irait les chercher la-bas
+# echouerait precisement quand on en a besoin, et afficherait "cause non
+# separee" pour une raison qui n'a rien a voir avec la mesure.
+# On les copie donc sur le disque Windows a chaque fois qu'on voit la
+# distribution debout, sans exiger d'y arriver : c'est du mieux-disant, jamais
+# une condition du run.
+function Copier-Journaux {
+  $source = '\\wsl.localhost\Ubuntu\var\log\'
+  foreach ($n in @('berlioz-capture-arret.log', 'berlioz-capture-connexions.log')) {
+    try {
+      Copy-Item -Path ($source + $n) -Destination $env:USERPROFILE -Force -ErrorAction Stop
+    }
+    catch { }
+  }
+}
+
+# EFFACER LES COPIES DU RUN PRECEDENT, avant d'en deposer de nouvelles. Une
+# copie perimee ne se distingue pas d'une copie fraiche a la lecture : le
+# verdict compterait les instances d'un run mort et separerait les causes sur
+# une mesure qui ne decrit plus rien. Mieux vaut un journal absent, que le
+# verdict sait signaler en refusant de trancher, qu'un journal faux qu'il
+# croira.
+foreach ($n in @('berlioz-capture-arret.log', 'berlioz-capture-connexions.log')) {
+  Remove-Item -Path (Join-Path $env:USERPROFILE $n) -Force -ErrorAction SilentlyContinue
+}
+
 "instant;berlioz;detail;distribution" | Out-File -FilePath $sortie -Encoding utf8
 
 Write-Host "Observateur demarre. Label : $Label"
 Write-Host "Sortie : $sortie"
 Write-Host "Fin prevue : $fin"
 Write-Host "Laisser cette fenetre ouverte. Elle n'empeche pas Ubuntu de s'arreter."
+
+$tour = 0
 
 while ((Get-Date) -lt $fin) {
   $instant = (Get-Date).ToString('o')
@@ -78,8 +110,19 @@ while ((Get-Date) -lt $fin) {
   }
 
   "$instant;$etat;$detail;$distro" | Out-File -FilePath $sortie -Append -Encoding utf8
+
+  # Une tentative par minute quand la distribution est debout. Inutile de le
+  # faire a chaque tour : ces fichiers ne changent pas assez vite pour le
+  # justifier, et le dernier passage suffit.
+  $tour++
+  if ($distro -eq 'up' -and ($tour % 12 -eq 1)) { Copier-Journaux }
+
   Start-Sleep -Seconds $IntervalleSecondes
 }
 
-Write-Host "Observateur termine. Relire : $sortie"
-Write-Host "Verdict : voir scripts/windows/berlioz-verdict-extinction.ps1"
+# Dernier passage, pour attraper l'etat final des journaux.
+Copier-Journaux
+
+Write-Host ""
+Write-Host "Observateur termine. Releve : $sortie"
+Write-Host "Double-cliquer maintenant 'Berlioz - VERDICT du test' sur le Bureau."

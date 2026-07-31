@@ -30,15 +30,21 @@ le test cherche a mesurer.
 
 ## RUN 1 - temoin, sur la configuration NON corrigee
 
+Tout se passe sur le Bureau. Quatre fichiers y vivent, et rien d'autre n'est a
+ouvrir.
+
 ### 1. Preparer
 
-Double-cliquer, dans le depot Berlioz :
-
-`\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\Berlioz - PREPARER le test.vbs`
+Double-cliquer sur le Bureau : **`Berlioz - PREPARER le test`**
 
 Il copie les outils sur le disque Windows, pose l'instrument qui enregistre qui
 arrete Ubuntu, verifie que cet instrument fonctionne vraiment, puis ouvre une
 fenetre bleue d'observation.
+
+Il affiche aussi **quel run il a detecte**, temoin ou corrige, en lisant la
+configuration en place. Si ce n'est pas le run attendu, fermer la fenetre bleue
+et le dire : cela voudrait dire que le correctif n'est pas dans l'etat qu'on
+croit.
 
 **Si une fenetre rouge d'erreur apparait : ne pas continuer.** Elle dit ce qui
 manque. Sans l'instrument, le test ne repondrait pas a la question posee.
@@ -57,7 +63,6 @@ Concretement, ne pas :
 
 - ouvrir Ubuntu, ni un terminal, ni Windows Terminal
 - relancer Jarvis ou Claudette
-- ouvrir l'explorateur sur un chemin `\\wsl.localhost\...`
 - fermer la fenetre bleue
 
 Utiliser le PC pour autre chose est sans effet sur la mesure. Seul ce qui touche
@@ -67,9 +72,7 @@ La fenetre bleue affiche `Observateur termine` quand c'est fini.
 
 ### 4. Lire le verdict
 
-Double-cliquer, dans le depot Berlioz :
-
-`\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\Berlioz - VERDICT du test.vbs`
+Double-cliquer sur le Bureau : **`Berlioz - VERDICT du test`**
 
 Il prend le releve le plus recent tout seul et affiche le resultat en clair.
 
@@ -102,19 +105,13 @@ Ne pas la faire soi-meme avant que le run 1 soit lu : elle effacerait le temoin.
 
 ## RUN 2 - sur la configuration corrigee
 
-Exactement les memes gestes, avec deux differences.
+**Exactement les memes gestes, dans le meme ordre.** Rien a changer, rien a
+taper : le preparateur lit la configuration en place et sait tout seul qu'il
+joue le run corrige. Il l'affiche, et c'est la qu'il faut verifier qu'il dit
+bien CORRIGE.
 
-A l'etape 1, apres la preparation, changer l'etiquette de l'observation. Fermer
-la fenetre bleue ouverte par le preparateur et en ouvrir une avec :
-
-```powershell
-& "$env:USERPROFILE\berlioz-observateur-extinction.ps1" -Label corrige -DureeMinutes 20
-```
-
-A l'etape 4, le meme `Berlioz - VERDICT du test.vbs` : il prend a nouveau le
-releve le plus recent, donc celui du run 2, et affiche l'etiquette qu'il a lue.
-
-**Resultat attendu : REUSSITE**, avec au moins 10 minutes ininterrompues.
+**Resultat attendu cette fois : REUSSITE**, avec au moins 10 minutes
+ininterrompues.
 
 ### Une verification que la machine ne peut pas faire
 
@@ -128,9 +125,7 @@ Sans ce geste, la moitie du chemin reste non verifiee.
 
 ## Apres les deux runs
 
-Double-cliquer :
-
-`\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\Berlioz - RETIRER l'instrument de test.vbs`
+Double-cliquer sur le Bureau : **`Berlioz - RETIRER l'instrument de test`**
 
 L'instrument de diagnostic n'a plus de raison de tourner. Les journaux restent.
 
@@ -139,21 +134,23 @@ L'instrument de diagnostic n'a plus de raison de tourner. Les journaux restent.
 ## Le geste a connaitre pour plus tard
 
 Une fois le correctif en place, un `wsl --shutdown` volontaire sera defait dans
-les cinq minutes : c'est le prix du maintien. Pour eteindre Ubuntu pour de bon :
+les cinq minutes : c'est le prix du maintien. Il faut donc un moyen de suspendre
+le maintien, et de le reprendre.
 
-```powershell
-& "\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\berlioz-tache.ps1" -Action suspendre
-wsl --shutdown
-```
+Le mecanisme existe et est verifie :
+`scripts/windows/berlioz-tache.ps1 -Action suspendre | reprendre | etat`.
+Suspendre desactive la tache ET arrete les processus de maintien deja lances,
+sans quoi le `wsl --shutdown` resterait defait.
 
-Et pour remettre le maintien :
+**Ce qui manque encore : les deux raccourcis du Bureau.** Aujourd'hui ce geste
+demande de taper une ligne, ce qui est exactement ce qu'on a retire du reste du
+protocole. Claudette posera `Berlioz - SUSPENDRE le maintien` et
+`Berlioz - REPRENDRE le maintien` sur le Bureau en meme temps que le correctif,
+avec une contrainte a traiter : apres un `wsl --shutdown`, le depot n'est plus
+joignable, donc le raccourci qui reprend le maintien doit vivre entierement sur
+le disque Windows.
 
-```powershell
-& "\\wsl.localhost\Ubuntu\home\matteo_linux\projets\berlioz\scripts\windows\berlioz-tache.ps1" -Action reprendre
-```
-
-`-Action etat` montre a tout moment ce que porte la tache et si le maintien
-tourne.
+D'ici la, ce geste passe par nous : le demander a Jarvis.
 
 ---
 
@@ -171,6 +168,11 @@ Verifie le 31/07/2026, avant tout run reel :
 - `berlioz-tache.ps1 -Action etat` lit bien la tache.
 - `Berlioz - VERDICT du test.vbs` choisit le bon releve, lance le verdict,
   recupere sa sortie et l'affiche. Verifie de bout en bout, boite affichee.
+- `Berlioz - PREPARER le test.vbs` lance depuis le Bureau : il a rafraichi les
+  raccourcis, lu la configuration en place, detecte le run TEMOIN (correct, le
+  correctif n'est pas pose), pose l'instrument, ouvert l'observation avec la
+  bonne etiquette, et rapatrie les deux journaux de capture sur le disque
+  Windows. Verifie de bout en bout, artefacts de l'essai supprimes ensuite.
 
 **Non verifie a ce jour :** que `wsl.exe --list --running`, appele par
 l'observateur toutes les 5 secondes, ne demarre pas la distribution.

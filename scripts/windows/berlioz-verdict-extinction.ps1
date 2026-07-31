@@ -25,8 +25,24 @@ param(
 
   # Journal de l'instrument de capture. Il sert ici a une seule chose, decrite
   # au bas de ce fichier : separer deux causes qui rendent le meme symptome.
-  [string]$JournalCapture = '\\wsl.localhost\Ubuntu\var\log\berlioz-capture-arret.log'
+  # Vide par defaut : le choix du chemin se fait plus bas, et il n'est pas
+  # anodin.
+  [string]$JournalCapture = ''
 )
+
+# OU CHERCHER LE JOURNAL DE CAPTURE, ET POURQUOI PAS DANS LA DISTRIBUTION.
+# Ce verdict se lit AVANT que Matteo relance quoi que ce soit, donc pendant que
+# la distribution est encore dans l'etat intermittent que le run vient de
+# mesurer. Le chemin \\wsl.localhost est alors injoignable la plupart du temps.
+# L'observateur en depose une copie sur le disque Windows pendant le run ;
+# c'est elle qu'on lit en premier. On ne retombe sur la distribution que si la
+# copie manque, et on accepte que ca echoue - le verdict sait dire qu'il ne
+# peut pas separer les causes plutot que d'en inventer une.
+if (-not $JournalCapture) {
+  $copieLocale = Join-Path $env:USERPROFILE 'berlioz-capture-arret.log'
+  if (Test-Path $copieLocale) { $JournalCapture = $copieLocale }
+  else { $JournalCapture = '\\wsl.localhost\Ubuntu\var\log\berlioz-capture-arret.log' }
+}
 
 $ErrorActionPreference = 'Stop'
 
