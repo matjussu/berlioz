@@ -44,9 +44,23 @@ par construction, et c'est acceptable **parce que l'accueil ne le peut pas**.
 
 Elles s'appliquent à tous les lots.
 
-- **Vocabulaire** : « décision », jamais « approbation ». Le second mot désigne déjà les
-  permissions d'outil et les confondre à l'écran ferait perdre la distinction que toute la
-  spec établit.
+- **Vocabulaire - À TRANCHER AVANT LE LOT 1, et ma règle initiale était insuffisante.**
+  J'avais écrit « décision, jamais approbation ». Claudette a mesuré le 31/07 à 17h34 que le mot
+  **est déjà pris une seconde fois** : `decisions.jsonl` existe par projet et porte les
+  décisions **de projet**, `{id, title, rationale, by}`, une forme d'ADR. Le code le dit
+  lui-même deux fois - « à distinguer des décisions d'approbation du hub, deux natures, jamais
+  fondues dans une même liste à l'écran » (`aggregate.mjs:333`, `agentHost.ts:262`).
+
+  Employer « décision » introduirait donc un **troisième sens**, et l'écran en porterait deux.
+  **Proposition soumise à Matteo : « arbitrage ».** C'est ce que l'objet demande, le mot est
+  libre dans le code, et il ne se confond ni avec les permissions ni avec les ADR. Son propre
+  mot était « directive », qui nomme la réponse plutôt que la demande.
+
+  Coût de ne pas trancher maintenant : une minute aujourd'hui, un renommage complet plus tard.
+
+  *Note de Claudette au passage* : `decisions.jsonl` a **un écrivain et zéro lecteur** depuis le
+  22/07 - le verbe `project.decision` consigne dans le vide. Cinquième capacité sans geste, non
+  comptée jusqu'ici.
 - **La recommandation est un champ obligatoire.** Une décision sans recommandation transfère à
   Matteo le travail d'instruction au lieu de la décision.
 - **Aucune disparition silencieuse**, à aucun état du cycle de vie.
@@ -59,19 +73,32 @@ Elles s'appliquent à tous les lots.
 
 ## Prérequis
 
-**Le chantier 2.3** (brancher le planning sur les vrais ordres) passe avant ce plan. Les
-décisions s'affichent sur le planning, qui ne montre aujourd'hui que le bac à sable : livrer
-les décisions d'abord reviendrait à les poser sur une surface qu'on ne peut pas vérifier en
-usage réel.
+**Corrigé le 31/07 à 17h36 : mon prérequis était plus fort que nécessaire, et Claudette a
+raison.** Mon lot 3 dit lui-même que **l'accueil est la surface sans filtre** et que le planning
+peut manquer des choses par construction.
+
+Donc **les lots 1, 2, 4 et la partie accueil du lot 3 ne dépendent pas de 2.3.** Seule la partie
+planning en dépend. Si 2.3 traîne, on peut livrer l'essentiel sans lui - et l'essentiel est
+justement la surface qui ne filtre pas.
+
+**2.3 reste le chantier suivant** dans l'ordre de priorité validé par Matteo le matin, mais ce
+n'est plus un verrou pour ce plan.
 
 ---
 
 ## Lot 1 - L'objet et son magasin, sans aucune surface
 
-**À instruire avant de coder** : où vit le magasin. Le bus, le workspace, ou un fichier propre ?
-Les approbations ont déjà un hub (`sidecar/src/approval/hub.mjs`) et les chantiers un stockage
-par projet. Dis lequel est le bon voisin et pourquoi, plutôt que d'en créer un troisième par
-défaut.
+> **Instruit par Claudette le 31/07 à 17h34, et sa réponse corrige ma question.** Le hub stocke
+> **déjà** des objets non rattachés sans les perdre - `toutesLesApprobations` les rend, y
+> compris ceux d'agents sans ordre. **Le défaut du matin n'était donc pas le magasin, c'était
+> la LECTURE par projet.** Le hub est le bon voisin **par sa forme**.
+>
+> Mais l'y mettre fondrait deux natures que le code sépare explicitement. **Recommandation
+> retenue : un magasin propre, `services/decisions/`, parallèle au hub** - même forme, autre
+> nature, et le mot reste libre.
+>
+> **Et surtout : pas de stockage par projet.** L'objet a pour raison d'être de ne dépendre
+> d'aucun projet ; le ranger sous un projet recréerait le défaut au niveau du disque.
 
 **Livrable**
 - L'objet décision avec ses champs (voir la spec, section 1).
@@ -93,9 +120,29 @@ défaut.
 
 ## Lot 2 - L'agent écrit lui-même
 
-**À instruire avant de coder** : par quel outil. L'agent dispose déjà de `bus_publish`
-(`agent-child.mjs:117-127`, types exposés hors `HUB_ONLY_TYPES`). **Hypothèse à vérifier, pas
-une consigne** : un type de plus sur ce canal suffit, sans nouvel outil. Si c'est faux, dis-le.
+> **MON HYPOTHÈSE ÉTAIT FAUSSE - mesurée par Claudette le 31/07 à 17h34.** Je l'avais écrite
+> comme hypothèse, elle ne tient pas, et le lot change de nature.
+>
+> `validateEnvelope` **exige** le champ `to` (`bus.mjs:14`), et `publish` **lève**
+> `destinataire inconnu` si le destinataire n'est pas un participant enregistré
+> (`bus.mjs:159`). Les participants sont les agents, le hub et les connecteurs. **Matteo n'en
+> est pas un.**
+>
+> Un agent ne peut donc pas poser une décision « à personne » : il devrait l'adresser à un
+> agent, c'est-à-dire à moi. **C'est exactement la dépendance que la spec veut retirer.** Le
+> problème n'est pas le type du message, c'est le destinataire obligatoire.
+>
+> Deux voies, **à trancher avant de coder** :
+> - **(a) un participant bien connu représentant l'humain.** Simple, mais le bus devient un
+>   canal vers un humain et plus seulement entre agents. Les garanties d'identité d'expéditeur
+>   restent valables ; c'est le modèle mental qui bouge.
+> - **(b) un chemin privilégié hors bus, sur le modèle du hub.** Précédent exact :
+>   `approval-request` est dans `HUB_ONLY_TYPES` et passe par le publisher interne du
+>   superviseur, **précisément parce qu'un agent ne pouvait pas l'émettre**. Le hub a déjà
+>   résolu ce problème une fois.
+>
+> **Avis de Claudette : (b)**, pour la raison qui a fait créer le hub. C'est un choix de
+> conception, pas une mesure - il revient à Matteo ou à moi.
 
 **Livrable**
 - Un agent peut poser une décision sans passer par Jarvis.
@@ -167,10 +214,17 @@ indistinguable d'une intention.
 
 ## Lot 5 - Le vieillissement
 
-**À instruire avant de coder** : le délai. **Ne pas le choisir au jugé.** Le seuil de sommeil
-des canaux, livré le 31/07, est dérivé de la durée maximale d'un tour sain - même exigence ici.
-S'il n'existe aucune mesure qui fonde un délai, **dis-le et propose un provisoire déclaré comme
-tel**, plutôt qu'un nombre qui aura l'air mesuré.
+> **Instruit par Claudette le 31/07 à 17h34 : aucune mesure ne fonde un délai aujourd'hui.**
+> La file du hub porte **2 entrées, toutes deux `approved`** - trop peu, et ce sont des
+> approbations d'outil : le rythme de réponse à « puis-je lancer cette commande » ne dit rien
+> du rythme de réponse à « quelle direction je prends ».
+>
+> **Procédé retenu, en deux temps** : le lot 1 **instrumente dès maintenant** (date de création,
+> date de réponse, sur chaque objet) ; le délai est un **provisoire déclaré comme tel dans le
+> code**, avec la phrase qui dit qu'il n'est pas mesuré et ce qui le remplacera.
+>
+> C'est ce qu'on a fait à midi pour la borne de relance : on relève d'abord, on seuille ensuite.
+> Et ça évite le chiffre qui a l'air mesuré.
 
 **Livrable**
 - `en attente` → `à revalider` après le délai. **Elle cesse de compter comme priorité.**
