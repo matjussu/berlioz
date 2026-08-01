@@ -203,6 +203,7 @@ export function RosterWindow() {
             selected={state.selectedProject}
             digest={state.digest}
             unclassified={state.unclassified}
+            rejets={state.rejets}
             agents={state.agents}
             onSelect={r.selectProject}
             onNouveauProjet={() => setNouveauProjet(true)}

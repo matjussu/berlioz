@@ -310,6 +310,31 @@ export interface Unclassified {
 }
 
 /**
+ * CE QUE L'AGREGATION A JETE. Type SOEUR d'`Unclassified` et non le meme :
+ * l'un porte des ordres sans projet, l'autre des enveloppes sans ordre. Deux
+ * natures, deux listes - les fondre a l'ecran reviendrait a dire qu'un ordre
+ * mal range et un retour perdu sont le meme probleme.
+ */
+export interface RejetEnveloppe {
+  /** sans-identifiant | retour-orphelin | retour-hors-ordre */
+  motif: string;
+  type: string;
+  order_id?: string;
+  from: string;
+  to: string;
+  at: string;
+  /** motif du blocage, quand le rejet est un order-blocked. Il SURVIT au rejet. */
+  raison?: string | null;
+}
+
+export interface Rejets {
+  rejets: RejetEnveloppe[];
+  count: number;
+  par_motif: Record<string, number>;
+  hint: string | null;
+}
+
+/**
  * Demande d'approbation telle que le hub la persiste. La session de l'agent
  * est REELLEMENT suspendue sur le gate canUseTool tant qu'elle est pending :
  * ce que l'ecran montre n'est pas une notification, c'est un tour en pause.

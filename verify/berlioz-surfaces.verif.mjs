@@ -427,6 +427,15 @@ poserEnveloppe(WS, env("order", {
     priority: "normal",
   }, "jarvis", "vigie"));
 
+// UN RETOUR ORPHELIN : un blocage annonce sur un ordre que le bus n'a jamais vu.
+// Jusqu'au 01/08 cette enveloppe disparaissait sur un `continue`, et avec elle
+// la raison du blocage. Le decor n'en contenait aucune, donc l'ecran n'avait
+// jamais eu a la rendre.
+poserEnveloppe(WS, env("order-blocked", {
+    order_id: "2026-07-26-1100-ordre-jamais-vu",
+    reason: "la cle d'API du fournisseur a expire, je ne peux pas continuer",
+  }, "archiviste", "jarvis"));
+
 await rpc("ritual.create", {
   slug: "brief-matin",
   libelle: "Brief du matin",
@@ -621,6 +630,26 @@ try {
     attendre: surfaceVisible("tableau-bord-projet"),
     avant: 900,
   });
+
+  // -------------------------------------------------------------------------
+  // REJET SILENCIEUX - ce qui est jete doit se voir, et porter son motif.
+  //
+  // Ecrites AVANT le correctif et rouges sur le code qui portait le defaut. La
+  // troisieme est celle qui compte : sans la RAISON, on saurait qu'on a perdu
+  // quelque chose sans savoir quoi, ce qui ne vaut guere mieux que le silence.
+  // -------------------------------------------------------------------------
+  {
+    const tb = (await s.page.textContent("[data-surface='tableau-bord-projet']").catch(() => null)) ?? "";
+    check(/Non rattaché/i.test(tb), "REJET : le tableau de bord montre ce que l'agregation a jete");
+    check(
+      /ordre inconnu/i.test(tb),
+      "REJET : le motif est dit en clair, et distingue des deux autres natures"
+    );
+    check(
+      /la cle d'API du fournisseur a expire/i.test(tb),
+      "REJET : la RAISON du blocage survit au rejet et s'affiche"
+    );
+  }
 
   await surface(s.page, "09-regles", {
     ouvrir: () => ouvrirReglage(s.page, "regles"),

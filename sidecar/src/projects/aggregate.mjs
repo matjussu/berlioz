@@ -88,11 +88,47 @@ function cloturesDepuisDisque(workspaceDir) {
   return clos;
 }
 
-function ordersFromBus(envelopes, knownProjects, clotures = new Map()) {
+/**
+ * TYPES QUI PARLENT D'UN ORDRE. Le bus transporte bien autre chose - info,
+ * ping, channel-in, approbations - et ceux-la n'ont aucune raison de porter un
+ * `order_id`. Les compter comme "jetes" ferait un compteur qui compte tout,
+ * c'est-a-dire un compteur qui n'apprend rien.
+ */
+const TYPES_ORDRE = new Set(["order", "order-ack", "order-blocked", "order-unblock", "order-done"]);
+const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "order-done"]);
+
+/**
+ * @param {object[]} envelopes
+ * @param {object[]} knownProjects
+ * @param {Map} clotures
+ * @param {object[]} [rejets] collecteur OPTIONNEL des enveloppes non retenues.
+ *        Passe par l'appelant qui veut les exposer ; absent, le comportement est
+ *        exactement celui d'avant.
+ */
+function ordersFromBus(envelopes, knownProjects, clotures = new Map(), rejets = null) {
   const orders = new Map(); // order_id -> etat
+  // Retours vus AVANT leur ordre. Leur sort ne se decide qu'a la fin : le tri se
+  // fait par `ts`, et deux enveloppes du meme instant sortent dans l'ordre des
+  // dossiers sur le disque. Trancher pendant la boucle classerait orphelin un
+  // retour dont l'ordre arrive une ligne plus loin.
+  const enAttente = [];
   for (const env of envelopes) {
     const oid = env.payload?.order_id;
-    if (!oid) continue;
+    if (!oid) {
+      // CE QUI EST JETE ICI : une enveloppe qui PARLE d'un ordre sans dire
+      // lequel. C'est un producteur mal forme, pas du trafic normal.
+      if (rejets && TYPES_ORDRE.has(env.type)) {
+        rejets.push({
+          motif: "sans-identifiant",
+          type: env.type,
+          from: env.from,
+          to: env.to,
+          at: env.ts,
+          id: env.id,
+        });
+      }
+      continue;
+    }
     if (env.type === "order") {
       orders.set(oid, {
         order_id: oid,
@@ -118,7 +154,14 @@ function ordersFromBus(envelopes, knownProjects, clotures = new Map()) {
       continue;
     }
     const cur = orders.get(oid);
-    if (!cur) continue; // reponse a un ordre inconnu : ignoree, jamais inventee
+    if (!cur) {
+      // REPONSE A UN ORDRE QU'ON N'A PAS ENCORE VU. On ne l'invente toujours
+      // pas - c'est la regle et elle est bonne - mais on cesse de la jeter en
+      // SILENCE. Le cas grave est un `order-blocked` : une raison de blocage
+      // qui disparait sans que personne ne sache qu'elle a existe.
+      if (rejets && TYPES_RETOUR.has(env.type)) enAttente.push(env);
+      continue;
+    }
     if (env.type === "order-ack") {
       cur.acked_at = env.ts;
       if (cur.status === "dispatched") cur.status = "acked";
@@ -135,6 +178,31 @@ function ordersFromBus(envelopes, knownProjects, clotures = new Map()) {
       cur.artifacts = env.payload.artifacts ?? [];
     }
   }
+  // LE SORT DES RETOURS EN ATTENTE, tranche une fois la chronologie epuisee.
+  //
+  // DEUX CAS, et les confondre serait mentir sur la gravite :
+  //   orphelin  l'ordre est INCONNU du bus, meme a la fin. Le retour n'est
+  //             rattachable a rien : c'est un producteur qui repond a un ordre
+  //             que personne n'a vu passer.
+  //   hors-ordre l'ordre EXISTE, mais il a ete lu apres son retour. Le retour
+  //             est perdu alors qu'il etait rattachable - c'est un defaut de
+  //             lecture, pas de producteur, et il est plus grave.
+  if (rejets) {
+    for (const env of enAttente) {
+      const connu = orders.has(env.payload.order_id);
+      rejets.push({
+        motif: connu ? "retour-hors-ordre" : "retour-orphelin",
+        type: env.type,
+        order_id: env.payload.order_id,
+        from: env.from,
+        to: env.to,
+        at: env.ts,
+        id: env.id,
+        raison: env.payload.reason ?? null,
+      });
+    }
+  }
+
   const liste = [...orders.values()];
 
   // FERMETURE TRANSITIVE DE L'AVAL. Calculee ICI, une fois, et posee sur
@@ -412,6 +480,61 @@ export function toutesLesApprobations(workspaceDir) {
   const byAgent = new Map();
   for (const o of orders) if (!byAgent.has(o.to)) byAgent.set(o.to, o.project);
   return approvalsOf(workspaceDir, { byAgent }).pending;
+}
+
+/**
+ * CE QUE L'AGREGATION A JETE, visible et comptable.
+ *
+ * FONCTION SOEUR d'`unclassified()`, delibérément SEPAREE d'elle : celle-ci
+ * porte des ORDRES sans projet, celle-la des ENVELOPPES sans ordre. Deux
+ * natures, deux listes - les fondre est le defaut que ce depot refuse deja
+ * ailleurs (les decisions de projet et celles du hub ne sont jamais melangees).
+ *
+ * TROIS MOTIFS, et les confondre serait mentir sur la gravite :
+ *
+ *   sans-identifiant   une enveloppe qui PARLE d'un ordre sans dire lequel.
+ *                      Producteur mal forme. Interesse celui qui debugue.
+ *   retour-orphelin    un retour dont l'ordre est inconnu du bus. Rattachable a
+ *                      rien. Un `order-blocked` de cette sorte est une raison de
+ *                      blocage qui n'existe pour personne.
+ *   retour-hors-ordre  un retour dont l'ordre EXISTE mais a ete lu apres lui.
+ *                      Le retour etait rattachable et il a ete perdu quand meme :
+ *                      defaut de LECTURE, pas de producteur. Le plus grave des
+ *                      trois, et le seul qui accuse le moteur.
+ *
+ * Jusqu'au 01/08 les trois disparaissaient en silence, sur deux `continue`.
+ */
+export function retoursRejetes(workspaceDir) {
+  // sabotage rejets-muets : le collecteur n'est jamais alimente, donc les deux
+  // `continue` redeviennent silencieux et le compte tombe a zero. C'est
+  // EXACTEMENT l'etat d'avant le 01/08 - le levier ne mime pas le defaut, il le
+  // restaure.
+  const rejets = sabotaged("rejets-muets") ? null : [];
+  if (!rejets) {
+    return { rejets: [], count: 0, par_motif: { "sans-identifiant": 0, "retour-orphelin": 0, "retour-hors-ordre": 0 }, hint: null };
+  }
+  ordersFromBus(
+    readAllEnvelopes(workspaceDir),
+    listProjects(workspaceDir),
+    cloturesDepuisDisque(workspaceDir),
+    rejets,
+  );
+  const parMotif = (m) => rejets.filter((r) => r.motif === m).length;
+  return {
+    rejets,
+    count: rejets.length,
+    par_motif: {
+      "sans-identifiant": parMotif("sans-identifiant"),
+      "retour-orphelin": parMotif("retour-orphelin"),
+      "retour-hors-ordre": parMotif("retour-hors-ordre"),
+    },
+    hint:
+      rejets.length > 0
+        ? "Ces enveloppes n'ont pas pu etre rattachees a un ordre. Elles ne sont " +
+          "pas perdues : elles sont ici, avec leur motif. Un retour hors-ordre " +
+          "signale un defaut de lecture du moteur, pas du producteur."
+        : null,
+  };
 }
 
 /** Ce qui n'appartient a aucun projet, VISIBLE et jamais absorbe. */

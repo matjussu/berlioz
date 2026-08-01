@@ -19,6 +19,7 @@ import {
   type QuotaView,
   type ActiviteView,
   type OrderView,
+  type Rejets,
   type OperationIntendance,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
@@ -77,6 +78,7 @@ export interface RosterState {
   selectedProject: string | null;
   digest: ProjectDigest | null;
   unclassified: Unclassified | null;
+  rejets: Rejets | null;
   // QUOTA D'ABONNEMENT, GLOBAL. Il ne vit pas dans `observed` (qui est par
   // agent) parce que la valeur n'appartient a aucun agent : c'est celle du
   // compte, partagee. `null` = le moteur n'a pas encore repondu, ce qui est
@@ -115,6 +117,7 @@ const initial: RosterState = {
   selectedProject: null,
   digest: null,
   unclassified: null,
+  rejets: null,
   quota: null,
   intendance: null,
   activite: {},
@@ -138,7 +141,7 @@ type Action =
   | { type: "ordres"; ordres: OrderView[] }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string | null }
-  | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null }
+  | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null; rejets: Rejets | null }
   | { type: "user-msg"; slug: string; text: string }
   | { type: "clear-fatal" };
 
@@ -160,13 +163,13 @@ function reducer(state: RosterState, action: Action): RosterState {
 
     case "select-project":
       // digest remis a null : "en cours de chargement", pas "vide".
-      return { ...state, selectedProject: action.slug, digest: null, unclassified: null };
+      return { ...state, selectedProject: action.slug, digest: null, unclassified: null, rejets: null };
 
     case "digest":
       // Reponse tardive d'un projet qu'on a quitte : on l'ignore, sinon on
       // afficherait le tableau d'un projet sous le titre d'un autre.
       if (state.selectedProject !== action.slug) return state;
-      return { ...state, digest: action.digest, unclassified: action.unclassified };
+      return { ...state, digest: action.digest, unclassified: action.unclassified, rejets: action.rejets };
 
     case "quota":
       return { ...state, quota: action.quota };
@@ -476,13 +479,16 @@ export interface RosterApi {
 }
 
 async function loadDigest(dispatch: Dispatch<Action>, slug: string) {
-  const [digest, unclassified] = await Promise.all([
+  const [digest, unclassified, rejets] = await Promise.all([
     agentHost
       .request<ProjectDigest>("project.digest", { slug, refresh: true })
       .catch(() => null),
     agentHost.request<Unclassified>("project.unclassified").catch(() => null),
+    // Ce que l'agregation a jete. Verbe distinct, liste distincte : un ordre
+    // sans projet et un retour perdu ne sont pas le meme probleme.
+    agentHost.request<Rejets>("order.rejets").catch(() => null),
   ]);
-  dispatch({ type: "digest", slug, digest, unclassified });
+  dispatch({ type: "digest", slug, digest, unclassified, rejets });
 }
 
 export function useRoster(): RosterApi {

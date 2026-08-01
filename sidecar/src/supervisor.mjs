@@ -38,7 +38,7 @@ import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
-import { buildDigest, unclassified, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
+import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
@@ -2607,6 +2607,13 @@ const METHODS = {
     return digest;
   },
   "project.unclassified": () => unclassified(WORKSPACE),
+  /**
+   * CE QUE L'AGREGATION A JETE. Verbe DISTINCT de `project.unclassified` parce
+   * que la nature est distincte : l'un porte des ordres sans projet, l'autre des
+   * enveloppes sans ordre. Un verbe unique aurait fondu les deux dans la meme
+   * liste a l'ecran, ce que ce depot refuse ailleurs.
+   */
+  "order.rejets": () => retoursRejetes(WORKSPACE),
   "project.asset.attach": ({ slug, source, agent, order_id, kind, label, provenance }) => {
     const proj = listProjects(WORKSPACE).find((p) => p.slug === slug);
     if (!proj) throw new Error(`projet inconnu: ${slug}`);
