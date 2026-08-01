@@ -338,6 +338,12 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
   border-color: var(--vermillon); color: var(--vermillon-texte); font-weight: 700;
 }
 .ligne-ordre__etat[data-statut="done"] { color: var(--ok); border-color: var(--ok); }
+/* CLOS n'a PAS de regle propre, et c'est deliberé (01/08). L'etat retombe sur
+   le style neutre du badge, qui est lisible tel quel. Lui choisir une couleur
+   serait une decision de design, et le front mobile est la main de Matteo
+   (report du 31/07). Le manque est donc declare ici plutot que comble au
+   jugé : si une couleur est voulue un jour, elle se decide, elle ne se deduit
+   pas d'un correctif de plomberie. */
 .ligne-ordre__titre { grid-area: titre; font-size: 14px; font-weight: 600; color: var(--encre); }
 .ligne-ordre__meta { grid-area: meta; font-size: 11px; color: var(--attenue); }
 .ligne-ordre__raison {

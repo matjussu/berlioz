@@ -322,6 +322,20 @@ export function creerServeurMobile(deps) {
           priority: o.priority,
           dispatched_at: o.dispatched_at,
           raison_blocage: o.blocked?.reason ?? null,
+          // LA CLOTURE, ajoutee le 01/08. Elle manquait a cette enumeration, et
+          // un ordre que l'humain avait marque fini se lisait « livré » sur le
+          // telephone pendant que le bureau le rangeait en CLOS.
+          //
+          // Ce n'est pas un champ de plus a minimiser : livre est une MESURE du
+          // bus, clos est un GESTE humain, et c'est le seul geste que porte le
+          // planning. Le faire disparaitre d'une surface, c'est effacer le
+          // travail de celui qui regarde - sur la surface qui est justement la
+          // seule disponible a distance.
+          //
+          // Minimise quand meme : on transporte l'instant, pas la note. La note
+          // est du texte libre destine a celui qui a clos, elle n'a pas d'usage
+          // sur cet ecran.
+          clos: o.clos ? { at: o.clos.at } : null,
         }))
       );
     },

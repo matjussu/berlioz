@@ -410,6 +410,23 @@ poserEnveloppe(WS, env("order-done", {
     artifacts: [],
   }, "archiviste", "jarvis"));
 
+// L'ORDRE SANS PROJET, et le decor n'en avait aucun (mesure du 01/08).
+//
+// Les huit fixtures portaient toutes `project: "berlioz"`. Le cas "non
+// rattache" n'etait donc JAMAIS exerce : ni le badge du planning ni la mention
+// de la fiche n'ont jamais ete rendus par un vecteur, et les deux comparent le
+// projet a une valeur que le moteur n'emet pas. Un ecran non exerce ne rougit
+// pas, il se tait.
+//
+// C'est le cas COURANT du telephone : Matteo allume un agent a distance, cet
+// agent n'a pas d'ordre rattache a un projet. Et c'est celui du premier ordre
+// reel disptache dans ~/AgentDesk ce matin, qui porte `__non-classe__`.
+poserEnveloppe(WS, env("order", {
+    order_id: "2026-07-26-1000-vigie-sans-projet",
+    title: "Ordre sans projet déclaré",
+    priority: "normal",
+  }, "jarvis", "vigie"));
+
 await rpc("ritual.create", {
   slug: "brief-matin",
   libelle: "Brief du matin",
@@ -452,6 +469,44 @@ try {
     avant: 300,
   });
   await fermer(s.page, "fiche-ordre");
+
+  // -------------------------------------------------------------------------
+  // DEFAUT 1 - UN ORDRE SANS PROJET DOIT LE DIRE, sur les deux surfaces.
+  //
+  // Le moteur emet `__non-classe__` (aggregate.mjs:15). Les deux ecrans
+  // comparaient a `non-classe`. Consequence : le badge du planning ne
+  // s'affichait JAMAIS, et la fiche rendait la chaine technique en clair.
+  //
+  // Pourquoi personne ne l'avait vu : les huit fixtures portaient toutes un
+  // projet, donc le cas n'etait jamais exerce. Un ecran non exerce ne rougit
+  // pas, il se tait. Ces trois assertions sont ecrites AVANT le correctif et
+  // rougissent sur le code qui porte le defaut.
+  //
+  // La troisieme est la plus importante : elle interdit la chaine technique a
+  // l'ecran. Sans elle, remplacer une constante par une autre ferait passer les
+  // deux premieres tout en continuant d'afficher un identifiant interne.
+  {
+    const cible = "[data-surface='planning'] button:has-text('Ordre sans projet déclaré')";
+    const carte = (await s.page.textContent(cible).catch(() => null)) ?? "";
+    check(
+      /non rattaché/i.test(carte),
+      "DEFAUT-1 planning : la carte d'un ordre sans projet porte la mention 'non rattaché'"
+    );
+    await s.page.click(cible).catch(() => {});
+    await s.page
+      .waitForFunction(surfaceVisible("fiche-ordre"), null, { timeout: 20_000 })
+      .catch(() => {});
+    const fiche = (await s.page.textContent("[data-surface='fiche-ordre']").catch(() => null)) ?? "";
+    check(
+      /non rattaché à un projet/i.test(fiche),
+      "DEFAUT-1 fiche : un ordre sans projet est dit non rattaché"
+    );
+    check(
+      !/__non-classe__/.test(fiche),
+      "DEFAUT-1 fiche : la chaine technique __non-classe__ n'est jamais rendue a l'ecran"
+    );
+    await fermer(s.page, "fiche-ordre");
+  }
 
   // PROJETS : la liste et le tableau de bord.
   await surface(s.page, "22-projets", {

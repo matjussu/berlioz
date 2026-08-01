@@ -12,7 +12,12 @@ import { execFileSync } from "node:child_process";
 import { readJsonl, listProjects, projectDir } from "./model.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
-export const UNCLASSIFIED = "__non-classe__";
+// SOURCE UNIQUE, partagee avec les ecrans (src/lib/non-classe.mjs). Ce fichier
+// portait le litteral et les ecrans en portaient un autre : le badge « non
+// rattaché » ne s'affichait jamais et la fiche rendait la chaine technique.
+// Meme convention que fenetres-quota.mjs, deja partage front/back.
+export { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
+import { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 
 import { calculerDependances } from "./dependances.mjs";
 

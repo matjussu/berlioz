@@ -14,6 +14,7 @@
 import type { OrderView } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { NonMesure } from "./NonMesure";
+import { libelleProjet } from "@/lib/non-classe.mjs";
 
 function Etape({ libelle, at, motif }: { libelle: string; at: string | null; motif?: string | null }) {
   if (!at) return null;
@@ -63,10 +64,13 @@ export function FicheOrdre({
             <div className="mt-1.5 flex flex-wrap items-center gap-3">
               <span className="rk-libelle">{ordre.from} vers {ordre.to}</span>
               <span className="rk-libelle">priorité {ordre.priority}</span>
-              {ordre.project === "non-classe" ? (
+              {/* `libelleProjet` rend la valeur reservee INVISIBLE : meme si ce
+                  bloc oubliait le cas, la chaine technique ne pourrait pas
+                  atteindre l'ecran. Le test l'interdit explicitement. */}
+              {libelleProjet(ordre.project) === null ? (
                 <span className="rk-libelle">non rattaché à un projet</span>
               ) : (
-                <span className="rk-libelle">projet {ordre.project}</span>
+                <span className="rk-libelle">projet {libelleProjet(ordre.project)}</span>
               )}
             </div>
           </div>
