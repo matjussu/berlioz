@@ -70,6 +70,11 @@ export const SABOTAGES = {
     "le harnais mobile n'injecte plus relancerCanal : la route redevient invisible pour lui",
   "harnais-sans-sentinelle":
     "le harnais mobile n'injecte plus lienSentinelle : la route redevient invisible pour lui",
+  // Lot REJET SILENCIEUX (01/08). Restaure l'etat d'avant : les deux `continue`
+  // d'ordersFromBus jettent sans rien compter. Le levier ne mime pas le defaut,
+  // il le remet en place.
+  "rejets-muets":
+    "l'agregation cesse de collecter ce qu'elle jette : le compte des rejets retombe a zero",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",

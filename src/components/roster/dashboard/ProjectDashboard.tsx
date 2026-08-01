@@ -9,7 +9,7 @@
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
 import { useState } from "react";
-import type { AgentStatus, Blocker, ProjectDigest, Unclassified } from "@/lib/agentHost";
+import type { AgentStatus, Blocker, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { AssetCard } from "./AssetCard";
@@ -228,10 +228,22 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   );
 }
 
+/**
+ * Les trois motifs, dits en francais et distingues a l'ecran. Le dernier accuse
+ * le MOTEUR et non le producteur : le retour etait rattachable, il a ete perdu
+ * a la lecture. Le fondre avec les deux autres effacerait cette difference.
+ */
+const LIBELLE_MOTIF: Record<string, string> = {
+  "sans-identifiant": "sans identifiant",
+  "retour-orphelin": "ordre inconnu",
+  "retour-hors-ordre": "lu avant son ordre",
+};
+
 export function ProjectDashboard({
   slug,
   digest,
   unclassified,
+  rejets,
   agents,
   onDecide,
   onOpenAgent,
@@ -240,6 +252,7 @@ export function ProjectDashboard({
   slug: string;
   digest: ProjectDigest | null;
   unclassified: Unclassified | null;
+  rejets: Rejets | null;
   agents: Record<string, AgentStatus>;
   onDecide: (approvalId: string, decision: "approved" | "denied") => void;
   onOpenAgent: (slug: string) => void;
@@ -547,6 +560,52 @@ export function ProjectDashboard({
                 <p className="mt-3 text-[11.5px] leading-relaxed text-rk-ghost">
                   {unclassified.hint}
                 </p>
+              )}
+            </div>
+          )}
+
+          {/* CE QUE L'AGREGATION A JETE. Bloc SEPARE de « Non classe », et pas
+              une ligne de plus dedans : au-dessus ce sont des ordres mal ranges,
+              ici des enveloppes qui n'ont pas d'ordre du tout. Les fondre dirait
+              que c'est le meme probleme.
+
+              Jusqu'au 01/08 ces enveloppes disparaissaient en silence sur deux
+              `continue`. Le cas grave est un order-blocked orphelin : une raison
+              de blocage qui n'existait pour personne. */}
+          {rejets && rejets.count > 0 && (
+            <div className="pb-6">
+              <div className="mb-3 flex items-baseline gap-2.5">
+                <span className="text-[13px] font-semibold text-rk-dim">Non rattaché</span>
+                <span className="text-[12px] text-rk-ghost">
+                  {rejets.count} enveloppe{rejets.count > 1 ? "s" : ""} qu'aucun ordre ne réclame
+                </span>
+              </div>
+              <div className="flex flex-col">
+                {rejets.rejets.map((r) => (
+                  <div
+                    key={r.at + r.type + (r.order_id ?? "")}
+                    className="flex items-start gap-3 border-t border-rk-line-faint py-2.5"
+                  >
+                    <Puce size={6} />
+                    <span className="flex-1 text-[13px] text-rk-mid">
+                      <span className="rk-libelle-fin">{LIBELLE_MOTIF[r.motif] ?? r.motif}</span>{" "}
+                      {r.type}
+                      {r.order_id ? ` · ${r.order_id}` : ""} · {nameOf(r.from)} ·{" "}
+                      {formatRelative(r.at)}
+                      {/* LA RAISON SURVIT AU REJET. Sans elle on saurait qu'on a
+                          perdu quelque chose sans savoir quoi, ce qui ne vaut
+                          guere mieux que le silence. */}
+                      {r.raison && (
+                        <span className="mt-1 block text-[11.5px] leading-relaxed text-rk-ghost">
+                          {r.raison}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              {rejets.hint && (
+                <p className="mt-3 text-[11.5px] leading-relaxed text-rk-ghost">{rejets.hint}</p>
               )}
             </div>
           )}

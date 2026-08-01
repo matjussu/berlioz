@@ -9,7 +9,7 @@
 // la porte de creation, plutot que d'afficher un tableau de bord vide qui
 // ressemblerait a un chargement.
 
-import type { AgentStatus, ProjectDigest, Unclassified } from "@/lib/agentHost";
+import type { AgentStatus, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
 import type { Project } from "@/hooks/useRoster";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { AccueilProjets } from "./AccueilProjets";
@@ -19,6 +19,7 @@ export function Projets({
   selected,
   digest,
   unclassified,
+  rejets,
   agents,
   onSelect,
   onNouveauProjet,
@@ -31,6 +32,7 @@ export function Projets({
   selected: string | null;
   digest: ProjectDigest | null;
   unclassified: Unclassified | null;
+  rejets: Rejets | null;
   agents: Record<string, AgentStatus>;
   onSelect: (slug: string) => void;
   onNouveauProjet: () => void;
@@ -97,6 +99,7 @@ export function Projets({
           slug={selected}
           digest={digest}
           unclassified={unclassified}
+          rejets={rejets}
           agents={agents}
           onDecide={onDecide}
           onOpenAgent={onOpenAgent}

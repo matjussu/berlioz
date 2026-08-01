@@ -147,6 +147,17 @@ const CASES = [
     breaks: "lienSentinelle n'est plus injecte",
   },
   {
+    id: "REJETS-COMPTABLES",
+    guarantee: "ce que l'agregation jette est compte et expose, jamais abandonne en silence",
+    // Le vecteur exige TROIS natures distinctes et non un compteur unique : un
+    // producteur mal forme, un retour orphelin, et un retour rattachable perdu
+    // a la lecture. Les fondre mentirait sur la gravite - seul le troisieme
+    // accuse le moteur.
+    script: "test-rejets.mjs",
+    sabotage: "rejets-muets",
+    breaks: "le collecteur n'est plus alimente : les deux `continue` redeviennent silencieux",
+  },
+  {
     id: "REGLE-REVOCATION",
     guarantee: "revoquer une regle durable en fait CESSER l'effet, pas seulement disparaitre la ligne",
     // Le vecteur ne regarde pas si la liste est vide : il REDEMANDE l'action
