@@ -106,6 +106,20 @@ const CASES = [
     breaks: "order.dispatch lit le from annonce par l'appelant",
   },
   {
+    id: "ORDRE-IDENTIFIANT",
+    guarantee: "l'identifiant d'un ordre est genere : un appelant ne peut pas ecraser l'ordre d'un autre",
+    // AJOUTE APRES COUP, et c'est la lecon du cas. Les deux leviers voisins
+    // laissaient ces deux assertions VERTES : ils passent par bus.publish,
+    // pas par order.dispatch. La propriete la plus grave des trois - forger
+    // l'identifiant, c'est reecrire l'ordre d'un autre, puisque ordersFromBus
+    // indexe par order_id et que la derniere pose gagne - etait donc assertee
+    // sans avoir jamais montre qu'elle savait manquer. Deux leviers voisins ne
+    // couvrent pas une troisieme propriete parce qu'ils sont dans le meme lot.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "dispatch-order-id-libre",
+    breaks: "order.dispatch accepte l'order_id fourni : l'ordre vise est ecrase",
+  },
+  {
     id: "REGLE-REVOCATION",
     guarantee: "revoquer une regle durable en fait CESSER l'effet, pas seulement disparaitre la ligne",
     // Le vecteur ne regarde pas si la liste est vide : il REDEMANDE l'action

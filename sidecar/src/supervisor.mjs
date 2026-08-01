@@ -252,7 +252,16 @@ function dispatcherOrdre(emetteur, champs, canal) {
   // fourni laisserait l'appelant croire qu'il a ete pris en compte, et c'est
   // exactement la classe de defaut que ce lot ferme : un champ qui disparait
   // sans que personne ne l'apprenne.
+  // sabotage dispatch-order-id-libre : l'identifiant fourni est ACCEPTE au
+  // lieu d'etre refuse. C'est le levier de la propriete la plus grave des
+  // trois - un identifiant choisi ECRASE l'ordre qui le portait deja, puisque
+  // ordersFromBus indexe par order_id et que la derniere pose gagne
+  // (aggregate.mjs:92). Sans ce levier, la propriete etait presente sans avoir
+  // jamais montre qu'elle savait manquer : les deux autres sabotages ne
+  // touchent pas ce chemin, ils passent par bus.publish.
+  const idForce = sabotaged("dispatch-order-id-libre") ? reste.order_id : undefined;
   for (const champ of Object.keys(CHAMPS_REFUSES)) {
+    if (champ === "order_id" && idForce !== undefined) continue;
     if (reste[champ] !== undefined) {
       throw new Error(`champ ${champ} refuse : ${CHAMPS_REFUSES[champ]}`);
     }
@@ -267,7 +276,7 @@ function dispatcherOrdre(emetteur, champs, canal) {
   // le canal enfant - l'asymetrie entre les deux canaux etait le trou.
   const from = sabotaged("dispatch-from-libre") ? (reste.from ?? emetteur) : emetteur;
 
-  const order_id = genererOrderId(to, title);
+  const order_id = idForce ?? genererOrderId(to, title);
   const envelope = makeEnvelope({
     from,
     to,
