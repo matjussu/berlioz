@@ -151,14 +151,19 @@ export function Conversation({
             // Ce que J'AI ecrit : encadre, aligne a droite, sur la surface de
             // puce. C'est le seul bloc que l'utilisateur reconnait comme sien,
             // et le filet suffit a le dire - pas besoin d'une bulle arrondie.
-            <div key={i} className="rk-rise flex flex-col items-end gap-1.5">
+            // `data-role` : ce qui rend les deux natures DISTINGUABLES a un
+            // instrument. Sans lui, un vecteur qui cherche une phrase dans la
+            // conversation ne peut pas savoir QUI l'a dite - et une assertion
+            // qui cherchait la reponse attendue dans toute la surface se
+            // satisfaisait de l'echo de sa propre question (mesure du 01/08).
+            <div key={i} data-role="user" className="rk-rise flex flex-col items-end gap-1.5">
               <span className="rk-libelle-fin">Vous</span>
               <div className="rk-prose rk-prose-fort max-w-[62ch] border border-rk-line bg-rk-user px-4 py-2.5">
                 {m.text}
               </div>
             </div>
           ) : (
-            <div key={i} className="rk-rise flex flex-col gap-1.5">
+            <div key={i} data-role="agent" className="rk-rise flex flex-col gap-1.5">
               <div className="flex items-baseline gap-3">
                 <span className="rk-libelle-fin">{agentName}</span>
                 <span className="rk-libelle-fin">{formatRelative(m.at)}</span>

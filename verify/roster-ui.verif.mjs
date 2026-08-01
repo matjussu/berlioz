@@ -91,22 +91,84 @@ try {
   );
   check(true, "agent relance : process pret, saisie reactivee");
 
-  // Aller-retour de chat reel
-  await s.page.fill("main textarea", 'Reponds exactement : "OK ROSTER".');
+  // ALLER-RETOUR DE CHAT REEL, et il a fallu deux corrections pour qu'il le
+  // soit vraiment.
+  //
+  // CE QUE CETTE ASSERTION PROUVAIT AVANT LE 01/08 : rien. Elle envoyait
+  // `Reponds exactement : "OK ROSTER"` puis cherchait « OK ROSTER » dans TOUTE
+  // la surface de conversation - or `Conversation.tsx` y rend AUSSI les
+  // messages `role === "user"`. La chaine apparaissait donc a l'instant ou la
+  // question partait, avant toute reponse. L'assertion se satisfaisait de
+  // l'echo de son propre prompt.
+  //
+  // CE QUE CA A COUTE : elle affirmait qu'un tour avait eu lieu quand il n'y
+  // en avait pas, ce qui rendait ININTERPRETABLES toutes les assertions
+  // suivantes. Le rouge du bandeau modele - « non mesure apres le tour » - a
+  // survecu des semaines parce que la ligne au-dessus jurait que le tour avait
+  // reussi. Un test vert qui ment protege le test rouge d'a cote : on cherche
+  // la cause dans le second, jamais dans le premier.
+  //
+  // LA CORRECTION DU 26/07 A AGGRAVE LE CAS SANS LE SAVOIR. Elle a rescope le
+  // selecteur au bon conteneur en ecrivant « l'assertion ne change pas, elle
+  // regarde au bon endroit » - un correctif partiel qui a augmente la
+  // confiance sans retirer le defaut.
+  //
+  // DEUX CHANGEMENTS, ET AUCUN N'EST COSMETIQUE :
+  //
+  //   1. LA QUESTION NE CONTIENT PLUS SA REPONSE. C'est le vrai levier : une
+  //      assertion de conversation doit prouver qu'elle distingue la question
+  //      de la reponse, et elle ne peut le prouver que si les deux different.
+  //      « 12 » n'apparait nulle part dans « sept plus cinq ».
+  //   2. LA RECHERCHE EST SCOPEE AUX BLOCS D'AGENT (`[data-role="agent"]`).
+  //      Meme si la question contenait sa reponse, l'echo ne pourrait plus
+  //      satisfaire l'assertion. Les deux gardes sont independantes, et c'est
+  //      voulu : la premiere peut etre defaite par un futur prompt maladroit,
+  //      la seconde tient quoi qu'on ecrive.
+  const QUESTION = "Combien font sept plus cinq ? Reponds par le seul nombre.";
+  const REPONSE = "12";
+  await s.page.fill("main textarea", QUESTION);
   await s.page.click("button[aria-label='Envoyer']");
   // SCOPE A LA CONVERSATION. Depuis la refonte du 26/07 il y a DEUX `main`
   // dans la page : celui de l'onglet ouvert et celui du panneau agent qui
   // glisse par-dessus. `querySelector("main")` rendait le premier, donc
-  // l'accueil - et la reponse de l'agent n'y apparait jamais. L'assertion ne
-  // change pas, elle regarde au bon endroit.
-  await s.page.waitForFunction(
-    () =>
-      document
-        .querySelector('[data-surface="conversation-agent"]')
-        ?.innerText.includes("OK ROSTER"),
-    { timeout: 90_000 }
+  // l'accueil - et la reponse de l'agent n'y apparait jamais.
+  const repondu = await s.page
+    .waitForFunction(
+      (r) =>
+        [
+          ...document.querySelectorAll(
+            '[data-surface="conversation-agent"] [data-role="agent"]'
+          ),
+        ].some((n) => n.innerText.includes(r)),
+      REPONSE,
+      { timeout: 90_000 }
+    )
+    .then(() => true)
+    .catch(() => false);
+  // LE `check` PORTE SUR LA VALEUR MESUREE. Il valait `check(true, ...)` : un
+  // vert qui n'evalue rien. La vraie porte etait l'attente qui precede, donc
+  // le vecteur ne mentait qu'a moitie - mais le jour ou quelqu'un relache ou
+  // deplace cette attente, le vert reste et ne mesure plus rien du tout.
+  check(repondu, `reponse d'AGENT recue en streaming (${REPONSE}, absent de la question)`);
+
+  // CONTROLE : la question EST bien dans la conversation, cote utilisateur.
+  // Sans lui, `repondu` pourrait etre vrai sur une page ou rien n'a ete envoye
+  // du tout - et on ne saurait pas si l'aller-retour a eu lieu ou si l'ecran
+  // est reste vide. Il prouve aussi que les deux natures sont DISTINGUEES :
+  // la question est la, elle ne compte pas comme une reponse.
+  const questionCoteUtilisateur = await s.page.evaluate(
+    (q) =>
+      [
+        ...document.querySelectorAll(
+          '[data-surface="conversation-agent"] [data-role="user"]'
+        ),
+      ].some((n) => n.innerText.includes(q.slice(0, 24))),
+    QUESTION
   );
-  check(true, "reponse assistant recue en streaming (OK ROSTER)");
+  check(
+    questionCoteUtilisateur,
+    "controle : la question est rendue cote UTILISATEUR, distincte de la reponse"
+  );
 
   // REGLE ROUGE : un contexte/modele affiche DOIT etre mesure. Apres un vrai
   // tour, le modele du bandeau porte une valeur (elle vient de system/init du
