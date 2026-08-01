@@ -328,6 +328,36 @@ async function vignette(slug, asset) {
 }
 
 /**
+ * VOCABULAIRE DES LIENS CONNUS.
+ *
+ * Le modele ne contraint AUCUNE cle (`model.mjs:76` fusionne ce qu'on lui
+ * donne). Ce vocabulaire nomme proprement ce qu'on sait nommer et ne refuse
+ * rien : une cle inconnue est rendue TELLE QUELLE, jamais jetee - la filtrer
+ * ferait disparaitre une donnee deja saisie. Meme doctrine que « Non classe »
+ * et « Non rattache » : ce qu'on ne sait pas ranger reste visible.
+ *
+ * `depot` n'y figure pas : le lien du depot est DERIVE du remote git, il ne se
+ * saisit pas. Le declarer ici en ferait un doublon saisissable d'un calcul
+ * juste.
+ *
+ * DUPLICATION ASSUMEE avec `LIENS_CONNUS` du bureau, et elle n'est pas une
+ * negligence : cette page est servie STATIQUE par le serveur mobile, elle
+ * n'importe rien du bundle du poste. Le seul partage possible serait un
+ * module servi a part, comme `status-agent.mjs` - ce qui se justifie pour un
+ * vocabulaire d'ETAT, dont le desaccord fait mentir un ecran, pas pour des
+ * libelles dont le desaccord fait au pire lire « prod » au lieu de « Site en
+ * production ».
+ */
+const LIENS_CONNUS = {
+  prod: "Site en production",
+  site: "Site en production",
+  backend: "Backend",
+  api: "API",
+  docs: "Documentation",
+};
+const libelleLien = (cle) => LIENS_CONNUS[String(cle).toLowerCase()] ?? cle;
+
+/**
  * UNE LIGNE DE « EN ATTENTE DE VOUS ».
  *
  * « A DECIDER SUR LE BUREAU » ETAIT UNE IMPASSE, et pas une information. Une
@@ -455,6 +485,11 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
   // consignees dans decisions.jsonl. Cet ecran appelait « decisions » les
   // premieres et n'a jamais lu les secondes, alors qu'elles arrivent dans la
   // meme reponse depuis toujours.
+  // LIENS EXTERNES SAISIS, portes par le digest depuis le 01/08. Paires
+  // [cle, url] pour que la section les traite comme n'importe quelle liste -
+  // meme troncature, meme entree au bloc de fin. Le lien du DEPOT n'est pas
+  // ici : il est derive du remote git et vit dans le pouls.
+  const liens = Object.entries(d.links ?? {});
   const approbations = d.approvals?.recent ?? [];
   const decisionsProjet = d.decisions ?? [];
   const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
@@ -560,6 +595,32 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
                   ${esc(nomAgent(a.agent))} · ${esc(depuis(a.attached_at))}
                 </span>
               </div>
+            </div>`,
+    },
+    {
+      cle: "liens",
+      titre: "Liens du projet",
+      classe: "liens",
+      items: liens,
+      manque: "aucun lien externe",
+      ou: "se saisit sur le bureau",
+      // AUCUN ETAT A COTE D'UN LIEN (arbitrage du 21/07, repris le 01/08) :
+      // ni pastille, ni couleur, ni « en ligne ». Un lien que Matteo a donne
+      // est honnete ; un voyant vert affirme une mesure qu'on n'a pas faite.
+      // Le danger ne revient pas que par la pastille - il revient aussi par
+      // toute formulation qui suggere que l'adresse repond.
+      ligne: ([cle, url]) =>
+        url
+          ? `<a class="liens__ligne" href="${esc(url)}" target="_blank" rel="noreferrer">
+              <span class="liens__nom">${esc(libelleLien(cle))}</span>
+              <span class="liens__url">${esc(url.replace(/^https?:\/\//, ""))}</span>
+            </a>`
+          : // Une cle sans valeur ne devient PAS une ancre : elle menerait
+            // nulle part, et un lien mort se lit comme un defaut du produit.
+            // On la garde visible pour ne pas faire disparaitre une saisie.
+            `<div class="liens__ligne">
+              <span class="liens__nom">${esc(libelleLien(cle))}</span>
+              <span class="liens__url liens__url--vide">sans adresse</span>
             </div>`,
     },
     {

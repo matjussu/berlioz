@@ -289,6 +289,11 @@ export interface ProjectDigest {
   slug: string;
   generated_at: string;
   project: { slug: string; name: string; repos?: string[] } | null;
+  // LIENS EXTERNES SAISIS - site en production, backend. Objet libre : aucune
+  // cle n'est contrainte par le moteur, donc le type ne prétend pas l'inverse.
+  // A distinguer du lien du DEPOT, qui est DERIVE du remote git et n'est pas
+  // ici : celui-la se calcule, ceux-ci se saisissent.
+  links: Record<string, string>;
   orders: OrderView[];
   // Colonne BACKLOG : les chantiers saisis qui n'ont pas encore d'ordre. Un
   // chantier n'a pas de destinataire - c'est ce qu'on a decide de faire avant

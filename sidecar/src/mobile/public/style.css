@@ -227,6 +227,27 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
 }
 .backlog__depuis { font-size: 11px; color: var(--attenue); flex: none; }
 
+/* ---------- liens externes du projet ----------
+   AUCUN indicateur d'etat ici, et c'est une contrainte de conception, pas un
+   manque de style : ni pastille, ni vert, ni mot suggerant que l'adresse
+   repond. Un lien donne par l'utilisateur est honnete ; un voyant affirmerait
+   une mesure qu'on n'a pas faite (arbitrage du 21/07). */
+.liens { display: flex; flex-direction: column; }
+.liens__ligne {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 11px 0; border-top: 1px solid var(--filet);
+  text-decoration: none; color: inherit;
+  min-height: 44px; box-sizing: border-box;
+}
+.liens__ligne:first-child { border-top: 0; }
+.liens__ligne:active { background: var(--puce); }
+.liens__nom { font-size: 13px; color: var(--encre); flex: none; }
+.liens__url {
+  flex: 1; min-width: 0; font-size: 11px; color: var(--attenue);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+}
+.liens__url--vide { font-style: italic; }
+
 /* ---------- decisions de projet ---------- */
 .decisions { display: flex; flex-direction: column; }
 .decisions__ligne {
