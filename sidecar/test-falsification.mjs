@@ -87,6 +87,25 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "ORDRE-PORTE",
+    guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
+    // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le
+    // refus, RIEN n'a ete pose (BUS-FERME-3). Un refus qui leve et publie
+    // quand meme serait vert sur l'exception et faux sur l'effet.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "order-publish-libre",
+    breaks: "bus.publish accepte a nouveau le type order, sans emetteur verifie ni identifiant genere",
+  },
+  {
+    id: "ORDRE-FROM",
+    guarantee: "l'emetteur d'un ordre est impose par le canal, jamais lu de l'appelant",
+    // Jumeau de C1 cote RPC. C1 protegeait deja le canal enfant ; l'asymetrie
+    // entre les deux canaux etait le trou, mesure le 01/08.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "dispatch-from-libre",
+    breaks: "order.dispatch lit le from annonce par l'appelant",
+  },
+  {
     id: "REGLE-REVOCATION",
     guarantee: "revoquer une regle durable en fait CESSER l'effet, pas seulement disparaitre la ligne",
     // Le vecteur ne regarde pas si la liste est vide : il REDEMANDE l'action

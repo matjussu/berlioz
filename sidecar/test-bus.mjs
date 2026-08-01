@@ -86,9 +86,7 @@ const deliveriesOf = (h, slug, id) =>
       m.params.envelope.id === id
   );
 
-const V1_ID = "11111111-1111-4111-8111-111111111111";
-const V1_ORDER_ID = "2026-07-20-0800-dev-hello-poc";
-
+let V1_ID = null;
 let h = new Harness();
 await h.start();
 // PREREQUIS EXPLICITE : l'espace neuf est VIDE (plus d'agent cree
@@ -100,23 +98,17 @@ await h.rpc("bus.subscribe", { agent: "main" });
 
 // ---------- V1 round-trip ----------
 {
-  await h.rpc("bus.publish", {
-    envelope: {
-      id: V1_ID,
-      from: "main",
-      to: "dev",
-      type: "order",
-      payload: {
-        order_id: V1_ORDER_ID,
-        title: "hello poc",
-        context: "vecteur V1",
-        deliverables: ["repondre ack puis done"],
-        constraints: [],
-        priority: "normal",
-        deadline: null,
-      },
-    },
+  // LA POSE PASSE PAR LA PORTE (lot 1, 01/08). Ce vecteur choisissait l'id
+  // d'enveloppe ET l'order_id ; les deux sont desormais generes, et le test
+  // retient ce que le moteur lui rend. Il ne peut plus verifier un identifiant
+  // qu'il a lui-meme fabrique.
+  const v1 = await h.rpc("order.dispatch", {
+    to: "dev",
+    title: "hello poc",
+    priority: "normal",
   });
+  V1_ID = v1.id;
+  const V1_ORDER_ID = v1.order_id;
   const delivery = await h.waitEvent(
     (m) => m.event === "bus.message" && m.params.envelope.id === V1_ID
   );
@@ -165,22 +157,8 @@ await h.rpc("bus.subscribe", { agent: "main" });
 
 // ---------- V2 redelivery post-restart ----------
 {
-  const { id: v2Id } = await h.rpc("bus.publish", {
-    envelope: {
-      from: "main",
-      to: "dev",
-      type: "order",
-      payload: {
-        order_id: "2026-07-20-0801-dev-redelivery-poc",
-        title: "redelivery",
-        context: "vecteur V2",
-        deliverables: [],
-        constraints: [],
-        priority: "normal",
-        deadline: null,
-      },
-    },
-  });
+  const v2 = await h.rpc("order.dispatch", { to: "dev", title: "redelivery" });
+  const v2Id = v2.id;
   await h.waitEvent(
     (m) => m.event === "bus.message" && m.params.envelope.id === v2Id
   );
@@ -194,7 +172,7 @@ await h.rpc("bus.subscribe", { agent: "main" });
   const redelivery = await h.waitEvent(
     (m) => m.event === "bus.message" && m.params.envelope.id === v2Id
   );
-  assert.equal(redelivery.params.envelope.payload.order_id, "2026-07-20-0801-dev-redelivery-poc");
+  assert.equal(redelivery.params.envelope.payload.order_id, v2.order_id);
   assert.equal(deliveriesOf(h, "dev", v2Id).length, 1, "V2: redelivre 1 fois (dedup sur id cote consommateur)");
   // V1 deja acke : ne doit PAS etre redelivre
   assert.equal(deliveriesOf(h, "dev", V1_ID).length, 0, "V2: les messages ackes ne reviennent pas");
@@ -208,14 +186,10 @@ await h.rpc("bus.subscribe", { agent: "main" });
   const sizesBefore = ["main", "dev"].map((s) => fs.statSync(inboxPath(s)).size);
   let error = null;
   try {
-    await h.rpc("bus.publish", {
-      envelope: {
-        from: "main",
-        to: "*",
-        type: "order",
-        payload: { order_id: "x", title: "broadcast interdit" },
-      },
-    });
+    // Le broadcast d'ordre se refuse desormais A LA PORTE, en amont du bus.
+    // La garde de `validateEnvelope` reste en place derriere : deux refus
+    // successifs, dont un seul est atteignable depuis l'exterieur.
+    await h.rpc("order.dispatch", { to: "*", title: "broadcast interdit" });
   } catch (e) {
     error = e;
   }

@@ -14,7 +14,7 @@ import { fork } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
-import { Bus, makeEnvelope, HUB_ONLY_TYPES } from "./bus.mjs";
+import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
@@ -162,6 +162,148 @@ function projectOfOrderId(orderId) {
 // tout ce qui vient d'un enfant ; le hub n'emprunte jamais ce chemin.
 function publishInternal(envelope) {
   return bus.publish(envelope);
+}
+
+// ---------------------------------------------------------------------------
+// LA PORTE DE L'ORDRE (lot 1, 01/08). UNE fonction, DEUX entrees.
+//
+// Entree 1 : le verbe RPC `order.dispatch`, emprunte par le poste.
+// Entree 2 : le canal IPC des enfants, quand un agent heberge emet un `order`
+//            par son outil MCP `bus_publish`.
+//
+// POURQUOI DEUX ENTREES ET PAS UNE PORTE FERMEE. La consigne initiale etait de
+// fermer l'outil des agents ou d'ecrire pourquoi il reste ouvert. Retirer
+// "order" de son enum priverait un ORCHESTRATEUR heberge - Jarvis dans
+// Berlioz - de sa capacite centrale : ce serait casser la migration en croyant
+// securiser le bus. Le laisser tel quel laisserait une seconde porte sans
+// validation. Les deux entrees passent donc par la meme fonction, et chacune
+// impose le `from` depuis SON canal : le poste ne peut pas se faire passer pour
+// un agent, un agent ne peut pas se faire passer pour un autre.
+//
+// CE QUE L'APPELANT NE CHOISIT PAS : son `from`, l'`order_id`, l'`id`
+// d'enveloppe, le `ts`. Tout le reste est a lui.
+// ---------------------------------------------------------------------------
+
+/**
+ * Identite du POSTE sur le bus. Le poste n'est pas un agent : c'est l'humain
+ * devant l'application. Il n'est pas enregistre comme participant, et c'est
+ * voulu - le bus n'a pas a lui creer une boite aux lettres pour un acteur qui
+ * ne recoit rien. Sa trace est l'enveloppe elle-meme, dans l'inbox du
+ * destinataire.
+ */
+const POSTE_SLUG = "poste";
+
+/**
+ * Champs qu'un appelant ne peut pas fournir, et pourquoi chacun.
+ *
+ * `from` n'est PAS dans cette liste, et c'est deliberé. Il est IGNORE, pas
+ * refuse - meme traitement que sur le canal enfant (vecteur C1), ou un agent
+ * qui annonce un `from` menteur voit sa valeur ecrasee sans que l'appel
+ * echoue. Deux raisons de garder ce traitement plutot que de refuser :
+ *   - il faut qu'un appelant PUISSE mentir pour que le levier
+ *     `dispatch-from-libre` ait quelque chose a saboter. Une garde qui refuse
+ *     l'appel avant que le mensonge ne soit lu rend la propriete
+ *     infalsifiable : on ne saurait plus si le `from` est impose ou seulement
+ *     jamais rencontre ;
+ *   - l'ordre reste emis, et c'est le comportement sur : un ordre perdu au
+ *     motif que son emetteur s'est mal declare serait un travail qui
+ *     disparait.
+ */
+const CHAMPS_REFUSES = {
+  order_id: "l'identifiant est genere : le choisir permettrait d'ecraser un ordre existant",
+  id: "l'identifiant d'enveloppe est genere",
+  ts: "l'horodatage est celui de l'emission, pas celui que l'appelant declare",
+};
+
+/**
+ * Identifiant d'ordre. Lisible d'abord : c'est ce que l'ecran affiche en tete
+ * de carte et de fiche, et la convention posee a la main jusqu'ici avait cette
+ * forme (`2026-07-26-0900-claudette-socle`). La seconde est dans l'horodatage
+ * parce que deux dispatches dans la meme minute sont banals quand ils sont
+ * enchaines par un agent, et qu'un identifiant en collision ECRASE l'autre.
+ */
+function genererOrderId(to, titre) {
+  const t = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const horodatage =
+    `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}` +
+    `-${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}`;
+  const slugTitre = String(titre)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "") // diacritiques
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+  return [horodatage, to, slugTitre].filter(Boolean).join("-");
+}
+
+/**
+ * Emet un ordre. Seul chemin par lequel une enveloppe `type: "order"` naît.
+ *
+ * @param {string} emetteur identite IMPOSEE par le canal appelant
+ * @param {object} champs   ce que l'appelant a le droit de dire
+ * @param {string} canal    "rpc" | "agent", pour la trace
+ */
+function dispatcherOrdre(emetteur, champs, canal) {
+  const { to, title, project, priority, deadline, depends_on, ...reste } = champs ?? {};
+
+  // REFUS EXPLICITE, jamais une ignorance silencieuse. Ignorer un `order_id`
+  // fourni laisserait l'appelant croire qu'il a ete pris en compte, et c'est
+  // exactement la classe de defaut que ce lot ferme : un champ qui disparait
+  // sans que personne ne l'apprenne.
+  for (const champ of Object.keys(CHAMPS_REFUSES)) {
+    if (reste[champ] !== undefined) {
+      throw new Error(`champ ${champ} refuse : ${CHAMPS_REFUSES[champ]}`);
+    }
+  }
+  if (!to || typeof to !== "string") throw new Error("destinataire manquant");
+  if (to === "*") throw new Error(`to:"*" interdit pour order`);
+  if (!bus.isRegistered(to)) throw new Error(`destinataire inconnu: ${to}`);
+  if (!title || typeof title !== "string") throw new Error("titre manquant");
+
+  // sabotage dispatch-from-libre : lit le from annonce par l'appelant au lieu
+  // de l'imposer. Jumeau de c1-no-force, qui protege deja la meme propriete sur
+  // le canal enfant - l'asymetrie entre les deux canaux etait le trou.
+  const from = sabotaged("dispatch-from-libre") ? (reste.from ?? emetteur) : emetteur;
+
+  const order_id = genererOrderId(to, title);
+  const envelope = makeEnvelope({
+    from,
+    to,
+    type: "order",
+    payload: {
+      order_id,
+      title,
+      // Le projet est POSE, jamais devine : un ordre sans projet tombe en
+      // non-classe et le DIT (regle d'etancheite, aggregate.mjs:4-7).
+      ...(project ? { project } : {}),
+      priority: priority ?? "normal",
+      deadline: deadline ?? null,
+      ...(Array.isArray(depends_on) && depends_on.length ? { depends_on } : {}),
+    },
+  });
+  const id = bus.publish(envelope);
+  write({
+    event: "order.dispatched",
+    params: { order_id, from, to, canal, at: envelope.ts },
+  });
+  return { id, order_id, from, to, ts: envelope.ts };
+}
+
+/** Refus d'une pose brute d'ordre, avec sa trace. Commun aux deux canaux. */
+function refuserOrdreBrut({ source, agent, payload }) {
+  write({
+    event: "security.forged-order",
+    params: {
+      source,
+      ...(agent ? { agent } : {}),
+      message:
+        "Un ordre ne peut pas etre pose par une publication brute : " +
+        "elle ne verifie ni l'emetteur ni l'identifiant. Utiliser order.dispatch.",
+    },
+  });
+  hub.audit({ event: "forged-order-rejected", source, ...(agent ? { agent } : {}), payload: payload ?? {} });
 }
 
 const hub = new ApprovalHub({
@@ -1491,6 +1633,39 @@ function startAgent(slug) {
         });
         return;
       }
+      // UN ORDRE EMIS PAR UN AGENT PASSE PAR LA PORTE, pas par la publication
+      // brute (lot 1, 01/08). L'agent GARDE le droit de dispatcher - le lui
+      // retirer priverait un orchestrateur heberge de sa capacite centrale -
+      // mais il le fait desormais sous les memes regles que le poste :
+      // identifiant genere, projet pose et jamais devine, emetteur impose par
+      // son canal IPC. Le `from` etait deja force ici ; ce qu'il perd, c'est
+      // le droit de CHOISIR son order_id, donc d'ecraser l'ordre d'un autre.
+      if (DISPATCH_ONLY_TYPES.includes(msg.msgType)) {
+        try {
+          const r = dispatcherOrdre(
+            sabotaged("c1-no-force") ? (msg.from ?? slug) : slug,
+            // L'order_id eventuellement annonce par l'agent n'est pas transmis :
+            // il serait refuse. On le laisse tomber ICI en le disant, plutot que
+            // de faire echouer un dispatch par ailleurs valide.
+            // Le destinataire vient du champ `to` de l'appel, pas du payload.
+            (({ order_id, id, ts, ...garde }) => ({ to: msg.to, ...garde }))(msg.payload ?? {}),
+            "agent"
+          );
+          child.send({ type: "bus-result", callId: msg.callId, ok: true, id: r.id });
+          write({
+            event: "bus.published",
+            params: { agent: slug, id: r.id, to: msg.to, type: msg.msgType },
+          });
+        } catch (e) {
+          child.send({
+            type: "bus-result",
+            callId: msg.callId,
+            ok: false,
+            error: String(e?.message || e),
+          });
+        }
+        return;
+      }
       try {
         const envelope = makeEnvelope({
           // sabotage c1-no-force : lit le from de l'enfant (usurpation possible)
@@ -2243,7 +2418,26 @@ const METHODS = {
     return fs.readdirSync(dir).map((slug) => agentStatus(slug));
   },
   "chat.send": ({ agent, text }) => chatSend(agent, text),
+  /**
+   * LA PORTE DE L'ORDRE, entree du poste. Cf. `dispatcherOrdre`.
+   *
+   * L'emetteur vaut POSTE_SLUG et non un agent : c'est l'humain devant
+   * l'application qui commande. Ecrire "jarvis" ici serait une devinette sur
+   * qui tient le clavier, du meme genre que celles que la regle d'etancheite
+   * interdit sur le projet.
+   */
+  "order.dispatch": (params) => dispatcherOrdre(POSTE_SLUG, params, "rpc"),
   "bus.publish": ({ envelope }) => {
+    // L'ORDRE A SA PORTE, celle-ci n'est plus la sienne (lot 1, 01/08).
+    // Meme forme que le refus HUB_ONLY ci-dessous : meme audit, meme famille
+    // d'evenement `security.*`. Le levier order-publish-libre rouvre ce
+    // passage - c'est ce qui permet au vecteur de prouver qu'il sait le voir.
+    if (DISPATCH_ONLY_TYPES.includes(envelope.type) && !sabotaged("order-publish-libre")) {
+      refuserOrdreBrut({ source: "rpc", payload: envelope.payload ?? {} });
+      throw new Error(
+        `type ${envelope.type} reserve a order.dispatch : pose brute refusee`
+      );
+    }
     // Defense en profondeur (A6) : meme par le canal RPC, on ne fabrique pas
     // une decision d'approbation. Seul le publisher interne le peut.
     if (HUB_ONLY_TYPES.includes(envelope.type)) {

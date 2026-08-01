@@ -36,6 +36,27 @@ const TYPES = [
 // du centre d'approbation (vecteur A6).
 export const HUB_ONLY_TYPES = ["approval-request", "approval-response"];
 
+// Types qui ne naissent QUE d'une porte de domaine, jamais d'une publication
+// brute. Meme forme que HUB_ONLY_TYPES, et pour la meme raison : la publication
+// brute ne verifie ni qui emet ni ce que porte le payload.
+//
+// Mesure du 01/08 (commit dc32278, relecture de la spec 2.3) : n'importe quel
+// appelant du verbe RPC `bus.publish` pouvait poser un `order` en CHOISISSANT
+// son `from` et son `order_id`. Relevee sur un espace neuf : from "jarvis"
+// accepte tel quel, order_id "force-par-bus-publish" accepte tel quel, l'ordre
+// apparait dans `order.list`. Deux consequences, et la seconde est la pire :
+//
+//   - l'emetteur pouvait etre usurpe, alors que le canal ENFANT imposait deja
+//     le `from` depuis l'identite du canal (vecteur C1) ;
+//   - `ordersFromBus` indexe par `order_id` et la derniere pose gagne
+//     (aggregate.mjs:92). Choisir l'identifiant, c'est pouvoir REECRIRE
+//     l'ordre d'un autre.
+//
+// Les RETOURS (order-ack, order-blocked, order-unblock, order-done) ne sont
+// PAS dans cette liste : ils repondent a un ordre, ils n'en creent pas. Les
+// fermer casserait le lot 4 sans rien proteger.
+export const DISPATCH_ONLY_TYPES = ["order"];
+
 export function validateEnvelope(env) {
   if (typeof env !== "object" || env === null) return "enveloppe non-objet";
   const keys = Object.keys(env);
