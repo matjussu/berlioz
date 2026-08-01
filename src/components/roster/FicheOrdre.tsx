@@ -95,6 +95,17 @@ export function FicheOrdre({
           <div className="rk-libelle mt-6 mb-2">
             Ordres à l'arrêt derrière celui-ci{ordre.aval_bloque > 0 ? ` · ${ordre.aval_bloque}` : ""}
           </div>
+          {/* LA CONTREPARTIE DE « LES DEPENDANCES NE TIENNENT PAS COMPTE DE LA
+              CLOTURE ». Sans cette phrase, un ordre clos dont l'aval reste
+              compte a l'arret produit exactement le blocage silencieux qu'on
+              vient de remonter ailleurs : l'ecran dirait fini, et trois ordres
+              attendraient sans que rien ne le dise. */}
+          {ordre.clos && ordre.aval_bloque > 0 && (
+            <p className="rk-prose mb-2 text-[12px]">
+              Cet ordre est clos, et son aval reste bloqué : clore n'est pas livrer, et le bus ne
+              peut pas prouver que ce qu'il attendait a été fait.
+            </p>
+          )}
           {ordre.aval_bloque === 0 ? (
             <p className="rk-prose text-[12px]">Aucun ordre n'attend celui-ci.</p>
           ) : (
@@ -132,13 +143,28 @@ export function FicheOrdre({
           )}
         </div>
 
-        {/* LE GESTE DE CLOTURE. Il n'est offert que si l'agent a LIVRE :
-            clore un ordre en cours n'aurait aucun sens, et le proposer
-            inviterait a marquer fini ce qui ne l'est pas. */}
+        {/* LE GESTE DE CLOTURE, OFFERT QUEL QUE SOIT L'ETAT (arbitrage Matteo
+            du 01/08, 11h58).
+
+            IL ETAIT GATE sur `status === "done"`, et le motif ecrit ici etait
+            « clore un ordre en cours n'aurait aucun sens ». Matteo a tranche
+            l'inverse, et sa definition remplace ce motif : clore veut dire
+            « je considere que c'est fini », c'est SON geste et non une
+            consequence mecanique de ce qu'un agent a declare. C'est reversible,
+            puisque rouvrir est expose avec.
+
+            LA REGLE CHANGE ICI POUR LES DEUX SURFACES. Ce n'est pas un mobile
+            qui deroge : deux surfaces qui ne s'accordent pas sur la
+            DISPONIBILITE d'un geste, c'est la divergence qu'on a reparee le
+            matin meme sur `clos`.
+
+            CE QUE LE GATE PROTEGEAIT SANS QUE CE SOIT ECRIT : il rendait
+            `clos ⊆ done` vrai par construction. Trois calculs en dependaient
+            sans tester `clos` - les deux listes d'alerte, corrigees le meme
+            jour, et les dependances, qui ne le sont PAS et ne doivent pas
+            l'etre. */}
         <div className="flex flex-none items-center gap-3 border-t border-rk-rule px-6 py-3.5">
-          {ordre.status !== "done" ? (
-            <span className="rk-libelle">La clôture s'ouvre quand l'agent a livré.</span>
-          ) : ordre.clos ? (
+          {ordre.clos ? (
             <>
               <span className="rk-libelle flex-1">Clos {formatRelative(ordre.clos.at)}.</span>
               <button type="button" onClick={() => onRouvrir(ordre.order_id)} className="rk-btn-3">
@@ -148,7 +174,9 @@ export function FicheOrdre({
           ) : (
             <>
               <span className="rk-prose flex-1 text-[12px]">
-                Livré par l'agent. La clôture dit que vous avez regardé et que c'est intégré.
+                {ordre.status === "done"
+                  ? "Livré par l'agent. La clôture dit que vous avez regardé et que c'est intégré."
+                  : "Clore dit que vous considérez l'affaire finie, quoi qu'en dise le bus. Réversible."}
               </span>
               <button type="button" onClick={() => onClore(ordre.order_id)} className="rk-btn">
                 Marquer clos

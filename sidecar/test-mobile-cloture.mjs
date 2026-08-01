@@ -244,6 +244,14 @@ const srv = creerServeurMobile({
     origine,
   }),
 
+  // LES DEUX GESTES DE LA FICHE (lot D, 01/08), injectes des leur declaration.
+  // L'assertion C3-cablage les a reclames a la seconde ou le manifeste a
+  // grandi : une route declaree et non branchee rend 501, et un 501 ne se
+  // distingue pas d'un geste casse quand on regarde de loin. Ce harnais dit
+  // desormais « je vois » avant qu'on lui demande de juger.
+  cloreOrdre: (order_id, note, { origine }) => ({ order_id, note, origine, clos: true }),
+  rouvrirOrdre: (order_id, { origine }) => ({ order_id, origine, rouvert: true }),
+
   // ---------------------------------------------------------------------
   // LES TROIS DEPENDANCES QUI MANQUAIENT (01/08).
   //

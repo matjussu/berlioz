@@ -208,6 +208,10 @@ export function creerServeurMobile(deps) {
     rallumerAgent = null,
     reglerConfortAgent = null,
     deciderApprobation = null,
+    // LES DEUX GESTES DE LA FICHE. Absents = 501, comme les autres : une route
+    // declaree et non branchee doit se VOIR, jamais disparaitre.
+    cloreOrdre = null,
+    rouvrirOrdre = null,
   } = deps;
 
   const json = (res, code, body) => {
@@ -565,6 +569,40 @@ export function creerServeurMobile(deps) {
         // chose de mort.
         if (r.refuses?.length) return json(res, 400, r);
         return json(res, 200, r);
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    /**
+     * CLORE ET ROUVRIR. Transport pur : le verbe garde est cote superviseur,
+     * qui exige que l'ordre existe et qui SIGNE l'origine. Ce serveur ne se
+     * dote pas d'une garde a lui - un nouveau transport vers un vieux verbe
+     * qui refait sa propre verification est la definition du contournement que
+     * personne ne surveille.
+     *
+     * Ce qu'il apporte, et lui seul : `origine`, imposee par le transport
+     * (`mobile:<id d'appareil>`) et jamais lue dans le corps de la requete.
+     */
+    ordreClore: async ({ req, res, origine }) => {
+      const manque = exige(cloreOrdre, "clore");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.order_id) return json(res, 400, { erreur: "order_id requis" });
+      try {
+        return json(res, 200, await cloreOrdre(p.order_id, p.note ?? null, { origine }));
+      } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    ordreRouvrir: async ({ req, res, origine }) => {
+      const manque = exige(rouvrirOrdre, "rouvrir");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.order_id) return json(res, 400, { erreur: "order_id requis" });
+      try {
+        return json(res, 200, await rouvrirOrdre(p.order_id, { origine }));
       } catch (e) {
         return json(res, 400, { erreur: String(e?.message || e) });
       }

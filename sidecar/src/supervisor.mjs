@@ -1022,6 +1022,12 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // garde par P5/P7 (seul un approbateur declare decide) et A6 (non
     // forgeable par un agent). `by` est impose ici - le telephone ne peut pas
     // se declarer "ui".
+    // LES DEUX GESTES DE LA FICHE. Meme regle que les autres : ce serveur est
+    // un TRANSPORT, il appelle le verbe deja garde et ne se dote pas d'une
+    // garde a lui. Ce qu'il ajoute, et lui seul peut le faire, c'est
+    // l'ORIGINE - imposee par le transport, jamais declaree par l'appelant.
+    cloreOrdre: (order_id, note, { origine }) => clore(order_id, note, origine),
+    rouvrirOrdre: (order_id, { origine }) => rouvrir(order_id, origine),
     deciderApprobation: ({ approval_id, decision, note }) => {
       // HORS-HUB (sabotage geste-approbation-hors-hub) : chemin parallele non
       // garde qui annonce le succes sans que hub.decide tranche. La demande
@@ -2246,6 +2252,74 @@ function etatCanal(conn) {
   };
 }
 
+/**
+ * CLORE ET ROUVRIR - un GESTE HUMAIN, pas une mesure, et desormais un geste
+ * qui dit d'ou il vient.
+ *
+ * Le moteur sait qu'un agent a LIVRE (`order-done` sur le bus). Il ne sait pas,
+ * et ne peut pas savoir, que l'humain a regarde et considere l'affaire finie.
+ * La cloture vit donc a part, dans `clotures.jsonl`, en append-only. Elle ne
+ * modifie AUCUNE enveloppe du bus : le bus est le journal de ce que les agents
+ * ont fait, pas de ce que l'humain en pense.
+ *
+ * L'ORDRE DOIT EXISTER, et le refus est explicite. Un identifiant inconnu
+ * ecrirait une ligne que la lecture ne rencontre jamais - `cloturesDepuisDisque`
+ * indexe par `order_id` et `ordersFromBus` ne consulte que les cles qu'il
+ * connait. Elle serait rechargee a chaque lecture, pour rien, indefiniment.
+ * Tant que le geste partait d'une fiche ouverte au clic, le cas etait
+ * theorique ; une route qui prend un identifiant dans un corps JSON le rend
+ * atteignable.
+ */
+function ordreConnu(order_id) {
+  const id = String(order_id ?? "").trim();
+  if (!id) throw new Error("order_id requis");
+  // sabotage cloture-ordre-inconnu-accepte : l'exigence disparait, et la ligne
+  // orpheline permanente redevient possible.
+  if (sabotaged("cloture-ordre-inconnu-accepte")) return id;
+  if (!tousLesOrdres(WORKSPACE).some((o) => o.order_id === id))
+    throw new Error(
+      `ordre inconnu du bus : ${id}. Une cloture sans ordre serait une ligne ` +
+        `que personne ne relit jamais.`
+    );
+  return id;
+}
+
+/** Qui a fait le geste. Impose par le TRANSPORT, jamais declare par l'appelant. */
+function signature(origine) {
+  // sabotage cloture-origine-effacee : l'origine est jetee et tout signe "ui".
+  // C'est l'etat d'avant le 01/08 - une cloture depuis le telephone devenait
+  // indistinguable d'une cloture au poste dans le seul journal du geste.
+  if (sabotaged("cloture-origine-effacee")) return "ui";
+  return origine ?? "ui";
+}
+
+function clore(order_id, note, origine) {
+  const entry = {
+    order_id: ordreConnu(order_id),
+    note: note ?? null,
+    at: new Date().toISOString(),
+    by: signature(origine),
+  };
+  appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
+  write({ event: "project.changed", params: { slug: null } });
+  return entry;
+}
+
+function rouvrir(order_id, origine) {
+  // Rouvrir = consigner l'inverse, jamais effacer. Le journal garde les deux
+  // gestes : "j'ai clos" puis "je rouvre" est une information, un fichier
+  // reecrit n'en est pas une.
+  const entry = {
+    order_id: ordreConnu(order_id),
+    at: new Date().toISOString(),
+    by: signature(origine),
+    rouvert: true,
+  };
+  appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
+  write({ event: "project.changed", params: { slug: null } });
+  return entry;
+}
+
 const METHODS = {
   "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
@@ -2706,27 +2780,27 @@ const METHODS = {
   // La cloture vit donc a part, dans `clotures.jsonl` du workspace, en
   // append-only. Elle ne modifie AUCUNE enveloppe du bus : le bus est le
   // journal de ce que les agents ont fait, pas de ce que l'humain en pense.
-  "order.clore": ({ order_id, note }) => {
-    if (!order_id || !String(order_id).trim()) throw new Error("order_id requis");
-    const entry = {
-      order_id: String(order_id).trim(),
-      note: note ?? null,
-      at: new Date().toISOString(),
-      by: "ui",
-    };
-    appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
-    write({ event: "project.changed", params: { slug: null } });
-    return entry;
-  },
-  "order.rouvrir": ({ order_id }) => {
-    // Rouvrir = consigner l'inverse, jamais effacer. Le journal garde les deux
-    // gestes : "j'ai clos" puis "je rouvre" est une information, un fichier
-    // reecrit n'en est pas une.
-    const entry = { order_id, at: new Date().toISOString(), by: "ui", rouvert: true };
-    appendJsonl(path.join(WORKSPACE, "clotures.jsonl"), entry);
-    write({ event: "project.changed", params: { slug: null } });
-    return entry;
-  },
+  //
+  // DEUX EXIGENCES AJOUTEES LE 01/08, quand ces verbes ont gagne une route
+  // mobile. Aucune n'etait necessaire tant que le geste partait d'une fiche
+  // ouverte au clic sur un ordre existant ; toutes deux le deviennent des
+  // qu'un identifiant arrive dans un corps JSON.
+  //
+  //   1. L'ORDRE DOIT EXISTER. Ni l'un ni l'autre ne l'exigeait : un
+  //      identifiant inconnu du bus ecrivait une ligne que `clotures.jsonl`
+  //      recharge a chaque lecture et que PERSONNE ne lira jamais - la
+  //      correspondance se fait par `order_id`, donc elle ne rencontre rien.
+  //      Silencieuse, permanente, dans un fichier append-only.
+  //   2. L'ORIGINE EST SIGNEE. `by` valait "ui" EN DUR des deux cotes, alors
+  //      que l'approbation mobile signe deja "mobile". Une cloture depuis le
+  //      telephone etait donc indistinguable d'une cloture au poste dans le
+  //      SEUL journal de ce geste.
+  //
+  // `origine` est impose par le TRANSPORT, jamais declare par l'appelant -
+  // meme regle que partout ailleurs. Le RPC du bureau n'en passe pas et
+  // retombe sur "ui" ; le serveur mobile passe la sienne.
+  "order.clore": ({ order_id, note }, origine) => clore(order_id, note, origine),
+  "order.rouvrir": ({ order_id }, origine) => rouvrir(order_id, origine),
 
   // ---------- rituels natifs ----------
   // Le contenu vient de l'agregation du tableau de bord, la diffusion passe

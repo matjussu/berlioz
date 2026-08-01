@@ -87,6 +87,13 @@ export const SABOTAGES = {
   // MESURE alors que rien ne l'est. Les deux etats rendent alors le meme vide,
   // c'est-a-dire exactement l'etat d'avant le 31/07 - et l'ecran conclut
   // « rien a decider » sur une absence de mesure.
+  // Lot GESTES DE LA FICHE (01/08). Trois leviers, un par propriete livree.
+  "cloture-origine-effacee":
+    "la cloture jette l'origine et signe toujours « ui » : un geste fait depuis le telephone redevient indistinguable d'un geste fait au poste, dans le seul journal qui le consigne",
+  "cloture-ordre-inconnu-accepte":
+    "clore et rouvrir cessent d'exiger que l'ordre existe : un identifiant inconnu ecrit une ligne permanente que la lecture ne rencontrera jamais",
+  "alertes-ignorent-la-cloture":
+    "les listes d'alerte cessent de tenir compte de la cloture : un ordre que l'humain vient de declarer fini continue de reclamer son attention",
   "attente-mesure-toujours-vraie":
     "/api/attente annonce ses approbations comme MESUREES meme sans source branchee : « rien en attente » et « je n'ai pas su chercher » redeviennent indistinguables",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
