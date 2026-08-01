@@ -75,6 +75,12 @@ export const SABOTAGES = {
   // il le remet en place.
   "rejets-muets":
     "l'agregation cesse de collecter ce qu'elle jette : le compte des rejets retombe a zero",
+  // Lot PROJECTION MOBILE (01/08). Un champ produit par le moteur cesse d'etre
+  // transporte ET cesse d'etre declare : c'est l'etat EXACT dans lequel `clos`
+  // s'est perdu le matin meme. Le levier ne mime pas le defaut, il le remet en
+  // place - et il porte sur la seule chose que la cloture pretend voir.
+  "projection-champ-retire":
+    "un champ quitte la projection mobile sans etre declare ecarte : la cloture doit le nommer, sinon elle ne surveillait rien",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",

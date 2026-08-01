@@ -35,6 +35,7 @@ import {
   appairer,
 } from "./pairing.mjs";
 import { classer, verifierCloture } from "./expose.mjs";
+import { projeterOrdre } from "./projection-ordre.mjs";
 import { estIpTailnet } from "./tailnet.mjs";
 import { trierChamps } from "../champs-agent.mjs";
 import { sabotaged } from "../sabotage.mjs";
@@ -298,46 +299,22 @@ export function creerServeurMobile(deps) {
     /**
      * LE PLANNING - meme source que l'onglet Planning du bureau.
      *
-     * Minimisation, meme regle que /api/projets : un telephone appaire a
-     * besoin de savoir QUOI, QUI et OU CA EN EST. Il n'a pas besoin du
-     * resume de livraison ni de la liste d'artefacts - ce sont des chemins de
-     * fichiers et du texte long, sans usage sur cet ecran.
+     * Minimisation toujours : un telephone n'a pas besoin des chemins
+     * d'artefacts. Mais elle ne s'ecrit plus ICI. La liste des champs vit dans
+     * `mobile/projection-ordre.mjs`, sous forme de PARTITION DECLAREE - servis
+     * d'un cote, ecartes avec motif de l'autre - et un vecteur confronte cette
+     * partition aux cles que le moteur produit REELLEMENT.
      *
-     * `blocked.reason` fait exception et sort : un ordre bloque sans sa
-     * raison, c'est une alerte qui n'apprend rien, et c'est justement
-     * l'information qui fait qu'on regarde son telephone.
+     * POURQUOI CE DEPLACEMENT. L'enumeration qui vivait ici a perdu `clos` le
+     * 01/08 : un ordre marque fini par l'humain se lisait « livré » sur le
+     * telephone. L'enumeration n'etait pas le defaut, l'ABSENCE DE TEMOIN
+     * l'etait - ajouter un champ au moteur et oublier de le transporter ne
+     * produisait rien du tout. Desormais ca produit un rouge qui le nomme.
      */
     planning: ({ res }) => {
       if (!listerOrdres)
         return json(res, 501, { erreur: "planning non branche sur ce serveur" });
-      return json(
-        res,
-        200,
-        (listerOrdres() ?? []).map((o) => ({
-          order_id: o.order_id,
-          title: o.title,
-          agent: o.to,
-          project: o.project,
-          status: o.status,
-          priority: o.priority,
-          dispatched_at: o.dispatched_at,
-          raison_blocage: o.blocked?.reason ?? null,
-          // LA CLOTURE, ajoutee le 01/08. Elle manquait a cette enumeration, et
-          // un ordre que l'humain avait marque fini se lisait « livré » sur le
-          // telephone pendant que le bureau le rangeait en CLOS.
-          //
-          // Ce n'est pas un champ de plus a minimiser : livre est une MESURE du
-          // bus, clos est un GESTE humain, et c'est le seul geste que porte le
-          // planning. Le faire disparaitre d'une surface, c'est effacer le
-          // travail de celui qui regarde - sur la surface qui est justement la
-          // seule disponible a distance.
-          //
-          // Minimise quand meme : on transporte l'instant, pas la note. La note
-          // est du texte libre destine a celui qui a clos, elle n'a pas d'usage
-          // sur cet ecran.
-          clos: o.clos ? { at: o.clos.at } : null,
-        }))
-      );
+      return json(res, 200, (listerOrdres() ?? []).map(projeterOrdre));
     },
 
     /**
