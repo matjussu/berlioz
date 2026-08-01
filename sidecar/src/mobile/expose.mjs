@@ -113,6 +113,29 @@ const EXPOSE_DECLARE = [
       "desaccord producteur/mobile/bureau impossible par construction.",
   },
 
+  // ---- L'ETAT AFFICHE D'UN ORDRE : meme nature, meme raison, meme precedent.
+  //
+  // Servi parce que le planning et l'ecran projet doivent dire « clos » d'un
+  // ordre que l'humain a range, et parce que le BUREAU importe le meme
+  // fichier. Le defaut a deja eu lieu, mesure le 01/08 : le predicat redit en
+  // trois endroits a diverge, et le pouls du bureau a contredit celui du
+  // telephone pendant douze heures sur les memes donnees.
+  {
+    chemin: "/etat-ordre.mjs",
+    methodes: ["GET", "HEAD"],
+    niveau: "lecture",
+    jeton: "aucun",
+    handler: "contratEtatOrdre",
+    pourquoi_sans_jeton:
+      "MEME NATURE QUE LA COQUILLE : la page doit l'importer pour rendre le " +
+      "planning et l'ecran projet, et comme le reste de la coquille elle se " +
+      "charge AVANT tout appairage. Elle ne porte AUCUNE donnee de travail : " +
+      "c'est un predicat pur sur une forme d'objet, pas un ordre, pas un " +
+      "statut, pas un projet. Servir ce fichier physique unique - et non une " +
+      "copie - est ce qui rend le desaccord bureau/telephone impossible par " +
+      "construction, la ou la vigilance a deja echoue une fois.",
+  },
+
   // ---- le PROJET ABSENT : meme nature, meme raison, meme precedent.
   //
   // Servi parce que la fiche d'ordre doit dire « non rattaché à un projet » et

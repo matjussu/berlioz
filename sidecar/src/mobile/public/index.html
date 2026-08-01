@@ -16,6 +16,10 @@
 // s'indexe sur les constantes importees. Un desaccord avec le producteur ou le
 // bureau devient impossible sans qu'un test rougisse.
 import { STATUS } from "./status-agent.mjs";
+// LE PREDICAT D'ETAT D'UN ORDRE vient du fichier PHYSIQUE partage avec le
+// bureau (src/lib/etat-ordre.mjs), servi par /etat-ordre.mjs. Le redire ici
+// est ce qui a laisse le bureau diverger douze heures.
+import { etatOrdre, estClos, estOuvert } from "./etat-ordre.mjs";
 // LE PROJET ABSENT, meme convention que le contrat de statut : on importe le
 // fichier PHYSIQUE que le moteur et le bureau lisent aussi. Recopier ici la
 // valeur reservee rouvrirait la derive mesuree le 01/08 - deux litteraux, deux
@@ -440,16 +444,13 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
   //
   // Reutiliser le predicat plutot que le redire est ce qui empeche la
   // divergence de revenir : il n'y a plus deux endroits a corriger.
-  const ouvertes = ordres.filter((o) => {
-    const e = etatOrdre(o);
-    return e !== "done" && e !== "clos";
-  }).length;
+  const ouvertes = ordres.filter(estOuvert).length;
   // CLOS EST COMPTE A PART, jamais fondu avec « livrees ». Clore, c'est
   // l'humain qui declare fini ; livrer, c'est l'agent qui rend. Les additionner
   // effacerait le geste (meme motif que `counts.clos` cote moteur). Un ordre a
   // la fois clos et livre compte dans les deux : ce sont deux faits vrais, pas
   // une partition.
-  const clos = ordres.filter((o) => etatOrdre(o) === "clos").length;
+  const clos = ordres.filter(estClos).length;
   const livrees = ordres.filter(
     (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
   ).length;
@@ -690,8 +691,8 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
     </header>
 
     <div class="pouls">
-      <span class="pouls__item"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
-      <span class="pouls__item"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
+      <span class="pouls__item" data-pouls="ouvertes"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
+      <span class="pouls__item" data-pouls="livrees"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
       <span class="pouls__item" data-pouls="clos"><span class="pouls__valeur">${clos}</span>clos</span>
       ${depot?.branch
         ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
@@ -912,7 +913,7 @@ const LIBELLE_STATUT = {
  * que l'humain a regarde et considere l'affaire finie. Le second est un geste,
  * et jusqu'au 01/08 il disparaissait de cette surface.
  */
-const etatOrdre = (o) => (o.clos ? "clos" : o.status);
+// `etatOrdre` est IMPORTE (voir en-tete) : cette ligne le redisait.
 
 /**
  * LES CANAUX - et ce qui s'affiche ici est le coeur du lot.
