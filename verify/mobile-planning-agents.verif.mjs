@@ -375,6 +375,81 @@ check(
   }
 }
 
+// ================= G - L'EN-TETE NE PROMET PAS UN GESTE ====================
+//
+// Arbitrage Jarvis du 01/08 : l'en-tete de groupe reste un TITRE, il ne mene
+// nulle part - l'ecran Agents sert deja cette destination, et une seconde
+// porte serait un second chemin de navigation vers la meme chose.
+//
+// La contrepartie, et c'est ce qui se mesure ici : il ne doit pas RESSEMBLER a
+// une ligne cliquable, sinon c'est une interface qui ment (defaut du 21/07,
+// bouton « Relancer » qui appelait rafraichir).
+//
+// ON COMPARE DEUX ELEMENTS RENDUS, dans le meme navigateur et le meme run, au
+// lieu de relire la feuille de style : ce qui compte est ce que l'oeil recoit,
+// pas ce que la regle declare.
+{
+  const port = await freePort(4711);
+  const srv = monter();
+  await new Promise((r) => srv.listen(port, "127.0.0.1", r));
+  const jeton = appairerTelephone("telephone apparence");
+  const s = await launchPage({ device: "mobile", initStorage: { roster_jeton: jeton } });
+  try {
+    const BASE = `http://127.0.0.1:${port}`;
+    await lirePlanning(s, BASE);
+    const entete = await s.page.evaluate(() => {
+      const e = document.querySelector("[data-groupe-agent] .section__titre");
+      if (!e) return null;
+      const c = getComputedStyle(e);
+      return {
+        balise: e.tagName,
+        curseur: c.cursor,
+        taille: c.fontSize,
+        casse: c.textTransform,
+        remplissage: c.paddingTop,
+        chevron: e.querySelector(".chevron") !== null,
+        cliquable: e.closest("button") !== null,
+      };
+    });
+    // La ligne d'agent REELLE, mesuree dans le meme navigateur.
+    await s.page.click("#retour");
+    await s.page.waitForFunction(() => document.getElementById("ouvrir-agents") !== null, {
+      timeout: 15_000,
+    });
+    await s.page.click("#ouvrir-agents");
+    await s.page.waitForFunction(() => document.querySelector(".ligne-agent") !== null, {
+      timeout: 15_000,
+    });
+    const ligne = await s.page.evaluate(() => {
+      const e = document.querySelector(".ligne-agent");
+      const nom = e?.querySelector(".ligne-agent__nom");
+      if (!e || !nom) return null;
+      const c = getComputedStyle(e);
+      const n = getComputedStyle(nom);
+      return { taille: n.fontSize, casse: n.textTransform, remplissage: c.paddingTop };
+    });
+
+    check(
+      entete?.balise === "DIV" && !entete?.cliquable && !entete?.chevron,
+      `G1: l'en-tete de groupe n'offre aucun geste (balise ${entete?.balise}, chevron ${entete?.chevron}, dans un bouton ${entete?.cliquable})`
+    );
+    check(entete?.curseur !== "pointer", `G2: et son curseur ne l'annonce pas (${entete?.curseur})`);
+    // TEMOIN POSITIF : sans lui, deux mesures ratees rendraient « ils different »
+    // aussi bien que deux elements reellement distincts.
+    check(
+      ligne?.taille === "15px" && ligne?.remplissage === "13px",
+      `G3: TEMOIN - la vraie ligne d'agent a bien ete mesuree (${ligne?.taille}, remplissage ${ligne?.remplissage})`
+    );
+    check(
+      entete?.taille !== ligne?.taille && entete?.casse !== ligne?.casse,
+      `G4: l'en-tete ne se lit PAS comme une ligne d'agent (titre ${entete?.taille}/${entete?.casse} contre ligne ${ligne?.taille}/${ligne?.casse})`
+    );
+  } finally {
+    await s.close?.();
+    await new Promise((r) => srv.close(r));
+  }
+}
+
 // ================= F - FALSIFICATION ========================================
 const sab = lancer("attente-mesure-toujours-vraie");
 check(
