@@ -406,6 +406,76 @@ check(
   `H4: TEMOIN - un etat ABSENT du decor n'apparait pas dans le resume (${p.resume})`
 );
 
+// ================= J - LE RESUME A CINQ ETATS, SUR 390 PX =================
+//
+// LA BORNE QUI MANQUAIT A MA FORME, et c'est moi qui l'ai signalee : le resume
+// porte autant de segments qu'il y a d'etats presents. A trois etats il tient
+// sur une ligne - mesure. A CINQ, personne ne l'avait regarde, et « je ne l'ai
+// pas mesure » n'est pas « ca marche ».
+//
+// Arbitrage de Jarvis pose d'avance en cas de degradation : on garde le TOTAL
+// et on tronque les etats, jamais l'inverse. « 7 ordres » seul reste vrai ; une
+// liste d'etats amputee est fausse.
+{
+  const CINQ = [
+    { ...ORDRES[0], order_id: "OR-501", agent: "forge", status: "blocked" },
+    { ...ORDRES[0], order_id: "OR-502", agent: "forge", status: "dispatched", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-503", agent: "vigie", status: "acked", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-504", agent: "vigie", status: "done", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-505", agent: "eclaireur", status: "done", raison_blocage: null },
+  ];
+  const port = await freePort(4751);
+  const srv = creerServeurMobile({
+    workspaceDir: WS,
+    listerProjets: () => listProjects(WS),
+    digest: (slug) => buildDigest(WS, slug, { withGit: false }),
+    etatAgents: () => AGENTS,
+    // Le cinquieme etat est CLOS, qui n'est pas un statut de bus mais une
+    // couche humaine : on le pose comme le moteur le pose.
+    listerOrdres: () =>
+      CINQ.map((o, i) => ({
+        ...versMoteur(o),
+        clos: i === 4 ? { at: new Date().toISOString(), note: null } : null,
+      })),
+    listerApprobations: () => [],
+    sentinelleUrl: null,
+  });
+  await new Promise((r) => srv.listen(port, "127.0.0.1", r));
+  const jeton = appairerTelephone("telephone cinq etats");
+  const s5 = await launchPage({ device: "mobile", initStorage: { roster_jeton: jeton } });
+  try {
+    await lirePlanning(s5, `http://127.0.0.1:${port}`);
+    const m = await s5.page.evaluate(() => {
+      const e = document.querySelector(".resume-planning");
+      const c = getComputedStyle(e);
+      return {
+        texte: e.textContent.trim(),
+        repartition: e.dataset.repartition,
+        deborde: e.scrollWidth > e.clientWidth + 1,
+        hauteur: Math.round(e.getBoundingClientRect().height),
+        ligne: Math.round(parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2),
+        largeurPage: document.documentElement.scrollWidth,
+        fenetre: window.innerWidth,
+      };
+    });
+    check(
+      m.repartition === "acked:1,blocked:1,clos:1,dispatched:1,done:1",
+      `J1: les CINQ etats coexistent bien dans le decor (${m.repartition})`
+    );
+    check(!m.deborde, `J2: le resume ne DEBORDE pas de son cadre (${m.texte})`);
+    check(
+      m.largeurPage <= m.fenetre,
+      `J3: et la PAGE ne defile pas horizontalement (${m.largeurPage}px pour ${m.fenetre}px)`
+    );
+    console.log(
+      `     mesure : « ${m.texte} » sur ${m.hauteur}px (${Math.round(m.hauteur / m.ligne)} ligne(s) de ${m.ligne}px)`
+    );
+  } finally {
+    await s5.close?.();
+    await new Promise((r) => srv.close(r));
+  }
+}
+
 // ================= G - L'EN-TETE NE PROMET PAS UN GESTE ====================
 //
 // Arbitrage Jarvis du 01/08 : l'en-tete de groupe reste un TITRE, il ne mene
