@@ -136,6 +136,24 @@ const SANS_JETON_ATTENDU = [
   // Justification longue portee par la route (expose.mjs, pourquoi_sans_jeton).
   "GET /status-agent.mjs",
   "HEAD /status-agent.mjs",
+  // Ajoutees DELIBEREMENT (01/08). Les deux icones PWA etaient servies sans
+  // jeton depuis leur mise en place, sans que cette liste soit allongee : la
+  // garantie etait donc ROUGE, et une garantie rouge ne protege plus rien -
+  // le jour ou une VRAIE route rejoint cette classe, le test tombe de la meme
+  // facon et personne ne fait la difference.
+  //
+  // Sur le fond, elles sont de MEME NATURE que la coquille : deux images
+  // fixes, aucune donnee de travail, chargees par le manifeste avant tout
+  // appairage. Une icone qu'il faudrait un jeton pour aller chercher ferait
+  // echouer l'installation de la page sur le telephone.
+  //
+  // LITTERAL, quatre couples nommes un par un. Pas de motif, pas de prefixe
+  // "/icone-*" : tout elargissement futur doit rougir, y compris une
+  // troisieme icone. C'est le seul garde-fou de cette classe.
+  "GET /icone-192.png",
+  "HEAD /icone-192.png",
+  "GET /icone-512.png",
+  "HEAD /icone-512.png",
 ];
 {
   const observe = couplesSansJeton().sort();
