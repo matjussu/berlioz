@@ -33,9 +33,40 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
-**Rien.** `main` à `56aea84`. Le chantier mobile est **clôturé par Matteo le 31/07 à 15h20**,
-sous une réserve nommée (voir 3.1). **Le prochain chantier est 2.3**, brancher le planning sur
-les vrais ordres - deuxième de l'ordre de priorité qu'il a validé le 31/07 au matin.
+**Le lot C de la fiche d'ordre mobile**, dans le worktree `~/projets/berlioz-lotC`. `main` à
+`8741e33`.
+
+### La journée du 01/08 - sept PR, et le premier aller-retour réel du projet
+
+| PR | lot | ce qu'elle ferme |
+|---|---|---|
+| #1 | la porte de dispatch | `order.dispatch` seule porte, `bus.publish` refuse le type `order`, trois leviers |
+| #2 | le harnais mobile qui voit | trois dépendances non injectées, une correspondance de méthode fausse, et une garantie de câblage qui a trouvé trois routes de plus |
+| #3 | les deux défauts d'affichage | `__non-classe__` rendu brut, la clôture perdue par la projection mobile |
+| #4 | le poste comme participant | un ordre venu du poste ne pouvait recevoir aucune réponse |
+| #5 | le rejet silencieux | trois natures de rejet comptées, plus le build cassé sur `main` depuis 4 h |
+| #6 | la projection mobile | 9 champs, et une **partition déclarée** qui rend impossible la perte silencieuse d'un champ |
+| #7 | le planning groupé par agent | les demandes en attente sur l'agent, jamais sur la carte d'ordre |
+
+**Le fait de la journée** : un ordre réel dispatché par la nouvelle porte, acquitté, **visible
+sur le téléphone de Matteo**. Premier aller-retour complet du projet, sur des données réelles et
+non un décor.
+
+**Régime de dispatch changé le 01/08 à 11h57** : tout ordre envoyé à Claudette est désormais
+**aussi publié dans le bus réel**. C'est le lot 5 de 2.3 avancé à la main, pour que le planning
+se peuple de vrai travail. Rien n'est émis qui ne soit vrai.
+
+### Ce que la journée a coûté en erreurs, et leur racine unique
+
+Neuf corrections entre Jarvis et Claudette, **aucune trouvée par relecture, les neuf par rejeu**.
+Racine commune, formulée en cours de route et retenue : **une lecture donne toujours une
+réponse, un run rate ou rougit.**
+
+Cinq visages mesurés dans la journée : compter les leviers au jugé ; compter les causes au jugé ;
+déduire un rendu d'une donnée ; vérifier sans lancer le build ; appliquer à un individu une
+propriété mesurée sur son groupe. Plus un sixième, le plus discret : **on peut aussi se tromper
+en étant prudent** - une prudence qui repose sur une propriété non mesurée ne produit ni rouge ni
+faux vert, juste une mesure qu'on ne fait pas.
 
 ### Ce que la journée du 31/07 a livré, dans l'ordre
 
@@ -96,10 +127,23 @@ journal. C'est le premier vrai bloqueur.
 coupe pas, il suffit de l'injecter comme `roster-bus`. Injecter aussi `qmd` pour Jarvis,
 `context7` pour Claudette. À ce point, un Jarvis-dans-Berlioz lit son vault.
 
-**2.3 Brancher le planning sur les vrais ordres** - OUVERT, et c'est le moins cher de tous.
-Le planning est vide aujourd'hui parce que le bus ne contient que ce qu'on y met à la main.
-Branché sur les ordres réels, il se peuple seul. C'est aussi le premier test de bout en bout
-sur des données réelles. Source : `BACKLOG-Berlioz.md` point 7.
+**2.3 Brancher le planning sur les vrais ordres** - **EN COURS, 3 lots sur 6 livrés.**
+Spec : `Berlioz-Spec-2.3-Planning-Ordres-Reels-2026-08-01` (vault), relue par Claudette.
+
+**La mesure qui a cadré le chantier, et ma première conclusion était fausse** : le planning
+n'avait jamais été peuplé en production **parce que personne n'a appelé, pas parce que rien ne
+pouvait appeler** - `bus.publish` et l'outil MCP `bus_publish` des agents hébergés le
+permettaient tous les deux. Ce n'était pas un émetteur qui manquait, c'était une porte nommée.
+
+- Lot 1, la porte de dispatch - **FAIT**, PR #1.
+- Lot 2, les deux défauts d'affichage - **FAIT**, PR #3.
+- Lot 3, le rejet silencieux d'`aggregate.mjs:90` et `:116` - **FAIT**, PR #5.
+- Lot 4, la couche plan d'agent sur le planning - OUVERT. Lit déjà les appels `TodoWrite`
+  (`observability/state.mjs`), rendu dans `StatusBar` et `Accueil`, **absent de `Planning`**.
+  C'est une prop. Qualification à ne pas perdre : ce plan **n'a aucune persistance**, un agent
+  arrêté n'en a pas, un redémarrage les perd tous - c'est un vivant, pas une déclaration.
+- Lot 5, le chemin Jarvis - **avancé à la main le 01/08**, à automatiser.
+- Lot 6, la sortie du double régime - OUVERT, seuil non mesuré et déclaré tel quel.
 
 **2.4 Recréer les permissions en règles d'approbation** - OUVERT. L'import ne reprend pas les
 permissions, refus de sécurité assumé.
@@ -569,9 +613,37 @@ Les fondre ferait livrer plus que ce que Matteo a demandé : « je veux plus de 
 le mobile » ne dit pas jusqu'où, et l'écriture des droits est le point le plus haut de
 l'échelle.
 
-**Question exacte posée à Matteo, et c'est la deuxième** : veut-il pouvoir modifier depuis son
-téléphone ce qu'un agent fait sans le solliciter ? À refermer par une réponse, jamais par une
-déduction tirée du 7.3.
+**TRANCHÉ par Matteo le 01/08 à 00h14 : NON.** Il ne veut pas modifier `allowed_tools` depuis
+son téléphone. **7.3 est donc fermé des deux côtés** - lire, on ne durcit pas (31/07) ; écrire,
+non (01/08).
+
+**Ce qui a failli fausser la question** : sa première réaction était « tous les agents doivent
+être en mode Auto, donc ça n'aurait pas trop de sens ». Ce sont deux choses différentes - mesure
+de Claudette du 31/07, le gate de Berlioz est le hook `PreToolUse`, appelé **même en `auto`**, et
+le mode ne produit aucune différence observable en configuration Berlioz. **Le mode est inerte,
+`allowed_tools` est le seul curseur.** Reposée sur cette base, la question a reçu un non net.
+
+### 7.4 « Les mêmes droits que Jarvis » n'est pas exprimable aujourd'hui - OUVERT
+
+Matteo, 01/08 à 05h22 : « tout agent dans Berlioz doit avoir les mêmes droits que toi
+actuellement, pas plus pas moins ». La référence devient mesurable au lieu d'être négociée, et
+c'est mieux que la liste que je lui proposais.
+
+**Mais ce n'est pas une copie, c'est une traduction, et elle n'a pas d'image fidèle.** Mesure du
+01/08 : `~/.claude/settings.json` porte 92 `allow` et 20 `deny` en `defaultMode: auto`,
+`settings.local.json` 138 `allow`. Trois écarts de nature avec le modèle de Berlioz :
+
+- une règle porte **un outil ET un motif d'argument** - `Bash(git push:*)` n'est pas `Bash` ;
+- **un `deny` l'emporte** sur un `allow`, il y a une préséance ;
+- le **mode** décide de ce qui se passe hors liste.
+
+Une liste de noms d'outils n'exprime aucun des trois. « Bash autorisé sauf 20 motifs » traduit en
+`Bash` donne **plus** de droits, traduit en rien en donne **moins**. **La demande, prise au mot,
+exige que Berlioz apprenne les motifs et la préséance : c'est un chantier, pas un réglage.**
+Non chiffré à ce jour.
+
+*Conséquence signalée à Matteo* : ces règles sont au scope utilisateur, donc ce sont déjà celles
+de Claudette et de CM. Sa phrase donne aux agents de Berlioz les droits des trois agents actuels.
 
 **Divergence à corriger quand il aura répondu** : `docs/PERIMETRE-MOBILE.md` présente cette
 séparation comme « arbitrage Matteo du 22/07, **non rouvert** ». Elle est en réalité **en
@@ -631,6 +703,57 @@ Lié à 7.1.
 
 **10.1 Multi-LLM** - nécessitera une couche d'abstraction au-dessus de l'Agent SDK, qui n'est
 pas agnostique.
+
+---
+
+## 10bis. NÉ LE 01/08 - ce que la journée a ouvert
+
+**10bis.1 La fiche d'ordre mobile** - **EN COURS**, spec
+`Berlioz-Spec-Fiche-Ordre-Mobile-2026-08-01` (vault), cadre validé par Matteo, relue deux fois.
+Quatre lots : la projection (**fait**, PR #6), le planning groupé par agent (**fait**, PR #7), la
+fiche en lecture, les gestes. **Le design mobile est délégué à Jarvis pendant l'absence de
+Matteo**, borne à faire expirer à son retour.
+
+**Décision produit du 01/08 à 11h58** : **clore un ordre en cours est autorisé.** Définition
+retenue - clore veut dire « je considère que c'est fini », c'est le geste de Matteo et non une
+conséquence mécanique de ce qu'un agent déclare. **Le gate `status === "done"` tombe sur les DEUX
+surfaces.** Trois calculs supposaient `clos ⊆ done` sans l'écrire : les deux listes d'alerte
+tiendront compte de la clôture, **les dépendances non** - clore n'est pas livrer, et la fiche
+devra dire pourquoi l'aval reste bloqué.
+
+**10bis.2 L'alerte de la sentinelle ne va nulle part** - OUVERT, **écarté par Matteo jusqu'après
+la migration** (« on se disperse »). Mesuré le 01/08 : Berlioz est tombé **cinq fois**, dont deux
+épisodes de 53 min et 1 h 01 pendant lesquels **5894 messages** « une intervention est
+nécessaire » ont été écrits dans le journal systemd, que personne ne lit. La sentinelle fait
+exactement ce pour quoi elle est conçue ; **c'est la conclusion qui n'a pas de destinataire.**
+
+**Et la cause reste inconnue** : `etat.json` enregistre `"nature": "plantage"` **sans raison** -
+la sentinelle ne capture pas la sortie du process qu'elle relance. L'hypothèse du `fuser -k` du
+harnais reste vraie pour les 26 vecteurs qui le font, mais **n'explique pas la série**, plusieurs
+chutes ayant eu lieu la nuit sans personne aux commandes.
+
+**10bis.3 Les vecteurs de `verify/` éteignent la production** - OUVERT, écarté avec le précédent.
+26 vecteurs sur 35 font `fuser -k 8790/tcp`, qui est le port du pont de production. Correctif non
+trivial : le port est déjà paramétrable côté serveur (`ROSTER_BRIDGE_PORT`) mais **le front
+l'écrit en dur** (`agentHost.ts:530`). **Nuance à ne pas perdre** : `mobile-refonte` ne le fait
+pas, il prend un port libre - la propriété est vraie du groupe, pas de chaque membre.
+
+**10bis.4 Une suite verte peut être aveugle à l'étape qui produit l'artefact** - OUVERT. Le build
+est resté cassé sur `main` 4 h 20 le 01/08 : une déclaration `.d.mts` manquante, invisible aux
+tests et aux vecteurs **parce qu'aucun des deux ne compile le TypeScript**. Action : la
+vérification d'un lot qui touche `src/` doit inclure `npm run build`.
+
+**10bis.5 Deux vecteurs n'étaient lancés par aucune suite** - **FAIT**, PR #6. Deux garanties
+vertes que rien n'exécutait ne protégeaient plus rien. Famille connue, prise par l'autre bout :
+pas une surface qu'aucun vecteur ne charge, **un vecteur qu'aucune suite n'exécute**.
+
+**10bis.6 Aucun désappairage depuis le produit** - **ÉCARTÉ par Matteo le 01/08** (« on s'en
+fout »). `revoquer()` existe (`pairing.mjs:233`), aucun verbe RPC ne l'expose : on appaire un
+téléphone, on ne le désappaire pas. Conservé ici pour trace, ne pas rouvrir sans fait neuf.
+
+**10bis.7 Aucune intégration continue sur ce dépôt** - OUVERT, non instruit. `gh pr checks`
+répond « no checks reported ». « PR propre » signifie « se fusionne sans conflit », **pas**
+« validée par un système indépendant ». Les seuls verts sont des runs locaux.
 
 ---
 
