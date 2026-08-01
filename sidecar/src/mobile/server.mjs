@@ -446,7 +446,14 @@ export function creerServeurMobile(deps) {
         // Distinguer "pas branche" de "rien en attente" : sans ce drapeau,
         // un serveur sans source d'approbations et un bus vide se
         // ressemblent, et c'est le defaut du 31/07 au matin.
-        approbations_mesurees: Boolean(listerApprobations),
+        //
+        // sabotage attente-mesure-toujours-vraie : le drapeau MENT et annonce
+        // une mesure qui n'a pas eu lieu. C'est le levier du temoin a trois
+        // etats du planning - une valeur non mesuree rendue comme mesuree est
+        // pire qu'une absence, parce qu'elle se lit comme un fait.
+        approbations_mesurees: sabotaged("attente-mesure-toujours-vraie")
+          ? true
+          : Boolean(listerApprobations),
       }),
 
     // `peut_agir` est calcule ICI, a partir de l'appareil que le transport a

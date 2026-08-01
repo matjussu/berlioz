@@ -758,14 +758,148 @@ function ecranCanaux(canaux) {
   }
 }
 
-function ecranPlanning(ordres) {
-  const tries = [...ordres].sort(
-    (a, b) =>
-      (RANG_STATUT[etatOrdre(a)] ?? 9) - (RANG_STATUT[etatOrdre(b)] ?? 9) ||
-      String(b.dispatched_at ?? "").localeCompare(String(a.dispatched_at ?? ""))
+/**
+ * LE PLANNING EST GROUPE PAR AGENT, et pas une liste plate.
+ *
+ * POURQUOI (demande de Matteo, 01/08 09h50) : « voir sur quoi chaque agent
+ * travaille, ou il en est de sa tache, les differentes taches par agent qui
+ * vont venir ». Une liste plate ne repond a aucune des trois. Le bureau
+ * groupe deja (`Planning.tsx:144-147`, Map `parAgent`) - on suit ce modele au
+ * lieu d'en inventer un second.
+ *
+ * OU VONT LES DEMANDES EN ATTENTE, et c'est le coeur de ce lot : dans
+ * l'en-tete du GROUPE, donc rattachees a l'AGENT. Jamais a une carte d'ordre.
+ * Mesure du 01/08 sur les entrees reelles du hub : une demande porte
+ * `approval_id, agent, tool, target, action_kind, title, command, cwd, risk,
+ * context, status` - et AUCUN `order_id`. Le seul rattachement calcule est
+ * agent -> projet, par une Map premier-arrive-gagne (aggregate.mjs:479-481),
+ * c'est-a-dire l'ordre de lecture du disque et pas une cle semantique. Poser
+ * la demande sur la carte d'un ordre serait donc INVENTER ce que la carte
+ * montre, et pour un agent qui a deux ordres, l'inventer en silence.
+ *
+ * UN AGENT SANS AUCUN ORDRE APPARAIT s'il a une demande. C'est le cas courant
+ * du telephone - on allume un agent a distance, il n'a pas d'ordre, et tout ce
+ * qu'il demanderait resterait invisible. Le taire ici perdrait exactement ce
+ * qu'on vient d'ouvrir.
+ */
+function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
+  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  // Meme regle qu'ailleurs : la couleur est une DONNEE, le comportement la
+  // fournit en variable et la feuille de style decide ou elle s'applique.
+  const paletteAgents = Object.entries(couleurs)
+    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
+    .join("");
+
+  /**
+   * TROIS ETATS, ET PAS DEUX. `approbations_mesurees` (server.mjs:472) existe
+   * pour cette distinction exacte, ajoute le 31/07 : sans lui, un poste sans
+   * source d'approbations et une file vide se ressemblent.
+   *
+   * On ne derive donc RIEN de la longueur de la liste - elle vaut zero dans
+   * les deux cas, et « je n'ai rien trouve » ne doit jamais se lire comme
+   * « il n'y a rien ».
+   */
+  const demandes = (attente?.approbations ?? []).filter((a) => a.approval_id);
+  const mesurees = Boolean(attente?.approbations_mesurees);
+  const etatAttente = !mesurees ? "non-mesuree" : demandes.length ? "presente" : "mesuree-vide";
+
+  const demandesDe = new Map();
+  for (const d of demandes) {
+    if (!demandesDe.has(d.agent)) demandesDe.set(d.agent, []);
+    demandesDe.get(d.agent).push(d);
+  }
+
+  const parAgent = new Map();
+  for (const o of ordres) {
+    const a = o.agent ?? "—";
+    if (!parAgent.has(a)) parAgent.set(a, []);
+    parAgent.get(a).push(o);
+  }
+  for (const a of demandesDe.keys()) if (!parAgent.has(a)) parAgent.set(a, []);
+
+  const rang = (o) => RANG_STATUT[etatOrdre(o)] ?? 9;
+  for (const liste of parAgent.values())
+    liste.sort(
+      (a, b) =>
+        rang(a) - rang(b) ||
+        String(b.dispatched_at ?? "").localeCompare(String(a.dispatched_at ?? ""))
+    );
+
+  // L'ORDRE DES GROUPES GARDE L'INTENTION DE LA LISTE PLATE : ce qui reclame
+  // quelque chose de Matteo vient en tete, parce que c'est la seule raison de
+  // sortir son telephone. Une demande en attente passe devant un blocage - la
+  // premiere se repond d'un bouton, le second demande un arbitrage.
+  const urgence = (a) =>
+    demandesDe.has(a) ? 0 : (parAgent.get(a) ?? []).some((o) => o.status === "blocked") ? 1 : 2;
+  const agents = [...parAgent.keys()].sort(
+    (x, y) =>
+      urgence(x) - urgence(y) ||
+      (rang(parAgent.get(x)[0] ?? {}) - rang(parAgent.get(y)[0] ?? {})) ||
+      String(nomAgent(x)).localeCompare(String(nomAgent(y)))
   );
-  const bloques = tries.filter((o) => o.status === "blocked").length;
+
+  const bloques = ordres.filter((o) => o.status === "blocked").length;
+
+  const carte = (o) => `
+    <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(etatOrdre(o))}">
+      <span class="ligne-ordre__etat" data-statut="${esc(etatOrdre(o))}">${esc(
+        LIBELLE_STATUT[etatOrdre(o)] ?? etatOrdre(o) ?? "?"
+      )}</span>
+      <span class="ligne-ordre__titre">${esc(o.title ?? o.order_id)}</span>
+      <span class="ligne-ordre__meta">${esc(nomAgent(o.agent))}${
+        o.dispatched_at ? ` · ${esc(depuis(o.dispatched_at))}` : ""
+      }</span>
+      ${o.raison_blocage ? `<span class="ligne-ordre__raison">${esc(o.raison_blocage)}</span>` : ""}
+    </div>`;
+
+  // La demande, avec les boutons DEJA cables sur /api/approbation. On ne
+  // recable pas le geste : `brancherDecisions` le fait pour tout
+  // `[data-approbation]` present a l'ecran, et l'armement en deux temps vaut
+  // ici comme ailleurs.
+  const demande = (a) => `
+    <div class="attente__ligne" data-demande="${esc(a.approval_id)}">
+      <span class="point" data-agent="${esc(a.agent)}"></span>
+      <div class="attente__corps">
+        <div class="attente__texte">${esc(a.title ?? a.tool ?? a.approval_id)}</div>
+        <div class="attente__meta">${esc(depuis(a.created_at))}${
+          a.risk ? ` · risque ${esc(a.risk)}` : ""
+        }${a.target ? ` · ${esc(a.target)}` : ""}</div>
+        ${
+          peutAgir
+            ? `
+        <div class="decision">
+          <button type="button" class="bouton bouton--petit" data-decision="approve"
+                  data-approbation="${esc(a.approval_id)}">Approuver</button>
+          <button type="button" class="bouton bouton--petit bouton--discret" data-decision="deny"
+                  data-approbation="${esc(a.approval_id)}">Refuser</button>
+          <span class="decision__retour"></span>
+        </div>`
+            : `<div class="attente__meta">Cet appareil peut lire, pas décider.</div>`
+        }
+      </div>
+    </div>`;
+
+  const groupe = (slug) => {
+    const siens = parAgent.get(slug) ?? [];
+    const ses = demandesDe.get(slug) ?? [];
+    return `
+      <section data-groupe-agent="${esc(slug)}">
+        <div class="section__titre">
+          <span class="point" data-agent="${esc(slug)}"></span>
+          ${esc(nomAgent(slug))}
+          ${ses.length ? `<span class="badge">${ses.length}</span>` : ""}
+        </div>
+        ${ses.length ? `<div class="attente">${ses.map(demande).join("")}</div>` : ""}
+        ${
+          siens.length
+            ? `<div class="liste-ordres">${siens.map(carte).join("")}</div>`
+            : `<p class="etat-plein__texte">Aucun ordre au bus pour cet agent. Il apparaît ici parce qu'il attend une décision.</p>`
+        }
+      </section>`;
+  };
+
   racine.innerHTML = `
+    <style>${paletteAgents}</style>
     <header class="entete">
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
@@ -775,42 +909,39 @@ function ecranPlanning(ordres) {
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
     <main>
-      ${
-        tries.length === 0
-          ? `<section><p class="etat-plein__texte">Aucun ordre au bus. Rien n'est en attente, et ce n'est pas une panne d'affichage : la liste est vide parce que le bus est vide.</p></section>`
-          : `
       <section>
-        <div class="resume-planning">${tries.length} ordre${tries.length > 1 ? "s" : ""}${
-              bloques ? ` · <strong class="resume-planning__bloques">${bloques} bloqué${bloques > 1 ? "s" : ""}</strong>` : ""
-            }</div>
-        <div class="liste-ordres">
-          ${tries
-            .map(
-              (o) => `
-            <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(etatOrdre(o))}">
-              <span class="ligne-ordre__etat" data-statut="${esc(etatOrdre(o))}">${esc(
-                LIBELLE_STATUT[etatOrdre(o)] ?? etatOrdre(o) ?? "?"
-              )}</span>
-              <span class="ligne-ordre__titre">${esc(o.title ?? o.order_id)}</span>
-              <span class="ligne-ordre__meta">${esc(o.agent ?? "—")}${
-                o.dispatched_at ? ` · ${esc(depuis(o.dispatched_at))}` : ""
-              }</span>
-              ${
-                o.raison_blocage
-                  ? `<span class="ligne-ordre__raison">${esc(o.raison_blocage)}</span>`
-                  : ""
-              }
-            </div>`
-            )
-            .join("")}
-        </div>
-      </section>`
-      }
+        <div class="resume-planning" data-attente="${etatAttente}">${ordres.length} ordre${
+          ordres.length > 1 ? "s" : ""
+        }${
+          bloques
+            ? ` · <strong class="resume-planning__bloques">${bloques} bloqué${
+                bloques > 1 ? "s" : ""
+              }</strong>`
+            : ""
+        }</div>
+        ${
+          etatAttente === "non-mesuree"
+            ? `<p class="etat-plein__texte">Les demandes en attente ne sont pas mesurées sur ce poste : leur source n'est pas branchée. Ce n'est pas « aucune demande » - on ne sait pas.</p>`
+            : ""
+        }
+        ${
+          etatAttente === "mesuree-vide"
+            ? `<p class="etat-plein__texte">Aucune demande n'attend votre décision. C'est mesuré : la file a répondu, elle est vide.</p>`
+            : ""
+        }
+        ${
+          agents.length === 0
+            ? `<p class="etat-plein__texte">Aucun ordre au bus. Rien n'est en attente, et ce n'est pas une panne d'affichage : la liste est vide parce que le bus est vide.</p>`
+            : ""
+        }
+      </section>
+      ${agents.map(groupe).join("")}
     </main>`;
   document.getElementById("retour")?.addEventListener("click", () => {
     vuePlanning = false;
     rafraichir();
   });
+  brancherDecisions();
 }
 
 /**
@@ -1363,8 +1494,18 @@ async function rafraichir() {
 
   if (vuePlanning) {
     let ordres;
+    let attente;
     try {
       ordres = await api("/api/planning");
+      // LES DEMANDES SE LISENT ICI, ET LEUR REFUS SE VOIT.
+      //
+      // Volontairement PAS `lireAttente()`, qui est tolerante et rend `null`
+      // en cas d'echec : ce repli est bon pour l'accueil, ou les demandes sont
+      // une section a cote de la liste des projets. Ici elles sont la raison
+      // de regarder l'ecran. Un refus qui s'afficherait comme une absence est
+      // le defaut du 31/07 au matin, et il ne se rejoue pas sur la surface qui
+      // porte le geste.
+      attente = await api("/api/attente");
     } catch (err) {
       if (perime()) return;
       // Un planning non branche repond 501 et tombe donc ici, dans "lecture
@@ -1373,7 +1514,9 @@ async function rafraichir() {
       return rendreEchecLecture(err);
     }
     if (perime()) return;
-    ecranPlanning(Array.isArray(ordres) ? ordres : []);
+    const couleurs = {}, nomsAgents = {};
+    for (const a of agents) { couleurs[a.slug] = a.color; nomsAgents[a.slug] = a.name; }
+    ecranPlanning(Array.isArray(ordres) ? ordres : [], attente, couleurs, nomsAgents);
     return;
   }
 

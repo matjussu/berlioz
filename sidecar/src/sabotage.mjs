@@ -81,6 +81,14 @@ export const SABOTAGES = {
   // place - et il porte sur la seule chose que la cloture pretend voir.
   "projection-champ-retire":
     "un champ quitte la projection mobile sans etre declare ecarte : la cloture doit le nommer, sinon elle ne surveillait rien",
+  // Lot DEMANDES SUR LA LIGNE D'AGENT (01/08). `approbations_mesurees` existe
+  // depuis le 31/07 pour distinguer « la file a repondu, elle est vide » de
+  // « aucune source n'est branchee ». Ce levier le fait mentir : il annonce
+  // MESURE alors que rien ne l'est. Les deux etats rendent alors le meme vide,
+  // c'est-a-dire exactement l'etat d'avant le 31/07 - et l'ecran conclut
+  // « rien a decider » sur une absence de mesure.
+  "attente-mesure-toujours-vraie":
+    "/api/attente annonce ses approbations comme MESUREES meme sans source branchee : « rien en attente » et « je n'ai pas su chercher » redeviennent indistinguables",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
