@@ -32,6 +32,37 @@ export const SABOTAGES = {
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
 
+  // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
+  // rien : il DEPLACE l'enregistrement.
+  //
+  // La propriete « un destinataire peut etre suivi sans jamais etre lance »
+  // ne tient par aucune garde. Elle tient par un DOSSIER : `startAgent`
+  // (supervisor.mjs) exige `WORKSPACE/agents/<slug>/` sur disque, et
+  // `ensureWorkspace` enregistre en `kind: "agent"` tout dossier qu'il y
+  // trouve. Un destinataire pose dans `services/` est donc structurellement
+  // inlancable - c'est une bonne nouvelle, mais une garantie structurelle doit
+  // dire par quel autre moyen elle a ete verifiee.
+  //
+  // Ce levier est ce moyen. Il enregistre le destinataire suivi comme un
+  // AGENT COMPLET, dossier et agent.json compris, exactement comme le ferait
+  // une main distraite qui range le dossier au mauvais endroit. Rien n'est
+  // simule : sous ce sabotage le destinataire devient reellement lancable, et
+  // c'est le seul etat dans lequel la propriete est fausse.
+  //
+  // Un levier qui se contenterait de creer le dossier sans `agent.json` ferait
+  // echouer `startAgent` sur la lecture du fichier, donc le vecteur resterait
+  // vert POUR UNE AUTRE RAISON que celle qu'il protege - un vert qui ne
+  // mesure plus rien.
+  // FORMULATION CORRIGEE PAR LA MESURE, et le premier jet est garde pour
+  // memoire : il disait « un ordre qui lui est adresse est injecte dans une
+  // vraie session AU DEMARRAGE ». C'est faux, et le vecteur l'a montre - `S4`
+  // est reste vert sous sabotage. Rien ne demarre tout seul : `ensureWorkspace`
+  // enregistre, il ne lance pas, et on ne s'abonne qu'en demarrant. Le danger
+  // n'est pas automatique, il est A UN APPUI - et un appui suffit, depuis le
+  // bureau comme depuis le telephone.
+  "suivi-enregistre-comme-agent":
+    "le destinataire suivi est enregistre comme un agent complet sous agents/ au lieu de services/ : il redevient LANCABLE et apparait dans agent.list, donc un humain peut le demarrer d'un bouton - et son arriere d'ordres part alors en un seul tour dans une vraie session",
+
   // ---- Lot PORTE DE L'ORDRE (01/08). Trois leviers, un par propriete.
   //
   // Ils ont ete ECRITS AVANT le correctif et exerces sur le code qui portait
