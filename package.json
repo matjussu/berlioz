@@ -12,6 +12,7 @@
     "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs",
     "test:bus": "node sidecar/test-bus.mjs",
     "test:porte-dispatch": "node sidecar/test-porte-dispatch.mjs",
+    "test:cycle-ordre": "node sidecar/test-cycle-ordre.mjs",
     "test:multi": "node sidecar/test-multi.mjs",
     "test:crash": "node sidecar/test-crash.mjs",
     "test:wiring": "node sidecar/test-wiring.mjs",
