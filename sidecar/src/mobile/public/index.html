@@ -327,79 +327,22 @@ async function vignette(slug, asset) {
   }
 }
 
-/* ---------- vue nominale : planche 4b ---------- */
-async function ecranProjet(projet, d, couleurs, noms, perime) {
-  // Le moteur identifie un agent par son slug ; l'humain le connait par son
-  // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
-  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
-  const ordres = d.orders ?? [];
-  const ouvertes = ordres.filter((o) => o.status !== "done").length;
-  const livrees = ordres.filter(
-    (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
-  ).length;
-  const depot = (d.repos ?? []).find((r) => r.available);
-
-  // La couleur d'un agent est une DONNEE (agent.json), pas une decision
-  // d'habillage. Le comportement se contente donc de fournir la valeur sous
-  // forme de variable ; c'est la feuille de style qui decide ou et comment
-  // elle s'applique (.point { background: var(--c, ...) }). Aucune regle de
-  // style n'est ecrite ici, le rehabillage reste possible sans toucher au
-  // code.
-  const paletteAgents = Object.entries(couleurs)
-    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
-    .join("");
-
-  const blocages = d.blockers ?? [];
-  const prevu = d.prevu ?? [];
-  const assets = (d.assets ?? []).slice(0, 4);
-  const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
-  const decisions = d.approvals?.recent ?? [];
-
-  const vignettes = await Promise.all(assets.map((a) => vignette(projet.slug, a)));
-  // Dernier point d'ecriture apres un await : meme regle de peremption.
-  if (perime?.()) return;
-
-  racine.innerHTML = `
-    <style>${paletteAgents}</style>
-    <header class="entete">
-      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
-      <div class="entete__titre">
-        <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
-      </div>
-      <span class="pastille-lecture">Lecture seule</span>
-    </header>
-
-    <div class="pouls">
-      <span class="pouls__item"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
-      <span class="pouls__item"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
-      ${depot?.branch
-        ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
-            depot.clean === false ? `<span class="pouls__sale">${depot.dirty_files} modifié(s)</span>` : ""
-          }</span>`
-        : ""}
-    </div>
-
-    <main>
-      ${blocages.length ? `
-      <section>
-        <div class="section__titre">En attente de vous <span class="badge">${blocages.length}</span></div>
-        <div class="attente">
-          ${blocages.map((b) => {
-            /**
-             * « A DECIDER SUR LE BUREAU » ETAIT UNE IMPASSE, et pas une
-             * information. Une approbation en attente est le seul de ces
-             * blocages qui se REPOND, la route existe depuis le 22/07
-             * (`/api/approbation`), et l'ecran renvoyait vers une surface qui
-             * n'existe pas sur une installation sans ecran.
-             *
-             * Les deux autres genres - ordre bloque, ordre sans accuse - ne se
-             * repondent pas d'un bouton : ils demandent un arbitrage ou une
-             * relance d'agent. On ne leur invente donc PAS de geste. Le
-             * libelle dit ce qu'ils attendent, sans promettre un endroit.
-             */
-            const repondable = b.kind === "approbation-en-attente" && b.approval_id;
-            return `
+/**
+ * UNE LIGNE DE « EN ATTENTE DE VOUS ».
+ *
+ * « A DECIDER SUR LE BUREAU » ETAIT UNE IMPASSE, et pas une information. Une
+ * approbation en attente est le seul de ces blocages qui se REPOND, la route
+ * existe depuis le 22/07 (`/api/approbation`), et l'ecran renvoyait vers une
+ * surface qui n'existe pas sur une installation sans ecran.
+ *
+ * Les deux autres genres - ordre bloque, ordre sans accuse - ne se repondent
+ * pas d'un bouton : ils demandent un arbitrage ou une relance d'agent. On ne
+ * leur invente donc PAS de geste. Le libelle dit ce qu'ils attendent, sans
+ * promettre un endroit.
+ */
+function ligneAttente(b, nomAgent) {
+  const repondable = b.kind === "approbation-en-attente" && b.approval_id;
+  return `
             <div class="attente__ligne" data-blocage="${esc(b.kind)}">
               <span class="point" data-agent="${esc(b.agent)}"></span>
               <div class="attente__corps">
@@ -419,34 +362,195 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
               </div>
               ${repondable ? "" : `<span class="chevron">›</span>`}
             </div>`;
-          }).join("")}
-        </div>
-      </section>` : ""}
+}
 
-      ${prevu.length ? `
-      <section>
-        <div class="section__titre">Prévu</div>
-        <div class="prevu">
-          ${prevu.map((p) => {
-            // Date affichee UNIQUEMENT si l'ordre porte une vraie echeance.
-            const o = ordres.find((x) => x.order_id === p.order_id);
-            const date = o?.deadline
-              ? new Date(o.deadline).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
-              : "";
-            return `<div class="prevu__ligne">
+/**
+ * UNE SECTION DE L'ECRAN PROJET, RENDUE.
+ *
+ * Le decoupage visible/reste est fait ICI et nulle part ailleurs : c'est ce
+ * qui rend la troncature impossible a oublier. Une section qui coupe le dit,
+ * sur la longueur NON TRONQUEE, et son compteur reste sur le total vrai.
+ *
+ * Regle de tri appliquee (Jarvis, 01/08) : garder ce qui reste VRAI reduit,
+ * couper ce qui devient FAUX reduit. Un total ampute reste un total juste ;
+ * une liste amputee ment sur ce qu'elle enumere - sauf a dire qu'elle ampute.
+ */
+function rendreSection(s) {
+  const total = s.items.length;
+  const visibles = s.visibles ? s.visibles(s.items) : s.items.slice(0, s.max ?? total);
+  const reste = total - visibles.length;
+  return `
+      <section data-section="${esc(s.cle)}">
+        <div class="section__titre${s.discret ? " section__titre--discret" : ""}">${esc(s.titre)}${
+          s.badge ? ` <span class="badge">${total}</span>` : ""
+        }</div>
+        <div class="${esc(s.classe)}">${visibles.map(s.ligne).join("")}</div>
+        ${
+          reste > 0
+            ? `<div class="reste" data-reste="${reste}">et ${reste} autre${reste > 1 ? "s" : ""}</div>`
+            : ""
+        }
+      </section>`;
+}
+
+/* ---------- vue nominale : planche 4b ---------- */
+async function ecranProjet(projet, d, couleurs, noms, perime) {
+  // Le moteur identifie un agent par son slug ; l'humain le connait par son
+  // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
+  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  const ordres = d.orders ?? [];
+  // L'ETAT AFFICHE VIENT DE `etatOrdre`, LA MEME SOURCE QUE LE PLANNING.
+  //
+  // Cet ecran lisait `o.status !== "done"` en direct. Depuis le 01/08 un ordre
+  // peut etre CLOS sans etre `done` - Matteo en a clos un a 12h48 depuis ce
+  // telephone - et `clos ⊆ done` a cesse d'etre vrai. Les deux listes d'alerte
+  // ont suivi, ce compteur non : le meme telephone rendait donc deux verdicts
+  // contradictoires sur le meme ordre, « ouverte » ici et « clos » a un ecran
+  // d'ecart. Comportement orphelin d'une justification qui a change.
+  //
+  // Reutiliser le predicat plutot que le redire est ce qui empeche la
+  // divergence de revenir : il n'y a plus deux endroits a corriger.
+  const ouvertes = ordres.filter((o) => {
+    const e = etatOrdre(o);
+    return e !== "done" && e !== "clos";
+  }).length;
+  // CLOS EST COMPTE A PART, jamais fondu avec « livrees ». Clore, c'est
+  // l'humain qui declare fini ; livrer, c'est l'agent qui rend. Les additionner
+  // effacerait le geste (meme motif que `counts.clos` cote moteur). Un ordre a
+  // la fois clos et livre compte dans les deux : ce sont deux faits vrais, pas
+  // une partition.
+  const clos = ordres.filter((o) => etatOrdre(o) === "clos").length;
+  const livrees = ordres.filter(
+    (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
+  ).length;
+  const depot = (d.repos ?? []).find((r) => r.available);
+
+  // La couleur d'un agent est une DONNEE (agent.json), pas une decision
+  // d'habillage. Le comportement se contente donc de fournir la valeur sous
+  // forme de variable ; c'est la feuille de style qui decide ou et comment
+  // elle s'applique (.point { background: var(--c, ...) }). Aucune regle de
+  // style n'est ecrite ici, le rehabillage reste possible sans toucher au
+  // code.
+  const paletteAgents = Object.entries(couleurs)
+    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
+    .join("");
+
+  const blocages = d.blockers ?? [];
+  const assets = d.assets ?? [];
+  const chantiers = d.chantiers ?? [];
+  // `prevu` MELANGE DEUX NATURES : les ordres en cours et les chantiers sans
+  // ordre (aggregate.mjs:411-423). Tant que le telephone n'avait pas de
+  // backlog, ce melange etait la seule facon de voir un chantier. Maintenant
+  // qu'il en a un, laisser `prevu` entier ferait apparaitre chaque chantier
+  // DEUX FOIS sur le meme ecran - et un lecteur qui voit deux fois la meme
+  // chose compte deux choses.
+  //
+  // On ne touche pas au moteur : c'est le bureau qui a besoin de `prevu`
+  // entier, lui n'a pas de section backlog. La partition est faite ICI, a
+  // l'endroit ou les deux sections coexistent.
+  const prevu = (d.prevu ?? []).filter((p) => p.kind !== "chantier-sans-ordre");
+  // DEUX NATURES, JAMAIS FONDUES - le bureau ne les fond pas non plus.
+  // `approvals.recent` sont les decisions d'APPROBATION du hub (autoriser /
+  // refuser un geste d'agent) ; `decisions` sont les decisions de PROJET
+  // consignees dans decisions.jsonl. Cet ecran appelait « decisions » les
+  // premieres et n'a jamais lu les secondes, alors qu'elles arrivent dans la
+  // meme reponse depuis toujours.
+  const approbations = d.approvals?.recent ?? [];
+  const decisionsProjet = d.decisions ?? [];
+  const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
+  // L'activite recente reste UNE section a deux natures d'entrees, et sa
+  // composition est preservee : 2 approbations puis 4 commits. Le reste se
+  // compte sur le total des deux, sinon la coupe redevient muette.
+  const activite = [
+    ...approbations.map((x) => ({ genre: "approbation", x })),
+    ...commits.map((x) => ({ genre: "commit", x })),
+  ];
+
+  const assetsVisibles = assets.slice(0, 4);
+  const vignettes = await Promise.all(assetsVisibles.map((a) => vignette(projet.slug, a)));
+  // Dernier point d'ecriture apres un await : meme regle de peremption.
+  if (perime?.()) return;
+
+  /**
+   * LA SOURCE UNIQUE DES SECTIONS DE CET ECRAN.
+   *
+   * Elle commande DEUX rendus : les sections presentes, et le bloc de fin qui
+   * enumere ce que le projet n'a pas encore. Les ecrire separement les ferait
+   * diverger au premier ajout - une section neuve apparaitrait sans jamais
+   * pouvoir manquer, et personne ne le verrait puisque les deux listes
+   * seraient vertes chacune de son cote.
+   *
+   * POURQUOI UN BLOC DE FIN ET NON DES SECTIONS VIDES. La convention de cet
+   * ecran est que les sections s'effacent a vide, et elle est pratiquee par
+   * les quatre sections d'origine. Rendre visibles les seules sections neuves
+   * aurait fait lire « ce telephone ne sait pas faire les autres » - la
+   * confusion deplacee d'un cran plutot que supprimee. Le bloc de fin garde la
+   * convention ET la distinction entre « ce projet n'a pas de decisions » et
+   * « le telephone ne montre pas les decisions ».
+   *
+   * `manque: null` veut dire « son absence n'est pas un manque » : aucune
+   * demande en attente est une bonne nouvelle, pas un trou a signaler. La
+   * section reste dans la source - c'est elle qui commande son affichage
+   * quand elle n'est PAS vide.
+   */
+  const SECTIONS = [
+    {
+      cle: "attente",
+      titre: "En attente de vous",
+      classe: "attente",
+      badge: true,
+      items: blocages,
+      manque: null,
+      ligne: (b) => ligneAttente(b, nomAgent),
+    },
+    {
+      cle: "prevu",
+      titre: "Prévu",
+      classe: "prevu",
+      items: prevu,
+      max: 6,
+      // Deduit du bus, jamais saisi : son absence ne renvoie vers aucun geste.
+      manque: "rien de prévu",
+      ou: null,
+      ligne: (p) => {
+        // Date affichee UNIQUEMENT si l'ordre porte une vraie echeance.
+        const o = ordres.find((x) => x.order_id === p.order_id);
+        const date = o?.deadline
+          ? new Date(o.deadline).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
+          : "";
+        return `<div class="prevu__ligne">
               <span class="prevu__date">${esc(date)}</span>
               <span class="point point--sm" data-agent="${esc(p.agent ?? '')}"></span>
               <span class="prevu__titre">${esc(p.title)}</span>
             </div>`;
-          }).join("")}
-        </div>
-      </section>` : ""}
-
-      ${assets.length ? `
-      <section>
-        <div class="section__titre">Assets produits</div>
-        <div class="assets">
-          ${assets.map((a, i) => `
+      },
+    },
+    {
+      cle: "backlog",
+      titre: "Backlog",
+      classe: "backlog",
+      items: chantiers,
+      max: 6,
+      manque: "aucun chantier au backlog",
+      ou: "se saisit sur le bureau",
+      // UN CHANTIER N'EST PAS UN ORDRE : ni agent, ni echeance
+      // (aggregate.mjs:405-410). Reutiliser la ligne de « Prévu », qui porte
+      // une pastille d'agent et une date, lui inventerait un destinataire.
+      // Il porte sa date de SAISIE, qui est le seul temps qu'il ait.
+      ligne: (c) => `<div class="backlog__ligne">
+              <span class="backlog__titre">${esc(c.title)}</span>
+              <span class="backlog__depuis">${esc(c.at ? depuis(c.at) : "sans date")}</span>
+            </div>`,
+    },
+    {
+      cle: "assets",
+      titre: "Assets produits",
+      classe: "assets",
+      items: assets,
+      visibles: () => assetsVisibles,
+      manque: "aucun asset attaché",
+      ou: "s'attache sur le bureau",
+      ligne: (a, i) => `
             <div class="asset">
               <div class="asset__vue">${vignettes[i]}</div>
               <div class="asset__pied">
@@ -456,25 +560,96 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
                   ${esc(nomAgent(a.agent))} · ${esc(depuis(a.attached_at))}
                 </span>
               </div>
-            </div>`).join("")}
-        </div>
-      </section>` : ""}
-
-      ${commits.length || decisions.length ? `
-      <section>
-        <div class="section__titre section__titre--discret">Activité récente</div>
-        <div class="activite">
-          ${decisions.slice(0, 2).map((x) => `
-            <div class="activite__ligne">
+            </div>`,
+    },
+    {
+      cle: "decisions",
+      titre: "Décisions de projet",
+      classe: "decisions",
+      items: decisionsProjet,
+      max: 4,
+      manque: "aucune décision consignée",
+      ou: "se consigne sur le bureau",
+      // Ordre inverse : la derniere consignee en premier, comme le bureau.
+      visibles: (items) => [...items].reverse().slice(0, 4),
+      ligne: (x) => `<div class="decisions__ligne">
+              <span class="decisions__quand">${esc(depuis(x.at))}</span>
+              <span class="decisions__corps">
+                <span class="decisions__titre">${esc(x.title)}</span>
+                ${x.rationale ? `<span class="decisions__motif">${esc(x.rationale)}</span>` : ""}
+              </span>
+              ${
+                x.provenance === "importee"
+                  ? `<span class="decisions__avant">avant Berlioz</span>`
+                  : `<span class="decisions__par">${esc(x.by === "ui" ? "vous" : x.by)}</span>`
+              }
+            </div>`,
+    },
+    {
+      cle: "activite",
+      titre: "Activité récente",
+      classe: "activite",
+      discret: true,
+      items: activite,
+      manque: "aucune activité lisible",
+      ou: null,
+      visibles: (items) => [
+        ...items.filter((e) => e.genre === "approbation").slice(0, 2),
+        ...items.filter((e) => e.genre === "commit").slice(0, 4),
+      ],
+      ligne: ({ genre, x }) =>
+        genre === "approbation"
+          ? `<div class="activite__ligne">
               <span class="activite__heure">${esc(heure(x.decided_at))}</span>
               <span class="point point--sm"></span>
-              <span class="activite__texte">${esc(x.by === "ui" ? "Vous" : x.by)} · ${x.decision === "approved" ? "autorisé" : "refusé"} — ${esc(x.title)}</span>
-            </div>`).join("")}
-          ${commits.slice(0, 4).map((c) => `
-            <div class="activite__ligne">
-              <span class="activite__heure">${esc(heure(c.at))}</span>
+              <span class="activite__texte">${esc(x.by === "ui" ? "Vous" : x.by)} · ${
+                x.decision === "approved" ? "autorisé" : "refusé"
+              } — ${esc(x.title)}</span>
+            </div>`
+          : `<div class="activite__ligne">
+              <span class="activite__heure">${esc(heure(x.at))}</span>
               <span class="point point--sm"></span>
-              <span class="activite__texte">${esc(c.author)} · ${esc(c.sha)} — ${esc(c.subject)}</span>
+              <span class="activite__texte">${esc(x.author)} · ${esc(x.sha)} — ${esc(x.subject)}</span>
+            </div>`,
+    },
+  ];
+
+  const presentes = SECTIONS.filter((s) => s.items.length > 0);
+  const manques = SECTIONS.filter((s) => s.items.length === 0 && s.manque);
+
+  racine.innerHTML = `
+    <style>${paletteAgents}</style>
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
+        <span class="entete__source">Berlioz · sur cette machine</span>
+      </div>
+      <span class="pastille-lecture">Lecture seule</span>
+    </header>
+
+    <div class="pouls">
+      <span class="pouls__item"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
+      <span class="pouls__item"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
+      <span class="pouls__item" data-pouls="clos"><span class="pouls__valeur">${clos}</span>clos</span>
+      ${depot?.branch
+        ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
+            depot.clean === false ? `<span class="pouls__sale">${depot.dirty_files} modifié(s)</span>` : ""
+          }</span>`
+        : ""}
+    </div>
+
+    <main>
+      ${presentes.map(rendreSection).join("")}
+
+      ${manques.length ? `
+      <section data-section="manques">
+        <div class="section__titre section__titre--discret">Pas encore sur ce projet</div>
+        <div class="manques">
+          ${manques.map((s) => `
+            <div class="manques__ligne" data-manque="${esc(s.cle)}">
+              <span class="manques__quoi">${esc(s.manque)}</span>
+              ${s.ou ? `<span class="manques__ou">${esc(s.ou)}</span>` : ""}
             </div>`).join("")}
         </div>
       </section>` : ""}
