@@ -187,12 +187,19 @@ function publishInternal(envelope) {
 
 /**
  * Identite du POSTE sur le bus. Le poste n'est pas un agent : c'est l'humain
- * devant l'application. Il n'est pas enregistre comme participant, et c'est
- * voulu - le bus n'a pas a lui creer une boite aux lettres pour un acteur qui
- * ne recoit rien. Sa trace est l'enveloppe elle-meme, dans l'inbox du
- * destinataire.
+ * devant l'application.
+ *
+ * IL EST ENREGISTRE comme participant `service`, et cette phrase corrige la
+ * precedente. Ce commentaire affirmait le 01/08 qu'il n'avait pas besoin de
+ * l'etre, "le bus n'a pas a lui creer une boite aux lettres pour un acteur qui
+ * ne recoit rien". L'affirmation etait fausse : il RECOIT les retours des
+ * ordres qu'il dispatche. Sans boite, `bus.publish` refusait tout ack adresse
+ * au poste avec "destinataire inconnu", et un ordre dispatche depuis
+ * l'application ne pouvait jamais quitter l'etat `dispatched`.
+ *
+ * Mesure : premier order-ack reel du projet, 01/08 a 09h57, refuse.
  */
-const POSTE_SLUG = "poste";
+export const POSTE_SLUG = "poste";
 
 /**
  * Champs qu'un appelant ne peut pas fournir, et pourquoi chacun.
@@ -598,6 +605,25 @@ function ensureWorkspace() {
       bus.register(slug, { kind: "agent", dir: path.join(agentsDir, slug) });
     }
   }
+  // LE POSTE EST UN PARTICIPANT, et il ne l'etait pas (defaut du 01/08).
+  //
+  // `order.dispatch` pose des ordres dont l'emetteur est le poste. J'avais
+  // ecrit qu'il n'avait pas besoin d'etre enregistre, "sa trace est l'enveloppe
+  // elle-meme dans l'inbox du destinataire". C'etait vrai de l'ALLER et faux du
+  // RETOUR : `bus.publish` refuse un destinataire inconnu, donc personne ne
+  // pouvait repondre au poste. Aucun order-ack, aucun order-blocked, aucun
+  // order-done sur un ordre venu de lui.
+  //
+  // TROUVE PAR LE PREMIER RETOUR REEL, et par rien d'autre : les 17 assertions
+  // du vecteur de la porte verifiaient le DEPART, jamais la boucle. Un aller
+  // sans retour se teste tres bien et ne sert a rien.
+  //
+  // Kind "service", comme le hub : le poste n'est pas un agent, c'est l'humain
+  // devant l'application. Il recoit maintenant dans `services/poste/bus/`.
+  bus.register(POSTE_SLUG, {
+    kind: "service",
+    dir: path.join(WORKSPACE, "services", "poste"),
+  });
   // le hub est un participant de kind "service" (jamais un agent)
   bus.register(HUB_SLUG, {
     kind: "service",
