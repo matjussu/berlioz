@@ -31,6 +31,7 @@ import {
   appareilPeutAgir,
 } from "./src/mobile/pairing.mjs";
 import { creerServeurMobile } from "./src/mobile/server.mjs";
+import { sabotaged } from "./src/sabotage.mjs";
 import {
   EXPOSE,
   classer,
@@ -225,6 +226,45 @@ const srv = creerServeurMobile({
     decision,
     origine,
   }),
+
+  // ---------------------------------------------------------------------
+  // LES TROIS DEPENDANCES QUI MANQUAIENT (01/08).
+  //
+  // Elles n'etaient pas injectees, donc `exige()` rendait 501 "geste non
+  // branche" et les assertions C3-action tombaient. Le produit, lui, les
+  // cable bien : mesure hors harnais le 01/08 sur un vrai superviseur, les
+  // trois routes repondent (403 motive, 501 du handler, 400 parametre). Le
+  // defaut etait dans l'instrument.
+  //
+  // UN INSTRUMENT AVEUGLE NE DIT PAS "JE NE VOIS PAS", il dit "ca ne repond
+  // pas" - et c'est ce qui a failli faire ouvrir une chasse a un defaut
+  // inexistant sur la seule surface dont Matteo dispose pendant 18 jours.
+  //
+  // LEVIER PAR DEPENDANCE, pas un seul global : trois proprietes, trois
+  // leviers. Retirer une injection au hasard prouverait que le harnais reagit
+  // a quelque chose ; trois leviers prouvent qu'il voit CHACUNE des trois.
+  ...(sabotaged("harnais-sans-reclamer")
+    ? {}
+    : { reclamerAgir: ({ code }) => ({ ok: false, raison: `code refuse: ${code}` }) }),
+  ...(sabotaged("harnais-sans-relance")
+    ? {}
+    : { relancerCanal: (canal, { origine }) => ({ ok: true, canal, origine }) }),
+  ...(sabotaged("harnais-sans-sentinelle")
+    ? {}
+    : { lienSentinelle: () => "http://127.0.0.1:9/sentinelle?s=decor" }),
+
+  // TROIS DE PLUS, trouvees par l'assertion C3-cablage a sa premiere execution
+  // et pas par une relecture : le planning, le vocabulaire du confort et
+  // l'etat des canaux etaient eux aussi non branches dans ce harnais. Elles ne
+  // figuraient dans aucun rapport parce qu'aucune assertion ne les cherchait -
+  // leurs routes sont a jeton de LECTURE, et la boucle de lecture se satisfait
+  // d'un 501 (elle exclut 401 et 403, pas 501).
+  //
+  // C'est la demonstration de ce que la garantie de cablage apporte : elle a
+  // trouve en un run ce que deux instructions successives n'avaient pas vu.
+  listerOrdres: () => [],
+  listerConfort: async () => ({ modeles: { mesure: true, liste: [] }, efforts: [], champs: [] }),
+  listerCanaux: () => [],
 });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${srv.address().port}`;
@@ -286,7 +326,18 @@ async function sonder(jeton) {
   }
   const lectures = EXPOSE.filter((e) => e.jeton === "lecture");
   for (const e of lectures) {
-    const obs = lect.find((x) => x.chemin === e.chemin && x.m === "GET");
+    // LA METHODE VIENT DE LA ROUTE, pas d'une supposition (corrige le 01/08).
+    // Cette ligne cherchait un GET pour toute route a jeton de lecture.
+    // `/api/agir/reclamer` est declaree POST seulement - c'est la SEULE entree
+    // dont le jeton est plus faible que son niveau, expose.mjs:224. Le GET
+    // rendait 405, il etait filtre par `sonder`, et `obs` valait undefined :
+    // le test cherchait la route par une methode qu'elle n'a pas, et rougissait
+    // sur du code correct.
+    //
+    // On corrige la CORRESPONDANCE, pas la sonde : elargir `sonder` a toutes
+    // les methodes aurait fait disparaitre le rouge sans rendre le test plus
+    // juste, et aurait masque la prochaine route mal appariee.
+    const obs = lect.find((x) => x.chemin === e.chemin && x.m === e.methodes[0]);
     // AUTORISE, pas "servi avec succes". Premier jet de cette assertion :
     // `status < 400`. Elle rougissait sur /api/projet et /api/asset, qui
     // repondent 400 "slug requis" - le handler s'est bien execute et a exige
@@ -316,8 +367,68 @@ async function sonder(jeton) {
 
   // les quatre gestes repondent vraiment
   for (const e of actions) {
-    const obs = act.find((x) => x.chemin === e.chemin && x.m === "POST");
-    check(obs && obs.status < 500, `C3-action: "${e.chemin}" repond au jeton d'action`);
+    // MEME CORRECTION QU'AU-DESSUS, et le meme defaut : cette ligne cherchait
+    // un POST pour toute route a jeton d'action. `/api/sentinelle/lien` est
+    // declaree GET et HEAD (expose.mjs:200), donc `obs` valait undefined et
+    // l'assertion tombait sur du code correct - le POST rendait 405, filtre
+    // par `sonder`.
+    //
+    // Deux occurrences du meme motif dans le meme fichier : une methode
+    // SUPPOSEE au lieu d'etre LUE sur la route. Elles n'ont pas ete trouvees
+    // ensemble parce que chacune ne mord que sur l'unique route qui deroge -
+    // c'est ce qui les avait laissees vivre.
+    const obs = act.find((x) => x.chemin === e.chemin && x.m === e.methodes[0]);
+    check(obs && obs.status < 500, `C3-action: "${e.methodes[0]} ${e.chemin}" repond au jeton d'action`);
+  }
+
+  // -------------------------------------------------------------------------
+  // C3-CABLAGE - LA GARANTIE QUI REND LES AUTRES DURABLES
+  //
+  // Le defaut du 01/08 n'etait pas les trois handlers non injectes : c'etait
+  // le MECANISME qui fait qu'on les oublie. Ce serveur de test recoit une
+  // liste de dependances ecrite a la main, donc toute route ajoutee demain
+  // arrive non branchee EN SILENCE - exactement comme les trois d'aujourd'hui,
+  // et comme les deux icones avant elles.
+  //
+  // On n'asserte pas la liste des dependances : leurs noms ne sont pas
+  // derivables du manifeste, et une seconde liste ecrite a la main serait la
+  // meme dette deplacee d'un cran. On asserte l'EFFET, en utilisant le signal
+  // que le produit emet deja : `exige()` rend un 501 dont le corps dit
+  // `geste "..." non branche sur ce serveur`. Aucune route declaree ne doit
+  // rendre cette phrase dans ce harnais.
+  //
+  // Ce que ca attrape et que rien d'autre n'attrapait : une route ajoutee au
+  // manifeste sans dependance dans ce fichier. Elle rougit ici, tout de suite,
+  // au lieu d'attendre qu'un humain se demande pourquoi une assertion tombe.
+  // Preuve a sa premiere execution : elle a trouve /api/planning, /api/confort
+  // et /api/canaux, que deux instructions successives avaient manquees.
+  //
+  // SA PORTEE EXACTE, parce qu'elle a une bordure et qu'il vaut mieux l'ecrire
+  // que la decouvrir : elle ne voit que les routes dont l'absence de
+  // dependance passe par `exige()`. `/api/sentinelle/lien` garde la sienne
+  // lui-meme et rend un 501 DIFFERENT ("sentinelle non installee"), parce que
+  // pour cette route l'absence est un etat de production legitime et non une
+  // erreur de cablage. Les deux 501 ne veulent pas dire la meme chose et ne
+  // doivent pas etre confondus. Cette route est donc couverte par C3-action,
+  // pas ici - verifie : le levier harnais-sans-sentinelle fait rougir C3-action
+  // et laisse celle-ci verte.
+  {
+    const nonBranchees = [];
+    for (const e of EXPOSE) {
+      const m = e.methodes[0];
+      const r = await fetch(base + e.chemin, {
+        method: m,
+        headers: { "x-roster-appareil": acteur },
+        ...(["POST", "PUT", "PATCH"].includes(m) ? { body: "{}" } : {}),
+      });
+      if (r.status !== 501) continue;
+      const corps = await r.text();
+      if (corps.includes("non branche sur ce serveur")) nonBranchees.push(`${m} ${e.chemin}`);
+    }
+    check(
+      nonBranchees.length === 0,
+      `C3-cablage: toute route declaree a sa dependance injectee dans ce harnais (${nonBranchees.join(", ") || "aucune manquante"})`
+    );
   }
 
   // traversee de repertoire : aucune prise

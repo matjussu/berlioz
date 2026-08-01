@@ -31,6 +31,22 @@ export const SABOTAGES = {
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
+  // ---- Lot HARNAIS MOBILE QUI VOIT (01/08). Trois leviers, un par dependance.
+  //
+  // Ils portent sur l'INSTRUMENT et non sur le produit, et c'est le point : un
+  // harnais aveugle ne dit pas "je ne vois pas", il dit "ca ne repond pas". Le
+  // 01/08, trois routes mobiles ont ete declarees muettes alors qu'elles
+  // repondaient en production - seule la mesure hors harnais l'a montre.
+  //
+  // Un levier PAR dependance, pas un seul global : trois proprietes, trois
+  // leviers. Un retrait au hasard prouverait que le harnais reagit a quelque
+  // chose, pas qu'il voit chacune des trois.
+  "harnais-sans-reclamer":
+    "le harnais mobile n'injecte plus reclamerAgir : la route redevient invisible pour lui",
+  "harnais-sans-relance":
+    "le harnais mobile n'injecte plus relancerCanal : la route redevient invisible pour lui",
+  "harnais-sans-sentinelle":
+    "le harnais mobile n'injecte plus lienSentinelle : la route redevient invisible pour lui",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
