@@ -15,6 +15,7 @@ import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
+import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
@@ -131,7 +132,7 @@ function notifyProjectChange(envelope) {
   write({
     event: "project.changed",
     params: {
-      project: declared ?? "__non-classe__",
+      project: declared ?? UNCLASSIFIED,
       order_id: envelope.payload?.order_id ?? null,
       type: envelope.type,
       at: envelope.ts,

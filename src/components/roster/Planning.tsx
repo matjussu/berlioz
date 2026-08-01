@@ -27,6 +27,7 @@ import type { AgentStatus, OrderView } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
+import { estNonClasse } from "@/lib/non-classe.mjs";
 
 /** Au-dela, la cellule ne grandit plus : elle defile et annonce le reste. */
 const CARTES_VISIBLES = 4;
@@ -70,7 +71,7 @@ function Carte({ o, onOuvrir }: { o: OrderView; onOuvrir: () => void }) {
         {/* Un ordre sans projet n'est pas cache : on le DIT. Sans cette
             mention il se fondrait dans les autres et personne ne saurait
             pourquoi il n'apparait dans aucun tableau de bord. */}
-        {o.project === "non-classe" && <span className="rk-libelle-fin flex-none">non rattaché</span>}
+        {estNonClasse(o.project) && <span className="rk-libelle-fin flex-none">non rattaché</span>}
       </div>
       <span className="line-clamp-2 text-[12.5px] leading-[1.45] font-semibold text-rk-bright">
         {o.title}

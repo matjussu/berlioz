@@ -641,13 +641,29 @@ function ecranListeProjets(projets, attente = null) {
  * le bureau pour savoir de quoi il s'agit : elle deplace le probleme au lieu
  * de le porter.
  */
-const RANG_STATUT = { blocked: 0, dispatched: 1, acked: 2, done: 3 };
+const RANG_STATUT = { blocked: 0, dispatched: 1, acked: 2, done: 3, clos: 4 };
 const LIBELLE_STATUT = {
   blocked: "bloqué",
   dispatched: "envoyé",
   acked: "en cours",
   done: "livré",
+  clos: "clos",
 };
+
+/**
+ * L'ETAT AFFICHE D'UN ORDRE. `clos` l'emporte sur `status`.
+ *
+ * MEME REGLE QUE LE BUREAU, transportee telle quelle (`colonneDe` dans
+ * Planning.tsx : la cloture est testee AVANT le statut). Ce n'est pas une
+ * composition propre au telephone - deux surfaces du meme planning qui
+ * rangeraient le meme ordre a deux endroits differents se contrediraient sur le
+ * seul geste humain qu'il porte.
+ *
+ * LIVRE N'EST PAS CLOS : le bus dit qu'un agent a livre, il ne peut pas dire
+ * que l'humain a regarde et considere l'affaire finie. Le second est un geste,
+ * et jusqu'au 01/08 il disparaissait de cette surface.
+ */
+const etatOrdre = (o) => (o.clos ? "clos" : o.status);
 
 /**
  * LES CANAUX - et ce qui s'affiche ici est le coeur du lot.
@@ -745,7 +761,7 @@ function ecranCanaux(canaux) {
 function ecranPlanning(ordres) {
   const tries = [...ordres].sort(
     (a, b) =>
-      (RANG_STATUT[a.status] ?? 9) - (RANG_STATUT[b.status] ?? 9) ||
+      (RANG_STATUT[etatOrdre(a)] ?? 9) - (RANG_STATUT[etatOrdre(b)] ?? 9) ||
       String(b.dispatched_at ?? "").localeCompare(String(a.dispatched_at ?? ""))
   );
   const bloques = tries.filter((o) => o.status === "blocked").length;
@@ -771,9 +787,9 @@ function ecranPlanning(ordres) {
           ${tries
             .map(
               (o) => `
-            <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(o.status)}">
-              <span class="ligne-ordre__etat" data-statut="${esc(o.status)}">${esc(
-                LIBELLE_STATUT[o.status] ?? o.status ?? "?"
+            <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(etatOrdre(o))}">
+              <span class="ligne-ordre__etat" data-statut="${esc(etatOrdre(o))}">${esc(
+                LIBELLE_STATUT[etatOrdre(o)] ?? etatOrdre(o) ?? "?"
               )}</span>
               <span class="ligne-ordre__titre">${esc(o.title ?? o.order_id)}</span>
               <span class="ligne-ordre__meta">${esc(o.agent ?? "—")}${

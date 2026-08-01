@@ -77,6 +77,22 @@ const ORDRES = [
     dispatched_at: new Date(Date.now() - 7200_000).toISOString(),
     blocked: null,
   },
+  // LIVRE PUIS CLOS PAR L'HUMAIN (ajoute le 01/08). Le decor n'avait aucun
+  // ordre clos, donc l'ecran n'avait jamais eu a rendre ce cas : il affichait
+  // « livré » pour un ordre que le bureau range en CLOS. Livre est une MESURE
+  // du bus, clos est le seul GESTE humain du planning - les confondre efface
+  // le travail de celui qui regarde.
+  {
+    order_id: "OR-120",
+    title: "Refonte du selecteur",
+    to: "forge",
+    project: "atelier",
+    status: "done",
+    priority: "normal",
+    dispatched_at: new Date(Date.now() - 10800_000).toISOString(),
+    blocked: null,
+    clos: { at: new Date(Date.now() - 600_000).toISOString() },
+  },
 ];
 
 function monter({ avecPlanning = true, avecLien = true } = {}) {
@@ -313,6 +329,16 @@ try {
     "P1: un ordre bloque porte sa RAISON (une alerte sans motif deplace le probleme)"
   );
   check(planning.texte.includes("Reprendre le pipeline"), "P1: les ordres sont nommes");
+
+  // P1-CLOS : un ordre clos ne se lit pas « livré ». Le bureau le range en
+  // colonne CLOS ; la carte du telephone doit dire la meme chose, sinon les
+  // deux surfaces du meme planning se contredisent sur le seul geste humain
+  // qu'il porte - et pendant 18 jours le telephone est la seule surface.
+  const clos = await s.page.evaluate(() => {
+    const l = document.querySelector('.ligne-ordre[data-ordre="OR-120"]');
+    return l ? { statut: l.dataset.statut, etat: l.querySelector(".ligne-ordre__etat")?.textContent?.trim() } : null;
+  });
+  check(clos?.etat === "clos", `P1-CLOS: un ordre clos se lit "clos" et non "livré" (lu: ${clos?.etat ?? "carte absente"})`);
   await s.page.screenshot({ path: "verify/captures/mobile-b-planning.png" });
 
   // Les seules erreurs console tolerees sont celles que G3 a PROVOQUEES, et
