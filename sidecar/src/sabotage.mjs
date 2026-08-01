@@ -31,6 +31,29 @@ export const SABOTAGES = {
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
+
+  // ---- Lot PORTE DE L'ORDRE (01/08). Trois leviers, un par propriete.
+  //
+  // Ils ont ete ECRITS AVANT le correctif et exerces sur le code qui portait
+  // encore le defaut : un levier ecrit apres coup connait la forme de la
+  // solution, donc il la decrit au lieu de la contraindre.
+  //
+  // Etat mesure avant correctif, espace neuf, commit 5a9db39 : bus.publish
+  // acceptait un `order` avec le from "jarvis" et l'order_id
+  // "force-par-bus-publish", tous deux choisis par l'appelant, et l'ordre
+  // apparaissait dans order.list. Les sabotages restaurent cet etat, chacun
+  // par la face qu'il protege.
+  "order-publish-libre":
+    "bus.publish cesse de refuser le type order : la pose brute redevient possible, sans emetteur verifie ni identifiant genere",
+  "dispatch-from-libre":
+    "order.dispatch lit le from annonce par l'appelant au lieu de l'imposer - jumeau de c1-no-force, cote RPC",
+  // Ajoute le 01/08 apres l'audit de Jarvis : les deux leviers ci-dessus ne
+  // touchent pas le chemin de order.dispatch pour l'identifiant, donc la
+  // propriete la PLUS GRAVE des trois - un order_id choisi ecrase l'ordre qui
+  // le portait - etait assertee sans avoir jamais montre qu'elle savait
+  // manquer. Presente n'est pas prouvee.
+  "dispatch-order-id-libre":
+    "order.dispatch accepte l'order_id fourni au lieu de le refuser : l'appelant peut ecraser un ordre existant",
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
