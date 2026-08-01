@@ -104,6 +104,27 @@ body {
   letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .entete__source { font-size: 11px; color: var(--attenue); letter-spacing: 0.02em; }
+/* LE TITRE ENTIER, SUR LA FICHE UNIQUEMENT (demande de Matteo, 01/08 : « c'est
+   vraiment important de garder l'information lorsqu'on travaille »).
+
+   Sur les autres ecrans, `--entier` ne s'applique pas : leur titre est un NOM
+   D'ECRAN court et fixe (Planning, Canaux, Projets), la troncature n'y coupe
+   jamais rien. Ici le titre est la donnee principale de l'ecran, et un ordre
+   nomme par une phrase se faisait couper en plein milieu.
+
+   SUR PLUSIEURS LIGNES, PAS EN PLUS PETIT : reduire la taille garderait le
+   texte lisible mais lui ferait perdre son rang - il cesserait d'etre le
+   premier element de l'ecran. C'est l'arbitrage de Matteo, pas une preference.
+   `text-wrap: pretty` evite le mot seul en derniere ligne. */
+.entete__projet--entier {
+  overflow: visible; white-space: normal; text-overflow: clip;
+  line-height: 1.25; text-wrap: pretty;
+}
+/* L'en-tete de la fiche s'aligne EN HAUT : avec un titre de deux ou trois
+   lignes, un alignement centre ferait flotter le bouton de retour au milieu
+   d'un pave de texte. */
+.entete--fiche { align-items: flex-start; }
+.entete--fiche .entete__retour, .entete--fiche .ligne-ordre__etat { margin-top: 2px; }
 .pastille-lecture {
   flex: none; font-size: 10.5px; color: var(--attenue);
   border: 1px solid var(--filet); border-radius: 0; padding: 5px 9px;

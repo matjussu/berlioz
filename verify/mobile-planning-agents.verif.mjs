@@ -214,6 +214,8 @@ async function lirePlanning(s, BASE) {
     boutonsDansUneCarte: document.querySelectorAll(".ligne-ordre [data-approbation]").length,
     boutonsTotal: document.querySelectorAll("[data-approbation]").length,
     etatAttente: document.querySelector(".resume-planning")?.dataset.attente ?? null,
+    resume: document.querySelector(".resume-planning")?.textContent?.trim() ?? "",
+    repartition: document.querySelector(".resume-planning")?.dataset.repartition ?? null,
     ordresDom: [...document.querySelectorAll(".ligne-ordre")].map((l) => l.dataset.statut),
     texte: document.body.innerText,
   }));
@@ -371,6 +373,105 @@ check(
     );
   } finally {
     await s.close?.();
+    await new Promise((r) => srv.close(r));
+  }
+}
+
+// ================= H - LE RESUME BOUGE AVEC L'ETAT ========================
+//
+// Demande de Matteo apres usage reel (01/08) : le resume annoncait « N ordres »
+// et ne changeait pas apres une cloture. Exact, et inerte - l'ecran ne rendait
+// aucun retour sur le seul geste qu'il puisse faire ici.
+//
+// Le decor porte trois etats distincts (bloque, en cours, livre), donc la
+// repartition doit en montrer trois. Un resume qui n'annoncerait que le total
+// passerait H1 mais pas H2.
+check(
+  /3 ordres/.test(p.resume),
+  `H1: le resume porte toujours le total (${p.resume})`
+);
+check(
+  p.repartition === "acked:1,blocked:1,done:1",
+  `H2: et la REPARTITION par etat, qui est ce qui bouge (${p.repartition})`
+);
+check(
+  /1 bloqué/.test(p.resume) && /1 en cours/.test(p.resume) && /1 livré/.test(p.resume),
+  `H3: les trois etats du decor sont NOMMES, pas seulement comptes (${p.resume})`
+);
+// TEMOIN : un etat absent ne s'affiche pas. Un « 0 clos » permanent serait du
+// bruit, et surtout il rendrait le compteur insensible - il afficherait la
+// meme chose quel que soit l'etat reel.
+check(
+  !/clos/.test(p.resume),
+  `H4: TEMOIN - un etat ABSENT du decor n'apparait pas dans le resume (${p.resume})`
+);
+
+// ================= J - LE RESUME A CINQ ETATS, SUR 390 PX =================
+//
+// LA BORNE QUI MANQUAIT A MA FORME, et c'est moi qui l'ai signalee : le resume
+// porte autant de segments qu'il y a d'etats presents. A trois etats il tient
+// sur une ligne - mesure. A CINQ, personne ne l'avait regarde, et « je ne l'ai
+// pas mesure » n'est pas « ca marche ».
+//
+// Arbitrage de Jarvis pose d'avance en cas de degradation : on garde le TOTAL
+// et on tronque les etats, jamais l'inverse. « 7 ordres » seul reste vrai ; une
+// liste d'etats amputee est fausse.
+{
+  const CINQ = [
+    { ...ORDRES[0], order_id: "OR-501", agent: "forge", status: "blocked" },
+    { ...ORDRES[0], order_id: "OR-502", agent: "forge", status: "dispatched", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-503", agent: "vigie", status: "acked", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-504", agent: "vigie", status: "done", raison_blocage: null },
+    { ...ORDRES[0], order_id: "OR-505", agent: "eclaireur", status: "done", raison_blocage: null },
+  ];
+  const port = await freePort(4751);
+  const srv = creerServeurMobile({
+    workspaceDir: WS,
+    listerProjets: () => listProjects(WS),
+    digest: (slug) => buildDigest(WS, slug, { withGit: false }),
+    etatAgents: () => AGENTS,
+    // Le cinquieme etat est CLOS, qui n'est pas un statut de bus mais une
+    // couche humaine : on le pose comme le moteur le pose.
+    listerOrdres: () =>
+      CINQ.map((o, i) => ({
+        ...versMoteur(o),
+        clos: i === 4 ? { at: new Date().toISOString(), note: null } : null,
+      })),
+    listerApprobations: () => [],
+    sentinelleUrl: null,
+  });
+  await new Promise((r) => srv.listen(port, "127.0.0.1", r));
+  const jeton = appairerTelephone("telephone cinq etats");
+  const s5 = await launchPage({ device: "mobile", initStorage: { roster_jeton: jeton } });
+  try {
+    await lirePlanning(s5, `http://127.0.0.1:${port}`);
+    const m = await s5.page.evaluate(() => {
+      const e = document.querySelector(".resume-planning");
+      const c = getComputedStyle(e);
+      return {
+        texte: e.textContent.trim(),
+        repartition: e.dataset.repartition,
+        deborde: e.scrollWidth > e.clientWidth + 1,
+        hauteur: Math.round(e.getBoundingClientRect().height),
+        ligne: Math.round(parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2),
+        largeurPage: document.documentElement.scrollWidth,
+        fenetre: window.innerWidth,
+      };
+    });
+    check(
+      m.repartition === "acked:1,blocked:1,clos:1,dispatched:1,done:1",
+      `J1: les CINQ etats coexistent bien dans le decor (${m.repartition})`
+    );
+    check(!m.deborde, `J2: le resume ne DEBORDE pas de son cadre (${m.texte})`);
+    check(
+      m.largeurPage <= m.fenetre,
+      `J3: et la PAGE ne defile pas horizontalement (${m.largeurPage}px pour ${m.fenetre}px)`
+    );
+    console.log(
+      `     mesure : « ${m.texte} » sur ${m.hauteur}px (${Math.round(m.hauteur / m.ligne)} ligne(s) de ${m.ligne}px)`
+    );
+  } finally {
+    await s5.close?.();
     await new Promise((r) => srv.close(r));
   }
 }
