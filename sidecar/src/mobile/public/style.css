@@ -315,11 +315,14 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
 .liste-ordres { border: 1px solid var(--filet); background: var(--papier); }
 .ligne-ordre {
   display: grid;
-  grid-template-columns: auto 1fr;
+  /* La colonne du CHEVRON est ajoutee au lot C : la carte devient une porte,
+     et le chevron est le marqueur de porte de cette page (items de projet,
+     blocages non repondables). Le reste de la grille est inchange. */
+  grid-template-columns: auto 1fr auto;
   grid-template-areas:
-    "etat titre"
-    "etat meta"
-    "raison raison";
+    "etat titre chevron"
+    "etat meta chevron"
+    "raison raison raison";
   gap: 2px 10px;
   padding: 13px 14px;
   border-bottom: 1px solid var(--filet);
@@ -350,6 +353,31 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
   grid-area: raison; margin-top: 8px;
   font-size: 12px; line-height: 1.5; color: var(--encre);
   border-left: 2px solid var(--vermillon); padding-left: 10px;
+}
+.ligne-ordre .chevron { grid-area: chevron; align-self: center; }
+
+/* ---------- fiche d'un ordre (lot C) ----------
+   Structure d'un ECRAN NEUF, pas un rehabillage : aucune couleur, aucune
+   variable et aucun composant nouveaux - les six regles ci-dessous ne font que
+   poser une grille libelle/valeur que rien d'existant ne portait. */
+.fiche__etape {
+  display: grid; grid-template-columns: 92px 1fr; gap: 3px 12px;
+  padding: 11px 14px; border-bottom: 1px solid var(--filet);
+}
+.fiche__etape:last-child { border-bottom: 0; }
+.fiche__quand {
+  font-size: 11px; color: var(--attenue);
+  text-transform: uppercase; letter-spacing: 0.06em;
+}
+.fiche__valeur { font-size: 13px; color: var(--encre); line-height: 1.45; }
+.fiche__motif {
+  grid-column: 2; font-size: 12px; line-height: 1.5;
+  color: var(--attenue); text-wrap: pretty;
+}
+.fiche__alerte {
+  border: 1px solid var(--filet); border-left: 2px solid var(--vermillon);
+  padding: 12px 14px; font-size: 12.5px; line-height: 1.5;
+  color: var(--encre); text-wrap: pretty;
 }
 
 /* ---------- etats degrades (planche 6c / 6d) ---------- */

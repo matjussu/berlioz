@@ -16,6 +16,12 @@
 // s'indexe sur les constantes importees. Un desaccord avec le producteur ou le
 // bureau devient impossible sans qu'un test rougisse.
 import { STATUS } from "./status-agent.mjs";
+// LE PROJET ABSENT, meme convention que le contrat de statut : on importe le
+// fichier PHYSIQUE que le moteur et le bureau lisent aussi. Recopier ici la
+// valeur reservee rouvrirait la derive mesuree le 01/08 - deux litteraux, deux
+// fichiers, un badge qui ne s'affiche jamais et un identifiant interne rendu a
+// l'ecran. Voir src/lib/non-classe.mjs.
+import { libelleProjet } from "./non-classe.mjs";
 
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
@@ -67,6 +73,13 @@ let vueAgents = false;
 let vuePlanning = false;
 // Ecran canaux ouvert ? Meme nature.
 let vueCanaux = false;
+// ORDRE OUVERT dans le planning : le PREMIER etat a deux niveaux de ce fichier.
+// Ce n'est pas un quatrieme drapeau au meme rang que les trois ci-dessus - il
+// est SOUS `vuePlanning`, et son retour ramene au planning, pas a l'accueil.
+// Meme nature que `projetOuvert` par ailleurs : etat de session de page, jamais
+// persiste, et il NE SURVIT PAS A SON REFERENT - un ordre disparu de la liste
+// fraiche ferme la fiche au lieu de la laisser ouverte sur un souvenir.
+let ordreOuvert = null;
 // Cet appareil peut-il AGIR ? APPRIS du serveur a chaque lecture, jamais
 // decide ici et jamais range dans localStorage : un droit qu'on garderait en
 // memoire survivrait a son expiration, et l'ecran proposerait des gestes que
@@ -840,8 +853,14 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
 
   const bloques = ordres.filter((o) => o.status === "blocked").length;
 
+  // LA CARTE EST UNE PORTE (lot C). L'affordance suit la convention MESUREE de
+  // cette page : le chevron marque ce qui s'ouvre - items de projet, blocages
+  // non repondables - et rien d'autre n'en porte. `role`/`tabindex` parce
+  // qu'un div qui agit doit s'annoncer comme tel, et la touche Entree fait ce
+  // que fait l'appui.
   const carte = (o) => `
-    <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(etatOrdre(o))}">
+    <div class="ligne-ordre" data-ordre="${esc(o.order_id)}" data-statut="${esc(etatOrdre(o))}"
+         role="button" tabindex="0" aria-label="Ouvrir l'ordre ${esc(o.title ?? o.order_id)}">
       <span class="ligne-ordre__etat" data-statut="${esc(etatOrdre(o))}">${esc(
         LIBELLE_STATUT[etatOrdre(o)] ?? etatOrdre(o) ?? "?"
       )}</span>
@@ -850,6 +869,7 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
         o.dispatched_at ? ` · ${esc(depuis(o.dispatched_at))}` : ""
       }</span>
       ${o.raison_blocage ? `<span class="ligne-ordre__raison">${esc(o.raison_blocage)}</span>` : ""}
+      <span class="chevron">›</span>
     </div>`;
 
   // La demande, avec les boutons DEJA cables sur /api/approbation. On ne
@@ -941,7 +961,124 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
     vuePlanning = false;
     rafraichir();
   });
+  for (const c of racine.querySelectorAll(".ligne-ordre[data-ordre]")) {
+    const ouvrir = () => {
+      ordreOuvert = c.dataset.ordre;
+      rafraichir();
+    };
+    c.addEventListener("click", ouvrir);
+    c.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        ouvrir();
+      }
+    });
+  }
   brancherDecisions();
+}
+
+/**
+ * LA FICHE D'UN ORDRE - le detail, et rien de ce qu'on ne sait pas.
+ *
+ * ELLE SE REND DEPUIS LA LISTE FRAICHE, A CHAQUE TICK. Elle ne garde aucune
+ * copie de l'ordre : `rafraichir` la rappelle toutes les quinze secondes avec
+ * ce que la route vient de servir. C'est l'inverse exact de la fiche du
+ * bureau, qui pose son `OrderView` dans un `useState` au clic et ne le
+ * re-derive jamais (RosterWindow.tsx:80) - un etat qui survit a l'evenement
+ * qu'il decrit. « S'inspirer du modele ordinateur » importerait ce defaut
+ * fidelement, et personne ne le verrait passer.
+ *
+ * UNE ETAPE QUI N'A PAS EU LIEU EST ABSENTE, jamais grisee. Six etapes dont
+ * quatre eteintes suggereraient un parcours obligatoire qui n'existe pas -
+ * regle reprise de la fiche du bureau, ou elle est ecrite.
+ *
+ * CE QU'ELLE NE PORTE PAS, et c'est declare : aucun geste. Clore et rouvrir
+ * sont le lot D, avec leurs gardes. Et le chiffre de l'aval est transporte
+ * depuis le lot A mais pas rendu ici - il n'a de sens qu'a cote du geste de
+ * cloture, pour dire ce que ce geste ne debloque pas.
+ */
+function ecranFicheOrdre(o, couleurs = {}, noms = {}) {
+  const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  const paletteAgents = Object.entries(couleurs)
+    .map(([slug, c]) => `[data-agent="${slug}"]{--c:${c}}`)
+    .join("");
+  const etat = etatOrdre(o);
+
+  // `libelleProjet` rend la valeur RESERVEE invisible : meme si ce bloc
+  // oubliait le cas, la chaine technique ne pourrait pas atteindre l'ecran.
+  const projet = libelleProjet(o.project);
+
+  const etape = (libelle, at, motif) =>
+    !at
+      ? ""
+      : `<div class="fiche__etape">
+          <span class="fiche__quand">${esc(libelle)}</span>
+          <span class="fiche__valeur">${esc(depuis(at))}</span>
+          ${motif ? `<span class="fiche__motif">${esc(motif)}</span>` : ""}
+        </div>`;
+
+  const chronologie =
+    etape("Envoyé", o.dispatched_at) +
+    etape("Accusé", o.acked_at) +
+    etape("Bloqué", o.blocked_at, o.raison_blocage) +
+    etape("Livré", o.done_at, o.summary) +
+    etape("Clos", o.clos?.at, o.clos?.note);
+
+  racine.innerHTML = `
+    <style>${paletteAgents}</style>
+    <header class="entete">
+      <button type="button" class="entete__retour" id="retour" aria-label="Retour au planning">‹</button>
+      <div class="entete__titre">
+        <span class="entete__projet">${esc(o.title ?? o.order_id)}</span>
+        <span class="entete__source">${esc(nomAgent(o.agent))}${
+          projet ? ` · ${esc(projet)}` : " · non rattaché à un projet"
+        }</span>
+      </div>
+      <span class="ligne-ordre__etat" data-statut="${esc(etat)}">${esc(
+        LIBELLE_STATUT[etat] ?? etat ?? "?"
+      )}</span>
+    </header>
+    <main>
+      <section>
+        <div class="section__titre">Chronologie</div>
+        <div class="liste-ordres">${chronologie}</div>
+      </section>
+
+      <section>
+        <div class="section__titre">Échéance</div>
+        <p class="etat-plein__texte">${
+          o.deadline ? esc(o.deadline) : "Aucune échéance déclarée pour cet ordre."
+        }</p>
+      </section>
+
+      ${
+        o.cycle?.length
+          ? `<section>
+        <div class="section__titre">Dépendance circulaire</div>
+        <p class="fiche__alerte">Ces ordres s'attendent mutuellement, aucun ne peut avancer : ${esc(
+          o.cycle.join(" puis ")
+        )}. C'est une erreur de dispatch, à corriger à l'émission.</p>
+      </section>`
+          : ""
+      }
+
+      ${
+        o.amont_inconnu?.length
+          ? `<section>
+        <div class="section__titre">Amont inconnu du bus</div>
+        <p class="fiche__alerte">Cet ordre déclare attendre ${esc(
+          o.amont_inconnu.join(", ")
+        )}, que le bus n'a jamais vu. On ne peut pas prouver que ces ordres sont livrés : ils sont donc comptés comme bloquants, et celui-ci n'avancera pas.</p>
+      </section>`
+          : ""
+      }
+    </main>`;
+  document.getElementById("retour")?.addEventListener("click", () => {
+    // LE RETOUR VA AU PLANNING, pas a l'accueil : la fiche est SOUS le
+    // planning, et `vuePlanning` reste vrai.
+    ordreOuvert = null;
+    rafraichir();
+  });
 }
 
 /**
@@ -1516,7 +1653,23 @@ async function rafraichir() {
     if (perime()) return;
     const couleurs = {}, nomsAgents = {};
     for (const a of agents) { couleurs[a.slug] = a.color; nomsAgents[a.slug] = a.name; }
-    ecranPlanning(Array.isArray(ordres) ? ordres : [], attente, couleurs, nomsAgents);
+    const liste = Array.isArray(ordres) ? ordres : [];
+    if (ordreOuvert) {
+      // L'ORDRE OUVERT EST RETROUVE DANS LA LISTE FRAICHE, a chaque tick. Deux
+      // consequences, et ce sont les deux garanties du lot :
+      //   - la fiche affiche ce que la route vient de servir, jamais une copie
+      //     posee a l'ouverture ;
+      //   - un ordre disparu de la liste ne reste pas ouvert par souvenir. On
+      //     retombe sur le planning au lieu de rendre une fiche sur du vide.
+      // Meme regle que `projetOuvert` un cran plus bas.
+      const o = liste.find((x) => x.order_id === ordreOuvert);
+      if (o) {
+        ecranFicheOrdre(o, couleurs, nomsAgents);
+        return;
+      }
+      ordreOuvert = null;
+    }
+    ecranPlanning(liste, attente, couleurs, nomsAgents);
     return;
   }
 
