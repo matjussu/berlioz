@@ -202,6 +202,22 @@ function publishInternal(envelope) {
 export const POSTE_SLUG = "poste";
 
 /**
+ * DESTINATAIRES SUIVIS : Berlioz enregistre leurs ordres et leur cycle de vie,
+ * et ne les lance jamais.
+ *
+ * Ils ne sont pas des agents de Berlioz et n'ont pas vocation a le devenir par
+ * ce lot (variante A2, ecartee par Matteo le 01/08 pendant son absence : elle
+ * depend du chantier de traduction des droits). Ils recoivent leurs ordres par
+ * un autre canal ; ce qui est enregistre ici, c'est le SUIVI, pas l'execution.
+ *
+ * La liste est en dur et c'est deliberé pour l'instant : une liste editable
+ * depuis l'interface ferait du choix « qui est suivi » un geste utilisateur,
+ * donc une surface a concevoir et a garder. Tant qu'il n'y a qu'un
+ * destinataire, la constante dit la meme chose sans rien promettre.
+ */
+export const DESTINATAIRES_SUIVIS = ["claudette"];
+
+/**
  * Champs qu'un appelant ne peut pas fournir, et pourquoi chacun.
  *
  * `from` n'est PAS dans cette liste, et c'est deliberé. Il est IGNORE, pas
@@ -629,6 +645,54 @@ function ensureWorkspace() {
     kind: "service",
     dir: path.join(WORKSPACE, "services", "hub"),
   });
+  // LES DESTINATAIRES SUIVIS, ni lances ni lancables (arbitrage Matteo, 01/08
+  // 19h33 - variante A1).
+  //
+  // Le probleme qu'ils resolvent : les ordres reels du projet partent par
+  // `claude-peers` vers un agent qui n'est pas heberge ici. Berlioz n'en
+  // voyait donc aucun - 4 ordres sur le bus contre 32 dans le vault, mesure du
+  // 01/08 a 19h18 - et l'ecran des projets montrait une activite qui n'etait
+  // pas celle du projet. Enregistrer le destinataire suffit a ce que l'ordre
+  // ENTRE, se voie dans les digests et porte les memes statuts.
+  //
+  // POURQUOI CE N'EST PAS UNE PORTE VERS L'EXECUTION, et pourquoi aucune garde
+  // n'est ajoutee ici. La propriete « suivi, jamais lance » ne tient pas par
+  // une verification : elle tient par le DOSSIER. `startAgent` exige
+  // `WORKSPACE/agents/<slug>/` et jette `agent inconnu` sinon ; `agent.list`
+  // lit ce meme dossier ; `deliverToAgent` sort immediatement faute d'entree
+  // au registre ; et `bus.publish` ne notifie qu'un ABONNE, or on ne s'abonne
+  // qu'en demarrant. Ecrire une garde en plus donnerait l'illusion que c'est
+  // elle qui protege, et la vraie borne - le chemin - passerait pour un
+  // detail qu'un refactor peut deplacer.
+  //
+  // Le revers d'une garantie structurelle est qu'elle ne montre pas qu'elle
+  // sait manquer : c'est le levier `suivi-enregistre-comme-agent` qui s'en
+  // charge, en posant le meme destinataire sous `agents/` avec son
+  // `agent.json`. Sous ce sabotage il redevient reellement lancable.
+  //
+  // `kind: "service"` et non un `"peer"` neuf : personne ne consomme le kind
+  // d'un participant hors la validation de `register` (mesure du 01/08), donc
+  // une valeur d'enumeration de plus serait a faire vivre pour zero
+  // information.
+  for (const slug of DESTINATAIRES_SUIVIS) {
+    if (sabotaged("suivi-enregistre-comme-agent")) {
+      // `claudeMd` est OBLIGATOIRE : sans lui `ensureAgent` jette au boot et
+      // le superviseur ne se leve pas. Le vecteur expirerait alors sur son
+      // attente de `supervisor.ready` au lieu de rougir sur ses assertions -
+      // un sabotage qui empeche de mesurer ne falsifie rien, il aveugle.
+      ensureAgent(slug, {
+        name: slug,
+        description: "destinataire suivi, mal range par sabotage",
+        allowed_tools: ["Read", "Glob", "Grep"],
+        claudeMd: "# Destinataire suivi mal range (sabotage)\n",
+      });
+      continue;
+    }
+    bus.register(slug, {
+      kind: "service",
+      dir: path.join(WORKSPACE, "services", slug),
+    });
+  }
   const connDir = path.join(WORKSPACE, "connectors");
   if (fs.existsSync(connDir)) {
     for (const name of fs.readdirSync(connDir)) {
