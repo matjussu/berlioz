@@ -155,6 +155,23 @@ const SANS_JETON_ATTENDU = [
   "HEAD /icone-192.png",
   "GET /icone-512.png",
   "HEAD /icone-512.png",
+  // Ajoute DELIBEREMENT (lot C de la fiche mobile, 01/08) : le contrat du
+  // PROJET ABSENT, servi sans jeton pour la meme raison que le contrat de
+  // statut - la page l'IMPORTE, donc un refus ne priverait pas d'une section,
+  // il empecherait le module de se charger et la page entiere de se rendre,
+  // sur un telephone pas encore appaire.
+  //
+  // CE QU'IL DIVULGUE, mesure et non suppose : une constante reservee
+  // (`__non-classe__`) et deux fonctions pures. Ni quels projets existent, ni
+  // combien, ni lesquels sont vides - il dit comment NOMMER leur absence.
+  //
+  // POURQUOI IL FALLAIT UNE ROUTE plutot qu'une copie du litteral dans la
+  // page : le 01/08, deux ecritures de cette valeur dans deux fichiers ont
+  // fait qu'un badge ne s'est jamais affiche et qu'un identifiant interne est
+  // sorti a l'ecran. Recopier ici aurait rouvert exactement cette derive - on
+  // sert donc le fichier PHYSIQUE que le moteur et le bureau lisent aussi.
+  "GET /non-classe.mjs",
+  "HEAD /non-classe.mjs",
 ];
 {
   const observe = couplesSansJeton().sort();

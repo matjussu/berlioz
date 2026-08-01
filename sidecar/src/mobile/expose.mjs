@@ -113,6 +113,31 @@ const EXPOSE_DECLARE = [
       "desaccord producteur/mobile/bureau impossible par construction.",
   },
 
+  // ---- le PROJET ABSENT : meme nature, meme raison, meme precedent.
+  //
+  // Servi parce que la fiche d'ordre doit dire « non rattaché à un projet » et
+  // JAMAIS `__non-classe__` en clair. Ce defaut a deja eu lieu, mesure le
+  // 01/08 : deux litteraux dans deux fichiers, le badge du planning ne s'est
+  // jamais affiche et la fiche du bureau montrait l'identifiant interne a
+  // l'utilisateur. Le module existe pour etre la SEULE ecriture ; en recopier
+  // la valeur dans la page rouvrirait exactement la derive qu'il ferme.
+  {
+    chemin: "/non-classe.mjs",
+    methodes: ["GET", "HEAD"],
+    niveau: "lecture",
+    jeton: "aucun",
+    handler: "contratProjet",
+    pourquoi_sans_jeton:
+      "MEME NATURE QUE LE CONTRAT DE STATUT, et la justification vaut pour " +
+      "elle-meme : la page l'importe pour rendre la fiche d'un ordre, et " +
+      "comme le reste de la coquille elle se charge AVANT tout appairage - un " +
+      "module d'import refuse casserait le rendu de la page entiere, pas " +
+      "seulement d'une section. Elle ne porte AUCUNE donnee de travail : une " +
+      "constante reservee (`__non-classe__`) et deux fonctions pures qui " +
+      "n'interrogent rien. Elle ne dit ni quels projets existent, ni combien, " +
+      "ni lesquels sont vides - elle dit comment NOMMER leur absence.",
+  },
+
   // ---- appairage : la porte d'entree, celle qui DELIVRE les jetons.
   //
   // Elle etait jusqu'au 22/07 cablee en dur AVANT le routage, donc invisible

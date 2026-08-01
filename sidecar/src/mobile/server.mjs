@@ -70,6 +70,19 @@ const MODULE_STATUT = path.join(
   "status-agent.mjs"
 );
 
+// LE PROJET ABSENT, meme regle et meme precedent : le fichier PHYSIQUE, jamais
+// une copie. Le moteur, le bureau et le telephone lisent la meme ecriture -
+// c'est ce qui rend impossible la divergence de litteraux mesuree le 01/08.
+const MODULE_NON_CLASSE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "src",
+  "lib",
+  "non-classe.mjs"
+);
+
 /**
  * Correspondance par NOM EXACT, jamais un chemin construit depuis l'URL : il
  * n'existe aucune concatenation a detourner, donc aucune traversee de
@@ -273,6 +286,21 @@ export function creerServeurMobile(deps) {
         return res.end(contenu);
       } catch {
         return json(res, 404, { erreur: "contrat de statut absent" });
+      }
+    },
+
+    // Meme handler de forme que `contrat`, deliberement SEPARE : deux contrats
+    // distincts, deux entrees au manifeste, donc deux chemins observables. Un
+    // handler partage rendrait la cloture aveugle a l'un des deux - c'est la
+    // lecon des icones du 31/07, ou deux chemins reutilisant un handler deja
+    // declare sont passes sous le radar de la verification.
+    contratProjet: ({ res }) => {
+      try {
+        const contenu = fs.readFileSync(MODULE_NON_CLASSE);
+        res.writeHead(200, { "content-type": TYPES[".mjs"] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "contrat de projet absent" });
       }
     },
 
