@@ -294,6 +294,63 @@ try {
   }
   check(suivi, "D2: la fiche SUIT la donnee fraiche au tick suivant - elle n'est pas figee a l'ouverture");
 
+  // ========================= F - LE PIED DE FICHE ET SON TEMOIN UNIQUE =====
+  //
+  // Depuis que clore est permis sur tous les statuts (arbitrage du 01/08), le
+  // SEUL etat ou l'un des deux gestes ne doit pas etre offert est un ordre
+  // DEJA CLOS. C'est donc le seul temoin possible - sans lui, « le geste est
+  // offert » et « il est offert toujours et partout » rendent le meme vert.
+  await page.click("#retour");
+  await page.waitForFunction(() => document.querySelector('.ligne-ordre[data-ordre="OR-301"]') !== null, {
+    timeout: 15_000,
+  });
+  await page.click('.ligne-ordre[data-ordre="OR-301"]');
+  await page.waitForFunction(() => document.getElementById("geste-ordre") !== null, { timeout: 15_000 });
+  const piedClos = await page.evaluate(() => {
+    const b = document.getElementById("geste-ordre");
+    const p = document.querySelector(".fiche__pied");
+    return {
+      geste: b?.dataset.geste,
+      libelle: b?.textContent?.trim(),
+      position: p ? getComputedStyle(p).position : null,
+      texte: document.body.innerText,
+    };
+  });
+  check(
+    piedClos.geste === "rouvrir" && piedClos.libelle === "Rouvrir",
+    `F1: TEMOIN - un ordre DEJA CLOS n'offre pas « clore » mais « rouvrir » (${piedClos.geste})`
+  );
+  check(
+    piedClos.position === "sticky",
+    `F2: le pied est de position stable - un bouton d'action ne bouge pas sous le doigt entre deux repeints (${piedClos.position})`
+  );
+  check(
+    /2 ordres attendent toujours celui-ci/.test(piedClos.texte) && /Clore n'est pas livrer/.test(piedClos.texte),
+    "F3: un ordre clos DIT ce que sa cloture ne debloque pas - sinon on recree le blocage silencieux"
+  );
+
+  await page.click("#retour");
+  await page.waitForFunction(() => document.querySelector('.ligne-ordre[data-ordre="OR-302"]') !== null, {
+    timeout: 15_000,
+  });
+  await page.click('.ligne-ordre[data-ordre="OR-302"]');
+  await page.waitForFunction(() => document.getElementById("geste-ordre") !== null, { timeout: 15_000 });
+  const piedOuvert = await page.evaluate(() => {
+    const b = document.getElementById("geste-ordre");
+    return { geste: b?.dataset.geste, libelle: b?.textContent?.trim(), texte: document.body.innerText };
+  });
+  check(
+    piedOuvert.geste === "clore",
+    `F4: un ordre NON clos offre « clore », meme jamais accuse - le gate est tombe (${piedOuvert.geste})`
+  );
+  check(
+    /Réversible/.test(piedOuvert.texte) && !/2 ordres attendent/.test(piedOuvert.texte),
+    "F5: et il dit que le geste se defait, sans afficher un aval qu'il n'a pas"
+  );
+
+  await page.click("#retour");
+  await page.waitForFunction(() => document.querySelector("[data-groupe-agent]") !== null, { timeout: 15_000 });
+
   // ========================= E - L'ETAT NE SURVIT PAS A SON REFERENT =======
   ORDRES = [NU];
   let referme = true;

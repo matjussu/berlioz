@@ -1024,6 +1024,40 @@ function ecranFicheOrdre(o, couleurs = {}, noms = {}) {
     etape("Livré", o.done_at, o.summary) +
     etape("Clos", o.clos?.at, o.clos?.note);
 
+  /**
+   * LE PIED DE FICHE, DE POSITION FIXE.
+   *
+   * L'ecran se repeint integralement toutes les quinze secondes. Un bouton
+   * d'action place en fin de flux se deplacerait a chaque tick selon la
+   * longueur de la chronologie - et il bougerait donc entre la peinture et le
+   * doigt. Ancre en bas, il ne bouge pas ; c'est la seule regle de position de
+   * cet ecran et elle existe pour cette raison.
+   *
+   * UN SEUL GESTE OFFERT A LA FOIS, et c'est le TEMOIN de ce lot : un ordre
+   * deja clos n'offre pas « clore » mais « rouvrir ». Depuis que la cloture
+   * est permise sur tous les statuts (arbitrage du 01/08), c'est le seul etat
+   * ou l'un des deux gestes ne doit PAS etre offert - sans lui, « les deux
+   * surfaces offrent le geste » et « aucune ne le refuse jamais » rendraient le
+   * meme vert.
+   */
+  const pied = !peutAgir
+    ? `<div class="fiche__pied"><span class="attente__meta">Cet appareil peut lire, pas décider.</span></div>`
+    : o.clos
+      ? `<div class="fiche__pied">
+          <span class="fiche__pied-note">Clos ${esc(depuis(o.clos.at))}.</span>
+          <span class="decision__retour" id="geste-retour"></span>
+          <button type="button" class="bouton bouton--discret" id="geste-ordre" data-geste="rouvrir">Rouvrir</button>
+        </div>`
+      : `<div class="fiche__pied">
+          <span class="fiche__pied-note">${
+            o.status === "done"
+              ? "Livré par l'agent. Clore dit que vous avez regardé."
+              : "Clore dit que vous considérez l'affaire finie. Réversible."
+          }</span>
+          <span class="decision__retour" id="geste-retour"></span>
+          <button type="button" class="bouton" id="geste-ordre" data-geste="clore">Marquer clos</button>
+        </div>`;
+
   racine.innerHTML = `
     <style>${paletteAgents}</style>
     <header class="entete">
@@ -1063,6 +1097,17 @@ function ecranFicheOrdre(o, couleurs = {}, noms = {}) {
       }
 
       ${
+        o.clos && o.aval_bloque > 0
+          ? `<section>
+        <div class="section__titre">Ce que la clôture ne débloque pas</div>
+        <p class="fiche__alerte">${esc(String(o.aval_bloque))} ordre${
+              o.aval_bloque > 1 ? "s" : ""
+            } attend${o.aval_bloque > 1 ? "ent" : ""} toujours celui-ci. Clore n'est pas livrer : le bus ne peut pas prouver que ce qu'ils attendaient a été fait, ils restent donc comptés à l'arrêt.</p>
+      </section>`
+          : ""
+      }
+
+      ${
         o.amont_inconnu?.length
           ? `<section>
         <div class="section__titre">Amont inconnu du bus</div>
@@ -1072,12 +1117,61 @@ function ecranFicheOrdre(o, couleurs = {}, noms = {}) {
       </section>`
           : ""
       }
-    </main>`;
+    </main>
+    ${pied}`;
   document.getElementById("retour")?.addEventListener("click", () => {
     // LE RETOUR VA AU PLANNING, pas a l'accueil : la fiche est SOUS le
     // planning, et `vuePlanning` reste vrai.
     ordreOuvert = null;
     rafraichir();
+  });
+  brancherGesteOrdre(o);
+}
+
+/**
+ * LES DEUX GESTES DE LA FICHE, armes en deux temps comme l'extinction d'un
+ * agent au travail et pour la meme raison : une decision ne se defait pas d'un
+ * appui distrait. Ici elle se defait d'un AUTRE geste - rouvrir - et c'est
+ * justement pourquoi les deux sont exposes ensemble.
+ *
+ * L'ECRAN N'AFFIRME RIEN AVANT LA REPONSE DU SERVEUR. L'autorite est le verbe,
+ * qui peut refuser : la fenetre d'action a pu expirer entre le rendu et le
+ * clic, ou l'ordre etre inconnu du bus. On rend son verdict, pas notre
+ * intention.
+ */
+function brancherGesteOrdre(o) {
+  const b = document.getElementById("geste-ordre");
+  if (!b) return;
+  const retour = document.getElementById("geste-retour");
+  const mot = b.dataset.geste === "clore" ? "Marquer clos" : "Rouvrir";
+  b.addEventListener("click", async () => {
+    if (b.dataset.arme !== "1") {
+      b.dataset.arme = "1";
+      b.textContent = `Confirmer : ${mot.toLowerCase()}`;
+      b.classList.add("bouton--confirmer");
+      clearTimeout(b._minuterie);
+      b._minuterie = setTimeout(() => {
+        if (!b.isConnected) return;
+        b.dataset.arme = "0";
+        b.textContent = mot;
+        b.classList.remove("bouton--confirmer");
+      }, 8000);
+      return;
+    }
+    clearTimeout(b._minuterie);
+    b.disabled = true;
+    if (retour) retour.textContent = "envoi...";
+    const chemin = b.dataset.geste === "clore" ? "/api/ordre/clore" : "/api/ordre/rouvrir";
+    const r = await agir(chemin, { order_id: o.order_id });
+    if (r?.erreur) {
+      // UN REFUS SE VOIT. Sans ca, l'ecran laisserait croire que l'ordre est
+      // clos alors que le verbe a refuse.
+      if (retour) retour.textContent = r.erreur;
+      b.disabled = false;
+      b.dataset.arme = "0";
+      b.textContent = mot;
+      b.classList.remove("bouton--confirmer");
+    } else rafraichir();
   });
 }
 

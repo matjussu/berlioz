@@ -258,6 +258,20 @@ const EXPOSE_DECLARE = [
   // canal qui repare ne doit pas etre le canal casse - cette page ne depend
   // pas de Telegram, elle est donc le bon endroit.
   { chemin: "/api/canal/relancer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "canalRelancer" },
+
+  // ---- LES DEUX GESTES DE LA FICHE (01/08). Ils ECRIVENT, dans le seul
+  // journal que l'humain alimente : `clotures.jsonl`.
+  //
+  // NIVEAU ACTION ET JETON D'ACTION, sans exception. Marquer un ordre fini
+  // n'est pas une consultation, et le second niveau existe pour ca.
+  //
+  // EXPOSER LES DEUX, ET PAS SEULEMENT CLORE : une action dont l'annulation
+  // vit ailleurs est un piege, et pendant l'absence de Matteo cet ailleurs lui
+  // est inaccessible. La variante prudente - une confirmation avant de clore -
+  // protege moins bien : elle ralentit le geste juste et ne repare pas le
+  // geste faux.
+  { chemin: "/api/ordre/clore", methodes: ["POST"], niveau: "action", jeton: "action", handler: "ordreClore" },
+  { chemin: "/api/ordre/rouvrir", methodes: ["POST"], niveau: "action", jeton: "action", handler: "ordreRouvrir" },
 ];
 
 /**

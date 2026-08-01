@@ -339,9 +339,29 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   const approvals = approvalsOf(workspaceDir, { byAgent });
 
   const now = Date.now();
+
+  // CE QUI EST CLOS NE RECLAME PLUS RIEN (01/08).
+  //
+  // Les deux listes d'alerte filtraient sur le seul `status` du bus. Tant que
+  // clore n'etait offert que sur un ordre LIVRE, `clos` impliquait `done` et
+  // aucune des deux ne pouvait rencontrer un ordre clos - la propriete tenait
+  // par accident de gate, pas par intention. Le gate tombe le 01/08 (clore est
+  // le geste de Matteo, pas une consequence de ce qu'un agent a declare), donc
+  // un ordre BLOQUE ou SANS ACCUSE peut desormais etre clos - et il restait
+  // dans « En attente de vous » apres que l'humain l'a declare fini.
+  //
+  // Ces listes servent a dire CE QUI RECLAME SON ATTENTION. Il vient de dire
+  // que non. Les dependances, elles, ne tiennent PAS compte de la cloture :
+  // clore n'est pas livrer, et un aval debloque sur une cloture avancerait sur
+  // une promesse que personne n'a tenue (voir `livre` dans dependances.mjs).
+  //
+  // sabotage alertes-ignorent-la-cloture : le filtre disparait et l'etat
+  // d'avant revient.
+  const pasClos = (o) => (sabotaged("alertes-ignorent-la-cloture") ? true : !o.clos);
+
   const blockers = [
     ...mine
-      .filter((o) => o.status === "blocked")
+      .filter((o) => o.status === "blocked" && pasClos(o))
       .map((o) => ({
         kind: "order-blocked",
         order_id: o.order_id,
@@ -354,6 +374,7 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
       .filter(
         (o) =>
           o.status === "dispatched" &&
+          pasClos(o) &&
           now - new Date(o.dispatched_at).getTime() > 24 * HOURS
       )
       .map((o) => ({
