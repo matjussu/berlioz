@@ -21,6 +21,7 @@
     "verify:ui": "node verify/roster-ui.verif.mjs",
     "verify:cablage": "node verify/mobile-cablage-production.verif.mjs",
     "verify:refonte": "node verify/mobile-refonte.verif.mjs",
+    "verify:planning": "node verify/mobile-planning-agents.verif.mjs",
     "verify:droits": "node verify/mobile-droits.verif.mjs",
     "verify:octroi": "node verify/mobile-octroi-code.verif.mjs",
     "verify:berlioz": "node verify/berlioz-surfaces.verif.mjs",
