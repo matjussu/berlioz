@@ -214,6 +214,8 @@ async function lirePlanning(s, BASE) {
     boutonsDansUneCarte: document.querySelectorAll(".ligne-ordre [data-approbation]").length,
     boutonsTotal: document.querySelectorAll("[data-approbation]").length,
     etatAttente: document.querySelector(".resume-planning")?.dataset.attente ?? null,
+    resume: document.querySelector(".resume-planning")?.textContent?.trim() ?? "",
+    repartition: document.querySelector(".resume-planning")?.dataset.repartition ?? null,
     ordresDom: [...document.querySelectorAll(".ligne-ordre")].map((l) => l.dataset.statut),
     texte: document.body.innerText,
   }));
@@ -374,6 +376,35 @@ check(
     await new Promise((r) => srv.close(r));
   }
 }
+
+// ================= H - LE RESUME BOUGE AVEC L'ETAT ========================
+//
+// Demande de Matteo apres usage reel (01/08) : le resume annoncait « N ordres »
+// et ne changeait pas apres une cloture. Exact, et inerte - l'ecran ne rendait
+// aucun retour sur le seul geste qu'il puisse faire ici.
+//
+// Le decor porte trois etats distincts (bloque, en cours, livre), donc la
+// repartition doit en montrer trois. Un resume qui n'annoncerait que le total
+// passerait H1 mais pas H2.
+check(
+  /3 ordres/.test(p.resume),
+  `H1: le resume porte toujours le total (${p.resume})`
+);
+check(
+  p.repartition === "acked:1,blocked:1,done:1",
+  `H2: et la REPARTITION par etat, qui est ce qui bouge (${p.repartition})`
+);
+check(
+  /1 bloqué/.test(p.resume) && /1 en cours/.test(p.resume) && /1 livré/.test(p.resume),
+  `H3: les trois etats du decor sont NOMMES, pas seulement comptes (${p.resume})`
+);
+// TEMOIN : un etat absent ne s'affiche pas. Un « 0 clos » permanent serait du
+// bruit, et surtout il rendrait le compteur insensible - il afficherait la
+// meme chose quel que soit l'etat reel.
+check(
+  !/clos/.test(p.resume),
+  `H4: TEMOIN - un etat ABSENT du decor n'apparait pas dans le resume (${p.resume})`
+);
 
 // ================= G - L'EN-TETE NE PROMET PAS UN GESTE ====================
 //

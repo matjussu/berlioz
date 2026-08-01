@@ -851,7 +851,41 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
       String(nomAgent(x)).localeCompare(String(nomAgent(y)))
   );
 
-  const bloques = ordres.filter((o) => o.status === "blocked").length;
+  /**
+   * LE RESUME BOUGE AVEC L'ETAT (demande de Matteo, 01/08 : « c'est bien que ca
+   * puisse bouger pour avoir un meilleur indicatif »).
+   *
+   * Il annoncait « N ordres » et un compte de bloques - exact, et inerte : le
+   * chiffre etait le meme avant et apres une cloture, donc l'ecran ne rendait
+   * aucun retour sur le seul geste que Matteo puisse faire ici.
+   *
+   * On rend donc la REPARTITION, dans l'ordre de tri des cartes, et on
+   * n'affiche que les etats presents - un « 0 livré » serait du bruit constant.
+   * Chaque transition devient visible : un ordre qui se debloque, qui est
+   * livre, ou qu'il vient de clore, deplace un chiffre.
+   *
+   * VARIANTE ECARTEE, et le motif est mesurable : « N ordres, M clos » ne rend
+   * visible QUE la cloture. Un ordre qui passe bloque, ou livre par un agent,
+   * ne deplacerait rien - or ce sont les deux evenements qui font sortir le
+   * telephone de la poche.
+   */
+  const parEtat = new Map();
+  for (const o of ordres) {
+    const e = etatOrdre(o);
+    parEtat.set(e, (parEtat.get(e) ?? 0) + 1);
+  }
+  const repartition = Object.keys(RANG_STATUT)
+    .filter((e) => parEtat.get(e))
+    .map((e) => {
+      const n = parEtat.get(e);
+      const mot = esc(LIBELLE_STATUT[e] ?? e);
+      // Bloque garde le vermillon : c'est le seul etat qui RECLAME quelque
+      // chose, et la couleur dit ca et rien d'autre sur cet ecran.
+      return e === "blocked"
+        ? `<strong class="resume-planning__bloques">${n} ${mot}${n > 1 ? "s" : ""}</strong>`
+        : `${n} ${mot}${n > 1 && e !== "clos" ? "s" : ""}`;
+    });
+  const bloques = parEtat.get("blocked") ?? 0;
 
   // LA CARTE EST UNE PORTE (lot C). L'affordance suit la convention MESUREE de
   // cette page : le chevron marque ce qui s'ouvre - items de projet, blocages
@@ -930,14 +964,10 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
     </header>
     <main>
       <section>
-        <div class="resume-planning" data-attente="${etatAttente}">${ordres.length} ordre${
-          ordres.length > 1 ? "s" : ""
-        }${
-          bloques
-            ? ` · <strong class="resume-planning__bloques">${bloques} bloqué${
-                bloques > 1 ? "s" : ""
-              }</strong>`
-            : ""
+        <div class="resume-planning" data-attente="${etatAttente}" data-repartition="${esc(
+          [...parEtat.entries()].map(([e, n]) => `${e}:${n}`).sort().join(",")
+        )}">${ordres.length} ordre${ordres.length > 1 ? "s" : ""}${
+          repartition.length ? ` · ${repartition.join(" · ")}` : ""
         }</div>
         ${
           etatAttente === "non-mesuree"
@@ -1060,10 +1090,10 @@ function ecranFicheOrdre(o, couleurs = {}, noms = {}) {
 
   racine.innerHTML = `
     <style>${paletteAgents}</style>
-    <header class="entete">
+    <header class="entete entete--fiche">
       <button type="button" class="entete__retour" id="retour" aria-label="Retour au planning">‹</button>
       <div class="entete__titre">
-        <span class="entete__projet">${esc(o.title ?? o.order_id)}</span>
+        <span class="entete__projet entete__projet--entier">${esc(o.title ?? o.order_id)}</span>
         <span class="entete__source">${esc(nomAgent(o.agent))}${
           projet ? ` · ${esc(projet)}` : " · non rattaché à un projet"
         }</span>
