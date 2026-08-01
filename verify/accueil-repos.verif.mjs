@@ -31,6 +31,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { poserEnveloppe, enveloppe } from "./decor-ordres.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
@@ -143,20 +144,24 @@ await rpc("agent.create", {
 //
 // L'horodatage des enveloppes est pose sur l'EPOQUE EPINGLEE, jamais a l'heure
 // reelle : c'est la dette du point 8.1 du backlog, qu'on ne reintroduit pas.
+//
+// LE DECOR N'EMPRUNTE PLUS AUCUNE PORTE DU PRODUIT (lot 1, 01/08). Il posait
+// ses ordres par `bus.publish`, c'est-a-dire par le verbe de production ; la
+// pose brute d'un ordre est desormais refusee, et la porte nommee horodate a
+// l'instant - ce qu'un decor qui a besoin d'un PASSE ne peut pas utiliser.
+// Il ecrit donc les fichiers de bus de l'espace jetable qu'il possede, sous le
+// validateur du produit. Cf. verify/decor-ordres.mjs.
 let rang = 0;
-const env = (type, payload, at) => ({
-  id: `${type}-${payload.order_id}`,
-  v: 0,
-  ts: at ?? new Date(EPOQUE - 72 * 3_600_000 + rang++ * 60_000).toISOString(),
-  from: "jarvis",
-  to: "vigie",
-  type,
-  payload,
-});
-const poser = async (type, payload, at) =>
-  rpc("bus.publish", { envelope: env(type, payload, at) }).catch((e) => {
-    console.error(`decor: ${type} ${payload.order_id} : ${e.message}`);
+const env = (type, payload, at) =>
+  enveloppe({
+    id: `${type}-${payload.order_id}`,
+    ts: at ?? new Date(EPOQUE - 72 * 3_600_000 + rang++ * 60_000).toISOString(),
+    from: "jarvis",
+    to: "vigie",
+    type,
+    payload,
   });
+const poser = async (type, payload, at) => poserEnveloppe(WS, env(type, payload, at));
 
 // Livre il y a 3 h : DANS la fenetre de 12 h.
 await poser("order", { order_id: "o-livre-recent", title: "LIVRE-RECENT", project: "berlioz" });

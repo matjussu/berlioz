@@ -28,6 +28,7 @@ import {
   gotoWithRetry,
   settle,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { poserEnveloppe, enveloppe } from "./decor-ordres.mjs";
 import { ouvrirReglage, ongletHaut, appMontee, ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -352,8 +353,7 @@ await rpc("channel.create", {
 }).catch((e) => erreurs.push(`channel.create: ${e.message}`));
 // ORDRES SUR LE BUS. Sans eux, la matrice et l'accueil au repos seraient
 // vides - et on ne saurait pas s'ils sont vides parce que le decor l'est ou
-// parce que l'ecran ne sait pas lire. Publies par le VERBE du bus, comme le
-// ferait un vrai emetteur : le vecteur ne fabrique pas de fichier a la main.
+// parce que l'ecran ne sait pas lire.
 // HORODATAGES CROISSANTS, et ce n'est pas un detail. `ordersFromBus` ignore
 // une reponse dont il n'a pas encore vu l'ordre, et il trie les enveloppes par
 // `ts`. Avec un horodatage identique pour toutes, le tri est stable mais
@@ -361,58 +361,54 @@ await rpc("channel.create", {
 // pouvaient etre lues AVANT leur ordre, et etaient alors jetees en silence -
 // les trois ordres restaient "envoye" alors que deux avaient repondu.
 // Un vrai emetteur produit des instants distincts ; le decor doit faire pareil.
+//
+// LE DECOR N'EMPRUNTE PLUS AUCUNE PORTE DU PRODUIT (lot 1, 01/08). Ces poses
+// passaient par `bus.publish`, le verbe de production : c'est ce qui rendait
+// fixture et production indistinguables. La pose brute d'un ordre est
+// desormais refusee, et la porte nommee horodate a l'instant - inutilisable
+// pour un decor qui doit placer ses evenements dans le passe. Le decor ecrit
+// donc les fichiers de bus de son espace jetable, sous le validateur du
+// produit. Cf. verify/decor-ordres.mjs.
 let rang = 0;
-const env = (type, payload, from, to) => ({
-  id: `${type}-${payload.order_id}`,
-  v: 0,
-  ts: new Date(EPOQUE - 3600_000 + rang++ * 60_000).toISOString(),
-  from,
-  to,
-  type,
-  payload,
-});
-await rpc("bus.publish", {
-  envelope: env("order", {
+const env = (type, payload, from, to) =>
+  enveloppe({
+    id: `${type}-${payload.order_id}`,
+    ts: new Date(EPOQUE - 3600_000 + rang++ * 60_000).toISOString(),
+    from,
+    to,
+    type,
+    payload,
+  });
+poserEnveloppe(WS, env("order", {
     order_id: "2026-07-26-0900-claudette-socle",
     title: "Socle de reprise sur crash",
     project: "berlioz",
     priority: "high",
-  }, "jarvis", "claudette"),
-}).catch((e) => erreurs.push(`ordre socle: ${e.message}`));
-await rpc("bus.publish", {
-  envelope: env("order", {
+  }, "jarvis", "claudette"));
+poserEnveloppe(WS, env("order", {
     order_id: "2026-07-26-0930-vigie-veille",
     title: "Veille sur les appels d'offres GovTech",
     project: "berlioz",
     priority: "normal",
     // Il ATTEND le socle : c'est ce lien qui fait vivre la colonne "en aval".
     depends_on: ["2026-07-26-0900-claudette-socle"],
-  }, "jarvis", "vigie"),
-}).catch((e) => erreurs.push(`ordre veille: ${e.message}`));
-await rpc("bus.publish", {
-  envelope: env("order-ack", { order_id: "2026-07-26-0900-claudette-socle" }, "claudette", "jarvis"),
-}).catch(() => {});
-await rpc("bus.publish", {
-  envelope: env("order-blocked", {
+  }, "jarvis", "vigie"));
+poserEnveloppe(WS, env("order-ack", { order_id: "2026-07-26-0900-claudette-socle" }, "claudette", "jarvis"));
+poserEnveloppe(WS, env("order-blocked", {
     order_id: "2026-07-26-0900-claudette-socle",
     reason: "le merge vise une branche protégée, il faut votre accord",
-  }, "claudette", "jarvis"),
-}).catch(() => {});
-await rpc("bus.publish", {
-  envelope: env("order", {
+  }, "claudette", "jarvis"));
+poserEnveloppe(WS, env("order", {
     order_id: "2026-07-26-0800-archiviste-fiches",
     title: "Réindexation des fiches ROME 4.0",
     project: "berlioz",
     priority: "low",
-  }, "jarvis", "archiviste"),
-}).catch(() => {});
-await rpc("bus.publish", {
-  envelope: env("order-done", {
+  }, "jarvis", "archiviste"));
+poserEnveloppe(WS, env("order-done", {
     order_id: "2026-07-26-0800-archiviste-fiches",
     summary: "4210 fiches réindexées, aucune perte.",
     artifacts: [],
-  }, "archiviste", "jarvis"),
-}).catch(() => {});
+  }, "archiviste", "jarvis"));
 
 await rpc("ritual.create", {
   slug: "brief-matin",

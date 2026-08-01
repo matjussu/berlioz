@@ -94,9 +94,16 @@ test("bus.publish enveloppe malformee = erreur explicite", async () => {
     rpc("bus.publish", { envelope: { from: "main", to: "tmp", type: "gossip", payload: {} } }),
     /type inconnu/
   );
+  // L'ORDRE N'EST PLUS REFUSE POUR SON DESTINATAIRE, IL L'EST POUR SA PORTE
+  // (lot 1, 01/08). Ce cas verifiait ici que `to:"*"` etait interdit pour un
+  // ordre ; `bus.publish` refuse desormais le type "order" en amont, quel que
+  // soit son destinataire. La regle `to:"*"` n'a pas disparu : elle est testee
+  // sur `validateEnvelope` (cas "order broadcast interdit" de bus.test.mjs) et
+  // exercee de bout en bout par le vecteur V3 de test-bus, qui passe maintenant
+  // par `order.dispatch`.
   await assert.rejects(
     rpc("bus.publish", { envelope: { from: "main", to: "*", type: "order", payload: {} } }),
-    /interdit pour order/
+    /reserve a order\.dispatch/
   );
 });
 

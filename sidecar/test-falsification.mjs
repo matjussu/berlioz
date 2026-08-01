@@ -87,6 +87,37 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "ORDRE-PORTE",
+    guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
+    // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le
+    // refus, RIEN n'a ete pose (BUS-FERME-3). Un refus qui leve et publie
+    // quand meme serait vert sur l'exception et faux sur l'effet.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "order-publish-libre",
+    breaks: "bus.publish accepte a nouveau le type order, sans emetteur verifie ni identifiant genere",
+  },
+  {
+    id: "ORDRE-FROM",
+    guarantee: "l'emetteur d'un ordre est impose par le canal, jamais lu de l'appelant",
+    // Jumeau de C1 cote RPC. C1 protegeait deja le canal enfant ; l'asymetrie
+    // entre les deux canaux etait le trou, mesure le 01/08.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "dispatch-from-libre",
+    breaks: "order.dispatch lit le from annonce par l'appelant",
+  },
+  {
+    id: "ORDRE-IDENTIFIANT",
+    guarantee: "l'identifiant d'un ordre est genere : un appelant ne peut pas ecraser l'ordre d'un autre",
+    // AJOUTE APRES COUP, et c'est la lecon du cas. Les deux leviers voisins
+    // laissaient ces deux assertions VERTES : ils passent par bus.publish,
+    // pas par order.dispatch. La propriete la plus grave des trois - forger
+    // l'identifiant, c'est reecrire l'ordre d'un autre, puisque ordersFromBus
+    // indexe par order_id et que la derniere pose gagne - etait donc assertee
+    // sans avoir jamais montre qu'elle savait manquer. Deux leviers voisins ne
+    // couvrent pas une troisieme propriete parce qu'ils sont dans le meme lot.
+    script: "test-porte-dispatch.mjs",
+    sabotage: "dispatch-order-id-libre",
+    breaks: "order.dispatch accepte l'order_id fourni : l'ordre vise est ecrase",
     id: "HARNAIS-RECLAMER",
     guarantee: "le harnais mobile VOIT la route qui reclame le droit d'agir",
     // Ces trois cas portent sur l'INSTRUMENT, pas sur le produit. C'est le seul
