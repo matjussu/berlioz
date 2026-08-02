@@ -137,6 +137,28 @@ const SANS_JETON_ATTENDU = [
   // Justification longue portee par la route (expose.mjs, pourquoi_sans_jeton).
   "GET /status-agent.mjs",
   "HEAD /status-agent.mjs",
+  // Ajoutees le 02/08, et la garantie etait ROUGE en attendant. Les deux
+  // contrats partages du chantier 2.3 (lots 3 et 4, PR #16 et #18) ont ete
+  // servis sans jeton sans que cette liste soit allongee : `origin/main` a
+  // 1b298b5 rougissait deja sur C2 et C3-sans, avant tout travail sur les
+  // arbitrages - constate en rejouant ce vecteur sur main dans un arbre a part.
+  // C'est le meme oubli qu'avec les icones le 01/08, et il coute la meme chose :
+  // une garantie rouge ne protege plus rien, et le jour ou une VRAIE route
+  // rejoint cette classe, le test tombe pareil sans que personne fasse la
+  // difference.
+  //
+  // Sur le fond, meme nature que `/status-agent.mjs` : des predicats purs sur
+  // une forme d'objet, sans aucune donnee de travail, importes par la coquille
+  // AVANT tout appairage. Servir le fichier physique unique - et non une copie -
+  // est ce qui rend le desaccord bureau/telephone impossible par construction.
+  // Justification longue portee par chaque route (expose.mjs, pourquoi_sans_jeton).
+  //
+  // LITTERAL, quatre couples nommes un par un : tout elargissement futur doit
+  // rougir, y compris un troisieme contrat partage.
+  "GET /etat-ordre.mjs",
+  "HEAD /etat-ordre.mjs",
+  "GET /plan-agent.mjs",
+  "HEAD /plan-agent.mjs",
   // Ajoutees DELIBEREMENT (01/08). Les deux icones PWA etaient servies sans
   // jeton depuis leur mise en place, sans que cette liste soit allongee : la
   // garantie etait donc ROUGE, et une garantie rouge ne protege plus rien -
