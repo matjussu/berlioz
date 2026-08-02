@@ -577,3 +577,19 @@ main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; 
 /* La valeur COURANTE se lit, elle n'est pas preselectionnee dans le
    selecteur : preselectionner ferait reecrire a chaque "Appliquer". */
 .reglage__courant { text-transform: none; letter-spacing: 0; color: var(--attenue); font-size: 10.5px; }
+
+/* ---------- ce que l'agent compte faire ----------
+   Trois genres, trois rendus, et `--sans` porte les DEUX cas de vide : « aucune
+   tache annoncee » et « plan non lisible ». Ils se distinguent par leur PHRASE
+   et par `data-plan`, jamais par la couleur - un gris peut passer pour un autre
+   gris, et ces deux-la disent des choses differentes. */
+.plan-agent { display: flex; align-items: baseline; gap: 8px; margin: -4px 0 10px; }
+.plan-agent__compte {
+  font-size: 12px; font-weight: 700; color: var(--encre);
+  font-variant-numeric: tabular-nums; flex: none;
+}
+.plan-agent__etape {
+  font-size: 11px; color: var(--attenue);
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.plan-agent--sans .plan-agent__etape { font-style: italic; }

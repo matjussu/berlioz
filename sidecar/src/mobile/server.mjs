@@ -86,6 +86,21 @@ const MODULE_ETAT_ORDRE = path.join(
   "etat-ordre.mjs"
 );
 
+// LA LECTURE DU PLAN D'UN AGENT, meme regle et meme precedent. Ce qu'un ecran
+// a le droit de dire d'un plan absent - « aucune tache annoncee » sur un agent
+// qui tourne, « plan non lisible » sur un agent eteint - ne doit pas etre
+// redit de chaque cote : c'est exactement ce qui a fait diverger le compte des
+// ordres ouverts pendant douze heures le 01/08.
+const MODULE_PLAN_AGENT = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "src",
+  "lib",
+  "plan-agent.mjs"
+);
+
 // LE PROJET ABSENT, meme regle et meme precedent : le fichier PHYSIQUE, jamais
 // une copie. Le moteur, le bureau et le telephone lisent la meme ecriture -
 // c'est ce qui rend impossible la divergence de litteraux mesuree le 01/08.
@@ -334,6 +349,17 @@ export function creerServeurMobile(deps) {
         return res.end(contenu);
       } catch {
         return json(res, 404, { erreur: "contrat d'etat d'ordre absent" });
+      }
+    },
+
+    // Quatrieme contrat servi, quatrieme handler DISTINCT (cf contratEtatOrdre).
+    contratPlanAgent: ({ res }) => {
+      try {
+        const contenu = fs.readFileSync(MODULE_PLAN_AGENT);
+        res.writeHead(200, { "content-type": TYPES[".mjs"] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "contrat de plan d'agent absent" });
       }
     },
 
