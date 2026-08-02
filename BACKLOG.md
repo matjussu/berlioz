@@ -33,8 +33,73 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
-**Le lot C de la fiche d'ordre mobile**, dans le worktree `~/projets/berlioz-lotC`. `main` à
-`8741e33`.
+**Rien.** `main` à `4e2a552`, aucun worktree, aucune PR ouverte, arbre propre hors les captures
+volatiles (cf 10bis.10).
+
+Mesuré le 02/08 à 18h50 : `git worktree list` ne rend que l'arbre principal, `gh pr list` est
+vide, les six SHA du 01-02/08 sont ancêtres de `origin/main`.
+
+### Le chantier du tableau de bord des projets - LIVRÉ ET EN PRODUCTION (02/08)
+
+Ouvert le 01/08 à 17h53 sur une demande de Matteo en vocal, clos le 02/08 à 18h45 sur sa
+demande. **La frontière avec le planning est une frontière de TEMPS et non de contenu** : le
+planning répond « que se passe-t-il aujourd'hui », le tableau de bord « où en est ce projet ».
+
+| PR | ce qu'elle ferme |
+|---|---|
+| #11 | l'écran projet mobile **cesse de jeter et de compter faux** : décisions de projet et backlog rendus, `clos` compté, les listes tronquées le disent |
+| #12 | un **destinataire suivi et jamais lançable** : Berlioz enregistre les ordres de Claudette sans jamais la lancer |
+| #13 | les **liens externes** traversent les quatre étages, transport puis surface |
+| #14 | `verify/berlioz-debout.mjs` : fermer une fenêtre de vérification devient un geste |
+| #15 | l'**accord des deux surfaces**, et le prédicat d'état d'ordre n'existe plus qu'une fois |
+| #16 | l'assertion de conversation **cesse de se satisfaire de sa propre question** |
+
+**La mesure qui a cadré le chantier, et la première conclusion était fausse dans les deux sens.**
+Le premier cadrage disait « aucun champ de lien externe n'existe » : faux, `links` était écrit
+depuis toujours. Le second disait « c'est à 100 % un problème de surface » : faux aussi. Il y
+avait **quatre coûts distincts**, de zéro à trois étages - donnée jetée au rendu, surface seule,
+transport puis surface, verbe puis transport puis surface. Les fondre aurait fait estimer un item
+à trois étages comme un item à zéro.
+
+**Ce que le lot 5 a corrigé et qui n'était pas dans la demande** : le bureau et le téléphone
+donnaient **deux réponses différentes à la même question** - « 2 ouvertes » contre « 1 ouverte »
+sur les mêmes données, pendant douze heures. Cause : le prédicat d'état d'un ordre était **redit**
+en quatre endroits, corrigés un par un à des heures différentes. Il vit désormais dans
+`src/lib/etat-ordre.mjs`, fichier physique unique importé par le bureau et **servi tel quel** au
+téléphone, sur le patron de `status-agent.mjs`.
+
+**Le fait de la journée du 02/08** : l'ordre de clôture de ce chantier est le **dixième** posé sur
+le bus réel, et le **sixième** adressé au destinataire suivi. Le régime de double écriture n'est
+plus manuel.
+
+### Ce que la vérification a trouvé, et qui n'était pas ce qu'on cherchait
+
+Sept lots livrés, et **le motif dominant n'est pas le bug produit** : c'est l'instrument qui ne
+mesure pas ce qu'il prétend.
+
+- **Un test vert qui ment protège le test rouge d'à côté.** Le rouge « modèle non mesuré après le
+  tour » a survécu des semaines et coûté trois tours de modèle. La chaîne du modèle était **saine
+  de bout en bout** ; l'assertion juste au-dessus, verte, se satisfaisait de l'écho de son propre
+  prompt, donc aucun tour n'avait jamais lieu. On cherche la cause dans celui qui rougit, jamais
+  dans celui qui passe juste avant.
+- **Les témoins positifs ont rougi quatre fois sur le décor, jamais sur le produit.** Sans eux,
+  des assertions de troncature auraient été vertes à vide.
+- **Une assertion d'absence est vraie à vide** tant qu'on ne la gate pas sur la présence de ce
+  qu'elle inspecte. Trois l'ont été et ont été durcies.
+- **Les gestes d'outillage font plus large qu'une décision** : une capture de référence embarquant
+  l'heure courante, un `--update-snapshots` repeignant une baseline explicitement refusée, un
+  `add -A` doublé d'un `grep -v` qui masquait ce que le `-A` venait d'ajouter. Un drapeau qui
+  écrit se lance sur la cible nommée.
+- **« Mergé » ne veut pas dire « appliqué »**, et le régime diffère par nature de fichier. Détail
+  en 10bis.9.
+
+---
+
+## 1bis. ARCHIVE DES JOURNÉES LIVRÉES
+
+Ce qui vivait en section 1 tant que ces journées étaient en cours. **Déplacé ici le 02/08, pas
+supprimé** : la section 1 doit dire ce qui est en cours, et l'historique doit rester lisible.
+Aucune ligne n'est réécrite, ce sont les textes d'origine.
 
 ### La journée du 01/08 - sept PR, et le premier aller-retour réel du projet
 
@@ -108,6 +173,8 @@ agent travaillait - la question même qu'il posait.
 
 ---
 
+---
+
 ## 2. LA MIGRATION - le chemin critique
 
 C'est le chantier que Matteo a nommé en premier le 30/07 au soir, et il est le plus ancien
@@ -142,7 +209,16 @@ permettaient tous les deux. Ce n'était pas un émetteur qui manquait, c'était 
   (`observability/state.mjs`), rendu dans `StatusBar` et `Accueil`, **absent de `Planning`**.
   C'est une prop. Qualification à ne pas perdre : ce plan **n'a aucune persistance**, un agent
   arrêté n'en a pas, un redémarrage les perd tous - c'est un vivant, pas une déclaration.
-- Lot 5, le chemin Jarvis - **avancé à la main le 01/08**, à automatiser.
+- Lot 5, le chemin Jarvis - **FAIT le 01/08 au soir**. `/order` écrit désormais la note vault ET
+  l'enveloppe bus, `/sync-agents` écrit les retours. **Décision de conception à ne pas perdre** :
+  les retours ne portent PAS `from: claudette` mais l'identité qui émet réellement, plus un
+  marqueur `rapporte_par` déclaré inerte - sinon, le jour où A2 arrive, un vrai retour d'agent et
+  un retour relayé seraient indistinguables, et on perdrait la seule chose qui dit si Berlioz a
+  **observé** ou si on lui a **raconté**. Autre décision : `/order` **refuse le dispatch** quand
+  le bus est injoignable, plutôt que de mettre en file - une file silencieuse rendrait
+  l'incomplétude invisible, ce qui est le défaut que le chantier répare.
+  Mesure du 02/08 à 18h50 : **10 ordres sur le bus**, dont 6 au destinataire suivi, sur deux
+  journées, avec leurs `order-ack` et `order-done`.
 - Lot 6, la sortie du double régime - OUVERT, seuil non mesuré et déclaré tel quel.
 
 **2.4 Recréer les permissions en règles d'approbation** - OUVERT. L'import ne reprend pas les
@@ -708,7 +784,10 @@ pas agnostique.
 
 ## 10bis. NÉ LE 01/08 - ce que la journée a ouvert
 
-**10bis.1 La fiche d'ordre mobile** - **EN COURS**, spec
+**10bis.1 La fiche d'ordre mobile** - **CLOS le 01/08** (décision Matteo). Cinq lots livrés,
+PR #6 à #10. Le premier geste humain réel du produit a eu lieu le 01/08 à 12h48 : Matteo a clos
+depuis son téléphone un ordre qui était `acked` et non `done` - il a donc exercé exactement la
+capacité ouverte le jour même. Spec
 `Berlioz-Spec-Fiche-Ordre-Mobile-2026-08-01` (vault), cadre validé par Matteo, relue deux fois.
 Quatre lots : la projection (**fait**, PR #6), le planning groupé par agent (**fait**, PR #7), la
 fiche en lecture, les gestes. **Le design mobile est délégué à Jarvis pendant l'absence de
@@ -738,6 +817,12 @@ trivial : le port est déjà paramétrable côté serveur (`ROSTER_BRIDGE_PORT`)
 l'écrit en dur** (`agentHost.ts:530`). **Nuance à ne pas perdre** : `mobile-refonte` ne le fait
 pas, il prend un port libre - la propriété est vraie du groupe, pas de chaque membre.
 
+**Atténué le 01/08, PAS corrigé** : `verify/berlioz-debout.mjs` (PR #14) rend la chute
+*visible* et la répare sur demande. Il ne l'empêche pas. Il a servi trois fois le soir même,
+dont une où la sentinelle avait épuisé son budget et renoncé - épisode qui aurait duré la nuit.
+**Volontairement pas câblé en fin de vecteur** : un vecteur qui relève Berlioz en passant
+recommencerait à masquer la chute, ce qui est le défaut d'origine.
+
 **10bis.4 Une suite verte peut être aveugle à l'étape qui produit l'artefact** - OUVERT. Le build
 est resté cassé sur `main` 4 h 20 le 01/08 : une déclaration `.d.mts` manquante, invisible aux
 tests et aux vecteurs **parce qu'aucun des deux ne compile le TypeScript**. Action : la
@@ -754,6 +839,111 @@ téléphone, on ne le désappaire pas. Conservé ici pour trace, ne pas rouvrir 
 **10bis.7 Aucune intégration continue sur ce dépôt** - OUVERT, non instruit. `gh pr checks`
 répond « no checks reported ». « PR propre » signifie « se fusionne sans conflit », **pas**
 « validée par un système indépendant ». Les seuls verts sont des runs locaux.
+
+
+**10bis.8 La profondeur temporelle des ordres** - OUVERT, **reporté par Matteo le 02/08** sur
+recommandation de Jarvis. La donnée ne manque pas : `readAllEnvelopes` (`aggregate.mjs:27-45`)
+lit inbox et outbox **en entier**, sans fenêtre ni `slice`, donc la profondeur est illimitée par
+construction. **Motif du report, mesuré le 02/08 à 18h50** : le bus porte **10 ordres sur deux
+journées**. Une vue longue sur deux jours de données promettrait une profondeur qu'elle n'a pas.
+À rouvrir quand le bus aura de la durée, pas quand on aura envie de l'écran.
+
+**Ne pas confondre avec git** : `git log -10` (`aggregate.mjs:277`) et les 20 approbations de
+`:247` sont les **seuls** points tronqués du digest. Décision du 01/08 : git redevient un signal
+secondaire, la fenêtre de dix commits est **assumée** et ne demande aucun travail - elle ne doit
+simplement jamais être présentée comme une histoire du projet.
+
+**10bis.8bis L'import des ordres historiques du vault** - OUVERT, **reporté par Matteo**
+(option B). 32 ordres Berlioz vivent dans `03-Claude/orders/` du vault et ne sont jamais passés
+par le bus : 4 le 26/07, 15 le 31/07, 13 le 01/08.
+
+**La contrainte dure, et elle n'est pas une nuance** : `aggregate.mjs:373-381` produit un
+`order-sans-ack-24h` pour tout ordre resté `dispatched` plus de 24 heures. **Ils ont tous plus de
+24 heures.** Donc tout ordre importé dont l'accusé n'est pas reconstruit sortirait immédiatement
+en blocage - un import « approximatif » ne serait pas approximatif à l'écran, il serait **faux et
+alarmant dès la première seconde**.
+
+Sortie de secours qui existe déjà : le filtre teste `pasClos(o)`, donc un ordre que Matteo a clos
+depuis son téléphone sort de l'alerte même sans accusé.
+
+**10bis.9 « Mergé » ne veut pas dire « appliqué », et le régime dépend de la nature du fichier** -
+OUVERT comme point de méthode, pas comme chantier. Mesuré sur quatre PR successives :
+
+- **fichier servi statiquement** (page mobile, CSS) : relu du disque à chaque requête, un
+  `git pull` suffit ;
+- **code chargé en mémoire au démarrage d'un process** (`supervisor.mjs`, `aggregate.mjs`, le
+  manifeste mobile) : pull **puis relèvement**, sinon le process continue d'exécuter l'ancien code
+  et l'échec ressemble à un défaut de l'appelant ;
+- **script exécuté à la demande** (`verify/*.mjs`) : pull suffit.
+
+On s'est fait avoir **dans les deux sens le même soir** : servir du code non mergé (branche créée
+dans l'arbre que Berlioz sert au téléphone, 50 minutes), puis servir de l'ancien code alors que
+tout avait l'air fait (merge sans relèvement). **Le dépôt à jour ne dit rien de ce qui tourne** :
+la preuve d'application est un geste qui échouait avant et réussit après, jamais un SHA.
+
+**10bis.10 Les 41 captures de `verify/captures/berlioz/`** - **DÉCISION EN ATTENTE DE MATTEO**,
+posée le 02/08. Elles sont versionnées, sans entrée de `.gitignore`, et 13 à 16 sur 25 bougent au
+même commit : chaque PR porte du bruit binaire qui ne se relit pas, ne se merge pas, et
+**conflicte** - c'est ce qui a forcé l'empilement de la PR #15 sur la #13.
+
+**Le partage exact, et c'est lui qui rend la question tranchable** :
+
+| emplacement | fichiers | commits | comportement |
+|---|---|---|---|
+| `verify/captures/` racine | 68 | 56 | **stables**, chaque commit délibéré |
+| `verify/captures/berlioz/` | 41 | 15 | **volatils**, modifiés en permanence |
+
+Donc la question n'est pas « faut-il versionner les captures » - posée large, elle se reporte
+indéfiniment - mais **« faut-il versionner ces 41 fichiers-là »**. C'est un `.gitignore` d'une
+ligne et ça se tranche en une minute.
+
+**10bis.11 Les deux rouges préexistants restants** - OUVERT, diagnostiqués le 01/08, **non
+instruits**. Aucun des deux ne cache un défaut produit, et c'est mesuré, pas supposé - à la
+différence du troisième, où la cause connue était fausse (cf section 1).
+
+- `verify/projets-ui.verif.mjs` : attend `input[aria-label='Slug du projet']`, et cet attribut
+  **n'existe nulle part dans `src/`**. Le formulaire a changé au commit `4408b51` (« les champs de
+  chemin disparaissent ») et le vecteur n'a pas suivi. **Test périmé, le produit a raison.**
+- `visual.spec.mjs > panneau vue mobile` : la baseline porte une **adresse tailnet réelle** et une
+  **heure courante**. Elle est instable **par construction** : régénérée le 01/08, elle est
+  retombée rouge au run suivant. Ne se répare pas en repeignant - soit on masque ces deux zones,
+  soit on retire le test en écrivant pourquoi.
+
+**Le profil commun des trois, et c'est lui qui compte** : personne ne les regardait, donc aucun ne
+disait plus rien. Mais ils n'étaient **pas de la même nature**, et les traiter d'un bloc aurait
+fait disparaître le seul qui avait raison de rougir.
+
+**10bis.12 L'écran ne dit pas quelle version il sert** - OUVERT, **conception à Jarvis**. Le
+mécanisme existe : le serveur mobile injecte déjà dans la coquille au moment de servir (l'origine
+de la sentinelle, par ancrage sur la balise `<title>`). Ce qui manque est de décider **quoi**
+afficher : un SHA est vrai mais illisible, « à jour » est lisible mais faux dès qu'on bascule une
+branche. Motivé par l'incident du 01/08 - le téléphone a servi du code non mergé pendant 50
+minutes sans qu'aucun écran ne puisse le dire.
+
+**10bis.13 La saisie humaine des liens externes n'existe pas** - OUVERT. Zéro occurrence de
+`links` dans tout `src/` : **Matteo ne peut pas saisir un lien lui-même**. Mais un écrivain
+atteignable existe - `project.create` est un **upsert** (`model.mjs:66-83`, fusion et non
+écrasement, exercé sur espace jetable), joignable par le pont, et c'est Jarvis qui pose les liens
+sur indication de Matteo.
+
+**Donc ce n'est PAS `decisions.jsonl`**, qui n'avait aucun producteur atteignable. La distinction
+est « le moteur répond ≠ l'utilisateur peut déclencher », et elle tombe du bon côté ici. Lié à la
+réparation de la fenêtre bureau. **Limite connue de l'écrivain** : aucun chemin ne **retire** un
+lien - `{prod: ""}` le vide sans le supprimer.
+
+**10bis.14 Le pluriel du pouls est inconditionnel** - OUVERT, cosmétique. « 1 ouvertes », « 1
+clos », et « livrées / sem. » porte le même défaut. Volontairement hors du lot #15 : c'est une
+ligne d'affichage sans rapport avec la contradiction entre surfaces, et la mélanger aurait rendu
+le diff moins lisible.
+
+**10bis.15 Les slugs de projet sont restés en arrière** - OUVERT. `roster-poc` porte encore
+l'ancien nom du produit. Et le projet de l'app se nomme **`ridlkod`** - avec un `l` -, ce qui
+n'est ni le nom du produit ni celui du dépôt. Mesuré le 02/08 sur `~/AgentDesk/projects/`.
+Renommer un slug touche les chemins sur disque et les `project` des enveloppes déjà posées : à
+instruire avant de faire, pas à corriger au passage.
+
+**10bis.16 `verify/roster-ui.verif.mjs` porte encore l'ancien nom** - OUVERT, cosmétique,
+signalé pendant le lot #16.
 
 ---
 
@@ -775,6 +965,15 @@ transformer en acquis.
   faire rougir « surface non déclarée » sur des serveurs légitimes. Plausible, non mesuré.
 - **Les treize journaux `check(true, ...)`** posés après une attente non rattrapée. Le garde
   du harnais partagé rend l'absence de verdict visible ; il ne corrige pas les sites.
+  **Un de moins depuis la PR #16** : celui de `roster-ui.verif.mjs` portait un vert qui
+  n'évaluait rien, et il masquait un vrai défaut - l'assertion se satisfaisait de l'écho de son
+  propre prompt. **Les douze autres n'ont pas été revus**, et ce cas montre qu'ils ne sont pas
+  seulement inélégants : tant que l'attente qui précède tient, ils ne mentent qu'à moitié ; le
+  jour où on la déplace, le vert reste et ne mesure plus rien.
+- **Les statuts des sections 3 à 9 n'ont pas été remesurés le 02/08.** La mise à jour de cette
+  date a porté sur la section 1, la 2.3, la 10bis et ce registre. Ce qui porte `NON REVÉRIFIÉ`
+  ailleurs le porte toujours, et ce qui porte un autre statut le tient de sa date d'origine -
+  pas d'une mesure du 02/08.
 - **Les réglages du rappel contextuel** (taille de la fenêtre, décroissance) sont réglables et
   non mesurés. Aucun taux de rappel n'a jamais été mesuré pour Berlioz.
 
