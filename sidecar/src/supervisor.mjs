@@ -20,6 +20,7 @@ import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
+import { repondreArbitrage } from "./decisions/repondre.mjs";
 import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
@@ -1138,6 +1139,10 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // garde a lui. Ce qu'il ajoute, et lui seul peut le faire, c'est
     // l'ORIGINE - imposee par le transport, jamais declaree par l'appelant.
     cloreOrdre: (order_id, note, { origine }) => clore(order_id, note, origine),
+    // REPONDRE A UN ARBITRAGE depuis le telephone. Meme implementation que le
+    // bureau : une seconde « pour le mobile » divergerait, et c'est toujours
+    // celle qu'on ne teste pas qui derive.
+    repondreArbitrage: (params, { origine }) => repondre(params, { origine }),
     rouvrirOrdre: (order_id, { origine }) => rouvrir(order_id, origine),
     deciderApprobation: ({ approval_id, decision, note }) => {
       // HORS-HUB (sabotage geste-approbation-hors-hub) : chemin parallele non
@@ -2445,6 +2450,15 @@ function signature(origine) {
   return origine ?? "ui";
 }
 
+/** Repondre a un arbitrage : l'implementation vit dans son module, partagee par
+ *  les deux surfaces et par le vecteur (voir decisions/repondre.mjs). Ici on ne
+ *  fait que lui donner le magasin et l'emetteur d'evenements. */
+const repondre = (params, { origine }) =>
+  repondreArbitrage(arbitrages, params, {
+    origine,
+    emettre: (event, p) => write({ event, params: p }),
+  });
+
 function clore(order_id, note, origine) {
   const entry = {
     order_id: ordreConnu(order_id),
@@ -3059,6 +3073,29 @@ const METHODS = {
   // doublure. Le geste de reponse arrive au lot 3 avec ses deux surfaces.
   "arbitrage.list": ({ statut = null } = {}) => arbitrages.liste({ statut }),
   "arbitrage.compte": () => arbitrages.compte(),
+
+  /**
+   * REPONDRE - le second etat du meme objet (lot 3).
+   *
+   * `par` est impose par l'ORIGINE de l'appel, jamais lu de la charge utile :
+   * meme regle que `decided_by` du hub, et pour la meme raison - « d'ou est
+   * venue cette reponse » doit rester une question a laquelle on peut repondre.
+   *
+   * IL N'Y A AUCUNE CONSIGNATION ICI, et c'est le point de conception. La
+   * decision de projet n'est pas ECRITE au moment de repondre : elle est LUE
+   * depuis le magasin par la vue projet (`decisionsDepuisArbitrages`). Recopier
+   * creerait deux registres du meme fait, donc un jour deux verites.
+   *
+   * LE PROJET S'ATTACHE ICI, si Matteo le donne, et avec sa trace. Jamais
+   * devine : un arbitrage souleve avant que le projet soit connu ne porte pas
+   * forcement sur celui que l'agent aura ensuite, et le rattacher au premier
+   * venu rangerait la question au mauvais endroit avec l'apparence d'avoir bien
+   * fait. Sans projet, il reste consigne sans projet - donc absent des vues
+   * projet, present sur l'accueil qui ne filtre pas.
+   */
+  "arbitrage.repondre": ({ id, reponse, projet = null }) =>
+    repondre({ id, reponse, projet }, { origine: "ui" }),
+
 
   "approval.rules": ({ agent }) => hub.readRules(agent),
   "approval.revoke": ({ agent, rule }) => hub.revokeRule(agent, rule),

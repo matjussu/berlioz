@@ -114,6 +114,20 @@ body {
 /* LA VERSION SERVIE. Discrete a dessein : on ne la lit qu'en la cherchant, et
    la chercher est deja la reponse. Une couleur d'alerte ferait croire a un
    probleme sur la branche normale, qui est le cas courant. */
+/* LE GESTE DE REPONSE. Meme famille visuelle que `.decision` : c'est le meme
+   niveau d'engagement, il ne doit pas avoir l'air plus anodin. */
+.reponse { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.reponse__champ {
+  flex: 1 1 180px; min-width: 0; font: inherit; font-size: 13px;
+  padding: 8px 10px; border: 1px solid var(--filet); background: var(--fond);
+  color: var(--encre); border-radius: 0;
+}
+.reponse__projet {
+  font: inherit; font-size: 12px; padding: 7px 8px;
+  border: 1px solid var(--filet); background: var(--fond); color: var(--encre); border-radius: 0;
+}
+.reponse__retour { font-size: 11px; color: var(--attenue); flex-basis: 100%; }
+
 .entete__version {
   font-size: 10px; color: var(--attenue); letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums; opacity: 0.75;

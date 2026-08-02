@@ -178,6 +178,8 @@ export function RosterWindow() {
             activite={state.activite}
             approvals={state.approvals}
             arbitrages={state.arbitrages}
+            projets={state.projects}
+            onRepondre={r.repondreArbitrage}
             ordres={state.ordres}
             selection={decision}
             onSelection={setDecision}
