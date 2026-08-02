@@ -41,7 +41,15 @@ function Horloge() {
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   return (
-    <span className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums">
+    // `data-horloge` : le SEUL element non deterministe de cette barre. Il
+    // porte une marque pour qu'une capture de reference puisse le masquer -
+    // sans elle, toute baseline incluant la barre haute echouerait a la minute
+    // suivante, et on prendrait l'habitude de la regenerer sans la lire. C'est
+    // le defaut mesure le 01/08 sur la baseline du panneau « vue mobile ».
+    <span
+      data-horloge
+      className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
+    >
       {hh}
       {/* Le deux-points en vermillon vient des planches : c'est la seule
           etincelle de couleur de la barre. Il passe par le vermillon de TEXTE

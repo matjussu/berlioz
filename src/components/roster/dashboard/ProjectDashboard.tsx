@@ -191,6 +191,43 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * VOCABULAIRE DES LIENS CONNUS - source unique, partagee avec le telephone.
+ *
+ * Le modele ne contraint AUCUNE cle (`model.mjs:76` fusionne ce qu'on lui
+ * donne), donc ce vocabulaire nomme proprement ce qu'on sait nommer et ne
+ * refuse rien. Une cle inconnue est rendue TELLE QUELLE, jamais jetee : la
+ * filtrer ferait disparaitre une donnee deja saisie, ce qui est pire que de
+ * l'afficher sans libelle. Meme doctrine que « Non classe » et « Non
+ * rattache » - ce qu'on ne sait pas ranger reste visible.
+ *
+ * `depot` n'y figure PAS : le lien du depot est DERIVE du remote git
+ * (`repoWebUrl`) et vit dans le pouls. L'ajouter ici en ferait un champ
+ * saisissable qui doublonnerait un calcul juste.
+ */
+const LIENS_CONNUS: Record<string, string> = {
+  prod: "Site en production",
+  site: "Site en production",
+  backend: "Backend",
+  api: "API",
+  docs: "Documentation",
+};
+
+/**
+ * AUCUN ETAT N'EST AFFICHE A COTE D'UN LIEN, et c'est une regle, pas un
+ * oubli. L'arbitrage du 21/07 (en-tete de ce fichier) interdit l'etat de CI et
+ * la derniere mise en production parce que le moteur ne les mesure pas. La
+ * pente de ce lot etait d'ajouter une pastille « en ligne » ; elle reviendrait
+ * aussi par une couleur ou par le mot « actif ».
+ *
+ * Un lien que l'utilisateur a donne est honnete : on ne pretend rien sur ce
+ * qu'il y a au bout. Un voyant vert, lui, affirme une mesure qu'on n'a pas
+ * faite.
+ */
+function libelleLien(cle: string): string {
+  return LIENS_CONNUS[cle.toLowerCase()] ?? cle;
+}
+
 /** URL navigable d'un remote git (ssh ou https), ou null si non reconnu. */
 function repoWebUrl(remote: string | null | undefined): string | null {
   if (!remote) return null;
@@ -494,6 +531,39 @@ export function ProjectDashboard({
               )}
             </div>
           </Section>
+
+          {/* LIENS EXTERNES SAISIS. La section n'apparait qu'avec des liens :
+              il n'existe aucun geste de saisie sur cette surface, donc une
+              section vide serait une invitation sans porte. Le lien du depot
+              n'est pas ici - il est derive du remote git et vit dans le pouls,
+              en haut. */}
+          {Object.keys(digest.links ?? {}).length > 0 && (
+            <Section title="Liens du projet" count={Object.keys(digest.links ?? {}).length}>
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                {Object.entries(digest.links ?? {})
+                  // Une cle sans valeur ne produit PAS de lien : elle mènerait
+                  // nulle part, et un lien mort se lit comme un defaut du
+                  // produit. On la garde visible, sans ancre.
+                  .map(([cle, url]) =>
+                    url ? (
+                      <a
+                        key={cle}
+                        href={url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[13px] text-rk-mid transition-colors hover:text-rk-accent-txt"
+                      >
+                        {libelleLien(cle)} ↗
+                      </a>
+                    ) : (
+                      <span key={cle} className="text-[13px] text-rk-faint">
+                        {libelleLien(cle)} · sans adresse
+                      </span>
+                    ),
+                  )}
+              </div>
+            </Section>
+          )}
 
           {/* Decisions de PROJET - distinctes des decisions d'approbation du
               hub (Activite recente) : deux natures, jamais fondues. Le

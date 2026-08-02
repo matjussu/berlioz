@@ -430,10 +430,28 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   // lecteur : le verbe project.decision consignait dans le vide (22/07).
   const decisions = readJsonl(path.join(projectDir(workspaceDir, slug), "decisions.jsonl"));
 
+  // LIENS EXTERNES DU PROJET, transportes a partir du 01/08.
+  //
+  // Ils s'ecrivaient dans project.json depuis toujours (model.mjs:58 et :76)
+  // et n'etaient PORTES par aucun digest - zero occurrence de `links` dans ce
+  // fichier avant ce lot. Ce n'etait donc pas un champ manquant, c'etait un
+  // champ qu'aucun ecran ne POUVAIT recevoir, meme en le codant.
+  //
+  // A ne pas confondre avec le lien du DEPOT, qui existe deja et qui est
+  // DERIVE du remote git (`repos[].remote`, plus haut) : celui-la se calcule,
+  // il ne se saisit pas. Ceux-ci sont saisis - site en production, backend -
+  // et rien ne peut les deviner.
+  //
+  // Objet libre, rendu tel quel : aucune cle n'est contrainte par le modele,
+  // donc filtrer ici ferait DISPARAITRE une donnee deja saisie. Le tri entre
+  // cles connues et inconnues appartient a l'affichage, qui montre les deux.
+  const links = project?.links ?? {};
+
   return {
     slug,
     generated_at: new Date().toISOString(),
     project: project ?? null,
+    links,
     orders: mine,
     blockers,
     prevu,

@@ -36,7 +36,19 @@ const iso = (msAvant) => new Date(Date.now() - msAvant).toISOString();
  *        arborescence de projet, il emprunte celle qui sera lue.
  */
 export function garnir(WS, ensureProject) {
-  ensureProject(WS, "plein", { name: "Projet Plein" });
+  // LIENS EXTERNES : deux cles CONNUES du vocabulaire, une INCONNUE, et une
+  // SANS ADRESSE. Les quatre cas que l'affichage doit distinguer, et le
+  // troisieme est celui qui compte - une cle inconnue doit rester visible, la
+  // filtrer ferait disparaitre une donnee deja saisie.
+  ensureProject(WS, "plein", {
+    name: "Projet Plein",
+    links: {
+      prod: "https://exemple.fr",
+      backend: "https://api.exemple.fr",
+      "tableau-de-suivi": "https://suivi.exemple.fr",
+      brouillon: "",
+    },
+  });
   ensureProject(WS, "vide", { name: "Projet Vide" });
 
   fs.mkdirSync(path.join(WS, "services", "poste", "bus"), { recursive: true });
@@ -175,4 +187,5 @@ export const ATTENDU = {
   decisions: 6,
   assets: 2,
   approbationsRecentes: 1,
+  liens: 4,
 };

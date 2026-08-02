@@ -113,6 +113,10 @@ try {
     `D2c: le decor produit 1 approbation decidee (recu ${dPlein.approvals.recent.length})`
   );
   check(
+    Object.keys(dPlein.links ?? {}).length === ATTENDU.liens,
+    `D2d: le digest TRANSPORTE les ${ATTENDU.liens} liens (recu ${Object.keys(dPlein.links ?? {}).length})`
+  );
+  check(
     dPlein.assets.length === ATTENDU.assets,
     `D2b: le decor produit 2 assets, SOUS le plafond de 4 (recu ${dPlein.assets.length})`
   );
@@ -275,6 +279,55 @@ try {
     `L5: un chantier n'est rendu qu'une fois sur l'ecran (recu ${occurrences})`
   );
 
+  // ---------- X : LES LIENS EXTERNES ----------
+  // PRECONDITION EXIGEE pour les assertions d'ABSENCE ci-dessous (X4, X5) :
+  // « aucun mot d'etat » et « pas de doublon du depot » sont vrais a vide
+  // quand la section n'existe pas. Une preuve portant sur zero element doit
+  // echouer, pas passer - meme durcissement que L4.
+  const liensPresents = (await s.page.$("[data-section='liens']")) !== null;
+  const texteLiens = await lire("[data-section='liens']");
+  check(
+    (texteLiens ?? "").includes("Site en production"),
+    "X1: une cle CONNUE est rendue avec son libelle, pas son slug"
+  );
+  // X2 est la propriete qui compte : le modele ne contraint aucune cle, donc
+  // filtrer sur un vocabulaire ferait DISPARAITRE une saisie. Ce qu'on ne sait
+  // pas nommer reste visible sous son nom brut.
+  check(
+    (texteLiens ?? "").includes("tableau-de-suivi"),
+    "X2: une cle INCONNUE reste visible, rendue telle quelle"
+  );
+  // X3 : une cle sans adresse ne devient pas une ancre morte.
+  const ancres = await s.page.$$eval("[data-section='liens'] a", (n) =>
+    n.map((e) => e.getAttribute("href"))
+  );
+  check(
+    ancres.length === 3 && !ancres.includes(""),
+    `X3: une cle SANS adresse n'est pas une ancre (${ancres.length} ancre(s) pour 4 liens)`
+  );
+  check(
+    (texteLiens ?? "").includes("sans adresse"),
+    "X3b: ... et elle reste visible, avec son manque dit"
+  );
+  // X4 : AUCUN ETAT affiche a cote d'un lien. L'arbitrage du 21/07 interdit
+  // le voyant ; il reviendrait aussi bien par un mot. On interdit donc le
+  // vocabulaire, pas seulement la pastille.
+  const motsInterdits = ["en ligne", "actif", "hors ligne", "disponible", "ok"];
+  const trouve = motsInterdits.filter((m) => (texteLiens ?? "").toLowerCase().includes(m));
+  check(
+    liensPresents && trouve.length === 0,
+    `X4: aucun mot suggerant un etat a cote d'un lien (section presente=${liensPresents}, trouve: ${trouve.join(",") || "aucun"})`
+  );
+  // X5 : le lien du DEPOT n'est pas dans cette section. Il est DERIVE du
+  // remote git et vit dans le pouls ; le dupliquer ici en ferait un champ
+  // saisissable doublonnant un calcul juste.
+  check(
+    liensPresents &&
+      !(texteLiens ?? "").toLowerCase().includes("dépôt") &&
+      !(texteLiens ?? "").toLowerCase().includes("depot"),
+    `X5: le lien du depot n'est pas duplique dans les liens saisis (section presente=${liensPresents})`
+  );
+
   // ---------- M : SECTIONS ET BLOC DE FIN, MEME SOURCE ----------
   // M3 - TEMOIN POSITIF d'abord : tout est rempli ici, donc AUCUN bloc de fin.
   const blocPlein = await s.page.$("[data-section='manques']");
@@ -298,7 +351,9 @@ try {
     n.map((e) => e.getAttribute("data-manque"))
   );
   check(
-    manques.includes("decisions") && manques.includes("backlog"),
+    manques.includes("decisions") &&
+      manques.includes("backlog") &&
+      manques.includes("liens"),
     `M1: le projet vide ENUMERE ce qu'il n'a pas encore (recu ${manques.join(",")})`
   );
   // M2 : « aucune demande en attente » n'est PAS un manque. Une bonne nouvelle

@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { test, expect } from "/home/matteo_linux/projets/.claude/verify-kit/test.mjs";
 import { settle } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
-import { ouvrirReglage, appMontee } from "./portes.mjs";
+import { ouvrirReglage, appMontee, ongletHaut } from "./portes.mjs";
 
 let bridge = null;
 let WS = null;
@@ -119,4 +119,43 @@ test("creation d'agent", async ({ page }) => {
   );
   await settle(page);
   await expect(page).toHaveScreenshot("creation-agent.png", { fullPage: false });
+});
+
+// ---------------------------------------------------------------------------
+// LE TABLEAU DE BORD PROJET (lot 3, 01/08).
+//
+// POURQUOI IL N'ETAIT PAS COUVERT : les surfaces ci-dessus sont capturees sur
+// un espace VIDE, ou elles sont deterministes. Le tableau de bord n'existe
+// qu'avec un projet garni, donc personne ne l'avait jamais photographie - une
+// surface qu'aucun vecteur ne chargeait. Le decor partage la rend accessible
+// sans rien inventer : ses dates sont relatives, donc la capture est stable.
+//
+// CE QU'ELLE GARDE EN PARTICULIER : que le lien du depot reste dans le pouls
+// et ne se duplique pas dans la section des liens saisis, et qu'aucun etat
+// n'apparait a cote d'une adresse.
+// ---------------------------------------------------------------------------
+test("tableau de bord projet, avec liens externes", async ({ page }) => {
+  const { garnir } = await import("./decor-tableau-bord.mjs");
+  const { ensureProject } = await import("../sidecar/src/projects/model.mjs");
+  garnir(WS, ensureProject);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ongletHaut(page, "Projets");
+  await page.click("button[data-projet='plein']");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="tableau-bord-projet"]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  // L'HORLOGE EST MASQUEE, pas toleree par un seuil. Un `maxDiffPixelRatio`
+  // laxiste laisserait passer bien autre chose qu'une minute qui change ; le
+  // masque dit exactement ce qui est exclu et pourquoi. Sans lui, cette
+  // baseline serait rouge des la minute suivante - le defaut qu'on refuse de
+  // repeindre sur « vue mobile », introduit par la porte de derriere.
+  await expect(page).toHaveScreenshot("tableau-bord-projet.png", {
+    fullPage: false,
+    mask: [page.locator("[data-horloge]")],
+  });
 });
