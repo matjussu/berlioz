@@ -3071,11 +3071,20 @@ const METHODS = {
   // ---------- arbitrages (chantier 4.0, lot 1) ----------
   //
   // LECTURE SEULEMENT, et deux verbes, pas plus. L'ECRITURE n'a volontairement
-  // pas de verbe RPC : le seul chemin d'emission de ce lot est celui de
-  // l'agent (`arbitrage-out`, hors bus). Ouvrir une seconde porte ici
-  // donnerait a un vecteur un chemin plus facile que celui de la production,
-  // et c'est cette facilite qui fait qu'on finit par ne mesurer que la
-  // doublure. Le geste de reponse arrive au lot 3 avec ses deux surfaces.
+  // pas de verbe RPC : le seul chemin d'emission est celui de l'agent
+  // (`arbitrage-out`, hors bus). Ouvrir une seconde porte ici donnerait a un
+  // vecteur un chemin plus facile que celui de la production, et c'est cette
+  // facilite qui fait qu'on finit par ne mesurer que la doublure.
+  //
+  // LA CONSEQUENCE, ecrite le 02/08 a 22h30 parce qu'elle manquait ici : SEUL
+  // UN AGENT HEBERGE PEUT POSER. Un agent non heberge - Jarvis et Claudette
+  // aujourd'hui - n'a aucun chemin, donc le mecanisme n'a aucun producteur
+  // avant la migration. J'avais ecrit le motif du refus sans ecrire ce qu'il
+  // coute : « ne pas donner au vecteur un chemin plus facile » n'est pas « ne
+  // donner de chemin a personne d'autre », et j'ai livre le second en croyant
+  // n'avoir choisi que le premier. Voir BACKLOG 4.0bis - la voie a ouvrir est
+  // un arbitrage de Matteo, et le piege a eviter est un `agent` lu dans la
+  // charge utile, qui rouvrirait l'usurpation que le canal IPC ferme.
   "arbitrage.list": ({ statut = null } = {}) => arbitrages.liste({ statut }),
   "arbitrage.compte": () => arbitrages.compte(),
 
