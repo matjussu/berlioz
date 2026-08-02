@@ -419,6 +419,14 @@ export const SABOTAGES = {
   // prouve seulement qu'il y a un badge. Lu par la coquille du telephone.
   "version-badge-ment":
     "le badge de version annonce `main` quelle que soit la branche servie : la fenetre est surveillee par un temoin incapable de rougir.",
+  // ---- Lot 5 (02/08). LES DEUX LEVIERS FONT DISPARAITRE UN OBJET QUI AURAIT
+  // DU PASSER LE FILTRE, jamais un que le filtre ecarte a raison : sur une
+  // surface qui filtre, l'absence est legitime, et un levier mal choisi
+  // rougirait sur du correct.
+  "planning-agent-sans-ordre-muet":
+    "le planning ne groupe plus que par les ordres : un agent qui existe et travaille sans ordre disparait de l'ecran fait pour voir qui travaille. Restaure l'etat d'avant le lot 5.",
+  "projet-arbitrage-rattache-muet":
+    "la vue projet exige un ORDRE en plus du projet : un arbitrage qui porte bien l'attribut projet disparait quand meme. Objet qui aurait du passer le filtre, pas objet filtre a raison.",
   "arbitrage-repond-sans-consigner":
     "la reponse est enregistree mais le projet n'est jamais attache : l'arbitrage quitte les « en attente » sans rejoindre les decisions du projet, et ca ressemble a un succes.",
   "arbitrage-gate":

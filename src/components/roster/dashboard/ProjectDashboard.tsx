@@ -592,6 +592,37 @@ export function ProjectDashboard({
             </Section>
           )}
 
+          {/* LES ARBITRAGES DE CE PROJET - les questions qui attendent encore,
+              a distinguer des decisions consignees juste en dessous : ce sont
+              les deux etats du meme objet, et les separer a l'ecran est ce qui
+              rend la difference lisible. Cette surface FILTRE sur l'attribut
+              projet : un arbitrage sans projet n'y est pas, et c'est l'accueil
+              qui garantit qu'il reste visible. */}
+          {(digest.arbitrages ?? []).length > 0 && (
+            <Section title="Arbitrages en attente" count={(digest.arbitrages ?? []).length}>
+              <div className="flex flex-col">
+                {(digest.arbitrages ?? []).map((a) => (
+                  <div
+                    key={a.id}
+                    data-arbitrage={a.id}
+                    className="flex items-baseline gap-3 border-t border-rk-line-faint py-2.5"
+                  >
+                    <span className="w-[130px] flex-none text-[10.5px] text-rk-ghost">
+                      {formatRelative(a.cree_le)}
+                      {a.bloquant ? " · bloque" : ""}
+                    </span>
+                    <span className="flex-1 text-[13px] text-rk-mid">
+                      {a.question}
+                      <span className="mt-1 block text-[11.5px] leading-relaxed text-rk-ghost">
+                        {a.agent} recommande : {a.recommandation}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+
           {/* Decisions de PROJET - distinctes des decisions d'approbation du
               hub (Activite recente) : deux natures, jamais fondues. Le
               fichier decisions.jsonl avait un ecrivain et zero lecteur

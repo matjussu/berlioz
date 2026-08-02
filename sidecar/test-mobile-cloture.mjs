@@ -276,6 +276,12 @@ const srv = creerServeurMobile({
   // et c'est le comportement voulu : une route declaree que rien ne sert est une
   // promesse morte.
   repondreArbitrage: ({ id, reponse }, { origine }) => ({ id, reponse, origine }),
+  // LES RETOURS NON RATTACHES (lot 5), injectes des leur declaration. La garde
+  // ne les a vus qu'a la SECONDE tentative : le premier jet du handler ecrivait
+  // « non branches » au pluriel, et l'assertion reconnait le littéral « non
+  // branche sur ce serveur ». Une route declaree et non branchee etait donc
+  // passee. Le littéral est un contrat entre le serveur et cette garde.
+  listerRejets: () => ({ rejets: [], count: 0, par_motif: {}, hint: null }),
 
   // LES DEUX GESTES DE LA FICHE (lot D, 01/08), injectes des leur declaration.
   // L'assertion C3-cablage les a reclames a la seconde ou le manifeste a

@@ -82,6 +82,11 @@ const SABOTAGES_UI = {
   // retrouve - meme s'il n'a pas de consommateur cote bureau aujourd'hui.
   "version-badge-ment":
     "le badge de version annonce `main` quelle que soit la branche servie : un temoin incapable de rougir",
+  // Lu par la coquille du telephone comme par le bureau : le planning des deux
+  // surfaces doit pouvoir perdre un agent sans ordre, sinon « il est visible »
+  // n'est garde par rien.
+  "planning-agent-sans-ordre-muet":
+    "le planning ne groupe plus que par les ordres : un agent qui travaille sans ordre disparait de l'ecran fait pour voir qui travaille",
   "arbitrage-accueil-muet":
     "l'accueil laisse tomber les arbitrages sans projet a l'affichage : enregistres, comptes, et invisibles la ou Matteo regarde",
 } as const;
