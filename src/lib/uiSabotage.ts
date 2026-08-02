@@ -76,6 +76,12 @@ const SABOTAGES_UI = {
   // Le meme nom est lu par la coquille du telephone (index.html), sur la meme
   // cle : un seul levier casse les deux surfaces, parce que c'est un seul
   // defaut a deux visages.
+  // Le badge de version vit dans la coquille du telephone, qui lit la MEME
+  // cle. Declare ici parce que cette liste est l'inventaire des leviers d'UI,
+  // et qu'un levier absent de l'inventaire est un levier que personne ne
+  // retrouve - meme s'il n'a pas de consommateur cote bureau aujourd'hui.
+  "version-badge-ment":
+    "le badge de version annonce `main` quelle que soit la branche servie : un temoin incapable de rougir",
   "arbitrage-accueil-muet":
     "l'accueil laisse tomber les arbitrages sans projet a l'affichage : enregistres, comptes, et invisibles la ou Matteo regarde",
 } as const;

@@ -39,6 +39,13 @@ import { projeterOrdre } from "./projection-ordre.mjs";
 import { estIpTailnet } from "./tailnet.mjs";
 import { trierChamps } from "../champs-agent.mjs";
 import { sabotaged } from "../sabotage.mjs";
+import { libelleVersion } from "../version-arbre.mjs";
+
+/** Echappement d'un attribut HTML. Un nom de branche est une chaine libre :
+ *  rien n'interdit d'y mettre un guillemet, et une injection de meta qui ne
+ *  l'echappe pas se casse sur la premiere branche exotique. */
+const attr = (v) =>
+  String(v ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 /**
  * Un signal de source designe-t-il le tailnet ? UNIQUEMENT appele depuis le
@@ -242,6 +249,10 @@ export function creerServeurMobile(deps) {
     // lieu, et l'ecran le DIT au lieu d'afficher une liste vide (drapeau
     // `arbitrages_mesures` ci-dessous).
     listerArbitrages = null,
+    // CE QUE CE PROCESSUS SERT - branche et commit, releves par l'appelant a
+    // SON demarrage. Absent = la page dira qu'elle ne le sait pas, jamais
+    // qu'elle sert `main`.
+    versionServie = null,
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
@@ -278,7 +289,21 @@ export function creerServeurMobile(deps) {
       // SERVIR. La coquille doit pouvoir l'interroger quand Roster est mort,
       // donc elle ne peut pas demander l'adresse a ce moment-la - il faut
       // qu'elle la porte deja.
-      if (nom.endsWith(".html") && origineDe(sentinelleUrl)) {
+      // DEUX INJECTIONS, UNE SEULE ANCRE ET UN SEUL REMPLACEMENT.
+      //
+      // On etend le mecanisme existant plutot que d'en ecrire un second : son
+      // ancre est la BALISE `<title>` depuis le 31/07 - elle valait le NOM du
+      // produit, et le renommage en Berlioz l'a cassee net, la page rendant 500
+      // a tout client configure. Un second remplacement ecrit a cote aurait sa
+      // propre ancre, donc son propre jour ou il casse.
+      const metas = [];
+      if (origineDe(sentinelleUrl))
+        metas.push(`<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`);
+      if (versionServie)
+        metas.push(
+          `<meta name="berlioz-version" content="${attr(libelleVersion(versionServie))}" data-portee="${attr(versionServie.portee ?? "")}">`
+        );
+      if (nom.endsWith(".html") && metas.length) {
         // L'ANCRE NE PORTE PLUS LE NOM DU PRODUIT, et c'est une lecon du
         // 31/07. Elle valait "<title>Roster</title>" : le renommage du titre
         // en Berlioz l'a donc cassee net, et la page a repondu 500 a tout
@@ -300,12 +325,7 @@ export function creerServeurMobile(deps) {
             detail: `attendu une balise <title> dans ${nom}`,
           });
         }
-        contenu = Buffer.from(
-          brut.replace(
-            ANCRE,
-            `${trouvee[0]}\n<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`
-          )
-        );
+        contenu = Buffer.from(brut.replace(ANCRE, `${trouvee[0]}\n${metas.join("\n")}`));
       }
       res.writeHead(200, { "content-type": TYPES[path.extname(nom)] });
       return res.end(contenu);

@@ -58,6 +58,56 @@ const SABOTAGES_COQUILLE = (() => {
 })();
 const sabotageCoquille = (nom) => SABOTAGES_COQUILLE.has(nom);
 
+/**
+ * QUELLE VERSION CETTE PAGE EST EN TRAIN D'ETRE SERVIE.
+ *
+ * Inscrite dans la page par le serveur au moment de la servir, comme l'origine
+ * de la sentinelle et par le meme mecanisme. Elle ne se demande pas : une page
+ * qui interrogerait le moteur pour savoir quelle version le sert dependrait du
+ * moteur pour repondre a une question qui compte surtout quand il va mal.
+ *
+ * POURQUOI CETTE LIGNE EXISTE. La sentinelle relance Berlioz depuis l'arbre de
+ * travail, donc n'importe quelle branche montee pour une verification part en
+ * production au relevement suivant. C'est arrive deux fois : le 01/08 par un
+ * `git switch` volontaire, 50 minutes de code non merge sur ce telephone ; le
+ * 02/08 sans que personne fasse rien. Les deux se seraient vus en trois
+ * secondes si cette page l'avait dit.
+ *
+ * CE QU'ELLE NE PROUVE PAS, et l'attribut `data-portee` le porte : le commit
+ * d'origine n'est pas l'etat exact du code, les modifications non commitees ne
+ * sont pas vues.
+ *
+ * sabotage `version-badge-ment` : le badge annonce `main` quoi qu'il serve.
+ * C'est le levier du lot - sans lui, un badge vert prouverait seulement qu'il y
+ * a un badge, et la fenetre serait surveillee par un temoin qu'on n'a jamais vu
+ * rougir.
+ */
+const META_VERSION = document.querySelector('meta[name="berlioz-version"]');
+const VERSION_SERVIE = sabotageCoquille("version-badge-ment")
+  ? `main · ${(META_VERSION?.content ?? "").split("·").pop()?.trim() || "0000000"}`
+  : (META_VERSION?.content ?? null);
+const PORTEE_VERSION = META_VERSION?.dataset.portee ?? "";
+
+/**
+ * LA LIGNE DE SOURCE DE L'ENTETE, ecrite UNE fois.
+ *
+ * Elle valait le meme litteral recopie dans les cinq ecrans. Y ajouter la
+ * version a cinq endroits aurait garanti qu'un sixieme ecran naisse sans elle -
+ * et un ecran sans version est exactement celui qu'on regardera le jour ou la
+ * question se posera.
+ */
+function sourceEntete() {
+  // SUR SA PROPRE LIGNE, et c'est une mesure qui l'impose. Colle a la suite de
+  // la source, la ligne depassait la largeur du telephone et RETOMBAIT - donc
+  // l'entete gagnait une hauteur variable selon le nom de la branche, et toute
+  // la page descendait avec elle. Vu sur la baseline du 02/08, en diff.
+  // Une ligne propre coute la meme hauteur et elle est previsible.
+  const v = VERSION_SERVIE
+    ? `<span class="entete__version" data-version title="${esc(PORTEE_VERSION)}">${esc(VERSION_SERVIE)}</span>`
+    : `<span class="entete__version" data-version data-non-lue>version non lue</span>`;
+  return `<span class="entete__source">Berlioz · sur cette machine</span>${v}`;
+}
+
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
 //
@@ -716,7 +766,7 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">${esc(projet.name ?? projet.slug)}</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
+        ${sourceEntete()}
       </div>
       <span class="pastille-lecture">Lecture seule</span>
     </header>
@@ -861,7 +911,7 @@ function ecranListeProjets(projets, attente = null) {
     <header class="entete">
       <div class="entete__titre">
         <span class="entete__projet">Projets</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
+        ${sourceEntete()}
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
@@ -1031,7 +1081,7 @@ function ecranCanaux(canaux) {
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">Canaux</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
+        ${sourceEntete()}
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
@@ -1309,7 +1359,7 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">Planning</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
+        ${sourceEntete()}
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>
@@ -1686,7 +1736,7 @@ function ecranAgents(agents) {
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
         <span class="entete__projet">Agents</span>
-        <span class="entete__source">Berlioz · sur cette machine</span>
+        ${sourceEntete()}
       </div>
       ${peutAgir ? "" : `<span class="pastille-lecture">Lecture seule</span>`}
     </header>

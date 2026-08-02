@@ -20,6 +20,7 @@ import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
+import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
 import {
@@ -84,6 +85,15 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH =
   process.env.ROSTER_CHILD_PATH || path.join(__dirname, "agent-child.mjs");
 const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+
+// QUELLE VERSION CE PROCESSUS SERT, relevee UNE FOIS a son demarrage.
+//
+// Une fois, et pas a chaque requete : la valeur qui compte est celle du code
+// CHARGE EN MEMOIRE, pas celle du disque. Relire a chaque appel annoncerait la
+// branche courante de l'arbre alors que le processus tournerait encore sur la
+// precedente - un ecran qui ment d'autant plus qu'on vient de changer de
+// branche, c'est-a-dire exactement au moment ou on le consulte.
+const VERSION_SERVIE = versionArbre(path.join(__dirname, "..", ".."));
 
 /**
  * Marque de CETTE instance, posee dans l'environnement de chaque enfant.
@@ -963,6 +973,10 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Matteo quand il n'est pas au poste : un arbitrage qui n'y arriverait pas
     // serait perdu pour lui, quoi qu'en dise le bureau.
     listerArbitrages: () => arbitrages.liste(),
+    // CE QUE CE PROCESSUS SERT. Releve a son demarrage, transporte tel quel :
+    // ce serveur ne relit pas l'arbre, sinon il annoncerait le disque et non
+    // le code qui repond.
+    versionServie: VERSION_SERVIE,
     /**
      * L'ETAT DE TOUS LES CANAUX. Un canal declare mais non demarre n'a pas de
      * connecteur en memoire : il est rendu quand meme, avec son verdict

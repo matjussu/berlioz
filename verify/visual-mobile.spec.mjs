@@ -91,6 +91,16 @@ test.beforeAll(async () => {
     // « pas pu etre lus » et la baseline garderait un ecran d'erreur en croyant
     // garder un ecran plein.
     listerArbitrages: () => magasinArbitrages.liste(),
+    // VERSION FIGEE : le badge de l'entete est rendu sur toutes les pages
+    // depuis le 02/08. Le laisser vide ferait garder « version non lue » a
+    // toutes les baselines - un etat d'exception fige en reference - et le
+    // brancher sur le vrai depot les ferait rougir a chaque commit.
+    versionServie: {
+      branche: "main",
+      sha: "0000000",
+      detache: false,
+      portee: "commit d'origine, pas l'etat exact du code",
+    },
     sentinelleUrl: null,
   });
   const port = await freePort(4631);

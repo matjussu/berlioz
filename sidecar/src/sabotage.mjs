@@ -415,6 +415,10 @@ export const SABOTAGES = {
     "le drapeau de mesure des arbitrages MENT : un ecran qui n'a pas pu lire le magasin annonce « aucun arbitrage en attente » comme un fait.",
   "arbitrage-accueil-muet":
     "l'accueil laisse tomber les arbitrages sans projet a l'affichage : ils sont enregistres, comptes, et invisibles la ou Matteo regarde.",
+  // ---- Version servie (02/08). Le levier du lot : sans lui, un badge vert
+  // prouve seulement qu'il y a un badge. Lu par la coquille du telephone.
+  "version-badge-ment":
+    "le badge de version annonce `main` quelle que soit la branche servie : la fenetre est surveillee par un temoin incapable de rougir.",
   "arbitrage-gate":
     "l'outil d'arbitrage repasse par le centre d'approbation : poser une question a Matteo demande d'abord l'autorisation de Matteo, et la session reste suspendue.",
   "arbitrage-agent-declare":
