@@ -268,7 +268,8 @@ export interface AssetEntry {
  * AUTORISE une action, un arbitrage TRANCHE une question, une decision de
  * projet CONSIGNE une reponse deja donnee.
  */
-export type { Arbitrage } from "./arbitrage.d.mts";
+import type { Arbitrage } from "./arbitrage.d.mts";
+export type { Arbitrage };
 
 /** Decision de PROJET (decisions.jsonl) - distincte des decisions
  *  d'approbation du hub, jamais fondues dans la meme liste. */
@@ -316,6 +317,10 @@ export interface ProjectDigest {
   repos: RepoActivity[];
   assets: AssetEntry[];
   decisions: ProjectDecision[];
+  /** Les arbitrages EN ATTENTE de ce projet, filtres sur l'attribut par le
+   *  moteur. Un arbitrage sans projet n'y est pas - la vue projet filtre, et
+   *  c'est l'accueil qui garantit qu'il reste visible. */
+  arbitrages: Arbitrage[];
   counts: { orders: number; done: number; blockers: number; assets: number; decisions: number };
 }
 

@@ -194,6 +194,7 @@ export function RosterWindow() {
             agents={state.agents}
             observed={state.observed}
             ordres={state.ordres}
+            arbitrages={state.arbitrages}
             chantiers={chantiers}
             projetCourant={projetCourant}
             onOuvrirOrdre={setFiche}

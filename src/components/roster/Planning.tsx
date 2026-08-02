@@ -23,12 +23,16 @@
 // les lignes.
 
 import { useState } from "react";
-import type { AgentStatus, ObservedState, OrderView } from "@/lib/agentHost";
+import type { AgentStatus, ObservedState, OrderView, Arbitrage } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { estNonClasse } from "@/lib/non-classe.mjs";
 import { lecturePlan } from "@/lib/plan-agent.mjs";
+// Meme contrat partage que l'accueil et le telephone : la selection de ce qui
+// attend vit une fois.
+import { enAttente } from "@/lib/arbitrage.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 
 /** Au-dela, la cellule ne grandit plus : elle defile et annonce le reste. */
 const CARTES_VISIBLES = 4;
@@ -157,6 +161,7 @@ export function Planning({
   agents,
   observed,
   ordres,
+  arbitrages,
   chantiers,
   projetCourant,
   onOuvrirOrdre,
@@ -168,6 +173,8 @@ export function Planning({
   /** Etat observe par agent. Porte le plan, qui n'a AUCUNE persistance. */
   observed: Record<string, ObservedState>;
   ordres: OrderView[];
+  /** Tous les arbitrages. `null` = non mesure, jamais « aucun ». */
+  arbitrages: Arbitrage[] | null;
   chantiers: Chantier[];
   /** Projet ou s'inscrit un nouveau chantier. `null` = aucun projet, donc le
    *  geste n'est pas offert plutot que d'ecrire dans un projet devine. */
@@ -179,13 +186,33 @@ export function Planning({
   const [saisie, setSaisie] = useState("");
 
   const parAgent = new Map<string, Map<Colonne, OrderView[]>>();
-  for (const slug of order) parAgent.set(slug, new Map());
+  // sabotage : le planning ne groupe plus que par les ordres. Le bureau ne
+  // portait PAS le trou du 6.1 - il pose deja une ligne par agent connu - mais
+  // sans levier, « un agent sans ordre est visible ici » ne serait garde par
+  // rien, et la propriete tiendrait par accident jusqu'au jour ou quelqu'un
+  // simplifie cette boucle.
+  if (!uiSabotaged("planning-agent-sans-ordre-muet"))
+    for (const slug of order) parAgent.set(slug, new Map());
   for (const o of ordres) {
     if (!parAgent.has(o.to)) parAgent.set(o.to, new Map());
     const m = parAgent.get(o.to)!;
     const c = colonneDe(o);
     m.set(c, [...(m.get(c) ?? []), o]);
   }
+  // LES ARBITRAGES DU PLANNING, groupes par AGENT : cet ecran repond a « ou en
+  // est chacun ». Bloquants d'abord dans chaque groupe - un arbitrage qui
+  // bloque son agent arrete un travail en cours, les autres attendent.
+  const arbitragesDe = new Map<string, Arbitrage[]>();
+  for (const x of enAttente(arbitrages)) {
+    if (!arbitragesDe.has(x.agent)) arbitragesDe.set(x.agent, []);
+    arbitragesDe.get(x.agent)!.push(x);
+  }
+  for (const liste of arbitragesDe.values())
+    liste.sort((x, y) => Number(Boolean(y.bloquant)) - Number(Boolean(x.bloquant)));
+  // Un agent CONNU DU SEUL MAGASIN a quand meme sa ligne : il a pose une
+  // question, donc il travaille, et cet ecran est fait pour voir qui travaille.
+  for (const slug of arbitragesDe.keys()) if (!parAgent.has(slug)) parAgent.set(slug, new Map());
+
   const lignes = [...parAgent.keys()];
   const compte = (c: Colonne) => ordres.filter((o) => colonneDe(o) === c).length;
 
@@ -299,6 +326,26 @@ export function Planning({
                         éteint en est une autre. Aucun des deux n'affirme qu'un
                         plan a existé : la donnée ne le porte pas. */}
                     <PlanAgent statut={agents[slug]?.status} plan={observed[slug]?.plan} />
+                    {/* CE QU'IL ATTEND DE MATTEO, bloquant d'abord. Le planning
+                        FILTRE - il ne montre d'un arbitrage que ce qui concerne
+                        son agent - et il a le droit de manquer des choses par
+                        construction, parce que l'accueil, lui, ne filtre pas.
+                        Un arbitrage sans projet apparait ici comme les autres :
+                        la cle de cet ecran est l'AGENT, pas le projet. */}
+                    {(arbitragesDe.get(slug) ?? []).length > 0 && (
+                      <span
+                        data-arbitrages-de={slug}
+                        data-bloquant={(arbitragesDe.get(slug) ?? []).some((x) => x.bloquant)}
+                        className="rk-libelle-fin text-rk-accent-txt"
+                        title={(arbitragesDe.get(slug) ?? []).map((x) => x.question).join(" · ")}
+                      >
+                        {(arbitragesDe.get(slug) ?? []).length} arbitrage
+                        {(arbitragesDe.get(slug) ?? []).length > 1 ? "s" : ""}
+                        {(arbitragesDe.get(slug) ?? []).some((x) => x.bloquant)
+                          ? " · bloque"
+                          : ""}
+                      </span>
+                    )}
                   </div>
                 </div>
                 {/* CAS LAID TRAITE : un agent sans aucun ordre. La ligne le dit

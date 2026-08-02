@@ -35,7 +35,7 @@ import { libelleProjet } from "./non-classe.mjs";
 // protege pas seulement d'un desaccord d'affichage : l'accueil est la surface
 // qui n'a pas le droit d'avoir de trous, et une regle de selection recopiee ici
 // finirait par filtrer autrement que celle du bureau.
-import { lectureArbitrages, libelleRattachement } from "./arbitrage.mjs";
+import { lectureArbitrages, libelleRattachement, enAttente } from "./arbitrage.mjs";
 
 // LEVIER DE SABOTAGE COTE COQUILLE - miroir de src/lib/uiSabotage.ts, MEME CLE.
 //
@@ -509,7 +509,7 @@ function rendreSection(s) {
 }
 
 /* ---------- vue nominale : planche 4b ---------- */
-async function ecranProjet(projet, d, couleurs, noms, perime) {
+async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
   // Le moteur identifie un agent par son slug ; l'humain le connait par son
   // nom. On affiche le nom quand on l'a, le slug sinon (qui reste vrai).
   const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
@@ -574,6 +574,9 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
   const liens = Object.entries(d.links ?? {});
   const approbations = d.approvals?.recent ?? [];
   const decisionsProjet = d.decisions ?? [];
+  // Le moteur a deja filtre sur l'attribut ; on ne refiltre pas ici, sinon la
+  // regle vivrait deux fois et les deux surfaces pourraient diverger.
+  const arbitragesProjet = d.arbitrages ?? [];
   const commits = (d.repos ?? []).filter((r) => r.available).flatMap((r) => r.commits ?? []);
   // L'activite recente reste UNE section a deux natures d'entrees, et sa
   // composition est preservee : 2 approbations puis 4 commits. Le reste se
@@ -619,6 +622,30 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
       items: blocages,
       manque: null,
       ligne: (b) => ligneAttente(b, nomAgent),
+    },
+    {
+      // LES ARBITRAGES DE CE PROJET. La page projet FILTRE - sur l'attribut,
+      // jamais par deduction - et elle a le droit de manquer des choses par
+      // construction : un arbitrage sans projet n'y est pas, et c'est l'accueil
+      // qui garantit qu'il reste visible.
+      cle: "arbitrages",
+      titre: "Arbitrages",
+      classe: "attente",
+      badge: true,
+      items: arbitragesProjet,
+      manque: "aucun arbitrage en attente sur ce projet",
+      ou: "se pose depuis un agent",
+      ligne: (x) => `
+            <div class="attente__ligne" data-arbitrage="${esc(x.id)}">
+              <span class="point" data-agent="${esc(x.agent)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(nomAgent(x.agent))} · ${esc(x.question)}</div>
+                <div class="attente__meta">${esc(depuis(x.cree_le))}${
+                  x.bloquant ? " · bloque l'agent" : ""
+                }</div>
+                <div class="attente__meta">Il recommande : ${esc(x.recommandation)}</div>
+              </div>
+            </div>`,
     },
     {
       cle: "prevu",
@@ -788,6 +815,51 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
 
     <main>
       ${presentes.map(rendreSection).join("")}
+
+      ${
+        // LE BLOC « NON RATTACHE » - premier des deux trous du 6.1.
+        //
+        // Le bureau le montre depuis le 01/08, le telephone ne l'avait pas :
+        // zero occurrence de `rejets` dans cette page et dans son manifeste,
+        // huit cote bureau. Or c'est la seule surface de Matteo pendant son
+        // absence, et le cas grave est un `order-blocked` orphelin - une raison
+        // de blocage qui n'existe pour personne.
+        //
+        // LA RAISON SURVIT AU REJET, comme sur le bureau : sans elle on saurait
+        // qu'on a perdu quelque chose sans savoir quoi, ce qui ne vaut guere
+        // mieux que le silence.
+        //
+        // TROIS ETATS ici aussi. `null` = la lecture a echoue, et ce bloc dont
+        // le metier est de dire ce qui se perd ne peut pas se taire la-dessus.
+        rejets === null
+          ? `<section data-section="rejets" data-genre="non-mesure">
+        <div class="section__titre section__titre--discret">Non rattaché</div>
+        <p class="etat-plein__texte">Les retours non rattachés n'ont pas pu être lus. Cet écran ne dit pas qu'il n'y en a pas.</p>
+      </section>`
+          : rejets.count > 0
+            ? `<section data-section="rejets" data-genre="plein">
+        <div class="section__titre">Non rattaché <span class="badge">${rejets.count}</span></div>
+        <div class="attente">
+          ${(rejets.rejets ?? [])
+            .map(
+              (r) => `
+            <div class="attente__ligne" data-rejet="${esc(r.at + r.type + (r.order_id ?? ""))}">
+              <span class="point" data-agent="${esc(r.from ?? "")}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(r.type)}${
+                  r.order_id ? ` · ${esc(r.order_id)}` : ""
+                } · ${esc(nomAgent(r.from))}</div>
+                <div class="attente__meta">${esc(depuis(r.at))} · ${esc(r.motif)}</div>
+                ${r.raison ? `<div class="attente__meta">${esc(r.raison)}</div>` : ""}
+              </div>
+            </div>`
+            )
+            .join("")}
+        </div>
+        ${rejets.hint ? `<p class="etat-plein__texte">${esc(rejets.hint)}</p>` : ""}
+      </section>`
+            : ""
+      }
 
       ${manques.length ? `
       <section data-section="manques">
@@ -1281,6 +1353,19 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
     demandesDe.get(d.agent).push(d);
   }
 
+  // LES ARBITRAGES DU PLANNING, groupes par AGENT et non par projet : cet ecran
+  // repond a « ou en est chacun », donc la cle est l'agent. Le filtre sur le
+  // projet appartient a la page projet.
+  const arbitragesDe = new Map();
+  for (const x of enAttente(attente?.arbitrages)) {
+    if (!arbitragesDe.has(x.agent)) arbitragesDe.set(x.agent, []);
+    arbitragesDe.get(x.agent).push(x);
+  }
+  // LES BLOQUANTS EN TETE, dans chaque groupe : un arbitrage qui bloque son
+  // agent arrete un travail en cours, les autres attendent seulement.
+  for (const liste of arbitragesDe.values())
+    liste.sort((x, y) => Number(Boolean(y.bloquant)) - Number(Boolean(x.bloquant)));
+
   const parAgent = new Map();
   for (const o of ordres) {
     const a = o.agent ?? "—";
@@ -1288,6 +1373,24 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
     parAgent.get(a).push(o);
   }
   for (const a of demandesDe.keys()) if (!parAgent.has(a)) parAgent.set(a, []);
+  // LE LEVIER COUVRE LES DEUX SOURCES DE CLE ajoutees par ce lot - les agents
+  // connus et les poseurs d'arbitrages. En n'en gatant qu'une, il laissait
+  // l'agent apparaitre par l'autre porte, et l'assertion « il disparait »
+  // rougissait sur un ecran correct. Un levier qui ne ferme pas toutes les
+  // portes ne prouve pas la propriete, il en prouve une moitie.
+  if (!sabotageCoquille("planning-agent-sans-ordre-muet"))
+    for (const a of arbitragesDe.keys()) if (!parAgent.has(a)) parAgent.set(a, []);
+  // TOUT AGENT CONNU A SON GROUPE, meme sans ordre, sans demande et sans
+  // arbitrage.
+  //
+  // C'est le second trou du 6.1, et il portait sur les ORDRES : cet ecran
+  // groupait par agent A PARTIR DES ORDRES, donc un agent qui travaille sans
+  // ordre - le cas exact de celui qu'on allume depuis le telephone - etait
+  // absent de l'ecran fait pour voir qui travaille. Meme forme que le defaut
+  // que tout ce chantier repare : un objet dont la cle de rapprochement est
+  // absente disparait.
+  if (!sabotageCoquille("planning-agent-sans-ordre-muet"))
+    for (const slug of agentDe.keys()) if (!parAgent.has(slug)) parAgent.set(slug, []);
 
   const rang = (o) => RANG_STATUT[etatOrdre(o)] ?? 9;
   for (const liste of parAgent.values())
@@ -1301,8 +1404,21 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
   // quelque chose de Matteo vient en tete, parce que c'est la seule raison de
   // sortir son telephone. Une demande en attente passe devant un blocage - la
   // premiere se repond d'un bouton, le second demande un arbitrage.
+  //
+  // UN ARBITRAGE BLOQUANT PASSE DEVANT UN ORDRE BLOQUE, et ce rang est un
+  // choix : le premier attend MATTEO nommement - il le debloque en repondant -
+  // alors qu'un ordre bloque peut attendre n'importe quoi. C'est la meme regle
+  // que la ligne au-dessus, appliquee a l'objet que le chantier 4.0 ajoute.
   const urgence = (a) =>
-    demandesDe.has(a) ? 0 : (parAgent.get(a) ?? []).some((o) => o.status === "blocked") ? 1 : 2;
+    demandesDe.has(a)
+      ? 0
+      : (arbitragesDe.get(a) ?? []).some((x) => x.bloquant)
+        ? 1
+        : (parAgent.get(a) ?? []).some((o) => o.status === "blocked")
+          ? 2
+          : (arbitragesDe.get(a) ?? []).length
+            ? 3
+            : 4;
   const agents = [...parAgent.keys()].sort(
     (x, y) =>
       urgence(x) - urgence(y) ||
@@ -1421,6 +1537,7 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
   const groupe = (slug) => {
     const siens = parAgent.get(slug) ?? [];
     const ses = demandesDe.get(slug) ?? [];
+    const sesArbitrages = arbitragesDe.get(slug) ?? [];
     return `
       <section data-groupe-agent="${esc(slug)}">
         <div class="section__titre">
@@ -1431,9 +1548,31 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = 
         ${planLigne(slug)}
         ${ses.length ? `<div class="attente">${ses.map(demande).join("")}</div>` : ""}
         ${
+          sesArbitrages.length
+            ? `<div class="attente" data-arbitrages-de="${esc(slug)}">${sesArbitrages
+                .map(
+                  (x) => `
+            <div class="attente__ligne" data-arbitrage="${esc(x.id)}">
+              <span class="point" data-agent="${esc(slug)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(x.question)}</div>
+                <div class="attente__meta">${esc(depuis(x.cree_le))} · ${esc(
+                  libelleRattachement(x)
+                )}${x.bloquant ? " · bloque l'agent" : ""}</div>
+              </div>
+            </div>`
+                )
+                .join("")}</div>`
+            : ""
+        }
+        ${
           siens.length
             ? `<div class="liste-ordres">${siens.map(carte).join("")}</div>`
-            : `<p class="etat-plein__texte">Aucun ordre au bus pour cet agent. Il apparaît ici parce qu'il attend une décision.</p>`
+            : `<p class="etat-plein__texte">${
+                ses.length || sesArbitrages.length
+                  ? "Aucun ordre au bus pour cet agent. Il apparaît ici parce qu'il attend une décision."
+                  : "Aucun ordre au bus pour cet agent. Il apparaît ici parce qu'il existe - un agent sans ordre travaille quand même."
+              }</p>`
         }
       </section>`;
   };
@@ -2153,6 +2292,22 @@ async function lireAttente() {
   }
 }
 
+/**
+ * LES RETOURS QU'AUCUN ORDRE NE RECLAME.
+ *
+ * `null` quand la lecture echoue, JAMAIS un objet a zero : « rien ne s'est
+ * perdu » et « je n'ai pas su regarder » ne doivent pas se rendre pareil, et
+ * c'est encore plus vrai ici qu'ailleurs - ce bloc EXISTE pour dire ce qui se
+ * perd.
+ */
+async function lireRejets() {
+  try {
+    return await api("/api/rejets");
+  } catch {
+    return null;
+  }
+}
+
 async function rafraichir() {
   // Garde armee AVANT le premier await : seul le rendu de la DERNIERE
   // generation a le droit d'ecrire l'ecran.
@@ -2328,7 +2483,7 @@ async function rafraichir() {
   if (perime()) return;
   const couleurs = {}, noms = {};
   for (const a of agents) { couleurs[a.slug] = a.color; noms[a.slug] = a.name; }
-  await ecranProjet(projet, d, couleurs, noms, perime);
+  await ecranProjet(projet, d, couleurs, noms, perime, await lireRejets());
 }
 
 rafraichir();

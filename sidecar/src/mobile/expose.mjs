@@ -249,6 +249,12 @@ const EXPOSE_DECLARE = [
   // l'onglet Planning du bureau (`tousLesOrdres`). Lecture gardee comme les
   // autres : un ordre porte un titre de travail, ca ne sort pas sans jeton.
   { chemin: "/api/planning", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "planning" },
+  // LES RETOURS QU'AUCUN ORDRE NE RECLAME. Le bureau les montre depuis le
+  // 01/08 ; le telephone ne les avait pas - zero occurrence de `rejets` dans sa
+  // page et dans ce manifeste, huit cote bureau. Or c'est la seule surface de
+  // Matteo pendant son absence, et le cas grave est un `order-blocked`
+  // orphelin : une raison de blocage qui n'existe pour personne.
+  { chemin: "/api/rejets", methodes: ["GET", "HEAD"], niveau: "lecture", jeton: "lecture", handler: "rejets" },
   // Le VOCABULAIRE du confort : quels modeles et quels efforts un ecran a le
   // droit de proposer. Lecture gardee comme le reste - ca ne dit rien du
   // travail en cours, mais ca decrit la machine, et la regle ici est que rien

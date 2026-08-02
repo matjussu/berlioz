@@ -533,6 +533,24 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     repos,
     assets,
     decisions,
+    // LES ARBITRAGES EN ATTENTE DE CE PROJET. Filtres sur l'ATTRIBUT, jamais
+    // devines : un arbitrage sans projet n'apparait dans aucune vue projet, et
+    // c'est correct - c'est le prix de ne pas recreer ici la dependance qu'on a
+    // supprimee a l'emission. Il reste visible sur l'accueil, qui ne filtre pas
+    // et qui porte seul la garantie qu'il ne se perd pas.
+    arbitrages: new MagasinArbitrages({
+      dir: path.join(workspaceDir, "services", "decisions"),
+    })
+      .liste({ statut: "en-attente" })
+      // sabotage : on exige un ORDRE en plus du projet. Un arbitrage qui porte
+      // bien l'attribut disparait alors de la vue - c'est un objet qui aurait
+      // du PASSER le filtre, a distinguer de celui que le filtre ecarte a
+      // raison (un arbitrage sans projet, correctement absent d'ici).
+      .filter((a) =>
+        sabotaged("projet-arbitrage-rattache-muet")
+          ? a.projet === slug && a.ordre
+          : a.projet === slug
+      ),
     // Colonne BACKLOG de la matrice : les chantiers saisis qui n'ont pas
     // encore d'ordre. Liste, pas compteur : la matrice les affiche un par un.
     chantiers: chantiersOuverts,

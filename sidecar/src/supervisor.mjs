@@ -974,6 +974,11 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Matteo quand il n'est pas au poste : un arbitrage qui n'y arriverait pas
     // serait perdu pour lui, quoi qu'en dise le bureau.
     listerArbitrages: () => arbitrages.liste(),
+    // LES RETOURS NON RATTACHES, meme source que le bureau. Le telephone ne les
+    // avait pas : un `order-blocked` orphelin - une raison de blocage qui
+    // n'existe pour personne - etait invisible sur la seule surface que Matteo
+    // a pendant son absence.
+    listerRejets: () => retoursRejetes(WORKSPACE),
     // CE QUE CE PROCESSUS SERT. Releve a son demarrage, transporte tel quel :
     // ce serveur ne relit pas l'arbre, sinon il annoncerait le disque et non
     // le code qui repond.

@@ -256,6 +256,8 @@ export function creerServeurMobile(deps) {
     // LE GESTE DE REPONSE. Absent = 501, comme les autres : la route se voit et
     // dit qu'elle n'est pas branchee, plutot que de disparaitre.
     repondreArbitrage = null,
+    // Les retours qu'aucun ordre ne reclame, avec leur raison. Absent = 501.
+    listerRejets = null,
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
@@ -452,6 +454,22 @@ export function creerServeurMobile(deps) {
      * l'etait - ajouter un champ au moteur et oublier de le transporter ne
      * produisait rien du tout. Desormais ca produit un rouge qui le nomme.
      */
+    /**
+     * LES RETOURS NON RATTACHES. Absent = 501 : la route se voit et dit qu'elle
+     * n'est pas branchee, plutot que de rendre une liste vide qui se lirait
+     * « rien ne s'est perdu ».
+     */
+    rejets: ({ res }) => {
+      // LE SUFFIXE EST UN CONTRAT, pas une tournure : `test-mobile-cloture`
+      // reconnait une dependance non injectee au littéral « non branche sur ce
+      // serveur ». Mon premier jet ecrivait « non branches » au pluriel, et la
+      // garde n'a rien vu - une route declaree et non branchee est passee. On
+      // se conforme au littéral, on ne retaille pas la garde.
+      if (!listerRejets)
+        return json(res, 501, { erreur: "rejets: source non branche sur ce serveur" });
+      return json(res, 200, listerRejets());
+    },
+
     planning: ({ res }) => {
       if (!listerOrdres)
         return json(res, 501, { erreur: "planning non branche sur ce serveur" });
