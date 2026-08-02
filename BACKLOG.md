@@ -35,9 +35,10 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 **La version servie et la trace du relèvement** - livré le 02/08 au soir. Voir 6.11.
 
-**Le chantier 4.0, les arbitrages** - lots 1 à 3 livrés le 02/08 au soir, lots 4 et 5 ouverts.
+**Le chantier 4.0, les arbitrages** - lots 1, 2, 3 et 5 livrés le 02/08 au soir. **Le lot 4 attend
+de la matière**, pas une décision : aucun seuil ne se fonde sur des questions mises en scène.
 État détaillé en section 4.0. Un agent pose sa question sans passer par Jarvis, elle s'affiche sur
-les deux surfaces, et Matteo peut y répondre depuis l'une ou l'autre - la réponse devient une
+les deux surfaces, Matteo peut y répondre depuis l'une ou l'autre, et la réponse devient une
 décision de projet. Reste le cycle de vie (`à revalider`, `sans objet`) et le seuil.
 
 *État précédent, mesuré le 02/08 à 18h50, avant l'ouverture de 4.0* : rien en vol, `main` à
@@ -544,8 +545,8 @@ projet ne sont pas deux objets, **ce sont deux états du même** - correction de
 | 1 | le magasin, le chemin d'émission, les dates | **LIVRÉ le 02/08** |
 | 2 | l'accueil, les deux surfaces, le compte qui ne peut pas mentir | **LIVRÉ le 02/08** |
 | 3 | la réponse depuis les deux surfaces, consignation en décision de projet | **LIVRÉ le 02/08** |
-| 4 | le cycle de vie (`à revalider`, `sans objet`) et le seuil | ouvert - le relevé commence avec le lot 1 |
-| 5 | les surfaces filtrantes (planning, page projet) | ouvert |
+| 4 | le cycle de vie (`à revalider`, `sans objet`) et le seuil | ouvert - **attend de la matière**, voir ci-dessous |
+| 5 | les surfaces filtrantes (planning, page projet) | **LIVRÉ le 02/08** |
 | - | le résidu des commandes (spec §8) | **sans lot** - à replacer ou à écarter, voir le plan |
 
 **Ce que le lot 1 a livré** : magasin `services/decisions/` parallèle au hub, indépendant du
@@ -596,6 +597,30 @@ sur les deux surfaces. C'est la forme exacte du défaut qui ressemble à un succ
 **Ce que la baseline a attrapé et qu'aucun test fonctionnel n'aurait vu** : le tri de la liste
 fusionnée. Les deux consommateurs supposent l'ordre d'ajout et l'inversent eux-mêmes ; un tri
 décroissant leur faisait afficher les décisions les PLUS ANCIENNES.
+
+**Ce que le lot 5 a livré, et une correction de ma propre mesure** : les deux trous du 6.1 sont
+fermés. Le bloc « Non rattaché » existe sur le téléphone, avec la raison conservée. Un agent sans
+ordre a son groupe sur le planning des deux surfaces - **mais le trou ne portait que sur le
+téléphone** : le planning du bureau posait déjà une ligne par agent connu (`Planning.tsx`, boucle
+sur `order`). Ma mesure du 02/08 disait « le planning » sans le qualifier ; c'était vrai du mobile
+et faux du bureau. Le levier a quand même été posé des deux côtés - sans lui, la propriété du
+bureau tenait par accident jusqu'au jour où quelqu'un simplifie cette boucle.
+
+Les arbitrages sont sur les surfaces filtrantes : planning (bloquants en tête, groupés par agent),
+page projet (filtrés sur l'attribut). **Un arbitrage bloquant passe devant un ordre bloqué** - il
+attend Matteo nommément, et il se débloque en répondant.
+
+**La falsification distingue « filtré » de « perdu »**, ce qui était le point dur : les deux
+leviers font disparaître un objet **qui aurait dû passer le filtre** (un agent qui existe, un
+arbitrage qui porte bien son projet), et les contrôles positifs du filtre - un arbitrage sans
+projet absent de la vue projet - restent verts sous levier. Sans eux, « la vue filtre » et « la vue
+perd » seraient indistinguables.
+
+**Ce que le lot 4 attend, et ce n'est pas le calendrier** : des arbitrages posés **dans le cours
+normal du travail**, pas mis en scène pour alimenter une mesure. Trois questions répondues en dix
+minutes parce qu'on regardait l'écran en les posant ne fonderaient pas plus de seuil que la file du
+hub aujourd'hui. Jarvis a décidé le 02/08 de faire passer ses vraies questions par le mécanisme
+plutôt que par Telegram - c'est de là que viendra la matière.
 
 **Le seuil de vieillissement reste non fondé**, et le relevé du 02/08 le confirme plutôt qu'il ne
 le change : la file du hub porte **6 entrées, toutes des approbations d'outil** (la spec en
@@ -1235,6 +1260,9 @@ transformer en acquis.
 - **Le badge ne dit pas si l'arbre était PROPRE.** `HEAD` ne capture aucune modification non
   commitée, et le champ le dit lui-même. Un arbre sur `main` avec dix fichiers modifiés affiche
   `main` - ce qui reste vrai, et insuffisant pour garantir l'identité du code servi.
+- **Le rendu du bureau pour les arbitrages de la page projet n'a pas de baseline.** Le vecteur du
+  lot 5 le charge sur le planning, pas sur la page projet du bureau - la section existe et est
+  typée, elle n'a jamais été rendue en capture.
 - **L'état « non mesuré » de l'accueil n'est chargé que sur le TÉLÉPHONE.** Côté bureau il
   demanderait que le moteur refuse `arbitrage.list`, ce qu'aucun levier ne provoque aujourd'hui.
   La branche existe et est écrite ; elle n'a jamais été rendue.
