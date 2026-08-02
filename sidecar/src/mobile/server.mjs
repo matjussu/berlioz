@@ -70,6 +70,22 @@ const MODULE_STATUT = path.join(
   "status-agent.mjs"
 );
 
+// L'ETAT AFFICHE D'UN ORDRE, meme regle et meme precedent. Le predicat vivait
+// en TROIS exemplaires - moteur, telephone, bureau - et ils ont diverge : le
+// bureau a affiche « 2 ouvertes » quand le telephone affichait « 1 ouverte »
+// pendant douze heures, sur les memes donnees. Servir le fichier physique rend
+// cette divergence impossible par construction, la ou la vigilance avait deja
+// echoue.
+const MODULE_ETAT_ORDRE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "src",
+  "lib",
+  "etat-ordre.mjs"
+);
+
 // LE PROJET ABSENT, meme regle et meme precedent : le fichier PHYSIQUE, jamais
 // une copie. Le moteur, le bureau et le telephone lisent la meme ecriture -
 // c'est ce qui rend impossible la divergence de litteraux mesuree le 01/08.
@@ -305,6 +321,19 @@ export function creerServeurMobile(deps) {
         return res.end(contenu);
       } catch {
         return json(res, 404, { erreur: "contrat de projet absent" });
+      }
+    },
+
+    // Troisieme contrat servi, troisieme handler DISTINCT. Les fondre rendrait
+    // la verification de cloture aveugle a deux des trois : elle compare des
+    // noms de handlers, pas des chemins - lecon des icones du 31/07.
+    contratEtatOrdre: ({ res }) => {
+      try {
+        const contenu = fs.readFileSync(MODULE_ETAT_ORDRE);
+        res.writeHead(200, { "content-type": TYPES[".mjs"] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "contrat d'etat d'ordre absent" });
       }
     },
 

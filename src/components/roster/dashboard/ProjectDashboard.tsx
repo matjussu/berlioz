@@ -12,6 +12,7 @@ import { useState } from "react";
 import type { AgentStatus, Blocker, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
+import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 import { AssetCard } from "./AssetCard";
 
 const CHAMP =
@@ -313,7 +314,16 @@ export function ProjectDashboard({
   }
 
   const now = Date.now();
-  const open = digest.orders.filter((o) => o.status !== "done").length;
+  // LE PREDICAT EST REUTILISE, PAS REDIT (src/lib/etat-ordre.mjs).
+  //
+  // Cette ligne faisait `o.status !== "done"` et ignorait `clos` : le bureau
+  // affichait « 2 ouvertes » quand le telephone affichait « 1 ouverte », sur
+  // les memes donnees, pendant douze heures. Le telephone avait ete corrige a
+  // la PR 11, pas cette surface - parce que chaque endroit redisait le
+  // predicat au lieu de l'appeler, et que corriger l'un ne signale pas les
+  // autres.
+  const open = digest.orders.filter(estOuvert).length;
+  const clos = digest.orders.filter(estClos).length;
   const doneThisWeek = digest.orders.filter(
     (o) => o.done_at && now - new Date(o.done_at).getTime() < WEEK_MS,
   ).length;
@@ -339,14 +349,31 @@ export function ProjectDashboard({
             {involved > 0 ? `${involved} agent${involved > 1 ? "s" : ""} impliqué${involved > 1 ? "s" : ""}` : "aucun agent impliqué"}
           </span>
         </div>
+        {/* LES COMPTEURS PORTENT UNE MARQUE. Sans elle, l'accord entre cette
+            surface et le telephone n'est pas MESURABLE : on ne pourrait
+            comparer que deux lectures du meme digest, c'est-a-dire la donnee
+            avec elle-meme - et ca resterait vert le jour ou une des deux
+            surfaces la lit de travers, qui est exactement le defaut du
+            01/08. La marque est ce qui rend la contradiction visible a un
+            instrument. */}
         <div className="flex items-center text-[12px] text-rk-dim">
-          <span className="flex items-baseline gap-1.5">
+          <span className="flex items-baseline gap-1.5" data-compteur="ouvertes">
             <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{open}</span>
             ouvertes
           </span>
-          <span className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4">
+          <span
+            className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4"
+            data-compteur="livrees"
+          >
             <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{doneThisWeek}</span>
             livrées cette sem.
+          </span>
+          <span
+            className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4"
+            data-compteur="clos"
+          >
+            <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{clos}</span>
+            clos
           </span>
           {repo?.branch && (
             <span className="ml-4 flex items-center gap-2 border-l border-rk-line pl-4">
