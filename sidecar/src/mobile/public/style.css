@@ -103,7 +103,26 @@ body {
   font-size: 17px; font-weight: 700; color: var(--encre);
   letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.entete__source { font-size: 11px; color: var(--attenue); letter-spacing: 0.02em; }
+.entete__source {
+  font-size: 11px; color: var(--attenue); letter-spacing: 0.02em;
+  /* UNE SEULE LIGNE. Avec l'arrivee du badge de version (02/08), cette ligne
+     s'est mise a retomber sur deux lignes selon la largeur restante, et toute
+     la page descendait avec elle - vu en diff sur trois baselines. Une entete
+     dont la hauteur depend de son contenu fait bouger tout ce qui la suit. */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* LA VERSION SERVIE. Discrete a dessein : on ne la lit qu'en la cherchant, et
+   la chercher est deja la reponse. Une couleur d'alerte ferait croire a un
+   probleme sur la branche normale, qui est le cas courant. */
+.entete__version {
+  font-size: 10px; color: var(--attenue); letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums; opacity: 0.75;
+  /* Une seule ligne, coupee proprement : un nom de branche est une chaine
+     libre, et une entete dont la hauteur depend de sa longueur ferait bouger
+     toute la page. */
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.entete__version[data-non-lue] { font-style: italic; }
 /* LE TITRE ENTIER, SUR LA FICHE UNIQUEMENT (demande de Matteo, 01/08 : « c'est
    vraiment important de garder l'information lorsqu'on travaille »).
 

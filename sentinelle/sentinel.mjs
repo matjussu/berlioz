@@ -130,6 +130,77 @@ function lireConfig() {
   };
 }
 
+/** La limite, transportee AVEC la valeur. Un champ qui ne dit pas sa portee se
+ *  lit comme une certitude, et c'est ce qu'on passe la semaine a retirer. */
+export const PORTEE_ARBRE =
+  "commit d'origine, pas l'etat exact du code : les modifications non commitees ne sont pas vues";
+
+/**
+ * CE QUE L'ARBRE PORTE AU MOMENT OU ON LANCE - branche et commit court.
+ *
+ * POURQUOI C'EST ICI ET PAS AILLEURS. La sentinelle relance Berlioz depuis
+ * l'arbre de travail principal (`config.cwd`). Tout etat de cet arbre part donc
+ * en production au prochain relevement, et il y en a eu quatre les 01 et 02/08,
+ * declenches par les verifications elles-memes. Le 01/08 c'etait un `git switch`
+ * volontaire - 50 minutes de code non merge sur le telephone de Matteo. Le
+ * 02/08, PERSONNE N'A RIEN FAIT : la sentinelle l'a fait seule, et c'est la
+ * version dangereuse du meme defaut parce qu'aucun geste humain ne la precede.
+ *
+ * SANS LE BINAIRE GIT, ET CE N'EST PAS UNE ELEGANCE. Cette sentinelle tourne
+ * sous un service systemd utilisateur au PATH minimal - celui-la meme ou `pnpm`
+ * etait introuvable le 31/07, ce qui a impose de prefixer le PATH de l'enfant
+ * dans `demarrer()`. Passer par un SOUS-PROCESSUS `git` reintroduirait
+ * exactement cet ENOENT, dans le SEUL processus qui doit rester debout. On lit
+ * donc les fichiers : `HEAD`, puis `refs/heads/<branche>`, `packed-refs` en
+ * repli.
+ *
+ * (Et la garde RES4 de la suite interdit toute primitive d'execution de chaine
+ * dans ce fichier - jusqu'a sa MENTION dans un commentaire. Elle a raison
+ * d'etre aussi bete : une garde qu'on affine pour la faire passer cesse d'etre
+ * une garde. On reformule, on ne la retaille pas.)
+ *
+ * NE LEVE JAMAIS. Meme regle que l'ecouteur `error` de `demarrer()` : un
+ * surveillant qui meurt en voulant DECRIRE est pire que l'absence de
+ * description. Tout echec rend `null`, et `null` se lit « je n'ai pas su lire »,
+ * jamais « il n'y a rien ».
+ *
+ * CE QUE CE RELEVE NE DIT PAS, et le champ le porte lui-meme : `HEAD` ne
+ * capture AUCUNE modification non commitee. Branche et SHA disent « depuis quel
+ * commit », pas « exactement ce code ». Suffisant pour attribuer un relevement,
+ * insuffisant pour garantir l'identite - le voir demanderait le binaire git,
+ * donc le risque qu'on vient d'ecarter.
+ */
+export function releverArbre(cwd) {
+  try {
+    const git = path.join(cwd, ".git");
+    const head = fs.readFileSync(path.join(git, "HEAD"), "utf8").trim();
+    if (!head.startsWith("ref: ")) {
+      // HEAD detache : pas de branche, le commit est ecrit tel quel.
+      return { branche: null, sha: head.slice(0, 7), detache: true, portee: PORTEE_ARBRE };
+    }
+    const ref = head.slice(5).trim();
+    const branche = ref.replace(/^refs\/heads\//, "");
+    let sha = null;
+    const direct = path.join(git, ref);
+    if (fs.existsSync(direct)) {
+      sha = fs.readFileSync(direct, "utf8").trim();
+    } else {
+      // Reference EMPAQUETEE : une branche qui n'a pas bouge depuis un `gc` n'a
+      // pas de fichier a elle. L'oublier rendrait `null` sur un depot
+      // parfaitement lisible, et on lirait ce null comme une panne.
+      const ligne = fs
+        .readFileSync(path.join(git, "packed-refs"), "utf8")
+        .split("\n")
+        .find((l) => l.endsWith(` ${ref}`));
+      sha = ligne ? ligne.split(" ")[0] : null;
+    }
+    if (!sha) return null;
+    return { branche, sha: sha.slice(0, 7), detache: false, portee: PORTEE_ARBRE };
+  } catch {
+    return null;
+  }
+}
+
 export function lireEtat() {
   if (!fs.existsSync(ETAT))
     return { pid: null, demarre_le: null, dernier_arret: null, historique: [], relances: 0 };
@@ -394,14 +465,24 @@ export function demarrer({ config = lireConfig(), spawnFn = spawn } = {}) {
   }
 
   const maintenant = new Date().toISOString();
+  // CE QU'ON VIENT DE DEPLOYER, releve APRES le spawn reussi et jamais avant :
+  // un arbre releve sur un lancement qui echoue decrirait un deploiement qui
+  // n'a pas eu lieu. `null` si la lecture echoue - il se lit « je n'ai pas su
+  // lire », jamais « il n'y a rien ».
+  const arbre = releverArbre(config.cwd);
   ecrireEtat({
     ...e,
     pid: child.pid,
     demarre_le: maintenant,
     dernier_echec: null,
-    historique: [...(e.historique ?? []), { evt: "demarrage", at: maintenant }].slice(-50),
+    arbre,
+    // DANS L'HISTORIQUE AUSSI, et c'est ce qui rend un relevement ATTRIBUABLE
+    // apres coup. L'etat courant ne dit que le dernier ; les quatre relevements
+    // des 01-02/08 se sont produits en quelques heures, et sans cette ligne on
+    // ne saurait toujours pas lequel a mis quoi en production.
+    historique: [...(e.historique ?? []), { evt: "demarrage", at: maintenant, arbre }].slice(-50),
   });
-  return { demarre: true, pid: child.pid, binaire: bin.chemin };
+  return { demarre: true, pid: child.pid, binaire: bin.chemin, arbre };
 }
 
 export function arreter({ killFn = (pid, sig) => process.kill(pid, sig) } = {}) {

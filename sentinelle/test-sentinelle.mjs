@@ -85,7 +85,14 @@ const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8
   const r = S.traiterAction("etat", { fourniSecret: "mauvais-secret" });
   check(r.code === 401, "RES4: secret invalide refuse");
 
-  // AUCUNE primitive d'execution de chaine dans le source
+  // AUCUNE primitive d'execution de chaine dans le source.
+  //
+  // VOLONTAIREMENT BETE : ce motif rougit meme sur une MENTION en commentaire,
+  // et c'est arrive le 02/08 en documentant pourquoi on n'appelle pas le
+  // binaire git. La tentation est alors de l'affiner - ignorer les commentaires
+  // - et c'est exactement ce qu'il ne faut pas faire : une garde qu'on retaille
+  // pour la faire passer a cesse de garder quoi que ce soit. On reformule le
+  // commentaire.
   const src = fs.readFileSync(new URL("./sentinel.mjs", import.meta.url), "utf8");
   check(!/\bexec\(|execSync|shell:\s*true/.test(src), "RES4: pas d'exec ni de shell:true");
   check(/shell:\s*false/.test(src), "RES4: spawn explicitement sans shell");
@@ -246,10 +253,96 @@ const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8
   );
 }
 
+
+// ---------- RES8 : LA TRACE DE CE QUI A ETE LANCE (02/08) ----------
+//
+// LE DEFAUT QU'ELLE FERME. La sentinelle relance Berlioz depuis l'arbre de
+// travail principal, donc n'importe quelle branche montee pour une verification
+// part en production au relevement suivant. Quatre relevements les 01-02/08,
+// declenches par les verifications elles-memes ; le second incident n'a
+// necessite AUCUN geste humain. Sans trace, un relevement pendant une
+// verification est indetectable apres coup, meme en le cherchant.
+//
+// CE QUE CETTE TRACE N'EST PAS : une reparation. Elle rend le fait attribuable,
+// elle ne reduit pas la fenetre - seul un arbre de production separe le ferait,
+// et c'est un arbitrage.
+{
+  const depot = fs.mkdtempSync(path.join(os.tmpdir(), "faux-depot-"));
+  fs.mkdirSync(path.join(depot, ".git", "refs", "heads"), { recursive: true });
+  fs.writeFileSync(path.join(depot, ".git", "HEAD"), "ref: refs/heads/une-branche\n");
+  fs.writeFileSync(
+    path.join(depot, ".git", "refs", "heads", "une-branche"),
+    "0123456789abcdef0123456789abcdef01234567\n"
+  );
+
+  const v = S.releverArbre(depot);
+  check(
+    v?.branche === "une-branche" && v?.sha === "0123456",
+    `RES8: l'arbre est relu SANS le binaire git (${v?.branche} ${v?.sha})`
+  );
+  check(
+    typeof v?.portee === "string" && /non commitees/.test(v.portee),
+    "RES8: le releve porte SA PROPRE LIMITE - le commit d'origine n'est pas l'etat exact du code"
+  );
+
+  // REFERENCE EMPAQUETEE : une branche qui n'a pas bouge depuis un `gc` n'a pas
+  // de fichier a elle. L'oublier rendrait null sur un depot lisible, et ce null
+  // se lirait comme une panne.
+  const empaquete = fs.mkdtempSync(path.join(os.tmpdir(), "faux-depot-pack-"));
+  fs.mkdirSync(path.join(empaquete, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(empaquete, ".git", "HEAD"), "ref: refs/heads/rangee\n");
+  fs.writeFileSync(
+    path.join(empaquete, ".git", "packed-refs"),
+    "# pack-refs with: peeled fully-peeled sorted\nfedcba9876543210fedcba9876543210fedcba98 refs/heads/rangee\n"
+  );
+  check(
+    S.releverArbre(empaquete)?.sha === "fedcba9",
+    "RES8: une reference EMPAQUETEE est lue elle aussi"
+  );
+
+  // NE LEVE JAMAIS. Un surveillant qui meurt en voulant DECRIRE est pire que
+  // l'absence de description : c'est le seul processus qui doit rester debout.
+  let leve = false;
+  let sansGit = "non evalue";
+  try {
+    sansGit = S.releverArbre(path.join(depot, "il-n-y-a-rien-ici"));
+  } catch {
+    leve = true;
+  }
+  check(!leve && sansGit === null, "RES8: un arbre illisible rend null, il ne leve pas");
+
+  // TEMOIN NEGATIF : `null` doit rester distinguable d'une valeur. Sans lui,
+  // « ca n'a pas leve » serait vrai d'une fonction qui rend toujours null.
+  check(
+    S.releverArbre(depot) !== null,
+    "RES8: TEMOIN - la meme fonction rend une valeur sur un arbre lisible"
+  );
+
+  // ET LA TRACE ARRIVE DANS L'ETAT, au spawn, sans etage supplementaire.
+  ecrireEtat({ pid: null, demarre_le: null, historique: [], relances: 0 });
+  const r = S.demarrer({
+    config: { argv: ["node", "-e", ""], cwd: depot, port: 8791 },
+    spawnFn: fauxSpawn,
+  });
+  const etat = lire();
+  check(
+    etat.arbre?.branche === "une-branche" && r.arbre?.sha === "0123456",
+    `RES8: l'etat porte ce qui a ete lance (${etat.arbre?.branche} ${etat.arbre?.sha})`
+  );
+  const derniere = etat.historique[etat.historique.length - 1];
+  check(
+    derniere?.evt === "demarrage" && derniere?.arbre?.branche === "une-branche",
+    "RES8: l'HISTORIQUE le porte aussi - c'est lui qui rend un relevement attribuable apres coup"
+  );
+
+  fs.rmSync(depot, { recursive: true, force: true });
+  fs.rmSync(empaquete, { recursive: true, force: true });
+}
+
 fs.rmSync(DIR, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nSENTINELLE : RES1-RES7 + installation = PASS (a sec, aucun process reel)"
+    ? "\nSENTINELLE : RES1-RES8 + installation = PASS (a sec, aucun process reel)"
     : `\nSENTINELLE : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);
