@@ -45,10 +45,20 @@ const base = {
 
 const temoin = (nom) => ({ command: "/bin/false", args: [`--${nom}`] });
 
+// LE SOCLE : les serveurs que Berlioz monte LUI-MEME dans toute session, avant
+// tout serveur declare par l'agent. La liste est exacte a dessein - c'est elle
+// qui fait qu'un serveur ajoute en silence rougit ici plutot que de passer.
+// Elle a grandi le 02/08 avec `berlioz-arbitrage` (lot 1 du chantier 4.0) :
+// poser une question a Matteo est le geste que ce chantier rend universel, donc
+// son outil est monte pour TOUS les agents, contrairement aux outils de projet
+// qui restent reserves a l'intendant.
+const SOCLE = ["berlioz-arbitrage", "roster-bus"];
+const attendu = (...declares) => [...SOCLE, ...declares].sort();
+
 // ---------- B1 : sans serveurs, le comportement d'aujourd'hui ne bouge pas ----------
-check("B1: sans serveurs declares, la session ne porte que roster-bus", () => {
+check("B1: sans serveurs declares, la session ne porte que le socle de Berlioz", () => {
   const o = buildSessionOptions(base);
-  assert.deepEqual(Object.keys(o.mcpServers), ["roster-bus"]);
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), attendu());
   assert.equal(o.mcpServers["roster-bus"], BUS);
 });
 
@@ -63,7 +73,7 @@ check("B2: les serveurs declares sont passes au SDK, roster-bus compris", () => 
     ...base,
     serveursMcp: { "obsidian-vault": temoin("obsidian"), qmd: temoin("qmd") },
   });
-  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["obsidian-vault", "qmd", "roster-bus"]);
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), attendu("obsidian-vault", "qmd"));
   assert.equal(o.mcpServers["roster-bus"], BUS, "le bus doit rester le bus");
   assert.deepEqual(o.mcpServers["obsidian-vault"], temoin("obsidian"));
 });
@@ -88,7 +98,7 @@ check("B3: l'usurpateur ne se glisse pas non plus sous un autre nom", () => {
   // Le dictionnaire garde bien l'autre serveur : on refuse le vol de place, on
   // ne jette pas tout le reste au passage. Une protection qui casse le
   // fonctionnel serait le zele de l'isolation qui ecrase le settings.json.
-  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["autre", "roster-bus"]);
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), attendu("autre"));
   assert.equal(o.mcpServers["roster-bus"], BUS);
   assert.deepEqual(o.mcpServers.autre, temoin("autre"));
 });
@@ -105,7 +115,7 @@ check("B4: strictMcp n'enleve pas les serveurs de l'agent", () => {
     strictMcp: true,
     serveursMcp: { "obsidian-vault": temoin("obsidian") },
   });
-  assert.deepEqual(Object.keys(o.mcpServers).sort(), ["obsidian-vault", "roster-bus"]);
+  assert.deepEqual(Object.keys(o.mcpServers).sort(), attendu("obsidian-vault"));
 });
 
 // ---------- B5 : A VIDE - la forme degeneree ne passe pas pour un succes ----------

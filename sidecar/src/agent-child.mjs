@@ -11,6 +11,7 @@
 //   {type:"ready"} | {type:"session", sessionId} | {type:"stream", payload}
 //   {type:"idle"} | {type:"error", message} | {type:"stderr", data}
 //   {type:"bus-out", callId, to, msgType, payload, replyTo}  <- outbound
+//   {type:"arbitrage-out", callId, champs}   <- question posee a Matteo, hors bus
 //
 // SECURITE : l'enfant n'envoie JAMAIS de champ `from`. L'identite de
 // l'emetteur est decidee par le supervisor a partir du canal IPC qui porte
@@ -234,6 +235,90 @@ const projetServer = createSdkMcpServer({
   ],
 });
 
+// L'OUTIL D'ARBITRAGE - le chemin d'emission du lot 1 (chantier 4.0).
+//
+// POURQUOI IL NE PASSE PAS PAR LE BUS, et c'est la voie (b) tranchee par
+// Matteo. Le bus exige un destinataire enregistre : `validateEnvelope` impose
+// le champ `to` et `publish` leve `destinataire inconnu` si le destinataire
+// n'est pas un participant. Les participants sont les agents, le hub et les
+// connecteurs - MATTEO N'EN EST PAS UN. Un agent devrait donc adresser sa
+// question a un agent, c'est-a-dire a Jarvis : exactement la dependance que ce
+// chantier retire, puisque ce que Jarvis ne relaie pas est invisible.
+//
+// Le precedent est exact et il est dans ce depot : `approval-request` est dans
+// `HUB_ONLY_TYPES` et passe par le publisher interne du superviseur PRECISEMENT
+// parce qu'un agent ne pouvait pas l'emettre. Le hub a deja resolu ce probleme
+// une fois. On ne fait pas de Matteo un participant du bus : il deviendrait une
+// entite adressable, donc un jour une entite qu'on tente de lancer.
+//
+// MONTE POUR TOUS LES AGENTS, contrairement aux outils de projet. Ce n'est pas
+// un oubli de symetrie : les outils de projet donnent un DROIT D'ECRITURE sur
+// les projets, alors que poser un arbitrage est le geste que le chantier veut
+// rendre universel. Un agent qui ne pourrait pas poser sa question devrait
+// repasser par Jarvis, et le trou se rouvrirait pour lui seul - le pire des cas,
+// puisqu'il serait invisible.
+//
+// L'AGENT NE DECLARE PAS QUI IL EST. Comme pour le `from` du bus, l'identite du
+// demandeur est imposee par le superviseur depuis le canal IPC.
+const arbitrageServer = createSdkMcpServer({
+  name: "berlioz-arbitrage",
+  version: "0.1.0",
+  tools: [
+    tool(
+      "arbitrage_poser",
+      "Pose une question d'arbitrage a Matteo : une decision qui t'appartient pas et qui bloque ou oriente ton travail. Elle lui parvient toujours, sans passer par un autre agent. N'attends pas la reponse : continue ce que tu peux faire sans elle.",
+      {
+        question: z.string().describe("la question, en UNE phrase"),
+        recommandation: z
+          .string()
+          .describe(
+            "ce que tu ferais, toi, et pourquoi - OBLIGATOIRE. Une question sans recommandation lui transfere le travail d'instruction au lieu de la decision."
+          ),
+        contexte: z
+          .string()
+          .optional()
+          .describe("de quoi la question est nee, court"),
+        options: z
+          .array(z.string())
+          .optional()
+          .describe("les options envisagees, s'il y en a"),
+        bloquant: z
+          .boolean()
+          .optional()
+          .describe("vrai si tu ne peux pas avancer sans la reponse"),
+        projet: z
+          .string()
+          .optional()
+          .describe(
+            "slug du projet SI tu le connais. Laisse vide si tu ne le connais pas : un projet devine rangerait la question au mauvais endroit avec l'apparence d'avoir bien fait."
+          ),
+        ordre: z.string().optional().describe("identifiant de l'ordre en cours, si tu en as un"),
+      },
+      async (args) => {
+        const callId = nextCallId++;
+        const result = await new Promise((resolve) => {
+          busCalls.set(callId, resolve);
+          process.send?.({ type: "arbitrage-out", callId, champs: args });
+        });
+        return {
+          content: [
+            {
+              type: "text",
+              // L'ECHEC EST RENDU A L'AGENT avec son motif : un outil qui rendrait
+              // "fait" sur un echec ferait croire la question posee, et elle serait
+              // perdue - le defaut exact que ce chantier repare.
+              text: result.ok
+                ? `Arbitrage pose (${result.id}). Il attend une reponse de Matteo ; n'attends pas pour continuer ce qui n'en depend pas.`
+                : `ECHEC : l'arbitrage n'a PAS ete pose (${result.error}). Dis-le dans ton resume plutot que de continuer comme s'il l'etait.`,
+            },
+          ],
+          isError: !result.ok,
+        };
+      }
+    ),
+  ],
+});
+
 /** Aller-retour IPC commun aux quatre outils. Le superviseur execute le verbe,
  *  l'inscrit au journal de l'operation en cours, et rend son verdict. */
 async function appelProjet(verbe, params, cible) {
@@ -281,6 +366,48 @@ function buildEnv() {
  * asynchrone, et sait allow comme deny.
  */
 let preApproved = new Set();
+
+/** Nom complet de l'outil d'arbitrage tel que le SDK le presente au gate. */
+export const OUTIL_ARBITRAGE = "mcp__berlioz-arbitrage__arbitrage_poser";
+
+/**
+ * LES OUTILS QUI NE PASSENT PAS PAR LE CENTRE D'APPROBATION.
+ *
+ * Fonction PURE et exportee, pour que la propriete se mesure a sec : elle
+ * tenait jusqu'ici dans une variable de module, donc seule une session reelle
+ * pouvait la constater - une garantie qu'on ne peut exercer que sous quota est
+ * une garantie qu'on n'exerce pas.
+ *
+ * Deux familles, deux motifs :
+ *
+ *   - INFRASTRUCTURE. Ce ne sont pas des actions sur le monde. `ToolSearch` est
+ *     indispensable parce que les outils MCP sont DIFFERES : sans lui, l'agent
+ *     ne peut meme pas charger le schema de `bus_publish` et reste bloque a
+ *     demander l'autorisation de chercher un outil.
+ *
+ *   - L'ARBITRAGE. POSER UNE QUESTION A MATTEO NE SE DEMANDE PAS A MATTEO.
+ *     Mesure du 02/08 (sonde ponctuelle, session SDK reelle, workspace
+ *     conserve) : l'outil monte, le modele l'appelle avec les bons arguments,
+ *     et l'appel part au centre d'approbation en `pending` ou il attend une
+ *     decision humaine. Le tour reste suspendu jusqu'au delai de session et
+ *     RIEN n'arrive au magasin - file du hub = 1 entree
+ *     `mcp__berlioz-arbitrage__arbitrage_poser`, magasin absent. C'est la
+ *     circularite exacte que le chantier 4.0 retire : la question d'un agent
+ *     n'atteignait Matteo que si Matteo l'autorisait d'abord.
+ *
+ *     Il est hors des `allowed_tools` de chaque agent A DESSEIN : un agent cree
+ *     avec sa propre liste doit garder le droit de poser une question, sinon le
+ *     trou se rouvre pour lui seul - donc silencieusement. Ce n'est pas un
+ *     elargissement de droits sur le monde : l'outil n'ecrit que dans le
+ *     magasin des arbitrages, avec un demandeur impose par le canal IPC.
+ */
+export function outilsPreApprouves(tools) {
+  const INFRA_TOOLS = ["ToolSearch", "TodoWrite"];
+  // sabotage : l'arbitrage repasse par le gate. L'agent ne peut alors plus
+  // poser sa question sans une approbation humaine - le defaut mesure le 02/08.
+  const arbitrage = sabotaged("arbitrage-gate") ? [] : [OUTIL_ARBITRAGE];
+  return new Set([...tools, ...INFRA_TOOLS, ...arbitrage]);
+}
 
 async function preToolUseGate(input) {
   const toolName = input.tool_name;
@@ -395,6 +522,8 @@ export function buildSessionOptions({
         peerLine,
         "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
         "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
+        // Sans cette ligne l'outil existe et personne ne sait qu'il existe.
+        "Quand une decision ne t'appartient pas, pose-la a Matteo avec l'outil arbitrage_poser plutot que de trancher a sa place ou d'attendre : elle lui parvient toujours, sans passer par un autre agent. Continue pendant ce temps ce qui n'en depend pas.",
         ...(memoire ? ["", memoire] : []),
       ].join("\n"),
     },
@@ -440,6 +569,9 @@ export function buildSessionOptions({
       ? { "roster-bus": busServer, ...serveursMcp }
       : {
           ...serveursMcp,
+          // Monte pour TOUS les agents : poser un arbitrage est le geste que ce
+          // chantier rend universel (voir le commentaire du serveur).
+          "berlioz-arbitrage": arbitrageServer,
           "roster-bus": busServer,
           // Monte SEULEMENT pour l'intendant. C'est un droit d'ecriture sur
           // les projets : le donner a tous les agents serait un elargissement
@@ -581,8 +713,7 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   // le monde. ToolSearch est indispensable car les tools MCP sont DIFFERES :
   // sans lui, l'agent ne peut meme pas charger le schema de bus_publish et
   // reste bloque a demander l'autorisation de chercher un outil.
-  const INFRA_TOOLS = ["ToolSearch", "TodoWrite"];
-  preApproved = new Set([...tools, ...INFRA_TOOLS]);
+  preApproved = outilsPreApprouves(tools);
   const peerLine = peers.length
     ? `Agents joignables sur le bus : ${peers.join(", ")}.`
     : "Aucun autre agent sur le bus pour l'instant.";

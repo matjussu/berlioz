@@ -33,11 +33,12 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
-**Rien.** `main` à `4e2a552`, aucun worktree, aucune PR ouverte, arbre propre hors les captures
-volatiles (cf 10bis.10).
+**Le chantier 4.0, les arbitrages** - lot 1 livré le 02/08 au soir, lots 2 à 5 ouverts. État
+détaillé en section 4.0.
 
-Mesuré le 02/08 à 18h50 : `git worktree list` ne rend que l'arbre principal, `gh pr list` est
-vide, les six SHA du 01-02/08 sont ancêtres de `origin/main`.
+*État précédent, mesuré le 02/08 à 18h50, avant l'ouverture de 4.0* : rien en vol, `main` à
+`4e2a552`, `git worktree list` ne rendait que l'arbre principal, `gh pr list` était vide, les six
+SHA du 01-02/08 étaient ancêtres de `origin/main`.
 
 ### Le chantier du tableau de bord des projets - LIVRÉ ET EN PRODUCTION (02/08)
 
@@ -256,8 +257,17 @@ est éprouvé, le token et l'appairage sont à refaire. Discord est nécessaire 
 **2.9 Recette en double-run puis bascule** - OUVERT. « Du jour au lendemain » est vrai côté
 bascule, pas côté préparation.
 
-**2.10 OÙ VIVENT DURABLEMENT LES RÈGLES ET LA MÉMOIRE DES AGENTS** - **DÉCISION EN ATTENTE DE
-MATTEO**, posée le 02/08. Elle appartient à ce chantier parce que c'est la même question que 2.1
+**2.10 OÙ VIVENT DURABLEMENT LES RÈGLES ET LA MÉMOIRE DES AGENTS** - **TRANCHÉ PAR MATTEO le
+02/08 à 19h56 : PAS DE DÉPÔT DISTANT.** Motif, dans ses mots : « tant qu'elle s'applique c'est le
+principal ». C'est donc l'option 3 ci-dessous - ne rien faire, et l'écrire - retenue en
+connaissance du risque : deux jours de règles vivent sur le disque qui a planté le 30/07, et
+**cette ligne est la trace qui empêche de croire plus tard que personne n'y avait pensé**.
+Consigné, pas rouvert : le rouvrir demande un fait nouveau, pas un rappel du risque déjà pesé.
+
+L'entrée d'origine reste ci-dessous, avec son instruction complète - c'est elle qui dit ce qui a
+été pesé.
+
+**2.10 (l'entrée d'origine)** - posée le 02/08. Elle appartient à ce chantier parce que c'est la même question que 2.1
 prise par l'autre bout : 2.1 demande comment un agent importé retrouve sa mémoire, celle-ci
 demande si cette mémoire existe encore.
 
@@ -515,7 +525,46 @@ partagée serait un point de défaillance commun entre l'application et son sauv
 
 ## 4. SURFACES PRODUIT
 
-**4.0 LES DÉCISIONS** - OUVERT, **design validé par Matteo le 31/07 à 17h19**, spec écrite :
+**4.0 LES ARBITRAGES** - **EN COURS depuis le 02/08, lot 1 livré**. Spec refondue le 02/08 (elle
+portait trois blocs de correction jamais intégrés au corps), plan d'implémentation repris d'un
+seul coup avec elle : `docs/PLAN-DECISIONS.md`.
+
+**Ce que la refonte a changé et qui commande tout le chantier** : un arbitrage et une décision de
+projet ne sont pas deux objets, **ce sont deux états du même** - correction de Matteo du 31/07 à
+17h41. Un seul cycle de vie, un seul magasin, pas deux registres.
+
+**L'état des lots** :
+
+| lot | contenu | état |
+|---|---|---|
+| 1 | le magasin, le chemin d'émission, les dates | **LIVRÉ le 02/08** |
+| 2 | l'accueil, les deux surfaces, le compte qui ne peut pas mentir | ouvert - porte les deux trous du 6.1 |
+| 3 | la réponse depuis les deux surfaces, consignation en décision de projet | ouvert |
+| 4 | le cycle de vie (`à revalider`, `sans objet`) et le seuil | ouvert - le relevé commence avec le lot 1 |
+| 5 | les surfaces filtrantes (planning, page projet) | ouvert |
+| - | le résidu des commandes (spec §8) | **sans lot** - à replacer ou à écarter, voir le plan |
+
+**Ce que le lot 1 a livré** : magasin `services/decisions/` parallèle au hub, indépendant du
+projet, projet en attribut ; outil `arbitrage_poser` monté pour tous les agents, hors bus, avec le
+demandeur imposé par le canal IPC ; dates de création et de réponse instrumentées, **aucun seuil
+posé** faute de mesure qui le fonde. Vecteur `sidecar/test-arbitrages.mjs`, quatre leviers de
+falsification exercés.
+
+**Ce que le lot 1 a trouvé et qui n'était prévu nulle part** : l'outil montait, le modèle
+l'appelait correctement, et l'appel partait au **centre d'approbation** où il attendait une
+décision humaine. **Poser une question à Matteo demandait l'autorisation de Matteo** - la
+circularité exacte que ce chantier retire. Mesuré sur une session réelle avec le workspace
+conservé, corrigé, et la propriété est maintenant mesurée **à sec** pour ne pas dépendre du quota.
+
+**Le seuil de vieillissement reste non fondé**, et le relevé du 02/08 le confirme plutôt qu'il ne
+le change : la file du hub porte **6 entrées, toutes des approbations d'outil** (la spec en
+annonçait 2, mesure du 31/07). Le rythme de réponse à « puis-je lancer cette commande » ne dit rien
+de celui de « quelle direction je prends ». On relève d'abord, on seuille ensuite.
+
+L'entrée d'origine du chantier suit, elle porte le mal décrit par Matteo et les quatre points de
+la spec.
+
+**4.0 (l'entrée d'origine)** - **design validé par Matteo le 31/07 à 17h19**, spec écrite :
 `Berlioz-Spec-Decisions-2026-07-31` (vault). **Ce chantier recadre le produit** : Matteo, 16h47,
 « il faut vraiment penser Berlioz autour de ça, et beaucoup moins comme avant sur les demandes
 de commande ».
@@ -728,6 +777,21 @@ que la sonde `sidecar/probe-mode-permission.mjs` soit rejouée à chaque montée
 parce qu'un comportement non documenté change sans préavis. Elle établit notamment le fait qui
 a décidé du lot du 31/07 : **le hook `PreToolUse` est appelé en `auto`**, donc le centre
 d'approbation ne dépend pas du mode.
+
+**6.10 La garantie « la classe joignable sans jeton est fermée » était ROUGE sur `main`** -
+**CORRIGÉ le 02/08**, trouvé en passant au lot 1 de 4.0. Les deux contrats partagés du chantier
+2.3 (`/etat-ordre.mjs` et `/plan-agent.mjs`, PR #16 et #18) ont été servis sans jeton sans que la
+liste littérale de `test-mobile-cloture.mjs` soit allongée. `origin/main` à `1b298b5` rougissait
+donc sur C2 et C3-sans - constaté en rejouant le vecteur sur `main` dans un arbre à part, avant
+toute modification, pour ne pas attribuer au lot un rouge qui ne venait pas de lui.
+
+**C'est la deuxième fois en deux jours**, après les icônes PWA le 01/08, et le coût est le même :
+une garantie rouge ne protège plus rien, et le jour où une VRAIE route rejoint cette classe, le
+test tombe pareil sans que personne fasse la différence. **Ce qui manque n'est pas la vigilance,
+c'est un rappel au bon moment** : la liste ne s'allonge que si quelqu'un se souvient qu'elle
+existe en ajoutant une route. À instruire - le manifeste connaît déjà `jeton: "aucun"`, donc la
+liste littérale pourrait être exigée comme la CONTREPARTIE écrite du manifeste plutôt que comme
+un second inventaire à tenir en parallèle.
 
 ---
 
@@ -1057,6 +1121,16 @@ transformer en acquis.
   pas d'une mesure du 02/08.
 - **Les réglages du rappel contextuel** (taille de la fenêtre, décroissance) sont réglables et
   non mesurés. Aucun taux de rappel n'a jamais été mesuré pour Berlioz.
+- **Un agent REEL pose un arbitrage : mesuré deux fois le 02/08, jamais en routine.** Le bras C
+  de `test-arbitrages.mjs` consomme du quota, il n'est donc pas dans `test:sec` - seulement dans
+  `test:full`. Ce qui tourne à chaque fois est le vrai chemin IPC avec la session doublée, plus
+  la propriété de gate mesurée à sec. **Ce qu'aucun de ces deux-là ne verrait** : le jour où le
+  serveur MCP cesse d'être monté, ou son schéma d'être compris par un modèle.
+- **Un arbitrage posé aujourd'hui n'est visible sur AUCUNE surface**, et c'est voulu - le lot 1
+  n'en livre pas. Écrit ici parce que « le moteur le rend » et « Matteo peut le voir » sont deux
+  mesures différentes, et que la seconde n'existe qu'au lot 2.
+- **`repondre` et `rattacher` n'ont aucun appelant** hors de leur vecteur. Le cycle de vie de
+  l'objet est exercé, le geste qui le déclenche arrive au lot 3.
 
 ---
 

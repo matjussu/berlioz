@@ -399,6 +399,21 @@ export const SABOTAGES = {
   // aussi, ce qu'un vecteur doit voir.
   "horloge-epinglee-en-production":
     "l'horloge epinglable cesse d'exiger la cle du harnais : un ecran qui doit afficher l'heure reelle afficherait l'heure du test.",
+
+  // ---- Lot 1 du chantier 4.0 (02/08) - LES ARBITRAGES.
+  //
+  // Les deux leviers remettent la MEME cle de rapprochement obligatoire, aux
+  // deux bouts du chemin, parce que le defaut qu'on repare a deux visages et
+  // qu'un seul levier n'en couvrirait qu'un. Ils ne fabriquent rien : ils
+  // retablissent l'exigence de projet que ce lot retire.
+  "arbitrage-projet-obligatoire":
+    "le magasin refuse un arbitrage sans projet : l'agent allume depuis le telephone, qui n'a pas encore de projet, ne peut plus rien poser du tout.",
+  "arbitrage-lecture-par-projet":
+    "l'arbitrage sans projet est bien ecrit mais le chemin de lecture le laisse tomber : il est perdu en silence, et le compte pose/rendu doit diverger.",
+  "arbitrage-gate":
+    "l'outil d'arbitrage repasse par le centre d'approbation : poser une question a Matteo demande d'abord l'autorisation de Matteo, et la session reste suspendue.",
+  "arbitrage-agent-declare":
+    "l'identite du demandeur est lue dans la charge utile de l'enfant au lieu d'etre imposee par son canal IPC : un agent peut poser un arbitrage au nom d'un autre.",
 };
 
 /**

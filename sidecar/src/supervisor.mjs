@@ -19,6 +19,7 @@ import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
+import { MagasinArbitrages } from "./decisions/magasin.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
 import {
@@ -357,6 +358,14 @@ const hub = new ApprovalHub({
     // canal : pas de bouton fantome qui survit a la decision.
     if (evt === "approval.expired") finalizeOnChannel(params.approval_id, "expired", "ui");
   },
+});
+
+// LE MAGASIN DES ARBITRAGES (lot 1 du chantier 4.0). Parallele au hub : meme
+// forme, autre nature. Il n'est PAS un participant du bus, et ce n'est pas un
+// oubli - un arbitrage ne s'adresse a personne d'adressable, c'est tout son
+// interet. Voir sidecar/src/decisions/magasin.mjs pour le motif complet.
+const arbitrages = new MagasinArbitrages({
+  dir: path.join(WORKSPACE, "services", "decisions"),
 });
 
 /** Connecteur associe a un agent (V1 : 1 connecteur -> 1 agent). */
@@ -1732,6 +1741,40 @@ function startAgent(slug) {
         write({ event: "intendance.operation", params: lireOperation(WORKSPACE, operationCourante) });
         child.send({ type: "bus-result", callId: msg.callId, ok: false, error: detail });
       }
+    } else if (msg.type === "arbitrage-out") {
+      // LA QUESTION D'UN AGENT A MATTEO - voie (b), hors bus.
+      //
+      // Rien n'est exige que l'agent puisse ne pas avoir : ni destinataire, ni
+      // ordre, ni projet. C'est le point du lot. Ce que l'agent ne choisit PAS,
+      // en revanche, c'est QUI POSE : `agent` vient du canal IPC, jamais de la
+      // charge utile - meme regle que le `from` du bus (vecteur C1). Sans elle,
+      // un agent poserait une question au nom d'un autre, et la reponse de
+      // Matteo irait au mauvais.
+      const declare = msg.champs?.agent;
+      const demandeur = sabotaged("arbitrage-agent-declare") ? (declare ?? slug) : slug;
+      try {
+        const { agent: _ignore, ...champs } = msg.champs ?? {};
+        const entree = arbitrages.poser({ ...champs, agent: demandeur });
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, id: entree.id });
+        write({
+          event: "arbitrage.pose",
+          params: {
+            id: entree.id,
+            agent: entree.agent,
+            question: entree.question,
+            bloquant: entree.bloquant,
+            projet: entree.projet,
+            ordre: entree.ordre,
+          },
+        });
+      } catch (e) {
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error: String(e?.message || e),
+        });
+      }
     } else if (msg.type === "bus-out") {
       // ANTI-USURPATION (vecteur C1) : `from` est impose ici a partir du
       // canal IPC emetteur. La valeur eventuellement fournie par l'agent
@@ -2988,6 +3031,17 @@ const METHODS = {
     );
     return { ...entry, relayed: relay.relayed };
   },
+  // ---------- arbitrages (chantier 4.0, lot 1) ----------
+  //
+  // LECTURE SEULEMENT, et deux verbes, pas plus. L'ECRITURE n'a volontairement
+  // pas de verbe RPC : le seul chemin d'emission de ce lot est celui de
+  // l'agent (`arbitrage-out`, hors bus). Ouvrir une seconde porte ici
+  // donnerait a un vecteur un chemin plus facile que celui de la production,
+  // et c'est cette facilite qui fait qu'on finit par ne mesurer que la
+  // doublure. Le geste de reponse arrive au lot 3 avec ses deux surfaces.
+  "arbitrage.list": ({ statut = null } = {}) => arbitrages.liste({ statut }),
+  "arbitrage.compte": () => arbitrages.compte(),
+
   "approval.rules": ({ agent }) => hub.readRules(agent),
   "approval.revoke": ({ agent, rule }) => hub.revokeRule(agent, rule),
   "approval.expire": ({ approval_id }) => {
