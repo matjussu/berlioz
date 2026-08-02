@@ -259,6 +259,17 @@ export interface AssetEntry {
   provenance?: "importee";
 }
 
+/**
+ * UN ARBITRAGE - une decision qui n'est pas encore prise.
+ *
+ * Le type vient du contrat partage avec le telephone (`src/lib/arbitrage.d.mts`)
+ * : il n'est pas redeclare ici. Trois natures coexistent maintenant dans le
+ * produit et aucune ne se fond dans une autre a l'ecran - une approbation
+ * AUTORISE une action, un arbitrage TRANCHE une question, une decision de
+ * projet CONSIGNE une reponse deja donnee.
+ */
+export type { Arbitrage } from "./arbitrage.d.mts";
+
 /** Decision de PROJET (decisions.jsonl) - distincte des decisions
  *  d'approbation du hub, jamais fondues dans la meme liste. */
 export interface ProjectDecision {
@@ -526,6 +537,17 @@ export type HostEvent =
       params: { agent: string; changed: string[]; state: ObservedState };
     }
   // Centre d'approbation : une demande arrive / est tranchee / expire.
+  | {
+      event: "arbitrage.pose";
+      params: {
+        id: string;
+        agent: string;
+        question: string;
+        bloquant: boolean;
+        projet: string | null;
+        ordre: string | null;
+      };
+    }
   | { event: "approval.requested"; params: { approval_id: string; agent: string } }
   | {
       event: "approval.decided";

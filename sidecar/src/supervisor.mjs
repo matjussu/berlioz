@@ -959,6 +959,10 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // Les approbations en attente, y compris celles d'agents SANS ordre - le
     // cas courant quand Matteo allume un agent depuis son telephone.
     listerApprobations: () => toutesLesApprobations(WORKSPACE),
+    // LES ARBITRAGES, tous, sans filtre. Le telephone est la seule surface de
+    // Matteo quand il n'est pas au poste : un arbitrage qui n'y arriverait pas
+    // serait perdu pour lui, quoi qu'en dise le bureau.
+    listerArbitrages: () => arbitrages.liste(),
     /**
      * L'ETAT DE TOUS LES CANAUX. Un canal declare mais non demarre n'a pas de
      * connecteur en memoire : il est rendu quand meme, avec son verdict

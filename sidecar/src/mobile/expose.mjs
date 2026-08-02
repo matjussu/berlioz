@@ -152,6 +152,24 @@ const EXPOSE_DECLARE = [
       "est ce qui empeche les deux surfaces de diverger sur la meme question.",
   },
 
+  // ---- L'ARBITRAGE : meme nature, meme raison, meme precedent.
+  {
+    chemin: "/arbitrage.mjs",
+    methodes: ["GET", "HEAD"],
+    niveau: "lecture",
+    jeton: "aucun",
+    handler: "contratArbitrage",
+    pourquoi_sans_jeton:
+      "MEME NATURE QUE LA COQUILLE : la page l'importe pour rendre l'accueil, " +
+      "et comme le reste de la coquille elle se charge AVANT tout appairage. " +
+      "Elle ne porte AUCUNE donnee de travail : ce sont des predicats purs sur " +
+      "une forme d'objet - ce qui attend encore, ce qu'on dit d'un arbitrage " +
+      "sans projet, et la difference entre un vide mesure et un vide ignorant. " +
+      "Servir ce fichier physique unique - et non une copie - est ce qui " +
+      "empeche l'accueil du telephone de filtrer ce que celui du bureau montre, " +
+      "alors que c'est la surface qui n'a pas le droit d'avoir de trous.",
+  },
+
   // ---- le PROJET ABSENT : meme nature, meme raison, meme precedent.
   //
   // Servi parce que la fiche d'ordre doit dire « non rattaché à un projet » et

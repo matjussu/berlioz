@@ -159,6 +159,12 @@ const SANS_JETON_ATTENDU = [
   "HEAD /etat-ordre.mjs",
   "GET /plan-agent.mjs",
   "HEAD /plan-agent.mjs",
+  // Ajoutee DELIBEREMENT (02/08, chantier 4.0 lot 2), et cette fois EN MEME
+  // TEMPS que la route - c'est le geste que les deux oublis precedents n'ont
+  // pas eu. Meme nature que les trois contrats au-dessus : un predicat pur sur
+  // une forme d'objet, importe par la coquille avant tout appairage.
+  "GET /arbitrage.mjs",
+  "HEAD /arbitrage.mjs",
   // Ajoutees DELIBEREMENT (01/08). Les deux icones PWA etaient servies sans
   // jeton depuis leur mise en place, sans que cette liste soit allongee : la
   // garantie etait donc ROUGE, et une garantie rouge ne protege plus rien -
