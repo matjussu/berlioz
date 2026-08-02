@@ -23,11 +23,12 @@
 // les lignes.
 
 import { useState } from "react";
-import type { AgentStatus, OrderView } from "@/lib/agentHost";
+import type { AgentStatus, ObservedState, OrderView } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { estNonClasse } from "@/lib/non-classe.mjs";
+import { lecturePlan } from "@/lib/plan-agent.mjs";
 
 /** Au-dela, la cellule ne grandit plus : elle defile et annonce le reste. */
 const CARTES_VISIBLES = 4;
@@ -113,9 +114,48 @@ function Cellule({ ordres, onOuvrir }: { ordres: OrderView[]; onOuvrir: (o: Orde
   );
 }
 
+/**
+ * LE PLAN D'UN AGENT SUR SA LIGNE DE PLANNING.
+ *
+ * Trois rendus pour trois faits distincts, et aucun n'invente : la phrase vient
+ * de `lecturePlan` (src/lib/plan-agent.mjs), servie aussi au telephone - un
+ * seul endroit decide de ce qu'on a le droit de dire.
+ *
+ * `illisible` passe par `NonMesure` : la texture hachuree dit « je n'ai pas
+ * mesure » sans ressembler a un vide. C'est exactement la distinction que ce
+ * composant existe pour tenir.
+ */
+function PlanAgent({ statut, plan }: { statut?: string; plan?: ObservedState["plan"] }) {
+  const l = lecturePlan(statut, plan);
+  if (l.genre === "illisible") {
+    return (
+      <span className="flex items-center gap-1.5" data-plan="illisible">
+        <NonMesure quoi="Plan" className="size-[9px] flex-none" />
+        <span className="rk-libelle-fin">{l.phrase}</span>
+      </span>
+    );
+  }
+  if (l.genre === "vide") {
+    return (
+      <span className="rk-libelle-fin" data-plan="vide">
+        {l.phrase}
+      </span>
+    );
+  }
+  return (
+    <span className="flex min-w-0 items-baseline gap-1.5" data-plan="plan">
+      <span className="text-[11px] tabular-nums text-rk-bright">{l.phrase}</span>
+      {l.plan?.en_cours && (
+        <span className="min-w-0 truncate text-[11px] text-rk-dim">{l.plan.en_cours}</span>
+      )}
+    </span>
+  );
+}
+
 export function Planning({
   order,
   agents,
+  observed,
   ordres,
   chantiers,
   projetCourant,
@@ -125,6 +165,8 @@ export function Planning({
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
+  /** Etat observe par agent. Porte le plan, qui n'a AUCUNE persistance. */
+  observed: Record<string, ObservedState>;
   ordres: OrderView[];
   chantiers: Chantier[];
   /** Projet ou s'inscrit un nouveau chantier. `null` = aucun projet, donc le
@@ -245,11 +287,19 @@ export function Planning({
                 key={slug}
                 className="grid min-h-[104px] flex-1 grid-cols-[180px_repeat(5,1fr)] border-b border-rk-line"
               >
-                <div className="flex items-center gap-3 border-r border-rk-line px-4">
+                <div className="flex min-w-0 items-center gap-3 border-r border-rk-line px-4">
                   <AgentAvatar slug={slug} taille={28} etat="actif" />
-                  <span className="min-w-0 truncate text-[11px] font-bold tracking-[0.06em] text-rk-bright uppercase">
-                    {agents[slug]?.name ?? slug}
-                  </span>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="min-w-0 truncate text-[11px] font-bold tracking-[0.06em] text-rk-bright uppercase">
+                      {agents[slug]?.name ?? slug}
+                    </span>
+                    {/* CE QUE L'AGENT COMPTE FAIRE. Le vide DIT lequel des deux
+                        il est - « aucune tâche annoncée » sur un agent qui
+                        tourne est une mesure, « plan non lisible » sur un agent
+                        éteint en est une autre. Aucun des deux n'affirme qu'un
+                        plan a existé : la donnée ne le porte pas. */}
+                    <PlanAgent statut={agents[slug]?.status} plan={observed[slug]?.plan} />
+                  </div>
                 </div>
                 {/* CAS LAID TRAITE : un agent sans aucun ordre. La ligne le dit
                     une fois, au lieu de laisser cinq cellules vides qui

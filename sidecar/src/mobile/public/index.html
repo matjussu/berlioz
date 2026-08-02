@@ -20,6 +20,10 @@ import { STATUS } from "./status-agent.mjs";
 // bureau (src/lib/etat-ordre.mjs), servi par /etat-ordre.mjs. Le redire ici
 // est ce qui a laisse le bureau diverger douze heures.
 import { etatOrdre, estClos, estOuvert } from "./etat-ordre.mjs";
+// CE QU'ON A LE DROIT DE DIRE D'UN PLAN ABSENT, fichier physique partage avec
+// le bureau (src/lib/plan-agent.mjs), servi par /plan-agent.mjs. Le redire ici
+// ferait diverger les deux surfaces sur la meme question.
+import { lecturePlan } from "./plan-agent.mjs";
 // LE PROJET ABSENT, meme convention que le contrat de statut : on importe le
 // fichier PHYSIQUE que le moteur et le bureau lisent aussi. Recopier ici la
 // valeur reservee rouvrirait la derive mesuree le 01/08 - deux litteraux, deux
@@ -1032,8 +1036,11 @@ function ecranCanaux(canaux) {
  * qu'il demanderait resterait invisible. Le taire ici perdrait exactement ce
  * qu'on vient d'ouvrir.
  */
-function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
+function ecranPlanning(ordres, attente, couleurs = {}, noms = {}, etatsAgents = []) {
   const nomAgent = (slug) => noms[slug] ?? slug ?? "—";
+  // L'agent complet, pour son STATUT et son PLAN. Le planning raisonnait
+  // jusqu'ici sur les seuls ordres ; ce que l'agent COMPTE faire n'y etait pas.
+  const agentDe = new Map((etatsAgents ?? []).map((a) => [a.slug, a]));
   // Meme regle qu'ailleurs : la couleur est une DONNEE, le comportement la
   // fournit en variable et la feuille de style decide ou elle s'applique.
   const paletteAgents = Object.entries(couleurs)
@@ -1170,6 +1177,32 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
       </div>
     </div>`;
 
+  /**
+   * CE QUE L'AGENT COMPTE FAIRE, et le vide DIT lequel des deux il est.
+   *
+   * Le plan n'a aucune persistance : remis a zero au demarrage de l'agent,
+   * perdu entierement quand le superviseur redemarre - quatre fois le soir du
+   * 01/08. Une zone vide se lirait « cet agent n'a rien a faire » alors que la
+   * verite peut etre « son plan n'est plus lisible ».
+   *
+   * On ne dit donc PAS ce qu'il est advenu du plan - la donnee ne distingue pas
+   * un agent eteint qui en avait un d'un agent eteint qui n'en a jamais eu. On
+   * dit sa LISIBILITE, ce qui est vrai dans les deux cas. Le predicat vit dans
+   * `plan-agent.mjs`, partage avec le bureau.
+   */
+  const planLigne = (slug) => {
+    const l = lecturePlan(agentDe.get(slug)?.status, agentDe.get(slug)?.plan);
+    if (l.genre === "plan") {
+      return `<div class="plan-agent" data-plan="plan">
+        <span class="plan-agent__compte">${esc(l.phrase)}</span>
+        ${l.plan?.en_cours ? `<span class="plan-agent__etape">${esc(l.plan.en_cours)}</span>` : ""}
+      </div>`;
+    }
+    return `<div class="plan-agent plan-agent--sans" data-plan="${esc(l.genre)}">
+      <span class="plan-agent__etape">${esc(l.phrase)}</span>
+    </div>`;
+  };
+
   const groupe = (slug) => {
     const siens = parAgent.get(slug) ?? [];
     const ses = demandesDe.get(slug) ?? [];
@@ -1180,6 +1213,7 @@ function ecranPlanning(ordres, attente, couleurs = {}, noms = {}) {
           ${esc(nomAgent(slug))}
           ${ses.length ? `<span class="badge">${ses.length}</span>` : ""}
         </div>
+        ${planLigne(slug)}
         ${ses.length ? `<div class="attente">${ses.map(demande).join("")}</div>` : ""}
         ${
           siens.length
@@ -2030,7 +2064,7 @@ async function rafraichir() {
       }
       ordreOuvert = null;
     }
-    ecranPlanning(liste, attente, couleurs, nomsAgents);
+    ecranPlanning(liste, attente, couleurs, nomsAgents, agents);
     return;
   }
 

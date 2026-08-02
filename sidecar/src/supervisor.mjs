@@ -56,7 +56,12 @@ import { verdictEcoute } from "./telegram/sante.mjs";
 // autres appelants.
 import { detecterTailnet, urlDistante } from "./mobile/tailnet.mjs";
 import { sonderJoignable } from "./mobile/joignable.mjs";
-import { emptyState, applyMessage, publicView } from "./observability/state.mjs";
+import {
+  emptyState,
+  applyMessage,
+  publicView,
+  reinitialiserMesuresDeSession,
+} from "./observability/state.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
 import {
   appliquerEvenement as appliquerQuota,
@@ -1032,9 +1037,24 @@ function demarrerMobile({ port, host, persister = true } = {}) {
       champs: champsDeConfort(),
     }),
     digest: (slug) => buildDigest(WORKSPACE, slug, { withGit: true }),
+    /**
+     * L'ETAT DES AGENTS POUR LE TELEPHONE, plus le PLAN.
+     *
+     * Le plan est ajoute ici et non dans `agentStatus` : celui-la decrit le
+     * cycle de vie du process, le plan est une MESURE de session. Les fondre
+     * ferait survivre le plan a l'endroit ou l'on decrit ce qui tourne.
+     *
+     * `publicView` est le seul chemin de sortie de l'etat observe - il porte
+     * deja la doctrine du `null` (« aucun plan mesure », jamais une barre
+     * vide) et le levier `obs-plan-invente`. Y passer plutot que de lire
+     * `obsState().plan` en direct garde ce levier operant depuis le telephone.
+     */
     etatAgents: () =>
       fs.existsSync(path.join(WORKSPACE, "agents"))
-        ? fs.readdirSync(path.join(WORKSPACE, "agents")).map(agentStatus)
+        ? fs.readdirSync(path.join(WORKSPACE, "agents")).map((slug) => ({
+            ...agentStatus(slug),
+            plan: publicView(obsState(slug)).plan,
+          }))
         : [],
     apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
     sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
@@ -1429,13 +1449,20 @@ function startAgent(slug) {
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
 
-  // LA MESURE MCP MEURT AVEC SA SESSION (condition posee a l'arbitrage du
-  // 24/07). Un agent qui redemarre monte une AUTRE session : conserver l'etat
-  // mesure sur la precedente afficherait une valeur qui survit a l'evenement
-  // qui l'a produite - un souvenir presente comme une mesure. On repart donc a
-  // "pas encore mesure", ce qui est vrai, plutot qu'a la derniere valeur
-  // connue, qui serait vraisemblable et fausse.
-  obsState(slug).mcp_reel = null;
+  // CE QUI A ETE MESURE SUR LA SESSION PRECEDENTE MEURT AVEC ELLE. Un agent
+  // qui redemarre monte une AUTRE session : conserver ces valeurs afficherait
+  // un etat qui survit a l'evenement qui l'a produit - un souvenir presente
+  // comme une mesure. On repart a "pas encore mesure", ce qui est vrai, plutot
+  // qu'a la derniere valeur connue, qui serait vraisemblable et fausse.
+  //
+  // CETTE LIGNE VALAIT `mcp_reel = null` depuis l'arbitrage du 24/07, et le
+  // raisonnement ci-dessus portait deja une CATEGORIE que le code n'appliquait
+  // qu'a un membre : `plan` survivait, et l'ecran rendait le plan d'une
+  // session finie comme s'il etait courant (mesure du 02/08). La liste vit
+  // desormais dans `MESURES_DE_SESSION`, avec le motif de chaque champ et un
+  // vecteur qui refuse tout champ non classe - pour que le troisieme soit
+  // attrape par la lecture et non par la memoire de quelqu'un.
+  reinitialiserMesuresDeSession(obsState(slug));
 
   // MARQUAGE EXPLICITE, pose au spawn. Un jour il faudra ramasser nos
   // orphelins ; les reconnaitre a leur ligne de commande serait une

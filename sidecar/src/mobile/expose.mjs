@@ -136,6 +136,22 @@ const EXPOSE_DECLARE = [
       "construction, la ou la vigilance a deja echoue une fois.",
   },
 
+  // ---- LA LECTURE DU PLAN : meme nature, meme raison, meme precedent.
+  {
+    chemin: "/plan-agent.mjs",
+    methodes: ["GET", "HEAD"],
+    niveau: "lecture",
+    jeton: "aucun",
+    handler: "contratPlanAgent",
+    pourquoi_sans_jeton:
+      "MEME NATURE QUE LA COQUILLE : la page l'importe pour rendre le " +
+      "planning, et comme le reste de la coquille elle se charge AVANT tout " +
+      "appairage. Elle ne porte AUCUNE donnee de travail : c'est un predicat " +
+      "pur qui decide de ce qu'un ecran a le droit de DIRE d'un plan absent, " +
+      "pas un plan. Servir ce fichier physique unique - et non une copie - " +
+      "est ce qui empeche les deux surfaces de diverger sur la meme question.",
+  },
+
   // ---- le PROJET ABSENT : meme nature, meme raison, meme precedent.
   //
   // Servi parce que la fiche d'ordre doit dire « non rattaché à un projet » et

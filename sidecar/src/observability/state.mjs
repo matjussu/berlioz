@@ -39,6 +39,77 @@
 
 import { sabotaged } from "../sabotage.mjs";
 
+/**
+ * CE QUI MEURT AVEC UNE SESSION, ET CE QUI NE MEURT PAS - partition DECLAREE.
+ *
+ * POURQUOI CETTE TABLE EXISTE. Le 24/07, `startAgent` a appris a remettre
+ * `mcp_reel` a zero au redemarrage d'un agent, avec ce motif ecrit juste
+ * au-dessus : « conserver l'etat mesure sur la precedente afficherait une
+ * valeur qui survit a l'evenement qui l'a produite - un souvenir presente
+ * comme une mesure ».
+ *
+ * **Le raisonnement portait une CATEGORIE, et le code l'a applique a un seul
+ * membre.** `plan` tombe dans la meme, et il survivait : un agent eteint puis
+ * rallume gardait le plan de sa session precedente, rendu par `StatusBar` et
+ * `Accueil` comme s'il etait courant. Mesure du 02/08. Ce n'est pas un
+ * commentaire faux - c'est un commentaire VRAI et sous-applique, ce qui ne
+ * plante jamais et attend d'etre cite pour couvrir un cas qu'il ne couvre pas.
+ *
+ * Une deuxieme ligne isolee aurait reproduit le trou au troisieme champ. La
+ * table le rend visible A LA LECTURE, et le vecteur `test-etat-session.mjs`
+ * refuse tout champ d'`emptyState` qui n'y figure pas - donc le prochain champ
+ * mesure force son auteur a se poser la question, au lieu de dependre de la
+ * memoire de quelqu'un.
+ *
+ * TROIS SEAUX, et le troisieme est le plus important : il dit ce qu'on n'a PAS
+ * examine, plutot que de le ranger au jugé du bon cote.
+ */
+
+/** Mesure SUR la session : redemarrer en fait un souvenir. Remis a zero. */
+export const MESURES_DE_SESSION = {
+  mcp_reel: "l'etat reel des serveurs MCP n'est interrogeable que sur une session vivante (arbitrage 24/07)",
+  plan: "le plan TodoWrite decrit ce que l'agent comptait faire DANS cette session (mesure 02/08)",
+};
+
+/** Examine le 02/08 et deliberement CONSERVE, avec son motif. */
+export const HORS_SESSION_EXAMINES = {
+  slug: "identite de l'agent, pas une mesure",
+  status: "etat du process, reecrit par le cycle de vie lui-meme",
+};
+
+/**
+ * NI L'UN NI L'AUTRE : ces champs n'ont PAS ete examines le 02/08.
+ *
+ * Ils sont listes pour que la partition soit exhaustive et que le vecteur
+ * puisse le prouver - pas pour affirmer qu'ils sont bien la ou ils sont. Les
+ * ranger au juge dans l'un des deux seaux ci-dessus aurait ete exactement le
+ * geste qui a produit le defaut : decider sans mesurer.
+ *
+ * Plusieurs sont vraisemblablement des mesures de session (`session_id`,
+ * `model`, `usage`, `subagents`...), et `usage` porte un cout cumule dont la
+ * remise a zero est une DECISION PRODUIT, pas une correction. A instruire
+ * quand quelqu'un en aura besoin.
+ */
+export const NON_EXAMINES = [
+  "session_id", "model", "model_usage", "effort_applied", "rappel", "plugins",
+  "tools_available", "tools_used", "mcp_servers", "skills_available",
+  "skills_used", "slash_commands_available", "slash_commands_names",
+  "current_tool", "subagents", "shells", "usage", "context", "health",
+];
+
+/**
+ * Remet a zero ce qui est declare mesure SUR la session.
+ *
+ * Appelee au demarrage d'un agent. Ne touche a rien d'autre : ce qui n'est pas
+ * dans `MESURES_DE_SESSION` n'est pas efface, y compris ce qui n'a pas ete
+ * examine - on ne repare pas ce qu'on n'a pas mesure.
+ */
+export function reinitialiserMesuresDeSession(st) {
+  const neuf = emptyState(st.slug);
+  for (const champ of Object.keys(MESURES_DE_SESSION)) st[champ] = neuf[champ];
+  return st;
+}
+
 export function emptyState(slug) {
   return {
     slug,

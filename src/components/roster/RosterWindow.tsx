@@ -189,6 +189,7 @@ export function RosterWindow() {
           <Planning
             order={state.order}
             agents={state.agents}
+            observed={state.observed}
             ordres={state.ordres}
             chantiers={chantiers}
             projetCourant={projetCourant}

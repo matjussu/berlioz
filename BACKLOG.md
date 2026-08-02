@@ -194,7 +194,7 @@ journal. C'est le premier vrai bloqueur.
 coupe pas, il suffit de l'injecter comme `roster-bus`. Injecter aussi `qmd` pour Jarvis,
 `context7` pour Claudette. À ce point, un Jarvis-dans-Berlioz lit son vault.
 
-**2.3 Brancher le planning sur les vrais ordres** - **EN COURS, 3 lots sur 6 livrés.**
+**2.3 Brancher le planning sur les vrais ordres** - **EN COURS, 5 lots sur 6 livrés.**
 Spec : `Berlioz-Spec-2.3-Planning-Ordres-Reels-2026-08-01` (vault), relue par Claudette.
 
 **La mesure qui a cadré le chantier, et ma première conclusion était fausse** : le planning
@@ -205,10 +205,27 @@ permettaient tous les deux. Ce n'était pas un émetteur qui manquait, c'était 
 - Lot 1, la porte de dispatch - **FAIT**, PR #1.
 - Lot 2, les deux défauts d'affichage - **FAIT**, PR #3.
 - Lot 3, le rejet silencieux d'`aggregate.mjs:90` et `:116` - **FAIT**, PR #5.
-- Lot 4, la couche plan d'agent sur le planning - OUVERT. Lit déjà les appels `TodoWrite`
-  (`observability/state.mjs`), rendu dans `StatusBar` et `Accueil`, **absent de `Planning`**.
-  C'est une prop. Qualification à ne pas perdre : ce plan **n'a aucune persistance**, un agent
-  arrêté n'en a pas, un redémarrage les perd tous - c'est un vivant, pas une déclaration.
+- Lot 4, la couche plan d'agent sur le planning - **FAIT le 02/08**. Rendu sur les DEUX
+  surfaces, depuis la donnée déjà lue. **La qualification « aucune persistance » est devenue la
+  contrainte principale du lot** : une zone vide se lirait « cet agent n'a rien à faire » alors
+  que la vérité peut être « son plan n'est plus lisible », et l'écran doit dire lequel des deux
+  il est.
+  **Ce qu'on s'interdit de dire, et c'est le cœur** : « plan disparu ». Un agent éteint qui n'a
+  jamais eu de plan est dans le même état qu'un agent éteint qui en avait un - la donnée ne les
+  distingue pas. L'écran parle donc de LISIBILITÉ et non du sort du plan : « aucune tâche
+  annoncée » sur un agent qui tourne, « plan non lisible, agent éteint » sinon. Les deux
+  énoncés sont vrais sans rien supposer.
+  Prédicat unique dans `src/lib/plan-agent.mjs`, servi au téléphone comme `etat-ordre.mjs`.
+  **Défaut trouvé en le mesurant et corrigé dans le même lot** : `startAgent` remettait
+  `mcp_reel` à zéro depuis le 24/07 avec un motif qui portait une CATÉGORIE - « un souvenir
+  présenté comme une mesure » - et le code l'appliquait à un seul membre. `plan` survivait donc
+  au redémarrage d'un agent, et le bureau le rendait comme courant. La liste vit désormais dans
+  `MESURES_DE_SESSION` avec le motif de chaque champ, et `test-etat-session.mjs` refuse tout
+  champ d'`emptyState` non classé - **le troisième sera attrapé par la lecture, pas par la
+  mémoire de quelqu'un**.
+  **Non mesuré, et dit comme tel** : un agent sans ordre n'apparaît pas du tout sur le planning,
+  qui groupe par agent à partir des ordres. Le cas « plan non lisible » n'est donc visible que
+  pour un agent qui a des ordres et ne tourne pas.
 - Lot 5, le chemin Jarvis - **FAIT le 01/08 au soir**. `/order` écrit désormais la note vault ET
   l'enveloppe bus, `/sync-agents` écrit les retours. **Décision de conception à ne pas perdre** :
   les retours ne portent PAS `from: claudette` mais l'identité qui émet réellement, plus un
@@ -481,8 +498,23 @@ qu'au fur et à mesure certaines ne le sont plus ou ont changé ».
    volontairement l'affichage pour que le compte diverge**. Sans ce dernier, un vert dirait
    « rien ne se perd » aussi bien que « je ne compte rien ».
 
-**Séquencement** : dépend de 2.3. Les décisions s'affichent sur le planning, qui ne montre
-aujourd'hui que le bac à sable.
+**Séquencement** : **la dépendance à 2.3 est LEVÉE le 02/08**, et la phrase d'origine est
+gardée plutôt que retirée - qu'on sache pourquoi elle a été vraie : *« dépend de 2.3. Les
+décisions s'affichent sur le planning, qui ne montre aujourd'hui que le bac à sable. »*
+
+**Le motif écrit est tombé** : le planning porte 10 ordres réels sur deux journées (mesure du
+02/08), plus de bac à sable. **Mais ce n'était pas la vraie dépendance.** Celle qui comptait est
+nommée deux paragraphes plus bas - le défaut `ordersFromBus` qui jette en silence une réponse
+dont l'ordre est inconnu, et qui « avalerait une demande de directive ». On ne pose pas un objet
+sans projet ni ordre sur un moteur qui jette ce qu'il ne sait pas rattacher.
+
+**Elle est levée par le LOT 3, pas par le peuplement du planning** : `retoursRejetes`
+(`aggregate.mjs:546`) est exposé par `order.rejets` et rendu dans le bloc « Non rattaché » avec
+la raison conservée (`ProjectDashboard.tsx:675-681`). Vérifié le 02/08.
+
+**Ce qui reste, et qui entre dans le périmètre de 4.0** : ce bloc n'existe **que sur le bureau**
+- zéro occurrence de `rejets` dans la page mobile et dans le manifeste. Or 4.0 promet que les
+décisions ne se perdent jamais, et Matteo n'a que le téléphone pendant deux semaines.
 
 **Conséquence sur le défaut `ordersFromBus`**, écarté par Matteo le 31/07 au matin parmi les
 trois postes de dette d'outillage (section 8) : il n'avale pas seulement une ligne de planning,

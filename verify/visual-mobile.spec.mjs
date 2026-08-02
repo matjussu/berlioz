@@ -57,7 +57,27 @@ test.beforeAll(async () => {
     digest: (slug) => buildDigest(WS, slug, { withGit: false }),
     listerOrdres: () => tousLesOrdres(WS),
     apercuAsset: (slug, chemin) => previewAsset(WS, slug, chemin),
-    etatAgents: () => [{ slug: "dev", name: "Dev", color: "#8a7f6a", status: "idle" }],
+    // DEUX AGENTS, ET C'EST LE POINT DE LA BASELINE DU PLANNING : un VIVANT
+    // porteur d'un plan, un ETEINT. Les deux vides du plan - « aucune tache
+    // annoncee » et « plan non lisible » - ne se distinguent que par leur
+    // phrase, donc seule une capture montre qu'ils ne se ressemblent pas.
+    etatAgents: () => [
+      {
+        slug: "dev",
+        name: "Dev",
+        color: "#8a7f6a",
+        status: "working",
+        plan: {
+          total: 4,
+          faits: 2,
+          en_cours: "Relit le manifeste d'exposition",
+          etape: 3,
+          mesure_a: null,
+          sous_agent_masque: false,
+        },
+      },
+      { slug: "veille", name: "Veille", color: "#7a6a8a", status: "stopped", plan: null },
+    ],
     sentinelleUrl: null,
   });
   const port = await freePort(4631);
@@ -102,4 +122,36 @@ test("ecran projet mobile - garni", async ({ page }) => {
 test("ecran projet mobile - vide, avec le bloc de fin", async ({ page }) => {
   await ouvrirProjet(page, "vide", "Projet Vide");
   await expect(page).toHaveScreenshot("mobile-projet-vide.png", { fullPage: true });
+});
+
+/**
+ * CE QUE CETTE BASELINE MONTRE, ET CE QU'ELLE NE MONTRE PAS.
+ *
+ * Elle montre le cas `plan` : « 2 sur 4 » et l'etape en cours, sous le nom de
+ * l'agent.
+ *
+ * Elle NE montre PAS le cas `illisible`, et la raison est une propriete de la
+ * surface qu'il vaut mieux savoir : **le planning groupe par agent A PARTIR DES
+ * ORDRES**, donc un agent sans ordre n'y figure pas du tout. L'agent eteint du
+ * decor n'a pas d'ordre, il est donc absent - pas parce que son plan est
+ * illisible, mais parce qu'il n'a rien a faire.
+ *
+ * Les trois genres restent couverts par `plan-sur-planning.verif.mjs`, qui les
+ * exerce sur les deux surfaces et falsifie leur distinction. Ce qui est
+ * NON MESURE ICI est donc l'apparence du cas illisible, pas son comportement.
+ */
+test("planning mobile - ce que chaque agent compte faire", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript((j) => localStorage.setItem("roster_jeton", j), JETON);
+  await page.goto(BASE);
+  await page.waitForFunction(() => document.querySelector("#ouvrir-planning") !== null, {
+    timeout: 30_000,
+  });
+  await page.click("#ouvrir-planning");
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-groupe-agent]").length >= 1,
+    { timeout: 20_000 }
+  );
+  await settle(page);
+  await expect(page).toHaveScreenshot("mobile-planning-plan.png", { fullPage: true });
 });
