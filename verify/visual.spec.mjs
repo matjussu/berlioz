@@ -41,6 +41,38 @@ test.beforeAll(async () => {
   });
 });
 
+/** Appel du moteur par le pont de dev, pour ce que le decor ne peut pas ecrire
+ *  lui-meme sans inventer un format. */
+async function rpc(method, params) {
+  const ws = new WebSocket("ws://localhost:8790");
+  await new Promise((r, j) => {
+    ws.addEventListener("open", r);
+    ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${method} sans reponse`)), 15_000);
+      ws.addEventListener("message", (e) => {
+        for (const ligne of String(e.data).split("\n").filter(Boolean)) {
+          let m;
+          try {
+            m = JSON.parse(ligne);
+          } catch {
+            continue;
+          }
+          if (m.id === 1) {
+            clearTimeout(t);
+            m.ok ? resolve(m.result) : reject(new Error(m.error?.message ?? "echec"));
+          }
+        }
+      });
+      ws.send(JSON.stringify({ id: 1, method, params }));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
 test.afterAll(() => {
   bridge?.kill();
   if (WS) fs.rmSync(WS, { recursive: true, force: true });
@@ -103,7 +135,38 @@ const panneau = (nom, porte, fichier) =>
 
 panneau("panneau canaux vide", "canaux", "canaux");
 panneau("panneau regles vide", "regles", "regles");
-panneau("panneau vue mobile", "mobile", "vue-mobile");
+// VUE MOBILE : DEUX ZONES MASQUEES, ET C'EST LA TROISIEME FOIS DE LA SEMAINE.
+//
+// Cette baseline etait ROUGE sur `origin/main` a e9ddcd6, avant tout travail
+// sur les arbitrages - constate en la rejouant sur main dans un arbre a part.
+// Elle embarquait deux valeurs qui changent a chaque run : l'HEURE de la sonde
+// (« Non mesure a 21:00:19 ») et l'ADRESSE de ce poste sur le tailnet, qui
+// depend de la machine. Une baseline qui porte l'heure courante est rouge a la
+// minute suivante ; rouge en permanence, elle ne protege plus rien.
+//
+// ON MASQUE, on ne relache pas le seuil. Un `maxDiffPixelRatio` laxiste
+// laisserait passer bien autre chose qu'une horloge ; le masque dit exactement
+// ce qui est exclu et pourquoi. Meme geste que sur le tableau de bord projet,
+// et meme lecon que la PR #13.
+//
+// CE QUE LE MASQUE COUTE, dit plutot que tu : le RESULTAT de la sonde n'est
+// plus garde par cette capture. Il l'est par `mobile-tailnet-ui.verif.mjs`,
+// qui juge ses trois etats sur du texte et non sur des pixels.
+test("panneau vue mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ouvrirReglage(page, "mobile");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="vue-mobile"]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page).toHaveScreenshot("vue-mobile.png", {
+    fullPage: false,
+    mask: [page.locator("[data-horloge]"), page.locator("[data-sonde]"), page.locator("[data-tailnet]")],
+  });
+});
 
 test("creation d'agent", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -155,6 +218,44 @@ test("tableau de bord projet, avec liens externes", async ({ page }) => {
   // baseline serait rouge des la minute suivante - le defaut qu'on refuse de
   // repeindre sur « vue mobile », introduit par la porte de derriere.
   await expect(page).toHaveScreenshot("tableau-bord-projet.png", {
+    fullPage: false,
+    mask: [page.locator("[data-horloge]")],
+  });
+});
+
+// ---------------------------------------------------------------------------
+// L'ACCUEIL AVEC SES ARBITRAGES (lot 2 du chantier 4.0, 02/08).
+//
+// POURQUOI UNE BASELINE ICI. Le vecteur d'interactions prouve des points : la
+// ligne est presente, le compte concorde, l'orphelin ne disparait pas. Il ne
+// voit pas une phrase rendue dans le style d'une etiquette - 10 px en
+// capitales interlettrees sur deux lignes - alors que c'est le seul endroit ou
+// l'agent PARLE. Ce defaut-la existait a la premiere ecriture, et c'est la
+// capture qui l'a montre avant qu'un humain le lise.
+//
+// DETERMINISME : le decor pose ses arbitrages a l'instant du run, donc leur
+// anciennete se rend « a l'instant » aujourd'hui comme demain. L'horloge de la
+// barre haute est MASQUEE - jamais un seuil laxiste a la place.
+// ---------------------------------------------------------------------------
+test("accueil, les arbitrages en attente", async ({ page }) => {
+  const { garnir } = await import("./decor-arbitrages.mjs");
+  const { MagasinArbitrages } = await import("../sidecar/src/decisions/magasin.mjs");
+  garnir(WS, MagasinArbitrages);
+  // UN AGENT DOIT EXISTER, sinon l'onglet accueil n'est pas monte du tout
+  // (RosterWindow le gate sur `state.order.length > 0`) et la capture
+  // garderait l'ecran de premier lancement en croyant garder l'accueil. Il est
+  // cree par le VERBE du produit, jamais par une arborescence inventee.
+  await rpc("agent.create", { slug: "intendant", name: "Intendant" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="arbitrages"] [data-arbitrage]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page).toHaveScreenshot("accueil-arbitrages.png", {
     fullPage: false,
     mask: [page.locator("[data-horloge]")],
   });

@@ -21,6 +21,7 @@ import {
   type OrderView,
   type Rejets,
   type OperationIntendance,
+  type Arbitrage,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 
@@ -98,6 +99,12 @@ export interface RosterState {
   // raisonnent sur la FLOTTE : "qu'est-ce qui est bloque" ne se pose pas
   // projet par projet quand on ouvre l'application le matin.
   ordres: OrderView[];
+  // LES ARBITRAGES, tous, sans filtre de rattachement. `null` = le moteur n'a
+  // pas repondu, et ce n'est PAS une liste vide : sur la surface qui n'a pas
+  // le droit d'avoir de trous, « rien n'attend » et « je n'ai pas su lire » ne
+  // doivent jamais se rendre pareil. Le predicat de selection vit dans
+  // `src/lib/arbitrage.mjs`, partage avec le telephone.
+  arbitrages: Arbitrage[] | null;
 }
 
 const initial: RosterState = {
@@ -122,6 +129,7 @@ const initial: RosterState = {
   intendance: null,
   activite: {},
   ordres: [],
+  arbitrages: null,
 };
 
 type Action =
@@ -139,6 +147,7 @@ type Action =
   | { type: "intendance"; operation: OperationIntendance }
   | { type: "activite"; par_agent: Record<string, ActiviteView> }
   | { type: "ordres"; ordres: OrderView[] }
+  | { type: "arbitrages"; arbitrages: Arbitrage[] | null }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string | null }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null; rejets: Rejets | null }
@@ -182,6 +191,8 @@ function reducer(state: RosterState, action: Action): RosterState {
 
     case "ordres":
       return { ...state, ordres: action.ordres };
+    case "arbitrages":
+      return { ...state, arbitrages: action.arbitrages };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -536,6 +547,14 @@ export function useRoster(): RosterApi {
           .then((o) => dispatch({ type: "ordres", ordres: o ?? [] }))
           .catch(() => {});
       }
+      // UN ARBITRAGE POSE SE VOIT TOUT DE SUITE. Il n'y a pas de sondage :
+      // le moteur emet a la pose, donc ce que l'ecran montre correspond a un
+      // fait qui vient d'avoir lieu. Sans ce relais, un arbitrage n'atteindrait
+      // l'accueil qu'au prochain redemarrage de la fenetre - c'est-a-dire, en
+      // pratique, jamais pendant la journee ou il compte.
+      if (ev.event === "arbitrage.pose") {
+        void loadArbitrages(dispatch);
+      }
       if (ev.event === "supervisor.ready") {
         // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
         // le reste : un moteur sans projets doit tout de meme afficher ses
@@ -622,6 +641,24 @@ export function useRoster(): RosterApi {
   };
 }
 
+/**
+ * LES ARBITRAGES, et l'echec est rendu comme un echec.
+ *
+ * On dispatche `null` quand le moteur ne repond pas, jamais `[]`. Une liste
+ * vide dirait « aucun arbitrage n'attend », ce qui est exactement le mensonge
+ * que ce chantier existe pour empecher : le seul ecran qui n'a pas le droit
+ * d'avoir de trous ne peut pas se permettre de confondre un silence avec une
+ * bonne nouvelle.
+ */
+async function loadArbitrages(dispatch: Dispatch<Action>) {
+  try {
+    const a = await agentHost.request<Arbitrage[]>("arbitrage.list");
+    dispatch({ type: "arbitrages", arbitrages: a ?? [] });
+  } catch {
+    dispatch({ type: "arbitrages", arbitrages: null });
+  }
+}
+
 async function loadOrdres(dispatch: Dispatch<Action>) {
   try {
     const o = await agentHost.request<OrderView[]>("order.list");
@@ -670,6 +707,10 @@ async function loadLists(dispatch: Dispatch<Action>) {
 
   const ordres = await safe<OrderView[]>("order.list", undefined, []);
   dispatch({ type: "ordres", ordres: ordres ?? [] });
+  // Hors du `safe` ci-dessus a dessein : son repli rendrait une liste vide,
+  // donc un ecran qui affirme qu'aucun arbitrage n'attend alors qu'il n'a rien
+  // pu lire. `loadArbitrages` distingue les deux.
+  await loadArbitrages(dispatch);
   // channel.status exige un connector connu ; sans liste de canaux exposee, on
   // s'appuie sur les evenements channel.* emis a l'execution. Vide au demarrage
   // = "aucun canal connu", ce qui est la verite tant qu'aucun n'a signale.

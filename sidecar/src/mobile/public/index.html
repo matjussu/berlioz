@@ -30,6 +30,33 @@ import { lecturePlan } from "./plan-agent.mjs";
 // fichiers, un badge qui ne s'affiche jamais et un identifiant interne rendu a
 // l'ecran. Voir src/lib/non-classe.mjs.
 import { libelleProjet } from "./non-classe.mjs";
+// CE QU'ON A LE DROIT DE DIRE D'UN ARBITRAGE, fichier physique partage avec le
+// bureau (src/lib/arbitrage.mjs), servi par /arbitrage.mjs. Ici le partage ne
+// protege pas seulement d'un desaccord d'affichage : l'accueil est la surface
+// qui n'a pas le droit d'avoir de trous, et une regle de selection recopiee ici
+// finirait par filtrer autrement que celle du bureau.
+import { lectureArbitrages, libelleRattachement } from "./arbitrage.mjs";
+
+// LEVIER DE SABOTAGE COTE COQUILLE - miroir de src/lib/uiSabotage.ts, MEME CLE.
+//
+// Le bureau avait le sien depuis le 20/07, le telephone n'en avait aucun : ses
+// garanties d'affichage n'etaient donc falsifiables que sur une seule des deux
+// surfaces, alors que la promesse « l'accueil n'a pas de trous » porte sur les
+// deux. Un seul nom de levier casse les deux ecrans, parce que c'est un seul
+// defaut a deux visages.
+//
+// Lu UNE FOIS au chargement, comme les deux autres mecanismes : un levier qui
+// s'activerait en cours de vie rendrait le rendu non deterministe pendant un
+// run. Inerte en production, ou la cle n'existe pas.
+const SABOTAGES_COQUILLE = (() => {
+  try {
+    const brut = localStorage.getItem("roster:ui-sabotage") ?? "";
+    return new Set(brut.split(",").map((s) => s.trim()).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+})();
+const sabotageCoquille = (nom) => SABOTAGES_COQUILLE.has(nom);
 
 // COMPORTEMENT - aucune regle de style ici, uniquement des noms de classes
 // definis dans style.css. Le rehabillage se fait dans la feuille, pas ici.
@@ -803,6 +830,33 @@ function brancherDecisions() {
  */
 function ecranListeProjets(projets, attente = null) {
   const enAttente = (attente?.approbations ?? []).filter((a) => a.approval_id);
+  // LES ARBITRAGES SONT UN BLOC A PART, jamais fondus dans la file
+  // d'approbation. Les deux natures sont separees dans tout le code depuis
+  // l'origine, et pour une raison qui tient a l'ecran : une approbation
+  // AUTORISE une action deja decidee, un arbitrage TRANCHE une question. Les
+  // melanger ferait porter deux sens a la meme liste et a ses boutons.
+  //
+  // La selection et le tri viennent du contrat partage, jamais d'ici. Le
+  // drapeau `arbitrages_mesures` distingue « rien en attente » de « je n'ai
+  // pas su lire » - sur la surface sans trous, cette difference est tout.
+  //
+  // LE VIDE EST RENDU, ET C'EST UN ECART ASSUME A LA CONVENTION DE CET ECRAN.
+  // Partout ailleurs ici, une section vide s'efface. La section des arbitrages
+  // reste, avec sa phrase, parce que sur cette surface l'absence ne doit jamais
+  // etre ambigue : une section effacee se lit aussi bien « rien n'attend » que
+  // « le bloc ne s'affiche plus ». C'est la seule section dont la promesse est
+  // qu'il n'y a pas de trou - elle doit donc se voir meme quand elle est vide.
+  //
+  // Le levier du temoin laisse tomber A L'AFFICHAGE ce qui n'a pas de projet :
+  // les objets restent enregistres et comptes cote magasin, c'est bien l'ecran
+  // qui ment, et le compte affiche doit alors diverger.
+  const sourceArbitrages = sabotageCoquille("arbitrage-accueil-muet")
+    ? (attente?.arbitrages ?? []).filter((a) => a.projet)
+    : attente?.arbitrages;
+  const arbitrages = lectureArbitrages(
+    sourceArbitrages,
+    Boolean(attente?.arbitrages_mesures)
+  );
   racine.innerHTML = `
     <header class="entete">
       <div class="entete__titre">
@@ -836,6 +890,32 @@ function ecranListeProjets(projets, attente = null) {
             </div>`).join("")}
         </div>
       </section>` : ""}
+      ${arbitrages.genre === "plein" ? `
+      <section data-section="arbitrages">
+        <div class="section__titre">Arbitrages <span class="badge" data-compte-arbitrages>${arbitrages.items.length}</span></div>
+        <!-- UNE FOIS PAR SECTION, PAS PAR LIGNE. Repetee sous chaque
+             arbitrage, cette phrase occupait autant de place que la question -
+             la capture du 02/08 l'a montre. Elle appartient a la section : ce
+             qui manque manque a l'ecran entier, pas a un objet. -->
+        <p class="etat-plein__texte">Répondre arrive au prochain lot.</p>
+        <div class="attente">
+          ${arbitrages.items.map((a) => `
+            <div class="attente__ligne" data-arbitrage="${esc(a.id)}">
+              <span class="point" data-agent="${esc(a.agent)}"></span>
+              <div class="attente__corps">
+                <div class="attente__texte">${esc(a.agent)} · ${esc(a.question)}</div>
+                <div class="attente__meta">${esc(depuis(a.cree_le))} · ${esc(libelleRattachement(a))}${
+                  a.bloquant ? " · bloque l'agent" : ""
+                }</div>
+                <div class="attente__meta">Il recommande : ${esc(a.recommandation)}</div>
+              </div>
+            </div>`).join("")}
+        </div>
+      </section>` : `
+      <section data-section="arbitrages">
+        <div class="section__titre section__titre--discret">Arbitrages</div>
+        <p class="etat-plein__texte" data-genre="${esc(arbitrages.genre)}">${esc(arbitrages.phrase)}</p>
+      </section>`}
       <section>
         ${projets.length === 0 ? `<p class="etat-plein__texte">Aucun projet configuré sur cette machine. Les agents restent accessibles ci-dessous.</p>` : ""}
         <div class="liste-projets">

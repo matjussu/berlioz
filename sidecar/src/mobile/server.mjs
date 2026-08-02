@@ -101,6 +101,21 @@ const MODULE_PLAN_AGENT = path.join(
   "plan-agent.mjs"
 );
 
+// CE QU'UN ECRAN A LE DROIT DE DIRE D'UN ARBITRAGE, meme regle et meme
+// precedent. Ici l'enjeu depasse l'accord entre deux ecrans : l'accueil est la
+// surface qui n'a pas le droit d'avoir de trous, et si chaque surface decidait
+// elle-meme de ce qu'elle montre, l'une finirait par filtrer - et l'arbitrage
+// disparaitrait sur celle que Matteo a en poche.
+const MODULE_ARBITRAGE = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "..",
+  "src",
+  "lib",
+  "arbitrage.mjs"
+);
+
 // LE PROJET ABSENT, meme regle et meme precedent : le fichier PHYSIQUE, jamais
 // une copie. Le moteur, le bureau et le telephone lisent la meme ecriture -
 // c'est ce qui rend impossible la divergence de litteraux mesuree le 01/08.
@@ -222,6 +237,11 @@ export function creerServeurMobile(deps) {
     listerConfort = null,
     // Les approbations en attente, TOUTES, classees ou non.
     listerApprobations = null,
+    // LES ARBITRAGES EN ATTENTE, TOUS - y compris ceux sans projet, sans ordre
+    // et d'un agent que ce poste ne connait pas. Absent = la mesure n'a pas eu
+    // lieu, et l'ecran le DIT au lieu d'afficher une liste vide (drapeau
+    // `arbitrages_mesures` ci-dessous).
+    listerArbitrages = null,
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
@@ -360,6 +380,17 @@ export function creerServeurMobile(deps) {
         return res.end(contenu);
       } catch {
         return json(res, 404, { erreur: "contrat de plan d'agent absent" });
+      }
+    },
+
+    // Cinquieme contrat servi, cinquieme handler DISTINCT.
+    contratArbitrage: ({ res }) => {
+      try {
+        const contenu = fs.readFileSync(MODULE_ARBITRAGE);
+        res.writeHead(200, { "content-type": TYPES[".mjs"] });
+        return res.end(contenu);
+      } catch {
+        return json(res, 404, { erreur: "contrat d'arbitrage absent" });
       }
     },
 
@@ -530,6 +561,12 @@ export function creerServeurMobile(deps) {
       json(res, 200, {
         blockers: listerProjets().flatMap((p) => digest(p.slug).blockers ?? []),
         approbations: listerApprobations ? listerApprobations() : [],
+        // TOUS les arbitrages, sans aucun filtre de rattachement. Le tri et la
+        // selection de ce qui attend appartiennent au contrat partage
+        // (`src/lib/arbitrage.mjs`), pas a ce transport : si ce serveur
+        // filtrait ici, l'accueil du telephone montrerait autre chose que
+        // celui du bureau et personne ne le verrait.
+        arbitrages: listerArbitrages ? listerArbitrages() : [],
         // Distinguer "pas branche" de "rien en attente" : sans ce drapeau,
         // un serveur sans source d'approbations et un bus vide se
         // ressemblent, et c'est le defaut du 31/07 au matin.
@@ -541,6 +578,15 @@ export function creerServeurMobile(deps) {
         approbations_mesurees: sabotaged("attente-mesure-toujours-vraie")
           ? true
           : Boolean(listerApprobations),
+        // MEME TROISIEME ETAT, et il compte davantage ici : l'accueil est la
+        // surface qui n'a pas le droit d'avoir de trous, donc « aucun
+        // arbitrage » doit venir d'une lecture et jamais d'un cablage absent.
+        //
+        // sabotage arbitrage-mesure-toujours-vraie : le drapeau MENT et annonce
+        // une mesure qui n'a pas eu lieu.
+        arbitrages_mesures: sabotaged("arbitrage-mesure-toujours-vraie")
+          ? true
+          : Boolean(listerArbitrages),
       }),
 
     // `peut_agir` est calcule ICI, a partir de l'appareil que le transport a

@@ -26,7 +26,13 @@
 // probleme. Il attend qu'on remarque qu'il est bloque. La file vide est
 // exactement le moment ou on a le temps de le remarquer.
 
-import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView } from "@/lib/agentHost";
+import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView, Arbitrage } from "@/lib/agentHost";
+// LE CONTRAT PARTAGE AVEC LE TELEPHONE. Fichier physique unique : la selection
+// de ce qui attend, la phrase du vide et le libelle d'un rattachement absent
+// sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
+// `etat-ordre.mjs` a fermee apres douze heures de comptes contradictoires.
+import { lectureArbitrages, libelleRattachement } from "@/lib/arbitrage.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatRelative, formatTokens } from "@/lib/format";
 import { maintenant } from "@/lib/horloge";
 import { verbeDecision } from "@/lib/verbeDecision";
@@ -176,6 +182,97 @@ function LigneFile({
 // ---------------------------------------------------------------------------
 // L'etat vide : la cascade
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// LES ARBITRAGES - la bande qui n'a pas le droit d'avoir de trous
+// ---------------------------------------------------------------------------
+//
+// ELLE EST A PART DE LA FILE D'APPROBATION, et ce n'est pas une question de
+// mise en page. Une approbation AUTORISE une action que l'agent a deja decidee ;
+// un arbitrage TRANCHE une question qu'il ne peut pas decider. Les fondre dans
+// une liste ferait porter deux sens aux memes boutons - le code les separe
+// partout ailleurs pour cette raison, l'ecran ne va pas les recoller.
+//
+// ELLE SE VOIT MEME VIDE, contrairement a la file. C'est la seule promesse
+// litterale du chantier : rien ne se perd. Une bande qui disparait a vide se
+// lirait aussi bien « rien n'attend » que « ce bloc ne s'affiche plus », et la
+// seconde lecture est precisement celle qu'on ne pourrait plus faire une fois
+// le bloc absent.
+//
+// AUCUN FILTRE ICI. La selection vient du contrat partage avec le telephone
+// (`src/lib/arbitrage.mjs`), pas de ce composant : le jour ou l'un des deux
+// ecrans filtrerait a sa facon, un arbitrage disparaitrait de l'un et pas de
+// l'autre, et personne ne le verrait.
+function BandeArbitrages({
+  arbitrages,
+  agents,
+}: {
+  /** `null` = le moteur n'a pas repondu. Ce n'est PAS une liste vide. */
+  arbitrages: Arbitrage[] | null;
+  agents: Record<string, AgentStatus>;
+}) {
+  // Le levier du temoin : on laisse tomber a l'AFFICHAGE ce qui n'a pas de
+  // projet. Les objets restent enregistres et comptes - c'est bien l'ecran qui
+  // ment, et c'est ce que le vecteur doit voir.
+  const source = uiSabotaged("arbitrage-accueil-muet")
+    ? (arbitrages ?? []).filter((a) => a.projet)
+    : arbitrages;
+  const lecture = lectureArbitrages(source, arbitrages !== null);
+
+  return (
+    <section
+      data-surface="arbitrages"
+      data-genre={lecture.genre}
+      className="flex-none border-b border-rk-line px-7 py-4"
+    >
+      <div className="flex items-baseline gap-3">
+        <span className="rk-libelle-fort">Arbitrages</span>
+        <span className="rk-libelle" data-compte-arbitrages={lecture.items.length}>
+          {lecture.items.length}
+        </span>
+      </div>
+      {lecture.genre === "plein" ? (
+        <>
+          {/* CE QUI MANQUE EST DIT, une fois, au niveau de la section. Un
+              ecran qui montre des questions sans offrir d'y repondre laisse
+              chercher un bouton qui n'existe pas ; le dire coute une ligne. */}
+          <p className="rk-libelle mt-1">Répondre arrive au prochain lot</p>
+          <ul className="mt-3 flex flex-col gap-3">
+          {lecture.items.map((a) => (
+            <li key={a.id} data-arbitrage={a.id} className="flex items-start gap-3">
+              <AgentAvatar slug={a.agent} taille={28} etat="attente" />
+              <div className="min-w-0">
+                <p className="text-[14px] leading-[1.4] text-rk-bright">
+                  <span className="font-semibold">{agents[a.agent]?.name ?? a.agent}</span>{" "}
+                  {a.question}
+                </p>
+                <p className="rk-libelle mt-1">
+                  {formatRelative(a.cree_le)} · {libelleRattachement(a)}
+                  {a.bloquant ? " · bloque l'agent" : ""}
+                </p>
+                {/* LA RECOMMANDATION EST UNE PHRASE, pas une etiquette. Elle
+                    portait `rk-libelle` a la premiere ecriture, donc 10 px en
+                    capitales interlettrees - illisible sur deux lignes, et
+                    surtout faux de sens : ce style marque les meta-donnees
+                    courtes, or c'est le seul endroit ou l'agent PARLE. La
+                    capture du 02/08 l'a montre avant que quiconque la lise. */}
+                <p className="mt-1 text-[13px] leading-[1.5] text-rk-strong">
+                  Il recommande : {a.recommandation}
+                </p>
+              </div>
+            </li>
+          ))}
+          </ul>
+        </>
+      ) : (
+        // Le vide DIT lequel il est. « Mesuré, il est vide » et « je n'ai pas
+        // su lire » ne se rendent jamais pareil : la phrase vient du contrat
+        // partage, donc les deux surfaces disent la meme chose.
+        <p className="rk-libelle mt-2">{lecture.phrase}</p>
+      )}
+    </section>
+  );
+}
 
 function Vide({
   ordres,
@@ -607,6 +704,7 @@ export function Accueil({
   observed,
   activite,
   approvals,
+  arbitrages,
   ordres,
   selection,
   onSelection,
@@ -619,6 +717,8 @@ export function Accueil({
   observed: Record<string, ObservedState>;
   activite: Record<string, ActiviteView>;
   approvals: Record<string, ApprovalEntry[]>;
+  /** Tous les arbitrages, sans filtre. `null` = non mesure, jamais "aucun". */
+  arbitrages: Arbitrage[] | null;
   ordres: OrderView[];
   /** Decision depliee. `null` = file au repos, aucune depliee. */
   selection: string | null;
@@ -641,6 +741,7 @@ export function Accueil({
 
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <BandeArbitrages arbitrages={arbitrages} agents={agents} />
       <div className="flex min-h-0 flex-1 flex-col">
         {file.length === 0 ? (
           <Vide

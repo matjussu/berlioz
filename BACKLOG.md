@@ -33,8 +33,9 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
-**Le chantier 4.0, les arbitrages** - lot 1 livré le 02/08 au soir, lots 2 à 5 ouverts. État
-détaillé en section 4.0.
+**Le chantier 4.0, les arbitrages** - lots 1 et 2 livrés le 02/08 au soir, lots 3 à 5 ouverts.
+État détaillé en section 4.0. Un arbitrage posé par un agent sans projet ni ordre est désormais
+visible sur les deux surfaces ; il n'est pas encore répondable, c'est le lot 3.
 
 *État précédent, mesuré le 02/08 à 18h50, avant l'ouverture de 4.0* : rien en vol, `main` à
 `4e2a552`, `git worktree list` ne rendait que l'arbre principal, `gh pr list` était vide, les six
@@ -538,7 +539,7 @@ projet ne sont pas deux objets, **ce sont deux états du même** - correction de
 | lot | contenu | état |
 |---|---|---|
 | 1 | le magasin, le chemin d'émission, les dates | **LIVRÉ le 02/08** |
-| 2 | l'accueil, les deux surfaces, le compte qui ne peut pas mentir | ouvert - porte les deux trous du 6.1 |
+| 2 | l'accueil, les deux surfaces, le compte qui ne peut pas mentir | **LIVRÉ le 02/08** |
 | 3 | la réponse depuis les deux surfaces, consignation en décision de projet | ouvert |
 | 4 | le cycle de vie (`à revalider`, `sans objet`) et le seuil | ouvert - le relevé commence avec le lot 1 |
 | 5 | les surfaces filtrantes (planning, page projet) | ouvert |
@@ -555,6 +556,24 @@ l'appelait correctement, et l'appel partait au **centre d'approbation** où il a
 décision humaine. **Poser une question à Matteo demandait l'autorisation de Matteo** - la
 circularité exacte que ce chantier retire. Mesuré sur une session réelle avec le workspace
 conservé, corrigé, et la propriété est maintenant mesurée **à sec** pour ne pas dépendre du quota.
+
+**Ce que le lot 2 a livré** : un contrat partagé de plus (`src/lib/arbitrage.mjs`, fichier physique
+servi au téléphone comme les trois autres) ; la section des arbitrages sur l'accueil du bureau ET
+du téléphone, à part de la file d'approbation - une approbation autorise, un arbitrage tranche, et
+les deux ne se fondent jamais dans une même liste ; le vide à trois états, rendu même vide sur
+cette surface-là parce qu'une section effacée se lit aussi bien « rien n'attend » que « le bloc ne
+s'affiche plus ».
+
+**Le témoin obligatoire est en place** : sous `arbitrage-accueil-muet`, l'écran laisse tomber les
+arbitrages sans projet et le compte diverge - vérifié sur les deux surfaces, avec le rattaché qui
+survit pour distinguer « on a filtré » de « l'écran est mort ». Le levier `arbitrage-mesure-
+toujours-vraie` fait rougir le troisième état.
+
+**Ce que le lot 2 n'a PAS fait, et c'était son périmètre** : les deux trous du 6.1 (le bloc « Non
+rattaché » absent du mobile, l'agent sans ordre absent du planning) restent **ouverts**. Ils sont
+de la même famille mais portent sur les ordres, pas sur les arbitrages : les traiter ici aurait
+mélangé deux objets dans un lot dont la promesse est justement qu'on ne les mélange pas. À
+reprendre au lot 5, avec les surfaces filtrantes.
 
 **Le seuil de vieillissement reste non fondé**, et le relevé du 02/08 le confirme plutôt qu'il ne
 le change : la file du hub porte **6 entrées, toutes des approbations d'outil** (la spec en
@@ -1131,6 +1150,13 @@ transformer en acquis.
   mesures différentes, et que la seconde n'existe qu'au lot 2.
 - **`repondre` et `rattacher` n'ont aucun appelant** hors de leur vecteur. Le cycle de vie de
   l'objet est exercé, le geste qui le déclenche arrive au lot 3.
+- **L'état « non mesuré » de l'accueil n'est chargé que sur le TÉLÉPHONE.** Côté bureau il
+  demanderait que le moteur refuse `arbitrage.list`, ce qu'aucun levier ne provoque aujourd'hui.
+  La branche existe et est écrite ; elle n'a jamais été rendue.
+- **« Les deux surfaces disent la même chose » tient par CONSTRUCTION**, pas par un levier : elles
+  importent le même fichier physique. C'est une bonne nouvelle - une propriété structurelle vaut
+  mieux qu'une propriété gardée - mais elle se dit comme telle, et l'autre moyen par lequel elle
+  est vérifiée est le vecteur, qui lit le même libellé sur les deux écrans dans le même run.
 
 ---
 

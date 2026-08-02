@@ -410,6 +410,11 @@ export const SABOTAGES = {
     "le magasin refuse un arbitrage sans projet : l'agent allume depuis le telephone, qui n'a pas encore de projet, ne peut plus rien poser du tout.",
   "arbitrage-lecture-par-projet":
     "l'arbitrage sans projet est bien ecrit mais le chemin de lecture le laisse tomber : il est perdu en silence, et le compte pose/rendu doit diverger.",
+  // ---- Lot 2 du chantier 4.0 (02/08) - L'ACCUEIL SANS TROUS.
+  "arbitrage-mesure-toujours-vraie":
+    "le drapeau de mesure des arbitrages MENT : un ecran qui n'a pas pu lire le magasin annonce « aucun arbitrage en attente » comme un fait.",
+  "arbitrage-accueil-muet":
+    "l'accueil laisse tomber les arbitrages sans projet a l'affichage : ils sont enregistres, comptes, et invisibles la ou Matteo regarde.",
   "arbitrage-gate":
     "l'outil d'arbitrage repasse par le centre d'approbation : poser une question a Matteo demande d'abord l'autorisation de Matteo, et la session reste suspendue.",
   "arbitrage-agent-declare":

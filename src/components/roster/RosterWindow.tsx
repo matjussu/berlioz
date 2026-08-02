@@ -177,6 +177,7 @@ export function RosterWindow() {
             observed={state.observed}
             activite={state.activite}
             approvals={state.approvals}
+            arbitrages={state.arbitrages}
             ordres={state.ordres}
             selection={decision}
             onSelection={setDecision}

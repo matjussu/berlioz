@@ -63,6 +63,21 @@ const SABOTAGES_UI = {
   // accede", ce qui n'a jamais ete mesure.
   "tailnet-portee-muette":
     "l'ecran cesse de dire que sa verification part de ce poste et n'atteste pas l'acces du telephone",
+  // --- les arbitrages (02/08, chantier 4.0 lot 2) ---
+  //
+  // LE TEMOIN OBLIGATOIRE DU LOT. La promesse est « l'accueil n'a pas de
+  // trous » ; sans levier, un vert dirait « rien ne se perd » aussi bien que
+  // « je ne compte rien ». Celui-ci laisse tomber a l'AFFICHAGE les arbitrages
+  // qui n'ont pas de projet - donc exactement ceux que le chantier existe pour
+  // ne pas perdre : ils restent enregistres, le magasin les compte, et l'ecran
+  // ne les montre pas. Le compte affiche doit alors DIVERGER du compte
+  // enregistre.
+  //
+  // Le meme nom est lu par la coquille du telephone (index.html), sur la meme
+  // cle : un seul levier casse les deux surfaces, parce que c'est un seul
+  // defaut a deux visages.
+  "arbitrage-accueil-muet":
+    "l'accueil laisse tomber les arbitrages sans projet a l'affichage : enregistres, comptes, et invisibles la ou Matteo regarde",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

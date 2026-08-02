@@ -30,6 +30,7 @@ let WS = null;
 let srv = null;
 let BASE = null;
 let JETON = null;
+let magasinArbitrages = null;
 
 test.beforeAll(async () => {
   WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-visuel-mobile-"));
@@ -47,6 +48,14 @@ test.beforeAll(async () => {
   );
 
   garnir(WS, ensureProject);
+  // LE DECOR DES ARBITRAGES pose ses objets a l'instant du run : leur
+  // anciennete se rend « a l'instant » aujourd'hui comme demain, donc la
+  // capture ne vieillit pas toute seule.
+  const { garnir: garnirArbitrages } = await import("./decor-arbitrages.mjs");
+  const { MagasinArbitrages } = await import(
+    path.join(RACINE, "sidecar/src/decisions/magasin.mjs")
+  );
+  magasinArbitrages = garnirArbitrages(WS, MagasinArbitrages);
 
   // Cable comme en prod. `withGit: false` : l'activite git d'un espace jetable
   // n'existe pas, et si elle existait elle rendrait la capture non
@@ -78,6 +87,10 @@ test.beforeAll(async () => {
       },
       { slug: "veille", name: "Veille", color: "#7a6a8a", status: "stopped", plan: null },
     ],
+    // LES ARBITRAGES, branches comme en production. Sans eux la section rend
+    // « pas pu etre lus » et la baseline garderait un ecran d'erreur en croyant
+    // garder un ecran plein.
+    listerArbitrages: () => magasinArbitrages.liste(),
     sentinelleUrl: null,
   });
   const port = await freePort(4631);
@@ -154,4 +167,24 @@ test("planning mobile - ce que chaque agent compte faire", async ({ page }) => {
   );
   await settle(page);
   await expect(page).toHaveScreenshot("mobile-planning-plan.png", { fullPage: true });
+});
+
+// ---------------------------------------------------------------------------
+// L'ACCUEIL DU TELEPHONE AVEC SES ARBITRAGES (lot 2 du chantier 4.0, 02/08).
+//
+// C'est la surface que Matteo a en poche quand il n'est pas au poste, donc la
+// seule ou un trou coute vraiment. La baseline garde ce que le vecteur ne voit
+// pas : une section qui deborde, un libelle coupe par la largeur, une
+// hierarchie ecrasee entre la question, le rattachement et la recommandation.
+// ---------------------------------------------------------------------------
+test("accueil mobile - les arbitrages en attente", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript((j) => localStorage.setItem("roster_jeton", j), JETON);
+  await page.goto(BASE);
+  await page.waitForFunction(
+    () => document.querySelector('[data-section="arbitrages"] [data-arbitrage]') !== null,
+    { timeout: 30_000 }
+  );
+  await settle(page);
+  await expect(page).toHaveScreenshot("mobile-accueil-arbitrages.png", { fullPage: true });
 });
