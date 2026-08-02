@@ -253,6 +253,9 @@ export function creerServeurMobile(deps) {
     // SON demarrage. Absent = la page dira qu'elle ne le sait pas, jamais
     // qu'elle sert `main`.
     versionServie = null,
+    // LE GESTE DE REPONSE. Absent = 501, comme les autres : la route se voit et
+    // dit qu'elle n'est pas branchee, plutot que de disparaitre.
+    repondreArbitrage = null,
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
@@ -725,6 +728,33 @@ export function creerServeurMobile(deps) {
       try {
         return json(res, 200, await rouvrirOrdre(p.order_id, { origine }));
       } catch (e) {
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
+    /**
+     * REPONDRE A UN ARBITRAGE. Ce serveur est un TRANSPORT : il appelle le
+     * verbe deja garde et ne se dote pas d'une garde a lui. Ce qu'il ajoute, et
+     * lui seul peut le faire, c'est l'ORIGINE - imposee par le transport,
+     * jamais declaree par l'appelant.
+     */
+    arbitrageRepondre: async ({ req, res, origine }) => {
+      const manque = exige(repondreArbitrage, "repondre a un arbitrage");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      if (!p.id || !p.reponse) return json(res, 400, { erreur: "id et reponse requis" });
+      try {
+        return json(
+          res,
+          200,
+          await repondreArbitrage(
+            { id: String(p.id), reponse: String(p.reponse), projet: p.projet ?? null },
+            { origine }
+          )
+        );
+      } catch (e) {
+        // Un geste qui echoue le DIT, avec son motif : repondre a un arbitrage
+        // deja repondu doit se voir, pas retomber sur un ecran vert.
         return json(res, 400, { erreur: String(e?.message || e) });
       }
     },

@@ -36,6 +36,7 @@ import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatRelative, formatTokens } from "@/lib/format";
 import { maintenant } from "@/lib/horloge";
 import { verbeDecision } from "@/lib/verbeDecision";
+import { useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 import { BandeActivite } from "./BandeActivite";
 import { NonMesure } from "./NonMesure";
@@ -203,13 +204,117 @@ function LigneFile({
 // (`src/lib/arbitrage.mjs`), pas de ce composant : le jour ou l'un des deux
 // ecrans filtrerait a sa facon, un arbitrage disparaitrait de l'un et pas de
 // l'autre, et personne ne le verrait.
+function LigneArbitrage({
+  a,
+  agents,
+  projets,
+  onRepondre,
+}: {
+  a: Arbitrage;
+  agents: Record<string, AgentStatus>;
+  projets: { slug: string; name?: string }[];
+  onRepondre: (id: string, reponse: string, projet: string | null) => Promise<string | null>;
+}) {
+  const [texte, setTexte] = useState("");
+  const [projet, setProjet] = useState("");
+  const [envoi, setEnvoi] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const envoyer = async () => {
+    const propre = texte.trim();
+    // UNE REPONSE VIDE N'EST PAS UNE REPONSE, et on le dit ici plutot que de
+    // laisser le moteur refuser : l'aller-retour ferait croire a une panne.
+    if (!propre) {
+      setErreur("écrivez une réponse d'abord");
+      return;
+    }
+    setEnvoi(true);
+    setErreur(null);
+    const echec = await onRepondre(a.id, propre, projet || null);
+    setEnvoi(false);
+    // LE VERDICT DU MOTEUR EST RENDU TEL QUEL. Repondre a un arbitrage deja
+    // repondu doit se voir : quelqu'un a pu repondre depuis le telephone entre
+    // le rendu de cet ecran et le clic.
+    if (echec) setErreur(echec);
+    else setTexte("");
+  };
+
+  return (
+    <li data-arbitrage={a.id} className="flex items-start gap-3">
+      <AgentAvatar slug={a.agent} taille={28} etat="attente" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] leading-[1.4] text-rk-bright">
+          <span className="font-semibold">{agents[a.agent]?.name ?? a.agent}</span> {a.question}
+        </p>
+        <p className="rk-libelle mt-1">
+          {formatRelative(a.cree_le)} · {libelleRattachement(a)}
+          {a.bloquant ? " · bloque l'agent" : ""}
+        </p>
+        <p className="mt-1 text-[13px] leading-[1.5] text-rk-strong">
+          Il recommande : {a.recommandation}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            data-champ-reponse={a.id}
+            value={texte}
+            onChange={(e) => setTexte(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void envoyer();
+            }}
+            placeholder="Votre réponse, en une ligne"
+            className="min-w-0 flex-1 border border-rk-line bg-rk-field px-3 py-1.5 text-[13px] text-rk-strong"
+          />
+          {/* LE PROJET S'ATTACHE ICI, et seulement s'il manque. Aucune valeur
+              preselectionnee : « sans projet » est l'etat REEL de l'objet, pas
+              un defaut a corriger. Preselectionner ferait de chaque reponse un
+              rattachement non demande, indistinguable d'une intention. */}
+          {!a.projet && projets.length > 0 && (
+            <select
+              data-champ-projet={a.id}
+              value={projet}
+              onChange={(e) => setProjet(e.target.value)}
+              className="border border-rk-line bg-rk-field px-2 py-1.5 text-[12px] text-rk-strong"
+            >
+              <option value="">Sans projet</option>
+              {projets.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.name ?? p.slug}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            data-repondre={a.id}
+            disabled={envoi}
+            onClick={() => void envoyer()}
+            className="rk-btn"
+          >
+            {envoi ? "Envoi…" : "Répondre"}
+          </button>
+        </div>
+        {erreur && (
+          <p data-erreur-reponse className="rk-libelle mt-1 text-rk-accent-txt">
+            {erreur}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function BandeArbitrages({
   arbitrages,
   agents,
+  projets,
+  onRepondre,
 }: {
   /** `null` = le moteur n'a pas repondu. Ce n'est PAS une liste vide. */
   arbitrages: Arbitrage[] | null;
   agents: Record<string, AgentStatus>;
+  projets: { slug: string; name?: string }[];
+  onRepondre: (id: string, reponse: string, projet: string | null) => Promise<string | null>;
 }) {
   // Le levier du temoin : on laisse tomber a l'AFFICHAGE ce qui n'a pas de
   // projet. Les objets restent enregistres et comptes - c'est bien l'ecran qui
@@ -232,38 +337,17 @@ function BandeArbitrages({
         </span>
       </div>
       {lecture.genre === "plein" ? (
-        <>
-          {/* CE QUI MANQUE EST DIT, une fois, au niveau de la section. Un
-              ecran qui montre des questions sans offrir d'y repondre laisse
-              chercher un bouton qui n'existe pas ; le dire coute une ligne. */}
-          <p className="rk-libelle mt-1">Répondre arrive au prochain lot</p>
-          <ul className="mt-3 flex flex-col gap-3">
+        <ul className="mt-3 flex flex-col gap-4">
           {lecture.items.map((a) => (
-            <li key={a.id} data-arbitrage={a.id} className="flex items-start gap-3">
-              <AgentAvatar slug={a.agent} taille={28} etat="attente" />
-              <div className="min-w-0">
-                <p className="text-[14px] leading-[1.4] text-rk-bright">
-                  <span className="font-semibold">{agents[a.agent]?.name ?? a.agent}</span>{" "}
-                  {a.question}
-                </p>
-                <p className="rk-libelle mt-1">
-                  {formatRelative(a.cree_le)} · {libelleRattachement(a)}
-                  {a.bloquant ? " · bloque l'agent" : ""}
-                </p>
-                {/* LA RECOMMANDATION EST UNE PHRASE, pas une etiquette. Elle
-                    portait `rk-libelle` a la premiere ecriture, donc 10 px en
-                    capitales interlettrees - illisible sur deux lignes, et
-                    surtout faux de sens : ce style marque les meta-donnees
-                    courtes, or c'est le seul endroit ou l'agent PARLE. La
-                    capture du 02/08 l'a montre avant que quiconque la lise. */}
-                <p className="mt-1 text-[13px] leading-[1.5] text-rk-strong">
-                  Il recommande : {a.recommandation}
-                </p>
-              </div>
-            </li>
+            <LigneArbitrage
+              key={a.id}
+              a={a}
+              agents={agents}
+              projets={projets}
+              onRepondre={onRepondre}
+            />
           ))}
-          </ul>
-        </>
+        </ul>
       ) : (
         // Le vide DIT lequel il est. « Mesuré, il est vide » et « je n'ai pas
         // su lire » ne se rendent jamais pareil : la phrase vient du contrat
@@ -705,6 +789,8 @@ export function Accueil({
   activite,
   approvals,
   arbitrages,
+  projets,
+  onRepondre,
   ordres,
   selection,
   onSelection,
@@ -719,6 +805,9 @@ export function Accueil({
   approvals: Record<string, ApprovalEntry[]>;
   /** Tous les arbitrages, sans filtre. `null` = non mesure, jamais "aucun". */
   arbitrages: Arbitrage[] | null;
+  projets: { slug: string; name?: string }[];
+  /** Rend le motif d'echec, ou null si la reponse est passee. */
+  onRepondre: (id: string, reponse: string, projet: string | null) => Promise<string | null>;
   ordres: OrderView[];
   /** Decision depliee. `null` = file au repos, aucune depliee. */
   selection: string | null;
@@ -741,7 +830,12 @@ export function Accueil({
 
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <BandeArbitrages arbitrages={arbitrages} agents={agents} />
+      <BandeArbitrages
+        arbitrages={arbitrages}
+        agents={agents}
+        projets={projets}
+        onRepondre={onRepondre}
+      />
       <div className="flex min-h-0 flex-1 flex-col">
         {file.length === 0 ? (
           <Vide

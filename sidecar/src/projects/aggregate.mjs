@@ -20,6 +20,50 @@ export { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 
 import { calculerDependances } from "./dependances.mjs";
+import { MagasinArbitrages, STATUTS } from "../decisions/magasin.mjs";
+
+/**
+ * LES ARBITRAGES REPONDUS D'UN PROJET, rendus dans la forme d'une decision de
+ * projet.
+ *
+ * MEME OBJET, DEUX ETATS - correction de conception de Matteo du 31/07 : un
+ * arbitrage est une decision pas encore prise, une decision de projet est la
+ * meme une fois repondue. Il n'y a donc rien a recopier au moment de repondre :
+ * la consignation est une LECTURE, et c'est ce qui la rend incapable de
+ * diverger de la source.
+ *
+ * Ecrire une seconde fois dans `decisions.jsonl` aurait cree deux registres du
+ * meme fait, donc un jour deux verites - exactement ce que la spec interdit.
+ *
+ * `rationale` porte la RECOMMANDATION de l'agent, pas la reponse : la reponse
+ * est le titre de la decision, le motif est ce qui a ete propose pour la
+ * prendre. Le contexte suit quand il existe.
+ */
+export function decisionsDepuisArbitrages(workspaceDir, slug) {
+  const magasin = new MagasinArbitrages({
+    dir: path.join(workspaceDir, "services", "decisions"),
+  });
+  return magasin
+    .liste({ statut: STATUTS.REPONDU })
+    .filter((a) => a.projet === slug)
+    .map((a) => ({
+      id: a.id,
+      title: a.question,
+      rationale: [
+        a.reponse?.texte ? `Réponse : ${a.reponse.texte}` : null,
+        `Recommandation de ${a.agent} : ${a.recommandation}`,
+        a.contexte ? `Contexte : ${a.contexte}` : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      by: a.reponse?.par ?? "matteo",
+      at: a.repondu_le,
+      // PROVENANCE NOMMEE : ces decisions ne viennent pas du meme endroit que
+      // celles de `decisions.jsonl`, et un ecran qui voudrait remonter a la
+      // question doit savoir ou chercher.
+      origine: "arbitrage",
+    }));
+}
 
 const HOURS = 3600_000;
 
@@ -428,7 +472,34 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   // d'approbation du hub (approvals.recent) - deux natures, jamais fondues
   // dans une meme liste a l'ecran. Ce fichier avait un ecrivain et zero
   // lecteur : le verbe project.decision consignait dans le vide (22/07).
-  const decisions = readJsonl(path.join(projectDir(workspaceDir, slug), "decisions.jsonl"));
+  //
+  // LE FICHIER EST DEVENU UNE VUE, PAS UNE SOURCE (lot 3 du chantier 4.0).
+  // Les decisions du projet sont desormais l'UNION de deux origines :
+  //   - `decisions.jsonl`, ecrit par le verbe `project.decision` - le
+  //     formulaire de l'ecran projet du bureau et l'intendant a l'import. Il
+  //     reste alimente : consigner une decision A LA MAIN est un geste qui
+  //     existe et qu'on ne retire pas ;
+  //   - les ARBITRAGES REPONDUS du magasin, filtres sur l'attribut projet.
+  //
+  // C'est ce qui fait que ce registre se remplit SEUL. Il avait un ecrivain et
+  // zero lecteur depuis le 22/07 parce qu'il fallait penser a y ecrire ; un
+  // journal qu'on alimente exprès n'est jamais a jour. Celui-ci est le
+  // sous-produit du travail : repondre a une question EST l'ecriture.
+  //
+  // LE FILTRE EST SUR L'ATTRIBUT, jamais une devinette. Un arbitrage repondu
+  // sans projet n'apparait dans aucune vue projet - c'est correct, et c'est le
+  // prix de ne pas recreer a la consignation la dependance qu'on a supprimee a
+  // l'emission. Il reste lisible sur l'accueil, qui ne filtre pas.
+  const decisions = [
+    ...readJsonl(path.join(projectDir(workspaceDir, slug), "decisions.jsonl")),
+    ...decisionsDepuisArbitrages(workspaceDir, slug),
+    // TRI CROISSANT, et ce n'est pas un detail de gout : les deux
+    // consommateurs supposent l'ORDRE D'AJOUT et l'inversent eux-memes pour
+    // montrer la derniere consignee en premier (`[...items].reverse()`, ecran
+    // projet du telephone et du bureau). Un tri decroissant ici leur faisait
+    // afficher les PLUS ANCIENNES - la baseline visuelle l'a attrape, aucun
+    // test fonctionnel ne l'aurait vu.
+  ].sort((a, b) => String(a.at ?? "").localeCompare(String(b.at ?? "")));
 
   // LIENS EXTERNES DU PROJET, transportes a partir du 01/08.
   //

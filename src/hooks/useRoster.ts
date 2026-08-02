@@ -487,6 +487,14 @@ export interface RosterApi {
   retirerChantier: (projet: string, id: string) => void;
   clore: (order_id: string) => void;
   rouvrir: (order_id: string) => void;
+  /** Repond a un arbitrage. Rend le MOTIF de l'echec, ou `null` si ca passe -
+   *  « repondu deux fois » et « le moteur ne repond pas » demandent deux gestes
+   *  differents a l'ecran, et un booleen ne les distingue pas. */
+  repondreArbitrage: (
+    id: string,
+    reponse: string,
+    projet: string | null,
+  ) => Promise<string | null>;
 }
 
 async function loadDigest(dispatch: Dispatch<Action>, slug: string) {
@@ -631,6 +639,28 @@ export function useRoster(): RosterApi {
         .request("order.clore", { order_id })
         .then(() => loadOrdres(dispatch))
         .catch(() => {});
+    },
+    /**
+     * REPONDRE A UN ARBITRAGE. Rend le MOTIF de l'echec, jamais un booleen :
+     * « repondu deux fois » et « le moteur ne repond pas » demandent deux
+     * gestes differents a l'ecran, et un faux ne les distingue pas.
+     */
+    repondreArbitrage: async (
+      id: string,
+      reponse: string,
+      projet: string | null,
+    ): Promise<string | null> => {
+      try {
+        await agentHost.request("arbitrage.repondre", {
+          id,
+          reponse,
+          ...(projet ? { projet } : {}),
+        });
+        await loadArbitrages(dispatch);
+        return null;
+      } catch (e) {
+        return String((e as Error)?.message ?? e);
+      }
     },
     rouvrir: (order_id) => {
       agentHost

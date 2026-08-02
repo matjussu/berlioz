@@ -309,6 +309,11 @@ const EXPOSE_DECLARE = [
   { chemin: "/api/agent/rallumer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentRallumer" },
   { chemin: "/api/agent/confort", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentConfort" },
   { chemin: "/api/approbation", methodes: ["POST"], niveau: "action", jeton: "action", handler: "approbation" },
+  // REPONDRE A UN ARBITRAGE. Niveau ACTION, jeton ACTION : trancher une
+  // question de direction engage le travail des agents, exactement comme
+  // eteindre l'un d'eux. Un appareil en lecture seule voit les questions et ne
+  // peut pas y repondre - c'est la meme asymetrie que pour les approbations.
+  { chemin: "/api/arbitrage/repondre", methodes: ["POST"], niveau: "action", jeton: "action", handler: "arbitrageRepondre" },
   // RELANCER UN CANAL depuis le telephone. C'est le geste que Matteo a demande
   // le 31/07 : "Telegram est ma facon de communiquer avec l'agent, si ce
   // dernier a un probleme je perds le contact sans rien pouvoir faire". Le

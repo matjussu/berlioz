@@ -712,7 +712,11 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
       items: decisionsProjet,
       max: 4,
       manque: "aucune décision consignée",
-      ou: "se consigne sur le bureau",
+      // Le libelle disait « se consigne sur le bureau » : c'etait vrai tant que
+      // seul un verbe d'intendance ecrivait ici. Depuis le lot 3 des
+      // arbitrages, une decision de projet naît d'une REPONSE, donnee depuis
+      // l'une ou l'autre surface.
+      ou: "se consigne en répondant à un arbitrage",
       // Ordre inverse : la derniere consignee en premier, comme le bureau.
       visibles: (items) => [...items].reverse().slice(0, 4),
       ligne: (x) => `<div class="decisions__ligne">
@@ -820,6 +824,65 @@ async function ecranProjet(projet, d, couleurs, noms, perime) {
  * fenetre d'action a pu expirer entre le rendu et le clic. On rend son
  * verdict, pas notre intention.
  */
+/**
+ * LE GESTE DE REPONSE, arme en deux temps comme les decisions.
+ *
+ * MEME PRECAUTION, MEME RAISON : sur un telephone, un appui se declenche en
+ * poche. Trancher une question de direction engage le travail d'un agent, donc
+ * ca se confirme.
+ *
+ * LE VERDICT DU MOTEUR EST RENDU TEL QUEL. Repondre a un arbitrage deja
+ * repondu doit se VOIR - la fenetre d'action a pu expirer, ou quelqu'un d'autre
+ * a pu repondre depuis le bureau entre le rendu et l'appui. On rend son
+ * verdict, pas notre intention.
+ */
+function brancherReponses() {
+  for (const b of racine.querySelectorAll("[data-repondre]")) {
+    b.addEventListener("click", async () => {
+      const zone = b.closest(".reponse");
+      const retour = zone?.querySelector(".reponse__retour");
+      const champ = zone?.querySelector("[data-champ-reponse]");
+      const projet = zone?.querySelector("[data-champ-projet]")?.value || null;
+      const texte = (champ?.value ?? "").trim();
+      // UNE REPONSE VIDE N'EST PAS UNE REPONSE. On le dit au lieu d'envoyer :
+      // le moteur refuserait, mais l'aller-retour ferait croire a une panne.
+      if (!texte) {
+        if (retour) retour.textContent = "écrivez une réponse d'abord";
+        champ?.focus();
+        return;
+      }
+      if (b.dataset.arme !== "1") {
+        b.dataset.arme = "1";
+        b.textContent = "Confirmer";
+        b.classList.add("bouton--confirmer");
+        clearTimeout(b._minuterie);
+        b._minuterie = setTimeout(() => {
+          if (!b.isConnected) return;
+          b.dataset.arme = "0";
+          b.textContent = "Répondre";
+          b.classList.remove("bouton--confirmer");
+        }, 8000);
+        return;
+      }
+      clearTimeout(b._minuterie);
+      b.disabled = true;
+      if (retour) retour.textContent = "envoi...";
+      const r = await agir("/api/arbitrage/repondre", {
+        id: b.dataset.repondre,
+        reponse: texte,
+        ...(projet ? { projet } : {}),
+      });
+      if (r?.erreur) {
+        if (retour) retour.textContent = r.erreur;
+        b.disabled = false;
+        b.dataset.arme = "0";
+        b.textContent = "Répondre";
+        b.classList.remove("bouton--confirmer");
+      } else rafraichir();
+    });
+  }
+}
+
 function brancherDecisions() {
   for (const b of racine.querySelectorAll("[data-approbation]")) {
   b.addEventListener("click", async () => {
@@ -947,7 +1010,7 @@ function ecranListeProjets(projets, attente = null) {
              arbitrage, cette phrase occupait autant de place que la question -
              la capture du 02/08 l'a montre. Elle appartient a la section : ce
              qui manque manque a l'ecran entier, pas a un objet. -->
-        <p class="etat-plein__texte">Répondre arrive au prochain lot.</p>
+
         <div class="attente">
           ${arbitrages.items.map((a) => `
             <div class="attente__ligne" data-arbitrage="${esc(a.id)}">
@@ -958,6 +1021,27 @@ function ecranListeProjets(projets, attente = null) {
                   a.bloquant ? " · bloque l'agent" : ""
                 }</div>
                 <div class="attente__meta">Il recommande : ${esc(a.recommandation)}</div>
+                ${peutAgir ? `
+                <div class="reponse" data-reponse-pour="${esc(a.id)}">
+                  <input type="text" class="reponse__champ" data-champ-reponse
+                         placeholder="Votre réponse, en une ligne"
+                         autocomplete="off" enterkeyhint="send">
+                  ${
+                    // LE PROJET S'ATTACHE ICI, et SEULEMENT s'il manque. Aucune
+                    // valeur preselectionnee : « sans projet » est l'etat reel
+                    // de l'objet, pas un defaut a corriger. Preselectionner un
+                    // projet ferait de chaque reponse un rattachement non
+                    // demande, indistinguable d'une intention.
+                    !a.projet && projets.length
+                      ? `<select class="reponse__projet" data-champ-projet>
+                           <option value="">Sans projet</option>
+                           ${projets.map((p) => `<option value="${esc(p.slug)}">${esc(p.name ?? p.slug)}</option>`).join("")}
+                         </select>`
+                      : ""
+                  }
+                  <button type="button" class="bouton bouton--petit" data-repondre="${esc(a.id)}">Répondre</button>
+                  <span class="reponse__retour"></span>
+                </div>` : `<div class="attente__meta">Cet appareil peut lire, pas répondre.</div>`}
               </div>
             </div>`).join("")}
         </div>
@@ -989,6 +1073,7 @@ function ecranListeProjets(projets, attente = null) {
         </div>
       </section>
     </main>`;
+  brancherReponses();
   for (const b of racine.querySelectorAll(".liste-projets__item[data-slug]")) {
     b.addEventListener("click", () => {
       projetOuvert = b.dataset.slug;

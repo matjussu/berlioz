@@ -35,9 +35,10 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 **La version servie et la trace du relèvement** - livré le 02/08 au soir. Voir 6.11.
 
-**Le chantier 4.0, les arbitrages** - lots 1 et 2 livrés le 02/08 au soir, lots 3 à 5 ouverts.
-État détaillé en section 4.0. Un arbitrage posé par un agent sans projet ni ordre est désormais
-visible sur les deux surfaces ; il n'est pas encore répondable, c'est le lot 3.
+**Le chantier 4.0, les arbitrages** - lots 1 à 3 livrés le 02/08 au soir, lots 4 et 5 ouverts.
+État détaillé en section 4.0. Un agent pose sa question sans passer par Jarvis, elle s'affiche sur
+les deux surfaces, et Matteo peut y répondre depuis l'une ou l'autre - la réponse devient une
+décision de projet. Reste le cycle de vie (`à revalider`, `sans objet`) et le seuil.
 
 *État précédent, mesuré le 02/08 à 18h50, avant l'ouverture de 4.0* : rien en vol, `main` à
 `4e2a552`, `git worktree list` ne rendait que l'arbre principal, `gh pr list` était vide, les six
@@ -542,7 +543,7 @@ projet ne sont pas deux objets, **ce sont deux états du même** - correction de
 |---|---|---|
 | 1 | le magasin, le chemin d'émission, les dates | **LIVRÉ le 02/08** |
 | 2 | l'accueil, les deux surfaces, le compte qui ne peut pas mentir | **LIVRÉ le 02/08** |
-| 3 | la réponse depuis les deux surfaces, consignation en décision de projet | ouvert |
+| 3 | la réponse depuis les deux surfaces, consignation en décision de projet | **LIVRÉ le 02/08** |
 | 4 | le cycle de vie (`à revalider`, `sans objet`) et le seuil | ouvert - le relevé commence avec le lot 1 |
 | 5 | les surfaces filtrantes (planning, page projet) | ouvert |
 | - | le résidu des commandes (spec §8) | **sans lot** - à replacer ou à écarter, voir le plan |
@@ -576,6 +577,25 @@ rattaché » absent du mobile, l'agent sans ordre absent du planning) restent **
 de la même famille mais portent sur les ordres, pas sur les arbitrages : les traiter ici aurait
 mélangé deux objets dans un lot dont la promesse est justement qu'on ne les mélange pas. À
 reprendre au lot 5, avec les surfaces filtrantes.
+
+**Ce que le lot 3 a livré** : le geste de réponse sur les deux surfaces, une ligne de texte, avec
+le projet attachable au moment de répondre. **La consignation est une LECTURE, pas une écriture** :
+la vue projet lit le magasin filtré sur l'attribut (`decisionsDepuisArbitrages`) au lieu de
+recopier dans `decisions.jsonl`. Deux écritures du même fait donneraient un jour deux vérités - et
+c'est ce qui fait que ce registre se remplit seul, sans que personne documente exprès.
+
+`decisions.jsonl` **reste alimenté** par le formulaire de l'écran projet et par l'intendant à
+l'import : consigner une décision à la main est un geste qui existe et qu'on ne retire pas. La vue
+est l'union des deux origines.
+
+**La falsification porte sur la consignation**, pas sur l'affichage : `arbitrage-repond-sans-
+consigner` enregistre la réponse et n'attache jamais le projet. Le premier mouvement reste vert -
+l'arbitrage quitte bien les « en attente » - et les deux assertions du second mouvement rougissent,
+sur les deux surfaces. C'est la forme exacte du défaut qui ressemble à un succès.
+
+**Ce que la baseline a attrapé et qu'aucun test fonctionnel n'aurait vu** : le tri de la liste
+fusionnée. Les deux consommateurs supposent l'ordre d'ajout et l'inversent eux-mêmes ; un tri
+décroissant leur faisait afficher les décisions les PLUS ANCIENNES.
 
 **Le seuil de vieillissement reste non fondé**, et le relevé du 02/08 le confirme plutôt qu'il ne
 le change : la file du hub porte **6 entrées, toutes des approbations d'outil** (la spec en
@@ -1208,8 +1228,6 @@ transformer en acquis.
 - **Un arbitrage posé aujourd'hui n'est visible sur AUCUNE surface**, et c'est voulu - le lot 1
   n'en livre pas. Écrit ici parce que « le moteur le rend » et « Matteo peut le voir » sont deux
   mesures différentes, et que la seconde n'existe qu'au lot 2.
-- **`repondre` et `rattacher` n'ont aucun appelant** hors de leur vecteur. Le cycle de vie de
-  l'objet est exercé, le geste qui le déclenche arrive au lot 3.
 - **La version affichée est celle relevée AU DÉMARRAGE du processus**, pas celle du disque - c'est
   voulu (le code qui répond est celui qui est chargé en mémoire). Conséquence non vérifiée : si
   quelqu'un déplace l'arbre ou renomme la branche pendant que Berlioz tourne, le badge continue

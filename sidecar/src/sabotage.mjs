@@ -419,6 +419,8 @@ export const SABOTAGES = {
   // prouve seulement qu'il y a un badge. Lu par la coquille du telephone.
   "version-badge-ment":
     "le badge de version annonce `main` quelle que soit la branche servie : la fenetre est surveillee par un temoin incapable de rougir.",
+  "arbitrage-repond-sans-consigner":
+    "la reponse est enregistree mais le projet n'est jamais attache : l'arbitrage quitte les « en attente » sans rejoindre les decisions du projet, et ca ressemble a un succes.",
   "arbitrage-gate":
     "l'outil d'arbitrage repasse par le centre d'approbation : poser une question a Matteo demande d'abord l'autorisation de Matteo, et la session reste suspendue.",
   "arbitrage-agent-declare":

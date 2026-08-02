@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { test, expect } from "/home/matteo_linux/projets/.claude/verify-kit/test.mjs";
 import { settle, freePort } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
 import { garnir } from "./decor-tableau-bord.mjs";
+import { repondreArbitrage } from "../sidecar/src/decisions/repondre.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const RACINE = path.join(ICI, "..");
@@ -91,6 +92,10 @@ test.beforeAll(async () => {
     // « pas pu etre lus » et la baseline garderait un ecran d'erreur en croyant
     // garder un ecran plein.
     listerArbitrages: () => magasinArbitrages.liste(),
+    // Le geste de reponse, branche comme en production : sans lui la route
+    // rendrait 501 et la baseline garderait un ecran dont les boutons ne
+    // menent nulle part.
+    repondreArbitrage: (params, ctx) => repondreArbitrage(magasinArbitrages, params, ctx),
     // VERSION FIGEE : le badge de l'entete est rendu sur toutes les pages
     // depuis le 02/08. Le laisser vide ferait garder « version non lue » a
     // toutes les baselines - un etat d'exception fige en reference - et le
@@ -109,6 +114,15 @@ test.beforeAll(async () => {
 
   const { code } = ouvrirAppairage(WS);
   JETON = appairer(WS, { code, appareil: { nom: "telephone de baseline" } }).jeton;
+  // LE DROIT D'AGIR, accorde au decor : sans lui l'appareil est en lecture
+  // seule, et les baselines garderaient l'ecran SANS ses gestes - c'est-a-dire
+  // l'etat d'exception plutot que celui de Matteo. Le second niveau est une
+  // asymetrie du modele, pas un detail : il se demande explicitement.
+  const { accorderAgir, etatAppairage } = await import(
+    path.join(RACINE, "sidecar/src/mobile/pairing.mjs")
+  );
+  const appareils = etatAppairage(WS).appareils ?? [];
+  accorderAgir(WS, appareils[appareils.length - 1]?.id, { permanent: true });
 });
 
 test.afterAll(async () => {

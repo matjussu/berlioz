@@ -271,6 +271,11 @@ const srv = creerServeurMobile({
     decision,
     origine,
   }),
+  // REPONDRE A UN ARBITRAGE (lot 3 du chantier 4.0), injecte des sa
+  // declaration - C3-cablage l'a reclame a la seconde ou le manifeste l'a porte,
+  // et c'est le comportement voulu : une route declaree que rien ne sert est une
+  // promesse morte.
+  repondreArbitrage: ({ id, reponse }, { origine }) => ({ id, reponse, origine }),
 
   // LES DEUX GESTES DE LA FICHE (lot D, 01/08), injectes des leur declaration.
   // L'assertion C3-cablage les a reclames a la seconde ou le manifeste a
