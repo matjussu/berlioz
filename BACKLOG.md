@@ -824,6 +824,21 @@ un arbitrage de Matteo, posé chez lui.
 fenêtre bureau ne s'ouvre pas sur cette installation - le gestionnaire systemd ne porte ni
 `DISPLAY` ni `WAYLAND_DISPLAY`, mesure du 31/07. Il viendra avec la réparation de cette fenêtre-là.
 
+**6.13 UNE PROJECTION À CLÉS LITTÉRALES N'A PAS SUIVI L'AJOUT D'UN CHAMP** - **CORRIGÉ le 02/08**,
+trouvé dans l'heure suivant la livraison. `sentinel.mjs` écrivait `arbre` dans son état et la
+projection de `etat()` ne l'exposait pas : un lecteur de la route au niveau de tête obtenait
+`null` et en concluait que le lot n'était pas en vigueur - ce qui est arrivé à Jarvis cinq minutes
+après le déploiement, alors que la valeur était bien écrite.
+
+**Quatrième occurrence en trois jours de la même famille** : routes du manifeste mobile, liste
+littérale de clôture, baselines visuelles, et maintenant une projection. **Un inventaire tenu à la
+main qui doit suivre un ajout, et rien qui se déclenche au moment de l'ajout.** La piste de 6.10 -
+dériver plutôt que maintenir en parallèle - couvre celle-ci aussi.
+
+**Ce que le correctif ajoute en plus du champ** : l'assertion qui manquait. « Écrit dans le
+fichier » et « lisible par ce qui le sert » sont deux mesures, et seule la seconde intéresse un
+appelant.
+
 **6.12 LA TOLÉRANCE VISUELLE CACHE UNE LIGNE DE TEXTE ENTIÈRE** - OUVERT, mesuré le 02/08 en
 livrant le badge de version.
 
