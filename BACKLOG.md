@@ -33,6 +33,8 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
+**La version servie et la trace du relèvement** - livré le 02/08 au soir. Voir 6.11.
+
 **Le chantier 4.0, les arbitrages** - lots 1 et 2 livrés le 02/08 au soir, lots 3 à 5 ouverts.
 État détaillé en section 4.0. Un arbitrage posé par un agent sans projet ni ordre est désormais
 visible sur les deux surfaces ; il n'est pas encore répondable, c'est le lot 3.
@@ -797,6 +799,49 @@ parce qu'un comportement non documenté change sans préavis. Elle établit nota
 a décidé du lot du 31/07 : **le hook `PreToolUse` est appelé en `auto`**, donc le centre
 d'approbation ne dépend pas du mode.
 
+**6.11 LA FENÊTRE DE DÉPLOIEMENT DE L'ARBRE DE TRAVAIL** - **rendue VISIBLE le 02/08, PAS
+FERMÉE**. La sentinelle relance Berlioz depuis l'arbre de travail principal
+(`~/.roster-sentinelle/config.json`, `cwd` = `~/projets/berlioz` ; `sentinel.mjs`). Tout état de
+cet arbre part donc en production au relèvement suivant.
+
+**Deux occurrences en deux jours, et la seconde est la pire** : le 01/08, un `git switch`
+volontaire a mis 50 minutes de code non mergé sur le téléphone de Matteo ; le 02/08, **personne
+n'a rien fait** - la sentinelle a relevé Berlioz seule pendant que des vecteurs tuaient le pont, et
+elle a déployé une branche de travail. Version passive du même défaut, et la plus dangereuse
+parce qu'aucun geste humain ne la précède.
+
+**Ce qui est livré** : la sentinelle enregistre branche et SHA au spawn, dans l'état et dans
+l'historique (donc un relèvement reste attribuable après coup) ; et le téléphone affiche la
+version qu'il est en train d'être servi, avec un levier qui sait la faire mentir.
+
+**Ce qui n'est PAS livré, et il ne faut pas lire ce lot autrement** : la fenêtre reste ouverte.
+Avec ces deux mesures, le relèvement du 02/08 aurait été su le soir même - la branche aurait quand
+même tourné. **La seule chose qui ferme la fenêtre est un arbre de production séparé**, et c'est
+un arbitrage de Matteo, posé chez lui.
+
+**Le bureau n'affiche rien**, et c'est mesuré plutôt qu'oublié : c'est le seul étage réel
+(`supervisor.ready` ne porte aucune notion de version, il faut un transport puis un rendu), et la
+fenêtre bureau ne s'ouvre pas sur cette installation - le gestionnaire systemd ne porte ni
+`DISPLAY` ni `WAYLAND_DISPLAY`, mesure du 31/07. Il viendra avec la réparation de cette fenêtre-là.
+
+**6.12 LA TOLÉRANCE VISUELLE CACHE UNE LIGNE DE TEXTE ENTIÈRE** - OUVERT, mesuré le 02/08 en
+livrant le badge de version.
+
+**Ce qui s'est passé** : l'ajout d'une ligne dans l'en-tête mobile a changé le contenu de deux
+baselines (`mobile-planning-plan`, `mobile-projet-vide`) **sans les faire rougir**. Motif mesuré :
+`maxDiffPixelRatio: 0.01` sur une page de 390x844, soit environ 3 290 pixels tolérés ; une ligne de
+texte de 11 px en change nettement moins. Les deux baselines étaient donc **périmées et vertes**.
+
+**Et `--update-snapshots` ne les a pas réparées** : il ne réécrit que ce qui dépasse la tolérance.
+Il a fallu **supprimer les deux fichiers nommés** pour forcer la régénération. C'est le deuxième
+visage du même piège - une baseline périmée reste verte, et l'outil censé la rafraîchir considère
+qu'il n'y a rien à faire.
+
+**Ce qu'il ne faut PAS en conclure** : qu'il faut baisser le seuil global. Il existe pour absorber
+le bruit de rendu des polices sous WSL2, et le mettre à zéro rendrait la suite ininterprétable.
+**Ce qui est à instruire** : une assertion de texte à côté de la capture pour les zones qui
+portent du sens - l'en-tête en est une - plutôt qu'un pixel qui décide seul.
+
 **6.10 La garantie « la classe joignable sans jeton est fermée » était ROUGE sur `main`** -
 **CORRIGÉ le 02/08**, trouvé en passant au lot 1 de 4.0. Les deux contrats partagés du chantier
 2.3 (`/etat-ordre.mjs` et `/plan-agent.mjs`, PR #16 et #18) ont été servis sans jeton sans que la
@@ -1150,6 +1195,13 @@ transformer en acquis.
   mesures différentes, et que la seconde n'existe qu'au lot 2.
 - **`repondre` et `rattacher` n'ont aucun appelant** hors de leur vecteur. Le cycle de vie de
   l'objet est exercé, le geste qui le déclenche arrive au lot 3.
+- **La version affichée est celle relevée AU DÉMARRAGE du processus**, pas celle du disque - c'est
+  voulu (le code qui répond est celui qui est chargé en mémoire). Conséquence non vérifiée : si
+  quelqu'un déplace l'arbre ou renomme la branche pendant que Berlioz tourne, le badge continue
+  d'annoncer l'ancienne, ce qui est correct mais n'a jamais été exercé.
+- **Le badge ne dit pas si l'arbre était PROPRE.** `HEAD` ne capture aucune modification non
+  commitée, et le champ le dit lui-même. Un arbre sur `main` avec dix fichiers modifiés affiche
+  `main` - ce qui reste vrai, et insuffisant pour garantir l'identité du code servi.
 - **L'état « non mesuré » de l'accueil n'est chargé que sur le TÉLÉPHONE.** Côté bureau il
   demanderait que le moteur refuse `arbitrage.list`, ce qu'aucun levier ne provoque aujourd'hui.
   La branche existe et est écrite ; elle n'a jamais été rendue.
