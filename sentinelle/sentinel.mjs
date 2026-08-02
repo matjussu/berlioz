@@ -531,6 +531,21 @@ export function etat() {
     // est precisement l'endroit ou l'on se trouve quand plus rien d'autre ne
     // parle - c'est le dernier endroit qui a le droit de se taire.
     dernier_echec: e.dernier_echec ?? null,
+    // CE QUI A ETE LANCE, au niveau de tete et pas seulement dans l'historique.
+    //
+    // Il manquait a la premiere ecriture : le champ etait ECRIT dans l'etat et
+    // absent de cette projection, dont les cles sont litterales. Consequence
+    // mesuree dans l'heure - Jarvis a lu la route au niveau de tete, obtenu
+    // `null`, et a failli conclure que le lot n'etait pas en vigueur alors
+    // qu'il l'etait. Un champ qu'on ecrit et qu'une projection litterale
+    // n'accompagne pas est un champ qui n'existe pas pour son lecteur.
+    //
+    // NULL QUAND RIEN NE TOURNE, comme `pid` et `depuis` juste au-dessus : ce
+    // champ decrit l'origine du processus VIVANT. Le garder sur un Roster mort
+    // ferait lire « voila ce qui tourne » sur ce qui ne tourne plus - un etat
+    // qui survit a l'evenement qu'il decrit. L'archeologie reste dans
+    // `historique`, qui est fait pour ca.
+    arbre: enVie ? (e.arbre ?? null) : null,
     historique: (e.historique ?? []).slice(-10),
   };
 }

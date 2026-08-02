@@ -335,6 +335,45 @@ const lire = () => JSON.parse(fs.readFileSync(path.join(DIR, "etat.json"), "utf8
     "RES8: l'HISTORIQUE le porte aussi - c'est lui qui rend un relevement attribuable apres coup"
   );
 
+  // ET LA ROUTE L'EXPOSE, pas seulement le fichier.
+  //
+  // C'est l'assertion qui manquait, et son absence a coute une conclusion
+  // fausse dans l'heure : le champ etait ecrit dans `etat.json` et absent de la
+  // projection de `etat()`, dont les cles sont litterales. Un lecteur de la
+  // route au niveau de tete obtenait `null` et en concluait que le lot n'etait
+  // pas en vigueur. « Ecrit dans le fichier » et « lisible par ce qui le sert »
+  // sont deux mesures, et seule la seconde interesse un appelant.
+  const vu = S.etat();
+  check(
+    "arbre" in vu,
+    "RES8: la ROUTE expose le champ au niveau de tete, pas seulement le fichier"
+  );
+
+  // ET ELLE EN REND LA VALEUR QUAND ROSTER VIT. Le faux spawn rend un pid qui
+  // n'est pas un vrai processus, donc `vivant()` est faux et la projection
+  // nullifie - une assertion qui accepterait ce null passerait aussi bien sur
+  // un champ jamais peuple. On relance donc avec un pid REELLEMENT vivant (le
+  // notre) pour que le cas positif soit exerce.
+  ecrireEtat({ pid: null, demarre_le: null, historique: [], relances: 0 });
+  S.demarrer({
+    config: { argv: ["node", "-e", ""], cwd: depot, port: 8791 },
+    spawnFn: () => ({ pid: process.pid, unref() {} }),
+  });
+  const vivantVu = S.etat();
+  check(
+    vivantVu.arbre?.branche === "une-branche" && vivantVu.arbre?.sha === "0123456",
+    `RES8: la route rend la VALEUR quand Roster vit (${JSON.stringify(vivantVu.arbre)})`
+  );
+
+  // TEMOIN INVERSE : sur un Roster mort, le champ se tait plutot que d'annoncer
+  // ce qui tournait avant. Un etat qui survit a l'evenement qu'il decrit se lit
+  // « voila ce qui tourne » sur ce qui ne tourne plus.
+  ecrireEtat({ ...lire(), pid: 999999999 });
+  check(
+    S.etat().arbre === null,
+    "RES8: TEMOIN - sur un Roster mort, le champ se tait au lieu de decrire un passe"
+  );
+
   fs.rmSync(depot, { recursive: true, force: true });
   fs.rmSync(empaquete, { recursive: true, force: true });
 }
