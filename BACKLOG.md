@@ -616,11 +616,32 @@ arbitrage qui porte bien son projet), et les contrôles positifs du filtre - un 
 projet absent de la vue projet - restent verts sous levier. Sans eux, « la vue filtre » et « la vue
 perd » seraient indistinguables.
 
-**Ce que le lot 4 attend, et ce n'est pas le calendrier** : des arbitrages posés **dans le cours
-normal du travail**, pas mis en scène pour alimenter une mesure. Trois questions répondues en dix
-minutes parce qu'on regardait l'écran en les posant ne fonderaient pas plus de seuil que la file du
-hub aujourd'hui. Jarvis a décidé le 02/08 de faire passer ses vraies questions par le mécanisme
-plutôt que par Telegram - c'est de là que viendra la matière.
+**Ce que le lot 4 attend - CORRIGÉ le 02/08 à 22h30, et ma phrase précédente était fausse.**
+
+J'avais écrit qu'il attend « de la matière », et que celle-ci viendrait des vraies questions de
+Jarvis. **Il attend un PRODUCTEUR.** Mesuré : le seul appel à `arbitrages.poser` est le handler
+IPC `arbitrage-out` (`supervisor.mjs`), atteignable uniquement depuis un process enfant forké par
+Berlioz. Il n'existe ni verbe RPC ni route HTTP pour poser. `arbitrage.list`, `arbitrage.compte` et
+`arbitrage.repondre` sont exposés ; **poser ne l'est pas**.
+
+**C'est ma décision de conception, et j'en avais écrit le motif sans en écrire la conséquence.**
+Le commentaire dit « l'écriture n'a volontairement pas de verbe RPC : ouvrir une seconde porte
+donnerait à un vecteur un chemin plus facile que celui de la production ». Vrai, et insuffisant :
+j'ai confondu « ne pas donner au vecteur un chemin plus facile » avec « ne donner de chemin à
+personne d'autre ». Jarvis et Claudette ne sont pas hébergés par Berlioz - **donc les deux seuls
+agents qui travaillent aujourd'hui ne peuvent pas poser de question.**
+
+**Ce que ça implique** : `poses` restera à 0 jusqu'à ce qu'un agent hébergé existe, c'est-à-dire
+après la migration (chantier 2). Le chantier 4.0 supposait la migration, et **personne ne l'avait
+énoncé** - ni la spec, ni le plan, ni aucun des cinq ordres.
+
+**Ce qui a quand même été exercé, pour ne pas le sous-estimer** : le lot 1 a fait poser un
+arbitrage par un **agent réel** (session SDK, outil MCP, deux fois le 02/08). Le mécanisme n'est
+donc pas « jamais exercé sur usage » - il est exercé sur un agent réel dans un vecteur, et jamais
+en production faute d'agent hébergé permanent.
+
+**L'arbitrage qui en découle appartient à Matteo** : ouvrir un chemin pour les agents non hébergés,
+ou laisser 4.0 dormir jusqu'à la migration. Détail des options en 4.0bis.
 
 **Le seuil de vieillissement reste non fondé**, et le relevé du 02/08 le confirme plutôt qu'il ne
 le change : la file du hub porte **6 entrées, toutes des approbations d'outil** (la spec en
@@ -685,6 +706,29 @@ trois postes de dette d'outillage (section 8) : il n'avale pas seulement une lig
 **il avalerait une demande de directive**. Écarté sur une information incomplète - la
 conséquence qui comptait n'était pas connue à ce moment-là. À reprendre avec ce fait neuf, et à
 lui présenter comme tel plutôt que comme un retour sur sa décision.
+
+**4.0bis UN CHEMIN D'ÉMISSION POUR LES AGENTS NON HÉBERGÉS** - **DÉCISION EN ATTENTE DE MATTEO**,
+posée le 02/08 à 22h30. Voir la correction en 4.0 : aucun agent non hébergé ne peut poser
+d'arbitrage, donc le mécanisme n'a aujourd'hui aucun producteur.
+
+**Trois voies, et la difficulté n'est pas le transport mais l'IDENTITÉ** :
+
+1. **Un verbe qui pose au nom du POSTE.** Cheap et non usurpable : l'origine est imposée par le
+   transport comme pour `order.dispatch` et `arbitrage.repondre`. Coût : la question apparaît
+   posée par « le poste » et non par l'agent qui l'a soulevée - on perd le demandeur, qui est
+   précisément ce que le cycle de vie utilise (« l'agent qui l'a posée dit si elle a encore un
+   objet », lot 4).
+2. **Un participant enregistré par agent non hébergé**, sur le modèle du **destinataire suivi**
+   posé le 01/08 (`kind: "service"`, hors de `agents/`). Le précédent est à nous et il montre que
+   le bus sait porter des participants qui ne sont pas des process enfants. Coût : il faut une
+   preuve d'identité, sinon n'importe quel appelant RPC choisit son `agent` - et c'est exactement
+   l'usurpation que le canal IPC empêche par construction.
+3. **Attendre la migration.** 4.0 dort, et ce qui est livré reste prouvé sur décor et sur un agent
+   réel de vecteur, jamais sur usage.
+
+**Ce qu'il ne faut pas faire dans les trois cas** : exposer `arbitrage.poser` avec un `agent` lu
+dans la charge utile. Ce serait rouvrir l'usurpation que tout le reste du bus ferme depuis le
+vecteur C1.
 
 **4.1 Le dispatch d'un chantier vers un ordre** - REPORTÉ par Matteo le 31/07, gardé au
 backlog. Glisser un chantier sur un agent doit ouvrir la rédaction de l'ordre ; le chantier
