@@ -256,6 +256,55 @@ est éprouvé, le token et l'appairage sont à refaire. Discord est nécessaire 
 **2.9 Recette en double-run puis bascule** - OUVERT. « Du jour au lendemain » est vrai côté
 bascule, pas côté préparation.
 
+**2.10 OÙ VIVENT DURABLEMENT LES RÈGLES ET LA MÉMOIRE DES AGENTS** - **DÉCISION EN ATTENTE DE
+MATTEO**, posée le 02/08. Elle appartient à ce chantier parce que c'est la même question que 2.1
+prise par l'autre bout : 2.1 demande comment un agent importé retrouve sa mémoire, celle-ci
+demande si cette mémoire existe encore.
+
+**Ce qui a été réparé le 02/08** : `~/projets/CLAUDE.md` n'était suivi par **aucun dépôt** -
+`~/projets` n'en est pas un - alors que la règle d'auto-modification de Claudette affirme qu'on
+le commite. La procédure nommait le seul fichier qu'elle ne pouvait pas couvrir, et elle n'avait
+jamais planté parce qu'on ne l'avait jamais exercée dessus. Corrigé : fichier physique dans
+`~/projets/.claude/`, lien à sa place, plus un garde qui vérifie que le fichier est **lisible et
+porte sa dernière règle** - un lien cassé ne produit aucune erreur, il produit un agent sans
+règles.
+
+**Ce qui reste ouvert, et c'est le vrai sujet.** Mesuré le 02/08 :
+
+| dépôt | remote | disque | survit à |
+|---|---|---|---|
+| `~/projets/.claude` (règles + mémoire de Claudette) | **aucun** | WSL (`/dev/sdd`) | l'écrasement et la dérive, **pas la perte du disque** |
+| `~/CLAUDE.md` (règles de Jarvis, 17 ko) | - | WSL, **aucun dépôt** | rien |
+| `~/obsidian-vault` | dépôt git | lien vers `/mnt/c` (Windows) | une distribution qui tombe, **pas un incident matériel** |
+
+**La machine est tombée le 30/07.** Deux jours de règles écrites les 01-02/08 vivent sur le
+disque qui a planté, sans copie ailleurs.
+
+**Formulation à ne pas reprendre** : « le vault est à l'abri ». Il est à l'abri d'**une
+distribution qui tombe**, pas d'un incident matériel - c'est une protection étroite nommée par
+un mot large, et elle a été dite en ces termes à Matteo avant d'être corrigée.
+
+**Trois options, et une seule répond à la bonne question** :
+
+1. **Un remote privé**, comme `berlioz`. Seule option qui protège de la perte de la machine.
+   Instruction faite avant de proposer, parce qu'une proposition « mettons ça sur GitHub » sans
+   cette vérification est irrecevable même si elle est bonne : **50 fichiers suivis, aucun nom à
+   risque, aucun motif de secret dans le contenu** (`sk-ant-`, `ghp_`, `xoxb-`, clés privées),
+   et `settings.local.json` - celui qui porte les permissions - **déjà exclu** par le
+   `.gitignore`. C'est de la configuration et ça sort du poste : **arbitrage de Matteo**.
+2. **Déplacer le dépôt sur `/mnt/c`** avec un lien, comme le vault. À se méfier : ça aurait
+   l'air de résoudre le problème sans le résoudre - le dépôt reste sur **la même machine**. Et
+   ce serait un second lien sur le même chemin de configuration, donc une seconde façon de
+   casser en silence.
+3. **Ne rien faire et l'écrire.** C'est l'état actuel, et c'est cette ligne.
+
+**Limite connue du garde posé le 02/08** : il est appelé par le hook `Stop`, donc il parle à la
+**fin** d'une session qui a déjà tourné sans règles. Le déplacer au démarrage demande une entrée
+`SessionStart` dans `settings.json` - de la configuration, donc à arbitrer, et non prise. Le
+garde de Jarvis ira au démarrage, et l'asymétrie le justifie : si Claudette perd ses règles une
+session, on le voit et on la relance ; si Jarvis perd les siennes, Matteo perd son interface
+pendant qu'il est à deux semaines.
+
 ---
 
 ## 3. ACCÈS DISTANT ET RÉSILIENCE
