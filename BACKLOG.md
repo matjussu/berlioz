@@ -720,7 +720,18 @@ mobile : un enregistrement par porteur, le hash seul stocké, une révocation, u
 
 Recommandation rendue : **dans le workspace**, sur la forme d'`appareils.json` mais dans un fichier
 voisin - l'extériorité ne se justifie que pour ce qui doit fonctionner quand Berlioz est mort, et
-poser un arbitrage n'en fait pas partie.
+poser un arbitrage n'en fait pas partie. **Emplacement tranché par Jarvis le 03/08.**
+
+**Le geste de création, instruit le 03/08** : `docs/CONCEPTION-geste-creation-secret-agent.md`.
+Mesure qui ferme une branche : **les trois processus partagent l'UID 1000** (témoin : la machine
+porte d'autres UID), donc **aucun mécanisme de transport ne peut distinguer deux agents** et un
+secret partagé est inévitable. Mesuré des deux côtés indépendamment.
+
+Recommandation : Berlioz écrit le fichier de l'agent à l'enregistrement, l'agent le **relit à
+chaque appel**. Le « relu » se justifie deux fois - il survit au `/clear` **et** il rend la
+révocation effective sans redémarrer l'agent. La cérémonie est gratuite **parce que** l'UID est
+partagé : le fait qui rend la protection faible est celui qui rend l'enrôlement simple, et ça se
+dit dans cet ordre.
 
 **Trois voies, et la difficulté n'est pas le transport mais l'IDENTITÉ** :
 
