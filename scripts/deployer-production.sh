@@ -184,7 +184,7 @@ for _ in $(seq 1 20); do
   sleep 1
   SERVI="$(curl -fsS --max-time 3 "http://127.0.0.1:$PORT_MOBILE/" 2>/dev/null \
     | grep -o '<meta name="berlioz-version" content="[^"]*"' \
-    | sed 's/.*content="//' || true)"
+    | sed -e 's/.*content="//' -e 's/"$//' || true)"
   [ -n "$SERVI" ] && break
 done
 

@@ -584,7 +584,26 @@ interface Pending {
 // Deux transports : shell Tauri (app native) ou WebSocket vers le
 // dev-bridge (mode navigateur, `node sidecar/src/dev-bridge.mjs`).
 const isTauri = () => "__TAURI_INTERNALS__" in window;
-const BRIDGE_URL = "ws://localhost:8790";
+/**
+ * LE PORT DU PONT EST SURCHARGEABLE, ET CE N'EST PAS UN CONFORT.
+ *
+ * Il valait `8790` en dur. Consequence mesuree le 03/08 : les vecteurs de
+ * verification, qui lancent leur PROPRE pont, n'avaient d'autre choix que de
+ * liberer ce port-la - 31 d'entre eux font `fuser -k 8790/tcp`. Or c'est le
+ * port de la production. Trois de ces coupures rapprochees le matin meme
+ * (11:36:15, 11:36:20, 11:36:25 UTC) ont fait renoncer la sentinelle, et le
+ * telephone de Matteo n'a rien servi pendant 13 minutes.
+ *
+ * Separer l'arbre de production a ferme la fenetre du CODE ; elle ne ferme
+ * pas celle-ci, parce que le port ne depend pas de l'arbre. Un vecteur qui
+ * peut choisir son port cesse d'avoir a tuer celui d'a cote.
+ *
+ * LE DEFAUT RESTE `8790` : rien ne change pour l'application reelle, ni en
+ * Tauri, ni en navigateur. Seul un `VITE_BRIDGE_PORT` pose a la construction
+ * du bundle de verification le deplace.
+ */
+const BRIDGE_PORT = import.meta.env?.VITE_BRIDGE_PORT ?? "8790";
+const BRIDGE_URL = `ws://localhost:${BRIDGE_PORT}`;
 
 export class AgentHost {
   private child: Child | null = null;
