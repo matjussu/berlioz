@@ -427,6 +427,11 @@ export const SABOTAGES = {
     "le planning ne groupe plus que par les ordres : un agent qui existe et travaille sans ordre disparait de l'ecran fait pour voir qui travaille. Restaure l'etat d'avant le lot 5.",
   "projet-arbitrage-rattache-muet":
     "la vue projet exige un ORDRE en plus du projet : un arbitrage qui porte bien l'attribut projet disparait quand meme. Objet qui aurait du passer le filtre, pas objet filtre a raison.",
+  // ---- Identite des agents non heberges (03/08).
+  "secret-sur-montage-replique":
+    "le garde ne reconnait plus un montage replique : le secret d'un agent part du cote Windows, sauvegarde et lisible par l'autre systeme, sans que rien ne le dise.",
+  "identite-agent-declaree":
+    "l'agent qui pose est lu dans la charge utile au lieu d'etre deduit du secret verifie : n'importe qui pose au nom de n'importe qui.",
   "arbitrage-repond-sans-consigner":
     "la reponse est enregistree mais le projet n'est jamais attache : l'arbitrage quitte les « en attente » sans rejoindre les decisions du projet, et ca ressemble a un succes.",
   "arbitrage-gate":

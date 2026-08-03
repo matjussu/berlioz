@@ -32,14 +32,7 @@ import {
 } from "./src/mobile/pairing.mjs";
 import { creerServeurMobile } from "./src/mobile/server.mjs";
 import { sabotaged } from "./src/sabotage.mjs";
-import {
-  EXPOSE,
-  classer,
-  classerEntree,
-  couplesDeclares,
-  couplesSansJeton,
-  verifierCloture,
-} from "./src/mobile/expose.mjs";
+import { EXPOSE, classer, classerEntree, couplesDeclares, couplesSansJeton, verifierCloture, NIVEAUX, JETONS } from "./src/mobile/expose.mjs";
 import { trierChamps, classeDuChamp } from "./src/champs-agent.mjs";
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-cloture-"));
@@ -97,11 +90,22 @@ const check = (ok, label) => {
     "C1: une valeur PRESENTE mais non reconnue ne vaut pas mieux qu'absente"
   );
 
-  // toute entree porte un niveau ET un jeton reconnus
+  // TOUTE ENTREE PORTE UN NIVEAU ET UN JETON RECONNUS - SUR LE MANIFESTE BRUT.
+  //
+  // Cette assertion lisait `classer()`, donc la valeur NORMALISEE : un jeton
+  // inconnu y tombe sur `action` par repli, et l'assertion ne pouvait donc
+  // JAMAIS rougir. Elle disait « toute entree porte un jeton reconnu » et
+  // mesurait « le normaliseur reconnait ce qu'il vient de normaliser ».
+  //
+  // Trouve le 03/08 en ajoutant la classe « agent » : la route est partie
+  // gardee comme une action d'appareil, la branche neuve de la garde n'etait
+  // jamais atteinte, et cette assertion est restee verte. On lit desormais
+  // `e.jeton` et `e.niveau` tels qu'ils sont ECRITS. Le repli reste bon - il
+  // penche du cote sur - mais il n'a plus le droit de cacher une faute de
+  // vocabulaire.
   for (const e of EXPOSE) {
-    const c = classer(e.chemin, e.methodes[0]);
     check(
-      ["lecture", "action"].includes(c.niveau) && ["aucun", "lecture", "action"].includes(c.jeton),
+      NIVEAUX.includes(e.niveau) && JETONS.includes(e.jeton),
       `C1: "${e.methodes[0]} ${e.chemin}" porte un niveau et un jeton reconnus`
     );
   }
@@ -253,6 +257,7 @@ const CHEMINS_SONDES = [
 ];
 
 let dernierConfort = null;
+const SECRET_AGENT = "secret-du-harnais-de-cloture";
 const srv = creerServeurMobile({
   workspaceDir: WS,
   listerProjets: () => [{ slug: "p", name: "P" }],
@@ -276,6 +281,11 @@ const srv = creerServeurMobile({
   // et c'est le comportement voulu : une route declaree que rien ne sert est une
   // promesse morte.
   repondreArbitrage: ({ id, reponse }, { origine }) => ({ id, reponse, origine }),
+  // L'IDENTITE D'UN AGENT NON HEBERGE (03/08). Doublure minimale : elle rend un
+  // slug pour LE secret du harnais et null pour tout le reste - c'est tout ce
+  // dont la cloture a besoin, elle juge le routage et pas la cryptographie.
+  verifierIdentiteAgent: ({ secret }) => (secret === SECRET_AGENT ? "agent-de-vecteur" : null),
+  poserArbitrage: ({ agent, question }) => ({ pose: true, agent, question: question ?? null }),
   // LES RETOURS NON RATTACHES (lot 5), injectes des leur declaration. La garde
   // ne les a vus qu'a la SECONDE tentative : le premier jet du handler ecrivait
   // « non branches » au pluriel, et l'assertion reconnait le littéral « non
@@ -480,9 +490,18 @@ async function sonder(jeton) {
     const nonBranchees = [];
     for (const e of EXPOSE) {
       const m = e.methodes[0];
+      // LA CLASSE « agent » PRESENTE SON SECRET, sinon elle repond 401 avant
+      // d'atteindre son handler et ECHAPPE A CE CONTROLE. C'est arrive le 03/08
+      // a la seconde ou la classe est nee : la route etait declaree, non
+      // branchee, et cette assertion ne la voyait plus. Une classe neuve qui
+      // sort du champ d'une garde la retrecit sans que personne le decide.
+      const enTetes =
+        e.jeton === "agent"
+          ? { "x-berlioz-agent": SECRET_AGENT }
+          : { "x-roster-appareil": acteur };
       const r = await fetch(base + e.chemin, {
         method: m,
-        headers: { "x-roster-appareil": acteur },
+        headers: enTetes,
         ...(["POST", "PUT", "PATCH"].includes(m) ? { body: "{}" } : {}),
       });
       if (r.status !== 501) continue;
