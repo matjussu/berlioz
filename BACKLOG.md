@@ -1139,6 +1139,37 @@ matin, espacés de 5 s pile. Ça ne rend pas l'item inutile : une boucle serrée
 surveillance - pendant une absence, chaque processus de plus est une chose de plus qui peut
 tomber en silence. **Cible** : quand elle renonce, quelqu'un capable d'agir l'apprend, une fois.
 
+> **CORRIGÉ le 03/08.** La règle d'abandon est **inchangée** - elle est bonne, et c'est elle qui a
+> permis de dater l'incident du matin. Ce qui change est qu'elle s'adresse à quelqu'un.
+>
+> **Un avis sur disque, `~/.roster-sentinelle/abandon.json`**, avec les trois propriétés que
+> Matteo a posées le 03/08 : il **survit au processus** qui l'émet (un avis qui ne vit que dans
+> un journal ou un canal ouvert n'est plus là une heure après) ; il est **adressé à un rôle**
+> (`pour: "celui qui supervise"`, aucun identifiant de session - un avis câblé sur l'identité du
+> jour vieillit mal et échoue en silence, soit le défaut même qu'on répare) ; il est **écrit une
+> fois**, à la transition, et le journal ne réécrit plus l'alerte à chaque tour.
+>
+> **Il se lève sans s'effacer** : `demarrer()` passe `actif` à false et date `leve_le`. Actif
+> après le retour de Berlioz, il serait un état qui survit à l'événement qu'il décrit ; effacé,
+> il perdrait la trace que celui qui arrive après doit pouvoir trouver.
+>
+> **Et il a enfin un lecteur.** `abandonne` était déjà transporté jusqu'à la coquille mobile et
+> n'y était **pas lu** : l'écran disait la même chose que la sentinelle soit en train de relancer
+> (Berlioz revient seul, il n'y a rien à faire) ou qu'elle ait renoncé (il ne reviendra jamais
+> sans un geste). Deux situations opposées, un seul écran. C'est dans cet écart que les 13
+> minutes du matin ont tenu.
+>
+> **Deux témoins positifs, tous deux exigés avant de croire le vert** :
+> `test-relance-automatique.mjs` fait tomber un vrai processus jusqu'à la borne et lit le fichier
+> **sur le disque** plutôt que la valeur rendue par le module qui vient de l'écrire (B2bis,
+> B3bis, avec un témoin qui prouve que la comparaison sait détecter une réécriture) ;
+> `sentinelle-6d.verif.mjs` mesure les deux écrans, et le contrôle **sans** abandon précède celui
+> **avec** - sinon l'assertion serait vraie des deux côtés, donc vide.
+>
+> **Ce qui n'est PAS fait, et qui attend un arbitrage** : Berlioz ne rappelle rien après coup. Un
+> avis levé reste sur le disque et personne ne le pousse au retour. Le faire demanderait un
+> accusé de lecture, sans quoi ce serait un nouvel état qui survit à son événement.
+
 ---
 
 ---

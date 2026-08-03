@@ -72,6 +72,89 @@ export const ACTIONS = ["etat", "demarrer", "arreter", "redemarrer", "code-agir"
  * est lequel.
  */
 const CODE_AGIR_FICHIER = () => path.join(DIR, "code-agir.json");
+
+/**
+ * L'AVIS D'ABANDON - un renoncement qui s'adresse a quelqu'un.
+ *
+ * LE DEFAUT QU'IL FERME, et ce n'est PAS le renoncement lui-meme. La regle
+ * « s'acharner masquerait la panne » est bonne et reste : c'est elle qui a
+ * permis, le 03/08, de DATER un incident au lieu de le decouvrir par hasard.
+ * Ce qui manquait, c'est que le renoncement n'avait aucun DESTINATAIRE. La
+ * sentinelle reecrivait son alerte dans le journal systemd toutes les 5
+ * secondes, indefiniment - mesure du 03/08, de 13:45 a 13:48 sans une
+ * interruption. Un journal que personne ne lit n'est pas un destinataire, et
+ * une phrase repetee toutes les 5 secondes est du bruit, pas une alerte. Le
+ * telephone de Matteo n'a rien servi pendant 13 minutes ce matin-la, et rien
+ * ni personne ne l'a dit.
+ *
+ * TROIS PROPRIETES, ET CHACUNE REPOND A UNE FACON D'ECHOUER :
+ *
+ *   1. IL SURVIT AU PROCESSUS QUI L'EMET. Un avis qui ne vit que dans un
+ *      journal qui tourne, ou dans un canal ouvert, n'est pas un avis : il
+ *      n'est plus la quand quelqu'un revient une heure plus tard. Celui-ci est
+ *      un fichier.
+ *   2. IL EST ADRESSE A UN ROLE, PAS A UNE IDENTITE. Aucun identifiant de
+ *      session, aucun destinataire nomme. Un avis cable sur l'identite du jour
+ *      vieillit mal et echoue en silence - c'est-a-dire exactement le defaut
+ *      qu'on repare. Le champ `pour` dit « celui qui supervise », et c'est
+ *      tout ce qu'il a le droit de savoir.
+ *   3. IL EST ECRIT UNE FOIS. Pose a la TRANSITION vers l'abandon, pas a
+ *      chaque tour de boucle.
+ *
+ * ET IL SE LEVE. Un avis qui reste actif apres le retour de Berlioz serait un
+ * etat qui survit a l'evenement qu'il decrit - le motif que ce depot passe ses
+ * journees a retirer. `demarrer()` le leve. Mais il ne l'EFFACE pas : `actif`
+ * passe a false et `leve_le` est date. Une trace se deplace, elle ne se
+ * supprime pas ; celui qui arrive apres coup doit pouvoir apprendre qu'il y a
+ * eu un abandon, meme resolu.
+ *
+ * POURQUOI ICI ET PAS DANS L'ESPACE DE TRAVAIL DE BERLIOZ. La premiere ligne
+ * de la charte de la sentinelle est qu'elle n'importe RIEN de lui, et l'unite
+ * systemd ne lui declare en ecriture que son propre dossier
+ * (`ReadWritePaths=%h/.roster-sentinelle`). Ecrire chez Berlioz inverserait la
+ * dependance au moment precis ou il est mort. Le sens de lecture existe deja
+ * dans l'autre sens : `mobile/octroi.mjs` lit deja `code-agir.json` ICI.
+ */
+const AVIS_ABANDON = () => path.join(DIR, "abandon.json");
+
+/** L'avis courant, ou null. Ne leve jamais : meme regle que partout ici. */
+export function lireAvisAbandon() {
+  try {
+    return JSON.parse(fs.readFileSync(AVIS_ABANDON(), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Pose l'avis, UNE SEULE FOIS par episode. Rend true s'il vient d'etre pose. */
+function poserAvisAbandon(avis) {
+  const existant = lireAvisAbandon();
+  if (existant?.actif) return false;
+  try {
+    fs.writeFileSync(
+      AVIS_ABANDON(),
+      JSON.stringify({ actif: true, leve_le: null, pour: "celui qui supervise", ...avis }, null, 2) +
+        "\n"
+    );
+    return true;
+  } catch {
+    // Un surveillant qui meurt en voulant PREVENIR est pire que l'absence
+    // d'avis : il emporterait la relance avec lui.
+    return false;
+  }
+}
+
+/** Leve l'avis sans l'effacer. Rend true s'il y en avait un d'actif. */
+function leverAvisAbandon(at) {
+  const a = lireAvisAbandon();
+  if (!a?.actif) return false;
+  try {
+    fs.writeFileSync(AVIS_ABANDON(), JSON.stringify({ ...a, actif: false, leve_le: at }, null, 2) + "\n");
+    return true;
+  } catch {
+    return false;
+  }
+}
 export const CODE_AGIR_VALIDITE_MS = Number(
   process.env.SENTINEL_CODE_TTL_MS ?? 5 * 60_000
 );
@@ -482,7 +565,13 @@ export function demarrer({ config = lireConfig(), spawnFn = spawn } = {}) {
     // ne saurait toujours pas lequel a mis quoi en production.
     historique: [...(e.historique ?? []), { evt: "demarrage", at: maintenant, arbre }].slice(-50),
   });
-  return { demarre: true, pid: child.pid, binaire: bin.chemin, arbre };
+  // L'AVIS SE LEVE QUAND SON EVENEMENT CESSE. Berlioz est reparti : « la
+  // sentinelle a renonce » n'est plus vrai, et un avis actif qui le dirait
+  // encore serait un etat qui survit a l'evenement qu'il decrit. Il n'est pas
+  // efface pour autant - `actif: false` et `leve_le` date : celui qui arrive
+  // ensuite doit pouvoir apprendre qu'il y a eu un abandon, meme resolu.
+  const avisLeve = leverAvisAbandon(maintenant);
+  return { demarre: true, pid: child.pid, binaire: bin.chemin, arbre, avis_abandon_leve: avisLeve };
 }
 
 export function arreter({ killFn = (pid, sig) => process.kill(pid, sig) } = {}) {
@@ -546,6 +635,11 @@ export function etat() {
     // qui survit a l'evenement qu'il decrit. L'archeologie reste dans
     // `historique`, qui est fait pour ca.
     arbre: enVie ? (e.arbre ?? null) : null,
+    // L'AVIS D'ABANDON, ACTIF OU LEVE. Il sort au niveau de tete parce qu'une
+    // projection a cles litterales qui ne suit pas un ajout est un champ qui
+    // n'existe pas pour son lecteur - le defaut 6.13, paye le 02/08 sur
+    // `arbre`, exactement ici.
+    avis_abandon: lireAvisAbandon(),
     historique: (e.historique ?? []).slice(-10),
   };
 }
@@ -638,13 +732,34 @@ export function surveiller({
   // panne ne se soit produite.
   const compte = classement.compteDansRelances !== false;
   if (compte && relances >= MAX_RELANCES) {
+    const alerte =
+      `Roster est tombe ${relances} fois de suite. La sentinelle ARRETE de le relancer : ` +
+      `s'acharner masquerait la panne. Une intervention est necessaire.`;
+    // POSE A LA TRANSITION, pas a chaque tour. `avis_neuf` remonte a la boucle
+    // pour qu'elle n'ecrive au journal que le passage a l'abandon - le reste
+    // du temps l'etat est toujours vrai, il n'est simplement plus une
+    // nouvelle. C'est la difference entre une alerte et du bruit.
+    const avisNeuf = poserAvisAbandon({
+      pose_le: new Date(maintenant).toISOString(),
+      relances,
+      nature: classement.nature,
+      // CE QUI TOURNAIT quand il est tombe : sans ca, celui qui arrive apres
+      // ne peut pas attribuer la chute a une version.
+      arbre: e.arbre ?? null,
+      texte: alerte,
+      // Le geste qui sort de l'abandon, ecrit ICI parce que c'est le seul
+      // endroit qu'on est sur de relire : l'avis doit dire quoi faire, pas
+      // seulement que ca va mal.
+      pour_sortir:
+        "Ouvrir la page de la sentinelle (port de sa config, jeton dans " +
+        "~/.roster-sentinelle/secret) et demander « Demarrer ». Rien ne le fera tout seul.",
+    });
     return {
       action: "abandon",
       raison: `arret definitif apres ${relances} relances`,
       nature: classement.nature,
-      alerte:
-        `Roster est tombe ${relances} fois de suite. La sentinelle ARRETE de le relancer : ` +
-        `s'acharner masquerait la panne. Une intervention est necessaire.`,
+      alerte,
+      avis_neuf: avisNeuf,
     };
   }
 
@@ -807,6 +922,13 @@ export function creerServeur() {
           depuis: e.depuis,
           dernier_arret: e.dernier_arret,
           abandonne: e.abandonne,
+          // L'AVIS PART AVEC L'ETAT. Le drapeau `abandonne` etait deja
+          // transporte jusqu'a la coquille mobile et n'y etait pas LU : elle
+          // affichait le meme ecran que la sentinelle s'acharne encore ou
+          // qu'elle ait renonce - deux situations opposees pour celui qui
+          // regarde son telephone. Un ecrivain sans lecteur, le motif que ce
+          // depot nomme lui-meme. On envoie donc de quoi le dire.
+          abandon: e.avis_abandon?.actif ? e.avis_abandon : null,
         })
       );
     }
@@ -847,6 +969,11 @@ if (process.argv[1] && process.argv[1].endsWith("sentinel.mjs")) {
   });
   setInterval(() => {
     const r = surveiller();
+    // UN ABANDON DEJA SIGNALE N'EST PLUS UNE NOUVELLE. L'etat reste vrai a
+    // chaque tour, mais le reecrire toutes les 5 secondes transformait
+    // l'alerte en bruit - mesure du 03/08, 13:45 a 13:48 sans interruption.
+    // L'avis, lui, est pose une fois et il attend sur le disque.
+    if (r.action === "abandon" && r.avis_neuf === false) return;
     if (r.action !== "rien") console.log(JSON.stringify(r));
   }, 5000).unref?.();
 }
