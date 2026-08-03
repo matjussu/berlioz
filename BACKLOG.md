@@ -947,6 +947,37 @@ Avec ces deux mesures, le relèvement du 02/08 aurait été su le soir même - l
 même tourné. **La seule chose qui ferme la fenêtre est un arbre de production séparé**, et c'est
 un arbitrage de Matteo, posé chez lui.
 
+> **FERMÉE le 03/08.** Matteo a tranché « Go recommandation » le 03/08 à 11:23:13 UTC. La
+> production vit désormais dans `~/berlioz-production`, un **clone complet** depuis GitHub sur
+> `main`, distinct de `~/projets/berlioz`. Mesure de la bascule, sur le processus et pas sur un
+> code de retour : `dev-bridge.mjs` en PID 377262 puis 379351, chemin
+> `/home/matteo_linux/berlioz-production/...`, page servant `main · c2537bc`.
+>
+> **Un clone, pas un worktree, et c'est mesuré** : dans un worktree `.git` est un *fichier*, or
+> les deux releveurs de version lisent `readFileSync(racine/.git/HEAD)`. Sonde du 03/08 :
+> `versionArbre(worktree)` rend `null`, donc le badge afficherait « version non lue ». Un
+> worktree aurait aveuglé l'instrument dans le lot censé fermer la fenêtre.
+>
+> **Témoin positif, exigé par l'ordre et livré** : `verify/fenetre-deploiement.verif.mjs` monte
+> une branche dans l'arbre de travail, provoque un relèvement réel, et exige que la production
+> serve toujours la même version. Il porte **deux contrôles positifs** avant l'assertion
+> centrale - les deux arbres annoncent des versions différentes (T1), et l'arbre de travail
+> porte bien la branche témoin (T2) - sans quoi « rien n'a bougé » ne distinguerait pas une
+> fenêtre fermée d'une mesure aveugle. Falsifié le 03/08 via `ROSTER_SENTINELLE_CONFIG` pointant
+> l'arrangement d'avant : rouge, 1 échec, et **sans effet de bord** (il s'arrête avant de monter
+> quoi que ce soit).
+>
+> **Ce que la fermeture coûte, dit franchement** : déployer est devenu un geste
+> (`scripts/deployer-production.sh`). L'oublier fait servir un commit plus ancien - un échec par
+> *retard*, visible en trois secondes sur le badge, là où on remplaçait un accident *invisible*.
+> Le script ne porte aucun chemin en dur : il lit celui que la sentinelle utilise réellement,
+> donc script et production ne peuvent pas diverger.
+>
+> **Résidu connu** : la relance automatique a été éteinte pendant ~7 min le 03/08 parce que
+> l'installateur recréait `config.json` avec le défaut prudent `observer_seulement: true`.
+> Corrigé dans `installer.sh` : une config existante est désormais **re-pointée** (chemins) et
+> ses **réglages préservés**. Voir 6.15.
+
 **Le bureau n'affiche rien**, et c'est mesuré plutôt qu'oublié : c'est le seul étage réel
 (`supervisor.ready` ne porte aucune notion de version, il faut un transport puis un rendu), et la
 fenêtre bureau ne s'ouvre pas sur cette installation - le gestionnaire systemd ne porte ni
@@ -999,6 +1030,81 @@ c'est un rappel au bon moment** : la liste ne s'allonge que si quelqu'un se souv
 existe en ajoutant une route. À instruire - le manifeste connaît déjà `jeton: "aucun"`, donc la
 liste littérale pourrait être exigée comme la CONTREPARTIE écrite du manifeste plutôt que comme
 un second inventaire à tenir en parallèle.
+
+**6.14 `sidecar/` N'A AUCUN LOCKFILE SUIVI EN DÉPÔT** - OUVERT, mesuré le 03/08 en montant
+l'arbre de production. Les versions sont résolues à l'instant de l'installation, donc deux
+arbres installés à deux dates ne portent pas le même code. Mesure du jour, arbre de production
+contre arbre de travail :
+
+```
+@anthropic-ai/claude-agent-sdk   production 0.3.220   travail 0.3.215
+ws                               8.21.1               8.21.1
+zod                              4.4.3                4.4.3
+```
+
+C'est dans la portée de `^0.3.215`, donc rien n'est cassé au sens de npm. Ce que ça veut dire
+quand même : **la production ferait tourner une version du SDK que rien n'a testé**. C'est la
+famille « le test couvre une config que la prod n'a pas », vue de l'autre côté.
+
+**Mitigation en place, et elle ne ferme rien** : `scripts/deployer-production.sh` affiche les
+versions réellement résolues à chaque déploiement, et rougit si l'une des trois manque. La
+dérive cesse d'être muette, elle ne cesse pas d'exister. **Fermeture propre** : lockfile suivi
+en dépôt + `--frozen-lockfile` au déploiement.
+
+**6.15 UN INSTALLATEUR QUI SAUTE SON TRAVAIL QUAND LE FICHIER EXISTE** - **CORRIGÉ le 03/08**,
+trouvé en s'en servant, une heure après avoir écrit qu'un geste d'outillage applique plus large
+qu'une décision. Ici c'est le contraire exact et c'est la même famille : il appliquait **moins**
+que la décision.
+
+`installer.sh` ne créait `config.json` que s'il était absent. Relancé depuis un AUTRE arbre, il
+régénérait bien l'unité systemd vers le nouvel arbre mais laissait la config pointer l'ancien :
+**l'installateur affirmait déployer un arbre pendant que la production en servait un autre**, et
+sans rien dire, puisqu'il n'avait rien fait.
+
+**Le contournement a coûté plus cher que le défaut** : supprimer le fichier avant de relancer a
+remis `observer_seulement` à `true`, son défaut prudent. La relance automatique de Berlioz est
+restée **éteinte 7 minutes chez Matteo, pendant son absence**, par un geste censé la déplacer.
+
+**Ce que le correctif fait** : une config existante est re-pointée sur les deux champs qui disent
+*où vit le code* (`argv[1]`, `cwd`), et les champs qui disent *comment la sentinelle se comporte*
+(`port`, `observer_seulement`) sont reconduits tels quels. Une réinstallation ne change plus un
+réglage que personne n'a demandé de changer.
+
+**Et il signale ce qu'il ne corrige pas** : `enable --now` ne redémarre pas une unité déjà
+active, donc l'`ExecStart` sur disque peut pointer un arbre pendant que le processus vivant en
+exécute un autre - c'est arrivé le 03/08, sur ~8 minutes. L'installateur le dit maintenant, avec
+la commande, **et avec ce qu'elle coupe** : Berlioz est enfant de la sentinelle et partage son
+cgroup (`KillMode=control-group`), donc redémarrer la sentinelle éteint le téléphone. Il ne le
+fait pas tout seul.
+
+**6.16 LE RENONCEMENT DE LA SENTINELLE NE S'ADRESSE À PERSONNE** - OUVERT, mesuré le 03/08.
+
+Après 3 chutes, la sentinelle cesse définitivement de relancer Berlioz. **La règle est bonne et
+ne doit pas être retirée** : « s'acharner masquerait la panne » est vrai, et c'est elle qui a
+permis de dater l'incident du jour au lieu de le découvrir par hasard. Le défaut est ailleurs :
+**son renoncement n'a aucun destinataire.** Elle réécrit son alerte dans le journal systemd
+toutes les 5 secondes indéfiniment - mesuré le 03/08 de 13:45 à 13:48 sans interruption. Un
+journal que personne ne lit n'est pas un destinataire, et une phrase répétée toutes les 5
+secondes est du bruit, pas une alerte.
+
+**L'incident qui l'établit** : le 03/08, trois plantages à 11:36:15, 11:36:20 et 11:36:25 UTC,
+tous depuis `main · c2537bc`, causés par les vecteurs de vérification eux-mêmes (`fuser -k 8790`).
+Abandon définitif. **Le téléphone de Matteo n'a rien servi pendant 13 minutes**, jusqu'à ce qu'un
+humain appuie. Aucun défaut de `main` : relancé par la porte de la sentinelle, Berlioz est resté
+debout.
+
+**Le risque est plus étroit qu'il n'y paraît, et c'est mesuré** : le compteur `relances` est remis
+à zéro dès qu'un tour de surveillance voit Berlioz vivant (`sentinel.mjs`, branche `vivant(e.pid)`).
+Constaté le 03/08 à 12:01:36 : le redémarrage de la sentinelle a tué Berlioz, l'historique porte
+`{"evt":"plantage","relance":1}`, et l'état rend `relances: 0` au tour suivant. **Donc trois chutes
+dans la journée n'abandonnent pas ; seule abandonne une boucle de crash assez serrée pour
+qu'aucun tour de 5 s ne voie le processus vivant** - exactement le profil des trois plantages du
+matin, espacés de 5 s pile. Ça ne rend pas l'item inutile : une boucle serrée est le profil d'une
+*vraie* panne, et c'est précisément là que le renoncement doit s'entendre.
+
+**Ce qu'il ne faut PAS faire** : rendre la sentinelle acharnée, ni ajouter un démon de
+surveillance - pendant une absence, chaque processus de plus est une chose de plus qui peut
+tomber en silence. **Cible** : quand elle renonce, quelqu'un capable d'agir l'apprend, une fois.
 
 ---
 
