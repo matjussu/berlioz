@@ -214,6 +214,65 @@ function ecrireConfig(dir, argv, port) {
       "B2: et elle continue de repondre en nommant ce qu'elle attend - une intervention"
     );
 
+    // ---------- B2bis : LE RENONCEMENT S'ADRESSE A QUELQU'UN ----------
+    //
+    // « Elle a renonce » etait deja mesure au-dessus, et c'est ce qu'on savait
+    // deja. Ce qui n'etait mesure nulle part, c'est que le renoncement
+    // ARRIVE quelque part. Avant le 03/08 il n'arrivait nulle part : la
+    // sentinelle reecrivait son alerte dans le journal systemd toutes les 5
+    // secondes, indefiniment, ce qui est du bruit et pas un destinataire.
+    //
+    // ON LIT LE FICHIER DIRECTEMENT, pas la valeur rendue par le module qui
+    // vient de l'ecrire. Interroger la sortie d'un mecanisme pour juger son
+    // effet ne mesure que le mecanisme ; ici la propriete EST « ca survit au
+    // processus », donc elle se verifie sur le disque.
+    const avisBrut = JSON.parse(fs.readFileSync(path.join(dir, "abandon.json"), "utf8"));
+    check(avisBrut.actif === true, "B2bis: l'avis d'abandon est POSE sur le disque, actif");
+    check(
+      typeof avisBrut.pose_le === "string" && avisBrut.relances >= S.MAX_RELANCES,
+      `B2bis: il porte sa date et son compte (${avisBrut.pose_le}, ${avisBrut.relances} chutes)`
+    );
+    check(
+      typeof avisBrut.pour_sortir === "string" && avisBrut.pour_sortir.length > 20,
+      "B2bis: il dit QUOI FAIRE pour en sortir, pas seulement que ca va mal"
+    );
+    // ADRESSE A UN ROLE, PAS A UNE IDENTITE. Un avis cable sur l'identite du
+    // jour - un identifiant de session, un destinataire nomme - vieillit mal
+    // et echoue en silence, c'est-a-dire exactement le defaut repare ici. La
+    // garde est bete expres : aucune de ces formes ne doit apparaitre.
+    const serialise = JSON.stringify(avisBrut);
+    check(
+      avisBrut.pour === "celui qui supervise" &&
+        !/peer|session|jarvis|claudette|matteo|@/i.test(serialise),
+      `B2bis: adresse a un ROLE, aucune identite dedans (pour: ${avisBrut.pour})`
+    );
+
+    // ECRIT UNE FOIS. Deux tours de plus ne doivent ni le reecrire ni le
+    // redater - sans quoi on aurait remplace un journal bruyant par un
+    // fichier bruyant.
+    const avantRelectures = fs.readFileSync(path.join(dir, "abandon.json"), "utf8");
+    const t1 = S.surveiller({});
+    const t2 = S.surveiller({});
+    check(
+      t1.avis_neuf === false && t2.avis_neuf === false,
+      "B2bis: les tours suivants ne le reposent pas (avis_neuf false)"
+    );
+    check(
+      fs.readFileSync(path.join(dir, "abandon.json"), "utf8") === avantRelectures,
+      "B2bis: et le fichier est INCHANGE - une fois, pas a chaque tour"
+    );
+
+    // TEMOIN DE L'INSTRUMENT : la garde ci-dessus saurait-elle voir une
+    // reecriture ? On en provoque une a la main et on exige que la
+    // comparaison change. Sans ce temoin, « le fichier est inchange » serait
+    // aussi vrai d'une comparaison qui ne compare rien.
+    fs.writeFileSync(path.join(dir, "abandon.json"), avantRelectures + " ");
+    check(
+      fs.readFileSync(path.join(dir, "abandon.json"), "utf8") !== avantRelectures,
+      "B2bis: TEMOIN - la comparaison sait detecter une reecriture"
+    );
+    fs.writeFileSync(path.join(dir, "abandon.json"), avantRelectures);
+
     // ---------- B3 : le geste MANUEL n'est pas gate par tout ca ----------
     // Matteo a le lien en favori. Un abandon automatique ne doit pas lui
     // retirer le bouton : la borne protege de l'acharnement de la MACHINE, pas
@@ -224,6 +283,27 @@ function ecrireConfig(dir, argv, port) {
       r.demarre === true && vivant(r.pid),
       `B3: apres l'abandon, le geste MANUEL releve toujours Berlioz (pid ${r.pid})`
     );
+
+    // ---------- B3bis : L'AVIS SE LEVE, ET NE S'EFFACE PAS ----------
+    // Berlioz est reparti : « la sentinelle a renonce » n'est plus vrai. Un
+    // avis qui resterait actif serait un etat qui survit a l'evenement qu'il
+    // decrit - le motif le plus cher de ce depot. Mais l'effacer perdrait la
+    // trace : celui qui arrive ensuite doit pouvoir apprendre qu'il y a eu un
+    // abandon, meme resolu. Une trace se deplace, elle ne se supprime pas.
+    const avisApres = JSON.parse(fs.readFileSync(path.join(dir, "abandon.json"), "utf8"));
+    check(
+      avisApres.actif === false && typeof avisApres.leve_le === "string",
+      `B3bis: l'avis est LEVE et date (actif ${avisApres.actif}, leve_le ${avisApres.leve_le})`
+    );
+    check(
+      avisApres.pose_le === avisBrut.pose_le && avisApres.relances === avisBrut.relances,
+      "B3bis: la trace de l'episode SURVIT a sa levee (date de pose et compte conserves)"
+    );
+    check(
+      S.etat().avis_abandon?.actif === false,
+      "B3bis: et la projection au niveau de tete l'expose - un champ qu'aucune projection n'accompagne n'existe pas pour son lecteur"
+    );
+
     if (vivant(r.pid)) process.kill(r.pid, "SIGKILL");
   } finally {
     const e = (() => {

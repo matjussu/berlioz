@@ -263,9 +263,11 @@ function ecranEtat(etat) {
   const inconnu = etat.etat === "injoignable";
   const titre = inconnu
     ? "Impossible de joindre Berlioz"
-    : allume
-      ? "Berlioz ne répond pas"
-      : "Vos agents sont hors ligne";
+    : etat.abandonne
+      ? "Berlioz ne repartira pas tout seul"
+      : allume
+        ? "Berlioz ne répond pas"
+        : "Vos agents sont hors ligne";
   return `
     <div class="etat-plein">
       <div class="etat-plein__ecran">
@@ -282,6 +284,20 @@ function ecranEtat(etat) {
         // sait ; le reste, on se tait.
         const c = etat.dernier_contact ? depuis(etat.dernier_contact) : null;
         return c && c !== "—" ? `<div class="etat-plein__detail">Dernier contact : ${esc(c)}</div>` : "";
+      })()}
+      ${(() => {
+        // CE QUE LA SENTINELLE A LAISSE PAR ECRIT en renoncant. On n'affiche
+        // que ce qu'elle a effectivement ecrit : pas de phrase fabriquee a
+        // partir d'un avis absent.
+        const a = etat.abandon;
+        if (!a) return "";
+        const quand = a.pose_le ? depuis(a.pose_le) : null;
+        const chutes = Number.isFinite(a.relances) ? `${a.relances} chutes de suite` : null;
+        const ligne = [chutes, quand && quand !== "—" ? `il y a ${quand}` : null]
+          .filter(Boolean)
+          .join(", ");
+        return `${ligne ? `<div class="etat-plein__detail">${esc(ligne)}</div>` : ""}
+          ${a.pour_sortir ? `<div class="etat-plein__detail">${esc(a.pour_sortir)}</div>` : ""}`;
       })()}
       ${etat.peut_relancer
         /**
@@ -2256,12 +2272,35 @@ async function demanderSentinelle() {
           "Berlioz vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
       };
     }
+    /**
+     * DEUX SITUATIONS OPPOSEES, ET L'ECRAN LES RENDAIT PAREILLES.
+     *
+     * `abandonne` etait deja recu ici et deja recopie dans l'objet d'etat -
+     * et personne ne le LISAIT plus loin. La page disait donc la meme chose
+     * que la sentinelle soit en train de relancer (Berlioz revient tout seul
+     * dans quelques secondes, il n'y a rien a faire) ou qu'elle ait renonce
+     * (il ne reviendra JAMAIS sans un geste humain). C'est la difference
+     * entre attendre et agir, et c'est precisement ce qu'un ecran doit
+     * trancher pour quelqu'un qui n'est pas devant sa machine.
+     *
+     * Le 03/08, treize minutes ont passe dans le second cas en ressemblant au
+     * premier.
+     */
+    const abandonne = Boolean(s.abandonne);
     return {
       etat: "roster-arrete",
-      message: "Berlioz est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
+      message: abandonne
+        ? "Berlioz est tombé plusieurs fois de suite et la sentinelle a cessé de le relancer — " +
+          "volontairement, pour ne pas masquer la panne. Il ne repartira pas tout seul : " +
+          "il faut le redémarrer depuis la sentinelle."
+        : "Berlioz est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
       peut_relancer: true,
       sentinelle_url: `${ORIGINE_SENTINELLE}/`,
-      abandonne: Boolean(s.abandonne),
+      abandonne,
+      // Ce que la sentinelle a laisse par ecrit au moment ou elle a renonce.
+      // Absent quand il n'y a pas d'abandon actif : on n'affiche pas un champ
+      // vide, on se tait (meme regle que "Dernier contact" plus haut).
+      abandon: s.abandon ?? null,
       dernier_contact: s.dernier_arret ?? null,
     };
   } catch {
