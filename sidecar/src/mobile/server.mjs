@@ -258,6 +258,12 @@ export function creerServeurMobile(deps) {
     repondreArbitrage = null,
     // Les retours qu'aucun ordre ne reclame, avec leur raison. Absent = 501.
     listerRejets = null,
+    // L'IDENTITE D'UN AGENT NON HEBERGE. Rend le slug, ou null. Absent = la
+    // classe « agent » refuse tout, ce qui est le bon defaut : mieux vaut une
+    // porte fermee qu'une porte qui laisse passer faute de verificateur.
+    verifierIdentiteAgent = null,
+    // Poser un arbitrage. L'agent vient de la VERIFICATION, jamais de l'appel.
+    poserArbitrage = null,
     // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
     // la route se voit, et elle dit qu'elle n'est pas branchee.
     reclamerAgir = null,
@@ -756,6 +762,30 @@ export function creerServeurMobile(deps) {
      * lui seul peut le faire, c'est l'ORIGINE - imposee par le transport,
      * jamais declaree par l'appelant.
      */
+    /**
+     * POSER UN ARBITRAGE depuis un agent non heberge.
+     *
+     * `agent` vient de la garde, qui l'a deduit du secret verifie. Le champ
+     * eventuellement present dans le corps est IGNORE, pas refuse - meme
+     * traitement que le `from` du bus : il faut qu'un appelant PUISSE mentir
+     * pour que le levier `identite-agent-declaree` ait quelque chose a saboter.
+     */
+    arbitragePoser: async ({ req, res, agent }) => {
+      const manque = exige(poserArbitrage, "poser un arbitrage");
+      if (manque) return json(res, manque.code, manque.corps);
+      const p = await lireCorps(req);
+      const { agent: _ignore, ...champs } = p ?? {};
+      const declare = sabotaged("identite-agent-declaree") ? (p?.agent ?? agent) : agent;
+      try {
+        return json(res, 200, await poserArbitrage({ ...champs, agent: declare }));
+      } catch (e) {
+        // L'ECHEC EST DIT, avec son motif. Un agent qui croirait sa question
+        // posee alors qu'elle ne l'est pas la perdrait sans le savoir - c'est
+        // exactement ce que ce chantier repare.
+        return json(res, 400, { erreur: String(e?.message || e) });
+      }
+    },
+
     arbitrageRepondre: async ({ req, res, origine }) => {
       const manque = exige(repondreArbitrage, "repondre a un arbitrage");
       if (manque) return json(res, manque.code, manque.corps);
@@ -819,6 +849,32 @@ export function creerServeurMobile(deps) {
     // ---- TOUT passe par le manifeste. Il n'y a rien avant.
     const classe = classer(url.pathname, req.method);
     const jeton = req.headers["x-roster-appareil"] ?? url.searchParams.get("j");
+
+    // ---- CLASSE « agent » : un porteur qui n'est PAS un appareil.
+    //
+    // Elle se traite AVANT la garde d'appairage, et separement : un agent
+    // n'est pas appaire, il presente un secret. Les faire passer par le meme
+    // chemin ferait qu'un telephone appaire poserait au nom d'un agent.
+    //
+    // L'IDENTITE EST DEDUITE DU SECRET, jamais lue dans la charge utile - meme
+    // regle que le `from` du bus et le `agent` de l'IPC (vecteur C1). C'est la
+    // seule chose qui rende ce chemin equivalent a celui d'un agent heberge.
+    if (classe.jeton === "agent") {
+      const secret = req.headers["x-berlioz-agent"] ?? null;
+      const qui = verifierIdentiteAgent ? verifierIdentiteAgent({ secret }) : null;
+      if (!qui) {
+        // LE MOTIF EST DIT. Un agent revoque l'apprend au prochain appel et
+        // jamais avant - aucun push - donc un refus muet se lirait comme une
+        // panne alors que c'est une decision.
+        return json(res, 401, {
+          erreur: "secret d'agent inconnu ou revoque",
+          note: "le secret se lit dans ~/.berlioz/agents/<slug>/secret, et il est relu a chaque appel",
+        });
+      }
+      if (!classe.connu) return json(res, 404, { erreur: "route inconnue" });
+      return HANDLERS[classe.handler]({ req, res, url, agent: qui });
+    }
+
     let appareil = classe.jeton === "aucun" ? null : appareilAutorise(workspaceDir, jeton);
 
     // ---- A3 : LE TAILNET N'EST JAMAIS UNE FRONTIERE D'AUTHENTIFICATION.

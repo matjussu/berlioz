@@ -31,7 +31,16 @@ export const NIVEAUX = ["lecture", "action"];
  * condition. `/api/etat` etait dans la table ET servi sans jeton, sans que
  * rien ne l'ecrive.
  */
-export const JETONS = ["aucun", "lecture", "action"];
+export const JETONS = ["aucun", "lecture", "action", "agent"];
+// « agent » ajoute le 03/08, et il designe une autre NATURE de porteur : les
+// trois premiers qualifient un APPAREIL appaire, celui-ci un AGENT non heberge
+// qui presente un secret propre.
+//
+// L'AJOUT A ETE OUBLIE A LA PREMIERE ECRITURE, et le defaut est instructif :
+// `classerEntree` fait tomber une valeur non reconnue sur `action`, donc la
+// route etait gardee comme une action d'appareil et la branche « agent » de la
+// garde n'etait JAMAIS atteinte. Le repli est bon - il penche du cote sur -
+// mais il rend une faute de vocabulaire invisible a l'usage.
 
 /**
  * TOUT ce que la vue mobile expose. Rien d'autre n'est joignable : le routeur
@@ -320,6 +329,22 @@ const EXPOSE_DECLARE = [
   // eteindre l'un d'eux. Un appareil en lecture seule voit les questions et ne
   // peut pas y repondre - c'est la meme asymetrie que pour les approbations.
   { chemin: "/api/arbitrage/repondre", methodes: ["POST"], niveau: "action", jeton: "action", handler: "arbitrageRepondre" },
+  // POSER UN ARBITRAGE, pour un agent NON HEBERGE.
+  //
+  // TROISIEME CLASSE DE JETON, et elle est neuve : `aucun` et `lecture` /
+  // `action` designent des APPAREILS appaires. Celle-ci designe un AGENT, qui
+  // presente un secret propre. Deux natures de porteur, deux classes - les
+  // confondre ferait qu'un telephone appaire pourrait poser au nom d'un agent,
+  // ou l'inverse.
+  //
+  // POURQUOI CETTE ROUTE VIT SUR CE SERVEUR, mesure plutot que par commodite :
+  // sa table de routes n'a plus rien de specifiquement mobile - `/api/etat`,
+  // `/api/planning`, `/api/rejets` sont l'API de lecture locale de Berlioz, que
+  // le telephone consomme. Son NOM est historique. L'alternative - un second
+  // ecouteur pour les agents - couterait une SECONDE GARDE, et deux gardes qui
+  // doivent s'accorder finissent par diverger : c'est le defaut qu'on repare
+  // partout ailleurs. Dette de nommage assumee, ecrite ici.
+  { chemin: "/api/arbitrage/poser", methodes: ["POST"], niveau: "action", jeton: "agent", handler: "arbitragePoser" },
   // RELANCER UN CANAL depuis le telephone. C'est le geste que Matteo a demande
   // le 31/07 : "Telegram est ma facon de communiquer avec l'agent, si ce
   // dernier a un probleme je perds le contact sans rien pouvoir faire". Le

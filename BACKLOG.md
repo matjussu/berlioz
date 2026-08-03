@@ -707,8 +707,25 @@ trois postes de dette d'outillage (section 8) : il n'avale pas seulement une lig
 conséquence qui comptait n'était pas connue à ce moment-là. À reprendre avec ce fait neuf, et à
 lui présenter comme tel plutôt que comme un retour sur sa décision.
 
-**4.0bis UN CHEMIN D'ÉMISSION POUR LES AGENTS NON HÉBERGÉS** - **DÉCISION EN ATTENTE DE MATTEO**,
-posée le 02/08 à 22h30. Voir la correction en 4.0 : aucun agent non hébergé ne peut poser
+**4.0bis UN CHEMIN D'ÉMISSION POUR LES AGENTS NON HÉBERGÉS** - **LIVRÉ le 03/08**. Un agent non
+hébergé présente un secret propre et pose son arbitrage ; l'identité vient du **secret vérifié**,
+jamais de la charge utile. Le magasin est **relu à chaque appel**, ce qui rend la révocation
+effective sans redémarrer quoi que ce soit - vérifié en révoquant en cours de run.
+
+**Deux défauts trouvés en livrant, et le second est le plus instructif** :
+
+1. `classerEntree` fait tomber un `jeton` non reconnu sur `action` par repli. La classe neuve
+   `agent` n'ayant pas été ajoutée au vocabulaire, la route est partie **gardée comme une action
+   d'appareil** et la branche neuve de la garde n'était jamais atteinte.
+2. **L'assertion censée l'attraper ne le pouvait pas** : elle lisait `classer()`, donc la valeur
+   normalisée, et disait « toute entrée porte un jeton reconnu » en mesurant « le normaliseur
+   reconnaît ce qu'il vient de normaliser ». Elle lit désormais le manifeste **brut**.
+
+Et une conséquence de bord : une route de la classe neuve **échappait au contrôle de câblage**,
+qui présentait un jeton d'appareil et recevait 401 avant d'atteindre le handler. Une classe neuve
+qui sort du champ d'une garde la rétrécit sans que personne le décide.
+
+*Historique de la décision, posée le 02/08 à 22h30.* Voir la correction en 4.0 : aucun agent non hébergé ne peut poser
 d'arbitrage, donc le mécanisme n'a aujourd'hui aucun producteur.
 
 **TRANCHÉ PAR MATTEO le 03/08 à 12h50 : la voie 2**, l'enregistrement par agent non hébergé.

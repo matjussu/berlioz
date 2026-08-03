@@ -26,6 +26,7 @@
     "verify:version": "node verify/version-servie.verif.mjs",
     "verify:reponse": "node verify/arbitrages-reponse.verif.mjs",
     "verify:filtres": "node verify/surfaces-filtrantes.verif.mjs",
+    "verify:identite": "node verify/identite-agents-externes.verif.mjs",
     "verify:droits": "node verify/mobile-droits.verif.mjs",
     "verify:octroi": "node verify/mobile-octroi-code.verif.mjs",
     "verify:berlioz": "node verify/berlioz-surfaces.verif.mjs",

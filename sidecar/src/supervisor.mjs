@@ -21,6 +21,12 @@ import { TelegramConnector } from "./telegram/connector.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
 import { repondreArbitrage } from "./decisions/repondre.mjs";
+import {
+  enregistrer as enregistrerIdentite,
+  verifier as verifierIdentite,
+  revoquer as revoquerIdentite,
+  liste as listeIdentites,
+} from "./identites/agents-externes.mjs";
 import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
@@ -979,6 +985,26 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // n'existe pour personne - etait invisible sur la seule surface que Matteo
     // a pendant son absence.
     listerRejets: () => retoursRejetes(WORKSPACE),
+    // L'IDENTITE D'UN AGENT NON HEBERGE, relue A CHAQUE APPEL - c'est ce qui
+    // rend la revocation effective sans redemarrer quoi que ce soit.
+    verifierIdentiteAgent: ({ secret }) => verifierIdentite(WORKSPACE, { secret }),
+    // LA POSE. `agent` arrive deja verifie par la garde ; ce transport ne
+    // decide de rien, il appelle le magasin.
+    poserArbitrage: (champs) => {
+      const entree = arbitrages.poser(champs);
+      write({
+        event: "arbitrage.pose",
+        params: {
+          id: entree.id,
+          agent: entree.agent,
+          question: entree.question,
+          bloquant: entree.bloquant,
+          projet: entree.projet,
+          ordre: entree.ordre,
+        },
+      });
+      return entree;
+    },
     // CE QUE CE PROCESSUS SERT. Releve a son demarrage, transporte tel quel :
     // ce serveur ne relit pas l'arbre, sinon il annoncerait le disque et non
     // le code qui repond.
@@ -3085,6 +3111,17 @@ const METHODS = {
   // n'avoir choisi que le premier. Voir BACKLOG 4.0bis - la voie a ouvrir est
   // un arbitrage de Matteo, et le piege a eviter est un `agent` lu dans la
   // charge utile, qui rouvrirait l'usurpation que le canal IPC ferme.
+  // ---------- identites des agents non heberges ----------
+  //
+  // ENREGISTRER ECRIT LE SECRET CHEZ L'AGENT et ne garde que l'empreinte. Le
+  // verbe rend le CHEMIN, jamais le secret : le faire transiter par une
+  // reponse RPC le deposerait dans un journal d'evenements et dans l'ecran qui
+  // l'affiche.
+  "identite.enregistrer": ({ agent, machine }) =>
+    enregistrerIdentite(WORKSPACE, { agent, machine }),
+  "identite.revoquer": ({ agent, machine }) => revoquerIdentite(WORKSPACE, { agent, machine }),
+  "identite.list": () => listeIdentites(WORKSPACE),
+
   "arbitrage.list": ({ statut = null } = {}) => arbitrages.liste({ statut }),
   "arbitrage.compte": () => arbitrages.compte(),
 
