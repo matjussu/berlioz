@@ -81,6 +81,41 @@ pnpm verify:ui          # verify-kit : chat reel en navigateur + console
 bash ~/projets/.claude/scripts/verify-web.sh   # gate statique
 ```
 
+## Production : elle ne vit PAS dans cet arbre
+
+Depuis le 03/08, la sentinelle relance Berlioz depuis un arbre a part -
+`~/berlioz-production`, un **clone complet** sur `main`. Cet arbre-ci est
+l'etabli : on y monte des branches, on y lance des vecteurs qui tuent le pont,
+et **rien de tout ca n'atteint le telephone**.
+
+Avant cette separation, la sentinelle relancait depuis l'arbre de travail :
+toute branche montee pour une verification partait en production au relevement
+suivant. Trois fois en deux jours, dont une le 02/08 **sans aucun geste
+humain**. C'est le seul defaut du projet qui pouvait mettre du code non merge
+sur le telephone de Matteo sans que personne le decide.
+
+```bash
+pnpm deployer          # met main en production (le SEUL geste qui le fait)
+pnpm deployer --sans-relance   # pose le code sans le mettre en vigueur
+pnpm verify:fenetre    # temoin : monter une branche ici ne deplace pas la production
+```
+
+**Merger sur `main` ne deploie plus.** C'est voulu. Si on oublie de deployer,
+la production sert un commit plus ancien - et le badge de version sur la page
+le dit en trois secondes (`<meta name="berlioz-version">`). Un oubli visible
+vaut mieux qu'un accident invisible.
+
+Deux pieges mesures, ecrits ici parce qu'ils se repayent sinon :
+
+- **un worktree ne convient pas** : son `.git` est un *fichier*, et les deux
+  releveurs de version lisent `.git/HEAD` en direct. `versionArbre(worktree)`
+  rend `null`, donc le badge deviendrait muet. La production doit etre un clone.
+- **`pnpm install` dans `<prod>/sidecar` exige `--ignore-workspace`** : sans le
+  drapeau, pnpm remonte au `pnpm-workspace.yaml` de la racine, installe les 426
+  paquets du front, laisse `ws`, `zod` et le SDK **absents**, et rend « done »
+  sans erreur. `pnpm deployer` le fait pour vous et verifie la PRESENCE des
+  trois, pas le succes de l'installation.
+
 ## Reperes code
 
 | Chemin | Role |
