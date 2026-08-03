@@ -112,6 +112,26 @@ fi
 echo
 echo "== Recuperation et avance =="
 git -C "$PROD" fetch origin main
+
+# UN FICHIER NON SUIVI QUE LE COMMIT ENTRANT SUIT DESORMAIS ferait echouer
+# l'avance rapide : git refuse d'ecraser un fichier local qu'il ne connait
+# pas. Cas mesure le 03/08 : `sidecar/pnpm-lock.yaml`, genere ici meme par
+# l'etape d'installation, puis versionne en depot (BACKLOG 6.14).
+#
+# ON NE NETTOIE PAS LARGE. Pas de `git clean`, qui appliquerait a tout l'arbre
+# une decision qui ne porte que sur ces fichiers-la. On retire EXACTEMENT
+# l'intersection : non suivi ici, ET suivi dans ce que l'on va recevoir. Un
+# fichier depose a la main que le commit entrant ignore n'est pas touche - il
+# reste signale plus haut.
+CONFLITS="$(comm -12 \
+  <(git -C "$PROD" ls-files --others --exclude-standard | sort) \
+  <(git -C "$PROD" ls-tree -r --name-only origin/main | sort))"
+if [ -n "$CONFLITS" ]; then
+  echo "fichiers non suivis que le commit entrant apporte - remplaces par la version du depot :"
+  printf '  %s\n' $CONFLITS
+  for f in $CONFLITS; do rm -f "$PROD/$f"; done
+fi
+
 # --ff-only, jamais `reset --hard` : si l'avance n'est pas une simple
 # avance rapide, on veut un REFUS bruyant, pas un ecrasement silencieux.
 git -C "$PROD" merge --ff-only origin/main
@@ -127,7 +147,16 @@ echo "== Dependances d'execution =="
 # dependances d'execution de la production - ws, zod, le SDK - restaient
 # ABSENTES, et la commande rendait « done », zero erreur. Un succes qui porte
 # sur autre chose que la demande.
-( cd "$PROD/sidecar" && pnpm install --ignore-workspace )
+#
+# --frozen-lockfile : LA PRODUCTION NE RESOUT PLUS, ELLE APPLIQUE. Sans
+# lockfile suivi, les versions etaient resolues a l'instant de l'installation,
+# donc deux arbres installes a deux dates ne portaient pas le meme code -
+# mesure du 03/08 : SDK 0.3.220 en production contre 0.3.215 dans l'arbre de
+# travail, c'est-a-dire une production qui executait une version que rien
+# n'avait testee. Le drapeau fait aussi ECHOUER l'installation si le lockfile
+# ne correspond plus au package.json, au lieu de le mettre a jour en silence :
+# une divergence doit se voir au deploiement, pas se resoudre toute seule.
+( cd "$PROD/sidecar" && pnpm install --ignore-workspace --frozen-lockfile )
 
 # ON VERIFIE LA PRESENCE, PAS LE SUCCES DE L'INSTALLATION - c'est tout l'objet
 # du paragraphe ci-dessus : l'installation avait deja rendu « done » sur un
@@ -151,12 +180,11 @@ node -e '
     process.exit(1);
   }
 ' "$PROD"
-# Ces versions sont AFFICHEES et pas figees : `sidecar/` n'a aucun lockfile
-# suivi en depot, donc elles sont resolues a l instant de l installation et
-# peuvent deriver de celles contre lesquelles on a teste (mesure du 03/08 :
-# SDK 0.3.220 en production contre 0.3.215 dans l arbre de travail). Les
-# afficher ne ferme pas ce trou, ca l empeche seulement d etre muet. Fermeture
-# propre = lockfile suivi + --frozen-lockfile. BACKLOG 6.14.
+# Ces versions sont desormais FIGEES par `sidecar/pnpm-lock.yaml`, suivi en
+# depot depuis le 03/08. On continue de les afficher : le lockfile dit ce qui
+# DEVRAIT etre installe, ces lignes disent ce qui l EST. Les deux se
+# confondent tant que rien ne va mal, et c est justement quand ils divergeront
+# qu on voudra les avoir sous les yeux.
 
 if [ "$SANS_RELANCE" = "1" ]; then
   echo

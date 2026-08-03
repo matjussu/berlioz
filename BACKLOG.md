@@ -1051,6 +1051,25 @@ versions réellement résolues à chaque déploiement, et rougit si l'une des tr
 dérive cesse d'être muette, elle ne cesse pas d'exister. **Fermeture propre** : lockfile suivi
 en dépôt + `--frozen-lockfile` au déploiement.
 
+> **FERMÉ le 03/08.** `sidecar/pnpm-lock.yaml` est suivi en dépôt et le déploiement installe avec
+> `--frozen-lockfile`. La production ne résout plus, elle applique.
+>
+> **Le lockfile épingle les versions TESTÉES, pas les dernières** : généré depuis l'état installé
+> de l'arbre de travail, il fixe le SDK à **0.3.215**, celui contre lequel la suite passe. Le
+> déploiement fait donc redescendre la production de `0.3.220` vers `0.3.215` - la convergence se
+> fait vers ce qui est éprouvé, et non vers ce qui est récent. Rien ne change dans l'arbre de
+> travail, donc aucune suite n'avait à être rejouée pour l'établir.
+>
+> **Un effet de bord traité au passage** : `git merge --ff-only` refuse d'écraser un fichier non
+> suivi que le commit entrant apporte - exactement le cas du lockfile généré en production avant
+> d'être versionné. Le script retire **l'intersection** (non suivi ici ET suivi dans ce qui
+> arrive), jamais un `git clean` qui appliquerait à tout l'arbre une décision qui ne porte que
+> sur ces fichiers-là.
+>
+> **Ce que `--frozen-lockfile` ajoute en plus de l'épinglage** : l'installation ÉCHOUE si le
+> lockfile ne correspond plus au `package.json`, au lieu de le mettre à jour en silence. Une
+> divergence se voit au déploiement au lieu de s'y résoudre toute seule.
+
 **6.15 UN INSTALLATEUR QUI SAUTE SON TRAVAIL QUAND LE FICHIER EXISTE** - **CORRIGÉ le 03/08**,
 trouvé en s'en servant, une heure après avoir écrit qu'un geste d'outillage applique plus large
 qu'une décision. Ici c'est le contraire exact et c'est la même famille : il appliquait **moins**
@@ -1169,6 +1188,20 @@ tomber en silence. **Cible** : quand elle renonce, quelqu'un capable d'agir l'ap
 > **Ce qui n'est PAS fait, et qui attend un arbitrage** : Berlioz ne rappelle rien après coup. Un
 > avis levé reste sur le disque et personne ne le pousse au retour. Le faire demanderait un
 > accusé de lecture, sans quoi ce serait un nouvel état qui survit à son événement.
+>
+> **Une limite du fichier, écrite plutôt que tue - et c'est le motif que ce lot ferme, retourné
+> contre lui** : `actif` peut rester à `true` alors que Berlioz tourne. L'avis n'est levé que par
+> `demarrer()`, donc par la porte de la sentinelle ; un Berlioz relancé **à la main**
+> (`node sidecar/src/dev-bridge.mjs`) tourne sans que l'avis le sache. Ça ne se referme pas
+> proprement côté sentinelle : elle repère Berlioz par le `pid` de son état, qu'un lancement
+> manuel ne renseigne pas - elle ne le verrait pas vivant non plus. **Tout lecteur doit donc
+> croiser `actif: true` avec `/api/vivant`** : `roster` à `en-marche` en même temps se lit « il y
+> a eu un abandon, et quelqu'un a relevé Berlioz autrement », jamais « panne en cours ».
+>
+> **Contrat de forme, pour qui lit ce fichier** : `actif` est le seul champ dont on décide ; les
+> autres sont informatifs ; ajouts seulement, aucun renommage ni retrait sans préavis. Fichier
+> absent = il n'y a jamais eu d'abandon ici. Fichier illisible = **on ne conclut pas** - ce n'est
+> pas « pas d'abandon ».
 
 ---
 
