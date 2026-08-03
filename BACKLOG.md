@@ -1077,6 +1077,39 @@ la commande, **et avec ce qu'elle coupe** : Berlioz est enfant de la sentinelle 
 cgroup (`KillMode=control-group`), donc redémarrer la sentinelle éteint le téléphone. Il ne le
 fait pas tout seul.
 
+**6.17 TRENTE VECTEURS TUENT ENCORE LE PORT DE LA PRODUCTION** - OUVERT, mesuré le 03/08.
+
+Le front portait `ws://localhost:8790` en dur (`src/lib/agentHost.ts`). Un vecteur qui lance son
+propre pont n'avait donc pas le choix : **31 vecteurs faisaient `fuser -k 8790/tcp`**, c'est-à-dire
+tuaient le Berlioz servi au téléphone. C'est le mécanisme exact de l'incident du matin : trois
+coupures à 11:36:15, 11:36:20 et 11:36:25 UTC, abandon de la sentinelle, **13 minutes d'écran
+noir**.
+
+**Séparer l'arbre de production n'a PAS fermé cette fenêtre-là**, et il faut le lire ainsi : le
+port ne dépend pas de l'arbre. La séparation empêche de *déployer* du code non voulu ; elle
+n'empêche pas de *couper* la production.
+
+**Ce qui est fait** : le port est surchargeable (`VITE_BRIDGE_PORT`, défaut inchangé à `8790`), et
+`projets-ui.verif.mjs` prend un port libre. Vérifié le 03/08 : le PID de Berlioz est identique
+avant et après trois exécutions du vecteur (385348).
+
+**Ce qui reste** : les 30 autres. Conversion mécanique - `freePort`, `ROSTER_BRIDGE_PORT` au spawn,
+`VITE_BRIDGE_PORT` sur la commande de preview.
+
+**6.18 LES VECTEURS IMPORTENT LE HARNAIS PAR UN CHEMIN ABSOLU** - OUVERT, relevé par Jarvis le
+03/08 en auditant la PR #30, **non introduit par ce lot**.
+
+Les 48 vecteurs font `import ... from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs"`.
+Dans l'arbre de production, un vecteur lirait donc le harnais de l'**arbre de travail** - une
+dépendance de la production vers ce dont on vient de la séparer. Sans conséquence tant qu'on ne
+lance pas de vecteurs en production, ce qui n'est ni prévu ni empêché. Convention préexistante,
+à traiter en une passe.
+
+**6.19 AUCUNE CI DANS CE DÉPÔT** - OUVERT, constaté le 03/08 (`.github/workflows` absent). Rien
+n'exécute les vecteurs à l'ouverture d'une PR : le seul filet est la lecture du diff et
+l'exécution manuelle. À arbitrer plutôt qu'à supposer - une CI qui lancerait les vecteurs
+tuerait le port 8790 à chaque passage tant que 6.17 n'est pas fermé.
+
 **6.16 LE RENONCEMENT DE LA SENTINELLE NE S'ADRESSE À PERSONNE** - OUVERT, mesuré le 03/08.
 
 Après 3 chutes, la sentinelle cesse définitivement de relancer Berlioz. **La règle est bonne et

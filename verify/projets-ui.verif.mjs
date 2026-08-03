@@ -13,6 +13,45 @@
 // "importee" survit au redemarrage du moteur + suppression du cache digest
 // + regeneration - c'est la que les etiquettes meurent en silence.
 //
+// REECRIT LE 03/08, ET IL ETAIT ROUGE SUR UN ECRAN QUI N'EXISTE PLUS.
+//
+// Il remplissait `input[aria-label='Slug du projet']`, `Nom du projet` et un
+// `textarea[aria-label='Dépôts liés']`. Mesure du 03/08, `git log -S` sur tout
+// le depot : ces champs ont bien existe, dans `ProjectSetup.tsx` (ajoutes par
+// `22a2ddb`), et `4408b51` a SUPPRIME le composant entier - « les champs de
+// chemin disparaissent ». Le vecteur decrivait donc fidelement un ecran mort
+// depuis, et personne ne l'avait suivi.
+//
+// (Le diagnostic qui circulait - « cet attribut n'a jamais existe » - etait
+// faux, et il l'etait parce qu'il avait ete etabli en cherchant dans
+// `Projets.tsx`, qui n'a jamais porte le formulaire. Une absence constatee
+// dans le mauvais fichier n'est pas une absence.)
+//
+// CE QUE LE VECTEUR NE PEUT PLUS COUVRIR, ET IL FAUT LE LIRE AVEC. Creer un
+// projet ne se fait plus par un formulaire qui appelle `project.create` : le
+// bouton ouvre l'INTENDANCE, qui confie le travail a un agent
+// (`intendance.creer` -> `lancerIntendance`). Deux raisons de ne pas piloter
+// ce chemin ici, et aucune n'est un manque de courage :
+//   - il consomme du QUOTA et dure le tour d'un agent, alors que ce vecteur
+//     annonce zero session SDK ;
+//   - le choix du dossier lie passe par `@tauri-apps/plugin-dialog`, une
+//     boite NATIVE qui n'existe pas dans un navigateur sans Tauri.
+// La creation par l'intendant reste donc NON COUVERTE PAR L'ECRAN. Ce qui la
+// couvre a sec : `sidecar/test-intendance.mjs`.
+//
+// CE QU'IL COUVRE A LA PLACE, et qui aurait attrape la derive : P1a verifie
+// que la porte ouvre le formulaire REEL, avec ses champs d'aujourd'hui, et que
+// les champs morts ne sont PAS revenus. Le projet dont le tableau de bord est
+// ensuite eprouve est pose par le VERBE MOTEUR, en decor assume - ce qui est
+// mesure a partir de la est l'ecran du tableau de bord, pas la creation.
+//
+// IL NE TUE PLUS LE PORT DE LA PRODUCTION. Il faisait `fuser -k 8790/tcp`,
+// comme 30 autres, parce que le front portait `ws://localhost:8790` en dur.
+// Trois de ces coupures rapprochees le 03/08 au matin ont fait renoncer la
+// sentinelle : 13 minutes d'ecran noir sur le telephone de Matteo. Le port est
+// desormais surchargeable (`VITE_BRIDGE_PORT`), et ce vecteur prend un port
+// libre. Les 30 autres restent a convertir - BACKLOG 6.17.
+//
 // Usage : node verify/projets-ui.verif.mjs
 // Falsification : ROSTER_SABOTAGE=import-etiquette-perdue
 //   -> les controles de provenance rougissent (disque ET ecran).
@@ -26,16 +65,19 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
+  freePort,
 } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
 import { ongletHaut } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-ui-"));
-// Le depot de decor vit sous le VRAI HOME et sera saisi en forme TILDE :
-// c'est la saisie humaine qui a casse la recette du 22/07 (lien mort en
-// silence). Dossier jetable, nettoye au finally.
+// Le depot de decor vit sous le VRAI HOME. Il y etait pour etre SAISI en
+// forme tilde - c'est la saisie humaine qui avait casse la recette du 22/07,
+// lien mort en silence. Ce cas n'est plus eprouve ici : plus aucun champ de
+// chemin n'existe a l'ecran depuis `4408b51`, le dossier se choisit par une
+// boite native. Le depot reste sous le HOME pour ne pas changer le decor sous
+// les assertions qui suivent. Dossier jetable, nettoye au finally.
 const REPO = fs.mkdtempSync(path.join(os.homedir(), ".roster-verif-repo-"));
-const REPO_TILDE = "~/" + path.relative(os.homedir(), REPO);
 const SLUG = "mon-projet";
 const DIR = path.join(WS, "projects", SLUG);
 
@@ -70,17 +112,47 @@ const lireDecisions = () => {
   return fs.readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 };
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
+// UN PORT LIBRE, JAMAIS CELUI DE LA PRODUCTION. La ligne d'avant etait
+// `fuser -k 8790/tcp` : elle tuait le Berlioz servi au telephone a chaque
+// lancement de ce vecteur. On demande un port au systeme a la place.
+const PORT_PONT = await freePort(18790);
 
 function spawnBridge() {
   return spawn("node", ["sidecar/src/dev-bridge.mjs"], {
     stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: WS },
+    env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_BRIDGE_PORT: String(PORT_PONT) },
   });
+}
+
+/** Un appel au moteur, par le meme pont que l'ecran. Sert a POSER LE DECOR. */
+async function rpc(method, params) {
+  const ws = new WebSocket(`ws://localhost:${PORT_PONT}`);
+  await new Promise((r, j) => {
+    ws.addEventListener("open", r);
+    ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${method} sans reponse`)), 15_000);
+      ws.addEventListener("message", (e) => {
+        for (const ligne of String(e.data).split("\n").filter(Boolean)) {
+          let m;
+          try {
+            m = JSON.parse(ligne);
+          } catch {
+            continue;
+          }
+          if (m.id === 1) {
+            clearTimeout(t);
+            m.ok ? resolve(m.result) : reject(new Error(m.error?.message ?? "echec"));
+          }
+        }
+      });
+      ws.send(JSON.stringify({ id: 1, method, params }) + "\n");
+    });
+  } finally {
+    ws.close();
+  }
 }
 function attendreDemarrage(b) {
   return new Promise((resolve, reject) => {
@@ -100,7 +172,10 @@ let s = null;
 try {
   await attendreDemarrage(bridge);
   srv = await startPreview({
-    command: "./node_modules/.bin/vite --port {port} --strictPort",
+    // Le bundle servi ici pointe le pont de CE vecteur, pas celui de la
+    // production. Sans cette variable, le front garde `8790` en dur et la
+    // seule facon de le satisfaire serait de liberer le port de Berlioz.
+    command: `VITE_BRIDGE_PORT=${PORT_PONT} ./node_modules/.bin/vite --port {port} --strictPort`,
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -121,27 +196,102 @@ try {
     "P0: la porte de creation existe avec ZERO projet (la ligne du registre)"
   );
 
-  // ---------- P1 : creer = ADOPTER, avec un vrai depot lie ----------
+  // ---------- P1a : la porte ouvre le formulaire REEL ----------
+  //
+  // C'EST L'ASSERTION QUI AURAIT ATTRAPE LA DERIVE. L'ancienne version
+  // remplissait trois champs sans jamais verifier qu'ils existaient : quand
+  // `4408b51` a supprime `ProjectSetup.tsx`, le vecteur est devenu rouge en
+  // accusant l'application, alors que c'est lui qui decrivait un ecran mort.
+  // Un `fill` sur un selecteur absent leve, et une levee n'attribue rien.
   await s.page.click("button:has-text('+ Nouveau projet')");
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("nouveau projet"), {
-    timeout: 10_000,
+  await s.page.waitForFunction(
+    () => document.body.innerText.toLowerCase().includes("nouveau projet"),
+    { timeout: 10_000 }
+  );
+  // L'intendance ouvre sur DEUX gestes - importer un dossier, ou creer. Les
+  // champs de creation ne sont rendus que dans la seconde branche : mesurer
+  // sans avoir choisi le geste lisait l'ecran d'import et concluait « les
+  // champs n'existent pas ». C'est ce qu'a fait le premier jet de ce
+  // controle, et il accusait l'application.
+  await s.page.click("[data-geste='creation']");
+  await s.page.waitForFunction(
+    () => document.querySelector('[aria-label="Nom du projet"]') !== null,
+    { timeout: 10_000 }
+  );
+  const formulaire = await s.page.evaluate(() => {
+    const lab = (l) => Boolean(document.querySelector(`[aria-label="${l}"]`));
+    return {
+      nom: lab("Nom du projet"),
+      but: lab("But du projet"),
+      dossier: lab("Choisir un dossier lié"),
+      // Les champs de l'ecran MORT. Ils ne doivent pas revenir sans que ce
+      // vecteur le sache.
+      slug: lab("Slug du projet"),
+      depots: Boolean(document.querySelector('textarea[aria-label="Dépôts liés"]')),
+    };
   });
-  await s.page.fill("input[aria-label='Slug du projet']", SLUG);
-  await s.page.fill("input[aria-label='Nom du projet']", "Mon Projet");
-  // La forme TILDE, celle qu'un humain tape (recette du 22/07).
-  await s.page.fill("textarea[aria-label='Dépôts liés']", REPO_TILDE);
-  await s.page.click("button:has-text('Créer le projet')");
+  check(
+    formulaire.nom && formulaire.but,
+    `P1a: le formulaire reel porte ses deux champs (nom ${formulaire.nom}, but ${formulaire.but})`
+  );
+  check(
+    formulaire.dossier,
+    "P1a: le dossier lie se choisit par une boite NATIVE, pas par une saisie de chemin"
+  );
+  check(
+    !formulaire.slug && !formulaire.depots,
+    `P1a: les champs de l'ecran supprime par 4408b51 ne sont pas revenus ` +
+      `(slug ${formulaire.slug}, depots ${formulaire.depots})`
+  );
 
-  const t0 = Date.now();
-  while (!fs.existsSync(path.join(DIR, "project.json")) && Date.now() - t0 < 15_000) {
-    await s.page.waitForTimeout(200);
-  }
+  // ---------- P1b : le projet est POSE PAR LE MOTEUR, decor assume ----------
+  //
+  // Le reste du vecteur eprouve le TABLEAU DE BORD, pas la creation. Passer
+  // par le verbe evite d'embarquer une session d'agent (quota, duree
+  // indeterminee) dans un vecteur qui annonce zero session SDK. Ce qui est
+  // perdu par rapport a l'ancienne version, dit plutot que taise : la saisie
+  // d'un chemin en forme TILDE et son developpement ne sont plus eprouves,
+  // parce que plus aucun champ de chemin n'existe a l'ecran.
+  //
+  // TOUT LE DECOR EST POSE ICI, EN UNE FOIS, ET CE N'EST PAS UN GOUT DE
+  // RANGEMENT. Le pont de dev est MONO-CLIENT - « le dernier client connecte
+  // recoit tout » (`dev-bridge.mjs`). Chaque appel moteur ouvre donc une
+  // seconde connexion qui PREND LA PLACE de la page : celle-ci cesse de
+  // recevoir les evenements et ne se rafraichit plus. Mesure du 03/08 : en
+  // posant un asset au milieu du parcours, l'attente de son apparition a
+  // l'ecran a expire au bout de 30 s alors que le fichier etait bien sur le
+  // disque - le vecteur accusait l'affichage d'un defaut qu'il venait de
+  // provoquer lui-meme.
+  //
+  // On pose donc tout AVANT, et le rechargement qui suit rend la page derniere
+  // connectee. Les gestes qui restent pilotes a l'ecran (les decisions) le
+  // sont apres, sans aucun appel moteur entre eux.
+  await rpc("project.create", { slug: SLUG, name: "Mon Projet", repos: [REPO] });
+  await rpc("project.asset.attach", {
+    slug: SLUG,
+    source: VIEUX,
+    label: "maquette avant Roster",
+    provenance: "importee",
+  });
+  await rpc("project.asset.attach", { slug: SLUG, source: NATIF, label: "rapport du jour" });
+
   const pj = JSON.parse(fs.readFileSync(path.join(DIR, "project.json"), "utf8"));
-  check(pj.slug === SLUG, "P1: le projet cree a l'ecran EXISTE sur le disque");
+  check(pj.slug === SLUG, "P1b: le projet pose en decor EXISTE sur le disque");
   check(
     Array.isArray(pj.repos) && pj.repos[0] === REPO,
-    `P1: le chemin TILDE saisi est DEVELOPPE et le depot LIE (${pj.repos?.[0]})`
+    `P1b: le depot d'avant Roster est LIE au projet (${pj.repos?.[0]})`
   );
+
+  // On repart de l'accueil : l'intendance est ouverte par-dessus, et le
+  // rechargement est le moyen le plus sur de la refermer sans dependre d'un
+  // libelle de bouton qui bougera lui aussi un jour.
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+  await ongletHaut(s.page, "Projets");
+  await s.page.waitForFunction(
+    () => document.body.innerText.toLowerCase().includes("mon projet"),
+    { timeout: 30_000 }
+  );
+  await s.page.click("[data-surface='projets'] button:has-text('Mon Projet')");
   // Attente TRANSFORMEE en verdict : un timeout doit rougir CE controle,
   // pas crasher le vecteur (remarque de review du 22/07).
   const gitVisible = await s.page
@@ -152,41 +302,54 @@ try {
     .catch(() => false);
   check(
     gitVisible,
-    "P1: l'activite git d'AVANT Roster est lisible au tableau de bord sans autre geste"
+    "P1c: l'activite git d'AVANT Roster est lisible au tableau de bord sans autre geste"
   );
 
-  // ---------- P2 : attacher un asset IMPORTE, et un natif ----------
-  await s.page.fill("input[aria-label=\"Chemin de l'asset\"]", VIEUX);
-  await s.page.fill("input[aria-label=\"Libellé de l'asset\"]", "maquette avant Roster");
-  await s.page.check('input[aria-label="Asset importé d\'avant Berlioz"]');
-  await s.page.click("button:text-is('Attacher')");
-  const t1 = Date.now();
-  while (!lireAssets().some((a) => a.label === "maquette avant Roster") && Date.now() - t1 < 15_000) {
-    await s.page.waitForTimeout(200);
-  }
+  // ---------- P2 : un asset IMPORTE et un natif, et ce que l'ECRAN en fait ----------
+  //
+  // POSES PAR LE MOTEUR, PAS PAR LE FORMULAIRE, et c'est le meme mouvement que
+  // pour la creation. `4408b51` a retire `input[aria-label="Chemin de l'asset"]`
+  // au profit d'un bouton « Choisir un fichier » qui ouvre une boite NATIVE
+  // (`@tauri-apps/plugin-dialog`) ; le bouton « Attacher » reste desactive tant
+  // qu'aucun chemin n'en revient. Un navigateur sans Tauri ne peut donc pas
+  // attacher d'asset, et aucune ruse de selecteur n'y changerait quoi que ce
+  // soit - c'est une capacite absente, pas un libelle deplace.
+  //
+  // CE QUI RESTE MESURE, ET C'EST LE PLUS PRECIEUX : la maniere dont l'ecran
+  // RESTITUE ces assets - le groupement de l'avant-Roster a part, l'etiquette
+  // portee. C'est la que le defaut du 22/07 vivait (un ecrivain sans lecteur),
+  // pas dans le formulaire.
+  //
+  // CE QUI EST PERDU, dit plutot que taise : le trajet formulaire -> disque
+  // n'est plus eprouve par l'ecran. A sec, il l'est par `test-projet.mjs`.
+  //
+  // Les deux assets ont ete poses plus haut, avec le reste du decor - voir la
+  // raison mono-client la-bas. Ici on ne fait plus que LIRE : le disque
+  // d'abord, l'ecran ensuite.
   const importe = lireAssets().find((a) => a.label === "maquette avant Roster");
   check(importe?.provenance === "importee", "P2: l'asset importe porte l'etiquette sur le DISQUE");
   check(importe?.mode === "reference", "P2: fichier d'un depot lie REFERENCE, pas duplique");
-
-  // Attendre que le rafraichissement du digest soit RENDU avant le geste
-  // suivant : pendant la relecture, le tableau de bord se re-rend et un
-  // formulaire rempli trop tot perd sa saisie.
-  await s.page.waitForFunction(
-    () => document.body.innerText.toLowerCase().includes("maquette avant roster"),
-    { timeout: 15_000 }
-  );
-  await s.page.fill("input[aria-label=\"Chemin de l'asset\"]", NATIF);
-  await s.page.fill("input[aria-label=\"Libellé de l'asset\"]", "rapport du jour");
-  await s.page.click("button:text-is('Attacher')");
-  const t2 = Date.now();
-  while (!lireAssets().some((a) => a.label === "rapport du jour") && Date.now() - t2 < 15_000) {
-    await s.page.waitForTimeout(200);
-  }
   const natif = lireAssets().find((a) => a.label === "rapport du jour");
   check(natif && natif.provenance === undefined, "P2: l'asset natif n'a PAS d'etiquette (absent = natif)");
-  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("rapport du jour"), {
-    timeout: 15_000,
-  });
+
+  // CONTROLE D'INSTRUMENT : les deux assets sont bien la avant qu'on juge
+  // l'affichage. Sans lui, « l'ecran groupe l'avant-Roster a part » pourrait
+  // etre vert sur un ecran qui n'affiche rien du tout.
+  check(
+    lireAssets().length === 2,
+    `P2: le decor a bien pose DEUX assets (recu ${lireAssets().length})`
+  );
+  const rendus = await s.page
+    .waitForFunction(
+      () => {
+        const t = document.body.innerText.toLowerCase();
+        return t.includes("maquette avant roster") && t.includes("rapport du jour");
+      },
+      { timeout: 30_000 }
+    )
+    .then(() => true)
+    .catch(() => false);
+  check(rendus, "P2: les deux assets sont RENDUS a l'ecran");
   await settle(s.page, { extraMs: 400 });
   const ecranAssets = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
