@@ -711,6 +711,17 @@ lui présenter comme tel plutôt que comme un retour sur sa décision.
 posée le 02/08 à 22h30. Voir la correction en 4.0 : aucun agent non hébergé ne peut poser
 d'arbitrage, donc le mécanisme n'a aujourd'hui aucun producteur.
 
+**TRANCHÉ PAR MATTEO le 03/08 à 12h50 : la voie 2**, l'enregistrement par agent non hébergé.
+Instruction rendue le 03/08 : `docs/CONCEPTION-preuve-identite-agents-externes.md`, et **elle
+corrige la prémisse de ma propre proposition** - le destinataire suivi ne porte AUCUNE identité
+(`DESTINATAIRES_SUIVIS` est une constante en dur, enregistrée au boot, sans secret ni
+vérification). C'est un précédent de routage, pas d'identité. Le vrai précédent est l'appairage
+mobile : un enregistrement par porteur, le hash seul stocké, une révocation, un second niveau borné.
+
+Recommandation rendue : **dans le workspace**, sur la forme d'`appareils.json` mais dans un fichier
+voisin - l'extériorité ne se justifie que pour ce qui doit fonctionner quand Berlioz est mort, et
+poser un arbitrage n'en fait pas partie.
+
 **Trois voies, et la difficulté n'est pas le transport mais l'IDENTITÉ** :
 
 1. **Un verbe qui pose au nom du POSTE.** Cheap et non usurpable : l'origine est imposée par le
