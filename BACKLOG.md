@@ -33,6 +33,38 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ## 1. EN COURS
 
+> **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
+> ouverte, l'arbre de travail est propre sur `main`. Les deux sessions d'agent ont été arrêtées.
+> État mesuré le 09/08 à 01h20, pas rappelé de mémoire :
+>
+> ```
+> main                  08adf51        arbre de travail propre, 0 PR ouverte
+> production            08adf51        ~/berlioz-production, servie sur 8790/8791/8792
+> badge servi           main · 08adf51
+> sentinelle            active, debout sans interruption depuis le 03/08 12h41 (5 j 12 h)
+> abandon.json          absent - la sentinelle n'a jamais renoncé depuis sa mise en place
+> dernier commit        03/08 14h40 - rien n'a bougé entre le 03/08 et le 09/08
+> ```
+
+**Rien n'est en cours.** Ce qui suit est ce qui reprendra, par ordre de valeur.
+
+**Le chemin critique reste la section 2, la migration.** C'est le seul chantier qui change la nature
+du produit : faire vivre les agents dans Berlioz au lieu de les faire vivre à côté. `2.3` est à 5
+lots sur 6, `2.10` a été tranché par Matteo le 02/08. Tout le reste de la section est ouvert.
+
+**Le chantier 4.0, les arbitrages** - lots 1, 2, 3 et 5 livrés le 02/08, `4.0bis` livré le 03/08.
+**Le lot 4 n'attend pas une décision, il attend de la matière** : le seuil de vieillissement doit se
+fonder sur des délais réels, et **il n'en existe qu'un seul** - 3 min 40,77 s, le 03/08, sur le
+premier arbitrage réel (`043942e1`, posé 11:19:33.197Z, répondu 11:23:13.969Z depuis le téléphone).
+Une seule mesure, prise un jour où Matteo regardait son téléphone : elle ne fonde rien. Des questions
+mises en scène pour alimenter le relevé ne fonderaient rien non plus.
+
+**Le risque résiduel connu, si quelqu'un touche au dépôt pendant la pause** : `6.17`. Trente vecteurs
+font encore `fuser -k 8790/tcp`, qui est le port de la production. C'est le mécanisme exact des
+13 minutes d'écran noir du 03/08.
+
+*État antérieur, conservé :*
+
 **La version servie et la trace du relèvement** - livré le 02/08 au soir. Voir 6.11.
 
 **Le chantier 4.0, les arbitrages** - lots 1, 2, 3 et 5 livrés le 02/08 au soir. **Le lot 4 attend
@@ -449,7 +481,7 @@ l'écart des droits d'un agent est **en sursis, pas acquise**. Un durcissement q
 verrouillait a été préparé le 31/07 puis annulé par Matteo avant d'être posé. Ne pas le
 ressusciter. Voir aussi la section 7.
 
-**3.2 Le tunnel intégré (V2 de l'accès distant)** - OUVERT. Pour le grand public sans compte
+**3.9 Le tunnel intégré (V2 de l'accès distant)** - OUVERT. *(Renuméroté 3.2 -> 3.9 le 09/08 : deux items différents portaient le numéro 3.2, celui-ci et « Berlioz doit être pilotable sans écran ». Un numéro en double rend toute référence ambiguë.)* Pour le grand public sans compte
 tiers : relais maison ou Cloudflare Tunnel en marque blanche. Matteo, 22/07 : garder une trace
 explicite, y revenir une fois la plupart des chantiers finis. Le choix reste ouvert et n'est
 pas bloquant.
@@ -927,8 +959,7 @@ parce qu'un comportement non documenté change sans préavis. Elle établit nota
 a décidé du lot du 31/07 : **le hook `PreToolUse` est appelé en `auto`**, donc le centre
 d'approbation ne dépend pas du mode.
 
-**6.11 LA FENÊTRE DE DÉPLOIEMENT DE L'ARBRE DE TRAVAIL** - **rendue VISIBLE le 02/08, PAS
-FERMÉE**. La sentinelle relance Berlioz depuis l'arbre de travail principal
+**6.11 LA FENÊTRE DE DÉPLOIEMENT DE L'ARBRE DE TRAVAIL** - **FERMÉE le 03/08** par la PR #30 (`eb20a1a`) : la production vit dans un clone dédié `~/berlioz-production`, la sentinelle relève depuis lui, et `verify/fenetre-deploiement.verif.mjs` le prouve avec deux contrôles positifs avant l'assertion centrale. *Historique conservé ci-dessous.* État d'origine : **rendue VISIBLE le 02/08, PAS FERMÉE**. La sentinelle relance Berlioz depuis l'arbre de travail principal
 (`~/.roster-sentinelle/config.json`, `cwd` = `~/projets/berlioz` ; `sentinel.mjs`). Tout état de
 cet arbre part donc en production au relèvement suivant.
 
@@ -1123,6 +1154,27 @@ Dans l'arbre de production, un vecteur lirait donc le harnais de l'**arbre de tr
 dépendance de la production vers ce dont on vient de la séparer. Sans conséquence tant qu'on ne
 lance pas de vecteurs en production, ce qui n'est ni prévu ni empêché. Convention préexistante,
 à traiter en une passe.
+
+**6.20 LE ROUGE `roster-ui` A ÉTÉ RENDU LISIBLE, IL N'A JAMAIS ÉTÉ LU** - OUVERT, mesuré le
+09/08. Le bandeau modèle rend « non mesuré après le tour ». Un ordre du 01/08 demandait de
+journaliser `msg` à l'entrée de `applyMessage` sur `subtype === "init"` pour dire si `model` arrive
+**réellement**, puis soit de suivre où il se perd sur les quatre étages (`state.mjs:136`,
+`state.mjs:166`, l'émission `agent.observed`, `useRoster.ts:256`), soit de retirer l'assertion **en
+écrivant pourquoi**.
+
+**Ce qui a été fait** : la PR #16 (`3165d16`) a retiré le faux vert qui rendait ce rouge
+ININTERPRÉTABLE - l'assertion de conversation se satisfaisait de l'écho de son propre prompt, donc
+elle jurait qu'un tour avait eu lieu quand il n'y en avait pas. Le commentaire de
+`verify/roster-ui.verif.mjs:106` le dit lui-même.
+
+**Ce qui n'a pas été fait** : la mesure. Aucune trace nulle part de la journalisation demandée.
+**On a retiré ce qui empêchait de lire le rouge, on n'a jamais lu le rouge.**
+
+**Pourquoi cet item naît le 09/08 alors que l'ordre date du 01/08** : il ne vivait que dans une note
+d'ordre restée en `dispatched`, au milieu de 24 autres qui, elles, étaient livrées. Un statut faux
+n'a pas seulement fait du bruit, il a **caché le seul vrai** - c'est la forme coûteuse de la dérive
+d'inventaire, pas la forme bruyante. Ne pas le compter comme livré parce que la PR #16 l'a rendu
+lisible.
 
 **6.19 AUCUNE CI DANS CE DÉPÔT** - OUVERT, constaté le 03/08 (`.github/workflows` absent). Rien
 n'exécute les vecteurs à l'ouverture d'une PR : le seul filet est la lecture du diff et
@@ -1391,7 +1443,7 @@ pas une surface qu'aucun vecteur ne charge, **un vecteur qu'aucune suite n'exéc
 fout »). `revoquer()` existe (`pairing.mjs:233`), aucun verbe RPC ne l'expose : on appaire un
 téléphone, on ne le désappaire pas. Conservé ici pour trace, ne pas rouvrir sans fait neuf.
 
-**10bis.7 Aucune intégration continue sur ce dépôt** - OUVERT, non instruit. `gh pr checks`
+**10bis.7 Aucune intégration continue sur ce dépôt** - **DOUBLON de 6.19, fusionné le 09/08.** Se référer à **6.19**, qui porte la mesure du 03/08 et l'ordre de traitement (ne pas brancher de CI avant 6.17, sinon chaque PR tuerait le port 8790 de la production). Énoncé d'origine : OUVERT, non instruit. `gh pr checks`
 répond « no checks reported ». « PR propre » signifie « se fusionne sans conflit », **pas**
 « validée par un système indépendant ». Les seuls verts sont des runs locaux.
 
@@ -1452,8 +1504,7 @@ Donc la question n'est pas « faut-il versionner les captures » - posée large,
 indéfiniment - mais **« faut-il versionner ces 41 fichiers-là »**. C'est un `.gitignore` d'une
 ligne et ça se tranche en une minute.
 
-**10bis.11 Les deux rouges préexistants restants** - OUVERT, diagnostiqués le 01/08, **non
-instruits**. Aucun des deux ne cache un défaut produit, et c'est mesuré, pas supposé - à la
+**10bis.11 Les deux rouges préexistants restants** - **CLOS le 03/08.** `panneau vue mobile` réparé le 02/08 au soir (il embarquait l'heure de la sonde et l'adresse tailnet, deux zones masquées). `projets-ui` réécrit sur l'écran réel par la PR #31 (`5c0dce3`). *Énoncé d'origine conservé.* OUVERT à l'époque, diagnostiqués le 01/08, **non instruits**. Aucun des deux ne cache un défaut produit, et c'est mesuré, pas supposé - à la
 différence du troisième, où la cause connue était fausse (cf section 1).
 
 - `verify/projets-ui.verif.mjs` : attend `input[aria-label='Slug du projet']`, et cet attribut
@@ -1468,7 +1519,7 @@ différence du troisième, où la cause connue était fausse (cf section 1).
 disait plus rien. Mais ils n'étaient **pas de la même nature**, et les traiter d'un bloc aurait
 fait disparaître le seul qui avait raison de rougir.
 
-**10bis.12 L'écran ne dit pas quelle version il sert** - OUVERT, **conception à Jarvis**. Le
+**10bis.12 L'écran ne dit pas quelle version il sert** - **FAIT le 02/08** (PR #22, `0bcefbc`) : le badge `<meta name="berlioz-version">` porte `branche · sha` et la sentinelle trace ce qu'elle a lancé. Vérifié le 09/08 sur la production : `main · 08adf51`. *Énoncé d'origine conservé.* OUVERT à l'époque, **conception à Jarvis**. Le
 mécanisme existe : le serveur mobile injecte déjà dans la coquille au moment de servir (l'origine
 de la sentinelle, par ancrage sur la balise `<title>`). Ce qui manque est de décider **quoi**
 afficher : un SHA est vrai mais illisible, « à jour » est lisible mais faux dès qu'on bascule une
