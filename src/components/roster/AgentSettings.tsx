@@ -29,6 +29,7 @@ import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { DroitsAgent } from "./DroitsAgent";
 import { McpAgent } from "./McpAgent";
+import { ConnecteursAgent } from "./ConnecteursAgent";
 
 // LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
 // modeles proposables vient de la MESURE (models.list, supportedModels du
@@ -275,6 +276,16 @@ export function AgentSettings({
                 deux ne va dans la colonne des preferences. */}
             <div className="mt-2 border-t border-rk-line pt-5">
               <McpAgent agent={agent} />
+            </div>
+
+            {/* ---------- CONNECTEURS claude.ai ----------
+                Voisin des serveurs MCP, et pour la meme famille de raison :
+                ceci decide de ce que l'agent PEUT VOIR, connecteur par
+                connecteur. Un connecteur decoche n'est pas monte pour lui -
+                c'est du moindre privilege, pas une preference, d'ou sa place
+                ici et non dans la colonne de droite. */}
+            <div className="mt-2 border-t border-rk-line pt-5">
+              <ConnecteursAgent agent={agent} />
             </div>
           </div>
 
