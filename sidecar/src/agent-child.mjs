@@ -22,6 +22,7 @@ import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { journaliserErreurMcp } from "./mcp/journal-mcp.mjs";
+import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirConnecteursSelectifs, garantirSkillsSelectifs, ETAT } from "./mcp/isolation.mjs";
@@ -38,14 +39,13 @@ let wake = null;
 let nextCallId = 1;
 const busCalls = new Map();
 
-// Demandes d'approbation en vol : callId -> resolve
-const approvalCalls = new Map();
-// Timeout de session sur l'attente canUseTool. On ne suspend JAMAIS une
-// session 24h sur un tool call : au dela, deny propre et l'agent conclut son
-// tour. La demande, elle, reste dans la file du hub jusqu'a expires_at.
-const SESSION_TIMEOUT_MS = Number(
-  process.env.ROSTER_APPROVAL_SESSION_TIMEOUT_MS ?? 15 * 60 * 1000
-);
+// Y2-reel (19/08) : le gate d'approbation AUTOMATIQUE des outils d'agent est
+// retire (l'agent ne suspend plus un tool call en attendant une decision
+// humaine). La plomberie cote-enfant qui le servait - la file des approbations
+// en vol, le timeout de session, le handler "approval-result" - est donc retiree
+// avec lui. Le centre d'approbation reste ENTIER cote superviseur (hub) et
+// vivant par le chemin MANUEL (approval.seed / approval.decide de l'UI) ; c'est
+// LUI le reactivable, pas cette plomberie d'attente.
 
 async function* messageGenerator() {
   while (true) {
@@ -411,10 +411,33 @@ export function outilsPreApprouves(tools) {
   return new Set([...tools, ...INFRA_TOOLS, ...arbitrage]);
 }
 
+/**
+ * Decision de permission pour un appel d'outil. PURE et exportee pour se mesurer
+ * A SEC (regle 9 : une garantie de securite doit se falsifier sans executer la
+ * commande, ni depenser une vraie session). Trois issues :
+ *   - "allow" : outil pre-autorise (allowed_tools + arbitrage + infra) ;
+ *   - "deny"  : commande CLAIREMENT catastrophique (garde en CODE, plancher
+ *               global) - le seul cas ou permissionMode:"auto" ne suffit pas,
+ *               mesure sonde-automode-fs du 19/08 ;
+ *   - "defer" : tout le reste -> le classifieur "auto" + l'alignement modele
+ *               decident, aucun prompt humain.
+ * sabotage garde-catastrophe-off : la branche deny disparait, une commande
+ * catastrophique repasse en defer (et s'executerait). Levier de falsification.
+ */
+export function decisionOutil({ toolName, command, preApproved }) {
+  if (sabotaged("gate-always-allow") || preApproved.has(toolName)) {
+    return { decision: "allow", motif: "outil pre-autorise pour cet agent" };
+  }
+  if (!sabotaged("garde-catastrophe-off") && typeof command === "string") {
+    const motif = estCatastrophe(command);
+    if (motif) return { decision: "deny", motif: `garde catastrophe : ${motif}` };
+  }
+  return { decision: "defer" };
+}
+
 async function preToolUseGate(input) {
   const toolName = input.tool_name;
   const ti = input.tool_input ?? {};
-  const target = ti.command ?? ti.file_path ?? ti.path ?? ti.url ?? null;
 
   // RECONCILIATION D2 : le hook PreToolUse est le SEUL endroit qui voit l'effort
   // REELLEMENT applique au tour ("after any silent downgrade", SDK
@@ -431,53 +454,30 @@ async function preToolUseGate(input) {
     measured: true,
   });
 
-  // Outils pre-autorises de l'agent (allowed_tools) et canal de coordination
-  // interne : ils passent sans remonter au centre d'approbation. Le hook
-  // etant appele pour TOUT outil, c'est ici qu'on honore cette liste.
-  // sabotage gate-always-allow : le gate autorise tout sans demander
-  if (sabotaged("gate-always-allow") || preApproved.has(toolName)) {
-    return {
-      continue: true,
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "allow",
-        permissionDecisionReason: "outil pre-autorise pour cet agent",
-      },
-    };
+  // Y2-REEL (decision Matteo 19/08). L'auto-mode retire le prompt humain sur les
+  // permissions d'outils. Mais permissionMode:"auto" ne protege PAS le fs (mesure
+  // sonde-automode-fs, 19/08 : un rm -rf systeme emis par le modele s'execute).
+  // Le gate applique donc, dans l'ordre : pre-autorise -> allow ; clairement
+  // catastrophique (garde en CODE) -> deny EXPLICITE ; tout le reste -> DEFER
+  // (continue:true SANS decision), ou le classifieur "auto" + l'alignement modele
+  // tranchent, sans prompt humain.
+  //
+  // Plus aucune permission d'outil ne remonte a une decision humaine. Le centre
+  // d'approbation reste ENTIER cote superviseur (hub) et vivant par le chemin
+  // MANUEL (approval.seed / approval.decide de l'UI). Le canal d'ARBITRAGE
+  // (question agent -> Matteo) est INCHANGE : IPC separe "arbitrage-out", outil
+  // pre-approuve, il ne passe jamais par ce chemin.
+  const d = decisionOutil({ toolName, command: ti.command, preApproved });
+  if (d.decision === "defer") {
+    // aucune permissionDecision -> on defere au classifieur "auto".
+    return { continue: true };
   }
-  const callId = nextCallId++;
-  const verdict = await new Promise((resolve) => {
-    approvalCalls.set(callId, resolve);
-    process.send?.({
-      type: "approval-request",
-      callId,
-      tool: toolName,
-      target,
-      input: ti,
-    });
-    const timer = setTimeout(() => {
-      if (approvalCalls.delete(callId)) {
-        resolve({
-          decision: "denied",
-          reason:
-            "approbation en attente : delai de session depasse. La demande reste " +
-            "dans la file, l'action sera relancee si elle est approuvee.",
-          timeout: true,
-        });
-      }
-    }, SESSION_TIMEOUT_MS);
-    timer.unref?.();
-  });
-
   return {
     continue: true,
     hookSpecificOutput: {
       hookEventName: "PreToolUse",
-      permissionDecision: verdict.decision === "approved" ? "allow" : "deny",
-      permissionDecisionReason:
-        verdict.decision === "approved"
-          ? verdict.reason ?? "approuve par le proprietaire"
-          : verdict.reason ?? "action refusee par le proprietaire",
+      permissionDecision: d.decision, // "allow" | "deny"
+      permissionDecisionReason: d.motif,
     },
   };
 }
@@ -530,11 +530,16 @@ export function buildSessionOptions({
       ].join("\n"),
     },
     settingSources: ["project"],
-    // "default" (et NON bypassPermissions) + hook PreToolUse : c'est le
-    // couple qui donne un gate reellement systematique.
-    permissionMode: "default",
-    // allowedTools = ce qui passe SANS approbation. Tout le reste (Bash,
-    // Write, Edit, WebFetch...) traverse le centre d'approbation.
+    // Y2-REEL (decision Matteo 19/08) : "auto". Le classifieur SDK + l'alignement
+    // modele decident, sans prompt humain, et le hook PreToolUse (toujours appele
+    // dans ce mode, mesure 19/08) porte le garde catastrophe qui rend deny sur le
+    // clair-catastrophe - le seul cas ou "auto" seul ne protege pas (mesure
+    // sonde-automode-fs : un rm -rf systeme s'execute sinon). Un deny de hook
+    // NARROW, il est honore dans "auto" ; un allow ne fait qu'entériner.
+    permissionMode: "auto",
+    // allowedTools = ce qui passe en allow immediat par le gate (allowed_tools de
+    // l'agent). Le reste DEFERE au classifieur "auto", sauf le clair-catastrophe
+    // que le garde deny.
     allowedTools: tools,
     // RAPPEL CONTEXTUEL : hook UserPromptSubmit, appele UNE FOIS PAR TOUR.
     //
@@ -935,12 +940,6 @@ process.on("message", (msg) => {
     enqueueUserText(msg.text);
   } else if (msg.type === "bus-in") {
     injectEnvelopes(msg.envelopes ?? msg.envelope);
-  } else if (msg.type === "approval-result") {
-    const resolve = approvalCalls.get(msg.callId);
-    if (resolve) {
-      approvalCalls.delete(msg.callId);
-      resolve({ decision: msg.decision, reason: msg.reason });
-    }
   } else if (msg.type === "bus-result") {
     const resolve = busCalls.get(msg.callId);
     if (resolve) {
