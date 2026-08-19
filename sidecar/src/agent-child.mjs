@@ -21,6 +21,7 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
+import { journaliserErreurMcp } from "./mcp/journal-mcp.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirConnecteursSelectifs, garantirSkillsSelectifs, ETAT } from "./mcp/isolation.mjs";
@@ -550,6 +551,25 @@ export function buildSessionOptions({
     // rendre.
     hooks: {
       PreToolUse: [{ hooks: [preToolUseGate] }],
+      // RITUEL 2.6 : la mort d'un MCP en session est journalisee (log central du
+      // workspace, slug en attribution) pour qu'un connecteur mort soit
+      // decouvrable sans tomber dessus. N'influe JAMAIS sur le tour (rend
+      // toujours {continue:true}) : c'est une observation, pas un gate. Le slug
+      // est celui du montage, capture par fermeture.
+      PostToolUse: [
+        {
+          hooks: [
+            async (input) => {
+              try {
+                journaliserErreurMcp(input, { slug: mySlug });
+              } catch {
+                // journaliser ne doit jamais faire echouer un tour.
+              }
+              return { continue: true };
+            },
+          ],
+        },
+      ],
       ...(rappelHook ? { UserPromptSubmit: [{ hooks: [rappelHook] }] } : {}),
     },
     // LES MCP DE L'AGENT MONTENT PAR LA MEME PORTE QUE LE BUS.
