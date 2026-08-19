@@ -327,6 +327,8 @@ export const SABOTAGES = {
     "le montage selectif (2.12) ne filtre plus les connecteurs par agent : un agent verrait les connecteurs des autres, la confidentialite tombe sans que rien ne rougisse.",
   "skills-selectifs-absents":
     "le montage selectif des skills (2.7) ne pose plus les reglages : le filtrage fin des skills par agent ne s'applique pas.",
+  "mcp-log-inerte":
+    "le rituel PostToolUse (2.6) ne journalise plus la mort d'un MCP : une vraie erreur de connecteur passe sans laisser de trace, elle ne se decouvre qu'en tombant dessus.",
   // ---- Lot instrument du pont, dimension MCP (24/07). Trois facons de mentir
   // sur l'etat reel des MCP, une par levier. Les trois produisent un mensonge
   // RASSURANT, ce qui est le sens dangereux : un faux rouge se relit, un faux
