@@ -85,6 +85,8 @@ import { reconcilier } from "./reconciliation.mjs";
 import { capturerBaselineTolerant } from "./baseline.mjs";
 import { garantirIsolationMcp } from "./mcp/isolation.mjs";
 import { lire as lireMcp, valider as validerMcp, empreinte as empreinteMcp, nomsAMonter, serveursAMonter } from "./mcp/declares.mjs";
+import { CATALOGUE as CATALOGUE_CONNECTEURS, connecteursDe, ecrireAttribution } from "./mcp/connecteurs-par-agent.mjs";
+import { statutConnecteurs } from "./mcp/statut-connecteurs.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -2803,6 +2805,37 @@ const METHODS = {
       monte: Object.keys(montage.serveurs),
     };
   },
+
+  // ---------- CONNECTEURS claude.ai PAR AGENT (2.12 UI) ----------
+  // Le catalogue (defs) + le statut GLOBAL (une sonde, pas une session par
+  // agent) + les attributions par agent (donnee editable). L'UI joint les trois.
+  "connecteurs.catalogue": () => ({ catalogue: CATALOGUE_CONNECTEURS }),
+
+  "connecteurs.statut": async ({ force, attendre } = {}) =>
+    statutConnecteurs({ force: !!force, attendre: !!attendre }),
+
+  // Les connecteurs d'UN agent : ses attributions + le catalogue + le statut
+  // global joint. `chargement:true` tant que la 1re sonde chauffe (cold-start
+  // >30s) - l'UI affiche CHARGEMENT, jamais "aucun".
+  "agent.connecteurs": async ({ slug, attendre } = {}) => {
+    const attribues = connecteursDe(slug) ?? [];
+    const statut = await statutConnecteurs({ attendre: !!attendre });
+    return { slug, attribues, catalogue: CATALOGUE_CONNECTEURS, statut };
+  },
+
+  // Ajout/retrait : ecrit la donnee editable. L'effet est au PROCHAIN montage
+  // de l'agent (le settings.json est ecrit au demarrage), comme claude_md.write.
+  "agent.connecteurs.ajouter": ({ slug, connecteur }) => {
+    const attribues = ecrireAttribution(slug, connecteur, true);
+    write({ event: "connecteurs.change", params: { slug } });
+    return { slug, attribues, redemarrage_requis: true };
+  },
+  "agent.connecteurs.retirer": ({ slug, connecteur }) => {
+    const attribues = ecrireAttribution(slug, connecteur, false);
+    write({ event: "connecteurs.change", params: { slug } });
+    return { slug, attribues, redemarrage_requis: true };
+  },
+
   "agent.mcp.valider": ({ slug, empreinte }) => {
     const dir = path.join(WORKSPACE, "agents", slug);
     const r = validerMcp(dir, { empreinte_vue: empreinte ?? null });

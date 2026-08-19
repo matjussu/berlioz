@@ -400,6 +400,28 @@ privilège) plutôt que denylist.
   l'agent (fait, via serveursAMonter). Un serveur externe légitime non déclaré/validé serait coupé -
   ok tant que les MCP d'un agent Berlioz passent tous par declare/valider (hypothèse du design).
 
+**FACE UI le 19/08** (ordre `2026-08-19-1110`, branche `fix/2-12-ui-connecteurs`). Dans les réglages
+de chaque agent, une section "Connecteurs claude.ai" : la liste de SES connecteurs (registre) avec
+leur statut réel, et l'ajout/retrait par toggle.
+- **Data-vs-code TRANCHÉ (Matteo)** : catalogue = code (`connecteurs-par-agent.mjs`), attributions =
+  DONNÉE JSON éditable à chaud dans le WORKSPACE (`ROSTER_WORKSPACE/connecteurs-attributions.json`),
+  lue par le registre, code en fallback. L'UI écrit la donnée sans toucher au code. Isolé dans
+  `cheminAttributions()` (un point).
+- **Témoin du statut CORRIGÉ** : pour les connecteurs, `mcpServerStatus` EST juste (serveurs externes
+  claudeai-proxy, visibles) ; son aveuglement ne vaut que pour le bus sdk in-process. Le statut est
+  GLOBAL à l'abonnement (une sonde `statut-connecteurs.mjs`, cachée TTL, pas une session par agent) ;
+  l'allowlist filtre QUI voit, pas le statut.
+- **Chargement != absence** : au 1er rendu (cold-start >30s), l'écran affiche "statut en cours...",
+  JAMAIS "aucun"/"non connecté" (leçon lisibilité). Mesuré à l'écran (capture chargement).
+- **RPCs** : `connecteurs.catalogue`, `connecteurs.statut`, `agent.connecteurs`,
+  `agent.connecteurs.ajouter/retirer`. Composant `ConnecteursAgent.tsx` dans `AgentSettings`.
+- **Recette** : backend `test-connecteurs-ui-backend.mjs` 7/7 (donnée éditable, hors-liste absent,
+  statut=mesure-pas-constante, chargement!=absence) + vecteur UI `connecteurs-agent-ui.verif.mjs` 10/10
+  (verify-web : gate statique tsc+build, harness sur port isolé, captures `verify/captures/
+  connecteurs-{chargement,charge,apres-ajout}.png`, oracle vision pass 0.97, 0 erreur console).
+- **Effet différé** : ajout/retrait prend effet au prochain démarrage de l'agent (settings.json écrit
+  au montage), annoncé à l'écran comme `claude_md.write`.
+
 **2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
 Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
 

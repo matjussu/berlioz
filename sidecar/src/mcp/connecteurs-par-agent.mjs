@@ -21,6 +21,10 @@
 // nouveau et inconnu ne fuit pas (c'est pour ça qu'on a choisi l'allowlist plutôt
 // que la denylist).
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 /**
  * CATALOGUE des connecteurs claude.ai connus : id interne -> { nom, url }.
  * `nom` = le nom d'affichage rendu par mcpServerStatus. `url` = ce que
@@ -36,19 +40,70 @@ export const CATALOGUE = Object.freeze({
 });
 
 /**
- * ATTRIBUTIONS : agent (slug) -> connecteurs qu'il a le droit de voir.
- * Découpage validé par Matteo le 19/08. Un agent ABSENT de cette table ne voit
- * AUCUN connecteur claude.ai (défaut-deny le plus strict).
+ * ATTRIBUTIONS PAR DÉFAUT (code) : le fallback quand aucune donnée éditable
+ * n'existe. Découpage validé par Matteo le 19/08. La SOURCE DE VÉRITÉ à
+ * l'exécution est le JSON éditable (cheminAttributions), lu par lireAttributions ;
+ * c'est ce que l'UI écrit, sans toucher au code.
  */
-export const ATTRIBUTIONS = Object.freeze({
+export const ATTRIBUTIONS_DEFAUT = Object.freeze({
   jarvis: ["google-drive", "google-agenda", "gmail", "notion"],
   claudette: ["vercel"],
   vera: [], // ses accès propres, pas de connecteurs claude.ai a priori
 });
 
-/** Les connecteurs autorisés pour un agent (ids), ou [] si inconnu/aucun. */
+/**
+ * OÙ VIT LA DONNÉE ÉDITABLE. HYPOTHÈSE workspace (à confirmer par Matteo, même
+ * famille d'arbitrage que 2.10) : c'est de la config d'EXÉCUTION que l'UI écrit,
+ * pas du code. Isolé ici pour qu'un changement d'emplacement soit d'UNE ligne.
+ */
+export function cheminAttributions() {
+  const base = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+  return path.join(base, "connecteurs-attributions.json");
+}
+
+/**
+ * Attributions EFFECTIVES : le JSON éditable s'il existe et est lisible, sinon
+ * les défauts code. Le JSON, une fois présent, fait autorité (l'UI le gère).
+ * Un JSON illisible NE retombe PAS en silence sur les défauts en écrivant : on
+ * rend les défauts pour ne rien ouvrir par accident, l'appelant peut tracer.
+ */
+export function lireAttributions() {
+  let brut;
+  try {
+    brut = fs.readFileSync(cheminAttributions(), "utf8");
+  } catch {
+    return { ...ATTRIBUTIONS_DEFAUT };
+  }
+  try {
+    const j = JSON.parse(brut);
+    if (j && typeof j === "object" && !Array.isArray(j)) return j;
+  } catch {
+    /* illisible : on rend les defauts, on n'ouvre rien */
+  }
+  return { ...ATTRIBUTIONS_DEFAUT };
+}
+
+/**
+ * Écrit l'ajout (present=true) ou le retrait (false) d'un connecteur pour un
+ * agent, dans la donnée éditable. Rend la nouvelle liste de l'agent.
+ */
+export function ecrireAttribution(slug, connecteurId, present) {
+  if (!CATALOGUE[connecteurId]) throw new Error(`connecteur inconnu: ${connecteurId}`);
+  const attr = lireAttributions();
+  const actuel = new Set(attr[slug] ?? []);
+  if (present) actuel.add(connecteurId);
+  else actuel.delete(connecteurId);
+  attr[slug] = [...actuel];
+  const chemin = cheminAttributions();
+  fs.mkdirSync(path.dirname(chemin), { recursive: true });
+  fs.writeFileSync(chemin, JSON.stringify(attr, null, 2) + "\n");
+  return attr[slug];
+}
+
+/** Les connecteurs autorisés pour un agent (ids), ou null si inconnu, [] si connu-sans. */
 export function connecteursDe(slug) {
-  const ids = ATTRIBUTIONS[slug];
+  const attr = lireAttributions();
+  const ids = attr[slug];
   if (!ids) return null; // agent inconnu : distinct de "connu mais aucun"
   return ids.filter((id) => {
     if (CATALOGUE[id]) return true;
