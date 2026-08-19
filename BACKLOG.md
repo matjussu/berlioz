@@ -223,9 +223,50 @@ MCP par agent mergé le 24).
 Source de l'ensemble : `Roster-Migration-Setup-2026-07-23`, `Roster-Plan-Priorise-2026-07-24`
 axe 1.
 
-**2.1 Reprendre la mémoire procédurale à l'import** - OUVERT. Aujourd'hui l'import crée un
-dossier mémoire vide : un Jarvis importé repart sans `MEMORY.md`, sans `feedback_*`, sans
-journal. C'est le premier vrai bloqueur.
+**2.1 Reprendre la mémoire procédurale à l'import** - **VÉRIFIÉ E2E le 19/08** (phase 1 de la
+migration, ordre `2026-08-19-0805`, branche `fix/phase1-import-memoire-reel`).
+
+La formulation d'origine - « l'import crée un dossier mémoire vide » - était **périmée** : elle
+datait d'avant le 23-24/07. Le code reconstruit la mémoire depuis les commits `f9261e5` (« un agent
+importé démarre avec sa mémoire ACTIVE ») et `d1af743`. La phase 1 ne construit donc pas, elle
+**vérifie de bout en bout sur un setup réel** et ferme 3 bords.
+
+**Recette (rejeu, pas lecture)** : `sidecar/test-import-memoire-reel.mjs`, 9/9. Import COPY de mon
+setup réel (`~/projets`) vers un agent JETABLE, puis `buildSessionOptions` sur l'agent importé.
+Mesuré : les deux magasins sont repris (harnais 87 notes, projet 23 notes, index des deux), l'index
+de MA mémoire atteint réellement l'append de session (première entrée + notes `feedback_`), le
+sous-magasin `projet` est injecté et NOMMÉ (pas fondu), `agent_journal.md` et 72 notes `feedback_`
+sont importés comme fichiers ouvrables, et mon `CLAUDE.md` est copié.
+
+**Zéro mutation** (contrainte 6.22) : import en mode COPY, source lue en lecture seule ; prouvé par
+DEUX empreintes indépendantes (la mienne avant/après + `source_untouched`/`fingerprint` que l'import
+produit lui-même, I3).
+
+**Falsification (règle 9)** : la recette ROUGIT quand on casse la reprise - `MEMORY.md` vidé
+(l'index disparaît de l'append, avec témoin avant/après), dossier mémoire absent (aucun bloc), et le
+levier explicite `ROSTER_SABOTAGE=memoire-non-injectee` (en sous-process, car `sabotage.mjs:14` lit
+l'env au chargement du module - un toggle runtime ne déclencherait rien).
+
+**Les 3 bords** :
+- **Bord 1, DETTE DIFFÉRÉE (Matteo, ne pas oublier)** : les magasins harnais des SOUS-PROJETS ne sont
+  PAS transportés. L'import ne reprend que le magasin du dossier source lui-même ; les sous-projets
+  sont DÉCLARÉS non repris dans le rapport, pas copiés. Mesure du 24/07 : le setup réel a **9
+  magasins / 62 notes**. Arbitrage assumé (mémoire principale seulement). Voir **2.11**.
+- **Bord 2, mode reference** : ne copie AUCUNE mémoire (l'agent pointe la source, amnésique par
+  partage). `copy` reste le défaut ; `reference` porte déjà un AVERTISSEMENT explicite dans
+  `importer.mjs` (« Mémoire NON copiée (mode reference) ... la mémoire de l'agent source, qui n'est
+  pas la sienne »). Documenté, rien à changer.
+- **Bord 3, journaux** : le journal du VAULT (`05-Journal`) vient par le connecteur `obsidian-vault`
+  (phase 2, 2.2), **PAS** par l'import. Le journal narratif `agent_journal.md` (dans la mémoire), lui,
+  EST importé (prouvé R5). Distinction à ne pas confondre.
+
+**2.11 TRANSPORTER LES MAGASINS DE SOUS-PROJETS À L'IMPORT** - OUVERT, ouvert le 19/08 (bord 1 de
+2.1). Aujourd'hui l'import ne reprend que le magasin du dossier source ; les magasins harnais des
+sous-projets (`~/.claude/projects/-home-matteo-linux-projets-OrientIA/memory` et voisins) sont
+énumérés « non repris » mais pas copiés. Mesure du 24/07 : 9 magasins / 62 notes sur le setup réel.
+Dette assumée par l'arbitrage « mémoire principale seulement » ; à traiter quand un agent importé
+aura besoin de la mémoire d'un sous-projet. Non implémenté dans le lot phase 1 (décision Matteo :
+inscrire, pas implémenter).
 
 **2.2 Relier le vault par le connecteur `obsidian-vault`** - OUVERT. Option (b) tranchée le
 23/07 : le vault reste séparé, Berlioz s'y relie. C'est un serveur local, l'isolation ne le
