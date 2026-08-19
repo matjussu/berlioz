@@ -268,10 +268,24 @@ Dette assumée par l'arbitrage « mémoire principale seulement » ; à traiter 
 aura besoin de la mémoire d'un sous-projet. Non implémenté dans le lot phase 1 (décision Matteo :
 inscrire, pas implémenter).
 
-**2.2 Relier le vault par le connecteur `obsidian-vault`** - OUVERT. Option (b) tranchée le
-23/07 : le vault reste séparé, Berlioz s'y relie. C'est un serveur local, l'isolation ne le
-coupe pas, il suffit de l'injecter comme `roster-bus`. Injecter aussi `qmd` pour Jarvis,
-`context7` pour Claudette. À ce point, un Jarvis-dans-Berlioz lit son vault.
+**2.2 Relier le vault par le connecteur `obsidian-vault`** - **MÉCANISME VÉRIFIÉ le 19/08** (phase 2,
+ordre `2026-08-19-0820`, branche `fix/phase2-connecteurs-reel`). Option (b) tranchée le 23/07 : le
+vault reste séparé, Berlioz s'y relie ; ce sont des serveurs stdio locaux, l'isolation claude.ai ne
+les coupe pas.
+
+Recette `sidecar/test-connecteurs-reel.mjs`, 10/10, même barre que la mémoire (DÉCLARÉ != MONTÉ) :
+prouvé par rejeu que `qmd` (config réelle) + `obsidian-vault` (profil Jarvis) et `context7` (profil
+Claudette), une fois **déclarés PUIS validés**, atteignent réellement `mcpServers` dans
+`buildSessionOptions` - et que **déclaré sans validation N'ATTEINT PAS** les options
+(`serveursAMonter` est la porte). `claude-peers` réellement déclaré par l'import de mon setup atteint
+aussi les options après validation. Le `roster-bus` n'est pas usurpable (un serveur nommé
+`roster-bus` est refusé). Falsification (règle 9) : re-déclarer démonte tout (retour en attente),
+empreinte périmée par édition directe = rien ne monte, et les leviers `mcp-agent-monte-sans-validation`
+/ `mcp-agent-non-monte` rougissent (en sous-process, l'env est lu au chargement du module).
+
+**Ce qui reste (pas un blocage du mécanisme)** : le câblage « quel serveur pour quel profil » est une
+décision de configuration (déclarer les bons serveurs à l'import de chaque profil), pas un manque de
+mécanisme. Le mécanisme, lui, est prouvé.
 
 **2.3 Brancher le planning sur les vrais ordres** - **EN COURS, 5 lots sur 6 livrés.**
 Spec : `Berlioz-Spec-2.3-Planning-Ordres-Reels-2026-08-01` (vault), relue par Claudette.
@@ -320,8 +334,24 @@ permettaient tous les deux. Ce n'était pas un émetteur qui manquait, c'était 
 **2.4 Recréer les permissions en règles d'approbation** - OUVERT. L'import ne reprend pas les
 permissions, refus de sécurité assumé.
 
-**2.5 Réintroduire les connecteurs claude.ai par agent** - OUVERT. Google, Gmail, Agenda,
-Notion, Vercel sont coupés par l'isolation, à rebrancher explicitement là où c'est nécessaire.
+**2.5 Réintroduire les connecteurs claude.ai par agent** - MÉCANISME ÉTABLI le 19/08, **AUTH HEADLESS
+À ARBITRER PAR MATTEO** (phase 2). Google, Gmail, Agenda, Notion (profil Jarvis), Vercel (profil
+Claudette) sont coupés par l'isolation `disableClaudeAiConnectors:true`.
+
+**Mesure, pas supposition** (`isolation.mjs`, citant la doc SDK `sdk.d.ts:5042`) : ce réglage ne coupe
+QUE les connecteurs claude.ai **ambiants auto-récupérés** (~14 : Notion, Figma, Gmail, Drive...). Un
+serveur `claudeai-proxy` passé **EXPLICITEMENT** via `mcpServers` « suit le flux de confiance MCP
+normal » et charge malgré l'isolation (« any-source-true » ne gate que l'auto-fetch). Le chemin par
+agent existe donc : déclarer le connecteur voulu comme serveur explicite, par le MÊME mécanisme que
+2.2. TRANSPORT prouvé (recette C6 : un `claudeai-proxy` déclaré+validé atteint les options).
+
+**Ce qui reste OUVERT et remonte à Matteo** : le TRANSPORT n'est pas l'AUTH. Savoir si un
+`claudeai-proxy` explicite s'authentifie EN HEADLESS via l'abonnement présent (`oauthAccount` dans
+`~/.claude.json`), ou s'il exige une re-auth interactive, ne se mesure PAS à sec - il faut une vraie
+session SDK (coût quota + risque de prompt interactif qui bloque en headless). Conformément à l'ordre
+0820, je n'ai pas bricolé : mesure faite, question posée. **Candidat vraie question à Matteo** : mode
+d'auth des connecteurs claude.ai pour un agent Berlioz headless (re-auth ? token d'abonnement
+partagé ?).
 
 **2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
 Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
