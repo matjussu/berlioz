@@ -23,7 +23,8 @@ import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
-import { garantirConnecteursSelectifs, ETAT } from "./mcp/isolation.mjs";
+import { garantirConnecteursSelectifs, garantirSkillsSelectifs, ETAT } from "./mcp/isolation.mjs";
+import { optionsPluginsDe } from "./mcp/skills-plugins-par-agent.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
@@ -603,6 +604,12 @@ export function buildSessionOptions({
     // le niveau REELLEMENT actif (`effort.level`, "after any silent downgrade").
     // Sans cette mesure, l'ecran afficherait un curseur inerte sans le savoir.
     ...(effort ? { effort } : {}),
+    // PLUGINS PAR AGENT (2.7). Défaut = AUCUN (settingSources:["project"] ne
+    // charge déjà pas les plugins ambiants) ; on OPT-IN uniquement les plugins
+    // de l'agent (registre), résolus à leur version active. C'est la vraie
+    // séparation de contexte : un agent ne charge que le contexte de SES
+    // plugins. Le path DOIT être versionné (cf skills-plugins-par-agent).
+    plugins: optionsPluginsDe(mySlug).plugins,
   };
 }
 
@@ -755,6 +762,19 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
         `CONNECTEURS NON GARANTIS : ${iso.chemin} est illisible (JSON invalide). ` +
         `Le fichier n'a PAS ete touche ; le filtrage selectif des connecteurs ` +
         `claude.ai n'est pas garanti pour cet agent.\n`,
+    });
+  }
+
+  // REGLAGES SKILLS SELECTIFS (2.7) : disableBundledSkills + skillOverrides du
+  // registre, ecrits au settings.json AVANT query(). Les PLUGINS de l'agent, eux,
+  // passent par options.plugins de buildSessionOptions (pas le settings.json).
+  const isoSkills = garantirSkillsSelectifs(agentDir, mySlug);
+  if (isoSkills.etat === ETAT.ILLISIBLE) {
+    process.send?.({
+      type: "stderr",
+      data:
+        `SKILLS NON GARANTIS : ${isoSkills.chemin} est illisible (JSON invalide). ` +
+        `Le reglage fin des skills n'est pas garanti pour cet agent.\n`,
     });
   }
 
