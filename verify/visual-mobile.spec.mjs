@@ -19,8 +19,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect } from "/home/matteo_linux/projets/.claude/verify-kit/test.mjs";
-import { settle, freePort } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { test, expect } from "../../.claude/verify-kit/test.mjs";
+import { settle, freePort } from "../../.claude/verify-kit/harness.mjs";
 import { garnir } from "./decor-tableau-bord.mjs";
 import { repondreArbitrage } from "../sidecar/src/decisions/repondre.mjs";
 

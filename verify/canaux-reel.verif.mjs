@@ -18,7 +18,6 @@
 // il ne simule rien.
 //
 // Usage : node verify/canaux-reel.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,7 +27,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -72,31 +72,14 @@ async function attendreDisque(pred, ms, page) {
   return pred();
 }
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
-});
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({ workspace: WS });
 
 let srv = null;
 let s = null;
 try {
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    bridge.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-
   srv = await startPreview({
-    command: "./node_modules/.bin/vite --port {port} --strictPort",
+    command: pont.viteCommand(),
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -250,7 +233,7 @@ try {
 } finally {
   if (s) await s.close();
   if (srv) srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

@@ -41,7 +41,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { launchPage, makeCheck, freePort } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { launchPage, makeCheck, freePort } from "../../.claude/verify-kit/harness.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const ICI = path.dirname(__filename);

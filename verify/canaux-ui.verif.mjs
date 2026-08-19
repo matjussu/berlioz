@@ -18,7 +18,6 @@
 // restent en attente de recette avec un bot reel.
 //
 // Usage : node verify/canaux-ui.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -28,7 +27,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage, ongletHaut } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -47,35 +47,11 @@ fs.writeFileSync(
 fs.writeFileSync(path.join(WS, "agents", SLUG_AGENT, "CLAUDE.md"), "# agent de test\n");
 fs.mkdirSync("verify/captures", { recursive: true });
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-function spawnBridge() {
-  return spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: WS },
-  });
-}
-
-function attendreDemarrage(b) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    b.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-}
-
-let bridge = spawnBridge();
-await attendreDemarrage(bridge);
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({ workspace: WS });
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop" });
 
@@ -200,10 +176,7 @@ try {
   // disque. On redemarre le MOTEUR pour de vrai, on recharge la page, et on
   // exige que l'ecran remontre le canal - avec son etat redevenu honnete
   // (le demarrage de C5 est mort avec l'ancien superviseur).
-  bridge.kill();
-  await new Promise((r) => bridge.on("exit", r));
-  bridge = spawnBridge();
-  await attendreDemarrage(bridge);
+  await pont.redemarrer();
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   // Meme correction qu'en C0 : le mot "canaux" n'est plus visible avant
   // d'avoir ouvert l'onglet Reglages. `ouvrirReglage` porte l'attente.
@@ -230,7 +203,7 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

@@ -38,7 +38,8 @@ import {
   makeCheck,
   settle,
   freePort,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { announceSabotage } from "../sidecar/src/sabotage.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -281,38 +282,20 @@ await new Promise((r) => srv.close(r));
 // ---------------------------------------------------------------------------
 console.log("\n--- C. le bureau ---");
 
-const { spawn, execSync } = await import("node:child_process");
 const { startPreview, gotoWithRetry } = await import(
-  "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs"
+  "../../.claude/verify-kit/harness.mjs"
 );
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  cwd: RACINE,
-  stdio: ["ignore", "pipe", "inherit"],
-  env: {
-    ...process.env,
-    ROSTER_WORKSPACE: WS,
-    ROSTER_CHILD_PATH: path.join(RACINE, "sidecar/test/berlioz-child.mjs"),
-  },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-  pont.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  cwd: RACINE, // lancable depuis n'importe quel dossier, comme le spawn d'origine
+  env: { ROSTER_CHILD_PATH: path.join(RACINE, "sidecar/test/berlioz-child.mjs") },
 });
 
 /** Appel du moteur par le pont. */
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -350,7 +333,7 @@ await rpc("agent.create", { slug: "avec-ordre", name: "Avec ordre" });
 await rpc("agent.create", { slug: "sans-ordre", name: "Sans ordre" });
 
 const vite = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 
 /** Ouvre le planning du bureau, rend les lignes d'agent et le texte. */
@@ -404,7 +387,7 @@ try {
   await c2.s.close();
 } finally {
   vite.stop();
-  pont.kill("SIGTERM");
+  pont.arreter();
 }
 
 fs.rmSync(WS, { recursive: true, force: true });

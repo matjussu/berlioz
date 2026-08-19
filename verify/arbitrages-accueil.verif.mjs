@@ -30,9 +30,9 @@
 // ZERO QUOTA : aucune session SDK. Le decor ecrit par le magasin du produit.
 //
 // Usage : node verify/arbitrages-accueil.verif.mjs
-//   (le bureau tue le pont 8790 : relever Berlioz ensuite, cf berlioz-debout)
+//   (pont de test isole sur un port libre, jamais 8790 : la prod n'est plus
+//    touchee, cf verify/pont-de-test.mjs, BACKLOG 6.17)
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -44,7 +44,8 @@ import {
   gotoWithRetry,
   settle,
   freePort,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { garnir, ATTENDU } from "./decor-arbitrages.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -213,36 +214,15 @@ try {
 // ===========================================================================
 console.log("\n--- 2. le bureau ---");
 
-const tuerPont = () => {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-};
-
-tuerPont();
-const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  cwd: RACINE,
-  stdio: ["ignore", "pipe", "inherit"],
-  env: {
-    ...process.env,
-    ROSTER_WORKSPACE: WS,
-    ROSTER_CHILD_PATH: path.join(RACINE, "sidecar/test/berlioz-child.mjs"),
-  },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-  pont.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  cwd: RACINE, // lancable depuis n'importe quel dossier, comme le spawn d'origine
+  env: { ROSTER_CHILD_PATH: path.join(RACINE, "sidecar/test/berlioz-child.mjs") },
 });
 
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -286,7 +266,7 @@ check(
 );
 
 const srvVite = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 let sb = null;
 try {
@@ -378,7 +358,7 @@ try {
 } finally {
   if (sb) await sb.close().catch(() => {});
   srvVite.stop();
-  pont.kill("SIGTERM");
+  pont.arreter();
 }
 
 // ===========================================================================

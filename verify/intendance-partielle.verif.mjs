@@ -24,7 +24,6 @@
 // pas, et c'est le MOTEUR qui refuse en essayant de le lire. Un echec annonce
 // par la doublure n'aurait prouve que la doublure.
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,7 +33,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/intendance-child.mjs");
@@ -54,31 +54,14 @@ fs.mkdirSync(SOURCE, { recursive: true });
 fs.writeFileSync(path.join(SOURCE, "CLAUDE.md"), "# Atelier\n");
 fs.writeFileSync(path.join(SOURCE, "BACKLOG.md"), "- Reprendre la migration des vues\n");
 
-const tuerPont = () => {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-};
-
-tuerPont();
-const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_CHILD_PATH: ENFANT },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-  pont.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_CHILD_PATH: ENFANT },
 });
 
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -108,7 +91,7 @@ async function rpc(method, params) {
 }
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop", reducedMotion: "reduce" });
 const erreursConsole = [];
@@ -333,8 +316,7 @@ try {
 } finally {
   await s.close();
   await srv.stop?.();
-  pont.kill();
-  tuerPont();
+  pont.arreter();
 }
 
 done();

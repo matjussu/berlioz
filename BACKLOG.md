@@ -1127,33 +1127,52 @@ la commande, **et avec ce qu'elle coupe** : Berlioz est enfant de la sentinelle 
 cgroup (`KillMode=control-group`), donc redémarrer la sentinelle éteint le téléphone. Il ne le
 fait pas tout seul.
 
-**6.17 TRENTE VECTEURS TUENT ENCORE LE PORT DE LA PRODUCTION** - OUVERT, mesuré le 03/08.
+**6.17 LES VECTEURS TUAIENT LE PORT DE LA PRODUCTION** - **FERMÉ le 19/08** (phase 0 de la
+migration, ordre `2026-08-19-0615`, branche `fix/phase0-6-17-6-18-ports-prod`). Mesuré ouvert le
+03/08.
 
-Le front portait `ws://localhost:8790` en dur (`src/lib/agentHost.ts`). Un vecteur qui lance son
-propre pont n'avait donc pas le choix : **31 vecteurs faisaient `fuser -k 8790/tcp`**, c'est-à-dire
+Le front portait `ws://localhost:8790` en dur (`src/lib/agentHost.ts:605`). Un vecteur qui lance son
+propre pont n'avait donc pas le choix : **30 vecteurs faisaient `fuser -k 8790/tcp`**, c'est-à-dire
 tuaient le Berlioz servi au téléphone. C'est le mécanisme exact de l'incident du matin : trois
 coupures à 11:36:15, 11:36:20 et 11:36:25 UTC, abandon de la sentinelle, **13 minutes d'écran
 noir**.
 
-**Séparer l'arbre de production n'a PAS fermé cette fenêtre-là**, et il faut le lire ainsi : le
-port ne dépend pas de l'arbre. La séparation empêche de *déployer* du code non voulu ; elle
-n'empêche pas de *couper* la production.
+**Le défaut avait DEUX facettes, pas une** (trouvé en fermant, 19/08) : le `fuser -k 8790` (le kill)
+ET le `ws://localhost:8790` en dur dans le rpc de chaque vecteur (le branchement). Fermer la
+première sans la seconde aurait laissé les vecteurs pointer la prod. Les deux sont couvertes.
 
-**Ce qui est fait** : le port est surchargeable (`VITE_BRIDGE_PORT`, défaut inchangé à `8790`), et
-`projets-ui.verif.mjs` prend un port libre. Vérifié le 03/08 : le PID de Berlioz est identique
-avant et après trois exécutions du vecteur (385348).
+**Séparer l'arbre de production n'avait PAS fermé cette fenêtre-là** : le port ne dépend pas de
+l'arbre. La séparation empêche de *déployer* du code non voulu ; elle n'empêche pas de *couper* la
+production.
 
-**Ce qui reste** : les 30 autres. Conversion mécanique - `freePort`, `ROSTER_BRIDGE_PORT` au spawn,
-`VITE_BRIDGE_PORT` sur la commande de preview.
+**Ce qui a été fait (19/08)** :
+- Helper unique `verify/pont-de-test.mjs` : `demarrerPontDeTest()` alloue un port LIBRE (`freePort`),
+  spawn le pont avec `ROSTER_BRIDGE_PORT`, sert `pont.viteCommand()` avec `VITE_BRIDGE_PORT`, et
+  porte une GARDE `garderPortProd` qui **lève** si on vise 8790/8792. Option `mobile:true` pour un
+  port mobile libre (`ROSTER_MOBILE_PORT`), `portForce`/`sabotage`/`cwd`/`env` pour les rejeux.
+- Les 30 vecteurs convertis (le `fuser` et le `ws://localhost:8790` retirés des 30).
+- Garde statique `verify/garde-ports-prod.mjs` (exit 2 si un vecteur TUE ou BRANCHE EN DUR 8790/8792)
+  qui distingue le danger de la mention légitime : `berlioz-debout.mjs` (sonde de santé GET) et
+  `fenetre-deploiement.verif.mjs` (mesure la version servie par la prod) ne sont PAS flaggés, un
+  contrôle négatif le verrouille.
+- Falsification (règle 9), `sidecar/test-pont-de-test.mjs`, 15/15 vert : le helper lève sur port prod
+  forcé (sans spawn), la garde détecte un kill synthétique (contrôle positif) et se tait sur les
+  sondes légitimes (contrôle négatif).
 
-**6.18 LES VECTEURS IMPORTENT LE HARNAIS PAR UN CHEMIN ABSOLU** - OUVERT, relevé par Jarvis le
-03/08 en auditant la PR #30, **non introduit par ce lot**.
+**Preuve** : `node verify/garde-ports-prod.mjs` sort 0 ("aucun vecteur ne reference 8790/8792").
+Aucun vecteur lancé pendant la conversion : Berlioz en prod sur 8790 (PID 49539) inchangé, garantie
+de conduite tenue. **Vérif e2e de chaque vecteur non faite** : on ne peut pas lancer un vecteur tant
+que 8790 sert la prod (c'est 6.17 lui-même). Elle attend une fenêtre de recette prod éteinte.
 
-Les 48 vecteurs font `import ... from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs"`.
-Dans l'arbre de production, un vecteur lirait donc le harnais de l'**arbre de travail** - une
-dépendance de la production vers ce dont on vient de la séparer. Sans conséquence tant qu'on ne
-lance pas de vecteurs en production, ce qui n'est ni prévu ni empêché. Convention préexistante,
-à traiter en une passe.
+**6.18 LES VECTEURS IMPORTAIENT LE HARNAIS PAR UN CHEMIN ABSOLU** - **FERMÉ le 19/08** (même lot que
+6.17). Relevé par Jarvis le 03/08 en auditant la PR #30.
+
+Les vecteurs faisaient `import ... from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs"`,
+chemin absolu portant `/home/matteo_linux` en dur. Rendus relatifs (`../../.claude/verify-kit/
+harness.mjs`) dans la même passe : 48 imports du harnais + 2 de `test.mjs` (`visual*.spec.mjs`).
+**Mesure** : `grep -rl "/home/matteo_linux/projets/.claude/verify-kit" verify/*.mjs` sort 0, tous les
+fichiers parsent (`node --check`). Le chemin reste relatif au layout `~/projets/berlioz` +
+`~/projets/.claude` (le kit vit hors du dépôt berlioz), mais ne dépend plus du nom d'utilisateur.
 
 **6.20 LE ROUGE `roster-ui` A ÉTÉ RENDU LISIBLE, IL N'A JAMAIS ÉTÉ LU** - OUVERT, mesuré le
 09/08. Le bandeau modèle rend « non mesuré après le tour ». Un ordre du 01/08 demandait de
@@ -1178,8 +1197,33 @@ lisible.
 
 **6.19 AUCUNE CI DANS CE DÉPÔT** - OUVERT, constaté le 03/08 (`.github/workflows` absent). Rien
 n'exécute les vecteurs à l'ouverture d'une PR : le seul filet est la lecture du diff et
-l'exécution manuelle. À arbitrer plutôt qu'à supposer - une CI qui lancerait les vecteurs
-tuerait le port 8790 à chaque passage tant que 6.17 n'est pas fermé.
+l'exécution manuelle. À arbitrer plutôt qu'à supposer.
+
+**Le blocage nommé ici est levé (19/08)** : « une CI qui lancerait les vecteurs tuerait le port 8790
+tant que 6.17 n'est pas fermé » - 6.17 est fermé. Une CI reste néanmoins à concevoir avec soin :
+plusieurs vecteurs lèvent un vrai superviseur (quota SDK), `mobile-tailnet-ui` exige un tailnet
+monté, `visual.spec` exige une coordination de port (cf 6.21), et `effort-ui`/`roster-ui` opèrent sur
+le vrai `~/AgentDesk` (cf 6.22). La garde `verify/garde-ports-prod.mjs` (exit 2) est, elle, un
+premier étage de CI gratuit et sûr : elle ne lance aucun vecteur.
+
+**6.21 `visual.spec` DÉPEND D'UNE COORDINATION DE PORT NON OUTILLÉE** - OUVERT, trouvé le 19/08 en
+fermant 6.17. La spec navigue en `page.goto("/")` : elle a besoin d'une `baseURL` et d'un serveur de
+front fournis par un runner Playwright EXTERNE. **Mesure du 19/08** : aucun fichier de config
+Playwright (baseURL/webServer) ni script de lancement trouvé dans le dépôt - le mécanisme de service
+reste à établir. Depuis la fermeture de 6.17, le pont de test prend un port libre ; pour que le front
+(qui lit `VITE_BRIDGE_PORT`, défaut "8790", `agentHost.ts:605`) le joigne, l'opérateur doit poser
+`VITE_BRIDGE_PORT` (héritée par le front ET lue par la spec via `portForce`). Non bloquant pour 6.17
+(la spec ne tue plus la prod), mais la spec n'est pas lançable en l'état sans cette coordination.
+Piste : une config Playwright commitée qui pose un `VITE_BRIDGE_PORT` de test fixe côté webServer.
+
+**6.22 `effort-ui` ET `roster-ui` OPÈRENT SUR LE VRAI `~/AgentDesk`** - OUVERT, trouvé le 19/08 en
+fermant 6.17. Ces deux vecteurs spawnaient leur pont SANS `ROSTER_WORKSPACE`, donc sur le workspace
+par défaut = `~/AgentDesk`, l'espace de travail RÉEL de la production (confirmé : `effort-ui` lit
+`${HOME}/AgentDesk/agents/dev/agent.json`). La conversion 6.17 préserve fidèlement ce comportement
+(`workspace: \`${HOME}/AgentDesk\``) : elle a supprimé le kill du port, pas cette dépendance. Risque
+latent : lancer ces deux vecteurs mute l'état d'agents réels. Pré-existant, hors périmètre de la
+phase 0, à traiter (leur donner un workspace jetable comme les 28 autres, si leurs assertions le
+permettent).
 
 **6.16 LE RENONCEMENT DE LA SENTINELLE NE S'ADRESSE À PERSONNE** - OUVERT, mesuré le 03/08.
 

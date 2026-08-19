@@ -45,7 +45,7 @@ import {
   launchPage,
   makeCheck,
   freePort,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
 import { garnir, ATTENDU } from "./decor-tableau-bord.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));

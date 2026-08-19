@@ -41,7 +41,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { makeCheck } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { makeCheck } from "../../.claude/verify-kit/harness.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const ARBRE_TRAVAIL = path.resolve(ICI, "..");

@@ -16,7 +16,6 @@
 // Falsification par unwire (bouton "Accorder (illimite)" debranche -> P1 rouge).
 //
 // Usage : node verify/mobile-droit-permanent-ui.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,7 +25,8 @@ import {
   makeCheck,
   gotoWithRetry,
   freePort,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -66,17 +66,13 @@ const peutAgirMobile = async () => {
 // (ou la presence) d'expiration a une date future.
 const peutAgirA = (maintenant) => Boolean(appareilPeutAgir(WS, JETON, { maintenant }));
 
-try { execSync("fuser -k 8790/tcp 2>/dev/null"); } catch { /* libre */ }
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs") },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => { if (String(d).includes("ws://")) { clearTimeout(t); resolve(); } });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs") },
 });
 
-const srv = await startPreview({ command: "./node_modules/.bin/vite --port {port} --strictPort" });
+const srv = await startPreview({ command: pont.viteCommand() });
 const s = await launchPage({ device: "desktop" });
 
 try {
@@ -125,7 +121,7 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   await new Promise((r) => srvMobile.close(r));
   fs.rmSync(WS, { recursive: true, force: true });
 }

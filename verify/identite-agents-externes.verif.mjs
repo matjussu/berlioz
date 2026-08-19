@@ -35,7 +35,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeCheck, freePort } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { makeCheck, freePort } from "../../.claude/verify-kit/harness.mjs";
 import { announceSabotage } from "../sidecar/src/sabotage.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));

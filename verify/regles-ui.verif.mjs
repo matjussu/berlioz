@@ -20,7 +20,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage, ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -45,32 +46,14 @@ const lireRegles = () => {
   }
 };
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: {
-    ...process.env,
-    ROSTER_WORKSPACE: WS,
-    // Enfant ESPION : repond "ready" sans ouvrir de session SDK, donc zero
-    // quota. La carte d'approbation ne se rend que pour un agent qui tourne
-    // (un agent arrete affiche StoppedState avec l'explication, sans geste
-    // de decision) : le geste Relancer du vecteur doit mener a la carte,
-    // pas a un vrai tour SDK, qui n'est pas ce que ce vecteur juge.
-    ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs"),
-  },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17, helper
+// pont-de-test.mjs). Enfant ESPION (ROSTER_CHILD_PATH) : repond "ready" sans
+// ouvrir de session SDK, donc zero quota. La carte d'approbation ne se rend
+// que pour un agent qui tourne : le geste Relancer du vecteur doit mener a la
+// carte, pas a un vrai tour SDK, qui n'est pas ce que ce vecteur juge.
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_CHILD_PATH: path.resolve("sidecar/test/spy-child.mjs") },
 });
 
 /**
@@ -82,7 +65,7 @@ await new Promise((resolve, reject) => {
  * s'est suspendu au lieu de rougir. On ouvre, on demande, on referme.
  */
 async function rpcEphemere(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -128,7 +111,8 @@ const DEMANDE = {
 const seed = await rpcEphemere("approval.seed", DEMANDE);
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  // Le front servi pointe CE pont (VITE_BRIDGE_PORT), pas la production.
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop" });
 
@@ -248,7 +232,7 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

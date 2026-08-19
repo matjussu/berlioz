@@ -17,7 +17,6 @@
 // mesuree n'existe plus).
 //
 // Usage : node verify/selecteur-modeles-ui.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,7 +26,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirAgent, fermer } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -49,30 +49,8 @@ fs.writeFileSync(path.join(WS, "agents", AGENT, "CLAUDE.md"), "# agent de test\n
 const lireAgent = () =>
   JSON.parse(fs.readFileSync(path.join(WS, "agents", AGENT, "agent.json"), "utf8"));
 
-function spawnBridge(extraEnv = {}) {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-  return spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: WS, ...extraEnv },
-  });
-}
-function attendreDemarrage(b) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    b.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-}
 async function rpcEphemere(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     const t = setTimeout(() => j(new Error("ouverture du pont sans reponse")), 5_000);
     ws.addEventListener("open", () => {
@@ -108,11 +86,12 @@ async function rpcEphemere(method, params) {
   }
 }
 
-let bridge = spawnBridge();
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+let pont = await demarrerPontDeTest({ workspace: WS });
+const PORT_PONT = pont.port;
 let srv = null;
 let s = null;
 try {
-  await attendreDemarrage(bridge);
   // La MESURE de reference, lue au moteur : la parite ecran/mesure se juge
   // contre elle, pas contre une liste attendue codee en dur ici (le vecteur
   // ne doit pas devenir la table figee qu'il combat).
@@ -120,7 +99,7 @@ try {
   check(mesure?.mesure === true && mesure.modeles.length > 0, "S0: la mesure moteur rend une liste");
 
   srv = await startPreview({
-    command: "./node_modules/.bin/vite --port {port} --strictPort",
+    command: pont.viteCommand(),
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -178,10 +157,21 @@ try {
   // ---------- S3 : DEGRADATION HONNETE, mesuree sur un pont SABOTE ----------
   // Le levier est un DECOR ici : on tue la mesure cote moteur et on exige
   // que l'ecran le dise - sans jamais retomber sur la table locale.
-  bridge.kill();
-  await new Promise((r) => bridge.on("exit", r));
-  bridge = spawnBridge({ ROSTER_SABOTAGE: "selecteur-liste-morte" });
-  await attendreDemarrage(bridge);
+  //
+  // Ce redemarrage CHANGE l'environnement (il ajoute ROSTER_SABOTAGE), donc
+  // pont.redemarrer() ne convient pas : il rejoue le MEME env. On reconstruit
+  // le pont sur le MEME port force (le seul serveur vite pointe dessus) avec le
+  // sabotage pose en decor, apres avoir attendu la mort du pont precedent.
+  pont.arreter();
+  await new Promise((r) => {
+    if (pont.bridge.exitCode !== null || pont.bridge.signalCode !== null) r();
+    else pont.bridge.once("exit", r);
+  });
+  pont = await demarrerPontDeTest({
+    workspace: WS,
+    portForce: PORT_PONT,
+    sabotage: "selecteur-liste-morte",
+  });
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await ouvrirAgent(s.page, "Agent Modele");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
@@ -201,7 +191,7 @@ try {
 } finally {
   if (s) await s.close();
   if (srv) srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

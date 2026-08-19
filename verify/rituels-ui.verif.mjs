@@ -9,7 +9,6 @@
 // Usage : node verify/rituels-ui.verif.mjs
 // Falsification : ROSTER_SABOTAGE=rituel-actif-par-omission
 //   -> U2 doit rougir (disque ET ecran), le reste tenir.
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,7 +18,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -46,34 +46,17 @@ const lireRituels = () => {
 };
 const rituel = (slug) => lireRituels().find((r) => r.slug === slug) ?? null;
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
-});
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({ workspace: WS });
 
 let srv = null;
 let s = null;
 try {
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    bridge.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-
   // Decor par le moteur, en connexion EPHEMERE (le pont est mono-client) :
   // un projet, car un rituel porte sur un projet. Le reste - creer, lister,
   // declencher - se fait a la souris, et c'est cela qui est juge.
   await (async function rpcEphemere() {
-    const ws = new WebSocket("ws://localhost:8790");
+    const ws = new WebSocket(`ws://localhost:${pont.port}`);
     await new Promise((r, j) => {
       const t = setTimeout(() => j(new Error("ouverture du pont sans reponse")), 5_000);
       ws.addEventListener("open", () => {
@@ -116,7 +99,7 @@ try {
   })();
 
   srv = await startPreview({
-    command: "./node_modules/.bin/vite --port {port} --strictPort",
+    command: pont.viteCommand(),
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -253,7 +236,7 @@ try {
 } finally {
   if (s) await s.close();
   if (srv) srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

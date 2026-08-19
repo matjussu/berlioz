@@ -10,7 +10,6 @@
 // Rappel dette (docs/NON-VERIFIE.md) : "0 erreur console" ici couvre la PAGE
 // (webview via CDP), pas le stdout du superviseur en fenetre native.
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import {
   startPreview,
@@ -18,33 +17,18 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
 
-// dev-bridge (port 8790) : kill par port puis lancement propre
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
-});
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({ workspace: `${process.env.HOME}/AgentDesk` });
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop" });
 
@@ -210,6 +194,6 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
 }
 done();
