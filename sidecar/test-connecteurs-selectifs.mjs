@@ -18,6 +18,14 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Chemins resolus relativement a CE FICHIER, jamais au process.cwd() : un test
+// qui ne passe que depuis un cwd precis est un faux vert en puissance, et il
+// casserait sous CI (lecon 6.18). Le sous-process de F1 importe isolation.mjs
+// par ce chemin absolu.
+const ICI = path.dirname(fileURLToPath(import.meta.url));
+const ISOLATION = path.join(ICI, "src/mcp/isolation.mjs");
 
 import { reglagesConnecteurs, connecteursDe, CATALOGUE } from "./src/mcp/connecteurs-par-agent.mjs";
 import { garantirConnecteursSelectifs } from "./src/mcp/isolation.mjs";
@@ -106,7 +114,7 @@ test("F1 (levier connecteurs-selectifs-absents): le montage ne fait plus rien ->
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sel-sab-"));
   try {
     const script = `
-      import { garantirConnecteursSelectifs } from ${JSON.stringify(path.resolve("src/mcp/isolation.mjs"))};
+      import { garantirConnecteursSelectifs } from ${JSON.stringify(ISOLATION)};
       const r = garantirConnecteursSelectifs(${JSON.stringify(dir)}, "claudette", { serveursLocaux: [] });
       if (!r.sabote) { console.error("le levier n'a pas neutralisé le montage"); process.exit(1); }
       import fs from "node:fs"; import path from "node:path";
