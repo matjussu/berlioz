@@ -23,7 +23,7 @@ import { sabotaged } from "./sabotage.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
-import { garantirIsolationMcp, ETAT } from "./mcp/isolation.mjs";
+import { garantirConnecteursSelectifs, ETAT } from "./mcp/isolation.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
@@ -718,30 +718,11 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     ? `Agents joignables sur le bus : ${peers.join(", ")}.`
     : "Aucun autre agent sur le bus pour l'instant.";
 
-  // ISOLATION MCP, GARANTIE AU MONTAGE (et pas seulement a la creation).
-  // C'est ce qui couvre les agents nes avant ce lot et les dossiers IMPORTES,
-  // qui arrivent avec le settings.json de leur ancienne vie. Idempotent : deja
-  // pose -> aucune ecriture. Le reglage doit etre au disque AVANT query(), le
-  // CLI lisant les settings du cwd a l'ouverture de la session.
-  //
-  // Un echec est DIT, jamais avale : croire isole un agent qui ne l'est pas
-  // est exactement le faux vert que ce lot combat.
-  const iso = garantirIsolationMcp(agentDir);
-  if (iso.etat === ETAT.ILLISIBLE) {
-    process.send?.({
-      type: "stderr",
-      data:
-        `isolation MCP NON GARANTIE : ${iso.chemin} est illisible (JSON invalide). ` +
-        `Le fichier n'a PAS ete touche ; cet agent peut heriter des connecteurs ` +
-        `claude.ai ambiants.\n`,
-    });
-  }
-
-  // LES MCP DE L'AGENT. Seuls montent ceux qui ont ete DECLARES puis MONTRES
-  // une fois, et dont la declaration n'a pas bouge depuis (cf mcp/declares.mjs).
-  //
-  // Les leviers de sabotage vivent au POINT DE DECISION (mcp/declares.mjs), pas
-  // ici : c'est ce qui les rend falsifiables a sec, sans monter de session.
+  // LES MCP DE L'AGENT D'ABORD : on a besoin de leurs noms pour l'allowlist
+  // selective (une allowlist all-scopes couperait les locaux non listes). Seuls
+  // montent ceux DECLARES puis MONTRES une fois, declaration inchangee
+  // (cf mcp/declares.mjs). Les leviers de sabotage vivent au POINT DE DECISION
+  // la-bas, falsifiables a sec.
   const aMonter = serveursAMonter(agentDir);
   // RIEN NE MONTE SANS RAISON DITE. Un agent dont les MCP ne sont pas la doit
   // pouvoir dire pourquoi : sinon on cherche une panne de serveur la ou il
@@ -755,6 +736,27 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     serveurs: Object.keys(aMonter.serveurs),
     raison: aMonter.raison ?? null,
   });
+
+  // ISOLATION SELECTIVE DES CONNECTEURS, GARANTIE AU MONTAGE (2.12). L'agent voit
+  // SES connecteurs claude.ai (registre connecteurs-par-agent), ses MCP locaux
+  // valides et roster-bus - rien d'autre. Un agent inconnu du registre ou sans
+  // connecteur reste ISOLE (aucun connecteur ambiant). Remplace l'ancienne
+  // isolation tout-ou-rien. Le reglage doit etre au disque AVANT query(), le CLI
+  // lisant les settings du cwd a l'ouverture. Idempotent. Un echec est DIT,
+  // jamais avale : croire filtre un agent qui ne l'est pas est le faux vert que
+  // ce lot combat.
+  const iso = garantirConnecteursSelectifs(agentDir, mySlug, {
+    serveursLocaux: Object.keys(aMonter.serveurs),
+  });
+  if (iso.etat === ETAT.ILLISIBLE) {
+    process.send?.({
+      type: "stderr",
+      data:
+        `CONNECTEURS NON GARANTIS : ${iso.chemin} est illisible (JSON invalide). ` +
+        `Le fichier n'a PAS ete touche ; le filtrage selectif des connecteurs ` +
+        `claude.ai n'est pas garanti pour cet agent.\n`,
+    });
+  }
 
   // RAPPEL CONTEXTUEL. Le moteur vit ICI, dans la session, et non en variable
   // de module : son index et son etat d'anti-repetition appartiennent a CET

@@ -370,11 +370,35 @@ moindre privilège, « chaque agent ne voit QUE ses connecteurs »). L'auth A ou
 d'un coup ; ce n'est PAS acceptable en prod. Mesure du blocage actuel : `garantirIsolationMcp`
 (`isolation.mjs`) force `disableClaudeAiConnectors:true` INCONDITIONNELLEMENT au montage, et ce réglage
 est TOUT-ou-RIEN (booléen). La sélectivité ne peut donc passer ni par ce booléen, ni par `mcpServers`
-(le type `claudeai-proxy` n'est pas dans `McpServerConfig` = stdio|sse|http|sdk, `sdk.d.ts:1049`). Un
-ordre dédié devra d'abord MESURER le bon point d'accroche (allow-list par agent au fetch/montage) avant
-toute implémentation ; si le SDK ne permet pas la sélection par connecteur, ce mur remonte à Matteo.
-Découpage proposé (à confirmer Matteo) : Jarvis = Drive/Agenda/Gmail/Notion ; Claudette = Vercel seul ;
-Vera = ses accès propres, pas de connecteurs claude.ai a priori.
+(le type `claudeai-proxy` n'est pas dans `McpServerConfig` = stdio|sse|http|sdk, `sdk.d.ts:1049`). Découpage validé par Matteo le 19/08 : Jarvis = Drive/Agenda/Gmail/Notion ; Claudette = Vercel seul ;
+Vera = pas de connecteurs claude.ai a priori.
+
+**IMPLÉMENTÉ le 19/08** (ordre `2026-08-19-0922`, branche `fix/phase-b-isolation-selective-connecteurs`,
+après analyse validée par Matteo). Point d'accroche MESURÉ : la clé de settings `allowedMcpServers`
+(liste blanche, honorée sur l'abonnement, `sdk.d.ts:5056`) - elle gate les serveurs EXTERNES (locaux
+par `serverName`, connecteurs claude.ai par `serverUrl`). Choix ALLOWLIST (défaut-deny, moindre
+privilège) plutôt que denylist.
+- **Point de vérité unique** : `sidecar/src/mcp/connecteurs-par-agent.mjs` (CATALOGUE id->nom/url +
+  ATTRIBUTIONS agent->connecteurs). Ajouter/retirer un connecteur = éditer une liste, un endroit,
+  déclaratif, UI-ready.
+- **Montage** : `garantirConnecteursSelectifs` (`isolation.mjs`) écrit, par agent, `disableClaudeAi
+  Connectors:false` + l'allowlist dérivée = [ses MCP locaux validés] + [roster-bus] + [ses connecteurs
+  par url]. Un agent inconnu du registre ou sans connecteur reste ISOLÉ (défaut-deny, aucune allowlist).
+  Câblé dans `agent-child.mjs` au montage (remplace l'isolation tout-ou-rien ; `garantirIsolationMcp`
+  reste à la création).
+- **Bus SAFE, mesuré** : roster-bus est injecté in-process (createSdkMcpServer) et HORS PORTÉE de
+  l'allowlist - il survit qu'on le liste ou non (mesuré via le champ `tools` de l'init : 43 outils sous
+  une allowlist qui l'exclut, `mcp__roster-bus__ping` toujours présent). L'allowlist ne peut pas couper
+  notre canal.
+- **Recette** `sidecar/test-connecteurs-selectifs.mjs`, 10/10 : dérivation défaut-deny, montage
+  (fusion préservée, idempotence, retrait d'allowlist résiduelle), falsification (levier
+  `connecteurs-selectifs-absents` + connecteurs des autres réellement ABSENTS), et LIVE - claudette voit
+  SEULEMENT Vercel (Gmail/Drive absents), jarvis ses 4 pas Vercel, le bus survit.
+- **Note cold-start** : le 1er fetch connecteurs lague (>30s au 1er run mesuré) - à prévoir dans les
+  timeouts de l'agent hébergé.
+- **Limite dite** : l'allowlist étant all-scopes, le montage DOIT inclure les MCP locaux validés de
+  l'agent (fait, via serveursAMonter). Un serveur externe légitime non déclaré/validé serait coupé -
+  ok tant que les MCP d'un agent Berlioz passent tous par declare/valider (hypothèse du design).
 
 **2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
 Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.

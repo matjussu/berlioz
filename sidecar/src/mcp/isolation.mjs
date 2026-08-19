@@ -38,6 +38,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { sabotaged } from "../sabotage.mjs";
+import { reglagesConnecteurs } from "./connecteurs-par-agent.mjs";
 
 /** Nom du reglage, en un seul endroit (le code et les vecteurs lisent d'ici). */
 export const REGLAGE = "disableClaudeAiConnectors";
@@ -111,4 +112,69 @@ export function isolationDeclaree(agentDir) {
   } catch {
     return false;
   }
+}
+
+/**
+ * Garantit la config de connecteurs SÉLECTIVE de l'agent `slug` (2.12).
+ *
+ * Remplace, au montage, l'isolation tout-ou-rien : un agent À connecteurs
+ * OUVRE l'ambiant (disableClaudeAiConnectors:false) mais RESTREINT par allowlist
+ * à ses connecteurs + ses MCP locaux + roster-bus ; un agent inconnu ou sans
+ * connecteur reste ISOLÉ (disableClaudeAiConnectors:true, aucune allowlist). Le
+ * découpage vient du registre `connecteurs-par-agent.mjs` (point de vérité unique).
+ *
+ * FUSION, jamais écrasement (comme garantirIsolationMcp) : on n'impose que les
+ * deux clés de connecteurs, on garde le reste du settings.json. N'ÉCRIT PAS si le
+ * fichier est illisible. Idempotent.
+ *
+ * @param {string} agentDir
+ * @param {string} slug
+ * @param {object} opts
+ * @param {string[]} [opts.serveursLocaux] noms des MCP externes validés de l'agent
+ *   (serveursAMonter) : ils doivent figurer dans l'allowlist all-scopes pour ne
+ *   pas être coupés.
+ * @returns {{etat, chemin, reglages}}
+ */
+export function garantirConnecteursSelectifs(agentDir, slug, { serveursLocaux = [] } = {}) {
+  const chemin = cheminSettings(agentDir);
+
+  // SABOTAGE : le montage sélectif ne fait plus rien. Un vecteur qui reste vert
+  // sous ce levier ne mesure pas le filtrage - les connecteurs des autres agents
+  // fuiraient sans que rien ne rougisse.
+  if (sabotaged("connecteurs-selectifs-absents"))
+    return { etat: ETAT.POSE, chemin, reglages: null, sabote: true };
+
+  let settings = {};
+  if (fs.existsSync(chemin)) {
+    let brut;
+    try {
+      brut = fs.readFileSync(chemin, "utf8");
+    } catch {
+      return { etat: ETAT.ILLISIBLE, chemin };
+    }
+    try {
+      const lu = JSON.parse(brut);
+      if (lu && typeof lu === "object" && !Array.isArray(lu)) settings = lu;
+      else return { etat: ETAT.ILLISIBLE, chemin };
+    } catch {
+      return { etat: ETAT.ILLISIBLE, chemin };
+    }
+  }
+
+  const reglages = reglagesConnecteurs(slug, { serveursLocaux });
+  const fusionne = { ...settings, [REGLAGE]: reglages.disableClaudeAiConnectors };
+  // Un défaut-deny (pas d'allowlist) doit RETIRER une allowlist résiduelle d'un
+  // montage précédent, sinon l'état survivrait à l'événement qu'il décrit.
+  if (reglages.allowedMcpServers) fusionne.allowedMcpServers = reglages.allowedMcpServers;
+  else delete fusionne.allowedMcpServers;
+
+  const memeChose =
+    settings[REGLAGE] === fusionne[REGLAGE] &&
+    JSON.stringify(settings.allowedMcpServers ?? null) ===
+      JSON.stringify(fusionne.allowedMcpServers ?? null);
+  if (memeChose) return { etat: ETAT.DEJA, chemin, reglages };
+
+  fs.mkdirSync(path.dirname(chemin), { recursive: true });
+  fs.writeFileSync(chemin, JSON.stringify(fusionne, null, 2) + "\n");
+  return { etat: ETAT.POSE, chemin, reglages };
 }

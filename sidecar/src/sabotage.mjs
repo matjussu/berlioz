@@ -323,6 +323,8 @@ export const SABOTAGES = {
     "la garantie d'isolation ne pose plus le reglage : l'agent monte en heritant des connecteurs claude.ai ambiants, alors qu'on le declare isole.",
   "isolation-mcp-ecrase-settings":
     "l'isolation ECRASE le settings.json au lieu de le fusionner : mcpServers declares, plugins et permissions de l'agent disparaissent en silence.",
+  "connecteurs-selectifs-absents":
+    "le montage selectif (2.12) ne filtre plus les connecteurs par agent : un agent verrait les connecteurs des autres, la confidentialite tombe sans que rien ne rougisse.",
   // ---- Lot instrument du pont, dimension MCP (24/07). Trois facons de mentir
   // sur l'etat reel des MCP, une par levier. Les trois produisent un mensonge
   // RASSURANT, ce qui est le sens dangereux : un faux rouge se relit, un faux
