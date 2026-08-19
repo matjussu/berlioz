@@ -505,6 +505,7 @@ export function buildSessionOptions({
   serveursMcp = {},
   strictMcp = false,
   outilsProjet = false,
+  disallowedTools = [],
 }) {
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
@@ -541,6 +542,17 @@ export function buildSessionOptions({
     // l'agent). Le reste DEFERE au classifieur "auto", sauf le clair-catastrophe
     // que le garde deny.
     allowedTools: tools,
+    // ISOLATION STRUCTURELLE (pont phase 2). disallowedTools RETIRE ces outils de
+    // la dispo du modele (doc SDK : "removed from the model's context and cannot
+    // be used") - pas un defer, une SUPPRESSION. Sert le double-run : un agent
+    // heberge en lecture-seule (Bash/Write/Edit... retires) ne PEUT PAS ecrire un
+    // repo, donc pas de collision avec l'instance terminal (incident 09/08). Defaut
+    // vide -> aucune restriction (les autres agents gardent leur pleine capacite).
+    // sabotage disallowed-tools-ignore : la liste est videe -> les outils
+    // reapparaissent (levier de falsification).
+    ...(disallowedTools.length && !sabotaged("disallowed-tools-ignore")
+      ? { disallowedTools }
+      : {}),
     // RAPPEL CONTEXTUEL : hook UserPromptSubmit, appele UNE FOIS PAR TOUR.
     //
     // Le declenchement n'est pas suppose, il est MESURE : sonde
@@ -727,7 +739,7 @@ function mesurerMcp(stream, cliche, sessionIdMesure) {
     );
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, model, effort, outilsProjet = false }) {
+async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, disallowedTools = [], model, effort, outilsProjet = false }) {
   // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
   // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
   // modele -> les cles modelUsage refletent le reel -> D1 rougit. Ce n'est pas un
@@ -857,6 +869,8 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     // Vrai UNIQUEMENT pour l'intendant : c'est le superviseur qui le decide,
     // depuis le slug de l'agent, jamais l'agent lui-meme.
     outilsProjet,
+    // Isolation structurelle (pont phase 2) : outils retires de la dispo du modele.
+    disallowedTools,
     // TOUJOURS pose en production. Il ne ferme pas seulement le `.mcp.json` du
     // dossier : il ferme aussi le MCP declare en frontmatter d'un sous-agent
     // SUR DISQUE, chemin d'execution mesure le 24/07 (bras 5, deux runs) et
