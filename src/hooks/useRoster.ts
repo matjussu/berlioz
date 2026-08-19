@@ -482,6 +482,10 @@ export interface RosterApi {
   ) => void;
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
+  /** Redemarre le MOTEUR (supervisor) apres sa mort. A distinguer de `start`,
+   *  qui demarre un AGENT. Geste explicite offert quand `state.hostDown` est
+   *  pose - il n'y a pas de respawn automatique (anti-boucle sur OOM). */
+  restartHost: () => void;
   stop: (slug: string) => void;
   inscrireChantier: (projet: string, titre: string) => void;
   retirerChantier: (projet: string, id: string) => void;
@@ -618,6 +622,22 @@ export function useRoster(): RosterApi {
       agentHost.request<AgentStatus>("agent.start", { agent: slug }).catch((e) =>
         dispatch({ type: "event", ev: { event: "agent.error", params: { agent: slug, message: String(e?.message ?? e) } } }),
       );
+    },
+    // REDEMARRER LE MOTEUR apres sa mort (OOM/crash). agentHost.start() est
+    // idempotent (doStart sort si un transport vit) et RESPAWN quand il n'y en
+    // a plus : `starting` est remis a null sur host.down. Le trou d'avant : rien
+    // ne rappelait start() apres la mort, donc l'ecran restait "injoignable" et
+    // agent.start throwait "agent-host non demarre". On NE respawn PAS en
+    // automatique : sur une cause persistante (OOM qui revient) ce serait une
+    // boucle. C'est un geste humain explicite, comme le dit l'ecran.
+    restartHost: () => {
+      dispatch({ type: "clear-fatal" });
+      agentHost
+        .start()
+        .then(() => loadLists(dispatch))
+        .catch((e) =>
+          dispatch({ type: "event", ev: { event: "host.down", params: { reason: String(e?.message ?? e) } } }),
+        );
     },
     stop: (slug) => {
       agentHost.request("agent.stop", { agent: slug }).catch(() => {});

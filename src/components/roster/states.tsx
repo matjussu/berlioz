@@ -34,7 +34,16 @@ function Battement({ className = "" }: { className?: string }) {
 // orphelin gardait le verrou : le moteur disait tres bien pourquoi il
 // refusait, l'interface jetait sa phrase et faisait tourner une roue. Elle ne
 // mentait pas par exces d'activite, elle mentait par SILENCE.
-export function ConnectingState({ blocage }: { blocage?: string | null }) {
+export function ConnectingState({
+  blocage,
+  onRestart,
+}: {
+  blocage?: string | null;
+  /** Redemarre le moteur mort. Fourni quand un geste de relance est possible
+   *  (moteur tombe en cours de session). Absent = rien a offrir, on n'affiche
+   *  pas un bouton qui ne ferait rien. */
+  onRestart?: () => void;
+}) {
   if (blocage) {
     return (
       <div
@@ -52,10 +61,21 @@ export function ConnectingState({ blocage }: { blocage?: string | null }) {
           {/* Le message vient du moteur, mot pour mot : c'est lui qui sait
               pourquoi il refuse, l'interface n'a pas a le paraphraser. */}
           <div className="rk-prose rk-prose-fort px-5 py-4">{blocage}</div>
-          <div className="border-t border-rk-line px-5 py-3">
+          <div className="flex items-center justify-between gap-3 border-t border-rk-line px-5 py-3">
             <span className="rk-prose block text-[12.5px]">
-              Fermez l'autre fenêtre Berlioz, puis relancez celle-ci.
+              Le moteur s'est arrêté. Redémarrez-le, ou fermez l'autre fenêtre
+              Berlioz si c'en est un conflit.
             </span>
+            {onRestart && (
+              <button
+                type="button"
+                onClick={onRestart}
+                data-action="redemarrer-moteur"
+                className="flex-none border border-rk-rule bg-rk-accent px-3 py-1.5 text-[12.5px] font-bold text-rk-accent-fg"
+              >
+                Redémarrer le moteur
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -123,7 +123,7 @@ export function RosterWindow() {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <ConnectingState blocage={state.hostDown} />
+          <ConnectingState blocage={state.hostDown} onRestart={r.restartHost} />
         </main>
       </div>
     );
