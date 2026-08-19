@@ -428,8 +428,28 @@ Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
 **2.7 Reprendre les skills fournis par plugins** - OUVERT. Superpowers, vercel,
 frontend-design, context7, last30days. Seuls les skills locaux sont copiés aujourd'hui.
 
-**2.8 Reconfigurer Telegram et brancher Discord pour Vera** - OUVERT. Le connecteur Telegram
-est éprouvé, le token et l'appairage sont à refaire. Discord est nécessaire à Vera.
+**2.8 Reconfigurer Telegram** - OUVERT. **Discord ABANDONNÉ (décision Matteo 19/08)** : on reste sur
+Telegram, éprouvé.
+
+**Audit du module canal, mesuré le 19/08** (ordre `2026-08-19-1216`, lecture seule) : le module est
+SAIN et prouvé bidirectionnel, rien de bloquant. Mesure : un connecteur réel `tg:test1 -> agent "dev"`
+(`~/AgentDesk/connectors/`) a 1 chat appairé, un offset avancé (polling réel), 15 channel-in +
+4 channel-out - la preuve qu'un agent Berlioz a reçu ET envoyé sur Telegram existe. Réception =
+poll -> channel-in vers l'agent (publish-avant-offset, at-least-once) ; envoi = bus_publish -> chat_id
+résolu STRUCTURELLEMENT (reply_to -> channel-in persisté), jamais deviné -> aucun risque de mauvais
+agent. Double-poll verrouillé à 3 niveaux (verrou token, lock socket single-instance, backoff anti-409).
+Multi-agent = 1 bot : 1 agent (V1) ; seul Jarvis a Telegram, donc pas de besoin multi-agent-sur-un-bot.
+
+**3 items OPÉRATIONNELS avant le pont (pas du mécanisme, à traiter à la migration de Jarvis)** :
+- **2.8a** : provisionner un connecteur Berlioz pour le VRAI bot de Jarvis (aujourd'hui son Telegram est
+  le MCP terminal `jarvis-telegram.sh`, gaté à son workspace, SÉPARÉ de Berlioz) + porter le pairing.
+- **2.8b** : plan de CUTOVER terminal -> Berlioz scripté. LE vrai risque : le poller terminal et un
+  connecteur Berlioz ne peuvent PAS poller le même token en même temps (409/double-poll). Bascule =
+  couper le terminal PUIS démarrer Berlioz sur le même token, sans fenêtre de perte des messages de
+  Matteo. Concerne UNIQUEMENT la migration de Jarvis, pas le 1er double-run Claudette (pas de Telegram).
+- **2.8c** : confirmer/ajouter la reprise AUTO d'un poller dur-mort (watchdog). La détection existe
+  (`verdictEcoute` : endormi si >78s sans heartbeat) et le poll loop se relance sur erreur transitoire
+  (backoff anti-409) ; l'auto-restart d'un process crashé reste à confirmer.
 
 **2.9 Recette en double-run puis bascule** - OUVERT. « Du jour au lendemain » est vrai côté
 bascule, pas côté préparation.
