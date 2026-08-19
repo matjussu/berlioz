@@ -60,6 +60,14 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   jarvis (surcouche MODE HÉBERGÉ) : aucun kill de process (trigger-d OFF pour toujours), pas
   d'auto-routine de démarrage, pas d'initiative autonome, comm par bus interne. Scope double-run,
   a/b/c non destructifs à réexaminer après cutover.
+- **Connecteurs claude.ai montés en hébergé** - EN COURS (lot déploiement 19/08 soir). Test 2
+  (Google Agenda) était ROUGE : `strictMcpConfig:true` coupait l'auto-fetch ambiant que
+  l'allowlist devait filtrer (mesuré sdk.d.ts:5040 + 3 sondes ; un claudeai-proxy manuel échoue,
+  auth compte non reproductible). Fix : lever strict pour les agents attribués, l'allowlist
+  all-scopes tient l'isolation (falsifié : .mcp.json bidon bloqué tant que non-allowlisté).
+- **Reranker qmd cassé en hébergé** - OUVERT (non bloquant). Le rerank qmd rend "Object is
+  disposed" dans la session hébergée, contourné par rerank:false. À diagnostiquer (cycle de vie
+  d'un objet qmd partagé entre instances concurrentes ?).
 
 ## 1. EN COURS
 
