@@ -109,6 +109,14 @@ check("B4: strictMcp pose strictMcpConfig a true dans l'objet remis au SDK", () 
   assert.equal(o.strictMcpConfig, true);
 });
 
+// Un agent AVEC connecteurs claude.ai attribues LEVE strict : sinon l'auto-fetch
+// ambiant est coupe et l'allowlist n'a rien a filtrer (mesure 19/08, sdk.d.ts:5040).
+// L'isolation reste tenue par l'allowlist all-scopes, pas par strict.
+check("B4-bis: un agent attribue (jarvis) N'A PAS strictMcpConfig meme si demande", () => {
+  const o = buildSessionOptions({ ...base, mySlug: "jarvis", strictMcp: true });
+  assert.equal("strictMcpConfig" in o, false, "strict doit etre absent pour un agent qui a des connecteurs attribues");
+});
+
 check("B4: strictMcp n'enleve pas les serveurs de l'agent", () => {
   const o = buildSessionOptions({
     ...base,

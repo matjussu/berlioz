@@ -3235,6 +3235,27 @@ const METHODS = {
   },
   "channel.create": ({ name, agent, token, emoji_vu }) =>
     createConnector({ name, agent, token, emojiVu: emoji_vu }),
+  // REBIND : deplace un connecteur EXISTANT vers un autre agent, sans recreer le
+  // bot ni retoucher le token. Aucun verbe ne le faisait (create/start/stop/info
+  // seulement), donc l'UI ne pouvait pas passer @Roster3Bot de `dev` a `jarvis`.
+  // On REFUSE si le connecteur tourne : rebinder a chaud laisserait la boucle de
+  // poll delivrer a l'ancien agent tant qu'elle n'a pas ete relancee - un etat
+  // qui survit a l'evenement. L'appelant fait channel.stop -> channel.rebind ->
+  // channel.start. L'agent cible doit EXISTER (dossier), sinon on lie a un trou.
+  "channel.rebind": ({ connector, agent }) => {
+    const dir = connectorDir(stripSlug(connector));
+    if (!fs.existsSync(dir)) throw new Error(`connecteur inconnu: ${connector}`);
+    if (!fs.existsSync(path.join(WORKSPACE, "agents", agent)))
+      throw new Error(`agent inconnu: ${agent}`);
+    const cfgPath = path.join(dir, "connector.json");
+    const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    if (connectors.has(cfg.slug))
+      throw new Error(`arrete le connecteur avant de le rebinder (channel.stop d'abord)`);
+    cfg.agent = agent;
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + "\n");
+    write({ event: "channel.rebound", params: { connector: cfg.slug, agent } });
+    return { connector: cfg.slug, agent, redemarrage_requis: true };
+  },
   "channel.list": () => listConnectors(),
   "channel.start": ({ connector }) => startConnector(stripSlug(connector)),
   "channel.stop": ({ connector }) => {
