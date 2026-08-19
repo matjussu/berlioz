@@ -425,8 +425,33 @@ leur statut réel, et l'ajout/retrait par toggle.
 **2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
 Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
 
-**2.7 Reprendre les skills fournis par plugins** - OUVERT. Superpowers, vercel,
-frontend-design, context7, last30days. Seuls les skills locaux sont copiés aujourd'hui.
+**2.7 Skills et plugins PAR AGENT** - **BACKEND FAIT le 19/08** (ordre `2026-08-19-1224`, branche
+`fix/2-7-skills-plugins-par-agent`), UI en lot suivant (PR-B). Décision Matteo : chaque agent charge
+SEULEMENT ses plugins et ses skills.
+
+**Mesure qui a recadré le lot** : le vrai sujet plugin n'est pas l'usage, c'est le CONTEXTE chargé au
+début des conversations. Et - MESURÉ - un agent Berlioz monte en `settingSources:["project"]`, config
+dans laquelle la session charge **0 plugin ambiant** et ~16 skills bundled. La séparation-de-contexte
+est donc le DÉFAUT, pas un mur (mon 1er "mur plugin" était mesuré sur la mauvaise config : une sonde
+en settingSources par défaut = 6 plugins/142 skills, PAS ce qu'un agent Berlioz voit). L'opt-in par
+agent via `options.plugins:[{type:local, path}]` charge UNIQUEMENT les plugins listés, contexte ET
+skills (16 -> 46 en opt-in vercel). Gotcha version : le cache garde les versions côte à côte, le path
+doit être le dossier VERSIONNÉ actif, résolu au montage (jamais figé).
+
+**Backend livré** :
+- `sidecar/src/mcp/skills-plugins-par-agent.mjs` : registre (catalogue plugins id->résolveur-de-version
+  + attributions JSON workspace éditable + `reglagesSkillsDe`). PLUGINS via `options.plugins` de
+  `buildSessionOptions` ; SKILLS via `skillOverrides`/`disableBundledSkills` en settings.json (statique,
+  écrit AVANT démarrage - la liste vivante des skills n'étant connue qu'à l'init, on pilote les skills
+  par les PLUGINS + un OFF explicite, pas par une dérivation oeuf-et-poule).
+- `garantirSkillsSelectifs` (isolation.mjs) au montage ; `buildSessionOptions.plugins` = plugins de
+  l'agent. Agent inconnu du registre -> 0 plugin (défaut-deny).
+- Recette `test-skills-plugins-par-agent.mjs` 11/11 : L1 (défaut = 0 plugin chargé), L2 (opt-in charge
+  le contexte + skills ; hors-liste réellement PAS chargé), L3 (assignation écrite RELUE à un montage
+  suivant = "décide une fois, ça tient à chaque session", propriété UX de Matteo), falsification F1.
+
+**Reste (PR-B)** : UI unifiée (plugins + skills + connecteurs dans les réglages agent) + verify-web.
+Taxonomie fine des skills = config vivante, raffinée par Matteo via l'UI.
 
 **2.8 Reconfigurer Telegram** - OUVERT. **Discord ABANDONNÉ (décision Matteo 19/08)** : on reste sur
 Telegram, éprouvé.

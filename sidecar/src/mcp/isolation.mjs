@@ -39,6 +39,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { sabotaged } from "../sabotage.mjs";
 import { reglagesConnecteurs } from "./connecteurs-par-agent.mjs";
+import { reglagesSkillsDe } from "./skills-plugins-par-agent.mjs";
 
 /** Nom du reglage, en un seul endroit (le code et les vecteurs lisent d'ici). */
 export const REGLAGE = "disableClaudeAiConnectors";
@@ -172,6 +173,58 @@ export function garantirConnecteursSelectifs(agentDir, slug, { serveursLocaux = 
     settings[REGLAGE] === fusionne[REGLAGE] &&
     JSON.stringify(settings.allowedMcpServers ?? null) ===
       JSON.stringify(fusionne.allowedMcpServers ?? null);
+  if (memeChose) return { etat: ETAT.DEJA, chemin, reglages };
+
+  fs.mkdirSync(path.dirname(chemin), { recursive: true });
+  fs.writeFileSync(chemin, JSON.stringify(fusionne, null, 2) + "\n");
+  return { etat: ETAT.POSE, chemin, reglages };
+}
+
+/**
+ * Garantit les réglages SKILLS SÉLECTIFS de l'agent `slug` (2.7) dans son
+ * settings.json : disableBundledSkills + skillOverrides dérivés du registre
+ * skills-plugins-par-agent. STATIQUE (écrit avant le démarrage) : le gros du
+ * filtrage skills passe par les PLUGINS (options.plugins), ceci ne fait que le
+ * réglage fin. Fusion, jamais écrasement ; retire les clés quand l'agent ne les
+ * a plus (l'état ne survit pas à l'événement). N'écrit pas si illisible.
+ *
+ * @returns {{etat, chemin, reglages}}
+ */
+export function garantirSkillsSelectifs(agentDir, slug) {
+  const chemin = cheminSettings(agentDir);
+
+  if (sabotaged("skills-selectifs-absents"))
+    return { etat: ETAT.POSE, chemin, reglages: null, sabote: true };
+
+  let settings = {};
+  if (fs.existsSync(chemin)) {
+    let brut;
+    try {
+      brut = fs.readFileSync(chemin, "utf8");
+    } catch {
+      return { etat: ETAT.ILLISIBLE, chemin };
+    }
+    try {
+      const lu = JSON.parse(brut);
+      if (lu && typeof lu === "object" && !Array.isArray(lu)) settings = lu;
+      else return { etat: ETAT.ILLISIBLE, chemin };
+    } catch {
+      return { etat: ETAT.ILLISIBLE, chemin };
+    }
+  }
+
+  const reglages = reglagesSkillsDe(slug);
+  const fusionne = { ...settings };
+  // Les deux clés sont IMPOSÉES par le registre : présentes si le registre les
+  // veut, RETIRÉES sinon (un réglage périmé ne survit pas).
+  if (reglages.disableBundledSkills) fusionne.disableBundledSkills = true;
+  else delete fusionne.disableBundledSkills;
+  if (reglages.skillOverrides) fusionne.skillOverrides = reglages.skillOverrides;
+  else delete fusionne.skillOverrides;
+
+  const memeChose =
+    Boolean(settings.disableBundledSkills) === Boolean(fusionne.disableBundledSkills) &&
+    JSON.stringify(settings.skillOverrides ?? null) === JSON.stringify(fusionne.skillOverrides ?? null);
   if (memeChose) return { etat: ETAT.DEJA, chemin, reglages };
 
   fs.mkdirSync(path.dirname(chemin), { recursive: true });
