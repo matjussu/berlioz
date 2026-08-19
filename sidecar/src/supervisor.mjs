@@ -1956,6 +1956,10 @@ function startAgent(slug) {
       ...(meta.allowed_tools ?? ["Read", "Glob", "Grep"]),
       "mcp__roster-bus__bus_publish",
     ],
+    // ISOLATION STRUCTURELLE (pont phase 2), depuis agent.json. Ces outils sont
+    // RETIRES de la dispo du modele (pas un defer). Defaut vide -> pleine
+    // capacite. Decide ici depuis le slug/agent.json, jamais depuis l'agent.
+    disallowedTools: meta.disallowed_tools ?? [],
     // LES OUTILS DE PROJET SE DECIDENT ICI, depuis le slug, et jamais depuis
     // une valeur que l'agent porterait. Un droit d'ecriture qu'un agent peut
     // se declarer n'est pas un droit, c'est une formalite.
