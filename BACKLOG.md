@@ -450,8 +450,17 @@ doit être le dossier VERSIONNÉ actif, résolu au montage (jamais figé).
   le contexte + skills ; hors-liste réellement PAS chargé), L3 (assignation écrite RELUE à un montage
   suivant = "décide une fois, ça tient à chaque session", propriété UX de Matteo), falsification F1.
 
-**Reste (PR-B)** : UI unifiée (plugins + skills + connecteurs dans les réglages agent) + verify-web.
-Taxonomie fine des skills = config vivante, raffinée par Matteo via l'UI.
+**UI UNIFIÉE FAITE (PR-B, 19/08)** : dans les réglages de chaque agent, `PluginsSkillsAgent.tsx` rend
+une section "Plugins et skills" à côté des connecteurs (vue unifiée : plugins + skills + connecteurs
+au même endroit). Toggle par plugin (coché = chargé au prochain démarrage), badge résolu/manquant,
+sous-texte qui dit le coeur ("ne charge QUE ses plugins cochés, le contexte des autres ne se charge
+pas"), toggle disableBundledSkills, effet différé annoncé. RPCs : `plugins.catalogue`, `agent.plugins`,
+`agent.plugins.ajouter/retirer`, `agent.skills.ecrire`. Verify-web : gate statique (tsc+build ok),
+vecteur `plugins-skills-agent-ui.verif.mjs` 6/6 sur port isolé (0 erreur console), oracle vision pass
+0.96, captures `verify/captures/plugins-skills{,-apres}.png`.
+
+**Lot 2.7 COMPLET** (backend + UI). Taxonomie fine des skills = config vivante, raffinée par Matteo
+via l'UI (les catégories = bundles de plugins, éditables).
 
 **2.8 Reconfigurer Telegram** - OUVERT. **Discord ABANDONNÉ (décision Matteo 19/08)** : on reste sur
 Telegram, éprouvé.

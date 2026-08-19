@@ -30,6 +30,7 @@ import { STATUS } from "@/lib/status-agent.mjs";
 import { DroitsAgent } from "./DroitsAgent";
 import { McpAgent } from "./McpAgent";
 import { ConnecteursAgent } from "./ConnecteursAgent";
+import { PluginsSkillsAgent } from "./PluginsSkillsAgent";
 
 // LIBELLES locaux des modeles - table de NOMS, jamais de liste. La liste des
 // modeles proposables vient de la MESURE (models.list, supportedModels du
@@ -286,6 +287,15 @@ export function AgentSettings({
                 ici et non dans la colonne de droite. */}
             <div className="mt-2 border-t border-rk-line pt-5">
               <ConnecteursAgent agent={agent} />
+            </div>
+
+            {/* ---------- PLUGINS ET SKILLS ----------
+                Voisin des connecteurs, meme famille : ceci decide de ce que
+                l'agent CHARGE au demarrage. Un plugin decoche ne monte pas son
+                contexte du tout - c'est une separation de contexte, pas une
+                preference, d'ou sa place ici et non dans la colonne de droite. */}
+            <div className="mt-2 border-t border-rk-line pt-5">
+              <PluginsSkillsAgent agent={agent} />
             </div>
           </div>
 

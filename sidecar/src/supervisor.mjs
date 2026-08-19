@@ -87,6 +87,7 @@ import { garantirIsolationMcp } from "./mcp/isolation.mjs";
 import { lire as lireMcp, valider as validerMcp, empreinte as empreinteMcp, nomsAMonter, serveursAMonter } from "./mcp/declares.mjs";
 import { CATALOGUE as CATALOGUE_CONNECTEURS, connecteursDe, ecrireAttribution } from "./mcp/connecteurs-par-agent.mjs";
 import { statutConnecteurs } from "./mcp/statut-connecteurs.mjs";
+import { CATALOGUE_PLUGINS, cheminPlugin, pluginsSkillsDe, ecrireAttributionSp } from "./mcp/skills-plugins-par-agent.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -2834,6 +2835,46 @@ const METHODS = {
     const attribues = ecrireAttribution(slug, connecteur, false);
     write({ event: "connecteurs.change", params: { slug } });
     return { slug, attribues, redemarrage_requis: true };
+  },
+
+  // ---------- PLUGINS ET SKILLS PAR AGENT (2.7 UI) ----------
+  // Le catalogue plugins + les attributions par agent + le statut RÉSOLU (le
+  // plugin est-il présent dans le cache, donc chargeable). Un plugin ASSIGNÉ se
+  // charge au PROCHAIN démarrage de l'agent (options.plugins au montage).
+  "plugins.catalogue": () => ({
+    catalogue: Object.fromEntries(
+      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [id, { nom: def.nom, resolu: cheminPlugin(id) !== null }])
+    ),
+  }),
+
+  "agent.plugins": ({ slug } = {}) => {
+    const { plugins, disableBundled, skillsOff } = pluginsSkillsDe(slug);
+    const catalogue = Object.fromEntries(
+      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [id, { nom: def.nom, resolu: cheminPlugin(id) !== null }])
+    );
+    return { slug, attribues: plugins, catalogue, disableBundled, skillsOff };
+  },
+
+  // Effet au PROCHAIN montage (options.plugins lu au démarrage), comme claude_md.
+  "agent.plugins.ajouter": ({ slug, plugin }) => {
+    const { plugins } = pluginsSkillsDe(slug);
+    const nouveau = plugins.includes(plugin) ? plugins : [...plugins, plugin];
+    const r = ecrireAttributionSp(slug, { plugins: nouveau });
+    write({ event: "plugins.change", params: { slug } });
+    return { slug, attribues: r.plugins, redemarrage_requis: true };
+  },
+  "agent.plugins.retirer": ({ slug, plugin }) => {
+    const { plugins } = pluginsSkillsDe(slug);
+    const r = ecrireAttributionSp(slug, { plugins: plugins.filter((p) => p !== plugin) });
+    write({ event: "plugins.change", params: { slug } });
+    return { slug, attribues: r.plugins, redemarrage_requis: true };
+  },
+
+  // Réglage fin des skills : bundled on/off + liste OFF explicite.
+  "agent.skills.ecrire": ({ slug, disableBundled, skillsOff }) => {
+    const r = ecrireAttributionSp(slug, { disableBundled, skillsOff });
+    write({ event: "plugins.change", params: { slug } });
+    return { slug, disableBundled: r.disableBundled, skillsOff: r.skillsOff, redemarrage_requis: true };
   },
 
   "agent.mcp.valider": ({ slug, empreinte }) => {
