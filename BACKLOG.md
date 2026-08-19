@@ -221,7 +221,52 @@ Les deux prérequis identifiés le 23/07 sont tombés (mémoire procédurale mer
 MCP par agent mergé le 24).
 
 Source de l'ensemble : `Roster-Migration-Setup-2026-07-23`, `Roster-Plan-Priorise-2026-07-24`
-axe 1.
+axe 1. Note de reprise vault : `Berlioz-Pont-Etat-Reprise-2026-08-19`.
+
+---
+
+### ÉTAT DU PONT au 19/08 soir - phases 1-3 FAITES, mécanisme complet
+
+Le MÉCANISME de migration est prouvé de bout en bout, des deux mains (Claudette + Jarvis en
+rejeu croisé). Ce qui reste est OPÉRATIONNEL, pas du mécanisme. Consolidation ce soir (décision
+Matteo), vrai cutover à froid next session.
+
+**FAIT et mesuré :**
+- **Phase 1 (import + mesure, cobaye Claudette)** : un agent hébergé importé démarre dans le
+  Berlioz PROD (superviseur 195957, ~/AgentDesk), identité + mémoire chargées, répond. Non-mutant
+  PROUVÉ (import copy, fingerprint before===after ; source intacte, seul .claude/memory a bougé =
+  écritures terminal légitimes). Zéro collision peer (claude-peers déclaré mais NON monté, strictMcp
+  ferme le .mcp.json).
+- **Phase 2 (isolation structurelle)** : `disallowedTools` par agent via champ agent.json
+  `disallowed_tools`, montage buildSessionOptions. **MERGÉ 953f2e7 + DÉPLOYÉ prod** (témoin des deux
+  mains). Prouvé 3 façons : init (write vectors absents), write-attempt de la main de Jarvis (aucun
+  fichier créé), F1 à sec (levier `disallowed-tools-ignore` -> restriction disparaît). Correction
+  mesurée : la liste initiale ratait EnterWorktree (vecteur .git du 09/08) + Workflow ; étendue à 18
+  vecteurs. Équivalence : tâche lecture -> résultat == vérité-terrain.
+- **Phase 3 (import Jarvis, vault critique)** : Jarvis hébergeable, VAULT Obsidian MONTÉ ET
+  FONCTIONNEL (a lu la vraie note `00-Dashboard/Home.md` via `obsidian-vault`, contenu confirmé par
+  Jarvis). Mécanisme : MCP local monte malgré strictMcp via `declarer -> agent.mcp.valider ->
+  serveursAMonter -> serveursMcp`. Sélectif : `{obsidian-vault, qmd}` seulement (telegram-jarvis +
+  claude-peers NON déclarés -> pas de 2e poller, pas de collision). Witness init : mcp_servers=
+  [obsidian-vault, qmd, berlioz-arbitrage, roster-bus], write vectors absents, auto+garde, 84 skills.
+  Hazard attrapé avant exécution : le `session-start.sh` copié du HOME (tueur de pollers Telegram)
+  neutralisé dans la copie avant start ; setup réel + poller 4656 de Jarvis intacts.
+- Cleanup réversible après chaque phase : aucun agent de mesure laissé, 3 agents prod (agenttest/dev/
+  main) intacts, sources non-mutées.
+
+**RESTE (opérationnel, next session à froid, pleine capacité) :**
+- **Pleine capacité** : `disallowed_tools` n'était QUE pour le double-run isolé de mesure. Les agents
+  migrés pour de vrai gardent TOUS leurs droits (pas de disallowedTools).
+- **Telegram par INSTANCE, pas par agent** (intuition Matteo + audit 2.8 : 1 token=1 connecteur=
+  1 agent) : provisionner un NOUVEAU token/bot pour le Jarvis-Berlioz, qui tourne en parallèle SANS
+  couper le terminal. La "bascule Telegram" n'est donc PAS un switch du même token (pas de
+  double-poll), c'est un nouveau bot pour l'instance Berlioz. Beaucoup plus propre que 2.8b prévoyait.
+- **Double-run pleine capacité** : les deux (terminal + hébergé) en parallèle sur du vrai travail,
+  isolation d'écriture par convention le temps de valider, puis cutover.
+- **Cutover** : Matteo fait le `wsl --shutdown` (répare le pont graphique WSLg mort + table rase),
+  relance les sessions ; reprise sur ces mêmes bases.
+
+---
 
 **2.1 Reprendre la mémoire procédurale à l'import** - **VÉRIFIÉ E2E le 19/08** (phase 1 de la
 migration, ordre `2026-08-19-0805`, branche `fix/phase1-import-memoire-reel`).
