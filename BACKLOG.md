@@ -345,13 +345,36 @@ normal » et charge malgré l'isolation (« any-source-true » ne gate que l'aut
 agent existe donc : déclarer le connecteur voulu comme serveur explicite, par le MÊME mécanisme que
 2.2. TRANSPORT prouvé (recette C6 : un `claudeai-proxy` déclaré+validé atteint les options).
 
-**Ce qui reste OUVERT et remonte à Matteo** : le TRANSPORT n'est pas l'AUTH. Savoir si un
-`claudeai-proxy` explicite s'authentifie EN HEADLESS via l'abonnement présent (`oauthAccount` dans
-`~/.claude.json`), ou s'il exige une re-auth interactive, ne se mesure PAS à sec - il faut une vraie
-session SDK (coût quota + risque de prompt interactif qui bloque en headless). Conformément à l'ordre
-0820, je n'ai pas bricolé : mesure faite, question posée. **Candidat vraie question à Matteo** : mode
-d'auth des connecteurs claude.ai pour un agent Berlioz headless (re-auth ? token d'abonnement
-partagé ?).
+**AUTH TRANCHÉE le 19/08 (ordre `2026-08-19-0840`, décision Matteo : OPTION A) : A MARCHE**, mesuré.
+Recette `sidecar/test-auth-claudeai-a.mjs`, 5/5 (mesure vivante, decor-gate NON MESURE si pas d'auth).
+Option A = l'agent réutilise l'abonnement présent (le CLI auto-fetche les connecteurs). Mesure via
+`query().mcpServerStatus()` (statut par serveur : connected/needs-auth/...), session SANS tour de
+modèle, garde anti-blocage timeout dur :
+- **5/5 cibles de la migration CONNECTED en headless, sans login** : Notion, Vercel, Google Drive,
+  Google Calendar, Gmail. Sur 14 connecteurs claude.ai, **8 connected / 6 needs-auth** (confirme la
+  mesure des 14 connecteurs, règle 13).
+- **REPOND, pas déclaré** : Google Calendar renvoie un vrai résultat d'outil en LECTURE SEULE (un
+  appel, un tour).
+- **Contrôle positif** (une conclusion négative exige un contrôle positif) : isolation ON → la même
+  sonde rend les serveurs locaux et ZÉRO claudeai-proxy - l'instrument marche ET l'isolation coupe
+  l'ambiant. **Falsification (règle 9)** : les 6 needs-auth dans la même session prouvent que le
+  statut distingue l'auth réussie de l'auth manquante (pas un tout-vert), et les connecteurs connected
+  disparaissent sous isolation (le statut répond à la config, il n'est pas fabriqué).
+
+Verdict : **A suffit pour l'AUTH**. Option B (re-auth dédiée) non nécessaire tant que l'abonnement
+couvre les connecteurs cibles. `claudeai-proxy` explicite via `mcpServers` (piste C6) reste possible
+mais inutile ici : l'auto-fetch de l'abonnement suffit.
+
+**2.12 SÉLECTIVITÉ DES CONNECTEURS PAR AGENT - EXIGENCE DURE** (Matteo, 19/08 : confidentialité +
+moindre privilège, « chaque agent ne voit QUE ses connecteurs »). L'auth A ouvre les 8 connecteurs
+d'un coup ; ce n'est PAS acceptable en prod. Mesure du blocage actuel : `garantirIsolationMcp`
+(`isolation.mjs`) force `disableClaudeAiConnectors:true` INCONDITIONNELLEMENT au montage, et ce réglage
+est TOUT-ou-RIEN (booléen). La sélectivité ne peut donc passer ni par ce booléen, ni par `mcpServers`
+(le type `claudeai-proxy` n'est pas dans `McpServerConfig` = stdio|sse|http|sdk, `sdk.d.ts:1049`). Un
+ordre dédié devra d'abord MESURER le bon point d'accroche (allow-list par agent au fetch/montage) avant
+toute implémentation ; si le SDK ne permet pas la sélection par connecteur, ce mur remonte à Matteo.
+Découpage proposé (à confirmer Matteo) : Jarvis = Drive/Agenda/Gmail/Notion ; Claudette = Vercel seul ;
+Vera = ses accès propres, pas de connecteurs claude.ai a priori.
 
 **2.6 Remplacer les hooks shell par des rituels** - OUVERT. Berlioz n'exécute aucun hook.
 Le kill-pollers est déjà rendu inutile par le verrou un jeton un poller.
