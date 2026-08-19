@@ -377,7 +377,7 @@ const CASES = [
   {
     id: "MCP-STRICT",
     guarantee:
-      "strictMcpConfig est pose au montage : le .mcp.json du dossier et le frontmatter des sous-agents cessent d'etre des sources d'execution",
+      "strictMcpConfig est pose au montage pour un agent SANS connecteurs claude.ai attribues (le .mcp.json du dossier et le frontmatter des sous-agents cessent d'etre des sources d'execution ; un agent attribue le leve pour laisser passer l'auto-fetch, l'allowlist all-scopes tenant l'isolation - mesure 19/08)",
     script: "test-mcp-branchement.mjs",
     sabotage: "mcp-strict-desactive",
     breaks: "le reglage n'est plus pose : les deux chemins d'execution mesures le 24/07 se rouvrent",

@@ -7,7 +7,19 @@
 //
 // COMMENT ÇA MARCHE, mesuré (phase A/B, 19/08) : les connecteurs claude.ai sont
 // auto-fetchés par le CLI via l'abonnement (Option A, tranchée). On les filtre
-// PAR AGENT avec la clé de settings `allowedMcpServers` (liste blanche). Mesure :
+// PAR AGENT avec la clé de settings `allowedMcpServers` (liste blanche).
+//
+// DÉPENDANCE CRITIQUE, mesurée le 19/08 au soir (sdk.d.ts:5040 + 3 sondes SDK) :
+// ce mécanisme ne fonctionne QUE si `strictMcpConfig` n'est PAS posé. strict
+// coupe l'auto-fetch ambiant -> l'allowlist n'a rien à filtrer -> l'agent voit
+// ZÉRO outil claude.ai (mesure : montage strict = init.mcp_servers vide de
+// connecteurs ; un claudeai-proxy monté à la main sous strict rend status:
+// failed, l'auth du compte n'étant pas reproductible). agent-child lève donc
+// strict pour un agent qui a des connecteurs attribués, et le garde sinon.
+// Sans cette note, le code d'ici avait l'air complet alors qu'un réglage
+// ailleurs le rendait inerte - un commentaire vrai sur le papier, muet sur ce
+// qui l'empêchait de s'appliquer.
+// Mesure de l'allowlist elle-même :
 //   - l'allowlist gate les serveurs EXTERNES : locaux matchés par serverName,
 //     connecteurs claude.ai matchés par serverUrl ;
 //   - elle est ALL-SCOPES : ce qui n'est pas listé est coupé, y compris les

@@ -27,6 +27,7 @@ import { creerMoteur } from "./memory/rappel.mjs";
 import { tracerPromptSysteme } from "./memory/trace-prompt.mjs";
 import { garantirConnecteursSelectifs, garantirSkillsSelectifs, ETAT } from "./mcp/isolation.mjs";
 import { optionsPluginsDe } from "./mcp/skills-plugins-par-agent.mjs";
+import { connecteursDe } from "./mcp/connecteurs-par-agent.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 
@@ -618,10 +619,27 @@ export function buildSessionOptions({
         },
     // ABSENT tant qu'on ne le demande pas, comme le modele et l'effort : ce
     // reglage ferme des sources de configuration entieres (`.mcp.json` du
-    // projet, reglages, plugins, frontmatter des sous-agents sur disque). Le
-    // poser par defaut avant d'avoir mesure ce que la derniere ligne recouvre
-    // serait construire sur une doc plutot que sur une mesure.
-    ...(strictMcp && !sabotaged("mcp-strict-desactive") ? { strictMcpConfig: true } : {}),
+    // projet, reglages, plugins, frontmatter des sous-agents sur disque).
+    //
+    // MAIS on le LEVE pour un agent qui a des connecteurs claude.ai attribues.
+    // Mesure du 19/08 (sdk.d.ts:5040 + 3 sondes) : les connecteurs claude.ai
+    // sont AUTO-FETCHES via l'abonnement, et `strictMcpConfig:true` coupe cet
+    // auto-fetch - donc l'allowlist `allowedMcpServers` (posee par l'isolation)
+    // n'a plus rien a filtrer et l'agent ne voit AUCUN outil Google/Notion. Un
+    // claudeai-proxy monte a la main echoue (auth du compte non reproductible,
+    // status:failed). Le seul montage qui marche est l'auto-fetch, qu'il faut
+    // donc laisser passer.
+    //
+    // CE N'EST PAS UN TROU D'ISOLATION, falsifie le 19/08 : l'allowlist est
+    // default-deny ET ALL-SCOPES - un `.mcp.json` bidon pose au cwd d'un agent
+    // strict leve N'APPARAIT PAS tant qu'il n'est pas dans l'allowlist, et
+    // APPARAIT des qu'on l'y ajoute (controle positif). Donc l'allowlist couvre
+    // le scope que `strict` fermait ; pour un agent attribue, `strict` etait
+    // redondant. Un agent SANS attribution garde `strict` (ceinture) + son
+    // isolation ferme deja l'ambiant (disableClaudeAiConnectors:true).
+    ...(strictMcp && (connecteursDe(mySlug) ?? []).length === 0 && !sabotaged("mcp-strict-desactive")
+      ? { strictMcpConfig: true }
+      : {}),
     includePartialMessages: true,
     env: buildEnv(),
     stderr: onStderr,
