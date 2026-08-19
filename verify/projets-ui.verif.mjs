@@ -66,7 +66,7 @@ import {
   gotoWithRetry,
   settle,
   freePort,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
 import { ongletHaut } from "./portes.mjs";
 
 const { check, done } = makeCheck();

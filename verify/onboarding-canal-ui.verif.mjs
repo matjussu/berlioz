@@ -13,7 +13,6 @@
 // rougissent - c'est leur falsification.
 //
 // Usage : node verify/onboarding-canal-ui.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,7 +22,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage } from "./portes.mjs";
 
 const { check, done } = makeCheck();
@@ -82,16 +82,10 @@ async function pollFige(page, ms = 3500) {
   return polls() === avant;
 }
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
   env: {
-    ...process.env,
-    ROSTER_WORKSPACE: WS,
     ROSTER_TG_TRANSPORT: path.resolve("sidecar/test/telegram-mock.mjs"),
     ROSTER_TG_MOCK_STATE: MOCK_STATE,
   },
@@ -100,16 +94,6 @@ const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
 let srv = null;
 let s = null;
 try {
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    bridge.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-
   // ---------- W0 : la promesse de l'accueil porte son chemin ----------
   // (verifie sur la source, l'accueil ne s'affiche pas avec un agent seme -
   // meme pattern que C1 pour Discord)
@@ -120,7 +104,7 @@ try {
   );
 
   srv = await startPreview({
-    command: "./node_modules/.bin/vite --port {port} --strictPort",
+    command: pont.viteCommand(),
   });
   s = await launchPage({ device: "desktop" });
   await s.page.setViewportSize({ width: 1440, height: 900 });
@@ -259,7 +243,7 @@ try {
 } finally {
   if (s) await s.close();
   if (srv) srv.stop();
-  bridge.kill();
+  pont.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

@@ -27,7 +27,7 @@ import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeCheck, launchPage, freePort } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { makeCheck, launchPage, freePort } from "../../.claude/verify-kit/harness.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const arg = process.argv.find((a) => a.startsWith("--racine="));

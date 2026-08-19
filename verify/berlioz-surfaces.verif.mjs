@@ -17,7 +17,6 @@
 // place. Une connexion gardee ouverte pendant que la page charge lui vole sa
 // place et l'appel reste en l'air (constate sur le vecteur regles).
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,7 +26,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { poserEnveloppe, enveloppe } from "./decor-ordres.mjs";
 import { ouvrirReglage, ongletHaut, appMontee, ouvrirAgent } from "./portes.mjs";
 
@@ -94,35 +94,9 @@ const capturees = [];
 // Outils
 // --------------------------------------------------------------------------
 
-function tuerPont() {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-}
-
-async function monterPont(ws) {
-  tuerPont();
-  const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: ws, ROSTER_CHILD_PATH: ENFANT },
-  });
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-    pont.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
-  return pont;
-}
-
 /** Un appel, une connexion, puis on referme (cf. note mono-client en tete). */
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -210,9 +184,13 @@ async function fermer(page, nom) {
 // --------------------------------------------------------------------------
 
 const WS_VIDE = neufDossier("vide");
-let pont = await monterPont(WS_VIDE);
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+let pont = await demarrerPontDeTest({ workspace: WS_VIDE, env: { ROSTER_CHILD_PATH: ENFANT } });
+// Le seul serveur vite sert les trois phases : le pont de la phase B (garni)
+// sera reconstruit sur CE port pour que le front reste valable.
+const PORT_PONT = pont.port;
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 let s = await launchPage({ device: "desktop", initStorage: EPINGLE, reducedMotion: "reduce", init: FIGER_ANIMATIONS });
 
@@ -230,7 +208,7 @@ try {
   });
 } finally {
   await s.close();
-  pont.kill();
+  pont.arreter();
 }
 
 // --------------------------------------------------------------------------
@@ -238,7 +216,20 @@ try {
 // --------------------------------------------------------------------------
 
 const WS = neufDossier("garni");
-pont = await monterPont(WS);
+// Redemarrage sur un AUTRE workspace (vide -> garni) : l'environnement change,
+// donc pont.redemarrer() ne convient pas (il rejoue le MEME env). On attend la
+// mort du pont precedent puis on reconstruit sur le MEME port force, pour que
+// l'unique serveur vite continue de pointer le bon pont.
+pont.arreter();
+await new Promise((r) => {
+  if (pont.bridge.exitCode !== null || pont.bridge.signalCode !== null) r();
+  else pont.bridge.once("exit", r);
+});
+pont = await demarrerPontDeTest({
+  workspace: WS,
+  portForce: PORT_PONT,
+  env: { ROSTER_CHILD_PATH: ENFANT },
+});
 
 // Decor pose AVANT la page. Trois agents (dont un nom long, pour eprouver la
 // troncature), un projet, une demande en attente, un canal non demarre (donc
@@ -750,7 +741,7 @@ try {
   if (s.consoleErrors.length) console.error(s.consoleErrors);
 } finally {
   await s.close();
-  pont.kill();
+  pont.arreter();
 }
 
 // --------------------------------------------------------------------------
@@ -761,7 +752,7 @@ try {
 // tourne. Cette phrase est une zone de PROSE LONGUE : la compensation du
 // monospace s'y juge.
 
-tuerPont();
+pont.arreter();
 s = await launchPage({ device: "desktop", initStorage: EPINGLE, reducedMotion: "reduce", init: FIGER_ANIMATIONS });
 try {
   await s.page.setViewportSize({ width: 1440, height: 900 });

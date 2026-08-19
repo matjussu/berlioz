@@ -8,43 +8,44 @@
 // La spec monte ELLE-MEME le pont de dev sur un workspace jetable VIDE :
 // les etats captures (premier lancement, panneau rituels vide) sont
 // deterministes - aucune date, aucun contenu variable.
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test, expect } from "/home/matteo_linux/projets/.claude/verify-kit/test.mjs";
-import { settle } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { test, expect } from "../../.claude/verify-kit/test.mjs";
+import { settle } from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirReglage, appMontee, ongletHaut } from "./portes.mjs";
 
-let bridge = null;
+let pont = null;
 let WS = null;
 
 test.beforeAll(async () => {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
   WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-visual-"));
-  bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: WS },
-  });
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-    bridge.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
+  // Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+  //
+  // SPECIFICITE DE CETTE SPEC, et une partie est SUPPOSEE, pas mesuree. Le
+  // front n'est pas servi par la spec : elle navigue en `page.goto("/")`, donc
+  // une baseURL et un serveur de front sont fournis par un runner Playwright
+  // EXTERNE. MESURE : aucun fichier de config Playwright (baseURL/webServer) ni
+  // script de lancement n'a ete trouve dans le depot au 19/08 - le mecanisme de
+  // service reste donc a etablir cote operateur, non verifie ici. MESURE aussi :
+  // le front lit `VITE_BRIDGE_PORT` (`src/lib/agentHost.ts:605`, defaut "8790")
+  // pour savoir quel pont joindre.
+  //
+  // Consequence : pour que le front et CE pont visent le meme port sans jamais
+  // 8790, l'operateur pose `VITE_BRIDGE_PORT` (une seule variable, heritee par
+  // le front ET lue ici) ; la garde de pont-de-test refuse 8790. Sans elle, le
+  // pont prend un port libre - il ne tue plus la prod (contrainte 6.17
+  // satisfaite), mais le front resterait sur 8790 et ne le joindrait pas. La
+  // coordination du port reste donc a la charge de l'operateur.
+  const portFront = Number(process.env.VITE_BRIDGE_PORT) || null;
+  pont = await demarrerPontDeTest({ workspace: WS, portForce: portFront });
 });
 
 /** Appel du moteur par le pont de dev, pour ce que le decor ne peut pas ecrire
  *  lui-meme sans inventer un format. */
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -74,7 +75,7 @@ async function rpc(method, params) {
 }
 
 test.afterAll(() => {
-  bridge?.kill();
+  pont?.arreter();
   if (WS) fs.rmSync(WS, { recursive: true, force: true });
 });
 

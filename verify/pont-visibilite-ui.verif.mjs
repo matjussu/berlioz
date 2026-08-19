@@ -22,11 +22,11 @@
 //
 // Usage : node verify/pont-visibilite-ui.verif.mjs
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
@@ -102,30 +102,17 @@ fs.writeFileSync(
   JSON.stringify({ mcpServers: { fantome: { command: "/usr/bin/ce-binaire-nexiste-pas", args: [] } } }, null, 2),
 );
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
 // ROSTER_SABOTAGE=pont-baseline-instable : FORCE l'instabilite de la baseline
 // heritee (les 2 captures different a coup sur) -> D3 Sens 2 DETERMINISTIQUEMENT
 // NON MESURE. Sans ce forcage, "instable -> gris" ne se prouverait que sur un run
 // flaky chanceux (finding #2). On prouve donc l'absence de mur de rouges A COUP SUR.
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: { ...process.env, ROSTER_WORKSPACE: WS, ROSTER_SABOTAGE: "pont-baseline-instable" },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 12_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_SABOTAGE: "pont-baseline-instable" },
 });
 
-const srv = await startPreview({ command: "./node_modules/.bin/vite --port {port} --strictPort" });
+const srv = await startPreview({ command: pont.viteCommand() });
 
 // Lit un chip de verdict (libelle + couleur calculee) dans le panneau ouvert.
 // `cle` : "declare mort" (volet D3 Sens 1) ou un libelle de dimension ("Effort").
@@ -288,7 +275,7 @@ try {
 } finally {
   if (page1) await page1.close().catch(() => {});
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   try {
     fs.rmSync(WS, { recursive: true, force: true });
   } catch {

@@ -16,7 +16,6 @@
 //
 // Usage : node verify/effort-ui.verif.mjs
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import {
   startPreview,
@@ -24,29 +23,15 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
 
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
-});
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+const pont = await demarrerPontDeTest({ workspace: `${process.env.HOME}/AgentDesk` });
 
 // Ce scenario CLIQUE sur de vrais reglages : il modifie donc l'agent.json de
 // l'agent teste. Une verification qui laisse la configuration de l'utilisateur
@@ -57,7 +42,7 @@ const FICHE = `${process.env.HOME}/AgentDesk/agents/dev/agent.json`;
 const ficheAvant = fs.existsSync(FICHE) ? fs.readFileSync(FICHE, "utf8") : null;
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop" });
 
@@ -152,7 +137,7 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   // Restauration de la fiche telle qu'elle etait avant le scenario.
   if (ficheAvant !== null) fs.writeFileSync(FICHE, ficheAvant);
 }

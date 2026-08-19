@@ -25,7 +25,6 @@
 //   node verify/accord-surfaces.verif.mjs   # A2 doit rougir (bureau 2, mobile 1)
 //
 // Usage : node verify/accord-surfaces.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +35,8 @@ import {
   freePort,
   startPreview,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { garnir } from "./decor-tableau-bord.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -67,32 +67,16 @@ garnir(WS, ensureProject);
 const ATTENDU_OUVERTES = 1;
 const ATTENDU_CLOS = 1;
 
-let bridge = null;
+let pont = null;
 let srvMobile = null;
 let vite = null;
 let s = null;
 try {
   // ---------- le BUREAU : pont de dev + serveur Vite ----------
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-  bridge = spawn("node", [path.join(RACINE, "sidecar/src/dev-bridge.mjs")], {
-    stdio: ["ignore", "pipe", "inherit"],
-    env: { ...process.env, ROSTER_WORKSPACE: WS },
-  });
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error("dev-bridge : pas pret")), 15_000);
-    bridge.stdout.on("data", (d) => {
-      if (String(d).includes("ws://")) {
-        clearTimeout(t);
-        resolve();
-      }
-    });
-  });
+  // Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+  pont = await demarrerPontDeTest({ workspace: WS });
   vite = await startPreview({
-    command: "./node_modules/.bin/vite --port {port}",
+    command: pont.viteCommand(),
     cwd: RACINE,
     timeoutMs: 60_000,
   });
@@ -200,7 +184,7 @@ try {
   if (s) await s.close();
   if (srvMobile) await new Promise((r) => srvMobile.close(r));
   if (vite) vite.stop();
-  bridge?.kill();
+  pont?.arreter();
   fs.rmSync(WS, { recursive: true, force: true });
 }
 

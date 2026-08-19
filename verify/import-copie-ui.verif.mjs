@@ -20,7 +20,6 @@
 // fenetre reelle ; il n'est pas couvert ici et ne doit pas etre affirme.
 //
 // Usage : node verify/import-copie-ui.verif.mjs
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,7 +29,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 const HOME = os.homedir();
@@ -47,30 +47,13 @@ fs.writeFileSync(path.join(SRC, ".claude", "skills", "exemple.md"), "# skill\n")
 
 fs.mkdirSync("verify/captures", { recursive: true });
 
-// dev-bridge : kill par PORT (jamais pkill -f, qui matche son propre shell)
-try {
-  execSync("fuser -k 8790/tcp 2>/dev/null");
-} catch {
-  /* port libre */
-}
-const bridge = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  // Le superviseur lit ROSTER_WORKSPACE : l'import ecrira donc dans le
-  // dossier temporaire, jamais dans le vrai espace de travail de Matteo.
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 10_000);
-  bridge.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
-});
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+// Le superviseur lit ROSTER_WORKSPACE : l'import ecrira donc dans le
+// dossier temporaire, jamais dans le vrai espace de travail de Matteo.
+const pont = await demarrerPontDeTest({ workspace: WS });
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  command: pont.viteCommand(),
 });
 const s = await launchPage({ device: "desktop" });
 
@@ -164,7 +147,7 @@ try {
 } finally {
   await s.close();
   srv.stop();
-  bridge.kill();
+  pont.arreter();
   // Rien ne reste dans le HOME de Matteo.
   fs.rmSync(RACINE, { recursive: true, force: true });
 }

@@ -22,11 +22,11 @@
 //
 // Usage : node verify/intendance-reelle.verif.mjs
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { makeCheck } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+import { makeCheck } from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 
@@ -82,32 +82,12 @@ const ATTENDUS = {
   chantiers: [/legende/i, /cache|lru/i, /headless|test/i],
 };
 
-const tuerPont = () => {
-  try {
-    execSync("fuser -k 8790/tcp 2>/dev/null");
-  } catch {
-    /* port libre */
-  }
-};
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+// PAS de ROSTER_CHILD_PATH : c'est le VRAI agent-child, donc une vraie
+// session Agent SDK. C'est toute la difference avec l'autre vecteur.
+const pont = await demarrerPontDeTest({ workspace: WS });
 
-tuerPont();
-const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  // PAS de ROSTER_CHILD_PATH : c'est le VRAI agent-child, donc une vraie
-  // session Agent SDK. C'est toute la difference avec l'autre vecteur.
-  env: { ...process.env, ROSTER_WORKSPACE: WS },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-  pont.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
-});
-
-const ws = new WebSocket("ws://localhost:8790");
+const ws = new WebSocket(`ws://localhost:${pont.port}`);
 await new Promise((r, j) => {
   ws.addEventListener("open", r);
   ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -269,8 +249,7 @@ try {
   console.log(`\n  Etat final de l'operation : ${op.etat} (${op.reussies} ecrites, ${op.echouees} refusees)\n`);
 } finally {
   ws.close();
-  pont.kill();
-  tuerPont();
+  pont.arreter();
 }
 
 done();

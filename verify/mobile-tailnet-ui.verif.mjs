@@ -37,7 +37,6 @@
 //
 // ZERO QUOTA : dev-bridge, aucune session SDK.
 
-import { spawn, execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,7 +46,8 @@ import {
   makeCheck,
   gotoWithRetry,
   settle,
-} from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { detecterTailnet } from "../sidecar/src/mobile/tailnet.mjs";
 
 const { check, done } = makeCheck();
@@ -89,47 +89,21 @@ if (!det.up || !det.ipv4) {
   process.exit(2);
 }
 
-// LE DECOR SE NETTOIE AVANT DE MESURER, ET SUR LES DEUX PORTS.
+// Pont de test ISOLE sur des ports LIBRES, jamais 8790/8792 (BACKLOG 6.17).
 //
-// 8790 est le pont de dev, 8792 l'ecoute mobile. Un residu d'une execution
-// precedente sur 8792 fait echouer `mobile.start` en EADDRINUSE - et le
-// vecteur accuse alors le produit d'un defaut qui appartient au decor. C'est
-// arrive au premier jet de ce fichier.
-//
-// On tue PAR PORT, jamais par un grep sur un nom de process : un grep se
-// trouve lui-meme, et il tue ce qu'il ne visait pas.
-const tuerPorts = () => {
-  for (const port of [8790, 8792]) {
-    try {
-      execSync(`fuser -k ${port}/tcp 2>/dev/null`);
-    } catch {
-      /* port libre */
-    }
-  }
-};
-const tuerPont = tuerPorts;
-
-tuerPorts();
-const pont = spawn("node", ["sidecar/src/dev-bridge.mjs"], {
-  stdio: ["ignore", "pipe", "inherit"],
-  env: {
-    ...process.env,
-    ROSTER_WORKSPACE: WS,
-    ...(MOTEUR_SABOTAGE ? { ROSTER_SABOTAGE: MOTEUR_SABOTAGE } : {}),
-  },
-});
-await new Promise((resolve, reject) => {
-  const t = setTimeout(() => reject(new Error("dev-bridge timeout")), 15_000);
-  pont.stdout.on("data", (d) => {
-    if (String(d).includes("ws://")) {
-      clearTimeout(t);
-      resolve();
-    }
-  });
+// Ce vecteur est le seul a toucher AUSSI le port mobile : il demande donc un
+// port mobile libre (mobile:true -> pont.portMobile), passe a mobile.start
+// plus bas. L'ancien decor tuait 8790 ET 8792 par fuser - les deux ports de
+// la production. Sur des ports libres il n'y a aucun residu a tuer, et surtout
+// on ne touche jamais l'ecoute mobile vivante de Berlioz.
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  mobile: true,
+  env: MOTEUR_SABOTAGE ? { ROSTER_SABOTAGE: MOTEUR_SABOTAGE } : {},
 });
 
 async function rpc(method, params) {
-  const ws = new WebSocket("ws://localhost:8790");
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
   await new Promise((r, j) => {
     ws.addEventListener("open", r);
     ws.addEventListener("error", () => j(new Error("dev-bridge injoignable")));
@@ -159,7 +133,8 @@ async function rpc(method, params) {
 }
 
 const srv = await startPreview({
-  command: "./node_modules/.bin/vite --port {port} --strictPort",
+  // Front servi pointant CE pont (VITE_BRIDGE_PORT), pas la production.
+  command: pont.viteCommand(),
 });
 const s = await launchPage({
   device: "desktop",
@@ -264,7 +239,9 @@ try {
   // L'adresse doit maintenant porter l'IP tailnet REELLE de cette machine,
   // celle que la CLI Tailscale rapporte - pas une supposition du vecteur.
   // -------------------------------------------------------------------
-  await rpc("mobile.start", { host: "0.0.0.0" });
+  // Port mobile LIBRE (jamais 8792, l'ecoute mobile de la prod) : c'est le port
+  // que la sonde composera et que l'assertion d'adresse verifie plus bas.
+  await rpc("mobile.start", { host: "0.0.0.0", port: pont.portMobile });
   await ouvrirVueMobile();
   await attendreSonde(["repond", "ne-repond-pas", "non-mesure"]);
   const allume = await surface();
@@ -278,7 +255,7 @@ try {
     `l'adresse tailnet REELLE de ce poste est affichee (${det.ipv4})`,
   );
   check(
-    allume.url === `http://${det.ipv4}:8792/`,
+    allume.url === `http://${det.ipv4}:${pont.portMobile}/`,
     allume.url
       ? `l'adresse a composer est MESUREE, plus un trou a remplir (${allume.url})`
       : "aucune adresse affichee alors que le tailnet est up et que l'ecoute est active",
@@ -382,8 +359,7 @@ try {
 } finally {
   await s.close();
   await srv.stop?.();
-  pont.kill();
-  tuerPont();
+  pont.arreter();
 }
 
 done();
