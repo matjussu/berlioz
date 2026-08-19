@@ -31,6 +31,36 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
+## 0. Migration hébergement visible (2026-08-19) — reprise active
+
+> Projet réactivé le 2026-08-19 : héberger Jarvis + Claudette DANS Berlioz, visibles/pilotables
+> par Matteo. Briques 1 (app Tauri visible) et 2 (agents pleine capacité, vault monté+validé,
+> connecteurs claude.ai) LIVRÉES et vérifiées ce soir. Test live en cours a fait surgir les
+> items ci-dessous.
+
+- **Résilience du moteur après mort (OOM/crash)** - OUVERT (URGENT). Mesuré le 19/08 : quand le
+  supervisor meurt en cours de session, `agentHost.request()` throw "agent-host non demarre" et
+  rien ne rappelle `agentHost.start()` (appelé seulement au montage, useRoster.ts:573). Le bouton
+  "relancer un agent" et la création de canal deviennent inertes. Fix retenu (option b, décision
+  Jarvis/Matteo 19/08) : action explicite "redémarrer le moteur" dans l'UI (ConnectingState)
+  câblée sur `agentHost.start()` (déjà idempotent, `starting` remis à null sur `host.down`). Pas
+  de respawn auto silencieux (risque de boucle sur cause persistante).
+- **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
+  connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
+  lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À
+  outiller proprement : verbe supervisor + sélecteur d'agent dans le panneau canaux.
+- **Prévention OOM** - OUVERT. La mort du moteur du 19/08 était un OOM (WSL 5.8Gi saturé par
+  app+vite+cargo+supervisor+agent opus+brokers+2 terminaux). Le bouton "redémarrer" restaure mais
+  ne PRÉVIENT pas. À cadrer : budget mémoire, limite de node concurrents, éventuel garde de charge.
+- **Durabilité auto de l'app GUI (critère 6)** - OUVERT. Le sentinel headless (sans DISPLAY) ne
+  peut pas relancer `pnpm tauri dev` (mesuré 22/07 + 31/07). Pour ce soir l'app est lancée détachée
+  (setsid) mais sa relance auto au reboot n'est pas assurée. Chemin propre = autostart graphique
+  côté Windows/WSLg au login. À concevoir avec Matteo.
+- **Sécurité agent hébergé** - FAIT (19/08). Neutralisé dans la copie hébergée du CLAUDE.md de
+  jarvis (surcouche MODE HÉBERGÉ) : aucun kill de process (trigger-d OFF pour toujours), pas
+  d'auto-routine de démarrage, pas d'initiative autonome, comm par bus interne. Scope double-run,
+  a/b/c non destructifs à réexaminer après cutover.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
