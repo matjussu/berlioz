@@ -11,6 +11,7 @@
 // (regle 9) : le resultat porte toujours ok=false + une raison exploitable.
 
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 
 /**
  * @param {object} opts
@@ -19,6 +20,13 @@ import { spawn } from "node:child_process";
  * @param {typeof spawn} [opts.spawnFn] spawn injectable (mock en test)
  */
 export function makeTranscriber({ bin, model, spawnFn = spawn }) {
+  // Un binaire livre comme ressource Tauri peut perdre son bit executable a
+  // l'extraction (AppImage/deb). On le repose au montage, best-effort : sans
+  // ca le spawn echouerait en EACCES a chaque vocal. Silencieux si le chemin
+  // n'existe pas encore (dev) ou si le FS refuse (le spawn dira l'erreur).
+  try {
+    fs.chmodSync(bin, 0o755);
+  } catch {}
   return function transcribe(inputPath, { language = "fr", threads = 4 } = {}) {
     return new Promise((resolve) => {
       const args = [

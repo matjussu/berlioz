@@ -2,6 +2,7 @@
 // shell Tauri, protocole JSON-lines sur stdio (voir docs/SPEC-v0.md).
 
 import { Command, type Child } from "@tauri-apps/plugin-shell";
+import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 
 declare const __SIDECAR_PATH__: string;
@@ -641,6 +642,23 @@ export class AgentHost {
   // afficher "agent-host ferme" alors que le premier tournait tres bien.
   // Le mode navigateur ne pouvait pas le reveler - les deux appels y
   // partagent la meme connexion au dev-bridge. Ecart simule/reel.
+  // Chemins STT (binaire + modele) resolus depuis les ressources bundlees.
+  // resolveResource construit un chemin absolu sous le dossier ressources de
+  // l'app ; l'EXISTENCE reelle est verifiee cote sidecar (Node a fs) avant
+  // d'activer le STT, donc en dev/sans bundle on transmet des chemins inertes
+  // et le STT se desactive sans bruit.
+  async #resolveSttEnv(): Promise<Record<string, string>> {
+    try {
+      const [bin, model] = await Promise.all([
+        resolveResource("stt-resources/berlioz-stt"),
+        resolveResource("stt-resources/ggml-distil-fr.bin"),
+      ]);
+      return { BERLIOZ_STT_BIN: bin, BERLIOZ_STT_MODEL: model };
+    } catch {
+      return {};
+    }
+  }
+
   start(): Promise<void> {
     this.starting ??= this.doStart();
     return this.starting;
@@ -653,8 +671,15 @@ export class AgentHost {
       // personne (mesure du 22/07) : `sentinelleUrl` valait donc toujours
       // null en usage reel, et la capacite de diagnostic annoncee n'existait
       // pas. On la transmet ici, a l'endroit meme ou le sidecar est lance.
+      // STT vocal : chemins du binaire + modele BUNDLES (ressources Tauri),
+      // resolus a l'absolu et transmis au sidecar par env. Le sidecar
+      // (supervisor) les lit dans BERLIOZ_STT_MODEL/BIN. Defensif : en dev ou
+      // si les ressources ne sont pas embarquees, on n'ajoute rien et le STT se
+      // desactive gracieusement (les vocaux sont publies avec un marqueur, pas
+      // de crash). Zero appel reseau : resolveResource lit le disque local.
+      const sttEnv = await this.#resolveSttEnv();
       const cmd = Command.create("node", [__SIDECAR_PATH__], {
-        env: { ROSTER_SENTINELLE_URL: "http://127.0.0.1:8791/api/vivant" },
+        env: { ROSTER_SENTINELLE_URL: "http://127.0.0.1:8791/api/vivant", ...sttEnv },
       });
       cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
       cmd.stderr.on("data", (chunk: string) =>
