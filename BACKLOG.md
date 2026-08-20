@@ -69,6 +69,62 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   disposed" dans la session hébergée, contourné par rerank:false. À diagnostiquer (cycle de vie
   d'un objet qmd partagé entre instances concurrentes ?).
 
+## 0-bis. Optimisation ressources 2026-08-20 — CHANTIER CLOS ✅
+
+> Objectif atteint : Berlioz produit public tenant 10+ agents sur 6 Go WSL sans perte de fonctionnalité.
+> **A/C/D/E/B tous FAITS + MESURÉS + FALSIFIÉS, mergés, déployés, ACTIFS sur le binaire release.**
+> Décisions Matteo tenues : 1 SEUL écrivain vault (Jarvis, garanti PAR CONSTRUCTION via read-only),
+> réveil autonome des suspendus, mutualisation gardant l'isolation, release pour users. Volet système
+> (F) = Jarvis (sudo Matteo). Clôture live du 20/08 : app relancée sur le release, supervisor + qmd 9800
+> + vault 9810 frais, orphelin qmd nettoyé.
+>
+> **Triptyque RAM/agent final (mesuré) : 471 Mo (Jarvis écrivain, garde son mcpvault) / 395 (lecteur type,
+> -76,5 = effet D) / 328 (bare, plancher A+C+D).** Gains par levier : A -117, C -95, D -76,5/lecteur,
+> E rend l'agent entier (~328 Mo bare) + réveil ~1,9 s (resume-chaud), B ~200 Mo/app (release+supervisor
+> 261 vs stack dev ~465).
+
+Leviers (tous clos) :
+- [x] A. mcpvault invocation DIRECTE (pas `npx`/`npm exec`) - **-117 Mo/agent**. Bin stable
+      `/home/matteo_linux/.nvm/.../mcpvault` 0.16, déclaration jarvis re-validée (empreinte).
+- [x] B. Release build (front embarqué, plus de vite/esbuild/pnpm double) - **~200 Mo/app**. FIX du finding
+      devUrl->frontendDist : `pnpm tauri build --no-bundle` (le `cargo build --release` seul gardait
+      devUrl:1420 -> webview blanc). Binaire 18 Mo à `target/release/berlioz`, ACTIF (app relancée dessus).
+- [x] C. qmd partagé HTTP daemon (`qmd mcp --http`) - **-95 Mo/agent**. Mergé #48 + déployé + ACTIF
+      (daemon 9800, spawné après le verrou, kill au shutdown, dégradation gracieuse). Falsif verte
+      (qmd-http-partage-absent -> C1/C3 rougissent).
+- [x] D. mcpvault read-only partagé via **mcp-proxy** (multiplexeur stdio->HTTP) - **-76,5 Mo/lecteur**.
+      Mergé #50 (sha e3561824) + déployé + ACTIF (daemon 9810). Écrivain unique (Jarvis) PAR CONSTRUCTION :
+      serveur `--read-only` -> outils de mutation absents (11 vs 18) + mutation rejetée + 0 effet disque,
+      PROUVÉ chaîne complète HTTP (StreamableHTTP -> mcp-proxy -> mcpvault) avec contrôle positif (20/08).
+      Falsif verte : vault-partage-absent -> D1/D4 rougissent ; vault-partage-ecriture-ouverte -> le pilier
+      rougit (test-vault-readonly). Prereq machine : `mcp-proxy` installé (comme qmd/mcpvault externes).
+- [x] E. Suspension idle (stop SDK + respawn au réveil) - le multiplicateur >10 agents. Mergé #49 + ACTIF.
+      Pilotée RAM (plancher 800Mo), idle-only, seuil 20min, dégradation gracieuse (refus clair, jamais OOM),
+      réveil autonome dans deliverToAgent. **Mesuré : suspension rend ~328 Mo/agent (process parti),
+      réveil ~1,9 s** (resume-chaud, synergie C : pas de cold-start). Falsif verte
+      (suspension-ne-libere-rien / reveil-ne-reprend-pas rougissent).
+- [ ] F. Système (Jarvis, sudo Matteo) : zram, swappiness 60->10-20, cgroup/budget par agent,
+      autoMemoryReclaim (.wslconfig). HORS-CHANTIER, à Jarvis.
+- [ ] Fusion agent-child dans supervisor (-92 Mo/agent) - ÉCARTÉ sauf besoin extrême (perd l'isolation
+      crash par agent).
+
+Volet PERF (audit 20/08, mesuré sur bridge jetable isolé) :
+- FINDING : latences RPC ~0,5ms, fork ~280ms, 1er tour cold ~3,1s = négligeables/attendus. La
+  CONCURRENCE active N'est PAS bornée par le CPU i3 : à N=3 tous répondent (~7s), l'AUTH/INIT est
+  légèrement sérialisé (~5,4s vs 3s solo). Le "90s hang" NE s'est PAS reproduit -> transitoire, pas un
+  mur (auto-corrigé, règle 13). FILE d'ordonnancement ÉCARTÉE (pas de rate-API mesuré, la génération scale).
+- FINDING (20/08) : l'app NE respawn PAS le supervisor automatiquement (useRoster.ts:631, décision Q2
+  délibérée anti-boucle). Restart = geste humain (bouton "Redémarrer le moteur" après host.down) OU
+  relance complète de l'app. Pas de "watchdog" auto - assomption corrigée par la mesure.
+
+Restes HORS-CHANTIER (non bloquants) :
+- [ ] Modèle par agent - réglé par Matteo dans l'UI (agent.json existe déjà). RAYÉ du dev.
+- [ ] Auth chaude/partagée - BASSE PRIORITÉ, mitigation pire-cas transitoire.
+- [ ] t_init instrumenté - PR #51 ouverte (événement `agent.t-init` + `t_init_ms` dans agentStatus),
+      en attente de vérif/merge. Rattrape le 90s s'il récidive.
+- [ ] Cutover migration (consolidation arbre dev/prod) - voir Handoff cutover.
+- [ ] Geste UI restant : Matteo relance l'agent Jarvis hébergé (tombé au crash supervisor du 20/08).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
