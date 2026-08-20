@@ -1,0 +1,4 @@
+/target
+# Modeles GGML : jamais commites (182 Mo a 1 Go). Materialises au build /
+# bundles comme ressource Tauri. Voir README.
+*.bin
