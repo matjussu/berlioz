@@ -99,13 +99,26 @@ Leviers (ordre gain/effort) :
       (jarvis sans qmd stdio propre) à observer au prochain start jarvis. Read-only, règle le cold-start 70s.
 - [ ] D. mcpvault partagé (stdio-only -> pont stdio->HTTP) - ~200 Mo/agent. Décision Matteo : vault
       partagé en READ-ONLY pour tous, 1 SEUL écrivain = Jarvis (chemin d'écriture dédié). OUVERT.
-- [ ] E. Suspension idle (kill SDK + --resume au réveil) - le multiplicateur >10 agents. Idle-only,
-      quota-safe, seuil généreux, réveil autonome. Synergie avec C (réveil sans cold-start). Coût
-      réveil à mesurer. OUVERT.
+- [~] E. Suspension idle (kill SDK + --resume au réveil) - le multiplicateur >10 agents. CODE + FALSIF
+      FAIT (branche feat/optim-e-suspension-idle) : suspension pilotée par RAM (plancher 800Mo), idle-only,
+      seuil 20min, dégradation gracieuse (refus clair, jamais OOM), réveil autonome dans deliverToAgent.
+      Falsif verte (leviers suspension-ne-libere-rien / reveil-ne-reprend-pas rougissent). RESTE : merge +
+      appliquer à une fenêtre + mesurer le coût réveil réel (1-2 tours). Synergie C (réveil sans cold-start).
 - [ ] F. Système (Jarvis en parallèle) : zram, baisser swappiness (60->10-20), cgroup/budget par agent
       (anti-OOM), autoMemoryReclaim (.wslconfig). OUVERT.
 - [ ] Fusion agent-child dans supervisor (-92 Mo/agent) - ÉCARTÉ sauf besoin extrême (perd l'isolation
       crash par agent).
+
+Volet PERF (audit 20/08, mesuré sur bridge jetable isolé) :
+- FINDING : latences RPC ~0,5ms, fork ~280ms, 1er tour cold ~3,1s = négligeables/attendus. La
+  CONCURRENCE active N'est PAS bornée par le CPU i3 (load 0.66 à N=3) : à N=3 tous répondent (~7s),
+  l'AUTH/INIT est légèrement sérialisé (~5,4s vs 3s solo, ~200ms de décalage). Génération scale. Le
+  "90s hang" d'un 1er test NE s'est PAS reproduit -> transitoire, pas un mur (auto-corrigé, règle 13).
+- [ ] Modèle par agent (agent.json, existe déjà) - win latence+quota pas cher. À câbler/documenter. OUVERT.
+- [ ] Auth chaude/partagée - BASSE PRIORITÉ, mitigation du pire-cas transitoire (pas pour +2s). OUVERT.
+- [ ] Instrumenter t_init (log/compteur léger) - rattraper le 90s hang s'il récidive, savoir s'il est lié
+      au 1er auth à froid du boot. OUVERT.
+- FILE d'ordonnancement (concurrence) : ÉCARTÉE - pas de rate-API de génération mesuré, la génération scale.
 
 ## 1. EN COURS
 
