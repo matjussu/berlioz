@@ -125,7 +125,7 @@ Restes HORS-CHANTIER (non bloquants) :
 - [ ] Cutover migration (consolidation arbre dev/prod) - voir Handoff cutover.
 - [ ] Geste UI restant : Matteo relance l'agent Jarvis hébergé (tombé au crash supervisor du 20/08).
 
-## 0-ter. STT vocal FR embarqué 2026-08-20 — EN COURS (branche `feature/berlioz-stt-vocal-fr`)
+## 0-ter. STT vocal FR embarqué 2026-08-20 — CHANTIER CLÔTURÉ ✅ (livré + déployé + validé live)
 
 > Objectif (go Matteo, ordre Jarvis 2026-08-20) : envoyer des VOCAUX aux agents Berlioz via
 > Telegram et qu'ils les LISENT. Exigences dures : natif app, EXCELLENT français, 100%
@@ -160,17 +160,29 @@ Décisions figées SUR MESURE (traces : `docs/DESIGN-STT-vocal-fr.md`, `docs/DES
       `agentHost.ts` resolveResource -> env, `supervisor.mjs` gate existsSync, `stt.mjs` chmod exec,
       `scripts/preparer-stt-bundle.sh`. Ressources matérialisées dans `src-tauri/stt-resources/`.
       Validé : TSC OK, node --check OK, tauri.conf valide.
+- [x] Déploiement LIVE Node FAIT + VALIDÉ EN LIVE (~/berlioz-production). `scripts/deploy-stt.sh`
+      (PR #56, validé Jarvis) : matérialise binaire+modèle à `~/.berlioz-stt/` + pull --ff-only +
+      stop PID-dérivé + relance GUI détachée avec env STT + vérif falsifiable `/proc/environ` +
+      rollback. Env propagé VÉRIFIÉ (le supervisor porte `BERLIOZ_STT_MODEL`). **Matteo a envoyé un
+      vrai vocal -> agent hébergé l'a reçu TRANSCRIT (distil, 11,83 s) et a agi dessus.** Le trou
+      d'hier (vocal reçu sans décodage) est comblé.
+- [x] Polish NOMS PROPRES : amorçage `initial_prompt` MESURÉ inefficace sur distil (3 formes,
+      "Jarvis" -> "l'agent d'oeuvre" avec et sans, dégradait "Claudette") -> ABANDONNÉ. Remplacé par
+      correction POST-transcription déterministe (PR #57 `c85ed25`) : dico JSON éditable à chaud
+      (`stt-corrections.mjs` + `stt-corrections.json`, matching bornes unicode, 0 redeploy pour
+      éditer), câblé connector/supervisor via `BERLIOZ_STT_CORRECTIONS_FILE`, `deploy-stt.sh` étendu
+      (seed-si-absent). Falsif 3 volets verte (corrige/diff-ciblé/anti-sur-remplacement). Déployé +
+      validé live. Graine synchronisée avec ReadKode (PR #58 `5740bc5`, bare "read code" exclu car
+      sur-corrigeait). Ref vault : `06-Références/Berlioz-Dictionnaire-Corrections-Vocal-STT`.
+
+Total : 8 PR sur main. Reste au PACKAGING seulement (hors chantier live, non bloquant) :
 - [ ] **offline-DANS-L'ARTEFACT : À VÉRIFIER au 1er `pnpm tauri build`** (packaging/release). Le
       mécanisme est câblé et les ressources sont au chemin attendu, mais la présence effective du
       modèle dans l'installeur N'EST PAS prouvée tant que le bundle complet (~700 Mo) n'a pas tourné
       + inspection. Outillage AppImage/deb/linuxdeploy sous WSL à confirmer. PAS de claim "vérifié".
-      (décision Jarvis 20/08 : reporté au packaging, le live deploy Node n'en a pas besoin.)
 - [ ] **Dépendance de BUILD (pas runtime) : `libclang`** (bindgen de whisper-rs-sys). Machine sans
-      clang -> `apt install libclang-dev`, ou voie userspace `pip install libclang` + `LIBCLANG_PATH`.
-      Le binaire livré reste autonome/offline. À flaguer pour la machine de build de Matteo.
-- [ ] Déploiement LIVE Node (~/berlioz-production) : le modèle (617 Mo) est gitignoré -> `git pull`
-      ne l'apporte PAS. Séquence : pull --ff-only + matérialiser binaire+modèle au chemin prod +
-      `BERLIOZ_STT_MODEL/BIN` dans l'env du sidecar prod + restart. À coordonner avec Jarvis.
+      clang -> `apt install libclang-dev`, ou voie userspace `pip install libclang` + `LIBCLANG_PATH`
+      (mémoire `reference_bindgen_libclang_userspace`). Le binaire livré reste autonome/offline.
 
 ## 1. EN COURS
 
