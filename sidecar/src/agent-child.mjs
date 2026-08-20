@@ -503,11 +503,21 @@ export function buildSessionOptions({
   resumeSessionId,
   model,
   effort,
-  serveursMcp = {},
+  serveursMcp: serveursMcpArg = {},
   strictMcp = false,
   outilsProjet = false,
   disallowedTools = [],
 }) {
+  // LEVIER C (mutualisation) : si le supervisor a lance un qmd HTTP partage
+  // (ROSTER_QMD_HTTP_URL pose dans l'env du fork), on remplace le qmd STDIO de
+  // cet agent par l'URL partagee -> aucun qmd spawne par agent. Sinon (URL
+  // absente, ou levier de falsif, ou l'agent n'a pas de qmd) on garde tel quel.
+  const serveursMcp = (() => {
+    const url = process.env.ROSTER_QMD_HTTP_URL;
+    if (!url || sabotaged("qmd-http-partage-absent") || !serveursMcpArg?.qmd) return serveursMcpArg;
+    const { qmd, ...reste } = serveursMcpArg;
+    return { ...reste, qmd: { type: "http", url } };
+  })();
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
   // memory/ ET les sous-magasins qui y ont ete deposes, chacun nomme avec son
