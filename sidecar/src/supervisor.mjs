@@ -114,7 +114,65 @@ const VERSION_SERVIE = versionArbre(path.join(__dirname, "..", ".."));
 const MARQUE = process.env.ROSTER_MARQUE_FORCEE || randomUUID();
 
 const write = makeWriter(process.stdout);
-const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid}
+const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid, lastActivityAt}
+
+// LEVIER E (suspension idle, politique Matteo 20/08) : rendre la RAM des agents
+// IDLE pour en garder BEAUCOUP configures mais PEU actifs. Piloté par le besoin
+// memoire (on ne suspend QUE quand la RAM manque pour demarrer), seuil idle
+// genereux (filet), reveil AUTONOME (respawn --resume des qu'un message arrive).
+// Degradation gracieuse : jamais de force/OOM - si on ne peut pas liberer, on
+// REFUSE le start avec un message clair. Marge : plancher ~800 Mo (seuil du garde build).
+const IDLE_SUSPEND_MS = Number(process.env.ROSTER_IDLE_SUSPEND_MS) || 20 * 60 * 1000; // 20 min
+const RAM_FLOOR_MB = Number(process.env.ROSTER_RAM_FLOOR_MB) || 800;
+const PER_AGENT_MB_EST = Number(process.env.ROSTER_PER_AGENT_MB_EST) || 400; // ~471 mesure, estimation prudente
+const suspendus = new Set(); // slugs suspendus (idle) -> reveil auto sur message entrant
+
+function memAvailableMB() {
+  try {
+    const m = fs.readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)\s+kB/);
+    return m ? Math.round(Number(m[1]) / 1024) : Infinity; // pas de mesure -> ne pas suspendre
+  } catch {
+    return Infinity;
+  }
+}
+// Agents suspendables : status IDLE, vivants, idle depuis plus que le seuil. Les
+// plus anciennement idle d'abord (on garde chauds ceux qui ont servi recemment).
+function agentsIdleSuspendables(maintenant = Date.now()) {
+  const out = [];
+  for (const [slug, e] of registry) {
+    if (e.status === STATUS.IDLE && e.child && e.lastActivityAt && maintenant - e.lastActivityAt > IDLE_SUSPEND_MS) {
+      out.push({ slug, idle: maintenant - e.lastActivityAt });
+    }
+  }
+  return out.sort((a, b) => b.idle - a.idle);
+}
+function suspendAgent(slug) {
+  suspendus.add(slug);
+  // sabotage "suspension-ne-libere-rien" : on marque mais on ne stoppe pas ->
+  // la RAM n'est PAS rendue (la falsif doit rougir).
+  if (!sabotaged("suspension-ne-libere-rien")) stopAgent(slug);
+  write({ event: "agent.suspendu", params: { agent: slug, raison: "idle+ram" } });
+}
+// Libere de la RAM pour un nouveau start, SEULEMENT si elle manque. Rend
+// {ok:true} si assez de marge (ou liberable), {ok:false, ...} si on NE PEUT PAS
+// sans forcer -> l'appelant refuse proprement (jamais d'OOM). Le kill etant
+// asynchrone, on raisonne sur une estimation prudente (PER_AGENT_MB_EST) que le
+// coussin RAM_FLOOR absorbe.
+function libererRamSiNecessaire() {
+  const dispo = memAvailableMB();
+  if (dispo >= RAM_FLOOR_MB) return { ok: true, suspendus: [] }; // marge -> personne
+  const deficit = RAM_FLOOR_MB - dispo;
+  const candidats = agentsIdleSuspendables();
+  const cible = Math.ceil(deficit / PER_AGENT_MB_EST);
+  const aSuspendre = candidats.slice(0, cible);
+  if (candidats.length < cible && !sabotaged("suspension-ne-libere-rien")) {
+    // Pas assez d'idle suspendables pour couvrir le deficit -> on NE FORCE PAS.
+    const actifs = [...registry.values()].filter((e) => e.status !== STATUS.STOPPED).length;
+    return { ok: false, dispo, plancher: RAM_FLOOR_MB, actifs, idle_dispo: candidats.length };
+  }
+  for (const c of aSuspendre) suspendAgent(c.slug);
+  return { ok: true, suspendus: aSuspendre.map((c) => c.slug) };
+}
 
 // L'OPERATION D'INTENDANCE OUVERTE, s'il y en a une. Une seule a la fois :
 // l'intendant est un agent unique et il ne fait qu'une chose par tour.
@@ -572,7 +630,25 @@ function deliverToConnector(slug, envelope) {
 function deliverToAgent(slug, envelope) {
   if (slug.startsWith("tg:")) return deliverToConnector(slug, envelope);
   const entry = registry.get(slug);
-  if (!entry || entry.status === STATUS.STOPPED || !entry.child) return; // reste en inbox, redelivre au restart
+  if (!entry || entry.status === STATUS.STOPPED || !entry.child) {
+    // LEVIER E : REVEIL AUTONOME. Un agent SUSPENDU (idle) qui recoit un message
+    // est respawne (--resume via last_session_id) ; l'enveloppe est deja
+    // persistee en inbox par le bus (persist-then-notify), donc bus.subscribe la
+    // redelivre au demarrage. Le supervisor reprend seul, sans geste humain.
+    // Falsif "reveil-ne-reprend-pas" : on ne respawn pas -> le message reste
+    // bloque en inbox (la falsif rougit).
+    if (suspendus.has(slug) && !sabotaged("reveil-ne-reprend-pas")) {
+      try {
+        startAgent(slug); // sort de suspendus, reprend la session
+        write({ event: "agent.reveille", params: { agent: slug } });
+      } catch (e) {
+        // Memoire pleine (degradation gracieuse) : le message RESTE en inbox,
+        // redelivre a un reveil ulterieur. Aucune perte.
+        write({ event: "agent.reveil-differe", params: { agent: slug, raison: String(e?.message || e) } });
+      }
+    }
+    return; // reste en inbox, redelivre au restart/reveil
+  }
   if (entry.status === STATUS.WORKING) {
     entry.pendingInbound.push(envelope);
     return;
@@ -1515,6 +1591,21 @@ function startAgent(slug) {
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
 
+  // LEVIER E : PILOTE PAR LE BESOIN MEMOIRE. On ne suspend QUE si la RAM manque,
+  // et on ne suspend QUE des idle au-dela du seuil (filet). Si on ne peut pas
+  // liberer assez sans forcer -> REFUS PROPRE (jamais d'OOM). L'agent qu'on
+  // demarre n'est pas encore IDLE au registre, il ne peut pas s'auto-suspendre.
+  const ram = libererRamSiNecessaire();
+  if (!ram.ok) {
+    throw new Error(
+      `memoire pleine : ${ram.dispo} Mo libres < plancher ${ram.plancher} Mo, ` +
+        `${ram.actifs} agent(s) actif(s), ${ram.idle_dispo} idle suspendable(s). ` +
+        `Suspends/arrete un agent actif, ou reessaie plus tard.`
+    );
+  }
+  // Un start REUSSI sort l'agent de l'ensemble des suspendus (il revient vivant).
+  suspendus.delete(slug);
+
   // CE QUI A ETE MESURE SUR LA SESSION PRECEDENTE MEURT AVEC ELLE. Un agent
   // qui redemarre monte une AUTRE session : conserver ces valeurs afficherait
   // un etat qui survit a l'evenement qui l'a produit - un souvenir presente
@@ -1553,6 +1644,7 @@ function startAgent(slug) {
     status: STATUS.STARTING,
     sessionId: null,
     startedAt: new Date().toISOString(),
+    lastActivityAt: Date.now(), // LEVIER E : horodatage pour l'idle-duration
     pendingInbound: [],
   };
   registry.set(slug, entry);
@@ -1565,6 +1657,7 @@ function startAgent(slug) {
   child.on("message", async (msg) => {
     if (msg.type === "ready") {
       entry.status = STATUS.IDLE;
+      entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
       entry.sessionId = msg.sessionId;
@@ -1697,6 +1790,7 @@ function startAgent(slug) {
       });
     } else if (msg.type === "idle") {
       entry.status = STATUS.IDLE;
+      entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
       // FIN DE TOUR DE L'INTENDANT = FIN DE L'OPERATION.
       //
       // On clot ICI et pas dans le verbe qui l'a ouverte : le verbe rend la
