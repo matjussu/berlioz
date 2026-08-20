@@ -21,6 +21,8 @@ const active = new Set(
 /** Sabotages connus. Documente ce que chacun casse, donc ce qu'on teste. */
 export const SABOTAGES = {
   "qmd-http-partage-absent": "le daemon qmd http partage n'est pas lance -> chaque agent respawne son qmd stdio (levier C off)",
+  "suspension-ne-libere-rien": "suspendAgent marque l'agent suspendu mais ne le stoppe pas -> la RAM n'est PAS rendue (levier E off)",
+  "reveil-ne-reprend-pas": "un message pour un agent suspendu ne le respawn pas -> il reste bloque en inbox (reveil autonome E off)",
   "c1-no-force": "le supervisor lit le champ from fourni par l'enfant au lieu de l'imposer",
   "t1-offset-first": "l'offset Telegram avance AVANT la publication (at-most-once)",
   "t3bis-no-trace": "aucune trace d'envoi outbound n'est persistee",
