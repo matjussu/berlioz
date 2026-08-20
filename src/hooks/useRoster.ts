@@ -24,12 +24,34 @@ import {
   type Arbitrage,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
 
 export interface ChatMessage {
   role: "user" | "assistant";
   text: string;
   done: boolean;
   at: string;
+  // ENTRANTS DE CANAL (Telegram). Champs OPTIONNELS, retro-compatibles : une
+  // bulle user locale (saisie dans l'app) n'a ni kind, ni source, ni key et
+  // s'affiche exactement comme avant. `kind` absent = texte.
+  kind?: "text" | "voice" | "photo";
+  // Provenance, pour le libelle "via Telegram". `via` = slug du connecteur.
+  source?: { channel: "telegram"; via: string };
+  // Cle de correlation `${connecteur}:${message_id}` : un update (transcription,
+  // image) retrouve SA bulle par cette cle.
+  key?: string;
+  // VOCAL : la transcription arrive EN BLOC apres coup (pas de mot-a-mot). En
+  // attente a la reception, puis "done" (texte) ou "error" (jamais un vide muet).
+  transcription?: {
+    state: "pending" | "done" | "error";
+    text?: string;
+    model?: string | null;
+    corrections?: unknown[];
+    error?: string;
+  };
+  // PHOTO : l'image arrive en data URI apres telechargement (jamais persistee).
+  // "pending" = cadre de chargement, "ready" = image, "error" = indisponible.
+  media?: { state: "pending" | "ready" | "error"; dataUri?: string };
 }
 
 export interface Project {
@@ -297,6 +319,32 @@ function reducer(state: RosterState, action: Action): RosterState {
             entrees: [...(avant?.entrees ?? []), ...entrees].slice(-500),
           };
           return { ...state, activite: { ...state.activite, [agent]: fusion } };
+        }
+
+        // ENTRANT DE CANAL (Telegram) : ce que Matteo a ecrit a l'agent DEPUIS
+        // Telegram, affiche comme bulle "Vous / via Telegram". Chemin distinct
+        // de chat.stream (reponses agent) et de user-msg (saisie locale dans
+        // l'app). La bulle est rangee par slug d'AGENT ; la cle sert la
+        // correlation des updates, pas le rangement.
+        case "chat.inbound": {
+          const { agent } = ev.params;
+          const list = state.messages[agent] ?? [];
+          return {
+            ...state,
+            messages: { ...state.messages, [agent]: [...list, inboundBubble(ev.params)] },
+          };
+        }
+
+        // Un travail asynchrone a abouti (transcription STT en bloc, image photo
+        // en data URI) : il rejoint SA bulle par cle. Emis apres chat.inbound
+        // par le meme connecteur, donc la bulle existe deja.
+        case "chat.inbound.update": {
+          const { agent } = ev.params;
+          const list = state.messages[agent] ?? [];
+          return {
+            ...state,
+            messages: { ...state.messages, [agent]: mergeInboundUpdate(list, ev.params) },
+          };
         }
 
         case "chat.stream": {

@@ -90,6 +90,17 @@ export class TelegramConnector {
         : null;
     // Worker STT : un seul job a la fois (RAM : un modele charge, jamais 2x).
     this.sttBusy = false;
+    // Telechargements photo d'AFFICHAGE en vol (data URI). Fire-and-forget hors
+    // de la boucle de poll, mais suivis ici : stop() peut les drainer et les
+    // vecteurs peuvent les attendre. Live-only : aucune persistance, une bulle
+    // restee "pending" apres un crash disparait au rechargement, comme le reste
+    // du fil.
+    this.mediaTasks = new Set();
+  }
+
+  /** Attend la fin des telechargements photo d'affichage en vol. */
+  async settleMedia() {
+    await Promise.allSettled([...this.mediaTasks]);
   }
 
   // ---------- etat persiste ----------
@@ -248,6 +259,20 @@ export class TelegramConnector {
       // au restart sans double livraison).
       const voice = extractAttachments(message).find((a) => a.kind === "voice");
       if (voice) {
+        // AFFICHAGE : bulle vocale posee TOUT DE SUITE (icone + "transcription
+        // en cours"). La transcription (~2,5 min) arrivera EN BLOC par un
+        // chat.inbound.update depuis le worker STT. Chemin d'entree agent
+        // inchange : le vocal n'est publie au bus qu'apres transcription.
+        this.emit("chat.inbound", {
+          agent: this.agent,
+          key: `${this.slug}:${message.message_id}`,
+          kind: "voice",
+          text: "",
+          at: message.date
+            ? new Date(message.date * 1000).toISOString()
+            : new Date().toISOString(),
+          via: this.slug,
+        });
         this.#ackVoiceReceived(chatId, message.message_id);
         this.#enqueueSttJob({
           update_id: update.update_id,
@@ -300,6 +325,30 @@ export class TelegramConnector {
           reply_to_message_id: message.reply_to_message?.message_id ?? null,
         },
       });
+
+      // AFFICHAGE : bulle entrante posee AVANT le publish (ordre entrant-avant-
+      // reponse). Une photo affiche sa legende et un cadre en attente ; son
+      // image est telechargee hors boucle et arrive par chat.inbound.update.
+      // Le chemin d'entree agent (envelope channel-in ci-dessus) reste
+      // strictement inchange - ceci n'est qu'un canal d'affichage parallele.
+      const photo = extractAttachments(message).find((a) => a.kind === "photo");
+      const key = `${this.slug}:${message.message_id}`;
+      this.emit("chat.inbound", {
+        agent: this.agent,
+        key,
+        kind: photo ? "photo" : "text",
+        text: message.text ?? message.caption ?? "",
+        at: message.date
+          ? new Date(message.date * 1000).toISOString()
+          : new Date().toISOString(),
+        via: this.slug,
+      });
+      if (photo) {
+        const task = this.#downloadPhotoAndEmit({ key, part: photo }).finally(() =>
+          this.mediaTasks.delete(task)
+        );
+        this.mediaTasks.add(task);
+      }
 
       // 1. PUBLISH (persistance inbox agent) ... 2. ... PUIS offset.
       // sabotage t1-offset-first : ordre inverse = at-most-once, un crash
@@ -375,6 +424,39 @@ export class TelegramConnector {
     );
   }
 
+  /**
+   * AFFICHAGE photo : telecharge l'image EN MEMOIRE et l'emet en data URI. Pas
+   * d'ecriture disque (decision Matteo 20/08, live-only, pas de fichiers
+   * orphelins). Le data URI est le seul vehicule qui rend a l'identique en
+   * Tauri ET en mode navigateur (le harnais de verif), ou convertFileSrc/asset
+   * protocol n'existe pas. Echec jamais tu (regle 9) : la bulle reste, media
+   * passe en "error".
+   */
+  async #downloadPhotoAndEmit({ key, part }) {
+    try {
+      const meta = await this.api.getFile(part.file_id);
+      const bytes = await this.api.downloadFile(meta.file_path);
+      const b64 = Buffer.from(bytes).toString("base64");
+      const mime = part.mime || "image/jpeg";
+      this.emit("chat.inbound.update", {
+        agent: this.agent,
+        key,
+        media: { state: "ready", dataUri: `data:${mime};base64,${b64}` },
+      });
+    } catch (e) {
+      this.lastError = {
+        at: new Date().toISOString(),
+        stage: "photo",
+        message: String(e?.message || e),
+      };
+      this.emit("chat.inbound.update", {
+        agent: this.agent,
+        key,
+        media: { state: "error" },
+      });
+    }
+  }
+
   /** Un tour du worker : traite AU PLUS un job (single-flight -> un seul modele
    *  charge a la fois, RAM plafonnee). Rejoue-safe : le job n'est retire
    *  qu'apres publish, et l'id d'enveloppe est deterministe (dedup). */
@@ -441,6 +523,21 @@ export class TelegramConnector {
         },
       });
       this.bus.publish(envelope);
+      // AFFICHAGE : la transcription (ou son echec) rejoint la bulle vocale par
+      // cle, EN BLOC. Echec jamais tu (regle 9) : state "error" affiche
+      // "transcription impossible", jamais un vide muet.
+      this.emit("chat.inbound.update", {
+        agent: this.agent,
+        key: `${this.slug}:${job.message_id}`,
+        transcription: result.ok
+          ? {
+              state: "done",
+              text: result.text,
+              model: result.model ?? this.stt?.model ?? null,
+              corrections,
+            }
+          : { state: "error", error: result.error ?? "echec transcription" },
+      });
       // Publie -> on peut retirer le job et nettoyer le temporaire.
       this.#removeSttJob(job.update_id);
       try {

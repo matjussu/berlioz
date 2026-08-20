@@ -184,6 +184,48 @@ Total : 8 PR sur main. Reste au PACKAGING seulement (hors chantier live, non blo
       clang -> `apt install libclang-dev`, ou voie userspace `pip install libclang` + `LIBCLANG_PATH`
       (mémoire `reference_bindgen_libclang_userspace`). Le binaire livré reste autonome/offline.
 
+## 0-quater. Messages Telegram entrants dans le fil 2026-08-20 — CHANTIER CLÔTURÉ (livré + vérifié verify-kit)
+
+> Objectif (go Matteo, ordre Jarvis 2026-08-20) : quand Matteo écrit à un agent hébergé DEPUIS
+> Telegram, afficher son message ENTRANT dans le fil Berlioz comme bulle « Vous / via Telegram ».
+> Constat live : l'agent recevait et répondait (bulle agent visible) mais le message entrant
+> n'apparaissait jamais, et le fil était 100% texte. Périmètre : ENTRANT uniquement, live-only,
+> générique tout connecteur Telegram, sans toucher au chemin d'entrée agent.
+
+Décisions figées (Matteo/Jarvis 2026-08-20) :
+- **Séparation stricte** : le chemin d'ENTRÉE agent (bus channel-in -> agent-child) reste
+  INCHANGÉ. On ajoute un canal d'AFFICHAGE parallèle, émis par le connecteur qui connaît les bons
+  instants, via le MÊME `emit -> write` que les `channel.*` (supervisor.mjs:2457, pas de whitelist
+  côté front, agentHost.ts:816). Preuve : régression connecteur T1-T6 verte + e2e prouvant
+  channel-in intact en même temps que chat.inbound.
+- **Corrélation par clé** `${connecteur}:${message_id}` ; la bulle porte AUSSI `agent` (le reducer
+  range par slug d'agent, pas de connecteur, sinon la bulle tombe dans le mauvais fil).
+- **Vocal** : bulle « transcription en cours » dès réception, transcription EN BLOC quand le STT
+  finit (option B, pas de mot-à-mot). Aucun lecteur audio, aucun stockage audio (le .oga
+  transitoire du STT reste inchangé).
+- **Photo** : téléchargée en mémoire, affichée en **data URI** (base64) dans chat.inbound.update,
+  JAMAIS persistée (décision Matteo 20/08 : pas de fichiers orphelins en v1 live-only). Mesure qui
+  justifie le data URI plutôt que l'asset protocol Tauri : le verify-kit pilote l'app en mode
+  NAVIGATEUR (dev-bridge WS), où `convertFileSrc`/asset protocol N'EXISTE PAS -> une image servie
+  par asset protocol rendrait du vide dans le harnais, la baseline photo serait incapturable. Le
+  data URI rend à l'identique en Tauri ET navigateur, zéro modif de capability/scope.
+- **Erreurs jamais silencieuses (règle 9)** : STT KO -> « transcription impossible » affiché ;
+  download photo KO -> « image indisponible » + légende, bulle jamais perdue. Falsifications
+  dédiées dans les vecteurs (STT KO, download KO).
+
+Livré : `ChatMessage` étendu rétro-compat (champs optionnels kind/source/transcription/media/key)
++ helpers purs `src/lib/chat-inbound.mjs` + reducer chat.inbound/chat.inbound.update + rendu
+Conversation.tsx (bulles voice/photo, « via Telegram », tout-mono sobre). Seams de test
+symétriques : `ROSTER_TG_FILE_TRANSPORT` (miroir de `ROSTER_TG_TRANSPORT`, inerte en prod) +
+binaire STT stub (le spawn est injectable par conception).
+
+Vérif (verify-kit v2, 2026-08-20) : gate statique (tsc + build vite + tests) vert ; unités helpers
+8/8 + connecteur 7/7 ; e2e `test-messages-telegram-e2e` (affichage + entrée agent simultanés,
+supervisor réel) ; pipeline `test-messages-telegram-pipeline` (photo data URI + vocal transcrit,
+boucle d'écoute réelle) ; régression visuelle `verify/__baselines__/messages-telegram.png` (3
+bulles, pipeline réel, stable sur 2 runs, 0 erreur console) ; oracle vision : pass. Régression
+connecteur T1-T6 + défilement conversation verts (Conversation.tsx touché).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
