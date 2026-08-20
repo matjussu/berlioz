@@ -125,7 +125,7 @@ Restes HORS-CHANTIER (non bloquants) :
 - [ ] Cutover migration (consolidation arbre dev/prod) - voir Handoff cutover.
 - [ ] Geste UI restant : Matteo relance l'agent Jarvis hébergé (tombé au crash supervisor du 20/08).
 
-## 0-ter. STT vocal FR embarqué 2026-08-20 — CHANTIER CLÔTURÉ ✅ (livré + déployé + validé live)
+## 0-ter. STT vocal FR embarqué 2026-08-20 — CHANTIER CLÔTURÉ (livré + déployé + validé live)
 
 > Objectif (go Matteo, ordre Jarvis 2026-08-20) : envoyer des VOCAUX aux agents Berlioz via
 > Telegram et qu'ils les LISENT. Exigences dures : natif app, EXCELLENT français, 100%
