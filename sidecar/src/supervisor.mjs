@@ -2432,9 +2432,16 @@ function startConnector(name) {
   // Config STT vocal (optionnelle) : modele + binaire natif berlioz-stt, par
   // env. Absente -> les vocaux sont publies avec un marqueur "non configure"
   // (pas de crash). Le modele n'est PAS fige dans le code : il vient d'ici.
+  // On n'active le STT que si le binaire ET le modele EXISTENT reellement sur
+  // le disque (pas juste des chemins transmis) : en dev ou dans un build sans
+  // les ressources, les chemins resolus par resolveResource pointent sur du
+  // vide -> STT desactive proprement, vocaux publies avec marqueur, pas de
+  // spawn voue a l'echec a chaque vocal.
+  const sttModel = process.env.BERLIOZ_STT_MODEL;
+  const sttBin = process.env.BERLIOZ_STT_BIN;
   const stt =
-    process.env.BERLIOZ_STT_MODEL && process.env.BERLIOZ_STT_BIN
-      ? { model: process.env.BERLIOZ_STT_MODEL, bin: process.env.BERLIOZ_STT_BIN }
+    sttModel && sttBin && fs.existsSync(sttModel) && fs.existsSync(sttBin)
+      ? { model: sttModel, bin: sttBin }
       : null;
   const conn = new TelegramConnector({
     dir,

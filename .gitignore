@@ -29,3 +29,7 @@ sidecar/node_modules
 # secrets connecteurs (tokens de bots)
 sidecar/**/token
 *.token
+
+# ressources STT bundlees (modele 617 Mo + binaire natif) : materialisees au
+# build (scripts/preparer-stt-bundle.sh), jamais commitees. Voir stt/README.md.
+src-tauri/stt-resources/
