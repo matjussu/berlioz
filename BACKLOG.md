@@ -79,17 +79,24 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 > mesurer). Chaque lever MESURÉ + FALSIFIÉ. Volet système = Jarvis ; app/agent = Claudette.
 
 Étape 0 - mesures de précision :
-- [ ] B-mesure : build release en fenêtre calme -> vrai delta app dev->release (estimé ~250-290 Mo). OUVERT.
-- [ ] C-mesure : prototype `qmd mcp --http` + agent jetable -> vrai gain vs qmd-par-agent + recherche OK. OUVERT.
+- [~] B-mesure : on-disk FAIT (binaire debug 258 Mo -> release 17 Mo). RUNTIME BLOQUÉ : j'ai buildé
+      `cargo build --release` seul -> le binaire garde devUrl:1420 (serveur vite absent en standalone)
+      au lieu du frontendDist embarqué -> webview blanc -> pas de moteur. FIX : `pnpm tauri build`
+      (embarque le front + bascule frontendDist). À refaire en fenêtre calme pour le RSS runtime.
+- [x] C-mesure : FAIT (20/08). `qmd mcp --http` natif validé, agent SDK jetable sur l'URL = outils qmd
+      + recherche réelle OK (rerank:false), AUCUN qmd stdio propre. Gain ~98 Mo/agent confirmé.
 
 Leviers (ordre gain/effort) :
-- [ ] A. mcpvault en invocation DIRECTE (pas `npx`/`npm exec`) - gain ~117 Mo/agent, effort trivial.
-      Mécanique : installer un bin mcpvault stable (global, comme qmd) + pointer la déclaration
-      obsidian-vault dessus. Effet au prochain start d'agent (pas de restart app). OUVERT.
-- [ ] B. Release build (front statique, plus de vite/esbuild/pnpm) - ~250-290 Mo one-time. OUVERT.
-- [ ] C. qmd partagé en HTTP daemon (natif `qmd mcp --http`, confirmé) - ~98 Mo/agent. Spawné/surveillé
-      par le supervisor, agents pointent l'URL. Read-only = zéro souci de concurrence. Règle aussi le
-      cold-start qmd de 70s. OUVERT.
+- [x] A. mcpvault en invocation DIRECTE (pas `npx`/`npm exec`) - gain ~117 Mo/agent. APPLIQUÉ 20/08 :
+      bin stable `npm i -g @bitbonsai/mcpvault` (/home/matteo_linux/.nvm/.../mcpvault 0.16), déclaration
+      obsidian-vault de jarvis pointée dessus + RE-VALIDÉE (empreinte changeait -> revalider sinon
+      régression vault). Falsif PAR AGENT (arbre sans wrapper npm exec) à observer au prochain start jarvis.
+- [~] B. Release build (front statique, plus de vite/esbuild/pnpm) - ~250-290 Mo one-time. On-disk FAIT
+      (258->17 Mo). Runtime à refaire avec `pnpm tauri build` (voir B-mesure, finding devUrl/frontendDist).
+- [x] C. qmd partagé en HTTP daemon (natif `qmd mcp --http`) - ~98 Mo/agent. CODE MERGÉ (#48, 8ab0e7c) +
+      DÉPLOYÉ (berlioz-production) + ACTIF (daemon 9800 spawné par le supervisor prod, arrêté proprement au
+      shutdown). Falsif code verte (levier qmd-http-partage-absent -> C1/C3 rougissent). Falsif PAR AGENT
+      (jarvis sans qmd stdio propre) à observer au prochain start jarvis. Read-only, règle le cold-start 70s.
 - [ ] D. mcpvault partagé (stdio-only -> pont stdio->HTTP) - ~200 Mo/agent. Décision Matteo : vault
       partagé en READ-ONLY pour tous, 1 SEUL écrivain = Jarvis (chemin d'écriture dédié). OUVERT.
 - [ ] E. Suspension idle (kill SDK + --resume au réveil) - le multiplicateur >10 agents. Idle-only,
