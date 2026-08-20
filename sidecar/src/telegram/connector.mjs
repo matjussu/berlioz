@@ -14,6 +14,7 @@ import path from "node:path";
 import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
 import { sabotaged } from "../sabotage.mjs";
+import { makeTranscriber } from "./stt.mjs";
 import {
   formatRequest,
   formatDecided,
@@ -35,7 +36,7 @@ export class TelegramConnector {
    * @param {import('../bus.mjs').Bus} opts.bus
    * @param {(evt: string, params: object) => void} opts.emit
    */
-  constructor({ dir, slug, agent, api, bus, emit, onDecision }) {
+  constructor({ dir, slug, agent, api, bus, emit, onDecision, stt }) {
     this.dir = dir;
     this.slug = slug;
     this.agent = agent;
@@ -76,6 +77,18 @@ export class TelegramConnector {
     this.pushed = new Map();
     // confirmations high risk en cours : short_id -> {action, at}
     this.awaitingConfirm = new Map();
+
+    // STT vocal (optionnel). Si {model, bin} fournis, les vocaux sont
+    // transcrits en tache de fond (worker single-flight). Absent -> les vocaux
+    // sont publies avec un marqueur "non configure" (pas de crash, setups
+    // existants intacts). Le modele n'est PAS fige ici : il vient de la config.
+    this.stt = stt ?? null;
+    this.transcribe =
+      stt?.model && stt?.bin
+        ? makeTranscriber({ bin: stt.bin, model: stt.model, spawnFn: stt.spawnFn })
+        : null;
+    // Worker STT : un seul job a la fois (RAM : un modele charge, jamais 2x).
+    this.sttBusy = false;
   }
 
   // ---------- etat persiste ----------
@@ -226,6 +239,38 @@ export class TelegramConnector {
         continue;
       }
 
+      // VOCAL : on ne le publie PAS ici. La transcription (distil ~2,5 min)
+      // ne doit jamais bloquer la boucle de poll (seuil sante 78 s). On accuse
+      // reception (reaction 👀), on met le job en file DURABLEMENT, PUIS on
+      // avance l'offset : l'ancre de durabilite du vocal est la file, pas le
+      // bus. Le worker garantit la publication (dedup id deterministe -> rejeu
+      // au restart sans double livraison).
+      const voice = extractAttachments(message).find((a) => a.kind === "voice");
+      if (voice) {
+        this.#ackVoiceReceived(chatId, message.message_id);
+        this.#enqueueSttJob({
+          update_id: update.update_id,
+          chat_id: chatId,
+          message_id: message.message_id,
+          file_id: voice.file_id,
+          user: {
+            id: message.from?.id ?? null,
+            username: message.from?.username ?? null,
+            name:
+              [message.from?.first_name, message.from?.last_name]
+                .filter(Boolean)
+                .join(" ") || null,
+          },
+          ts_channel: message.date
+            ? new Date(message.date * 1000).toISOString()
+            : null,
+          reply_to_message_id: message.reply_to_message?.message_id ?? null,
+        });
+        this.setOffset(update.update_id + 1);
+        delivered++;
+        continue;
+      }
+
       const envelope = makeEnvelope({
         // id DETERMINISTE : un rejeu du meme update produit le meme id, donc
         // le dedup du consommateur le reconnait (T4).
@@ -281,6 +326,137 @@ export class TelegramConnector {
       delivered++;
     }
     return delivered;
+  }
+
+  // ---------- STT vocal (file persistee + worker single-flight) ----------
+
+  #sttDir() {
+    const d = path.join(this.dir, "stt");
+    fs.mkdirSync(path.join(d, "tmp"), { recursive: true });
+    return d;
+  }
+
+  #queueFile() {
+    return path.join(this.#sttDir(), "queue.jsonl");
+  }
+
+  /** Accuse reception d'un vocal (reaction 👀). Best-effort, non bloquant :
+   *  l'ack ne doit jamais retarder la boucle de poll ni faire echouer l'enqueue. */
+  #ackVoiceReceived(chatId, messageId) {
+    const emoji = this.#readJson("connector.json", {}).emoji_vu ?? "\u{1F440}";
+    Promise.resolve()
+      .then(() => this.api.setMessageReaction({ chatId, messageId, emoji }))
+      .catch(() => {});
+  }
+
+  /** Ajoute un job a la file DURABLEMENT (flush) : c'est l'ancre de durabilite
+   *  du vocal, posee AVANT l'avance de l'offset. */
+  #enqueueSttJob(job) {
+    fs.appendFileSync(this.#queueFile(), JSON.stringify(job) + "\n");
+  }
+
+  #readSttQueue() {
+    const p = this.#queueFile();
+    if (!fs.existsSync(p)) return [];
+    return fs
+      .readFileSync(p, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+  }
+
+  /** Retire un job (par update_id) APRES publication reussie. */
+  #removeSttJob(updateId) {
+    const rest = this.#readSttQueue().filter((j) => j.update_id !== updateId);
+    fs.writeFileSync(
+      this.#queueFile(),
+      rest.map((j) => JSON.stringify(j)).join("\n") + (rest.length ? "\n" : "")
+    );
+  }
+
+  /** Un tour du worker : traite AU PLUS un job (single-flight -> un seul modele
+   *  charge a la fois, RAM plafonnee). Rejoue-safe : le job n'est retire
+   *  qu'apres publish, et l'id d'enveloppe est deterministe (dedup). */
+  async processSttOnce() {
+    if (this.sttBusy) return false;
+    const queue = this.#readSttQueue();
+    if (!queue.length) return false;
+    this.sttBusy = true;
+    const job = queue[0];
+    const tmp = path.join(this.#sttDir(), "tmp", `${job.update_id}.oga`);
+    try {
+      let result;
+      if (!this.transcribe) {
+        // STT non configure : on ne perd pas le vocal, on le signale a l'agent.
+        result = { ok: false, error: "STT non configure (modele/binaire absents)" };
+      } else {
+        // Telechargement du vocal (seule etape reseau ; la transcription, elle,
+        // est 100% locale -> falsif offline).
+        const meta = await this.api.getFile(job.file_id);
+        const bytes = await this.api.downloadFile(meta.file_path);
+        fs.writeFileSync(tmp, Buffer.from(bytes));
+        result = await this.transcribe(tmp, { language: "fr" });
+      }
+
+      const envelope = makeEnvelope({
+        id: deterministicId("telegram", this.api.hash, String(job.update_id)),
+        from: this.slug,
+        to: this.agent,
+        type: "channel-in",
+        payload: {
+          channel: "telegram",
+          channel_id: this.api.hash,
+          chat_id: job.chat_id,
+          message_id: job.message_id,
+          user: job.user,
+          ts_channel: job.ts_channel,
+          // payload.text porte la transcription : l'agent lit un vocal comme
+          // un texte, zero changement cote agent-child. En cas d'echec, texte
+          // vide MAIS transcription.error present -> jamais un vide silencieux
+          // (regle 9), l'agent SAIT qu'un vocal est arrive.
+          text: result.ok ? result.text : "",
+          transcription: result.ok
+            ? {
+                engine: "berlioz-stt",
+                model: result.model ?? this.stt?.model ?? null,
+                source: "voice",
+                duration_s: result.duration_s ?? null,
+              }
+            : { source: "voice", error: result.error ?? "echec transcription" },
+          attachments: [{ kind: "voice", file_id: job.file_id }],
+          reply_to_message_id: job.reply_to_message_id ?? null,
+        },
+      });
+      this.bus.publish(envelope);
+      // Publie -> on peut retirer le job et nettoyer le temporaire.
+      this.#removeSttJob(job.update_id);
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {}
+      this.emit("channel.transcribed", {
+        connector: this.slug,
+        chat_id: job.chat_id,
+        ok: result.ok,
+      });
+      return true;
+    } catch (e) {
+      // Erreur INATTENDUE (reseau download, IO) : on NE retire PAS le job, il
+      // sera rejoue au tour suivant / au restart. On journalise et on rend la
+      // main pour ne pas boucler a chaud.
+      this.lastError = {
+        at: new Date().toISOString(),
+        stage: "stt",
+        message: String(e?.message || e),
+      };
+      this.emit("channel.error", {
+        connector: this.slug,
+        stage: "stt",
+        message: String(e?.message || e),
+      });
+      return false;
+    } finally {
+      this.sttBusy = false;
+    }
   }
 
   // ---------- relais d'approbation ----------
@@ -772,8 +948,35 @@ export class TelegramConnector {
     }
   }
 
+  /**
+   * Worker STT : boucle CONCURRENTE de la boucle de poll. La transcription est
+   * un PROCESS ENFANT (berlioz-stt) et le download est du reseau : leurs await
+   * rendent la main a l'event loop, donc pollOnce continue de battre pendant
+   * les ~2,5 min de transcription. Un seul job a la fois (processSttOnce garde
+   * sttBusy). Detachee dans start(), s'arrete avec this.running.
+   */
+  async #sttWorkerLoop() {
+    while (this.running) {
+      let did = false;
+      try {
+        did = await this.processSttOnce();
+      } catch {
+        did = false;
+      }
+      // Rien a faire -> on attend le plancher avant de re-sonder la file. Un
+      // job traite -> on enchaine immediatement (drain de la file).
+      if (!did && this.running) {
+        await new Promise((r) => setTimeout(r, this.intervalMs ?? 1000));
+      }
+    }
+  }
+
   async start() {
     this.running = true;
+    // Worker STT detache : tourne EN PARALLELE de la boucle de poll, jamais
+    // dans la meme sequence (sinon 2,5 min de transcription bloqueraient le
+    // poll et le heartbeat -> connecteur declare mort a 78 s).
+    this.#sttWorkerLoop();
     while (this.running) {
       const t0 = Date.now();
       try {
