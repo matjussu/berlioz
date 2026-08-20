@@ -122,7 +122,10 @@ const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid
 // genereux (filet), reveil AUTONOME (respawn --resume des qu'un message arrive).
 // Degradation gracieuse : jamais de force/OOM - si on ne peut pas liberer, on
 // REFUSE le start avec un message clair. Marge : plancher ~800 Mo (seuil du garde build).
-const IDLE_SUSPEND_MS = Number(process.env.ROSTER_IDLE_SUSPEND_MS) || 20 * 60 * 1000; // 20 min
+// `!= null ? ...` et pas `|| default` : un seuil de 0 (suspendre tout idle) est
+// une valeur VALIDE que `|| default` avalerait (0 est falsy).
+const IDLE_SUSPEND_MS =
+  process.env.ROSTER_IDLE_SUSPEND_MS != null ? Number(process.env.ROSTER_IDLE_SUSPEND_MS) : 20 * 60 * 1000; // 20 min
 const RAM_FLOOR_MB = Number(process.env.ROSTER_RAM_FLOOR_MB) || 800;
 const PER_AGENT_MB_EST = Number(process.env.ROSTER_PER_AGENT_MB_EST) || 400; // ~471 mesure, estimation prudente
 const suspendus = new Set(); // slugs suspendus (idle) -> reveil auto sur message entrant
@@ -159,6 +162,15 @@ function suspendAgent(slug) {
 // asynchrone, on raisonne sur une estimation prudente (PER_AGENT_MB_EST) que le
 // coussin RAM_FLOOR absorbe.
 function libererRamSiNecessaire() {
+  // TEST-ONLY (env-gate, defaut OFF) : force le chemin de suspension de facon
+  // deterministe sans avoir a manquer reellement de RAM. Suspend le plus vieux
+  // idle s'il y en a, sinon laisse passer (le 1er start ne doit PAS etre bloque).
+  // N'existe QUE sous ROSTER_E_TEST_FORCE_SUSPEND=1, pour la falsif d'integration.
+  if (process.env.ROSTER_E_TEST_FORCE_SUSPEND === "1") {
+    const c = agentsIdleSuspendables();
+    if (c.length) suspendAgent(c[0].slug); // suspendAgent gere le sabotage
+    return { ok: true, suspendus: c.length ? [c[0].slug] : [] };
+  }
   const dispo = memAvailableMB();
   if (dispo >= RAM_FLOOR_MB) return { ok: true, suspendus: [] }; // marge -> personne
   const deficit = RAM_FLOOR_MB - dispo;
