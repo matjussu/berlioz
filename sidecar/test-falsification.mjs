@@ -391,6 +391,22 @@ const CASES = [
     breaks: "le swap n'a plus lieu : chaque agent respawne son qmd stdio (la mutualisation tombe)",
   },
   {
+    id: "MCP-VAULT-PARTAGE",
+    guarantee:
+      "quand le supervisor lance un mcpvault read-only partage (ROSTER_VAULT_HTTP_URL), un agent LECTEUR pointe obsidian-vault dessus au lieu de spawner son propre mcpvault stdio (levier D, ~83 Mo/agent, mesure 20/08). L'ECRIVAIN designe garde son stdio direct (teste par D2, hors levier)",
+    script: "test-mcp-branchement.mjs",
+    sabotage: "vault-partage-absent",
+    breaks: "le swap n'a plus lieu : chaque lecteur respawne son mcpvault stdio (la mutualisation tombe)",
+  },
+  {
+    id: "VAULT-READONLY",
+    guarantee:
+      "le mcpvault partage est --read-only : un agent LECTEUR ne peut PAS ecrire le vault (ecrivain unique par construction). Outils de mutation absents ET ecriture forcee rejetee ET 0 effet disque, controle positif inclus (mesure 20/08)",
+    script: "test-vault-readonly.mjs",
+    sabotage: "vault-partage-ecriture-ouverte",
+    breaks: "le serveur partage est lance SANS --read-only : un lecteur peut ecrire le vault, l'ecrivain unique s'effondre",
+  },
+  {
     id: "PONT-MCP-SOURCE",
     guarantee:
       "l'instrument mesure l'etat REEL des MCP sur la session vivante : un agent qui herite ne peut jamais s'afficher isole",

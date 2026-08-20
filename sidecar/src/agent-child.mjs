@@ -512,11 +512,26 @@ export function buildSessionOptions({
   // (ROSTER_QMD_HTTP_URL pose dans l'env du fork), on remplace le qmd STDIO de
   // cet agent par l'URL partagee -> aucun qmd spawne par agent. Sinon (URL
   // absente, ou levier de falsif, ou l'agent n'a pas de qmd) on garde tel quel.
+  // LEVIER D (mutualisation vault) : idem pour obsidian-vault, mais les agents
+  // LECTEURS pointent sur le mcpvault READ-ONLY partage tandis que l'ECRIVAIN
+  // designe (ROSTER_VAULT_WRITER, defaut "jarvis") garde son mcpvault stdio
+  // DIRECT write-capable. Ecrivain unique par construction : le serveur partage
+  // etant --read-only, un lecteur ne PEUT PAS ecrire (outils de mutation absents
+  // + mutation rejetee, prouve le 20/08 chaine complete HTTP).
   const serveursMcp = (() => {
-    const url = process.env.ROSTER_QMD_HTTP_URL;
-    if (!url || sabotaged("qmd-http-partage-absent") || !serveursMcpArg?.qmd) return serveursMcpArg;
-    const { qmd, ...reste } = serveursMcpArg;
-    return { ...reste, qmd: { type: "http", url } };
+    let s = serveursMcpArg;
+    const qUrl = process.env.ROSTER_QMD_HTTP_URL;
+    if (qUrl && !sabotaged("qmd-http-partage-absent") && s?.qmd) {
+      const { qmd, ...reste } = s;
+      s = { ...reste, qmd: { type: "http", url: qUrl } };
+    }
+    const vUrl = process.env.ROSTER_VAULT_HTTP_URL;
+    const writer = process.env.ROSTER_VAULT_WRITER || "jarvis";
+    if (vUrl && !sabotaged("vault-partage-absent") && s?.["obsidian-vault"] && mySlug !== writer) {
+      const { ["obsidian-vault"]: _v, ...reste } = s;
+      s = { ...reste, "obsidian-vault": { type: "http", url: vUrl } };
+    }
+    return s;
   })();
   // MEMOIRE PROCEDURALE. S'AJOUTE a l'append existant, ne le remplace pas :
   // l'identite et la ligne des pairs restent en tete. Le bloc couvre la racine
