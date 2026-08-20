@@ -60,6 +60,11 @@ export function makeTransport(token) {
           show_alert: params.show_alert ?? false,
         },
       ]);
+    } else if (method === "getFile") {
+      // Metadata fichier : un file_path synthetique derive du file_id. Le
+      // telechargement des octets passe par le fileTransport injecte (separe),
+      // pas par ce transport. Sert l'affichage photo des vecteurs, zero reseau.
+      result = { file_id: params.file_id, file_path: `files/${params.file_id}.jpg` };
     } else if (method === "setMessageReaction") {
       result = true;
       s.reactions = (s.reactions ?? []).concat([

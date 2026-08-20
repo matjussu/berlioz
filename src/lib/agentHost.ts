@@ -525,6 +525,38 @@ export type HostEvent =
   | { event: "intendance.operation"; params: OperationIntendance }
   | { event: "agent.status"; params: AgentStatus }
   | { event: "chat.stream"; params: { agent: string; payload: StreamPayload } }
+  // ENTRANTS DE CANAL (Telegram) : ce que Matteo ecrit a l'agent depuis
+  // Telegram, affiche comme bulle "Vous / via Telegram". Chemin d'AFFICHAGE
+  // parallele, distinct du chemin d'entree agent (bus channel-in) qui reste
+  // inchange. `chat.inbound` cree la bulle a la reception ; `chat.inbound.update`
+  // la complete quand un travail asynchrone aboutit (transcription STT, image
+  // photo en data URI), retrouvee par `key`.
+  | {
+      event: "chat.inbound";
+      params: {
+        agent: string;
+        key: string;
+        kind: "text" | "voice" | "photo";
+        text: string;
+        at: string;
+        via: string;
+      };
+    }
+  | {
+      event: "chat.inbound.update";
+      params: {
+        agent: string;
+        key: string;
+        transcription?: {
+          state: "pending" | "done" | "error";
+          text?: string;
+          model?: string | null;
+          corrections?: unknown[];
+          error?: string;
+        };
+        media?: { state: "pending" | "ready" | "error"; dataUri?: string };
+      };
+    }
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
   | { event: "agent.log"; params: { agent: string; stream: string; data: string } }

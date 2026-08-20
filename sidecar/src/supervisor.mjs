@@ -2320,6 +2320,17 @@ async function loadTransportFactory() {
 }
 let transportFactory = null;
 
+// Transport FICHIER de test : symetrique de ROSTER_TG_TRANSPORT, injecte le
+// telechargement d'octets (downloadFile). En production, absent -> HTTP reel.
+// Sert les vecteurs qui exercent l'affichage photo (data URI) sans reseau.
+async function loadFileTransportFactory() {
+  const p = process.env.ROSTER_TG_FILE_TRANSPORT;
+  if (!p) return null;
+  const mod = await import(p);
+  return mod.makeFileTransport;
+}
+let fileTransportFactory = null;
+
 function connectorDir(name) {
   return path.join(WORKSPACE, "connectors", `tg-${stripSlug(name)}`);
 }
@@ -2427,7 +2438,8 @@ function startConnector(name) {
 
   const api = new TelegramApi(
     token,
-    transportFactory ? transportFactory(token) : undefined
+    transportFactory ? transportFactory(token) : undefined,
+    fileTransportFactory ? fileTransportFactory(token) : undefined
   );
   // Config STT vocal (optionnelle) : modele + binaire natif berlioz-stt, par
   // env. Absente -> les vocaux sont publies avec un marqueur "non configure"
@@ -3701,6 +3713,7 @@ await acquireWorkspaceLock();
 demarrerQmdPartage();
 demarrerVaultPartage();
 transportFactory = await loadTransportFactory();
+fileTransportFactory = await loadFileTransportFactory();
 // Sans cela, plus rien n'expire apres un restart du supervisor.
 const restored = hub.restoreTimers();
 if (restored.restored || restored.expired_at_boot) {

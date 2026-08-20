@@ -32,6 +32,82 @@ import { formatRelative } from "@/lib/format";
 // agents pour economiser une poignee d'octets.
 const positionsLecture = new Map<string, { top: number; enBas: boolean }>();
 
+// Icone micro : trait simple, currentColor, idiome mono/industriel du fil (pas
+// d'emoji, regle de sobriete). Purement decorative -> aria-hidden.
+function IconeMicro() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      className="mt-[3px] size-[15px] flex-none"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="square"
+    >
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M6 11a6 6 0 0 0 12 0" />
+      <line x1="12" y1="17" x2="12" y2="21" />
+    </svg>
+  );
+}
+
+// CORPS d'une bulle entrante, par nature. Le texte (ou une bulle user locale
+// sans kind) garde le rendu d'origine ; vocal et photo ont leur forme propre.
+// Erreurs JAMAIS muettes (regle 9) : un STT rate affiche "transcription
+// impossible", une image ratee "image indisponible" - un etat visible, pas un
+// vide.
+function corpsUtilisateur(m: ChatMessage) {
+  const cadre = "rk-prose rk-prose-fort max-w-[62ch] border border-rk-line bg-rk-user px-4 py-2.5";
+
+  if (m.kind === "voice") {
+    const t = m.transcription;
+    return (
+      <div className={`${cadre} flex items-start gap-3 text-left`}>
+        <IconeMicro />
+        <div className="min-w-0 flex-1">
+          {(!t || t.state === "pending") && (
+            <span className="text-rk-dim">transcription en cours</span>
+          )}
+          {t?.state === "done" && <span className="whitespace-pre-wrap">{t.text}</span>}
+          {t?.state === "error" && (
+            <span className="text-rk-dim">transcription impossible</span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (m.kind === "photo") {
+    const media = m.media;
+    return (
+      <div className={`${cadre} flex flex-col gap-2 text-left`}>
+        {media?.state === "ready" && (
+          <img
+            src={media.dataUri}
+            alt={m.text || "photo reçue"}
+            className="max-h-[320px] w-auto max-w-full border border-rk-line"
+          />
+        )}
+        {(!media || media.state === "pending") && (
+          <div className="flex h-[160px] w-full items-center justify-center border border-rk-line text-[12px] text-rk-dim">
+            chargement de l'image
+          </div>
+        )}
+        {media?.state === "error" && (
+          <div className="flex h-[80px] w-full items-center justify-center border border-rk-line text-[12px] text-rk-dim">
+            image indisponible
+          </div>
+        )}
+        {m.text && <span className="whitespace-pre-wrap">{m.text}</span>}
+      </div>
+    );
+  }
+
+  // Texte (defaut) : rendu d'origine, aligne a droite.
+  return <div className={cadre}>{m.text}</div>;
+}
+
 export function Conversation({
   agentSlug,
   agentName,
@@ -156,11 +232,23 @@ export function Conversation({
             // conversation ne peut pas savoir QUI l'a dite - et une assertion
             // qui cherchait la reponse attendue dans toute la surface se
             // satisfaisait de l'echo de sa propre question (mesure du 01/08).
-            <div key={i} data-role="user" className="rk-rise flex flex-col items-end gap-1.5">
-              <span className="rk-libelle-fin">Vous</span>
-              <div className="rk-prose rk-prose-fort max-w-[62ch] border border-rk-line bg-rk-user px-4 py-2.5">
-                {m.text}
+            // `data-kind` : meme leçon pour vocal/photo, un instrument doit
+            // pouvoir cibler une bulle vocale sans lire son rendu.
+            <div
+              key={i}
+              data-role="user"
+              data-kind={m.kind ?? "text"}
+              className="rk-rise flex flex-col items-end gap-1.5"
+            >
+              <div className="flex items-baseline gap-2.5">
+                <span className="rk-libelle-fin">Vous</span>
+                {m.source?.channel === "telegram" && (
+                  // Provenance discrete : le message vient de Telegram, pas de la
+                  // saisie de l'app. Libelle fin, jamais une pastille criarde.
+                  <span className="rk-libelle-fin text-rk-dim">via Telegram</span>
+                )}
               </div>
+              {corpsUtilisateur(m)}
             </div>
           ) : (
             <div key={i} data-role="agent" className="rk-rise flex flex-col gap-1.5">
