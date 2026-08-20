@@ -69,6 +69,37 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   disposed" dans la session hébergée, contourné par rerank:false. À diagnostiquer (cycle de vie
   d'un objet qmd partagé entre instances concurrentes ?).
 
+## 0-bis. Optimisation ressources 2026-08-20 (plan validé Matteo)
+
+> Objectif : Berlioz produit public tenant 10+ agents sur 6 Go WSL sans perte de fonctionnalité.
+> Mesures brutes (20/08) : ~701 Mo/agent (SDK 311 incompressible même idle + agent-child 92 + qmd 98
+> + mcpvault ~200), overhead app dev ~465 Mo. Seuls qmd+mcpvault dupliqués en process. Décisions
+> Matteo : 1 SEUL écrivain vault (Jarvis), réveil autonome des suspendus, mutualisation garde
+> l'isolation, release pour users, suspension idle-only quota-safe (seuil généreux, coût réveil à
+> mesurer). Chaque lever MESURÉ + FALSIFIÉ. Volet système = Jarvis ; app/agent = Claudette.
+
+Étape 0 - mesures de précision :
+- [ ] B-mesure : build release en fenêtre calme -> vrai delta app dev->release (estimé ~250-290 Mo). OUVERT.
+- [ ] C-mesure : prototype `qmd mcp --http` + agent jetable -> vrai gain vs qmd-par-agent + recherche OK. OUVERT.
+
+Leviers (ordre gain/effort) :
+- [ ] A. mcpvault en invocation DIRECTE (pas `npx`/`npm exec`) - gain ~117 Mo/agent, effort trivial.
+      Mécanique : installer un bin mcpvault stable (global, comme qmd) + pointer la déclaration
+      obsidian-vault dessus. Effet au prochain start d'agent (pas de restart app). OUVERT.
+- [ ] B. Release build (front statique, plus de vite/esbuild/pnpm) - ~250-290 Mo one-time. OUVERT.
+- [ ] C. qmd partagé en HTTP daemon (natif `qmd mcp --http`, confirmé) - ~98 Mo/agent. Spawné/surveillé
+      par le supervisor, agents pointent l'URL. Read-only = zéro souci de concurrence. Règle aussi le
+      cold-start qmd de 70s. OUVERT.
+- [ ] D. mcpvault partagé (stdio-only -> pont stdio->HTTP) - ~200 Mo/agent. Décision Matteo : vault
+      partagé en READ-ONLY pour tous, 1 SEUL écrivain = Jarvis (chemin d'écriture dédié). OUVERT.
+- [ ] E. Suspension idle (kill SDK + --resume au réveil) - le multiplicateur >10 agents. Idle-only,
+      quota-safe, seuil généreux, réveil autonome. Synergie avec C (réveil sans cold-start). Coût
+      réveil à mesurer. OUVERT.
+- [ ] F. Système (Jarvis en parallèle) : zram, baisser swappiness (60->10-20), cgroup/budget par agent
+      (anti-OOM), autoMemoryReclaim (.wslconfig). OUVERT.
+- [ ] Fusion agent-child dans supervisor (-92 Mo/agent) - ÉCARTÉ sauf besoin extrême (perd l'isolation
+      crash par agent).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
