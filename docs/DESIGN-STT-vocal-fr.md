@@ -169,6 +169,27 @@ l'exigence dure, la latence est tolérable en asynchrone), avec **small-q5_1 en
 repli rapide** si Matteo juge 2,5 min trop lent. Décision à Matteo : qualité
 (distil) vs latence (small-q5_1).
 
+### 3e piste testée (2026-08-20) : small fine-tuné FR - ÉCHEC
+
+Hypothèse : un whisper-small fine-tuné FR (~182 Mo, vitesse small) donnerait la
+précision au poids léger, résolvant le dilemme. Testé : bofenghuang/
+whisper-small-cv11-french (seul candidat concret ; aucun GGML prêt -> converti
+PyTorch->GGML via torch+transformers au build, quantifié q5_1 = 182 Mo).
+
+Résultat : 182 Mo, RTF ~0,8, RSS ~562 Mo (identique au small générique côté
+empreinte). Mais qualité FR PIRE que le small générique sur les vocaux
+spontanés :
+- s02 : "j'ai bloqué tu", "jusse-page", "Savit" (générique : "je sais pas qui
+  tu es" ; distil : "je suis bloqué dessus... règle ça vite").
+- s03 : invente "Jules Toulon-Lèves", "tout le match" (distil : "sans rien
+  divulguer... enlève ces 3 mots").
+
+Cause : cv11 = français LU/dicté, le modèle overfit ce registre et se dégrade
+sur du spontané hésitant. Il n'existe pas de small fine-tuné sur du français
+spontané diversifié ; la réponse "bon FR" de bofenghuang EST le distil (gros
+encodeur large-v3). **Pas d'échappatoire légère au dilemme.** Le choix reste
+distil-fr 617 Mo (qualité) vs small-générique-q5_1 182 Mo (vitesse).
+
 ## 6. Falsification (règle 9)
 
 - Modèle absent (env de sabotage / fichier retiré) -> erreur claire remontée au
