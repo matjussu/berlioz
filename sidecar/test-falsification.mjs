@@ -383,6 +383,14 @@ const CASES = [
     breaks: "le reglage n'est plus pose : les deux chemins d'execution mesures le 24/07 se rouvrent",
   },
   {
+    id: "MCP-QMD-PARTAGE",
+    guarantee:
+      "quand le supervisor lance un qmd http partage (ROSTER_QMD_HTTP_URL), l'agent pointe qmd dessus au lieu de spawner son propre qmd stdio (levier C, ~98 Mo/agent, mesure 20/08)",
+    script: "test-mcp-branchement.mjs",
+    sabotage: "qmd-http-partage-absent",
+    breaks: "le swap n'a plus lieu : chaque agent respawne son qmd stdio (la mutualisation tombe)",
+  },
+  {
     id: "PONT-MCP-SOURCE",
     guarantee:
       "l'instrument mesure l'etat REEL des MCP sur la session vivante : un agent qui herite ne peut jamais s'afficher isole",

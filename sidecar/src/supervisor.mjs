@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { fork } from "node:child_process";
+import { fork, spawn } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
@@ -1542,6 +1542,10 @@ function startAgent(slug) {
       ...process.env,
       ROSTER_MARQUE: MARQUE,
       ROSTER_SUPERVISOR_PID: String(process.pid),
+      // LEVIER C : si le daemon qmd http partage tourne, l'agent le recoit et
+      // pointe qmd dessus (au lieu de spawner son propre qmd stdio). Absent si
+      // le daemon n'a pas demarre -> l'agent garde son qmd stdio.
+      ...(qmdHttpUrl ? { ROSTER_QMD_HTTP_URL: qmdHttpUrl } : {}),
     },
   });
   const entry = {
@@ -3434,6 +3438,10 @@ async function acquireWorkspaceLock() {
  */
 function sortieOrdonnee(signal) {
   const arretes = sabotaged("flotte-sans-arret-ordonne") ? [] : stopAllAgents();
+  // LEVIER C : le daemon qmd http partage est notre enfant -> on le tue avec la
+  // flotte pour ne pas laisser d'orphelin qui tiendrait le port.
+  qmdRelances = 99; // coupe la relance auto pendant l'arret
+  try { qmdDaemon?.kill("SIGTERM"); } catch {}
   write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
   // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
   setTimeout(() => process.exit(0), 200);
@@ -3455,8 +3463,53 @@ process.on("exit", () => {
   }
 });
 
+// LEVIER C (mutualisation MCP, mesure 20/08) : UN seul serveur qmd en HTTP,
+// partage par tous les agents, au lieu d'un qmd stdio par agent (~98 Mo/agent
+// economises). qmd est READ-ONLY (recherche) -> multi-clients HTTP sans souci
+// de concurrence ni d'isolation (tous lisent le meme index, deja le cas). Le
+// daemon reste chaud -> supprime aussi le cold-start qmd de ~70s. Lance APRES
+// le verrou (donc par la seule instance vivante), avant supervisor.ready.
+// `qmdHttpUrl` reste null si le daemon n'a pas pu demarrer -> les agents
+// gardent leur qmd stdio (degradation gracieuse).
+const QMD_HTTP_PORT = Number(process.env.ROSTER_QMD_HTTP_PORT) || 9800;
+const QMD_BIN = process.env.ROSTER_QMD_BIN || "qmd";
+let qmdHttpUrl = null;
+let qmdDaemon = null;
+let qmdRelances = 0;
+function demarrerQmdPartage() {
+  // Levier de falsif : pas de daemon -> chaque agent respawne son qmd stdio.
+  if (sabotaged("qmd-http-partage-absent")) return;
+  let d;
+  try {
+    d = spawn(QMD_BIN, ["mcp", "--http", "--port", String(QMD_HTTP_PORT)], {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, ROSTER_MARQUE: MARQUE },
+    });
+  } catch (e) {
+    write({ event: "qmd.http-echec", params: { message: String(e?.message || e) } });
+    qmdHttpUrl = null;
+    return;
+  }
+  qmdDaemon = d;
+  qmdHttpUrl = `http://127.0.0.1:${QMD_HTTP_PORT}/mcp`;
+  d.stderr?.on("data", () => {}); // draine, ne bloque pas le pipe
+  d.on("error", (e) => write({ event: "qmd.http-echec", params: { message: String(e?.message || e) } }));
+  d.on("exit", (code) => {
+    write({ event: "qmd.http-exit", params: { code, relances: qmdRelances } });
+    qmdHttpUrl = null;
+    qmdDaemon = null;
+    // Relance bornee : au-dela, on renonce et les agents retombent en stdio.
+    if (qmdRelances < 5 && !sabotaged("qmd-http-partage-absent")) {
+      qmdRelances++;
+      setTimeout(() => demarrerQmdPartage(), 1000).unref?.();
+    }
+  });
+  write({ event: "qmd.http-ready", params: { url: qmdHttpUrl, port: QMD_HTTP_PORT } });
+}
+
 ensureWorkspace();
 await acquireWorkspaceLock();
+demarrerQmdPartage();
 transportFactory = await loadTransportFactory();
 // Sans cela, plus rien n'expire apres un restart du supervisor.
 const restored = hub.restoreTimers();

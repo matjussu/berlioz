@@ -139,5 +139,28 @@ check("B5: serveursMcp vide se comporte comme serveursMcp absent", () => {
   assert.equal(avec.mcpServers["roster-bus"], BUS);
 });
 
+// ---------- C : mutualisation qmd (stdio par agent -> http partage) ----------
+const QMD_STDIO = { command: "/home/matteo_linux/.bun/bin/qmd", args: ["mcp"] };
+check("C1: qmd stdio devient http quand ROSTER_QMD_HTTP_URL est pose (levier C on)", () => {
+  process.env.ROSTER_QMD_HTTP_URL = "http://127.0.0.1:9800/mcp";
+  try {
+    const o = buildSessionOptions({ ...base, serveursMcp: { qmd: QMD_STDIO } });
+    assert.deepEqual(o.mcpServers.qmd, { type: "http", url: "http://127.0.0.1:9800/mcp" });
+  } finally { delete process.env.ROSTER_QMD_HTTP_URL; }
+});
+check("C2: qmd RESTE stdio sans l'URL (degradation gracieuse, daemon absent)", () => {
+  delete process.env.ROSTER_QMD_HTTP_URL;
+  const o = buildSessionOptions({ ...base, serveursMcp: { qmd: QMD_STDIO } });
+  assert.deepEqual(o.mcpServers.qmd, QMD_STDIO);
+});
+check("C3: le swap ne touche QUE qmd - un autre serveur declare reste intact", () => {
+  process.env.ROSTER_QMD_HTTP_URL = "http://127.0.0.1:9800/mcp";
+  try {
+    const o = buildSessionOptions({ ...base, serveursMcp: { qmd: QMD_STDIO, "obsidian-vault": temoin("vault") } });
+    assert.deepEqual(o.mcpServers.qmd, { type: "http", url: "http://127.0.0.1:9800/mcp" });
+    assert.deepEqual(o.mcpServers["obsidian-vault"], temoin("vault"));
+  } finally { delete process.env.ROSTER_QMD_HTTP_URL; }
+});
+
 console.log(`\n${pass} OK, ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);
