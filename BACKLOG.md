@@ -154,12 +154,23 @@ Décisions figées SUR MESURE (traces : `docs/DESIGN-STT-vocal-fr.md`, `docs/DES
 - [x] E2E `sidecar/test-stt-e2e.mjs` TOUS VERTS : vocal -> 👀 -> payload.text (distil réel) ; crash-safe
       (job survit à un restart) ; modèle absent -> erreur claire (règle 9) ; non-Opus -> code 4 ;
       offline (transcription sous `unshare -rn`, réseau coupé).
-- [ ] CHECKPOINT Jarvis avant merge (en cours). Puis merge-approval + bundling Tauri du modèle.
+- [x] MERGÉ sur main : PR #53 STT (merge `f718938`) après checkpoint + merge-approval Matteo.
+      Chantier feature vérifié bout-en-bout.
+- [x] Bundling Tauri CÂBLÉ (PR #54, merge `d787550`) : `bundle.resources` (binaire + modèle),
+      `agentHost.ts` resolveResource -> env, `supervisor.mjs` gate existsSync, `stt.mjs` chmod exec,
+      `scripts/preparer-stt-bundle.sh`. Ressources matérialisées dans `src-tauri/stt-resources/`.
+      Validé : TSC OK, node --check OK, tauri.conf valide.
+- [ ] **offline-DANS-L'ARTEFACT : À VÉRIFIER au 1er `pnpm tauri build`** (packaging/release). Le
+      mécanisme est câblé et les ressources sont au chemin attendu, mais la présence effective du
+      modèle dans l'installeur N'EST PAS prouvée tant que le bundle complet (~700 Mo) n'a pas tourné
+      + inspection. Outillage AppImage/deb/linuxdeploy sous WSL à confirmer. PAS de claim "vérifié".
+      (décision Jarvis 20/08 : reporté au packaging, le live deploy Node n'en a pas besoin.)
 - [ ] **Dépendance de BUILD (pas runtime) : `libclang`** (bindgen de whisper-rs-sys). Machine sans
       clang -> `apt install libclang-dev`, ou voie userspace `pip install libclang` + `LIBCLANG_PATH`.
       Le binaire livré reste autonome/offline. À flaguer pour la machine de build de Matteo.
-- [ ] Bundling offline : modèle 617 Mo hors git, ressource Tauri (`bundle.resources`) + matérialisé
-      pour la prod Node clone. Résolution via `BERLIOZ_STT_MODEL`.
+- [ ] Déploiement LIVE Node (~/berlioz-production) : le modèle (617 Mo) est gitignoré -> `git pull`
+      ne l'apporte PAS. Séquence : pull --ff-only + matérialiser binaire+modèle au chemin prod +
+      `BERLIOZ_STT_MODEL/BIN` dans l'env du sidecar prod + restart. À coordonner avec Jarvis.
 
 ## 1. EN COURS
 
