@@ -26,6 +26,7 @@ SRC_ASSETS="$HOME_DIR/projets/berlioz/src-tauri/stt-resources"
 STT_DIR="$HOME_DIR/.berlioz-stt"
 STT_BIN="$STT_DIR/berlioz-stt"
 STT_MODEL="$STT_DIR/ggml-distil-fr.bin"
+STT_DICO="$STT_DIR/corrections.json"   # dico de corrections noms propres (editable en prod)
 PORTS_BERLIOZ=(9800 9810)   # qmd + vault (daemons enfants du supervisor)
 LOG="$HOME_DIR/.berlioz-stt/deploy-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo run).log"
 
@@ -68,6 +69,23 @@ NEW_HEAD="$(git -C "$PROD" rev-parse HEAD)"
 say "prod HEAD apres pull: $NEW_HEAD"
 grep -q "makeTranscriber" "$PROD/sidecar/src/telegram/stt.mjs" 2>/dev/null || die "le code STT n'est pas dans l'arbre prod apres pull (stt.mjs absent)"
 
+# ---------- 2bis. DICO DE CORRECTIONS (seed SI ABSENT, jamais d'ecrasement) ----
+# Le dico est HOT-EDITABLE en prod (le connecteur le relit a chaque vocal). On
+# ne le materialise donc QUE s'il n'existe pas encore : sinon un redeploy
+# ECRASERAIT les ratures ajoutees a la main en prod. Pour re-semer depuis le
+# repo : DEPLOY_RESEED_DICO=1, ou supprimer $STT_DICO avant de relancer.
+DICO_SRC="$PROD/sidecar/src/telegram/stt-corrections.json"
+if [ ! -f "$STT_DICO" ] || [ "${DEPLOY_RESEED_DICO:-0}" = "1" ]; then
+  if [ -f "$DICO_SRC" ]; then
+    cp -f "$DICO_SRC" "$STT_DICO"
+    say "dico corrections seme depuis le repo -> $STT_DICO"
+  else
+    say "ATTENTION: dico source absent ($DICO_SRC) - corrections desactivees"
+  fi
+else
+  say "dico corrections deja present (edite en prod ?), conserve: $STT_DICO"
+fi
+
 # ---------- 3. STOP APP + SUPERVISOR (par PID derive) + ORPHELINS PAR PORT ----
 stop_tree() {
   local appp supp
@@ -96,6 +114,7 @@ relaunch() {
   local -a envv=( "DISPLAY=:0" "WAYLAND_DISPLAY=wayland-0" )
   if [ "$with_stt" = "stt" ]; then
     envv+=( "BERLIOZ_STT_BIN=$STT_BIN" "BERLIOZ_STT_MODEL=$STT_MODEL" )
+    [ -f "$STT_DICO" ] && envv+=( "BERLIOZ_STT_CORRECTIONS_FILE=$STT_DICO" )
   fi
   say "relance ${with_stt} du release (detache, setsid)"
   # setsid + & + disown : detache de ce shell, reparente a init, survit a la

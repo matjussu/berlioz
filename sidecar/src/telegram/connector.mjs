@@ -15,6 +15,7 @@ import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
 import { sabotaged } from "../sabotage.mjs";
 import { makeTranscriber } from "./stt.mjs";
+import { correct as correctTranscript } from "./stt-corrections.mjs";
 import {
   formatRequest,
   formatDecided,
@@ -398,6 +399,17 @@ export class TelegramConnector {
         result = await this.transcribe(tmp, { language: "fr" });
       }
 
+      // Correction POST-transcription deterministe : remplace des mishearings
+      // de noms propres CIBLES (Jarvis, Claudette, Roster...) par le bon terme.
+      // Le dico est re-lu ici -> editer le fichier prend effet au vocal suivant,
+      // sans redemarrage. On trace ce qui a ete corrige.
+      let corrections = [];
+      if (result.ok && result.text) {
+        const c = correctTranscript(result.text, this.stt?.correctionsFile);
+        result.text = c.text;
+        corrections = c.applied;
+      }
+
       const envelope = makeEnvelope({
         id: deterministicId("telegram", this.api.hash, String(job.update_id)),
         from: this.slug,
@@ -421,6 +433,7 @@ export class TelegramConnector {
                 model: result.model ?? this.stt?.model ?? null,
                 source: "voice",
                 duration_s: result.duration_s ?? null,
+                corrections,
               }
             : { source: "voice", error: result.error ?? "echec transcription" },
           attachments: [{ kind: "voice", file_id: job.file_id }],

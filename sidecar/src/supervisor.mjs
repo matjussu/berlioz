@@ -2439,9 +2439,13 @@ function startConnector(name) {
   // spawn voue a l'echec a chaque vocal.
   const sttModel = process.env.BERLIOZ_STT_MODEL;
   const sttBin = process.env.BERLIOZ_STT_BIN;
+  // Dico de corrections POST-transcription (mishearings de noms propres ->
+  // terme correct). Fichier JSON editable, re-lu a chaque vocal (edition
+  // gratuite). Absent -> aucune correction, transcript brut.
+  const sttCorrections = process.env.BERLIOZ_STT_CORRECTIONS_FILE || null;
   const stt =
     sttModel && sttBin && fs.existsSync(sttModel) && fs.existsSync(sttBin)
-      ? { model: sttModel, bin: sttBin }
+      ? { model: sttModel, bin: sttBin, correctionsFile: sttCorrections }
       : null;
   const conn = new TelegramConnector({
     dir,
