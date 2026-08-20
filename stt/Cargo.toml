@@ -1,0 +1,21 @@
+[package]
+name = "berlioz-stt"
+version = "0.1.0"
+edition = "2021"
+description = "Transcription vocale FR embarquee pour Berlioz : Ogg/Opus -> WAV16k -> whisper-rs. Binaire autonome spawne par le connecteur Node."
+
+[[bin]]
+name = "berlioz-stt"
+path = "src/main.rs"
+
+[dependencies]
+# Demux du conteneur Ogg (pur Rust).
+ogg = "0.9"
+# Decodeur Opus pur Rust. Le decodeur accepte 16000 Hz en sortie directe
+# (downsampling interne) -> pas de resampler separe. Fidelite validee par le
+# test de falsification contre un decode ffmpeg (voir README).
+opus-rs = "0.1"
+# Binding whisper.cpp. CPU only (pas de feature GPU) pour la cible i3.
+whisper-rs = { version = "0.14", default-features = false }
+# Sortie JSON stable pour le connecteur Node.
+serde_json = "1"

@@ -20,10 +20,15 @@ export class TelegramApi {
    * @param {(method: string, params: object) => Promise<object>} [transport]
    *   transport personnalise (mock en test). Par defaut : HTTP reel.
    */
-  constructor(token, transport) {
+  constructor(token, transport, fileTransport) {
     this.token = token;
     this.hash = tokenHash(token);
     this.transport = transport ?? this.#httpTransport.bind(this);
+    // Transport SEPARE pour le telechargement de fichiers : l'API fichier de
+    // Telegram vit sur une autre URL (/file/bot<token>/<path>) et rend des
+    // octets bruts, pas du JSON. Injectable comme `transport` -> en test on
+    // sert un OGG fixture, zero reseau (on garde la propriete de test:telegram).
+    this.fileTransport = fileTransport ?? this.#httpFileTransport.bind(this);
   }
 
   async #httpTransport(method, params, { signal } = {}) {
@@ -47,6 +52,28 @@ export class TelegramApi {
     // finir dans le corps JSON envoye a l'API. Les transports mock ignorent
     // ce troisieme argument.
     return this.transport(method, params, opts);
+  }
+
+  async #httpFileTransport(filePath, { signal } = {}) {
+    const res = await fetch(`${TELEGRAM_BASE}/file/bot${this.token}/${filePath}`, {
+      signal,
+    });
+    if (!res.ok) {
+      const err = new Error(`telegram download ${filePath}: HTTP ${res.status}`);
+      err.code = res.status;
+      throw err;
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  /** Metadata fichier (dont file_path a passer a downloadFile). Methode JSON. */
+  getFile(fileId) {
+    return this.call("getFile", { file_id: fileId });
+  }
+
+  /** Telecharge les octets d'un fichier (transport fichier injectable). */
+  downloadFile(filePath, opts = {}) {
+    return this.fileTransport(filePath, opts);
   }
 
   getMe() {

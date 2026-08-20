@@ -2429,12 +2429,20 @@ function startConnector(name) {
     token,
     transportFactory ? transportFactory(token) : undefined
   );
+  // Config STT vocal (optionnelle) : modele + binaire natif berlioz-stt, par
+  // env. Absente -> les vocaux sont publies avec un marqueur "non configure"
+  // (pas de crash). Le modele n'est PAS fige dans le code : il vient d'ici.
+  const stt =
+    process.env.BERLIOZ_STT_MODEL && process.env.BERLIOZ_STT_BIN
+      ? { model: process.env.BERLIOZ_STT_MODEL, bin: process.env.BERLIOZ_STT_BIN }
+      : null;
   const conn = new TelegramConnector({
     dir,
     slug: cfg.slug,
     agent: cfg.agent,
     api,
     bus,
+    stt,
     emit: (evt, params) => write({ event: evt, params }),
     // Relais d'une decision prise sur le canal vers le hub. Le connecteur
     // ne decide jamais lui-meme : il transmet, le hub arbitre et signe.

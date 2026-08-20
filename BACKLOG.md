@@ -125,6 +125,42 @@ Restes HORS-CHANTIER (non bloquants) :
 - [ ] Cutover migration (consolidation arbre dev/prod) - voir Handoff cutover.
 - [ ] Geste UI restant : Matteo relance l'agent Jarvis hébergé (tombé au crash supervisor du 20/08).
 
+## 0-ter. STT vocal FR embarqué 2026-08-20 — EN COURS (branche `feature/berlioz-stt-vocal-fr`)
+
+> Objectif (go Matteo, ordre Jarvis 2026-08-20) : envoyer des VOCAUX aux agents Berlioz via
+> Telegram et qu'ils les LISENT. Exigences dures : natif app, EXCELLENT français, 100%
+> embarqué/offline (dispo dès le download, zéro cloud). Cible i3 ~6 Go CPU.
+
+Décisions figées SUR MESURE (traces : `docs/DESIGN-STT-vocal-fr.md`, `docs/DESIGN-STT-async-pipeline.md`) :
+- **Moteur** : whisper.cpp via `whisper-rs`, binaire natif autonome `berlioz-stt` (crate `stt/`)
+  SPAWNÉ par le connecteur Node (le connecteur Telegram vit dans le sidecar Node, pas dans la
+  coquille Rust ; la prod est Node headless). Chargement modèle À LA DEMANDE (mesuré 188 ms) ->
+  0 RAM au repos.
+- **Décodage** : `ogg` (démux) + `opus-rs` (décode DIRECT à 16 kHz) — **pur Rust**, pas de libopus
+  C ni de rubato. CORRECTION mesurée : symphonia ne décode PAS l'Opus (doc + preuve empirique).
+  Fidélité prouvée (falsif vs décode ffmpeg : transcripts ~identiques).
+- **Modèle** : distil-fr dec8 q5_0 (617 Mo), CHOISI PAR MATTEO (qualité). Benchmark sur ses vrais
+  vocaux : small-q5_1 (182 Mo, rapide) mange les chiffres + hallucine ; small-FR cv11 (182 Mo) PIRE
+  sur spontané (overfit corpus lu) ; distil = seul "excellent FR", ~2,5 min/vocal async, ~1 Go RAM.
+- **Pipeline async** : réception -> ack 👀 + enqueue durable (ancre de durabilité = la file, AVANT
+  offset) -> worker single-flight CONCURRENT du poll (transcription = process enfant, l'await rend
+  la main -> heartbeat sain). Justifié PAR MESURE : seuil santé « sommeil » 78 s < 150 s distil.
+
+État :
+- [x] Crate `berlioz-stt` : décode + whisper-rs, CLI JSON, codes 2/3/4/5. Build OK. Commit `085eac0`.
+- [x] Benchmark 3 modèles + verdict small-FR (échec). Commit `9402207`.
+- [x] Câblage connecteur : `api.mjs` getFile/downloadFile injectables, `stt.mjs` spawn injectable,
+      `connector.mjs` branche vocale + worker, `supervisor.mjs` config env `BERLIOZ_STT_MODEL/BIN`.
+- [x] E2E `sidecar/test-stt-e2e.mjs` TOUS VERTS : vocal -> 👀 -> payload.text (distil réel) ; crash-safe
+      (job survit à un restart) ; modèle absent -> erreur claire (règle 9) ; non-Opus -> code 4 ;
+      offline (transcription sous `unshare -rn`, réseau coupé).
+- [ ] CHECKPOINT Jarvis avant merge (en cours). Puis merge-approval + bundling Tauri du modèle.
+- [ ] **Dépendance de BUILD (pas runtime) : `libclang`** (bindgen de whisper-rs-sys). Machine sans
+      clang -> `apt install libclang-dev`, ou voie userspace `pip install libclang` + `LIBCLANG_PATH`.
+      Le binaire livré reste autonome/offline. À flaguer pour la machine de build de Matteo.
+- [ ] Bundling offline : modèle 617 Mo hors git, ressource Tauri (`bundle.resources`) + matérialisé
+      pour la prod Node clone. Résolution via `BERLIOZ_STT_MODEL`.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
