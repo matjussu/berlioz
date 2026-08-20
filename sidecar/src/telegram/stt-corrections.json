@@ -1,5 +1,6 @@
 [
   { "from": ["jean dèves", "jean deves", "l'agent d'oeuvre", "l'agent d'œuvre", "jervis"], "to": "Jarvis" },
   { "from": ["l'audette", "l'odette", "claude dette"], "to": "Claudette" },
-  { "from": ["roaster", "rooster", "rouster"], "to": "Roster" }
+  { "from": ["roaster", "rooster", "rouster"], "to": "Roster" },
+  { "from": ["readcode. code", "readcode.code", "read code. code", "readcode"], "to": "ReadKode" }
 ]

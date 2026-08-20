@@ -77,5 +77,17 @@ const ok = (name, cond, extra = "") => {
   ok("d3. 'roosterisation' (sous-chaine) NON touche", /roosterisation/.test(text), text);
 }
 
+// (e) ReadKode (4e entree, ajoutee 20/08) : forme doublee + bare corrigees,
+//     et le garde-fou du bare "read code" (RETIRE du dico) -> une phrase
+//     legitime avec "read code source" NE doit PAS devenir "ReadKode source".
+{
+  const doublee = applyCorrections("Regarde Readcode. Code pour le module.", dico).text;
+  ok("e1. ReadKode : forme doublee 'Readcode. Code' -> ReadKode", /\bReadKode\b/.test(doublee) && !/Readcode\. Code/i.test(doublee), doublee);
+  const bare = applyCorrections("On deploie Readcode ce soir.", dico).text;
+  ok("e2. ReadKode : 'Readcode' simple -> ReadKode", /\bReadKode ce soir\b/.test(bare), bare);
+  const piege = applyCorrections("Lis le read code source de la lib.", dico);
+  ok("e3. ReadKode : 'read code source' (bare retire) NON touche", piege.text === "Lis le read code source de la lib." && piege.applied.length === 0, piege.text);
+}
+
 console.log(`\n${fails === 0 ? "TOUS VERTS" : fails + " ECHEC(S)"}`);
 process.exit(fails === 0 ? 0 : 1);
