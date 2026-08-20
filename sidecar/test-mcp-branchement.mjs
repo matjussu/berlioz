@@ -162,5 +162,46 @@ check("C3: le swap ne touche QUE qmd - un autre serveur declare reste intact", (
   } finally { delete process.env.ROSTER_QMD_HTTP_URL; }
 });
 
+// ---------- D : mutualisation vault (mcpvault stdio par agent -> http read-only partage) ----------
+// Le PILIER (--read-only rejette vraiment une ecriture) est prouve en integration
+// dans test-vault-readonly.mjs (chaine mcp-proxy -> mcpvault, controle positif).
+// Ici on teste le CABLAGE : lecteur -> http, ecrivain -> stdio direct, gracieux.
+const VAULT_STDIO = { command: "/home/matteo_linux/.nvm/versions/node/v22.22.1/bin/mcpvault", args: ["/home/matteo_linux/obsidian-vault"] };
+const VAULT_URL = "http://127.0.0.1:9810/mcp";
+check("D1: un LECTEUR voit obsidian-vault stdio devenir http quand ROSTER_VAULT_HTTP_URL est pose", () => {
+  process.env.ROSTER_VAULT_HTTP_URL = VAULT_URL;
+  process.env.ROSTER_VAULT_WRITER = "jarvis";
+  try {
+    const o = buildSessionOptions({ ...base, mySlug: "claudette", serveursMcp: { "obsidian-vault": VAULT_STDIO } });
+    assert.deepEqual(o.mcpServers["obsidian-vault"], { type: "http", url: VAULT_URL });
+  } finally { delete process.env.ROSTER_VAULT_HTTP_URL; delete process.env.ROSTER_VAULT_WRITER; }
+});
+check("D2: l'ECRIVAIN designe (jarvis) GARDE son mcpvault stdio write-capable meme avec l'URL", () => {
+  process.env.ROSTER_VAULT_HTTP_URL = VAULT_URL;
+  process.env.ROSTER_VAULT_WRITER = "jarvis";
+  try {
+    const o = buildSessionOptions({ ...base, mySlug: "jarvis", serveursMcp: { "obsidian-vault": VAULT_STDIO } });
+    assert.deepEqual(o.mcpServers["obsidian-vault"], VAULT_STDIO);
+  } finally { delete process.env.ROSTER_VAULT_HTTP_URL; delete process.env.ROSTER_VAULT_WRITER; }
+});
+check("D3: obsidian-vault RESTE stdio sans l'URL (degradation gracieuse, pont absent)", () => {
+  delete process.env.ROSTER_VAULT_HTTP_URL;
+  const o = buildSessionOptions({ ...base, mySlug: "claudette", serveursMcp: { "obsidian-vault": VAULT_STDIO } });
+  assert.deepEqual(o.mcpServers["obsidian-vault"], VAULT_STDIO);
+});
+check("D4: le swap D ne touche QUE obsidian-vault d'un lecteur - qmd et autres intacts", () => {
+  process.env.ROSTER_VAULT_HTTP_URL = VAULT_URL;
+  process.env.ROSTER_VAULT_WRITER = "jarvis";
+  try {
+    const o = buildSessionOptions({ ...base, mySlug: "claudette", serveursMcp: { "obsidian-vault": VAULT_STDIO, autre: temoin("autre") } });
+    assert.deepEqual(o.mcpServers["obsidian-vault"], { type: "http", url: VAULT_URL });
+    assert.deepEqual(o.mcpServers.autre, temoin("autre"));
+  } finally { delete process.env.ROSTER_VAULT_HTTP_URL; delete process.env.ROSTER_VAULT_WRITER; }
+});
+// Le levier 'vault-partage-absent' est teste par test-falsification.mjs, qui
+// relance CE fichier en sous-processus avec ROSTER_SABOTAGE pose au demarrage
+// (le Set `active` de sabotage.mjs est fige a l'import) : D1 rougit alors, le
+// swap n'ayant plus lieu. Le poser en cours de test ici ne declencherait rien.
+
 console.log(`\n${pass} OK, ${fail} FAIL`);
 process.exit(fail === 0 ? 0 : 1);

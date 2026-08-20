@@ -1649,6 +1649,12 @@ function startAgent(slug) {
       // pointe qmd dessus (au lieu de spawner son propre qmd stdio). Absent si
       // le daemon n'a pas demarre -> l'agent garde son qmd stdio.
       ...(qmdHttpUrl ? { ROSTER_QMD_HTTP_URL: qmdHttpUrl } : {}),
+      // LEVIER D : idem pour le mcpvault read-only partage. L'agent LECTEUR
+      // pointe obsidian-vault dessus ; l'ECRIVAIN (ROSTER_VAULT_WRITER) garde son
+      // mcpvault stdio direct. Le writer est TOUJOURS transmis (defaut resolu)
+      // pour que l'agent-child et le supervisor s'accordent sur qui ecrit.
+      ...(vaultHttpUrl ? { ROSTER_VAULT_HTTP_URL: vaultHttpUrl } : {}),
+      ROSTER_VAULT_WRITER: VAULT_WRITER,
     },
   });
   const entry = {
@@ -3548,6 +3554,11 @@ function sortieOrdonnee(signal) {
   // flotte pour ne pas laisser d'orphelin qui tiendrait le port.
   qmdRelances = 99; // coupe la relance auto pendant l'arret
   try { qmdDaemon?.kill("SIGTERM"); } catch {}
+  // LEVIER D : le pont mcp-proxy du vault partage est notre enfant -> on le tue
+  // avec la flotte (il tue son propre enfant mcpvault) pour ne pas orpheliner le
+  // port. mcp-proxy propage SIGTERM a l'upstream qu'il a spawne.
+  vaultRelances = 99;
+  try { vaultDaemon?.kill("SIGTERM"); } catch {}
   write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
   // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
   setTimeout(() => process.exit(0), 200);
@@ -3613,9 +3624,63 @@ function demarrerQmdPartage() {
   write({ event: "qmd.http-ready", params: { url: qmdHttpUrl, port: QMD_HTTP_PORT } });
 }
 
+// LEVIER D (mutualisation vault) : UN seul mcpvault READ-ONLY partage derriere
+// mcp-proxy (stdio -> HTTP, multiplexeur), au lieu d'un mcpvault stdio par agent.
+// Les agents LECTEURS pointent leur obsidian-vault sur cette URL ; l'ECRIVAIN
+// designe (ROSTER_VAULT_WRITER, defaut "jarvis") garde son mcpvault stdio direct
+// write-capable. Ecrivain unique GARANTI PAR CONSTRUCTION : le serveur partage
+// est --read-only (outils de mutation absents ET mutations rejetees, prouve le
+// 20/08 : 11 outils vs 18, write_note "disabled in read-only mode", 0 effet
+// disque, controle positif inclus). `vaultHttpUrl` reste null si le pont n'a pas
+// demarre -> les lecteurs gardent leur mcpvault stdio (degradation gracieuse).
+const VAULT_HTTP_PORT = Number(process.env.ROSTER_VAULT_HTTP_PORT) || 9810;
+const MCP_PROXY_BIN = process.env.ROSTER_MCP_PROXY_BIN || "mcp-proxy";
+const MCPVAULT_BIN =
+  process.env.ROSTER_VAULT_BIN || "/home/matteo_linux/.nvm/versions/node/v22.22.1/bin/mcpvault";
+const VAULT_PATH = process.env.ROSTER_VAULT_PATH || "/home/matteo_linux/obsidian-vault";
+const VAULT_WRITER = process.env.ROSTER_VAULT_WRITER || "jarvis";
+let vaultHttpUrl = null;
+let vaultDaemon = null;
+let vaultRelances = 0;
+function demarrerVaultPartage() {
+  // Levier de falsif : pas de daemon -> chaque lecteur respawne son mcpvault stdio.
+  if (sabotaged("vault-partage-absent")) return;
+  // Levier de falsif du PILIER : sans --read-only, le serveur partage accepte
+  // les ecritures -> un LECTEUR pourrait ecrire -> l'ecrivain unique s'effondre.
+  const readOnly = !sabotaged("vault-partage-ecriture-ouverte");
+  const mcpvaultArgs = [VAULT_PATH, ...(readOnly ? ["--read-only"] : [])];
+  let d;
+  try {
+    d = spawn(MCP_PROXY_BIN, ["--port", String(VAULT_HTTP_PORT), "--", MCPVAULT_BIN, ...mcpvaultArgs], {
+      stdio: ["ignore", "ignore", "pipe"],
+      env: { ...process.env, ROSTER_MARQUE: MARQUE },
+    });
+  } catch (e) {
+    write({ event: "vault.http-echec", params: { message: String(e?.message || e) } });
+    vaultHttpUrl = null;
+    return;
+  }
+  vaultDaemon = d;
+  vaultHttpUrl = `http://127.0.0.1:${VAULT_HTTP_PORT}/mcp`;
+  d.stderr?.on("data", () => {}); // draine, ne bloque pas le pipe
+  d.on("error", (e) => write({ event: "vault.http-echec", params: { message: String(e?.message || e) } }));
+  d.on("exit", (code) => {
+    write({ event: "vault.http-exit", params: { code, relances: vaultRelances } });
+    vaultHttpUrl = null;
+    vaultDaemon = null;
+    // Relance bornee : au-dela, on renonce et les lecteurs retombent en stdio.
+    if (vaultRelances < 5 && !sabotaged("vault-partage-absent")) {
+      vaultRelances++;
+      setTimeout(() => demarrerVaultPartage(), 1000).unref?.();
+    }
+  });
+  write({ event: "vault.http-ready", params: { url: vaultHttpUrl, port: VAULT_HTTP_PORT, readOnly } });
+}
+
 ensureWorkspace();
 await acquireWorkspaceLock();
 demarrerQmdPartage();
+demarrerVaultPartage();
 transportFactory = await loadTransportFactory();
 // Sans cela, plus rien n'expire apres un restart du supervisor.
 const restored = hub.restoreTimers();

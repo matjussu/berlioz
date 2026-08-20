@@ -23,6 +23,8 @@ export const SABOTAGES = {
   "qmd-http-partage-absent": "le daemon qmd http partage n'est pas lance -> chaque agent respawne son qmd stdio (levier C off)",
   "suspension-ne-libere-rien": "suspendAgent marque l'agent suspendu mais ne le stoppe pas -> la RAM n'est PAS rendue (levier E off)",
   "reveil-ne-reprend-pas": "un message pour un agent suspendu ne le respawn pas -> il reste bloque en inbox (reveil autonome E off)",
+  "vault-partage-absent": "le mcpvault read-only partage n'est pas lance -> chaque lecteur respawne son mcpvault stdio (levier D off)",
+  "vault-partage-ecriture-ouverte": "le mcpvault partage est lance SANS --read-only -> un agent LECTEUR pourrait ecrire le vault (l'ecrivain unique de D s'effondre)",
   "c1-no-force": "le supervisor lit le champ from fourni par l'enfant au lieu de l'imposer",
   "t1-offset-first": "l'offset Telegram avance AVANT la publication (at-most-once)",
   "t3bis-no-trace": "aucune trace d'envoi outbound n'est persistee",
