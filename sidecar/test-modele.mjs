@@ -45,7 +45,7 @@ const base = {
 // M3 : le reste du contrat de session n'a pas bouge avec l'extraction.
 {
   const o = buildSessionOptions({ ...base, resumeSessionId: "s-1", model: "claude-opus-4-8" });
-  check(o.permissionMode === "default", "M3: permissionMode reste 'default' (gate systematique)");
+  check(o.permissionMode === "auto", "M3: permissionMode reste 'auto' (gate systematique, auto-mode 2.4)");
   check(Array.isArray(o.allowedTools) && o.allowedTools.includes("Read"), "M3: allowedTools preserve");
   check(Boolean(o.hooks?.PreToolUse), "M3: le hook PreToolUse est toujours arme");
   check(o.settingSources?.includes("project"), "M3: settingSources project (CLAUDE.md charge)");

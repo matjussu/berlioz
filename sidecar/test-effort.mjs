@@ -68,7 +68,7 @@ const base = {
     effort: "xhigh",
   });
   check(o.model === "claude-opus-4-8", "E3: le modele coexiste avec l'effort");
-  check(o.permissionMode === "default", "E3: permissionMode reste 'default' (gate systematique)");
+  check(o.permissionMode === "auto", "E3: permissionMode reste 'auto' (gate systematique, auto-mode 2.4)");
   check(Boolean(o.hooks?.PreToolUse), "E3: le hook PreToolUse est toujours arme");
   check(Array.isArray(o.allowedTools) && o.allowedTools.includes("Read"), "E3: allowedTools preserve");
   check(o.settingSources?.includes("project"), "E3: settingSources project (CLAUDE.md charge)");
