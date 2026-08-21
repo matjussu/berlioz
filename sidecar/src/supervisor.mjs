@@ -20,6 +20,7 @@ import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } f
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
+import { creerMagasinImages } from "./image-store.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
 import { repondreArbitrage } from "./decisions/repondre.mjs";
@@ -293,6 +294,12 @@ const bus = new Bus(
   },
   (envelope) => notifyProjectChange(envelope)
 );
+
+// MAGASIN D'IMAGES EPHEMERE (Lot vision, D2) : les octets d'une image entrante
+// (Telegram) ou transmise (bus) vivent ICI, en memoire bornee, jamais sur disque
+// ni dans les jsonl. Le bus ne porte qu'une ref opaque ; la resolution ref->octets
+// se fait au seul point de livraison (child.send bus-in, cf injectInbound).
+const imageStore = creerMagasinImages();
 
 // LIVE (vecteur D8) : une enveloppe qui change l'etat d'un ordre emet un
 // evenement portant le projet concerne. L'UI n'a rien a rafraichir - c'est
@@ -772,11 +779,29 @@ function deliverToAgent(slug, envelope) {
  * reaction "vu" est posee sur CHAQUE message d'origine, et l'ordre
  * chronologique est preserve dans le lot.
  */
+// LIVRAISON D'IMAGE (Lot vision, D2) : le bus ne porte qu'une ref opaque
+// (payload.image.ref). Juste avant de remettre le lot a l'enfant, on resout
+// chaque ref -> octets depuis le magasin et on les attache sur un champ de
+// LIVRAISON transitoire `__vision` (jamais persiste, jamais renvoye au bus).
+// L'enfant (agent-input) en fait un bloc image ; sans ca il ne verrait qu'une
+// ref texte. Une ref expiree/inconnue devient une note visible (regle 9), pas
+// un bloc muet. On copie l'enveloppe : la version persistee (deja ackee, avec la
+// seule ref) n'est pas touchee -> zero base64 dans inbox/outbox.jsonl.
+function resoudreImagesPourLivraison(lot) {
+  return lot.map((env) => {
+    const ref = env?.payload?.image?.ref;
+    if (!ref) return env;
+    const img = imageStore.resoudre(ref);
+    if (!img) return { ...env, __vision: { error: "ref_expiree", detail: ref } };
+    return { ...env, __vision: { media_type: img.media_type, data: img.data } };
+  });
+}
+
 function injectInbound(entry, slug, envelopes) {
   const lot = Array.isArray(envelopes) ? envelopes : [envelopes];
   if (!lot.length) return;
   entry.status = STATUS.WORKING;
-  entry.child.send({ type: "bus-in", envelopes: lot });
+  entry.child.send({ type: "bus-in", envelopes: resoudreImagesPourLivraison(lot) });
   for (const envelope of lot) {
     // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance
     // des que le message est entre dans la session.
@@ -2172,6 +2197,23 @@ function startAgent(slug) {
           return;
         }
       }
+      // FORWARD D'IMAGE (Lot 2, D2) : si l'agent transmet une image par sa ref,
+      // elle doit encore vivre au magasin. Une ref inconnue/expiree est refusee
+      // ICI, visiblement (regle 9), plutot que de publier une enveloppe dont la
+      // livraison echouerait chez le destinataire. L'autorisation graphe (juste
+      // au-dessus) reste la barriere : ce controle la COMPLETE, il ne s'y
+      // substitue pas - une ref ne contourne aucune arete.
+      const refImg = msg.payload?.image?.ref;
+      if (refImg && !imageStore.existe(refImg)) {
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error: `image_ref inconnue ou expiree: ${refImg}`,
+        });
+        write({ event: "bus.image-ref-morte", params: { agent: slug, to: msg.to, ref: refImg } });
+        return;
+      }
       // UN ORDRE EMIS PAR UN AGENT PASSE PAR LA PORTE, pas par la publication
       // brute (lot 1, 01/08). L'agent GARDE le droit de dispatcher - le lui
       // retirer priverait un orchestrateur heberge de sa capacite centrale -
@@ -2717,6 +2759,7 @@ function startConnector(name) {
     api,
     bus,
     stt,
+    imageStore,
     emit: (evt, params) => write({ event: evt, params }),
     // Relais d'une decision prise sur le canal vers le hub. Le connecteur
     // ne decide jamais lui-meme : il transmet, le hub arbitre et signe.

@@ -536,6 +536,71 @@ reste VIDE alors que l'échange est bien LIVRÉ (contrôle positif : inbox cible
 même run), donc c'est bien la capture qui alimente le fil. Captures commitées
 (`verify/captures/trafic-{vide,plein}.png`).
 
+## 0-sexies. Vision : image entrante lue par l'agent + transmise sur le bus (2026-08-22) - LIVRÉ (Lot 1 + Lot 2)
+
+> Objectif (design brainstormé Phase 0 + validé Matteo 2026-08-21, ordre Jarvis
+> 2026-08-21-2041) : un agent hébergé peut LIRE une image reçue via Telegram (bloc vision natif,
+> pas de maillon image-vers-texte) et la TRANSMETTRE à un autre agent via le bus interne, sous le
+> même graphe d'autorisation. Constat de départ (mesure Explore Jarvis 21/08, reconfirmée sur
+> origin/main) : le connecteur téléchargeait déjà les octets et les encodait base64
+> (`#downloadPhotoAndEmit`, connector.mjs) mais ne les routait QUE vers l'affichage ; le channel-in
+> d'entrée agent ne portait que caption + attachments-metadata, jamais les pixels ; et
+> `injectEnvelopes` (agent-child) `JSON.stringify`-ait toute l'enveloppe en UN bloc texte, donc une
+> base64 dans le payload aurait été lue comme un pavé, pas comme une image.
+
+Décisions figées (Matteo 2026-08-21, arbitrages D1-D4) :
+- **D1 = v1 SIMPLE** : image perdue si crash pendant download, la légende survit (pas de file
+  durable). Réalisé en gardant le channel-in #1 (caption + attachments, publié SYNCHRONE, durable)
+  et en publiant EN PLUS un channel-in #2 async porteur de l'image, en miroir du chemin vocal STT.
+- **D2 = RÉFÉRENCE SEULE sur le bus** : les octets vivent dans un magasin éphémère in-memory côté
+  superviseur (`src/image-store.mjs`) ; le bus et les jsonl ne portent qu'une ref opaque
+  (`payload.image.ref`) ; la résolution ref->octets se fait au seul point de livraison
+  (`child.send` bus-in, `resoudreImagesPourLivraison`), sur un champ transitoire `__vision` jamais
+  persisté. Le coût "log bloat" que Matteo avait assumé DISPARAÎT, remplacé par un coût RAM BORNÉ
+  (TTL 15 min + plafond 64 Mo + 64 entrées, éviction du plus ancien).
+- **D3 = PHOTO SEULE** en v1 (image-documents png/webp envoyés en fichier = suivi).
+- **D4 = worktree isolé** depuis origin/main (`feat/berlioz-vision-entrante`).
+
+Garde-fou (regle 9, jamais muet) : whitelist EXACTE 4 MIME (`image/jpeg|png|gif|webp`, copiée du
+type `Base64ImageSource` du SDK épinglé `@anthropic-ai/sdk` 0.115.0, PAS la map de preview.mjs qui
+porte svg) ; plafond 5 Mo aligné sur la limite par-image de l'API Messages ; sans lib de downscale,
+on choisit la plus grande taille Telegram SOUS plafond (`candidatsPhotoSousPlafond`). Un rejet
+(trop lourde / mauvais type) ou un download KO produit un channel-in #2 porteur de `image.error`,
+jamais un silence.
+
+Livré : `src/vision.mjs` (whitelist + plafond + sélecteur), `src/image-store.mjs` (magasin borné,
+zéro import fs = garantie structurelle no-disque), `src/agent-input.mjs`
+(`envelopesToUserContent` : content mixte texte+bloc image, base64 STRIPPÉE du texte) ; câblage
+`agent-child.mjs` (injectEnvelopes -> content array), `telegram/connector.mjs` (garde + magasin +
+channel-in #2, chemin gaté par `imageStore` -> inerte si non branché), `supervisor.mjs` (magasin
+singleton, résolution à la livraison, re-validation de la ref au forward Lot 2 sous
+`autoriseEnvoiPeer`, sans bypass).
+
+Pré-flight (mesure 22/08) : les 4 agents live (`~/AgentDesk/agents/*/agent.json`) sont
+vision-capables - jarvis/main/claudette=`claude-opus-4-8`, dev=`claude-sonnet-5` ; aucun épinglé
+text-only. SDK épinglé accepte nativement `ImageBlockParam` (`messages.d.ts:610`).
+
+Vérif (tests, tous verts 22/08) :
+- unités pures : `vision.test.mjs` (whitelist/plafond/sélecteur), `image-store.test.mjs`
+  (round-trip, content-addressed, bornes nombre+octets+TTL, no-fs structurel), `agent-input.test.mjs`
+  (bloc image émis, base64 ABSENTE du texte, rejet visible, ref conservée pour transmission).
+- connecteur à sec `test-vision-connecteur.mjs` : channel-in #2 porte une ref resolvable, zéro
+  base64 dans le payload ; descente de taille sous plafond ; download KO -> image.error ; sans
+  magasin -> chemin agent inerte (régression).
+- e2e réel `test-vision-e2e.mjs` (superviseur spawné, enfants vision-child) : **Lot 1** alice reçoit
+  `__vision.data` == fixture (elle VOIT les pixels, pas une ref texte), inbox agent ne porte QUE la
+  ref (zéro base64, D2) ; **Lot 2** alice transmet à bob, bob reçoit l'image résolue fidèle (round-
+  trip base64 de bout en bout).
+- **Falsifications (règle 9)** : (a) plafond gonflé -> les tests trop_lourde/descente ROUGISSENT
+  (garde taille vue mordre) ; (b) Lot 2 SANS arête graphe -> forward refusé côté émetteur + bob ne
+  reçoit rien ; sous levier `hors-graphe-passe` la refus disparaît (le refus dépend bien du garde,
+  qui est la barrière pré-existante #63 déjà falsifiée par test-graphe.mjs).
+
+Hors périmètre v1 (registre du non-fait) : image-documents png/webp en fichier (D3, suivi) ;
+recette LIVE téléphone (agent décrit le CONTENU réel d'une vraie photo) non exécutable en headless
+- à faire par Matteo une fois déployé. Déploiement : prod à #62 sans le comm ; le hop Lot 2 ne sera
+live qu'après avance prod (affaire Jarvis/Matteo, hors scope dev).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
