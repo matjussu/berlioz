@@ -453,6 +453,15 @@ export const SABOTAGES = {
     "l'outil d'arbitrage repasse par le centre d'approbation : poser une question a Matteo demande d'abord l'autorisation de Matteo, et la session reste suspendue.",
   "arbitrage-agent-declare":
     "l'identite du demandeur est lue dans la charge utile de l'enfant au lieu d'etre imposee par son canal IPC : un agent peut poser un arbitrage au nom d'un autre.",
+
+  // ---- Lot GRAPHE DE COMMUNICATION (C1, 21/08). L'enforcement agent->agent
+  // vit au POINT ou le supervisor stampe le `from` (canal IPC enfant), jumeau
+  // exact de c1-no-force et forged-approval. Ce levier RETIRE la garde : un
+  // agent peut alors envoyer - donc reveiller - un agent hors de ses aretes
+  // autorisees. Un vecteur qui resterait vert sous ce levier ne mesurerait pas
+  // le graphe (il mesurerait autre chose : le bus, le destinataire, le hasard).
+  "hors-graphe-passe":
+    "le supervisor n'applique plus le graphe de communication : un envoi agent->agent hors des aretes autorisees passe, et le pair non autorise est joignable et reveillable.",
 };
 
 /**

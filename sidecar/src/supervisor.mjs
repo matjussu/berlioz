@@ -15,6 +15,7 @@ import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
+import { lireGraphe, autoriseEnvoiPeer } from "./graphe.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
@@ -1981,6 +1982,50 @@ function startAgent(slug) {
             "etre emise par un agent",
         });
         return;
+      }
+      // GRAPHE DE COMMUNICATION (C1, 21/08) : un agent ne peut envoyer - donc
+      // reveiller - qu'un PAIR AUTORISE. La garde vit ICI, au meme point que
+      // l'anti-usurpation et le refus d'approbation forgee : la ou le `from` est
+      // impose par le canal IPC, c'est-a-dire la ou l'autorite du superviseur
+      // s'exerce. La poser dans le bus le coupleraient au graphe (le bus ne
+      // connait que des participants) ; la poser dans l'agent la confierait a
+      // l'obeissance du modele.
+      //
+      // Le graphe est RELU a chaque envoi : une arete coupee depuis les reglages
+      // prend effet sans redemarrer, comme la relecture du magasin d'identites
+      // rend une revocation effective (agents-externes.mjs). Il ne borne QUE
+      // l'agent->agent : channel-out (connecteur), hub et entrees humaines
+      // gardent leurs regles (autoriseEnvoiPeer laisse passer un bout non-agent).
+      //
+      // Levier de falsification au point de decision : sous "hors-graphe-passe",
+      // la garde ne s'execute pas et un envoi hors arete passe -> le vecteur qui
+      // exige "le pair non autorise ne recoit rien" doit rougir.
+      if (!sabotaged("hors-graphe-passe")) {
+        const verdict = autoriseEnvoiPeer({
+          graphe: lireGraphe(WORKSPACE),
+          from: slug,
+          to: msg.to,
+          kindDe: (s) => bus.participants.get(s)?.kind,
+        });
+        if (!verdict.ok) {
+          write({
+            event: "security.hors-graphe",
+            params: { agent: slug, to: msg.to, type: msg.msgType, raison: verdict.raison },
+          });
+          hub.audit({
+            event: "hors-graphe-rejected",
+            agent: slug,
+            to: msg.to,
+            type: msg.msgType,
+          });
+          child.send({
+            type: "bus-result",
+            callId: msg.callId,
+            ok: false,
+            error: verdict.raison,
+          });
+          return;
+        }
       }
       // UN ORDRE EMIS PAR UN AGENT PASSE PAR LA PORTE, pas par la publication
       // brute (lot 1, 01/08). L'agent GARDE le droit de dispatcher - le lui

@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
+import { ecrireGraphe } from "./src/graphe.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-wiring-"));
@@ -93,6 +94,11 @@ await rpc("agent.create", {
   claude_md:
     "# Agent Dev - Roster POC\n\nTu es Dev. Tu reponds en francais, brievement.\nQuand tu recois un message bus, tu y reponds TOUJOURS via bus_publish.\nStyle sobre : pas d'emoji, pas de tiret long.\n",
 });
+// GRAPHE DE COMMUNICATION (C1, 21/08) : main <-> dev echangent des `info` peer,
+// qui exigent desormais une arete declaree. Ce vecteur juge le cablage
+// agent<->bus (reveil inbound + anti-usurpation), pas le graphe : on pose donc
+// l'arete dont son aller-retour a besoin.
+ecrireGraphe(WS, [["main", "dev"]]);
 await rpc("agent.start", { agent: "main" });
 await rpc("agent.start", { agent: "dev" });
 console.log("[wiring] main + dev demarres");

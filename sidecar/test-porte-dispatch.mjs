@@ -36,6 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
+import { ecrireGraphe } from "./src/graphe.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -268,6 +269,10 @@ const he = new Harness({
 await he.start();
 await he.rpc("agent.create", { slug: "orchestrateur", name: "Orchestrateur" });
 await he.rpc("agent.create", { slug: "cible", name: "Cible" });
+// Depuis le GRAPHE DE COMMUNICATION (C1, 21/08), un agent ne dispatche qu'a un
+// pair AUTORISE. Ce vecteur juge la PORTE de l'ordre, pas le graphe : on declare
+// donc l'arete dont son scenario a besoin pour que le dispatch legitime passe.
+ecrireGraphe(WS, [["orchestrateur", "cible"]]);
 await he.rpc("agent.start", { agent: "orchestrateur" });
 await he.waitEvent((m) => m.event === "bus.published" || m.event === "security.forged-order", 8000)
   .catch(() => null);
