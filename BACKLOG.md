@@ -262,7 +262,7 @@ futur dédié.
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C4. Verbe + bouton "endormir cet agent maintenant"** (agent.suspend + bouton AgentPane) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
-- C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
+- **C6. Fil de visibilité peer<->peer** (bande Trafic inter-agents dans l'Accueil) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
   le % de contexte déjà mesuré). OUVERT.
 
@@ -477,6 +477,39 @@ oracle vision PASS. **Falsification (règle 9)** : `endormir-fait-stop` rougit t
 (stop simple -> l'agent ne se réveille plus = endormir devient indistinguable d'arrêter).
 Cas `ENDORMIR-MANUEL` dans `test-falsification`. Captures commitées
 (`verify/captures/endormir-{present,absent}.png`). test:sec complet vert, zéro régression.
+
+### C6 - Fil de visibilité peer<->peer (livré 21/08)
+
+Une bande "Trafic inter-agents" dans l'Accueil, glanceable, où Matteo voit qui écrit à
+qui, quand. UX validée par Matteo AVANT de coder (checkpoint).
+
+Décisions figées (Matteo) :
+- **Placement (a)** : bande dans l'ACCUEIL, sous le registre (façon BandeArbitrages), pas
+  de 5e onglet (la barre haute a 4 onglets par arbitrage délibéré du 25/07).
+- **Contenu = JUSTE les messages agent->agent** (from ET to sont des agents). PAS les
+  audits (graphe.modifie/endormi-manuel), PAS humain/canal/tg (qui ont la Conversation).
+  Fenêtre glissante (~30), chronologique, lecture seule, état vide honnête.
+- **Une VUE, pas une source** : le supervisor émet déjà bus.message à chaque livraison ; le
+  frontend le laissait tomber. C6 = le CAPTER (reducer) et l'AFFICHER, zéro re-routage, zéro
+  nouvel événement backend. Seul "backend" : déclarer bus.message dans le type HostEvent TS.
+
+Livré : `bus.message` ajouté au type `HostEvent` (agentHost.ts) ; case `bus.message` dans le
+reducer (useRoster) filtrant agent->agent (from ET to dans state.agents), dédup sur id,
+fenêtre glissante `TRAFIC_MAX=30` ; slice `trafic` dans RosterState ; composant `BandeTrafic`
+dans Accueil (sous le registre, `data-surface="trafic-agents"`), threadé depuis RosterWindow.
+
+Vérif (verify-web v2, 21/08) : gate statique (tsc 0 erreur + vite build) ; harness
+`trafic-agents.verif.mjs` 8/8 sur le vrai écran (dev-bridge, à sec) - bande présente, état
+vide honnête, message agent->agent capté AU VOL (le fil est live ; l'enfant publie après un
+délai pour que la page se connecte avant), contenu qui->qui + type, scope=1 (l'auto-envoi
+refusé par l'enforcement C1 n'est pas compté), **0 erreur console** ; régression visuelle
+`verify/__baselines__/trafic-bande-vide.png` (état vide déterministe ; l'état plein porte un
+horodatage relatif, gardé par le vecteur + l'oracle, pas une baseline pixel) ; oracle vision
+PASS (bande cohérente, "Emetteur -> Cible info · à l'instant", sous le registre). **Falsification
+(règle 9)** : levier UI `trafic-non-capte` (le reducer cesse de capter bus.message) - la bande
+reste VIDE alors que l'échange est bien LIVRÉ (contrôle positif : inbox cible 1 -> 2 dans le
+même run), donc c'est bien la capture qui alimente le fil. Captures commitées
+(`verify/captures/trafic-{vide,plein}.png`).
 
 ## 1. EN COURS
 
