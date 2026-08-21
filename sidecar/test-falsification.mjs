@@ -895,6 +895,25 @@ const CASES = [
     sabotage: "sommeil-non-persiste",
     breaks: "l'etat endormi n'est pas persiste : apres restart, un endormi ne se reveille plus sur message (indistinguable d'un arrete)",
   },
+  {
+    id: "PAIRS-BIDIRECTIONNEL",
+    guarantee:
+      "editer les pairs de A ecrit UNE arete canonique, et B derive le lien sans 2e ecriture (retrait des deux cotes)",
+    // Le levier fait ecrire une liste PAR AGENT au lieu d'une arete : B (et A)
+    // ne derivent plus le lien -> le "sans 2e ecriture" rougit. C'est la forme a
+    // deux verites que le graphe canonique interdit (lecon champs-agent).
+    script: "test-pairs.mjs",
+    sabotage: "pairs-liste-par-agent",
+    breaks: "le verbe ecrit une liste par agent au lieu d'une arete canonique : le pair ajoute depuis A n'apparait plus chez B",
+  },
+  {
+    id: "PAIRS-AUDIT",
+    guarantee:
+      "toute modification du graphe de communication est tracee (evenement d'audit = garde-fou visibilite)",
+    script: "test-pairs.mjs",
+    sabotage: "pairs-modif-sans-audit",
+    breaks: "le verbe agent.pairs ne trace plus la modification : le graphe peut changer sans laisser de trace",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

@@ -28,6 +28,7 @@ import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { DroitsAgent } from "./DroitsAgent";
+import { RolePairsAgent } from "./RolePairsAgent";
 import { McpAgent } from "./McpAgent";
 import { ConnecteursAgent } from "./ConnecteursAgent";
 import { PluginsSkillsAgent } from "./PluginsSkillsAgent";
@@ -86,12 +87,14 @@ function Bloc({ titre, extra, children }: { titre: string; extra?: React.ReactNo
 
 export function AgentSettings({
   agent,
+  agents,
   observed,
   channel,
   onClose,
   onChanged,
 }: {
   agent: AgentStatus;
+  agents: AgentStatus[];
   observed: ObservedState | undefined;
   channel: ChannelView | undefined;
   onClose: () => void;
@@ -267,6 +270,16 @@ export function AgentSettings({
                 preference de plus. */}
             <div className="mt-2 border-t border-rk-line pt-5">
               <DroitsAgent agent={agent} />
+            </div>
+
+            {/* ---------- ROLE + PAIRS (graphe de communication) ----------
+                Apres les droits, meme famille : les pairs sont une PERMISSION
+                (communiquer ET reveiller), pas une preference. Le role, lui, est
+                du confort, mais il vit ici avec les pairs parce que c'est ce que
+                les pairs voient de l'agent. `agents` sert au picker : on ne relie
+                qu'a des agents EXISTANTS, jamais une reference tapee a la main. */}
+            <div className="mt-2 border-t border-rk-line pt-5">
+              <RolePairsAgent agent={agent} agents={agents} onChanged={onChanged} />
             </div>
 
             {/* ---------- SERVEURS MCP ----------

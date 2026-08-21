@@ -119,6 +119,48 @@ export function voisins(graphe, x) {
   return out.sort((p, q) => p.localeCompare(q));
 }
 
+// --- MUTATEURS D'ARETE (C5). Ecriture ATOMIQUE non-orientee : une arete est
+// posee UNE fois, sous forme canonique. C'est ce qui rend la bidirectionnalite
+// GRATUITE - editer les pairs de A depuis l'ecran de A pose l'arete {A,B}, et
+// voisins(B) la retrouve par DERIVATION, sans 2e ecriture. Retirer un cote
+// retire l'arete des deux, puisqu'il n'y a qu'une arete. C'est le point dur que
+// Matteo a demande de ne pas rater : jamais deux ecritures, jamais deux verites.
+
+/** Ajoute l'arete {a,b}. Idempotent (ecrireGraphe dedupe la forme canonique). */
+export function ajouterArete(workspaceDir, a, b) {
+  const g = lireGraphe(workspaceDir);
+  return ecrireGraphe(workspaceDir, [...g.aretes, [a, b]]);
+}
+
+/** Retire l'arete {a,b} si elle existe. Retire des DEUX cotes (une seule arete). */
+export function retirerArete(workspaceDir, a, b) {
+  const [x, y] = normaliserArete([a, b]);
+  const g = lireGraphe(workspaceDir);
+  return ecrireGraphe(
+    workspaceDir,
+    g.aretes.filter(([p, q]) => !(p === x && q === y))
+  );
+}
+
+/**
+ * Pose l'ensemble EXACT des pairs de `agent` en UN SEUL write canonique : on
+ * garde toutes les aretes qui ne touchent pas `agent`, et on remet une arete
+ * {agent, p} pour chaque pair `p` voulu. Une arete retiree ici disparait donc
+ * aussi du cote du pair (une seule arete, pas de cote proprietaire).
+ *
+ * C'est le verbe d'ecriture de l'ecran : le panneau de A envoie la liste
+ * complete de ses chips actives, et cette fonction la traduit en aretes. Aucune
+ * ecriture cote B n'est necessaire - B derive le lien.
+ */
+export function definirPairs(workspaceDir, agent, pairs) {
+  const g = lireGraphe(workspaceDir);
+  const autres = g.aretes.filter(([p, q]) => p !== agent && q !== agent);
+  const voulues = [...new Set(pairs ?? [])]
+    .filter((p) => p && p !== agent)
+    .map((p) => [agent, p]);
+  return ecrireGraphe(workspaceDir, [...autres, ...voulues]);
+}
+
 /**
  * L'agent `from` a-t-il le droit d'envoyer a `to` ? Verdict {ok, raison}.
  *

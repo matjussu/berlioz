@@ -14,7 +14,7 @@ import path from "node:path";
 import { test, expect } from "../../.claude/verify-kit/test.mjs";
 import { settle } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirReglage, appMontee, ongletHaut } from "./portes.mjs";
+import { ouvrirReglage, appMontee, ongletHaut, ouvrirAgent } from "./portes.mjs";
 
 let pont = null;
 let WS = null;
@@ -260,4 +260,35 @@ test("accueil, les arbitrages en attente", async ({ page }) => {
     fullPage: false,
     mask: [page.locator("[data-horloge]")],
   });
+});
+
+// ---------------------------------------------------------------------------
+// LE PANNEAU ROLE + PAIRS (C5, 21/08).
+//
+// POURQUOI UNE BASELINE ICI. Le vecteur d'interactions (role-pairs.verif.mjs)
+// prouve des points : les chips proposent les autres agents, l'ecriture est
+// bidirectionnelle, le role s'ecrit. Il ne voit pas la MISE EN PAGE du panneau -
+// un chip coupe, une note bidirectionnelle qui deborde, un bouton desaligne.
+// On capture l'ELEMENT (pas la page) : le panneau est deterministe sur un agent
+// neuf (role vide, 0 pair, chips inactifs), sans horloge ni date a masquer.
+// ---------------------------------------------------------------------------
+test("panneau role + pairs, agent neuf", async ({ page }) => {
+  // Trois agents : Vigie (celui qu'on regle) + deux pairs potentiels, sinon le
+  // picker serait vide et la capture ne montrerait rien du geste. Crees par le
+  // VERBE du produit, jamais par une arborescence inventee.
+  await rpc("agent.create", { slug: "vigie", name: "Vigie" });
+  await rpc("agent.create", { slug: "claudette", name: "Claudette", description: "dev" });
+  await rpc("agent.create", { slug: "cm", name: "CM", description: "marketing" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ouvrirAgent(page, "Vigie");
+  await page.click("button[aria-label='Réglages de Vigie']");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="role-pairs-agent"] [data-pair]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page.locator('[data-surface="role-pairs-agent"]')).toHaveScreenshot("role-pairs.png");
 });
