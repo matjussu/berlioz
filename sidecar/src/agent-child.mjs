@@ -21,6 +21,7 @@ import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk"
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
 import { formaterAnnuaire } from "./graphe.mjs";
+import { envelopesToUserContent } from "./agent-input.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { journaliserErreurMcp } from "./mcp/journal-mcp.mjs";
 import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
@@ -62,10 +63,12 @@ async function* messageGenerator() {
   }
 }
 
-function enqueueUserText(text) {
+// Enfile UN tour utilisateur porteur d'un content SDK deja construit (blocs
+// texte et/ou image). enqueueUserText n'en est qu'un cas particulier a un bloc.
+function enqueueUserContent(content) {
   queue.push({
     type: "user",
-    message: { role: "user", content: [{ type: "text", text }] },
+    message: { role: "user", content },
     parent_tool_use_id: null,
     session_id: sessionId ?? "",
   });
@@ -76,34 +79,26 @@ function enqueueUserText(text) {
   }
 }
 
+function enqueueUserText(text) {
+  enqueueUserContent([{ type: "text", text }]);
+}
+
 // Injection inbound : les enveloppes arrivent comme UN tour utilisateur,
 // avec leur forme brute pour que l'agent puisse repondre (reply_to) sans
 // deviner. Un LOT est injecte en un seul tour - chaque tour coute du quota,
 // et un agent qui redemarre apres une coupure peut avoir beaucoup
 // d'arriere.
+//
+// Une enveloppe porteuse d'image resolue (champ transitoire __vision, pose par
+// le superviseur a la resolution de la ref, jamais persiste) devient un vrai
+// BLOC image ; la base64 ne transite jamais par le texte (anti-pave). Toute la
+// construction du content est deleguee au helper pur envelopesToUserContent
+// (teste dans agent-input.test.mjs).
 function injectEnvelopes(envelopes) {
   const lot = Array.isArray(envelopes) ? envelopes : [envelopes];
   if (!lot.length) return;
-  const header =
-    lot.length === 1
-      ? `[BUS] message recu de "${lot[0].from}" (type: ${lot[0].type}).`
-      : `[BUS] ${lot.length} messages recus pendant ton absence, du plus ancien au plus recent.`;
-  const corps = lot.map(
-    (e, i) =>
-      `${lot.length > 1 ? `--- ${i + 1}/${lot.length} --- ` : ""}` +
-      `de "${e.from}" (type: ${e.type})\nEnveloppe: ${JSON.stringify(e)}`
-  );
-  enqueueUserText(
-    [
-      header,
-      "",
-      ...corps,
-      "",
-      lot.length === 1
-        ? `Traite ce message. Pour repondre, utilise l'outil bus_publish avec to="${lot[0].from}" et reply_to="${lot[0].id}".`
-        : "Traite ces messages ENSEMBLE dans ce tour. Pour repondre a l'un d'eux, utilise bus_publish avec le `to` et le `reply_to` de l'enveloppe concernee.",
-    ].join("\n")
-  );
+  const { content } = envelopesToUserContent(lot);
+  enqueueUserContent(content);
 }
 
 // Outbound : le tool passe la demande au supervisor et attend son verdict.

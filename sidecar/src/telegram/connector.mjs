@@ -14,6 +14,11 @@ import path from "node:path";
 import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
 import { sabotaged } from "../sabotage.mjs";
+import {
+  MAX_VISION_IMAGE_BYTES,
+  validerImageVision,
+  candidatsPhotoSousPlafond,
+} from "../vision.mjs";
 import { makeTranscriber } from "./stt.mjs";
 import { correct as correctTranscript } from "./stt-corrections.mjs";
 import {
@@ -36,14 +41,18 @@ export class TelegramConnector {
    * @param {TelegramApi} opts.api client (mock en test)
    * @param {import('../bus.mjs').Bus} opts.bus
    * @param {(evt: string, params: object) => void} opts.emit
+   * @param {import('../image-store.mjs').creerMagasinImages} [opts.imageStore]
+   *   magasin d'images ephemere du superviseur (Lot vision). Absent -> le chemin
+   *   image agent est inerte (le connecteur garde son affichage inchange).
    */
-  constructor({ dir, slug, agent, api, bus, emit, onDecision, stt }) {
+  constructor({ dir, slug, agent, api, bus, emit, onDecision, stt, imageStore }) {
     this.dir = dir;
     this.slug = slug;
     this.agent = agent;
     this.api = api;
     this.bus = bus;
     this.emit = emit ?? (() => {});
+    this.imageStore = imageStore ?? null;
     // callback fourni par le supervisor : relaie la decision au hub.
     this.onDecision = onDecision ?? (() => ({ ok: false, error: "non cable" }));
     this.running = false;
@@ -329,8 +338,14 @@ export class TelegramConnector {
       // AFFICHAGE : bulle entrante posee AVANT le publish (ordre entrant-avant-
       // reponse). Une photo affiche sa legende et un cadre en attente ; son
       // image est telechargee hors boucle et arrive par chat.inbound.update.
-      // Le chemin d'entree agent (envelope channel-in ci-dessus) reste
-      // strictement inchange - ceci n'est qu'un canal d'affichage parallele.
+      //
+      // Le channel-in #1 ci-dessus (caption + attachments-metadata) reste
+      // INCHANGE et publie de facon SYNCHRONE : la legende de la photo survit
+      // meme si le download echoue ou si le process meurt (D1, decision Matteo
+      // 21/08). Le download async publie EN PLUS un channel-in #2 porteur de
+      // l'image (ref magasin), en miroir du chemin vocal STT. Une photo produit
+      // donc DEUX enveloppes agent : la legende (durable) et l'image (live-only,
+      // perdue si crash pendant download - cout assume D1).
       const photo = extractAttachments(message).find((a) => a.kind === "photo");
       const key = `${this.slug}:${message.message_id}`;
       this.emit("chat.inbound", {
@@ -344,9 +359,26 @@ export class TelegramConnector {
         via: this.slug,
       });
       if (photo) {
-        const task = this.#downloadPhotoAndEmit({ key, part: photo }).finally(() =>
-          this.mediaTasks.delete(task)
-        );
+        const ctx = {
+          update_id: update.update_id,
+          message_id: message.message_id,
+          chat_id: chatId,
+          user: {
+            id: message.from?.id ?? null,
+            username: message.from?.username ?? null,
+            name:
+              [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ") || null,
+          },
+          ts_channel: message.date ? new Date(message.date * 1000).toISOString() : null,
+          caption: message.caption ?? message.text ?? "",
+          reply_to_message_id: message.reply_to_message?.message_id ?? null,
+        };
+        const task = this.#downloadPhotoAndEmit({
+          key,
+          part: photo,
+          sizes: Array.isArray(message.photo) ? message.photo : [],
+          ctx,
+        }).finally(() => this.mediaTasks.delete(task));
         this.mediaTasks.add(task);
       }
 
@@ -431,13 +463,19 @@ export class TelegramConnector {
    * Tauri ET en mode navigateur (le harnais de verif), ou convertFileSrc/asset
    * protocol n'existe pas. Echec jamais tu (regle 9) : la bulle reste, media
    * passe en "error".
+   *
+   * EN PLUS (Lot vision) : si un magasin d'images est branche, publie un
+   * channel-in #2 porteur de l'image (ref magasin) pour que l'agent la VOIE.
+   * Chemin gate par this.imageStore : sans magasin, seul l'affichage joue et le
+   * connecteur reste identique a son comportement d'avant.
    */
-  async #downloadPhotoAndEmit({ key, part }) {
+  async #downloadPhotoAndEmit({ key, part, sizes = [], ctx = null }) {
+    let bytes;
+    const mime = part.mime || "image/jpeg";
     try {
       const meta = await this.api.getFile(part.file_id);
-      const bytes = await this.api.downloadFile(meta.file_path);
+      bytes = await this.api.downloadFile(meta.file_path);
       const b64 = Buffer.from(bytes).toString("base64");
-      const mime = part.mime || "image/jpeg";
       this.emit("chat.inbound.update", {
         agent: this.agent,
         key,
@@ -454,7 +492,92 @@ export class TelegramConnector {
         key,
         media: { state: "error" },
       });
+      // Chemin agent : le download a echoue -> image indisponible, jamais muet
+      // (regle 9). La legende (channel-in #1) est deja partie, elle survit.
+      if (this.imageStore && ctx) {
+        this.#publishImageEnvelope(ctx, { error: "download", detail: String(e?.message || e) });
+      }
+      return;
     }
+    await this.#emitAgentImage({ part, sizes, ctx, biggestBytes: bytes, mime });
+  }
+
+  /**
+   * Chemin VISION vers l'agent : garde taille/MIME, choix de la plus grande
+   * taille Telegram sous plafond (pas de lib de downscale), depot au magasin,
+   * puis channel-in #2 porteur de la REF. Inerte sans magasin ou sans contexte.
+   * Toute issue (succes OU rejet) est visible cote agent (regle 9).
+   */
+  async #emitAgentImage({ part, sizes, ctx, biggestBytes, mime }) {
+    if (!this.imageStore || !ctx) return;
+    try {
+      let bytes = biggestBytes;
+      // Le plus gros (deja telecharge pour l'affichage) depasse le plafond :
+      // on descend les tailles Telegram, de la plus grande utilisable a la plus
+      // petite, jusqu'a des octets reels sous plafond.
+      if (bytes.length > MAX_VISION_IMAGE_BYTES) {
+        const candidats = candidatsPhotoSousPlafond(sizes, MAX_VISION_IMAGE_BYTES).filter(
+          (c) => c.file_id !== part.file_id
+        );
+        bytes = null;
+        for (const c of candidats) {
+          try {
+            const meta = await this.api.getFile(c.file_id);
+            const b = await this.api.downloadFile(meta.file_path);
+            if (b.length <= MAX_VISION_IMAGE_BYTES) {
+              bytes = b;
+              break;
+            }
+          } catch {
+            // taille suivante
+          }
+        }
+        if (!bytes) {
+          this.#publishImageEnvelope(ctx, {
+            error: "trop_lourde",
+            detail: `aucune taille sous ${MAX_VISION_IMAGE_BYTES} octets`,
+          });
+          return;
+        }
+      }
+      const verdict = validerImageVision({ mime, size: bytes.length });
+      if (!verdict.ok) {
+        this.#publishImageEnvelope(ctx, { error: verdict.reason, detail: verdict.detail });
+        return;
+      }
+      const data = Buffer.from(bytes).toString("base64");
+      const ref = this.imageStore.poser({ data, media_type: verdict.media_type, size: bytes.length });
+      this.#publishImageEnvelope(ctx, { ref, media_type: verdict.media_type, size: bytes.length });
+    } catch (e) {
+      this.#publishImageEnvelope(ctx, { error: "vision", detail: String(e?.message || e) });
+    }
+  }
+
+  /**
+   * Publie le channel-in #2 (image) vers l'agent. Id DETERMINISTE distinct du
+   * channel-in #1 (suffixe "photo") : rejeu-safe et jamais dedupe contre la
+   * legende. `image` = { ref, media_type, size } (succes) OU { error, detail }
+   * (rejet visible). Le payload ne porte JAMAIS de base64 (D2 : ref seule).
+   */
+  #publishImageEnvelope(ctx, image) {
+    const envelope = makeEnvelope({
+      id: deterministicId("telegram", this.api.hash, String(ctx.update_id), "photo"),
+      from: this.slug,
+      to: this.agent,
+      type: "channel-in",
+      payload: {
+        channel: "telegram",
+        channel_id: this.api.hash,
+        chat_id: ctx.chat_id,
+        message_id: ctx.message_id,
+        user: ctx.user,
+        ts_channel: ctx.ts_channel,
+        text: ctx.caption ?? "",
+        image,
+        reply_to_message_id: ctx.reply_to_message_id ?? null,
+      },
+    });
+    this.bus.publish(envelope);
   }
 
   /** Un tour du worker : traite AU PLUS un job (single-flight -> un seul modele
