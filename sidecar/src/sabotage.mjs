@@ -513,6 +513,21 @@ export const SABOTAGES = {
   // difference endormir/arreter est TOUTE la valeur du bouton.
   "endormir-fait-stop":
     "le bouton endormir fait un stop simple au lieu d'un suspend : l'agent s'arrete mais ne se reveille plus sur message (endormir devient indistinguable d'arreter).",
+
+  // ---- Lot REINJECTION ANNUAIRE AU REVEIL (C2b, 21/08). Un levier.
+  //
+  // Au reveil d'un agent endormi, si son graphe a change pendant le sommeil, le
+  // superviseur lui repousse l'annuaire A JOUR en premier tour (sinon il reprend
+  // avec une connaissance perimee : il ignore un pair fraichement ajoute). Ce
+  // levier DESACTIVE la detection : meme quand le graphe a change, aucune
+  // reinjection n'est poussee -> l'agent garde l'annuaire perime. Un vecteur qui
+  // exige "l'agent reveille recoit le pair ajoute pendant son sommeil" rougit.
+  //
+  // Ce n'est PAS un trou de securite (l'enforcement C1 tient toujours : l'agent
+  // ne peut joindre que ses aretes reelles, relues a chaque envoi), c'est un trou
+  // de CONNAISSANCE - et c'est exactement ce que la reinjection comble.
+  "reinjection-non-declenchee":
+    "la detection de changement de graphe pendant le sommeil est desactivee : un agent reveille garde son annuaire perime et ignore un pair ajoute/retire/renomme pendant sa pause.",
 };
 
 /**

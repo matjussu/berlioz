@@ -24,41 +24,80 @@ const fichier = (workspaceDir) => path.join(workspaceDir, "services", "sommeil.j
 const EN_TETE =
   "agents ENDORMIS (suspendus idle) a reconstruire au demarrage : eux seuls se " +
   "reveillent sur un message entrant. Un agent ARRETE volontairement n'est pas ici. " +
+  "`signatures` porte, PAR agent endormi, la signature de son annuaire au moment " +
+  "de l'endormissement (C2b) : comparee au reveil, elle dit si le graphe a change " +
+  "pendant le sommeil et donc s'il faut lui reinjecter l'annuaire frais. " +
   "Etat runtime, pas de la config (celle-ci vit dans agent.json).";
 
-/** L'ensemble des slugs endormis, relu du disque. Vide si le fichier manque. */
-export function lireEndormis(workspaceDir) {
+/** Lecture brute du fichier (forme complete). Vide si absent/illisible. */
+function lire(workspaceDir) {
   try {
     const d = JSON.parse(fs.readFileSync(fichier(workspaceDir), "utf8"));
-    return new Set(Array.isArray(d.endormis) ? d.endormis : []);
+    return {
+      endormis: Array.isArray(d.endormis) ? d.endormis : [],
+      // Retro-compatible : un fichier ecrit avant C2b n'a pas de `signatures`.
+      // Un agent sans signature stampee ne declenche pas de reinjection au reveil
+      // (sigAvant null => on ne reinjecte pas), ce qui est le comportement sur.
+      signatures: d.signatures && typeof d.signatures === "object" ? d.signatures : {},
+    };
   } catch {
-    return new Set();
+    return { endormis: [], signatures: {} };
   }
 }
 
-function ecrire(workspaceDir, set) {
-  const f = fichier(workspaceDir);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(f, JSON.stringify({ quoi: EN_TETE, endormis: [...set] }, null, 2) + "\n");
+/** L'ensemble des slugs endormis, relu du disque. Vide si le fichier manque. */
+export function lireEndormis(workspaceDir) {
+  return new Set(lire(workspaceDir).endormis);
 }
 
 /**
- * Marque un agent endormi sur disque.
+ * La signature d'annuaire stampee a l'endormissement de `slug`, ou null si
+ * aucune (agent non endormi, ou fichier d'avant C2b). null vaut "pas de point de
+ * comparaison" : au reveil, on ne reinjecte pas sur un null (on n'invente pas un
+ * changement qu'on ne sait pas mesurer).
+ */
+export function lireSignatureSommeil(workspaceDir, slug) {
+  const s = lire(workspaceDir).signatures[slug];
+  return typeof s === "string" ? s : null;
+}
+
+function ecrire(workspaceDir, endormis, signatures) {
+  const f = fichier(workspaceDir);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(
+    f,
+    JSON.stringify({ quoi: EN_TETE, endormis: [...endormis], signatures }, null, 2) + "\n"
+  );
+}
+
+/**
+ * Marque un agent endormi sur disque, avec la SIGNATURE de son annuaire a cet
+ * instant (C2b) - c'est le point de comparaison qui dira, au reveil, si le graphe
+ * a change pendant le sommeil.
  *
  * FALSIFICATION : sous "sommeil-non-persiste" on N'ECRIT PAS. En session l'agent
  * se reveille quand meme (le `suspendus` memoire le porte) ; le defaut n'apparait
  * qu'APRES un restart, ou le disque est la seule source. Un vecteur qui exige
  * "un endormi se reveille sur message APRES restart" doit alors rougir.
  */
-export function marquerEndormi(workspaceDir, slug) {
+export function marquerEndormi(workspaceDir, slug, signature = null) {
   if (sabotaged("sommeil-non-persiste")) return;
-  const set = lireEndormis(workspaceDir);
+  const { endormis, signatures } = lire(workspaceDir);
+  const set = new Set(endormis);
   set.add(slug);
-  ecrire(workspaceDir, set);
+  if (signature != null) signatures[slug] = signature;
+  ecrire(workspaceDir, set, signatures);
 }
 
-/** Retire un agent de l'ensemble endormi (il redevient vivant/arrete). */
+/** Retire un agent de l'ensemble endormi (il redevient vivant/arrete). Efface
+ *  aussi sa signature : elle n'a de sens que le temps du sommeil. */
 export function marquerReveille(workspaceDir, slug) {
-  const set = lireEndormis(workspaceDir);
-  if (set.delete(slug)) ecrire(workspaceDir, set);
+  const { endormis, signatures } = lire(workspaceDir);
+  const set = new Set(endormis);
+  const avait = set.delete(slug);
+  const avaitSig = slug in signatures;
+  if (avait || avaitSig) {
+    delete signatures[slug];
+    ecrire(workspaceDir, set, signatures);
+  }
 }

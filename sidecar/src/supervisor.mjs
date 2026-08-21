@@ -15,8 +15,8 @@ import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
-import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs } from "./graphe.mjs";
-import { lireEndormis, marquerEndormi, marquerReveille } from "./sommeil.mjs";
+import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
+import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
@@ -171,8 +171,11 @@ function agentsIdleSuspendables(maintenant = Date.now()) {
 function suspendAgent(slug, raison = "idle") {
   suspendus.add(slug);
   // C3 : l'etat sommeil est persiste AVANT le stop, pour survivre a un restart
-  // (2c). marquerEndormi est neutralise sous "sommeil-non-persiste".
-  marquerEndormi(WORKSPACE, slug);
+  // (2c). C2b : on stampe EN MEME TEMPS la signature de l'annuaire que l'agent
+  // connait a cet instant - au reveil, la comparer a l'annuaire frais dira si le
+  // graphe a change pendant le sommeil, donc s'il faut le lui reinjecter.
+  // marquerEndormi est neutralise sous "sommeil-non-persiste".
+  marquerEndormi(WORKSPACE, slug, signatureAnnuaire(resoudrePairs(slug)));
   // sabotage "suspension-ne-libere-rien" : on marque mais on ne stoppe pas ->
   // la RAM n'est PAS rendue (la falsif doit rougir).
   if (!sabotaged("suspension-ne-libere-rien")) stopAgent(slug);
@@ -1680,6 +1683,43 @@ async function construireReconciliation(slug) {
   return { slug, dimensions, declare, baseline_mesuree: Boolean(baseline && baseline.tools?.length), baseline_erreur: baselineErreur };
 }
 
+/**
+ * Enrichit une liste de slugs de pairs en pairs RESOLUS {slug,name,role,wakeable}.
+ * name + role viennent de l'agent.json du pair, wakeable de sa presence sur le bus.
+ *
+ * Un pair dont l'agent.json a disparu (arete perimee) est rendu DEGRADE (nom =
+ * slug, role null, non joignable) plutot que de faire crasher : visible vaut
+ * mieux que muet. Le picker C5 empeche de creer de telles aretes ; ceci couvre
+ * l'agent supprime apres coup.
+ */
+function resoudrePairsDepuisSlugs(slugs) {
+  return slugs.map((p) => {
+    let m = null;
+    try {
+      m = readAgentJson(p);
+    } catch {
+      /* agent absent ou agent.json illisible : pair degrade, pas de crash */
+    }
+    return {
+      slug: p,
+      name: m?.name ?? p,
+      role: m?.description ?? null,
+      // joignable = participant du bus (message livre, et reveille s'il dort).
+      // Mesure honnete de l'accessibilite, pas une promesse de reveil instantane.
+      wakeable: bus.participants.has(p),
+    };
+  });
+}
+
+/**
+ * PAIRS RESOLUS SCOPES d'un agent : ses voisins du graphe (C2), enrichis. C'est
+ * la SOURCE UNIQUE de l'annuaire injecte (C2), de la signature de changement et
+ * de la reinjection au reveil (C2b) - jamais trois calculs qui pourraient deriver.
+ */
+function resoudrePairs(slug) {
+  return resoudrePairsDepuisSlugs(voisins(lireGraphe(WORKSPACE), slug));
+}
+
 function startAgent(slug) {
   const existing = registry.get(slug);
   if (existing && existing.status !== STATUS.STOPPED) {
@@ -1713,6 +1753,12 @@ function startAgent(slug) {
         `Suspends/arrete un agent actif, ou reessaie plus tard.`
     );
   }
+  // C2b : est-ce un REVEIL (l'agent etait ENDORMI) ? On lit `suspendus.has` ICI,
+  // car la ligne suivante l'en retire. Si oui, on retient la signature d'annuaire
+  // stampee a son endormissement AVANT que marquerReveille ne l'efface, pour la
+  // comparer plus bas a l'annuaire frais et decider s'il faut le reinjecter.
+  const estReveil = suspendus.has(slug);
+  const sigAvantSommeil = estReveil ? lireSignatureSommeil(WORKSPACE, slug) : null;
   // Un start REUSSI sort l'agent de l'ensemble des suspendus (il revient vivant),
   // et efface son etat endormi persiste : il n'est plus a reveiller au boot.
   suspendus.delete(slug);
@@ -2217,26 +2263,7 @@ function startAgent(slug) {
   const voisinsSlugs = sabotaged("annuaire-non-scope")
     ? fs.readdirSync(path.join(WORKSPACE, "agents")).filter((s) => s !== slug)
     : voisins(lireGraphe(WORKSPACE), slug);
-  const peers = voisinsSlugs.map((p) => {
-    // Une arete peut nommer un agent supprime (donnee perimee) : readAgentJson
-    // jette alors. On ne CRASHE PAS le demarrage pour ca - on montre le pair sans
-    // role et non joignable, ce qui est visible plutot que muet. Le picker de C5
-    // empeche la creation de telles aretes ; ceci couvre l'agent supprime apres.
-    let m = null;
-    try {
-      m = readAgentJson(p);
-    } catch {
-      /* agent absent ou agent.json illisible : pair degrade, pas de crash */
-    }
-    return {
-      slug: p,
-      name: m?.name ?? p,
-      role: m?.description ?? null,
-      // joignable = participant du bus (message livre, et reveille s'il dort).
-      // Mesure honnete de l'accessibilite, pas une promesse de reveil instantane.
-      wakeable: bus.participants.has(p),
-    };
-  });
+  const peers = resoudrePairsDepuisSlugs(voisinsSlugs);
   child.send({
     type: "start",
     slug,
@@ -2268,6 +2295,54 @@ function startAgent(slug) {
     // buildSessionOptions ; c'est le hook qui mesure ce qui s'applique.
     effort: meta.effort || undefined,
   });
+
+  // REINJECTION DE L'ANNUAIRE AU REVEIL (C2b, 21/08). Si le graphe a CHANGE
+  // pendant le sommeil (la signature fraiche differe de celle stampee a
+  // l'endormissement), on repousse l'annuaire A JOUR comme PREMIER tour de la
+  // session reprise - avant que le message qui reveille l'agent ne soit injecte
+  // (bus.subscribe/flushPending, plus bas : les deux passent par la file de
+  // l'enfant, dans l'ordre d'envoi).
+  //
+  // APPROCHE SDK-INDEPENDANTE, et c'est le point. On NE compte PAS sur le rejeu du
+  // systemPrompt.append au resume : que le resume le rejoue ou non n'est pas une
+  // chose mesuree (la sonde C2 avait echoue) - construire dessus serait batir sur
+  // une hypothese. On parle a l'agent par un tour utilisateur ORDINAIRE (le meme
+  // canal que chatSend), ce qui met a jour sa connaissance quel que soit le
+  // comportement du resume. L'annuaire reste de la CONNAISSANCE ; la frontiere
+  // dure est l'enforcement du graphe (C1), relu a chaque envoi.
+  //
+  // sigAvantSommeil == null (pas de point de comparaison : agent jamais endormi,
+  // ou etat stampe avant C2b) => on ne reinjecte pas : on n'invente pas un
+  // changement qu'on ne sait pas mesurer.
+  //
+  // Sous "reinjection-non-declenchee" (falsification), on saute cette pousse MEME
+  // quand le graphe a change : l'agent reprend avec un annuaire perime, et le
+  // vecteur qui exige "il recoit le pair ajoute pendant son sommeil" rougit.
+  //
+  // PORTEE, dite explicitement (regle 13) : la signature est stampee A
+  // L'ENDORMISSEMENT, donc ce chemin couvre ce qui change PENDANT le sommeil. Un
+  // changement survenu quand l'agent etait EVEILLE (puis endormi sans autre
+  // changement) est deja reflete dans la signature stampee et ne declenche donc
+  // rien ici - c'est hors du perimetre "change pendant le sommeil", et aucun
+  // mecanisme n'informe non plus un agent eveille d'un changement de graphe.
+  if (
+    estReveil &&
+    sigAvantSommeil != null &&
+    !sabotaged("reinjection-non-declenchee") &&
+    signatureAnnuaire(peers) !== sigAvantSommeil
+  ) {
+    child.send({
+      type: "send",
+      text:
+        "[MISE A JOUR ANNUAIRE] Ton graphe de communication a change pendant ta " +
+        "pause. Voici ta liste de pairs A JOUR ; elle REMPLACE celle que tu " +
+        "connaissais. Ce message ne demande pas de reponse, il te tient au " +
+        "courant pour la suite.\n\n" +
+        formaterAnnuaire(peers),
+    });
+    write({ event: "agent.annuaire-reinjecte", params: { agent: slug, pairs: peers.map((p) => p.slug) } });
+  }
+
   // Un agent qui demarre est abonne a son inbox. L'ARRIERE accumule pendant
   // qu'il etait down doit partir en UN SEUL tour : sans cela, une coupure
   // sur un canal bavard coutait un tour - donc du quota - par message.
