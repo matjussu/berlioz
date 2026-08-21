@@ -135,7 +135,7 @@ export function RolePairsAgent({
         </div>
         <p className="rk-prose text-rk-dim">
           Qui cet agent peut écrire ET réveiller. Le lien est <strong className="text-rk-bright">bidirectionnel</strong> :
-          cocher un pair ici ouvre le canal des deux côtés, il apparaîtra chez lui aussi — pas besoin de refaire la manip.
+          cocher un pair ici ouvre le canal des deux côtés, il apparaîtra chez lui aussi - pas besoin de refaire la manip.
         </p>
 
         {!brouillon ? (
