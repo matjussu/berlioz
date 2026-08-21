@@ -219,9 +219,12 @@ suffit a le faire — le SDK emet lui-meme l'avertissement
 `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`. Constate en modes `default`, `dontAsk`
 et `acceptEdits` : callback jamais appele, outil execute.
 
-Le gate retenu est le hook **PreToolUse**, avec `permissionMode: "default"` :
-appele pour chaque outil, il attend une decision asynchrone et sait `allow`
-comme `deny`.
+Le gate retenu est le hook **PreToolUse**, avec `permissionMode: "auto"`
+(chantier auto-mode 2.4 du 24/07 ; `"default"` auparavant, decision Matteo
+2026-08-21 de tout aligner sur `"auto"`) : appele pour chaque outil, il attend
+une decision asynchrone et sait `allow` comme `deny`. Sous `"auto"`, la garde
+catastrophe (elle-meme un hook PreToolUse, `mcp/garde-catastrophe.mjs`) rend
+`deny` sur une commande manifestement destructrice, sinon `defer`.
 
 Consequence : le hook etant appele pour TOUT outil, c'est lui qui honore la
 liste des pre-autorises de l'agent (`allowed_tools`), plus les outils

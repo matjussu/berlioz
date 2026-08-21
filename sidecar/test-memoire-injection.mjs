@@ -156,7 +156,7 @@ try {
       resumeSessionId: "s-42",
     });
     check(o.settingSources?.includes("project"), "M6: settingSources project (CLAUDE.md projet) preserve");
-    check(o.permissionMode === "default", "M6: permissionMode 'default' preserve (gate systematique)");
+    check(o.permissionMode === "auto", "M6: permissionMode 'auto' preserve (gate systematique, auto-mode 2.4)");
     check(Boolean(o.mcpServers?.["roster-bus"]), "M6: roster-bus toujours monte");
     check(Boolean(o.hooks?.PreToolUse), "M6: le hook PreToolUse est toujours arme");
     check(o.model === "claude-opus-4-8", "M6: le modele n'a pas bouge");
