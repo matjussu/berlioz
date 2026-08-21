@@ -232,6 +232,91 @@ boucle d'écoute réelle) ; régression visuelle `verify/__baselines__/messages-
 bulles, pipeline réel, stable sur 2 runs, 0 erreur console) ; oracle vision : pass. Régression
 connecteur T1-T6 + défilement conversation verts (Conversation.tsx touché).
 
+## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) — EN COURS (C1 livré)
+
+> Objectif (design brainstormé + validé Matteo 2026-08-21, ordre Jarvis
+> 2026-08-21-1215) : (1) donner à chaque agent une liste PRÉCISE de pairs, chacun
+> connaissant le RÔLE de ses pairs ; (2) qu'un agent puisse RÉVEILLER + messager
+> directement un pair AUTORISÉ, natif dans Berlioz, sans allumer les agents un par
+> un. Remplace le hack tmux/claude-peers. Critère de design DUR (Matteo) : tout
+> natif dans le superviseur/bus/réglages, aucun hack externe.
+
+**Constat d'analyse-d'abord (Claudette, ancré dans le code, 21/08)** : ~2/3 de la
+PARTIE 2 de l'ordre EXISTE DÉJÀ et est actif (chantier E #49). Resume de session
+(`agent.json.last_session_id` -> `resume`, agent-child.mjs:934/671, supervisor.mjs:2083),
+dodo = arrêt process + réveil = respawn `--resume` (supervisor.mjs:652-655), LRU
+partiel (agentsIdleSuspendables trié oldest-first, :143-150), bus anti-usurpation
+(`from` imposé par le canal IPC). Le travail NEUF = la PARTIE 1 (graphe) entière +
+4 deltas de la PARTIE 2 (dodo temporel, plafond de compte, verbe/état sommeil
+persisté, compaction proactive — la compaction AUTO existe déjà côté SDK, mesuré
+via context7 le 21/08). Portée retenue (Matteo) : **A** = agents hébergés POC
+d'abord ; claude-peers gardé pour les 4 externes ; B (migration complète) = chantier
+futur dédié.
+
+**Décomposition validée (Matteo) — 1 PR par sous-chantier, chacun testé + falsifié :**
+- **C1. Graphe canonique + enforcement bus** (backend, 0 UI) — **LIVRÉ 21/08 (ce lot)**.
+- C2. Rôle par agent (= `description`, déjà modélisé) + annuaire SCOPÉ injecté (dérivé
+  du graphe : nom + rôle + réveil-dispo), réinjection au réveil. OUVERT.
+- C3. Dodo temporel configurable (10 min) + plafond de compte 6-7 + file, additif au
+  filet RAM existant ; persister l'état sommeil (sinon le réveil natif ne survit pas
+  à un restart de Berlioz — trou mesuré). OUVERT.
+- C4. Verbe + bouton « endormir cet agent maintenant » (suspendAgent existe, non exposé). OUVERT.
+- C5. UI réglages graphe/rôle (gated Matteo, peer-picker depuis agents existants). verify-web. OUVERT.
+- C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
+- C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
+  le % de contexte déjà mesuré). OUVERT.
+
+### C1 — Graphe canonique + enforcement bus (livré 21/08)
+
+Décisions figées (Claudette, endossées Jarvis) :
+- **UNE seule vérité.** Liens bidirectionnels stockés comme ARÊTES non-orientées
+  canoniques (paire triée, dédupée) dans `graphe.json` au niveau workspace. La liste
+  scopée d'un agent (ses pairs) est DÉRIVÉE (`voisins()`), jamais stockée à côté —
+  sinon deux vérités qui dérivent (la leçon `champs-agent.mjs` en toutes lettres).
+- **Défaut VIDE = deny-by-default.** Un graphe absent ou illisible n'autorise
+  personne (cohérent avec `resolveAgent` sans deviner). Matteo câble les arêtes ; les
+  agents ne modifient JAMAIS le graphe.
+- **Enforcement au POINT où le `from` est imposé** (canal IPC enfant, supervisor.mjs
+  bus-out handler), jumeau de l'anti-usurpation et du refus d'approbation forgée. Pas
+  dans le bus (qui ne connaît que des participants), pas dans l'agent (obéissance du
+  modèle). Graphe RELU à chaque envoi -> une arête coupée prend effet sans redémarrer
+  (même principe que la relecture du magasin d'identités pour la révocation).
+- **Portée : agent->agent uniquement.** channel-out (connecteur), hub (service) et
+  entrées humaines (Telegram) gardent leurs règles ; `autoriseEnvoiPeer` laisse passer
+  dès qu'un bout n'est pas un agent. La liste de pairs unifie comm ET réveil : un
+  message ne pouvant être publié ne peut pas réveiller.
+
+Livré : `sidecar/src/graphe.mjs` (module canonique pur + lire/écrire), garde dans
+`supervisor.mjs` (bus-out handler, événement `security.hors-graphe` + audit
+`hors-graphe-rejected`), levier `hors-graphe-passe` (sabotage.mjs).
+
+Vérif (21/08) : unités `sidecar/graphe.test.mjs` 10/10 (forme canonique, deny-by-default
+sur absent/illisible, dérivation voisins, prédicat dans ses cas limites) ; vecteur
+d'enforcement `sidecar/test-graphe.mjs` 8/8 sur le VRAI chemin IPC (stub `test/graphe-child.mjs`,
+à sec, 0 session SDK) — contrôle POSITIF d'abord (arête autorisée => l'info atterrit),
+refus deny-by-default + trace, arête vers un tiers n'autorise pas ce lien, et CONTRÔLE
+que le chemin RPC humain n'est PAS gaté (le graphe borne les agents, pas l'opérateur).
+**Falsification (règle 9)** : sous `ROSTER_SABOTAGE=hors-graphe-passe`, test-graphe rougit
+(exit 1, 4 checks FAIL : l'envoi hors arête arrive et n'est plus tracé) ; sans le levier,
+exit 0. Cas `GRAPHE-COMM` ajouté à `test-falsification.mjs`. Ajouté à `test:unit`, `test:sec`,
+`test:graphe`.
+
+Vecteurs existants adaptés (le monde a désormais un graphe) : test-porte-dispatch,
+test-approval, test-wiring déclarent l'arête dont leur scénario a besoin (l'envoi peer
+qu'ils exercent est légitime, il exige juste une arête). test:sec re-vert sur les suites
+touchées.
+
+> NOTE mesurée 21/08 (pré-existant, hors périmètre C1) : TROIS vecteurs à sec
+> échouent sur `origin/main` AVANT toute modif de C1, pour la MÊME cause — une
+> assertion stale `permissionMode === "default"` : `test-memoire-injection.mjs` (M6),
+> `test-modele.mjs` (M3), `test-effort.mjs` (E3). Le code utilise `"auto"` depuis
+> l'auto-mode 2.4, mais ces trois gates et CONTRACT.md:222 disent encore "default".
+> Mesure : les trois rougissent à l'identique sur le repo principal pristine, sans C1.
+> Le premier (M6) halte le `&&` de `test:sec`. Signalé à Jarvis pour arbitrage (code vs
+> CONTRACT vs tests), non corrigé ici pour ne pas mélanger les périmètres. C1 lui-même
+> n'introduit AUCUNE régression : tally par-suite, seules ces 3 rougissent, test-graphe
+> vert.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR

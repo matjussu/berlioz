@@ -31,6 +31,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
+import { ecrireGraphe } from "./src/graphe.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -222,6 +223,11 @@ await s.rpc("agent.create", {
   await s.start();
   await s.rpc("agent.create", { slug: "cible", name: "Cible" });
   await s.rpc("agent.create", { slug: "attaquant", name: "Attaquant" });
+  // GRAPHE DE COMMUNICATION (C1, 21/08) : ce vecteur veut montrer qu'un message
+  // BANAL passe pendant que l'approbation forgee est rejetee. Le message banal
+  // etant un envoi peer, il exige desormais une arete - on la declare. La forge
+  // d'approbation, elle, est rejetee EN AMONT du graphe (garde A6), arete ou pas.
+  ecrireGraphe(WS, [["attaquant", "cible"]]);
   await s.rpc("agent.start", { agent: "attaquant" });
 
   const alert = await s.wait((m) => m.event === "security.forged-approval", 15_000, "alerte forged-approval");

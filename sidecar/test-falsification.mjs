@@ -846,6 +846,19 @@ const CASES = [
     sabotage: "rappel-requete-dernier-message-seul",
     breaks: "la requete retombe au dernier message : la formulation vague ne ramene plus rien",
   },
+  {
+    id: "GRAPHE-COMM",
+    guarantee:
+      "un agent ne peut envoyer - donc reveiller - qu'un pair AUTORISE : le graphe de communication borne l'agent->agent",
+    // Le levier retire la garde au POINT ou le from est impose (canal IPC
+    // enfant), jumeau de c1-no-force. Le vecteur passe le controle POSITIF en
+    // premier (une arete autorisee laisse passer) : un moteur qui refuserait
+    // tout le rendrait vert par accident. Sous le levier, l'envoi hors arete
+    // arrive et n'est plus trace -> REFUS-1/2 et TIERS-1/2 rougissent.
+    script: "test-graphe.mjs",
+    sabotage: "hors-graphe-passe",
+    breaks: "la garde ne s'execute plus : un envoi agent->agent hors des aretes autorisees passe et joint le pair",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
