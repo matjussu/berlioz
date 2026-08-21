@@ -39,7 +39,14 @@ test.beforeAll(async () => {
   // satisfaite), mais le front resterait sur 8790 et ne le joindrait pas. La
   // coordination du port reste donc a la charge de l'operateur.
   const portFront = Number(process.env.VITE_BRIDGE_PORT) || null;
-  pont = await demarrerPontDeTest({ workspace: WS, portForce: portFront });
+  // Enfant DOUBLURE : le seul test qui DEMARRE un agent (panneau actions, avec
+  // le bouton Endormir visible-si-tournant) doit rester A SEC. Les autres tests
+  // ne demarrent aucun agent, ce reglage leur est donc sans effet.
+  pont = await demarrerPontDeTest({
+    workspace: WS,
+    portForce: portFront,
+    env: { ROSTER_CHILD_PATH: path.resolve("sidecar/test/berlioz-child.mjs") },
+  });
 });
 
 /** Appel du moteur par le pont de dev, pour ce que le decor ne peut pas ecrire
@@ -291,4 +298,29 @@ test("panneau role + pairs, agent neuf", async ({ page }) => {
   );
   await settle(page);
   await expect(page.locator('[data-surface="role-pairs-agent"]')).toHaveScreenshot("role-pairs.png");
+});
+
+// ---------------------------------------------------------------------------
+// L'ENTETE D'ACTIONS AVEC LE BOUTON ENDORMIR (C4, 21/08).
+//
+// POURQUOI UNE BASELINE ICI. Le vecteur d'interactions (endormir-ui.verif.mjs)
+// prouve la logique present/absent + le comportement. Il ne voit pas la MISE EN
+// PAGE de la rangee de boutons - un bouton Endormir mal aligne, qui deborde, ou
+// coupe. On capture l'ELEMENT de l'entete (le statut "Au repos" est deterministe
+// quand l'agent est idle, aucune horloge dans cette rangee). L'agent tourne sur
+// l'enfant doublure (a sec), sinon le bouton, visible-si-tournant, ne serait pas la.
+// ---------------------------------------------------------------------------
+test("entete d'actions agent, bouton Endormir", async ({ page }) => {
+  await rpc("agent.create", { slug: "vigie", name: "Vigie" });
+  await rpc("agent.start", { agent: "vigie" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ouvrirAgent(page, "Vigie");
+  // On attend que l'agent TOURNE (le bouton n'apparait que idle/working), sinon
+  // on photographierait l'etat "arrete" sans le bouton.
+  await page.waitForFunction(() => document.querySelector('[data-action="endormir"]') !== null, { timeout: 20_000 });
+  await settle(page);
+  await expect(page.locator('[data-surface="agent-entete-actions"]')).toHaveScreenshot("agent-entete-endormir.png");
 });

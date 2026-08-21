@@ -260,7 +260,7 @@ futur dédié.
 - C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT - voir ci-dessous.
 - **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) -
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
-- C4. Verbe + bouton « endormir cet agent maintenant » (suspendAgent existe, non exposé). OUVERT.
+- **C4. Verbe + bouton "endormir cet agent maintenant"** (agent.suspend + bouton AgentPane) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
 - C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
@@ -445,6 +445,38 @@ l'UI, rôle écrit, **0 erreur console** ; régression visuelle `verify/__baseli
 rougit test-pairs (écrit une liste par agent -> B ne dérive plus A = falsifie le "sans 2e
 écriture") ; `pairs-modif-sans-audit` rougit test-pairs (modif non tracée). Cas `PAIRS-BIDIRECTIONNEL`
 + `PAIRS-AUDIT` dans `test-falsification`. Captures commitées (`verify/captures/role-pairs-*.png`).
+
+### C4 - Verbe + bouton "endormir cet agent maintenant" (livré 21/08)
+
+Exposer l'endormissement MANUEL d'un agent (le geste que le dodo automatique de C3
+faisait déjà tout seul). UX validée par Matteo : bouton dans l'entête AgentPane.
+
+Décisions figées (Matteo) :
+- **Bouton dans l'entête AgentPane** (à côté de Conformité/Réglages), visible SEULEMENT
+  quand l'agent tourne (idle/working), caché si arrêté/starting (endormir un arrêté n'a
+  pas de sens ; un bouton grisé sur un état où il n'agit pas mentirait). PAS de
+  confirmation (réversible : un message le rallume). Complémentaire de onRestart.
+- **Endormir n'est PAS arrêter** : un agent endormi rend sa RAM ET se réveille au premier
+  message (il entre dans `suspendus`, son état est persisté C3) ; un arrêté reste arrêté.
+  C'est toute la valeur du geste, et c'est ce que la falsif protège.
+
+Livré : verbe `agent.suspend` (supervisor) -> `suspendAgent(slug, "manuel")` (raison
+distincte du sommeil auto, pour le fil de visibilité) + `hub.audit` (geste humain tracé,
+comme agent.pairs) + garde "agent déjà arrêté" (no-op honnête, `suspendu:false`) ;
+desktop-only par construction (verbe RPC hors surface mobile). Côté UI : bouton "Endormir"
+dans `AgentPane` (data-action="endormir"), `r.suspend` dans useRoster, threadé via
+`PanneauAgent`.
+
+Vérif (verify-web v2, 21/08) : gate statique (tsc 0 erreur + vite build) ; backend
+`test-endormir.mjs` 7/7 (endormir -> raison manuel + persisté + RAM rendue ; message
+réveille ; no-op honnête sur agent déjà arrêté) ; harness `endormir-ui.verif.mjs` 8/8 sur
+le vrai écran (bouton présent-si-tournant, clic -> endort, absent-si-arrêté, message
+réveille, bouton de retour au réveil, **0 erreur console**) ; régression visuelle
+`verify/__baselines__/agent-entete-endormir.png` (élément entête déterministe, stable) ;
+oracle vision PASS. **Falsification (règle 9)** : `endormir-fait-stop` rougit test-endormir
+(stop simple -> l'agent ne se réveille plus = endormir devient indistinguable d'arrêter).
+Cas `ENDORMIR-MANUEL` dans `test-falsification`. Captures commitées
+(`verify/captures/endormir-{present,absent}.png`). test:sec complet vert, zéro régression.
 
 ## 1. EN COURS
 

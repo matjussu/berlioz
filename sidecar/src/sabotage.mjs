@@ -503,6 +503,16 @@ export const SABOTAGES = {
   // la VISIBILITE des changements du graphe est un garde-fou explicite de l'ordre.
   "pairs-modif-sans-audit":
     "le verbe agent.pairs ne trace plus la modification du graphe (aucun evenement d'audit) : le graphe peut changer sans laisser de trace visible.",
+
+  // ---- Lot ENDORMIR MANUEL (C4, 21/08). Un levier.
+  //
+  // "endormir-fait-stop" : le verbe agent.suspend fait un STOP simple au lieu
+  // d'un vrai suspend (pas de suspendus.add, pas de marquerEndormi). L'agent
+  // s'arrete mais n'est plus "endormi" : il ne se reveille plus sur un message
+  // entrant. Le vecteur "endormir maintenant puis message reveille" rougit. La
+  // difference endormir/arreter est TOUTE la valeur du bouton.
+  "endormir-fait-stop":
+    "le bouton endormir fait un stop simple au lieu d'un suspend : l'agent s'arrete mais ne se reveille plus sur message (endormir devient indistinguable d'arreter).",
 };
 
 /**

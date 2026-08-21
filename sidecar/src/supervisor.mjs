@@ -168,7 +168,7 @@ function agentsIdleSuspendables(maintenant = Date.now()) {
   }
   return out.sort((a, b) => b.idle - a.idle);
 }
-function suspendAgent(slug) {
+function suspendAgent(slug, raison = "idle") {
   suspendus.add(slug);
   // C3 : l'etat sommeil est persiste AVANT le stop, pour survivre a un restart
   // (2c). marquerEndormi est neutralise sous "sommeil-non-persiste".
@@ -176,7 +176,9 @@ function suspendAgent(slug) {
   // sabotage "suspension-ne-libere-rien" : on marque mais on ne stoppe pas ->
   // la RAM n'est PAS rendue (la falsif doit rougir).
   if (!sabotaged("suspension-ne-libere-rien")) stopAgent(slug);
-  write({ event: "agent.suspendu", params: { agent: slug, raison: "idle" } });
+  // La RAISON distingue le sommeil AUTO (idle/RAM) du sommeil MANUEL (bouton
+  // "endormir", C4) : le fil de visibilite doit pouvoir dire qui a endormi quoi.
+  write({ event: "agent.suspendu", params: { agent: slug, raison } });
   // La file est drainee a la SORTIE effective de l'enfant (handler exit), pas
   // ici : le kill est asynchrone, et drainer depuis le corps d'un startAgent en
   // cours (via l'eviction) reintroduirait une reentrance racy.
@@ -3096,6 +3098,33 @@ const METHODS = {
   },
   "agent.start": ({ agent }) => startAgent(agent),
   "agent.stop": ({ agent }) => stopAgent(agent),
+  // ENDORMIR MAINTENANT (C4). Distinct d'agent.stop : un agent ENDORMI se
+  // reveille sur un message entrant (il entre dans `suspendus`, son etat est
+  // persiste) ; un agent ARRETE reste arrete. C'est toute la difference, et
+  // c'est ce que le bouton doit produire. N'a de sens que sur un agent vivant :
+  // sur un arrete on le DIT (suspendu:false) plutot que de pretendre avoir agi.
+  "agent.suspend": ({ agent }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    const entry = registry.get(agent);
+    if (!entry || !entry.child || entry.status === STATUS.STOPPED) {
+      return { agent, suspendu: false, raison: "agent deja arrete" };
+    }
+    // FALSIFICATION : sous "endormir-fait-stop", on fait un stop SIMPLE - l'agent
+    // s'arrete mais n'entre pas dans suspendus et n'est pas marque endormi, donc
+    // il ne se reveille plus sur message. Le vecteur "endormir puis reveil" rougit.
+    if (sabotaged("endormir-fait-stop")) {
+      stopAgent(agent);
+    } else {
+      suspendAgent(agent, "manuel");
+    }
+    // AUDIT (visibilite) : un endormissement MANUEL est un geste humain, il
+    // laisse une trace, comme les modifs du graphe (C5). L'evenement agent.suspendu
+    // (raison "manuel") est deja emis par suspendAgent ; on double d'un audit hub
+    // pour la memoire persistante du fil.
+    hub.audit?.({ event: "agent-endormi-manuel", agent });
+    return { agent, suspendu: true };
+  },
   "agent.status": ({ agent }) => agentStatus(agent),
   "agent.list": () => {
     const dir = path.join(WORKSPACE, "agents");

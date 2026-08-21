@@ -914,6 +914,17 @@ const CASES = [
     sabotage: "pairs-modif-sans-audit",
     breaks: "le verbe agent.pairs ne trace plus la modification : le graphe peut changer sans laisser de trace",
   },
+  {
+    id: "ENDORMIR-MANUEL",
+    guarantee:
+      "endormir un agent (bouton) produit un agent qui SE REVEILLE sur message, pas un agent simplement arrete",
+    // Controle POSITIF d'abord (l'agent demarre). Sous le levier, le verbe fait
+    // un stop simple -> l'agent ne se reveille plus sur message -> le controle
+    // "endormir puis reveil" rougit. Toute la valeur du bouton est cette difference.
+    script: "test-endormir.mjs",
+    sabotage: "endormir-fait-stop",
+    breaks: "le bouton endormir fait un stop simple : l'agent ne se reveille plus sur message (endormir = arreter)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
