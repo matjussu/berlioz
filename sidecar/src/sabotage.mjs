@@ -487,6 +487,22 @@ export const SABOTAGES = {
   // Un vecteur qui exige "un endormi se reveille sur message APRES restart" rougit.
   "sommeil-non-persiste":
     "l'etat endormi n'est pas persiste : apres un redemarrage du superviseur, un agent qui dormait ne se reveille plus sur un message entrant (il redevient indistinguable d'un agent arrete).",
+
+  // ---- Lot UI GRAPHE/ROLE (C5, 21/08). Deux leviers sur le verbe agent.pairs.
+  //
+  // "pairs-liste-par-agent" fait ecrire une liste par agent (dans agent.json) au
+  // lieu d'une arete canonique dans le graphe. La lecture continue de deriver de
+  // voisins(graphe) : editer les pairs de A n'apparait donc plus chez B (ni chez
+  // A). C'est la falsification EXACTE du "sans 2e ecriture" - la forme a deux
+  // verites que le graphe canonique existe pour interdire (lecon champs-agent).
+  "pairs-liste-par-agent":
+    "le verbe agent.pairs ecrit une liste par agent au lieu d'une arete canonique : la bidirectionnalite par derivation tombe, un pair ajoute depuis A n'apparait plus chez B.",
+
+  // "pairs-modif-sans-audit" n'emet plus l'evenement de tracabilite a chaque
+  // modif du graphe : une modification devient invisible dans le fil, alors que
+  // la VISIBILITE des changements du graphe est un garde-fou explicite de l'ordre.
+  "pairs-modif-sans-audit":
+    "le verbe agent.pairs ne trace plus la modification du graphe (aucun evenement d'audit) : le graphe peut changer sans laisser de trace visible.",
 };
 
 /**

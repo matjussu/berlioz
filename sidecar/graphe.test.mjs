@@ -20,6 +20,9 @@ import {
   voisins,
   autoriseEnvoiPeer,
   formaterAnnuaire,
+  ajouterArete,
+  retirerArete,
+  definirPairs,
 } from "./src/graphe.mjs";
 
 test("normaliserArete : trie la paire, rend la meme quel que soit l'ordre", () => {
@@ -150,4 +153,66 @@ test("formaterAnnuaire : role absent => 'role non precise', jamais un role inven
 test("formaterAnnuaire : dit que joindre hors liste est REFUSE (annuaire = connaissance, pas frontiere)", () => {
   const s = formaterAnnuaire([{ slug: "a", name: "A", role: "dev", wakeable: true }]);
   assert.match(s, /AUCUN autre agent|refuse tout envoi hors/i);
+});
+
+// ---- mutateurs d'arete (C5) : ecriture atomique non-orientee ----
+
+test("ajouterArete : idempotent, et l'arete est vue des DEUX cotes", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "graphe-mut-"));
+  try {
+    ajouterArete(ws, "a", "b");
+    ajouterArete(ws, "b", "a"); // meme arete, ordre inverse
+    ajouterArete(ws, "a", "b"); // deja la
+    const g = lireGraphe(ws);
+    assert.equal(g.aretes.length, 1, "une seule arete malgre 3 ajouts");
+    assert.deepEqual(voisins(g, "a"), ["b"]);
+    assert.deepEqual(voisins(g, "b"), ["a"], "b derive a sans 2e ecriture");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("retirerArete : retire des DEUX cotes (une seule arete)", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "graphe-mut-"));
+  try {
+    ecrireGraphe(ws, [["a", "b"], ["a", "c"]]);
+    retirerArete(ws, "b", "a"); // ordre inverse, doit marcher
+    const g = lireGraphe(ws);
+    assert.deepEqual(voisins(g, "a"), ["c"], "a ne voit plus b");
+    assert.deepEqual(voisins(g, "b"), [], "b ne voit plus a (retrait des deux cotes)");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("definirPairs : pose l'ensemble des pairs de A en UN write, B derive le lien", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "graphe-mut-"));
+  try {
+    // un lien preexistant entre c et d, qui ne touche pas A : il doit survivre.
+    ecrireGraphe(ws, [["c", "d"]]);
+    definirPairs(ws, "a", ["b", "c"]);
+    let g = lireGraphe(ws);
+    assert.deepEqual(voisins(g, "a"), ["b", "c"], "A a exactement ses pairs voulus");
+    assert.deepEqual(voisins(g, "b"), ["a"], "B derive A sans 2e ecriture");
+    assert.ok(aUneArete(g, "c", "d"), "l'arete c-d, qui ne touche pas A, a survecu");
+    // retrait : A ne garde que b -> c ne voit plus A
+    definirPairs(ws, "a", ["b"]);
+    g = lireGraphe(ws);
+    assert.deepEqual(voisins(g, "a"), ["b"]);
+    assert.deepEqual(voisins(g, "c"), ["d"], "c ne voit plus A (retrait des deux cotes), garde d");
+    assert.deepEqual(voisins(g, "b"), ["a"]);
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
+});
+
+test("definirPairs : ignore l'auto-lien et les doublons", () => {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), "graphe-mut-"));
+  try {
+    definirPairs(ws, "a", ["a", "b", "b"]);
+    const g = lireGraphe(ws);
+    assert.deepEqual(voisins(g, "a"), ["b"], "pas d'auto-lien, pas de doublon");
+  } finally {
+    fs.rmSync(ws, { recursive: true, force: true });
+  }
 });

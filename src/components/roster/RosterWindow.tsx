@@ -273,6 +273,7 @@ export function RosterWindow() {
       {reglagesAgent && agent && (
         <AgentSettings
           agent={agent}
+          agents={Object.values(state.agents)}
           observed={state.observed[agent.slug]}
           channel={channelForAgent(state.channels, agent.slug)}
           onClose={() => setReglagesAgent(false)}

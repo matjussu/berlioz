@@ -261,7 +261,7 @@ futur dédié.
 - **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) —
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C4. Verbe + bouton « endormir cet agent maintenant » (suspendAgent existe, non exposé). OUVERT.
-- C5. UI réglages graphe/rôle (gated Matteo, peer-picker depuis agents existants). verify-web. OUVERT.
+- **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) — **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
 - C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
   le % de contexte déjà mesuré). OUVERT.
@@ -411,6 +411,40 @@ rougit `test-dodo` (exit 1, 3 FAIL : le (cap+1)e démarre), `sommeil-non-persist
 > À CONFIRMER EN RÉEL (non bloquant) : le plafond 6-7 est une mesure Matteo (sessions
 > Claude+MCP), pas encore re-mesurée par moi sur le binaire release. Le défaut 7 est
 > configurable (`ROSTER_MAX_AWAKE`) et s'ajuste sans code.
+
+### C5 — UI réglages graphe/rôle (livré 21/08)
+
+L'écran où Matteo câble qui-parle-à-qui et édite les rôles. Checkpoint UX validé par
+Matteo AVANT de coder : panneau per-agent (pas de matrice), bidirectionnel AUTOMATIQUE.
+
+Décisions figées (Matteo) :
+- **Bidirectionnel par dérivation, UN seul enregistrement** : cocher un pair depuis
+  l'écran de A ouvre l'arête {A,B} ; B la voit apparaître dans SON panneau par `voisins()`,
+  SANS 2e écriture ; retirer d'un côté retire des deux. Matteo : "je le fais une fois,
+  pas deux, sinon ça perd le sens". C'est le graphe canonique (une vérité) rendu à l'écran.
+- **Rôle = confort** (description, `agent.update`), **Pairs = DROIT** : verbe SÉPARÉ
+  `agent.pairs`, desktop-only (structurel : les verbes RPC ne sont pas exposés à la surface
+  mobile), et TRACÉ à chaque modif (`graphe.modifie` = garde-fou visibilité). Deux verbes
+  pour que le log distingue "le graphe a-t-il changé, depuis où".
+- **Pas de saisie libre** pour les pairs : chips dérivées des agents existants ; un slug
+  inconnu est refusé (pas de référence morte).
+
+Livré : mutateurs d'arête atomiques `ajouterArete`/`retirerArete`/`definirPairs` (graphe.mjs,
+un write canonique), verbes `agent.pairs.lire`/`agent.pairs` (supervisor), composant
+`RolePairsAgent.tsx` (calqué sur DroitsAgent, chips, note bidirectionnelle, "prend effet au
+prochain démarrage"), `agents` threadé jusqu'à AgentSettings (monté après DroitsAgent).
+
+Vérif (verify-web v2, 21/08) : gate statique (tsc 0 erreur + vite build) ; unités
+`graphe.test.mjs` 18/18 (dont 4 mutateurs : idempotence, retrait des deux côtés, une seule
+arête) ; backend `test-pairs.mjs` 7/7 (ajout depuis A visible chez B sans 2e écriture, retrait
+des deux côtés, audit émis, pair inconnu refusé) ; harness d'interactions `role-pairs.verif.mjs`
+9/9 sur le vrai écran (dev-bridge, à sec) - chips des autres agents, bidirectionnel PROUVÉ depuis
+l'UI, rôle écrit, **0 erreur console** ; régression visuelle `verify/__baselines__/role-pairs.png`
+(élément déterministe, stable 2 runs) ; oracle vision : PASS (panneau cohérent avec DroitsAgent,
+états vide/coché/rôle-rempli propres). **Falsification (règle 9)** : `pairs-liste-par-agent`
+rougit test-pairs (écrit une liste par agent -> B ne dérive plus A = falsifie le "sans 2e
+écriture") ; `pairs-modif-sans-audit` rougit test-pairs (modif non tracée). Cas `PAIRS-BIDIRECTIONNEL`
++ `PAIRS-AUDIT` dans `test-falsification`. Captures commitées (`verify/captures/role-pairs-*.png`).
 
 ## 1. EN COURS
 

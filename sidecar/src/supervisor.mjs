@@ -15,7 +15,7 @@ import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
-import { lireGraphe, autoriseEnvoiPeer, voisins } from "./graphe.mjs";
+import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs } from "./graphe.mjs";
 import { lireEndormis, marquerEndormi, marquerReveille } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
@@ -2910,6 +2910,55 @@ const METHODS = {
       session_en_cours: Boolean(enCours),
     };
   },
+
+  // ---------- graphe de communication : les pairs d'un agent (C5) ----------
+  //
+  // LES PAIRS SONT UN DROIT (permission de communiquer ET reveiller), pas un
+  // confort : verbe SEPARE, desktop-only par construction (les verbes RPC ne
+  // sont pas exposes a la surface mobile HTTP, comme agent.droits), et TRACE a
+  // chaque modif (garde-fou visibilite). L'ecriture est une arete canonique
+  // unique : editer les pairs de A depuis l'ecran de A ouvre {A,B}, et B derive
+  // le lien par voisins() - jamais 2 ecritures, jamais 2 verites.
+  "agent.pairs.lire": ({ agent }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    // Les pairs DERIVES du graphe (voisins). C'est la meme source unique que
+    // l'annuaire injecte et l'enforcement : pas de liste stockee a cote.
+    return { agent, pairs: voisins(lireGraphe(WORKSPACE), agent) };
+  },
+  "agent.pairs": ({ agent, origine = "bureau", pairs }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    if (!Array.isArray(pairs)) throw new Error("pairs doit etre un tableau de slugs d'agents");
+    // Les pairs doivent etre des agents EXISTANTS (pas de saisie libre = pas de
+    // reference morte). On refuse tout slug inconnu plutot que de poser une
+    // arete vers un fantome.
+    const inconnus = pairs.filter((p) => p !== agent && !fs.existsSync(path.join(WORKSPACE, "agents", p)));
+    if (inconnus.length) throw new Error(`pair(s) inconnu(s) : ${inconnus.join(", ")}`);
+
+    if (sabotaged("pairs-liste-par-agent")) {
+      // FALSIFICATION : ecrire une liste PAR AGENT (dans agent.json) au lieu
+      // d'une arete canonique. La lecture derive toujours de voisins(graphe),
+      // donc le lien n'apparait ni chez B ni chez A -> le "sans 2e ecriture"
+      // rougit. C'est la forme a deux verites que le graphe interdit.
+      const meta = readAgentJson(agent);
+      meta.pairs = [...new Set(pairs)].filter((p) => p !== agent);
+      writeAgentJson(agent, meta);
+    } else {
+      definirPairs(WORKSPACE, agent, pairs);
+    }
+
+    const apres = voisins(lireGraphe(WORKSPACE), agent);
+    // AUDIT : toute modification du graphe est tracee, avec son origine. C'est
+    // le garde-fou visibilite de l'ordre. Sous "pairs-modif-sans-audit" on ne
+    // l'emet plus -> la falsif rougit.
+    if (!sabotaged("pairs-modif-sans-audit")) {
+      write({ event: "graphe.modifie", params: { agent, pairs: apres, origine } });
+      hub.audit?.({ event: "graphe-modifie", agent, pairs: apres, origine });
+    }
+    return { agent, pairs: apres };
+  },
+
   "agent.update": ({ agent, slug, origine, ...champs }) => {
     // Le SLUG n'est jamais modifiable : nom du dossier sur le disque, identite
     // sur le bus, clef de toutes les references deja ecrites. On refuse
