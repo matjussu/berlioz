@@ -859,6 +859,19 @@ const CASES = [
     sabotage: "hors-graphe-passe",
     breaks: "la garde ne s'execute plus : un envoi agent->agent hors des aretes autorisees passe et joint le pair",
   },
+  {
+    id: "ANNUAIRE-SCOPE",
+    guarantee:
+      "l'annuaire injecte a un agent ne liste QUE ses pairs autorises (voisins du graphe), avec leur role",
+    // Controle POSITIF d'abord (l'annuaire contient bien le pair autorise) : un
+    // superviseur qui rendrait un annuaire vide pour tout le monde passerait le
+    // scoping par accident. Sous le levier, l'annuaire retombe a "tous les
+    // agents" -> l'agent voit un non-pair, l'isole n'est plus vide, ca rougit.
+    // Mesure la CONNAISSANCE, pas la frontiere (celle-ci = GRAPHE-COMM).
+    script: "test-annuaire.mjs",
+    sabotage: "annuaire-non-scope",
+    breaks: "l'annuaire liste tous les agents au lieu des seuls pairs : l'agent connait des agents qu'il ne peut pas joindre",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

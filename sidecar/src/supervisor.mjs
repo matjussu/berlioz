@@ -15,7 +15,7 @@ import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
-import { lireGraphe, autoriseEnvoiPeer } from "./graphe.mjs";
+import { lireGraphe, autoriseEnvoiPeer, voisins } from "./graphe.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
@@ -2103,9 +2103,37 @@ function startAgent(slug) {
     write({ event: "agent.status", params: agentStatus(slug) });
   });
 
-  const peers = fs
-    .readdirSync(path.join(WORKSPACE, "agents"))
-    .filter((s) => s !== slug);
+  // ANNUAIRE SCOPE (C2, 21/08) : l'agent ne connait que SES pairs autorises
+  // (voisins du graphe), avec le role de chacun (= description, depuis agent.json)
+  // et son etat joignable. La liste est DERIVEE du graphe a chaque start, jamais
+  // stockee a cote (une seule verite, cf champs-agent). Sous "annuaire-non-scope"
+  // (falsification), on retombe au comportement PRE-C2 - tous les agents - pour
+  // qu'un vecteur qui exige le scoping puisse rougir. C'est la CONNAISSANCE de
+  // l'agent, pas la frontiere : l'enforcement du graphe (C1) reste la barriere
+  // dure, meme si cet annuaire etait perime.
+  const voisinsSlugs = sabotaged("annuaire-non-scope")
+    ? fs.readdirSync(path.join(WORKSPACE, "agents")).filter((s) => s !== slug)
+    : voisins(lireGraphe(WORKSPACE), slug);
+  const peers = voisinsSlugs.map((p) => {
+    // Une arete peut nommer un agent supprime (donnee perimee) : readAgentJson
+    // jette alors. On ne CRASHE PAS le demarrage pour ca - on montre le pair sans
+    // role et non joignable, ce qui est visible plutot que muet. Le picker de C5
+    // empeche la creation de telles aretes ; ceci couvre l'agent supprime apres.
+    let m = null;
+    try {
+      m = readAgentJson(p);
+    } catch {
+      /* agent absent ou agent.json illisible : pair degrade, pas de crash */
+    }
+    return {
+      slug: p,
+      name: m?.name ?? p,
+      role: m?.description ?? null,
+      // joignable = participant du bus (message livre, et reveille s'il dort).
+      // Mesure honnete de l'accessibilite, pas une promesse de reveil instantane.
+      wakeable: bus.participants.has(p),
+    };
+  });
   child.send({
     type: "start",
     slug,

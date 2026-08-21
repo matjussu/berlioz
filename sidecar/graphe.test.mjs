@@ -19,6 +19,7 @@ import {
   aUneArete,
   voisins,
   autoriseEnvoiPeer,
+  formaterAnnuaire,
 } from "./src/graphe.mjs";
 
 test("normaliserArete : trie la paire, rend la meme quel que soit l'ordre", () => {
@@ -120,4 +121,33 @@ test("un bout NON-agent (connecteur / service / inconnu) : hors graphe, laisse p
   assert.equal(autoriseEnvoiPeer({ graphe: { aretes: [] }, from: "dev", to: "hub", kindDe: kd }).ok, true);
   // destinataire inconnu du bus : on ne masque pas, bus.publish le refusera
   assert.equal(autoriseEnvoiPeer({ graphe: { aretes: [] }, from: "dev", to: "fantome", kindDe: kd }).ok, true);
+});
+
+// ---- formaterAnnuaire : l'annuaire scope injecte (C2) ----
+
+test("formaterAnnuaire : liste vide => dit clairement AUCUN pair (deny visible)", () => {
+  const s = formaterAnnuaire([]);
+  assert.match(s, /AUCUN/);
+  assert.match(s, /refus/i);
+  // ne fabrique aucun nom de pair
+  assert.doesNotMatch(s, /\[.+\]/);
+});
+
+test("formaterAnnuaire : nomme chaque pair AVEC son role et son etat joignable", () => {
+  const s = formaterAnnuaire([
+    { slug: "jarvis", name: "Jarvis", role: "orchestrateur", wakeable: true },
+    { slug: "cm", name: "CM", role: "marketing", wakeable: false },
+  ]);
+  assert.match(s, /Jarvis \[jarvis\].*orchestrateur.*reveille/s);
+  assert.match(s, /CM \[cm\].*marketing.*pas joignable/s);
+});
+
+test("formaterAnnuaire : role absent => 'role non precise', jamais un role invente", () => {
+  const s = formaterAnnuaire([{ slug: "x", name: "X", role: null, wakeable: true }]);
+  assert.match(s, /role non precise/);
+});
+
+test("formaterAnnuaire : dit que joindre hors liste est REFUSE (annuaire = connaissance, pas frontiere)", () => {
+  const s = formaterAnnuaire([{ slug: "a", name: "A", role: "dev", wakeable: true }]);
+  assert.match(s, /AUCUN autre agent|refuse tout envoi hors/i);
 });

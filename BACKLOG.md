@@ -255,8 +255,9 @@ futur dédié.
 
 **Décomposition validée (Matteo) — 1 PR par sous-chantier, chacun testé + falsifié :**
 - **C1. Graphe canonique + enforcement bus** (backend, 0 UI) — **LIVRÉ 21/08 (ce lot)**.
-- C2. Rôle par agent (= `description`, déjà modélisé) + annuaire SCOPÉ injecté (dérivé
-  du graphe : nom + rôle + réveil-dispo), réinjection au réveil. OUVERT.
+- **C2. Annuaire SCOPÉ injecté** (backend) — **LIVRÉ 21/08 (ce lot)**. Rôle = `description`
+  (déjà modélisé, édition UI = C5).
+- C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT — voir ci-dessous.
 - C3. Dodo temporel configurable (10 min) + plafond de compte 6-7 + file, additif au
   filet RAM existant ; persister l'état sommeil (sinon le réveil natif ne survit pas
   à un restart de Berlioz — trou mesuré). OUVERT.
@@ -316,6 +317,63 @@ touchées.
 > CONTRACT vs tests), non corrigé ici pour ne pas mélanger les périmètres. C1 lui-même
 > n'introduit AUCUNE régression : tally par-suite, seules ces 3 rougissent, test-graphe
 > vert.
+>
+> RÉSOLU 21/08 : PR #64 (SHA 12618bb) aligne les 3 assertions + CONTRACT.md sur "auto"
+> (décision Matteo). test:sec ne halte plus.
+
+### C2 — Annuaire scopé injecté (livré 21/08)
+
+Décisions figées (Claudette, endossées Jarvis, décision Matteo option A) :
+- **L'annuaire est la CONNAISSANCE de l'agent, pas la frontière de sécu.** La frontière
+  dure reste l'enforcement du graphe (C1, relu à chaque envoi). Conséquence : un annuaire
+  périmé ne peut PAS créer de trou (l'enforcement bloque quoi qu'il dise) ; au pire un
+  agent ne connaît pas encore un pair ajouté pendant son sommeil = staleness BORNÉE,
+  NON-SÉCU, cosmétique. Ce découplage a été validé avant de coder.
+- **Rôle = `description`** (déjà modélisé, écrit par AgentSetup sous le libellé "Rôle").
+  Aucun nouveau verbe : l'édition UI du rôle est C5. L'annuaire porte le rôle de chaque
+  pair pour que l'agent confie la bonne tâche au bon agent.
+- **Annuaire dérivé du graphe** (`voisins()`, jamais stocké à côté) : par pair, nom +
+  rôle + joignable, injecté dans `systemPrompt.append` (agent-child.mjs, hors compaction,
+  frais à chaque start). Défaut vide = annuaire vide (deny-by-default).
+- Défense contre une arête vers un agent supprimé : `readAgentJson` jette, on ne crashe
+  pas le start (pair montré dégradé), le picker de C5 empêche de créer de telles arêtes.
+
+Livré : `formaterAnnuaire()` (graphe.mjs, pur), dérivation scopée + rôle + joignable dans
+`supervisor.mjs` (peers passés au start), `peerLine` d'agent-child remplacé par l'annuaire,
+levier `annuaire-non-scope`.
+
+> HYGIÈNE mesurée 21/08 (corrigée dans ce lot) : la version de `graphe.mjs` mergée en C1 (#63)
+> portait 2 octets NUL (0x00) là où j'avais écrit une espace (clé de dedup `` `${a} ${b}` `` +
+> son commentaire). Conséquence : `file` classait le fichier "data", git le montrait en diff
+> BINAIRE (donc non relisible) - ni ma vérif ni la review ne l'ont vu, masqué par le "Bin". Aucun
+> impact fonctionnel (séparateur NUL cohérent, aucun slug ne contient NUL). C2 remet des espaces
+> -> ASCII, diff relisible. Scan complet : seul graphe.mjs était touché, tous les autres fichiers
+> C1/C2 sont propres.
+
+Vérif (21/08) : unités `graphe.test.mjs` 14/14 (dont 4 formaterAnnuaire : vide=deny visible,
+rôle porté, rôle absent="non précisé", joindre-hors-liste=refusé). Vecteur `test-annuaire.mjs`
+7/7 sur le VRAI message `start` (stub `annuaire-child` capture les peers, à sec, 0 SDK) :
+contrôle POSITIF d'abord (l'annuaire contient le pair autorisé + son rôle + joignable),
+SCOPING (ne contient PAS un agent hors arêtes, n'a QUE son pair), DENY-BY-DEFAULT (un agent
+sans arête = annuaire vide). **Falsification** : sous `annuaire-non-scope` le vecteur rougit
+(exit 1, 3 FAIL : l'agent voit le tiers, l'isolé n'est plus vide). Cas `ANNUAIRE-SCOPE` ajouté
+à `test-falsification.mjs`. Ajouté à `test:unit`/`test:sec`/`test:annuaire`.
+
+> FRAÎCHEUR-AU-RÉVEIL = NON MESURÉ (honnête, règle 13). La sonde `probe-resume-systemprompt.mjs`
+> (versionnée) devait mesurer si un `resume` rejoue le NOUVEAU `systemPrompt.append` ou celui
+> figé à la création. Elle bute sur un bug SDK REPRODUCTIBLE au `resume` en sonde standalone
+> (`_.startsWith`/`x-anthropic-billing-header`, `is_error:true`) — 3 approches, plafond retries
+> atteint. Le resume de Berlioz lui-même marche (test:crash), donc c'est un bug d'INSTRUMENT,
+> pas de produit. La sonde reporte NON MESURÉ (elle refuse de fabriquer un verdict). Non-bloquant
+> pour C2 grâce au découplage ci-dessus.
+
+### C2b — Réinjection de l'annuaire au réveil (OUVERT, recommandé)
+
+Pousser l'annuaire frais comme 1er message au réveil (SDK-indépendant : contourne le bug de
+la sonde ET ferme la staleness proprement). Sorti de C2 car une réinjection propre exige une
+DÉTECTION de changement du graphe (sinon on repousse l'annuaire à CHAQUE wake, même sans
+changement = bruit + coût par tour). Suppose un hash/version du graphe par agent. Follow-up
+dédié, non nécessaire à la correction (l'enforcement C1 tient).
 
 ## 1. EN COURS
 

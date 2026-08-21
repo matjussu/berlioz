@@ -462,6 +462,15 @@ export const SABOTAGES = {
   // le graphe (il mesurerait autre chose : le bus, le destinataire, le hasard).
   "hors-graphe-passe":
     "le supervisor n'applique plus le graphe de communication : un envoi agent->agent hors des aretes autorisees passe, et le pair non autorise est joignable et reveillable.",
+
+  // ---- Lot ANNUAIRE SCOPE (C2, 21/08). L'annuaire injecte a un agent ne doit
+  // lister que SES pairs (voisins du graphe). Ce levier retablit le comportement
+  // PRE-C2 : le superviseur envoie TOUS les agents. Un agent verrait alors un
+  // agent hors de ses aretes dans son annuaire -> le vecteur qui exige "l'annuaire
+  // ne contient que les pairs autorises" rougit. C'est la CONNAISSANCE qui est
+  // testee ici, pas la frontiere (l'enforcement C1, lui, tient toujours).
+  "annuaire-non-scope":
+    "l'annuaire injecte a un agent liste TOUS les agents au lieu de ses seuls pairs du graphe : il connait des agents qu'il n'a pas le droit de joindre.",
 };
 
 /**

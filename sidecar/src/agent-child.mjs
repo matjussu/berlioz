@@ -20,6 +20,7 @@
 import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
+import { formaterAnnuaire } from "./graphe.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
 import { journaliserErreurMcp } from "./mcp/journal-mcp.mjs";
 import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
@@ -549,7 +550,7 @@ export function buildSessionOptions({
       append: [
         `Tu es l'agent "${mySlug}" dans Roster.`,
         peerLine,
-        "Tu peux ecrire aux autres agents avec l'outil bus_publish.",
+        "Pour ecrire a un pair AUTORISE (ceux listes ci-dessus, aucun autre), utilise l'outil bus_publish.",
         "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
         // Sans cette ligne l'outil existe et personne ne sait qu'il existe.
         "Quand une decision ne t'appartient pas, pose-la a Matteo avec l'outil arbitrage_poser plutot que de trancher a sa place ou d'attendre : elle lui parvient toujours, sans passer par un autre agent. Continue pendant ce temps ce qui n'en depend pas.",
@@ -801,9 +802,11 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   // sans lui, l'agent ne peut meme pas charger le schema de bus_publish et
   // reste bloque a demander l'autorisation de chercher un outil.
   preApproved = outilsPreApprouves(tools);
-  const peerLine = peers.length
-    ? `Agents joignables sur le bus : ${peers.join(", ")}.`
-    : "Aucun autre agent sur le bus pour l'instant.";
+  // ANNUAIRE SCOPE (C2) : la liste des pairs AUTORISES de cet agent (voisins du
+  // graphe), nom + role + joignable, deja resolue par le superviseur. Injectee
+  // dans le systemPrompt.append (hors compaction). C'est la connaissance de
+  // l'agent ; la frontiere dure reste l'enforcement du graphe (C1).
+  const peerLine = formaterAnnuaire(peers);
 
   // LES MCP DE L'AGENT D'ABORD : on a besoin de leurs noms pour l'allowlist
   // selective (une allowlist all-scopes couperait les locaux non listes). Seuls
