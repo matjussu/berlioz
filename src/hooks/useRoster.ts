@@ -7,6 +7,7 @@
 // la mort du moteur est exactement le bug qu'on a eu aujourd'hui.
 
 import { useEffect, useReducer, useRef, type Dispatch } from "react";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import {
   agentHost,
   type AgentStatus,
@@ -127,7 +128,26 @@ export interface RosterState {
   // doivent jamais se rendre pareil. Le predicat de selection vit dans
   // `src/lib/arbitrage.mjs`, partage avec le telephone.
   arbitrages: Arbitrage[] | null;
+  // FIL DE VISIBILITE (C6) : le trafic AGENT->AGENT recent, derive des evenements
+  // bus.message (une VUE, jamais une source : on ne re-route rien). Fenetre
+  // glissante des ~30 derniers echanges, chronologique. N'y figurent QUE les
+  // messages dont from ET to sont des agents - les entrees humaines/canal ont
+  // deja la Conversation, les inclure dupliquerait une surface.
+  trafic: TraficMessage[];
 }
+
+/** Une ligne du fil de visibilite : un message d'un agent a un autre. */
+export interface TraficMessage {
+  id: string;
+  from: string;
+  to: string;
+  type: string;
+  at: string;
+}
+
+/** Fenetre glissante du fil : un fil de visibilite montre le RECENT ; tout
+ *  garder gonflerait la memoire sans usage. */
+const TRAFIC_MAX = 30;
 
 const initial: RosterState = {
   phase: "connecting",
@@ -152,6 +172,7 @@ const initial: RosterState = {
   activite: {},
   ordres: [],
   arbitrages: null,
+  trafic: [],
 };
 
 type Action =
@@ -285,6 +306,22 @@ function reducer(state: RosterState, action: Action): RosterState {
 
         case "agent.status":
           return upsertAgent(state, ev.params);
+
+        // FIL DE VISIBILITE (C6) : on capte le trafic AGENT->AGENT. Une
+        // enveloppe dont from OU to n'est pas un agent (connecteur tg:*, hub,
+        // entree humaine) est ignoree ici - elle a deja sa surface (Conversation).
+        // On derive, on ne re-route pas : c'est une VUE sur bus.message.
+        case "bus.message": {
+          // FALSIFICATION (C6) : sous "trafic-non-capte", on ne capte plus rien ->
+          // la bande reste vide malgre un echange. Sans levier, aucun effet (prod).
+          if (uiSabotaged("trafic-non-capte")) return state;
+          const env = ev.params.envelope;
+          if (!env || !state.agents[env.from] || !state.agents[env.to]) return state;
+          // Dedup sur id : le bus est at-least-once, un message peut etre redelivre.
+          if (state.trafic.some((t) => t.id === env.id)) return state;
+          const ligne: TraficMessage = { id: env.id, from: env.from, to: env.to, type: env.type, at: env.ts };
+          return { ...state, trafic: [...state.trafic, ligne].slice(-TRAFIC_MAX) };
+        }
 
         case "agent.observed":
           return {

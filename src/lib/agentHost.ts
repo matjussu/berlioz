@@ -524,6 +524,16 @@ export type HostEvent =
   // perdu.
   | { event: "intendance.operation"; params: OperationIntendance }
   | { event: "agent.status"; params: AgentStatus }
+  // TRAFIC DU BUS (C6) : emis a chaque livraison d'une enveloppe. Le fil de
+  // visibilite ne garde que les messages AGENT->AGENT (from et to sont des
+  // agents). `agent` est le destinataire ; `envelope` porte from/to/type/ts.
+  | {
+      event: "bus.message";
+      params: {
+        agent: string;
+        envelope: { id: string; ts: string; from: string; to: string; type: string; reply_to?: string | null };
+      };
+    }
   | { event: "chat.stream"; params: { agent: string; payload: StreamPayload } }
   // ENTRANTS DE CANAL (Telegram) : ce que Matteo ecrit a l'agent depuis
   // Telegram, affiche comme bulle "Vous / via Telegram". Chemin d'AFFICHAGE

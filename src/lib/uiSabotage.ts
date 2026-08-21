@@ -89,6 +89,12 @@ const SABOTAGES_UI = {
     "le planning ne groupe plus que par les ordres : un agent qui travaille sans ordre disparait de l'ecran fait pour voir qui travaille",
   "arbitrage-accueil-muet":
     "l'accueil laisse tomber les arbitrages sans projet a l'affichage : enregistres, comptes, et invisibles la ou Matteo regarde",
+  // FIL DE VISIBILITE (C6) : le reducer cesse de capter les evenements bus.message.
+  // La bande "Trafic inter-agents" reste alors vide alors qu'un echange a eu lieu -
+  // le vecteur qui exige "l'echange apparait dans la bande" doit rougir. Sans ce
+  // levier, "la bande montre le trafic" ne serait garde par rien.
+  "trafic-non-capte":
+    "le reducer ignore les evenements bus.message : le fil de visibilite reste vide meme quand des agents s'ecrivent",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
