@@ -872,6 +872,29 @@ const CASES = [
     sabotage: "annuaire-non-scope",
     breaks: "l'annuaire liste tous les agents au lieu des seuls pairs : l'agent connait des agents qu'il ne peut pas joindre",
   },
+  {
+    id: "PLAFOND-COMPTE",
+    guarantee:
+      "jamais plus de MAX_AWAKE agents eveilles : un agent de plus au plafond part en file, pas de crash",
+    // Controle POSITIF d'abord (le systeme sait demarrer 2 agents). Sous le
+    // levier le plafond n'est plus applique -> le 3e agent demarre au lieu d'aller
+    // en file -> "jamais plus de MAX_AWAKE eveilles" rougit.
+    script: "test-dodo.mjs",
+    sabotage: "cap-ignore",
+    breaks: "le plafond de compte n'est plus applique : un agent de plus demarre au-dela du plafond au lieu d'aller en file",
+  },
+  {
+    id: "SOMMEIL-PERSISTE",
+    guarantee:
+      "un agent endormi se reveille sur un message entrant MEME apres un redemarrage du superviseur",
+    // Sous le levier, l'etat endormi n'est pas ecrit : apres restart l'agent
+    // n'est ni dans suspendus ni reabonne, son message reste en inbox et il ne
+    // se reveille plus. Le fichier de persistance ET le reveil-apres-restart
+    // rougissent.
+    script: "test-sommeil.mjs",
+    sabotage: "sommeil-non-persiste",
+    breaks: "l'etat endormi n'est pas persiste : apres restart, un endormi ne se reveille plus sur message (indistinguable d'un arrete)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

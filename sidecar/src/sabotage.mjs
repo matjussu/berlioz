@@ -471,6 +471,22 @@ export const SABOTAGES = {
   // testee ici, pas la frontiere (l'enforcement C1, lui, tient toujours).
   "annuaire-non-scope":
     "l'annuaire injecte a un agent liste TOUS les agents au lieu de ses seuls pairs du graphe : il connait des agents qu'il n'a pas le droit de joindre.",
+
+  // ---- Lot DODO / PLAFOND / SOMMEIL PERSISTE (C3, 21/08). Deux leviers.
+  //
+  // "cap-ignore" retire le plafond de compte : un (cap+1)e agent demarre au lieu
+  // d'etre evince/mis en file. Un vecteur qui exige "jamais plus de MAX_AWAKE
+  // eveilles" doit rougir. Le plafond protege la RAM ; l'ignorer, c'est risquer
+  // l'OOM que tout le lot E evite.
+  "cap-ignore":
+    "le plafond de compte (MAX_AWAKE agents eveilles) n'est plus applique : un agent de plus demarre au-dela du plafond au lieu d'etre mis en file.",
+
+  // "sommeil-non-persiste" n'ecrit pas l'etat endormi sur disque : en session le
+  // reveil marche encore (suspendus memoire), mais APRES un restart de Berlioz
+  // l'agent endormi n'est plus dans suspendus, son message ne le reveille plus.
+  // Un vecteur qui exige "un endormi se reveille sur message APRES restart" rougit.
+  "sommeil-non-persiste":
+    "l'etat endormi n'est pas persiste : apres un redemarrage du superviseur, un agent qui dormait ne se reveille plus sur un message entrant (il redevient indistinguable d'un agent arrete).",
 };
 
 /**
