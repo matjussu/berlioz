@@ -16,6 +16,13 @@ process.on("message", (msg) => {
   if (msg.type !== "start") return;
   process.send?.({ type: "ready" });
 
+  // Depuis le cold-start par message (22/08), un envoi autorise vers un agent
+  // ARRETE le DEMARRE. Si cet enfant est la CIBLE cold-startee (mySlug === cible),
+  // publier vers `cible` serait un self-send : arete reflexive refusee, donc un
+  // security.hors-graphe parasite qui n'a rien a voir avec ce qu'on teste. On ne
+  // s'envoie jamais a soi-meme (meme garde que cold-start-child / vision-child).
+  if (cible === msg.slug) return;
+
   process.send?.({
     type: "bus-out",
     callId: 4201,

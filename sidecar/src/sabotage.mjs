@@ -68,6 +68,12 @@ export const SABOTAGES = {
   "suivi-enregistre-comme-agent":
     "le destinataire suivi est enregistre comme un agent complet sous agents/ au lieu de services/ : il redevient LANCABLE et apparait dans agent.list, donc un humain peut le demarrer d'un bouton - et son arriere d'ordres part alors en un seul tour dans une vraie session",
 
+  // ---- Lot COLD-START PAR MESSAGE (22/08). Deux leviers.
+  "collision-service-ecrase-agent":
+    "la garde skip-if-agent-dir est retiree : un slug a la fois destinataire-suivi ET agent heberge (agents/<slug>/ existe) est reenregistre en service, ce qui ECRASE l'agent dans la Map participants -> ses messages routent vers services/<slug> au lieu de agents/<slug> (le vecteur de routage rougit)",
+  "demarrage-par-pair-inerte":
+    "le cold-start d'un agent ARRETE par un message autorise (pair ou channel-in) ne se declenche pas : l'agent reste eteint, le message reste en inbox (le vecteur cold-start rougit). Distinct de reveil-ne-reprend-pas qui, lui, coupe le reveil d'un SUSPENDU",
+
   // ---- Lot PORTE DE L'ORDRE (01/08). Trois leviers, un par propriete.
   //
   // Ils ont ete ECRITS AVANT le correctif et exerces sur le code qui portait
