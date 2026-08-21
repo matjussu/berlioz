@@ -232,7 +232,7 @@ boucle d'écoute réelle) ; régression visuelle `verify/__baselines__/messages-
 bulles, pipeline réel, stable sur 2 runs, 0 erreur console) ; oracle vision : pass. Régression
 connecteur T1-T6 + défilement conversation verts (Conversation.tsx touché).
 
-## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) — EN COURS (C1 livré)
+## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) - EN COURS (C1 livré)
 
 > Objectif (design brainstormé + validé Matteo 2026-08-21, ordre Jarvis
 > 2026-08-21-1215) : (1) donner à chaque agent une liste PRÉCISE de pairs, chacun
@@ -248,30 +248,30 @@ dodo = arrêt process + réveil = respawn `--resume` (supervisor.mjs:652-655), L
 partiel (agentsIdleSuspendables trié oldest-first, :143-150), bus anti-usurpation
 (`from` imposé par le canal IPC). Le travail NEUF = la PARTIE 1 (graphe) entière +
 4 deltas de la PARTIE 2 (dodo temporel, plafond de compte, verbe/état sommeil
-persisté, compaction proactive — la compaction AUTO existe déjà côté SDK, mesuré
+persisté, compaction proactive - la compaction AUTO existe déjà côté SDK, mesuré
 via context7 le 21/08). Portée retenue (Matteo) : **A** = agents hébergés POC
 d'abord ; claude-peers gardé pour les 4 externes ; B (migration complète) = chantier
 futur dédié.
 
-**Décomposition validée (Matteo) — 1 PR par sous-chantier, chacun testé + falsifié :**
-- **C1. Graphe canonique + enforcement bus** (backend, 0 UI) — **LIVRÉ 21/08 (ce lot)**.
-- **C2. Annuaire SCOPÉ injecté** (backend) — **LIVRÉ 21/08 (ce lot)**. Rôle = `description`
+**Décomposition validée (Matteo) - 1 PR par sous-chantier, chacun testé + falsifié :**
+- **C1. Graphe canonique + enforcement bus** (backend, 0 UI) - **LIVRÉ 21/08 (ce lot)**.
+- **C2. Annuaire SCOPÉ injecté** (backend) - **LIVRÉ 21/08 (ce lot)**. Rôle = `description`
   (déjà modélisé, édition UI = C5).
-- C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT — voir ci-dessous.
-- **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) —
+- C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT - voir ci-dessous.
+- **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) -
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C4. Verbe + bouton « endormir cet agent maintenant » (suspendAgent existe, non exposé). OUVERT.
-- **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) — **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
+- **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
 - C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
   le % de contexte déjà mesuré). OUVERT.
 
-### C1 — Graphe canonique + enforcement bus (livré 21/08)
+### C1 - Graphe canonique + enforcement bus (livré 21/08)
 
 Décisions figées (Claudette, endossées Jarvis) :
 - **UNE seule vérité.** Liens bidirectionnels stockés comme ARÊTES non-orientées
   canoniques (paire triée, dédupée) dans `graphe.json` au niveau workspace. La liste
-  scopée d'un agent (ses pairs) est DÉRIVÉE (`voisins()`), jamais stockée à côté —
+  scopée d'un agent (ses pairs) est DÉRIVÉE (`voisins()`), jamais stockée à côté -
   sinon deux vérités qui dérivent (la leçon `champs-agent.mjs` en toutes lettres).
 - **Défaut VIDE = deny-by-default.** Un graphe absent ou illisible n'autorise
   personne (cohérent avec `resolveAgent` sans deviner). Matteo câble les arêtes ; les
@@ -293,7 +293,7 @@ Livré : `sidecar/src/graphe.mjs` (module canonique pur + lire/écrire), garde d
 Vérif (21/08) : unités `sidecar/graphe.test.mjs` 10/10 (forme canonique, deny-by-default
 sur absent/illisible, dérivation voisins, prédicat dans ses cas limites) ; vecteur
 d'enforcement `sidecar/test-graphe.mjs` 8/8 sur le VRAI chemin IPC (stub `test/graphe-child.mjs`,
-à sec, 0 session SDK) — contrôle POSITIF d'abord (arête autorisée => l'info atterrit),
+à sec, 0 session SDK) - contrôle POSITIF d'abord (arête autorisée => l'info atterrit),
 refus deny-by-default + trace, arête vers un tiers n'autorise pas ce lien, et CONTRÔLE
 que le chemin RPC humain n'est PAS gaté (le graphe borne les agents, pas l'opérateur).
 **Falsification (règle 9)** : sous `ROSTER_SABOTAGE=hors-graphe-passe`, test-graphe rougit
@@ -307,7 +307,7 @@ qu'ils exercent est légitime, il exige juste une arête). test:sec re-vert sur 
 touchées.
 
 > NOTE mesurée 21/08 (pré-existant, hors périmètre C1) : TROIS vecteurs à sec
-> échouent sur `origin/main` AVANT toute modif de C1, pour la MÊME cause — une
+> échouent sur `origin/main` AVANT toute modif de C1, pour la MÊME cause - une
 > assertion stale `permissionMode === "default"` : `test-memoire-injection.mjs` (M6),
 > `test-modele.mjs` (M3), `test-effort.mjs` (E3). Le code utilise `"auto"` depuis
 > l'auto-mode 2.4, mais ces trois gates et CONTRACT.md:222 disent encore "default".
@@ -320,7 +320,7 @@ touchées.
 > RÉSOLU 21/08 : PR #64 (SHA 12618bb) aligne les 3 assertions + CONTRACT.md sur "auto"
 > (décision Matteo). test:sec ne halte plus.
 
-### C2 — Annuaire scopé injecté (livré 21/08)
+### C2 - Annuaire scopé injecté (livré 21/08)
 
 Décisions figées (Claudette, endossées Jarvis, décision Matteo option A) :
 - **L'annuaire est la CONNAISSANCE de l'agent, pas la frontière de sécu.** La frontière
@@ -361,12 +361,12 @@ sans arête = annuaire vide). **Falsification** : sous `annuaire-non-scope` le v
 > FRAÎCHEUR-AU-RÉVEIL = NON MESURÉ (honnête, règle 13). La sonde `probe-resume-systemprompt.mjs`
 > (versionnée) devait mesurer si un `resume` rejoue le NOUVEAU `systemPrompt.append` ou celui
 > figé à la création. Elle bute sur un bug SDK REPRODUCTIBLE au `resume` en sonde standalone
-> (`_.startsWith`/`x-anthropic-billing-header`, `is_error:true`) — 3 approches, plafond retries
+> (`_.startsWith`/`x-anthropic-billing-header`, `is_error:true`) - 3 approches, plafond retries
 > atteint. Le resume de Berlioz lui-même marche (test:crash), donc c'est un bug d'INSTRUMENT,
 > pas de produit. La sonde reporte NON MESURÉ (elle refuse de fabriquer un verdict). Non-bloquant
 > pour C2 grâce au découplage ci-dessus.
 
-### C2b — Réinjection de l'annuaire au réveil (OUVERT, recommandé)
+### C2b - Réinjection de l'annuaire au réveil (OUVERT, recommandé)
 
 Pousser l'annuaire frais comme 1er message au réveil (SDK-indépendant : contourne le bug de
 la sonde ET ferme la staleness proprement). Sorti de C2 car une réinjection propre exige une
@@ -374,7 +374,7 @@ DÉTECTION de changement du graphe (sinon on repousse l'annuaire à CHAQUE wake,
 changement = bruit + coût par tour). Suppose un hash/version du graphe par agent. Follow-up
 dédié, non nécessaire à la correction (l'enforcement C1 tient).
 
-### C3 — Dodo temporel + plafond de compte + file + persistance sommeil (livré 21/08)
+### C3 - Dodo temporel + plafond de compte + file + persistance sommeil (livré 21/08)
 
 Trois ajouts, ADDITIFS au filet RAM existant (chantier E #49, inchangé) :
 
@@ -394,7 +394,7 @@ Trois ajouts, ADDITIFS au filet RAM existant (chantier E #49, inchangé) :
   pendant l'arrêt ordonné (sinon un `exit` de teardown ressusciterait la flotte).
 - **Persistance sommeil (2c)** : `sidecar/src/sommeil.mjs` écrit l'ensemble des endormis dans
   `services/sommeil.json`. Au boot, on reconstruit `suspendus` ET on RÉ-ABONNE ces agents au
-  bus — sans le ré-abonnement, après un restart une publication vers un endormi ne notifierait
+  bus - sans le ré-abonnement, après un restart une publication vers un endormi ne notifierait
   personne (les abonnés vivent en mémoire, vides au boot) et il ne se réveillerait plus (il
   redevenait indistinguable d'un arrêté). Le ré-abonnement redélivre aussi tout message déjà
   en attente. Eux seuls (pas les agents simplement arrêtés) se réveillent sur message.
@@ -412,7 +412,7 @@ rougit `test-dodo` (exit 1, 3 FAIL : le (cap+1)e démarre), `sommeil-non-persist
 > Claude+MCP), pas encore re-mesurée par moi sur le binaire release. Le défaut 7 est
 > configurable (`ROSTER_MAX_AWAKE`) et s'ajuste sans code.
 
-### C5 — UI réglages graphe/rôle (livré 21/08)
+### C5 - UI réglages graphe/rôle (livré 21/08)
 
 L'écran où Matteo câble qui-parle-à-qui et édite les rôles. Checkpoint UX validé par
 Matteo AVANT de coder : panneau per-agent (pas de matrice), bidirectionnel AUTOMATIQUE.
