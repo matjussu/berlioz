@@ -1,0 +1,9 @@
+# Forcer un diff TEXTUEL sur les sources : un octet NUL glisse dans un .mjs le classait
+# "binaire" et masquait le diff (cf fix graphe.mjs 21/08). L attribut "diff" ne normalise
+# PAS les fins de ligne (pas d effet de bord EOL), il garantit juste un diff relisible.
+*.mjs   diff
+*.mts   diff
+*.ts    diff
+*.tsx   diff
+*.json  diff
+*.md    diff
