@@ -1559,6 +1559,7 @@ function agentStatus(slug) {
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
     started_at: entry?.startedAt ?? null,
+    t_init_ms: entry?.tInitMs ?? null, // INSTRUMENT : cout fork -> 1er ready (null tant que non mesure)
   };
 }
 
@@ -1808,6 +1809,8 @@ function startAgent(slug) {
     status: STATUS.STARTING,
     sessionId: null,
     startedAt: new Date().toISOString(),
+    startedAtMs: Date.now(), // INSTRUMENT t_init : base monotone pour fork -> 1er ready
+    tInitMs: null, // rempli une seule fois, au premier ready (init + auth du CLI)
     lastActivityAt: Date.now(), // LEVIER E : horodatage pour l'idle-duration
     pendingInbound: [],
   };
@@ -1820,6 +1823,14 @@ function startAgent(slug) {
 
   child.on("message", async (msg) => {
     if (msg.type === "ready") {
+      // INSTRUMENT t_init : cout du PREMIER ready seulement (fork -> init + auth
+      // du CLI, avant tout tour). Une seule fois par vie de process, jamais aux
+      // ready suivants (qui sont des fins de tour). Sert a rattraper le 90s si
+      // la serialisation d'auth recidive - mesure, pas garantie : un log leger.
+      if (entry.tInitMs == null) {
+        entry.tInitMs = Date.now() - entry.startedAtMs;
+        write({ event: "agent.t-init", params: { agent: slug, ms: entry.tInitMs } });
+      }
       entry.status = STATUS.IDLE;
       entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
       write({ event: "agent.status", params: agentStatus(slug) });
