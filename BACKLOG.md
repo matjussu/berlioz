@@ -258,9 +258,8 @@ futur dédié.
 - **C2. Annuaire SCOPÉ injecté** (backend) — **LIVRÉ 21/08 (ce lot)**. Rôle = `description`
   (déjà modélisé, édition UI = C5).
 - C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT — voir ci-dessous.
-- C3. Dodo temporel configurable (10 min) + plafond de compte 6-7 + file, additif au
-  filet RAM existant ; persister l'état sommeil (sinon le réveil natif ne survit pas
-  à un restart de Berlioz — trou mesuré). OUVERT.
+- **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) —
+  **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - C4. Verbe + bouton « endormir cet agent maintenant » (suspendAgent existe, non exposé). OUVERT.
 - C5. UI réglages graphe/rôle (gated Matteo, peer-picker depuis agents existants). verify-web. OUVERT.
 - C6. Fil de visibilité peer<->peer (vue sur les jsonl bus existants). verify-web. OUVERT.
@@ -374,6 +373,44 @@ la sonde ET ferme la staleness proprement). Sorti de C2 car une réinjection pro
 DÉTECTION de changement du graphe (sinon on repousse l'annuaire à CHAQUE wake, même sans
 changement = bruit + coût par tour). Suppose un hash/version du graphe par agent. Follow-up
 dédié, non nécessaire à la correction (l'enforcement C1 tient).
+
+### C3 — Dodo temporel + plafond de compte + file + persistance sommeil (livré 21/08)
+
+Trois ajouts, ADDITIFS au filet RAM existant (chantier E #49, inchangé) :
+
+- **Dodo temporel** : un ordonnanceur d'inactivité (`dodoScan`, `setInterval` sur
+  `ROSTER_IDLE_SCAN_MS`, défaut 60 s) endort les agents idle au-delà du seuil MÊME si la RAM
+  est OK. Seuil `ROSTER_IDLE_SUSPEND_MS` passé de 20 à **10 min** par défaut (il pilote le
+  scheduler ET l'éligibilité RAM). Avant, la suspension était uniquement tirée par la pression
+  RAM (au `startAgent` d'un autre agent) ; rien ne scannait l'inactivité.
+- **Plafond de compte** : `ROSTER_MAX_AWAKE` (défaut **7**) borne les agents éveillés
+  simultanés. Au start dépassant le plafond, on évince d'abord le plus vieux idle (LRU, déjà
+  trié `agentsIdleSuspendables`) ; si rien n'est évinçable, l'agent part en **FILE**
+  (`startQueue`), jamais de crash. La file est drainée à la SORTIE effective d'un enfant
+  (handler `exit`, seul point de drain, pour éviter toute réentrance pendant un `startAgent`).
+  `startAgent` rend `{queued}` pour que l'appelant n'annonce pas un démarrage qui n'a pas eu
+  lieu (le réveil sur message d'un endormi mis en file ne fait pas de faux `agent.reveille` ;
+  l'enveloppe reste en inbox, redélivrée au drain). Garde `sortieDemandee` : pas de drain
+  pendant l'arrêt ordonné (sinon un `exit` de teardown ressusciterait la flotte).
+- **Persistance sommeil (2c)** : `sidecar/src/sommeil.mjs` écrit l'ensemble des endormis dans
+  `services/sommeil.json`. Au boot, on reconstruit `suspendus` ET on RÉ-ABONNE ces agents au
+  bus — sans le ré-abonnement, après un restart une publication vers un endormi ne notifierait
+  personne (les abonnés vivent en mémoire, vides au boot) et il ne se réveillerait plus (il
+  redevenait indistinguable d'un arrêté). Le ré-abonnement redélivre aussi tout message déjà
+  en attente. Eux seuls (pas les agents simplement arrêtés) se réveillent sur message.
+
+Vérif (21/08) : `test-dodo.mjs` 10/10 (contrôle positif d'abord ; plafond -> file, pas de
+crash ; drain sur slot libéré ; scan périodique endort sans pression RAM) ; `test-sommeil.mjs`
+5/5 (persistance écrite, puis restart réel du superviseur, puis message qui RÉVEILLE l'endormi).
+Tous à sec via stub `dodo-child` (0 session SDK). **Falsification (règle 9)** : `cap-ignore`
+rougit `test-dodo` (exit 1, 3 FAIL : le (cap+1)e démarre), `sommeil-non-persiste` rougit
+`test-sommeil` (exit 1, 2 FAIL : rien sur disque + pas de réveil après restart). Cas
+`PLAFOND-COMPTE` + `SOMMEIL-PERSISTE` dans `test-falsification`. Ajoutés à `test:sec` +
+`test:dodo`/`test:sommeil`.
+
+> À CONFIRMER EN RÉEL (non bloquant) : le plafond 6-7 est une mesure Matteo (sessions
+> Claude+MCP), pas encore re-mesurée par moi sur le binaire release. Le défaut 7 est
+> configurable (`ROSTER_MAX_AWAKE`) et s'ajuste sans code.
 
 ## 1. EN COURS
 

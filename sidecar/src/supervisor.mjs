@@ -16,6 +16,7 @@ import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins } from "./graphe.mjs";
+import { lireEndormis, marquerEndormi, marquerReveille } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
@@ -126,10 +127,19 @@ const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid
 // `!= null ? ...` et pas `|| default` : un seuil de 0 (suspendre tout idle) est
 // une valeur VALIDE que `|| default` avalerait (0 est falsy).
 const IDLE_SUSPEND_MS =
-  process.env.ROSTER_IDLE_SUSPEND_MS != null ? Number(process.env.ROSTER_IDLE_SUSPEND_MS) : 20 * 60 * 1000; // 20 min
+  process.env.ROSTER_IDLE_SUSPEND_MS != null ? Number(process.env.ROSTER_IDLE_SUSPEND_MS) : 10 * 60 * 1000; // 10 min (C3)
 const RAM_FLOOR_MB = Number(process.env.ROSTER_RAM_FLOOR_MB) || 800;
 const PER_AGENT_MB_EST = Number(process.env.ROSTER_PER_AGENT_MB_EST) || 400; // ~471 mesure, estimation prudente
+// DODO TEMPOREL (C3) : un scan periodique endort les agents idle au-dela du
+// seuil, MEME si la RAM est OK - additif au filet RAM. Configurable.
+const IDLE_SCAN_MS = Number(process.env.ROSTER_IDLE_SCAN_MS) || 60_000; // 1 min
+// PLAFOND DE COMPTE (C3) : pas plus de MAX_AWAKE agents eveilles a la fois (RAM ;
+// mesure Matteo ~6-7 sessions Claude+MCP, a confirmer en reel). Depassement ->
+// eviction LRU du plus vieux idle, sinon FILE d'attente (jamais de crash).
+const MAX_AWAKE = Number(process.env.ROSTER_MAX_AWAKE) || 7;
 const suspendus = new Set(); // slugs suspendus (idle) -> reveil auto sur message entrant
+const startQueue = []; // slugs en attente d'un slot (plafond atteint) -> draines a la liberation
+let sortieDemandee = false; // vrai des qu'un arret ordonne commence -> on ne draine plus la file
 
 function memAvailableMB() {
   try {
@@ -144,7 +154,15 @@ function memAvailableMB() {
 function agentsIdleSuspendables(maintenant = Date.now()) {
   const out = [];
   for (const [slug, e] of registry) {
-    if (e.status === STATUS.IDLE && e.child && e.lastActivityAt && maintenant - e.lastActivityAt > IDLE_SUSPEND_MS) {
+    // `!suspendus.has` : le kill est asynchrone, un agent qu'on vient de suspendre
+    // garde brievement status IDLE - sans ce filtre il serait re-selectionne.
+    if (
+      e.status === STATUS.IDLE &&
+      e.child &&
+      !suspendus.has(slug) &&
+      e.lastActivityAt &&
+      maintenant - e.lastActivityAt > IDLE_SUSPEND_MS
+    ) {
       out.push({ slug, idle: maintenant - e.lastActivityAt });
     }
   }
@@ -152,10 +170,71 @@ function agentsIdleSuspendables(maintenant = Date.now()) {
 }
 function suspendAgent(slug) {
   suspendus.add(slug);
+  // C3 : l'etat sommeil est persiste AVANT le stop, pour survivre a un restart
+  // (2c). marquerEndormi est neutralise sous "sommeil-non-persiste".
+  marquerEndormi(WORKSPACE, slug);
   // sabotage "suspension-ne-libere-rien" : on marque mais on ne stoppe pas ->
   // la RAM n'est PAS rendue (la falsif doit rougir).
   if (!sabotaged("suspension-ne-libere-rien")) stopAgent(slug);
-  write({ event: "agent.suspendu", params: { agent: slug, raison: "idle+ram" } });
+  write({ event: "agent.suspendu", params: { agent: slug, raison: "idle" } });
+  // La file est drainee a la SORTIE effective de l'enfant (handler exit), pas
+  // ici : le kill est asynchrone, et drainer depuis le corps d'un startAgent en
+  // cours (via l'eviction) reintroduirait une reentrance racy.
+}
+
+// --- PLAFOND DE COMPTE + FILE (C3) ---
+
+// Agents EVEILLES : vivants, non arretes, et PAS en cours de suspension. On
+// exclut `suspendus` car suspendus.add() est synchrone alors que le kill est
+// asynchrone - sans ca, evincer un agent ne libererait pas le compte tout de
+// suite et un start legitime partirait a tort en file.
+function agentsEveilles() {
+  let n = 0;
+  for (const [slug, e] of registry) {
+    if (e.child && e.status !== STATUS.STOPPED && !suspendus.has(slug)) n++;
+  }
+  return n;
+}
+
+// Y a-t-il de la place pour un agent de plus ? Sous le plafond -> oui. Au
+// plafond -> on tente d'evincer le plus vieux idle (LRU) pour liberer un slot ;
+// si aucun idle n'est evincable -> non (l'appelant met en file). Sous
+// "cap-ignore" (falsification), le plafond est ignore et on repond toujours oui.
+function placePourUnDeplus() {
+  if (sabotaged("cap-ignore")) return true;
+  if (agentsEveilles() < MAX_AWAKE) return true;
+  const c = agentsIdleSuspendables();
+  if (c.length) {
+    suspendAgent(c[0].slug); // libere un slot (LRU : le plus anciennement idle)
+    return agentsEveilles() < MAX_AWAKE;
+  }
+  return false;
+}
+
+// Draine la file quand des slots se liberent. Ne demarre que si un slot est
+// REELLEMENT libre (jamais d'eviction ici : ce serait faire la queue avancer en
+// endormant quelqu'un d'autre). Borne : la file retrecit a chaque tour et
+// agentsEveilles est plafonne, donc pas de boucle.
+function drainerFile() {
+  if (sortieDemandee) return; // arret en cours : ne pas ressusciter la flotte
+  while (startQueue.length && agentsEveilles() < MAX_AWAKE) {
+    const slug = startQueue.shift();
+    const e = registry.get(slug);
+    if (e && e.child && e.status !== STATUS.STOPPED && !suspendus.has(slug)) continue; // deja lance
+    try {
+      startAgent(slug);
+    } catch {
+      // RAM pleine ou autre : l'agent n'a pas demarre. Il n'est pas remis en
+      // file (le prochain message/redemarrage le relancera) - on ne boucle pas.
+    }
+  }
+}
+
+// DODO TEMPOREL (C3) : scan periodique qui endort les agents idle au-dela du
+// seuil, MEME si la RAM est OK. Additif au filet RAM. Chaque suspension draine
+// la file (suspendAgent s'en charge).
+function dodoScan() {
+  for (const c of agentsIdleSuspendables()) suspendAgent(c.slug);
 }
 // Libere de la RAM pour un nouveau start, SEULEMENT si elle manque. Rend
 // {ok:true} si assez de marge (ou liberable), {ok:false, ...} si on NE PEUT PAS
@@ -652,8 +731,12 @@ function deliverToAgent(slug, envelope) {
     // bloque en inbox (la falsif rougit).
     if (suspendus.has(slug) && !sabotaged("reveil-ne-reprend-pas")) {
       try {
-        startAgent(slug); // sort de suspendus, reprend la session
-        write({ event: "agent.reveille", params: { agent: slug } });
+        const res = startAgent(slug); // sort de suspendus, reprend la session
+        // res.queued : plafond atteint, aucun slot ni eviction possible. L'agent
+        // reste endormi/en file, l'enveloppe reste en inbox (persist-then-notify)
+        // et il demarrera+resumera quand un slot se libere (drainerFile). Aucune
+        // perte, mais PAS de "reveille" : il n'a pas repris.
+        if (!res?.queued) write({ event: "agent.reveille", params: { agent: slug } });
       } catch (e) {
         // Memoire pleine (degradation gracieuse) : le message RESTE en inbox,
         // redelivre a un reveil ulterieur. Aucune perte.
@@ -1604,6 +1687,18 @@ function startAgent(slug) {
   if (!fs.existsSync(agentDir)) throw new Error(`agent inconnu: ${slug}`);
   const meta = readAgentJson(slug);
 
+  // PLAFOND DE COMPTE (C3) : au-dela de MAX_AWAKE eveilles, on evince le plus
+  // vieux idle (LRU, dans placePourUnDeplus) ou, si rien n'est evincable, on met
+  // en FILE - jamais de crash. L'agent reste STOPPED/endormi et demarrera quand
+  // un slot se libere (drainerFile, sur la sortie d'un enfant). On rend un
+  // marqueur {queued} pour que l'appelant n'annonce pas un demarrage qui n'a pas
+  // eu lieu. Sous "cap-ignore" (falsif), placePourUnDeplus repond toujours oui.
+  if (!placePourUnDeplus()) {
+    if (!startQueue.includes(slug)) startQueue.push(slug);
+    write({ event: "agent.start-differe", params: { agent: slug, raison: "plafond", file: startQueue.length } });
+    return { queued: true, agent: slug, file: startQueue.length };
+  }
+
   // LEVIER E : PILOTE PAR LE BESOIN MEMOIRE. On ne suspend QUE si la RAM manque,
   // et on ne suspend QUE des idle au-dela du seuil (filet). Si on ne peut pas
   // liberer assez sans forcer -> REFUS PROPRE (jamais d'OOM). L'agent qu'on
@@ -1616,8 +1711,10 @@ function startAgent(slug) {
         `Suspends/arrete un agent actif, ou reessaie plus tard.`
     );
   }
-  // Un start REUSSI sort l'agent de l'ensemble des suspendus (il revient vivant).
+  // Un start REUSSI sort l'agent de l'ensemble des suspendus (il revient vivant),
+  // et efface son etat endormi persiste : il n'est plus a reveiller au boot.
   suspendus.delete(slug);
+  marquerReveille(WORKSPACE, slug);
 
   // CE QUI A ETE MESURE SUR LA SESSION PRECEDENTE MEURT AVEC ELLE. Un agent
   // qui redemarre monte une AUTRE session : conserver ces valeurs afficherait
@@ -2101,6 +2198,10 @@ function startAgent(slug) {
     write({ event: "agent.exit", params: { agent: slug, code } });
     // l'UI suit le statut via agent.status : refleter le crash/arret aussi la
     write({ event: "agent.status", params: agentStatus(slug) });
+    // C3 : un slot vient de se liberer definitivement -> demarrer un agent en
+    // file s'il y en a un. C'est le SEUL point de drain (post-sortie reelle),
+    // pour eviter toute reentrance pendant un startAgent en cours.
+    drainerFile();
   });
 
   // ANNUAIRE SCOPE (C2, 21/08) : l'agent ne connait que SES pairs autorises
@@ -3653,6 +3754,7 @@ async function acquireWorkspaceLock() {
  * superviseur a demarrer par-dessus eux.
  */
 function sortieOrdonnee(signal) {
+  sortieDemandee = true; // C3 : plus aucun drain de file pendant l'arret
   const arretes = sabotaged("flotte-sans-arret-ordonne") ? [] : stopAllAgents();
   // LEVIER C : le daemon qmd http partage est notre enfant -> on le tue avec la
   // flotte pour ne pas laisser d'orphelin qui tiendrait le port.
@@ -3793,9 +3895,28 @@ if (restored.restored || restored.expired_at_boot) {
   write({ event: "approval.timers-restored", params: restored });
 }
 announceSabotage(write);
+// C3 : DODO TEMPOREL - scan periodique qui endort les agents idle au-dela du seuil,
+// meme si la RAM est OK (additif au filet RAM). unref() : ne retient pas le process.
+const dodoTimer = setInterval(dodoScan, IDLE_SCAN_MS);
+dodoTimer.unref();
 // Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
 reprendreMobile();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
+// C3 (2c) : APRES ready, reconstruire les ENDORMIS depuis le disque et les
+// RE-ABONNER au bus. Sans l'abonnement, apres un restart une publication vers un
+// endormi ne notifierait PERSONNE (les abonnes vivent en memoire, vides au boot)
+// et il ne se reveillerait pas - il redeviendrait indistinguable d'un agent
+// arrete. L'abonnement redelivre aussi tout message deja en attente : l'agent se
+// reveille alors immediatement pour le traiter. Eux seuls (pas les agents
+// simplement arretes) sont re-abonnes -> eux seuls se reveillent sur message.
+for (const slug of lireEndormis(WORKSPACE)) {
+  suspendus.add(slug);
+  try {
+    bus.subscribe(slug);
+  } catch {
+    /* participant non enregistre (dossier disparu) : on ignore */
+  }
+}
 
 readJsonLines(
   process.stdin,
