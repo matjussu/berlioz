@@ -925,6 +925,21 @@ const CASES = [
     sabotage: "endormir-fait-stop",
     breaks: "le bouton endormir fait un stop simple : l'agent ne se reveille plus sur message (endormir = arreter)",
   },
+  {
+    id: "REINJECTION-REVEIL",
+    guarantee:
+      "un agent dont le graphe a change pendant son sommeil recoit son annuaire A JOUR au reveil (il apprend le pair ajoute)",
+    // Controle POSITIF d'abord (l'agent s'est bien REVEILLE : son enfant a recu le
+    // message) - sans lui, "pas d'annuaire recu" et "rien ne s'est reveille"
+    // rendraient le meme resultat. Second controle discriminant dans le meme run :
+    // un agent dont le graphe N'a PAS bouge ne recoit AUCUNE reinjection (sinon on
+    // prouverait juste un repush systematique). Sous le levier, la detection est
+    // desactivee -> dormeur se reveille mais garde son annuaire perime -> M3/M4
+    // rougissent. Trou de CONNAISSANCE, pas de securite (l'enforcement C1 tient).
+    script: "test-reinjection.mjs",
+    sabotage: "reinjection-non-declenchee",
+    breaks: "la detection de changement est desactivee : l'agent reveille garde un annuaire perime et ignore le pair ajoute pendant son sommeil",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

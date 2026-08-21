@@ -257,7 +257,7 @@ futur dédié.
 - **C1. Graphe canonique + enforcement bus** (backend, 0 UI) - **LIVRÉ 21/08 (ce lot)**.
 - **C2. Annuaire SCOPÉ injecté** (backend) - **LIVRÉ 21/08 (ce lot)**. Rôle = `description`
   (déjà modélisé, édition UI = C5).
-- C2b. Réinjection de l'annuaire au réveil (SDK-indépendant, sorti de C2). OUVERT - voir ci-dessous.
+- **C2b. Réinjection de l'annuaire au réveil** (SDK-indépendant, sorti de C2) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C3. Dodo temporel + plafond de compte + file + persistance sommeil** (backend) -
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C4. Verbe + bouton "endormir cet agent maintenant"** (agent.suspend + bouton AgentPane) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
@@ -366,13 +366,38 @@ sans arête = annuaire vide). **Falsification** : sous `annuaire-non-scope` le v
 > pas de produit. La sonde reporte NON MESURÉ (elle refuse de fabriquer un verdict). Non-bloquant
 > pour C2 grâce au découplage ci-dessus.
 
-### C2b - Réinjection de l'annuaire au réveil (OUVERT, recommandé)
+### C2b - Réinjection de l'annuaire au réveil (livré 21/08)
 
-Pousser l'annuaire frais comme 1er message au réveil (SDK-indépendant : contourne le bug de
-la sonde ET ferme la staleness proprement). Sorti de C2 car une réinjection propre exige une
-DÉTECTION de changement du graphe (sinon on repousse l'annuaire à CHAQUE wake, même sans
-changement = bruit + coût par tour). Suppose un hash/version du graphe par agent. Follow-up
-dédié, non nécessaire à la correction (l'enforcement C1 tient).
+Un agent endormi garde en mémoire SDK l'annuaire injecté à son dernier démarrage. Si son
+graphe change pendant le sommeil (pair ajouté/retiré via C5, rôle changé), il repart avec un
+annuaire PÉRIMÉ. Trou de CONNAISSANCE, pas de sécurité : l'enforcement C1 (relu à chaque
+envoi) reste la barrière dure, l'agent ne peut joindre aucun pair hors de ses arêtes réelles.
+C2b comble la connaissance.
+
+- **Détection de changement**, sans coût inutile. `signatureAnnuaire(pairs)` (graphe.mjs,
+  pur, testé) : chaîne canonique sur slug+nom+rôle des voisins, EXCLUANT `wakeable` (état
+  runtime du bus, pas un changement de graphe : un pair qui s'allume/éteint pendant le sommeil
+  ne doit pas déclencher de réinjection). La signature est stampée à l'endormissement
+  (`marquerEndormi(ws, slug, signature)`, dans `sommeil.json` à côté de l'ensemble endormi) et
+  recomparée au réveil. Identique -> RIEN (aucun tour gaspillé). Changée -> réinjection.
+- **Réinjection SDK-INDÉPENDANTE**. Au réveil (startAgent, quand l'agent était dans
+  `suspendus`), si la signature a changé, le superviseur pousse l'annuaire à jour comme PREMIER
+  tour utilisateur (`child.send({type:"send"})`, même canal que chatSend, avant le message qui
+  réveille l'agent). On NE compte PAS sur le rejeu du systemPrompt.append au resume : qu'il le
+  rejoue ou non n'est pas mesuré (la sonde C2 avait échoué), donc on ne construit pas dessus.
+  Un tour utilisateur ordinaire met à jour la connaissance quel que soit le comportement du
+  resume. Événement `agent.annuaire-reinjecte` émis pour la trace.
+- **Portée dite explicitement** (règle 13) : la signature est stampée à l'ENDORMISSEMENT, donc
+  ce chemin couvre ce qui change PENDANT le sommeil. Un changement survenu pendant que l'agent
+  était ÉVEILLÉ (puis endormi sans autre changement) n'est pas couvert - hors périmètre, et
+  aucun mécanisme n'informe non plus un agent éveillé d'un changement de graphe.
+- **Falsification (règle 9)** : levier `reinjection-non-declenchee` désactive la détection ->
+  l'agent réveillé garde son annuaire périmé -> `test-reinjection.mjs` M3/M4 rougissent.
+  Contrôle positif de la falsif dans le même run (M2 : l'agent s'est bien RÉVEILLÉ, son enfant
+  a reçu le message) : sans lui, "pas d'annuaire reçu" et "rien ne s'est réveillé" rendraient
+  le même résultat. Contrôle discriminant même run (P3 : graphe INCHANGÉ -> AUCUNE réinjection)
+  pour prouver que ce n'est pas un repush systématique. Unité `signatureAnnuaire` dans
+  graphe.test.mjs. Backend-only : aucune surface UI, pas de verify-web.
 
 ### C3 - Dodo temporel + plafond de compte + file + persistance sommeil (livré 21/08)
 

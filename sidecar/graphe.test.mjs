@@ -20,6 +20,7 @@ import {
   voisins,
   autoriseEnvoiPeer,
   formaterAnnuaire,
+  signatureAnnuaire,
   ajouterArete,
   retirerArete,
   definirPairs,
@@ -153,6 +154,51 @@ test("formaterAnnuaire : role absent => 'role non precise', jamais un role inven
 test("formaterAnnuaire : dit que joindre hors liste est REFUSE (annuaire = connaissance, pas frontiere)", () => {
   const s = formaterAnnuaire([{ slug: "a", name: "A", role: "dev", wakeable: true }]);
   assert.match(s, /AUCUN autre agent|refuse tout envoi hors/i);
+});
+
+// ---- signatureAnnuaire : detection de changement pour le reveil (C2b) ----
+
+test("signatureAnnuaire : stable a l'ordre d'entree pres (memes pairs => meme signature)", () => {
+  const a = signatureAnnuaire([
+    { slug: "b", name: "B", role: "dev" },
+    { slug: "a", name: "A", role: "ops" },
+  ]);
+  const b = signatureAnnuaire([
+    { slug: "a", name: "A", role: "ops" },
+    { slug: "b", name: "B", role: "dev" },
+  ]);
+  assert.equal(a, b, "l'ordre d'entree ne change pas la signature");
+});
+
+test("signatureAnnuaire : un pair AJOUTE ou RETIRE change la signature", () => {
+  const base = signatureAnnuaire([{ slug: "a", name: "A", role: "dev" }]);
+  const ajout = signatureAnnuaire([
+    { slug: "a", name: "A", role: "dev" },
+    { slug: "b", name: "B", role: "ops" },
+  ]);
+  assert.notEqual(base, ajout, "ajouter un pair doit diverger");
+  const retire = signatureAnnuaire([]);
+  assert.notEqual(base, retire, "retirer le dernier pair doit diverger");
+});
+
+test("signatureAnnuaire : un ROLE (ou un nom) qui change fait diverger", () => {
+  const avant = signatureAnnuaire([{ slug: "a", name: "A", role: "dev" }]);
+  const roleChange = signatureAnnuaire([{ slug: "a", name: "A", role: "lead" }]);
+  const nomChange = signatureAnnuaire([{ slug: "a", name: "Alice", role: "dev" }]);
+  assert.notEqual(avant, roleChange, "un role change doit diverger");
+  assert.notEqual(avant, nomChange, "un nom change doit diverger");
+});
+
+test("signatureAnnuaire : `wakeable` N'ENTRE PAS (etat runtime, pas un changement de graphe)", () => {
+  const up = signatureAnnuaire([{ slug: "a", name: "A", role: "dev", wakeable: true }]);
+  const down = signatureAnnuaire([{ slug: "a", name: "A", role: "dev", wakeable: false }]);
+  assert.equal(up, down, "un pair qui s'allume/eteint pendant le sommeil ne declenche pas de reinjection");
+});
+
+test("signatureAnnuaire : role null et role absent rendent la meme signature (pas de faux changement)", () => {
+  const nul = signatureAnnuaire([{ slug: "a", name: "A", role: null }]);
+  const absent = signatureAnnuaire([{ slug: "a", name: "A" }]);
+  assert.equal(nul, absent, "null et absent sont la meme absence de role");
 });
 
 // ---- mutateurs d'arete (C5) : ecriture atomique non-orientee ----

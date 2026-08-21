@@ -240,3 +240,42 @@ export function formaterAnnuaire(pairs) {
     lignes.join("\n")
   );
 }
+
+/**
+ * SIGNATURE DE L'ANNUAIRE d'un agent (C2b), pour detecter qu'il a CHANGE pendant
+ * un sommeil. On la stampe a l'endormissement, on la recompare au reveil : si
+ * elle differe, le graphe (ou un role) a bouge, et l'agent qui reprend porte une
+ * connaissance PERIMEE - il faut lui reinjecter l'annuaire frais.
+ *
+ * CE QUI ENTRE DANS LA SIGNATURE, et pourquoi chaque choix. On retient
+ * slug + nom + role de chaque pair : c'est la CONNAISSANCE que l'annuaire porte
+ * (qui, et pour quoi faire). Un pair ajoute/retire change l'ensemble des slugs ;
+ * un role change modifie le champ role. Les deux doivent declencher la
+ * reinjection - ce sont les deux formes de changement que l'ordre nomme.
+ *
+ * CE QU'ON EN EXCLUT, deliberement : `wakeable`. Il ne vient pas du graphe mais
+ * de l'etat runtime du bus (le pair est-il un participant vivant a cet instant).
+ * L'inclure ferait reinjecter au reveil chaque fois qu'un pair s'est allume ou
+ * eteint pendant le sommeil, alors que le GRAPHE n'a pas bouge - or l'ordre est
+ * "SI le graphe a change". La signature mesure donc la connaissance stable, pas
+ * la joignabilite du moment (celle-ci reste fraiche dans le TEXTE reinjecte, qui
+ * repasse par formaterAnnuaire avec le wakeable courant).
+ *
+ * Forme : une chaine canonique (pairs tries par slug). Deux annuaires de MEME
+ * connaissance rendent la meme signature quel que soit l'ordre d'entree ; toute
+ * difference de slug/nom/role la fait diverger. Pas un hash : la liste est
+ * minuscule (une poignee de pairs) et une chaine lisible se diagnostique a l'oeil.
+ *
+ * @param {{slug:string,name?:string,role?:string|null}[]} pairs pairs deja resolus
+ * @returns {string} signature stable
+ */
+export function signatureAnnuaire(pairs) {
+  const norm = (pairs ?? [])
+    .map((p) => ({
+      slug: String(p.slug ?? ""),
+      name: p.name != null ? String(p.name) : "",
+      role: p.role != null ? String(p.role) : "",
+    }))
+    .sort((a, b) => a.slug.localeCompare(b.slug));
+  return JSON.stringify(norm);
+}
