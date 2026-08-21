@@ -246,6 +246,7 @@ export function RosterWindow() {
             onConformite={() => setConformite(true)}
             onSend={(text) => r.send(agent.slug, text)}
             onRestart={() => r.start(agent.slug)}
+            onEndormir={() => r.suspend(agent.slug)}
             onReconnect={() => {
               const ch = channelForAgent(state.channels, agent.slug);
               if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});

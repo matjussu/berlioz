@@ -535,6 +535,9 @@ export interface RosterApi {
    *  pose - il n'y a pas de respawn automatique (anti-boucle sur OOM). */
   restartHost: () => void;
   stop: (slug: string) => void;
+  /** Endort un AGENT (C4) : il rend sa RAM et se reveille au premier message.
+   *  A distinguer de `stop`, qui l'arrete sans reveil automatique. */
+  suspend: (slug: string) => void;
   inscrireChantier: (projet: string, titre: string) => void;
   retirerChantier: (projet: string, id: string) => void;
   clore: (order_id: string) => void;
@@ -689,6 +692,13 @@ export function useRoster(): RosterApi {
     },
     stop: (slug) => {
       agentHost.request("agent.stop", { agent: slug }).catch(() => {});
+    },
+    // ENDORMIR (C4) : distinct de stop. Un agent endormi rend sa RAM ET se
+    // reveille au premier message ; un agent arrete reste arrete. Le statut passe
+    // a "arrete" (l'enfant part), la difference vit dans l'evenement agent.suspendu
+    // et le fait que le prochain message le rallume.
+    suspend: (slug) => {
+      agentHost.request("agent.suspend", { agent: slug }).catch(() => {});
     },
     inscrireChantier: (projet, titre) => {
       agentHost

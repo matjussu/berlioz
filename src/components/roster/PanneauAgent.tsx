@@ -119,6 +119,7 @@ export function PanneauAgent({
   onFermer,
   onSend,
   onRestart,
+  onEndormir,
   onReconnect,
   onDecide,
   onReglages,
@@ -137,6 +138,7 @@ export function PanneauAgent({
   onFermer: () => void;
   onSend: (text: string) => void;
   onRestart: () => void;
+  onEndormir: () => void;
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
@@ -225,6 +227,7 @@ export function PanneauAgent({
             onConformite={onConformite}
             onSend={onSend}
             onRestart={onRestart}
+            onEndormir={onEndormir}
             onReconnect={onReconnect}
             onFermer={onFermer}
           />

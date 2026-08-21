@@ -34,6 +34,7 @@ export function AgentPane({
   toolTrace,
   onSend,
   onRestart,
+  onEndormir,
   onReconnect,
   onDecide,
   onReglages,
@@ -48,6 +49,7 @@ export function AgentPane({
   toolTrace: { id: string; name: string; done: boolean }[];
   onSend: (text: string) => void;
   onRestart: () => void;
+  onEndormir: () => void;
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
@@ -98,13 +100,30 @@ export function AgentPane({
             <span className="truncate text-[11.5px] text-rk-dim">{agent.description}</span>
           )}
         </div>
-        <div className="flex flex-none items-center gap-2">
+        <div data-surface="agent-entete-actions" className="flex flex-none items-center gap-2">
           {pending ? (
             <span className="mr-2 bg-rk-accent px-2 py-1 text-[10px] tracking-[0.14em] text-rk-accent-fg uppercase">
               Approbation requise
             </span>
           ) : (
             <span className="rk-libelle mr-2">{STATUS_LABEL[agent.status]}</span>
+          )}
+          {/* ENDORMIR (C4). Visible SEULEMENT quand l'agent tourne : endormir un
+              agent arrete n'a pas de sens, et un bouton grise sur un etat ou il
+              n'agit pas laisserait croire a une action. Distinct d'un arret :
+              l'agent endormi rend sa RAM et SE REVEILLE au premier message. Pas
+              de confirmation - c'est reversible, un message le rallume. */}
+          {!stopped && !starting && (
+            <button
+              type="button"
+              onClick={onEndormir}
+              aria-label={`Endormir ${agent.name}`}
+              title="Endormir : libère la RAM, se réveille au premier message"
+              className="rk-btn-3 rk-btn-mini"
+              data-action="endormir"
+            >
+              Endormir
+            </button>
           )}
           <button
             type="button"
