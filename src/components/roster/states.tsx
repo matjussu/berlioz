@@ -37,17 +37,33 @@ function Battement({ className = "" }: { className?: string }) {
 export function ConnectingState({
   blocage,
   onRestart,
+  enSession = false,
 }: {
   blocage?: string | null;
   /** Redemarre le moteur mort. Fourni quand un geste de relance est possible
    *  (moteur tombe en cours de session). Absent = rien a offrir, on n'affiche
    *  pas un bouton qui ne ferait rien. */
   onRestart?: () => void;
+  /** La fenetre avait DEJA atteint "ready" quand le moteur est tombe : mort en
+   *  cours de session, par opposition a un refus de demarrage au boot. On ne
+   *  dit pas la meme chose d'un moteur qui n'a jamais demarre et d'un moteur
+   *  qui tournait puis s'est arrete - seul le CADRE change (titre + phrase), la
+   *  RAISON (`blocage`) reste affichee mot-pour-mot dans les deux cas. */
+  enSession?: boolean;
 }) {
   if (blocage) {
+    // Titre et cadre distincts selon le contexte (decision Matteo 22/08). Le
+    // boot dit "n'a pas demarre" ; la mort en session dit "s'est arrete" et
+    // rassure sur la conversation, qui est conservee (host.down garde les
+    // messages, useRoster host.down).
+    const titre = enSession ? "Le moteur s'est arrêté" : "Le moteur n'a pas démarré";
+    const cadre = enSession
+      ? "Le moteur tournait puis s'est arrêté. Vos conversations sont conservées ; redémarrez-le pour reprendre."
+      : "Le moteur ne s'est pas lancé. Redémarrez-le, ou fermez l'autre fenêtre Berlioz si c'en est un conflit.";
     return (
       <div
         data-surface="moteur-injoignable"
+        data-contexte={enSession ? "session" : "boot"}
         className="rk-fade flex flex-1 flex-col items-center justify-center px-10"
       >
         <div className="flex w-full max-w-[70ch] flex-col border border-rk-rule bg-rk-panel">
@@ -56,16 +72,13 @@ export function ConnectingState({
             <span className="flex size-[18px] flex-none items-center justify-center bg-rk-accent text-[12px] font-bold text-rk-accent-fg">
               !
             </span>
-            <span className="rk-libelle-fort">Le moteur n'a pas démarré</span>
+            <span className="rk-libelle-fort">{titre}</span>
           </div>
           {/* Le message vient du moteur, mot pour mot : c'est lui qui sait
-              pourquoi il refuse, l'interface n'a pas a le paraphraser. */}
+              pourquoi il refuse/s'est arrete, l'interface n'a pas a le paraphraser. */}
           <div className="rk-prose rk-prose-fort px-5 py-4">{blocage}</div>
           <div className="flex items-center justify-between gap-3 border-t border-rk-line px-5 py-3">
-            <span className="rk-prose block text-[12.5px]">
-              Le moteur s'est arrêté. Redémarrez-le, ou fermez l'autre fenêtre
-              Berlioz si c'en est un conflit.
-            </span>
+            <span className="rk-prose block text-[12.5px]">{cadre}</span>
             {onRestart && (
               <button
                 type="button"

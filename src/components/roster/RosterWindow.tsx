@@ -62,6 +62,7 @@ import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
 import { ConformitePanel } from "./ConformitePanel";
 import { ConnectingState } from "./states";
+import { uiSabotaged } from "@/lib/uiSabotage";
 
 function channelForAgent(
   channels: Record<string, ChannelView>,
@@ -117,13 +118,31 @@ export function RosterWindow() {
     (s) => state.agents[s]?.status === STATUS.STOPPED || state.agents[s]?.status === STATUS.ERROR,
   ).length;
 
-  // Le moteur n'a pas encore repondu, ou il a REFUSE de demarrer. `hostDown`
-  // porte sa raison, mot pour mot.
-  if (state.phase !== "ready") {
+  // ECRAN DE SECOURS. Trois cas le declenchent : le moteur n'a pas encore
+  // repondu (boot), il a REFUSE de demarrer (boot), ou il est TOMBE en cours de
+  // session. `hostDown` porte sa raison, mot pour mot.
+  //
+  // Le troisieme cas etait le trou C6 (mesure 22/08) : `phase` ne passe "ready"
+  // qu'une fois (action lists, useRoster.ts) et n'est JAMAIS remis non-ready ;
+  // host.down remet chaque agent a "stopped" mais ne touche pas `phase`. Une
+  // garde sur `phase !== "ready"` seule laissait donc, apres une mort en
+  // session, le fil affiche avec tous les agents faussement "arretes" et le
+  // bouton Redemarrer (seul dans ConnectingState) inatteignable - le mensonge
+  // exact que useRoster interdit. On elargit donc a `hostDown`.
+  //
+  // enSession distingue le cadre affiche : mort en session (phase deja "ready")
+  // vs refus au boot (phase "connecting"). Le levier de falsification retire la
+  // branche hostDown -> la garde retombe a l'etat fautif, le vecteur rougit.
+  const moteurMort = !!state.hostDown && !uiSabotaged("moteur-mort-session-muet");
+  if (state.phase !== "ready" || moteurMort) {
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
         <main className="relative flex min-w-0 flex-1 flex-col">
-          <ConnectingState blocage={state.hostDown} onRestart={r.restartHost} />
+          <ConnectingState
+            blocage={state.hostDown}
+            onRestart={r.restartHost}
+            enSession={state.phase === "ready"}
+          />
         </main>
       </div>
     );
