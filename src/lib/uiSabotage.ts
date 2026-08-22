@@ -95,6 +95,18 @@ const SABOTAGES_UI = {
   // levier, "la bande montre le trafic" ne serait garde par rien.
   "trafic-non-capte":
     "le reducer ignore les evenements bus.message : le fil de visibilite reste vide meme quand des agents s'ecrivent",
+  // MORT DU MOTEUR EN COURS DE SESSION (C6, 22/08). La garde d'affichage de
+  // l'ecran de secours (RosterWindow) est elargie a `hostDown` pour rattraper
+  // le cas ou le moteur tombe APRES que la fenetre a atteint "ready" : sans ca,
+  // `phase` reste "ready", l'ecran de secours ne s'affiche pas, et le fil reste
+  // affiche avec tous les agents faussement "arretes", le bouton Redemarrer
+  // inatteignable. Ce levier retire la branche `hostDown` de la garde (elle
+  // retombe a `phase !== "ready"` seule, l'etat fautif du 22/08) : le vecteur
+  // qui exige "mort mid-session -> ecran de secours + bouton" doit alors
+  // ROUGIR. Sans levier, aucun effet (prod). N'affecte QUE le cas mid-session :
+  // le boot (phase "connecting") est deja pris par `phase !== "ready"`.
+  "moteur-mort-session-muet":
+    "la garde d'affichage retombe a `phase !== ready` seule : un moteur qui meurt en cours de session n'est plus surface, le fil reste affiche avec des agents faussement arretes et le bouton Redemarrer inatteignable",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

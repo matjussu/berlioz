@@ -44,13 +44,38 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   - Cause racine : artefacts de build corrompus. Le déploiement du 2026-08-20 22:33 a été coupé en plein "Compiling berlioz" (log tronqué, jamais fini) -> objets / .rlib incrémentaux corrompus dans `target/`. Les rebuilds suivants (07:18, puis `cargo clean -p berlioz` du 21/08 09:19) ont HÉRITÉ de la corruption, parce que `cargo clean -p berlioz` ne nettoie QUE la crate berlioz, PAS les crates de dépendances (tauri / wry / webkit-sys) où vivait la corruption.
   - Fix : `cargo clean` COMPLET (sans `-p`) puis `pnpm tauri build --no-bundle` -> régénère tout l'arbre (tauri/wry inclus) -> réparé. Gate runtime VERT (la fenêtre affiche l'UI, "asset not found" disparu, discrimination fantôme confirmée). Script : `scripts/deploy-fullclean-rebuild.sh`.
   - Prévention (pour ne pas répéter) : (1) ne pas interrompre un `pnpm tauri build` en plein "Compiling" (Ctrl-C / kill / OOM pendant la compilation Rust) : ça laisse des artefacts corrompus ; (2) après tout build interrompu, faire un `cargo clean` COMPLET avant le suivant - `cargo clean -p <crate>` ne suffit PAS si la corruption est dans les dépendances ; (3) garder le GATE RUNTIME dans le protocole de déploiement (capture confirmant que la fenêtre REND l'app, pas juste "process up" / mtime binaire) : c'est lui qui a attrapé le faux "réparé" du rebuild `-p berlioz`.
-- **Résilience du moteur après mort (OOM/crash)** - OUVERT (URGENT). Mesuré le 19/08 : quand le
+- **Résilience du moteur après mort (OOM/crash)** - SURFACING LIVRÉ 22/08 (prévention OOM reste ouverte). Mesuré le 19/08 : quand le
   supervisor meurt en cours de session, `agentHost.request()` throw "agent-host non demarre" et
   rien ne rappelle `agentHost.start()` (appelé seulement au montage, useRoster.ts:573). Le bouton
   "relancer un agent" et la création de canal deviennent inertes. Fix retenu (option b, décision
   Jarvis/Matteo 19/08) : action explicite "redémarrer le moteur" dans l'UI (ConnectingState)
   câblée sur `agentHost.start()` (déjà idempotent, `starting` remis à null sur `host.down`). Pas
   de respawn auto silencieux (risque de boucle sur cause persistante).
+  - **Volet SURFACING livré (ce lot, 22/08 - audit "affichage conversations", C6).** Le mécanisme
+    de relance existait (restartHost + bouton "Redémarrer le moteur" dans ConnectingState), mais il
+    était INATTEIGNABLE sur une mort EN cours de session : la garde d'affichage était
+    `state.phase !== "ready"` seule (RosterWindow.tsx:122), or `phase` ne passe "ready" qu'une fois
+    (useRoster.ts:290) et n'est jamais remis non-ready ; `host.down` (useRoster.ts:453-483) remet
+    chaque agent à "stopped" sans toucher `phase`. Le fil restait donc affiché avec tous les agents
+    faussement "arrêtés", le bouton hors d'atteinte - le mensonge exact que useRoster.ts:1-7 dit
+    interdire. Fix : garde élargie à `hostDown` (RosterWindow.tsx,
+    `moteurMort = !!state.hostDown && !uiSabotaged("moteur-mort-session-muet")`) + cadre distinct
+    mort-en-session vs boot dans ConnectingState (states.tsx, prop `enSession` -> titre "Le moteur
+    s'est arrêté" et `data-contexte="session"`, raison moteur mot-pour-mot conservée). Décisions
+    Matteo 22/08 : (a) garde élargie, (b) reprise = bouton manuel (pas d'auto-reconnect, il n'existe
+    pas d'event `host.recovered` ; retour au fil via restartHost -> `supervisor.ready` qui remet
+    `hostDown` à null, useRoster.ts:305), (c) copie distincte, (d) takeover plein.
+  - **Falsification règle 9** : levier `moteur-mort-session-muet` (uiSabotage.ts) + vecteur
+    `verify/moteur-mort-session.verif.mjs` (vrai host.down par coupure du dev-bridge, zéro mock,
+    S0/S1/S2). Mesure : VERT sans levier, ROUGE sur S2 avec levier (garde vue mordre) ; le run sans
+    levier est le contrôle positif du run avec levier (même déclencheur, seul le levier change).
+    tsc + build verts. Régression visuelle : 3 baselines déjà rouges sur 8d6b8e7
+    (canaux-vide / vue-mobile / accueil-arbitrages, dérive machine préexistante - PROUVÉE par rejeu
+    des mêmes specs sur le code stashé), zéro régression introduite par ce lot ; NON repeintes (hors
+    périmètre, refus de `--update-snapshots` sur des baselines périmées). Boot inchangé (déjà couvert,
+    berlioz-surfaces capture 16-moteur-injoignable). Oracle vision : pass (0.97).
+  - Reste OUVERT sous cet item : la PRÉVENTION OOM (voir item dédié plus bas) ; le TEST LIVE du
+    visuel exact sur la prod (à faire avec Jarvis après merge).
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À
