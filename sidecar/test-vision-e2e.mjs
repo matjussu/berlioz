@@ -183,6 +183,16 @@ const etatPhoto = () => ({
     assert.ok(raw.includes("img:"), "la ref est bien persistee");
     assert.ok(!raw.includes(FIXTURE_B64), "aucune base64 dans inbox.jsonl");
   });
+  check("LOT1 e2e - LIVRAISON UNIQUE : EXACTEMENT 1 channel-in pour le message photo (revision D1)", () => {
+    const raw = inbox(WS, "alice");
+    const chanIns = raw
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l))
+      .filter((e) => e.type === "channel-in" && e.payload?.message_id === 611);
+    assert.equal(chanIns.length, 1, `un seul channel-in pour la photo, recu ${chanIns.length}`);
+    assert.ok(chanIns[0].payload.image?.ref, "et il porte l'image (pas un file_id-seul)");
+  });
 
   const bobJ = await waitJournal(
     WS,
