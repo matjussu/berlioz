@@ -601,6 +601,71 @@ recette LIVE téléphone (agent décrit le CONTENU réel d'une vraie photo) non 
 - à faire par Matteo une fois déployé. Déploiement : prod à #62 sans le comm ; le hop Lot 2 ne sera
 live qu'après avance prod (affaire Jarvis/Matteo, hors scope dev).
 
+## 0-septies. Cold-start d'un agent arrêté par un message + fix collision de slug (2026-08-22) - LIVRÉ
+
+> Objectif (décision Matteo option i, ordre Jarvis 2026-08-22-0119) : un message d'une source
+> AUTORISÉE démarre à froid un agent ARRÊTÉ (pas seulement réveille un suspendu), qui consomme alors
+> le message persisté. Option (i) figée : tous les agents arrêtés, y compris ceux éteints exprès (pas
+> de "stop humain sacré"). Suite au constat comm/réveil : le bus réveillait un SUSPENDU (startAgent
+> --resume, deliverToAgent) mais un ARRÊTÉ retombait sur `return`, et le cold-start (agent.start) était
+> UI-only, pas atteignable par un agent.
+
+BLOQUEUR PHASE 0 résolu d'abord (collision de slug, mesuré 22/08) : "claudette" était SIMULTANÉMENT un
+destinataire-suivi (`DESTINATAIRES_SUIVIS=["claudette"]`, supervisor.mjs:406, POC 01/08 quand claudette
+tournait en externe via claude-peers) ET un agent hébergé (agents/claudette, importé 19/08). Au boot,
+la boucle agents (:857) enregistre `agents/claudette` en kind:agent, PUIS la boucle destinataires-suivis
+(:913) réenregistre "claudette" en kind:service dir services/claudette -> elle ÉCRASE dans la Map
+participants (dernière écriture gagne). Résultat : busDir("claudette")=services/claudette, les messages
+du jarvis hébergé tombaient dans services/claudette (agents/claudette vide) -> un cold-start aurait été
+inutile (l'agent démarré s'abonne à agents/). Conflit de fond : "suivi jamais lancé" vs "cold-startable"
+pour le MÊME slug.
+
+Décisions figées (Matteo, D1-D5) :
+- D1 = fix routage : **garde skip-if-agent-dir** (supervisor.mjs) - un slug qui a déjà agents/<slug>/
+  est un agent hébergé (gagne), la boucle destinataire-suivi le SKIP + log `destinataire-suivi.ignore-car-agent`.
+  Self-heal, générique, robuste aux ré-imports. Le test destinataire-suivi ne casse pas (son fixture n'a
+  pas de dossier agent -> la propriété "jamais lancé" tient toujours).
+- D2 = **pair ET channel-in**. Pair->pair : autorisation par le graphe (déjà tranché au publish,
+  autoriseEnvoiPeer both-agents). Channel-in Telegram : autorisation par le BINDING connecteur->agent
+  (mesuré : le `to` d'un channel-in est TOUJOURS this.agent, fixé à la création, jamais dérivé du
+  message -> pas de bypass). Source service (hub/poste) : PAS de cold-start.
+- D3 = startAgent tel quel (frais si jamais lancé, resume si last_session_id).
+- D4 = laisser les 2 sondes jarvis coincées dans services/claudette (pas de migration ; opérationnel,
+  hors scope dev).
+- D5 = anti-cascade par le GRAPHE (deny-by-default, arêtes finies posées par un humain) + le PLAFOND
+  (MAX_AWAKE + file drainerFile). Un agent vivant n'est jamais re-démarré ; startAgent idempotent sur un
+  non-arrêté. Pire cas borné au composant connexe du graphe, à concurrence plafonnée.
+
+CORRECTION PHASE 0 mesurée à l'implémentation (junction) : le cold-start N'EST PAS dans deliverToAgent
+comme la Phase 0 le supposait. `notify`/deliverToAgent ne fire que pour un ABONNÉ (bus.mjs:190), et
+"on ne s'abonne qu'en démarrant" (stopAgent ne désabonne pas, mais le boot ne ré-abonne QUE les
+suspendus, :4118). Un agent jamais démarré (claudette) n'est donc PAS abonné -> deliverToAgent ne le
+voit pas. Le hook correct = `onPublish` (bus.mjs:188, fire pour TOUT publish) -> `maybeDemarrerParPair`,
+gaté sur non-vivacité (pas suspendu, pas de child vivant) + source autorisée. La branche réveil de
+deliverToAgent (suspendus) reste inchangée.
+
+Livré : garde skip-if-agent-dir (:913) ; `maybeDemarrerParPair` (câblé dans onPublish) émettant
+`agent.demarre-par-pair` (miroir de agent.reveille) ; 2 leviers de falsification
+(`collision-service-ecrase-agent`, `demarrage-par-pair-inerte`) ; guard anti-self ajouté à graphe-child
+(un cold-start pouvait le faire s'auto-envoyer).
+
+Vérif (test:cold-start + test:sec, tous verts 22/08) :
+- e2e cold-start pair : alice (arête) publie -> claudette ARRÊTÉE démarre (agent.demarre-par-pair, par=alice)
+  + CONSOMME le message ; routage : le message est dans agents/claudette, PAS services/claudette.
+- e2e cold-start channel-in : un message Telegram vers claudette arrêtée la démarre (par=tg:<connecteur>,
+  binding) + consommation du channel-in.
+- Régression : un SUSPENDU se RÉVEILLE (agent.reveille, resume), pas un cold-start.
+- **Falsifications (règle 9)** : (a) pas d'arête -> forward refusé (security.hors-graphe) + cible pas
+  démarrée (deny-by-default) ; (b) `demarrage-par-pair-inerte` -> pas de démarrage MAIS message persisté
+  (zéro perte) ; (c) `collision-service-ecrase-agent` -> le service réécrase l'agent, le message reroute
+  vers services/ (le vecteur de routage rougit).
+- Régression sécu complète `test:sec` : 53/53 verts (destinataire-suivi intact, dodo/sommeil/endormir,
+  vision #72, graphe, bus, messages).
+
+Hors périmètre / non-fait : migration des 2 sondes coincées (D4, opérationnel) ; déploiement prod (avance
+d'arbre, affaire Jarvis) ; recette live (jarvis hébergé cold-starte claudette hébergée depuis Telegram)
+à faire post-deploy par Matteo.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR

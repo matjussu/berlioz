@@ -292,7 +292,17 @@ const bus = new Bus(
     write({ event: "bus.message", params: { agent: slug, envelope } });
     deliverToAgent(slug, envelope);
   },
-  (envelope) => notifyProjectChange(envelope)
+  (envelope) => {
+    notifyProjectChange(envelope);
+    // COLD-START PAR MESSAGE (22/08) : onPublish fire pour TOUT publish, meme vers
+    // un non-abonne. C'est le SEUL point qui voit un message adresse a un agent
+    // jamais demarre (ou arrete apres restart) : ceux-la ne sont PAS abonnes
+    // (on ne s'abonne qu'en demarrant, boot ne re-abonne que les suspendus),
+    // donc `notify`/deliverToAgent ne les atteint pas. La branche "reveil" de
+    // deliverToAgent ne couvre donc QUE les suspendus (abonnes) ; le cold-start
+    // d'un arrete se fait ICI.
+    maybeDemarrerParPair(envelope);
+  }
 );
 
 // MAGASIN D'IMAGES EPHEMERE (Lot vision, D2) : les octets d'une image entrante
@@ -765,6 +775,57 @@ function deliverToAgent(slug, envelope) {
   injectInbound(entry, slug, envelope);
 }
 
+// COLD-START PAR MESSAGE (22/08, decision Matteo option i). Un message d'une
+// source AUTORISEE demarre a froid un agent ARRETE, qui consomme alors le
+// message persiste (persist-then-notify + redelivrance a l'abonnement dans
+// startAgent). Appele depuis onPublish (fire pour TOUT publish) : c'est le seul
+// point qui atteint un agent NON abonne (jamais lance, ou arrete apres restart).
+//
+// AUTORISATION, sans nouveau bypass (D2) :
+//   - source = AGENT (pair) : le graphe a deja tranche au publish
+//     (autoriseEnvoiPeer, both-agents). Une arete absente = message jamais
+//     publie = on n'arrive jamais ici. Deny-by-default herite.
+//   - source = CONNECTEUR (channel-in Telegram) : l'autorisation est le BINDING
+//     connecteur->agent. Mesure connector.mjs : le `to` d'un channel-in est
+//     TOUJOURS `this.agent` (fixe a la creation, jamais derive du message), donc
+//     un expediteur ne peut pas cibler un agent arbitraire. Pas un bypass.
+//   - source = SERVICE (hub/poste) ou inconnue : PAS de cold-start.
+//
+// GARDE STRUCTURELLE conservee : un participant sans dossier agents/<slug>/
+// (service pur, destinataire-suivi sans agent) n'est jamais demarre - startAgent
+// jetterait "agent inconnu", mais on ne l'appelle meme pas.
+//
+// ANTI-CASCADE (D5) : borne par le GRAPHE (deny-by-default, aretes finies posees
+// par un humain) et le PLAFOND (MAX_AWAKE + file drainerFile). Un agent deja
+// vivant n'est jamais re-demarre (garde de vivacite ci-dessous) ; startAgent est
+// idempotent sur un non-arrete. Le pire cas reste borne au composant connexe du
+// graphe, a concurrence plafonnee.
+function maybeDemarrerParPair(envelope) {
+  const slug = envelope.to;
+  // agent HEBERGE seulement (dossier present). Un service pur n'en a pas.
+  if (!fs.existsSync(path.join(WORKSPACE, "agents", slug))) return;
+  // Suspendu -> reveil (resume) gere par deliverToAgent (il EST abonne). Pas ici.
+  if (suspendus.has(slug)) return;
+  // Deja vivant (running/starting) -> deliverToAgent injecte. Pas de cold-start.
+  const entry = registry.get(slug);
+  if (entry?.child && entry.status !== STATUS.STOPPED) return;
+  // D2 : pair (graphe) ou channel-in (binding) uniquement.
+  const kindFrom = bus.participants.get(envelope.from)?.kind;
+  if (!["agent", "connector"].includes(kindFrom)) return;
+  if (sabotaged("demarrage-par-pair-inerte")) return;
+  try {
+    // startAgent tel quel (D3) : frais si jamais lance, resume si last_session_id.
+    const res = startAgent(slug);
+    // res.queued : plafond atteint -> en file, le message reste en inbox et il
+    // demarrera au slot libre (drainerFile). Zero perte, mais pas "demarre".
+    if (!res?.queued) {
+      write({ event: "agent.demarre-par-pair", params: { agent: slug, par: envelope.from } });
+    }
+  } catch (e) {
+    write({ event: "agent.demarrage-differe", params: { agent: slug, raison: String(e?.message || e) } });
+  }
+}
+
 /**
  * Injecte un LOT d'enveloppes en UN SEUL tour de session.
  *
@@ -922,6 +983,22 @@ function ensureWorkspace() {
         allowed_tools: ["Read", "Glob", "Grep"],
         claudeMd: "# Destinataire suivi mal range (sabotage)\n",
       });
+      continue;
+    }
+    // COLLISION DE SLUG (fix 22/08) : un slug qui a DEJA un dossier agents/<slug>/
+    // est un agent HEBERGE, deja enregistre kind:agent par la boucle agents
+    // ci-dessus (:856). Le reenregistrer ici en service ECRASERAIT l'agent dans
+    // la Map participants (derniere ecriture gagne) -> busDir router[ait] ses
+    // messages vers services/<slug> au lieu de agents/<slug>, et l'agent demarre
+    // (qui s'abonne a agents/) ne les consommerait jamais. Mesure : claudette,
+    // destinataire-suivi du POC 01/08 devenue agent heberge le 19/08 -> le
+    // message du jarvis heberge tombait dans services/claudette (agents/ vide).
+    // Un slug ne peut pas etre a la fois "suivi jamais lance" ET heberge :
+    // l'agent gagne. On le dit (derive de config a nettoyer). Falsif :
+    // "collision-service-ecrase-agent" retire la garde -> le service ecrase, le
+    // message reroute vers services/ (le vecteur de routage rougit).
+    if (fs.existsSync(path.join(agentsDir, slug)) && !sabotaged("collision-service-ecrase-agent")) {
+      write({ event: "destinataire-suivi.ignore-car-agent", params: { slug } });
       continue;
     }
     bus.register(slug, {
