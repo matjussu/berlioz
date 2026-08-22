@@ -119,20 +119,29 @@ export function appliquerEvenement(info, { agent = null, session_id = null, main
  * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`), qu'Anthropic
  * documente comme instable et susceptible de disparaitre sans preavis :
  *
- *  1. Elle n'est JAMAIS la source d'une valeur affichee comme mesuree. Les
- *     pourcentages affiches viennent des evenements, qui sont au contrat
- *     stable. L'amorcage ne sert qu'a repondre a une question binaire et
- *     STABLE dans le temps : cet abonnement porte-t-il des limites de plan ?
+ *  1. Elle n'est JAMAIS la source d'une valeur affichee comme MESUREE. Une
+ *     fenetre issue de l'amorcage porte `amorce:true` et l'ecran la rend NON
+ *     MESUREE (hachure), jamais un pourcentage - seuls les evenements du contrat
+ *     stable produisent un % affiche. L'amorcage sert alors a deux choses, l'une
+ *     et l'autre honnetes a l'ecran : repondre a la question binaire STABLE "cet
+ *     abonnement porte-t-il des limites de plan ?" (`applicable`), et signaler
+ *     qu'une fenetre EXISTE sans en affirmer le remplissage. La provenance
+ *     `amorce` voyage jusqu'a `retenues` (plusContraignantes) et est declaree au
+ *     type (agentHost.ts) pour que l'ecran la traite comme telle au lieu de la
+ *     perdre. (Requalifie 22/08, Lot 2 faux-verts : avant, ce commentaire
+ *     affirmait que l'amorcage ne fournissait AUCUNE valeur affichee, alors que
+ *     le code en ecrivait une, rendue a tort comme mesuree.)
  *  2. Sa disparition ou son echec ne peut produire AUCUN affichage faux. On
- *     retombe sur `applicable = null`, c'est-a-dire "on ne sait pas encore",
- *     qui est la verite. Le mode de degradation va vers l'aveu d'ignorance,
+ *     retombe sur `applicable = null` ("on ne sait pas encore") et sur des
+ *     fenetres non mesurees. Le mode de degradation va vers l'aveu d'ignorance,
  *     jamais vers une affirmation.
  *  3. Sans elle, "sans objet" serait indiscernable de "pas encore mesure" :
  *     sur une cle API, aucun evenement n'arrive JAMAIS, et l'ecran attendrait
  *     indefiniment un chiffre qui ne viendra pas. Ce serait mentir par silence.
  *
- * Si un jour cette methode ment au lieu d'echouer, la propriete 2 tombe. C'est
- * le risque assume, et il est borne au seul champ `applicable`.
+ * Si un jour cette methode ment au lieu d'echouer (une utilisation inventee),
+ * la fenetre reste rendue NON MESUREE (amorce:true) : le mensonge est borne a
+ * la texture hachuree, pas a un pourcentage affirme.
  */
 export function appliquerAmorce(reponse, { agent = null, session_id = null, maintenant = new Date().toISOString() } = {}) {
   if (!reponse || typeof reponse !== "object") return false;

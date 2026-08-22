@@ -107,6 +107,21 @@ const SABOTAGES_UI = {
   // le boot (phase "connecting") est deja pris par `phase !== "ready"`.
   "moteur-mort-session-muet":
     "la garde d'affichage retombe a `phase !== ready` seule : un moteur qui meurt en cours de session n'est plus surface, le fil reste affiche avec des agents faussement arretes et le bouton Redemarrer inatteignable",
+  // MODELE : ECHO AFFICHE COMME REEL (D5, Lot 2 22/08). La barre d'etat et le
+  // rappel de session des reglages doivent montrer le modele REELLEMENT monte
+  // (model_usage.primary = cle primaire de result.modelUsage), pas l'ECHO de la
+  // requete (st.model = system/init.model). Ce levier fait retomber les deux
+  // surfaces sur l'echo : quand echo != reel, le vecteur qui exige "la barre
+  // montre le modele reel" doit alors ROUGIR. Sans levier, aucun effet (prod).
+  "barre-modele-echo":
+    "la barre d'etat et le rappel de session des reglages affichent l'echo system/init au lieu du modele reellement monte (model_usage.primary)",
+  // QUOTA : VALEUR D'AMORCAGE AFFICHEE COMME MESUREE (Lot 2 22/08). Une fenetre
+  // issue de l'amorcage (usage_EXPERIMENTAL, API SDK instable) porte amorce:true
+  // et doit se rendre NON-MESUREE, jamais comme un pourcentage mesure. Ce levier
+  // fait ignorer le drapeau amorce a JaugeQuota : la valeur amorcee reparait en
+  // "% mesure". Le vecteur qui exige "amorce -> non mesure" doit alors ROUGIR.
+  "quota-amorce-affichee-mesuree":
+    "JaugeQuota ignore le drapeau amorce et rend une valeur d'amorcage comme un pourcentage mesure au lieu de non-mesure",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

@@ -50,6 +50,7 @@ import type { QuotaView } from "@/lib/agentHost";
 import { plusContraignantes } from "@/lib/fenetres-quota.mjs";
 import { formatClock } from "@/lib/format";
 import { NonMesure } from "./NonMesure";
+import { uiSabotaged } from "@/lib/uiSabotage";
 
 type Retenue = {
   type: string;
@@ -57,6 +58,9 @@ type Retenue = {
   mesure_a: string | null;
   libelle: string;
   precision: string | null;
+  // Provenance : la valeur vient de l'amorcage (API SDK instable), pas d'un
+  // rate_limit_event. Rendue NON-MESUREE, jamais un %.
+  amorce?: boolean;
 };
 
 export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
@@ -100,9 +104,18 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
           </span>
           {/* `utilisation` est OPTIONNEL au contrat SDK. Absente, elle se rend
               comme non mesuree, jamais comme 0 : la fenetre existe, son
-              remplissage n'est pas connu. */}
-          {f.utilisation == null ? (
-            <NonMesure quoi={f.libelle} />
+              remplissage n'est pas connu.
+              AMORCE : une valeur issue de l'amorcage (API instable
+              usage_EXPERIMENTAL) porte `amorce` et se rend NON MESUREE, jamais
+              un % - seuls les rate_limit_event du contrat stable donnent un
+              pourcentage affiche. Le levier "quota-amorce-affichee-mesuree" fait
+              ignorer ce drapeau (la valeur amorcee reparait en %) pour la
+              falsification. */}
+          {f.utilisation == null ||
+          (f.amorce && !uiSabotaged("quota-amorce-affichee-mesuree")) ? (
+            <NonMesure
+              quoi={f.amorce ? `${f.libelle} (amorçage, valeur non stabilisée)` : f.libelle}
+            />
           ) : (
             <>
               <span className="inline-block h-[5px] w-[118px] flex-none overflow-hidden bg-rk-line">

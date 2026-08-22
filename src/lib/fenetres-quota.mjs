@@ -73,6 +73,12 @@ export function horizonDe(type) {
  * horizon n'a rien de mesure, pour se rendre en hachure - la fenetre existe,
  * son remplissage n'est pas connu, et c'est encore une information.
  *
+ * Une fenetre d'AMORCAGE (`amorce:true`, valeur issue de l'API instable
+ * usage_EXPERIMENTAL) est traitee ICI comme non mesuree : une vraie mesure
+ * prime toujours, l'amorce n'est retenue que si son horizon n'a aucune mesure
+ * reelle, et se rend alors en non-mesure (JaugeQuota lit `amorce`). Sans cette
+ * exclusion, une amorce plus haute pourrait masquer un vrai % mesure.
+ *
  * @param {Array<{type:string, utilisation:number|null}>} fenetres
  * @returns {Array} une entree par horizon present, dans l'ordre de HORIZONS,
  *   enrichie de `libelle`, `precision` et `concurrentes`.
@@ -99,7 +105,7 @@ export function plusContraignantes(fenetres) {
       return d !== 0 ? d : a.horizon.id.localeCompare(b.horizon.id);
     })
     .map(({ horizon, membres }) => {
-      const mesurees = membres.filter((f) => typeof f.utilisation === "number");
+      const mesurees = membres.filter((f) => typeof f.utilisation === "number" && !f.amorce);
       const rang = (f) => {
         const i = horizon.types.indexOf(f.type);
         return i === -1 ? horizon.types.length : i;

@@ -439,6 +439,12 @@ export interface QuotaView {
     libelle: string;
     precision: string | null;
     concurrentes: string[];
+    // PROVENANCE : la fenetre vient de l'amorcage (usage_EXPERIMENTAL, API SDK
+    // instable), pas d'un rate_limit_event du contrat stable. L'ecran la rend
+    // NON-MESUREE (jamais un %). Voyage depuis fenetres[].amorce via
+    // plusContraignantes (spread) ; declaree ici pour que l'ecran puisse la lire
+    // au lieu de la perdre a la frontiere de type.
+    amorce?: boolean;
   }[];
   mesure_a: string | null;
 }
