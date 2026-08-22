@@ -27,6 +27,7 @@ import {
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { DroitsAgent } from "./DroitsAgent";
 import { RolePairsAgent } from "./RolePairsAgent";
 import { McpAgent } from "./McpAgent";
@@ -198,6 +199,12 @@ export function AgentSettings({
   };
 
   const t = observed?.tooling;
+  // MODELE REELLEMENT MONTE (D5) : cle primaire de result.modelUsage, jamais
+  // l'echo system/init (observed.model). Turn-requiring (null tant qu'aucun
+  // tour). Le levier "barre-modele-echo" fait retomber sur l'echo (falsif).
+  const modeleReel = uiSabotaged("barre-modele-echo")
+    ? observed?.model
+    : observed?.model_usage?.primary;
   const utilises = new Map((t?.tools_used ?? []).map((u) => [u.name, u.count]));
   const disponibles = t?.tools_available_names ?? [];
   const mcp = t?.mcp_servers ?? [];
@@ -387,8 +394,8 @@ export function AgentSettings({
               <span className="mt-1.5 block text-[11px] text-rk-ghost">
                 {etatModele ??
                   (agent.model
-                    ? observed?.model && observed.model !== agent.model
-                      ? `Session en cours sur ${observed.model}`
+                    ? modeleReel && modeleReel !== agent.model
+                      ? `Session en cours sur ${modeleReel}`
                       : ""
                     : "Aucun modèle choisi : le défaut du SDK s'applique.")}
               </span>

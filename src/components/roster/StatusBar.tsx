@@ -12,6 +12,7 @@ import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost"
 import type { ChannelView } from "@/hooks/useRoster";
 import { contextRatio, formatContext, formatTokens } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { NonMesure } from "./NonMesure";
 import { Progression } from "./Progression";
 
@@ -50,7 +51,16 @@ export function StatusBar({
   const ratio = contextRatio(ctx?.last_turn_tokens, ctx?.window);
   const tool = observed?.current_tool?.name ?? null;
   const subagents = observed?.subagents.running.length ?? 0;
-  const model = observed?.model ?? null;
+  // MODELE REELLEMENT MONTE, pas l'echo de la requete. Le reel = la cle primaire
+  // de result.modelUsage (model_usage.primary, mesure). `observed.model` est
+  // l'echo de system/init (state.mjs:206), qu'on ne presente JAMAIS comme le
+  // modele monte - la Conformite fait deja cette distinction (supervisor.mjs).
+  // Turn-requiring : null tant qu'aucun tour -> NonMesure au rendu, jamais
+  // l'echo ni le configure. Le levier "barre-modele-echo" fait retomber sur
+  // l'echo pour la falsification.
+  const model = uiSabotaged("barre-modele-echo")
+    ? (observed?.model ?? null)
+    : (observed?.model_usage?.primary ?? null);
 
   return (
     <div className="flex h-10 flex-none items-center border-t border-rk-rule bg-rk-footer px-7 text-[12px] text-rk-mid">

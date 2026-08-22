@@ -76,6 +76,34 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     berlioz-surfaces capture 16-moteur-injoignable). Oracle vision : pass (0.97).
   - Reste OUVERT sous cet item : la PRÉVENTION OOM (voir item dédié plus bas) ; le TEST LIVE du
     visuel exact sur la prod (à faire avec Jarvis après merge).
+- **Deux faux-verts d'affichage (D5 modèle + quota amorce)** - LIVRÉ 22/08 (Lot 2 chantier "affichage
+  conversations", base 06e54e9). L'interface affirmait deux choses fausses ; "l'interface ne ment jamais".
+  - **D5 - modèle réel vs écho.** La barre d'état (StatusBar.tsx:53) et le rappel de session des
+    réglages (AgentSettings.tsx:388) montraient `observed.model` = l'ÉCHO de la requête (system/init.model,
+    state.mjs:206), présenté comme le modèle monté. Le RÉEL = `observed.model_usage.primary` (clés de
+    result.modelUsage, state.mjs:391-397), déjà utilisé par la Conformité (supervisor.mjs:1785). Fix :
+    les deux surfaces lisent `model_usage.primary`, repli NonMesure tant qu'aucun tour (turn-requiring),
+    jamais l'écho ni le configuré comme réel ; AgentSettings n'affiche "Session en cours sur X" que si
+    le réel diffère du configuré (substitution silencieuse).
+  - **Quota/amorce - valeur instable affichée comme mesurée.** Une fenêtre issue de l'amorçage
+    (`usage_EXPERIMENTAL`, API SDK instable ; quota.mjs:159-170, `amorce:true`) était rendue par
+    JaugeQuota comme un % mesuré, sa provenance `amorce` type-invisible (agentHost.ts retenues[]) et non
+    lue. Fix : `amorce` déclaré au type retenues[] (agentHost.ts) et au type Retenue de JaugeQuota,
+    rendu NON-MESURÉ (hachure + titre "amorçage") au lieu d'un % ; fenetres-quota.mjs exclut les
+    fenêtres amorce du comparatif "plus contraignante" (une vraie mesure prime toujours). Commentaire
+    porteur quota.mjs:122-135 REQUALIFIÉ (règle 13) : l'amorçage peut amorcer une fenêtre, rendue non
+    mesurée, jamais un % - "n'est jamais affichée comme mesurée" redevient vrai. Décision Matteo 22/08 :
+    Option A (garder la fenêtre, marquée non-mesurée, provenance préservée), NonMesure sans nouveau libellé.
+  - **Falsification règle 9** : leviers `barre-modele-echo` + `quota-amorce-affichee-mesuree`
+    (uiSabotage.ts) + doublure dédiée `verify/child-faux-verts.mjs` (émet system/init.model=ÉCHO +
+    result.modelUsage={clé réelle} + une fenêtre mesurée + une amorcée) + vecteur
+    `verify/faux-verts-modele-quota.verif.mjs`. Mesure : VERT sans levier ; `barre-modele-echo` ->
+    D5 ROUGE (barre + réglages), quota vert (contrôle positif) ; `quota-amorce-affichee-mesuree` ->
+    quota ROUGE, D5 vert. tsc + build verts. Régression visuelle : mêmes 3 baselines préexistantes
+    rouges (canaux/vue-mobile/accueil-arbitrages), zéro régression introduite (le code amorce est
+    inatteignable quand quota=null -> JaugeQuota:65 early-return, StatusBar non rendu sur l'accueil) ;
+    non repeintes. Oracle vision : pass (0.98). TEST LIVE au déploiement groupé : quota amorce
+    actif/dormant (usage_EXPERIMENTAL renvoie-t-il rate_limits.utilization ?) + D5 substitution réelle.
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À
