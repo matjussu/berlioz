@@ -552,6 +552,10 @@ Décisions figées (Matteo 2026-08-21, arbitrages D1-D4) :
 - **D1 = v1 SIMPLE** : image perdue si crash pendant download, la légende survit (pas de file
   durable). Réalisé en gardant le channel-in #1 (caption + attachments, publié SYNCHRONE, durable)
   et en publiant EN PLUS un channel-in #2 async porteur de l'image, en miroir du chemin vocal STT.
+  **RÉVISÉ le 2026-08-22 (voir 0-octies) : le channel-in #1 provoquait un tour "je ne peux pas lire
+  l'image" AVANT l'arrivée du #2. On est passé à une LIVRAISON UNIQUE (option A) : plus de #1, une
+  seule enveloppe agent quand l'image est prête. Contrepartie assumée : perte au crash mid-download
+  (la garantie légende-survit de D1 est abandonnée).**
 - **D2 = RÉFÉRENCE SEULE sur le bus** : les octets vivent dans un magasin éphémère in-memory côté
   superviseur (`src/image-store.mjs`) ; le bus et les jsonl ne portent qu'une ref opaque
   (`payload.image.ref`) ; la résolution ref->octets se fait au seul point de livraison
@@ -665,6 +669,43 @@ Vérif (test:cold-start + test:sec, tous verts 22/08) :
 Hors périmètre / non-fait : migration des 2 sondes coincées (D4, opérationnel) ; déploiement prod (avance
 d'arbre, affaire Jarvis) ; recette live (jarvis hébergé cold-starte claudette hébergée depuis Telegram)
 à faire post-deploy par Matteo.
+
+## 0-octies. Vision : livraison UNIQUE de l'image à l'agent (révision D1, 2026-08-22) - LIVRÉ
+
+> Objectif (remonté par la recette live 22/08, décision Matteo option A, ordre Jarvis
+> 2026-08-22-0931) : ne livrer le message photo à l'agent QU'UNE fois, quand l'image est prête. Fin
+> du double tour "je ne peux pas lire l'image" (channel-in #1 file_id-seul) puis "ah c'est bon"
+> (channel-in #2 image). Mesure recette : photo message_id 83 = 2 enveloppes (c9170b76 file_id-seul,
+> puis 355bcc87 image+ref). Cause = ma décision D1 (0-sexies) : légende-immédiate + image-async.
+
+Décision figée (Matteo, option A) : livraison UNIQUE, on accepte la perte rare au crash mid-download
+(la garantie "légende survit" de D1 est abandonnée ; ce n'était pas une exigence de l'ordre). Option
+B (parité STT complète, file persistée, zéro perte) écartée au profit du minimal + affichage intact.
+
+Livré (connector.mjs, chemin AGENT uniquement) :
+- La photo ne publie PLUS le channel-in #1 générique (guard `!photo` au publish sync). L'unique
+  channel-in agent vient du chemin async quand l'image est prête, avec l'id déterministe de BASE
+  (plus de suffixe "photo") : succès -> caption + attachments + image{ref} ; échec download / rejet
+  garde (trop lourde, mauvais MIME) -> caption + attachments + image{error} (jamais muet, règle 9) ;
+  sans magasin -> caption + attachments (l'agent n'est pas aveugle, pas de bloc image).
+- Chemin AFFICHAGE INCHANGÉ : `chat.inbound` (bulle pending sync) + `chat.inbound.update` (image
+  ready/error async) intacts, même event/clé -> cadence bulle préservée.
+- Acquis vision Lot 1/2 préservés (bloc vision natif, ref bus, magasin éphémère) : seul le
+  TIMING/COMPTE de la livraison agent change, pas le format.
+
+Vérif (test:vision + test:sec, tous verts 22/08) :
+- connecteur à sec : une photo publie 0 channel-in au moment de la réception, 1 SEUL après traitement
+  (succès = caption+attachments+image{ref} ; download KO = caption+attachments+image{error:download} ;
+  sans magasin = caption+attachments sans bloc image).
+- e2e réel : l'inbox agent porte EXACTEMENT 1 channel-in pour le message photo (témoin explicite de
+  la livraison unique), et il porte l'image (pas un file_id-seul). Aucun tour "je ne peux pas".
+- Régression : vocal STT + texte pur OK ; bulle d'affichage intacte (pipeline + baseline
+  messages-telegram inchangée, display non touché) ; test:vision 20/20 ; test:sec vert.
+- MAJ tests qui supposaient le #1 sync : test-messages-telegram (photo = 0 sync puis 1 async),
+  test-vision-connecteur (2 livraisons -> 1 ; cas sans magasin = caption+attachments, plus "inerte").
+
+Contrepartie assumée / non-fait : perte au crash mid-download (fenêtre sub-seconde, option A). Si
+zéro-perte requis un jour -> option B (file photo persistée, parité STT complète), non retenue ici.
 
 ## 0-nonies. Bus : état "consommé" persistant, avancé à la fin du tour (2026-08-22) - LIVRÉ
 

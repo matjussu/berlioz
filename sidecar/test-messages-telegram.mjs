@@ -95,7 +95,7 @@ test("texte : chat.inbound (kind text) emis, AVANT le publish vers l'agent", () 
   assert.ok(iEmit >= 0 && iPub >= 0 && iEmit < iPub, "chat.inbound doit preceder le publish");
 });
 
-test("photo : chat.inbound (media pending, legende) + channel-in agent inchange", () => {
+test("photo : bulle sync, mais AUCUN channel-in agent sync (livraison unique async, revision D1)", async () => {
   const { conn, findEmit, published } = monter();
   conn.handleUpdates([
     msg(2, {
@@ -110,9 +110,15 @@ test("photo : chat.inbound (media pending, legende) + channel-in agent inchange"
   assert.equal(p.kind, "photo");
   assert.equal(p.key, "tg:jarvis:502");
   assert.equal(p.text, "une capture");
-  // Le channel-in agent part quand meme (photo = metadata cote agent, inchange).
-  assert.equal(published.length, 1);
+  // Revision D1 (22/08) : la photo ne publie PLUS de channel-in #1 sync
+  // (file_id-seul) qui provoquait un tour "je ne peux pas". Zero publish sync.
+  assert.equal(published.length, 0, "aucun channel-in agent au moment de la reception");
+  // La livraison agent UNIQUE arrive quand l'image est traitee (ici sans magasin
+  // -> caption + attachments, une seule enveloppe).
+  await conn.settleMedia();
+  assert.equal(published.length, 1, "une SEULE livraison agent, apres traitement");
   assert.equal(published[0].type, "channel-in");
+  assert.equal(published[0].payload.text, "une capture");
 });
 
 test("photo : chat.inbound.update media ready avec data URI apres telechargement", async () => {
