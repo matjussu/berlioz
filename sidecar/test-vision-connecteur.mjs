@@ -73,10 +73,11 @@ test("LOT1 succes : channel-in #2 porte une REF resolvable, zero base64 dans le 
   conn.handleUpdates([photoMsg(1, [{ file_id: "ph_big", file_size: 2000 }], { caption: "regarde" })]);
   await conn.settleMedia();
 
-  // #1 legende (inchange) + #2 image
-  assert.equal(published.length, 2, "deux channel-in : legende + image");
+  // Revision D1 : UNE seule livraison agent (plus de #1 file_id-seul).
+  assert.equal(published.length, 1, "un SEUL channel-in : caption + image");
   const img = published.find((e) => e.payload?.image);
-  assert.ok(img, "un channel-in porte payload.image");
+  assert.ok(img, "le channel-in porte payload.image");
+  assert.ok(Array.isArray(img.payload.attachments), "il porte aussi les attachments (metadata)");
   assert.match(img.payload.image.ref, /^img:[0-9a-f]{32}$/, "une ref opaque, pas des octets");
   assert.equal(img.payload.image.media_type, "image/jpeg");
   assert.ok(!("data" in img.payload.image), "aucune base64 dans image");
@@ -129,7 +130,7 @@ test("LOT1 descente de taille : le plus gros depasse -> plus grande taille SOUS 
   assert.equal(imageStore.resoudre(img.payload.image.ref).data, PETIT_B64, "ce sont les octets de la petite taille");
 });
 
-test("LOT1 FALSIF download KO : image.error download (agent prevenu), affichage error, legende survit", async () => {
+test("LOT1 FALSIF download KO : UNE livraison caption+attachments+image{error}, affichage error", async () => {
   const { conn, published, findEmit } = monter({
     apiOverrides: {
       getFile: async () => {
@@ -140,19 +141,25 @@ test("LOT1 FALSIF download KO : image.error download (agent prevenu), affichage 
   conn.handleUpdates([photoMsg(4, [{ file_id: "ph_big", file_size: 2000 }], { caption: "cap" })]);
   await conn.settleMedia();
 
-  // #1 legende partie (survit) + #2 erreur image (jamais muet)
-  const leg = published.find((e) => e.payload?.attachments && !e.payload?.image);
-  assert.ok(leg, "la legende (channel-in #1) est bien partie");
-  const img = published.find((e) => e.payload?.image);
-  assert.equal(img.payload.image.error, "download");
+  // Revision D1 : plus de #1 sync. UNE seule enveloppe, jamais muette (regle 9) :
+  // caption + attachments + image{error:"download"}.
+  assert.equal(published.length, 1, "une seule livraison agent");
+  const env = published[0];
+  assert.equal(env.payload.text, "cap", "la caption est portee par l'unique livraison");
+  assert.ok(Array.isArray(env.payload.attachments), "les attachments aussi");
+  assert.equal(env.payload.image.error, "download", "echec download visible, pas muet");
   // Affichage : media error, la bulle survit (comportement existant preserve)
   assert.equal(findEmit("chat.inbound.update")[0].params.media.state, "error");
 });
 
-test("REGRESSION sans magasin : chemin agent INERTE, un seul channel-in (l'existant)", async () => {
+test("REGRESSION sans magasin : UNE livraison caption+attachments (agent pas aveugle, pas de bloc image)", async () => {
   const { conn, published } = monter({ withStore: false });
   conn.handleUpdates([photoMsg(5, [{ file_id: "ph_big", file_size: 2000 }], { caption: "x" })]);
   await conn.settleMedia();
-  assert.equal(published.length, 1, "sans magasin, seule la legende part (comportement d'avant)");
-  assert.ok(!published[0].payload.image, "pas de channel-in image");
+  // Sans magasin, on ne peut pas poser de ref -> une SEULE livraison caption +
+  // attachments, sans bloc image. L'agent n'est pas muet sur la photo.
+  assert.equal(published.length, 1, "une seule livraison agent");
+  assert.equal(published[0].payload.text, "x");
+  assert.ok(Array.isArray(published[0].payload.attachments), "attachments presents");
+  assert.ok(!published[0].payload.image, "pas de bloc image sans magasin");
 });

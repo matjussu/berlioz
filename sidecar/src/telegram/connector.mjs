@@ -371,6 +371,7 @@ export class TelegramConnector {
           },
           ts_channel: message.date ? new Date(message.date * 1000).toISOString() : null,
           caption: message.caption ?? message.text ?? "",
+          attachments: extractAttachments(message),
           reply_to_message_id: message.reply_to_message?.message_id ?? null,
         };
         const task = this.#downloadPhotoAndEmit({
@@ -395,13 +396,23 @@ export class TelegramConnector {
       //                     PERDU, definitivement.
       // Sans ce point d'arret, aucun test ne traverse cette fenetre et la
       // regle publish-avant-offset n'est verifiee par rien.
+      //
+      // PHOTO : LIVRAISON UNIQUE (revision D1, 22/08). On NE publie PAS le
+      // channel-in generique #1 (file_id-seul) : il declenchait un tour "je ne
+      // peux pas lire l'image" AVANT que l'image arrive (channel-in #2). Le
+      // chemin async (#downloadPhotoAndEmit -> #emitAgentImage) publie l'UNIQUE
+      // channel-in agent quand l'image est prete (caption + image, ou +error, ou
+      // +attachments sans magasin). L'offset avance quand meme ; contrepartie
+      // ASSUMEE (option A, Matteo 22/08) : un crash pendant le download perd la
+      // photo pour l'agent (fenetre sub-seconde, rare). L'AFFICHAGE (bulle) reste
+      // inchange : chat.inbound sync + chat.inbound.update async.
       const crashBetween = process.env.ROSTER_CRASH_AFTER === "between";
       if (sabotaged("t1-offset-first")) {
         this.setOffset(update.update_id + 1);
         if (crashBetween) process.exit(99);
-        this.bus.publish(envelope);
+        if (!photo) this.bus.publish(envelope);
       } else {
-        this.bus.publish(envelope);
+        if (!photo) this.bus.publish(envelope);
         if (crashBetween) process.exit(99);
         this.setOffset(update.update_id + 1);
       }
@@ -464,10 +475,11 @@ export class TelegramConnector {
    * protocol n'existe pas. Echec jamais tu (regle 9) : la bulle reste, media
    * passe en "error".
    *
-   * EN PLUS (Lot vision) : si un magasin d'images est branche, publie un
-   * channel-in #2 porteur de l'image (ref magasin) pour que l'agent la VOIE.
-   * Chemin gate par this.imageStore : sans magasin, seul l'affichage joue et le
-   * connecteur reste identique a son comportement d'avant.
+   * LIVRAISON AGENT (revision D1, 22/08) : ce chemin publie l'UNIQUE channel-in
+   * agent d'une photo, quand l'image est prete (le channel-in #1 file_id-seul a
+   * ete supprime cote boucle). Une seule livraison, jamais de tour "je ne peux
+   * pas lire l'image" avant l'image. Succes -> image{ref} ; echec download ici ->
+   * image{error} ; sans magasin / rejet garde -> voir #emitAgentImage.
    */
   async #downloadPhotoAndEmit({ key, part, sizes = [], ctx = null }) {
     let bytes;
@@ -492,9 +504,11 @@ export class TelegramConnector {
         key,
         media: { state: "error" },
       });
-      // Chemin agent : le download a echoue -> image indisponible, jamais muet
-      // (regle 9). La legende (channel-in #1) est deja partie, elle survit.
-      if (this.imageStore && ctx) {
+      // Chemin agent : le download a echoue -> UNE livraison caption+attachments
+      // + image{error} (jamais muet, regle 9). Plus de #1 sync : c'est la seule
+      // enveloppe agent, publiee meme sans magasin (l'agent sait qu'une photo est
+      // arrivee et n'a pas pu etre lue).
+      if (ctx) {
         this.#publishImageEnvelope(ctx, { error: "download", detail: String(e?.message || e) });
       }
       return;
@@ -505,11 +519,20 @@ export class TelegramConnector {
   /**
    * Chemin VISION vers l'agent : garde taille/MIME, choix de la plus grande
    * taille Telegram sous plafond (pas de lib de downscale), depot au magasin,
-   * puis channel-in #2 porteur de la REF. Inerte sans magasin ou sans contexte.
-   * Toute issue (succes OU rejet) est visible cote agent (regle 9).
+   * puis l'UNIQUE channel-in porteur de la REF. Toute issue (succes OU rejet) est
+   * visible cote agent (regle 9), en UNE livraison.
+   *
+   * SANS MAGASIN (test / non branche) : on publie quand meme UNE livraison
+   * caption + attachments (l'agent n'est pas aveugle a la photo), sans bloc image
+   * - il n'y a nulle part ou stocker la ref. Ce n'est plus "inerte" comme avant
+   * la revision D1, sinon supprimer le #1 rendrait l'agent muet sur les photos.
    */
   async #emitAgentImage({ part, sizes, ctx, biggestBytes, mime }) {
-    if (!this.imageStore || !ctx) return;
+    if (!ctx) return;
+    if (!this.imageStore) {
+      this.#publishImageEnvelope(ctx, null); // caption + attachments, pas d'image
+      return;
+    }
     try {
       let bytes = biggestBytes;
       // Le plus gros (deja telecharge pour l'affichage) depasse le plafond :
@@ -554,28 +577,33 @@ export class TelegramConnector {
   }
 
   /**
-   * Publie le channel-in #2 (image) vers l'agent. Id DETERMINISTE distinct du
-   * channel-in #1 (suffixe "photo") : rejeu-safe et jamais dedupe contre la
-   * legende. `image` = { ref, media_type, size } (succes) OU { error, detail }
-   * (rejet visible). Le payload ne porte JAMAIS de base64 (D2 : ref seule).
+   * Publie l'UNIQUE channel-in agent d'une photo (revision D1, 22/08). Id
+   * DETERMINISTE de BASE (plus de suffixe "photo") : c'est desormais la SEULE
+   * enveloppe agent pour ce message, et le meme id qu'un rejeu produit -> dedup.
+   * Le payload porte TOUJOURS text(caption) + attachments (metadata file_id) ;
+   * `image` est optionnel : { ref, media_type, size } (succes) OU { error, detail }
+   * (echec/rejet visible, regle 9) OU null (sans magasin -> agent pas aveugle,
+   * mais pas de bloc image). Le payload ne porte JAMAIS de base64 (D2 : ref seule).
    */
   #publishImageEnvelope(ctx, image) {
+    const payload = {
+      channel: "telegram",
+      channel_id: this.api.hash,
+      chat_id: ctx.chat_id,
+      message_id: ctx.message_id,
+      user: ctx.user,
+      ts_channel: ctx.ts_channel,
+      text: ctx.caption ?? "",
+      attachments: ctx.attachments ?? [],
+      reply_to_message_id: ctx.reply_to_message_id ?? null,
+    };
+    if (image) payload.image = image;
     const envelope = makeEnvelope({
-      id: deterministicId("telegram", this.api.hash, String(ctx.update_id), "photo"),
+      id: deterministicId("telegram", this.api.hash, String(ctx.update_id)),
       from: this.slug,
       to: this.agent,
       type: "channel-in",
-      payload: {
-        channel: "telegram",
-        channel_id: this.api.hash,
-        chat_id: ctx.chat_id,
-        message_id: ctx.message_id,
-        user: ctx.user,
-        ts_channel: ctx.ts_channel,
-        text: ctx.caption ?? "",
-        image,
-        reply_to_message_id: ctx.reply_to_message_id ?? null,
-      },
+      payload,
     });
     this.bus.publish(envelope);
   }
