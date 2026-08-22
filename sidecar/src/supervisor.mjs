@@ -864,9 +864,19 @@ function injectInbound(entry, slug, envelopes) {
   entry.status = STATUS.WORKING;
   entry.child.send({ type: "bus-in", envelopes: resoudreImagesPourLivraison(lot) });
   for (const envelope of lot) {
-    // Ack TRANSPORT a l'injection (pas au traitement) : le curseur avance
-    // des que le message est entre dans la session.
-    bus.ack(slug, envelope.id);
+    // CONSOMMATION A LA FIN DU TOUR (22/08, decision Matteo). On N'ACKE PLUS a
+    // l'injection : le curseur avancait a la POUSSEE, pas au traitement reel.
+    // Un agent reset/coupe apres la poussee mais AVANT de traiter etait donc
+    // "livre" (acke, jamais re-pousse) mais oublie -> PERTE (les 2 sondes de la
+    // recette). On memorise l'id comme "en traitement pour ce tour" ; l'ack (=
+    // marquage consomme persistant, cursor.json) est pose a la fin du tour, sur
+    // le signal `idle` du child. Crash/reset avant l'idle -> non acke -> re-livre
+    // au reveil (fin de la perte). Un consomme n'est jamais re-livre (fin du
+    // doublon : le dedup est porte par le BUS, il survit au reset du contexte
+    // agent). Levier de falsif "consommation-a-l-injection" : on re-acke ICI,
+    // et le vecteur no-loss doit rougir.
+    if (sabotaged("consommation-a-l-injection")) bus.ack(slug, envelope.id);
+    else entry.enTraitement = (entry.enTraitement ?? []).concat(envelope.id);
     write({
       event: "bus.injected",
       params: {
@@ -876,7 +886,8 @@ function injectInbound(entry, slug, envelopes) {
         batch_size: lot.length,
       },
     });
-    // Reaction "vu" posee des l'injection, sur chaque message d'origine.
+    // Reaction "vu" posee des l'injection (RECU != consomme) : signal
+    // d'affichage, orthogonal au curseur. On la garde a l'injection.
     if (envelope.type === "channel-in") {
       const conn = connectors.get(envelope.from);
       conn?.onInjected(envelope);
@@ -2057,6 +2068,18 @@ function startAgent(slug) {
     } else if (msg.type === "idle") {
       entry.status = STATUS.IDLE;
       entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
+      // CONSOMMATION (22/08) : le TOUR est fini -> les enveloppes injectees dans
+      // ce tour sont CONSOMMEES. On avance le curseur (ack persistant, cursor.json)
+      // MAINTENANT, pas a l'injection. Ordre : acker le tour fini AVANT flushPending
+      // (qui injectera le lot suivant et posera un nouvel enTraitement). Un crash
+      // AVANT ce point laisse enTraitement non acke -> re-livre au reveil. `send`
+      // (UI) ou tour de boot n'ont pas d'enTraitement -> on n'acke rien.
+      const consommes = entry.enTraitement ?? [];
+      if (consommes.length) {
+        for (const id of consommes) bus.ack(slug, id);
+        write({ event: "bus.consomme", params: { agent: slug, ids: consommes, count: consommes.length } });
+      }
+      entry.enTraitement = [];
       // FIN DE TOUR DE L'INTENDANT = FIN DE L'OPERATION.
       //
       // On clot ICI et pas dans le verbe qui l'a ouverte : le verbe rend la

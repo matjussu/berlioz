@@ -666,6 +666,51 @@ Hors périmètre / non-fait : migration des 2 sondes coincées (D4, opérationne
 d'arbre, affaire Jarvis) ; recette live (jarvis hébergé cold-starte claudette hébergée depuis Telegram)
 à faire post-deploy par Matteo.
 
+## 0-nonies. Bus : état "consommé" persistant, avancé à la fin du tour (2026-08-22) - LIVRÉ
+
+> Objectif (remonté par la recette live 22/08, décision Matteo (a) implicite, ordre Jarvis
+> 2026-08-22-0934) : le bus livrait "au moins une fois" mais n'avait AUCUN état "consommé" persistant -
+> le curseur avançait à la POUSSÉE (bus.ack à l'injection, injectInbound), pas à la consommation réelle.
+> Deux faces : PERTE (agent reset/coupé après poussée avant traitement -> "livré" mais oublié -> jamais
+> re-poussé au réveil -> perdu, les 2 sondes jarvis) ; DOUBLON (re-poussé sans marquage lu -> re-traité ;
+> le seul dedup de l'agent = l'id dans son contexte, effacé à tout reset).
+
+Décision figée (Matteo, (a) implicite) : le superviseur marque consommé quand le TOUR de l'agent qui a
+reçu le message se termine (signal `idle` du child, sur `result` SDK). Zéro action agent. Crash/reset
+avant fin de tour -> non consommé -> re-livré au réveil. Décisions annexes : garder les signaux
+"vu"/bus.injected à l'injection (reçu != consommé) ; agent qui hang (n'idle jamais) -> re-livré plus tard
+(at-least-once) ; échec rare d'écriture de l'ack -> re-livré (at-least-once, contrat du bus).
+
+Livré (supervisor.mjs) : injectInbound n'appelle PLUS bus.ack ; il accumule les ids injectés sur
+`entry.enTraitement` (garde bus.injected + réaction "vu"). Le handler `idle` acke tout `entry.enTraitement`
+(= marquage consommé persistant, cursor.json) AVANT flushPending, émet `bus.consomme`, vide enTraitement.
+L'exit reste inchangé : les ids non ackés restent non ackés -> re-livrés au prochain subscribe
+(deliverPending redélivre les non-ackés). La persistance = cursor.json, écrite SEULEMENT à l'idle -> un
+crash agent OU superviseur mid-tour laisse tout non consommé. Levier de falsif
+`consommation-a-l-injection` (re-acke à l'injection). Le stub spy-child envoie désormais `idle` après un
+bus-in (modélise un agent qui traite ; sans idle, le curseur n'avance jamais - c'est le nouveau modèle).
+
+Sémantique : tour mono ou multi-enveloppes -> toutes ackées à l'unique idle du tour ; crash mid-tour
+(avant idle) -> rien acké -> tout re-livré. Le curseur EST le dedup, porté par le BUS, survit au reset
+du contexte agent (fin du doublon). Portée : agents (le handler idle est agent-only ; les connecteurs
+gardent leur ack de channel-out).
+
+Vérif (test:consomme + test:sec verts 22/08) :
+- e2e CONSOMMÉ : message reçu -> idle -> acké (curseur) ; au réveil (stop/start) PAS re-livré (fin du doublon).
+- e2e CRASH mid-tour : message reçu, agent sans idle (NO_IDLE), tué -> NON acké ; au réveil EST re-livré
+  (reproduit la PERTE de la recette puis la tue - zéro perte).
+- **Falsification (règle 9)** : levier `consommation-a-l-injection` -> le message crashé-mid-tour est acké
+  à l'injection -> NON re-livré au réveil -> la PERTE réapparaît (le vecteur no-loss rougirait). La garde
+  vue mordre.
+- Régression : cold-start/réveil (#73), vision, batch (spy-child idle), reinjection verts ; test:sec vert
+  (le flake DODO-0 sous charge reste, sans lien). NB : test-crash (vrai LLM, hors test:sec) est un no-op
+  vis-à-vis de ce lot (0 injection bus -> enTraitement toujours vide) ; son lenteur/hang standalone est
+  la latence LLM, pas cette révision.
+
+Interaction Point 2 (image, PR #74) : NULLE au niveau CODE (celui-ci = supervisor.mjs ; #74 = connector.mjs).
+Seul BACKLOG.md est partagé (les deux ajoutent une section en fin) -> conflit trivial au 2e merge, résolu
+en gardant les deux sections.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR

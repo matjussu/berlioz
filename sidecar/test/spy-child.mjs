@@ -11,5 +11,11 @@ process.on("message", (msg) => {
   if (msg.type === "start") {
     process.send?.({ type: "ready" });
     process.send?.({ type: "session", sessionId: "spy-session" });
+  } else if (msg.type === "bus-in") {
+    // Depuis la consommation-a-la-fin-du-tour (22/08) : recevoir un tour et NE
+    // JAMAIS idle = un agent qui ne finit pas = message NON consomme (donc non
+    // acke, re-livrable). Un espion qui modelise un agent qui TRAITE doit donc
+    // signaler la fin de tour, sinon le curseur n'avance jamais.
+    process.send?.({ type: "idle" });
   }
 });
