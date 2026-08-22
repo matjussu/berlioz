@@ -74,6 +74,10 @@ export const SABOTAGES = {
   "demarrage-par-pair-inerte":
     "le cold-start d'un agent ARRETE par un message autorise (pair ou channel-in) ne se declenche pas : l'agent reste eteint, le message reste en inbox (le vecteur cold-start rougit). Distinct de reveil-ne-reprend-pas qui, lui, coupe le reveil d'un SUSPENDU",
 
+  // ---- Lot BUS : etat CONSOMME persistant (22/08). Un levier.
+  "consommation-a-l-injection":
+    "on re-acke a l'INJECTION (ancien comportement) au lieu d'attendre la fin du tour : un message pousse-puis-non-traite (crash/reset avant idle) est marque consomme et n'est JAMAIS re-livre au reveil -> la PERTE de la recette reapparait (le vecteur no-loss rougit)",
+
   // ---- Lot PORTE DE L'ORDRE (01/08). Trois leviers, un par propriete.
   //
   // Ils ont ete ECRITS AVANT le correctif et exerces sur le code qui portait
