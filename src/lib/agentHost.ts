@@ -84,10 +84,16 @@ export interface ObservedState {
     running: { id: string; name: string; started_at: string }[];
     finished: number;
   };
+  // Cumul mesure aux messages result du SDK (state.mjs). `duration_ms` ajoute au
+  // Lot 4 (meme site que turns) alimente le resume du panneau detail-au-clic.
   usage: {
     input_tokens: number;
     output_tokens: number;
+    cache_read_input_tokens: number;
+    cache_creation_input_tokens: number;
     cost_usd: number;
+    turns: number;
+    duration_ms: number;
   };
   // CONTEXTE FENETRE - SOURCE UNIQUE (Lot 3, 25/08). Vient de getContextUsage()
   // (SDK, methode pull, mesuree en fin de tour) : `total_tokens` est le CUMUL

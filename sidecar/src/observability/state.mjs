@@ -174,6 +174,7 @@ export function emptyState(slug) {
       cache_creation_input_tokens: 0,
       cost_usd: 0,
       turns: 0,
+      duration_ms: 0, // Lot 4 : cumul de result.duration_ms, meme site que turns
       source: "mesure",
     },
     context: {
@@ -373,6 +374,10 @@ export function applyMessage(st, msg) {
     st.health.state = msg.is_error ? "error" : "idle";
     st.health.last_activity_at = now;
     st.usage.turns += msg.num_turns ?? 0;
+    // Lot 4 : duree cumulee, meme provenance que turns (le result SDK porte
+    // duration_ms + num_turns top-level, sdk.d.ts:4216). Alimente le resume du
+    // panneau detail-au-clic. Meme forme d'accumulation que les champs voisins.
+    st.usage.duration_ms += msg.duration_ms ?? 0;
 
     const u = msg.usage ?? {};
     st.usage.input_tokens += u.input_tokens ?? 0;

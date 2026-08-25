@@ -122,6 +122,15 @@ const SABOTAGES_UI = {
   // "% mesure". Le vecteur qui exige "amorce -> non mesure" doit alors ROUGIR.
   "quota-amorce-affichee-mesuree":
     "JaugeQuota ignore le drapeau amorce et rend une valeur d'amorcage comme un pourcentage mesure au lieu de non-mesure",
+  // CONTEXTE : REPARTITION FABRIQUEE SANS MESURE (Lot 4, 25/08). Le panneau
+  // detail-au-clic n'affiche une repartition /context que si getContextUsage l'a
+  // mesuree (usage_detail present) ; sinon NonMesure. Ce levier fait fabriquer une
+  // repartition alors qu'aucune mesure n'existe. La garantie est portee par le
+  // selecteur pur repartitionContexte (contexte-detail.mjs), verifiee par le
+  // vecteur unitaire contexte-detail.test.mjs (le levier y est injecte, car ce
+  // module de sabotage est localStorage-only donc inerte en node).
+  "contexte-detail-invente":
+    "le panneau de detail du contexte fabrique une repartition alors que getContextUsage n'a rien mesure (usage_detail null), au lieu de rendre NonMesure",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

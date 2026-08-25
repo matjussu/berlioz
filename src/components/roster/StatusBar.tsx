@@ -7,12 +7,13 @@
 // Le tiret disait "il n'y a rien" ; ce n'est pas ce qu'on sait. On sait qu'on
 // n'a pas mesure, et c'est une autre affirmation.
 
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatContext, formatTokens } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
+import { ContexteDetail } from "./ContexteDetail";
 import { NonMesure } from "./NonMesure";
 import { Progression } from "./Progression";
 
@@ -48,6 +49,11 @@ export function StatusBar({
 }) {
   const stopped = agent.status === STATUS.STOPPED;
   const ctx = observed?.context;
+  // DÉTAIL-AU-CLIC (Lot 4) : la jauge s'ouvre en panneau de répartition. État
+  // local, refermé à Échap ou au clic hors du panneau. Se referme aussi si le
+  // contexte cesse d'être mesurable (agent arrêté) : un panneau ouvert sur une
+  // jauge disparue n'aurait plus d'ancre.
+  const [detailOuvert, setDetailOuvert] = useState(false);
   // Remplissage = le POURCENTAGE rendu par getContextUsage() (calcul cote CLI),
   // lu tel quel : re-deriver total/window cote ecran ferait diverger la barre du
   // texte. Le texte affiche total_tokens / window (maxTokens), le meme
@@ -69,12 +75,28 @@ export function StatusBar({
     ? (observed?.model ?? null)
     : (observed?.model_usage?.primary ?? null);
 
+  // Fermeture du panneau : à Échap, et dès que la jauge n'est plus cliquable
+  // (contexte non mesuré / agent arrêté) pour ne pas laisser un panneau orphelin.
+  const jaugeCliquable = !stopped && contexteMesure;
+  useEffect(() => {
+    if (!detailOuvert) return;
+    if (!jaugeCliquable) {
+      setDetailOuvert(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDetailOuvert(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [detailOuvert, jaugeCliquable]);
+
   return (
     <div className="flex h-10 flex-none items-center border-t border-rk-rule bg-rk-footer px-7 text-[12px] text-rk-mid">
       {/* Contexte : MESURE par getContextUsage() (cumul reel, source unique). Sur
           agent arrete, la derniere valeur connue est CONSERVEE et libellee comme
           telle - le stream a disparu, on ne re-mesure plus. */}
-      <Cell label="Contexte">
+      <Cell label="Contexte" className="relative">
         {stopped ? (
           <span className="text-rk-dim">
             conservé{ctx?.total_tokens != null ? ` · ${formatTokens(ctx.total_tokens)}` : ""}
@@ -82,19 +104,41 @@ export function StatusBar({
         ) : contexteMesure ? (
           <>
             {/* Jauge de remplissage du contexte : un rail plein, sans rayon.
-                Elle est en encre et non en vermillon - c'est une valeur
-                passive, on n'agit pas dessus. */}
-            <span className="inline-block h-[5px] w-[72px] overflow-hidden bg-rk-line">
-              <span
-                className="block h-full bg-rk-rule transition-[width] duration-500"
-                style={{ width: `${Math.max(2, (ratio ?? 0) * 100)}%` }}
-              />
-            </span>
-            <span className="text-rk-strong tabular-nums">
-              {formatContext(ctx.total_tokens, ctx.window)}
-            </span>
+                Passive à l'oeil, mais CLIQUABLE (Lot 4) : elle ouvre le détail
+                façon /context. Le remplissage reste l'essentiel visible. */}
+            <button
+              type="button"
+              onClick={() => setDetailOuvert((v) => !v)}
+              aria-expanded={detailOuvert}
+              aria-label="Détail du contexte"
+              data-action="contexte-detail"
+              className="flex items-center gap-2 rounded-sm px-1 -mx-1 hover:bg-rk-line focus-visible:outline focus-visible:outline-1 focus-visible:outline-rk-rule"
+            >
+              <span className="inline-block h-[5px] w-[72px] overflow-hidden bg-rk-line">
+                <span
+                  className="block h-full bg-rk-rule transition-[width] duration-500"
+                  style={{ width: `${Math.max(2, (ratio ?? 0) * 100)}%` }}
+                />
+              </span>
+              <span className="text-rk-strong tabular-nums">
+                {formatContext(ctx.total_tokens, ctx.window)}
+              </span>
+            </button>
             {/* Le tour est reellement suspendu sur le gate d'approbation. */}
             {pending && <span className="text-rk-dim">en pause</span>}
+            {detailOuvert ? (
+              <>
+                {/* Clic hors du panneau : referme. Sous le panneau, au-dessus du reste. */}
+                <button
+                  type="button"
+                  aria-hidden
+                  tabIndex={-1}
+                  onClick={() => setDetailOuvert(false)}
+                  className="fixed inset-0 z-40 cursor-default"
+                />
+                <ContexteDetail context={ctx} usage={observed?.usage} />
+              </>
+            ) : null}
           </>
         ) : (
           <NonMesure quoi="Contexte" />
