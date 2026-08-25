@@ -12,6 +12,7 @@ import { Composer } from "./Composer";
 import { ApprovalCard } from "./ApprovalCard";
 import { ChannelBanner, StartingState, StoppedState } from "./states";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { statutAffiche } from "@/lib/etat-agent.mjs";
 
 // Clefs calculees depuis le contrat : `Record<AgentState, string>` force tsc a
 // exiger les CINQ valeurs. Ajouter une valeur au contrat sans l'etiqueter ici
@@ -106,7 +107,11 @@ export function AgentPane({
               Approbation requise
             </span>
           ) : (
-            <span className="rk-libelle mr-2">{STATUS_LABEL[agent.status]}</span>
+            // ÉTAT FIN (Lot 5) : Endormi / En file quand l'état le dit, sinon le
+            // libellé ordinaire (STATUS_LABEL reste le verrou d'exhaustivité typé).
+            <span className="rk-libelle mr-2">
+              {statutAffiche(agent).libelle ?? STATUS_LABEL[agent.status]}
+            </span>
           )}
           {/* ENDORMIR (C4). Visible SEULEMENT quand l'agent tourne : endormir un
               agent arrete n'a pas de sens, et un bouton grise sur un etat ou il

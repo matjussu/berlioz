@@ -131,6 +131,15 @@ const SABOTAGES_UI = {
   // module de sabotage est localStorage-only donc inerte en node).
   "contexte-detail-invente":
     "le panneau de detail du contexte fabrique une repartition alors que getContextUsage n'a rien mesure (usage_detail null), au lieu de rendre NonMesure",
+  // ETATS FINS : ENDORMI CONFONDU AVEC ARRETE (Lot 5, 25/08). Un agent endormi
+  // (suspendu, reveil auto au prochain message) doit s'afficher DISTINCT d'un
+  // agent arrete (arret sans reveil) - c'est toute la valeur du bouton Endormir.
+  // Ce levier fait rendre "Arrete" pour un endormi : la distinction est perdue.
+  // La garantie vit dans le selecteur pur statutAffiche (etat-agent.mjs), verifiee
+  // par le vecteur unitaire etat-agent.test.mjs (levier injecte, uiSabotage etant
+  // localStorage-only donc inerte en node).
+  "endormi-comme-arrete":
+    "un agent endormi (suspendu) est affiche comme Arrete au lieu d'Endormi : la distinction endormi/arrete disparait",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

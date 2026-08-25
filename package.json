@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "bridge": "node sidecar/src/dev-bridge.mjs",
-    "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs sidecar/graphe.test.mjs src/lib/chat-inbound.test.mjs src/lib/contexte-detail.test.mjs",
+    "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs sidecar/graphe.test.mjs src/lib/chat-inbound.test.mjs src/lib/contexte-detail.test.mjs src/lib/etat-agent.test.mjs",
     "test:messages": "node --test sidecar/test-messages-telegram.mjs",
     "test:messages:e2e": "node sidecar/test-messages-telegram-e2e.mjs",
     "test:messages:pipeline": "node sidecar/test-messages-telegram-pipeline.mjs",

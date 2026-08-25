@@ -34,6 +34,14 @@ export interface AgentStatus {
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+  // ÉTATS FINS (Lot 5). Drapeaux d'AFFICHAGE dérivés des events du moteur, PAS de
+  // nouvelles valeurs de statut (le vocabulaire STATUS reste source unique sous
+  // contrat d'exhaustivité). `status` reste STOPPED ; l'écran dérive l'état fin
+  // via statutAffiche (etat-agent.mjs). Effacés dès que l'agent redevient vivant.
+  //  - suspendu : endormi (agent.suspendu), réveil auto au prochain message
+  //  - enFile   : cold-start bloqué au plafond MAX_AWAKE (agent.start-differe)
+  suspendu?: { raison: string } | null;
+  enFile?: { position: number | null } | null;
 }
 
 // Capacites d'effort MESUREES aupres du SDK (`supportedModels()`), jamais
@@ -610,6 +618,14 @@ export type HostEvent =
   | { event: "agent.error"; params: { agent: string; message: string } }
   | { event: "agent.exit"; params: { agent: string; code: number | null } }
   | { event: "agent.log"; params: { agent: string; stream: string; data: string } }
+  // CYCLE DE VIE (C3/C4), déjà émis par le superviseur (supervisor.mjs), câblés à
+  // l'affichage au Lot 5. `raison` distingue le sommeil AUTO (idle/RAM) du MANUEL
+  // (bouton Endormir). `reveil-differe` est déclaré comme event connu mais reste
+  // sans effet d'affichage (l'agent reste Endormi, réveil reporté).
+  | { event: "agent.suspendu"; params: { agent: string; raison: string } }
+  | { event: "agent.reveille"; params: { agent: string } }
+  | { event: "agent.reveil-differe"; params: { agent: string; raison: string } }
+  | { event: "agent.start-differe"; params: { agent: string; raison: string; file: number } }
   // Quota d'abonnement. GLOBAL : l'evenement ne porte aucun agent, parce que
   // la valeur n'appartient a aucun.
   | { event: "quota.observed"; params: QuotaView }
