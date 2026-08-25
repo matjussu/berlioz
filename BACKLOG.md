@@ -205,6 +205,30 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     levier -> "stopped" (la distinction est perdue). VERT sans levier, ROUGE sous levier.
   - **Gate** (Lots 4-7 sans verify-web) : tsc + vite build + test:sec + le vecteur unitaire, tous VERTS.
     NonMesure préservé : un drapeau périmé sur un agent vivant est ignoré (garde `=== STOPPED`).
+- **Fil enrichi : réfléchit + durée du tour en direct + commandes bash** - LIVRÉ 25/08 (Lot 6
+  chantier "affichage conversations", base d327171). Le fil (Conversation.tsx) montre maintenant, en
+  bas, ce que l'agent fait EN DIRECT quand il travaille.
+  - **Données déjà mesurées (aucun backend).** "réfléchit" = `observed.busy && current_tool===null`
+    (busy = status==="working", publicView state.mjs:537). Commandes bash = `observed.shells.running`
+    ({command, started_at}, state.mjs:543) - `shells` était exposé par le moteur mais ABSENT du type
+    ObservedState : ajouté (agentHost.ts). Durée du tour = `at` du dernier message user.
+  - **Garde ANTI FAUX-VERT sur la durée du tour (demande Jarvis).** Une durée gonflée est un
+    faux-vert. `debutTourValide(messages)` rend le `at` du dernier message user, MAIS null si un
+    assistant TERMINÉ le suit : le tour qu'il a déclenché est clos, un busy courant vient d'ailleurs
+    (bus/agent-agent/cold-start, bulle au Lot 7) -> pas de durée périmée. Détection RÉELLE, couverte
+    par un cas de test unitaire dédié.
+  - **Sélecteur PUR** `src/lib/fil-enrichi.mjs` (+ .d.mts) : `activiteEnCours(observed, {sabote})` ->
+    {busy, reflechit, outil, shells} et `debutTourValide(messages)`. Hook live `useMaintenant`
+    (setInterval 1s via l'horloge épinglable -> déterministe en test). Composant `ActiviteEnCours`
+    (bas du fil) : réfléchit / outil + durée du tour en direct, puis chaque commande bash + sa durée.
+    RIEN si pas busy et aucun shell (NonMesure par l'absence). observed passé de AgentPane à
+    Conversation. toolTrace existant conservé (le texte de la commande est le complément).
+  - **Falsification règle 9** : levier `reflechit-ment` (uiSabotage) INJECTÉ dans activiteEnCours ->
+    "réfléchit" affiché à tort (au repos ou pendant qu'un outil tourne). Vecteur unitaire
+    `src/lib/fil-enrichi.test.mjs` (test:unit) : busy sans outil -> reflechit ; idle/outil -> non ;
+    sous levier -> à tort (ROUGE). Plus les cas de `debutTourValide` (dont le stale -> null).
+  - **Gate** (Lots 4-7 sans verify-web) : tsc + vite build + test:sec + le vecteur unitaire (85/85),
+    tous VERTS.
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À

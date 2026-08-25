@@ -140,6 +140,14 @@ const SABOTAGES_UI = {
   // localStorage-only donc inerte en node).
   "endormi-comme-arrete":
     "un agent endormi (suspendu) est affiche comme Arrete au lieu d'Endormi : la distinction endormi/arrete disparait",
+  // FIL ENRICHI : "REFLECHIT" AFFICHE A TORT (Lot 6, 25/08). L'indicateur
+  // "réfléchit" ne doit apparaitre QUE si l'agent travaille vraiment sans outil
+  // en cours (busy && current_tool===null). Ce levier le montre a tort - meme au
+  // repos ou pendant qu'un outil tourne. La garantie vit dans le selecteur pur
+  // activiteEnCours (fil-enrichi.mjs), verifiee par fil-enrichi.test.mjs (levier
+  // injecte, uiSabotage etant localStorage-only donc inerte en node).
+  "reflechit-ment":
+    "l'indicateur 'réfléchit' est affiche alors que l'agent ne travaille pas (ou pendant qu'un outil tourne) : un temoin de reflexion qui ne s'eteint jamais",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
