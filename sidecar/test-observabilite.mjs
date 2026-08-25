@@ -43,6 +43,7 @@ const RESULT = {
   subtype: "success",
   num_turns: 1,
   total_cost_usd: 0.2626995,
+  duration_ms: 8200,
   usage: {
     input_tokens: 4,
     output_tokens: 255,
@@ -223,6 +224,9 @@ const CTXUSAGE = {
   const v = publicView(st);
   check(v.usage.cost_usd > 0 && v.usage.source === "mesure", "O5: cout MESURE (total_cost_usd)");
   check(v.usage.output_tokens === 255, "O5: tokens mesures, pas estimes");
+  // Lot 4 : la duree cumulee vient du result SDK (duration_ms), meme site que
+  // turns/cost. Alimente le resume du panneau detail-au-clic.
+  check(v.usage.duration_ms === 8200, "O5: duree cumulee mesuree (result.duration_ms)");
 }
 
 // ---------- O5b contexte : SOURCE UNIQUE getContextUsage, jamais derive ----------

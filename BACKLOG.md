@@ -147,6 +147,34 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     exercée headless (le mock n'expose pas getContextUsage) -> à valider sur session réelle sous auth
     abonnement. Et à confirmer (non établi statiquement, règle 13) : que `percentage` du SDK porte sur
     `maxTokens` et non `rawMaxTokens` (le texte affiche total/maxTokens ; la barre lit percentage).
+- **Détail du contexte au clic (panneau /context)** - LIVRÉ 25/08 (Lot 4 chantier "affichage
+  conversations", base e2da3f2). Un clic sur la jauge de contexte ouvre un panneau de répartition
+  façon /context. Principe verrouillé : essentiel-visible (la jauge reste) / détail-au-clic.
+  - **Données, toutes DÉJÀ mesurées (aucune nouvelle mesure sauf la durée).** Répartition depuis
+    `st.context.usage_detail` (getContextUsage, Lot 3) : categories[]/mcpTools[]/memoryFiles[]. Résumé
+    tokens/coût/tours depuis `st.usage` (déjà accumulé aux result, déjà affiché Accueil.tsx:814).
+    SEULE addition backend : `st.usage.duration_ms` accumulé au result (state.mjs, même site que
+    `turns` ; `SDKResultSuccess.duration_ms` sdk.d.ts:4216). **usage_EXPERIMENTAL écarté** (décision
+    revue avec Jarvis) : il aurait dupliqué tokens/coût en une 2e source divergente de Accueil:814, et
+    ne porte même pas `num_turns`.
+  - **Sélecteur PUR** `src/lib/contexte-detail.mjs` (+ `.d.mts`, patron chat-inbound/arbitrage) :
+    `repartitionContexte(context, {sabote})` -> {categories, mcpTools, memoryFiles} | null (NonMesure)
+    et `resumeUsage(usage)` -> résumé | null (tant qu'aucun tour). Panneau `ContexteDetail.tsx` en
+    popover au-dessus de la barre, ouvert au clic sur la jauge (`data-action="contexte-detail"`),
+    refermé à Échap / clic hors / jauge non mesurée. gridRows[][] non affiché (plus tard si Matteo
+    veut la grille exacte).
+  - **Falsification règle 9** : levier `contexte-detail-invente` (uiSabotage.ts) INJECTÉ dans le
+    sélecteur (uiSabotage est localStorage-only donc inerte en node) -> quand usage_detail est null, le
+    sélecteur fabrique une répartition au lieu de rendre NonMesure. Vecteur UNITAIRE
+    `src/lib/contexte-detail.test.mjs` (node --test, dans test:unit) : mesuré -> lignes ; vide -> null ;
+    sous levier -> fabriqué (le test exige que honnête != saboté ET que honnête == null). VERT sans
+    levier, ROUGE sous levier.
+  - **Gate** (décision Matteo 25/08, Lots 4-7 sans verify-web) : tsc + vite build + test:sec + le
+    vecteur unitaire, tous VERTS. Aucune régression visuelle, aucun oracle vision, aucune capture. Le
+    contrôle d'affichage passe au TEST LIVE final de Matteo.
+  - **Garde anti-scope-creep** : `st.usage` accumule des totaux par-requête (`+= num_turns/cost/
+    duration`) ; aucun double-compte suspecté (accumulation par-requête cohérente, non mesurée sur une
+    vraie session multi-tours). Rien à corriger dans ce lot.
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À

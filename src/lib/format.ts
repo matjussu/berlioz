@@ -28,6 +28,24 @@ export function formatContext(
   return `${formatTokens(used)} / ${formatTokens(window)}`;
 }
 
+/** Cout en dollars : "0,26 $", "1,2 $", null -> "—" (Lot 4, panneau detail). */
+export function formatCout(usd: number | null | undefined): string {
+  if (usd == null) return "—";
+  const s = usd < 10 ? usd.toFixed(2) : usd.toFixed(1);
+  return `${s.replace(".", ",")}${NBSP}$`;
+}
+
+/** Duree lisible : "820 ms", "8,2 s", "1 min 20 s", null -> "—" (Lot 4). */
+export function formatDuree(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  if (ms < 1000) return `${Math.round(ms)}${NBSP}ms`;
+  const s = ms / 1000;
+  if (s < 60) return `${(s < 10 ? s.toFixed(1) : String(Math.round(s))).replace(".", ",").replace(",0", "")}${NBSP}s`;
+  const min = Math.floor(s / 60);
+  const reste = Math.round(s % 60);
+  return `${min}${NBSP}min${reste ? ` ${reste}${NBSP}s` : ""}`;
+}
+
 // contextRatio (used/window) RETIRE avec la source unique (Lot 3, 25/08) : la
 // jauge lit desormais getContextUsage().percentage (calcul cote CLI) directement,
 // plus aucun ratio derive cote ecran. formatContext ci-dessus reste : il rend le
