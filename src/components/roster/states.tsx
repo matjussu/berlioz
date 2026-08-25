@@ -21,6 +21,7 @@
 
 import type { AgentStatus } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
+import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { AgentAvatar } from "./AgentAvatar";
 
 /** Battement d'attente : un carre plein qui clignote, idiome du curseur. */
@@ -125,13 +126,23 @@ export function StoppedState({
   onRestart: () => void;
   approbationEnAttente?: boolean;
 }) {
+  // ÉTAT FIN (Lot 5) : endormi et en file d'attente sont des arrêts D'UNE AUTRE
+  // NATURE (réveil auto / créneau à venir), on le dit au lieu d'un "arrêté" plat.
+  const etat = statutAffiche(agent);
+  const endormi = etat.cle === "endormi";
+  const enFile = etat.cle === "en-file";
+  const titre = endormi
+    ? `${agent.name} est endormi`
+    : enFile
+      ? `${agent.name} est en file d'attente`
+      : `${agent.name} est arrêté`;
   return (
     <div className="rk-fade flex flex-1 items-center justify-center px-12">
       <div className="flex max-w-[70ch] flex-col items-start">
         <div className="mb-5 flex items-center gap-3.5">
           <AgentAvatar slug={agent.slug} taille={44} etat="arrete" />
           <div>
-            <div className="rk-libelle-fort">{agent.name} est arrêté</div>
+            <div className="rk-libelle-fort">{titre}</div>
             <div className="rk-libelle mt-1">
               {agent.started_at
                 ? `Démarré ${formatRelative(agent.started_at)}`
@@ -140,8 +151,11 @@ export function StoppedState({
           </div>
         </div>
         <div className="rk-prose mb-5">
-          Son processus ne tourne pas sur cette machine. Sa mémoire et cette conversation sont
-          conservées, tout reprendra exactement où vous en étiez.
+          {endormi
+            ? "Il a rendu sa RAM pour laisser la place. Sa mémoire et cette conversation sont conservées : il se réveille tout seul au premier message."
+            : enFile
+              ? `Le plafond d'agents éveillés est atteint${etat.position != null ? ` (${etat.position} en attente)` : ""}. Il démarrera dès qu'un créneau se libère.`
+              : "Son processus ne tourne pas sur cette machine. Sa mémoire et cette conversation sont conservées, tout reprendra exactement où vous en étiez."}
         </div>
         {/* Choix assume V1 (arbitrage Matteo 22/07) : une demande en attente
             sur un agent arrete n'offre AUCUN geste de decision ici - on

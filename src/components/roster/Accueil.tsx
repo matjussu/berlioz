@@ -33,6 +33,7 @@ import type { TraficMessage } from "@/hooks/useRoster";
 // sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
 // `etat-ordre.mjs` a fermee apres douze heures de comptes contradictoires.
 import { lectureArbitrages, libelleRattachement } from "@/lib/arbitrage.mjs";
+import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatRelative, formatTokens } from "@/lib/format";
 import { maintenant } from "@/lib/horloge";
@@ -776,6 +777,10 @@ function Registre({
           const obs = observed[slug];
           const attente = (approvals[slug] ?? []).length > 0;
           const arrete = a.status === "stopped" || a.status === "error";
+          // ÉTAT FIN (Lot 5) : Endormi / En file. `libelle` n'est présent que
+          // pour ces états ; on l'affiche avant la description, il dit POURQUOI
+          // l'agent est arrêté.
+          const etat = statutAffiche(a);
           return (
             <button
               key={slug}
@@ -800,6 +805,9 @@ function Registre({
                   <span className="mt-0.5 block truncate text-[11px] text-rk-dim">
                     {attente ? (
                       <span className="text-rk-accent-txt">Attend votre accord</span>
+                    ) : etat.libelle ? (
+                      // Endormi / En file : distinct d'un arrêt ordinaire.
+                      etat.libelle
                     ) : obs?.plan?.total != null ? (
                       <Progression plan={obs.plan} compact />
                     ) : (

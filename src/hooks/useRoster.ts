@@ -26,6 +26,7 @@ import {
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
+import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
 
 export interface ChatMessage {
   role: "user" | "assistant";
@@ -199,9 +200,19 @@ type Action =
 
 function upsertAgent(state: RosterState, s: AgentStatus): RosterState {
   const order = state.order.includes(s.slug) ? state.order : [...state.order, s.slug];
+  // ÉTATS FINS (Lot 5) : suspendu/enFile sont dérivés d'events de cycle de vie,
+  // pas portés par agent.status. On les CONSERVE tant que l'agent reste stopped
+  // (endormi / en file EXPLIQUENT pourquoi il est stopped) ; on les efface dès
+  // qu'il redevient vivant (starting/idle/working) : il tourne, il n'est plus ni
+  // endormi ni en attente d'un créneau.
+  const prev = state.agents[s.slug];
+  const vivant = s.status !== STATUS.STOPPED && s.status !== STATUS.ERROR;
+  const flags = vivant
+    ? { suspendu: null, enFile: null }
+    : { suspendu: prev?.suspendu ?? null, enFile: prev?.enFile ?? null };
   return {
     ...state,
-    agents: { ...state.agents, [s.slug]: s },
+    agents: { ...state.agents, [s.slug]: { ...s, ...flags } },
     order,
     selected: state.selected ?? s.slug,
   };
@@ -306,6 +317,20 @@ function reducer(state: RosterState, action: Action): RosterState {
 
         case "agent.status":
           return upsertAgent(state, ev.params);
+
+        // CYCLE DE VIE (Lot 5) : le moteur émet déjà ces events (supervisor.mjs),
+        // on les câble aux drapeaux d'affichage (endormi vs arrêté, cold-start /
+        // file d'attente). appliquerLifecycle est pur et testé (etat-agent.mjs).
+        // Ils ne créent pas l'agent : un event pour un slug inconnu est ignoré.
+        case "agent.suspendu":
+        case "agent.reveille":
+        case "agent.reveil-differe":
+        case "agent.start-differe": {
+          const slug = ev.params.agent;
+          const agent = state.agents[slug];
+          if (!agent) return state;
+          return { ...state, agents: { ...state.agents, [slug]: appliquerLifecycle(agent, ev) } };
+        }
 
         // FIL DE VISIBILITE (C6) : on capte le trafic AGENT->AGENT. Une
         // enveloppe dont from OU to n'est pas un agent (connecteur tg:*, hub,
@@ -462,6 +487,11 @@ function reducer(state: RosterState, action: Action): RosterState {
               status: STATUS.STOPPED,
               pid: null,
               session_id: null,
+              // Moteur mort = ARRÊTÉ, pas endormi ni en file : on efface les
+              // drapeaux d'état fin (Lot 5). Un agent "endormi" sous un moteur
+              // mort mentirait - c'est l'écran de secours C6 qui prend la main.
+              suspendu: null,
+              enFile: null,
             };
           }
           const channels: Record<string, ChannelView> = {};

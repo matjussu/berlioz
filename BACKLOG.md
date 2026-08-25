@@ -175,6 +175,36 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   - **Garde anti-scope-creep** : `st.usage` accumule des totaux par-requête (`+= num_turns/cost/
     duration`) ; aucun double-compte suspecté (accumulation par-requête cohérente, non mesurée sur une
     vraie session multi-tours). Rien à corriger dans ce lot.
+- **États fins : Endormi distinct d'Arrêté + file d'attente / cold-start** - LIVRÉ 25/08 (Lot 5
+  chantier "affichage conversations", base 639e0b4). Le moteur émettait déjà les events, l'écran les
+  jetait : Endormi et Arrêté étaient indistinguables, la file d'attente au plafond invisible.
+  - **Backend déjà en place (correction de ma re-validation, règle 13).** `agent.suspendu`
+    (supervisor.mjs:186), `agent.reveille` (762), `agent.reveil-differe` (766) ET `agent.start-differe`
+    (1854, mise en file au plafond MAX_AWAKE) sont TOUS émis depuis le lot C3 (cbe8cda), à 8bf2328 comme
+    à 639e0b4. Ma re-validation Lot 3 avait dit "start-differe n'existe nulle part" - FAUX, grep tronqué
+    avant la ligne 1854. Donc Lot 5 = pur front (câbler l'existant), aucun nouvel event moteur.
+  - **Design : drapeaux d'affichage, PAS de nouvelle valeur STATUS.** Le vocabulaire STATUS
+    (status-agent.mjs) reste source unique sous contrat d'exhaustivité (test-status-enum + le type
+    `Record<AgentState,string>` de STATUS_LABEL dans AgentPane, verrou GARDÉ). J'ajoute à AgentStatus
+    (agentHost.ts) `suspendu?: {raison}|null` (endormi) et `enFile?: {position}|null` (cold-start) ;
+    `status` reste STOPPED, l'état fin est DÉRIVÉ.
+  - **Câblage.** `agent.suspendu/reveille/reveil-differe/start-differe` ajoutés au type HostEvent
+    (agentHost.ts) + cases reducer (useRoster.ts) via `appliquerLifecycle` (pur). Les drapeaux sont
+    CONSERVÉS tant que l'agent reste stopped (ils expliquent POURQUOI il est stopped) et EFFACÉS dès
+    qu'il redevient vivant (upsertAgent) OU sur host.down (moteur mort = arrêté, pas endormi - bon edge).
+  - **Module pur** `src/lib/etat-agent.mjs` (+ .d.mts) : `appliquerLifecycle(agent, event)` +
+    `statutAffiche(agent, {sabote})` -> {cle, libelle?}. `libelle` n'est rendu que pour les états FINS
+    (Endormi / En file) ; pour un statut ordinaire, l'appelant retombe sur STATUS_LABEL (verrou
+    d'exhaustivité conservé côté AgentPane). Rendu routé : AgentPane (libellé), liste Accueil
+    (Accueil.tsx, avant la description), states.tsx (écran plein : titre + prose distincts endormi /
+    en file / arrêté).
+  - **Falsification règle 9** : levier `endormi-comme-arrete` (uiSabotage) INJECTÉ dans statutAffiche
+    (uiSabotage localStorage-only, inerte en node) -> un endormi retombe sur son statut ordinaire
+    (STOPPED -> "Arrêté" au rendu). Vecteur UNITAIRE `src/lib/etat-agent.test.mjs` (test:unit) : event
+    -> appliquerLifecycle -> statutAffiche. suspendu -> "endormi" ; start-differe -> "en-file" ; sous
+    levier -> "stopped" (la distinction est perdue). VERT sans levier, ROUGE sous levier.
+  - **Gate** (Lots 4-7 sans verify-web) : tsc + vite build + test:sec + le vecteur unitaire, tous VERTS.
+    NonMesure préservé : un drapeau périmé sur un agent vivant est ignoré (garde `=== STOPPED`).
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À
