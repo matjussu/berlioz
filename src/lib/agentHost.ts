@@ -52,6 +52,24 @@ export interface EffortCapabilities {
   >;
 }
 
+// Repartition rendue par getContextUsage() (SDK, SDKControlGetContextUsageResponse,
+// sdk.d.ts:3028). Surfacee TELLE QUELLE par le moteur (Lot 3) pour que le panneau
+// /context (Lot 4) n'ait qu'a l'afficher. Champs releves sur le type SDK 0.3.215 ;
+// facultatifs marques `?` cote SDK.
+export interface ContexteUsageDetail {
+  totalTokens: number;
+  maxTokens: number;
+  rawMaxTokens: number;
+  percentage: number;
+  model: string;
+  categories: { name: string; tokens: number; color: string; isDeferred?: boolean }[];
+  mcpTools: { name: string; serverName: string; tokens: number; isLoaded?: boolean }[];
+  memoryFiles: { path: string; type: string; tokens: number }[];
+  gridRows?: unknown[][];
+  systemPromptSections?: { name: string; tokens: number }[];
+  systemTools?: { name: string; tokens: number }[];
+}
+
 // Vue publique de l'observabilite (sidecar publicView). Tout ici est MESURE
 // a partir des messages du SDK : rien n'est devine. Les champs nuls signifient
 // "pas encore mesure", et l'UI les affiche comme indisponibles, jamais 0.
@@ -71,9 +89,19 @@ export interface ObservedState {
     output_tokens: number;
     cost_usd: number;
   };
+  // CONTEXTE FENETRE - SOURCE UNIQUE (Lot 3, 25/08). Vient de getContextUsage()
+  // (SDK, methode pull, mesuree en fin de tour) : `total_tokens` est le CUMUL
+  // reel du contexte, `percent` le pourcentage calcule cote CLI (la jauge le lit
+  // tel quel). `source` distingue "mesure" de "indisponible" (stream absent,
+  // agent arrete : l'UI conserve alors la derniere valeur ou affiche NonMesure).
+  // `usage_detail` porte la repartition ENTIERE facon /context (panneau Lot 4).
   context: {
+    total_tokens: number | null;
     window: number | null;
-    last_turn_tokens: number | null;
+    percent: number | null;
+    source: "mesure" | "indisponible";
+    note: string | null;
+    usage_detail: ContexteUsageDetail | null;
   };
   // RECONCILIATION (pont declare-vs-reel). Le REEL du modele = les CLES de
   // result.modelUsage (turn-requiring : null tant qu'aucun tour), l'effort

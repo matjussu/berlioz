@@ -145,7 +145,18 @@ export const SABOTAGES = {
   "digest-stale-cache": "le digest est relu depuis le cache au lieu d'etre reconstruit",
   "obs-tools-all-used": "tout outil disponible est marque comme utilise",
   "obs-never-busy": "l'agent est toujours affiche en attente, meme occupe",
-  "obs-fake-context": "un pourcentage de contexte est fabrique sans window connue",
+  "obs-fake-context":
+    "un pourcentage de contexte est fabrique alors que getContextUsage n'a rien rendu d'exploitable (Lot 3 : la garde vit dans appliquerContexteUsage, plus dans la derivation dernier-tour retiree)",
+  // ---- Lot 3 CONTEXTE GLOBAL VRAI (25/08). Un levier.
+  //
+  // La jauge lit desormais getContextUsage().totalTokens (cumul reel du
+  // contexte, mesure SDK) au lieu de l'occupation approchee du dernier tour
+  // (input+cache) qu'elle derivait. Ce levier RESTAURE la derivation
+  // dernier-tour dans applyMessage ET fait taire appliquerContexteUsage : la
+  // jauge affiche alors l'occupation d'UN tour, qui sous-estime le remplissage
+  // reel. Le vecteur qui exige source "mesure" (getContextUsage) rougit.
+  "contexte-proxy-dernier-tour":
+    "la jauge de contexte retombe sur le proxy dernier-tour (input+cache d'un seul tour) au lieu du cumul reel getContextUsage : le remplissage ment, il sous-estime l'occupation reelle du contexte.",
   "batch-one-by-one": "l'arriere est injecte un message par tour au lieu d'un lot",
   "discord-route-guess": "un salon sans regle ni defaut est route vers un agent devine",
   "ritual-meuble": "un rituel sans contenu fabrique des sections de remplissage",

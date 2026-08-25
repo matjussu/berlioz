@@ -575,7 +575,16 @@ const CASES = [
     guarantee: "aucun pourcentage de contexte sans denominateur mesure",
     script: "test-observabilite.mjs",
     sabotage: "obs-fake-context",
-    breaks: "un denominateur par defaut est fabrique",
+    breaks: "un pourcentage est fabrique alors que getContextUsage n'a rien rendu (O6)",
+  },
+  {
+    // Lot 3 CONTEXTE GLOBAL VRAI (25/08). La jauge lit le CUMUL reel rendu par
+    // getContextUsage() (source unique), pas l'occupation approchee d'un tour.
+    id: "OBS-CTX-VRAI",
+    guarantee: "la jauge lit le cumul reel getContextUsage, pas l'occupation d'un seul tour",
+    script: "test-observabilite.mjs",
+    sabotage: "contexte-proxy-dernier-tour",
+    breaks: "la derivation dernier-tour est restauree : la source retombe a 'derive', O5b rougit",
   },
   {
     id: "BATCH",

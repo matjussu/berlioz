@@ -778,6 +778,41 @@ function mesurerMcp(stream, cliche, sessionIdMesure) {
     );
 }
 
+/**
+ * CONTEXTE FENETRE VRAI (Lot 3, 25/08). getContextUsage() (interface Query,
+ * methode PULL, sdk.d.ts:2403) rend le CUMUL reel du contexte - totalTokens,
+ * maxTokens, percentage, plus la repartition facon /context. La jauge lisait
+ * jusqu'ici l'occupation approchee d'un seul tour, qui sous-estime le
+ * remplissage ; c'est desormais cette mesure qui la nourrit (source unique).
+ *
+ * Appelee a CHAQUE fin de tour, et c'est la difference avec les deux autres
+ * mesures pull : mcpServerStatus se STABILISE (mesure une fois), l'amorce quota
+ * est ONE-SHOT au boot ; le contexte, lui, GROSSIT a chaque tour, donc la jauge
+ * doit etre re-mesuree pour rester vivante.
+ *
+ * En tache de fond et sous minuteur : la mesure ne doit ni retarder le tour
+ * suivant ni rester en l'air. Son echec degrade vers le silence - l'ecran
+ * conserve la derniere valeur connue, ou reste en NonMesure - jamais vers un
+ * affichage faux (appliquerContexteUsage rend NonMesure sur un payload vide).
+ */
+function mesurerContexte(stream, sessionIdMesure) {
+  const appel = stream.getContextUsage;
+  if (typeof appel !== "function") return; // methode absente : on se tait
+  (async () => {
+    try {
+      const payload = await Promise.race([
+        appel.call(stream),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("contexte : sans reponse")), 8000)),
+      ]);
+      process.send?.({ type: "contexte-usage", payload, session_id: sessionIdMesure });
+    } catch {
+      // Silence VOLONTAIRE. Aucune mesure = l'ecran garde la derniere valeur
+      // connue (ou NonMesure). Emettre un etat degrade ici ferait dependre
+      // l'affichage d'un appel qui a pu simplement expirer.
+    }
+  })();
+}
+
 async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, disallowedTools = [], model, effort, outilsProjet = false }) {
   // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
   // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
@@ -947,6 +982,9 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     process.send?.({ type: "stream", payload: msg });
     if (msg.type === "result") {
       process.send?.({ type: "idle" });
+      // FIN DE TOUR : re-mesure du contexte fenetre (getContextUsage). Le
+      // contexte a grossi ce tour-ci, la jauge doit suivre (source unique, Lot 3).
+      mesurerContexte(stream, sessionId);
     }
   }
 }

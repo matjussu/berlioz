@@ -28,14 +28,10 @@ export function formatContext(
   return `${formatTokens(used)} / ${formatTokens(window)}`;
 }
 
-/** Ratio 0..1 pour la jauge de contexte, ou null si non mesurable. */
-export function contextRatio(
-  used: number | null | undefined,
-  window: number | null | undefined,
-): number | null {
-  if (used == null || !window) return null;
-  return Math.max(0, Math.min(1, used / window));
-}
+// contextRatio (used/window) RETIRE avec la source unique (Lot 3, 25/08) : la
+// jauge lit desormais getContextUsage().percentage (calcul cote CLI) directement,
+// plus aucun ratio derive cote ecran. formatContext ci-dessus reste : il rend le
+// texte "total / window".
 
 /** "il y a 4 min", "il y a 2 h", "hier 18:42", "à l'instant". */
 export function formatRelative(iso: string | null | undefined, now = maintenant()): string {

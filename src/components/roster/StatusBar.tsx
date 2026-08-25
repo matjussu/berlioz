@@ -10,7 +10,7 @@
 import type { ReactNode } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
-import { contextRatio, formatContext, formatTokens } from "@/lib/format";
+import { formatContext, formatTokens } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { NonMesure } from "./NonMesure";
@@ -48,7 +48,14 @@ export function StatusBar({
 }) {
   const stopped = agent.status === STATUS.STOPPED;
   const ctx = observed?.context;
-  const ratio = contextRatio(ctx?.last_turn_tokens, ctx?.window);
+  // Remplissage = le POURCENTAGE rendu par getContextUsage() (calcul cote CLI),
+  // lu tel quel : re-deriver total/window cote ecran ferait diverger la barre du
+  // texte. Le texte affiche total_tokens / window (maxTokens), le meme
+  // denominateur que celui du pourcentage SDK. Mesure a confirmer au test live :
+  // que percentage porte bien sur maxTokens et non rawMaxTokens (non etabli
+  // statiquement, cf sdk.d.ts:3035-3038 sans prose).
+  const contexteMesure = ctx?.source === "mesure" && ctx.percent != null;
+  const ratio = ctx?.percent != null ? Math.max(0, Math.min(1, ctx.percent / 100)) : null;
   const tool = observed?.current_tool?.name ?? null;
   const subagents = observed?.subagents.running.length ?? 0;
   // MODELE REELLEMENT MONTE, pas l'echo de la requete. Le reel = la cle primaire
@@ -64,14 +71,15 @@ export function StatusBar({
 
   return (
     <div className="flex h-10 flex-none items-center border-t border-rk-rule bg-rk-footer px-7 text-[12px] text-rk-mid">
-      {/* Contexte : mesure (context.window vient du SDK). Sur agent arrete, la
-          derniere valeur connue est CONSERVEE et libellee comme telle. */}
+      {/* Contexte : MESURE par getContextUsage() (cumul reel, source unique). Sur
+          agent arrete, la derniere valeur connue est CONSERVEE et libellee comme
+          telle - le stream a disparu, on ne re-mesure plus. */}
       <Cell label="Contexte">
         {stopped ? (
           <span className="text-rk-dim">
-            conservé{ctx?.last_turn_tokens != null ? ` · ${formatTokens(ctx.last_turn_tokens)}` : ""}
+            conservé{ctx?.total_tokens != null ? ` · ${formatTokens(ctx.total_tokens)}` : ""}
           </span>
-        ) : ctx?.window ? (
+        ) : contexteMesure ? (
           <>
             {/* Jauge de remplissage du contexte : un rail plein, sans rayon.
                 Elle est en encre et non en vermillon - c'est une valeur
@@ -83,7 +91,7 @@ export function StatusBar({
               />
             </span>
             <span className="text-rk-strong tabular-nums">
-              {formatContext(ctx.last_turn_tokens, ctx.window)}
+              {formatContext(ctx.total_tokens, ctx.window)}
             </span>
             {/* Le tour est reellement suspendu sur le gate d'approbation. */}
             {pending && <span className="text-rk-dim">en pause</span>}
