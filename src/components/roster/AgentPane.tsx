@@ -182,6 +182,7 @@ export function AgentPane({
           agentSlug={agent.slug}
           agentName={agent.name}
           messages={messages}
+          observed={observed}
           toolTrace={toolTrace}
           approvalCard={
             pending && (

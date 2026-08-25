@@ -92,6 +92,13 @@ export interface ObservedState {
     running: { id: string; name: string; started_at: string }[];
     finished: number;
   };
+  // COMMANDES SHELL (Lot 6). Déjà exposé par publicView (state.mjs) mais absent
+  // du type jusqu'ici. `running` porte le TEXTE de la commande et son début : le
+  // fil montre la commande le temps qu'elle tourne, avec sa durée en direct.
+  shells: {
+    running: { id: string; command: string; started_at: string }[];
+    finished: number;
+  };
   // Cumul mesure aux messages result du SDK (state.mjs). `duration_ms` ajoute au
   // Lot 4 (meme site que turns) alimente le resume du panneau detail-au-clic.
   usage: {

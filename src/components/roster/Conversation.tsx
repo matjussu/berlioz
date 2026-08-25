@@ -11,7 +11,10 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "@/hooks/useRoster";
+import type { ObservedState } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
+import { debutTourValide } from "@/lib/fil-enrichi.mjs";
+import { ActiviteEnCours } from "./ActiviteEnCours";
 
 // POSITIONS DE LECTURE, PAR AGENT ET HORS DU COMPOSANT.
 //
@@ -112,6 +115,7 @@ export function Conversation({
   agentSlug,
   agentName,
   messages,
+  observed,
   toolTrace = [],
   approvalCard = null,
 }: {
@@ -120,6 +124,9 @@ export function Conversation({
   agentSlug: string;
   agentName: string;
   messages: ChatMessage[];
+  /** Observabilite mesuree de l'agent (Lot 6) : alimente l'activite en cours
+   *  (reflechit / outil / commandes bash) en bas du fil. */
+  observed?: ObservedState;
   toolTrace?: { id: string; name: string; done: boolean }[];
   approvalCard?: ReactNode;
 }) {
@@ -289,6 +296,10 @@ export function Conversation({
             ))}
           </div>
         )}
+        {/* ACTIVITÉ EN COURS (Lot 6) : réfléchit / outil + durée du tour en
+            direct, et les commandes bash le temps qu'elles tournent. La durée du
+            tour est gardée contre le faux-vert (debutTourValide). */}
+        <ActiviteEnCours observed={observed} tourDebut={debutTourValide(messages)} />
         {approvalCard}
       </div>
     </div>
