@@ -7,7 +7,7 @@
 // Usage : node test-observabilite.mjs
 
 import assert from "node:assert/strict";
-import { emptyState, applyMessage, publicView } from "./src/observability/state.mjs";
+import { emptyState, applyMessage, appliquerContexteUsage, publicView } from "./src/observability/state.mjs";
 
 let failures = 0;
 const check = (ok, label) => {
@@ -52,6 +52,26 @@ const RESULT = {
   modelUsage: {
     "claude-opus-4-8[1m]": { contextWindow: 1000000, maxOutputTokens: 64000 },
   },
+};
+
+// Forme REELLE de getContextUsage() (SDK 0.3.215, interface Query, sdk.d.ts:2403
+// -> SDKControlGetContextUsageResponse 3028). C'est la MESURE du contexte
+// fenetre : totalTokens est le CUMUL reel (prompt systeme, outils, historique,
+// memoire), maxTokens la fenetre, percentage le calcul cote CLI. Pull, pas
+// message stream : le moteur l'appelle en fin de tour (agent-child mesurerContexte).
+const CTXUSAGE = {
+  categories: [
+    { name: "Prompt systeme", tokens: 12000, color: "#888888" },
+    { name: "Messages", tokens: 130000, color: "#44aa99" },
+  ],
+  totalTokens: 150000,
+  maxTokens: 200000,
+  rawMaxTokens: 200000,
+  percentage: 75,
+  gridRows: [],
+  model: "claude-opus-4-8",
+  memoryFiles: [{ path: "CLAUDE.md", type: "project", tokens: 3000 }],
+  mcpTools: [{ name: "send_message", serverName: "claude-peers", tokens: 500, isLoaded: true }],
 };
 
 // ---------- O1 disponible vs utilise ----------
@@ -195,41 +215,55 @@ const RESULT = {
   );
 }
 
-// ---------- O5 conso et contexte : mesure vs derive, jamais invente ----------
+// ---------- O5 conso : cout et tokens MESURES (total_cost_usd du result) ----------
 {
   const st = emptyState("dev");
   applyMessage(st, INIT);
-  const before = publicView(st);
-  check(before.context.source === "indisponible", "O5: aucun contexte avant mesure");
-  check(before.context.percent === null, "O5: PAS de pourcentage fabrique au demarrage");
-
   applyMessage(st, RESULT);
   const v = publicView(st);
   check(v.usage.cost_usd > 0 && v.usage.source === "mesure", "O5: cout MESURE (total_cost_usd)");
   check(v.usage.output_tokens === 255, "O5: tokens mesures, pas estimes");
-  check(v.context.window === 1000000, "O5: contextWindow MESURE (fourni par le SDK)");
-  check(v.context.source === "derive", "O5: occupation marquee DERIVEE, pas mesuree");
-  check(
-    v.context.percent === 4.4,
-    `O5: pourcentage calcule par formule documentee (obtenu ${v.context.percent})`
-  );
-  check(Boolean(v.context.note), "O5: la formule est explicitee a l'utilisateur");
 }
 
-// ---------- O6 modele hors table : aucun pourcentage invente ----------
+// ---------- O5b contexte : SOURCE UNIQUE getContextUsage, jamais derive ----------
+//
+// Lot 3 (25/08). La jauge lisait l'occupation approchee du DERNIER TOUR
+// (input+cache), derivee dans applyMessage. Elle lit desormais le CUMUL reel
+// rendu par getContextUsage() (mesure SDK, methode pull) : la derivation
+// dernier-tour est retiree, il n'y a plus qu'une source.
 {
   const st = emptyState("dev");
-  applyMessage(st, { ...INIT, model: "modele-inconnu-xyz" });
-  applyMessage(st, { ...RESULT, modelUsage: {} }); // le SDK ne donne pas de window
+  applyMessage(st, INIT);
+  applyMessage(st, RESULT); // un tour a eu lieu : le result ne touche PLUS le contexte
+  const before = publicView(st);
+  check(before.context.source === "indisponible", "O5b: le result ne fabrique aucun contexte (plus de derivation dernier-tour)");
+  check(before.context.percent === null, "O5b: PAS de pourcentage avant mesure getContextUsage");
+
+  appliquerContexteUsage(st, CTXUSAGE);
   const v = publicView(st);
-  check(v.context.window === null, "O6: window inconnue assumee");
-  check(v.context.percent === null, "O6: AUCUN pourcentage sur denominateur inconnu");
-  check(v.context.source === "indisponible", "O6: provenance 'indisponible'");
-  check(v.usage.output_tokens > 0, "O6: les tokens BRUTS restent affiches (eux sont mesures)");
+  check(v.context.total_tokens === 150000, "O5b: total = getContextUsage().totalTokens (cumul reel, pas l'occupation d'un tour)");
+  check(v.context.window === 200000, "O5b: window = getContextUsage().maxTokens (mesure SDK)");
+  check(v.context.percent === 75, "O5b: pourcentage = getContextUsage().percentage (calcul CLI, jamais re-derive)");
+  check(v.context.source === "mesure", "O5b: occupation MESUREE (getContextUsage), pas derivee");
   check(
-    /non fourni/.test(v.context.note ?? ""),
-    "O6: la raison est dite, pas juste un champ vide"
+    v.context.usage_detail?.categories?.length === 2,
+    "O5b: le payload getContextUsage ENTIER est surface (Lot 4 n'ajoute que l'UI)"
   );
+}
+
+// ---------- O6 contexte non mesurable : aucun pourcentage invente ----------
+//
+// getContextUsage n'a rien rendu d'exploitable (stream absent, methode retiree,
+// reponse vide). La regle tient : une valeur NON MESUREE ne s'affiche pas comme
+// mesuree. Le levier obs-fake-context fabrique un pourcentage a la place -> rouge.
+{
+  const st = emptyState("dev");
+  applyMessage(st, INIT);
+  appliquerContexteUsage(st, {}); // payload vide : rien a mesurer
+  const v = publicView(st);
+  check(v.context.percent === null, "O6: AUCUN pourcentage sur mesure absente");
+  check(v.context.source === "indisponible", "O6: provenance 'indisponible'");
+  check(Boolean(v.context.note), "O6: la raison est dite, pas juste un champ vide");
 }
 
 // ---------- O7 sante : boucle anormale ----------

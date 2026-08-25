@@ -104,6 +104,49 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     inatteignable quand quota=null -> JaugeQuota:65 early-return, StatusBar non rendu sur l'accueil) ;
     non repeintes. Oracle vision : pass (0.98). TEST LIVE au déploiement groupé : quota amorce
     actif/dormant (usage_EXPERIMENTAL renvoie-t-il rate_limits.utilization ?) + D5 substitution réelle.
+- **Contexte global vrai (jauge = getContextUsage, source unique)** - LIVRÉ 25/08 (Lot 3 chantier
+  "affichage conversations", base 8bf2328). La jauge de contexte lisait l'occupation approchée du
+  DERNIER TOUR (input+cache, dérivée dans state.mjs), qui sous-estime le remplissage réel. Elle lit
+  désormais le CUMUL réel rendu par `getContextUsage()`, en source unique.
+  - **La mesure qui justifie le lot (règle 13)** : `getContextUsage()` est exposé par le SDK installé
+    (`@anthropic-ai/claude-agent-sdk@0.3.215`, `interface Query`, `sdk.d.ts:2403` ->
+    `SDKControlGetContextUsageResponse` `sdk.d.ts:3028` : totalTokens/maxTokens/percentage +
+    categories/mcpTools/memoryFiles/gridRows). C'est une méthode PULL, branchée sur le patron IPC
+    déjà en place pour `mcpServerStatus()` (`agent-child.mjs:746`) et l'amorce quota (`727/735`).
+  - **Fix.** (a) `mesurerContexte(stream)` (agent-child.mjs) appelle `stream.getContextUsage()` et
+    émet `{type:"contexte-usage", payload, session_id}`, appelé à CHAQUE fin de tour (SDKResultMessage) :
+    le contexte grossit chaque tour, contrairement à mcpServerStatus qui se stabilise et à l'amorce
+    one-shot. (b) Branche `contexte-usage` (supervisor.mjs) avec la MÊME garde d'identité de session
+    que mcp-etat (une mesure d'une session révolue est jetée -> `agent.contexte-mesure-perimee`). (c)
+    `appliquerContexteUsage(st, payload)` (state.mjs, pure/testable comme appliquerAmorceQuota) pose
+    `st.context = {total_tokens, window:maxTokens, percent:percentage, source:"mesure", usage_detail:payload}` ;
+    la dérivation dernier-tour (ancien state.mjs) est RETIRÉE. (d) StatusBar.tsx lit `ctx.percent`
+    (barre) + `ctx.total_tokens`/`ctx.window` (texte), gate sur `source==="mesure"` ; arrêté ->
+    "conservé", stream absent -> NonMesure, jamais un chiffre fabriqué. (e) `usage_detail` = payload
+    ENTIER surfacé (type `ContexteUsageDetail`, agentHost.ts) pour que le panneau /context (Lot 4)
+    n'ajoute que l'UI. (f) `contextRatio` (format.ts) RETIRÉ (orphelin, règle 13) : le pourcentage
+    vient du CLI, plus aucun ratio dérivé à l'écran.
+  - **Falsification règle 9** : deux leviers. `contexte-proxy-dernier-tour` (nouveau) restaure la
+    dérivation dernier-tour ET fait taire appliquerContexteUsage -> la jauge retombe sur l'occupation
+    d'un tour (source "derive") ; `obs-fake-context` (REPOINTÉ vers appliquerContexteUsage, l'ancien
+    site dérivé n'existe plus) fabrique un % sur payload vide. Vecteurs : `test-observabilite.mjs`
+    O5b/O6 (honnête vert) ; `test-falsification.mjs` OBS-CTX-VRAI + OBS-CTX. Mesure : test-observabilite
+    VERT sans levier, ROUGE sous chaque levier (exit 1) ; test:falsify = 92/93 FALSIFIABLES, mes deux
+    vecteurs FALSIFIABLES (la seule NON-FALSIFIABLE, `[GATE]`/gate-always-allow, est préexistante et
+    hors périmètre - aucun fichier gate/approbation dans mon diff). test:sec VERT (exit 0), tsc + build
+    VERTS.
+  - **Régression visuelle** : aucune baseline ne capture la barre avec un contexte MESURÉ (les
+    baselines sont des panneaux sans session), donc zéro baseline affectée par ce lot ; RIEN régénéré.
+    Run coordonné (VITE_BRIDGE_PORT) : 14 passed / 2 failed = `canaux-vide` + `accueil-arbitrages`,
+    2 des 3 baselines périmées ABANDONNÉES (décision Matteo 25/08), dérive machine préexistante (la 3e,
+    vue-mobile, passe ce run) ; mon diff ne touche aucun de ces panneaux. Tous les panneaux montrant la
+    barre passent. Oracle vision (barre active + arrêtée, `fenetre-agent-actif.png` /
+    `fenetre-agent-arrete.png`) : pass (0.97) - actif sans getContextUsage (mock) -> "Contexte" NonMesure
+    (hachure, jamais un % fabriqué), arrêté -> "conservé".
+  - **Reste au TEST LIVE (déploiement groupé)** : la jauge MESURÉE (barre de remplissage) n'est pas
+    exercée headless (le mock n'expose pas getContextUsage) -> à valider sur session réelle sous auth
+    abonnement. Et à confirmer (non établi statiquement, règle 13) : que `percentage` du SDK porte sur
+    `maxTokens` et non `rawMaxTokens` (le texte affiche total/maxTokens ; la barre lit percentage).
 - **Verbe `channel.rebind {connector, agent}`** - OUVERT. Aujourd'hui aucun verbe ne déplace un
   connecteur d'un agent à un autre (create/start/stop/info/pairing seulement). @Roster3Bot était
   lié à `dev`, rebindé vers `jarvis` à la main dans connector.json le 19/08 (dépannage). À

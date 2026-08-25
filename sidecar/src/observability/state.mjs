@@ -177,11 +177,14 @@ export function emptyState(slug) {
       source: "mesure",
     },
     context: {
-      window: null, // mesure (modelUsage[model].contextWindow)
-      last_turn_tokens: null, // derive
-      percent: null, // derive, seulement si window connue
-      source: "indisponible",
+      // SOURCE UNIQUE (Lot 3, 25/08) : getContextUsage() du SDK, pose par
+      // appliquerContexteUsage. Plus de derivation dernier-tour dans applyMessage.
+      total_tokens: null, // mesure : getContextUsage().totalTokens (cumul reel)
+      window: null, // mesure : getContextUsage().maxTokens
+      percent: null, // mesure : getContextUsage().percentage (calcul CLI)
+      source: "indisponible", // "mesure" | "indisponible"
       note: null,
+      usage_detail: null, // payload getContextUsage ENTIER -> panneau /context (Lot 4)
     },
     health: {
       state: "unknown",
@@ -398,38 +401,38 @@ export function applyMessage(st, msg) {
       changed.add("model_usage");
     }
 
-    const forModel = st.model && mu[st.model] ? mu[st.model] : null;
-    const window = forModel?.contextWindow ?? null;
-    // Occupation approchee du dernier tour = ce qui a ete envoye au modele.
-    // DERIVE, formule explicite, pas un chiffre sorti de nulle part.
-    const lastTurn =
-      (u.input_tokens ?? 0) +
-      (u.cache_read_input_tokens ?? 0) +
-      (u.cache_creation_input_tokens ?? 0);
-    st.context.last_turn_tokens = lastTurn || null;
-    st.context.window = window;
-    if (window && lastTurn) {
-      st.context.percent = Math.round((lastTurn / window) * 1000) / 10;
-      st.context.source = "derive";
-      st.context.note =
-        "occupation approchee du dernier tour = input + cache_read + cache_creation, " +
-        "rapportee a contextWindow fourni par le SDK. Le prompt systeme et les " +
-        "outils sont inclus dans le cache, la valeur est donc un ordre de grandeur.";
-    } else if (sabotaged("obs-fake-context") && lastTurn) {
-      // fabrique un denominateur par defaut : exactement ce qui est interdit
-      st.context.percent = Math.round((lastTurn / 200000) * 1000) / 10;
-      st.context.window = 200000;
-      st.context.source = "derive";
-      st.context.note = "estimation par defaut";
-    } else {
-      st.context.percent = null;
-      st.context.source = window ? "derive" : "indisponible";
-      st.context.note = window
-        ? "aucun tour mesure pour l'instant"
-        : "contextWindow non fourni par le SDK pour ce modele : aucun pourcentage affiche";
+    // CONTEXTE FENETRE - SOURCE UNIQUE (Lot 3, 25/08). Le contexte ne se derive
+    // PLUS ici. Il vient de getContextUsage() (methode pull du SDK), pose par
+    // appliquerContexteUsage a chaque fin de tour : `totalTokens` est le CUMUL
+    // REEL du contexte (prompt systeme, outils, historique, memoire), pas
+    // l'occupation approchee d'un seul tour (input+cache) qui s'affichait avant
+    // et sous-estimait le remplissage. `model_usage` ci-dessus reste mesure ici
+    // (il sert au modele reel, Lot 2) : c'est une autre information.
+    //
+    // FALSIFICATION regle 9 - contexte-proxy-dernier-tour : le levier RESTAURE la
+    // derivation dernier-tour retiree. La jauge affiche alors l'occupation d'UN
+    // tour au lieu du cumul reel getContextUsage, et appliquerContexteUsage se
+    // tait (voir plus bas) pour laisser ce proxy en place -> O5b (source
+    // "mesure") rougit. C'est exactement le defaut que la source unique corrige.
+    if (sabotaged("contexte-proxy-dernier-tour")) {
+      const forModel = st.model && mu[st.model] ? mu[st.model] : null;
+      const window = forModel?.contextWindow ?? null;
+      const lastTurn =
+        (u.input_tokens ?? 0) +
+        (u.cache_read_input_tokens ?? 0) +
+        (u.cache_creation_input_tokens ?? 0);
+      st.context = {
+        total_tokens: lastTurn || null,
+        window,
+        percent: window && lastTurn ? Math.round((lastTurn / window) * 1000) / 10 : null,
+        source: "derive",
+        note: "derivation dernier-tour (levier contexte-proxy-dernier-tour)",
+        usage_detail: null,
+      };
+      changed.add("context");
     }
+
     changed.add("usage");
-    changed.add("context");
     return [...changed];
   }
 
@@ -444,6 +447,71 @@ export function applyMessage(st, msg) {
     // chose : CET agent a rencontre une limite.
   }
   return [...changed];
+}
+
+/**
+ * CONTEXTE FENETRE, SOURCE UNIQUE (Lot 3, 25/08). Pose `st.context` a partir de
+ * la reponse de getContextUsage() (SDK, interface Query, sdk.d.ts:2403 ->
+ * SDKControlGetContextUsageResponse). Methode PULL : le moteur l'appelle en fin
+ * de tour (agent-child.mjs mesurerContexte) et le superviseur route le message
+ * `contexte-usage` ici. Pure et testable, sur le patron de appliquerAmorceQuota.
+ *
+ * `percentage` vient du CLI, on ne le RE-DERIVE pas (deux calculs divergeraient).
+ * `usage_detail` porte le payload ENTIER (categories, mcpTools, memoryFiles,
+ * gridRows...) pour que le panneau /context (Lot 4) n'ajoute que l'affichage.
+ *
+ * DEGENERE : un payload sans mesure exploitable (stream absent, methode retiree,
+ * reponse vide) tombe en "indisponible" (NonMesure), JAMAIS un zero affiche
+ * comme mesure. FALSIFICATION regle 9 - obs-fake-context fabrique un pourcentage
+ * a la place ; contexte-proxy-dernier-tour fait taire cette fonction pour laisser
+ * survivre la derivation dernier-tour de applyMessage (le defaut corrige).
+ *
+ * @returns la liste des champs modifies (["context"] ou []), comme applyMessage.
+ */
+export function appliquerContexteUsage(st, payload) {
+  // Sous ce levier, on ne pose RIEN : la derivation dernier-tour restauree dans
+  // applyMessage survit. C'est l'etat exact d'avant la source unique.
+  if (sabotaged("contexte-proxy-dernier-tour")) return [];
+
+  const total = payload?.totalTokens;
+  const max = payload?.maxTokens;
+  const pct = payload?.percentage;
+  const mesurable =
+    typeof total === "number" && typeof max === "number" && typeof pct === "number";
+
+  if (!mesurable) {
+    if (sabotaged("obs-fake-context")) {
+      // FORME DEGENEREE INTERDITE : une mesure fabriquee sans mesure.
+      st.context = {
+        total_tokens: total ?? 0,
+        window: max ?? 200000,
+        percent: pct ?? 0,
+        source: "mesure",
+        note: "estimation par defaut",
+        usage_detail: null,
+      };
+      return ["context"];
+    }
+    st.context = {
+      total_tokens: null,
+      window: typeof max === "number" ? max : null,
+      percent: null,
+      source: "indisponible",
+      note: "getContextUsage n'a pas rendu de mesure exploitable",
+      usage_detail: null,
+    };
+    return ["context"];
+  }
+
+  st.context = {
+    total_tokens: total,
+    window: max,
+    percent: pct,
+    source: "mesure",
+    note: null,
+    usage_detail: payload,
+  };
+  return ["context"];
 }
 
 /** Vue publique : jamais de champ interne, jamais de metrique sans provenance. */

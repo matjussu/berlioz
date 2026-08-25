@@ -71,6 +71,7 @@ import { sonderJoignable } from "./mobile/joignable.mjs";
 import {
   emptyState,
   applyMessage,
+  appliquerContexteUsage,
   publicView,
   reinitialiserMesuresDeSession,
 } from "./observability/state.mjs";
@@ -2032,6 +2033,24 @@ function startAgent(slug) {
         write({
           event: "agent.observed",
           params: { agent: slug, changed: ["mcp_reel"], state: publicView(st) },
+        });
+      }
+    } else if (msg.type === "contexte-usage") {
+      // CONTEXTE FENETRE VRAI (Lot 3, 25/08). getContextUsage() mesure a chaque
+      // fin de tour dans l'enfant (agent-child mesurerContexte, methode pull),
+      // route ici. Remplace la jauge dernier-tour par le cumul reel, source
+      // unique. Meme garde d'identite de session que mcp-etat : une mesure d'une
+      // session revolue ne doit pas survivre au tour qui l'a produite.
+      const st = obsState(slug);
+      if (msg.session_id && entry.sessionId && msg.session_id !== entry.sessionId) {
+        write({
+          event: "agent.contexte-mesure-perimee",
+          params: { agent: slug, mesure_de: msg.session_id, session_courante: entry.sessionId },
+        });
+      } else if (appliquerContexteUsage(st, msg.payload).length) {
+        write({
+          event: "agent.observed",
+          params: { agent: slug, changed: ["context"], state: publicView(st) },
         });
       }
     } else if (msg.type === "rappel") {
