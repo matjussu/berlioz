@@ -551,6 +551,53 @@ export const SABOTAGES = {
   // de CONNAISSANCE - et c'est exactement ce que la reinjection comble.
   "reinjection-non-declenchee":
     "la detection de changement de graphe pendant le sommeil est desactivee : un agent reveille garde son annuaire perime et ignore un pair ajoute/retire/renomme pendant sa pause.",
+
+  // ---- Lot A du chantier PLANNING = PROJECTION VIVANTE (26/08). Trois leviers,
+  // un par propriete du magasin de projection par agent (projection-planning.mjs).
+  //
+  // Le planning derive une projection du backlog deja persiste dans les fiches ;
+  // le moteur n'en tient PAS une seconde copie. L'agent pousse un instantane par
+  // une porte nommee (backlog_push), l'agent etant IMPOSE par le canal IPC comme
+  // le `from` du bus. G1 est donc structurelle cote porte : ce levier est le
+  // moyen qui la verifie, comme suivi-enregistre-comme-agent le fait pour la
+  // sienne. Aucun ne fabrique rien : chacun remet l'exacte forme du defaut.
+  "planning-carte-sans-agent":
+    "le refus d'un instantane sans agent saute : une carte reliee a aucun agent entre au magasin (l'orpheline que le contrat carte-par-agent interdit).",
+  "planning-instantane-fusion":
+    "le push d'instantane FUSIONNE avec le precedent au lieu de le remplacer : un chantier retire de la fiche survit dans le tableau -> la double tenue que le contrat interdit (le tableau ne derive plus du dernier push, il accumule une copie parallele).",
+  "planning-solo-masque":
+    "la projection exige au moins une carte par agent : un agent qui a pousse un backlog VIDE (je suis la, rien en cours) disparait de l'ecran fait pour voir qui travaille, indistinguable d'un agent qui n'a jamais pousse.",
+
+  // ---- Lot B du chantier PLANNING (26/08). Un levier. Le retrait au /clear
+  // (changement de session_id) doit etre SCOPE a l'agent cleared. Ce levier
+  // elargit le retrait a TOUT le magasin (magasin.clear() au lieu de
+  // retirerAgent) : l'agent cleared perd bien ses cartes dans les deux cas, mais
+  // un AUTRE agent, non cleared, perd les siennes aussi -> le temoin positif
+  // rougit. Sans lui, "efface bien" (scope correct) et "tableau mort" (efface
+  // tout) rendraient le meme vert si l'on ne verifiait que l'agent cleared.
+  "planning-clear-efface-tout":
+    "le retrait au /clear efface TOUTE la projection au lieu de la seule projection de l'agent cleared : les cartes des autres agents disparaissent aussi (tableau mort au lieu de retrait scope).",
+
+  // ---- Lot C du chantier PLANNING (26/08). Un levier sur LE TEMOIN GIT DUR.
+  // "sur main" = le merge_sha est REELLEMENT ancestre d'origin/main, verifie en
+  // local (git merge-base --is-ancestor). Ce temoin sert soit de gate soit de
+  // badge (forme finale a trancher avec Matteo) - le levier porte sur la seule
+  // chose commune aux deux : le check doit savoir MENTIR. Il court-circuite
+  // estSurMain (rend true sans verifier) -> un livrable qui n'est PAS sur main
+  // est annonce sur main a tort. Le temoin positif (un merge reellement ancestre
+  // reste vu sur main) tient sous le levier : sans lui, "rien sur main" et "check
+  // casse" rendraient le meme vert.
+  "sur-main-toujours-vrai":
+    "estSurMain rend true sans verifier l'ancestralite dans origin/main : un livrable qui n'est PAS sur main est annonce sur main a tort (le temoin git dur ne mesure plus rien).",
+
+  // Second levier Lot C : le RESET quotidien. Coeur de la demande Matteo - une
+  // carte fini-mais-PAS-encore-sur-main ne doit JAMAIS disparaitre au reset
+  // (cas du merge groupe). Ce levier fait archiver par le JOUR SEUL, en ignorant
+  // le badge sur_main : une carte du jour precedent NON MERGEE vanish alors
+  // qu'elle devait persister jusqu'a son merge. Le temoin positif (elle survit)
+  // rougit. Sans lui, "reset propre" et "vanish le non-merge" rendent le meme vert.
+  "reset-vanish-non-sur-main":
+    "le reset quotidien archive une carte du jour precedent sans verifier qu'elle est sur main : un chantier fini mais pas encore merge disparait au lieu de persister jusqu'a son merge (le trou que Matteo a identifie).",
 };
 
 /**

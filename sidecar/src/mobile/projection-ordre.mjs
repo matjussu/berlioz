@@ -148,6 +148,30 @@ export const ECARTES = {
     "n'est donc transporte nulle part, et cette ligne est le seul endroit du " +
     "depot qui le dit."
   ),
+  // ---- Lot C (26/08) : le BADGE "sur main" et le reset quotidien de Livree.
+  // Quatre champs que le moteur pose desormais sur chaque ordre. Ecartes du
+  // telephone tant que sa surface planning ne porte pas le badge : ce sont des
+  // donnees du planning BUREAU (Lot D). A rouvrir - deplacer en SERVIS - le jour
+  // ou le telephone affiche l'etat sur-main. Les taire sans les declarer serait
+  // exactement le defaut du 01/08 (clos perdu en silence).
+  merge_sha: (
+    "LE SHA DU MERGE du livrable. Donnee de tracabilite du badge sur-main, " +
+    "inouvrable et sans usage sur un telephone. Ecarte."
+  ),
+  merge_done_at: (
+    "L'INSTANT DU MERGE. Sert au badge et au reset quotidien cote bureau ; le " +
+    "telephone n'en fait rien tant qu'il ne montre pas le badge. Ecarte."
+  ),
+  sur_main: (
+    "LE BADGE 'sur main' (livrable ancestre d'origin/main), derive au bureau. " +
+    "Ecarte tant que le telephone ne porte pas ce badge. A rouvrir avec la " +
+    "surface mobile du planning."
+  ),
+  archivee: (
+    "L'ETAT D'ARCHIVAGE du reset quotidien de Livree, pure derivation par jour " +
+    "cote bureau. C'est une decision de COLONNE du planning bureau, pas une " +
+    "donnee de fiche telephone. Ecarte."
+  ),
 };
 
 /** L'ordre tel que le telephone le recoit. Derive de la partition, jamais reecrit a cote. */

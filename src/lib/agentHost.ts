@@ -259,6 +259,28 @@ export interface OrderView {
   // Amonts cites que le bus n'a jamais vus. Ils BLOQUENT (on ne peut pas
   // prouver leur livraison) et ils se nomment.
   amont_inconnu: string[];
+  // ---- Lot C (26/08) : badge "sur main" + reset quotidien de Livree ----
+  // merge-done pose merge_sha + merge_done_at ; sur_main = livrable ancestre
+  // d'origin/main (BADGE, pas gate : l'entree en Livree reste order-done) ;
+  // archivee = sur main un JOUR PRECEDENT, retiree du planning live par le
+  // reset quotidien (historique au vault). Derives par aggregate.enrichirSurMain.
+  merge_sha: string | null;
+  merge_done_at: string | null;
+  sur_main: boolean;
+  archivee: boolean;
+}
+
+// Une ligne de la PROJECTION VIVANTE du planning (RPC planning.projection) : les
+// cartes de backlog qu'UN agent a poussees via son instantane (Lot A). Une carte
+// est { ref (identite stable), titre }.
+export interface PlanningCarte {
+  ref: string;
+  titre: string;
+}
+export interface PlanningLine {
+  agent: string;
+  cartes: PlanningCarte[];
+  pushed_at: string | null;
 }
 
 export interface Blocker {
@@ -646,6 +668,14 @@ export type HostEvent =
   | {
       event: "agent.observed";
       params: { agent: string; changed: string[]; state: ObservedState };
+    }
+  // PLANNING = PROJECTION VIVANTE (Lot A/B). Un agent pousse son instantane de
+  // backlog (instantane) ou ses cartes sont retirees a son /clear (retrait). Le
+  // front relit alors planning.projection. Params informatifs seulement.
+  | { event: "planning.instantane"; params: { agent: string; cartes: number } }
+  | {
+      event: "planning.retrait";
+      params: { agent: string; raison: string; session_avant: string | null; session_apres: string };
     }
   // Centre d'approbation : une demande arrive / est tranchee / expire.
   | {

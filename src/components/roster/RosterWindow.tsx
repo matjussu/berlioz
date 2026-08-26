@@ -150,8 +150,6 @@ export function RosterWindow() {
 
   // Projet ou s'inscrit un chantier. Sans projet, le geste n'est pas offert :
   // ecrire dans un projet devine serait pire que ne pas ecrire.
-  const projetCourant = state.selectedProject ?? state.projects[0]?.slug ?? null;
-  const chantiers = state.digest?.chantiers ?? [];
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
@@ -214,11 +212,8 @@ export function RosterWindow() {
             observed={state.observed}
             ordres={state.ordres}
             arbitrages={state.arbitrages}
-            chantiers={chantiers}
-            projetCourant={projetCourant}
+            planning={state.planning}
             onOuvrirOrdre={setFiche}
-            onInscrireChantier={(t) => projetCourant && r.inscrireChantier(projetCourant, t)}
-            onRetirerChantier={(id) => projetCourant && r.retirerChantier(projetCourant, id)}
           />
         )}
         {onglet === "projets" && (

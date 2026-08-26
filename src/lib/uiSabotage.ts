@@ -150,6 +150,16 @@ const SABOTAGES_UI = {
   // injecte, uiSabotage etant localStorage-only donc inerte en node).
   "reflechit-ment":
     "l'indicateur 'réfléchit' est affiche alors que l'agent ne travaille pas (ou pendant qu'un outil tourne) : un temoin de reflexion qui ne s'eteint jamais",
+  // PLANNING 4 COLONNES (Lot D, 26/08). La derivation des colonnes vit dans le
+  // selecteur pur deriverColonnes (colonnes-planning.mjs), verifiee par
+  // colonnes-planning.test.mjs (leviers injectes, uiSabotage etant
+  // localStorage-only donc inerte en node). Trois proprietes, un levier chacune.
+  "livree-ignore-done":
+    "la colonne Livree ignore le filtre 'done ET !archivee' : une carte non-livree (ou archivee, retiree par le reset quotidien) apparait en Livree a tort",
+  "badge-sur-main-toujours":
+    "le badge 'sur main' d'une carte Livree s'affiche quel que soit sur_main : une carte pas encore sur main est badgee sur main",
+  "carte-sans-agent-passe":
+    "une carte ou une ligne sans agent cesse d'etre ecartee : une carte orpheline reapparait dans le planning (la couche non-attribuee que le Lot D retire)",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

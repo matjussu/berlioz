@@ -23,6 +23,7 @@ import {
   type Rejets,
   type OperationIntendance,
   type Arbitrage,
+  type PlanningLine,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
@@ -144,6 +145,11 @@ export interface RosterState {
   // doivent jamais se rendre pareil. Le predicat de selection vit dans
   // `src/lib/arbitrage.mjs`, partage avec le telephone.
   arbitrages: Arbitrage[] | null;
+  // LA PROJECTION VIVANTE DU PLANNING (RPC planning.projection) : une ligne par
+  // agent qui a pousse son instantane de backlog (Lot A). Alimente la colonne
+  // Backlog + les cartes du relais. Refraichie sur planning.instantane /
+  // planning.retrait. `[]` = aucun agent n'a encore pousse.
+  planning: PlanningLine[];
 }
 
 const initial: RosterState = {
@@ -169,6 +175,7 @@ const initial: RosterState = {
   activite: {},
   ordres: [],
   arbitrages: null,
+  planning: [],
 };
 
 type Action =
@@ -187,6 +194,7 @@ type Action =
   | { type: "activite"; par_agent: Record<string, ActiviteView> }
   | { type: "ordres"; ordres: OrderView[] }
   | { type: "arbitrages"; arbitrages: Arbitrage[] | null }
+  | { type: "planning"; planning: PlanningLine[] }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string | null }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null; rejets: Rejets | null }
@@ -242,6 +250,8 @@ function reducer(state: RosterState, action: Action): RosterState {
       return { ...state, ordres: action.ordres };
     case "arbitrages":
       return { ...state, arbitrages: action.arbitrages };
+    case "planning":
+      return { ...state, planning: action.planning };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -602,8 +612,6 @@ export interface RosterApi {
   /** Endort un AGENT (C4) : il rend sa RAM et se reveille au premier message.
    *  A distinguer de `stop`, qui l'arrete sans reveil automatique. */
   suspend: (slug: string) => void;
-  inscrireChantier: (projet: string, titre: string) => void;
-  retirerChantier: (projet: string, id: string) => void;
   clore: (order_id: string) => void;
   rouvrir: (order_id: string) => void;
   /** Repond a un arbitrage. Rend le MOTIF de l'echec, ou `null` si ca passe -
@@ -681,6 +689,12 @@ export function useRoster(): RosterApi {
       // pratique, jamais pendant la journee ou il compte.
       if (ev.event === "arbitrage.pose") {
         void loadArbitrages(dispatch);
+      }
+      // LA PROJECTION DU PLANNING SE RELIT sur un evenement reel : un agent qui
+      // pousse son instantane (planning.instantane) ou dont les cartes sont
+      // retirees a son /clear (planning.retrait, Lot B). Pas de sondage.
+      if (ev.event === "planning.instantane" || ev.event === "planning.retrait") {
+        void loadPlanning(dispatch);
       }
       if (ev.event === "supervisor.ready") {
         // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
@@ -772,18 +786,12 @@ export function useRoster(): RosterApi {
     suspend: (slug) => {
       agentHost.request("agent.suspend", { agent: slug }).catch(() => {});
     },
-    inscrireChantier: (projet, titre) => {
-      agentHost
-        .request("project.chantier", { slug: projet, title: titre })
-        .then(() => loadOrdres(dispatch))
-        .catch(() => {});
-    },
-    retirerChantier: (projet, id) => {
-      agentHost
-        .request("project.chantier.retirer", { slug: projet, id })
-        .then(() => loadOrdres(dispatch))
-        .catch(() => {});
-    },
+    // RETIRE au Lot D (26/08) : la saisie manuelle de chantiers NON ATTRIBUES
+    // (couche 1 de la spec 2.3) est remplacee par le backlog PAR AGENT que
+    // chaque agent pousse via son instantane (planning.projection). Un chantier
+    // pas encore confie vit desormais dans le backlog de Jarvis. Le verbe moteur
+    // project.chantier + l'outil MCP projet_chantier restent (agents/mobile) ;
+    // seule la porte du BUREAU non-attribuee disparait.
     clore: (order_id) => {
       agentHost
         .request("order.clore", { order_id })
@@ -848,6 +856,15 @@ async function loadOrdres(dispatch: Dispatch<Action>) {
   }
 }
 
+async function loadPlanning(dispatch: Dispatch<Action>) {
+  try {
+    const p = await agentHost.request<PlanningLine[]>("planning.projection");
+    dispatch({ type: "planning", planning: p ?? [] });
+  } catch {
+    /* le moteur n'a pas repondu : on garde ce qu'on avait, sans inventer */
+  }
+}
+
 async function loadLists(dispatch: Dispatch<Action>) {
   const safe = async <T>(m: string, p?: Record<string, unknown>, fallback?: T): Promise<T> => {
     try {
@@ -887,6 +904,10 @@ async function loadLists(dispatch: Dispatch<Action>) {
 
   const ordres = await safe<OrderView[]>("order.list", undefined, []);
   dispatch({ type: "ordres", ordres: ordres ?? [] });
+  // La projection vivante du planning (Backlog par agent). Meme raison d'etre
+  // que les ordres : lue au demarrage, puis refraichie sur planning.instantane /
+  // planning.retrait.
+  await loadPlanning(dispatch);
   // Hors du `safe` ci-dessus a dessein : son repli rendrait une liste vide,
   // donc un ecran qui affirme qu'aucun arbitrage n'attend alors qu'il n'a rien
   // pu lire. `loadArbitrages` distingue les deux.

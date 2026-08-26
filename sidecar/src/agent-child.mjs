@@ -161,6 +161,45 @@ const busServer = createSdkMcpServer({
         };
       }
     ),
+    tool(
+      "backlog_push",
+      "Pousse l'instantane COMPLET de ton backlog vers le planning de Berlioz. " +
+        "A appeler a ton demarrage, une fois ton contexte recharge et tes fiches relues, " +
+        "puis chaque fois que ton backlog change. La liste REMPLACE la precedente en " +
+        "entier (comme TodoWrite) : envoie tout ton backlog a chaque fois, pas seulement " +
+        "les nouveautes. Chaque chantier porte une `ref` stable (un identifiant court que " +
+        "tu choisis, le MEME d'un envoi a l'autre pour un meme chantier) et un `titre`. " +
+        "C'est ta SEULE action de planning : les colonnes et l'avancement sont derives " +
+        "automatiquement, tu n'as rien d'autre a tenir.",
+      {
+        items: z
+          .array(
+            z.object({
+              ref: z.string().describe("identifiant stable et court du chantier, choisi par toi"),
+              titre: z.string().describe("libelle du chantier"),
+            })
+          )
+          .describe("ton backlog COMPLET : cette liste remplace la precedente en entier"),
+      },
+      async (args) => {
+        const callId = nextCallId++;
+        const result = await new Promise((resolve) => {
+          busCalls.set(callId, resolve);
+          process.send?.({ type: "backlog-out", callId, items: args.items ?? [] });
+        });
+        return {
+          content: [
+            {
+              type: "text",
+              text: result.ok
+                ? `Backlog pousse (${result.id} carte(s)).`
+                : `Echec du push de backlog: ${result.error}`,
+            },
+          ],
+          isError: !result.ok,
+        };
+      }
+    ),
   ],
 });
 

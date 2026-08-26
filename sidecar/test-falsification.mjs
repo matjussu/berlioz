@@ -978,6 +978,71 @@ const CASES = [
     sabotage: "allowlist-telegram-ouverte",
     breaks: "l'allowlist devient permissive : une commande hors liste est dispatchee depuis Telegram au lieu d'etre refusee",
   },
+  {
+    id: "PLANNING-CARTE-AGENT",
+    guarantee:
+      "toute carte du planning est reliee a un agent : un instantane sans agent est refuse",
+    // Controle POSITIF dans le meme vecteur (un push legitime ARRIVE dans la
+    // projection) : sans lui, un magasin qui refuserait tout passerait le refus
+    // sans rien prouver. En production le slug est IMPOSE par le canal IPC (comme
+    // le from du bus), donc la garantie est structurelle cote porte ; ce levier
+    // est le moyen qui la verifie, motif de suivi-enregistre-comme-agent.
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-carte-sans-agent",
+    breaks: "le refus du slug vide saute : une carte orpheline entre au magasin",
+  },
+  {
+    id: "PLANNING-REECRITURE",
+    guarantee:
+      "l'instantane est reecrit en entier (pas de copie parallele) : un chantier retire de la fiche disparait au re-push",
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-instantane-fusion",
+    breaks: "le push fusionne au lieu de remplacer : un chantier retire survit dans le tableau (double tenue)",
+  },
+  {
+    id: "PLANNING-SOLO",
+    guarantee:
+      "un agent qui a pousse apparait meme backlog vide et sans ordre : pousse-vide n'est pas absent",
+    // La forme "solo masque par l'absence d'ordre" (defaut historique
+    // planning-agent-sans-ordre-muet) arrive au Lot D, quand les ordres croisent
+    // la projection. Ici le risque falsifiable est de confondre pousse-vide et
+    // jamais-pousse : ce levier le remet.
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-solo-masque",
+    breaks: "la projection exige au moins une carte : l'agent au backlog vide disparait, indistinguable d'un agent jamais pousse",
+  },
+  {
+    id: "PLANNING-RETRAIT-CLEAR",
+    guarantee:
+      "le retrait des cartes au /clear (changement de session_id) est scope a l'agent cleared : les autres gardent les leurs",
+    // Le temoin positif (un autre agent garde ses cartes) est OBLIGATOIRE et vit
+    // dans le meme run : "efface bien" (scope correct) et "tableau mort" (efface
+    // tout) rendraient le meme vert si l'on ne verifiait que l'agent cleared.
+    script: "test-clear-retrait-planning.mjs",
+    sabotage: "planning-clear-efface-tout",
+    breaks: "le retrait efface tout le magasin au lieu du seul agent cleared : les autres agents perdent leurs cartes",
+  },
+  {
+    id: "LIVREE-SUR-MAIN-BADGE",
+    guarantee:
+      "le badge 'sur main' ne s'allume que si le livrable est REELLEMENT ancestre d'origin/main (temoin git dur, pas juste done)",
+    // Temoin positif dans le meme run (un merge reellement ancestre -> badge sur
+    // main) : sans lui, "rien sur main" et "check casse" rendraient le meme vert.
+    script: "test-livree-sur-main.mjs",
+    sabotage: "sur-main-toujours-vrai",
+    breaks: "estSurMain rend true sans verifier : un livrable pas sur main est badge sur main a tort",
+  },
+  {
+    id: "LIVREE-RESET-QUOTIDIEN",
+    guarantee:
+      "le reset quotidien n'archive JAMAIS une carte fini-mais-pas-encore-sur-main : elle persiste jusqu'a son merge",
+    // LA garantie de Matteo (le trou du merge groupe). Temoin positif obligatoire
+    // dans le meme run : une carte non-merge du jour precedent qu'on EXIGE de voir
+    // survivre - sans elle, "reset propre" et "vanish le non-merge" = meme vert.
+    script: "test-livree-sur-main.mjs",
+    sabotage: "reset-vanish-non-sur-main",
+    breaks: "le reset archive par le jour seul en ignorant le badge : un fini-pas-merge du jour precedent vanish",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

@@ -54,6 +54,12 @@ import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
+import {
+  creerMagasinPlanning,
+  poserInstantane,
+  projeterPlanning,
+  retirerAgent,
+} from "./projects/projection-planning.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
 import {
   ouvrirAppairage,
@@ -75,6 +81,7 @@ import {
   appliquerContexteUsage,
   publicView,
   reinitialiserMesuresDeSession,
+  MESURES_DE_SESSION,
 } from "./observability/state.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
 import {
@@ -635,6 +642,13 @@ function obsState(slug) {
   if (!observed.has(slug)) observed.set(slug, emptyState(slug));
   return observed.get(slug);
 }
+
+// PROJECTION DU PLANNING par agent (voir projects/projection-planning.mjs).
+// L'agent pousse son instantane de backlog par la porte NOMMEE `backlog-out` ;
+// le moteur n'en tient pas une seconde copie. En memoire, comme `observed` :
+// c'est une projection de session, pas un etat persiste (le retrait au /clear
+// arrive au Lot B).
+const magasinPlanning = creerMagasinPlanning();
 
 // Connecteurs : slug bus ("tg:<nom>") -> TelegramConnector.
 // VERROU : un token_hash ne peut etre polle que par UN connecteur.
@@ -1939,6 +1953,14 @@ function startAgent(slug) {
       entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
+      // CHANGEMENT DE SESSION_ID = /clear MESURE (probe-clear 26/08 : le fil est
+      // vide, une system/init fraiche arrive, le session_id CHANGE). On capture le
+      // sid AVANT de l'ecraser. Le signal est le CHANGEMENT, pas l'evenement
+      // agent.clear-reboot de la primitive : il fire donc AUSSI pour un /clear tape
+      // dans le terminal de l'agent, que la primitive ne verrait pas (resolution du
+      // point (b), Lot B). La 1re affectation (sidAvant null) n'est pas un clear.
+      const sidAvant = entry.sessionId ?? null;
+      const clearMesure = sidAvant !== null && msg.sessionId && msg.sessionId !== sidAvant;
       entry.sessionId = msg.sessionId;
       // La session vit en memoire meme si sa PERSISTANCE echoue : un
       // gestionnaire d'evenement qui jette casserait le tour en cours. On
@@ -1952,6 +1974,38 @@ function startAgent(slug) {
         write({
           event: "agent.meta-unwritable",
           params: { agent: slug, message: String(e?.message || e) },
+        });
+      }
+      if (clearMesure) {
+        // RETRAIT SCOPE A CET AGENT. Le backlog qu'il avait pousse decrit une
+        // session qui n'existe plus ; il re-poussera a son reboot. Le handler est
+        // deja per-agent (per child) : on ne touche QUE la projection de `slug`.
+        // Le levier elargit a tort a TOUT le magasin -> le temoin positif (un
+        // autre agent garde ses cartes) rougit, alors que l'agent cleared perd
+        // les siennes dans les deux cas (efface bien != tableau mort).
+        if (sabotaged("planning-clear-efface-tout")) magasinPlanning.clear();
+        else retirerAgent(magasinPlanning, slug);
+        write({
+          event: "planning.retrait",
+          params: {
+            agent: slug,
+            raison: "session-change",
+            session_avant: sidAvant,
+            session_apres: msg.sessionId,
+          },
+        });
+        // GAP B2 : le plan observe decrivait la session precedente - un souvenir
+        // presente comme une mesure. Meme geste qu'au demarrage
+        // (reinitialiserMesuresDeSession, startAgent) : ce qui est declare
+        // MESURE_DE_SESSION redevient null, le reste est conserve.
+        reinitialiserMesuresDeSession(obsState(slug));
+        write({
+          event: "agent.observed",
+          params: {
+            agent: slug,
+            changed: Object.keys(MESURES_DE_SESSION),
+            state: publicView(obsState(slug)),
+          },
         });
       }
       write({ event: "agent.status", params: agentStatus(slug) });
@@ -2232,6 +2286,37 @@ function startAgent(slug) {
           },
         });
       } catch (e) {
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error: String(e?.message || e),
+        });
+      }
+    } else if (msg.type === "backlog-out") {
+      // L'INSTANTANE DE BACKLOG D'UN AGENT - porte NOMMEE, hors bus des ordres.
+      //
+      // C'est la SEULE action nouvelle demandee a un agent (contrainte Matteo :
+      // ne pas complexifier leur travail) : au boot, il relit ses fiches - ce
+      // qu'il fait deja - et pousse son backlog. Le moteur derive, il ne tient
+      // pas de copie.
+      //
+      // Comme le `from` du bus et le demandeur d'arbitrage, QUI POUSSE est
+      // IMPOSE par le canal IPC (`slug`), jamais lu de la charge utile : le
+      // champ `agent` eventuellement present dans le message n'est pas regarde.
+      // Sans cette imposition, un agent pousserait le backlog d'un autre.
+      try {
+        const r = poserInstantane(
+          magasinPlanning,
+          slug,
+          msg.items ?? [],
+          new Date().toISOString()
+        );
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, id: r.count });
+        write({ event: "planning.instantane", params: { agent: slug, cartes: r.count } });
+      } catch (e) {
+        // ECHEC RENDU A L'AGENT avec son motif (regle 9) : un instantane mal
+        // forme est refuse visiblement, pas range au jugé.
         child.send({
           type: "bus-result",
           callId: msg.callId,
@@ -3770,6 +3855,10 @@ const METHODS = {
   // sur la flotte : "qu'est-ce qui est bloque" ne se pose pas projet par
   // projet quand on ouvre l'application le matin.
   "order.list": () => tousLesOrdres(WORKSPACE),
+  // La projection vivante du planning : une ligne par agent qui a pousse son
+  // instantane. Derivee du magasin, jamais persistee (Lot A). Le croisement
+  // avec les ordres et les colonnes automatiques arrive au Lot D.
+  "planning.projection": () => projeterPlanning(magasinPlanning),
 
   // ---------- chantiers : LE GESTE QUI MANQUAIT ----------
   //
