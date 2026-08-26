@@ -28,6 +28,7 @@ import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
 import { capterTrafic } from "@/lib/trafic-fil.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
+import { estCommandeClear } from "@/lib/palette-commandes.mjs";
 
 export interface ChatMessage {
   role: "user" | "assistant" | "peer";
@@ -727,6 +728,14 @@ export function useRoster(): RosterApi {
     },
     send: (slug, text) => {
       dispatch({ type: "user-msg", slug, text });
+      // "/clear" natif (Lot 0) : clear + reboot via agent.clear-reboot, PAS un
+      // chat.send brut - sinon l'agent serait vide sans etre relance (amnesique).
+      if (estCommandeClear(text)) {
+        agentHost.request("agent.clear-reboot", { agent: slug }).catch((e) =>
+          dispatch({ type: "event", ev: { event: "agent.error", params: { agent: slug, message: String(e?.message ?? e) } } }),
+        );
+        return;
+      }
       agentHost.request("chat.send", { agent: slug, text }).catch((e) =>
         dispatch({ type: "event", ev: { event: "agent.error", params: { agent: slug, message: String(e?.message ?? e) } } }),
       );

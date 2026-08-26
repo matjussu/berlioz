@@ -985,10 +985,22 @@ tranche : Lot 0 (primitive clear+reboot) -> L1 UI -> L2 Telegram.
     ("INCONNUE") ; SANS /clear (controle) **8717 -> 8787**, session INCHANGEE, fait RETENU
     ("Turquoise"). `/clear` discrimine bien.
   - Gate : `tsc` + `vite build` + `test:sec` verts (26/08).
-- **L1 UI (portee large)** - OUVERT. La palette (`CommandPalette.tsx`) ne liste que
-  `slash_commands_names` (built-in), skills ABSENTS -> fusionner `skills_available` (avec DEDUP,
-  skills sans description -> `description:null`). Bouton /clear -> `agent.clear-reboot`. Smoke-test
-  live "skill par /nom".
+- **L1 UI (portee large)** - FAIT (2026-08-26). La palette fusionne slash commands + skills en
+  commandes cliquables, DEDUP par nom (le slash gagne, garde sa description ; un skill n'a qu'un
+  nom -> description:null). Helper pur `src/lib/palette-commandes.mjs` (fusionnerCommandes +
+  estCommandeClear) + son `.d.mts`. `AgentPane.tsx` consomme la fusion ; `mesureAbsente` vrai
+  seulement si slash ET skills vides. "/clear" depuis l'UI route vers le RPC agent.clear-reboot
+  (Lot 0), pas un chat.send brut (`useRoster.send`).
+  - FALSIF (regle 9, unitaire par INJECTION, patron Lot 7) : `palette-commandes.test.mjs` 7/7 dans
+    test:unit. fusionnerSkills:false -> les skills disparaissent ; dedup:false -> un nom commun en
+    double. Les deux leviers changent la sortie (garanties skills-cliquables + dedup falsifiables).
+  - PREUVE LIVE E3 (`test-l1-live.mjs`, skill custom jetable, falsifiable par discrimination) :
+    "/pingtest" DISPATCHE le skill (le jeton PONG-SKILL-OK sort) ; un nom INCONNU rend "Unknown
+    command" (pas de jeton). Le skill apparait dans `supportedCommands()` (45 commandes). Confirme
+    que "/nom" dispatche un SKILL en hebergee (Lot 0 avait prouve le built-in /clear).
+  - /clear vide le contexte : prouve LIVE en Lot 0 (Messages 8509 -> 110 tokens) ; l'UI route vers
+    ce meme agent.clear-reboot, routage teste par estCommandeClear. Pas de verify-web (ADR 25/08).
+  - Gate : tsc + vite build + test:unit (103) + test:sec verts (26/08).
 - **L2 Telegram (allowlist curee, universel)** - OUVERT. Interception dans la base
   `TelegramConnector.handleUpdates` (tout bot herite), APRES le gate pairing, AVANT le publish
   channel-in. Dispatch BRUT `{type:"send"}` (pas le bus qui enrobe `[BUS]` via `agent-input.mjs`).

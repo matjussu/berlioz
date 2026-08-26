@@ -13,6 +13,7 @@ import { ApprovalCard } from "./ApprovalCard";
 import { ChannelBanner, StartingState, StoppedState } from "./states";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
+import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
 
 // Clefs calculees depuis le contrat : `Record<AgentState, string>` force tsc a
 // exiger les CINQ valeurs. Ajouter une valeur au contrat sans l'etiqueter ici
@@ -209,8 +210,13 @@ export function AgentPane({
                 : undefined
         }
         onSend={onSend}
-        commandes={observed?.tooling?.slash_commands_names ?? []}
-        mesureAbsente={!observed?.tooling?.slash_commands_names?.length}
+        commandes={fusionnerCommandes(observed?.tooling)}
+        mesureAbsente={
+          !(
+            observed?.tooling?.slash_commands_names?.length ||
+            observed?.tooling?.skills_available_names?.length
+          )
+        }
       />
     </main>
   );
