@@ -14,7 +14,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deriverColonnes } from "./colonnes-planning.mjs";
+import { deriverColonnes, agregerParColonne } from "./colonnes-planning.mjs";
 
 const T = "2026-08-26T12:00:00.000Z";
 const ordre = (o) => ({
@@ -119,4 +119,52 @@ test("FALSIF carte-sans-agent-passe : sans levier une carte sans agent est ecart
   assert.ok(!clean.lignes.includes(""), "aucune ligne sans agent");
   const sabote = deriverColonnes(e, { carteSansAgentPasse: true });
   assert.ok(sabote.lignes.includes(""), "sous le levier, l'orpheline reapparait (le test doit rougir)");
+});
+
+// ---- AGREGATION PAR COLONNE (kanban) : aplatit les cartes de tous les agents
+// pour un etat, chaque carte GARDE son agent. deriverColonnes est inchange.
+
+test("agregation : chaque colonne contient les cartes de TOUS les agents pour cet etat", () => {
+  const { backlog, encours, bloquee, livree } = agregerParColonne(deriverColonnes(jeu()));
+  // Backlog : c1 (claudette) + j1 (jarvis)
+  assert.deepEqual(backlog.map((c) => c.ref).sort(), ["c1", "j1"]);
+  // En cours : claudette (plan) + cm (acked). jarvis n'a ni plan ni acked -> absent.
+  assert.deepEqual(encours.map((c) => c.agent).sort(), ["claudette", "cm"]);
+  // Bloquee : jarvis (arbitrage) + cm (blocked)
+  assert.deepEqual(bloquee.map((c) => c.agent).sort(), ["cm", "jarvis"]);
+  // Livree : o-done (claudette) + o-done-nomain (cm) ; o-done-arch exclu
+  assert.deepEqual(livree.map((c) => c.ordre.order_id).sort(), ["o-done", "o-done-nomain"]);
+});
+
+test("agregation : chaque carte GARDE son agent (badge kanban) et son badge sur_main", () => {
+  const agg = agregerParColonne(deriverColonnes(jeu()));
+  const toutes = [...agg.backlog, ...agg.encours, ...agg.bloquee, ...agg.livree];
+  assert.ok(toutes.every((c) => typeof c.agent === "string" && c.agent.length > 0), "toute carte porte un agent");
+  const claud = agg.livree.find((c) => c.ordre.order_id === "o-done");
+  assert.equal(claud.agent, "claudette");
+  assert.equal(claud.badge_sur_main, true);
+});
+
+test("agregation : En cours et Bloquee sont <= 1 carte par agent", () => {
+  const { encours, bloquee } = agregerParColonne(deriverColonnes(jeu()));
+  const uniq = (l) => new Set(l.map((c) => c.agent)).size === l.length;
+  assert.ok(uniq(encours), "En cours : au plus une carte par agent");
+  assert.ok(uniq(bloquee), "Bloquee : au plus une carte par agent");
+});
+
+test("agregation : ordre STABLE (suit l'ordre des agents)", () => {
+  const e = jeu();
+  e.agents = ["jarvis", "claudette", "cm"]; // ordre impose
+  const { backlog } = agregerParColonne(deriverColonnes(e));
+  // j1 (jarvis) doit venir avant c1 (claudette)
+  assert.deepEqual(backlog.map((c) => c.ref), ["j1", "c1"]);
+});
+
+test("agregation : herite du garde orphelin (aucune carte sans agent, sauf sous levier)", () => {
+  const e = jeu();
+  e.planning.push({ agent: "", cartes: [{ ref: "orphelin", titre: "sans agent" }], pushed_at: T });
+  const clean = agregerParColonne(deriverColonnes(e));
+  assert.ok(clean.backlog.every((c) => c.agent.length > 0), "aucune carte orpheline dans l'agregation");
+  const sabote = agregerParColonne(deriverColonnes(e, { carteSansAgentPasse: true }));
+  assert.ok(sabote.backlog.some((c) => c.agent === ""), "sous le levier, l'orpheline agregee reapparait");
 });

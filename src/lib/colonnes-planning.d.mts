@@ -49,3 +49,37 @@ export declare function deriverColonnes(
   entrees?: EntreesColonnes,
   leviers?: LeviersColonnes,
 ): { lignes: string[]; parAgent: Map<string, ColonnesAgent> };
+
+// ---- AGREGATION PAR COLONNE (layout kanban) : chaque carte GARDE son agent. ----
+export interface CarteBacklogAgg {
+  agent: string;
+  ref: string;
+  titre: string;
+}
+export interface CarteEnCoursAgg {
+  agent: string;
+  source: "plan" | "ordre";
+  ordre: OrderView | null;
+}
+export interface CarteBloqueeAgg {
+  agent: string;
+  attend: "matteo" | "jarvis";
+  nbArbitrages: number;
+  ordre: OrderView | null;
+}
+export interface CarteLivreeAgg {
+  agent: string;
+  ordre: OrderView;
+  badge_sur_main: boolean;
+}
+export interface ColonnesAgregees {
+  backlog: CarteBacklogAgg[];
+  encours: CarteEnCoursAgg[];
+  bloquee: CarteBloqueeAgg[];
+  livree: CarteLivreeAgg[];
+}
+
+export declare function agregerParColonne(derive: {
+  lignes: string[];
+  parAgent: Map<string, ColonnesAgent>;
+}): ColonnesAgregees;
