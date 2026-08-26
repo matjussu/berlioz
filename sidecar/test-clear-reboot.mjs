@@ -1,14 +1,14 @@
-// CLEAR-REBOOT (Lot 0, commandes CC natives) — vecteur A SEC (0 SDK, 0 quota).
+// CLEAR-REBOOT (Lot 0, commandes CC natives) : vecteur A SEC (0 SDK, 0 quota).
 //
 // CE QUE CE VECTEUR JUGE, sur le VRAI superviseur (enfant stub) : la primitive
 // `clearAndReboot(agent)` envoie D'ABORD "/clear" a l'agent, ATTEND la
-// confirmation du clear (un event `session` avec un session_id CHANGE — le signal
+// confirmation du clear (un event `session` avec un session_id CHANGE, le signal
 // mesure le 26/08, probe-clear), et SEULEMENT ENSUITE injecte le tour de reboot.
 // Un reboot pousse AVANT la reinitialisation serait efface avec le fil : l'ordre
 // est la garantie.
 //
 // CONTROLE POSITIF (discriminant) : on verifie d'abord que l'agent a bien recu le
-// "/clear" ET que sa session a CHANGE — sans quoi "pas de reboot" et "rien ne
+// "/clear" ET que sa session a CHANGE, sans quoi "pas de reboot" et "rien ne
 // s'est reinitialise" rendraient le meme resultat (faux vert).
 //
 // FALSIFICATION (regle 9) : sous ROSTER_SABOTAGE=clear-reboot-sans-clear,

@@ -1,4 +1,4 @@
-// CLEAR-REBOOT — PREUVE LIVE (session SDK reelle, quota reel). Prouve, sur le
+// CLEAR-REBOOT - PREUVE LIVE (session SDK reelle, quota reel). Prouve, sur le
 // harnais claude_code REEL, la propriete dont clearAndReboot depend : injecter
 // "/clear" dans l'entree STREAMEE vide REELLEMENT le fil de l'agent.
 //
@@ -7,7 +7,7 @@
 // clearAndReboot (c'est le role de l'a-sec). Les deux sont complementaires, comme
 // test-memoire-injection (a sec) et son pendant e2e.
 //
-// FALSIFIABLE PAR CONSTRUCTION (regle 9) — la preuve porte sur une DISCRIMINATION,
+// FALSIFIABLE PAR CONSTRUCTION (regle 9) : la preuve porte sur une DISCRIMINATION,
 // mesuree dans le meme script, deux sessions :
 //   - AVEC /clear   : la session_id CHANGE, le contexte (Messages) CHUTE mesure
 //     JUSTE apres le /clear, et un fait pose avant est OUBLIE.
@@ -17,7 +17,7 @@
 // Le controle est le pendant du levier clear-reboot-sans-clear de l'a-sec.
 //
 // PIEGE DE TIMING evite (mesure sonde 26/08) : getContextUsage doit etre releve
-// JUSTE apres le /clear, AVANT tout nouveau tour — sinon le tour suivant regonfle
+// JUSTE apres le /clear, AVANT tout nouveau tour, sinon le tour suivant regonfle
 // "Messages" et masque la chute.
 //
 // Modele haiku : la mecanique /clear est harness-level, model-agnostic -> cout
@@ -157,7 +157,7 @@ check(avec.faitRetenu === false, "L4 (fonctionnel) : AVEC /clear, le fait pose a
 check(sans.faitRetenu === true, "L5 (controle discriminant) : SANS /clear, le fait est RETENU");
 check(
   avec.faitRetenu === false && sans.faitRetenu === true,
-  "L6 (DISCRIMINATION) : /clear oublie, le controle retient — '/clear' fait bien la difference"
+  "L6 (DISCRIMINATION) : /clear oublie, le controle retient : '/clear' fait bien la difference"
 );
 
 console.log(echecs === 0 ? "\nPREUVE LIVE clear-reboot : FAITE (tout vert)" : `\nPREUVE LIVE clear-reboot : ${echecs} echec(s)`);

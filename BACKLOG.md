@@ -949,7 +949,7 @@ Interaction Point 2 (image, PR #74) : NULLE au niveau CODE (celui-ci = superviso
 Seul BACKLOG.md est partagé (les deux ajoutent une section en fin) -> conflit trivial au 2e merge, résolu
 en gardant les deux sections.
 
-## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 — EN COURS (Lot 0 livré)
+## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - EN COURS (Lot 0 livré)
 
 > Objectif (go Matteo, ordre Jarvis `2026-08-26-1222`) : declencher les slash commands
 > Claude Code (/clear, /eod-digest, /journal, /sync-agents, /briefing...) REELLEMENT sur les
