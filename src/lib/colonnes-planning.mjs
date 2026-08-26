@@ -1,0 +1,120 @@
+// LA DERIVATION DES 4 COLONNES DU PLANNING, projection vivante du backlog.
+//
+// Le tableau ne tient PAS sa propre copie : il DERIVE, par agent, 4 colonnes de
+// deux natures (chantier "planning = projection vivante", 26/08) :
+//   - En cours + Bloquee = etat COURANT (max 1 carte/agent chacune) ;
+//   - Backlog + Livree    = LISTES (N cartes/agent).
+//
+// SOURCES, une par nature :
+//   Backlog  : planning.projection[agent].cartes {ref, titre} - l'INSTANTANE que
+//              l'agent pousse (Lot A). Inclut, pour Jarvis, ses chantiers non
+//              encore dispatches (ils vivent dans SON snapshot).
+//   En cours : le PLAN VIVANT prime (observed[agent].plan != null = 1er TodoWrite) ;
+//              sinon l'ordre "acked" le plus recent. Max 1.
+//   Bloquee  : un arbitrage en attente -> attend MATTEO (prime) ; sinon un ordre
+//              "blocked" -> attend JARVIS. Max 1. La carte DIT qui elle attend.
+//   Livree   : ordres "done" ET !archivee (Lot C), avec le badge "sur main"
+//              (sur_main) sur la carte.
+//
+// CARTES PAR AGENT : une carte est liee a UN agent. Le relais (Claudette livre ->
+// Jarvis valide) cree une 2e carte portee par le SNAPSHOT DU RECEVEUR - ce module
+// ne fabrique rien, il rend ce que chaque agent a pousse et ce que le bus porte.
+//
+// PUR ET FALSIFIABLE hors navigateur. Les leviers regle 9 sont INJECTES (le
+// composant passe uiSabotaged(...), localStorage-only donc inerte en node ; le
+// vecteur node injecte le booleen). Meme patron que capterTrafic (trafic-fil.mjs).
+
+import { enAttente } from "./arbitrage.mjs";
+
+/**
+ * @param entrees { agents, planning, ordres, observed, arbitrages }
+ *   agents      string[]  ordre d'affichage des lignes (state.order)
+ *   planning    [{ agent, cartes:[{ref,titre}], pushed_at }]  (planning.projection)
+ *   ordres      OrderView[] enrichis Lot C (sur_main, archivee)
+ *   observed    Record<slug, { plan: {...}|null, ... }>
+ *   arbitrages  Arbitrage[]|null
+ * @param leviers { livreeIgnoreDone, badgeToujours, carteSansAgentPasse } (regle 9)
+ * @returns { lignes: string[], parAgent: Map<slug, {backlog, enCours, bloquee, livree}> }
+ */
+export function deriverColonnes(
+  { agents = [], planning = [], ordres = [], observed = {}, arbitrages = null } = {},
+  { livreeIgnoreDone = false, badgeToujours = false, carteSansAgentPasse = false } = {}
+) {
+  // G "0 carte orpheline" : une carte est reliee a UN agent. Un agent vide/absent
+  // est ECARTE (la couche non-attribuee de 2.3 est retiree, B3). Le levier laisse
+  // passer l'orpheline -> elle reapparait, le vecteur doit rougir.
+  const valideAgent = (a) =>
+    carteSansAgentPasse ? true : typeof a === "string" && a.trim().length > 0;
+
+  const backlogParAgent = new Map();
+  for (const l of planning) {
+    if (!valideAgent(l?.agent)) continue;
+    backlogParAgent.set(l.agent, Array.isArray(l.cartes) ? l.cartes : []);
+  }
+  const ordresParAgent = new Map();
+  for (const o of ordres) {
+    if (!valideAgent(o?.to)) continue;
+    if (!ordresParAgent.has(o.to)) ordresParAgent.set(o.to, []);
+    ordresParAgent.get(o.to).push(o);
+  }
+  const arbParAgent = new Map();
+  for (const a of enAttente(arbitrages)) {
+    if (!valideAgent(a?.agent)) continue;
+    if (!arbParAgent.has(a.agent)) arbParAgent.set(a.agent, []);
+    arbParAgent.get(a.agent).push(a);
+  }
+
+  // LIGNES : l'ordre d'affichage d'abord (state.order), puis tout agent connu
+  // d'une source qui n'y figure pas encore - un agent qui pousse ou recoit un
+  // ordre sans etre dans state.order apparait quand meme (il travaille).
+  const vus = new Set();
+  const lignes = [];
+  const ajouter = (a) => {
+    if (valideAgent(a) && !vus.has(a)) {
+      vus.add(a);
+      lignes.push(a);
+    }
+  };
+  for (const a of agents) ajouter(a);
+  for (const src of [backlogParAgent, ordresParAgent, arbParAgent])
+    for (const a of src.keys()) ajouter(a);
+  for (const a of Object.keys(observed)) ajouter(a);
+
+  const parAgent = new Map();
+  for (const agent of lignes) {
+    const mesOrdres = ordresParAgent.get(agent) ?? [];
+
+    const backlog = backlogParAgent.get(agent) ?? [];
+
+    // En cours : plan vivant prime, sinon acked le plus recent (max 1).
+    let enCours = null;
+    if (observed[agent]?.plan != null) {
+      enCours = { source: "plan", ordre: null };
+    } else {
+      const acked = mesOrdres
+        .filter((o) => o.status === "acked")
+        .sort((a, b) => String(b.acked_at ?? "").localeCompare(String(a.acked_at ?? "")));
+      if (acked[0]) enCours = { source: "ordre", ordre: acked[0] };
+    }
+
+    // Bloquee : arbitrage (Matteo) prime, sinon ordre blocked (Jarvis). Max 1.
+    let bloquee = null;
+    const arbs = arbParAgent.get(agent) ?? [];
+    if (arbs.length) {
+      bloquee = { attend: "matteo", nbArbitrages: arbs.length, ordre: null };
+    } else {
+      const bloque = mesOrdres.find((o) => o.status === "blocked");
+      if (bloque) bloquee = { attend: "jarvis", nbArbitrages: 0, ordre: bloque };
+    }
+
+    // Livree : done ET !archivee (Lot C). Le levier ignore le filtre -> une carte
+    // non-livree ou archivee passe en Livree, le vecteur doit rougir.
+    const livree = mesOrdres
+      .filter((o) => (livreeIgnoreDone ? true : o.status === "done" && !o.archivee))
+      .map((o) => ({ ordre: o, badge_sur_main: badgeToujours ? true : !!o.sur_main }));
+
+    parAgent.set(agent, { backlog, enCours, bloquee, livree });
+  }
+
+  return { lignes, parAgent };
+}
