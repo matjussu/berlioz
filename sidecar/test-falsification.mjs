@@ -1022,6 +1022,27 @@ const CASES = [
     sabotage: "planning-clear-efface-tout",
     breaks: "le retrait efface tout le magasin au lieu du seul agent cleared : les autres agents perdent leurs cartes",
   },
+  {
+    id: "LIVREE-SUR-MAIN-BADGE",
+    guarantee:
+      "le badge 'sur main' ne s'allume que si le livrable est REELLEMENT ancestre d'origin/main (temoin git dur, pas juste done)",
+    // Temoin positif dans le meme run (un merge reellement ancestre -> badge sur
+    // main) : sans lui, "rien sur main" et "check casse" rendraient le meme vert.
+    script: "test-livree-sur-main.mjs",
+    sabotage: "sur-main-toujours-vrai",
+    breaks: "estSurMain rend true sans verifier : un livrable pas sur main est badge sur main a tort",
+  },
+  {
+    id: "LIVREE-RESET-QUOTIDIEN",
+    guarantee:
+      "le reset quotidien n'archive JAMAIS une carte fini-mais-pas-encore-sur-main : elle persiste jusqu'a son merge",
+    // LA garantie de Matteo (le trou du merge groupe). Temoin positif obligatoire
+    // dans le meme run : une carte non-merge du jour precedent qu'on EXIGE de voir
+    // survivre - sans elle, "reset propre" et "vanish le non-merge" = meme vert.
+    script: "test-livree-sur-main.mjs",
+    sabotage: "reset-vanish-non-sur-main",
+    breaks: "le reset archive par le jour seul en ignorant le badge : un fini-pas-merge du jour precedent vanish",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

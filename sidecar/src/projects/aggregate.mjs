@@ -8,7 +8,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readJsonl, listProjects, projectDir } from "./model.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
@@ -138,8 +138,8 @@ function cloturesDepuisDisque(workspaceDir) {
  * `order_id`. Les compter comme "jetes" ferait un compteur qui compte tout,
  * c'est-a-dire un compteur qui n'apprend rien.
  */
-const TYPES_ORDRE = new Set(["order", "order-ack", "order-blocked", "order-unblock", "order-done"]);
-const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "order-done"]);
+const TYPES_ORDRE = new Set(["order", "order-ack", "order-blocked", "order-unblock", "order-done", "merge-done"]);
+const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "order-done", "merge-done"]);
 
 /**
  * @param {object[]} envelopes
@@ -149,7 +149,7 @@ const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "or
  *        Passe par l'appelant qui veut les exposer ; absent, le comportement est
  *        exactement celui d'avant.
  */
-function ordersFromBus(envelopes, knownProjects, clotures = new Map(), rejets = null) {
+export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), rejets = null) {
   const orders = new Map(); // order_id -> etat
   // Retours vus AVANT leur ordre. Leur sort ne se decide qu'a la fin : le tri se
   // fait par `ts`, et deux enveloppes du meme instant sortent dans l'ordre des
@@ -194,6 +194,17 @@ function ordersFromBus(envelopes, knownProjects, clotures = new Map(), rejets = 
         done_at: null,
         summary: null,
         artifacts: [],
+        // ---- Lot C (26/08) : BADGE "sur main", modele decide par Matteo.
+        // L'entree en Livree reste order-done (fini + pushe) ; ces champs
+        // n'ouvrent PAS la Livree, ils portent l'etat "sur main" en badge.
+        // merge_sha/merge_done_at sont poses par merge-done (lecture pure) ;
+        // sur_main/archivee sont derives par enrichirSurMain (git + jour), hors
+        // de cette lecture. Toujours presents (defauts) pour que la partition
+        // mobile (projection-ordre) les voie et les declare.
+        merge_sha: null,
+        merge_done_at: null,
+        sur_main: false,
+        archivee: false,
       });
       continue;
     }
@@ -220,6 +231,14 @@ function ordersFromBus(envelopes, knownProjects, clotures = new Map(), rejets = 
       cur.done_at = env.ts;
       cur.summary = env.payload.summary ?? null;
       cur.artifacts = env.payload.artifacts ?? [];
+    } else if (env.type === "merge-done") {
+      // Le livrable de l'ordre a ete merge. On POSE le sha du merge et l'instant
+      // (lecture pure). Le badge "sur main" (verification git merge-base) est
+      // calcule plus tard par enrichirSurMain. L'entree en Livree ne depend PAS
+      // de ceci : elle reste sur order-done (modele badge, decision Matteo 26/08 ;
+      // on ne bloque pas la progression sur un merge groupe).
+      cur.merge_sha = env.payload.merge_sha ?? null;
+      cur.merge_done_at = env.ts;
     }
   }
   // LE SORT DES RETOURS EN ATTENTE, tranche une fois la chronologie epuisee.
@@ -365,6 +384,115 @@ export function ghPullRequests(repoPath) {
   } catch {
     return { available: false, reason: "gh absent ou non authentifie" };
   }
+}
+
+// ---- Lot C (26/08) : LE BADGE "SUR MAIN" ET LE RESET QUOTIDIEN DE LIVREE.
+//
+// Modele tranche par Matteo : "sur main" est un BADGE, pas un gate. Une carte
+// entre en Livree des order-done (fini + pushe) - on ne bloque pas la
+// progression sur un merge groupe. Le badge dit ensuite si le livrable est
+// REELLEMENT sur origin/main. Temoin git DUR et LOCAL (merge-base), pas gh.
+
+// Memoisation des resultats VRAIS : un commit ancestre d'origin/main le reste
+// (main ne fait que grandir). Une fois (repo, ref, sha) confirme, plus aucun
+// git ni fetch - c'est ce qui evite un fetch a chaque rendu du planning.
+const _ancetreMemo = new Set();
+
+/**
+ * "SUR MAIN" : le commit `sha` est-il ANCESTRE de `ref` (origin/main par defaut)
+ * dans le depot LOCAL ? git merge-base --is-ancestor, aucun appel reseau (sauf
+ * le fetch optionnel de rafraichissement).
+ *
+ * DEGRADE PROPREMENT : depot absent, sha inconnu, git en erreur -> false, jamais
+ * d'exception (une vue ne tombe pas parce qu'un depot est illisible). exit 1 de
+ * merge-base = "pas ancestre" (false NORMAL, pas une erreur) : d'ou spawnSync qui
+ * lit le status, la ou execFileSync jetterait sur exit 1 et confondrait "pas
+ * ancestre" avec "git casse".
+ *
+ * FALSIFICATION (regle 9) : sur-main-toujours-vrai court-circuite le check (rend
+ * true sans verifier) -> le badge annonce "sur main" a tort.
+ */
+export function estSurMain(repoPath, sha, { ref = "origin/main", fetch = false } = {}) {
+  if (sabotaged("sur-main-toujours-vrai")) return true;
+  if (!repoPath || !sha) return false;
+  const cle = `${repoPath}\0${ref}\0${sha}`;
+  if (_ancetreMemo.has(cle)) return true;
+  if (!fs.existsSync(path.join(repoPath, ".git"))) return false;
+  try {
+    if (fetch) {
+      const slash = ref.indexOf("/");
+      if (slash > 0) {
+        spawnSync("git", ["-C", repoPath, "fetch", "--quiet", ref.slice(0, slash), ref.slice(slash + 1)], {
+          timeout: 8000,
+          stdio: "ignore",
+        });
+      }
+    }
+    const r = spawnSync("git", ["-C", repoPath, "merge-base", "--is-ancestor", sha, ref], {
+      timeout: 5000,
+      stdio: "ignore",
+    });
+    if (r.status === 0) {
+      _ancetreMemo.add(cle);
+      return true;
+    }
+    return false; // status 1 = pas ancestre ; tout autre = erreur -> false degrade
+  } catch {
+    return false;
+  }
+}
+
+function memeJour(iso, nowMs) {
+  if (!iso) return false;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return false;
+  return d.toDateString() === new Date(nowMs).toDateString();
+}
+
+/**
+ * ARCHIVAGE du reset quotidien, PURE DERIVATION (recalculee a chaque rendu, donc
+ * "reset" par construction a la frontiere de jour, sans cron). Le moteur n'ecrit
+ * JAMAIS : l'historique durable vit au vault (zone Jarvis), pas ici.
+ *
+ * Regle (decision Matteo 26/08) : une carte est archivee (retiree du planning
+ * live) SEULEMENT si elle est sur main ET son merge date d'un JOUR PRECEDENT.
+ * Consequences voulues : fini-mais-PAS-encore-sur-main -> JAMAIS archivee (elle
+ * persiste jusqu'a son merge) ; sur-main aujourd'hui -> reste (Livree du jour).
+ *
+ * FALSIFICATION (regle 9) : reset-vanish-non-sur-main archive par le JOUR SEUL en
+ * ignorant le badge (repli sur done_at) -> un fini-pas-merge du jour precedent
+ * vanish, exactement le trou que Matteo a identifie.
+ */
+function calculerArchivee(o, nowMs) {
+  if (sabotaged("reset-vanish-non-sur-main")) {
+    const quand = o.merge_done_at ?? o.done_at;
+    return !!(quand && !memeJour(quand, nowMs));
+  }
+  return !!(o.sur_main && o.merge_done_at && !memeJour(o.merge_done_at, nowMs));
+}
+
+/**
+ * ENRICHIT chaque ordre de son BADGE `sur_main` et de son etat `archivee` du
+ * jour. Separe de ordersFromBus (qui reste PUR : lecture d'enveloppes, zero git)
+ * parce que le badge touche le disque git. Le repo vient du PROJET de l'ordre
+ * (knownProjects[].repos). Un ordre SANS merge_sha n'entraine aucun appel git.
+ *
+ * @param orders        ordres deja lus (ordersFromBus)
+ * @param knownProjects projets (avec .repos) pour resoudre le depot
+ * @param opts.now      horloge injectable (defaut Date.now()) pour le reset
+ * @param opts.fetch    rafraichit origin/main avant le check (defaut true en prod)
+ */
+export function enrichirSurMain(orders, knownProjects, { now = Date.now(), fetch = true } = {}) {
+  const reposDe = (slug) => (knownProjects ?? []).find((p) => p.slug === slug)?.repos ?? [];
+  for (const o of orders) {
+    if (o.merge_sha) {
+      o.sur_main = reposDe(o.project).some((repo) =>
+        estSurMain(repo, o.merge_sha, { ref: "origin/main", fetch })
+      );
+    }
+    o.archivee = calculerArchivee(o, now);
+  }
+  return orders;
 }
 
 /**
@@ -578,11 +706,16 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
  * la demander en entier.
  */
 export function tousLesOrdres(workspaceDir) {
-  return ordersFromBus(
+  const projects = listProjects(workspaceDir);
+  const orders = ordersFromBus(
     readAllEnvelopes(workspaceDir),
-    listProjects(workspaceDir),
+    projects,
     cloturesDepuisDisque(workspaceDir),
   );
+  // BADGE "sur main" + reset quotidien de Livree (Lot C, decision Matteo 26/08).
+  // Ne declenche un appel git que pour un ordre PORTANT un merge_sha, et memoise
+  // les resultats vrais : en regime etabli (tout merge), ~0 appel git par rendu.
+  return enrichirSurMain(orders, projects);
 }
 
 /**

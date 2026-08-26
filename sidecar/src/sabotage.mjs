@@ -577,6 +577,27 @@ export const SABOTAGES = {
   // tout) rendraient le meme vert si l'on ne verifiait que l'agent cleared.
   "planning-clear-efface-tout":
     "le retrait au /clear efface TOUTE la projection au lieu de la seule projection de l'agent cleared : les cartes des autres agents disparaissent aussi (tableau mort au lieu de retrait scope).",
+
+  // ---- Lot C du chantier PLANNING (26/08). Un levier sur LE TEMOIN GIT DUR.
+  // "sur main" = le merge_sha est REELLEMENT ancestre d'origin/main, verifie en
+  // local (git merge-base --is-ancestor). Ce temoin sert soit de gate soit de
+  // badge (forme finale a trancher avec Matteo) - le levier porte sur la seule
+  // chose commune aux deux : le check doit savoir MENTIR. Il court-circuite
+  // estSurMain (rend true sans verifier) -> un livrable qui n'est PAS sur main
+  // est annonce sur main a tort. Le temoin positif (un merge reellement ancestre
+  // reste vu sur main) tient sous le levier : sans lui, "rien sur main" et "check
+  // casse" rendraient le meme vert.
+  "sur-main-toujours-vrai":
+    "estSurMain rend true sans verifier l'ancestralite dans origin/main : un livrable qui n'est PAS sur main est annonce sur main a tort (le temoin git dur ne mesure plus rien).",
+
+  // Second levier Lot C : le RESET quotidien. Coeur de la demande Matteo - une
+  // carte fini-mais-PAS-encore-sur-main ne doit JAMAIS disparaitre au reset
+  // (cas du merge groupe). Ce levier fait archiver par le JOUR SEUL, en ignorant
+  // le badge sur_main : une carte du jour precedent NON MERGEE vanish alors
+  // qu'elle devait persister jusqu'a son merge. Le temoin positif (elle survit)
+  // rougit. Sans lui, "reset propre" et "vanish le non-merge" rendent le meme vert.
+  "reset-vanish-non-sur-main":
+    "le reset quotidien archive une carte du jour precedent sans verifier qu'elle est sur main : un chantier fini mais pas encore merge disparait au lieu de persister jusqu'a son merge (le trou que Matteo a identifie).",
 };
 
 /**
