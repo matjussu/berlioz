@@ -949,6 +949,21 @@ const CASES = [
     sabotage: "reinjection-non-declenchee",
     breaks: "la detection de changement est desactivee : l'agent reveille garde un annuaire perime et ignore le pair ajoute pendant son sommeil",
   },
+  {
+    id: "CLEAR-REBOOT",
+    guarantee:
+      "le reboot d'un agent ne part QU'APRES un vrai /clear (fil vide, session reinitialisee) : jamais un reboot injecte avant la reinitialisation, qui serait efface avec le fil",
+    // Controle POSITIF d'abord (l'agent demarre, sessionId pose ; puis le /clear est
+    // recu ET la session CHANGE). Le vrai signal de clear est le CHANGEMENT de
+    // session_id (mesure probe-clear 26/08 : "/clear" en entree streamee -> nouvelle
+    // system/init, sid change). Sous le levier, clearAndReboot saute le /clear et
+    // injecte le reboot directement -> le journal n'a PAS de /clear avant le reboot
+    // et aucun changement de session -> C1/C3/C4/C5 rougissent. Le pendant sur
+    // session REELLE est test-clear-reboot-live.mjs (le SDK vide vraiment le fil).
+    script: "test-clear-reboot.mjs",
+    sabotage: "clear-reboot-sans-clear",
+    breaks: "clearAndReboot injecte le reboot sans envoyer /clear : l'agent est relance sans que son fil ait ete vide",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

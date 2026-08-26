@@ -949,6 +949,54 @@ Interaction Point 2 (image, PR #74) : NULLE au niveau CODE (celui-ci = superviso
 Seul BACKLOG.md est partagé (les deux ajoutent une section en fin) -> conflit trivial au 2e merge, résolu
 en gardant les deux sections.
 
+## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - EN COURS (Lot 0 livré)
+
+> Objectif (go Matteo, ordre Jarvis `2026-08-26-1222`) : declencher les slash commands
+> Claude Code (/clear, /eod-digest, /journal, /sync-agents, /briefing...) REELLEMENT sur les
+> agents hebergees, depuis (1) l'UI Berlioz et (2) Telegram, pour n'importe quel bot/agent.
+> Decisions verrouillees Matteo : UI large / Telegram allowlist curee ; /clear = clear +
+> re-boot auto ; un bot = SON agent (V1, `connectorForAgent` confirme 1 connecteur -> 1 agent).
+
+Phase 0 analyse-d'abord (order-blocked, validee Jarvis a sa main @570f193) : refs des 2 scouts
+re-validees, mecanisme /clear grounde, FLAG routage-sortie-Telegram leve (le chemin brut
+`{type:"send"}` ne cree pas de channel-in -> pas de cle `chat_id` ; la sortie normale agent->TG
+resout le chat_id via `bus_publish reply_to` -> channel-in d'origine, supervisor.mjs:647-687 ;
+parade validee = capture du tour + livraison au chat, pattern `askBilan`). Ordre des lots
+tranche : Lot 0 (primitive clear+reboot) -> L1 UI -> L2 Telegram.
+
+- **Lot 0 : primitive `clearAndReboot` + preuve** - FAIT (2026-08-26).
+  `clearAndReboot(slug)` (supervisor.mjs) : envoie "/clear" (intercepte par le harnais claude_code),
+  ATTEND la confirmation = un event `session` avec un `session_id` CHANGE, PUIS injecte le tour de
+  reboot (texte GENERIQUE, s'appuie sur l'auto-routine du CLAUDE.md de CHAQUE agent, aucune routine
+  codee par agent). L'ORDRE est la garantie : un reboot pousse avant la reset serait efface avec le
+  fil. Expose en RPC `agent.clear-reboot` (l'UI L1 et Telegram L2 passeront par cette meme porte).
+  - MESURE d'ancrage SDK (sonde jetable probe-clear, 26/08) : injecter "/clear" dans l'entree
+    STREAMEE EST intercepte -> nouvelle `system/init`, `session_id` CHANGE. Observable fiable et
+    `source`-INDEPENDANT (le champ `source` est ABSENT du hook, mesure 24/07 re-confirmee : rien
+    ne doit en dependre). SDK mesure = 0.3.215.
+  - FALSIF (regle 9, a sec, 0 SDK) : `test-clear-reboot.mjs` (enfant stub `test/clear-reboot-child.mjs`
+    qui reproduit le signal session-change). Vert sans levier ; ROUGE sous
+    `ROSTER_SABOTAGE=clear-reboot-sans-clear` (C1/C3/C4/C5 tombent : pas de /clear avant le reboot,
+    aucun changement de session). Registree dans `test-falsification.mjs` (cas CLEAR-REBOOT). Dans
+    `test:sec`.
+  - PREUVE LIVE (2 sessions haiku reelles, `test-clear-reboot-live.mjs`, falsifiable par
+    DISCRIMINATION) : AVEC /clear le contexte `Messages` CHUTE **8509 -> 110 tokens** (mesure JUSTE
+    apres le clear, avant tout nouveau tour), `session_id` change, un fait pose avant est OUBLIE
+    ("INCONNUE") ; SANS /clear (controle) **8717 -> 8787**, session INCHANGEE, fait RETENU
+    ("Turquoise"). `/clear` discrimine bien.
+  - Gate : `tsc` + `vite build` + `test:sec` verts (26/08).
+- **L1 UI (portee large)** - OUVERT. La palette (`CommandPalette.tsx`) ne liste que
+  `slash_commands_names` (built-in), skills ABSENTS -> fusionner `skills_available` (avec DEDUP,
+  skills sans description -> `description:null`). Bouton /clear -> `agent.clear-reboot`. Smoke-test
+  live "skill par /nom".
+- **L2 Telegram (allowlist curee, universel)** - OUVERT. Interception dans la base
+  `TelegramConnector.handleUpdates` (tout bot herite), APRES le gate pairing, AVANT le publish
+  channel-in. Dispatch BRUT `{type:"send"}` (pas le bus qui enrobe `[BUS]` via `agent-input.mjs`).
+  Allowlist DEFAUT-DENY (single source of truth, pattern `connecteurs-par-agent.mjs`). Parse
+  `message.text` nous-memes (pas les entities bot_command : nos skills ont des tirets). CAPTURE de
+  la sortie du tour + livraison au `chatId` d'origine (flag routage). Falsif : /clear vide (couvert
+  Lot 0), allowlist defaut-deny, interception universelle (2e bot/agent herite sans code dedie).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
