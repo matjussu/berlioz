@@ -949,7 +949,7 @@ Interaction Point 2 (image, PR #74) : NULLE au niveau CODE (celui-ci = superviso
 Seul BACKLOG.md est partagé (les deux ajoutent une section en fin) -> conflit trivial au 2e merge, résolu
 en gardant les deux sections.
 
-## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - EN COURS (Lot 0 livré)
+## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - CAMPAGNE COMPLETE (Lot 0 + L1 + L2, déploiement groupé en attente du go Matteo)
 
 > Objectif (go Matteo, ordre Jarvis `2026-08-26-1222`) : declencher les slash commands
 > Claude Code (/clear, /eod-digest, /journal, /sync-agents, /briefing...) REELLEMENT sur les
@@ -1001,13 +1001,23 @@ tranche : Lot 0 (primitive clear+reboot) -> L1 UI -> L2 Telegram.
   - /clear vide le contexte : prouve LIVE en Lot 0 (Messages 8509 -> 110 tokens) ; l'UI route vers
     ce meme agent.clear-reboot, routage teste par estCommandeClear. Pas de verify-web (ADR 25/08).
   - Gate : tsc + vite build + test:unit (103) + test:sec verts (26/08).
-- **L2 Telegram (allowlist curee, universel)** - OUVERT. Interception dans la base
-  `TelegramConnector.handleUpdates` (tout bot herite), APRES le gate pairing, AVANT le publish
-  channel-in. Dispatch BRUT `{type:"send"}` (pas le bus qui enrobe `[BUS]` via `agent-input.mjs`).
-  Allowlist DEFAUT-DENY (single source of truth, pattern `connecteurs-par-agent.mjs`). Parse
-  `message.text` nous-memes (pas les entities bot_command : nos skills ont des tirets). CAPTURE de
-  la sortie du tour + livraison au `chatId` d'origine (flag routage). Falsif : /clear vide (couvert
-  Lot 0), allowlist defaut-deny, interception universelle (2e bot/agent herite sans code dedie).
+- **L2 Telegram (allowlist curee, universel)** - FAIT (2026-08-26). Interception dans la BASE
+  `TelegramConnector.handleUpdates` (APRES le gate pairing, AVANT le publish channel-in) : un
+  message "/nom" de l'allowlist est dispatche NATIVEMENT a l'agent lie par le callback
+  `executerCommande` (chemin BRUT, PAS le bus qui enrobe `[BUS]`), et sa sortie est LIVREE au chat
+  d'origine (flag D : `capturerTour` cote supervisor, patron `askBilan`). Hors allowlist -> refus
+  court (DEFAUT-DENY). Allowlist SOURCE UNIQUE `src/telegram/commandes-allowlist.mjs` (+ parser
+  `nomCommande` maison, pas les entities bot_command car nos skills ont des tirets). "/clear" depuis
+  Telegram est route cote supervisor (`executerCommandeTelegram`) vers agent.clear-reboot (comme
+  l'UI), pas un /clear nu.
+  - UNIVERSEL : le code vit dans la classe de BASE, tout bot en herite et dispatche a SON
+    `this.agent`.
+  - FALSIF (regle 9) : `test-commandes-telegram.mjs` (a sec, connecteur mocke). (a) DEFAUT-DENY :
+    vert sans levier, ROUGE sous `ROSTER_SABOTAGE=allowlist-telegram-ouverte` (une commande hors
+    liste passe -> le test defaut-deny tombe). Cas COMMANDE-TELEGRAM-ALLOWLIST dans
+    test-falsification. (b) UNIVERSALITE : STRUCTURELLE, prouvee dans le meme vecteur (un 2e
+    connecteur -> 2e agent, meme code de base). Dans test:sec.
+  - Gate : tsc + vite build + test:sec verts (26/08). Pas de verify-web (ADR 25/08).
 
 ## 1. EN COURS
 

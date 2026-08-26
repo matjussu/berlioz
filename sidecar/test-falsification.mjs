@@ -964,6 +964,20 @@ const CASES = [
     sabotage: "clear-reboot-sans-clear",
     breaks: "clearAndReboot injecte le reboot sans envoyer /clear : l'agent est relance sans que son fil ait ete vide",
   },
+  {
+    id: "COMMANDE-TELEGRAM-ALLOWLIST",
+    guarantee:
+      "une commande CC native depuis Telegram n'est dispatchee que si elle est dans l'allowlist (defaut-deny) ; hors liste = refus court, jamais executee",
+    // Controle POSITIF dans le meme run (une commande DE la liste EST dispatchee a
+    // l'agent lie, un message normal reste channel-in) : sans lui, "rien n'est
+    // dispatche" et "le gate marche" rendraient le meme resultat. L'UNIVERSALITE
+    // (2e connecteur -> 2e agent, meme code de base) est STRUCTURELLE, prouvee dans
+    // le meme vecteur (test 5). Sous le levier, une commande HORS liste passe ->
+    // executerCommande est appele -> le test defaut-deny (test 2) rougit.
+    script: "test-commandes-telegram.mjs",
+    sabotage: "allowlist-telegram-ouverte",
+    breaks: "l'allowlist devient permissive : une commande hors liste est dispatchee depuis Telegram au lieu d'etre refusee",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
