@@ -440,7 +440,7 @@ futur dédié.
   **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C4. Verbe + bouton "endormir cet agent maintenant"** (agent.suspend + bouton AgentPane) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
 - **C5. UI réglages graphe/rôle** (panneau Rôle+Pairs + verbe agent.pairs) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
-- **C6. Fil de visibilité peer<->peer** (bande Trafic inter-agents dans l'Accueil) - **LIVRÉ 21/08 (ce lot)**. Voir ci-dessous.
+- **C6. Fil de visibilité peer<->peer** (bande Trafic inter-agents dans l'Accueil) - **LIVRÉ 21/08**, puis **DÉPLACÉ dans le fil de conversation en bulles distinctes (Lot 7, 26/08)** ; la bande séparée a été retirée. Voir ci-dessous.
 - C7. Compaction proactive (optionnel : l'AUTO existe déjà SDK ; lever `/compact` sur
   le % de contexte déjà mesuré). OUVERT.
 
@@ -713,6 +713,25 @@ PASS (bande cohérente, "Emetteur -> Cible info · à l'instant", sous le regist
 reste VIDE alors que l'échange est bien LIVRÉ (contrôle positif : inbox cible 1 -> 2 dans le
 même run), donc c'est bien la capture qui alimente le fil. Captures commitées
 (`verify/captures/trafic-{vide,plein}.png`).
+
+**MISE À JOUR Lot 7 (26/08) - déplacé dans le fil de conversation.** Le trafic agent->agent
+ne vit plus dans une bande séparée : chaque échange apparaît en BULLE DISTINCTE dans le fil
+des DEUX agents concernés (émission chez l'émetteur, réception chez le destinataire), avec le
+nom du pair, façon `chat.inbound`. Source unique : le case `bus.message` du reducer alimente
+maintenant `state.messages[from]` + `state.messages[to]` via le helper pur
+`src/lib/trafic-fil.mjs` (`capterTrafic`) ; la slice `trafic` / `TraficMessage` / `TRAFIC_MAX`
+et le composant `BandeTrafic` (+ son prop threadé depuis RosterWindow) sont supprimés. Bulle
+"peer" SANS texte (l'enveloppe bus ne porte que id/ts/from/to/type - NonMesure), rendue en
+ligne méta sobre dans `Conversation.tsx` (`data-role="peer"`, `data-direction`). Noms
+dénormalisés à la capture (vérité historique : le nom au moment de l'échange ; la garde
+from/to-agents-connus les garantit présents). Falsification (règle 9) portée en UNITAIRE :
+`src/lib/trafic-fil.test.mjs` (levier injecté `{sabote:true}` = `trafic-non-capte`, uiSabotaged
+étant localStorage-only donc inerte en node --test) prouve qu'AUCUNE bulle n'apparaît sans un
+vrai `bus.message` capté. Gate = build + test:sec + test:unit (décision Matteo 25/08 : plus de
+verify-web pour ce lot, le contrôle d'affichage passe au test live final). Artefacts verify-web
+de la bande SUPPRIMÉS (orphelins une fois la bande retirée) : `verify/trafic-agents.verif.mjs`,
+`sidecar/test/trafic-child.mjs`, baseline + captures, le bloc `trafic-bande-vide` de
+`verify/visual.spec.mjs`, et le script `verify:trafic`.
 
 ## 0-sexies. Vision : image entrante lue par l'agent + transmise sur le bus (2026-08-22) - LIVRÉ (Lot 1 + Lot 2)
 

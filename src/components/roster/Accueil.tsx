@@ -27,7 +27,6 @@
 // exactement le moment ou on a le temps de le remarquer.
 
 import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView, Arbitrage } from "@/lib/agentHost";
-import type { TraficMessage } from "@/hooks/useRoster";
 // LE CONTRAT PARTAGE AVEC LE TELEPHONE. Fichier physique unique : la selection
 // de ce qui attend, la phrase du vide et le libelle d'un rattachement absent
 // sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
@@ -303,50 +302,6 @@ function LigneArbitrage({
         )}
       </div>
     </li>
-  );
-}
-
-// FIL DE VISIBILITE (C6) : le trafic AGENT->AGENT recent, en bande sous le
-// registre. C'est une VUE derivee des evenements bus.message (captes dans le
-// reducer), jamais une source : on montre qui a ecrit a qui, quand. N'y figurent
-// QUE les messages agent->agent - les entrees humaines/canal ont la Conversation.
-function BandeTrafic({ trafic, agents }: { trafic: TraficMessage[]; agents: Record<string, AgentStatus> }) {
-  // Le plus RECENT en haut : on lit un fil du haut vers le bas.
-  const lignes = [...trafic].reverse();
-  const nom = (slug: string) => agents[slug]?.name ?? slug;
-  return (
-    <section data-surface="trafic-agents" className="flex flex-none flex-col border-t border-rk-rule">
-      <div className="flex flex-none items-baseline gap-3 border-b border-rk-line px-6 py-2.5">
-        <span className="rk-libelle-fort">Trafic inter-agents</span>
-        <span className="rk-libelle" data-compte-trafic={lignes.length}>
-          {lignes.length === 0
-            ? "aucun échange récent"
-            : `${lignes.length} échange${lignes.length > 1 ? "s" : ""} récent${lignes.length > 1 ? "s" : ""}`}
-        </span>
-      </div>
-      {lignes.length === 0 ? (
-        // ETAT VIDE HONNETE : rien n'est passe entre agents, on le dit.
-        <p className="rk-libelle px-6 py-3 text-rk-dim">Aucun échange récent entre agents.</p>
-      ) : (
-        <div className="max-h-44 overflow-y-auto">
-          {lignes.map((t) => (
-            <div
-              key={t.id}
-              data-trafic-ligne
-              className="grid grid-cols-[1fr_auto] items-baseline gap-4 border-b border-rk-line px-6 py-1.5"
-            >
-              <span className="min-w-0 truncate text-[12px] text-rk-text">
-                <span className="text-rk-bright">{nom(t.from)}</span>
-                <span className="mx-2 text-rk-dim">{"->"}</span>
-                <span className="text-rk-bright">{nom(t.to)}</span>
-                <span className="rk-libelle-fin ml-3">{t.type}</span>
-              </span>
-              <span className="rk-libelle-fin">{formatRelative(t.at)}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -850,7 +805,6 @@ export function Accueil({
   onDecide,
   onOuvrirAgent,
   onOuvrirOrdre,
-  trafic,
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
@@ -859,8 +813,6 @@ export function Accueil({
   approvals: Record<string, ApprovalEntry[]>;
   /** Tous les arbitrages, sans filtre. `null` = non mesure, jamais "aucun". */
   arbitrages: Arbitrage[] | null;
-  /** Le trafic AGENT->AGENT recent, pour la bande de visibilite (C6). */
-  trafic: TraficMessage[];
   projets: { slug: string; name?: string }[];
   /** Rend le motif d'echec, ou null si la reponse est passee. */
   onRepondre: (id: string, reponse: string, projet: string | null) => Promise<string | null>;
@@ -978,9 +930,6 @@ export function Accueil({
         approvals={approvals}
         onOuvrirAgent={onOuvrirAgent}
       />
-      {/* FIL DE VISIBILITE (C6) : bande du trafic agent->agent, sous le registre,
-          glanceable, facon BandeArbitrages. Toujours presente (etat vide honnete). */}
-      <BandeTrafic trafic={trafic} agents={agents} />
     </main>
   );
 }

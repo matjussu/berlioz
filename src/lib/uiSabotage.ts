@@ -89,12 +89,14 @@ const SABOTAGES_UI = {
     "le planning ne groupe plus que par les ordres : un agent qui travaille sans ordre disparait de l'ecran fait pour voir qui travaille",
   "arbitrage-accueil-muet":
     "l'accueil laisse tomber les arbitrages sans projet a l'affichage : enregistres, comptes, et invisibles la ou Matteo regarde",
-  // FIL DE VISIBILITE (C6) : le reducer cesse de capter les evenements bus.message.
-  // La bande "Trafic inter-agents" reste alors vide alors qu'un echange a eu lieu -
-  // le vecteur qui exige "l'echange apparait dans la bande" doit rougir. Sans ce
-  // levier, "la bande montre le trafic" ne serait garde par rien.
+  // TRAFIC AGENT->AGENT DANS LE FIL (C6, deplace en bulles au Lot 7) : le reducer
+  // cesse de capter les evenements bus.message. Aucune bulle agent->agent
+  // n'apparait alors dans le fil alors qu'un echange a eu lieu - le vecteur qui
+  // exige "l'echange apparait dans le fil" doit rougir. Sans ce levier, "le fil
+  // montre le trafic agent->agent" ne serait garde par rien. La logique et sa
+  // falsification node-testable vivent dans trafic-fil.mjs (capterTrafic).
   "trafic-non-capte":
-    "le reducer ignore les evenements bus.message : le fil de visibilite reste vide meme quand des agents s'ecrivent",
+    "le reducer ignore les evenements bus.message : aucune bulle agent->agent n'apparait dans le fil meme quand des agents s'ecrivent",
   // MORT DU MOTEUR EN COURS DE SESSION (C6, 22/08). La garde d'affichage de
   // l'ecran de secours (RosterWindow) est elargie a `hostDown` pour rattraper
   // le cas ou le moteur tombe APRES que la fenetre a atteint "ready" : sans ca,

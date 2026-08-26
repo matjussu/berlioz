@@ -324,25 +324,3 @@ test("entete d'actions agent, bouton Endormir", async ({ page }) => {
   await settle(page);
   await expect(page.locator('[data-surface="agent-entete-actions"]')).toHaveScreenshot("agent-entete-endormir.png");
 });
-
-// ---------------------------------------------------------------------------
-// LA BANDE TRAFIC INTER-AGENTS, ETAT VIDE (C6, 21/08).
-//
-// On capture l'ETAT VIDE : deterministe (aucune date, aucun echange). L'etat
-// PLEIN porte un horodatage relatif ("a l'instant") qui bougerait d'un run a
-// l'autre - il est garde par le vecteur d'interactions (trafic-agents.verif.mjs)
-// et l'oracle vision, pas par une baseline pixel. Deux agents existent pour que
-// l'Accueil soit monte (pas l'ecran de premier lancement) ; aucun n'est demarre,
-// donc aucun trafic.
-// ---------------------------------------------------------------------------
-test("bande trafic inter-agents, vide", async ({ page }) => {
-  await rpc("agent.create", { slug: "un", name: "Un" });
-  await rpc("agent.create", { slug: "deux", name: "Deux" });
-
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await page.waitForFunction(appMontee, { timeout: 30_000 });
-  await page.waitForFunction(() => document.querySelector('[data-surface="trafic-agents"]') !== null, { timeout: 15_000 });
-  await settle(page);
-  await expect(page.locator('[data-surface="trafic-agents"]')).toHaveScreenshot("trafic-bande-vide.png");
-});

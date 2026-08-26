@@ -111,6 +111,31 @@ function corpsUtilisateur(m: ChatMessage) {
   return <div className={cadre}>{m.text}</div>;
 }
 
+// BULLE TRAFIC AGENT->AGENT (Lot 7). Un event bus.message, projete dans le fil
+// des deux agents concernes. Ce N'EST PAS une bulle de conversation : ni bloc
+// user (droite), ni prose agent (gauche), mais une LIGNE META centree et sobre,
+// qui dit "qui a ecrit a qui, quoi, quand" sans se confondre avec le dialogue.
+// Aucun corps de texte : l'enveloppe bus n'en porte pas (NonMesure). Les noms
+// sont ceux resolus a la capture. `data-role` / `data-direction` rendent la
+// nature et le sens ciblables par un instrument sans lire le rendu.
+function BulleTrafic({ m }: { m: ChatMessage }) {
+  const p = m.peer;
+  if (!p) return null;
+  return (
+    <div
+      data-role="peer"
+      data-direction={p.direction}
+      className="rk-fade flex items-baseline justify-center gap-2 text-[12px] text-rk-dim"
+    >
+      <span className="text-rk-text">{p.fromNom}</span>
+      <span aria-hidden="true">{"->"}</span>
+      <span className="text-rk-text">{p.toNom}</span>
+      <span className="rk-libelle-fin ml-1">{p.type}</span>
+      <span className="rk-libelle-fin">{formatRelative(m.at)}</span>
+    </div>
+  );
+}
+
 export function Conversation({
   agentSlug,
   agentName,
@@ -230,7 +255,10 @@ export function Conversation({
     >
       <div className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-6">
         {messages.map((m, i) =>
-          m.role === "user" ? (
+          m.role === "peer" ? (
+            // Trafic agent->agent (Lot 7) : ligne meta, ni user ni agent.
+            <BulleTrafic key={i} m={m} />
+          ) : m.role === "user" ? (
             // Ce que J'AI ecrit : encadre, aligne a droite, sur la surface de
             // puce. C'est le seul bloc que l'utilisateur reconnait comme sien,
             // et le filet suffit a le dire - pas besoin d'une bulle arrondie.
