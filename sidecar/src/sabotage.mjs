@@ -567,6 +567,16 @@ export const SABOTAGES = {
     "le push d'instantane FUSIONNE avec le precedent au lieu de le remplacer : un chantier retire de la fiche survit dans le tableau -> la double tenue que le contrat interdit (le tableau ne derive plus du dernier push, il accumule une copie parallele).",
   "planning-solo-masque":
     "la projection exige au moins une carte par agent : un agent qui a pousse un backlog VIDE (je suis la, rien en cours) disparait de l'ecran fait pour voir qui travaille, indistinguable d'un agent qui n'a jamais pousse.",
+
+  // ---- Lot B du chantier PLANNING (26/08). Un levier. Le retrait au /clear
+  // (changement de session_id) doit etre SCOPE a l'agent cleared. Ce levier
+  // elargit le retrait a TOUT le magasin (magasin.clear() au lieu de
+  // retirerAgent) : l'agent cleared perd bien ses cartes dans les deux cas, mais
+  // un AUTRE agent, non cleared, perd les siennes aussi -> le temoin positif
+  // rougit. Sans lui, "efface bien" (scope correct) et "tableau mort" (efface
+  // tout) rendraient le meme vert si l'on ne verifiait que l'agent cleared.
+  "planning-clear-efface-tout":
+    "le retrait au /clear efface TOUTE la projection au lieu de la seule projection de l'agent cleared : les cartes des autres agents disparaissent aussi (tableau mort au lieu de retrait scope).",
 };
 
 /**

@@ -58,6 +58,7 @@ import {
   creerMagasinPlanning,
   poserInstantane,
   projeterPlanning,
+  retirerAgent,
 } from "./projects/projection-planning.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
 import {
@@ -80,6 +81,7 @@ import {
   appliquerContexteUsage,
   publicView,
   reinitialiserMesuresDeSession,
+  MESURES_DE_SESSION,
 } from "./observability/state.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
 import {
@@ -1951,6 +1953,14 @@ function startAgent(slug) {
       entry.lastActivityAt = Date.now(); // LEVIER E : fin de tour = repere d'idle
       write({ event: "agent.status", params: agentStatus(slug) });
     } else if (msg.type === "session") {
+      // CHANGEMENT DE SESSION_ID = /clear MESURE (probe-clear 26/08 : le fil est
+      // vide, une system/init fraiche arrive, le session_id CHANGE). On capture le
+      // sid AVANT de l'ecraser. Le signal est le CHANGEMENT, pas l'evenement
+      // agent.clear-reboot de la primitive : il fire donc AUSSI pour un /clear tape
+      // dans le terminal de l'agent, que la primitive ne verrait pas (resolution du
+      // point (b), Lot B). La 1re affectation (sidAvant null) n'est pas un clear.
+      const sidAvant = entry.sessionId ?? null;
+      const clearMesure = sidAvant !== null && msg.sessionId && msg.sessionId !== sidAvant;
       entry.sessionId = msg.sessionId;
       // La session vit en memoire meme si sa PERSISTANCE echoue : un
       // gestionnaire d'evenement qui jette casserait le tour en cours. On
@@ -1964,6 +1974,38 @@ function startAgent(slug) {
         write({
           event: "agent.meta-unwritable",
           params: { agent: slug, message: String(e?.message || e) },
+        });
+      }
+      if (clearMesure) {
+        // RETRAIT SCOPE A CET AGENT. Le backlog qu'il avait pousse decrit une
+        // session qui n'existe plus ; il re-poussera a son reboot. Le handler est
+        // deja per-agent (per child) : on ne touche QUE la projection de `slug`.
+        // Le levier elargit a tort a TOUT le magasin -> le temoin positif (un
+        // autre agent garde ses cartes) rougit, alors que l'agent cleared perd
+        // les siennes dans les deux cas (efface bien != tableau mort).
+        if (sabotaged("planning-clear-efface-tout")) magasinPlanning.clear();
+        else retirerAgent(magasinPlanning, slug);
+        write({
+          event: "planning.retrait",
+          params: {
+            agent: slug,
+            raison: "session-change",
+            session_avant: sidAvant,
+            session_apres: msg.sessionId,
+          },
+        });
+        // GAP B2 : le plan observe decrivait la session precedente - un souvenir
+        // presente comme une mesure. Meme geste qu'au demarrage
+        // (reinitialiserMesuresDeSession, startAgent) : ce qui est declare
+        // MESURE_DE_SESSION redevient null, le reste est conserve.
+        reinitialiserMesuresDeSession(obsState(slug));
+        write({
+          event: "agent.observed",
+          params: {
+            agent: slug,
+            changed: Object.keys(MESURES_DE_SESSION),
+            state: publicView(obsState(slug)),
+          },
         });
       }
       write({ event: "agent.status", params: agentStatus(slug) });

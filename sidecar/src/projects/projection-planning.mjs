@@ -124,6 +124,19 @@ export function poserInstantane(magasin, slug, items, at) {
 }
 
 /**
+ * RETIRE l'instantane d'UN agent, et de lui seul (Lot B). Appele au changement
+ * de session_id (le /clear mesure) : le fil de l'agent est vide, son backlog
+ * pousse est perime, il re-poussera a son reboot. Le scope - seulement le sien -
+ * est structurel ici (une seule cle supprimee) ; c'est le HANDLER qui pourrait
+ * elargir a tort (magasin.clear()), et c'est la que vit le levier du Lot B.
+ *
+ * @returns true si un instantane a ete retire, false si l'agent n'en avait pas.
+ */
+export function retirerAgent(magasin, slug) {
+  return magasin.delete(slug);
+}
+
+/**
  * LA PROJECTION : une ligne par agent qui a POUSSE, avec ses cartes et l'instant
  * de son push. Triee par slug pour un rendu deterministe.
  *

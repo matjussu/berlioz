@@ -34,6 +34,7 @@ import {
   creerMagasinPlanning,
   poserInstantane,
   projeterPlanning,
+  retirerAgent,
   verifierProjectionPlanning,
   SERVIS_ITEM,
 } from "./src/projects/projection-planning.mjs";
@@ -170,6 +171,22 @@ const AT = "2026-08-26T20:00:00.000Z";
     projeterPlanning(m).some((l) => l.agent === "frais"),
     "G3b : un agent au backlog vide apparait (pousse-vide n'est pas absent)"
   );
+}
+
+// ---------------------------------------------------------------------------
+// RETRAIT PAR AGENT (Lot B) - retirer un agent n'affecte QUE le sien. C'est
+// l'operation que le handler session appelle au changement de session_id ; le
+// scope (seulement le sien) est la garantie que le levier du Lot B protege.
+// ---------------------------------------------------------------------------
+{
+  const m = creerMagasinPlanning();
+  poserInstantane(m, "a1", [{ ref: "x", titre: "X" }], AT);
+  poserInstantane(m, "a2", [{ ref: "y", titre: "Y" }], AT);
+  check(retirerAgent(m, "a1") === true, "RETRAIT-1 : retirer un agent present rend true");
+  const vue = projeterPlanning(m);
+  check(!vue.some((l) => l.agent === "a1"), "RETRAIT-2 : l'agent retire disparait de la projection");
+  check(vue.some((l) => l.agent === "a2"), "RETRAIT-3 : les autres agents restent intacts");
+  check(retirerAgent(m, "inconnu") === false, "RETRAIT-4 : retirer un agent absent rend false");
 }
 
 // ---------------------------------------------------------------------------

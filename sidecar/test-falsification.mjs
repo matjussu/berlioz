@@ -1011,6 +1011,17 @@ const CASES = [
     sabotage: "planning-solo-masque",
     breaks: "la projection exige au moins une carte : l'agent au backlog vide disparait, indistinguable d'un agent jamais pousse",
   },
+  {
+    id: "PLANNING-RETRAIT-CLEAR",
+    guarantee:
+      "le retrait des cartes au /clear (changement de session_id) est scope a l'agent cleared : les autres gardent les leurs",
+    // Le temoin positif (un autre agent garde ses cartes) est OBLIGATOIRE et vit
+    // dans le meme run : "efface bien" (scope correct) et "tableau mort" (efface
+    // tout) rendraient le meme vert si l'on ne verifiait que l'agent cleared.
+    script: "test-clear-retrait-planning.mjs",
+    sabotage: "planning-clear-efface-tout",
+    breaks: "le retrait efface tout le magasin au lieu du seul agent cleared : les autres agents perdent leurs cartes",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
