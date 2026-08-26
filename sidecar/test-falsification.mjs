@@ -978,6 +978,39 @@ const CASES = [
     sabotage: "allowlist-telegram-ouverte",
     breaks: "l'allowlist devient permissive : une commande hors liste est dispatchee depuis Telegram au lieu d'etre refusee",
   },
+  {
+    id: "PLANNING-CARTE-AGENT",
+    guarantee:
+      "toute carte du planning est reliee a un agent : un instantane sans agent est refuse",
+    // Controle POSITIF dans le meme vecteur (un push legitime ARRIVE dans la
+    // projection) : sans lui, un magasin qui refuserait tout passerait le refus
+    // sans rien prouver. En production le slug est IMPOSE par le canal IPC (comme
+    // le from du bus), donc la garantie est structurelle cote porte ; ce levier
+    // est le moyen qui la verifie, motif de suivi-enregistre-comme-agent.
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-carte-sans-agent",
+    breaks: "le refus du slug vide saute : une carte orpheline entre au magasin",
+  },
+  {
+    id: "PLANNING-REECRITURE",
+    guarantee:
+      "l'instantane est reecrit en entier (pas de copie parallele) : un chantier retire de la fiche disparait au re-push",
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-instantane-fusion",
+    breaks: "le push fusionne au lieu de remplacer : un chantier retire survit dans le tableau (double tenue)",
+  },
+  {
+    id: "PLANNING-SOLO",
+    guarantee:
+      "un agent qui a pousse apparait meme backlog vide et sans ordre : pousse-vide n'est pas absent",
+    // La forme "solo masque par l'absence d'ordre" (defaut historique
+    // planning-agent-sans-ordre-muet) arrive au Lot D, quand les ordres croisent
+    // la projection. Ici le risque falsifiable est de confondre pousse-vide et
+    // jamais-pousse : ce levier le remet.
+    script: "test-projection-planning.mjs",
+    sabotage: "planning-solo-masque",
+    breaks: "la projection exige au moins une carte : l'agent au backlog vide disparait, indistinguable d'un agent jamais pousse",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

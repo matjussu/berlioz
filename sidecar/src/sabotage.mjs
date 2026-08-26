@@ -551,6 +551,22 @@ export const SABOTAGES = {
   // de CONNAISSANCE - et c'est exactement ce que la reinjection comble.
   "reinjection-non-declenchee":
     "la detection de changement de graphe pendant le sommeil est desactivee : un agent reveille garde son annuaire perime et ignore un pair ajoute/retire/renomme pendant sa pause.",
+
+  // ---- Lot A du chantier PLANNING = PROJECTION VIVANTE (26/08). Trois leviers,
+  // un par propriete du magasin de projection par agent (projection-planning.mjs).
+  //
+  // Le planning derive une projection du backlog deja persiste dans les fiches ;
+  // le moteur n'en tient PAS une seconde copie. L'agent pousse un instantane par
+  // une porte nommee (backlog_push), l'agent etant IMPOSE par le canal IPC comme
+  // le `from` du bus. G1 est donc structurelle cote porte : ce levier est le
+  // moyen qui la verifie, comme suivi-enregistre-comme-agent le fait pour la
+  // sienne. Aucun ne fabrique rien : chacun remet l'exacte forme du defaut.
+  "planning-carte-sans-agent":
+    "le refus d'un instantane sans agent saute : une carte reliee a aucun agent entre au magasin (l'orpheline que le contrat carte-par-agent interdit).",
+  "planning-instantane-fusion":
+    "le push d'instantane FUSIONNE avec le precedent au lieu de le remplacer : un chantier retire de la fiche survit dans le tableau -> la double tenue que le contrat interdit (le tableau ne derive plus du dernier push, il accumule une copie parallele).",
+  "planning-solo-masque":
+    "la projection exige au moins une carte par agent : un agent qui a pousse un backlog VIDE (je suis la, rien en cours) disparait de l'ecran fait pour voir qui travaille, indistinguable d'un agent qui n'a jamais pousse.",
 };
 
 /**

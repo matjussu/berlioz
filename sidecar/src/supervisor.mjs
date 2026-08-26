@@ -54,6 +54,11 @@ import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
 import { previewAsset } from "./projects/preview.mjs";
+import {
+  creerMagasinPlanning,
+  poserInstantane,
+  projeterPlanning,
+} from "./projects/projection-planning.mjs";
 import { creerServeurMobile } from "./mobile/server.mjs";
 import {
   ouvrirAppairage,
@@ -635,6 +640,13 @@ function obsState(slug) {
   if (!observed.has(slug)) observed.set(slug, emptyState(slug));
   return observed.get(slug);
 }
+
+// PROJECTION DU PLANNING par agent (voir projects/projection-planning.mjs).
+// L'agent pousse son instantane de backlog par la porte NOMMEE `backlog-out` ;
+// le moteur n'en tient pas une seconde copie. En memoire, comme `observed` :
+// c'est une projection de session, pas un etat persiste (le retrait au /clear
+// arrive au Lot B).
+const magasinPlanning = creerMagasinPlanning();
 
 // Connecteurs : slug bus ("tg:<nom>") -> TelegramConnector.
 // VERROU : un token_hash ne peut etre polle que par UN connecteur.
@@ -2239,6 +2251,37 @@ function startAgent(slug) {
           error: String(e?.message || e),
         });
       }
+    } else if (msg.type === "backlog-out") {
+      // L'INSTANTANE DE BACKLOG D'UN AGENT - porte NOMMEE, hors bus des ordres.
+      //
+      // C'est la SEULE action nouvelle demandee a un agent (contrainte Matteo :
+      // ne pas complexifier leur travail) : au boot, il relit ses fiches - ce
+      // qu'il fait deja - et pousse son backlog. Le moteur derive, il ne tient
+      // pas de copie.
+      //
+      // Comme le `from` du bus et le demandeur d'arbitrage, QUI POUSSE est
+      // IMPOSE par le canal IPC (`slug`), jamais lu de la charge utile : le
+      // champ `agent` eventuellement present dans le message n'est pas regarde.
+      // Sans cette imposition, un agent pousserait le backlog d'un autre.
+      try {
+        const r = poserInstantane(
+          magasinPlanning,
+          slug,
+          msg.items ?? [],
+          new Date().toISOString()
+        );
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, id: r.count });
+        write({ event: "planning.instantane", params: { agent: slug, cartes: r.count } });
+      } catch (e) {
+        // ECHEC RENDU A L'AGENT avec son motif (regle 9) : un instantane mal
+        // forme est refuse visiblement, pas range au jugé.
+        child.send({
+          type: "bus-result",
+          callId: msg.callId,
+          ok: false,
+          error: String(e?.message || e),
+        });
+      }
     } else if (msg.type === "bus-out") {
       // ANTI-USURPATION (vecteur C1) : `from` est impose ici a partir du
       // canal IPC emetteur. La valeur eventuellement fournie par l'agent
@@ -3770,6 +3813,10 @@ const METHODS = {
   // sur la flotte : "qu'est-ce qui est bloque" ne se pose pas projet par
   // projet quand on ouvre l'application le matin.
   "order.list": () => tousLesOrdres(WORKSPACE),
+  // La projection vivante du planning : une ligne par agent qui a pousse son
+  // instantane. Derivee du magasin, jamais persistee (Lot A). Le croisement
+  // avec les ordres et les colonnes automatiques arrive au Lot D.
+  "planning.projection": () => projeterPlanning(magasinPlanning),
 
   // ---------- chantiers : LE GESTE QUI MANQUAIT ----------
   //

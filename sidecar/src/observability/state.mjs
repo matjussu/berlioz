@@ -162,8 +162,10 @@ export function emptyState(slug) {
     // Mesure du 2026-07-26, SDK 0.3.215, sdk-tools.d.ts:813 : TodoWriteInput
     // porte todos[] avec content, status (pending|in_progress|completed) et
     // activeForm, la formulation en cours d'action REDIGEE PAR L'AGENT. Ces
-    // appels transitent intacts (agent-child.mjs:570 est un passe-plat du
-    // message SDK complet). Aucune convention a imposer aux agents, aucun
+    // appels transitent intacts (agent-child.mjs:1021, `process.send type
+    // "stream"`, est un passe-plat du message SDK complet vers le superviseur,
+    // qui appelle applyMessage - supervisor.mjs, branche msg.type === "stream").
+    // Aucune convention a imposer aux agents, aucun
     // transport a modifier : c'est de la lecture.
     plan: null, // { total, faits, en_cours, etape, mesure_a, sous_agent_masque }
     // conso
