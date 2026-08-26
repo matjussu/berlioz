@@ -205,7 +205,6 @@ export function RosterWindow() {
             onDecide={r.decideApproval}
             onOuvrirAgent={setAgentOuvert}
             onOuvrirOrdre={setFiche}
-            trafic={state.trafic}
           />
         )}
         {onglet === "planning" && (

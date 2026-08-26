@@ -26,10 +26,11 @@ import {
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
+import { capterTrafic } from "@/lib/trafic-fil.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
 
 export interface ChatMessage {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "peer";
   text: string;
   done: boolean;
   at: string;
@@ -54,6 +55,19 @@ export interface ChatMessage {
   // PHOTO : l'image arrive en data URI apres telechargement (jamais persistee).
   // "pending" = cadre de chargement, "ready" = image, "error" = indisponible.
   media?: { state: "pending" | "ready" | "error"; dataUri?: string };
+  // TRAFIC AGENT->AGENT (Lot 7) : une bulle "peer" projette un event bus.message
+  // dans le fil des deux agents concernes. Elle NE porte PAS de texte -
+  // l'enveloppe bus ne transporte que from/to/type/ts, on n'invente aucun corps.
+  // Les noms sont denormalises a la capture (verite historique : le nom au
+  // moment de l'echange). `key` = env.id sert la deduplication (bus at-least-once).
+  peer?: {
+    from: string;
+    to: string;
+    fromNom: string;
+    toNom: string;
+    direction: "emission" | "reception";
+    type: string;
+  };
 }
 
 export interface Project {
@@ -129,26 +143,7 @@ export interface RosterState {
   // doivent jamais se rendre pareil. Le predicat de selection vit dans
   // `src/lib/arbitrage.mjs`, partage avec le telephone.
   arbitrages: Arbitrage[] | null;
-  // FIL DE VISIBILITE (C6) : le trafic AGENT->AGENT recent, derive des evenements
-  // bus.message (une VUE, jamais une source : on ne re-route rien). Fenetre
-  // glissante des ~30 derniers echanges, chronologique. N'y figurent QUE les
-  // messages dont from ET to sont des agents - les entrees humaines/canal ont
-  // deja la Conversation, les inclure dupliquerait une surface.
-  trafic: TraficMessage[];
 }
-
-/** Une ligne du fil de visibilite : un message d'un agent a un autre. */
-export interface TraficMessage {
-  id: string;
-  from: string;
-  to: string;
-  type: string;
-  at: string;
-}
-
-/** Fenetre glissante du fil : un fil de visibilite montre le RECENT ; tout
- *  garder gonflerait la memoire sans usage. */
-const TRAFIC_MAX = 30;
 
 const initial: RosterState = {
   phase: "connecting",
@@ -173,7 +168,6 @@ const initial: RosterState = {
   activite: {},
   ordres: [],
   arbitrages: null,
-  trafic: [],
 };
 
 type Action =
@@ -332,20 +326,22 @@ function reducer(state: RosterState, action: Action): RosterState {
           return { ...state, agents: { ...state.agents, [slug]: appliquerLifecycle(agent, ev) } };
         }
 
-        // FIL DE VISIBILITE (C6) : on capte le trafic AGENT->AGENT. Une
-        // enveloppe dont from OU to n'est pas un agent (connecteur tg:*, hub,
-        // entree humaine) est ignoree ici - elle a deja sa surface (Conversation).
-        // On derive, on ne re-route pas : c'est une VUE sur bus.message.
+        // TRAFIC AGENT->AGENT (Lot 7) : chaque event bus.message apparait en
+        // bulle DISTINCTE dans le fil des deux agents concernes (emission chez
+        // l'emetteur, reception chez le destinataire), avec le nom du pair. On
+        // DERIVE une VUE, on ne re-route rien. Une enveloppe dont un bout n'est
+        // pas un agent (connecteur tg:*, hub, entree humaine) a deja sa surface
+        // (Conversation via chat.inbound) : capterTrafic l'ignore. Dedup sur
+        // env.id (bus at-least-once). La logique + sa falsification (regle 9)
+        // vivent dans trafic-fil.mjs, node-testables.
+        //
+        // FALSIFICATION : sous "trafic-non-capte", capterTrafic ne capte plus
+        // rien -> aucune bulle malgre un echange. Sans levier, aucun effet (prod).
         case "bus.message": {
-          // FALSIFICATION (C6) : sous "trafic-non-capte", on ne capte plus rien ->
-          // la bande reste vide malgre un echange. Sans levier, aucun effet (prod).
-          if (uiSabotaged("trafic-non-capte")) return state;
-          const env = ev.params.envelope;
-          if (!env || !state.agents[env.from] || !state.agents[env.to]) return state;
-          // Dedup sur id : le bus est at-least-once, un message peut etre redelivre.
-          if (state.trafic.some((t) => t.id === env.id)) return state;
-          const ligne: TraficMessage = { id: env.id, from: env.from, to: env.to, type: env.type, at: env.ts };
-          return { ...state, trafic: [...state.trafic, ligne].slice(-TRAFIC_MAX) };
+          const messages = capterTrafic(state.messages, state.agents, ev.params.envelope, {
+            sabote: uiSabotaged("trafic-non-capte"),
+          });
+          return messages === state.messages ? state : { ...state, messages };
         }
 
         case "agent.observed":
