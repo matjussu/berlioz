@@ -20,6 +20,7 @@ import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } f
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
+import { nomCommande } from "./telegram/commandes-allowlist.mjs";
 import { creerMagasinImages } from "./image-store.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
@@ -2782,6 +2783,50 @@ function askBilan(slug) {
   });
 }
 
+// Execute une commande CC native venue de TELEGRAM (Lot L2) sur l'agent lie et
+// RETOURNE sa sortie (pour livraison au chat d'origine, flag D : le chemin brut
+// n'a pas de channel-in, la sortie ne reviendrait pas seule). "/clear" est route
+// vers la primitive clear+reboot (Lot 0), comme l'UI, PAS un /clear nu qui
+// laisserait l'agent vide sans le relancer. Le reste = dispatch BRUT
+// (enqueueUserText via {type:"send"}, sans enrobage [BUS]) + capture du tour.
+async function executerCommandeTelegram(slug, texte) {
+  const entry = registry.get(slug);
+  if (!entry?.child || entry.status === STATUS.STOPPED) return "Agent non demarre.";
+  if (nomCommande(texte) === "clear") {
+    const r = await clearAndReboot(slug);
+    return r?.cleared
+      ? "Contexte vide et agent relance."
+      : "Clear non confirme (voir l'ecran Berlioz).";
+  }
+  return capturerTour(entry, texte);
+}
+
+// Capture la sortie d'UN tour : envoie `texte` en BRUT a l'enfant, accumule le
+// texte streame, resout au result. Patron askBilan generalise a un texte
+// arbitraire. Timeout dur -> on rend ce qu'on a plutot que de pendre.
+function capturerTour(entry, texte) {
+  return new Promise((resolve) => {
+    let out = "";
+    const onMsg = (msg) => {
+      if (msg.type === "stream" && msg.payload?.type === "stream_event") {
+        const d = msg.payload.event?.delta;
+        if (d?.type === "text_delta" && d.text) out += d.text;
+      }
+      if (msg.type === "stream" && msg.payload?.type === "result") {
+        entry.child.off("message", onMsg);
+        resolve(out.trim() || "(aucune sortie)");
+      }
+    };
+    entry.child.on("message", onMsg);
+    entry.status = STATUS.WORKING;
+    entry.child.send({ type: "send", text: texte });
+    setTimeout(() => {
+      entry.child.off("message", onMsg);
+      resolve(out.trim() || "(pas de reponse dans le delai)");
+    }, Number(process.env.ROSTER_CMD_TIMEOUT_MS ?? 120_000)).unref?.();
+  });
+}
+
 function relayDecision(approvalId, decision, reason) {
   const waiting = pendingApprovals.get(approvalId);
   if (!waiting) return { relayed: false };
@@ -2957,6 +3002,9 @@ function startConnector(name) {
     bus,
     stt,
     imageStore,
+    // Commandes CC natives depuis Telegram (Lot L2) : le connecteur dispatche
+    // les commandes de l'allowlist par ce callback et livre leur sortie au chat.
+    executerCommande: (agent, texte) => executerCommandeTelegram(agent, texte),
     emit: (evt, params) => write({ event: evt, params }),
     // Relais d'une decision prise sur le canal vers le hub. Le connecteur
     // ne decide jamais lui-meme : il transmet, le hub arbitre et signe.

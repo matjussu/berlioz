@@ -14,6 +14,7 @@ import path from "node:path";
 import { TelegramApi, extractAttachments } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
 import { sabotaged } from "../sabotage.mjs";
+import { nomCommande, estAutorisee } from "./commandes-allowlist.mjs";
 import {
   MAX_VISION_IMAGE_BYTES,
   validerImageVision,
@@ -45,7 +46,7 @@ export class TelegramConnector {
    *   magasin d'images ephemere du superviseur (Lot vision). Absent -> le chemin
    *   image agent est inerte (le connecteur garde son affichage inchange).
    */
-  constructor({ dir, slug, agent, api, bus, emit, onDecision, stt, imageStore }) {
+  constructor({ dir, slug, agent, api, bus, emit, onDecision, stt, imageStore, executerCommande }) {
     this.dir = dir;
     this.slug = slug;
     this.agent = agent;
@@ -55,6 +56,10 @@ export class TelegramConnector {
     this.imageStore = imageStore ?? null;
     // callback fourni par le supervisor : relaie la decision au hub.
     this.onDecision = onDecision ?? (() => ({ ok: false, error: "non cable" }));
+    // callback fourni par le supervisor (Lot L2) : execute une commande CC native
+    // sur l'agent lie et RETOURNE sa sortie (pour livraison au chat d'origine).
+    // Absent -> les commandes ne sont pas dispatchees (connecteur inchange).
+    this.executerCommande = executerCommande ?? null;
     this.running = false;
     this.consecutiveErrors = 0;
     this.restarts = 0;
@@ -110,6 +115,20 @@ export class TelegramConnector {
   /** Attend la fin des telechargements photo d'affichage en vol. */
   async settleMedia() {
     await Promise.allSettled([...this.mediaTasks]);
+  }
+
+  // Repond DIRECTEMENT dans un chat : sortie d'une commande CC native (Lot L2)
+  // ou refus defaut-deny. Une erreur d'envoi est signalee, jamais avalee.
+  #repondreChat(chatId, text) {
+    return this.api
+      .sendMessage({ chatId, text })
+      .catch((e) =>
+        this.emit("channel.error", {
+          connector: this.slug,
+          stage: "commande-reply",
+          message: String(e?.message || e),
+        })
+      );
   }
 
   // ---------- etat persiste ----------
@@ -257,6 +276,52 @@ export class TelegramConnector {
           });
         }
         this.setOffset(update.update_id + 1);
+        continue;
+      }
+
+      // COMMANDES CC NATIVES depuis Telegram (Lot L2). Un message qui est une
+      // commande "/nom" de l'ALLOWLIST est dispatche NATIVEMENT a l'agent lie
+      // (chemin BRUT, PAS le bus qui enrobe [BUS]) et sa sortie revient dans CE
+      // chat (flag D : sans channel-in, rien ne la ramenerait). Hors allowlist ->
+      // refus court (DEFAUT-DENY). UNIVERSEL : ce code vit dans la BASE, tout bot
+      // en herite et dispatche a SON `this.agent`. "/clear" est route cote
+      // supervisor vers agent.clear-reboot (comme l'UI), pas un /clear nu.
+      const nomCmd = nomCommande(message.text);
+      if (nomCmd !== null) {
+        const autorisee = estAutorisee(nomCmd) || sabotaged("allowlist-telegram-ouverte");
+        if (!autorisee) {
+          // DEFAUT-DENY : jamais dispatchee.
+          this.#repondreChat(chatId, "Commande non autorisee depuis Telegram.");
+          this.emit("security.commande-refusee", {
+            connector: this.slug,
+            agent: this.agent,
+            commande: nomCmd,
+            chat_id: chatId,
+          });
+          this.setOffset(update.update_id + 1);
+          delivered++;
+          continue;
+        }
+        // Dispatch NATIF + capture-et-livraison, HORS de la boucle de poll (async,
+        // suivi dans mediaTasks pour que stop()/settleMedia le drainent).
+        this.emit("channel.commande", {
+          connector: this.slug,
+          agent: this.agent,
+          commande: nomCmd,
+          chat_id: chatId,
+        });
+        const tache = Promise.resolve()
+          .then(() =>
+            this.executerCommande
+              ? this.executerCommande(this.agent, message.text)
+              : "(commande non cablee)"
+          )
+          .then((reply) => this.#repondreChat(chatId, String(reply || "(aucune sortie)")))
+          .catch((e) => this.#repondreChat(chatId, `Erreur commande : ${String(e?.message || e)}`))
+          .finally(() => this.mediaTasks.delete(tache));
+        this.mediaTasks.add(tache);
+        this.setOffset(update.update_id + 1);
+        delivered++;
         continue;
       }
 

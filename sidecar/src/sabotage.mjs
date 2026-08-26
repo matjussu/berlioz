@@ -37,6 +37,7 @@ export const SABOTAGES = {
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
+  "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",
 
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.
