@@ -36,6 +36,7 @@ export const SABOTAGES = {
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
+  "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
 
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.

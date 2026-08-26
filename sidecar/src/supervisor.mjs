@@ -2643,6 +2643,84 @@ function chatSend(slug, text) {
   return { queued: true };
 }
 
+// Texte de reboot GENERIQUE (decision Matteo 26/08, relayee par Jarvis) : il ne
+// code AUCUNE routine par agent. Chaque agent recharge SON contexte selon l'auto-
+// routine de session de son propre CLAUDE.md (Jarvis -> vault-boot + sync-agents ;
+// Claudette -> son journal ; etc.).
+const REBOOT_TEXT =
+  "[REBOOT] Ton fil de conversation vient d'etre vide (/clear). Recharge ton " +
+  "contexte de demarrage en suivant l'auto-routine de session de ton CLAUDE.md, " +
+  "puis reprends. Ce message ne demande pas de reponse, il te relance.";
+
+// CLEAR + REBOOT d'un agent hosted, en une primitive (commandes CC natives, Lot 0).
+//
+// Sequence, et l'ORDRE est la garantie : on envoie "/clear" (intercepte par le
+// harnais claude_code, MESURE probe-clear 26/08 -> nouvelle system/init, session_id
+// CHANGE, forwarde en type:"session"), on ATTEND la confirmation = un event session
+// avec un sid DIFFERENT, puis SEULEMENT ALORS on injecte le tour de reboot. Un
+// reboot pousse avant la reinitialisation serait efface avec le fil.
+//
+// Le systemPrompt (identite + CLAUDE.md + memoire) est un preset regenere/persistant
+// (buildSessionOptions), HORS conversation : il survit au /clear. L'agent perd son
+// fil, pas son identite - d'ou un reboot qui se contente de le RELANCER.
+//
+// FALSIFICATION (regle 9) : sous clear-reboot-sans-clear, on saute le /clear et on
+// injecte le reboot directement. La garantie "reboot seulement apres un vrai clear"
+// tombe -> test-clear-reboot rougit (pas de /clear avant le reboot, pas de
+// changement de session).
+function clearAndReboot(slug, { rebootText = REBOOT_TEXT } = {}) {
+  const entry = registry.get(slug);
+  if (!entry || entry.status === STATUS.STOPPED) throw new Error(`agent non demarre: ${slug}`);
+  const child = entry.child;
+  const sidAvant = entry.sessionId ?? null;
+
+  if (sabotaged("clear-reboot-sans-clear")) {
+    // LEVIER : reboot injecte SANS clear prealable. La propriete protegee tombe.
+    child.send({ type: "send", text: rebootText });
+    write({ event: "agent.clear-reboot", params: { agent: slug, clear: false, note: "sabotage:clear-reboot-sans-clear" } });
+    return { queued: true, cleared: false };
+  }
+
+  entry.status = STATUS.WORKING;
+  write({ event: "agent.status", params: agentStatus(slug) });
+  // 1. "/clear" : le harnais vide le fil et repart sur une session FRAICHE.
+  child.send({ type: "send", text: "/clear" });
+
+  // 2. Attendre la CONFIRMATION (session_id different) AVANT d'injecter le reboot.
+  //    On n'injecte JAMAIS le reboot avant : il serait efface avec le fil. Timeout
+  //    dur -> echec DIT, pas de reboot aveugle (une garantie qui sait echouer).
+  const timeoutMs = Number(process.env.ROSTER_CLEAR_TIMEOUT_MS ?? 30000);
+  return new Promise((resolve) => {
+    let fini = false;
+    const finir = (r) => {
+      if (fini) return;
+      fini = true;
+      child.off("message", onMsg);
+      clearTimeout(timer);
+      resolve(r);
+    };
+    const onMsg = (m) => {
+      if (m && m.type === "session" && m.sessionId && m.sessionId !== sidAvant) {
+        // 3. Clear confirme -> reboot dans la session fraiche.
+        child.send({ type: "send", text: rebootText });
+        write({
+          event: "agent.clear-reboot",
+          params: { agent: slug, clear: true, session_avant: sidAvant, session_apres: m.sessionId },
+        });
+        finir({ queued: true, cleared: true, session: m.sessionId });
+      }
+    };
+    child.on("message", onMsg);
+    const timer = setTimeout(() => {
+      write({
+        event: "agent.clear-reboot-echec",
+        params: { agent: slug, raison: "clear non confirme (pas de nouvelle session dans le delai)" },
+      });
+      finir({ queued: false, cleared: false, raison: "timeout clear" });
+    }, timeoutMs);
+  });
+}
+
 // ---------- approbation ----------
 
 function classifyAction(tool, target) {
@@ -3368,6 +3446,10 @@ const METHODS = {
     return fs.readdirSync(dir).map((slug) => agentStatus(slug));
   },
   "chat.send": ({ agent, text }) => chatSend(agent, text),
+  // Commandes CC natives (Lot 0) : vide le fil de l'agent (/clear natif) PUIS le
+  // relance. Sequence + falsif dans clearAndReboot. L'UI (L1) et Telegram (L2)
+  // passent par cette meme porte.
+  "agent.clear-reboot": ({ agent }) => clearAndReboot(agent),
   /**
    * LA PORTE DE L'ORDRE, entree du poste. Cf. `dispatcherOrdre`.
    *
