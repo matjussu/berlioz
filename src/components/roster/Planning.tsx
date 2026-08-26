@@ -1,64 +1,108 @@
-// LE PLANNING - PROJECTION VIVANTE DU BACKLOG (chantier 26/08).
+// LE PLANNING - KANBAN, PROJECTION VIVANTE DU BACKLOG (chantier 26/08).
 //
-// Le tableau ne tient PAS sa propre copie du backlog : il en DERIVE, par agent,
-// 4 colonnes de deux natures (la logique pure vit dans src/lib/colonnes-planning.mjs,
-// testee et falsifiee hors navigateur - le pixel n'est pas teste ici, le temoin
-// visuel est la recette de Matteo) :
-//   - En cours + Bloquee = etat COURANT d'un agent (max 1 carte chacune) ;
-//   - Backlog + Livree    = LISTES (N cartes/agent).
+// 4 COLONNES kanban (Backlog / En cours / Bloquee / Livree), chacune une LISTE
+// verticale scrollable des cartes de TOUS les agents pour cet etat. L'agent n'est
+// plus une ligne a hauteur fixe (qui faisait CHEVAUCHER les cartes quand un agent
+// en avait beaucoup) : il devient un BADGE sur la carte, et la colonne s'allonge.
 //
-// CARTES PAR AGENT : une carte est liee a UN agent. Le Backlog vient de
-// l'INSTANTANE que chaque agent pousse (planning.projection) ; le relais
-// Claudette-livre -> Jarvis-valide cree une 2e carte portee par le snapshot du
-// RECEVEUR - le moteur ne fabrique rien, on rend ce que chacun a pousse.
+// La logique reste PURE et testee dans src/lib/colonnes-planning.mjs :
+// deriverColonnes (derivation par agent, inchangee) puis agregerParColonne
+// (aplatit par etat, chaque carte GARDE son agent). Deux natures : En cours +
+// Bloquee = etat courant (max 1 carte/agent) ; Backlog + Livree = listes.
 //
-// La couche "chantier non attribue" de la spec 2.3 (saisie manuelle sans
-// destinataire) est RETIREE : un chantier pas encore confie vit dans le backlog
-// de Jarvis (son instantane).
+// Le pixel n'est PAS teste ici (temoin visuel = recette Matteo). CARTES PAR
+// AGENT : une carte est liee a UN agent ; le relais (Claudette livre -> Jarvis
+// valide) fait apparaitre une 2e carte en Bloquee portant le badge du RECEVEUR,
+// via son snapshot - le moteur ne fabrique rien.
 
 import type { AgentStatus, ObservedState, OrderView, Arbitrage, PlanningLine } from "@/lib/agentHost";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { lecturePlan } from "@/lib/plan-agent.mjs";
-import { deriverColonnes } from "@/lib/colonnes-planning.mjs";
+import { deriverColonnes, agregerParColonne } from "@/lib/colonnes-planning.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
-/** Au-dela, la cellule defile et annonce le reste. */
-const CARTES_VISIBLES = 4;
-
-const COLONNES = [
-  { id: "backlog", libelle: "Backlog" },
-  { id: "encours", libelle: "En cours" },
-  { id: "bloquee", libelle: "Bloquée" },
-  { id: "livree", libelle: "Livrée" },
-] as const;
-
-/** Une carte de backlog : ce que l'agent a pousse, {ref, titre}, rien invente. */
-function CarteBacklog({ titre }: { titre: string }) {
+/** Le badge AGENT porte par chaque carte (icone + nom), a la place de l'en-tete
+ *  de ligne du layout precedent. */
+function AgentBadge({ slug, name }: { slug: string; name: string }) {
   return (
-    <div className="border border-rk-line px-3 py-2.5">
-      <div className="line-clamp-2 text-[12.5px] leading-[1.45] text-rk-bright">{titre}</div>
+    <span className="flex min-w-0 items-center gap-1.5" data-agent={slug}>
+      <AgentAvatar slug={slug} taille={16} etat="actif" />
+      <span className="min-w-0 truncate text-[10px] font-bold tracking-[0.05em] text-rk-dim uppercase">
+        {name}
+      </span>
+    </span>
+  );
+}
+
+function ColonneVide() {
+  return <p className="rk-libelle-fin px-1 py-2">Aucune carte</p>;
+}
+
+function Colonne({
+  libelle,
+  count,
+  children,
+  derniere,
+}: {
+  libelle: string;
+  count: number;
+  children: React.ReactNode;
+  derniere?: boolean;
+}) {
+  return (
+    <div className={["flex min-w-0 flex-1 flex-col", derniere ? "" : "border-r border-rk-line"].join(" ")}>
+      <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-3 py-2.5">
+        <span className="rk-libelle">{libelle}</span>
+        <span className="rk-libelle">{count > 0 ? count : ""}</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
+        <div className="flex flex-col gap-2">{children}</div>
+      </div>
     </div>
   );
 }
 
-/** Une carte d'ordre (En cours acked, Bloquee blocked, Livree). Le badge
- *  "sur main" n'apparait que sur une carte livree qui le porte. */
+/** Carte de backlog : badge agent + titre pousse par l'agent (rien invente). */
+function CarteBacklog({ slug, name, titre }: { slug: string; name: string; titre: string }) {
+  return (
+    <div className="flex flex-col gap-1.5 border border-rk-line px-3 py-2.5">
+      <AgentBadge slug={slug} name={name} />
+      <span className="line-clamp-3 text-[12.5px] leading-[1.45] text-rk-bright">{titre}</span>
+    </div>
+  );
+}
+
+/** Carte d'ordre (En cours acked, Bloquee blocked, Livree). Le badge sur-main
+ *  n'apparait que sur une carte livree qui le porte (Lot C). */
 function CarteOrdre({
+  slug,
+  name,
   o,
   badge_sur_main,
+  accent,
   onOuvrir,
 }: {
+  slug: string;
+  name: string;
   o: OrderView;
   badge_sur_main?: boolean;
+  accent?: boolean;
   onOuvrir: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onOuvrir}
-      className="flex w-full flex-col gap-1.5 border border-rk-line px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel"
+      className={[
+        "flex w-full flex-col gap-1.5 border px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel",
+        accent ? "border-rk-line border-l-[3px] border-l-rk-accent" : "border-rk-line",
+      ].join(" ")}
     >
+      <AgentBadge slug={slug} name={name} />
+      <span className="line-clamp-2 text-[12.5px] leading-[1.45] font-semibold text-rk-bright">
+        {o.title}
+      </span>
       <div className="flex items-baseline justify-between gap-2">
         <span className="rk-libelle-fin truncate">{o.order_id}</span>
         {badge_sur_main !== undefined && (
@@ -66,97 +110,98 @@ function CarteOrdre({
           // (order-done). Le badge DIT si le livrable est reellement sur main.
           <span
             data-badge-sur-main={badge_sur_main}
-            className={[
-              "rk-libelle-fin flex-none",
-              badge_sur_main ? "text-rk-accent-txt" : "text-rk-dim",
-            ].join(" ")}
+            className={["rk-libelle-fin flex-none", badge_sur_main ? "text-rk-accent-txt" : "text-rk-dim"].join(" ")}
           >
             {badge_sur_main ? "sur main" : "pas encore sur main"}
           </span>
         )}
       </div>
-      <span className="line-clamp-2 text-[12.5px] leading-[1.45] font-semibold text-rk-bright">
-        {o.title}
-      </span>
     </button>
   );
 }
 
-/**
- * L'EN COURS D'UN AGENT. Le plan vivant prime : s'il a appele TodoWrite, on
- * rend son plan (lecturePlan, la meme lecture qu'ailleurs, aucune invention) ;
- * sinon la carte de l'ordre acked. `illisible` passe par NonMesure.
- */
-function EnCoursCell({
-  enCours,
+/** En cours : le plan vivant prime (source "plan") ; sinon la carte de l'ordre
+ *  acked. `illisible` passe par NonMesure (texture, pas un vide). */
+function CarteEnCours({
+  slug,
+  name,
+  source,
+  ordre,
   statut,
   plan,
   onOuvrir,
 }: {
-  enCours: { source: "plan" | "ordre"; ordre: OrderView | null } | null;
+  slug: string;
+  name: string;
+  source: "plan" | "ordre";
+  ordre: OrderView | null;
   statut?: string;
   plan?: ObservedState["plan"];
   onOuvrir: (o: OrderView) => void;
 }) {
-  if (!enCours) return <span className="rk-libelle-fin">-</span>;
-  if (enCours.source === "ordre" && enCours.ordre) {
-    return <CarteOrdre o={enCours.ordre} onOuvrir={() => onOuvrir(enCours.ordre!)} />;
+  if (source === "ordre" && ordre) {
+    return <CarteOrdre slug={slug} name={name} o={ordre} onOuvrir={() => onOuvrir(ordre)} />;
   }
   const l = lecturePlan(statut, plan);
-  if (l.genre === "illisible") {
-    return (
-      <span className="flex items-center gap-1.5" data-plan="illisible">
-        <NonMesure quoi="Plan" className="size-[9px] flex-none" />
-        <span className="rk-libelle-fin">{l.phrase}</span>
-      </span>
-    );
-  }
   return (
-    <span className="flex min-w-0 flex-col gap-0.5" data-plan="plan">
-      <span className="text-[11px] tabular-nums text-rk-bright">{l.phrase}</span>
-      {l.plan?.en_cours && (
-        <span className="min-w-0 truncate text-[11px] text-rk-dim">{l.plan.en_cours}</span>
+    <div className="flex flex-col gap-1.5 border border-rk-line px-3 py-2.5" data-plan={l.genre}>
+      <AgentBadge slug={slug} name={name} />
+      {l.genre === "illisible" ? (
+        <span className="flex items-center gap-1.5">
+          <NonMesure quoi="Plan" className="size-[9px] flex-none" />
+          <span className="rk-libelle-fin">{l.phrase}</span>
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-[11px] tabular-nums text-rk-bright">{l.phrase}</span>
+          {l.plan?.en_cours && (
+            <span className="min-w-0 truncate text-[11px] text-rk-dim">{l.plan.en_cours}</span>
+          )}
+        </span>
       )}
-    </span>
+    </div>
   );
 }
 
-/**
- * LA BLOQUEE D'UN AGENT, et la carte DIT qui elle attend - Matteo (un
- * arbitrage) ou Jarvis (un ordre bloque). Matteo doit voir d'un coup d'oeil si
- * ca l'attend LUI.
- */
-function BloqueeCell({
-  bloquee,
+/** Bloquee : la carte DIT qui elle attend - Matteo (arbitrage) ou Jarvis (ordre
+ *  bloque). Matteo doit voir d'un coup d'oeil si ca l'attend LUI. */
+function CarteBloquee({
+  slug,
+  name,
+  attend,
+  nbArbitrages,
+  ordre,
   onOuvrir,
 }: {
-  bloquee: { attend: "matteo" | "jarvis"; nbArbitrages: number; ordre: OrderView | null } | null;
+  slug: string;
+  name: string;
+  attend: "matteo" | "jarvis";
+  nbArbitrages: number;
+  ordre: OrderView | null;
   onOuvrir: (o: OrderView) => void;
 }) {
-  if (!bloquee) return <span className="rk-libelle-fin">-</span>;
-  const qui = bloquee.attend === "matteo" ? "attend Matteo" : "attend Jarvis";
-  if (bloquee.ordre) {
+  const qui = attend === "matteo" ? "attend Matteo" : "attend Jarvis";
+  if (ordre) {
     return (
       <div className="flex flex-col gap-1">
-        <span className="rk-libelle-fin text-rk-accent-txt" data-attend={bloquee.attend}>
+        <CarteOrdre slug={slug} name={name} o={ordre} accent onOuvrir={() => onOuvrir(ordre)} />
+        <span className="px-1 rk-libelle-fin text-rk-accent-txt" data-attend={attend}>
           {qui}
         </span>
-        <CarteOrdre o={bloquee.ordre} onOuvrir={() => onOuvrir(bloquee.ordre!)} />
-        {bloquee.ordre.blocked?.reason && (
-          <span className="text-[11.5px] leading-[1.5] text-rk-dim">
-            {bloquee.ordre.blocked.reason}
-          </span>
+        {ordre.blocked?.reason && (
+          <span className="px-1 text-[11.5px] leading-[1.5] text-rk-dim">{ordre.blocked.reason}</span>
         )}
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-1 border-l-[3px] border-l-rk-accent border border-rk-line px-3 py-2.5">
-      <span className="rk-libelle-fin text-rk-accent-txt" data-attend={bloquee.attend}>
-        {qui}
-      </span>
+    <div className="flex flex-col gap-1.5 border border-rk-line border-l-[3px] border-l-rk-accent px-3 py-2.5">
+      <AgentBadge slug={slug} name={name} />
       <span className="text-[12.5px] text-rk-bright">
-        {bloquee.nbArbitrages} arbitrage{bloquee.nbArbitrages > 1 ? "s" : ""} en attente
+        {nbArbitrages} arbitrage{nbArbitrages > 1 ? "s" : ""} en attente
+      </span>
+      <span className="rk-libelle-fin text-rk-accent-txt" data-attend={attend}>
+        {qui}
       </span>
     </div>
   );
@@ -182,7 +227,7 @@ export function Planning({
   planning: PlanningLine[];
   onOuvrirOrdre: (o: OrderView) => void;
 }) {
-  const { lignes, parAgent } = deriverColonnes(
+  const derive = deriverColonnes(
     { agents: order, planning, ordres, observed, arbitrages },
     {
       livreeIgnoreDone: uiSabotaged("livree-ignore-done"),
@@ -190,84 +235,62 @@ export function Planning({
       carteSansAgentPasse: uiSabotaged("carte-sans-agent-passe"),
     },
   );
+  const { backlog, encours, bloquee, livree } = agregerParColonne(derive);
+  const nom = (slug: string) => agents[slug]?.name ?? slug;
 
   return (
-    <main data-surface="planning" className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="grid flex-none grid-cols-[180px_repeat(4,1fr)] border-b border-rk-line">
-        <span className="rk-libelle border-r border-rk-line px-4 py-2.5">Agent</span>
-        {COLONNES.map((c) => (
-          <span key={c.id} className="rk-libelle border-r border-rk-line px-3 py-2.5">
-            {c.libelle}
-          </span>
+    <main data-surface="planning" className="flex min-w-0 flex-1 overflow-hidden">
+      <Colonne libelle="Backlog" count={backlog.length}>
+        {backlog.map((c) => (
+          <CarteBacklog key={`${c.agent}:${c.ref}`} slug={c.agent} name={nom(c.agent)} titre={c.titre} />
         ))}
-      </div>
+        {backlog.length === 0 && <ColonneVide />}
+      </Colonne>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {lignes.length === 0 && (
-          <p className="rk-prose px-6 py-6">
-            Aucun agent. Le tableau se remplit quand un agent pousse son backlog ou qu'un ordre
-            circule sur le bus.
-          </p>
-        )}
-        {lignes.map((slug) => {
-          const col = parAgent.get(slug)!;
-          return (
-            <div
-              key={slug}
-              className="grid min-h-[104px] flex-1 grid-cols-[180px_repeat(4,1fr)] border-b border-rk-line"
-            >
-              <div className="flex min-w-0 items-center gap-3 border-r border-rk-line px-4">
-                <AgentAvatar slug={slug} taille={28} etat="actif" />
-                <span className="min-w-0 truncate text-[11px] font-bold tracking-[0.06em] text-rk-bright uppercase">
-                  {agents[slug]?.name ?? slug}
-                </span>
-              </div>
+      <Colonne libelle="En cours" count={encours.length}>
+        {encours.map((c) => (
+          <CarteEnCours
+            key={c.agent}
+            slug={c.agent}
+            name={nom(c.agent)}
+            source={c.source}
+            ordre={c.ordre}
+            statut={agents[c.agent]?.status}
+            plan={observed[c.agent]?.plan}
+            onOuvrir={onOuvrirOrdre}
+          />
+        ))}
+        {encours.length === 0 && <ColonneVide />}
+      </Colonne>
 
-              {/* Backlog : liste des cartes poussees par l'agent. */}
-              <div className="flex min-w-0 flex-col gap-2 border-r border-rk-line p-2.5">
-                {col.backlog.slice(0, CARTES_VISIBLES).map((c) => (
-                  <CarteBacklog key={c.ref} titre={c.titre} />
-                ))}
-                {col.backlog.length > CARTES_VISIBLES && (
-                  <span className="rk-libelle-fin">{col.backlog.length - CARTES_VISIBLES} de plus</span>
-                )}
-                {col.backlog.length === 0 && <span className="rk-libelle-fin">-</span>}
-              </div>
+      <Colonne libelle="Bloquée" count={bloquee.length}>
+        {bloquee.map((c) => (
+          <CarteBloquee
+            key={c.agent}
+            slug={c.agent}
+            name={nom(c.agent)}
+            attend={c.attend}
+            nbArbitrages={c.nbArbitrages}
+            ordre={c.ordre}
+            onOuvrir={onOuvrirOrdre}
+          />
+        ))}
+        {bloquee.length === 0 && <ColonneVide />}
+      </Colonne>
 
-              {/* En cours (max 1) : plan vivant ou ordre acked. */}
-              <div className="flex min-w-0 flex-col justify-center gap-2 border-r border-rk-line p-2.5">
-                <EnCoursCell
-                  enCours={col.enCours}
-                  statut={agents[slug]?.status}
-                  plan={observed[slug]?.plan}
-                  onOuvrir={onOuvrirOrdre}
-                />
-              </div>
-
-              {/* Bloquee (max 1) : attend Matteo ou Jarvis. */}
-              <div className="flex min-w-0 flex-col justify-center gap-2 border-r border-rk-line p-2.5">
-                <BloqueeCell bloquee={col.bloquee} onOuvrir={onOuvrirOrdre} />
-              </div>
-
-              {/* Livree : done ET !archivee, badge sur_main. */}
-              <div className="flex min-w-0 flex-col gap-2 border-r border-rk-line p-2.5">
-                {col.livree.slice(0, CARTES_VISIBLES).map((x) => (
-                  <CarteOrdre
-                    key={x.ordre.order_id}
-                    o={x.ordre}
-                    badge_sur_main={x.badge_sur_main}
-                    onOuvrir={() => onOuvrirOrdre(x.ordre)}
-                  />
-                ))}
-                {col.livree.length > CARTES_VISIBLES && (
-                  <span className="rk-libelle-fin">{col.livree.length - CARTES_VISIBLES} de plus</span>
-                )}
-                {col.livree.length === 0 && <span className="rk-libelle-fin">-</span>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      <Colonne libelle="Livrée" count={livree.length} derniere>
+        {livree.map((c) => (
+          <CarteOrdre
+            key={`${c.agent}:${c.ordre.order_id}`}
+            slug={c.agent}
+            name={nom(c.agent)}
+            o={c.ordre}
+            badge_sur_main={c.badge_sur_main}
+            onOuvrir={() => onOuvrirOrdre(c.ordre)}
+          />
+        ))}
+        {livree.length === 0 && <ColonneVide />}
+      </Colonne>
     </main>
   );
 }

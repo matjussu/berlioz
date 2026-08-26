@@ -118,3 +118,41 @@ export function deriverColonnes(
 
   return { lignes, parAgent };
 }
+
+/**
+ * AGREGATION PAR COLONNE (layout kanban). Aplatit la derivation par-agent en 4
+ * LISTES, une par etat, sur TOUS les agents. Chaque carte GARDE son agent (le
+ * kanban n'a plus d'en-tete de ligne : l'agent devient un badge SUR la carte).
+ *
+ * Fidele a la derivation : En cours/Bloquee restent <= 1 carte par agent (au plus
+ * un objet non nul par agent), Backlog/Livree restent des listes. L'ordre suit
+ * `lignes` (donc state.order), stable. Le garde orphelin est HERITE : un agent
+ * ecarte par deriverColonnes n'est pas dans `lignes`, donc pas dans l'agregation.
+ *
+ * Pur : ne lit que la sortie de deriverColonnes, ne rejoue aucune regle.
+ *
+ * @param derive sortie de deriverColonnes ({ lignes, parAgent })
+ * @returns { backlog, encours, bloquee, livree } - listes de cartes { agent, ... }
+ */
+export function agregerParColonne({ lignes = [], parAgent = new Map() } = {}) {
+  const backlog = [];
+  const encours = [];
+  const bloquee = [];
+  const livree = [];
+  for (const agent of lignes) {
+    const col = parAgent.get(agent);
+    if (!col) continue;
+    for (const c of col.backlog ?? []) backlog.push({ agent, ref: c.ref, titre: c.titre });
+    if (col.enCours) encours.push({ agent, source: col.enCours.source, ordre: col.enCours.ordre });
+    if (col.bloquee)
+      bloquee.push({
+        agent,
+        attend: col.bloquee.attend,
+        nbArbitrages: col.bloquee.nbArbitrages,
+        ordre: col.bloquee.ordre,
+      });
+    for (const x of col.livree ?? [])
+      livree.push({ agent, ordre: x.ordre, badge_sur_main: x.badge_sur_main });
+  }
+  return { backlog, encours, bloquee, livree };
+}
