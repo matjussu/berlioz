@@ -598,6 +598,18 @@ export const SABOTAGES = {
   // rougit. Sans lui, "reset propre" et "vanish le non-merge" rendent le meme vert.
   "reset-vanish-non-sur-main":
     "le reset quotidien archive une carte du jour precedent sans verifier qu'elle est sur main : un chantier fini mais pas encore merge disparait au lieu de persister jusqu'a son merge (le trou que Matteo a identifie).",
+
+  // ---- Lot "backlog_push au boot" (surfacage hote, 27/08). Un levier. Le
+  // planning derive du backlog que chaque agent POUSSE (backlog_push) ; encore
+  // faut-il que l'agent SACHE qu'il doit pousser a son demarrage. Cette
+  // connaissance est surfacee dans son prompt systeme (CAPACITES_NATIVES_BERLIOZ,
+  // agent-child.mjs). Ce levier retire la SEULE ligne backlog_push de
+  // l'assemblage : l'agent ne sait plus qu'il doit pousser, la colonne Backlog
+  // reste vide - le probleme d'origine. Les autres surfacages (bus_publish,
+  // arbitrage_poser) restent, ce qui rend le rouge attribuable au seul retrait
+  // de backlog_push et non a une panne globale du prompt.
+  "backlog-boot-non-surface":
+    "la ligne de surfacage de backlog_push est retiree du prompt systeme : l'agent ne sait plus qu'il doit pousser son backlog a son demarrage (la colonne Backlog reste vide, le defaut d'origine).",
 };
 
 /**

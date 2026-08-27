@@ -518,6 +518,47 @@ async function preToolUseGate(input) {
   };
 }
 
+// CAPACITES NATIVES BERLIOZ surfacees a l'agent dans son prompt systeme, au
+// montage de sa session (buildSessionOptions -> systemPrompt.append). Ce sont
+// les outils/gestes que Berlioz donne a un agent HEBERGE et dont il doit
+// connaitre l'existence ET le moment d'emploi : sans la ligne, l'outil existe et
+// personne ne sait qu'il existe (meme motif que bus_publish, deja surface ici).
+//
+// STRUCTURE EXTENSIBLE (Lot "backlog_push au boot", 27/08) : ajouter une
+// capacite native surfacee = ajouter une entree ici, sans toucher a l'assemblage
+// du prompt. `levierFalsif` (optionnel) nomme le levier de sabotage qui RETIRE la
+// ligne : une capacite dont le surfacage porte une garantie declare par la meme
+// comment on la casse (regle 9). Sans levier, la ligne est inconditionnelle.
+export const CAPACITES_NATIVES_BERLIOZ = [
+  {
+    cle: "bus_publish",
+    surface:
+      "Pour ecrire a un pair AUTORISE (ceux listes ci-dessus, aucun autre), utilise l'outil bus_publish.",
+  },
+  {
+    cle: "identite-imposee",
+    surface:
+      "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
+  },
+  {
+    cle: "arbitrage_poser",
+    surface:
+      "Quand une decision ne t'appartient pas, pose-la a Matteo avec l'outil arbitrage_poser plutot que de trancher a sa place ou d'attendre : elle lui parvient toujours, sans passer par un autre agent. Continue pendant ce temps ce qui n'en depend pas.",
+  },
+  {
+    cle: "backlog_push",
+    // Surfacage SEUL (arbitrage Matteo 27/08) : demarrer ou utiliser un agent,
+    // c'est lui envoyer un message, donc il tourne un tour ou cette ligne
+    // s'applique ; un tour de boot force cote hote ne ferait que dupliquer ce
+    // premier tour pour un tour de quota. Le re-push apres un /clear est porte
+    // par ce meme surfacage : le fil est vide, ses cartes sont retirees (Lot B),
+    // et son prochain message le fait re-pousser. Aucune injection host-side.
+    surface:
+      "Tu as l'outil backlog_push. A ton demarrage, une fois ton contexte recharge et tes fiches relues, pousse l'instantane COMPLET de tes chantiers courants : un titre et une ref stable et courte par chantier, la MEME ref d'un envoi a l'autre. Re-pousse quand ton backlog change. Si tu n'as aucun chantier, ne l'appelle pas. C'est ta seule action de planning : les colonnes et l'avancement sont derives automatiquement.",
+    levierFalsif: "backlog-boot-non-surface",
+  },
+];
+
 /**
  * Construit les options de session. EXTRAIT en fonction pure pour etre
  * verifiable A SEC : sans cela, prouver qu'un reglage (le modele) arrive
@@ -574,6 +615,13 @@ export function buildSessionOptions({
   // propre index. Rend null quand il n'y a rien du tout - on n'injecte pas une
   // section vide qui aurait l'air d'une memoire (cf memory/injection.mjs).
   const memoire = blocMemoire(agentDir);
+  // Surfacage des capacites natives : une ligne par entree du catalogue, sauf
+  // celles dont le levier de falsification est actif (retire, la ligne disparait
+  // de l'assemblage et la garantie associee rougit - regle 9). L'identite et la
+  // ligne des pairs restent en tete ; la memoire, quand il y en a, en queue.
+  const surfacesNatives = CAPACITES_NATIVES_BERLIOZ
+    .filter((c) => !(c.levierFalsif && sabotaged(c.levierFalsif)))
+    .map((c) => c.surface);
   return {
     cwd: agentDir,
     // Preset claude_code + settingSources project => le CLAUDE.md du dossier
@@ -584,10 +632,7 @@ export function buildSessionOptions({
       append: [
         `Tu es l'agent "${mySlug}" dans Roster.`,
         peerLine,
-        "Pour ecrire a un pair AUTORISE (ceux listes ci-dessus, aucun autre), utilise l'outil bus_publish.",
-        "Ton identite d'expediteur est imposee par le systeme : tu ne la choisis pas.",
-        // Sans cette ligne l'outil existe et personne ne sait qu'il existe.
-        "Quand une decision ne t'appartient pas, pose-la a Matteo avec l'outil arbitrage_poser plutot que de trancher a sa place ou d'attendre : elle lui parvient toujours, sans passer par un autre agent. Continue pendant ce temps ce qui n'en depend pas.",
+        ...surfacesNatives,
         ...(memoire ? ["", memoire] : []),
       ].join("\n"),
     },
