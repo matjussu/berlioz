@@ -622,6 +622,14 @@ export const SABOTAGES = {
     "la liste blanche d'extensions du scan est court-circuitee : un fichier de CODE (.ts, .rs, .json...) passe pour un document et apparait dans les assets de la page projet - la page devient un explorateur de code, ce que la garde interdit.",
   "scan-entre-dossier-technique":
     "l'exclusion des dossiers techniques (les .* et node_modules/dist/build/target...) saute : le scan entre dans les coulisses et un document qui y vit (ex: .git/HEAD.md, node_modules/pkg/readme.md) fuit dans les assets du projet comme s'il etait un livrable.",
+
+  // ---- Lot "backlog registre durable" (28/08). Un levier. La separation
+  // registre/planning est STRUCTURELLE (le magasin de planning n'est jamais passe
+  // a buildDigest) - PAS de levier "registre-montre-planning", il serait
+  // artificiel (regle 9). Le seul filtre reel du registre est la partition
+  // fait / a-faire, et c'est lui que ce levier casse.
+  "registre-clos-reste-a-faire":
+    "la face 'a faire' du registre filtre sur status !== 'done' au lieu du predicat partage estOuvert : un ordre CLOS-non-livre (range par l'humain sans avoir ete livre) revient dans 'a faire' - le fini reapparait comme du travail a faire.",
 };
 
 /**

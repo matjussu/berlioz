@@ -9,7 +9,15 @@
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
 import { useState } from "react";
-import type { AgentStatus, AssetEntry, Blocker, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
+import type {
+  AgentStatus,
+  AssetEntry,
+  Blocker,
+  ProjectDigest,
+  RegistreGroupe,
+  Unclassified,
+  Rejets,
+} from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
@@ -193,6 +201,60 @@ function Section({ title, count, children }: { title: string; count?: number; ch
         )}
       </div>
       {children}
+    </div>
+  );
+}
+
+/**
+ * UNE FACE DU REGISTRE (fait ou a-faire), groupee par agent. Les items sans agent
+ * (les chantiers) tombent dans un groupe "chantiers". La date n'est montree que
+ * sur la face "fait" - un a-faire n'a pas de date de fin.
+ */
+function RegistreColonne({
+  titre,
+  groupes,
+  nameOf,
+  avecDate,
+}: {
+  titre: string;
+  groupes: RegistreGroupe[];
+  nameOf: (a?: string) => string;
+  avecDate: boolean;
+}) {
+  const total = groupes.reduce((n, g) => n + g.items.length, 0);
+  return (
+    <div>
+      <div className="mb-3 flex items-baseline gap-2 text-[12.5px] font-semibold text-rk-dim">
+        {titre}
+        <span className="text-[11px] font-normal text-rk-faint">{total}</span>
+      </div>
+      {total === 0 ? (
+        <p className="text-[12px] text-rk-faint">Rien.</p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {groupes.map((g) => (
+            <div key={g.agent ?? "__chantiers__"}>
+              <div className="mb-1 text-[11px] font-medium tracking-[0.03em] text-rk-ghost">
+                {g.agent ? nameOf(g.agent) : "chantiers"}
+              </div>
+              <div className="flex flex-col">
+                {g.items.map((it) => (
+                  <div
+                    key={it.order_id ?? it.chantier_id}
+                    className="flex items-baseline gap-2.5 border-t border-rk-line-faint py-1.5"
+                  >
+                    <Puce size={5} />
+                    <span className="flex-1 text-[12.5px] text-rk-mid">{it.title}</span>
+                    {avecDate && it.at && (
+                      <span className="flex-none text-[10.5px] text-rk-ghost">{formatRelative(it.at)}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -466,6 +528,18 @@ export function ProjectDashboard({
               )}
             </div>
           </div>
+
+          {/* REGISTRE = MEMOIRE LONGUE DU PROJET (chantier 28/08). Derive du bus
+              durable + chantiers, JAMAIS du planning ephemere (le Kanban du jour
+              qui se reset au /clear). Deux faces : ce qui est FAIT (avec sa date)
+              et ce qui reste A FAIRE, groupees par agent. Le fait ne disparait
+              pas - c'est ce qui distingue le registre du planning. */}
+          <Section title="Backlog">
+            <div className="grid grid-cols-2 gap-12">
+              <RegistreColonne titre="À faire" groupes={digest.backlog.a_faire} nameOf={nameOf} avecDate={false} />
+              <RegistreColonne titre="Fait" groupes={digest.backlog.fait} nameOf={nameOf} avecDate />
+            </div>
+          </Section>
 
           {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
               DECOUVERTS en scannant la racine du projet et references en place,

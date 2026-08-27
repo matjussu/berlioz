@@ -375,6 +375,23 @@ export interface Chantier {
   at: string | null;
 }
 
+// LE REGISTRE DURABLE. Un item porte soit un order_id (ordre du bus), soit un
+// chantier_id (chantier saisi sans ordre). `at` = date du fini (fait seulement).
+export interface RegistreItem {
+  order_id?: string;
+  chantier_id?: string;
+  title: string;
+  at?: string | null;
+}
+export interface RegistreGroupe {
+  agent: string | null; // null = les chantiers (pas de destinataire)
+  items: RegistreItem[];
+}
+export interface Registre {
+  fait: RegistreGroupe[];
+  a_faire: RegistreGroupe[];
+}
+
 export interface ProjectDigest {
   slug: string;
   generated_at: string;
@@ -399,6 +416,10 @@ export interface ProjectDigest {
   // chantier n'a pas de destinataire - c'est ce qu'on a decide de faire avant
   // qu'un ordre existe.
   chantiers: Chantier[];
+  // LE REGISTRE DURABLE (memoire longue), distinct du planning ephemere : derive
+  // du bus + chantiers, jamais du magasin de planning. Deux faces groupees par
+  // agent - fait (fini, avec date) et a_faire (ouverts + chantiers sans ordre).
+  backlog: Registre;
   blockers: Blocker[];
   prevu: PrevuItem[];
   approvals: { pending: Blocker[]; recent: ApprovalRecent[] };

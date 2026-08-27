@@ -485,6 +485,13 @@ const CASES = [
     breaks: "l'exclusion saute : un document sous .git ou node_modules fuit dans les assets",
   },
   {
+    id: "REGISTRE-clos",
+    guarantee: "le registre durable : le fini (livre ou clos) ne revient pas comme a-faire",
+    script: "test-projet.mjs",
+    sabotage: "registre-clos-reste-a-faire",
+    breaks: "'a faire' filtre sur status!=='done' au lieu d'estOuvert : un ordre clos-non-livre reapparait dans 'a faire'",
+  },
+  {
     id: "META",
     guarantee: "un agent.json illisible ne fait pas jeter l'arret",
     // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.
