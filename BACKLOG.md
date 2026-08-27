@@ -1059,6 +1059,14 @@ suffit donc dans le modele "on l'utilise = on lui parle".
 - Gate : statique (`tsc` + `vite build`) + `test:sec` + falsif regle 9. Pas de verify-web (host-side
   sidecar, ADR 25/08).
 
+## Cloture - chantier "refonte planning" (2026-08-27)
+
+Chantier CLOS le 27/08 (validation Matteo). Il couvre : refonte 4 colonnes + kanban (l'agent devient un badge, fin du chevauchement), les Lots A-D de la projection vivante, et `backlog_push` surface au boot.
+
+- **Livre + deploye** : `backlog_push` surface au boot de tout agent heberge (PR #88, prod `d050f19`). Voir section 0-decies. Structure extensible `CAPACITES_NATIVES_BERLIOZ` en place pour accueillir les futures commandes natives Berlioz au boot.
+- **Reste identifie a l'audit de cloture (27/08), RECLASSE en item MIGRATION (W1, section 2), PAS un patch isole** : le badge "sur main" de la colonne Livree derive du signal `merge-done{order_id, merge_sha}`, dont la chaine consommatrice est complete (`aggregate.mjs:234-241` pose `merge_sha` ; logique `sur_main`/reset en `aggregate.mjs:415-490` et `462-471`) mais qui n'a AUCUN producteur (absent de l'enum `bus_publish` d'`agent-child.mjs`, aucun emit hote ; aujourd'hui les merges se font via `gh` en manuel, hors Berlioz). La forme ROBUSTE - Berlioz derive "sur main" du git AU READ via une ref branche/PR portee par `order-done`, independante de qui merge - est couplee au contrat `order-done`, donc appartient a la migration (W1), pas a un lot isole maintenant. Form A (un agent heberge emet `merge-done`) a ete ECARTEE : demi-mesure fragile qui rouvre le trou des qu'un merge se fait hors agent (UI GitHub, `gh` direct).
+- **Reste des surfaces = live-differe deja cable, marche une fois les agents heberges, RIEN a cabler** : En cours via le plan vivant (capture TodoWrite du stream, `state.mjs`), Bloquee via arbitrage (`arbitrage_poser` surface, heberge-only, `supervisor.mjs:4038-4046`), relais 2e carte (downstream `backlog_push`, `projection-planning.mjs:16-18`), reset quotidien (derive on-read via `enrichirSurMain`, pas de cron hote).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
