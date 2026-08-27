@@ -568,12 +568,54 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   );
 }
 
+// ---------- D15 METADONNEES DERIVEES en-tete (chantier 27/08) ----------
+// Statut d'activite (actif/inactif/archive) + langages (bytes) + derniere
+// activite, tous DEDUITS - jamais saisis. Le statut suit l'age du dernier commit.
+{
+  // roster.racine = REPO, dont les commits ont ete crees a l'instant -> "actif".
+  const dr = await s.rpc("project.digest", { slug: "roster" });
+  check(Boolean(dr.metadonnees), "D15: le digest expose metadonnees");
+  check(Boolean(dr.metadonnees.derniere_activite), "D15: derniere activite = dernier commit (REPO en a)");
+  check(dr.metadonnees.statut === "actif", "D15: un depot au commit du jour est 'actif'");
+  // REPO contient un .ts (outil.ts, pose en D9) -> TypeScript detecte au poids bytes
+  check(dr.metadonnees.langages?.disponible === true, "D15: langages mesures depuis la racine");
+  check(
+    dr.metadonnees.langages.langages.some((l) => l.langage === "TypeScript"),
+    "D15: le .ts du depot est compte en TypeScript"
+  );
+
+  // UN DEPOT AU DERNIER COMMIT VIEUX DE 60 JOURS -> "archive" (rougit sous
+  // statut-ignore-age). On BACKDATE le commit (GIT_AUTHOR_DATE : %aI le lit).
+  const OLD_REPO = fs.mkdtempSync(path.join(os.tmpdir(), "roster-vieux-"));
+  execFileSync("git", ["init", "-q", OLD_REPO]);
+  execFileSync("git", ["-C", OLD_REPO, "config", "user.email", "t@t.t"]);
+  execFileSync("git", ["-C", OLD_REPO, "config", "user.name", "Test"]);
+  fs.writeFileSync(path.join(OLD_REPO, "vieux.txt"), "un\n");
+  execFileSync("git", ["-C", OLD_REPO, "add", "."]);
+  const ilYA60j = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
+  execFileSync("git", ["-C", OLD_REPO, "commit", "-q", "-m", "commit ancien"], {
+    env: { ...process.env, GIT_AUTHOR_DATE: ilYA60j, GIT_COMMITTER_DATE: ilYA60j },
+  });
+  await s.rpc("project.create", { slug: "dormant", name: "Dormant", repos: [OLD_REPO] });
+  const dd = await s.rpc("project.digest", { slug: "dormant" });
+  check(
+    dd.metadonnees.statut === "archive",
+    "D15: depot au dernier commit > 30j est 'archive' (rougit sous statut-ignore-age)"
+  );
+  check(
+    Boolean(dd.metadonnees.derniere_activite) &&
+      dd.metadonnees.derniere_activite.startsWith(ilYA60j.slice(0, 10)),
+    "D15: la derniere activite est bien la date du vieux commit"
+  );
+  fs.rmSync(OLD_REPO, { recursive: true, force: true });
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet-du-dossier (scan/racine) + registre (D14) + D11-D13 = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet (scan/racine) + registre (D14) + metadonnees (D15) + D11-D13 = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

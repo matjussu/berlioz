@@ -183,6 +183,58 @@ body {
 .pouls__valeur { font-size: 13px; font-weight: 700; color: var(--encre); font-variant-numeric: tabular-nums; }
 .pouls__branche { font-size: 11px; color: var(--attenue); }
 .pouls__sale { color: var(--vermillon-texte); }
+.pouls__statut {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--encre); border: 1px solid var(--filet); padding: 1px 6px;
+}
+
+/* ---------- barre de langages (facon GitHub) ---------- */
+.langages {
+  padding: 10px var(--espace);
+  border-bottom: 1px solid var(--filet);
+}
+.langages__barre {
+  display: flex; height: 6px; width: 100%; overflow: hidden;
+}
+.langages__seg { height: 100%; }
+.langages__legende {
+  display: flex; flex-wrap: wrap; gap: 4px 12px;
+  margin-top: 8px; font-size: 11px; color: var(--attenue);
+}
+.langages__item { display: flex; align-items: center; gap: 6px; }
+.langages__pastille {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+}
+
+/* COULEUR PAR LANGAGE (facon GitHub / linguist). C'est de l'HABILLAGE : il vit
+   dans la feuille, jamais dans le comportement (regle HABILLAGE). Defaut gris
+   neutre pour "Autres" et l'inconnu ; la LARGEUR de chaque segment, elle, est de
+   la donnee et arrive par un bloc <style> genere (data-langage). */
+.langages__seg, .langages__pastille { background: #71717a; }
+.langages__seg[data-langage="TypeScript"], .langages__pastille[data-langage="TypeScript"] { background: #3178c6; }
+.langages__seg[data-langage="JavaScript"], .langages__pastille[data-langage="JavaScript"] { background: #f1e05a; }
+.langages__seg[data-langage="Swift"], .langages__pastille[data-langage="Swift"] { background: #f05138; }
+.langages__seg[data-langage="Java"], .langages__pastille[data-langage="Java"] { background: #b07219; }
+.langages__seg[data-langage="Python"], .langages__pastille[data-langage="Python"] { background: #3572a5; }
+.langages__seg[data-langage="Rust"], .langages__pastille[data-langage="Rust"] { background: #dea584; }
+.langages__seg[data-langage="Go"], .langages__pastille[data-langage="Go"] { background: #00add8; }
+.langages__seg[data-langage="Ruby"], .langages__pastille[data-langage="Ruby"] { background: #701516; }
+.langages__seg[data-langage="PHP"], .langages__pastille[data-langage="PHP"] { background: #4f5d95; }
+.langages__seg[data-langage="C"], .langages__pastille[data-langage="C"] { background: #555555; }
+.langages__seg[data-langage="C++"], .langages__pastille[data-langage="C++"] { background: #f34b7d; }
+.langages__seg[data-langage="C#"], .langages__pastille[data-langage="C#"] { background: #178600; }
+.langages__seg[data-langage="Kotlin"], .langages__pastille[data-langage="Kotlin"] { background: #a97bff; }
+.langages__seg[data-langage="HTML"], .langages__pastille[data-langage="HTML"] { background: #e34c26; }
+.langages__seg[data-langage="CSS"], .langages__pastille[data-langage="CSS"] { background: #563d7c; }
+.langages__seg[data-langage="Vue"], .langages__pastille[data-langage="Vue"] { background: #41b883; }
+.langages__seg[data-langage="Svelte"], .langages__pastille[data-langage="Svelte"] { background: #ff3e00; }
+.langages__seg[data-langage="Astro"], .langages__pastille[data-langage="Astro"] { background: #ff5a03; }
+.langages__seg[data-langage="Shell"], .langages__pastille[data-langage="Shell"] { background: #89e051; }
+.langages__seg[data-langage="SQL"], .langages__pastille[data-langage="SQL"] { background: #e38c00; }
+.langages__seg[data-langage="Dart"], .langages__pastille[data-langage="Dart"] { background: #00b4ab; }
+.langages__seg[data-langage="Lua"], .langages__pastille[data-langage="Lua"] { background: #000080; }
+.langages__seg[data-langage="Scala"], .langages__pastille[data-langage="Scala"] { background: #c22d40; }
+.langages__seg[data-langage="R"], .langages__pastille[data-langage="R"] { background: #198ce7; }
 
 /* ---------- sections ---------- */
 main { padding: 16px var(--espace) 28px; display: flex; flex-direction: column; gap: 20px; }

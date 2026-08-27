@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readJsonl, listProjects, projectDir, racineProjet } from "./model.mjs";
-import { scanAssets } from "./scan.mjs";
+import { scanAssets, scanLangages } from "./scan.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 // SOURCE UNIQUE, partagee avec les ecrans (src/lib/non-classe.mjs). Ce fichier
@@ -73,6 +73,37 @@ export function decisionsDepuisArbitrages(workspaceDir, slug) {
 }
 
 const HOURS = 3600_000;
+const JOUR = 24 * HOURS;
+
+/**
+ * STATUT D'ACTIVITE d'un projet, DERIVE du dernier commit - honnete, zero saisie
+ * (chantier metadonnees derivees, 27/08). Il enrichit l'Actif/Archive d'avant, qui
+ * ne connaissait que le flag `archived`.
+ *
+ * Le flag `archived` l'emporte TOUJOURS (un projet range a la main est archive,
+ * quoi qu'en dise git). Sinon, l'age du DERNIER commit tranche :
+ *   <= 7 j   "actif"     ; <= 30 j  "inactif"    ; > 30 j   "archive".
+ *
+ * PAS DE COMMIT CONNU (projet sans git, depot illisible) : on ne DEDUIT pas un
+ * statut d'activite qu'on n'a pas mesure. Repli sur le flag - "actif" si non
+ * archive - exactement l'en-tete d'avant ce lot. Ne jamais inventer "inactif" ou
+ * "archive" d'une absence de mesure.
+ *
+ * PUR et `now` INJECTABLE : testable sans horloge reelle.
+ *
+ * FALSIFICATION (regle 9) : statut-ignore-age court-circuite les seuils et rend
+ * toujours "actif" -> un depot au dernier commit vieux de mois affiche Actif ; la
+ * garantie "le statut suit l'activite reelle" rougit.
+ */
+export function deriverStatut(dernierCommitMs, archived, now = Date.now()) {
+  if (archived) return "archive";
+  if (!dernierCommitMs) return "actif"; // pas de mesure -> repli sur le flag (non archive)
+  if (sabotaged("statut-ignore-age")) return "actif";
+  const age = now - dernierCommitMs;
+  if (age <= 7 * JOUR) return "actif";
+  if (age <= 30 * JOUR) return "inactif";
+  return "archive";
+}
 
 /** Lit toutes les enveloppes du bus (inbox de chaque participant). */
 function readAllEnvelopes(workspaceDir) {
@@ -676,6 +707,27 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
   // cache sans reconstruire), pas par un levier propre.
   const scan = scanAssets(racineProjet(project));
   const assets = scan.assets;
+
+  // METADONNEES DERIVEES DE L'EN-TETE (chantier 27/08), honnetes et sans saisie :
+  //  - langages : composition en langages de la racine, poids en bytes (scan du
+  //    CODE, l'inverse du scan assets, meme exclusion des dossiers techniques) ;
+  //  - derniere_activite : le DERNIER commit, pris comme le PLUS RECENT sur TOUS
+  //    les depots (un projet est actif si UN de ses depots bouge) ;
+  //  - statut : derive de cet age (deriverStatut), enrichit l'Actif/Archive.
+  // Absents proprement quand la mesure n'existe pas (pas de racine, pas de git).
+  const langages = scanLangages(racineProjet(project));
+  const derniereActivite =
+    repos
+      .map((r) => r.commits?.[0]?.at)
+      .filter(Boolean)
+      .sort() // tri lexicographique d'ISO = tri chronologique
+      .at(-1) ?? null;
+  const statut = deriverStatut(
+    derniereActivite ? new Date(derniereActivite).getTime() : null,
+    project?.archived,
+    now
+  );
+
   // Decisions de PROJET (decisions.jsonl) : a distinguer des decisions
   // d'approbation du hub (approvals.recent) - deux natures, jamais fondues
   // dans une meme liste a l'ecran. Ce fichier avait un ecrivain et zero
@@ -752,6 +804,14 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
       disponible: scan.disponible,
       ignores: scan.ignores,
       tronque: scan.tronque,
+    },
+    // METADONNEES DERIVEES DE L'EN-TETE : langages (bytes), statut d'activite
+    // (actif/inactif/archive) et date du dernier commit. Toutes DEDUITES, jamais
+    // saisies - elles remplacent type/tags/source (differes : pas de champ vide).
+    metadonnees: {
+      langages,
+      statut,
+      derniere_activite: derniereActivite,
     },
     decisions,
     // LES ARBITRAGES EN ATTENTE DE CE PROJET. Filtres sur l'ATTRIBUT, jamais

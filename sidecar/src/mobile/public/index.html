@@ -553,6 +553,30 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
   ).length;
   const depot = (d.repos ?? []).find((r) => r.available);
 
+  // METADONNEES DERIVEES (chantier 27/08), parite avec le bureau : statut
+  // d'activite, barre de langages (poids bytes), derniere activite. Toutes
+  // deduites, jamais saisies.
+  //
+  // AUCUNE COULEUR NI DIMENSION EN DUR ICI (regle HABILLAGE, test-mobile) : les
+  // couleurs de langage vivent dans style.css (keyees par data-langage), et les
+  // LARGEURS - qui sont de la DONNEE, un pourcentage par projet - sont injectees
+  // par un bloc <style> genere, exactement comme la palette d'agents. Le
+  // comportement ne porte que la donnee, jamais une decision d'habillage.
+  const meta = d.metadonnees ?? null;
+  const STATUT_LABEL = { actif: "Actif", inactif: "Inactif", archive: "Archivé" };
+  const segmentsLangages = (m) => {
+    if (!m?.langages?.disponible) return [];
+    const segs = m.langages.langages.map((l) => ({ langage: l.langage, pct: l.pct }));
+    if (m.langages.autres_pct > 0.05) segs.push({ langage: "Autres", pct: m.langages.autres_pct });
+    return segs;
+  };
+  const langSegs = segmentsLangages(meta);
+  // Largeur de chaque segment, keyee par langage (chaque langage apparait une
+  // fois dans la barre). Injecte dans le bloc <style> de l'entete.
+  const langageLargeurs = langSegs
+    .map((s) => `.langages__seg[data-langage="${esc(s.langage)}"]{width:${s.pct}%}`)
+    .join("");
+
   // La couleur d'un agent est une DONNEE (agent.json), pas une decision
   // d'habillage. Le comportement se contente donc de fournir la valeur sous
   // forme de variable ; c'est la feuille de style qui decide ou et comment
@@ -805,7 +829,7 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
   const manques = SECTIONS.filter((s) => s.items.length === 0 && s.manque);
 
   racine.innerHTML = `
-    <style>${paletteAgents}</style>
+    <style>${paletteAgents}${langageLargeurs}</style>
     <header class="entete">
       <button type="button" class="entete__retour" id="retour" aria-label="Retour aux projets">‹</button>
       <div class="entete__titre">
@@ -816,15 +840,39 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
     </header>
 
     <div class="pouls">
+      ${meta?.statut
+        ? `<span class="pouls__item" data-statut="${esc(meta.statut)}"><span class="pouls__statut">${esc(STATUT_LABEL[meta.statut] ?? meta.statut)}</span></span>`
+        : ""}
       <span class="pouls__item" data-pouls="ouvertes"><span class="pouls__valeur">${ouvertes}</span>ouvertes</span>
       <span class="pouls__item" data-pouls="livrees"><span class="pouls__valeur">${livrees}</span>livrées / sem.</span>
       <span class="pouls__item" data-pouls="clos"><span class="pouls__valeur">${clos}</span>clos</span>
+      ${meta?.derniere_activite ? `<span class="pouls__item">activité ${esc(depuis(meta.derniere_activite))}</span>` : ""}
       ${depot?.branch
         ? `<span class="pouls__item"><span class="pouls__branche">${esc(depot.branch)}</span>${
             depot.clean === false ? `<span class="pouls__sale">${depot.dirty_files} modifié(s)</span>` : ""
           }</span>`
         : ""}
     </div>
+    ${langSegs.length
+      ? `<div class="langages" data-langages>
+          <div class="langages__barre">
+            ${langSegs
+              .map(
+                (s) =>
+                  `<span class="langages__seg" data-langage="${esc(s.langage)}" title="${esc(s.langage)} ${s.pct.toFixed(1)}%"></span>`
+              )
+              .join("")}
+          </div>
+          <div class="langages__legende">
+            ${langSegs
+              .map(
+                (s) =>
+                  `<span class="langages__item"><span class="langages__pastille" data-langage="${esc(s.langage)}"></span>${esc(s.langage)} ${s.pct.toFixed(1)}%</span>`
+              )
+              .join("")}
+          </div>
+        </div>`
+      : ""}
 
     <main>
       ${presentes.map(rendreSection).join("")}
