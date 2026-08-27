@@ -9,7 +9,7 @@
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
 import { useState } from "react";
-import type { AgentStatus, Blocker, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
+import type { AgentStatus, AssetEntry, Blocker, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
@@ -18,106 +18,37 @@ import { AssetCard } from "./AssetCard";
 const CHAMP =
   " border border-rk-line bg-rk-field px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-rk-line";
 
+// LE FORMULAIRE D'ATTACHE A ETE RETIRE (chantier reflet-du-dossier, 27/08). Les
+// assets ne sont plus attaches a la main : ils sont SCANNES depuis le dossier du
+// projet et references en place. Le dossier EST la source ; un formulaire pour y
+// ajouter des fichiers redirait ce que le scan lit deja.
+
 /**
- * Geste "attacher un asset". La case "importe (avant Berlioz)" pose
- * l'etiquette de provenance ; le defaut (natif) appartient au moteur, on
- * n'envoie la provenance QUE sur demande explicite - meme discipline que
- * l'activation des rituels (un defaut duplique cote ecran rendrait le
- * levier de falsification aveugle).
+ * GROUPEMENT DES ASSETS PAR FAMILLE de type. Les documents scannes sont montres
+ * par nature (images, textes, PDF, bureautique, donnees) plutot qu'en vrac : un
+ * dossier de projet melange des captures, des specs et des tableaux, et les
+ * separer rend la page lisible. Un type inconnu tombe dans "Autres" plutot que
+ * de disparaitre - meme doctrine que « Non classe » : ce qu'on ne sait pas
+ * ranger reste visible.
  */
-function AttachAssetForm({ slug, onDone }: { slug: string; onDone: () => void }) {
-  const [chemin, setChemin] = useState("");
-  const [label, setLabel] = useState("");
-  const [importe, setImporte] = useState(false);
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [occupe, setOccupe] = useState(false);
+const FAMILLES: { titre: string; kinds: string[] }[] = [
+  { titre: "Images", kinds: ["png", "jpg", "jpeg", "webp", "gif", "svg"] },
+  { titre: "Textes", kinds: ["md", "txt"] },
+  { titre: "PDF", kinds: ["pdf"] },
+  { titre: "Bureautique", kinds: ["docx", "pptx", "xlsx"] },
+  { titre: "Données", kinds: ["csv"] },
+];
 
-  const choisirFichier = async () => {
-    setErreur(null);
-    try {
-      // Import DYNAMIQUE : le module n'a aucun sens en mode navigateur.
-      const { open } = await import("@tauri-apps/plugin-dialog");
-      const choix = await open({ multiple: false, title: "Fichier à attacher au projet" });
-      if (typeof choix === "string") setChemin(choix);
-    } catch (e) {
-      setErreur(String((e as Error)?.message ?? e));
-    }
-  };
-
-  const attacher = async () => {
-    setOccupe(true);
-    setErreur(null);
-    try {
-      await agentHost.request("project.asset.attach", {
-        slug,
-        source: chemin.trim(),
-        label: label.trim() || undefined,
-        provenance: importe ? "importee" : undefined,
-      });
-      setChemin("");
-      setLabel("");
-      setImporte(false);
-      onDone();
-    } catch (e) {
-      setErreur(String((e as Error)?.message ?? e));
-    } finally {
-      setOccupe(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex gap-2">
-        {/* LE CHAMP DE CHEMIN EST REMPLACE PAR UN SELECTEUR.
-            Il existait parce que le moteur avait besoin qu'on lui dise ou
-            regarder ; taper un chemin absolu a la main est un geste qu'aucun
-            utilisateur ne reussit du premier coup, et une faute de frappe y
-            produit un "asset introuvable" qui ressemble a un defaut du
-            produit. Le chemin choisi reste AFFICHE, en lecture seule : on
-            doit pouvoir verifier ce qu'on est en train d'attacher. */}
-        <button
-          type="button"
-          className="rk-btn-3 flex-none"
-          onClick={choisirFichier}
-          aria-label="Choisir le fichier à attacher"
-        >
-          Choisir un fichier
-        </button>
-        <span
-          className="min-w-0 flex-1 truncate text-[12px] text-rk-dim"
-          data-chemin-asset={chemin || undefined}
-          title={chemin || undefined}
-        >
-          {chemin || "aucun fichier choisi"}
-        </span>
-        <input
-          className={`${CHAMP} w-[180px]`}
-          value={label}
-          placeholder="libellé"
-          aria-label="Libellé de l'asset"
-          onChange={(e) => setLabel(e.target.value)}
-        />
-        <label className="flex items-center gap-1.5 text-[12px] text-rk-dim">
-          <input
-            type="checkbox"
-            checked={importe}
-            aria-label="Asset importé d'avant Berlioz"
-            onChange={(e) => setImporte(e.target.checked)}
-          />
-          importé (avant Berlioz)
-        </label>
-        <button
-          type="button"
-          className="rk-btn-3"
-          disabled={!chemin.trim() || occupe}
-          onClick={attacher}
-        >
-          {occupe ? "…" : "Attacher"}
-        </button>
-      </div>
-      {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
-    </div>
-  );
+function grouperAssets(assets: AssetEntry[]): { titre: string; items: AssetEntry[] }[] {
+  const reste = new Set(assets);
+  const groupes = FAMILLES.map((f) => {
+    const items = assets.filter((a) => f.kinds.includes(a.kind));
+    items.forEach((a) => reste.delete(a));
+    return { titre: f.titre, items };
+  }).filter((g) => g.items.length > 0);
+  const autres = [...reste];
+  if (autres.length) groupes.push({ titre: "Autres", items: autres });
+  return groupes;
 }
 
 /** Geste "consigner une decision" - meme discipline de provenance. */
@@ -345,6 +276,26 @@ export function ProjectDashboard({
           <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
             {digest.project?.name ?? slug}
           </span>
+          {/* STATUT derive de `archived` (Actif / Archivé), et DATE DE CREATION.
+              Le statut est une DERIVATION, pas une saisie : il suit l'etat du
+              projet, il ne s'edite pas a cote. Le type/les tags ne sont PAS ici
+              (differes par Matteo, 27/08) : pas de champ vide qui reclame. */}
+          <span
+            className="border border-rk-line px-1.5 py-[1px] text-[10.5px] uppercase tracking-wide text-rk-dim"
+            data-statut={digest.project?.archived ? "archive" : "actif"}
+          >
+            {digest.project?.archived ? "Archivé" : "Actif"}
+          </span>
+          {digest.project?.created && (
+            <span className="text-[11.5px] text-rk-ghost">
+              créé le{" "}
+              {new Date(digest.project.created).toLocaleDateString("fr-FR", {
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              })}
+            </span>
+          )}
           <span className="text-[12px] text-rk-ghost">
             {involved > 0 ? `${involved} agent${involved > 1 ? "s" : ""} impliqué${involved > 1 ? "s" : ""}` : "aucun agent impliqué"}
           </span>
@@ -516,45 +467,48 @@ export function ProjectDashboard({
             </div>
           </div>
 
-          {/* Assets - le geste d'attache est TOUJOURS present : une section
-              qui n'apparait qu'avec des assets rendrait le premier attach
-              inatteignable (motif de l'ecran 2d). L'avant-Roster importe est
-              GROUPE A PART : il ne se fond jamais dans le natif. */}
+          {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
+              DECOUVERTS en scannant la racine du projet et references en place,
+              groupes par type. Plus de geste d'attache : le dossier EST la
+              source. Un bouton rafraichit le scan (pas de watch permanent).
+              Cliquer une vignette OUVRE le fichier (bureau). */}
           <Section title="Assets" count={digest.assets.length}>
             <div className="flex flex-col gap-4">
-              <AttachAssetForm slug={slug} onDone={onRefresh} />
-              {digest.assets.filter((a) => a.provenance !== "importee").length > 0 && (
-                <div className="grid grid-cols-4 gap-4">
-                  {digest.assets
-                    .filter((a) => a.provenance !== "importee")
-                    .map((a) => (
-                      <AssetCard
-                        key={a.path}
-                        projectSlug={slug}
-                        asset={a}
-                        agentName={nameOf(a.agent ?? undefined)}
-                      />
-                    ))}
-                </div>
-              )}
-              {digest.assets.some((a) => a.provenance === "importee") && (
-                <div>
-                  <div className="mb-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
-                    Avant Berlioz (importé)
-                  </div>
-                  <div className="grid grid-cols-4 gap-4">
-                    {digest.assets
-                      .filter((a) => a.provenance === "importee")
-                      .map((a) => (
-                        <AssetCard
-                          key={a.path}
-                          projectSlug={slug}
-                          asset={a}
-                          agentName="importé"
-                        />
+              {/* Barre : la racine refletee + rafraichir. La racine se DIT :
+                  savoir quel dossier on regarde fait partie de la lecture. */}
+              <div className="flex items-center justify-between gap-3 text-[11.5px] text-rk-ghost">
+                <span className="min-w-0 truncate" title={digest.assets_scan?.racine ?? undefined}>
+                  {digest.assets_scan?.racine
+                    ? `Reflet de ${digest.assets_scan.racine}`
+                    : "Aucun dossier à refléter"}
+                  {digest.assets_scan?.ignores ? ` · ${digest.assets_scan.ignores} fichier(s) ignoré(s)` : ""}
+                  {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
+                </span>
+                <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
+                  Rafraîchir
+                </button>
+              </div>
+
+              {digest.assets_scan?.disponible === false ? (
+                <p className="text-[13px] text-rk-faint">
+                  Aucun dossier lié à scanner. Liez un dépôt au projet, ou définissez une racine.
+                </p>
+              ) : digest.assets.length === 0 ? (
+                <p className="text-[13px] text-rk-faint">Aucun document dans le dossier.</p>
+              ) : (
+                grouperAssets(digest.assets).map((groupe) => (
+                  <div key={groupe.titre}>
+                    <div className="mb-2 flex items-baseline gap-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
+                      {groupe.titre}
+                      <span className="text-[11px] font-normal text-rk-faint">{groupe.items.length}</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-4">
+                      {groupe.items.map((a: AssetEntry) => (
+                        <AssetCard key={a.path} projectSlug={slug} asset={a} />
                       ))}
+                    </div>
                   </div>
-                </div>
+                ))
               )}
             </div>
           </Section>

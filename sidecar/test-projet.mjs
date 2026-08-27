@@ -216,40 +216,35 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(d.blockers.length === 0, "D6: etat vide propre");
 }
 
-// ---------- D7 asset avec origine, survivant au redemarrage ----------
+// ---------- D7 ASSETS = REFLET DU DOSSIER + FRAICHEUR (chantier 27/08) ----------
+// L'attache manuelle et la copie sont retirees : les assets sont SCANNES depuis
+// la racine du projet (= repos[0] par defaut) et references en place. Un document
+// pose dans le dossier apparait sans qu'on l'attache ; un document ajoute apres
+// coup apparait au rendu suivant. Cette FRAICHEUR rougit sous digest-stale-cache
+// (le digest servi en cache ne verrait pas le fichier neuf).
 {
-  // fichier dans un dossier TEMPORAIRE -> doit etre COPIE
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "capture-"));
-  const shot = path.join(tmp, "verif.png");
-  fs.writeFileSync(shot, "PNGDATA");
-  const r = await s.rpc("project.asset.attach", {
-    slug: "roster",
-    source: shot,
-    agent: "dev",
-    order_id: ids["o1"],
-    label: "capture de verification",
-  });
-  check(r.mode === "copy", "D7: fichier temporaire COPIE (sinon il disparait)");
-  fs.rmSync(tmp, { recursive: true, force: true }); // la source disparait
-  const assets = await s.rpc("project.assets", { slug: "roster" });
-  const a = assets.find((x) => x.label === "capture de verification");
-  check(Boolean(a), "D7: asset present dans la galerie");
-  check(a?.agent === "dev" && a?.order_id === ids["o1"], "D7: origine tracee (agent, ordre)");
-  check(a?.missing === false, "D7: toujours accessible apres disparition de la source");
-
-  // fichier DANS un depot lie -> doit etre REFERENCE, pas duplique
-  const inRepo = path.join(REPO, "rapport.md");
-  fs.writeFileSync(inRepo, "# rapport\n");
-  const r2 = await s.rpc("project.asset.attach", {
-    slug: "roster",
-    source: inRepo,
-    agent: "dev",
-    label: "rapport",
-  });
-  check(r2.mode === "reference", "D7: fichier d'un depot lie REFERENCE (pas de duplication)");
+  const doc = path.join(REPO, "note-de-suivi.md");
+  fs.writeFileSync(doc, "# note de suivi\n");
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const noms = d.assets.map((a) => path.basename(a.path));
+  check(noms.includes("note-de-suivi.md"), "D7: un .md du dossier apparait dans les assets, SANS attache");
   check(
-    !fs.existsSync(path.join(WS, "projects", "roster", "assets", "rapport.md")),
-    "D7: aucune copie creee pour un fichier deja versionne"
+    d.assets.every((a) => a.path && a.kind && typeof a.bytes === "number" && typeof a.mtime === "string"),
+    "D7: reference EN PLACE (chemin + type + taille + date), zero copie"
+  );
+  check(!d.assets.some((a) => a.kind === "ts" || a.kind === "js"), "D7: aucun fichier de CODE dans les assets");
+  check(
+    d.assets_scan?.disponible === true && d.assets_scan.racine === REPO,
+    "D7: la racine refletee est le depot (defaut = repos[0])"
+  );
+
+  // FRAICHEUR : un document ajoute apparait au rendu suivant.
+  const neuf = path.join(REPO, "ajoute-apres-coup.md");
+  fs.writeFileSync(neuf, "# ajoute\n");
+  const d2 = await s.rpc("project.digest", { slug: "roster" });
+  check(
+    d2.assets.some((a) => path.basename(a.path) === "ajoute-apres-coup.md"),
+    "D7: FRAICHEUR - un document ajoute au dossier apparait au rendu suivant (rougit sous digest-stale-cache)"
   );
 }
 
@@ -313,17 +308,13 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
 }
 
 // ---------- D9 apercu d'asset : vignette reelle, lecture bornee et gardee ----------
+// Les assets viennent du SCAN ; l'apercu previsualise le CONTENU REEL, et sa
+// liste blanche = ce que le scan surface (scan.estAssetScanne). La garde rougit
+// sous asset-preview-unguarded.
 {
-  // un asset texte et un asset image, attaches pour de vrai
+  // un document texte et une image, POSES DANS LE DOSSIER (pas attaches)
   const md = path.join(REPO, "changelog-0.4.2.md");
   fs.writeFileSync(md, "## 0.4.2\n- fix : file legacy retiree\n- feat : contexte 1 M\n");
-  await s.rpc("project.asset.attach", {
-    slug: "roster",
-    source: md,
-    agent: "nora",
-    kind: "md",
-    label: "changelog-0.4.2.md",
-  });
 
   // PNG minimal valide (1x1), ecrit en binaire
   const png = path.join(REPO, "vignette.png");
@@ -334,17 +325,11 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
       "base64"
     )
   );
-  await s.rpc("project.asset.attach", {
-    slug: "roster",
-    source: png,
-    agent: "nora",
-    kind: "png",
-    label: "vignette.png",
-  });
 
-  const assets = await s.rpc("project.assets", { slug: "roster" });
-  const mdEntry = assets.find((a) => a.label === "changelog-0.4.2.md");
-  const pngEntry = assets.find((a) => a.label === "vignette.png");
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const mdEntry = d.assets.find((a) => path.basename(a.path) === "changelog-0.4.2.md");
+  const pngEntry = d.assets.find((a) => path.basename(a.path) === "vignette.png");
+  check(Boolean(mdEntry) && Boolean(pngEntry), "D9: le md et le png du dossier sont dans les assets scannes");
 
   const pText = await s.rpc("project.asset.preview", { slug: "roster", path: mdEntry.path });
   check(pText.mode === "text" && pText.text.includes("0.4.2"), "D9: apercu texte = contenu REEL du fichier");
@@ -355,16 +340,26 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
     "D9: apercu image = octets REELS en data URL"
   );
 
-  // GARDE : un fichier qui n'est pas un asset de ce projet est REFUSE, meme
-  // lisible et meme banal. C'est la propriete que le sabotage doit casser.
-  const horsProjet = path.join(REPO, "a.txt"); // existe, mais jamais attache
+  // GARDE : un fichier du meme dossier HORS liste blanche du scan (du code) est
+  // REFUSE, meme lisible. C'est la propriete que asset-preview-unguarded casse.
+  const code = path.join(REPO, "outil.ts");
+  fs.writeFileSync(code, "export const x = 1;\n");
   let refuse = false;
   try {
-    await s.rpc("project.asset.preview", { slug: "roster", path: horsProjet });
+    await s.rpc("project.asset.preview", { slug: "roster", path: code });
   } catch {
     refuse = true;
   }
-  check(refuse, "D9: apercu REFUSE pour un chemin qui n'est pas un asset du projet");
+  check(refuse, "D9: apercu REFUSE pour un chemin hors liste blanche du scan (rougit sous asset-preview-unguarded)");
+
+  // hors racine, meme banal, refuse aussi
+  let refuseHors = false;
+  try {
+    await s.rpc("project.asset.preview", { slug: "roster", path: "/etc/hostname" });
+  } catch {
+    refuseHors = true;
+  }
+  check(refuseHors, "D9: apercu REFUSE pour un chemin hors racine du projet");
 
   // Un asset dont le fichier a disparu se dit introuvable, il n'invente rien.
   fs.rmSync(pngEntry.path);
@@ -372,33 +367,20 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(pGone.mode === "none" && pGone.missing === true, "D9: fichier disparu = introuvable, pas de vignette inventee");
 }
 
-// ---------- D11 provenance "importee" + decisions LISIBLES, survie au rejeu ----------
-// Lot adoption (22/07). Deux garanties :
-// (a) une decision de projet consignee est LISIBLE dans le digest -
-//     decisions.jsonl avait un ecrivain et zero lecteur (miroir de la
-//     boucle sourde : le geste aurait ete un vert sincere, invisible a
-//     jamais) ;
-// (b) l'etiquette de provenance "importee" (assets ET decisions) ne se perd
-//     pas en silence : posee au geste, presente dans le digest, et SURVIT
-//     au rejeu complet (redemarrage du superviseur + regeneration du
-//     digest, cache supprime). C'est la que les etiquettes meurent.
-// Falsification : sous import-etiquette-perdue, les controles de provenance
-// rougissent (l'etiquette est jetee a l'ecriture).
+// ---------- D11 provenance "importee" des DECISIONS, survie au rejeu ----------
+// Lot adoption (22/07), recadre le 27/08 : les assets ne portent PLUS de
+// provenance (ils sont scannes, plus attaches). Seules les DECISIONS gardent
+// l'etiquette "importee" (une decision prise avant Berlioz). Deux garanties :
+// (a) une decision de projet consignee est LISIBLE dans le digest ;
+// (b) l'etiquette "importee" ne se perd pas en silence : posee au geste,
+//     presente dans le digest, et SURVIT au rejeu complet (redemarrage +
+//     regeneration du digest, cache supprime).
+// Falsification : sous import-etiquette-perdue, l'etiquette est jetee a
+// l'ecriture et le controle rougit.
 {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "importe-"));
-  const vieux = path.join(tmp, "maquette-2025.png");
-  fs.writeFileSync(vieux, "PNGDATA-AVANT-ROSTER");
-  const rImp = await s.rpc("project.asset.attach", {
-    slug: "roster",
-    source: vieux,
-    label: "maquette d'avant Roster",
-    provenance: "importee",
-  });
-  check(rImp.entry?.provenance === "importee", "D11: l'asset importe porte son etiquette a l'ecriture");
-
   await s.rpc("project.decision", {
     slug: "roster",
-    title: "choix du framework, decide avant Roster",
+    title: "choix du framework, decide avant Berlioz",
     rationale: "historique",
     by: "matteo",
     provenance: "importee",
@@ -423,12 +405,8 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(Array.isArray(d1.decisions), "D11: le digest EXPOSE les decisions de projet");
   const imp = (d1.decisions ?? []).find((x) => x.provenance === "importee");
   const nat = (d1.decisions ?? []).find((x) => x.title === "decision native du jour");
-  check(Boolean(imp), "D11: la decision importee est lisible, etiquette portee");
+  check(Boolean(imp), "D11: la decision importee est lisible, etiquette portee (rougit sous import-etiquette-perdue)");
   check(Boolean(nat) && nat.provenance === undefined, "D11: la native n'a PAS d'etiquette (absent = natif)");
-  check(
-    (d1.assets ?? []).some((a) => a.provenance === "importee"),
-    "D11: l'asset importe est etiquete dans le digest"
-  );
 
   // LE REJEU : redemarrage complet + cache digest supprime + regeneration.
   await s.stop();
@@ -440,11 +418,6 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
     (d2.decisions ?? []).some((x) => x.provenance === "importee"),
     "D11: l'etiquette de la decision SURVIT au redemarrage + regeneration"
   );
-  check(
-    (d2.assets ?? []).some((a) => a.provenance === "importee"),
-    "D11: l'etiquette de l'asset SURVIT au redemarrage + regeneration"
-  );
-  fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 // ---------- D12 chemin TILDE : la saisie humaine la plus naturelle ----------
@@ -483,12 +456,52 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   }
 }
 
+// ---------- D13 RACINE : defaut, saisie, reset (chantier 27/08) ----------
+// La racine a scanner vaut repos[0] par defaut, mais elle est SAISISSABLE (un
+// projet sans git, un dossier parent hors depot). Un projet sans racine ni depot
+// n'a rien a refleter, et le dit (disponible=false), il n'affiche pas une grille
+// vide qui ressemblerait a un projet sans documents.
+{
+  // un dossier hors du depot, avec un document, sert de racine saisie
+  const horsRepo = fs.mkdtempSync(path.join(os.tmpdir(), "racine-saisie-"));
+  fs.writeFileSync(path.join(horsRepo, "cahier.md"), "# cahier des charges\n");
+
+  await s.rpc("project.create", { slug: "racinable", name: "Racinable", repos: [REPO] });
+  // par defaut : racine = repos[0]
+  const d0 = await s.rpc("project.digest", { slug: "racinable" });
+  check(d0.assets_scan?.racine === REPO, "D13: sans saisie, la racine = repos[0]");
+
+  // on FIXE une racine hors depot
+  const rSet = await s.rpc("project.racine", { slug: "racinable", racine: horsRepo });
+  check(rSet.racine === horsRepo, "D13: la racine saisie est prise en compte");
+  const d1 = await s.rpc("project.digest", { slug: "racinable" });
+  check(
+    d1.assets_scan?.racine === horsRepo &&
+      d1.assets.some((a) => path.basename(a.path) === "cahier.md"),
+    "D13: le scan suit la racine saisie (hors depot)"
+  );
+
+  // on REMET le defaut avec racine=""
+  const rReset = await s.rpc("project.racine", { slug: "racinable", racine: "" });
+  check(rReset.racine === REPO, "D13: racine='' remet le defaut (repos[0])");
+
+  // un projet SANS racine ni depot : rien a refleter, dit proprement
+  await s.rpc("project.create", { slug: "sans-dossier", name: "Sans dossier" });
+  const dv = await s.rpc("project.digest", { slug: "sans-dossier" });
+  check(
+    dv.assets_scan?.disponible === false && dv.assets.length === 0,
+    "D13: projet sans racine ni depot -> disponible=false, aucune erreur"
+  );
+
+  fs.rmSync(horsRepo, { recursive: true, force: true });
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D8 + etancheite + D11 = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet-du-dossier (scan/racine) + D11-D13 = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

@@ -259,17 +259,11 @@ const projetServer = createSdkMcpServer({
       },
       (args) => appelProjet("project.decision", args, args.title),
     ),
-    tool(
-      "projet_asset",
-      "Range un document ou une image du dossier source dans les assets du projet. Le fichier est COPIE : la source n'est jamais deplacee ni modifiee.",
-      {
-        slug: z.string().describe("slug du projet"),
-        source: z.string().describe("chemin du fichier dans le dossier source"),
-        kind: z.string().optional().describe("nature : image, document, maquette"),
-        label: z.string().optional().describe("libelle court"),
-      },
-      (args) => appelProjet("project.asset.attach", args, args.source),
-    ),
+    // L'OUTIL projet_asset A ETE RETIRE (chantier reflet-du-dossier, 27/08). Les
+    // assets d'un projet sont desormais SCANNES depuis son dossier (scan.mjs) et
+    // references en place ; un agent qui les rangeait a la main redirait ce que
+    // le scan lit deja. L'intendant lit toujours le dossier pour le backlog et
+    // les decisions, mais plus pour les documents.
   ],
 });
 

@@ -46,7 +46,6 @@ export const VERBES_INTENDANCE = [
   "project.create",
   "project.decision",
   "project.chantier",
-  "project.asset.attach",
 ];
 
 /**
@@ -218,8 +217,11 @@ quelqu'un d'autre, et un import qui modifie sa source n'est plus un import.
 - un backlog, sous n'importe quelle forme. Il n'a pas de format : une liste a
   puces dans un \`.md\`, un tableau, un fichier nomme autrement. C'est pour ca
   que c'est toi qui lis et pas un analyseur ;
-- des decisions deja prises, et leur motif quand il est ecrit ;
-- des images et des documents qui meritent d'etre ranges dans les assets.
+- des decisions deja prises, et leur motif quand il est ecrit.
+
+Tu ne t'occupes PAS des documents et des images : Berlioz SCANNE le dossier du
+projet tout seul et les reflete en place. Les ranger a la main serait redire ce
+que le scan lit deja.
 
 ## Comment tu ecris
 
@@ -247,11 +249,11 @@ export function consigneImport(source) {
     "1. cree le projet avec `projet_creer`, en liant le dossier, et donne-lui une",
     "   description d'UNE phrase tiree de ce que tu as lu (vide si le dossier ne le dit pas) ;",
     "2. inscris les elements de backlog que tu trouves avec `projet_chantier` ;",
-    "3. inscris les decisions deja prises avec `projet_decision` ;",
-    "4. attache les documents et images qui comptent avec `projet_asset`.",
+    "3. inscris les decisions deja prises avec `projet_decision`.",
     "",
-    "N'ECRIS RIEN dans le dossier source. Termine en resumant, en une ligne par",
-    "point, ce que tu as ecrit et ce que tu n'as pas trouve.",
+    "Tu ne ranges AUCUN document ni image : Berlioz scanne le dossier et les",
+    "reflete tout seul. N'ECRIS RIEN dans le dossier source. Termine en resumant,",
+    "en une ligne par point, ce que tu as ecrit et ce que tu n'as pas trouve.",
   ].join("\n");
 }
 

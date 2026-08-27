@@ -471,6 +471,20 @@ const CASES = [
     breaks: "la liste blanche est ignoree : un fichier quelconque devient lisible",
   },
   {
+    id: "SCAN-code",
+    guarantee: "les assets du projet ne contiennent QUE des documents, jamais du code",
+    script: "test-scan.mjs",
+    sabotage: "scan-laisse-passer-code",
+    breaks: "la liste blanche d'extensions saute : un .ts/.json passe pour un document",
+  },
+  {
+    id: "SCAN-technique",
+    guarantee: "le scan exclut les dossiers techniques (.* et node_modules/dist/...)",
+    script: "test-scan.mjs",
+    sabotage: "scan-entre-dossier-technique",
+    breaks: "l'exclusion saute : un document sous .git ou node_modules fuit dans les assets",
+  },
+  {
     id: "META",
     guarantee: "un agent.json illisible ne fait pas jeter l'arret",
     // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.

@@ -4,22 +4,26 @@
 // ce qui ouvre la porte a une lecture de fichier arbitraire si on s'y prend
 // mal. Deux precautions :
 //
-// 1. LISTE BLANCHE PAR CHEMIN EXACT, pas un prefixe de dossier. On ne
-//    previsualise QUE des fichiers reellement attaches a CE projet
-//    (assets.jsonl). Un prefixe autoriserait n'importe quel fichier sous le
-//    projet ; la liste blanche n'autorise que ce qui a ete attache. Elle
-//    couvre aussi le mode "reference", ou l'asset vit dans un depot declare
-//    et donc HORS du dossier projet - un garde par prefixe l'aurait refuse a
-//    tort ou aurait du elargir dangereusement.
+// 1. LISTE BLANCHE : on ne previsualise QUE ce que le SCAN du projet surface
+//    (scan.estAssetScanne) - un document, sous la racine, hors dossier
+//    technique, et pas un lien symbolique. Ce n'est pas un garde par prefixe de
+//    dossier (qui autoriserait n'importe quel fichier sous le projet) : c'est la
+//    regle EXACTE du scan, verifiee point par point, donc l'ensemble
+//    previsualisable est exactement l'ensemble affiche.
 // 2. TAILLES BORNEES. Une image trop grosse n'est pas encodee (on le dit),
 //    un texte est tronque explicitement. Pas de base64 illimite en memoire.
 //
 // Le SVG est renvoye en data: URL et affiche via <img>, jamais injecte comme
 // balise : un SVG en <img> n'execute pas de script.
+//
+// FALSIFICATION (regle 9) : asset-preview-unguarded court-circuite la liste
+// blanche - n'importe quel fichier devient previsualisable. La garde doit
+// rougir.
 
 import fs from "node:fs";
 import path from "node:path";
-import { projectDir, readJsonl } from "./model.mjs";
+import { readProject, racineProjet } from "./model.mjs";
+import { cheminScannable, estAssetScanne } from "./scan.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 const MAX_IMAGE_BYTES = 512 * 1024;
@@ -36,22 +40,24 @@ const MIME = {
 const TEXT_KINDS = new Set(["md", "txt", "json", "csv", "log", "yml", "yaml", "diff", "patch"]);
 
 export function previewAsset(workspaceDir, slug, target) {
-  const entries = readJsonl(path.join(projectDir(workspaceDir, slug), "assets.jsonl"));
+  const racine = racineProjet(readProject(workspaceDir, slug));
   const abs = path.resolve(String(target ?? ""));
 
-  const attache = entries.some((e) => path.resolve(e.path) === abs);
-  if (!attache && !sabotaged("asset-preview-unguarded")) {
-    throw new Error("apercu refuse : ce chemin n'est pas un asset de ce projet");
-  }
-
-  if (!fs.existsSync(abs)) {
+  // CAS GRACIEUX : un asset a un emplacement valide, mais disparu depuis le scan
+  // (course entre le rendu et l'apercu). On le dit introuvable - il ETAIT un
+  // asset, ce n'est pas un chemin illegitime. Aucune lecture n'a lieu.
+  if (cheminScannable(racine, abs) && !fs.existsSync(abs)) {
     return { mode: "none", missing: true, reason: "fichier introuvable" };
   }
 
-  const entry = entries.find((e) => path.resolve(e.path) === abs);
-  const kind = String(
-    entry?.kind ?? path.extname(abs).replace(".", "") ?? ""
-  ).toLowerCase();
+  // LISTE BLANCHE : le chemin doit etre un asset que le scan surface EFFECTIVEMENT
+  // (vrai fichier, pas un lien, sous la racine, hors dossier technique, un
+  // document). Sous asset-preview-unguarded, la garde saute (la falsification).
+  if (!estAssetScanne(racine, abs) && !sabotaged("asset-preview-unguarded")) {
+    throw new Error("apercu refuse : ce chemin n'est pas un asset de ce projet");
+  }
+
+  const kind = path.extname(abs).replace(".", "").toLowerCase();
   const size = fs.statSync(abs).size;
 
   if (MIME[kind]) {
@@ -74,6 +80,7 @@ export function previewAsset(workspaceDir, slug, target) {
     };
   }
 
-  // Type sans apercu possible : on l'assume, on n'invente pas une vignette.
+  // Type sans apercu possible (pdf, docx, xlsx...) : on l'assume, on n'invente
+  // pas une vignette.
   return { mode: "none", kind, size };
 }

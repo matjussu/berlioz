@@ -319,16 +319,22 @@ export interface RepoActivity {
   commits?: { sha: string; author: string; at: string; subject: string }[];
 }
 
+// Un asset = un DOCUMENT DECOUVERT en scannant le dossier du projet (chantier
+// reflet-du-dossier, 27/08), reference EN PLACE. Plus d'etiquette, plus
+// d'agent, plus de provenance : le fichier EST la source, on ne lui ajoute que
+// ce que le disque en dit. Le libelle affiche est son nom de fichier, la date
+// est sa derniere modification.
 export interface AssetEntry {
-  label: string;
-  kind: string;
+  /** Chemin ABSOLU du fichier, tel quel sur le disque (jamais copie). */
   path: string;
-  origin_path: string;
-  agent: string | null;
-  attached_at: string;
+  /** Extension en minuscules (md, png, pdf...), sert au groupement et a l'apercu. */
+  kind: string;
+  /** Taille en octets. */
+  bytes: number;
+  /** Derniere modification, ISO. */
+  mtime: string;
+  /** Vrai si le fichier a disparu entre le scan et sa lecture (course rare). */
   missing?: boolean;
-  // "importee" = avant-Roster (projet adopte) ; absent = natif Roster
-  provenance?: "importee";
 }
 
 /**
@@ -372,7 +378,17 @@ export interface Chantier {
 export interface ProjectDigest {
   slug: string;
   generated_at: string;
-  project: { slug: string; name: string; repos?: string[] } | null;
+  // `created` = date de creation du projet ; `archived` derive le statut
+  // (Actif / Archive) affiche dans l'en-tete. `racine` = dossier reflete (saisi
+  // ou, par defaut, repos[0]).
+  project: {
+    slug: string;
+    name: string;
+    repos?: string[];
+    racine?: string;
+    created?: string;
+    archived?: boolean;
+  } | null;
   // LIENS EXTERNES SAISIS - site en production, backend. Objet libre : aucune
   // cle n'est contrainte par le moteur, donc le type ne prétend pas l'inverse.
   // A distinguer du lien du DEPOT, qui est DERIVE du remote git et n'est pas
@@ -388,6 +404,16 @@ export interface ProjectDigest {
   approvals: { pending: Blocker[]; recent: ApprovalRecent[] };
   repos: RepoActivity[];
   assets: AssetEntry[];
+  // METADONNEES DU SCAN : la racine refletee, si elle est joignable, combien de
+  // fichiers non-documents ont ete ignores, si la borne a tronque. De quoi dire
+  // "aucun dossier a refleter" ou "42 fichiers ignores" plutot que d'afficher
+  // une grille vide muette.
+  assets_scan: {
+    racine: string | null;
+    disponible: boolean;
+    ignores: number;
+    tronque: boolean;
+  };
   decisions: ProjectDecision[];
   /** Les arbitrages EN ATTENTE de ce projet, filtres sur l'attribut par le
    *  moteur. Un arbitrage sans projet n'y est pas - la vue projet filtre, et

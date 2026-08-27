@@ -66,8 +66,8 @@ console.log("\n--- A. Les quatre etats, et ils ne se confondent pas ---");
   noterEcriture(ws, id, { verbe: "project.create", cible: "mon-projet", ok: true });
   noterEcriture(ws, id, { verbe: "project.decision", cible: "monorepo", ok: true });
   noterEcriture(ws, id, {
-    verbe: "project.asset.attach",
-    cible: "/x/projet/schema.png",
+    verbe: "project.decision",
+    cible: "choix du bundler",
     ok: false,
     detail: "fichier illisible",
   });
@@ -166,9 +166,9 @@ console.log("\n--- B. Ce que le journal doit refuser de faire ---");
 // B4 - LE PERIMETRE DES VERBES EST FERME.
 {
   check(
-    VERBES_INTENDANCE.length === 4 &&
-      !VERBES_INTENDANCE.some((v) => /agent\.|channel\.|mcp\./.test(v)),
-    `B4: l'intendant ne peut appeler que des verbes de projet (${VERBES_INTENDANCE.join(", ")}) - remplir un tableau de bord ne demande pas de demarrer un agent`,
+    VERBES_INTENDANCE.length === 3 &&
+      !VERBES_INTENDANCE.some((v) => /agent\.|channel\.|mcp\.|asset/.test(v)),
+    `B4: l'intendant ne peut appeler que des verbes de projet, PLUS d'attache d'asset depuis le chantier reflet-du-dossier (${VERBES_INTENDANCE.join(", ")})`,
   );
 }
 
@@ -182,8 +182,8 @@ console.log("\n--- C. Les consignes disent ou s'arreter ---");
   check(/N'ECRIS RIEN dans le dossier source/i.test(c), "C1: la consigne d'import interdit d'ecrire dans la source");
   check(c.includes("/home/x/projet"), "C1: la consigne nomme le dossier a importer");
   check(
-    /projet_creer/.test(c) && /projet_chantier/.test(c) && /projet_decision/.test(c) && /projet_asset/.test(c),
-    "C1: la consigne nomme les quatre outils - un agent ne devine pas une API",
+    /projet_creer/.test(c) && /projet_chantier/.test(c) && /projet_decision/.test(c) && !/projet_asset/.test(c),
+    "C1: la consigne nomme les trois outils (plus d'attache d'asset : le dossier est scanne) - un agent ne devine pas une API",
   );
   const cc = consigneCreation({ nom: "Berlioz", but: "piloter des agents", dossiers: ["/a"] });
   check(/Berlioz/.test(cc) && /piloter des agents/.test(cc) && /\/a/.test(cc), "C2: la consigne de creation porte nom, but et dossiers");
