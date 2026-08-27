@@ -1074,7 +1074,7 @@ function ensureWorkspace() {
   fs.mkdirSync(path.join(WORKSPACE, "agents"), { recursive: true });
 }
 
-function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }) {
+function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color, model = null, effort = null }) {
   const dir = path.join(WORKSPACE, "agents", slug);
   fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
   fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
@@ -1093,6 +1093,13 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }
           // Defaut deterministe si l'appelant n'en fournit pas.
           color: color ?? defaultColor(slug),
           allowed_tools,
+          // MODELE ET EFFORT poses DES LA CREATION (brique 1) : la fiche est
+          // complete tout de suite, pas laissee a un defaut pauvre. startAgent
+          // les relit (meta.model / meta.effort, memes champs que agent.confort)
+          // donc l'agent demarre avec. `null` = non pose, le SDK prend son
+          // defaut - c'est le comportement des agents crees avant ce lot.
+          model,
+          effort,
           last_session_id: null,
           created: new Date().toISOString(),
         },
@@ -3383,16 +3390,27 @@ function rouvrir(order_id, origine) {
 }
 
 const METHODS = {
-  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color, model, effort }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
+    // L'effort est un ENUM ferme (source unique EFFORTS), on le valide comme le
+    // fait agent.confort. Le modele, lui, vient d'une MESURE (listeModelesPourEcran)
+    // et pas d'un enum : on ne le contraint pas ici, `null` reste "non pose".
+    if (effort !== undefined && effort !== null && !EFFORTS.includes(effort))
+      throw new Error(`effort invalide: ${effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
     ensureAgent(slug, {
       name: name ?? slug,
       description: description ?? "",
       color,
       allowed_tools: allowed_tools ?? ["Read", "Glob", "Grep"],
+      model: model ?? null,
+      effort: effort ?? null,
+      // LEVIER DE FALSIFICATION G2 (regle 9). En clair, l'agent porte le CLAUDE.md
+      // RELU par l'utilisateur (claude_md). Sous ce sabotage, agent.create IGNORE
+      // le texte relu et retombe sur le template pauvre - exactement le defaut que
+      // G2 interdit : l'agent ne porterait pas ce que l'utilisateur a valide.
       claudeMd:
-        claude_md ??
+        (sabotaged("creation-ignore-claude-md") ? null : claude_md) ??
         `# Agent ${name ?? slug} - Roster POC\n\nTu reponds en francais, de facon concise. Style sobre : pas d'emoji, pas de tiret long.\n`,
     });
     return agentStatus(slug);

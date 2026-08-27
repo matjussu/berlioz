@@ -49,6 +49,13 @@ export const SABOTAGES = {
   // l'assertion "agents/<slug> absent avant validation" ROUGISSE.
   "brouillon-ecrit-disque": "le brouillon de CLAUDE.md materialise l'agent sur disque avant validation (agents/<slug>/) -> G1 tombe : quelque chose est ecrit avant que l'utilisateur ait valide",
 
+  // ---- Brique 1, G2 : l'agent porte le CLAUDE.md RELU, pas le template. En
+  // clair, agent.create ecrit le claude_md que l'utilisateur a valide. Sous ce
+  // sabotage, agent.create IGNORE le texte relu et retombe sur le template pauvre
+  // - le defaut exact que G2 interdit. Le test exige que l'assertion "le CLAUDE.md
+  // de l'agent contient le texte relu" ROUGISSE.
+  "creation-ignore-claude-md": "agent.create ignore le claude_md relu et retombe sur le template pauvre -> G2 tombe : l'agent ne porte PAS ce que l'utilisateur a valide",
+
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.
   //

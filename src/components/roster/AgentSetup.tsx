@@ -12,10 +12,44 @@
 // moteur recreant toujours un agent par defaut, l'ecran 2d ne peut pas etre
 // la seule porte (voir docs/NON-VERIFIE.md).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 import { couleurAgent } from "@/lib/agentAvatar";
 import { AgentAvatar } from "./AgentAvatar";
+
+/** Forme rendue par models.list (mesure SDK, dedoublonnee par modele). Meme
+ *  contrat que l'ecran de configuration (AgentSettings). */
+interface ListeModeles {
+  mesure: boolean;
+  erreur?: string;
+  modeles: { id: string; alias: string | null; display_name: string | null; description: string | null }[];
+}
+
+// EFFORTS : l'enum ferme du moteur (sidecar efforts.mjs). Reproduit ici pour le
+// selecteur ; le moteur reste la source qui TRANCHE (agent.create refuse un
+// effort hors liste). Du moins au plus couteux.
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+// JEU D'OUTILS COMPLET pose a la creation (ADR "agents heberges non brides").
+// Set EXPLICITE : le gate est une appartenance exacte, aucun joker n'est honore
+// (mesure 27/08, agent-child.mjs outilsPreApprouves = Set.has). Bash est
+// VOLONTAIREMENT absent de la pre-approbation : en mode auto il reste utilisable
+// (il defere au classifieur, une commande normale s'execute sans prompt), mais
+// le garde catastrophe (rm -rf /, mkfs, dd vers disque...) reste actif - le
+// pre-approuver le bypasserait (decisionOutil verifie preApproved AVANT le
+// garde). C'est le "non bride" utile sans retirer le seul garde que l'auto ne
+// couvre pas. Representation a confirmer avec Matteo (arbitrage relaye 27/08).
+const OUTILS_COMPLET = [
+  "Read",
+  "Glob",
+  "Grep",
+  "Edit",
+  "Write",
+  "Task",
+  "WebSearch",
+  "WebFetch",
+  "NotebookEdit",
+];
 
 // Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
 // navigateur (dev-bridge, et donc nos captures) il n'y a pas de systeme de
@@ -85,6 +119,16 @@ export function AgentSetup({
   const [rapport, setRapport] = useState<string | null>(null);
   const [slugImport, setSlugImport] = useState("");
 
+  // FLUX DE CREATION INTELLIGENTE (brique 1). Trois phases : on decrit l'agent,
+  // l'intendant genere un CLAUDE.md, on le RELIT (et on le corrige) avant que
+  // l'agent existe. Rien n'est ecrit sur disque tant qu'on n'a pas valide (G1).
+  const [phase, setPhase] = useState<"saisie" | "generation" | "relecture">("saisie");
+  const [outils, setOutils] = useState("");
+  const [brouillon, setBrouillon] = useState("");
+  const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<string | null>(null);
+  const [listeModeles, setListeModeles] = useState<ListeModeles | null>(null);
+
   const parcourir = async () => {
     setErreur(null);
     try {
@@ -104,7 +148,66 @@ export function AgentSetup({
 
   const slug = versSlug(nom);
 
-  const creer = async () => {
+  // LE BROUILLON ARRIVE PAR UN EVENEMENT TRANSIENT (intendance.brouillon), pas
+  // par un retour d'appel : la generation dure le tour de l'intendant, et le
+  // verbe agent.brouiller rend la main tout de suite. On ecoute donc l'event et
+  // on bascule en relecture quand il porte NOTRE slug. Rien n'est sur disque.
+  useEffect(() => {
+    if (phase !== "generation") return;
+    const off = agentHost.onEvent((ev) => {
+      if (ev.event === "intendance.brouillon" && ev.params.slug === slug) {
+        setBrouillon(ev.params.claude_md);
+        setPhase("relecture");
+      }
+    });
+    return off;
+  }, [phase, slug]);
+
+  // Les modeles proposables viennent de la MESURE (models.list, supportedModels
+  // du SDK), jamais d'une table figee - une table perime en silence au prochain
+  // modele. Charge une fois a l'ouverture de la relecture.
+  useEffect(() => {
+    if (phase !== "relecture" || listeModeles) return;
+    let vivant = true;
+    void agentHost
+      .request<ListeModeles>("models.list", undefined)
+      .then((l) => {
+        if (vivant) setListeModeles(l);
+      })
+      .catch((e) => {
+        if (vivant) setListeModeles({ mesure: false, erreur: String((e as Error)?.message ?? e), modeles: [] });
+      });
+    return () => {
+      vivant = false;
+    };
+  }, [phase, listeModeles]);
+
+  // ETAPE 1 : on lance l'intendant. Il ne cree RIEN, il redige. La creation
+  // reelle attend la validation (etape 2).
+  const generer = async () => {
+    setErreur(null);
+    setOccupe(true);
+    setPhase("generation");
+    try {
+      await agentHost.request("agent.brouiller", {
+        slug,
+        nom: nom.trim(),
+        role: role.trim(),
+        outils: outils.trim(),
+      });
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+      setPhase("saisie");
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  // ETAPE 2 : l'utilisateur a relu (et peut-etre corrige) le brouillon. On cree
+  // l'agent avec le CLAUDE.md RELU (G2) et sa fiche au maximum : model + effort
+  // choisis, jeu d'outils complet. Le mode auto est acquis a l'hebergement, on
+  // n'a rien a poser pour lui.
+  const valider = async () => {
     setErreur(null);
     setOccupe(true);
     try {
@@ -113,6 +216,10 @@ export function AgentSetup({
         name: nom.trim(),
         description: role.trim(),
         color: couleurAgent(slug),
+        claude_md: brouillon,
+        model,
+        effort,
+        allowed_tools: OUTILS_COMPLET,
       });
       onDone(slug);
     } catch (e) {
@@ -162,6 +269,106 @@ export function AgentSetup({
   };
 
   if (vue === "creer") {
+    // ETAPE 2 : RELECTURE DU BROUILLON. L'agent n'existe pas encore. On relit
+    // (et on corrige) le CLAUDE.md redige par l'intendant, on choisit modele et
+    // effort, PUIS on valide. C'est la validation qui ecrit, pas la generation.
+    if (phase === "relecture") {
+      return (
+        <div data-surface="creation-agent-relecture" className="rk-scale-in flex w-[560px] flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <AgentAvatar slug={slug} taille={32} etat="actif" />
+            <div className="flex flex-col">
+              <span className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">
+                Relire {nom.trim() || slug}
+              </span>
+              <span className="text-[11.5px] text-rk-dim">
+                Rien n'est encore créé. Relisez le CLAUDE.md, corrigez-le si besoin, puis validez.
+              </span>
+            </div>
+          </div>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12px] text-rk-dim">CLAUDE.md (brouillon rédigé par l'intendant)</span>
+            <textarea
+              className={`${champ} min-h-[280px] resize-y font-mono text-[12px] leading-relaxed`}
+              value={brouillon}
+              onChange={(e) => setBrouillon(e.target.value)}
+            />
+          </label>
+
+          <div className="flex flex-wrap gap-4">
+            <label className="flex min-w-[200px] flex-1 flex-col gap-1.5">
+              <span className="text-[12px] text-rk-dim">Modèle</span>
+              <select
+                className={champ}
+                value={model ?? ""}
+                onChange={(e) => setModel(e.target.value || null)}
+              >
+                <option value="">Par défaut du moteur</option>
+                {listeModeles?.modeles.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.display_name ?? m.alias ?? m.id}
+                  </option>
+                ))}
+              </select>
+              {listeModeles && !listeModeles.mesure && (
+                <span className="text-[11px] text-rk-accent-txt">
+                  Modèles non mesurés{listeModeles.erreur ? ` (${listeModeles.erreur})` : ""}, le défaut s'applique.
+                </span>
+              )}
+            </label>
+
+            <label className="flex min-w-[160px] flex-1 flex-col gap-1.5">
+              <span className="text-[12px] text-rk-dim">Effort</span>
+              <select
+                className={champ}
+                value={effort ?? ""}
+                onChange={(e) => setEffort(e.target.value || null)}
+              >
+                <option value="">Par défaut du moteur</option>
+                {EFFORTS.map((niv) => (
+                  <option key={niv} value={niv}>
+                    {niv}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
+
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <button
+              type="button"
+              disabled={!brouillon.trim() || occupe}
+              onClick={valider}
+              className="rk-btn"
+            >
+              {occupe ? "Création…" : "Valider et créer l'agent"}
+            </button>
+            <button
+              type="button"
+              disabled={occupe}
+              onClick={() => {
+                setBrouillon("");
+                setPhase("saisie");
+              }}
+              className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
+            >
+              recommencer la description
+            </button>
+            <button type="button" onClick={onCancel} className="rk-btn-3 ml-auto">
+              Annuler
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // ETAPE 0/1 : DESCRIPTION LIBRE, puis GENERATION. Pendant la génération,
+    // l'intendant rédige (son propre fil d'agent le montre travailler) ; on
+    // attend l'événement intendance.brouillon pour passer en relecture.
+    const enGeneration = phase === "generation";
     return (
       <div data-surface="creation-agent" className="rk-scale-in flex w-[460px] flex-col gap-4">
         <div className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">Nouvel agent</div>
@@ -173,6 +380,7 @@ export function AgentSetup({
             value={nom}
             autoFocus
             placeholder="Nora"
+            disabled={enGeneration}
             onChange={(e) => setNom(e.target.value)}
           />
           {/* Le slug est DERIVE et montre : c'est le nom du dossier cree sur
@@ -186,14 +394,25 @@ export function AgentSetup({
             className={champ}
             value={role}
             placeholder="Assistante d'ingénierie"
+            disabled={enGeneration}
             onChange={(e) => setRole(e.target.value)}
           />
         </label>
 
-        {/* Apercu de l'avatar : deterministe, donc il apparait des que le nom
-            donne un slug, et ce sera exactement celui de l'agent cree. Ce
-            n'est pas une decoration, c'est la seule identite visuelle qu'il
-            aura. */}
+        {/* Décrivez librement l'agent : l'intendant en fait un CLAUDE.md riche.
+            Les outils souhaités NOURRISSENT la rédaction (contexte), ils ne sont
+            pas installés en brique 1 - le jeu d'outils réel est posé au maximum. */}
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[12px] text-rk-dim">Ce que fait l'agent, outils souhaités (facultatif)</span>
+          <textarea
+            className={`${champ} min-h-[80px] resize-y text-[12.5px] leading-relaxed`}
+            value={outils}
+            placeholder="Décris librement : ce qu'il fait, comment il travaille, les outils que tu aimerais qu'il ait."
+            disabled={enGeneration}
+            onChange={(e) => setOutils(e.target.value)}
+          />
+        </label>
+
         <div className="flex items-center gap-3.5 border border-rk-line px-3.5 py-3">
           {slug ? (
             <AgentAvatar slug={slug} taille={44} etat="actif" />
@@ -208,32 +427,32 @@ export function AgentSetup({
           </div>
         </div>
 
+        {enGeneration && (
+          <div className="text-[12.5px] text-rk-dim">
+            {nom.trim() || slug} rédige son CLAUDE.md. Vous le relirez avant qu'il soit créé.
+          </div>
+        )}
         {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
-        {/* Les libelles de geste sont en capitales et interlettres : ils sont
-            plus larges qu'en bas de casse. La rangee se replie au lieu de
-            couper un mot en deux, constate sur "CRÉER L'AGENT" a 420 px. */}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
           <button
             type="button"
-            disabled={!slug || occupe}
-            onClick={creer}
+            disabled={!slug || occupe || enGeneration}
+            onClick={generer}
             className="rk-btn"
           >
-            {occupe ? "Création…" : "Créer l'agent"}
+            {enGeneration ? "Génération…" : "Générer le brouillon"}
           </button>
-          <button
-            type="button"
-            onClick={() => setVue("importer")}
-            className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
-          >
-            importer un dossier existant
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rk-btn-3 ml-auto"
-          >
+          {!enGeneration && (
+            <button
+              type="button"
+              onClick={() => setVue("importer")}
+              className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
+            >
+              importer un dossier existant
+            </button>
+          )}
+          <button type="button" onClick={onCancel} className="rk-btn-3 ml-auto">
             Annuler
           </button>
         </div>

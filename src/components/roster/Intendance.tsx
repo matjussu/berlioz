@@ -114,6 +114,9 @@ const VERBE_COURT: Record<string, string> = {
   "project.decision": "décision",
   // project.asset.attach retire (chantier reflet-du-dossier, 27/08) : l'intendant
   // n'attache plus de documents, le dossier est scanne.
+  // Marqueur d'une creation d'agent (brique 1) : l'intendant a redige un
+  // brouillon de CLAUDE.md (le corps voyage hors journal, event transient).
+  "agent.brouillon": "brouillon",
 };
 
 export function Intendance({
