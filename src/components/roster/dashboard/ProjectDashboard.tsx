@@ -13,6 +13,7 @@ import type {
   AgentStatus,
   AssetEntry,
   Blocker,
+  Metadonnees,
   ProjectDigest,
   RegistreGroupe,
   Unclassified,
@@ -57,6 +58,61 @@ function grouperAssets(assets: AssetEntry[]): { titre: string; items: AssetEntry
   const autres = [...reste];
   if (autres.length) groupes.push({ titre: "Autres", items: autres });
   return groupes;
+}
+
+/** Le statut DERIVE (metadonnees.statut), en francais. */
+const STATUT_LABEL: Record<string, string> = {
+  actif: "Actif",
+  inactif: "Inactif",
+  archive: "Archivé",
+};
+
+/**
+ * COULEUR par langage, facon GitHub (linguist). "Autres" et l'inconnu tombent sur
+ * un gris neutre. Ce sont des couleurs de MARQUE, pas des tokens de theme : elles
+ * restent les memes en clair et en sombre, comme la barre de langages de GitHub.
+ */
+const LANG_COULEURS: Record<string, string> = {
+  TypeScript: "#3178c6",
+  JavaScript: "#f1e05a",
+  Swift: "#f05138",
+  Java: "#b07219",
+  Python: "#3572a5",
+  Rust: "#dea584",
+  Go: "#00add8",
+  Ruby: "#701516",
+  PHP: "#4f5d95",
+  C: "#555555",
+  "C++": "#f34b7d",
+  "C#": "#178600",
+  Kotlin: "#a97bff",
+  HTML: "#e34c26",
+  CSS: "#563d7c",
+  Vue: "#41b883",
+  Svelte: "#ff3e00",
+  Astro: "#ff5a03",
+  Shell: "#89e051",
+  SQL: "#e38c00",
+  Dart: "#00b4ab",
+  Lua: "#000080",
+  Scala: "#c22d40",
+  R: "#198ce7",
+};
+const COULEUR_AUTRES = "#71717a";
+
+/** Segments de la barre de langages : le top montre + le bucket "Autres" agrege.
+ *  Vide quand la mesure n'existe pas (l'en-tete n'affiche alors pas de barre). */
+function segmentsLangages(meta: Metadonnees | undefined) {
+  if (!meta?.langages?.disponible) return [];
+  const segs = meta.langages.langages.map((l) => ({
+    langage: l.langage,
+    pct: l.pct,
+    couleur: LANG_COULEURS[l.langage] ?? COULEUR_AUTRES,
+  }));
+  if (meta.langages.autres_pct > 0.05) {
+    segs.push({ langage: "Autres", pct: meta.langages.autres_pct, couleur: COULEUR_AUTRES });
+  }
+  return segs;
 }
 
 /** Geste "consigner une decision" - meme discipline de provenance. */
@@ -329,6 +385,7 @@ export function ProjectDashboard({
     .filter((r) => r.available)
     .flatMap((r) => (r.commits ?? []).map((c) => ({ ...c, repo: r.path })));
   const decisions = digest.approvals.recent ?? [];
+  const langSegs = segmentsLangages(digest.metadonnees);
 
   return (
     <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
@@ -338,19 +395,24 @@ export function ProjectDashboard({
           <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
             {digest.project?.name ?? slug}
           </span>
-          {/* STATUT derive de `archived` (Actif / Archivé), et DATE DE CREATION.
-              Le statut est une DERIVATION, pas une saisie : il suit l'etat du
-              projet, il ne s'edite pas a cote. Le type/les tags ne sont PAS ici
-              (differes par Matteo, 27/08) : pas de champ vide qui reclame. */}
+          {/* STATUT DERIVE (actif / inactif / archivé) : l'age du dernier commit,
+              ou le flag archived. Une DERIVATION honnete, jamais une saisie. La
+              date de creation suit, et la derniere activite. Le type/les tags ne
+              sont PAS ici (differes, remplaces par ces metadonnees derivees). */}
           <span
             className="border border-rk-line px-1.5 py-[1px] text-[10.5px] uppercase tracking-wide text-rk-dim"
-            data-statut={digest.project?.archived ? "archive" : "actif"}
+            data-statut={digest.metadonnees?.statut ?? "actif"}
           >
-            {digest.project?.archived ? "Archivé" : "Actif"}
+            {STATUT_LABEL[digest.metadonnees?.statut ?? "actif"]}
           </span>
+          {digest.metadonnees?.derniere_activite && (
+            <span className="text-[11.5px] text-rk-ghost">
+              dernière activité {formatRelative(digest.metadonnees.derniere_activite)}
+            </span>
+          )}
           {digest.project?.created && (
             <span className="text-[11.5px] text-rk-ghost">
-              créé le{" "}
+              · créé le{" "}
               {new Date(digest.project.created).toLocaleDateString("fr-FR", {
                 day: "numeric",
                 month: "short",
@@ -408,6 +470,32 @@ export function ProjectDashboard({
           )}
         </div>
       </div>
+
+      {/* BARRE DE LANGAGES (facon GitHub) : composition en langages de la racine,
+          poids en bytes. Le bucket "Autres" agrege la queue pour sommer a 100 %.
+          Absente quand la mesure n'existe pas (pas de racine, pas de code
+          reconnu) - regle rouge : pas de mesure, pas d'affichage. */}
+      {langSegs.length > 0 && (
+        <div className="flex-none border-b border-rk-line bg-rk-header px-12 py-2.5" data-langages>
+          <div className="flex h-[6px] w-full overflow-hidden">
+            {langSegs.map((s) => (
+              <div
+                key={s.langage}
+                style={{ width: `${s.pct}%`, backgroundColor: s.couleur }}
+                title={`${s.langage} ${s.pct.toFixed(1)}%`}
+              />
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-rk-dim">
+            {langSegs.map((s) => (
+              <span key={s.langage} className="flex items-center gap-1.5">
+                <span className="size-[8px] flex-none rounded-full" style={{ backgroundColor: s.couleur }} />
+                {s.langage} <span className="tabular-nums text-rk-ghost">{s.pct.toFixed(1)}%</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-12 pt-7 pb-6">
         <div className="mx-auto flex max-w-[1080px] flex-col gap-8">

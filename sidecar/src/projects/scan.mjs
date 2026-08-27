@@ -266,3 +266,97 @@ export function chercherLogo(racine) {
   const trouve = assets.find((a) => image.test(a.kind) && nomme.test(path.basename(a.path)));
   return trouve ? trouve.path : null;
 }
+
+// ---- LANGAGES DU PROJET (chantier metadonnees derivees, 27/08). ----
+//
+// C'est L'INVERSE du scan assets : on garde le CODE (et le markup : HTML/CSS,
+// cite par Matteo), et on IGNORE les documents, les donnees et la prose. Mais on
+// reutilise EXACTEMENT le meme parcours (`marcher`, donc la meme exclusion des
+// dossiers techniques : dot-dirs + node_modules/dist/build...). Consequence
+// voulue : le code des dependances (node_modules) et du genere (dist) n'entre
+// PAS dans le compte - sinon "langage de dependance" ecraserait le langage du
+// projet. Et cette garantie est deja falsifiable par le levier partage
+// `scan-entre-dossier-technique` (sous lui, marcher entre dans node_modules et le
+// JS des deps explose le pourcentage), sans levier propre (regle 9).
+
+/**
+ * Extension (minuscule, sans point) -> langage. Programming + markup seulement.
+ * Ce qui n'est PAS ici est ignore : data/config (json, yaml, toml, lock, xml,
+ * csv), prose (md, txt, rst), images, binaires, et l'extension inconnue - aucun
+ * de ceux-la n'est "le code" du projet, les compter fausserait la barre.
+ */
+export const LANGAGES = {
+  ts: "TypeScript", tsx: "TypeScript",
+  js: "JavaScript", jsx: "JavaScript", mjs: "JavaScript", cjs: "JavaScript",
+  swift: "Swift",
+  java: "Java",
+  py: "Python",
+  rs: "Rust",
+  go: "Go",
+  rb: "Ruby",
+  php: "PHP",
+  c: "C", h: "C",
+  cc: "C++", cpp: "C++", cxx: "C++", hpp: "C++", hh: "C++",
+  cs: "C#",
+  kt: "Kotlin", kts: "Kotlin",
+  html: "HTML", htm: "HTML",
+  css: "CSS", scss: "CSS", sass: "CSS", less: "CSS",
+  vue: "Vue",
+  svelte: "Svelte",
+  astro: "Astro",
+  sh: "Shell", bash: "Shell", zsh: "Shell",
+  sql: "SQL",
+  dart: "Dart",
+  lua: "Lua",
+  scala: "Scala",
+  r: "R",
+};
+
+const TOP_LANGAGES = 4;
+const SEUIL_PCT = 2;
+
+/**
+ * COMPOSITION EN LANGAGES d'un projet, facon GitHub : poids en BYTES (plus
+ * representatif qu'au nombre de fichiers). On stat la taille, on ne LIT jamais le
+ * contenu. Rend le top (<= TOP_LANGAGES, >= SEUIL_PCT %) plus un bucket "autres"
+ * qui AGREGE la queue et les negligeables, pour que la barre somme a 100 % - un
+ * masquage muet laisserait la barre incomplete, ce qui mentirait sur ce qui reste.
+ *
+ * @returns {{disponible:boolean, langages:{langage,bytes,pct}[], autres_pct:number, total_bytes:number}}
+ *   disponible=false quand la racine est absente OU qu'aucun code reconnu n'est
+ *   trouve : l'ecran n'affiche alors pas de barre (regle rouge : pas de mesure,
+ *   pas d'affichage), plutot qu'une barre vide qui dirait "projet sans langage".
+ */
+export function scanLangages(racine, { max = MAX_FICHIERS } = {}) {
+  if (!racine || !fs.existsSync(racine) || !fs.statSync(racine).isDirectory()) {
+    return { disponible: false, langages: [], autres_pct: 0, total_bytes: 0 };
+  }
+  const bytesParLangage = new Map();
+  let total = 0;
+  let vus = 0;
+  for (const f of marcher(racine)) {
+    const langage = LANGAGES[path.extname(f.name).slice(1).toLowerCase()];
+    if (!langage) continue; // pas "le code" : ignore
+    if (vus >= max) break; // borne : on ne compte pas un arbre pathologique sans fin
+    vus++;
+    let st;
+    try {
+      st = fs.statSync(f.path);
+    } catch {
+      continue;
+    }
+    bytesParLangage.set(langage, (bytesParLangage.get(langage) ?? 0) + st.size);
+    total += st.size;
+  }
+  if (total === 0) {
+    return { disponible: false, langages: [], autres_pct: 0, total_bytes: 0 };
+  }
+  const tries = [...bytesParLangage.entries()]
+    .map(([langage, bytes]) => ({ langage, bytes, pct: (bytes / total) * 100 }))
+    .sort((a, b) => b.bytes - a.bytes || a.langage.localeCompare(b.langage));
+  const montres = tries.filter((l) => l.pct >= SEUIL_PCT).slice(0, TOP_LANGAGES);
+  // "Autres" = tout ce qui n'est pas montre (queue + < SEUIL). Calcule par
+  // SOUSTRACTION pour absorber l'arrondi et garantir la somme a 100.
+  const autres_pct = Math.max(0, 100 - montres.reduce((s, l) => s + l.pct, 0));
+  return { disponible: true, langages: montres, autres_pct, total_bytes: total };
+}

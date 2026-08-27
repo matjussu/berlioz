@@ -392,6 +392,29 @@ export interface Registre {
   a_faire: RegistreGroupe[];
 }
 
+// METADONNEES DERIVEES de l'en-tete (langages/statut/derniere activite), toutes
+// DEDUITES (git, scan du code) - jamais saisies. Remplacent type/tags/source
+// (differes : pas de champ vide qui reclame).
+export interface LangageComposition {
+  langage: string;
+  bytes: number;
+  pct: number;
+}
+export interface Metadonnees {
+  // Composition en langages, poids en BYTES. `disponible=false` quand il n'y a ni
+  // racine ni code reconnu - l'en-tete n'affiche alors pas de barre.
+  langages: {
+    disponible: boolean;
+    langages: LangageComposition[];
+    autres_pct: number;
+    total_bytes: number;
+  };
+  // Statut d'activite derive de l'age du dernier commit (ou du flag archived).
+  statut: "actif" | "inactif" | "archive";
+  // Date du dernier commit (le plus recent sur tous les depots), ou null.
+  derniere_activite: string | null;
+}
+
 export interface ProjectDigest {
   slug: string;
   generated_at: string;
@@ -420,6 +443,9 @@ export interface ProjectDigest {
   // du bus + chantiers, jamais du magasin de planning. Deux faces groupees par
   // agent - fait (fini, avec date) et a_faire (ouverts + chantiers sans ordre).
   backlog: Registre;
+  // METADONNEES DERIVEES de l'en-tete : langages, statut d'activite, date du
+  // dernier commit. Toutes deduites, jamais saisies.
+  metadonnees: Metadonnees;
   blockers: Blocker[];
   prevu: PrevuItem[];
   approvals: { pending: Blocker[]; recent: ApprovalRecent[] };

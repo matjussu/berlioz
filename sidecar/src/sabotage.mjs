@@ -630,6 +630,14 @@ export const SABOTAGES = {
   // fait / a-faire, et c'est lui que ce levier casse.
   "registre-clos-reste-a-faire":
     "la face 'a faire' du registre filtre sur status !== 'done' au lieu du predicat partage estOuvert : un ordre CLOS-non-livre (range par l'humain sans avoir ete livre) revient dans 'a faire' - le fini reapparait comme du travail a faire.",
+
+  // ---- Lot "metadonnees derivees en-tete" (27/08). Un levier neuf pour le
+  // STATUT. Les LANGAGES n'en ont PAS besoin : leur garantie "ne compte pas les
+  // dossiers techniques" est deja falsifiee par scan-entre-dossier-technique
+  // (scanLangages passe par le meme walker `marcher`), pas de levier artificiel
+  // (regle 9).
+  "statut-ignore-age":
+    "deriverStatut court-circuite les seuils d'age (7j/30j) et rend toujours 'actif' : un depot dont le dernier commit date de mois affiche Actif au lieu d'Inactif/Archive - le statut cesse de suivre l'activite reelle.",
 };
 
 /**

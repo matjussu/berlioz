@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanAssets, estAssetScanne, chercherLogo } from "./src/projects/scan.mjs";
+import { scanAssets, estAssetScanne, chercherLogo, scanLangages } from "./src/projects/scan.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -160,6 +160,54 @@ const rt = scanAssets(root, { max: 3 });
 check(rt.tronque === true && rt.assets.length === 3, "borne atteinte : tronque=true, N assets exacts");
 
 fs.rmSync(root, { recursive: true, force: true });
+
+// ---------- LANGAGES (composition, chantier metadonnees derivees) ----------
+// C'est l'INVERSE du scan assets : on garde le CODE, poids en BYTES, et on
+// EXCLUT les memes dossiers techniques (via le meme walker). La garantie "ne
+// compte pas le code des dependances" rougit sous scan-entre-dossier-technique.
+{
+  const lroot = fs.mkdtempSync(path.join(os.tmpdir(), "langages-"));
+  const w = (rel, taille, c = "x") => {
+    const abs = path.join(lroot, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, c.repeat(taille));
+  };
+  w("src/main.ts", 6000);
+  w("src/app.tsx", 2000);
+  w("src/style.css", 1500);
+  w("build.rs", 50); // Rust, < 2% -> bascule dans "Autres"
+  w("data/config.json", 9000); // DATA : ignore
+  w("README.md", 9000); // PROSE : ignore
+  w("node_modules/pkg/dep.js", 100000); // dossier technique : EXCLU
+  w(".git/hooks/pre-commit.sh", 5000); // dot-dir : EXCLU
+
+  const L = scanLangages(lroot);
+  check(L.disponible === true, "LANG: racine avec code -> disponible");
+  const noms = L.langages.map((l) => l.langage);
+  check(noms[0] === "TypeScript", "LANG: TypeScript domine au POIDS BYTES (rougit sous scan-entre-dossier-technique)");
+  check(
+    !noms.includes("JavaScript"),
+    "LANG: le code des dependances (node_modules) N'EST PAS compte (rougit sous scan-entre-dossier-technique)"
+  );
+  check(
+    L.total_bytes === 6000 + 2000 + 1500 + 50,
+    `LANG: seuls les bytes de CODE comptent, data/prose/deps exclus (total=${L.total_bytes})`
+  );
+  const somme = L.langages.reduce((s, l) => s + l.pct, 0) + L.autres_pct;
+  check(Math.abs(somme - 100) < 0.01, `LANG: la barre somme a 100 (montres + Autres=${L.autres_pct.toFixed(1)})`);
+  check(L.autres_pct > 0, "LANG: la queue < 2% (Rust) est AGREGEE dans Autres, jamais masquee en silence");
+  check(!noms.includes("Rust"), "LANG: le negligeable (Rust 0.5%) n'est pas montre individuellement");
+
+  // racine sans code reconnu -> disponible=false (pas de barre vide)
+  const proseRoot = fs.mkdtempSync(path.join(os.tmpdir(), "prose-"));
+  fs.writeFileSync(path.join(proseRoot, "notes.md"), "que de la prose");
+  check(scanLangages(proseRoot).disponible === false, "LANG: racine sans code reconnu -> disponible=false");
+  check(scanLangages(null).disponible === false, "LANG: racine null -> disponible=false, pas d'exception");
+
+  fs.rmSync(lroot, { recursive: true, force: true });
+  fs.rmSync(proseRoot, { recursive: true, force: true });
+}
+
 console.log(
   failures === 0
     ? "\nSCAN DOSSIER PROJET : PASS"

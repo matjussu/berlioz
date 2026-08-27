@@ -492,6 +492,13 @@ const CASES = [
     breaks: "'a faire' filtre sur status!=='done' au lieu d'estOuvert : un ordre clos-non-livre reapparait dans 'a faire'",
   },
   {
+    id: "STATUT-age",
+    guarantee: "le statut d'activite suit l'age du dernier commit (actif/inactif/archive)",
+    script: "test-projet.mjs",
+    sabotage: "statut-ignore-age",
+    breaks: "deriverStatut ignore les seuils 7j/30j et rend toujours 'actif' : un depot au commit vieux de mois affiche Actif",
+  },
+  {
     id: "META",
     guarantee: "un agent.json illisible ne fait pas jeter l'arret",
     // supervisor.test.mjs porte le cas : agent connu prive de son agent.json.
