@@ -552,6 +552,20 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
     ),
     "D14: chaque item du registre vient du BUS ou d'un chantier, jamais du planning (separation structurelle)"
   );
+
+  // COUVERTURE (Lot 3, retrait de la section Prevu). On PROUVE, avant de retirer
+  // l'affichage, que tout ce que Prevu montrerait est deja dans le Backlog (en
+  // "a faire" s'il est ouvert, en "fait" s'il a ete clos) : retirer la section ne
+  // cree aucun trou (regle 13). La derivation digest.prevu, elle, RESTE - le brief
+  // des rituels la lit encore (rituals/render.mjs) ; c'est l'ecran projet qui ne
+  // l'affiche plus. Le cas revelateur est ici : "ranger le vieux" est clos-mais-
+  // acked, donc Prevu le montrait (il filtre sur status, pas sur clos) ; le
+  // Backlog le met correctement dans "fait", et la couverture tient quand meme.
+  const dansBacklog = new Set([...fait, ...aFaire].map((i) => i.title));
+  check(
+    d.prevu.every((p) => dansBacklog.has(p.title)),
+    "D14: tout item de Prevu est couvert par le Backlog (retrait de Prevu sans perte)"
+  );
 }
 
 await s.stop();

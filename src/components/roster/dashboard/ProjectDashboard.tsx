@@ -460,73 +460,42 @@ export function ProjectDashboard({
             </Section>
           )}
 
-          {/* Prevu + Activite recente */}
-          <div className="grid grid-cols-[1fr_380px] gap-14">
-            <Section title="Prévu">
-              {digest.prevu.length === 0 ? (
-                <p className="text-[13px] text-rk-faint">Rien de prévu.</p>
-              ) : (
-                <div className="flex flex-col gap-3.5">
-                  {digest.prevu.map((p, i) => {
-                    // Date affichee UNIQUEMENT si l'ordre porte une vraie
-                    // echeance. Pas d'echeance inventee pour faire joli.
-                    const order = p.order_id
-                      ? digest.orders.find((o) => o.order_id === p.order_id)
-                      : null;
-                    const deadline = order?.deadline ?? null;
-                    return (
-                      <div key={p.order_id ?? p.id ?? i} className="flex items-center gap-3.5">
-                        <span className="w-[58px] flex-none text-[11px] text-rk-dim">
-                          {deadline
-                            ? new Date(deadline).toLocaleDateString("fr-FR", {
-                                weekday: "short",
-                                day: "numeric",
-                              })
-                            : ""}
-                        </span>
-                        <Puce size={6} />
-                        <span className="flex-1 text-[13.5px] text-rk-strong">{p.title}</span>
-                        <span className="text-[12px] text-rk-ghost">
-                          {p.agent ? nameOf(p.agent) : "sans agent"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </Section>
-
-            <div className="border-l border-rk-line-faint pl-7">
-              <div className="mb-3 text-[12.5px] font-semibold text-rk-dim">Activité récente</div>
-              {commits.length === 0 && decisions.length === 0 ? (
-                <p className="text-[12px] text-rk-faint">Aucune activité lisible.</p>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  {decisions.slice(0, 3).map((d) => (
-                    <div key={d.approval_id} className="flex items-center gap-2.5">
-                      <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
-                        {formatClock(d.decided_at)}
-                      </span>
-                      <Puce size={4} />
-                      <span className="flex-1 truncate text-[12px] text-rk-dim">
-                        {d.by === "ui" ? "Vous" : d.by} · {d.decision === "approved" ? "autorisé" : "refusé"} · {d.title}
-                      </span>
-                    </div>
-                  ))}
-                  {commits.slice(0, 6).map((c) => (
-                    <div key={c.sha} className="flex items-center gap-2.5">
-                      <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
-                        {formatClock(c.at)}
-                      </span>
-                      <Puce size={4} />
-                      <span className="flex-1 truncate text-[12px] text-rk-dim">
-                        {c.author} · {c.sha} · {c.subject}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
+          {/* Activite recente. La section "Prevu" a ete RETIREE (Lot 3, decision
+              Matteo) : elle faisait double emploi - les ordres ouverts sont deja
+              dans le Backlog (a-faire) et le court terme vit sur le Planning.
+              Rien n'est perdu : tout ce que Prevu montrait est couvert par le
+              Backlog (verifie, test-projet D14). La derivation digest.prevu, elle,
+              RESTE : le brief des rituels la lit encore (rituals/render.mjs). */}
+          <div>
+            <div className="mb-3 text-[12.5px] font-semibold text-rk-dim">Activité récente</div>
+            {commits.length === 0 && decisions.length === 0 ? (
+              <p className="text-[12px] text-rk-faint">Aucune activité lisible.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {decisions.slice(0, 3).map((d) => (
+                  <div key={d.approval_id} className="flex items-center gap-2.5">
+                    <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
+                      {formatClock(d.decided_at)}
+                    </span>
+                    <Puce size={4} />
+                    <span className="flex-1 truncate text-[12px] text-rk-dim">
+                      {d.by === "ui" ? "Vous" : d.by} · {d.decision === "approved" ? "autorisé" : "refusé"} · {d.title}
+                    </span>
+                  </div>
+                ))}
+                {commits.slice(0, 6).map((c) => (
+                  <div key={c.sha} className="flex items-center gap-2.5">
+                    <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
+                      {formatClock(c.at)}
+                    </span>
+                    <Puce size={4} />
+                    <span className="flex-1 truncate text-[12px] text-rk-dim">
+                      {c.author} · {c.sha} · {c.subject}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* REGISTRE = MEMOIRE LONGUE DU PROJET (chantier 28/08). Derive du bus
