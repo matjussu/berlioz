@@ -1082,6 +1082,21 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
+## 0-undecies. Nouvel agent via l'intendant (creation intelligente, brique 1) 2026-08-27 - EN COURS (Lot A livre)
+
+> Chantier "Reglages > Nouvel agent". La creation actuelle (AgentSetup -> agent.create) ecrit un
+> CLAUDE.md template pauvre, zero LLM. Objectif produit : l'utilisateur decrit librement l'agent,
+> l'intendant (agent heberge) genere un CLAUDE.md riche, l'utilisateur relit un BROUILLON puis
+> valide, l'agent est cree avec le CLAUDE.md relu et une fiche posee au maximum (model + effort
+> choix utilisateur, allowed_tools complet, mode auto). Gouverne par l'ADR "agents heberges non
+> brides, garde-fous anti-bug gardes". Ordre 2026-08-27-1706, plan Phase 0 valide par Matteo.
+> Decoupage : Lot A (capacite intendant + generation) / Lot B (relecture + validation front +
+> model/effort/tools/auto a la creation) / Lot C (refonte page). Branche dev accumulee, merge
+> groupe + deploy + test live a la fin.
+
+- **Lot A - capacite intendant d'ecriture d'agent + generation** - LIVRE (branche `feat/berlioz-nouvel-agent-intendant-b1`, en attente verif Jarvis). L'intendant gagne un outil `agent_brouillon` (serveur MCP `berlioz-agent`, monte intendant-only sous le meme gate `outilsProjet` que `berlioz-projet`) qui emet un IPC `brouillon-out`. Handler superviseur dedie, SEPARE de `projet-out` (une seule regle : le journal d'intendance ne trace que des ecritures de projet). Nouveau genre d'operation `creation-agent`, `consigneBrouillonAgent` (impose regle 11 dans le texte genere), verbe UI `agent.brouiller` (lance l'intendant, memorise l'identite cible saisie a l'ecran). Le brouillon voyage par un evenement TRANSIENT `intendance.brouillon` : ni journal, ni disque. Un marqueur `agent.brouillon` (sans corps) au journal pour que l'operation se close "faite".
+  - **G1 (rien sur disque tant que non valide) - STRUCTURELLE + falsifiee.** La seule capacite neuve de l'intendant n'ecrit rien ; le seul chemin qui ecrit `agents/<slug>/` est `agent.create` (bouton Valider). Levier `brouillon-ecrit-disque` (sabotage.mjs) : sous sabotage le brouillon materialise l'agent AVANT validation. Test `test-agent-brouillon.mjs` (a sec, doublure `test/brouillon-child.mjs` sur le vrai IPC) : clean -> `agents/nora` absent + temoin positif (le brouillon avec sentinelle est bien pousse) ; sabote -> present (la garantie sait rougir). Cable dans `test:brouillon` et `test:sec`.
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR

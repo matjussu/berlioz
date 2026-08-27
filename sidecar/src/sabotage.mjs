@@ -39,6 +39,16 @@ export const SABOTAGES = {
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
   "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",
 
+  // ---- Brique 1 (creation d'agent par l'intendant). G1 : rien sur disque tant
+  // que non valide. En clair, le handler brouillon-out n'ecrit RIEN : le
+  // brouillon voyage par un evenement transient, et le fichier de l'agent
+  // n'apparait qu'a agent.create (bouton Valider). Sous ce sabotage, le brouillon
+  // MATERIALISE l'agent (agents/<slug>/, via ensureAgent) AVANT validation -
+  // exactement le desastre que G1 interdit. Rien de simule : c'est la vraie
+  // fonction de creation qu'on appelle trop tot. Le test exige alors que
+  // l'assertion "agents/<slug> absent avant validation" ROUGISSE.
+  "brouillon-ecrit-disque": "le brouillon de CLAUDE.md materialise l'agent sur disque avant validation (agents/<slug>/) -> G1 tombe : quelque chose est ecrit avant que l'utilisateur ait valide",
+
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.
   //
