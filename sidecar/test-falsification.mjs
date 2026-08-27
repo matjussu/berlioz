@@ -1043,6 +1043,21 @@ const CASES = [
     sabotage: "reset-vanish-non-sur-main",
     breaks: "le reset archive par le jour seul en ignorant le badge : un fini-pas-merge du jour precedent vanish",
   },
+  {
+    id: "BACKLOG-BOOT-SURFACE",
+    guarantee:
+      "l'agent apprend a son boot qu'il doit pousser son backlog : la ligne backlog_push est dans son prompt systeme (surfacage host-side)",
+    // Temoin de NARROWNESS dans le meme run (test-backlog-surface) : les autres
+    // surfacages (bus_publish, arbitrage_poser) et l'identite restent VERTS sous
+    // le levier, ce qui rend le rouge attribuable au seul retrait de backlog_push
+    // et non a une panne globale du prompt. La preuve LIVE - un agent heberge
+    // reel qui pousse EFFECTIVEMENT au boot - est differee au premier agent
+    // heberge (actee avec Matteo le 27/08) ; le chemin IPC backlog-out -> planning
+    // est deja couvert a sec par test-porte-backlog.mjs.
+    script: "test-backlog-surface.mjs",
+    sabotage: "backlog-boot-non-surface",
+    breaks: "la ligne de surfacage backlog_push est retiree du prompt systeme : l'agent ne sait plus qu'il doit pousser au boot",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

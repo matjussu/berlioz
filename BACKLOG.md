@@ -1019,6 +1019,46 @@ tranche : Lot 0 (primitive clear+reboot) -> L1 UI -> L2 Telegram.
     connecteur -> 2e agent, meme code de base). Dans test:sec.
   - Gate : tsc + vite build + test:sec verts (26/08). Pas de verify-web (ADR 25/08).
 
+## 0-decies. backlog_push surface au boot de tout agent heberge (surfacage hote, 2026-08-27) - LIVRE
+
+> Verifie a trois mains le 27/08 (grep Jarvis : 0 reference dans les 4 CLAUDE.md + lecture Claudette
+> sur `main` 064512e + `ps`) : l'outil `mcp__roster-bus__backlog_push` (Lot A, 26/08) existe et marche
+> bout en bout (agent -> IPC `backlog-out` -> `poserInstantane` -> `planning.projection`), mais AUCUN
+> agent ne l'appelait a son boot. La ligne n'etait surfacee ni dans le prompt systeme de montage
+> (`agent-child.mjs`, qui ne surfacait que `bus_publish` et `arbitrage_poser`), ni dans aucun CLAUDE.md.
+> Consequence mesuree : la colonne Backlog reste vide tant qu'aucun agent ne pousse.
+
+**Arbitrage Matteo (27/08, vocal) : surfacage SEUL, pas de tour de boot injecte cote hote.** Motif :
+demarrer ou utiliser un agent, c'est lui envoyer un message, donc il tourne un tour ou la ligne
+s'applique ; un tour de boot force ne ferait que dupliquer ce premier tour pour un tour de quota. Le
+re-push apres un `/clear` est porte par le meme surfacage (fil vide, cartes retirees par le Lot B, le
+prochain message re-pousse). **Le pivot mesure, tranche avant le code** : un agent heberge cold-start
+ne tourne AUCUN tour tant qu'on ne lui injecte rien (`messageGenerator` bloque sur file vide,
+`agent-child.mjs` ; `startAgent` n'injecte rien au cold start, `supervisor.mjs`). Le surfacage seul
+suffit donc dans le modele "on l'utilise = on lui parle".
+
+- [x] Catalogue extensible `CAPACITES_NATIVES_BERLIOZ` (`agent-child.mjs`) : `bus_publish`, identite,
+  `arbitrage_poser`, `backlog_push`. Ajouter une capacite native surfacee au boot = ajouter une entree,
+  sans toucher a l'assemblage du prompt (exigence d'extensibilite de Matteo pour les futures commandes
+  natives Berlioz).
+- [x] Surfacage `backlog_push` : QUOI (instantane COMPLET des chantiers courants), REF (courte, stable,
+  la MEME d'un push a l'autre), MOMENT (au boot une fois le contexte recharge ; re-push au changement ;
+  no-op si aucun chantier).
+- [x] Falsif (regle 9) : levier `backlog-boot-non-surface` (`sabotage.mjs`) retire la SEULE ligne
+  `backlog_push` -> `test-backlog-surface.mjs` rougit (S2), les surfacages voisins restant verts (S1)
+  pour rendre le rouge attribuable. Enregistre comme cas `BACKLOG-BOOT-SURFACE` dans
+  `test-falsification.mjs`. Mesure : normal exit 0 / sous levier exit 1 (S1 vert, S2 rouge).
+- [x] Test deterministe (a) : `test-backlog-surface.mjs` (a sec via `buildSessionOptions`), branche dans
+  `test:planning` + `test:sec`. Le chemin (b) IPC `backlog-out` -> planning etait DEJA couvert a sec par
+  `test-porte-backlog.mjs` (deja dans `test:sec`) : non duplique.
+- [ ] Preuve LIVE (un agent heberge REEL qui pousse EFFECTIVEMENT au boot) : DIFFEREE au premier agent
+  heberge reel (acte avec Matteo le 27/08). Aujourd'hui les 4 agents tournent standalone, Berlioz les
+  OBSERVE via claude-peers ; `backlog_push` n'existe que pour un agent heberge (`roster-bus` monte
+  in-process dans `agent-child`), donc "tous les agents poussent" suppose la migration d'hebergement
+  (section 2), pas ce lot.
+- Gate : statique (`tsc` + `vite build`) + `test:sec` + falsif regle 9. Pas de verify-web (host-side
+  sidecar, ADR 25/08).
+
 ## 1. EN COURS
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
