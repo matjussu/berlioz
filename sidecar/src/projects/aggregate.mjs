@@ -20,6 +20,12 @@ import { sabotaged } from "../sabotage.mjs";
 export { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 
+// PREDICAT PARTAGE (src/lib/etat-ordre.mjs), le meme fichier physique servi au
+// telephone et importe par le bundle du poste. Le registre s'en sert pour la
+// partition fait / a-faire : le redire ici serait une seconde occasion de
+// diverger, exactement le defaut du 01/08 (deux surfaces, deux comptes).
+import { estOuvert } from "../../../src/lib/etat-ordre.mjs";
+
 import { calculerDependances } from "./dependances.mjs";
 import { MagasinArbitrages, STATUTS } from "../decisions/magasin.mjs";
 
@@ -293,6 +299,65 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
     o.amont_inconnu = d.amont_inconnu;
   }
   return liste;
+}
+
+/**
+ * LE REGISTRE (BACKLOG DURABLE) d'un projet - sa MEMOIRE LONGUE, a distinguer du
+ * planning (le Kanban du jour, ephemere, qui se reset au /clear).
+ *
+ * IL NE LIT QUE LE BUS DURABLE ET LES CHANTIERS. Il n'a AUCUN acces au magasin de
+ * planning : `magasinPlanning` vit dans le superviseur, en memoire, et n'est
+ * JAMAIS passe a buildDigest ni a cette fonction. La separation registre/planning
+ * est donc STRUCTURELLE, pas gardee par un filtre - une carte qui n'existe QUE
+ * dans le planning n'a aucun chemin jusqu'ici. C'est pourquoi il n'existe PAS de
+ * levier "registre-montre-planning" : il serait artificiel (regle 9). Le temoin
+ * de la separation est POSITIF (une carte planning-only n'apparait pas) et
+ * structurel (cette fonction ne prend que orders + chantiers).
+ *
+ * DEUX FACES :
+ *   fait    = les ordres FINIS (livres par l'agent OU clos par l'humain), avec
+ *             leur DATE. C'est ce qui fait la memoire longue : le planning laisse
+ *             tomber le fini a chaque reset, le registre le GARDE.
+ *   a_faire = les ordres ENCORE OUVERTS (predicat partage estOuvert : ni livre ni
+ *             clos) + les chantiers saisis sans ordre. Un chantier n'a pas d'agent.
+ * Groupe par agent, TITRES lisibles (le titre de l'ordre, jamais un slug).
+ *
+ * FALSIFICATION (regle 9) : registre-clos-reste-a-faire filtre "a faire" sur
+ * status !== "done" au lieu de estOuvert -> un ordre CLOS-non-livre (range par
+ * l'humain sans avoir ete livre) reste dans "a faire". La garantie "le fini ne
+ * revient pas comme a-faire" rougit.
+ */
+export function deriverRegistre(orders, chantiersOuverts = []) {
+  const fini = orders.filter((o) => !estOuvert(o)); // done OU clos
+  const ouverts = orders.filter((o) =>
+    sabotaged("registre-clos-reste-a-faire") ? o.status !== "done" : estOuvert(o)
+  );
+  const faitItems = fini.map((o) => ({
+    order_id: o.order_id,
+    title: o.title,
+    agent: o.to,
+    // La DATE du fini : la livraison si elle existe, sinon la cloture humaine.
+    at: o.done_at ?? o.clos?.at ?? null,
+  }));
+  const aFaireItems = [
+    ...ouverts.map((o) => ({ order_id: o.order_id, title: o.title, agent: o.to })),
+    ...chantiersOuverts.map((c) => ({ chantier_id: c.id, title: c.title, agent: null })),
+  ];
+  return { fait: grouperParAgent(faitItems), a_faire: grouperParAgent(aFaireItems) };
+}
+
+/** Groupe des items {agent, ...} par agent, ordre deterministe (slug). Les items
+ *  sans agent (les chantiers) tombent dans un groupe agent=null, place en tete. */
+function grouperParAgent(items) {
+  const groupes = new Map();
+  for (const it of items) {
+    const cle = it.agent ?? "";
+    if (!groupes.has(cle)) groupes.set(cle, { agent: it.agent ?? null, items: [] });
+    groupes.get(cle).items.push(it);
+  }
+  return [...groupes.values()].sort((a, b) =>
+    String(a.agent ?? "").localeCompare(String(b.agent ?? ""))
+  );
 }
 
 /** Approbations en attente et decisions recentes, lues dans le hub. */
@@ -590,6 +655,13 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
       .map((c) => ({ kind: "chantier-sans-ordre", id: c.id, title: c.title })),
   ];
 
+  // LE REGISTRE (backlog durable), a distinguer de `prevu` (le court terme du
+  // pouls) et surtout du PLANNING (le Kanban ephemere). Il porte les deux faces -
+  // fait avec date, a-faire - groupees par agent, et vit dans le digest pour que
+  // le bureau ET le telephone le lisent. Derive du bus + chantiers, jamais du
+  // magasin de planning (separation structurelle, voir deriverRegistre).
+  const backlog = deriverRegistre(mine, chantiersOuverts);
+
   const project = projects.find((p) => p.slug === slug);
   const repos = (project?.repos ?? []).map((r) => {
     const activity = withGit ? gitActivity(r) : { path: r, available: false };
@@ -662,6 +734,9 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     orders: mine,
     blockers,
     prevu,
+    // LE REGISTRE DURABLE (memoire longue du projet), distinct du planning
+    // ephemere. { fait: [{agent, items:[{order_id,title,at}]}], a_faire: [...] }.
+    backlog,
     approvals: {
       pending: approvals.pending.filter((a) => a.project === slug),
       recent: approvals.recent.filter((a) => a.project === slug),

@@ -565,7 +565,14 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
 
   const blocages = d.blockers ?? [];
   const assets = d.assets ?? [];
-  const chantiers = d.chantiers ?? [];
+  // LE REGISTRE DURABLE (memoire longue, chantier 28/08), aplati par face pour le
+  // renderer plat du telephone. Les groupes viennent tries par agent du moteur,
+  // donc flatMap garde les items d'un meme agent adjacents ; la pastille porte
+  // l'agent. Les chantiers sans ordre sont dans "a faire" (agent nul).
+  const aplatirRegistre = (faces) =>
+    (faces ?? []).flatMap((g) => g.items.map((it) => ({ ...it, agent: g.agent })));
+  const registreAFaire = aplatirRegistre(d.backlog?.a_faire);
+  const registreFait = aplatirRegistre(d.backlog?.fait);
   // `prevu` MELANGE DEUX NATURES : les ordres en cours et les chantiers sans
   // ordre (aggregate.mjs:411-423). Tant que le telephone n'avait pas de
   // backlog, ce melange etait la seule facon de voir un chantier. Maintenant
@@ -686,20 +693,34 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
       },
     },
     {
-      cle: "backlog",
-      titre: "Backlog",
+      // LE REGISTRE, face A FAIRE : ordres ouverts + chantiers sans ordre. Memoire
+      // longue du projet, DERIVEE du bus durable, JAMAIS du planning ephemere.
+      cle: "registre-a-faire",
+      titre: "Backlog · à faire",
       classe: "backlog",
-      items: chantiers,
-      max: 6,
-      manque: "aucun chantier au backlog",
-      ou: "se saisit sur le bureau",
-      // UN CHANTIER N'EST PAS UN ORDRE : ni agent, ni echeance
-      // (aggregate.mjs:405-410). Reutiliser la ligne de « Prévu », qui porte
-      // une pastille d'agent et une date, lui inventerait un destinataire.
-      // Il porte sa date de SAISIE, qui est le seul temps qu'il ait.
-      ligne: (c) => `<div class="backlog__ligne">
-              <span class="backlog__titre">${esc(c.title)}</span>
-              <span class="backlog__depuis">${esc(c.at ? depuis(c.at) : "sans date")}</span>
+      items: registreAFaire,
+      max: 8,
+      manque: "rien à faire",
+      ou: null,
+      ligne: (it) => `<div class="backlog__ligne">
+              <span class="point point--sm" data-agent="${esc(it.agent ?? '')}"></span>
+              <span class="backlog__titre">${esc(it.title)}</span>
+            </div>`,
+    },
+    {
+      // LE REGISTRE, face FAIT : ordres finis (livres OU clos), avec leur DATE.
+      // C'est ce qui fait la memoire longue - le planning laisse tomber le fini.
+      cle: "registre-fait",
+      titre: "Backlog · fait",
+      classe: "backlog",
+      items: registreFait,
+      max: 8,
+      manque: "rien de fait",
+      ou: null,
+      ligne: (it) => `<div class="backlog__ligne">
+              <span class="point point--sm" data-agent="${esc(it.agent ?? '')}"></span>
+              <span class="backlog__titre">${esc(it.title)}</span>
+              <span class="backlog__depuis">${esc(it.at ? depuis(it.at) : "")}</span>
             </div>`,
     },
     {

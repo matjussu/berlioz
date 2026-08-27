@@ -496,12 +496,70 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   fs.rmSync(horsRepo, { recursive: true, force: true });
 }
 
+// ---------- D14 REGISTRE (backlog durable, chantier 28/08) ----------
+// La memoire longue du projet : deux faces (fait avec date / a-faire), groupees
+// par agent, DERIVEES du bus durable + chantiers. DISTINCTE du planning ephemere.
+{
+  await s.rpc("project.create", { slug: "registre", name: "Registre" });
+  // un ordre LIVRE, un ordre OUVERT, un ordre CLOS-NON-LIVRE (acked puis clos)
+  await dispatch("r-done", "dev", "registre", { title: "livrer la base" });
+  await s.rpc("bus.publish", {
+    envelope: { from: "dev", to: "main", type: "order-done", payload: { order_id: ids["r-done"], summary: "ok" } },
+  });
+  await dispatch("r-open", "dev", "registre", { title: "cabler l'ecran" }); // reste dispatched
+  await dispatch("r-clos", "dev", "registre", { title: "ranger le vieux" });
+  await s.rpc("bus.publish", {
+    envelope: { from: "dev", to: "main", type: "order-ack", payload: { order_id: ids["r-clos"] } },
+  });
+  await s.rpc("order.clore", { order_id: ids["r-clos"] }); // clos SANS avoir ete livre
+  await s.rpc("project.chantier", { slug: "registre", title: "idee a creuser" });
+
+  const d = await s.rpc("project.digest", { slug: "registre" });
+  const fait = d.backlog.fait.flatMap((g) => g.items);
+  const aFaire = d.backlog.a_faire.flatMap((g) => g.items);
+  const titres = (l) => l.map((i) => i.title);
+
+  check(titres(fait).includes("livrer la base"), "D14: un ordre LIVRE est dans 'fait'");
+  check(Boolean(fait.find((i) => i.title === "livrer la base")?.at), "D14: 'fait' porte une DATE");
+  check(titres(fait).includes("ranger le vieux"), "D14: un ordre CLOS (range par l'humain) est dans 'fait'");
+  check(titres(aFaire).includes("cabler l'ecran"), "D14: un ordre OUVERT est dans 'a faire'");
+  check(titres(aFaire).includes("idee a creuser"), "D14: un chantier sans ordre est dans 'a faire'");
+
+  // LE FINI NE REVIENT PAS COMME A-FAIRE (rougit sous registre-clos-reste-a-faire)
+  check(
+    !titres(aFaire).includes("ranger le vieux"),
+    "D14: le CLOS n'est PAS dans 'a faire' (rougit sous registre-clos-reste-a-faire)"
+  );
+  check(!titres(aFaire).includes("livrer la base"), "D14: le LIVRE n'est PAS dans 'a faire'");
+
+  // groupe par agent (destinataire de l'ordre), titre lisible et non slug
+  check(Boolean(d.backlog.fait.find((g) => g.agent === "dev")), "D14: registre groupe par agent");
+  check(
+    d.backlog.a_faire.some((g) => g.agent === null && g.items.some((i) => i.chantier_id)),
+    "D14: les chantiers tombent dans le groupe sans agent"
+  );
+
+  // SEPARATION STRUCTURELLE AVEC LE PLANNING (temoin positif). Le magasin de
+  // planning n'est JAMAIS passe a buildDigest ; le registre ne peut donc contenir
+  // QUE des items du bus (order_id connu) ou des chantiers (chantier_id connu). Une
+  // carte qui n'existerait que dans le planning n'a aucun chemin jusqu'ici - c'est
+  // pourquoi aucun levier "montre-planning" n'existe (il serait artificiel).
+  const bus = new Set(d.orders.map((o) => o.order_id));
+  const chIds = new Set((d.chantiers ?? []).map((c) => c.id));
+  check(
+    [...fait, ...aFaire].every(
+      (i) => (i.order_id && bus.has(i.order_id)) || (i.chantier_id && chIds.has(i.chantier_id))
+    ),
+    "D14: chaque item du registre vient du BUS ou d'un chantier, jamais du planning (separation structurelle)"
+  );
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet-du-dossier (scan/racine) + D11-D13 = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet-du-dossier (scan/racine) + registre (D14) + D11-D13 = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);
