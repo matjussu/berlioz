@@ -98,6 +98,54 @@ export function versSlug(nom: string): string {
 const champ =
   "rk-champ w-full";
 
+// LE FIL DES TROIS TEMPS : decrire -> rediger -> relire. C'est une VRAIE
+// sequence (chaque temps depend du precedent), donc la numeroter a un sens - et
+// surtout elle rend lisible le geste central de ce chantier : on RELIT avant que
+// l'agent existe. Vermillon sur le temps courant seulement, tout le reste tenu
+// au calme (regle du vermillon : reserve a ce sur quoi on agit).
+function FilCreation({ phase }: { phase: "saisie" | "generation" | "relecture" }) {
+  const temps = [
+    { cle: "saisie", n: "1", label: "Décrire" },
+    { cle: "generation", n: "2", label: "Rédiger" },
+    { cle: "relecture", n: "3", label: "Relire" },
+  ] as const;
+  const rang = temps.findIndex((t) => t.cle === phase);
+  return (
+    <div className="flex">
+      {temps.map((t, i) => {
+        const actif = i === rang;
+        const passe = i < rang;
+        return (
+          <div
+            key={t.cle}
+            className={[
+              "flex flex-1 items-baseline gap-2 border-t-2 pt-2",
+              actif ? "border-rk-accent" : "border-rk-line",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "text-[9px] tabular-nums tracking-[0.14em]",
+                actif ? "text-rk-accent-txt" : passe ? "text-rk-dim" : "text-rk-ghost",
+              ].join(" ")}
+            >
+              {t.n}
+            </span>
+            <span
+              className={[
+                "text-[10px] uppercase tracking-[0.16em]",
+                actif ? "text-rk-bright" : passe ? "text-rk-dim" : "text-rk-ghost",
+              ].join(" ")}
+            >
+              {t.label}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AgentSetup({
   depart = "creer",
   onDone,
@@ -269,36 +317,50 @@ export function AgentSetup({
   };
 
   if (vue === "creer") {
-    // ETAPE 2 : RELECTURE DU BROUILLON. L'agent n'existe pas encore. On relit
-    // (et on corrige) le CLAUDE.md redige par l'intendant, on choisit modele et
-    // effort, PUIS on valide. C'est la validation qui ecrit, pas la generation.
+    // ETAPE 3 : RELECTURE, LE GESTE CENTRAL DU CHANTIER. L'agent n'existe pas
+    // encore. On relit (et on corrige) le CLAUDE.md redige par l'intendant, on
+    // regle modele et effort, PUIS on valide. C'est la validation qui ecrit, pas
+    // la generation - et l'ecran le DIT, il ne le sous-entend pas.
     if (phase === "relecture") {
       return (
-        <div data-surface="creation-agent-relecture" className="rk-scale-in flex w-[560px] flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <AgentAvatar slug={slug} taille={32} etat="actif" />
-            <div className="flex flex-col">
-              <span className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">
-                Relire {nom.trim() || slug}
-              </span>
-              <span className="text-[11.5px] text-rk-dim">
-                Rien n'est encore créé. Relisez le CLAUDE.md, corrigez-le si besoin, puis validez.
-              </span>
+        <div data-surface="creation-agent-relecture" className="rk-scale-in flex w-[580px] flex-col gap-5">
+          <div className="flex flex-col gap-3.5">
+            <span className="rk-libelle-fort">Épreuve</span>
+            <div className="flex items-center gap-3">
+              <AgentAvatar slug={slug} taille={36} etat="actif" />
+              <div className="flex flex-col gap-0.5">
+                <span className="text-[14px] font-semibold text-rk-bright">{nom.trim() || slug}</span>
+                <span className="text-[11.5px] text-rk-dim">
+                  {role.trim() || "Rôle à préciser dans le CLAUDE.md"}
+                </span>
+              </div>
             </div>
+            <FilCreation phase="relecture" />
           </div>
 
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[12px] text-rk-dim">CLAUDE.md (brouillon rédigé par l'intendant)</span>
+          {/* LA VERITE, DITE. La promesse de ce geste est qu'on relit AVANT que
+              l'agent soit ecrit : l'ecran la porte, il ne la sous-entend pas.
+              C'est G1 rendue visible - meme esprit que l'ecran d'intendance qui
+              nomme ce qui a ete ecrit et ce qui ne l'a pas ete. */}
+          <p className="rk-prose">
+            Rien n'est encore écrit. <span className="rk-puce">agents/{slug}</span> n'existe pas
+            tant que vous n'avez pas validé. Relisez le brouillon, corrigez-le, puis créez.
+          </p>
+
+          <label className="flex flex-col gap-2">
+            <span className="rk-libelle">CLAUDE.md, brouillon de l'intendant</span>
             <textarea
-              className={`${champ} min-h-[280px] resize-y font-mono text-[12px] leading-relaxed`}
+              className={`${champ} min-h-[300px] resize-y font-mono text-[12px] leading-relaxed`}
               value={brouillon}
               onChange={(e) => setBrouillon(e.target.value)}
             />
           </label>
 
-          <div className="flex flex-wrap gap-4">
-            <label className="flex min-w-[200px] flex-1 flex-col gap-1.5">
-              <span className="text-[12px] text-rk-dim">Modèle</span>
+          {/* Reglages poses a la creation. Sobres, sous un filet : ils ne
+              disputent pas la vedette au manuscrit. */}
+          <div className="flex flex-wrap gap-4 border-t border-rk-line pt-4">
+            <label className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+              <span className="rk-libelle">Modèle</span>
               <select
                 className={champ}
                 value={model ?? ""}
@@ -318,8 +380,8 @@ export function AgentSetup({
               )}
             </label>
 
-            <label className="flex min-w-[160px] flex-1 flex-col gap-1.5">
-              <span className="text-[12px] text-rk-dim">Effort</span>
+            <label className="flex min-w-[150px] flex-1 flex-col gap-1.5">
+              <span className="rk-libelle">Effort</span>
               <select
                 className={champ}
                 value={effort ?? ""}
@@ -353,7 +415,7 @@ export function AgentSetup({
                 setBrouillon("");
                 setPhase("saisie");
               }}
-              className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
+              className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline disabled:text-rk-mute"
             >
               recommencer la description
             </button>
@@ -365,16 +427,23 @@ export function AgentSetup({
       );
     }
 
-    // ETAPE 0/1 : DESCRIPTION LIBRE, puis GENERATION. Pendant la génération,
-    // l'intendant rédige (son propre fil d'agent le montre travailler) ; on
-    // attend l'événement intendance.brouillon pour passer en relecture.
+    // ETAPES 1 et 2 : DECRIRE, puis laisser l'intendant REDIGER. Pendant la
+    // redaction, l'intendant travaille (son propre fil d'agent le montre) ; on
+    // attend l'evenement intendance.brouillon pour passer en relecture.
     const enGeneration = phase === "generation";
     return (
-      <div data-surface="creation-agent" className="rk-scale-in flex w-[460px] flex-col gap-4">
-        <div className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">Nouvel agent</div>
+      <div data-surface="creation-agent" className="rk-scale-in flex w-[480px] flex-col gap-5">
+        <div className="flex flex-col gap-3.5">
+          <span className="rk-libelle-fort">Nouvel agent</span>
+          <p className="rk-prose">
+            Décrivez-le. L'intendant en rédige les instructions, vous les relisez avant qu'il
+            existe.
+          </p>
+          <FilCreation phase={phase} />
+        </div>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-rk-dim">Nom</span>
+          <span className="rk-libelle">Nom</span>
           <input
             className={champ}
             value={nom}
@@ -383,13 +452,17 @@ export function AgentSetup({
             disabled={enGeneration}
             onChange={(e) => setNom(e.target.value)}
           />
-          {/* Le slug est DERIVE et montre : c'est le nom du dossier cree sur
-              la machine, pas un detail cache. */}
-          {slug && <span className=" text-[11px] text-rk-ghost">dossier agents/{slug}</span>}
+          {/* Le slug est DERIVE et cite comme le fragment de machine qu'il est :
+              c'est le nom du dossier cree, pas un detail cache. */}
+          {slug && (
+            <span className="text-[11px] text-rk-ghost">
+              dossier <span className="rk-puce">agents/{slug}</span>
+            </span>
+          )}
         </label>
 
         <label className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-rk-dim">Rôle</span>
+          <span className="rk-libelle">Rôle</span>
           <input
             className={champ}
             value={role}
@@ -399,15 +472,14 @@ export function AgentSetup({
           />
         </label>
 
-        {/* Décrivez librement l'agent : l'intendant en fait un CLAUDE.md riche.
-            Les outils souhaités NOURRISSENT la rédaction (contexte), ils ne sont
-            pas installés en brique 1 - le jeu d'outils réel est posé au maximum. */}
+        {/* Description libre : elle NOURRIT la redaction de l'intendant. Les
+            outils souhaites sont du contexte, pas une installation (brique 1). */}
         <label className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-rk-dim">Ce que fait l'agent, outils souhaités (facultatif)</span>
+          <span className="rk-libelle">Ce qu'il fait, outils souhaités (facultatif)</span>
           <textarea
-            className={`${champ} min-h-[80px] resize-y text-[12.5px] leading-relaxed`}
+            className={`${champ} min-h-[84px] resize-y text-[12.5px] leading-relaxed`}
             value={outils}
-            placeholder="Décris librement : ce qu'il fait, comment il travaille, les outils que tu aimerais qu'il ait."
+            placeholder="Décrivez librement : ce qu'il fait, comment il travaille, les outils que vous aimeriez qu'il ait."
             disabled={enGeneration}
             onChange={(e) => setOutils(e.target.value)}
           />
@@ -428,8 +500,11 @@ export function AgentSetup({
         </div>
 
         {enGeneration && (
-          <div className="text-[12.5px] text-rk-dim">
-            {nom.trim() || slug} rédige son CLAUDE.md. Vous le relirez avant qu'il soit créé.
+          <div className="flex items-center gap-2.5 border border-rk-line bg-rk-header px-3.5 py-3">
+            <span className="rk-pulse size-[7px] flex-none bg-rk-accent" />
+            <span className="text-[12.5px] text-rk-dim">
+              {nom.trim() || slug} rédige son CLAUDE.md. Vous le relirez avant qu'il soit créé.
+            </span>
           </div>
         )}
         {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
@@ -441,7 +516,7 @@ export function AgentSetup({
             onClick={generer}
             className="rk-btn"
           >
-            {enGeneration ? "Génération…" : "Générer le brouillon"}
+            {enGeneration ? "Rédaction…" : "Générer le brouillon"}
           </button>
           {!enGeneration && (
             <button
