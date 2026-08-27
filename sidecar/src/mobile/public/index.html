@@ -573,17 +573,12 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
     (faces ?? []).flatMap((g) => g.items.map((it) => ({ ...it, agent: g.agent })));
   const registreAFaire = aplatirRegistre(d.backlog?.a_faire);
   const registreFait = aplatirRegistre(d.backlog?.fait);
-  // `prevu` MELANGE DEUX NATURES : les ordres en cours et les chantiers sans
-  // ordre (aggregate.mjs:411-423). Tant que le telephone n'avait pas de
-  // backlog, ce melange etait la seule facon de voir un chantier. Maintenant
-  // qu'il en a un, laisser `prevu` entier ferait apparaitre chaque chantier
-  // DEUX FOIS sur le meme ecran - et un lecteur qui voit deux fois la meme
-  // chose compte deux choses.
+  // LA SECTION "Prevu" A ETE RETIREE (Lot 3, decision Matteo) : double emploi
+  // avec le Backlog (les ordres ouverts y sont deja, en "a faire") et avec le
+  // Planning (le court terme). On ne touche PAS au moteur : `digest.prevu` reste
+  // derive (le brief des rituels le lit encore, rituals/render.mjs) ; c'est
+  // seulement cet ecran qui ne l'affiche plus.
   //
-  // On ne touche pas au moteur : c'est le bureau qui a besoin de `prevu`
-  // entier, lui n'a pas de section backlog. La partition est faite ICI, a
-  // l'endroit ou les deux sections coexistent.
-  const prevu = (d.prevu ?? []).filter((p) => p.kind !== "chantier-sans-ordre");
   // DEUX NATURES, JAMAIS FONDUES - le bureau ne les fond pas non plus.
   // `approvals.recent` sont les decisions d'APPROBATION du hub (autoriser /
   // refuser un geste d'agent) ; `decisions` sont les decisions de PROJET
@@ -669,28 +664,6 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
                 <div class="attente__meta">Il recommande : ${esc(x.recommandation)}</div>
               </div>
             </div>`,
-    },
-    {
-      cle: "prevu",
-      titre: "Prévu",
-      classe: "prevu",
-      items: prevu,
-      max: 6,
-      // Deduit du bus, jamais saisi : son absence ne renvoie vers aucun geste.
-      manque: "rien de prévu",
-      ou: null,
-      ligne: (p) => {
-        // Date affichee UNIQUEMENT si l'ordre porte une vraie echeance.
-        const o = ordres.find((x) => x.order_id === p.order_id);
-        const date = o?.deadline
-          ? new Date(o.deadline).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric" })
-          : "";
-        return `<div class="prevu__ligne">
-              <span class="prevu__date">${esc(date)}</span>
-              <span class="point point--sm" data-agent="${esc(p.agent ?? '')}"></span>
-              <span class="prevu__titre">${esc(p.title)}</span>
-            </div>`;
-      },
     },
     {
       // LE REGISTRE, face A FAIRE : ordres ouverts + chantiers sans ordre. Memoire
