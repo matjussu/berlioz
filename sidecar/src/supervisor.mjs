@@ -40,6 +40,7 @@ import {
   CLAUDE_MD_INTENDANT,
   consigneImport,
   consigneCreation,
+  consigneBrouillonAgent,
   ouvrirOperation,
   noterEcriture,
   cloreOperation,
@@ -291,6 +292,14 @@ function libererRamSiNecessaire() {
 // meme raison que l'identite d'expediteur du bus, qui est imposee et non
 // declaree.
 let operationCourante = null;
+
+// L'IDENTITE CIBLE d'une creation d'agent en cours (brique 1). Pose par
+// `agent.brouiller`, efface a la cloture de l'operation. L'intendant ne la
+// connait pas - il ne fait que rediger le CLAUDE.md - c'est l'ecran qui l'a
+// saisie ; elle sert a l'evenement de brouillon et au levier de falsification
+// G1. Sa presence tient AUSSI lieu de "une creation d'agent est ouverte" : le
+// handler brouillon-out refuse si elle est nulle.
+let brouillonEnCours = null;
 
 // Livraison bus -> agent. Garantie CONTRACT (section livraison) : une
 // enveloppe destinee a un agent VIVANT declenche un tour (reveil). Si un tour
@@ -1065,7 +1074,7 @@ function ensureWorkspace() {
   fs.mkdirSync(path.join(WORKSPACE, "agents"), { recursive: true });
 }
 
-function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }) {
+function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color, model = null, effort = null }) {
   const dir = path.join(WORKSPACE, "agents", slug);
   fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
   fs.mkdirSync(path.join(dir, "memory"), { recursive: true });
@@ -1084,6 +1093,13 @@ function ensureAgent(slug, { name, description, allowed_tools, claudeMd, color }
           // Defaut deterministe si l'appelant n'en fournit pas.
           color: color ?? defaultColor(slug),
           allowed_tools,
+          // MODELE ET EFFORT poses DES LA CREATION (brique 1) : la fiche est
+          // complete tout de suite, pas laissee a un defaut pauvre. startAgent
+          // les relit (meta.model / meta.effort, memes champs que agent.confort)
+          // donc l'agent demarre avec. `null` = non pose, le SDK prend son
+          // defaut - c'est le comportement des agents crees avant ce lot.
+          model,
+          effort,
           last_session_id: null,
           created: new Date().toISOString(),
         },
@@ -2170,6 +2186,9 @@ function startAgent(slug) {
         });
         write({ event: "intendance.operation", params: close });
         operationCourante = null;
+        // La creation d'agent en cours (s'il y en avait une) se termine avec le
+        // tour : le brouillon a ete pousse a l'ecran, il n'y a plus rien a cibler.
+        brouillonEnCours = null;
       }
       write({ event: "agent.status", params: agentStatus(slug) });
       // fin de tour : on injecte l'enveloppe suivante mise en file
@@ -2260,6 +2279,76 @@ function startAgent(slug) {
         write({ event: "intendance.operation", params: lireOperation(WORKSPACE, operationCourante) });
         child.send({ type: "bus-result", callId: msg.callId, ok: false, error: detail });
       }
+    } else if (msg.type === "brouillon-out") {
+      // GENERATION D'UN BROUILLON DE CLAUDE.md PAR L'INTENDANT (creation d'agent).
+      //
+      // A la difference de projet-out, ce geste N'ECRIT RIEN sur disque. Le
+      // brouillon voyage par un evenement transient (intendance.brouillon) et
+      // vit en memoire cote ecran jusqu'a la validation de l'utilisateur. La
+      // SEULE ecriture d'un agent (agents/<slug>/) est agent.create, atteignable
+      // uniquement depuis le bouton Valider. C'est ce qui rend G1 structurelle :
+      // rien sur disque tant que non valide.
+      //
+      // Deux refus AVANT tout, meme esprit que projet-out : l'agent, puis
+      // l'absence d'une creation d'agent en cours. `brouillonEnCours` n'est pose
+      // que par agent.brouiller, donc il tient lieu de "une creation est ouverte".
+      const refus =
+        slug !== SLUG_INTENDANT
+          ? `la generation d'agent est reservee a l'agent d'intendance (recu de "${slug}")`
+          : !operationCourante || !brouillonEnCours
+            ? "aucune creation d'agent ouverte : ce geste ne s'utilise pas hors d'une creation d'agent"
+            : null;
+      if (refus) {
+        if (operationCourante) {
+          noterEcriture(WORKSPACE, operationCourante, {
+            verbe: "agent.brouillon",
+            cible: brouillonEnCours?.nom ?? "",
+            ok: false,
+            detail: refus,
+          });
+        }
+        child.send({ type: "bus-result", callId: msg.callId, ok: false, error: refus });
+        return;
+      }
+      const claudeMd = String(msg.claude_md ?? "");
+      // LEVIER DE FALSIFICATION (regle 9). Sous ce sabotage, le brouillon
+      // MATERIALISE l'agent sur disque AVANT toute validation - exactement le
+      // desastre que G1 interdit. En clair, ce bloc n'existe pas : rien n'est
+      // ecrit ici, et le fichier de l'agent n'apparait qu'a agent.create.
+      if (sabotaged("brouillon-ecrit-disque")) {
+        ensureAgent(brouillonEnCours.slug, {
+          name: brouillonEnCours.nom,
+          description: brouillonEnCours.role,
+          allowed_tools: ["Read", "Glob", "Grep"],
+          claudeMd,
+        });
+      }
+      // Un marqueur au journal : l'operation a bien PRODUIT un brouillon (etat
+      // "faite"), SANS transporter le corps du texte. Le corps part par
+      // l'evenement transient ci-dessous, jamais par le journal (qui est sur
+      // disque). Un digest du brouillon dans `detail` reviendrait a l'ecrire.
+      noterEcriture(WORKSPACE, operationCourante, {
+        verbe: "agent.brouillon",
+        cible: brouillonEnCours.nom,
+        ok: true,
+      });
+      write({
+        event: "intendance.operation",
+        params: lireOperation(WORKSPACE, operationCourante),
+      });
+      // LE BROUILLON, transient : ni journal, ni disque. L'ecran le tient en
+      // memoire jusqu'a la validation, qui appellera agent.create(claude_md relu).
+      write({
+        event: "intendance.brouillon",
+        params: {
+          operation: operationCourante,
+          slug: brouillonEnCours.slug,
+          nom: brouillonEnCours.nom,
+          role: brouillonEnCours.role,
+          claude_md: claudeMd,
+        },
+      });
+      child.send({ type: "bus-result", callId: msg.callId, ok: true });
     } else if (msg.type === "arbitrage-out") {
       // LA QUESTION D'UN AGENT A MATTEO - voie (b), hors bus.
       //
@@ -2656,6 +2745,9 @@ async function lancerIntendance(genre, cible, consigne) {
       "mcp__berlioz-projet__projet_decision",
       // projet_asset RETIRE (chantier reflet-du-dossier, 27/08) : les documents
       // sont scannes depuis le dossier, l'intendant ne les attache plus.
+      // GENERATION D'AGENT (brique 1) : redige le CLAUDE.md d'un nouvel agent et
+      // le transmet a l'ecran pour relecture. N'ecrit rien sur disque.
+      "mcp__berlioz-agent__agent_brouillon",
     ],
     claudeMd: CLAUDE_MD_INTENDANT,
   });
@@ -3298,16 +3390,27 @@ function rouvrir(order_id, origine) {
 }
 
 const METHODS = {
-  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color }) => {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color, model, effort }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
+    // L'effort est un ENUM ferme (source unique EFFORTS), on le valide comme le
+    // fait agent.confort. Le modele, lui, vient d'une MESURE (listeModelesPourEcran)
+    // et pas d'un enum : on ne le contraint pas ici, `null` reste "non pose".
+    if (effort !== undefined && effort !== null && !EFFORTS.includes(effort))
+      throw new Error(`effort invalide: ${effort} (attendu ${EFFORTS.join(" | ")} ou null)`);
     ensureAgent(slug, {
       name: name ?? slug,
       description: description ?? "",
       color,
       allowed_tools: allowed_tools ?? ["Read", "Glob", "Grep"],
+      model: model ?? null,
+      effort: effort ?? null,
+      // LEVIER DE FALSIFICATION G2 (regle 9). En clair, l'agent porte le CLAUDE.md
+      // RELU par l'utilisateur (claude_md). Sous ce sabotage, agent.create IGNORE
+      // le texte relu et retombe sur le template pauvre - exactement le defaut que
+      // G2 interdit : l'agent ne porterait pas ce que l'utilisateur a valide.
       claudeMd:
-        claude_md ??
+        (sabotaged("creation-ignore-claude-md") ? null : claude_md) ??
         `# Agent ${name ?? slug} - Roster POC\n\nTu reponds en francais, de facon concise. Style sobre : pas d'emoji, pas de tiret long.\n`,
     });
     return agentStatus(slug);
@@ -3783,6 +3886,28 @@ const METHODS = {
   "intendance.importer": async ({ source }) => lancerIntendance("import", source, consigneImport(source)),
   "intendance.creer": async ({ nom, but, dossiers }) =>
     lancerIntendance("creation", nom, consigneCreation({ nom, but, dossiers: dossiers ?? [] })),
+  // CREATION D'AGENT PAR L'INTENDANT (brique 1 : creation intelligente).
+  //
+  // Ce verbe n'OUVRE que la generation : il ensure/demarre l'intendant, ouvre
+  // une operation "creation-agent" et lui envoie la consigne de redaction. Il
+  // rend la main tout de suite - le brouillon arrive par l'evenement
+  // intendance.brouillon, l'ecran le suit. La CREATION reelle reste agent.create,
+  // APRES la validation de l'utilisateur : rien sur disque avant (G1).
+  //
+  // Le slug est l'identite CIBLE de l'agent a creer, saisie a l'ecran (derivee du
+  // nom). On le valide ici, comme agent.create, et on le memorise : l'intendant
+  // ne le connait pas et n'en a pas besoin pour rediger.
+  "agent.brouiller": async ({ nom, role, slug, outils }) => {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
+      throw new Error(`slug invalide: ${slug}`);
+    const r = await lancerIntendance(
+      "creation-agent",
+      nom ?? slug,
+      consigneBrouillonAgent({ nom: nom ?? slug, role: role ?? "", outils: outils ?? "" }),
+    );
+    brouillonEnCours = { slug, nom: nom ?? slug, role: role ?? "" };
+    return { ...r, suivre: "intendance.brouillon" };
+  },
   "intendance.operations": () => listerOperations(WORKSPACE),
   "intendance.operation": ({ id }) => lireOperation(WORKSPACE, id),
   "intendance.en-cours": () => operationEnCours(WORKSPACE),

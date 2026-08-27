@@ -271,3 +271,42 @@ export function consigneCreation({ nom, but, dossiers = [] }) {
     "Si un dossier lie n'existe pas, dis-le au lieu de le creer en silence.",
   ].join("\n");
 }
+
+/**
+ * Consigne d'une CREATION D'AGENT (brique 1 : creation intelligente).
+ *
+ * L'intendant redige le CLAUDE.md d'un NOUVEL agent, que l'utilisateur relira
+ * AVANT que l'agent existe. Il n'ecrit RIEN sur le disque et ne cree pas
+ * l'agent : il rend son texte par l'outil `agent_brouillon`, et c'est tout. La
+ * creation reelle vient apres, a la validation de l'utilisateur.
+ *
+ * Le style est IMPOSE ici (regle 11 du projet : ni emoji ni tiret long), parce
+ * que le fichier genere est un livrable et que la consigne est le seul endroit
+ * ou l'exiger avant la generation.
+ */
+export function consigneBrouillonAgent({ nom, role, outils = "" }) {
+  return [
+    `Redige le fichier d'instructions (CLAUDE.md) d'un nouvel agent nomme "${nom}".`,
+    role
+      ? `Son role, tel que l'utilisateur l'a decrit : ${role}`
+      : "Son role n'a pas ete precise : deduis un role plausible et utile a partir du nom, sans inventer de mission qui n'a pas ete demandee.",
+    "",
+    outils
+      ? `L'utilisateur a mentionne des outils qu'il aimerait pour cet agent : ${outils}. Tiens-en compte dans le TEXTE (une phrase de contexte au plus), mais N'INSTALLE RIEN et ne promets aucun outil : le jeu d'outils reel est decide ailleurs.`
+      : "L'utilisateur n'a mentionne aucun outil particulier.",
+    "",
+    "Ecris un CLAUDE.md RICHE et utile, pas un squelette : l'identite de l'agent,",
+    "ce qu'il fait et ce qu'il ne fait pas, comment il communique, ses regles de",
+    "travail. Reste fidele a ce que l'utilisateur a decrit : n'invente pas de",
+    "responsabilites qu'il n'a pas donnees.",
+    "",
+    "STYLE OBLIGATOIRE : aucun emoji, aucun tiret long (ni cadratin ni demi-",
+    "cadratin). Utilise le tiret simple, les deux-points ou la virgule. Ecris en",
+    "francais.",
+    "",
+    "Quand ton CLAUDE.md est pret, appelle l'outil `agent_brouillon` en lui",
+    "passant le TEXTE COMPLET du CLAUDE.md. N'ECRIS RIEN sur le disque et ne cree",
+    "pas l'agent : l'utilisateur relit ton brouillon d'abord, et c'est lui qui",
+    "valide.",
+  ].join("\n");
+}

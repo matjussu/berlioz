@@ -605,7 +605,7 @@ export interface QuotaView {
  */
 export interface OperationIntendance {
   id: string;
-  genre: "import" | "creation" | null;
+  genre: "import" | "creation" | "creation-agent" | null;
   cible: string | null;
   projet: string | null;
   ouverte_a: string | null;
@@ -673,6 +673,13 @@ export type HostEvent =
   // seconde regle de derivation cote ecran divergerait au premier evenement
   // perdu.
   | { event: "intendance.operation"; params: OperationIntendance }
+  // BROUILLON DE CREATION D'AGENT (brique 1), TRANSIENT : porte le CLAUDE.md
+  // redige par l'intendant, jamais ecrit sur disque. L'ecran de creation le
+  // relit puis appelle agent.create ; il ne passe pas par l'etat roster.
+  | {
+      event: "intendance.brouillon";
+      params: { operation: string; slug: string; nom: string; role: string; claude_md: string };
+    }
   | { event: "agent.status"; params: AgentStatus }
   // TRAFIC DU BUS (C6) : emis a chaque livraison d'une enveloppe. Le fil de
   // visibilite ne garde que les messages AGENT->AGENT (from et to sont des

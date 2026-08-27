@@ -351,6 +351,32 @@ const arbitrageServer = createSdkMcpServer({
   ],
 });
 
+// L'OUTIL DE GENERATION D'AGENT - le chemin de la brique 1 (creation intelligente).
+//
+// Monte pour l'intendant SEUL, sous le meme gate `outilsProjet` que berlioz-projet.
+// Il ne donne PAS un droit d'ecriture sur disque : le brouillon voyage par un
+// evenement transient cote superviseur et ne touche AUCUN fichier tant que
+// l'utilisateur n'a pas valide. La creation reelle reste agent.create.
+//
+// SEPARE de berlioz-projet a dessein : rediger le CLAUDE.md d'un agent et ecrire
+// dans le tableau de bord d'un projet sont deux gestes de nature differente. Les
+// meler dans le meme canal (projet-out) brouillerait le journal d'intendance,
+// dont la regle unique est de tracer des ECRITURES de projet.
+const agentServer = createSdkMcpServer({
+  name: "berlioz-agent",
+  version: "0.1.0",
+  tools: [
+    tool(
+      "agent_brouillon",
+      "Transmet a l'ecran le CLAUDE.md que tu as redige pour le nouvel agent, pour que l'utilisateur le relise. N'ecrit rien sur le disque et ne cree pas l'agent : c'est un brouillon, l'utilisateur valide ensuite. Appelle-le UNE fois, avec le texte complet.",
+      {
+        claude_md: z.string().describe("le CLAUDE.md COMPLET que tu as redige, tel quel"),
+      },
+      (args) => appelBrouillon(args.claude_md),
+    ),
+  ],
+});
+
 /** Aller-retour IPC commun aux quatre outils. Le superviseur execute le verbe,
  *  l'inscrit au journal de l'operation en cours, et rend son verdict. */
 async function appelProjet(verbe, params, cible) {
@@ -369,6 +395,28 @@ async function appelProjet(verbe, params, cible) {
         text: result.ok
           ? `Ecrit : ${verbe} sur "${cible}".`
           : `ECHEC de ${verbe} sur "${cible}" : ${result.error}. Ne recommence pas a l'identique, dis-le dans ton resume.`,
+      },
+    ],
+    isError: !result.ok,
+  };
+}
+
+/** Aller-retour IPC pour la GENERATION d'un brouillon d'agent. A la difference
+ *  de appelProjet, le superviseur n'ecrit RIEN sur disque : il pousse le
+ *  brouillon a l'ecran (evenement transient) et rend son verdict. */
+async function appelBrouillon(claudeMd) {
+  const callId = nextCallId++;
+  const result = await new Promise((resolve) => {
+    busCalls.set(callId, resolve);
+    process.send?.({ type: "brouillon-out", callId, claude_md: String(claudeMd ?? "") });
+  });
+  return {
+    content: [
+      {
+        type: "text",
+        text: result.ok
+          ? "Brouillon transmis a l'ecran. L'utilisateur va le relire ; l'agent n'est PAS encore cree."
+          : `ECHEC : le brouillon n'a PAS ete transmis (${result.error}). Dis-le dans ton resume plutot que de continuer comme s'il l'etait.`,
       },
     ],
     isError: !result.ok,
@@ -711,10 +759,15 @@ export function buildSessionOptions({
           // chantier rend universel (voir le commentaire du serveur).
           "berlioz-arbitrage": arbitrageServer,
           "roster-bus": busServer,
-          // Monte SEULEMENT pour l'intendant. C'est un droit d'ecriture sur
-          // les projets : le donner a tous les agents serait un elargissement
-          // que personne n'a demande et que personne ne verrait.
-          ...(outilsProjet ? { "berlioz-projet": projetServer } : {}),
+          // Monte SEULEMENT pour l'intendant, sous le meme gate. berlioz-projet
+          // est un droit d'ecriture sur les projets ; berlioz-agent est le geste
+          // de generation d'un brouillon de CLAUDE.md (creation intelligente,
+          // brique 1) : il n'ecrit rien sur disque cote superviseur. Les donner a
+          // tous les agents serait un elargissement que personne n'a demande et
+          // que personne ne verrait.
+          ...(outilsProjet
+            ? { "berlioz-projet": projetServer, "berlioz-agent": agentServer }
+            : {}),
         },
     // ABSENT tant qu'on ne le demande pas, comme le modele et l'effort : ce
     // reglage ferme des sources de configuration entieres (`.mcp.json` du
