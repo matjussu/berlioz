@@ -610,6 +610,18 @@ export const SABOTAGES = {
   // de backlog_push et non a une panne globale du prompt.
   "backlog-boot-non-surface":
     "la ligne de surfacage de backlog_push est retiree du prompt systeme : l'agent ne sait plus qu'il doit pousser son backlog a son demarrage (la colonne Backlog reste vide, le defaut d'origine).",
+
+  // ---- Lot "page projet = reflet du dossier" (scan host-side, 27/08). Deux
+  // leviers, un par garde du scan (scan.mjs). La fraicheur du reflet (un fichier
+  // ajoute apparait) n'a PAS son levier propre : elle tient par construction
+  // (buildDigest re-scanne a chaque appel) et elle est deja falsifiee par
+  // `digest-stale-cache` (servir un digest en cache sans reconstruire -> le
+  // fichier neuf n'apparait pas). Pas de sabotage artificiel pour une propriete
+  // deja couverte (regle 9).
+  "scan-laisse-passer-code":
+    "la liste blanche d'extensions du scan est court-circuitee : un fichier de CODE (.ts, .rs, .json...) passe pour un document et apparait dans les assets de la page projet - la page devient un explorateur de code, ce que la garde interdit.",
+  "scan-entre-dossier-technique":
+    "l'exclusion des dossiers techniques (les .* et node_modules/dist/build/target...) saute : le scan entre dans les coulisses et un document qui y vit (ex: .git/HEAD.md, node_modules/pkg/readme.md) fuit dans les assets du projet comme s'il etait un livrable.",
 };
 
 /**

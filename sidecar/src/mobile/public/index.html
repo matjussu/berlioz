@@ -419,7 +419,7 @@ async function vignette(slug, asset) {
     const p = await api(
       `/api/asset?slug=${encodeURIComponent(slug)}&chemin=${encodeURIComponent(asset.path)}`
     );
-    if (p.mode === "image") return `<img src="${esc(p.data_url)}" alt="${esc(asset.label)}">`;
+    if (p.mode === "image") return `<img src="${esc(p.data_url)}" alt="${esc((asset.path || "").split(/[\\/]/).pop() || "")}">`;
     if (p.mode === "text") return `<pre class="asset__texte">${esc(p.text)}</pre>`;
     if (p.missing) return `<span class="asset__absent">fichier introuvable</span>`;
     return `<span class="asset__type">${esc(asset.kind || "fichier")}</span>`;
@@ -704,20 +704,23 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
     },
     {
       cle: "assets",
-      titre: "Assets produits",
+      titre: "Documents du dossier",
       classe: "assets",
       items: assets,
       visibles: () => assetsVisibles,
-      manque: "aucun asset attaché",
-      ou: "s'attache sur le bureau",
+      manque: "aucun document dans le dossier",
+      ou: "reflet du dossier du projet",
+      // Un asset scanne (chantier reflet-du-dossier, 27/08) : nom de fichier,
+      // type et date de modification. Plus d'agent ni d'etiquette. On ne l'ouvre
+      // pas depuis le telephone (c'est un fichier du PC) - seulement l'apercu.
       ligne: (a, i) => `
             <div class="asset">
               <div class="asset__vue">${vignettes[i]}</div>
               <div class="asset__pied">
-                <span class="asset__nom">${esc(a.label)}</span>
+                <span class="asset__nom">${esc((a.path || "").split(/[\\/]/).pop() || a.path)}</span>
                 <span class="asset__meta">
-                  <span class="point point--sm" data-agent="${esc(a.agent ?? '')}"></span>
-                  ${esc(nomAgent(a.agent))} · ${esc(depuis(a.attached_at))}
+                  <span class="point point--sm"></span>
+                  ${esc((a.kind || "fichier").toUpperCase())} · ${esc(depuis(a.mtime))}
                 </span>
               </div>
             </div>`,

@@ -112,7 +112,8 @@ const VERBE_COURT: Record<string, string> = {
   "project.create": "projet",
   "project.chantier": "chantier",
   "project.decision": "décision",
-  "project.asset.attach": "asset",
+  // project.asset.attach retire (chantier reflet-du-dossier, 27/08) : l'intendant
+  // n'attache plus de documents, le dossier est scanne.
 };
 
 export function Intendance({

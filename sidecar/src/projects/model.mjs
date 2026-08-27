@@ -2,17 +2,22 @@
 // tout est lisible et versionnable sans Roster.
 //
 // projects/<slug>/
-//   project.json      nom, depots lies, liens externes, dates
+//   project.json      nom, depots lies, racine a scanner, liens externes, dates
 //   vision.md         saisi (ou propose par un agent, valide d'un clic)
 //   chantiers.json    saisi, gros grain
 //   decisions.jsonl   append-only
-//   assets/           copies des livrables venus d'ailleurs
-//   assets.jsonl      origine de chaque asset (agent, ordre, date)
 //   digest.json       CACHE PUR : sa suppression ne perd rien
+//
+// LES ASSETS NE SONT PLUS CURES ICI (chantier reflet-du-dossier, 27/08). Ils
+// sont DECOUVERTS en scannant la racine du projet (scan.mjs) et REFERENCES en
+// place, jamais copies. L'ancien magasin `assets.jsonl` + dossier `assets/`
+// (copies) est abandonne : la page projet est le reflet du dossier, pas une
+// galerie qu'on remplit a la main.
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { chercherLogo } from "./scan.mjs";
 
 export function projectDir(workspaceDir, slug) {
   return path.join(workspaceDir, "projects", slug);
@@ -32,11 +37,30 @@ function expandTilde(p) {
   return p;
 }
 
-export function ensureProject(workspaceDir, slug, { name, repos, links, description } = {}) {
+/**
+ * LA RACINE A SCANNER pour refleter le dossier du projet (chantier 27/08).
+ *
+ * L'ordre de priorite : la racine SAISIE si elle existe, sinon le PREMIER depot
+ * lie. On ne stocke pas le defaut dans project.json - on le DERIVE ici - pour
+ * qu'il suive automatiquement `repos[0]` si les depots changent, sans laisser un
+ * champ fige qui mentirait le jour ou le depot bouge. Un champ `racine` present
+ * signifie donc "l'humain a choisi une racine autre que le depot".
+ *
+ * Developpe le `~/` (meme frontiere que les depots, model:expandTilde) : la
+ * racine saisie l'est a la main, "~/projets/x" est la forme la plus naturelle.
+ * Rend null quand il n'y a ni racine ni depot - il n'y a alors rien a scanner,
+ * et l'appelant le dit au lieu d'afficher une grille vide.
+ */
+export function racineProjet(project) {
+  const brut = project?.racine ?? project?.repos?.[0] ?? null;
+  return brut ? expandTilde(brut) : null;
+}
+
+export function ensureProject(workspaceDir, slug, { name, repos, links, description, racine } = {}) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
     throw new Error(`slug de projet invalide: ${slug}`);
   const dir = projectDir(workspaceDir, slug);
-  fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
   const pf = path.join(dir, "project.json");
   if (!fs.existsSync(pf)) {
     fs.writeFileSync(
@@ -56,6 +80,9 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
           description: description ?? "",
           repos: (repos ?? []).map(expandTilde),
           links: links ?? {},
+          // RACINE saisie : stockee SEULEMENT si donnee, developpee comme un
+          // depot. Absente = on retombe sur repos[0] a la lecture (racineProjet).
+          ...(racine ? { racine: expandTilde(racine) } : {}),
           created: new Date().toISOString(),
           archived: false,
         },
@@ -63,7 +90,7 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
         2
       ) + "\n"
     );
-  } else if (name || repos || links || description !== undefined) {
+  } else if (name || repos || links || description !== undefined || racine !== undefined) {
     const cur = readProject(workspaceDir, slug);
     fs.writeFileSync(
       pf,
@@ -74,6 +101,14 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
           ...(description !== undefined ? { description } : {}),
           ...(repos ? { repos: repos.map(expandTilde) } : {}),
           ...(links ? { links: { ...cur.links, ...links } } : {}),
+          // racine="" REMET le defaut (on retire le champ) ; une chaine non
+          // vide le fixe. Distinguer les deux evite qu'on soit prisonnier d'une
+          // racine saisie une fois.
+          ...(racine !== undefined
+            ? racine
+              ? { racine: expandTilde(racine) }
+              : { racine: undefined }
+            : {}),
         },
         null,
         2
@@ -84,7 +119,6 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
     ["vision.md", ""],
     ["chantiers.json", JSON.stringify({ chantiers: [] }, null, 2) + "\n"],
     ["decisions.jsonl", ""],
-    ["assets.jsonl", ""],
   ]) {
     const p = path.join(dir, f);
     if (!fs.existsSync(p)) fs.writeFileSync(p, init);
@@ -108,33 +142,24 @@ export function listProjects(workspaceDir) {
 }
 
 /**
- * LE LOGO D'UN PROJET, s'il en a un.
- *
- * Il n'y a PAS de champ "logo" a remplir : c'est un asset comme les autres,
- * repere par son libelle ou son nom de fichier. Un champ de plus serait un
- * champ de plus a saisir, alors que l'agent d'intendance attache deja les
- * images qu'il trouve - c'est a lui de nommer celle qui est le logo.
- *
- * On garde le `kind` a l'extension et on ne le detourne PAS en "logo" :
- * `previewAsset` s'en sert pour decider du type MIME, et un kind "logo" ferait
- * echouer l'apercu de l'image qu'on cherche justement a montrer.
+ * LE LOGO D'UN PROJET, s'il en a un - repere PARMI LES FICHIERS SCANNES du
+ * dossier (chantier reflet-du-dossier, 27/08). Avant, il etait cherche dans le
+ * magasin cure `assets.jsonl` ; ce magasin est abandonne, et le laisser ici en
+ * aurait fait un lecteur orphelin d'un fichier qu'on ne remplit plus - le logo
+ * aurait DISPARU des cartes en silence (regle 13 : pas de comportement
+ * orphelin). Il est desormais cherche par `scan.chercherLogo`, meme heuristique
+ * (une image dont le nom evoque logo/marque/icone), sur la meme exclusion et la
+ * meme liste blanche que les assets.
  *
  * Rend null quand il n'y en a pas. La carte tombe alors sur une illustration
  * generee - une vitrine sans image serait une grille de rectangles vides.
  */
 function logoDe(workspaceDir, slug) {
   try {
-    const entrees = readJsonl(path.join(projectDir(workspaceDir, slug), "assets.jsonl"));
-    const image = /^(png|jpg|jpeg|webp|gif|svg)$/i;
-    const trouve = entrees.find(
-      (e) =>
-        image.test(String(e.kind ?? "")) &&
-        /logo|marque|icone/i.test(`${e.label ?? ""} ${path.basename(e.path ?? "")}`),
-    );
-    return trouve && fs.existsSync(trouve.path) ? trouve.path : null;
+    return chercherLogo(racineProjet(readProject(workspaceDir, slug)));
   } catch {
-    // Un projet dont les assets sont illisibles garde sa carte : on perd
-    // l'image, pas le projet.
+    // Un projet dont la racine est illisible garde sa carte : on perd l'image,
+    // pas le projet.
     return null;
   }
 }

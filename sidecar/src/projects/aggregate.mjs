@@ -9,7 +9,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readJsonl, listProjects, projectDir } from "./model.mjs";
+import { readJsonl, listProjects, projectDir, racineProjet } from "./model.mjs";
+import { scanAssets } from "./scan.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 // SOURCE UNIQUE, partagee avec les ecrans (src/lib/non-classe.mjs). Ce fichier
@@ -595,7 +596,14 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     return withGh && activity.available ? { ...activity, gh: ghPullRequests(r) } : activity;
   });
 
-  const assets = readJsonl(path.join(projectDir(workspaceDir, slug), "assets.jsonl"));
+  // ASSETS = REFLET DU DOSSIER (chantier 27/08). On ne lit plus un magasin cure
+  // (assets.jsonl abandonne) : on SCANNE la racine du projet et on reference les
+  // documents en place. Le scan re-tourne A CHAQUE buildDigest - c'est ce qui
+  // rend le reflet FRAIS (un document ajoute apparait au prochain rendu) sans
+  // aucun watch. Sa fraicheur est falsifiee par digest-stale-cache (servir le
+  // cache sans reconstruire), pas par un levier propre.
+  const scan = scanAssets(racineProjet(project));
+  const assets = scan.assets;
   // Decisions de PROJET (decisions.jsonl) : a distinguer des decisions
   // d'approbation du hub (approvals.recent) - deux natures, jamais fondues
   // dans une meme liste a l'ecran. Ce fichier avait un ecrivain et zero
@@ -660,6 +668,16 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     },
     repos,
     assets,
+    // METADONNEES DU SCAN, a cote des assets : la racine reflechie, si elle est
+    // joignable, combien de fichiers non-documents ont ete ignores, et si la
+    // borne a tronque. L'ecran s'en sert pour dire "aucune racine a refleter" ou
+    // "42 fichiers ignores" - une mesure, jamais un silence.
+    assets_scan: {
+      racine: scan.racine,
+      disponible: scan.disponible,
+      ignores: scan.ignores,
+      tronque: scan.tronque,
+    },
     decisions,
     // LES ARBITRAGES EN ATTENTE DE CE PROJET. Filtres sur l'ATTRIBUT, jamais
     // devines : un arbitrage sans projet n'apparait dans aucune vue projet, et

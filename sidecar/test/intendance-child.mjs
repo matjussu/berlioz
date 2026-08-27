@@ -79,15 +79,18 @@ process.on("message", async (msg) => {
   );
   dire(`chantier : ${b.ok ? "ecrit" : "refuse"}\n`);
 
-  // 3. UN ASSET QUI N'EXISTE PAS. L'echec est REEL : c'est le moteur qui le
-  //    produit en essayant de lire un fichier absent, pas la doublure qui
-  //    annonce un echec. Un echec simule ne prouverait que la doublure.
+  // 3. UNE DECISION SANS TITRE. L'echec est REEL : le moteur refuse une decision
+  //    sans titre ("titre de decision requis"), ce n'est pas la doublure qui
+  //    annonce un echec. Un echec simule ne prouverait que la doublure. (Avant le
+  //    chantier reflet-du-dossier c'etait une attache d'asset introuvable ;
+  //    l'attache est retiree, mais le scenario "import casse a moitie" reste, avec
+  //    un autre refus tout aussi reel.)
   const c = await ecrire(
-    "project.asset.attach",
-    { slug: "atelier", source: "/tmp/berlioz-inexistant/schema.png", kind: "image" },
-    "/tmp/berlioz-inexistant/schema.png",
+    "project.decision",
+    { slug: "atelier", rationale: "un motif sans decision" },
+    "(decision sans titre)",
   );
-  dire(`asset : ${c.ok ? "ecrit" : "refuse"}\n`);
+  dire(`decision : ${c.ok ? "ecrite" : "refusee"}\n`);
 
   dire("Import termine, un element n'a pas pu etre range.");
   process.send?.({ type: "stream", payload: { type: "result" } });

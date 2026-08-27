@@ -50,9 +50,10 @@ import {
 import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
-import { ensureProject, listProjects, projectDir, appendJsonl } from "./projects/model.mjs";
+import { ensureProject, readProject, listProjects, projectDir, appendJsonl, racineProjet } from "./projects/model.mjs";
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
-import { attachAsset, listAssets, provenanceEntry } from "./projects/assets.mjs";
+import { provenanceEntry } from "./projects/provenance.mjs";
+import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset } from "./projects/preview.mjs";
 import {
   creerMagasinPlanning,
@@ -2653,7 +2654,8 @@ async function lancerIntendance(genre, cible, consigne) {
       "mcp__berlioz-projet__projet_creer",
       "mcp__berlioz-projet__projet_chantier",
       "mcp__berlioz-projet__projet_decision",
-      "mcp__berlioz-projet__projet_asset",
+      // projet_asset RETIRE (chantier reflet-du-dossier, 27/08) : les documents
+      // sont scannes depuis le dossier, l'intendant ne les attache plus.
     ],
     claudeMd: CLAUDE_MD_INTENDANT,
   });
@@ -3786,9 +3788,17 @@ const METHODS = {
   "intendance.en-cours": () => operationEnCours(WORKSPACE),
 
   // ---------- tableau de bord projet ----------
-  "project.create": ({ slug, name, repos, links, description }) =>
-    ensureProject(WORKSPACE, slug, { name, repos, links, description }),
+  "project.create": ({ slug, name, repos, links, description, racine }) =>
+    ensureProject(WORKSPACE, slug, { name, repos, links, description, racine }),
   "project.list": () => listProjects(WORKSPACE),
+  // LA RACINE A SCANNER (chantier reflet-du-dossier). La saisir vide ("") remet
+  // le defaut (repos[0]) ; une chaine non vide la fixe. On notifie la vue :
+  // changer la racine change les assets affiches.
+  "project.racine": ({ slug, racine }) => {
+    const p = ensureProject(WORKSPACE, slug, { racine: racine ?? "" });
+    write({ event: "project.changed", params: { slug } });
+    return { racine: racineProjet(p) };
+  },
   // digest.json est un CACHE PUR : on le reconstruit toujours, on l'ecrit
   // ensuite. Le supprimer ne perd donc rien (vecteur D4).
   "project.digest": ({ slug, refresh, with_gh }) => {
@@ -3814,25 +3824,15 @@ const METHODS = {
    * liste a l'ecran, ce que ce depot refuse ailleurs.
    */
   "order.rejets": () => retoursRejetes(WORKSPACE),
-  "project.asset.attach": ({ slug, source, agent, order_id, kind, label, provenance }) => {
-    const proj = listProjects(WORKSPACE).find((p) => p.slug === slug);
-    if (!proj) throw new Error(`projet inconnu: ${slug}`);
-    const r = attachAsset(WORKSPACE, slug, {
-      source,
-      agent,
-      order_id,
-      kind,
-      label,
-      provenance,
-      repos: proj.repos ?? [],
-      emit: (evt, params) => write({ event: evt, params }),
-    });
-    write({ event: "project.asset-attached", params: { slug, mode: r.mode, path: r.path } });
-    return r;
-  },
-  "project.assets": ({ slug }) => listAssets(WORKSPACE, slug),
-  // Apercu d'un asset pour la vignette du tableau de bord. Liste blanche par
-  // chemin exact : seul un asset reellement attache a CE projet est lisible.
+  // LES ASSETS SONT LE REFLET DU DOSSIER (chantier 27/08). On SCANNE la racine et
+  // on rend les documents references en place - plus d'attache manuelle, plus de
+  // magasin cure (assets.jsonl abandonne). L'attache manuelle et la voie agent
+  // (project.asset.attach) ont ete retirees avec leurs consignes : le dossier EST
+  // la source, la remplir a la main serait redire ce que le scan lit deja.
+  "project.assets": ({ slug }) => scanAssets(racineProjet(readProject(WORKSPACE, slug))),
+  // Apercu d'un asset pour la vignette du tableau de bord. Liste blanche = ce que
+  // le scan surface (scan.estAssetScanne), verifie point par point, jamais par
+  // prefixe de dossier.
   "project.asset.preview": ({ slug, path: assetPath }) =>
     previewAsset(WORKSPACE, slug, assetPath),
   "project.decision": ({ slug, title, rationale, by, provenance }) => {
