@@ -1082,7 +1082,7 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
-## 0-undecies. Nouvel agent pilote par l'intendant (chantier) 2026-08-27 - EN COURS (brique 1 LIVREE en prod, enrichissements a venir)
+## 0-undecies. Nouvel agent pilote par l'intendant (chantier) 2026-08-27 -> CLOS 2026-08-28 (5 briques livrees)
 
 > Chantier "Reglages > Nouvel agent" : la creation d'agent, pilotee par l'intendant. Il ne se
 > clot PAS avec la brique 1 - il continue par des enrichissements (correction de scope Matteo,
@@ -1160,20 +1160,22 @@ Detail des 3 lots de la brique 1 :
 - **Lot unique - conseils** - LIVRE (branche `feat/berlioz-brique5-conseils`, en attente verif Jarvis). consigneBrouillonAgent demande TOUJOURS un bloc Conseils ([{type, texte}], type = conception|amelioration|vigilance, melanges au jugement, 1-2 phrases sobres regle 11). agent_brouillon gagne un param `conseils` -> appelBrouillon -> brouillon-out valide via conseilsValides (garde de FORME : type dans l'enum + texte non vide, PAS d'anti-fantome car type = enum ferme) et le porte dans l'event intendance.brouillon (transient, zero disque). Front : bloc "Conseils de l'intendant" LECTURE SEULE dans l'Epreuve (calque du bloc reco, TYPE_CONSEIL badge, vide au "recommencer") ; type Conseil exporte (agentHost.ts).
   - **Garantie = PREUVE POSITIVE + temoin.** Pas de falsif neuve (informatif, LECTURE SEULE, rien d'actionnable/branche - conforme au design). Test test-agent-conseils.mjs (a sec, doublure emet 2 conseils valides + 1 type HORS enum + 1 texte VIDE) : les 2 valides arrivent a l'event (temoin positif), les 2 invalides droppes (garde de forme), exactement 2. Cable test:conseils + test:sec. Additif : agent_brouillon.conseils absent -> conseilsValides([]) -> event.conseils = [] -> test:brouillon/reco/fiche/brancher NON regresses. Gate : node --check, sanity consigne, tsc --noEmit 0, vite build 0, regle 11 clean. Temoin visuel = recette live.
 
-> **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
-> ouverte, l'arbre de travail est propre sur `main`. Les deux sessions d'agent ont été arrêtées.
-> État mesuré le 09/08 à 01h20, pas rappelé de mémoire :
->
-> ```
-> main                  08adf51        arbre de travail propre, 0 PR ouverte
-> production            08adf51        ~/berlioz-production, servie sur 8790/8791/8792
-> badge servi           main · 08adf51
-> sentinelle            active, debout sans interruption depuis le 03/08 12h41 (5 j 12 h)
-> abandon.json          absent - la sentinelle n'a jamais renoncé depuis sa mise en place
-> dernier commit        03/08 14h40 - rien n'a bougé entre le 03/08 et le 09/08
-> ```
+## Cloture - chantier "Nouvel agent pilote par l'intendant" (2026-08-28)
 
-**Rien n'est en cours.** Ce qui suit est ce qui reprendra, par ordre de valeur.
+Chantier CLOS le 28/08. Cinq briques livrees et verifiees bout en bout (chacune analyse-d'abord + falsification ou preuve live par lot, re-verifiee a la main par Jarvis en worktree isole) :
+- Brique 1 - creation intelligente : l'intendant genere un CLAUDE.md riche, l'utilisateur relit un brouillon puis valide, fiche posee au maximum (model + effort choix user, allowed_tools productif, mode auto). G1 (rien sur disque avant validation) + G2 (l'agent porte le relu). EN PROD.
+- Brique 2 - l'intendant se documente sur le web (WebSearch/WebFetch) et recommande des outils du catalogue, sans rien brancher. G "recommande, ne branche jamais". EN PROD.
+- Brique 3 - les recommandations deviennent actionnables : l'utilisateur coche, l'agent nait avec les outils branches (live au premier boot). G3 "rien branche sans selection" (subsume G2). EN PROD (batch).
+- Brique 4 - deposer un lien et/ou une image, analyses comme contexte (WebFetch pour le lien ; bloc image livre a la session intendant pour l'image, garde D2 anti-pave). Preuves live, dont une image dont le role - present SEULEMENT dans l'image - a genere un CLAUDE.md d'analyste crypto. EN PROD (batch).
+- Brique 5 - bloc Conseils de l'intendant (conception, amelioration, vigilance), lecture seule. EN PROD (batch).
+
+Point de securite durable tranche pendant le chantier : pre-approuver un outil dans allowed_tools le rend "allow" AVANT le garde catastrophe (decisionOutil), donc Bash reste hors pre-approbation (le mode auto suffit au "non bride"). Toutes les falsifications appellent la VRAIE fonction sous sabotage (brouillon-ecrit-disque, creation-ignore-claude-md, reco-branche-outil, branche-hors-selection), jamais un sabotage artificiel.
+
+Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
+
+## 1. EN COURS ET CHANTIERS DE FOND
+
+> La pause du 09/08 est LEVEE : le projet est actif (le chantier "Nouvel agent" vient d'etre livre en 5 briques, ci-dessus). L'encadre "PROJET EN PAUSE" du 09/08 a ete retire car il ne decrit plus l'etat courant. Les notes ci-dessous sont des chantiers de fond encore ouverts, conservees comme etat de reference.
 
 **Le chemin critique reste la section 2, la migration.** C'est le seul chantier qui change la nature
 du produit : faire vivre les agents dans Berlioz au lieu de les faire vivre à côté. `2.3` est à 5
