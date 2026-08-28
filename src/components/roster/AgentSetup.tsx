@@ -13,7 +13,7 @@
 // la seule porte (voir docs/NON-VERIFIE.md).
 
 import { useEffect, useState } from "react";
-import { agentHost, type Recommandation } from "@/lib/agentHost";
+import { agentHost, type Recommandation, type Conseil } from "@/lib/agentHost";
 import { couleurAgent } from "@/lib/agentAvatar";
 import { AgentAvatar } from "./AgentAvatar";
 
@@ -56,6 +56,13 @@ const TYPE_RECO: Record<string, string> = {
   plugin: "Plugin",
   categorie: "Catégorie",
   connecteur: "Connecteur",
+};
+
+// Libelles des genres de conseil (brique 5). Table de NOMS, pas de logique.
+const TYPE_CONSEIL: Record<string, string> = {
+  conception: "Conception",
+  amelioration: "Amélioration",
+  vigilance: "Vigilance",
 };
 
 // Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
@@ -193,6 +200,8 @@ export function AgentSetup({
   // Outils recommandes par l'intendant (brique 2). LECTURE SEULE : on les montre
   // dans l'Epreuve, rien n'est branche.
   const [recommandations, setRecommandations] = useState<Recommandation[]>([]);
+  // Conseils de l'intendant (brique 5). LECTURE SEULE : on les affiche, rien de plus.
+  const [conseils, setConseils] = useState<Conseil[]>([]);
   // Outils que l'utilisateur COCHE pour les brancher au valider (brique 3). Clefs
   // `type:id`. DECOCHE par defaut : rien n'est branche sans un geste explicite (G3).
   const [aBrancher, setABrancher] = useState<Set<string>>(new Set());
@@ -226,6 +235,7 @@ export function AgentSetup({
       if (ev.event === "intendance.brouillon" && ev.params.slug === slug) {
         setBrouillon(ev.params.claude_md);
         setRecommandations(ev.params.recommandations ?? []);
+        setConseils(ev.params.conseils ?? []);
         setPhase("relecture");
       }
     });
@@ -499,6 +509,26 @@ export function AgentSetup({
             </div>
           )}
 
+          {/* CONSEILS DE L'INTENDANT (brique 5), LECTURE SEULE. Conception,
+              amelioration, vigilance, melanges au jugement. Informatif : l'ecran
+              les montre, rien n'en est fait. */}
+          {conseils.length > 0 && (
+            <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="rk-libelle">Conseils de l'intendant</span>
+                <span className="text-[11px] text-rk-ghost">informatif, à vous de juger</span>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {conseils.map((c, i) => (
+                  <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
+                    <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_CONSEIL[c.type] ?? c.type}</span>
+                    <span className="text-[12px] leading-relaxed text-rk-text">{c.texte}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -516,6 +546,7 @@ export function AgentSetup({
               onClick={() => {
                 setBrouillon("");
                 setRecommandations([]);
+                setConseils([]);
                 setABrancher(new Set());
                 setPhase("saisie");
               }}

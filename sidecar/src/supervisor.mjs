@@ -2316,6 +2316,9 @@ function startAgent(slug) {
       // lecture seule. Le seul chemin qui branche un outil est le centre de
       // reglages de l'agent, jamais ce geste.
       const recos = recommandationsValides(msg.recommandations);
+      // CONSEILS DE L'INTENDANT (brique 5), filtres de forme. Informatifs, lecture
+      // seule : ils voyagent avec le brouillon, rien n'en est fait.
+      const conseils = conseilsValides(msg.conseils);
       // LEVIER DE FALSIFICATION (regle 9). Sous ce sabotage, le brouillon
       // MATERIALISE l'agent sur disque AVANT toute validation - exactement le
       // desastre que G1 interdit. En clair, ce bloc n'existe pas : rien n'est
@@ -2363,6 +2366,8 @@ function startAgent(slug) {
           claude_md: claudeMd,
           // Recommandations d'outils, lecture seule : rien n'est branche.
           recommandations: recos,
+          // Conseils de l'intendant, lecture seule (brique 5).
+          conseils,
         },
       });
       child.send({ type: "bus-result", callId: msg.callId, ok: true });
@@ -2757,6 +2762,21 @@ function recommandationsValides(recos) {
         pourquoi: String(r.pourquoi ?? ""),
       });
     }
+  }
+  return out;
+}
+
+// LES CONSEILS VALIDES (brique 5). Garde de FORME, pas d'anti-fantome : le type
+// est un enum ferme (conception / amelioration / vigilance) et le texte est
+// libre. On ne garde que les entrees au type connu et au texte non vide. Ils sont
+// INFORMATIFS et en LECTURE SEULE : ils voyagent avec le brouillon a l'ecran,
+// rien n'en est fait automatiquement.
+const TYPES_CONSEIL = new Set(["conception", "amelioration", "vigilance"]);
+function conseilsValides(conseils) {
+  const out = [];
+  for (const c of Array.isArray(conseils) ? conseils : []) {
+    const texte = String(c?.texte ?? "").trim();
+    if (TYPES_CONSEIL.has(c?.type) && texte) out.push({ type: c.type, texte });
   }
   return out;
 }
