@@ -64,6 +64,14 @@ export const SABOTAGES = {
   // que l'assertion "le nouvel agent n'a rien de plus du fait des recos" rougisse.
   "reco-branche-outil": "une recommandation d'outil BRANCHE reellement le plugin sur l'agent cible (ecrireAttributionSp) au lieu de rester une simple recommandation a l'ecran -> G tombe : la brique a branche au lieu de recommander",
 
+  // ---- Brique 3, G3 : rien branche SANS selection (subsume G2). En clair,
+  // agent.create ne branche QUE les outils coches (outils_a_brancher). Sous ce
+  // sabotage, brancherOutils branche EN PLUS un plugin NON selectionne (context7,
+  // via la vraie ecrireAttributionSp) -> G3 tombe : l'agent porte un outil que
+  // l'utilisateur n'a pas coche. Le test exige que le temoin "selection X =
+  // exactement X, rien d'autre" rougisse.
+  "branche-hors-selection": "agent.create branche un outil (plugin context7) qui n'etait PAS dans la selection cochee -> G3 tombe : un outil a ete branche sans selection",
+
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.
   //
