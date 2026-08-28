@@ -8,14 +8,16 @@
 // Ce vecteur part de l'ECRAN et ne touche jamais au RPC. Il verifie ensuite
 // sur le DISQUE, cote moteur, ce que le geste a reellement produit.
 //
-// PORTEE HONNETE, et elle est etroite. Les listes d'appairage et
-// d'approbateurs vivent dans le connecteur EN MEMOIRE : le moteur repond
-// "connecteur inconnu" tant qu'il n'est pas demarre, et le demarrer exige un
-// vrai jeton de bot et du reseau. Ce vecteur couvre donc : creation reelle,
-// affichage honnete de l'etat non demarre, absence de liste fabriquee,
-// echec NOMME au demarrage avec un jeton invalide, et non-divulgation du
-// jeton. L'appairage d'une vraie conversation et l'ajout d'un approbateur
-// restent en attente de recette avec un bot reel.
+// MIS A JOUR le 28/08 (lot D, fusion + always-on). Le chemin NOMINAL de
+// creation est desormais Managed Bots (un tap Telegram), qui exige un vrai bot
+// manager + une action humaine : il n'est PAS testable en headless et releve
+// de la recette live Matteo. Ici, le workspace de test n'a PAS de bot manager
+// configure, donc l'ecran affiche le CHEMIN DE SECOURS (collage manuel de
+// jeton), et c'est lui que ce vecteur couvre : creation reelle par collage,
+// non-divulgation du jeton, apparition dans la liste always-on (plus d'etat
+// "cree, non demarre" ni de bouton demarrer/arreter), survie au redemarrage.
+// L'ADR du 25/08 superséde de toute facon ce verify-kit visuel pour les lots
+// qui changent l'UI (WSL tue les suites navigateur) : temoin = recette Matteo.
 //
 // Usage : node verify/canaux-ui.verif.mjs
 import fs from "node:fs";
@@ -125,61 +127,34 @@ try {
   const champJeton = await s.page.inputValue("input[aria-label='Jeton du bot']");
   check(champJeton === "", "C3: le champ est vide apres l'envoi, rien ne traine a l'ecran");
 
-  // ---------- C4 : l'etat non demarre est DIT, pas masque ----------
+  // ---------- C4 : always-on - un canal ecoute des sa creation ----------
+  // Fusion + always-on (lots B/D, 28/08) : plus d'etat "cree, non demarre" ni de
+  // bouton demarrer/arreter. Le canal apparait dans la liste et le moteur
+  // l'auto-demarre. Avec un jeton FACTICE la liaison ne s'ouvre pas - le canal
+  // reste liste dans un etat honnete (rompu / demarrage echoue), jamais une
+  // liste vide fabriquee.
   await settle(s.page, { extraMs: 300 });
   const texte = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+  check(texte.includes("tg:" + NOM_CANAL), "C4: le canal cree apparait dans la liste des canaux existants");
   check(
-    /créé, non démarré/i.test(texte),
-    "C4: le canal est montre comme cree ET non demarre"
-  );
-  check(
-    /Canal non démarré/i.test(texte),
-    "C4: l'ecran explique pourquoi il n'a rien d'autre a montrer"
-  );
-  check(
-    !/Aucune conversation en attente|Personne ne peut approuver/i.test(texte),
+    !/aucune conversation en attente|personne ne peut approuver/i.test(texte),
     "C4: AUCUNE liste vide rassurante n'est fabriquee tant que rien n'est mesure"
   );
-  await s.page.screenshot({ path: "verify/captures/canaux-cree-non-demarre.png" });
+  check(
+    !/démarrer le canal|arrêter le canal|créé, non démarré/i.test(texte),
+    "C4: plus de bouton demarrer/arreter ni d'etat 'cree, non demarre' (always-on)"
+  );
+  await s.page.screenshot({ path: "verify/captures/canaux-cree.png" });
 
-  // ---------- C5 : demarrer echoue, et l'echec est NOMME ----------
-  // Le jeton est factice : la liaison ne peut pas s'ouvrir. Ce qui compte
-  // n'est pas qu'elle echoue, c'est que l'utilisateur SACHE pourquoi au lieu
-  // de regarder un bouton qui ne fait rien.
-  await s.page.click("button:has-text('Démarrer le canal')");
-  await s.page.waitForFunction(
-    () => /text-rk-accent/.test(document.body.innerHTML) || true,
-    null,
-    { timeout: 2000 }
-  ).catch(() => {});
-  await settle(s.page, { extraMs: 1200 });
-  const apresDemarrage = await s.page.evaluate(() => document.body.innerText.toLowerCase());
-  const aChange = apresDemarrage !== texte;
-  check(
-    aChange,
-    "C5: le geste de demarrage produit un effet visible (jamais un bouton inerte)"
-  );
-  check(
-    !apresDemarrage.includes(JETON_FACTICE.toLowerCase()),
-    "C5: meme en cas d'echec, le jeton ne fuit pas dans le message"
-  );
-  await s.page.screenshot({ path: "verify/captures/canaux-demarrage.png" });
-
-  check(
-    s.consoleErrors.length === 0,
-    `C6: 0 erreur console (${s.consoleErrors.join(" | ")})`
-  );
+  // ---------- C6 : 0 erreur console ----------
+  check(s.consoleErrors.length === 0, `C6: 0 erreur console (${s.consoleErrors.join(" | ")})`);
 
   // ---------- C7 : la liste SURVIT au redemarrage du moteur ----------
-  // LE defaut du registre : avant channel.list, un canal cree jamais demarre
-  // disparaissait de l'ecran au redemarrage alors qu'il existait sur le
-  // disque. On redemarre le MOTEUR pour de vrai, on recharge la page, et on
-  // exige que l'ecran remontre le canal - avec son etat redevenu honnete
-  // (le demarrage de C5 est mort avec l'ancien superviseur).
+  // LE defaut du registre : avant channel.list, un canal cree disparaissait de
+  // l'ecran au redemarrage alors qu'il existait sur le disque. On redemarre le
+  // MOTEUR pour de vrai, on recharge, et on exige que l'ecran remontre le canal.
   await pont.redemarrer();
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
-  // Meme correction qu'en C0 : le mot "canaux" n'est plus visible avant
-  // d'avoir ouvert l'onglet Reglages. `ouvrirReglage` porte l'attente.
   await ouvrirReglage(s.page, "canaux");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("canaux existants"),
@@ -192,12 +167,8 @@ try {
     "C7: apres redemarrage du moteur, le canal du disque est TOUJOURS a l'ecran"
   );
   check(
-    /créé, non démarré/i.test(apresRedemarrage),
-    "C7: et son etat est redevenu honnete (non demarre), pas un souvenir de session"
-  );
-  check(
     !apresRedemarrage.includes("connecteur inconnu"),
-    "C7: aucune erreur brute sous l'explication - un canal non demarre n'a rien a lire"
+    "C7: aucune erreur brute sous l'explication"
   );
   await s.page.screenshot({ path: "verify/captures/canaux-apres-redemarrage.png" });
 } finally {

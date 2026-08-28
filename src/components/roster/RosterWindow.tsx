@@ -53,7 +53,6 @@ import { PanneauAgent } from "./PanneauAgent";
 import { FicheOrdre } from "./FicheOrdre";
 import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
-import { CanalWizard } from "./CanalWizard";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { Intendance } from "./Intendance";
 import { RitualsPanel } from "./RitualsPanel";
@@ -88,7 +87,6 @@ export function RosterWindow() {
   const [rituels, setRituels] = useState(false);
   const [regles, setRegles] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
-  const [wizardCanal, setWizardCanal] = useState(false);
 
   const agent = agentOuvert ? state.agents[agentOuvert] : null;
   const file = Object.values(state.approvals).flat();
@@ -184,7 +182,7 @@ export function RosterWindow() {
               r.refreshAgents();
               setAgentOuvert(slug);
             }}
-            onCanalWizard={() => setWizardCanal(true)}
+            onCanaux={() => setCanaux(true)}
           />
         )}
         {onglet === "accueil" && state.order.length > 0 && (
@@ -336,17 +334,6 @@ export function RosterWindow() {
           canaux={Object.values(state.channels)}
           agents={Object.values(state.agents)}
           onClose={() => setCanaux(false)}
-          onChanged={r.refreshAgents}
-          onOuvrirAssistant={() => {
-            setCanaux(false);
-            setWizardCanal(true);
-          }}
-        />
-      )}
-      {wizardCanal && (
-        <CanalWizard
-          agents={Object.values(state.agents)}
-          onClose={() => setWizardCanal(false)}
           onChanged={r.refreshAgents}
         />
       )}
