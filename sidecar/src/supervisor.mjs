@@ -4006,7 +4006,7 @@ const METHODS = {
   // Le slug est l'identite CIBLE de l'agent a creer, saisie a l'ecran (derivee du
   // nom). On le valide ici, comme agent.create, et on le memorise : l'intendant
   // ne le connait pas et n'en a pas besoin pour rediger.
-  "agent.brouiller": async ({ nom, role, slug, outils }) => {
+  "agent.brouiller": async ({ nom, role, slug, outils, lien }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
     const r = await lancerIntendance(
@@ -4016,6 +4016,9 @@ const METHODS = {
         nom: nom ?? slug,
         role: role ?? "",
         outils: outils ?? "",
+        // Lien depose par l'utilisateur (brique 4) : contexte a WebFetch. Vide si
+        // rien depose. WebFetch est deja pre-approuve pour l'intendant (brique 2).
+        lien: String(lien ?? "").trim(),
         // Le catalogue des outils de la maison, injecte : l'intendant recommande
         // depuis lui (brique 2), il ne lit aucun fichier.
         catalogue: catalogueOutils(),

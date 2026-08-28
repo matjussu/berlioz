@@ -1134,6 +1134,20 @@ Detail des 3 lots de la brique 1 :
   - **G3 (rien branche SANS selection, subsume G2) - STRUCTURELLE + falsifiee.** agent.create branche EXACTEMENT `outils_a_brancher` ; absent/vide = rien. Levier REEL branche-hors-selection (sabotage.mjs) : sous sabotage, brancherOutils branche EN PLUS context7 (non selectionne) via la VRAIE ecrireAttributionSp. Test test-agent-brancher.mjs (a sec, RPC direct) : temoin 1 (sans selection = aucune attribution, G2 preservee), temoin 2 (selection [superpowers]+[notion] = exactement ca, rien d'autre), categorie "dev" expansee, anti-fantome ignore ; sabote -> context7 branche (rougit). Cable test:brancher + test:sec. test:reco/fiche/brouillon NON regresses (defaut = zero attribution).
 - **Lot B - front (cases a cocher dans l'Epreuve)** - LIVRE (en attente verif Jarvis + recette live). Le bloc "Recommandations outils" de l'Epreuve passe de LECTURE SEULE a ACTIONNABLE : une case a cocher par reco, DECOCHEE par defaut (etat aBrancher = Set de clefs `type:id`). Caption honnete mise a jour : "cochez ce que l'agent doit avoir ; decoche = simple suggestion". Au valider, les recos cochees -> `outils_a_brancher: [{type,id}]` passe a agent.create. Cases videes au "recommencer". Case teintee vermillon (accentColor rk-accent : la couleur de l'action). Gate : tsc --noEmit 0, vite build 0, regle 11 clean. Temoin VISUEL + G3 en live = recette Matteo (cocher X -> l'agent cree a X et rien d'autre ; ne rien cocher -> agent sans outil branche).
 
+### Brique 4 - deposer un lien et/ou une image dans la creation (EN COURS, Lot LIEN livre)
+
+> Ordre 2026-08-28-1049. L'utilisateur DEPOSE un lien et/ou une image dans la creation ; l'intendant
+> l'analyse comme CONTEXTE pour enrichir le CLAUDE.md + les recommandations. PREUVE LIVE MULTIMODALE
+> prealable VERTE : un vrai agent hebergé LIT une image (a decrit precisement l'icone placeholder -
+> rectangle + X + cercle, non-confabulable), donc la comprehension multimodale est joignable en live
+> (pas juste la plomberie que la doublure vision prouvait). Phasing Matteo : LES DEUX, LOT LIEN
+> d'abord (leger, WebFetch acquis brique 2), puis LOT IMAGE (plomberie neuve : les images sont
+> Telegram-couplees, aucun verbe direct, il faut store dropped image -> livrer bloc via le chemin
+> __vision a la session intendant). Garantie = preuve positive + temoin ; garde D2 anti-pave
+> reutilisee (la base64 ne transite jamais par le texte, donc pas de fuite dans le CLAUDE.md).
+
+- **Lot LIEN - deposer un lien** - LIVRE (branche `feat/berlioz-brique4-drop-lien-photo`, en attente verif Jarvis). consigneBrouillonAgent gagne un param `lien` : si present, "Ouvre-le avec WebFetch, lis-le, applique ce qui est pertinent au CLAUDE.md + tes recos ; si inaccessible, dis-le et continue". agent.brouiller passe le lien. Front : champ URL "Lien a analyser (facultatif)" dans la saisie -> agent.brouiller({lien}). Reutilise WebFetch (deja pre-approuve pour l'intendant, brique 2), zero plomberie neuve. Garantie : PREUVE POSITIVE + temoin (le CLAUDE.md/recos refletent le lien) - WebFetch acquis brique 2 (preuve live), pas de falsif neuve. Gate : node --check, sanity consigne (lien injecte avec / absent sans, regle 11 clean), tsc 0, vite build 0 ; test:brouillon/reco/fiche/brancher NON regresses (lien defaut vide = comportement inchange). Temoin behavioral (WebFetch reel) = recette live. Mergeable seul (fallback lien-d'abord).
+
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
 > ouverte, l'arbre de travail est propre sur `main`. Les deux sessions d'agent ont été arrêtées.
 > État mesuré le 09/08 à 01h20, pas rappelé de mémoire :

@@ -179,6 +179,9 @@ export function AgentSetup({
   // l'agent existe. Rien n'est ecrit sur disque tant qu'on n'a pas valide (G1).
   const [phase, setPhase] = useState<"saisie" | "generation" | "relecture">("saisie");
   const [outils, setOutils] = useState("");
+  // Lien depose par l'utilisateur (brique 4) : contexte que l'intendant WebFetch
+  // pendant qu'il redige. Facultatif.
+  const [lien, setLien] = useState("");
   const [brouillon, setBrouillon] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [effort, setEffort] = useState<string | null>(null);
@@ -256,6 +259,7 @@ export function AgentSetup({
         nom: nom.trim(),
         role: role.trim(),
         outils: outils.trim(),
+        lien: lien.trim(),
       });
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
@@ -549,6 +553,23 @@ export function AgentSetup({
             disabled={enGeneration}
             onChange={(e) => setOutils(e.target.value)}
           />
+        </label>
+
+        {/* Lien depose (brique 4) : contexte que l'intendant WebFetch pendant
+            qu'il redige. Facultatif ; reutilise WebFetch (deja pre-approuve). */}
+        <label className="flex flex-col gap-1.5">
+          <span className="rk-libelle">Lien à analyser (facultatif)</span>
+          <input
+            className={champ}
+            type="url"
+            value={lien}
+            placeholder="https://..."
+            disabled={enGeneration}
+            onChange={(e) => setLien(e.target.value)}
+          />
+          <span className="text-[11px] text-rk-ghost">
+            L'intendant l'ouvre et s'en sert comme contexte pour le CLAUDE.md et ses recommandations.
+          </span>
         </label>
 
         <div className="flex items-center gap-3.5 border border-rk-line px-3.5 py-3">

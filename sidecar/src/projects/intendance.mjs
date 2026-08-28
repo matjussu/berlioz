@@ -284,7 +284,7 @@ export function consigneCreation({ nom, but, dossiers = [] }) {
  * que le fichier genere est un livrable et que la consigne est le seul endroit
  * ou l'exiger avant la generation.
  */
-export function consigneBrouillonAgent({ nom, role, outils = "", catalogue = { plugins: [], categories: [], connecteurs: [] } }) {
+export function consigneBrouillonAgent({ nom, role, outils = "", lien = "", catalogue = { plugins: [], categories: [], connecteurs: [] } }) {
   const lignesCatalogue = [
     catalogue.plugins?.length
       ? `- Plugins : ${catalogue.plugins.map((p) => `${p.id} (${p.nom})`).join(", ")}`
@@ -306,6 +306,10 @@ export function consigneBrouillonAgent({ nom, role, outils = "", catalogue = { p
     outils
       ? `L'utilisateur a mentionne des outils qu'il aimerait pour cet agent : ${outils}. Tiens-en compte dans le TEXTE (une phrase de contexte au plus), mais N'INSTALLE RIEN et ne promets aucun outil : le jeu d'outils reel est decide ailleurs.`
       : "L'utilisateur n'a mentionne aucun outil particulier.",
+    "",
+    lien
+      ? `L'utilisateur a DEPOSE un lien a analyser comme CONTEXTE : ${lien}. Ouvre-le avec WebFetch, lis-le, et applique ce qui est pertinent au CLAUDE.md que tu produis et a tes recommandations. Si le lien est inaccessible, dis-le dans ton resume et continue sans lui.`
+      : "L'utilisateur n'a depose aucun lien.",
     "",
     "DOCUMENTE-TOI SUR LE WEB pendant que tu prepares le fichier, avec les outils",
     "WebSearch et WebFetch, pour DEUX buts :",
