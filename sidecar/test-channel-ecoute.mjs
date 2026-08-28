@@ -140,15 +140,17 @@ try {
     });
   });
 
-  await rpc("channel.create", { name: "ecoute", agent: AGENT, token: JETON_FACTICE });
-
-  // E0 : controle de l'instrument. AVANT le demarrage, rien ne doit avoir
-  // interroge le transport - si des appels existent deja, le decor est faux
-  // et E1 ne prouverait rien.
+  // E0 : controle de l'instrument. AVANT toute creation, aucun canal n'existe,
+  // donc rien ne doit avoir interroge le transport - si des appels existent
+  // deja, le decor est faux et E1 ne prouverait rien. Sous l'always-on (lot B),
+  // channel.create DEMARRE le canal : il n'y a plus de fenetre inerte entre
+  // create et start, le controle du decor se prend donc AVANT la creation.
   check(
     lireMock().calls.filter((c) => c.method === "getUpdates").length === 0,
-    "E0: avant le demarrage, aucun getUpdates n'est parti (decor sain)"
+    "E0: avant toute creation, aucun getUpdates n'est parti (decor sain)"
   );
+
+  await rpc("channel.create", { name: "ecoute", agent: AGENT, token: JETON_FACTICE });
 
   // E1 : LE defaut. On demarre, on ne pilote RIEN, et l'update doit arriver
   // en attente d'appairage toute seule - c'est la boucle du connecteur qui

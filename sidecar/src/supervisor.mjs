@@ -3276,7 +3276,13 @@ function startConnector(name) {
     );
   }
   if (connectors.has(cfg.slug)) {
-    throw new Error(`connecteur "${cfg.slug}" deja demarre`);
+    // IDEMPOTENT : re-demarrer un canal deja demarre rend le poller EXISTANT,
+    // jamais un 2e sur le meme jeton. Le verrou de token ci-dessus protege le
+    // cas d'un AUTRE slug sur le meme jeton (anti-409, T2) ; ici c'est le MEME
+    // slug, deja son propre detenteur - le rendre est sans effet de bord. Sert
+    // l'always-on : channel.create auto-demarre, un geste start ulterieur (front
+    // actuel create+start) ne casse pas.
+    return { slug: cfg.slug, agent: cfg.agent, channel_id: hash, started: true };
   }
 
   const api = new TelegramApi(
@@ -3362,6 +3368,34 @@ function startConnector(name) {
     channel_id: hash,
     started: true,
   };
+}
+
+/**
+ * Reprise au demarrage : ALWAYS-ON. Chaque canal present sur le disque ECOUTE
+ * des le boot (fin de l'etat "cree, non demarre" qui ne survivait pas au
+ * restart : la sequence de boot n'appelait aucun startConnector). Un echec de
+ * reprise (jeton invalide, reseau, verrou) est SIGNALE et n'empeche NI le boot
+ * NI les autres canaux - meme esprit que reprendreMobile : une reprise ratee est
+ * un incident de confort, pas une raison de priver Matteo de ses canaux.
+ */
+function reprendreConnecteurs() {
+  // Levier canal-no-boot-autostart : le boot ne reprend aucun canal -> un canal
+  // jamais demarre a la main reste muet apres restart, le temoin rougit.
+  if (sabotaged("canal-no-boot-autostart")) return;
+  for (const c of listConnectors()) {
+    if (c.unreadable) continue;
+    try {
+      startConnector(stripSlug(c.slug));
+    } catch (e) {
+      write({
+        event: "supervisor.log",
+        params: {
+          level: "warn",
+          message: `reprise du canal ${c.slug} impossible : ${String(e?.message || e)}`,
+        },
+      });
+    }
+  }
 }
 
 // ---------- boucle stdio ----------
@@ -4366,8 +4400,32 @@ const METHODS = {
     relayDecision(approval_id, "denied", "demande expiree");
     return e;
   },
-  "channel.create": ({ name, agent, token, emoji_vu }) =>
-    createConnector({ name, agent, token, emojiVu: emoji_vu }),
+  "channel.create": ({ name, agent, token, emoji_vu }) => {
+    const r = createConnector({ name, agent, token, emojiVu: emoji_vu });
+    // Always-on : un canal cree ECOUTE aussitot. Best-effort : si le demarrage
+    // echoue (jeton deja polle par un autre canal -> verrou 1=1, jeton invalide,
+    // reseau), la CONFIG reste sur le disque, le canal existe non-demarre
+    // (started:false), le boot ou un geste le rattrapera - on ne fait PAS
+    // echouer la CREATION pour un echec de demarrage.
+    // Levier canal-no-boot-autostart : neutralise l'auto-demarrage a la creation
+    // (comme au boot) -> le canal reste muet, le temoin G-toujours-allume rougit.
+    let started = false;
+    if (!sabotaged("canal-no-boot-autostart")) {
+      try {
+        startConnector(stripSlug(r.slug));
+        started = true;
+      } catch (e) {
+        write({
+          event: "supervisor.log",
+          params: {
+            level: "warn",
+            message: `demarrage a la creation impossible pour ${r.slug} : ${String(e?.message || e)}`,
+          },
+        });
+      }
+    }
+    return { ...r, started };
+  },
   // REBIND : deplace un connecteur EXISTANT vers un autre agent, sans recreer le
   // bot ni retoucher le token. Aucun verbe ne le faisait (create/start/stop/info
   // seulement), donc l'UI ne pouvait pas passer @Roster3Bot de `dev` a `jarvis`.
@@ -4728,6 +4786,9 @@ const dodoTimer = setInterval(dodoScan, IDLE_SCAN_MS);
 dodoTimer.unref();
 // Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
 reprendreMobile();
+// Always-on : reprendre TOUS les canaux du disque (pas de condition, un canal
+// existe pour ecouter). Avant ready, pour qu'ils soient joignables des l'annonce.
+reprendreConnecteurs();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 // C3 (2c) : APRES ready, reconstruire les ENDORMIS depuis le disque et les
 // RE-ABONNER au bus. Sans l'abonnement, apres un restart une publication vers un

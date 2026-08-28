@@ -682,6 +682,16 @@ export const SABOTAGES = {
   // "rend le nom demande sans l'appliquer" donneraient le meme vert.
   "nommage-sans-effet":
     "channel.setName saute l'appel setMyName reel : le nom d'affichage du bot n'est pas modifie chez Telegram, mais le verbe rend quand meme (la mesure getMe qui suit rend l'ancien nom, le temoin doit rougir).",
+
+  // ---- Lot B du chantier REGLAGES/CANAUX (28/08). Un levier. Le "toujours
+  // allume" tient a DEUX mecanismes d'auto-demarrage : a la CREATION (un canal
+  // cree ecoute aussitot) et au BOOT (chaque canal du disque est repris, comme
+  // la vue mobile). Ce levier neutralise LES DEUX -> un canal jamais demarre a
+  // la main reste muet, channel.poll jette "connecteur inconnu", le message
+  // n'arrive pas. Un seul levier pour une seule garantie (always-on), exerce
+  // sur ses deux chemins - pas deux leviers artificiels (regle 9).
+  "canal-no-boot-autostart":
+    "l'auto-demarrage always-on (a la creation ET au boot) est neutralise : un canal cree ou reboote n'ecoute pas -> un message a un canal jamais demarre a la main n'arrive pas (le temoin rougit).",
 };
 
 /**

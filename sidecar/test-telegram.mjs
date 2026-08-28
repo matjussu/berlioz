@@ -193,6 +193,16 @@ const SLUG = "tg:test";
   console.log("T2 verrou poller: PASS");
 }
 
+// T2 a cree "clone" (MEME jeton que "test") pour prouver le verrou 1=1. Sous
+// l'always-on (lot B), le boot re-demarre TOUS les canaux du disque : deux
+// connecteurs sur le meme jeton se disputeraient le verrou au restart (course
+// non deterministe selon l'ordre de readdir, "clone" pouvant gagner et laisser
+// "test" muet). "clone" a fait son office en T2 ; on le retire du disque avant
+// les vecteurs de restart (T3bis/T4/T4bis) pour qu'ils ne portent que sur
+// "test". En production deux canaux ne partagent jamais un jeton (1 bot = 1
+// jeton) : cet artefact n'existe que pour T2.
+fs.rmSync(path.join(WS, "connectors", "tg-clone"), { recursive: true, force: true });
+
 // ---------- T6 reaction "vu" a l'injection ----------
 {
   await s.rpc("agent.start", { agent: "assistant" });
