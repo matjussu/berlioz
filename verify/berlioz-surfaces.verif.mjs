@@ -526,22 +526,17 @@ try {
   // Canaux. Le canal existe sur le disque, cree mais non demarre : c'est l'etat
   // que le panneau doit savoir dire ("cree, non demarre"), et il en porte la
   // porte de demarrage. Cf. la note sur la banniere en fin de phase.
+  // Fusion du 28/08 (lot D) : une seule surface Canaux, plus d'assistant
+  // separe ("Assistant pas a pas" retire), plus d'etat "(cree, non demarre)"
+  // (always-on). L'ancienne capture "08-assistant-canal" n'a plus d'objet.
   await surface(s.page, "07-canaux", {
     ouvrir: async () => {
       await ouvrirReglage(s.page, "canaux");
       await s.page.waitForFunction(surfaceVisible("canaux"), null, { timeout: 15_000 });
-      await s.page.click("button:has-text('(créé, non démarré)')").catch(() => {});
     },
     attendre: surfaceVisible("canaux"),
     avant: 400,
   });
-
-  await surface(s.page, "08-assistant-canal", {
-    ouvrir: () => s.page.click("button:has-text('Assistant pas à pas')"),
-    attendre: surfaceVisible("assistant-canal"),
-    avant: 400,
-  });
-  await fermer(s.page, "assistant-canal");
   await fermer(s.page, "canaux");
 
   // Claudette porte la demande en attente et n'est pas demarree : c'est

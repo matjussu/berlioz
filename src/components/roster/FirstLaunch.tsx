@@ -12,10 +12,10 @@ import { AgentSetup } from "./AgentSetup";
 
 export function FirstLaunch({
   onCree,
-  onCanalWizard,
+  onCanaux,
 }: {
   onCree: (slug: string) => void;
-  onCanalWizard: () => void;
+  onCanaux: () => void;
 }) {
   const [vue, setVue] = useState<"hub" | "creer" | "importer">("hub");
 
@@ -32,12 +32,12 @@ export function FirstLaunch({
           <div className="rk-prose mb-7">
             Un agent vit dans son propre dossier, avec sa personnalité, sa mémoire et ses outils.
             Il peut être{" "}
-            {/* La promesse porte enfin son chemin : l'assistant canal. Sans ce
-                lien, l'accueil promettait un parcours qui n'existait pas
-                (registre du 22/07). */}
+            {/* La promesse porte son chemin : la surface Canaux (fusion du 28/08,
+                l'ancien assistant a disparu). Sans ce lien, l'accueil promettait
+                un parcours qui n'existait pas (registre du 22/07). */}
             <button
               type="button"
-              onClick={onCanalWizard}
+              onClick={onCanaux}
               className="text-rk-text underline underline-offset-2 transition-colors hover:text-rk-accent-txt"
             >
               joint depuis Telegram

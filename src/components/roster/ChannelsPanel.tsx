@@ -1,47 +1,38 @@
-// CANAUX - les gestes qui manquaient a la promesse de l'ecran d'accueil.
+// CANAUX - une seule surface pour tout le cycle d'un canal Telegram.
 //
-// Audit du 22/07 : sur les 48 methodes du moteur, 24 n'avaient aucun
-// appelant dans l'interface, et le groupe le plus grave etait celui-ci.
-// L'ecran de premier lancement annoncait "joignable depuis Telegram", et
-// AUCUN geste ne permettait de creer un canal, d'appairer une conversation
-// ni de designer un approbateur. `channel.start` n'etait atteignable que par
-// "reconnecter", sur un canal qui existait deja - donc cree hors interface.
-// Le moteur repondait, personne ne pouvait le declencher.
+// FUSION (lot D du chantier Reglages/Canaux, 28/08) : avant, deux composants
+// faisaient le meme travail - CanalWizard (parcours guide, modale) et
+// ChannelsPanel (panneau reglages). Formulaire de creation, appairage,
+// approbateurs, arret : dupliques ; l'interface Allowlist declaree deux fois.
+// Tout vit desormais ICI, un seul contrat, une seule surface, atteignable par
+// les DEUX portes (accueil + Reglages). Le wizard a disparu.
 //
-// Ce panneau cable les verbes qui EXISTENT vraiment cote moteur :
-// channel.create, channel.list, channel.pairing.list, channel.pairing.approve,
-// channel.approver.add, channel.approver.list, channel.stop.
+// TROIS CHANGEMENTS DE FOND, hérités des lots A/B/C :
+//  - CREATION PAR TAP (lot C, Managed Bots) : quand un bot manager est
+//    configure, on ne colle plus de jeton. On choisit un agent, on ouvre un
+//    lien Telegram, on confirme, et le canal apparait seul. Le collage manuel
+//    reste en SECOURS (manager absent, ou choix avance).
+//  - TOUJOURS ALLUME (lot B) : plus de bouton demarrer/arreter, plus d'etat
+//    "cree, non demarre". Un canal ecoute des sa creation et au boot. L'arret
+//    reste INTERNE (rotation, 409, suppression) - jamais un geste utilisateur.
+//  - NOM D'AFFICHAGE EDITABLE (lot A, setMyName). On distingue enfin les TROIS
+//    identites qu'on confondait : le nom d'affichage (editable), le @username
+//    (fige a vie a la creation), et le slug interne du canal.
 //
-// La liste des canaux vient du DISQUE (channel.list, ajoute le 22/07) : elle
-// survit aux redemarrages. Avant ce verbe, l'ecran ne connaissait que les
-// canaux vivants plus une memoire de session, et un canal cree jamais demarre
-// disparaissait au redemarrage suivant.
-//
-// DISCORD N'EST PAS ICI, et ce n'est pas un oubli : mesure du 22/07, le
-// module Discord existe et est teste a sec, mais il n'est importe NULLE PART
-// dans le superviseur, et `createConnector` fabrique un slug `tg:` en dur.
-// Offrir un onglet Discord serait promettre un chemin qui n'existe pas.
-//
-// TROIS HONNETETES TENUES ICI :
-// 1. Le jeton ne s'affiche jamais. Il est saisi masque, envoye, et n'est
-//    ensuite ni relu ni rendu - le moteur n'en expose que l'empreinte.
-// 2. Ce qui n'a pas ete mesure n'est pas affiche. Tant qu'on n'a pas relu
-//    l'etat du moteur, on ne montre ni liste vide rassurante ni compteur a
-//    zero : on montre qu'on ne sait pas encore.
-// 3. Apres chaque action, on RELIT l'etat plutot que de supposer le
-//    resultat. Une interface qui affiche ce qu'elle vient de demander finit
-//    par afficher ce qui n'a pas eu lieu.
+// DEUX HONNETETES TENUES (inchangees depuis le 22/07) :
+//  1. Le jeton (secours manuel) ne s'affiche jamais : saisi masque, envoye,
+//     jamais relu ni rendu - champ NON CONTROLE (React ecrit les valeurs
+//     controlees comme attribut dans le DOM, meme "vide" y laisse le jeton).
+//  2. Ce qui n'a pas ete mesure n'est pas affiche : tant qu'on n'a pas relu
+//     l'etat du moteur, ni liste vide rassurante ni compteur a zero.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 
-// La forme REELLE de channel.pairing.list : celle du stockage du connecteur
-// (allowlist.json), avec chats et pending en OBJETS indexes par chat_id -
-// verifiee contre sidecar/src/telegram/connector.mjs et le test moteur
-// (test-telegram.mjs asserte list.pending[chat_id]). La premiere version de
-// ce panneau lisait un tableau `en_attente` qui n'a jamais existe : la
-// conversation en attente ne pouvait donc JAMAIS s'afficher. Lecon du 21/07
-// re-payee : diff le contrat aux DEUX bouts, pas de forme imaginee.
+// La forme REELLE de channel.pairing.list (allowlist du connecteur Telegram :
+// chats + pending en OBJETS indexes par chat_id), verifiee contre
+// sidecar/src/telegram/connector.mjs. Un seul endroit desormais (avant :
+// declaree a l'identique dans CanalWizard ET ici).
 interface Allowlist {
   chats?: Record<string, { name?: string | null; paired_at?: string }>;
   pending?: Record<
@@ -51,11 +42,7 @@ interface Allowlist {
   approvers?: Array<number | string>;
 }
 
-/**
- * La forme est celle que l'ETAT porte reellement (`ChannelView`), pas une
- * copie approchante : un contrat recopie de memoire finit par diverger, et
- * c'est alors l'ecran qui se tait sans qu'on sache pourquoi.
- */
+/** La forme que l'ETAT porte (ChannelView), pas une copie approchante. */
 interface Canal {
   connector: string;
   agent: string;
@@ -73,76 +60,116 @@ interface CanalDisque {
   error?: string;
 }
 
+interface StatutManager {
+  configured: boolean;
+  username: string | null;
+}
+
+interface Identite {
+  username: string | null;
+  first_name: string | null;
+}
+
+/** Un message d'erreur reseau peut transporter l'URL de l'API Bot - donc le
+ *  JETON. On caviarde par motif avant tout affichage DOM (defense en profondeur). */
+function nettoyerErreur(e: unknown): string {
+  return String((e as Error)?.message ?? e).replace(/bot\d+:[\w-]+/g, "bot***");
+}
+
+const champ = "rk-champ";
+const bouton = "rk-btn-3";
+
 export function ChannelsPanel({
-  canaux,
   agents,
+  canaux,
   onClose,
   onChanged,
-  onOuvrirAssistant,
 }: {
   canaux: Canal[];
   agents: Array<{ slug: string; name?: string }>;
   onClose: () => void;
   onChanged: () => void;
-  onOuvrirAssistant: () => void;
 }) {
-  const [nom, setNom] = useState("");
-  const [agent, setAgent] = useState(agents[0]?.slug ?? "");
-  // LE JETON N'ENTRE JAMAIS DANS L'ETAT REACT, et ce n'est pas de la
-  // coquetterie : mesure du 22/07 avec le vecteur canaux. Sur un champ
-  // controle, React ecrit la valeur comme ATTRIBUT dans le DOM. Le champ
-  // s'affichait bien vide, `inputValue` rendait bien "", et pourtant le
-  // jeton du bot restait en clair dans le balisage - visible dans
-  // l'inspecteur, dans un dump d'arbre d'accessibilite, dans tout ce qui
-  // serialise le DOM. Champ NON CONTROLE : on lit sa valeur au moment du
-  // geste, on la remet a vide, et rien ne la conserve.
+  const [duDisque, setDuDisque] = useState<CanalDisque[] | null>(null);
+  const [selection, setSelection] = useState<string | null>(null);
+  const [manager, setManager] = useState<StatutManager | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  // ---- creation par tap (Managed Bots) ----
+  const [agentTap, setAgentTap] = useState(agents[0]?.slug ?? "");
+  const [nomAffichageTap, setNomAffichageTap] = useState("");
+  const [lienTap, setLienTap] = useState<{ deep_link: string; username: string; slug: string } | null>(null);
+  const [attenduSlug, setAttenduSlug] = useState<string | null>(null);
+
+  // ---- creation manuelle (secours : manager absent, ou choix avance) ----
+  const [manuelOuvert, setManuelOuvert] = useState(false);
+  const [nomManuel, setNomManuel] = useState("");
+  const [agentManuel, setAgentManuel] = useState(agents[0]?.slug ?? "");
   const refJeton = useRef<HTMLInputElement>(null);
   const [jetonSaisi, setJetonSaisi] = useState(false);
-  const [selection, setSelection] = useState<string | null>(canaux[0]?.connector ?? null);
+
+  // ---- detail d'un canal selectionne ----
   const [allow, setAllow] = useState<Allowlist | null>(null);
   const [approbateurs, setApprobateurs] = useState<Array<number | string> | null>(null);
   const [nouvelApprobateur, setNouvelApprobateur] = useState("");
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [occupe, setOccupe] = useState(false);
-  // La liste du DISQUE. null = pas encore mesuree : l'ecran le dit, il ne
-  // montre ni liste vide rassurante ni souvenir de session.
-  const [duDisque, setDuDisque] = useState<CanalDisque[] | null>(null);
+  const [identite, setIdentite] = useState<Identite | "echec" | null>(null);
+  const [editionNom, setEditionNom] = useState<string | null>(null); // null = pas en edition
 
   const relireListe = useCallback(async (): Promise<CanalDisque[] | null> => {
     try {
       const l = await agentHost.request<CanalDisque[]>("channel.list", undefined);
       setDuDisque(l ?? []);
-      // Sans selection (panneau rouvert : l'etat vivant ne connait que les
-      // canaux ayant deja emis un evenement), on selectionne le premier
-      // canal du DISQUE plutot que de montrer un panneau sans sections.
       setSelection((prev) => prev ?? l?.[0]?.slug ?? null);
       return l ?? [];
     } catch (e) {
       setDuDisque(null);
-      setErreur(String((e as Error)?.message ?? e));
+      setErreur(nettoyerErreur(e));
       return null;
     }
   }, []);
 
   useEffect(() => {
     void relireListe();
+    agentHost
+      .request<StatutManager>("manager.status", undefined)
+      .then((s) => setManager(s ?? { configured: false, username: null }))
+      .catch(() => setManager({ configured: false, username: null }));
   }, [relireListe]);
 
-  // On relit TOUJOURS depuis le moteur. `allow` et `approbateurs` restent a
-  // null tant qu'aucune lecture n'a abouti : null veut dire "pas mesure",
-  // pas "vide". La difference est visible a l'ecran.
-  const relire = useCallback(async (slug: string | null) => {
+  // Attente d'un canal cree par tap : la liste est relue a intervalle court tant
+  // qu'on attend son arrivee, bornee a la vie du composant. Le canal apparait
+  // SEUL quand le poller manager l'a cree - on ne le fabrique pas a l'ecran.
+  useEffect(() => {
+    if (!attenduSlug) return;
+    const t = window.setInterval(async () => {
+      const l = await relireListe();
+      if (l?.some((c) => c.slug === `tg:${attenduSlug}`)) {
+        setAttenduSlug(null);
+        setLienTap(null);
+        setSelection(`tg:${attenduSlug}`);
+      }
+    }, 2000);
+    return () => window.clearInterval(t);
+  }, [attenduSlug, relireListe]);
+
+  const entree = duDisque?.find((c) => c.slug === selection) ?? null;
+  const selectionVivante = entree?.started === true;
+
+  // Un canal demarre a des listes a lire ; un canal non demarre (echec
+  // d'autostart : jeton invalide, reseau) n'a rien a en dire. On relit son
+  // identite (nom d'affichage / @username) ET ses listes seulement s'il vit.
+  const relireDetail = useCallback(async (slug: string | null) => {
     if (!slug) {
       setAllow(null);
       setApprobateurs(null);
+      setIdentite(null);
       return;
     }
     try {
       const [a, ap] = await Promise.all([
         agentHost.request<Allowlist>("channel.pairing.list", { connector: slug }),
-        agentHost.request<{ approvers: Array<number | string> }>("channel.approver.list", {
-          connector: slug,
-        }),
+        agentHost.request<{ approvers: Array<number | string> }>("channel.approver.list", { connector: slug }),
       ]);
       setAllow(a ?? {});
       setApprobateurs(ap?.approvers ?? []);
@@ -150,25 +177,27 @@ export function ChannelsPanel({
     } catch (e) {
       setAllow(null);
       setApprobateurs(null);
-      setErreur(String((e as Error)?.message ?? e));
+      setErreur(nettoyerErreur(e));
+    }
+    // Identite : une MESURE (channel.info -> getMe en direct), jamais un cache.
+    try {
+      const info = await agentHost.request<Identite>("channel.info", { connector: slug });
+      setIdentite(info);
+    } catch {
+      setIdentite("echec");
     }
   }, []);
 
-  // Derivations AVANT l'effet qui s'en sert.
-  const entree = duDisque?.find((c) => c.slug === selection) ?? null;
-  const selectionVivante = entree?.started === true;
-
   useEffect(() => {
-    // Un canal non demarre n'a rien a lire : le moteur repondrait
-    // "connecteur inconnu", et l'ecran EXPLIQUE deja cet etat. Lire quand
-    // meme affichait cette erreur brute sous l'explication propre.
+    setEditionNom(null);
     if (!selectionVivante) {
       setAllow(null);
       setApprobateurs(null);
+      setIdentite(null);
       return;
     }
-    void relire(selection);
-  }, [selection, selectionVivante, relire]);
+    void relireDetail(selection);
+  }, [selection, selectionVivante, relireDetail]);
 
   const agir = async (fn: () => Promise<unknown>) => {
     setOccupe(true);
@@ -176,72 +205,73 @@ export function ChannelsPanel({
     try {
       await fn();
       onChanged();
-      // Relecture APRES le geste, mais seulement ce qui est lisible : les
-      // listes d'appairage n'existent que sur un canal demarre (un canal
-      // arrete par le geste vient de cesser d'en avoir).
       const liste = await relireListe();
       if (liste?.find((c) => c.slug === selection)?.started === true) {
-        await relire(selection);
+        await relireDetail(selection);
       } else {
         setAllow(null);
         setApprobateurs(null);
+        setIdentite(null);
       }
     } catch (e) {
-      setErreur(String((e as Error)?.message ?? e));
+      setErreur(nettoyerErreur(e));
     } finally {
       setOccupe(false);
     }
   };
 
-  const creer = () =>
+  const creerParTap = async () => {
+    setOccupe(true);
+    setErreur(null);
+    try {
+      const r = await agentHost.request<{ deep_link: string; username: string; slug: string }>(
+        "channel.createViaManaged",
+        { agent: agentTap, displayName: nomAffichageTap.trim() || undefined }
+      );
+      setLienTap(r);
+      setAttenduSlug(r.slug); // on attend que le poller manager cree le canal
+      setNomAffichageTap("");
+    } catch (e) {
+      setErreur(nettoyerErreur(e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  const creerManuel = () =>
     agir(async () => {
       const jeton = refJeton.current?.value.trim() ?? "";
       const r = await agentHost.request<{ slug: string }>("channel.create", {
-        name: nom.trim(),
-        agent,
+        name: nomManuel.trim(),
+        agent: agentManuel,
         token: jeton,
       });
-      // Le jeton ne survit pas au geste : ni dans l'etat, ni dans le DOM.
-      if (refJeton.current) refJeton.current.value = "";
+      if (refJeton.current) refJeton.current.value = ""; // le jeton ne survit pas au geste
       setJetonSaisi(false);
-      setNom("");
+      setNomManuel("");
       setSelection(r.slug);
     });
 
-  // Les listes d'appairage et d'approbateurs vivent dans le connecteur EN
-  // MEMOIRE : tant qu'il n'est pas demarre, le moteur repond "connecteur
-  // inconnu". Le demarrage est donc un geste a part entiere, pas un detail.
-  const demarrer = () =>
-    agir(() => agentHost.request("channel.start", { connector: selection }));
-
   const approuver = (chatId: number | string, userId?: number | string) =>
     agir(() =>
-      agentHost.request("channel.pairing.approve", {
-        connector: selection,
-        chat_id: chatId,
-        user_id: userId,
-      })
+      agentHost.request("channel.pairing.approve", { connector: selection, chat_id: chatId, user_id: userId })
     );
 
   const ajouterApprobateur = () =>
     agir(async () => {
-      await agentHost.request("channel.approver.add", {
-        connector: selection,
-        user_id: nouvelApprobateur.trim(),
-      });
+      await agentHost.request("channel.approver.add", { connector: selection, user_id: nouvelApprobateur.trim() });
       setNouvelApprobateur("");
     });
 
-  const arreter = () =>
+  const enregistrerNom = () =>
     agir(async () => {
-      await agentHost.request("channel.stop", { connector: selection });
-      setSelection(null);
+      const info = await agentHost.request<Identite>("channel.setName", {
+        connector: selection,
+        name: (editionNom ?? "").trim(),
+      });
+      setIdentite(info); // la MESURE getMe qui suit, pas le nom demande
+      setEditionNom(null);
     });
-
-  const champ =
-    "rk-champ";
-  const bouton =
-    "rk-btn-3";
 
   const enAttente = Object.entries(allow?.pending ?? {}).map(([chatId, v]) => ({
     chat_id: chatId,
@@ -265,61 +295,146 @@ export function ChannelsPanel({
         </div>
 
         <div className="flex flex-col gap-6 overflow-y-auto px-6 py-5">
-          {/* ---------- creer ---------- */}
+          {/* ---------- creer un canal ---------- */}
           <div className="flex flex-col gap-2.5">
-            <div className="flex items-baseline justify-between">
-              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Nouveau canal Telegram</span>
-              {/* Le meme parcours guide que depuis l'accueil, relançable ici. */}
-              <button
-                type="button"
-                onClick={onOuvrirAssistant}
-                className="text-[12px] text-rk-ghost underline underline-offset-2 transition-colors hover:text-rk-dim"
-              >
-                Assistant pas à pas
-              </button>
-            </div>
-            <p className="rk-prose">
-              Le jeton du bot est envoyé au moteur puis oublié : il n’est jamais réaffiché, et
-              seule son empreinte est conservée.
-            </p>
-            <div className="flex gap-2">
-              <input
-                className={`${champ} flex-1`}
-                value={nom}
-                placeholder="nom-du-canal"
-                aria-label="Nom du canal"
-                onChange={(e) => setNom(e.target.value)}
-              />
-              <select
-                className={champ}
-                value={agent}
-                aria-label="Agent joint par ce canal"
-                onChange={(e) => setAgent(e.target.value)}
-              >
-                {agents.map((a) => (
-                  <option key={a.slug} value={a.slug}>
-                    {a.name ?? a.slug}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <input
-              className={champ}
-              type="password"
-              ref={refJeton}
-              placeholder="jeton du bot"
-              aria-label="Jeton du bot"
-              autoComplete="off"
-              onChange={(e) => setJetonSaisi(e.target.value.trim().length > 0)}
-            />
-            <button
-              type="button"
-              className="self-start rk-btn"
-              disabled={!nom.trim() || !jetonSaisi || !agent || occupe}
-              onClick={creer}
-            >
-              {occupe ? "…" : "Créer le canal"}
-            </button>
+            <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Nouveau canal Telegram</span>
+
+            {agents.length === 0 ? (
+              <p className="rk-prose">Créez d’abord un agent : un canal joint toujours un agent.</p>
+            ) : manager?.configured ? (
+              <>
+                {/* Creation par TAP (Managed Bots) - le chemin nominal. */}
+                <p className="rk-prose">
+                  Choisissez l’agent à joindre, ouvrez le lien dans Telegram et confirmez : le bot est
+                  créé sans que vous ayez à coller de jeton, et le canal apparaît ici tout seul.
+                </p>
+                <div className="flex gap-2">
+                  <select
+                    className={`${champ} flex-1`}
+                    value={agentTap}
+                    aria-label="Agent joint par ce canal"
+                    onChange={(e) => setAgentTap(e.target.value)}
+                  >
+                    {agents.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name ?? a.slug}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className={`${champ} w-[190px]`}
+                    value={nomAffichageTap}
+                    placeholder="nom d'affichage (optionnel)"
+                    aria-label="Nom d'affichage du bot"
+                    onChange={(e) => setNomAffichageTap(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="self-start rk-btn"
+                  disabled={!agentTap || occupe || Boolean(lienTap)}
+                  onClick={creerParTap}
+                >
+                  {occupe ? "…" : "Créer le canal"}
+                </button>
+
+                {lienTap && (
+                  <div className="flex flex-col gap-2 border border-rk-line-soft px-3.5 py-3">
+                    <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
+                      Confirmez dans Telegram
+                    </span>
+                    <p className="rk-prose">
+                      Ouvrez ce lien et confirmez la création. Le canal apparaîtra ci-dessous dès que
+                      c’est fait.
+                    </p>
+                    <a
+                      href={lienTap.deep_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="self-start text-rk-mid underline underline-offset-2 hover:text-rk-bright"
+                    >
+                      Ouvrir dans Telegram
+                    </a>
+                    <span className="text-[12px] text-rk-ghost">
+                      @{lienTap.username} — ce nom d’utilisateur est figé à vie. En attente de votre
+                      confirmation…
+                    </span>
+                    <button
+                      type="button"
+                      className={`${bouton} self-start`}
+                      onClick={() => {
+                        setLienTap(null);
+                        setAttenduSlug(null);
+                      }}
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setManuelOuvert((v) => !v)}
+                  className="self-start text-[12px] text-rk-ghost underline underline-offset-2 transition-colors hover:text-rk-dim"
+                >
+                  {manuelOuvert ? "masquer le collage manuel" : "ou coller un jeton manuellement"}
+                </button>
+              </>
+            ) : (
+              <p className="rk-prose">
+                Pour créer un canal d’un simple tap Telegram, configurez un bot manager (son jeton dans
+                <span className=""> manager/token</span>, mode gestion activé). En attendant, collez un
+                jeton de bot manuellement ci-dessous.
+              </p>
+            )}
+
+            {/* Collage manuel : secours (manager absent) ou repli avance. */}
+            {agents.length > 0 && (!manager?.configured || manuelOuvert) && (
+              <div className="flex flex-col gap-2.5 border-t border-rk-line-soft pt-3">
+                <p className="rk-prose">
+                  Le jeton du bot est envoyé au moteur puis oublié : jamais réaffiché, seule son
+                  empreinte est conservée. Le canal démarre aussitôt.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    className={`${champ} flex-1`}
+                    value={nomManuel}
+                    placeholder="nom-du-canal"
+                    aria-label="Nom du canal"
+                    onChange={(e) => setNomManuel(e.target.value)}
+                  />
+                  <select
+                    className={champ}
+                    value={agentManuel}
+                    aria-label="Agent joint par ce canal"
+                    onChange={(e) => setAgentManuel(e.target.value)}
+                  >
+                    {agents.map((a) => (
+                      <option key={a.slug} value={a.slug}>
+                        {a.name ?? a.slug}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  className={champ}
+                  type="password"
+                  ref={refJeton}
+                  placeholder="jeton du bot"
+                  aria-label="Jeton du bot"
+                  autoComplete="off"
+                  onChange={(e) => setJetonSaisi(e.target.value.trim().length > 0)}
+                />
+                <button
+                  type="button"
+                  className="self-start rk-btn"
+                  disabled={!nomManuel.trim() || !jetonSaisi || !agentManuel || occupe}
+                  onClick={creerManuel}
+                >
+                  {occupe ? "…" : "Créer le canal"}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* ---------- canaux existants ---------- */}
@@ -339,9 +454,6 @@ export function ChannelsPanel({
                       type="button"
                       onClick={() => setSelection(c.slug)}
                       className={` border px-3 py-1.5 text-[12.5px] transition-colors ${
-                        // Selectionner n'est pas agir : le filet de selection
-                        // est en encre. Le vermillon reste pour ce qui attend
-                        // un geste, sinon il finit par tout couvrir.
                         selection === c.slug
                           ? "border-rk-rule bg-rk-sel text-rk-bright"
                           : "border-rk-line text-rk-mid hover:text-rk-bright"
@@ -351,7 +463,7 @@ export function ChannelsPanel({
                       {c.unreadable
                         ? " (illisible)"
                         : !c.started
-                          ? " (créé, non démarré)"
+                          ? " (démarrage échoué)"
                           : live?.down
                             ? " (rompu)"
                             : ""}
@@ -361,8 +473,8 @@ export function ChannelsPanel({
               </div>
             )}
             <p className="rk-prose">
-              Cette liste est lue sur le disque du moteur : elle survit aux redémarrages.
-              L’état de chaque canal est celui du moteur au moment de la lecture.
+              Les canaux écoutent en permanence : dès leur création et à chaque démarrage du moteur.
+              Il n’y a rien à démarrer à la main.
             </p>
           </div>
 
@@ -373,28 +485,89 @@ export function ChannelsPanel({
               </span>
               <p className="rk-prose">
                 Le fichier de ce canal existe sur le disque mais ne peut pas être lu :{" "}
-                <span className="">{entree.error}</span>. Aucun geste n’est possible
-                tant qu’il n’est pas réparé ou supprimé à la main.
+                <span className="">{entree.error}</span>. Aucun geste n’est possible tant qu’il n’est
+                pas réparé ou supprimé à la main.
               </p>
             </div>
           )}
 
           {selection && entree && !entree.unreadable && !selectionVivante && (
             <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
-              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Canal non démarré</span>
+              <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
+                Canal injoignable
+              </span>
               <p className="rk-prose">
-                Les conversations et les approbateurs vivent dans la liaison active : tant que ce
-                canal n’est pas démarré, le moteur n’a rien à en dire. Le démarrage exige un jeton
-                de bot valide et un accès réseau.
+                Ce canal existe sur le disque mais sa liaison n’a pas pu s’ouvrir (jeton invalide ou
+                réseau). Le moteur retente à chaque démarrage ; il n’y a rien à relancer à la main.
               </p>
-              <button type="button" className={`${bouton} self-start`} disabled={occupe} onClick={demarrer}>
-                {occupe ? "…" : "Démarrer le canal"}
-              </button>
             </div>
           )}
 
           {selection && selectionVivante && (
             <>
+              {/* ---------- identite : 3 noms a ne pas confondre ---------- */}
+              <div className="flex flex-col gap-2 border-t border-rk-line pt-4">
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Identité</span>
+                {identite === null ? (
+                  <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
+                ) : identite === "echec" ? (
+                  <div className="text-[12.5px] text-rk-ghost">
+                    Le nom du bot n’a pas pu être mesuré (le canal répond pourtant).
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2 text-[12.5px]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-[130px] text-rk-ghost">Nom d’affichage</span>
+                      {editionNom === null ? (
+                        <>
+                          <span className="text-rk-mid">{identite.first_name ?? "—"}</span>
+                          <button
+                            type="button"
+                            className="text-[12px] text-rk-ghost underline underline-offset-2 hover:text-rk-dim"
+                            onClick={() => setEditionNom(identite.first_name ?? "")}
+                          >
+                            éditer
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            className={`${champ} flex-1`}
+                            value={editionNom}
+                            aria-label="Nouveau nom d'affichage"
+                            onChange={(e) => setEditionNom(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className={bouton}
+                            disabled={!editionNom.trim() || occupe}
+                            onClick={enregistrerNom}
+                          >
+                            Enregistrer
+                          </button>
+                          <button
+                            type="button"
+                            className="text-[12px] text-rk-ghost hover:text-rk-dim"
+                            onClick={() => setEditionNom(null)}
+                          >
+                            annuler
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-[130px] text-rk-ghost">@username</span>
+                      <span className="text-rk-mid">{identite.username ? `@${identite.username}` : "—"}</span>
+                      <span className="text-[12px] text-rk-faint">figé à vie</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="w-[130px] text-rk-ghost">Nom interne</span>
+                      <span className="text-rk-mid">{selection}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* ---------- appairage ---------- */}
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
@@ -413,9 +586,7 @@ export function ChannelsPanel({
                       key={String(d.chat_id)}
                       className="flex items-center justify-between border border-rk-line-soft px-3 py-2"
                     >
-                      <span className=" text-[12.5px] text-rk-mid">
-                        chat {String(d.chat_id)}
-                      </span>
+                      <span className=" text-[12.5px] text-rk-mid">chat {String(d.chat_id)}</span>
                       <button
                         type="button"
                         className={bouton}
@@ -428,9 +599,7 @@ export function ChannelsPanel({
                   ))
                 )}
                 {nbApprouves > 0 && (
-                  <div className="text-[12px] text-rk-ghost">
-                    {nbApprouves} conversation(s) déjà approuvée(s).
-                  </div>
+                  <div className="text-[12px] text-rk-ghost">{nbApprouves} conversation(s) déjà approuvée(s).</div>
                 )}
               </div>
 
@@ -440,13 +609,9 @@ export function ChannelsPanel({
                 {approbateurs === null ? (
                   <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
                 ) : approbateurs.length === 0 ? (
-                  <div className="text-[12.5px] text-rk-ghost">
-                    Personne ne peut approuver depuis ce canal.
-                  </div>
+                  <div className="text-[12.5px] text-rk-ghost">Personne ne peut approuver depuis ce canal.</div>
                 ) : (
-                  <div className=" text-[12.5px] text-rk-mid">
-                    {approbateurs.map(String).join(", ")}
-                  </div>
+                  <div className=" text-[12.5px] text-rk-mid">{approbateurs.map(String).join(", ")}</div>
                 )}
                 <div className="flex gap-2">
                   <input
@@ -465,16 +630,6 @@ export function ChannelsPanel({
                     Ajouter
                   </button>
                 </div>
-              </div>
-
-              {/* ---------- arret ---------- */}
-              <div className="flex items-center justify-between border-t border-rk-line pt-4">
-                <span className="text-[12.5px] text-rk-dim">
-                  Arrêter le canal coupe la liaison. La configuration reste sur le disque.
-                </span>
-                <button type="button" className={bouton} disabled={occupe} onClick={arreter}>
-                  Arrêter
-                </button>
               </div>
             </>
           )}

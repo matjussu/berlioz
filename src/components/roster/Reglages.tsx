@@ -42,7 +42,7 @@ export function Reglages({
     {
       id: "canaux",
       titre: "Canaux",
-      quoi: "Les liaisons Telegram et Discord : créer, démarrer, appairer une conversation, désigner un approbateur.",
+      quoi: "Les liaisons Telegram : créer un canal d'un tap, appairer une conversation, désigner un approbateur, éditer le nom d'affichage.",
       onOuvrir: onCanaux,
     },
     {

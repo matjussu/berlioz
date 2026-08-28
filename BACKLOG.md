@@ -1082,7 +1082,7 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
-## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (EN COURS, Lot A livre)
+## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots LIVRES, en attente verif D + cloture)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
 > les agents jusqu'a nouvel ordre. La page marche deja techniquement -> chantier de SIMPLIFICATION
@@ -1110,7 +1110,13 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   - **G-creation (un tap cree un canal VIVANT) - falsifiee.** Preuve POSITIVE : live (token enfant fonctionnel) + test mock C2 (poll manager nourri d'un update managed_bot -> canal DEMARRE avec le token enfant, relie a l'agent, setMyName applique, intention consommee). Levier `managed-bot-token-non-recupere` : le poller recoit l'update et matche l'intention mais saute getManagedBotToken -> aucun canal (C4). C2(positif) vs C4(sabote) = dents mesurees. Test `test-canal-managed.mjs` (C0 api / C1 verbe+intention / C2 completion / C3 no-muet / C4 falsif). Cable `test:managed` + `test:sec` + SORTIE_NON_ROUGE.
   - **Frontiere C/D** (tranchee Jarvis+Matteo) : backend-pur, la presentation UI du deep-link (remplace le champ "coller jeton") absorbee en D. Non-reg canal complete verte (telegram T1-T6/T2, channel-list, channel-ecoute, nommage, allume, appairage-verbe, cold-start, double-start). tsc --noEmit 0.
 
-- **Lot D - fusion front (une seule surface)** - OUVERT (dernier, absorbe B et C). Mesure Phase 0 : CanalWizard.tsx (421 l.) + ChannelsPanel.tsx (487 l.) dupliquent l'interface Allowlist (34-41 ~ 45-52) + formulaire create/pair/approbateur/stop. Cible : panneau progressif unique (le wizard perd 2 etapes : plus de "coller jeton" ni "demarrer"), hook + primitives partages, 2 portes preservees (FirstLaunch + Reglages). Inclut le nettoyage du libelle "Telegram et Discord" (Reglages.tsx:45, Discord abandonne).
+- **Lot D - fusion front (une seule surface)** - LIVRE (branche `feat/berlioz-canaux-d-fusion-front`, stackee sur C, en attente verif Jarvis). Front-pur, DERNIER lot. `CanalWizard.tsx` SUPPRIME ; `ChannelsPanel.tsx` devient l'unique surface, atteignable par les 2 portes (FirstLaunch `onCanaux` + Reglages `onCanaux`), un seul contrat Allowlist (avant : declare 2x a l'identique).
+  - **Creation par tap (lot C)** : quand un bot manager est configure (`manager.status`), le chemin NOMINAL = choisir un agent + nom d'affichage -> deep-link (`channel.createViaManaged`) -> "Ouvrir dans Telegram" -> le canal apparait SEUL (relecture channel.list bornee a la vie du composant, on ne le fabrique pas a l'ecran). Collage manuel de jeton garde en SECOURS (manager absent, ou choix avance).
+  - **Toujours allume (lot B)** : retire le start/stop UI + l'etat "cree, non demarre" (branche morte). Un canal injoignable (jeton invalide) est dit honnetement ("Canal injoignable"), plus de bouton "demarrer".
+  - **Nom d'affichage editable (lot A)** : bloc Identite qui distingue enfin les 3 identites confondues - nom d'affichage (editable via `channel.setName`, rend la mesure getMe) / @username (fige a vie) / slug interne.
+  - Nettoyage libelle Reglages.tsx:45 (Telegram-only, plus de "demarrer" ni Discord). Jeton (secours) toujours champ NON CONTROLE (jamais dans le DOM).
+  - Gate : tsc --noEmit 0, vite build 0 (2s), verif par LECTURE (ADR 25/08). Temoin VISUEL = recette live Matteo a la cloture (WSL tue les suites navigateur, pas de baseline pixel sur un lot qui change l'UI expres).
+  - **Verify Playwright** (encodaient l'ancienne UI ; l'ADR 25/08 superséde le verify-kit visuel pour les lots UI-changing) : `berlioz-surfaces` (surface "assistant-canal" retiree, wizard disparu) + `canaux-ui` (assertions start/stop + "cree non demarre" retirees, adapte au chemin de secours + always-on) MIS A JOUR PAR LECTURE (non relances sous WSL). `onboarding-canal-ui.verif.mjs` (100% wizard) + `canaux-reel.verif.mjs` (start/stop + vrai jeton d'exercice) RETIRES : orphelins (aucun script npm), testaient du comportement DISPARU ; le levier `wizard-etat-fantome` reste couvert par son CASE dans test-falsification.
 
 ## 0-undecies. Nouvel agent pilote par l'intendant (chantier) 2026-08-27 -> CLOS 2026-08-28 (5 briques livrees)
 
