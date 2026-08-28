@@ -56,6 +56,14 @@ export const SABOTAGES = {
   // de l'agent contient le texte relu" ROUGISSE.
   "creation-ignore-claude-md": "agent.create ignore le claude_md relu et retombe sur le template pauvre -> G2 tombe : l'agent ne porte PAS ce que l'utilisateur a valide",
 
+  // ---- Brique 2, G : la brique RECOMMANDE, elle ne BRANCHE JAMAIS. En clair, le
+  // handler brouillon-out ne fait que transporter les recommandations vers l'ecran
+  // (aucun appel a une fonction de branchement). Sous ce sabotage, une reco de
+  // plugin BRANCHE reellement l'outil sur l'agent cible (la vraie ecrireAttributionSp)
+  // -> G tombe : une recommandation a modifie le setup de l'agent. Le test exige
+  // que l'assertion "le nouvel agent n'a rien de plus du fait des recos" rougisse.
+  "reco-branche-outil": "une recommandation d'outil BRANCHE reellement le plugin sur l'agent cible (ecrireAttributionSp) au lieu de rester une simple recommandation a l'ecran -> G tombe : la brique a branche au lieu de recommander",
+
   // ---- Lot DESTINATAIRE SUIVI (01/08). Un seul levier, et il ne fabrique
   // rien : il DEPLACE l'enregistrement.
   //

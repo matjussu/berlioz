@@ -45,11 +45,11 @@ process.on("message", async (msg) => {
   if (msg.type !== "send") return;
 
   /** Meme aller-retour que l'outil MCP agent_brouillon : on attend le verdict. */
-  const brouiller = (claudeMd) => {
+  const brouiller = (claudeMd, recommandations) => {
     const callId = prochainAppel++;
     return new Promise((resolve) => {
       enAttente.set(callId, resolve);
-      process.send?.({ type: "brouillon-out", callId, claude_md: claudeMd });
+      process.send?.({ type: "brouillon-out", callId, claude_md: claudeMd, recommandations });
     });
   };
 
@@ -80,7 +80,16 @@ process.on("message", async (msg) => {
     "",
   ].join("\n");
 
-  const r = await brouiller(claudeMd);
+  // Recommandations (brique 2) : deux VALIDES (dans le catalogue) et une FANTOME
+  // (hors catalogue). Le superviseur doit ne transporter que les valides. Elles
+  // NE BRANCHENT RIEN : le test verifie qu'aucune attribution n'est ecrite.
+  const recommandations = [
+    { type: "plugin", id: "context7", nom: "Context7", pourquoi: "docs a jour des libs" },
+    { type: "connecteur", id: "notion", nom: "Notion", pourquoi: "acces aux notes" },
+    { type: "plugin", id: "faux-plugin-fantome", nom: "Fantome", pourquoi: "n'existe pas au catalogue" },
+  ];
+
+  const r = await brouiller(claudeMd, recommandations);
   dire(`brouillon : ${r.ok ? "transmis" : "refuse"}\n`);
   process.send?.({ type: "stream", payload: { type: "result" } });
   process.send?.({ type: "idle" });

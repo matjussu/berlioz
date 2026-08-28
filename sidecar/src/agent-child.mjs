@@ -368,11 +368,22 @@ const agentServer = createSdkMcpServer({
   tools: [
     tool(
       "agent_brouillon",
-      "Transmet a l'ecran le CLAUDE.md que tu as redige pour le nouvel agent, pour que l'utilisateur le relise. N'ecrit rien sur le disque et ne cree pas l'agent : c'est un brouillon, l'utilisateur valide ensuite. Appelle-le UNE fois, avec le texte complet.",
+      "Transmet a l'ecran le CLAUDE.md que tu as redige pour le nouvel agent, plus tes recommandations d'outils de la maison. N'ecrit rien sur le disque et ne cree/ne branche rien : c'est un brouillon, l'utilisateur valide ensuite. Appelle-le UNE fois, avec le texte complet.",
       {
         claude_md: z.string().describe("le CLAUDE.md COMPLET que tu as redige, tel quel"),
+        recommandations: z
+          .array(
+            z.object({
+              type: z.enum(["plugin", "categorie", "connecteur"]).describe("le genre d'outil recommande"),
+              id: z.string().describe("l'identifiant EXACT du catalogue fourni dans la consigne"),
+              nom: z.string().optional().describe("le nom lisible de l'outil"),
+              pourquoi: z.string().optional().describe("en une phrase sobre, en quoi c'est utile a ce role"),
+            }),
+          )
+          .optional()
+          .describe("les outils de la maison recommandes pour cet agent, choisis dans le catalogue. RECOMMANDE seulement, rien n'est branche. Liste vide acceptee."),
       },
-      (args) => appelBrouillon(args.claude_md),
+      (args) => appelBrouillon(args.claude_md, args.recommandations),
     ),
   ],
 });
@@ -404,11 +415,16 @@ async function appelProjet(verbe, params, cible) {
 /** Aller-retour IPC pour la GENERATION d'un brouillon d'agent. A la difference
  *  de appelProjet, le superviseur n'ecrit RIEN sur disque : il pousse le
  *  brouillon a l'ecran (evenement transient) et rend son verdict. */
-async function appelBrouillon(claudeMd) {
+async function appelBrouillon(claudeMd, recommandations) {
   const callId = nextCallId++;
   const result = await new Promise((resolve) => {
     busCalls.set(callId, resolve);
-    process.send?.({ type: "brouillon-out", callId, claude_md: String(claudeMd ?? "") });
+    process.send?.({
+      type: "brouillon-out",
+      callId,
+      claude_md: String(claudeMd ?? ""),
+      recommandations: Array.isArray(recommandations) ? recommandations : [],
+    });
   });
   return {
     content: [

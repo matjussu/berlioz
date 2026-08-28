@@ -284,7 +284,19 @@ export function consigneCreation({ nom, but, dossiers = [] }) {
  * que le fichier genere est un livrable et que la consigne est le seul endroit
  * ou l'exiger avant la generation.
  */
-export function consigneBrouillonAgent({ nom, role, outils = "" }) {
+export function consigneBrouillonAgent({ nom, role, outils = "", catalogue = { plugins: [], categories: [], connecteurs: [] } }) {
+  const lignesCatalogue = [
+    catalogue.plugins?.length
+      ? `- Plugins : ${catalogue.plugins.map((p) => `${p.id} (${p.nom})`).join(", ")}`
+      : null,
+    catalogue.categories?.length
+      ? `- Categories (bundles de plugins) : ${catalogue.categories.map((c) => `${c.id} [${(c.plugins ?? []).join(", ")}]`).join(" ; ")}`
+      : null,
+    catalogue.connecteurs?.length
+      ? `- Connecteurs : ${catalogue.connecteurs.map((c) => `${c.id} (${c.nom})`).join(", ")}`
+      : null,
+  ].filter(Boolean);
+
   return [
     `Redige le fichier d'instructions (CLAUDE.md) d'un nouvel agent nomme "${nom}".`,
     role
@@ -295,6 +307,16 @@ export function consigneBrouillonAgent({ nom, role, outils = "" }) {
       ? `L'utilisateur a mentionne des outils qu'il aimerait pour cet agent : ${outils}. Tiens-en compte dans le TEXTE (une phrase de contexte au plus), mais N'INSTALLE RIEN et ne promets aucun outil : le jeu d'outils reel est decide ailleurs.`
       : "L'utilisateur n'a mentionne aucun outil particulier.",
     "",
+    "DOCUMENTE-TOI SUR LE WEB pendant que tu prepares le fichier, avec les outils",
+    "WebSearch et WebFetch, pour DEUX buts :",
+    "1. les bonnes pratiques ACTUELLES d'ecriture d'un CLAUDE.md et les",
+    "   recommandations d'Anthropic pour un agent - applique-les au fichier que tu",
+    "   produis ;",
+    "2. de quoi juger quels outils de la maison seraient utiles a ce role.",
+    "Cherche vraiment, ne te fie pas a ta memoire : les URLs de doc changent",
+    "(docs.anthropic.com redirige). Si une recherche echoue, dis-le dans ton resume",
+    "et continue sans elle.",
+    "",
     "Ecris un CLAUDE.md RICHE et utile, pas un squelette : l'identite de l'agent,",
     "ce qu'il fait et ce qu'il ne fait pas, comment il communique, ses regles de",
     "travail. Reste fidele a ce que l'utilisateur a decrit : n'invente pas de",
@@ -302,11 +324,22 @@ export function consigneBrouillonAgent({ nom, role, outils = "" }) {
     "",
     "STYLE OBLIGATOIRE : aucun emoji, aucun tiret long (ni cadratin ni demi-",
     "cadratin). Utilise le tiret simple, les deux-points ou la virgule. Ecris en",
-    "francais.",
+    "francais. Le meme style vaut pour tes recommandations ci-dessous.",
+    "",
+    "RECOMMANDE des outils de la maison utiles a ce role, SANS RIEN BRANCHER. Tu ne",
+    "choisis QUE dans ce catalogue, rien d'autre n'existe :",
+    ...(lignesCatalogue.length ? lignesCatalogue : ["- (catalogue vide : ne recommande aucun outil)"]),
+    "Rends tes recommandations dans le parametre `recommandations` de l'outil",
+    "agent_brouillon : une liste d'objets {type, id, nom, pourquoi}, ou type vaut",
+    '"plugin", "categorie" ou "connecteur", id est l\'identifiant EXACT du',
+    "catalogue ci-dessus, et pourquoi dit en une phrase sobre en quoi c'est utile a",
+    "CE role. Ne recommande que ce qui sert vraiment : une liste vide est une",
+    "reponse valable. Tu RECOMMANDES, tu ne branches rien - c'est l'utilisateur qui",
+    "decidera plus tard.",
     "",
     "Quand ton CLAUDE.md est pret, appelle l'outil `agent_brouillon` en lui",
-    "passant le TEXTE COMPLET du CLAUDE.md. N'ECRIS RIEN sur le disque et ne cree",
-    "pas l'agent : l'utilisateur relit ton brouillon d'abord, et c'est lui qui",
-    "valide.",
+    "passant le TEXTE COMPLET du CLAUDE.md et tes `recommandations`. N'ECRIS RIEN",
+    "sur le disque et ne cree pas l'agent : l'utilisateur relit ton brouillon",
+    "d'abord, et c'est lui qui valide.",
   ].join("\n");
 }
