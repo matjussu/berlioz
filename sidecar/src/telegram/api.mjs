@@ -80,6 +80,19 @@ export class TelegramApi {
     return this.call("getMe");
   }
 
+  /**
+   * Nom d'AFFICHAGE du bot (le first_name vu dans Telegram), editable a tout
+   * moment. A ne pas confondre avec le @username, fige a vie des la creation :
+   * setMyName ne touche QUE le nom d'affichage. `languageCode` optionnel cible
+   * une locale ; absent, c'est le nom par defaut, toutes langues.
+   */
+  setMyName({ name, languageCode } = {}) {
+    return this.call("setMyName", {
+      name,
+      ...(languageCode ? { language_code: languageCode } : {}),
+    });
+  }
+
   getUpdates({
     offset,
     timeout = 25,

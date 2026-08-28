@@ -1195,6 +1195,13 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     "deps-cycle-avale",
     "deps-amont-inconnu-ignore",
     "horloge-epinglee-en-production",
+    // ---- Lot A REGLAGES/CANAUX (28/08). Exerce par l'ASSERTION de
+    // test-canal-nommage.mjs (auto-falsifiant, differentiel) : il lance dans le
+    // meme run un renommage HONNETE (le nom rendu par getMe == le nom demande)
+    // et un renommage SABOTE (nom rendu == l'ancien), puis exige qu'ils
+    // DIFFERENT. Sa sortie attendue est verte : ce n'est pas une entree de ce
+    // harnais, qui attend un rouge sous levier.
+    "nommage-sans-effet",
   ]);
   const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
   const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));

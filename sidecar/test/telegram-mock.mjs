@@ -35,7 +35,19 @@ export function makeTransport(token) {
 
     let result;
     if (method === "getMe") {
-      result = { id: 42, is_bot: true, username: "roster_test_bot" };
+      // first_name = le nom d'AFFICHAGE, reflet de setMyName (defaut sinon).
+      // Le @username reste fige (comme chez Telegram : fige a vie).
+      result = {
+        id: 42,
+        is_bot: true,
+        username: "roster_test_bot",
+        first_name: s.bot_name ?? "Roster Test Bot",
+      };
+    } else if (method === "setMyName") {
+      // Le nom d'affichage change REELLEMENT dans l'etat du mock : un getMe
+      // ulterieur le refletera (c'est la mesure qui prouve le changement).
+      s.bot_name = params.name;
+      result = true;
     } else if (method === "getUpdates") {
       const from = params.offset ?? 0;
       result = (s.updates ?? []).filter((u) => u.update_id >= from);

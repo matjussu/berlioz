@@ -4413,6 +4413,21 @@ const METHODS = {
     const me = await conn.api.getMe();
     return { username: me?.username ?? null, first_name: me?.first_name ?? null };
   },
+  // Nom d'AFFICHAGE editable du bot (setMyName). Trois identites a ne pas
+  // confondre : le slug interne du canal (le champ "nom" de la creation, fige),
+  // le @username (fige A VIE), et ce nom d'affichage - le SEUL editable. On
+  // applique PUIS on rend la MESURE getMe qui suit, jamais le nom demande : la
+  // preuve que le nom a change appartient a l'API, pas a notre optimisme (meme
+  // honnetete que channel.info). Canal non demarre = erreur nommee
+  // (getConnector). Le token ni son empreinte ne sortent d'ici.
+  "channel.setName": async ({ connector, name }) => {
+    const conn = getConnector(connector);
+    // sabotage nommage-sans-effet : l'appel reel est saute -> getMe rendra
+    // l'ancien nom et le temoin "le nom rendu == le nom demande" rougit.
+    if (!sabotaged("nommage-sans-effet")) await conn.api.setMyName({ name });
+    const me = await conn.api.getMe();
+    return { username: me?.username ?? null, first_name: me?.first_name ?? null };
+  },
   "channel.poll": async ({ connector }) => ({
     delivered: await getConnector(connector).pollOnce(),
   }),
