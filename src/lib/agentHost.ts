@@ -847,6 +847,12 @@ const isTauri = () => "__TAURI_INTERNALS__" in window;
  */
 const BRIDGE_PORT = import.meta.env?.VITE_BRIDGE_PORT ?? "8790";
 const BRIDGE_URL = `ws://localhost:${BRIDGE_PORT}`;
+// SPIKE JETABLE (chemin B) : force le transport WebSocket MEME en Tauri, pour
+// que l'app Windows WebView2 joigne le sidecar WSL via ws://localhost:8790
+// (le stdio-Tauri spawnerait un node Windows, pas le moteur WSL). Pose a la
+// construction : VITE_FORCE_WS=1. Defaut off -> aucun changement de comportement.
+// A RETIRER avec le reste du spike, ne pas merger sur main.
+const FORCE_WS = import.meta.env?.VITE_FORCE_WS === "1";
 
 export class AgentHost {
   private child: Child | null = null;
@@ -908,7 +914,7 @@ export class AgentHost {
 
   private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
-    if (isTauri()) {
+    if (isTauri() && !FORCE_WS) {
       // L'URL de la sentinelle etait LUE par le superviseur et transmise par
       // personne (mesure du 22/07) : `sentinelleUrl` valait donc toujours
       // null en usage reel, et la capacite de diagnostic annoncee n'existait
