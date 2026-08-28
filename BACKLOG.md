@@ -1082,6 +1082,30 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
+## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (EN COURS, Lot A livre)
+
+> Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
+> les agents jusqu'a nouvel ordre. La page marche deja techniquement -> chantier de SIMPLIFICATION
+> UX, pas de branchement. Quatre axes valides : (1) creation par Managed Bots (Bot API 9.6, tap
+> Telegram au lieu du collage manuel de token), (2) nom d'AFFICHAGE editable (setMyName), (3) canal
+> TOUJOURS allume (retrait du start/stop user-facing), (4) fusion des deux composants front qui font
+> le meme travail (CanalWizard + ChannelsPanel). Ordre 2026-08-28-1715 (analyse-d'abord). Phase 0
+> re-verifiee a la main + verif croisee Jarvis : Managed Bots app-side = 100% HTTP Bot API, AUCUN
+> MTProto (bots.createBot pas necessaire) ; toujours-allume orthogonal a la suspension idle du 20/08
+> (poller dans le sidecar, agent dans un process enfant, le connecteur ne publie que sur message
+> reel, connector.mjs:478/480/673). Sequence : A,B independants du bot manager -> lancables tout de
+> suite ; C isole, preuve live bloquee tant que Matteo n'a pas monte un bot manager + Bot Management
+> Mode ; D en dernier (absorbe B et C).
+
+- **Lot A - nom d'affichage editable (setMyName)** - LIVRE (branche `feat/berlioz-canaux-a-setmyname`, en attente verif Jarvis). Backend seul, zero UI. `TelegramApi.setMyName({name, languageCode})` (absent avant : api.mjs n'avait que getMe/getUpdates/sendMessage/editMessageText/answerCallbackQuery/setMessageReaction). Nouveau verbe superviseur `channel.setName({connector, name})` qui applique PUIS rend la MESURE getMe qui suit - jamais le nom demande (meme honnetete que channel.info, supervisor.mjs). Distingue les 3 identites que l'UI confondait : slug interne du canal (le champ "nom", fige, supervisor.mjs:3193) / @username (fige a vie) / nom d'affichage (le SEUL editable, ce lot).
+  - **G-nommage (setMyName change le nom REEL, prouve par getMe) - falsifiee.** Levier `nommage-sans-effet` (sabotage.mjs) : sous sabotage, channel.setName saute l'appel setMyName reel -> getMe rend l'ancien nom -> le temoin "le nom rendu == le nom demande" rougit. Test `test-canal-nommage.mjs` (N0 unite api + N1 verbe integration child+mock + N2 falsif) : clean -> N1 nom rendu == "Intendant Berlioz" + relecture getMe confirme + setMyName reellement appele cote API ; sabote -> nom rendu reste l'ancien + AUCUN appel setMyName (rougit). Mock etendu (setMyName + getMe.first_name reflete). Cable `test:nommage` + `test:sec` ; declare SORTIE_NON_ROUGE dans test-falsification.mjs (auto-falsifiant, exerce par assertion, pas un orphelin). Gate : test-canal-nommage 0, non-reg canal verte (test-telegram/channel-list/appairage-verbe/channel-ecoute), tsc --noEmit 0.
+
+- **Lot B - canal TOUJOURS allume** - OUVERT (prochain, independant du bot manager). Mesure Phase 0 : PAS d'auto-start au boot aujourd'hui (sequence boot supervisor.mjs:4700-4755 sans startConnector ; un canal cree reste "cree, non demarre" et ne survit pas au restart comme poller). Cible : auto-start de tous les connecteurs au boot (pattern reprendreMobile) + creation auto-start + retrait UI du start/stop + `channel.stop` garde en INTERNE (rotation/409/suppression). G-toujours-allume falsifiable via un levier no-boot-autostart (message a un canal jamais demarre a la main arrive ; sabote -> n'arrive pas).
+
+- **Lot C - creation par Managed Bots (Bot API 9.6)** - OUVERT, PREUVE LIVE bloquee sur setup Matteo (bot manager dedie "Berlioz manager" + Bot Management Mode via BotFather). Mesure Phase 0 (3 sources) : flux 100% HTTP (deep-link `t.me/newbot/{manager}/{new_username}?name=...` -> tap Telegram -> update ManagedBotUpdated via getUpdates `allowed_updates:["managed_bot"]` -> `getManagedBotToken(bot_id)` -> token). Cout : poller manager permanent + son token lock. Plan B si ca coince : BotFather manuel + wizard range.
+
+- **Lot D - fusion front (une seule surface)** - OUVERT (dernier, absorbe B et C). Mesure Phase 0 : CanalWizard.tsx (421 l.) + ChannelsPanel.tsx (487 l.) dupliquent l'interface Allowlist (34-41 ~ 45-52) + formulaire create/pair/approbateur/stop. Cible : panneau progressif unique (le wizard perd 2 etapes : plus de "coller jeton" ni "demarrer"), hook + primitives partages, 2 portes preservees (FirstLaunch + Reglages). Inclut le nettoyage du libelle "Telegram et Discord" (Reglages.tsx:45, Discord abandonne).
+
 ## 0-undecies. Nouvel agent pilote par l'intendant (chantier) 2026-08-27 -> CLOS 2026-08-28 (5 briques livrees)
 
 > Chantier "Reglages > Nouvel agent" : la creation d'agent, pilotee par l'intendant. Il ne se

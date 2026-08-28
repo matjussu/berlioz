@@ -671,6 +671,17 @@ export const SABOTAGES = {
   // (regle 9).
   "statut-ignore-age":
     "deriverStatut court-circuite les seuils d'age (7j/30j) et rend toujours 'actif' : un depot dont le dernier commit date de mois affiche Actif au lieu d'Inactif/Archive - le statut cesse de suivre l'activite reelle.",
+
+  // ---- Lot A du chantier REGLAGES/CANAUX (28/08). Un levier. Le verbe
+  // channel.setName modifie le nom d'AFFICHAGE reel du bot (setMyName) et le
+  // PROUVE en rendant la mesure getMe qui SUIT l'appel - jamais le nom demande.
+  // Ce levier saute l'appel setMyName reel : le nom ne change pas chez Telegram,
+  // mais le verbe rend quand meme. La garantie a des dents precisement parce
+  // qu'elle rend getMe : sous ce levier, getMe rend l'ancien nom -> le temoin
+  // "le nom rendu == le nom demande" rougit. Sans lui, "change vraiment" et
+  // "rend le nom demande sans l'appliquer" donneraient le meme vert.
+  "nommage-sans-effet":
+    "channel.setName saute l'appel setMyName reel : le nom d'affichage du bot n'est pas modifie chez Telegram, mais le verbe rend quand meme (la mesure getMe qui suit rend l'ancien nom, le temoin doit rougir).",
 };
 
 /**
