@@ -2811,7 +2811,7 @@ function brancherOutils(slug, outils) {
  * imports simultanes ecriraient leurs ecritures dans le journal de l'autre :
  * le compte serait juste et l'imputation fausse, ce qui est le pire des deux.
  */
-async function lancerIntendance(genre, cible, consigne) {
+async function lancerIntendance(genre, cible, consigne, image) {
   if (operationCourante) {
     const en = lireOperation(WORKSPACE, operationCourante);
     throw new Error(
@@ -2866,7 +2866,7 @@ async function lancerIntendance(genre, cible, consigne) {
     params: lireOperation(WORKSPACE, operationCourante),
   });
 
-  chatSend(SLUG_INTENDANT, consigne);
+  chatSend(SLUG_INTENDANT, consigne, image);
   return {
     agent: SLUG_INTENDANT,
     operation: operationCourante,
@@ -2919,11 +2919,15 @@ function stopAllAgents() {
   return vises.map(([slug]) => slug);
 }
 
-function chatSend(slug, text) {
+function chatSend(slug, text, image) {
   const entry = registry.get(slug);
   if (!entry || entry.status === STATUS.STOPPED) throw new Error(`agent non demarre: ${slug}`);
   entry.status = STATUS.WORKING;
-  entry.child.send({ type: "send", text });
+  // Une image jointe (drop, brique 4) voyage sur le champ `image` du message IPC,
+  // jamais dans le texte (anti-pave D2). L'enfant en fait un bloc image.
+  entry.child.send(
+    image && image.data && image.media_type ? { type: "send", text, image } : { type: "send", text },
+  );
   write({ event: "agent.status", params: agentStatus(slug) });
   return { queued: true };
 }
@@ -4006,9 +4010,15 @@ const METHODS = {
   // Le slug est l'identite CIBLE de l'agent a creer, saisie a l'ecran (derivee du
   // nom). On le valide ici, comme agent.create, et on le memorise : l'intendant
   // ne le connait pas et n'en a pas besoin pour rediger.
-  "agent.brouiller": async ({ nom, role, slug, outils }) => {
+  "agent.brouiller": async ({ nom, role, slug, outils, lien, image }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
+    // Image deposee (brique 4) : bloc image joint a la consigne. On ne garde que
+    // ce qui a une forme valide (media_type image + data) ; sinon on ignore.
+    const img =
+      image && typeof image.data === "string" && /^image\//.test(String(image.media_type ?? ""))
+        ? { media_type: String(image.media_type), data: String(image.data) }
+        : null;
     const r = await lancerIntendance(
       "creation-agent",
       nom ?? slug,
@@ -4016,10 +4026,17 @@ const METHODS = {
         nom: nom ?? slug,
         role: role ?? "",
         outils: outils ?? "",
+        // Lien depose par l'utilisateur (brique 4) : contexte a WebFetch. Vide si
+        // rien depose. WebFetch est deja pre-approuve pour l'intendant (brique 2).
+        lien: String(lien ?? "").trim(),
+        // Image deposee (brique 4) : elle est jointe en bloc a ce meme message,
+        // la consigne dit a l'intendant de la regarder.
+        avecImage: !!img,
         // Le catalogue des outils de la maison, injecte : l'intendant recommande
         // depuis lui (brique 2), il ne lit aucun fichier.
         catalogue: catalogueOutils(),
       }),
+      img,
     );
     brouillonEnCours = { slug, nom: nom ?? slug, role: role ?? "" };
     return { ...r, suivre: "intendance.brouillon" };
