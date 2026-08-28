@@ -1165,13 +1165,13 @@ Detail des 3 lots de la brique 1 :
 Chantier CLOS le 28/08. Cinq briques livrees et verifiees bout en bout (chacune analyse-d'abord + falsification ou preuve live par lot, re-verifiee a la main par Jarvis en worktree isole) :
 - Brique 1 - creation intelligente : l'intendant genere un CLAUDE.md riche, l'utilisateur relit un brouillon puis valide, fiche posee au maximum (model + effort choix user, allowed_tools productif, mode auto). G1 (rien sur disque avant validation) + G2 (l'agent porte le relu). EN PROD.
 - Brique 2 - l'intendant se documente sur le web (WebSearch/WebFetch) et recommande des outils du catalogue, sans rien brancher. G "recommande, ne branche jamais". EN PROD.
-- Brique 3 - les recommandations deviennent actionnables : l'utilisateur coche, l'agent nait avec les outils branches (live au premier boot). G3 "rien branche sans selection" (subsume G2). Sur main, batch deploy.
-- Brique 4 - deposer un lien et/ou une image, analyses comme contexte (WebFetch pour le lien ; bloc image livre a la session intendant pour l'image, garde D2 anti-pave). Preuves live, dont une image dont le role - present SEULEMENT dans l'image - a genere un CLAUDE.md d'analyste crypto. Sur main, batch deploy.
-- Brique 5 - bloc Conseils de l'intendant (conception, amelioration, vigilance), lecture seule. Sur main, batch deploy.
+- Brique 3 - les recommandations deviennent actionnables : l'utilisateur coche, l'agent nait avec les outils branches (live au premier boot). G3 "rien branche sans selection" (subsume G2). EN PROD (batch).
+- Brique 4 - deposer un lien et/ou une image, analyses comme contexte (WebFetch pour le lien ; bloc image livre a la session intendant pour l'image, garde D2 anti-pave). Preuves live, dont une image dont le role - present SEULEMENT dans l'image - a genere un CLAUDE.md d'analyste crypto. EN PROD (batch).
+- Brique 5 - bloc Conseils de l'intendant (conception, amelioration, vigilance), lecture seule. EN PROD (batch).
 
 Point de securite durable tranche pendant le chantier : pre-approuver un outil dans allowed_tools le rend "allow" AVANT le garde catastrophe (decisionOutil), donc Bash reste hors pre-approbation (le mode auto suffit au "non bride"). Toutes les falsifications appellent la VRAIE fonction sous sabotage (brouillon-ecrit-disque, creation-ignore-claude-md, reco-branche-outil, branche-hors-selection), jamais un sabotage artificiel.
 
-Etat a la cloture : prod = 1407744 (briques 1+2 deployees). main = 4ebd556 (briques 1-5). RESTE : le BATCH DEPLOY des briques 3+4+5 (un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) + la recette complete = cloture definitive en prod.
+Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 
