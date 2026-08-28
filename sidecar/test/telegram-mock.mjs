@@ -48,6 +48,11 @@ export function makeTransport(token) {
       // ulterieur le refletera (c'est la mesure qui prouve le changement).
       s.bot_name = params.name;
       result = true;
+    } else if (method === "getManagedBotToken") {
+      // Managed Bots : rend un token enfant factice DERIVE de l'user_id (le param
+      // prouve live). On trace l'appel pour que le vecteur asserte la recuperation.
+      result = `9${params.user_id}:CHILD-TOKEN-MOCK`;
+      s.managed_token_calls = (s.managed_token_calls ?? []).concat([params.user_id]);
     } else if (method === "getUpdates") {
       const from = params.offset ?? 0;
       result = (s.updates ?? []).filter((u) => u.update_id >= from);

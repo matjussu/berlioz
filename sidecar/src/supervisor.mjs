@@ -3398,6 +3398,194 @@ function reprendreConnecteurs() {
   }
 }
 
+/**
+ * Cree un canal ET le demarre (best-effort). Extrait du verbe channel.create
+ * (lot B) pour etre reutilise par la completion Managed Bots (lot C) : un canal
+ * cree par un tap doit vivre exactement comme un canal cree a la main. Un echec
+ * de demarrage laisse la config sur disque (started:false), la creation ne casse
+ * pas. Levier canal-no-boot-autostart : pas d'auto-demarrage.
+ */
+function creerCanalEtDemarrer({ name, agent, token, emojiVu }) {
+  const r = createConnector({ name, agent, token, emojiVu });
+  let started = false;
+  if (!sabotaged("canal-no-boot-autostart")) {
+    try {
+      startConnector(stripSlug(r.slug));
+      started = true;
+    } catch (e) {
+      write({
+        event: "supervisor.log",
+        params: {
+          level: "warn",
+          message: `demarrage a la creation impossible pour ${r.slug} : ${String(e?.message || e)}`,
+        },
+      });
+    }
+  }
+  return { ...r, started };
+}
+
+// ---------- Managed Bots (lot C) : le bot manager cree des canaux sur un tap ----------
+//
+// CONTRAT PROUVE LIVE le 28/08 contre le vrai Telegram (script de preuve
+// one-shot, hors depot) : le tap d'un deep-link t.me/newbot/<manager>/<username>
+// fait recevoir au manager un update `managed_bot` { user, bot:{id,username} }
+// via getUpdates (allowed_updates DOIT inclure "managed_bot"), puis
+// getManagedBotToken({ user_id: bot.id }) rend le token du bot enfant. Le param
+// user_id est l'id du BOT ENFANT (contre-intuitif), etabli par la mesure.
+
+let manager = null; // { api, username, offset, running, pollAbort } quand configure
+
+function managerDir() {
+  return path.join(WORKSPACE, "manager");
+}
+function lireManagerOffset() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(managerDir(), "offset.json"), "utf8")).offset ?? 0;
+  } catch {
+    return 0;
+  }
+}
+function ecrireManagerOffset(offset) {
+  fs.mkdirSync(managerDir(), { recursive: true });
+  fs.writeFileSync(path.join(managerDir(), "offset.json"), JSON.stringify({ offset }) + "\n");
+}
+function lireIntentions() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(managerDir(), "pending.json"), "utf8"));
+  } catch {
+    return {};
+  }
+}
+function ecrireIntentions(obj) {
+  fs.mkdirSync(managerDir(), { recursive: true });
+  fs.writeFileSync(path.join(managerDir(), "pending.json"), JSON.stringify(obj, null, 2) + "\n");
+}
+
+/**
+ * Au boot : si un token manager est present (~/AgentDesk/manager/token, place
+ * par Matteo en 0600), demarrer le poller manager. Tolerant comme
+ * reprendreMobile/reprendreConnecteurs : pas de token -> pas de poller, pas de
+ * crash. Verrou de token PROPRE (le token manager est distinct des tokens de
+ * canal ; 1 token = 1 poller s'applique).
+ */
+async function demarrerManager() {
+  const tp = path.join(managerDir(), "token");
+  if (!fs.existsSync(tp)) return; // pas de bot manager configure
+  const token = fs.readFileSync(tp, "utf8").trim();
+  if (!token) return;
+  const hash = tokenHash(token);
+  const holder = tokenLocks.get(hash);
+  if (holder && holder !== "__manager__" && !sabotaged("t2-no-token-lock")) {
+    write({ event: "manager.log", params: { level: "warn", message: "token manager deja polle ailleurs (verrou)" } });
+    return;
+  }
+  const api = new TelegramApi(token, transportFactory ? transportFactory(token) : undefined);
+  let username = null;
+  try {
+    const me = await api.getMe();
+    username = me?.username ?? null;
+  } catch (e) {
+    write({ event: "manager.log", params: { level: "warn", message: `getMe manager echoue : ${String(e?.message || e)}` } });
+  }
+  manager = { api, username, offset: lireManagerOffset(), running: true, pollAbort: null };
+  tokenLocks.set(hash, "__manager__");
+  write({ event: "manager.ready", params: { username } });
+  if (!process.env.ROSTER_CANAL_SANS_BOUCLE && !sabotaged("canal-boucle-morte")) {
+    managerLoop().catch((e) =>
+      write({ event: "manager.log", params: { level: "warn", message: `boucle manager : ${String(e?.message || e)}` } })
+    );
+  }
+}
+
+async function managerLoop() {
+  while (manager?.running) {
+    const t0 = Date.now();
+    try {
+      await managerPollOnce();
+    } catch (e) {
+      if (!manager?.running) return;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (manager?.running && Date.now() - t0 < 500) await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+/** Un tour de poll manager. Pilotable a la main par le RPC manager.poll (comme
+ *  channel.poll pour les connecteurs) : c'est le point deterministe des tests. */
+async function managerPollOnce() {
+  if (!manager) return { handled: 0 };
+  manager.pollAbort = new AbortController();
+  const updates = await manager.api.getUpdates({
+    offset: manager.offset,
+    allowedUpdates: ["managed_bot"],
+    signal: manager.pollAbort.signal,
+  });
+  let handled = 0;
+  for (const u of updates ?? []) {
+    manager.offset = u.update_id + 1;
+    ecrireManagerOffset(manager.offset);
+    if (u.managed_bot) {
+      await handleManagedBot(u.managed_bot);
+      handled++;
+    }
+  }
+  return { handled };
+}
+
+/** Un bot enfant vient d'etre cree : le relier a l'INTENTION qui l'a demande. */
+async function handleManagedBot(managed) {
+  const bot = managed?.bot ?? {};
+  const username = bot.username ?? null;
+  const intents = lireIntentions();
+  const intent = username ? intents[username] : null;
+  if (!intent) {
+    // Pas de creation MUETTE : on ne cree jamais un canal qu'on n'a pas demande.
+    write({ event: "manager.orphelin", params: { username, bot_id: bot.id ?? null } });
+    return;
+  }
+  // Levier managed-bot-token-non-recupere : on saute la recuperation du token
+  // -> aucun canal cree -> le temoin "un tap cree un canal vivant" rougit.
+  if (sabotaged("managed-bot-token-non-recupere")) {
+    write({ event: "manager.token-saute", params: { username } });
+    return;
+  }
+  let childToken;
+  try {
+    childToken = await manager.api.getManagedBotToken({ userId: bot.id });
+  } catch (e) {
+    write({ event: "manager.log", params: { level: "warn", message: `getManagedBotToken echoue : ${String(e?.message || e)}` } });
+    return;
+  }
+  if (!childToken) {
+    write({ event: "manager.log", params: { level: "warn", message: "token enfant vide" } });
+    return;
+  }
+  try {
+    creerCanalEtDemarrer({ name: intent.slug, agent: intent.agent, token: childToken });
+    if (intent.displayName) {
+      try {
+        await getConnector(intent.slug).api.setMyName({ name: intent.displayName });
+      } catch (e) {
+        write({ event: "manager.log", params: { level: "warn", message: `setMyName echoue : ${String(e?.message || e)}` } });
+      }
+    }
+    const rest = lireIntentions();
+    delete rest[username];
+    ecrireIntentions(rest);
+    write({ event: "manager.canal-cree", params: { connector: `tg:${intent.slug}`, agent: intent.agent, username } });
+  } catch (e) {
+    write({ event: "manager.log", params: { level: "warn", message: `creation canal via managed echoue : ${String(e?.message || e)}` } });
+  }
+}
+
+function slugifie(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function suffixeCourt() {
+  return Math.random().toString(36).slice(2, 6);
+}
+
 // ---------- boucle stdio ----------
 
 /**
@@ -4400,32 +4588,39 @@ const METHODS = {
     relayDecision(approval_id, "denied", "demande expiree");
     return e;
   },
-  "channel.create": ({ name, agent, token, emoji_vu }) => {
-    const r = createConnector({ name, agent, token, emojiVu: emoji_vu });
-    // Always-on : un canal cree ECOUTE aussitot. Best-effort : si le demarrage
-    // echoue (jeton deja polle par un autre canal -> verrou 1=1, jeton invalide,
-    // reseau), la CONFIG reste sur le disque, le canal existe non-demarre
-    // (started:false), le boot ou un geste le rattrapera - on ne fait PAS
-    // echouer la CREATION pour un echec de demarrage.
-    // Levier canal-no-boot-autostart : neutralise l'auto-demarrage a la creation
-    // (comme au boot) -> le canal reste muet, le temoin G-toujours-allume rougit.
-    let started = false;
-    if (!sabotaged("canal-no-boot-autostart")) {
-      try {
-        startConnector(stripSlug(r.slug));
-        started = true;
-      } catch (e) {
-        write({
-          event: "supervisor.log",
-          params: {
-            level: "warn",
-            message: `demarrage a la creation impossible pour ${r.slug} : ${String(e?.message || e)}`,
-          },
-        });
-      }
-    }
-    return { ...r, started };
+  // Always-on (lot B) : un canal cree ECOUTE aussitot, best-effort. Le corps est
+  // dans creerCanalEtDemarrer, partage avec la completion Managed Bots (lot C).
+  "channel.create": ({ name, agent, token, emoji_vu }) =>
+    creerCanalEtDemarrer({ name, agent, token, emojiVu: emoji_vu }),
+  // Managed Bots (lot C) : cree un canal par un TAP Telegram, sans coller de
+  // jeton. Rend un deep-link + memorise une INTENTION {username, slug, agent,
+  // displayName} ; le poller manager la consomme a la reception de l'update
+  // managed_bot. username CONFIGURABLE (le front D pourra l'ajuster) ; defaut
+  // berlioz_<agent>_<suffixe>_bot (doit finir par "bot", contrainte Telegram).
+  "channel.createViaManaged": ({ agent, displayName = null, username = null }) => {
+    if (!fs.existsSync(path.join(WORKSPACE, "agents", agent))) throw new Error(`agent inconnu: ${agent}`);
+    if (!manager || !manager.username)
+      throw new Error("bot manager non configure (aucun manager/token lu au demarrage)");
+    const suffixe = suffixeCourt();
+    const slugAgent = slugifie(agent) || "agent";
+    const slug = `${slugAgent}-${suffixe}`;
+    const uname = username || `berlioz_${slugAgent.replace(/-/g, "_")}_${suffixe}_bot`;
+    const intents = lireIntentions();
+    intents[uname] = { username: uname, slug, agent, displayName, created: new Date().toISOString() };
+    ecrireIntentions(intents);
+    const deepLink =
+      `https://t.me/newbot/${manager.username}/${uname}` +
+      (displayName ? `?name=${encodeURIComponent(displayName)}` : "");
+    return { deep_link: deepLink, username: uname, slug, manager: manager.username };
   },
+  "manager.status": () => ({
+    configured: Boolean(manager),
+    username: manager?.username ?? null,
+    running: Boolean(manager?.running),
+  }),
+  // Point deterministe des tests (comme channel.poll pour les connecteurs) : un
+  // tour de poll manager pilote a la main.
+  "manager.poll": () => managerPollOnce(),
   // REBIND : deplace un connecteur EXISTANT vers un autre agent, sans recreer le
   // bot ni retoucher le token. Aucun verbe ne le faisait (create/start/stop/info
   // seulement), donc l'UI ne pouvait pas passer @Roster3Bot de `dev` a `jarvis`.
@@ -4789,6 +4984,9 @@ reprendreMobile();
 // Always-on : reprendre TOUS les canaux du disque (pas de condition, un canal
 // existe pour ecouter). Avant ready, pour qu'ils soient joignables des l'annonce.
 reprendreConnecteurs();
+// Managed Bots (lot C) : demarrer le poller manager si un token est configure
+// (~/AgentDesk/manager/token). Tolerant : pas de token -> pas de poller.
+await demarrerManager();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 // C3 (2c) : APRES ready, reconstruire les ENDORMIS depuis le disque et les
 // RE-ABONNER au bus. Sans l'abonnement, apres un restart une publication vers un
@@ -4825,6 +5023,10 @@ readJsonLines(
 );
 
 process.stdin.on("end", () => {
+  if (manager) {
+    manager.running = false;
+    manager.pollAbort?.abort();
+  }
   for (const conn of connectors.values()) conn.stop();
   for (const slug of registry.keys()) stopAgent(slug);
   process.exit(0);
