@@ -186,6 +186,9 @@ export function AgentSetup({
   // Outils recommandes par l'intendant (brique 2). LECTURE SEULE : on les montre
   // dans l'Epreuve, rien n'est branche.
   const [recommandations, setRecommandations] = useState<Recommandation[]>([]);
+  // Outils que l'utilisateur COCHE pour les brancher au valider (brique 3). Clefs
+  // `type:id`. DECOCHE par defaut : rien n'est branche sans un geste explicite (G3).
+  const [aBrancher, setABrancher] = useState<Set<string>>(new Set());
 
   const parcourir = async () => {
     setErreur(null);
@@ -279,6 +282,11 @@ export function AgentSetup({
         model,
         effort,
         allowed_tools: OUTILS_COMPLET,
+        // Les outils COCHES dans l'Epreuve, branches a la creation (brique 3).
+        // Vide si l'utilisateur n'a rien coche : rien n'est branche (G3).
+        outils_a_brancher: recommandations
+          .filter((r) => aBrancher.has(`${r.type}:${r.id}`))
+          .map((r) => ({ type: r.type, id: r.id })),
       });
       onDone(slug);
     } catch (e) {
@@ -408,28 +416,47 @@ export function AgentSetup({
             </label>
           </div>
 
-          {/* RECOMMANDATIONS, LECTURE SEULE. L'intendant les a tirees du catalogue
-              de la maison d'apres le role ; l'ecran ne fait que les montrer. La
-              brique RECOMMANDE, elle ne branche rien - et l'ecran le DIT, comme il
-              dit que l'agent n'existe pas encore. */}
+          {/* RECOMMANDATIONS ACTIONNABLES (brique 3). L'intendant les tire du
+              catalogue d'apres le role ; l'utilisateur COCHE ce qu'il veut. Rien
+              n'est branche sans une case cochee - decoche par defaut, et l'ecran
+              le DIT, comme il dit que l'agent n'existe pas encore. */}
           {recommandations.length > 0 && (
             <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="rk-libelle">Recommandations outils</span>
-                <span className="text-[11px] text-rk-ghost">suggéré par l'intendant, rien n'est branché</span>
+                <span className="text-[11px] text-rk-ghost">
+                  cochez ce que l'agent doit avoir ; décoché = simple suggestion
+                </span>
               </div>
               <ul className="flex flex-col gap-2">
-                {recommandations.map((r, i) => (
-                  <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
-                    <div className="flex items-baseline gap-2.5">
-                      <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_RECO[r.type] ?? r.type}</span>
-                      <span className="text-[12.5px] text-rk-bright">{r.nom || r.id}</span>
-                    </div>
-                    {r.pourquoi && (
-                      <span className="text-[11.5px] leading-relaxed text-rk-dim">{r.pourquoi}</span>
-                    )}
-                  </li>
-                ))}
+                {recommandations.map((r, i) => {
+                  const cle = `${r.type}:${r.id}`;
+                  return (
+                    <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
+                      <label className="flex cursor-pointer items-baseline gap-2.5">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5 size-3.5 flex-none cursor-pointer"
+                          style={{ accentColor: "var(--rk-accent)" }}
+                          checked={aBrancher.has(cle)}
+                          onChange={(e) => {
+                            setABrancher((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(cle);
+                              else next.delete(cle);
+                              return next;
+                            });
+                          }}
+                        />
+                        <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_RECO[r.type] ?? r.type}</span>
+                        <span className="text-[12.5px] text-rk-bright">{r.nom || r.id}</span>
+                      </label>
+                      {r.pourquoi && (
+                        <span className="pl-[26px] text-[11.5px] leading-relaxed text-rk-dim">{r.pourquoi}</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -451,6 +478,7 @@ export function AgentSetup({
               onClick={() => {
                 setBrouillon("");
                 setRecommandations([]);
+                setABrancher(new Set());
                 setPhase("saisie");
               }}
               className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline disabled:text-rk-mute"
