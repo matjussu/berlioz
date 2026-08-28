@@ -666,6 +666,15 @@ export interface StreamPayload {
   };
 }
 
+/** Un outil de la maison recommande par l'intendant (brique 2). LECTURE SEULE :
+ *  une recommandation ne branche rien, c'est l'utilisateur qui decidera. */
+export interface Recommandation {
+  type: "plugin" | "categorie" | "connecteur";
+  id: string;
+  nom: string;
+  pourquoi: string;
+}
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
@@ -678,7 +687,16 @@ export type HostEvent =
   // relit puis appelle agent.create ; il ne passe pas par l'etat roster.
   | {
       event: "intendance.brouillon";
-      params: { operation: string; slug: string; nom: string; role: string; claude_md: string };
+      params: {
+        operation: string;
+        slug: string;
+        nom: string;
+        role: string;
+        claude_md: string;
+        // Outils de la maison recommandes par l'intendant (brique 2), LECTURE
+        // SEULE : rien n'est branche, l'ecran ne fait que les montrer.
+        recommandations: Recommandation[];
+      };
     }
   | { event: "agent.status"; params: AgentStatus }
   // TRAFIC DU BUS (C6) : emis a chaque livraison d'une enveloppe. Le fil de

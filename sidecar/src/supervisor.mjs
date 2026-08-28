@@ -101,7 +101,7 @@ import { garantirIsolationMcp } from "./mcp/isolation.mjs";
 import { lire as lireMcp, valider as validerMcp, empreinte as empreinteMcp, nomsAMonter, serveursAMonter } from "./mcp/declares.mjs";
 import { CATALOGUE as CATALOGUE_CONNECTEURS, connecteursDe, ecrireAttribution } from "./mcp/connecteurs-par-agent.mjs";
 import { statutConnecteurs } from "./mcp/statut-connecteurs.mjs";
-import { CATALOGUE_PLUGINS, cheminPlugin, pluginsSkillsDe, ecrireAttributionSp } from "./mcp/skills-plugins-par-agent.mjs";
+import { CATALOGUE_PLUGINS, CATEGORIES, cheminPlugin, pluginsSkillsDe, ecrireAttributionSp } from "./mcp/skills-plugins-par-agent.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Binaire enfant surchargeable UNIQUEMENT pour les tests de securite (on
@@ -2311,6 +2311,11 @@ function startAgent(slug) {
         return;
       }
       const claudeMd = String(msg.claude_md ?? "");
+      // RECOMMANDATIONS D'OUTILS (brique 2), filtrees au catalogue (anti-fantome).
+      // Elles NE BRANCHENT RIEN : elles voyagent avec le brouillon, a l'ecran, en
+      // lecture seule. Le seul chemin qui branche un outil est le centre de
+      // reglages de l'agent, jamais ce geste.
+      const recos = recommandationsValides(msg.recommandations);
       // LEVIER DE FALSIFICATION (regle 9). Sous ce sabotage, le brouillon
       // MATERIALISE l'agent sur disque AVANT toute validation - exactement le
       // desastre que G1 interdit. En clair, ce bloc n'existe pas : rien n'est
@@ -2322,6 +2327,16 @@ function startAgent(slug) {
           allowed_tools: ["Read", "Glob", "Grep"],
           claudeMd,
         });
+      }
+      // LEVIER DE FALSIFICATION G (brique 2, regle 9) : la brique RECOMMANDE, elle
+      // ne BRANCHE JAMAIS. En clair, aucune ligne ici n'appelle une fonction de
+      // branchement - les recos ne font que voyager vers l'ecran. Sous ce
+      // sabotage, une reco de plugin BRANCHE reellement l'outil sur l'agent cible
+      // (la VRAIE ecrireAttributionSp), exactement ce que G interdit. Levier reel,
+      // pas artificiel : c'est la fonction de branchement du produit.
+      if (sabotaged("reco-branche-outil")) {
+        const plugins = recos.filter((r) => r.type === "plugin").map((r) => r.id);
+        if (plugins.length) ecrireAttributionSp(brouillonEnCours.slug, { plugins });
       }
       // Un marqueur au journal : l'operation a bien PRODUIT un brouillon (etat
       // "faite"), SANS transporter le corps du texte. Le corps part par
@@ -2346,6 +2361,8 @@ function startAgent(slug) {
           nom: brouillonEnCours.nom,
           role: brouillonEnCours.role,
           claude_md: claudeMd,
+          // Recommandations d'outils, lecture seule : rien n'est branche.
+          recommandations: recos,
         },
       });
       child.send({ type: "bus-result", callId: msg.callId, ok: true });
@@ -2702,6 +2719,48 @@ function startAgent(slug) {
   return agentStatus(slug);
 }
 
+// LE CATALOGUE DES OUTILS DE LA MAISON, pour la brique 2 (recommandations). Il
+// est INJECTE dans la consigne de l'intendant : la source de verite est ici (les
+// constantes du moteur), l'intendant ne lit aucun fichier. C'est le "tenir
+// compte du setup global". Plugins, categories (bundles) et connecteurs.
+function catalogueOutils() {
+  return {
+    plugins: Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => ({ id, nom: def.nom })),
+    categories: Object.entries(CATEGORIES).map(([id, plugins]) => ({ id, plugins })),
+    connecteurs: Object.entries(CATALOGUE_CONNECTEURS).map(([id, def]) => ({ id, nom: def?.nom ?? id })),
+  };
+}
+
+// GARDE ANTI-RECO-FANTOME : on ne garde que les recommandations dont l'id EXISTE
+// au catalogue, pour son type. Une faute de frappe de l'intendant (plugin/
+// connecteur qui n'existe pas) serait une reco vide de sens a l'ecran ; on la
+// laisse tomber en silence plutot que de la montrer. Rend une liste propre
+// {type, id, nom, pourquoi}.
+function recommandationsValides(recos) {
+  const out = [];
+  for (const r of Array.isArray(recos) ? recos : []) {
+    const type = r?.type;
+    const id = r?.id;
+    const existe =
+      type === "plugin"
+        ? !!CATALOGUE_PLUGINS[id]
+        : type === "categorie"
+          ? !!CATEGORIES[id]
+          : type === "connecteur"
+            ? !!CATALOGUE_CONNECTEURS[id]
+            : false;
+    if (existe) {
+      out.push({
+        type,
+        id,
+        nom: String(r.nom ?? id),
+        pourquoi: String(r.pourquoi ?? ""),
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * LANCE UNE OPERATION D'INTENDANCE.
  *
@@ -2748,6 +2807,16 @@ async function lancerIntendance(genre, cible, consigne) {
       // GENERATION D'AGENT (brique 1) : redige le CLAUDE.md d'un nouvel agent et
       // le transmet a l'ecran pour relecture. N'ecrit rien sur disque.
       "mcp__berlioz-agent__agent_brouillon",
+      // RECHERCHE WEB (brique 2) : l'intendant se documente pendant qu'il redige
+      // (bonnes pratiques + reco Anthropic) et juge quels outils recommander.
+      // Pre-approuves = ils passent net (sinon ils defereraient de toute facon en
+      // auto). Ce sont des lectures RESEAU : le garde catastrophe ne les concerne
+      // pas (il ne couvre que Bash), donc les pre-approuver ne retire aucun garde
+      // - contrairement a Bash (mesure brique 1, decisionOutil verifie preApproved
+      // avant estCatastrophe). Differes : l'agent les charge via ToolSearch (deja
+      // infra-approuve) puis les invoque, mesure preuve live 28/08.
+      "WebSearch",
+      "WebFetch",
     ],
     claudeMd: CLAUDE_MD_INTENDANT,
   });
@@ -3903,7 +3972,14 @@ const METHODS = {
     const r = await lancerIntendance(
       "creation-agent",
       nom ?? slug,
-      consigneBrouillonAgent({ nom: nom ?? slug, role: role ?? "", outils: outils ?? "" }),
+      consigneBrouillonAgent({
+        nom: nom ?? slug,
+        role: role ?? "",
+        outils: outils ?? "",
+        // Le catalogue des outils de la maison, injecte : l'intendant recommande
+        // depuis lui (brique 2), il ne lit aucun fichier.
+        catalogue: catalogueOutils(),
+      }),
     );
     brouillonEnCours = { slug, nom: nom ?? slug, role: role ?? "" };
     return { ...r, suivre: "intendance.brouillon" };

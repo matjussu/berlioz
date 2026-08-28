@@ -13,7 +13,7 @@
 // la seule porte (voir docs/NON-VERIFIE.md).
 
 import { useEffect, useState } from "react";
-import { agentHost } from "@/lib/agentHost";
+import { agentHost, type Recommandation } from "@/lib/agentHost";
 import { couleurAgent } from "@/lib/agentAvatar";
 import { AgentAvatar } from "./AgentAvatar";
 
@@ -50,6 +50,13 @@ const OUTILS_COMPLET = [
   "WebFetch",
   "NotebookEdit",
 ];
+
+// Libelles des genres de recommandation (brique 2). Table de NOMS, pas de logique.
+const TYPE_RECO: Record<string, string> = {
+  plugin: "Plugin",
+  categorie: "Catégorie",
+  connecteur: "Connecteur",
+};
 
 // Selecteur de dossier NATIF. Il n'existe que dans la fenetre Tauri : en mode
 // navigateur (dev-bridge, et donc nos captures) il n'y a pas de systeme de
@@ -176,6 +183,9 @@ export function AgentSetup({
   const [model, setModel] = useState<string | null>(null);
   const [effort, setEffort] = useState<string | null>(null);
   const [listeModeles, setListeModeles] = useState<ListeModeles | null>(null);
+  // Outils recommandes par l'intendant (brique 2). LECTURE SEULE : on les montre
+  // dans l'Epreuve, rien n'est branche.
+  const [recommandations, setRecommandations] = useState<Recommandation[]>([]);
 
   const parcourir = async () => {
     setErreur(null);
@@ -205,6 +215,7 @@ export function AgentSetup({
     const off = agentHost.onEvent((ev) => {
       if (ev.event === "intendance.brouillon" && ev.params.slug === slug) {
         setBrouillon(ev.params.claude_md);
+        setRecommandations(ev.params.recommandations ?? []);
         setPhase("relecture");
       }
     });
@@ -397,6 +408,32 @@ export function AgentSetup({
             </label>
           </div>
 
+          {/* RECOMMANDATIONS, LECTURE SEULE. L'intendant les a tirees du catalogue
+              de la maison d'apres le role ; l'ecran ne fait que les montrer. La
+              brique RECOMMANDE, elle ne branche rien - et l'ecran le DIT, comme il
+              dit que l'agent n'existe pas encore. */}
+          {recommandations.length > 0 && (
+            <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="rk-libelle">Recommandations outils</span>
+                <span className="text-[11px] text-rk-ghost">suggéré par l'intendant, rien n'est branché</span>
+              </div>
+              <ul className="flex flex-col gap-2">
+                {recommandations.map((r, i) => (
+                  <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
+                    <div className="flex items-baseline gap-2.5">
+                      <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_RECO[r.type] ?? r.type}</span>
+                      <span className="text-[12.5px] text-rk-bright">{r.nom || r.id}</span>
+                    </div>
+                    {r.pourquoi && (
+                      <span className="text-[11.5px] leading-relaxed text-rk-dim">{r.pourquoi}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -413,6 +450,7 @@ export function AgentSetup({
               disabled={occupe}
               onClick={() => {
                 setBrouillon("");
+                setRecommandations([]);
                 setPhase("saisie");
               }}
               className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline disabled:text-rk-mute"
@@ -503,7 +541,8 @@ export function AgentSetup({
           <div className="flex items-center gap-2.5 border border-rk-line bg-rk-header px-3.5 py-3">
             <span className="rk-pulse size-[7px] flex-none bg-rk-accent" />
             <span className="text-[12.5px] text-rk-dim">
-              {nom.trim() || slug} rédige son CLAUDE.md. Vous le relirez avant qu'il soit créé.
+              {nom.trim() || slug} se documente sur le web et rédige son CLAUDE.md. Cela prend un
+              moment. Vous le relirez, avec ses recommandations d'outils, avant qu'il soit créé.
             </span>
           </div>
         )}
