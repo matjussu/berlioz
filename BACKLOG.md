@@ -1082,17 +1082,17 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
-## 0-undecies. Nouvel agent via l'intendant (creation intelligente, brique 1) 2026-08-27 - EN COURS (Lot A livre)
+## 0-undecies. Nouvel agent pilote par l'intendant (chantier) 2026-08-27 - EN COURS (brique 1 LIVREE en prod, enrichissements a venir)
 
-> Chantier "Reglages > Nouvel agent". La creation actuelle (AgentSetup -> agent.create) ecrit un
-> CLAUDE.md template pauvre, zero LLM. Objectif produit : l'utilisateur decrit librement l'agent,
-> l'intendant (agent heberge) genere un CLAUDE.md riche, l'utilisateur relit un BROUILLON puis
-> valide, l'agent est cree avec le CLAUDE.md relu et une fiche posee au maximum (model + effort
-> choix utilisateur, allowed_tools complet, mode auto). Gouverne par l'ADR "agents heberges non
-> brides, garde-fous anti-bug gardes". Ordre 2026-08-27-1706, plan Phase 0 valide par Matteo.
-> Decoupage : Lot A (capacite intendant + generation) / Lot B (relecture + validation front +
-> model/effort/tools/auto a la creation) / Lot C (refonte page). Branche dev accumulee, merge
-> groupe + deploy + test live a la fin.
+> Chantier "Reglages > Nouvel agent" : la creation d'agent, pilotee par l'intendant. Il ne se
+> clot PAS avec la brique 1 - il continue par des enrichissements (correction de scope Matteo,
+> 28/08).
+
+**BRIQUE 1 (colonne vertebrale : creation intelligente) - LIVREE EN PROD le 28/08, recette live validee par Matteo.** La creation passe d'un CLAUDE.md template pauvre (zero LLM) a : l'utilisateur decrit librement l'agent, l'intendant (agent heberge) genere un CLAUDE.md riche, l'utilisateur RELIT un brouillon puis valide, et l'agent nait avec le relu et une fiche complete (model + effort au choix, allowed_tools productif, mode auto acquis a l'hebergement). 3 lots analyse-d'abord, chacun re-verifie a la main par Jarvis (worktree isole) avec la falsif regle 9 rejouee. Groupe merge PR #95, deploye. Prod = d3885c1. Ordre 2026-08-27-1706 (brique-1-specifique) = done. Gouverne par l'ADR "agents heberges non brides, garde-fous anti-bug gardes". Point de securite tranche par la mesure : pre-approuver un outil dans allowed_tools l'alloue AVANT le garde catastrophe (decisionOutil), donc pre-approuver Bash le bypasserait ; retenu (arbitrage Matteo, option A) : set productif SAUF Bash, Bash reste utilisable via l'auto-defer, garde catastrophe garde.
+
+**BRIQUES SUIVANTES (chantier EN COURS, a dispatcher quand Matteo choisit).** Recherche web par l'agent cree ; drop d'un lien / d'une photo -> derivation d'outils, skills, MCP ; conseils elabores de l'intendant pendant la creation ; democratisation du geste projet. YAGNI tenu en brique 1 : ces enrichissements etaient explicitement hors scope de l'ordre 2026-08-27-1706.
+
+Detail des 3 lots de la brique 1 :
 
 - **Lot A - capacite intendant d'ecriture d'agent + generation** - LIVRE (branche `feat/berlioz-nouvel-agent-intendant-b1`, en attente verif Jarvis). L'intendant gagne un outil `agent_brouillon` (serveur MCP `berlioz-agent`, monte intendant-only sous le meme gate `outilsProjet` que `berlioz-projet`) qui emet un IPC `brouillon-out`. Handler superviseur dedie, SEPARE de `projet-out` (une seule regle : le journal d'intendance ne trace que des ecritures de projet). Nouveau genre d'operation `creation-agent`, `consigneBrouillonAgent` (impose regle 11 dans le texte genere), verbe UI `agent.brouiller` (lance l'intendant, memorise l'identite cible saisie a l'ecran). Le brouillon voyage par un evenement TRANSIENT `intendance.brouillon` : ni journal, ni disque. Un marqueur `agent.brouillon` (sans corps) au journal pour que l'operation se close "faite".
   - **G1 (rien sur disque tant que non valide) - STRUCTURELLE + falsifiee.** La seule capacite neuve de l'intendant n'ecrit rien ; le seul chemin qui ecrit `agents/<slug>/` est `agent.create` (bouton Valider). Levier `brouillon-ecrit-disque` (sabotage.mjs) : sous sabotage le brouillon materialise l'agent AVANT validation. Test `test-agent-brouillon.mjs` (a sec, doublure `test/brouillon-child.mjs` sur le vrai IPC) : clean -> `agents/nora` absent + temoin positif (le brouillon avec sentinelle est bien pousse) ; sabote -> present (la garantie sait rougir). Cable dans `test:brouillon` et `test:sec`.
