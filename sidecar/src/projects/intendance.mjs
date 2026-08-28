@@ -284,7 +284,7 @@ export function consigneCreation({ nom, but, dossiers = [] }) {
  * que le fichier genere est un livrable et que la consigne est le seul endroit
  * ou l'exiger avant la generation.
  */
-export function consigneBrouillonAgent({ nom, role, outils = "", lien = "", catalogue = { plugins: [], categories: [], connecteurs: [] } }) {
+export function consigneBrouillonAgent({ nom, role, outils = "", lien = "", avecImage = false, catalogue = { plugins: [], categories: [], connecteurs: [] } }) {
   const lignesCatalogue = [
     catalogue.plugins?.length
       ? `- Plugins : ${catalogue.plugins.map((p) => `${p.id} (${p.nom})`).join(", ")}`
@@ -310,6 +310,10 @@ export function consigneBrouillonAgent({ nom, role, outils = "", lien = "", cata
     lien
       ? `L'utilisateur a DEPOSE un lien a analyser comme CONTEXTE : ${lien}. Ouvre-le avec WebFetch, lis-le, et applique ce qui est pertinent au CLAUDE.md que tu produis et a tes recommandations. Si le lien est inaccessible, dis-le dans ton resume et continue sans lui.`
       : "L'utilisateur n'a depose aucun lien.",
+    "",
+    avecImage
+      ? "L'utilisateur a JOINT une IMAGE a analyser comme CONTEXTE : elle est jointe a ce message, REGARDE-la et applique ce qu'elle t'apprend au CLAUDE.md que tu produis et a tes recommandations. Decris brievement dans ton resume ce que tu en as tire."
+      : "L'utilisateur n'a joint aucune image.",
     "",
     "DOCUMENTE-TOI SUR LE WEB pendant que tu prepares le fichier, avec les outils",
     "WebSearch et WebFetch, pour DEUX buts :",

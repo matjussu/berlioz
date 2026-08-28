@@ -1177,7 +1177,17 @@ process.on("message", (msg) => {
     });
     process.send?.({ type: "ready" });
   } else if (msg.type === "send") {
-    enqueueUserText(msg.text);
+    // Une image jointe (drop utilisateur, brique 4) devient un BLOC image en plus
+    // du texte. La base64 arrive sur `image` (canal IPC transient, jamais
+    // persiste), jamais dans le texte : anti-pave (meme regle D2 que le bus).
+    if (msg.image && msg.image.data && msg.image.media_type) {
+      enqueueUserContent([
+        { type: "text", text: String(msg.text ?? "") },
+        { type: "image", source: { type: "base64", media_type: msg.image.media_type, data: msg.image.data } },
+      ]);
+    } else {
+      enqueueUserText(msg.text);
+    }
   } else if (msg.type === "bus-in") {
     injectEnvelopes(msg.envelopes ?? msg.envelope);
   } else if (msg.type === "bus-result") {

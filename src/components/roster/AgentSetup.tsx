@@ -182,6 +182,10 @@ export function AgentSetup({
   // Lien depose par l'utilisateur (brique 4) : contexte que l'intendant WebFetch
   // pendant qu'il redige. Facultatif.
   const [lien, setLien] = useState("");
+  // Image deposee (brique 4) : {media_type, data(base64)} que l'intendant REGARDE
+  // comme contexte. Facultative. imageNom = juste pour l'affichage.
+  const [image, setImage] = useState<{ media_type: string; data: string } | null>(null);
+  const [imageNom, setImageNom] = useState("");
   const [brouillon, setBrouillon] = useState("");
   const [model, setModel] = useState<string | null>(null);
   const [effort, setEffort] = useState<string | null>(null);
@@ -249,6 +253,35 @@ export function AgentSetup({
 
   // ETAPE 1 : on lance l'intendant. Il ne cree RIEN, il redige. La creation
   // reelle attend la validation (etape 2).
+  // Lecture d'une image deposee -> {media_type, data base64}. Bornee (image/*,
+  // 5 Mo) : la base64 voyage dans l'appel, on ne veut pas d'un pave.
+  const surImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setErreur(null);
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (!f.type.startsWith("image/")) {
+      setErreur("Le fichier doit être une image.");
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      setErreur("Image trop lourde (5 Mo maximum).");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setErreur("Image illisible.");
+    reader.onload = () => {
+      const url = String(reader.result ?? "");
+      const m = url.match(/^data:([^;]+);base64,(.*)$/);
+      if (!m) {
+        setErreur("Image illisible.");
+        return;
+      }
+      setImage({ media_type: m[1], data: m[2] });
+      setImageNom(f.name);
+    };
+    reader.readAsDataURL(f);
+  };
+
   const generer = async () => {
     setErreur(null);
     setOccupe(true);
@@ -260,6 +293,7 @@ export function AgentSetup({
         role: role.trim(),
         outils: outils.trim(),
         lien: lien.trim(),
+        image: image ?? undefined,
       });
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
@@ -571,6 +605,43 @@ export function AgentSetup({
             L'intendant l'ouvre et s'en sert comme contexte pour le CLAUDE.md et ses recommandations.
           </span>
         </label>
+
+        {/* Image deposee (brique 4) : l'intendant la REGARDE (bloc vision) comme
+            contexte. La base64 voyage hors du texte -> pas de fuite (D2). */}
+        <div className="flex flex-col gap-1.5">
+          <span className="rk-libelle">Image à analyser (facultatif)</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className={`rk-btn-3 ${enGeneration ? "cursor-not-allowed" : "cursor-pointer"}`}>
+              {image ? "Changer l'image" : "Choisir une image"}
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                disabled={enGeneration}
+                onChange={surImage}
+              />
+            </label>
+            {image && (
+              <span className="flex items-center gap-2 text-[12px] text-rk-dim">
+                <span className="max-w-[220px] truncate">{imageNom || "image"}</span>
+                <button
+                  type="button"
+                  disabled={enGeneration}
+                  onClick={() => {
+                    setImage(null);
+                    setImageNom("");
+                  }}
+                  className="text-[11px] tracking-[0.1em] text-rk-ghost uppercase transition-colors hover:text-rk-accent-txt disabled:text-rk-mute"
+                >
+                  retirer
+                </button>
+              </span>
+            )}
+          </div>
+          <span className="text-[11px] text-rk-ghost">
+            L'intendant la regarde et s'en sert comme contexte. Image seule, 5 Mo maximum.
+          </span>
+        </div>
 
         <div className="flex items-center gap-3.5 border border-rk-line px-3.5 py-3">
           {slug ? (
