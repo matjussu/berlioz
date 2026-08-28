@@ -675,6 +675,13 @@ export interface Recommandation {
   pourquoi: string;
 }
 
+/** Un conseil de l'intendant sur l'agent (brique 5). LECTURE SEULE, informatif :
+ *  rien n'est fait automatiquement, l'ecran ne fait que l'afficher. */
+export interface Conseil {
+  type: "conception" | "amelioration" | "vigilance";
+  texte: string;
+}
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
@@ -696,6 +703,8 @@ export type HostEvent =
         // Outils de la maison recommandes par l'intendant (brique 2), LECTURE
         // SEULE : rien n'est branche, l'ecran ne fait que les montrer.
         recommandations: Recommandation[];
+        // Conseils de l'intendant sur l'agent (brique 5), LECTURE SEULE.
+        conseils: Conseil[];
       };
     }
   | { event: "agent.status"; params: AgentStatus }

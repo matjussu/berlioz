@@ -382,8 +382,17 @@ const agentServer = createSdkMcpServer({
           )
           .optional()
           .describe("les outils de la maison recommandes pour cet agent, choisis dans le catalogue. RECOMMANDE seulement, rien n'est branche. Liste vide acceptee."),
+        conseils: z
+          .array(
+            z.object({
+              type: z.enum(["conception", "amelioration", "vigilance"]).describe("le genre de conseil"),
+              texte: z.string().describe("le conseil, une ou deux phrases sobres"),
+            }),
+          )
+          .optional()
+          .describe("tes conseils sur cet agent (conception, amelioration, vigilance), melanges selon la pertinence. INFORMATIFS, lecture seule. Liste vide acceptee."),
       },
-      (args) => appelBrouillon(args.claude_md, args.recommandations),
+      (args) => appelBrouillon(args.claude_md, args.recommandations, args.conseils),
     ),
   ],
 });
@@ -415,7 +424,7 @@ async function appelProjet(verbe, params, cible) {
 /** Aller-retour IPC pour la GENERATION d'un brouillon d'agent. A la difference
  *  de appelProjet, le superviseur n'ecrit RIEN sur disque : il pousse le
  *  brouillon a l'ecran (evenement transient) et rend son verdict. */
-async function appelBrouillon(claudeMd, recommandations) {
+async function appelBrouillon(claudeMd, recommandations, conseils) {
   const callId = nextCallId++;
   const result = await new Promise((resolve) => {
     busCalls.set(callId, resolve);
@@ -424,6 +433,7 @@ async function appelBrouillon(claudeMd, recommandations) {
       callId,
       claude_md: String(claudeMd ?? ""),
       recommandations: Array.isArray(recommandations) ? recommandations : [],
+      conseils: Array.isArray(conseils) ? conseils : [],
     });
   });
   return {

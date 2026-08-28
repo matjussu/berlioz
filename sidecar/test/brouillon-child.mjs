@@ -45,11 +45,11 @@ process.on("message", async (msg) => {
   if (msg.type !== "send") return;
 
   /** Meme aller-retour que l'outil MCP agent_brouillon : on attend le verdict. */
-  const brouiller = (claudeMd, recommandations) => {
+  const brouiller = (claudeMd, recommandations, conseils) => {
     const callId = prochainAppel++;
     return new Promise((resolve) => {
       enAttente.set(callId, resolve);
-      process.send?.({ type: "brouillon-out", callId, claude_md: claudeMd, recommandations });
+      process.send?.({ type: "brouillon-out", callId, claude_md: claudeMd, recommandations, conseils });
     });
   };
 
@@ -89,7 +89,16 @@ process.on("message", async (msg) => {
     { type: "plugin", id: "faux-plugin-fantome", nom: "Fantome", pourquoi: "n'existe pas au catalogue" },
   ];
 
-  const r = await brouiller(claudeMd, recommandations);
+  // Conseils (brique 5) : deux VALIDES (types connus) + une entree au type INVALIDE
+  // (a dropper par le form-guard) + une au texte vide (a dropper aussi).
+  const conseils = [
+    { type: "conception", texte: "Perimetre volontairement etroit : il assiste, il ne cree pas de projet." },
+    { type: "vigilance", texte: "Ne pas lui laisser deviner un contexte metier non ecrit." },
+    { type: "type-inconnu", texte: "Ce conseil a un type hors enum, il doit etre droppe." },
+    { type: "amelioration", texte: "   " },
+  ];
+
+  const r = await brouiller(claudeMd, recommandations, conseils);
   dire(`brouillon : ${r.ok ? "transmis" : "refuse"}\n`);
   process.send?.({ type: "stream", payload: { type: "result" } });
   process.send?.({ type: "idle" });
