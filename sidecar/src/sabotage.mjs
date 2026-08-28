@@ -692,6 +692,17 @@ export const SABOTAGES = {
   // sur ses deux chemins - pas deux leviers artificiels (regle 9).
   "canal-no-boot-autostart":
     "l'auto-demarrage always-on (a la creation ET au boot) est neutralise : un canal cree ou reboote n'ecoute pas -> un message a un canal jamais demarre a la main n'arrive pas (le temoin rougit).",
+
+  // ---- Lot C du chantier REGLAGES/CANAUX (28/08). Un levier. La creation par
+  // Managed Bots aboutit a un canal VIVANT parce que le poller manager, a la
+  // reception de l'update managed_bot, RECUPERE le token du bot enfant
+  // (getManagedBotToken) puis cree le canal. Ce levier saute cette recuperation :
+  // l'update est bien recu et matche a l'intention, mais aucun token n'est
+  // recupere -> aucun canal cree -> le temoin "un tap cree un canal vivant"
+  // rougit. C'est le coeur de G-creation cote automatise (le script live prouve
+  // le positif, ce levier prouve que la garantie sait echouer).
+  "managed-bot-token-non-recupere":
+    "le poller manager recoit l'update managed_bot mais NE recupere PAS le token du bot enfant (saute getManagedBotToken) : aucun canal n'est cree malgre le tap (le temoin rougit).",
 };
 
 /**

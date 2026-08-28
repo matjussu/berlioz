@@ -1208,6 +1208,11 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     // arrive) vs le meme sous le levier (canal muet, channel.poll jette, B3
     // rouge). Sa sortie attendue est verte, ce n'est pas une entree de ce harnais.
     "canal-no-boot-autostart",
+    // ---- Lot C REGLAGES/CANAUX (28/08). Exerce par l'ASSERTION de
+    // test-canal-managed.mjs (auto-falsifiant) : C2 (un tap cree un canal vivant,
+    // temoin vert) vs le meme sous le levier (aucun canal, getManagedBotToken non
+    // appele, C4 rouge). Sortie attendue verte, pas une entree de ce harnais.
+    "managed-bot-token-non-recupere",
   ]);
   const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
   const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));

@@ -93,6 +93,23 @@ export class TelegramApi {
     });
   }
 
+  // ---- Managed Bots (Bot API 9.6) ----
+  // CONTRAT PROUVE LIVE le 28/08 contre le vrai Telegram (script de preuve
+  // one-shot, hors depot) : le param `user_id` de getManagedBotToken est l'id du
+  // BOT ENFANT (managed_bot.bot.id de l'update), PAS l'id humain - contre-intuitif,
+  // etabli par la mesure (regle 13). Le manager recoit l'id via un update
+  // `managed_bot` (allowed_updates doit inclure "managed_bot").
+
+  /** Recupere le token complet d'un bot GERE. `userId` = id du bot enfant. */
+  getManagedBotToken({ userId } = {}) {
+    return this.call("getManagedBotToken", { user_id: userId });
+  }
+
+  /** Fait tourner (revoque + regenere) le token d'un bot gere. Meme `userId`. */
+  replaceManagedBotToken({ userId } = {}) {
+    return this.call("replaceManagedBotToken", { user_id: userId });
+  }
+
   getUpdates({
     offset,
     timeout = 25,
