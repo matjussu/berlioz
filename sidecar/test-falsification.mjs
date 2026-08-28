@@ -1202,6 +1202,12 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     // DIFFERENT. Sa sortie attendue est verte : ce n'est pas une entree de ce
     // harnais, qui attend un rouge sous levier.
     "nommage-sans-effet",
+    // ---- Lot B REGLAGES/CANAUX (28/08). Exerce par l'ASSERTION de
+    // test-canal-toujours-allume.mjs (auto-falsifiant) : create+boot autostart
+    // (temoins verts B1/B2, un message a un canal jamais demarre a la main
+    // arrive) vs le meme sous le levier (canal muet, channel.poll jette, B3
+    // rouge). Sa sortie attendue est verte, ce n'est pas une entree de ce harnais.
+    "canal-no-boot-autostart",
   ]);
   const sansEntree = Object.keys(SABOTAGES).filter((s) => !CASES.some((c) => c.sabotage === s));
   const orphelins = sansEntree.filter((s) => !SORTIE_NON_ROUGE.has(s));

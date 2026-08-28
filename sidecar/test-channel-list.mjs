@@ -132,7 +132,11 @@ try {
     const c = liste[0] ?? {};
     check(c.slug === "tg:canal-un", `L2: son slug est celui du moteur (${c.slug})`);
     check(c.agent === AGENT, "L2: il est rattache a son agent");
-    check(c.started === false, "L2: cree mais jamais demarre -> started est FAUX, pas absent");
+    // Always-on (lot B, 28/08) : channel.create auto-demarre le canal. L'etat
+    // "cree, non demarre" n'existe plus par la creation normale ; ici started
+    // est VRAI, honnetement rendu (pas absent). L5 garde le temoin de l'etat
+    // non-heureux (une entree illisible signalee).
+    check(c.started === true, "L2: cree -> auto-demarre (always-on) -> started est VRAI, honnetement rendu");
     check(Boolean(c.created), "L2: sa date de creation est rendue");
     const brut = JSON.stringify(liste);
     check(
@@ -152,17 +156,20 @@ try {
       liste.length === 1 && liste[0]?.slug === "tg:canal-un",
       "L3: apres redemarrage du moteur, le canal du disque est TOUJOURS liste"
     );
+    // Always-on : le canal n'est plus seulement PRESENT apres restart, il est
+    // REPRIS au boot (reprendreConnecteurs). Present ET demarre, pas un souvenir
+    // mort ni un canal sourd qu'il faudrait relancer a la main.
     check(
-      liste[0]?.started === false,
-      "L3: et son etat est redevenu honnete (non demarre), pas un souvenir"
+      liste[0]?.started === true,
+      "L3: et il est REPRIS au boot (always-on) - present ET demarre, pas a relancer a la main"
     );
   }
 
-  // ---------- L4 : demarre, la liste le dit ----------
+  // ---------- L4 : re-demarrer un canal deja auto-demarre est idempotent ----------
   {
     await rpc("channel.start", { connector: "canal-un" });
     const liste = await rpc("channel.list", undefined);
-    check(liste[0]?.started === true, "L4: un canal demarre est liste started=vrai");
+    check(liste[0]?.started === true, "L4: channel.start sur un canal deja auto-demarre reste started=vrai (idempotent)");
   }
 
   // ---------- L5 : un connector.json illisible ne confisque pas la liste ----------
