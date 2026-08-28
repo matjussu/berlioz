@@ -2761,6 +2761,42 @@ function recommandationsValides(recos) {
   return out;
 }
 
+// BRANCHE les outils SELECTIONNES sur un agent (brique 3). G3 : on ne branche QUE
+// la selection ; une selection vide/absente branche RIEN (G2 preservee). Filtre au
+// catalogue en defense en profondeur (ecrireAttribution* throw de toute facon sur
+// un id inconnu, mais on ne casse pas la creation sur un id foireux venu d'ailleurs).
+// Appele par agent.create APRES ensureAgent et AVANT le premier start de l'agent,
+// donc les attributions sont live au premier boot (attributions lues au montage :
+// optionsPluginsDe / connecteursDe ; mesure live 28/08, 14 skills superpowers dans
+// le system/init d'un agent neuf attribue avant son start).
+function brancherOutils(slug, outils) {
+  const sel = Array.isArray(outils) ? outils : [];
+  // Plugins : type "plugin" (id direct) + type "categorie" (expanse via CATEGORIES).
+  const pluginIds = [
+    ...new Set(
+      sel.flatMap((o) =>
+        o?.type === "plugin" && CATALOGUE_PLUGINS[o.id]
+          ? [o.id]
+          : o?.type === "categorie" && CATEGORIES[o.id]
+            ? CATEGORIES[o.id]
+            : [],
+      ),
+    ),
+  ];
+  // LEVIER DE FALSIFICATION G3 (regle 9). En clair, on ne branche QUE la selection.
+  // Sous ce sabotage, on branche EN PLUS un plugin NON selectionne (via la VRAIE
+  // ecrireAttributionSp) - exactement le defaut que G3 interdit : brancher hors
+  // selection. Levier reel, pas artificiel : c'est la vraie fonction de branchement.
+  if (sabotaged("branche-hors-selection") && !pluginIds.includes("context7")) {
+    pluginIds.push("context7");
+  }
+  if (pluginIds.length) ecrireAttributionSp(slug, { plugins: pluginIds });
+  // Connecteurs : un par un (ecrireAttribution ajoute un id valide).
+  for (const o of sel) {
+    if (o?.type === "connecteur" && CATALOGUE_CONNECTEURS[o.id]) ecrireAttribution(slug, o.id, true);
+  }
+}
+
 /**
  * LANCE UNE OPERATION D'INTENDANCE.
  *
@@ -3459,7 +3495,7 @@ function rouvrir(order_id, origine) {
 }
 
 const METHODS = {
-  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color, model, effort }) => {
+  "agent.create": ({ slug, name, description, allowed_tools, claude_md, color, model, effort, outils_a_brancher }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
       throw new Error(`slug invalide: ${slug}`);
     // L'effort est un ENUM ferme (source unique EFFORTS), on le valide comme le
@@ -3482,6 +3518,10 @@ const METHODS = {
         (sabotaged("creation-ignore-claude-md") ? null : claude_md) ??
         `# Agent ${name ?? slug} - Roster POC\n\nTu reponds en francais, de facon concise. Style sobre : pas d'emoji, pas de tiret long.\n`,
     });
+    // BRANCHE les outils que l'utilisateur a COCHES dans l'Epreuve (brique 3).
+    // ATOMIQUE avec la creation et AVANT le premier start -> live au boot. G3 : une
+    // selection vide/absente ne branche RIEN (G2 preservee, test:reco/fiche verts).
+    brancherOutils(slug, outils_a_brancher);
     return agentStatus(slug);
   },
   // Edition de la fiche d'un agent (ecran de configuration). Ecrit dans le

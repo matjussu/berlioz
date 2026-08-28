@@ -1119,7 +1119,19 @@ Detail des 3 lots de la brique 1 :
   - **G (la brique RECOMMANDE, ne BRANCHE JAMAIS) - STRUCTURELLE + falsifiee.** Le chemin des recos est DATA-ONLY : aucun appel a une fonction de branchement, l'agent cree (agent.create) ne recoit rien de plus. Levier REEL reco-branche-outil (sabotage.mjs) : sous sabotage, une reco de plugin appelle la VRAIE ecrireAttributionSp -> l'attribution est ecrite. Test test-agent-reco.mjs (a sec, doublure sur le vrai IPC) : clean -> 2 recos valides a l'ecran (temoin positif), fantome droppee (anti-fantome), AUCUNE attribution ecrite pour le nouvel agent ; sabote -> attribution ecrite (rougit). Cable test:reco + test:sec. Non artificiel : c'est la fonction de branchement du produit.
 - **Lot B - front (bloc Recommandations dans l'Epreuve)** - LIVRE (en attente verif Jarvis + recette live). L'event intendance.brouillon est type avec recommandations[] (+ type Recommandation exporte, agentHost.ts). AgentSetup capte les recos a la reception, les affiche dans l'Epreuve sous un filet : bloc "Recommandations outils" LECTURE SEULE (type + nom + pourquoi), avec caption honnete "suggere par l'intendant, rien n'est branche" - meme esprit que la verite G1 rendue visible. Recos videes au "recommencer". LATENCE web refletee : l'etat de generation dit "se documente sur le web et redige... cela prend un moment", pour que l'attente plus longue soit lisible et non subie. Gate : tsc --noEmit 0, vite build 0, regle 11 clean. Temoin VISUEL = recette live Matteo (pas de baseline pixel).
 
-## 1. EN COURS
+### Brique 3 - rendre les recommandations ACTIONNABLES (cocher -> brancher au valider) (EN COURS, Lot A livre)
+
+> Ordre 2026-08-28-0840. La brique 2 RECOMMANDE (bloc lecture seule). La brique 3 les rend
+> actionnables : l'utilisateur COCHE ceux qu'il veut, et au valider l'agent NAIT avec ces outils
+> BRANCHES. Controle utilisateur strict. La garantie EVOLUE : brique 2 "recommande, ne branche
+> jamais" -> brique 3 "rien branche SANS selection" (G3 subsume G2 : aucune selection = aucune
+> attribution, brique 2 non cassee). Plan Phase 0 valide par Matteo, PREUVE LIVE prealable :
+> brancher AVANT le premier start = live au premier boot (mesure : un agent neuf attribue superpowers
+> avant son start montre les 14 skills superpowers dans son system/init). Decoupage : Lot A backend /
+> Lot B front (cases a cocher dans l'Epreuve).
+
+- **Lot A - backend (brancher au valider)** - LIVRE (branche `feat/berlioz-brique3-brancher-outils`, en attente verif Jarvis). agent.create gagne un param `outils_a_brancher: [{type, id}]` : APRES ensureAgent, AVANT le premier start (donc live au boot), il branche la selection via `brancherOutils`. Routage : type "plugin" (id direct) + type "categorie" (expanse via CATEGORIES) -> `ecrireAttributionSp` (dedup, une fois) ; type "connecteur" -> `ecrireAttribution` par id. Filtre defense-en-profondeur au catalogue (les deux fonctions throw sur un id inconnu, on ne casse pas la creation sur un id foireux). Attributions lues au montage (optionsPluginsDe / connecteursDe) donc un agent neuf les a au premier boot, sans redemarrage.
+  - **G3 (rien branche SANS selection, subsume G2) - STRUCTURELLE + falsifiee.** agent.create branche EXACTEMENT `outils_a_brancher` ; absent/vide = rien. Levier REEL branche-hors-selection (sabotage.mjs) : sous sabotage, brancherOutils branche EN PLUS context7 (non selectionne) via la VRAIE ecrireAttributionSp. Test test-agent-brancher.mjs (a sec, RPC direct) : temoin 1 (sans selection = aucune attribution, G2 preservee), temoin 2 (selection [superpowers]+[notion] = exactement ca, rien d'autre), categorie "dev" expansee, anti-fantome ignore ; sabote -> context7 branche (rougit). Cable test:brancher + test:sec. test:reco/fiche/brouillon NON regresses (defaut = zero attribution).
 
 > **PROJET EN PAUSE depuis le 09/08/2026, à la demande de Matteo.** Rien n'est en vol, aucune PR
 > ouverte, l'arbre de travail est propre sur `main`. Les deux sessions d'agent ont été arrêtées.
