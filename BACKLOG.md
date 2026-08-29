@@ -1120,9 +1120,10 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   Windows SDK, 2 pieges PATH/composant), documente dans le verdict. NON-VERIFIE a ce jour : le build
   EMPAQUETE (`tauri build` -> .exe/.msi) n'a pas ete produit, seul `tauri dev` l'a ete.
 
-- **Lot 3.3 - STT-live : AUDIT (analyse-first, prepa autonome) - 2026-08-29** (ordre
-  `2026-08-29-2101-claudette-berlioz-lot3-3-stt-live`, HOLD merge + preuve live jusqu'au
-  checkpoint Jarvis). Branche `docs/berlioz-lot3-3-stt-live-audit` (non mergee).
+- **Lot 3.3 - STT-live : AUDIT (29/08) + PREUVE LIVE (30/08) - CHECKPOINT ATTEINT** (ordre
+  `2026-08-29-2101-claudette-berlioz-lot3-3-stt-live`). Audit verifie par Jarvis, puis 2 preuves
+  live vertes (3.3 STT + 3.2 forwarding). Branche `docs/berlioz-lot3-3-stt-live-audit` docs-only,
+  NON mergee (les 2 correctifs proposes + le finding IPv6/IPv4 sont foldes au prochain lot de code).
   - **VERDICT : le chemin STT -> front TIENT apres le fix `choisirCanalEnvoi` (3.1c) et le
     passage moteur-foreground (3.1b). Aucun code structurel requis.** La transcription est un
     PUSH moteur -> front (`connector.emit` -> `supervisor.mjs:563-564/129` stdout ->
@@ -1148,10 +1149,36 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
     depuis le 20/08, NON rejouable ici faute de fixture `.oga`. Ressources STT bundlees presentes
     dans `src-tauri/stt-resources/{berlioz-stt,ggml-distil-fr.bin}` -> STT fonctionnel en chemin
     B (le lanceur `dev-bridge.mjs:29-36` pose l'env, `deploy-stt.sh`/chemin A non requis).
-  - **RESTE en LIVE (runbook, session PC batchee) :** vrai binaire + vraie voix -> transcription
-    affichee au front NATIF Windows (chemin B) ; rendu pixel de l'etat "error" ("transcription
-    impossible"). Le stub/les mocks ne prouvent pas le binaire reel ; la suite navigateur
-    (`visual-messages-telegram.spec.mjs`) est tuee par WSL (ADR 25/08).
+  - **PREUVE LIVE - 2026-08-30 (session PC Matteo, coord Jarvis) - 3.3 PROUVE DE BOUT EN BOUT.**
+    - **3.3 positive VERTE (triple temoin) :** vocal FR reel au bot tg-test1 (-> agent `jarvis`) ->
+      (1) bus msg 111 `text="Et tu peux lire mon vocal ou pas aussi ?"` +
+      `transcription{engine:berlioz-stt, duration_s:2.65, corrections:[]}` (corrobore Jarvis a
+      l'outbox) ; (2) push etabli headless (emit `connector.mjs:741->745` deterministe + WS ESTAB) ;
+      (3) rendu front temoigne SCREENSHOT Matteo (bulle transcrite, conv jarvis, Roster.exe natif).
+      Teste sur l'etat chaud (moteur foreground app-driven 87474/87495), pre-flight headless vert
+      (STT arme sur le moteur vivant via `/proc/87495/environ`, tg-test1 en poll actif, workspace
+      `~/AgentDesk`, queue STT vide) -> pas de faux negatif de setup.
+    - **3.3 falsif regle 9 VERTE :** down-first (kill 87474/87495 corrobore DOWN), `mv
+      stt-resources -> .OFF`, relance -> moteur FRAIS 100314/100337 (G-wake re-prouve, 3e build) ->
+      `existsSync` echoue -> `stt=null` -> vocal -> front "transcription impossible" (SCREENSHOT
+      Matteo, agent nomme "STT non configure cote Berlioz"). Echec VISIBLE, causation tight
+      (STT off mesure -> failure visible). `stt-resources` restaure apres (binaires intacts).
+    - **3.2 loopback : forwarding VERT + FINDING IPv6/IPv4 (regle 13, catch Jarvis, valide a ma
+      main).** Bind test `ROSTER_BRIDGE_HOST=127.0.0.1` (workspace temp) confirme `ss` =
+      `127.0.0.1:8790` des 2 cotes ; `Test-NetConnection localhost -Port 8790` cote Windows =
+      `TcpTestSucceeded:True` sur `127.0.0.1` -> le forwarding Windows->WSL ATTEINT le bind
+      loopback. MAIS la meme sortie porte "TCP connect to (::1:8790) failed" : l'app se connecte via
+      `ws://localhost:8790` qui resout `::1` en premier sous Windows (mesure Jarvis : ESTAB
+      `[::1]:42564<->[::1]:8790`), or notre bind etait IPv4-SEUL -> `::1` non servi. **Consequence
+      pour le lot de code : "bind loopback" != "bind 127.0.0.1 IPv4 seul".** Un prod
+      `ROSTER_BRIDGE_HOST=127.0.0.1` casserait la connexion `::1` de l'app. Il faut l'accord de
+      famille d'adresse (dual-stack loopback, ou `::1`, ou forcer `BRIDGE_URL=ws://127.0.0.1` cote
+      app, `agentHost.ts:851`) -> A TRANCHER + retester live au lot de code. Le forwarding est
+      prouve ; seul l'accord de famille reste ouvert.
+    - Cleanup live propre : temp bridge kill (no-orphelin verifie, ports libres), `stt-resources`
+      restaure, repo sur branche audit working-tree clean. Note headless : la suite navigateur
+      (`visual-messages-telegram.spec.mjs`) reste tuee par WSL (ADR 25/08), d'ou le temoin front =
+      screenshot Matteo.
   - **Observation de conception (PRE-EXISTANTE, pas un blocant 3.3, pas une violation regle 9) :**
     la bulle vocale au front est ephemere (`connector.mjs:109-111`, etat en RAM), le job STT est
     durable (file). Si l'app se ferme (moteur foreground tue) ou le front se recharge PENDANT la

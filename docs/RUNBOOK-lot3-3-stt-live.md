@@ -1,9 +1,10 @@
 # Runbook - Lot 3.3 STT-live (preuve live batchee, session PC Matteo)
 
-Statut : PRET A BATCHER. Redige le 2026-08-29 (Claudette, ordre
-`2026-08-29-2101-claudette-berlioz-lot3-3-stt-live`), en prepa AUTONOME.
-Aucune etape ci-dessous n'a ete jouee en live : tous les verdicts live sont
-marques "EN ATTENTE session PC".
+Statut : EXECUTE LE 2026-08-30 (session PC Matteo, coord Jarvis). Redige le
+2026-08-29 (Claudette, ordre `2026-08-29-2101-claudette-berlioz-lot3-3-stt-live`).
+Resultats live consignes en section 6. Verdicts : 3.3 positive VERTE, 3.3 falsif
+regle 9 VERTE, 3.2 forwarding VERT + finding IPv6/IPv4 (bind prod a trancher au
+lot de code).
 
 Base : `main` @ `ca38388` (Lot 0 + 1 + 2 + 3.1 mergés). Transport prod = flag,
 chemin WSLg de main INTOUCHE tant que le cutover (3.4) n'est pas fait.
@@ -58,7 +59,7 @@ Ce que le live doit prouver, et RIEN d'autre :
 
 ## 2. Preuve POSITIVE live : note vocale -> transcription au front
 
-Verdict : EN ATTENTE session PC.
+Verdict : VERTE (2026-08-30) - voir section 6.
 
 1. Construire le front + l'app en chemin B :
    ```
@@ -92,7 +93,7 @@ front -> capturer l'etat (voir section 4) et ne pas conclure au vert.
 
 ## 3. Falsification live (regle 9) : STT indisponible -> echec VISIBLE
 
-Verdict : EN ATTENTE session PC.
+Verdict : VERTE (2026-08-30) - voir section 6.
 
 Objectif : prouver que la garantie SAIT rougir. On casse deliberement le STT par
 un levier explicite (ressources absentes), PAS par une edition de code.
@@ -145,3 +146,46 @@ Le temoin doit mesurer ce que Matteo voit, pas la couche la plus proche
   prealable (voir `docs/plan-phase0-migration-windows-native.md`, G-loopback).
 - Lot 3.4 (cutover) : ne PAS basculer le defaut de Matteo dans cette session.
   Le transport reste un flag ; main reste WSLg jusqu'a decision cutover.
+
+---
+
+## 6. Resultats live (2026-08-30, session PC Matteo, coord Jarvis)
+
+Reuse de l'etat chaud pour la positive (moteur foreground app-driven deja
+connecte, 87474/87495), pre-flight headless vert avant le vocal (STT arme via
+`/proc/87495/environ`, tg-test1 en poll actif, workspace `~/AgentDesk`, queue
+STT vide) -> pas de faux negatif de setup. Falsif + 3.2 en down-first (kill
+corrobore DOWN par Jarvis).
+
+**3.3 positive : VERTE (triple temoin).** Vocal FR reel au bot tg-test1 (agent
+`jarvis`) : (1) bus msg 111 `text="Et tu peux lire mon vocal ou pas aussi ?"` +
+`transcription{engine:berlioz-stt, duration_s:2.65}` ; (2) push etabli headless
+(emit `connector.mjs:741->745` deterministe + WS ESTAB) ; (3) rendu front
+temoigne par SCREENSHOT Matteo (bulle transcrite, Roster.exe natif).
+
+**3.3 falsif regle 9 : VERTE.** Moteur DOWN -> `mv stt-resources -> .OFF` ->
+relance moteur FRAIS (100314/100337, G-wake re-prouve) -> `existsSync` echoue ->
+`stt=null` -> vocal -> front "transcription impossible" (SCREENSHOT Matteo,
+agent nomme "STT non configure"). Echec VISIBLE, causation tight.
+`stt-resources` restaure apres, binaires intacts.
+
+**3.2 forwarding loopback : VERT + FINDING IPv6/IPv4.** `ROSTER_BRIDGE_HOST=
+127.0.0.1` (workspace temp) -> `ss` = `127.0.0.1:8790` (2 cotes) ;
+`Test-NetConnection localhost -Port 8790` = `TcpTestSucceeded:True` sur
+`127.0.0.1` : le forwarding Windows->WSL atteint le bind loopback. MAIS la meme
+sortie porte "TCP connect to (::1:8790) failed" : l'app se connecte via
+`ws://localhost:8790` qui resout `::1` d'abord (mesure : ESTAB
+`[::1]:42564<->[::1]:8790`), et notre bind etait IPv4-SEUL. **Consequence : un
+prod `ROSTER_BRIDGE_HOST=127.0.0.1` (IPv4 seul) casserait la connexion `::1` de
+l'app.** "Bind loopback" prod = accord de famille d'adresse (dual-stack, ou
+`::1`, ou forcer `BRIDGE_URL=ws://127.0.0.1` cote app, `agentHost.ts:851`) -> A
+TRANCHER + retester live au lot de code. Forwarding prouve ; accord de famille
+ouvert.
+
+**Cleanup live :** temp bridge kill (no-orphelin verifie, ports libres),
+`stt-resources` restaure, repo working-tree clean.
+
+**Suite (lot de code, avec la preuve live du bind loopback) :** (a) trancher
+l'accord de famille IPv6/IPv4 du bind loopback ; (b) folder les 2 correctifs
+proposes (entete `dev-bridge.mjs`, ligne G-STT du plan) ; (c) retester le bind
+loopback en live une fois l'accord de famille choisi.
