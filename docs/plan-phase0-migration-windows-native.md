@@ -88,26 +88,37 @@ des reponses a ses requetes (agentHost.ts:985, 1006-1010). Un modele HTTP-pollin
 comme le mobile ne convient donc PAS au bureau. Le pont de prod reste un **pont
 WebSocket**, comme le dev-bridge, mais durci.
 
-### Ce qu'il faut durcir (mesure live du 29/08, 2 sondes)
+### Ce qu'il faut (et NE faut PAS) faire - portee resserree (arbitrage Matteo 29/08)
 Le dev-bridge est mono-client par conception (dev-bridge.mjs:3, 33, 46) : il route
-TOUTE sortie du superviseur vers le SEUL dernier client connecte. Mesure : A
-envoie `agent.list id=42` apres que B se branche -> B recoit la reponse de A
-(+414ms). `supervisor.ready`, lui, est deja rejoue a chaque client (dev-bridge.mjs:41-43).
+toute sortie du superviseur vers le SEUL dernier client connecte. Mesure du 29/08
+(2 sondes) : A envoie `agent.list id=42` apres que B se branche -> B recoit la
+reponse de A (+414ms). MAIS ce vol de reponses ne mord QU'AVEC une 2e connexion,
+c'est-a-dire le banner du BANC de test - la vraie app n'a qu'UN client. Donc le
+mono-client N'EST PAS un defaut de production, et **on ne durcit PAS le
+multi-client** (ni auth : poste perso, loopback = meme frontiere de confiance que
+la machine). Confirme code a l'appui a Jarvis le 29/08.
 
-Le pont de prod doit donc :
-1. **Router les reponses RPC par connexion** (chaque reponse revient au client qui
-   a emis la requete). C'est le defaut central mesure.
-2. **Reconnexion** cote app (backoff) : une coupure WSL/reseau ne doit pas figer
-   l'app ; a la reconnexion, rejeu de `supervisor.ready` (deja fait) + relecture
-   des listes (loadLists, useRoster.ts:699-703).
-3. **Rester compatible dev** : le mode navigateur (`pnpm dev` + dev-bridge) doit
-   continuer a marcher a l'identique en client unique.
+Ce que le pont de prod doit vraiment porter, et rien de plus :
+1. **Reconnexion** cote app (backoff) : DEJA supportee cote serveur -
+   `supervisor.ready` est rejoue a chaque nouvelle connexion (dev-bridge.mjs:41-43,
+   fix 22/07) ; a la reconnexion l'app le recoit et relance loadLists
+   (useRoster.ts:699-703). Cote app = le re-wake de Q4 (backoff).
+2. **Bind loopback** : mesure du 29/08, le POC ecoute sur `*:8790` (toutes
+   interfaces), ce qui expose le RPC superviseur sans auth au reseau WSL. En prod,
+   binder `127.0.0.1`. **RESERVE / GATE DE LOT (regle 13)** : le spike a prouve le
+   forwarding localhost WSL->Windows sur `*:8790`, PAS sur un port bound loopback.
+   Il faut MESURER que le forwarding atteint bien `127.0.0.1:8790` avant de binder
+   loopback ; si la mesure echoue, on tranche (garder `*` + parade). Ne pas
+   supposer.
+3. **Rester compatible dev** : le mode navigateur (`pnpm dev` + dev-bridge) marche
+   a l'identique en client unique - inchange.
 
-### Garantie falsifiable G-pont
-Levier de sabotage "pont-route-au-dernier-client" (reintroduit le routage
-mono-client) : sous levier, le test 2-clients (A et B recoivent CHACUN leur
-reponse) rougit ; sans levier, il passe. C'est exactement la mesure du 29/08,
-transformee en test permanent.
+### Garantie falsifiable du lot (loopback)
+Preuve POSITIVE : l'app Windows empaquetee joint le moteur WSL sur un port bound
+`127.0.0.1` (pid reel recu). Falsification / bordure : si le forwarding
+n'atteint PAS le loopback, la mesure ECHOUE explicitement et on ne bind pas
+loopback en aveugle. (Le levier "pont-route-au-dernier-client" du multi-client
+est ABANDONNE : sans durcissement multi-client, il n'a plus d'objet.)
 
 ---
 
@@ -300,40 +311,51 @@ Matteo. Pace petit a petit (demande Matteo).
   disparait avec sa route ; les leviers mobiles restants (droits bureau) restent
   verts.
 
-- **Lot 1 - pont WS de prod durci (WSL-side, backend-pur)** : routage des reponses
-  par connexion + reconnexion + rejeu ready ; compatible dev (client unique
-  inchange). G-pont falsifiable (levier mono-client -> test 2-clients rougit).
-  main intouche.
+> **DECOUPAGE RESSERRE (arbitrage Matteo 29/08)** : 7 lots etaient trop longs. On
+> passe a Lot 0 + 3. Deux principes : (a) PAS de durcissement multi-client du
+> pont - la vraie app n'a qu'UN client, le bug mono-client ne mordait qu'avec la
+> 2e connexion du BANC de test (cf Q2 revu) ; (b) le seul lot a vrai risque, le
+> build empaquete, reste ISOLE. Les petits lots qui vont ensemble sont fusionnes,
+> sans perdre la verifiabilite lot par lot.
 
-- **Lot 2 - selection de transport Windows + STT WSL-side (front + lanceur,
-  gate)** : flag de prod pour que le build Windows parle au moteur WSL en WS ;
-  chemin stdio/WSLg de main intouche ; deplacer la resolution
-  BERLIOZ_STT_BIN/MODEL vers le lanceur WSL. tsc/build 0.
+- **Lot 1 - pont (reconnexion) + transport Windows + STT WSL-side** (WSL + front
+  gate, PAS de build empaquete). Trois choses qui vont ensemble :
+  1. **Pont** : sur le dev-bridge existant, garder SEULEMENT reconnexion + rejeu
+     `supervisor.ready` (deja la, dev-bridge.mjs:41-43) ; le re-wake est cote app
+     (Q4). PAS de routage multi-client, PAS d'auth (Q2 revu). **Gate falsifiable
+     du lot** : MESURER que le forwarding localhost WSL->Windows atteint un port
+     bound `127.0.0.1` (le spike a prouve `*:8790`, PAS loopback). Bind loopback
+     UNIQUEMENT si la mesure passe ; sinon on tranche (garder `*` + parade). On
+     ne suppose pas (regle 13).
+  2. **Transport Windows** : flag de prod pour que le build Windows parle au
+     moteur WSL en WS ; le chemin stdio/WSLg de main reste INTOUCHE (transition
+     gatee, Q6).
+  3. **STT WSL-side** : deplacer la resolution `BERLIOZ_STT_BIN/MODEL` du front
+     (agentHost.ts:892-925) vers le lanceur WSL (Q5).
+  Gate : tsc/build 0 + test:sec vert + la mesure forwarding-loopback ci-dessus.
 
-- **Lot 3 - build empaquete Windows** : `tauri build` -> `.exe/.msi` qui se lance,
-  rend, joint le moteur, recoit une vraie donnee. G-empaquete live (Matteo). Pas
-  de POC early (decision Matteo 29/08 : droit au but, l'empaquete est prouve dans
-  ce lot). Surveiller C: (6,8%) - un `tauri build` mange des Go.
+- **Lot 2 - build empaquete Windows (ISOLE - le seul vrai risque)** :
+  `tauri build` -> `.exe/.msi` qui se lance, rend, joint le moteur, recoit une
+  VRAIE donnee (pid reel). C'est LE point NON-VERIFIE du spike. G-empaquete live
+  (Matteo). Pas de POC early (decision Matteo 29/08). Surveiller C: (6,8%) - un
+  `tauri build` mange des Go.
 
-- **Lot 4 - launcher / demarrage assiste** : capacite `wsl.exe` ; au lancement,
-  l'app reveille WSL + se connecte avec backoff ; etat clair "moteur pas pret" ;
-  un geste. G-launcher falsifiable (moteur eteint -> etat clair + retablissement).
-
-- **Lot 5 - validation STT** : G-STT live (note vocale Telegram transcrite, front
-  Windows). Levier env-absent.
-
-- **Lot 6 - cutover + nettoyage** : Windows-native devient le defaut pour Matteo,
-  fin de la dependance WSLg. Le "moteur up" est deja porte par l'app (reveil +
-  re-wake, Q4) - aucun daemon a installer. Nettoyage spike (branche
-  `spike/berlioz-windows-webview2-b` + `/tmp/berlioz-spike` + `C:\berlioz-spike`) ;
-  docs a jour.
+- **Lot 3 - launcher + STT-live + cutover** (integration finale, preuves live) :
+  capacite Tauri `wsl.exe` ; au lancement l'app reveille WSL + se connecte avec
+  backoff + re-wake sur perte de WS ; etat clair "moteur pas pret". G-launcher
+  falsifiable (moteur eteint -> etat clair + retablissement). G-STT live (note
+  vocale Telegram transcrite, front Windows). Puis CUTOVER : Windows-native
+  devient le defaut pour Matteo, fin de la dependance WSLg (le "moteur up" est
+  porte par l'app, aucun daemon) ; nettoyage spike (`spike/berlioz-windows-webview2-b`
+  + `/tmp/berlioz-spike` + `C:\berlioz-spike`) ; re-sourcer verify/fenetre-deploiement
+  sans la sentinelle (surete d'arbre prod, mise DORMANTE au Lot 0) ; docs a jour.
 
 ---
 
 ## Garanties (regle 9) - recapitulatif
 | Garantie | Preuve positive | Levier de falsification |
 |---|---|---|
-| G-pont | 2 clients, chacun ses reponses | routage mono-client -> starvation |
+| G-loopback (Lot 1) | app joint le moteur sur 127.0.0.1 (pid reel) | forwarding n'atteint pas loopback -> mesure echoue, pas de bind aveugle |
 | G-empaquete | .exe rend + vraie donnee (live) | moteur eteint -> "injoignable", pas d'ecran vert |
 | G-launcher | etat clair + retablissement | re-essai neutralise -> figement muet |
 | G-STT | note vocale transcrite (front Win) | env STT non transmis -> stt=null |
