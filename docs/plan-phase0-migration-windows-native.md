@@ -16,7 +16,7 @@ Analyse fondee sur la lecture du code reel (pas de supposition) :
 - Transport : `src/lib/agentHost.ts` (2 voies, isTauri/FORCE_WS).
 - Lancement actuel : capacite Tauri `src-tauri/capabilities/default.json` (spawn `node` seul) + `Command.create("node", [__SIDECAR_PATH__])` (agentHost.ts:923) + `__SIDECAR_PATH__` = chemin absolu resolu au build (vite.config.ts:15-16).
 - Singleton moteur : verrou par socket Unix ABSTRAIT tenu par le noyau (supervisor.mjs:4702-4755), Linux-only.
-- Garder le moteur up : sentinelle EXISTANTE (`sentinelle/`), service systemd user `Restart=always` (`sentinelle/install/roster-sentinelle.service`), relance au crash, page d'etat 8791, independante du moteur.
+- Garder le moteur up : app-driven (reveil + re-wake par l'app, Q4). La sentinelle existante (`sentinelle/`, systemd user) est SUPPRIMEE (decision Matteo 29/08, Lot 0) - pas de daemon.
 - Precedent transport multi-client : serveur mobile 8792 = `sidecar/src/mobile/server.mjs` (voir Q2, nuance importante).
 - STT : cartographie de bout en bout (agent Explore, 19 lectures) - voir Q5.
 - Pont WS POC : `sidecar/src/dev-bridge.mjs` (mono-client, mesure live du 29/08).
@@ -42,10 +42,6 @@ independant en WSL, l'app s'y connecte en WebSocket (voie prouvee au spike).
   (supervisor.mjs:4702-4755), **Linux-only**. Il reste valable puisque le moteur
   reste en WSL. Un 2e superviseur sur le meme workspace est refuse, avec
   interrogation du detenteur (supervisor.mjs:4722-4746).
-- L'infra "garder le moteur vivant" EXISTE deja et est concue pour un moteur
-  INDEPENDANT, supervise de l'exterieur : la sentinelle (systemd user,
-  `Restart=always`), qui "n'importe RIEN de Roster" par principe
-  (sentinel.mjs:7-12). C'est exactement le modele du chemin B.
 - Cout de cycle de vie deja mesure cote A : un rechargement de page NE tue PAS le
   sidecar enfant, qui survit avec le verrou de workspace et fait refuser le
   superviseur suivant (agentHost.ts:954-966, constate le 21/07). Chemin A ajoute
@@ -55,8 +51,8 @@ independant en WSL, l'app s'y connecte en WebSocket (voie prouvee au spike).
 
 ### Recommandation : CHEMIN B, avec demarrage assiste (hybride)
 Le chemin B est le choix architecturalement coherent :
-1. Il epouse le singleton + la sentinelle deja en place (le moteur EST fait pour
-   etre independant et supervise de l'exterieur).
+1. Il epouse le singleton tenu par le noyau (le moteur EST deja fait pour etre un
+   process independant, un par workspace).
 2. Il resout STRUCTURELLEMENT le couplage cycle-de-vie qui mord deja en chemin A
    (rechargement -> orphelin -> verrou), parce que l'app n'est plus proprietaire
    du moteur : elle se reconnecte, elle ne respawn jamais un concurrent.
@@ -64,9 +60,9 @@ Le chemin B est le choix architecturalement coherent :
 
 Pour garder UN GESTE cote Matteo (sa priorite), on ajoute un **demarrage
 assiste** : au lancement, l'app verifie que le moteur repond ; s'il ne repond
-pas, elle "reveille" WSL via `wsl.exe` (ce qui demarre systemd -> la sentinelle
--> le moteur) puis se connecte avec re-essai. Ce `wsl.exe` est un tir detache
-(fire-and-forget), SANS couplage stdio ni propriete du cycle de vie - il ne
+pas, elle "reveille" WSL via `wsl.exe` qui lance directement le moteur-seul (le
+pont WS durci du Lot 1), puis se connecte avec re-essai. Ce `wsl.exe` est un tir
+detache (fire-and-forget), SANS couplage stdio ni propriete du cycle de vie - il ne
 recree pas le probleme du chemin A. Il demande la capacite `wsl.exe` (Lot 4),
 mais le coeur (transport WS) n'en depend pas.
 
@@ -141,68 +137,40 @@ rien).
 
 ## Q4 - Launcher / garantir le moteur up
 
-### La brique existe deja : la sentinelle (mesure)
-`sentinelle/install/roster-sentinelle.service` : service systemd USER,
-`Restart=always`, `WantedBy=default.target`, lance
-`node .../sentinelle/sentinel.mjs`. La sentinelle surveille sa cible et la relance
-si elle PLANTE (jamais apres un arret volontaire), sert une page d'etat sur 8791
-meme cible morte, est independante par principe (sentinel.mjs:1-19).
+> Decision Matteo 29/08 : **PAS de sentinelle**. Elle est supprimee
+> definitivement du projet (voir Lot 0). Pas de daemon, pas de systemd, pas de
+> relance auto en tache de fond. Le "moteur up" est porte par l'APP.
 
-### Reconciliation OBLIGATOIRE : pourquoi elle a ete retiree le 21/08 (regle 13)
-Re-proposer une brique retiree sans traiter la raison du retrait serait un
-comportement orphelin. Etat et cause, MESURES :
-- **Etat actuel** : non installee. `systemctl --user is-active` = inactive,
-  `is-enabled` = not-found ; `docs/NON-VERIFIE.md:734-736` note meme qu'elle n'a
-  JAMAIS tourne sur ce poste (aucune unite installee). Le "retrait du 21/08" est
-  donc une DECISION de ne pas l'activer, pas un changement de code (aucun commit
-  sentinelle apres le 03/08, `git log -- sentinelle/`).
-- **Ce qu'elle lance REELLEMENT** (correction d'une memoire fausse) : sa cible par
-  defaut est `argv: ["pnpm", "tauri", "dev"]`, cwd `~/projets/berlioz`
-  (sentinel.mjs:199, inchange depuis l'origine 7d6387d du 20/07 - seul le cwd a
-  suivi le renommage). Elle ne lance NI un "dev-bridge" (memoire Jarvis
-  `reference_berlioz_relevement_sentinelle` a corriger) NI un moteur nu : elle
-  lance **l'APP ENTIERE**, qui spawn son moteur en enfant stdio.
-- **Cause du conflit du 21/08, structurelle** : puisqu'elle lance une instance
-  d'app complete, cette app spawn SON moteur, qui prend le verrou single-instance
-  du workspace `~/AgentDesk` (supervisor.mjs:4702). Quand Matteo lance AUSSI son
-  app, celle-ci veut spawn un 2e moteur -> refuse par le verrou. Deux instances
-  d'app, deux moteurs, un seul verrou. La relance auto (`Restart=always`) rendait
-  le blocage permanent.
+### La reponse : app-driven (reveil par l'app, pas de daemon)
+Usage perso, un seul poste : c'est l'app qui garantit le moteur, en deux gestes
+qu'elle porte elle-meme.
 
-### Pourquoi le chemin B LEVE la cause (argument fort, a acter)
-En chemin B, l'app Windows est un CLIENT WS pur : elle ne spawn JAMAIS de moteur
-(Q1). Et la sentinelle est **reconfiguree** - son `argv` est prevu configurable
-(sentinel.mjs:206) - pour lancer non plus `pnpm tauri dev` mais le **moteur-seul**
-(le pont WS durci du Lot 1, qui embarque le supervisor). Resultat : il existe
-EXACTEMENT UN moteur, celui de la sentinelle ; l'app s'y connecte. Plus de 2e
-moteur, donc plus de dispute de verrou. **La cause meme du retrait du 21/08
-disparait par construction** - et ce n'est pas un contournement, c'est la
-consequence directe de faire de l'app un client. C'est meme un argument DE PLUS
-pour le chemin B.
+1. **Au lancement** - demarrage assiste (deja prevu chemin B, Q1) : l'app lance
+   `wsl.exe` pour reveiller WSL et demarrer le moteur-seul (le pont WS durci du
+   Lot 1), en tir detache, puis se connecte en WS avec re-essai (backoff). Si un
+   moteur tourne deja, le verrou single-instance (supervisor.mjs:4702) refuse le
+   doublon et l'app se connecte a l'existant - le reveil est donc idempotent et
+   sans danger.
+2. **A la perte de connexion WS** (moteur tombe, WSL endormi) - re-wake : l'app
+   detecte la rupture (agentHost `host.down`, ws.onclose:986-990), relance le
+   meme reveil `wsl.exe` et se reconnecte en backoff. Un moteur mort est donc
+   relance au prochain evenement de connexion, sans qu'aucun daemon ne tourne.
 
-### Sequencement (la parade contre une rechute pendant la transition)
-Le danger : re-activer la sentinelle AVANT le cutover, alors que Matteo lance
-encore l'app WSLg (qui spawn son moteur), rejouerait exactement le conflit du
-21/08. Donc :
-- La sentinelle reste DESACTIVEE pendant toute la transition (etat actuel, on n'y
-  touche pas).
-- Elle n'est installee + activee + lingered qu'au **cutover** (Lot 6), avec la
-  cible reconfiguree sur le moteur-seul, jamais avant. C'est une decision qui
-  modifie le demarrage machine : consentement EXPLICITE de Matteo (INSTALLATION.md
-  l'exige), zone Matteo.
-- Consequence sur le pendant du crash : le moteur mort au crash serait relance
-  automatiquement UNE FOIS la sentinelle activee au cutover. Avant ca, la relance
-  reste manuelle - re-activer la sentinelle actuelle (cible = app) pour "regler"
-  le pendant tout de suite rejouerait le conflit. Le pendant est donc traite AU
-  cutover, pas avant. (Corrige mon Lot 0 initial, qui proposait l'install trop tot.)
+**Le pendant "moteur mort au crash" est couvert par ce re-wake** : apres un crash
+(comme cette nuit), l'app relance le moteur a son prochain lancement ou a la
+reconnexion. Pas besoin de superviseur externe.
 
-### Reveil de WSL
-WSL2 ne "boote" pas seul ; systemd (donc la sentinelle) ne demarre qu'au premier
-process WSL. Le demarrage assiste (Q1) couvre ca : l'app lance `wsl.exe` au
-demarrage -> WSL + systemd + sentinelle + moteur montent -> l'app se connecte avec
-re-essai. Cas "moteur pas pret" = fenetre d'attente bornee (latence de boot WSL),
-geree par le backoff de reconnexion (Q2) + un etat clair a l'ecran (states.tsx a
-deja ConnectingState).
+**Cas "moteur pas pret"** = fenetre d'attente bornee (latence de reveil WSL +
+boot du moteur), geree par le backoff de reconnexion (Q2) + un etat clair a
+l'ecran (states.tsx a deja ConnectingState). Jamais une roue muette : soit
+"demarrage du moteur...", soit "moteur injoignable" si l'attente expire.
+
+**Un seul moteur, garanti par le noyau** : le verrou abstrait (supervisor.mjs:4702)
+reste le garant d'unicite cote WSL. L'app ne spawn jamais un moteur concurrent
+(chemin B) ; son reveil `wsl.exe` ne peut pas creer un 2e moteur (le verrou
+refuse). Le conflit de verrou du 21/08 (deux instances d'app, deux moteurs) est
+donc structurellement impossible ici - et c'est justement parce qu'on ne remet
+PAS un daemon qui lancerait une 2e app.
 
 ### Garantie falsifiable G-launcher
 Moteur volontairement eteint au lancement de l'app -> l'app AFFICHE un etat clair
@@ -233,7 +201,8 @@ Aujourd'hui le front les resout (`agentHost.ts:892-902`, `resolveResource` sur l
 bundle Tauri) et les injecte au spawn du sidecar (agentHost.ts:922-925) - chemin
 A only. En chemin B, le front ne spawn plus le sidecar : `resolveResource`
 rendrait des chemins Windows sans sens pour l'ELF Linux. Ces deux variables
-doivent etre posees par le LANCEUR WSL du sidecar (la sentinelle / le service),
+doivent etre posees par le LANCEUR WSL du moteur (le reveil `wsl.exe` de l'app,
+qui lance le moteur-seul, Q4),
 en chemins Linux. Bonne nouvelle : `supervisor.mjs:3301-3308` lit deja
 `process.env` directement et reverifie l'existence des fichiers - il suffit de les
 lui donner cote WSL. Corollaire : le bundle Tauri Windows n'embarque PAS les
@@ -274,12 +243,19 @@ Chaque lot : petit, verifiable par lecture + build (ADR 25/08), garantie regle 9
 falsifiable quand une garantie est livree, PAS de code avant checkpoint + GO
 Matteo. Pace petit a petit (demande Matteo).
 
-- **Lot 0 - socle (infra + docs, zero code produit)** : merger les 2 branches doc
-  (bundle, merge-approval Matteo). On NE touche PAS a la sentinelle ici : son
-  install/activation est repoussee au cutover (Lot 6) avec sa cible reconfiguree
-  sur le moteur-seul - l'activer maintenant (cible = app entiere) rejouerait le
-  conflit de verrou du 21/08 (voir Q4). Etat verifie : desactivee
-  (`systemctl --user is-active` = inactive), on la laisse ainsi.
+- **Lot 0 - SUPPRESSION sentinelle + socle chemin B** : merger les 2 branches doc
+  (bundle, merge-approval Matteo). **Supprimer la sentinelle definitivement**
+  (decision Matteo 29/08) : le repertoire `sentinelle/` (dont `sentinel.mjs`,
+  `install/`, ses tests) + TOUTES ses references - les scripts `test:sentinelle`
+  et le trio `test-survie`/`test-relance-automatique`/`test-sentinelle` dans
+  `package.json` (dont `test:sec`), les docs (INSTALLATION.md, refs dans
+  NON-VERIFIE.md/SUCCESSIONS.md), et le cablage `ROSTER_SENTINELLE_URL`
+  (agentHost.ts:930, supervisor.mjs:~597, le `sentinelleUrl` du serveur mobile).
+  Chaque suppression verifiee pour ne PAS laisser de comportement orphelin
+  (regle 13) : notamment le diagnostic de secours de la page mobile qui
+  interrogeait la sentinelle (server.mjs:175-203) - soit retire, soit redit
+  honnetement "pas de sentinelle". Gate : tsc/build 0 + `test:sec` (ampute des
+  tests sentinelle) vert + non-reg mobile. C'est le premier lot code (sous GO).
 
 - **Lot 1 - pont WS de prod durci (WSL-side, backend-pur)** : routage des reponses
   par connexion + reconnexion + rejeu ready ; compatible dev (client unique
@@ -292,8 +268,9 @@ Matteo. Pace petit a petit (demande Matteo).
   BERLIOZ_STT_BIN/MODEL vers le lanceur WSL. tsc/build 0.
 
 - **Lot 3 - build empaquete Windows** : `tauri build` -> `.exe/.msi` qui se lance,
-  rend, joint le moteur, recoit une vraie donnee. G-empaquete live (Matteo).
-  (Sous-risque 3a - compile+lance+rend - candidat POC jetable early, voir ci-dessous.)
+  rend, joint le moteur, recoit une vraie donnee. G-empaquete live (Matteo). Pas
+  de POC early (decision Matteo 29/08 : droit au but, l'empaquete est prouve dans
+  ce lot). Surveiller C: (6,8%) - un `tauri build` mange des Go.
 
 - **Lot 4 - launcher / demarrage assiste** : capacite `wsl.exe` ; au lancement,
   l'app reveille WSL + se connecte avec backoff ; etat clair "moteur pas pret" ;
@@ -303,16 +280,10 @@ Matteo. Pace petit a petit (demande Matteo).
   Windows). Levier env-absent.
 
 - **Lot 6 - cutover + nettoyage** : Windows-native devient le defaut pour Matteo,
-  fin de la dependance WSLg. **Sentinelle** : reconfigurer son `argv` sur le
-  moteur-seul (le pont durci du Lot 1, avec les env BERLIOZ_STT_BIN/MODEL du Q5),
-  puis installer + activer + linger AVEC consentement explicite Matteo - c'est ici,
-  et seulement ici, que "moteur toujours up" + la relance auto post-crash
-  deviennent surs (la cause du 21/08 est levee, cf Q4). Preuve : la sentinelle
-  relance le moteur apres un kill (tests existants
-  `sentinelle/test-relance-automatique.mjs`, `test-survie-lancement.mjs`), ET
-  l'app de Matteo lancee ensuite se connecte sans conflit de verrou (un seul
-  moteur). Nettoyage spike (branche `spike/berlioz-windows-webview2-b` +
-  `/tmp/berlioz-spike` + `C:\berlioz-spike`) ; docs a jour.
+  fin de la dependance WSLg. Le "moteur up" est deja porte par l'app (reveil +
+  re-wake, Q4) - aucun daemon a installer. Nettoyage spike (branche
+  `spike/berlioz-windows-webview2-b` + `/tmp/berlioz-spike` + `C:\berlioz-spike`) ;
+  docs a jour.
 
 ---
 
@@ -326,36 +297,21 @@ Matteo. Pace petit a petit (demande Matteo).
 | G-transition | tsc+build+test:sec verts par lot | lot cassant le chemin actuel -> rouge |
 | non-reg moteur | moteur inchange, reste WSL | (structurel : le moteur n'est pas touche) |
 
-## Decisions qui appartiennent a Matteo
-1. Confirmer **chemin B** (reco motivee ci-dessus) vs chemin A.
-2. **Consentir a re-activer la sentinelle AU CUTOVER** (Lot 6), avec sa cible
-   reconfiguree sur le moteur-seul - modifie le demarrage machine,
-   INSTALLATION.md l'exige explicite. Zone Matteo. (La cause de son retrait du
-   21/08 est levee par le chemin B, cf Q4.)
-3. Autoriser (au Lot 4) l'ajout de la **capacite Tauri `wsl.exe`** (changement de
-   config shell, structurel).
-
-## POC jetable propose (ask-first, HARD-GATE)
-Pour lever tot le plus gros inconnu (Q3, le build empaquete), je propose un POC
-JETABLE : produire un `tauri build` empaquete sur Windows (sous-risque 3a), qui
-confirme seulement que le `.exe` se compile + se lance + rend (sans moteur). Cout
-faible (le build dev a deja compile la coquille), gain : le NON-VERIFIE le plus
-lourd tombe avant d'engager les lots. **Je ne le lance PAS sans ton GO** (regle
-HARD-GATE : POC seulement si je demande avant). Surveiller C: (6,8%) - un
-`tauri build` empaquete mange des Go.
+## Decisions de Matteo (29/08) - actees
+1. **Chemin B** confirme (moteur WSL independant + WS + demarrage assiste).
+2. **Sentinelle supprimee definitivement** (Lot 0) : plus de daemon, moteur up
+   porte par l'app (Q4).
+3. **Capacite Tauri `wsl.exe` autorisee** (au Lot 4, changement de config shell).
+4. **Pas de POC empaquete early** : l'empaquete est prouve dans son Lot (3).
 
 ## NON-VERIFIE a ce stade (regle 13)
-- Le build empaquete (Lot 3 / POC 3a) : non produit.
+- Le build empaquete (Lot 3) : non produit.
 - Le routage par connexion du pont durci : concu, pas encore code ni mesure.
-- Le demarrage assiste via `wsl.exe` (reveil WSL + backoff) : plausible, non
-  mesure (le spike a lance le dev-bridge a la main, pas via l'app).
+- Le demarrage assiste + re-wake via `wsl.exe` (reveil WSL, backoff, re-wake sur
+  perte de WS) : plausible, non mesure (le spike a lance le dev-bridge a la main,
+  pas via l'app).
 - Le risque d'orphelin du chemin A (tuer wsl.exe laisse le node WSL) : non mesure
-  (argument pour B, pas contre A prouve).
+  (argument pour B, pas contre A prouve). Sans objet en pratique puisque chemin B
+  est retenu et le reveil est detache (pas de propriete de cycle de vie).
 - Mode reseau WSL "mirrored" : non teste (le forwarding est prouve en config
   actuelle seulement).
-- Le conflit de verrou du 21/08 comme INCIDENT reel vecu vs RISQUE de conception :
-  la cause structurelle est mesuree (la sentinelle lance `pnpm tauri dev` ->
-  moteur -> verrou, sentinel.mjs:199 + supervisor.mjs:4702), mais `NON-VERIFIE.md`
-  dit que la sentinelle n'a jamais tourne sur ce poste. Que le 21/08 ait ete un
-  incident observe ou une decision preventive n'est pas tranche ici, et ne change
-  pas la parade (chemin B leve la cause dans les deux cas).
