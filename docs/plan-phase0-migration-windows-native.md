@@ -141,31 +141,68 @@ rien).
 
 ## Q4 - Launcher / garantir le moteur up
 
-### La reponse existe deja : la sentinelle (mesure)
+### La brique existe deja : la sentinelle (mesure)
 `sentinelle/install/roster-sentinelle.service` : service systemd USER,
 `Restart=always`, `WantedBy=default.target`, lance
-`node .../sentinelle/sentinel.mjs`. La sentinelle surveille le moteur et le
-relance s'il PLANTE (jamais apres un arret volontaire), sert une page d'etat sur
-8791 meme moteur mort, est independante par principe (sentinel.mjs:1-19).
+`node .../sentinelle/sentinel.mjs`. La sentinelle surveille sa cible et la relance
+si elle PLANTE (jamais apres un arret volontaire), sert une page d'etat sur 8791
+meme cible morte, est independante par principe (sentinel.mjs:1-19).
 
-Consequences pour la migration :
-1. **Garantir le moteur up = installer + activer la sentinelle en WSL**
-   (`systemctl --user enable --now roster-sentinelle` + `loginctl enable-linger`
-   pour qu'elle tourne sans session ouverte, INSTALLATION.md). C'est une decision
-   qui modifie le demarrage de la machine : consentement EXPLICITE de Matteo
-   requis (INSTALLATION.md le dit noir sur blanc). Zone Matteo, pas auto.
-2. **Cela reglerait aussi le pendant du crash** : le moteur prod mort au crash de
-   cette nuit serait relance automatiquement si la sentinelle etait installee +
-   activee + lingered. A verifier : etat actuel via
-   `systemctl --user is-active roster-sentinelle` (le gabarit ne dit RIEN de
-   l'etat installe, roster-sentinelle.service:1-9 - seule la commande mesure).
-3. **Reveil de WSL** : WSL2 ne "boote" pas seul ; systemd (donc la sentinelle) ne
-   demarre qu'au premier lancement d'un process WSL. Le demarrage assiste (Q1)
-   couvre ca : l'app lance `wsl.exe` au demarrage -> WSL + systemd + sentinelle +
-   moteur montent -> l'app se connecte avec re-essai. Cas "moteur pas pret" =
-   fenetre d'attente bornee (latence de boot WSL), geree par le backoff de
-   reconnexion (Q2) + un etat clair a l'ecran (states.tsx a deja
-   ConnectingState).
+### Reconciliation OBLIGATOIRE : pourquoi elle a ete retiree le 21/08 (regle 13)
+Re-proposer une brique retiree sans traiter la raison du retrait serait un
+comportement orphelin. Etat et cause, MESURES :
+- **Etat actuel** : non installee. `systemctl --user is-active` = inactive,
+  `is-enabled` = not-found ; `docs/NON-VERIFIE.md:734-736` note meme qu'elle n'a
+  JAMAIS tourne sur ce poste (aucune unite installee). Le "retrait du 21/08" est
+  donc une DECISION de ne pas l'activer, pas un changement de code (aucun commit
+  sentinelle apres le 03/08, `git log -- sentinelle/`).
+- **Ce qu'elle lance REELLEMENT** (correction d'une memoire fausse) : sa cible par
+  defaut est `argv: ["pnpm", "tauri", "dev"]`, cwd `~/projets/berlioz`
+  (sentinel.mjs:199, inchange depuis l'origine 7d6387d du 20/07 - seul le cwd a
+  suivi le renommage). Elle ne lance NI un "dev-bridge" (memoire Jarvis
+  `reference_berlioz_relevement_sentinelle` a corriger) NI un moteur nu : elle
+  lance **l'APP ENTIERE**, qui spawn son moteur en enfant stdio.
+- **Cause du conflit du 21/08, structurelle** : puisqu'elle lance une instance
+  d'app complete, cette app spawn SON moteur, qui prend le verrou single-instance
+  du workspace `~/AgentDesk` (supervisor.mjs:4702). Quand Matteo lance AUSSI son
+  app, celle-ci veut spawn un 2e moteur -> refuse par le verrou. Deux instances
+  d'app, deux moteurs, un seul verrou. La relance auto (`Restart=always`) rendait
+  le blocage permanent.
+
+### Pourquoi le chemin B LEVE la cause (argument fort, a acter)
+En chemin B, l'app Windows est un CLIENT WS pur : elle ne spawn JAMAIS de moteur
+(Q1). Et la sentinelle est **reconfiguree** - son `argv` est prevu configurable
+(sentinel.mjs:206) - pour lancer non plus `pnpm tauri dev` mais le **moteur-seul**
+(le pont WS durci du Lot 1, qui embarque le supervisor). Resultat : il existe
+EXACTEMENT UN moteur, celui de la sentinelle ; l'app s'y connecte. Plus de 2e
+moteur, donc plus de dispute de verrou. **La cause meme du retrait du 21/08
+disparait par construction** - et ce n'est pas un contournement, c'est la
+consequence directe de faire de l'app un client. C'est meme un argument DE PLUS
+pour le chemin B.
+
+### Sequencement (la parade contre une rechute pendant la transition)
+Le danger : re-activer la sentinelle AVANT le cutover, alors que Matteo lance
+encore l'app WSLg (qui spawn son moteur), rejouerait exactement le conflit du
+21/08. Donc :
+- La sentinelle reste DESACTIVEE pendant toute la transition (etat actuel, on n'y
+  touche pas).
+- Elle n'est installee + activee + lingered qu'au **cutover** (Lot 6), avec la
+  cible reconfiguree sur le moteur-seul, jamais avant. C'est une decision qui
+  modifie le demarrage machine : consentement EXPLICITE de Matteo (INSTALLATION.md
+  l'exige), zone Matteo.
+- Consequence sur le pendant du crash : le moteur mort au crash serait relance
+  automatiquement UNE FOIS la sentinelle activee au cutover. Avant ca, la relance
+  reste manuelle - re-activer la sentinelle actuelle (cible = app) pour "regler"
+  le pendant tout de suite rejouerait le conflit. Le pendant est donc traite AU
+  cutover, pas avant. (Corrige mon Lot 0 initial, qui proposait l'install trop tot.)
+
+### Reveil de WSL
+WSL2 ne "boote" pas seul ; systemd (donc la sentinelle) ne demarre qu'au premier
+process WSL. Le demarrage assiste (Q1) couvre ca : l'app lance `wsl.exe` au
+demarrage -> WSL + systemd + sentinelle + moteur montent -> l'app se connecte avec
+re-essai. Cas "moteur pas pret" = fenetre d'attente bornee (latence de boot WSL),
+geree par le backoff de reconnexion (Q2) + un etat clair a l'ecran (states.tsx a
+deja ConnectingState).
 
 ### Garantie falsifiable G-launcher
 Moteur volontairement eteint au lancement de l'app -> l'app AFFICHE un etat clair
@@ -238,12 +275,11 @@ falsifiable quand une garantie est livree, PAS de code avant checkpoint + GO
 Matteo. Pace petit a petit (demande Matteo).
 
 - **Lot 0 - socle (infra + docs, zero code produit)** : merger les 2 branches doc
-  (bundle, merge-approval Matteo) ; VERIFIER l'etat de la sentinelle en WSL
-  (`systemctl --user is-active`) ; l'installer + activer + linger AVEC
-  consentement explicite Matteo. Regle le pendant "moteur mort au crash" + donne
-  "moteur toujours up". Preuve : la sentinelle relance le moteur apres un kill
-  (tests existants `sentinelle/test-relance-automatique.mjs`,
-  `test-survie-lancement.mjs`).
+  (bundle, merge-approval Matteo). On NE touche PAS a la sentinelle ici : son
+  install/activation est repoussee au cutover (Lot 6) avec sa cible reconfiguree
+  sur le moteur-seul - l'activer maintenant (cible = app entiere) rejouerait le
+  conflit de verrou du 21/08 (voir Q4). Etat verifie : desactivee
+  (`systemctl --user is-active` = inactive), on la laisse ainsi.
 
 - **Lot 1 - pont WS de prod durci (WSL-side, backend-pur)** : routage des reponses
   par connexion + reconnexion + rejeu ready ; compatible dev (client unique
@@ -267,9 +303,16 @@ Matteo. Pace petit a petit (demande Matteo).
   Windows). Levier env-absent.
 
 - **Lot 6 - cutover + nettoyage** : Windows-native devient le defaut pour Matteo,
-  fin de la dependance WSLg ; nettoyage spike (branche
-  `spike/berlioz-windows-webview2-b` + `/tmp/berlioz-spike` + `C:\berlioz-spike`) ;
-  docs a jour.
+  fin de la dependance WSLg. **Sentinelle** : reconfigurer son `argv` sur le
+  moteur-seul (le pont durci du Lot 1, avec les env BERLIOZ_STT_BIN/MODEL du Q5),
+  puis installer + activer + linger AVEC consentement explicite Matteo - c'est ici,
+  et seulement ici, que "moteur toujours up" + la relance auto post-crash
+  deviennent surs (la cause du 21/08 est levee, cf Q4). Preuve : la sentinelle
+  relance le moteur apres un kill (tests existants
+  `sentinelle/test-relance-automatique.mjs`, `test-survie-lancement.mjs`), ET
+  l'app de Matteo lancee ensuite se connecte sans conflit de verrou (un seul
+  moteur). Nettoyage spike (branche `spike/berlioz-windows-webview2-b` +
+  `/tmp/berlioz-spike` + `C:\berlioz-spike`) ; docs a jour.
 
 ---
 
@@ -285,8 +328,10 @@ Matteo. Pace petit a petit (demande Matteo).
 
 ## Decisions qui appartiennent a Matteo
 1. Confirmer **chemin B** (reco motivee ci-dessus) vs chemin A.
-2. **Consentir a installer la sentinelle** en WSL (modifie le demarrage machine,
-   INSTALLATION.md l'exige explicite). Zone Matteo.
+2. **Consentir a re-activer la sentinelle AU CUTOVER** (Lot 6), avec sa cible
+   reconfiguree sur le moteur-seul - modifie le demarrage machine,
+   INSTALLATION.md l'exige explicite. Zone Matteo. (La cause de son retrait du
+   21/08 est levee par le chemin B, cf Q4.)
 3. Autoriser (au Lot 4) l'ajout de la **capacite Tauri `wsl.exe`** (changement de
    config shell, structurel).
 
@@ -308,3 +353,9 @@ HARD-GATE : POC seulement si je demande avant). Surveiller C: (6,8%) - un
   (argument pour B, pas contre A prouve).
 - Mode reseau WSL "mirrored" : non teste (le forwarding est prouve en config
   actuelle seulement).
+- Le conflit de verrou du 21/08 comme INCIDENT reel vecu vs RISQUE de conception :
+  la cause structurelle est mesuree (la sentinelle lance `pnpm tauri dev` ->
+  moteur -> verrou, sentinel.mjs:199 + supervisor.mjs:4702), mais `NON-VERIFIE.md`
+  dit que la sentinelle n'a jamais tourne sur ce poste. Que le 21/08 ait ete un
+  incident observe ou une decision preventive n'est pas tranche ici, et ne change
+  pas la parade (chemin B leve la cause dans les deux cas).
