@@ -284,7 +284,10 @@ Matteo. Pace petit a petit (demande Matteo).
   c. **Commentaires devenus faux** : `version-arbre.mjs:1-20` contraste sa mission
      avec celle de la sentinelle ("LA REDONDANCE AVEC sentinelle/sentinel.mjs EST
      VOULUE...") - faux apres suppression. Le MODULE reste (il repond a "quelle
-     version je sers", garde legitime) ; seul son commentaire est nettoye.
+     version je sers", garde legitime) ; seul son commentaire est nettoye. Idem
+     `mobile/pairing.mjs:8` : commentaire d'ANALOGIE ("meme motif que l'intention
+     d'arret de la sentinelle") qui devient bancal - tidy leger (garder le sens,
+     retirer la ref morte), sans toucher au code de `accorderAgir`/appairage.
 
   d. **GARDE ANTI-HOMONYME (ne PAS toucher)** : `src/lib/non-classe.mjs:34-35`
      dit "le sentinelle" au sens de VALEUR SENTINELLE (le null-sentinel que
