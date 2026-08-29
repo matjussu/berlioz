@@ -23,6 +23,23 @@
         }
       ]
     },
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "wsl-wake",
+          "cmd": "wsl.exe",
+          "args": [
+            "-e",
+            "bash",
+            "-lc",
+            {
+              "validator": "^cd ~/projets/berlioz && setsid nohup node sidecar/src/dev-bridge\\.mjs </dev/null >>~/AgentDesk/prod\\.log 2>&1 &$"
+            }
+          ]
+        }
+      ]
+    },
     "shell:allow-stdin-write",
     "shell:allow-kill",
     "dialog:allow-open"
