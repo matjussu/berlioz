@@ -5,7 +5,7 @@ import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 import { ENGINE_REF, ENGINE_ARGS } from "./wsl-wake.mjs";
-import { doitReconnecter } from "./transport-ws.mjs";
+import { doitReconnecter, choisirCanalEnvoi } from "./transport-ws.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -1205,8 +1205,14 @@ export class AgentHost {
     const promise = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
     });
-    if (this.child) await this.child.write(line);
-    else this.ws!.send(line.trim());
+    // Le canal RPC suit le TRANSPORT, pas "un child existe-t-il ?" : en chemin B
+    // (WS) le moteur WSL est pose comme this.child pour le SEUL cycle de vie
+    // (kill-on-close), mais le protocole reste le WS - router l'envoi sur le child
+    // enverrait la requete dans un stdin que dev-bridge ne lit pas -> perdue en
+    // silence (mesure 29/08). Voir choisirCanalEnvoi (transport-ws.mjs).
+    const canal = choisirCanalEnvoi(!!this.ws, !!this.child);
+    if (canal === "ws") this.ws!.send(line.trim());
+    else await this.child!.write(line);
     return promise;
   }
 

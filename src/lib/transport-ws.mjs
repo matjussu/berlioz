@@ -35,3 +35,36 @@
 export function doitReconnecter(ouvert, arretVoulu) {
   return ouvert && !arretVoulu;
 }
+
+// CANAL D'ENVOI RPC (Lot 3.1c, 2e bug du cold-start, mesure 29/08).
+//
+// LE DEFAUT. Le fix foreground du Lot 3.1b pose `this.child` = le PROCESS moteur
+// WSL (wsl.exe) UNIQUEMENT pour le cycle de vie (kill-on-close) - son commentaire
+// le dit noir sur blanc : "le protocole reste WS". Mais request() routait l'envoi
+// par `if (this.child)` : en chemin B (WS), une fois le moteur reveille, `this.child`
+// EST pose -> les requetes (agent.list...) partaient dans le STDIN de wsl.exe/
+// dev-bridge, que dev-bridge NE LIT PAS pour le RPC (il route les messages WS vers
+// le superviseur, pas son propre stdin). Envoi perdu -> pas de reponse -> loadLists
+// ne complete jamais -> phase jamais "ready" -> app figee, EN SILENCE. La reception
+// (ws.onmessage -> onData) marchait, d'ou "l'app connecte mais ne peuple pas".
+// Chemin A (stdio) et chemin B "chaud" (Lot 2, sans reveil) marchaient car `this.child`
+// y valait respectivement le sidecar (bon canal) ou null (-> else this.ws).
+//
+// LA REGLE. Le canal RPC suit le TRANSPORT, pas "un child existe-t-il ?". Si une
+// socket WS est presente, le RPC passe par elle (chemin B) ; le child n'est alors
+// que le cycle de vie. Sinon on ecrit dans le stdin du child (chemin A). Rien ->
+// l'appelant jette (agent-host non demarre).
+
+/**
+ * Par quel canal envoyer une requete RPC ?
+ * @param {boolean} aWs    une socket WS est-elle presente ? (chemin B)
+ * @param {boolean} aChild un process enfant est-il present ? (sidecar stdio, ou
+ *                         moteur WSL lifecycle-only en chemin B)
+ * @returns {"ws"|"child"|null} "ws" prioritaire (le WS est le protocole quand il
+ *   existe) ; "child" = stdio chemin A ; null = rien de demarre.
+ */
+export function choisirCanalEnvoi(aWs, aChild) {
+  if (aWs) return "ws";
+  if (aChild) return "child";
+  return null;
+}
