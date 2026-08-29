@@ -12,9 +12,28 @@ import { sabotaged } from "./sabotage.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ROSTER_BRIDGE_PORT || 8790);
+// INTERFACE D'ECOUTE (Lot 1 migration). Defaut INCHANGE : non defini = toutes
+// interfaces (comportement historique, `*:PORT`). Le chemin B voudra binder
+// `127.0.0.1` pour ne pas exposer le RPC superviseur au reseau WSL - MAIS c'est
+// gate (regle 13) : le spike a prouve le forwarding localhost WSL->Windows sur
+// `*`, PAS sur loopback. On ne bind loopback QUE via ce flag, apres avoir mesure
+// que le forwarding l'atteint (ROSTER_BRIDGE_HOST=127.0.0.1). Non defini tant
+// que la mesure n'est pas verte -> aucune regression, aucun bind aveugle.
+const HOST = process.env.ROSTER_BRIDGE_HOST || undefined;
 
+// STT WSL-side (Lot 1 migration). En chemin B, le front ne spawn plus le
+// superviseur : c'est CE lanceur qui pose les chemins du binaire + modele STT
+// (ils vivent dans le depot, cote WSL), au lieu de l'injection front. Un env
+// deja fourni reste PRIORITAIRE. L'existence est reverifiee cote superviseur
+// -> un chemin absent (modele non telecharge) desactive le STT proprement.
+const sttDir = path.join(__dirname, "..", "..", "src-tauri", "stt-resources");
 const sup = spawn("node", [path.join(__dirname, "supervisor.mjs")], {
   stdio: ["pipe", "pipe", "inherit"],
+  env: {
+    ...process.env,
+    BERLIOZ_STT_BIN: process.env.BERLIOZ_STT_BIN || path.join(sttDir, "berlioz-stt"),
+    BERLIOZ_STT_MODEL: process.env.BERLIOZ_STT_MODEL || path.join(sttDir, "ggml-distil-fr.bin"),
+  },
 });
 
 let client = null;
@@ -34,7 +53,7 @@ readJsonLines(sup.stdout, (msg) => {
   else backlog.push(line);
 });
 
-const wss = new WebSocketServer({ port: PORT });
+const wss = new WebSocketServer(HOST ? { host: HOST, port: PORT } : { port: PORT });
 wss.on("connection", (ws) => {
   client = ws;
   const lignes = backlog.splice(0);
@@ -51,4 +70,6 @@ sup.on("exit", (code) => {
   console.error(`[dev-bridge] supervisor exit ${code}`);
   process.exit(code ?? 1);
 });
-console.log(`[dev-bridge] ws://localhost:${PORT} -> supervisor pid ${sup.pid}`);
+console.log(
+  `[dev-bridge] ws://localhost:${PORT} (bind ${HOST ?? "*"}) -> supervisor pid ${sup.pid}`
+);
