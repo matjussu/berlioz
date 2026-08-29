@@ -70,7 +70,6 @@ import {
   retirerAgir,
   appareilAutorise,
 } from "./mobile/pairing.mjs";
-import { reclamerAgirAvecCode } from "./mobile/octroi.mjs";
 import { verdictEcoute } from "./telegram/sante.mjs";
 // `estIpTailnet` n'est plus importe ici : la seule condition qui l'appelait
 // gardait un bloc mort (cf etatMobile). Elle reste exportee et testee pour ses
@@ -1380,31 +1379,6 @@ function demarrerMobile({ port, host, persister = true } = {}) {
       return { ok: true, ...r, etat: conn ? etatCanal(conn) : null };
     },
     /**
-     * L'ECHANGE : un code de sentinelle contre le droit d'AGIR.
-     *
-     * LE SENS DE LECTURE COMPTE. Berlioz LIT le dossier de la sentinelle ; la
-     * sentinelle ne lit rien de Berlioz et ne sait rien des appareils. Elle a
-     * emis un secret de plus sur sa page, c'est tout. L'inverse - une
-     * sentinelle qui ecrirait un droit dans ce workspace - lui donnerait une
-     * raison de connaitre l'etat de ce qu'elle sauve, et c'est exactement ce
-     * que son independance interdit.
-     *
-     * L'USAGE UNIQUE EST TENU ICI, pas chez elle : un code consomme est
-     * inscrit dans le workspace de Berlioz. Un code a usage unique qui
-     * resservirait serait un etat qui survit a son evenement, motif paye
-     * quatre fois.
-     *
-     * LE DROIT ACCORDE EST PERMANENT, et ce n'est pas un relachement. Une
-     * borne temporelle protege d'un telephone vole qui garderait le droit ;
-     * or ce meme telephone porte le lien de secours, donc il peut se
-     * re-emettre un code quand il veut. Borner ne couterait qu'a Matteo, sans
-     * rien retirer a l'attaquant : ce serait du theatre. La revocation reelle
-     * est double et elle est documentee - revoquer l'appareil retire lecture
-     * ET action, faire tourner le secret de la sentinelle retire le pouvoir
-     * de se re-accorder.
-     */
-    reclamerAgir: ({ code, jeton }) => reclamerAgirAvecCode(WORKSPACE, { code, jeton }),
-    /**
      * LE VOCABULAIRE DU CONFORT : ce qu'un ecran a le droit de PROPOSER.
      *
      * Sans lui, un selecteur de modele sur le telephone serait alimente par
@@ -1442,34 +1416,6 @@ function demarrerMobile({ port, host, persister = true } = {}) {
           }))
         : [],
     apercuAsset: (slug, chemin) => previewAsset(WORKSPACE, slug, chemin),
-    sentinelleUrl: process.env.ROSTER_SENTINELLE_URL || null,
-    /**
-     * LE LIEN DE SECOURS, compose ICI et nulle part ailleurs.
-     *
-     * Berlioz lit le secret de la sentinelle ; la sentinelle ne lit rien de
-     * Berlioz. Le sens compte : c'est l'INVERSE qui serait dangereux, un
-     * sauveur qui depend de ce qu'il sauve. Ici, le pire cas est que le fichier
-     * soit illisible - la route repond 501 et l'ecran le dit.
-     *
-     * Recalcule a chaque appel, jamais mis en cache : un secret tourne (le
-     * geste de revocation documente) doit invalider l'ancien lien tout de
-     * suite, pas au prochain redemarrage.
-     */
-    lienSentinelle: () => {
-      let origine = null;
-      try {
-        origine = new URL(process.env.ROSTER_SENTINELLE_URL ?? "").origin;
-      } catch {
-        return null;
-      }
-      try {
-        const dir = process.env.SENTINEL_DIR || path.join(os.homedir(), ".roster-sentinelle");
-        const s = fs.readFileSync(path.join(dir, "secret"), "utf8").trim();
-        return s ? `${origine}/?s=${encodeURIComponent(s)}` : null;
-      } catch {
-        return null;
-      }
-    },
 
     // LES QUATRE GESTES. Ce serveur est un TRANSPORT : il appelle les memes
     // verbes que le bureau, il n'en reimplemente aucun. Un nouveau transport

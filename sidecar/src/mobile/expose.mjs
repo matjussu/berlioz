@@ -65,23 +65,11 @@ export const JETONS = ["aucun", "lecture", "action", "agent"];
 // quelque chose qu'on n'a pas juge, la surface reseau au lieu d'une entree
 // voisine.
 const COQUILLE_POURQUOI =
-  "NECESSAIRE a deux titres, chacun se suffisant a lui-meme. " +
-  "(1) La page qui DEMANDE le code d'appairage doit s'afficher sur un " +
+  "NECESSAIRE : la page qui DEMANDE le code d'appairage doit s'afficher sur un " +
   "telephone pas encore appaire : exiger un jeton ici rendrait l'appairage " +
   "impossible. Elle ne porte aucune donnee de travail (vecteur MOB6). " +
-  "(2) Elle doit PORTER l'origine de la sentinelle (meta roster-sentinelle), " +
-  "jamais son secret. Non pas incidemment : c'est l'adresse de son recours, et " +
-  "elle ne pourra pas la demander au moment ou elle en aura besoin. Quand " +
-  "Berlioz est mort, la page tourne depuis le cache et /api/etat est muet par " +
-  "construction - c'est Berlioz qui le sert. Mesure dans index.html : la " +
-  "bascule vers demanderSentinelle() s'execute AVANT la branche 'appareil non " +
-  "appaire', donc ce chemin est atteignable sans jeton, par conception. " +
-  "COUT EXCEDENTAIRE, accepte et non attenue : l'injection a lieu a CHAQUE " +
-  "service, donc aussi vers un inconnu qui ne s'appairera jamais et ne mettra " +
-  "rien en cache. La divulgation est plus large que le besoin. Aucune " +
-  "reduction trouvee - servir la meta aux seuls appareils appaires en " +
-  "priverait la copie en cache du telephone jamais appaire, c'est-a-dire " +
-  "exactement le cas qui en a besoin.";
+  "(L'ancienne 2e raison - porter l'origine de la sentinelle via une meta - a " +
+  "disparu avec le retrait de la sentinelle le 29/08.)";
 
 const EXPOSE_DECLARE = [
   // ---- coquille : la page elle-meme. Aucune donnee de travail.
@@ -279,47 +267,10 @@ const EXPOSE_DECLARE = [
   // 22/07), donc ils ne peuvent pas servir de ligne de partage. Eteindre un
   // agent a distance reste une action, et repondre a une approbation est le
   // geste par lequel on autorise tout le reste.
-  // ---- LE LIEN DE SECOURS. Classe ACTION, et pas lecture : demander de quoi
-  // relancer Berlioz n'est pas une consultation, c'est reclamer une autorite.
-  // Il exige donc le second niveau, comme les gestes eux-memes.
-  //
-  // Ce qu'il rend est le lien de la sentinelle AVEC son secret. Trois choses
-  // que ce choix implique, ecrites ici parce que c'est ici qu'on les accepte :
-  //   1. Le secret finit sur le telephone (dans les favoris de Matteo). C'est
-  //      le cout commun a toutes les options qui rendent le besoin faisable.
-  //   2. La page l'AFFICHE et ne le RANGE pas : il n'entre jamais dans le
-  //      stockage du navigateur, il passe par les yeux et va dans un favori.
-  //   3. REVOQUER L'APPAREIL COTE BERLIOZ NE RETIRE PAS CE SECRET. La
-  //      sentinelle ne connait pas la liste des appareils et ne doit pas la
-  //      connaitre - c'est ce qui la garde independante de ce qu'elle sauve.
-  //      La revocation reelle est la rotation du secret, documentee a l'ecran
-  //      et dans docs/NON-VERIFIE.md.
-  { chemin: "/api/sentinelle/lien", methodes: ["GET", "HEAD"], niveau: "action", jeton: "action", handler: "sentinelleLien" },
-
-  /**
-   * RECLAMER LE DROIT D'AGIR - la SEULE entree dont le jeton est plus faible
-   * que le niveau, et il faut lire pourquoi avant d'y toucher.
-   *
-   * `niveau: "action"` (elle ECRIT : elle accorde un droit) mais
-   * `jeton: "lecture"`. Ce n'est PAS un relachement, c'est la seule forme
-   * possible :
-   *   - classee `jeton: "action"`, elle exigerait deja ce qu'elle accorde -
-   *     inutile a qui l'a, inatteignable a qui ne l'a pas ;
-   *   - classee `jeton: "lecture"` SANS second facteur, tout appareil appaire
-   *     s'accorderait l'action et le second niveau ne voudrait plus rien dire.
-   *
-   * CE QUI LA GARDE N'EST DONC PAS LE JETON, C'EST LE CODE. Un code a usage
-   * unique et borne dans le temps, emis par la SENTINELLE sur sa propre page,
-   * derriere SON secret - une asymetrie d'une autre nature que les jetons du
-   * mobile, et qui vit hors de ce systeme. Le jeton de lecture ne sert ici qu'a
-   * savoir A QUEL APPAREIL accorder ; il n'autorise rien.
-   *
-   * NE PAS "SIMPLIFIER" CETTE LIGNE en alignant jeton sur niveau. Ce serait
-   * rendre la route inutile en croyant la durcir - le durcissement qui casse,
-   * pendant du relachement qui a l'air d'un durcissement.
-   */
-  { chemin: "/api/agir/reclamer", methodes: ["POST"], niveau: "action", jeton: "lecture", handler: "reclamerAgir" },
-
+  // Le droit d'AGIR d'un telephone s'accorde depuis le BUREAU (verbe
+  // mobile.agir.accorder, garde bureau-only). L'ancien octroi "par code de
+  // sentinelle" a ete retire avec la sentinelle (29/08) : sa raison d'etre - un
+  // bureau injoignable sur WSL headless - disparait avec l'app Windows native.
   { chemin: "/api/agent/eteindre", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentEteindre" },
   { chemin: "/api/agent/rallumer", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentRallumer" },
   { chemin: "/api/agent/confort", methodes: ["POST"], niveau: "action", jeton: "action", handler: "agentConfort" },

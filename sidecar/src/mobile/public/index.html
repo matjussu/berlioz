@@ -61,17 +61,18 @@ const sabotageCoquille = (nom) => SABOTAGES_COQUILLE.has(nom);
 /**
  * QUELLE VERSION CETTE PAGE EST EN TRAIN D'ETRE SERVIE.
  *
- * Inscrite dans la page par le serveur au moment de la servir, comme l'origine
- * de la sentinelle et par le meme mecanisme. Elle ne se demande pas : une page
+ * Inscrite dans la page par le serveur au moment de la servir, par le meme
+ * mecanisme d'injection que les autres meta. Elle ne se demande pas : une page
  * qui interrogerait le moteur pour savoir quelle version le sert dependrait du
  * moteur pour repondre a une question qui compte surtout quand il va mal.
  *
- * POURQUOI CETTE LIGNE EXISTE. La sentinelle relance Berlioz depuis l'arbre de
- * travail, donc n'importe quelle branche montee pour une verification part en
- * production au relevement suivant. C'est arrive deux fois : le 01/08 par un
- * `git switch` volontaire, 50 minutes de code non merge sur ce telephone ; le
- * 02/08 sans que personne fasse rien. Les deux se seraient vus en trois
- * secondes si cette page l'avait dit.
+ * POURQUOI CETTE LIGNE EXISTE. Un moteur lance depuis l'arbre de TRAVAIL sert
+ * en production n'importe quelle branche montee pour une verification. C'est
+ * arrive deux fois : le 01/08 par un `git switch` volontaire, 50 minutes de
+ * code non merge sur ce telephone ; le 02/08 sans que personne fasse rien. Les
+ * deux se seraient vus en trois secondes si cette page l'avait dit. (Le risque
+ * reste reel post-migration ; la detection d'arbre est a re-sourcer sans la
+ * sentinelle, cf verify/fenetre-deploiement.)
  *
  * CE QU'ELLE NE PROUVE PAS, et l'attribut `data-portee` le porte : le commit
  * d'origine n'est pas l'etat exact du code, les modifications non commitees ne
@@ -249,72 +250,22 @@ const agir = (chemin, corps) =>
     .then((r) => r.json())
     .catch((e) => ({ erreur: String(e?.message ?? e) }));
 
-/* ---------- etats degrades : planche 6c / 6d ---------- */
+/* ---------- etat degrade : Berlioz injoignable ---------- */
 function ecranEtat(etat) {
-  // 6d : le poste repond, Roster non -> une relance a du sens.
-  // 6c : le poste ne repond pas -> rien a faire a distance.
-  // injoignable : on ne sait pas LEQUEL des deux. Ce troisieme cas existe
-  // parce que le diagnostic 6c/6d passe par un serveur porte par Roster :
-  // quand il se tait, plus personne ne peut trancher. Conclure "poste
-  // eteint" ici serait une affirmation sur le monde que rien ne fonde -
-  // et c'est exactement ce que la page faisait (mesure du 22/07, voir
-  // docs/NON-VERIFIE.md). Un doute se DIT, il ne se devine pas.
-  const allume = etat.etat === "roster-arrete";
-  const inconnu = etat.etat === "injoignable";
-  const titre = inconnu
-    ? "Impossible de joindre Berlioz"
-    : etat.abandonne
-      ? "Berlioz ne repartira pas tout seul"
-      : allume
-        ? "Berlioz ne répond pas"
-        : "Vos agents sont hors ligne";
+  // Un SEUL etat degrade depuis le retrait de la sentinelle (29/08) : si
+  // /api/etat ne repond pas, Berlioz est injoignable depuis ce telephone. Le
+  // mobile n'a jamais eu de recours propre - il deleguait a la sentinelle - et
+  // la relance est desormais pilotee par l'app de bureau. On le DIT sans
+  // promettre un geste a distance qui n'existe plus.
   return `
     <div class="etat-plein">
       <div class="etat-plein__ecran">
-        <span class="etat-plein__cadre">${allume ? '<span class="etat-plein__voyant"></span>' : inconnu ? '<span class="etat-plein__voyant etat-plein__voyant--inconnu"></span>' : ""}</span>
+        <span class="etat-plein__cadre"><span class="etat-plein__voyant etat-plein__voyant--inconnu"></span></span>
         <span class="etat-plein__pied"></span>
       </div>
-      <div class="etat-plein__titre">${titre}</div>
+      <div class="etat-plein__titre">Impossible de joindre Berlioz</div>
       <div class="etat-plein__texte">${esc(etat.message ?? "")}</div>
-      ${(() => {
-        // Une ligne "Dernier contact : —" a la forme d'une information et
-        // n'en porte aucune. Constate a la capture du vecteur 6d : la
-        // sentinelle n'avait pas de date d'arret a donner, et l'ecran
-        // affichait quand meme le champ, vide. On n'affiche que ce qu'on
-        // sait ; le reste, on se tait.
-        const c = etat.dernier_contact ? depuis(etat.dernier_contact) : null;
-        return c && c !== "—" ? `<div class="etat-plein__detail">Dernier contact : ${esc(c)}</div>` : "";
-      })()}
-      ${(() => {
-        // CE QUE LA SENTINELLE A LAISSE PAR ECRIT en renoncant. On n'affiche
-        // que ce qu'elle a effectivement ecrit : pas de phrase fabriquee a
-        // partir d'un avis absent.
-        const a = etat.abandon;
-        if (!a) return "";
-        const quand = a.pose_le ? depuis(a.pose_le) : null;
-        const chutes = Number.isFinite(a.relances) ? `${a.relances} chutes de suite` : null;
-        const ligne = [chutes, quand && quand !== "—" ? `il y a ${quand}` : null]
-          .filter(Boolean)
-          .join(", ");
-        return `${ligne ? `<div class="etat-plein__detail">${esc(ligne)}</div>` : ""}
-          ${a.pour_sortir ? `<div class="etat-plein__detail">${esc(a.pour_sortir)}</div>` : ""}`;
-      })()}
-      ${etat.peut_relancer
-        /**
-         * LE LIEN NU NE MARCHAIT PAS, et c'est mesure : la sentinelle repond
-         * 401 "secret requis" sur `/` sans `?s=`. Le bouton apparaissait donc
-         * exactement quand Berlioz tombait, et ouvrait une page qui refuse -
-         * un cul-de-sac au moment ou il ne fallait pas.
-         *
-         * Et il ne peut PAS etre repare ici : cet ecran s'affiche quand
-         * Berlioz est mort, or c'est Berlioz qui detient le secret. La seule
-         * chose vraie a dire a cet instant est ou le lien se trouve DEJA -
-         * dans les favoris, s'il y a ete mis pendant que tout allait bien.
-         * L'ecran des agents propose ce geste, c'est le bon moment.
-         */
-        ? `<div class="etat-plein__texte">Le redémarrage se fait depuis la sentinelle, qui vit hors de Berlioz et répond encore. Ouvrez le lien de secours que vous avez mis en favori — il porte le jeton nécessaire. Cette page ne peut pas vous le redonner maintenant : c'est Berlioz qui le détient, et il est arrêté.</div>
-           <button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`
-        : `<button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>`}
+      <button class="bouton bouton--discret" id="reverifier">Vérifier à nouveau</button>
     </div>`;
 }
 
@@ -2031,18 +1982,9 @@ function ecranAgents(agents) {
         <div class="section__titre section__titre--discret">Autoriser ce téléphone à agir</div>
         <div class="secours">
           <div class="secours__texte">
-            Cet appareil peut lire, pas agir. Pour l'autoriser, ouvrez la page
-            de la sentinelle — celle de votre lien de secours — demandez-lui un
-            code, et saisissez-le ici. Le code ne sert qu'une fois et expire.
+            Cet appareil peut lire, pas agir. L'autorisation d'agir se donne
+            depuis le poste (écran mobile de Berlioz), bornée et révocable.
           </div>
-          <form id="form-agir" class="appairage" autocomplete="off">
-            <input id="code-agir" class="appairage__code" type="text"
-                   inputmode="text" autocapitalize="characters" autocorrect="off"
-                   spellcheck="false" maxlength="14" placeholder="AGIR-XXXX-XXXX"
-                   aria-label="Code d'autorisation">
-            <button class="appairage__valider" type="submit">Autoriser</button>
-          </form>
-          <div id="erreur-agir" class="appairage__erreur" role="alert"></div>
         </div>
       </section>`}
       <section>
@@ -2069,93 +2011,11 @@ function ecranAgents(agents) {
           }).join("")}
         </div>
       </section>
-      ${peutAgir ? `
-      <section>
-        <div class="section__titre section__titre--discret">Secours</div>
-        <div class="secours">
-          <div class="secours__texte">
-            Si Berlioz s'arrête, cette page s'arrête avec lui. Le redémarrage
-            passe par la sentinelle, qui vit à côté et survit. Mettez son lien
-            en favori maintenant, pendant que tout répond.
-          </div>
-          <button type="button" class="bouton" id="afficher-secours">Afficher le lien de secours</button>
-          <div id="secours-lien" class="secours__lien"></div>
-        </div>
-      </section>` : ""}
     </main>`;
 
   document.getElementById("retour")?.addEventListener("click", () => {
     vueAgents = false;
     rafraichir();
-  });
-
-  /**
-   * SAISIR LE CODE D'AUTORISATION.
-   *
-   * Le refus est rendu TEL QUE LE SERVEUR LE NOMME - code invalide, expire,
-   * deja utilise. Les trois se soignent differemment : le premier se retape,
-   * les deux autres demandent d'en emettre un nouveau. Les paraphraser en
-   * "echec" ferait chercher la panne la ou elle n'est pas.
-   */
-  document.getElementById("form-agir")?.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const champ = document.getElementById("code-agir");
-    const erreur = document.getElementById("erreur-agir");
-    const code = champ?.value.trim().toUpperCase();
-    if (!code) return;
-    erreur.textContent = "";
-    const r = await agir("/api/agir/reclamer", { code });
-    if (!r?.ok) {
-      erreur.textContent = r?.raison ?? r?.erreur ?? "code refusé";
-      champ.select();
-      return;
-    }
-    // Le droit vient de changer : on RELIT depuis le serveur au lieu de poser
-    // peutAgir nous-memes. L'ecran n'a pas a decider ce que le serveur
-    // accorde - il l'apprend, comme partout ailleurs sur cette page.
-    rafraichir();
-  });
-
-  /**
-   * LE LIEN DE SECOURS EST AFFICHE, JAMAIS RANGE.
-   *
-   * Aucun localStorage, aucune variable qui survit a ce rendu : il est
-   * demande au serveur, ecrit dans le DOM, et disparait au rafraichissement
-   * suivant. C'est ce qui distingue ce choix de "la page detient le secret" -
-   * il passe par les yeux de Matteo et va dans ses favoris, il ne s'installe
-   * pas dans le stockage du navigateur ou n'importe quel script le relirait.
-   *
-   * Et on dit sa limite au moment ou on le donne, pas dans un document que
-   * personne ne rouvrira : revoquer ce telephone dans Berlioz ne retire PAS
-   * ce lien. La sentinelle ne connait pas la liste des appareils - c'est
-   * precisement ce qui la garde independante de ce qu'elle sauve. La vraie
-   * revocation est la rotation du secret, et la commande est ecrite a l'ecran
-   * plutot que sous-entendue.
-   */
-  document.getElementById("afficher-secours")?.addEventListener("click", async (ev) => {
-    const cible = document.getElementById("secours-lien");
-    if (!cible) return;
-    ev.currentTarget.disabled = true;
-    try {
-      const r = await api("/api/sentinelle/lien");
-      cible.innerHTML = `
-        <a class="secours__url" href="${esc(r.url)}" target="_blank" rel="noreferrer">${esc(r.url)}</a>
-        <div class="secours__note">
-          Ce lien porte le jeton de la sentinelle. Mettez-le en favori, ne le
-          transmettez par aucune messagerie.
-        </div>
-        <div class="secours__note">
-          Révoquer ce téléphone dans Berlioz ne retire pas ce lien : la
-          sentinelle ignore volontairement la liste des appareils. Pour le
-          rendre inutilisable, faire tourner son jeton sur le poste :
-          <code class="secours__code">rm ~/.roster-sentinelle/secret &amp;&amp; systemctl --user restart roster-sentinelle.service</code>
-        </div>`;
-    } catch (err) {
-      // Un lien indisponible se DIT. Afficher un champ vide laisserait croire
-      // qu'il n'y a rien a mettre en favori, alors qu'il y a une sentinelle a
-      // installer ou un secret illisible a reparer.
-      cible.innerHTML = `<div class="secours__note">${esc(err?.message ?? "lien indisponible")}</div>`;
-    }
   });
 
   /**
@@ -2279,90 +2139,6 @@ function ecranAgents(agents) {
 }
 
 /**
- * LA SENTINELLE EST INTERROGEE EN DIRECT, jamais via Roster.
- *
- * Le defaut mesure le 22/07 : le diagnostic "Roster arrete" passait par le
- * serveur mobile, lui-meme porte par Roster. Le jour ou Roster tombe - le
- * seul cas que ce diagnostic doit couvrir - le relais est mort avec lui. Le
- * sauveur ne peut pas etre celui qui est tombe.
- *
- * On s'adresse donc directement a la sentinelle, sur le meme poste, port
- * 8791. Trois issues, et chacune est une MESURE :
- *   - elle repond "arrete"    -> Roster est tombe, le poste repond : 6d.
- *   - elle repond "en-marche" -> Roster vient de repartir, on reessaie.
- *   - elle ne repond pas      -> ni Roster ni la sentinelle : 6c, et cette
- *                                fois c'est constate, plus devine.
- */
-// L'origine est inscrite dans la page par le serveur quand il la sert. A
-// defaut, le port conventionnel de la sentinelle sur le meme poste.
-const ORIGINE_SENTINELLE =
-  document.querySelector('meta[name="roster-sentinelle"]')?.content ||
-  `${location.protocol}//${location.hostname}:8791`;
-const SENTINELLE = `${ORIGINE_SENTINELLE}/api/vivant`;
-
-async function demanderSentinelle() {
-  try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 2500);
-    const r = await fetch(SENTINELLE, { signal: ctrl.signal, mode: "cors" });
-    clearTimeout(t);
-    if (!r.ok) throw new Error(String(r.status));
-    const s = await r.json();
-    if (s.roster === "en-marche") {
-      // Roster repond a la sentinelle mais pas a nous : il vient de
-      // redemarrer. On ne peut pas l'affirmer arrete.
-      return {
-        etat: "injoignable",
-        message:
-          "Berlioz vient de redémarrer mais cette page ne l’a pas encore rejoint. Réessayez.",
-      };
-    }
-    /**
-     * DEUX SITUATIONS OPPOSEES, ET L'ECRAN LES RENDAIT PAREILLES.
-     *
-     * `abandonne` etait deja recu ici et deja recopie dans l'objet d'etat -
-     * et personne ne le LISAIT plus loin. La page disait donc la meme chose
-     * que la sentinelle soit en train de relancer (Berlioz revient tout seul
-     * dans quelques secondes, il n'y a rien a faire) ou qu'elle ait renonce
-     * (il ne reviendra JAMAIS sans un geste humain). C'est la difference
-     * entre attendre et agir, et c'est precisement ce qu'un ecran doit
-     * trancher pour quelqu'un qui n'est pas devant sa machine.
-     *
-     * Le 03/08, treize minutes ont passe dans le second cas en ressemblant au
-     * premier.
-     */
-    const abandonne = Boolean(s.abandonne);
-    return {
-      etat: "roster-arrete",
-      message: abandonne
-        ? "Berlioz est tombé plusieurs fois de suite et la sentinelle a cessé de le relancer — " +
-          "volontairement, pour ne pas masquer la panne. Il ne repartira pas tout seul : " +
-          "il faut le redémarrer depuis la sentinelle."
-        : "Berlioz est arrêté, mais le poste répond. La relance se fait depuis la sentinelle.",
-      peut_relancer: true,
-      sentinelle_url: `${ORIGINE_SENTINELLE}/`,
-      abandonne,
-      // Ce que la sentinelle a laisse par ecrit au moment ou elle a renonce.
-      // Absent quand il n'y a pas d'abandon actif : on n'affiche pas un champ
-      // vide, on se tait (meme regle que "Dernier contact" plus haut).
-      abandon: s.abandon ?? null,
-      dernier_contact: s.dernier_arret ?? null,
-    };
-  } catch {
-    // Personne ne repond sur ce poste : ni Roster, ni son sauveur. C'est le
-    // seul cas ou "le poste ne repond pas" est une mesure et non une
-    // supposition - et donc le seul ou on a le droit de l'ecrire.
-    return {
-      etat: "poste-eteint",
-      message:
-        "Ni Berlioz ni la sentinelle ne répondent : le poste est éteint ou injoignable. " +
-        "Rien ne peut être relancé à distance tant qu’il ne répond pas.",
-      peut_relancer: false,
-    };
-  }
-}
-
-/**
  * CE QUI ATTEND UN HUMAIN. Lecture TOLERANTE : si elle echoue, l'accueil rend
  * quand meme la liste des projets - une panne sur cette section ne doit pas
  * emporter l'ecran entier. Mais on ne fabrique pas un vide : `null` veut dire
@@ -2397,24 +2173,21 @@ async function rafraichir() {
   // generation a le droit d'ecrire l'ecran.
   const g = ++generation;
   const perime = () => g !== generation;
-  // /api/etat est le seul point lisible sans appairage : il distingue
-  // "poste eteint" de "pas encore appaire".
-  // Si cet appel echoue, le serveur mobile ne repond plus. On ne peut donc
-  // plus rien apprendre DE LUI - le composant qui repondait a la question
-  // est celui qui vient de se taire. On va demander a quelqu'un d'autre :
-  // la sentinelle, qui vit hors de Roster, sur le meme poste.
-  const etat = await api("/api/etat").catch(() => demanderSentinelle());
+  // /api/etat est le seul point lisible sans appairage : s'il repond, le
+  // serveur mobile (donc Berlioz) tourne. S'il echoue, Berlioz ne repond plus
+  // et il n'y a plus de diagnostic a distance depuis le retrait de la
+  // sentinelle (29/08) : un seul etat degrade honnete, "injoignable", sans
+  // recours a distance (la relance est pilotee par l'app de bureau).
+  const etat = await api("/api/etat").catch(() => ({
+    etat: "injoignable",
+    message: "Berlioz est injoignable depuis ce téléphone. Relancez-le depuis le poste.",
+  }));
   if (perime()) return;
-  // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite :
-  // soit la requete a echoue (le poste ne repond pas), soit la sentinelle
-  // affirme que Roster est arrete. Un etat indetermine ne bloque plus rien.
-  //
-  // Avant, le test etait `!== "en-marche"` : tout ce qui n'etait pas une
-  // confirmation explicite - y compris "je ne sais pas" - faisait sortir la
-  // fonction AVANT l'ecran d'appairage, qui devenait donc inatteignable.
-  // Un doute empechait de s'appairer, alors que la page etait servie par le
-  // poste dont elle disait ignorer l'etat (recette du 21/07).
-  if (etat.etat === "poste-eteint" || etat.etat === "roster-arrete" || etat.etat === "injoignable") {
+  // On n'affiche l'ecran hors-ligne que sur un CONSTAT d'indisponibilite (la
+  // requete a echoue). /api/etat ne rend jamais autre chose que "en-marche"
+  // quand il repond, donc un etat indetermine ne bloque pas l'appairage - le
+  // defaut du 21/07 (un doute empechait de s'appairer) reste ferme.
+  if (etat.etat === "injoignable") {
     racine.innerHTML = ecranEtat(etat);
     // Seul "Verifier a nouveau" a un gestionnaire, et il fait exactement ce
     // qu'il annonce : relire l'etat. La relance, elle, est un LIEN.

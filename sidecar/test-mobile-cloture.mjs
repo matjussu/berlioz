@@ -314,18 +314,13 @@ const srv = creerServeurMobile({
   // pas" - et c'est ce qui a failli faire ouvrir une chasse a un defaut
   // inexistant sur la seule surface dont Matteo dispose pendant 18 jours.
   //
-  // LEVIER PAR DEPENDANCE, pas un seul global : trois proprietes, trois
-  // leviers. Retirer une injection au hasard prouverait que le harnais reagit
-  // a quelque chose ; trois leviers prouvent qu'il voit CHACUNE des trois.
-  ...(sabotaged("harnais-sans-reclamer")
-    ? {}
-    : { reclamerAgir: ({ code }) => ({ ok: false, raison: `code refuse: ${code}` }) }),
+  // LEVIER PAR DEPENDANCE, pas un seul global : retirer une injection au hasard
+  // prouverait que le harnais reagit a quelque chose ; un levier par route
+  // prouve qu'il voit CHACUNE. (Les leviers reclamerAgir et lienSentinelle ont
+  // ete retires avec la sentinelle le 29/08 ; il reste relancerCanal.)
   ...(sabotaged("harnais-sans-relance")
     ? {}
     : { relancerCanal: (canal, { origine }) => ({ ok: true, canal, origine }) }),
-  ...(sabotaged("harnais-sans-sentinelle")
-    ? {}
-    : { lienSentinelle: () => "http://127.0.0.1:9/sentinelle?s=decor" }),
 
   // TROIS DE PLUS, trouvees par l'assertion C3-cablage a sa premiere execution
   // et pas par une relecture : le planning, le vocabulaire du confort et
@@ -479,13 +474,11 @@ async function sonder(jeton) {
   //
   // SA PORTEE EXACTE, parce qu'elle a une bordure et qu'il vaut mieux l'ecrire
   // que la decouvrir : elle ne voit que les routes dont l'absence de
-  // dependance passe par `exige()`. `/api/sentinelle/lien` garde la sienne
-  // lui-meme et rend un 501 DIFFERENT ("sentinelle non installee"), parce que
-  // pour cette route l'absence est un etat de production legitime et non une
-  // erreur de cablage. Les deux 501 ne veulent pas dire la meme chose et ne
-  // doivent pas etre confondus. Cette route est donc couverte par C3-action,
-  // pas ici - verifie : le levier harnais-sans-sentinelle fait rougir C3-action
-  // et laisse celle-ci verte.
+  // dependance passe par `exige()`. Une route qui garderait sa propre
+  // dependance et rendrait un 501 DIFFERENT (absence = etat de production
+  // legitime, pas erreur de cablage) ne serait pas couverte ici mais par
+  // C3-action. (L'exemple d'origine, /api/sentinelle/lien, a ete retire avec
+  // la sentinelle le 29/08.)
   {
     const nonBranchees = [];
     for (const e of EXPOSE) {

@@ -909,19 +909,16 @@ export class AgentHost {
   private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
     if (isTauri()) {
-      // L'URL de la sentinelle etait LUE par le superviseur et transmise par
-      // personne (mesure du 22/07) : `sentinelleUrl` valait donc toujours
-      // null en usage reel, et la capacite de diagnostic annoncee n'existait
-      // pas. On la transmet ici, a l'endroit meme ou le sidecar est lance.
       // STT vocal : chemins du binaire + modele BUNDLES (ressources Tauri),
       // resolus a l'absolu et transmis au sidecar par env. Le sidecar
       // (supervisor) les lit dans BERLIOZ_STT_MODEL/BIN. Defensif : en dev ou
       // si les ressources ne sont pas embarquees, on n'ajoute rien et le STT se
       // desactive gracieusement (les vocaux sont publies avec un marqueur, pas
       // de crash). Zero appel reseau : resolveResource lit le disque local.
+      // (ROSTER_SENTINELLE_URL retire le 29/08 avec la sentinelle.)
       const sttEnv = await this.#resolveSttEnv();
       const cmd = Command.create("node", [__SIDECAR_PATH__], {
-        env: { ROSTER_SENTINELLE_URL: "http://127.0.0.1:8791/api/vivant", ...sttEnv },
+        env: { ...sttEnv },
       });
       cmd.stdout.on("data", (chunk: string) => this.onData(chunk));
       cmd.stderr.on("data", (chunk: string) =>

@@ -79,44 +79,23 @@ const check = (ok, label) => {
 
 // ---------- MOB3 : ce serveur ne peut dire qu'UNE chose ----------
 {
-  // CHANGEMENT DE RESPONSABILITE (22/07). Ce serveur interrogeait la
-  // sentinelle et relayait sa reponse. C'etait le defaut de fond de 6d : le
-  // diagnostic "Roster arrete" passait par un composant porte par Roster,
-  // mort dans le seul cas qu'il devait couvrir. En branchant enfin la
-  // sentinelle, ce relais s'est meme mis a annoncer "Roster est arrete" sur
-  // une page servie par un Roster vivant.
-  //
-  // Desormais : s'il repond, Roster tourne. Point. Les trois etats degrades
-  // sont diagnostiques par la COQUILLE, qui interroge la sentinelle en
-  // direct - et c'est verify/sentinelle-6d.verif.mjs qui les couvre, sur un
-  // vrai navigateur, avec une vraie sentinelle et un vrai Roster qu'on tue.
-  const sansSentinelle = await etatSysteme({ sentinelleUrl: null });
-  const avecSentinelle = await etatSysteme({ sentinelleUrl: "http://x/api/vivant" });
+  // CHANGEMENT DE RESPONSABILITE (22/07), et SIMPLIFICATION (29/08). Ce serveur
+  // interrogeait la sentinelle et relayait sa reponse - defaut de fond : le
+  // diagnostic "Roster arrete" passait par un composant porte par Roster, mort
+  // dans le seul cas qu'il devait couvrir. Depuis, s'il repond, Berlioz tourne.
+  // Point. La sentinelle ayant ete retiree (29/08), il n'y a plus de diagnostic
+  // de secours a annoncer : etatSysteme ne peut dire que "en-marche".
+  const etat = await etatSysteme();
+  check(etat.etat === "en-marche", "MOB3: repondre EST la mesure - il ne dit jamais Berlioz arrete");
+  check(etat.peut_relancer === false, "MOB3: il ne propose aucune action a distance, il n'en a aucune");
   check(
-    sansSentinelle.etat === "en-marche" && avecSentinelle.etat === "en-marche",
-    "MOB3: repondre EST la mesure - ce serveur ne dit jamais que Roster est arrete"
+    etat.diagnostic_secours === undefined,
+    "MOB3: plus de diagnostic de secours (sentinelle retiree)"
   );
   check(
-    sansSentinelle.peut_relancer === false && avecSentinelle.peut_relancer === false,
-    "MOB3: il ne propose aucune action a distance, il n'en a aucune"
+    typeof etat.etat === "string" && etat.etat.length > 0,
+    "MOB3: l'etat est toujours nomme, jamais vide"
   );
-  check(
-    sansSentinelle.diagnostic_secours === "indisponible",
-    "MOB3: sans sentinelle, il DIT que le diagnostic de secours manquera"
-  );
-  check(
-    avecSentinelle.diagnostic_secours === "sentinelle configuree",
-    "MOB3: avec sentinelle, il annonce que la coquille saura trancher"
-  );
-  const eteint = sansSentinelle, arrete = avecSentinelle, ok = avecSentinelle;
-
-  // jamais d'ecran vide : les trois etats portent une information
-  for (const e of [eteint, arrete, ok]) {
-    check(
-      typeof e.etat === "string" && e.etat.length > 0,
-      `MOB3: l'etat "${e.etat}" est toujours nomme, jamais vide`
-    );
-  }
 }
 
 // ---------- MOB4 : code a USAGE UNIQUE et perissable ----------
@@ -289,8 +268,8 @@ const check = (ok, label) => {
       `MOB7-COHERENCE: le detecteur voit encore les chemins de la coquille (${mentions.length}) - sinon il ne mesure plus rien`
     );
   }
-  // Un controle qui parle de relance doit etre un LIEN (navigation vers la
-  // sentinelle), jamais un <button> tenu par un gestionnaire local.
+  // La vue mobile ne promet aucune relance de Berlioz : elle ne peut pas le
+  // faire (la relance est pilotee par l'app de bureau depuis le 29/08).
   /**
    * MOB7-PROMESSE, reformule le 31/07 - et la propriete ne bouge pas, c'est le
    * MONDE qui a bouge.
@@ -323,64 +302,26 @@ const check = (ok, label) => {
     `MOB7: et le detecteur voit bien les boutons de relance existants (${boutonsRelance.length}) - sinon il ne mesure plus rien`
   );
   /**
-   * MOB7-RELANCE, reformule le 31/07 apres MESURE.
+   * MOB7-RELANCE, reformule le 29/08 apres le retrait de la sentinelle.
    *
-   * L'assertion precedente exigeait qu'un LIEN "Relancer..." existe sur
-   * l'ecran degrade. Elle etait verte, et ce qu'elle gardait ne marchait pas :
-   * le lien pointait `<origine sentinelle>/` SANS le secret, et la sentinelle
-   * repond 401 "secret requis" sur cette route (mesure du 31/07). Le controle
-   * apparaissait donc exactement quand Berlioz tombait, et ouvrait une page
-   * qui refuse. Un vert sur l'EXISTENCE d'un controle ne dit rien de son
-   * ABOUTISSEMENT.
-   *
-   * La propriete gardee reste la meme - aucun controle ne promet ce que la vue
-   * ne peut pas faire - mais elle porte desormais sur les deux moities du
-   * chemin reel :
-   *   1. l'ecran degrade ne propose plus de porte qui refuse ; il RENVOIE au
-   *      lien de secours deja mis en favori, parce qu'a cet instant Berlioz
-   *      est mort et ne peut plus rien donner ;
-   *   2. le lien de secours, lui, est servi pendant que tout va bien, et c'est
-   *      une NAVIGATION (<a href>), jamais un bouton tenu par un gestionnaire.
+   * La propriete gardee ne bouge pas - aucun controle ne promet ce que la vue
+   * ne peut pas faire - mais le RECOURS a change. Avant, l'ecran degrade
+   * renvoyait au lien de secours de la sentinelle. La sentinelle retiree, le
+   * mobile n'a plus aucun recours propre (la relance est desormais pilotee par
+   * l'app de bureau) : l'ecran degrade le DIT honnetement et ne propose ni
+   * porte qui refuse, ni lien de secours qui n'existe plus.
    */
   check(
-    /mis en favori/i.test(script),
-    "MOB7: l'ecran degrade renvoie au lien de secours au lieu d'une porte qui refuse"
+    /Relancez-le depuis le poste/i.test(script),
+    "MOB7: l'ecran degrade dit honnetement que la relance se fait depuis le poste"
   );
   check(
-    /<a class="secours__url" href=/.test(script),
-    "MOB7: le lien de secours est une NAVIGATION, pas une action locale"
+    !/secours__url/.test(script),
+    "MOB7: plus de lien de secours (sentinelle retiree)"
   );
-  // Et l'etat sert bien l'adresse de la sentinelle, sans son secret.
-  // L'ORIGINE est desormais inscrite dans la COQUILLE au moment de la
-  // servir (meta roster-sentinelle), puisque c'est elle qui interroge. Le
-  // secret, lui, ne doit toujours JAMAIS en sortir.
-  // On SERT reellement la page et on lit ce qui part sur le reseau : lire la
-  // source du fichier ne prouverait rien de l'injection.
-  const htmlServi = await (async () => {
-    const srvT = creerServeurMobile({
-      workspaceDir: WS,
-      listerProjets: () => [],
-      digest: () => ({}),
-      etatAgents: () => [],
-      sentinelleUrl: "http://192.168.1.20:7777/api/vivant?s=SECRET",
-    });
-    await new Promise((r) => srvT.listen(0, "127.0.0.1", r));
-    const { port } = srvT.address();
-    const t = await fetch(`http://127.0.0.1:${port}/`).then((r) => r.text());
-    await new Promise((r) => srvT.close(r));
-    return t;
-  })();
   check(
-    htmlServi.includes(String.raw`<meta name="roster-sentinelle" content="http://192.168.1.20:7777">`),
-    "MOB7: la coquille porte l'ORIGINE de la sentinelle"
-  );
-  check(!htmlServi.includes("SECRET"), "MOB7: et jamais son secret");
-  const etatServi = await etatSysteme({
-    sentinelleUrl: "http://192.168.1.20:7777/api/vivant?s=SECRET",
-  });
-  check(
-    !JSON.stringify(etatServi).includes("SECRET"),
-    "MOB7: le secret de la sentinelle n'est JAMAIS expose a la vue mobile"
+    !/roster-sentinelle|demanderSentinelle|\/api\/sentinelle/.test(script),
+    "MOB7: plus aucun recours a la sentinelle dans la coquille"
   );
 }
 
