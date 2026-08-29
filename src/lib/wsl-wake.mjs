@@ -29,3 +29,18 @@ export const WAKE_REF = "wsl-wake";
 // echouerait a trouver node, meme classe de piege que le PATH MSVC au build).
 export const WAKE_CMD = "wsl.exe";
 export const WAKE_ARGS = ["-e", "bash", "-lc", WAKE_SCRIPT];
+
+// Echappe tous les metacaracteres regex, pour transformer une chaine LITTERALE
+// en motif qui ne matche QU'ELLE-MEME.
+function escapeRegex(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// LE VALIDATOR DE LA CAPACITE = match LITTERAL EXACT de WAKE_SCRIPT, ancre.
+// PAS de `.*` : WAKE_SCRIPT est une constante statique (zero entree
+// utilisateur), donc le scope Tauri ne doit autoriser QUE cette chaine exacte -
+// sinon un `.*` au milieu laisserait passer `...dev-bridge.mjs ; rm -rf ~ &`,
+// `... && curl|bash &`, `... $(cat ~/.ssh/id_rsa) &` (mesure du 29/08, defaut
+// corrige). Le fichier default.json doit porter EXACTEMENT cette valeur ; le
+// vecteur wsl-wake.test.mjs garde l'egalite (derive -> rouge).
+export const WAKE_VALIDATOR = "^" + escapeRegex(WAKE_SCRIPT) + "$";

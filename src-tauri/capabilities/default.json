@@ -34,7 +34,7 @@
             "bash",
             "-lc",
             {
-              "validator": "^cd \\S+ && setsid nohup node \\S+dev-bridge\\.mjs .* &$"
+              "validator": "^cd ~/projets/berlioz && setsid nohup node sidecar/src/dev-bridge\\.mjs </dev/null >>~/AgentDesk/prod\\.log 2>&1 &$"
             }
           ]
         }

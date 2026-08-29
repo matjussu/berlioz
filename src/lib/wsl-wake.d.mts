@@ -5,3 +5,4 @@ export declare const WAKE_SCRIPT: string;
 export declare const WAKE_REF: string;
 export declare const WAKE_CMD: string;
 export declare const WAKE_ARGS: string[];
+export declare const WAKE_VALIDATOR: string;
