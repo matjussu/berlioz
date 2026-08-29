@@ -243,19 +243,59 @@ Chaque lot : petit, verifiable par lecture + build (ADR 25/08), garantie regle 9
 falsifiable quand une garantie est livree, PAS de code avant checkpoint + GO
 Matteo. Pace petit a petit (demande Matteo).
 
-- **Lot 0 - SUPPRESSION sentinelle + socle chemin B** : merger les 2 branches doc
-  (bundle, merge-approval Matteo). **Supprimer la sentinelle definitivement**
-  (decision Matteo 29/08) : le repertoire `sentinelle/` (dont `sentinel.mjs`,
-  `install/`, ses tests) + TOUTES ses references - les scripts `test:sentinelle`
-  et le trio `test-survie`/`test-relance-automatique`/`test-sentinelle` dans
-  `package.json` (dont `test:sec`), les docs (INSTALLATION.md, refs dans
-  NON-VERIFIE.md/SUCCESSIONS.md), et le cablage `ROSTER_SENTINELLE_URL`
-  (agentHost.ts:930, supervisor.mjs:~597, le `sentinelleUrl` du serveur mobile).
-  Chaque suppression verifiee pour ne PAS laisser de comportement orphelin
-  (regle 13) : notamment le diagnostic de secours de la page mobile qui
-  interrogeait la sentinelle (server.mjs:175-203) - soit retire, soit redit
-  honnetement "pas de sentinelle". Gate : tsc/build 0 + `test:sec` (ampute des
-  tests sentinelle) vert + non-reg mobile. C'est le premier lot code (sous GO).
+- **Lot 0 - SUPPRESSION sentinelle + socle chemin B** (1er lot CODE, sous GO).
+  Les 2 branches doc stables sont deja mergees (faisabilite #106 b6908c0 +
+  backlog-pendants #107 c0f69ec, main = c0f69ec). Reste la suppression de la
+  sentinelle (decision Matteo 29/08). SCOPE REEL, plus large qu'un dossier -
+  cartographie a la main (grep "sentinelle" reconcilie avec Jarvis) :
+
+  a. **Le daemon** : repertoire `sentinelle/` (`sentinel.mjs`, `install/`, ses
+     tests `test-sentinelle`/`test-survie-lancement`/`test-relance-automatique`)
+     + scripts `package.json` correspondants (dont `test:sec`) + docs
+     (INSTALLATION.md ; refs dans SUCCESSIONS.md/NON-VERIFIE.md).
+
+  b. **Le fallback "droit d'agir par code-sentinelle" - une FEATURE, pas juste un
+     cablage** (point souleve par Jarvis). Le mobile obtient le droit d'AGIR de
+     DEUX facons : le chemin BUREAU (`accorderAgir`, pairing.mjs:166, verbe
+     supervisor.mjs:3944, UI MobilePanel.tsx:492-529) - PRIMAIRE ; et un FALLBACK
+     par code emis sur la page de la sentinelle (`reclamerAgirAvecCode`,
+     mobile/octroi.mjs ; verbe supervisor.mjs:1406 ; route mobile server.mjs:547-561).
+     Ce fallback n'existe QUE parce que la GUI bureau ne pouvait pas s'ouvrir sur
+     WSL headless (charte de sentinel.mjs : "le droit d'AGIR ne s'accordait que
+     depuis le bureau, lequel ne peut pas s'ouvrir sans DISPLAY").
+     **DECISION (regle 13, pas d'orphelin) : la migration Windows-native rend la
+     GUI bureau TOUJOURS disponible (fenetre native, fin de WSLg) - la raison
+     d'etre du fallback disparait. On RETIRE le fallback code-sentinelle ; le
+     chemin bureau `accorderAgir` SURVIT et devient toujours atteignable.** La
+     capacite "accorder le droit d'agir a un telephone" n'est donc pas perdue,
+     elle repasse par le bureau. C'est la meme migration qui supprime le daemon
+     ET la condition qui rendait son fallback necessaire.
+     A retirer avec : `mobile/octroi.mjs`, le verbe `reclamerAgir` + la route
+     mobile + le lien de secours (`lienSentinelle` supervisor.mjs:1458-1472,
+     route `sentinelleLien` server.mjs:563-571, `diagnostic_secours`
+     server.mjs:198), `sentinelleUrl` (supervisor.mjs:1445), `ROSTER_SENTINELLE_URL`
+     (pose agentHost.ts:924 - chemin A only, lu supervisor.mjs:1445/1461),
+     `SENTINEL_DIR`/`~/.roster-sentinelle`, et le levier falsif
+     `harnais-sans-sentinelle` (sabotage.mjs:152) + son cas dans le test de
+     cloture mobile. (Reconciliation : Jarvis avait raison, l'URL est lue a
+     supervisor.mjs:1445/1461, PAS 597 - le "597" de NON-VERIFIE.md est perime,
+     cette ligne parle aujourd'hui du bus.)
+
+  c. **Commentaires devenus faux** : `version-arbre.mjs:1-20` contraste sa mission
+     avec celle de la sentinelle ("LA REDONDANCE AVEC sentinelle/sentinel.mjs EST
+     VOULUE...") - faux apres suppression. Le MODULE reste (il repond a "quelle
+     version je sers", garde legitime) ; seul son commentaire est nettoye.
+
+  d. **GARDE ANTI-HOMONYME (ne PAS toucher)** : `src/lib/non-classe.mjs:34-35`
+     dit "le sentinelle" au sens de VALEUR SENTINELLE (le null-sentinel que
+     `aggregate.mjs` pose pour un ordre sans projet), AUCUN rapport avec le
+     daemon. La suppression se fait PAR SENS, jamais par grep aveugle sur la
+     chaine "sentinelle".
+
+  Gate : tsc/build 0 + `test:sec` (ampute des tests sentinelle) vert + non-reg
+  mobile (cloture + droits) verte. Falsif : le levier `harnais-sans-sentinelle`
+  disparait avec sa route ; les leviers mobiles restants (droits bureau) restent
+  verts.
 
 - **Lot 1 - pont WS de prod durci (WSL-side, backend-pur)** : routage des reponses
   par connexion + reconnexion + rejeu ready ; compatible dev (client unique
