@@ -848,6 +848,21 @@ const isTauri = () => "__TAURI_INTERNALS__" in window;
 const BRIDGE_PORT = import.meta.env?.VITE_BRIDGE_PORT ?? "8790";
 const BRIDGE_URL = `ws://localhost:${BRIDGE_PORT}`;
 
+/**
+ * QUEL TRANSPORT EN TAURI - le flag de la migration Windows-native (Lot 1).
+ *
+ * Par defaut `stdio` : l'app native lance le sidecar comme enfant (chemin
+ * historique, WSLg). RIEN NE CHANGE pour la prod actuelle sur main.
+ *
+ * Pose a la construction du bundle Windows a `ws`, il fait basculer l'app Tauri
+ * sur le transport WebSocket vers le moteur WSL (chemin B, cf docs/plan-phase0).
+ * C'est la forme de PRODUCTION du drapeau VITE_FORCE_WS du spike : un flag
+ * nomme, defaut sur, transition gatee - le chemin stdio n'est jamais touche
+ * tant que le bundle ne demande pas `ws`.
+ */
+const TRANSPORT = import.meta.env?.VITE_BERLIOZ_TRANSPORT ?? "stdio";
+const TRANSPORT_WS = TRANSPORT === "ws";
+
 export class AgentHost {
   private child: Child | null = null;
   private ws: WebSocket | null = null;
@@ -868,6 +883,17 @@ export class AgentHost {
   private dernierBlocage: { message: string; pid: number | null } | null = null;
   // Detachement des ecouteurs de fermeture de contexte (voir doStart).
   private detacherFermeture: (() => void) | null = null;
+  // RECONNEXION DU TRANSPORT WS (Lot 1 migration). Une coupure WSL/reseau ne
+  // doit pas figer l'app : on se rebranche en backoff, et a la reconnexion le
+  // pont rejoue `supervisor.ready` (dev-bridge.mjs:41-43) -> l'interface
+  // recharge ses listes (useRoster). `arretVoulu` distingue une fermeture
+  // VOLONTAIRE (stop()) d'une coupure subie : on ne se rebranche jamais apres
+  // un arret demande. Pas de multi-client, pas de re-wake ici (le reveil du
+  // moteur par wsl.exe est le Lot 3) : ce backoff ne fait que RE-JOINDRE un
+  // pont attendu.
+  private arretVoulu = false;
+  private reconnexionTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnexionDelai = 0;
 
   onEvent(fn: (msg: HostEvent) => void): () => void {
     this.listeners.add(fn);
@@ -908,7 +934,7 @@ export class AgentHost {
 
   private async doStart(): Promise<void> {
     if (this.child || this.ws) return;
-    if (isTauri()) {
+    if (isTauri() && !TRANSPORT_WS) {
       // STT vocal : chemins du binaire + modele BUNDLES (ressources Tauri),
       // resolus a l'absolu et transmis au sidecar par env. Le sidecar
       // (supervisor) les lit dans BERLIOZ_STT_MODEL/BIN. Defensif : en dev ou
@@ -967,28 +993,81 @@ export class AgentHost {
         };
       }
     } else {
-      await new Promise<void>((resolve, reject) => {
-        const ws = new WebSocket(BRIDGE_URL);
-        ws.onopen = () => {
-          this.ws = ws;
-          resolve();
-        };
-        ws.onmessage = (e) => this.onData(String(e.data) + "\n");
-        ws.onclose = () => {
-          this.ws = null;
-          this.starting = null; // relance possible
-          this.failPending("dev-bridge ferme");
-        };
-        ws.onerror = () => {
+      // Un demarrage EXPLICITE annule un backoff en cours et repart neuf : sinon
+      // un timer pendant et cette connexion se disputeraient le transport.
+      this.arretVoulu = false;
+      if (this.reconnexionTimer) {
+        clearTimeout(this.reconnexionTimer);
+        this.reconnexionTimer = null;
+      }
+      this.reconnexionDelai = 0;
+      await this.#connecterWs();
+    }
+  }
+
+  /**
+   * PREMIERE CONNEXION WS : resout a l'ouverture, rejette au premier echec (que
+   * l'appelant voit). Une fermeture SUBIE ensuite declenche la reconnexion.
+   */
+  #connecterWs(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(BRIDGE_URL);
+      let ouvert = false;
+      ws.onopen = () => {
+        ouvert = true;
+        this.ws = ws;
+        this.reconnexionDelai = 0; // succes : backoff neuf pour la prochaine fois
+        resolve();
+      };
+      ws.onmessage = (e) => this.onData(String(e.data) + "\n");
+      ws.onclose = () => {
+        this.ws = null;
+        this.starting = null; // relance possible
+        this.failPending("transport ferme");
+        if (!this.arretVoulu) this.#reconnecter();
+      };
+      ws.onerror = () => {
+        // Un echec AVANT la premiere ouverture rejette le demarrage. Apres, la
+        // promesse est deja resolue : c'est onclose qui replanifie, on ne
+        // rejette pas deux fois.
+        if (!ouvert) {
           this.starting = null;
           reject(
             new Error(
-              `dev-bridge injoignable (${BRIDGE_URL}). Lancer: node sidecar/src/dev-bridge.mjs`
+              `moteur injoignable (${BRIDGE_URL}). En dev : node sidecar/src/dev-bridge.mjs`
             )
           );
-        };
-      });
-    }
+        }
+      };
+    });
+  }
+
+  /**
+   * RECONNEXION EN BACKOFF apres une coupure SUBIE. On RE-JOINT un pont attendu
+   * - aucun process n'est relance ici (le reveil du moteur par wsl.exe est le
+   * Lot 3), donc aucun risque de boucle de respawn. A l'ouverture, le pont
+   * rejoue `supervisor.ready` et l'interface recharge d'elle-meme (useRoster).
+   * Backoff plafonne a 5s pour ne pas marteler un poste vraiment absent.
+   */
+  #reconnecter() {
+    if (this.arretVoulu || this.ws || this.reconnexionTimer) return;
+    this.reconnexionDelai = Math.min(this.reconnexionDelai ? this.reconnexionDelai * 2 : 500, 5000);
+    this.reconnexionTimer = setTimeout(() => {
+      this.reconnexionTimer = null;
+      if (this.arretVoulu || this.ws) return;
+      const ws = new WebSocket(BRIDGE_URL);
+      ws.onopen = () => {
+        this.ws = ws;
+        this.reconnexionDelai = 0;
+      };
+      ws.onmessage = (e) => this.onData(String(e.data) + "\n");
+      ws.onclose = () => {
+        this.ws = null;
+        if (!this.arretVoulu) this.#reconnecter();
+      };
+      // onerror : pas de rejet (personne n'attend), onclose suit et replanifie.
+      ws.onerror = () => {};
+    }, this.reconnexionDelai);
   }
 
   // Rupture du transport : on rejette les requetes en vol ET on PREVIENT
@@ -1001,6 +1080,14 @@ export class AgentHost {
   }
 
   async stop(): Promise<void> {
+    // ARRET VOULU : coupe la reconnexion automatique. Sans ce drapeau, fermer le
+    // WS ci-dessous declencherait onclose -> #reconnecter, et on se rebrancherait
+    // aussitot apres avoir demande l'arret.
+    this.arretVoulu = true;
+    if (this.reconnexionTimer) {
+      clearTimeout(this.reconnexionTimer);
+      this.reconnexionTimer = null;
+    }
     this.detacherFermeture?.();
     this.detacherFermeture = null;
     await this.child?.kill();
