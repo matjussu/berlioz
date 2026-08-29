@@ -118,33 +118,17 @@ const CASES = [
     script: "test-porte-dispatch.mjs",
     sabotage: "dispatch-order-id-libre",
     breaks: "order.dispatch accepte l'order_id fourni : l'ordre vise est ecrase",
-    id: "HARNAIS-RECLAMER",
-    guarantee: "le harnais mobile VOIT la route qui reclame le droit d'agir",
-    // Ces trois cas portent sur l'INSTRUMENT, pas sur le produit. C'est le seul
-    // moyen de distinguer "le harnais voit" de "le harnais ne regarde plus" -
-    // et le 01/08 c'est cette confusion qui a fait declarer muettes trois
-    // routes qui repondaient en production.
-    script: "test-mobile-cloture.mjs",
-    sabotage: "harnais-sans-reclamer",
-    breaks: "reclamerAgir n'est plus injecte : la route redevient invisible pour le harnais",
   },
   {
+    // Un levier PAR dependance injectee au harnais mobile : distingue "le
+    // harnais voit la route" de "le harnais ne regarde plus". (Les cas
+    // HARNAIS-RECLAMER et HARNAIS-SENTINELLE ont ete retires avec la sentinelle
+    // le 29/08.)
     id: "HARNAIS-RELANCE",
     guarantee: "le harnais mobile VOIT la route qui relance un canal",
     script: "test-mobile-cloture.mjs",
     sabotage: "harnais-sans-relance",
     breaks: "relancerCanal n'est plus injecte",
-  },
-  {
-    id: "HARNAIS-SENTINELLE",
-    guarantee: "le harnais mobile VOIT la route du lien de sentinelle",
-    // Celle-ci rougit sur C3-action et NON sur C3-cablage : la route garde sa
-    // dependance elle-meme et rend un 501 different, parce que pour elle
-    // l'absence est un etat de production legitime. Bordure documentee dans le
-    // test.
-    script: "test-mobile-cloture.mjs",
-    sabotage: "harnais-sans-sentinelle",
-    breaks: "lienSentinelle n'est plus injecte",
   },
   {
     id: "REJETS-COMPTABLES",

@@ -98,9 +98,21 @@ async function attendreVersionServie(port, essais = 20) {
 // ---------------------------------------------------------------------------
 // STRUCTURE : ou vit la production, et est-ce vraiment ailleurs ?
 // ---------------------------------------------------------------------------
+// DORMANT depuis le retrait de la sentinelle (29/08). Ce vecteur trouvait
+// l'arbre de production dans la config de la sentinelle ET provoquait un
+// relevement REEL via sa porte HTTP (POST /?s=secret a=redemarrer). La
+// sentinelle retiree, ces deux mecanismes n'existent plus. La SURETE, elle,
+// reste reelle (un moteur lance depuis l'arbre de TRAVAIL sert n'importe quelle
+// branche en production) : ce vecteur est A RE-SOURCER sans la sentinelle
+// (detection d'arbre + relevement depuis le lanceur wsl.exe de la migration),
+// trace en pendant/lot migration (BACKLOG 0-terdecies). En attendant : SKIP
+// explicite, jamais un plantage sur une config disparue.
 if (!fs.existsSync(CONFIG)) {
-  console.error(`FAIL instrument : ${CONFIG} absent, aucune production a mesurer.`);
-  process.exit(1);
+  console.log(
+    "SKIP fenetre-deploiement : sentinelle retiree (29/08), vecteur a re-sourcer " +
+      "(pendant migration Windows-native). La propriete de surete reste a re-couvrir."
+  );
+  process.exit(0);
 }
 const cfg = JSON.parse(fs.readFileSync(CONFIG, "utf8"));
 
