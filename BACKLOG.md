@@ -1082,7 +1082,45 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 
 **Test visuel Matteo** : prevu ce soir (non bloquant) - assets + langages + statut + backlog rendus depuis un vrai dossier.
 
-## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots LIVRES, en attente verif D + cloture)
+## 0-terdecies. Pendants post-crash WSL + chantier migration Windows-native (2026-08-29)
+
+> Nuit du 28 au 29/08 : WSL a plante (probablement OOM), coupant Jarvis et Claudette.
+> Reprise via `claude --resume` (contexte intact, nouveaux peer IDs). Cette section regroupe
+> les PENDANTS a ne pas oublier du crash (demande Matteo, relayee par Jarvis) et acte le GO du
+> chantier migration Windows-native.
+
+- **PENDANT - moteur prod Berlioz a relancer** : le moteur (supervisor + agents) tournait avant
+  le crash et est mort avec WSL. Mesure : au reboot, aucun process supervisor prod vivant (verifie
+  a `ss`/`ps` ce matin, seul le supervisor du dev-bridge SPIKE tournait, pid 5755, tue depuis). A
+  relancer separement quand Matteo veut reprendre l'exploitation. Le spike n'en dependait pas.
+
+- **PENDANT - deploiement + recette Canaux** : les 4 lots du chantier "Reglages > Canaux" sont
+  MERGES sur main (7bdec9c, PRs #102-105) mais NON deployes. Deploy + recette live differes depuis
+  le 28/08 (decision Matteo, option 2 : batch, pas d'etat intermediaire montre). Recette telephone
+  a prevoir pour ce qui sort du perimetre headless (le WSL tue les suites navigateur : temoin visuel
+  = recette live, ADR 25/08). Detail des lots : section 0-duodecies ci-dessous.
+
+- **PENDANT - nettoyage du spike Windows-native** : branche `spike/berlioz-windows-webview2-b`
+  (commits 51fb839, 372b7e8, NE PAS MERGER) a supprimer une fois le verdict acte par Matteo (Jarvis
+  donne le signal). Workspace jetable `/tmp/berlioz-spike` cote WSL : le `rm -rf` a ete GATE par le
+  garde-fou ce matin (motif `rm -rf`), il est vide au prochain reboot de toute facon. Cote Matteo :
+  `C:\berlioz-spike` (Jarvis lui dira). Disque C: sature a 6,8% signale par Jarvis (suivi vault).
+
+- **CHANTIER migration Windows-native - GO Matteo le 29/08 (analyse-d'abord, petit a petit)** :
+  verdict de faisabilite = JOUABLE, effort MOYEN, les 2 mesures fondatrices vertes (rendu WebView2
+  dans une fenetre Windows native + forwarding localhost WSL2->Windows, pid reel 5755 traverse).
+  Trace complete : `docs/faisabilite-app-windows-native.md` (branche `docs/faisabilite-windows-native`,
+  commit 1da47bd, non merge - en attente decision PR/vault ; Jarvis capitalise aussi dans le vault).
+  Phase 0 a cadrer (spec par Jarvis, puis /order analyse-d'abord, pas de code avant checkpoint + GO
+  Matteo) : chemin A (app spawn le moteur via wsl.exe, single-entry) vs chemin B (app -> WS vers
+  moteur WSL independant) POUR LE PRODUIT ; pont WS de prod (multi-client DURCI, PAS le POC
+  mono-client du dev-bridge - le serveur mobile 8792 est un precedent) ; launcher/packaging Windows
+  + garantie que le moteur WSL est up ; STT cote WSL ; boucle de dev ; plan incremental depuis main
+  7bdec9c (garde TOUT le travail Canaux). Cout toolchain = one-time par machine (Rust + VS C++ +
+  Windows SDK, 2 pieges PATH/composant), documente dans le verdict. NON-VERIFIE a ce jour : le build
+  EMPAQUETE (`tauri build` -> .exe/.msi) n'a pas ete produit, seul `tauri dev` l'a ete.
+
+## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots MERGES sur main 7bdec9c, PRs #102-105 - CLOTURE en attente : deploy + recette live differes 28/08)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
 > les agents jusqu'a nouvel ordre. La page marche deja techniquement -> chantier de SIMPLIFICATION
