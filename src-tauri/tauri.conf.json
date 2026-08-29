@@ -31,9 +31,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "stt-resources/berlioz-stt",
-      "stt-resources/ggml-distil-fr.bin"
-    ]
+    "resources": []
   }
 }
