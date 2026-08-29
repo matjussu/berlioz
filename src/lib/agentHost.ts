@@ -4,6 +4,7 @@
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
+import { WAKE_REF, WAKE_ARGS } from "./wsl-wake.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -863,6 +864,15 @@ const BRIDGE_URL = `ws://localhost:${BRIDGE_PORT}`;
 const TRANSPORT = import.meta.env?.VITE_BERLIOZ_TRANSPORT ?? "stdio";
 const TRANSPORT_WS = TRANSPORT === "ws";
 
+/**
+ * LEVIER DE FALSIFICATION du wake (Lot 3.1, G-wake). Pose a "1" au build, l'app
+ * NE reveille PAS le moteur : si le moteur est down, elle reste sur "le moteur
+ * n'a pas demarre" au lieu de le faire monter. Sert a PROUVER que le wake est
+ * load-bearing (le vert redevient rouge quand on le retire). Defaut off ->
+ * aucun effet en prod.
+ */
+const SAUTE_WAKE = import.meta.env?.VITE_BERLIOZ_SKIP_WAKE === "1";
+
 export class AgentHost {
   private child: Child | null = null;
   private ws: WebSocket | null = null;
@@ -1001,8 +1011,62 @@ export class AgentHost {
         this.reconnexionTimer = null;
       }
       this.reconnexionDelai = 0;
-      await this.#connecterWs();
+      try {
+        await this.#connecterWs();
+      } catch (e) {
+        // 1re connexion echouee. En chemin B (app Windows, transport WS), le
+        // moteur n'est peut-etre pas encore up : on le REVEILLE en WSL via
+        // wsl.exe (detache, hors session -> durable), puis on retente. Hors
+        // Tauri (dev navigateur), ou si le levier de falsif coupe le wake : on
+        // propage l'echec (le dev lance le dev-bridge a la main ; sous levier,
+        // l'ecran reste "moteur n'a pas demarre" = G-wake).
+        if (isTauri() && TRANSPORT_WS && !SAUTE_WAKE) {
+          await this.#reveillerMoteurWSL();
+          await this.#connecterAvecBackoff();
+        } else {
+          throw e;
+        }
+      }
     }
+  }
+
+  /**
+   * REVEIL DU MOTEUR EN WSL. Tir unique de `wsl.exe -e bash -lc "<script
+   * detache>"` (voir src/lib/wsl-wake.mjs) : le script demarre le dev-bridge
+   * DETACHE dans WSL, hors de toute session -> il survit a l'app et aux kills
+   * qui frappaient la demo. On ne tient PAS le process : c'est un reveil, pas
+   * une adoption. Un echec (wsl.exe absent, capacite manquante) est trace mais
+   * n'empeche pas le retry - le moteur est peut-etre monte par un autre chemin.
+   */
+  async #reveillerMoteurWSL(): Promise<void> {
+    try {
+      await Command.create(WAKE_REF, WAKE_ARGS).execute();
+    } catch (e) {
+      console.warn("[agent-host] reveil wsl.exe echoue:", e);
+    }
+  }
+
+  /**
+   * RETENTE la 1re connexion apres le reveil, en backoff borne : le moteur met
+   * quelques secondes a booter (WSL + supervisor + connecteurs). On retente
+   * EXPLICITEMENT plutot que de compter sur onclose->#reconnecter, dont le
+   * declenchement sur un echec de 1re connexion est runtime-dependant (mesure :
+   * Node ne fire pas `close`, WebView2 si). Apres N essais infructueux, on
+   * echoue vraiment (l'ecran dira "injoignable", le clic Redemarrer relancera).
+   */
+  async #connecterAvecBackoff(essais = 12): Promise<void> {
+    let delai = 500;
+    for (let i = 0; i < essais; i++) {
+      try {
+        await this.#connecterWs();
+        return;
+      } catch {
+        await new Promise((r) => setTimeout(r, delai));
+        delai = Math.min(Math.round(delai * 1.5), 3000);
+      }
+    }
+    this.starting = null;
+    throw new Error(`moteur injoignable apres reveil (${BRIDGE_URL})`);
   }
 
   /**

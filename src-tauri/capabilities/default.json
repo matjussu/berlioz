@@ -23,6 +23,23 @@
         }
       ]
     },
+    {
+      "identifier": "shell:allow-execute",
+      "allow": [
+        {
+          "name": "wsl-wake",
+          "cmd": "wsl.exe",
+          "args": [
+            "-e",
+            "bash",
+            "-lc",
+            {
+              "validator": "^cd \\S+ && setsid nohup node \\S+dev-bridge\\.mjs .* &$"
+            }
+          ]
+        }
+      ]
+    },
     "shell:allow-stdin-write",
     "shell:allow-kill",
     "dialog:allow-open"
