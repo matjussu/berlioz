@@ -1120,6 +1120,57 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   Windows SDK, 2 pieges PATH/composant), documente dans le verdict. NON-VERIFIE a ce jour : le build
   EMPAQUETE (`tauri build` -> .exe/.msi) n'a pas ete produit, seul `tauri dev` l'a ete.
 
+- **Lot 3.3 - STT-live : AUDIT (analyse-first, prepa autonome) - 2026-08-29** (ordre
+  `2026-08-29-2101-claudette-berlioz-lot3-3-stt-live`, HOLD merge + preuve live jusqu'au
+  checkpoint Jarvis). Branche `docs/berlioz-lot3-3-stt-live-audit` (non mergee).
+  - **VERDICT : le chemin STT -> front TIENT apres le fix `choisirCanalEnvoi` (3.1c) et le
+    passage moteur-foreground (3.1b). Aucun code structurel requis.** La transcription est un
+    PUSH moteur -> front (`connector.emit` -> `supervisor.mjs:563-564/129` stdout ->
+    `dev-bridge.mjs:49-53` -> WS -> `agentHost.ts:1116` `onData` -> `:1249-1250` listeners ->
+    `useRoster.ts:410-416` reducer -> `Conversation.tsx:66-82` rendu). Ce push est INDEPENDANT
+    de `choisirCanalEnvoi`, qui ne route que les REQUETES sortantes front -> moteur
+    (`agentHost.ts:1213`, `transport-ws.mjs:66-70`) : le bug 3.1c (`agent.list` misroute vers le
+    stdin du child) etait sur le canal requete, pas sur le push. Le fix mono-client
+    (`doitReconnecter`, `transport-ws.mjs:35-37`) garantit UNE seule socket -> le push
+    mono-client (`dev-bridge.mjs:56-72`) atteint le front.
+  - **Regle 9 intacte de bout en bout (STT rate -> echec VISIBLE, jamais un vide muet).**
+    Engine : `stt.mjs:10-11/64-67` (jamais de `text` vide silencieux) ; `connector.mjs:727-736`
+    (envelope agent : `text:""` mais `transcription.error` present) ; `connector.mjs:745-755`
+    (affichage : `state:"error"`). Config absente : `supervisor.mjs:3253-3256` (existence
+    re-verifiee -> `stt=null`) -> `connector.mjs:688-690/100-104` (`transcribe=null`) ->
+    `state:"error"` IMMEDIAT (pas de download, pas de 2,5 min). Front : `Conversation.tsx:76-78`
+    rend "transcription impossible".
+  - **Mesures (29/08, ca38388), cf `docs/RUNBOOK-lot3-3-stt-live.md` sect. 0 :** unit
+    `chat-inbound.test.mjs` + `transport-ws.test.mjs` = 15/15 PASS (merge etat error + routage
+    post-pivot) ; pipeline reel `test-messages-telegram-pipeline.mjs` = PASS (vocal ->
+    `chat.inbound.update {state:"done"}` par supervisor + boucle reels). Falsif engine-side
+    G-STT (`test-stt-e2e.mjs` cas 3/4) : POINTEE sur la trace du 29/08, code `stt.mjs` inchange
+    depuis le 20/08, NON rejouable ici faute de fixture `.oga`. Ressources STT bundlees presentes
+    dans `src-tauri/stt-resources/{berlioz-stt,ggml-distil-fr.bin}` -> STT fonctionnel en chemin
+    B (le lanceur `dev-bridge.mjs:29-36` pose l'env, `deploy-stt.sh`/chemin A non requis).
+  - **RESTE en LIVE (runbook, session PC batchee) :** vrai binaire + vraie voix -> transcription
+    affichee au front NATIF Windows (chemin B) ; rendu pixel de l'etat "error" ("transcription
+    impossible"). Le stub/les mocks ne prouvent pas le binaire reel ; la suite navigateur
+    (`visual-messages-telegram.spec.mjs`) est tuee par WSL (ADR 25/08).
+  - **Observation de conception (PRE-EXISTANTE, pas un blocant 3.3, pas une violation regle 9) :**
+    la bulle vocale au front est ephemere (`connector.mjs:109-111`, etat en RAM), le job STT est
+    durable (file). Si l'app se ferme (moteur foreground tue) ou le front se recharge PENDANT la
+    transcription (~2,5 min), au retour le moteur rejoue le job et emet `chat.inbound.update`,
+    mais aucune bulle en attente ne porte la cle -> `mergeInboundUpdate` la laisse tomber en
+    silence (`chat-inbound.mjs:42-43,57`). L'AGENT recoit la transcription (bus durable), le
+    FRONT n'affiche RIEN pour ce vocal. NON introduit par le pivot : le chemin A (stdio) tue
+    aussi le moteur a la fermeture, et l'etat front est ephemere dans tous les modeles. A
+    durcir plus tard (rejouer une bulle a l'ouverture pour les jobs STT en file), hors 3.3.
+  - **Finding regle 13 (derive doc, non corrige) :** l'entete de `sidecar/dev-bridge.mjs:1-4`
+    dit "Pont de dev NAVIGATEUR (sans Tauri)", or ce fichier EST le lanceur foreground de prod
+    en chemin B (`src-tauri/capabilities/default.json:32`, `agentHost.ts:1038`). Ses commentaires
+    Lot 1 (`:24-37`) refletent deja le role prod ; seul l'entete est perime. Correctif propose
+    (1 ligne d'entete), a appliquer dans le lot de code, pas ici.
+  - **Raffinement propose (non applique) :** la ligne G-STT de
+    `docs/plan-phase0-migration-windows-native.md:375` arrete son levier a "env STT non transmis
+    -> stt=null" (engine). Le prolonger jusqu'au FRONT : "-> stt=null -> `state:error` ->
+    'transcription impossible' affiche". A trancher avec Jarvis.
+
 ## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots MERGES sur main 7bdec9c, PRs #102-105 - CLOTURE en attente : deploy + recette live differes 28/08)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
