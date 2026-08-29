@@ -5,6 +5,7 @@ import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 import { ENGINE_REF, ENGINE_ARGS } from "./wsl-wake.mjs";
+import { doitReconnecter } from "./transport-ws.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -1117,7 +1118,14 @@ export class AgentHost {
         this.ws = null;
         this.starting = null; // relance possible
         this.failPending("transport ferme");
-        if (!this.arretVoulu) this.#reconnecter();
+        // Ne relancer une reconnexion QUE sur une coupure SUBIE (socket ouverte
+        // puis tombee). Un echec de 1re connexion (jamais ouverte) est deja
+        // repris par l'appelant (#connecterAvecBackoff au cold-start / le reject) :
+        // le laisser AUSSI declencher #reconnecter faisait tourner DEUX
+        // reconnexions concurrentes -> 2 connexions WS -> reponse misroutee par le
+        // pont mono-client -> app figee en silence (mesure 29/08). Decision
+        // extraite dans transport-ws.mjs (vecteur transport-ws.test.mjs).
+        if (doitReconnecter(ouvert, this.arretVoulu)) this.#reconnecter();
       };
       ws.onerror = () => {
         // Un echec AVANT la premiere ouverture rejette le demarrage. Apres, la
