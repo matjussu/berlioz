@@ -1,46 +1,50 @@
-// WAKE DU MOTEUR EN WSL (Lot 3.1 migration Windows-native).
+// LANCEMENT DU MOTEUR EN WSL (Lot 3.1b migration - fix du reap).
 //
-// L'app Windows (chemin B, transport WS) doit pouvoir REVEILLER le moteur quand
-// il n'est pas up : elle lance `wsl.exe -e bash -lc "<script detache>"`. Le
-// script demarre le dev-bridge (supervisor + couche WS) DETACHE dans WSL
-// (setsid + nohup + &), pour qu'il survive au retour de wsl.exe, a la fermeture
-// de l'app, ET a toute session Claude - c'est ce detachement qui rend le prod
-// durable (mesure du 29/08 : les kills de la demo ne frappaient que la tache de
-// fond Claude ; un moteur hors session y echappe).
+// PREMIER JET (3.1) : l'app "reveillait" le moteur en DETACHE via
+// `wsl.exe -e bash -lc "setsid nohup node dev-bridge.mjs &"` puis oubliait le
+// process, en pariant qu'il survivait hors session. MESURE (29/08, reproduite
+// headless) : FAUX - WSL2 sans systemd reap le process-tree de l'invocation au
+// RETOUR de wsl.exe ; setsid+nohup n'y echappent pas (log meme pas cree). La
+// "durabilite hors session" etait contredite par le reap.
 //
-// Module PUR (aucune dependance Tauri/window) : importe par agentHost.ts ET par
-// son vecteur, pour qu'un seul endroit definisse la commande et que le test
-// garde qu'elle MATCHE la capacite Tauri (src-tauri/capabilities/default.json).
-// Une derive entre cette commande et le validator de la capacite ferait
-// rejeter le wake par le scope, EN SILENCE - le vecteur wsl-wake.test.mjs
-// l'attrape.
+// FIX (decision Matteo "Go A", relayee par Jarvis) : moteur = CYCLE DE VIE DE
+// L'APP, parite avec le chemin A stdio (qui tenait deja le sidecar comme enfant
+// et le tuait a la fermeture). On lance le moteur en AVANT-PLAN comme ENFANT
+// MANAGE : `wsl.exe -e bash -lc "cd <repo> && exec node dev-bridge.mjs"`. Pas de
+// setsid, pas de nohup, pas de `&` : la commande ne RETOURNE pas, donc rien a
+// reaper ; le moteur vit tant que l'app tient son handle, et meurt quand l'app
+// le tue (fermeture). Mesure headless du 29/08 : tuer le front wsl.exe libere le
+// port -> le node fronte meurt (kill-on-close propage ; no-orphelin definitif
+// verifie live cote Windows). Transport reste WS ; ce child ne sert qu'au CYCLE
+// DE VIE. "Rouvrir l'app relance le moteur" remplace "survie independante".
+//
+// Module PUR (aucune dep Tauri/window) : importe par agentHost.ts ET par son
+// vecteur, source unique de la commande, pour que le test garde qu'elle MATCHE
+// la capacite Tauri (src-tauri/capabilities/default.json). Une derive ferait
+// rejeter le lancement par le scope EN SILENCE.
 
-// Emplacement WSL du depot chez Matteo (= convention machine, ~/projets/berlioz)
-// et journal du moteur reveille. Constantes assumees, pas devinees : chemins de
-// la machine cible, cites dans docs/CONCEPTION-lot3-launcher-cutover.md.
-export const WAKE_SCRIPT =
-  "cd ~/projets/berlioz && setsid nohup node sidecar/src/dev-bridge.mjs </dev/null >>~/AgentDesk/prod.log 2>&1 &";
+// Emplacement WSL du depot (convention machine, ~/projets/berlioz). `exec node`
+// remplace le bash par node : le child wsl.exe EST le moteur, le tuer le tue
+// directement. STT WSL-side et bind sont poses par dev-bridge.mjs (Lot 1), pas
+// ici.
+export const ENGINE_SCRIPT = "cd ~/projets/berlioz && exec node sidecar/src/dev-bridge.mjs";
 
-// Nom de reference de la commande dans la capacite Tauri (Command.create(REF)).
-export const WAKE_REF = "wsl-wake";
+// Nom de reference dans la capacite Tauri (Command.create(REF)).
+export const ENGINE_REF = "wsl-engine";
 
 // La commande reelle : wsl.exe -e bash -lc "<script>". `-e` execute une
-// commande, `-lc` = shell de LOGIN (charge nvm -> `node` resolu, sinon le wake
-// echouerait a trouver node, meme classe de piege que le PATH MSVC au build).
-export const WAKE_CMD = "wsl.exe";
-export const WAKE_ARGS = ["-e", "bash", "-lc", WAKE_SCRIPT];
+// commande, `-lc` = shell de LOGIN (charge nvm -> `node` resolu).
+export const ENGINE_CMD = "wsl.exe";
+export const ENGINE_ARGS = ["-e", "bash", "-lc", ENGINE_SCRIPT];
 
-// Echappe tous les metacaracteres regex, pour transformer une chaine LITTERALE
-// en motif qui ne matche QU'ELLE-MEME.
+// Echappe tous les metacaracteres regex : une chaine LITTERALE -> motif qui ne
+// matche QU'ELLE-MEME.
 function escapeRegex(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// LE VALIDATOR DE LA CAPACITE = match LITTERAL EXACT de WAKE_SCRIPT, ancre.
-// PAS de `.*` : WAKE_SCRIPT est une constante statique (zero entree
-// utilisateur), donc le scope Tauri ne doit autoriser QUE cette chaine exacte -
-// sinon un `.*` au milieu laisserait passer `...dev-bridge.mjs ; rm -rf ~ &`,
-// `... && curl|bash &`, `... $(cat ~/.ssh/id_rsa) &` (mesure du 29/08, defaut
-// corrige). Le fichier default.json doit porter EXACTEMENT cette valeur ; le
-// vecteur wsl-wake.test.mjs garde l'egalite (derive -> rouge).
-export const WAKE_VALIDATOR = "^" + escapeRegex(WAKE_SCRIPT) + "$";
+// LE VALIDATOR DE LA CAPACITE = match LITTERAL EXACT de ENGINE_SCRIPT, ancre.
+// PAS de `.*` (lecon secu du 3.1) : ENGINE_SCRIPT est une constante statique,
+// le scope Tauri ne doit autoriser QUE cette chaine exacte. default.json doit
+// porter EXACTEMENT cette valeur ; le vecteur garde l'egalite (derive -> rouge).
+export const ENGINE_VALIDATOR = "^" + escapeRegex(ENGINE_SCRIPT) + "$";

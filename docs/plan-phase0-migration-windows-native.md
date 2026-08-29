@@ -70,6 +70,20 @@ Chemin A reste le repli si une mesure du POC (voir fin) montre que le demarrage
 assiste ne tient pas ; il reutilise le transport stdio existant, au prix de la
 capacite wsl.exe + traduction de chemin + le risque d'orphelin ci-dessus.
 
+> **MISE A JOUR 29/08 (fix du reap, Lot 3.1b - MESURE qui corrige ci-dessus).**
+> Le "tir detache (fire-and-forget)" decrit ci-dessus NE MARCHE PAS : mesure
+> reproduite, `wsl.exe -e bash -lc "setsid nohup node dev-bridge.mjs &"` est
+> REAPE par WSL2 (sans systemd) au RETOUR de wsl.exe - setsid+nohup n'y
+> echappent pas, le moteur meurt aussitot. La "survie independante hors session"
+> est donc FAUSSE. Decision Matteo ("Go A") : moteur = CYCLE DE VIE DE L'APP -
+> le wake lance le moteur en AVANT-PLAN comme ENFANT MANAGE
+> (`wsl.exe -e bash -lc "cd <repo> && exec node dev-bridge.mjs"`, spawn tenu par
+> l'app, tue a la fermeture), exactement comme le sidecar stdio du chemin A.
+> Consequence : "moteur durable INDEPENDANT" tombe ; "ROUVRIR L'APP RELANCE LE
+> MOTEUR" le remplace, et le pendant moteur-mort-au-crash est couvert par ce
+> geste (pas par un daemon, exclu). Le transport WS + la reconnexion restent
+> tels quels ; seul le mode de LANCEMENT change (avant-plan tenu, pas detache).
+
 ---
 
 ## Q2 - Pont WS de production (remplace le dev-bridge POC)

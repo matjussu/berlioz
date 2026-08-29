@@ -53,8 +53,22 @@ readJsonLines(sup.stdout, (msg) => {
   else backlog.push(line);
 });
 
+// GARDE-FOU PASSIF (Lot 3.1c). Le pont est mono-client par conception (push -> la
+// DERNIERE socket). Si un client en ouvre PLUSIEURS (bug client : fuite de
+// reconnexion, corrige cote agentHost transport-ws.mjs), les reponses partent vers
+// la mauvaise socket EN SILENCE -> app figee (mesure 29/08, 13 min muettes). Ce
+// compteur ne change RIEN au routage : il rend seulement une future fuite VISIBLE.
+const clients = new Set();
 const wss = new WebSocketServer(HOST ? { host: HOST, port: PORT } : { port: PORT });
 wss.on("connection", (ws) => {
+  clients.add(ws);
+  if (clients.size > 1) {
+    console.error(
+      `[dev-bridge] ALERTE mono-client : ${clients.size} connexions simultanees - ` +
+        `le push ne va qu'a la derniere, les autres perdent les reponses (fuite client ?)`
+    );
+  }
+  ws.on("close", () => clients.delete(ws));
   client = ws;
   const lignes = backlog.splice(0);
   if (readyLine && !lignes.includes(readyLine) && !sabotaged("pont-sans-rejeu-ready")) {
