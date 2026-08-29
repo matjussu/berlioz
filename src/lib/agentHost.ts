@@ -4,7 +4,7 @@
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
-import { WAKE_REF, WAKE_ARGS } from "./wsl-wake.mjs";
+import { ENGINE_REF, ENGINE_ARGS } from "./wsl-wake.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -1015,13 +1015,14 @@ export class AgentHost {
         await this.#connecterWs();
       } catch (e) {
         // 1re connexion echouee. En chemin B (app Windows, transport WS), le
-        // moteur n'est peut-etre pas encore up : on le REVEILLE en WSL via
-        // wsl.exe (detache, hors session -> durable), puis on retente. Hors
-        // Tauri (dev navigateur), ou si le levier de falsif coupe le wake : on
-        // propage l'echec (le dev lance le dev-bridge a la main ; sous levier,
-        // l'ecran reste "moteur n'a pas demarre" = G-wake).
+        // moteur n'est peut-etre pas encore up : on le LANCE en WSL comme ENFANT
+        // MANAGE (avant-plan, tenu par l'app -> cycle de vie = celui de l'app,
+        // fix du reap : voir wsl-wake.mjs), puis on retente. Hors Tauri (dev
+        // navigateur), ou si le levier de falsif coupe le lancement : on propage
+        // l'echec (le dev lance le dev-bridge a la main ; sous levier, l'ecran
+        // reste "moteur n'a pas demarre" = G-wake).
         if (isTauri() && TRANSPORT_WS && !SAUTE_WAKE) {
-          await this.#reveillerMoteurWSL();
+          await this.#lancerMoteurWSL();
           await this.#connecterAvecBackoff();
         } else {
           throw e;
@@ -1031,24 +1032,52 @@ export class AgentHost {
   }
 
   /**
-   * REVEIL DU MOTEUR EN WSL. Tir unique de `wsl.exe -e bash -lc "<script
-   * detache>"` (voir src/lib/wsl-wake.mjs) : le script demarre le dev-bridge
-   * DETACHE dans WSL, hors de toute session -> il survit a l'app et aux kills
-   * qui frappaient la demo. On ne tient PAS le process : c'est un reveil, pas
-   * une adoption. Un echec (wsl.exe absent, capacite manquante) est trace mais
-   * n'empeche pas le retry - le moteur est peut-etre monte par un autre chemin.
+   * LANCEMENT DU MOTEUR EN WSL comme ENFANT MANAGE (avant-plan).
+   *
+   * `wsl.exe -e bash -lc "cd <repo> && exec node dev-bridge.mjs"` (voir
+   * wsl-wake.mjs) : la commande ne RETOURNE pas (foreground), donc WSL ne la
+   * reap pas ; le moteur vit tant que l'app tient ce handle, et MEURT quand
+   * l'app le tue - meme cycle de vie que le sidecar stdio du chemin A. Le
+   * protocole reste WS ; ce child ne sert qu'au CYCLE DE VIE, donc sa sortie va
+   * au log, PAS a onData (sinon on injecterait "[dev-bridge]..." + le stderr du
+   * superviseur dans le parseur JSON-lines). On tue le child a la fermeture de
+   * l'app -> pas d'orphelin cote WSL (temoin live : fermer l'app => pgrep
+   * supervisor vide). Un echec de spawn est trace mais n'empeche pas le retry.
    */
-  async #reveillerMoteurWSL(): Promise<void> {
+  async #lancerMoteurWSL(): Promise<void> {
     try {
-      await Command.create(WAKE_REF, WAKE_ARGS).execute();
+      const cmd = Command.create(ENGINE_REF, ENGINE_ARGS);
+      cmd.stdout.on("data", (chunk: string) => console.warn("[wsl-engine]", chunk));
+      cmd.stderr.on("data", (chunk: string) => console.warn("[wsl-engine err]", chunk));
+      cmd.on("close", () => {
+        this.child = null;
+        this.starting = null;
+        this.failPending("moteur (wsl) ferme");
+      });
+      this.child = await cmd.spawn();
+      // FERMETURE DU CONTEXTE : le moteur est un ENFANT de l'app (comme le
+      // stdio). On le tue au rechargement/fermeture -> pas d'orphelin WSL
+      // (parite chemin A). Portee honnete : couvre reload/navigation, pas un
+      // crash de la webview (meme reserve que la branche stdio).
+      if (typeof window !== "undefined") {
+        const fermer = () => {
+          void this.child?.kill();
+        };
+        window.addEventListener("beforeunload", fermer);
+        window.addEventListener("pagehide", fermer);
+        this.detacherFermeture = () => {
+          window.removeEventListener("beforeunload", fermer);
+          window.removeEventListener("pagehide", fermer);
+        };
+      }
     } catch (e) {
-      console.warn("[agent-host] reveil wsl.exe echoue:", e);
+      console.warn("[agent-host] lancement moteur wsl.exe echoue:", e);
     }
   }
 
   /**
-   * RETENTE la 1re connexion apres le reveil, en backoff borne : le moteur met
-   * quelques secondes a booter (WSL + supervisor + connecteurs). On retente
+   * RETENTE la 1re connexion apres le lancement, en backoff borne : le moteur
+   * met quelques secondes a booter (WSL + supervisor + connecteurs). On retente
    * EXPLICITEMENT plutot que de compter sur onclose->#reconnecter, dont le
    * declenchement sur un echec de 1re connexion est runtime-dependant (mesure :
    * Node ne fire pas `close`, WebView2 si). Apres N essais infructueux, on

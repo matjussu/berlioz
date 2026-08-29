@@ -20,21 +20,16 @@
               "validator": "\\S+"
             }
           ]
-        }
-      ]
-    },
-    {
-      "identifier": "shell:allow-execute",
-      "allow": [
+        },
         {
-          "name": "wsl-wake",
+          "name": "wsl-engine",
           "cmd": "wsl.exe",
           "args": [
             "-e",
             "bash",
             "-lc",
             {
-              "validator": "^cd ~/projets/berlioz && setsid nohup node sidecar/src/dev-bridge\\.mjs </dev/null >>~/AgentDesk/prod\\.log 2>&1 &$"
+              "validator": "^cd ~/projets/berlioz && exec node sidecar/src/dev-bridge\\.mjs$"
             }
           ]
         }
