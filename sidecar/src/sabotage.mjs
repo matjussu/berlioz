@@ -142,15 +142,11 @@ export const SABOTAGES = {
   // 01/08, trois routes mobiles ont ete declarees muettes alors qu'elles
   // repondaient en production - seule la mesure hors harnais l'a montre.
   //
-  // Un levier PAR dependance, pas un seul global : trois proprietes, trois
-  // leviers. Un retrait au hasard prouverait que le harnais reagit a quelque
-  // chose, pas qu'il voit chacune des trois.
-  "harnais-sans-reclamer":
-    "le harnais mobile n'injecte plus reclamerAgir : la route redevient invisible pour lui",
+  // Un levier PAR dependance : un retrait au hasard prouverait que le harnais
+  // reagit a quelque chose, pas qu'il voit chaque route branchee. (Les leviers
+  // reclamerAgir et lienSentinelle ont ete retires avec la sentinelle le 29/08.)
   "harnais-sans-relance":
     "le harnais mobile n'injecte plus relancerCanal : la route redevient invisible pour lui",
-  "harnais-sans-sentinelle":
-    "le harnais mobile n'injecte plus lienSentinelle : la route redevient invisible pour lui",
   // Lot REJET SILENCIEUX (01/08). Restaure l'etat d'avant : les deux `continue`
   // d'ordersFromBus jettent sans rien compter. Le levier ne mime pas le defaut,
   // il le remet en place.

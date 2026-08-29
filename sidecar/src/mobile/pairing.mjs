@@ -4,10 +4,9 @@
 // saisi une fois sur le telephone ; l'appareil reste autorise jusqu'a
 // revocation depuis le bureau. Pas de mot de passe, pas de compte.
 //
-// Le code est une INTENTION avec fenetre de validite - meme motif que
-// l'intention d'arret de la sentinelle, et pour la meme raison : un etat
-// qui survit a l'evenement qu'il decrit devient faux. Un code affiche il y
-// a trois jours et jamais saisi ne doit plus rien autoriser.
+// Le code est une INTENTION avec fenetre de validite, pour eviter qu'un etat
+// survive a l'evenement qu'il decrit : un code affiche il y a trois jours et
+// jamais saisi ne doit plus rien autoriser.
 
 import fs from "node:fs";
 import path from "node:path";

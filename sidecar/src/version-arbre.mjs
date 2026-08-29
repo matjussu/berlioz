@@ -1,28 +1,16 @@
 // QUELLE VERSION JE SERS - releve par Berlioz, sur son propre arbre, a son
 // propre demarrage.
 //
-// LA QUESTION EST DIFFERENTE DE CELLE DE LA SENTINELLE, et c'est pour ca que
-// les deux existent :
+// C'est un GARDE, pas une trace : il repond a CE QUE JE SERS, depuis le
+// processus qui sert, pour le voir tout de suite. Berlioz peut avoir ete lance
+// a la main ; afficher une version relevee ailleurs, au moment d'un lancement
+// qui n'est pas celui qui tourne, reviendrait a rendre un etat qui survit a
+// l'evenement qu'il decrit.
 //
-//   - la sentinelle enregistre CE QU'ELLE A LANCE, au moment ou elle le lance.
-//     C'est une trace, elle sert a attribuer un relevement apres coup.
-//   - ce module repond a CE QUE JE SERS, depuis le processus qui sert. C'est un
-//     garde, il sert a voir tout de suite.
+// (Ce module contrastait autrefois sa mission avec celle de la sentinelle, qui
+// enregistrait ce qu'elle lancait ; la sentinelle a ete retiree le 29/08.)
 //
-// La seconde est la seule honnete pour un affichage : Berlioz peut avoir ete
-// lance a la main, auquel cas le releve de la sentinelle decrit un lancement
-// qui n'est pas celui qui tourne. Afficher sa valeur reviendrait a rendre un
-// etat qui survit a l'evenement qu'il decrit.
-//
-// LA REDONDANCE AVEC `sentinelle/sentinel.mjs` EST VOULUE, pas une negligence.
-// La sentinelle n'importe RIEN de Berlioz - c'est la premiere ligne de sa
-// charte, et le motif tient : une dependance partagee serait un point de
-// defaillance commun, un module casse emporterait Berlioz ET son sauveur.
-// Recopier vingt lignes est le prix de cette independance, et il est plus bas
-// que celui d'un sauveur qui tombe avec ce qu'il surveille.
-//
-// SANS LE BINAIRE GIT, meme motif que la-bas : on lit les fichiers. Ici la
-// raison est moins vitale - Berlioz n'est pas le survivant - mais un
+// SANS LE BINAIRE GIT, on lit les fichiers directement. Un
 // `execSync` a chaque demarrage pour un libelle d'ecran reste un cout et un
 // mode d'echec de plus.
 

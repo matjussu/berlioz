@@ -163,42 +163,18 @@ const TYPES = {
   ".png": "image/png",
 };
 
-/** Origine d'une URL de sentinelle (jamais son secret), ou null. */
-function origineDe(u) {
-  try {
-    return new URL(u).origin;
-  } catch {
-    return null;
-  }
-}
-
-export async function etatSysteme({ sentinelleUrl = null } = {}) {
+export async function etatSysteme() {
   // LA REPONSE EST LA MESURE, et c'est la SEULE chose que ce serveur peut
-  // honnetement dire de la vivacite de Roster. Si cette fonction s'execute,
-  // c'est que le serveur mobile tourne - donc que Roster tourne. Il n'y a
-  // pas de cas ou elle pourrait repondre "Roster est arrete" : ce jour-la,
-  // elle ne repond pas du tout.
-  //
-  // C'EST LA LECON DU 22/07, et elle a coute deux tentatives. Le code
-  // interrogeait ici la sentinelle et relayait sa reponse ; le diagnostic
-  // "Roster arrete" passait donc par un composant porte par Roster, mort
-  // dans le seul cas qu'il devait couvrir. Pire, en branchant enfin la
-  // sentinelle, ce relais s'est mis a afficher "Roster est arrete" sur une
-  // page servie par un Roster bien vivant - la sentinelle ignorant un
-  // Roster lance a la main. Le sauveur ne peut pas etre celui qui est
-  // tombe, et il ne doit pas non plus parler a sa place quand il est
-  // debout.
-  //
-  // Le diagnostic de secours vit donc cote COQUILLE, qui interroge la
-  // sentinelle en direct quand ce serveur se tait (voir index.html).
+  // honnetement dire de la vivacite de Berlioz. Si cette fonction s'execute,
+  // c'est que le serveur mobile tourne - donc que Berlioz tourne. Il n'y a
+  // pas de cas ou elle pourrait repondre "Berlioz est arrete" : ce jour-la,
+  // elle ne repond pas du tout. Depuis le retrait de la sentinelle (29/08),
+  // il n'y a plus de diagnostic de secours a relayer : ce serveur ne peut que
+  // dire qu'il est en marche, ou se taire.
   return {
     etat: "en-marche",
     depuis: null,
     peut_relancer: false,
-    diagnostic_secours: sentinelleUrl ? "sentinelle configuree" : "indisponible",
-    message_diagnostic: sentinelleUrl
-      ? "La coquille interrogera la sentinelle en direct si ce serveur cesse de repondre."
-      : "Aucune sentinelle configuree : si Berlioz s'arrete, cette page ne pourra pas distinguer un poste eteint d'un Berlioz arrete.",
   };
 }
 
@@ -264,17 +240,9 @@ export function creerServeurMobile(deps) {
     verifierIdentiteAgent = null,
     // Poser un arbitrage. L'agent vient de la VERIFICATION, jamais de l'appel.
     poserArbitrage = null,
-    // L'echange d'un code de sentinelle contre le droit d'agir. Absent = 501 :
-    // la route se voit, et elle dit qu'elle n'est pas branchee.
-    reclamerAgir = null,
     // L'etat des canaux, et leur relance. Absents = 501.
     listerCanaux = null,
     relancerCanal = null,
-    sentinelleUrl = null,
-    // LE LIEN DE SECOURS, secret compris. Fourni par l'appelant, JAMAIS lu ici :
-    // ce serveur ne sait pas ou vit la sentinelle sur le disque, et il ne doit
-    // pas l'apprendre. Absent = 501, comme un geste non branche.
-    lienSentinelle = null,
     // les quatre gestes. Absents = le geste repond 501, il ne disparait pas
     // du manifeste : une route declaree et non branchee doit se voir.
     eteindreAgent = null,
@@ -300,16 +268,13 @@ export function creerServeurMobile(deps) {
       // SERVIR. La coquille doit pouvoir l'interroger quand Roster est mort,
       // donc elle ne peut pas demander l'adresse a ce moment-la - il faut
       // qu'elle la porte deja.
-      // DEUX INJECTIONS, UNE SEULE ANCRE ET UN SEUL REMPLACEMENT.
+      // INJECTION DE META, UNE SEULE ANCRE ET UN SEUL REMPLACEMENT.
       //
-      // On etend le mecanisme existant plutot que d'en ecrire un second : son
-      // ancre est la BALISE `<title>` depuis le 31/07 - elle valait le NOM du
+      // L'ancre est la BALISE `<title>` depuis le 31/07 - elle valait le NOM du
       // produit, et le renommage en Berlioz l'a cassee net, la page rendant 500
-      // a tout client configure. Un second remplacement ecrit a cote aurait sa
-      // propre ancre, donc son propre jour ou il casse.
+      // a tout client configure. Une injection ecrite a cote aurait sa propre
+      // ancre, donc son propre jour ou elle casse.
       const metas = [];
-      if (origineDe(sentinelleUrl))
-        metas.push(`<meta name="roster-sentinelle" content="${origineDe(sentinelleUrl)}">`);
       if (versionServie)
         metas.push(
           `<meta name="berlioz-version" content="${attr(libelleVersion(versionServie))}" data-portee="${attr(versionServie.portee ?? "")}">`
@@ -425,7 +390,7 @@ export function creerServeurMobile(deps) {
       }
     },
 
-    etat: async ({ res }) => json(res, 200, await etatSysteme({ sentinelleUrl })),
+    etat: async ({ res }) => json(res, 200, await etatSysteme()),
 
     appairage: async ({ req, res }) => {
       const p = await lireCorps(req);
@@ -534,40 +499,6 @@ export function creerServeurMobile(deps) {
       } catch (e) {
         return json(res, 400, { erreur: String(e?.message || e) });
       }
-    },
-
-    /**
-     * ECHANGER UN CODE DE SENTINELLE CONTRE LE DROIT D'AGIR.
-     *
-     * Ce serveur ne VALIDE rien lui-meme : il transporte. La verification du
-     * code, sa consommation et l'octroi sont chez l'appelant, qui seul sait ou
-     * vit la sentinelle et ce qu'est un appareil. Un transport qui se doterait
-     * de sa propre garde serait le contournement que personne ne surveille.
-     */
-    reclamerAgir: async ({ req, res, jeton }) => {
-      if (!reclamerAgir)
-        return json(res, 501, { erreur: "octroi par code non branche sur ce serveur" });
-      const p = await lireCorps(req);
-      if (!p.code) return json(res, 400, { erreur: "code requis" });
-      try {
-        const r = await reclamerAgir({ code: String(p.code), jeton });
-        // Un refus est un REFUS, avec sa raison. Repondre 200 sur un code
-        // invalide laisserait l'ecran annoncer un droit que le systeme n'a pas
-        // accorde.
-        return json(res, r?.ok ? 200 : 403, r);
-      } catch (e) {
-        return json(res, 400, { erreur: String(e?.message || e) });
-      }
-    },
-
-    sentinelleLien: ({ res }) => {
-      const url = typeof lienSentinelle === "function" ? lienSentinelle() : lienSentinelle;
-      if (!url)
-        return json(res, 501, {
-          erreur:
-            "aucun lien de sentinelle disponible sur ce poste : sentinelle non installee, ou son secret illisible",
-        });
-      return json(res, 200, { url });
     },
 
     /**
