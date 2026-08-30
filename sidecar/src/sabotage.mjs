@@ -746,6 +746,15 @@ export const SABOTAGES = {
   // ne s'offre pas. Sous ce levier, l'horaire invalide passe pour valide.
   "automation-interpret-force-valide":
     "un horaire invalide/illisible est presente comme valide (ok:true) au lieu de bloquer : l'utilisateur peut confirmer une interpretation fausse (le vecteur fiabilite rougit).",
+
+  // LIVRAISON TELEGRAM PROACTIVE du resultat (follow-up 30/08). Quand un
+  // order-done solde une occurrence d'automatisation, le supervisor pousse son
+  // summary au chat appaire de l'agent (channel-out proactif, chat_id explicite
+  // via ownerChatId, comme pushApprovalToChannel). Sous ce levier, ce push est
+  // saute : le resultat n'atteint jamais Telegram - le defaut d'origine, ou rien
+  // n'emettait de channel-out pour un resultat d'automatisation.
+  "automation-resultat-non-pousse":
+    "le resultat d'une automatisation (summary de l'order-done) n'est PAS pousse vers le chat appaire : rien n'arrive proactivement sur Telegram (le vecteur livraison rougit).",
 };
 
 /**
