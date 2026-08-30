@@ -52,7 +52,10 @@ export function readRituals(workspaceDir) {
   return JSON.parse(fs.readFileSync(f, "utf8"));
 }
 
-function writeRituals(workspaceDir, data) {
+// Exporte : le store est UNIFIE (decision Matteo 30/08). Les automatisations
+// (kind "mission") vivent dans le meme rituals.json que les brief/digest et
+// ecrivent par cette meme fonction - une seule source de verite du disque.
+export function writeRituals(workspaceDir, data) {
   ensureDir(workspaceDir);
   fs.writeFileSync(ritualsFile(workspaceDir), JSON.stringify(data, null, 2) + "\n");
 }
