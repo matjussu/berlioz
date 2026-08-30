@@ -339,14 +339,7 @@ const bus = new Bus(
     // qu'avancer le marqueur de l'auto concernee, sans reimplementer d'agregation.
     if (envelope.type === "order-done") {
       try {
-        const r = automationOnOrderDone(WORKSPACE, envelope.payload?.order_id);
-        // LIVRAISON PROACTIVE : si cet order-done est celui d'une automatisation,
-        // on pousse son resultat (summary) au chat appaire de l'agent. Scope :
-        // automations seules (r.matched) - un order-done de peer normal ne pousse
-        // rien. Levier : automation-resultat-non-pousse.
-        if (r.matched && !sabotaged("automation-resultat-non-pousse")) {
-          pousserResultatAutomation(envelope.from, envelope.payload?.summary);
-        }
+        automationOnOrderDone(WORKSPACE, envelope.payload?.order_id);
       } catch (e) {
         write({ event: "automation.order-done-echec", params: { message: String(e?.message || e) } });
       }
@@ -657,37 +650,6 @@ function connectorForAgent(agent) {
   return null;
 }
 
-// Pousse le RESULTAT d'une automatisation au chat appaire de l'agent - un
-// channel-out PROACTIF (reply_to null) qui porte son chat_id explicite
-// (ownerChatId), exactement comme pushApprovalToChannel pour une approbation.
-// C'est le SEUL routage qui marche sans message declencheur : resoudreDestination
-// refuse un proactif sans chat_id ni reply_to (:775-780). Agent sans canal lie,
-// ou canal sans chat appaire -> on ne pousse pas, on le DIT, jamais une devinette.
-function pousserResultatAutomation(agent, summary) {
-  const conn = connectorForAgent(agent);
-  if (!conn) return; // pas de canal lie a cet agent : rien a pousser (pas une erreur)
-  const chatId = conn.ownerChatId();
-  if (chatId === null) {
-    write({ event: "automation.resultat-sans-chat", params: { agent, connecteur: conn.slug } });
-    return;
-  }
-  const texte =
-    summary && String(summary).trim() ? String(summary) : "(automatisation terminee, aucun resume fourni)";
-  try {
-    publishInternal(
-      makeEnvelope({
-        from: HUB_SLUG,
-        to: conn.slug,
-        type: "channel-out",
-        payload: { channel: "telegram", chat_id: chatId, action: "message", text: texte },
-      })
-    );
-    write({ event: "automation.resultat-pousse", params: { agent, connecteur: conn.slug, chat_id: chatId } });
-  } catch (e) {
-    write({ event: "automation.resultat-echec", params: { agent, message: String(e?.message || e) } });
-  }
-}
-
 function pushApprovalToChannel(approvalId) {
   const entry = hub.readQueue()[approvalId];
   if (!entry) return;
@@ -806,6 +768,27 @@ function resoudreDestination(slug, envelope) {
   // Levier de falsification : on laisse passer sans resoudre. Le connecteur
   // recoit alors un chat_id vide - exactement le defaut du 21/07.
   if (sabotaged("routage-sans-resolution")) return { ok: true, payload };
+
+  // POST PROACTIF AUTORISE (follow-up 30/08). SANS reply_to (donc pas une reponse
+  // a une conversation) et destine a SON connecteur (from === conn.agent, ou le
+  // hub), le message va au chat appaire UNIQUE (ownerChatId). Ce N'EST PAS deviner
+  // (regle "on ne DEVINE jamais" ci-dessus) : ownerChatId est le seul chat appaire
+  // du canal, jamais "la derniere conversation vue" - un post proactif n'a pas
+  // d'origine conversationnelle, la question "quelle conversation ?" ne se pose
+  // pas. Une REPONSE (avec reply_to) n'entre PAS ici : elle reste resolue vers son
+  // origine, la securite "bonne personne pour une reponse" intacte. Un TIERS
+  // (from !== conn.agent) n'a pas ce repli - pas de spam de l'owner via un canal
+  // qui n'est pas le sien. C'est le SEUL chemin de livraison d'un resultat produit
+  // par un agent, qui ne peut emettre qu'un bus_publish (type info), jamais un
+  // channel-out. Levier : routage-proactif-sans-owner.
+  if (!envelope.reply_to && !sabotaged("routage-proactif-sans-owner")) {
+    const conn = connectors.get(slug);
+    const autorise = conn && (envelope.from === conn.agent || envelope.from === HUB_SLUG);
+    const owner = autorise ? conn.ownerChatId() : null;
+    if (owner != null) {
+      return { ok: true, payload: { ...payload, channel: payload.channel ?? "telegram", chat_id: owner } };
+    }
+  }
 
   const origine = envelope.reply_to
     ? bus.trouverRecue(envelope.from, envelope.reply_to)

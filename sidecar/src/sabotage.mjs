@@ -753,8 +753,14 @@ export const SABOTAGES = {
   // via ownerChatId, comme pushApprovalToChannel). Sous ce levier, ce push est
   // saute : le resultat n'atteint jamais Telegram - le defaut d'origine, ou rien
   // n'emettait de channel-out pour un resultat d'automatisation.
-  "automation-resultat-non-pousse":
-    "le resultat d'une automatisation (summary de l'order-done) n'est PAS pousse vers le chat appaire : rien n'arrive proactivement sur Telegram (le vecteur livraison rougit).",
+  // LIVRAISON PROACTIVE v2 (30/08) : un post proactif d'agent (bus_publish type
+  // info, reply_to null) destine a SON connecteur va au chat appaire (ownerChatId)
+  // au lieu d'etre refuse par resoudreDestination. Sous ce levier, le repli est
+  // desactive -> le resultat de l'agent est de nouveau refuse (le bug d'origine),
+  // il n'atteint jamais Telegram. Le vecteur R7 (post proactif autorise livre)
+  // rougit.
+  "routage-proactif-sans-owner":
+    "le repli vers le chat appaire (ownerChatId) pour un post PROACTIF autorise est desactive : un post d'agent sans reply_to (son resultat) est de nouveau refuse au lieu d'atteindre l'owner.",
 };
 
 /**
