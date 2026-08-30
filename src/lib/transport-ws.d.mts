@@ -5,3 +5,9 @@ export declare function choisirCanalEnvoi(
   aWs: boolean,
   aChild: boolean,
 ): "ws" | "child" | null;
+// Hote loopback du pont (Lot 3.2, accord de famille). Source unique app+moteur.
+export declare const PONT_LOOPBACK_HOST: string;
+export declare function clientAtteintBind(
+  clientHost: string,
+  bindHost: string | undefined,
+): boolean;

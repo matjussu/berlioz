@@ -1120,6 +1120,39 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   Windows SDK, 2 pieges PATH/composant), documente dans le verdict. NON-VERIFIE a ce jour : le build
   EMPAQUETE (`tauri build` -> .exe/.msi) n'a pas ete produit, seul `tauri dev` l'a ete.
 
+- **Lot 3.2 - bind loopback (Option A) + correctifs - CODE 2026-08-30** (ordre
+  `2026-08-30-0035`, choix A valide par Matteo). Branche `feat/berlioz-lot3-2-loopback-family`
+  (off ca38388). HOLD merge : PR -> verif Jarvis -> merge-approval Matteo APRES re-test live.
+  - **Option A (accord de famille IPv4, deterministe).** Fin du finding IPv6/IPv4 du 30/08 :
+    l'app se connectait via `ws://localhost` (resout `::1` sous Windows), un bind IPv4-seul la
+    laissait sans reponse. Fix : IPv4 EXPLICITE des deux bouts, via une SOURCE UNIQUE
+    `PONT_LOOPBACK_HOST` (transport-ws.mjs) -> l'accord de famille tient par CONSTRUCTION.
+    - app : `agentHost.ts` `BRIDGE_URL` = `ws://127.0.0.1:${PORT}` (via `VITE_BRIDGE_HOST`
+      defaut `PONT_LOOPBACK_HOST`).
+    - moteur : `dev-bridge.mjs:22` bind defaut `PONT_LOOPBACK_HOST` (127.0.0.1) au lieu de `*`
+      (toutes interfaces = RPC expose au reseau WSL). Gate historique "bind loopback qu'apres
+      mesure du forwarding" LEVE (mesure live 30/08). ENGINE_SCRIPT/validator INTOUCHES.
+  - **Garantie regle 9 falsifiable** : `sidecar/test-bind-family.mjs` (test:sec + test:family),
+    3/3 vert - POSITIVE (l'app joint le bind PONT_LOOPBACK_HOST), FALSIFICATION (levier famille :
+    bind `::1` = mauvaise famille -> l'app RATE avec ECONNREFUSED, temoin serveur vivant),
+    predicat `clientAtteintBind` cale sur le reel (sonde 30/08). Le levier de prod reel est
+    `ROSTER_BRIDGE_HOST`.
+  - **Correctifs foldes** : 1) entete `dev-bridge.mjs:1-4` (regle 13 : disait "dev NAVIGATEUR
+    seul", or c'est AUSSI le lanceur foreground de prod, cf default.json:32) ; 2) ligne G-STT du
+    plan (`plan-phase0...md`) prolongee jusqu'au front ("stt=null -> state:error -> transcription
+    impossible AFFICHE").
+  - **Gate mesure (ca38388 + ce lot, 30/08)** : `tsc --noEmit` 0, `vite build` 0,
+    test-bind-family 3/3, non-reg pont verte (`test-pont-ready-rejoue`, `test-pont-reel`,
+    `test-channel-list` standalone). Note : un client ws Node sur `localhost` retombe en IPv4
+    (Happy Eyeballs) -> joint le bind 127.0.0.1 ; c'est WebView2/Windows qui ne retombait PAS,
+    d'ou le fix cote app. `test:sec` : run2 VERT (exit 0, 66/66 sur le batch node --test final,
+    0 erreur) ; run1 avait floke sur test-channel-list ("pont injoignable" + EPIPE
+    `demarrerQmdPartage`, course qmd partage/mono-client sous charge), NON reproduit run2 et
+    test-channel-list vert en isole -> flake connu de la suite, pas une regression du lot.
+  - **RESTE en LIVE (runbook `docs/RUNBOOK-lot3-2-loopback-retest.md`)** : app buildee Option A
+    connecte le bind 127.0.0.1 (chemin B) + non-reg STT sur ce bind. Verdicts EN ATTENTE session
+    PC. Falsif famille deja headless.
+
 ## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots MERGES sur main 7bdec9c, PRs #102-105 - CLOTURE en attente : deploy + recette live differes 28/08)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
