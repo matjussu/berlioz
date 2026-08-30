@@ -1,7 +1,14 @@
-// Pont de dev NAVIGATEUR (sans Tauri) : expose le supervisor en WebSocket
-// sur ws://localhost:8790. Une ligne JSON-lines <=> un message WS, dans les
-// deux sens. Mono-client (POC) : le dernier client connecte recoit tout.
-// Usage : node src/dev-bridge.mjs   puis pnpm dev cote front.
+// Pont WebSocket vers le supervisor : expose le supervisor sur ws://<host>:8790,
+// une ligne JSON-lines <=> un message WS, dans les deux sens. Mono-client : le
+// dernier client connecte recoit tout.
+//
+// DEUX ROLES (correctif regle 13, 30/08 - l'entete disait "dev NAVIGATEUR seul",
+// c'etait faux) : (1) mode dev navigateur, `node src/dev-bridge.mjs` puis
+// `pnpm dev` cote front ; (2) LANCEUR FOREGROUND DE PROD en chemin B, spawn par
+// l'app Tauri via `wsl.exe -e bash -lc "cd ~/projets/berlioz && exec node
+// sidecar/src/dev-bridge.mjs"` (ENGINE_SCRIPT dans wsl-wake.mjs, valide littero
+// par src-tauri/capabilities/default.json). Ce fichier pose aussi les chemins STT
+// WSL-side (plus bas). Ce n'est donc PAS un outil de dev seul.
 
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -9,17 +16,22 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { readJsonLines } from "./protocol.mjs";
 import { sabotaged } from "./sabotage.mjs";
+import { PONT_LOOPBACK_HOST } from "../../src/lib/transport-ws.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ROSTER_BRIDGE_PORT || 8790);
-// INTERFACE D'ECOUTE (Lot 1 migration). Defaut INCHANGE : non defini = toutes
-// interfaces (comportement historique, `*:PORT`). Le chemin B voudra binder
-// `127.0.0.1` pour ne pas exposer le RPC superviseur au reseau WSL - MAIS c'est
-// gate (regle 13) : le spike a prouve le forwarding localhost WSL->Windows sur
-// `*`, PAS sur loopback. On ne bind loopback QUE via ce flag, apres avoir mesure
-// que le forwarding l'atteint (ROSTER_BRIDGE_HOST=127.0.0.1). Non defini tant
-// que la mesure n'est pas verte -> aucune regression, aucun bind aveugle.
-const HOST = process.env.ROSTER_BRIDGE_HOST || undefined;
+// INTERFACE D'ECOUTE (Lot 3.2, accord de famille). Defaut = LOOPBACK IPv4
+// (`PONT_LOOPBACK_HOST`, source unique partagee avec l'app cote agentHost). Le
+// gate historique "on ne bind loopback QU'APRES avoir mesure que le forwarding
+// l'atteint" est LEVE : mesure live du 30/08 (Test-NetConnection = TcpTestSucceeded
+// sur 127.0.0.1, le forwarding Windows->WSL atteint le bind loopback IPv4). On ne
+// bind donc plus `*` (toutes interfaces = RPC superviseur expose au reseau WSL) ;
+// loopback-seul par defaut. IPv4 EXPLICITE car l'app resout aussi 127.0.0.1 (fin
+// de l'ambiguite localhost->::1, meme source, cf transport-ws.mjs). Surchargeable
+// par ROSTER_BRIDGE_HOST (levier de falsification de l'accord de famille : le
+// forcer sur `::1` fait rater la connexion IPv4 de l'app - voir
+// sidecar/test-bind-family.mjs).
+const HOST = process.env.ROSTER_BRIDGE_HOST || PONT_LOOPBACK_HOST;
 
 // STT WSL-side (Lot 1 migration). En chemin B, le front ne spawn plus le
 // superviseur : c'est CE lanceur qui pose les chemins du binaire + modele STT

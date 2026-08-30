@@ -5,7 +5,7 @@ import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
 import { ENGINE_REF, ENGINE_ARGS } from "./wsl-wake.mjs";
-import { doitReconnecter, choisirCanalEnvoi } from "./transport-ws.mjs";
+import { doitReconnecter, choisirCanalEnvoi, PONT_LOOPBACK_HOST } from "./transport-ws.mjs";
 
 declare const __SIDECAR_PATH__: string;
 
@@ -848,7 +848,21 @@ const isTauri = () => "__TAURI_INTERNALS__" in window;
  * du bundle de verification le deplace.
  */
 const BRIDGE_PORT = import.meta.env?.VITE_BRIDGE_PORT ?? "8790";
-const BRIDGE_URL = `ws://localhost:${BRIDGE_PORT}`;
+/**
+ * L'HOTE DU PONT EST EN IPv4 EXPLICITE, ET CE N'EST PAS UN DETAIL (Lot 3.2).
+ *
+ * Il valait `localhost`. Mesure live du 30/08 (preuve 3.2) : `localhost` resout
+ * `::1` (IPv6) d'abord sous Windows -> l'app tapait le pont en IPv6, or un bind
+ * loopback IPv4-seul ne repond pas a `::1` (ECONNREFUSED). On force donc l'IPv4
+ * des DEUX cotes via `PONT_LOOPBACK_HOST` (source unique, cote serveur dans
+ * dev-bridge.mjs) : deterministe, loopback-seul, sur le seul forwarding prouve.
+ * Le rationale complet + les mesures sont dans transport-ws.mjs.
+ *
+ * Surchargeable a la construction (`VITE_BRIDGE_HOST`) comme le port, pour un
+ * bundle de verification qui voudrait un autre hote.
+ */
+const BRIDGE_HOST = import.meta.env?.VITE_BRIDGE_HOST ?? PONT_LOOPBACK_HOST;
+const BRIDGE_URL = `ws://${BRIDGE_HOST}:${BRIDGE_PORT}`;
 
 /**
  * QUEL TRANSPORT EN TAURI - le flag de la migration Windows-native (Lot 1).

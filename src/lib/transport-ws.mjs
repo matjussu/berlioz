@@ -68,3 +68,49 @@ export function choisirCanalEnvoi(aWs, aChild) {
   if (aChild) return "child";
   return null;
 }
+
+// HOTE DU PONT LOOPBACK (Lot 3.2, accord de famille d'adresse). SOURCE UNIQUE
+// importee par les DEUX bouts : l'app (agentHost.ts, cote client -> BRIDGE_URL)
+// et le moteur (dev-bridge.mjs, cote serveur -> bind). Un seul point -> l'accord
+// de famille tient PAR CONSTRUCTION (les deux bouts ne peuvent pas diverger).
+//
+// POURQUOI 127.0.0.1 ET PAS `localhost` NI `::`. Mesure live du 30/08 (preuve
+// 3.2, session PC Matteo) : `localhost` resout `::1` (IPv6) d'abord sous Windows
+// (ESTAB mesure [::1]:xxxxx<->[::1]:8790), donc un bind IPv4-seul aurait laisse
+// l'app sans reponse ("::1 failed" dans Test-NetConnection). Trois faits mesures
+// (sonde node:http+net, 30/08) : (a) aucun `host` UNIQUE ne donne dual-stack
+// LOOPBACK-seul ; `::` donne dual-stack mais TOUTES interfaces -> expose le RPC
+// superviseur au reseau WSL, ce que le Lot 3.2 ferme ; (b) le forwarding
+// Windows->WSL vers `127.0.0.1` est PROUVE (TcpTestSucceeded), celui vers un bind
+// `::1`-seul ne l'est pas isolement ; (c) un bind IPv4 n'est PAS joint par un
+// client ::1 et vice-versa (ECONNREFUSED). On choisit donc IPv4 EXPLICITE des
+// deux cotes : deterministe (fin de l'ambiguite localhost->famille), loopback-seul
+// (pas d'expo reseau), et sur le seul chemin de forwarding prouve.
+//
+// Le template d'URL `ws://${host}:${port}` (agentHost) n'encadre pas l'IPv6
+// (`[::1]`) : rester en IPv4 evite aussi ce piege. Un jour dual-stack loopback =
+// DEUX listeners (mesure ligne F de la sonde), a rouvrir explicitement si besoin.
+export const PONT_LOOPBACK_HOST = "127.0.0.1";
+
+/**
+ * Un client sur `clientHost` peut-il joindre un serveur binde sur `bindHost` ?
+ * MODELE de la reachability par famille, cale sur la mesure du 30/08 (sonde
+ * node:http+net, scratchpad/probe-family.mjs ; verite OS, `ws` wrappe http) :
+ * un bind IPv4 (127.0.0.1) n'accepte QUE l'IPv4 ; un bind IPv6 loopback (::1)
+ * QUE l'IPv6 ; un bind non specifie / `::` accepte les deux (dual-stack) MAIS
+ * ecoute toutes interfaces. Sert au vecteur de falsification (levier famille) ;
+ * le test d'integration `sidecar/test-bind-family.mjs` confronte ce modele au
+ * comportement REEL (bind+connect), il ne se contente pas de ce predicat.
+ * @param {string} clientHost ex "127.0.0.1" ou "::1"
+ * @param {string|undefined} bindHost hote de bind ("127.0.0.1", "::1", "::", undefined=*)
+ * @returns {boolean}
+ */
+export function clientAtteintBind(clientHost, bindHost) {
+  const familleClient = clientHost.includes(":") ? 6 : 4;
+  if (bindHost === undefined || bindHost === "::" || bindHost === "0.0.0.0") {
+    // Non specifie / unspecified : dual-stack (accepte les deux familles).
+    return true;
+  }
+  const familleBind = bindHost.includes(":") ? 6 : 4;
+  return familleClient === familleBind;
+}
