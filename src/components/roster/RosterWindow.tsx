@@ -55,7 +55,7 @@ import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { Intendance } from "./Intendance";
-import { RitualsPanel } from "./RitualsPanel";
+import { AutomationsPanel } from "./AutomationsPanel";
 import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
@@ -304,7 +304,13 @@ export function RosterWindow() {
       {regles && (
         <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
       )}
-      {rituels && <RitualsPanel projects={state.projects} onClose={() => setRituels(false)} />}
+      {rituels && (
+        <AutomationsPanel
+          agents={Object.values(state.agents)}
+          projects={state.projects}
+          onClose={() => setRituels(false)}
+        />
+      )}
       {/* PROJET : le geste passe par un AGENT, plus par un formulaire.
           `ProjectSetup` demandait un slug, un nom et des chemins de depots,
           puis appelait `project.create` - c'est-a-dire qu'il faisait faire a

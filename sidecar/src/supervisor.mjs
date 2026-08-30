@@ -91,6 +91,18 @@ import {
   vuePublique as vueQuota,
 } from "./observability/quota.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
+import {
+  createAutomation,
+  listAutomations,
+  dueAutomations,
+  toggleAutomation,
+  updateAutomation,
+  deleteAutomation,
+  runAutomation,
+  onOrderDone as automationOnOrderDone,
+  dispatchMission,
+} from "./rituals/automations.mjs";
+import { interpreterTexte } from "./rituals/interpret.mjs";
 import { EFFORTS } from "./efforts.mjs";
 import { CHAMPS_AGENT, classeDuChamp, trierChamps, champsDeConfort } from "./champs-agent.mjs";
 import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from "./capabilities.mjs";
@@ -320,6 +332,18 @@ const bus = new Bus(
     // deliverToAgent ne couvre donc QUE les suspendus (abonnes) ; le cold-start
     // d'un arrete se fait ICI.
     maybeDemarrerParPair(envelope);
+    // MARQUEUR = ORDER-DONE (automatisations) : un order-done qui solde une
+    // occurrence en vol fait avancer son marqueur (rituals/automations.mjs). Un
+    // order-done etranger a toute occurrence est ignore sans erreur. Le meme
+    // order-done nourrit deja l'agregation (aggregate.mjs) ; ici il ne fait
+    // qu'avancer le marqueur de l'auto concernee, sans reimplementer d'agregation.
+    if (envelope.type === "order-done") {
+      try {
+        automationOnOrderDone(WORKSPACE, envelope.payload?.order_id);
+      } catch (e) {
+        write({ event: "automation.order-done-echec", params: { message: String(e?.message || e) } });
+      }
+    }
   }
 );
 
@@ -538,6 +562,46 @@ function dispatcherOrdre(emetteur, champs, canal) {
     params: { order_id, from, to, canal, at: envelope.ts },
   });
   return { id, order_id, from, to, ts: envelope.ts };
+}
+
+// DISPATCH D'UNE AUTOMATISATION (approche A + reveil Opt2, decisions Matteo
+// 30/08). Ferme le `dispatch` injecte de runAutomation sur le reel : reveil
+// d'un agent ARRETE par startAgent (= le verbe du bouton "demarrer", agent.start,
+// HORS perimetre D2 - D2 gouverne les sources BUS non fiables, pas le supervisor
+// qui demarre lui-meme un agent), puis dispatch d'un order DEPUIS LE POSTE.
+//
+// L'order_id est genere par genererOrderId, qui fold deja l'horodatage a la
+// seconde -> chaque tir est un ordre distinct, donc un order-done retarde d'un
+// tir precedent ne peut pas s'attribuer a l'occurrence courante.
+//
+// Le reveil est le geste de l'utilisateur qui a cree ET active l'automatisation,
+// differe a l'echeance : aucune forge de `from`, aucune source bus, aucun
+// affaiblissement de garde. Levier de falsification : automation-skip-startagent.
+async function dispatchAutomation({ automation, agents }) {
+  return dispatchMission(
+    { agents, mission: automation.mission, project: automation.project },
+    {
+      estArrete: (a) => {
+        const e = registry.get(a);
+        return !e || e.status === STATUS.STOPPED || !e.child;
+      },
+      demarrer: (a) => startAgent(a),
+      dispatchOrder: (a, mission, project) => {
+        try {
+          return dispatcherOrdre(
+            POSTE_SLUG,
+            { to: a, title: mission, ...(project ? { project } : {}) },
+            "automation"
+          ).order_id;
+        } catch {
+          // agent inconnu au bus, titre manquant, etc. : pas d'order_id pour cet
+          // agent (les autres passent). L'occurrence n'enregistrera que les
+          // order_ids reellement dispatches -> le marqueur attend ceux-la.
+          return null;
+        }
+      },
+    }
+  );
 }
 
 /** Refus d'une pose brute d'ordre, avec sa trace. Commun aux deux canaux. */
@@ -4435,6 +4499,29 @@ const METHODS = {
       },
       manuel: manuel ?? false,
     }),
+
+  // ---------- automatisations (mission libre -> agents) ----------
+  // Refonte Rituels->automatisations (30/08). Store UNIFIE (rituals.json + kind
+  // "mission"), meme moteur de planification. La mission est dispatchee comme un
+  // ORDER sur le bus (approche A) ; le marqueur avance a l'order-done (branche
+  // dans onPublish). Verbes distincts du bloc ritual.* ci-dessus.
+  "automation.list": () => listAutomations(WORKSPACE),
+  "automation.due": () => dueAutomations(WORKSPACE),
+  "automation.create": (params) => createAutomation(WORKSPACE, params),
+  "automation.toggle": ({ slug, actif }) => toggleAutomation(WORKSPACE, slug, actif),
+  "automation.update": ({ slug, ...patch }) => updateAutomation(WORKSPACE, slug, patch),
+  "automation.delete": ({ slug }) => deleteAutomation(WORKSPACE, slug),
+  // manuel:true declenche a la demande (ignore actif/echeance) ; sinon le
+  // planificateur (Lot R2) n'appelle que sur les dues.
+  "automation.run": async ({ slug, manuel }) =>
+    runAutomation(WORKSPACE, slug, { dispatch: dispatchAutomation, manuel: manuel ?? false }),
+  // INTERPRETATION du francais (R1) : l'IA PROPOSE horaire+mission (query()
+  // headless one-shot, 0 session agent) SANS rien creer. La creation reste
+  // automation.create, appelee APRES confirmation de l'utilisateur -> la
+  // confirmation est bloquante par construction (deux verbes distincts).
+  "automation.interpret": async ({ texte, agents }) =>
+    interpreterTexte(WORKSPACE, { texte, agents }),
+
   "agent.observe": ({ agent }) => publicView(obsState(agent)),
   "agent.observe.all": () =>
     [...observed.keys()].map((slug) => publicView(obsState(slug))),
@@ -4925,6 +5012,40 @@ announceSabotage(write);
 // meme si la RAM est OK (additif au filet RAM). unref() : ne retient pas le process.
 const dodoTimer = setInterval(dodoScan, IDLE_SCAN_MS);
 dodoTimer.unref();
+
+// PLANIFICATEUR DES AUTOMATISATIONS (R2). Tick periodique qui declenche les
+// automatisations DUES (dueAutomations : mission + active + echeance passee +
+// pas d'occurrence en vol). Chaque tir passe par le meme dispatchAutomation que
+// le declenchement manuel (reveil Opt2 + order.dispatch), le marqueur avance a
+// l'order-done.
+//
+// APP-OUVERTE-SEULEMENT, STRUCTUREL : unref() -> ce timer ne retient pas le
+// process, et le moteur est l'enfant foreground de l'app (Lot 3) qui meurt a sa
+// fermeture. Donc aucune automatisation ne peut tourner app fermee, sans aucune
+// logique dediee - c'est une garantie de CONCEPTION (regle 9 : non sabotable
+// sans reecrire le lancement ; verifiee autrement, le tick n'a aucun handle qui
+// survive au process). Cadence >= la granularite honoree ; le plancher de 15 min
+// vit cote schedule, pas ici.
+const AUTOMATION_TICK_MS = Number(process.env.ROSTER_AUTOMATION_TICK_MS) || 60_000;
+async function automationScan() {
+  let dues;
+  try {
+    dues = dueAutomations(WORKSPACE);
+  } catch {
+    return; // une lecture de store qui echoue ne doit pas tuer le tick
+  }
+  for (const slug of dues) {
+    try {
+      await runAutomation(WORKSPACE, slug, { dispatch: dispatchAutomation });
+    } catch (e) {
+      write({ event: "automation.tick-echec", params: { slug, message: String(e?.message || e) } });
+    }
+  }
+}
+const automationTimer = setInterval(() => {
+  void automationScan();
+}, AUTOMATION_TICK_MS);
+automationTimer.unref();
 // Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
 reprendreMobile();
 // Always-on : reprendre TOUS les canaux du disque (pas de condition, un canal
