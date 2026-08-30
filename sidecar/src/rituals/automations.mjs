@@ -225,9 +225,11 @@ export function onOrderDone(workspaceDir, order_id) {
   const data = readRituals(workspaceDir);
   let changed = false;
   let advanced = null;
+  let matched = null; // {slug, mission} si cet order-done appartient a une auto
   for (const a of data.rituals.filter(estMission)) {
     const occ = (a.en_vol ?? []).find((o) => o.order_ids.includes(order_id));
     if (!occ) continue;
+    matched = { slug: a.slug, mission: a.mission };
     if (!occ.done.includes(order_id)) {
       occ.done.push(order_id);
       changed = true;
@@ -240,7 +242,10 @@ export function onOrderDone(workspaceDir, order_id) {
     break;
   }
   if (changed) writeRituals(workspaceDir, data);
-  return { advanced };
+  // `matched` dit au supervisor que ce resultat est celui d'une automatisation
+  // (et lequel) -> il peut le pousser au chat appaire. Un order-done etranger
+  // rend matched:null -> aucun push (scope automations).
+  return { matched, advanced };
 }
 
 /**
