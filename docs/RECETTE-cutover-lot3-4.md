@@ -117,13 +117,12 @@ erreur (memoire `feedback_verify_prod_state_against_origin`). On extrait alors l
 DOC seul.
 
 1. **PR #115** `feat/berlioz-lot3-2-loopback-family` (off ca38388, code+docs
-   PROPRES) : merge normal via `gh pr merge` APRES re-test live loopback +
-   merge-approval Matteo. C'est le vrai code du 3.2.
-2. **`docs/berlioz-lot3-3-stt-live-audit`** (LOCAL, non pushe, off ca38388,
-   docs-only : BACKLOG.md + docs/RUNBOOK-lot3-3-stt-live.md) : base propre ->
-   mergeable. A PUSHER d'abord. Conflit BACKLOG.md attendu avec l'ajout 3.2 de
-   PR #115 (memes parages, section 0-terdecies) - resolution triviale (garder les
-   deux bullets).
+   PROPRES) : MERGE sur main le 30/08 apres re-test live loopback vert +
+   merge-approval Matteo. SHA merge 1030aa4. (Automatisations #116 = 4fe71b2.)
+2. **`docs/berlioz-lot3-3-stt-live-audit`** (pushe, off ca38388, docs-only :
+   BACKLOG.md + docs/RUNBOOK-lot3-3-stt-live.md) : merge via gh apres resolution
+   du conflit BACKLOG.md attendu avec l'ajout 3.2 de #115 (memes parages, section
+   0-terdecies) - resolution triviale (garder les deux bullets).
 3. **`docs/cutover-lot3-4-recette`** (CE doc, off ca38388, docs-only) : base
    propre -> mergeable. (Remplace l'ancienne recette stale.)
 4. **`docs/recette-cutover-lot3-4`** (origin, forke a #113, STALE code) : NE PAS
@@ -133,6 +132,14 @@ DOC seul.
    `git checkout origin/docs/conception-lot3-launcher-cutover -- docs/CONCEPTION-lot3-launcher-cutover.md`
    sur une branche off main, commit, merge. Puis retirer la branche stale.
 
-Verification avant chaque merge (regle 13) : `git diff --name-only origin/main..<branche>`
-ne doit montrer QUE des fichiers attendus ; tout fichier CODE sur une branche
+Verification avant chaque merge (regle 13) : le diff doit partir du MERGE-BASE, PAS
+de `origin/main..` - une fois que main a avance (ex: #115+#116 mergees), `origin/main..<branche>`
+inclut l'AVANCE de main et ressort une fausse liste enorme de code (mesure du 30/08 :
+`origin/main..docs/berlioz-lot3-3-stt-live-audit` sortait dev-bridge/supervisor/rituals...
+alors que la branche ne contribue que 2 docs). Le bon critere, qui montre ce que la
+branche CONTRIBUE :
+
+    git diff --name-only "$(git merge-base origin/main <branche>)".."<branche>"
+
+Il ne doit montrer QUE des fichiers attendus ; tout fichier CODE sur une branche
 "doc" = signal stale -> extraire le doc, pas merger.
