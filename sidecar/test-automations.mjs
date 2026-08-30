@@ -267,10 +267,34 @@ const T = (iso) => new Date(iso).getTime();
   check(r.order_ids.length === 2, "A9: un ordre par agent, quel que soit son etat");
 }
 
+// ---------- A10 : la liste enrichit chaque auto d'une PROCHAINE derivee ------
+// Source unique = prochaineOccurrence (schedule.mjs). Pour l'indicateur
+// dernière/prochaine de l'UI GERER.
+{
+  createAutomation(WS, {
+    slug: "prochaine-test",
+    mission: "m",
+    agents: ["jarvis"],
+    schedule: { type: "interval", every_minutes: 30 },
+  });
+  toggleAutomation(WS, "prochaine-test", true);
+  // jamais reussi (last_success null) -> prochaine = maintenant + 30 min
+  const maintenant = T("2026-08-30T12:00:00.000Z");
+  const a = listAutomations(WS, maintenant).find((x) => x.slug === "prochaine-test");
+  check(a.prochaine != null, "A10: la liste rend une prochaine execution derivee");
+  check(
+    new Date(a.prochaine).getTime() === T("2026-08-30T12:30:00.000Z"),
+    "A10: prochaine coherente avec le schedule (interval 30 min)"
+  );
+  // la prochaine est DERIVEE, jamais persistee dans le store
+  const brut = readRituals(WS).rituals.find((x) => x.slug === "prochaine-test");
+  check(brut.prochaine === undefined, "A10: le store ne porte PAS la prochaine (derivee a la lecture)");
+}
+
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nAUTOMATISATIONS : A1-A9 = PASS"
+    ? "\nAUTOMATISATIONS : A1-A10 = PASS"
     : `\nAUTOMATISATIONS : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

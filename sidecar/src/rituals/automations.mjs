@@ -16,7 +16,7 @@
 // automation-actif-par-omission.
 
 import { readRituals, writeRituals } from "./engine.mjs";
-import { validerSchedule, estDue, occurrencesManquees } from "../schedule.mjs";
+import { validerSchedule, estDue, occurrencesManquees, prochaineOccurrence } from "../schedule.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 const KIND = "mission";
@@ -45,6 +45,9 @@ export function createAutomation(workspaceDir, a) {
     mission: a.mission,
     agents: Array.isArray(a.agents) ? a.agents : [],
     schedule: a.schedule,
+    // reformulation humaine de l'horaire (celle que l'utilisateur a confirmee).
+    // Facultative ; l'UI retombe sinon sur un rendu du schedule structure.
+    horaire_humain: a.horaire_humain ?? null,
     destination: a.destination ?? null,
     // l'automatisme se DEMANDE : actif uniquement sur demande explicite
     // (a.actif === true). Sous sabotage, il s'obtient par omission.
@@ -61,8 +64,17 @@ export function createAutomation(workspaceDir, a) {
   return data.rituals[data.rituals.length - 1];
 }
 
-export function listAutomations(workspaceDir) {
-  return readRituals(workspaceDir).rituals.filter(estMission);
+/**
+ * Liste les automatisations, chacune ENRICHIE d'une `prochaine` execution
+ * derivee (source unique = prochaineOccurrence de schedule.mjs). Derivee a la
+ * lecture, jamais persistee : le store ne porte que le marqueur last_success_at,
+ * la prochaine se recalcule a chaque affichage. Pour l'UI GERER (dernière =
+ * last_success_at, prochaine = ce champ).
+ */
+export function listAutomations(workspaceDir, maintenant = Date.now()) {
+  return readRituals(workspaceDir)
+    .rituals.filter(estMission)
+    .map((x) => ({ ...x, prochaine: prochaineOccurrence(x.schedule, x.last_success_at, maintenant) }));
 }
 
 export function getAutomation(workspaceDir, slug) {
@@ -108,6 +120,7 @@ export function updateAutomation(workspaceDir, slug, patch) {
   }
   if (patch.mission !== undefined) a.mission = patch.mission;
   if (patch.agents !== undefined) a.agents = Array.isArray(patch.agents) ? patch.agents : [];
+  if (patch.horaire_humain !== undefined) a.horaire_humain = patch.horaire_humain;
   if (patch.destination !== undefined) a.destination = patch.destination ?? null;
   writeRituals(workspaceDir, data);
   return a;
