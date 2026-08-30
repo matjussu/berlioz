@@ -372,7 +372,7 @@ Matteo. Pace petit a petit (demande Matteo).
 | G-loopback (Lot 1) | app joint le moteur sur 127.0.0.1 (pid reel) | forwarding n'atteint pas loopback -> mesure echoue, pas de bind aveugle |
 | G-empaquete | .exe rend + vraie donnee (live) | moteur eteint -> "injoignable", pas d'ecran vert |
 | G-launcher | etat clair + retablissement | re-essai neutralise -> figement muet |
-| G-STT | note vocale transcrite (front Win) | env STT non transmis -> stt=null |
+| G-STT | note vocale transcrite AFFICHEE au front Win (bulle "done") | env STT non transmis -> stt=null -> `state:error` -> "transcription impossible" AFFICHE au front (jamais un vide muet, regle 9) ; prouve live 30/08 |
 | G-transition | tsc+build+test:sec verts par lot | lot cassant le chemin actuel -> rouge |
 | non-reg moteur | moteur inchange, reste WSL | (structurel : le moteur n'est pas touche) |
 

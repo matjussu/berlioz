@@ -699,6 +699,53 @@ export const SABOTAGES = {
   // le positif, ce levier prouve que la garantie sait echouer).
   "managed-bot-token-non-recupere":
     "le poller manager recoit l'update managed_bot mais NE recupere PAS le token du bot enfant (saute getManagedBotToken) : aucun canal n'est cree malgre le tap (le temoin rougit).",
+
+  // ---- Chantier RITUELS->AUTOMATISATIONS, Lot R0 (30/08). Une automatisation
+  // (mission libre -> agents, dispatch d'order sur planning) est INACTIVE par
+  // defaut : l'automatisme se DEMANDE (a.actif === true), jamais par omission.
+  // Jumeau de rituel-actif-par-omission, porte au nouveau kind "mission". Sous
+  // ce levier, une automatisation creee SANS demande explicite devient active
+  // (actif !== false) -> le vecteur A1 doit rougir.
+  "automation-actif-par-omission":
+    "une automatisation est creee ACTIVE sans demande explicite : l'automatisme s'obtient par omission (le vecteur inactif-par-defaut rougit).",
+
+  // Marqueur = order-done (decision Matteo 30/08). "Reussi" = l'agent a emis
+  // order-done, PAS "l'ordre a ete dispatche". Sous ce levier, le marqueur
+  // avance DES LE DISPATCH : une mission dont l'order-done n'arrive jamais est
+  // comptee reussie -> la periode disparait en silence (no-loss rougit). Jumeau
+  // conceptuel de ritual-advance-anyway, porte a la livraison asynchrone.
+  "automation-marqueur-au-dispatch":
+    "le marqueur d'une automatisation avance des le dispatch au lieu d'attendre l'order-done : une mission non livree est comptee reussie et la periode est perdue (le vecteur no-loss rougit).",
+
+  // Pas de rafale en livraison ASYNCHRONE : tant qu'une occurrence est EN VOL
+  // (dispatchee, order-done pas encore recu), l'automatisation n'est PAS re-due
+  // - sinon chaque tick re-dispatcherait un ordre de plus. Sous ce levier,
+  // l'occurrence en vol n'empeche plus le redeclenchement -> une auto lente a
+  // repondre part en boucle (le vecteur no-rafale rougit).
+  "automation-redispatch-en-vol":
+    "une occurrence EN VOL (order-done pas encore recu) n'empeche plus le redeclenchement : l'automatisation redispatche a chaque tick, en rafale (le vecteur no-rafale rougit).",
+
+  // REVEIL D'UN AGENT ARRETE (Opt2, decision Matteo 30/08, endossee Jarvis).
+  // Une automatisation due dont l'agent cible est ARRETE le rallume par le MEME
+  // point d'entree in-process que le bouton "demarrer" de l'UI (startAgent,
+  // hors perimetre D2 - D2 gouverne les sources BUS non fiables, pas le
+  // supervisor qui demarre lui-meme). Sous ce levier, ce demarrage est SAUTE :
+  // l'agent arrete reste eteint, l'ordre reste en inbox (le poste ne reveille
+  // pas), l'occurrence tombe en rattrapage -> le vecteur reveil rougit. Prouve
+  // que le reveil est porteur, sans jamais forger ni affaiblir D2.
+  "automation-skip-startagent":
+    "une automatisation dont l'agent cible est ARRETE ne le demarre PAS avant de dispatcher : l'agent reste eteint et la mission attend en inbox (le vecteur reveil rougit).",
+
+  // ---- Lot R1 : interpretation du francais (30/08). Deux leviers.
+  // La creation d'une automatisation se fait en DEUX temps : interpreter (l'IA
+  // propose horaire+mission), puis creer (l'utilisateur CONFIRME). interpret
+  // n'ecrit RIEN : la confirmation est bloquante par construction.
+  "automation-interpret-auto-create":
+    "l'interpretation CREE l'automatisation au lieu d'attendre la confirmation : la confirmation bloquante tombe, quelque chose est ecrit avant que l'utilisateur ait valide (le vecteur rien-avant-confirmation rougit).",
+  // Un horaire que l'IA n'a pas su lire (invalide) doit BLOQUER : la confirmation
+  // ne s'offre pas. Sous ce levier, l'horaire invalide passe pour valide.
+  "automation-interpret-force-valide":
+    "un horaire invalide/illisible est presente comme valide (ok:true) au lieu de bloquer : l'utilisateur peut confirmer une interpretation fausse (le vecteur fiabilite rougit).",
 };
 
 /**

@@ -46,9 +46,11 @@ export function Reglages({
       onOuvrir: onCanaux,
     },
     {
+      // id interne conserve ("rituels") : la navigation et le vecteur de capture
+      // s'y appuient. Seul le libelle affiche change (refonte 30/08).
       id: "rituels",
-      titre: "Rituels",
-      quoi: "Brief et digest de projet, à la demande ou programmés. Le déclenchement manuel est le mode nominal.",
+      titre: "Automatisations",
+      quoi: "Confie une mission en français à un ou plusieurs agents, à échéance programmée. L'IA lit l'horaire, tu confirmes, elle tourne. Les rapports brief/digest gardent leur surface.",
       onOuvrir: onRituels,
     },
     {
