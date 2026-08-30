@@ -735,6 +735,17 @@ export const SABOTAGES = {
   // que le reveil est porteur, sans jamais forger ni affaiblir D2.
   "automation-skip-startagent":
     "une automatisation dont l'agent cible est ARRETE ne le demarre PAS avant de dispatcher : l'agent reste eteint et la mission attend en inbox (le vecteur reveil rougit).",
+
+  // ---- Lot R1 : interpretation du francais (30/08). Deux leviers.
+  // La creation d'une automatisation se fait en DEUX temps : interpreter (l'IA
+  // propose horaire+mission), puis creer (l'utilisateur CONFIRME). interpret
+  // n'ecrit RIEN : la confirmation est bloquante par construction.
+  "automation-interpret-auto-create":
+    "l'interpretation CREE l'automatisation au lieu d'attendre la confirmation : la confirmation bloquante tombe, quelque chose est ecrit avant que l'utilisateur ait valide (le vecteur rien-avant-confirmation rougit).",
+  // Un horaire que l'IA n'a pas su lire (invalide) doit BLOQUER : la confirmation
+  // ne s'offre pas. Sous ce levier, l'horaire invalide passe pour valide.
+  "automation-interpret-force-valide":
+    "un horaire invalide/illisible est presente comme valide (ok:true) au lieu de bloquer : l'utilisateur peut confirmer une interpretation fausse (le vecteur fiabilite rougit).",
 };
 
 /**
