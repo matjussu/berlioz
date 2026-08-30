@@ -5012,6 +5012,40 @@ announceSabotage(write);
 // meme si la RAM est OK (additif au filet RAM). unref() : ne retient pas le process.
 const dodoTimer = setInterval(dodoScan, IDLE_SCAN_MS);
 dodoTimer.unref();
+
+// PLANIFICATEUR DES AUTOMATISATIONS (R2). Tick periodique qui declenche les
+// automatisations DUES (dueAutomations : mission + active + echeance passee +
+// pas d'occurrence en vol). Chaque tir passe par le meme dispatchAutomation que
+// le declenchement manuel (reveil Opt2 + order.dispatch), le marqueur avance a
+// l'order-done.
+//
+// APP-OUVERTE-SEULEMENT, STRUCTUREL : unref() -> ce timer ne retient pas le
+// process, et le moteur est l'enfant foreground de l'app (Lot 3) qui meurt a sa
+// fermeture. Donc aucune automatisation ne peut tourner app fermee, sans aucune
+// logique dediee - c'est une garantie de CONCEPTION (regle 9 : non sabotable
+// sans reecrire le lancement ; verifiee autrement, le tick n'a aucun handle qui
+// survive au process). Cadence >= la granularite honoree ; le plancher de 15 min
+// vit cote schedule, pas ici.
+const AUTOMATION_TICK_MS = Number(process.env.ROSTER_AUTOMATION_TICK_MS) || 60_000;
+async function automationScan() {
+  let dues;
+  try {
+    dues = dueAutomations(WORKSPACE);
+  } catch {
+    return; // une lecture de store qui echoue ne doit pas tuer le tick
+  }
+  for (const slug of dues) {
+    try {
+      await runAutomation(WORKSPACE, slug, { dispatch: dispatchAutomation });
+    } catch (e) {
+      write({ event: "automation.tick-echec", params: { slug, message: String(e?.message || e) } });
+    }
+  }
+}
+const automationTimer = setInterval(() => {
+  void automationScan();
+}, AUTOMATION_TICK_MS);
+automationTimer.unref();
 // Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
 reprendreMobile();
 // Always-on : reprendre TOUS les canaux du disque (pas de condition, un canal
