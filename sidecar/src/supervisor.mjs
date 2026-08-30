@@ -102,6 +102,7 @@ import {
   onOrderDone as automationOnOrderDone,
   dispatchMission,
 } from "./rituals/automations.mjs";
+import { interpreterTexte } from "./rituals/interpret.mjs";
 import { EFFORTS } from "./efforts.mjs";
 import { CHAMPS_AGENT, classeDuChamp, trierChamps, champsDeConfort } from "./champs-agent.mjs";
 import { capacitesEffort, mesurerModeles, normaliserId, capaciteEffort } from "./capabilities.mjs";
@@ -4514,6 +4515,12 @@ const METHODS = {
   // planificateur (Lot R2) n'appelle que sur les dues.
   "automation.run": async ({ slug, manuel }) =>
     runAutomation(WORKSPACE, slug, { dispatch: dispatchAutomation, manuel: manuel ?? false }),
+  // INTERPRETATION du francais (R1) : l'IA PROPOSE horaire+mission (query()
+  // headless one-shot, 0 session agent) SANS rien creer. La creation reste
+  // automation.create, appelee APRES confirmation de l'utilisateur -> la
+  // confirmation est bloquante par construction (deux verbes distincts).
+  "automation.interpret": async ({ texte, agents }) =>
+    interpreterTexte(WORKSPACE, { texte, agents }),
 
   "agent.observe": ({ agent }) => publicView(obsState(agent)),
   "agent.observe.all": () =>
