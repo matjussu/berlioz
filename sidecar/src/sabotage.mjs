@@ -761,6 +761,13 @@ export const SABOTAGES = {
   // rougit.
   "routage-proactif-sans-owner":
     "le repli vers le chat appaire (ownerChatId) pour un post PROACTIF autorise est desactive : un post d'agent sans reply_to (son resultat) est de nouveau refuse au lieu d'atteindre l'owner.",
+
+  // Fix orphelin app-close (31/08). Le watchdog de fin de vie du pont
+  // (dev-bridge) est desarme : quand le client desktop part, le pont NE s'auto-
+  // termine PAS -> le moteur orpheline (le bug d'avant le fix). Le vecteur
+  // test-watchdog-close attend alors que "le moteur exit dans la grace" ROUGISSE.
+  "watchdog-off":
+    "le watchdog WS-disconnect du dev-bridge est desactive : la deconnexion du dernier client desktop ne declenche PAS l'auto-terminaison -> le moteur survit (orphelin), la garantie ne prouve rien si elle reste verte.",
 };
 
 /**

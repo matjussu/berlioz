@@ -71,16 +71,68 @@ readJsonLines(sup.stdout, (msg) => {
 // la mauvaise socket EN SILENCE -> app figee (mesure 29/08, 13 min muettes). Ce
 // compteur ne change RIEN au routage : il rend seulement une future fuite VISIBLE.
 const clients = new Set();
+
+// WATCHDOG DE FIN DE VIE (fix orphelin app-close, mesure du 31/08). Quand l'app
+// desktop se ferme, sa WS tombe (client parti) MAIS tuer/quitter l'app ne
+// propage AUCUN signal ni EOF au node WSL : il est enfant de l'interop WSL2
+// (Relay <- SessionLeader <- init), pas de l'app, et le teardown app est un
+// `void child.kill()` fire-and-forget sur le wsl.exe Windows. Mesure aux DEUX
+// morts d'app (window-close ET taskkill /F) : le moteur survit -> orphelin. Le
+// SEUL signal fiable a cet instant = la deconnexion WS (l'ESTAB tombe des la
+// fermeture, independant du teardown process casse).
+//
+// Regle : si l'unique client desktop part et que PERSONNE ne revient dans la
+// grace, le moteur s'auto-termine (dev-bridge tue le superviseur ; son exit fait
+// exit le pont via sup.on('exit')). La grace tolere le RELOAD webview (l'app se
+// reconnecte au meme moteur en ~1-2s via connect-first). Garde cold-start : on
+// ne s'arme QU'APRES la 1re connexion (un moteur fraichement reveille qui attend
+// son 1er client ne se suicide pas). DESKTOP-ONLY : le mobile (:8792) est un
+// DEPENDANT du moteur (supervisor.mjs "la vue mobile repart avec Roster"), pas un
+// proprietaire de cycle de vie ; le garder en vie pour un mobile-only serait le
+// 24/7 que la premisse interdit. Garantie regle 9 : sidecar/test-watchdog-close.mjs
+// (positif exit + levier ROSTER_SABOTAGE=watchdog-off -> survit + gardes reload/cold-start).
+const WATCHDOG_GRACE_MS = Number(process.env.ROSTER_WATCHDOG_GRACE_MS || 10000);
+let clientDejaVu = false;
+let graceTimer = null;
+
+function annulerGrace() {
+  if (graceTimer) {
+    clearTimeout(graceTimer);
+    graceTimer = null;
+  }
+}
+
+function armerWatchdog() {
+  // On (re)arme SEULEMENT s'il n'y a plus aucun client, apres qu'au moins un a
+  // connecte, et sans le levier de falsification.
+  if (clients.size > 0 || !clientDejaVu) return;
+  if (sabotaged("watchdog-off")) return; // levier regle 9 : desarme -> moteur survit
+  annulerGrace();
+  graceTimer = setTimeout(() => {
+    graceTimer = null;
+    if (clients.size > 0) return; // un client est revenu pile a l'echeance
+    console.error(
+      `[dev-bridge] watchdog : client desktop parti depuis ${WATCHDOG_GRACE_MS}ms, aucun retour -> auto-terminaison du moteur`
+    );
+    sup.kill("SIGTERM"); // teardown propre du superviseur ; sup.on('exit') fait exit le pont
+  }, WATCHDOG_GRACE_MS);
+}
+
 const wss = new WebSocketServer(HOST ? { host: HOST, port: PORT } : { port: PORT });
 wss.on("connection", (ws) => {
   clients.add(ws);
+  clientDejaVu = true; // arme la garde cold-start
+  annulerGrace(); // un client (re)connecte -> on annule une eventuelle grace en cours (reload)
   if (clients.size > 1) {
     console.error(
       `[dev-bridge] ALERTE mono-client : ${clients.size} connexions simultanees - ` +
         `le push ne va qu'a la derniere, les autres perdent les reponses (fuite client ?)`
     );
   }
-  ws.on("close", () => clients.delete(ws));
+  ws.on("close", () => {
+    clients.delete(ws);
+    armerWatchdog(); // plus de client apres qu'il y en a eu un -> grace puis auto-terminaison
+  });
   client = ws;
   const lignes = backlog.splice(0);
   if (readyLine && !lignes.includes(readyLine) && !sabotaged("pont-sans-rejeu-ready")) {
