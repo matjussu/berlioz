@@ -1230,6 +1230,18 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
     connecte le bind 127.0.0.1 (chemin B) + non-reg STT sur ce bind. Verdicts EN ATTENTE session
     PC. Falsif famille deja headless.
 
+- **31/08 - ORPHELIN moteur a la fermeture de l'app (ENREGISTREMENT SEUL, pas d'investigation
+  maintenant ; /order si Matteo veut creuser)** : le moteur (dev-bridge 162307 + supervisor 162330)
+  N'A PAS ete tue a la fermeture de l'app - Matteo a confirme l'app fermee partout, moteur toujours
+  `LISTEN 8790/8792`, SIGTERM manuel requis (par Jarvis) pour le tuer. Contredit le no-orphelin
+  "prouve 3x" du lot loopback (3.2/3.3 live, ou `pgrep supervisor` etait bien VIDE apres fermeture).
+  A investiguer : soit l'app ne tue pas son enfant moteur foreground au close (regression du
+  kill-on-close), soit moteur STALE reparente d'une session precedente (le 162307/162330 tournait
+  depuis ~87 min = potentiellement une session anterieure au re-wake). ENJEU : c'est la PREMISSE du
+  cycle de vie des autos/rituels (censees ne tourner qu'app OUVERTE) - si le moteur survit fermeture,
+  les autos pourraient fire app fermee. Vu pendant le live-test du fix livraison Telegram (#121,
+  31/08). Non mesure : lequel des deux mecanismes (kill rate vs stale reparente).
+
 ## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots MERGES sur main 7bdec9c, PRs #102-105 - CLOTURE en attente : deploy + recette live differes 28/08)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
