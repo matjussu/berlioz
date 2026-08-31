@@ -1089,6 +1089,34 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 > les PENDANTS a ne pas oublier du crash (demande Matteo, relayee par Jarvis) et acte le GO du
 > chantier migration Windows-native.
 
+> **CLOTURE SESSION 2026-08-31 (bilan du jour, passe backlog Claudette - demande Matteo).** Etat
+> exact a la cloture ; items ouverts avec leur mesure.
+>
+> MERGE aujourd'hui sur main :
+> - 3.2 loopback Option A (family-match IPv4) : PR #115 (1030aa4), re-test live VERT 31/08 (ESTAB
+>   127.0.0.1<->127.0.0.1, differentiel vs ::1 du 30/08).
+> - Automatisations (Reglages 3/5, chantier Claudette 2) : PR #116 (4fe71b2), mergee 30/08.
+> - Fix livraison Telegram proactif v2 (repli ownerChatId, chantier Claudette 2) : PR #121
+>   (72b5736), prouve live 31/08 (envelope sans chat_id -> repli owner -> telegram_message_id:138,
+>   recu par Matteo).
+> - Orphelin moteur app-close (ordre 0813) : FIXE par watchdog WS-disconnect, PR #123 (f613985),
+>   prouve live 31/08 (moteur s'auto-termine a la fermeture + berlioz.exe exit en prime ;
+>   differentiel vs main-sans-watchdog qui survivait, meme topologie interop).
+> - Backlogs/docs : orphelin moteur #122 (16827dc), flake qmd #124 (ab7acd4), recette cutover #117,
+>   audit 3.3 #118, conception #119.
+>
+> OUVERT (chaque item sa mesure) :
+> - **Bug qmd-orphelin de SUITE de tests** (entree dediee plus bas, #124) : DETERMINISTE - la suite
+>   test:sec regenere l'orphelin qmd sur :9800 -> EPIPE crash superviseur -> `test-channel-list:88`.
+>   Watchdog EXONERE par controle positif (test:sec watchdog inerte -> echoue a l'identique).
+>   -> /order dedie, decision Matteo (structurel supervisor.mjs, hors PR watchdog).
+> - **3.4 cutover final** : recette prete (#117), reste le RACCOURCI Windows de Matteo vers
+>   `target\release\berlioz.exe` (build --no-bundle, C: sature -> pas de .msi) + validation qu'il
+>   retrouve tout, WSLg en repli non-destructif. Batche a son retour. Le moteur porte deja le
+>   watchdog (main f613985) -> ouverture/fermeture propres.
+> - **Reglages > Regles** : NON COMMENCE (Reglages 4/5).
+> - **Reglages > Vue mobile** : NON COMMENCE (Reglages 5/5).
+
 - **PENDANT - moteur prod Berlioz a relancer** : le moteur (supervisor + agents) tournait avant
   le crash et est mort avec WSL. Mesure : au reboot, aucun process supervisor prod vivant (verifie
   a `ss`/`ps` ce matin, seul le supervisor du dev-bridge SPIKE tournait, pid 5755, tue depuis). A
@@ -1197,9 +1225,9 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
     `docs/plan-phase0-migration-windows-native.md:375` arrete son levier a "env STT non transmis
     -> stt=null" (engine). Le prolonger jusqu'au FRONT : "-> stt=null -> `state:error` ->
     'transcription impossible' affiche". A trancher avec Jarvis.
-- **Lot 3.2 - bind loopback (Option A) + correctifs - CODE 2026-08-30** (ordre
-  `2026-08-30-0035`, choix A valide par Matteo). Branche `feat/berlioz-lot3-2-loopback-family`
-  (off ca38388). HOLD merge : PR -> verif Jarvis -> merge-approval Matteo APRES re-test live.
+- **Lot 3.2 - bind loopback (Option A) + correctifs - MERGE (PR #115, 1030aa4) + PROUVE LIVE 31/08** (ordre
+  `2026-08-30-0035`, choix A valide par Matteo). Mergee sur main apres re-test live loopback VERT
+  (31/08 : ESTAB 127.0.0.1<->127.0.0.1, differentiel mesure vs le ::1 du 30/08).
   - **Option A (accord de famille IPv4, deterministe).** Fin du finding IPv6/IPv4 du 30/08 :
     l'app se connectait via `ws://localhost` (resout `::1` sous Windows), un bind IPv4-seul la
     laissait sans reponse. Fix : IPv4 EXPLICITE des deux bouts, via une SOURCE UNIQUE
@@ -1230,8 +1258,8 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
     connecte le bind 127.0.0.1 (chemin B) + non-reg STT sur ce bind. Verdicts EN ATTENTE session
     PC. Falsif famille deja headless.
 
-- **31/08 - ORPHELIN moteur a la fermeture de l'app (ENREGISTREMENT SEUL, pas d'investigation
-  maintenant ; /order si Matteo veut creuser)** : le moteur (dev-bridge 162307 + supervisor 162330)
+- **31/08 - ORPHELIN moteur a la fermeture de l'app : FIXE (watchdog WS-disconnect, PR #123 f613985,
+  prouve live 31/08 - moteur s'auto-termine a la fermeture, root cause = propagation Win->WSL cassee)** : le moteur (dev-bridge 162307 + supervisor 162330)
   N'A PAS ete tue a la fermeture de l'app - Matteo a confirme l'app fermee partout, moteur toujours
   `LISTEN 8790/8792`, SIGTERM manuel requis (par Jarvis) pour le tuer. Contredit le no-orphelin
   "prouve 3x" du lot loopback (3.2/3.3 live, ou `pgrep supervisor` etait bien VIDE apres fermeture).
