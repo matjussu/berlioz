@@ -249,11 +249,45 @@ await s.rpc("channel.start", { connector: "e2e" });
   );
 }
 
+// ---------- R7 : un post PROACTIF autorise (agent -> SON canal, reply_to null) va a l'OWNER ----------
+// Forme REELLE de l'agent : type:info, reply_to:null, aucun payload de routage
+// (le meme `reponse()` que R1-R2, avec reply_to null). C'est le fix de la
+// livraison proactive : sans reply_to on ne devine pas une conversation, on va
+// au chat appaire UNIQUE (ownerChatId) - pas "la derniere vue". Levier :
+// routage-proactif-sans-owner.
+{
+  await s.rpc("channel.pairing.approve", { connector: "e2e", chat_id: CHAT_A });
+  await s.rpc("bus.publish", { envelope: reponse(null, "resultat proactif de scribe") });
+  await new Promise((r) => setTimeout(r, 700));
+  const envoi = envoyes().find((c) => String(c.text ?? "").includes("resultat proactif de scribe"));
+  check(Boolean(envoi), "R7: un post proactif AUTORISE (reply_to null) EST livre");
+  check(
+    envoi && String(envoi.chat_id) === String(CHAT_A),
+    "R7: il va au chat appaire (ownerChatId), la forme REELLE de l'agent (type:info)"
+  );
+}
+
+// ---------- R8 : un post proactif d'un TIERS (pas l'agent du canal) reste refuse ----------
+// Scope "autorise" : from === conn.agent (ou hub). Un agent qui n'est pas celui
+// du canal ne peut pas pousser vers son owner - pas de spam.
+{
+  const avant = envoyes().length;
+  await s.rpc("bus.publish", {
+    envelope: { from: "autre", to: "tg:e2e", type: "info", reply_to: null, payload: { text: "intrus proactif" } },
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  check(envoyes().length === avant, "R8: un post proactif d'un agent TIERS n'est PAS livre a l'owner");
+  check(
+    !envoyes().some((c) => String(c.text ?? "").includes("intrus proactif")),
+    "R8: aucun repli owner pour un canal qui n'est pas le sien (scope from===conn.agent)"
+  );
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 console.log(
   echecs === 0
-    ? "\nROUTAGE REPONSE : R1-R4 = PASS (a sec, API mockee)"
+    ? "\nROUTAGE REPONSE : R1-R8 = PASS (a sec, API mockee)"
     : `\nROUTAGE REPONSE : ${echecs} echec(s)`
 );
 process.exit(echecs === 0 ? 0 : 1);
