@@ -1242,6 +1242,23 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   les autos pourraient fire app fermee. Vu pendant le live-test du fix livraison Telegram (#121,
   31/08). Non mesure : lequel des deux mecanismes (kill rate vs stale reparente).
 
+- **31/08 - FLAKE test:sec : orphelin qmd de SUITE (pre-existant, deterministe, SEPARE du fix
+  watchdog ; a traiter par /order dedie)** : mesure du 31/08 pendant le fix orphelin app-close. La
+  suite test:sec RE-GENERE un orphelin qmd a chaque run -> echec deterministe sur
+  `test-channel-list.mjs:88` ("pont injoignable" + `Error: write EPIPE`). Deux sous-causes MESUREES :
+  (a) les tests qui spawnent un pont font `bridge.kill()` (tue le dev-bridge) mais PAS le
+  superviseur - qui ne sort pas sur fermeture de son stdin -> superviseur + son daemon qmd partage
+  (`qmd --http --port 9800`) restent ORPHELINS et tiennent 9800 ; (b) le test SUIVANT dont le
+  superviseur appelle `demarrerQmdPartage` ne peut pas binder 9800 (deja pris) -> le qmd exit ->
+  `write EPIPE` non geree dans `supervisor.mjs:4964` -> CRASH du superviseur -> pont injoignable.
+  Ironie : meme famille d'orphelin process que le fix app-close du jour, mais cote TEST. Ecarter le
+  watchdog comme cause a ete PROUVE par controle positif (test:sec avec watchdog inerte, grace
+  ~2,7h -> echoue a l'identique). Pistes de fix (structurel, coeur supervisor.mjs -> /order separe,
+  hors PR watchdog) : soit les tests pont tuent aussi le superviseur (ou desarment le qmd via
+  `ROSTER_SABOTAGE=qmd-http-partage-absent`), soit `demarrerQmdPartage` TOLERE un 9800 deja pris
+  (se rebranche ou renonce proprement) au lieu de crasher sur EPIPE. Le second rend la suite
+  robuste par conception.
+
 ## 0-duodecies. Reglages > Canaux : simplification (chantier) 2026-08-28 (4 lots MERGES sur main 7bdec9c, PRs #102-105 - CLOTURE en attente : deploy + recette live differes 28/08)
 
 > Chantier "Reglages > Canaux". Decision Matteo 28/08 : Discord ABANDONNE, Telegram-only pour tous
