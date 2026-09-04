@@ -30,7 +30,6 @@
 //   canaux                 REGLAGES > Canaux
 //   assistant de canal     REGLAGES > Canaux > Assistant pas a pas
 //   rituels                REGLAGES > Rituels
-//   regles                 REGLAGES > Regles
 //   vue mobile             REGLAGES > Vue mobile
 //   conversation agent     ACCUEIL > un agent du registre (panneau coulissant)
 //   reglages d'un agent    panneau agent > Reglages
@@ -56,7 +55,6 @@ import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { Intendance } from "./Intendance";
 import { AutomationsPanel } from "./AutomationsPanel";
-import { RulesPanel } from "./RulesPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
 import { ConformitePanel } from "./ConformitePanel";
@@ -85,7 +83,6 @@ export function RosterWindow() {
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
-  const [regles, setRegles] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
 
   const agent = agentOuvert ? state.agents[agentOuvert] : null;
@@ -235,7 +232,6 @@ export function RosterWindow() {
             onNouvelAgent={() => setSetup(true)}
             onCanaux={() => setCanaux(true)}
             onRituels={() => setRituels(true)}
-            onRegles={() => setRegles(true)}
             onMobile={() => setMobile(true)}
           />
         )}
@@ -301,9 +297,6 @@ export function RosterWindow() {
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
-      {regles && (
-        <RulesPanel agents={Object.values(state.agents)} onClose={() => setRegles(false)} />
-      )}
       {rituels && (
         <AutomationsPanel
           agents={Object.values(state.agents)}

@@ -211,7 +211,7 @@ const inbox = (slug) => {
   const envoi = calls.filter((c) => c.route === "createMessage").pop();
   check(/publier le post/.test(envoi.params.body.content), "DC6: demande poussee dans le salon");
   check(/gh pr merge 1/.test(envoi.params.body.content), "DC6: COMMANDE EXACTE visible");
-  check(envoi.params.body.components[0].components.length === 3, "DC6: 3 boutons");
+  check(envoi.params.body.components[0].components.length === 2, "DC6: 2 boutons");
 
   // un membre NON approbateur clique
   const r = await conn.handleInteraction({

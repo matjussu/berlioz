@@ -297,10 +297,10 @@ export class DiscordConnector {
         "utilisateur non approbateur (salon appaire)"
       );
 
-    const m = /^(ap|dn|al):([0-9a-f]+)$/.exec(customId ?? "");
+    const m = /^(ap|dn):([0-9a-f]+)$/.exec(customId ?? "");
     if (!m) return refuse("Action inconnue.", null);
     const action = m[1] === "dn" ? "deny" : "approve";
-    const scope = m[1] === "al" ? "always" : "once";
+    const scope = "once";
     const shortId = m[2];
 
     const pushed = this.state.readJson("pushed.json", {});
@@ -357,7 +357,6 @@ export class DiscordConnector {
           components: [
             { type: 2, style: 3, label: "Approuver", custom_id: `ap:${shortId}` },
             { type: 2, style: 4, label: "Refuser", custom_id: `dn:${shortId}` },
-            { type: 2, style: 2, label: "Toujours autoriser", custom_id: `al:${shortId}` },
           ],
         },
       ],

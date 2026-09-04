@@ -142,7 +142,6 @@ const panneau = (nom, porte, fichier) =>
   });
 
 panneau("panneau canaux vide", "canaux", "canaux");
-panneau("panneau regles vide", "regles", "regles");
 // VUE MOBILE : DEUX ZONES MASQUEES, ET C'EST LA TROISIEME FOIS DE LA SEMAINE.
 //
 // Cette baseline etait ROUGE sur `origin/main` a e9ddcd6, avant tout travail

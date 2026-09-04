@@ -204,9 +204,9 @@ export function MobilePanel({ onClose }: { onClose: () => void }) {
   };
 
   // Octroi / retrait du droit d'AGIR pour un appareil appaire. Cables ENSEMBLE
-  // (regle RulesPanel du 22/07 : jamais d'octroi sans pouvoir le reprendre -
-  // sinon on distribue une permission qu'on ne sait plus retirer). On ne
-  // suppose pas le resultat : on RELIT l'etat mesure par le moteur.
+  // (principe du 22/07 : jamais d'octroi sans pouvoir le reprendre - sinon on
+  // distribue une permission qu'on ne sait plus retirer). On ne suppose pas le
+  // resultat : on RELIT l'etat mesure par le moteur.
   const accorder = async (id: string, permanent = false) => {
     setOccupe(true);
     try {

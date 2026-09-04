@@ -182,8 +182,8 @@ await s.rpc("channel.pairing.approve", {
   assert.ok(kb, "P1: clavier inline present");
   assert.deepEqual(
     kb.flat().map((b) => b.text),
-    ["Approuver", "Refuser", "Toujours autoriser"],
-    "P1: 3 boutons"
+    ["Approuver", "Refuser"],
+    "P1: 2 boutons"
   );
 
   const sid = shortId(entry.approval_id);
@@ -267,39 +267,6 @@ await s.rpc("channel.pairing.approve", {
   assert.equal(hubQueue()[entry.approval_id].status, "denied", "P2: refuse");
   assert.match(lastEdit().text, /Approbation REFUSE/, "P2: message reflete le refus");
   console.log("P2 refus par bouton: PASS");
-}
-
-// ---------- P3 toujours autoriser -> regle creee ----------
-{
-  mock.reset({ next_message_id: 4000 });
-  const entry = await seedApproval(s, {
-    title: "redeploiement railway",
-    command: "railway redeploy --service api",
-    risk: "medium",
-  });
-  await s.wait(
-    (m) => m.event === "channel.approval-pushed" && m.params.approval_id === entry.approval_id,
-    20_000,
-    "push P3"
-  );
-  const sid = shortId(entry.approval_id);
-  mock.write({ ...mock.read(), updates: [callbackUpdate(`al:${sid}`)] });
-  await s.rpc("channel.poll", { connector: "matteo" });
-  await s.wait(
-    (m) =>
-      m.event === "channel.approval-decided" &&
-      m.params.approval_id === entry.approval_id,
-    20_000,
-    "always P3"
-  );
-  const rules = await s.rpc("approval.rules", { agent: "ops" });
-  assert.ok(rules.rules.length >= 1, "P3: regle creee");
-  assert.match(
-    rules.rules[rules.rules.length - 1].rule,
-    /^Bash\(railway redeploy:\*\)$/,
-    "P3: syntaxe permission rules"
-  );
-  console.log(`P3 toujours autoriser: PASS (regle ${rules.rules[rules.rules.length - 1].rule})`);
 }
 
 // ---------- Risque high : confirmation en 2 temps ----------

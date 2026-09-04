@@ -520,7 +520,6 @@ export interface ApprovalEntry {
   context: string | null;
   created_at: string;
   expires_at: string;
-  scope_suggestion?: string;
   status: string;
   // Relais canal ENREGISTRE AU MOMENT DU PUSH (succes comme echec). Absent
   // quand aucun canal n'existe pour l'agent. Portee : "remis au bus pour ce

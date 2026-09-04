@@ -142,16 +142,6 @@ const CASES = [
     breaks: "le collecteur n'est plus alimente : les deux `continue` redeviennent silencieux",
   },
   {
-    id: "REGLE-REVOCATION",
-    guarantee: "revoquer une regle durable en fait CESSER l'effet, pas seulement disparaitre la ligne",
-    // Le vecteur ne regarde pas si la liste est vide : il REDEMANDE l'action
-    // et exige que le moteur la remette en file. Une absence d'affichage ne
-    // prouve rien - c'est le motif du verrou qui survivait a son proprietaire.
-    script: "test-regles-durables.mjs",
-    sabotage: "regle-revocation-de-facade",
-    breaks: "la revocation se declare faite et la regle continue d'auto-approuver",
-  },
-  {
     id: "VERROU-NOYAU",
     guarantee: "le verrou est tenu par le noyau : libere a la mort, insensible au pid reutilise",
     script: "test-verrou-noyau.mjs",

@@ -22,8 +22,6 @@ export type ActionKind = "merge" | "deploy" | "file-delete" | "shell" | "network
 interface Verbe {
   /** Le geste principal, tel qu'il s'ecrit sur le bouton. */
   faire: string;
-  /** Le meme geste, en regle durable : "faire, et ne plus me demander". */
-  toujours: string;
   /** La nature de l'acte, en une phrase courte, pour le sous-titre. */
   nature: string;
 }
@@ -31,27 +29,22 @@ interface Verbe {
 const VERBES: Record<string, Verbe> = {
   merge: {
     faire: "Merger",
-    toujours: "Merger et ne plus me demander pour ce dépôt",
     nature: "fusion de branche",
   },
   deploy: {
     faire: "Publier",
-    toujours: "Publier et ne plus me demander pour ce dépôt",
     nature: "mise en production",
   },
   "file-delete": {
     faire: "Supprimer",
-    toujours: "Supprimer et ne plus me demander pour ce dépôt",
     nature: "suppression de fichiers",
   },
   shell: {
     faire: "Exécuter",
-    toujours: "Exécuter et ne plus me demander pour ce dépôt",
     nature: "commande shell",
   },
   network: {
     faire: "Autoriser l'accès",
-    toujours: "Autoriser et ne plus me demander pour ce dépôt",
     nature: "accès réseau",
   },
 };
@@ -59,7 +52,6 @@ const VERBES: Record<string, Verbe> = {
 /** Libelle NEUTRE, pour un acte que le moteur n'a pas su classer. */
 const NEUTRE: Verbe = {
   faire: "Autoriser",
-  toujours: "Autoriser et ne plus me demander pour ce dépôt",
   // Pas de nature : on n'en connait pas. Ecrire "autre action" ajouterait un
   // mot sans ajouter une information.
   nature: "",

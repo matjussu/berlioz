@@ -49,7 +49,7 @@ export function ApprovalCard({
 }: {
   approval: ApprovalEntry;
   channel: ChannelView | undefined;
-  onDecide: (id: string, decision: "approved" | "denied", scope?: "once" | "always") => void;
+  onDecide: (id: string, decision: "approved" | "denied") => void;
 }) {
   // Nature omise quand le moteur n'a pas su classer l'action ("other") :
   // ecrire "— action" ajouterait un mot vide, pas une information.
@@ -83,29 +83,16 @@ export function ApprovalCard({
       <div className="flex items-center gap-2.5">
         <button
           type="button"
-          onClick={() => onDecide(approval.approval_id, "approved", "once")}
+          onClick={() => onDecide(approval.approval_id, "approved")}
           className="rk-btn"
         >
           Autoriser
         </button>
-        {/* TOUJOURS AUTORISER - jamais le geste par defaut, et jamais offert
-            seul : la regle qu'il cree est visible et revocable des sa
-            naissance, dans le panneau Regles. Une permission durable qu'on ne
-            peut pas retrouver ni retirer est une permission qu'on a perdue. */}
-        <button
-          type="button"
-          onClick={() => onDecide(approval.approval_id, "approved", "always")}
-          title="Crée une règle durable, visible et révocable dans le panneau Règles"
-          className="rk-btn-2"
-        >
-          Toujours autoriser
-        </button>
         <button
           type="button"
           onClick={() => onDecide(approval.approval_id, "denied")}
-          // Filet fort et texte en encre, comme "Toujours autoriser" : le
-          // refus a moins de poids que l'accord, jamais moins de lisibilite
-          // (retour Matteo du 26/07).
+          // Filet fort et texte en encre (rk-btn-2) : le refus a moins de poids
+          // que l'accord, jamais moins de lisibilite (retour Matteo du 26/07).
           className="rk-btn-2"
         >
           Refuser

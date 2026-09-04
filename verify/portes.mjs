@@ -25,7 +25,7 @@ export async function ongletHaut(page, libelle) {
 
 /**
  * Ouvre une surface rare depuis l'onglet Reglages.
- * @param id  canaux | rituels | regles | mobile | agent
+ * @param id  canaux | rituels | mobile | agent
  */
 export async function ouvrirReglage(page, id) {
   await ongletHaut(page, "Réglages");

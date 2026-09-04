@@ -637,13 +637,6 @@ try {
     );
   }
 
-  await surface(s.page, "09-regles", {
-    ouvrir: () => ouvrirReglage(s.page, "regles"),
-    attendre: surfaceVisible("regles"),
-    avant: 400,
-  });
-  await fermer(s.page, "regles");
-
   await surface(s.page, "10-rituels", {
     ouvrir: () => ouvrirReglage(s.page, "rituels"),
     attendre: surfaceVisible("rituels"),

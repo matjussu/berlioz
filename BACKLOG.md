@@ -1114,8 +1114,20 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
 >   `target\release\berlioz.exe` (build --no-bundle, C: sature -> pas de .msi) + validation qu'il
 >   retrouve tout, WSLg en repli non-destructif. Batche a son retour. Le moteur porte deja le
 >   watchdog (main f613985) -> ouverture/fermeture propres.
-> - **Reglages > Regles** : NON COMMENCE (Reglages 4/5).
-> - **Reglages > Vue mobile** : NON COMMENCE (Reglages 5/5).
+> - **Reglages > Regles** : SUPPRIMEE le 04/09 (Option B, decision Matteo). La surface etait
+>   semi-inerte : `allowrules` DECOUPLE du gate live (decisionOutil `agent-child.mjs:531-540` ne lit
+>   jamais readRules ; `hub.request`, seul lecteur d'allowrules, n'etait appele que par la branche
+>   `approval-request` MORTE en `permissionMode:auto` + `approval.seed` test-only). Retiree des DEUX
+>   cotes (naissance scope:always UI/Telegram/Discord ET reprise UI/RPC/allowrules) pour ne pas laisser
+>   d'orphelin ; file once-approval CONSERVEE (decor de ~11 vecteurs). Branche
+>   `feat/berlioz-reglages-suppression-regles` (lots 1-6). Temoin G2 `sidecar/test-regle-durable-retiree.mjs` :
+>   vert@branche / rouge@85a56ff. Reglages passe de 5 a 4 surfaces.
+> - **Reglages > Vue mobile** : NON COMMENCE - derniere surface restante (Reglages 4/4 apres suppression de Regles).
+> - **Micro-fix commentaire faux `agent-child.mjs:50/571`** (regle 13, a faire APRES le merge du chantier
+>   suppression-Regles) : le commentaire affirme que le centre d'approbation reste "vivant par le chemin
+>   MANUEL (approval.seed)" - or `approval.seed` n'a AUCUN appelant front/live (seuls des vecteurs de test
+>   l'appellent). A reformuler en micro-commit SEPARE ; le faire dans le chantier casserait la preuve G1
+>   (gate live intact par non-modification d'agent-child.mjs).
 
 - **PENDANT - moteur prod Berlioz a relancer** : le moteur (supervisor + agents) tournait avant
   le crash et est mort avec WSL. Mesure : au reboot, aucun process supervisor prod vivant (verifie
