@@ -150,7 +150,6 @@ const SURFACES = [
   ["projets", async (page) => ongletHaut(page, "Projets")],
   ["reglages", async (page) => ongletHaut(page, "Réglages")],
   ["canaux", async (page) => ouvrirReglage(page, "canaux")],
-  ["regles", async (page) => ouvrirReglage(page, "regles")],
   ["rituels", async (page) => ouvrirReglage(page, "rituels")],
   ["vue mobile", async (page) => ouvrirReglage(page, "mobile")],
   ["creation agent", async (page) => ouvrirReglage(page, "agent")],

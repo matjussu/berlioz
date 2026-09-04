@@ -23,13 +23,11 @@ export function Reglages({
   onNouvelAgent,
   onCanaux,
   onRituels,
-  onRegles,
   onMobile,
 }: {
   onNouvelAgent: () => void;
   onCanaux: () => void;
   onRituels: () => void;
-  onRegles: () => void;
   onMobile: () => void;
 }) {
   const portes: Porte[] = [
@@ -52,12 +50,6 @@ export function Reglages({
       titre: "Automatisations",
       quoi: "Confie une mission en français à un ou plusieurs agents, à échéance programmée. L'IA lit l'horaire, tu confirmes, elle tourne. Les rapports brief/digest gardent leur surface.",
       onOuvrir: onRituels,
-    },
-    {
-      id: "regles",
-      titre: "Règles",
-      quoi: "Ce qui a été autorisé pour toujours, et comment le reprendre. Une permission qu'on ne peut pas retrouver est une permission perdue.",
-      onOuvrir: onRegles,
     },
     {
       id: "mobile",
