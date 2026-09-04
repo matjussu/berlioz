@@ -37,7 +37,6 @@ export const PANNES = {
   // reparables : une action mecanique peut retablir le service
   "agent-mort": { reparable: true, action: "redemarrer l'agent (resume)" },
   "connecteur-tombe": { reparable: true, action: "reconnecter le connecteur" },
-  "gateway-invalidee": { reparable: true, action: "reconnecter puis rattraper" },
 
   // A SIGNALER : releve d'une decision humaine, aucune reparation possible
   "quota-epuise": {

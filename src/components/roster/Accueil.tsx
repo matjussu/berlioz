@@ -31,11 +31,11 @@ import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView
 // de ce qui attend, la phrase du vide et le libelle d'un rattachement absent
 // sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
 // `etat-ordre.mjs` a fermee apres douze heures de comptes contradictoires.
-import { lectureArbitrages, libelleRattachement } from "@/lib/arbitrage.mjs";
+import { compteEnAttente, lectureArbitrages, libelleRattachement } from "@/lib/arbitrage.mjs";
+import { fileDApprobation } from "@/lib/accueil-file.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatRelative, formatTokens } from "@/lib/format";
-import { maintenant } from "@/lib/horloge";
 import { verbeDecision } from "@/lib/verbeDecision";
 import { useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
@@ -184,11 +184,11 @@ function LigneFile({
 // une liste ferait porter deux sens aux memes boutons - le code les separe
 // partout ailleurs pour cette raison, l'ecran ne va pas les recoller.
 //
-// ELLE SE VOIT MEME VIDE, contrairement a la file. C'est la seule promesse
-// litterale du chantier : rien ne se perd. Une bande qui disparait a vide se
-// lirait aussi bien « rien n'attend » que « ce bloc ne s'affiche plus », et la
-// seconde lecture est precisement celle qu'on ne pourrait plus faire une fois
-// le bloc absent.
+// MASQUEE QUAND VIDE (decision Matteo 04/09, allegement de l'Accueil). Avant,
+// elle se voyait meme vide pour distinguer « rien n'attend » de « le bloc a ete
+// retire » ; Matteo a tranche l'inverse : pas d'arbitrage en attente -> pas de
+// bande. Le cas NON MESURE (arbitrages null) est masque de meme (il se resout en
+// [] au fetch). Visibilite gatee au call site sur compteEnAttente > 0.
 //
 // AUCUN FILTRE ICI. La selection vient du contrat partage avec le telephone
 // (`src/lib/arbitrage.mjs`), pas de ce composant : le jour ou l'un des deux
@@ -349,23 +349,14 @@ function BandeArbitrages({
 }
 
 function Vide({
-  ordres,
-  order,
-  agents,
-  activite,
+  bloques,
+  enCours,
   onOuvrirOrdre,
-  onOuvrirAgent,
 }: {
-  ordres: OrderView[];
-  order: string[];
-  agents: Record<string, AgentStatus>;
-  activite: Record<string, ActiviteView>;
+  bloques: OrderView[];
+  enCours: OrderView[];
   onOuvrirOrdre: (o: OrderView) => void;
-  onOuvrirAgent: (slug: string) => void;
 }) {
-  const bloques = ordres.filter((o) => o.status === "blocked");
-  const enCours = ordres.filter((o) => o.status === "dispatched" || o.status === "acked");
-
   if (bloques.length) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -440,252 +431,14 @@ function Vide({
             </button>
           ))}
         </div>
-        <Repos
-          ordres={ordres}
-          order={order}
-          agents={agents}
-          activite={activite}
-          onOuvrirOrdre={onOuvrirOrdre}
-          onOuvrirAgent={onOuvrirAgent}
-          entete={false}
-        />
       </div>
     );
   }
 
-  // AU REPOS COMPLET : rien ne bloque, rien n'est en cours.
-  //
-  // L'espace etait vide et il est grand. Ce qu'on y met est arbitre : PAS de
-  // phrase inspirante - Matteo l'a envisagee puis abandonnee, parce que la
-  // charte se termine par "le reste est du decor" et que l'ecran qu'on regarde
-  // le matin en confiance est le pire endroit pour ce qui ne dit rien.
-  //
-  // On y met donc du MESURE, et seulement ce qu'on ne va chercher nulle part
-  // ailleurs : ce qui a ete livre pendant qu'on ne regardait pas, ce qui
-  // approche de son echeance, quel agent s'est tu depuis longtemps.
-  //
-  // AUCUN VERMILLON ICI. Il marque ce sur quoi on peut ou doit agir ; ces
-  // trois colonnes sont des valeurs passives - un agent silencieux n'est pas
-  // un appel a l'action, c'est une information. Mettre du vermillon sur
-  // "silencieux depuis 3 j" en ferait une alarme permanente, et une alarme
-  // permanente cesse d'etre lue.
-  return (
-    <Repos
-      ordres={ordres}
-      order={order}
-      agents={agents}
-      activite={activite}
-      onOuvrirOrdre={onOuvrirOrdre}
-      onOuvrirAgent={onOuvrirAgent}
-    />
-  );
-}
-
-// ---------------------------------------------------------------------------
-// AU REPOS - trois mesures qu'on ne va chercher nulle part ailleurs
-//
-// DIMENSIONNE POUR CROITRE. Trois agents aujourd'hui, davantage demain : les
-// colonnes bornent a quatre lignes et DISENT combien restent, plutot que de
-// laisser une liste s'allonger jusqu'a redevenir illisible. Le "+N autres"
-// est une mesure, pas un ornement.
-// ---------------------------------------------------------------------------
-
-/** Bornes de temps, ecrites une fois et affichees a l'utilisateur. Une fenetre
- *  choisie en silence produirait un "livre recemment" que personne ne peut
- *  interpreter. */
-const FENETRE_LIVRAISON_H = 12;
-const FENETRE_ECHEANCE_H = 48;
-const SILENCE_MIN_H = 6;
-const MAX_LIGNES = 4;
-
-function Colonne({
-  id,
-  titre,
-  precision,
-  vide,
-  children,
-  reste,
-}: {
-  id: string;
-  titre: string;
-  precision: string;
-  vide: boolean;
-  children: React.ReactNode;
-  reste: number;
-}) {
-  return (
-    <div data-colonne={id} className="flex min-w-0 flex-1 flex-col gap-2.5">
-      <div className="flex items-baseline gap-2.5 border-b border-rk-line pb-2">
-        <span className="rk-libelle">{titre}</span>
-        <span className="rk-libelle-fin">{precision}</span>
-      </div>
-      {/* UN ETAT VIDE EST UNE MESURE, et il se dit. "Rien" et "je ne sais pas"
-          ne se confondent pas : ici on SAIT qu'il n'y a rien. */}
-      {vide ? <span className="rk-libelle-fin">aucun</span> : children}
-      {reste > 0 && <span className="rk-libelle-fin">+ {reste} autre{reste > 1 ? "s" : ""}</span>}
-    </div>
-  );
-}
-
-function Repos({
-  ordres,
-  order,
-  agents,
-  activite,
-  onOuvrirOrdre,
-  onOuvrirAgent,
-  entete = true,
-}: {
-  ordres: OrderView[];
-  order: string[];
-  agents: Record<string, AgentStatus>;
-  activite: Record<string, ActiviteView>;
-  onOuvrirOrdre: (o: OrderView) => void;
-  onOuvrirAgent: (slug: string) => void;
-  /** Faux quand une cascade porte deja le titre juste au-dessus : le repeter
-   *  ferait lire deux fois la meme phrase sur un ecran qui doit respirer. */
-  entete?: boolean;
-}) {
-  // L'horloge du test est epinglee hors harnais : on passe par elle et jamais
-  // par `Date.now()`, sinon ces trois colonnes rendraient des valeurs
-  // differentes a chaque execution et saliraient les captures.
-  const now = maintenant();
-  const heures = (iso: string | null | undefined) =>
-    iso ? (now - new Date(iso).getTime()) / 3_600_000 : null;
-
-  // 1. LIVRE PENDANT QU'ON NE REGARDAIT PAS.
-  const livres = ordres
-    .filter((o) => o.done_at && (heures(o.done_at) ?? Infinity) <= FENETRE_LIVRAISON_H)
-    .sort((a, b) => (b.done_at ?? "").localeCompare(a.done_at ?? ""));
-
-  // 2. ECHEANCE QUI APPROCHE. Un ordre deja livre n'a plus d'echeance qui
-  //    compte : le rappeler ferait une liste qui ne se vide jamais.
-  const echeances = ordres
-    .filter((o) => o.status !== "done" && o.deadline)
-    .map((o) => ({ o, dans: -(heures(o.deadline) ?? 0) }))
-    .filter((e) => e.dans <= FENETRE_ECHEANCE_H)
-    .sort((a, b) => a.dans - b.dans);
-
-  // 3. AGENTS SILENCIEUX.
-  //
-  // "Silencieux" se mesure sur la DERNIERE ENTREE du journal d'activite. Un
-  // agent dont l'activite n'est PAS mesuree n'est pas silencieux : on ne sait
-  // pas. Les deux ne se confondent pas, et l'ecran le dit - c'est exactement
-  // la regle "aucune valeur non mesuree rendue comme mesuree".
-  const silencieux = order
-    .map((slug) => {
-      const a = activite[slug];
-      const derniere = a?.entrees?.length ? a.entrees[a.entrees.length - 1].at : null;
-      return { slug, mesure: Boolean(a?.mesure), h: heures(derniere) };
-    })
-    .filter((x) => x.mesure && x.h !== null && x.h >= SILENCE_MIN_H)
-    .sort((a, b) => (b.h ?? 0) - (a.h ?? 0));
-  const sansMesure = order.filter((slug) => !activite[slug]?.mesure);
-
-  return (
-    <div
-      data-surface="accueil-repos"
-      className={[
-        "flex min-h-0 flex-col px-7 py-6",
-        entete ? "flex-1" : "flex-none border-t border-rk-line",
-      ].join(" ")}
-    >
-      {entete && (
-        <span className="rk-libelle-fort flex-none">Rien n'attend votre décision</span>
-      )}
-      <div className={`flex min-h-0 gap-10 overflow-y-auto ${entete ? "mt-6 flex-1" : ""}`}>
-        <Colonne
-          id="livre"
-          titre="Livré"
-          precision={`${FENETRE_LIVRAISON_H} dernières heures`}
-          vide={livres.length === 0}
-          reste={Math.max(0, livres.length - MAX_LIGNES)}
-        >
-          {livres.slice(0, MAX_LIGNES).map((o) => (
-            <button
-              key={o.order_id}
-              type="button"
-              onClick={() => onOuvrirOrdre(o)}
-              className="flex items-baseline gap-2.5 text-left transition-colors hover:text-rk-bright"
-            >
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-rk-text">{o.title}</span>
-              <span className="rk-libelle-fin flex-none tabular-nums">
-                {formatRelative(o.done_at)}
-              </span>
-            </button>
-          ))}
-        </Colonne>
-
-        <Colonne
-          id="echeance"
-          titre="Échéance"
-          precision={`dans moins de ${FENETRE_ECHEANCE_H} h`}
-          vide={echeances.length === 0}
-          reste={Math.max(0, echeances.length - MAX_LIGNES)}
-        >
-          {echeances.slice(0, MAX_LIGNES).map(({ o }) => (
-            <button
-              key={o.order_id}
-              type="button"
-              onClick={() => onOuvrirOrdre(o)}
-              className="flex items-baseline gap-2.5 text-left transition-colors hover:text-rk-bright"
-            >
-              <span className="min-w-0 flex-1 truncate text-[12.5px] text-rk-text">{o.title}</span>
-              <span className="rk-libelle-fin flex-none tabular-nums">
-                {formatRelative(o.deadline)}
-              </span>
-            </button>
-          ))}
-        </Colonne>
-
-        <Colonne
-          id="silencieux"
-          titre="Silencieux"
-          precision={`depuis plus de ${SILENCE_MIN_H} h`}
-          vide={silencieux.length === 0 && sansMesure.length === 0}
-          reste={Math.max(0, silencieux.length - MAX_LIGNES)}
-        >
-          <>
-            {silencieux.slice(0, MAX_LIGNES).map((x) => (
-              <button
-                key={x.slug}
-                type="button"
-                data-silence="mesure"
-                onClick={() => onOuvrirAgent(x.slug)}
-                className="flex items-baseline gap-2.5 text-left transition-colors hover:text-rk-bright"
-              >
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-rk-text">
-                  {agents[x.slug]?.name ?? x.slug}
-                </span>
-                <span className="rk-libelle-fin flex-none tabular-nums">
-                  {/* Pas de `.at(-1)` : la cible TypeScript du projet est
-                      anterieure a ES2022 et il n'existe pas. L'indexation
-                      explicite dit la meme chose et compile. */}
-                  {formatRelative(
-                    (() => {
-                      const e = activite[x.slug]?.entrees;
-                      return e && e.length ? e[e.length - 1].at : null;
-                    })(),
-                  )}
-                </span>
-              </button>
-            ))}
-            {/* NON MESURE, dit et non tu. Un agent sans journal n'est pas un
-                agent silencieux : le ranger avec les silencieux serait
-                affirmer une mesure qu'on n'a pas. */}
-            {sansMesure.map((slug) => (
-              <div key={slug} data-silence="non-mesure" className="flex items-baseline gap-2.5">
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-rk-dim">
-                  {agents[slug]?.name ?? slug}
-                </span>
-                <NonMesure quoi={`Activité de ${agents[slug]?.name ?? slug}`} />
-              </div>
-            ))}
-          </>
-        </Colonne>
-      </div>
-    </div>
-  );
+  // AU REPOS COMPLET : rien ne bloque, rien n'est en cours. La home se reduit
+  // au registre des agents, rendu en permanence par le parent (allegement
+  // decide par Matteo le 04/09 : la zone Repos 3-colonnes est retiree).
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -813,7 +566,7 @@ export function Accueil({
   onOuvrirAgent: (slug: string) => void;
   onOuvrirOrdre: (o: OrderView) => void;
 }) {
-  const file = Object.values(approvals).flat();
+  const file = fileDApprobation(approvals);
   const depliee = selection ? file.find((d) => d.approval_id === selection) : null;
 
   // Ordres a l'arret derriere une decision : on les cherche par l'agent, seul
@@ -825,24 +578,28 @@ export function Accueil({
     return siens.reduce((n, o) => n + o.aval_bloque, 0);
   };
 
+  // Etat "milieu" de la home : file d'approbation vide ET aucun ordre bloque ni
+  // en cours. Dans ce cas la home se reduit au registre des agents (rendu en
+  // permanence plus bas) et le milieu ne prend pas de place (allegement 04/09).
+  const bloques = ordres.filter((o) => o.status === "blocked");
+  const enCours = ordres.filter((o) => o.status === "dispatched" || o.status === "acked");
+  const milieuVide = file.length === 0 && bloques.length === 0 && enCours.length === 0;
+
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <BandeArbitrages
-        arbitrages={arbitrages}
-        agents={agents}
-        projets={projets}
-        onRepondre={onRepondre}
-      />
-      <div className="flex min-h-0 flex-1 flex-col">
+      {/* Bande masquee quand aucun arbitrage n'attend (et quand non mesure) :
+          la surface reste, seule sa visibilite est gatee (decision Matteo 04/09). */}
+      {compteEnAttente(arbitrages) > 0 && (
+        <BandeArbitrages
+          arbitrages={arbitrages}
+          agents={agents}
+          projets={projets}
+          onRepondre={onRepondre}
+        />
+      )}
+      <div className={milieuVide ? "flex-none" : "flex min-h-0 flex-1 flex-col"}>
         {file.length === 0 ? (
-          <Vide
-            ordres={ordres}
-            order={order}
-            agents={agents}
-            activite={activite}
-            onOuvrirOrdre={onOuvrirOrdre}
-            onOuvrirAgent={onOuvrirAgent}
-          />
+          <Vide bloques={bloques} enCours={enCours} onOuvrirOrdre={onOuvrirOrdre} />
         ) : depliee ? (
           // FILE PLEINE : la tete depliee, les autres en colonne.
           <div className="grid min-h-0 flex-1 grid-cols-[300px_1fr]">
