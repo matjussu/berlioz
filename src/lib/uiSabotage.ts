@@ -160,6 +160,14 @@ const SABOTAGES_UI = {
     "le badge 'sur main' d'une carte Livree s'affiche quel que soit sur_main (y compris un projet NON-DEV sans depot, qui ne devrait porter AUCUN badge) : une carte pas encore sur main, ou non-dev, est badgee sur main",
   "carte-sans-agent-passe":
     "une carte ou une ligne sans agent cesse d'etre ecartee : une carte orpheline reapparait dans le planning (la couche non-attribuee que le Lot D retire)",
+  // EN COURS / BLOQUEE HONORENT CLOS (04/09, chantier en-cours-orphelins). Clore
+  // une carte En cours (un orphelin : order-ack sans order-done jamais) ou Bloquee
+  // doit la RETIRER de sa colonne live, comme une Livree close. Ce levier fait
+  // ignorer clos aux deux colonnes (l'ancien comportement) : une carte close y
+  // resterait coincee. Le vecteur qui exige "close -> quitte la colonne" rougit.
+  // Meme selecteur pur deriverColonnes, meme injection node que les trois ci-dessus.
+  "en-cours-ignore-clos":
+    "les colonnes En cours et Bloquee ignorent clos : une carte close (orpheline archivee) reste coincee dans sa colonne live au lieu d'en sortir",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

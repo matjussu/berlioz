@@ -160,6 +160,7 @@ function CarteEnCours({
   statut,
   plan,
   onOuvrir,
+  onArchiver,
 }: {
   slug: string;
   name: string;
@@ -168,9 +169,21 @@ function CarteEnCours({
   statut?: string;
   plan?: ObservedState["plan"];
   onOuvrir: (o: OrderView) => void;
+  /** "archiver" une carte En cours = la clore (orphelin : order-ack sans
+   *  order-done jamais). Reversible via Rouvrir. Absent sur le plan vivant
+   *  (source "plan", ordre=null) : un plan vivant n'est pas un ordre a clore. */
+  onArchiver: (order_id: string) => void;
 }) {
   if (source === "ordre" && ordre) {
-    return <CarteOrdre slug={slug} name={name} o={ordre} onOuvrir={() => onOuvrir(ordre)} />;
+    return (
+      <CarteOrdre
+        slug={slug}
+        name={name}
+        o={ordre}
+        onOuvrir={() => onOuvrir(ordre)}
+        onArchiver={() => onArchiver(ordre.order_id)}
+      />
+    );
   }
   const l = lecturePlan(statut, plan);
   return (
@@ -202,6 +215,7 @@ function CarteBloquee({
   nbArbitrages,
   ordre,
   onOuvrir,
+  onArchiver,
 }: {
   slug: string;
   name: string;
@@ -209,12 +223,23 @@ function CarteBloquee({
   nbArbitrages: number;
   ordre: OrderView | null;
   onOuvrir: (o: OrderView) => void;
+  /** "archiver" une carte Bloquee (ordre blocked) = la clore. Reversible via
+   *  Rouvrir. Absent sur la carte d'arbitrage (attend Matteo, ordre=null) : un
+   *  arbitrage se leve, il ne se clot pas comme un ordre. */
+  onArchiver: (order_id: string) => void;
 }) {
   const qui = attend === "matteo" ? "attend Matteo" : "attend Jarvis";
   if (ordre) {
     return (
       <div className="flex flex-col gap-1">
-        <CarteOrdre slug={slug} name={name} o={ordre} accent onOuvrir={() => onOuvrir(ordre)} />
+        <CarteOrdre
+          slug={slug}
+          name={name}
+          o={ordre}
+          accent
+          onOuvrir={() => onOuvrir(ordre)}
+          onArchiver={() => onArchiver(ordre.order_id)}
+        />
         <span className="px-1 rk-libelle-fin text-rk-accent-txt" data-attend={attend}>
           {qui}
         </span>
@@ -267,6 +292,7 @@ export function Planning({
       livreeIgnoreDone: uiSabotaged("livree-ignore-done"),
       badgeToujours: uiSabotaged("badge-sur-main-toujours"),
       carteSansAgentPasse: uiSabotaged("carte-sans-agent-passe"),
+      enCoursIgnoreClos: uiSabotaged("en-cours-ignore-clos"),
     },
   );
   const { backlog, encours, bloquee, livree, livreeArchivees } = agregerParColonne(derive);
@@ -292,6 +318,7 @@ export function Planning({
             statut={agents[c.agent]?.status}
             plan={observed[c.agent]?.plan}
             onOuvrir={onOuvrirOrdre}
+            onArchiver={onArchiver}
           />
         ))}
         {encours.length === 0 && <ColonneVide />}
@@ -307,6 +334,7 @@ export function Planning({
             nbArbitrages={c.nbArbitrages}
             ordre={c.ordre}
             onOuvrir={onOuvrirOrdre}
+            onArchiver={onArchiver}
           />
         ))}
         {bloquee.length === 0 && <ColonneVide />}
@@ -327,8 +355,10 @@ export function Planning({
         {livree.length === 0 && livreeArchivees.length === 0 && <ColonneVide />}
         {livreeArchivees.length > 0 && (
           <>
-            {/* Acces aux archivees (done ET clos), reversible : ouvrir la fiche ->
-                "Rouvrir" -> la carte revient en Livree. Discret : lien + compteur. */}
+            {/* Acces aux archivees = TOUTES les closes (done + en-cours + bloquee,
+                elargi le 04/09), l'unique bac. Reversible : ouvrir la fiche ->
+                "Rouvrir" -> la carte revient dans SA colonne d'origine (qui honore
+                clos). Discret : lien + compteur. */}
             <button
               type="button"
               onClick={() => setVoirArchivees((v) => !v)}

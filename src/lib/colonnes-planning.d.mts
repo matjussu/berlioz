@@ -29,7 +29,7 @@ export interface ColonnesAgent {
   enCours: EnCoursCarte | null;
   bloquee: BloqueeCarte | null;
   livree: LivreeCarte[];
-  /** done ET CLOS : archivees (hors colonne live), revelees par le toggle. */
+  /** TOUTES les closes (done, en-cours OU bloquee) : archivees hors colonne live, revelees par le toggle. */
   livreeArchivees: LivreeCarte[];
 }
 
@@ -46,6 +46,8 @@ export interface LeviersColonnes {
   livreeIgnoreDone?: boolean;
   badgeToujours?: boolean;
   carteSansAgentPasse?: boolean;
+  /** Reintroduit l'ancien comportement : En cours + Bloquee ignorent clos (une carte close y reste). */
+  enCoursIgnoreClos?: boolean;
 }
 
 export declare function deriverColonnes(
