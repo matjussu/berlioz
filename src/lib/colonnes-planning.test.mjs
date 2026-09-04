@@ -11,9 +11,17 @@
 // rouvrir). Les done CLOS -> livreeArchivees (revelees par le toggle). Badge
 // sur-main DEV-ONLY : sur_main null (projet non-dev sans depot) -> AUCUN badge.
 //
+// EXTENSION 04/09 (chantier en-cours-orphelins) : En cours et Bloquee HONORENT
+// clos comme Livree. Clore une carte En cours (un orphelin : order-ack sans
+// order-done jamais) ou Bloquee la retire de sa colonne live et l'envoie dans
+// livreeArchivees, l'UNIQUE bac des closes (done + en-cours + bloquee). C'est le
+// seul moyen de rouvrir une en-cours/bloquee close, qui n'a plus de carte
+// cliquable une fois hors de sa colonne.
+//
 // Les leviers sont INJECTES ({ livreeIgnoreDone, badgeToujours,
-// carteSansAgentPasse }) : en prod le composant passe uiSabotaged(...), qui est
-// localStorage-only donc inerte en node. Meme patron que trafic-fil.test.mjs.
+// carteSansAgentPasse, enCoursIgnoreClos }) : en prod le composant passe
+// uiSabotaged(...), qui est localStorage-only donc inerte en node. Meme patron
+// que trafic-fil.test.mjs.
 //
 // Usage : node --test src/lib/colonnes-planning.test.mjs
 
@@ -119,6 +127,31 @@ test("TEMOIN archivage manuel : clore sort de Livree (-> archivees), rouvrir rev
   assert.ok(!claud.livreeArchivees.some((x) => x.ordre.order_id === "o-done"), "rouvrir -> plus en archivees");
 });
 
+test("TEMOIN orphelins : clore une carte EN COURS / BLOQUEE la retire de sa colonne + entre en archivees ; rouvrir revient", () => {
+  const e = jeu();
+  // cm : o-acked-cm en En cours (pas de plan), o-blocked-cm en Bloquee.
+  let cm = deriverColonnes(e).parAgent.get("cm");
+  assert.equal(cm.enCours?.ordre?.order_id, "o-acked-cm", "depart : o-acked-cm en En cours");
+  assert.equal(cm.bloquee?.ordre?.order_id, "o-blocked-cm", "depart : o-blocked-cm en Bloquee");
+  assert.ok(
+    !cm.livreeArchivees.some((x) => ["o-acked-cm", "o-blocked-cm"].includes(x.ordre.order_id)),
+    "depart : ni l'un ni l'autre en archivees",
+  );
+  // CLORE les deux (l'orphelin en-cours + le blocked).
+  e.ordres.find((o) => o.order_id === "o-acked-cm").clos = { at: T };
+  e.ordres.find((o) => o.order_id === "o-blocked-cm").clos = { at: T };
+  cm = deriverColonnes(e).parAgent.get("cm");
+  assert.equal(cm.enCours, null, "acked clos -> QUITTE En cours (plus d'orphelin coince)");
+  assert.equal(cm.bloquee, null, "blocked clos -> QUITTE Bloquee");
+  const arch = cm.livreeArchivees.map((x) => x.ordre.order_id).sort();
+  assert.deepEqual(arch, ["o-acked-cm", "o-blocked-cm"], "les deux closes sont dans le bac archivees (done + en-cours + bloquee)");
+  // ROUVRIR l'en-cours -> revient en En cours, sort des archivees.
+  e.ordres.find((o) => o.order_id === "o-acked-cm").clos = null;
+  cm = deriverColonnes(e).parAgent.get("cm");
+  assert.equal(cm.enCours?.ordre?.order_id, "o-acked-cm", "rouvrir -> revient en En cours");
+  assert.ok(!cm.livreeArchivees.some((x) => x.ordre.order_id === "o-acked-cm"), "rouvrir -> plus en archivees");
+});
+
 test("STRUCTUREL (reflet Lot B) : un agent absent de planning.projection n'a plus de backlog", () => {
   const e = jeu();
   e.planning = e.planning.filter((l) => l.agent !== "claudette"); // claudette /clear -> retiree
@@ -155,6 +188,18 @@ test("FALSIF carte-sans-agent-passe : sans levier une carte sans agent est ecart
   assert.ok(!clean.lignes.includes(""), "aucune ligne sans agent");
   const sabote = deriverColonnes(e, { carteSansAgentPasse: true });
   assert.ok(sabote.lignes.includes(""), "sous le levier, l'orpheline reapparait (le test doit rougir)");
+});
+
+test("FALSIF en-cours-ignore-clos : sans levier une carte close QUITTE En cours/Bloquee ; sous levier elle y reste (rougit)", () => {
+  const e = jeu();
+  e.ordres.find((o) => o.order_id === "o-acked-cm").clos = { at: T };
+  e.ordres.find((o) => o.order_id === "o-blocked-cm").clos = { at: T };
+  const clean = deriverColonnes(e).parAgent.get("cm");
+  assert.equal(clean.enCours, null, "sans levier : l'acked clos ne reste PAS en En cours");
+  assert.equal(clean.bloquee, null, "sans levier : le blocked clos ne reste PAS en Bloquee");
+  const sabote = deriverColonnes(e, { enCoursIgnoreClos: true }).parAgent.get("cm");
+  assert.equal(sabote.enCours?.ordre?.order_id, "o-acked-cm", "sous le levier, la close reste en En cours (le test doit rougir)");
+  assert.equal(sabote.bloquee?.ordre?.order_id, "o-blocked-cm", "sous le levier, la close reste en Bloquee (le test doit rougir)");
 });
 
 // ---- AGREGATION PAR COLONNE (kanban) : aplatit les cartes de tous les agents

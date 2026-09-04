@@ -33,12 +33,12 @@ import { enAttente } from "./arbitrage.mjs";
  *   ordres      OrderView[] enrichis (sur_main dev-only ; archivage = clos)
  *   observed    Record<slug, { plan: {...}|null, ... }>
  *   arbitrages  Arbitrage[]|null
- * @param leviers { livreeIgnoreDone, badgeToujours, carteSansAgentPasse } (regle 9)
+ * @param leviers { livreeIgnoreDone, badgeToujours, carteSansAgentPasse, enCoursIgnoreClos } (regle 9)
  * @returns { lignes: string[], parAgent: Map<slug, {backlog, enCours, bloquee, livree}> }
  */
 export function deriverColonnes(
   { agents = [], planning = [], ordres = [], observed = {}, arbitrages = null } = {},
-  { livreeIgnoreDone = false, badgeToujours = false, carteSansAgentPasse = false } = {}
+  { livreeIgnoreDone = false, badgeToujours = false, carteSansAgentPasse = false, enCoursIgnoreClos = false } = {}
 ) {
   // G "0 carte orpheline" : une carte est reliee a UN agent. Un agent vide/absent
   // est ECARTE (la couche non-attribuee de 2.3 est retiree, B3). Le levier laisse
@@ -86,24 +86,32 @@ export function deriverColonnes(
 
     const backlog = backlogParAgent.get(agent) ?? [];
 
-    // En cours : plan vivant prime, sinon acked le plus recent (max 1).
+    // En cours : plan vivant prime, sinon acked le plus recent NON CLOS (max 1).
+    // !o.clos (04/09, chantier en-cours-orphelins) : clore une carte en-cours la
+    // retire d'En cours comme d'une Livree - vire les orphelins (order-ack sans
+    // order-done jamais). Reversible via le toggle archivees -> fiche -> Rouvrir.
+    // Le levier enCoursIgnoreClos (regle 9) reintroduit l'ancien comportement
+    // (ignore clos) -> une carte close resterait en En cours, le vecteur rougit.
     let enCours = null;
     if (observed[agent]?.plan != null) {
       enCours = { source: "plan", ordre: null };
     } else {
       const acked = mesOrdres
-        .filter((o) => o.status === "acked")
+        .filter((o) => o.status === "acked" && (enCoursIgnoreClos || !o.clos))
         .sort((a, b) => String(b.acked_at ?? "").localeCompare(String(a.acked_at ?? "")));
       if (acked[0]) enCours = { source: "ordre", ordre: acked[0] };
     }
 
-    // Bloquee : arbitrage (Matteo) prime, sinon ordre blocked (Jarvis). Max 1.
+    // Bloquee : arbitrage (Matteo) prime, sinon ordre blocked NON CLOS (Jarvis). Max 1.
+    // !o.clos (04/09) : meme invariant qu'En cours/Livree - clore retire la carte
+    // de N'IMPORTE quelle colonne live (un blocked clos ne reste pas coince). Meme
+    // levier enCoursIgnoreClos que ci-dessus (il couvre En cours ET Bloquee).
     let bloquee = null;
     const arbs = arbParAgent.get(agent) ?? [];
     if (arbs.length) {
       bloquee = { attend: "matteo", nbArbitrages: arbs.length, ordre: null };
     } else {
-      const bloque = mesOrdres.find((o) => o.status === "blocked");
+      const bloque = mesOrdres.find((o) => o.status === "blocked" && (enCoursIgnoreClos || !o.clos));
       if (bloque) bloquee = { attend: "jarvis", nbArbitrages: 0, ordre: bloque };
     }
 
@@ -120,9 +128,13 @@ export function deriverColonnes(
       ordre: o,
       badge_sur_main: badge(o),
     }));
-    // Les ARCHIVEES (done ET CLOS) : hors de la colonne live, revelees par le
-    // toggle "afficher les archivees" -> fiche -> Rouvrir (revient en Livree).
-    const livreeArchivees = done
+    // Les ARCHIVEES = TOUTES les cartes CLOSES (done, en-cours OU bloquee), pas
+    // juste les done (elargissement 04/09, chantier en-cours-orphelins). C'est
+    // l'UNIQUE bac des cartes closes, hors des colonnes live, revele par le toggle
+    // "afficher les archivees" -> fiche -> Rouvrir -> la carte revient dans SA
+    // colonne d'origine (qui honore clos). C'est le seul moyen de rouvrir une
+    // en-cours/bloquee close : une fois close elle n'a plus de carte cliquable.
+    const livreeArchivees = mesOrdres
       .filter((o) => o.clos)
       .map((o) => ({ ordre: o, badge_sur_main: badge(o) }));
 

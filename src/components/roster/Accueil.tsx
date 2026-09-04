@@ -581,8 +581,13 @@ export function Accueil({
   // Etat "milieu" de la home : file d'approbation vide ET aucun ordre bloque ni
   // en cours. Dans ce cas la home se reduit au registre des agents (rendu en
   // permanence plus bas) et le milieu ne prend pas de place (allegement 04/09).
-  const bloques = ordres.filter((o) => o.status === "blocked");
-  const enCours = ordres.filter((o) => o.status === "dispatched" || o.status === "acked");
+  // !o.clos (04/09, chantier en-cours-orphelins) : une carte close disparait de
+  // la home comme d'une colonne du planning. Meme invariant que colonnes-planning
+  // (En cours / Bloquee honorent clos) - clore un orphelin (order-ack sans
+  // order-done jamais) le retire des deux surfaces d'un coup. Reversible via
+  // fiche -> Rouvrir depuis le toggle archivees du planning.
+  const bloques = ordres.filter((o) => o.status === "blocked" && !o.clos);
+  const enCours = ordres.filter((o) => (o.status === "dispatched" || o.status === "acked") && !o.clos);
   const milieuVide = file.length === 0 && bloques.length === 0 && enCours.length === 0;
 
   return (

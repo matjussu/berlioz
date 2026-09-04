@@ -267,6 +267,7 @@ export function Planning({
       livreeIgnoreDone: uiSabotaged("livree-ignore-done"),
       badgeToujours: uiSabotaged("badge-sur-main-toujours"),
       carteSansAgentPasse: uiSabotaged("carte-sans-agent-passe"),
+      enCoursIgnoreClos: uiSabotaged("en-cours-ignore-clos"),
     },
   );
   const { backlog, encours, bloquee, livree, livreeArchivees } = agregerParColonne(derive);
