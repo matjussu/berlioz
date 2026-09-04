@@ -616,15 +616,6 @@ export const SABOTAGES = {
   "sur-main-toujours-vrai":
     "estSurMain rend true sans verifier l'ancestralite dans origin/main : un livrable qui n'est PAS sur main est annonce sur main a tort (le temoin git dur ne mesure plus rien).",
 
-  // Second levier Lot C : le RESET quotidien. Coeur de la demande Matteo - une
-  // carte fini-mais-PAS-encore-sur-main ne doit JAMAIS disparaitre au reset
-  // (cas du merge groupe). Ce levier fait archiver par le JOUR SEUL, en ignorant
-  // le badge sur_main : une carte du jour precedent NON MERGEE vanish alors
-  // qu'elle devait persister jusqu'a son merge. Le temoin positif (elle survit)
-  // rougit. Sans lui, "reset propre" et "vanish le non-merge" rendent le meme vert.
-  "reset-vanish-non-sur-main":
-    "le reset quotidien archive une carte du jour precedent sans verifier qu'elle est sur main : un chantier fini mais pas encore merge disparait au lieu de persister jusqu'a son merge (le trou que Matteo a identifie).",
-
   // ---- Lot "backlog_push au boot" (surfacage hote, 27/08). Un levier. Le
   // planning derive du backlog que chaque agent POUSSE (backlog_push) ; encore
   // faut-il que l'agent SACHE qu'il doit pousser a son demarrage. Cette

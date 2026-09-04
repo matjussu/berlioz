@@ -13,8 +13,8 @@
 //              sinon l'ordre "acked" le plus recent. Max 1.
 //   Bloquee  : un arbitrage en attente -> attend MATTEO (prime) ; sinon un ordre
 //              "blocked" -> attend JARVIS. Max 1. La carte DIT qui elle attend.
-//   Livree   : ordres "done" ET !archivee (Lot C), avec le badge "sur main"
-//              (sur_main) sur la carte.
+//   Livree   : ordres "done" ET NON CLOS (archivage MANUEL 04/09), avec le badge
+//              "sur main" dev-only. Les done CLOS -> livreeArchivees (toggle).
 //
 // CARTES PAR AGENT : une carte est liee a UN agent. Le relais (Claudette livre ->
 // Jarvis valide) cree une 2e carte portee par le SNAPSHOT DU RECEVEUR - ce module
@@ -30,7 +30,7 @@ import { enAttente } from "./arbitrage.mjs";
  * @param entrees { agents, planning, ordres, observed, arbitrages }
  *   agents      string[]  ordre d'affichage des lignes (state.order)
  *   planning    [{ agent, cartes:[{ref,titre}], pushed_at }]  (planning.projection)
- *   ordres      OrderView[] enrichis Lot C (sur_main, archivee)
+ *   ordres      OrderView[] enrichis (sur_main dev-only ; archivage = clos)
  *   observed    Record<slug, { plan: {...}|null, ... }>
  *   arbitrages  Arbitrage[]|null
  * @param leviers { livreeIgnoreDone, badgeToujours, carteSansAgentPasse } (regle 9)
@@ -107,13 +107,26 @@ export function deriverColonnes(
       if (bloque) bloquee = { attend: "jarvis", nbArbitrages: 0, ordre: bloque };
     }
 
-    // Livree : done ET !archivee (Lot C). Le levier ignore le filtre -> une carte
-    // non-livree ou archivee passe en Livree, le vecteur doit rougir.
-    const livree = mesOrdres
-      .filter((o) => (livreeIgnoreDone ? true : o.status === "done" && !o.archivee))
-      .map((o) => ({ ordre: o, badge_sur_main: badgeToujours ? true : !!o.sur_main }));
+    // Livree : done ET NON CLOS (archivage MANUEL 04/09 : "clore" = "archiver",
+    // reversible via rouvrir). Le levier livreeIgnoreDone ignore le filtre -> une
+    // carte non-livree ou close passe en Livree, le vecteur doit rougir.
+    // badge_sur_main DEV-ONLY : undefined (donc masque) quand sur_main est null
+    // (projet non-dev sans depot) ; le levier badgeToujours force le badge -> il
+    // apparaitrait meme sur un non-dev, le vecteur doit rougir.
+    const badge = (o) =>
+      badgeToujours ? true : o.sur_main === null ? undefined : o.sur_main;
+    const done = mesOrdres.filter((o) => o.status === "done");
+    const livree = (livreeIgnoreDone ? mesOrdres : done.filter((o) => !o.clos)).map((o) => ({
+      ordre: o,
+      badge_sur_main: badge(o),
+    }));
+    // Les ARCHIVEES (done ET CLOS) : hors de la colonne live, revelees par le
+    // toggle "afficher les archivees" -> fiche -> Rouvrir (revient en Livree).
+    const livreeArchivees = done
+      .filter((o) => o.clos)
+      .map((o) => ({ ordre: o, badge_sur_main: badge(o) }));
 
-    parAgent.set(agent, { backlog, enCours, bloquee, livree });
+    parAgent.set(agent, { backlog, enCours, bloquee, livree, livreeArchivees });
   }
 
   return { lignes, parAgent };
@@ -139,6 +152,7 @@ export function agregerParColonne({ lignes = [], parAgent = new Map() } = {}) {
   const encours = [];
   const bloquee = [];
   const livree = [];
+  const livreeArchivees = [];
   for (const agent of lignes) {
     const col = parAgent.get(agent);
     if (!col) continue;
@@ -153,6 +167,8 @@ export function agregerParColonne({ lignes = [], parAgent = new Map() } = {}) {
       });
     for (const x of col.livree ?? [])
       livree.push({ agent, ordre: x.ordre, badge_sur_main: x.badge_sur_main });
+    for (const x of col.livreeArchivees ?? [])
+      livreeArchivees.push({ agent, ordre: x.ordre, badge_sur_main: x.badge_sur_main });
   }
-  return { backlog, encours, bloquee, livree };
+  return { backlog, encours, bloquee, livree, livreeArchivees };
 }

@@ -261,17 +261,17 @@ export interface OrderView {
   // Amonts cites que le bus n'a jamais vus. Ils BLOQUENT (on ne peut pas
   // prouver leur livraison) et ils se nomment.
   amont_inconnu: string[];
-  // ---- Lot C (26/08), porte Form 2 le 04/09 : badge "sur main" + reset Livree --
+  // ---- Lot C (26/08), badge DEV-ONLY (pivot 04/09) : badge "sur main" --
   // head_sha (Form 2) = tete de branche portee par order-done ; source du badge
   // sur_main (head_sha ancetre d'origin/main), un BADGE pas un gate (l'entree en
-  // Livree reste order-done). archivee = sur main un JOUR PRECEDENT (done_at), ou
-  // legacy done avant le cutoff. Derives par aggregate.enrichirSurMain. merge_sha/
-  // merge_done_at : vestiges de merge-done (enveloppe sans producteur), plus lus.
+  // Livree reste order-done ; son archivage est MANUEL via `clos`). sur_main =
+  // null pour un projet NON-DEV (sans depot) -> aucun badge. Derive par
+  // aggregate.enrichirSurMain. merge_sha/merge_done_at : vestiges de merge-done
+  // (enveloppe sans producteur), plus lus -> retrait dedie backloggé.
   merge_sha: string | null;
   merge_done_at: string | null;
   head_sha: string | null;
-  sur_main: boolean;
-  archivee: boolean;
+  sur_main: boolean | null;
 }
 
 // Une ligne de la PROJECTION VIVANTE du planning (RPC planning.projection) : les

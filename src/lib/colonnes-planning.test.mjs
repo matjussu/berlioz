@@ -1,10 +1,15 @@
-// LA DERIVATION DES 4 COLONNES DU PLANNING - vecteur du Lot D (2026-08-26).
+// LA DERIVATION DES 4 COLONNES DU PLANNING - vecteur du Lot D (2026-08-26),
+// PORTE a l'ARCHIVAGE MANUEL le 04/09.
 //
 // Le planning est une PROJECTION VIVANTE : 4 colonnes derivees par agent depuis
-// (planning.projection = snapshots, order.list = ordres enrichis Lot C, observed
-// = plan vivant, arbitrages). Cette derivation est PURE et vit ici pour etre
+// (planning.projection = snapshots, order.list = ordres enrichis, observed =
+// plan vivant, arbitrages). Cette derivation est PURE et vit ici pour etre
 // testable et FALSIFIABLE hors navigateur - le pixel n'est PAS teste (temoin
 // visuel = recette Matteo), seule la LOGIQUE l'est (regle 9).
+//
+// PIVOT 04/09 : Livree = done ET NON CLOS ("clore" = "archiver", reversible via
+// rouvrir). Les done CLOS -> livreeArchivees (revelees par le toggle). Badge
+// sur-main DEV-ONLY : sur_main null (projet non-dev sans depot) -> AUCUN badge.
 //
 // Les leviers sont INJECTES ({ livreeIgnoreDone, badgeToujours,
 // carteSansAgentPasse }) : en prod le composant passe uiSabotaged(...), qui est
@@ -25,8 +30,9 @@ const ordre = (o) => ({
   acked_at: o.acked_at ?? null,
   blocked: o.blocked ?? null,
   done_at: o.done_at ?? null,
-  sur_main: o.sur_main ?? false,
-  archivee: o.archivee ?? false,
+  // sur_main preserve null explicite (non-dev), defaut false (dev sans head_sha).
+  sur_main: "sur_main" in o ? o.sur_main : false,
+  clos: o.clos ?? null,
 });
 
 function jeu() {
@@ -39,8 +45,12 @@ function jeu() {
     ordres: [
       ordre({ order_id: "o-acked", to: "claudette", status: "acked", acked_at: T }),
       ordre({ order_id: "o-done", to: "claudette", status: "done", done_at: T, sur_main: true }),
-      ordre({ order_id: "o-done-arch", to: "claudette", status: "done", done_at: T, sur_main: true, archivee: true }),
+      // done CLOS (= archive) : hors Livree live, dans livreeArchivees.
+      ordre({ order_id: "o-done-clos", to: "claudette", status: "done", done_at: T, sur_main: true, clos: { at: T } }),
+      // dev PAS sur main : en Livree, badge false (informatif).
       ordre({ order_id: "o-done-nomain", to: "cm", status: "done", done_at: T, sur_main: false }),
+      // NON-DEV (projet sans depot) : sur_main null -> aucun badge (undefined).
+      ordre({ order_id: "o-done-nondev", to: "cm", status: "done", done_at: T, sur_main: null }),
       ordre({ order_id: "o-acked-cm", to: "cm", status: "acked", acked_at: T }),
       ordre({ order_id: "o-blocked-cm", to: "cm", status: "blocked", blocked: { reason: "manque X", at: T } }),
     ],
@@ -77,15 +87,36 @@ test("Bloquee : un ordre blocked (sans arbitrage) -> attend Jarvis", () => {
   assert.equal(parAgent.get("cm").bloquee?.attend, "jarvis");
 });
 
-test("Livree : done ET !archivee seulement ; badge suit sur_main", () => {
+test("Livree : done ET NON CLOS ; le done CLOS part en archivees ; badge dev-only", () => {
   const { parAgent } = deriverColonnes(jeu());
-  const liv = parAgent.get("claudette").livree;
-  const ids = liv.map((x) => x.ordre.order_id);
-  assert.deepEqual(ids, ["o-done"]); // o-acked exclu (pas done), o-done-arch exclu (archivee)
-  assert.equal(liv[0].badge_sur_main, true);
-  // cm : un done PAS sur main -> present en Livree, badge false
+  const claud = parAgent.get("claudette");
+  const ids = claud.livree.map((x) => x.ordre.order_id);
+  assert.deepEqual(ids, ["o-done"]); // o-acked exclu (pas done), o-done-clos exclu (clos)
+  assert.equal(claud.livree[0].badge_sur_main, true);
+  // o-done-clos : hors de la colonne live, present dans livreeArchivees
+  assert.deepEqual(claud.livreeArchivees.map((x) => x.ordre.order_id), ["o-done-clos"]);
   const livCm = parAgent.get("cm").livree;
+  // dev PAS sur main -> present en Livree, badge false (informatif)
   assert.equal(livCm.find((x) => x.ordre.order_id === "o-done-nomain").badge_sur_main, false);
+  // NON-DEV (sur_main null) -> present en Livree mais AUCUN badge (undefined)
+  assert.equal(livCm.find((x) => x.ordre.order_id === "o-done-nondev").badge_sur_main, undefined);
+});
+
+test("TEMOIN archivage manuel : clore sort de Livree (-> archivees), rouvrir revient", () => {
+  const e = jeu();
+  let claud = deriverColonnes(e).parAgent.get("claudette");
+  assert.ok(claud.livree.some((x) => x.ordre.order_id === "o-done"), "depart : o-done en Livree");
+  assert.ok(!claud.livreeArchivees.some((x) => x.ordre.order_id === "o-done"), "depart : pas en archivees");
+  // CLORE (= archiver) : on pose clos sur o-done.
+  e.ordres.find((o) => o.order_id === "o-done").clos = { at: T };
+  claud = deriverColonnes(e).parAgent.get("claudette");
+  assert.ok(!claud.livree.some((x) => x.ordre.order_id === "o-done"), "clos -> sort de Livree");
+  assert.ok(claud.livreeArchivees.some((x) => x.ordre.order_id === "o-done"), "clos -> dans archivees");
+  // ROUVRIR : on retire clos -> revient en Livree, sort des archivees.
+  e.ordres.find((o) => o.order_id === "o-done").clos = null;
+  claud = deriverColonnes(e).parAgent.get("claudette");
+  assert.ok(claud.livree.some((x) => x.ordre.order_id === "o-done"), "rouvrir -> revient en Livree");
+  assert.ok(!claud.livreeArchivees.some((x) => x.ordre.order_id === "o-done"), "rouvrir -> plus en archivees");
 });
 
 test("STRUCTUREL (reflet Lot B) : un agent absent de planning.projection n'a plus de backlog", () => {
@@ -97,18 +128,23 @@ test("STRUCTUREL (reflet Lot B) : un agent absent de planning.projection n'a plu
 
 // ---- FALSIFICATION (regle 9), leviers injectes ----
 
-test("FALSIF livree-ignore-done : sans levier une carte non-done n'est PAS en Livree", () => {
+test("FALSIF livree-ignore-done : sans levier une carte non-done (ou close) n'est PAS en Livree", () => {
   const clean = deriverColonnes(jeu()).parAgent.get("claudette").livree.map((x) => x.ordre.order_id);
   assert.ok(!clean.includes("o-acked"), "o-acked (acked) ne doit pas etre en Livree");
+  assert.ok(!clean.includes("o-done-clos"), "o-done-clos (clos) ne doit pas etre en Livree live");
   const sabote = deriverColonnes(jeu(), { livreeIgnoreDone: true }).parAgent.get("claudette").livree.map((x) => x.ordre.order_id);
   assert.ok(sabote.includes("o-acked"), "sous le levier, la non-done passe en Livree (le test doit rougir)");
+  assert.ok(sabote.includes("o-done-clos"), "sous le levier, la close passe en Livree (le test doit rougir)");
 });
 
-test("FALSIF badge-sur-main-toujours : sans levier une carte pas sur main n'a PAS le badge", () => {
-  const clean = deriverColonnes(jeu()).parAgent.get("cm").livree.find((x) => x.ordre.order_id === "o-done-nomain");
-  assert.equal(clean.badge_sur_main, false);
-  const sabote = deriverColonnes(jeu(), { badgeToujours: true }).parAgent.get("cm").livree.find((x) => x.ordre.order_id === "o-done-nomain");
-  assert.equal(sabote.badge_sur_main, true);
+test("FALSIF badge-sur-main-toujours : sans levier badge DEV-ONLY (non-dev = aucun badge)", () => {
+  const clean = deriverColonnes(jeu()).parAgent.get("cm").livree;
+  assert.equal(clean.find((x) => x.ordre.order_id === "o-done-nomain").badge_sur_main, false);
+  assert.equal(clean.find((x) => x.ordre.order_id === "o-done-nondev").badge_sur_main, undefined, "non-dev : aucun badge");
+  const sabote = deriverColonnes(jeu(), { badgeToujours: true }).parAgent.get("cm").livree;
+  assert.equal(sabote.find((x) => x.ordre.order_id === "o-done-nomain").badge_sur_main, true);
+  // le levier badge le NON-DEV a tort -> le vecteur doit rougir
+  assert.equal(sabote.find((x) => x.ordre.order_id === "o-done-nondev").badge_sur_main, true, "sous le levier, le non-dev est badge a tort");
 });
 
 test("FALSIF carte-sans-agent-passe : sans levier une carte sans agent est ecartee (0 orpheline)", () => {
@@ -125,15 +161,17 @@ test("FALSIF carte-sans-agent-passe : sans levier une carte sans agent est ecart
 // pour un etat, chaque carte GARDE son agent. deriverColonnes est inchange.
 
 test("agregation : chaque colonne contient les cartes de TOUS les agents pour cet etat", () => {
-  const { backlog, encours, bloquee, livree } = agregerParColonne(deriverColonnes(jeu()));
+  const { backlog, encours, bloquee, livree, livreeArchivees } = agregerParColonne(deriverColonnes(jeu()));
   // Backlog : c1 (claudette) + j1 (jarvis)
   assert.deepEqual(backlog.map((c) => c.ref).sort(), ["c1", "j1"]);
   // En cours : claudette (plan) + cm (acked). jarvis n'a ni plan ni acked -> absent.
   assert.deepEqual(encours.map((c) => c.agent).sort(), ["claudette", "cm"]);
   // Bloquee : jarvis (arbitrage) + cm (blocked)
   assert.deepEqual(bloquee.map((c) => c.agent).sort(), ["cm", "jarvis"]);
-  // Livree : o-done (claudette) + o-done-nomain (cm) ; o-done-arch exclu
-  assert.deepEqual(livree.map((c) => c.ordre.order_id).sort(), ["o-done", "o-done-nomain"]);
+  // Livree : o-done (claudette) + o-done-nomain + o-done-nondev (cm) ; o-done-clos exclu (archive)
+  assert.deepEqual(livree.map((c) => c.ordre.order_id).sort(), ["o-done", "o-done-nomain", "o-done-nondev"]);
+  // Archivees : le done CLOS
+  assert.deepEqual(livreeArchivees.map((c) => c.ordre.order_id), ["o-done-clos"]);
 });
 
 test("agregation : chaque carte GARDE son agent (badge kanban) et son badge sur_main", () => {
