@@ -1103,6 +1103,15 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
 
 ### Ambigus - TRANCHES et FERMES le 22/07 (ordre 0950)
 
+> REFROIDI le 04/09 (Option B, suppression de la surface Regles) : la regle durable
+> a ete RETIREE de bout en bout - naissance scope:always (UI, Telegram, Discord) ET
+> reprise (panneau Regles, RPC `approval.rules`/`approval.revoke`, magasin allowrules).
+> Les lignes ci-dessous decrivent l'etat AVANT retrait et sont gardees comme trace.
+> Le vecteur `verify/regles-ui.verif.mjs` cite plus bas n'existe plus ; le temoin courant
+> est `sidecar/test-regle-durable-retiree.mjs` (aucune regle durable ne peut naitre,
+> vert@branche / rouge@85a56ff). Decouplage mesure : `hub.request`, seul lecteur d'allowrules,
+> n'etait appele que par la branche `approval-request` morte en `permissionMode:auto`.
+
 - `approval.rules`, `approval.revoke`. Verification faite avant de crier au
   trou de securite : l'interface n'envoie QUE `scope: "once"`
   (`useRoster.ts:456`). Aucune regle durable ne peut donc naitre d'un geste
@@ -1135,6 +1144,12 @@ efface aussitot. C'est le vecteur qui l'a trouve, pas une relecture.
 ---
 
 ## Demande en attente sur agent ARRETE : aucun geste de decision a l'ecran
+
+> REFROIDI le 04/09 : le vecteur `regles-ui` cite ici a ete supprime avec la surface
+> Regles (Option B). Le COMPORTEMENT decrit - demande en file pour un agent arrete,
+> l'ecran explique au lieu de taire - PERSISTE (la file once-approval est conservee),
+> mais il n'est plus couvert par ce vecteur precis. A re-couvrir si la file once-approval
+> redevient alimentee en production.
 
 **Constate le 22/07** en montant le decor du vecteur regles-ui : une demande
 en file pour un agent arrete affiche bien "Approbation requise" dans
