@@ -36,7 +36,7 @@ export function Projets({
   agents: Record<string, AgentStatus>;
   onSelect: (slug: string) => void;
   onNouveauProjet: () => void;
-  onDecide: (id: string, d: "approved" | "denied", scope?: "once" | "always") => void;
+  onDecide: (id: string, d: "approved" | "denied") => void;
   onOpenAgent: (slug: string) => void;
   onRefresh: () => void;
   /** Revenir a la vitrine. Une page d'accueil sans porte de retour n'est

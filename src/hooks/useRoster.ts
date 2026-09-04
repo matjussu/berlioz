@@ -597,11 +597,7 @@ export interface RosterApi {
   selectProject: (slug: string | null) => void;
   refreshProject: (slug: string) => void;
   refreshAgents: () => void;
-  decideApproval: (
-    approvalId: string,
-    decision: "approved" | "denied",
-    scope?: "once" | "always"
-  ) => void;
+  decideApproval: (approvalId: string, decision: "approved" | "denied") => void;
   send: (slug: string, text: string) => void;
   start: (slug: string) => void;
   /** Redemarre le MOTEUR (supervisor) apres sa mort. A distinguer de `start`,
@@ -718,16 +714,14 @@ export function useRoster(): RosterApi {
     },
     refreshProject: (slug) => void loadDigest(dispatch, slug),
     refreshAgents: () => void loadLists(dispatch),
-    decideApproval: (approvalId, decision, scope = "once") => {
+    decideApproval: (approvalId, decision) => {
       agentHost
         .request("approval.decide", {
           approval_id: approvalId,
           decision,
           by: "ui",
-          // La portee vient du GESTE, elle n'est plus codee en dur. Tant
-          // qu'elle l'etait, "toujours autoriser" ne pouvait pas exister -
-          // et approval.rules / approval.revoke n'avaient aucun appelant.
-          scope,
+          // Toujours "once" : la naissance de regles durables (scope "always")
+          // a ete retiree cote UI. hub.decide applique "once" par defaut.
         })
         .then(() => {
           const p = currentProject.current;

@@ -63,7 +63,7 @@ function DecisionDepliee({
   agent: AgentStatus | undefined;
   /** Ordres a l'arret derriere cette decision. `null` = non mesure. */
   avalBloque: number | null;
-  onDecide: (id: string, d: "approved" | "denied", scope?: "once" | "always") => void;
+  onDecide: (id: string, d: "approved" | "denied") => void;
 }) {
   const v = verbeDecision(demande.action_kind);
   const risque = RISQUE[demande.risk] ?? RISQUE.medium;
@@ -113,21 +113,10 @@ function DecisionDepliee({
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => onDecide(demande.approval_id, "approved", "once")}
+            onClick={() => onDecide(demande.approval_id, "approved")}
             className="rk-btn"
           >
             {v.faire}
-          </button>
-          {/* La regle durable n'est JAMAIS le geste par defaut, et jamais
-              offerte seule : elle est visible et revocable des sa naissance,
-              dans Reglages puis Regles. */}
-          <button
-            type="button"
-            onClick={() => onDecide(demande.approval_id, "approved", "always")}
-            title="Crée une règle durable, visible et révocable dans Réglages puis Règles"
-            className="rk-btn-2"
-          >
-            {v.toujours}
           </button>
           <button
             type="button"
@@ -820,7 +809,7 @@ export function Accueil({
   /** Decision depliee. `null` = file au repos, aucune depliee. */
   selection: string | null;
   onSelection: (id: string | null) => void;
-  onDecide: (id: string, d: "approved" | "denied", scope?: "once" | "always") => void;
+  onDecide: (id: string, d: "approved" | "denied") => void;
   onOuvrirAgent: (slug: string) => void;
   onOuvrirOrdre: (o: OrderView) => void;
 }) {
@@ -902,7 +891,7 @@ export function Accueil({
                   <div className="flex flex-none gap-2">
                     <button
                       type="button"
-                      onClick={() => onDecide(d.approval_id, "approved", "once")}
+                      onClick={() => onDecide(d.approval_id, "approved")}
                       className="rk-btn"
                     >
                       {v.faire}
