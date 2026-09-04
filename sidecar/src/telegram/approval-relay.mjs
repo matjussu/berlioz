@@ -90,7 +90,6 @@ export function keyboardForRequest(entry) {
       { text: "Approuver", callback_data: `ap:${id}` },
       { text: "Refuser", callback_data: `dn:${id}` },
     ],
-    [{ text: "Toujours autoriser", callback_data: `al:${id}` }],
   ];
 }
 
@@ -106,12 +105,11 @@ export function keyboardForConfirm(entry, action) {
 
 /** Parse un callback_data. Retourne null si la forme est inconnue. */
 export function parseCallbackData(data) {
-  const m = String(data ?? "").match(/^(ap|dn|al|ca|cd|cx):([0-9a-f]+)$/);
+  const m = String(data ?? "").match(/^(ap|dn|ca|cd|cx):([0-9a-f]+)$/);
   if (!m) return null;
   const kinds = {
     ap: { action: "approve", scope: "once", confirm: false },
     dn: { action: "deny", scope: "once", confirm: false },
-    al: { action: "approve", scope: "always", confirm: false },
     ca: { action: "approve", scope: "once", confirm: true },
     cd: { action: "deny", scope: "once", confirm: true },
     cx: { action: "cancel", scope: null, confirm: false },
