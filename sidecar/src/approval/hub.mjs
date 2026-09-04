@@ -10,12 +10,10 @@
 // chemin des agents est rejetee ET tracee comme incident, meme si son
 // contenu semble correct.
 
-import { sabotaged } from "../sabotage.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { makeEnvelope } from "../bus.mjs";
-import { findMatchingRule, isOverlyBroad, suggestRule } from "./rules.mjs";
 
 export const HUB_SLUG = "hub";
 export const DEFAULT_SESSION_TIMEOUT_MS = 15 * 60 * 1000; // deny propre
@@ -53,10 +51,6 @@ export class ApprovalHub {
     return path.join(this.dir, "audit.jsonl");
   }
 
-  allowrulesFile(agent) {
-    return path.join(this.workspaceDir, "agents", agent, "allowrules.json");
-  }
-
   readQueue() {
     if (!fs.existsSync(this.queueFile)) return {};
     return JSON.parse(fs.readFileSync(this.queueFile, "utf8"));
@@ -73,45 +67,14 @@ export class ApprovalHub {
     );
   }
 
-  readRules(agent) {
-    const p = this.allowrulesFile(agent);
-    if (!fs.existsSync(p)) return { rules: [] };
-    return JSON.parse(fs.readFileSync(p, "utf8"));
-  }
-
-  writeRules(agent, data) {
-    fs.mkdirSync(path.dirname(this.allowrulesFile(agent)), { recursive: true });
-    fs.writeFileSync(this.allowrulesFile(agent), JSON.stringify(data, null, 2) + "\n");
-  }
-
   // ---------- demandes ----------
 
   /**
-   * Un agent demande l'autorisation d'utiliser un outil. Retourne soit une
-   * auto-approbation immediate (regle always), soit la demande mise en file.
+   * Un agent demande l'autorisation d'utiliser un outil. La demande est
+   * TOUJOURS mise en file : il n'y a plus d'auto-approbation. Les regles
+   * durables ont ete retirees, le hub ne lit plus allowrules.
    */
   request({ agent, tool, target, action_kind, title, context, cwd, risk }) {
-    // 1. regle "always" deja accordee ? -> auto-approbation SANS remontee file
-    const rules = this.readRules(agent);
-    const hit = findMatchingRule(rules.rules, { tool, target });
-    if (hit) {
-      const usage = (hit.uses ?? 0) + 1;
-      hit.uses = usage;
-      hit.last_used = new Date(this.now()).toISOString();
-      this.writeRules(agent, rules);
-      this.audit({
-        event: "auto-approved",
-        agent,
-        tool,
-        target,
-        rule: hit.rule,
-        uses: usage,
-      });
-      this.emit("approval.auto", { agent, tool, target, rule: hit.rule });
-      return { decision: "approved", auto: true, rule: hit.rule };
-    }
-
-    // 2. sinon : demande en file
     const approvalId = crypto.randomUUID();
     const createdAt = this.now();
     const entry = {
@@ -127,7 +90,6 @@ export class ApprovalHub {
       context: context ?? null,
       created_at: new Date(createdAt).toISOString(),
       expires_at: new Date(createdAt + DEFAULT_EXPIRY_MS).toISOString(),
-      scope_suggestion: suggestRule({ tool, target }),
       status: "pending",
     };
     const q = this.readQueue();
@@ -150,7 +112,6 @@ export class ApprovalHub {
           risk: entry.risk,
           context: entry.context,
           expires_at: entry.expires_at,
-          scope_suggestion: entry.scope_suggestion,
         },
       })
     );
@@ -214,23 +175,6 @@ export class ApprovalHub {
     q[approval_id] = entry;
     this.writeQueue(q);
     this.clearTimer(approval_id);
-
-    // scope "always" -> regle persistee (revocable)
-    if (decision === "approved" && scope === "always") {
-      const rules = this.readRules(entry.agent);
-      const rule = entry.scope_suggestion;
-      if (!rules.rules.some((r) => r.rule === rule)) {
-        rules.rules.push({
-          rule,
-          created_at: new Date(this.now()).toISOString(),
-          created_from: approval_id,
-          overly_broad: isOverlyBroad(rule),
-          uses: 0,
-        });
-        this.writeRules(entry.agent, rules);
-        this.audit({ event: "rule-created", agent: entry.agent, rule, approval_id });
-      }
-    }
 
     this.audit({
       event: "decided",
@@ -323,21 +267,5 @@ export class ApprovalHub {
       }
     }
     return { restored, expired_at_boot: expiredNow };
-  }
-
-  revokeRule(agent, rule) {
-    // sabotage : on annonce la revocation sans la faire. C'est le seul
-    // moyen de prouver que le vecteur mesure la CESSATION DE L'EFFET et non
-    // la disparition d'une ligne dans un affichage.
-    if (sabotaged("regle-revocation-de-facade")) {
-      this.audit({ event: "rule-revoked", agent, rule });
-      return { revoked: true };
-    }
-    const rules = this.readRules(agent);
-    const before = rules.rules.length;
-    rules.rules = rules.rules.filter((r) => r.rule !== rule);
-    this.writeRules(agent, rules);
-    this.audit({ event: "rule-revoked", agent, rule });
-    return { revoked: before !== rules.rules.length };
   }
 }

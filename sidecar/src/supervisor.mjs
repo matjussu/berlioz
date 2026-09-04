@@ -4635,8 +4635,6 @@ const METHODS = {
     repondre({ id, reponse, projet }, { origine: "ui" }),
 
 
-  "approval.rules": ({ agent }) => hub.readRules(agent),
-  "approval.revoke": ({ agent, rule }) => hub.revokeRule(agent, rule),
   "approval.expire": ({ approval_id }) => {
     const e = hub.expire(approval_id);
     relayDecision(approval_id, "denied", "demande expiree");
