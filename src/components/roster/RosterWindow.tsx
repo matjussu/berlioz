@@ -209,6 +209,7 @@ export function RosterWindow() {
             arbitrages={state.arbitrages}
             planning={state.planning}
             onOuvrirOrdre={setFiche}
+            onArchiver={r.clore}
           />
         )}
         {onglet === "projets" && (
