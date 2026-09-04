@@ -261,13 +261,15 @@ export interface OrderView {
   // Amonts cites que le bus n'a jamais vus. Ils BLOQUENT (on ne peut pas
   // prouver leur livraison) et ils se nomment.
   amont_inconnu: string[];
-  // ---- Lot C (26/08) : badge "sur main" + reset quotidien de Livree ----
-  // merge-done pose merge_sha + merge_done_at ; sur_main = livrable ancestre
-  // d'origin/main (BADGE, pas gate : l'entree en Livree reste order-done) ;
-  // archivee = sur main un JOUR PRECEDENT, retiree du planning live par le
-  // reset quotidien (historique au vault). Derives par aggregate.enrichirSurMain.
+  // ---- Lot C (26/08), porte Form 2 le 04/09 : badge "sur main" + reset Livree --
+  // head_sha (Form 2) = tete de branche portee par order-done ; source du badge
+  // sur_main (head_sha ancetre d'origin/main), un BADGE pas un gate (l'entree en
+  // Livree reste order-done). archivee = sur main un JOUR PRECEDENT (done_at), ou
+  // legacy done avant le cutoff. Derives par aggregate.enrichirSurMain. merge_sha/
+  // merge_done_at : vestiges de merge-done (enveloppe sans producteur), plus lus.
   merge_sha: string | null;
   merge_done_at: string | null;
+  head_sha: string | null;
   sur_main: boolean;
   archivee: boolean;
 }

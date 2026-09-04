@@ -241,6 +241,11 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
         // mobile (projection-ordre) les voie et les declare.
         merge_sha: null,
         merge_done_at: null,
+        // Form 2 (04/09) : la tete de branche portee par order-done. C'est ELLE,
+        // pas merge_sha (dont l'enveloppe merge-done n'a jamais eu de producteur),
+        // qui alimente le badge sur_main. merge_sha/merge_done_at restent (defauts)
+        // le temps de leur retrait dedie ; ils ne sont plus lus par l'archivage.
+        head_sha: null,
         sur_main: false,
         archivee: false,
       });
@@ -269,6 +274,14 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
       cur.done_at = env.ts;
       cur.summary = env.payload.summary ?? null;
       cur.artifacts = env.payload.artifacts ?? [];
+      // Form 2 (04/09) : l'agent porte la tete de SA branche (git rev-parse HEAD),
+      // deja poussee a l'instant du done. Une fois la PR mergee EN --merge, ce sha
+      // devient ancetre d'origin/main -> estSurMain le derive (badge sur_main),
+      // sans aucune enveloppe merge-done. COUPLAGE --merge : sous --squash, la
+      // branche est reecrite, ce sha n'est PLUS ancetre -> sur_main reste false ->
+      // la carte NE S'ARCHIVE PAS (elle reste VISIBLE en Livree, pas de disparition
+      // a tort : echec vers "survit"). C'est le cas 2 du G falsifiable qui le garde.
+      cur.head_sha = env.payload.head_sha ?? null;
     } else if (env.type === "merge-done") {
       // Le livrable de l'ordre a ete merge. On POSE le sha du merge et l'instant
       // (lecture pure). Le badge "sur main" (verification git merge-base) est
@@ -546,15 +559,29 @@ function memeJour(iso, nowMs) {
   return d.toDateString() === new Date(nowMs).toDateString();
 }
 
+// CUTOFF LEGACY (Form 2, 04/09) : le vieux stock d'avant Form 2 n'a PAS de
+// head_sha -> son etat sur-main est INCALCULABLE (l'enveloppe merge-done qui
+// aurait pose merge_sha n'a jamais eu de producteur, mesure du 04/09). Decision
+// Matteo 04/09 : on le vide d'un coup. FIXE a dessein, pas une fenetre d'age
+// glissante : un ordre done APRES le cutoff SANS head_sha (agent qui a oublie de
+// le poser) a done_at >= cutoff -> N'ARCHIVE PAS -> SURVIT (fail-safe, l'oubli
+// reste visible en Livree au lieu de disparaitre a tort).
+const LEGACY_CUTOFF_MS = Date.parse(process.env.ROSTER_LEGACY_CUTOFF ?? "2026-09-04T00:00:00Z");
+
 /**
  * ARCHIVAGE du reset quotidien, PURE DERIVATION (recalculee a chaque rendu, donc
  * "reset" par construction a la frontiere de jour, sans cron). Le moteur n'ecrit
  * JAMAIS : l'historique durable vit au vault (zone Jarvis), pas ici.
  *
- * Regle (decision Matteo 26/08) : une carte est archivee (retiree du planning
- * live) SEULEMENT si elle est sur main ET son merge date d'un JOUR PRECEDENT.
- * Consequences voulues : fini-mais-PAS-encore-sur-main -> JAMAIS archivee (elle
+ * Regle (Matteo 26/08, portee Form 2 le 04/09) : une carte PORTANT head_sha est
+ * archivee SEULEMENT si elle est sur main (garde git, badge sur_main) ET livree
+ * un JOUR PRECEDENT (done_at). fini-mais-PAS-sur-main -> JAMAIS archivee (elle
  * persiste jusqu'a son merge) ; sur-main aujourd'hui -> reste (Livree du jour).
+ * Une carte LEGACY (sans head_sha, d'avant Form 2) est archivee si done avant le
+ * cutoff -> vide le vieux stock une fois, sans jamais toucher une carte recente.
+ *
+ * La DATE est done_at (livraison), pas un instant de merge : le garde-fou tient
+ * quand meme, c'est le badge git sur_main qui gate, pas la date.
  *
  * FALSIFICATION (regle 9) : reset-vanish-non-sur-main archive par le JOUR SEUL en
  * ignorant le badge (repli sur done_at) -> un fini-pas-merge du jour precedent
@@ -562,17 +589,19 @@ function memeJour(iso, nowMs) {
  */
 function calculerArchivee(o, nowMs) {
   if (sabotaged("reset-vanish-non-sur-main")) {
-    const quand = o.merge_done_at ?? o.done_at;
-    return !!(quand && !memeJour(quand, nowMs));
+    return !!(o.done_at && !memeJour(o.done_at, nowMs));
   }
-  return !!(o.sur_main && o.merge_done_at && !memeJour(o.merge_done_at, nowMs));
+  if (o.head_sha) {
+    return !!(o.sur_main && o.done_at && !memeJour(o.done_at, nowMs));
+  }
+  return !!(o.done_at && new Date(o.done_at).getTime() < LEGACY_CUTOFF_MS);
 }
 
 /**
  * ENRICHIT chaque ordre de son BADGE `sur_main` et de son etat `archivee` du
  * jour. Separe de ordersFromBus (qui reste PUR : lecture d'enveloppes, zero git)
  * parce que le badge touche le disque git. Le repo vient du PROJET de l'ordre
- * (knownProjects[].repos). Un ordre SANS merge_sha n'entraine aucun appel git.
+ * (knownProjects[].repos). Un ordre SANS head_sha n'entraine aucun appel git.
  *
  * @param orders        ordres deja lus (ordersFromBus)
  * @param knownProjects projets (avec .repos) pour resoudre le depot
@@ -582,9 +611,9 @@ function calculerArchivee(o, nowMs) {
 export function enrichirSurMain(orders, knownProjects, { now = Date.now(), fetch = true } = {}) {
   const reposDe = (slug) => (knownProjects ?? []).find((p) => p.slug === slug)?.repos ?? [];
   for (const o of orders) {
-    if (o.merge_sha) {
+    if (o.head_sha) {
       o.sur_main = reposDe(o.project).some((repo) =>
-        estSurMain(repo, o.merge_sha, { ref: "origin/main", fetch })
+        estSurMain(repo, o.head_sha, { ref: "origin/main", fetch })
       );
     }
     o.archivee = calculerArchivee(o, now);
@@ -866,7 +895,7 @@ export function tousLesOrdres(workspaceDir) {
     cloturesDepuisDisque(workspaceDir),
   );
   // BADGE "sur main" + reset quotidien de Livree (Lot C, decision Matteo 26/08).
-  // Ne declenche un appel git que pour un ordre PORTANT un merge_sha, et memoise
+  // Ne declenche un appel git que pour un ordre PORTANT un head_sha, et memoise
   // les resultats vrais : en regime etabli (tout merge), ~0 appel git par rendu.
   return enrichirSurMain(orders, projects);
 }

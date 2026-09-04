@@ -162,6 +162,10 @@ export const ECARTES = {
     "L'INSTANT DU MERGE. Sert au badge et au reset quotidien cote bureau ; le " +
     "telephone n'en fait rien tant qu'il ne montre pas le badge. Ecarte."
   ),
+  head_sha: (
+    "LA TETE DE BRANCHE au done (Form 2, 04/09). Source du badge sur-main derive " +
+    "au bureau ; inutile au telephone tant qu'il ne montre pas ce badge. Ecarte."
+  ),
   sur_main: (
     "LE BADGE 'sur main' (livrable ancestre d'origin/main), derive au bureau. " +
     "Ecarte tant que le telephone ne porte pas ce badge. A rouvrir avec la " +
