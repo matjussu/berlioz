@@ -20,6 +20,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { lecturePlan } from "@/lib/plan-agent.mjs";
 import { deriverColonnes, agregerParColonne } from "@/lib/colonnes-planning.mjs";
+import { useState } from "react";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 /** Le badge AGENT porte par chaque carte (icone + nom), a la place de l'en-tete
@@ -81,22 +82,29 @@ function CarteOrdre({
   o,
   badge_sur_main,
   accent,
+  grise,
   onOuvrir,
+  onArchiver,
 }: {
   slug: string;
   name: string;
   o: OrderView;
   badge_sur_main?: boolean;
   accent?: boolean;
+  /** Carte archivee (done ET clos) : grisee, sans action archiver. */
+  grise?: boolean;
   onOuvrir: () => void;
+  /** Present SEULEMENT sur les cartes Livree live -> "archiver" = clore. */
+  onArchiver?: () => void;
 }) {
-  return (
+  const carte = (
     <button
       type="button"
       onClick={onOuvrir}
       className={[
         "flex w-full flex-col gap-1.5 border px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel",
         accent ? "border-rk-line border-l-[3px] border-l-rk-accent" : "border-rk-line",
+        grise ? "opacity-55" : "",
       ].join(" ")}
     >
       <AgentBadge slug={slug} name={name} />
@@ -117,6 +125,28 @@ function CarteOrdre({
         )}
       </div>
     </button>
+  );
+  // Sans action archiver (autres colonnes, cartes archivees grisees) : la carte seule.
+  if (!onArchiver) return carte;
+  // ARCHIVER = clore (archivage MANUEL 04/09), reversible via Rouvrir dans la
+  // fiche. Bouton FRERE du <button> onOuvrir - JAMAIS imbrique (HTML invalide) -
+  // avec stopPropagation pour ne pas declencher l'ouverture de la fiche.
+  return (
+    <div className="group relative">
+      {carte}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onArchiver();
+        }}
+        title="Archiver (marquer clos). Reversible : Rouvrir depuis la fiche."
+        aria-label="Archiver cette carte"
+        className="rk-libelle-fin absolute top-1.5 right-1.5 border border-rk-line bg-rk-panel px-1.5 py-0.5 text-rk-dim opacity-0 transition-opacity duration-100 hover:text-rk-bright group-hover:opacity-100 focus-visible:opacity-100"
+      >
+        archiver
+      </button>
+    </div>
   );
 }
 
@@ -215,6 +245,7 @@ export function Planning({
   arbitrages,
   planning,
   onOuvrirOrdre,
+  onArchiver,
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
@@ -226,7 +257,10 @@ export function Planning({
   /** Projection vivante par agent (planning.projection). */
   planning: PlanningLine[];
   onOuvrirOrdre: (o: OrderView) => void;
+  /** "archiver" une carte Livree = la clore (reversible via Rouvrir). */
+  onArchiver: (order_id: string) => void;
 }) {
+  const [voirArchivees, setVoirArchivees] = useState(false);
   const derive = deriverColonnes(
     { agents: order, planning, ordres, observed, arbitrages },
     {
@@ -235,7 +269,7 @@ export function Planning({
       carteSansAgentPasse: uiSabotaged("carte-sans-agent-passe"),
     },
   );
-  const { backlog, encours, bloquee, livree } = agregerParColonne(derive);
+  const { backlog, encours, bloquee, livree, livreeArchivees } = agregerParColonne(derive);
   const nom = (slug: string) => agents[slug]?.name ?? slug;
 
   return (
@@ -287,9 +321,35 @@ export function Planning({
             o={c.ordre}
             badge_sur_main={c.badge_sur_main}
             onOuvrir={() => onOuvrirOrdre(c.ordre)}
+            onArchiver={() => onArchiver(c.ordre.order_id)}
           />
         ))}
-        {livree.length === 0 && <ColonneVide />}
+        {livree.length === 0 && livreeArchivees.length === 0 && <ColonneVide />}
+        {livreeArchivees.length > 0 && (
+          <>
+            {/* Acces aux archivees (done ET clos), reversible : ouvrir la fiche ->
+                "Rouvrir" -> la carte revient en Livree. Discret : lien + compteur. */}
+            <button
+              type="button"
+              onClick={() => setVoirArchivees((v) => !v)}
+              className="rk-libelle-fin mt-1 w-full border border-rk-line px-2 py-1 text-left text-rk-dim transition-colors hover:text-rk-bright"
+            >
+              {voirArchivees ? "masquer" : "afficher"} les archivées ({livreeArchivees.length})
+            </button>
+            {voirArchivees &&
+              livreeArchivees.map((c) => (
+                <CarteOrdre
+                  key={`arch:${c.agent}:${c.ordre.order_id}`}
+                  slug={c.agent}
+                  name={nom(c.agent)}
+                  o={c.ordre}
+                  badge_sur_main={c.badge_sur_main}
+                  grise
+                  onOuvrir={() => onOuvrirOrdre(c.ordre)}
+                />
+              ))}
+          </>
+        )}
       </Colonne>
     </main>
   );

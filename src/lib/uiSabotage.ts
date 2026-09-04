@@ -155,9 +155,9 @@ const SABOTAGES_UI = {
   // colonnes-planning.test.mjs (leviers injectes, uiSabotage etant
   // localStorage-only donc inerte en node). Trois proprietes, un levier chacune.
   "livree-ignore-done":
-    "la colonne Livree ignore le filtre 'done ET !archivee' : une carte non-livree (ou archivee, retiree par le reset quotidien) apparait en Livree a tort",
+    "la colonne Livree ignore le filtre 'done ET !clos' : une carte non-livree (ou close/archivee) apparait en Livree a tort",
   "badge-sur-main-toujours":
-    "le badge 'sur main' d'une carte Livree s'affiche quel que soit sur_main : une carte pas encore sur main est badgee sur main",
+    "le badge 'sur main' d'une carte Livree s'affiche quel que soit sur_main (y compris un projet NON-DEV sans depot, qui ne devrait porter AUCUN badge) : une carte pas encore sur main, ou non-dev, est badgee sur main",
   "carte-sans-agent-passe":
     "une carte ou une ligne sans agent cesse d'etre ecartee : une carte orpheline reapparait dans le planning (la couche non-attribuee que le Lot D retire)",
 } as const;

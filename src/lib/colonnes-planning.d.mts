@@ -20,7 +20,8 @@ export interface BloqueeCarte {
 /** Livree : l'ordre + le badge "sur main" (Lot C). */
 export interface LivreeCarte {
   ordre: OrderView;
-  badge_sur_main: boolean;
+  /** undefined = aucun badge (projet non-dev sans depot). */
+  badge_sur_main: boolean | undefined;
 }
 
 export interface ColonnesAgent {
@@ -28,6 +29,8 @@ export interface ColonnesAgent {
   enCours: EnCoursCarte | null;
   bloquee: BloqueeCarte | null;
   livree: LivreeCarte[];
+  /** done ET CLOS : archivees (hors colonne live), revelees par le toggle. */
+  livreeArchivees: LivreeCarte[];
 }
 
 export interface EntreesColonnes {
@@ -70,13 +73,14 @@ export interface CarteBloqueeAgg {
 export interface CarteLivreeAgg {
   agent: string;
   ordre: OrderView;
-  badge_sur_main: boolean;
+  badge_sur_main: boolean | undefined;
 }
 export interface ColonnesAgregees {
   backlog: CarteBacklogAgg[];
   encours: CarteEnCoursAgg[];
   bloquee: CarteBloqueeAgg[];
   livree: CarteLivreeAgg[];
+  livreeArchivees: CarteLivreeAgg[];
 }
 
 export declare function agregerParColonne(derive: {

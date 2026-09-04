@@ -167,14 +167,9 @@ export const ECARTES = {
     "au bureau ; inutile au telephone tant qu'il ne montre pas ce badge. Ecarte."
   ),
   sur_main: (
-    "LE BADGE 'sur main' (livrable ancestre d'origin/main), derive au bureau. " +
-    "Ecarte tant que le telephone ne porte pas ce badge. A rouvrir avec la " +
-    "surface mobile du planning."
-  ),
-  archivee: (
-    "L'ETAT D'ARCHIVAGE du reset quotidien de Livree, pure derivation par jour " +
-    "cote bureau. C'est une decision de COLONNE du planning bureau, pas une " +
-    "donnee de fiche telephone. Ecarte."
+    "LE BADGE 'sur main' (livrable ancestre d'origin/main), derive au bureau, " +
+    "dev-only (null pour un projet sans depot). Ecarte tant que le telephone ne " +
+    "porte pas ce badge. A rouvrir avec la surface mobile du planning."
   ),
 };
 

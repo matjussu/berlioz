@@ -232,22 +232,17 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
         done_at: null,
         summary: null,
         artifacts: [],
-        // ---- Lot C (26/08) : BADGE "sur main", modele decide par Matteo.
-        // L'entree en Livree reste order-done (fini + pushe) ; ces champs
-        // n'ouvrent PAS la Livree, ils portent l'etat "sur main" en badge.
-        // merge_sha/merge_done_at sont poses par merge-done (lecture pure) ;
-        // sur_main/archivee sont derives par enrichirSurMain (git + jour), hors
-        // de cette lecture. Toujours presents (defauts) pour que la partition
-        // mobile (projection-ordre) les voie et les declare.
+        // ---- Lot C (26/08), badge DEV-ONLY (pivot 04/09) : BADGE "sur main".
+        // L'entree en Livree reste order-done ; ces champs portent le badge, ils
+        // n'ouvrent PAS la Livree (dont l'archivage est desormais MANUEL, clos).
+        // head_sha (Form 2) alimente sur_main, derive par enrichirSurMain (git,
+        // dev-only). merge_sha/merge_done_at : vestiges de merge-done (enveloppe
+        // sans producteur), plus lus -> retrait dedie backloggé. Toujours presents
+        // (defauts) pour que la partition mobile (projection-ordre) les declare.
         merge_sha: null,
         merge_done_at: null,
-        // Form 2 (04/09) : la tete de branche portee par order-done. C'est ELLE,
-        // pas merge_sha (dont l'enveloppe merge-done n'a jamais eu de producteur),
-        // qui alimente le badge sur_main. merge_sha/merge_done_at restent (defauts)
-        // le temps de leur retrait dedie ; ils ne sont plus lus par l'archivage.
         head_sha: null,
         sur_main: false,
-        archivee: false,
       });
       continue;
     }
@@ -552,71 +547,35 @@ export function estSurMain(repoPath, sha, { ref = "origin/main", fetch = false }
   }
 }
 
-function memeJour(iso, nowMs) {
-  if (!iso) return false;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return false;
-  return d.toDateString() === new Date(nowMs).toDateString();
-}
-
-// CUTOFF LEGACY (Form 2, 04/09) : le vieux stock d'avant Form 2 n'a PAS de
-// head_sha -> son etat sur-main est INCALCULABLE (l'enveloppe merge-done qui
-// aurait pose merge_sha n'a jamais eu de producteur, mesure du 04/09). Decision
-// Matteo 04/09 : on le vide d'un coup. FIXE a dessein, pas une fenetre d'age
-// glissante : un ordre done APRES le cutoff SANS head_sha (agent qui a oublie de
-// le poser) a done_at >= cutoff -> N'ARCHIVE PAS -> SURVIT (fail-safe, l'oubli
-// reste visible en Livree au lieu de disparaitre a tort).
-const LEGACY_CUTOFF_MS = Date.parse(process.env.ROSTER_LEGACY_CUTOFF ?? "2026-09-04T00:00:00Z");
-
 /**
- * ARCHIVAGE du reset quotidien, PURE DERIVATION (recalculee a chaque rendu, donc
- * "reset" par construction a la frontiere de jour, sans cron). Le moteur n'ecrit
- * JAMAIS : l'historique durable vit au vault (zone Jarvis), pas ici.
+ * ENRICHIT chaque ordre de son BADGE `sur_main` (DEV-ONLY). Separe de
+ * ordersFromBus (qui reste PUR : lecture d'enveloppes, zero git) parce que le
+ * badge touche le disque git. Le repo vient du PROJET de l'ordre
+ * (knownProjects[].repos).
  *
- * Regle (Matteo 26/08, portee Form 2 le 04/09) : une carte PORTANT head_sha est
- * archivee SEULEMENT si elle est sur main (garde git, badge sur_main) ET livree
- * un JOUR PRECEDENT (done_at). fini-mais-PAS-sur-main -> JAMAIS archivee (elle
- * persiste jusqu'a son merge) ; sur-main aujourd'hui -> reste (Livree du jour).
- * Une carte LEGACY (sans head_sha, d'avant Form 2) est archivee si done avant le
- * cutoff -> vide le vieux stock une fois, sans jamais toucher une carte recente.
- *
- * La DATE est done_at (livraison), pas un instant de merge : le garde-fou tient
- * quand meme, c'est le badge git sur_main qui gate, pas la date.
- *
- * FALSIFICATION (regle 9) : reset-vanish-non-sur-main archive par le JOUR SEUL en
- * ignorant le badge (repli sur done_at) -> un fini-pas-merge du jour precedent
- * vanish, exactement le trou que Matteo a identifie.
- */
-function calculerArchivee(o, nowMs) {
-  if (sabotaged("reset-vanish-non-sur-main")) {
-    return !!(o.done_at && !memeJour(o.done_at, nowMs));
-  }
-  if (o.head_sha) {
-    return !!(o.sur_main && o.done_at && !memeJour(o.done_at, nowMs));
-  }
-  return !!(o.done_at && new Date(o.done_at).getTime() < LEGACY_CUTOFF_MS);
-}
-
-/**
- * ENRICHIT chaque ordre de son BADGE `sur_main` et de son etat `archivee` du
- * jour. Separe de ordersFromBus (qui reste PUR : lecture d'enveloppes, zero git)
- * parce que le badge touche le disque git. Le repo vient du PROJET de l'ordre
- * (knownProjects[].repos). Un ordre SANS head_sha n'entraine aucun appel git.
+ * DEV-ONLY (pivot 04/09) : un projet SANS depot (non-dev) -> sur_main = null ->
+ * AUCUN badge (colonnes-planning masque le badge sur null). Un projet DEV sans
+ * head_sha reste false = "pas encore sur main" (informatif). L'archivage de la
+ * colonne Livree est desormais MANUEL (clore/rouvrir), il n'est PLUS derive ici.
  *
  * @param orders        ordres deja lus (ordersFromBus)
  * @param knownProjects projets (avec .repos) pour resoudre le depot
- * @param opts.now      horloge injectable (defaut Date.now()) pour le reset
  * @param opts.fetch    rafraichit origin/main avant le check (defaut true en prod)
  */
-export function enrichirSurMain(orders, knownProjects, { now = Date.now(), fetch = true } = {}) {
+export function enrichirSurMain(orders, knownProjects, { fetch = true } = {}) {
   const reposDe = (slug) => (knownProjects ?? []).find((p) => p.slug === slug)?.repos ?? [];
   for (const o of orders) {
+    const repos = reposDe(o.project);
+    if (repos.length === 0) {
+      o.sur_main = null; // non-dev (projet sans depot) : aucun badge
+      continue;
+    }
     if (o.head_sha) {
-      o.sur_main = reposDe(o.project).some((repo) =>
+      o.sur_main = repos.some((repo) =>
         estSurMain(repo, o.head_sha, { ref: "origin/main", fetch })
       );
     }
-    o.archivee = calculerArchivee(o, now);
+    // dev sans head_sha : sur_main reste false (init) = "pas encore sur main"
   }
   return orders;
 }
