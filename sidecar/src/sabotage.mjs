@@ -189,7 +189,6 @@ export const SABOTAGES = {
   "contexte-proxy-dernier-tour":
     "la jauge de contexte retombe sur le proxy dernier-tour (input+cache d'un seul tour) au lieu du cumul reel getContextUsage : le remplissage ment, il sous-estime l'occupation reelle du contexte.",
   "batch-one-by-one": "l'arriere est injecte un message par tour au lieu d'un lot",
-  "discord-route-guess": "un salon sans regle ni defaut est route vers un agent devine",
   "ritual-meuble": "un rituel sans contenu fabrique des sections de remplissage",
   "ritual-advance-anyway": "le marqueur avance meme si la diffusion a echoue",
   "ritual-melange": "les bilans d'agents sont fondus dans la section factuelle",

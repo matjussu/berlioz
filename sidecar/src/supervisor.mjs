@@ -4504,7 +4504,7 @@ const METHODS = {
               to: dest.connector,
               type: "channel-out",
               payload: {
-                channel: dest.connector.startsWith("dc:") ? "discord" : "telegram",
+                channel: "telegram",
                 chat_id: dest.conversation_id,
                 action: "message",
                 text,
