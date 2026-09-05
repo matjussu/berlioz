@@ -1426,7 +1426,7 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
-## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - LOT 1a LIVRE, 1b/1c OUVERTS
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - LOT 1b LIVRE, 1c OUVERT
 
 > Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
 > RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
@@ -1451,16 +1451,24 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   Mesure : `chat.inbound` emis SEULEMENT par le connecteur Telegram sur message humain entrant
   (`connector.mjs:340/416`), jamais sur edition d'un agent ; aucun event "agent a edite le fichier" (aucun
   watcher fs). Un declencheur auto demanderait un nouvel event moteur (fin de tour agent) - non retenu.
-- **Ancrage commentaires - TRANCHE (Q2 Matteo 05/09) : DECORATION Slate, pas le mark. Spike au lot 1b.**
-  Le mark `comment` mute le document (tension read-only + ephemere) ; la decoration ne mute pas, l'ancre
-  envoyee a l'agent reste le texte cite. A verifier dans l'app reelle au lot 1b.
+- **Ancrage commentaires (decoration Slate, Q2) - FAIT au lot 1b, PROUVE.** Spike : la decoration s'affiche,
+  coexiste, survit au scroll/re-render et NE mute PAS editor.children (temoin : egalite stricte avant/apres +
+  aucune prop comment dans le document). Catch : une decoration doit etre portee par un PLUGIN (createPlatePlugin
+  isLeaf + render.node), le composant du components map NE suffit PAS. L'ancre envoyee a l'agent reste le texte cite.
 - **Lot 1a vue Document - FAIT.** Vue Document read-only Plate (titres, gras/italique/barre, code inline+bloc,
   listes semantiques ul/ol/li, tableaux, liens, blockquote, hr), montee dans Projets/ProjectDashboard/AssetCard,
   bouton Retour ; `.txt` brut ; frontmatter cache ; fichier introuvable gere ; Plate charge a la DEMANDE
   (React.lazy). Gate : tsc + build 0 + test:unit 150 + falsif D16 + verify-kit vue Document (13 checks, .txt
   sans interpretation et frontmatter cache falsifies) + oracle vision 3 captures. Bundle Plate MESURE : 229 Kio
-  gzip en chunk lazy (l'app hors document reste a 122 Kio gzip). **1b commentaires+file (decoration, Q2) / 1c
-  envoi+diff (bouton manuel, Q1) - OUVERT.** Recettes et falsif regle 9 par surface dans la CONCEPTION.
+  gzip en chunk lazy (l'app hors document reste a 122 Kio gzip).
+- **Lot 1b commentaires + file - FAIT.** Selection souris + double-clic mot -> bouton flottant Commenter -> saisie
+  (Entree valide, Echap annule) -> ancre {passage, contexte (fonction pure `commentaire-contexte.mjs` testee),
+  remarque, plage} -> surlignage (DECORATION Slate) + volet file supprimable avec compteur ; EPHEMERE (etat en
+  memoire, ZERO moteur, aucune persistance) ; confirmation a la fermeture si file non vide, fermeture directe si vide.
+  Gate : tsc + build 0 + test:unit 155 + verify-kit comment-flow (14 checks, falsifs : non-mutation de editor.children,
+  double-clic = mot entier, suppression retire la decoration, fermeture non-vide -> confirmation, vide -> aucune) +
+  oracle vision. Bundle Plate : 231 Kio gzip en chunk lazy. **1c envoi + diff (bouton manuel, Q1) - OUVERT.**
+  Recettes et falsif regle 9 par surface dans la CONCEPTION.
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 
