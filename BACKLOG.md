@@ -1426,6 +1426,36 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - PHASE 0 RENDUE, GO en attente
+
+> Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
+> RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
+> agent qui MODIFIE directement le fichier, puis voir un diff avant/apres. Q1=a (l'agent edite, pas de
+> track changes), Q2=a (commentaires ephemeres), Q3=a (lot 1 = lecture+commentaires+envoi+diff ; edition
+> WYSIWYG = lot 2). Socle editeur Plate des le lot 1 en lecture seule.
+> Phase 0 rendue le 05/09 : `docs/CONCEPTION-editeur-md-review.md`. Branche `dev/berlioz-editeur-md-review-phase0`.
+
+- **Gate lib Plate - FAIT (Phase 0).** Verdict : Plate tient, pas de Milkdown. Mesure round-trip sur 24 .md
+  reels (Plate 53.3.11) : 0 throw, 0 perte de bloc (perte mots <= 0,2 %, fragments URL/code inline),
+  idempotent 23/24 (le 24e = MOC Obsidian dense en callouts/wikilinks). Tableaux/code/liens preserves.
+  Trace : `plate-gate/out/metrics.json` (scratchpad, jetable). Bundle mesure 1,08 Mo / 328 Kio gzip (majorant).
+- **Frontmatter (split-off) - OUVERT (lot 1a).** Mesure : sans handler, Plate detruit la structure du
+  frontmatter (`---` -> `***`, YAML parse en Markdown), touche aussi des docs projet. Mitigation split-off
+  MESUREE octet pour octet sur 8 fichiers, 0 perte corps ; `remark-frontmatter` in-Plate ECARTE (ne preserve
+  pas, mesure 8/8 = non).
+- **Verbe moteur lecture plein-texte - OUVERT (lot 1a), BESOIN MOTEUR additif.** Mesure : `project.asset.preview`
+  plafonne a 2000 car (`preview.mjs` `MAX_TEXT_CHARS`) -> ne peut ni rendre un doc complet (Bloc 1) ni relire
+  pour le diff (Bloc 4). Lecture seule. Seul besoin moteur du lot 1.
+- **Declencheur du diff - OUVERT (a trancher Matteo).** Mesure : `chat.inbound` emis SEULEMENT par le
+  connecteur Telegram sur message humain entrant (`connector.mjs:340/416`), jamais sur edition d'un agent ;
+  aucun event "agent a edite le fichier" (aucun watcher fs). MVP retenu = bouton manuel "Voir les changements"
+  (zero moteur) ; declencheur auto = nouvel event moteur (fin de tour agent).
+- **Ancrage commentaires (decoration vs mark) - OUVERT (spike lot-1b).** Le mark `comment` mute le document
+  (tension read-only + ephemere) ; decoration Slate recommandee (ne mute pas), l'ancre envoyee a l'agent
+  reste le texte cite. A verifier dans l'app reelle.
+- **Lot 1a vue Document / 1b commentaires+file / 1c envoi+diff - OUVERT.** Recettes intermediaires et
+  falsification regle 9 par surface dans la CONCEPTION. Aucun code de prod avant checkpoint GO Jarvis.
+
 ## 1. EN COURS ET CHANTIERS DE FOND
 
 > La pause du 09/08 est LEVEE : le projet est actif (le chantier "Nouvel agent" vient d'etre livre en 5 briques, ci-dessus). L'encadre "PROJET EN PAUSE" du 09/08 a ete retire car il ne decrit plus l'etat courant. Les notes ci-dessous sont des chantiers de fond encore ouverts, conservees comme etat de reference.
