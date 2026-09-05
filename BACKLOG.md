@@ -1426,7 +1426,7 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
-## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - LOT 1b LIVRE, 1c OUVERT
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - CHANTIER LOT 1 CLOS (1a + 1b + 1c livres), lot 2 ouvert
 
 > Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
 > RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
@@ -1467,8 +1467,19 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   memoire, ZERO moteur, aucune persistance) ; confirmation a la fermeture si file non vide, fermeture directe si vide.
   Gate : tsc + build 0 + test:unit 155 + verify-kit comment-flow (14 checks, falsifs : non-mutation de editor.children,
   double-clic = mot entier, suppression retire la decoration, fermeture non-vide -> confirmation, vide -> aucune) +
-  oracle vision. Bundle Plate : 231 Kio gzip en chunk lazy. **1c envoi + diff (bouton manuel, Q1) - OUVERT.**
-  Recettes et falsif regle 9 par surface dans la CONCEPTION.
+  oracle vision. Bundle Plate : 231 Kio gzip en chunk lazy.
+- **Lot 1c envoi + diff - FAIT.** Selecteur d'agent (agent.list, tous les agents, sans filtre projet) ; fonction
+  pure de formatage du message testee (`message-review.mjs`) ; GARDE passage-disparu (relit `project.asset.read` a
+  l'envoi, une remarque dont le passage n'existe plus est SIGNALEE et BLOQUEE, les autres partent) ; `chat.send({agent,text})` ;
+  instantane "avant" + remarques envoyees quittent la file (decorations retirees) ; bouton MANUEL "Voir les changements"
+  (Q1, zero event moteur) -> diff jsdiff (diffLines, BSD-3, import DYNAMIQUE = chunk lazy 1,5 Kio gzip) : MODIFIE (diff
+  ligne a ligne + "Voir la nouvelle version") / INCHANGE ("Aucun changement", jamais un faux diff) / DISPARU. Gate :
+  tsc + build 0 + test:unit + verify-kit send-diff (21 checks, falsifs : chat.send bon slug+texte, file videe, inchange
+  -> pas de faux diff, modifie -> diff exact, passage disparu -> bloque) + oracle + regressions 1a/1b vertes. FRONT PUR (0 diff sidecar).
+- **CHANTIER LOT 1 CLOS** (vue Document + commentaires + envoi/diff) apres recette Matteo. **Lot 2 (edition WYSIWYG +
+  sauvegarde) - OUVERT** : le split-off frontmatter (1a) + `reattachFrontmatter` (deja pose) sont le socle de la
+  sauvegarde ; re-mesurer alors le round-trip Plate avec la config d'edition retenue (listes classiques du 1a vs
+  indent-list du gate Phase 0), puis ajouter l'edition + la persistance. Recettes et falsif regle 9 dans la CONCEPTION.
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

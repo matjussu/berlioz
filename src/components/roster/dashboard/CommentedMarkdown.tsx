@@ -1,67 +1,90 @@
-// COMMENTAIRES DE REVIEW (lot 1b). Sur la vue Document Plate readOnly : selectionner
-// un passage (souris) ou un mot (double-clic), y attacher une remarque, le voir
-// SURLIGNE (decoration Slate, jamais une marque du document - prouve au spike), et la
-// remarque rejoint une FILE a droite. Tout est EPHEMERE (etat en memoire, aucun verbe
-// moteur, aucune persistance - decision Matteo Q2). Pas d'envoi (lot 1c), pas d'edition.
+// COMMENTAIRES DE REVIEW + ENVOI + DIFF (lots 1b + 1c). Sur la vue Document Plate
+// readOnly : selectionner un passage (souris) ou un mot (double-clic), y attacher une
+// remarque (DECORATION Slate, jamais une marque du document), accumuler une FILE, la
+// vider ; PUIS choisir un agent, ENVOYER (chat.send, texte structure), capturer un
+// INSTANTANE, et sur "Voir les changements" afficher le DIFF avant/apres. Tout est
+// EPHEMERE (etat en memoire, aucun verbe moteur cote ce composant, aucune persistance).
+// Pas d'edition (lot 2). Regle 11 : aucun emoji ni tiret long, y compris dans l'envoi.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plate, PlateContent, usePlateEditor } from "platejs/react";
 import { RangeApi } from "platejs";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { COMPONENTS, PLUGINS } from "./DocumentView";
 import { extraireContexte } from "@/lib/commentaire-contexte.mjs";
+import { formaterMessageReview } from "@/lib/message-review.mjs";
+import { splitFrontmatter } from "@/lib/frontmatter.mjs";
+import { agentHost } from "@/lib/agentHost";
 
 type Point = { path: number[]; offset: number };
 type Plage = { anchor: Point; focus: Point };
+interface Commentaire { id: string; range: Plage; passage: string; contexte: string; remarque: string }
+interface EnAttente { range: Plage; passage: string; contexte: string; rect: { top: number; left: number } | null }
+interface AgentInfo { slug: string; name?: string; status?: string }
+interface DocRead { mode: "text" | "none"; text?: string; missing?: boolean }
+type DiffPart = { value: string; added?: boolean; removed?: boolean };
+type DiffEtat = { mode: "modifie"; parts: DiffPart[] } | { mode: "inchange" } | { mode: "disparu" } | null;
 
-interface Commentaire {
-  id: string;
-  range: Plage;
-  passage: string;
-  contexte: string;
-  remarque: string;
-}
-
-interface EnAttente {
-  range: Plage;
-  passage: string;
-  contexte: string;
-  rect: { top: number; left: number } | null;
-}
+const lire = (slug: string, path: string) =>
+  agentHost.request<DocRead>("project.asset.read", { slug, path });
 
 export function CommentedMarkdown({
   markdown,
+  projectSlug,
+  path,
+  cheminRelatif,
   onCount,
 }: {
   markdown: string;
+  projectSlug: string;
+  path: string;
+  cheminRelatif: string;
   onCount?: (n: number) => void;
 }) {
   const editor = usePlateEditor({ plugins: PLUGINS, components: COMPONENTS });
+  const [contenu, setContenu] = useState(markdown);
   const [comments, setComments] = useState<Commentaire[]>([]);
   const [pending, setPending] = useState<EnAttente | null>(null);
   const [saisie, setSaisie] = useState(false);
   const [brouillon, setBrouillon] = useState("");
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [slug, setSlug] = useState("");
+  const [snapshot, setSnapshot] = useState<{ avant: string; agent: string; at: string } | null>(null);
+  const [signal, setSignal] = useState<string[]>([]);
+  const [diff, setDiff] = useState<DiffEtat>(null);
   const nextId = useRef(0);
 
   useEffect(() => {
     editor.tf.reset();
-    editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(markdown));
-    // Sonde de verification (regle 9) : expose l'editeur pour prouver que commenter ne
-    // mute pas editor.children. Inerte en prod (l'app ne lit jamais cette propriete).
+    editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(contenu));
     (window as unknown as { __docEditor?: unknown }).__docEditor = editor;
-  }, [markdown, editor]);
+  }, [contenu, editor]);
+
+  useEffect(() => {
+    let vivant = true;
+    agentHost
+      .request<AgentInfo[]>("agent.list", {})
+      .then((liste) => {
+        if (!vivant) return;
+        const arr = Array.isArray(liste) ? liste : [];
+        setAgents(arr);
+        setSlug((s) => s || arr[0]?.slug || "");
+      })
+      .catch(() => undefined);
+    return () => {
+      vivant = false;
+    };
+  }, []);
 
   useEffect(() => {
     onCount?.(comments.length);
   }, [comments.length, onCount]);
 
-  // DECORATE : pour chaque noeud texte, renvoie l'intersection avec chaque plage de
-  // commentaire, portant la prop de feuille `comment`. Ne touche jamais editor.children.
   const decorate = useCallback(
     ({ entry }: { entry: [unknown, number[]] }) => {
-      const [node, path] = entry;
+      const [node, p] = entry;
       const text = (node as { text?: string }).text;
       if (typeof text !== "string") return [];
-      const nodeRange: Plage = { anchor: { path, offset: 0 }, focus: { path, offset: text.length } };
+      const nodeRange: Plage = { anchor: { path: p, offset: 0 }, focus: { path: p, offset: text.length } };
       const out: Array<Plage & { comment: string }> = [];
       for (const c of comments) {
         const inter = RangeApi.intersection(c.range as never, nodeRange as never) as Plage | null;
@@ -72,11 +95,7 @@ export function CommentedMarkdown({
     [comments],
   );
 
-  // Selection : apres un mouse-up ou un double-clic, si la selection n'est pas vide,
-  // on prepare un commentaire (passage + contexte + position ecran du bouton flottant).
   const onSelectionSettle = useCallback(() => {
-    // Slate synchronise editor.selection APRES l'evenement (via selectionchange) ;
-    // un rAF lit trop tot. Un court delai laisse la selection se poser (mesure spike 1b).
     window.setTimeout(() => {
       const sel = editor.selection as Plage | null;
       if (!sel || RangeApi.isCollapsed(sel as never)) {
@@ -107,27 +126,68 @@ export function CommentedMarkdown({
     }, 40);
   }, [editor, saisie]);
 
-  const ouvrirSaisie = () => setSaisie(true);
-  const annuler = () => {
-    setSaisie(false);
-    setBrouillon("");
-    setPending(null);
-  };
   const valider = () => {
     if (!pending || !brouillon.trim()) return;
-    const c: Commentaire = {
-      id: "c" + ++nextId.current,
-      range: pending.range,
-      passage: pending.passage,
-      contexte: pending.contexte,
-      remarque: brouillon.trim(),
-    };
-    setComments((cs) => [...cs, c]);
+    setComments((cs) => [
+      ...cs,
+      { id: "c" + ++nextId.current, range: pending.range, passage: pending.passage, contexte: pending.contexte, remarque: brouillon.trim() },
+    ]);
     setSaisie(false);
     setBrouillon("");
     setPending(null);
   };
+  const annuler = () => { setSaisie(false); setBrouillon(""); setPending(null); };
   const supprimer = (id: string) => setComments((cs) => cs.filter((c) => c.id !== id));
+
+  // ENVOI : GARDE passage-disparu (relire, verifier chaque passage), envoyer les presents,
+  // signaler+bloquer les disparus, capturer l'instantane "avant", vider la file des envoyees.
+  const envoyer = async (aEnvoyer: Commentaire[]) => {
+    setSignal([]);
+    if (!slug) { setSignal(["Choisir un agent avant d'envoyer."]); return; }
+    if (!aEnvoyer.length) return;
+    let relu: DocRead;
+    try { relu = await lire(projectSlug, path); } catch (e) { setSignal(["Lecture du fichier impossible : " + String((e as Error)?.message ?? e).slice(0, 80)]); return; }
+    if (relu.mode === "none" || relu.missing) { setSignal(["Fichier introuvable, envoi impossible."]); return; }
+    const source = relu.text ?? "";
+    const presents = aEnvoyer.filter((c) => source.includes(c.passage));
+    const disparus = aEnvoyer.filter((c) => !source.includes(c.passage));
+    const messages = disparus.map((c) => `Passage disparu du fichier, non envoye : "${c.passage.slice(0, 40)}${c.passage.length > 40 ? "..." : ""}"`);
+    if (presents.length) {
+      const texte = formaterMessageReview(cheminRelatif, presents.map((c) => ({ passage: c.passage, contexte: c.contexte, remarque: c.remarque })));
+      try {
+        await agentHost.request("chat.send", { agent: slug, text: texte });
+      } catch (e) {
+        setSignal(["Envoi echoue : " + String((e as Error)?.message ?? e).slice(0, 80)]);
+        return;
+      }
+      setSnapshot({ avant: source, agent: slug, at: new Date().toISOString() });
+      const envoyes = new Set(presents.map((c) => c.id));
+      setComments((cs) => cs.filter((c) => !envoyes.has(c.id)));
+    }
+    setSignal(messages);
+  };
+
+  // VOIR LES CHANGEMENTS : relire, comparer a l'instantane (jsdiff en import dynamique = lazy).
+  const voirChangements = async () => {
+    if (!snapshot) return;
+    let relu: DocRead;
+    try { relu = await lire(projectSlug, path); } catch { setDiff({ mode: "disparu" }); return; }
+    if (relu.mode === "none" || relu.missing) { setDiff({ mode: "disparu" }); return; }
+    const apres = relu.text ?? "";
+    if (apres === snapshot.avant) { setDiff({ mode: "inchange" }); return; }
+    const { diffLines } = await import("diff");
+    setDiff({ mode: "modifie", parts: diffLines(snapshot.avant, apres) as DiffPart[] });
+  };
+
+  // VOIR LA NOUVELLE VERSION : recharge le rendu sur le contenu actuel, oublie l'instantane.
+  const voirNouvelleVersion = async () => {
+    let relu: DocRead;
+    try { relu = await lire(projectSlug, path); } catch { return; }
+    if (relu.mode === "text") setContenu(splitFrontmatter(relu.text ?? "").body);
+    setSnapshot(null);
+    setDiff(null);
+    setComments([]);
+  };
 
   const boutonPos = useMemo(() => {
     if (!pending) return null;
@@ -135,30 +195,105 @@ export function CommentedMarkdown({
     return { top: 96, left: 96 };
   }, [pending]);
 
+  const diffModifie = diff?.mode === "modifie" ? diff : null;
+
   return (
     <div className="flex min-h-0 flex-1">
-      {/* Colonne document : editeur read-only + detection de selection */}
-      <div
-        className="min-h-0 min-w-0 flex-1 overflow-y-auto"
-        data-testid="doc-scroll"
-        onMouseUp={onSelectionSettle}
-        onDoubleClick={onSelectionSettle}
-      >
-        <div className="max-w-[74ch] px-6 py-5 text-[14px] text-rk-bright">
-          <Plate editor={editor}>
-            <PlateContent readOnly decorate={decorate as never} className="outline-none" />
-          </Plate>
+      {/* Colonne document : editeur read-only OU vue diff */}
+      {diffModifie ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="vue-diff">
+          <div className="flex flex-none items-center justify-between gap-3 border-b border-rk-line bg-rk-header px-4 py-2">
+            <span className="text-[12.5px] text-rk-accent-txt">L'agent a modifie le document.</span>
+            <div className="flex flex-none gap-2">
+              <button type="button" onClick={() => setDiff(null)} className="rk-btn-3">Fermer le diff</button>
+              <button type="button" data-testid="nouvelle-version" onClick={voirNouvelleVersion} className="rk-btn-3 text-rk-accent-txt">
+                Voir la nouvelle version
+              </button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto py-2 font-mono text-[12.5px] leading-relaxed">
+            {diffModifie.parts.flatMap((part, pi) => {
+              const lignes = part.value.replace(/\n$/, "").split("\n");
+              const cls = part.added
+                ? "bg-emerald-500/15 text-rk-strong"
+                : part.removed
+                  ? "bg-red-500/15 text-rk-faint line-through"
+                  : "text-rk-faint";
+              const signe = part.added ? "+" : part.removed ? "-" : " ";
+              return lignes.map((ln, li) => (
+                <div key={pi + "-" + li} className={"whitespace-pre-wrap px-4 " + cls} data-diff={part.added ? "add" : part.removed ? "del" : "ctx"}>
+                  <span className="mr-2 inline-block w-3 select-none opacity-60">{signe}</span>
+                  {ln}
+                </div>
+              ));
+            })}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto"
+          data-testid="doc-scroll"
+          onMouseUp={onSelectionSettle}
+          onDoubleClick={onSelectionSettle}
+        >
+          <div className="max-w-[74ch] px-6 py-5 text-[14px] text-rk-bright">
+            <Plate editor={editor}>
+              <PlateContent readOnly decorate={decorate as never} className="outline-none" />
+            </Plate>
+          </div>
+        </div>
+      )}
 
-      {/* Volet FILE des remarques (a droite). Toujours visible : son etat vide guide. */}
-      <aside
-        data-testid="file-remarques"
-        className="flex w-[300px] flex-none flex-col border-l border-rk-line bg-rk-header"
-      >
-        <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-4 py-2.5">
-          <span className="rk-libelle">Remarques</span>
-          <span className="rk-libelle" data-testid="compteur">{comments.length}</span>
+      {/* Volet FILE + envoi */}
+      <aside data-testid="file-remarques" className="flex w-[320px] flex-none flex-col border-l border-rk-line bg-rk-header">
+        <div className="flex flex-none flex-col gap-2 border-b border-rk-line px-4 py-2.5">
+          <div className="flex items-baseline justify-between">
+            <span className="rk-libelle">Remarques</span>
+            <span className="rk-libelle" data-testid="compteur">{comments.length}</span>
+          </div>
+          {/* Selecteur d'agent : TOUS les agents, sans filtre projet (decision Matteo) */}
+          <div className="flex items-center gap-2">
+            <select
+              data-testid="selecteur-agent"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              className="min-w-0 flex-1 border border-rk-line bg-rk-field px-2 py-1 text-[12.5px] text-rk-bright outline-none"
+            >
+              {agents.length === 0 && <option value="">aucun agent</option>}
+              {agents.map((a) => (
+                <option key={a.slug} value={a.slug}>
+                  {(a.name || a.slug) + (a.status ? " (" + a.status + ")" : "")}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              data-testid="tout-envoyer"
+              disabled={!comments.length || !slug}
+              onClick={() => envoyer(comments)}
+              className="rk-btn-3 flex-none disabled:opacity-40"
+            >
+              Tout envoyer
+            </button>
+          </div>
+          {snapshot && (
+            <button type="button" data-testid="voir-changements" onClick={voirChangements} className="rk-btn-3 text-left">
+              Voir les changements ({snapshot.agent})
+            </button>
+          )}
+          {diff?.mode === "inchange" && (
+            <span data-testid="diff-inchange" className="text-[12px] text-rk-faint">Aucun changement pour l'instant.</span>
+          )}
+          {diff?.mode === "disparu" && (
+            <span data-testid="diff-disparu" className="text-[12px] text-rk-accent-txt">Le fichier a disparu.</span>
+          )}
+          {signal.length > 0 && (
+            <div data-testid="signal-envoi" className="flex flex-col gap-1 border border-rk-accent bg-rk-field px-2 py-1.5">
+              {signal.map((m, i) => (
+                <span key={i} className="text-[11.5px] text-rk-accent-txt">{m}</span>
+              ))}
+            </div>
+          )}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {comments.length === 0 ? (
@@ -172,35 +307,32 @@ export function CommentedMarkdown({
                   {c.passage}
                 </blockquote>
                 <p className="mt-1.5 text-[13px] text-rk-bright">{c.remarque}</p>
-                <button
-                  type="button"
-                  onClick={() => supprimer(c.id)}
-                  data-testid="supprimer"
-                  className="mt-1.5 text-[11px] text-rk-faint underline underline-offset-2 hover:text-rk-accent-txt"
-                >
-                  Supprimer
-                </button>
+                <div className="mt-1.5 flex gap-3 text-[11px]">
+                  <button type="button" data-testid="envoyer-un" disabled={!slug} onClick={() => envoyer([c])} className="text-rk-faint underline underline-offset-2 hover:text-rk-bright disabled:opacity-40">
+                    Envoyer
+                  </button>
+                  <button type="button" data-testid="supprimer" onClick={() => supprimer(c.id)} className="text-rk-faint underline underline-offset-2 hover:text-rk-accent-txt">
+                    Supprimer
+                  </button>
+                </div>
               </div>
             ))
           )}
         </div>
       </aside>
 
-      {/* Bouton flottant "Commenter" pres de la selection */}
       {pending && !saisie && boutonPos && (
         <button
           type="button"
           data-testid="commenter"
           onMouseDown={(e) => e.preventDefault()}
-          onClick={ouvrirSaisie}
+          onClick={() => setSaisie(true)}
           style={{ position: "fixed", top: boutonPos.top, left: boutonPos.left, zIndex: 50 }}
           className="rk-btn-3 shadow-md"
         >
           Commenter
         </button>
       )}
-
-      {/* Saisie de la remarque */}
       {pending && saisie && boutonPos && (
         <div
           style={{ position: "fixed", top: boutonPos.top, left: boutonPos.left, zIndex: 50 }}
@@ -218,9 +350,7 @@ export function CommentedMarkdown({
             placeholder="Votre remarque"
             className="w-[220px] border border-rk-line bg-rk-field px-2 py-1 text-[12.5px] text-rk-bright outline-none"
           />
-          <button type="button" data-testid="valider" onClick={valider} className="rk-btn-3">
-            Ajouter
-          </button>
+          <button type="button" data-testid="valider" onClick={valider} className="rk-btn-3">Ajouter</button>
         </div>
       )}
     </div>
