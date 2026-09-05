@@ -49,6 +49,8 @@ function salut(nom) {
 ---
 
 Fin du document.
+
+Aller sur [analytics.google.com](https://analytics.google.com) puis **Admin** puis *Gestion des acces* et valider.
 `;
 
 const TXT_BRUT = `# Ceci n'est pas un titre
@@ -78,9 +80,16 @@ const f = FIXTURES[cas] ?? FIXTURES.md;
 // Stub moteur : project.asset.read (contenu MUTABLE via window.__docContent, pour
 // simuler l'edition d'un agent ou un passage disparu), agent.list, chat.send (enregistre
 // l'appel dans window.__chatSends). Aucun bridge, aucun 8790.
-const w = window as unknown as { __docContent?: string | null; __chatSends?: Array<{ agent: string; text: string }> };
+const w = window as unknown as {
+  __docContent?: string | null;
+  __chatSends?: Array<{ agent: string; text: string }>;
+  __started?: string[];
+  __calls?: Array<{ m: string; agent: string }>;
+};
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
 w.__chatSends = [];
+w.__started = [];
+w.__calls = [];
 (agentHost as unknown as { request: (m: string, p?: unknown) => Promise<unknown> }).request = async (method, params) => {
   if (method === "project.asset.read") {
     if (w.__docContent !== undefined) {
@@ -91,13 +100,23 @@ w.__chatSends = [];
     return f.payload;
   }
   if (method === "agent.list") {
+    const demarres = w.__started ?? [];
     return [
-      { slug: "claudette", name: "Claudette", status: "stopped" },
+      { slug: "claudette", name: "Claudette", status: "running" },
       { slug: "vera", name: "Vera", status: "running" },
+      { slug: "agenttest", name: "AgentTest", status: demarres.includes("agenttest") ? "running" : "stopped" },
     ];
   }
+  if (method === "agent.start") {
+    const p = params as { agent: string };
+    w.__started!.push(p.agent);
+    w.__calls!.push({ m: "agent.start", agent: p.agent });
+    return { ok: true };
+  }
   if (method === "chat.send") {
-    w.__chatSends!.push(params as { agent: string; text: string });
+    const p = params as { agent: string; text: string };
+    w.__chatSends!.push(p);
+    w.__calls!.push({ m: "chat.send", agent: p.agent });
     return { ok: true };
   }
   return {};

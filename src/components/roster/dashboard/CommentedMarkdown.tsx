@@ -13,6 +13,7 @@ import { COMPONENTS, PLUGINS } from "./DocumentView";
 import { extraireContexte } from "@/lib/commentaire-contexte.mjs";
 import { formaterMessageReview } from "@/lib/message-review.mjs";
 import { splitFrontmatter } from "@/lib/frontmatter.mjs";
+import { aplatirTexte, normaliserPourComparaison } from "@/lib/aplatir-texte.mjs";
 import { agentHost } from "@/lib/agentHost";
 
 type Point = { path: number[]; offset: number };
@@ -141,6 +142,25 @@ export function CommentedMarkdown({
 
   // ENVOI : GARDE passage-disparu (relire, verifier chaque passage), envoyer les presents,
   // signaler+bloquer les disparus, capturer l'instantane "avant", vider la file des envoyees.
+  // Attend qu'un agent passe a running apres agent.start (poll court agent.list, timeout).
+  const attendreRunning = async (cible: string, timeoutMs: number) => {
+    const debut = Date.now();
+    while (Date.now() - debut < timeoutMs) {
+      try {
+        const liste = await agentHost.request<AgentInfo[]>("agent.list", {});
+        const a = (Array.isArray(liste) ? liste : []).find((x) => x.slug === cible);
+        if (a && a.status !== "stopped") {
+          setAgents(Array.isArray(liste) ? liste : []);
+          return true;
+        }
+      } catch {
+        /* on retente */
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    return false;
+  };
+
   const envoyer = async (aEnvoyer: Commentaire[]) => {
     setSignal([]);
     if (!slug) { setSignal(["Choisir un agent avant d'envoyer."]); return; }
@@ -149,10 +169,42 @@ export function CommentedMarkdown({
     try { relu = await lire(projectSlug, path); } catch (e) { setSignal(["Lecture du fichier impossible : " + String((e as Error)?.message ?? e).slice(0, 80)]); return; }
     if (relu.mode === "none" || relu.missing) { setSignal(["Fichier introuvable, envoi impossible."]); return; }
     const source = relu.text ?? "";
-    const presents = aEnvoyer.filter((c) => source.includes(c.passage));
-    const disparus = aEnvoyer.filter((c) => !source.includes(c.passage));
+    // GARDE RENDU CONTRE RENDU (fix 1c). Le passage vient de editor.api.string (texte RENDU,
+    // sans syntaxe Markdown) ; le source relu est du markdown BRUT. Comparer l'un a l'autre
+    // bloque a tort un passage qui traverse lien/gras/italique. On deserialise donc le source
+    // par le MEME pipeline que l'affichage, on aplatit en texte plat, on normalise, puis
+    // includes. Le vrai "disparu" (fichier modifie par l'agent) reste detecte car la relecture
+    // est fraiche. On ne strippe JAMAIS le Markdown a la main (fragile).
+    let renduNorm: string;
+    try {
+      const valeurSource = editor.getApi(MarkdownPlugin).markdown.deserialize(splitFrontmatter(source).body);
+      renduNorm = normaliserPourComparaison(aplatirTexte(valeurSource as unknown[]));
+    } catch {
+      setSignal(["Verification du fichier impossible, envoi annule."]);
+      return;
+    }
+    const existe = (c: Commentaire) => renduNorm.includes(normaliserPourComparaison(c.passage));
+    const presents = aEnvoyer.filter(existe);
+    const disparus = aEnvoyer.filter((c) => !existe(c));
     const messages = disparus.map((c) => `Passage disparu du fichier, non envoye : "${c.passage.slice(0, 40)}${c.passage.length > 40 ? "..." : ""}"`);
     if (presents.length) {
+      // COLD-START (fix recette 1c) : un agent STOPPED n'est PAS reveille par le message (la
+      // garde moteur "agent non demarre" est volontaire). On le demarre ici (agent.start, verbe
+      // existant, zero modif moteur) et on attend qu'il soit running avant d'envoyer.
+      const info = agents.find((a) => a.slug === slug);
+      if (info?.status === "stopped") {
+        try {
+          await agentHost.request("agent.start", { agent: slug });
+        } catch (e) {
+          setSignal(["Demarrage de l'agent impossible : " + String((e as Error)?.message ?? e).slice(0, 80)]);
+          return;
+        }
+        const monte = await attendreRunning(slug, 8000);
+        if (!monte) {
+          setSignal(["L'agent " + slug + " n'a pas demarre a temps, envoi annule."]);
+          return;
+        }
+      }
       const texte = formaterMessageReview(cheminRelatif, presents.map((c) => ({ passage: c.passage, contexte: c.contexte, remarque: c.remarque })));
       try {
         await agentHost.request("chat.send", { agent: slug, text: texte });

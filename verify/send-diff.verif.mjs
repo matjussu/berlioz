@@ -22,6 +22,41 @@ await settle(s.page, { extraMs: 700 });
 
 const MD = await s.page.evaluate(() => window.__docContent);
 
+// ---- FIX GARDE RENDU : un passage traversant lien + gras + italique est ENVOYE, pas bloque a tort ----
+// (bug recette : la garde comparait le texte RENDU au markdown BRUT ; ici le passage traverse le
+// formatage, donc n'existe pas verbatim dans le source). Triple-clic = paragraphe entier rendu.
+{
+  const pf = s.page.locator('[data-testid="doc-scroll"] p').last();
+  await pf.scrollIntoViewIfNeeded();
+  const box = await pf.boundingBox();
+  // selection SOURIS d'une plage qui traverse tout le paragraphe (lien + gras + italique)
+  await s.page.mouse.move(box.x + 4, box.y + 6);
+  await s.page.mouse.down();
+  await s.page.mouse.move(box.x + box.width - 8, box.y + box.height - 6, { steps: 10 });
+  await s.page.mouse.up();
+  await settle(s.page, { extraMs: 200 });
+  await s.page.waitForSelector('[data-testid="commenter"]', { timeout: 5000 });
+  await s.page.click('[data-testid="commenter"]');
+  await s.page.waitForSelector('[data-testid="saisie-remarque"]', { timeout: 3000 });
+  await s.page.fill('[data-testid="saisie-remarque"]', "revoir cette procedure");
+  await s.page.click('[data-testid="valider"]');
+  await settle(s.page, { extraMs: 220 });
+  const passageF = ((await s.page.locator('[data-testid="remarque"] blockquote').first().textContent()) || "").trim();
+  check(
+    /analytics\.google\.com/.test(passageF) && /Admin/.test(passageF) && /Gestion des acces/.test(passageF),
+    `passage traverse lien + gras + italique (passage="${passageF.slice(0, 48)}...")`,
+  );
+  await s.page.selectOption('[data-testid="selecteur-agent"]', "claudette");
+  const avant = (await s.page.evaluate(() => window.__chatSends)).length;
+  await s.page.locator('[data-testid="envoyer-un"]').first().click();
+  await settle(s.page, { extraMs: 250 });
+  check((await s.page.locator('[data-testid="signal-envoi"]').count()) === 0, "FIX : passage formate -> PAS de faux 'passage disparu'");
+  check((await s.page.evaluate(() => window.__chatSends)).length === avant + 1, "FIX : passage formate -> chat.send APPELE (envoye)");
+  check((await s.page.locator('[data-testid="remarque"]').count()) === 0, "FIX : passage formate -> la remarque quitte la file");
+  // reset des appels pour les blocs suivants (compte a partir de zero)
+  await s.page.evaluate(() => { window.__chatSends = []; });
+}
+
 async function commenter(pIndex, remarque) {
   const p = s.page.locator('[data-testid="doc-scroll"] p').nth(pIndex);
   await p.scrollIntoViewIfNeeded();
@@ -35,6 +70,33 @@ async function commenter(pIndex, remarque) {
   await settle(s.page, { extraMs: 220 });
 }
 
+// ---- COLD-START : un agent STOPPED est demarre (agent.start) AVANT chat.send ----
+{
+  await s.page.evaluate(() => { window.__calls = []; window.__chatSends = []; });
+  await commenter(2, "point pour un agent arrete");
+  await s.page.selectOption('[data-testid="selecteur-agent"]', "agenttest");
+  await s.page.locator('[data-testid="envoyer-un"]').first().click();
+  await settle(s.page, { extraMs: 500 });
+  const callsCS = await s.page.evaluate(() => window.__calls);
+  const iStart = callsCS.findIndex((c) => c.m === "agent.start" && c.agent === "agenttest");
+  const iSend = callsCS.findIndex((c) => c.m === "chat.send" && c.agent === "agenttest");
+  check(iStart >= 0, "cold-start : agent.start appele pour un agent STOPPED");
+  check(iSend >= 0 && iStart < iSend, "cold-start : agent.start AVANT chat.send");
+  check((await s.page.locator('[data-testid="remarque"]').count()) === 0, "cold-start : la remarque a bien ete envoyee (quitte la file)");
+}
+
+// ---- AGENT RUNNING : aucun agent.start inutile ----
+{
+  await s.page.evaluate(() => { window.__calls = []; });
+  await commenter(2, "point pour un agent running");
+  await s.page.selectOption('[data-testid="selecteur-agent"]', "vera");
+  await s.page.locator('[data-testid="envoyer-un"]').first().click();
+  await settle(s.page, { extraMs: 300 });
+  const callsRun = await s.page.evaluate(() => window.__calls);
+  check(!callsRun.some((c) => c.m === "agent.start"), "agent RUNNING : AUCUN agent.start (pas de cold-start inutile)");
+  check(callsRun.some((c) => c.m === "chat.send" && c.agent === "vera"), "agent running : chat.send appele directement");
+}
+
 // ---- ENVOI : 2 remarques, agent choisi, Tout envoyer ----
 await commenter(2, "reformuler l'entete");
 await commenter(4, "verifier la valeur");
@@ -42,6 +104,7 @@ check((await s.page.locator('[data-testid="remarque"]').count()) === 2, "2 remar
 // selecteur : tous les agents du stub (2), on choisit vera
 const optionsAgents = await s.page.locator('[data-testid="selecteur-agent"] option').count();
 check(optionsAgents >= 2, `selecteur peuple par agent.list (${optionsAgents} options)`);
+await s.page.evaluate(() => { window.__chatSends = []; });
 await s.page.selectOption('[data-testid="selecteur-agent"]', "vera");
 await s.page.click('[data-testid="tout-envoyer"]');
 await settle(s.page, { extraMs: 250 });

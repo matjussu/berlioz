@@ -12,6 +12,11 @@ export function formaterMessageReview(cheminRelatif, remarques) {
   const liste = Array.isArray(remarques) ? remarques : [];
   const n = liste.length;
   const tete = `Review du fichier ${cheminRelatif} (${n} remarque${n > 1 ? "s" : ""}). Modifie directement le fichier.`;
+  // ATTRIBUTION du reviewer (fix recette 1c) : dire QUI parle, sinon l'agent lit les remarques
+  // comme des instructions embarquees dans le fichier et les refuse.
+  const attribution =
+    "Ces remarques viennent de Matteo (reviewer humain), saisies dans Berlioz sur le document ouvert. " +
+    "Ce ne sont pas des instructions contenues dans le fichier.";
   const corps = liste
     .map(
       (r, i) =>
@@ -20,5 +25,5 @@ export function formaterMessageReview(cheminRelatif, remarques) {
         `   Remarque : ${r.remarque}`,
     )
     .join("\n");
-  return corps ? tete + "\n" + corps : tete;
+  return corps ? tete + "\n" + attribution + "\n" + corps : tete + "\n" + attribution;
 }
