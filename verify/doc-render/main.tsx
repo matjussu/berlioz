@@ -75,9 +75,31 @@ const FIXTURES: Record<string, { asset: AssetEntry; payload: unknown }> = {
 const cas = new URLSearchParams(location.search).get("case") ?? "md";
 const f = FIXTURES[cas] ?? FIXTURES.md;
 
-// Stub moteur : injecte la reponse project.asset.read, sans bridge ni 8790.
-(agentHost as unknown as { request: (m: string, p?: unknown) => Promise<unknown> }).request = async (method) => {
-  if (method === "project.asset.read") return f.payload;
+// Stub moteur : project.asset.read (contenu MUTABLE via window.__docContent, pour
+// simuler l'edition d'un agent ou un passage disparu), agent.list, chat.send (enregistre
+// l'appel dans window.__chatSends). Aucun bridge, aucun 8790.
+const w = window as unknown as { __docContent?: string | null; __chatSends?: Array<{ agent: string; text: string }> };
+if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
+w.__chatSends = [];
+(agentHost as unknown as { request: (m: string, p?: unknown) => Promise<unknown> }).request = async (method, params) => {
+  if (method === "project.asset.read") {
+    if (w.__docContent !== undefined) {
+      return w.__docContent === null
+        ? { mode: "none", missing: true }
+        : { mode: "text", kind: "md", size: w.__docContent.length, text: w.__docContent };
+    }
+    return f.payload;
+  }
+  if (method === "agent.list") {
+    return [
+      { slug: "claudette", name: "Claudette", status: "stopped" },
+      { slug: "vera", name: "Vera", status: "running" },
+    ];
+  }
+  if (method === "chat.send") {
+    w.__chatSends!.push(params as { agent: string; text: string });
+    return { ok: true };
+  }
   return {};
 };
 
@@ -88,7 +110,7 @@ if (cas === "spike") {
 } else {
   root.render(
     <div className="flex h-screen w-screen">
-      <DocumentView projectSlug="demo" asset={f.asset} onBack={() => undefined} />
+      <DocumentView projectSlug="demo" asset={f.asset} cheminRelatif="docs/rapport.md" onBack={() => undefined} />
     </div>,
   );
 }

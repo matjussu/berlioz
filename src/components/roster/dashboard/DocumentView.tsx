@@ -157,10 +157,12 @@ export const PLUGINS = [
 export function DocumentView({
   projectSlug,
   asset,
+  cheminRelatif,
   onBack,
 }: {
   projectSlug: string;
   asset: AssetEntry;
+  cheminRelatif: string;
   onBack: () => void;
 }) {
   const [doc, setDoc] = useState<DocRead | null>(null);
@@ -207,7 +209,13 @@ export function DocumentView({
       {doc !== null && doc.mode === "text" && estMarkdown ? (
         // .md : editeur Plate read-only + commentaires ; frontmatter retire. Ce composant
         // gere sa propre hauteur (colonne document scrollable + volet file a droite).
-        <CommentedMarkdown markdown={splitFrontmatter(doc.text ?? "").body} onCount={setCommentCount} />
+        <CommentedMarkdown
+          markdown={splitFrontmatter(doc.text ?? "").body}
+          projectSlug={projectSlug}
+          path={asset.path}
+          cheminRelatif={cheminRelatif}
+          onCount={setCommentCount}
+        />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {doc === null ? (

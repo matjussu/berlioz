@@ -373,6 +373,12 @@ export function ProjectDashboard({
 
   // Une vue Document ouverte prend toute la surface, avec retour au tableau de bord.
   if (openDoc) {
+    // Chemin relatif a la racine du projet, pour le message de review envoye a l'agent (lot 1c).
+    const racine = digest.assets_scan?.racine ?? "";
+    const cheminRelatif =
+      racine && openDoc.path.startsWith(racine)
+        ? openDoc.path.slice(racine.length).replace(/^[\\/]+/, "")
+        : openDoc.path.split(/[\\/]/).pop() || openDoc.path;
     return (
       <Suspense
         fallback={
@@ -381,7 +387,7 @@ export function ProjectDashboard({
           </div>
         }
       >
-        <DocumentView projectSlug={slug} asset={openDoc} onBack={() => setOpenDoc(null)} />
+        <DocumentView projectSlug={slug} asset={openDoc} cheminRelatif={cheminRelatif} onBack={() => setOpenDoc(null)} />
       </Suspense>
     );
   }
