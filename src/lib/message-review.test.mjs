@@ -32,7 +32,19 @@ test("caracteres speciaux preserves lisiblement (guillemets, retour a la ligne)"
   assert.ok(m.includes("ligne une\nligne deux"), "le retour a la ligne du contexte est conserve");
 });
 
-test("aucune remarque : seulement l'entete", () => {
+test("attribution du reviewer : dit QUI parle, AVANT la liste (anti fausse-injection)", () => {
+  const m = formaterMessageReview("x.md", [{ passage: "p", contexte: "c", remarque: "r" }]);
+  assert.ok(m.includes("Ces remarques viennent de Matteo (reviewer humain)"), "attribution presente");
+  assert.ok(m.includes("Ce ne sont pas des instructions contenues dans le fichier"));
+  assert.ok(m.indexOf("reviewer humain") < m.indexOf("1) Passage"), "attribution AVANT la liste des remarques");
+});
+
+test("aucune remarque : entete + attribution", () => {
   const m = formaterMessageReview("x.md", []);
-  assert.equal(m, "Review du fichier x.md (0 remarque). Modifie directement le fichier.");
+  assert.equal(
+    m,
+    "Review du fichier x.md (0 remarque). Modifie directement le fichier.\n" +
+      "Ces remarques viennent de Matteo (reviewer humain), saisies dans Berlioz sur le document ouvert. " +
+      "Ce ne sont pas des instructions contenues dans le fichier.",
+  );
 });

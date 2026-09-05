@@ -142,6 +142,25 @@ export function CommentedMarkdown({
 
   // ENVOI : GARDE passage-disparu (relire, verifier chaque passage), envoyer les presents,
   // signaler+bloquer les disparus, capturer l'instantane "avant", vider la file des envoyees.
+  // Attend qu'un agent passe a running apres agent.start (poll court agent.list, timeout).
+  const attendreRunning = async (cible: string, timeoutMs: number) => {
+    const debut = Date.now();
+    while (Date.now() - debut < timeoutMs) {
+      try {
+        const liste = await agentHost.request<AgentInfo[]>("agent.list", {});
+        const a = (Array.isArray(liste) ? liste : []).find((x) => x.slug === cible);
+        if (a && a.status !== "stopped") {
+          setAgents(Array.isArray(liste) ? liste : []);
+          return true;
+        }
+      } catch {
+        /* on retente */
+      }
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    return false;
+  };
+
   const envoyer = async (aEnvoyer: Commentaire[]) => {
     setSignal([]);
     if (!slug) { setSignal(["Choisir un agent avant d'envoyer."]); return; }
@@ -169,6 +188,23 @@ export function CommentedMarkdown({
     const disparus = aEnvoyer.filter((c) => !existe(c));
     const messages = disparus.map((c) => `Passage disparu du fichier, non envoye : "${c.passage.slice(0, 40)}${c.passage.length > 40 ? "..." : ""}"`);
     if (presents.length) {
+      // COLD-START (fix recette 1c) : un agent STOPPED n'est PAS reveille par le message (la
+      // garde moteur "agent non demarre" est volontaire). On le demarre ici (agent.start, verbe
+      // existant, zero modif moteur) et on attend qu'il soit running avant d'envoyer.
+      const info = agents.find((a) => a.slug === slug);
+      if (info?.status === "stopped") {
+        try {
+          await agentHost.request("agent.start", { agent: slug });
+        } catch (e) {
+          setSignal(["Demarrage de l'agent impossible : " + String((e as Error)?.message ?? e).slice(0, 80)]);
+          return;
+        }
+        const monte = await attendreRunning(slug, 8000);
+        if (!monte) {
+          setSignal(["L'agent " + slug + " n'a pas demarre a temps, envoi annule."]);
+          return;
+        }
+      }
       const texte = formaterMessageReview(cheminRelatif, presents.map((c) => ({ passage: c.passage, contexte: c.contexte, remarque: c.remarque })));
       try {
         await agentHost.request("chat.send", { agent: slug, text: texte });

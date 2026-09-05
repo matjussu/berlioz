@@ -70,6 +70,33 @@ async function commenter(pIndex, remarque) {
   await settle(s.page, { extraMs: 220 });
 }
 
+// ---- COLD-START : un agent STOPPED est demarre (agent.start) AVANT chat.send ----
+{
+  await s.page.evaluate(() => { window.__calls = []; window.__chatSends = []; });
+  await commenter(2, "point pour un agent arrete");
+  await s.page.selectOption('[data-testid="selecteur-agent"]', "agenttest");
+  await s.page.locator('[data-testid="envoyer-un"]').first().click();
+  await settle(s.page, { extraMs: 500 });
+  const callsCS = await s.page.evaluate(() => window.__calls);
+  const iStart = callsCS.findIndex((c) => c.m === "agent.start" && c.agent === "agenttest");
+  const iSend = callsCS.findIndex((c) => c.m === "chat.send" && c.agent === "agenttest");
+  check(iStart >= 0, "cold-start : agent.start appele pour un agent STOPPED");
+  check(iSend >= 0 && iStart < iSend, "cold-start : agent.start AVANT chat.send");
+  check((await s.page.locator('[data-testid="remarque"]').count()) === 0, "cold-start : la remarque a bien ete envoyee (quitte la file)");
+}
+
+// ---- AGENT RUNNING : aucun agent.start inutile ----
+{
+  await s.page.evaluate(() => { window.__calls = []; });
+  await commenter(2, "point pour un agent running");
+  await s.page.selectOption('[data-testid="selecteur-agent"]', "vera");
+  await s.page.locator('[data-testid="envoyer-un"]').first().click();
+  await settle(s.page, { extraMs: 300 });
+  const callsRun = await s.page.evaluate(() => window.__calls);
+  check(!callsRun.some((c) => c.m === "agent.start"), "agent RUNNING : AUCUN agent.start (pas de cold-start inutile)");
+  check(callsRun.some((c) => c.m === "chat.send" && c.agent === "vera"), "agent running : chat.send appele directement");
+}
+
 // ---- ENVOI : 2 remarques, agent choisi, Tout envoyer ----
 await commenter(2, "reformuler l'entete");
 await commenter(4, "verifier la valeur");
@@ -77,6 +104,7 @@ check((await s.page.locator('[data-testid="remarque"]').count()) === 2, "2 remar
 // selecteur : tous les agents du stub (2), on choisit vera
 const optionsAgents = await s.page.locator('[data-testid="selecteur-agent"] option').count();
 check(optionsAgents >= 2, `selecteur peuple par agent.list (${optionsAgents} options)`);
+await s.page.evaluate(() => { window.__chatSends = []; });
 await s.page.selectOption('[data-testid="selecteur-agent"]', "vera");
 await s.page.click('[data-testid="tout-envoyer"]');
 await settle(s.page, { extraMs: 250 });
