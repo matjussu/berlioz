@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import "./harness.css";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { DocumentView } from "@/components/roster/dashboard/DocumentView";
+import { Spike } from "./spike";
 
 const MD_RICHE = `---
 title: Fixture riche
@@ -80,8 +81,14 @@ const f = FIXTURES[cas] ?? FIXTURES.md;
   return {};
 };
 
-createRoot(document.getElementById("root")!).render(
-  <div className="flex h-screen w-screen">
-    <DocumentView projectSlug="demo" asset={f.asset} onBack={() => undefined} />
-  </div>,
-);
+const root = createRoot(document.getElementById("root")!);
+if (cas === "spike") {
+  // Spike lot 1b : decorations Slate sur l'editeur readOnly reel (pas de fixture moteur).
+  root.render(<Spike />);
+} else {
+  root.render(
+    <div className="flex h-screen w-screen">
+      <DocumentView projectSlug="demo" asset={f.asset} onBack={() => undefined} />
+    </div>,
+  );
+}

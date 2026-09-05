@@ -8,7 +8,7 @@
 // Regle 11 : aucun emoji ni tiret long dans cette surface.
 
 import { useEffect, useState } from "react";
-import { Plate, PlateContent, PlateElement, PlateLeaf, usePlateEditor } from "platejs/react";
+import { createPlatePlugin, PlateElement, PlateLeaf } from "platejs/react";
 import type { PlateElementProps, PlateLeafProps } from "platejs/react";
 import { BasicBlocksPlugin, BasicMarksPlugin } from "@platejs/basic-nodes/react";
 import { TableCellHeaderPlugin, TableCellPlugin, TablePlugin, TableRowPlugin } from "@platejs/table/react";
@@ -24,6 +24,7 @@ import { MarkdownPlugin } from "@platejs/markdown";
 import remarkGfm from "remark-gfm";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { splitFrontmatter } from "@/lib/frontmatter.mjs";
+import { CommentedMarkdown } from "./CommentedMarkdown";
 
 // La forme rendue par project.asset.read (moteur). mode "text" = contenu complet ;
 // mode "none" + missing = fichier disparu ; mode "none" + reason = type non textuel.
@@ -84,7 +85,31 @@ function TableElement(props: PlateElementProps) {
   );
 }
 
-const COMPONENTS: Record<string, React.FC<PlateElementProps> | React.FC<PlateLeafProps>> = {
+// Surlignage d'un commentaire = une DECORATION Slate (lot 1b, decision Q2), PAS une
+// marque du document : rendue comme une feuille <mark> avec data-comment, elle ne
+// touche JAMAIS editor.children (prouve au spike lot 1b).
+function CommentLeaf(props: PlateLeafProps) {
+  const id = (props.leaf as { comment?: string }).comment;
+  return (
+    <PlateLeaf
+      as="mark"
+      className="rounded-[2px] bg-rk-accent/25 text-rk-strong"
+      {...props}
+      attributes={{ ...props.attributes, "data-comment": id } as PlateLeafProps["attributes"]}
+    />
+  );
+}
+
+// Un plugin POSSEDE le type de feuille `comment` (isLeaf) et le rend via CommentLeaf.
+// Mesure spike lot 1b : un composant du `components` map NE suffit PAS pour une
+// decoration - une decoration doit etre portee par un plugin (comme FindReplacePlugin).
+export const CommentLeafPlugin = createPlatePlugin({
+  key: "comment",
+  node: { isLeaf: true },
+  render: { node: CommentLeaf },
+});
+
+export const COMPONENTS: Record<string, React.FC<PlateElementProps> | React.FC<PlateLeafProps>> = {
   h1: bloc("h1", "mt-6 mb-3 text-[22px] font-semibold tracking-tight text-rk-strong"),
   h2: bloc("h2", "mt-5 mb-2.5 text-[18px] font-semibold tracking-tight text-rk-strong"),
   h3: bloc("h3", "mt-4 mb-2 text-[15.5px] font-semibold text-rk-strong"),
@@ -111,9 +136,10 @@ const COMPONENTS: Record<string, React.FC<PlateElementProps> | React.FC<PlateLea
   code: marque("code", "border border-rk-line bg-rk-field px-1 py-0.5 font-mono text-[12.5px] text-rk-bright"),
 };
 
-const PLUGINS = [
+export const PLUGINS = [
   BasicBlocksPlugin,
   BasicMarksPlugin,
+  CommentLeafPlugin,
   TablePlugin,
   TableRowPlugin,
   TableCellPlugin,
@@ -128,22 +154,6 @@ const PLUGINS = [
   MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } }),
 ];
 
-// Rend un corps Markdown (frontmatter DEJA retire) en lecture seule.
-function PlateMarkdownView({ markdown }: { markdown: string }) {
-  const editor = usePlateEditor({ plugins: PLUGINS, components: COMPONENTS });
-  useEffect(() => {
-    editor.tf.reset();
-    editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(markdown));
-  }, [markdown, editor]);
-  return (
-    <div className="max-w-[74ch] px-6 py-5 text-[14px] text-rk-bright">
-      <Plate editor={editor}>
-        <PlateContent readOnly className="outline-none" />
-      </Plate>
-    </div>
-  );
-}
-
 export function DocumentView({
   projectSlug,
   asset,
@@ -154,7 +164,11 @@ export function DocumentView({
   onBack: () => void;
 }) {
   const [doc, setDoc] = useState<DocRead | null>(null);
+  const [commentCount, setCommentCount] = useState(0);
+  const [confirmFermeture, setConfirmFermeture] = useState(false);
   const label = nomFichier(asset.path);
+  // Fermer la vue avec des remarques non envoyees (ephemeres) demande confirmation.
+  const demanderRetour = () => (commentCount > 0 ? setConfirmFermeture(true) : onBack());
 
   useEffect(() => {
     let alive = true;
@@ -179,7 +193,7 @@ export function DocumentView({
       {/* En-tete : la porte de retour (une vue sans retour n'est atteignable
           qu'une fois) + le nom du fichier + son type. */}
       <div className="flex flex-none items-center gap-3 border-b border-rk-line px-4 py-2.5">
-        <button type="button" onClick={onBack} className="rk-btn-3 flex-none" aria-label="Revenir au tableau de bord du projet">
+        <button type="button" data-testid="retour" onClick={demanderRetour} className="rk-btn-3 flex-none" aria-label="Revenir au tableau de bord du projet">
           Retour
         </button>
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-rk-strong" title={asset.path}>
@@ -190,25 +204,48 @@ export function DocumentView({
         </span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {doc === null ? (
-          <p className="rk-pulse-slow px-6 py-5 text-[12px] text-rk-ghost">chargement…</p>
-        ) : doc.mode === "none" && doc.missing ? (
-          <p className="px-6 py-5 text-[13px] text-rk-accent-txt">Fichier introuvable.</p>
-        ) : doc.mode === "none" ? (
-          <p className="px-6 py-5 text-[13px] text-rk-faint">
-            Aperçu indisponible{doc.reason ? ` : ${doc.reason}` : ""}.
-          </p>
-        ) : estMarkdown ? (
-          // .md : rendu Markdown, frontmatter retire (jamais donne a Plate ni affiche).
-          <PlateMarkdownView markdown={splitFrontmatter(doc.text ?? "").body} />
-        ) : (
-          // .txt (et autres textes) : aucune interpretation, monospace brut.
-          <pre className="overflow-x-auto px-6 py-5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-rk-bright">
-            {doc.text}
-          </pre>
-        )}
-      </div>
+      {doc !== null && doc.mode === "text" && estMarkdown ? (
+        // .md : editeur Plate read-only + commentaires ; frontmatter retire. Ce composant
+        // gere sa propre hauteur (colonne document scrollable + volet file a droite).
+        <CommentedMarkdown markdown={splitFrontmatter(doc.text ?? "").body} onCount={setCommentCount} />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {doc === null ? (
+            <p className="rk-pulse-slow px-6 py-5 text-[12px] text-rk-ghost">chargement…</p>
+          ) : doc.mode === "none" && doc.missing ? (
+            <p className="px-6 py-5 text-[13px] text-rk-accent-txt">Fichier introuvable.</p>
+          ) : doc.mode === "none" ? (
+            <p className="px-6 py-5 text-[13px] text-rk-faint">
+              Aperçu indisponible{doc.reason ? ` : ${doc.reason}` : ""}.
+            </p>
+          ) : (
+            // .txt (et autres textes) : aucune interpretation, monospace brut.
+            <pre className="overflow-x-auto px-6 py-5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-rk-bright">
+              {doc.text}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {/* Confirmation de fermeture : les remarques sont ephemeres (aucune persistance). */}
+      {confirmFermeture && (
+        <div
+          data-testid="confirm-fermeture"
+          className="flex flex-none items-center justify-between gap-3 border-t border-rk-accent bg-rk-field px-4 py-2.5"
+        >
+          <span className="text-[12.5px] text-rk-accent-txt">
+            {commentCount} remarque{commentCount > 1 ? "s" : ""} non envoyee{commentCount > 1 ? "s" : ""} seront perdues.
+          </span>
+          <div className="flex flex-none gap-2">
+            <button type="button" onClick={() => setConfirmFermeture(false)} className="rk-btn-3">
+              Annuler
+            </button>
+            <button type="button" onClick={onBack} data-testid="fermer-quand-meme" className="rk-btn-3 text-rk-accent-txt">
+              Fermer quand meme
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
