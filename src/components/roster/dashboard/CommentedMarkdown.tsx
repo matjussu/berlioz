@@ -13,6 +13,7 @@ import { COMPONENTS, PLUGINS } from "./DocumentView";
 import { extraireContexte } from "@/lib/commentaire-contexte.mjs";
 import { formaterMessageReview } from "@/lib/message-review.mjs";
 import { splitFrontmatter } from "@/lib/frontmatter.mjs";
+import { aplatirTexte, normaliserPourComparaison } from "@/lib/aplatir-texte.mjs";
 import { agentHost } from "@/lib/agentHost";
 
 type Point = { path: number[]; offset: number };
@@ -149,8 +150,23 @@ export function CommentedMarkdown({
     try { relu = await lire(projectSlug, path); } catch (e) { setSignal(["Lecture du fichier impossible : " + String((e as Error)?.message ?? e).slice(0, 80)]); return; }
     if (relu.mode === "none" || relu.missing) { setSignal(["Fichier introuvable, envoi impossible."]); return; }
     const source = relu.text ?? "";
-    const presents = aEnvoyer.filter((c) => source.includes(c.passage));
-    const disparus = aEnvoyer.filter((c) => !source.includes(c.passage));
+    // GARDE RENDU CONTRE RENDU (fix 1c). Le passage vient de editor.api.string (texte RENDU,
+    // sans syntaxe Markdown) ; le source relu est du markdown BRUT. Comparer l'un a l'autre
+    // bloque a tort un passage qui traverse lien/gras/italique. On deserialise donc le source
+    // par le MEME pipeline que l'affichage, on aplatit en texte plat, on normalise, puis
+    // includes. Le vrai "disparu" (fichier modifie par l'agent) reste detecte car la relecture
+    // est fraiche. On ne strippe JAMAIS le Markdown a la main (fragile).
+    let renduNorm: string;
+    try {
+      const valeurSource = editor.getApi(MarkdownPlugin).markdown.deserialize(splitFrontmatter(source).body);
+      renduNorm = normaliserPourComparaison(aplatirTexte(valeurSource as unknown[]));
+    } catch {
+      setSignal(["Verification du fichier impossible, envoi annule."]);
+      return;
+    }
+    const existe = (c: Commentaire) => renduNorm.includes(normaliserPourComparaison(c.passage));
+    const presents = aEnvoyer.filter(existe);
+    const disparus = aEnvoyer.filter((c) => !existe(c));
     const messages = disparus.map((c) => `Passage disparu du fichier, non envoye : "${c.passage.slice(0, 40)}${c.passage.length > 40 ? "..." : ""}"`);
     if (presents.length) {
       const texte = formaterMessageReview(cheminRelatif, presents.map((c) => ({ passage: c.passage, contexte: c.contexte, remarque: c.remarque })));

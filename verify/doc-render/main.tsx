@@ -49,6 +49,8 @@ function salut(nom) {
 ---
 
 Fin du document.
+
+Aller sur [analytics.google.com](https://analytics.google.com) puis **Admin** puis *Gestion des acces* et valider.
 `;
 
 const TXT_BRUT = `# Ceci n'est pas un titre
