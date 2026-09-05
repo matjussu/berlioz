@@ -1426,6 +1426,42 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - LOT 1a LIVRE, 1b/1c OUVERTS
+
+> Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
+> RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
+> agent qui MODIFIE directement le fichier, puis voir un diff avant/apres. Q1=a (l'agent edite, pas de
+> track changes), Q2=a (commentaires ephemeres), Q3=a (lot 1 = lecture+commentaires+envoi+diff ; edition
+> WYSIWYG = lot 2). Socle editeur Plate des le lot 1 en lecture seule.
+> Phase 0 rendue le 05/09 : `docs/CONCEPTION-editeur-md-review.md`. Branche `dev/berlioz-editeur-md-review-phase0`.
+
+- **Gate lib Plate - FAIT (Phase 0).** Verdict : Plate tient, pas de Milkdown. Mesure round-trip sur 24 .md
+  reels (Plate 53.3.11) : 0 throw, 0 perte de bloc (perte mots <= 0,2 %, fragments URL/code inline),
+  idempotent 23/24 (le 24e = MOC Obsidian dense en callouts/wikilinks). Tableaux/code/liens preserves.
+  Trace : `plate-gate/out/metrics.json` (scratchpad, jetable). Bundle mesure 1,08 Mo / 328 Kio gzip (majorant).
+- **Frontmatter (split-off) - FAIT (lot 1a).** Livre : fonction pure `src/lib/frontmatter.mjs` (detache le
+  bloc `---...---` avant Plate, re-prefixe verbatim) + test hermetique `frontmatter.test.mjs` (partition octet
+  pour octet). Sans ca, Plate detruit la structure du frontmatter (`---` -> `***`) ; `remark-frontmatter`
+  in-Plate ECARTE (mesure 8/8 = non preserve). Frontmatter CACHE a l'ecran (Q3).
+- **Verbe moteur `project.asset.read` - FAIT (lot 1a), additif lecture seule.** Livre : contenu COMPLET, MEMES
+  gardes que `previewAsset` (liste blanche du scan, hors-racine refuse, introuvable gracieux) ; `project.asset.preview`
+  et son plafond 2000 INTACTS. Falsif `asset-read-unguarded` rougit (test-projet D16 : sous le levier, un .md
+  hors racine fuirait son contenu).
+- **Declencheur du diff - TRANCHE (Q1 Matteo 05/09) : bouton manuel seul, ZERO event moteur, au lot 1c.**
+  Mesure : `chat.inbound` emis SEULEMENT par le connecteur Telegram sur message humain entrant
+  (`connector.mjs:340/416`), jamais sur edition d'un agent ; aucun event "agent a edite le fichier" (aucun
+  watcher fs). Un declencheur auto demanderait un nouvel event moteur (fin de tour agent) - non retenu.
+- **Ancrage commentaires - TRANCHE (Q2 Matteo 05/09) : DECORATION Slate, pas le mark. Spike au lot 1b.**
+  Le mark `comment` mute le document (tension read-only + ephemere) ; la decoration ne mute pas, l'ancre
+  envoyee a l'agent reste le texte cite. A verifier dans l'app reelle au lot 1b.
+- **Lot 1a vue Document - FAIT.** Vue Document read-only Plate (titres, gras/italique/barre, code inline+bloc,
+  listes semantiques ul/ol/li, tableaux, liens, blockquote, hr), montee dans Projets/ProjectDashboard/AssetCard,
+  bouton Retour ; `.txt` brut ; frontmatter cache ; fichier introuvable gere ; Plate charge a la DEMANDE
+  (React.lazy). Gate : tsc + build 0 + test:unit 150 + falsif D16 + verify-kit vue Document (13 checks, .txt
+  sans interpretation et frontmatter cache falsifies) + oracle vision 3 captures. Bundle Plate MESURE : 229 Kio
+  gzip en chunk lazy (l'app hors document reste a 122 Kio gzip). **1b commentaires+file (decoration, Q2) / 1c
+  envoi+diff (bouton manuel, Q1) - OUVERT.** Recettes et falsif regle 9 par surface dans la CONCEPTION.
+
 ## 1. EN COURS ET CHANTIERS DE FOND
 
 > La pause du 09/08 est LEVEE : le projet est actif (le chantier "Nouvel agent" vient d'etre livre en 5 briques, ci-dessus). L'encadre "PROJET EN PAUSE" du 09/08 a ete retire car il ne decrit plus l'etat courant. Les notes ci-dessous sont des chantiers de fond encore ouverts, conservees comme etat de reference.
