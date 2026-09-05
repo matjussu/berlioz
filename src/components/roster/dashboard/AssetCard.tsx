@@ -33,9 +33,22 @@ function nomFichier(p: string): string {
   return bouts[bouts.length - 1] || p;
 }
 
-export function AssetCard({ projectSlug, asset }: { projectSlug: string; asset: AssetEntry }) {
+export function AssetCard({
+  projectSlug,
+  asset,
+  onOpen,
+}: {
+  projectSlug: string;
+  asset: AssetEntry;
+  /** Ouvrir dans la vue Document en lecture seule (lot 1a) plutot que dans
+   *  l'application du systeme. Fourni uniquement la ou une vue Document existe. */
+  onOpen?: (asset: AssetEntry) => void;
+}) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const label = nomFichier(asset.path);
+  // Un document texte s'ouvre RENDU dans Berlioz ; les autres types (image, pdf)
+  // s'ouvrent dans l'application du systeme comme avant.
+  const ouvrableDansBerlioz = Boolean(onOpen) && (asset.kind === "md" || asset.kind === "txt");
 
   useEffect(() => {
     let alive = true;
@@ -71,8 +84,8 @@ export function AssetCard({ projectSlug, asset }: { projectSlug: string; asset: 
   return (
     <button
       type="button"
-      onClick={ouvrir}
-      title={`Ouvrir ${asset.path}`}
+      onClick={ouvrableDansBerlioz ? () => onOpen!(asset) : ouvrir}
+      title={ouvrableDansBerlioz ? `Ouvrir ${label} dans Berlioz` : `Ouvrir ${asset.path}`}
       className="rk-fade flex flex-col overflow-hidden border border-rk-line bg-rk-header text-left transition-colors hover:border-rk-accent"
     >
       <div className="flex h-[104px] items-center justify-center overflow-hidden bg-rk-field">

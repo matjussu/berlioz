@@ -55,7 +55,7 @@ import { ensureProject, readProject, listProjects, projectDir, appendJsonl, raci
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { scanAssets } from "./projects/scan.mjs";
-import { previewAsset } from "./projects/preview.mjs";
+import { previewAsset, readAsset } from "./projects/preview.mjs";
 import {
   creerMagasinPlanning,
   poserInstantane,
@@ -4366,6 +4366,10 @@ const METHODS = {
   // prefixe de dossier.
   "project.asset.preview": ({ slug, path: assetPath }) =>
     previewAsset(WORKSPACE, slug, assetPath),
+  // Lecture PLEIN-TEXTE (lot 1a vue Document) : contenu complet, lecture seule,
+  // memes gardes que l'apercu. L'apercu et son plafond 2000 restent intacts.
+  "project.asset.read": ({ slug, path: assetPath }) =>
+    readAsset(WORKSPACE, slug, assetPath),
   "project.decision": ({ slug, title, rationale, by, provenance }) => {
     if (!title || !String(title).trim()) throw new Error("titre de decision requis");
     const entry = {

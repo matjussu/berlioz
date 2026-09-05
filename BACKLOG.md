@@ -1426,7 +1426,7 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
-## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - PHASE 0 RENDUE, GO en attente
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - LOT 1a LIVRE, 1b/1c OUVERTS
 
 > Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
 > RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
@@ -1439,22 +1439,28 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   reels (Plate 53.3.11) : 0 throw, 0 perte de bloc (perte mots <= 0,2 %, fragments URL/code inline),
   idempotent 23/24 (le 24e = MOC Obsidian dense en callouts/wikilinks). Tableaux/code/liens preserves.
   Trace : `plate-gate/out/metrics.json` (scratchpad, jetable). Bundle mesure 1,08 Mo / 328 Kio gzip (majorant).
-- **Frontmatter (split-off) - OUVERT (lot 1a).** Mesure : sans handler, Plate detruit la structure du
-  frontmatter (`---` -> `***`, YAML parse en Markdown), touche aussi des docs projet. Mitigation split-off
-  MESUREE octet pour octet sur 8 fichiers, 0 perte corps ; `remark-frontmatter` in-Plate ECARTE (ne preserve
-  pas, mesure 8/8 = non).
-- **Verbe moteur lecture plein-texte - OUVERT (lot 1a), BESOIN MOTEUR additif.** Mesure : `project.asset.preview`
-  plafonne a 2000 car (`preview.mjs` `MAX_TEXT_CHARS`) -> ne peut ni rendre un doc complet (Bloc 1) ni relire
-  pour le diff (Bloc 4). Lecture seule. Seul besoin moteur du lot 1.
-- **Declencheur du diff - OUVERT (a trancher Matteo).** Mesure : `chat.inbound` emis SEULEMENT par le
-  connecteur Telegram sur message humain entrant (`connector.mjs:340/416`), jamais sur edition d'un agent ;
-  aucun event "agent a edite le fichier" (aucun watcher fs). MVP retenu = bouton manuel "Voir les changements"
-  (zero moteur) ; declencheur auto = nouvel event moteur (fin de tour agent).
-- **Ancrage commentaires (decoration vs mark) - OUVERT (spike lot-1b).** Le mark `comment` mute le document
-  (tension read-only + ephemere) ; decoration Slate recommandee (ne mute pas), l'ancre envoyee a l'agent
-  reste le texte cite. A verifier dans l'app reelle.
-- **Lot 1a vue Document / 1b commentaires+file / 1c envoi+diff - OUVERT.** Recettes intermediaires et
-  falsification regle 9 par surface dans la CONCEPTION. Aucun code de prod avant checkpoint GO Jarvis.
+- **Frontmatter (split-off) - FAIT (lot 1a).** Livre : fonction pure `src/lib/frontmatter.mjs` (detache le
+  bloc `---...---` avant Plate, re-prefixe verbatim) + test hermetique `frontmatter.test.mjs` (partition octet
+  pour octet). Sans ca, Plate detruit la structure du frontmatter (`---` -> `***`) ; `remark-frontmatter`
+  in-Plate ECARTE (mesure 8/8 = non preserve). Frontmatter CACHE a l'ecran (Q3).
+- **Verbe moteur `project.asset.read` - FAIT (lot 1a), additif lecture seule.** Livre : contenu COMPLET, MEMES
+  gardes que `previewAsset` (liste blanche du scan, hors-racine refuse, introuvable gracieux) ; `project.asset.preview`
+  et son plafond 2000 INTACTS. Falsif `asset-read-unguarded` rougit (test-projet D16 : sous le levier, un .md
+  hors racine fuirait son contenu).
+- **Declencheur du diff - TRANCHE (Q1 Matteo 05/09) : bouton manuel seul, ZERO event moteur, au lot 1c.**
+  Mesure : `chat.inbound` emis SEULEMENT par le connecteur Telegram sur message humain entrant
+  (`connector.mjs:340/416`), jamais sur edition d'un agent ; aucun event "agent a edite le fichier" (aucun
+  watcher fs). Un declencheur auto demanderait un nouvel event moteur (fin de tour agent) - non retenu.
+- **Ancrage commentaires - TRANCHE (Q2 Matteo 05/09) : DECORATION Slate, pas le mark. Spike au lot 1b.**
+  Le mark `comment` mute le document (tension read-only + ephemere) ; la decoration ne mute pas, l'ancre
+  envoyee a l'agent reste le texte cite. A verifier dans l'app reelle au lot 1b.
+- **Lot 1a vue Document - FAIT.** Vue Document read-only Plate (titres, gras/italique/barre, code inline+bloc,
+  listes semantiques ul/ol/li, tableaux, liens, blockquote, hr), montee dans Projets/ProjectDashboard/AssetCard,
+  bouton Retour ; `.txt` brut ; frontmatter cache ; fichier introuvable gere ; Plate charge a la DEMANDE
+  (React.lazy). Gate : tsc + build 0 + test:unit 150 + falsif D16 + verify-kit vue Document (13 checks, .txt
+  sans interpretation et frontmatter cache falsifies) + oracle vision 3 captures. Bundle Plate MESURE : 229 Kio
+  gzip en chunk lazy (l'app hors document reste a 122 Kio gzip). **1b commentaires+file (decoration, Q2) / 1c
+  envoi+diff (bouton manuel, Q1) - OUVERT.** Recettes et falsif regle 9 par surface dans la CONCEPTION.
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

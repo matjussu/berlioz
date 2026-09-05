@@ -1,0 +1,6 @@
+/* CSS du harness : reprend le theme + la base de l'app, et force Tailwind a
+   scanner ../../src (sinon, root = verify/doc-render, il ne verrait pas les
+   classes de DocumentView et le rendu du harness serait non style - artefact du
+   harness, pas de la prod). */
+@import "../../src/index.css";
+@source "../../src";

@@ -610,6 +610,55 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   fs.rmSync(OLD_REPO, { recursive: true, force: true });
 }
 
+// ---------- D16 lecture PLEIN-TEXTE d'un asset (project.asset.read, lot 1a) ----------
+// La vue Document a besoin du CONTENU COMPLET : l'apercu plafonne a 2000 car et ne
+// convient ni au rendu d'un document, ni a la relecture pour un diff. Nouveau verbe
+// ADDITIF project.asset.read : plein-texte, lecture seule, MEMES gardes que l'apercu
+// (liste blanche du scan, hors-racine refuse, introuvable gracieux). La garde rougit
+// sous asset-read-unguarded. Le plafond 2000 de l'apercu reste INTACT.
+{
+  // un .md plus long que le plafond d'apercu (2000 car)
+  const corps = "# Doc long\n\n" + "ligne de contenu reel numero repere\n".repeat(120);
+  const gros = path.join(REPO, "doc-long.md");
+  fs.writeFileSync(gros, corps);
+  check(corps.length > 2000, "D16: prerequis - le doc depasse 2000 car");
+
+  const d = await s.rpc("project.digest", { slug: "roster" });
+  const entry = d.assets.find((a) => path.basename(a.path) === "doc-long.md");
+  check(Boolean(entry), "D16: le doc long est un asset scanne");
+
+  const full = await s.rpc("project.asset.read", { slug: "roster", path: entry.path });
+  check(full.mode === "text" && full.text === corps, "D16: read rend le CONTENU COMPLET (non tronque)");
+  check(full.text.length > 2000, "D16: le contenu depasse les 2000 car de l'apercu");
+
+  // le plafond de l'APERCU reste intact
+  const prev = await s.rpc("project.asset.preview", { slug: "roster", path: entry.path });
+  check(
+    prev.mode === "text" && prev.truncated === true && prev.text.length === 2000,
+    "D16: project.asset.preview et son plafond 2000 NE SONT PAS touches"
+  );
+
+  // GARDE : un fichier hors liste blanche du scan (du code) est REFUSE (rougit sous asset-read-unguarded)
+  const code2 = path.join(REPO, "outil2.ts");
+  fs.writeFileSync(code2, "export const y = 2;\n");
+  let refuse = false;
+  try { await s.rpc("project.asset.read", { slug: "roster", path: code2 }); } catch { refuse = true; }
+  check(refuse, "D16: read REFUSE un chemin hors liste blanche du scan (rougit sous asset-read-unguarded)");
+
+  // GARDE (falsif nette) : un .md HORS racine ne doit jamais fuir en plein-texte
+  const secret = path.join(os.tmpdir(), `secret-hors-projet-${Date.now()}.md`);
+  fs.writeFileSync(secret, "# secret hors projet\ndonnees privees a ne jamais servir\n");
+  let refuseHors = false;
+  try { await s.rpc("project.asset.read", { slug: "roster", path: secret }); } catch { refuseHors = true; }
+  check(refuseHors, "D16: read REFUSE un .md HORS racine (sous asset-read-unguarded il fuirait le contenu)");
+  fs.rmSync(secret, { force: true });
+
+  // fichier disparu -> introuvable, rien invente
+  fs.rmSync(gros);
+  const gone = await s.rpc("project.asset.read", { slug: "roster", path: entry.path });
+  check(gone.mode === "none" && gone.missing === true, "D16: fichier disparu = introuvable");
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });

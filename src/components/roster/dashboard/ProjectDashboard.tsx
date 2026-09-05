@@ -8,7 +8,7 @@
 // invente serait le pire cas. Ils reviendront avec le niveau 2 de la spec
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import type {
   AgentStatus,
   AssetEntry,
@@ -23,6 +23,11 @@ import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 import { AssetCard } from "./AssetCard";
+// Charge a la demande : Plate (l'editeur/lecteur Markdown) ne pese sur le bundle
+// que lorsqu'on ouvre reellement un document.
+const DocumentView = lazy(() =>
+  import("./DocumentView").then((m) => ({ default: m.DocumentView })),
+);
 
 const CHAMP =
   " border border-rk-line bg-rk-field px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-rk-line";
@@ -348,6 +353,10 @@ export function ProjectDashboard({
   // Un agent absent du registre n'est pas "rien" : son nom n'a pas ete
   // mesure. Le libelle le dit en toutes lettres plutot qu'en tiret.
   const nameOf = (a?: string) => (a && agents[a]?.name) || a || "non mesuré";
+  // Vue Document (lot 1a) : ouvrir un .md/.txt en lecture seule remplace le
+  // tableau de bord. L'etat se reinitialise en changeant de projet, car
+  // ProjectDashboard est monte avec key={selected} (Projets.tsx).
+  const [openDoc, setOpenDoc] = useState<AssetEntry | null>(null);
 
   if (!digest) {
     return (
@@ -359,6 +368,21 @@ export function ProjectDashboard({
           Lecture du tableau de bord…
         </div>
       </main>
+    );
+  }
+
+  // Une vue Document ouverte prend toute la surface, avec retour au tableau de bord.
+  if (openDoc) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-w-0 flex-1 items-center justify-center text-[13px] text-rk-faint">
+            chargement…
+          </div>
+        }
+      >
+        <DocumentView projectSlug={slug} asset={openDoc} onBack={() => setOpenDoc(null)} />
+      </Suspense>
     );
   }
 
@@ -635,7 +659,7 @@ export function ProjectDashboard({
                     </div>
                     <div className="grid grid-cols-4 gap-4">
                       {groupe.items.map((a: AssetEntry) => (
-                        <AssetCard key={a.path} projectSlug={slug} asset={a} />
+                        <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
                       ))}
                     </div>
                   </div>

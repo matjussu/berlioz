@@ -84,3 +84,39 @@ export function previewAsset(workspaceDir, slug, target) {
   // pas une vignette.
   return { mode: "none", kind, size };
 }
+
+// LECTURE PLEIN-TEXTE (lot 1a). La vue Document a besoin du CONTENU COMPLET :
+// l'apercu ci-dessus plafonne a MAX_TEXT_CHARS (2000) et ne convient donc ni au
+// rendu d'un document, ni a la relecture pour un diff (lot 1c). Ce verbe est
+// ADDITIF et LECTURE SEULE, avec EXACTEMENT les memes gardes que previewAsset
+// (liste blanche du scan point par point, introuvable gracieux). previewAsset et
+// son plafond ne sont pas touches.
+//
+// FALSIFICATION (regle 9) : asset-read-unguarded court-circuite la liste blanche.
+// Sous ce levier, un fichier texte hors liste blanche (par ex. un .md hors racine)
+// devient lisible en plein-texte. La garde doit rougir.
+export function readAsset(workspaceDir, slug, target) {
+  const racine = racineProjet(readProject(workspaceDir, slug));
+  const abs = path.resolve(String(target ?? ""));
+
+  // CAS GRACIEUX identique a l'apercu : emplacement valide mais disparu.
+  if (cheminScannable(racine, abs) && !fs.existsSync(abs)) {
+    return { mode: "none", missing: true, reason: "fichier introuvable" };
+  }
+
+  // LISTE BLANCHE (meme regle exacte que l'apercu). Rougit sous asset-read-unguarded.
+  if (!estAssetScanne(racine, abs) && !sabotaged("asset-read-unguarded")) {
+    throw new Error("lecture refusee : ce chemin n'est pas un asset de ce projet");
+  }
+
+  const kind = path.extname(abs).replace(".", "").toLowerCase();
+  const size = fs.statSync(abs).size;
+
+  // La vue Document ne rend que du texte ; un binaire n'a pas de contenu a lire.
+  if (!TEXT_KINDS.has(kind)) {
+    return { mode: "none", kind, size, reason: "type non textuel" };
+  }
+
+  // Contenu COMPLET, sans troncature (c'est la difference avec l'apercu).
+  return { mode: "text", kind, size, text: fs.readFileSync(abs, "utf8") };
+}

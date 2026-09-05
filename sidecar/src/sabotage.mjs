@@ -202,6 +202,8 @@ export const SABOTAGES = {
   // propriete n'existe plus ne protege rien. Trace : docs/SUCCESSIONS.md.
   "meta-unguarded": "agentStatus jette quand l'agent.json d'un agent connu est illisible",
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
+  "asset-read-unguarded":
+    "project.asset.read court-circuite la liste blanche du scan : un fichier hors liste blanche (par ex. un .md hors racine) devient lisible en PLEIN-TEXTE au lieu d'etre refuse (la garde de lecture tombe)",
   "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
   "mobile-listen-anywhere": "la vue mobile ecoute sur toutes les interfaces par defaut",
   "routage-sans-resolution": "un channel-out sans chat_id part sans resolution du reply_to",
