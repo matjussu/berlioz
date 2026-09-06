@@ -59,10 +59,46 @@ const TXT_BRUT = `# Ceci n'est pas un titre
 Ligne finale en texte brut.
 `;
 
+// Fixture LONGUE (lot 1d) : un rapport realiste assez haut pour DEBORDER le
+// conteneur de diff (viewport desktop 1280x800, ~35 lignes visibles), avec deux
+// cibles uniques - PREMIERE_CIBLE bien SOUS le premier ecran (ligne ~47),
+// DERNIERE_CIBLE tout en bas - pour prouver que le defilement vise la PREMIERE
+// modification dans l'ordre du document, pas la derniere ni le haut. Formatage
+// riche (gras, italique, liens) comme les vrais docs (lecon faux-vert-de-fixture
+// du 05/09 : la fixture porte ce que le vrai document porte).
+const paraLong = (n: number) =>
+  `Paragraphe de contexte numero ${n} avec un **terme en gras**, un mot en *italique* et un [lien](https://example.com/${n}) pour tenir la densite d'un vrai rapport.`;
+const AVANT_CIBLE = Array.from({ length: 20 }, (_, i) => paraLong(i + 1)).join("\n\n");
+const ENTRE_CIBLES = Array.from({ length: 8 }, (_, i) => paraLong(i + 21)).join("\n\n");
+const LONG_MD = `# Rapport trimestriel de la plateforme
+
+## Contexte general
+
+${AVANT_CIBLE}
+
+## Point d'attention principal
+
+PREMIERE_CIBLE originale : ce point demande une decision rapide avant la fin du mois.
+
+## Chantiers en cours
+
+${ENTRE_CIBLES}
+
+## Prochaines etapes
+
+DERNIERE_CIBLE originale : action a mener en toute derniere position du document.
+
+Fin du rapport.
+`;
+
 const FIXTURES: Record<string, { asset: AssetEntry; payload: unknown }> = {
   md: {
     asset: { path: "/projet/demo/rapport.md", kind: "md", bytes: MD_RICHE.length, mtime: new Date().toISOString() },
     payload: { mode: "text", kind: "md", size: MD_RICHE.length, text: MD_RICHE },
+  },
+  long: {
+    asset: { path: "/projet/demo/rapport-long.md", kind: "md", bytes: LONG_MD.length, mtime: new Date().toISOString() },
+    payload: { mode: "text", kind: "md", size: LONG_MD.length, text: LONG_MD },
   },
   txt: {
     asset: { path: "/projet/demo/notes.txt", kind: "txt", bytes: TXT_BRUT.length, mtime: new Date().toISOString() },
@@ -85,13 +121,20 @@ const w = window as unknown as {
   __chatSends?: Array<{ agent: string; text: string }>;
   __started?: string[];
   __calls?: Array<{ m: string; agent: string }>;
+  __reads?: Array<{ at: number }>;
 };
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
+if (cas === "long") w.__docContent = LONG_MD;
 w.__chatSends = [];
 w.__started = [];
 w.__calls = [];
+// __reads : chaque lecture project.asset.read (lot 1d) - compte les polls du diff
+// automatique pour falsifier "ne demarre pas sans envoi / s'arrete au 1er diff /
+// s'arrete au timeout / aucune requete apres arret".
+w.__reads = [];
 (agentHost as unknown as { request: (m: string, p?: unknown) => Promise<unknown> }).request = async (method, params) => {
   if (method === "project.asset.read") {
+    w.__reads!.push({ at: Date.now() });
     if (w.__docContent !== undefined) {
       return w.__docContent === null
         ? { mode: "none", missing: true }

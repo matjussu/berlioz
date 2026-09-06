@@ -1426,7 +1426,7 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
-## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - CHANTIER LOT 1 CLOS (1a + 1b + 1c livres), lot 2 ouvert
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - CHANTIER LOT 1 CLOS (1a + 1b + 1c + 1d livres), lot 2 ouvert
 
 > Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
 > RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
@@ -1451,6 +1451,8 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   Mesure : `chat.inbound` emis SEULEMENT par le connecteur Telegram sur message humain entrant
   (`connector.mjs:340/416`), jamais sur edition d'un agent ; aucun event "agent a edite le fichier" (aucun
   watcher fs). Un declencheur auto demanderait un nouvel event moteur (fin de tour agent) - non retenu.
+  **REVIREMENT Matteo 06/09** : le diff AUTOMATIQUE est finalement demande. Realise SANS event moteur au lot
+  1d (ci-dessous) par un polling FRONT borne de `project.asset.read` ; le bouton manuel reste en secours.
 - **Ancrage commentaires (decoration Slate, Q2) - FAIT au lot 1b, PROUVE.** Spike : la decoration s'affiche,
   coexiste, survit au scroll/re-render et NE mute PAS editor.children (temoin : egalite stricte avant/apres +
   aucune prop comment dans le document). Catch : une decoration doit etre portee par un PLUGIN (createPlatePlugin
@@ -1476,10 +1478,29 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   ligne a ligne + "Voir la nouvelle version") / INCHANGE ("Aucun changement", jamais un faux diff) / DISPARU. Gate :
   tsc + build 0 + test:unit + verify-kit send-diff (21 checks, falsifs : chat.send bon slug+texte, file videe, inchange
   -> pas de faux diff, modifie -> diff exact, passage disparu -> bloque) + oracle + regressions 1a/1b vertes. FRONT PUR (0 diff sidecar).
-- **CHANTIER LOT 1 CLOS** (vue Document + commentaires + envoi/diff) apres recette Matteo. **Lot 2 (edition WYSIWYG +
-  sauvegarde) - OUVERT** : le split-off frontmatter (1a) + `reattachFrontmatter` (deja pose) sont le socle de la
-  sauvegarde ; re-mesurer alors le round-trip Plate avec la config d'edition retenue (listes classiques du 1a vs
-  indent-list du gate Phase 0), puis ajouter l'edition + la persistance. Recettes et falsif regle 9 dans la CONCEPTION.
+- **Lot 1d diff AUTOMATIQUE + defilement + diff sans barre - FAIT (2026-09-06).** REVIREMENT de Q1 (bouton manuel
+  seul -> le diff apparait tout seul), voie FRONT PURE conservee (ZERO event moteur, moteur non modifie, 0 diff
+  sidecar). Trois livrables : (1) diff SANS barre - la gouttiere de signes +/- retiree, la couleur seule porte le
+  sens (vert = ajout, rouge barre = retrait), lisibilite ligne a ligne gardee (min-h sur les lignes vides, sinon un
+  div vide s'effondre) ; (2) diff AUTOMATIQUE - des qu'un instantane existe (snapshot pose UNIQUEMENT par envoyer,
+  donc "un envoi est parti"), polling BORNE de `project.asset.read` : INTERVALLE 2500 ms (fenetre 2-3 s demandee),
+  TIMEOUT 90000 ms - borne PRUDENTE, NON mesuree empiriquement (aucun releve de duree reelle d'edition d'agent a ce
+  jour, regle 13), a affiner sur retour d'usage ; arret au 1er changement / disparu / timeout ; AUCUNE requete sans
+  instantane ni apres arret ; bouton manuel "Voir les changements" conserve en secours (couvre le timeout) ; (3) a
+  l'affichage (auto ou manuel), DEFILEMENT a la 1re modification dans l'ordre du document (pas la derniere, pas le
+  haut). Gate : tsc + build 0 + verify-kit `send-diff-auto` (24 checks : ne demarre pas sans envoi, s'arrete au 1er
+  diff / au timeout, aucune lecture apres arret, bouton manuel en secours, defilement cible PREMIERE_CIBLE en haut /
+  DERNIERE_CIBLE plus bas, diff sans barre en assertion DOM) + FALSIF regle 9 par LEVIER explicite `saboterArret`
+  (poll non borne -> les lectures continuent apres le diff, ce qui PROUVE que le check d'arret mord) + red-demo (la
+  suite entiere rougit sur le composant d'origine) + regressions send-diff (manuel) / doc-view / comment-flow vertes
+  + oracle vision 2 captures (send-diff-auto, send-diff-scroll). Seam de test : `window.__pollDiffConfig`
+  (intervalleMs / timeoutMs / desactive / saboterArret), defaut = valeurs prod. Branche `feat/berlioz-editeur-md-lot1d`,
+  base main 2ababb8.
+- **CHANTIER LOT 1 CLOS** (vue Document + commentaires + envoi/diff + diff auto/defilement 1d) apres recette Matteo.
+  **Lot 2 (edition WYSIWYG + sauvegarde) - OUVERT** : le split-off frontmatter (1a) + `reattachFrontmatter` (deja pose)
+  sont le socle de la sauvegarde ; re-mesurer alors le round-trip Plate avec la config d'edition retenue (listes
+  classiques du 1a vs indent-list du gate Phase 0), puis ajouter l'edition + la persistance. Recettes et falsif regle 9
+  dans la CONCEPTION. **Derniere surface Reglages "Vue mobile" - NON COMMENCE** (Reglages 4/5, cf section 0.x plus haut).
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 
