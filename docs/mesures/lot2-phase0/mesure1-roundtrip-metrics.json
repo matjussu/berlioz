@@ -1,0 +1,936 @@
+{
+  "generatedAt": "2026-09-06T10:46:58.624Z",
+  "config": "edition list-classic (DocumentView plugins, headless base)",
+  "summary": {
+    "n": 24,
+    "throws": 0,
+    "idempotent_raw": "22/24",
+    "nonIdempotent": [
+      {
+        "file": "06-README.md",
+        "zone": "projets",
+        "textLoss": 0
+      },
+      {
+        "file": "17-MOC_Projets.md",
+        "zone": "vault",
+        "textLoss": 0
+      }
+    ],
+    "textFidelity_zeroLoss": "21/24",
+    "filesWithTextLoss": [
+      {
+        "file": "03-STRATEGIE_VISION_2026-04-16.md",
+        "zone": "projets",
+        "textLoss": 249,
+        "pct": 3.42,
+        "sample": [
+          "ton",
+          "STI2D",
+          "mention",
+          "bien",
+          "Centre",
+          "ans"
+        ]
+      },
+      {
+        "file": "09-2026-04-20-landing-readkode-audit.md",
+        "zone": "projets",
+        "textLoss": 79,
+        "pct": 2.778,
+        "sample": [
+          "retiré",
+          "Research",
+          "Dora",
+          "dev",
+          "passé",
+          "Microsoft"
+        ]
+      },
+      {
+        "file": "13-LLM_Final.md",
+        "zone": "projets",
+        "textLoss": 34,
+        "pct": 0.748,
+        "sample": [
+          "présent",
+          "utilisateur",
+          "etablissement",
+          "formation",
+          "S1",
+          "Question"
+        ]
+      }
+    ],
+    "maxTextLossPct": 3.42,
+    "rootCauseTextLoss": "fence de code IMBRIQUE dans un item de liste -> contenu du fence perdu (repro minimal repro-fence-in-list.mjs : CONTENU preserve=false)",
+    "byteIdentical": "0/24 (attendu ~0 : un serialiseur reformate toujours)",
+    "frontmatterReattach": "15/15 (octet pour octet, split-off)",
+    "tableDrift": [],
+    "fenceDrift": [],
+    "htmlDrift": [
+      {
+        "file": "03-STRATEGIE_VISION_2026-04-16.md",
+        "html": [
+          6,
+          0
+        ]
+      },
+      {
+        "file": "06-README.md",
+        "html": [
+          21,
+          14
+        ]
+      },
+      {
+        "file": "14-responses_pre_insersup.md",
+        "html": [
+          7,
+          1
+        ]
+      }
+    ],
+    "calloutObsidian": [
+      {
+        "file": "15-RidKod-i18n.md",
+        "src": 1,
+        "r1": 0
+      },
+      {
+        "file": "16-Telegram_Stabilit_.md",
+        "src": 1,
+        "r1": 0
+      },
+      {
+        "file": "17-MOC_Projets.md",
+        "src": 2,
+        "r1": 0
+      },
+      {
+        "file": "18-MOC-Orders.md",
+        "src": 2,
+        "r1": 0
+      },
+      {
+        "file": "19-Polymarket-Agent.md",
+        "src": 3,
+        "r1": 0
+      },
+      {
+        "file": "20-RidKod-Marketing-Etat.md",
+        "src": 2,
+        "r1": 0
+      },
+      {
+        "file": "21-contradiction-protocol.md",
+        "src": 1,
+        "r1": 0
+      },
+      {
+        "file": "22-Frontia-Dashboard.md",
+        "src": 1,
+        "r1": 0
+      },
+      {
+        "file": "23-Berlioz-Mobile-Cinq-Garanties-Rouges-2026-08-01.md",
+        "src": 1,
+        "r1": 0
+      },
+      {
+        "file": "24-Berlioz-Reveil-WSL-EN-PAUSE-Reprise-2026-07-31.md",
+        "src": 1,
+        "r1": 0
+      }
+    ]
+  },
+  "rows": [
+    {
+      "file": "01-04-platform-side-status.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "wikilink",
+        "rawhtml",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "1/1",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        20,
+        20
+      ],
+      "html": [
+        2,
+        2
+      ]
+    },
+    {
+      "file": "02-CLAUDE.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "wikilink",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "1/1",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        3,
+        3
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "03-STRATEGIE_VISION_2026-04-16.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "frontmatter",
+        "rawhtml",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 249,
+      "textLossPct": 3.42,
+      "lostSample": [
+        "ton",
+        "STI2D",
+        "mention",
+        "bien",
+        "Centre",
+        "ans"
+      ],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        18,
+        18
+      ],
+      "fence": [
+        6,
+        6
+      ],
+      "html": [
+        6,
+        0
+      ]
+    },
+    {
+      "file": "04-component.md",
+      "zone": "projets",
+      "features": [
+        "code",
+        "frontmatter",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        0,
+        0
+      ],
+      "fence": [
+        4,
+        4
+      ],
+      "html": [
+        2,
+        2
+      ]
+    },
+    {
+      "file": "05-vision-design-ux.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "06-README.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": false,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        14,
+        14
+      ],
+      "html": [
+        21,
+        14
+      ]
+    },
+    {
+      "file": "07-sprint11-P1-1-backstop-b-soft-rerun-2026-05-01.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        7,
+        7
+      ]
+    },
+    {
+      "file": "08-session-detail-design-brief.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        4,
+        4
+      ],
+      "fence": [
+        26,
+        26
+      ],
+      "html": [
+        3,
+        3
+      ]
+    },
+    {
+      "file": "09-2026-04-20-landing-readkode-audit.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 79,
+      "textLossPct": 2.778,
+      "lostSample": [
+        "retiré",
+        "Research",
+        "Dora",
+        "dev",
+        "passé",
+        "Microsoft"
+      ],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        7,
+        7
+      ],
+      "fence": [
+        8,
+        8
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "10-frontend-builder.md",
+      "zone": "projets",
+      "features": [
+        "code",
+        "frontmatter",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        0,
+        0
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        2,
+        2
+      ]
+    },
+    {
+      "file": "11-feedback_img_dimensions_css_height.md",
+      "zone": "projets",
+      "features": [
+        "frontmatter",
+        "wikilink",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/1",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        0,
+        0
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "12-feedback_pr_patterns.md",
+      "zone": "projets",
+      "features": [
+        "code",
+        "frontmatter",
+        "rawhtml",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        0,
+        0
+      ],
+      "fence": [
+        18,
+        18
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "13-LLM_Final.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 34,
+      "textLossPct": 0.748,
+      "lostSample": [
+        "présent",
+        "utilisateur",
+        "etablissement",
+        "formation",
+        "S1",
+        "Question"
+      ],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        9,
+        9
+      ],
+      "fence": [
+        18,
+        18
+      ],
+      "html": [
+        1,
+        1
+      ]
+    },
+    {
+      "file": "14-responses_pre_insersup.md",
+      "zone": "projets",
+      "features": [
+        "table",
+        "code",
+        "rawhtml",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 0,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        12,
+        12
+      ],
+      "html": [
+        7,
+        1
+      ]
+    },
+    {
+      "file": "15-RidKod-i18n.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "code",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/2",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "16-Telegram_Stabilit_.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "code",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode",
+        "link"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/2",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        6,
+        6
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "17-MOC_Projets.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "code",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": false,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/14",
+      "calloutSrc": 2,
+      "calloutR1": 0,
+      "tableSep": [
+        5,
+        5
+      ],
+      "fence": [
+        4,
+        4
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "18-MOC-Orders.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "code",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/5",
+      "calloutSrc": 2,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        6,
+        6
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "19-Polymarket-Agent.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/0",
+      "calloutSrc": 3,
+      "calloutR1": 0,
+      "tableSep": [
+        2,
+        2
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "20-RidKod-Marketing-Etat.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/2",
+      "calloutSrc": 2,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "21-contradiction-protocol.md",
+      "zone": "vault",
+      "features": [
+        "code",
+        "frontmatter",
+        "callout",
+        "wikilink"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/1",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        0,
+        0
+      ],
+      "fence": [
+        2,
+        2
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "22-Frontia-Dashboard.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/3",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "23-Berlioz-Mobile-Cinq-Garanties-Rouges-2026-08-01.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/2",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        0,
+        0
+      ]
+    },
+    {
+      "file": "24-Berlioz-Reveil-WSL-EN-PAUSE-Reprise-2026-07-31.md",
+      "zone": "vault",
+      "features": [
+        "table",
+        "frontmatter",
+        "callout",
+        "wikilink",
+        "inlinecode"
+      ],
+      "throw": false,
+      "idempotent": true,
+      "byteIdentical": false,
+      "textLoss": 0,
+      "textLossPct": 0,
+      "lostSample": [],
+      "wikiKept": "0/3",
+      "calloutSrc": 1,
+      "calloutR1": 0,
+      "tableSep": [
+        1,
+        1
+      ],
+      "fence": [
+        0,
+        0
+      ],
+      "html": [
+        0,
+        0
+      ]
+    }
+  ]
+}

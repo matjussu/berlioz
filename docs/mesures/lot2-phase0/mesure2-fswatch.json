@@ -1,0 +1,84 @@
+{
+  "node": "v22.22.1",
+  "platform": "linux 6.6.87.2-microsoft-standard-WSL2",
+  "tests": {
+    "recursive": {
+      "supported": true,
+      "error": null,
+      "deepEventSeen": true,
+      "events": [
+        {
+          "ev": "rename",
+          "fn": "a/b/nested.md"
+        }
+      ]
+    },
+    "writeFile": {
+      "events": [
+        {
+          "ev": "rename",
+          "fn": "doc.md",
+          "t": 1788691692677
+        },
+        {
+          "ev": "change",
+          "fn": "doc.md",
+          "t": 1788691692677
+        },
+        {
+          "ev": "change",
+          "fn": "doc.md",
+          "t": 1788691692829
+        }
+      ],
+      "changeSeen": true,
+      "renameSeen": true
+    },
+    "atomicRename": {
+      "events": [
+        {
+          "ev": "rename",
+          "fn": ".doc.md.tmp-123"
+        },
+        {
+          "ev": "change",
+          "fn": ".doc.md.tmp-123"
+        },
+        {
+          "ev": "rename",
+          "fn": ".doc.md.tmp-123"
+        },
+        {
+          "ev": "rename",
+          "fn": "doc.md"
+        }
+      ],
+      "targetEvents": 1,
+      "tmpEvents": 3,
+      "note": "le verbe write ecrit un temp PREFIXE '.' (exclu du scan .*) puis rename ; le watcher devra filtrer les temp"
+    },
+    "burst": {
+      "writes": 5,
+      "eventsRecus": 2,
+      "changeEvents": 1,
+      "offsetsMs": [
+        4,
+        4
+      ],
+      "note": "un debounce 300ms/chemin ramene une rafale a 1 evenement effectif"
+    },
+    "cost": {
+      "watchers": 200,
+      "setupMs": 2,
+      "rssDeltaKB": 128,
+      "perWatcherKB": 0.64
+    },
+    "exclusions": {
+      "recursiveAvailable": true,
+      "err": null,
+      "firedOnNodeModules": true,
+      "firedOnGit": true,
+      "note": "si recursif indispo, on surveille par dossier et on n'entre pas dans les exclus (comme scan.dossierExclu) ; si dispo, il faut filtrer le chemin a la reception"
+    }
+  }
+}

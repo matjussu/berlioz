@@ -1507,6 +1507,31 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   sont le socle de la sauvegarde ; re-mesurer alors le round-trip Plate avec la config d'edition retenue (listes
   classiques du 1a vs indent-list du gate Phase 0), puis ajouter l'edition + la persistance. Recettes et falsif regle 9
   dans la CONCEPTION. **Derniere surface Reglages "Vue mobile" - NON COMMENCE** (Reglages 4/5, cf section 0.x plus haut).
+- **LOT 2 PHASE 0 - FAIT (2026-09-06).** Analyse-d'abord, aucun code. Conception :
+  `docs/CONCEPTION-editeur-md-lot2.md` ; traces de mesure COMMITEES `docs/mesures/lot2-phase0/`
+  (on ne reperd pas la trace comme au lot 1). Branche `feat/berlioz-editeur-md-lot2-phase0`, base 3f06ba6.
+  - **Mesure 1 (round-trip config EDITION list-classic, 24 docs reels)** : 0 throw, idempotent 22/24
+    (les 2 non-idempotents sont SANS perte de texte), fidelite texte plat 21/24 sans perte, 3/24 avec
+    perte REELLE (max 3,42 %), cause racine unique PROUVEE (repro minimal) = **fence de code imbrique
+    dans un item de liste** -> contenu du fence perdu. Frontmatter 15/15 octet pour octet. Verdict :
+    PROCEDER, le garde de fidelite (compare le TEXTE PLAT, pas le markdown brut) detecte et BLOQUE la
+    perte. Instrument corrige en cours de route (mots bruts 4,08 % = faux, echappement `a\_b` ; texte
+    plat 3,42 % = vrai). Le round-trip laisse ouvert au lot 1 (indent-list vs list-classic) est tranche ici.
+  - **Mesure 2 (fs.watch natif sur ce WSL, Node 22.22.1)** : recursif SUPPORTE (mesure), writeFile ->
+    change, rename atomique = 1 evenement propre sur la cible (temp `.`-prefixe a filtrer), rafale 5 -> 2
+    evenements (debounce 300 ms OK), cout negligeable (0,64 Ko/watcher, 1 watcher recursif/projet),
+    recursif fire sur node_modules/.git donc filtrage a la reception obligatoire. Non mesure : FS reseau,
+    franchissement WSL/Windows.
+  - **Dette polling -> evenement (notee au 1d) : SOLDEE en conception.** Le polling front 2,5 s du 1d est
+    remplace par l'evenement moteur `project.asset.changed` (fs.watch + debounce 300 ms + origine
+    berlioz/externe), bouton manuel conserve en secours. Verbe `project.asset.write` (garde `estAssetScanne`
+    reutilisee + levier `asset-write-unguarded` + atomicite temp+rename + empreinte sha256), `read` etendu
+    additivement au hash, souscription par verbe explicite `project.asset.watch` (2 declencheurs de
+    liberation). Decoupage propose : **2a moteur** (verbe+event+falsifs, front intact, deployable seul) /
+    **2b edition** (mode Edition + garde fidelite) / **2c conflit + retrait polling**. 8 falsifs regle 9 par
+    surface dans la CONCEPTION. En attente du checkpoint GO Jarvis puis ordre 2a. Questions ouvertes Matteo :
+    deploy groupe vs intermediaire apres 2a ; fence-in-list en lecture seule a l'ouverture ou blocage au save ;
+    perimetre de la barre d'outils.
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

@@ -1,0 +1,13 @@
+import { createSlateEditor } from "platejs";
+import { MarkdownPlugin, deserializeMd, serializeMd } from "@platejs/markdown";
+import remarkGfm from "remark-gfm";
+import { BaseBasicBlocksPlugin, BaseBasicMarksPlugin } from "@platejs/basic-nodes";
+import { BaseLinkPlugin } from "@platejs/link";
+import { BaseCodeBlockPlugin, BaseCodeLinePlugin } from "@platejs/code-block";
+import { BaseBulletedListPlugin, BaseNumberedListPlugin, BaseListItemPlugin, BaseListItemContentPlugin } from "@platejs/list-classic";
+const ed = () => createSlateEditor({ plugins: [BaseBasicBlocksPlugin, BaseBasicMarksPlugin, BaseLinkPlugin, BaseBulletedListPlugin, BaseNumberedListPlugin, BaseListItemPlugin, BaseListItemContentPlugin, BaseCodeBlockPlugin, BaseCodeLinePlugin, MarkdownPlugin.configure({ options: { remarkPlugins: [remarkGfm] } })] });
+const rt = (md) => { const e = ed(); return serializeMd(e, { value: deserializeMd(e, md) }); };
+const fenceInList = "1. Item avec un bloc de code fence indente :\n   ```\n   CONTENU_INTERNE_MIAGE\n   ligne deux du fence\n   ```\n2. Item suivant\n";
+const out = rt(fenceInList);
+console.log("--- entree ---\n"+fenceInList+"--- sortie ---\n"+out);
+console.log("CONTENU_INTERNE_MIAGE preserve:", /CONTENU_INTERNE_MIAGE/.test(out));
