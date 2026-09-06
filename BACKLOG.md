@@ -1532,6 +1532,31 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     surface dans la CONCEPTION. En attente du checkpoint GO Jarvis puis ordre 2a. Questions ouvertes Matteo :
     deploy groupe vs intermediaire apres 2a ; fence-in-list en lecture seule a l'ouverture ou blocage au save ;
     perimetre de la barre d'outils.
+- **LOT 2A (socle moteur) - LIVRE (2026-09-06).** Front intact (polling 1d en place jusqu'au 2c), deployable mais
+  NON deploye (deploy groupe en fin, decision Matteo). Branche `feat/berlioz-editeur-md-lot2a-moteur`, base main a04f691.
+  - Empreinte sha256 partagee (`projects/empreinte.mjs`) : UNE fonction, utilisee par read, write et le watcher.
+  - `project.asset.read` etendu ADDITIVEMENT : `hash` dans le retour mode "text" (appelants 1a/1c/1d inchanges,
+    regression test-projet D16 verte).
+  - Verbe `project.asset.write` (`projects/write.mjs`) : garde `estAssetScanne` REUTILISEE + restriction md/txt +
+    baseHash OBLIGATOIRE (absent -> refus "empreinte de base manquante", amendement revue Jarvis) + conflit
+    baseHash != disque -> `{ok:false,conflict,current,hash}` sans ecriture + ecriture atomique temp+rename (fenetre
+    TOCTOU assumee, documentee) + memo de la derniere ecriture Berlioz par chemin (supervisor). Leviers regle 9 :
+    `asset-write-unguarded`, `write-throw-before-rename`.
+  - Evenement `project.asset.changed {slug,path,hash,origine}` (`projects/watch.mjs`) : **CORRECTION mesuree** - le
+    watcher est NON-recursif sur le DOSSIER du document ouvert, pas recursif sur la racine. Mesure du 06/09
+    (`docs/mesures/lot2-phase0/diag-rename.mjs`) : un fs.watch recursif CESSE de voir un fichier apres un temp+rename
+    (delta 0), or l'ecriture Berlioz EST un temp+rename -> il aurait ete aveugle aux ecritures externes suivantes ; le
+    non-recursif sur le dossier survit. Debounce 300 ms, origine berlioz/externe par comparaison d'empreinte. Levier
+    `asset-origine-toujours-berlioz`.
+  - Verbe `project.asset.watch {slug,path,on}` : un seul watcher, liberation par on:false ET par la deconnexion du
+    client (`dev-bridge.mjs` envoie on:false a ws.close ; en Tauri l'arret du process ferme le watcher). Le verbe write
+    N'EMET PAS l'evenement (le FS est la seule verite). `HostEvent` additif dans `agentHost.ts` (le pont forwarde deja).
+  - **Falsifs regle 9 TOUS VERTS** (`sidecar/test-asset-write-watch.mjs`, harness moteur sans 8790, 25 checks) : les 4
+    vecteurs partages (bon baseHash -> ok+event berlioz ; baseHash perime -> conflict+current sans ecriture ; hors
+    projet -> refus ; ecriture externe -> event externe < 1 s) + RED-DEMOS sous leviers (garde tombe -> hors-projet
+    inscriptible ; comparaison sabotee -> externe mal etiquete berlioz ; throw entre temp/rename -> cible intacte +
+    orphelin temp) + desarmement (aucun event apres on:false). Regressions : test-projet D16 verte, build front (tsc+vite) 0.
+    2b (edition + garde fidelite) et 2c (conflit + retrait polling) restent ouverts.
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

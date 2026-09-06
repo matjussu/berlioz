@@ -131,6 +131,15 @@ wss.on("connection", (ws) => {
   }
   ws.on("close", () => {
     clients.delete(ws);
+    // Lot 2a : le client est parti -> desarmer toute surveillance d'asset (le
+    // watcher ne doit pas survivre a la fenetre qui l'a ouvert). Sur reload, la
+    // page re-arme a la reouverture du document. Le supervisor est encore vivant
+    // (le watchdog ne le tue qu'apres la grace) donc l'ecriture stdin aboutit.
+    try {
+      sup.stdin.write(JSON.stringify({ method: "project.asset.watch", params: { on: false } }) + "\n");
+    } catch {
+      /* stdin deja ferme (supervisor en arret) : rien a desarmer */
+    }
     armerWatchdog(); // plus de client apres qu'il y en a eu un -> grace puis auto-terminaison
   });
   client = ws;

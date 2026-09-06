@@ -35,7 +35,7 @@ Manifeste `docs/mesures/lot2-phase0/corpus-manifest.json` (chemin source + sha25
 copie de contenu). **Ecart, cf S8** : le corpus lot 1 (`plate-gate/`) n'a jamais ete
 commite, il est irrecuperable ; ce corpus est equivalent-par-methode, pas identique.
 
-**Resultats** (`docs/mesures/lot2-phase0/metrics.json`, banc `plate-edition-gate/measure1.mjs`) :
+**Resultats** (`docs/mesures/lot2-phase0/mesure1-roundtrip-metrics.json`, banc `plate-edition-gate/measure1.mjs`) :
 
 | Mesure | Resultat |
 |---|---|
@@ -89,7 +89,7 @@ docs dev denses ; 0 sur les docs vault). Deux consequences dures pour la concept
 ## 2. MESURE 2 - fs.watch natif sur CE WSL (banc `watch-gate/fswatch.mjs`)
 
 Node v22.22.1, `linux 6.6.87.2-microsoft-standard-WSL2`. Dossier de TEST jetable
-(`os.tmpdir()`), JAMAIS un projet servi. Trace `docs/mesures/lot2-phase0/fswatch.json`.
+(`os.tmpdir()`), JAMAIS un projet servi. Trace `docs/mesures/lot2-phase0/mesure2-fswatch.json`.
 
 | Mesure | Resultat |
 |---|---|
@@ -97,8 +97,21 @@ Node v22.22.1, `linux 6.6.87.2-microsoft-standard-WSL2`. Dossier de TEST jetable
 | writeFile (creation / ecrasement) | `rename` a la creation puis `change` a l'ecrasement. La cible recoit bien un evenement. |
 | Ecriture ATOMIQUE temp+rename | La cible `doc.md` recoit **exactement 1** `rename` propre. Le temp `.doc.md.tmp-*` genere 3 evenements de bruit -> **filtrer les temp** a la reception (ils sont `.`-prefixes, deja hors scan). |
 | Rafale (5 ecritures rapides) | 2 evenements recus (offsets ~4 ms). Un debounce 300 ms/chemin ramene une rafale a 1 evenement effectif. |
-| Cout | 200 watchers poses en 2 ms, +128 Ko RSS, 0,64 Ko/watcher. Un watcher recursif unique par projet ouvert suffit -> cout negligeable. |
+| Cout | 200 watchers poses en 2 ms, +128 Ko RSS, 0,64 Ko/watcher. Un watcher unique (le dossier du document ouvert) suffit -> cout negligeable. |
 | Exclusions | Le recursif FIRE sur `node_modules` et `.git`. Donc filtrage du chemin OBLIGATOIRE a la reception (reutiliser `scan.dossierExclu` + `estDocument`). |
+
+**CORRECTION mesuree au lot 2a (2026-09-06, regle 13 : le reel a trouve la jonction).**
+La mesure ci-dessus testait le recursif sur des ecritures ISOLEES. La SEQUENCE reelle le
+dement (`docs/mesures/lot2-phase0/diag-rename.mjs`) : **un `fs.watch` RECURSIF cesse de voir
+un fichier apres qu'il a ete remplace par un `rename`** (delta 0 sur toute ecriture suivante).
+Or l'ecriture de Berlioz EST un temp+rename : un watcher recursif serait donc aveugle a toute
+ecriture EXTERNE apres la premiere sauvegarde de Berlioz - exactement le cas conflit qu'il doit
+detecter. Un `fs.watch` NON-RECURSIF sur le DOSSIER survit au remplacement d'inode
+(`diag-nonrecursive.mjs` : 1 evenement par ecriture, in-place comme rename). **Decision : on
+surveille le DOSSIER du document ouvert en NON-recursif** (le contrat porte deja le `path`), et
+on n'emet que pour ce fichier. La detection de conflit porte sur le document ouvert, pas sur
+tout le projet (le grain projet reste `project.changed`). Consequence bonus : plus de recursion,
+donc plus de filtrage node_modules/.git a faire.
 
 **Non mesure (regle 13, dit tel quel)** : comportement sur FS reseau ; sous tres haute
 churn (milliers de fichiers) ; **franchissement WSL/Windows** (un editeur Windows
@@ -124,8 +137,14 @@ Points d'accroche verifies au reel :
   `project.asset.changed` demande (granularite document, porte path+hash+origine). Le
   pont de dev rejoue `supervisor.ready` (`dev-bridge.mjs`), pattern a suivre.
 
-Le contrat de l'ordre est VALIDE tel quel :
+Le contrat de l'ordre est VALIDE, avec une PRECISION (amendement revue Jarvis 06/09) :
 `project.asset.write({ slug, path, text, baseHash }) -> { ok:true, hash } | { ok:false, conflict:true, current, hash } | throw (garde)`.
+**`baseHash` est OBLIGATOIRE** : une chaine non vide, sinon refus "empreinte de base manquante".
+Sans base on ne peut pas detecter un conflit ; ecrire quand meme ecraserait en aveugle (le seul
+appelant sans base serait un bug front ; "Garder ma version" repasse le hash du disque renvoye
+par le conflit, donc non impacte). Fenetre TOCTOU ASSUMEE et documentee : entre le readFileSync de
+verif et le renameSync il y a le writeFileSync(tmp), fenetre bornee inherente a un FS sans verrou -
+non fermable sans verrou (le watcher rattrape l'externe, la sauvegarde suivante conflite).
 `project.asset.changed { slug, path, hash, origine }`. Un seul AJOUT additif requis :
 `read` renvoie aussi `hash` (S4).
 
@@ -152,15 +171,15 @@ seule source. Sa propre ecriture sera vue par le watcher et etiquetee "berlioz".
 Additif (champ en plus), les appelants 1a/1c/1d inchanges. Donne le `baseHash` a
 l'ouverture.
 
-**Evenement `project.asset.changed` via fs.watch** :
-- `fs.watch(racineProjet, { recursive:true })` arme pendant qu'un document est ouvert.
-- A la reception, FILTRER (mesure S2) : hors racine -> ignore ; segment de dossier exclu
-  (`scan.dossierExclu`) -> ignore ; extension non-document (`scan.estDocument`) -> ignore ;
-  temp `.`-prefixe -> ignore. Puis DEBOUNCE 300 ms par chemin absolu.
-- Au tir debounce : lire le fichier, `h = sha256` ; `origine = (h === berliozWrites.get(abs)) ? "berlioz" : "externe"` ; `write({ event:"project.asset.changed", params:{ slug, path:abs, hash:h, origine } })`.
-- Recursif mesure OK sur ce WSL ; **fallback documente** si flaky en pratique : watchers
-  par dossier (mesure cheap, on n'entre pas dans les exclus).
-- Ajout additif a `HostEvent` : `| { event:"project.asset.changed"; params:{ slug:string; path:string; hash:string; origine:"berlioz"|"externe" } }`.
+**Evenement `project.asset.changed` via fs.watch** (livre 2a, `projects/watch.mjs`) :
+- `fs.watch(dirname(cheminOuvert))` NON-recursif, arme pendant qu'un document est ouvert
+  (correction S2 : le recursif meurt apres le temp+rename). Valide a l'arm que le chemin est
+  un asset du projet (`estAssetScanne`).
+- A la reception : on n'emet QUE pour le fichier ouvert (`filename === basename`). DEBOUNCE
+  300 ms. Pas de filtrage node_modules/.git a faire (dossier unique, non-recursif) ; le temp
+  `.`-prefixe de l'ecriture n'est pas le fichier ouvert, donc ignore de fait.
+- Au tir debounce : lire le fichier, `h = empreinte(buf)` ; `origine = (h === berliozWrites.get(cible)) ? "berlioz" : "externe"` ; `emit({ slug, path:cible, hash:h, origine })`.
+- Ajout additif a `HostEvent` (`agentHost.ts`) : `| { event:"project.asset.changed"; params:{ slug; path; hash; origine:"berlioz"|"externe" } }`. Le pont de dev forwarde deja tout evenement au client (`dev-bridge.mjs:64`, pas d'allowlist) - l'evenement transite sans changement de pont.
 
 **Souscription : je tranche pour le VERBE EXPLICITE `project.asset.watch({ slug, path, on })`**
 (pas l'activation implicite sur read). Raison : `read` sert aussi l'apercu, le diff, des
@@ -273,8 +292,9 @@ un VRAI doc a perte (fence-in-list), pas par un faux levier de perte.
    sont sans perte de texte. Save explicite -> churn borne (convergence 2 passes).
 4. **Souscription** : je tranche pour le verbe explicite `watch`, pas l'implicite-sur-read
    (raison mesuree S4).
-5. **fs.watch recursif fonctionne sur ce WSL** (mesure) ; fallback per-dossier documente ;
-   franchissement WSL/Windows NON mesure.
+5. **fs.watch : le recursif MEURT apres un temp+rename** (mesure sequence 2a, correction S2) ->
+   surveillance NON-recursive sur le dossier du document ouvert (survit au rename). Franchissement
+   WSL/Windows NON mesure.
 
 **Questions ouvertes pour Matteo :**
 - Deploy : groupe 1d+2a-2c en fin, ou intermediaire apres 2a ?

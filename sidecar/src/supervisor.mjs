@@ -56,6 +56,8 @@ import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesAppr
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
+import { writeAsset } from "./projects/write.mjs";
+import { createAssetWatcher } from "./projects/watch.mjs";
 import {
   creerMagasinPlanning,
   poserInstantane,
@@ -139,6 +141,16 @@ const VERSION_SERVIE = versionArbre(path.join(__dirname, "..", ".."));
 const MARQUE = process.env.ROSTER_MARQUE_FORCEE || randomUUID();
 
 const write = makeWriter(process.stdout);
+
+// Lot 2a : etat du verbe d'ecriture + de la surveillance d'assets.
+// `berliozWrites` memorise l'empreinte de la DERNIERE ecriture Berlioz par chemin,
+// pour que le watcher distingue une sauvegarde de Berlioz (origine "berlioz",
+// ignoree par l'ecran) d'une ecriture externe (origine "externe", conflit).
+const berliozWrites = new Map();
+const assetWatcher = createAssetWatcher({
+  emit: (params) => write({ event: "project.asset.changed", params }),
+  berliozWrites,
+});
 const registry = new Map(); // slug -> {child, status, sessionId, startedAt, pid, lastActivityAt}
 
 // LEVIER E (suspension idle, politique Matteo 20/08) : rendre la RAM des agents
@@ -4370,6 +4382,29 @@ const METHODS = {
   // memes gardes que l'apercu. L'apercu et son plafond 2000 restent intacts.
   "project.asset.read": ({ slug, path: assetPath }) =>
     readAsset(WORKSPACE, slug, assetPath),
+  // ECRITURE plein-texte (lot 2a). Meme garde que read (estAssetScanne) + conflit
+  // baseHash + atomicite temp+rename (projects/write.mjs). Le verbe N'EMET PAS
+  // l'evenement : le systeme de fichiers est la seule verite, c'est le watcher qui
+  // l'emettra ; on memorise juste l'empreinte ecrite pour qu'il l'etiquette "berlioz".
+  "project.asset.write": ({ slug, path: assetPath, text, baseHash }) => {
+    const r = writeAsset(WORKSPACE, slug, assetPath, text, baseHash);
+    if (r.ok) berliozWrites.set(path.resolve(String(assetPath ?? "")), r.hash);
+    return r;
+  },
+  // SOUSCRIPTION a la surveillance du DOCUMENT ouvert (lot 2a). UN seul watcher a
+  // la fois (arm remplace le precedent). Surveille le DOSSIER du document en
+  // NON-recursif (mesure du 06/09 : le recursif meurt apres un temp+rename, or
+  // l'ecriture Berlioz EST un temp+rename ; le non-recursif survit). Libere par
+  // on:false ET par la deconnexion du client (le pont de dev envoie on:false a
+  // ws.close ; en Tauri l'arret du process ferme le watcher).
+  "project.asset.watch": ({ slug, path: assetPath, on }) => {
+    if (on === false) {
+      assetWatcher.disarm();
+      return { ok: true, armed: false };
+    }
+    const res = assetWatcher.arm(WORKSPACE, slug, assetPath);
+    return { ...res, armed: assetWatcher.armed() };
+  },
   "project.decision": ({ slug, title, rationale, by, provenance }) => {
     if (!title || !String(title).trim()) throw new Error("titre de decision requis");
     const entry = {
@@ -5119,5 +5154,6 @@ process.stdin.on("end", () => {
   }
   for (const conn of connectors.values()) conn.stop();
   for (const slug of registry.keys()) stopAgent(slug);
+  assetWatcher.disarm();
   process.exit(0);
 });

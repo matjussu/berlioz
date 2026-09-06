@@ -10,6 +10,11 @@ corpus etait irrecuperable (ecart signale S1 du doc). On ne reperd pas la trace.
 - `mesure1-roundtrip-metrics.json` : resultats round-trip Plate config EDITION (list-classic).
 - `mesure2-fswatch.json` : resultats fs.watch natif sur ce WSL.
 - `*.mjs` : les bancs, jetables mais conserves pour reproductibilite.
+- `diag-rename.mjs` / `diag-nonrecursive.mjs` : diagnostics du lot 2a. Le premier montre
+  qu'un `fs.watch` RECURSIF cesse de voir un fichier apres un temp+rename (delta 0) ; le
+  second qu'un `fs.watch` NON-recursif sur le dossier survit (1 evenement par ecriture).
+  C'est ce qui a fait passer le watcher de recursif-sur-racine a non-recursif-sur-le-dossier
+  (correction S2 de la conception, regle 13 : la sequence reelle a corrige la mesure isolee).
 
 ## Reproduire (deps front installees : pnpm install)
 - Corpus : `node select-corpus.mjs` (re-selectionne par la MEME methode ; le manifeste
