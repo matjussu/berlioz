@@ -117,13 +117,6 @@ const SABOTAGES_UI = {
   // montre le modele reel" doit alors ROUGIR. Sans levier, aucun effet (prod).
   "barre-modele-echo":
     "la barre d'etat et le rappel de session des reglages affichent l'echo system/init au lieu du modele reellement monte (model_usage.primary)",
-  // QUOTA : VALEUR D'AMORCAGE AFFICHEE COMME MESUREE (Lot 2 22/08). Une fenetre
-  // issue de l'amorcage (usage_EXPERIMENTAL, API SDK instable) porte amorce:true
-  // et doit se rendre NON-MESUREE, jamais comme un pourcentage mesure. Ce levier
-  // fait ignorer le drapeau amorce a JaugeQuota : la valeur amorcee reparait en
-  // "% mesure". Le vecteur qui exige "amorce -> non mesure" doit alors ROUGIR.
-  "quota-amorce-affichee-mesuree":
-    "JaugeQuota ignore le drapeau amorce et rend une valeur d'amorcage comme un pourcentage mesure au lieu de non-mesure",
   // CONTEXTE : REPARTITION FABRIQUEE SANS MESURE (Lot 4, 25/08). Le panneau
   // detail-au-clic n'affiche une repartition /context que si getContextUsage l'a
   // mesuree (usage_detail present) ; sinon NonMesure. Ce levier fait fabriquer une

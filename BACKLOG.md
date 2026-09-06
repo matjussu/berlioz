@@ -104,6 +104,50 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     inatteignable quand quota=null -> JaugeQuota:65 early-return, StatusBar non rendu sur l'accueil) ;
     non repeintes. Oracle vision : pass (0.98). TEST LIVE au déploiement groupé : quota amorce
     actif/dormant (usage_EXPERIMENTAL renvoie-t-il rate_limits.utilization ?) + D5 substitution réelle.
+    Le volet QUOTA de ce test live est SUPERSÉDÉ le 06/09 (le chemin quota rate_limit_event + amorce est
+    remplacé par l'endpoint usage OAuth, item ci-dessous) ; le volet D5 reste valide.
+- **Quota barre haute = endpoint usage OAuth, deux jauges exactes** - LIVRÉ 06/09 (branche
+  `feat/berlioz-quota-endpoint-usage`). REMPLACE le chemin quota du 22/08 (rate_limit_event + amorce
+  `usage_EXPERIMENTAL`), qui affichait TROIS jauges hachurées sans aucun %. Mesure Jarvis 06/09 18h35
+  (moteur vivant PID 116915, `quota.get`) : `five_hour` `utilization` ABSENT (rate_limit_event =
+  statut + reset seuls) ; `seven_day` 52 % issu de l'amorçage donc `amorce:true` donc hachuré par
+  conception ; `nimbus_quill` (compartiment expérimental opaque d'Anthropic) à 0 % remonté par
+  l'amorçage → 3e jauge via `horizonDe()`.
+  - **Source UNIQUE** : `GET https://api.anthropic.com/api/oauth/usage` (l'endpoint que Claude Code
+    interroge pour `/usage`), header `anthropic-beta: oauth-2025-04-20`, jeton
+    `claudeAiOauth.accessToken` lu dans `~/.claude/.credentials.json` à CHAQUE appel (Claude Code le
+    renouvelle, Berlioz ne rafraîchit rien). Réponse 18h35 : session **93 %**, weekly_all **58 %**,
+    weekly_scoped **80 %** (Fable). Décision Matteo (cadrage 4 questions) : jauge Semaine =
+    `weekly_all` (tous modèles, PAS la plus contraignante - revient sur la règle du 26/07), limite
+    par modèle (`weekly_scoped`) au SURVOL seulement ; poll 60 s + fin de tour ; heure de reset à
+    côté du %.
+  - **Mesure PULL côté moteur** (`observability/usage-oauth.mjs`) : parseur PUR (liste blanche par
+    `kind` sur `limits[]` : session → 5 h, weekly_all → semaine, weekly_scoped → survol) + IO (jeton
+    jamais logué, émis dans un événement, ni exposé au front) + store de dégradation. Poll `.unref()`
+    60 s + appel en fin de tour (handler `idle`) dans supervisor ; `quota.observed` au changement ;
+    `quota.get` inchangé (QuotaView, exactement 2 retenues à libellés fixes). Front : JaugeQuota deux
+    jauges vermillon + % + « reset 20h10 » (ou « reset mar. 08h00 »), survol = heure de mesure +
+    limite par modèle.
+  - **RETRAITS** : `amorcerQuota` (agent-child), `rate_limit_event → affichage` (supervisor ; le
+    drapeau santé « rate-limit » par agent de state.mjs reste, il dit autre chose), `quota.mjs`,
+    `plusContraignantes`/`horizonDe` (`src/lib/fenetres-quota.mjs` + `.d.mts`), leviers
+    `quota-invente`/`quota-amorce-prime` (sabotage.mjs) + `quota-amorce-affichee-mesuree`
+    (uiSabotage.ts). Vecteurs `quota-contraignant.verif.mjs` (+ décor `quota-child.mjs`,
+    `quota-fenetres-decor.mjs`) SUPPRIMÉS (testaient « plus contraignante », obsolète) ; volet quota
+    de `faux-verts-modele-quota.verif.mjs` retiré, D5 conservé.
+  - **DÉGRADATION** : échec réseau/format → dernière valeur conservée avec son âge ; > 5 min sans
+    mesure fraîche → hachures ; 401/403 persistant (≥ 2 consécutifs) → sans-objet. Jamais un 0 par
+    défaut, jamais un chiffre inventé.
+  - **DETTE : endpoint interne NON DOCUMENTÉ**, peut changer sans préavis. TÉMOIN DE RUPTURE
+    explicite : `HTTP ≠ 200` ou `limits` absent → le parseur jette → dégradation (dernière valeur
+    puis hachures), jamais un chiffre faux. Couvert par `test-quota-usage.mjs` (assertion « réponse
+    sans limits[] → jette »).
+  - **Falsification règle 9** : levier `quota-liste-blanche-off` (sabotage.mjs) + `test-quota-usage.mjs`
+    (`test:quota`). Mesure 06/09 : `node sidecar/test-quota-usage.mjs` VERT (exit 0) ;
+    `ROSTER_SABOTAGE=quota-liste-blanche-off` → 2 FAIL sur les assertions Semaine (le compartiment
+    opaque à 99 % déborde dans la jauge), exit 1. `test-donnees-observables` VERT (A12 « afficher, ne
+    pas décider » couvre désormais usage-oauth.mjs, EXEMPTES vidé - le seul tri du parseur porte sur
+    `percent`, pas `utilisation`).
 - **Contexte global vrai (jauge = getContextUsage, source unique)** - LIVRÉ 25/08 (Lot 3 chantier
   "affichage conversations", base 8bf2328). La jauge de contexte lisait l'occupation approchée du
   DERNIER TOUR (input+cache, dérivée dans state.mjs), qui sous-estime le remplissage réel. Elle lit

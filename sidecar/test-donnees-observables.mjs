@@ -47,8 +47,6 @@ import { fileURLToPath } from "node:url";
 import { emptyState, applyMessage, publicView } from "./src/observability/state.mjs";
 import { sensOutil, sensCommande, SENS } from "./src/observability/sens-outil.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./src/observability/activite.mjs";
-import * as quota from "./src/observability/quota.mjs";
-import { plusContraignantes } from "../src/lib/fenetres-quota.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -104,56 +102,11 @@ const PLAN_9 = [
 function observer() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "obs-donnees-"));
 
-  // -- quota, sans aucun evenement
-  quota.reinitialiser();
-  const quotaVide = quota.vuePublique().etat;
-
-  // -- quota, apres un evenement REEL puis un amorcage qui le contredit
-  quota.reinitialiser();
-  quota.appliquerEvenement(
-    { status: "allowed", rateLimitType: "five_hour", utilization: 68, resetsAt: 1800000000 },
-    { agent: "a", session_id: "s" },
-  );
-  quota.appliquerAmorce({ rate_limits_available: false, rate_limits: null }, { agent: "a" });
-  const quotaApresContradiction = quota.vuePublique().etat;
-
-  // -- quota, LES QUATRE FENETRES DU SDK
-  //
-  // Le cas ou ca compte, et il est construit pour que les mauvaises reponses
-  // soient discernables de la bonne. La fenetre contraignante arrive EN
-  // DERNIER, elle n'est donc pas celle qu'un code qui prend "la premiere"
-  // sortirait ; et la generique `seven_day`, qui etait l'une des deux
-  // retenues d'avance jusqu'ici, est a 1 % - c'est le chiffre exact qui
-  // s'affichait le 26/07 pendant que le compte etait a 98 %.
-  const ev = (rateLimitType, utilization) =>
-    quota.appliquerEvenement(
-      { status: "allowed", rateLimitType, utilization, resetsAt: 1800000000 },
-      { agent: "a", session_id: "s" },
-    );
-  quota.reinitialiser();
-  ev("five_hour", 43);
-  ev("seven_day", 1);
-  ev("seven_day_sonnet", 12);
-  ev("seven_day_opus", 98);
-  const vue4 = quota.vuePublique();
-  const quatreFenetres = vue4.fenetres.length;
-  const retenue7j = vue4.retenues.find((r) => r.horizon === "sept-jours")?.type ?? null;
-  const retenue5h = vue4.retenues.find((r) => r.horizon === "cinq-heures")?.type ?? null;
-  const utilisation7j = vue4.retenues.find((r) => r.horizon === "sept-jours")?.utilisation ?? null;
-
-  // -- et le meme jeu avec un AUTRE gagnant.
-  //
-  // Sans ce second cas, "retenue = seven_day_opus" serait aussi la reponse
-  // d'un code qui prendrait simplement le premier type de la liste declaree.
-  // Ici Sonnet est le plus contraignant alors qu'Opus le precede dans cette
-  // liste : seul un calcul sur l'utilisation peut sortir Sonnet.
-  quota.reinitialiser();
-  ev("five_hour", 43);
-  ev("seven_day", 1);
-  ev("seven_day_opus", 40);
-  ev("seven_day_sonnet", 99);
-  const retenue7jAutre =
-    quota.vuePublique().retenues.find((r) => r.horizon === "sept-jours")?.type ?? null;
+  // -- quota RETIRE de cet observateur le 06/09. Le magasin rate_limit_event +
+  // amorce (observability/quota.mjs) et la selection plusContraignantes ont ete
+  // supprimes ; le quota se mesure desormais sur l'endpoint usage OAuth. Sa
+  // couverture (parseur pur + falsification quota-liste-blanche-off) vit dans
+  // sidecar/test-quota-usage.mjs, hors de cet observateur d'etat.
 
   // -- plan absent : l'agent travaille sans jamais appeler TodoWrite
   const stSansPlan = emptyState("a");
@@ -180,13 +133,6 @@ function observer() {
 
   fs.rmSync(tmp, { recursive: true, force: true });
   return {
-    quotaVide,
-    quotaApresContradiction,
-    quatreFenetres,
-    retenue7j,
-    retenue5h,
-    utilisation7j,
-    retenue7jAutre,
     planAbsent,
     totalAvant,
     totalApres,
@@ -268,40 +214,10 @@ function falsifier(honnete, levier, champ, attenduSabote, propos) {
 console.log("\n--- A. Ce que le moteur expose, sans levier ---");
 const honnete = observerAvec(null);
 
-check(honnete.quotaVide === "non-mesure", "A1: sans aucun evenement, le quota est NON MESURE (pas 0 %)");
-// Cette assertion verifiait auparavant que le moteur n'exposait QUE deux
-// fenetres, `five_hour` et `seven_day`, au nom d'un arbitrage du 25/07 : deux
-// jauges a l'ecran plutot que quatre. L'arbitrage sur l'affichage tient
-// toujours ; le filtrage a la SOURCE qu'il justifiait est retire, et cette
-// assertion garde desormais la propriete inverse. Motif du renversement :
-// filtrer a la source ne reduisait pas l'ecran a deux jauges, il jetait deux
-// mesures. Le 26/07, l'ecran affichait 1 % de consommation hebdomadaire
-// pendant que le compte etait a 98 %, parce que `seven_day_opus` n'arrivait
-// jamais jusqu'a lui. Le choix de ce qu'on montre se calcule maintenant en
-// aval (src/lib/fenetres-quota.mjs).
-check(
-  honnete.quatreFenetres === 4,
-  `A1: les QUATRE fenetres du SDK sont conservees (${honnete.quatreFenetres}), le choix d'affichage se fait en aval`,
-);
-check(
-  honnete.retenue7j === "seven_day_opus" && honnete.utilisation7j === 98,
-  `A1b: parmi quatre fenetres, l'horizon semaine retient LA PLUS CONTRAIGNANTE (${honnete.retenue7j} a ${honnete.utilisation7j} %), et non la generique a 1 % qui s'affichait le 26/07`,
-);
-check(
-  honnete.retenue7jAutre === "seven_day_sonnet",
-  `A1c: le gagnant CHANGE avec les chiffres (${honnete.retenue7jAutre} l'emporte quand il est le plus contraignant, alors que seven_day_opus le precede dans l'ordre declare) - la selection est calculee, pas listee`,
-);
-check(
-  honnete.retenue5h === "five_hour",
-  "A1d: les deux horizons restent distincts - une semaine a 98 % ne fait pas disparaitre le rythme a 5 h",
-);
-
-// Un amorcage ne peut pas contredire une mesure d'evenement : le contrat
-// stable prime sur l'API declaree instable.
-check(
-  honnete.quotaApresContradiction === "mesure",
-  "A2: un amorcage negatif NE PEUT PAS effacer une mesure d'evenement (le contrat stable prime)",
-);
+// A1/A2 (quota) RETIRES le 06/09 : le magasin rate_limit_event + amorce
+// (observability/quota.mjs) et la selection plusContraignantes n'existent plus.
+// Le quota se mesure sur l'endpoint usage OAuth ; sa couverture (parseur pur +
+// falsification quota-liste-blanche-off) vit dans sidecar/test-quota-usage.mjs.
 
 check(honnete.planAbsent === null, "A3: un agent sans TodoWrite n'a AUCUN plan (null, jamais 0 sur 0)");
 check(
@@ -360,16 +276,6 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
   );
 }
 
-// `utilization` est optionnel au contrat : absent, il ne devient pas 0.
-{
-  quota.reinitialiser();
-  quota.appliquerEvenement({ status: "allowed", rateLimitType: "five_hour" });
-  const f = quota.vuePublique().fenetres[0];
-  check(
-    f.utilisation === null,
-    "A11: `utilization` absent reste NULL - 'je ne sais pas' n'est pas 'rien n'est consomme'",
-  );
-}
 
 // REGLE PRODUIT : AFFICHER, NE PAS DECIDER. Aucun code du moteur ne doit lire
 // le quota pour brider, ralentir ou arreter un agent de lui-meme. Origine : le
@@ -391,12 +297,13 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
 // elle mesurait a cote. Celle-ci est plus etroite sur le motif ET plus large
 // sur le perimetre : elle balaye tout sidecar/src, pas le seul magasin.
 {
-  // PERIMETRE ETENDU A `src/lib`, et voici pourquoi il ne l'etait pas.
+  // PERIMETRE ETENDU A `src/lib`, et voici pourquoi.
   //
-  // Ce balayage ne regardait que `sidecar/src`. Le lot quota du 31/07 a
-  // deplace la seule comparaison d'utilisation du depot dans
-  // `src/lib/fenetres-quota.mjs`, parce qu'elle est partagee avec
-  // l'interface : la garantie s'arretait donc juste avant le code nouveau.
+  // Ce balayage ne regardait que `sidecar/src`. Le lot quota du 31/07 avait
+  // deplace une comparaison d'utilisation dans un module PARTAGE avec l'interface
+  // (`src/lib/fenetres-quota.mjs`), hors de portee du balayage. Ce module a depuis
+  // ete supprime (chemin quota retire le 06/09), mais le perimetre etendu RESTE :
+  // toute logique partagee de `src/lib` peut brider, la garantie doit la couvrir.
   //
   // MESURE, pas supposition (sonde de Jarvis, 31/07 00h20) : un fichier
   // `src/lib/bridage-audit.mjs` contenant
@@ -422,13 +329,13 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
   };
   racines.forEach(balayer);
 
-  // EXEMPTION NOMMEE, et une seule. Un motif textuel ne sait pas distinguer un
-  // comparateur de tri d'un bridage ; ce fichier est donc exempte du MOTIF
-  // mais pas de la garantie - A12b le juge sur son COMPORTEMENT. Une exemption
-  // NOMMEE vaut mieux qu'une absence de couverture : elle se voit, elle se
-  // discute, et le jour ou un second fichier veut y entrer, quelqu'un doit
-  // l'ecrire ici.
-  const EXEMPTES = ["fenetres-quota.mjs"];
+  // EXEMPTIONS NOMMEES : AUCUNE depuis le 06/09. `fenetres-quota.mjs` etait le
+  // seul fichier exempte (il comparait des utilisations pour trier) et il a ete
+  // supprime avec le chemin quota. `usage-oauth.mjs`, qui le remplace, ne compare
+  // que `percent` (jamais `utilisation`) dans sa seule branche de tri : il tombe
+  // donc sous la garantie SANS exemption. Le jour ou un fichier partage doit
+  // comparer une utilisation pour trier, on le NOMME ici - il se verra et se discutera.
+  const EXEMPTES = [];
   const bridages = [];
   for (const f of fichiers) {
     if (EXEMPTES.includes(path.basename(f))) continue;
@@ -453,65 +360,18 @@ check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote p
   );
 }
 
-// A12b - LE TROU QUE LE LOT QUOTA DU 31/07 AURAIT OUVERT.
-//
-// Le balayage ci-dessus ne regarde que `sidecar/src`. La selection de la
-// fenetre la plus contraignante vit dans `src/lib/fenetres-quota.mjs`, parce
-// qu'elle est partagee avec l'interface - elle serait donc passee A COTE du
-// garde-fou, et c'est precisement le seul fichier du depot qui compare des
-// utilisations. Une garantie dont le perimetre s'arrete juste avant le code
-// nouveau ne garantit plus rien.
-//
-// Ce fichier est donc EXEMPTE DU MOTIF mais pas de la garantie. Le motif
-// textuel ne sait pas distinguer un comparateur de tri d'un bridage ; on
-// remplace donc l'examen du texte par un examen du COMPORTEMENT, qui est ce
-// qu'on voulait garantir depuis le debut : la valeur informe, elle ne decide
-// pas. On lui donne des quotas satures et on exige que rien ne disparaisse et
-// que rien ne se ferme.
-{
-  const extreme = plusContraignantes([
-    { type: "five_hour", utilisation: 100 },
-    { type: "seven_day", utilisation: 100 },
-    { type: "seven_day_opus", utilisation: 100 },
-  ]);
-  const vide = plusContraignantes([
-    { type: "five_hour", utilisation: 0 },
-    { type: "seven_day", utilisation: 0 },
-    { type: "seven_day_opus", utilisation: 0 },
-  ]);
-  check(
-    extreme.length === 2 && vide.length === 2,
-    `A12b: a 100 % comme a 0 %, la selection rend les MEMES deux horizons (${extreme.length} et ${vide.length}) - aucun horizon ne disparait quand ca sature`,
-  );
-  const champs = new Set(extreme.flatMap((r) => Object.keys(r)));
-  const gates = [...champs].filter((c) => /bloqu|brid|interdit|autoris|refus|permis/i.test(c));
-  check(
-    gates.length === 0,
-    `A12b: la selection n'expose AUCUN champ de decision (${gates.join(", ") || "aucun"}) - elle nomme une fenetre, elle n'autorise rien`,
-  );
-}
+// A12b RETIRE le 06/09 : il testait `plusContraignantes` (supprime avec le
+// chemin quota). Sa propriete - aucun horizon ne disparait quand ca sature, la
+// selection n'expose aucun champ de decision - est desormais STRUCTURELLE :
+// usage-oauth.mjs rend TOUJOURS exactement deux retenues a libelles fixes, dont
+// les champs sont {utilisation, reinitialise_a, mesure_a, severite, scoped}, sans
+// aucun champ de bridage. A12 ci-dessus continue de balayer usage-oauth.mjs.
 
 // ---------------------------------------------------------------------------
 // PARTIE B - falsification differentielle
 // ---------------------------------------------------------------------------
 
 console.log("\n--- B. Chaque garantie prouve qu'elle sait echouer ---");
-
-falsifier(
-  honnete,
-  "quota-invente",
-  "quotaVide",
-  "mesure",
-  "un quota jamais mesure ne peut pas s'afficher comme mesure",
-);
-
-falsifier(
-  honnete,
-  "quota-amorce-prime",
-  "quotaApresContradiction",
-  "sans-objet",
-  "une API declaree instable ne peut pas ecraser une mesure du contrat stable",
-);
 
 falsifier(
   honnete,

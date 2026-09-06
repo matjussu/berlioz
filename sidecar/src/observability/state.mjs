@@ -449,9 +449,10 @@ export function applyMessage(st, msg) {
     // Le CONTENU de l'evenement (fenetre, utilisation, reinitialisation) ne
     // vit PAS ici : le quota est celui de l'abonnement, donc partage par tous
     // les agents, et le ranger dans l'etat d'un agent en ferait une valeur par
-    // agent. Il part dans le magasin global observability/quota.mjs, alimente
-    // par le superviseur. Ce drapeau de sante reste, parce qu'il dit autre
-    // chose : CET agent a rencontre une limite.
+    // agent. Depuis le 06/09 il n'alimente plus AUCUN affichage : la barre haute
+    // se mesure sur l'endpoint usage OAuth (observability/usage-oauth.mjs), et le
+    // `rate_limit_event` du SDK ne sert plus qu'ici. Ce drapeau de sante reste,
+    // parce qu'il dit autre chose : CET agent a rencontre une limite.
   }
   return [...changed];
 }
@@ -461,7 +462,7 @@ export function applyMessage(st, msg) {
  * la reponse de getContextUsage() (SDK, interface Query, sdk.d.ts:2403 ->
  * SDKControlGetContextUsageResponse). Methode PULL : le moteur l'appelle en fin
  * de tour (agent-child.mjs mesurerContexte) et le superviseur route le message
- * `contexte-usage` ici. Pure et testable, sur le patron de appliquerAmorceQuota.
+ * `contexte-usage` ici. Pure et testable, comme le parseur de usage-oauth.mjs.
  *
  * `percentage` vient du CLI, on ne le RE-DERIVE pas (deux calculs divergeraient).
  * `usage_detail` porte le payload ENTIER (categories, mcpTools, memoryFiles,

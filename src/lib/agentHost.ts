@@ -549,51 +549,48 @@ export interface ChannelStatus {
  * partage par tous les agents. Deux agents affichant "68 %" chacun feraient
  * croire a deux consommations distinctes.
  *
+ * SOURCE UNIQUE (06/09) : l'endpoint usage OAuth de Claude Code, mesure en PULL
+ * par le moteur (sidecar/src/observability/usage-oauth.mjs : poll 60 s + fin de
+ * tour). Remplace le chemin rate_limit_event + amorce.
+ *
  * L'ETAT est nomme, et c'est lui qui commande le rendu. Il n'existe aucun
  * chemin ou l'absence de mesure ressemble a zero :
- *   "non-mesure"  aucun evenement recu. L'evenement SDK n'est emis qu'au
- *                 CHANGEMENT : avant le premier tour, il n'y a rien.
- *   "sans-objet"  les limites de plan ne s'appliquent pas (cle API, Bedrock,
- *                 Vertex). Aucune valeur n'arrivera jamais.
- *   "mesure"      au moins une fenetre rapportee par le SDK.
+ *   "non-mesure"  le moteur n'a pas encore obtenu de mesure.
+ *   "sans-objet"  auth refusee de facon persistante : ces limites ne s'appliquent
+ *                 pas (cle API, Bedrock, Vertex).
+ *   "mesure"      une mesure existe ; `perime` dit si elle est trop vieille
+ *                 (>5 min) pour etre affichee en clair - l'ecran hachure alors
+ *                 sans jeter la valeur ni son heure.
  */
 export interface QuotaView {
   etat: "non-mesure" | "sans-objet" | "mesure";
   raison: string | null;
-  fenetres: {
-    type: string;
-    // `utilization` est OPTIONNEL au contrat SDK : null quand il est absent,
-    // et surtout jamais 0 - "je ne sais pas" n'est pas "rien n'est consomme".
+  // EXACTEMENT DEUX entrees a libelles fixes quand `etat === "mesure"` (tableau
+  // vide sinon). Ordre stable : Quota 5 h, puis Quota semaine.
+  retenues: {
+    horizon: "cinq-heures" | "sept-jours";
+    libelle: string;
+    // `utilisation` = le `percent` de l'endpoint. null si le kind manque dans la
+    // reponse : la jauge se rend NON MESUREE, jamais 0.
     utilisation: number | null;
-    statut: string | null;
     reinitialise_a: string | null;
     mesure_a: string | null;
-    amorce?: boolean;
+    severite: string | null;
+    // SUR LE SLOT SEMAINE : la limite PAR MODELE (weekly_scoped), reservee au
+    // SURVOL - decision Matteo 06/09, la semaine affichee est weekly_all (tous
+    // modeles), la limite par modele ne s'impose plus, elle se consulte.
+    scoped?: {
+      modele: string | null;
+      utilisation: number | null;
+      reinitialise_a: string | null;
+      severite: string | null;
+    } | null;
   }[];
-  /**
-   * CE QUE L'ECRAN MONTRE : la fenetre la plus contraignante de chaque
-   * horizon, calculee par le moteur (src/lib/fenetres-quota.mjs). `fenetres`
-   * reste complet a cote - on n'a pas remplace un filtre en dur par un autre.
-   *
-   * Optionnel parce qu'un moteur anterieur au 31/07, ou la doublure d'un
-   * vecteur, ne l'envoie pas ; l'ecran recalcule alors avec LA MEME fonction.
-   */
-  retenues?: {
-    type: string;
-    utilisation: number | null;
-    mesure_a: string | null;
-    horizon: string;
-    libelle: string;
-    precision: string | null;
-    concurrentes: string[];
-    // PROVENANCE : la fenetre vient de l'amorcage (usage_EXPERIMENTAL, API SDK
-    // instable), pas d'un rate_limit_event du contrat stable. L'ecran la rend
-    // NON-MESUREE (jamais un %). Voyage depuis fenetres[].amorce via
-    // plusContraignantes (spread) ; declaree ici pour que l'ecran puisse la lire
-    // au lieu de la perdre a la frontiere de type.
-    amorce?: boolean;
-  }[];
+  // Heure de la mesure. Une seule : les deux jauges viennent du meme appel.
   mesure_a: string | null;
+  // >5 min sans mesure fraiche -> l'ecran hachure les deux jauges (la valeur et
+  // son age restent connus, mais on ne les promet plus en clair).
+  perime: boolean;
 }
 
 /**

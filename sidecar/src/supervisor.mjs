@@ -88,10 +88,9 @@ import {
 } from "./observability/state.mjs";
 import { entreesDepuis, journaliser, lireActivite } from "./observability/activite.mjs";
 import {
-  appliquerEvenement as appliquerQuota,
-  appliquerAmorce as appliquerAmorceQuota,
+  mesurerEtEnregistrer as mesurerQuotaOAuth,
   vuePublique as vueQuota,
-} from "./observability/quota.mjs";
+} from "./observability/usage-oauth.mjs";
 import { createRitual, runRitual, readRituals, dueRituals } from "./rituals/engine.mjs";
 import {
   createAutomation,
@@ -2101,27 +2100,13 @@ function startAgent(slug) {
           params: { agent: slug, message: String(e?.message || e) },
         });
       }
-      // QUOTA. L'evenement arrivait deja jusqu'ici et n'y laissait qu'un drapeau
-      // booleen dans la sante de l'agent : tout le contenu etait jete. Il part
-      // maintenant dans le magasin GLOBAL - le quota est celui de l'abonnement,
-      // pas d'un agent.
-      if (msg.payload?.type === "rate_limit_event") {
-        const bouge = appliquerQuota(msg.payload.rate_limit_info, {
-          agent: slug,
-          session_id: msg.payload.session_id ?? null,
-        });
-        if (bouge) write({ event: "quota.observed", params: vueQuota() });
-      }
-    } else if (msg.type === "quota-amorce") {
-      // AMORCAGE du quota par la methode de controle du SDK. Elle ne sert qu'a
-      // repondre a une question binaire et stable - cet abonnement porte-t-il
-      // des limites de plan - sans laquelle "sans objet" serait indiscernable
-      // de "pas encore mesure". Voir la justification complete dans
-      // observability/quota.mjs : son echec degrade vers l'aveu d'ignorance,
-      // jamais vers une affirmation.
-      if (appliquerAmorceQuota(msg.payload, { agent: slug, session_id: msg.session_id ?? null })) {
-        write({ event: "quota.observed", params: vueQuota() });
-      }
+      // QUOTA : plus alimente par le stream. La valeur d'affichage vient
+      // desormais de l'endpoint usage OAuth, mesuree en PULL par le moteur
+      // (observability/usage-oauth.mjs : poll 60 s + fin de tour, ci-dessous).
+      // Le `rate_limit_event` du SDK continue, lui, de poser le drapeau de sante
+      // "rate-limit" de l'agent concerne (observability/state.mjs, via
+      // applyMessage plus haut) - qui dit autre chose : CET agent a rencontre
+      // une limite. Le remplissage du quota, lui, est global et non par agent.
     } else if (msg.type === "mcp-etat") {
       // ETAT REEL DES MCP, mesure sur la session vivante (mcpServerStatus), et
       // non plus lu dans le cliche system/init - qui annoncait ZERO connecteur
@@ -2236,6 +2221,11 @@ function startAgent(slug) {
       write({ event: "agent.status", params: agentStatus(slug) });
       // fin de tour : on injecte l'enveloppe suivante mise en file
       flushPending(slug);
+      // FIN DE TOUR = du quota vient d'etre consomme. On re-mesure l'abonnement
+      // (endpoint usage OAuth) tout de suite, sans attendre le poll de 60 s.
+      // Fire-and-forget : ne retarde ni ne bloque la fin de tour, et une panne
+      // de mesure degrade seule (usage-oauth.mjs), sans toucher au tour.
+      declencherMesureQuota();
     } else if (msg.type === "approval-request") {
       // Gate canUseTool : l'enfant a suspendu son tool call.
       try {
@@ -5104,6 +5094,28 @@ const automationTimer = setInterval(() => {
   void automationScan();
 }, AUTOMATION_TICK_MS);
 automationTimer.unref();
+// QUOTA D'ABONNEMENT : mesure PULL de l'endpoint usage OAuth (usage-oauth.mjs),
+// qui remplace le chemin rate_limit_event + amorce retire. Deux declencheurs,
+// comme le contexte fenetre : un POLL de 60 s (une fenetre ouverte apres coup
+// doit voir une valeur fraiche meme sans tour d'agent) et un appel EN FIN DE
+// TOUR (handler `idle`). On n'emet `quota.observed` qu'au CHANGEMENT de la vue.
+// unref() : meme garantie app-ouverte-seulement que les autres timers.
+const QUOTA_POLL_MS = Number(process.env.ROSTER_QUOTA_POLL_MS) || 60_000;
+async function declencherMesureQuota() {
+  let change = false;
+  try {
+    change = await mesurerQuotaOAuth();
+  } catch {
+    return; // usage-oauth ne jette pas ; cette garde est une ceinture de plus
+  }
+  if (change) write({ event: "quota.observed", params: vueQuota() });
+}
+const quotaTimer = setInterval(() => {
+  void declencherMesureQuota();
+}, QUOTA_POLL_MS);
+quotaTimer.unref();
+// Premiere mesure au demarrage : ne pas attendre 60 s pour le premier chiffre.
+void declencherMesureQuota();
 // Reprise de la vue mobile si, et seulement si, l'utilisateur l'avait allumee.
 reprendreMobile();
 // Always-on : reprendre TOUS les canaux du disque (pas de condition, un canal
