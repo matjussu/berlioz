@@ -176,6 +176,11 @@ export function DocumentView({
   const [lectureSeule, setLectureSeule] = useState(false);
   const [editionDirty, setEditionDirty] = useState(false);
   const [confirm, setConfirm] = useState<null | "retour-comments" | "retour-edition" | "passer-edition">(null);
+  // Lot 2c : evenement externe sur le document ouvert (n incremente a chaque
+  // project.asset.changed origine externe ; disparu = fichier supprime), et etat
+  // "surveillance indisponible" si le verbe watch n'a pas pu s'armer.
+  const [evExterne, setEvExterne] = useState({ n: 0, disparu: false });
+  const [surveillanceIndispo, setSurveillanceIndispo] = useState(false);
   const label = nomFichier(asset.path);
   const estMarkdown = asset.kind === "md";
 
@@ -193,6 +198,39 @@ export function DocumentView({
       alive = false;
     };
   }, [projectSlug, asset.path, asset.missing]);
+
+  // SOUSCRIPTION a la surveillance du document ouvert (lot 2c). Arme a l'ouverture,
+  // DESARME a la fermeture / changement de document / demontage (cleanup). Un seul
+  // document surveille a la fois cote moteur. Si le verbe echoue -> surveillance
+  // indisponible (le bouton manuel "Voir les changements" prend le relais).
+  useEffect(() => {
+    if (!estMarkdown || asset.missing) return;
+    setSurveillanceIndispo(false);
+    setEvExterne({ n: 0, disparu: false });
+    let vivant = true;
+    agentHost
+      .request<{ ok?: boolean }>("project.asset.watch", { slug: projectSlug, path: asset.path, on: true })
+      .then((r) => vivant && !r?.ok && setSurveillanceIndispo(true))
+      .catch(() => vivant && setSurveillanceIndispo(true));
+    return () => {
+      vivant = false;
+      agentHost.request("project.asset.watch", { slug: projectSlug, path: asset.path, on: false }).catch(() => undefined);
+    };
+  }, [projectSlug, asset.path, estMarkdown, asset.missing]);
+
+  // CONSOMMATION de project.asset.changed (lot 2c) : filtree sur le chemin ouvert.
+  // Origine "berlioz" (sa propre sauvegarde) IGNOREE. Origine "externe" -> on
+  // incremente evExterne (relecture+diff en Lecture, bandeau en Edition, via les
+  // enfants). hash null = fichier disparu.
+  useEffect(() => {
+    const off = agentHost.onEvent((msg) => {
+      if (msg.event !== "project.asset.changed") return;
+      const p = msg.params as { path: string; origine: "berlioz" | "externe"; hash: string | null };
+      if (p.path !== asset.path || p.origine !== "externe") return;
+      setEvExterne((e) => ({ n: e.n + 1, disparu: p.hash === null }));
+    });
+    return off;
+  }, [asset.path]);
 
   const { frontmatter, body } = splitFrontmatter(doc?.text ?? "");
 
@@ -262,9 +300,11 @@ export function DocumentView({
           <DocumentEditor
             body={body}
             frontmatter={frontmatter}
+            baseTexte={doc.text ?? ""}
             projectSlug={projectSlug}
             path={asset.path}
             baseHash={doc.hash ?? ""}
+            evExterne={evExterne}
             onDirty={setEditionDirty}
             onExit={quitterEdition}
           />
@@ -279,6 +319,8 @@ export function DocumentView({
             cheminRelatif={cheminRelatif}
             onCount={setCommentCount}
             onFidelite={setLectureSeule}
+            evExterne={evExterne}
+            surveillanceIndispo={surveillanceIndispo}
           />
         )
       ) : (

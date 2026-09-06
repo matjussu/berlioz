@@ -29,18 +29,13 @@ type DiffEtat = { mode: "modifie"; parts: DiffPart[] } | { mode: "inchange" } | 
 const lire = (slug: string, path: string) =>
   agentHost.request<DocRead>("project.asset.read", { slug, path });
 
-// Bornes du polling du diff AUTOMATIQUE (lot 1d). Valeurs de PRODUCTION,
-// surchargeables par le seam de test window.__pollDiffConfig (falsifs regle 9).
-// - Intervalle 2500 ms : dans la fenetre 2-3 s demandee par l'ordre.
-// - Timeout 600000 ms (10 min, amendement Matteo 06/09) : une lecture locale en
-//   loopback toutes les 2,5 s ne coute RIEN, alors que le vrai cout d'un timeout trop
-//   court est un faux "rien ne s'est passe" pour Matteo - le meme symptome que le bug
-//   de garde d'hier soir - alors qu'un agent demarre a froid (agent.start + montee
-//   running + reflexion) peut depasser largement 90 s. NON mesuree empiriquement (aucun
-//   releve de duree reelle d'edition d'agent a ce jour, regle 13), a affiner sur retour
-//   d'usage. Au-dela, le bouton manuel "Voir les changements" prend le relais.
-const POLL_INTERVALLE_MS = 2500;
-const POLL_TIMEOUT_MS = 600000;
+// DETTE POLLING -> EVENEMENT SOLDEE (lot 2c). Le diff automatique du 1d POLLAIT
+// project.asset.read a intervalle borne (2,5 s) avec un timeout (10 min) et des etats
+// visibles attente/timeout. Il est REMPLACE par l'evenement moteur project.asset.changed
+// (verbe project.asset.watch cote vue Document, fs.watch cote moteur) : a la reception
+// d'un evenement externe, on relit UNE fois et on diffe. Plus de minuterie, plus de
+// timeout, plus de __pollDiffConfig. Le bouton manuel "Voir les changements" reste en
+// secours ; si la surveillance n'a pas pu s'armer, on le dit.
 
 export function CommentedMarkdown({
   markdown,
@@ -49,6 +44,8 @@ export function CommentedMarkdown({
   cheminRelatif,
   onCount,
   onFidelite,
+  evExterne,
+  surveillanceIndispo,
 }: {
   markdown: string;
   projectSlug: string;
@@ -58,6 +55,12 @@ export function CommentedMarkdown({
   // Rapporte a l'ouverture si le round-trip d'edition perdrait du contenu (fence
   // dans une liste) : la vue Document en tire la lecture seule forcee (pas de Modifier).
   onFidelite?: (perte: boolean) => void;
+  // Evenement moteur project.asset.changed origine externe (lot 2c), remonte par la
+  // vue Document. `n` incremente a chaque evenement ; `disparu` = fichier supprime.
+  // Remplace le polling du 1d : re-lecture + diff a la reception, pas sur minuterie.
+  evExterne?: { n: number; disparu: boolean };
+  // La surveillance temps reel n'a pas pu s'armer : on le dit et on garde le manuel.
+  surveillanceIndispo?: boolean;
 }) {
   const editor = usePlateEditor({ plugins: PLUGINS, components: COMPONENTS });
   const [contenu, setContenu] = useState(markdown);
@@ -70,21 +73,8 @@ export function CommentedMarkdown({
   const [snapshot, setSnapshot] = useState<{ avant: string; agent: string; at: string } | null>(null);
   const [signal, setSignal] = useState<string[]>([]);
   const [diff, setDiff] = useState<DiffEtat>(null);
-  // Etat VISIBLE du poll (lot 1d amendement Matteo) : "actif" pendant l'attente,
-  // "timeout" a la borne sans changement, null sinon. Distingue "l'agent n'a pas
-  // fini" de "Berlioz a arrete de regarder".
-  const [pollEtat, setPollEtat] = useState<"actif" | "timeout" | null>(null);
   const nextId = useRef(0);
   const diffScrollRef = useRef<HTMLDivElement>(null);
-  // Etat du poller de diff automatique (lot 1d). Un ref, pas un state : on ne veut pas
-  // re-rendre a chaque tick, seulement piloter interval/timeout. enLecture evite le
-  // chevauchement de ticks si une lecture depasse l'intervalle (setInterval + await).
-  const pollRef = useRef<{ intervalle: number | null; timeout: number | null; arrete: boolean; enLecture: boolean }>({
-    intervalle: null,
-    timeout: null,
-    arrete: true,
-    enLecture: false,
-  });
 
   useEffect(() => {
     editor.tf.reset();
@@ -122,80 +112,45 @@ export function CommentedMarkdown({
 
   // Construit l'etat de diff (jsdiff en import dynamique = lazy). "inchange" quand le
   // contenu relu est identique a l'instantane ; "modifie" sinon. Memoise (deps vides)
-  // pour ne pas relancer l'effet de polling a chaque rendu.
+  // pour rester stable entre les rendus (l'effet de diff par evenement en depend).
   const construireDiff = useCallback(async (avant: string, apres: string): Promise<DiffEtat> => {
     if (apres === avant) return { mode: "inchange" };
     const { diffLines } = await import("diff");
     return { mode: "modifie", parts: diffLines(avant, apres) as DiffPart[] };
   }, []);
 
-  // Arrete le poller (interval + timeout). SEAM DE FALSIFICATION (regle 9) :
-  // window.__pollDiffConfig.saboterArret rend cet arret inoperant, pour PROUVER que
-  // les checks "s'arrete au 1er diff / au timeout / aucune requete apres arret"
-  // rougissent quand la borne ne mord pas (polling qui hammerise le moteur).
-  const arreterPolling = useCallback(() => {
-    const sabote = (window as unknown as { __pollDiffConfig?: { saboterArret?: boolean } }).__pollDiffConfig?.saboterArret;
-    if (sabote) return;
-    const p = pollRef.current;
-    p.arrete = true;
-    if (p.intervalle !== null) { clearInterval(p.intervalle); p.intervalle = null; }
-    if (p.timeout !== null) { clearTimeout(p.timeout); p.timeout = null; }
-  }, []);
-
-  // DIFF AUTOMATIQUE (lot 1d, revirement Q1 : le diff apparait SANS geste de Matteo).
-  // Des qu'un INSTANTANE existe - et snapshot n'est pose que par envoyer(), donc "un
-  // envoi est parti" - on POLLE le verbe de LECTURE project.asset.read a intervalle
-  // borne. Arret au PREMIER changement, au fichier disparu, ou au TIMEOUT. Garde
-  // "if (!snapshot) return" => AUCUNE requete sans instantane. Interval + timeout
-  // nettoyes a l'arret => AUCUNE requete apres arret. Voie FRONT PURE : zero evenement
-  // moteur, seul un verbe de lecture existant est appele, moteur non modifie.
+  // DIFF AUTOMATIQUE PAR EVENEMENT (lot 2c, REMPLACE le polling du 1d). A chaque
+  // evenement externe remonte par la vue Document (evExterne.n incremente) ET seulement
+  // si un INSTANTANE existe - snapshot n'est pose que par envoyer(), donc "un envoi est
+  // parti" - on relit UNE fois et on diffe. Fichier disparu (evExterne.disparu OU
+  // relecture missing) -> "disparu". Aucune minuterie, AUCUNE requete hors evenement
+  // (le compteur __reads le prouve en test).
   useEffect(() => {
-    if (!snapshot) return;
-    const cfg = (window as unknown as {
-      __pollDiffConfig?: { intervalleMs?: number; timeoutMs?: number; desactive?: boolean; saboterChevauchement?: boolean };
-    }).__pollDiffConfig;
-    if (cfg?.desactive) return; // seam de test : desactive le polling (regressions manuelles lot 1c)
-    const intervalleMs = cfg?.intervalleMs ?? POLL_INTERVALLE_MS;
-    const timeoutMs = cfg?.timeoutMs ?? POLL_TIMEOUT_MS;
-    const saboterChevauchement = cfg?.saboterChevauchement ?? false; // SEAM falsif (regle 9) : laisse les ticks se chevaucher
-    const p = pollRef.current;
-    p.arrete = false;
-    p.enLecture = false;
-    setPollEtat("actif"); // etat VISIBLE : on attend les modifications de l'agent
-    const tick = async () => {
-      if (p.arrete) return;
-      if (p.enLecture && !saboterChevauchement) return; // un seul tick a la fois : pas de chevauchement
-      p.enLecture = true;
+    if (!evExterne || evExterne.n === 0 || !snapshot) return;
+    if (evExterne.disparu) {
+      setDiff({ mode: "disparu" });
+      return;
+    }
+    let vivant = true;
+    (async () => {
+      let relu: DocRead;
       try {
-        let relu: DocRead;
-        try {
-          relu = await lire(projectSlug, path);
-        } catch {
-          return; // erreur transitoire : on retente au prochain tick, jusqu'au timeout
-        }
-        if (p.arrete) return; // arret survenu pendant l'await -> aucune suite
-        if (relu.mode === "none" || relu.missing) {
-          arreterPolling();
-          setPollEtat(null);
-          setDiff({ mode: "disparu" });
-          return;
-        }
-        const apres = relu.text ?? "";
-        if (apres !== snapshot.avant) {
-          arreterPolling(); // stop AVANT de calculer le diff : aucune requete apres detection
-          setPollEtat(null);
-          const etat = await construireDiff(snapshot.avant, apres);
-          setDiff(etat);
-        }
-      } finally {
-        p.enLecture = false;
+        relu = await lire(projectSlug, path);
+      } catch {
+        return; // erreur transitoire : le prochain evenement retentera
       }
+      if (!vivant) return;
+      if (relu.mode === "none" || relu.missing) {
+        setDiff({ mode: "disparu" });
+        return;
+      }
+      const etat = await construireDiff(snapshot.avant, relu.text ?? "");
+      if (vivant) setDiff(etat);
+    })();
+    return () => {
+      vivant = false;
     };
-    p.intervalle = window.setInterval(tick, intervalleMs);
-    // Timeout sans changement : on arrete ET on le DIT (etat visible) ; le bouton manuel reste.
-    p.timeout = window.setTimeout(() => { arreterPolling(); setPollEtat("timeout"); }, timeoutMs);
-    return () => arreterPolling();
-  }, [snapshot, projectSlug, path, arreterPolling, construireDiff]);
+  }, [evExterne, snapshot, projectSlug, path, construireDiff]);
 
   // DEFILEMENT (lot 1d) : a l'affichage d'un diff modifie (auto OU manuel), amener la
   // PREMIERE modification dans l'ordre du document en haut du volet - pas la derniere,
@@ -354,24 +309,19 @@ export function CommentedMarkdown({
     setSignal(messages);
   };
 
-  // VOIR LES CHANGEMENTS (bouton manuel, en SECOURS du diff automatique : couvre le
-  // depassement du timeout de polling). Relit, compare a l'instantane. Un diff terminal
-  // (modifie / disparu) arrete le polling ; "inchange" le laisse continuer d'attendre.
+  // VOIR LES CHANGEMENTS (bouton manuel, en SECOURS du diff automatique par evenement :
+  // couvre un evenement manque ou une surveillance indisponible). Relit, compare a
+  // l'instantane, affiche l'etat (modifie / inchange / disparu).
   const voirChangements = async () => {
     if (!snapshot) return;
     let relu: DocRead;
-    try { relu = await lire(projectSlug, path); } catch { arreterPolling(); setPollEtat(null); setDiff({ mode: "disparu" }); return; }
-    if (relu.mode === "none" || relu.missing) { arreterPolling(); setPollEtat(null); setDiff({ mode: "disparu" }); return; }
-    const apres = relu.text ?? "";
-    const etat = await construireDiff(snapshot.avant, apres);
-    if (etat && etat.mode !== "inchange") { arreterPolling(); setPollEtat(null); }
-    setDiff(etat);
+    try { relu = await lire(projectSlug, path); } catch { setDiff({ mode: "disparu" }); return; }
+    if (relu.mode === "none" || relu.missing) { setDiff({ mode: "disparu" }); return; }
+    setDiff(await construireDiff(snapshot.avant, relu.text ?? ""));
   };
 
   // VOIR LA NOUVELLE VERSION : recharge le rendu sur le contenu actuel, oublie l'instantane.
   const voirNouvelleVersion = async () => {
-    arreterPolling();
-    setPollEtat(null);
     let relu: DocRead;
     try { relu = await lire(projectSlug, path); } catch { return; }
     if (relu.mode === "text") setContenu(splitFrontmatter(relu.text ?? "").body);
@@ -475,16 +425,16 @@ export function CommentedMarkdown({
               Voir les changements ({snapshot.agent})
             </button>
           )}
-          {/* Etat VISIBLE du poll (lot 1d amendement) : Matteo distingue "l'agent n'a pas
-              fini" (attente) de "Berlioz a arrete de regarder" (timeout). Regle 11 : pas d'emoji. */}
-          {pollEtat === "actif" && (
-            <span data-testid="poll-attente" className="text-[12px] text-rk-faint">
-              En attente des modifications de {snapshot?.agent}...
+          {/* Apres un envoi, on attend l'EVENEMENT moteur (lot 2c : plus de polling ni
+              de timeout) : le diff apparait tout seul a la reception. Regle 11 : pas d'emoji. */}
+          {snapshot && !diff && (
+            <span data-testid="attente-evenement" className="text-[12px] text-rk-faint">
+              En attente des modifications de {snapshot.agent} (elles apparaitront automatiquement).
             </span>
           )}
-          {pollEtat === "timeout" && (
-            <span data-testid="poll-timeout" className="text-[12px] text-rk-accent-txt">
-              Aucun changement detecte apres 10 min. Utilisez Voir les changements.
+          {surveillanceIndispo && (
+            <span data-testid="surveillance-indispo" className="text-[12px] text-rk-accent-txt">
+              Surveillance temps reel indisponible. Utilisez Voir les changements.
             </span>
           )}
           {diff?.mode === "inchange" && (

@@ -1580,6 +1580,35 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     + falsif unite fidelite-md.test.mjs (temoin positif fence-in-list + controles negatifs) + regressions 1a-1d vertes
     (doc-view, comment-flow, send-diff, send-diff-auto) + build front tsc+vite 0. **Lot 2c (conflit UI + retrait polling +
     disparu au watch) reste OUVERT.**
+- **LOT 2C (conflit + evenement) - LIVRE (2026-09-06).** DERNIER lot du 2. Moteur additif seul (evenement disparu) ;
+  le reste est front. Branche `feat/berlioz-editeur-md-lot2c-conflit`, base main 1aadc7f.
+  - Moteur ADDITIF : `watch.mjs` emet `project.asset.changed { hash: null, origine: "externe" }` quand le fichier
+    surveille DISPARAIT (readFileSync echoue) ; `HostEvent.hash` elargi a `string | null` (documente).
+  - Front souscription : a l'ouverture d'un document, `project.asset.watch({ on: true })` ; `on: false` au demontage /
+    changement de document (cleanup d'effet dans DocumentView). Un seul document surveille a la fois.
+  - Consommation `project.asset.changed` via `agentHost.onEvent`, FILTREE sur le chemin ouvert. Origine "berlioz"
+    IGNOREE. Origine "externe" : en Lecture avec instantane -> relecture + diff auto (REMPLACE le polling) ; en Edition
+    -> bandeau non bloquant "Un agent a modifie ce fichier pendant ton edition" (ne ferme pas l'edition, ne touche pas
+    au texte). hash:null -> "disparu".
+  - **DETTE POLLING -> EVENEMENT SOLDEE (code)** : retrait complet du polling 1d de CommentedMarkdown (POLL_*, pollRef,
+    __pollDiffConfig, etats poll-attente/poll-timeout). Bouton manuel "Voir les changements" CONSERVE en secours ;
+    message "surveillance indisponible" si le verbe watch echoue.
+  - Ecran de conflit au save (DocumentEditor) : `write -> { ok:false, conflict:true, current, hash }` -> diff jsdiff base
+    (texte a l'ouverture / derniere sauvegarde, en memoire) vs disque, deux choix "Garder ma version" (re-write avec
+    baseHash = hash disque -> ecrase) / "Reprendre la version du disque" (recharge l'editeur avec current, base = hash,
+    dirty a zero, aucun write). Texte de Matteo CONSERVE tant qu'aucun choix. Drapeau ecriture EN VOL (un 2e Ctrl+S
+    pendant un write en vol est ignore).
+  - GATE : verify-kit `conflit-evenement.verif.mjs` (28 checks : souscription on:true/on:false, diff par evenement +
+    AUCUNE requete hors evenement, berlioz ignore, bandeau edition + texte intact, ecran de conflit + Garder/Reprendre +
+    falsif 8 texte conserve, drapeau en-vol -> 1 write, disparu hash:null, surveillance indispo + secours manuel) +
+    `send-diff-auto.verif.mjs` REECRIT pour l'evenement (diff auto par evenement + diff sans barre + defilement 1re modif)
+    + oracle vision (conflit-ecran, conflit-banniere-edition, conflit-diff-evenement) + regressions 1a-2b vertes
+    (doc-view, comment-flow, send-diff, edition) + fidelite unit + sidecar 2a verts + build tsc+vite 0.
+  - **LOT 2 CLOS COTE CODE (2a + 2b + 2c).** Dette polling -> evenement SOLDEE. Reste : DEPLOY GROUPE (1d + 2a + 2b + 2c)
+    + recette Matteo, puis demontage du worktree annonce. Derniere surface Reglages "Vue mobile" toujours ouverte.
+  - AMELIORATION POSSIBLE (note revue Jarvis, PAS dans le lot) : en Lecture SANS instantane (Matteo lit, aucun envoi),
+    un evenement externe est IGNORE - la vue ne se rafraichit pas d'elle-meme. Acceptable aujourd'hui ; piste = proposer
+    un rechargement par bandeau ("le fichier a change, recharger ?").
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

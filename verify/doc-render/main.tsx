@@ -177,12 +177,22 @@ const w = window as unknown as {
   __writes?: Array<{ path: string; text: string; baseHash: string }>;
   __lastReadHash?: string;
   __conflictNext?: boolean;
+  // Lot 2c : appels project.asset.watch (on:true/false), seam d'echec du watch,
+  // injecteur d'evenements project.asset.changed.
+  __watchCalls?: Array<{ on: boolean }>;
+  __watchFails?: boolean;
+  __writeDelayMs?: number;
+  __emitAssetChanged?: (params: { slug: string; path: string; hash: string | null; origine: string }) => void;
 };
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
 if (cas === "long") w.__docContent = LONG_MD;
 if (cas === "edition") w.__docContent = EDITION_MD;
 if (cas === "fence") w.__docContent = FENCE_MD;
 w.__writes = [];
+w.__watchCalls = [];
+// Seam d'echec du watch (lot 2c) : ?watchfail=1 -> le verbe watch rend ok:false ->
+// surveillance indisponible. Pose AVANT le montage (l'effet watch tourne au mount).
+if (new URLSearchParams(location.search).get("watchfail")) w.__watchFails = true;
 w.__chatSends = [];
 w.__started = [];
 w.__calls = [];
@@ -223,6 +233,8 @@ w.__readConcMax = 0;
     // Stub d'ecriture (aucun disque, aucun 8790) : enregistre l'appel, et selon le
     // seam de conflit rend un conflit OU applique l'ecriture a __docContent.
     const p = params as { path: string; text: string; baseHash: string };
+    const d = w.__writeDelayMs ?? 0;
+    if (d) await new Promise((r) => setTimeout(r, d)); // seam : garder le write EN VOL (falsif in-flight)
     w.__writes!.push({ path: p.path, text: p.text, baseHash: p.baseHash });
     if (w.__conflictNext) {
       w.__conflictNext = false;
@@ -230,6 +242,11 @@ w.__readConcMax = 0;
     }
     w.__docContent = p.text; // le "disque" devient le texte ecrit
     return { ok: true, hash: "H-" + p.text.length + "-" + (p.text.charCodeAt(0) || 0) };
+  }
+  if (method === "project.asset.watch") {
+    const p = params as { on: boolean };
+    w.__watchCalls!.push({ on: p.on });
+    return w.__watchFails ? { ok: false } : { ok: true, armed: !!p.on };
   }
   if (method === "agent.list") {
     const demarres = w.__started ?? [];
@@ -254,6 +271,16 @@ w.__readConcMax = 0;
   return {};
 };
 
+// Lot 2c : capturer les handlers agentHost.onEvent pour pouvoir INJECTER des
+// evenements project.asset.changed dans les tests (aucun moteur, aucun 8790).
+const evHandlers: Array<(m: unknown) => void> = [];
+const origOnEvent = agentHost.onEvent.bind(agentHost);
+(agentHost as unknown as { onEvent: (fn: (m: unknown) => void) => () => void }).onEvent = (fn) => {
+  evHandlers.push(fn);
+  return origOnEvent(fn as never);
+};
+w.__emitAssetChanged = (p) => evHandlers.forEach((h) => h({ event: "project.asset.changed", params: p }));
+
 // Helper de test (lot 2b) : injecter du markdown dans l'editeur d'edition pour
 // eprouver la garde de fidelite (ex. faire apparaitre un fence-in-list qui perd du
 // contenu). Disponible une fois qu'on est passe en mode Edition (__docEditorEdition pose).
@@ -275,4 +302,7 @@ if (cas === "spike") {
       <DocumentView projectSlug="demo" asset={f.asset} cheminRelatif="docs/rapport.md" onBack={() => undefined} />
     </div>,
   );
+  // Lot 2c : demonter a la demande pour observer le cleanup (watch on:false) - la
+  // navigation de page ne declenche PAS les cleanups React, root.unmount() SI.
+  (window as unknown as { __unmount?: () => void }).__unmount = () => root.unmount();
 }
