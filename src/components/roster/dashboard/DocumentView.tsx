@@ -8,6 +8,7 @@
 // Regle 11 : aucun emoji ni tiret long dans cette surface.
 
 import { useEffect, useState } from "react";
+import { DocumentEditor } from "./DocumentEditor";
 import { createPlatePlugin, PlateElement, PlateLeaf } from "platejs/react";
 import type { PlateElementProps, PlateLeafProps } from "platejs/react";
 import { BasicBlocksPlugin, BasicMarksPlugin } from "@platejs/basic-nodes/react";
@@ -33,6 +34,8 @@ interface DocRead {
   kind?: string;
   size?: number;
   text?: string;
+  // baseHash rendu par project.asset.read (lot 2a) : sert de base au write (conflit).
+  hash?: string;
   missing?: boolean;
   reason?: string;
 }
@@ -166,15 +169,18 @@ export function DocumentView({
   onBack: () => void;
 }) {
   const [doc, setDoc] = useState<DocRead | null>(null);
+  const [mode, setMode] = useState<"lecture" | "edition">("lecture");
   const [commentCount, setCommentCount] = useState(0);
-  const [confirmFermeture, setConfirmFermeture] = useState(false);
+  // Lecture seule FORCEE (decision Matteo) : un document dont le round-trip perd du
+  // contenu (fence dans une liste) n'est PAS editable - pas de bouton Modifier.
+  const [lectureSeule, setLectureSeule] = useState(false);
+  const [editionDirty, setEditionDirty] = useState(false);
+  const [confirm, setConfirm] = useState<null | "retour-comments" | "retour-edition" | "passer-edition">(null);
   const label = nomFichier(asset.path);
-  // Fermer la vue avec des remarques non envoyees (ephemeres) demande confirmation.
-  const demanderRetour = () => (commentCount > 0 ? setConfirmFermeture(true) : onBack());
+  const estMarkdown = asset.kind === "md";
 
   useEffect(() => {
     let alive = true;
-    // Deja signale disparu par le scan : on ne lit meme pas.
     if (asset.missing) {
       setDoc({ mode: "none", missing: true });
       return;
@@ -188,12 +194,45 @@ export function DocumentView({
     };
   }, [projectSlug, asset.path, asset.missing]);
 
-  const estMarkdown = asset.kind === "md";
+  const { frontmatter, body } = splitFrontmatter(doc?.text ?? "");
+
+  // Retour : selon le contexte, confirmer (edition modifiee OU remarques non envoyees).
+  const demanderRetour = () => {
+    if (mode === "edition" && editionDirty) setConfirm("retour-edition");
+    else if (mode === "lecture" && commentCount > 0) setConfirm("retour-comments");
+    else onBack();
+  };
+  // Modifier : passer en edition ; les remarques non envoyees (ephemeres) sont perdues.
+  const demanderModifier = () => (commentCount > 0 ? setConfirm("passer-edition") : setMode("edition"));
+  const passerEnEdition = () => {
+    setConfirm(null);
+    setCommentCount(0);
+    setMode("edition");
+  };
+  // Quitter l'edition : relire le disque pour que la lecture reflete la sauvegarde (ou
+  // toute ecriture externe), puis repasser en lecture. La re-lecture change doc.hash,
+  // donc la cle de CommentedMarkdown, donc il remonte sur le contenu a jour.
+  const quitterEdition = () => {
+    setEditionDirty(false);
+    agentHost
+      .request<DocRead>("project.asset.read", { slug: projectSlug, path: asset.path })
+      .then((d) => setDoc(d))
+      .catch(() => undefined)
+      .finally(() => setMode("lecture"));
+  };
+
+  const peutModifier = estMarkdown && mode === "lecture" && doc?.mode === "text" && !lectureSeule;
+  const confirmTexte =
+    confirm === "retour-edition"
+      ? "Modifications non enregistrees. Revenir les perd."
+      : confirm === "passer-edition"
+        ? `${commentCount} remarque${commentCount > 1 ? "s" : ""} non envoyee${commentCount > 1 ? "s" : ""} seront perdues en passant en edition.`
+        : `${commentCount} remarque${commentCount > 1 ? "s" : ""} non envoyee${commentCount > 1 ? "s" : ""} seront perdues.`;
+  const confirmAction = confirm === "passer-edition" ? passerEnEdition : onBack;
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* En-tete : la porte de retour (une vue sans retour n'est atteignable
-          qu'une fois) + le nom du fichier + son type. */}
+      {/* En-tete : retour + nom + bouton Modifier (lecture seulement) + type. */}
       <div className="flex flex-none items-center gap-3 border-b border-rk-line px-4 py-2.5">
         <button type="button" data-testid="retour" onClick={demanderRetour} className="rk-btn-3 flex-none" aria-label="Revenir au tableau de bord du projet">
           Retour
@@ -201,21 +240,47 @@ export function DocumentView({
         <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-rk-strong" title={asset.path}>
           {label}
         </span>
+        {peutModifier && (
+          <button type="button" data-testid="modifier" onClick={demanderModifier} className="rk-btn-3 flex-none text-rk-accent-txt">
+            Modifier
+          </button>
+        )}
         <span className="flex-none border border-rk-mute px-2 py-0.5 text-[9.5px] uppercase text-rk-faint">
           {asset.kind || "fichier"}
         </span>
       </div>
 
+      {/* Lecture seule forcee : on dit POURQUOI, on ne cache pas l'absence de Modifier. */}
+      {lectureSeule && mode === "lecture" && (
+        <div data-testid="lecture-seule" className="flex-none border-b border-rk-accent bg-rk-field px-4 py-1.5 text-[12px] text-rk-accent-txt">
+          Ce document contient une structure que l'editeur ne sait pas reecrire sans perte (bloc de code dans une liste). Ouvert en lecture seule.
+        </div>
+      )}
+
       {doc !== null && doc.mode === "text" && estMarkdown ? (
-        // .md : editeur Plate read-only + commentaires ; frontmatter retire. Ce composant
-        // gere sa propre hauteur (colonne document scrollable + volet file a droite).
-        <CommentedMarkdown
-          markdown={splitFrontmatter(doc.text ?? "").body}
-          projectSlug={projectSlug}
-          path={asset.path}
-          cheminRelatif={cheminRelatif}
-          onCount={setCommentCount}
-        />
+        mode === "edition" ? (
+          <DocumentEditor
+            body={body}
+            frontmatter={frontmatter}
+            projectSlug={projectSlug}
+            path={asset.path}
+            baseHash={doc.hash ?? ""}
+            onDirty={setEditionDirty}
+            onExit={quitterEdition}
+          />
+        ) : (
+          // .md lecture : editeur Plate read-only + commentaires ; frontmatter retire.
+          // La cle inclut doc.hash pour remonter sur le contenu a jour apres edition.
+          <CommentedMarkdown
+            key={"lecture-" + (doc.hash ?? "")}
+            markdown={body}
+            projectSlug={projectSlug}
+            path={asset.path}
+            cheminRelatif={cheminRelatif}
+            onCount={setCommentCount}
+            onFidelite={setLectureSeule}
+          />
+        )
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
           {doc === null ? (
@@ -235,21 +300,24 @@ export function DocumentView({
         </div>
       )}
 
-      {/* Confirmation de fermeture : les remarques sont ephemeres (aucune persistance). */}
-      {confirmFermeture && (
+      {/* Confirmation unique, texte + action selon le contexte. */}
+      {confirm && (
         <div
-          data-testid="confirm-fermeture"
+          data-testid={confirm === "retour-edition" ? "confirm-retour-edition" : confirm === "passer-edition" ? "confirm-passer-edition" : "confirm-fermeture"}
           className="flex flex-none items-center justify-between gap-3 border-t border-rk-accent bg-rk-field px-4 py-2.5"
         >
-          <span className="text-[12.5px] text-rk-accent-txt">
-            {commentCount} remarque{commentCount > 1 ? "s" : ""} non envoyee{commentCount > 1 ? "s" : ""} seront perdues.
-          </span>
+          <span className="text-[12.5px] text-rk-accent-txt">{confirmTexte}</span>
           <div className="flex flex-none gap-2">
-            <button type="button" onClick={() => setConfirmFermeture(false)} className="rk-btn-3">
+            <button type="button" onClick={() => setConfirm(null)} className="rk-btn-3">
               Annuler
             </button>
-            <button type="button" onClick={onBack} data-testid="fermer-quand-meme" className="rk-btn-3 text-rk-accent-txt">
-              Fermer quand meme
+            <button
+              type="button"
+              onClick={confirmAction}
+              data-testid={confirm === "passer-edition" ? "passer-quand-meme" : "fermer-quand-meme"}
+              className="rk-btn-3 text-rk-accent-txt"
+            >
+              {confirm === "passer-edition" ? "Passer quand meme" : "Fermer quand meme"}
             </button>
           </div>
         </div>

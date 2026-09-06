@@ -19,12 +19,13 @@
 //     on rend le contenu du disque pour que l'ecran propose un choix.
 //     FENETRE TOCTOU ASSUMEE (regle 13, pas de fausse garantie) : entre le readFileSync
 //     de verif et le renameSync final il y a le writeFileSync(tmp) ; une ecriture
-//     externe DANS cette fenetre est ecrasee sans conflit detecte. La fenetre est
-//     bornee a la duree du writeFileSync(tmp) et inherente a un FS sans verrou. On NE
-//     re-verifie PAS juste avant le rename : ca ne FERMERAIT pas la fenetre, ca la
-//     deplacerait (entre la re-verif et le rename) - la fermer demande un verrou, hors
-//     scope. Le degat est borne : le watcher signale l'ecriture externe (origine
-//     "externe") et la sauvegarde suivante conflitera, donc rien n'est perdu en silence.
+//     externe DANS cette fenetre est ecrasee sans conflit detecte, et le watcher la
+//     relira APRES le rename (debounce 300 ms) : il verra le contenu de Berlioz et
+//     l'etiquettera "berlioz". Cette ecriture externe est donc perdue ET non signalee -
+//     une perte silencieuse, de quelques millisecondes de fenetre, ASSUMEE (FS sans
+//     verrou). On NE re-verifie PAS juste avant le rename : ca ne FERMERAIT pas la
+//     fenetre, ca la deplacerait (entre la re-verif et le rename) - la fermer demande
+//     un verrou, hors scope. Hors de cette fenetre, un vrai conflit est bien detecte.
 //
 //  3. ECRITURE ATOMIQUE temp+rename. On ecrit un fichier temporaire `.`-prefixe
 //     DANS LE MEME DOSSIER (donc meme systeme de fichiers : le rename est atomique)
