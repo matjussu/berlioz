@@ -820,10 +820,12 @@ export type HostEvent =
   // project.changed (grain projet). Emis par le watcher fs.watch pendant qu'un
   // document est ouvert (verbe project.asset.watch). `origine` = "berlioz" quand
   // c'est la sauvegarde de Berlioz lui-meme (l'ecran l'ignore) ou "externe" quand
-  // un agent a ecrit (l'ecran alerte, lot 2c). `hash` sert de baseHash au save suivant.
+  // un agent a ecrit (l'ecran alerte, lot 2c). `hash` sert de baseHash au save
+  // suivant ; `hash: null` (lot 2c) = le fichier a DISPARU (origine externe), l'ecran
+  // affiche "disparu".
   | {
       event: "project.asset.changed";
-      params: { slug: string; path: string; hash: string; origine: "berlioz" | "externe" };
+      params: { slug: string; path: string; hash: string | null; origine: "berlioz" | "externe" };
     }
   // Le transport est tombe. INDISPENSABLE : sans cet evenement, l'interface
   // conserve le dernier statut connu et continue d'afficher "pret" avec un

@@ -10,7 +10,7 @@ import { Plate, PlateContent, usePlateEditor } from "platejs/react";
 import { MarkdownPlugin } from "@platejs/markdown";
 import { upsertLink } from "@platejs/link";
 import { COMPONENTS, PLUGINS } from "./DocumentView";
-import { reattachFrontmatter } from "@/lib/frontmatter.mjs";
+import { reattachFrontmatter, splitFrontmatter } from "@/lib/frontmatter.mjs";
 import { perteAuRoundTrip, serialiserCorps } from "@/lib/fidelite-md.mjs";
 import { agentHost } from "@/lib/agentHost";
 
@@ -21,21 +21,30 @@ interface WriteRes {
   current?: string;
 }
 type Message = { ton: "ok" | "alerte"; texte: string } | null;
+type DiffPart = { value: string; added?: boolean; removed?: boolean };
+type Conflit = { current: string; hash: string; parts: DiffPart[] } | null;
 
 export function DocumentEditor({
   body,
   frontmatter,
+  baseTexte,
   projectSlug,
   path,
   baseHash,
+  evExterne,
   onDirty,
   onExit,
 }: {
   body: string;
   frontmatter: string;
+  // Texte COMPLET (frontmatter + corps) a l'ouverture ou a la derniere sauvegarde,
+  // garde en memoire pour le diff de l'ecran de conflit (base vs disque).
+  baseTexte: string;
   projectSlug: string;
   path: string;
   baseHash: string;
+  // Evenement externe remonte par la vue Document (lot 2c) : en Edition -> bandeau.
+  evExterne?: { n: number; disparu: boolean };
   onDirty?: (dirty: boolean) => void;
   onExit: () => void;
 }) {
@@ -60,7 +69,16 @@ export function DocumentEditor({
   const [lienOuvert, setLienOuvert] = useState(false);
   const [lienUrl, setLienUrl] = useState("");
   const [confirmQuitter, setConfirmQuitter] = useState(false);
+  // Base COURANTE pour le diff de conflit + frontmatter courant (peut changer si on
+  // "Reprend la version du disque"). conflit = ecran de conflit (diff + 2 choix).
+  const [baseTexteEtat, setBaseTexteEtat] = useState(baseTexte);
+  const [frontmatterActuel, setFrontmatterActuel] = useState(frontmatter);
+  const [conflit, setConflit] = useState<Conflit>(null);
+  const [banniereExterne, setBanniereExterne] = useState(false);
   const initialise = useRef(false);
+  // Drapeau ecriture EN VOL : un 2e Ctrl+S / clic pendant un write en cours est ignore
+  // (sinon deux writes concurrents -> faux conflit sur le 2e).
+  const enEcriture = useRef(false);
 
   // Charge le corps dans l'editeur (une fois). Le 1er onChange (setValue) ne doit PAS
   // salir : on n'arme le drapeau initialise qu'apres la peinture.
@@ -82,7 +100,8 @@ export function DocumentEditor({
     }
   };
 
-  const enregistrer = async () => {
+  const enregistrer = async (baseForcee?: string) => {
+    if (enEcriture.current) return; // ecriture en vol : on ignore (pas de double write)
     setMessage(null);
     // GARDE DE FIDELITE (regle 9, seam de red-demo __fideliteDesarmee) : serialiser ->
     // re-deserialiser -> comparer le TEXTE PLAT ; different = perte -> on BLOQUE.
@@ -95,29 +114,60 @@ export function DocumentEditor({
       });
       return;
     }
-    const texte = reattachFrontmatter(frontmatter, serialiserCorps(editor));
+    const texte = reattachFrontmatter(frontmatterActuel, serialiserCorps(editor));
+    enEcriture.current = true;
     let res: WriteRes;
     try {
-      res = await agentHost.request<WriteRes>("project.asset.write", { slug: projectSlug, path, text: texte, baseHash: base });
+      res = await agentHost.request<WriteRes>("project.asset.write", { slug: projectSlug, path, text: texte, baseHash: baseForcee ?? base });
     } catch (e) {
       setMessage({ ton: "alerte", texte: "Enregistrement impossible : " + String((e as Error)?.message ?? e).slice(0, 90) });
       return;
+    } finally {
+      enEcriture.current = false;
     }
     if (res.ok && res.hash) {
       setBase(res.hash);
+      setBaseTexteEtat(texte);
+      setConflit(null);
       setDirty(false);
       onDirty?.(false);
       setMessage({ ton: "ok", texte: "Enregistre." });
     } else if (res.conflict) {
-      // 2b : message SEUL, l'ecran de choix (diff base/disque, "Garder ma version" /
-      // "Reprendre le disque") arrive au 2c. Texte de Matteo CONSERVE (aucun reset).
-      setMessage({
-        ton: "alerte",
-        texte: "Le fichier a change sur le disque depuis l'ouverture. Vos modifications sont conservees.",
-      });
+      // ECRAN DE CONFLIT (lot 2c, Q2 Matteo) : le fichier a change sur le disque. On
+      // calcule le diff base vs disque et on laisse Matteo trancher. Son texte RESTE
+      // dans l'editeur (aucun reset), le conflit reste visible tant qu'aucun choix.
+      const { diffLines } = await import("diff");
+      const parts = diffLines(baseTexteEtat, res.current ?? "") as DiffPart[];
+      setConflit({ current: res.current ?? "", hash: res.hash ?? "", parts });
     } else {
       setMessage({ ton: "alerte", texte: "Enregistrement refuse." });
     }
+  };
+
+  // Garder ma version : re-ecrire en FORCANT la base sur le hash du disque -> la garde
+  // de conflit passe, le disque est ecrase par le texte de Matteo.
+  const garderMaVersion = async () => {
+    if (!conflit) return;
+    const h = conflit.hash;
+    setBase(h);
+    setConflit(null);
+    await enregistrer(h);
+  };
+  // Reprendre la version du disque : recharger l'editeur avec le contenu du disque,
+  // nouvelle base = hash disque, dirty a zero, AUCUN write. Le texte de Matteo est
+  // abandonne SUR SON CHOIX explicite.
+  const reprendreDisque = () => {
+    if (!conflit) return;
+    const { frontmatter: fmD, body: bodyD } = splitFrontmatter(conflit.current);
+    editor.tf.reset();
+    editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(bodyD));
+    setFrontmatterActuel(fmD);
+    setBaseTexteEtat(conflit.current);
+    setBase(conflit.hash);
+    setDirty(false);
+    onDirty?.(false);
+    setConflit(null);
+    setMessage({ ton: "ok", texte: "Version du disque reprise." });
   };
 
   // Ctrl+S / Cmd+S -> enregistrer. Listener pose une fois, appelle la derniere version.
@@ -133,6 +183,12 @@ export function DocumentEditor({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Bandeau externe (lot 2c) : un agent a modifie le fichier pendant l'edition. NON
+  // bloquant, ne touche PAS au texte de Matteo. Le conflit sera tranche au save.
+  useEffect(() => {
+    if (evExterne && evExterne.n > 0) setBanniereExterne(true);
+  }, [evExterne?.n]);
 
   const quitter = () => (dirty ? setConfirmQuitter(true) : onExit());
 
@@ -238,6 +294,15 @@ export function DocumentEditor({
         </div>
       )}
 
+      {banniereExterne && (
+        <div
+          data-testid="banniere-externe"
+          className="flex-none border-b border-rk-accent bg-rk-field px-4 py-1.5 text-[12px] text-rk-accent-txt"
+        >
+          Un agent a modifie ce fichier pendant ton edition.
+        </div>
+      )}
+
       <div className="min-h-0 flex-1 overflow-y-auto" data-testid="edition-scroll">
         <div className="max-w-[74ch] px-6 py-5 text-[14px] text-rk-bright">
           <Plate
@@ -255,6 +320,39 @@ export function DocumentEditor({
           </Plate>
         </div>
       </div>
+
+      {conflit && (
+        <div data-testid="ecran-conflit" className="flex flex-none flex-col border-t border-rk-accent bg-rk-field">
+          <div className="flex items-center justify-between gap-3 px-4 py-2">
+            <span className="text-[12.5px] text-rk-accent-txt">
+              Le fichier a change sur le disque. Comparez et choisissez (base -&gt; disque) :
+            </span>
+            <div className="flex flex-none gap-2">
+              <button type="button" data-testid="garder-ma-version" onClick={() => void garderMaVersion()} className="rk-btn-3 text-rk-accent-txt">
+                Garder ma version
+              </button>
+              <button type="button" data-testid="reprendre-disque" onClick={reprendreDisque} className="rk-btn-3">
+                Reprendre la version du disque
+              </button>
+            </div>
+          </div>
+          <div data-testid="conflit-diff" className="max-h-[240px] overflow-y-auto border-t border-rk-line py-1 font-mono text-[12px] leading-relaxed">
+            {conflit.parts.flatMap((part, pi) => {
+              const lignes = part.value.replace(/\n$/, "").split("\n");
+              const cls = part.added
+                ? "bg-emerald-500/15 text-rk-strong"
+                : part.removed
+                  ? "bg-red-500/15 text-rk-faint line-through"
+                  : "text-rk-faint";
+              return lignes.map((ln, li) => (
+                <div key={pi + "-" + li} className={"min-h-[1.5em] whitespace-pre-wrap px-4 " + cls} data-diff={part.added ? "add" : part.removed ? "del" : "ctx"}>
+                  {ln}
+                </div>
+              ));
+            })}
+          </div>
+        </div>
+      )}
 
       {confirmQuitter && (
         <div

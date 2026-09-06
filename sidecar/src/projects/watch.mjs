@@ -50,10 +50,11 @@ export function createAssetWatcher({ emit, berliozWrites }) {
       try {
         buf = fs.readFileSync(cible);
       } catch {
-        // Disparu entre l'evenement et la lecture : on n'invente pas un contenu.
-        // JALON 2c (revue Jarvis 06/09) : du coup le front ne saura le "disparu" que
-        // par le bouton manuel. A traiter au 2c - emettre un evenement hash null, ou
-        // documenter le repli sur le bouton manuel.
+        // Disparu entre l'evenement et la lecture (lot 2c). Une disparition est
+        // toujours EXTERNE (Berlioz ne supprime pas ses assets ; son propre rename
+        // laisse toujours la cible en place). On emet hash:null origine externe pour
+        // que l'ecran affiche "disparu" (comme au 1c), sans inventer de contenu.
+        emit({ slug, path: cible, hash: null, origine: "externe" });
         return;
       }
       const hash = empreinte(buf);
