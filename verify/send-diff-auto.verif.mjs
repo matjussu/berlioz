@@ -67,6 +67,8 @@ await s.page.waitForTimeout(500); // ~4 ticks a 120 ms
 const readsPolling = await reads();
 check(readsPolling > readsApresEnvoi, `polling actif apres envoi : lectures en cours (reads ${readsApresEnvoi}->${readsPolling})`);
 check((await vueDiff()) === 0, "contenu inchange : PAS de faux diff automatique");
+check((await s.page.locator('[data-testid="poll-attente"]').count()) === 1, "etat visible : ligne 'En attente...' affichee pendant le poll");
+await s.page.screenshot({ path: path.join(OUT, "send-diff-attente.png") });
 
 // l'agent modifie le fichier -> le diff doit apparaitre TOUT SEUL (revirement Q1)
 const MD = await s.page.evaluate(() => window.__docContent);
@@ -79,6 +81,8 @@ await s.page.waitForTimeout(800); // ~6 ticks si le poll ne s'etait pas arrete
 const readsApresDiff = await reads();
 check(readsApresDiff === readsAuDiff, `s'arrete au 1er diff : AUCUNE lecture apres arret (reads ${readsAuDiff}->${readsApresDiff})`);
 check((await vueDiff()) === 1, "apres arret : la vue diff reste affichee");
+check((await s.page.locator('[data-testid="poll-attente"]').count()) === 0, "etat visible : ligne 'En attente' disparait apres arret au diff");
+check((await s.page.locator('[data-testid="poll-timeout"]').count()) === 0, "etat visible : pas de message timeout quand un diff a ete trouve");
 
 // diff exact (le contenu est bien compare)
 const diffTxt = await s.page.evaluate(() => ({
@@ -110,6 +114,9 @@ await s.page.waitForTimeout(800);
 const readsPostTimeout2 = await reads();
 check(readsPostTimeout2 === readsPostTimeout, `s'arrete au timeout : plus aucune lecture apres la borne (reads ${readsPostTimeout}->${readsPostTimeout2})`);
 check((await vueDiff()) === 0, "timeout atteint sans changement : pas de diff automatique");
+check((await s.page.locator('[data-testid="poll-timeout"]').count()) === 1, "etat visible : message timeout affiche apres la borne");
+check((await s.page.locator('[data-testid="poll-attente"]').count()) === 0, "etat visible : plus de ligne 'En attente' au timeout");
+await s.page.screenshot({ path: path.join(OUT, "send-diff-timeout.png") });
 
 // SECOURS : l'agent modifie APRES le timeout ; le bouton manuel doit encore afficher le diff
 const MD2 = await s.page.evaluate(() => window.__docContent);
@@ -117,6 +124,7 @@ await s.page.evaluate((c) => { window.__docContent = c + "\n\nAjout tardif par l
 await s.page.click('[data-testid="voir-changements"]');
 await s.page.waitForSelector('[data-testid="vue-diff"]', { timeout: 4000 });
 check(true, "bouton manuel en secours : affiche le diff apres le timeout du polling");
+check((await s.page.locator('[data-testid="poll-timeout"]').count()) === 0, "etat visible : le message timeout disparait quand le diff manuel s'affiche");
 
 // ---- PHASE E : defilement a la PREMIERE modification (fixture longue) ----
 await gotoWithRetry(s.page, `${srv.baseUrl}/?case=long`, () => !!document.querySelector('[data-testid="doc-scroll"] p'));
@@ -163,7 +171,39 @@ check(
 );
 await s.page.screenshot({ path: path.join(OUT, "send-diff-scroll.png") });
 
-check(s.consoleErrors.length === 0, "0 erreur console (phases A-E)" + (s.consoleErrors.length ? " :: " + s.consoleErrors.join(" | ").slice(0, 300) : ""));
+// ---- PHASE G : pas de chevauchement de ticks (lecture plus longue que l'intervalle) ----
+// Lectures LENTES (300 ms) + intervalle court (100 ms) : sans garde, plusieurs ticks
+// liraient en parallele. Le drapeau enLecture doit maintenir la concurrence a 1.
+await gotoWithRetry(s.page, `${srv.baseUrl}/?case=md`, () => !!document.querySelector('[data-testid="doc-scroll"] p'));
+await settle(s.page, { extraMs: 700 });
+await s.page.evaluate(() => {
+  window.__pollDiffConfig = { intervalleMs: 100, timeoutMs: 100000 };
+  window.__readDelayMs = 300;
+  window.__readConc = 0;
+  window.__readConcMax = 0;
+});
+await commenter(2, "chevauchement");
+await envoyer("vera"); // contenu inchange -> le poll tourne (lectures lentes) sans trouver de diff
+await s.page.waitForTimeout(1000); // ~10 intervalles pendant des lectures de 300 ms
+const concMax = await s.page.evaluate(() => window.__readConcMax);
+check(concMax === 1, `pas de chevauchement de ticks : concurrence de lecture max = ${concMax} (drapeau enLecture)`);
+
+// FALSIF regle 9 : sous saboterChevauchement, le garde saute -> les lectures se chevauchent.
+await gotoWithRetry(s.page, `${srv.baseUrl}/?case=md`, () => !!document.querySelector('[data-testid="doc-scroll"] p'));
+await settle(s.page, { extraMs: 700 });
+await s.page.evaluate(() => {
+  window.__pollDiffConfig = { intervalleMs: 100, timeoutMs: 100000, saboterChevauchement: true };
+  window.__readDelayMs = 300;
+  window.__readConc = 0;
+  window.__readConcMax = 0;
+});
+await commenter(2, "chevauchement sabote");
+await envoyer("vera");
+await s.page.waitForTimeout(1000);
+const concMaxSab = await s.page.evaluate(() => window.__readConcMax);
+check(concMaxSab > 1, `FALSIF regle 9 : sous saboterChevauchement, chevauchement observe (concMax=${concMaxSab}) -> le garde enLecture mord`);
+
+check(s.consoleErrors.length === 0, "0 erreur console (phases A-G)" + (s.consoleErrors.length ? " :: " + s.consoleErrors.join(" | ").slice(0, 300) : ""));
 
 // ---- PHASE F : FALSIFICATION regle 9 (saboterArret) ----
 // On desarme l'arret du poller. Le diff est trouve mais le poll NE s'arrete PAS :

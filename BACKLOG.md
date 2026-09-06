@@ -1478,24 +1478,30 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   ligne a ligne + "Voir la nouvelle version") / INCHANGE ("Aucun changement", jamais un faux diff) / DISPARU. Gate :
   tsc + build 0 + test:unit + verify-kit send-diff (21 checks, falsifs : chat.send bon slug+texte, file videe, inchange
   -> pas de faux diff, modifie -> diff exact, passage disparu -> bloque) + oracle + regressions 1a/1b vertes. FRONT PUR (0 diff sidecar).
-- **Lot 1d diff AUTOMATIQUE + defilement + diff sans barre - FAIT (2026-09-06).** REVIREMENT de Q1 (bouton manuel
-  seul -> le diff apparait tout seul), voie FRONT PURE conservee (ZERO event moteur, moteur non modifie, 0 diff
-  sidecar). Trois livrables : (1) diff SANS barre - la gouttiere de signes +/- retiree, la couleur seule porte le
-  sens (vert = ajout, rouge barre = retrait), lisibilite ligne a ligne gardee (min-h sur les lignes vides, sinon un
-  div vide s'effondre) ; (2) diff AUTOMATIQUE - des qu'un instantane existe (snapshot pose UNIQUEMENT par envoyer,
-  donc "un envoi est parti"), polling BORNE de `project.asset.read` : INTERVALLE 2500 ms (fenetre 2-3 s demandee),
-  TIMEOUT 90000 ms - borne PRUDENTE, NON mesuree empiriquement (aucun releve de duree reelle d'edition d'agent a ce
-  jour, regle 13), a affiner sur retour d'usage ; arret au 1er changement / disparu / timeout ; AUCUNE requete sans
-  instantane ni apres arret ; bouton manuel "Voir les changements" conserve en secours (couvre le timeout) ; (3) a
-  l'affichage (auto ou manuel), DEFILEMENT a la 1re modification dans l'ordre du document (pas la derniere, pas le
-  haut). Gate : tsc + build 0 + verify-kit `send-diff-auto` (24 checks : ne demarre pas sans envoi, s'arrete au 1er
-  diff / au timeout, aucune lecture apres arret, bouton manuel en secours, defilement cible PREMIERE_CIBLE en haut /
-  DERNIERE_CIBLE plus bas, diff sans barre en assertion DOM) + FALSIF regle 9 par LEVIER explicite `saboterArret`
-  (poll non borne -> les lectures continuent apres le diff, ce qui PROUVE que le check d'arret mord) + red-demo (la
-  suite entiere rougit sur le composant d'origine) + regressions send-diff (manuel) / doc-view / comment-flow vertes
-  + oracle vision 2 captures (send-diff-auto, send-diff-scroll). Seam de test : `window.__pollDiffConfig`
-  (intervalleMs / timeoutMs / desactive / saboterArret), defaut = valeurs prod. Branche `feat/berlioz-editeur-md-lot1d`,
-  base main 2ababb8.
+- **Lot 1d diff AUTOMATIQUE + defilement + diff sans barre - FAIT (2026-09-06), amende le meme jour (option b Matteo).**
+  REVIREMENT de Q1 (bouton manuel seul -> le diff apparait tout seul), voie FRONT PURE conservee (ZERO event moteur,
+  moteur non modifie, 0 diff sidecar). Livrables : (1) diff SANS barre - gouttiere de signes +/- retiree, la couleur
+  seule porte le sens (vert = ajout, rouge barre = retrait), lisibilite ligne a ligne gardee (min-h sur les lignes
+  vides, sinon un div vide s'effondre) ; (2) diff AUTOMATIQUE - des qu'un instantane existe (snapshot pose UNIQUEMENT
+  par envoyer, donc "un envoi est parti"), polling BORNE de `project.asset.read` : INTERVALLE 2500 ms (fenetre 2-3 s),
+  TIMEOUT 600000 ms (10 min - amendement Matteo : une lecture loopback 2,5 s ne coute rien, alors qu'un timeout court
+  donne un faux "rien ne s'est passe", meme symptome que le bug de garde du 05/09, et un agent a froid peut depasser
+  90 s ; NON mesure empiriquement, regle 13, a affiner) ; arret au 1er changement / disparu / timeout ; AUCUNE requete
+  sans instantane ni apres arret ; UN SEUL tick a la fois (drapeau `enLecture` : pas de chevauchement si une lecture
+  depasse l'intervalle) ; bouton manuel "Voir les changements" conserve en secours (couvre le timeout) ; (3) DEFILEMENT
+  a la 1re modification dans l'ordre du document (pas la derniere, pas le haut) ; (4, amendement) ETAT VISIBLE dans le
+  volet - "En attente des modifications de <agent>..." pendant le poll, "Aucun changement detecte apres 10 min.
+  Utilisez Voir les changements." au timeout (bouton conserve) ; la ligne disparait au 1er diff / disparu / nouvelle
+  version / fermeture. Distingue "l'agent n'a pas fini" de "Berlioz a arrete de regarder". Gate : tsc + build 0 +
+  verify-kit `send-diff-auto` (32 checks : ne demarre pas sans envoi ; s'arrete au 1er diff / au timeout ; aucune
+  lecture apres arret ; bouton manuel en secours ; ligne d'attente presente pendant le poll, absente apres le diff,
+  message timeout apres la borne ; defilement PREMIERE_CIBLE en haut / DERNIERE_CIBLE plus bas ; diff sans barre en DOM ;
+  pas de chevauchement de ticks, concurrence max = 1) + FALSIFS regle 9 par LEVIERS explicites `saboterArret` (poll non
+  borne -> lectures continuent apres le diff) et `saboterChevauchement` (concurrence de lecture > 1) + red-demo (la
+  suite rougit sur le composant d'origine) + regressions send-diff (manuel) / doc-view / comment-flow vertes + oracle
+  vision 4 captures (send-diff-auto, send-diff-scroll, send-diff-attente, send-diff-timeout). Seam de test :
+  `window.__pollDiffConfig` (intervalleMs / timeoutMs / desactive / saboterArret / saboterChevauchement) + `window.__readDelayMs`,
+  defaut = valeurs prod. Branche `feat/berlioz-editeur-md-lot1d`, base main 2ababb8.
 - **CHANTIER LOT 1 CLOS** (vue Document + commentaires + envoi/diff + diff auto/defilement 1d) apres recette Matteo.
   **Lot 2 (edition WYSIWYG + sauvegarde) - OUVERT** : le split-off frontmatter (1a) + `reattachFrontmatter` (deja pose)
   sont le socle de la sauvegarde ; re-mesurer alors le round-trip Plate avec la config d'edition retenue (listes

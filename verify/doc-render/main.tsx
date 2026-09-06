@@ -122,6 +122,9 @@ const w = window as unknown as {
   __started?: string[];
   __calls?: Array<{ m: string; agent: string }>;
   __reads?: Array<{ at: number }>;
+  __readConc?: number;
+  __readConcMax?: number;
+  __readDelayMs?: number;
 };
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
 if (cas === "long") w.__docContent = LONG_MD;
@@ -132,15 +135,25 @@ w.__calls = [];
 // automatique pour falsifier "ne demarre pas sans envoi / s'arrete au 1er diff /
 // s'arrete au timeout / aucune requete apres arret".
 w.__reads = [];
+// __readConc / __readConcMax : concurrence des lectures (falsif chevauchement). Avec
+// __readDelayMs (seam), on ralentit chaque lecture pour depasser l'intervalle du poll.
+w.__readConc = 0;
+w.__readConcMax = 0;
 (agentHost as unknown as { request: (m: string, p?: unknown) => Promise<unknown> }).request = async (method, params) => {
   if (method === "project.asset.read") {
     w.__reads!.push({ at: Date.now() });
-    if (w.__docContent !== undefined) {
-      return w.__docContent === null
-        ? { mode: "none", missing: true }
-        : { mode: "text", kind: "md", size: w.__docContent.length, text: w.__docContent };
-    }
-    return f.payload;
+    w.__readConc = (w.__readConc ?? 0) + 1;
+    w.__readConcMax = Math.max(w.__readConcMax ?? 0, w.__readConc);
+    const delai = w.__readDelayMs ?? 0;
+    if (delai) await new Promise((r) => setTimeout(r, delai));
+    const res =
+      w.__docContent !== undefined
+        ? w.__docContent === null
+          ? { mode: "none", missing: true }
+          : { mode: "text", kind: "md", size: w.__docContent.length, text: w.__docContent }
+        : f.payload;
+    w.__readConc -= 1;
+    return res;
   }
   if (method === "agent.list") {
     const demarres = w.__started ?? [];
