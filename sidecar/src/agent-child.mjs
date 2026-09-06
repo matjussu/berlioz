@@ -860,44 +860,6 @@ export function buildSessionOptions({
  * Ne jette jamais : un instrument de mesure qui casse le tour de l'agent serait
  * un remede pire que le mal.
  */
-/**
- * AMORCAGE DU QUOTA. Une seule question, une seule fois par session : cet
- * abonnement porte-t-il des limites de plan ?
- *
- * Pourquoi il en faut un. Le quota affiche vient des evenements
- * `rate_limit_event`, qui sont au contrat stable. Mais ces evenements ne sont
- * emis QUE pour les sessions claude.ai : sur une cle API, Bedrock ou Vertex, il
- * n'en arrive JAMAIS. Sans cet amorcage, l'ecran attendrait indefiniment un
- * chiffre qui ne viendra pas, et "sans objet" serait indiscernable de "pas
- * encore mesure". Ce serait mentir par silence.
- *
- * Pourquoi c'est acceptable malgre le nom de la methode
- * (`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`, documentee
- * instable par Anthropic) : elle n'est source d'AUCUNE valeur affichee comme
- * mesuree, et son echec degrade vers "on ne sait pas encore", qui est la
- * verite. Elle ne peut pas produire un affichage faux, seulement en priver.
- *
- * En tache de fond et sous minuteur : une API instable ne doit ni retarder le
- * premier tour, ni pouvoir le suspendre en restant en l'air.
- */
-function amorcerQuota(stream, sessionIdMesure) {
-  const appel = stream.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
-  if (typeof appel !== "function") return; // methode retiree : on ne sait pas, et on le dit en se taisant
-  (async () => {
-    try {
-      const reponse = await Promise.race([
-        appel.call(stream),
-        new Promise((_, rej) => setTimeout(() => rej(new Error("amorce quota : sans reponse")), 8000)),
-      ]);
-      process.send?.({ type: "quota-amorce", payload: reponse, session_id: sessionIdMesure });
-    } catch {
-      // Silence VOLONTAIRE. Aucun message = le magasin reste sur "on ne sait
-      // pas encore", ce qui est exact. Emettre un etat degrade ici ferait
-      // dependre un affichage d'une API declaree instable.
-    }
-  })();
-}
-
 function mesurerMcp(stream, cliche, sessionIdMesure) {
   releverEtat({
     lire: () => stream.mcpServerStatus(),
@@ -1134,7 +1096,6 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
       // `cliche`, ou il ne sert QU'AU LEVIER de falsification. C'est la
       // difference entre lire l'etat et lire un souvenir de l'etat.
       mesurerMcp(stream, msg.mcp_servers ?? [], msg.session_id);
-      amorcerQuota(stream, msg.session_id);
     }
     process.send?.({ type: "stream", payload: msg });
     if (msg.type === "result") {

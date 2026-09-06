@@ -1156,11 +1156,16 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     // attend un rouge sous levier.
     "obs-plan-invente",
     "obs-plan-borne",
-    "quota-invente",
-    "quota-amorce-prime",
     "activite-doute-vers-lecture",
     "activite-delegation-plate",
     "activite-non-persistee",
+    // ---- Lot QUOTA ENDPOINT USAGE (06/09). Remplace quota-invente et
+    // quota-amorce-prime (retires avec le chemin quota). Exerce par
+    // test-quota-usage.mjs, falsifiant en DEUX runs (test:quota VERT ;
+    // test:quota:falsify, ROSTER_SABOTAGE=quota-liste-blanche-off, ROUGE). Sa
+    // sortie par defaut (honnete) est verte : ce n'est pas une entree de ce
+    // harnais, qui attend un rouge sous levier au sein d'un meme run.
+    "quota-liste-blanche-off",
     // ---- Lot HORLOGE ET DEPENDANCES (26/07). Meme forme : exerces par les
     // assertions de test-dependances.mjs (auto-falsifiant, differentiel) et de
     // verify/horloge-inerte.verif.mjs, dont les sorties attendues sont vertes.

@@ -18,7 +18,7 @@
 // deux ecritures d'accord un jour donne, et laisser la prochaine divergence
 // arriver de la meme facon. Ce module est la SEULE ecriture ; le front l'importe
 // par `@/lib/non-classe.mjs`, le sidecar par chemin relatif. C'est la convention
-// deja etablie ici par `fenetres-quota.mjs` et `status-agent.mjs`.
+// deja etablie ici par `status-agent.mjs`.
 //
 // Le prefixe et le suffixe `__` sont conserves : ils marquent une valeur
 // RESERVEE, qu'aucun slug de projet reel ne peut prendre. C'est ce qui empeche

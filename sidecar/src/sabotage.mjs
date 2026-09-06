@@ -443,10 +443,15 @@ export const SABOTAGES = {
     "un plan complet est fabrique pour un agent qui n'a jamais appele TodoWrite : l'absence de mesure se rend comme un travail acheve.",
   "obs-plan-borne":
     "la progression est bornee a son maximum passe, donc elle ne RECULE jamais. Un plan qui s'allonge (7 puis 9 etapes) est du travail reel ; le borner fabrique une progression monotone qui n'a jamais existe.",
-  "quota-invente":
-    "la vue du quota annonce 'mesure' avec un pourcentage alors qu'aucun evenement n'est arrive : 'pas encore mesure' devient un chiffre.",
-  "quota-amorce-prime":
-    "l'amorcage par l'API experimentale ecrase une mesure d'evenement : une source instable prend le pas sur le contrat stable.",
+  // ---- Lot QUOTA ENDPOINT USAGE (06/09). Remplace quota-invente et
+  // quota-amorce-prime (retires avec le chemin rate_limit_event + amorce). La
+  // propriete protegee : SEULS les kinds de la liste blanche (session ->
+  // jauge 5 h, weekly_all -> jauge semaine, weekly_scoped -> survol) atteignent
+  // l'ecran ; un compartiment opaque ne peut pas fabriquer une troisieme jauge.
+  // Ce levier fait tomber la liste blanche dans le parseur pur
+  // (observability/usage-oauth.mjs), sur le slot Semaine.
+  "quota-liste-blanche-off":
+    "le slot Semaine cesse de prendre STRICTEMENT weekly_all et retient la plus haute des limites non-session : un compartiment hors liste blanche (ex: nimbus_quill a 99 %) deborde alors dans la jauge et l'ancien defaut 'plus contraignante' revient. Le vecteur qui exige 'un kind hors liste blanche ne s'affiche jamais' doit alors ROUGIR.",
   "activite-doute-vers-lecture":
     "la regle du doute s'inverse : un outil inconnu ou une commande ambigue sont classes LECTURE. On suggere alors moins d'effet qu'il n'y en a eu, ce qui est le sens dangereux.",
   "activite-delegation-plate":

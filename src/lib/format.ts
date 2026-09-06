@@ -77,3 +77,21 @@ export function formatClock(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return "—";
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
+
+const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
+
+/** Heure de reinitialisation d'un quota : "20h10" si c'est aujourd'hui, sinon
+ *  "mar. 08h00" (le jour suffit a situer, la date complete serait du bruit). */
+export function formatHeureReset(iso: string | null | undefined, now = maintenant()): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const n = new Date(now);
+  const memeJour =
+    d.getFullYear() === n.getFullYear() &&
+    d.getMonth() === n.getMonth() &&
+    d.getDate() === n.getDate();
+  return memeJour ? `${hh}h${mm}` : `${JOURS[d.getDay()]} ${hh}h${mm}`;
+}
