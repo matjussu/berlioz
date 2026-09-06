@@ -204,6 +204,14 @@ export const SABOTAGES = {
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
   "asset-read-unguarded":
     "project.asset.read court-circuite la liste blanche du scan : un fichier hors liste blanche (par ex. un .md hors racine) devient lisible en PLEIN-TEXTE au lieu d'etre refuse (la garde de lecture tombe)",
+  // ---- Lot 2a (edition + sauvegarde). Trois leviers, un par propriete du verbe
+  // d'ecriture et du watcher (regle 9).
+  "asset-write-unguarded":
+    "project.asset.write court-circuite la liste blanche du scan (miroir de asset-read-unguarded) : un chemin hors liste blanche (par ex. un .md hors racine) devient INSCRIPTIBLE au lieu d'etre refuse - la garde d'ecriture tombe",
+  "write-throw-before-rename":
+    "l'ecriture atomique est interrompue APRES le fichier temporaire, AVANT le rename : la cible doit rester intacte (si l'ecriture visait la cible en direct, elle serait corrompue)",
+  "asset-origine-toujours-berlioz":
+    "le watcher n'etiquette plus l'origine par comparaison d'empreinte : tout changement passe pour 'berlioz' -> une ecriture EXTERNE d'un agent est prise pour la sauvegarde de Berlioz, l'ecran manque le bandeau de conflit",
   "claude-md-unguarded": "le slug n'est plus valide avant d'ouvrir le CLAUDE.md d'un agent",
   "mobile-listen-anywhere": "la vue mobile ecoute sur toutes les interfaces par defaut",
   "routage-sans-resolution": "un channel-out sans chat_id part sans resolution du reply_to",

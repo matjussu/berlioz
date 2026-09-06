@@ -24,6 +24,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readProject, racineProjet } from "./model.mjs";
 import { cheminScannable, estAssetScanne } from "./scan.mjs";
+import { empreinte } from "./empreinte.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 const MAX_IMAGE_BYTES = 512 * 1024;
@@ -118,5 +119,10 @@ export function readAsset(workspaceDir, slug, target) {
   }
 
   // Contenu COMPLET, sans troncature (c'est la difference avec l'apercu).
-  return { mode: "text", kind, size, text: fs.readFileSync(abs, "utf8") };
+  // AJOUT ADDITIF (lot 2a) : `hash` = empreinte du buffer BRUT, la MEME que celle
+  // que `project.asset.write` comparera au disque (baseHash du conflit) et que le
+  // watcher comparera pour l'origine. On lit le buffer UNE fois (octets -> hash),
+  // le texte en derive. Les appelants 1a/1c/1d ignorent le champ, inchanges.
+  const buf = fs.readFileSync(abs);
+  return { mode: "text", kind, size, text: buf.toString("utf8"), hash: empreinte(buf) };
 }

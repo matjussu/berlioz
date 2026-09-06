@@ -816,6 +816,15 @@ export type HostEvent =
   | { event: "channel.error"; params: { connector: string; message: string } }
   // Tableau de bord projet : un projet a change (assets, decisions, digest).
   | { event: "project.changed"; params: { slug: string } }
+  // DOCUMENT OUVERT modifie sur disque (lot 2a). Granularite fichier, DISTINCT de
+  // project.changed (grain projet). Emis par le watcher fs.watch pendant qu'un
+  // document est ouvert (verbe project.asset.watch). `origine` = "berlioz" quand
+  // c'est la sauvegarde de Berlioz lui-meme (l'ecran l'ignore) ou "externe" quand
+  // un agent a ecrit (l'ecran alerte, lot 2c). `hash` sert de baseHash au save suivant.
+  | {
+      event: "project.asset.changed";
+      params: { slug: string; path: string; hash: string; origine: "berlioz" | "externe" };
+    }
   // Le transport est tombe. INDISPENSABLE : sans cet evenement, l'interface
   // conserve le dernier statut connu et continue d'afficher "pret" avec un
   // identifiant de session alors que plus aucun agent ne tourne. Un etat qui
