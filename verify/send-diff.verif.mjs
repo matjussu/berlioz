@@ -16,7 +16,11 @@ const srv = await startPreview({
 });
 console.log("harness servi sur", srv.baseUrl);
 
-const s = await launchPage({ device: "desktop" });
+// Lot 1d : le diff AUTOMATIQUE (polling) est desactive ici. Cette regression couvre
+// le flux MANUEL du lot 1c (envoi / bouton Voir les changements / gardes) ; le polling
+// automatique a son propre vecteur, send-diff-auto.verif.mjs. Sans ce seam, un tick de
+// poll pourrait pre-empter le clic manuel et rendre le vecteur non deterministe.
+const s = await launchPage({ device: "desktop", init: () => { window.__pollDiffConfig = { desactive: true }; } });
 await gotoWithRetry(s.page, `${srv.baseUrl}/?case=md`, () => !!document.querySelector('[data-testid="doc-scroll"] p'));
 await settle(s.page, { extraMs: 700 });
 
