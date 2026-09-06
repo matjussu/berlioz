@@ -16,7 +16,10 @@
 // augmentee d'un compartiment `nimbus_quill` a 99 % DANS limits[] - le vecteur
 // exact de la 3e jauge fantome d'avant le 06/09.
 
-import { parseUsage } from "./src/observability/usage-oauth.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseUsage, mesurerEtEnregistrer, vuePublique, reinitialiser } from "./src/observability/usage-oauth.mjs";
 
 let failures = 0;
 const check = (ok, label) => {
@@ -88,6 +91,39 @@ check(
     aJete = true;
   }
   check(aJete, "reponse sans limits[] -> le parseur JETTE (temoin de rupture du contrat non documente)");
+}
+
+// -------------------------------------------------------------------------
+// DÉGRADATION : la bascule vers PÉRIMÉ émet UNE fois (amendement Jarvis 06/09).
+// mesurerEtEnregistrer compare la vue courante à la DERNIÈRE vue émise, pas à
+// l'état de début d'appel : sinon la péremption (qui bascule ENTRE deux polls,
+// par le temps) ne serait jamais émise et le front garderait un % périmé.
+// Horloge injectée via `maintenant`, seam BERLIOZ_USAGE_FIXTURE pour la 1re
+// mesure puis fixture retirée (endpoint tombe). Insensible au levier.
+{
+  reinitialiser();
+  const tmp = path.join(os.tmpdir(), `quota-degrade-${process.pid}.json`);
+  fs.writeFileSync(tmp, JSON.stringify(FIXTURE));
+  process.env.BERLIOZ_USAGE_FIXTURE = tmp;
+  let horloge = new Date("2026-09-06T18:35:00.000Z").getTime();
+  const maintenant = () => new Date(horloge).toISOString();
+
+  const c1 = await mesurerEtEnregistrer({ maintenant });
+  check(c1 === true, "1re mesure réussie -> émet (change=true)");
+  check(vuePublique({ maintenant: maintenant() }).perime === false, "frais -> pas périmé");
+
+  // Endpoint tombe (fixture retirée -> lecture jette -> dégradation) ET +6 min.
+  fs.rmSync(tmp, { force: true });
+  horloge += 6 * 60_000;
+  const c2 = await mesurerEtEnregistrer({ maintenant });
+  check(c2 === true, "poll en échec APRÈS 5 min -> bascule périmé -> émet UNE fois");
+  check(vuePublique({ maintenant: maintenant() }).perime === true, "au-delà de 5 min -> périmé");
+
+  const c3 = await mesurerEtEnregistrer({ maintenant });
+  check(c3 === false, "poll suivant déjà périmé -> n'émet plus (pas de spam)");
+
+  delete process.env.BERLIOZ_USAGE_FIXTURE;
+  reinitialiser();
 }
 
 console.log(failures ? `\nQUOTA : ${failures} echec(s)` : "\nQUOTA : tout est vert");

@@ -131,6 +131,12 @@ let derniere = null; // { retenues, mesure_a } de la derniere mesure REUSSIE
 let echecsAuth = 0; // 401/403 consecutifs
 let sansObjet = false; // fige a true apres un 401/403 persistant
 let enVol = false; // garde anti-recouvrement : un seul GET a la fois
+// JSON de la derniere vue REELLEMENT emise (mesurerEtEnregistrer a rendu true).
+// On compare CONTRE ELLE, jamais contre l'etat de debut d'appel : la peremption
+// bascule avec le TEMPS, ENTRE deux polls, et comparer debut/fin d'un meme appel
+// ne la verrait jamais (meme age des deux cotes) - le front garderait un %
+// perime jusqu'a une reouverture de fenetre.
+let derniereVueEmise = null;
 
 /** Remet le magasin a zero. Reserve aux tests : un test n'herite pas d'un autre. */
 export function reinitialiser() {
@@ -138,6 +144,7 @@ export function reinitialiser() {
   echecsAuth = 0;
   sansObjet = false;
   enVol = false;
+  derniereVueEmise = null;
 }
 
 /** Lit le jeton d'abonnement. Il NE SORT PAS d'ici : rendu a fetchUsage seul. */
@@ -158,8 +165,15 @@ async function fetchUsage() {
     return { ok: true, status: 200, json: async () => JSON.parse(readFileSync(fixture, "utf8")) };
   }
   const jeton = lireJeton();
+  // TIMEOUT OBLIGATOIRE (Node 22 natif). Sans lui, un endpoint qui PEND (socket
+  // ouverte, aucune reponse) laisse l'await suspendu : `finally` ne relache
+  // jamais `enVol`, et TOUS les polls suivants court-circuitent (if enVol return
+  // false) -> jauge perimee hachuree en silence, definitivement, sans temoin. Le
+  // timeout tombe dans le catch de l'appelant -> la degradation normale reprend
+  // et `enVol` est relache.
   return fetch(ENDPOINT, {
     headers: { Authorization: `Bearer ${jeton}`, "anthropic-beta": BETA },
+    signal: AbortSignal.timeout(10_000),
   });
 }
 
@@ -172,35 +186,44 @@ async function fetchUsage() {
 export async function mesurerEtEnregistrer({ maintenant = () => new Date().toISOString() } = {}) {
   if (enVol) return false; // fins de tour groupees : on n'empile pas les GET
   enVol = true;
-  const avant = JSON.stringify(vuePublique({ maintenant: maintenant() }));
   try {
     const r = await fetchUsage();
     if (r.status === 401 || r.status === 403) {
       echecsAuth += 1;
       if (echecsAuth >= AUTH_ECHECS_SANS_OBJET) sansObjet = true;
-      return aChange(avant, maintenant);
+      return aChange(maintenant);
     }
     echecsAuth = 0;
-    if (!r.ok) return aChange(avant, maintenant); // 5xx / 429 / ... : on garde la derniere valeur
+    if (!r.ok) return aChange(maintenant); // 5xx / 429 / ... : on garde la derniere valeur
     let json;
     try {
       json = await r.json();
     } catch {
-      return aChange(avant, maintenant); // corps illisible : degradation
+      return aChange(maintenant); // corps illisible : degradation
     }
     derniere = parseUsage(json, { maintenant: maintenant() });
     sansObjet = false;
-    return aChange(avant, maintenant);
+    return aChange(maintenant);
   } catch {
-    // reseau coupe, fichier de creds illisible, `limits` absent : on degrade.
-    return aChange(avant, maintenant);
+    // reseau coupe (timeout compris), creds illisibles, `limits` absent, corps
+    // illisible : on degrade. `enVol` est relache par `finally`.
+    return aChange(maintenant);
   } finally {
     enVol = false;
   }
 }
 
-function aChange(avant, maintenant) {
-  return JSON.stringify(vuePublique({ maintenant: maintenant() })) !== avant;
+// Rend true si la vue A EMETTRE a change depuis la DERNIERE vue emise (et met
+// alors a jour la reference). Comparer a la derniere vue emise, et non a l'etat
+// de debut d'appel, est ce qui rend la PEREMPTION observable : la bascule
+// perime false->true se produit ENTRE deux polls, jamais dans un seul appel. Le
+// premier poll qui franchit les 5 min rend donc true UNE fois, puis false (pas
+// de spam). Idem pour le retour a "frais" ou le passage sans-objet.
+function aChange(maintenant) {
+  const vue = JSON.stringify(vuePublique({ maintenant: maintenant() }));
+  if (vue === derniereVueEmise) return false;
+  derniereVueEmise = vue;
+  return true;
 }
 
 /**
