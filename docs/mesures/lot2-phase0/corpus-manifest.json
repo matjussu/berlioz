@@ -1,0 +1,336 @@
+[
+  {
+    "file": "01-04-platform-side-status.md",
+    "source": "~/projets/OrientAI_Platform/docs/integration/04-platform-side-status.md",
+    "bytes": 14872,
+    "sha256": "09e63109dc27e680b396d957aa8c4b2a0b62f2b2d6c3dfe91609c0c67c5db353",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "wikilink",
+      "rawhtml",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "02-CLAUDE.md",
+    "source": "~/projets/OrientAI_Platform/CLAUDE.md",
+    "bytes": 28251,
+    "sha256": "3a8223967e4236d880efc2a5727b7fdc6bc560c51af024e5cf703425d5912beb",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "wikilink",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "03-STRATEGIE_VISION_2026-04-16.md",
+    "source": "~/projets/OrientIA/docs/STRATEGIE_VISION_2026-04-16.md",
+    "bytes": 55584,
+    "sha256": "908f1663ee57a7d94b0493226a159adca6058f8d4a282092e225e584df9f1901",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "frontmatter",
+      "rawhtml",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "04-component.md",
+    "source": "~/projets/OrientAI_Platform/.claude/commands/component.md",
+    "bytes": 4966,
+    "sha256": "65188eae0372f344dd537a6debff3550470c8d447050a09d6851b576089d8a8f",
+    "zone": "projets",
+    "features": [
+      "code",
+      "frontmatter",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "05-vision-design-ux.md",
+    "source": "~/projets/OrientAI_Platform/docs/vision-design-ux.md",
+    "bytes": 7961,
+    "sha256": "d4c41abd3049985da1b4c63e2ce6d5794761cb55e9e69f736d841f0201360b5f",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "06-README.md",
+    "source": "~/projets/agent-orchestrator/README.md",
+    "bytes": 8053,
+    "sha256": "00f2a84ed0ed972da2f79df1742985129ea555a5191232d8f6dd3195aee0bcbb",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "07-sprint11-P1-1-backstop-b-soft-rerun-2026-05-01.md",
+    "source": "~/projets/OrientIA/docs/sprint11-P1-1-backstop-b-soft-rerun-2026-05-01.md",
+    "bytes": 11347,
+    "sha256": "699984f54f4bb6f0e140b81d10c86d0bf23aed08607f7a6d8bfc4c762d705f5a",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "08-session-detail-design-brief.md",
+    "source": "~/projets/agent-orchestrator/docs/design/session-detail-design-brief.md",
+    "bytes": 15611,
+    "sha256": "0fdc7e4d8cfce9ba64657744f7fa4e708cf71da39f5fd4dc6bfd1414befd7e80",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "09-2026-04-20-landing-readkode-audit.md",
+    "source": "~/projets/RidKod/marketing/handoff/2026-04-20-landing-readkode-audit.md",
+    "bytes": 21179,
+    "sha256": "5b9b6e7c1981361f8b13a6308ee7b77f08413c8ab3774006e60405ef0c57571b",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "10-frontend-builder.md",
+    "source": "~/projets/OrientAI_Platform/.claude/agents/frontend-builder.md",
+    "bytes": 5057,
+    "sha256": "a74aafce49c03b4436e28f531f26791410b2b1257dcdf769d398e0908ea3e2b2",
+    "zone": "projets",
+    "features": [
+      "code",
+      "frontmatter",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "11-feedback_img_dimensions_css_height.md",
+    "source": "~/projets/.claude/memory/feedback_img_dimensions_css_height.md",
+    "bytes": 1884,
+    "sha256": "b0c12a54da7b55f2c0e14ed6891fd30044d01dab4e24968a9aadc52ff0e06215",
+    "zone": "projets",
+    "features": [
+      "frontmatter",
+      "wikilink",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "12-feedback_pr_patterns.md",
+    "source": "~/projets/.claude/memory/feedback_pr_patterns.md",
+    "bytes": 26795,
+    "sha256": "ad87527ad01580a9ab7cff3063b720ec3d89f62bc95a46346e0b489e6a258ab2",
+    "zone": "projets",
+    "features": [
+      "code",
+      "frontmatter",
+      "rawhtml",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "13-LLM_Final.md",
+    "source": "~/projets/OrientIA/LLM_Final.md",
+    "bytes": 40893,
+    "sha256": "d75f99e5593d2e84eb2be8165d567ef4bd4392a2100a710f5a5d6ac9b7445cb8",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "14-responses_pre_insersup.md",
+    "source": "~/projets/OrientIA/results/vague_a_diff/responses_pre_insersup.md",
+    "bytes": 52751,
+    "sha256": "aab458d34a0d30186e9296523707418241f769362419167ce589616e5a045826",
+    "zone": "projets",
+    "features": [
+      "table",
+      "code",
+      "rawhtml",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "15-RidKod-i18n.md",
+    "source": "~/obsidian-vault/01-Projets/Actifs/RidKod-i18n.md",
+    "bytes": 3762,
+    "sha256": "39eb7f04b9d34d1d3463257b9ffb4f2a672e0a22a46eaa964b4b1db0b7a8fd70",
+    "zone": "vault",
+    "features": [
+      "table",
+      "code",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "16-Telegram_Stabilit_.md",
+    "source": "~/obsidian-vault/03-Claude/Telegram Stabilité.md",
+    "bytes": 3215,
+    "sha256": "8f1973273de6b80ca7ceaa97127f2bf485f6fa4d458fa38a82ac166b7d4817e1",
+    "zone": "vault",
+    "features": [
+      "table",
+      "code",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode",
+      "link"
+    ]
+  },
+  {
+    "file": "17-MOC_Projets.md",
+    "source": "~/obsidian-vault/00-Dashboard/MOC Projets.md",
+    "bytes": 3052,
+    "sha256": "fbbed37e6c9d01bc8f0caeaef265b7879f3849140eb38987808496a2a51f7014",
+    "zone": "vault",
+    "features": [
+      "table",
+      "code",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "18-MOC-Orders.md",
+    "source": "~/obsidian-vault/03-Claude/orders/MOC-Orders.md",
+    "bytes": 2594,
+    "sha256": "f7d135dbb9710f8285e884781fa2ba11c9bbb11f51ed5749c086f27cfb97bc48",
+    "zone": "vault",
+    "features": [
+      "table",
+      "code",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "19-Polymarket-Agent.md",
+    "source": "~/obsidian-vault/01-Projets/Archives/Polymarket-Agent.md",
+    "bytes": 4803,
+    "sha256": "920cd27521d1cc4b87662eb859a44204749df75ac542e5fb6bf98df4e9e2aa13",
+    "zone": "vault",
+    "features": [
+      "table",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "20-RidKod-Marketing-Etat.md",
+    "source": "~/obsidian-vault/01-Projets/Actifs/RidKod-Marketing-Etat.md",
+    "bytes": 3174,
+    "sha256": "36a5476fc919bbfcb1fdd9079a08f2171a769098253a6f39f606248704c7c7a9",
+    "zone": "vault",
+    "features": [
+      "table",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "21-contradiction-protocol.md",
+    "source": "~/obsidian-vault/09-Recherche/methodology/contradiction-protocol.md",
+    "bytes": 2221,
+    "sha256": "e4ae1e7b668e3c16d79fcd36413559130b059d4a71d1d82e54497062a2ee63e2",
+    "zone": "vault",
+    "features": [
+      "code",
+      "frontmatter",
+      "callout",
+      "wikilink"
+    ]
+  },
+  {
+    "file": "22-Frontia-Dashboard.md",
+    "source": "~/obsidian-vault/01-Projets/Archives/Frontia-Dashboard.md",
+    "bytes": 6181,
+    "sha256": "83d3c20c3fc0b3aab08868c9490c95d77b67bf558a78a8741bbc60dd3e26642b",
+    "zone": "vault",
+    "features": [
+      "table",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "23-Berlioz-Mobile-Cinq-Garanties-Rouges-2026-08-01.md",
+    "source": "~/obsidian-vault/01-Projets/Actifs/Berlioz-Mobile-Cinq-Garanties-Rouges-2026-08-01.md",
+    "bytes": 8111,
+    "sha256": "1d61c2354bf9d43fb29614853aa9b8fcb38616776d3bd294df1bccc91b787609",
+    "zone": "vault",
+    "features": [
+      "table",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  },
+  {
+    "file": "24-Berlioz-Reveil-WSL-EN-PAUSE-Reprise-2026-07-31.md",
+    "source": "~/obsidian-vault/01-Projets/Actifs/Berlioz-Reveil-WSL-EN-PAUSE-Reprise-2026-07-31.md",
+    "bytes": 14353,
+    "sha256": "c18bf5a88aad37eb6ecff492e2f6ff859ac02650129a08cc2e80dec309267e4b",
+    "zone": "vault",
+    "features": [
+      "table",
+      "frontmatter",
+      "callout",
+      "wikilink",
+      "inlinecode"
+    ]
+  }
+]
