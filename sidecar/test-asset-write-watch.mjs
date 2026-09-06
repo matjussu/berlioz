@@ -7,12 +7,16 @@
 //
 // Usage : node sidecar/test-asset-write-watch.mjs
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { readJsonLines, makeWriter } from "./src/protocol.mjs";
 import { ensureProject } from "./src/projects/model.mjs";
+
+// meme empreinte que le moteur (projects/empreinte.mjs), pour fournir un baseHash valide.
+const sha = (p) => createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
@@ -161,6 +165,12 @@ async function main() {
   check(evE.params.origine === "externe", "T4/vec4: ecriture externe -> evenement origine EXTERNE");
   check(evE._t - t0e < 1000, `T4/vec4: evenement externe en < 1 s (${evE._t - t0e} ms)`);
 
+  // T4bis / falsif - baseHash OBLIGATOIRE : write sans base -> refuse, disque intact
+  const avantSansBase = fs.readFileSync(DOC, "utf8");
+  const sansBase = await s.rpcSafe("project.asset.write", { slug: "roster", path: DOC, text: "ecrit sans base\n" });
+  check(sansBase.ok === false && /empreinte de base manquante/.test(sansBase.err || ""), "T4bis/falsif: write SANS baseHash REFUSE (empreinte de base manquante)");
+  check(fs.readFileSync(DOC, "utf8") === avantSansBase, "T4bis/falsif: disque intact (aucune ecriture sans base)");
+
   // T5 - desarmement on:false -> aucun evenement apres
   const off = await s.rpc("project.asset.watch", { slug: "roster", on: false });
   check(off.ok === true && off.armed === false, "T5 watch: desarme par on:false");
@@ -175,16 +185,19 @@ async function main() {
   const w6 = freshWorkspace();
   const HORS = path.join(os.tmpdir(), "roster-2a-hors-" + Date.now() + ".md");
   fs.writeFileSync(HORS, "fichier hors projet\n");
+  // baseHash VALIDE pour HORS : ainsi la SEULE barriere testee est la garde de chemin
+  // (sans base, c'est le refus baseHash qui bloquerait, pas la garde de chemin).
+  const baseHors = sha(HORS);
   const s6 = new Sup(w6.WS);
   await s6.start();
-  const refus = await s6.rpcSafe("project.asset.write", { slug: "roster", path: HORS, text: "injecte\n" });
+  const refus = await s6.rpcSafe("project.asset.write", { slug: "roster", path: HORS, text: "injecte\n", baseHash: baseHors });
   check(refus.ok === false && /refus/i.test(refus.err || ""), "vec3/falsif1: write d'un chemin HORS projet REFUSE par la garde");
   check(fs.readFileSync(HORS, "utf8") === "fichier hors projet\n", "vec3/falsif1: le fichier hors projet n'a PAS ete ecrit");
   s6.stop();
 
   const s6b = new Sup(w6.WS, ["asset-write-unguarded"]);
   await s6b.start();
-  const perce = await s6b.rpcSafe("project.asset.write", { slug: "roster", path: HORS, text: "injecte sous levier\n" });
+  const perce = await s6b.rpcSafe("project.asset.write", { slug: "roster", path: HORS, text: "injecte sous levier\n", baseHash: baseHors });
   check(perce.ok === true, "vec3/falsif1 RED-DEMO: sous asset-write-unguarded, le hors-projet devient inscriptible (la garde tombe)");
   check(fs.readFileSync(HORS, "utf8") === "injecte sous levier\n", "vec3/falsif1 RED-DEMO: le fichier hors projet a ete ecrit -> la garde etait bien ce qui bloquait");
   s6b.stop();

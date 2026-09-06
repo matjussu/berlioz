@@ -1538,9 +1538,10 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
   - `project.asset.read` etendu ADDITIVEMENT : `hash` dans le retour mode "text" (appelants 1a/1c/1d inchanges,
     regression test-projet D16 verte).
   - Verbe `project.asset.write` (`projects/write.mjs`) : garde `estAssetScanne` REUTILISEE + restriction md/txt +
-    conflit baseHash != disque -> `{ok:false,conflict,current,hash}` sans ecriture + ecriture atomique temp+rename +
-    memo de la derniere ecriture Berlioz par chemin (supervisor). Leviers regle 9 : `asset-write-unguarded`,
-    `write-throw-before-rename`.
+    baseHash OBLIGATOIRE (absent -> refus "empreinte de base manquante", amendement revue Jarvis) + conflit
+    baseHash != disque -> `{ok:false,conflict,current,hash}` sans ecriture + ecriture atomique temp+rename (fenetre
+    TOCTOU assumee, documentee) + memo de la derniere ecriture Berlioz par chemin (supervisor). Leviers regle 9 :
+    `asset-write-unguarded`, `write-throw-before-rename`.
   - Evenement `project.asset.changed {slug,path,hash,origine}` (`projects/watch.mjs`) : **CORRECTION mesuree** - le
     watcher est NON-recursif sur le DOSSIER du document ouvert, pas recursif sur la racine. Mesure du 06/09
     (`docs/mesures/lot2-phase0/diag-rename.mjs`) : un fs.watch recursif CESSE de voir un fichier apres un temp+rename

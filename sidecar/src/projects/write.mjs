@@ -12,13 +12,19 @@
 //     En plus : restriction aux types EDITABLES (md/txt). Editer un binaire, un pdf
 //     ou une image n'a pas de sens et corromprait le fichier.
 //
-//  2. CONFLIT PAR EMPREINTE. Avant d'ecrire, on relit le disque et on compare son
-//     empreinte au `baseHash` que l'appelant avait a la lecture. Different = un
-//     autre ecrivain est passe entre la lecture de Matteo et sa sauvegarde : on
-//     N'ECRIT PAS, on rend le contenu du disque pour que l'ecran propose un choix.
-//     "Verifier avant d'ecrire n'est PAS conditionner l'ecriture" : ici la verif ET
-//     l'ecriture portent sur le meme etat lu a l'interieur de l'appel, il n'y a pas
-//     de fenetre entre les deux (pas de re-stat).
+//  2. CONFLIT PAR EMPREINTE. `baseHash` est OBLIGATOIRE (un appel sans base est un
+//     bug front : on refuse plutot que d'ecrire sans verifier). Avant d'ecrire, on
+//     relit le disque et on compare son empreinte a `baseHash`. Different = un autre
+//     ecrivain est passe entre la lecture de Matteo et sa sauvegarde : on N'ECRIT PAS,
+//     on rend le contenu du disque pour que l'ecran propose un choix.
+//     FENETRE TOCTOU ASSUMEE (regle 13, pas de fausse garantie) : entre le readFileSync
+//     de verif et le renameSync final il y a le writeFileSync(tmp) ; une ecriture
+//     externe DANS cette fenetre est ecrasee sans conflit detecte. La fenetre est
+//     bornee a la duree du writeFileSync(tmp) et inherente a un FS sans verrou. On NE
+//     re-verifie PAS juste avant le rename : ca ne FERMERAIT pas la fenetre, ca la
+//     deplacerait (entre la re-verif et le rename) - la fermer demande un verrou, hors
+//     scope. Le degat est borne : le watcher signale l'ecriture externe (origine
+//     "externe") et la sauvegarde suivante conflitera, donc rien n'est perdu en silence.
 //
 //  3. ECRITURE ATOMIQUE temp+rename. On ecrit un fichier temporaire `.`-prefixe
 //     DANS LE MEME DOSSIER (donc meme systeme de fichiers : le rename est atomique)
@@ -55,11 +61,16 @@ export function writeAsset(workspaceDir, slug, target, text, baseHash) {
   if (typeof text !== "string") {
     throw new Error("ecriture refusee : texte manquant");
   }
+  // baseHash OBLIGATOIRE : sans base, on ne peut PAS detecter un conflit, et ecrire
+  // quand meme ecraserait en aveugle. Un appel sans base est un bug front - on refuse.
+  if (typeof baseHash !== "string" || baseHash.length === 0) {
+    throw new Error("ecriture refusee : empreinte de base manquante");
+  }
 
   // GARDE 2 : conflit. estAssetScanne a garanti un vrai fichier -> readFileSync ok.
   const current = fs.readFileSync(abs);
   const currentHash = empreinte(current);
-  if (baseHash && baseHash !== currentHash) {
+  if (baseHash !== currentHash) {
     return { ok: false, conflict: true, current: current.toString("utf8"), hash: currentHash };
   }
 

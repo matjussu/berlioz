@@ -137,8 +137,14 @@ Points d'accroche verifies au reel :
   `project.asset.changed` demande (granularite document, porte path+hash+origine). Le
   pont de dev rejoue `supervisor.ready` (`dev-bridge.mjs`), pattern a suivre.
 
-Le contrat de l'ordre est VALIDE tel quel :
+Le contrat de l'ordre est VALIDE, avec une PRECISION (amendement revue Jarvis 06/09) :
 `project.asset.write({ slug, path, text, baseHash }) -> { ok:true, hash } | { ok:false, conflict:true, current, hash } | throw (garde)`.
+**`baseHash` est OBLIGATOIRE** : une chaine non vide, sinon refus "empreinte de base manquante".
+Sans base on ne peut pas detecter un conflit ; ecrire quand meme ecraserait en aveugle (le seul
+appelant sans base serait un bug front ; "Garder ma version" repasse le hash du disque renvoye
+par le conflit, donc non impacte). Fenetre TOCTOU ASSUMEE et documentee : entre le readFileSync de
+verif et le renameSync il y a le writeFileSync(tmp), fenetre bornee inherente a un FS sans verrou -
+non fermable sans verrou (le watcher rattrape l'externe, la sauvegarde suivante conflite).
 `project.asset.changed { slug, path, hash, origine }`. Un seul AJOUT additif requis :
 `read` renvoie aussi `hash` (S4).
 

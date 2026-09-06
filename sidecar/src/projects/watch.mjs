@@ -51,6 +51,9 @@ export function createAssetWatcher({ emit, berliozWrites }) {
         buf = fs.readFileSync(cible);
       } catch {
         // Disparu entre l'evenement et la lecture : on n'invente pas un contenu.
+        // JALON 2c (revue Jarvis 06/09) : du coup le front ne saura le "disparu" que
+        // par le bouton manuel. A traiter au 2c - emettre un evenement hash null, ou
+        // documenter le repli sur le bouton manuel.
         return;
       }
       const hash = empreinte(buf);
