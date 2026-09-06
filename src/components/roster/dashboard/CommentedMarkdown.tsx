@@ -112,7 +112,7 @@ export function CommentedMarkdown({
 
   // Construit l'etat de diff (jsdiff en import dynamique = lazy). "inchange" quand le
   // contenu relu est identique a l'instantane ; "modifie" sinon. Memoise (deps vides)
-  // pour ne pas relancer l'effet de polling a chaque rendu.
+  // pour rester stable entre les rendus (l'effet de diff par evenement en depend).
   const construireDiff = useCallback(async (avant: string, apres: string): Promise<DiffEtat> => {
     if (apres === avant) return { mode: "inchange" };
     const { diffLines } = await import("diff");
@@ -309,9 +309,9 @@ export function CommentedMarkdown({
     setSignal(messages);
   };
 
-  // VOIR LES CHANGEMENTS (bouton manuel, en SECOURS du diff automatique : couvre le
-  // depassement du timeout de polling). Relit, compare a l'instantane. Un diff terminal
-  // (modifie / disparu) arrete le polling ; "inchange" le laisse continuer d'attendre.
+  // VOIR LES CHANGEMENTS (bouton manuel, en SECOURS du diff automatique par evenement :
+  // couvre un evenement manque ou une surveillance indisponible). Relit, compare a
+  // l'instantane, affiche l'etat (modifie / inchange / disparu).
   const voirChangements = async () => {
     if (!snapshot) return;
     let relu: DocRead;

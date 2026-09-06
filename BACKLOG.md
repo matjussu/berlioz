@@ -1606,6 +1606,9 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     (doc-view, comment-flow, send-diff, edition) + fidelite unit + sidecar 2a verts + build tsc+vite 0.
   - **LOT 2 CLOS COTE CODE (2a + 2b + 2c).** Dette polling -> evenement SOLDEE. Reste : DEPLOY GROUPE (1d + 2a + 2b + 2c)
     + recette Matteo, puis demontage du worktree annonce. Derniere surface Reglages "Vue mobile" toujours ouverte.
+  - AMELIORATION POSSIBLE (note revue Jarvis, PAS dans le lot) : en Lecture SANS instantane (Matteo lit, aucun envoi),
+    un evenement externe est IGNORE - la vue ne se rafraichit pas d'elle-meme. Acceptable aujourd'hui ; piste = proposer
+    un rechargement par bandeau ("le fichier a change, recharger ?").
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 
