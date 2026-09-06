@@ -1557,6 +1557,29 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     inscriptible ; comparaison sabotee -> externe mal etiquete berlioz ; throw entre temp/rename -> cible intacte +
     orphelin temp) + desarmement (aucun event apres on:false). Regressions : test-projet D16 verte, build front (tsc+vite) 0.
     2b (edition + garde fidelite) et 2c (conflit + retrait polling) restent ouverts.
+- **LOT 2B (edition + enregistrer) - LIVRE (2026-09-06).** Front pur (moteur inchange sauf un commentaire write.mjs
+  corrige). Branche `feat/berlioz-editeur-md-lot2b-edition`, base main 0fbb79a. Le polling 1d reste en place (retire au 2c).
+  - Mode Edition (`DocumentEditor.tsx`) : bouton Modifier -> meme editeur Plate EDITABLE, memes plugins list-classic,
+    barre d'outils minimale (H1-H3, gras, italique, code, liste a puces/numerotee, lien, tableau ; transforms Plate v53
+    VERIFIES au runtime : `tf.h1.toggle`/`tf.ul.toggle`/`tf.toggleMark`/`tf.insert.table`, PAS `tf.insertTable` du doc
+    context7 qui n'existe pas - regle 13). Modes EXCLUSIFS (edition sans commentaires, lecture sans saisie), par bascule
+    de composant dans DocumentView.
+  - Indicateur "Modifie, non enregistre" (dirty sur operations non-selection), Enregistrer + Ctrl+S. Confirmations :
+    quitter l'edition / passer en edition avec remarques non envoyees. Frontmatter split-off (1a) invisible en edition,
+    re-prefixe OCTET POUR OCTET a la sauvegarde.
+  - Garde de FIDELITE (`src/lib/fidelite-md.mjs` + test hermetique) AVANT chaque write : serialise -> re-deserialise ->
+    compare le TEXTE PLAT (aplatir-texte du 1c), PAS le markdown brut ; different = sauvegarde BLOQUEE avec message. Cause
+    connue = fence-in-list (mesure S1). Seam `__fideliteDesarmee` pour la red-demo. LECTURE SEULE a l'ouverture (decision
+    Matteo) : le meme controle joue a l'ouverture (CommentedMarkdown.onFidelite) ; si perte, pas de bouton Modifier + message.
+  - Conflit au save (baseHash perime) : au 2b, message SEUL "le fichier a change sur le disque", texte de Matteo CONSERVE,
+    pas d'ecrasement (ecran de choix au 2c). Commentaire write.mjs corrige (suivi Jarvis) : l'ecriture externe dans la
+    fenetre TOCTOU est perdue ET non signalee, fenetre de quelques ms assumee.
+  - GATE : verify-kit `edition.verif.mjs` (harness stubbe, AUCUN 8790, 31 checks : modes/toolbar/dirty/Enregistrer+bon
+    baseHash+frontmatter octet/Ctrl+S/confirmations/Modifier-avec-remarques/lecture-seule-fence/garde-de-fidelite +
+    RED-DEMO desarmee) + oracle vision 4 captures (edition, dirty+toolbar, lecture seule, garde-alerte) 0 erreur console
+    + falsif unite fidelite-md.test.mjs (temoin positif fence-in-list + controles negatifs) + regressions 1a-1d vertes
+    (doc-view, comment-flow, send-diff, send-diff-auto) + build front tsc+vite 0. **Lot 2c (conflit UI + retrait polling +
+    disparu au watch) reste OUVERT.**
 
 ## 1. EN COURS ET CHANTIERS DE FOND
 

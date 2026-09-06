@@ -14,6 +14,7 @@ import { extraireContexte } from "@/lib/commentaire-contexte.mjs";
 import { formaterMessageReview } from "@/lib/message-review.mjs";
 import { splitFrontmatter } from "@/lib/frontmatter.mjs";
 import { aplatirTexte, normaliserPourComparaison } from "@/lib/aplatir-texte.mjs";
+import { perteAuRoundTrip } from "@/lib/fidelite-md.mjs";
 import { agentHost } from "@/lib/agentHost";
 
 type Point = { path: number[]; offset: number };
@@ -47,12 +48,16 @@ export function CommentedMarkdown({
   path,
   cheminRelatif,
   onCount,
+  onFidelite,
 }: {
   markdown: string;
   projectSlug: string;
   path: string;
   cheminRelatif: string;
   onCount?: (n: number) => void;
+  // Rapporte a l'ouverture si le round-trip d'edition perdrait du contenu (fence
+  // dans une liste) : la vue Document en tire la lecture seule forcee (pas de Modifier).
+  onFidelite?: (perte: boolean) => void;
 }) {
   const editor = usePlateEditor({ plugins: PLUGINS, components: COMPONENTS });
   const [contenu, setContenu] = useState(markdown);
@@ -83,9 +88,17 @@ export function CommentedMarkdown({
 
   useEffect(() => {
     editor.tf.reset();
-    editor.tf.setValue(editor.getApi(MarkdownPlugin).markdown.deserialize(contenu));
+    const valeur = editor.getApi(MarkdownPlugin).markdown.deserialize(contenu);
+    editor.tf.setValue(valeur);
     (window as unknown as { __docEditor?: unknown }).__docEditor = editor;
-  }, [contenu, editor]);
+    // Verdict de fidelite a l'ouverture : si le round-trip d'edition perdrait du
+    // contenu (fence dans une liste), la vue Document ouvre en lecture seule.
+    try {
+      onFidelite?.(perteAuRoundTrip(editor, valeur as unknown[]));
+    } catch {
+      onFidelite?.(false);
+    }
+  }, [contenu, editor, onFidelite]);
 
   useEffect(() => {
     let vivant = true;

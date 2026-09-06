@@ -4,6 +4,7 @@
 // tests unitaires) sur des fixtures : .md riche (+ frontmatter, cache), .txt brut,
 // fichier introuvable. ?case=md|txt|missing.
 import { createRoot } from "react-dom/client";
+import { MarkdownPlugin } from "@platejs/markdown";
 import "./harness.css";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { DocumentView } from "@/components/roster/dashboard/DocumentView";
@@ -91,7 +92,53 @@ DERNIERE_CIBLE originale : action a mener en toute derniere position du document
 Fin du rapport.
 `;
 
+// Fixture EDITION (lot 2b) : frontmatter + contenu riche PROPRE (titres, marques,
+// lien, liste, tableau) SANS fence-in-list -> editable. Le frontmatter sert a prouver
+// la recopie octet pour octet a la sauvegarde. La fixture porte ce que les vrais docs
+// portent (lecon faux-vert-de-fixture 05/09).
+const EDITION_FM = `---
+title: Document editable
+tags:
+  - lot2b
+---
+`;
+const EDITION_MD = `${EDITION_FM}
+# Titre du document
+
+Un paragraphe avec **gras**, *italique*, du \`code\` et un [lien](https://example.com).
+
+- puce un
+- puce deux
+
+1. premier
+2. deuxieme
+
+| A | B |
+|---|---|
+| 1 | 2 |
+`;
+
+// Fixture FENCE-IN-LIST (lot 2b) : un bloc de code fence IMBRIQUE dans un item de
+// liste -> le round-trip PERD son contenu (mesure S1). Doit ouvrir en LECTURE SEULE.
+const FENCE_MD = `# Rapport avec exemple
+
+1. Etape avec un exemple de code :
+   \`\`\`
+   CONTENU_QUE_PLATE_PERD
+   deuxieme ligne du fence
+   \`\`\`
+2. Etape suivante
+`;
+
 const FIXTURES: Record<string, { asset: AssetEntry; payload: unknown }> = {
+  edition: {
+    asset: { path: "/projet/demo/editable.md", kind: "md", bytes: EDITION_MD.length, mtime: new Date().toISOString() },
+    payload: { mode: "text", kind: "md", size: EDITION_MD.length, text: EDITION_MD },
+  },
+  fence: {
+    asset: { path: "/projet/demo/avec-fence.md", kind: "md", bytes: FENCE_MD.length, mtime: new Date().toISOString() },
+    payload: { mode: "text", kind: "md", size: FENCE_MD.length, text: FENCE_MD },
+  },
   md: {
     asset: { path: "/projet/demo/rapport.md", kind: "md", bytes: MD_RICHE.length, mtime: new Date().toISOString() },
     payload: { mode: "text", kind: "md", size: MD_RICHE.length, text: MD_RICHE },
@@ -125,9 +172,17 @@ const w = window as unknown as {
   __readConc?: number;
   __readConcMax?: number;
   __readDelayMs?: number;
+  // Lot 2b : ecritures enregistrees (falsif "write appele avec bon baseHash + texte"),
+  // dernier hash rendu par read (baseHash attendu), seam de conflit au prochain write.
+  __writes?: Array<{ path: string; text: string; baseHash: string }>;
+  __lastReadHash?: string;
+  __conflictNext?: boolean;
 };
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
 if (cas === "long") w.__docContent = LONG_MD;
+if (cas === "edition") w.__docContent = EDITION_MD;
+if (cas === "fence") w.__docContent = FENCE_MD;
+w.__writes = [];
 w.__chatSends = [];
 w.__started = [];
 w.__calls = [];
@@ -146,14 +201,35 @@ w.__readConcMax = 0;
     w.__readConcMax = Math.max(w.__readConcMax ?? 0, w.__readConc);
     const delai = w.__readDelayMs ?? 0;
     if (delai) await new Promise((r) => setTimeout(r, delai));
-    const res =
-      w.__docContent !== undefined
-        ? w.__docContent === null
-          ? { mode: "none", missing: true }
-          : { mode: "text", kind: "md", size: w.__docContent.length, text: w.__docContent }
-        : f.payload;
+    const contenu = w.__docContent;
+    let res: unknown;
+    if (contenu !== undefined) {
+      if (contenu === null) {
+        res = { mode: "none", missing: true };
+      } else {
+        // hash STUB deterministe (le vrai est sha256 cote moteur ; ici il suffit qu'il
+        // soit stable et memorise pour la falsif "write appele avec le bon baseHash").
+        const hash = "H-" + contenu.length + "-" + (contenu.charCodeAt(0) || 0);
+        w.__lastReadHash = hash;
+        res = { mode: "text", kind: "md", size: contenu.length, text: contenu, hash };
+      }
+    } else {
+      res = f.payload;
+    }
     w.__readConc -= 1;
     return res;
+  }
+  if (method === "project.asset.write") {
+    // Stub d'ecriture (aucun disque, aucun 8790) : enregistre l'appel, et selon le
+    // seam de conflit rend un conflit OU applique l'ecriture a __docContent.
+    const p = params as { path: string; text: string; baseHash: string };
+    w.__writes!.push({ path: p.path, text: p.text, baseHash: p.baseHash });
+    if (w.__conflictNext) {
+      w.__conflictNext = false;
+      return { ok: false, conflict: true, current: w.__docContent ?? "", hash: "DISQUE-" + Date.now() };
+    }
+    w.__docContent = p.text; // le "disque" devient le texte ecrit
+    return { ok: true, hash: "H-" + p.text.length + "-" + (p.text.charCodeAt(0) || 0) };
   }
   if (method === "agent.list") {
     const demarres = w.__started ?? [];
@@ -176,6 +252,17 @@ w.__readConcMax = 0;
     return { ok: true };
   }
   return {};
+};
+
+// Helper de test (lot 2b) : injecter du markdown dans l'editeur d'edition pour
+// eprouver la garde de fidelite (ex. faire apparaitre un fence-in-list qui perd du
+// contenu). Disponible une fois qu'on est passe en mode Edition (__docEditorEdition pose).
+(window as unknown as { __setEditionMarkdown?: (md: string) => void }).__setEditionMarkdown = (md) => {
+  const ed = (window as unknown as { __docEditorEdition?: { tf: { reset: () => void; setValue: (v: unknown) => void }; getApi: (p: unknown) => { markdown: { deserialize: (m: string) => unknown } } } }).__docEditorEdition;
+  if (ed) {
+    ed.tf.reset();
+    ed.tf.setValue(ed.getApi(MarkdownPlugin).markdown.deserialize(md));
+  }
 };
 
 const root = createRoot(document.getElementById("root")!);
