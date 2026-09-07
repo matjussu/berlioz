@@ -32,8 +32,9 @@ import { optionsPluginsDe } from "./mcp/skills-plugins-par-agent.mjs";
 import { connecteursDe } from "./mcp/connecteurs-par-agent.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
-import { creerServeurPoste, OUTILS_POSTE } from "./poste/serveur.mjs";
+import { creerServeurPoste, OUTILS_POSTE, OUTILS_POSTE_COURTS } from "./poste/serveur.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
+import { lireRecettes, recettesPourCarte, formaterSectionRecettes } from "./poste/recettes.mjs";
 import { etatBackendWeb } from "./poste/backend-web.mjs";
 
 let sessionId = null;
@@ -974,7 +975,7 @@ function mesurerContexte(stream, sessionIdMesure) {
   })();
 }
 
-async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools, disallowedTools = [], model, effort, outilsProjet = false }) {
+async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [], allowedTools, disallowedTools = [], model, effort, outilsProjet = false }) {
   // FALSIFICATION D1 (pont-child-modele-croise) : on monte GENUINEMENT un modele
   // d'une autre famille que celui declare. Le tour tourne vraiment sur cet autre
   // modele -> les cles modelUsage refletent le reel -> D1 rougit. Ce n'est pas un
@@ -1009,20 +1010,28 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   // superviseur), les paliers windows/navigateur s'allument aux lots 2 et 3.
   const carteChemins = sabotaged("poste-non-surface")
     ? null
-    : formaterCarte(
-        carteDesChemins({
-          slug: mySlug,
-          peers,
-          connecteurs: connecteursDe(mySlug) ?? [],
-          // windows CABLE au Lot 2 et navigateur au Lot 3 : les outils (poste_fenetres
-          // /arbre/saisir/shell ; poste_nav_*) sont MONTES, la carte du prompt les
-          // annonce disponibles (G4 tient : la carte ne cite que des outils montes).
-          // L'etat REEL (pont mort/vivant, extension connectee/non) vient du ping LIVE
-          // de poste_capacites - la carte du prompt renvoie l'agent vers lui pour la
-          // page connectee.
-          posteBackends: { web: etatBackendWeb(), windows: { ok: true }, navigateur: { ok: true } },
-        }),
-      );
+    : (() => {
+        // Lot 5 : la section RECETTES de cet agent, filtree (actives + outils montes,
+        // G9). Lecture read-only de son propre fichier (le superviseur en est le seul
+        // ecrivain, G10). Guarde si workspaceDir absent (vieux message start).
+        const { recettes } = workspaceDir ? lireRecettes(workspaceDir, mySlug) : { recettes: [] };
+        const sectionRecettes = formaterSectionRecettes(recettesPourCarte(recettes, OUTILS_POSTE_COURTS));
+        return formaterCarte(
+          carteDesChemins({
+            slug: mySlug,
+            peers,
+            connecteurs: connecteursDe(mySlug) ?? [],
+            // windows CABLE au Lot 2 et navigateur au Lot 3 : les outils (poste_fenetres
+            // /arbre/saisir/shell ; poste_nav_*) sont MONTES, la carte du prompt les
+            // annonce disponibles (G4 tient : la carte ne cite que des outils montes).
+            // L'etat REEL (pont mort/vivant, extension connectee/non) vient du ping LIVE
+            // de poste_capacites - la carte du prompt renvoie l'agent vers lui pour la
+            // page connectee.
+            posteBackends: { web: etatBackendWeb(), windows: { ok: true }, navigateur: { ok: true } },
+          }),
+          sectionRecettes,
+        );
+      })();
 
   // LES MCP DE L'AGENT D'ABORD : on a besoin de leurs noms pour l'allowlist
   // selective (une allowlist all-scopes couperait les locaux non listes). Seuls

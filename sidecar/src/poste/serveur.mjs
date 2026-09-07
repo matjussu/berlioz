@@ -223,6 +223,32 @@ export function creerServeurPoste(appel) {
           };
         },
       ),
+
+      // --- RECETTES APPRISES (Lot 5) : consigner une tache reussie pour la REJOUER.
+      // Pas d'execution automatique : la recette est un GUIDE, l'agent rejoue avec ses
+      // outils normaux (il peut devier). Le superviseur ecrit ; l'agent ne consigne
+      // qu'une tache DEJA reussie (une sequence finissant sur un echec est refusee, G8).
+      tool(
+        "poste_recette_consigner",
+        "Consigne la tache que tu VIENS DE reussir en RECETTE, pour la REJOUER la prochaine fois au lieu de re-raisonner. Le superviseur prend tes derniers gestes ok (dans l'ordre), gabarise les valeurs du jour en <hwnd>/<ref>/<url>, et l'ecrit. Donne un `tache` court et des `declencheurs` (les formulations qui devraient te la rappeler). A n'appeler qu'apres une VRAIE reussite : une sequence qui finit sur un echec est refusee.",
+        {
+          tache: z.string().describe("resume court de la tache reussie (ex: lire le corps d'un document du Bloc-notes)"),
+          declencheurs: z.array(z.string()).optional().describe("formulations qui devraient rappeler cette recette (ex: 'lis ce document', 'qu'y a-t-il d'ecrit')"),
+          nb_gestes: z.number().optional().describe("nombre de derniers gestes ok a consigner (defaut : la sequence contigue, plafond 12)"),
+        },
+        async (args) => txteOuErr(await appel("recette_consigner", { tache: args.tache, declencheurs: args.declencheurs, nb_gestes: args.nb_gestes }), (d) =>
+          `recette consignee : "${d.tache}" [${d.id}] (etat ${d.etat}) : ${(d.etapes ?? []).map((e) => e.outil).join(" -> ")}`,
+        ),
+      ),
+      tool(
+        "poste_recette_lire",
+        "Rend le detail d'une recette (ses etapes, outil par outil, avec les gabarits d'arguments). Trouve son id dans poste_capacites.",
+        { id: z.string().describe("id de la recette (via poste_capacites)") },
+        async (args) => txteOuErr(await appel("recette_lire", { id: args.id }), (d) => {
+          const et = (d.etapes ?? []).map((e, i) => `  ${i + 1}. ${e.outil}(${Object.entries(e.args ?? {}).map(([k, v]) => `${k}: ${v}`).join(", ")})`).join("\n");
+          return `Recette "${d.tache}" [${d.id}] - etat ${d.etat}, rejouee ${d.rejouee ?? 0}x\ndeclencheurs : ${(d.declencheurs ?? []).join(", ") || "(aucun)"}\netapes :\n${et}`;
+        }),
+      ),
     ],
   });
 }
@@ -258,4 +284,12 @@ export const OUTILS_POSTE = [
   "mcp__poste__poste_nav_touche",
   "mcp__poste__poste_nav_onglets",
   "mcp__poste__poste_nav_capture",
+  // Recettes apprises (Lot 5)
+  "mcp__poste__poste_recette_consigner",
+  "mcp__poste__poste_recette_lire",
 ];
+
+/** Noms COURTS des outils du poste (sans le prefixe mcp__poste__). Sert a la carte
+ *  des recettes (Lot 5, G9) : une recette ne se surface que si TOUS ses outils sont
+ *  montes - meme regle que G4. Derive de OUTILS_POSTE, source unique. */
+export const OUTILS_POSTE_COURTS = OUTILS_POSTE.map((n) => n.replace(/^mcp__poste__/, ""));

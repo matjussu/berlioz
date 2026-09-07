@@ -489,6 +489,64 @@ par extension.
 
 ---
 
+## 8. Lot 5 - Recettes apprises (PR (a) livree 07/09)
+
+Chiffres et sonde : `docs/mesures/lot5/`. La carte (lot 1b) donne le savoir PAR FAMILLE ;
+elle ne donne pas le savoir PAR TACHE. Une recette = une tache reussie consignee PAR GESTE
+EXPLICITE de l'agent, pour REJOUER au lieu de re-raisonner. 4 decisions Matteo (14h40) :
+naissance par geste explicite (pas de proposition auto), recettes PAR AGENT (pas de pot
+commun), pas d'ecran (API + carte), seuils 30/10/30j/2echecs.
+
+### 8.1 Modele et stockage
+
+`WORKSPACE/poste-recettes/<slug>.json` (niveau WORKSPACE, comme le journal ; PAS dans
+agentDir). ECRIT par le superviseur seulement (poste-out `recette_consigner`). Recette =
+{id kebab de la tache, tache, declencheurs[], etapes[{outil, args GABARITS}], nee_le,
+source_journal[ts], rejouee, dernier_rejeu, echecs, etat: active|froide|douteuse|indisponible}.
+Les args sont des GABARITS ("<hwnd>"/"<ref>"/"<url>"...), derives du VERBE, jamais des valeurs
+du jour (le journal ne stocke que le verbe + une cible-resume).
+
+### 8.2 Naissance (`poste_recette_consigner {tache, declencheurs[], nb_gestes?}`)
+
+Le superviseur lit `poste-journal.ndjson`, extrait la SEQUENCE CONTIGUE des derniers gestes
+ok du slug (jusqu'au 1er echec ou debut, plafond nb_gestes||12), gabarise chaque verbe, ecrit
+la recette. Refus EXPLICITE (regle 9, jamais de recette vide) si : sequence vide (dernier geste
+en echec), verbe non gabarisable, ou plafond 30 atteint. Mesure sur le journal REEL du 07/09
+(jarvis, 8 gestes ok) : recette `ouvrir-le-bloc-notes-y-ecrire-et-lire-son-contenu`, 8 etapes
+gabarisees (poste_lancer(commande:<commande>), poste_arbre(hwnd:<hwnd>)...), voir mesures/lot5.
+
+### 8.3 Surfacage (carte)
+
+Nouvelle section "RECETTES DE CET AGENT" (titre + declencheurs + suite d'outils en une ligne),
+injectee au montage (agent-child, lit son propre fichier read-only) ET rendue par poste_capacites
+(superviseur), la MEME fonction pure `recettesPourCarte` + `formaterSectionRecettes`. carteDesChemins
+reste pure. poste_capacites rend aussi la liste (id, tache, etat, rejouee). poste_recette_lire {id}
+rend le detail. Extrait rendu : voir mesures/lot5.
+
+### 8.4 Garanties (regle 9)
+
+- **G8** : une recette ne nait que d'une sequence entierement ok. sequenceContigue s'arrete au 1er
+  echec (ok par construction, vide si le dernier geste echoue -> refus). Levier
+  `recette-nait-dun-echec` (inclut les echecs) -> une recette nait d'une sequence non-ok ->
+  `test-poste-recettes.mjs` VERT, sous levier exit 1. Temoins : refus journal vide, refus plafond 30.
+- **G9** : la carte ne surface que les actives dont TOUS les outils sont montes (jamais froide/
+  douteuse/indisponible, meme regle que G4). Levier `recette-froide-surfacee` -> exit 1.
+- **G10 reformule** (PR b) : le superviseur est le SEUL chemin d'ecriture du SYSTEME (aucun outil
+  poste_* n'ecrit ce fichier, aucun verbe agent n'y touche). Sous "tous pouvoirs" (Write/Bash) un
+  agent PEUT l'ecrire par ses outils generaux, cwd ou pas (decision Matteo) : a mesurer et dire en
+  PR (b). La propriete falsifiable utile est **G10'** : un fichier de recettes ALTERE (JSON casse,
+  schema faux, outil inconnu) est rendu INDISPONIBLE avec raison, jamais charge en silence ni
+  plante. Fondation posee en PR (a) : `lireRecettes` DEFENSIF (fichier casse -> [] + invalide, pas
+  de plantage du montage). Levier + mesure du Write hebergee : PR (b).
+
+### 8.5 Hors PR (a) -> PR (b)
+
+Rejeu (`poste_recette_rejouee {id, ok}`, compteurs, 2 echecs -> douteuse), refroidissement au
+montage (30j sans rejeu -> froide, rien n'est supprime), G10'/levier + mesure Write,
+`RECETTE-poste-lot5.md` (3 gestes : consigner, relire la carte, rejouer).
+
+---
+
 *Checkpoint : Claudette rend mesures + plan. Jarvis verifie, Matteo valide, PUIS
 code. Aucune ligne de moteur ecrite dans le lot 0. Lots 1-4 puis 2b puis 3 livres et
 mesures.*

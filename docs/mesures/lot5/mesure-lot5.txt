@@ -1,0 +1,31 @@
+journal reel : /home/matteo_linux/AgentDesk/poste-journal.ndjson
+gestes ok de jarvis : 8 (fenetres, lancer, fenetres, arbre, invoquer, saisir, fenetres, fenetre_texte)
+
+=== consignerRecette (PUR, aucune ecriture) ===
+id       : ouvrir-le-bloc-notes-y-ecrire-et-lire-son-contenu
+tache    : Ouvrir le Bloc-notes, y ecrire et lire son contenu
+etat     : active
+etapes   : 8 (gabarisees, valeurs du jour effacees) :
+  1. poste_fenetres()
+  2. poste_lancer(commande: <commande>)
+  3. poste_fenetres()
+  4. poste_arbre(hwnd: <hwnd>)
+  5. poste_invoquer(hwnd: <hwnd>, nom: <nom>)
+  6. poste_saisir(hwnd: <hwnd>, texte: <texte>)
+  7. poste_fenetres()
+  8. poste_fenetre_texte(hwnd: <hwnd>)
+source_journal (ts) : 8 horodatages
+
+=== CARTE RENDUE pour jarvis (familles + section recettes) ===
+CARTE DES CHEMINS - pour telle tache, tel outil (natif dans Berlioz, dans cet ordre) :
+- Chercher / lire sur le web PUBLIC -> WebSearch pour CHERCHER, WebFetch pour un resume dirige, poste_web_lire pour lire une URL connue en markdown.
+- Les mails du compte Google de Matteo -> Gmail natif (connecteur claude.ai). N'utilise PAS le navigateur pour ca.
+- Google Drive / Docs -> Google Drive natif (connecteur claude.ai). N'utilise PAS le navigateur pour ca.
+- L'agenda de Matteo -> Google Calendar natif (connecteur claude.ai). N'utilise PAS le navigateur pour ca.
+- Notion (bases, pages) -> Notion natif (connecteur claude.ai). N'utilise PAS le navigateur pour ca.
+- Une page dans le Chrome CONNECTE de Matteo (sa session, sans connecteur natif) -> poste_nav_ouvrir puis poste_nav_lire (instantane d'accessibilite, PAS la capture) pour lire et agir dans le Chrome connecte de Matteo. Reserve au web SANS connecteur natif ; verifie que l'extension est branchee via poste_capacites.
+- Un fichier ou une commande sur le PC Windows -> poste_shell (commande ou lecture de fichier) AVANT tout clic.
+- Une application Windows (lire sa fenetre, y agir) -> poste_fenetres pour le hwnd, puis poste_arbre (accessibilite) pour la structure ; pour LIRE le corps d'un document, poste_fenetre_texte ; pour AGIR, saisie CIBLEE sur le controle ; capture en DERNIER recours.
+- Joindre Matteo -> bus_publish vers tg:jarvis pour un message ; arbitrage_poser pour une decision qui n'est pas a toi (elle parvient a Matteo directement).
+RECETTES DE CET AGENT (rejoue au lieu de re-raisonner ; les <...> sont a remplir) :
+- Ouvrir le Bloc-notes, y ecrire et lire son contenu (quand : lis ce document, qu'y a-t-il d'ecrit, ouvre le bloc-notes) : poste_fenetres -> poste_lancer -> poste_fenetres -> poste_arbre -> poste_invoquer -> poste_saisir -> poste_fenetres -> poste_fenetre_texte

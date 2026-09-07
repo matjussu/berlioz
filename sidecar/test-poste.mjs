@@ -80,7 +80,7 @@ import { OUTILS_POSTE, creerServeurPoste } from "./src/poste/serveur.mjs";
                      "mcp__poste__poste_invoquer"]) {
     assert.ok(OUTILS_POSTE.includes(nom), `outil pre-approuve attendu : ${nom}`);
   }
-  assert.equal(OUTILS_POSTE.length, 17, "17 outils poste pre-approuves (Lots 1a + 2 + 2b + 3 nav)");
+  assert.equal(OUTILS_POSTE.length, 19, "19 outils poste pre-approuves (Lots 1a + 2 + 2b + 3 nav + 5 recettes)");
   // creation ne doit pas jeter (mock appel jamais invoque ici)
   const srv = creerServeurPoste(async () => ({ ok: true, data: [] }));
   assert.ok(srv, "serveur cree");

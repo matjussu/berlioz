@@ -851,6 +851,24 @@ export const SABOTAGES = {
   // l'instantane ; la preuve que l'instantane est LE BON reste la mesure e2e.
   "poste-nav-snapshot-vide":
     "finaliserSnapshotNav vide l'instantane d'accessibilite d'une page chargee : poste_nav_lire rend \"\" alors que la page a du contenu (G7 tombe).",
+
+  // ---- Lot 5 RECETTES APPRISES (07/09). Deux leviers, un par garantie.
+  //
+  // G8 : une recette ne nait que d'une sequence de gestes ENTIEREMENT ok. La
+  // contiguite (sequenceContigue) s'arrete au premier echec, donc une recette est
+  // ok par construction et VIDE si le dernier geste est un echec (refus). Ce levier
+  // fait que sequenceContigue NE s'arrete PAS a l'echec (inclut les echecs) -> une
+  // recette peut naitre d'une sequence qui contient un echec -> le vecteur qui exige
+  // "refus quand la sequence recente n'est pas entierement ok" ROUGIT.
+  "recette-nait-dun-echec":
+    "sequenceContigue inclut les gestes en echec au lieu de s'arreter au premier : une recette nait d'une sequence non entierement ok (G8 tombe).",
+
+  // G9 : la carte ne surface JAMAIS une recette froide, douteuse ou indisponible.
+  // recettesPourCarte ne garde que les actives. Ce levier LEVE le filtre d'etat
+  // (inclut froide/douteuse) -> une recette non-active remonte dans la carte -> le
+  // vecteur qui exige "seules les actives sont surfacees" ROUGIT.
+  "recette-froide-surfacee":
+    "recettesPourCarte cesse de filtrer sur l'etat : une recette froide ou douteuse est surfacee dans la carte des chemins (G9 tombe).",
 };
 
 /**
