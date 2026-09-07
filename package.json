@@ -50,7 +50,7 @@
     "test:relay": "node sidecar/test-relay.mjs",
     "test:import": "node sidecar/test-import.mjs",
     "test:falsify": "node sidecar/test-falsification.mjs",
-    "test:poste": "node sidecar/test-poste.mjs && node sidecar/test-poste-wiring.mjs && node sidecar/test-carte.mjs && node sidecar/test-geste.mjs && node sidecar/test-pont-windows.mjs",
+    "test:poste": "node sidecar/test-poste.mjs && node sidecar/test-poste-wiring.mjs && node sidecar/test-carte.mjs && node sidecar/test-geste.mjs && node sidecar/test-pont-windows.mjs && node sidecar/test-poste-surface.mjs",
     "test:poste:falsify": "ROSTER_SABOTAGE=poste-backend-absent node sidecar/test-poste.mjs",
     "test:carte:falsify": "ROSTER_SABOTAGE=carte-cite-outil-absent node sidecar/test-carte.mjs",
     "test:geste:falsify": "ROSTER_SABOTAGE=poste-journal-coupe node sidecar/test-geste.mjs",

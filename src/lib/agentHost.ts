@@ -682,6 +682,19 @@ export interface Conseil {
   texte: string;
 }
 
+// SURFACE ACTIONS MACHINE (Lot 4) : une ligne du journal du poste projetee pour
+// l'ecran (lecture seule). Le moteur reemet la vue ENTIERE (derivee du disque)
+// a chaque action ; l'ecran = le disque.
+export type LignePosteEcran = {
+  ts: string | null;
+  agent: string;
+  palier: string | null;
+  geste: string;
+  cible: string | null;
+  statut: string; // "intention" | "ok" | "echec" | "?"
+  detail: string | null;
+};
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
@@ -689,6 +702,9 @@ export type HostEvent =
   // seconde regle de derivation cote ecran divergerait au premier evenement
   // perdu.
   | { event: "intendance.operation"; params: OperationIntendance }
+  // JOURNAL DU POSTE DE TRAVAIL (Lot 4) : la vue ecran ENTIERE, reemise a chaque
+  // action machine. Meme regle que intendance.operation : l'ecran = le disque.
+  | { event: "poste.journal"; params: { lignes: LignePosteEcran[] } }
   // BROUILLON DE CREATION D'AGENT (brique 1), TRANSIENT : porte le CLAUDE.md
   // redige par l'intendant, jamais ecrit sur disque. L'ecran de creation le
   // relit puis appelle agent.create ; il ne passe pas par l'etat roster.

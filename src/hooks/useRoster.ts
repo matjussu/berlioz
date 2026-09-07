@@ -24,6 +24,7 @@ import {
   type OperationIntendance,
   type Arbitrage,
   type PlanningLine,
+  type LignePosteEcran,
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
@@ -150,6 +151,10 @@ export interface RosterState {
   // Backlog + les cartes du relais. Refraichie sur planning.instantane /
   // planning.retrait. `[]` = aucun agent n'a encore pousse.
   planning: PlanningLine[];
+  // JOURNAL DU POSTE DE TRAVAIL (Lot 4) : les actions machine des agents (web,
+  // fenetres, saisie, shell...), derivees du DISQUE (poste-journal.ndjson) et
+  // reemises entieres a chaque action. `[]` = aucune action depuis le demarrage.
+  posteJournal: LignePosteEcran[];
 }
 
 const initial: RosterState = {
@@ -176,6 +181,7 @@ const initial: RosterState = {
   ordres: [],
   arbitrages: null,
   planning: [],
+  posteJournal: [],
 };
 
 type Action =
@@ -376,6 +382,11 @@ function reducer(state: RosterState, action: Action): RosterState {
         // doit exister qu'une seule regle, et elle est cote moteur.
         case "intendance.operation":
           return { ...state, intendance: ev.params };
+
+        // JOURNAL DU POSTE (Lot 4) : la vue ENTIERE, jamais un delta. Meme regle
+        // que intendance.operation - l'ecran = le disque, derivation cote moteur.
+        case "poste.journal":
+          return { ...state, posteJournal: ev.params.lignes ?? [] };
 
         case "agent.activite": {
           const { agent, entrees } = ev.params;

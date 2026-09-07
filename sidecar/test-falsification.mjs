@@ -1135,6 +1135,13 @@ const CASES = [
     sabotage: "poste-pont-succes-fantome",
     breaks: "un appel sur un pont mort rend ok:true : l'agent croit son geste fait alors que rien n'a eu lieu",
   },
+  {
+    id: "POSTE-SURFACE",
+    guarantee: "la surface Actions machine affiche EXACTEMENT le journal du disque (l'ecran = le disque)",
+    script: "test-poste-surface.mjs",
+    sabotage: "poste-journal-ecran-vide",
+    breaks: "la derivation d'ecran rend une liste vide alors que le fichier a des lignes : la surface afficherait un journal vide sur un disque plein",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
