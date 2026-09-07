@@ -1192,6 +1192,25 @@ const CASES = [
     sabotage: "poste-nav-snapshot-vide",
     breaks: "finaliserSnapshotNav vide l'instantane d'une page pleine : l'agent croirait la page vide",
   },
+  // ---- Lot 5 RECETTES APPRISES (07/09). Deux garanties.
+  {
+    id: "POSTE-RECETTE-G8",
+    guarantee: "une recette ne NAIT que d'une sequence de gestes entierement ok (jamais d'une sequence finissant sur un echec, jamais vide)",
+    // Le vecteur asserte le REFUS quand la sequence recente finit sur un echec (avec
+    // temoins positifs : refus journal vide, refus plafond 30, naissance sur ok). Sous
+    // le levier, sequenceContigue inclut l'echec -> la recette nait -> l'assertion de
+    // refus ROUGIT.
+    script: "test-poste-recettes.mjs",
+    sabotage: "recette-nait-dun-echec",
+    breaks: "sequenceContigue inclut les gestes en echec : une recette nait d'une sequence non entierement ok",
+  },
+  {
+    id: "POSTE-RECETTE-G9",
+    guarantee: "la carte ne surface QUE des recettes actives dont tous les outils sont montes (jamais froide, douteuse, ou citant un outil absent - meme regle que G4)",
+    script: "test-poste-recettes.mjs",
+    sabotage: "recette-froide-surfacee",
+    breaks: "recettesPourCarte cesse de filtrer sur l'etat : une recette froide/douteuse remonte dans la carte",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

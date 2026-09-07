@@ -94,10 +94,14 @@ export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBacke
   });
 }
 
-/** Rend la carte en texte pour le prompt systeme ou pour poste_capacites. */
-export function formaterCarte(lignes) {
-  return [
+/** Rend la carte en texte pour le prompt systeme ou pour poste_capacites.
+ *  `sectionRecettes` (Lot 5, optionnel) est deja filtree (actives + outils montes,
+ *  G9) et formatee par le superviseur/agent-child via recettesPourCarte +
+ *  formaterSectionRecettes ; elle commence par sa propre ligne vide. */
+export function formaterCarte(lignes, sectionRecettes = "") {
+  const base = [
     "CARTE DES CHEMINS - pour telle tache, tel outil (natif dans Berlioz, dans cet ordre) :",
     ...lignes.map((l) => `- ${l.titre} -> ${l.texte}`),
   ].join("\n");
+  return base + (sectionRecettes || "");
 }

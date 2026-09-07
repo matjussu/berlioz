@@ -56,8 +56,10 @@ import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesAppr
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
-import { journaliserPoste, journalAvantGeste, lireJournalPourEcran } from "./poste/journal.mjs";
+import { journaliserPoste, journalAvantGeste, lireJournalPourEcran, lireJournalPoste } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
+import { lireRecettes, ecrireRecettes, consignerRecette, recettesPourCarte, formaterSectionRecettes, resumeRecette } from "./poste/recettes.mjs";
+import { OUTILS_POSTE_COURTS } from "./poste/serveur.mjs";
 import { decisionGeste, cibleGeste, cibleGesteNav, VERBES_WINDOWS, VERBES_NAV, finaliserTexteFenetre, finaliserSnapshotNav } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
 import { creerBackendNavigateur } from "./poste/backend-navigateur.mjs";
@@ -2675,7 +2677,10 @@ function startAgent(slug) {
           };
           // Rend la MEME carte des chemins que celle injectee au prompt (Lot 1b) :
           // relecture apres compaction. Meme fonction pure, memes registres (slug,
-          // pairs resolus, connecteurs attribues, etat des paliers).
+          // pairs resolus, connecteurs attribues, etat des paliers). Lot 5 : + la
+          // section RECETTES de cet agent, filtree (actives + outils montes, G9).
+          const { recettes: recettesAgent } = lireRecettes(WORKSPACE, slug);
+          const sectionRecettes = formaterSectionRecettes(recettesPourCarte(recettesAgent, OUTILS_POSTE_COURTS));
           const carte = formaterCarte(
             carteDesChemins({
               slug,
@@ -2683,12 +2688,13 @@ function startAgent(slug) {
               connecteurs: connecteursDe(slug) ?? [],
               posteBackends: backends,
             }),
+            sectionRecettes,
           );
           child.send({
             type: "bus-result",
             callId: msg.callId,
             ok: true,
-            data: { paliers: capacitesPoste(backends), carte },
+            data: { paliers: capacitesPoste(backends), carte, recettes: recettesAgent.map(resumeRecette) },
           });
         } else if (verbe === "web_lire") {
           const r = await lireWeb(params.url);
@@ -2772,6 +2778,29 @@ function startAgent(slug) {
             });
           }
           emettreJournalPoste();
+        } else if (verbe === "recette_consigner") {
+          // Lot 5 : NAISSANCE d'une recette, geste EXPLICITE de l'agent. Le
+          // superviseur lit le journal de CET agent, extrait la sequence contigue de
+          // gestes ok (G8), la gabarise, et ECRIT recettes.json (l'agent ne l'ecrit
+          // jamais - G10). Pas un geste sur le monde -> pas de G2. Refus explicite si
+          // sequence vide/echec ou plafond 30.
+          const entries = lireJournalPoste(WORKSPACE);
+          const { recettes: dejaLa } = lireRecettes(WORKSPACE, slug);
+          const r = consignerRecette({
+            slug, tache: params.tache, declencheurs: params.declencheurs,
+            nbGestes: params.nb_gestes, journalEntries: entries, recettesExistantes: dejaLa,
+          });
+          if (!r.ok) {
+            child.send({ type: "bus-result", callId: msg.callId, ok: false, error: r.raison });
+          } else {
+            ecrireRecettes(WORKSPACE, slug, [...dejaLa, r.recette]);
+            child.send({ type: "bus-result", callId: msg.callId, ok: true, data: r.recette });
+          }
+        } else if (verbe === "recette_lire") {
+          const { recettes: toutes } = lireRecettes(WORKSPACE, slug);
+          const rec = toutes.find((x) => x.id === params.id);
+          if (!rec) child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `recette inconnue : ${params.id}` });
+          else child.send({ type: "bus-result", callId: msg.callId, ok: true, data: rec });
         } else {
           child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });
         }

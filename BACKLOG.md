@@ -150,6 +150,21 @@ GATE `remplaceePar: POSTE-SHELL-GARDE`, tracé `docs/SUCCESSIONS.md`. Après ce 
 toutes falsifiables (déduit du run complet : GATE était le seul NON FALSIFIABLE). Détail :
 `docs/mesures/microlot-falsify/`.
 
+**LOT 5 (recettes apprises) 07/09, PR (a)** : un agent consigne une tâche réussie en RECETTE pour la
+REJOUER au lieu de re-raisonner. `poste/recettes.mjs` : stockage `WORKSPACE/poste-recettes/<slug>.json`
+(écrit par le superviseur seul), naissance depuis le journal (séquence contiguë de gestes ok du slug,
+plafond nb_gestes||12), args en GABARITS dérivés du verbe (jamais les valeurs du jour). Outils
+`poste_recette_consigner {tache, declencheurs[], nb_gestes?}` + `poste_recette_lire {id}` (OUTILS_POSTE
+17->19) ; `poste_capacites` rend la liste. Section "RECETTES DE CET AGENT" dans la carte, injectée au
+montage ET par capacites (même fonction pure `recettesPourCarte`, actives+outils montés seulement).
+G8 (naissance seulement d'une séquence entièrement ok ; refus explicite sur échec/vide/plafond 30 ;
+levier `recette-nait-dun-echec`, vu rouge) + G9 (carte ne surface jamais froide/douteuse/indisponible ;
+levier `recette-froide-surfacee`, vu rouge). Fondation G10' : `lireRecettes` défensif (fichier cassé ->
+[] + invalide, pas de plantage). Mesure sur le journal RÉEL du 07/09 (jarvis, 8 gestes ok) : recette
+gabarisée + carte rendue, `docs/mesures/lot5/`. Seuils Matteo : 30 max/agent, 10 carte, froide 30j,
+douteuse 2 échecs. PR (b) : rejeu/compteurs/refroidissement + G10' (levier + mesure Write hébergée) +
+`RECETTE-poste-lot5.md`. Conception §8.
+
 S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
 sécurisé actif.
 
