@@ -115,6 +115,39 @@ const MAPPING = {
 };
 
 /**
+ * G12 (lot6 Point 2, 07/09) : identifie l'onglet connect.html - la page "Welcome"
+ * que le relais Playwright ouvre LUI-MEME pour appairer l'extension (mesure lot 3bis,
+ * `chrome-extension://<id>/connect.html?...`) et qui RESTE ouverte apres l'attachement.
+ * PUR. Rend l'INDEX de CET onglet dans la liste rendue par browser_tabs, ou null s'il
+ * n'y est pas. Ne matche JAMAIS un onglet http(s) de Matteo : contre-controle, on ferme
+ * CELUI-la, jamais au hasard. Format browser_tabs (coreBundle renderTabsMarkdown, lu le
+ * 07/09) : "- <i>:[ (current)] [<titre>](<url>)".
+ *
+ * Levier `poste-nav-onglet-connect-au-hasard` : rend l'index du PREMIER onglet liste,
+ * quel que soit son URL -> sur une liste ou connect.html n'est pas en tete il designe un
+ * onglet ORDINAIRE, et sur une liste SANS connect.html il en designe un au lieu de null
+ * -> le vecteur qui exige "l'index rendu est celui de connect.html, sinon null" ROUGIT.
+ */
+export function indexOngletConnect(texteOnglets) {
+  const lignes = String(texteOnglets ?? "").split("\n");
+  if (sabotaged("poste-nav-onglet-connect-au-hasard")) {
+    for (const l of lignes) {
+      const m = l.match(/^-\s*(\d+):/);
+      if (m) return Number(m[1]); // ferme au hasard : le premier onglet, quel qu'il soit
+    }
+    return null;
+  }
+  for (const l of lignes) {
+    const mi = l.match(/^-\s*(\d+):/);
+    if (!mi) continue;
+    const mu = l.match(/\]\((.*)\)\s*(?:\[crashed\])?\s*$/);
+    const url = mu ? mu[1] : "";
+    if (/chrome-extension:\/\//.test(url) && /connect\.html/.test(url)) return Number(mi[1]);
+  }
+  return null;
+}
+
+/**
  * @param {object} [opt]
  * @param {Function} [opt.spawnFn]        remplace le spawn du serveur (tests)
  * @param {Function} [opt.clientFactory]  ({port,host}) => client MCP (tests)
@@ -143,6 +176,12 @@ export function creerBackendNavigateur({
   let demarrageEnCours = null;
   let relances = 0;
   let arrete = false;
+  // Lot6 Point 2 : l'onglet connect.html (Welcome) que le relais ouvre pour appairer
+  // l'extension reste ouvert apres l'attachement. On le ferme UNE fois, apres le premier
+  // geste abouti (extension confirmee attachee). tentativesNettoyage borne les essais :
+  // sans ca, un onglet jamais trouve declencherait un browser_tabs a chaque geste.
+  let ongletConnectNettoye = false;
+  let tentativesNettoyage = 0;
 
   function faireClient() {
     if (clientFactory) return clientFactory({ port, host });
@@ -209,8 +248,10 @@ export function creerBackendNavigateur({
     return demarrer();
   }
 
-  /** Execute un geste nav. Rend {ok, texte|image_b64} ou {ok:false, raison}. */
-  async function appel(verbe, params = {}) {
+  /** Execute un geste nav (SANS le nettoyage de l'onglet Welcome, pour ne pas
+   *  boucler quand le nettoyage lui-meme appelle browser_tabs). Rend {ok,
+   *  texte|image_b64} ou {ok:false, raison}. */
+  async function appelBrut(verbe, params = {}) {
     // G6 : extension absente -> RAISON, jamais un hang ni un succes fantome (levier).
     if (sabotaged("poste-nav-extension-absente")) {
       return { ok: false, raison: "extension Chrome non connectee (sabotage poste-nav-extension-absente)" };
@@ -233,6 +274,42 @@ export function creerBackendNavigateur({
       return { ok: true, image_b64: data, media_type: r.image?.mimeType || "image/png" };
     }
     return { ok: true, texte: r.texte ?? "" };
+  }
+
+  /**
+   * G12 (lot6 Point 2) : ferme l'onglet connect.html UNE fois, l'extension une fois
+   * attachee. Best-effort et CIBLE : on liste les onglets, on identifie le connect.html
+   * (indexOngletConnect, jamais un onglet de Matteo) et on ferme CET index. Borne a
+   * quelques tentatives - sinon un onglet jamais trouve rejouerait un browser_tabs a
+   * chaque geste. Ne jette pas : un echec ici ne bloque JAMAIS le geste de l'agent.
+   * PORTEE mesuree A SEC : l'IDENTIFICATION (indexOngletConnect) est falsifiable sans
+   * navigateur ; que la fermeture n'affecte pas le relais ni l'onglet courant de Matteo
+   * releve du COMPORTEMENT LIVE (extension reelle), a valider en recette physique.
+   */
+  async function nettoyerOngletConnect() {
+    if (ongletConnectNettoye) return;
+    tentativesNettoyage++;
+    const liste = await appelBrut("nav_onglets", { action: "list" });
+    if (liste.ok) {
+      const idx = indexOngletConnect(liste.texte);
+      if (idx != null) {
+        const close = await appelBrut("nav_onglets", { action: "close", index: idx });
+        if (close.ok) { ongletConnectNettoye = true; onLog?.(`onglet connect.html ferme (#${idx})\n`); return; }
+      }
+    }
+    // Apres quelques tentatives sans trouver/fermer, on abandonne (benin : l'onglet
+    // reste, c'etait cosmetique) plutot que de relister a chaque geste.
+    if (tentativesNettoyage >= 3) ongletConnectNettoye = true;
+  }
+
+  /** Geste nav PUBLIC : appelBrut, puis - une fois l'extension confirmee attachee (un
+   *  geste a abouti) - fermeture unique de l'onglet Welcome (Point 2), best-effort. */
+  async function appel(verbe, params = {}) {
+    const r = await appelBrut(verbe, params);
+    if (r?.ok && !ongletConnectNettoye) {
+      try { await nettoyerOngletConnect(); } catch { /* best-effort, ne bloque jamais le geste */ }
+    }
+    return r;
   }
 
   /** Etat pour poste_capacites : extension connectee ou non ET pourquoi (G6). */

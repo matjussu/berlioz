@@ -1198,6 +1198,17 @@ const CASES = [
     breaks: "le backend se comporte comme si l'extension etait absente : tout geste nav rend {ok:false} au lieu d'aboutir",
   },
   {
+    id: "POSTE-NAV-G12",
+    guarantee: "l'onglet connect.html (Welcome) que le relais ouvre pour appairer l'extension est ferme UNE fois apres l'attachement, CIBLE - jamais un onglet http de Matteo (lot6 Point 2)",
+    // Temoin positif (indexOngletConnect designe connect.html) + contre-controle (un
+    // onglet http n'est jamais choisi ; sans connect.html -> null ; le backend ne ferme
+    // que le bon index, une fois). Sous le levier, indexOngletConnect rend le premier
+    // onglet -> il designe un onglet ORDINAIRE -> le witness et la fermeture ciblee ROUGISSENT.
+    script: "test-poste-onglets.mjs",
+    sabotage: "poste-nav-onglet-connect-au-hasard",
+    breaks: "indexOngletConnect rend le premier onglet au lieu de connect.html : la fermeture vise un onglet quelconque de Matteo",
+  },
+  {
     id: "POSTE-NAV-G7",
     guarantee: "poste_nav_lire rend l'instantane d'accessibilite REEL, jamais vide sur une page chargee",
     // Jumeau de G5. Temoin de plomberie : il prouve que la couche JS ne vide pas
