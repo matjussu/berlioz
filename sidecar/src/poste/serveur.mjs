@@ -89,6 +89,19 @@ export function creerServeurPoste(appel) {
         }),
       ),
       tool(
+        "poste_fenetre_texte",
+        "Lit le TEXTE d'un document ou d'un champ editable ouvert dans une fenetre : le CORPS du document, pas seulement le titre/onglets/barre d'etat que rend poste_arbre. Voie native (WM_GETTEXT) ou document UIA (TextPattern). Ordre de cout : pour LIRE du texte, prefere-le a une capture d'ecran (texte structure, pas de tokens de vision). Pour un fichier SUR DISQUE, prefere poste_shell avec Get-Content. Le retour dit la voie, s'il est tronque, et la longueur totale.",
+        {
+          hwnd: z.number().describe("hwnd de la fenetre (via poste_fenetres)"),
+          max_chars: z.number().optional().describe("plafond de caracteres (defaut 20000)"),
+        },
+        async (args) => txteOuErr(await appel("fenetre_texte", { hwnd: args.hwnd, max_chars: args.max_chars }), (d) => {
+          const lu = (d.texte ?? "").length;
+          const tete = d.tronque ? `[${d.voie}, tronque a ${lu}/${d.longueur_totale} caracteres]` : `[${d.voie}, ${d.longueur_totale} caracteres]`;
+          return `${tete}\n${d.texte ?? ""}`;
+        }),
+      ),
+      tool(
         "poste_saisir",
         "Ecrit un texte dans le champ editable CIBLE d'une fenetre, par message (WM_SETTEXT / UIA), SANS voler le focus. Sur : utilisable meme pendant que Matteo travaille (ne perturbe pas son premier plan). C'est la voie PRIMAIRE pour saisir - jamais la frappe globale.",
         {
@@ -159,6 +172,7 @@ export const OUTILS_POSTE = [
   "mcp__poste__poste_web_lire",
   "mcp__poste__poste_fenetres",
   "mcp__poste__poste_arbre",
+  "mcp__poste__poste_fenetre_texte",
   "mcp__poste__poste_saisir",
   "mcp__poste__poste_invoquer",
   "mcp__poste__poste_lancer",

@@ -58,7 +58,7 @@ import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
 import { journaliserPoste, journalAvantGeste, lireJournalPourEcran } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
-import { decisionGeste, cibleGeste, VERBES_WINDOWS } from "./poste/geste.mjs";
+import { decisionGeste, cibleGeste, VERBES_WINDOWS, finaliserTexteFenetre } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
 import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
 
@@ -2710,7 +2710,11 @@ function startAgent(slug) {
           if (!d.executer) {
             child.send({ type: "bus-result", callId: msg.callId, ok: false, error: d.raison });
           } else {
-            const r = await pontWindows.appel(verbe, params);
+            let r = await pontWindows.appel(verbe, params);
+            // G5 (Lot 2b) : le texte d'un document rendu par fenetre_texte passe
+            // par finaliserTexteFenetre - jamais fabrique ni vide sur un plein
+            // (falsifiable par poste-texte-vide).
+            if (verbe === "fenetre_texte") r = finaliserTexteFenetre(r);
             // Journal du RESULTAT (l'intention est deja consignee par journalAvant).
             try {
               journaliserPoste(WORKSPACE, {

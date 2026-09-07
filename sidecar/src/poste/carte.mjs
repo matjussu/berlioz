@@ -78,7 +78,7 @@ export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBacke
         else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
         break;
       case "app-windows":
-        if (palierOk("windows")) texte = "poste_fenetres puis poste_arbre (accessibilite), saisie CIBLEE sur le controle, capture en DERNIER recours.";
+        if (palierOk("windows")) texte = "poste_fenetres pour le hwnd, puis poste_arbre (accessibilite) pour la structure ; pour LIRE le corps d'un document, poste_fenetre_texte ; pour AGIR, saisie CIBLEE sur le controle ; capture en DERNIER recours.";
         else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
         break;
       case "message-matteo":

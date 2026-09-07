@@ -26,6 +26,13 @@ premier geste et se relance s'il meurt.
    la relecture confirme le texte écrit. Matteo peut continuer à travailler dans
    une autre fenêtre pendant ce temps.
 
+4. **Lire le corps d'un document** (Lot 2b) - Matteo : « lis ce qu'il y a écrit
+   dans le Bloc-notes ». Jarvis : `poste_fenetre_texte` avec le hwnd. Attendu :
+   Jarvis rend le CORPS du document (pas seulement l'onglet ou la barre d'état que
+   donne `poste_arbre`), avec la voie utilisée et la longueur. C'est ce geste qui
+   exerce la voie 2 (UIA TextPattern) sur le Bloc-notes Win11 (RichEditD2DPT), la
+   seule que je n'ai pas pu mesurer sur une fenêtre à moi (voir conception, règle 13).
+
 ## Ce que la recette prouve
 - L'app se lance (`poste_lancer`), on la retrouve (`poste_fenetres`).
 - On lit son contenu par l'arbre d'accessibilité (`poste_arbre`).

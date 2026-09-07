@@ -103,8 +103,18 @@ lecture-seule `Réglages > Actions machine` (`PosteJournal.tsx`), `scripts/poste
 (tsc 0 erreur dans mes fichiers ; 18 erreurs pré-existantes Plate hors périmètre). Vérif visuelle
 /verify-web : voir order-done (recette visuelle attend Matteo).
 
+**LOT 2b (lire le corps d'un document) 07/09** : trou du palier 4 révélé par la recette live de
+Matteo (poste_arbre rend les onglets/barre d'état, pas le corps). Verbe pont `fenetre_texte` +
+outil `poste_fenetre_texte` : 3 voies (WM_GETTEXT natif / UIA TextPattern / ValuePattern), plafond,
+tronque + longueur_totale, absence -> raison. Carte "app Windows" cite `poste_fenetre_texte`. G5
+falsifiable (`poste-texte-vide`, vue rouge). Mesures (sur ma cible-win32, jamais le Bloc-notes
+Matteo) : voie 1 identique 1 ms + plafond OK ; voie 3 (ValuePattern) identique 10,6 ms ; voie 2
+(TextPattern) NON MESURÉE (EDIT natif ne la supporte pas, WordPad retiré Win11, seul Document-UIA
+sûr = Bloc-notes Matteo interdit) - exercée par la recette. G2 précisé : tout geste, lecture ou
+action, journalise avant (décision Jarvis). Recette : 4e geste "lis le Bloc-notes".
+
 Reste Lot 3 (navigateur, extension Chrome, gaté Matteo). S5c clic-focus NON MESURÉ (dialogue
-Sécurité Windows, Matteo absent) - la voie ciblée, elle, marche même bureau sécurisé actif.
+Sécurité Windows) - la voie ciblée, elle, marche même bureau sécurisé actif.
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

@@ -824,6 +824,14 @@ export const SABOTAGES = {
   // ROUGIT.
   "poste-journal-ecran-vide":
     "la derivation du journal pour l'ecran rend une liste vide alors que le fichier poste-journal.ndjson a des lignes : la surface ment (journal vide sur disque plein).",
+
+  // ---- Lot 2b LIRE LE CORPS D'UN DOCUMENT (07/09). G5 : le texte rendu par
+  // poste_fenetre_texte est celui du controle, jamais fabrique ni vide sur un
+  // controle plein. Ce levier vide le texte d'un resultat pourtant plein -> un
+  // agent croirait le document vide alors qu'il ne l'est pas. Le vecteur qui
+  // exige "texte non vide sur controle plein" ROUGIT.
+  "poste-texte-vide":
+    "finaliserTexteFenetre vide le texte d'un controle plein : poste_fenetre_texte rend \"\" alors que le document contient du texte (G5 tombe).",
 };
 
 /**
