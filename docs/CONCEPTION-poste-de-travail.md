@@ -102,10 +102,42 @@ Programs\Python\Python313\`), Chrome Windows, WSLInterop `enabled`, ecran unique
     200 ms, focus INCHANGE.
   - UIA ValuePattern.SetValue : erreur de nom de methode dans la sonde (pas un
     echec du mecanisme). NON TESTE proprement, a valider en Lot 2.
-- VERDICT : le backend Windows d'action doit CIBLER un controle precis (UIA
-  element -> HWND natif puis Post/SendMessage, ou UIA Invoke/ValuePattern), JAMAIS
-  l'input global. Le ciblage ne vole pas le focus : compatible avec "agir sur sa
-  session meme quand il travaille".
+- CORRECTION (reserve Jarvis 07/09) : S5 a mesure un echec de PRISE DE FOCUS
+  PROGRAMMATIQUE (`SetForegroundWindow`, bloque par le foreground-lock), qu'il ne
+  faut PAS generaliser a tout `SendInput`. Un CLIC souris `SendInput` aux
+  coordonnees part vers la fenetre SOUS le curseur et l'active comme un humain -
+  ce n'est pas soumis au meme verrou. Le mode pixel (dernier recours pour "toutes
+  les apps" : canvas, jeux, Electron sans UIA) = clic aux coordonnees PUIS frappe.
+- S5c (mode pixel, sur cible-win32 que la sonde possede, sans taskkill) : la regle
+  de correctness a REFUSE de cliquer parce que la fenetre sous le curseur n'etait
+  pas la cible attendue (`WindowFromPoint != hwnd cible`) -> la regle FONCTIONNE.
+  La mesure clic->focus->frappe elle-meme est BLOQUEE PAR L'ENVIRONNEMENT, pas par
+  le mecanisme : un dialogue "Securite Windows" (secure desktop, `Shell_SystemDim`
+  topmost 0,0,1536,864) etait present sur la machine de Matteo depuis avant les
+  sondes et couvre l'ecran. NON MESURE tant que ce dialogue n'est pas ferme ;
+  a re-lancer ensuite (`s5c-pixel.py`). Hypothese clic->focus : PLAUSIBLE, non
+  etablie.
+- CONSTAT bureau securise : un dialogue UAC/securite/Hello isole l'entree (secure
+  desktop). `SendInput` ne le traverse pas (design Windows). Limite reelle pour
+  "agir pendant que Matteo travaille" : quand un tel dialogue est actif, aucun
+  agent ne peut agir sur le bureau. A signaler par `poste_capacites`.
+- GOTCHA DPI (mesure S5c) : conscience DPI MELANGEE entre le pont et l'app cible
+  corrompt les coordonnees. A 125%, un process per-monitor-v2 lisant le
+  `GetWindowRect` d'une app DPI-unaware recoit des coordonnees virtualisees
+  (centre calcule hors de la fenetre). Le pont DOIT etre per-monitor-v2 ET traiter
+  les cibles a echelle differente ; sinon le clic pixel vise a cote.
+- REGLE DE CORRECTNESS pour le backend (demande Jarvis, ce n'est PAS un garde-fou
+  d'approbation) : avant toute frappe GLOBALE, verifier `GetForegroundWindow ==
+  cible attendue` (et pour un clic, `WindowFromPoint(coord) == cible`), sinon
+  REFUSER avec raison. But : ne pas taper dans la mauvaise fenetre. Deja prouve
+  utile en S5c (le refus a evite un clic hors cible).
+- VERDICT (a re-valider apres S5c debloque) : (1) PRIMAIRE = ciblage par message
+  sur un controle precis (UIA element -> HWND -> Post/SendMessage, ou UIA
+  Invoke/ValuePattern) - mesure, ne vole pas le focus, compatible "agir pendant
+  qu'il travaille". (2) REPLI PIXEL (canvas/jeux/Electron sans UIA) = clic
+  SendInput aux coordonnees PUIS frappe, SOUS la regle de correctness ci-dessus,
+  SI S5c passe une fois debloque ; sinon "mode pixel = clic seulement". JAMAIS de
+  frappe globale sans verifier la cible d'abord.
 
 ### S2 - Chrome connecte -> port WSL (sonde `s2-navigateur/`)
 - PORTEUR : un process Windows joint un listener WSL via `127.0.0.1:PORT` sur un
@@ -165,9 +197,11 @@ comme l'arbitrage : `decisionOutil` (`agent-child.mjs:531-540`) les rend alors
 `allow` immediat, sans prompt humain, sous `permissionMode:"auto"`. Le garde
 catastrophe (`estCatastrophe`) reste PLANCHER : un `poste_shell` recevant une
 commande clairement catastrophique doit tout de meme etre deny (a cabler dans le
-backend, pas contourne). A trancher en Lot 2 : le garde catastrophe s'applique-t-il
-a l'argument d'un `poste_shell` (oui, par construction du backend) ou seulement au
-tool `Bash` natif.
+backend, pas contourne). DECISION Jarvis 07/09 : le plancher existant RESTE - c'est
+un deny de commandes destructrices MACHINE, pas une approbation, donc il ne
+contredit pas "aucun garde-fou d'approbation". Matteo tranchera s'il veut le lever.
+Cablage Lot 2 : le garde catastrophe s'applique a l'argument d'un `poste_shell`
+(par construction du backend), pas seulement au tool `Bash` natif.
 
 ### 3.4 Surfacage et ordre de cout
 Chaque outil surface se declare dans `CAPACITES_NATIVES_BERLIOZ`

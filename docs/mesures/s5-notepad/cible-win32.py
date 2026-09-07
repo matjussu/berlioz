@@ -1,7 +1,11 @@
 # SONDE JETABLE (Lot 0). Cible ISOLEE que je possede : fenetre Win32 + controle
 # EDIT natif (HWND propre). Ne touche AUCUNE app de Matteo, ne vole pas le focus.
-import sys, win32gui, win32con, win32api
+import sys, ctypes, win32gui, win32con, win32api
 try: sys.stdout.reconfigure(encoding="utf-8")
+except Exception: pass
+# Meme conscience DPI que la sonde (per-monitor v2) : sinon a 125% les
+# coordonnees ecran sont virtualisees et le clic pixel vise a cote.
+try: ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 except Exception: pass
 
 TITRE = "BERLIOZ-S5B-CIBLE"
