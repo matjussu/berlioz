@@ -285,11 +285,17 @@ pour le backend windows, dialogue avec le pont python detenu par le superviseur.
   une fenetre que je possede (cible-win32, EDIT natif ; JAMAIS le Bloc-notes de
   Matteo, ~60 onglets) : voie 1 (WM_GETTEXT) relit IDENTIQUE en 1 ms, plafond OK
   (cap 20 -> tronque, texte 20/192) ; voie 3 (ValuePattern via UIA) relit IDENTIQUE
-  en 10,6 ms. Voie 2 (TextPattern) : NON MESUREE par moi - un EDIT natif ne la
-  supporte pas (le pont retombe sur voie 3, correct), WordPad est retire de Win11,
-  et le seul Document-UIA "naturel" sur cette machine est le Bloc-notes de Matteo
-  (interdit). Code de la voie 2 present ; elle sera exercee par la recette (corps
-  du Bloc-notes Win11 = RichEditD2DPT = TextPattern). Regle 13.
+  en 10,6 ms. Voie 2 (TextPattern) : MESUREE par Jarvis le 07/09 14h10 (je n'avais
+  pas de cible sure - un EDIT natif ne supporte pas TextPattern, WordPad est retire
+  de Win11, et le Bloc-notes de Matteo est interdit). Cible sure trouvee par
+  Jarvis : une fenetre WPF qu'il a lancee (PowerShell Add-Type PresentationFramework,
+  Window + TextBox multi-lignes, titre JARVIS-VOIE2-TEST, fermee par CloseMainWindow
+  sur SON process) - une TextBox WPF expose TextPattern, c'est un Document-UIA qu'on
+  possede. Avec le pont de cette branche : voie=uia_textpattern, 2640 caracteres lus
+  = 2640 attendus, IDENTIQUE octet pour octet (accents compris, .ps1 en UTF-8 BOM ;
+  sans BOM les accents etaient corrompus a la SOURCE par PowerShell 5, pas par le
+  pont), 420-436 ms, cap 50 -> tronque:true, lu 50, total 2760. La voie 2 est donc
+  ETABLIE. Regle 13.
 
 - Lot 3 - Paliers 2-3 (navigateur, selon S2) : Playwright MCP `--extension` en WSL
   + extension dans le Chrome de Matteo (GATE Jarvis avant tout chargement).
@@ -357,10 +363,15 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   (fonction pure sur les registres).
 
 - G5 (Lot 2b, LIVRE) : `poste_fenetre_texte` rend le texte du controle, JAMAIS
-  fabrique ni vide sur un controle plein. `finaliserTexteFenetre` (`poste/geste.mjs`,
-  pur). Levier `poste-texte-vide` : le texte d'un resultat plein est vide ->
-  `test-poste-fenetre-texte.mjs` rougit (vu rouge). Temoin positif dans le meme test
-  (un resultat plein reste plein, un echec passe sa raison sans fabriquer de texte).
+  fabrique ni vide sur un controle plein. STRUCTURELLE COTE PONT, VERIFIEE PAR
+  MESURE (reserve Jarvis 07/09) : la vraie preuve que le pont lit le BON controle
+  est ecrit==relu - voie 1 (moi, 1 ms, identique) et voie 2 (Jarvis, uia_textpattern,
+  2640 car identiques octet pour octet). Le levier JS `poste-texte-vide` vit dans
+  `finaliserTexteFenetre` (un pass-through pur, `poste/geste.mjs`) : il est un TEMOIN
+  DE PLOMBERIE - il prouve que la couche JS ne vide pas le texte
+  (`test-poste-fenetre-texte.mjs` rougit sous le levier, vu rouge, temoin positif
+  dans le meme test), PAS que le pont lit le bon controle. C'est cette MESURE, pas
+  le levier, qui etablit G5.
 
 Falsification structurelle vs non-falsifiable : chaque garantie doit se voir
 ROUGIR quand on tire son levier. Une garantie restee verte sous sabotage est une

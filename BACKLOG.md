@@ -109,9 +109,10 @@ outil `poste_fenetre_texte` : 3 voies (WM_GETTEXT natif / UIA TextPattern / Valu
 tronque + longueur_totale, absence -> raison. Carte "app Windows" cite `poste_fenetre_texte`. G5
 falsifiable (`poste-texte-vide`, vue rouge). Mesures (sur ma cible-win32, jamais le Bloc-notes
 Matteo) : voie 1 identique 1 ms + plafond OK ; voie 3 (ValuePattern) identique 10,6 ms ; voie 2
-(TextPattern) NON MESURÉE (EDIT natif ne la supporte pas, WordPad retiré Win11, seul Document-UIA
-sûr = Bloc-notes Matteo interdit) - exercée par la recette. G2 précisé : tout geste, lecture ou
-action, journalise avant (décision Jarvis). Recette : 4e geste "lis le Bloc-notes".
+(TextPattern) MESURÉE par Jarvis sur une fenêtre WPF (TextBox = Document-UIA sûr) : uia_textpattern,
+2640 car identiques octet pour octet, 420-436 ms, cap 50 -> tronque. G5 structurelle côté pont
+(vérifiée par mesure écrit==relu ; levier JS = témoin de plomberie). G2 précisé : tout geste,
+lecture ou action, journalise avant (décision Jarvis). Recette : 4e geste "lis le Bloc-notes".
 
 Reste Lot 3 (navigateur, extension Chrome, gaté Matteo). S5c clic-focus NON MESURÉ (dialogue
 Sécurité Windows) - la voie ciblée, elle, marche même bureau sécurisé actif.
