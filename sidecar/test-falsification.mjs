@@ -1174,6 +1174,17 @@ const CASES = [
     breaks: "la derivation d'ecran rend une liste vide alors que le fichier a des lignes : la surface afficherait un journal vide sur un disque plein",
   },
   {
+    id: "POSTE-SURFACE-FUSION-G14",
+    guarantee: "la fusion d'affichage (Point 4) groupe intention+resultat en une ligne par geste, mais un geste SANS resultat reste VISIBLE (en-cours) - jamais efface, c'est la trace que G2 garantit",
+    // Le vecteur asserte qu'une intention orpheline devient une ligne "en-cours" visible
+    // (+ temoins : 2 gestes identiques -> 2 lignes, resultat orphelin visible, ligne
+    // systeme fusionnee). Sous le levier, les lignes en-cours sont effacees -> un geste
+    // qui a plante disparait de la surface qui sert de seul garde-fou -> l'assertion ROUGIT.
+    script: "test-poste-surface.mjs",
+    sabotage: "poste-fusion-perd-en-cours",
+    breaks: "la fusion efface les gestes sans resultat (en-cours) : un geste qui a plante avant son resultat disparait de l'ecran",
+  },
+  {
     id: "POSTE-SURFACE-CONNEXION",
     guarantee: "la surface Actions machine = le disque DES LA CONNEXION du client, pas seulement apres le premier geste (correctif lot 3bis, recette Matteo 07/09)",
     // Jumeau TEMPOREL de POSTE-SURFACE : celui-la garantit que l'ecran = le disque,

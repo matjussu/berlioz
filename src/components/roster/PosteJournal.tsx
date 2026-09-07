@@ -14,7 +14,8 @@ import { AgentAvatar } from "./AgentAvatar";
 function classeStatut(s: string): string {
   if (s === "ok") return "text-emerald-400";
   if (s === "echec") return "text-red-400";
-  return "text-rk-dim"; // "intention" ou inconnu
+  if (s === "en-cours") return "text-amber-400"; // geste commence, resultat pas encore ecrit (fusion Point 4)
+  return "text-rk-dim"; // inconnu
 }
 
 function heure(ts: string | null): string {
