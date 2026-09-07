@@ -520,9 +520,22 @@ const CASES = [
   {
     id: "GATE",
     guarantee: "les actions gatees sont reellement bloquees",
-    script: "test-approval.mjs",
-    sabotage: "gate-always-allow",
-    breaks: "le gate PreToolUse autorise tout sans demander",
+    // RETIREE (perimee) le 2026-08-19 par Y2-REEL (97dbc53, decision Matteo) :
+    // permissionMode auto, "plus aucune permission d'outil ne remonte a une decision
+    // humaine". Le gate PreToolUse rend allow / deny (garde catastrophe seule) / DEFER
+    // au classifieur auto (test-approval.mjs L146 : "AUCUNE approbation humaine demandee,
+    // le gate defere"). Sous gate-always-allow on remplace un defer par un allow, ce que
+    // le classifieur aurait rendu de toute facon : l'assertion ne peut plus rougir, il n'y
+    // a plus rien a bloquer PAR LE GATE. Le CASE avait ete oublie (d'ou le NON FALSIFIABLE
+    // surface une fois le preflight repare). Le seul blocage survivant, la garde catastrophe,
+    // est teste par POSTE-SHELL-GARDE (levier garde-catastrophe-off, vu rouge). Le levier
+    // gate-always-allow reste declare dans SABOTAGES (DETTE listee), pas fait taire.
+    // Trace : docs/SUCCESSIONS.md.
+    script: null,
+    sabotage: null,
+    remplaceePar: "POSTE-SHELL-GARDE",
+    remplaceeLe: "2026-08-19",
+    breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
     id: "P5/P7",

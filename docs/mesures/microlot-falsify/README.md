@@ -37,23 +37,32 @@ et APRES (aucun test ne touche la prod ; garde `test-pont-de-test.mjs`).
   `LIVREE-RESET-QUOTIDIEN -> LIVREE-SUR-MAIN-BADGE`.
 - **115 garanties testees : 114 FALSIFIABLES, 1 NON FALSIFIABLE, 0 CASSE.**
 
-## Resultat honnete : UN cas surface (etait masque par l'abort)
+## Un 3e CASE perime, surface par la reparation du preflight, RETIRE ici
 
-Faire tourner la suite a REVELE une garantie non-falsifiable qui etait cachee derriere
-l'abort preflight (la suite ne s'executait plus) :
+Faire tourner la suite a REVELE une garantie non-falsifiable que l'abort preflight
+masquait (la suite ne s'executait plus) :
 
 - **[GATE] "les actions gatees sont reellement bloquees"** : `normal=PASS
-  sabote(gate-always-allow)=VERT` -> NON FALSIFIABLE. La proprete du meme fichier
-  (`test-approval.mjs`) est prouvee ailleurs : C1, A6, P5/P7 sont FALSIFIABLES dans le
-  MEME run (meme decor). Ce n'est donc pas un artefact de decor : le levier
-  `gate-always-allow` ne casse pas l'assertion du test GATE - le test ne prouve pas que le
-  gate bloque vraiment.
+  sabote(gate-always-allow)=VERT` -> NON FALSIFIABLE (run complet ci-dessus). Pas un
+  artefact de decor : C1, A6, P5/P7 (meme fichier `test-approval.mjs`, MEME run) sont
+  FALSIFIABLES. Le levier `gate-always-allow` ne casse pas l'assertion GATE.
 
-C'est une dette SEPAREE, hors du perimetre de ce micro-lot (le gate est une autre
-garantie, non touchee ici). A traiter dans un micro-lot dedie : soit l'assertion GATE ne
-dependait pas du gate (a re-cabler pour exercer le vrai chemin PreToolUse), soit le levier
-gate-always-allow ne s'applique pas au chemin teste. `exit 1` de `test:falsify` est donc le
-resultat HONNETE : la suite fait desormais son travail et attrape ce cas.
+Mesure (Jarvis + moi) : c'est un CASE PERIME, meme nature que les deux autres. Y2-REEL
+(**97dbc53**, decision Matteo 19/08) a fait passer les agents en `permissionMode: auto` -
+"plus aucune permission d'outil ne remonte a une decision humaine". Le gate PreToolUse rend
+desormais allow / deny (garde catastrophe SEULE) / DEFER au classifieur auto
+(`test-approval.mjs` L146 : "Y2: AUCUNE approbation humaine demandee, le gate defere").
+Sous `gate-always-allow` on remplace un defer par un allow, ce que le classifieur aurait
+rendu : l'assertion ne peut plus rougir, il n'y a plus rien a bloquer PAR LE GATE.
+
+**Retire dans cette PR** : GATE `remplaceePar: POSTE-SHELL-GARDE` (le seul blocage survivant,
+la garde catastrophe, teste par `garde-catastrophe-off` - vu rouge dans le run complet),
+`remplaceeLe: 2026-08-19`, trace `docs/SUCCESSIONS.md` (`## GATE -> POSTE-SHELL-GARDE`, CE
+QU'ON PERD : le gate humain sur les outils, decision Matteo). Verifie apres le retrait :
+`test-approval.mjs` normal VERT (Y2 defer + H manuel + A6 + timers), garde de succession
+PASSE (3 successions tracees), header = **114 garanties** (GATE exclu de A_MESURER). Deduit
+du run complet (GATE etait le seul NON FALSIFIABLE, 0 CASSE) : la suite passe a **114
+falsifiables, 0 NON FALSIFIABLE -> exit 0** (non rejoue les 28 min, deduit de la mesure).
 
 ## Reproduire
 

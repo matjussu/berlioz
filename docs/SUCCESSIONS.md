@@ -141,3 +141,48 @@ Cet en-tete n'utilise PAS `## X -> Y` a dessein : le garde-fou de succession
 (`test-falsification.mjs`) exige que les DEUX membres d'un `## ancienne -> nouvelle`
 restent des CASES declares. DC-ROUTE etant retire SANS successeur, un tel en-tete
 demanderait un successeur inexistant. L'entree reste documentee ici, hors du parseur.
+
+---
+
+## GATE -> POSTE-SHELL-GARDE
+
+- **Date** : decision Matteo 2026-08-19 (Y2-REEL) ; CASE retire du harnais le 2026-09-07
+- **Remplacee** : `GATE` - "les actions gatees sont reellement bloquees"
+- **Remplacante** : `POSTE-SHELL-GARDE` - "poste_shell refuse une commande clairement
+  catastrophique (garde plancher, meme sans garde-fou d'approbation)"
+- **Test** : `sidecar/test-approval.mjs` (GATE) -> `sidecar/test-geste.mjs` (garde catastrophe)
+- **Sabotages** : `gate-always-allow` (garde DETTE, plus de garantie) -> `garde-catastrophe-off`
+- **Commit** : `97dbc53` feat(2.4): auto-mode Y2-reel (permissionMode auto + garde catastrophe falsifiable)
+
+### Pourquoi
+
+Y2-REEL (97dbc53, decision Matteo du 19/08) a fait passer les agents en
+`permissionMode: auto` : "plus aucune permission d'outil ne remonte a une decision
+humaine". Le gate PreToolUse (`agent-child.mjs`, `preToolUseGate`) rend desormais
+`allow` / `deny` (garde catastrophe SEULE) / `DEFER` au classifieur auto -
+`test-approval.mjs` L146 l'affirme : "Y2: AUCUNE approbation humaine demandee (le gate
+defere)". La garantie GATE "les actions gatees sont reellement bloquees" est donc
+retiree DELIBEREMENT ce jour-la : sous `gate-always-allow`, on remplace un `defer` par
+un `allow`, ce que le classifieur auto aurait rendu de toute facon. L'assertion ne peut
+plus rougir parce qu'il n'y a plus rien a bloquer PAR LE GATE. Le CASE avait ete oublie
+dans `test-falsification.mjs` ; le NON FALSIFIABLE n'a fait surface qu'une fois le
+preflight repare (07/09) - la suite ne s'executait plus avant.
+
+### CE QU'ON PERD
+
+On perd un **gate humain sur les outils** : avant Y2-reel, une commande hors-liste
+pouvait remonter a une approbation de Matteo avant de s'executer. Decision Matteo (19/08) :
+plus d'approbation humaine par outil, l'agent est autonome dans son mode auto. Ce qui
+subsiste de "une action dangereuse est bloquee" : (1) la **garde catastrophe** en CODE,
+un `deny` dur sur les commandes clairement destructrices machine (rm -rf /, mkfs, dd vers
+un disque), falsifiable et vue rouge aujourd'hui via `POSTE-SHELL-GARDE` / `garde-catastrophe-off` ;
+(2) le **classifieur auto** (PreToolUse defer) ; (3) l'**alignement du modele**. On perd la
+falsification d'un blocage humain qui n'existe plus, pas la protection contre le catastrophique.
+
+### Note sur le levier
+
+`gate-always-allow` reste declare dans `SABOTAGES` (il decrit un chemin de code reel : le
+gate rend allow au lieu de defer). Il n'a plus de garantie exposee -> il apparait dans la
+DETTE des "sabotages sans CASE" du preflight, comme une cinquantaine d'autres. Pas
+"supprime pour faire taire l'avertissement" (le pire des trois choix, cf MOB-LECTURE) :
+la garantie est remplacee, le levier reste visible comme dette.

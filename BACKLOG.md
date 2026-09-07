@@ -142,7 +142,13 @@ instancié, supprimé avec son script `test-discord.mjs` - CASE oublié) -> CASE
 04/09) -> remplacé par `LIVREE-SUR-MAIN-BADGE` (témoin git dur survivant, même test-file). Les deux
 retraits tracés dans `docs/SUCCESSIONS.md` (règle 13, chaque retrait cite son commit). Garde preflight
 durci : liste désormais TOUS les cas orphelins d'un coup (levier inconnu ET script absent) au lieu
-d'aborter au premier. `pnpm test:falsify` tourne de bout en bout (sortie + durée dans la PR).
+d'aborter au premier. `pnpm test:falsify` tourne de bout en bout (1693 s, 115 garanties) et a SURFACÉ
+un 3e CASE périmé que l'abort masquait : **GATE** ("les actions gatées sont réellement bloquées") reste
+vert sous `gate-always-allow` -> retiré par Y2-RÉEL (**97dbc53**, décision Matteo 19/08 : plus de gate
+humain sur les outils, le gate défère au classifieur auto ; seul blocage survivant = garde catastrophe).
+GATE `remplaceePar: POSTE-SHELL-GARDE`, tracé `docs/SUCCESSIONS.md`. Après ce 3e retrait : 114 garanties,
+toutes falsifiables (déduit du run complet : GATE était le seul NON FALSIFIABLE). Détail :
+`docs/mesures/microlot-falsify/`.
 
 S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
 sécurisé actif.
