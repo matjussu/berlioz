@@ -33,3 +33,6 @@ sidecar/**/token
 # ressources STT bundlees (modele 617 Mo + binaire natif) : materialisees au
 # build (scripts/preparer-stt-bundle.sh), jamais commitees. Voir stt/README.md.
 src-tauri/stt-resources/
+
+# Playwright MCP output dir (lot 3 navigateur) - artefact de run, jamais versionné
+.playwright-mcp/

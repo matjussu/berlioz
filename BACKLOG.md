@@ -114,8 +114,27 @@ Matteo) : voie 1 identique 1 ms + plafond OK ; voie 3 (ValuePattern) identique 1
 (vérifiée par mesure écrit==relu ; levier JS = témoin de plomberie). G2 précisé : tout geste,
 lecture ou action, journalise avant (décision Jarvis). Recette : 4e geste "lis le Bloc-notes".
 
-Reste Lot 3 (navigateur, extension Chrome, gaté Matteo). S5c clic-focus NON MESURÉ (dialogue
-Sécurité Windows) - la voie ciblée, elle, marche même bureau sécurisé actif.
+**LOT 3 (navigateur connecté) 07/09, GO Matteo D1-D3** : backend `poste/backend-navigateur.mjs`
+(Playwright MCP `--extension --port P --host 127.0.0.1`, DÉTENU par le superviseur, mêmes règles
+que le pont : paresseux, relance sur mort, timeout) + client MCP Streamable-HTTP FAIT MAIN
+(`poste/client-mcp-http.mjs`, **0 dép cliente**, cadre SSE + protocolVersion 2025-06-18 épinglés
+avec leur mesure). 7 outils `poste_nav_*` (ouvrir/lire/cliquer/saisir/touche/onglets/capture),
+pré-approuvés (OUTILS_POSTE=17), mappés sur `browser_*` (schémas MESURÉS : `target`+`element`, PAS
+`ref` ; `scale` requis). G2 sur tous les gestes nav (journal avant, refus si échec). G6 (extension
+absente -> raison, jamais un hang ; levier `poste-nav-extension-absente`, vu rouge) + G7 (instantané
+non vide sur page chargée ; levier `poste-nav-snapshot-vide`, vu rouge). Dép `@playwright/mcp@0.0.80`
++ `.npmrc` skip-download : install 2,5 s, +18 Mo source, 0 navigateur téléchargé (mesuré). Fixtures
+SSE réelles (`test/fixtures/mcp-sse-2026-09-07/`, D2b : rougit si le format change). **E2E prouvé**
+(mon propre Chrome Linux, `docs/mesures/lot3/e2e-nav.mjs`) : navigate 1258 ms, snapshot 5 refs 13 ms,
+click par ref 1428 ms, type+relecture identique 44 ms, screenshot 22 386 o 67 ms. Conception §7,
+`INSTALL-poste.md` (id extension `mmlmfjhmonkocbjadbfplnigmagldckm`), `RECETTE-poste-lot3.md`.
+NON MESURÉ (gate) : l'ATTACHEMENT de l'extension depuis le Chrome Windows de Matteo -> sa recette.
+Note : `pnpm test:falsify` (suite entière) aborte au preflight sur 2 cas PRÉ-EXISTANTS à main
+(DC-ROUTE, LIVREE-RESET-QUOTIDIEN : sabotages absents de SABOTAGES), hors périmètre - preuve par
+levier tenue.
+
+S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
+sécurisé actif.
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

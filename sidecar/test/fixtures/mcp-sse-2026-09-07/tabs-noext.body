@@ -1,0 +1,3 @@
+event: message
+data: {"result":{"content":[{"type":"text","text":"### Error\nError: Playwright Extension not found in \"/home/matteo_linux/.config/google-chrome\". Install it from https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm, or set the PLAYWRIGHT_MCP_EXECUTABLE_PATH environment variable to use a browser at a custom location."}],"isError":true},"jsonrpc":"2.0","id":3}
+

@@ -1149,6 +1149,31 @@ const CASES = [
     sabotage: "poste-texte-vide",
     breaks: "finaliserTexteFenetre vide le texte d'un controle plein : l'agent croirait le document vide alors qu'il ne l'est pas",
   },
+  // ---- Lot 3 NAVIGATEUR CONNECTE (07/09). Deux garanties. Le vecteur porte aussi
+  // le CONTROLE POSITIF de la porte G6 (extension absente -> raison, jamais un hang)
+  // et le client HTTP fait main rejoue sur des FIXTURES SSE reelles capturees ce
+  // jour (D2b : un changement de cadre @playwright/mcp rougit dans le meme vecteur).
+  {
+    id: "POSTE-NAV-G6",
+    guarantee: "un geste nav sans extension connectee rend la RAISON, jamais un timeout muet ni un succes fantome (livraison quand l'extension est connectee)",
+    // Le vecteur asserte la LIVRAISON (extension connectee -> le geste aboutit),
+    // avec un controle defensif "l'echec porte une raison". Sous le levier, le
+    // backend court-circuite -> le geste ne livre plus -> l'assertion de livraison
+    // ROUGIT ; la detection reelle (extension absente -> raison) reste un controle
+    // POSITIF vert des deux cotes.
+    script: "test-poste-nav.mjs",
+    sabotage: "poste-nav-extension-absente",
+    breaks: "le backend se comporte comme si l'extension etait absente : tout geste nav rend {ok:false} au lieu d'aboutir",
+  },
+  {
+    id: "POSTE-NAV-G7",
+    guarantee: "poste_nav_lire rend l'instantane d'accessibilite REEL, jamais vide sur une page chargee",
+    // Jumeau de G5. Temoin de plomberie : il prouve que la couche JS ne vide pas
+    // l'instantane ; la vraie preuve que l'instantane est LE BON est la mesure e2e.
+    script: "test-poste-nav.mjs",
+    sabotage: "poste-nav-snapshot-vide",
+    breaks: "finaliserSnapshotNav vide l'instantane d'une page pleine : l'agent croirait la page vide",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

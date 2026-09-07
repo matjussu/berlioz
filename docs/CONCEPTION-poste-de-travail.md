@@ -393,5 +393,102 @@ deja une).
 
 ---
 
+## 7. Lot 3 - Navigateur connecte (livre 07/09, GO valide D1-D3)
+
+Chiffres et sondes : `docs/mesures/lot3/`. Rien touche au Chrome de Matteo (GATE) ;
+moteur 8790 jamais touche.
+
+### 7.1 Transport : le superviseur, client MCP HTTP fait main
+
+Mesure (phase 0, `probe-mcp-stdio.mjs` + `probe-http-mcp.mjs`, @playwright/mcp 0.0.80,
+protocolVersion **2025-06-18**) :
+
+- Playwright MCP est **stdio par defaut**, HTTP avec `--port`. `--extension` est
+  orthogonal au transport.
+- MAIS en stdio `--extension` **0 listener** n'est ouvert (9 s), et un appel browser_*
+  rend *"Playwright Extension not found in ~/.config/google-chrome"* : il cherche un
+  Chrome LOCAL. Pour qu'une extension DISTANTE (le Chrome Windows de Matteo) joigne le
+  serveur, `--port` (HTTP) est OBLIGATOIRE (D1, valide par Jarvis).
+- Client HTTP fait main prouve : initialize 200 `text/event-stream` + `Mcp-Session-Id`
+  (78 ms), notifications/initialized 202, tools/list 24 outils (8 ms). Cadre :
+  `event: message\ndata: {json-rpc}\n\n` (LF). **ZERO dependance cliente** ;
+  `@modelcontextprotocol/sdk` reste le repli nomme, non utilise (D2).
+
+Le superviseur possede et relance un Playwright MCP `--extension --port P --host
+127.0.0.1` (bind 127.0.0.1 D'ABORD, decision Jarvis : le Chrome de Matteo le joint par
+localhost comme berlioz.exe joint 8790, sans exposer le pilotage au-dela de la machine ;
+0.0.0.0 + `--allowed-hosts` seulement si la recette Matteo l'impose). Memes regles que le
+pont Python (`backend-navigateur.mjs` : paresseux, relance sur mort, timeout, raison
+explicite). Check DNS-rebinding mesure : le client tape `localhost:P` (Host != localhost
+-> 403).
+
+**D2b (garde anti-derive du format)** : le parseur SSE et le client sont rejoues sur des
+fixtures REELLES capturees le 07/09 (`sidecar/test/fixtures/mcp-sse-2026-09-07/`,
+`capture-sse-fixture.sh`). Le jour ou @playwright/mcp change de cadre SSE ou de
+protocolVersion, `test-poste-nav.mjs` ROUGIT (a sec), pas la prod. Version + format
+epingles dans le commentaire de tete de `client-mcp-http.mjs` avec leur mesure (regle 13).
+
+### 7.2 Dependance (D3)
+
+`@playwright/mcp@0.0.80` en dependance DECLAREE du sidecar (version exacte), tire
+`playwright` + `playwright-core` 1.63.0-alpha. `.npmrc` du sidecar porte
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` (depuis le depot, pas la memoire de qui lance
+l'install : le mode extension pilote le Chrome existant, aucun navigateur bundle requis).
+Mesure `pnpm -C sidecar install --ignore-workspace` : **2,5 s**, +3 paquets, node_modules
+**295 -> 313 Mo (+18 Mo, source seule)**, `~/.cache/ms-playwright` inchange (aucun
+navigateur telecharge). Double filet : pnpm 11 ne lance pas les build-scripts des deps non
+allowlistees (seul esbuild l'est au workspace).
+
+### 7.3 Mapping (schemas MESURES, corrige vs l'ordre)
+
+L'ordre supposait `browser_click(ref)` / `browser_type(ref)` ; l'API REELLE prend
+`target` (le ref rendu par browser_snapshot) + `element` (description humaine
+optionnelle), et `browser_take_screenshot` exige `scale`. Table complete :
+`docs/mesures/lot3/README.md`. Les 7 outils `poste_nav_*` sont montes, pre-approuves
+(OUTILS_POSTE = 17), decrits avec l'ordre de cout (instantane avant capture ; connecteur
+natif > navigateur ; rythme humain sur les RS ; X refuse la publication automatisee,
+mesure 25/06). La famille "page connectee" de la carte des chemins s'allume (G4 inchangee).
+
+### 7.4 Garanties (regle 9)
+
+- **G6** : un geste nav sans extension connectee rend la RAISON (browser_tabs sans
+  extension rend une erreur d'outil explicite, mesure 07/09), jamais un timeout muet ni un
+  succes fantome. Levier `poste-nav-extension-absente` : le vecteur asserte la LIVRAISON
+  (extension connectee -> le geste aboutit) ; sous le levier le backend court-circuite ->
+  l'assertion de livraison ROUGIT (mesure : `node test-poste-nav.mjs` exit 0 ;
+  `ROSTER_SABOTAGE=poste-nav-extension-absente ...` exit 1). poste_capacites fait la sonde
+  live browser_tabs(list) -> "extension connectee" ou la raison.
+- **G7** (jumeau de G5) : poste_nav_lire rend l'instantane REEL, jamais vide sur une page
+  chargee. Levier `poste-nav-snapshot-vide` (exit 1). TEMOIN DE PLOMBERIE (finaliserSnapshotNav
+  ne fait que prouver que la couche JS ne vide pas l'instantane) ; la vraie preuve que
+  l'instantane est LE BON est l'e2e ci-dessous (5 refs sur une vraie page).
+
+Note harnais : `pnpm test:falsify` (suite entiere) ABORTE au preflight sur DEUX cas
+PRE-EXISTANTS a main (DC-ROUTE/`discord-route-guess`, LIVREE-RESET-QUOTIDIEN/
+`reset-vanish-non-sur-main`, sabotages absents de SABOTAGES - verifie a `git show
+4ebc6a4`), hors de ce lot. La preuve par-levier ci-dessus (methode par-cas du depot) tient.
+
+### 7.5 E2E - pipeline de bout en bout (`docs/mesures/lot3/e2e-nav.mjs`)
+
+Le VRAI client contre un VRAI Playwright MCP pilotant MON PROPRE Chrome Linux
+(/usr/bin/google-chrome 147, headless, profil isole). Prouve client + mapping + gestes
+reels : navigate example.com 1258 ms ; **snapshot 5 refs / 411 o / 13 ms** ; click par ref
+1428 ms ; navigate ddg-html 305 ms ; **type + relecture IDENTIQUE** ("berlioz poste lot3")
+44 ms ; **screenshot 22 386 o PNG** 67 ms. La seule chose NON couverte est l'ATTACHEMENT
+par extension.
+
+### 7.6 Ce qui reste NON MESURE (gate Matteo)
+
+- L'ATTACHEMENT de l'extension : le Chrome **Windows** de Matteo, extension "Playwright
+  Extension" (id Chrome Web Store **mmlmfjhmonkocbjadbfplnigmagldckm**), joignant le relais
+  WSL. Le paquet npm ne livre pas l'extension deballee (Web Store seulement) et l'appairage
+  de son popup n'est pas scriptable : la mesure se fait a la recette de Matteo
+  (`RECETTE-poste-lot3.md`), premiere chose de son retour. Le reste du pipeline est prouve
+  (7.5). Si l'e2e Matteo montre que 127.0.0.1 ne suffit pas depuis Windows, repli
+  `--host 0.0.0.0 --allowed-hosts <ip-wsl>`, avec la mesure ecrite.
+
+---
+
 *Checkpoint : Claudette rend mesures + plan. Jarvis verifie, Matteo valide, PUIS
-code. Aucune ligne de moteur ecrite dans ce lot.*
+code. Aucune ligne de moteur ecrite dans le lot 0. Lots 1-4 puis 2b puis 3 livres et
+mesures.*

@@ -20,6 +20,16 @@ export const VERBES_WINDOWS = new Set([
   "capture", "fenetres", "arbre", "fenetre_texte", "saisir", "invoquer", "lancer", "shell",
 ]);
 
+// PALIERS 2-3 (Lot 3) : navigateur connecte via l'extension Playwright. Ces verbes
+// n'EXECUTENT pas une commande machine : pas de garde catastrophe (elle ne
+// s'applique qu'a shell/lancer), mais G2 s'applique - le journal est ecrit AVANT
+// chaque geste nav, lectures comprises (regle unique lot 2b). decisionGeste ci-
+// dessous ne branche la garde catastrophe que sur shell/lancer : un verbe nav y
+// passe donc par la seule porte G2.
+export const VERBES_NAV = new Set([
+  "nav_ouvrir", "nav_lire", "nav_capture", "nav_cliquer", "nav_saisir", "nav_touche", "nav_onglets",
+]);
+
 /**
  * G5 (Lot 2b) : le texte rendu par poste_fenetre_texte est celui du controle,
  * JAMAIS fabrique ni vide sur un controle plein. Le levier `poste-texte-vide`
@@ -29,6 +39,21 @@ export const VERBES_WINDOWS = new Set([
 export function finaliserTexteFenetre(brut) {
   if (!brut || !brut.ok) return brut; // echec du pont : on passe la raison telle quelle
   const texte = sabotaged("poste-texte-vide") ? "" : (brut.texte ?? "");
+  return { ...brut, texte };
+}
+
+/**
+ * G7 (Lot 3, jumeau de G5) : poste_nav_lire rend l'instantane d'accessibilite
+ * REEL, jamais vide sur une page chargee. Le levier `poste-nav-snapshot-vide` vide
+ * le texte d'un instantane pourtant plein -> un vecteur qui exige "instantane non
+ * vide sur page chargee" ROUGIT. Pur : se falsifie a sec sur le resultat du
+ * backend. G7 est un TEMOIN DE PLOMBERIE (il prouve que la couche JS ne vide pas
+ * l'instantane) ; la vraie preuve que l'instantane est le bon est la mesure e2e
+ * (N refs sur une vraie page).
+ */
+export function finaliserSnapshotNav(brut) {
+  if (!brut || !brut.ok) return brut; // echec du backend : raison telle quelle
+  const texte = sabotaged("poste-nav-snapshot-vide") ? "" : (brut.texte ?? "");
   return { ...brut, texte };
 }
 
@@ -60,4 +85,18 @@ export function cibleGeste(verbe, params = {}) {
   if (params.hwnd) return `hwnd=${params.hwnd}${params.texte != null ? " (saisie)" : ""}`;
   if (verbe === "capture") return `monitor=${params.monitor ?? 1}`;
   return "";
+}
+
+/** Cible d'un geste NAVIGATEUR, pour la ligne de journal (G2). */
+export function cibleGesteNav(verbe, params = {}) {
+  switch (verbe) {
+    case "nav_ouvrir": return String(params.url ?? "").slice(0, 200);
+    case "nav_cliquer": return `ref=${params.ref ?? "?"}${params.element ? ` (${String(params.element).slice(0, 60)})` : ""}`;
+    case "nav_saisir": return `ref=${params.ref ?? "?"} (saisie)`;
+    case "nav_touche": return `key=${params.touche ?? "?"}`;
+    case "nav_onglets": return `onglets:${params.action ?? "?"}${params.index != null ? ` #${params.index}` : ""}`;
+    case "nav_lire": return "instantane";
+    case "nav_capture": return "capture";
+    default: return "";
+  }
 }

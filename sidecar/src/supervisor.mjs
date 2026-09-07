@@ -58,14 +58,21 @@ import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
 import { journaliserPoste, journalAvantGeste, lireJournalPourEcran } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
-import { decisionGeste, cibleGeste, VERBES_WINDOWS, finaliserTexteFenetre } from "./poste/geste.mjs";
+import { decisionGeste, cibleGeste, cibleGesteNav, VERBES_WINDOWS, VERBES_NAV, finaliserTexteFenetre, finaliserSnapshotNav } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
+import { creerBackendNavigateur } from "./poste/backend-navigateur.mjs";
 import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
 
 // PONT WINDOWS du poste (Lot 2) : UN seul, partage, DETENU par le superviseur.
 // Paresseux (spawne au premier geste windows), relance s'il meurt (G3). onLog ->
 // stderr du superviseur (une mort/relance se voit).
 const pontWindows = creerPontWindows({ onLog: (t) => process.stderr.write(`[poste-pont] ${t}`) });
+
+// BACKEND NAVIGATEUR du poste (Lot 3) : UN seul Playwright MCP (mode --extension,
+// HTTP sur 127.0.0.1), partage, DETENU par le superviseur. Memes regles que le pont :
+// paresseux (spawne au premier geste nav), relance s'il meurt, timeout (jamais un
+// hang). Le superviseur en est client MCP HTTP (client-mcp-http.mjs, zero dep).
+const backendNav = creerBackendNavigateur({ onLog: (t) => process.stderr.write(`[poste-nav] ${t}`) });
 
 // SURFACE ACTIONS MACHINE (Lot 4) : reemet la vue ECRAN du journal du poste,
 // derivee du DISQUE (poste-journal.ndjson) a chaque action. Comme
@@ -2656,10 +2663,15 @@ function startAgent(slug) {
           // paresseusement s'il dormait, borne par le timeout du manager). Un pont
           // dont les deps Windows manquent rend l'echec avec sa raison (G1/G3).
           const pw = await pontWindows.appel("ping");
+          // Lot 3 : etat REEL du navigateur par une sonde LIVE (spawne le Playwright
+          // MCP paresseusement s'il dormait, borne par le timeout du backend). Sans
+          // extension connectee, browser_tabs rend une erreur explicite -> G6 : la
+          // raison remonte ("extension non connectee"), jamais un hang.
+          const nv = await backendNav.etat();
           const backends = {
             web: etatBackendWeb(),
             windows: { ok: !!pw.ok, raison: pw.ok ? "disponible" : (pw.raison || "pont Windows indisponible") },
-            navigateur: { ok: false }, // extension Chrome : Lot 3 (gate Matteo)
+            navigateur: { ok: !!nv.ok, raison: nv.ok ? (nv.raison || "extension connectee") : (nv.raison || "navigateur indisponible") },
           };
           // Rend la MEME carte des chemins que celle injectee au prompt (Lot 1b) :
           // relecture apres compaction. Meme fonction pure, memes registres (slug,
@@ -2729,6 +2741,36 @@ function startAgent(slug) {
           }
           // Refus comme execution : l'intention (journalAvant) et le resultat sont
           // sur le disque -> on reemet la vue ecran ENTIERE (l'ecran = le disque).
+          emettreJournalPoste();
+        } else if (VERBES_NAV.has(verbe)) {
+          // PALIERS 2-3 navigateur (Lot 3). G2 : journal AVANT le geste (attribution
+          // slug IMPOSEE), refus si le journal echoue - MEME regle que Windows, tous
+          // gestes nav lectures comprises. Pas de garde catastrophe (verbe != shell/
+          // lancer) : decisionGeste ne la branche que sur shell/lancer, un verbe nav y
+          // passe par la seule porte G2. Le backend execute le geste ; sans extension
+          // connectee il rend un echec EXPLICITE (G6), jamais un hang.
+          const journalAvant = journalAvantGeste(WORKSPACE, {
+            slug, palier: "navigateur", verbe, cible: cibleGesteNav(verbe, params),
+          });
+          const d = decisionGeste({ verbe, journalAvant });
+          if (!d.executer) {
+            child.send({ type: "bus-result", callId: msg.callId, ok: false, error: d.raison });
+          } else {
+            let r = await backendNav.appel(verbe, params);
+            // G7 : poste_nav_lire rend l'instantane REEL, jamais vide sur une page
+            // chargee (falsifiable par poste-nav-snapshot-vide).
+            if (verbe === "nav_lire") r = finaliserSnapshotNav(r);
+            try {
+              journaliserPoste(WORKSPACE, {
+                slug, palier: "navigateur", verbe, cible: cibleGesteNav(verbe, params),
+                ok: !!r.ok, detail: r.ok ? undefined : (r.raison || "echec"),
+              });
+            } catch { /* best-effort sur le resultat ; l'intention est deja tracee */ }
+            child.send({
+              type: "bus-result", callId: msg.callId, ok: !!r.ok,
+              data: r.ok ? r : undefined, error: r.ok ? undefined : (r.raison || "echec du navigateur"),
+            });
+          }
           emettreJournalPoste();
         } else {
           child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });
@@ -5042,6 +5084,10 @@ function sortieOrdonnee(signal) {
   // port. mcp-proxy propage SIGTERM a l'upstream qu'il a spawne.
   vaultRelances = 99;
   try { vaultDaemon?.kill("SIGTERM"); } catch {}
+  // Lot 3 : le Playwright MCP du navigateur est notre enfant -> on le tue avec la
+  // flotte pour ne pas laisser d'orphelin qui tiendrait le port (arreter() coupe
+  // aussi la relance auto).
+  try { backendNav.arreter(); } catch {}
   write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
   // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
   setTimeout(() => process.exit(0), 200);

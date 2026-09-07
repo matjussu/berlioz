@@ -70,7 +70,7 @@ export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBacke
         }
         break;
       case "page-connectee":
-        if (palierOk("navigateur")) texte = "poste_nav_* (extension dans le Chrome de Matteo, sa session connectee).";
+        if (palierOk("navigateur")) texte = "poste_nav_ouvrir puis poste_nav_lire (instantane d'accessibilite, PAS la capture) pour lire et agir dans le Chrome connecte de Matteo. Reserve au web SANS connecteur natif ; verifie que l'extension est branchee via poste_capacites.";
         else { dispo = false; texte = "indisponible : palier navigateur non branche (Lot 3, extension a installer)"; }
         break;
       case "fichier-commande":
