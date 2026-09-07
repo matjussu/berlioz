@@ -256,7 +256,18 @@ pour le backend windows, dialogue avec le pont python detenu par le superviseur.
   un connecteur -> la ligne passe indisponible ; temoin positif : ajouter Gmail
   -> la ligne apparait). Lignes des paliers 2-5 ajoutees au fil des lots 2-3.
 
-- Lot 2 - Paliers 4-5 (coeur, le plus risque) : pont python longue-vie detenu par
+- Lot 2 - Paliers 4-5, LIVRE le 07/09. Pont Python longue vie detenu par le
+  superviseur (`poste/windows/pont.py`, stdout UTF-8, DPI per-monitor-v2, verbes
+  capture/fenetres/arbre/saisir/invoquer/lancer/shell) ; manager `poste/pont-
+  windows.mjs` (spawn interop paresseux + relance sur mort = G3, `spawn` injectable
+  pour falsifier a sec). Outils `poste_fenetres/arbre/saisir/invoquer/lancer/
+  shell/capture` (`poste/serveur.mjs`), pre-approuves. Action CIBLEE par message
+  (WM_SETTEXT/WM_CHAR/UIA), JAMAIS SendInput global (S5). `decisionGeste`
+  (`poste/geste.mjs`) : garde catastrophe plancher sur shell + G2. Verifie en smoke
+  live : ping/fenetres/arbre/saisir(focus inchange, relu==ecrit)/shell. Repli
+  PIXEL : NON MESURE (bureau securise), defaut "clic seulement". Recette 3 gestes :
+  `docs/RECETTE-poste-lot2.md`. Ci-dessous la description d'origine du plan.
+  Pont python longue-vie detenu par
   le superviseur (stdio interop, relance sur mort), `poste_capacites`, journal,
   verrou ecran minimal. Outils : capture (mss), liste fenetres, arbre UIA borne,
   et action CIBLEE (WM_SETTEXT/WM_CHAR sur controle precis, UIA Invoke/ValuePattern),
@@ -291,17 +302,32 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   rendre "backend indisponible : <raison>" et `poste_capacites` doit marquer le
   palier indisponible AVEC motif. Rougit si l'outil rend un timeout nu.
 
-- G2 : chaque geste de palier 3 (navigateur) et 5 (action Windows) ECRIT sa ligne
-  de journal AVANT d'executer. Levier `poste-journal-coupe` : on coupe l'ecriture
-  du journal, le geste doit alors REFUSER de s'executer (le test rougit si le geste
-  passe sans ligne). Forme degeneree interdite (regle 9) : un journal vide ne
-  compte pas comme "journalise".
+- G2 (Lot 2, LIVRE) : chaque geste de palier 5 (action Windows) ECRIT sa ligne de
+  journal AVANT d'executer ; si le journal echoue, le geste REFUSE. `decisionGeste`
+  (`poste/geste.mjs`) + `journalAvantGeste` (`poste/journal.mjs`). Levier
+  `poste-journal-coupe` : l'ecriture du journal echoue -> la decision passe a
+  refuser -> `test-geste.mjs` rougit (vu rouge). Le palier 3 (navigateur) heritera
+  du meme motif au Lot 3. GARDE SHELL PLANCHER (decision Matteo) : `poste_shell`
+  ET `poste_lancer` refusent une commande catastrophique, falsifiable par
+  `garde-catastrophe-off` (vu rouge). MESURE (regle 13, audit Jarvis 07/09 12h25) :
+  `estCatastrophe` ne connaissait AVANT que les formes Linux ; les 7 formes
+  Windows/PowerShell testees ("Remove-Item -Recurse -Force C:\\", "rm -r -fo
+  C:\\Users", "Format-Volume", "Clear-Disk", "diskpart", "del /s /q C:\\*", "rd /s
+  /q C:\\") passaient toutes, et `poste_lancer` n'etait pas garde du tout - le
+  plancher etait affirme sans etre tenu (cas baseline.mjs). Corrige : formes
+  litterales Windows ajoutees (racines de lecteur / profil, JAMAIS un sous-dossier),
+  garde applique a `lancer` comme a `shell`. Mesure des 7 refus + des benins
+  ("Get-ChildItem C:\\", "Remove-Item .\\tmp.txt", "Remove-Item -Recurse .\\build")
+  dans `test-garde-catastrophe.mjs` et `test-geste.mjs`.
 
-- G3 : le pont python est relance s'il meurt ET l'agent le sait (rend l'echec du
-  tour courant, pas un faux "fait"). Levier `poste-pont-kill` : on tue le pont, le
-  prochain geste doit soit repartir sur un pont neuf, soit rendre un echec explicite
-  ; jamais un succes fantome. Inclut le cas S1-gotcha : un pont qui meurt sur une
-  chaine unicode doit etre couvert par ce meme levier.
+- G3 (Lot 2, LIVRE) : le pont Windows est relance s'il meurt ET l'agent le SAIT.
+  `poste/pont-windows.mjs` : a la mort, toute requete en vol echoue explicitement,
+  le pont est relance, un appel sur un pont mort declenche la relance ou echoue
+  avec raison - jamais un succes fantome ni un hang. Deux leviers (deux faces), vus
+  rouges dans `test-pont-windows.mjs` (faux process injecte, falsifiable a sec) :
+  `poste-pont-sans-relance` (plus de recuperation apres une mort) et
+  `poste-pont-succes-fantome` (un pont mort rend ok:true). Le gotcha S1 (mort sur
+  une chaine unicode) est couvert par le stdout UTF-8 force du pont + ce meme motif.
 
 - G4 (Lot 1b, LIVRE) : la carte des chemins ne cite JAMAIS un outil que la session
   ne monte pas. Une famille dont le moyen n'est pas branche apparait "indisponible :

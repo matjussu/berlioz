@@ -1,0 +1,11 @@
+# Dependances du pont Windows du Poste de travail (palier 4-5).
+# Installees cote PYTHON WINDOWS, en --user, sans admin (mesure S3, 07/09) :
+#   python.exe -m pip install --user -r requirements.txt
+# Voir scripts/poste-install. mss = capture (pixels bruts, pas de Pillow requis) ;
+# pywinauto = arbre UI Automation + saisie ciblee ; pywin32 = win32gui/EnumWindows.
+# pyautogui n'est necessaire QUE pour le repli pixel (clic aux coordonnees), qui
+# reste NON MESURE tant qu'un dialogue de bureau securise est ouvert.
+mss>=10
+pywinauto>=0.6.9
+pywin32>=306
+pyautogui>=0.9.54

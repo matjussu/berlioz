@@ -799,6 +799,23 @@ export const SABOTAGES = {
   // la famille cite bien l'outil.
   "carte-cite-outil-absent":
     "la carte des chemins fait comme si le connecteur etait present et cite l'outil natif meme quand l'agent ne l'a pas attribue -> G4 tombe (la carte cite un outil que la session ne monte pas).",
+
+  // ---- Lot 2 POSTE paliers 4-5 (07/09). G2 (journal AVANT geste) et G3 (pont
+  // relance + l'agent sait). Trois leviers.
+  //
+  // G2 : chaque geste des paliers 4-5 ecrit sa ligne de journal AVANT d'executer ;
+  // si le journal echoue, le geste REFUSE. Ce levier fait ECHOUER l'ecriture du
+  // journal -> le geste doit alors refuser (rendre ok:false) et NE PAS toucher le
+  // pont. Un vecteur qui verrait le geste s'executer quand meme ROUGIT.
+  "poste-journal-coupe":
+    "l'ecriture du journal d'action echoue : un geste des paliers 4-5 doit alors REFUSER (journal AVANT geste, G2), jamais s'executer sans trace.",
+  // G3a : le pont mort n'est plus relance -> il reste mort, la propriete "recupere
+  // apres une mort" tombe. G3b : un appel sur un pont mort rend un succes fantome
+  // -> la propriete "l'agent sait" tombe.
+  "poste-pont-sans-relance":
+    "le pont Windows n'est plus relance quand il meurt : apres une mort, il reste indisponible (G3a tombe : plus de recuperation).",
+  "poste-pont-succes-fantome":
+    "un appel au pont Windows mort rend ok:true au lieu d'un echec explicite : l'agent croit son geste fait alors que rien n'a eu lieu (G3b tombe).",
 };
 
 /**

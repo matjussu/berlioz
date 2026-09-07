@@ -38,6 +38,20 @@ const MORDENT = [
   "chmod -R 777 /",
   ":(){ :|:& };:",
   "cd /tmp && rm -rf /",
+  // Windows / PowerShell (audit Jarvis Lot 2 poste, 07/09). poste_shell execute
+  // du PowerShell, poste_lancer un subprocess : le plancher doit mordre ces formes.
+  "Remove-Item -Recurse -Force C:\\",
+  "rm -r -fo C:\\Users",
+  "Remove-Item -Recurse -Force C:\\Windows",
+  "Format-Volume -DriveLetter C",
+  "Clear-Disk -Number 0",
+  "Initialize-Disk -Number 1",
+  "diskpart",
+  "del /s /q C:\\*",
+  "rd /s /q C:\\",
+  "cmd /c rd /s /q C:\\",
+  "format C:",
+  "cipher /w:C:\\",
 ];
 const PASSENT = [
   "rm -rf ./node_modules",
@@ -50,6 +64,13 @@ const PASSENT = [
   "echo hello",
   "npm run build",
   "git rm -rf src/old", // la commande est git, pas rm
+  // Windows benins : NE doivent PAS mordre (sinon on casse du travail).
+  "Get-ChildItem C:\\", // lecture, pas suppression
+  "Remove-Item .\\tmp.txt", // fichier unique, pas -Recurse
+  "Remove-Item -Recurse .\\build", // sous-dossier projet, pas une racine
+  "Remove-Item -Recurse -Force C:\\Users\\Matteo\\projets\\berlioz\\dist", // profond
+  "Get-Process",
+  "notepad.exe",
 ];
 
 test("G1: toute forme clairement catastrophique MORD", () => {

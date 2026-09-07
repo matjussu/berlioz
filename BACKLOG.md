@@ -82,8 +82,18 @@ compaction). Ex : "cherche dans mon compte Google" -> Gmail natif, jamais le nav
 (la carte ne cite jamais un outil non monté) falsifiable (`carte-cite-outil-absent`, vu rouge)
 + témoin positif. 0 régression. Lignes paliers 2-5 s'allument aux lots 2-3.
 
-Reste Lot 2 (paliers 4-5), Lot 3 (navigateur, gaté). S5c clic-focus NON MESURÉ (dialogue
-Sécurité Windows, Matteo absent).
+**LOT 2 LIVRÉ (07/09)** : paliers 4-5 (bureau Windows). Pont Python longue vie détenu par le
+superviseur (`poste/windows/pont.py`, stdout UTF-8, DPI per-monitor-v2), manager avec relance
+sur mort (`poste/pont-windows.mjs`, G3). Outils `poste_fenetres/arbre/saisir/invoquer/lancer/
+shell/capture`, action CIBLÉE par message (jamais SendInput global). G2 (journal AVANT le geste,
+refuse si échec, `poste/geste.mjs`) + garde catastrophe plancher sur shell. 9 leviers du chantier
+tous vus rouges (G1, 3 câblage, G4, G2, garde shell, G3a, G3b). Vérifié smoke live : ping,
+fenetres, arbre, saisir (focus inchangé, relu==écrit), shell PowerShell. 0 régression. Recette
+3 gestes : `docs/RECETTE-poste-lot2.md`. Repli PIXEL NON MESURÉ (bureau sécurisé), défaut clic
+seulement.
+
+Reste Lot 3 (navigateur, extension Chrome, gaté Matteo). S5c clic-focus NON MESURÉ (dialogue
+Sécurité Windows, Matteo absent) - la voie ciblée, elle, marche même bureau sécurisé actif.
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

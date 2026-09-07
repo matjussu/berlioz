@@ -56,8 +56,16 @@ import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesAppr
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
-import { journaliserPoste } from "./poste/journal.mjs";
+import { journaliserPoste, journalAvantGeste } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
+import { decisionGeste, cibleGeste, VERBES_WINDOWS } from "./poste/geste.mjs";
+import { creerPontWindows } from "./poste/pont-windows.mjs";
+import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
+
+// PONT WINDOWS du poste (Lot 2) : UN seul, partage, DETENU par le superviseur.
+// Paresseux (spawne au premier geste windows), relance s'il meurt (G3). onLog ->
+// stderr du superviseur (une mort/relance se voit).
+const pontWindows = creerPontWindows({ onLog: (t) => process.stderr.write(`[poste-pont] ${t}`) });
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
 import { writeAsset } from "./projects/write.mjs";
@@ -2634,9 +2642,13 @@ function startAgent(slug) {
       try {
         if (verbe === "capacites") {
           // Lecture d'etat (pas une action sur le monde) -> pas de journal.
+          // Palier 4-5 : etat REEL du pont Windows par un ping LIVE (le lance
+          // paresseusement s'il dormait, borne par le timeout du manager). Un pont
+          // dont les deps Windows manquent rend l'echec avec sa raison (G1/G3).
+          const pw = await pontWindows.appel("ping");
           const backends = {
             web: etatBackendWeb(),
-            windows: { ok: false }, // pont Python : Lot 2
+            windows: { ok: !!pw.ok, raison: pw.ok ? "disponible" : (pw.raison || "pont Windows indisponible") },
             navigateur: { ok: false }, // extension Chrome : Lot 3 (gate Matteo)
           };
           // Rend la MEME carte des chemins que celle injectee au prompt (Lot 1b) :
@@ -2673,6 +2685,32 @@ function startAgent(slug) {
             child.send({ type: "bus-result", callId: msg.callId, ok: true, data: { titre: r.titre, markdown: r.markdown } });
           } else {
             child.send({ type: "bus-result", callId: msg.callId, ok: false, error: r.raison });
+          }
+        } else if (VERBES_WINDOWS.has(verbe)) {
+          // PALIERS 4-5. G2 : le journal est ecrit AVANT le geste (attribution
+          // slug IMPOSEE) ; si le journal echoue, le geste REFUSE. La garde
+          // catastrophe PLANCHER sur shell est appliquee dans decisionGeste. Le
+          // pont Windows execute la primitive ; sa mort/absence rend un echec
+          // explicite (G3), jamais un hang.
+          const journalAvant = journalAvantGeste(WORKSPACE, {
+            slug, palier: "windows", verbe, cible: cibleGeste(verbe, params),
+          });
+          const d = decisionGeste({ verbe, commande: params.commande, journalAvant });
+          if (!d.executer) {
+            child.send({ type: "bus-result", callId: msg.callId, ok: false, error: d.raison });
+          } else {
+            const r = await pontWindows.appel(verbe, params);
+            // Journal du RESULTAT (l'intention est deja consignee par journalAvant).
+            try {
+              journaliserPoste(WORKSPACE, {
+                slug, palier: "windows", verbe, cible: cibleGeste(verbe, params),
+                ok: !!r.ok, detail: r.ok ? undefined : (r.raison || "echec"),
+              });
+            } catch { /* best-effort sur le resultat ; l'intention, elle, est deja tracee */ }
+            child.send({
+              type: "bus-result", callId: msg.callId, ok: !!r.ok,
+              data: r.ok ? r : undefined, error: r.ok ? undefined : (r.raison || "echec du pont Windows"),
+            });
           }
         } else {
           child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });

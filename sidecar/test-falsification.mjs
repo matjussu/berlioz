@@ -1104,6 +1104,37 @@ const CASES = [
     sabotage: "carte-cite-outil-absent",
     breaks: "la carte fait comme si le connecteur etait present : une famille sans connecteur cite l'outil natif (Gmail pour un agent qui n'a pas gmail)",
   },
+
+  // ---- Lot 2 POSTE paliers 4-5 (07/09). G2, G3 (deux faces), garde shell.
+  {
+    id: "POSTE-G2",
+    guarantee: "un geste des paliers 4-5 ecrit son journal AVANT d'executer ; si le journal echoue, le geste refuse",
+    script: "test-geste.mjs",
+    sabotage: "poste-journal-coupe",
+    breaks: "l'ecriture du journal echoue : la decision de geste passe a refuser au lieu d'executer (le vecteur exige journal-ok => execute)",
+  },
+  {
+    id: "POSTE-SHELL-GARDE",
+    guarantee: "poste_shell refuse une commande clairement catastrophique (garde plancher, meme sans garde-fou d'approbation)",
+    script: "test-geste.mjs",
+    sabotage: "garde-catastrophe-off",
+    breaks: "le garde catastrophe est desarme : une commande destructrice machine (rm -rf /) passerait au lieu d'etre refusee",
+  },
+  {
+    id: "POSTE-G3A",
+    guarantee: "le pont Windows est relance s'il meurt (recuperation apres une mort)",
+    // FAUX process injecte (spawnFn) : falsifie a sec, aucun Windows requis.
+    script: "test-pont-windows.mjs",
+    sabotage: "poste-pont-sans-relance",
+    breaks: "la relance est coupee : apres la mort du pont, un appel ne repond plus (pas de recuperation)",
+  },
+  {
+    id: "POSTE-G3B",
+    guarantee: "un appel a un pont Windows mort echoue explicitement (l'agent SAIT), jamais un succes fantome",
+    script: "test-pont-windows.mjs",
+    sabotage: "poste-pont-succes-fantome",
+    breaks: "un appel sur un pont mort rend ok:true : l'agent croit son geste fait alors que rien n'a eu lieu",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
