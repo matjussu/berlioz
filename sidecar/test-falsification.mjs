@@ -1206,6 +1206,19 @@ const CASES = [
     sabotage: "poste-nav-snapshot-vide",
     breaks: "finaliserSnapshotNav vide l'instantane d'une page pleine : l'agent croirait la page vide",
   },
+  {
+    id: "POSTE-NAV-G11",
+    guarantee: "un instantane nav_lire plus long que la borne est TRONQUE et la troncature est SIGNALEE (tronque + longueur_totale), jamais une coupe silencieuse (lot6 Point 1)",
+    // Mesure Phase 0 (07/09, meme instrument que browser_snapshot) : le cas reel
+    // connecte etait a ~80 000 caracteres d'un coup, aucune borne cote Playwright MCP.
+    // Sans borne, le harnais Claude Code tronque deja vers un fichier tool-results SANS
+    // refs (transcript jarvis 07/09) : le cout est en TOURS et refs perdues, pas en
+    // contexte brule. Le vecteur asserte "au-dela de la borne, tronque:true" ; sous le
+    // levier, la coupe a lieu mais tronque reste faux -> l'assertion ROUGIT.
+    script: "test-poste-nav.mjs",
+    sabotage: "poste-nav-borne-muette",
+    breaks: "bornerSnapshotNav coupe au-dela de la borne mais ne leve pas tronque : la coupe est silencieuse, l'agent croit avoir la page entiere",
+  },
   // ---- Lot 5 RECETTES APPRISES (07/09). Deux garanties.
   {
     id: "POSTE-RECETTE-G8",

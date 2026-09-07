@@ -17,7 +17,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { messagesDeSse, creerClientMcpHttp } from "./src/poste/client-mcp-http.mjs";
 import { creerBackendNavigateur } from "./src/poste/backend-navigateur.mjs";
-import { finaliserSnapshotNav, VERBES_NAV, cibleGesteNav } from "./src/poste/geste.mjs";
+import { finaliserSnapshotNav, bornerSnapshotNav, SNAPSHOT_MAX_CHARS_DEFAUT, VERBES_NAV, cibleGesteNav } from "./src/poste/geste.mjs";
 import { OUTILS_POSTE, creerServeurPoste } from "./src/poste/serveur.mjs";
 
 const FIXT = fileURLToPath(new URL("./test/fixtures/mcp-sse-2026-09-07/", import.meta.url));
@@ -185,6 +185,39 @@ function fauxClient({ connecte }) {
   assert.equal(echec.ok, false, "un echec passe tel quel");
   assert.equal(echec.raison, "navigateur non pret", "raison preservee");
   console.log("OK G7 instantane non vide");
+}
+
+// --- G11 (lot6 Point 1) : un instantane plus long que la borne est TRONQUE et la
+//     troncature est SIGNALEE (tronque + longueur_totale), jamais une coupe
+//     silencieuse. FALSIFIE par poste-nav-borne-muette (coupe sans lever tronque). ---
+{
+  // Sous la borne : pas de troncature, longueur_totale renseignee quand meme.
+  const court = bornerSnapshotNav({ ok: true, texte: '- page\n  - link [ref=e1]' }, { maxChars: 100 });
+  assert.equal(court.tronque, false, "sous la borne : pas de troncature");
+  assert.ok(court.longueur_totale > 0, "longueur_totale renseignee meme sans troncature");
+
+  // Au-dela du defaut : instantane fabrique bien plus grand que 20000 (lignes de refs).
+  const ligne = '  - listitem "element de contenu assez long pour peser dans l instantane" [ref=e999]\n';
+  const longTexte = "- page\n" + ligne.repeat(6000); // ~ plusieurs centaines de milliers de chars
+  const borne = bornerSnapshotNav({ ok: true, texte: longTexte });
+  // Le bornage a TOUJOURS lieu (defaut 20000) - c'est le SIGNAL qui est en jeu ici.
+  assert.ok(borne.texte.length <= SNAPSHOT_MAX_CHARS_DEFAUT, "borne : texte coupe sous le plafond par defaut");
+  assert.equal(borne.longueur_totale, longTexte.length, "borne : longueur_totale = taille reelle avant coupe");
+  // WITNESS G11 : au-dela de la borne, la troncature est SIGNALEE. Sous le levier
+  // poste-nav-borne-muette, tronque reste faux (coupe silencieuse) -> ROUGIT ici.
+  assert.equal(borne.tronque, true,
+    "G11 : au-dela de la borne, tronque:true (falsifie par poste-nav-borne-muette : coupe silencieuse)");
+
+  // Override max_chars : une borne plus petite tronque plus tot.
+  const petite = bornerSnapshotNav({ ok: true, texte: longTexte }, { maxChars: 500 });
+  assert.ok(petite.texte.length <= 500, "max_chars override applique");
+  assert.equal(petite.tronque, true, "override : tronque signale");
+
+  // Echec du backend : passe tel quel (raison preservee, pas de troncature fabriquee).
+  const echec = bornerSnapshotNav({ ok: false, raison: "navigateur non pret" });
+  assert.equal(echec.ok, false, "un echec passe tel quel");
+  assert.equal(echec.raison, "navigateur non pret", "raison preservee");
+  console.log("OK G11 borne nav_lire (troncature signalee, jamais silencieuse)");
 }
 
 // --- verbes + cibles + pre-approbation + serveur ---

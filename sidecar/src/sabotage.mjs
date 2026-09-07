@@ -852,6 +852,14 @@ export const SABOTAGES = {
   "poste-nav-snapshot-vide":
     "finaliserSnapshotNav vide l'instantane d'accessibilite d'une page chargee : poste_nav_lire rend \"\" alors que la page a du contenu (G7 tombe).",
 
+  // G11 (lot6 Point 1, 07/09) : un instantane nav_lire plus long que la borne est
+  // TRONQUE et la troncature est SIGNALEE, jamais une coupe silencieuse. Ce levier
+  // coupe bien le texte mais ne leve PAS tronque -> un agent croirait avoir la page
+  // entiere alors qu'il en manque le gros. Le vecteur qui exige "au-dela de la borne,
+  // tronque:true + longueur_totale" ROUGIT.
+  "poste-nav-borne-muette":
+    "bornerSnapshotNav coupe l'instantane au-dela de la borne mais ne signale pas la troncature (tronque reste faux) : la coupe est silencieuse (G11 tombe).",
+
   // ---- Lot 5 RECETTES APPRISES (07/09). Deux leviers, un par garantie.
   //
   // G8 : une recette ne nait que d'une sequence de gestes ENTIEREMENT ok. La
