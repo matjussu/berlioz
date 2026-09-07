@@ -51,8 +51,11 @@ const temoin = (nom) => ({ command: "/bin/false", args: [`--${nom}`] });
 // Elle a grandi le 02/08 avec `berlioz-arbitrage` (lot 1 du chantier 4.0) :
 // poser une question a Matteo est le geste que ce chantier rend universel, donc
 // son outil est monte pour TOUS les agents, contrairement aux outils de projet
-// qui restent reserves a l'intendant.
-const SOCLE = ["berlioz-arbitrage", "roster-bus"];
+// qui restent reserves a l'intendant. Elle a grandi de nouveau le 07/09 avec
+// `poste` (Lot 1a POSTE DE TRAVAIL) : meme raison, monte pour TOUS les agents
+// (decision Matteo "tous agents, tous pouvoirs"), serveur en-process hors du
+// champ de strictMcpConfig.
+const SOCLE = ["berlioz-arbitrage", "poste", "roster-bus"];
 const attendu = (...declares) => [...SOCLE, ...declares].sort();
 
 // ---------- B1 : sans serveurs, le comportement d'aujourd'hui ne bouge pas ----------

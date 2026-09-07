@@ -54,6 +54,9 @@ import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, readProject, listProjects, projectDir, appendJsonl, racineProjet } from "./projects/model.mjs";
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { provenanceEntry } from "./projects/provenance.mjs";
+import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
+import { capacitesPoste } from "./poste/capacites.mjs";
+import { journaliserPoste } from "./poste/journal.mjs";
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
 import { writeAsset } from "./projects/write.mjs";
@@ -2619,6 +2622,46 @@ function startAgent(slug) {
           ok: false,
           error: String(e?.message || e),
         });
+      }
+    } else if (msg.type === "poste-out") {
+      // POSTE DE TRAVAIL. L'attribution (slug) est IMPOSEE ici depuis le canal
+      // IPC, l'agent ne la choisit pas - meme regle que l'identite d'expediteur
+      // du bus et l'attribution des ecritures de projet. Les backends vivent ici
+      // (cote superviseur) : au Lot 2 le pont Python longue vie s'y branchera.
+      const verbe = msg.verbe;
+      const params = msg.params ?? {};
+      try {
+        if (verbe === "capacites") {
+          // Lecture d'etat (pas une action sur le monde) -> pas de journal.
+          const backends = {
+            web: etatBackendWeb(),
+            windows: { ok: false }, // pont Python : Lot 2
+            navigateur: { ok: false }, // extension Chrome : Lot 3 (gate Matteo)
+          };
+          child.send({ type: "bus-result", callId: msg.callId, ok: true, data: capacitesPoste(backends) });
+        } else if (verbe === "web_lire") {
+          const r = await lireWeb(params.url);
+          // Journal de l'action avec l'attribution imposee. Best-effort au palier
+          // 1 : un echec de journal ne bloque pas la lecture (le blocage-si-journal
+          // -echoue, c'est G2, aux paliers 3/5, Lot 2). Mais il est DIT.
+          try {
+            journaliserPoste(WORKSPACE, {
+              slug, palier: "web", verbe, cible: params.url ?? null,
+              ok: r.ok, detail: r.ok ? undefined : r.raison,
+            });
+          } catch (e) {
+            process.stderr.write(`poste: echec journal (${String(e?.message ?? e)})\n`);
+          }
+          if (r.ok) {
+            child.send({ type: "bus-result", callId: msg.callId, ok: true, data: { titre: r.titre, markdown: r.markdown } });
+          } else {
+            child.send({ type: "bus-result", callId: msg.callId, ok: false, error: r.raison });
+          }
+        } else {
+          child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });
+        }
+      } catch (e) {
+        child.send({ type: "bus-result", callId: msg.callId, ok: false, error: String(e?.message ?? e) });
       }
     } else if (msg.type === "stderr") {
       write({ event: "agent.log", params: { agent: slug, stream: "sdk-stderr", data: msg.data } });

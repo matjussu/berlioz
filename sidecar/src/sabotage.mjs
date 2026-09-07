@@ -771,6 +771,24 @@ export const SABOTAGES = {
   // test-watchdog-close attend alors que "le moteur exit dans la grace" ROUGISSE.
   "watchdog-off":
     "le watchdog WS-disconnect du dev-bridge est desactive : la deconnexion du dernier client desktop ne declenche PAS l'auto-terminaison -> le moteur survit (orphelin), la garantie ne prouve rien si elle reste verte.",
+
+  // ---- Lot 1a POSTE DE TRAVAIL (07/09). Quatre leviers.
+  //
+  // G1 : un outil poste_* sans backend rend une RAISON explicite, jamais un
+  // timeout muet. Ce levier declare le backend web ABSENT ; lireWeb rend alors
+  // {ok:false, raison} SANS toucher le reseau, poste_web_lire remonte isError
+  // avec la raison, et poste_capacites marque le palier web indisponible AVEC
+  // motif. Le vecteur exige que la RAISON apparaisse (pas une attente qui pend).
+  "poste-backend-absent":
+    "le backend web du poste est declare absent : lireWeb rend {ok:false, raison} sans reseau -> poste_web_lire doit rendre une raison explicite (G1), jamais un timeout muet, et poste_capacites doit marquer le palier web indisponible avec motif.",
+  // Les trois faces du branchement du serveur poste (montage, pre-approbation,
+  // surfacage). Chacune casse une propriete differente, donc rougit differemment.
+  "poste-non-monte":
+    "le serveur MCP poste n'est plus ajoute a mcpServers : les outils poste_* disparaissent de la session (l'agent est declare avec un poste et ne l'a pas).",
+  "poste-non-preapprouve":
+    "les outils poste_* ne sont plus pre-approuves : ils repassent au classifieur au lieu d'etre allow immediat (la decision Matteo 'aucun garde-fou d'approbation sur ces outils' tombe).",
+  "poste-non-surface":
+    "la ligne de surfacage du poste est retiree du prompt systeme : l'agent ne sait plus qu'il a un poste de travail ni qu'il peut verifier ses capacites avant un geste.",
 };
 
 /**

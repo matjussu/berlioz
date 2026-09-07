@@ -1060,6 +1060,40 @@ const CASES = [
     sabotage: "backlog-boot-non-surface",
     breaks: "la ligne de surfacage backlog_push est retiree du prompt systeme : l'agent ne sait plus qu'il doit pousser au boot",
   },
+
+  // ---- Lot 1a POSTE DE TRAVAIL (07/09). G1 + trois faces du cablage.
+  {
+    id: "POSTE-G1",
+    guarantee: "un outil poste_* sans backend rend une RAISON explicite, jamais un timeout muet",
+    // Le vecteur verifie AVANT de rougir que l'echec est explicite (raison
+    // presente) et sans tentative reseau, puis exige la LIVRAISON (ok:true) que
+    // le levier casse. Un hang ou un timeout muet ferait rougir pour la bonne
+    // raison (ou serait tue par le timeout de la suite), jamais passer.
+    script: "test-poste.mjs",
+    sabotage: "poste-backend-absent",
+    breaks: "le backend web est declare absent : lireWeb rend {ok:false, raison} sans reseau, la livraison rougit",
+  },
+  {
+    id: "POSTE-MONTE",
+    guarantee: "le serveur poste est monte dans la session de TOUS les agents",
+    script: "test-poste-wiring.mjs",
+    sabotage: "poste-non-monte",
+    breaks: "buildSessionOptions ne met plus 'poste' dans mcpServers : les outils poste_* disparaissent de la session",
+  },
+  {
+    id: "POSTE-PREAPPROUVE",
+    guarantee: "les outils poste_* sont pre-approuves (allow immediat sans prompt)",
+    script: "test-poste-wiring.mjs",
+    sabotage: "poste-non-preapprouve",
+    breaks: "outilsPreApprouves n'inclut plus les outils poste : ils repassent au classifieur (la decision 'aucun garde-fou d'approbation' tombe)",
+  },
+  {
+    id: "POSTE-SURFACE",
+    guarantee: "le poste est surface dans le prompt systeme (l'agent sait qu'il l'a)",
+    script: "test-poste-wiring.mjs",
+    sabotage: "poste-non-surface",
+    breaks: "la ligne de surfacage du poste est retiree du prompt : l'agent ignore qu'il a un poste de travail et poste_capacites",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
