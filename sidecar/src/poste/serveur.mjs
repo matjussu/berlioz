@@ -230,15 +230,16 @@ export function creerServeurPoste(appel) {
       // qu'une tache DEJA reussie (une sequence finissant sur un echec est refusee, G8).
       tool(
         "poste_recette_consigner",
-        "Consigne la tache que tu VIENS DE reussir en RECETTE, pour la REJOUER la prochaine fois au lieu de re-raisonner. Le superviseur prend tes derniers gestes ok (dans l'ordre), gabarise les valeurs du jour en <hwnd>/<ref>/<url>, et l'ecrit. Donne un `tache` court et des `declencheurs` (les formulations qui devraient te la rappeler). A n'appeler qu'apres une VRAIE reussite : une sequence qui finit sur un echec est refusee.",
+        "Consigne la tache que tu VIENS DE reussir en RECETTE, pour la REJOUER la prochaine fois au lieu de re-raisonner. Le superviseur prend tes derniers gestes ok (dans l'ordre), gabarise les valeurs du jour en <hwnd>/<ref>/<url>, et l'ecrit. Donne un `tache` court, des `declencheurs`, et SURTOUT `nb_gestes` = le nombre de gestes de CETTE tache : sinon les gestes des taches PRECEDENTES entrent dans la recette (le journal ne connait pas les frontieres de tache). A n'appeler qu'apres une VRAIE reussite : une sequence qui finit sur un echec est refusee. La reponse te rend la LISTE des gestes retenus : verifie qu'elle ne contient que ta tache.",
         {
           tache: z.string().describe("resume court de la tache reussie (ex: lire le corps d'un document du Bloc-notes)"),
           declencheurs: z.array(z.string()).optional().describe("formulations qui devraient rappeler cette recette (ex: 'lis ce document', 'qu'y a-t-il d'ecrit')"),
-          nb_gestes: z.number().optional().describe("nombre de derniers gestes ok a consigner (defaut : la sequence contigue, plafond 12)"),
+          nb_gestes: z.number().optional().describe("nombre de gestes de CETTE tache a consigner (recommande - sinon la sequence contigue est prise, plafond 12, et peut avaler la tache precedente)"),
         },
-        async (args) => txteOuErr(await appel("recette_consigner", { tache: args.tache, declencheurs: args.declencheurs, nb_gestes: args.nb_gestes }), (d) =>
-          `recette consignee : "${d.tache}" [${d.id}] (etat ${d.etat}) : ${(d.etapes ?? []).map((e) => e.outil).join(" -> ")}`,
-        ),
+        async (args) => txteOuErr(await appel("recette_consigner", { tache: args.tache, declencheurs: args.declencheurs, nb_gestes: args.nb_gestes }), (d) => {
+          const et = (d.etapes ?? []).map((e, i) => `  ${i + 1}. ${e.outil}`).join("\n");
+          return `recette consignee : "${d.tache}" [${d.id}] (etat ${d.etat}), ${(d.etapes ?? []).length} gestes retenus :\n${et}\nVerifie que ce sont bien les gestes de TA tache ; sinon donne nb_gestes la prochaine fois.`;
+        }),
       ),
       tool(
         "poste_recette_lire",
@@ -248,6 +249,17 @@ export function creerServeurPoste(appel) {
           const et = (d.etapes ?? []).map((e, i) => `  ${i + 1}. ${e.outil}(${Object.entries(e.args ?? {}).map(([k, v]) => `${k}: ${v}`).join(", ")})`).join("\n");
           return `Recette "${d.tache}" [${d.id}] - etat ${d.etat}, rejouee ${d.rejouee ?? 0}x\ndeclencheurs : ${(d.declencheurs ?? []).join(", ") || "(aucun)"}\netapes :\n${et}`;
         }),
+      ),
+      tool(
+        "poste_recette_rejouee",
+        "Apres avoir REJOUE une recette, dis si ca a marche. Met a jour ses compteurs : une recette qui ressert reste vivante (une froide redevient active) ; une qui echoue 2 fois devient DOUTEUSE et sort de la carte. Sois honnete : ne mets ok=true que si le resultat est bon.",
+        {
+          id: z.string().describe("id de la recette rejouee (via poste_capacites)"),
+          ok: z.boolean().describe("true si le rejeu a reussi, false sinon"),
+        },
+        async (args) => txteOuErr(await appel("recette_rejouee", { id: args.id, ok: args.ok }), (d) =>
+          `recette [${d.id}] : rejouee ${d.rejouee}x, ${d.echecs} echec(s), etat ${d.etat}`,
+        ),
       ),
     ],
   });
@@ -287,6 +299,7 @@ export const OUTILS_POSTE = [
   // Recettes apprises (Lot 5)
   "mcp__poste__poste_recette_consigner",
   "mcp__poste__poste_recette_lire",
+  "mcp__poste__poste_recette_rejouee",
 ];
 
 /** Noms COURTS des outils du poste (sans le prefixe mcp__poste__). Sert a la carte

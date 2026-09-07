@@ -539,11 +539,41 @@ rend le detail. Extrait rendu : voir mesures/lot5.
   plante. Fondation posee en PR (a) : `lireRecettes` DEFENSIF (fichier casse -> [] + invalide, pas
   de plantage du montage). Levier + mesure du Write hebergee : PR (b).
 
-### 8.5 Hors PR (a) -> PR (b)
+### 8.5 Cycle de vie (PR (b) livree 07/09)
 
-Rejeu (`poste_recette_rejouee {id, ok}`, compteurs, 2 echecs -> douteuse), refroidissement au
-montage (30j sans rejeu -> froide, rien n'est supprime), G10'/levier + mesure Write,
-`RECETTE-poste-lot5.md` (3 gestes : consigner, relire la carte, rejouer).
+- **Reserve mesuree integree** : la sequence contigue par defaut AVALE la tache precedente
+  (ma propre mesure PR (a) : l'etape 1 `poste_fenetres` etait la reponse a "liste les fenetres"
+  de 12h57, plus un doublon). Le journal ne connait pas les frontieres de tache -> c'est a
+  l'AGENT de borner. `poste_recette_consigner` le dit dans sa description ("donne nb_gestes = le
+  nombre de gestes de CETTE tache") et sa reponse rend la LISTE des gestes retenus pour que
+  l'agent verifie ce qu'il consigne. PAS de detection automatique de frontiere (proposition auto
+  refusee par Matteo).
+- **Rejeu** : `poste_recette_rejouee {id, ok}` -> `rejouerRecette` : ok=true -> rejouee++,
+  dernier_rejeu, echecs remis a 0, une froide REVIENT active ; ok=false -> echecs++, a
+  MAX_ECHECS=2 une active passe DOUTEUSE (sort de la carte).
+- **Refroidissement au montage** : le superviseur, au demarrage d'un agent (avant le message
+  start), cool ses recettes (`refroidirRecettes`) : une active sans rejeu depuis REFROID_JOURS=30
+  passe FROIDE (hors carte, GARDEE - rien n'est supprime). Ecrit seulement si un etat change,
+  best-effort (ne bloque jamais un demarrage).
+- **G10 reformule** (decision Jarvis/Matteo) : sous "tous pouvoirs" (Write/Bash/poste_shell) un
+  agent peut ecrire N'IMPORTE quel fichier, cwd ou pas ; deplacer le fichier hors d'agentDir ne
+  rend PAS G10 structurel. **Mesure code-side (07/09)** : `ecrireRecettes` n'est appele QUE dans
+  supervisor.mjs (3 sites : consigner, rejouee, refroidissement) ; aucun outil poste_* ni verbe
+  agent n'ecrit ce fichier ; il vit hors agentDir (WORKSPACE/poste-recettes/<slug>.json). Sous
+  permissionMode auto (Y2-reel) le Write general de l'agent n'est PAS path-restreint (seule la
+  garde catastrophe refuse rm -rf/mkfs, pas un JSON) : un agent hebergé POURRAIT donc l'ecrire a
+  la main. Une tentative Write live depuis une session hebergée peut se faire a la recette de
+  Matteo (comme l'e2e extension du Lot 3), la capacite est deja etablie code-side.
+- **G10'** (la vraie protection, falsifiable) : `lireRecettes` VALIDE (`validerRecette` : schema +
+  outils connus) ; un fichier absent -> [] ; JSON casse/non-tableau -> [] avec raison (jamais un
+  plantage du montage) ; une entree de schema faux ou a OUTIL INCONNU -> chargee etat
+  "indisponible" + raison, JAMAIS "active" en silence. Levier `recette-fichier-altere-charge`
+  (charge sans valider) -> une alteree passe active -> `test-poste-recettes.mjs` sous levier
+  exit 1. Ne jamais faire confiance a ce qu'on relit : c'est ca qui protege, pas d'empecher
+  l'ecriture (impossible sous tous-pouvoirs).
+
+Chiffres et sonde (PR a + b) : `docs/mesures/lot5/`. Recette de Matteo : `RECETTE-poste-lot5.md`
+(3 gestes : consigner avec nb_gestes, relire la carte, rejouer).
 
 ---
 
