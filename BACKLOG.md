@@ -196,6 +196,49 @@ S5c clic-focus MESURÉ 07/09 18h33 (bureau libre, `s5c-pixel.py`) : pixel = clic
 passent (focus 853214->4262156, contrôle relu == marqueur). La voie ciblée marche même bureau
 sécurisé actif ; le pixel exige un bureau libre (SendInput ne traverse pas un secure desktop).
 
+**LOT 6 (ergonomie d'usage réel) 07/09, ordre 2026-09-07-2155** : 4 frictions remontées par 3h
+d'usage réel du 07/09, aucune capacité nouvelle.
+- **P1 borne `poste_nav_lire`** - FAIT (#152, merge c8840a7). Un instantané pouvait faire ~80 000
+  caractères d'un coup (cas réel LinkedIn 07/09, transcript jarvis) ; le Playwright MCP ne borne pas
+  le texte rendu (son `_enforceOutputBudget` ne borne que les fichiers disque, coreBundle.js:65612).
+  `bornerSnapshotNav` borne à 20000 (= plafond `poste_fenetre_texte`, cohérence), dépassable par
+  `max_chars`, troncature EXPLICITE. Justification réelle mesurée : sans borne le harnais Claude Code
+  tronquait déjà vers un fichier SANS refs -> coût en TOURS et refs perdues (Grep du repli 18:33Z,
+  trois Read à offsets 18:45Z), pas en contexte brûlé. Garantie G11 (levier `poste-nav-borne-muette`).
+- **P2 fermeture de l'onglet Welcome** - FAIT (#154, merge 80c97db). Le relais `--extension` ouvre
+  `connect.html` et l'onglet reste après attachement. `indexOngletConnect` le cible (jamais un onglet
+  http de Matteo) ; fermeture JOURNALISÉE comme geste SYSTÈME (slug "systeme", G2 intention+résultat,
+  invariant "pas de trace -> pas de geste" - réserve Jarvis). Garanties G12 (ciblage, levier
+  `poste-nav-onglet-connect-au-hasard`) + G12b (journalisation, levier `poste-menage-non-journalise`).
+- **P3 carte périmée après restart moteur** - FAIT (#153, merge 33e519d). Diagnostic (transcript
+  jarvis) : cas (b), l'agent a répondu de MÉMOIRE sur la carte de midi (palier navigateur figé au
+  montage) sans rappeler `poste_capacites`, erreur PESSIMISTE. Mesuré au passage (sonde) : le SDK
+  0.3.215 ré-applique bien l'append au resume (cas (a) écarté). Correctif : en mode prompt, les lignes
+  de paliers DÉFÈRENT à `poste_capacites` au lieu de figer le live, dans les deux sens. Garantie G13
+  (levier `carte-prompt-live-fige`).
+- **P4 fusion intention+résultat à l'affichage** - EN COURS (#155, en attente merge). Une ligne par
+  geste, fusion CÔTE MOTEUR (`fusionnerLignesEcran` dans `lireJournalPourEcran`), ndjson intouché (G2),
+  appariement CHRONOLOGIQUE FIFO pas groupby (deux gestes identiques -> deux lignes, piège Jarvis),
+  geste sans résultat visible "en-cours". Garantie G14 (levier `poste-fusion-perd-en-cours`).
+  Verify-web : oracle PASS sur la capture peuplée.
+
+**DETTE ouverte du LOT 6 (chaque item cite sa mesure, règle 13)** :
+- **Signature de capacités pour couvrir ÉVEIL / RESTART moteur** - OUVERT. Le patron C2b (réinjection
+  au réveil) ne couvre que l'ANNUAIRE et seulement une transition sommeil->réveil ; un agent ÉVEILLÉ au
+  restart n'est informé d'aucun changement de capacités (portée dite explicitement supervisor:2924-2929).
+  Étendre le déclencheur avec une signature de capacités (connecteurs + états paliers + recettes)
+  couvrirait le cas. Décision Jarvis 07/09 : pas de mécanisme neuf ce soir, dette listée. C'est la
+  direction (2) du P3, laissée en attente parce que le P3 direction (1) tue déjà l'incident concret.
+- **Plancher `max_chars` du P1** - OUVERT. `z.number()` accepte `max_chars: 0` ou négatif -> maxChars=0
+  n'est pas `undefined`, donc le défaut ne s'applique pas : coupe à 0, texte vide, MAIS `tronque:true` +
+  `longueur_totale` restent corrects (dégradation HONNÊTE, la garantie tient). Un plancher `Math.max(1,
+  ...)` serait propre au prochain toucher de `geste.mjs`. Relevé Jarvis sur #152, non bloquant.
+- **Dépendance de G13 à écrire en commentaire** - OUVERT. G13 (la carte du prompt défère le live) ne
+  tient que parce que les outils poste sont montés INCONDITIONNELLEMENT (`creerServeurPoste` appelé sans
+  condition, agent-child:440, `OUTILS_POSTE` statique) : si un jour on ne montait `poste_nav_*` que
+  palier branché, la carte du prompt citerait un outil absent et G13 deviendrait un mensonge. Une ligne
+  de commentaire liant G13 à ce fait. Relevé Jarvis sur #153.
+
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 
 > Projet réactivé le 2026-08-19 : héberger Jarvis + Claudette DANS Berlioz, visibles/pilotables

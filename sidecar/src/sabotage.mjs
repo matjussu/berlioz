@@ -834,6 +834,15 @@ export const SABOTAGES = {
   "poste-journal-ecran-vide":
     "la derivation du journal pour l'ecran rend une liste vide alors que le fichier poste-journal.ndjson a des lignes : la surface ment (journal vide sur disque plein).",
 
+  // G14 (lot6 Point 4, 07/09) : la fusion A L'AFFICHAGE groupe intention+resultat en une
+  // ligne par geste, mais un geste SANS resultat (intention orpheline : le geste a plante
+  // avant d'ecrire son resultat) reste VISIBLE, statut "en-cours" - jamais efface, c'est
+  // la trace que G2 garantit. Ce levier EFFACE les lignes en-cours de l'affichage -> un
+  // geste qui a plante disparait de l'ecran. Le vecteur qui exige "un geste sans resultat
+  // reste visible" ROUGIT.
+  "poste-fusion-perd-en-cours":
+    "la fusion d'affichage efface les gestes sans resultat (statut en-cours) au lieu de les laisser visibles : un geste qui a plante avant son resultat disparait de l'ecran (G14 tombe).",
+
   // ---- Lot 2b LIRE LE CORPS D'UN DOCUMENT (07/09). G5 : le texte rendu par
   // poste_fenetre_texte est celui du controle, jamais fabrique ni vide sur un
   // controle plein. Ce levier vide le texte d'un resultat pourtant plein -> un

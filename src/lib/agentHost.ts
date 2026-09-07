@@ -691,7 +691,7 @@ export type LignePosteEcran = {
   palier: string | null;
   geste: string;
   cible: string | null;
-  statut: string; // "intention" | "ok" | "echec" | "?"
+  statut: string; // apres fusion (Point 4) : "ok" | "echec" | "en-cours" | "?" (un geste sans resultat = "en-cours")
   detail: string | null;
 };
 
