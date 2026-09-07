@@ -31,6 +31,43 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
+## 0-quinquiesdecies. Poste de travail des agents (web + Chrome connecté + bureau Windows) 2026-09-07 - LOT 0 (sondes + plan) LIVRÉ, en attente checkpoint
+
+> Ordre 2026-09-07-1031. Donner à tous les agents hébergés : web public, web connecté
+> dans le vrai Chrome de Matteo, action web, lecture/action sur le bureau Windows.
+> Décisions Matteo : tous agents tous pouvoirs, aucun garde-fou d'approbation (journal
+> seul), tout local et gratuit, Jarvis cobaye. Archi B : serveur MCP en-process `poste`
+> monté pour tous, 3 backends (natif / pont python Windows / extension Chrome).
+> Conception complète : `docs/CONCEPTION-poste-de-travail.md`. Sondes : `docs/mesures/`.
+
+Mesures 07/09 (machine de Matteo, règle 13, sondes sous `docs/mesures/`) :
+- **S1 pont stdio python.exe interop** : démarrage 157-179 ms (chaud), latence ping médiane
+  0,2 ms, charge 2 Mo base64 intègre (sha256 identique), survie 30 min voir `s1-survie.log`.
+  Gotcha : stdout python.exe cp1252 crashe sur unicode -> pont DOIT forcer UTF-8.
+- **S3 pip --user sans admin** : OK exit 0, 52,8 s (pywinauto 0.6.9, pyautogui 0.9.54,
+  mss 10.2.0 + deps). Pillow non tiré -> capture via mss.
+- **S4 capture + UIA** : capture mss 1920x1080 médiane 33 ms ; import pywinauto 766 ms/process ;
+  arbre UIA Explorer complet 183 nœuds/930 ms, Chrome coupé au cap 400 nœuds/640 ms (bien plus
+  grand) -> valide le backend extension dédié pour Chrome.
+- **S5 clic+saisie** : input GLOBAL (SendInput) depuis interop ÉCHOUE et est DANGEREUX
+  (foreground-lock, frappe sur la mauvaise fenêtre, incident : Bloc-notes de Matteo fermé).
+  Input CIBLÉ (WM_SETTEXT 2 ms / WM_CHAR 200 ms sur contrôle précis, focus inchangé) MARCHE.
+  Verdict : backend Windows = messages ciblés, jamais SendInput global.
+- **S2 Chrome->WSL** : Windows joint un listener WSL via 127.0.0.1:port arbitraire (OK). CDP
+  profil défaut bloqué -> mode extension seul viable. Playwright MCP `--extension` tourne en
+  WSL (listen /mcp). OpenCLI même patron, moins aligné MCP. Chargement extension dans Chrome
+  = GATE Jarvis, déféré Lot 3.
+
+Plan re-validé contre le code réel (agent-child.mjs @ aeb1910) : montage en-process comme
+roster-bus (`mcpServers` @ 780-797, pour tous), pré-approbation via `outilsPreApprouves`
+(@ 510-516), surfaçage `CAPACITES_NATIVES_BERLIOZ` (@ 600-628), `poste-out` côté superviseur
+(@ 2009), pont détenu par le superviseur. Aucune interférence avec `strictMcpConfig` /
+connecteurs-par-agent (serveur en-process hors de son champ). G1-G3 + leviers de falsification
+définis. Lots 1-4 dans la conception.
+
+Statut : **LOT 0 LIVRÉ (analyse/sondes seulement, 0 ligne de moteur), attente checkpoint
+Jarvis + validation Matteo AVANT de coder.**
+
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 
 > Projet réactivé le 2026-08-19 : héberger Jarvis + Claudette DANS Berlioz, visibles/pilotables

@@ -1,0 +1,273 @@
+# Conception : le Poste de travail des agents Berlioz
+
+Ordre : 2026-09-07-1031-claudette-berlioz-poste-lot0-sondes. Auteur : Claudette.
+Base : main aeb1910. Statut : Lot 0 (sondes + plan re-valide), AVANT tout code moteur.
+
+Ce document reprend la spec de cadrage (Jarvis/Matteo, 07/09) et la confronte aux
+mesures S1-S5 + S2 et au code reel du moteur. Regle 13 : chaque chiffre porte sa
+trace (script sous `docs/mesures/`, date, machine de Matteo).
+
+---
+
+## 1. Objectif et decisions cadre
+
+Donner a TOUS les agents heberges par Berlioz un champ d'action complet : web
+public, web connecte dans le VRAI Chrome Windows de Matteo, actions web, lecture
+et action sur le bureau Windows, sur sa session ouverte meme quand il travaille.
+
+Decisions Matteo (07/09, validees en chat) :
+- Tous les agents, tous les pouvoirs.
+- Aucun garde-fou d'approbation sur ces outils. SEUL un journal des actions.
+- Tout local et gratuit. Jarvis heberge = cobaye.
+- Conflits entre agents non problematiques : verrou minimal suffit.
+- Firecrawl et Agent-Reach ecartes.
+
+---
+
+## 2. Mesures conditionnantes (07/09, machine de Matteo)
+
+Toutes les sondes sont sous `docs/mesures/` (jetables). Environnement mesure :
+WSL2 Ubuntu, python.exe Windows 3.13.12 (`C:\Users\MatteoLEPIETRE\AppData\Local\
+Programs\Python\Python313\`), Chrome Windows, WSLInterop `enabled`, ecran unique
+1920x1080 a 125% (GetDpiForSystem=120).
+
+### S1 - Pont stdio python.exe via interop (sonde `s1-pont/`)
+- Formes d'invocation : les QUATRE marchent (chemin WSL brut `/home/...`, chemin
+  UNC `wslpath -w`, `-c` inline, script via stdin). Forme canonique retenue :
+  UNC via `wslpath -w` (independante du cwd). Le chemin brut marche depuis un cwd
+  WSL, mesure a l'appui, mais on ne s'y fie pas.
+- Demarrage (spawn python.exe interop -> pont pret) : 157-179 ms (python.exe
+  chaud). Un tout premier lancement a froid peut etre plus haut : NON MESURE a
+  froid.
+- Latence ping aller-retour NDJSON : mediane 0,19-0,21 ms, p90 0,31-0,34 ms, max
+  0,63 ms. Sous la milliseconde sur le pipe stdio interop.
+- Charge 2 Mo : 2 000 000 octets -> base64 2 666 668 -> redecode a 2 000 000
+  exactement, sha256 IDENTIQUE des deux cotes (integre), aller-retour ~40 ms.
+  Aucune corruption.
+- Survie 30 min : OK. 08:40:26 -> 09:11:05 (30 min 39 s), ping/60s, 32 ticks,
+  0 echec, pont vivant tout du long (jamais crashe), RTT 1-4 ms constant, arret
+  propre. Trace `docs/mesures/s1-pont/s1-survie.log`.
+- GOTCHA (condition de survie) : stdout python.exe est en cp1252 par defaut et
+  CRASHE sur un caractere non-cp1252 (mesure : `UnicodeEncodeError` sur un titre
+  de fenetre contenant U+200E). Le pont de prod DOIT forcer
+  `sys.stdout.reconfigure(encoding="utf-8", newline="\n")`. Un pont qui manipule
+  du texte d'UI et n'a pas ce reglage meurt en silence a la premiere chaine
+  unicode. C'est un cas G3 (mort du pont).
+
+### S3 - pip install sans admin (sonde `s3-pip.log`)
+- `python.exe -m pip install --user pywinauto pyautogui mss` : OK, exit 0, 52,8 s
+  (telechargements + build de 6 wheels depuis sdist). AUCUN admin requis.
+- Installe : pywinauto 0.6.9, pyautogui 0.9.54, mss 10.2.0 + deps (comtypes
+  1.4.16, pywin32 312, six 1.17.0, pymsgbox, pygetwindow, pyscreeze, pytweening,
+  mouseinfo, pyrect, pyperclip). Cible : user-site
+  `C:\Users\MatteoLEPIETRE\AppData\Roaming\Python\Python313\`.
+- Warnings PATH (scripts .exe hors PATH) : benins, on importe les modules.
+- NOTE : Pillow n'est PAS tire. `pyautogui.screenshot` l'exigerait -> on capture
+  via `mss` (pixels bruts, pas de Pillow). Cadre le choix de mss.
+
+### S4 - Capture ecran + arbre UIA (sonde `s4-uia/`)
+- Capture `mss` plein ecran 1920x1080 : 6 220 800 octets bruts (BGRA), mediane
+  32,9 ms (premier grab a froid 195 ms). Cheap en wall-clock.
+- Arbre UIA (pywinauto) : import + codegen comtypes = 766 ms UNE fois par process
+  pont ; `Desktop(uia)` negligeable ensuite.
+- Explorer ("Explorateur de fichiers", ouvert puis referme par la sonde) : arbre
+  UIA COMPLET = 183 noeuds, profondeur 8, 930 ms.
+- Chrome : arbre coupe au cap de 400 noeuds a 640 ms, 33 encore en file
+  (profondeur 17). L'arbre complet est bien plus grand (plusieurs secondes).
+  -> VALIDE la separation d'archi : lire le contenu de page Chrome par UIA Windows
+  serait couteux, d'ou le backend extension dedie (paliers 2-3).
+- DEUX AXES de cout (a ecrire dans les descriptions d'outils) : en wall-clock la
+  capture (33 ms) bat un arbre UIA complet (930 ms) ; mais l'arbre est moins cher
+  pour l'AGENT (texte structure vs tokens vision d'une image 2,6 Mo, sous quota
+  Max) et rend des cibles cliquables. L'ordre "arbre avant capture" est donc juste
+  sur l'axe token/actionnabilite, pas sur l'axe wall-clock. Les deux sont vrais.
+
+### S5 - Clic + saisie sur fenetre reelle (sonde `s5-notepad/`)
+- Prise de focus depuis un process lance par l'interop WSL : ECHOUE
+  (`foreground_est_notepad: false`). Foreground-lock Windows : un process en
+  contexte d'arriere-plan ne peut pas voler le premier plan.
+- Consequence mesuree, avec collateral REEL : la frappe globale (pyautogui,
+  SendInput) est partie vers la fenetre qui ETAIT au premier plan (un dialogue
+  "Securite Windows"), pas vers Notepad. Le nettoyage Ctrl+A/Suppr aussi. De plus,
+  Notepad Win11 etant mono-instance, le `taskkill` de nettoyage a ferme le
+  Bloc-notes existant de Matteo (contenu prive non sauvegarde ; recuperable par la
+  restauration de session Notepad). INCIDENT documente, lecon actee.
+- CONCLUSION S5 : l'input GLOBAL (SendInput) depuis l'interop est inutilisable ET
+  dangereux (mauvaise fenetre, collateral sur la session vivante de Matteo).
+- Contre-controle POSITIF, sur une fenetre Win32 isolee que la sonde possede
+  (`s5-notepad/cible-win32.py`, controle EDIT natif) :
+  - `WM_SETTEXT` cible sur le HWND du controle : ecrit et relu (WM_GETTEXT)
+    a l'identique, 2,1 ms, focus INCHANGE.
+  - `WM_CHAR` cible (frappe simulee vers le controle precis) : relu a l'identique,
+    200 ms, focus INCHANGE.
+  - UIA ValuePattern.SetValue : erreur de nom de methode dans la sonde (pas un
+    echec du mecanisme). NON TESTE proprement, a valider en Lot 2.
+- VERDICT : le backend Windows d'action doit CIBLER un controle precis (UIA
+  element -> HWND natif puis Post/SendMessage, ou UIA Invoke/ValuePattern), JAMAIS
+  l'input global. Le ciblage ne vole pas le focus : compatible avec "agir sur sa
+  session meme quand il travaille".
+
+### S2 - Chrome connecte -> port WSL (sonde `s2-navigateur/`)
+- PORTEUR : un process Windows joint un listener WSL via `127.0.0.1:PORT` sur un
+  port ARBITRAIRE (19878 teste, pas seulement le 8790 beni). Windows->127.0.0.1
+  OK, Windows->localhost OK. C'est le sens "Windows -> WSL" (relais localhost
+  WSL2) que berlioz.exe utilise deja pour 8790. Le transport de l'extension est
+  donc viable.
+- CDP sur profil par defaut : bloque (Chrome 136+, mesure Jarvis anterieure). Le
+  flag `--cdp-endpoint` de Playwright MCP existe mais ne s'applique pas au vrai
+  profil de Matteo -> le mode EXTENSION est le seul viable. Cela justifie l'archi.
+- Playwright MCP `--extension` (v0.0.80) : tourne en WSL, "Listening on
+  http://localhost:19879", endpoint `/mcp` (+ `/sse` legacy), bind 0.0.0.0 OK.
+  Se connecte aux ONGLETS EXISTANTS via la "Playwright Extension" (sessions
+  connectees). Fit MCP-natif, maintenu Microsoft.
+- OpenCLI `@jackwener/opencli` (v1.8.7) : meme patron (extension Browser Bridge +
+  micro-daemon local), oriente "drive ton Chrome connecte pour un agent IA", mais
+  plus large (hub CLI) et moins aligne MCP.
+- RECOMMANDATION : Playwright MCP `--extension` en primaire, OpenCLI en repli.
+- GATE : les DEUX exigent le chargement d'une extension dans le VRAI Chrome de
+  Matteo pour verification finale. NON FAIT (ordre : prevenir Jarvis avant de
+  toucher son Chrome). Verification in-Chrome deferee au Lot 3.
+
+---
+
+## 3. Architecture, re-validee contre le code reel (agent-child.mjs @ aeb1910)
+
+Architecture B : un serveur MCP EN-PROCESS `poste` dans le moteur, monte pour tout
+agent, outils preapprouves, journalises, 3 backends. Confrontation au code :
+
+### 3.1 Le montage (le seul qui marche, deja mesure dans le depot)
+`agent-child.mjs:206-212` porte la mesure fondatrice (vecteur
+`test-mcp-canal-e2e.mjs`, 24/07) : un MCP declare dans le `settings.json` d'un
+agent n'est JAMAIS lu par le CLI ; la SEULE porte fonctionnelle est un serveur
+`createSdkMcpServer` en-process. `poste` reprend donc le motif exact de
+`roster-bus` (`agent-child.mjs:107`), y compris l'aller-retour IPC.
+
+Point de montage : `buildSessionOptions` -> objet `mcpServers`
+(`agent-child.mjs:780-797`). `poste` s'ajoute a cote de `berlioz-arbitrage` et
+`roster-bus`, monte POUR TOUS LES AGENTS (decision "tous agents, tous pouvoirs"),
+contrairement a `berlioz-projet`/`berlioz-agent` qui restent sous le gate
+`outilsProjet` de l'intendant.
+
+### 3.2 Aucune interference avec l'isolation des connecteurs
+`poste` est un serveur en-process, pas un connecteur claude.ai ni un MCP local
+declare. `strictMcpConfig` (`agent-child.mjs:818`) ne ferme que .mcp.json,
+reglages, plugins et l'auto-fetch des connecteurs claude.ai : il ne touche PAS les
+serveurs en-process (roster-bus/arbitrage montent quel que soit strict). Donc :
+- monter `poste` n'affecte pas `reglagesConnecteurs`/`connecteursDe`
+  (`mcp/connecteurs-par-agent.mjs:116,138`) ni le strict-leve-ou-garde ;
+- reciproquement, un agent strict (sans connecteur attribue) voit quand meme
+  `poste`. La propriete "strict leve pour agent a connecteurs, garde sinon" reste
+  intacte. A confirmer a sec en Lot 2 (test d'assemblage buildSessionOptions).
+
+### 3.3 Pre-approbation sans prompt (decision "aucun garde-fou")
+Les outils `poste_*` rejoignent `outilsPreApprouves` (`agent-child.mjs:510-516`),
+comme l'arbitrage : `decisionOutil` (`agent-child.mjs:531-540`) les rend alors
+`allow` immediat, sans prompt humain, sous `permissionMode:"auto"`. Le garde
+catastrophe (`estCatastrophe`) reste PLANCHER : un `poste_shell` recevant une
+commande clairement catastrophique doit tout de meme etre deny (a cabler dans le
+backend, pas contourne). A trancher en Lot 2 : le garde catastrophe s'applique-t-il
+a l'argument d'un `poste_shell` (oui, par construction du backend) ou seulement au
+tool `Bash` natif.
+
+### 3.4 Surfacage et ordre de cout
+Chaque outil surface se declare dans `CAPACITES_NATIVES_BERLIOZ`
+(`agent-child.mjs:600-628`), une entree par capacite, avec l'ordre de cout dans la
+description (texte avant image, shell avant clic, arbre d'accessibilite avant
+capture, recherche avant fetch, fetch avant navigateur) et un `levierFalsif`
+optionnel pour les garanties (regle 9). Precision issue de S4 : dire les DEUX axes
+(token/actionnabilite ET wall-clock) pour que l'agent ne lise pas "capture = plus
+chere" comme une contre-verite quand elle est plus rapide en horloge.
+
+### 3.5 Propriete du pont et de l'extension : le SUPERVISEUR, pas l'agent-child
+Comme les canaux `projet-out`/`arbitrage-out`, le `poste-out` est traite cote
+superviseur (`supervisor.mjs`, `child.on("message")` @ 2009, branches `else if`
+@ 2258/2407/2441/2472). Le pont python longue-vie et la connexion navigateur sont
+DETENUS PAR LE SUPERVISEUR (un seul pont partage par tous les agents heberges,
+relance s'il meurt), l'outil en-process ne fait que l'IPC. Motif identique a
+l'identite d'expediteur imposee : l'attribution du journal d'action reste posee
+par le superviseur (l'agent ne choisit pas a qui ses actions sont imputees).
+
+Insertion : une branche `else if (msg.type === "poste-out")` dans le handler
+`supervisor.mjs:2009`, qui route vers le backend (web / windows / navigateur) et,
+pour le backend windows, dialogue avec le pont python detenu par le superviseur.
+
+---
+
+## 4. Plan de lots 1-4 (re-valide)
+
+- Lot 1 - Palier 1 (natif) par defaut pour TOUT agent : `poste_web_lire`
+  (URL -> markdown) + surfacage de WebSearch/WebFetch (deja prouves live sur
+  l'intendant, brique 2, 28/08). Serveur `poste` en-process monte pour tous ;
+  `outilsPreApprouves` etendu ; entrees `CAPACITES_NATIVES_BERLIOZ`. Journal +
+  `poste_capacites` (par palier : dispo ou non ET pourquoi). Cout attendu : bas.
+  Falsifiable a sec (assemblage buildSessionOptions, pas de vraie session).
+
+- Lot 2 - Paliers 4-5 (coeur, le plus risque) : pont python longue-vie detenu par
+  le superviseur (stdio interop, relance sur mort), `poste_capacites`, journal,
+  verrou ecran minimal. Outils : capture (mss), liste fenetres, arbre UIA borne,
+  et action CIBLEE (WM_SETTEXT/WM_CHAR sur controle precis, UIA Invoke/ValuePattern),
+  lancer/focus app, PowerShell. Reglages obligatoires du pont : stdout UTF-8
+  (gotcha S1), DPI per-monitor-v2 (S4/S5). INTERDIT : input global SendInput
+  (S5). Chiffres de reference S1/S4/S5 en budget.
+
+- Lot 3 - Paliers 2-3 (navigateur, selon S2) : Playwright MCP `--extension` en WSL
+  + extension dans le Chrome de Matteo (GATE Jarvis avant tout chargement).
+  Outils : ouvrir, lire l'arbre d'accessibilite de la page, capture, cliquer,
+  saisir. Verification in-Chrome = la premiere chose du lot, car c'est le seul
+  inconnu restant (transport deja valide S2-A).
+
+- Lot 4 - Surface Berlioz "Actions machine" (ecran) + script `scripts/poste-install`
+  + doc. Portabilite : tout dans le depot ; restent manuels et signales par
+  `poste_capacites` : Python Windows, extension Chrome, sessions connectees.
+
+Arborescence cible (inchangee vs spec) :
+`sidecar/src/poste/{serveur,capacites,journal,verrou,backend-web,backend-windows,
+backend-navigateur}.mjs` + `poste/windows/{pont.py,requirements.txt}` +
+`scripts/poste-install`.
+
+---
+
+## 5. Garanties (regle 9) et leurs leviers de falsification
+
+Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
+`agent-child.mjs` (leviers vivant au point de decision, falsifiables a sec).
+
+- G1 : un outil `poste_*` sans backend rend une RAISON explicite, jamais un
+  timeout muet. Levier `poste-backend-absent` : on retire le backend, l'outil doit
+  rendre "backend indisponible : <raison>" et `poste_capacites` doit marquer le
+  palier indisponible AVEC motif. Rougit si l'outil rend un timeout nu.
+
+- G2 : chaque geste de palier 3 (navigateur) et 5 (action Windows) ECRIT sa ligne
+  de journal AVANT d'executer. Levier `poste-journal-coupe` : on coupe l'ecriture
+  du journal, le geste doit alors REFUSER de s'executer (le test rougit si le geste
+  passe sans ligne). Forme degeneree interdite (regle 9) : un journal vide ne
+  compte pas comme "journalise".
+
+- G3 : le pont python est relance s'il meurt ET l'agent le sait (rend l'echec du
+  tour courant, pas un faux "fait"). Levier `poste-pont-kill` : on tue le pont, le
+  prochain geste doit soit repartir sur un pont neuf, soit rendre un echec explicite
+  ; jamais un succes fantome. Inclut le cas S1-gotcha : un pont qui meurt sur une
+  chaine unicode doit etre couvert par ce meme levier.
+
+Falsification structurelle vs non-falsifiable : chaque garantie doit se voir
+ROUGIR quand on tire son levier. Une garantie restee verte sous sabotage est une
+alerte, pas une bonne nouvelle. Suite `pnpm test:falsify` a etendre (le depot en a
+deja une).
+
+---
+
+## 6. Hors perimetre / non verifie a ce stade
+
+- Chargement de l'extension dans le Chrome de Matteo : GATE Jarvis, non fait.
+- Verification in-Chrome de Playwright MCP / OpenCLI : deferee Lot 3.
+- UIA ValuePattern.SetValue : sonde en erreur de methode, a valider Lot 2.
+- Cold-start python.exe a tout premier lancement (cache froid) : non mesure.
+- Survie 30 min : OK (32 ticks, 0 echec, voir `s1-survie.log`).
+- Ecran verrouille, contournement anti-bot (X refuse la publication automatisee,
+  mesure 25/06), backend Linux, agent operateur, navigateurs cloud, Firecrawl,
+  Agent-Reach : hors perimetre par decision Matteo.
+
+---
+
+*Checkpoint : Claudette rend mesures + plan. Jarvis verifie, Matteo valide, PUIS
+code. Aucune ligne de moteur ecrite dans ce lot.*
