@@ -1122,6 +1122,19 @@ const CASES = [
     sabotage: "carte-cite-outil-absent",
     breaks: "la carte fait comme si le connecteur etait present : une famille sans connecteur cite l'outil natif (Gmail pour un agent qui n'a pas gmail)",
   },
+  {
+    id: "POSTE-CARTE-G13",
+    guarantee: "en mode PROMPT, les lignes de paliers de la carte deferent l'etat live a poste_capacites (les deux sens) au lieu de figer une disponibilite au montage (lot6 Point 3)",
+    // Incident 07/09 : session continue a travers un restart moteur, l'agent a
+    // affirme le palier navigateur non branche de MEMOIRE sur la foi de la carte de
+    // midi, alors qu'il l'etait. Le vecteur asserte "en prompt, la ligne palier renvoie
+    // a poste_capacites et dit ne pas se fier a un etat memorise" ; sous le levier, le
+    // mode prompt retombe sur l'affirmation figee -> l'assertion ROUGIT. Le contre-
+    // controle (poste_capacites live, pourPrompt:false) reste vert sous le levier.
+    script: "test-carte.mjs",
+    sabotage: "carte-prompt-live-fige",
+    breaks: "en mode prompt la carte fige l'etat live des paliers au montage au lieu de deferer a poste_capacites : un agent qui repond de memoire se trompe",
+  },
 
   // ---- Lot 2 POSTE paliers 4-5 (07/09). G2, G3 (deux faces), garde shell.
   {

@@ -40,9 +40,10 @@ export const FAMILLES = [
  * @param {{slug:string}[]} [ctx.peers]        pairs du graphe (pour "joindre Matteo")
  * @param {string[]} [ctx.connecteurs]         ids de connecteurs attribues (connecteursDe)
  * @param {Record<string,{ok:boolean}>} [ctx.posteBackends]  etat des paliers poste
+ * @param {boolean} [ctx.pourPrompt]  carte du PROMPT (montage) vs poste_capacites (live)
  * @returns {{cle:string, titre:string, disponible:boolean, texte:string}[]}
  */
-export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBackends = {} } = {}) {
+export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBackends = {}, pourPrompt = false } = {}) {
   const aConnecteur = (id) => {
     // G4 casse : on pretend que le connecteur est present -> l'outil est cite a tort.
     if (sabotaged("carte-cite-outil-absent")) return true;
@@ -50,6 +51,22 @@ export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBacke
   };
   const palierOk = (cle) => !!(posteBackends?.[cle] && posteBackends[cle].ok);
   const tg = (peers || []).find((p) => typeof p?.slug === "string" && p.slug.startsWith("tg:"));
+
+  // G13 (lot6 Point 3, 07/09) : la carte du PROMPT (montage de session) porte un etat
+  // LIVE des paliers (extension branchee, pont installe) qui est FIGE a l'instant du
+  // montage. Un agent qui repond de MEMOIRE sur la foi de cette carte figee se trompe -
+  // incident du 07/09 : session continue a travers un redemarrage moteur, l'agent a
+  // affirme le palier navigateur NON branche sur la foi de la carte de midi alors qu'il
+  // l'etait (erreur PESSIMISTE ; l'erreur OPTIMISTE symetrique est aussi possible). Donc
+  // en mode prompt, les lignes de paliers DEFERENT explicitement a poste_capacites pour
+  // le live, dans les DEUX sens, au lieu d'affirmer une disponibilite figee cachable.
+  // Le nom de l'outil (monte) reste cite (G4 tient : il EST monte), seul l'etat live est
+  // renvoye au live. Levier `carte-prompt-live-fige` : en mode prompt, on RETOMBE sur
+  // l'affirmation figee (comportement d'avant) -> le vecteur qui exige "en prompt, la
+  // ligne de palier renvoie a poste_capacites et ne fige pas le live" ROUGIT.
+  const enPrompt = pourPrompt && !sabotaged("carte-prompt-live-fige");
+  const deferLive = (chemin) =>
+    `${chemin} DISPONIBILITE LIVE : appelle poste_capacites MAINTENANT pour savoir si c'est branche - ne te fie pas a un etat memorise (extension/pont peuvent avoir change depuis, meme apres un redemarrage moteur), un souvenir de session est faux dans les deux sens.`;
 
   return FAMILLES.map((f) => {
     let dispo = true;
@@ -70,15 +87,18 @@ export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBacke
         }
         break;
       case "page-connectee":
-        if (palierOk("navigateur")) texte = "poste_nav_ouvrir puis poste_nav_lire (instantane d'accessibilite, PAS la capture) pour lire et agir dans le Chrome connecte de Matteo. Reserve au web SANS connecteur natif ; verifie que l'extension est branchee via poste_capacites.";
+        if (enPrompt) texte = deferLive("poste_nav_ouvrir puis poste_nav_lire (instantane d'accessibilite, PAS la capture) pour lire et agir dans le Chrome connecte de Matteo, reserve au web SANS connecteur natif.");
+        else if (palierOk("navigateur")) texte = "poste_nav_ouvrir puis poste_nav_lire (instantane d'accessibilite, PAS la capture) pour lire et agir dans le Chrome connecte de Matteo. Reserve au web SANS connecteur natif ; verifie que l'extension est branchee via poste_capacites.";
         else { dispo = false; texte = "indisponible : palier navigateur non branche (Lot 3, extension a installer)"; }
         break;
       case "fichier-commande":
-        if (palierOk("windows")) texte = "poste_shell (commande ou lecture de fichier) AVANT tout clic.";
+        if (enPrompt) texte = deferLive("poste_shell (commande ou lecture de fichier) AVANT tout clic.");
+        else if (palierOk("windows")) texte = "poste_shell (commande ou lecture de fichier) AVANT tout clic.";
         else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
         break;
       case "app-windows":
-        if (palierOk("windows")) texte = "poste_fenetres pour le hwnd, puis poste_arbre (accessibilite) pour la structure ; pour LIRE le corps d'un document, poste_fenetre_texte ; pour AGIR, saisie CIBLEE sur le controle ; capture en DERNIER recours.";
+        if (enPrompt) texte = deferLive("poste_fenetres pour le hwnd, puis poste_arbre (accessibilite) pour la structure ; pour LIRE le corps d'un document, poste_fenetre_texte ; pour AGIR, saisie CIBLEE sur le controle ; capture en DERNIER recours.");
+        else if (palierOk("windows")) texte = "poste_fenetres pour le hwnd, puis poste_arbre (accessibilite) pour la structure ; pour LIRE le corps d'un document, poste_fenetre_texte ; pour AGIR, saisie CIBLEE sur le controle ; capture en DERNIER recours.";
         else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
         break;
       case "message-matteo":
