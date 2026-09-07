@@ -43,6 +43,16 @@ import { OUTILS_POSTE } from "./src/poste/serveur.mjs";
     const append = opt.systemPrompt?.append ?? "";
     assert.ok(/poste_capacites/.test(append),
       "le poste est surface dans le prompt systeme (falsifie par poste-non-surface)");
+
+    // Carte des chemins (Lot 1b) injectee dans le prompt quand elle est fournie.
+    const opt2 = buildSessionOptions({
+      agentDir: dir, mySlug: "cobaye-poste-test", peerLine: "(aucun pair)",
+      carteChemins: "CARTE-DES-CHEMINS-TEMOIN", tools: ["Read"],
+      busServer: { name: "roster-bus" }, preToolUseGate: async () => ({ continue: true }),
+      rappelHook: null, buildEnv: () => ({}), onStderr: () => {}, resumeSessionId: null,
+    });
+    assert.ok(/CARTE-DES-CHEMINS-TEMOIN/.test(opt2.systemPrompt?.append ?? ""),
+      "la carte des chemins est injectee dans le prompt quand fournie (Lot 1b)");
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

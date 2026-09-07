@@ -1094,6 +1094,16 @@ const CASES = [
     sabotage: "poste-non-surface",
     breaks: "la ligne de surfacage du poste est retiree du prompt : l'agent ignore qu'il a un poste de travail et poste_capacites",
   },
+  {
+    id: "POSTE-CARTE-G4",
+    guarantee: "la carte des chemins ne cite jamais un outil que la session ne monte pas",
+    // Temoin positif DANS le test (avec le connecteur, la famille cite l'outil) ;
+    // l'assertion falsifiable est "sans connecteur, la famille est indisponible et
+    // ne cite pas l'outil", cassee par le levier qui pretend le connecteur present.
+    script: "test-carte.mjs",
+    sabotage: "carte-cite-outil-absent",
+    breaks: "la carte fait comme si le connecteur etait present : une famille sans connecteur cite l'outil natif (Gmail pour un agent qui n'a pas gmail)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

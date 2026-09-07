@@ -789,6 +789,16 @@ export const SABOTAGES = {
     "les outils poste_* ne sont plus pre-approuves : ils repassent au classifieur au lieu d'etre allow immediat (la decision Matteo 'aucun garde-fou d'approbation sur ces outils' tombe).",
   "poste-non-surface":
     "la ligne de surfacage du poste est retiree du prompt systeme : l'agent ne sait plus qu'il a un poste de travail ni qu'il peut verifier ses capacites avant un geste.",
+
+  // ---- Lot 1b CARTE DES CHEMINS (07/09). G4 : la carte ne cite jamais un outil
+  // que la session ne monte pas. Ce levier fait comme si TOUT connecteur etait
+  // present (aConnecteur rend toujours vrai) -> une famille sans connecteur cite
+  // quand meme l'outil natif (ex : Gmail cite pour un agent qui n'a pas gmail).
+  // Le vecteur exige "sans connecteur, la famille est indisponible et ne cite pas
+  // l'outil" -> il ROUGIT. Temoin positif (dans le meme test) : avec le connecteur,
+  // la famille cite bien l'outil.
+  "carte-cite-outil-absent":
+    "la carte des chemins fait comme si le connecteur etait present et cite l'outil natif meme quand l'agent ne l'a pas attribue -> G4 tombe (la carte cite un outil que la session ne monte pas).",
 };
 
 /**

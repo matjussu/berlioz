@@ -73,8 +73,17 @@ Statut : Lot 0 livré. **GO Matteo lots 1+2 (11h30, 07/09).** Lot 1 découpé en
 journal détenu par le superviseur (attribution imposée). Modules `sidecar/src/poste/*`,
 câblage agent-child + superviseur (`poste-out`). G1 falsifiable (`test-poste.mjs`, levier
 `poste-backend-absent`, vu rouge) + 3 leviers de câblage (`test-poste-wiring.mjs`). 0 régression
-unitaire (SOCLE mcpServers mis à jour). Reste Lot 1b (carte + G4), puis Lot 2 (paliers 4-5),
-Lot 3 (navigateur, gaté). S5c clic-focus NON MESURÉ (dialogue Sécurité Windows, Matteo absent).
+unitaire (SOCLE mcpServers mis à jour). PR #140.
+
+**LOT 1b LIVRÉ (07/09)** : "Carte des chemins" (`sidecar/src/poste/carte.mjs`) - calculée depuis
+les registres réels de l'agent (connecteurs attribués, capacités poste, pairs du graphe),
+injectée au prompt à côté de l'annuaire, rendue aussi par `poste_capacites` (relecture post
+compaction). Ex : "cherche dans mon compte Google" -> Gmail natif, jamais le navigateur. G4
+(la carte ne cite jamais un outil non monté) falsifiable (`carte-cite-outil-absent`, vu rouge)
++ témoin positif. 0 régression. Lignes paliers 2-5 s'allument aux lots 2-3.
+
+Reste Lot 2 (paliers 4-5), Lot 3 (navigateur, gaté). S5c clic-focus NON MESURÉ (dialogue
+Sécurité Windows, Matteo absent).
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

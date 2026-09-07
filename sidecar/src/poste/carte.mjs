@@ -1,0 +1,103 @@
+// POSTE DE TRAVAIL - la CARTE DES CHEMINS (addendum Matteo 07/09).
+//
+// L'agent doit SAVOIR quel outil et quelle methode pour une tache, natif dans
+// Berlioz, sans le redecouvrir a chaque session. Ex : "cherche dans mon compte
+// Google" -> Gmail natif, JAMAIS le navigateur.
+//
+// CALCULEE, jamais redigee a la main : la disponibilite de chaque famille derive
+// des registres reels de l'agent (connecteurs claude.ai attribues, capacites du
+// poste, pairs du graphe). DETERMINISTE : meme demande, meme chemin.
+//
+// G4 : la carte ne cite JAMAIS un outil que la session ne monte pas. Une famille
+// dont le moyen n'est pas branche apparait "indisponible : <raison>", jamais
+// omise en silence et jamais en citant l'outil absent. Levier de falsification
+// `carte-cite-outil-absent` : la carte fait comme si le connecteur etait present
+// et cite l'outil -> le vecteur qui exige "sans connecteur, pas d'outil cite"
+// ROUGIT. Temoin positif : ajouter le connecteur -> la ligne cite l'outil.
+//
+// Fonction PURE (aucune I/O) : le superviseur lui passe les registres deja lus,
+// donc elle se falsifie a sec, cote prompt (agent-child) comme cote poste_capacites.
+
+import { sabotaged } from "../sabotage.mjs";
+
+// Familles de tache, dans l'ORDRE ou l'agent doit les considerer. Une entree par
+// famille ; les paliers 2-5 (windows, navigateur) s'allument au fil des lots.
+export const FAMILLES = [
+  { cle: "web-public", titre: "Chercher / lire sur le web PUBLIC" },
+  { cle: "mails", titre: "Les mails du compte Google de Matteo", connecteur: "gmail", outil: "Gmail natif (connecteur claude.ai)" },
+  { cle: "drive", titre: "Google Drive / Docs", connecteur: "google-drive", outil: "Google Drive natif (connecteur claude.ai)" },
+  { cle: "agenda", titre: "L'agenda de Matteo", connecteur: "google-agenda", outil: "Google Calendar natif (connecteur claude.ai)" },
+  { cle: "notion", titre: "Notion (bases, pages)", connecteur: "notion", outil: "Notion natif (connecteur claude.ai)" },
+  { cle: "page-connectee", titre: "Une page dans le Chrome CONNECTE de Matteo (sa session, sans connecteur natif)", palier: "navigateur" },
+  { cle: "fichier-commande", titre: "Un fichier ou une commande sur le PC Windows", palier: "windows" },
+  { cle: "app-windows", titre: "Une application Windows (lire sa fenetre, y agir)", palier: "windows" },
+  { cle: "message-matteo", titre: "Joindre Matteo" },
+];
+
+/**
+ * @param {object} ctx
+ * @param {string} ctx.slug
+ * @param {{slug:string}[]} [ctx.peers]        pairs du graphe (pour "joindre Matteo")
+ * @param {string[]} [ctx.connecteurs]         ids de connecteurs attribues (connecteursDe)
+ * @param {Record<string,{ok:boolean}>} [ctx.posteBackends]  etat des paliers poste
+ * @returns {{cle:string, titre:string, disponible:boolean, texte:string}[]}
+ */
+export function carteDesChemins({ slug, peers = [], connecteurs = [], posteBackends = {} } = {}) {
+  const aConnecteur = (id) => {
+    // G4 casse : on pretend que le connecteur est present -> l'outil est cite a tort.
+    if (sabotaged("carte-cite-outil-absent")) return true;
+    return Array.isArray(connecteurs) && connecteurs.includes(id);
+  };
+  const palierOk = (cle) => !!(posteBackends?.[cle] && posteBackends[cle].ok);
+  const tg = (peers || []).find((p) => typeof p?.slug === "string" && p.slug.startsWith("tg:"));
+
+  return FAMILLES.map((f) => {
+    let dispo = true;
+    let texte;
+    switch (f.cle) {
+      case "web-public":
+        texte = "WebSearch pour CHERCHER, WebFetch pour un resume dirige, poste_web_lire pour lire une URL connue en markdown.";
+        break;
+      case "mails":
+      case "drive":
+      case "agenda":
+      case "notion":
+        if (aConnecteur(f.connecteur)) {
+          texte = `${f.outil}. N'utilise PAS le navigateur pour ca.`;
+        } else {
+          dispo = false;
+          texte = "indisponible : connecteur non attribue a cet agent";
+        }
+        break;
+      case "page-connectee":
+        if (palierOk("navigateur")) texte = "poste_nav_* (extension dans le Chrome de Matteo, sa session connectee).";
+        else { dispo = false; texte = "indisponible : palier navigateur non branche (Lot 3, extension a installer)"; }
+        break;
+      case "fichier-commande":
+        if (palierOk("windows")) texte = "poste_shell (commande ou lecture de fichier) AVANT tout clic.";
+        else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
+        break;
+      case "app-windows":
+        if (palierOk("windows")) texte = "poste_fenetres puis poste_arbre (accessibilite), saisie CIBLEE sur le controle, capture en DERNIER recours.";
+        else { dispo = false; texte = "indisponible : pont Windows non branche (Lot 2)"; }
+        break;
+      case "message-matteo":
+        texte = tg
+          ? `bus_publish vers ${tg.slug} pour un message ; arbitrage_poser pour une decision qui n'est pas a toi (elle parvient a Matteo directement).`
+          : "arbitrage_poser pour une decision qui n'est pas a toi (parvient a Matteo directement) ; pour un simple message, passe par ton orchestrateur via bus_publish.";
+        break;
+      default:
+        texte = "indisponible : famille inconnue";
+        dispo = false;
+    }
+    return { cle: f.cle, titre: f.titre, disponible: dispo, texte };
+  });
+}
+
+/** Rend la carte en texte pour le prompt systeme ou pour poste_capacites. */
+export function formaterCarte(lignes) {
+  return [
+    "CARTE DES CHEMINS - pour telle tache, tel outil (natif dans Berlioz, dans cet ordre) :",
+    ...lignes.map((l) => `- ${l.titre} -> ${l.texte}`),
+  ].join("\n");
+}

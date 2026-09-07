@@ -57,6 +57,7 @@ import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
 import { journaliserPoste } from "./poste/journal.mjs";
+import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
 import { writeAsset } from "./projects/write.mjs";
@@ -2638,7 +2639,23 @@ function startAgent(slug) {
             windows: { ok: false }, // pont Python : Lot 2
             navigateur: { ok: false }, // extension Chrome : Lot 3 (gate Matteo)
           };
-          child.send({ type: "bus-result", callId: msg.callId, ok: true, data: capacitesPoste(backends) });
+          // Rend la MEME carte des chemins que celle injectee au prompt (Lot 1b) :
+          // relecture apres compaction. Meme fonction pure, memes registres (slug,
+          // pairs resolus, connecteurs attribues, etat des paliers).
+          const carte = formaterCarte(
+            carteDesChemins({
+              slug,
+              peers: resoudrePairs(slug),
+              connecteurs: connecteursDe(slug) ?? [],
+              posteBackends: backends,
+            }),
+          );
+          child.send({
+            type: "bus-result",
+            callId: msg.callId,
+            ok: true,
+            data: { paliers: capacitesPoste(backends), carte },
+          });
         } else if (verbe === "web_lire") {
           const r = await lireWeb(params.url);
           // Journal de l'action avec l'attribution imposee. Best-effort au palier
