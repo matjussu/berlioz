@@ -1,0 +1,430 @@
+start 15:58:31
+✓ Lockfile passes supply-chain policies (verified 1d ago)
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +571
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 571, reused 315, downloaded 0, added 0
+Packages are hard linked from the content-addressable store to the virtual store.
+  Content-addressable store is at: /home/matteo_linux/.local/share/pnpm/store/v11
+  Virtual store is at:             node_modules/.pnpm
+Progress: resolved 571, reused 571, downloaded 0, added 571, done
+
+dependencies:
++ @fontsource-variable/inter 5.3.0
++ @platejs/basic-nodes 53.0.0
++ @platejs/code-block 53.0.0
++ @platejs/link 53.3.5
++ @platejs/list-classic 53.0.0
++ @platejs/markdown 53.3.3
++ @platejs/table 53.0.9
++ @tailwindcss/vite 4.3.3
++ @tauri-apps/api 2.11.1
++ @tauri-apps/plugin-dialog 2.7.2
++ @tauri-apps/plugin-opener 2.5.4
++ @tauri-apps/plugin-shell 2.3.5
++ class-variance-authority 0.7.1
++ clsx 2.1.1
++ diff 9.0.0
++ lucide-react 1.25.0
++ platejs 53.3.11
++ radix-ui 1.6.2
++ react 19.2.7
++ react-dom 19.2.7
++ remark-gfm 4.0.1
++ shadcn 4.13.1
++ tailwind-merge 3.6.0
++ tailwindcss 4.3.3
++ tw-animate-css 1.4.0
+
+devDependencies:
++ @tauri-apps/cli 2.11.4
++ @types/react 19.2.17
++ @types/react-dom 19.2.3
++ @vitejs/plugin-react 4.7.0
++ typescript 5.8.3
++ vite 7.3.6
+
+Done in 3s using pnpm v11.25.0
+$ node sidecar/test-falsification.mjs
+SUITE DE FALSIFICATION - chaque garantie doit savoir echouer
+
+Code mesure : 83c090b
+AVERTISSEMENT : arbre de travail SALE (2 fichier(s) modifie(s)).
+Le resultat porte sur un code non commite et ne sera pas reproductible.
+Ne modifiez aucun fichier pendant l'execution : la suite relit les
+sources a chaque test et mesurerait un code mouvant.
+
+DECOR : intact (racine /home/matteo_linux/projets/berlioz-wt-microlot-falsify/sidecar)
+  dependances : @anthropic-ai/claude-agent-sdk@0.3.215 (^0.3.215) -> /home/matteo_linux/projets/berlioz/sidecar/node_modules/.pnpm/@anthropic-ai+claude-agent-sdk@0.3.215_@anthropic-ai+sdk@0.115.0_zod@4.4.3__@modelconte_1b53a922912eb221c96acfe7e8334a68/node_modules/@anthropic-ai/claude-agent-sdk
+  dependances : @playwright/mcp@0.0.80 (0.0.80) -> /home/matteo_linux/projets/berlioz/sidecar/node_modules/.pnpm/@playwright+mcp@0.0.80/node_modules/@playwright/mcp
+  dependances : ws@8.21.1 (^8.21.1) -> /home/matteo_linux/projets/berlioz/sidecar/node_modules/.pnpm/ws@8.21.1/node_modules/ws
+  dependances : zod@4.4.3 (^4.4.3) -> /home/matteo_linux/projets/berlioz/sidecar/node_modules/.pnpm/zod@4.4.3/node_modules/zod
+
+(sabotages declares SANS garantie exposee - DETTE a traiter : suspension-ne-libere-rien, reveil-ne-reprend-pas, brouillon-ecrit-disque, creation-ignore-claude-md, reco-branche-outil, branche-hors-selection, suivi-enregistre-comme-agent, collision-service-ecrase-agent, demarrage-par-pair-inerte, consommation-a-l-injection, projection-champ-retire, cloture-origine-effacee, cloture-ordre-inconnu-accepte, alertes-ignorent-la-cloture, attente-mesure-toujours-vraie, ritual-meuble, ritual-advance-anyway, ritual-melange, asset-read-unguarded, asset-write-unguarded, write-throw-before-rename, asset-origine-toujours-berlioz, flotte-sans-arret-ordonne, tailnet-joignable-suppose, pont-baseline-sabotee, pont-d1-reel-echo, pont-child-modele-croise, connecteurs-selectifs-absents, skills-selectifs-absents, mcp-log-inerte, disallowed-tools-ignore, pont-baseline-instable, arbitrage-projet-obligatoire, arbitrage-lecture-par-projet, arbitrage-mesure-toujours-vraie, arbitrage-accueil-muet, version-badge-ment, planning-agent-sans-ordre-muet, projet-arbitrage-rattache-muet, secret-sur-montage-replique, identite-agent-declaree, arbitrage-repond-sans-consigner, arbitrage-gate, arbitrage-agent-declare, automation-actif-par-omission, automation-marqueur-au-dispatch, automation-redispatch-en-vol, automation-skip-startagent, automation-interpret-auto-create, automation-interpret-force-valide, routage-proactif-sans-owner, watchdog-off)
+(sabotages a sortie non-rouge, testes par l'assertion d'un test - PAS des orphelins : force-decor-absent, obs-plan-invente, obs-plan-borne, quota-liste-blanche-off, activite-doute-vers-lecture, activite-delegation-plate, activite-non-persistee, deps-non-transitif, deps-amont-livre-bloque, deps-cycle-avale, deps-amont-inconnu-ignore, horloge-epinglee-en-production, nommage-sans-effet, canal-no-boot-autostart, managed-bot-token-non-recupere)
+(2 garantie(s) remplacee(s), succession tracee : MOB-LECTURE -> MOB-CLOTURE, LIVREE-RESET-QUOTIDIEN -> LIVREE-SUR-MAIN-BADGE)
+115 garanties, sabotages disponibles : 178
+
+[C1] identite d'emetteur infalsifiable
+  normal=PASS  sabote(c1-no-force)=ECHEC detecte  -> FALSIFIABLE
+
+[ORDRE-PORTE] un ordre ne naît que de order.dispatch : la pose brute est refusee
+  normal=PASS  sabote(order-publish-libre)=ECHEC detecte  -> FALSIFIABLE
+
+[ORDRE-FROM] l'emetteur d'un ordre est impose par le canal, jamais lu de l'appelant
+  normal=PASS  sabote(dispatch-from-libre)=ECHEC detecte  -> FALSIFIABLE
+
+[ORDRE-IDENTIFIANT] l'identifiant d'un ordre est genere : un appelant ne peut pas ecraser l'ordre d'un autre
+  normal=PASS  sabote(dispatch-order-id-libre)=ECHEC detecte  -> FALSIFIABLE
+
+[HARNAIS-RELANCE] le harnais mobile VOIT la route qui relance un canal
+  normal=PASS  sabote(harnais-sans-relance)=ECHEC detecte  -> FALSIFIABLE
+
+[REJETS-COMPTABLES] ce que l'agregation jette est compte et expose, jamais abandonne en silence
+  normal=PASS  sabote(rejets-muets)=ECHEC detecte  -> FALSIFIABLE
+
+[VERROU-NOYAU] le verrou est tenu par le noyau : libere a la mort, insensible au pid reutilise
+  normal=PASS  sabote(lock-no-single-instance)=ECHEC detecte  -> FALSIFIABLE
+
+[FLOTTE-CRASH] aucun agent ne survit a la mort de son superviseur, crash compris
+  normal=PASS  sabote(flotte-enfant-survit)=ECHEC detecte  -> FALSIFIABLE
+
+[IMPORT-MARQUEUR] l'exemption d'ecriture exige le MARQUEUR de Roster, pas la parole de l'appelant
+  normal=PASS  sabote(import-exempt-sans-marqueur)=ECHEC detecte  -> FALSIFIABLE
+
+[IMPORT-EXEMPTION] l'import en mode copie aboutit dans la condition de production (HOME)
+  normal=PASS  sabote(import-sans-exemption)=ECHEC detecte  -> FALSIFIABLE
+
+[PONT-READY] chaque client du pont de dev apprend que le superviseur est pret, pas seulement le premier
+  normal=PASS  sabote(pont-sans-rejeu-ready)=ECHEC detecte  -> FALSIFIABLE
+
+[WIZARD-FANTOME] arreter un canal l'arrete VRAIMENT : l'abandon du wizard ne laisse jamais un poller fantome
+  normal=PASS  sabote(wizard-etat-fantome)=ECHEC detecte  -> FALSIFIABLE
+
+[SELECTEUR-MODELES] le selecteur de modeles est alimente par la MESURE aupres du SDK, pas par une table figee
+  normal=PASS  sabote(selecteur-liste-morte)=ECHEC detecte  -> FALSIFIABLE
+
+[ETIQUETTE-IMPORT] l'etiquette de provenance importee ne se perd jamais en silence (assets et decisions, rejeu compris)
+  normal=PASS  sabote(import-etiquette-perdue)=ECHEC detecte  -> FALSIFIABLE
+
+[RITUEL-ACTIF] un rituel programme reste INACTIF sans demande explicite (l'automatisme se demande)
+  normal=PASS  sabote(rituel-actif-par-omission)=ECHEC detecte  -> FALSIFIABLE
+
+[CANAL-ECOUTE] un canal demarre ECOUTE : la boucle de poll part avec channel.start, et s'arrete avec lui
+  normal=PASS  sabote(canal-boucle-morte)=ECHEC detecte  -> FALSIFIABLE
+
+[MEMOIRE-ACTIVE] un agent importe demarre avec sa memoire ACTIVE : l'index MEMORY.md est injecte au prompt systeme, pas seulement pose sur le disque
+  normal=PASS  sabote(memoire-non-injectee)=ECHEC detecte  -> FALSIFIABLE
+
+[MEMOIRE-SOUS-MAGASINS] les SOUS-MAGASINS deposes sous memory/ sont nommes dans le bloc injecte, avec leur propre index
+  normal=PASS  sabote(memoire-sous-magasins-muets)=ECHEC detecte  -> FALSIFIABLE
+
+[MEMOIRE-NON-REPRISE-DECLAREE] les magasins de memoire que l'import NE transporte PAS (harnais des sous-projets) sont enumeres et declares non repris
+  normal=PASS  sabote(import-sous-magasins-muets)=ECHEC detecte  -> FALSIFIABLE
+
+[ISOLATION-MCP] chaque agent monte SANS heriter des connecteurs claude.ai ambiants : le reglage est pose dans son settings.json, a la creation ET au montage
+  normal=PASS  sabote(isolation-mcp-absente)=ECHEC detecte  -> FALSIFIABLE
+
+[ISOLATION-FUSION] l'isolation FUSIONNE le settings.json de l'agent : ses MCP declares, plugins et permissions survivent
+  normal=PASS  sabote(isolation-mcp-ecrase-settings)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-VALIDATION] un serveur MCP declare ne s'execute QUE s'il a ete montre et valide une fois : sinon rien ne monte, et l'agent dit pourquoi
+  normal=PASS  sabote(mcp-agent-monte-sans-validation)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-PEREMPTION] une validation se perime avec ce qu'elle decrivait : declaration modifiee -> plus rien ne monte
+  normal=PASS  sabote(mcp-validation-perimee-acceptee)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-MONTE] les serveurs valides montent REELLEMENT dans la session de l'agent
+  normal=PASS  sabote(mcp-agent-non-monte)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-BUS-NOM] un serveur declare ne peut pas prendre la place de roster-bus, qui porte l'identite d'expediteur
+  normal=PASS  sabote(mcp-nom-reserve-accepte)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-STRICT] strictMcpConfig est pose au montage pour un agent SANS connecteurs claude.ai attribues (le .mcp.json du dossier et le frontmatter des sous-agents cessent d'etre des sources d'execution ; un agent attribue le leve pour laisser passer l'auto-fetch, l'allowlist all-scopes tenant l'isolation - mesure 19/08)
+  normal=PASS  sabote(mcp-strict-desactive)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-QMD-PARTAGE] quand le supervisor lance un qmd http partage (ROSTER_QMD_HTTP_URL), l'agent pointe qmd dessus au lieu de spawner son propre qmd stdio (levier C, ~98 Mo/agent, mesure 20/08)
+  normal=PASS  sabote(qmd-http-partage-absent)=ECHEC detecte  -> FALSIFIABLE
+
+[MCP-VAULT-PARTAGE] quand le supervisor lance un mcpvault read-only partage (ROSTER_VAULT_HTTP_URL), un agent LECTEUR pointe obsidian-vault dessus au lieu de spawner son propre mcpvault stdio (levier D, ~83 Mo/agent, mesure 20/08). L'ECRIVAIN designe garde son stdio direct (teste par D2, hors levier)
+  normal=PASS  sabote(vault-partage-absent)=ECHEC detecte  -> FALSIFIABLE
+
+[VAULT-READONLY] le mcpvault partage est --read-only : un agent LECTEUR ne peut PAS ecrire le vault (ecrivain unique par construction). Outils de mutation absents ET ecriture forcee rejetee ET 0 effet disque, controle positif inclus (mesure 20/08)
+  normal=PASS  sabote(vault-partage-ecriture-ouverte)=ECHEC detecte  -> FALSIFIABLE
+
+[PONT-MCP-SOURCE] l'instrument mesure l'etat REEL des MCP sur la session vivante : un agent qui herite ne peut jamais s'afficher isole
+  normal=PASS  sabote(pont-mcp-instrument-cliche)=ECHEC detecte  -> FALSIFIABLE
+
+[PONT-MCP-LISTE] une lecture terminale mais INCOMPLETE ne conclut pas : la liste des serveurs grossit encore apres l'init
+  normal=PASS  sabote(pont-mcp-liste-partielle)=ECHEC detecte  -> FALSIFIABLE
+
+[PONT-MCP-AVEU] faute de stabilisation, l'instrument AVOUE (non-mesure motive) au lieu de rendre zero
+  normal=PASS  sabote(pont-mcp-fenetre-muette)=ECHEC detecte  -> FALSIFIABLE
+
+[ROUTAGE] la reponse d'un agent repart vers la BONNE conversation
+  normal=PASS  sabote(routage-sans-resolution)=ECHEC detecte  -> FALSIFIABLE
+
+[MOBILE-OFF] un interrupteur eteint ne fait rien ecouter, meme apres redemarrage
+  normal=PASS  sabote(mobile-autostart-always)=ECHEC detecte  -> FALSIFIABLE
+
+[MOBILE-EXPO] la vue mobile n'ecoute que sur la boucle locale par defaut
+  normal=PASS  sabote(mobile-listen-anywhere)=ECHEC detecte  -> FALSIFIABLE
+
+[MD] le CLAUDE.md d'un agent est inatteignable hors du workspace
+  normal=PASS  sabote(claude-md-unguarded)=ECHEC detecte  -> FALSIFIABLE
+
+[D9] l'apercu d'asset ne lit que des assets du projet
+  normal=PASS  sabote(asset-preview-unguarded)=ECHEC detecte  -> FALSIFIABLE
+
+[SCAN-code] les assets du projet ne contiennent QUE des documents, jamais du code
+  normal=PASS  sabote(scan-laisse-passer-code)=ECHEC detecte  -> FALSIFIABLE
+
+[SCAN-technique] le scan exclut les dossiers techniques (.* et node_modules/dist/...)
+  normal=PASS  sabote(scan-entre-dossier-technique)=ECHEC detecte  -> FALSIFIABLE
+
+[REGISTRE-clos] le registre durable : le fini (livre ou clos) ne revient pas comme a-faire
+  normal=PASS  sabote(registre-clos-reste-a-faire)=ECHEC detecte  -> FALSIFIABLE
+
+[STATUT-age] le statut d'activite suit l'age du dernier commit (actif/inactif/archive)
+  normal=PASS  sabote(statut-ignore-age)=ECHEC detecte  -> FALSIFIABLE
+
+[META] un agent.json illisible ne fait pas jeter l'arret
+  normal=PASS  sabote(meta-unguarded)=ECHEC detecte  -> FALSIFIABLE
+
+[T1/T4] aucun message Telegram perdu (publish avant offset)
+  normal=PASS  sabote(t1-offset-first)=ECHEC detecte  -> FALSIFIABLE
+
+[T3bis] duplication outbound detectable
+  normal=PASS  sabote(t3bis-no-trace)=ECHEC detecte  -> FALSIFIABLE
+
+[T2] 1 token = 1 poller
+  normal=PASS  sabote(t2-no-token-lock)=ECHEC detecte  -> FALSIFIABLE
+
+[LOCK] instance unique du supervisor
+  normal=PASS  sabote(lock-no-single-instance)=ECHEC detecte  -> FALSIFIABLE
+
+[A6] approbation non forgeable par un agent
+  normal=PASS  sabote(a6-allow-child-approval)=ECHEC detecte  -> FALSIFIABLE
+
+[GATE] les actions gatees sont reellement bloquees
+  normal=PASS  sabote(gate-always-allow)=VERT !!!  -> NON FALSIFIABLE
+
+[P5/P7] seul un approbateur declare peut decider
+  normal=PASS  sabote(p7-no-approver-check)=ECHEC detecte  -> FALSIFIABLE
+
+[V2] redelivery bornee par le curseur d'ack
+  normal=PASS  sabote(v2-no-cursor)=ECHEC detecte  -> FALSIFIABLE
+
+[WAKE] reveil autonome sur enveloppe entrante
+  normal=PASS  sabote(wake-no-inject)=ECHEC detecte  -> FALSIFIABLE
+
+[ETANCHEITE] un ordre sans projet n'apparait dans aucun projet
+  normal=PASS  sabote(project-guess)=ECHEC detecte  -> FALSIFIABLE
+
+[D4] digest.json est un cache pur (suppression sans perte)
+  normal=PASS  sabote(digest-stale-cache)=ECHEC detecte  -> FALSIFIABLE
+
+[OBS-USED] un outil disponible mais jamais appele n'apparait pas comme utilise
+  normal=PASS  sabote(obs-tools-all-used)=ECHEC detecte  -> FALSIFIABLE
+
+[OBS-BUSY] un agent occupe n'est jamais affiche en attente
+  normal=PASS  sabote(obs-never-busy)=ECHEC detecte  -> FALSIFIABLE
+
+[OBS-CTX] aucun pourcentage de contexte sans denominateur mesure
+  normal=PASS  sabote(obs-fake-context)=ECHEC detecte  -> FALSIFIABLE
+
+[OBS-CTX-VRAI] la jauge lit le cumul reel getContextUsage, pas l'occupation d'un seul tour
+  normal=PASS  sabote(contexte-proxy-dernier-tour)=ECHEC detecte  -> FALSIFIABLE
+
+[BATCH] l'arriere au demarrage est injecte en UN tour, pas un par message
+  normal=PASS  sabote(batch-one-by-one)=ECHEC detecte  -> FALSIFIABLE
+
+[REPLAY-AUTO] la relance automatique se demande, elle ne s'obtient pas par omission
+  normal=PASS  sabote(replay-auto-by-default)=ECHEC detecte  -> FALSIFIABLE
+
+[REPLAY-CTX] une action dont le contexte a change n'est pas rejouee
+  normal=PASS  sabote(replay-ignore-context)=ECHEC detecte  -> FALSIFIABLE
+
+[REPAIR-HUMAIN] ce qui releve d'une decision humaine est signale, pas retente
+  normal=PASS  sabote(repair-retry-everything)=ECHEC detecte  -> FALSIFIABLE
+
+[MEM-DIAG] un diagnostic memoire ne modifie aucun fichier
+  normal=PASS  sabote(memory-diagnose-acts)=ECHEC detecte  -> FALSIFIABLE
+
+[MOB-CLOTURE] tout ce que la vue mobile expose est classe, et rien d'autre n'est joignable
+  normal=PASS  sabote(mobile-verbe-hors-manifeste)=ECHEC detecte  -> FALSIFIABLE
+
+[MOB-DEFAUT-SUR] un classement absent ou illisible tombe du cote SUR, jamais en lecture libre
+  normal=PASS  sabote(mobile-niveau-absent-ouvre)=ECHEC detecte  -> FALSIFIABLE
+
+[MOB-AGIR] LIRE n'est pas AGIR : un jeton de lecture ne declenche aucune action
+  normal=PASS  sabote(mobile-jeton-lecture-agit)=ECHEC detecte  -> FALSIFIABLE
+
+[MOB-CHAMP] un champ inconnu est refuse avec motif, jamais ignore en silence
+  normal=PASS  sabote(mobile-champ-inconnu-ignore)=ECHEC detecte  -> FALSIFIABLE
+
+[MOB-SANS-JETON] la classe joignable SANS JETON est de cardinalite figee
+  normal=PASS  sabote(mobile-appairage-elargi)=ECHEC detecte  -> FALSIFIABLE
+
+[TN-DETECT] Tailscale absent ou down est rapporte tel quel, jamais 'connecte'
+  normal=PASS  sabote(tailscale-detect-always-up)=ECHEC detecte  -> FALSIFIABLE
+
+[TN-URL] l'URL distante est l'adresse REELLE du socket, pas la demande
+  normal=PASS  sabote(tailscale-url-guessed)=ECHEC detecte  -> FALSIFIABLE
+
+[TN-GARDE] pas de jeton -> 401, quel que soit le signal de source (le tailnet n'authentifie pas)
+  normal=PASS  sabote(tailnet-trusted-as-auth)=ECHEC detecte  -> FALSIFIABLE
+
+[OBS-DEPS] le compte d'ordres a l'arret derriere un ordre est transitif, s'arrete aux livres, et nomme les cycles (CONTRACT v0.4)
+  FALSIFIABLE (test auto-falsifiant)
+
+[OBS-DONNEES] une valeur NON MESUREE ne peut pas s'afficher comme mesuree (quota, activite, progression)
+  FALSIFIABLE (test auto-falsifiant)
+
+[I3] empreinte de setup capable de detecter une modification
+  FALSIFIABLE (test auto-falsifiant)
+
+[STATUS-A] chaque valeur du vocabulaire de statut est traitee par le mobile (aucune valeur non traitee)
+  normal=PASS  sabote(status-value-unhandled)=ECHEC detecte  -> FALSIFIABLE
+
+[STATUS-B] le mobile ne traite aucune valeur hors du vocabulaire declare (conso subset source)
+  normal=PASS  sabote(status-literal-outside-enum)=ECHEC detecte  -> FALSIFIABLE
+
+[STATUS-DTS] l'union litterale du .d.mts == les valeurs runtime du .mjs
+  normal=PASS  sabote(status-dts-drift)=ECHEC detecte  -> FALSIFIABLE
+
+[GESTE-CROISE] eteindre eteint et rallumer rallume : le cablage route->verbe n'est pas inverse
+  normal=PASS  sabote(geste-eteindre-rallumer-croises)=ECHEC detecte  -> FALSIFIABLE
+
+[GESTE-CONFORT] le geste confort ecrit REELLEMENT agent.json (effet disque observe)
+  normal=PASS  sabote(geste-confort-noop)=ECHEC detecte  -> FALSIFIABLE
+
+[GESTE-APPRO] la decision d'approbation resout REELLEMENT la demande dans le hub (P5/P7)
+  normal=PASS  sabote(geste-approbation-hors-hub)=ECHEC detecte  -> FALSIFIABLE
+
+[REPORT-FAIL] l'extracteur de 1ere ligne FAIL trouve l'echec ENFOUI (queue toute OK), pas rien
+  normal=PASS  sabote(report-first-fail-degraded)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-INJECTE] une note pertinente est POSEE dans le tour (additionalContext), pas seulement selectionnee
+  normal=PASS  sabote(rappel-non-injecte)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-SEUIL] les DEUX barrieres sont respectees : rien n'entre sans les franchir, rien n'est ecarte au-dessus du seuil (garantie anti-surcharge)
+  normal=PASS  sabote(rappel-seuil-toujours-vrai)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-EXPIRATION] l'anti-repetition EXPIRE : passees ses deux bornes, la note peut revenir
+  normal=PASS  sabote(rappel-marqueur-persistant)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-COUPE-DITE] la coupe au plafond d'octets est ANNONCEE dans le bloc injecte
+  normal=PASS  sabote(rappel-coupe-muette)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-LONGUEUR] la note la PLUS LONGUE du corpus ne remonte pas par sa seule taille (l'unite scoree est le segment, pas la note)
+  normal=PASS  sabote(rappel-note-entiere)=ECHEC detecte  -> FALSIFIABLE
+
+[RAPPEL-FENETRE] une formulation vague et courte accroche quand meme, grace au contexte recent des tours precedents
+  normal=PASS  sabote(rappel-requete-dernier-message-seul)=ECHEC detecte  -> FALSIFIABLE
+
+[GRAPHE-COMM] un agent ne peut envoyer - donc reveiller - qu'un pair AUTORISE : le graphe de communication borne l'agent->agent
+  normal=PASS  sabote(hors-graphe-passe)=ECHEC detecte  -> FALSIFIABLE
+
+[ANNUAIRE-SCOPE] l'annuaire injecte a un agent ne liste QUE ses pairs autorises (voisins du graphe), avec leur role
+  normal=PASS  sabote(annuaire-non-scope)=ECHEC detecte  -> FALSIFIABLE
+
+[PLAFOND-COMPTE] jamais plus de MAX_AWAKE agents eveilles : un agent de plus au plafond part en file, pas de crash
+  normal=PASS  sabote(cap-ignore)=ECHEC detecte  -> FALSIFIABLE
+
+[SOMMEIL-PERSISTE] un agent endormi se reveille sur un message entrant MEME apres un redemarrage du superviseur
+  normal=PASS  sabote(sommeil-non-persiste)=ECHEC detecte  -> FALSIFIABLE
+
+[PAIRS-BIDIRECTIONNEL] editer les pairs de A ecrit UNE arete canonique, et B derive le lien sans 2e ecriture (retrait des deux cotes)
+  normal=PASS  sabote(pairs-liste-par-agent)=ECHEC detecte  -> FALSIFIABLE
+
+[PAIRS-AUDIT] toute modification du graphe de communication est tracee (evenement d'audit = garde-fou visibilite)
+  normal=PASS  sabote(pairs-modif-sans-audit)=ECHEC detecte  -> FALSIFIABLE
+
+[ENDORMIR-MANUEL] endormir un agent (bouton) produit un agent qui SE REVEILLE sur message, pas un agent simplement arrete
+  normal=PASS  sabote(endormir-fait-stop)=ECHEC detecte  -> FALSIFIABLE
+
+[REINJECTION-REVEIL] un agent dont le graphe a change pendant son sommeil recoit son annuaire A JOUR au reveil (il apprend le pair ajoute)
+  normal=PASS  sabote(reinjection-non-declenchee)=ECHEC detecte  -> FALSIFIABLE
+
+[CLEAR-REBOOT] le reboot d'un agent ne part QU'APRES un vrai /clear (fil vide, session reinitialisee) : jamais un reboot injecte avant la reinitialisation, qui serait efface avec le fil
+  normal=PASS  sabote(clear-reboot-sans-clear)=ECHEC detecte  -> FALSIFIABLE
+
+[COMMANDE-TELEGRAM-ALLOWLIST] une commande CC native depuis Telegram n'est dispatchee que si elle est dans l'allowlist (defaut-deny) ; hors liste = refus court, jamais executee
+  normal=PASS  sabote(allowlist-telegram-ouverte)=ECHEC detecte  -> FALSIFIABLE
+
+[PLANNING-CARTE-AGENT] toute carte du planning est reliee a un agent : un instantane sans agent est refuse
+  normal=PASS  sabote(planning-carte-sans-agent)=ECHEC detecte  -> FALSIFIABLE
+
+[PLANNING-REECRITURE] l'instantane est reecrit en entier (pas de copie parallele) : un chantier retire de la fiche disparait au re-push
+  normal=PASS  sabote(planning-instantane-fusion)=ECHEC detecte  -> FALSIFIABLE
+
+[PLANNING-SOLO] un agent qui a pousse apparait meme backlog vide et sans ordre : pousse-vide n'est pas absent
+  normal=PASS  sabote(planning-solo-masque)=ECHEC detecte  -> FALSIFIABLE
+
+[PLANNING-RETRAIT-CLEAR] le retrait des cartes au /clear (changement de session_id) est scope a l'agent cleared : les autres gardent les leurs
+  normal=PASS  sabote(planning-clear-efface-tout)=ECHEC detecte  -> FALSIFIABLE
+
+[LIVREE-SUR-MAIN-BADGE] le badge 'sur main' ne s'allume que si le livrable est REELLEMENT ancestre d'origin/main (temoin git dur, pas juste done)
+  normal=PASS  sabote(sur-main-toujours-vrai)=ECHEC detecte  -> FALSIFIABLE
+
+[BACKLOG-BOOT-SURFACE] l'agent apprend a son boot qu'il doit pousser son backlog : la ligne backlog_push est dans son prompt systeme (surfacage host-side)
+  normal=PASS  sabote(backlog-boot-non-surface)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-G1] un outil poste_* sans backend rend une RAISON explicite, jamais un timeout muet
+  normal=PASS  sabote(poste-backend-absent)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-MONTE] le serveur poste est monte dans la session de TOUS les agents
+  normal=PASS  sabote(poste-non-monte)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-PREAPPROUVE] les outils poste_* sont pre-approuves (allow immediat sans prompt)
+  normal=PASS  sabote(poste-non-preapprouve)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-SURFACE] le poste est surface dans le prompt systeme (l'agent sait qu'il l'a)
+  normal=PASS  sabote(poste-non-surface)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-CARTE-G4] la carte des chemins ne cite jamais un outil que la session ne monte pas
+  normal=PASS  sabote(carte-cite-outil-absent)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-G2] un geste des paliers 4-5 ecrit son journal AVANT d'executer ; si le journal echoue, le geste refuse
+  normal=PASS  sabote(poste-journal-coupe)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-SHELL-GARDE] poste_shell refuse une commande clairement catastrophique (garde plancher, meme sans garde-fou d'approbation)
+  normal=PASS  sabote(garde-catastrophe-off)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-G3A] le pont Windows est relance s'il meurt (recuperation apres une mort)
+  normal=PASS  sabote(poste-pont-sans-relance)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-G3B] un appel a un pont Windows mort echoue explicitement (l'agent SAIT), jamais un succes fantome
+  normal=PASS  sabote(poste-pont-succes-fantome)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-SURFACE] la surface Actions machine affiche EXACTEMENT le journal du disque (l'ecran = le disque)
+  normal=PASS  sabote(poste-journal-ecran-vide)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-G5] poste_fenetre_texte rend le texte du controle, jamais fabrique ni vide sur un controle plein
+  normal=PASS  sabote(poste-texte-vide)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-NAV-G6] un geste nav sans extension connectee rend la RAISON, jamais un timeout muet ni un succes fantome (livraison quand l'extension est connectee)
+  normal=PASS  sabote(poste-nav-extension-absente)=ECHEC detecte  -> FALSIFIABLE
+
+[POSTE-NAV-G7] poste_nav_lire rend l'instantane d'accessibilite REEL, jamais vide sur une page chargee
+  normal=PASS  sabote(poste-nav-snapshot-vide)=ECHEC detecte  -> FALSIFIABLE
+
+======================================================================
+RAPPORT DE FALSIFICATION
+======================================================================
+Garanties testees          : 115
+FALSIFIABLES (saines)      : 114
+NON FALSIFIABLES (alerte)  : 1
+Tests casses               : 0
+
+ALERTE - garanties restees VERTES alors que la propriete est cassee :
+  - [GATE] les actions gatees sont reellement bloquees
+      sabotage : le gate PreToolUse autorise tout sans demander
+      => ce test ne prouvait pas ce qu'on croyait
+
+[ELIFECYCLE] Command failed with exit code 1.
+FALSIFY exit=1 durée=1693s
+LISTEN 0      511                      127.0.0.1:8790       0.0.0.0:*          
+LISTEN 0      511                        0.0.0.0:8792       0.0.0.0:*          

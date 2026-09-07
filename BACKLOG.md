@@ -129,9 +129,26 @@ SSE réelles (`test/fixtures/mcp-sse-2026-09-07/`, D2b : rougit si le format cha
 click par ref 1428 ms, type+relecture identique 44 ms, screenshot 22 386 o 67 ms. Conception §7,
 `INSTALL-poste.md` (id extension `mmlmfjhmonkocbjadbfplnigmagldckm`), `RECETTE-poste-lot3.md`.
 NON MESURÉ (gate) : l'ATTACHEMENT de l'extension depuis le Chrome Windows de Matteo -> sa recette.
-Note : `pnpm test:falsify` (suite entière) aborte au preflight sur 2 cas PRÉ-EXISTANTS à main
-(DC-ROUTE, LIVREE-RESET-QUOTIDIEN : sabotages absents de SABOTAGES), hors périmètre - preuve par
-levier tenue.
+Note : `pnpm test:falsify` (suite entière) abortait au preflight sur 2 cas PRÉ-EXISTANTS à main
+(DC-ROUTE, LIVREE-RESET-QUOTIDIEN : sabotages absents de SABOTAGES). CORRIGÉ par le micro-lot
+ci-dessous.
+
+**MICRO-LOT test:falsify preflight (07/09, ordre 2026-09-07-1552)** : `pnpm test:falsify` retournait
+`exit 2` au preflight car deux CASES référençaient un sabotage disparu de SABOTAGES. Tracé par
+`git log -S` : DC-ROUTE/`discord-route-guess` retiré par **40b2097** (connecteur Discord MORT, jamais
+instancié, supprimé avec son script `test-discord.mjs` - CASE oublié) -> CASE retiré, SANS successeur
+(Telegram a sa propre couche). LIVREE-RESET-QUOTIDIEN/`reset-vanish-non-sur-main` retiré par
+**6256372** (pivot archivage AUTO -> MANUEL clore/rouvrir + badge sur-main dev-only, décision Matteo
+04/09) -> remplacé par `LIVREE-SUR-MAIN-BADGE` (témoin git dur survivant, même test-file). Les deux
+retraits tracés dans `docs/SUCCESSIONS.md` (règle 13, chaque retrait cite son commit). Garde preflight
+durci : liste désormais TOUS les cas orphelins d'un coup (levier inconnu ET script absent) au lieu
+d'aborter au premier. `pnpm test:falsify` tourne de bout en bout (1693 s, 115 garanties) et a SURFACÉ
+un 3e CASE périmé que l'abort masquait : **GATE** ("les actions gatées sont réellement bloquées") reste
+vert sous `gate-always-allow` -> retiré par Y2-RÉEL (**97dbc53**, décision Matteo 19/08 : plus de gate
+humain sur les outils, le gate défère au classifieur auto ; seul blocage survivant = garde catastrophe).
+GATE `remplaceePar: POSTE-SHELL-GARDE`, tracé `docs/SUCCESSIONS.md`. Après ce 3e retrait : 114 garanties,
+toutes falsifiables (déduit du run complet : GATE était le seul NON FALSIFIABLE). Détail :
+`docs/mesures/microlot-falsify/`.
 
 S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
 sécurisé actif.
