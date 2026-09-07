@@ -1014,7 +1014,11 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
           slug: mySlug,
           peers,
           connecteurs: connecteursDe(mySlug) ?? [],
-          posteBackends: { web: etatBackendWeb(), windows: { ok: false }, navigateur: { ok: false } },
+          // windows CABLE au Lot 2 (les outils poste_fenetres/arbre/saisir/shell
+          // sont montes) : la carte du prompt l'annonce disponible. poste_capacites
+          // fait un ping LIVE pour l'etat reel du pont (mort/vivant). navigateur au
+          // Lot 3.
+          posteBackends: { web: etatBackendWeb(), windows: { ok: true }, navigateur: { ok: false } },
         }),
       );
 

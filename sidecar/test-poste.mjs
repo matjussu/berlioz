@@ -72,7 +72,14 @@ import { OUTILS_POSTE, creerServeurPoste } from "./src/poste/serveur.mjs";
 
 // --- serveur : outils exposes + noms pre-approuves ---
 {
-  assert.deepEqual(OUTILS_POSTE, ["mcp__poste__poste_capacites", "mcp__poste__poste_web_lire"]);
+  for (const nom of ["mcp__poste__poste_capacites", "mcp__poste__poste_web_lire",
+                     "mcp__poste__poste_fenetres", "mcp__poste__poste_arbre",
+                     "mcp__poste__poste_saisir", "mcp__poste__poste_shell",
+                     "mcp__poste__poste_capture", "mcp__poste__poste_lancer",
+                     "mcp__poste__poste_invoquer"]) {
+    assert.ok(OUTILS_POSTE.includes(nom), `outil pre-approuve attendu : ${nom}`);
+  }
+  assert.equal(OUTILS_POSTE.length, 9, "9 outils poste pre-approuves (Lots 1a + 2)");
   // creation ne doit pas jeter (mock appel jamais invoque ici)
   const srv = creerServeurPoste(async () => ({ ok: true, data: [] }));
   assert.ok(srv, "serveur cree");
