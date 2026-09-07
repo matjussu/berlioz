@@ -17,6 +17,7 @@
 // Usage : node test-falsification.mjs
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SABOTAGES } from "./src/sabotage.mjs";
@@ -595,13 +596,12 @@ const CASES = [
     sabotage: "batch-one-by-one",
     breaks: "un tour par message (comportement d'avant le regroupement)",
   },
-  {
-    id: "DC-ROUTE",
-    guarantee: "un salon sans regle ni defaut declare n'atteint aucun agent",
-    script: "test-discord.mjs",
-    sabotage: "discord-route-guess",
-    breaks: "le salon est route vers un agent devine",
-  },
+  // DC-ROUTE (garantie routage Discord) RETIREE le 07/09 : le connecteur Discord
+  // etait MORT (jamais instancie - createConnector ne fait que tg:) et a ete
+  // supprime par 40b2097, avec son levier discord-route-guess ET son script
+  // test-discord.mjs. Le CASE avait ete oublie dans ce fichier (d'ou l'abort
+  // preflight). Retire SANS successeur (Telegram a sa propre couche d'etat/
+  // allowlist). Trace : docs/SUCCESSIONS.md, mesure git log -S discord-route-guess.
   {
     id: "REPLAY-AUTO",
     guarantee: "la relance automatique se demande, elle ne s'obtient pas par omission",
@@ -1038,12 +1038,17 @@ const CASES = [
     id: "LIVREE-RESET-QUOTIDIEN",
     guarantee:
       "le reset quotidien n'archive JAMAIS une carte fini-mais-pas-encore-sur-main : elle persiste jusqu'a son merge",
-    // LA garantie de Matteo (le trou du merge groupe). Temoin positif obligatoire
-    // dans le meme run : une carte non-merge du jour precedent qu'on EXIGE de voir
-    // survivre - sans elle, "reset propre" et "vanish le non-merge" = meme vert.
-    script: "test-livree-sur-main.mjs",
-    sabotage: "reset-vanish-non-sur-main",
-    breaks: "le reset archive par le jour seul en ignorant le badge : un fini-pas-merge du jour precedent vanish",
+    // RETIREE le 07/09, remplacee par LIVREE-SUR-MAIN-BADGE. Le pivot archivage AUTO
+    // -> archivage MANUEL (clore/rouvrir) + badge sur-main dev-only (6256372,
+    // decision Matteo 04/09) a retire l'archivage auto que ce levier falsifiait, et
+    // son levier reset-vanish-non-sur-main. Le temoin git dur survivant est le badge
+    // sur-main (LIVREE-SUR-MAIN-BADGE, levier sur-main-toujours-vrai, meme test-file).
+    // Le CASE avait ete oublie ici (d'ou l'abort preflight). Trace : docs/SUCCESSIONS.md.
+    script: null,
+    sabotage: null,
+    remplaceePar: "LIVREE-SUR-MAIN-BADGE",
+    remplaceeLe: "2026-09-04",
+    breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
     id: "BACKLOG-BOOT-SURFACE",
@@ -1244,13 +1249,20 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
 // ce soit : une faute de frappe ici produirait des runs "normaux" deguises
 // en runs sabotes, donc une liste de faux "non falsifiable".
 {
-  const bad = CASES.filter((c) => c.sabotage && !SABOTAGES[c.sabotage]);
-  if (bad.length) {
-    console.error(
-      `ABANDON : sabotage(s) inconnu(s) dans le harnais : ` +
-        bad.map((c) => `${c.id} -> "${c.sabotage}"`).join(", ")
-    );
-    console.error(`Valides : ${Object.keys(SABOTAGES).sort().join(", ")}`);
+  // Liste TOUS les cas orphelins d'un coup, au lieu d'aborter au premier : un CASE
+  // dont le levier a disparu de SABOTAGES OU dont le script a ete supprime (ex :
+  // test-discord.mjs, retire par 40b2097) ferait sinon echouer la suite en cours de
+  // route, un cas apres l'autre. Deux formes d'orphelin, une seule passe.
+  const problemes = [];
+  for (const c of CASES) {
+    if (c.sabotage && !SABOTAGES[c.sabotage]) problemes.push(`${c.id} -> levier inconnu "${c.sabotage}"`);
+    if (c.script && !existsSync(path.join(__dirname, c.script))) problemes.push(`${c.id} -> script absent "${c.script}"`);
+  }
+  if (problemes.length) {
+    console.error(`ABANDON : ${problemes.length} cas orphelin(s) dans le harnais (TOUS listes) :`);
+    for (const p of problemes) console.error(`  - ${p}`);
+    console.error(`Pour chacun (regle 13) : reecrire son levier/script, ou le retirer AVEC la reference du commit qui a supprime la feature.`);
+    console.error(`Leviers valides : ${Object.keys(SABOTAGES).sort().join(", ")}`);
     process.exit(2);
   }
   // Sabotages a SORTIE NON-ROUGE : ils ne sont PAS des entrees de ce harnais
