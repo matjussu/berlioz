@@ -162,8 +162,18 @@ levier `recette-nait-dun-echec`, vu rouge) + G9 (carte ne surface jamais froide/
 levier `recette-froide-surfacee`, vu rouge). Fondation G10' : `lireRecettes` défensif (fichier cassé ->
 [] + invalide, pas de plantage). Mesure sur le journal RÉEL du 07/09 (jarvis, 8 gestes ok) : recette
 gabarisée + carte rendue, `docs/mesures/lot5/`. Seuils Matteo : 30 max/agent, 10 carte, froide 30j,
-douteuse 2 échecs. PR (b) : rejeu/compteurs/refroidissement + G10' (levier + mesure Write hébergée) +
-`RECETTE-poste-lot5.md`. Conception §8.
+douteuse 2 échecs.
+
+**LOT 5 PR (b) 07/09** : cycle de vie. Réserve mesurée intégrée (ma propre mesure PR (a) montrait
+que la séquence contiguë par défaut avalait une tâche précédente + un doublon) : `poste_recette_consigner`
+dit "donne nb_gestes = le nombre de gestes de CETTE tâche" et sa réponse rend la LISTE des gestes retenus
+(pas de détection auto de frontière, refusée par Matteo). `poste_recette_rejouee {id, ok}` : compteurs
+(2 échecs -> douteuse, froide rejouée ok -> active). Refroidissement au montage (superviseur, 30j sans
+rejeu -> froide, rien supprimé). G10 reformulé + MESURÉ code-side (`ecrireRecettes` = superviseur seul,
+3 sites ; aucun verbe agent ; Write général non path-restreint sous auto Y2-réel -> l'agent POURRAIT
+écrire à la main, test live -> recette Matteo). G10' falsifiable (`recette-fichier-altere-charge` : fichier
+altéré/outil inconnu -> indisponible avec raison, jamais chargé en silence ; vu rouge). OUTILS_POSTE
+19->20 (+poste_recette_rejouee). `RECETTE-poste-lot5.md` (3 gestes). Conception §8.5.
 
 S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
 sécurisé actif.

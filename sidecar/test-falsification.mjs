@@ -1211,6 +1211,18 @@ const CASES = [
     sabotage: "recette-froide-surfacee",
     breaks: "recettesPourCarte cesse de filtrer sur l'etat : une recette froide/douteuse remonte dans la carte",
   },
+  {
+    id: "POSTE-RECETTE-G10",
+    guarantee: "un fichier de recettes ALTERE (JSON casse, schema faux, outil inconnu) est rendu INDISPONIBLE avec raison, jamais charge en silence comme actif ni plante (PR b)",
+    // G10 reformule (decision Jarvis/Matteo) : sous tous-pouvoirs l'agent peut ecrire ce
+    // fichier par ses outils generaux, deplacer le fichier ne rend pas G10 structurel.
+    // La vraie protection = ne jamais faire confiance a ce qu'on relit. lireRecettes valide
+    // (validerRecette) et rend indisponible ce qui est altere ; le levier court-circuite la
+    // validation -> une recette a outil inconnu passe pour active -> l'assertion rougit.
+    script: "test-poste-recettes.mjs",
+    sabotage: "recette-fichier-altere-charge",
+    breaks: "lireRecettes charge sans valider : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

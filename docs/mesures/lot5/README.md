@@ -54,10 +54,27 @@ Sortie complete : `mesure-lot5.txt` (via le script). La section est injectee au 
 `lireRecettes` est DEFENSIF : fichier absent -> [] ; JSON casse / schema faux -> [] AVEC
 `invalide:true` et une raison, JAMAIS une exception (le montage lit ce fichier ; un
 plantage casserait la session). La propriete falsifiable complete (G10' + levier
-recette-fichier-altere-charge + mesure d'une tentative Write depuis une session hebergee)
-arrive en PR (b).
+recette-fichier-altere-charge + mesure code-side du Write) est LIVREE en PR (b) - voir la
+section "PR (b) - cycle de vie" plus bas.
 
 ## Seuils (decision Matteo 14h40)
 
 PLAFOND_RECETTES=30 (max/agent), CARTE_MAX=10 (surfacees), CAP_GESTES=12 (par recette).
 Froide apres 30j sans rejeu, douteuse apres 2 echecs : cycle de vie en PR (b).
+
+## PR (b) - cycle de vie (07/09)
+
+- **Réserve mesurée** (ma propre mesure PR (a) la montrait) : la séquence contiguë par
+  défaut a avalé la tâche "liste les fenêtres" de 12h57 + un doublon `poste_fenetres`.
+  Parade : `poste_recette_consigner` demande `nb_gestes` = le nombre de gestes de CETTE
+  tâche et rend la liste des gestes retenus (pas de détection auto de frontière).
+- **Rejeu / refroidissement** : `test:recettes:falsify` reste vert en normal ; blocs rejeu
+  (2 échecs -> douteuse, froide rejouée ok -> active) et refroidissement (30j -> froide,
+  rien supprimé) verts. `pnpm test:poste` : 9x TOUT VERT.
+- **G10 mesuré code-side** : `grep ecrireRecettes sidecar/src` -> 3 appels, TOUS dans
+  supervisor.mjs (consigner, rejouee, refroidissement) ; 0 verbe agent, 0 outil poste_*
+  n'écrit ce fichier ; il vit hors agentDir. Sous permissionMode auto (Y2-réel) le Write
+  général de l'agent n'est pas path-restreint (garde catastrophe = rm -rf/mkfs seulement) :
+  un agent hébergé POURRAIT l'écrire à la main. Test Write live -> recette Matteo.
+- **G10' vu rouge** : `ROSTER_SABOTAGE=recette-fichier-altere-charge node test-poste-recettes.mjs`
+  -> exit 1 (une recette à outil inconnu chargée "active" au lieu d'"indisponible").

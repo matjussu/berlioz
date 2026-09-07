@@ -869,6 +869,15 @@ export const SABOTAGES = {
   // vecteur qui exige "seules les actives sont surfacees" ROUGIT.
   "recette-froide-surfacee":
     "recettesPourCarte cesse de filtrer sur l'etat : une recette froide ou douteuse est surfacee dans la carte des chemins (G9 tombe).",
+
+  // G10' (PR b) : un fichier de recettes ALTERE (JSON casse deja gere sans crash ;
+  // ici schema faux ou OUTIL INCONNU) est rendu INDISPONIBLE avec raison, jamais
+  // charge en silence comme actif. Ce levier COURT-CIRCUITE la validation de
+  // lireRecettes (charge tout tel quel) -> une entree a outil inconnu passe pour
+  // "active" -> le vecteur qui exige "alteree -> indisponible" ROUGIT. C'est la vraie
+  // protection contre une ecriture a la main : ne jamais faire confiance a ce qu'on relit.
+  "recette-fichier-altere-charge":
+    "lireRecettes charge les recettes SANS valider (schema/outil) : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible avec raison (G10' tombe).",
 };
 
 /**

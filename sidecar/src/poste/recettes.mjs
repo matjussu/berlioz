@@ -60,12 +60,21 @@ export function cheminRecettes(workspaceDir, slug) {
 }
 
 /**
- * Lit les recettes d'un agent. DEFENSIF (fondation de G10', PR b) : un fichier
- * absent rend []; un fichier au JSON casse ou de schema faux rend [] AVEC une
- * raison, JAMAIS une exception (le montage lit ceci - un plantage casserait la
- * session). Rend { recettes, invalide, raison }.
+ * Lit les recettes d'un agent. G10' (PR b) : un fichier ALTERE est rendu
+ * INDISPONIBLE avec raison, jamais charge en silence ni plante. Concretement :
+ *   - fichier absent -> [] ; JSON casse / non-tableau -> [] AVEC raison (jamais une
+ *     exception : le montage lit ceci, un plantage casserait la session) ;
+ *   - une entree trop cassee pour etre referencee (pas d'id/tache/etapes) est ECARTEE
+ *     (comptee, jamais en silence) ;
+ *   - une entree valide de structure mais de SCHEMA faux ou citant un OUTIL INCONNU
+ *     (validerRecette) est chargee avec etat "indisponible" + raison - jamais comme
+ *     "active" en silence.
+ * Le levier `recette-fichier-altere-charge` COURT-CIRCUITE la validation (charge tout
+ * tel quel) -> une entree alteree passe pour active -> le vecteur ROUGIT.
+ * @param {object} [opt]
+ * @param {string[]} [opt.outilsConnus] pour valider que les outils cites sont montes.
  */
-export function lireRecettes(workspaceDir, slug) {
+export function lireRecettes(workspaceDir, slug, { outilsConnus } = {}) {
   const p = cheminRecettes(workspaceDir, slug);
   if (!fs.existsSync(p)) return { recettes: [], invalide: false };
   let brut;
@@ -75,12 +84,17 @@ export function lireRecettes(workspaceDir, slug) {
   try { data = JSON.parse(brut); }
   catch { return { recettes: [], invalide: true, raison: "JSON casse" }; }
   if (!Array.isArray(data)) return { recettes: [], invalide: true, raison: "schema faux (tableau attendu)" };
-  // On garde les entrees qui ressemblent a une recette ; le reste est ecarte (pas
-  // charge en silence : compte dans la raison). Validation fine (outil inconnu) =
-  // G10', PR b. Ici on protege deja le montage contre un fichier casse.
-  const valides = data.filter((r) => r && typeof r.id === "string" && typeof r.tache === "string" && Array.isArray(r.etapes));
-  const invalide = valides.length !== data.length;
-  return { recettes: valides, invalide, raison: invalide ? `${data.length - valides.length} entree(s) ecartee(s)` : undefined };
+  const chargeBrut = sabotaged("recette-fichier-altere-charge");
+  const recettes = [];
+  let ecartees = 0;
+  for (const r of data) {
+    if (!r || typeof r.id !== "string" || typeof r.tache !== "string" || !Array.isArray(r.etapes)) { ecartees++; continue; }
+    if (chargeBrut) { recettes.push(r); continue; } // levier : chargement AVEUGLE (G10' tombe)
+    const v = validerRecette(r, outilsConnus);
+    if (v.ok) recettes.push(r);
+    else recettes.push({ ...r, etat: "indisponible", indispo_raison: v.raison }); // jamais "active" en silence
+  }
+  return { recettes, invalide: ecartees > 0, raison: ecartees ? `${ecartees} entree(s) illisible(s) ecartee(s)` : undefined };
 }
 
 /** Ecrit les recettes d'un agent. SUPERVISEUR seulement. mkdir -p le dossier. */
@@ -207,4 +221,69 @@ export function formaterSectionRecettes(recettesFiltrees) {
 /** Resume d'une recette pour poste_capacites (id, tache, etat, rejouee). */
 export function resumeRecette(r) {
   return { id: r.id, tache: r.tache, etat: r.etat, rejouee: r.rejouee ?? 0 };
+}
+
+// ---- Cycle de vie (PR b) : rejeu, compteurs, refroidissement. Seuils Matteo. ----
+export const REFROID_JOURS = 30; // active sans rejeu depuis 30j -> froide
+export const MAX_ECHECS = 2;     // 2 echecs -> douteuse
+export const ETATS = new Set(["active", "froide", "douteuse", "indisponible"]);
+
+/**
+ * G10' : valide une recette (schema + outils connus). Rend {ok} ou {ok:false, raison}.
+ * PUR. Une recette qui echoue la validation est rendue INDISPONIBLE par lireRecettes,
+ * jamais chargee comme active en silence.
+ */
+export function validerRecette(r, outilsConnus) {
+  if (!r || typeof r.id !== "string" || typeof r.tache !== "string") return { ok: false, raison: "schema : id/tache manquant" };
+  if (!Array.isArray(r.etapes) || r.etapes.length === 0) return { ok: false, raison: "schema : etapes vide" };
+  for (const e of r.etapes) {
+    if (!e || typeof e.outil !== "string") return { ok: false, raison: "schema : etape sans outil" };
+    if (Array.isArray(outilsConnus) && outilsConnus.length && !outilsConnus.includes(e.outil)) {
+      return { ok: false, raison: `outil inconnu : ${e.outil}` };
+    }
+  }
+  if (r.etat != null && !ETATS.has(r.etat)) return { ok: false, raison: `etat inconnu : ${r.etat}` };
+  return { ok: true };
+}
+
+/**
+ * Rejeu d'une recette : met a jour ses compteurs. PUR (le superviseur ecrit le
+ * resultat). ok=true -> rejouee++, dernier_rejeu, echecs remis a 0, et une froide
+ * REVIENT active (elle ressert). ok=false -> echecs++, et a MAX_ECHECS une active
+ * passe DOUTEUSE (sort de la carte). Rend {ok, recette, recettes} ou {ok:false, raison}.
+ */
+export function rejouerRecette(recettes, id, ok, maintenant = new Date()) {
+  const i = (recettes || []).findIndex((r) => r && r.id === id);
+  if (i < 0) return { ok: false, raison: `recette inconnue : ${id}` };
+  const r = { ...recettes[i] };
+  r.rejouee = (r.rejouee ?? 0) + 1;
+  r.dernier_rejeu = maintenant.toISOString();
+  if (ok) {
+    r.echecs = 0;
+    if (r.etat === "froide") r.etat = "active"; // reutilisee -> revient
+  } else {
+    r.echecs = (r.echecs ?? 0) + 1;
+    if (r.echecs >= MAX_ECHECS && r.etat === "active") r.etat = "douteuse";
+  }
+  const out = recettes.slice();
+  out[i] = r;
+  return { ok: true, recette: r, recettes: out };
+}
+
+/**
+ * Refroidissement AU MONTAGE : une recette ACTIVE sans rejeu depuis REFROID_JOURS
+ * (repere sur dernier_rejeu, ou nee_le si jamais rejouee) passe FROIDE. PUR. Rien
+ * n'est supprime (gardee, hors carte). Rend {recettes, change}.
+ */
+export function refroidirRecettes(recettes, maintenant = new Date(), { seuilJours = REFROID_JOURS } = {}) {
+  const limite = maintenant.getTime() - seuilJours * 24 * 3600 * 1000;
+  let change = false;
+  const out = (recettes || []).map((r) => {
+    if (!r || r.etat !== "active") return r;
+    const ref = r.dernier_rejeu || r.nee_le;
+    const t = ref ? Date.parse(ref) : NaN;
+    if (Number.isFinite(t) && t < limite) { change = true; return { ...r, etat: "froide" }; }
+    return r;
+  });
+  return { recettes: out, change };
 }
