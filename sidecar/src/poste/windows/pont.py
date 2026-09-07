@@ -144,6 +144,65 @@ def _trouver_edit(hwnd):
     return cible[0]
 
 
+def h_fenetre_texte(p):
+    """Lit le TEXTE d'un controle editable OU d'un DOCUMENT d'une fenetre - le
+    corps, pas seulement le titre/la barre d'etat (trou du palier 4, recette 07/09).
+    Trois voies, dans l'ordre : (1) EDIT/RICHEDIT natif via WM_GETTEXT ; (2) UIA
+    TextPattern (DocumentRange.GetText, le corps d'un document) ; (3) UIA
+    ValuePattern. Plafond max_chars, rend tronque + longueur_totale. Absence de
+    texte lisible -> raison explicite, jamais un vide muet."""
+    hwnd = int(p.get("hwnd", 0))
+    max_chars = int(p.get("max_chars", 20000))
+    if not hwnd or not win32gui.IsWindow(hwnd):
+        return {"ok": False, "raison": f"fenetre inconnue : hwnd={hwnd}"}
+
+    def rendre(texte, voie):
+        total = len(texte)
+        return {"ok": True, "voie": voie, "tronque": total > max_chars,
+                "longueur_totale": total, "texte": texte[:max_chars]}
+
+    # Voie 1 : controle EDIT/RICHEDIT natif (HWND propre) via WM_GETTEXT.
+    hedit = _trouver_edit(hwnd)
+    if hedit:
+        t = _lire_edit(hedit)
+        if t:
+            return rendre(t, "wm_gettext_edit")
+    # Voies 2 et 3 : UIA sur le premier controle Edit/Document.
+    desk = _desktop()
+    if desk is None:
+        return {"ok": False, "raison": f"pas de texte via EDIT natif et UIA indisponible : {_UIA_ERR}"}
+    try:
+        win = desk.window(handle=hwnd)
+        for ctrl in win.descendants():
+            if ctrl.element_info.control_type not in ("Edit", "Document"):
+                continue
+            # Voie 2 : TextPattern - lit le CORPS d'un document (Notepad Win11,
+            # WordPad, navigateur), la ou WM_GETTEXT ne rend rien.
+            try:
+                t = ctrl.iface_text.DocumentRange.GetText(-1)
+                if t:
+                    return rendre(t, "uia_textpattern")
+            except Exception:
+                pass
+            # Voie 3 : ValuePattern.
+            try:
+                v = ctrl.iface_value.CurrentValue
+                if v:
+                    return rendre(v, "uia_valuepattern")
+            except Exception:
+                pass
+            # Dernier recours : le texte du controle lui-meme.
+            try:
+                wt = ctrl.window_text()
+                if wt:
+                    return rendre(wt, "window_text")
+            except Exception:
+                pass
+        return {"ok": False, "raison": "aucun texte lisible (ni EDIT natif, ni Document/Value UIA non vides)"}
+    except Exception as e:
+        return {"ok": False, "raison": f"lecture texte : {str(e)[:160]}"}
+
+
 def h_saisir(p):
     """SAISIE CIBLEE par message sur un controle precis. Ne vole PAS le focus,
     n'utilise PAS SendInput global (mesure S5 : dangereux depuis l'interop)."""
@@ -240,6 +299,7 @@ def h_shell(p):
 
 VERBES = {
     "ping": h_ping, "capture": h_capture, "fenetres": h_fenetres, "arbre": h_arbre,
+    "fenetre_texte": h_fenetre_texte,
     "saisir": h_saisir, "invoquer": h_invoquer, "lancer": h_lancer, "shell": h_shell,
 }
 

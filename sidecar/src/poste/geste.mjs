@@ -17,8 +17,20 @@ import { estCatastrophe } from "../mcp/garde-catastrophe.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 export const VERBES_WINDOWS = new Set([
-  "capture", "fenetres", "arbre", "saisir", "invoquer", "lancer", "shell",
+  "capture", "fenetres", "arbre", "fenetre_texte", "saisir", "invoquer", "lancer", "shell",
 ]);
+
+/**
+ * G5 (Lot 2b) : le texte rendu par poste_fenetre_texte est celui du controle,
+ * JAMAIS fabrique ni vide sur un controle plein. Le levier `poste-texte-vide`
+ * vide le texte d'un resultat pourtant plein -> un vecteur qui exige "texte non
+ * vide sur controle plein" ROUGIT. Pur : se falsifie a sec sur le resultat du pont.
+ */
+export function finaliserTexteFenetre(brut) {
+  if (!brut || !brut.ok) return brut; // echec du pont : on passe la raison telle quelle
+  const texte = sabotaged("poste-texte-vide") ? "" : (brut.texte ?? "");
+  return { ...brut, texte };
+}
 
 /**
  * @param {{verbe:string, commande?:string, journalAvant:{ok:boolean, raison?:string}}} arg

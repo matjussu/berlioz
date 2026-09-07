@@ -1142,6 +1142,13 @@ const CASES = [
     sabotage: "poste-journal-ecran-vide",
     breaks: "la derivation d'ecran rend une liste vide alors que le fichier a des lignes : la surface afficherait un journal vide sur un disque plein",
   },
+  {
+    id: "POSTE-G5",
+    guarantee: "poste_fenetre_texte rend le texte du controle, jamais fabrique ni vide sur un controle plein",
+    script: "test-poste-fenetre-texte.mjs",
+    sabotage: "poste-texte-vide",
+    breaks: "finaliserTexteFenetre vide le texte d'un controle plein : l'agent croirait le document vide alors qu'il ne l'est pas",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

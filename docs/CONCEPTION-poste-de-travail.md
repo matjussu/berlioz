@@ -275,6 +275,28 @@ pour le backend windows, dialogue avec le pont python detenu par le superviseur.
   (gotcha S1), DPI per-monitor-v2 (S4/S5). INTERDIT : input global SendInput
   (S5). Chiffres de reference S1/S4/S5 en budget.
 
+- Lot 2b - LIRE le corps d'un document, LIVRE le 07/09 (trou du palier 4 revele
+  par la recette live de Matteo : `poste_arbre` rend les onglets/barre d'etat, pas
+  le corps). Verbe pont `fenetre_texte` + outil `poste_fenetre_texte` : trois voies
+  dans l'ordre - (1) EDIT/RICHEDIT natif via WM_GETTEXT, (2) UIA TextPattern
+  (DocumentRange.GetText, le corps d'un Document), (3) UIA ValuePattern. Plafond
+  max_chars, rend voie + tronque + longueur_totale ; absence -> raison, jamais un
+  vide muet. G5 (`finaliserTexteFenetre`, levier `poste-texte-vide`). MESURES sur
+  une fenetre que je possede (cible-win32, EDIT natif ; JAMAIS le Bloc-notes de
+  Matteo, ~60 onglets) : voie 1 (WM_GETTEXT) relit IDENTIQUE en 1 ms, plafond OK
+  (cap 20 -> tronque, texte 20/192) ; voie 3 (ValuePattern via UIA) relit IDENTIQUE
+  en 10,6 ms. Voie 2 (TextPattern) : MESUREE par Jarvis le 07/09 14h10 (je n'avais
+  pas de cible sure - un EDIT natif ne supporte pas TextPattern, WordPad est retire
+  de Win11, et le Bloc-notes de Matteo est interdit). Cible sure trouvee par
+  Jarvis : une fenetre WPF qu'il a lancee (PowerShell Add-Type PresentationFramework,
+  Window + TextBox multi-lignes, titre JARVIS-VOIE2-TEST, fermee par CloseMainWindow
+  sur SON process) - une TextBox WPF expose TextPattern, c'est un Document-UIA qu'on
+  possede. Avec le pont de cette branche : voie=uia_textpattern, 2640 caracteres lus
+  = 2640 attendus, IDENTIQUE octet pour octet (accents compris, .ps1 en UTF-8 BOM ;
+  sans BOM les accents etaient corrompus a la SOURCE par PowerShell 5, pas par le
+  pont), 420-436 ms, cap 50 -> tronque:true, lu 50, total 2760. La voie 2 est donc
+  ETABLIE. Regle 13.
+
 - Lot 3 - Paliers 2-3 (navigateur, selon S2) : Playwright MCP `--extension` en WSL
   + extension dans le Chrome de Matteo (GATE Jarvis avant tout chargement).
   Outils : ouvrir, lire l'arbre d'accessibilite de la page, capture, cliquer,
@@ -302,12 +324,15 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   rendre "backend indisponible : <raison>" et `poste_capacites` doit marquer le
   palier indisponible AVEC motif. Rougit si l'outil rend un timeout nu.
 
-- G2 (Lot 2, LIVRE) : chaque geste de palier 5 (action Windows) ECRIT sa ligne de
-  journal AVANT d'executer ; si le journal echoue, le geste REFUSE. `decisionGeste`
-  (`poste/geste.mjs`) + `journalAvantGeste` (`poste/journal.mjs`). Levier
-  `poste-journal-coupe` : l'ecriture du journal echoue -> la decision passe a
-  refuser -> `test-geste.mjs` rougit (vu rouge). Le palier 3 (navigateur) heritera
-  du meme motif au Lot 3. GARDE SHELL PLANCHER (decision Matteo) : `poste_shell`
+- G2 (Lot 2, LIVRE ; precisee Lot 2b) : TOUT geste du poste (LECTURE ou action)
+  ECRIT sa ligne de journal AVANT d'executer ; si le journal echoue, le geste
+  REFUSE. Une seule regle pour les neuf gestes (decision Jarvis 07/09 : lire un
+  document ou capturer l'ecran de Matteo est une lecture de SON poste, la
+  journaliser avant coute 2 ms et vaut autant qu'une action ; une regle unique est
+  plus lisible qu'une regle a deux branches). `decisionGeste` (`poste/geste.mjs`) +
+  `journalAvantGeste` (`poste/journal.mjs`). Levier `poste-journal-coupe` :
+  l'ecriture du journal echoue -> la decision passe a refuser -> `test-geste.mjs`
+  rougit (vu rouge). Le palier 3 (navigateur) heritera du meme motif au Lot 3. GARDE SHELL PLANCHER (decision Matteo) : `poste_shell`
   ET `poste_lancer` refusent une commande catastrophique, falsifiable par
   `garde-catastrophe-off` (vu rouge). MESURE (regle 13, audit Jarvis 07/09 12h25) :
   `estCatastrophe` ne connaissait AVANT que les formes Linux ; les 7 formes
@@ -336,6 +361,17 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   cite l'outil -> le vecteur `test-carte.mjs` rougit (vu rouge). Temoin positif dans
   le meme test : avec le connecteur, la famille cite l'outil. Falsifiable a sec
   (fonction pure sur les registres).
+
+- G5 (Lot 2b, LIVRE) : `poste_fenetre_texte` rend le texte du controle, JAMAIS
+  fabrique ni vide sur un controle plein. STRUCTURELLE COTE PONT, VERIFIEE PAR
+  MESURE (reserve Jarvis 07/09) : la vraie preuve que le pont lit le BON controle
+  est ecrit==relu - voie 1 (moi, 1 ms, identique) et voie 2 (Jarvis, uia_textpattern,
+  2640 car identiques octet pour octet). Le levier JS `poste-texte-vide` vit dans
+  `finaliserTexteFenetre` (un pass-through pur, `poste/geste.mjs`) : il est un TEMOIN
+  DE PLOMBERIE - il prouve que la couche JS ne vide pas le texte
+  (`test-poste-fenetre-texte.mjs` rougit sous le levier, vu rouge, temoin positif
+  dans le meme test), PAS que le pont lit le bon controle. C'est cette MESURE, pas
+  le levier, qui etablit G5.
 
 Falsification structurelle vs non-falsifiable : chaque garantie doit se voir
 ROUGIR quand on tire son levier. Une garantie restee verte sous sabotage est une
