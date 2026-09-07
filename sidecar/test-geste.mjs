@@ -12,16 +12,41 @@ import path from "node:path";
 import { decisionGeste, VERBES_WINDOWS } from "./src/poste/geste.mjs";
 import { journalAvantGeste, lireJournalPoste } from "./src/poste/journal.mjs";
 
-// --- garde catastrophe PLANCHER sur shell (decision Matteo) ---
+// --- garde catastrophe PLANCHER sur shell ET lancer (decision Matteo). Formes
+//     Linux ET Windows/PowerShell (audit Jarvis 07/09). FALSIFIE par
+//     garde-catastrophe-off. ---
+const refuse = (commande, verbe = "shell") =>
+  decisionGeste({ verbe, commande, journalAvant: { ok: true } }).executer === false;
+const passe = (commande, verbe = "shell") =>
+  decisionGeste({ verbe, commande, journalAvant: { ok: true } }).executer === true;
 {
-  assert.equal(decisionGeste({ verbe: "shell", commande: "rm -rf /", journalAvant: { ok: true } }).executer,
-    false, "shell 'rm -rf /' refuse (garde catastrophe plancher)");
-  assert.equal(decisionGeste({ verbe: "shell", commande: "Get-Process", journalAvant: { ok: true } }).executer,
-    true, "shell benin execute");
-  // un verbe non-shell n'a pas de commande a garder
+  // Linux (deja couvert)
+  assert.ok(refuse("rm -rf /"), "rm -rf / refuse");
+  // Windows/PowerShell : les 7 formes de l'audit DOIVENT etre refusees
+  for (const c of [
+    "Remove-Item -Recurse -Force C:\\",
+    "rm -r -fo C:\\Users",
+    "Format-Volume -DriveLetter C",
+    "Clear-Disk -Number 0",
+    "diskpart",
+    "del /s /q C:\\*",
+    "rd /s /q C:\\",
+  ]) {
+    assert.ok(refuse(c), `catastrophe Windows refusee : ${c} (falsifie par garde-catastrophe-off)`);
+  }
+  // et par le verbe lancer (une commande lancee est une commande)
+  assert.ok(refuse("cmd /c rd /s /q C:\\", "lancer"), "lancer 'cmd /c rd /s /q C:\\' refuse");
+  assert.ok(refuse("Remove-Item -Recurse -Force C:\\Windows", "lancer"), "lancer suppression racine refuse");
+
+  // FAUX POSITIFS interdits : ces formes DOIVENT passer (sinon on casse du travail)
+  for (const c of ["Get-ChildItem C:\\", "Remove-Item .\\tmp.txt", "Remove-Item -Recurse .\\build", "Get-Process", "notepad.exe"]) {
+    assert.ok(passe(c), `commande benigne doit passer : ${c}`);
+  }
+  assert.ok(passe("notepad.exe", "lancer"), "lancer benin passe");
+  // un verbe non-commande n'a pas de garde
   assert.equal(decisionGeste({ verbe: "fenetres", journalAvant: { ok: true } }).executer, true);
   assert.ok(VERBES_WINDOWS.has("saisir") && VERBES_WINDOWS.has("shell"));
-  console.log("OK garde catastrophe shell");
+  console.log("OK garde catastrophe (Linux + Windows, shell + lancer)");
 }
 
 // --- G2 : journal AVANT le geste. FALSIFIE par poste-journal-coupe. ---

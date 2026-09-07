@@ -308,8 +308,17 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   `poste-journal-coupe` : l'ecriture du journal echoue -> la decision passe a
   refuser -> `test-geste.mjs` rougit (vu rouge). Le palier 3 (navigateur) heritera
   du meme motif au Lot 3. GARDE SHELL PLANCHER (decision Matteo) : `poste_shell`
-  refuse une commande catastrophique, falsifiable par `garde-catastrophe-off` (vu
-  rouge dans `test-geste.mjs`).
+  ET `poste_lancer` refusent une commande catastrophique, falsifiable par
+  `garde-catastrophe-off` (vu rouge). MESURE (regle 13, audit Jarvis 07/09 12h25) :
+  `estCatastrophe` ne connaissait AVANT que les formes Linux ; les 7 formes
+  Windows/PowerShell testees ("Remove-Item -Recurse -Force C:\\", "rm -r -fo
+  C:\\Users", "Format-Volume", "Clear-Disk", "diskpart", "del /s /q C:\\*", "rd /s
+  /q C:\\") passaient toutes, et `poste_lancer` n'etait pas garde du tout - le
+  plancher etait affirme sans etre tenu (cas baseline.mjs). Corrige : formes
+  litterales Windows ajoutees (racines de lecteur / profil, JAMAIS un sous-dossier),
+  garde applique a `lancer` comme a `shell`. Mesure des 7 refus + des benins
+  ("Get-ChildItem C:\\", "Remove-Item .\\tmp.txt", "Remove-Item -Recurse .\\build")
+  dans `test-garde-catastrophe.mjs` et `test-geste.mjs`.
 
 - G3 (Lot 2, LIVRE) : le pont Windows est relance s'il meurt ET l'agent le SAIT.
   `poste/pont-windows.mjs` : a la mort, toute requete en vol echoue explicitement,

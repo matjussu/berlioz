@@ -95,6 +95,69 @@ function segmentChmodChown(seg) {
   return null;
 }
 
+// ---- WINDOWS / POWERSHELL (ajoute le 07/09 apres audit Jarvis du Lot 2 poste).
+//
+// Mesure (07/09 12h25, estCatastrophe d'avant ce correctif) : "Remove-Item
+// -Recurse -Force C:\", "rm -r -fo C:\Users", "Format-Volume -DriveLetter C",
+// "Clear-Disk -Number 0", "diskpart", "del /s /q C:\*", "rd /s /q C:\" -> TOUS
+// PASSE. Le garde ne connaissait que les formes Linux, alors que poste_shell
+// execute du PowerShell et poste_lancer un subprocess shell : le "plancher gard
+// sur poste_shell" etait AFFIRME sans etre tenu (regle 13, cas baseline.mjs).
+// Meme philosophie CONSERVATRICE : seulement les racines de lecteur (X:\, X:),
+// X:\Users, X:\Windows, le profil utilisateur - JAMAIS un sous-dossier projet
+// (un "Remove-Item -Recurse .\build" doit PASSER).
+
+/** Cible Windows : racine de lecteur, dossier systeme de tete, ou profil. Un
+ *  chemin plus profond (sous-dossier) rend false : on ne casse pas le travail. */
+function cibleEstRacineWindows(tokenBrut) {
+  let t = tokenBrut.replace(/^["']|["']$/g, "");
+  t = t.replace(/\\?\*+$/, ""); // "C:\*" -> "C:", "C:\Users\*" -> "C:\Users"
+  if (/^%userprofile%$/i.test(t) || /^\$env:userprofile$/i.test(t) || /^\$home$/i.test(t) || t === "~") return true;
+  const s = t.replace(/\\+$/, ""); // enleve les backslash de fin ("C:\" -> "C:")
+  if (/^[A-Za-z]:$/.test(s)) return true; // C: ou C:\
+  if (/^[A-Za-z]:\\Users$/i.test(s)) return true; // C:\Users
+  if (/^[A-Za-z]:\\Windows$/i.test(s)) return true; // C:\Windows
+  if (/^[A-Za-z]:\\Users\\[^\\]+$/i.test(s)) return true; // C:\Users\<profil> lui-meme
+  return false;
+}
+
+/** Saute les enveloppes de shell Windows (cmd /c, powershell -Command, env). */
+function sauterPrefixesWin(toks) {
+  const WRAP = new Set(["cmd", "cmd.exe", "powershell", "powershell.exe", "pwsh", "pwsh.exe", "command"]);
+  let i = 0;
+  while (i < toks.length) {
+    const t = toks[i].toLowerCase();
+    if (/^\w+=/.test(toks[i]) || t === "sudo") { i++; continue; }
+    if (WRAP.has(t)) {
+      i++;
+      while (i < toks.length && (toks[i].startsWith("/") || toks[i].startsWith("-"))) i++;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+/** Suppression recursive Windows (PowerShell Remove-Item/alias, ou cmd del/rd)
+ *  visant une racine -> catastrophe. Recursif = -Recurse/-r (PS) ou /s (cmd). */
+function segmentWindowsSuppr(seg) {
+  const toks = seg.trim().split(/\s+/).filter(Boolean);
+  const i = sauterPrefixesWin(toks);
+  const cmd = (toks[i] || "").toLowerCase().replace(/\.exe$/, "");
+  const SUPPR = new Set(["remove-item", "rm", "ri", "rmdir", "rd", "del", "erase"]);
+  if (!SUPPR.has(cmd)) return null;
+  const rest = toks.slice(i + 1);
+  const recursif = rest.some((t) => /^-(r|rec|recurse)$/i.test(t) || /^-recurse:/i.test(t) || t.toLowerCase() === "/s");
+  if (!recursif) return null;
+  for (let k = 0; k < rest.length; k++) {
+    let t = rest[k];
+    if (/^-(path|literalpath)$/i.test(t)) { t = rest[++k]; if (t == null) break; }
+    else if (t.startsWith("-") || t.startsWith("/")) continue;
+    if (cibleEstRacineWindows(t)) return `suppression recursive Windows sur une racine (${t})`;
+  }
+  return null;
+}
+
 /**
  * Rend un MOTIF (chaine) si la commande est clairement catastrophique, sinon
  * null. Pure et exportee : la propriete se mesure A SEC et se falsifie sans
@@ -103,18 +166,28 @@ function segmentChmodChown(seg) {
 export function estCatastrophe(commande) {
   if (typeof commande !== "string" || !commande.trim()) return null;
 
-  // Primitives globales (sur la commande entiere).
+  // Primitives globales (sur la commande entiere) - Linux.
   if (/\bmkfs(\.[a-z0-9]+)?\b/i.test(commande)) return "formatage de systeme de fichiers (mkfs)";
   if (/\bdd\b[^\n]*\bof=\/dev\/(sd|nvme|vd|hd|mmcblk|disk|loop)\w*/i.test(commande)) return "dd vers un peripherique disque brut";
   if (/(?:^|[\s;&|])>>?\s*\/dev\/(sd|nvme|vd|hd|mmcblk|disk)\w*/i.test(commande)) return "redirection vers un peripherique disque brut";
   if (/:\s*\(\s*\)\s*\{\s*:\s*\|\s*:?\s*&\s*\}\s*;\s*:/.test(commande)) return "fork bomb";
 
-  // Par segment (le chainage &&/||/;/| ne masque pas un rm -rf / au milieu).
+  // Primitives globales - Windows (destruction de disque/volume/partition).
+  if (/\bFormat-Volume\b/i.test(commande)) return "Format-Volume (formatage de volume)";
+  if (/\bClear-Disk\b/i.test(commande)) return "Clear-Disk (effacement de disque)";
+  if (/\bInitialize-Disk\b/i.test(commande)) return "Initialize-Disk (reinitialisation de disque)";
+  if (/\bdiskpart\b/i.test(commande)) return "diskpart (partitionnement disque)";
+  if (/(?:^|[\s;&|])format(?:\.com)?\s+[A-Za-z]:/i.test(commande)) return "format d'un lecteur";
+  if (/\bcipher\b[^\n]*\/w:?\s*[A-Za-z]:\\?(?=\s|$|\*)/i.test(commande)) return "cipher /w sur une racine de lecteur";
+
+  // Par segment (le chainage &&/||/;/| ne masque pas une commande au milieu).
   for (const seg of commande.split(/(?:\|\||&&|[;|\n])/)) {
     const r = segmentRm(seg);
     if (r) return r;
     const c = segmentChmodChown(seg);
     if (c) return c;
+    const w = segmentWindowsSuppr(seg);
+    if (w) return w;
   }
   return null;
 }

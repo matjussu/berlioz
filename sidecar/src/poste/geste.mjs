@@ -25,9 +25,12 @@ export const VERBES_WINDOWS = new Set([
  * @returns {{executer:boolean, raison?:string}}
  */
 export function decisionGeste({ verbe, commande, journalAvant }) {
-  // 1) Garde catastrophe PLANCHER sur shell (avant tout, meme avant le journal :
-  //    une commande catastrophique ne se journalise pas "faite", elle se refuse).
-  if (verbe === "shell" && !sabotaged("garde-catastrophe-off")) {
+  // 1) Garde catastrophe PLANCHER sur les verbes qui EXECUTENT une commande :
+  //    shell (PowerShell) ET lancer (subprocess). Une commande lancee est une
+  //    commande - "cmd /c rd /s /q C:\" passerait par lancer sinon (audit Jarvis
+  //    07/09). Verifie AVANT le journal : une commande catastrophique ne se
+  //    journalise pas "faite", elle se refuse.
+  if ((verbe === "shell" || verbe === "lancer") && !sabotaged("garde-catastrophe-off")) {
     const motif = estCatastrophe(String(commande ?? ""));
     if (motif) return { executer: false, raison: `garde catastrophe : ${motif}` };
   }
