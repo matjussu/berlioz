@@ -832,6 +832,25 @@ export const SABOTAGES = {
   // exige "texte non vide sur controle plein" ROUGIT.
   "poste-texte-vide":
     "finaliserTexteFenetre vide le texte d'un controle plein : poste_fenetre_texte rend \"\" alors que le document contient du texte (G5 tombe).",
+
+  // ---- Lot 3 NAVIGATEUR CONNECTE (07/09). Deux leviers, un par garantie.
+  //
+  // G6 : un geste nav sans extension connectee rend la RAISON, jamais un timeout
+  // muet ni un succes fantome. Ce levier force l'etat "extension absente" cote
+  // backend -> tout geste nav rend {ok:false, raison} au lieu de reussir. Le
+  // vecteur asserte la LIVRAISON (extension connectee -> le geste aboutit) : sous
+  // le levier, le geste ne livre plus -> l'assertion de livraison ROUGIT, et le
+  // controle defensif verifie que l'echec porte une raison (pas de mute).
+  "poste-nav-extension-absente":
+    "le backend navigateur se comporte comme si l'extension Chrome n'etait pas connectee : tout geste poste_nav_* rend {ok:false, raison} au lieu d'aboutir (G6 - le vecteur qui exige la livraison quand l'extension est connectee ROUGIT).",
+
+  // G7 (jumeau de G5) : poste_nav_lire rend l'instantane REEL, jamais vide sur une
+  // page chargee. Ce levier vide l'instantane d'une page pourtant pleine -> un
+  // agent croirait la page vide. Le vecteur qui exige "instantane non vide sur page
+  // chargee" ROUGIT. Temoin de plomberie : il prouve que la couche JS ne vide pas
+  // l'instantane ; la preuve que l'instantane est LE BON reste la mesure e2e.
+  "poste-nav-snapshot-vide":
+    "finaliserSnapshotNav vide l'instantane d'accessibilite d'une page chargee : poste_nav_lire rend \"\" alors que la page a du contenu (G7 tombe).",
 };
 
 /**

@@ -21,8 +21,17 @@ une installation ; le web (palier 1) est natif.
    Prérequis : Python pour Windows installé (python.org). Mesuré le 07/09 :
    Python 3.13.12, install `--user` en ~53 s la première fois, sans admin.
 
-2. **Extension Chrome** (palier navigateur, Lot 3) : non encore livré. `poste_capacites`
-   affichera « indisponible : extension à installer » tant que ce n'est pas fait.
+2. **Extension Chrome** (palier navigateur, Lot 3). Le backend (Playwright MCP en mode
+   extension) est dans le moteur et démarre tout seul au premier geste nav ; il reste UNE
+   chose manuelle : installer l'extension dans le Chrome de Matteo et la connecter.
+   - Dans le Chrome de Matteo, installer **« Playwright Extension »** depuis le Chrome Web
+     Store (id `mmlmfjhmonkocbjadbfplnigmagldckm`).
+     `https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm`
+   - Ouvrir le popup de l'extension et **connecter** au serveur du poste (relais WSL sur
+     `127.0.0.1`, port par défaut 9333 ou `ROSTER_POSTE_NAV_PORT`). Un clic.
+   - Vérifier avec **`poste_capacites`** (côté agent) : le palier « Paliers 2-3 - Chrome
+     connecté » passe à **DISPONIBLE** (« extension connectée »). Tant que ce n'est pas
+     fait, il affiche la raison (« extension Chrome non connectée ») — il ne pend pas (G6).
 
 3. **Sessions connectées** (comptes Google, etc.) : attribuées par agent dans Réglages,
    hors périmètre de cette installation.

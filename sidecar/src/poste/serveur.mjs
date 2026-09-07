@@ -151,6 +151,78 @@ export function creerServeurPoste(appel) {
           };
         },
       ),
+
+      // --- PALIERS 2-3 : navigateur CONNECTE (extension Playwright dans le Chrome
+      // de Matteo, sa session avec ses logins). Ordre de cout, ecrit dans les
+      // descriptions : un instantane d'accessibilite (poste_nav_lire) AVANT une
+      // capture (image chere en vision) ; un site a CONNECTEUR NATIF (Gmail, Drive,
+      // Agenda, Notion) -> le connecteur, JAMAIS le navigateur ; rythme HUMAIN sur
+      // les reseaux sociaux ; X refuse la publication automatisee (mesure 25/06),
+      // ne pas insister. Indisponible tant que l'extension n'est pas branchee -
+      // poste_capacites dit alors pourquoi (G6), il ne pend pas.
+      tool(
+        "poste_nav_ouvrir",
+        "Ouvre une URL dans le Chrome CONNECTE de Matteo (sa session, ses logins), via l'extension. A n'utiliser que pour une page SANS connecteur natif : pour Gmail/Drive/Agenda/Notion, prends le CONNECTEUR natif, jamais le navigateur. Sur les reseaux sociaux, garde un rythme humain ; X refuse la publication automatisee (mesure 25/06), n'insiste pas. Enchaine avec poste_nav_lire pour agir.",
+        { url: z.string().describe("URL http(s) a ouvrir") },
+        async (args) => txteOuErr(await appel("nav_ouvrir", { url: args.url }), () => `ouvert : ${args.url}`),
+      ),
+      tool(
+        "poste_nav_lire",
+        "Instantane d'ACCESSIBILITE de la page courante (texte structure des elements, avec leurs refs [ref=eN] a cibler). Ordre de cout : PREFERE-le a poste_nav_capture - il coute des tokens de TEXTE, pas de vision, et il donne les refs pour cliquer/saisir. C'est ta lecture par defaut d'une page connectee.",
+        { ref: z.string().optional().describe("ref d'un element pour se limiter a son sous-arbre (optionnel)") },
+        async (args) => txteOuErr(await appel("nav_lire", { ref: args.ref }), (d) => d.texte || "(instantane vide)"),
+      ),
+      tool(
+        "poste_nav_cliquer",
+        "Clique un element de la page par son ref (issu de poste_nav_lire). Donne aussi `element` (description humaine courte) - le serveur s'en sert pour tracer l'action.",
+        {
+          ref: z.string().describe("ref exact de l'element (issu de poste_nav_lire, ex: e42)"),
+          element: z.string().optional().describe("description humaine de l'element (ex: \"bouton Publier\")"),
+        },
+        async (args) => txteOuErr(await appel("nav_cliquer", { ref: args.ref, element: args.element }), () => `clic sur ${args.ref}`),
+      ),
+      tool(
+        "poste_nav_saisir",
+        "Ecrit un texte dans un champ editable de la page, cible par son ref (issu de poste_nav_lire). `valider` (defaut false) presse Entree apres.",
+        {
+          ref: z.string().describe("ref du champ (issu de poste_nav_lire)"),
+          texte: z.string().describe("le texte a saisir"),
+          valider: z.boolean().optional().describe("presser Entree apres la saisie (defaut false)"),
+        },
+        async (args) => txteOuErr(await appel("nav_saisir", { ref: args.ref, texte: args.texte, valider: args.valider }), () => `saisi dans ${args.ref}`),
+      ),
+      tool(
+        "poste_nav_touche",
+        "Presse une touche clavier dans la page (ex: Enter, ArrowDown, Escape, ou un caractere).",
+        { touche: z.string().describe("nom de la touche ou caractere (ex: Enter, ArrowLeft, a)") },
+        async (args) => txteOuErr(await appel("nav_touche", { touche: args.touche }), () => `touche ${args.touche}`),
+      ),
+      tool(
+        "poste_nav_onglets",
+        "Liste, ouvre, ferme ou selectionne un onglet du navigateur connecte. action: list | new | close | select. Pour new, `url` ; pour close/select, `index`.",
+        {
+          action: z.enum(["list", "new", "close", "select"]).describe("operation sur les onglets"),
+          index: z.number().optional().describe("index de l'onglet (close/select)"),
+          url: z.string().optional().describe("URL du nouvel onglet (new)"),
+        },
+        async (args) => txteOuErr(await appel("nav_onglets", { action: args.action, index: args.index, url: args.url }), (d) => d.texte || `onglets:${args.action}`),
+      ),
+      tool(
+        "poste_nav_capture",
+        "Capture d'ecran (IMAGE) de la page connectee. DERNIER RECOURS : une image coute cher en tokens de vision et ne donne pas de refs actionnables. PREFERE poste_nav_lire (instantane d'accessibilite, texte + refs). N'utilise la capture que pour un rendu graphique ou une verification visuelle.",
+        {},
+        async () => {
+          const r = await appel("nav_capture", {});
+          if (!r.ok) return { content: [{ type: "text", text: `poste_nav_capture indisponible : ${r.error}` }], isError: true };
+          const d = r.data ?? {};
+          return {
+            content: [
+              { type: "text", text: "capture navigateur" },
+              { type: "image", source: { type: "base64", media_type: d.media_type || "image/png", data: d.image_b64 } },
+            ],
+          };
+        },
+      ),
     ],
   });
 }
@@ -178,4 +250,12 @@ export const OUTILS_POSTE = [
   "mcp__poste__poste_lancer",
   "mcp__poste__poste_capture",
   "mcp__poste__poste_shell",
+  // Paliers 2-3 : navigateur connecte (Lot 3)
+  "mcp__poste__poste_nav_ouvrir",
+  "mcp__poste__poste_nav_lire",
+  "mcp__poste__poste_nav_cliquer",
+  "mcp__poste__poste_nav_saisir",
+  "mcp__poste__poste_nav_touche",
+  "mcp__poste__poste_nav_onglets",
+  "mcp__poste__poste_nav_capture",
 ];
