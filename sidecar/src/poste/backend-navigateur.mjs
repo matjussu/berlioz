@@ -115,6 +115,39 @@ const MAPPING = {
 };
 
 /**
+ * G12 (lot6 Point 2, 07/09) : identifie l'onglet connect.html - la page "Welcome"
+ * que le relais Playwright ouvre LUI-MEME pour appairer l'extension (mesure lot 3bis,
+ * `chrome-extension://<id>/connect.html?...`) et qui RESTE ouverte apres l'attachement.
+ * PUR. Rend l'INDEX de CET onglet dans la liste rendue par browser_tabs, ou null s'il
+ * n'y est pas. Ne matche JAMAIS un onglet http(s) de Matteo : contre-controle, on ferme
+ * CELUI-la, jamais au hasard. Format browser_tabs (coreBundle renderTabsMarkdown, lu le
+ * 07/09) : "- <i>:[ (current)] [<titre>](<url>)".
+ *
+ * Levier `poste-nav-onglet-connect-au-hasard` : rend l'index du PREMIER onglet liste,
+ * quel que soit son URL -> sur une liste ou connect.html n'est pas en tete il designe un
+ * onglet ORDINAIRE, et sur une liste SANS connect.html il en designe un au lieu de null
+ * -> le vecteur qui exige "l'index rendu est celui de connect.html, sinon null" ROUGIT.
+ */
+export function indexOngletConnect(texteOnglets) {
+  const lignes = String(texteOnglets ?? "").split("\n");
+  if (sabotaged("poste-nav-onglet-connect-au-hasard")) {
+    for (const l of lignes) {
+      const m = l.match(/^-\s*(\d+):/);
+      if (m) return Number(m[1]); // ferme au hasard : le premier onglet, quel qu'il soit
+    }
+    return null;
+  }
+  for (const l of lignes) {
+    const mi = l.match(/^-\s*(\d+):/);
+    if (!mi) continue;
+    const mu = l.match(/\]\((.*)\)\s*(?:\[crashed\])?\s*$/);
+    const url = mu ? mu[1] : "";
+    if (/chrome-extension:\/\//.test(url) && /connect\.html/.test(url)) return Number(mi[1]);
+  }
+  return null;
+}
+
+/**
  * @param {object} [opt]
  * @param {Function} [opt.spawnFn]        remplace le spawn du serveur (tests)
  * @param {Function} [opt.clientFactory]  ({port,host}) => client MCP (tests)
@@ -126,6 +159,12 @@ const MAPPING = {
  * @param {number}   [opt.timeoutMs]
  * @param {number}   [opt.demarrageMs]
  * @param {Function} [opt.onLog]
+ * @param {{avant:(e:{verbe:string,cible:string})=>{ok:boolean}, resultat:(e:{verbe:string,cible:string,ok:boolean,detail?:string})=>void}} [opt.journaliserSysteme]
+ *        Journalise un geste SYSTEME du poste (fermeture de l'onglet Welcome) avec la
+ *        discipline G2 (intention avant, resultat apres). Fourni par le superviseur, ou
+ *        la journalisation vit. SANS lui, le backend NE ferme PAS l'onglet : un geste
+ *        sur la machine de Matteo doit laisser une trace (ADR 07/09, le journal est le
+ *        seul garde-fou du poste).
  */
 export function creerBackendNavigateur({
   spawnFn, clientFactory, lireJeton = lireJetonExtension,
@@ -136,6 +175,7 @@ export function creerBackendNavigateur({
   timeoutMs = 30000,
   demarrageMs = 20000,
   onLog,
+  journaliserSysteme,
 } = {}) {
   let child = null;
   let client = null;
@@ -143,6 +183,12 @@ export function creerBackendNavigateur({
   let demarrageEnCours = null;
   let relances = 0;
   let arrete = false;
+  // Lot6 Point 2 : l'onglet connect.html (Welcome) que le relais ouvre pour appairer
+  // l'extension reste ouvert apres l'attachement. On le ferme UNE fois, apres le premier
+  // geste abouti (extension confirmee attachee). tentativesNettoyage borne les essais :
+  // sans ca, un onglet jamais trouve declencherait un browser_tabs a chaque geste.
+  let ongletConnectNettoye = false;
+  let tentativesNettoyage = 0;
 
   function faireClient() {
     if (clientFactory) return clientFactory({ port, host });
@@ -209,8 +255,10 @@ export function creerBackendNavigateur({
     return demarrer();
   }
 
-  /** Execute un geste nav. Rend {ok, texte|image_b64} ou {ok:false, raison}. */
-  async function appel(verbe, params = {}) {
+  /** Execute un geste nav (SANS le nettoyage de l'onglet Welcome, pour ne pas
+   *  boucler quand le nettoyage lui-meme appelle browser_tabs). Rend {ok,
+   *  texte|image_b64} ou {ok:false, raison}. */
+  async function appelBrut(verbe, params = {}) {
     // G6 : extension absente -> RAISON, jamais un hang ni un succes fantome (levier).
     if (sabotaged("poste-nav-extension-absente")) {
       return { ok: false, raison: "extension Chrome non connectee (sabotage poste-nav-extension-absente)" };
@@ -233,6 +281,75 @@ export function creerBackendNavigateur({
       return { ok: true, image_b64: data, media_type: r.image?.mimeType || "image/png" };
     }
     return { ok: true, texte: r.texte ?? "" };
+  }
+
+  /**
+   * G12 (lot6 Point 2) : ferme l'onglet connect.html UNE fois, l'extension une fois
+   * attachee. Best-effort et CIBLE : on liste les onglets, on identifie le connect.html
+   * (indexOngletConnect, jamais un onglet de Matteo) et on ferme CET index. Borne a
+   * quelques tentatives - sinon un onglet jamais trouve rejouerait un browser_tabs a
+   * chaque geste. Ne jette pas : un echec ici ne bloque JAMAIS le geste de l'agent.
+   *
+   * JOURNALISE COMME UN GESTE SYSTEME (reserve Jarvis 07/09) : c'est le PREMIER geste du
+   * poste qui agit sur la machine de Matteo SANS que l'agent l'ait demande. Le journal
+   * est le SEUL garde-fou du poste (ADR 07/09 : aucune approbation, journal + garde
+   * catastrophe) : un geste qui n'y entre pas echappe au seul controle. On le journalise
+   * donc en G2 (intention avant, resultat apres), marque slug "systeme" (pas l'agent).
+   * INVARIANT : sans capacite de journalisation, ou si l'intention echoue a s'ecrire, on
+   * NE ferme PAS - pas de trace, pas de geste.
+   *
+   * PORTEE mesuree A SEC : l'IDENTIFICATION (indexOngletConnect) et la journalisation
+   * sont falsifiables sans navigateur ; que la fermeture n'affecte NI le relais NI
+   * l'onglet courant de Matteo releve du COMPORTEMENT LIVE (extension reelle), a valider
+   * en recette physique.
+   */
+  async function nettoyerOngletConnect() {
+    if (ongletConnectNettoye) return;
+    // Pas de capacite de journalisation -> pas de geste systeme (invariant "pas de
+    // trace, pas de geste"). On ne re-essaie pas indefiniment.
+    if (!journaliserSysteme) { ongletConnectNettoye = true; return; }
+    tentativesNettoyage++;
+    const liste = await appelBrut("nav_onglets", { action: "list" });
+    if (liste.ok) {
+      const idx = indexOngletConnect(liste.texte);
+      // GARDE LOAD-BEARING (schema browser_tabs 07/09 : "If omitted for close, current
+      // tab is closed") : on ne ferme JAMAIS sans un index verifie, sinon close fermerait
+      // l'onglet COURANT de Matteo. Ne pas retirer ce `idx != null`.
+      if (idx != null) {
+        const cible = `onglet Welcome #${idx} (connect.html, menage systeme du poste)`;
+        // G2 : intention AVANT la fermeture. Si le journal echoue (ou est sabote), on NE
+        // ferme PAS et on re-essaiera : un geste sur la machine de Matteo sans trace est
+        // exactement ce qu'on evite.
+        const av = sabotaged("poste-menage-non-journalise") ? { ok: true } : journaliserSysteme.avant({ verbe: "nav_onglet_menage", cible });
+        if (!av?.ok) return;
+        // TOCTOU : entre ce list et ce close, si Matteo ouvre/ferme un onglet, l'index a
+        // pu bouger. browser_tabs close ne cible QUE par index (schema 07/09 : `url` ne
+        // sert qu'a `new`), il n'y a pas de parade propre. Fenetre courte + geste unique
+        // -> acceptable ; et c'est journalise, donc si ca arrive Matteo verra QUEL index
+        // a ete ferme et quand.
+        const close = await appelBrut("nav_onglets", { action: "close", index: idx });
+        // SABOTAGE poste-menage-non-journalise : on ferme mais on N'ECRIT PAS le resultat
+        // (ni l'intention ci-dessus) -> un geste systeme non trace -> le vecteur qui exige
+        // "la fermeture est journalisee (intention + resultat)" ROUGIT.
+        if (!sabotaged("poste-menage-non-journalise")) {
+          journaliserSysteme.resultat({ verbe: "nav_onglet_menage", cible, ok: close.ok, detail: close.ok ? undefined : close.raison });
+        }
+        if (close.ok) { ongletConnectNettoye = true; onLog?.(`onglet connect.html ferme (#${idx})\n`); return; }
+      }
+    }
+    // Apres quelques tentatives sans trouver/fermer, on abandonne (benin : l'onglet
+    // reste, c'etait cosmetique) plutot que de relister a chaque geste.
+    if (tentativesNettoyage >= 3) ongletConnectNettoye = true;
+  }
+
+  /** Geste nav PUBLIC : appelBrut, puis - une fois l'extension confirmee attachee (un
+   *  geste a abouti) - fermeture unique de l'onglet Welcome (Point 2), best-effort. */
+  async function appel(verbe, params = {}) {
+    const r = await appelBrut(verbe, params);
+    if (r?.ok && !ongletConnectNettoye) {
+      try { await nettoyerOngletConnect(); } catch { /* best-effort, ne bloque jamais le geste */ }
+    }
+    return r;
   }
 
   /** Etat pour poste_capacites : extension connectee ou non ET pourquoi (G6). */

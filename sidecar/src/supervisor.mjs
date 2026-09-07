@@ -74,7 +74,25 @@ const pontWindows = creerPontWindows({ onLog: (t) => process.stderr.write(`[post
 // HTTP sur 127.0.0.1), partage, DETENU par le superviseur. Memes regles que le pont :
 // paresseux (spawne au premier geste nav), relance s'il meurt, timeout (jamais un
 // hang). Le superviseur en est client MCP HTTP (client-mcp-http.mjs, zero dep).
-const backendNav = creerBackendNavigateur({ onLog: (t) => process.stderr.write(`[poste-nav] ${t}`) });
+const backendNav = creerBackendNavigateur({
+  onLog: (t) => process.stderr.write(`[poste-nav] ${t}`),
+  // Lot6 Point 2 (reserve Jarvis 07/09) : la fermeture de l'onglet Welcome est un geste
+  // SYSTEME sur la machine de Matteo -> journalise ICI, ou la journalisation vit, avec la
+  // discipline G2 (intention avant, resultat apres) et le slug "systeme" (pas l'agent :
+  // Matteo lit "c'est le poste qui a ferme cet onglet"). Sans ce callback, le backend NE
+  // ferme PAS (invariant "pas de trace, pas de geste").
+  journaliserSysteme: {
+    avant: ({ verbe, cible }) => journalAvantGeste(WORKSPACE, { slug: "systeme", palier: "navigateur", verbe, cible }),
+    resultat: ({ verbe, cible, ok, detail }) => {
+      try {
+        journaliserPoste(WORKSPACE, { slug: "systeme", palier: "navigateur", verbe, cible, ok, detail });
+      } catch (e) {
+        process.stderr.write(`poste: echec journal menage systeme (${String(e?.message ?? e)})\n`);
+      }
+      emettreJournalPoste();
+    },
+  },
+});
 
 // SURFACE ACTIONS MACHINE (Lot 4) : reemet la vue ECRAN du journal du poste,
 // derivee du DISQUE (poste-journal.ndjson) a chaque action. Comme
