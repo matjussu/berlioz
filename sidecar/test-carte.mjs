@@ -70,6 +70,36 @@ const trouve = (lignes, cle) => lignes.find((l) => l.cle === cle);
   console.log("OK G4 (connecteur absent -> pas d'outil cite)");
 }
 
+// --- G13 (lot6 Point 3) : en mode PROMPT, les lignes de paliers DEFERENT a
+//     poste_capacites (etat live), ne figent PAS la disponibilite au montage, dans
+//     les DEUX sens. Temoin positif + contre-controle (poste_capacites = pas prompt,
+//     reflete le live). FALSIFIE par carte-prompt-live-fige. ---
+{
+  // Contexte prompt : windows/nav "montes" (ok=true), comme la carte de agent-child.
+  const MONTE = { web: { ok: true }, windows: { ok: true }, navigateur: { ok: true } };
+  const prompt = carteDesChemins({ slug: "jarvis", connecteurs: [], posteBackends: MONTE, pourPrompt: true });
+  const nav = trouve(prompt, "page-connectee");
+  const win = trouve(prompt, "fichier-commande");
+  // Cite l'outil (monte) : G4 tient en prompt.
+  assert.ok(/poste_nav_/.test(nav.texte), "prompt : cite l'outil monte (poste_nav_*)");
+  // WITNESS G13 : DEFERE a poste_capacites, dit "ne te fie pas a un etat memorise".
+  assert.ok(/poste_capacites/.test(nav.texte) && /ne te fie pas a un etat memorise/.test(nav.texte),
+    "G13 : en prompt, la ligne palier defere a poste_capacites (falsifie par carte-prompt-live-fige)");
+  assert.ok(/ne te fie pas a un etat memorise/.test(win.texte), "G13 : idem pour le palier fichier-commande");
+
+  // CONTRE-CONTROLE : poste_capacites (pourPrompt:false) reflete le LIVE, PAS le
+  //  deferral, dans les DEUX sens. Ces assertions restent VERTES sous le levier
+  //  (elles ne sont pas en mode prompt) : le levier ne rougit QUE le witness.
+  const capOk = carteDesChemins({ slug: "jarvis", connecteurs: [], posteBackends: MONTE, pourPrompt: false });
+  const navOk = trouve(capOk, "page-connectee");
+  assert.equal(navOk.disponible, true, "capacites live branche : disponible");
+  assert.ok(!/ne te fie pas a un etat memorise/.test(navOk.texte), "capacites : pas le deferral du prompt (c'est le live)");
+  const capOff = carteDesChemins({ slug: "jarvis", connecteurs: [], posteBackends: { web: { ok: true }, windows: { ok: false }, navigateur: { ok: false } }, pourPrompt: false });
+  const navOff = trouve(capOff, "page-connectee");
+  assert.equal(navOff.disponible, false, "capacites live non branche : indisponible (l'autre sens du live)");
+  console.log("OK G13 deferral prompt vs live capacites");
+}
+
 // --- joindre Matteo : cite le canal telegram si l'agent l'a en pair ---
 {
   const avecTg = carteDesChemins({ slug: "jarvis", connecteurs: [], peers: [{ slug: "tg:matteo" }], posteBackends: WEB });

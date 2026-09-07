@@ -1021,13 +1021,16 @@ async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [],
             slug: mySlug,
             peers,
             connecteurs: connecteursDe(mySlug) ?? [],
-            // windows CABLE au Lot 2 et navigateur au Lot 3 : les outils (poste_fenetres
-            // /arbre/saisir/shell ; poste_nav_*) sont MONTES, la carte du prompt les
-            // annonce disponibles (G4 tient : la carte ne cite que des outils montes).
-            // L'etat REEL (pont mort/vivant, extension connectee/non) vient du ping LIVE
-            // de poste_capacites - la carte du prompt renvoie l'agent vers lui pour la
-            // page connectee.
+            // pourPrompt (G13, lot6 Point 3) : c'est la carte du MONTAGE. Les outils du
+            // poste (poste_fenetres/arbre/saisir/shell ; poste_nav_*) sont MONTES et
+            // restent cites (G4 tient), MAIS leur etat LIVE (pont mort/vivant, extension
+            // connectee/non) est FIGE a l'instant du montage - un agent qui repond de
+            // memoire dessus se trompe (incident 07/09). En mode prompt, les lignes de
+            // paliers DEFERENT donc explicitement a poste_capacites (ping LIVE) au lieu
+            // d'affirmer une disponibilite figee. windows/navigateur sont ignores en mode
+            // prompt (les paliers deferent) ; web garde son etat reel (etatBackendWeb).
             posteBackends: { web: etatBackendWeb(), windows: { ok: true }, navigateur: { ok: true } },
+            pourPrompt: true,
           }),
           sectionRecettes,
         );

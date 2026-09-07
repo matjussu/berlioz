@@ -800,6 +800,15 @@ export const SABOTAGES = {
   "carte-cite-outil-absent":
     "la carte des chemins fait comme si le connecteur etait present et cite l'outil natif meme quand l'agent ne l'a pas attribue -> G4 tombe (la carte cite un outil que la session ne monte pas).",
 
+  // G13 (lot6 Point 3, 07/09) : en mode PROMPT, les lignes de paliers de la carte
+  // DEFERENT l'etat live a poste_capacites au lieu de figer une disponibilite au
+  // montage (l'agent a repondu de memoire sur une carte figee, cas de l'incident 07/09).
+  // Ce levier fait RETOMBER le mode prompt sur l'affirmation figee (comportement d'avant)
+  // -> la ligne n'invite plus a rappeler poste_capacites / ne dit plus "ne te fie pas a
+  // un etat memorise" -> le vecteur qui exige ce deferral ROUGIT.
+  "carte-prompt-live-fige":
+    "en mode prompt, la carte des chemins fige l'etat live des paliers au montage au lieu de deferer a poste_capacites : un agent qui repond de memoire sur cette carte figee se trompe (G13 tombe).",
+
   // ---- Lot 2 POSTE paliers 4-5 (07/09). G2 (journal AVANT geste) et G3 (pont
   // relance + l'agent sait). Trois leviers.
   //
