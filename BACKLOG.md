@@ -65,8 +65,16 @@ roster-bus (`mcpServers` @ 780-797, pour tous), pré-approbation via `outilsPreA
 connecteurs-par-agent (serveur en-process hors de son champ). G1-G3 + leviers de falsification
 définis. Lots 1-4 dans la conception.
 
-Statut : **LOT 0 LIVRÉ (analyse/sondes seulement, 0 ligne de moteur), attente checkpoint
-Jarvis + validation Matteo AVANT de coder.**
+Statut : Lot 0 livré. **GO Matteo lots 1+2 (11h30, 07/09).** Lot 1 découpé en 1a
+(serveur + capacites + journal + web_lire) et 1b (carte des chemins, addendum Matteo).
+
+**LOT 1a LIVRÉ (07/09)** : serveur `poste` en-process monté pour tous, `poste_capacites`
+(par palier : dispo + pourquoi), `poste_web_lire` (URL->markdown, réducteur local sans dép),
+journal détenu par le superviseur (attribution imposée). Modules `sidecar/src/poste/*`,
+câblage agent-child + superviseur (`poste-out`). G1 falsifiable (`test-poste.mjs`, levier
+`poste-backend-absent`, vu rouge) + 3 leviers de câblage (`test-poste-wiring.mjs`). 0 régression
+unitaire (SOCLE mcpServers mis à jour). Reste Lot 1b (carte + G4), puis Lot 2 (paliers 4-5),
+Lot 3 (navigateur, gaté). S5c clic-focus NON MESURÉ (dialogue Sécurité Windows, Matteo absent).
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

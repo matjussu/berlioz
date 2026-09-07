@@ -131,13 +131,16 @@ Programs\Python\Python313\`), Chrome Windows, WSLInterop `enabled`, ecran unique
   cible attendue` (et pour un clic, `WindowFromPoint(coord) == cible`), sinon
   REFUSER avec raison. But : ne pas taper dans la mauvaise fenetre. Deja prouve
   utile en S5c (le refus a evite un clic hors cible).
-- VERDICT (a re-valider apres S5c debloque) : (1) PRIMAIRE = ciblage par message
-  sur un controle precis (UIA element -> HWND -> Post/SendMessage, ou UIA
-  Invoke/ValuePattern) - mesure, ne vole pas le focus, compatible "agir pendant
-  qu'il travaille". (2) REPLI PIXEL (canvas/jeux/Electron sans UIA) = clic
-  SendInput aux coordonnees PUIS frappe, SOUS la regle de correctness ci-dessus,
-  SI S5c passe une fois debloque ; sinon "mode pixel = clic seulement". JAMAIS de
-  frappe globale sans verifier la cible d'abord.
+- VERDICT : (1) PRIMAIRE = ciblage par message sur un controle precis (UIA
+  element -> HWND -> Post/SendMessage, ou UIA Invoke/ValuePattern) - mesure, ne
+  vole pas le focus, compatible "agir pendant qu'il travaille". (2) REPLI PIXEL
+  (canvas/jeux/Electron sans UIA) = clic SendInput aux coordonnees PUIS frappe,
+  SOUS la regle de correctness ci-dessus. Statut clic->focus->frappe : NON MESURE
+  (dialogue Securite Windows / secure desktop actif sur la machine de Matteo,
+  absent, retour a heure inconnue - info Jarvis 07/09). DEFAUT tant que non
+  mesure : "mode pixel = CLIC SEULEMENT" (pas de frappe globale). S5c
+  (s5c-pixel.py) a relancer des que Matteo ferme le dialogue ; ce verdict sera mis
+  a jour a ce moment. JAMAIS de frappe globale sans verifier la cible d'abord.
 
 ### S2 - Chrome connecte -> port WSL (sonde `s2-navigateur/`)
 - PORTEUR : un process Windows joint un listener WSL via `127.0.0.1:PORT` sur un
@@ -229,12 +232,27 @@ pour le backend windows, dialogue avec le pont python detenu par le superviseur.
 
 ## 4. Plan de lots 1-4 (re-valide)
 
-- Lot 1 - Palier 1 (natif) par defaut pour TOUT agent : `poste_web_lire`
-  (URL -> markdown) + surfacage de WebSearch/WebFetch (deja prouves live sur
-  l'intendant, brique 2, 28/08). Serveur `poste` en-process monte pour tous ;
-  `outilsPreApprouves` etendu ; entrees `CAPACITES_NATIVES_BERLIOZ`. Journal +
-  `poste_capacites` (par palier : dispo ou non ET pourquoi). Cout attendu : bas.
-  Falsifiable a sec (assemblage buildSessionOptions, pas de vraie session).
+- Lot 1a - Palier 1 (natif), LIVRE le 07/09. Serveur `poste` en-process monte
+  pour TOUS les agents (mcpServers, hors champ strictMcpConfig) ; outils
+  pre-approuves (`outilsPreApprouves` etendu) ; surface `CAPACITES_NATIVES_BERLIOZ`.
+  `poste_capacites` (par palier : dispo ou non ET pourquoi), `poste_web_lire`
+  (URL -> markdown, reducteur local sans dep), journal detenu par le superviseur
+  (attribution imposee). Backends cote superviseur (`poste-out`). G1 falsifiable a
+  sec (`test-poste.mjs`, levier `poste-backend-absent`) + 3 leviers de cablage
+  (`test-poste-wiring.mjs` : montage/preapprobation/surfacage). Modules :
+  `sidecar/src/poste/{serveur,capacites,journal,backend-web}.mjs`.
+- Lot 1b - "Carte des chemins" (addendum Matteo 07/09). Calculee au montage de
+  session depuis les registres (connecteurs-par-agent, skills-plugins-par-agent,
+  mcp declares, capacites poste), injectee dans systemPrompt.append a cote de
+  l'annuaire des pairs : une ligne par famille de tache avec le chemin exact
+  (web public -> WebSearch/WebFetch/poste_web_lire ; mails -> Gmail natif ;
+  Drive/Docs ; Agenda ; page connectee -> poste_nav_* au Lot 3 ; fichier/commande
+  -> poste_shell ; app Windows -> fenetres/arbre/saisie ciblee/capture ; message a
+  Matteo -> bus canal telegram). Une famille absente apparait "indisponible :
+  <raison>", jamais omise. `poste_capacites` rend la meme carte a la demande. G4 :
+  la carte ne cite jamais un outil que la session ne monte pas (levier : retirer
+  un connecteur -> la ligne passe indisponible ; temoin positif : ajouter Gmail
+  -> la ligne apparait). Lignes des paliers 2-5 ajoutees au fil des lots 2-3.
 
 - Lot 2 - Paliers 4-5 (coeur, le plus risque) : pont python longue-vie detenu par
   le superviseur (stdio interop, relance sur mort), `poste_capacites`, journal,

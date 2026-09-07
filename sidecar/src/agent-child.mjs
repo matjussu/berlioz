@@ -32,6 +32,7 @@ import { optionsPluginsDe } from "./mcp/skills-plugins-par-agent.mjs";
 import { connecteursDe } from "./mcp/connecteurs-par-agent.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
+import { creerServeurPoste, OUTILS_POSTE } from "./poste/serveur.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -421,6 +422,20 @@ async function appelProjet(verbe, params, cible) {
   };
 }
 
+/** Aller-retour IPC du POSTE DE TRAVAIL. Le superviseur execute le verbe (web,
+ *  capacites...), le journalise avec le slug IMPOSE (l'agent ne choisit pas
+ *  l'attribution), et rend {ok, data?, error?}. Meme porte que le bus/projet. */
+async function posteAppel(verbe, params) {
+  const callId = nextCallId++;
+  return new Promise((resolve) => {
+    busCalls.set(callId, resolve);
+    process.send?.({ type: "poste-out", callId, verbe, params: params ?? {} });
+  });
+}
+
+// Serveur POSTE en-process, monte pour TOUS les agents (voir poste/serveur.mjs).
+const posteServer = creerServeurPoste(posteAppel);
+
 /** Aller-retour IPC pour la GENERATION d'un brouillon d'agent. A la difference
  *  de appelProjet, le superviseur n'ecrit RIEN sur disque : il pousse le
  *  brouillon a l'ecran (evenement transient) et rend son verdict. */
@@ -512,7 +527,12 @@ export function outilsPreApprouves(tools) {
   // sabotage : l'arbitrage repasse par le gate. L'agent ne peut alors plus
   // poser sa question sans une approbation humaine - le defaut mesure le 02/08.
   const arbitrage = sabotaged("arbitrage-gate") ? [] : [OUTIL_ARBITRAGE];
-  return new Set([...tools, ...INFRA_TOOLS, ...arbitrage]);
+  // POSTE DE TRAVAIL : outils pre-approuves pour TOUS les agents, comme
+  // l'arbitrage. Decision Matteo 07/09 : "aucun garde-fou d'approbation sur ces
+  // outils, seul un journal". Ils passent donc en allow immediat sans prompt ; le
+  // garde catastrophe (estCatastrophe) reste plancher au niveau du backend shell.
+  const poste = sabotaged("poste-non-preapprouve") ? [] : OUTILS_POSTE;
+  return new Set([...tools, ...INFRA_TOOLS, ...arbitrage, ...poste]);
 }
 
 /**
@@ -624,6 +644,15 @@ export const CAPACITES_NATIVES_BERLIOZ = [
     surface:
       "Tu as l'outil backlog_push. A ton demarrage, une fois ton contexte recharge et tes fiches relues, pousse l'instantane COMPLET de tes chantiers courants : un titre et une ref stable et courte par chantier, la MEME ref d'un envoi a l'autre. Re-pousse quand ton backlog change. Si tu n'as aucun chantier, ne l'appelle pas. C'est ta seule action de planning : les colonnes et l'avancement sont derives automatiquement.",
     levierFalsif: "backlog-boot-non-surface",
+  },
+  {
+    cle: "poste",
+    // POSTE DE TRAVAIL (Lot 1a). Surface l'existence des outils poste_* et le
+    // reflexe de verifier la disponibilite AVANT de tenter un geste. La "carte
+    // des chemins" (quel outil pour quelle tache) vient au Lot 1b, calculee.
+    surface:
+      "Tu disposes d'un POSTE DE TRAVAIL (outils poste_*). poste_capacites te dit, par palier (web public, bureau Windows, Chrome connecte), ce qui est disponible ET pourquoi : appelle-le avant un geste dont tu doutes qu'il soit branche, plutot que d'attendre un outil absent. poste_web_lire lit UNE url publique connue en markdown ; pour chercher, prefere WebSearch, pour un resume dirige WebFetch. Chaque action du poste est journalisee.",
+    levierFalsif: "poste-non-surface",
   },
 ];
 
@@ -785,6 +814,13 @@ export function buildSessionOptions({
           // chantier rend universel (voir le commentaire du serveur).
           "berlioz-arbitrage": arbitrageServer,
           "roster-bus": busServer,
+          // POSTE DE TRAVAIL : monte pour TOUS les agents (decision Matteo "tous
+          // agents, tous pouvoirs"). Serveur en-process : HORS du champ de
+          // strictMcpConfig (qui ne ferme que .mcp.json/reglages/plugins/auto-fetch
+          // connecteurs), donc il n'interfere pas avec l'isolation des connecteurs
+          // par agent, dans les deux sens. Ses backends sont detenus par le
+          // superviseur (poste-out).
+          ...(sabotaged("poste-non-monte") ? {} : { poste: posteServer }),
           // Monte SEULEMENT pour l'intendant, sous le meme gate. berlioz-projet
           // est un droit d'ecriture sur les projets ; berlioz-agent est le geste
           // de generation d'un brouillon de CLAUDE.md (creation intelligente,
@@ -1165,7 +1201,9 @@ process.on("message", (msg) => {
     const resolve = busCalls.get(msg.callId);
     if (resolve) {
       busCalls.delete(msg.callId);
-      resolve({ ok: msg.ok, id: msg.id, error: msg.error });
+      // `data` porte le contenu d'un resultat riche (poste_web_lire markdown,
+      // poste_capacites liste...) ; absent pour bus/projet/arbitrage, ignore.
+      resolve({ ok: msg.ok, id: msg.id, error: msg.error, data: msg.data });
     }
   }
 });
