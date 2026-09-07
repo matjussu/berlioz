@@ -168,9 +168,18 @@ export function creerServeurPoste(appel) {
       ),
       tool(
         "poste_nav_lire",
-        "Instantane d'ACCESSIBILITE de la page courante (texte structure des elements, avec leurs refs [ref=eN] a cibler). Ordre de cout : PREFERE-le a poste_nav_capture - il coute des tokens de TEXTE, pas de vision, et il donne les refs pour cliquer/saisir. C'est ta lecture par defaut d'une page connectee.",
-        { ref: z.string().optional().describe("ref d'un element pour se limiter a son sous-arbre (optionnel)") },
-        async (args) => txteOuErr(await appel("nav_lire", { ref: args.ref }), (d) => d.texte || "(instantane vide)"),
+        "Instantane d'ACCESSIBILITE de la page courante (texte structure des elements, avec leurs refs [ref=eN] a cibler). Ordre de cout : PREFERE-le a poste_nav_capture - il coute des tokens de TEXTE, pas de vision, et il donne les refs pour cliquer/saisir. C'est ta lecture par defaut d'une page connectee. BORNE a 20000 caracteres par defaut : au-dela, l'instantane est TRONQUE et le retour te le DIT (tronque a X/Y). Pour la suite : soit cible un sous-arbre avec `ref` (recommande - lis la region utile, pas toute la page), soit relance avec un `max_chars` plus grand.",
+        {
+          ref: z.string().optional().describe("ref d'un element pour se limiter a son sous-arbre (recommande sur une grande page)"),
+          max_chars: z.number().optional().describe("plafond de caracteres de l'instantane (defaut 20000) ; au-dela, tronque avec mention explicite"),
+        },
+        async (args) => txteOuErr(await appel("nav_lire", { ref: args.ref, max_chars: args.max_chars }), (d) => {
+          const corps = d.texte || "(instantane vide)";
+          if (d.tronque) {
+            return `[instantane tronque a ${(d.texte ?? "").length}/${d.longueur_totale} caracteres - cible un sous-arbre avec ref, ou relance avec un max_chars plus grand]\n${corps}`;
+          }
+          return corps;
+        }),
       ),
       tool(
         "poste_nav_cliquer",

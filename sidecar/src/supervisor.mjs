@@ -60,7 +60,7 @@ import { journaliserPoste, journalAvantGeste, lireJournalPourEcran, lireJournalP
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
 import { lireRecettes, ecrireRecettes, consignerRecette, recettesPourCarte, formaterSectionRecettes, resumeRecette, rejouerRecette, refroidirRecettes } from "./poste/recettes.mjs";
 import { OUTILS_POSTE_COURTS } from "./poste/serveur.mjs";
-import { decisionGeste, cibleGeste, cibleGesteNav, VERBES_WINDOWS, VERBES_NAV, finaliserTexteFenetre, finaliserSnapshotNav } from "./poste/geste.mjs";
+import { decisionGeste, cibleGeste, cibleGesteNav, VERBES_WINDOWS, VERBES_NAV, finaliserTexteFenetre, finaliserSnapshotNav, bornerSnapshotNav } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
 import { creerBackendNavigateur } from "./poste/backend-navigateur.mjs";
 import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
@@ -2764,8 +2764,11 @@ function startAgent(slug) {
           } else {
             let r = await backendNav.appel(verbe, params);
             // G7 : poste_nav_lire rend l'instantane REEL, jamais vide sur une page
-            // chargee (falsifiable par poste-nav-snapshot-vide).
-            if (verbe === "nav_lire") r = finaliserSnapshotNav(r);
+            // chargee (falsifiable par poste-nav-snapshot-vide). Puis G11 (lot6) :
+            // on le BORNE (defaut 20000, override par max_chars) avec troncature
+            // SIGNALEE (tronque + longueur_totale remontes a l'agent), jamais une
+            // coupe silencieuse (falsifiable par poste-nav-borne-muette).
+            if (verbe === "nav_lire") r = bornerSnapshotNav(finaliserSnapshotNav(r), { maxChars: params.max_chars });
             try {
               journaliserPoste(WORKSPACE, {
                 slug, palier: "navigateur", verbe, cible: cibleGesteNav(verbe, params),

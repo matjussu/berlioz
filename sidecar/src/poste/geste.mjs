@@ -57,6 +57,56 @@ export function finaliserSnapshotNav(brut) {
   return { ...brut, texte };
 }
 
+// BORNE de l'instantane nav_lire (lot6 Point 1, 07/09). Un instantane
+// d'accessibilite non borne peut etre ENORME : mesure Phase 0 (07/09, meme
+// instrument que browser_snapshot = ariaSnapshot mode "ai", coreBundle.js:64933) :
+// page triviale 315 caracteres (sous le plafond, aucun clip), pages de contenu
+// 49k-441k, et le cas REEL connecte qui a motive ce point, une page d'activite
+// LinkedIn a 79 000 caracteres d'un coup (trace ~/AgentDesk/poste-journal.ndjson,
+// 07/09 18h45). Le Playwright MCP ne borne PAS le texte rendu (verifie : son
+// _enforceOutputBudget ne borne que les FICHIERS disque, coreBundle.js:65612), la
+// sortie arrivait donc entiere dans le contexte de l'agent.
+//
+// PLAFOND PAR DEFAUT = 20000, le MEME que poste_fenetre_texte (lire le texte
+// structure d'une surface Windows) : nav_lire est le meme type d'operation pour une
+// surface web. Le critere est la COHERENCE du plafond de lecture-texte du poste, pas
+// un chiffre neuf au juge ; la mesure ci-dessus le corrobore (le cas reel 79k le
+// depasse de ~4x, la page triviale reste dessous). DEPASSABLE par max_chars, et la
+// troncature est EXPLICITE (jamais silencieuse) : le serveur en fait un en-tete qui
+// dit "tronque a X/Y" et renvoie vers max_chars (elargir) ou ref (cibler un
+// sous-arbre) - la coupe sur une frontiere de ligne pour ne pas laisser un demi-noeud.
+export const SNAPSHOT_MAX_CHARS_DEFAUT = 20000;
+
+/**
+ * G11 (lot6) : un instantane nav_lire plus long que la borne est TRONQUE et la
+ * troncature est SIGNALEE (tronque:true + longueur_totale), jamais une coupe
+ * silencieuse. Pur : se falsifie a sec sur le resultat du backend. Le levier
+ * `poste-nav-borne-muette` coupe le texte SANS lever tronque (coupe silencieuse) ->
+ * le vecteur qui exige "au-dela de la borne, tronque:true" ROUGIT.
+ * @param {{ok:boolean, texte?:string}} brut
+ * @param {{maxChars?:number}} [opt]
+ * @returns {{ok:boolean, texte?:string, tronque?:boolean, longueur_totale?:number}}
+ */
+export function bornerSnapshotNav(brut, { maxChars = SNAPSHOT_MAX_CHARS_DEFAUT } = {}) {
+  if (!brut || !brut.ok) return brut; // echec du backend : raison telle quelle
+  const texte = brut.texte ?? "";
+  const longueurTotale = texte.length;
+  if (longueurTotale <= maxChars) {
+    return { ...brut, texte, tronque: false, longueur_totale: longueurTotale };
+  }
+  // Coupe sur une frontiere de ligne (l'instantane est ligne par ligne) pour ne pas
+  // laisser un noeud a moitie ; on retombe sur maxChars brut si aucune ligne ne rentre.
+  const brute = texte.slice(0, maxChars);
+  const dernierRC = brute.lastIndexOf("\n");
+  const coupe = dernierRC > 0 ? brute.slice(0, dernierRC) : brute;
+  // SABOTAGE : coupe SILENCIEUSE (tronque a bien lieu, mais on ne le signale pas) ->
+  // un agent croirait la page entiere alors qu'il en manque les 3/4 (G11 tombe).
+  if (sabotaged("poste-nav-borne-muette")) {
+    return { ...brut, texte: coupe, tronque: false, longueur_totale: longueurTotale };
+  }
+  return { ...brut, texte: coupe, tronque: true, longueur_totale: longueurTotale };
+}
+
 /**
  * @param {{verbe:string, commande?:string, journalAvant:{ok:boolean, raison?:string}}} arg
  * @returns {{executer:boolean, raison?:string}}
