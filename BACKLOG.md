@@ -175,8 +175,26 @@ rejeu -> froide, rien supprimé). G10 reformulé + MESURÉ code-side (`ecrireRec
 altéré/outil inconnu -> indisponible avec raison, jamais chargé en silence ; vu rouge). OUTILS_POSTE
 19->20 (+poste_recette_rejouee). `RECETTE-poste-lot5.md` (3 gestes). Conception §8.5.
 
-S5c clic-focus NON MESURÉ (dialogue Sécurité Windows) - la voie ciblée, elle, marche même bureau
-sécurisé actif.
+**LOT 5c (le rejeu se déclare) 07/09** : livré (worktree lot5c). Recette Matteo (rejeu OK mais
+`rejouee` resté à 0 : l'agent avait rejoué SANS appeler `poste_recette_rejouee`) -> compteurs faux +
+refroidissement d'une recette utilisée à 30j. `formaterSectionRecettes` affiche l'ID `[<id>]` + une
+consigne en tête ("après un rejeu, appelle poste_recette_rejouee {id, ok}, sinon elle refroidira") ;
+descriptions `poste_recette_lire` <-> `poste_recette_rejouee` alignées (l'une renvoie à l'autre) ;
+PAS de détection auto (décision Matteo : le geste explicite est la seule source honnête, règle 13).
+Garantie POSTE-RECETTE-SECTION : levier `recette-section-sans-id` retire l'id -> l'agent ne peut plus
+nommer la recette à compter, vu rouge. Conception §8.6.
+
+**LOT 3bis (jeton + Chrome Windows + journal à la connexion) 07/09** : FAIT (#150, merge 56175b2).
+Jeton d'extension (lu de WORKSPACE/poste-nav/extension-token, passé en env, redacté ; absent -> G6) ;
+`--executable-path` Chrome Windows (le relais `--extension` ouvre lui-même le navigateur ; sans ce
+chemin il prend le Chrome local, pas celui de Matteo) ; Actions machine = le disque DÈS LA CONNEXION
+(poste.journal réémis à chaque connexion, garantie POSTE-SURFACE-CONNEXION, levier
+`poste-journal-connexion-coupee`). Preuve live dans le vrai Chrome Windows de Matteo (relais
+`ws://127.0.0.1`, extension attachée, browser_tabs OK). Conception §7.7.
+
+S5c clic-focus MESURÉ 07/09 18h33 (bureau libre, `s5c-pixel.py`) : pixel = clic + frappe, les deux
+passent (focus 853214->4262156, contrôle relu == marqueur). La voie ciblée marche même bureau
+sécurisé actif ; le pixel exige un bureau libre (SendInput ne traverse pas un secure desktop).
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 

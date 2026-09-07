@@ -98,9 +98,18 @@ const jrnEchec = [...jrnOk, { ts: "t4", slug: "jarvis", verbe: "saisir", ok: fal
     "G9 : ni froide ni douteuse surfacee (falsifie par recette-froide-surfacee)");
 
   const section = formaterSectionRecettes(surf);
-  assert.ok(/RECETTES DE CET AGENT/.test(section) && /- A/.test(section), "section rendue");
+  // "section rendue" tolere l'id present OU absent : il ne doit PAS etre le discriminant
+  // du levier (sinon le rouge sous recette-section-sans-id porterait un message ambigu).
+  assert.ok(/RECETTES DE CET AGENT/.test(section) && /- (\[a\] )?A\b/.test(section), "section rendue");
+  // Lot 5c : la section DOIT porter l'id (pour poste_recette_rejouee {id}) et la
+  // consigne de signaler le rejeu. Temoin ; le levier recette-section-sans-id retire
+  // l'id -> CETTE assertion ROUGIT (l'agent rejoue alors sans pouvoir compter).
+  assert.ok(section.includes("[a]"),
+    "temoin : la section affiche l'id de la recette (falsifie par recette-section-sans-id)");
+  assert.ok(/poste_recette_rejouee \{id, ok\}/.test(section),
+    "temoin : la consigne demande d'appeler poste_recette_rejouee {id, ok} apres un rejeu");
   assert.ok(/RECETTES DE CET AGENT/.test(formaterCarte([{ titre: "x", texte: "y" }], section)), "la carte porte la section");
-  console.log("OK G9 surfacage");
+  console.log("OK G9 surfacage + consigne rejeu (id + poste_recette_rejouee)");
 }
 
 // --- PR (b) rejeu : compteurs, 2 echecs -> douteuse, froide rejouee -> active ---

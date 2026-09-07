@@ -1237,6 +1237,18 @@ const CASES = [
     sabotage: "recette-fichier-altere-charge",
     breaks: "lireRecettes charge sans valider : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible",
   },
+  {
+    id: "POSTE-RECETTE-SECTION",
+    guarantee: "la section Recettes de la carte affiche l'id de chaque recette (pour que l'agent puisse appeler poste_recette_rejouee {id}) et la consigne de signaler le rejeu (lot 5c, recette Matteo 07/09)",
+    // Le rejeu n'est compte que par le geste explicite de l'agent (decision Matteo : pas
+    // de detection auto). Sans l'id affiche, il ne peut pas nommer la recette a compter ->
+    // rejouee reste a 0, compteurs faux, refroidissement d'une recette utilisee. Le vecteur
+    // asserte que la section rendue porte l'id ET la consigne (temoin) ; le levier retire
+    // l'id -> l'assertion d'id ROUGIT.
+    script: "test-poste-recettes.mjs",
+    sabotage: "recette-section-sans-id",
+    breaks: "formaterSectionRecettes n'affiche plus l'id des recettes : l'agent ne peut plus appeler poste_recette_rejouee {id}, le rejeu n'est jamais compte",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

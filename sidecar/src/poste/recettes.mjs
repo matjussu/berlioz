@@ -207,15 +207,34 @@ export function recettesPourCarte(recettes, outilsMontes = []) {
     .slice(0, CARTE_MAX);
 }
 
-/** Rend la section "RECETTES DE CET AGENT" pour la carte (texte), ou "" si aucune. */
+/**
+ * Rend la section "RECETTES DE CET AGENT" pour la carte (texte), ou "" si aucune.
+ *
+ * Chaque ligne porte l'ID de la recette (entre crochets) : sans lui, l'agent ne peut
+ * pas appeler `poste_recette_rejouee {id, ok}` apres avoir rejoue (recette de Matteo
+ * 07/09 : rejeu reussi mais `rejouee` reste a 0, l'agent avait rejoue SANS signaler ->
+ * compteurs faux et refroidissement d'une recette pourtant utilisee). La CONSIGNE en
+ * tete demande explicitement ce geste - decision Matteo : PAS de detection automatique
+ * du rejeu, c'est l'agent qui le declare.
+ *
+ * Le levier `recette-section-sans-id` retire l'id des lignes -> le vecteur qui exige
+ * "la section montre l'id" ROUGIT (sans id, pas de rejeu comptable).
+ */
 export function formaterSectionRecettes(recettesFiltrees) {
   if (!recettesFiltrees || recettesFiltrees.length === 0) return "";
+  const avecId = !sabotaged("recette-section-sans-id");
   const lignes = recettesFiltrees.map((r) => {
+    const id = avecId ? `[${r.id}] ` : "";
     const decl = (r.declencheurs || []).length ? ` (quand : ${r.declencheurs.join(", ")})` : "";
     const suite = (r.etapes || []).map((e) => e.outil).join(" -> ");
-    return `- ${r.tache}${decl} : ${suite}`;
+    return `- ${id}${r.tache}${decl} : ${suite}`;
   });
-  return ["", "RECETTES DE CET AGENT (rejoue au lieu de re-raisonner ; les <...> sont a remplir) :", ...lignes].join("\n");
+  return [
+    "",
+    "RECETTES DE CET AGENT (rejoue au lieu de re-raisonner ; les <...> sont a remplir) :",
+    "Apres avoir rejoue une recette, appelle poste_recette_rejouee {id, ok} pour que je m'en souvienne ; sinon elle refroidira.",
+    ...lignes,
+  ].join("\n");
 }
 
 /** Resume d'une recette pour poste_capacites (id, tache, etat, rejouee). */
