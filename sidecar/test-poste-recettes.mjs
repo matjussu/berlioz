@@ -14,6 +14,7 @@ import path from "node:path";
 import {
   kebab, idUnique, gabariserVerbe, consignerRecette, recettesPourCarte,
   formaterSectionRecettes, lireRecettes, ecrireRecettes, PLAFOND_RECETTES,
+  validerRecette, rejouerRecette, refroidirRecettes, REFROID_JOURS, MAX_ECHECS,
 } from "./src/poste/recettes.mjs";
 import { formaterCarte } from "./src/poste/carte.mjs";
 import { OUTILS_POSTE, OUTILS_POSTE_COURTS } from "./src/poste/serveur.mjs";
@@ -36,10 +37,10 @@ const jrnEchec = [...jrnOk, { ts: "t4", slug: "jarvis", verbe: "saisir", ok: fal
 
 // --- preapprobation + short names ---
 {
-  for (const t of ["poste_recette_consigner", "poste_recette_lire"]) {
+  for (const t of ["poste_recette_consigner", "poste_recette_lire", "poste_recette_rejouee"]) {
     assert.ok(OUTILS_POSTE.includes(`mcp__poste__${t}`), `outil pre-approuve : ${t}`);
   }
-  assert.equal(OUTILS_POSTE.length, 19, "19 outils poste pre-approuves (17 + 2 recette)");
+  assert.equal(OUTILS_POSTE.length, 20, "20 outils poste pre-approuves (17 + 3 recette)");
   assert.ok(OUTILS_POSTE_COURTS.includes("poste_fenetres") && OUTILS_POSTE_COURTS.includes("poste_recette_lire"), "noms courts");
   console.log("OK preapprobation + noms courts");
 }
@@ -100,6 +101,60 @@ const jrnEchec = [...jrnOk, { ts: "t4", slug: "jarvis", verbe: "saisir", ok: fal
   assert.ok(/RECETTES DE CET AGENT/.test(section) && /- A/.test(section), "section rendue");
   assert.ok(/RECETTES DE CET AGENT/.test(formaterCarte([{ titre: "x", texte: "y" }], section)), "la carte porte la section");
   console.log("OK G9 surfacage");
+}
+
+// --- PR (b) rejeu : compteurs, 2 echecs -> douteuse, froide rejouee -> active ---
+{
+  const base = [{ id: "r", tache: "t", etapes: [{ outil: "poste_fenetres" }], etat: "active", rejouee: 0, echecs: 0 }];
+  let s = rejouerRecette(base, "r", true);
+  assert.equal(s.recette.rejouee, 1, "rejouee++");
+  assert.ok(s.recette.dernier_rejeu, "dernier_rejeu pose");
+  s = rejouerRecette(s.recettes, "r", false);
+  s = rejouerRecette(s.recettes, "r", false);
+  assert.equal(s.recette.etat, "douteuse", `${MAX_ECHECS} echecs -> douteuse (sort de la carte)`);
+  assert.equal(rejouerRecette(base, "absent", true).ok, false, "id inconnu -> refus");
+  const froide = [{ id: "f", tache: "t", etapes: [{ outil: "poste_fenetres" }], etat: "froide", rejouee: 3 }];
+  assert.equal(rejouerRecette(froide, "f", true).recette.etat, "active", "froide rejouee ok -> active (ressert)");
+  console.log("OK rejeu (compteurs, douteuse, froide->active)");
+}
+
+// --- PR (b) refroidissement au montage : 30j sans rejeu -> froide, rien supprime ---
+{
+  const vieux = new Date(Date.now() - (REFROID_JOURS + 1) * 864e5).toISOString();
+  const recent = new Date().toISOString();
+  const rr = refroidirRecettes([
+    { id: "v", tache: "t", etapes: [], etat: "active", nee_le: vieux },
+    { id: "n", tache: "t", etapes: [], etat: "active", dernier_rejeu: recent },
+    { id: "d", tache: "t", etapes: [], etat: "douteuse", nee_le: vieux },
+  ]);
+  assert.equal(rr.change, true, "un etat a change");
+  assert.equal(rr.recettes.find((r) => r.id === "v").etat, "froide", "active vieille -> froide");
+  assert.equal(rr.recettes.find((r) => r.id === "n").etat, "active", "active recente reste active");
+  assert.equal(rr.recettes.find((r) => r.id === "d").etat, "douteuse", "douteuse inchangee");
+  assert.equal(rr.recettes.length, 3, "rien supprime");
+  console.log("OK refroidissement");
+}
+
+// --- G10' : un fichier ALTERE (outil inconnu) est rendu INDISPONIBLE avec raison,
+//     jamais charge en silence comme actif. FALSIFIE par recette-fichier-altere-charge. ---
+{
+  assert.equal(validerRecette({ id: "a", tache: "t", etapes: [{ outil: "poste_bidon" }] }, OUTILS_POSTE_COURTS).ok, false, "validerRecette : outil inconnu -> ko");
+  assert.equal(validerRecette({ id: "a", tache: "t", etapes: [{ outil: "poste_fenetres" }] }, OUTILS_POSTE_COURTS).ok, true, "validerRecette : ok");
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "poste-recg10-"));
+  try {
+    ecrireRecettes(dir, "z", [
+      { id: "ok", tache: "OK", etapes: [{ outil: "poste_fenetres" }], etat: "active" },
+      { id: "bad", tache: "BAD", etapes: [{ outil: "poste_bidon" }], etat: "active" },
+    ]);
+    const l = lireRecettes(dir, "z", { outilsConnus: OUTILS_POSTE_COURTS });
+    const bad = l.recettes.find((r) => r.id === "bad");
+    assert.equal(l.recettes.find((r) => r.id === "ok").etat, "active", "la valide reste active");
+    if (bad.etat === "indisponible") assert.ok(bad.indispo_raison, "raison portee");
+    assert.equal(bad.etat, "indisponible",
+      "G10' : un fichier altere (outil inconnu) est rendu INDISPONIBLE, jamais 'active' en silence (falsifie par recette-fichier-altere-charge)");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log("OK G10' fichier altere");
 }
 
 console.log("\ntest-poste-recettes : TOUT VERT");

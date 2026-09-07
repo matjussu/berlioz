@@ -157,7 +157,7 @@ function fauxClient({ connecte }) {
                    "poste_nav_touche", "poste_nav_onglets", "poste_nav_capture"]) {
     assert.ok(OUTILS_POSTE.includes(`mcp__poste__${t}`), `outil nav pre-approuve : ${t}`);
   }
-  assert.equal(OUTILS_POSTE.length, 19, "19 outils poste pre-approuves (10 + 7 nav + 2 recette)");
+  assert.equal(OUTILS_POSTE.length, 20, "20 outils poste pre-approuves (10 + 7 nav + 3 recette)");
   const srv = creerServeurPoste(async () => ({ ok: true, data: {} }));
   assert.ok(srv, "serveur cree avec les outils nav");
   console.log("OK verbes + cibles + pre-approbation + serveur");

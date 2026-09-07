@@ -58,7 +58,7 @@ import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
 import { journaliserPoste, journalAvantGeste, lireJournalPourEcran, lireJournalPoste } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
-import { lireRecettes, ecrireRecettes, consignerRecette, recettesPourCarte, formaterSectionRecettes, resumeRecette } from "./poste/recettes.mjs";
+import { lireRecettes, ecrireRecettes, consignerRecette, recettesPourCarte, formaterSectionRecettes, resumeRecette, rejouerRecette, refroidirRecettes } from "./poste/recettes.mjs";
 import { OUTILS_POSTE_COURTS } from "./poste/serveur.mjs";
 import { decisionGeste, cibleGeste, cibleGesteNav, VERBES_WINDOWS, VERBES_NAV, finaliserTexteFenetre, finaliserSnapshotNav } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
@@ -2679,7 +2679,7 @@ function startAgent(slug) {
           // relecture apres compaction. Meme fonction pure, memes registres (slug,
           // pairs resolus, connecteurs attribues, etat des paliers). Lot 5 : + la
           // section RECETTES de cet agent, filtree (actives + outils montes, G9).
-          const { recettes: recettesAgent } = lireRecettes(WORKSPACE, slug);
+          const { recettes: recettesAgent } = lireRecettes(WORKSPACE, slug, { outilsConnus: OUTILS_POSTE_COURTS });
           const sectionRecettes = formaterSectionRecettes(recettesPourCarte(recettesAgent, OUTILS_POSTE_COURTS));
           const carte = formaterCarte(
             carteDesChemins({
@@ -2785,7 +2785,7 @@ function startAgent(slug) {
           // jamais - G10). Pas un geste sur le monde -> pas de G2. Refus explicite si
           // sequence vide/echec ou plafond 30.
           const entries = lireJournalPoste(WORKSPACE);
-          const { recettes: dejaLa } = lireRecettes(WORKSPACE, slug);
+          const { recettes: dejaLa } = lireRecettes(WORKSPACE, slug, { outilsConnus: OUTILS_POSTE_COURTS });
           const r = consignerRecette({
             slug, tache: params.tache, declencheurs: params.declencheurs,
             nbGestes: params.nb_gestes, journalEntries: entries, recettesExistantes: dejaLa,
@@ -2797,10 +2797,22 @@ function startAgent(slug) {
             child.send({ type: "bus-result", callId: msg.callId, ok: true, data: r.recette });
           }
         } else if (verbe === "recette_lire") {
-          const { recettes: toutes } = lireRecettes(WORKSPACE, slug);
+          const { recettes: toutes } = lireRecettes(WORKSPACE, slug, { outilsConnus: OUTILS_POSTE_COURTS });
           const rec = toutes.find((x) => x.id === params.id);
           if (!rec) child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `recette inconnue : ${params.id}` });
           else child.send({ type: "bus-result", callId: msg.callId, ok: true, data: rec });
+        } else if (verbe === "recette_rejouee") {
+          // Lot 5 (PR b) : l'agent dit si un rejeu a marche -> le superviseur met a jour
+          // les compteurs (2 echecs -> douteuse, une froide rejouee ok -> active) et
+          // ecrit. L'agent ne touche jamais ce fichier (G10).
+          const { recettes: avant } = lireRecettes(WORKSPACE, slug, { outilsConnus: OUTILS_POSTE_COURTS });
+          const r = rejouerRecette(avant, params.id, !!params.ok);
+          if (!r.ok) {
+            child.send({ type: "bus-result", callId: msg.callId, ok: false, error: r.raison });
+          } else {
+            ecrireRecettes(WORKSPACE, slug, r.recettes);
+            child.send({ type: "bus-result", callId: msg.callId, ok: true, data: r.recette });
+          }
         } else {
           child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });
         }
@@ -2843,6 +2855,14 @@ function startAgent(slug) {
     ? fs.readdirSync(path.join(WORKSPACE, "agents")).filter((s) => s !== slug)
     : voisins(lireGraphe(WORKSPACE), slug);
   const peers = resoudrePairsDepuisSlugs(voisinsSlugs);
+  // Lot 5 : REFROIDISSEMENT au montage. Une recette active sans rejeu depuis
+  // REFROID_JOURS passe froide (hors carte, GARDEE - rien n'est supprime). Ecrit
+  // seulement si un etat change. Best-effort : ne jamais empecher un demarrage d'agent.
+  try {
+    const { recettes: recAv } = lireRecettes(WORKSPACE, slug, { outilsConnus: OUTILS_POSTE_COURTS });
+    const { recettes: recAp, change } = refroidirRecettes(recAv);
+    if (change) ecrireRecettes(WORKSPACE, slug, recAp);
+  } catch (e) { process.stderr.write(`[poste-recettes] refroidissement ignore (${String(e?.message ?? e)})\n`); }
   child.send({
     type: "start",
     slug,

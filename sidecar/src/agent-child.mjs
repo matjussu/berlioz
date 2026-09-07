@@ -1014,7 +1014,7 @@ async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [],
         // Lot 5 : la section RECETTES de cet agent, filtree (actives + outils montes,
         // G9). Lecture read-only de son propre fichier (le superviseur en est le seul
         // ecrivain, G10). Guarde si workspaceDir absent (vieux message start).
-        const { recettes } = workspaceDir ? lireRecettes(workspaceDir, mySlug) : { recettes: [] };
+        const { recettes } = workspaceDir ? lireRecettes(workspaceDir, mySlug, { outilsConnus: OUTILS_POSTE_COURTS }) : { recettes: [] };
         const sectionRecettes = formaterSectionRecettes(recettesPourCarte(recettes, OUTILS_POSTE_COURTS));
         return formaterCarte(
           carteDesChemins({
