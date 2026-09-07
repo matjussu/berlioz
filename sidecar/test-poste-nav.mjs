@@ -105,7 +105,7 @@ function fauxClient({ connecte }) {
 // --- G6 detection reelle : extension absente -> etat et geste rendent une RAISON
 //     (ne rougit sous aucun levier : controle POSITIF de la porte G6). ---
 {
-  const absent = creerBackendNavigateur({ spawnFn: fauxSpawn, clientFactory: () => fauxClient({ connecte: false }), demarrageMs: 1500 });
+  const absent = creerBackendNavigateur({ spawnFn: fauxSpawn, clientFactory: () => fauxClient({ connecte: false }), lireJeton: () => "faux-jeton", demarrageMs: 1500 });
   const e = await absent.etat();
   assert.equal(e.ok, false, "extension absente -> etat ok:false");
   assert.ok(typeof e.raison === "string" && /extension/i.test(e.raison), "etat dit pourquoi (extension)");
@@ -113,6 +113,47 @@ function fauxClient({ connecte }) {
   assert.equal(g.ok, false, "geste sans extension -> echec explicite");
   assert.ok(g.raison && g.raison.length > 0, "echec EXPLICITE (raison), jamais un hang muet");
   console.log("OK G6 detection reelle (extension absente -> raison)");
+}
+
+// --- Jeton d'extension (lot 3bis) : sans jeton, poste_capacites NOMME le fichier
+//     a poser (G6) ; avec jeton, on procede a la sonde live. lireJeton injectable :
+//     le test ne depend pas du vrai ~/AgentDesk/poste-nav/extension-token. ---
+{
+  const sansJeton = creerBackendNavigateur({ spawnFn: fauxSpawn, clientFactory: () => fauxClient({ connecte: true }), lireJeton: () => null, demarrageMs: 1500 });
+  const e = await sansJeton.etat();
+  assert.equal(e.ok, false, "jeton absent -> etat ok:false (avant meme de spawner)");
+  assert.ok(/jeton d'extension absent/.test(e.raison) && /extension-token/.test(e.raison), "G6 : la raison NOMME le fichier a poser");
+  const avecJeton = creerBackendNavigateur({ spawnFn: fauxSpawn, clientFactory: () => fauxClient({ connecte: true }), lireJeton: () => "faux-jeton", demarrageMs: 1500 });
+  assert.equal((await avecJeton.etat()).ok, true, "jeton present + extension connectee -> etat ok");
+  console.log("OK jeton d'extension (G6 nomme le fichier absent)");
+}
+
+// --- Chemin de l'executable navigateur (lot 3bis) : en mode --extension le relais
+//     OUVRE lui-meme un navigateur ; pour le Chrome WINDOWS de Matteo il faut lui
+//     passer --executable-path <chrome.exe>. resoudreExecutable injectable : le test
+//     ne depend pas d'un vrai chrome.exe sur ce poste. On CAPTURE les args du spawn. ---
+{
+  const spawnCapteur = (capt) => ({ args }) => { capt.args = args; return fauxSpawn(); };
+
+  const cA = {};
+  const avecExe = creerBackendNavigateur({
+    spawnFn: spawnCapteur(cA), clientFactory: () => fauxClient({ connecte: true }),
+    lireJeton: () => "faux-jeton", resoudreExecutable: () => "/mnt/c/faux/chrome.exe", demarrageMs: 1500,
+  });
+  await avecExe.appel("nav_onglets", { action: "list" });
+  const i = cA.args.indexOf("--executable-path");
+  assert.ok(i >= 0 && cA.args[i + 1] === "/mnt/c/faux/chrome.exe",
+    "exe resolu -> --executable-path <chemin> passe au spawn (le relais ouvre CE navigateur)");
+
+  const cB = {};
+  const sansExe = creerBackendNavigateur({
+    spawnFn: spawnCapteur(cB), clientFactory: () => fauxClient({ connecte: true }),
+    lireJeton: () => "faux-jeton", resoudreExecutable: () => null, demarrageMs: 1500,
+  });
+  await sansExe.appel("nav_onglets", { action: "list" });
+  assert.ok(!cB.args.includes("--executable-path"),
+    "exe non resolu -> pas de --executable-path (playwright prend le Chrome local, comme l'e2e)");
+  console.log("OK executable navigateur (--executable-path passe si resolu, absent sinon)");
 }
 
 // --- G6 LIVRAISON : extension connectee -> le geste ABOUTIT. FALSIFIE par

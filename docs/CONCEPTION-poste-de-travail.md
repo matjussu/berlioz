@@ -108,15 +108,22 @@ Programs\Python\Python313\`), Chrome Windows, WSLInterop `enabled`, ecran unique
   coordonnees part vers la fenetre SOUS le curseur et l'active comme un humain -
   ce n'est pas soumis au meme verrou. Le mode pixel (dernier recours pour "toutes
   les apps" : canvas, jeux, Electron sans UIA) = clic aux coordonnees PUIS frappe.
-- S5c (mode pixel, sur cible-win32 que la sonde possede, sans taskkill) : la regle
-  de correctness a REFUSE de cliquer parce que la fenetre sous le curseur n'etait
-  pas la cible attendue (`WindowFromPoint != hwnd cible`) -> la regle FONCTIONNE.
-  La mesure clic->focus->frappe elle-meme est BLOQUEE PAR L'ENVIRONNEMENT, pas par
-  le mecanisme : un dialogue "Securite Windows" (secure desktop, `Shell_SystemDim`
-  topmost 0,0,1536,864) etait present sur la machine de Matteo depuis avant les
-  sondes et couvre l'ecran. NON MESURE tant que ce dialogue n'est pas ferme ;
-  a re-lancer ensuite (`s5c-pixel.py`). Hypothese clic->focus : PLAUSIBLE, non
-  etablie.
+- S5c (mode pixel, sur cible-win32 que la sonde possede, sans taskkill) - DEUX temps :
+  - 1er passage (dialogue Securite Windows / secure desktop actif) : la regle de
+    correctness a REFUSE de cliquer parce que la fenetre sous le curseur n'etait pas
+    la cible attendue (`WindowFromPoint != hwnd cible`) -> la regle FONCTIONNE, et le
+    refus a evite un clic hors cible.
+  - 2e passage MESURE (07/09 18h33, bureau libre, `s5c-pixel.py`, Matteo devant
+    l'ecran) : clic SendInput aux coordonnees du centre de la cible -> `clic_a_donne_
+    focus_a_ma_fenetre = true` (`GetForegroundWindow` 853214 avant -> 4262156 apres =
+    le HWND de la cible) PUIS frappe globale SendInput -> `frappe_ok = true` (le
+    controle relu == le marqueur tape). Le clic prend donc le focus comme un humain
+    (pas soumis au foreground-lock de `SetForegroundWindow`) et la frappe globale
+    atteint alors la bonne fenetre. Erreur benigne WNDPROC/WPARAM au `WM_CLOSE` de
+    nettoyage, sans effet sur la mesure. VERDICT : **pixel = clic + frappe** (etabli),
+    ce qui corrige le defaut S5 "input global inutilisable" - il l'etait pour une
+    PRISE DE FOCUS programmatique, pas pour un clic qui active la fenetre sous le
+    curseur.
 - CONSTAT bureau securise : un dialogue UAC/securite/Hello isole l'entree (secure
   desktop). `SendInput` ne le traverse pas (design Windows). Limite reelle pour
   "agir pendant que Matteo travaille" : quand un tel dialogue est actif, aucun
@@ -135,12 +142,13 @@ Programs\Python\Python313\`), Chrome Windows, WSLInterop `enabled`, ecran unique
   element -> HWND -> Post/SendMessage, ou UIA Invoke/ValuePattern) - mesure, ne
   vole pas le focus, compatible "agir pendant qu'il travaille". (2) REPLI PIXEL
   (canvas/jeux/Electron sans UIA) = clic SendInput aux coordonnees PUIS frappe,
-  SOUS la regle de correctness ci-dessus. Statut clic->focus->frappe : NON MESURE
-  (dialogue Securite Windows / secure desktop actif sur la machine de Matteo,
-  absent, retour a heure inconnue - info Jarvis 07/09). DEFAUT tant que non
-  mesure : "mode pixel = CLIC SEULEMENT" (pas de frappe globale). S5c
-  (s5c-pixel.py) a relancer des que Matteo ferme le dialogue ; ce verdict sera mis
-  a jour a ce moment. JAMAIS de frappe globale sans verifier la cible d'abord.
+  SOUS la regle de correctness ci-dessus. Statut clic->focus->frappe : **MESURE le
+  07/09 18h33** (S5c 2e passage, bureau libre, `s5c-pixel.py`) : clic + frappe, les
+  deux passent (focus 853214->4262156, controle relu == marqueur). Le repli pixel
+  fonctionne sur bureau libre. LIMITE inchangee : sur bureau securise (dialogue
+  UAC/securite/Hello), `SendInput` ne traverse pas le secure desktop - aucun agent
+  n'agit alors, `poste_capacites` le signale. JAMAIS de frappe globale sans verifier
+  la cible d'abord (regle de correctness ci-dessus).
 
 ### S2 - Chrome connecte -> port WSL (sonde `s2-navigateur/`)
 - PORTEUR : un process Windows joint un listener WSL via `127.0.0.1:PORT` sur un
@@ -486,6 +494,57 @@ par extension.
   (`RECETTE-poste-lot3.md`), premiere chose de son retour. Le reste du pipeline est prouve
   (7.5). Si l'e2e Matteo montre que 127.0.0.1 ne suffit pas depuis Windows, repli
   `--host 0.0.0.0 --allowed-hosts <ip-wsl>`, avec la mesure ecrite.
+
+### 7.7 Lot 3bis - appairage reel du Chrome de Matteo (07/09, ordre 2026-09-07-1830)
+
+La recette de Matteo (07/09, retour devant l'ecran) a trouve trois manques entre l'e2e
+prouve (7.5, mon Chrome Linux) et son Chrome Windows reel. Mesures : lecture de
+`playwright-core` 1.63.0-alpha (`coreBundle.js`, extraits cites, 07/09).
+
+- **Jeton d'appairage.** L'extension affiche un jeton `PLAYWRIGHT_MCP_EXTENSION_TOKEN`
+  que le relais met dans l'URL de connexion (`coreBundle.js` : `if (token)
+  url.searchParams.set("token", token)`). Sans lui, l'extension ne s'appaire pas. Le
+  backend lit `WORKSPACE/poste-nav/extension-token` (`WORKSPACE = ROSTER_WORKSPACE ||
+  ~/AgentDesk`) et le passe **en env** du process MCP (`PLAYWRIGHT_MCP_EXTENSION_TOKEN`),
+  jamais en argv. SECRET : redacte du stderr avant tout log, jamais messagie ni commite.
+  Fichier absent -> `poste_capacites` rend "jeton d'extension absent : <chemin>" (G6),
+  avant meme de spawner. Vecteur : `test-poste-nav.mjs` (absent -> G6 nomme le fichier ;
+  present + connecte -> ok).
+- **Executable du navigateur.** En mode `--extension`, le relais **ouvre lui-meme un
+  navigateur** sur `connect.html` (`coreBundle.js` : `spawn(executablePath, [href], {
+  detached, ... })`) : c'est CE navigateur dont l'extension joint le relais. Sans
+  `executablePath`, `registry.findExecutable` prend le Chrome LOCAL - mon Chrome Linux en
+  e2e, pas celui de Matteo. Pour ouvrir son **Chrome Windows** (profil de Matteo,
+  extension deja installee), le backend passe `--executable-path <chrome.exe Windows>`
+  (lu dans `resolveExtensionOptions` : `cliOptions.executablePath ??
+  PLAYWRIGHT_MCP_EXECUTABLE_PATH`). Resolution : `WORKSPACE/poste-nav/chrome-path` (une
+  ligne) si present, sinon le defaut `/mnt/c/Program Files/Google/Chrome/Application/
+  chrome.exe` **s'il existe** (verifie present 07/09), sinon rien (Chrome local). NON
+  secret -> en argv. Vecteur : `test-poste-nav.mjs` capture les args du spawn (exe resolu
+  -> `--executable-path` present ; null -> absent).
+- **Relais WS, host de l'URL (mesure, regle 13).** Le relais fait `listen(0, void 0, "")`
+  -> hostname resolu a `"localhost"` (`coreBundle.js` : `hostname ??= "localhost"`), et
+  l'URL rendue est `ws://${urlHostFromAddress(address)}:<port>` ou `urlHostFromAddress`
+  rend `127.0.0.1` (IPv4) ou `[::1]` (IPv6) selon la famille du bind. Si `127.0.0.1`,
+  Windows->WSL forwarde (comme 8790, S2) : OK. Si `[::1]`, le forwarding IPv6 loopback
+  Windows->WSL est l'inconnue (cf le pendant Windows-localhost=::1 deja rencontre). A
+  CONFIRMER a la recette live : si l'extension ne joint jamais le relais, suspecter `[::1]`
+  et relever le host reel de l'URL (`DEBUG=pw:mcp`). Aucun flag ne force ce host en mode
+  extension (le relais fixe `listen(0, void 0, "")`).
+- **Ecran "Actions machine" = le disque DES LA CONNEXION (correctif de la garantie Lot 4).**
+  La recette de Matteo (mesure 18h40 : exe e92bb92 rouvert, panneau "Aucune action machine
+  depuis le demarrage" alors que `poste-journal.ndjson` avait 14+ lignes) a montre que la
+  garantie Lot 4 "l'ecran = le disque" n'etait tenue qu'APRES un geste : `emettreJournal
+  Poste` n'etait appele qu'apres une action (supervisor.mjs 2712/2750/2780), jamais a la
+  connexion. Correctif : le superviseur emet `poste.journal` des le `supervisor.ready` (au
+  demarrage), et le dev-bridge le **retient** (`evenementRetenuPourConnexion`) pour le
+  re-envoyer a CHAQUE connexion, exactement le motif de `supervisor.ready` (le backlog du
+  pont est a usage unique, splice a la 1re connexion). Garantie (regle 9) : vecteur a froid
+  `test-poste-connexion.mjs` (journal plein sur disque + aucun geste -> retention vraie ;
+  temoin : le disque a des lignes) ; levier `poste-journal-connexion-coupee` coupe la
+  retention -> une connexion sans geste ne recoit plus le journal -> rougit
+  (`POSTE-SURFACE-CONNEXION` dans `test-falsification.mjs`, jumeau temporel de
+  `POSTE-SURFACE`).
 
 ---
 

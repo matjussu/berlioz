@@ -21,17 +21,45 @@ une installation ; le web (palier 1) est natif.
    Prérequis : Python pour Windows installé (python.org). Mesuré le 07/09 :
    Python 3.13.12, install `--user` en ~53 s la première fois, sans admin.
 
-2. **Extension Chrome** (palier navigateur, Lot 3). Le backend (Playwright MCP en mode
-   extension) est dans le moteur et démarre tout seul au premier geste nav ; il reste UNE
-   chose manuelle : installer l'extension dans le Chrome de Matteo et la connecter.
-   - Dans le Chrome de Matteo, installer **« Playwright Extension »** depuis le Chrome Web
-     Store (id `mmlmfjhmonkocbjadbfplnigmagldckm`).
-     `https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm`
-   - Ouvrir le popup de l'extension et **connecter** au serveur du poste (relais WSL sur
-     `127.0.0.1`, port par défaut 9333 ou `ROSTER_POSTE_NAV_PORT`). Un clic.
-   - Vérifier avec **`poste_capacites`** (côté agent) : le palier « Paliers 2-3 - Chrome
-     connecté » passe à **DISPONIBLE** (« extension connectée »). Tant que ce n'est pas
-     fait, il affiche la raison (« extension Chrome non connectée ») — il ne pend pas (G6).
+2. **Extension Chrome + appairage** (palier navigateur, Lot 3). Le backend (Playwright MCP
+   en mode extension) est dans le moteur et démarre tout seul au premier geste nav. Il
+   reste trois choses à poser une fois, côté Matteo.
+
+   a. **Installer l'extension** « Playwright Extension » dans le Chrome de Matteo depuis le
+      Chrome Web Store (id `mmlmfjhmonkocbjadbfplnigmagldckm`) :
+      `https://chromewebstore.google.com/detail/playwright-extension/mmlmfjhmonkocbjadbfplnigmagldckm`
+
+   b. **Poser le jeton d'appairage.** L'extension affiche un jeton
+      (`PLAYWRIGHT_MCP_EXTENSION_TOKEN`) dans son popup. Le copier dans le fichier
+      **`$WORKSPACE/poste-nav/extension-token`** (une seule ligne, le jeton), où
+      `$WORKSPACE` = `ROSTER_WORKSPACE`, sinon `~/AgentDesk` par défaut. Hors dépôt,
+      droits **600** :
+      ```bash
+      mkdir -p ~/AgentDesk/poste-nav
+      printf '%s' 'LE-JETON-AFFICHE-PAR-L-EXTENSION' > ~/AgentDesk/poste-nav/extension-token
+      chmod 600 ~/AgentDesk/poste-nav/extension-token
+      ```
+      Le moteur lit ce fichier et passe le jeton au Playwright MCP en variable
+      d'environnement (jamais dans un log, un message, ni le dépôt). **Fichier absent ->
+      `poste_capacites` affiche « jeton d'extension absent : <chemin> »** (G6) : rien ne
+      pend, la raison nomme le fichier à poser.
+
+   c. **(Chrome Windows) indiquer l'exécutable.** En mode extension, le relais Playwright
+      **ouvre lui-même un navigateur** sur sa page de connexion : c'est CE navigateur dont
+      l'extension joint le relais. Pour que ce soit le **Chrome Windows de Matteo** (son
+      profil, l'extension déjà installée) et non un Chrome Linux du moteur, le moteur passe
+      `--executable-path` au Playwright MCP. Par défaut il prend
+      `/mnt/c/Program Files/Google/Chrome/Application/chrome.exe` **s'il existe**. Chemin
+      différent (Chrome portable, autre disque) : le poser dans
+      **`$WORKSPACE/poste-nav/chrome-path`** (une seule ligne = le chemin). Fichier absent
+      ET défaut absent -> le moteur laisse Playwright ouvrir le Chrome **local** (cas Linux
+      de l'e2e).
+
+   d. **Vérifier** avec **`poste_capacites`** (côté agent) : le palier « Paliers 2-3 -
+      Chrome connecté » passe à **DISPONIBLE** (« extension connectée »). Au premier geste
+      nav, le Chrome Windows s'ouvre sur la page de connexion dans le profil de Matteo, et
+      l'extension joint le relais WSL (`ws://localhost:<port>`, Windows -> WSL). Tant que ce
+      n'est pas fait, `poste_capacites` affiche la raison — il ne pend pas (G6).
 
 3. **Sessions connectées** (comptes Google, etc.) : attribuées par agent dans Réglages,
    hors périmètre de cette installation.

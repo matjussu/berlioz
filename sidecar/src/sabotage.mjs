@@ -878,6 +878,15 @@ export const SABOTAGES = {
   // protection contre une ecriture a la main : ne jamais faire confiance a ce qu'on relit.
   "recette-fichier-altere-charge":
     "lireRecettes charge les recettes SANS valider (schema/outil) : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible avec raison (G10' tombe).",
+
+  // ---- Lot 3bis CORRECTIF SURFACE ACTIONS MACHINE (07/09, recette Matteo). Le
+  // dev-bridge doit RETENIR poste.journal (comme supervisor.ready) et le re-envoyer
+  // a CHAQUE connexion, sinon l'ecran Actions machine est vide au demarrage alors que
+  // poste-journal.ndjson a des lignes (le backlog est a usage unique). Ce levier coupe
+  // la retention -> une connexion sans geste ne recoit plus le journal du disque -> le
+  // vecteur qui exige "l'ecran = le disque A LA CONNEXION" ROUGIT.
+  "poste-journal-connexion-coupee":
+    "le dev-bridge ne retient plus poste.journal pour re-envoi a chaque connexion : une connexion sans aucun geste ne recoit plus le journal du disque, la surface Actions machine reste vide au demarrage (correctif lot 3bis tombe).",
 };
 
 /**

@@ -23,6 +23,7 @@
 // faux client) permettent de tester G6 sans un vrai Chrome ni un vrai serveur.
 
 import { spawn as nodeSpawn } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,68 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // bin: {"playwright-mcp":"cli.js"} (mesure 07/09). On lance `node cli.js` plutot
 // que le .bin (independant du bit d'execution / du shebang).
 export const CLI_PLAYWRIGHT_MCP = path.join(__dirname, "..", "..", "node_modules", "@playwright", "mcp", "cli.js");
+
+// JETON D'APPAIRAGE de l'extension (lot 3bis, 07/09). L'extension "Playwright
+// Extension" dans le Chrome de Matteo affiche un jeton d'appairage. Il est range
+// HORS depot, mode 600, a WORKSPACE/poste-nav/extension-token (WORKSPACE =
+// ROSTER_WORKSPACE || ~/AgentDesk). playwright-core le lit dans
+// process.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN (mesure 07/09, coreBundle.js :
+// `const token = process.env.PLAYWRIGHT_MCP_EXTENSION_TOKEN; if (token)
+// url.searchParams.set("token", token)`) et l'ajoute a l'URL de relais que joint
+// l'extension. SECRET : le backend le passe en env du process MCP et le REDACTE des
+// logs ; jamais dans le depot, jamais dans un message, jamais affiche.
+export function cheminJetonExtension() {
+  const ws = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+  return path.join(ws, "poste-nav", "extension-token");
+}
+/** Lit le jeton (trim) ou null si absent/illisible. Ne jette jamais, ne logue jamais. */
+export function lireJetonExtension() {
+  try {
+    const p = cheminJetonExtension();
+    if (!fs.existsSync(p)) return null;
+    const t = fs.readFileSync(p, "utf8").trim();
+    return t || null;
+  } catch { return null; }
+}
+
+// EXECUTABLE du navigateur a ouvrir (lot 3bis, 07/09). En mode --extension, le
+// relais Playwright OUVRE LUI-MEME un navigateur sur la page connect.html - c'est
+// CE navigateur dont l'extension joint le relais (mesure 07/09, playwright-core
+// coreBundle.js ~73064 : `spawn(executablePath, [href], { detached, ... })`). Sans
+// executablePath, playwright prend le Chrome LOCAL (registry.findExecutable) : le
+// Chrome Linux du moteur, PAS celui de Matteo - c'est pourquoi mon e2e a marche
+// (mon Chrome Linux) mais la recette de Matteo exige SON Chrome Windows. On passe
+// donc l'exe Windows : l'interop WSL spawne le .exe avec l'URL en argument, Windows
+// Chrome s'ouvre sur connect.html dans son profil par defaut (celui de Matteo, avec
+// l'extension appairee) et joint ws://localhost:<relais> (Windows->WSL, S2).
+// playwright-core lit ce chemin dans cliOptions.executablePath (flag
+// --executable-path) OU PLAYWRIGHT_MCP_EXECUTABLE_PATH (mesure 07/09, coreBundle.js
+// resolveExtensionOptions). NON secret (contrairement au jeton) -> passe en argv,
+// visible en `ps` et debuggable.
+export const CHROME_WINDOWS_DEFAUT = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
+export function cheminChromeConfigure() {
+  const ws = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+  return path.join(ws, "poste-nav", "chrome-path");
+}
+/**
+ * Resout l'executable du navigateur a ouvrir, ou null (= Chrome local du moteur) :
+ *   1) WORKSPACE/poste-nav/chrome-path (une ligne = le chemin) s'il existe ;
+ *   2) sinon le Chrome Windows au chemin standard S'IL est present sur ce poste ;
+ *   3) sinon null (playwright prend le Chrome local, comme l'e2e sous Linux).
+ * Ne jette jamais. Le defaut est GARDE par un existsSync : on ne passe jamais un
+ * chemin qui n'existe pas (playwright echouerait au spawn du navigateur).
+ */
+export function resoudreExecutableNavigateur() {
+  try {
+    const f = cheminChromeConfigure();
+    if (fs.existsSync(f)) {
+      const p = fs.readFileSync(f, "utf8").trim();
+      if (p) return p;
+    }
+  } catch { /* illisible : on tente le defaut */ }
+  try { if (fs.existsSync(CHROME_WINDOWS_DEFAUT)) return CHROME_WINDOWS_DEFAUT; } catch { /* ignore */ }
+  return null;
+}
 
 const delai = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,6 +118,8 @@ const MAPPING = {
  * @param {object} [opt]
  * @param {Function} [opt.spawnFn]        remplace le spawn du serveur (tests)
  * @param {Function} [opt.clientFactory]  ({port,host}) => client MCP (tests)
+ * @param {Function} [opt.lireJeton]      () => string|null, le jeton d'appairage (tests)
+ * @param {Function} [opt.resoudreExecutable] () => string|null, l'exe navigateur a ouvrir (tests)
  * @param {number}   [opt.port]
  * @param {string}   [opt.host]
  * @param {string}   [opt.cliPath]
@@ -63,7 +128,8 @@ const MAPPING = {
  * @param {Function} [opt.onLog]
  */
 export function creerBackendNavigateur({
-  spawnFn, clientFactory,
+  spawnFn, clientFactory, lireJeton = lireJetonExtension,
+  resoudreExecutable = resoudreExecutableNavigateur,
   port = Number(process.env.ROSTER_POSTE_NAV_PORT) || 9333,
   host = "127.0.0.1",
   cliPath = CLI_PLAYWRIGHT_MCP,
@@ -93,10 +159,25 @@ export function creerBackendNavigateur({
       // dans un temp dedie pour ne jamais polluer l'arbre servi.
       const outDir = path.join(os.tmpdir(), "berlioz-poste-nav");
       const args = ["--extension", "--port", String(port), "--host", host, "--output-dir", outDir];
+      // EXECUTABLE : quel navigateur le relais ouvre sur connect.html. Resolu ->
+      // --executable-path <chemin> (Chrome Windows de Matteo) ; null -> non passe,
+      // playwright prend le Chrome local (mon e2e Linux). NON secret : en argv.
+      const executable = resoudreExecutable();
+      if (executable) args.push("--executable-path", executable);
+      // JETON : lu du fichier, passe en env du process MCP (jamais en argv). Sans jeton,
+      // l'extension ne pourra pas s'appairer ; poste_capacites le DIT (G6, voir etat()).
+      const jeton = lireJeton();
+      const env = { ...process.env, ...(jeton ? { PLAYWRIGHT_MCP_EXTENSION_TOKEN: jeton } : {}) };
       child = spawnFn
         ? spawnFn({ cliPath, args })
-        : nodeSpawn(process.execPath, [cliPath, ...args], { stdio: ["ignore", "ignore", "pipe"] });
-      child.stderr?.on?.("data", (d) => onLog?.(String(d)));
+        : nodeSpawn(process.execPath, [cliPath, ...args], { stdio: ["ignore", "ignore", "pipe"], env });
+      // REDACTION : le serveur peut imprimer l'URL de relais (avec ?token=...) sur son
+      // stderr ; on masque le jeton AVANT de le passer a onLog (jamais dans un log).
+      child.stderr?.on?.("data", (d) => {
+        let s = String(d);
+        if (jeton) s = s.split(jeton).join("[TOKEN-REDACTE]");
+        onLog?.(s);
+      });
       child.on?.("error", (e) => onLog?.(`navigateur : erreur spawn ${String(e?.message ?? e)}\n`));
       child.on?.("exit", (code) => {
         ready = false; client = null;
@@ -158,6 +239,12 @@ export function creerBackendNavigateur({
   async function etat() {
     if (sabotaged("poste-nav-extension-absente")) {
       return { ok: false, raison: "extension Chrome non connectee (sabotage poste-nav-extension-absente)" };
+    }
+    // G6 : sans jeton d'appairage, l'extension ne peut PAS se connecter au relais ->
+    // raison explicite qui NOMME le fichier a poser, jamais un timeout muet (et on ne
+    // spawne meme pas le MCP pour rien).
+    if (!lireJeton()) {
+      return { ok: false, raison: `jeton d'extension absent : ${cheminJetonExtension()}` };
     }
     if (!(await assurerPret())) {
       return { ok: false, raison: "Playwright MCP non demarre (voir logs superviseur)" };
