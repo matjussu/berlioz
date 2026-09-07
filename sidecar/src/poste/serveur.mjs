@@ -32,17 +32,24 @@ export function creerServeurPoste(appel) {
     tools: [
       tool(
         "poste_capacites",
-        "Etat de ton POSTE DE TRAVAIL par palier (web public, bureau Windows, Chrome connecte) : chaque palier est disponible ou non ET pourquoi. Appelle-le AVANT un geste dont tu doutes qu'il soit branche, pour ne pas attendre un outil absent : un palier indisponible te DIT pourquoi (pont non installe, extension a brancher...), il ne pend pas.",
+        "Ton POSTE DE TRAVAIL : la CARTE DES CHEMINS (pour telle tache, tel outil natif) ET l'etat par palier (web public, bureau Windows, Chrome connecte : disponible ou non ET pourquoi). C'est la MEME carte que celle de ton prompt de depart - appelle-le pour la relire apres une compaction, ou AVANT un geste dont tu doutes qu'il soit branche : un moyen indisponible te DIT pourquoi (connecteur non attribue, pont non installe, extension a brancher), il ne pend pas.",
         {},
         async () => {
           const r = await appel("capacites", {});
           if (!r.ok) {
             return { content: [{ type: "text", text: `poste_capacites indisponible : ${r.error}` }], isError: true };
           }
-          const lignes = (r.data ?? []).map(
+          const d = r.data ?? {};
+          const paliers = (d.paliers ?? []).map(
             (c) => `- ${c.palier} : ${c.disponible ? "DISPONIBLE" : "indisponible"} (${c.raison})`,
           );
-          return { content: [{ type: "text", text: lignes.join("\n") || "aucun palier declare" }] };
+          const texte = [
+            d.carte ?? "",
+            "",
+            "PALIERS :",
+            ...paliers,
+          ].join("\n").trim();
+          return { content: [{ type: "text", text: texte || "aucune capacite declaree" }] };
         },
       ),
       tool(

@@ -241,7 +241,9 @@ pour le backend windows, dialogue avec le pont python detenu par le superviseur.
   sec (`test-poste.mjs`, levier `poste-backend-absent`) + 3 leviers de cablage
   (`test-poste-wiring.mjs` : montage/preapprobation/surfacage). Modules :
   `sidecar/src/poste/{serveur,capacites,journal,backend-web}.mjs`.
-- Lot 1b - "Carte des chemins" (addendum Matteo 07/09). Calculee au montage de
+- Lot 1b - "Carte des chemins" (addendum Matteo 07/09), LIVRE le 07/09
+  (`sidecar/src/poste/carte.mjs`, injectee dans agent-child, rendue par
+  poste_capacites cote superviseur, `test-carte.mjs`). Calculee au montage de
   session depuis les registres (connecteurs-par-agent, skills-plugins-par-agent,
   mcp declares, capacites poste), injectee dans systemPrompt.append a cote de
   l'annuaire des pairs : une ligne par famille de tache avec le chemin exact
@@ -300,6 +302,14 @@ Toutes sur le modele `sabotaged(<levier>)` deja utilise partout dans
   prochain geste doit soit repartir sur un pont neuf, soit rendre un echec explicite
   ; jamais un succes fantome. Inclut le cas S1-gotcha : un pont qui meurt sur une
   chaine unicode doit etre couvert par ce meme levier.
+
+- G4 (Lot 1b, LIVRE) : la carte des chemins ne cite JAMAIS un outil que la session
+  ne monte pas. Une famille dont le moyen n'est pas branche apparait "indisponible :
+  <raison>", jamais omise, jamais en citant l'outil absent. Levier
+  `carte-cite-outil-absent` : la carte fait comme si le connecteur etait present et
+  cite l'outil -> le vecteur `test-carte.mjs` rougit (vu rouge). Temoin positif dans
+  le meme test : avec le connecteur, la famille cite l'outil. Falsifiable a sec
+  (fonction pure sur les registres).
 
 Falsification structurelle vs non-falsifiable : chaque garantie doit se voir
 ROUGIR quand on tire son levier. Une garantie restee verte sous sabotage est une

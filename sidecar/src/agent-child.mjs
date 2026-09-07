@@ -33,6 +33,8 @@ import { connecteursDe } from "./mcp/connecteurs-par-agent.mjs";
 import { serveursAMonter } from "./mcp/declares.mjs";
 import { releverEtat } from "./mcp/etat-reel.mjs";
 import { creerServeurPoste, OUTILS_POSTE } from "./poste/serveur.mjs";
+import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
+import { etatBackendWeb } from "./poste/backend-web.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -667,6 +669,7 @@ export function buildSessionOptions({
   agentDir,
   mySlug,
   peerLine,
+  carteChemins,
   tools,
   busServer,
   preToolUseGate,
@@ -729,6 +732,9 @@ export function buildSessionOptions({
       append: [
         `Tu es l'agent "${mySlug}" dans Roster.`,
         peerLine,
+        // La carte des chemins vit A COTE de l'annuaire (Lot 1b) : hors compaction,
+        // calculee, deterministe. Absente si non fournie (ou levier poste-non-surface).
+        ...(carteChemins ? [carteChemins] : []),
         ...surfacesNatives,
         ...(memoire ? ["", memoire] : []),
       ].join("\n"),
@@ -993,6 +999,25 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
   // l'agent ; la frontiere dure reste l'enforcement du graphe (C1).
   const peerLine = formaterAnnuaire(peers);
 
+  // CARTE DES CHEMINS (Lot 1b) : quel outil pour quelle tache, CALCULEE depuis les
+  // registres reels de l'agent (connecteurs attribues, capacites du poste, pairs
+  // du graphe). Injectee dans le systemPrompt.append A COTE de l'annuaire (hors
+  // compaction). Deterministe. G4 : une famille dont le moyen n'est pas branche
+  // apparait indisponible AVEC raison, jamais en citant un outil que la session ne
+  // monte pas. poste_capacites rend la MEME carte a la demande (relecture post
+  // compaction). Le web reflete l'etat REEL du backend (meme source que le
+  // superviseur), les paliers windows/navigateur s'allument aux lots 2 et 3.
+  const carteChemins = sabotaged("poste-non-surface")
+    ? null
+    : formaterCarte(
+        carteDesChemins({
+          slug: mySlug,
+          peers,
+          connecteurs: connecteursDe(mySlug) ?? [],
+          posteBackends: { web: etatBackendWeb(), windows: { ok: false }, navigateur: { ok: false } },
+        }),
+      );
+
   // LES MCP DE L'AGENT D'ABORD : on a besoin de leurs noms pour l'allowlist
   // selective (une allowlist all-scopes couperait les locaux non listes). Seuls
   // montent ceux DECLARES puis MONTRES une fois, declaration inchangee
@@ -1087,6 +1112,7 @@ async function runSession({ agentDir, resumeSessionId, peers = [], allowedTools,
     agentDir,
     mySlug,
     peerLine,
+    carteChemins,
     tools,
     busServer,
     preToolUseGate,
