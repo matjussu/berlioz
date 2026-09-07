@@ -64,8 +64,16 @@ export function finaliserSnapshotNav(brut) {
 // 49k-441k, et le cas REEL connecte qui a motive ce point, une page d'activite
 // LinkedIn a 79 000 caracteres d'un coup (trace ~/AgentDesk/poste-journal.ndjson,
 // 07/09 18h45). Le Playwright MCP ne borne PAS le texte rendu (verifie : son
-// _enforceOutputBudget ne borne que les FICHIERS disque, coreBundle.js:65612), la
-// sortie arrivait donc entiere dans le contexte de l'agent.
+// _enforceOutputBudget ne borne que les FICHIERS disque, coreBundle.js:65612).
+// CE QUE LA BORNE EVITE, mesure sur le transcript de l'agent jarvis (07/09, releve
+// Jarvis) : un instantane de cette taille n'arrive PAS entier dans le contexte - le
+// harnais Claude Code l'intercepte AVANT ("result (80 361 characters...) exceeds
+// maximum allowed tokens", sauvegarde dans un fichier tool-results) et ne rend a
+// l'agent qu'un POINTEUR vers un fichier SANS refs. Le cout est en TOURS et en refs
+// perdues : l'agent doit Grep le fichier de repli (18:33Z) ou enchainer plusieurs
+// Read a offsets (trois a 18:45Z) pour retrouver une region, sans [ref=eN] a cibler.
+// La borne rend la region utile EN UN TOUR, avec ses refs, et pousse a cibler (ref)
+// ou elargir (max_chars) plutot qu'a subir le detour par un fichier muet.
 //
 // PLAFOND PAR DEFAUT = 20000, le MEME que poste_fenetre_texte (lire le texte
 // structure d'une surface Windows) : nav_lire est le meme type d'operation pour une
