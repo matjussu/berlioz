@@ -854,6 +854,14 @@ export const SABOTAGES = {
   "poste-nav-onglet-connect-au-hasard":
     "indexOngletConnect rend le premier onglet de la liste au lieu de l'onglet connect.html : la fermeture de l'onglet Welcome vise un onglet quelconque de Matteo (G12 tombe).",
 
+  // G12b (lot6 Point 2, reserve Jarvis 07/09) : la fermeture de l'onglet Welcome est un
+  // geste SYSTEME sur la machine de Matteo, donc journalise (intention avant + resultat
+  // apres) - le journal est le seul garde-fou du poste. Ce levier ferme l'onglet mais
+  // N'ECRIT PAS le journal : un geste non trace echappe au controle. Le vecteur qui exige
+  // "la fermeture est journalisee (intention + resultat)" ROUGIT.
+  "poste-menage-non-journalise":
+    "la fermeture de l'onglet Welcome (geste systeme) a lieu SANS etre journalisee : un geste sur la machine de Matteo ne laisse aucune trace dans poste-journal.ndjson (G12b tombe).",
+
   // G7 (jumeau de G5) : poste_nav_lire rend l'instantane REEL, jamais vide sur une
   // page chargee. Ce levier vide l'instantane d'une page pourtant pleine -> un
   // agent croirait la page vide. Le vecteur qui exige "instantane non vide sur page

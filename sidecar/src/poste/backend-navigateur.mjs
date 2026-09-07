@@ -159,6 +159,12 @@ export function indexOngletConnect(texteOnglets) {
  * @param {number}   [opt.timeoutMs]
  * @param {number}   [opt.demarrageMs]
  * @param {Function} [opt.onLog]
+ * @param {{avant:(e:{verbe:string,cible:string})=>{ok:boolean}, resultat:(e:{verbe:string,cible:string,ok:boolean,detail?:string})=>void}} [opt.journaliserSysteme]
+ *        Journalise un geste SYSTEME du poste (fermeture de l'onglet Welcome) avec la
+ *        discipline G2 (intention avant, resultat apres). Fourni par le superviseur, ou
+ *        la journalisation vit. SANS lui, le backend NE ferme PAS l'onglet : un geste
+ *        sur la machine de Matteo doit laisser une trace (ADR 07/09, le journal est le
+ *        seul garde-fou du poste).
  */
 export function creerBackendNavigateur({
   spawnFn, clientFactory, lireJeton = lireJetonExtension,
@@ -169,6 +175,7 @@ export function creerBackendNavigateur({
   timeoutMs = 30000,
   demarrageMs = 20000,
   onLog,
+  journaliserSysteme,
 } = {}) {
   let child = null;
   let client = null;
@@ -282,18 +289,51 @@ export function creerBackendNavigateur({
    * (indexOngletConnect, jamais un onglet de Matteo) et on ferme CET index. Borne a
    * quelques tentatives - sinon un onglet jamais trouve rejouerait un browser_tabs a
    * chaque geste. Ne jette pas : un echec ici ne bloque JAMAIS le geste de l'agent.
-   * PORTEE mesuree A SEC : l'IDENTIFICATION (indexOngletConnect) est falsifiable sans
-   * navigateur ; que la fermeture n'affecte pas le relais ni l'onglet courant de Matteo
-   * releve du COMPORTEMENT LIVE (extension reelle), a valider en recette physique.
+   *
+   * JOURNALISE COMME UN GESTE SYSTEME (reserve Jarvis 07/09) : c'est le PREMIER geste du
+   * poste qui agit sur la machine de Matteo SANS que l'agent l'ait demande. Le journal
+   * est le SEUL garde-fou du poste (ADR 07/09 : aucune approbation, journal + garde
+   * catastrophe) : un geste qui n'y entre pas echappe au seul controle. On le journalise
+   * donc en G2 (intention avant, resultat apres), marque slug "systeme" (pas l'agent).
+   * INVARIANT : sans capacite de journalisation, ou si l'intention echoue a s'ecrire, on
+   * NE ferme PAS - pas de trace, pas de geste.
+   *
+   * PORTEE mesuree A SEC : l'IDENTIFICATION (indexOngletConnect) et la journalisation
+   * sont falsifiables sans navigateur ; que la fermeture n'affecte NI le relais NI
+   * l'onglet courant de Matteo releve du COMPORTEMENT LIVE (extension reelle), a valider
+   * en recette physique.
    */
   async function nettoyerOngletConnect() {
     if (ongletConnectNettoye) return;
+    // Pas de capacite de journalisation -> pas de geste systeme (invariant "pas de
+    // trace, pas de geste"). On ne re-essaie pas indefiniment.
+    if (!journaliserSysteme) { ongletConnectNettoye = true; return; }
     tentativesNettoyage++;
     const liste = await appelBrut("nav_onglets", { action: "list" });
     if (liste.ok) {
       const idx = indexOngletConnect(liste.texte);
+      // GARDE LOAD-BEARING (schema browser_tabs 07/09 : "If omitted for close, current
+      // tab is closed") : on ne ferme JAMAIS sans un index verifie, sinon close fermerait
+      // l'onglet COURANT de Matteo. Ne pas retirer ce `idx != null`.
       if (idx != null) {
+        const cible = `onglet Welcome #${idx} (connect.html, menage systeme du poste)`;
+        // G2 : intention AVANT la fermeture. Si le journal echoue (ou est sabote), on NE
+        // ferme PAS et on re-essaiera : un geste sur la machine de Matteo sans trace est
+        // exactement ce qu'on evite.
+        const av = sabotaged("poste-menage-non-journalise") ? { ok: true } : journaliserSysteme.avant({ verbe: "nav_onglet_menage", cible });
+        if (!av?.ok) return;
+        // TOCTOU : entre ce list et ce close, si Matteo ouvre/ferme un onglet, l'index a
+        // pu bouger. browser_tabs close ne cible QUE par index (schema 07/09 : `url` ne
+        // sert qu'a `new`), il n'y a pas de parade propre. Fenetre courte + geste unique
+        // -> acceptable ; et c'est journalise, donc si ca arrive Matteo verra QUEL index
+        // a ete ferme et quand.
         const close = await appelBrut("nav_onglets", { action: "close", index: idx });
+        // SABOTAGE poste-menage-non-journalise : on ferme mais on N'ECRIT PAS le resultat
+        // (ni l'intention ci-dessus) -> un geste systeme non trace -> le vecteur qui exige
+        // "la fermeture est journalisee (intention + resultat)" ROUGIT.
+        if (!sabotaged("poste-menage-non-journalise")) {
+          journaliserSysteme.resultat({ verbe: "nav_onglet_menage", cible, ok: close.ok, detail: close.ok ? undefined : close.raison });
+        }
         if (close.ok) { ongletConnectNettoye = true; onLog?.(`onglet connect.html ferme (#${idx})\n`); return; }
       }
     }

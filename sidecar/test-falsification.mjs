@@ -1209,6 +1209,16 @@ const CASES = [
     breaks: "indexOngletConnect rend le premier onglet au lieu de connect.html : la fermeture vise un onglet quelconque de Matteo",
   },
   {
+    id: "POSTE-NAV-G12b",
+    guarantee: "la fermeture de l'onglet Welcome (geste SYSTEME sur la machine de Matteo) est journalisee (intention avant + resultat apres) - le journal est le seul garde-fou du poste (lot6 Point 2, reserve Jarvis)",
+    // Le vecteur asserte que la fermeture ecrit une intention ET un resultat (verbe
+    // systeme, cible nommant l'index). Sous le levier, le backend ferme mais N'ECRIT PAS
+    // -> un geste sur la machine de Matteo sans trace -> l'assertion de journalisation ROUGIT.
+    script: "test-poste-onglets.mjs",
+    sabotage: "poste-menage-non-journalise",
+    breaks: "la fermeture de l'onglet Welcome a lieu sans etre journalisee : un geste systeme echappe au seul garde-fou (le journal)",
+  },
+  {
     id: "POSTE-NAV-G7",
     guarantee: "poste_nav_lire rend l'instantane d'accessibilite REEL, jamais vide sur une page chargee",
     // Jumeau de G5. Temoin de plomberie : il prouve que la couche JS ne vide pas

@@ -62,30 +62,82 @@ function fauxClientOnglets({ listeTexte, closeLog }) {
   };
 }
 
+// Faux journaliserSysteme : enregistre intention/resultat. `avantOk` pilote le refus
+// G2 (intention qui echoue -> pas de fermeture).
+function fauxJournal({ avantOk = true } = {}) {
+  const log = [];
+  return {
+    log,
+    avant: (e) => { log.push({ phase: "avant", ...e }); return { ok: avantOk }; },
+    resultat: (e) => { log.push({ phase: "resultat", ...e }); },
+  };
+}
+
+// --- backend : geste abouti -> ferme connect UNE fois, sur le BON index, JOURNALISE ---
+{
+  const closeLog = [];
+  const j = fauxJournal();
+  const backend = creerBackendNavigateur({
+    spawnFn: fauxSpawn, clientFactory: () => fauxClientOnglets({ listeTexte: AVEC_CONNECT, closeLog }),
+    journaliserSysteme: j, demarrageMs: 1500,
+  });
+  // PRECONDITION (discrimination, remarque Jarvis) : le geste ABOUTIT. Sous
+  // poste-nav-extension-absente ceci rougit ICI, distinct de la garantie G12/G12b.
+  const g = await backend.appel("nav_ouvrir", { url: "https://x.test" });
+  assert.equal(g.ok, true, "precondition : le geste nav a abouti (extension attachee)");
+  // G12 : ferme le BON onglet (connect #1), pas l'onglet http de Matteo (#0).
+  assert.deepEqual(closeLog, [1], "G12 : ferme connect.html (#1), PAS l'onglet http (#0)");
+  // G12b : la fermeture est JOURNALISEE (intention + resultat), geste SYSTEME. Sous
+  // poste-menage-non-journalise, le backend ferme mais N'ECRIT PAS -> ceci ROUGIT.
+  const av = j.log.find((e) => e.phase === "avant");
+  const res = j.log.find((e) => e.phase === "resultat");
+  assert.ok(av && res, "G12b : la fermeture ecrit une intention ET un resultat (falsifie par poste-menage-non-journalise)");
+  assert.equal(av.verbe, "nav_onglet_menage", "journal : verbe systeme distinct de l'agent");
+  assert.ok(/#1/.test(av.cible), "journal : la cible nomme l'index ferme (#1)");
+  assert.equal(res.ok, true, "journal : resultat ok");
+  // deuxieme geste : pas de re-fermeture ni re-journal (une fois seulement).
+  await backend.appel("nav_ouvrir", { url: "https://y.test" });
+  assert.deepEqual(closeLog, [1], "ne ferme qu'UNE fois");
+  assert.equal(j.log.filter((e) => e.phase === "avant").length, 1, "ne journalise le menage qu'UNE fois");
+  console.log("OK backend : ferme connect une fois, cible, journalise");
+}
+
+// --- G2 : intention impossible a ecrire -> on NE ferme PAS (pas de trace, pas de geste) ---
+{
+  const closeLog = [];
+  const j = fauxJournal({ avantOk: false });
+  const backend = creerBackendNavigateur({
+    spawnFn: fauxSpawn, clientFactory: () => fauxClientOnglets({ listeTexte: AVEC_CONNECT, closeLog }),
+    journaliserSysteme: j, demarrageMs: 1500,
+  });
+  await backend.appel("nav_ouvrir", { url: "https://x.test" });
+  assert.deepEqual(closeLog, [], "G2 : journal d'intention impossible -> aucune fermeture");
+  console.log("OK G2 : pas de trace -> pas de geste systeme");
+}
+
+// --- invariant : sans journaliserSysteme, le backend NE ferme PAS ---
 {
   const closeLog = [];
   const backend = creerBackendNavigateur({
     spawnFn: fauxSpawn, clientFactory: () => fauxClientOnglets({ listeTexte: AVEC_CONNECT, closeLog }), demarrageMs: 1500,
   });
   await backend.appel("nav_ouvrir", { url: "https://x.test" });
-  assert.deepEqual(closeLog, [1],
-    "G12 : ferme l'onglet connect.html (#1), PAS l'onglet http de Matteo (#0)");
-  // deuxieme geste : pas de re-fermeture (une fois seulement).
-  await backend.appel("nav_ouvrir", { url: "https://y.test" });
-  assert.deepEqual(closeLog, [1], "ne ferme qu'UNE fois (pas a chaque geste)");
-  console.log("OK backend : ferme connect une fois, cible");
+  assert.deepEqual(closeLog, [], "sans capacite de journalisation -> aucune fermeture");
+  console.log("OK invariant : pas de journalisation -> pas de fermeture");
 }
 
-// --- CONTRE-CONTROLE backend : aucune connect.html -> on ne ferme RIEN ---
+// --- CONTRE-CONTROLE backend : aucune connect.html -> on ne ferme RIEN, on ne journalise RIEN ---
 {
   const closeLog = [];
+  const j = fauxJournal();
   const backend = creerBackendNavigateur({
-    spawnFn: fauxSpawn, clientFactory: () => fauxClientOnglets({ listeTexte: SANS_CONNECT, closeLog }), demarrageMs: 1500,
+    spawnFn: fauxSpawn, clientFactory: () => fauxClientOnglets({ listeTexte: SANS_CONNECT, closeLog }),
+    journaliserSysteme: j, demarrageMs: 1500,
   });
   await backend.appel("nav_ouvrir", { url: "https://x.test" });
-  assert.deepEqual(closeLog, [],
-    "aucun connect.html -> aucune fermeture (on ne ferme pas un onglet de Matteo au hasard)");
-  console.log("OK contre-controle backend : rien a fermer -> rien de ferme");
+  assert.deepEqual(closeLog, [], "aucun connect.html -> aucune fermeture (jamais un onglet de Matteo)");
+  assert.equal(j.log.length, 0, "rien a fermer -> rien de journalise");
+  console.log("OK contre-controle : rien a fermer -> rien de ferme, rien de journalise");
 }
 
 console.log("\ntest-poste-onglets : TOUT VERT");
