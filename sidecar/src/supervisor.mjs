@@ -5336,6 +5336,12 @@ reprendreConnecteurs();
 // (~/AgentDesk/manager/token). Tolerant : pas de token -> pas de poller.
 await demarrerManager();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
+// Lot 3bis (correctif recette Matteo 07/09) : l'ecran = le disque DES LE DEMARRAGE,
+// pas seulement apres le premier geste. On emet le journal du poste tout de suite ;
+// le dev-bridge le RETIENT (comme supervisor.ready) et le re-envoie a chaque
+// connexion, sinon la surface Actions machine ment ("aucune action") tant qu'aucun
+// agent n'a bouge alors que poste-journal.ndjson a des lignes.
+emettreJournalPoste();
 // C3 (2c) : APRES ready, reconstruire les ENDORMIS depuis le disque et les
 // RE-ABONNER au bus. Sans l'abonnement, apres un restart une publication vers un
 // endormi ne notifierait PERSONNE (les abonnes vivent en memoire, vides au boot)
