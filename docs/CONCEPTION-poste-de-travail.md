@@ -631,6 +631,30 @@ rend le detail. Extrait rendu : voir mesures/lot5.
   exit 1. Ne jamais faire confiance a ce qu'on relit : c'est ca qui protege, pas d'empecher
   l'ecriture (impossible sous tous-pouvoirs).
 
+### 8.6 Lot 5c - le rejeu se declare (07/09, recette Matteo)
+
+La recette de Matteo (20h41-20h46, Jarvis hebergé) : consigner OK, carte OK, rejeu OK (profil
+d'Ella ouvert en appliquant la recette), MAIS `rejouee` reste a 0 - l'agent avait applique la
+recette SANS appeler `poste_recette_rejouee`. Consequence : compteurs faux, et a REFROID_JOURS=30
+le refroidissement gelerait une recette pourtant utilisee. Cause : la section de la carte disait
+"rejoue au lieu de re-raisonner" mais ne demandait PAS de signaler le rejeu, et n'affichait pas
+l'id (l'agent ne pouvait meme pas nommer la recette a compter).
+
+Correctif (decision Matteo : le rejeu se DECLARE, PAS de detection automatique) :
+- `formaterSectionRecettes` affiche l'ID de chaque recette (`[<id>]`) et une CONSIGNE en tete :
+  "Apres avoir rejoue une recette, appelle poste_recette_rejouee {id, ok} pour que je m'en
+  souvienne ; sinon elle refroidira."
+- Descriptions alignees : `poste_recette_lire` renvoie a `poste_recette_rejouee` (rejoue -> compte,
+  sinon compteurs faux) ; `poste_recette_rejouee` se presente comme le pendant de
+  `poste_recette_lire` et dit "je ne le detecte PAS tout seul, c'est ce geste qui compte le rejeu".
+- **Pourquoi pas de detection auto** (regle 13) : le superviseur ne distingue pas "l'agent rejoue
+  une recette" de "l'agent refait des gestes semblables par hasard" ; compter tout seul fabriquerait
+  des rejeux faux. Le geste explicite de l'agent est la seule source honnete.
+
+Garantie (regle 9) : **POSTE-RECETTE-SECTION** - la section porte l'id ET la consigne (temoin
+`test-poste-recettes.mjs`) ; levier `recette-section-sans-id` retire l'id -> l'agent ne peut plus
+appeler `poste_recette_rejouee {id}`, le rejeu n'est jamais compte -> exit 1.
+
 Chiffres et sonde (PR a + b) : `docs/mesures/lot5/`. Recette de Matteo : `RECETTE-poste-lot5.md`
 (3 gestes : consigner avec nb_gestes, relire la carte, rejouer).
 

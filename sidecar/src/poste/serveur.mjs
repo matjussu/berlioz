@@ -243,7 +243,7 @@ export function creerServeurPoste(appel) {
       ),
       tool(
         "poste_recette_lire",
-        "Rend le detail d'une recette (ses etapes, outil par outil, avec les gabarits d'arguments). Trouve son id dans poste_capacites.",
+        "Rend le detail d'une recette (ses etapes, outil par outil, avec les gabarits d'arguments). Trouve son id dans poste_capacites (la section Recettes affiche l'id entre crochets). Une fois la recette rejouee, appelle `poste_recette_rejouee {id, ok}` pour que je la compte : sinon ses compteurs restent faux et elle refroidira alors qu'elle sert.",
         { id: z.string().describe("id de la recette (via poste_capacites)") },
         async (args) => txteOuErr(await appel("recette_lire", { id: args.id }), (d) => {
           const et = (d.etapes ?? []).map((e, i) => `  ${i + 1}. ${e.outil}(${Object.entries(e.args ?? {}).map(([k, v]) => `${k}: ${v}`).join(", ")})`).join("\n");
@@ -252,7 +252,7 @@ export function creerServeurPoste(appel) {
       ),
       tool(
         "poste_recette_rejouee",
-        "Apres avoir REJOUE une recette, dis si ca a marche. Met a jour ses compteurs : une recette qui ressert reste vivante (une froide redevient active) ; une qui echoue 2 fois devient DOUTEUSE et sort de la carte. Sois honnete : ne mets ok=true que si le resultat est bon.",
+        "Le pendant de poste_recette_lire : apres avoir REJOUE une recette (lue via poste_recette_lire, ou surface dans la carte), dis si ca a marche - je ne le detecte PAS tout seul, c'est ce geste qui compte le rejeu. Met a jour ses compteurs : une recette qui ressert reste vivante (une froide redevient active) ; une qui echoue 2 fois devient DOUTEUSE et sort de la carte. Sois honnete : ne mets ok=true que si le resultat est bon.",
         {
           id: z.string().describe("id de la recette rejouee (via poste_capacites)"),
           ok: z.boolean().describe("true si le rejeu a reussi, false sinon"),

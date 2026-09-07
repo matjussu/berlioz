@@ -879,6 +879,14 @@ export const SABOTAGES = {
   "recette-fichier-altere-charge":
     "lireRecettes charge les recettes SANS valider (schema/outil) : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible avec raison (G10' tombe).",
 
+  // ---- Lot 5c CONSIGNE DE REJEU (07/09, recette Matteo). Le rejeu n'est compte que
+  // si l'agent appelle poste_recette_rejouee {id, ok} (decision Matteo : pas de
+  // detection auto). Pour ca il lui faut l'ID, affiche par formaterSectionRecettes. Ce
+  // levier retire l'id des lignes de la section -> l'agent ne peut plus nommer la
+  // recette a compter -> le vecteur qui exige "la section montre l'id" ROUGIT.
+  "recette-section-sans-id":
+    "formaterSectionRecettes n'affiche plus l'id des recettes : l'agent ne peut plus appeler poste_recette_rejouee {id}, le rejeu n'est jamais compte et une recette utilisee refroidit (correctif lot 5c tombe).",
+
   // ---- Lot 3bis CORRECTIF SURFACE ACTIONS MACHINE (07/09, recette Matteo). Le
   // dev-bridge doit RETENIR poste.journal (comme supervisor.ready) et le re-envoyer
   // a CHAQUE connexion, sinon l'ecran Actions machine est vide au demarrage alors que
