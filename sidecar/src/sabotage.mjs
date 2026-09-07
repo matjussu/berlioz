@@ -816,6 +816,14 @@ export const SABOTAGES = {
     "le pont Windows n'est plus relance quand il meurt : apres une mort, il reste indisponible (G3a tombe : plus de recuperation).",
   "poste-pont-succes-fantome":
     "un appel au pont Windows mort rend ok:true au lieu d'un echec explicite : l'agent croit son geste fait alors que rien n'a eu lieu (G3b tombe).",
+
+  // ---- Lot 4 SURFACE ACTIONS MACHINE (07/09). G : ce que l'ecran affiche EST ce
+  // qui est sur le disque. Ce levier fait rendre une liste VIDE a la derivation
+  // d'ecran alors que le fichier de journal a des lignes -> la surface afficherait
+  // un journal vide sur un disque plein. Le vecteur qui exige "ecran = disque"
+  // ROUGIT.
+  "poste-journal-ecran-vide":
+    "la derivation du journal pour l'ecran rend une liste vide alors que le fichier poste-journal.ndjson a des lignes : la surface ment (journal vide sur disque plein).",
 };
 
 /**

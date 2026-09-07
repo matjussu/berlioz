@@ -56,7 +56,7 @@ import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesAppr
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
-import { journaliserPoste, journalAvantGeste } from "./poste/journal.mjs";
+import { journaliserPoste, journalAvantGeste, lireJournalPourEcran } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
 import { decisionGeste, cibleGeste, VERBES_WINDOWS } from "./poste/geste.mjs";
 import { creerPontWindows } from "./poste/pont-windows.mjs";
@@ -66,6 +66,16 @@ import { estCatastrophe } from "./mcp/garde-catastrophe.mjs";
 // Paresseux (spawne au premier geste windows), relance s'il meurt (G3). onLog ->
 // stderr du superviseur (une mort/relance se voit).
 const pontWindows = creerPontWindows({ onLog: (t) => process.stderr.write(`[poste-pont] ${t}`) });
+
+// SURFACE ACTIONS MACHINE (Lot 4) : reemet la vue ECRAN du journal du poste,
+// derivee du DISQUE (poste-journal.ndjson) a chaque action. Comme
+// intendance.operation : une seule regle de derivation, l'ecran = le disque, pas
+// un delta accumule cote front qui divergerait au premier evenement perdu.
+function emettreJournalPoste() {
+  try {
+    write({ event: "poste.journal", params: { lignes: lireJournalPourEcran(WORKSPACE) } });
+  } catch { /* best-effort : ne jamais casser un geste pour l'affichage */ }
+}
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
 import { writeAsset } from "./projects/write.mjs";
@@ -2681,6 +2691,7 @@ function startAgent(slug) {
           } catch (e) {
             process.stderr.write(`poste: echec journal (${String(e?.message ?? e)})\n`);
           }
+          emettreJournalPoste();
           if (r.ok) {
             child.send({ type: "bus-result", callId: msg.callId, ok: true, data: { titre: r.titre, markdown: r.markdown } });
           } else {
@@ -2712,6 +2723,9 @@ function startAgent(slug) {
               data: r.ok ? r : undefined, error: r.ok ? undefined : (r.raison || "echec du pont Windows"),
             });
           }
+          // Refus comme execution : l'intention (journalAvant) et le resultat sont
+          // sur le disque -> on reemet la vue ecran ENTIERE (l'ecran = le disque).
+          emettreJournalPoste();
         } else {
           child.send({ type: "bus-result", callId: msg.callId, ok: false, error: `verbe poste inconnu : ${verbe}` });
         }

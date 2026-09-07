@@ -55,3 +55,31 @@ export function lireJournalPoste(workspaceDir, { max = 200 } = {}) {
     try { return JSON.parse(l); } catch { return { brut: l }; }
   });
 }
+
+/** Projette une entree de journal pour l'ECRAN (Lot 4) : agent, geste, cible,
+ *  horodatage, statut. Le statut distingue l'intention (journal AVANT le geste,
+ *  G2) du resultat (ok/echec). Champs stables pour la surface lecture seule. */
+export function projeterLigneEcran(e) {
+  const statut = e.avant ? "intention" : e.ok === true ? "ok" : e.ok === false ? "echec" : "?";
+  return {
+    ts: e.ts ?? null,
+    agent: e.slug ?? "?",
+    palier: e.palier ?? null,
+    geste: e.verbe ?? "?",
+    cible: e.cible ?? null,
+    statut,
+    detail: e.detail ?? null,
+  };
+}
+
+/**
+ * Lit le journal du disque et le projette pour la SURFACE (Lot 4). G (regle 9) :
+ * ce que l'ecran affiche EST ce qui est sur le disque. Le levier
+ * `poste-journal-ecran-vide` rend une liste VIDE alors que le fichier a des
+ * lignes -> la surface afficherait un journal vide sur un disque plein, et le
+ * vecteur qui exige "l'ecran = le disque" ROUGIT.
+ */
+export function lireJournalPourEcran(workspaceDir, { max = 200 } = {}) {
+  if (sabotaged("poste-journal-ecran-vide")) return [];
+  return lireJournalPoste(workspaceDir, { max }).map(projeterLigneEcran);
+}

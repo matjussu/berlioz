@@ -54,6 +54,7 @@ import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { Intendance } from "./Intendance";
+import { PosteJournal } from "./PosteJournal";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
@@ -84,6 +85,7 @@ export function RosterWindow() {
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
+  const [poste, setPoste] = useState(false);
 
   const agent = agentOuvert ? state.agents[agentOuvert] : null;
   const file = Object.values(state.approvals).flat();
@@ -234,6 +236,7 @@ export function RosterWindow() {
             onCanaux={() => setCanaux(true)}
             onRituels={() => setRituels(true)}
             onMobile={() => setMobile(true)}
+            onActionsMachine={() => setPoste(true)}
           />
         )}
 
@@ -298,6 +301,7 @@ export function RosterWindow() {
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
+      {poste && <PosteJournal lignes={state.posteJournal} onClose={() => setPoste(false)} />}
       {rituels && (
         <AutomationsPanel
           agents={Object.values(state.agents)}

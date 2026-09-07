@@ -24,11 +24,13 @@ export function Reglages({
   onCanaux,
   onRituels,
   onMobile,
+  onActionsMachine,
 }: {
   onNouvelAgent: () => void;
   onCanaux: () => void;
   onRituels: () => void;
   onMobile: () => void;
+  onActionsMachine: () => void;
 }) {
   const portes: Porte[] = [
     {
@@ -56,6 +58,12 @@ export function Reglages({
       titre: "Vue mobile",
       quoi: "Appairage d'un téléphone par code, exposition sur le tailnet, droit d'agir accordé ou retiré.",
       onOuvrir: onMobile,
+    },
+    {
+      id: "poste",
+      titre: "Actions machine",
+      quoi: "Le journal des actions du poste de travail des agents : web, fenêtres, saisie ciblée, shell. Lecture seule, dérivé du disque.",
+      onOuvrir: onActionsMachine,
     },
   ];
 

@@ -92,6 +92,17 @@ fenetres, arbre, saisir (focus inchangé, relu==écrit), shell PowerShell. 0 ré
 3 gestes : `docs/RECETTE-poste-lot2.md`. Repli PIXEL NON MESURÉ (bureau sécurisé), défaut clic
 seulement.
 
+**4 PR MERGÉES sur main (07/09, go Matteo relayé Jarvis)** : #140 (fe20fea), #141 (8d46dac),
+#142 (19184ec). main = aeb1910 + le chantier, rien d'autre embarqué.
+
+**LOT 4 (surface Actions machine + install + doc)** : émission `poste.journal` (vue écran ENTIÈRE
+dérivée du disque `poste-journal.ndjson`, réémise à chaque action, l'écran = le disque), panneau
+lecture-seule `Réglages > Actions machine` (`PosteJournal.tsx`), `scripts/poste-install.sh` (pip
+--user sans admin, vérif imports), `docs/INSTALL-poste.md`. Garantie G falsifiable
+(`poste-journal-ecran-vide`, vue rouge) : la surface affiche exactement le disque. Front type-clean
+(tsc 0 erreur dans mes fichiers ; 18 erreurs pré-existantes Plate hors périmètre). Vérif visuelle
+/verify-web : voir order-done (recette visuelle attend Matteo).
+
 Reste Lot 3 (navigateur, extension Chrome, gaté Matteo). S5c clic-focus NON MESURÉ (dialogue
 Sécurité Windows, Matteo absent) - la voie ciblée, elle, marche même bureau sécurisé actif.
 
