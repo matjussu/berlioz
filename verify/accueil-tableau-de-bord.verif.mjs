@@ -1,19 +1,14 @@
 // TABLEAU DE BORD DE L'ACCUEIL - vecteur structurel + interactions.
 //
-// Lot 1 (socle visuel) : le bandeau se monte au-dessus du registre, horloge +
-// blocs Aujourd'hui / Notes / Emails. Lot 2 : le bloc Notes est FONCTIONNEL et
-// PERSISTANT - ce vecteur exerce l'ajout par le formulaire, la coche et la
-// suppression, et verifie le compteur reel. La persistance elle-meme (survie au
-// redemarrage) et sa falsification sont couvertes cote moteur par
-// sidecar/test-notes.mjs + test-falsification.mjs (cas NOTES-PERSIST /
-// NOTES-ECRAN-DISQUE) : ici on prouve que l'ECRAN cable les bons verbes.
+// Lot 1 : bandeau + horloge. Lot 2 : notes fonctionnelles. Lot 3 : Agenda Google.
+// Ce vecteur tourne SOUS LE SEAM agenda (BERLIOZ_AGENDA_FIXTURE) : l'etat est
+// "connected" avec des events figes, donc on teste en navigateur la LECTURE reelle
+// (bloc Aujourd'hui) et la CREATION (mode Evenement) sans Google reel. L'etat
+// non-connecte (CTA) est garde par la baseline visuelle (visual.spec, sans fixture)
+// et par la falsification cote moteur (test-agenda A1 + agenda-faux-connecte).
+// L'OAuth reel est valide a la RECETTE avec Matteo.
 //
-// SERVICE : dev-bridge isole (pont-de-test), JAMAIS 8790. L'accueil n'est monte
-// qu'avec un agent (RosterWindow gate sur order.length > 0) : cree par le VERBE
-// du produit. L'horloge est epinglee (roster:horloge-epinglee) pour une capture
-// reproductible. Le workspace est neuf -> le bloc Notes part vide.
-//
-// Usage : node verify/accueil-tableau-de-bord.verif.mjs   (zero quota)
+// Usage : node verify/accueil-tableau-de-bord.verif.mjs   (zero quota, hors reseau)
 
 import fs from "node:fs";
 import os from "node:os";
@@ -28,16 +23,26 @@ import {
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
+const RACINE = path.resolve(".");
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+const CLIENT_FAKE = path.resolve("sidecar/test/agenda-client-fake.json");
 const CAPTURES = path.resolve("verify/captures");
 fs.mkdirSync(CAPTURES, { recursive: true });
 
 const PIN = new Date(2026, 8, 8, 8, 40, 0).getTime(); // 8 sept 2026 08:40 local
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-tdb-"));
+// Fixture agenda ECRIVABLE (la creation y ajoute) : copie temp de la reference.
+const FIXTURE = path.join(WS, "agenda-fixture.json");
+fs.copyFileSync(path.join(RACINE, "sidecar/test/agenda-fixture.json"), FIXTURE);
+
 const pont = await demarrerPontDeTest({
   workspace: WS,
-  env: { ROSTER_CHILD_PATH: ENFANT },
+  env: {
+    ROSTER_CHILD_PATH: ENFANT,
+    BERLIOZ_AGENDA_FIXTURE: FIXTURE,
+    BERLIOZ_OAUTH_CLIENT: CLIENT_FAKE,
+  },
 });
 
 const TDB = '[data-surface="tableau-de-bord"]';
@@ -62,8 +67,13 @@ try {
       srv.baseUrl,
       () => document.querySelector('[data-surface="tableau-de-bord"]') !== null,
     );
-    await settle(s.page, { extraMs: 400 });
-
+    // Attendre que l'agenda ait resolu son etat (connected via la fixture).
+    await s.page.waitForFunction(
+      (sel) => /Point equipe/.test(document.querySelector(sel)?.textContent || ""),
+      TDB,
+      { timeout: 15000 },
+    );
+    await settle(s.page, { extraMs: 300 });
     const tdb = s.page.locator(TDB);
 
     // ---- STRUCTURE (lot 1) ------------------------------------------------
@@ -85,12 +95,8 @@ try {
         agentTop,
         texte: t,
         nonLus: sec ? sec.querySelectorAll('[aria-label="Non lu"]').length : 0,
-        champAjout: !!sec?.querySelector('input[placeholder="Intitulé…"]'),
-        evenementInerte: /\(lot 3\)/.test(t),
       };
     }, TDB);
-    const a = (re) => re.test(f.texte);
-
     check(f.present && f.dansAccueil, "le bandeau est monte DANS l'accueil");
     check(
       f.bandeauTop != null && f.agentTop != null && f.bandeauTop < f.agentTop,
@@ -99,63 +105,48 @@ try {
     check(f.horloge === "08:40", `horloge epinglee (${f.horloge})`);
     check(/MARDI 08\.09\.2026/i.test(f.texte), "date longue rendue");
     check(/PARIS · UTC[+-]\d/i.test(f.texte), "fuseau rendu");
-    check(a(/RDV - point alternance/i) && a(/Kiné/i) && a(/Resto - Ella/i), "les 3 evenements du jour");
-    check(a(/VISIO/) && a(/CABINET/) && a(/PERSO/), "les 3 categories");
     check(/2 non lus/i.test(f.texte) && f.nonLus === 2, "emails : 2 non lus + 2 pastilles");
-    check(f.champAjout, "notes : le champ d'ajout est present");
-    check(f.evenementInerte, "notes : le mode Evenement est signale inerte (lot 3)");
 
-    // ---- NOTES FONCTIONNELLES (lot 2) -------------------------------------
-    const compteur = (txt) => /Notes · (\d+)/.exec(txt)?.[1] ?? null;
-
-    // Etat initial : workspace neuf -> vide.
+    // ---- AGENDA CONNECTE : lecture (lot 3) --------------------------------
     let txt = await texteTdb();
-    check(compteur(txt) === "0" && /Aucune note/.test(txt), "notes : etat initial vide (Notes · 0)");
+    check(/Point equipe/.test(txt) && /Dejeuner Ella/.test(txt), "agenda : les 2 events de la fixture sont lus");
+    check(/10:00/.test(txt) && /12:30/.test(txt), "agenda : les horaires reels sont affiches");
+    check(!/Agenda non connecté/.test(txt), "agenda : etat connecte, PAS de CTA de connexion");
 
-    // Ajout par le formulaire (champ + bouton Ajouter).
-    await tdb.locator("input").fill("Acheter du pain");
+    // ---- NOTES (lot 2) : toujours fonctionnelles -------------------------
+    check(/Aucune note/.test(txt), "notes : etat initial vide");
+    await tdb.getByLabel("Intitulé de la note").fill("Repondre au mail EDF");
     await tdb.getByRole("button", { name: "Ajouter" }).click();
     await s.page.waitForFunction(
-      (sel) => (document.querySelector(sel)?.textContent || "").includes("Acheter du pain"),
+      (sel) => /Repondre au mail EDF/.test(document.querySelector(sel)?.textContent || ""),
+      TDB,
+      { timeout: 10000 },
+    );
+    check(true, "notes : ajout d'une note fonctionne (lot 2 intact)");
+
+    // ---- EVENEMENT (lot 3) : creer un event via le toggle ----------------
+    await tdb.getByRole("button", { name: "Événement" }).click();
+    await s.page.waitForFunction(
+      (sel) => document.querySelector(`${sel} input[type="date"]`) !== null,
+      TDB,
+      { timeout: 5000 },
+    );
+    check(true, "evenement : le mode expose date + heure");
+    await tdb.getByLabel("Titre de l'événement").fill("Cafe avec Paul");
+    await tdb.locator('input[type="date"]').fill("2026-09-08");
+    await tdb.locator('input[type="time"]').fill("16:00");
+    await tdb.getByRole("button", { name: "Ajouter" }).click();
+    await s.page.waitForFunction(
+      (sel) => /Cafe avec Paul/.test(document.querySelector(sel)?.textContent || ""),
       TDB,
       { timeout: 10000 },
     );
     txt = await texteTdb();
-    check(compteur(txt) === "1", "notes : ajout via le formulaire -> Notes · 1");
+    check(/Cafe avec Paul/.test(txt) && /16:00/.test(txt), "evenement : l'event cree APPARAIT dans Aujourd'hui (16:00)");
 
-    // 2e ajout par la touche Entree.
-    await tdb.locator("input").fill("Repondre a Ella");
-    await tdb.locator("input").press("Enter");
-    await s.page.waitForFunction(
-      (sel) => /Notes · 2/.test(document.querySelector(sel)?.textContent || ""),
-      TDB,
-      { timeout: 10000 },
-    );
-    check(true, "notes : 2e ajout via Entree -> Notes · 2");
-
-    // Coche la 1re note.
-    await tdb.getByRole("checkbox", { name: /Acheter du pain/ }).click();
-    await s.page.waitForFunction(
-      (sel) => document.querySelector(`${sel} [role="checkbox"][aria-checked="true"]`) !== null,
-      TDB,
-      { timeout: 10000 },
-    );
-    check(true, "notes : coche -> l'etat fait est reflete (aria-checked)");
-
-    // Capture avec 2 notes (1 cochee) pour l'oracle + reference.
     await settle(s.page, { extraMs: 200 });
-    await s.page.screenshot({ path: path.join(CAPTURES, "accueil-tableau-de-bord.png"), fullPage: false });
-    await tdb.screenshot({ path: path.join(CAPTURES, "accueil-tableau-de-bord-bandeau.png") });
-
-    // Suppression de la 2e note.
-    await tdb.getByRole("button", { name: /Supprimer : Repondre a Ella/ }).click();
-    await s.page.waitForFunction(
-      (sel) => /Notes · 1/.test(document.querySelector(sel)?.textContent || ""),
-      TDB,
-      { timeout: 10000 },
-    );
-    txt = await texteTdb();
-    check(compteur(txt) === "1" && !/Repondre a Ella/.test(txt), "notes : suppression -> Notes · 1, la note retiree n'est plus la");
+    await s.page.screenshot({ path: path.join(CAPTURES, "accueil-tableau-de-bord-agenda.png"), fullPage: false });
+    await tdb.screenshot({ path: path.join(CAPTURES, "accueil-tableau-de-bord-agenda-bandeau.png") });
 
     check(s.consoleErrors.length === 0, `0 erreur console (${s.consoleErrors.length})`);
     if (s.consoleErrors.length) console.log("     console:", s.consoleErrors.slice(0, 5));

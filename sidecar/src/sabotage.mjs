@@ -44,6 +44,10 @@ export const SABOTAGES = {
   "notes-write-noop": "ecrireNotes ne persiste rien -> add/toggle/remove sans effet sur disque : la garantie 'une note ajoutee survit au redemarrage' tombe",
   "notes-read-vide": "lireNotes rend [] alors que notes.json contient des notes -> l'ecran affiche vide sur un disque plein (la garantie 'l'ecran reflete le disque' tombe)",
 
+  // ---- Agenda Google (lot 3, tableau de bord). Regle 9.
+  "agenda-faux-connecte": "statut() rend 'connected' sans identifiant stocke -> le faux connecte que la garantie interdit (aucun token != connecte)",
+  "agenda-create-sans-effet": "creerEvenement rend un succes mais ne persiste rien -> l'event cree n'apparait pas ensuite",
+
   // ---- Brique 1 (creation d'agent par l'intendant). G1 : rien sur disque tant
   // que non valide. En clair, le handler brouillon-out n'ecrit RIEN : le
   // brouillon voyage par un evenement transient, et le fichier de l'agent

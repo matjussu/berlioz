@@ -34,6 +34,9 @@ import {
 import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { lireNotes, ajouterNote, basculerNote, retirerNote } from "./notes/store.mjs";
+import { statut as agendaStatut, evenementsDuJour, creerEvenement } from "./agenda/calendar.mjs";
+import { demarrerLoopback, genererPkce, construireUrlConsentement, echangerCode } from "./agenda/oauth.mjs";
+import { ecrireIdentifiants, lireClientOAuth, effacerIdentifiants } from "./agenda/store.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
 import {
   SLUG_INTENDANT,
@@ -4247,6 +4250,72 @@ const METHODS = {
     const retiree = retirerNote(WORKSPACE, id);
     write({ event: "notes.changed", params: { notes: lireNotes(WORKSPACE) } });
     return retiree;
+  },
+  // ---- Agenda Google (lot 3). OAuth desktop loopback + PKCE, scope calendar.events.
+  // Le FRONT ouvre l'URL de consentement (openUrl) ; le loopback (WSL) capte le code,
+  // echange, stocke le refresh_token (jamais emis) et pousse agenda.changed.
+  "agenda.status": () => agendaStatut(WORKSPACE),
+  "agenda.events": async () => {
+    const st = agendaStatut(WORKSPACE);
+    if (st.etat !== "connected") return { etat: st.etat, events: [] };
+    try {
+      return { etat: "connected", events: await evenementsDuJour(WORKSPACE) };
+    } catch (e) {
+      return {
+        etat: e.code === "needs-auth" ? "needs-auth" : "erreur",
+        events: [],
+        message: String(e?.message ?? e),
+      };
+    }
+  },
+  "agenda.connect": async () => {
+    const client = lireClientOAuth();
+    if (!client) return { erreur: "client OAuth absent (~/.berlioz-secrets/client_oauth_berlioz.json)" };
+    const { port, attendreCode } = await demarrerLoopback();
+    const redirectUri = `http://localhost:${port}`;
+    const { verifier, challenge } = genererPkce();
+    const state = randomUUID();
+    const url = construireUrlConsentement({
+      authUri: client.auth_uri,
+      clientId: client.client_id,
+      redirectUri,
+      challenge,
+      state,
+    });
+    // En fond : capter le code, verifier le state, echanger, stocker, pousser.
+    attendreCode
+      .then(async ({ code, state: retour }) => {
+        if (retour !== state) throw new Error("state OAuth non concordant");
+        const t = await echangerCode({
+          tokenUri: client.token_uri,
+          clientId: client.client_id,
+          clientSecret: client.client_secret,
+          code,
+          verifier,
+          redirectUri,
+        });
+        if (!t.refresh_token) throw new Error("pas de refresh_token (reconsentement requis)");
+        ecrireIdentifiants(WORKSPACE, {
+          refresh_token: t.refresh_token,
+          access_token: t.access_token,
+          expiry: Date.now() + (t.expires_in ?? 3600) * 1000,
+        });
+        write({ event: "agenda.changed", params: { etat: "connected" } });
+      })
+      .catch((e) => {
+        write({ event: "agenda.changed", params: { etat: "erreur", message: String(e?.message ?? e) } });
+      });
+    return { url };
+  },
+  "agenda.create": async ({ intitule, date, heure }) => {
+    const r = await creerEvenement(WORKSPACE, { intitule, date, heure });
+    write({ event: "agenda.changed", params: { etat: agendaStatut(WORKSPACE).etat } });
+    return r;
+  },
+  "agenda.disconnect": () => {
+    effacerIdentifiants(WORKSPACE);
+    write({ event: "agenda.changed", params: { etat: "absent" } });
+    return { etat: "absent" };
   },
   "agent.claude_md": ({ agent }) => {
     const f = claudeMdPath(agent);

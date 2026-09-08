@@ -31,7 +31,7 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOT 1 MERGÉ (PR #156), LOT 2 (notes locales) LIVRÉ en attente validation
+## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOTS 1+2 MERGÉS (#156, #157), LOT 3 (OAuth Agenda) LIVRÉ en attente validation + recette
 
 > Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du
 > registre des agents. Décisions Matteo (08/09) : DESKTOP uniquement (vue mobile en
@@ -71,7 +71,7 @@ des maquettes dans la charte existante, index.css INTACT.
     au-dessus du registre) ; régression visuelle baseline
     `verify/__baselines__/accueil-tableau-de-bord.png` (élément, horloge masquée, verte
     sur re-run propre) ; oracle vision pass (0,92). Captures dans `verify/captures/`.
-- **Lot 2 (notes locales persistantes) - LIVRÉ, en attente validation Matteo.**
+- **Lot 2 (notes locales persistantes) - MERGÉ sur main (PR #157, merge 10b5252).**
   Bloc Notes FONCTIONNEL : ajout (formulaire ou touche Entrée), coche/décoche,
   suppression, compteur "Notes · N" dérivé du réel. Persistance LOCALE : store moteur
   `sidecar/src/notes/store.mjs` -> `WORKSPACE/notes.json` (idiome mobile.json), 4 verbes
@@ -89,8 +89,39 @@ des maquettes dans la charte existante, index.css INTACT.
     régénérées `accueil-tableau-de-bord.png` (notes seedées, horloge masquée) ET
     `accueil-arbitrages.png` (le bandeau y était embarqué depuis le lot 1 : sa baseline
     était restée stale, corrigée ici) ; oracle vision pass (0,93).
-- **Lot 3 (à faire) : OAuth Google + Agenda.** Bloc Aujourd'hui alimenté par le vrai
-  agenda ; fuseau/ville réels ; lien Planning actif ; mode Événement du toggle activé.
+- **Lot 3 (OAuth Google + Agenda) - LIVRÉ, en attente validation + recette OAuth.**
+  Bloc Aujourd'hui alimenté par le vrai Google Agenda ; mode Événement du toggle
+  fonctionnel (crée un event). Scope calendar.events UNIQUEMENT (Gmail au lot 4).
+  - OAuth desktop : `sidecar/src/agenda/oauth.mjs` (loopback 127.0.0.1 dual-stack + PKCE
+    S256, access_type=offline + prompt=consent). Client lu du JSON hors git
+    (~/.berlioz-secrets/client_oauth_berlioz.json, surchargeable BERLIOZ_OAUTH_CLIENT).
+    Le front ouvre l'URL de consentement (Tauri openUrl) ; le loopback (WSL) capte le
+    code, échange, stocke.
+  - Stockage : `sidecar/src/agenda/store.mjs` -> `WORKSPACE/agenda/credentials.json`
+    (0600, fs WSL). refresh_token CONFINÉ (jamais journalisé, jamais émis au front, relu
+    à chaque appel - discipline usage-oauth.mjs). Pas de keychain OS (aucun dans le repo)
+    ; fallback fichier 0600, pré-approuvé par l'ordre.
+  - API : `sidecar/src/agenda/calendar.mjs` (fetch natif Node 22) - lecture des events du
+    jour + création, refresh de l'access_token à l'expiration. Verbes rpc
+    `agenda.status/events/connect/create/disconnect` (supervisor.mjs), poussés en
+    `agenda.changed`. UI `ColonnePlanning` + `ColonneNotes` (mode Événement) via
+    `agentHost` ; états chargement / connecté / non-connecté (CTA) / needs-auth / erreur.
+  - SEAM de test : `BERLIOZ_AGENDA_FIXTURE` sert des events figés hors réseau (comme
+    BERLIOZ_USAGE_FIXTURE) -> verify-kit teste connecté/lecture/création sans Google réel.
+  - Falsification (règle 9) : `sidecar/test-agenda.mjs` VERT à sec ; ROUGE sous
+    `agenda-faux-connecte` (statut ment "connected" sans token -> A1) et
+    `agenda-create-sans-effet` (création sans persistance -> A3). Câblés dans
+    `test-falsification.mjs` (AGENDA-FAUX-CONNECTE / AGENDA-CREATE-EFFET) + scripts
+    `test:agenda*`.
+  - Vérif verify-kit v2 : gate vert ; vecteur `accueil-tableau-de-bord.verif.mjs`
+    (14 checks sous seam : lecture des 2 events, création qui APPARAÎT, notes intactes, 0
+    erreur console) ; baselines régénérées (état non-connecté = CTA, déterministe) ;
+    oracle pass (0,92). GOTCHA : le cache vite partagé (node_modules/.vite via symlink du
+    worktree) sert du code STALE au 1er test à froid -> lancer la régression visuelle avec
+    `vite --force`. Baselines validées sur code frais (--force).
+  - RESTE : recette OAuth RÉELLE avec Matteo (consentement navigateur Windows -> loopback
+    WSL). Point à valider : le passage Windows<->WSL du loopback (bind dual-stack). Test
+    user Matteo déjà ajouté (mode Test) ; refresh_token ~7 j en mode Test (re-auth hebdo).
 - **Lot 4 (à faire) : Gmail lecture.** Bloc Emails alimenté par la vraie boîte (non-lus
   réels, sujets, lien Boîte).
 
@@ -100,12 +131,12 @@ EOL depuis le 06/05/2025, SDK natif + JS dépréciés (vérifié côté support 
 développeurs Deezer, relayé dans l'ordre). Aucune voie d'API viable pour piloter la
 lecture -> chantier retiré du périmètre.
 
-Statut : Lot 1 MERGÉ (PR #156, 550c1df). Lot 2 livré (worktree feat/dashboard-lot2-notes-
-locales), index.css intact ; en attente de la validation Matteo avant merge, puis lot 3
-(OAuth Agenda). Note d'hygiène : la régénération de accueil-arbitrages.png corrige une
-baseline laissée stale au lot 1 (le bandeau y était embarqué mais son PNG n'avait pas été
-refait) - à surveiller aux lots 3-4, toute capture pleine-page de l'accueil embarque le
-bandeau.
+Statut : Lots 1+2 MERGÉS (#156 550c1df, #157 10b5252). Lot 3 livré (worktree
+feat/dashboard-lot3-oauth-agenda), index.css intact ; en attente validation Matteo +
+RECETTE OAuth réelle avant merge, puis lot 4 (Gmail lecture). Secrets hors git (JSON
+client + refresh_token). Rappels d'hygiène pour la suite : toute capture pleine-page de
+l'accueil embarque le bandeau (régénérer accueil-arbitrages avec) ; lancer la régression
+visuelle avec `vite --force` (le cache vite partagé du worktree sert du stale à froid).
 
 ---
 
