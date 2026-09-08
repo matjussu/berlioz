@@ -88,6 +88,26 @@ const CASES = [
     breaks: "le supervisor lit le from fourni par l'enfant malveillant",
   },
   {
+    id: "NOTES-PERSIST",
+    guarantee: "une note ajoutee survit au redemarrage de Roster",
+    // test-notes rejoue le motif mobile-persistance : ajout, arret, reboot sur
+    // le MEME workspace, la note doit etre encore la. Sous le levier, ecrireNotes
+    // ne persiste rien -> apres reboot la note a disparu, l'assertion rougit.
+    script: "test-notes.mjs",
+    sabotage: "notes-write-noop",
+    breaks: "ecrireNotes ne persiste rien : add/toggle/remove sans effet sur disque",
+  },
+  {
+    id: "NOTES-ECRAN-DISQUE",
+    guarantee: "l'ecran des notes reflete le disque : ce qui est ecrit est relu",
+    // Sous le levier, lireNotes rend [] alors que notes.json a des notes ->
+    // l'ecran affiche vide sur un disque plein, l'assertion "la note ajoutee est
+    // listee" rougit.
+    script: "test-notes.mjs",
+    sabotage: "notes-read-vide",
+    breaks: "lireNotes rend [] alors que notes.json contient des notes",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le

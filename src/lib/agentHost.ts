@@ -695,6 +695,10 @@ export type LignePosteEcran = {
   detail: string | null;
 };
 
+/** Une note de l'accueil (lot 2, tableau de bord). Persistee cote moteur dans
+ *  WORKSPACE/notes.json. Le mode "Evenement" n'entre pas ici (lot 3, Agenda). */
+export type Note = { id: string; texte: string; fait: boolean; cree: string };
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
@@ -705,6 +709,9 @@ export type HostEvent =
   // JOURNAL DU POSTE DE TRAVAIL (Lot 4) : la vue ecran ENTIERE, reemise a chaque
   // action machine. Meme regle que intendance.operation : l'ecran = le disque.
   | { event: "poste.journal"; params: { lignes: LignePosteEcran[] } }
+  // NOTES DE L'ACCUEIL (lot 2) : la liste ENTIERE, reemise a chaque mutation.
+  // Meme regle que poste.journal / intendance.operation : l'ecran = le disque.
+  | { event: "notes.changed"; params: { notes: Note[] } }
   // BROUILLON DE CREATION D'AGENT (brique 1), TRANSIENT : porte le CLAUDE.md
   // redige par l'intendant, jamais ecrit sur disque. L'ecran de creation le
   // relit puis appelle agent.create ; il ne passe pas par l'etat roster.

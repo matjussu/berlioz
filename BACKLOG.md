@@ -31,7 +31,7 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOT 1 (socle visuel) LIVRÉ, en attente validation Matteo sur screens
+## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOT 1 MERGÉ (PR #156), LOT 2 (notes locales) LIVRÉ en attente validation
 
 > Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du
 > registre des agents. Décisions Matteo (08/09) : DESKTOP uniquement (vue mobile en
@@ -48,7 +48,7 @@ verify/contraste-clair.verif.mjs). Les reproduire aurait exigé de modifier inde
 venir (après le fonctionnel), PAS de cet interim. Lot 1 = transposition de la STRUCTURE
 des maquettes dans la charte existante, index.css INTACT.
 
-- **Lot 1 (socle visuel) - LIVRÉ, en attente validation Matteo sur screens.**
+- **Lot 1 (socle visuel) - MERGÉ sur main (PR #156, merge 550c1df).**
   Composant `src/components/roster/TableauDeBord.tsx`, monté en tête de `Accueil.tsx`
   (au-dessus du registre, flex-none). Bandeau HORIZONTAL desktop transposant les
   maquettes portrait : [ horloge | Aujourd'hui | Notes | Emails ].
@@ -71,10 +71,26 @@ des maquettes dans la charte existante, index.css INTACT.
     au-dessus du registre) ; régression visuelle baseline
     `verify/__baselines__/accueil-tableau-de-bord.png` (élément, horloge masquée, verte
     sur re-run propre) ; oracle vision pass (0,92). Captures dans `verify/captures/`.
-- **Lot 2 (à faire) : Notes locales persistantes.** Rendre le bloc Notes fonctionnel
-  (ajout, cochage, persistance locale) ; câbler le toggle Note/Événement.
+- **Lot 2 (notes locales persistantes) - LIVRÉ, en attente validation Matteo.**
+  Bloc Notes FONCTIONNEL : ajout (formulaire ou touche Entrée), coche/décoche,
+  suppression, compteur "Notes · N" dérivé du réel. Persistance LOCALE : store moteur
+  `sidecar/src/notes/store.mjs` -> `WORKSPACE/notes.json` (idiome mobile.json), 4 verbes
+  rpc `notes.list/add/toggle/remove` (supervisor.mjs) poussés en `notes.changed` (l'écran
+  = le disque). UI : `ColonneNotes` (TableauDeBord.tsx) via `agentHost` + onEvent ; case
+  cochée = pleine encre + barré, suppression = ×. Mode Événement INERTE (câblé lot 3 avec
+  l'Agenda), signalé "(lot 3)".
+  - Falsification (règle 9) : `sidecar/test-notes.mjs` (N1-N3, persistance survit au
+    redémarrage du superviseur sur le MÊME workspace) VERT à sec, ROUGE sous chacun des
+    deux leviers `notes-write-noop` (rien ne persiste) et `notes-read-vide` (écran vide
+    sur disque plein). Les deux câblés dans `test-falsification.mjs` (cas NOTES-PERSIST /
+    NOTES-ECRAN-DISQUE) + scripts `test:notes`, `test:notes:falsify*`.
+  - Vérif verify-kit v2 : gate vert (tsc+build) ; vecteur `accueil-tableau-de-bord.verif.mjs`
+    (16 checks : add/coche/suppression réels via l'UI + 0 erreur console) ; régressions
+    régénérées `accueil-tableau-de-bord.png` (notes seedées, horloge masquée) ET
+    `accueil-arbitrages.png` (le bandeau y était embarqué depuis le lot 1 : sa baseline
+    était restée stale, corrigée ici) ; oracle vision pass (0,93).
 - **Lot 3 (à faire) : OAuth Google + Agenda.** Bloc Aujourd'hui alimenté par le vrai
-  agenda ; fuseau/ville réels ; lien Planning actif.
+  agenda ; fuseau/ville réels ; lien Planning actif ; mode Événement du toggle activé.
 - **Lot 4 (à faire) : Gmail lecture.** Bloc Emails alimenté par la vraie boîte (non-lus
   réels, sujets, lien Boîte).
 
@@ -84,9 +100,12 @@ EOL depuis le 06/05/2025, SDK natif + JS dépréciés (vérifié côté support 
 développeurs Deezer, relayé dans l'ordre). Aucune voie d'API viable pour piloter la
 lecture -> chantier retiré du périmètre.
 
-Statut : Lot 1 livré (worktree feat/dashboard-lot1-socle-visuel), index.css intact ; en
-attente de la validation Matteo sur les screens desktop avant merge et avant d'ouvrir le
-lot 2.
+Statut : Lot 1 MERGÉ (PR #156, 550c1df). Lot 2 livré (worktree feat/dashboard-lot2-notes-
+locales), index.css intact ; en attente de la validation Matteo avant merge, puis lot 3
+(OAuth Agenda). Note d'hygiène : la régénération de accueil-arbitrages.png corrige une
+baseline laissée stale au lot 1 (le bandeau y était embarqué mais son PNG n'avait pas été
+refait) - à surveiller aux lots 3-4, toute capture pleine-page de l'accueil embarque le
+bandeau.
 
 ---
 

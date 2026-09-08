@@ -284,14 +284,24 @@ test("accueil, les arbitrages en attente", async ({ page }) => {
 // exactement pour ca. La peau violet/pixel des maquettes est la refonte future
 // (arbitrage 08/09) ; cette baseline garde le socle en charte 4 couleurs.
 // ---------------------------------------------------------------------------
-test("accueil, le tableau de bord (lot 1)", async ({ page }) => {
+test("accueil, le tableau de bord (lot 2, notes)", async ({ page }) => {
   await rpc("agent.create", { slug: "tdb", name: "Claudette", description: "dev" });
+  // Lot 2 : le bloc Notes est fonctionnel. Baseline DETERMINISTE -> on pose un
+  // etat de notes connu par le VERBE du produit (une cochee, une non). Le
+  // workspace est partage entre tests, mais ce cas s'execute APRES accueil-
+  // arbitrages (qui capture des notes vides) et les tests suivants n'affichent
+  // pas le bandeau : pas de contamination. id/cree ne sont pas rendus, seuls
+  // texte et etat coche le sont -> la capture est stable.
+  for (const n of await rpc("notes.list")) await rpc("notes.remove", { id: n.id });
+  const a = await rpc("notes.add", { texte: "Acheter du pain" });
+  await rpc("notes.toggle", { id: a.id });
+  await rpc("notes.add", { texte: "Repondre a Ella" });
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.waitForFunction(appMontee, { timeout: 30_000 });
   await page.waitForFunction(
-    () => document.querySelector('[data-surface="tableau-de-bord"]') !== null,
+    () => /Notes · 2/.test(document.querySelector('[data-surface="tableau-de-bord"]')?.textContent || ""),
     { timeout: 15_000 },
   );
   await settle(page);
