@@ -1,0 +1,25 @@
+{
+  "mails": [
+    {
+      "id": "gm-1",
+      "expediteur": "EDF",
+      "sujet": "Votre nouveau contrat d'électricité et vos échéances 2026",
+      "heure": "14:32",
+      "nonLu": true
+    },
+    {
+      "id": "gm-2",
+      "expediteur": "Dauphine-PSL",
+      "sujet": "Calendrier M2 ID - rentrée et soutenances",
+      "heure": "11:07",
+      "nonLu": true
+    },
+    {
+      "id": "gm-3",
+      "expediteur": "FFF",
+      "sujet": "Convocation - match de dimanche",
+      "heure": "Hier",
+      "nonLu": false
+    }
+  ]
+}

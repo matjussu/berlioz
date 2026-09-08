@@ -48,6 +48,10 @@ export const SABOTAGES = {
   "agenda-faux-connecte": "statut() rend 'connected' sans identifiant stocke -> le faux connecte que la garantie interdit (aucun token != connecte)",
   "agenda-create-sans-effet": "creerEvenement rend un succes mais ne persiste rien -> l'event cree n'apparait pas ensuite",
 
+  // ---- Gmail (lot 4, lecture seule). Regle 9.
+  "gmail-lecture-vide": "derniersMails rend [] alors que la boite a des mails -> l'ecran ment (vide sur boite pleine)",
+  "gmail-faux-charge": "derniersMails FABRIQUE des mails au lieu de lire la source -> les mails affiches ne sont pas les vrais",
+
   // ---- Brique 1 (creation d'agent par l'intendant). G1 : rien sur disque tant
   // que non valide. En clair, le handler brouillon-out n'ecrit RIEN : le
   // brouillon voyage par un evenement transient, et le fichier de l'agent

@@ -31,7 +31,7 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOTS 1+2 MERGÉS (#156, #157), LOT 3 (OAuth Agenda) LIVRÉ en attente validation + recette
+## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - CHANTIER COMPLET : LOTS 1+2 MERGÉS (#156, #157), LOTS 3+4 (OAuth Agenda + Gmail) LIVRÉS en attente d'UNE recette groupée
 
 > Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du
 > registre des agents. Décisions Matteo (08/09) : DESKTOP uniquement (vue mobile en
@@ -122,8 +122,39 @@ des maquettes dans la charte existante, index.css INTACT.
   - RESTE : recette OAuth RÉELLE avec Matteo (consentement navigateur Windows -> loopback
     WSL). Point à valider : le passage Windows<->WSL du loopback (bind dual-stack). Test
     user Matteo déjà ajouté (mode Test) ; refresh_token ~7 j en mode Test (re-auth hebdo).
-- **Lot 4 (à faire) : Gmail lecture.** Bloc Emails alimenté par la vraie boîte (non-lus
-  réels, sujets, lien Boîte).
+- **Lot 4 (Gmail lecture seule) - LIVRÉ, recette groupée avec le lot 3.**
+  Bloc Emails alimenté par la vraie boîte : derniers mails INBOX (expéditeur, sujet, heure,
+  pastille NON LU vermillon), compteur "N non lus" DÉRIVÉ du réel. LECTURE SEULE STRICTE
+  (uniquement des GET ; gmail.readonly l'interdit aussi côté Google).
+  - Greffe sur l'OAuth du lot 3 : MÊME client, MÊME refresh_token, scope étendu à
+    `gmail.readonly` (oauth.mjs) -> UN SEUL consentement couvre agenda + gmail.
+  - `sidecar/src/agenda/auth.mjs` : `obtenirAccessToken(ws)` extrait de calendar.mjs et
+    PARTAGÉ par calendar + gmail (le token reste confiné là, jamais émis au front).
+  - `sidecar/src/agenda/gmail.mjs` : `derniersMails(ws, {max})` - liste INBOX (ids) puis
+    metadata From/Subject/Date + labelIds (UNREAD), fetch natif Node 22. Verbe rpc
+    `gmail.list` (supervisor.mjs), gaté sur le MÊME statut OAuth que l'agenda.
+  - UI : hook `useGmail` + `ColonneEmails` (TableauDeBord.tsx) via `agentHost` ; états
+    chargement / connecté / vide / non-connecté / needs-auth / erreur, cohérents avec
+    l'OAuth global. Pas de second bouton : non-connecté renvoie au bloc Aujourd'hui.
+    Type `Courriel` dans agentHost.ts. Re-tirage sur `agenda.changed` (connexion commune).
+  - SEAM de test : `BERLIOZ_GMAIL_FIXTURE` sert des mails figés hors réseau -> verify-kit
+    teste non-connecté/lecture/compteur sans Gmail réel.
+  - Falsification (règle 9) : `sidecar/test-gmail.mjs` (G1 non-connecté=absent/0 mail ; G2
+    connecté=3 mails lus, EDF présent, nonLus=2 dérivé, FFF non marqué non-lu) VERT à sec ;
+    ROUGE sous `gmail-lecture-vide` (écran vide sur boîte pleine) ET `gmail-faux-charge`
+    (mails fabriqués hors source). Câblés dans `test-falsification.mjs` (GMAIL-LECTURE /
+    GMAIL-FAUX-CHARGE) + scripts `test:gmail`, `test:gmail:falsify*`. Suite complète de
+    falsification : 130/130 garanties falsifiables, 0 non-falsifiable.
+  - Vérif verify-kit v2 : gate statique VERT (tsc+build) ; vecteur
+    `accueil-tableau-de-bord.verif.mjs` sous seams agenda+gmail (lit les 3 mails, compteur
+    dérivé nonLus=2, 3 expéditeurs présents, 0 erreur console) ; baselines
+    `accueil-tableau-de-bord.png` + `accueil-arbitrages.png` régénérées (l'état
+    NON-CONNECTÉ des Emails a changé : anciens 3 mails statiques -> "Non connecté" +
+    renvoi au bloc Aujourd'hui) avec `vite --force`, relues à l'oeil (oracle), comparaison
+    verte en isolation.
+  - RESTE : prérequis recette = Matteo active l'API Gmail dans la console Google (comme
+    calendar.events pour le lot 3). La recette Gmail est GROUPÉE avec la recette OAuth
+    agenda du lot 3 (un seul consentement, un seul deploy) à son retour.
 
 MUSIQUE / DEEZER : ABANDONNÉE (décision Matteo 08/09). Le bloc lecteur de la maquette 04
 n'est pas construit. Raison mesurée : Deezer Connect (contrôle du lecteur connecté) est
@@ -131,12 +162,28 @@ EOL depuis le 06/05/2025, SDK natif + JS dépréciés (vérifié côté support 
 développeurs Deezer, relayé dans l'ordre). Aucune voie d'API viable pour piloter la
 lecture -> chantier retiré du périmètre.
 
-Statut : Lots 1+2 MERGÉS (#156 550c1df, #157 10b5252). Lot 3 livré (worktree
-feat/dashboard-lot3-oauth-agenda), index.css intact ; en attente validation Matteo +
-RECETTE OAuth réelle avant merge, puis lot 4 (Gmail lecture). Secrets hors git (JSON
-client + refresh_token). Rappels d'hygiène pour la suite : toute capture pleine-page de
-l'accueil embarque le bandeau (régénérer accueil-arbitrages avec) ; lancer la régression
-visuelle avec `vite --force` (le cache vite partagé du worktree sert du stale à froid).
+Statut : CHANTIER COMPLET. Lots 1+2 MERGÉS (#156 550c1df, #157 10b5252). Lots 3+4 livrés
+(worktree feat/dashboard-lot4-gmail depuis 62746e1, index.css intact), en attente d'UNE
+recette groupée OAuth+Gmail à son retour (le lot 3 avait été livré sur son propre worktree ;
+le lot 4 greffe gmail.readonly sur le MÊME consentement, d'où recette unique). Secrets hors
+git (JSON client + refresh_token). MUSIQUE/DEEZER abandonnée (voir ci-dessus). Rappels
+d'hygiène : toute capture pleine-page de l'accueil embarque le bandeau (régénérer
+accueil-arbitrages avec) ; lancer la régression visuelle avec `vite --force` (le cache vite
+partagé du worktree sert du stale à froid, mais le re-optimize `--force` fait un PIC mémoire
+qui OOM sur cette machine 5,9 Go quand chromium démarre en même temps -> préchauffer vite
+puis lancer playwright contre le serveur chaud).
+
+FINDING hors lot 4 à remonter à Matteo (relevé en lançant la suite visuelle desktop ENTIÈRE,
+ce que les lots précédents n'avaient pas fait) : 4 baselines dérivées, SANS RAPPORT avec ce
+chantier, restées rouges parce que chaque lot n'a régénéré QUE ses propres captures (le piège
+"-g cache le rouge voisin") :
+- `canaux` / `creation-agent` / `tableau-bord-projet` : vrais diffs pixel (mesurés contre un
+  serveur vite chaud, pas un artefact OOM). Sur `canaux`, un formulaire de création de canal
+  apparaît OUVERT là où la baseline le montre fermé -> à trancher : bug ou attendu.
+- `rituels-vide` : timeout (le texte "rituels existants" attendu n'apparaît plus).
+Reco : un lot dédié d'audit/refresh des baselines visuelles ENTIÈRES + vérifier le formulaire
+canaux. NON traité ici (scope étroit lot 4, règle 14 ; et un formulaire ouvert par erreur ne
+se repeint pas en douce).
 
 ---
 

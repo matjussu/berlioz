@@ -4,7 +4,8 @@
 // ETAT DES BLOCS. Horloge : reelle (horloge epinglable, deterministe sous verif).
 // Notes : fonctionnelles + persistantes (lot 2, moteur WORKSPACE/notes.json).
 // Aujourd'hui + mode Evenement : Google Agenda reel (lot 3, OAuth desktop, scope
-// calendar.events). Emails : encore placeholder (lot 4, Gmail lecture).
+// calendar.events). Emails : Gmail reel en LECTURE SEULE (lot 4, gmail.readonly
+// greffe sur le meme consentement OAuth) - derniers mails de la boite.
 //
 // STYLE : charte Berlioz existante, INTACTE (quatre couleurs, rayon 0, aucune
 // ombre, une seule famille mono). Le look violet/pixel des maquettes est la
@@ -15,7 +16,7 @@
 // emails ], flex-none tout en haut de l'accueil, au-dessus du registre.
 
 import { useEffect, useState } from "react";
-import { agentHost, type Note, type AgendaEvent } from "@/lib/agentHost";
+import { agentHost, type Note, type AgendaEvent, type Courriel } from "@/lib/agentHost";
 import { formatClock } from "@/lib/format";
 import { maintenant } from "@/lib/horloge";
 import {
@@ -24,35 +25,9 @@ import {
   libelleFuseau,
 } from "@/lib/tableau-de-bord.mjs";
 
-// --- Emails : encore placeholder (lot 4, Gmail lecture). --------------------
-// Regle 11 : on ecrit "-" et pas le cadratin que montrent les maquettes.
-
-type Courriel = {
-  expediteur: string;
-  sujet: string;
-  heure: string;
-  nonLu: boolean;
-};
-const EMAILS: Courriel[] = [
-  {
-    expediteur: "EDF",
-    sujet: "Votre nouveau contrat d'électricité et vos échéances 2026",
-    heure: "14:32",
-    nonLu: true,
-  },
-  {
-    expediteur: "Dauphine-PSL",
-    sujet: "Calendrier M2 ID - rentrée et soutenances",
-    heure: "11:07",
-    nonLu: true,
-  },
-  {
-    expediteur: "FFF",
-    sujet: "Convocation - match de dimanche",
-    heure: "Hier",
-    nonLu: false,
-  },
-];
+// Les emails ne sont plus du placeholder depuis le lot 4 : ils viennent de Gmail
+// (lecture seule) via useGmail + ColonneEmails plus bas. Le type Courriel est
+// importe d'agentHost. Regle 11 : on ecrit "-" et pas le cadratin des maquettes.
 
 // --- Agenda Google (lot 3) : etat de connexion + events reels, via le moteur. -
 
@@ -387,51 +362,107 @@ function ColonneNotes({ agenda }: { agenda: Agenda }) {
   );
 }
 
-/** EMAILS : apercu de la boite (placeholder, lot 4). La pastille vermillon marque
- *  un message NON LU (quelque chose qui attend une action). Le decompte reste neutre. */
-function ColonneEmails() {
-  const nonLus = EMAILS.filter((e) => e.nonLu).length;
+/** Etat de connexion Google (PARTAGE avec l'agenda) + derniers mails, cables sur le
+ *  moteur. gmail.list rend { etat, mails, nonLus } ; agenda.changed (connexion
+ *  commune) declenche un re-tirage. LECTURE SEULE, aucun token ne remonte ici. */
+type EtatGmail = "chargement" | "connected" | "absent" | "needs-auth" | "erreur";
+function useGmail() {
+  const [etat, setEtat] = useState<EtatGmail>("chargement");
+  const [mails, setMails] = useState<Courriel[]>([]);
+  const [nonLus, setNonLus] = useState(0);
+  useEffect(() => {
+    let vivant = true;
+    const charger = () =>
+      agentHost
+        .request<{ etat: EtatGmail; mails: Courriel[]; nonLus: number }>("gmail.list")
+        .then((r) => {
+          if (!vivant) return;
+          setEtat(r.etat);
+          setMails(r.mails ?? []);
+          setNonLus(r.nonLus ?? 0);
+        })
+        .catch(() => {
+          if (vivant) setEtat("erreur");
+        });
+    charger();
+    const off = agentHost.onEvent((ev) => {
+      if (ev.event === "agenda.changed" || ev.event === "supervisor.ready") charger();
+    });
+    return () => {
+      vivant = false;
+      off();
+    };
+  }, []);
+  return { etat, mails, nonLus };
+}
+type Gmail = ReturnType<typeof useGmail>;
+
+/** EMAILS : apercu REEL de la boite (Gmail lecture seule, lot 4). La pastille
+ *  vermillon marque un NON LU (quelque chose qui attend une action) ; le decompte
+ *  reste neutre. La connexion est PARTAGEE avec l'agenda -> pas de second bouton :
+ *  quand non connecte, on renvoie a la connexion du bloc Aujourd'hui. */
+function ColonneEmails({ gmail }: { gmail: Gmail }) {
+  const { etat, mails, nonLus } = gmail;
   return (
     <div className="flex min-w-0 flex-col">
       <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-5 py-3">
         <span className="rk-libelle-fort">
-          Emails <span className="text-rk-dim">· {nonLus} non lus</span>
+          Emails
+          {etat === "connected" ? <span className="text-rk-dim"> · {nonLus} non lus</span> : null}
         </span>
         <span className="rk-libelle">Boîte →</span>
       </div>
-      {EMAILS.map((m) => (
-        <div
-          key={m.expediteur + m.sujet}
-          className="grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-rk-line px-5 py-2.5"
-        >
-          {m.nonLu ? (
-            <span aria-label="Non lu" className="mt-1 h-2.5 w-2.5 flex-none bg-rk-accent" />
-          ) : (
-            <span aria-hidden className="mt-1 h-2.5 w-2.5 flex-none border border-rk-line" />
-          )}
-          <span className="min-w-0">
-            <span
-              className={`block truncate text-[12px] font-bold ${
-                m.nonLu ? "text-rk-text" : "text-rk-dim"
-              }`}
+      {etat === "chargement" ? (
+        <div className="rk-libelle px-5 py-3">statut en cours…</div>
+      ) : etat === "connected" ? (
+        mails.length === 0 ? (
+          <div className="px-5 py-2.5 text-[13px] text-rk-mute">Aucun mail</div>
+        ) : (
+          mails.map((m) => (
+            <div
+              key={m.id}
+              className="grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-rk-line px-5 py-2.5"
             >
-              {m.expediteur}
-            </span>
-            <span className="block truncate text-[12px] text-rk-dim">{m.sujet}</span>
-          </span>
-          <span className="rk-libelle-fin flex-none tabular-nums">{m.heure}</span>
+              {m.nonLu ? (
+                <span aria-label="Non lu" className="mt-1 h-2.5 w-2.5 flex-none bg-rk-accent" />
+              ) : (
+                <span aria-hidden className="mt-1 h-2.5 w-2.5 flex-none border border-rk-line" />
+              )}
+              <span className="min-w-0">
+                <span
+                  className={`block truncate text-[12px] font-bold ${
+                    m.nonLu ? "text-rk-text" : "text-rk-dim"
+                  }`}
+                >
+                  {m.expediteur}
+                </span>
+                <span className="block truncate text-[12px] text-rk-dim">{m.sujet}</span>
+              </span>
+              <span className="rk-libelle-fin flex-none tabular-nums">{m.heure}</span>
+            </div>
+          ))
+        )
+      ) : (
+        <div className="px-5 py-4 text-[13px] text-rk-dim">
+          {etat === "needs-auth"
+            ? "Session Google expirée."
+            : etat === "erreur"
+              ? "Gmail indisponible."
+              : "Non connecté."}
+          <div className="rk-libelle-fin mt-1 text-rk-mute">Connexion via le bloc Aujourd'hui.</div>
         </div>
-      ))}
+      )}
     </div>
   );
 }
 
 /**
  * Le tableau de bord de l'accueil. Bandeau horizontal, flex-none, en tete de la
- * home. Horloge + notes + agenda reels ; emails encore placeholder (lot 4).
+ * home. Horloge + notes + agenda + emails, tous reels (chantier dashboard complet).
  */
 export function TableauDeBord() {
   const agenda = useAgenda();
+  const gmail = useGmail();
   return (
     <section
       data-surface="tableau-de-bord"
@@ -440,7 +471,7 @@ export function TableauDeBord() {
       <HorlogeTete />
       <ColonnePlanning agenda={agenda} />
       <ColonneNotes agenda={agenda} />
-      <ColonneEmails />
+      <ColonneEmails gmail={gmail} />
     </section>
   );
 }

@@ -35,6 +35,7 @@ import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { lireNotes, ajouterNote, basculerNote, retirerNote } from "./notes/store.mjs";
 import { statut as agendaStatut, evenementsDuJour, creerEvenement } from "./agenda/calendar.mjs";
+import { derniersMails } from "./agenda/gmail.mjs";
 import { demarrerLoopback, genererPkce, construireUrlConsentement, echangerCode } from "./agenda/oauth.mjs";
 import { ecrireIdentifiants, lireClientOAuth, effacerIdentifiants } from "./agenda/store.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
@@ -4316,6 +4317,23 @@ const METHODS = {
     effacerIdentifiants(WORKSPACE);
     write({ event: "agenda.changed", params: { etat: "absent" } });
     return { etat: "absent" };
+  },
+  // ---- Gmail (lot 4). Lecture SEULE, MEME connexion OAuth que l'agenda (statut
+  // partage) : le bloc Emails suit agenda.changed pour se rafraichir.
+  "gmail.list": async () => {
+    const st = agendaStatut(WORKSPACE);
+    if (st.etat !== "connected") return { etat: st.etat, mails: [], nonLus: 0 };
+    try {
+      const r = await derniersMails(WORKSPACE);
+      return { etat: "connected", ...r };
+    } catch (e) {
+      return {
+        etat: e.code === "needs-auth" ? "needs-auth" : "erreur",
+        mails: [],
+        nonLus: 0,
+        message: String(e?.message ?? e),
+      };
+    }
   },
   "agent.claude_md": ({ agent }) => {
     const f = claudeMdPath(agent);

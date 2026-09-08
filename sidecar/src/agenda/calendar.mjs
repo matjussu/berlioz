@@ -15,8 +15,8 @@
 //     -> l'event cree n'apparait pas ensuite ; le test "cree -> apparait" rougit.
 
 import fs from "node:fs";
-import { lireIdentifiants, ecrireIdentifiants, lireClientOAuth } from "./store.mjs";
-import { rafraichirAccessToken } from "./oauth.mjs";
+import { lireIdentifiants } from "./store.mjs";
+import { obtenirAccessToken } from "./auth.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 const CAL_BASE = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -46,28 +46,7 @@ export function statut(ws) {
   return { etat: lireIdentifiants(ws) ? "connected" : "absent" };
 }
 
-/** access_token frais (rafraichi si expire), ou leve (code needs-auth/absent). */
-async function accessToken(ws) {
-  const creds = lireIdentifiants(ws);
-  if (!creds) throw Object.assign(new Error("non connecte"), { code: "absent" });
-  const client = lireClientOAuth();
-  if (!client) throw Object.assign(new Error("client OAuth absent"), { code: "client-absent" });
-  if (creds.access_token && creds.expiry && Date.now() < creds.expiry - 60_000) {
-    return creds.access_token;
-  }
-  const t = await rafraichirAccessToken({
-    tokenUri: client.token_uri,
-    clientId: client.client_id,
-    clientSecret: client.client_secret,
-    refreshToken: creds.refresh_token,
-  });
-  ecrireIdentifiants(ws, {
-    ...creds,
-    access_token: t.access_token,
-    expiry: Date.now() + (t.expires_in ?? 3600) * 1000,
-  });
-  return t.access_token;
-}
+// L'access_token frais vient de auth.mjs (obtenirAccessToken), partage avec gmail.
 
 function borneJour(now = new Date()) {
   const d0 = new Date(now); d0.setHours(0, 0, 0, 0);
@@ -89,7 +68,7 @@ function normaliser(items) {
 export async function evenementsDuJour(ws) {
   const fx = lireFixture();
   if (fx) return normaliser(fx.events ?? []);
-  const token = await accessToken(ws);
+  const token = await obtenirAccessToken(ws);
   const { timeMin, timeMax } = borneJour();
   const url = `${CAL_BASE}?${new URLSearchParams({
     timeMin,
@@ -132,7 +111,7 @@ export async function creerEvenement(ws, { intitule, date, heure }) {
     fs.writeFileSync(p, JSON.stringify(fx, null, 2) + "\n");
     return { id: nouvel.id, titre: t };
   }
-  const token = await accessToken(ws);
+  const token = await obtenirAccessToken(ws);
   const res = await fetch(CAL_BASE, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },

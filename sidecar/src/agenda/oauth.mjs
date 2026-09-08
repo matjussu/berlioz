@@ -1,6 +1,6 @@
 // FLUX OAUTH DESKTOP GOOGLE (client "installed", loopback + PKCE).
 //
-// Scope calendar.events UNIQUEMENT (lot 3 ; Gmail au lot 4). access_type=offline
+// Scopes calendar.events + gmail.readonly (lots 3-4, meme client). access_type=offline
 // + prompt=consent pour obtenir un refresh_token. Ce module FABRIQUE les tokens ;
 // il ne les stocke pas (store.mjs) et ne les journalise jamais.
 //
@@ -13,7 +13,10 @@
 import crypto from "node:crypto";
 import http from "node:http";
 
-const SCOPE = "https://www.googleapis.com/auth/calendar.events";
+// Un seul consentement couvre les deux (recette groupee lot 3+4). gmail.readonly
+// = LECTURE SEULE stricte cote Google (aucune ecriture/envoi/suppression possible).
+const SCOPE =
+  "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly";
 
 function base64url(buf) {
   return buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
