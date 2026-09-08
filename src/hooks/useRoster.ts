@@ -29,6 +29,7 @@ import {
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
 import { capterTrafic } from "@/lib/trafic-fil.mjs";
+import { capterPulse, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
 import { estCommandeClear } from "@/lib/palette-commandes.mjs";
 
@@ -155,6 +156,18 @@ export interface RosterState {
   // fenetres, saisie, shell...), derivees du DISQUE (poste-journal.ndjson) et
   // reemises entieres a chaque action. `[]` = aucune action depuis le demarrage.
   posteJournal: LignePosteEcran[];
+  // LES ARETES DU GRAPHE DE COMMUNICATION (page GRAPHE, RPC graphe.lire). `null`
+  // = le moteur n'a pas repondu, ce qui n'est PAS « aucun lien » ; `[]` = mesure
+  // vide = deny-by-default (personne ne se parle). Chaque arete est une paire
+  // canonique [a,b] (source unique, jamais reconstruite ici). Refraichie sur
+  // l'evenement graphe.modifie et au demarrage.
+  graphe: [string, string][] | null;
+  // BUFFER DES ECHANGES BRUTS (page GRAPHE, Lot 3). Chaque bus.message agent-agent
+  // y depose une enveloppe {id,from,to,at} pour l'animation (point vermillon le
+  // long de l'arete + arete pleine pendant la fenetre). SECONDE lecture de
+  // bus.message, INDEPENDANTE de capterTrafic (le fil) : ni l'une ne derive
+  // l'autre. Borne (les plus recents), dedupe par id. `[]` = aucun echange capte.
+  busPulses: Pulse[];
 }
 
 const initial: RosterState = {
@@ -182,6 +195,8 @@ const initial: RosterState = {
   arbitrages: null,
   planning: [],
   posteJournal: [],
+  graphe: null,
+  busPulses: [],
 };
 
 type Action =
@@ -201,6 +216,7 @@ type Action =
   | { type: "ordres"; ordres: OrderView[] }
   | { type: "arbitrages"; arbitrages: Arbitrage[] | null }
   | { type: "planning"; planning: PlanningLine[] }
+  | { type: "graphe"; aretes: [string, string][] }
   | { type: "select"; slug: string }
   | { type: "select-project"; slug: string | null }
   | { type: "digest"; slug: string; digest: ProjectDigest | null; unclassified: Unclassified | null; rejets: Rejets | null }
@@ -258,6 +274,8 @@ function reducer(state: RosterState, action: Action): RosterState {
       return { ...state, arbitrages: action.arbitrages };
     case "planning":
       return { ...state, planning: action.planning };
+    case "graphe":
+      return { ...state, graphe: action.aretes };
 
     case "clear-fatal":
       return { ...state, fatal: null };
@@ -358,7 +376,12 @@ function reducer(state: RosterState, action: Action): RosterState {
           const messages = capterTrafic(state.messages, state.agents, ev.params.envelope, {
             sabote: uiSabotaged("trafic-non-capte"),
           });
-          return messages === state.messages ? state : { ...state, messages };
+          // LOT 3 : on expose AUSSI l'enveloppe brute dans le buffer de pulses de
+          // la page GRAPHE. Lecture INDEPENDANTE de capterTrafic - le fil de
+          // conversation n'est pas touche, aucune des deux ne derive l'autre.
+          const busPulses = capterPulse(state.busPulses, state.agents, ev.params.envelope, {});
+          if (messages === state.messages && busPulses === state.busPulses) return state;
+          return { ...state, messages, busPulses };
         }
 
         case "agent.observed":
@@ -703,6 +726,12 @@ export function useRoster(): RosterApi {
       if (ev.event === "planning.instantane" || ev.event === "planning.retrait") {
         void loadPlanning(dispatch);
       }
+      // LE GRAPHE DE COMMUNICATION SE RELIT sur graphe.modifie (emis par
+      // agent.pairs quand un humain edite la topologie dans les reglages). Pas de
+      // sondage : la page GRAPHE reflete une modification qui vient d'avoir lieu.
+      if (ev.event === "graphe.modifie") {
+        void loadGraphe(dispatch);
+      }
       if (ev.event === "supervisor.ready") {
         // Charger l'inventaire reel. Les erreurs individuelles ne bloquent pas
         // le reste : un moteur sans projets doit tout de meme afficher ses
@@ -870,6 +899,21 @@ async function loadPlanning(dispatch: Dispatch<Action>) {
   }
 }
 
+/**
+ * LES ARETES DU GRAPHE DE COMMUNICATION (page GRAPHE). Un seul appel rend TOUTES
+ * les aretes (source unique cote moteur : lireGraphe). On ne reconstruit rien ici.
+ * En cas d'echec on garde l'etat precedent, sans inventer un « graphe vide » qui
+ * mentirait (un `[]` du moteur, lui, est une vraie mesure = deny-by-default).
+ */
+async function loadGraphe(dispatch: Dispatch<Action>) {
+  try {
+    const g = await agentHost.request<{ aretes: [string, string][] }>("graphe.lire");
+    dispatch({ type: "graphe", aretes: g?.aretes ?? [] });
+  } catch {
+    /* le moteur n'a pas repondu : on garde ce qu'on avait, sans inventer */
+  }
+}
+
 async function loadLists(dispatch: Dispatch<Action>) {
   const safe = async <T>(m: string, p?: Record<string, unknown>, fallback?: T): Promise<T> => {
     try {
@@ -913,6 +957,9 @@ async function loadLists(dispatch: Dispatch<Action>) {
   // que les ordres : lue au demarrage, puis refraichie sur planning.instantane /
   // planning.retrait.
   await loadPlanning(dispatch);
+  // Les aretes du graphe de communication (page GRAPHE). Lues au demarrage, puis
+  // refraichies sur graphe.modifie.
+  await loadGraphe(dispatch);
   // Hors du `safe` ci-dessus a dessein : son repli rendrait une liste vide,
   // donc un ecran qui affirme qu'aucun arbitrage n'attend alors qu'il n'a rien
   // pu lire. `loadArbitrages` distingue les deux.

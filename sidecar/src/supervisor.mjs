@@ -1801,6 +1801,12 @@ function agentStatus(slug) {
     pid: entry?.child?.pid ?? null,
     session_id: entry?.sessionId ?? meta?.last_session_id ?? null,
     started_at: entry?.startedAt ?? null,
+    // Instant d'arret REEL, stampe a la sortie du process (child exit). null =
+    // jamais mesure : agent jamais demarre, ou registre neuf apres un restart du
+    // moteur. On ne FABRIQUE jamais cette valeur ici (pas de `?? maintenant`) - une
+    // heure derivee du rendu mentirait apres un reload (regle 13). L'ecran n'affiche
+    // "ARRET HH:MM" que lorsqu'elle est reelle, sinon "ARRET" sans heure.
+    stopped_at: entry?.stoppedAt ?? null,
   };
 }
 
@@ -2855,6 +2861,12 @@ function startAgent(slug) {
 
   child.on("exit", (code) => {
     entry.status = STATUS.STOPPED;
+    // INSTANT D'ARRET REEL : stampe ICI, au moment ou le process sort, pas a
+    // l'appel d'agentStatus (qui rendrait "maintenant" et mentirait). Un restart
+    // cree une entree neuve (startAgent), donc ce stopped_at ne survit pas a la
+    // relance. Levier regle 9 (stopped-at-muet) : on ne stampe plus -> l'ecran
+    // retombe sur "ARRET" sans heure, le vecteur test-stopped-at rougit.
+    if (!sabotaged("stopped-at-muet")) entry.stoppedAt = new Date().toISOString();
     const ost = obsState(slug);
     ost.status = STATUS.STOPPED;
     ost.current_tool = null;
@@ -4111,6 +4123,16 @@ const METHODS = {
     // l'annuaire injecte et l'enforcement : pas de liste stockee a cote.
     return { agent, pairs: voisins(lireGraphe(WORKSPACE), agent) };
   },
+  // GRAPHE COMPLET (lecture seule, page GRAPHE - lot 2, 08/09). Toutes les aretes
+  // en UN read : lireGraphe rend deja la forme canonique dedupee, source unique.
+  // On ne reconstruit PAS le graphe cote front a partir de agent.pairs.lire par
+  // slug - ce serait N appels re-derivant voisins() puis dedupant la
+  // bidirectionnalite a la main, exactement la forme "deux verites" que graphe.mjs
+  // interdit (une arete stockee une fois, jamais deux listes qui se recopient).
+  // L'ecran ne fait qu'AFFICHER ; l'edition de la topologie reste agent.pairs
+  // (reglages). Le front rafraichit sur l'evenement graphe.modifie (emis par
+  // agent.pairs), meme source de fraicheur que l'enforcement relu a chaque envoi.
+  "graphe.lire": () => ({ aretes: lireGraphe(WORKSPACE).aretes }),
   "agent.pairs": ({ agent, origine = "bureau", pairs }) => {
     const dir = path.join(WORKSPACE, "agents", agent ?? "");
     if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);

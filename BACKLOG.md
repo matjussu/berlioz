@@ -3066,6 +3066,88 @@ Un écran Canaux existe. Le périmètre exact reste à comparer à la demande d'
 **4.6 Relance automatique après approbation tardive** et **décision sur agent arrêté** -
 OUVERT, tous deux marqués V1.1 au 24/07.
 
+**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **LIVRÉ le 08/09 (lots 1-4 + micro-lot stopped_at), PR
+#161 non mergée (merge + deploy sur go Matteo)**. Ordre `2026-09-08-1837`, design brainstormé et
+validé par Matteo. Un 5e onglet GRAPHE en barre haute : un
+canvas SVG maison (zéro dépendance) où chaque agent du roster est un nœud, relié à terme par le
+graphe de communication réel, avec pulse live des échanges et pan/zoom. Lecture seule (la topologie
+s'édite dans les réglages, RolePairsAgent).
+
+**Ce que le lot 1 a livré** : l'onglet + la surface `[data-surface="graphe"]` (BarreHaute +
+RosterWindow, `onOuvrirAgent={setAgentOuvert}`) ; `Graph.tsx` (présentation) + `src/lib/graphe-layout.mjs`
+(auto-layout PUR, grille centrée à pas fixe) ; carte-nœud calquée sur le registre de l'accueil
+(avatar + NOM + rôle + jetons mesurés sinon NonMesure + durée session `formatRelative(started_at)`) ;
+carré vermillon d'état (coin haut-droit) ; clic = ouverture de l'agent via le PanneauAgent existant.
+
+**Mesures / preuves** : `src/lib/graphe-layout.test.mjs` (9 verts, dont la non-superposition
+STRUCTURELLE et le centrage) ; `verify/graphe.verif.mjs` (surface atteignable, un nœud par agent,
+clic ouvre le PanneauAgent, 0 erreur console) ; régression visuelle CLAIR + SOMBRE
+`verify/visual-graphe.spec.mjs` (baselines `__baselines__/graphe.png` + `graphe-sombre.png`, stables
+au re-run sans `--update`) ; oracle vision : rendu conforme dans les deux thèmes, layout centré ;
+porte ajoutée au vecteur des surfaces `verify/berlioz-surfaces.verif.mjs` (24-graphe).
+
+**Effet de bord mesuré (règle "composant embarqué périme les baselines en aval")** : le 5e onglet
+change la barre haute, présente dans TOUTES les captures pleine-page -> les baselines pleine-page qui
+l'embarquent sont régénérées (seul diff : l'onglet ajouté), pas seulement celle du graphe.
+
+**ARRÊT HH:MM (arbitrage Matteo via Jarvis 08/09) - micro-lot LIVRÉ le 08/09** : le moteur stampe
+désormais un `stopped_at` authentique à la SORTIE réelle du process (child exit, `supervisor.mjs`),
+exposé dans `agent.status` ; la carte affiche "ARRÊT HH:MM" (`formatClock`) SEULEMENT quand il est
+réel, sinon "ARRÊT" nu. Garde-fou honnêteté STRUCTUREL : le `stopped_at` vit dans l'entrée du
+registre (en mémoire), donc un restart du moteur le remet à null -> pas d'heure sur un agent dont on
+a perdu l'instant d'arrêt. Falsification règle 9 : `sidecar/test-stopped-at.mjs` + levier
+`stopped-at-muet` (le moteur cesse de stamper -> `stopped_at` reste null après un arrêt réel ->
+l'horloge disparaît -> le contrôle STOP rougit) ; anti-dégénéré : `stopped_at` null sur un agent
+jamais démarré ET vivant (jamais "now"), et effacé au redémarrage (pas d'état qui survit à son
+événement). Les baselines graphe (agents non démarrés) restent valides : `stopped_at` null -> "ARRÊT"
+inchangé.
+
+**Lot 2 LIVRÉ le 08/09 (arêtes + RPC graphe.lire)** : RPC lecture seule `graphe.lire` (retourne
+TOUTES les arêtes en un read - `lireGraphe`, source unique ; la reconstruction par agent rouvrirait
+la forme "deux vérités" que `graphe.mjs` interdit ; test `sidecar/test-graphe-lire.mjs` : deny-by-
+default + arête canonique dérivée des deux côtés). Front : `state.graphe` dans useRoster (null = non
+mesuré, [] = deny-by-default), `loadGraphe` au boot + refresh sur l'événement `graphe.modifie` (émis
+par `agent.pairs`). Rendu : `routerArete` (routage orthogonal PUR - segment droit si aligné, route en
+Z avec 2 jonctions si diagonal, garantie structurelle "chaque segment est H ou V") + jonctions carré
+vermillon ; `styleArete` + fenêtre de fraîcheur (trait plein = trafic récent, pointillé = silencieux)
+- au lot 2 aucun trafic -> tout pointillé, honnête. Baselines graphe régénérées CLAIR + SOMBRE avec
+les 3 arêtes (étoile Jarvis : H + V + Z), forcées par suppression car les arêtes fines sont sous le
+seuil de tolérance pixel (elles restent gardées fonctionnellement par `graphe.verif.mjs` :
+`[data-arete]===3` + les tests de routage). 14 tests pure + RPC + vecteur + régression, tout vert.
+
+**Lot 3 LIVRÉ le 08/09 (pulse live)** : chaque `bus.message` agent-agent dépose une enveloppe dans
+`state.busPulses` (reducer, MÊME case que `capterTrafic` mais lecture INDÉPENDANTE - `capterTrafic`
+intact). `capterPulse` (pur, testé) borne + dédupe par id + filtre agent-agent. La page GRAPHE en
+dérive : la fraîcheur des arêtes (`traficDepuisPulses` -> `styleArete` -> arête PLEINE pendant la
+fenêtre) et un point vermillon qui circule le long de l'arête from->to (`pulsesActifs` +
+`pointSurTrajet`, interpolation par LONGUEUR bornée). Horloge d'animation rAF qui ne tourne que tant
+qu'un échange est frais (pas de boucle à vide au repos). Tests purs : pulse-graphe (7) + pointSurTrajet
+(3), tout vert.
+
+**NON-VÉRIFIÉ EN HARNAIS (registre, lot 3)** : le passage pointillé -> PLEIN et le point vermillon sur
+un VRAI `bus.message` ne se testent pas dans verify-kit. Le pont de dev est MONO-CLIENT (le dernier
+client connecté reçoit les push) : toute connexion rpc éphémère ouverte pour déclencher un échange
+(agent.start, bus.publish) vole le flux d'événements à la page, qui rate le `bus.message`. Artefact du
+HARNAIS, pas du produit (en prod l'app est le client unique). Couvert autrement : parité avec
+`capterTrafic` (même case reducer, prouvé en prod par le fil de conversation) + tests purs + rendu
+structurel (tsc). `graphe.verif` prouve le repos (aucune arête pleine sans échange). Piste future : un
+test composant (RTL) rendant Graph avec un `busPulses` injecté - pas de setup vitest/RTL aujourd'hui.
+
+**Lot 4 LIVRÉ le 08/09 (pan / zoom / drag / persistance)** : la couche est transformée par une `vue`
+{x,y,k} ; drag d'un nœud en pointer events (delta écran / zoom -> monde), pan du fond, zoom molette
+AUTOUR du curseur (écouteur natif non-passif - React rend onWheel passif) borné [0.35, 2.5], grille de
+fond en unités monde qui pan/zoome avec le contenu, bouton `recentrer` (remet la vue, garde les
+positions). Seuil clic-vs-drag (`depasseSeuil`) : en-deçà = ouvre l'agent, au-delà = déplace. Positions
+mémorisées + vue en localStorage PAR WORKSPACE (`fusionnerPositions` : les mémorisées priment, un
+nouvel agent prend l'auto-placement ; tout en try/catch, un localStorage indispo laisse le graphe
+fonctionner sans mémoire). Pur testé : fusionnerPositions, depasseSeuil, zoomAutourDe (le point monde
+sous le curseur reste fixe + bornes). `graphe.verif` prouve drag (délta exact), pan (transform change),
+zoom (scale > 1, cursor-anchored), recentrer (retour origine), le tout en pointer events réels.
+
+**CHANTIER COMPLET** : lots 1-4 + micro-lot stopped_at, tous sur `feature/graphe-agents` (PR #161). Un
+seul point non-vérifié en harnais, tracé ci-dessus (pulse live sur vrai bus.message, mono-client).
+Deploy = sur go Matteo (main non touché).
+
 ---
 
 ## 5. À MESURER AVANT DE CONSTRUIRE

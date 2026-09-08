@@ -22,6 +22,8 @@
 //
 //   accueil                onglet ACCUEIL (defaut au demarrage)
 //   planning               onglet PLANNING
+//   graphe                 onglet GRAPHE (canvas d'agents, Lot 1 du 08/09 ; sa
+//                          porte est aussi parcourue par verify/graphe.verif.mjs)
 //   tableau de bord projet onglet PROJETS, puis un projet
 //   creation de projet     onglet PROJETS, bouton
 //   reglages (hub)         onglet REGLAGES
@@ -46,6 +48,7 @@ import { STATUS } from "@/lib/status-agent.mjs";
 import { BarreHaute, type Onglet } from "./BarreHaute";
 import { Accueil } from "./Accueil";
 import { Planning } from "./Planning";
+import { Graph } from "./Graph";
 import { Projets } from "./Projets";
 import { Reglages } from "./Reglages";
 import { PanneauAgent } from "./PanneauAgent";
@@ -212,6 +215,18 @@ export function RosterWindow() {
             planning={state.planning}
             onOuvrirOrdre={setFiche}
             onArchiver={r.clore}
+          />
+        )}
+        {onglet === "graphe" && (
+          <Graph
+            order={state.order}
+            agents={state.agents}
+            observed={state.observed}
+            approvals={state.approvals}
+            graphe={state.graphe}
+            busPulses={state.busPulses}
+            workspace={state.workspace}
+            onOuvrirAgent={setAgentOuvert}
           />
         )}
         {onglet === "projets" && (

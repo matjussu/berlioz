@@ -19,11 +19,12 @@ import type { QuotaView } from "@/lib/agentHost";
 import { maintenant } from "@/lib/horloge";
 import { JaugeQuota } from "./JaugeQuota";
 
-export type Onglet = "accueil" | "planning" | "projets" | "reglages";
+export type Onglet = "accueil" | "planning" | "graphe" | "projets" | "reglages";
 
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "accueil", libelle: "Accueil" },
   { id: "planning", libelle: "Planning" },
+  { id: "graphe", libelle: "Graphe" },
   { id: "projets", libelle: "Projets" },
   { id: "reglages", libelle: "Réglages" },
 ];

@@ -508,6 +508,16 @@ try {
     await fermer(s.page, "fiche-ordre");
   }
 
+  // GRAPHE : l'ecosysteme d'agents sur un canvas (Lot 1, 08/09). Un noeud par
+  // agent du roster ; le decor garni en compte quatre. Ce vecteur garde la PORTE
+  // (la surface reste atteignable depuis la barre haute) ; le pixel est juge
+  // ailleurs (regression clair+sombre + oracle : verify/visual-graphe.spec.mjs).
+  await surface(s.page, "24-graphe", {
+    ouvrir: () => ongletHaut(s.page, "Graphe"),
+    attendre: () => !!document.querySelector('[data-surface="graphe"] [data-noeud]'),
+    avant: 300,
+  });
+
   // PROJETS : la liste et le tableau de bord.
   await surface(s.page, "22-projets", {
     ouvrir: () => ongletHaut(s.page, "Projets"),

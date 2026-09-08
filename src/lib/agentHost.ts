@@ -36,6 +36,11 @@ export interface AgentStatus {
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+  // Instant d'arret REEL, stampe cote moteur a la SORTIE du process. null = jamais
+  // mesure (jamais demarre, ou registre neuf apres un restart du moteur). Jamais
+  // fabrique depuis l'heure de rendu (regle 13) : l'ecran n'affiche "ARRET HH:MM"
+  // que lorsqu'il est reel, sinon "ARRET" sans heure.
+  stopped_at?: string | null;
   // ÉTATS FINS (Lot 5). Drapeaux d'AFFICHAGE dérivés des events du moteur, PAS de
   // nouvelles valeurs de statut (le vocabulaire STATUS reste source unique sous
   // contrat d'exhaustivité). `status` reste STOPPED ; l'écran dérive l'état fin
@@ -830,6 +835,9 @@ export type HostEvent =
       event: "planning.retrait";
       params: { agent: string; raison: string; session_avant: string | null; session_apres: string };
     }
+  // GRAPHE DE COMMUNICATION (page GRAPHE) : un humain a edite les pairs d'un agent
+  // (agent.pairs, reglages) -> le front re-tire graphe.lire. Params informatifs.
+  | { event: "graphe.modifie"; params: { agent: string; pairs: string[]; origine: string } }
   // Centre d'approbation : une demande arrive / est tranchee / expire.
   | {
       event: "arbitrage.pose";
