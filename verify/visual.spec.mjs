@@ -269,6 +269,39 @@ test("accueil, les arbitrages en attente", async ({ page }) => {
 });
 
 // ---------------------------------------------------------------------------
+// LE TABLEAU DE BORD DE L'ACCUEIL (ordre 2026-09-08, lot 1 "socle visuel").
+//
+// POURQUOI UNE BASELINE ICI. Le vecteur (accueil-tableau-de-bord.verif.mjs)
+// prouve des points : le bandeau est monte au-dessus du registre, les comptes
+// concordent, 0 erreur console. Il ne voit pas la MISE EN PAGE d'ensemble - une
+// colonne qui deborde, un bloc coupe, un alignement casse. On capture donc
+// l'ELEMENT du bandeau, pas la page : l'espace partage accumule les agents et
+// arbitrages des autres tests, la page entiere ne serait pas deterministe alors
+// que le bandeau, lui, est statique. L'accueil n'est monte que si un agent
+// existe (RosterWindow gate sur order.length > 0) : cree par le VERBE du produit,
+// slug unique pour ne pas heurter les autres tests. L'HORLOGE est MASQUEE, jamais
+// un seuil laxiste : c'est le seul noeud non deterministe, marque data-horloge
+// exactement pour ca. La peau violet/pixel des maquettes est la refonte future
+// (arbitrage 08/09) ; cette baseline garde le socle en charte 4 couleurs.
+// ---------------------------------------------------------------------------
+test("accueil, le tableau de bord (lot 1)", async ({ page }) => {
+  await rpc("agent.create", { slug: "tdb", name: "Claudette", description: "dev" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="tableau-de-bord"]') !== null,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page.locator('[data-surface="tableau-de-bord"]')).toHaveScreenshot(
+    "accueil-tableau-de-bord.png",
+    { mask: [page.locator("[data-horloge]")] },
+  );
+});
+
+// ---------------------------------------------------------------------------
 // LE PANNEAU ROLE + PAIRS (C5, 21/08).
 //
 // POURQUOI UNE BASELINE ICI. Le vecteur d'interactions (role-pairs.verif.mjs)

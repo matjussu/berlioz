@@ -31,6 +31,65 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
+## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - LOT 1 (socle visuel) LIVRÉ, en attente validation Matteo sur screens
+
+> Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du
+> registre des agents. Décisions Matteo (08/09) : DESKTOP uniquement (vue mobile en
+> pause) ; les 4 maquettes Claude Design montrent les COMPOSANTS, pas la forme
+> globale, l'agencement desktop est laissé au dev ; placeholder d'abord, branchement
+> des données en lots 2-4. Chantier en 4 lots.
+
+DIRECTION VISUELLE (arbitrage Matteo 08/09, relayé par Jarvis). Les maquettes Claude
+Design (hero violet, déco pixel, chiffres crème, ombre portée) CONTREDISENT la charte
+Berlioz mesurée du 25/07 (src/index.css : quatre couleurs Encre/Papier/Feuille/
+Vermillon, "aucune teinte nouvelle", rayon 0 partout, aucune ombre, a11y vérifiée par
+verify/contraste-clair.verif.mjs). Les reproduire aurait exigé de modifier index.css
+(structurel). Décision : le look violet/pixel est la direction de la REFONTE GLOBALE à
+venir (après le fonctionnel), PAS de cet interim. Lot 1 = transposition de la STRUCTURE
+des maquettes dans la charte existante, index.css INTACT.
+
+- **Lot 1 (socle visuel) - LIVRÉ, en attente validation Matteo sur screens.**
+  Composant `src/components/roster/TableauDeBord.tsx`, monté en tête de `Accueil.tsx`
+  (au-dessus du registre, flex-none). Bandeau HORIZONTAL desktop transposant les
+  maquettes portrait : [ horloge | Aujourd'hui | Notes | Emails ].
+  - Horloge temps réel HH:MM (deux-points vermillon), date longue MARDI JJ.MM.AAAA,
+    fuseau PARIS · UTC+/-h dérivé de la machine (pas figé : ne ment pas l'hiver). Passe
+    par l'horloge épinglable (lib/horloge.ts) : déterministe sous verify-kit, marquée
+    data-horloge.
+  - Bloc Aujourd'hui : 3 événements placeholder (horaire, titre, catégorie
+    VISIO/CABINET/PERSO). Lien "Planning ->" inerte.
+  - Bloc Notes : 2 todos (cases carrées - charte rayon 0, pas les cercles de la
+    maquette) + formulaire d'ajout INERTE (Intitulé, toggle Note/Événement, Ajouter).
+  - Bloc Emails : 3 emails placeholder (expéditeur, sujet tronqué, heure, pastille NON
+    LU vermillon = attend une action). Décompte "2 non lus" neutre (valeur passive ;
+    vermillon réservé à l'actionnable). Lien "Boîte ->" inerte.
+  - AUCUN bloc musique/Deezer (voir ci-dessous).
+  - Logique pure testée : `src/lib/tableau-de-bord.mjs` (+ .d.mts + .test.mjs, 6 tests,
+    ajoutée à test:unit) : formatDateLongue, formatHeureMinute, libelleFuseau.
+  - Vérif verify-kit v2 : gate statique vert (tsc + build) ; vecteur structurel
+    `verify/accueil-tableau-de-bord.verif.mjs` (15 checks + 0 erreur console, bandeau
+    au-dessus du registre) ; régression visuelle baseline
+    `verify/__baselines__/accueil-tableau-de-bord.png` (élément, horloge masquée, verte
+    sur re-run propre) ; oracle vision pass (0,92). Captures dans `verify/captures/`.
+- **Lot 2 (à faire) : Notes locales persistantes.** Rendre le bloc Notes fonctionnel
+  (ajout, cochage, persistance locale) ; câbler le toggle Note/Événement.
+- **Lot 3 (à faire) : OAuth Google + Agenda.** Bloc Aujourd'hui alimenté par le vrai
+  agenda ; fuseau/ville réels ; lien Planning actif.
+- **Lot 4 (à faire) : Gmail lecture.** Bloc Emails alimenté par la vraie boîte (non-lus
+  réels, sujets, lien Boîte).
+
+MUSIQUE / DEEZER : ABANDONNÉE (décision Matteo 08/09). Le bloc lecteur de la maquette 04
+n'est pas construit. Raison mesurée : Deezer Connect (contrôle du lecteur connecté) est
+EOL depuis le 06/05/2025, SDK natif + JS dépréciés (vérifié côté support + forums
+développeurs Deezer, relayé dans l'ordre). Aucune voie d'API viable pour piloter la
+lecture -> chantier retiré du périmètre.
+
+Statut : Lot 1 livré (worktree feat/dashboard-lot1-socle-visuel), index.css intact ; en
+attente de la validation Matteo sur les screens desktop avant merge et avant d'ouvrir le
+lot 2.
+
+---
+
 ## 0-quinquiesdecies. Poste de travail des agents (web + Chrome connecté + bureau Windows) 2026-09-07 - LOT 0 (sondes + plan) LIVRÉ, en attente checkpoint
 
 > Ordre 2026-09-07-1031. Donner à tous les agents hébergés : web public, web connecté
