@@ -52,6 +52,9 @@ export const SABOTAGES = {
   "gmail-lecture-vide": "derniersMails rend [] alors que la boite a des mails -> l'ecran ment (vide sur boite pleine)",
   "gmail-faux-charge": "derniersMails FABRIQUE des mails au lieu de lire la source -> les mails affiches ne sont pas les vrais",
 
+  // ---- Retour OAuth via le pont 8790 (fix loopback, 08/09). Regle 9.
+  "oauth-callback-muet": "le pont avale le retour /oauth-callback au lieu de le transmettre au superviseur -> le capteur ne resout jamais -> reste non-connecte (jamais un faux 'connecte')",
+
   // ---- Brique 1 (creation d'agent par l'intendant). G1 : rien sur disque tant
   // que non valide. En clair, le handler brouillon-out n'ecrit RIEN : le
   // brouillon voyage par un evenement transient, et le fichier de l'agent

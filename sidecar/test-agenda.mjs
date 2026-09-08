@@ -80,7 +80,7 @@ async function boot({ fixture = false } = {}) {
   check(/^https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?/.test(url), "A2: agenda.connect rend une URL de consentement Google");
   check(/calendar\.events/.test(url) && /gmail\.readonly/.test(url), "A2: scope = calendar.events + gmail.readonly (lots 3+4, un seul consentement)");
   check(/code_challenge=/.test(url) && /code_challenge_method=S256/.test(url), "A2: PKCE present (S256)");
-  check(/redirect_uri=http%3A%2F%2Flocalhost%3A\d+/.test(url), "A2: redirect loopback http://localhost:<port>");
+  check(/redirect_uri=http%3A%2F%2F127.0.0.1%3A\d+%2Foauth-callback/.test(url), "A2: redirect = pont 127.0.0.1:<port>/oauth-callback (fix loopback, plus de port ephemere)");
   check(/access_type=offline/.test(url) && /prompt=consent/.test(url), "A2: access_type=offline + prompt=consent (refresh_token)");
   await s.stop();
 }

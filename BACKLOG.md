@@ -185,6 +185,32 @@ Reco : un lot dédié d'audit/refresh des baselines visuelles ENTIÈRES + vérif
 canaux. NON traité ici (scope étroit lot 4, règle 14 ; et un formulaire ouvert par erreur ne
 se repeint pas en douce).
 
+### SUIVI post-recette : fix du retour OAuth loopback (08/09, GO Matteo)
+
+À la 1re recette réelle, le point de vigilance #1 s'est réalisé : consentement Google abouti
+(code émis) mais redirection navigateur Windows -> `http://localhost:<port ephemere>` ->
+ERR_CONNECTION_REFUSED. DIAGNOSTIC MESURÉ (curl.exe + Test-NetConnection depuis Windows,
+instruments validés par contrôles pos/neg) : sur cette machine, le localhost-forwarding WSL2
+des ports DYNAMIQUES est cassé - un port frais ouvert dans WSL (toute famille de bind, fixe ou
+éphémère) n'est JAMAIS joignable depuis le navigateur Windows, même établi 60 s ; seuls le pont
+8790 et les ports explicitement `netsh portproxy` (4173, 8792) passent. Mon hypothèse initiale
+IPv4/IPv6 était FAUSSE, falsifiée par la mesure avant de coder. Détail : mémoire
+`reference_wsl2_dynamic_port_forwarding_broken`.
+
+FIX (option A, validé Matteo, touche le moteur/8790) : le retour OAuth passe par une route
+`GET /oauth-callback` greffée sur le pont 8790 (déjà joignable) au lieu d'un serveur éphémère.
+- `dev-bridge.mjs` : serveur HTTP explicite (WS attaché au même serveur, comportement inchangé) ;
+  la route transmet `{code,state}` au superviseur via stdin.
+- `supervisor.mjs` : `agenda.connect` pose un capteur `{state->resolve}` (redirect_uri =
+  `http://127.0.0.1:8790/oauth-callback`), nouveau handler `agenda.oauthCallback` fait l'échange
+  + stockage + push `agenda.changed`. Deux sorties (callback OU expiry 180 s), garde CSRF sur `state`.
+- `oauth.mjs` : `demarrerLoopback` retiré (mort). Aucun besoin console (loopback Desktop, RFC 8252).
+- Falsification (règle 9) : levier `oauth-callback-muet` (le pont avale le retour -> jamais un
+  faux "connecté") + state non concordant rejeté. `test-oauth-callback.mjs` (O1-O3, end-to-end
+  WSL-side avec token endpoint stubbé, sans Google ni navigateur) VERT à sec, ROUGE sous le levier.
+- MOTEUR SEUL (aucun fichier front touché) -> deploy = `git ff` + réouverture app, pas de rebuild
+  exe. Re-recette : Matteo reclique "Connecter" (consentement déjà acquis).
+
 ---
 
 ## 0-quinquiesdecies. Poste de travail des agents (web + Chrome connecté + bureau Windows) 2026-09-07 - LOT 0 (sondes + plan) LIVRÉ, en attente checkpoint
