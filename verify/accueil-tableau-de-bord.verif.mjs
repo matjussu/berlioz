@@ -1,12 +1,15 @@
 // TABLEAU DE BORD DE L'ACCUEIL - vecteur structurel + interactions.
 //
 // Lot 1 : bandeau + horloge. Lot 2 : notes fonctionnelles. Lot 3 : Agenda Google.
-// Ce vecteur tourne SOUS LE SEAM agenda (BERLIOZ_AGENDA_FIXTURE) : l'etat est
-// "connected" avec des events figes, donc on teste en navigateur la LECTURE reelle
-// (bloc Aujourd'hui) et la CREATION (mode Evenement) sans Google reel. L'etat
-// non-connecte (CTA) est garde par la baseline visuelle (visual.spec, sans fixture)
-// et par la falsification cote moteur (test-agenda A1 + agenda-faux-connecte).
-// L'OAuth reel est valide a la RECETTE avec Matteo.
+// Lot 4 : Emails (Gmail lecture seule, greffe sur le meme OAuth).
+// Ce vecteur tourne SOUS LES SEAMS agenda + gmail (BERLIOZ_AGENDA_FIXTURE +
+// BERLIOZ_GMAIL_FIXTURE) : l'etat OAuth est "connected" avec des donnees figees,
+// donc on teste en navigateur la LECTURE reelle (bloc Aujourd'hui), la CREATION
+// d'event (mode Evenement) et la LECTURE des mails (bloc Emails) sans Google reel.
+// L'etat non-connecte (CTA agenda, "Non connecté" cote emails) est garde par la
+// baseline visuelle (visual.spec, sans fixture) et par la falsification cote moteur
+// (test-agenda A1 + agenda-faux-connecte, test-gmail G1 + gmail-lecture-vide).
+// L'OAuth reel (agenda + gmail) est valide a la RECETTE avec Matteo.
 //
 // Usage : node verify/accueil-tableau-de-bord.verif.mjs   (zero quota, hors reseau)
 
@@ -26,6 +29,9 @@ const { check, done } = makeCheck();
 const RACINE = path.resolve(".");
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
 const CLIENT_FAKE = path.resolve("sidecar/test/agenda-client-fake.json");
+// Fixture gmail : LECTURE SEULE, aucune mutation depuis le front -> on pointe
+// directement la reference commitee (pas de copie ecrivable comme l'agenda).
+const GMAIL_FIXTURE = path.resolve("sidecar/test/gmail-fixture.json");
 const CAPTURES = path.resolve("verify/captures");
 fs.mkdirSync(CAPTURES, { recursive: true });
 
@@ -41,6 +47,7 @@ const pont = await demarrerPontDeTest({
   env: {
     ROSTER_CHILD_PATH: ENFANT,
     BERLIOZ_AGENDA_FIXTURE: FIXTURE,
+    BERLIOZ_GMAIL_FIXTURE: GMAIL_FIXTURE,
     BERLIOZ_OAUTH_CLIENT: CLIENT_FAKE,
   },
 });
@@ -105,7 +112,15 @@ try {
     check(f.horloge === "08:40", `horloge epinglee (${f.horloge})`);
     check(/MARDI 08\.09\.2026/i.test(f.texte), "date longue rendue");
     check(/PARIS · UTC[+-]\d/i.test(f.texte), "fuseau rendu");
-    check(/2 non lus/i.test(f.texte) && f.nonLus === 2, "emails : 2 non lus + 2 pastilles");
+    // ---- EMAILS CONNECTE : lecture Gmail reelle (lot 4) -------------------
+    // Compte derive du reel (nonLus=2 discrimine gmail-lecture-vide=0 et
+    // gmail-faux-charge=1) + les VRAIS expediteurs de la fixture sont a l'ecran.
+    check(/2 non lus/i.test(f.texte) && f.nonLus === 2, "emails : 2 non lus + 2 pastilles (derive du reel)");
+    check(
+      /EDF/.test(f.texte) && /Dauphine-PSL/.test(f.texte) && /FFF/.test(f.texte),
+      "emails : les 3 expediteurs de la fixture sont lus (pas fabriques)",
+    );
+    check(!/Non connecté/.test(f.texte), "emails : etat connecte, PAS de mention non-connecte");
 
     // ---- AGENDA CONNECTE : lecture (lot 3) --------------------------------
     let txt = await texteTdb();

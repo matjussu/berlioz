@@ -126,6 +126,24 @@ const CASES = [
     breaks: "creerEvenement ne persiste rien",
   },
   {
+    id: "GMAIL-FAUX-CHARGE",
+    guarantee: "les mails affiches viennent de la vraie source, jamais fabriques",
+    // test-gmail G2 : un expediteur attendu (EDF) doit etre present. Sous le levier,
+    // derniersMails fabrique un mail bidon -> EDF absent, G2 rougit.
+    script: "test-gmail.mjs",
+    sabotage: "gmail-faux-charge",
+    breaks: "derniersMails fabrique des mails hors source",
+  },
+  {
+    id: "GMAIL-LECTURE",
+    guarantee: "l'ecran des mails reflete la boite : ce qui est dedans est lu",
+    // test-gmail G2 : les 3 mails de la boite sont lus. Sous le levier, la lecture
+    // rend [] sur une boite pleine -> G2 rougit.
+    script: "test-gmail.mjs",
+    sabotage: "gmail-lecture-vide",
+    breaks: "derniersMails rend [] alors que la boite a des mails",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le

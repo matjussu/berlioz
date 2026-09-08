@@ -709,6 +709,16 @@ export type AgendaEvent = {
   tout_le_jour: boolean;
 };
 
+/** Un mail de l'apercu Gmail (lot 4, LECTURE SEULE). Comme l'agenda, aucun token
+ *  ne remonte : la couche gmail ne rend que des metadonnees d'apercu. */
+export type Courriel = {
+  id: string;
+  expediteur: string;
+  sujet: string;
+  heure: string;
+  nonLu: boolean;
+};
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
