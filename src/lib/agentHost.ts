@@ -36,6 +36,11 @@ export interface AgentStatus {
   pid: number | null;
   session_id: string | null;
   started_at: string | null;
+  // Instant d'arret REEL, stampe cote moteur a la SORTIE du process. null = jamais
+  // mesure (jamais demarre, ou registre neuf apres un restart du moteur). Jamais
+  // fabrique depuis l'heure de rendu (regle 13) : l'ecran n'affiche "ARRET HH:MM"
+  // que lorsqu'il est reel, sinon "ARRET" sans heure.
+  stopped_at?: string | null;
   // ÉTATS FINS (Lot 5). Drapeaux d'AFFICHAGE dérivés des events du moteur, PAS de
   // nouvelles valeurs de statut (le vocabulaire STATUS reste source unique sous
   // contrat d'exhaustivité). `status` reste STOPPED ; l'écran dérive l'état fin

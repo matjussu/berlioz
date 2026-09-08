@@ -3089,11 +3089,17 @@ porte ajoutée au vecteur des surfaces `verify/berlioz-surfaces.verif.mjs` (24-g
 change la barre haute, présente dans TOUTES les captures pleine-page -> les baselines pleine-page qui
 l'embarquent sont régénérées (seul diff : l'onglet ajouté), pas seulement celle du graphe.
 
-**ARRÊT HH:MM (arbitrage Matteo via Jarvis 08/09)** : la carte d'un agent arrêté porte "ARRÊT" SANS
-heure au lot 1 - le moteur ne mesure pas l'instant d'arrêt (AgentStatus porte `started_at`, pas de
-`stopped_at`), une heure dérivée de la réception mentirait après un reload (règle 13). Micro-lot
-dédié à suivre : plomber un `stopped_at` authentique côté moteur, garde-fou honnêteté (inconnu ->
-pas d'heure) + falsification règle 9.
+**ARRÊT HH:MM (arbitrage Matteo via Jarvis 08/09) - micro-lot LIVRÉ le 08/09** : le moteur stampe
+désormais un `stopped_at` authentique à la SORTIE réelle du process (child exit, `supervisor.mjs`),
+exposé dans `agent.status` ; la carte affiche "ARRÊT HH:MM" (`formatClock`) SEULEMENT quand il est
+réel, sinon "ARRÊT" nu. Garde-fou honnêteté STRUCTUREL : le `stopped_at` vit dans l'entrée du
+registre (en mémoire), donc un restart du moteur le remet à null -> pas d'heure sur un agent dont on
+a perdu l'instant d'arrêt. Falsification règle 9 : `sidecar/test-stopped-at.mjs` + levier
+`stopped-at-muet` (le moteur cesse de stamper -> `stopped_at` reste null après un arrêt réel ->
+l'horloge disparaît -> le contrôle STOP rougit) ; anti-dégénéré : `stopped_at` null sur un agent
+jamais démarré ET vivant (jamais "now"), et effacé au redémarrage (pas d'état qui survit à son
+événement). Les baselines graphe (agents non démarrés) restent valides : `stopped_at` null -> "ARRÊT"
+inchangé.
 
 **Reste (lots 2-4)** : arêtes + RPC `graphe.lire` (source unique - `lireGraphe` rend déjà toutes les
 arêtes, la reconstruction par agent rouvrirait la forme "deux vérités" que `graphe.mjs` interdit) +

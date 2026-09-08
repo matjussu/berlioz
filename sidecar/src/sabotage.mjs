@@ -939,6 +939,15 @@ export const SABOTAGES = {
   "recette-fichier-altere-charge":
     "lireRecettes charge les recettes SANS valider (schema/outil) : une recette alteree (outil inconnu) est chargee comme active au lieu d'etre rendue indisponible avec raison (G10' tombe).",
 
+  // ---- Micro-lot GRAPHE stopped_at (08/09). L'instant d'arret d'un agent est
+  // stampe a la SORTIE reelle du process (child exit), jamais fabrique a l'appel
+  // d'agentStatus. Ce levier fait que le moteur NE stampe PLUS a la sortie ->
+  // stopped_at reste nul apres un arret reel -> l'ecran retombe sur "ARRET" sans
+  // heure -> le vecteur test-stopped-at (controle STOP) ROUGIT. Prouve que
+  // l'horloge d'arret porte sur une mesure reelle, pas sur l'heure de rendu.
+  "stopped-at-muet":
+    "le moteur ne stampe plus l'instant d'arret a la sortie du process : stopped_at reste nul apres un arret reel, l'ecran ne peut plus afficher ARRET HH:MM (l'horloge d'arret cesse d'etre load-bearing).",
+
   // ---- Lot 5c CONSIGNE DE REJEU (07/09, recette Matteo). Le rejeu n'est compte que
   // si l'agent appelle poste_recette_rejouee {id, ok} (decision Matteo : pas de
   // detection auto). Pour ca il lui faut l'ID, affiche par formaterSectionRecettes. Ce

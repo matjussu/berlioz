@@ -32,7 +32,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, ObservedState } from "@/lib/agentHost";
 import { autoLayout } from "@/lib/graphe-layout.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
-import { formatRelative, formatTokens } from "@/lib/format";
+import { formatClock, formatRelative, formatTokens } from "@/lib/format";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 
@@ -125,12 +125,16 @@ function Noeud({
               <NonMesure quoi="Jetons" />
             )}
           </span>
-          {/* Session (depuis quand elle tourne) ou "ARRET". Pas d'heure d'arret :
-              le moteur ne mesure pas encore l'instant d'arret (micro-lot
-              stopped_at a suivre). Une heure inventee mentirait (regle 13). */}
+          {/* Session (depuis quand elle tourne) ou "ARRET". Pour un agent arrete,
+              on ajoute l'heure d'arret SEULEMENT si le moteur l'a mesuree
+              (stopped_at reel, stampe a la sortie du process) ; sinon "ARRET" nu.
+              Jamais une heure derivee du rendu, qui mentirait apres un reload
+              (regle 13). */}
           <span className="rk-libelle-fin text-rk-dim">
             {arrete
-              ? "ARRÊT"
+              ? agent.stopped_at
+                ? `ARRÊT ${formatClock(agent.stopped_at)}`
+                : "ARRÊT"
               : agent.started_at
                 ? formatRelative(agent.started_at).replace(/^il\s*y\s*a\s*/u, "")
                 : "—"}

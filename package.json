@@ -20,6 +20,8 @@
     "test:sommeil": "node sidecar/test-sommeil.mjs",
     "test:pairs": "node sidecar/test-pairs.mjs",
     "test:endormir": "node sidecar/test-endormir.mjs",
+    "test:stopped-at": "node sidecar/test-stopped-at.mjs",
+    "test:stopped-at:falsify": "ROSTER_SABOTAGE=stopped-at-muet node sidecar/test-stopped-at.mjs",
     "test:reinjection": "node sidecar/test-reinjection.mjs",
     "test:consomme": "node sidecar/test-bus-consomme.mjs",
     "test:vision": "node --test sidecar/vision.test.mjs sidecar/image-store.test.mjs sidecar/agent-input.test.mjs sidecar/test-vision-connecteur.mjs && node sidecar/test-vision-e2e.mjs",
