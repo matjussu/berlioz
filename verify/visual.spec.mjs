@@ -261,6 +261,12 @@ test("accueil, les arbitrages en attente", async ({ page }) => {
     () => document.querySelector('[data-surface="arbitrages"] [data-arbitrage]') !== null,
     { timeout: 15_000 },
   );
+  // Le bandeau (embarque depuis le lot 1) porte l'agenda (lot 3) : sans fixture, il
+  // resout en CTA de connexion. On l'attend pour ne pas capturer "statut en cours".
+  await page.waitForFunction(
+    () => /Connecter Google Agenda/.test(document.querySelector('[data-surface="tableau-de-bord"]')?.textContent || ""),
+    { timeout: 15_000 },
+  );
   await settle(page);
   await expect(page).toHaveScreenshot("accueil-arbitrages.png", {
     fullPage: false,
@@ -284,7 +290,7 @@ test("accueil, les arbitrages en attente", async ({ page }) => {
 // exactement pour ca. La peau violet/pixel des maquettes est la refonte future
 // (arbitrage 08/09) ; cette baseline garde le socle en charte 4 couleurs.
 // ---------------------------------------------------------------------------
-test("accueil, le tableau de bord (lot 2, notes)", async ({ page }) => {
+test("accueil, le tableau de bord (lot 3)", async ({ page }) => {
   await rpc("agent.create", { slug: "tdb", name: "Claudette", description: "dev" });
   // Lot 2 : le bloc Notes est fonctionnel. Baseline DETERMINISTE -> on pose un
   // etat de notes connu par le VERBE du produit (une cochee, une non). Le
@@ -302,6 +308,14 @@ test("accueil, le tableau de bord (lot 2, notes)", async ({ page }) => {
   await page.waitForFunction(appMontee, { timeout: 30_000 });
   await page.waitForFunction(
     () => /Notes · 2/.test(document.querySelector('[data-surface="tableau-de-bord"]')?.textContent || ""),
+    { timeout: 15_000 },
+  );
+  // AGENDA (lot 3) : pas de fixture ni de credentials ici -> le bloc Aujourd'hui
+  // montre le CTA de connexion, JAMAIS un faux contenu (garantie du non-faux-
+  // connecte, cote UI). On attend cet etat resolu (pas "statut en cours") avant de
+  // capturer, sinon la baseline flake sur la transition.
+  await page.waitForFunction(
+    () => /Connecter Google Agenda/.test(document.querySelector('[data-surface="tableau-de-bord"]')?.textContent || ""),
     { timeout: 15_000 },
   );
   await settle(page);

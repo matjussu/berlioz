@@ -1,0 +1,16 @@
+{
+  "events": [
+    {
+      "id": "fx-1",
+      "summary": "Point equipe",
+      "start": { "dateTime": "2026-09-08T10:00:00+02:00" },
+      "end": { "dateTime": "2026-09-08T11:00:00+02:00" }
+    },
+    {
+      "id": "fx-2",
+      "summary": "Dejeuner Ella",
+      "start": { "dateTime": "2026-09-08T12:30:00+02:00" },
+      "end": { "dateTime": "2026-09-08T13:30:00+02:00" }
+    }
+  ]
+}

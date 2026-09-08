@@ -108,6 +108,24 @@ const CASES = [
     breaks: "lireNotes rend [] alors que notes.json contient des notes",
   },
   {
+    id: "AGENDA-FAUX-CONNECTE",
+    guarantee: "aucun identifiant stocke -> etat absent, jamais un faux connecte",
+    // test-agenda A1 : sans token, agenda.status doit rendre "absent". Sous le
+    // levier, statut() ment ("connected") -> A1 rougit.
+    script: "test-agenda.mjs",
+    sabotage: "agenda-faux-connecte",
+    breaks: "statut() rend connected sans identifiant stocke",
+  },
+  {
+    id: "AGENDA-CREATE-EFFET",
+    guarantee: "un event cree apparait ensuite (creation reelle, pas un faux succes)",
+    // test-agenda A3 : creer un event puis le relire. Sous le levier, la creation
+    // rend un succes mais ne persiste rien -> l'event n'apparait pas, A3 rougit.
+    script: "test-agenda.mjs",
+    sabotage: "agenda-create-sans-effet",
+    breaks: "creerEvenement ne persiste rien",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le

@@ -699,6 +699,16 @@ export type LignePosteEcran = {
  *  WORKSPACE/notes.json. Le mode "Evenement" n'entre pas ici (lot 3, Agenda). */
 export type Note = { id: string; texte: string; fait: boolean; cree: string };
 
+/** Un event d'agenda du jour (lot 3). L'access/refresh token ne remonte jamais au
+ *  front : la couche agenda ne rend que des etats et des events. */
+export type AgendaEvent = {
+  id: string;
+  titre: string;
+  debut: string | null;
+  fin: string | null;
+  tout_le_jour: boolean;
+};
+
 export type HostEvent =
   | { event: "supervisor.ready"; params: { workspace: string; pid: number } }
   // L'operation d'intendance ENTIERE, reemise a chaque ecriture et a la
@@ -712,6 +722,9 @@ export type HostEvent =
   // NOTES DE L'ACCUEIL (lot 2) : la liste ENTIERE, reemise a chaque mutation.
   // Meme regle que poste.journal / intendance.operation : l'ecran = le disque.
   | { event: "notes.changed"; params: { notes: Note[] } }
+  // AGENDA GOOGLE (lot 3) : l'etat de connexion a change (connexion, creation,
+  // deconnexion, expiration) -> le front re-tire agenda.events. Aucun token ici.
+  | { event: "agenda.changed"; params: { etat: string; message?: string } }
   // BROUILLON DE CREATION D'AGENT (brique 1), TRANSIENT : porte le CLAUDE.md
   // redige par l'intendant, jamais ecrit sur disque. L'ecran de creation le
   // relit puis appelle agent.create ; il ne passe pas par l'etat roster.
