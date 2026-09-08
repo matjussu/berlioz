@@ -3066,6 +3066,40 @@ Un écran Canaux existe. Le périmètre exact reste à comparer à la demande d'
 **4.6 Relance automatique après approbation tardive** et **décision sur agent arrêté** -
 OUVERT, tous deux marqués V1.1 au 24/07.
 
+**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **EN COURS depuis le 08/09, lot 1 livré**. Ordre
+`2026-09-08-1837`, design brainstormé et validé par Matteo. Un 5e onglet GRAPHE en barre haute : un
+canvas SVG maison (zéro dépendance) où chaque agent du roster est un nœud, relié à terme par le
+graphe de communication réel, avec pulse live des échanges et pan/zoom. Lecture seule (la topologie
+s'édite dans les réglages, RolePairsAgent).
+
+**Ce que le lot 1 a livré** : l'onglet + la surface `[data-surface="graphe"]` (BarreHaute +
+RosterWindow, `onOuvrirAgent={setAgentOuvert}`) ; `Graph.tsx` (présentation) + `src/lib/graphe-layout.mjs`
+(auto-layout PUR, grille centrée à pas fixe) ; carte-nœud calquée sur le registre de l'accueil
+(avatar + NOM + rôle + jetons mesurés sinon NonMesure + durée session `formatRelative(started_at)`) ;
+carré vermillon d'état (coin haut-droit) ; clic = ouverture de l'agent via le PanneauAgent existant.
+
+**Mesures / preuves** : `src/lib/graphe-layout.test.mjs` (9 verts, dont la non-superposition
+STRUCTURELLE et le centrage) ; `verify/graphe.verif.mjs` (surface atteignable, un nœud par agent,
+clic ouvre le PanneauAgent, 0 erreur console) ; régression visuelle CLAIR + SOMBRE
+`verify/visual-graphe.spec.mjs` (baselines `__baselines__/graphe.png` + `graphe-sombre.png`, stables
+au re-run sans `--update`) ; oracle vision : rendu conforme dans les deux thèmes, layout centré ;
+porte ajoutée au vecteur des surfaces `verify/berlioz-surfaces.verif.mjs` (24-graphe).
+
+**Effet de bord mesuré (règle "composant embarqué périme les baselines en aval")** : le 5e onglet
+change la barre haute, présente dans TOUTES les captures pleine-page -> les baselines pleine-page qui
+l'embarquent sont régénérées (seul diff : l'onglet ajouté), pas seulement celle du graphe.
+
+**ARRÊT HH:MM (arbitrage Matteo via Jarvis 08/09)** : la carte d'un agent arrêté porte "ARRÊT" SANS
+heure au lot 1 - le moteur ne mesure pas l'instant d'arrêt (AgentStatus porte `started_at`, pas de
+`stopped_at`), une heure dérivée de la réception mentirait après un reload (règle 13). Micro-lot
+dédié à suivre : plomber un `stopped_at` authentique côté moteur, garde-fou honnêteté (inconnu ->
+pas d'heure) + falsification règle 9.
+
+**Reste (lots 2-4)** : arêtes + RPC `graphe.lire` (source unique - `lireGraphe` rend déjà toutes les
+arêtes, la reconstruction par agent rouvrirait la forme "deux vérités" que `graphe.mjs` interdit) +
+routage orthogonal ; pulse live des `bus.message` (buffer reducer ~L357, `capterTrafic` intact) ;
+pan/zoom + persistance localStorage par workspace.
+
 ---
 
 ## 5. À MESURER AVANT DE CONSTRUIRE

@@ -1,0 +1,137 @@
+// VECTEUR GRAPHE (Lot 1) - ce qu'il juge : la page GRAPHE est ATTEIGNABLE depuis
+// la barre haute, elle rend UN noeud par agent du roster (miroir du reel), un
+// clic sur un noeud OUVRE l'agent (PanneauAgent), et rien ne crache d'erreur
+// console. Il ne juge pas le style : c'est l'oracle vision qui lit la capture.
+//
+//   node verify/graphe.verif.mjs
+//
+// ZERO QUOTA : le superviseur tourne sur un workspace jetable avec la doublure
+// d'enfant (sidecar/test/berlioz-child.mjs). Aucune session Agent SDK ouverte.
+// La flotte est creee par le VERBE du produit (agent.create), jamais par une
+// arborescence inventee.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  startPreview,
+  launchPage,
+  makeCheck,
+  gotoWithRetry,
+  settle,
+} from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
+import { ongletHaut } from "./portes.mjs";
+
+const { check, done } = makeCheck();
+const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-graphe-"));
+const OUT = "verify/captures/graphe";
+fs.mkdirSync(OUT, { recursive: true });
+
+// Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+// WATCHDOG allonge : la doublure cree la flotte par rpc AVANT la page (chaque
+// rpc est un client ephemere), et le PREMIER lancement de chromium (a froid) peut
+// depasser la grace de 10s pendant laquelle plus aucun client n'est connecte -> le
+// moteur s'auto-terminerait avant que la page arrive. On elargit la grace pour ce
+// contexte de test lent ; on ne desarme PAS le watchdog (ce n'est pas ce qu'on juge).
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_CHILD_PATH: ENFANT, ROSTER_WATCHDOG_GRACE_MS: "60000" },
+});
+const srv = await startPreview({ command: pont.viteCommand() });
+
+/** Appel du moteur par une connexion EPHEMERE (le pont est mono-client : une
+ *  connexion gardee ouverte volerait sa place a la page). */
+async function rpc(method, params) {
+  const ws = new WebSocket(`ws://localhost:${pont.port}`);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve);
+    ws.addEventListener("error", () => reject(new Error("pont injoignable")));
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${method} sans reponse`)), 15_000);
+      ws.addEventListener("message", (e) => {
+        for (const ligne of String(e.data).split("\n").filter(Boolean)) {
+          let m;
+          try {
+            m = JSON.parse(ligne);
+          } catch {
+            continue;
+          }
+          if (m.id === 1) {
+            clearTimeout(t);
+            m.ok ? resolve(m.result) : reject(new Error(m.error?.message ?? "echec"));
+          }
+        }
+      });
+      ws.send(JSON.stringify({ id: 1, method, params }));
+    });
+  } finally {
+    ws.close();
+  }
+}
+
+const AGENTS = [
+  { slug: "jarvis", name: "Jarvis", description: "coordinateur" },
+  { slug: "claudette", name: "Claudette", description: "dev" },
+  { slug: "cm", name: "CM", description: "marketing" },
+  { slug: "vera", name: "Vera", description: "veille X" },
+];
+for (const a of AGENTS) await rpc("agent.create", a);
+
+const s = await launchPage({ device: "desktop", reducedMotion: "reduce" });
+try {
+  await s.page.setViewportSize({ width: 1440, height: 900 });
+  await gotoWithRetry(
+    s.page,
+    srv.baseUrl,
+    () => document.querySelector('[data-surface="barre-haute"]') !== null,
+  );
+
+  // 1. L'onglet Graphe est atteignable et rend sa surface.
+  await ongletHaut(s.page, "Graphe");
+  await s.page.waitForFunction(
+    () => document.querySelector('[data-surface="graphe"]') !== null,
+    null,
+    { timeout: 15_000 },
+  );
+  check(true, "surface graphe atteinte depuis la barre haute");
+
+  // 2. Un noeud par agent du roster (miroir du reel, aucun invente).
+  await s.page.waitForFunction(
+    (n) => document.querySelectorAll('[data-noeud]').length === n,
+    AGENTS.length,
+    { timeout: 15_000 },
+  );
+  const noeuds = await s.page.$$eval('[data-noeud]', (els) =>
+    els.map((e) => e.getAttribute("data-noeud")).sort(),
+  );
+  check(
+    noeuds.length === AGENTS.length &&
+      AGENTS.every((a) => noeuds.includes(a.slug)),
+    `un noeud par agent : [${noeuds.join(", ")}]`,
+  );
+
+  await settle(s.page, { extraMs: 300 });
+  await s.page.screenshot({ path: path.join(OUT, "graphe-clair.png") });
+
+  // 3. Clic sur un noeud (sans drag) = ouverture de l'agent, comme le registre
+  //    de l'accueil. Le PanneauAgent est monte par RosterWindow.
+  await s.page.click('[data-noeud="claudette"]');
+  await s.page.waitForFunction(
+    () => document.querySelector('[data-surface="panneau-agent"]') !== null,
+    null,
+    { timeout: 15_000 },
+  );
+  check(true, "clic sur un noeud ouvre le PanneauAgent de l'agent");
+
+  // 4. Aucune erreur console sur tout le scenario.
+  check(s.consoleErrors.length === 0, `0 erreur console (${s.consoleErrors.length})`);
+} finally {
+  await s.close();
+  pont.arreter();
+  fs.rmSync(WS, { recursive: true, force: true });
+}
+done();
