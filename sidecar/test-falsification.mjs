@@ -1363,6 +1363,18 @@ const CASES = [
     sabotage: "recette-section-sans-id",
     breaks: "formaterSectionRecettes n'affiche plus l'id des recettes : l'agent ne peut plus appeler poste_recette_rejouee {id}, le rejeu n'est jamais compte",
   },
+  {
+    id: "OAUTH-CALLBACK",
+    guarantee: "le retour OAuth (via la route /oauth-callback du pont 8790) capte le code et connecte ; un retour non transmis ne fabrique JAMAIS un faux 'connecte'",
+    // test-oauth-callback O2 : connect -> GET /oauth-callback (state concordant) ->
+    // echange -> connected. Sous le levier, le pont AVALE le retour au lieu de le
+    // transmettre au superviseur -> le capteur ne resout jamais -> reste non-connecte,
+    // O2 rougit. (Le port ephemere WSL n'etant pas joignable depuis Windows, le retour
+    // passe par le pont deja joignable - reference_wsl2_dynamic_port_forwarding_broken.)
+    script: "test-oauth-callback.mjs",
+    sabotage: "oauth-callback-muet",
+    breaks: "le pont n'ecrit plus le retour /oauth-callback sur stdin du superviseur : le code n'arrive jamais, aucune connexion",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

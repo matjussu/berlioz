@@ -121,6 +121,8 @@
     "test:gmail": "node sidecar/test-gmail.mjs",
     "test:gmail:falsify": "ROSTER_SABOTAGE=gmail-faux-charge node sidecar/test-gmail.mjs",
     "test:gmail:falsify:vide": "ROSTER_SABOTAGE=gmail-lecture-vide node sidecar/test-gmail.mjs",
+    "test:oauth": "node sidecar/test-oauth-callback.mjs",
+    "test:oauth:falsify": "ROSTER_SABOTAGE=oauth-callback-muet node sidecar/test-oauth-callback.mjs",
     "test:routage": "node sidecar/test-routage-reponse.mjs",
     "test:import:home": "node sidecar/test-import-copie-home.mjs",
     "verify:import:ui": "node verify/import-copie-ui.verif.mjs",

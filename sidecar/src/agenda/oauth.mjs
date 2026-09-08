@@ -4,14 +4,18 @@
 // + prompt=consent pour obtenir un refresh_token. Ce module FABRIQUE les tokens ;
 // il ne les stocke pas (store.mjs) et ne les journalise jamais.
 //
-// LOOPBACK, PASSAGE WINDOWS <-> WSL. Le navigateur qui consent est celui de Matteo
-// (Windows) ; le serveur loopback qui capte le code tourne dans le moteur (WSL).
-// Le bind est laisse a l'OS (port 0, dual-stack) pour etre joignable via le relais
-// localhost de WSL2 - cf reference_windows_localhost_ipv6_bind : un bind IPv4-seul
-// ne repond pas a un client sur ::1. C'est LE point a valider en recette reelle.
+// RETOUR DU CODE, PASSAGE WINDOWS <-> WSL. Le navigateur qui consent est celui de
+// Matteo (Windows) ; le code doit revenir au moteur (WSL). Un serveur de capture sur
+// un port EPHEMERE dans WSL ne marche PAS ici : mesure du 08/09 (recette), le
+// forwarding localhost WSL2 des ports frais est casse sur cette machine - seul le
+// pont 8790 (deja etabli) et les ports netsh-portproxy sont joignables depuis le
+// navigateur Windows (cf reference_wsl2_dynamic_port_forwarding_broken). Le retour
+// passe donc par une route /oauth-callback SUR LE PONT 8790 (dev-bridge.mjs), qui
+// transmet {code,state} au superviseur ; agenda.connect enregistre un capteur
+// {state->resolve} (plus de serveur ephemere). Ce module ne fait que FABRIQUER
+// l'URL et ECHANGER le code ; il ne tient plus de serveur.
 
 import crypto from "node:crypto";
-import http from "node:http";
 
 // Un seul consentement couvre les deux (recette groupee lot 3+4). gmail.readonly
 // = LECTURE SEULE stricte cote Google (aucune ecriture/envoi/suppression possible).
@@ -92,41 +96,6 @@ export async function rafraichirAccessToken({ tokenUri, clientId, clientSecret, 
   return j; // { access_token, expires_in, ... }
 }
 
-/**
- * Serveur loopback ephemere. Rend { port, attendreCode, fermer }. attendreCode se
- * resout avec { code, state } a la redirection Google, ou rejette (timeout /
- * consentement refuse). Le port est choisi par l'OS (0), bind dual-stack.
- */
-export async function demarrerLoopback({ timeoutMs = 180_000 } = {}) {
-  const serveur = http.createServer();
-  const attendreCode = new Promise((resolve, reject) => {
-    const minuteur = setTimeout(() => {
-      serveur.close();
-      reject(new Error("consentement expire (pas de redirection)"));
-    }, timeoutMs);
-    serveur.on("request", (req, res) => {
-      const u = new URL(req.url, "http://127.0.0.1");
-      const code = u.searchParams.get("code");
-      const state = u.searchParams.get("state");
-      const erreur = u.searchParams.get("error");
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      res.end(
-        "<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:2rem'>" +
-          "Berlioz : consentement recu. Fermez cet onglet et revenez a l'application.</body>",
-      );
-      clearTimeout(minuteur);
-      serveur.close();
-      if (erreur) reject(new Error(`consentement refuse: ${erreur}`));
-      else if (code) resolve({ code, state });
-      else reject(new Error("redirection sans code"));
-    });
-    serveur.on("error", (e) => {
-      clearTimeout(minuteur);
-      reject(e);
-    });
-  });
-  const port = await new Promise((resolve) =>
-    serveur.listen(0, () => resolve(serveur.address().port)),
-  );
-  return { port, attendreCode, fermer: () => serveur.close() };
-}
+// La capture du code ne vit plus ici : elle passe par la route /oauth-callback du
+// pont (dev-bridge.mjs) qui transmet {code,state} au superviseur, ou agenda.connect
+// tient le capteur {state->resolve}. Voir l'entete + reference_wsl2_dynamic_port_forwarding_broken.

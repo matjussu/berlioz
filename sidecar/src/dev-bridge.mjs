@@ -11,6 +11,7 @@
 // WSL-side (plus bas). Ce n'est donc PAS un outil de dev seul.
 
 import { spawn } from "node:child_process";
+import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
@@ -124,7 +125,45 @@ function armerWatchdog() {
   }, WATCHDOG_GRACE_MS);
 }
 
-const wss = new WebSocketServer(HOST ? { host: HOST, port: PORT } : { port: PORT });
+// SERVEUR HTTP EXPLICITE (fix retour OAuth, 08/09). Le pont 8790 est le SEUL port
+// joignable depuis le navigateur Windows : le forwarding localhost WSL2 des ports
+// FRAIS est casse sur cette machine (mesure 08/09, curl.exe round-trip depuis
+// Windows -> reference_wsl2_dynamic_port_forwarding_broken). On greffe donc le RETOUR
+// OAuth sur ce port deja joignable : la route GET /oauth-callback recoit la
+// redirection Google, transmet {code,state} au superviseur (qui tient le capteur
+// {state->resolve}), et rend une page de confirmation. Le WS est attache au MEME
+// serveur (upgrade -> WS ; GET -> ce handler), comportement WS inchange.
+const serveur = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://127.0.0.1");
+  if (req.method === "GET" && u.pathname === "/oauth-callback") {
+    const code = u.searchParams.get("code");
+    const state = u.searchParams.get("state");
+    const erreur = u.searchParams.get("error");
+    // LEVIER regle 9 (oauth-callback-muet) : avaler le retour au lieu de le
+    // transmettre -> le superviseur ne resout jamais -> reste non-connecte. Prouve
+    // qu'un retour non transmis ne fabrique JAMAIS un faux "connecte".
+    if (!sabotaged("oauth-callback-muet")) {
+      try {
+        sup.stdin.write(
+          JSON.stringify({ method: "agenda.oauthCallback", params: { code, state, erreur } }) + "\n",
+        );
+      } catch {
+        /* superviseur en arret : rien a transmettre */
+      }
+    }
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(
+      "<!doctype html><meta charset=utf-8><body style='font-family:system-ui;padding:2rem'>" +
+        "Berlioz : consentement recu. Fermez cet onglet et revenez a l'application.</body>",
+    );
+    return;
+  }
+  // Parite avec l'ancien comportement WS-seul : tout le reste -> 426.
+  res.writeHead(426, { "content-type": "text/plain; charset=utf-8" });
+  res.end("Upgrade Required");
+});
+const wss = new WebSocketServer({ server: serveur });
+serveur.listen({ host: HOST || undefined, port: PORT });
 wss.on("connection", (ws) => {
   clients.add(ws);
   clientDejaVu = true; // arme la garde cold-start

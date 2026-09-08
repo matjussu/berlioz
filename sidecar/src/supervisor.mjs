@@ -36,7 +36,7 @@ import { sabotaged, announceSabotage } from "./sabotage.mjs";
 import { lireNotes, ajouterNote, basculerNote, retirerNote } from "./notes/store.mjs";
 import { statut as agendaStatut, evenementsDuJour, creerEvenement } from "./agenda/calendar.mjs";
 import { derniersMails } from "./agenda/gmail.mjs";
-import { demarrerLoopback, genererPkce, construireUrlConsentement, echangerCode } from "./agenda/oauth.mjs";
+import { genererPkce, construireUrlConsentement, echangerCode } from "./agenda/oauth.mjs";
 import { ecrireIdentifiants, lireClientOAuth, effacerIdentifiants } from "./agenda/store.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
 import {
@@ -4006,6 +4006,15 @@ function rouvrir(order_id, origine) {
   return entry;
 }
 
+// OAuth agenda+gmail : capteurs en attente, indexes par `state`. agenda.connect en
+// pose un ; le retour du navigateur arrive par la route /oauth-callback du pont
+// (dev-bridge -> stdin -> methode agenda.oauthCallback) et le resout. Le port
+// ephemere dans WSL n'etant pas joignable depuis Windows (forwarding dynamique
+// casse, mesure 08/09), on reutilise le pont 8790 deja joignable. Chaque capteur a
+// DEUX sorties (consomme OU expire) pour ne jamais laisser un etat pendre.
+const OAUTH_PORT = Number(process.env.ROSTER_BRIDGE_PORT || 8790);
+const oauthEnAttente = new Map(); // state -> { verifier, redirectUri, client, minuteur }
+
 const METHODS = {
   "agent.create": ({ slug, name, description, allowed_tools, claude_md, color, model, effort, outils_a_brancher }) => {
     if (!/^[a-z0-9][a-z0-9-]*$/.test(slug ?? ""))
@@ -4272,41 +4281,70 @@ const METHODS = {
   "agenda.connect": async () => {
     const client = lireClientOAuth();
     if (!client) return { erreur: "client OAuth absent (~/.berlioz-secrets/client_oauth_berlioz.json)" };
-    const { port, attendreCode } = await demarrerLoopback();
-    const redirectUri = `http://localhost:${port}`;
     const { verifier, challenge } = genererPkce();
     const state = randomUUID();
-    const url = construireUrlConsentement({
-      authUri: client.auth_uri,
-      clientId: client.client_id,
-      redirectUri,
-      challenge,
-      state,
-    });
-    // En fond : capter le code, verifier le state, echanger, stocker, pousser.
-    attendreCode
-      .then(async ({ code, state: retour }) => {
-        if (retour !== state) throw new Error("state OAuth non concordant");
-        const t = await echangerCode({
-          tokenUri: client.token_uri,
-          clientId: client.client_id,
-          clientSecret: client.client_secret,
-          code,
-          verifier,
-          redirectUri,
-        });
-        if (!t.refresh_token) throw new Error("pas de refresh_token (reconsentement requis)");
-        ecrireIdentifiants(WORKSPACE, {
-          refresh_token: t.refresh_token,
-          access_token: t.access_token,
-          expiry: Date.now() + (t.expires_in ?? 3600) * 1000,
-        });
-        write({ event: "agenda.changed", params: { etat: "connected" } });
-      })
-      .catch((e) => {
-        write({ event: "agenda.changed", params: { etat: "erreur", message: String(e?.message ?? e) } });
+    // Retour sur le pont 8790 (deja joignable depuis Windows), PAS un port ephemere
+    // WSL : le forwarding dynamique est casse ici (reference_wsl2_dynamic_port_forwarding_broken).
+    const redirectUri = `http://127.0.0.1:${OAUTH_PORT}/oauth-callback`;
+    // Capteur en attente, DEUX sorties (oauthCallback OU minuteur) pour ne jamais
+    // laisser un etat pendre. state = garde CSRF : le retour doit le presenter.
+    const precedent = oauthEnAttente.get(state);
+    if (precedent) clearTimeout(precedent.minuteur);
+    const minuteur = setTimeout(() => {
+      if (oauthEnAttente.delete(state)) {
+        write({ event: "agenda.changed", params: { etat: "erreur", message: "consentement expire (pas de retour)" } });
+      }
+    }, 180_000);
+    oauthEnAttente.set(state, { verifier, redirectUri, client, minuteur });
+    return {
+      url: construireUrlConsentement({
+        authUri: client.auth_uri,
+        clientId: client.client_id,
+        redirectUri,
+        challenge,
+        state,
+      }),
+    };
+  },
+  // Retour OAuth : appele par la route /oauth-callback du pont (dev-bridge -> stdin).
+  // Notification sans id ; la reponse est ignoree cote front, c'est le push
+  // agenda.changed qui rafraichit l'ecran (agenda + gmail, connexion partagee).
+  "agenda.oauthCallback": async ({ code, state, erreur }) => {
+    const p = state != null ? oauthEnAttente.get(state) : null;
+    // state inconnu / expire / non concordant -> on IGNORE : jamais un faux
+    // "connecte" (garde CSRF + un retour perime ne connecte rien).
+    if (!p) return { ok: false, ignore: true };
+    clearTimeout(p.minuteur);
+    oauthEnAttente.delete(state);
+    if (erreur) {
+      write({ event: "agenda.changed", params: { etat: "erreur", message: `consentement refuse: ${erreur}` } });
+      return { ok: false };
+    }
+    if (!code) {
+      write({ event: "agenda.changed", params: { etat: "erreur", message: "retour sans code" } });
+      return { ok: false };
+    }
+    try {
+      const t = await echangerCode({
+        tokenUri: p.client.token_uri,
+        clientId: p.client.client_id,
+        clientSecret: p.client.client_secret,
+        code,
+        verifier: p.verifier,
+        redirectUri: p.redirectUri,
       });
-    return { url };
+      if (!t.refresh_token) throw new Error("pas de refresh_token (reconsentement requis)");
+      ecrireIdentifiants(WORKSPACE, {
+        refresh_token: t.refresh_token,
+        access_token: t.access_token,
+        expiry: Date.now() + (t.expires_in ?? 3600) * 1000,
+      });
+      write({ event: "agenda.changed", params: { etat: "connected" } });
+      return { ok: true };
+    } catch (e) {
+      write({ event: "agenda.changed", params: { etat: "erreur", message: String(e?.message ?? e) } });
+      return { ok: false };
+    }
   },
   "agenda.create": async ({ intitule, date, heure }) => {
     const r = await creerEvenement(WORKSPACE, { intitule, date, heure });
