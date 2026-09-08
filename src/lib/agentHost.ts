@@ -835,6 +835,9 @@ export type HostEvent =
       event: "planning.retrait";
       params: { agent: string; raison: string; session_avant: string | null; session_apres: string };
     }
+  // GRAPHE DE COMMUNICATION (page GRAPHE) : un humain a edite les pairs d'un agent
+  // (agent.pairs, reglages) -> le front re-tire graphe.lire. Params informatifs.
+  | { event: "graphe.modifie"; params: { agent: string; pairs: string[]; origine: string } }
   // Centre d'approbation : une demande arrive / est tranchee / expire.
   | {
       event: "arbitrage.pose";

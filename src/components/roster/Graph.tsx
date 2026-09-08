@@ -30,9 +30,10 @@
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, ObservedState } from "@/lib/agentHost";
-import { autoLayout } from "@/lib/graphe-layout.mjs";
+import { autoLayout, routerArete, styleArete } from "@/lib/graphe-layout.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
+import { maintenant } from "@/lib/horloge";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 
@@ -44,8 +45,70 @@ const CARTE_H = 92;
 const PAS_X = 320; // gouttiere horizontale : 320 - 224 = 96
 const PAS_Y = 200; // gouttiere verticale : 200 - 92 = 108
 
+// Fenetre de fraicheur du trafic : une arete est "recente" (trait plein) si un
+// echange y a circule dans les dernieres FENETRE_TRAFIC_MS. Valeur de REGLAGE
+// (pas une mesure, regle 13) : assez longue pour qu'un echange reste visible,
+// assez courte pour distinguer l'actif du dormant. A ajuster a l'usage.
+const FENETRE_TRAFIC_MS = 8000;
+
 function estArrete(a: AgentStatus): boolean {
   return a.status === "stopped" || a.status === "error";
+}
+
+// LES ARETES du graphe de communication, DERRIERE les noeuds (les cartes opaques
+// recouvrent le trace, donc la partie visible part du bord de chaque carte).
+// Routage orthogonal (routerArete) ; les COUDES sont des jonctions marquees d'un
+// carre vermillon. Trait PLEIN = trafic recent, POINTILLE = lien existant mais
+// silencieux (styleArete + fenetre de fraicheur). Le trafic (buffer des
+// bus.message) arrive au Lot 3 : ici il est absent -> tout pointille, honnete
+// (aucun echange observe), jamais un faux "actif".
+function Aretes({
+  graphe,
+  positions,
+  trafic,
+}: {
+  graphe: [string, string][] | null;
+  positions: Map<string, { x: number; y: number }>;
+  trafic?: Record<string, number>;
+}) {
+  if (!graphe?.length) return null;
+  const now = maintenant();
+  return (
+    <>
+      {graphe.map(([a, b]) => {
+        const pa = positions.get(a);
+        const pb = positions.get(b);
+        // Une arete vers un agent hors du layout (pas dans state.order) n'a pas de
+        // point d'accroche : on la saute plutot que d'inventer une position.
+        if (!pa || !pb) return null;
+        const { points, jonctions } = routerArete(pa, pb);
+        const cle = `${a}\t${b}`; // graphe.lire rend deja des paires triees (a<b)
+        const plein = styleArete(cle, trafic ?? null, now, FENETRE_TRAFIC_MS) === "plein";
+        return (
+          <g key={cle} data-arete={cle}>
+            <polyline
+              points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+              fill="none"
+              style={{ stroke: "var(--rk-line)" }}
+              strokeWidth={plein ? 2 : 1.25}
+              strokeDasharray={plein ? undefined : "3 5"}
+              data-trafic={plein ? "recent" : "silencieux"}
+            />
+            {jonctions.map((j, i) => (
+              <rect
+                key={i}
+                x={j.x - 3}
+                y={j.y - 3}
+                width={6}
+                height={6}
+                style={{ fill: "var(--rk-accent)" }}
+              />
+            ))}
+          </g>
+        );
+      })}
+    </>
+  );
 }
 
 function Noeud({
@@ -150,6 +213,8 @@ export function Graph({
   agents,
   observed,
   approvals,
+  graphe,
+  trafic,
   onOuvrirAgent,
 }: {
   order: string[];
@@ -157,6 +222,11 @@ export function Graph({
   observed: Record<string, ObservedState>;
   /** Demandes en attente par agent : un agent qui en a une prend l'etat "attente". */
   approvals: Record<string, { approval_id: string }[]>;
+  /** Aretes du graphe de communication (paires canoniques). `null` = non mesure. */
+  graphe: [string, string][] | null;
+  /** Dernier trafic par arete (clef "a\tb" -> timestamp). Absent au Lot 2 (tout
+   *  pointille) ; alimente par le buffer des bus.message au Lot 3. */
+  trafic?: Record<string, number>;
   onOuvrirAgent: (slug: string) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -193,9 +263,11 @@ export function Graph({
       ) : (
         taille.w > 0 && (
           <svg width={taille.w} height={taille.h} className="block">
-            {/* UNE SEULE COUCHE porte tout : les aretes (Lot 2) viendront DERRIERE
-                les noeuds, le transform pan/zoom (Lot 4) s'appliquera ici. */}
+            {/* UNE SEULE COUCHE porte tout : les aretes DERRIERE les noeuds (elles
+                sont rendues d'abord = dessous), le transform pan/zoom (Lot 4)
+                s'appliquera ici. */}
             <g data-couche="graphe">
+              <Aretes graphe={graphe} positions={positions} trafic={trafic} />
               {order.map((slug) => {
                 const a = agents[slug];
                 const p = positions.get(slug);

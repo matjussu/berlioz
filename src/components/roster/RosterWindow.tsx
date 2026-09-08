@@ -223,6 +223,7 @@ export function RosterWindow() {
             agents={state.agents}
             observed={state.observed}
             approvals={state.approvals}
+            graphe={state.graphe}
             onOuvrirAgent={setAgentOuvert}
           />
         )}

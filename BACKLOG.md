@@ -3101,10 +3101,22 @@ jamais démarré ET vivant (jamais "now"), et effacé au redémarrage (pas d'ét
 événement). Les baselines graphe (agents non démarrés) restent valides : `stopped_at` null -> "ARRÊT"
 inchangé.
 
-**Reste (lots 2-4)** : arêtes + RPC `graphe.lire` (source unique - `lireGraphe` rend déjà toutes les
-arêtes, la reconstruction par agent rouvrirait la forme "deux vérités" que `graphe.mjs` interdit) +
-routage orthogonal ; pulse live des `bus.message` (buffer reducer ~L357, `capterTrafic` intact) ;
-pan/zoom + persistance localStorage par workspace.
+**Lot 2 LIVRÉ le 08/09 (arêtes + RPC graphe.lire)** : RPC lecture seule `graphe.lire` (retourne
+TOUTES les arêtes en un read - `lireGraphe`, source unique ; la reconstruction par agent rouvrirait
+la forme "deux vérités" que `graphe.mjs` interdit ; test `sidecar/test-graphe-lire.mjs` : deny-by-
+default + arête canonique dérivée des deux côtés). Front : `state.graphe` dans useRoster (null = non
+mesuré, [] = deny-by-default), `loadGraphe` au boot + refresh sur l'événement `graphe.modifie` (émis
+par `agent.pairs`). Rendu : `routerArete` (routage orthogonal PUR - segment droit si aligné, route en
+Z avec 2 jonctions si diagonal, garantie structurelle "chaque segment est H ou V") + jonctions carré
+vermillon ; `styleArete` + fenêtre de fraîcheur (trait plein = trafic récent, pointillé = silencieux)
+- au lot 2 aucun trafic -> tout pointillé, honnête. Baselines graphe régénérées CLAIR + SOMBRE avec
+les 3 arêtes (étoile Jarvis : H + V + Z), forcées par suppression car les arêtes fines sont sous le
+seuil de tolérance pixel (elles restent gardées fonctionnellement par `graphe.verif.mjs` :
+`[data-arete]===3` + les tests de routage). 14 tests pure + RPC + vecteur + régression, tout vert.
+
+**Reste (lots 3-4)** : pulse live des `bus.message` (buffer reducer ~L357, `capterTrafic` intact,
+alimente `styleArete` -> arêtes plein pendant la fenêtre) ; pan/zoom + persistance localStorage par
+workspace + auto-placement des nouveaux agents.
 
 ---
 

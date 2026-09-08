@@ -59,3 +59,55 @@ export function autoLayout(slugs, { largeur = 1000, hauteur = 700, pasX = 320, p
 
   return positions;
 }
+
+// ---------------------------------------------------------------------------
+// ROUTAGE ORTHOGONAL DES ARETES (Lot 2, 08/09).
+//
+// Le graphe de communication se dessine a angle droit, jamais en biais : c'est
+// le langage brutaliste de Berlioz (rayon zero, segments francs). Une arete
+// diagonale prend une route en Z - horizontal jusqu'au MILIEU en X, vertical,
+// puis horizontal - et ses deux COUDES sont des JONCTIONS, que l'ecran marque
+// d'un carre vermillon. Deux noeuds alignes (meme x ou meme y) donnent un
+// segment droit sans jonction. Le milieu en X (pas en Y) est un choix : la
+// grille d'auto-layout aligne les noeuds par lignes, donc un coude vertical au
+// milieu croise le moins de cartes.
+//
+// PUR. On route entre deux CENTRES ; l'ecran pose les aretes DERRIERE les cartes
+// (opaques), donc la partie visible part du bord de chaque carte. La fonction ne
+// connait pas les cartes : elle ne fait que de la geometrie.
+
+/**
+ * Route orthogonale entre deux points (centres de noeuds).
+ * @param {{x:number,y:number}} a
+ * @param {{x:number,y:number}} b
+ * @returns {{points:{x:number,y:number}[], jonctions:{x:number,y:number}[]}}
+ *   `points` : la polyligne (a ... b), tous segments horizontaux ou verticaux.
+ *   `jonctions` : les coudes (a marquer). Vide si l'arete est droite.
+ */
+export function routerArete(a, b) {
+  // Alignes : un seul segment droit, aucun coude.
+  if (a.x === b.x || a.y === b.y) return { points: [a, b], jonctions: [] };
+  // Diagonale : coude vertical au milieu en X. Deux jonctions.
+  const midX = (a.x + b.x) / 2;
+  const j1 = { x: midX, y: a.y };
+  const j2 = { x: midX, y: b.y };
+  return { points: [a, j1, j2, b], jonctions: [j1, j2] };
+}
+
+/**
+ * Style d'une arete selon la FRAICHEUR du trafic. Trait PLEIN si un echange a
+ * circule sur ce lien dans la fenetre ; POINTILLE sinon (lien existant mais
+ * silencieux). La source de trafic (buffer des bus.message) arrive au Lot 3 ;
+ * au Lot 2 la map est vide, donc tout est pointille - honnete (aucun trafic
+ * observe encore), jamais un faux "actif".
+ *
+ * @param {string} cleArete            clef canonique de l'arete (ex "a\tb")
+ * @param {Record<string,number>|null} dernierTrafic  clef -> timestamp (ms) du dernier echange
+ * @param {number} now                 maintenant (ms)
+ * @param {number} fenetreMs           largeur de la fenetre de fraicheur
+ * @returns {"plein"|"pointille"}
+ */
+export function styleArete(cleArete, dernierTrafic, now, fenetreMs) {
+  const t = dernierTrafic ? dernierTrafic[cleArete] : undefined;
+  return t != null && now - t <= fenetreMs ? "plein" : "pointille";
+}

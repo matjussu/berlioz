@@ -24,7 +24,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoLayout } from "./graphe-layout.mjs";
+import { autoLayout, routerArete, styleArete } from "./graphe-layout.mjs";
 
 const OPTS = { largeur: 1000, hauteur: 700, pasX: 300, pasY: 180 };
 
@@ -100,4 +100,69 @@ test("grille carree centree : 4 agents -> 2x2 autour du centre", () => {
   assert.deepEqual(pos.get("b"), { x: 650, y: 260 });
   assert.deepEqual(pos.get("c"), { x: 350, y: 440 });
   assert.deepEqual(pos.get("d"), { x: 650, y: 440 });
+});
+
+// ---------------------------------------------------------------------------
+// LOT 2 : ROUTAGE ORTHOGONAL DES ARETES + FRAICHEUR (plein / pointille).
+//
+// Les aretes du graphe de communication se routent a angle droit (jamais en
+// biais - c'est le langage brutaliste de Berlioz). Une arete diagonale prend une
+// route en Z (horizontal-vertical-horizontal au milieu) ; les COUDES sont des
+// jonctions, marquees d'un carre vermillon. Deux noeuds alignes -> segment droit,
+// aucune jonction. La fonction est PURE et testee ici ; le pixel (regression +
+// oracle) juge le rendu.
+// ---------------------------------------------------------------------------
+
+test("routage : aretes alignees (meme y) -> segment droit, aucune jonction", () => {
+  const r = routerArete({ x: 100, y: 200 }, { x: 400, y: 200 });
+  assert.deepEqual(r.points, [{ x: 100, y: 200 }, { x: 400, y: 200 }]);
+  assert.equal(r.jonctions.length, 0);
+});
+
+test("routage : aretes alignees (meme x) -> segment droit vertical, aucune jonction", () => {
+  const r = routerArete({ x: 100, y: 50 }, { x: 100, y: 300 });
+  assert.deepEqual(r.points, [{ x: 100, y: 50 }, { x: 100, y: 300 }]);
+  assert.equal(r.jonctions.length, 0);
+});
+
+test("routage : arete diagonale -> route en Z (H-V-H) avec 2 jonctions au milieu", () => {
+  const r = routerArete({ x: 100, y: 100 }, { x: 500, y: 300 });
+  // coude au milieu en X (300) : (100,100)->(300,100)->(300,300)->(500,300).
+  assert.deepEqual(r.points, [
+    { x: 100, y: 100 },
+    { x: 300, y: 100 },
+    { x: 300, y: 300 },
+    { x: 500, y: 300 },
+  ]);
+  assert.deepEqual(r.jonctions, [{ x: 300, y: 100 }, { x: 300, y: 300 }]);
+});
+
+test("STRUCTUREL : chaque segment du routage est orthogonal (horizontal OU vertical)", () => {
+  const cas = [
+    [{ x: 0, y: 0 }, { x: 100, y: 0 }],
+    [{ x: 0, y: 0 }, { x: 0, y: 100 }],
+    [{ x: 0, y: 0 }, { x: 120, y: 80 }],
+    [{ x: 50, y: 200 }, { x: 10, y: 20 }],
+    [{ x: 640, y: 260 }, { x: 340, y: 460 }],
+  ];
+  for (const [a, b] of cas) {
+    const { points } = routerArete(a, b);
+    assert.deepEqual(points[0], a, "la route part de a");
+    assert.deepEqual(points[points.length - 1], b, "la route arrive en b");
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i - 1];
+      const q = points[i];
+      assert.ok(p.x === q.x || p.y === q.y, `segment non orthogonal : ${JSON.stringify(p)} -> ${JSON.stringify(q)}`);
+    }
+  }
+});
+
+test("fraicheur : trafic RECENT -> plein ; ancien ou absent -> pointille", () => {
+  const now = 1_000_000;
+  const fenetre = 5000;
+  assert.equal(styleArete("a\tb", { "a\tb": now - 1000 }, now, fenetre), "plein");
+  assert.equal(styleArete("a\tb", { "a\tb": now - 9000 }, now, fenetre), "pointille");
+  assert.equal(styleArete("a\tb", {}, now, fenetre), "pointille");
+  // Sans source de trafic (lot 2 : le buffer arrive au lot 3) -> tout pointille.
+  assert.equal(styleArete("a\tb", null, now, fenetre), "pointille");
 });

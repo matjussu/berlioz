@@ -80,6 +80,10 @@ const AGENTS = [
   { slug: "vera", name: "Vera", description: "veille X" },
 ];
 for (const a of AGENTS) await rpc("agent.create", a);
+// Topologie CONNUE : etoile depuis Jarvis (orchestrateur) -> trois aretes (une
+// horizontale, une verticale, une diagonale routee en Z). Ecrite par le VERBE du
+// produit (agent.pairs), source unique - graphe.lire les relira.
+await rpc("agent.pairs", { agent: "jarvis", pairs: ["claudette", "cm", "vera"] });
 
 const s = await launchPage({ device: "desktop", reducedMotion: "reduce" });
 try {
@@ -113,6 +117,18 @@ try {
       AGENTS.every((a) => noeuds.includes(a.slug)),
     `un noeud par agent : [${noeuds.join(", ")}]`,
   );
+
+  // 2b. Les aretes du graphe de communication (graphe.lire) sont routees et
+  //     rendues DERRIERE les noeuds. Trois pour l'etoile depuis Jarvis.
+  await s.page.waitForFunction(
+    () => document.querySelectorAll('[data-arete]').length === 3,
+    null,
+    { timeout: 15_000 },
+  );
+  const aretes = await s.page.$$eval('[data-arete]', (els) =>
+    els.map((e) => e.getAttribute("data-arete")).sort(),
+  );
+  check(aretes.length === 3, `trois aretes routees (etoile depuis jarvis) : [${aretes.join(", ")}]`);
 
   await settle(s.page, { extraMs: 300 });
   await s.page.screenshot({ path: path.join(OUT, "graphe-clair.png") });

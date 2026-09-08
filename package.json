@@ -15,6 +15,7 @@
     "test:messages:pipeline": "node sidecar/test-messages-telegram-pipeline.mjs",
     "test:bus": "node sidecar/test-bus.mjs",
     "test:graphe": "node sidecar/test-graphe.mjs",
+    "test:graphe-lire": "node sidecar/test-graphe-lire.mjs",
     "test:annuaire": "node sidecar/test-annuaire.mjs",
     "test:dodo": "node sidecar/test-dodo.mjs",
     "test:sommeil": "node sidecar/test-sommeil.mjs",

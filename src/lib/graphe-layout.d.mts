@@ -24,3 +24,17 @@ export declare function autoLayout(
   slugs: string[],
   opts?: OptionsLayout,
 ): Map<string, Position>;
+
+/** Route orthogonale (a ... b) : segments horizontaux/verticaux, coudes = jonctions. */
+export declare function routerArete(
+  a: Position,
+  b: Position,
+): { points: Position[]; jonctions: Position[] };
+
+/** Trait plein si un echange a circule dans la fenetre, pointille sinon. */
+export declare function styleArete(
+  cleArete: string,
+  dernierTrafic: Record<string, number> | null | undefined,
+  now: number,
+  fenetreMs: number,
+): "plein" | "pointille";

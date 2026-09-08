@@ -4123,6 +4123,16 @@ const METHODS = {
     // l'annuaire injecte et l'enforcement : pas de liste stockee a cote.
     return { agent, pairs: voisins(lireGraphe(WORKSPACE), agent) };
   },
+  // GRAPHE COMPLET (lecture seule, page GRAPHE - lot 2, 08/09). Toutes les aretes
+  // en UN read : lireGraphe rend deja la forme canonique dedupee, source unique.
+  // On ne reconstruit PAS le graphe cote front a partir de agent.pairs.lire par
+  // slug - ce serait N appels re-derivant voisins() puis dedupant la
+  // bidirectionnalite a la main, exactement la forme "deux verites" que graphe.mjs
+  // interdit (une arete stockee une fois, jamais deux listes qui se recopient).
+  // L'ecran ne fait qu'AFFICHER ; l'edition de la topologie reste agent.pairs
+  // (reglages). Le front rafraichit sur l'evenement graphe.modifie (emis par
+  // agent.pairs), meme source de fraicheur que l'enforcement relu a chaque envoi.
+  "graphe.lire": () => ({ aretes: lireGraphe(WORKSPACE).aretes }),
   "agent.pairs": ({ agent, origine = "bureau", pairs }) => {
     const dir = path.join(WORKSPACE, "agents", agent ?? "");
     if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);

@@ -54,6 +54,12 @@ test.beforeAll(async () => {
     },
   });
   for (const a of FLOTTE) await rpc("agent.create", a);
+  // Topologie CONNUE (etoile depuis Jarvis, l'orchestrateur) pour que la capture
+  // montre des aretes routees a angle droit : jarvis-claudette (horizontale),
+  // jarvis-cm (verticale), jarvis-vera (diagonale -> route en Z avec jonctions).
+  // Les trois cas de routage sont ainsi couverts par la baseline. Aucun trafic
+  // n'est simule -> toutes les aretes sont pointillees (silencieuses), honnete.
+  await rpc("agent.pairs", { agent: "jarvis", pairs: ["claudette", "cm", "vera"] });
 });
 
 /** Appel du moteur par une connexion EPHEMERE au pont. */
@@ -100,6 +106,13 @@ async function capturerGraphe(page, fichier) {
   await page.waitForFunction(
     (n) => document.querySelectorAll('[data-surface="graphe"] [data-noeud]').length === n,
     FLOTTE.length,
+    { timeout: 15_000 },
+  );
+  // Les trois aretes de l'etoile doivent etre chargees (graphe.lire) et rendues
+  // avant la capture, sinon la baseline flake sur le graphe pas encore lu.
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-surface="graphe"] [data-arete]').length === 3,
+    null,
     { timeout: 15_000 },
   );
   await settle(page);
