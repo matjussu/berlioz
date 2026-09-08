@@ -3066,8 +3066,9 @@ Un écran Canaux existe. Le périmètre exact reste à comparer à la demande d'
 **4.6 Relance automatique après approbation tardive** et **décision sur agent arrêté** -
 OUVERT, tous deux marqués V1.1 au 24/07.
 
-**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **EN COURS depuis le 08/09, lot 1 livré**. Ordre
-`2026-09-08-1837`, design brainstormé et validé par Matteo. Un 5e onglet GRAPHE en barre haute : un
+**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **LIVRÉ le 08/09 (lots 1-4 + micro-lot stopped_at), PR
+#161 non mergée (merge + deploy sur go Matteo)**. Ordre `2026-09-08-1837`, design brainstormé et
+validé par Matteo. Un 5e onglet GRAPHE en barre haute : un
 canvas SVG maison (zéro dépendance) où chaque agent du roster est un nœud, relié à terme par le
 graphe de communication réel, avec pulse live des échanges et pan/zoom. Lecture seule (la topologie
 s'édite dans les réglages, RolePairsAgent).
@@ -3132,9 +3133,20 @@ HARNAIS, pas du produit (en prod l'app est le client unique). Couvert autrement 
 structurel (tsc). `graphe.verif` prouve le repos (aucune arête pleine sans échange). Piste future : un
 test composant (RTL) rendant Graph avec un `busPulses` injecté - pas de setup vitest/RTL aujourd'hui.
 
-**Reste (lot 4)** : pan (fond) + zoom molette + grille de fond qui suit + bouton recentrer ; drag des
-nœuds en pointer events (seuil clic-vs-drag) ; positions mémorisées localStorage par workspace +
-auto-placement des nouveaux agents (auto-layout déjà en place).
+**Lot 4 LIVRÉ le 08/09 (pan / zoom / drag / persistance)** : la couche est transformée par une `vue`
+{x,y,k} ; drag d'un nœud en pointer events (delta écran / zoom -> monde), pan du fond, zoom molette
+AUTOUR du curseur (écouteur natif non-passif - React rend onWheel passif) borné [0.35, 2.5], grille de
+fond en unités monde qui pan/zoome avec le contenu, bouton `recentrer` (remet la vue, garde les
+positions). Seuil clic-vs-drag (`depasseSeuil`) : en-deçà = ouvre l'agent, au-delà = déplace. Positions
+mémorisées + vue en localStorage PAR WORKSPACE (`fusionnerPositions` : les mémorisées priment, un
+nouvel agent prend l'auto-placement ; tout en try/catch, un localStorage indispo laisse le graphe
+fonctionner sans mémoire). Pur testé : fusionnerPositions, depasseSeuil, zoomAutourDe (le point monde
+sous le curseur reste fixe + bornes). `graphe.verif` prouve drag (délta exact), pan (transform change),
+zoom (scale > 1, cursor-anchored), recentrer (retour origine), le tout en pointer events réels.
+
+**CHANTIER COMPLET** : lots 1-4 + micro-lot stopped_at, tous sur `feature/graphe-agents` (PR #161). Un
+seul point non-vérifié en harnais, tracé ci-dessus (pulse live sur vrai bus.message, mono-client).
+Deploy = sur go Matteo (main non touché).
 
 ---
 

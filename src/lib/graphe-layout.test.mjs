@@ -24,7 +24,15 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoLayout, routerArete, styleArete, pointSurTrajet } from "./graphe-layout.mjs";
+import {
+  autoLayout,
+  routerArete,
+  styleArete,
+  pointSurTrajet,
+  fusionnerPositions,
+  depasseSeuil,
+  zoomAutourDe,
+} from "./graphe-layout.mjs";
 
 const OPTS = { largeur: 1000, hauteur: 700, pasX: 300, pasY: 180 };
 
@@ -192,4 +200,47 @@ test("pointSurTrajet : t hors [0,1] est borne (pas de depassement)", () => {
   const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
   assert.deepEqual(pointSurTrajet(pts, -0.5), { x: 0, y: 0 });
   assert.deepEqual(pointSurTrajet(pts, 1.5), { x: 100, y: 0 });
+});
+
+// ---------------------------------------------------------------------------
+// LOT 4 : fusion positions (auto + memorisees), seuil clic/drag, zoom borne.
+// ---------------------------------------------------------------------------
+
+test("fusionnerPositions : une position memorisee PRIME, un nouvel agent prend l'auto", () => {
+  const auto = new Map([["a", { x: 1, y: 1 }], ["b", { x: 2, y: 2 }], ["c", { x: 3, y: 3 }]]);
+  const over = new Map([["b", { x: 9, y: 9 }]]);
+  const m = fusionnerPositions(["a", "b", "c"], auto, over);
+  assert.deepEqual(m.get("a"), { x: 1, y: 1 }); // pas d'override -> auto
+  assert.deepEqual(m.get("b"), { x: 9, y: 9 }); // override memorise prime
+  assert.deepEqual(m.get("c"), { x: 3, y: 3 }); // nouvel agent -> auto (placement auto)
+});
+
+test("fusionnerPositions : un override d'un agent absent du roster est ignore", () => {
+  const auto = new Map([["a", { x: 1, y: 1 }]]);
+  const over = new Map([["a", { x: 5, y: 5 }], ["fantome", { x: 0, y: 0 }]]);
+  const m = fusionnerPositions(["a"], auto, over);
+  assert.deepEqual([...m.keys()], ["a"]);
+  assert.deepEqual(m.get("a"), { x: 5, y: 5 });
+});
+
+test("depasseSeuil : en-deca = clic (false), au-dela = drag (true)", () => {
+  assert.equal(depasseSeuil(2, 2, 5), false); // hypot ~2.83 < 5
+  assert.equal(depasseSeuil(5, 5, 5), true); // hypot ~7.07 > 5
+});
+
+test("zoomAutourDe : le point sous le curseur garde sa coordonnee MONDE", () => {
+  const vue = { x: 10, y: 20, k: 1 };
+  const pt = { x: 100, y: 100 };
+  const monde = (v) => ({ x: (pt.x - v.x) / v.k, y: (pt.y - v.y) / v.k });
+  const avant = monde(vue);
+  const v2 = zoomAutourDe(vue, pt, 2, 0.2, 5);
+  const apres = monde(v2);
+  assert.equal(v2.k, 2);
+  assert.ok(Math.abs(apres.x - avant.x) < 1e-9, "x monde fixe sous le curseur");
+  assert.ok(Math.abs(apres.y - avant.y) < 1e-9, "y monde fixe sous le curseur");
+});
+
+test("zoomAutourDe : le zoom est BORNE (min/max)", () => {
+  assert.equal(zoomAutourDe({ x: 0, y: 0, k: 4 }, { x: 0, y: 0 }, 2, 0.2, 5).k, 5);
+  assert.equal(zoomAutourDe({ x: 0, y: 0, k: 0.3 }, { x: 0, y: 0 }, 0.5, 0.2, 5).k, 0.2);
 });

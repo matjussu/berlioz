@@ -151,6 +151,41 @@ try {
   );
   check(pleinAuRepos === 0, `au repos (aucun echange) toutes les aretes sont pointillees (plein=${pleinAuRepos})`);
 
+  // 2d. LOT 4 : drag d'un noeud, pan du fond, zoom molette, recentrer. On agit
+  //     APRES la capture (etat au repos) : ces gestes modifient l'etat.
+  //     DRAG : jarvis se deplace du delta (a zoom 1, delta ecran = delta monde).
+  const boiteAvant = await s.page.locator('[data-noeud="jarvis"]').boundingBox();
+  await s.page.mouse.move(boiteAvant.x + 20, boiteAvant.y + 20);
+  await s.page.mouse.down();
+  await s.page.mouse.move(boiteAvant.x + 20 + 130, boiteAvant.y + 20 + 90, { steps: 6 });
+  await s.page.mouse.up();
+  const boiteApres = await s.page.locator('[data-noeud="jarvis"]').boundingBox();
+  check(
+    Math.abs(boiteApres.x - boiteAvant.x - 130) < 20 && Math.abs(boiteApres.y - boiteAvant.y - 90) < 20,
+    `drag deplace le noeud du delta (dx=${Math.round(boiteApres.x - boiteAvant.x)}, dy=${Math.round(boiteApres.y - boiteAvant.y)})`,
+  );
+
+  // PAN : glisser un coin VIDE (haut-gauche) deplace la couche transformee. On
+  //   mesure le CADRE (le svg le remplit ; `... svg` matcherait aussi les avatars).
+  const svgBoite = await s.page.locator('[data-surface="graphe"]').boundingBox();
+  await s.page.mouse.move(svgBoite.x + 40, svgBoite.y + 40);
+  await s.page.mouse.down();
+  await s.page.mouse.move(svgBoite.x + 40 + 90, svgBoite.y + 40 + 50, { steps: 5 });
+  await s.page.mouse.up();
+  const tPan = await s.page.getAttribute('[data-couche="graphe"]', "transform");
+  check(/translate\((?!0 0\))/.test(tPan ?? ""), `pan deplace la couche (${tPan})`);
+
+  // ZOOM molette : l'echelle passe au-dessus de 1.
+  await s.page.mouse.move(svgBoite.x + svgBoite.width / 2, svgBoite.y + svgBoite.height / 2);
+  await s.page.mouse.wheel(0, -120);
+  const tZoom = await s.page.getAttribute('[data-couche="graphe"]', "transform");
+  check(/scale\((1\.[1-9]\d*|[2-9])/.test(tZoom ?? ""), `zoom molette agrandit l'echelle (${tZoom})`);
+
+  // RECENTRER : la vue revient a l'origine (les positions memorisees restent).
+  await s.page.click("[data-recentrer]");
+  const tRecentre = await s.page.getAttribute('[data-couche="graphe"]', "transform");
+  check(/translate\(0 0\)\s*scale\(1\)/.test(tRecentre ?? ""), `recentrer remet la vue a l'origine (${tRecentre})`);
+
   // 3. Clic sur un noeud (sans drag) = ouverture de l'agent, comme le registre
   //    de l'accueil. Le PanneauAgent est monte par RosterWindow.
   await s.page.click('[data-noeud="claudette"]');

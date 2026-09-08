@@ -30,7 +30,15 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, ObservedState } from "@/lib/agentHost";
-import { autoLayout, routerArete, styleArete, pointSurTrajet } from "@/lib/graphe-layout.mjs";
+import {
+  autoLayout,
+  routerArete,
+  styleArete,
+  pointSurTrajet,
+  fusionnerPositions,
+  depasseSeuil,
+  zoomAutourDe,
+} from "@/lib/graphe-layout.mjs";
 import { traficDepuisPulses, pulsesActifs, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
@@ -52,6 +60,54 @@ const PAS_Y = 200; // gouttiere verticale : 200 - 92 = 108
 const FENETRE_TRAFIC_MS = 8000;
 // Duree de la course du point vermillon le long d'une arete (Lot 3). Reglage.
 const DUREE_PULSE_MS = 700;
+
+// LOT 4 : pan / zoom / drag. Reglages.
+const SEUIL_CLIC_PX = 4; // en-deca = clic (ouvre l'agent), au-dela = drag du noeud
+const ZOOM_MIN = 0.35;
+const ZOOM_MAX = 2.5;
+const ZOOM_FACTEUR = 1.1; // un cran de molette
+const GRILLE_PAS = 40; // pas de la grille de fond (unites monde)
+
+type Vue = { x: number; y: number; k: number };
+const VUE_INITIALE: Vue = { x: 0, y: 0, k: 1 };
+type Pos = { x: number; y: number };
+
+// POSITIONS MEMORISEES + VUE, PAR WORKSPACE. localStorage est per-viewer et peut
+// echouer (fenetre privee, quota, capture de vignette) : tout est encapsule en
+// try/catch, et un echec laisse le graphe FONCTIONNER, sans memoire de positions.
+function cleGraphe(workspace?: string | null): string {
+  return `berlioz:graphe:${workspace ?? "defaut"}`;
+}
+function chargerGraphe(workspace?: string | null): { vue: Vue; overrides: Map<string, Pos> } {
+  try {
+    const brut = localStorage.getItem(cleGraphe(workspace));
+    if (!brut) return { vue: VUE_INITIALE, overrides: new Map() };
+    const d = JSON.parse(brut);
+    const overrides = new Map<string, Pos>(
+      Object.entries(d?.positions ?? {}).map(([s, p]) => {
+        const q = p as Pos;
+        return [s, { x: Number(q.x), y: Number(q.y) }];
+      }),
+    );
+    const vue =
+      d?.vue && typeof d.vue.k === "number"
+        ? { x: Number(d.vue.x), y: Number(d.vue.y), k: Number(d.vue.k) }
+        : VUE_INITIALE;
+    return { vue, overrides };
+  } catch {
+    return { vue: VUE_INITIALE, overrides: new Map() };
+  }
+}
+function sauverGraphe(workspace: string | null | undefined, vue: Vue, overrides: Map<string, Pos>): void {
+  try {
+    localStorage.setItem(
+      cleGraphe(workspace),
+      JSON.stringify({ vue, positions: Object.fromEntries(overrides) }),
+    );
+  } catch {
+    /* localStorage indisponible : le graphe fonctionne, sans memoire de positions */
+  }
+}
 
 function estArrete(a: AgentStatus): boolean {
   return a.status === "stopped" || a.status === "error";
@@ -183,6 +239,7 @@ function Noeud({
   x,
   y,
   onOuvrir,
+  onDebutDrag,
 }: {
   slug: string;
   agent: AgentStatus;
@@ -190,7 +247,10 @@ function Noeud({
   attente: boolean;
   x: number;
   y: number;
+  /** Ouvre l'agent (clic sans deplacement, ou clavier). */
   onOuvrir: (slug: string) => void;
+  /** Debut d'un possible drag (pointer). Le clic-vs-drag est tranche au relachement. */
+  onDebutDrag: (slug: string, e: React.PointerEvent) => void;
 }) {
   const arrete = estArrete(agent);
   const etat = attente ? "attente" : arrete ? "arrete" : "actif";
@@ -209,7 +269,17 @@ function Noeud({
       <button
         type="button"
         data-noeud={slug}
-        onClick={() => onOuvrir(slug)}
+        // Pointer : le clic-vs-drag se tranche au relachement (Graph). PAS de
+        // onClick - un clic souris passerait par le pointer ET par onClick, donc
+        // l'ouverture aurait lieu deux fois. Le clavier garde son geste via onKeyDown.
+        onPointerDown={(e) => onDebutDrag(slug, e)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOuvrir(slug);
+          }
+        }}
+        style={{ touchAction: "none", cursor: "grab" }}
         className={[
           "relative flex h-full w-full flex-col justify-between border border-rk-line bg-rk-panel px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel",
           arrete ? "opacity-55" : "",
@@ -279,6 +349,7 @@ export function Graph({
   approvals,
   graphe,
   busPulses,
+  workspace,
   onOuvrirAgent,
 }: {
   order: string[];
@@ -291,6 +362,8 @@ export function Graph({
   /** Buffer des echanges bruts (bus.message). Alimente le pulse (point vermillon)
    *  et la fraicheur des aretes (plein pendant la fenetre). `[]` = aucun echange. */
   busPulses?: Pulse[];
+  /** Espace de travail courant : clef de memorisation des positions (par workspace). */
+  workspace?: string | null;
   onOuvrirAgent: (slug: string) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -309,10 +382,17 @@ export function Graph({
     return () => ro.disconnect();
   }, []);
 
-  const positions = useMemo(
-    () => autoLayout(order, { largeur: taille.w, hauteur: taille.h, pasX: PAS_X, pasY: PAS_Y }),
-    [order, taille.w, taille.h],
-  );
+  // LOT 4 : positions memorisees + vue (pan/zoom), PAR WORKSPACE. Chargees
+  // SYNCHRONEMENT au montage (pas de clobber de la valeur stockee au 1er rendu).
+  const [vue, setVue] = useState<Vue>(() => chargerGraphe(workspace).vue);
+  const [overrides, setOverrides] = useState<Map<string, Pos>>(() => chargerGraphe(workspace).overrides);
+
+  // Positions EFFECTIVES : auto-layout, puis les positions memorisees PRIMENT
+  // (fusionnerPositions). Un nouvel agent prend son placement auto.
+  const positions = useMemo(() => {
+    const auto = autoLayout(order, { largeur: taille.w, hauteur: taille.h, pasX: PAS_X, pasY: PAS_Y });
+    return fusionnerPositions(order, auto, overrides);
+  }, [order, taille.w, taille.h, overrides]);
 
   // Le pulse (Lot 3) : le buffer des echanges alimente la fraicheur des aretes
   // (plein pendant la fenetre) ET les points qui circulent. L'horloge d'animation
@@ -320,6 +400,95 @@ export function Graph({
   const pulses = useMemo(() => busPulses ?? [], [busPulses]);
   const trafic = useMemo(() => traficDepuisPulses(pulses), [pulses]);
   const now = useHorlogeAnimee(pulses, FENETRE_TRAFIC_MS);
+
+  // Geste de drag/pan hors du cycle de rendu (la reference de DEPART ne doit pas
+  // se recreer a chaque frame). Refs pour lire la vue/les overrides courants dans
+  // les ecouteurs window (closures fraiches sans re-attacher a chaque changement).
+  const dragRef = useRef<
+    | null
+    | { type: "noeud" | "fond"; slug?: string; sx: number; sy: number; ox: number; oy: number; bouge: boolean }
+  >(null);
+  const vueRef = useRef(vue);
+  vueRef.current = vue;
+  const overridesRef = useRef(overrides);
+  overridesRef.current = overrides;
+  const svgRef = useRef<SVGSVGElement>(null);
+
+  // MEMORISATION debounced : 300 ms apres le dernier deplacement/zoom, on ecrit
+  // dans localStorage (par workspace). Le montage reecrit la valeur chargee (no-op).
+  useEffect(() => {
+    const id = setTimeout(() => sauverGraphe(workspace, vue, overrides), 300);
+    return () => clearTimeout(id);
+  }, [workspace, vue, overrides]);
+
+  // DRAG (noeud) et PAN (fond) via des ecouteurs WINDOW : une fois le geste
+  // commence, il continue meme si le pointeur sort de la cible. Le seuil
+  // (depasseSeuil) distingue le clic du glisser ; en-deca, relacher sur un noeud
+  // OUVRE l'agent.
+  useEffect(() => {
+    const bouger = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const dx = e.clientX - d.sx;
+      const dy = e.clientY - d.sy;
+      if (!d.bouge && depasseSeuil(dx, dy, SEUIL_CLIC_PX)) d.bouge = true;
+      if (!d.bouge) return;
+      if (d.type === "noeud" && d.slug) {
+        // Le noeud se deplace en MONDE : le delta ECRAN est divise par le zoom.
+        const slug = d.slug;
+        const nx = d.ox + dx / vueRef.current.k;
+        const ny = d.oy + dy / vueRef.current.k;
+        setOverrides((o) => new Map(o).set(slug, { x: nx, y: ny }));
+      } else if (d.type === "fond") {
+        setVue((v) => ({ ...v, x: d.ox + dx, y: d.oy + dy }));
+      }
+    };
+    const relacher = () => {
+      const d = dragRef.current;
+      dragRef.current = null;
+      if (!d) return;
+      // Un noeud relache SANS avoir bouge = un clic : on ouvre l'agent.
+      if (d.type === "noeud" && d.slug && !d.bouge) onOuvrirAgent(d.slug);
+      // Fin d'un geste qui a bouge : la memorisation debounced s'en charge.
+    };
+    window.addEventListener("pointermove", bouger);
+    window.addEventListener("pointerup", relacher);
+    window.addEventListener("pointercancel", relacher);
+    return () => {
+      window.removeEventListener("pointermove", bouger);
+      window.removeEventListener("pointerup", relacher);
+      window.removeEventListener("pointercancel", relacher);
+    };
+  }, [onOuvrirAgent]);
+
+  const debutDragNoeud = (slug: string, e: React.PointerEvent) => {
+    // Un pointerdown sur un noeud ne doit PAS aussi demarrer le pan du fond.
+    e.stopPropagation();
+    const p = positions.get(slug);
+    if (!p) return;
+    dragRef.current = { type: "noeud", slug, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, bouge: false };
+  };
+  const debutPan = (e: React.PointerEvent) => {
+    dragRef.current = { type: "fond", sx: e.clientX, sy: e.clientY, ox: vue.x, oy: vue.y, bouge: false };
+  };
+
+  // ZOOM molette AUTOUR du curseur, via un ecouteur NATIF non-passif : React rend
+  // `onWheel` passif (preventDefault y serait ignore), et le zoom doit empecher la
+  // page de defiler. Reattache quand le svg apparait (taille mesuree). Le point du
+  // MONDE sous le curseur reste fixe (zoomAutourDe).
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheelNatif = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = ref.current?.getBoundingClientRect();
+      const pt = { x: e.clientX - (rect?.left ?? 0), y: e.clientY - (rect?.top ?? 0) };
+      const facteur = e.deltaY < 0 ? ZOOM_FACTEUR : 1 / ZOOM_FACTEUR;
+      setVue((v) => zoomAutourDe(v, pt, facteur, ZOOM_MIN, ZOOM_MAX));
+    };
+    svg.addEventListener("wheel", onWheelNatif, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheelNatif);
+  }, [taille.w]);
 
   return (
     <main
@@ -333,32 +502,76 @@ export function Graph({
         </div>
       ) : (
         taille.w > 0 && (
-          <svg width={taille.w} height={taille.h} className="block">
-            {/* UNE SEULE COUCHE porte tout : les aretes DERRIERE les noeuds (elles
-                sont rendues d'abord = dessous), le transform pan/zoom (Lot 4)
-                s'appliquera ici. */}
-            <g data-couche="graphe">
-              <Aretes graphe={graphe} positions={positions} trafic={trafic} now={now} />
-              <Pulses graphe={graphe} positions={positions} pulses={pulses} now={now} />
-              {order.map((slug) => {
-                const a = agents[slug];
-                const p = positions.get(slug);
-                if (!a || !p) return null;
-                return (
-                  <Noeud
-                    key={slug}
-                    slug={slug}
-                    agent={a}
-                    obs={observed[slug]}
-                    attente={(approvals[slug] ?? []).length > 0}
-                    x={p.x}
-                    y={p.y}
-                    onOuvrir={onOuvrirAgent}
+          <>
+            <svg
+              ref={svgRef}
+              width={taille.w}
+              height={taille.h}
+              className="block"
+              style={{ cursor: "grab", touchAction: "none" }}
+              onPointerDown={debutPan}
+            >
+              <defs>
+                {/* GRILLE de fond en unites MONDE : posee DANS la couche
+                    transformee, elle pan/zoome donc AVEC le contenu. */}
+                <pattern id="grille-graphe" width={GRILLE_PAS} height={GRILLE_PAS} patternUnits="userSpaceOnUse">
+                  <path
+                    d={`M ${GRILLE_PAS} 0 L 0 0 0 ${GRILLE_PAS}`}
+                    fill="none"
+                    style={{ stroke: "var(--rk-line)" }}
+                    strokeWidth={1}
+                    opacity={0.35}
                   />
-                );
-              })}
-            </g>
-          </svg>
+                </pattern>
+              </defs>
+              {/* UNE SEULE COUCHE porte tout, transformee par la vue (pan/zoom) :
+                  la grille au fond, les aretes DERRIERE les noeuds, les noeuds
+                  dessus. Les positions sont en unites MONDE ; le transform les
+                  projette a l'ecran. */}
+              <g data-couche="graphe" transform={`translate(${vue.x} ${vue.y}) scale(${vue.k})`}>
+                {/* Fond quadrille tres large : le pan ne decouvre jamais de vide, et
+                    il CAPTE le pointeur partout (pointerEvents all) pour le pan. */}
+                <rect
+                  x={-20000}
+                  y={-20000}
+                  width={40000}
+                  height={40000}
+                  fill="url(#grille-graphe)"
+                  style={{ pointerEvents: "all" }}
+                />
+                <Aretes graphe={graphe} positions={positions} trafic={trafic} now={now} />
+                <Pulses graphe={graphe} positions={positions} pulses={pulses} now={now} />
+                {order.map((slug) => {
+                  const a = agents[slug];
+                  const p = positions.get(slug);
+                  if (!a || !p) return null;
+                  return (
+                    <Noeud
+                      key={slug}
+                      slug={slug}
+                      agent={a}
+                      obs={observed[slug]}
+                      attente={(approvals[slug] ?? []).length > 0}
+                      x={p.x}
+                      y={p.y}
+                      onOuvrir={onOuvrirAgent}
+                      onDebutDrag={debutDragNoeud}
+                    />
+                  );
+                })}
+              </g>
+            </svg>
+            {/* RECENTRER : ramene la VUE a l'origine (pan/zoom), sans toucher aux
+                positions memorisees des noeuds. */}
+            <button
+              type="button"
+              data-recentrer
+              onClick={() => setVue(VUE_INITIALE)}
+              className="rk-libelle-fin absolute right-3 bottom-3 z-10 border border-rk-line bg-rk-panel px-2.5 py-1 text-rk-dim transition-colors hover:text-rk-bright"
+            >
+              recentrer
+            </button>
+          </>
         )
       )}
     </main>

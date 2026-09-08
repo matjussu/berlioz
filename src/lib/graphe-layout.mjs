@@ -151,3 +151,51 @@ export function pointSurTrajet(points, t) {
   }
   return points[points.length - 1];
 }
+
+// ---------------------------------------------------------------------------
+// PAN / ZOOM / DRAG (Lot 4). Positions effectives, seuil clic-vs-drag, zoom.
+// ---------------------------------------------------------------------------
+
+/**
+ * Positions EFFECTIVES des noeuds : les positions MEMORISEES (drag utilisateur,
+ * relues du localStorage) PRIMENT, sinon l'auto-layout. Un nouvel agent, qui n'a
+ * pas de position memorisee, prend donc son placement auto (auto-layout). Un
+ * override d'un agent ABSENT du roster est ignore : on ne place que ce qui existe.
+ *
+ * @param {string[]} slugs               les agents a placer (state.order)
+ * @param {Map<string,{x,y}>} auto        positions auto-layout
+ * @param {Map<string,{x,y}>} overrides   positions memorisees (drag / localStorage)
+ * @returns {Map<string,{x:number,y:number}>}
+ */
+export function fusionnerPositions(slugs, auto, overrides) {
+  const out = new Map();
+  for (const slug of slugs ?? []) {
+    const o = overrides?.get ? overrides.get(slug) : undefined;
+    const a = auto?.get ? auto.get(slug) : undefined;
+    const p = o ?? a;
+    if (p) out.set(slug, p);
+  }
+  return out;
+}
+
+/**
+ * Le pointeur a-t-il DEPASSE le seuil de deplacement ? En-deca = clic (on ouvre
+ * l'agent), au-dela = drag (on deplace le noeud). C'est ce qui distingue un clic
+ * d'un glisser sur une meme cible - sans ce seuil, tout micro-mouvement pendant le
+ * clic ouvrirait ET deplacerait.
+ */
+export function depasseSeuil(dx, dy, seuil) {
+  return Math.hypot(dx, dy) > seuil;
+}
+
+/**
+ * Zoom autour d'un point ECRAN : le point du MONDE sous le curseur reste fixe (on
+ * zoome "vers" le curseur, pas vers le coin). `vue = { x, y, k }` (translation x/y
+ * en pixels, echelle k). `facteur` multiplie k, borne a [min, max].
+ */
+export function zoomAutourDe(vue, ptEcran, facteur, min, max) {
+  const k2 = Math.max(min, Math.min(max, vue.k * facteur));
+  const wx = (ptEcran.x - vue.x) / vue.k;
+  const wy = (ptEcran.y - vue.y) / vue.k;
+  return { x: ptEcran.x - wx * k2, y: ptEcran.y - wy * k2, k: k2 };
+}

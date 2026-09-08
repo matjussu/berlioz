@@ -225,6 +225,7 @@ export function RosterWindow() {
             approvals={state.approvals}
             graphe={state.graphe}
             busPulses={state.busPulses}
+            workspace={state.workspace}
             onOuvrirAgent={setAgentOuvert}
           />
         )}

@@ -41,3 +41,29 @@ export declare function styleArete(
 
 /** Point a la fraction t (0..1) de la LONGUEUR de la polyligne (dot qui circule). */
 export declare function pointSurTrajet(points: Position[], t: number): Position;
+
+/** Vue du canvas : translation (x,y) en pixels + echelle k. */
+export interface Vue {
+  x: number;
+  y: number;
+  k: number;
+}
+
+/** Positions effectives : les memorisees priment, sinon l'auto ; nouvel agent = auto. */
+export declare function fusionnerPositions(
+  slugs: string[],
+  auto: Map<string, Position>,
+  overrides: Map<string, Position>,
+): Map<string, Position>;
+
+/** Le pointeur a-t-il depasse le seuil (clic vs drag) ? */
+export declare function depasseSeuil(dx: number, dy: number, seuil: number): boolean;
+
+/** Zoom autour d'un point ecran : le point monde sous le curseur reste fixe. */
+export declare function zoomAutourDe(
+  vue: Vue,
+  ptEcran: Position,
+  facteur: number,
+  min: number,
+  max: number,
+): Vue;
