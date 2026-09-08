@@ -42,6 +42,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { BandeActivite } from "./BandeActivite";
 import { NonMesure } from "./NonMesure";
 import { Progression } from "./Progression";
+import { TableauDeBord } from "./TableauDeBord";
 
 const RISQUE: Record<string, string> = {
   high: "Action sensible",
@@ -592,6 +593,10 @@ export function Accueil({
 
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {/* TABLEAU DE BORD (ordre 2026-09-08, lot 1) : bandeau de tete pose tout
+          en haut de la home, au-dessus du registre des agents. Socle visuel,
+          donnees placeholder, controles inertes ; cable en lot 2-4. */}
+      <TableauDeBord />
       {/* Bande masquee quand aucun arbitrage n'attend (et quand non mesure) :
           la surface reste, seule sa visibilite est gatee (decision Matteo 04/09). */}
       {compteEnAttente(arbitrages) > 0 && (
