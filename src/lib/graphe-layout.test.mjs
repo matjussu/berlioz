@@ -24,7 +24,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoLayout, routerArete, styleArete } from "./graphe-layout.mjs";
+import { autoLayout, routerArete, styleArete, pointSurTrajet } from "./graphe-layout.mjs";
 
 const OPTS = { largeur: 1000, hauteur: 700, pasX: 300, pasY: 180 };
 
@@ -165,4 +165,31 @@ test("fraicheur : trafic RECENT -> plein ; ancien ou absent -> pointille", () =>
   assert.equal(styleArete("a\tb", {}, now, fenetre), "pointille");
   // Sans source de trafic (lot 2 : le buffer arrive au lot 3) -> tout pointille.
   assert.equal(styleArete("a\tb", null, now, fenetre), "pointille");
+});
+
+// ---------------------------------------------------------------------------
+// LOT 3 : interpolation le long du trace (le point vermillon qui circule).
+// pointSurTrajet(points, t) rend le point a la fraction t (0..1) de la LONGUEUR
+// de la polyligne routee - pas de l'index de segment : sur une L, le milieu par
+// longueur doit tomber au bon endroit, pas au coude par erreur.
+// ---------------------------------------------------------------------------
+
+test("pointSurTrajet : t=0 -> depart, t=1 -> arrivee, t=0.5 -> milieu (segment droit)", () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+  assert.deepEqual(pointSurTrajet(pts, 0), { x: 0, y: 0 });
+  assert.deepEqual(pointSurTrajet(pts, 1), { x: 100, y: 0 });
+  assert.deepEqual(pointSurTrajet(pts, 0.5), { x: 50, y: 0 });
+});
+
+test("pointSurTrajet : sur une L (longueur totale 200), interpolation PAR LONGUEUR", () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }]; // 100 + 100
+  assert.deepEqual(pointSurTrajet(pts, 0.5), { x: 100, y: 0 }); // pile au coude
+  assert.deepEqual(pointSurTrajet(pts, 0.75), { x: 100, y: 50 }); // mi-2e segment
+  assert.deepEqual(pointSurTrajet(pts, 0.25), { x: 50, y: 0 }); // mi-1er segment
+});
+
+test("pointSurTrajet : t hors [0,1] est borne (pas de depassement)", () => {
+  const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }];
+  assert.deepEqual(pointSurTrajet(pts, -0.5), { x: 0, y: 0 });
+  assert.deepEqual(pointSurTrajet(pts, 1.5), { x: 100, y: 0 });
 });

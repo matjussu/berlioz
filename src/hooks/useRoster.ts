@@ -29,6 +29,7 @@ import {
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
 import { capterTrafic } from "@/lib/trafic-fil.mjs";
+import { capterPulse, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
 import { estCommandeClear } from "@/lib/palette-commandes.mjs";
 
@@ -161,6 +162,12 @@ export interface RosterState {
   // canonique [a,b] (source unique, jamais reconstruite ici). Refraichie sur
   // l'evenement graphe.modifie et au demarrage.
   graphe: [string, string][] | null;
+  // BUFFER DES ECHANGES BRUTS (page GRAPHE, Lot 3). Chaque bus.message agent-agent
+  // y depose une enveloppe {id,from,to,at} pour l'animation (point vermillon le
+  // long de l'arete + arete pleine pendant la fenetre). SECONDE lecture de
+  // bus.message, INDEPENDANTE de capterTrafic (le fil) : ni l'une ne derive
+  // l'autre. Borne (les plus recents), dedupe par id. `[]` = aucun echange capte.
+  busPulses: Pulse[];
 }
 
 const initial: RosterState = {
@@ -189,6 +196,7 @@ const initial: RosterState = {
   planning: [],
   posteJournal: [],
   graphe: null,
+  busPulses: [],
 };
 
 type Action =
@@ -368,7 +376,12 @@ function reducer(state: RosterState, action: Action): RosterState {
           const messages = capterTrafic(state.messages, state.agents, ev.params.envelope, {
             sabote: uiSabotaged("trafic-non-capte"),
           });
-          return messages === state.messages ? state : { ...state, messages };
+          // LOT 3 : on expose AUSSI l'enveloppe brute dans le buffer de pulses de
+          // la page GRAPHE. Lecture INDEPENDANTE de capterTrafic - le fil de
+          // conversation n'est pas touche, aucune des deux ne derive l'autre.
+          const busPulses = capterPulse(state.busPulses, state.agents, ev.params.envelope, {});
+          if (messages === state.messages && busPulses === state.busPulses) return state;
+          return { ...state, messages, busPulses };
         }
 
         case "agent.observed":

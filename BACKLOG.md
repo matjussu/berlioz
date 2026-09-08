@@ -3114,9 +3114,27 @@ les 3 arêtes (étoile Jarvis : H + V + Z), forcées par suppression car les ar�
 seuil de tolérance pixel (elles restent gardées fonctionnellement par `graphe.verif.mjs` :
 `[data-arete]===3` + les tests de routage). 14 tests pure + RPC + vecteur + régression, tout vert.
 
-**Reste (lots 3-4)** : pulse live des `bus.message` (buffer reducer ~L357, `capterTrafic` intact,
-alimente `styleArete` -> arêtes plein pendant la fenêtre) ; pan/zoom + persistance localStorage par
-workspace + auto-placement des nouveaux agents.
+**Lot 3 LIVRÉ le 08/09 (pulse live)** : chaque `bus.message` agent-agent dépose une enveloppe dans
+`state.busPulses` (reducer, MÊME case que `capterTrafic` mais lecture INDÉPENDANTE - `capterTrafic`
+intact). `capterPulse` (pur, testé) borne + dédupe par id + filtre agent-agent. La page GRAPHE en
+dérive : la fraîcheur des arêtes (`traficDepuisPulses` -> `styleArete` -> arête PLEINE pendant la
+fenêtre) et un point vermillon qui circule le long de l'arête from->to (`pulsesActifs` +
+`pointSurTrajet`, interpolation par LONGUEUR bornée). Horloge d'animation rAF qui ne tourne que tant
+qu'un échange est frais (pas de boucle à vide au repos). Tests purs : pulse-graphe (7) + pointSurTrajet
+(3), tout vert.
+
+**NON-VÉRIFIÉ EN HARNAIS (registre, lot 3)** : le passage pointillé -> PLEIN et le point vermillon sur
+un VRAI `bus.message` ne se testent pas dans verify-kit. Le pont de dev est MONO-CLIENT (le dernier
+client connecté reçoit les push) : toute connexion rpc éphémère ouverte pour déclencher un échange
+(agent.start, bus.publish) vole le flux d'événements à la page, qui rate le `bus.message`. Artefact du
+HARNAIS, pas du produit (en prod l'app est le client unique). Couvert autrement : parité avec
+`capterTrafic` (même case reducer, prouvé en prod par le fil de conversation) + tests purs + rendu
+structurel (tsc). `graphe.verif` prouve le repos (aucune arête pleine sans échange). Piste future : un
+test composant (RTL) rendant Graph avec un `busPulses` injecté - pas de setup vitest/RTL aujourd'hui.
+
+**Reste (lot 4)** : pan (fond) + zoom molette + grille de fond qui suit + bouton recentrer ; drag des
+nœuds en pointer events (seuil clic-vs-drag) ; positions mémorisées localStorage par workspace +
+auto-placement des nouveaux agents (auto-layout déjà en place).
 
 ---
 

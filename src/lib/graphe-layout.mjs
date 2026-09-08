@@ -111,3 +111,43 @@ export function styleArete(cleArete, dernierTrafic, now, fenetreMs) {
   const t = dernierTrafic ? dernierTrafic[cleArete] : undefined;
   return t != null && now - t <= fenetreMs ? "plein" : "pointille";
 }
+
+/**
+ * Point a la fraction `t` (0..1) de la LONGUEUR de la polyligne routee. Sert au
+ * point vermillon qui circule le long d'une arete pendant un echange (Lot 3).
+ *
+ * PAR LONGUEUR, pas par index de segment : sur une route en Z, deux segments de
+ * tailles differentes ne doivent pas se parcourir a la meme vitesse - le point
+ * avancerait par a-coups aux coudes. On interpole donc sur la distance reelle.
+ * `t` est borne a [0,1] (un point qui deborde la fin n'existe pas sur l'arete).
+ *
+ * @param {{x:number,y:number}[]} points  la polyligne (sortie de routerArete)
+ * @param {number} t                      fraction du parcours, 0 = depart, 1 = arrivee
+ * @returns {{x:number,y:number}}
+ */
+export function pointSurTrajet(points, t) {
+  if (!points?.length) return { x: 0, y: 0 };
+  if (points.length === 1) return points[0];
+  const tt = Math.max(0, Math.min(1, t));
+
+  const seg = [];
+  let total = 0;
+  for (let i = 1; i < points.length; i++) {
+    const d = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    seg.push(d);
+    total += d;
+  }
+  if (total === 0) return points[0];
+
+  let reste = tt * total;
+  for (let i = 0; i < seg.length; i++) {
+    if (reste <= seg[i]) {
+      const f = seg[i] === 0 ? 0 : reste / seg[i];
+      const a = points[i];
+      const b = points[i + 1];
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+    }
+    reste -= seg[i];
+  }
+  return points[points.length - 1];
+}

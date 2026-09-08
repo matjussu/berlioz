@@ -133,6 +133,24 @@ try {
   await settle(s.page, { extraMs: 300 });
   await s.page.screenshot({ path: path.join(OUT, "graphe-clair.png") });
 
+  // 2c. AU REPOS : aucune arete n'est PLEINE (aucun echange). C'est ce que le
+  //     vecteur PEUT prouver ici. Le passage pointille -> PLEIN et le point
+  //     vermillon sur un vrai bus.message ne se testent PAS dans ce harnais : le
+  //     pont de dev est MONO-CLIENT (le DERNIER client connecte recoit les push),
+  //     donc toute connexion rpc ephemere ouverte pour DECLENCHER un echange
+  //     (agent.start, bus.publish) vole le flux d'evenements a la page, qui rate le
+  //     bus.message - un artefact du harnais, pas du produit (en prod l'app est le
+  //     client unique). La chaine est couverte AUTREMENT : capterPulse partage
+  //     EXACTEMENT le case reducer "bus.message" avec capterTrafic (le fil de
+  //     conversation, prouve en prod) et est teste pur (pulse-graphe.test.mjs) ;
+  //     styleArete (plein/pointille) + pointSurTrajet (le point qui circule) sont
+  //     testes purs. Non-verifie en harnais, note au registre (BACKLOG 4.7).
+  const pleinAuRepos = await s.page.$$eval(
+    '[data-couche="graphe"] polyline[data-trafic="recent"]',
+    (els) => els.length,
+  );
+  check(pleinAuRepos === 0, `au repos (aucun echange) toutes les aretes sont pointillees (plein=${pleinAuRepos})`);
+
   // 3. Clic sur un noeud (sans drag) = ouverture de l'agent, comme le registre
   //    de l'accueil. Le PanneauAgent est monte par RosterWindow.
   await s.page.click('[data-noeud="claudette"]');

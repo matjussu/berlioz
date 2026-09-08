@@ -28,12 +28,12 @@
 // RolePairsAgent). Un clic sur un noeud OUVRE l'agent (PanneauAgent, monte par
 // RosterWindow), exactement comme le registre de l'accueil.
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AgentStatus, ObservedState } from "@/lib/agentHost";
-import { autoLayout, routerArete, styleArete } from "@/lib/graphe-layout.mjs";
+import { autoLayout, routerArete, styleArete, pointSurTrajet } from "@/lib/graphe-layout.mjs";
+import { traficDepuisPulses, pulsesActifs, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
-import { maintenant } from "@/lib/horloge";
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 
@@ -50,9 +50,72 @@ const PAS_Y = 200; // gouttiere verticale : 200 - 92 = 108
 // (pas une mesure, regle 13) : assez longue pour qu'un echange reste visible,
 // assez courte pour distinguer l'actif du dormant. A ajuster a l'usage.
 const FENETRE_TRAFIC_MS = 8000;
+// Duree de la course du point vermillon le long d'une arete (Lot 3). Reglage.
+const DUREE_PULSE_MS = 700;
 
 function estArrete(a: AgentStatus): boolean {
   return a.status === "stopped" || a.status === "error";
+}
+
+// HORLOGE D'ANIMATION : elle tourne (via requestAnimationFrame) TANT QU'un pulse
+// est encore dans la fenetre - le temps que les points circulent et que les
+// aretes se rallument puis s'eteignent. Elle S'ARRETE des qu'il n'y a plus rien a
+// animer : pas de rAF en boucle a vide quand le graphe est au repos. Temps REEL
+// (Date.now), pas l'horloge epinglable : une animation live n'est pas capturee
+// deterministiquement, et la baseline (sans trafic) n'en depend pas.
+function useHorlogeAnimee(pulses: Pulse[], fenetreMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let raf = 0;
+    const encoreActif = (t: number) => pulses.some((p) => t - p.at < fenetreMs);
+    const boucle = () => {
+      const t = Date.now();
+      setNow(t);
+      if (encoreActif(t)) raf = requestAnimationFrame(boucle);
+    };
+    if (encoreActif(Date.now())) raf = requestAnimationFrame(boucle);
+    return () => cancelAnimationFrame(raf);
+  }, [pulses, fenetreMs]);
+  return now;
+}
+
+// LES POINTS VERMILLON qui circulent le long des aretes pendant un echange. Un
+// pulse voyage de `from` vers `to` : si `from` est le premier bout canonique, il
+// suit le trace de 0 a 1, sinon a rebours (1 a 0). Rendu DERRIERE les noeuds
+// (comme les aretes) : le point disparait sous les cartes aux extremites, il
+// n'est visible que sur la partie visible de l'arete. On ne longe qu'une arete
+// DECLAREE : un echange sur une paire absente du graphe n'a pas de trace a suivre.
+function Pulses({
+  graphe,
+  positions,
+  pulses,
+  now,
+}: {
+  graphe: [string, string][] | null;
+  positions: Map<string, { x: number; y: number }>;
+  pulses: Pulse[];
+  now: number;
+}) {
+  if (!graphe?.length || !pulses.length) return null;
+  const aretes = new Set(graphe.map(([a, b]) => `${a}\t${b}`));
+  return (
+    <>
+      {pulsesActifs(pulses, now, DUREE_PULSE_MS).map((p) => {
+        const [a, b] = p.from < p.to ? [p.from, p.to] : [p.to, p.from];
+        if (!aretes.has(`${a}\t${b}`)) return null;
+        const pa = positions.get(a);
+        const pb = positions.get(b);
+        if (!pa || !pb) return null;
+        const { points } = routerArete(pa, pb);
+        const prog = Math.min(1, (now - p.at) / DUREE_PULSE_MS);
+        const t = p.from < p.to ? prog : 1 - prog;
+        const pt = pointSurTrajet(points, t);
+        return (
+          <circle key={p.id} data-pulse={p.id} cx={pt.x} cy={pt.y} r={4.5} style={{ fill: "var(--rk-accent)" }} />
+        );
+      })}
+    </>
+  );
 }
 
 // LES ARETES du graphe de communication, DERRIERE les noeuds (les cartes opaques
@@ -66,13 +129,14 @@ function Aretes({
   graphe,
   positions,
   trafic,
+  now,
 }: {
   graphe: [string, string][] | null;
   positions: Map<string, { x: number; y: number }>;
   trafic?: Record<string, number>;
+  now: number;
 }) {
   if (!graphe?.length) return null;
-  const now = maintenant();
   return (
     <>
       {graphe.map(([a, b]) => {
@@ -214,7 +278,7 @@ export function Graph({
   observed,
   approvals,
   graphe,
-  trafic,
+  busPulses,
   onOuvrirAgent,
 }: {
   order: string[];
@@ -224,9 +288,9 @@ export function Graph({
   approvals: Record<string, { approval_id: string }[]>;
   /** Aretes du graphe de communication (paires canoniques). `null` = non mesure. */
   graphe: [string, string][] | null;
-  /** Dernier trafic par arete (clef "a\tb" -> timestamp). Absent au Lot 2 (tout
-   *  pointille) ; alimente par le buffer des bus.message au Lot 3. */
-  trafic?: Record<string, number>;
+  /** Buffer des echanges bruts (bus.message). Alimente le pulse (point vermillon)
+   *  et la fraicheur des aretes (plein pendant la fenetre). `[]` = aucun echange. */
+  busPulses?: Pulse[];
   onOuvrirAgent: (slug: string) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
@@ -250,6 +314,13 @@ export function Graph({
     [order, taille.w, taille.h],
   );
 
+  // Le pulse (Lot 3) : le buffer des echanges alimente la fraicheur des aretes
+  // (plein pendant la fenetre) ET les points qui circulent. L'horloge d'animation
+  // ne tourne que tant qu'un echange est frais.
+  const pulses = useMemo(() => busPulses ?? [], [busPulses]);
+  const trafic = useMemo(() => traficDepuisPulses(pulses), [pulses]);
+  const now = useHorlogeAnimee(pulses, FENETRE_TRAFIC_MS);
+
   return (
     <main
       ref={ref}
@@ -267,7 +338,8 @@ export function Graph({
                 sont rendues d'abord = dessous), le transform pan/zoom (Lot 4)
                 s'appliquera ici. */}
             <g data-couche="graphe">
-              <Aretes graphe={graphe} positions={positions} trafic={trafic} />
+              <Aretes graphe={graphe} positions={positions} trafic={trafic} now={now} />
+              <Pulses graphe={graphe} positions={positions} pulses={pulses} now={now} />
               {order.map((slug) => {
                 const a = agents[slug];
                 const p = positions.get(slug);

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "bridge": "node sidecar/src/dev-bridge.mjs",
-    "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs sidecar/graphe.test.mjs src/lib/chat-inbound.test.mjs src/lib/accueil-file.test.mjs src/lib/contexte-detail.test.mjs src/lib/etat-agent.test.mjs src/lib/fil-enrichi.test.mjs src/lib/trafic-fil.test.mjs src/lib/palette-commandes.test.mjs src/lib/colonnes-planning.test.mjs src/lib/graphe-layout.test.mjs src/lib/frontmatter.test.mjs src/lib/commentaire-contexte.test.mjs src/lib/message-review.test.mjs src/lib/aplatir-texte.test.mjs src/lib/tableau-de-bord.test.mjs src/lib/wsl-wake.test.mjs src/lib/transport-ws.test.mjs sidecar/test-bind-family.mjs sidecar/test-watchdog-close.mjs",
+    "test:unit": "node --test sidecar/bus.test.mjs sidecar/supervisor.test.mjs sidecar/graphe.test.mjs src/lib/chat-inbound.test.mjs src/lib/accueil-file.test.mjs src/lib/contexte-detail.test.mjs src/lib/etat-agent.test.mjs src/lib/fil-enrichi.test.mjs src/lib/trafic-fil.test.mjs src/lib/palette-commandes.test.mjs src/lib/colonnes-planning.test.mjs src/lib/graphe-layout.test.mjs src/lib/pulse-graphe.test.mjs src/lib/frontmatter.test.mjs src/lib/commentaire-contexte.test.mjs src/lib/message-review.test.mjs src/lib/aplatir-texte.test.mjs src/lib/tableau-de-bord.test.mjs src/lib/wsl-wake.test.mjs src/lib/transport-ws.test.mjs sidecar/test-bind-family.mjs sidecar/test-watchdog-close.mjs",
     "test:messages": "node --test sidecar/test-messages-telegram.mjs",
     "test:messages:e2e": "node sidecar/test-messages-telegram-e2e.mjs",
     "test:messages:pipeline": "node sidecar/test-messages-telegram-pipeline.mjs",

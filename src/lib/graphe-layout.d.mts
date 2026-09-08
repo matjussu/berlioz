@@ -38,3 +38,6 @@ export declare function styleArete(
   now: number,
   fenetreMs: number,
 ): "plein" | "pointille";
+
+/** Point a la fraction t (0..1) de la LONGUEUR de la polyligne (dot qui circule). */
+export declare function pointSurTrajet(points: Position[], t: number): Position;
