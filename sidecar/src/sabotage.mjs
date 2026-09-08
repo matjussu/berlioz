@@ -39,6 +39,11 @@ export const SABOTAGES = {
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
   "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",
 
+  // ---- Notes de l'accueil (lot 2, tableau de bord). Regle 9 : deux leviers,
+  // l'un casse l'ecriture du store, l'autre la lecture.
+  "notes-write-noop": "ecrireNotes ne persiste rien -> add/toggle/remove sans effet sur disque : la garantie 'une note ajoutee survit au redemarrage' tombe",
+  "notes-read-vide": "lireNotes rend [] alors que notes.json contient des notes -> l'ecran affiche vide sur un disque plein (la garantie 'l'ecran reflete le disque' tombe)",
+
   // ---- Brique 1 (creation d'agent par l'intendant). G1 : rien sur disque tant
   // que non valide. En clair, le handler brouillon-out n'ecrit RIEN : le
   // brouillon voyage par un evenement transient, et le fichier de l'agent

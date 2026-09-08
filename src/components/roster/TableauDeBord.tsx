@@ -19,6 +19,7 @@
 // pose en flex-none tout en haut de l'accueil, au-dessus du registre.
 
 import { useEffect, useState } from "react";
+import { agentHost, type Note } from "@/lib/agentHost";
 import { maintenant } from "@/lib/horloge";
 import {
   formatDateLongue,
@@ -36,11 +37,9 @@ const EVENEMENTS: Evenement[] = [
   { horaire: "20:00", titre: "Resto - Ella", categorie: "PERSO" },
 ];
 
-type Note = { texte: string; fait: boolean };
-const NOTES: Note[] = [
-  { texte: "Répondre au mail EDF", fait: false },
-  { texte: "MàJ du CV - ajouter Berlioz", fait: false },
-];
+// Les NOTES ne sont plus du placeholder depuis le lot 2 : elles viennent du
+// moteur (WORKSPACE/notes.json) via les verbes notes.* et vivent dans l'etat de
+// ColonneNotes. Le type Note est importe d'agentHost.
 
 type Courriel = {
   expediteur: string;
@@ -145,47 +144,133 @@ function ColonnePlanning() {
   );
 }
 
-/** NOTES : cases a cocher + formulaire d'ajout, tous INERTES en lot 1 (cables au
- *  lot 2, notes locales persistantes). */
+/** NOTES : to-dos locaux, FONCTIONNELS et PERSISTANTS depuis le lot 2. La liste
+ *  vient du moteur (WORKSPACE/notes.json via notes.list) et se met a jour en push
+ *  (notes.changed) a chaque mutation : l'ecran = le disque. Ajout, coche et
+ *  suppression passent par les verbes notes.*. Le mode Evenement du toggle est
+ *  INERTE (il depend de l'OAuth Agenda, lot 3), signale en attenue. */
 function ColonneNotes() {
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [intitule, setIntitule] = useState("");
+
+  useEffect(() => {
+    let vivant = true;
+    const charger = () =>
+      agentHost
+        .request<Note[]>("notes.list")
+        .then((n) => {
+          if (vivant) setNotes(n ?? []);
+        })
+        .catch(() => {});
+    charger();
+    // Push : le moteur reemet la liste entiere a chaque mutation. supervisor.ready
+    // couvre une (re)connexion tardive du pont (le premier charger() a pu partir
+    // avant que l'hote soit pret).
+    const off = agentHost.onEvent((ev) => {
+      if (ev.event === "notes.changed") setNotes(ev.params.notes ?? []);
+      else if (ev.event === "supervisor.ready") charger();
+    });
+    return () => {
+      vivant = false;
+      off();
+    };
+  }, []);
+
+  const ajouter = () => {
+    const t = intitule.trim();
+    if (!t) return;
+    setIntitule("");
+    // La liste se met a jour via l'evenement notes.changed pousse par le moteur.
+    void agentHost.request("notes.add", { texte: t }).catch(() => {});
+  };
+
   return (
     <div className="flex min-w-0 flex-col border-r border-rk-line">
-      <EnteteColonne titre={`Notes · ${NOTES.length}`} />
-      {NOTES.map((n) => (
-        <div
-          key={n.texte}
-          className="flex items-center gap-3 border-b border-rk-line px-5 py-2.5"
-        >
-          {/* Case carree (rayon 0) : la maquette montre un cercle, la charte
-              impose l'angle vif. Inerte en lot 1. */}
-          <span aria-hidden className="h-4 w-4 flex-none border border-rk-rule" />
-          <span className="truncate text-[13px] text-rk-text">{n.texte}</span>
-        </div>
-      ))}
-      {/* Formulaire d'ajout : present pour valider le rendu, INERTE (aucun
-          handler, input en lecture seule). Deux rangs comme la maquette :
-          l'intitule et le bouton, puis le choix Note / Evenement. mt-auto le
-          pose en bas quand une colonne voisine est plus haute. */}
+      <EnteteColonne titre={`Notes · ${notes.length}`} />
+      <div className="max-h-[168px] min-h-0 overflow-y-auto">
+        {notes.length === 0 ? (
+          <div className="px-5 py-2.5 text-[13px] text-rk-mute">Aucune note</div>
+        ) : (
+          notes.map((n) => (
+            <div
+              key={n.id}
+              className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-rk-line px-5 py-2.5"
+            >
+              {/* Case carree (rayon 0). Cochee = pleine encre : le geste primaire
+                  est en encre, pas en vermillon (charte). */}
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={n.fait}
+                aria-label={`${n.fait ? "Decocher" : "Cocher"} : ${n.texte}`}
+                onClick={() =>
+                  void agentHost.request("notes.toggle", { id: n.id }).catch(() => {})
+                }
+                className="flex-none"
+              >
+                <span
+                  className={`block h-4 w-4 border border-rk-rule ${n.fait ? "bg-rk-text" : ""}`}
+                />
+              </button>
+              <span
+                className={`truncate text-[13px] ${
+                  n.fait ? "text-rk-dim line-through" : "text-rk-text"
+                }`}
+              >
+                {n.texte}
+              </span>
+              {/* Suppression : une action, donc vermillon au survol. */}
+              <button
+                type="button"
+                aria-label={`Supprimer : ${n.texte}`}
+                onClick={() =>
+                  void agentHost.request("notes.remove", { id: n.id }).catch(() => {})
+                }
+                className="flex-none px-1 text-[15px] leading-none text-rk-dim transition-colors hover:text-rk-accent-txt"
+              >
+                ×
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+      {/* Formulaire d'ajout. Mode NOTE fonctionnel ; mode EVENEMENT INERTE - il
+          depend de l'OAuth Agenda (lot 3), signale en attenue + "(lot 3)". */}
       <div className="mt-auto flex flex-col gap-2.5 border-t border-rk-line px-5 py-3">
         <div className="flex items-center gap-3">
           <input
             className="rk-champ min-w-0 flex-1"
             placeholder="Intitulé…"
-            readOnly
-            aria-label="Intitulé de la note (inactif, lot 1)"
+            value={intitule}
+            onChange={(e) => setIntitule(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") ajouter();
+            }}
+            aria-label="Intitulé de la note"
           />
-          <button type="button" tabIndex={-1} className="rk-btn rk-btn-mini flex-none">
+          <button
+            type="button"
+            onClick={ajouter}
+            disabled={!intitule.trim()}
+            className="rk-btn rk-btn-mini flex-none"
+          >
             Ajouter
           </button>
         </div>
-        <span className="flex items-center gap-4" aria-hidden>
+        <span className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 flex-none bg-rk-accent" />
+            <span aria-hidden className="h-2.5 w-2.5 flex-none bg-rk-accent" />
             <span className="rk-libelle">Note</span>
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 flex-none border border-rk-line" />
-            <span className="rk-libelle">Événement</span>
+          {/* EVENEMENT : inerte au lot 2 (cable au lot 3 avec l'Agenda). Non
+              cliquable, attenue, et dit pourquoi. */}
+          <span
+            className="flex items-center gap-1.5"
+            title="Disponible au lot 3 (Agenda Google)"
+          >
+            <span aria-hidden className="h-2.5 w-2.5 flex-none border border-rk-line" />
+            <span className="rk-libelle text-rk-mute">Événement</span>
+            <span className="rk-libelle-fin text-rk-mute">(lot 3)</span>
           </span>
         </span>
       </div>

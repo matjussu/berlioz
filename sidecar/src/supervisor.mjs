@@ -33,6 +33,7 @@ import {
 } from "./identites/agents-externes.mjs";
 import { versionArbre } from "./version-arbre.mjs";
 import { sabotaged, announceSabotage } from "./sabotage.mjs";
+import { lireNotes, ajouterNote, basculerNote, retirerNote } from "./notes/store.mjs";
 import { STATUS } from "../../src/lib/status-agent.mjs";
 import {
   SLUG_INTENDANT,
@@ -4228,6 +4229,25 @@ const METHODS = {
   "mobile.start": ({ port, host }) => demarrerMobile({ port, host }),
   "mobile.stop": () => arreterMobile(),
   "mobile.status": () => etatMobile(),
+  // ---- Notes de l'accueil (lot 2). Store local WORKSPACE/notes.json. Chaque
+  // mutation reemet la liste complete en push (notes.changed) : l'ecran = le
+  // disque, reemis a chaque ecriture. Le mode Evenement (lot 3) n'entre pas ici.
+  "notes.list": () => lireNotes(WORKSPACE),
+  "notes.add": ({ texte }) => {
+    const note = ajouterNote(WORKSPACE, texte);
+    write({ event: "notes.changed", params: { notes: lireNotes(WORKSPACE) } });
+    return note;
+  },
+  "notes.toggle": ({ id }) => {
+    const note = basculerNote(WORKSPACE, id);
+    write({ event: "notes.changed", params: { notes: lireNotes(WORKSPACE) } });
+    return note;
+  },
+  "notes.remove": ({ id }) => {
+    const retiree = retirerNote(WORKSPACE, id);
+    write({ event: "notes.changed", params: { notes: lireNotes(WORKSPACE) } });
+    return retiree;
+  },
   "agent.claude_md": ({ agent }) => {
     const f = claudeMdPath(agent);
     return {
