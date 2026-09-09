@@ -31,7 +31,23 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOTS 0 A 3 LIVRÉS, PR NON MERGÉE
+## Point de repère : le déploiement du 2026-09-09
+
+Le déploiement du 09/09 a mis en vigueur `main` HEAD **1a96d41**. Tout ce qui était mergé
+avant lui EST donc en production - ce qui n'allait pas de soi : plusieurs chantiers de ce
+document étaient restés marqués « mergé mais non déployé » ou « en attente du go Matteo »
+alors que le deploy les avait embarqués depuis.
+
+**Mesure du 09/09** (Jarvis pour le mapping, Claudette pour la vérification PR par PR via
+`gh pr view`) : les PRs #83-85, #102-105, #130-138, #158-162 sont toutes MERGED. La **seule
+PR ouverte** du dépôt est **#51** (optim t_init, 20/08).
+
+Conséquence de lecture : dans les sections ci-dessous, « mergé » sans mention de déploiement
+contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'est pas, et le dit.
+
+---
+
+## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - MERGÉ (PR #162, 09/09 10:59Z) ET DÉPLOYÉ le 09/09, rendu validé en prod par Matteo
 
 > Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
 > (engrenage de l'en-tête d'un agent), pas de la page nav `Reglages.tsx`. Design
@@ -198,7 +214,7 @@ des maquettes dans la charte existante, index.css INTACT.
     régénérées `accueil-tableau-de-bord.png` (notes seedées, horloge masquée) ET
     `accueil-arbitrages.png` (le bandeau y était embarqué depuis le lot 1 : sa baseline
     était restée stale, corrigée ici) ; oracle vision pass (0,93).
-- **Lot 3 (OAuth Google + Agenda) - LIVRÉ, en attente validation + recette OAuth.**
+- **Lot 3 (OAuth Google + Agenda) - MERGÉ (PR #158, 08/09) ET DÉPLOYÉ le 09/09 ; recette OAuth réelle validée le 08/09 (le retour loopback a exigé le fix #160, mergé 08/09 15:21Z).**
   Bloc Aujourd'hui alimenté par le vrai Google Agenda ; mode Événement du toggle
   fonctionnel (crée un event). Scope calendar.events UNIQUEMENT (Gmail au lot 4).
   - OAuth desktop : `sidecar/src/agenda/oauth.mjs` (loopback 127.0.0.1 dual-stack + PKCE
@@ -231,7 +247,7 @@ des maquettes dans la charte existante, index.css INTACT.
   - RESTE : recette OAuth RÉELLE avec Matteo (consentement navigateur Windows -> loopback
     WSL). Point à valider : le passage Windows<->WSL du loopback (bind dual-stack). Test
     user Matteo déjà ajouté (mode Test) ; refresh_token ~7 j en mode Test (re-auth hebdo).
-- **Lot 4 (Gmail lecture seule) - LIVRÉ, recette groupée avec le lot 3.**
+- **Lot 4 (Gmail lecture seule) - MERGÉ (PR #159, 08/09 12:44Z) ET DÉPLOYÉ le 09/09 ; recette groupée avec le lot 3, validée le 08/09.**
   Bloc Emails alimenté par la vraie boîte : derniers mails INBOX (expéditeur, sujet, heure,
   pastille NON LU vermillon), compteur "N non lus" DÉRIVÉ du réel. LECTURE SEULE STRICTE
   (uniquement des GET ; gmail.readonly l'interdit aussi côté Google).
@@ -1514,7 +1530,7 @@ Interaction Point 2 (image, PR #74) : NULLE au niveau CODE (celui-ci = superviso
 Seul BACKLOG.md est partagé (les deux ajoutent une section en fin) -> conflit trivial au 2e merge, résolu
 en gardant les deux sections.
 
-## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - CAMPAGNE COMPLETE (Lot 0 + L1 + L2, déploiement groupé en attente du go Matteo)
+## 0-quinquies. Commandes CC natives (UI + Telegram) 2026-08-26 - CAMPAGNE COMPLETE, MERGÉE (PR #83 Lot 0, #84 Lot L1, #85 Lot L2, toutes le 26/08) ET DÉPLOYÉE le 09/09
 
 > Objectif (go Matteo, ordre Jarvis `2026-08-26-1222`) : declencher les slash commands
 > Claude Code (/clear, /eod-digest, /journal, /sync-agents, /briefing...) REELLEMENT sur les
@@ -1700,8 +1716,9 @@ Falsif regle 9 : nouveaux leviers `scan-laisse-passer-code`, `scan-entre-dossier
   relancer separement quand Matteo veut reprendre l'exploitation. Le spike n'en dependait pas.
 
 - **PENDANT - deploiement + recette Canaux** : les 4 lots du chantier "Reglages > Canaux" sont
-  MERGES sur main (7bdec9c, PRs #102-105) mais NON deployes. Deploy + recette live differes depuis
-  le 28/08 (decision Matteo, option 2 : batch, pas d'etat intermediaire montre). Recette telephone
+  MERGES sur main (7bdec9c, PRs #102-105, toutes le 28/08) et DEPLOYES le 09/09 (le deploy du 09/09 a
+  mis en vigueur main HEAD 1a96d41). Le deploy differe depuis le 28/08 (decision Matteo, option 2 :
+  batch) est donc CONSOMME ; la recette live reste a faire. Recette telephone
   a prevoir pour ce qui sort du perimetre headless (le WSL tue les suites navigateur : temoin visuel
   = recette live, ADR 25/08). Detail des lots : section 0-duodecies ci-dessous.
 
@@ -1991,7 +2008,7 @@ Point de securite durable tranche pendant le chantier : pre-approuver un outil d
 
 Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un seul deploiement pour ne pas couper l'app a chaque brique, decision Matteo) a ete fait le 28/08 : prod passee de 1407744 (briques 1+2) a 4ebd556 (briques 1-5), gates statique + runtime verts. RESTE : la recette complete de Matteo (en cours au moment de la cloture).
 
-## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - CHANTIER LOT 1 CLOS (1a + 1b + 1c + 1d livres), lot 2 ouvert
+## 0-quaterdecies. Editeur Markdown rendu + commentaires review -> agent -> diff (2026-09-05) - CHANTIER CLOS, MERGE ET DEPLOYE le 09/09 (lot 1 : PRs #130-134 des 05-06/09 ; lot 2 : PRs #135-138 du 06/09, lots 2a a 2c inclus)
 
 > Chantier cadre avec Matteo le 05/09 (design valide bloc par bloc). Ouvrir les .md/.txt d'un projet
 > RENDUS, selectionner un passage et y attacher un commentaire, accumuler une file, l'envoyer a UN
@@ -3197,8 +3214,8 @@ Un écran Canaux existe. Le périmètre exact reste à comparer à la demande d'
 **4.6 Relance automatique après approbation tardive** et **décision sur agent arrêté** -
 OUVERT, tous deux marqués V1.1 au 24/07.
 
-**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **LIVRÉ le 08/09 (lots 1-4 + micro-lot stopped_at), PR
-#161 non mergée (merge + deploy sur go Matteo)**. Ordre `2026-09-08-1837`, design brainstormé et
+**4.7 LE GRAPHE D'AGENTS (onglet canvas)** - **LIVRÉ le 08/09 (lots 1-4 + micro-lot stopped_at), MERGÉ
+(PR #161, 08/09 21:31Z) ET DÉPLOYÉ le 09/09**. Ordre `2026-09-08-1837`, design brainstormé et
 validé par Matteo. Un 5e onglet GRAPHE en barre haute : un
 canvas SVG maison (zéro dépendance) où chaque agent du roster est un nœud, relié à terme par le
 graphe de communication réel, avec pulse live des échanges et pan/zoom. Lecture seule (la topologie
