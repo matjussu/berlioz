@@ -211,6 +211,105 @@ est donc une recette live de Matteo : ouvrir un agent, verifier que l'en-tete ne
 
 ---
 
+## 0-duovicies. Page detail projet : colonne "Fait" retiree, assets tries par date et cherchables (2026-09-10) - LIVRE, PR NON MERGEE
+
+> Ordre `2026-09-10-0025`. Chantiers C4 et C5 de la session de nuit, groupes parce qu'ils tombent sur
+> la meme surface : `src/components/roster/dashboard/ProjectDashboard.tsx`.
+
+**C4 - la colonne "Fait" du Backlog est retiree de CETTE surface.** L'ecran sert a voir ce qui
+RESTE ; la moitie droite figee sur du fini noyait la colonne utile. Reste "À faire", desormais sur
+toute la largeur. Le prop `avecDate` de `RegistreColonne` part avec la colonne : il n'avait plus
+qu'un appelant, a `false` - un prop sans appelant est du code mort qui se fait passer pour une
+option.
+
+**Ce qui n'est PAS retire cote moteur, et c'est une mesure, pas une prudence.** L'ordre disait : si
+`digest.backlog.fait` ne sert qu'a cette colonne, retirer le calcul. Il ne sert pas qu'a elle.
+Mesure du 10/09, grep sur tout le depot hors `node_modules`/`dist` :
+
+- `src/components/roster/dashboard/ProjectDashboard.tsx:627` (la colonne retiree par ce lot) ;
+- **`sidecar/src/mobile/public/index.html:550`** (`aplatirRegistre(d.backlog?.fait)`), rendu aux
+  lignes 663-671 - **la surface telephone**, servie par `sidecar/src/mobile/server.mjs:410` qui
+  rend le digest entier ;
+- `sidecar/test-projet.mjs:518,536` (vecteur D14).
+
+`deriverRegistre` (`sidecar/src/projects/aggregate.mjs:369`) garde donc ses deux faces. Retirer le
+calcul aurait casse le telephone en silence - la separation par surface ne protege que ce qui vit
+dans une surface, et le digest n'habite ni l'une ni l'autre.
+
+**C5a - la phrase "Reflet de <racine>" est retiree**, et son fallback "Aucun dossier a refleter"
+avec elle. Un chemin absolu occupait toute la barre a chaque projet pour une information qu'on lit
+une fois. L'absence de dossier reste DITE au milieu de la section par "Aucun dossier lie a
+scanner", qui dit en plus quoi faire. Le bouton "Rafraichir" est conserve.
+
+**Ce qui reste dans la barre, et pourquoi ce n'est pas un oubli** : le nombre de fichiers ignores
+et la mention "liste tronquee". La borne `MAX_FICHIERS` du scan (`scan.mjs:85`) coupe a 2000
+documents et la regle de ce moteur est qu'un plafond se DIT ; retirer cette mention aurait
+fabrique exactement le plafond muet que le scan s'interdit en commentaire.
+
+**C5b - tri par date de modification DECROISSANTE.** `mtime` etait DEJA expose par le scan
+(`scan.mjs:185`, `st.mtime.toISOString()`) : il n'y avait rien a ajouter au moteur, mesure faite
+avant d'y toucher, et le vecteur la rejoue (test `DECOR`). Le scan garde son tri par chemin
+(`scan.mjs:190`) : c'est son determinisme, et le telephone lit la meme liste. L'ordre de LECTURE
+est une affaire d'ecran, il se decide a l'ecran.
+
+**Choix de forme, pour la recette de Matteo : les familles sont GARDEES** (Images, Textes, PDF,
+Bureautique, Donnees), chacune triee par date decroissante - **et les familles elles-memes sont
+ordonnees par leur document le plus recent**. C'est cette derniere moitie qui rend le tri vrai a
+l'echelle ou on le lit : sans elle, "le plus recent en haut" n'aurait ete vrai qu'A L'INTERIEUR
+d'une famille, et un fichier modifie il y a deux minutes aurait pu se lire en bas de page derriere
+trois familles plus anciennes. L'ordre autorisait a aplatir en liste unique ; je ne l'ai pas fait,
+le groupement par nature est une decision produit validee le 27/08 et rien dans la demande ne la
+retire. **Si Matteo prefere la liste plate a la recette, c'est une ligne a changer.**
+
+**C5c - barre de recherche d'assets.** Filtre live, cote client, insensible a la casse, sur le NOM
+du fichier - le meme nom que la vignette affiche (`nomAsset`, desormais defini une seule fois et
+importe par `AssetCard`). Filtrer sur le chemin complet aurait fait remonter tout un dossier au mot
+"projets". Une requete blanche ne filtre rien. Le compteur de la section suit ce qui est montre, et
+la barre dit "N sur M" des qu'un filtre est actif : un compte plus petit que le dossier ne reste
+jamais inexplique. Une recherche sans resultat a son propre message, distinct du dossier vide.
+
+**Le calcul est SORTI du composant** dans `src/lib/assets-vue.mjs` (+ `.d.mts`). Raison : on ne peut
+pas demander a un composant React, sous node, dans quel ORDRE il a rendu ses vignettes - dans le
+corps du `.tsx`, ces trois calculs etaient invisibles a tout instrument. Meme patron que
+`colonnes-planning.mjs` et `contexte-detail.mjs`.
+
+**Falsification (regle 9) - deux leviers, et ils ont ete TIRES.** Declares des deux cotes, comme
+`horloge-epinglee-en-production` : `src/lib/uiSabotage.ts` (miroir navigateur) et
+`sidecar/src/sabotage.mjs` (catalogue qui valide `ROSTER_SABOTAGE` - sans lui, le run du vecteur
+serait interrompu par `validateSabotageNames`, ce qui est son travail). Les deux sont INJECTES par
+le composant, jamais lus par le selecteur : `uiSabotaged` est localStorage-only, donc inerte sous
+node, et un selecteur qui l'appellerait lui-meme serait intestable.
+
+- `assets-tri-par-chemin` : l'ecran reprend l'ordre du moteur et l'ordre fixe des familles. Ce
+  levier ne fabrique pas un defaut, il REMET celui qu'on vient de corriger. Mesure du 10/09 :
+  **T1, T2 et T3 rougissent, et elles seules** (14/17).
+- `assets-recherche-inerte` : le filtre rend tout quoi qu'on tape - le champ est peint. Mesure du
+  10/09 : **F1, F3 et F5 rougissent, et elles seules** (14/17).
+
+**Le decor du vecteur ne s'invente pas son entree** : il ecrit de vrais fichiers, leur pose de
+vraies dates, et appelle le VRAI `scanAssets`. Et il porte son propre temoin : un test verifie
+d'abord que l'ordre par chemin du moteur n'est PAS deja l'ordre par date - sans cet ecart, "le plus
+recent est en premier" serait vrai sans le tri, et le vecteur serait une tautologie verte.
+
+**Verification de ce lot.** Gate statique vert (`pnpm build` = `tsc && vite build`, 725 modules).
+`pnpm test:unit` vert : **245/245** (228 avant, +17 du nouveau vecteur, cable dans `test:unit` ET
+`test:sec`). `pnpm test:projet` vert (D14 inclus : la derivation du registre est intacte).
+`node sidecar/test-scan.mjs` vert. Falsification jouee : `pnpm test:assets-vue:falsify`.
+**Regression visuelle NON executee** : le harnais est casse (item 0-vicies ci-dessus, constat du
+09/09 avec son controle positif), ce n'est pas une omission de ce lot. La capture qui devient
+perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tableau-bord-projet.png`.
+
+**Recette live pour Matteo, au reveil**, sur un projet qui a des documents :
+1. Backlog : une seule colonne, "À faire", pleine largeur. Plus de "Fait".
+2. Assets : plus de "Reflet de /home/...". "Rafraichir" toujours la.
+3. Toucher un document du dossier (`touch`), cliquer "Rafraichir" : il doit remonter **en tete de
+   la page**, pas seulement en tete de sa famille.
+4. Taper trois lettres dans la recherche : la grille se reduit en direct, la barre affiche "N sur
+   M", et une requete sans resultat dit qu'aucun NOM ne correspond (et non que le dossier est vide).
+5. Dire si la liste plate (sans familles) serait preferable au groupement garde.
+
+---
+
 ## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - MERGÉ (PR #166, 15:13Z) ET DÉPLOYÉ (moteur seul), FONCTIONNELLEMENT CLOS
 
 > Ordre `2026-09-09-1634`. Matteo veut recevoir tous types de fichiers de ses agents

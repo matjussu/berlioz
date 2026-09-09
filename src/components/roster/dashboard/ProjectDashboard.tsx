@@ -22,6 +22,12 @@ import type {
 import { agentHost } from "@/lib/agentHost";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
+// Filtre / tri / groupement des assets : selecteur PUR sorti du composant le
+// 10/09 pour etre mesurable (src/lib/assets-vue.test.mjs). On ne peut pas
+// demander a un composant React, sous node, dans quel ORDRE il a rendu ses
+// vignettes.
+import { filtrerAssets, grouperAssets } from "@/lib/assets-vue.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { AssetCard } from "./AssetCard";
 // Charge a la demande : Plate (l'editeur/lecteur Markdown) ne pese sur le bundle
 // que lorsqu'on ouvre reellement un document.
@@ -36,34 +42,6 @@ const CHAMP =
 // assets ne sont plus attaches a la main : ils sont SCANNES depuis le dossier du
 // projet et references en place. Le dossier EST la source ; un formulaire pour y
 // ajouter des fichiers redirait ce que le scan lit deja.
-
-/**
- * GROUPEMENT DES ASSETS PAR FAMILLE de type. Les documents scannes sont montres
- * par nature (images, textes, PDF, bureautique, donnees) plutot qu'en vrac : un
- * dossier de projet melange des captures, des specs et des tableaux, et les
- * separer rend la page lisible. Un type inconnu tombe dans "Autres" plutot que
- * de disparaitre - meme doctrine que « Non classe » : ce qu'on ne sait pas
- * ranger reste visible.
- */
-const FAMILLES: { titre: string; kinds: string[] }[] = [
-  { titre: "Images", kinds: ["png", "jpg", "jpeg", "webp", "gif", "svg"] },
-  { titre: "Textes", kinds: ["md", "txt"] },
-  { titre: "PDF", kinds: ["pdf"] },
-  { titre: "Bureautique", kinds: ["docx", "pptx", "xlsx"] },
-  { titre: "Données", kinds: ["csv"] },
-];
-
-function grouperAssets(assets: AssetEntry[]): { titre: string; items: AssetEntry[] }[] {
-  const reste = new Set(assets);
-  const groupes = FAMILLES.map((f) => {
-    const items = assets.filter((a) => f.kinds.includes(a.kind));
-    items.forEach((a) => reste.delete(a));
-    return { titre: f.titre, items };
-  }).filter((g) => g.items.length > 0);
-  const autres = [...reste];
-  if (autres.length) groupes.push({ titre: "Autres", items: autres });
-  return groupes;
-}
 
 /** Le statut DERIVE (metadonnees.statut), en francais. */
 const STATUT_LABEL: Record<string, string> = {
@@ -267,20 +245,24 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 }
 
 /**
- * UNE FACE DU REGISTRE (fait ou a-faire), groupee par agent. Les items sans agent
- * (les chantiers) tombent dans un groupe "chantiers". La date n'est montree que
- * sur la face "fait" - un a-faire n'a pas de date de fin.
+ * LA FACE "A FAIRE" DU REGISTRE, groupee par agent. Les items sans agent (les
+ * chantiers) tombent dans un groupe "chantiers".
+ *
+ * Ce composant portait les DEUX faces (le prop `avecDate` montrait la date de
+ * fin sur la face "fait"). La face "fait" est retiree de CETTE surface le
+ * 10/09 (demande Matteo, ordre 2026-09-10-0025) : il ne reste donc plus qu'un
+ * appelant, sans date. Le prop est retire avec la colonne plutot que garde
+ * "au cas ou" - un prop sans appelant est du code mort qui pretend etre une
+ * option.
  */
 function RegistreColonne({
   titre,
   groupes,
   nameOf,
-  avecDate,
 }: {
   titre: string;
   groupes: RegistreGroupe[];
   nameOf: (a?: string) => string;
-  avecDate: boolean;
 }) {
   const total = groupes.reduce((n, g) => n + g.items.length, 0);
   return (
@@ -306,9 +288,6 @@ function RegistreColonne({
                   >
                     <Puce size={5} />
                     <span className="flex-1 text-[12.5px] text-rk-mid">{it.title}</span>
-                    {avecDate && it.at && (
-                      <span className="flex-none text-[10.5px] text-rk-ghost">{formatRelative(it.at)}</span>
-                    )}
                   </div>
                 ))}
               </div>
@@ -357,6 +336,13 @@ export function ProjectDashboard({
   // tableau de bord. L'etat se reinitialise en changeant de projet, car
   // ProjectDashboard est monte avec key={selected} (Projets.tsx).
   const [openDoc, setOpenDoc] = useState<AssetEntry | null>(null);
+  // RECHERCHE D'ASSETS (10/09) : filtre LIVE, cote client, sur le nom de
+  // fichier. Il n'y a rien a demander au moteur - la liste des documents est
+  // deja entiere dans le digest, un aller-retour ne ferait qu'ajouter une
+  // latence a une frappe. Comme `openDoc`, cet etat se reinitialise en changeant
+  // de projet (ProjectDashboard est monte avec key={selected}, Projets.tsx) :
+  // une recherche ne suit pas d'un projet a l'autre.
+  const [rechercheAsset, setRechercheAsset] = useState("");
 
   if (!digest) {
     return (
@@ -416,6 +402,18 @@ export function ProjectDashboard({
     .flatMap((r) => (r.commits ?? []).map((c) => ({ ...c, repo: r.path })));
   const decisions = digest.approvals.recent ?? [];
   const langSegs = segmentsLangages(digest.metadonnees);
+
+  // FILTRE + TRI DES ASSETS. Le calcul vit dans lib/assets-vue.mjs ; ce qui se
+  // decide ICI, c'est l'etat des LEVIERS (regle 9). `uiSabotaged` lit un
+  // localStorage : il est inerte sous node, donc le selecteur ne peut pas
+  // l'appeler lui-meme sans devenir intestable - le composant le lit et
+  // l'INJECTE. Meme patron que ContexteDetail et ConnecteursAgent.
+  const leviersAssets = {
+    triSuitLeChemin: uiSabotaged("assets-tri-par-chemin"),
+    rechercheInerte: uiSabotaged("assets-recherche-inerte"),
+  };
+  const rechercheNormalisee = rechercheAsset.trim();
+  const assetsVisibles = filtrerAssets(digest.assets, rechercheAsset, leviersAssets);
 
   return (
     <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
@@ -618,33 +616,65 @@ export function ProjectDashboard({
 
           {/* REGISTRE = MEMOIRE LONGUE DU PROJET (chantier 28/08). Derive du bus
               durable + chantiers, JAMAIS du planning ephemere (le Kanban du jour
-              qui se reset au /clear). Deux faces : ce qui est FAIT (avec sa date)
-              et ce qui reste A FAIRE, groupees par agent. Le fait ne disparait
-              pas - c'est ce qui distingue le registre du planning. */}
+              qui se reset au /clear).
+
+              LA COLONNE "FAIT" EST RETIREE DE CETTE SURFACE le 10/09 (demande
+              Matteo, ordre 2026-09-10-0025) : cet ecran sert a voir ce qui
+              RESTE, et la moitie droite figee sur du fini le noyait. Ce qui est
+              retire ici, c'est l'AFFICHAGE, pas la memoire : `deriverRegistre`
+              continue de rendre les deux faces, et `digest.backlog.fait` a un
+              second consommateur mesure le 10/09 - la surface telephone
+              (sidecar/src/mobile/public/index.html:550, rendu :663-671), qui
+              n'est pas dans le perimetre de cet ordre. Retirer le calcul aurait
+              donc casse le telephone, pas nettoye du code mort. */}
           <Section title="Backlog">
-            <div className="grid grid-cols-2 gap-12">
-              <RegistreColonne titre="À faire" groupes={digest.backlog.a_faire} nameOf={nameOf} avecDate={false} />
-              <RegistreColonne titre="Fait" groupes={digest.backlog.fait} nameOf={nameOf} avecDate />
-            </div>
+            <RegistreColonne titre="À faire" groupes={digest.backlog.a_faire} nameOf={nameOf} />
           </Section>
 
           {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
               DECOUVERTS en scannant la racine du projet et references en place,
               groupes par type. Plus de geste d'attache : le dossier EST la
               source. Un bouton rafraichit le scan (pas de watch permanent).
-              Cliquer une vignette OUVRE le fichier (bureau). */}
-          <Section title="Assets" count={digest.assets.length}>
+              Cliquer une vignette OUVRE le fichier (bureau).
+
+              LA PHRASE "Reflet de <racine>" EST RETIREE le 10/09 (demande
+              Matteo, ordre 2026-09-10-0025) : le chemin absolu du dossier
+              occupait toute la barre a chaque projet pour une information qu'on
+              lit une fois. Le fallback "Aucun dossier a refleter" part avec
+              elle - l'absence de dossier est deja DITE, en toutes lettres et au
+              milieu de la section, par "Aucun dossier lie a scanner" (:disponible
+              === false), qui dit en plus quoi faire.
+
+              CE QUI RESTE DANS LA BARRE, ET POURQUOI CE N'EST PAS UN OUBLI : le
+              nombre de fichiers ignores et la mention "liste tronquee". La borne
+              MAX_FICHIERS du scan (scan.mjs:85) tronque a 2000 documents et la
+              regle de ce moteur est qu'un plafond se DIT ; retirer cette mention
+              ferait exactement le plafond muet que le scan s'interdit. Les deux
+              ne s'affichent que lorsqu'elles valent autre chose que zero. */}
+          <Section title="Assets" count={assetsVisibles.length}>
             <div className="flex flex-col gap-4">
-              {/* Barre : la racine refletee + rafraichir. La racine se DIT :
-                  savoir quel dossier on regarde fait partie de la lecture. */}
+              {/* Barre : rechercher + etat du scan + rafraichir. */}
               <div className="flex items-center justify-between gap-3 text-[11.5px] text-rk-ghost">
-                <span className="min-w-0 truncate" title={digest.assets_scan?.racine ?? undefined}>
-                  {digest.assets_scan?.racine
-                    ? `Reflet de ${digest.assets_scan.racine}`
-                    : "Aucun dossier à refléter"}
-                  {digest.assets_scan?.ignores ? ` · ${digest.assets_scan.ignores} fichier(s) ignoré(s)` : ""}
-                  {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
-                </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <input
+                    type="search"
+                    className={`${CHAMP} w-[220px] flex-none`}
+                    value={rechercheAsset}
+                    placeholder="rechercher un document"
+                    aria-label="Rechercher un document par nom"
+                    onChange={(e) => setRechercheAsset(e.target.value)}
+                  />
+                  <span className="min-w-0 truncate">
+                    {/* Le filtre DIT ce qu'il cache : sans ce "sur N", la section
+                        afficherait un compte plus petit que le dossier sans que
+                        rien n'explique la difference. */}
+                    {rechercheNormalisee ? `${assetsVisibles.length} sur ${digest.assets.length}` : ""}
+                    {digest.assets_scan?.ignores
+                      ? `${rechercheNormalisee ? " · " : ""}${digest.assets_scan.ignores} fichier(s) ignoré(s)`
+                      : ""}
+                    {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
+                  </span>
+                </div>
                 <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
                   Rafraîchir
                 </button>
@@ -656,8 +686,14 @@ export function ProjectDashboard({
                 </p>
               ) : digest.assets.length === 0 ? (
                 <p className="text-[13px] text-rk-faint">Aucun document dans le dossier.</p>
+              ) : assetsVisibles.length === 0 ? (
+                // Une recherche sans resultat n'est PAS un dossier vide : le dire
+                // autrement eviterait de croire que les documents ont disparu.
+                <p className="text-[13px] text-rk-faint">
+                  Aucun document dont le nom contient « {rechercheNormalisee} ».
+                </p>
               ) : (
-                grouperAssets(digest.assets).map((groupe) => (
+                grouperAssets(assetsVisibles, leviersAssets).map((groupe) => (
                   <div key={groupe.titre}>
                     <div className="mb-2 flex items-baseline gap-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
                       {groupe.titre}

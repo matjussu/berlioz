@@ -1006,6 +1006,24 @@ export const SABOTAGES = {
   // vecteur qui exige "l'ecran = le disque A LA CONNEXION" ROUGIT.
   "poste-journal-connexion-coupee":
     "le dev-bridge ne retient plus poste.journal pour re-envoi a chaque connexion : une connexion sans aucun geste ne recoit plus le journal du disque, la surface Actions machine reste vide au demarrage (correctif lot 3bis tombe).",
+
+  // ---- Chantier ASSETS DU TABLEAU DE BORD PROJET (10/09, ordre
+  // 2026-09-10-0025). Deux leviers d'UI, dont le comportement vit dans
+  // src/lib/assets-vue.mjs et dont le miroir navigateur est src/lib/uiSabotage.ts.
+  //
+  // POURQUOI ILS SONT DECLARES ICI AUSSI. Leur vecteur (src/lib/assets-vue.test.mjs)
+  // tourne sous node et charge le VRAI scan, donc ce catalogue-ci ; sans
+  // declaration, `validateSabotageNames` interromprait le run avec "levier
+  // inconnu" - ce qu'il doit faire. Meme situation, meme traitement que
+  // `horloge-epinglee-en-production`, deja declare des deux cotes.
+  //
+  // Le premier ne FABRIQUE pas un defaut, il REMET celui qu'on vient de corriger :
+  // l'ordre par chemin que le scan rend (scan.mjs:190) et que l'ecran affichait
+  // tel quel avant ce chantier.
+  "assets-tri-par-chemin":
+    "les assets du tableau de bord reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09.",
+  "assets-recherche-inerte":
+    "le filtre de la barre de recherche d'assets rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - et aucun typecheck ne voit un champ qui ne filtre rien.",
 };
 
 /**
