@@ -546,27 +546,62 @@ d'usage réel du 07/09, aucune capacité nouvelle.
   palier branché, la carte du prompt citerait un outil absent et G13 deviendrait un mensonge. Une ligne
   de commentaire liant G13 à ce fait. Relevé Jarvis sur #153.
 
-**DÉFAUTS MESURÉS EN HÉBERGÉ (09/09, recette du poste par Jarvis - OUVERTS)** : trois frictions
-relevées pendant un run RÉEL d'un agent hébergé le 09/09. Mesure Jarvis (je consigne son relevé, je
-ne l'ai pas reproduit moi-même - règle 13).
-- **D1 - `poste_capture` cassé pour un agent hébergé** - OUVERT. L'outil natif `poste_capture` renvoie
-  une erreur de validation MCP (`invalid_union` sur `content[1]`) : le résultat image ne passe pas le
-  runtime de l'agent hébergé - ni la forme `text`, ni la forme `data/mimeType` n'est jugée valide.
-  Conséquence : un agent hébergé ne peut PAS obtenir de capture d'écran par l'outil natif. Contournement
-  actuel : PNG local. À corriger côté forme du `content` retourné par `poste_capture` pour qu'il satisfasse
-  le runtime hébergé. Mesure Jarvis 09/09.
-- **D2 - envoi photo SORTANTE non branché (bus -> connecteur Telegram)** - OUVERT. `bus_publish` avec
-  `payload {text, attachments:[{type:image, mimeType, path}]}` est ACCEPTÉ (retour "message publié") mais
-  la photo N'ARRIVE PAS sur Telegram (non-réception confirmée par Matteo le 09/09). Le connecteur Telegram
-  SORTANT ne consomme pas le champ `attachments` en hébergé : publication silencieusement partielle (le
-  texte passe, l'image est perdue sans erreur). À brancher côté `deliverToConnector` Telegram (consommer
-  `attachments`), OU faire échouer/signaler la publication quand un attachment ne peut pas être livré plutôt
-  que de rendre "publié". Contournement actuel : PNG local. Mesure Jarvis 09/09.
-- **D3 (bonus, même run) - le type de message bus `order` exige un `titre` non documenté** - OUVERT. Émettre
-  un message bus de type `order` échoue avec "titre manquant" : le schéma de payload impose un champ `titre`
-  que l'appelant hébergé n'a pas côté contrat. Contournement du run : l'ordre a été dispatché en type `info`.
-  À réconcilier (documenter le champ requis dans le contrat de l'émetteur, ou assouplir le schéma). Mesure
-  Jarvis 09/09.
+**DÉFAUTS MESURÉS EN HÉBERGÉ (09/09, recette du poste par Jarvis) - LES TROIS CORRIGÉS, PR #165 NON
+MERGÉE, TÉMOIN LIVE DE D2 EN ATTENTE DE DÉPLOIEMENT** : trois frictions relevées pendant un run RÉEL
+d'un agent hébergé le 09/09 (mesure Jarvis), diagnostiquées puis corrigées par Claudette le 09/09
+(ordre `2026-09-09-1455`, diagnostic validé par Jarvis avant tout fix).
+
+- **D1 - `poste_capture` cassé pour un agent hébergé** - CORRIGÉ (commit `f571a66`). Cause racine
+  mesurée : le bloc image partait dans la forme de l'**API Messages** d'Anthropic
+  (`source:{type:"base64", media_type, data}`) au lieu de celle de **MCP** (`data` + `mimeType` à
+  plat). `ContentBlockSchema` étant une `z.union`, un bloc qui ne satisfait aucun membre rend
+  `invalid_union` - l'erreur exacte relevée. Rejouée à l'identique (même code, même `path`) par le
+  vecteur `sidecar/test-poste-capture.mjs`.
+  - **Correction au relevé initial** : ce n'était PAS spécifique à l'hébergé. Tout client MCP qui
+    valide un `CallToolResult` refuse ce bloc ; l'hébergé a simplement été le premier chemin à
+    INVOQUER l'outil pour de vrai. Et la forme `data/mimeType` EST valide - c'est `source{}` qui ne
+    l'est pas.
+  - **Pourquoi ça n'avait jamais rougi** : `test-poste.mjs` vérifiait seulement que le NOM
+    `poste_capture` figurait dans `OUTILS_POSTE`. L'outil n'était jamais invoqué, son résultat jamais
+    validé : une surface qu'aucun vecteur ne chargeait, donc verte et muette. Le backend, lui, allait
+    bien (`poste-journal.ndjson`, 09/09 11:40:40Z, `verbe:"capture" ok:true`).
+  - Vecteur qui CHARGE la surface : invoque le handler et valide contre le vrai schéma du SDK MCP,
+    avec contrôle positif en premier. Falsifié par `capture-forme-messages` (cas POSTE-CAPTURE-FORME).
+
+- **D2 - envoi photo SORTANTE non branché** - CORRIGÉ (commit `f470959`). Ce n'était pas un fil
+  débranché mais une capacité absente sur TROIS étages : (1) aucun producteur - le magasin d'images
+  n'avait qu'un producteur, le connecteur ENTRANT, donc un agent ne pouvait pas y déposer d'image ;
+  (2) aucun consommateur - `deliverOut` ne lisait ni `attachments` ni `image`, envoyait le texte seul,
+  puis traçait `"sent"` et ackait le bus ; (3) aucun transport - `TelegramApi` n'avait ni `sendPhoto`
+  ni multipart, son transport fichier étant en TÉLÉCHARGEMENT seul.
+  - **La garantie posée n'est pas « la photo part »** mais « le système n'enregistre jamais un succès
+    pour une livraison partielle ». Mesure du défaut : enveloppe `01870b2d-842d-44ef-a986-4af6cc29cf08`
+    (09/09 11:45:21Z) tracée `status:"sent"`, `telegram_message_id:177`, photo jamais reçue. Une photo
+    perdue est un incident ; une photo perdue qui se trace « sent » est un incident que plus personne
+    ne vient chercher.
+  - **REF DU MAGASIN, PAS CHEMIN DE FICHIER** (décision Jarvis 09/09) : accepter un `path` fourni par
+    un agent aurait été lui donner une primitive de lecture de fichier arbitraire vers un chat
+    Telegram, donc d'exfiltration. La forme `attachments[{path}]` est refusée EXPLICITEMENT et le
+    refus NOMME la forme à utiliser.
+  - Étages câblés : le superviseur pose une capture réussie au magasin et rend sa `ref` ;
+    `poste_capture` surface la ref ET le geste pour s'en servir ; `sendPhoto` en multipart (plafond
+    10 Mo vérifié AVANT le réseau, doc officielle Telegram) ; `deliverOut` résout AVANT de tracer
+    l'intention. Falsifié par `photo-sortante-muette` (cas PHOTO-SORTANTE).
+  - **NON MESURÉ - ce qui reste dû** : le chemin complet capture -> ref -> photo reçue n'est prouvé
+    qu'étage par étage. Le témoin de bout en bout est une VRAIE photo reçue sur Telegram, exigé par
+    Jarvis, et il demande un déploiement (go Matteo). Tant qu'il n'est pas produit, D2 est corrigé
+    **en code**, pas vérifié en vigueur.
+
+- **D3 - le type de message bus `order` exige un `titre` non documenté** - CORRIGÉ (commit `c84720a`).
+  Écart de contrat, pas bug, sur deux plans. (1) `bus_publish` expose `order` dans son enum mais son
+  `payload` n'était décrit que pour `info` : le contrat de `order` n'était écrit nulle part côté
+  appelant. (2) L'erreur disait « titre manquant » alors que le champ s'appelle `title` - un appelant
+  qui la lisait au pied de la lettre ajoutait `titre` et échouait une seconde fois sans rien
+  apprendre. Le repli de Jarvis sur le type `info` était le bon geste.
+  - `title` RESTE requis (décision Jarvis) : il alimente `genererOrderId`, donc un ordre sans titre
+    n'a pas d'identité. On corrige le message et la documentation, jamais la règle.
+  - Vecteur : `test-porte-dispatch.mjs` exerce le refus par la VRAIE porte RPC et exige que le
+    message nomme `title`.
 
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 
