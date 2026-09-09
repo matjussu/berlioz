@@ -130,9 +130,27 @@ const busServer = createSdkMcpServer({
             "info",
           ])
           .describe("type de message CONTRACT"),
+        // LE CONTRAT PAR TYPE EST ECRIT ICI, la ou l'appelant le lit.
+        //
+        // Il ne l'etait nulle part : le type `order` figurait dans l'enum, mais
+        // rien ne disait que son payload exige `title`. Un agent heberge qui
+        // dispatchait un ordre se prenait "titre manquant" sans savoir quel
+        // champ fournir (mesure Jarvis, 09/09 - il s'est rabattu sur `info`).
+        // Le schema reste volontairement libre (les types different trop pour
+        // un z.union lisible), donc c'est la description qui porte le contrat.
         payload: z
           .record(z.string(), z.unknown())
-          .describe("payload conforme au type (ex {text} pour info)"),
+          .describe(
+            "payload conforme au type. " +
+              'info / order-ack / order-blocked / order-unblock / order-done / ping / pong / resume : { text }. ' +
+              'order : { title } est REQUIS (il porte l\'identifiant de l\'ordre) ; ' +
+              "optionnels { project, priority: low|normal|high, deadline, depends_on: [order_id] }. " +
+              "N'envoie PAS order_id / id / ts sur un order : ils sont generes et une valeur fournie est REFUSEE " +
+              "(la choisir permettrait d'ecraser l'ordre d'un autre). " +
+              "Le destinataire vient du champ `to` de l'appel, jamais du payload. " +
+              'Pour joindre une image : { image: { ref: "img:..." } } avec une ref de magasin ' +
+              "(celle que rend poste_capture, ou celle d'une image recue) ; un chemin de fichier est refuse."
+          ),
         reply_to: z
           .string()
           .nullable()

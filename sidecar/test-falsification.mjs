@@ -546,6 +546,19 @@ const CASES = [
     breaks: "l'offset avance avant la publication (at-most-once)",
   },
   {
+    id: "PHOTO-SORTANTE",
+    guarantee: "le systeme n'enregistre jamais un succes pour une livraison PARTIELLE (une image non livrable fait ECHOUER l'envoi)",
+    // D2, mesure en heberge le 09/09 : un payload portant une image partait en
+    // texte seul et se tracait "sent" avec un vrai telegram_message_id
+    // (enveloppe 01870b2d). La garantie n'est pas "la photo part" - c'est que
+    // le systeme ne mente pas sur ce qu'il a livre. Le vecteur porte un
+    // controle positif (un texte seul part et se trace) : si le harnais ne
+    // livrait rien du tout, il rougirait AVANT la propriete.
+    script: "test-photo-sortante.mjs",
+    sabotage: "photo-sortante-muette",
+    breaks: "deliverOut redevient muet sur l'image : texte seul, trace 'sent', bus ack - le silence exact du 09/09",
+  },
+  {
     id: "T3bis",
     guarantee: "duplication outbound detectable",
     script: "test-telegram.mjs",
@@ -1146,6 +1159,19 @@ const CASES = [
     script: "test-poste.mjs",
     sabotage: "poste-backend-absent",
     breaks: "le backend web est declare absent : lireWeb rend {ok:false, raison} sans reseau, la livraison rougit",
+  },
+  {
+    id: "POSTE-CAPTURE-FORME",
+    guarantee: "le resultat de poste_capture satisfait le schema MCP CallToolResult (l'agent obtient vraiment sa capture)",
+    // D1, mesure en heberge le 09/09 : le bloc image partait dans la forme de
+    // l'API Messages (source{}) au lieu de la forme MCP (data+mimeType) ->
+    // invalid_union sur content[1], aucune capture possible. Le vecteur valide
+    // contre le VRAI schema du SDK, pas contre une copie ecrite a la main, et
+    // il porte un controle positif : si le validateur etait casse, il rougirait
+    // AVANT d'atteindre la propriete, donc un rouge ici veut dire quelque chose.
+    script: "test-poste-capture.mjs",
+    sabotage: "capture-forme-messages",
+    breaks: "poste_capture repart dans la forme API Messages : le schema MCP refuse content[1] (invalid_union) et la capture n'atteint plus l'agent",
   },
   {
     id: "POSTE-MONTE",

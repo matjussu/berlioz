@@ -810,6 +810,23 @@ export const SABOTAGES = {
     "les outils poste_* ne sont plus pre-approuves : ils repassent au classifieur au lieu d'etre allow immediat (la decision Matteo 'aucun garde-fou d'approbation sur ces outils' tombe).",
   "poste-non-surface":
     "la ligne de surfacage du poste est retiree du prompt systeme : l'agent ne sait plus qu'il a un poste de travail ni qu'il peut verifier ses capacites avant un geste.",
+  // D1 (defaut mesure en heberge le 09/09) : poste_capture rendait son bloc image
+  // dans la forme de l'API Messages (`source:{type,media_type,data}`) au lieu de
+  // celle de MCP (`data` + `mimeType` a plat) -> `invalid_union` sur `content[1]`,
+  // aucune capture possible. Ce levier REMET la forme fautive : le vecteur
+  // test-poste-capture.mjs, qui invoque l'outil et valide contre le vrai
+  // CallToolResultSchema, doit alors ROUGIR sur ce meme code d'erreur.
+  // D2 (defaut mesure en heberge le 09/09) : un payload portant une image
+  // partait quand meme, le texte seul arrivait, et la trace disait "sent".
+  // Ce levier REMET ce silence : deliverOut ignore l'image et retombe sur le
+  // texte seul. Le vecteur qui exige "une livraison partielle ECHOUE plutot
+  // que de se tracer sent" doit alors rougir. C'est la garantie qui manquait -
+  // pas "la photo part", mais "le systeme n'enregistre jamais un succes pour
+  // une livraison partielle".
+  "photo-sortante-muette":
+    "deliverOut ignore l'image du payload et envoie le texte seul, puis trace 'sent' : le systeme enregistre un succes COMPLET pour une livraison PARTIELLE (defaut du 09/09, enveloppe 01870b2d).",
+  "capture-forme-messages":
+    "poste_capture rend son bloc image dans la forme de l'API Messages (source{}) au lieu de la forme MCP (data+mimeType) : le resultat ne passe plus CallToolResultSchema (invalid_union sur content[1]) et aucune capture n'atteint l'agent.",
 
   // ---- Lot 1b CARTE DES CHEMINS (07/09). G4 : la carte ne cite jamais un outil
   // que la session ne monte pas. Ce levier fait comme si TOUT connecteur etait
