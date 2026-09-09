@@ -31,6 +31,45 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
+## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOT 0 LIVRÉ, EN ATTENTE D'ARBITRAGE
+
+> Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
+> (engrenage de l'en-tête d'un agent), pas de la page nav `Reglages.tsx`. Design
+> validé par Matteo : 4 sections par TYPE (MCP, Connecteurs, Plugins, Skills), et
+> dans chacune des cartes PROVIDER dépliables avec logo et noms lisibles.
+> L'isolation par-agent n'est pas touchée : elle marche déjà (allowlist
+> `allowedMcpServers`, mesure du 19/08), seul son rendu change.
+
+- **Lot 0 - mapping provider et spec data** - FAIT le 09/09, `docs/SPEC-reglages-providers.md`.
+  Mapping `id -> {provider, label, source}` sourcé item par item : 5 connecteurs sur 5
+  sûrs (domaine de l'`url` du CATALOGUE), 4 plugins sur 6 sûrs (`author.name` des
+  manifestes en cache, lus le 09/09), 6 MCP sur 10 recensés sûrs (paquet npm ou
+  domaine). **6 points d'arbitrage remontés à Jarvis, non tranchés** : `superpowers`,
+  `context7` (le manifeste dit Upstash là où le seed disait Context7), `qmd`,
+  `pdf-reader` (produit Citra, éditeur Sylphx), `whisper` (n'appelle pas OpenAI :
+  whisper.cpp en local), `pencil`.
+- **Mesure qui commande la conception du Lot 1** : les catalogues connecteurs et
+  plugins sont FERMÉS (5 et 6 entrées en dur), mais **le MCP n'a aucun catalogue** -
+  ses items viennent du `mcp.json` de l'agent, alimenté par n'importe quel `.mcp.json`
+  importé (`sidecar/src/import/detect.mjs:216-230`). Le mapping MCP doit donc être une
+  table ouverte avec un défaut défini, et non un catalogue. Défaut proposé :
+  « Non attribué », distinct de « Maison » - ranger un import tiers dans « Maison »
+  serait faux en silence.
+- **Lot 1 - data** - OUVERT, bloqué sur l'arbitrage des 6 ambigus.
+- **Lot 2 - UI** - OUVERT. Sections par type, cartes provider dépliables, noms lisibles,
+  skills dans leur propre section, 2e bloc relabellé « vu en dernière session » et replié.
+- **Lot 3 - finition** - OUVERT. États fins, tri stable, replié/déplié par défaut, responsivité.
+- **Icônes** : SVG locaux inline monochromes. Contrainte mesurée, pas esthétique :
+  `AgentAvatar.tsx:41` pose que rien d'extérieur n'entre dans la chaîne de rendu, et le
+  dépôt ne porte aujourd'hui aucun logo tiers. Un logo servi par un CDN romprait cette
+  propriété pour de la décoration.
+- **Constat hors périmètre, à arbitrer un jour** : le cache contient 19 plugins,
+  `CATALOGUE_PLUGINS` en expose 6. Les 13 autres (figma, github, playwright, posthog,
+  telegram, discord, firebase...) ne sont attribuables à aucun agent depuis l'UI. Ce
+  n'est pas un défaut d'affichage, ce lot n'y touche pas.
+
+---
+
 ## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - CHANTIER COMPLET : LOTS 1+2 MERGÉS (#156, #157), LOTS 3+4 (OAuth Agenda + Gmail) LIVRÉS en attente d'UNE recette groupée
 
 > Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du
