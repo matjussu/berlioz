@@ -16,6 +16,7 @@ import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
+import { autoriseEnvoiConnecteur, chatIdEstAutorise } from "./verrou-destination.mjs";
 import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
@@ -833,7 +834,43 @@ const tokenLocks = new Map(); // token_hash -> slug connecteur
  */
 function resoudreDestination(slug, envelope) {
   const payload = envelope.payload ?? {};
-  if (payload.chat_id) return { ok: true, payload };
+  // VERROU DE DESTINATION #2 : LE `chat_id` D'UN AGENT N'EST PAS LU.
+  //
+  // Cette ligne honorait AUPARAVANT tout chat_id present, sans condition et
+  // avant toute autre verification. Un agent qui posait `chat_id` dans son
+  // payload choisissait donc librement le destinataire, y compris un chat qui
+  // n'a jamais ete appaire - mesure du 09/09, verifiee empiriquement (texte ET
+  // photo partis vers un chat non appaire, sans la moindre trace d'anomalie).
+  // Le controle de propriete existait plus bas mais n'etait jamais atteint :
+  // ce retour anticipe le court-circuitait.
+  //
+  // Seul le HUB garde ce droit, et c'est mesure et non suppose : sur 135
+  // enveloppes reelles, `hub` est le SEUL emetteur a poser un chat_id (4 fois,
+  // toujours `action:"approval-request"`), et les deux producteurs internes
+  // (supervisor.mjs:740 push d'approbation, 4995 reponse de commande) emettent
+  // tous deux avec `from: HUB_SLUG`. AUCUN agent n'en a jamais pose.
+  //
+  // Un agent est donc route par les seules voies qu'il ne choisit pas : son
+  // `reply_to` (la conversation d'origine) ou l'ownerChatId de son connecteur.
+  // Il peut toujours ecrire a Matteo ; il ne peut plus ecrire a quelqu'un d'autre.
+  // Levier de falsification : verrou-chat-id-agent.
+  // Le levier vit DANS chatIdEstAutorise, pas ici : sinon le vecteur pur qui
+  // teste cette fonction resterait vert sous sabotage.
+  const chatIdAutorise = chatIdEstAutorise({ from: envelope.from, hubSlug: HUB_SLUG });
+  if (payload.chat_id && chatIdAutorise) return { ok: true, payload };
+  if (payload.chat_id && !chatIdAutorise) {
+    // On ne refuse pas l'envoi : on IGNORE la destination annoncee et on
+    // reprend la resolution normale. L'agent garde sa voix, il perd seulement
+    // le choix du destinataire. Le champ est retire pour qu'aucune couche en
+    // aval ne le relise et ne le croie valide.
+    const { chat_id: _ignore, ...sansChatId } = payload;
+    envelope = { ...envelope, payload: sansChatId };
+    write({
+      event: "channel.chat-id-ignore",
+      params: { connector: slug, envelope_id: envelope.id, from: envelope.from },
+    });
+    return resoudreDestination(slug, envelope);
+  }
   // Le push d'approbation resout son destinataire LUI-MEME (chat proprietaire)
   // et porte deja sa propre erreur, precise et actionnable ("aucun chat
   // apparie"). L'intercepter ici remplacerait ce diagnostic par un vague
@@ -889,9 +926,73 @@ function resoudreDestination(slug, envelope) {
   };
 }
 
+/**
+ * REFUS DEFINITIF (message poison, 09/09). Un refus que NOUS prononcons sur le
+ * CONTENU de l'enveloppe ne changera jamais d'avis : la forme du payload, la
+ * destination interdite, un chat non appaire seront refuses a l'identique au
+ * prochain essai. Or le bus redelivre tout non-acke a chaque abonnement : sans
+ * ce traitement, une seule enveloppe fautive rejoue et re-echoue a CHAQUE
+ * redemarrage, indefiniment.
+ *
+ * Mesure du 09/09 qui a rendu le probleme visible : apres le fix D2, l'enveloppe
+ * 560d12e6 (forme `attachments`, refusee) etait la SEULE non-ackee de l'inbox de
+ * tg-test1, condamnee a rejouer sans fin. Le verrou de destination allait
+ * multiplier ce cas, puisqu'il cree une nouvelle classe de refus permanents.
+ *
+ * On acke donc, mais JAMAIS en silence : la raison est ecrite dans le journal
+ * d'envoi du connecteur avec le statut `refuse-definitivement`. Rien n'est
+ * perdu - c'est consultable a cote des envois reussis - on cesse seulement de
+ * retenter l'impossible.
+ *
+ * LA LIGNE, et elle est nette : est definitif ce que le moteur refuse LUI-MEME
+ * avant tout appel reseau, sur des donnees qui ne bougeront pas. Un echec VENU
+ * du reseau (Telegram indisponible, 429, coupure) reste transitoire, n'est pas
+ * acke, et sera retente - c'est le comportement at-least-once existant, on n'y
+ * touche pas.
+ */
+function refuserDefinitivement(conn, slug, envelope, stage, raison) {
+  write({
+    event: "channel.refus-definitif",
+    params: { connector: slug, stage, envelope_id: envelope.id, from: envelope.from, message: raison },
+  });
+  try {
+    conn.tracerRefusDefinitif(envelope, raison);
+  } catch (e) {
+    process.stderr.write(`connecteur ${slug}: trace de refus impossible (${String(e?.message ?? e)})\n`);
+  }
+  // Acke APRES la trace : si la trace echoue, on prefere rejouer que perdre la
+  // raison. Un refus muet serait pire qu'un refus repete.
+  bus.ack(slug, envelope.id);
+}
+
 function deliverToConnector(slug, envelope) {
   const conn = connectors.get(slug);
   if (!conn) return; // reste en inbox, redelivre au restart du connecteur
+
+  // VERROU DE DESTINATION #1 : UN AGENT N'ECRIT QUE PAR SON PROPRE CONNECTEUR.
+  //
+  // Mesure du 09/09 : rien n'imposait ce lien. `autoriseEnvoiPeer` laisse passer
+  // tout envoi dont un bout n'est pas un agent (graphe.mjs:186) - donc
+  // agent -> connecteur n'etait borne par personne - et `bus.publish` ne verifie
+  // que l'existence du destinataire. Un agent pouvait donc emettre avec le bot
+  // d'un AUTRE agent.
+  //
+  // Le HUB est la seule exception, et elle est mesuree, pas supposee : sur 135
+  // enveloppes reelles des deux connecteurs, les seuls emetteurs cross-connecteur
+  // sont `hub` (push d'approbation et reponse de commande, supervisor.mjs:740 et
+  // 4995). Le trafic `dev -> tg:test1` releve dans l'historique n'est PAS un cas a
+  // preserver : c'est un artefact de reattribution (le connecteur a ete cree le
+  // 22/07 a 17:11:54 et dev y ecrit a 17:12:56, il etait le sien avant de passer a
+  // jarvis), eteint depuis le 01/08.
+  const verdictDest = autoriseEnvoiConnecteur({
+    from: envelope.from,
+    agentDuConnecteur: conn.agent,
+    connecteur: slug,
+    hubSlug: HUB_SLUG,
+  });
+  if (!verdictDest.ok) {
+    return refuserDefinitivement(conn, slug, envelope, "destination", verdictDest.raison);
+  }
 
   // La resolution s'applique a TOUT message destine a un connecteur, quel que
   // soit son type : c'est la destination et le reply_to qui font la reponse
@@ -902,28 +1003,26 @@ function deliverToConnector(slug, envelope) {
     const r = resoudreDestination(slug, envelope);
     if (!r.ok) {
       // ECHEC NOMME plutot que message perdu : on dit ou et pourquoi, on
-      // n'envoie rien vers le vide et on n'invente aucune destination.
-      write({
-        event: "channel.error",
-        params: {
-          connector: slug,
-          stage: "routage",
-          envelope_id: envelope.id,
-          from: envelope.from,
-          message: r.raison,
-        },
-      });
-      return;
+      // n'envoie rien vers le vide et on n'invente aucune destination. Definitif :
+      // un reply_to introuvable ne le deviendra pas, et une enveloppe sans
+      // destination resolvable n'en gagnera jamais une.
+      return refuserDefinitivement(conn, slug, envelope, "routage", r.raison);
     }
     aEnvoyer = { ...envelope, payload: r.payload };
   }
 
-  conn.deliverOut(aEnvoyer).catch((e) =>
+  conn.deliverOut(aEnvoyer).catch((e) => {
+    // Un refus que le connecteur prononce sur le CONTENU (forme de piece jointe,
+    // ref morte, chat non appaire) est definitif et porte `permanent`. Tout le
+    // reste vient du reseau : transitoire, pas acke, retente.
+    if (e?.permanent) {
+      return refuserDefinitivement(conn, slug, aEnvoyer, "outbound", String(e?.message || e));
+    }
     write({
       event: "channel.error",
       params: { connector: slug, stage: "outbound", message: String(e?.message || e) },
-    })
-  );
+    });
+  });
 }
 
 function deliverToAgent(slug, envelope) {

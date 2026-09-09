@@ -33,6 +33,18 @@ import {
   shortId,
 } from "./approval-relay.mjs";
 
+/**
+ * Refus PERMANENT : porte sur le contenu de l'enveloppe, donc identique au
+ * prochain essai. Le superviseur s'en sert pour acker ET tracer plutot que de
+ * rejouer sans fin (message poison). Un echec sans ce drapeau vient du reseau :
+ * transitoire, non acke, retente.
+ */
+function refusPermanent(message) {
+  const e = new Error(message);
+  e.permanent = true;
+  return e;
+}
+
 export class TelegramConnector {
   /**
    * @param {object} opts
@@ -1072,6 +1084,26 @@ export class TelegramConnector {
   }
 
   /**
+   * Consigne un refus DEFINITIF dans le meme journal que les envois. Volontaire :
+   * l'histoire d'une enveloppe se lit d'un seul fichier, et un refus est une
+   * issue de livraison au meme titre qu'un envoi. Le statut est distinct de
+   * "sent" - on ne reproduit pas le mensonge que D2 a ferme, on nomme un refus
+   * comme un refus.
+   *
+   * Appele juste AVANT l'ack du superviseur : sans cette ligne ecrite, la raison
+   * du refus disparaitrait au moment meme ou l'on cesse de retenter.
+   */
+  tracerRefusDefinitif(envelope, raison) {
+    this.#trace({
+      envelope_id: envelope.id,
+      status: "refuse-definitivement",
+      from: envelope.from,
+      raison,
+      ts: new Date().toISOString(),
+    });
+  }
+
+  /**
    * Resout l'image d'un payload SORTANT. Rend `null` si le payload n'en demande
    * aucune (chemin texte normal), `{ok:true, bytes, mimeType, filename}` si elle
    * est livrable, `{ok:false, raison}` sinon - et un `ok:false` FAIT ECHOUER
@@ -1158,11 +1190,33 @@ export class TelegramConnector {
     // du 09/09 avait deux faces (une image resolvable ignoree, et une forme non
     // supportee ignoree) et toutes deux finissaient en texte seul trace "sent".
     // Un levier qui n'en restaurerait qu'une laisserait l'autre sans vecteur.
+    // VERROU DE DESTINATION #3 : DERNIER REMPART, LE CHAT DOIT ETRE APPAIRE.
+    //
+    // Les verrous #1 (agent = son connecteur) et #2 (chat_id d'agent ignore)
+    // vivent dans le superviseur, au routage. Celui-ci vit ICI, au bord du
+    // reseau, et il est deliberement redondant : c'est la DERNIERE ligne avant
+    // que des octets partent chez quelqu'un. Si une resolution future se trompe,
+    // ou si un chemin d'envoi neuf oublie de passer par le routage, un chat
+    // jamais appaire reste injoignable.
+    //
+    // Mesure du 09/09 : `isPaired` n'etait appele QUE sur les chemins entrants
+    // et les decisions de callback - zero occurrence dans tout deliverOut. Le
+    // connecteur envoyait donc sans jamais regarder a qui.
+    // Levier de falsification : verrou-sortie-sans-pairage.
+    if (p.chat_id != null && !this.isPaired(p.chat_id) && !sabotaged("verrou-sortie-sans-pairage")) {
+      throw refusPermanent(
+        `envoi refuse : le chat ${p.chat_id} n'est pas appaire a ce connecteur. ` +
+          `Rien n'a ete envoye.`
+      );
+    }
+
     const img = sabotaged("photo-sortante-muette") ? null : this.#resoudreImageSortante(p);
     if (img && !img.ok) {
-      // Lance plutot que d'emettre soi-meme : deliverToConnector attrape et
-      // trace channel.error stage "outbound", et surtout le bus n'est PAS ack.
-      throw new Error(img.raison);
+      // Lance plutot que d'emettre soi-meme : deliverToConnector attrape, et le
+      // bus n'est PAS ack tant que le refus n'a pas ete trace. `permanent` dit
+      // que ce refus porte sur le CONTENU : il sera identique au prochain essai,
+      // donc on ne le rejouera pas indefiniment (message poison).
+      throw refusPermanent(img.raison);
     }
 
     const attempt = seen ? (seen.attempts ?? 1) + 1 : 1;
