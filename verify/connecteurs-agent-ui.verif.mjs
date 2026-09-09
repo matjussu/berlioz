@@ -20,7 +20,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, deplierCartesProvider, etatCartesProvider } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const OUT = "verify/captures";
@@ -55,7 +55,40 @@ try {
     { timeout: 20_000 }
   );
 
+  // ---------- C0 : le groupement par marque, et son etat A L'ARRIVEE ----------
+  // Regle du 09/09 : replie par defaut, SAUF le groupe qui porte un item
+  // attribue a cet agent. claudette a vercel, et rien d'autre : la carte Vercel
+  // doit etre la seule ouverte. C'est une propriete de l'ETAT INITIAL, elle se
+  // mesure donc AVANT tout depli - apres, il n'y a plus rien a constater.
+  await s.page
+    .locator('[data-surface="connecteurs-agent"] [data-carte-provider]')
+    .first()
+    .waitFor({ timeout: 20_000 });
+  const cartes = await etatCartesProvider(s.page, "connecteurs-agent");
+  const ouvertes = cartes.filter((c) => c.ouvert).map((c) => c.provider);
+  check(
+    cartes.length >= 3,
+    `C0: les connecteurs sont groupes par marque (${cartes.length} cartes : ${cartes.map((c) => c.provider).join(", ")})`
+  );
+  check(
+    JSON.stringify(ouvertes) === JSON.stringify(["vercel"]),
+    `C0: seule la carte portant un connecteur attribue est ouverte a l'arrivee (ouvertes: ${JSON.stringify(ouvertes)})`
+  );
+  check(
+    cartes.every((c) => (c.actifs > 0) === c.ouvert),
+    "C0: aucune carte ouverte sans attribution, aucune carte attribuee repliee"
+  );
+  // Capture de l'etat REPLIE : c'est ce que Matteo verra en ouvrant le panneau.
+  await settle(s.page, { extraMs: 200 });
+  await s.page
+    .locator('[data-surface="connecteurs-agent"]')
+    .screenshot({ path: path.join(OUT, "connecteurs-groupes-replies.png") });
+
   // ---------- C1 : la section liste les connecteurs du catalogue ----------
+  // On deplie : ce que l'agent n'a PAS est derriere un depli depuis le 09/09.
+  // Le geste est celui de l'utilisateur qui veut ajouter un connecteur.
+  const nbDeplies = await deplierCartesProvider(s.page, "connecteurs-agent");
+  check(nbDeplies >= 2, `C1: les cartes repliees s'ouvrent au clic (${nbDeplies} ouvertes)`);
   await s.page
     .locator('[data-surface="connecteurs-agent"] [data-connecteur]')
     .first()

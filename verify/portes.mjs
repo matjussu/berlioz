@@ -64,3 +64,52 @@ export async function fermer(page, surface) {
     )
     .catch(() => {});
 }
+
+/**
+ * DEPLIE toutes les cartes provider d'une surface des Reglages.
+ *
+ * UNE PORTE NEUVE, apparue le 09/09 avec le groupement par marque. Avant, les
+ * items des trois sections (MCP, connecteurs, plugins) etaient tous dans le DOM
+ * en permanence. Depuis, un groupe REPLIE ne rend pas ses items du tout : un
+ * vecteur qui cherche `[data-connecteur="gmail"]` sans deplier attend un
+ * element qui n'existe pas, et il expire au lieu d'accuser.
+ *
+ * C'est le geste que fait l'utilisateur, pas un contournement : ce qui n'est
+ * pas attribue a l'agent est derriere un depli, et ce depli se clique.
+ *
+ * A n'appeler QU'APRES avoir constate l'etat initial des cartes - sinon le
+ * vecteur ne peut plus rien dire de ce qui etait ouvert a l'arrivee.
+ *
+ * @param page
+ * @param surface valeur de data-surface (ex: "connecteurs-agent")
+ * @returns le nombre de cartes ouvertes par cet appel
+ */
+export async function deplierCartesProvider(page, surface) {
+  const fermees = page.locator(
+    `[data-surface="${surface}"] [data-carte-provider][data-ouvert="non"] button[aria-expanded="false"]`,
+  );
+  let ouvertes = 0;
+  // On reprend la premiere carte fermee tant qu'il en reste : cliquer change le
+  // DOM, donc une liste capturee d'avance serait perimee des le premier clic.
+  for (let garde = 0; garde < 40; garde++) {
+    if ((await fermees.count()) === 0) break;
+    await fermees.first().click();
+    ouvertes += 1;
+    await page.waitForTimeout(40);
+  }
+  return ouvertes;
+}
+
+/**
+ * L'etat d'ouverture des cartes d'une surface, tel qu'il est A L'ECRAN.
+ * @returns [{provider, ouvert, actifs}]
+ */
+export async function etatCartesProvider(page, surface) {
+  return page.$$eval(`[data-surface="${surface}"] [data-carte-provider]`, (els) =>
+    els.map((e) => ({
+      provider: e.getAttribute("data-carte-provider"),
+      ouvert: e.getAttribute("data-ouvert") === "oui",
+      actifs: Number(e.getAttribute("data-actifs") ?? 0),
+    })),
+  );
+}

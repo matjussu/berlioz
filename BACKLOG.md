@@ -31,7 +31,7 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOTS 0 ET 1 LIVRÉS, LOT 2 (UI) OUVERT
+## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOTS 0 A 3 LIVRÉS, PR NON MERGÉE
 
 > Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
 > (engrenage de l'en-tête d'un agent), pas de la page nav `Reglages.tsx`. Design
@@ -85,9 +85,50 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
     contrôle positif de la garde - et **pas** sur le test de cohérence lui-même, ce qui
     est exactement pourquoi ce contrôle positif existe.
   - Suite unitaire : 210/210 (11 tests ajoutés), `tsc --noEmit` propre.
-- **Lot 2 - UI** - OUVERT. Sections par type, cartes provider dépliables, noms lisibles,
-  skills dans leur propre section, 2e bloc relabellé « vu en dernière session » et replié.
-- **Lot 3 - finition** - OUVERT. États fins, tri stable, replié/déplié par défaut, responsivité.
+- **Lot 2 - UI** - FAIT le 09/09. Quatre sections par TYPE dans la colonne gauche
+  (MCP, Connecteurs, Plugins, Skills), chacune groupant ses items en cartes provider
+  dépliables. Nouveau `CarteProvider.tsx` (dépliant + en-tête de section partagés) et
+  `src/lib/groupes-provider.mjs` (groupement pur, node-testable). 2e bloc relabellé
+  « Vu en dernière session » et replié : ce n'est pas de la configuration, c'est une
+  mesure de session, et son ancien titre le laissait croire.
+  - **L'ordre des sections n'est PAS alphabétique** : il descend par ce que le réglage
+    engage - un MCP exécute une commande, un connecteur décide de ce que l'agent voit,
+    un plugin de ce qu'il charge, un skill de ce qu'il sait faire.
+  - **Le tri des cartes ne dépend PAS des cases cochées**, et c'est le piège du lot :
+    un tri qui suit `actif` fait sauter la carte sous le curseur au moment où on
+    décoche, et le clic suivant tombe ailleurs. Tri alphabétique, « Maison » et
+    « Non attribué » épinglés en bas. `ouvertParDefaut` est figé au montage pour la
+    même raison : dérivé, décocher le dernier item d'un groupe le replierait pendant
+    qu'on le regarde.
+  - **Défaut trouvé en vérifiant, pas en relisant** : en prenant « actif = le serveur
+    démarrera » pour les MCP, un agent dont la déclaration n'a jamais été validée
+    voyait TOUTES ses cartes repliées - alors que cet écran existe pour lui faire
+    relire ces déclarations avant de les valider. Le repli cachait ce qu'on venait
+    regarder. Corrigé : la liste MCP est déjà l'inventaire propre de l'agent (son
+    `mcp.json`), donc tout y est attribué et tout s'ouvre ; « démarrera » reste dit
+    sur chaque ligne. Les deux autres sections filtrent un catalogue GLOBAL, elles
+    gardent le repli.
+  - **Logos officiels** (décision Matteo, 09/09, en cours de lot) : tracés extraits de
+    `simple-icons` 16.30.0, paquet récupéré HORS du dépôt - Berlioz ne gagne aucune
+    dépendance, les chemins sont recopiés inline. 8 marques sur 9 trouvées ; Context7
+    absent de la source, il garde le glyphe neutre en attendant l'arbitrage (le logo
+    Upstash, son éditeur, existe mais afficherait une marque différente du nom porté
+    par la carte). Les 4 marques quasi-noires (Vercel, Notion, Anthropic, Railway)
+    sont rendues en `currentColor` : le panneau sombre est `#1b1b1e` (index.css:247),
+    un triangle #000 dessus n'est pas un logo, c'est un trou. Forme officielle
+    conservée, seule la teinte suit le thème.
+  - **Une porte neuve pour les vecteurs** : un groupe replié ne rend PAS ses items.
+    `deplierCartesProvider` / `etatCartesProvider` posées dans `verify/portes.mjs`,
+    qui existe exactement pour ça. Le vecteur connecteurs constate l'état initial
+    AVANT de déplier - après, il n'y aurait plus rien à constater.
+- **Lot 3 - finition** - FAIT le 09/09. Tri stable et repli par défaut : traités au
+  Lot 2 avec leurs tests. Focus clavier : déjà couvert par la règle globale
+  `:focus-visible` (index.css:356), rien à ajouter. **Responsivité** : `w-[940px]`
+  était une largeur DURE - sous une fenêtre plus étroite que 940 + marges, le panneau
+  débordait et sa colonne de droite passait hors champ, sans défilement horizontal
+  pour la rattraper. Passé en `w-full max-w-[940px]` (même patron que Reglages.tsx:72)
+  et grille à une colonne sous 1024px, sinon la colonne de droite (300px fixes) rend
+  l'éditeur de personnalité inutilisable.
 - **Icônes** : SVG locaux inline monochromes. Contrainte mesurée, pas esthétique :
   `AgentAvatar.tsx:41` pose que rien d'extérieur n'entre dans la chaîne de rendu, et le
   dépôt ne porte aujourd'hui aucun logo tiers. Un logo servi par un CDN romprait cette

@@ -114,7 +114,25 @@ export function AgentSettings({
   // `undefined` = mesure en cours. mesure:false = le selecteur le DIT - il
   // ne retombe jamais en silence sur la table locale des libelles.
   const [listeModeles, setListeModeles] = useState<ListeModeles | undefined>(undefined);
+  // REGISTRE DES PROVIDERS, chargé UNE fois ici et descendu aux trois sections.
+  // Il vit dans le moteur (providers.mjs) : un second exemplaire dans le front
+  // aurait dérivé au premier arbitrage. `{}` tant qu'il n'est pas là - les
+  // groupes rendent alors l'id du provider, jamais une case vide.
+  const [providers, setProviders] = useState<Record<string, { nom: string }>>({});
   const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    let vivant = true;
+    agentHost
+      .request<{ providers: Record<string, { nom: string }> }>("providers.catalogue", undefined)
+      .then((r) => vivant && setProviders(r.providers ?? {}))
+      // Un échec ne casse pas le panneau : les cartes porteront l'id du
+      // provider au lieu de son nom. C'est moins joli, et ce n'est pas faux.
+      .catch(() => {});
+    return () => {
+      vivant = false;
+    };
+  }, []);
 
   // Liste des modeles + capacites d'effort, MESUREES aupres du SDK (meme
   // sonde, mise en cache cote moteur). A l'ouverture du panneau et a chaque
@@ -220,8 +238,14 @@ export function AgentSettings({
   const nbUtilises = lignes.filter((l) => l.fois > 0).length;
 
   return (
-    <div data-surface="reglages-agent" className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-rk-voile p-8">
-      <div className="rk-scale-in flex max-h-full w-[940px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
+    // LARGEUR PLAFONNEE, PAS FIXE. `w-[940px]` etait une largeur DURE : sous une
+    // fenetre plus etroite que 940 + 2x32 de marge, le panneau debordait de
+    // l'ecran et sa colonne de droite passait hors champ - sans barre de
+    // defilement horizontale pour la rattraper, puisque le conteneur ne defile
+    // qu'en vertical. Berlioz est une application de bureau, mais sa fenetre se
+    // redimensionne. Meme patron que Reglages.tsx:72 (`w-full max-w-[860px]`).
+    <div data-surface="reglages-agent" className="rk-fade fixed inset-0 z-50 flex items-center justify-center bg-rk-voile p-4 lg:p-8">
+      <div className="rk-scale-in flex max-h-full w-full max-w-[940px] flex-col overflow-hidden border border-rk-line bg-rk-panel">
         <div className="flex flex-none items-center justify-between border-b border-rk-line px-6 py-[18px]">
           <div className="flex items-center gap-2.5">
             <AgentAvatar slug={agent.slug} taille={22} etat="actif" />
@@ -247,7 +271,12 @@ export function AgentSettings({
           </div>
         </div>
 
-        <div className="grid flex-1 grid-cols-[1fr_300px] gap-7 overflow-y-auto p-6">
+        {/* UNE COLONNE SOUS 1024px. A deux colonnes sur une fenetre etroite, la
+            colonne de droite (300px fixes) mange la moitie de la place et la
+            personnalite - qui est un editeur de texte - devient inutilisable.
+            Le seul point de rupture du panneau, et il est ici parce que c'est
+            le seul endroit ou la mise en page a deux lectures possibles. */}
+        <div className="grid flex-1 grid-cols-1 gap-7 overflow-y-auto p-6 lg:grid-cols-[1fr_300px]">
           {/* ---------- personnalite : LE vrai CLAUDE.md ---------- */}
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
@@ -289,33 +318,26 @@ export function AgentSettings({
               <RolePairsAgent agent={agent} agents={agents} onChanged={onChanged} />
             </div>
 
-            {/* ---------- SERVEURS MCP ----------
-                Sous les droits, et pour la meme raison, un cran plus fort : un
-                serveur MCP n'est pas une permission, il EXECUTE une commande.
-                `allowed_tools` decide de ce qui reveille un humain ; ceci
-                decide de ce qui demarre. Les deux vont ensemble, et aucun des
-                deux ne va dans la colonne des preferences. */}
-            <div className="mt-2 border-t border-rk-line pt-5">
-              <McpAgent agent={agent} />
-            </div>
+            {/* ---------- LES QUATRE SECTIONS, PAR TYPE ----------
+                Elles etaient trois blocs empiles, tries alphabetiquement, sans
+                regroupement : MCP en cles techniques brutes, connecteurs et
+                plugins a plat, skills reduits a un compteur. Depuis le 09/09
+                chaque section groupe ses items en cartes par MARQUE, et les
+                skills ont leur propre section.
 
-            {/* ---------- CONNECTEURS claude.ai ----------
-                Voisin des serveurs MCP, et pour la meme famille de raison :
-                ceci decide de ce que l'agent PEUT VOIR, connecteur par
-                connecteur. Un connecteur decoche n'est pas monte pour lui -
-                c'est du moindre privilege, pas une preference, d'ou sa place
-                ici et non dans la colonne de droite. */}
-            <div className="mt-2 border-t border-rk-line pt-5">
-              <ConnecteursAgent agent={agent} />
-            </div>
+                L'ORDRE DES SECTIONS N'EST PAS ALPHABETIQUE, il descend par ce
+                que le reglage engage : un serveur MCP EXECUTE une commande, un
+                connecteur decide de ce que l'agent PEUT VOIR, un plugin de ce
+                qu'il CHARGE, un skill de ce qu'il sait faire. C'est la meme
+                raison qui les met ici et non dans la colonne de droite, qui est
+                celle des preferences.
 
-            {/* ---------- PLUGINS ET SKILLS ----------
-                Voisin des connecteurs, meme famille : ceci decide de ce que
-                l'agent CHARGE au demarrage. Un plugin decoche ne monte pas son
-                contexte du tout - c'est une separation de contexte, pas une
-                preference, d'ou sa place ici et non dans la colonne de droite. */}
-            <div className="mt-2 border-t border-rk-line pt-5">
-              <PluginsSkillsAgent agent={agent} />
+                Le registre `providers` descend d'ici : une seule requete pour
+                les trois sections. */}
+            <div className="mt-2 flex flex-col gap-7 border-t border-rk-line pt-5">
+              <McpAgent agent={agent} providers={providers} />
+              <ConnecteursAgent agent={agent} providers={providers} />
+              <PluginsSkillsAgent agent={agent} providers={providers} />
             </div>
           </div>
 
@@ -543,17 +565,33 @@ export function AgentSettings({
               </span>
             </Bloc>
 
-            {/* Outils, skills et MCP : UTILISE vs DISPONIBLE, compteurs reels. */}
-            <Bloc
-              titre="Outils, skills &amp; MCP"
-              extra={
-                lignes.length > 0 ? (
-                  <span className="text-[11px] text-rk-faint">
-                    {nbUtilises} utilisés / {lignes.length}
-                  </span>
-                ) : null
-              }
-            >
+            {/* ---------- VU EN DERNIERE SESSION ----------
+                CE BLOC N'EST PAS DE LA CONFIGURATION, et son ancien titre le
+                laissait croire. C'est une MESURE DE SESSION (system/init du
+                SDK) : pour un agent arrete, il decrit la DERNIERE session, pas
+                l'etat courant. Range parmi des reglages qui, eux, s'editent, il
+                se lisait comme la liste de ce que l'agent a - alors qu'aucune
+                de ses lignes ne se coche.
+
+                D'ou deux changements le 09/09 : il DIT ce qu'il est dans son
+                titre, et il est REPLIE par defaut. Les quatre sections de
+                gauche portent desormais la configuration ; celui-ci n'est plus
+                qu'un temoin, et un temoin n'a pas a occuper l'ecran.
+
+                Il reste a plat, sans cartes par marque : les noms qu'il porte
+                viennent de mcpServerStatus et ne sont PAS les ids des
+                catalogues - les grouper demanderait un second mapping, sur des
+                noms qu'aucun catalogue ne gouverne. */}
+            <details data-bloc="vu-derniere-session" className="group">
+              <summary className="mb-2.5 flex cursor-pointer items-baseline justify-between list-none">
+                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
+                  Vu en dernière session
+                </span>
+                <span className="text-[11px] text-rk-faint">
+                  {lignes.length > 0 ? `${nbUtilises} utilisés / ${lignes.length}` : "rien mesuré"}
+                </span>
+              </summary>
+              <div className="flex flex-col gap-2.5">
               {lignes.length === 0 ? (
                 // Rien de MESURE : on le dit, on n'affiche pas une liste vide
                 // comme si l'agent n'avait aucun outil.
@@ -589,7 +627,8 @@ export function AgentSettings({
                   </span>
                 </>
               )}
-            </Bloc>
+              </div>
+            </details>
 
             {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
           </div>

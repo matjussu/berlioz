@@ -380,3 +380,40 @@ test("entete d'actions agent, bouton Endormir", async ({ page }) => {
   await settle(page);
   await expect(page.locator('[data-surface="agent-entete-actions"]')).toHaveScreenshot("agent-entete-endormir.png");
 });
+
+// ---------------------------------------------------------------------------
+// LES CARTES PROVIDER DES REGLAGES (lot 2, 09/09).
+//
+// POURQUOI UNE BASELINE ICI. Les vecteurs d'interactions prouvent des points -
+// le groupement existe, la bonne carte s'ouvre, la fraction s'affiche. Aucun ne
+// voit ce qui fait l'interet de cette refonte : les LOGOS. Un tracé de marque
+// mal cadre, deborde de son viewBox, ou invisible sur le fond, passe tous les
+// tests fonctionnels sans exception.
+//
+// AGENT NEUF, ET C'EST LE BON DECOR : sans attribution, TOUTES les cartes sont
+// repliees - donc toutes les en-tetes, donc tous les logos, sont a l'ecran en
+// meme temps. C'est l'etat le plus dense en logos que le panneau puisse rendre.
+//
+// La section PLUGINS et pas les connecteurs : le releve de statut des
+// connecteurs est une sonde reseau au cold-start, son compte passe de "statut en
+// cours" a "0 connecte" - une baseline dessus flakerait sur la sonde, pas sur le
+// rendu. Les logos des connecteurs sont juges par l'oracle vision sur les
+// captures du vecteur, qui n'a pas cette contrainte.
+// ---------------------------------------------------------------------------
+test("cartes provider des reglages, agent neuf (toutes repliees)", async ({ page }) => {
+  await rpc("agent.create", { slug: "vitrine", name: "Vitrine" });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.waitForFunction(appMontee, { timeout: 30_000 });
+  await ouvrirAgent(page, "Vitrine");
+  await page.click("button[aria-label='Réglages de Vitrine']");
+  await page.waitForFunction(
+    () => document.querySelectorAll('[data-surface="plugins-skills-agent"] [data-carte-provider]').length >= 5,
+    { timeout: 15_000 },
+  );
+  await settle(page);
+  await expect(page.locator('[data-surface="plugins-skills-agent"]')).toHaveScreenshot(
+    "reglages-cartes-provider.png",
+  );
+});

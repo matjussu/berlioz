@@ -161,6 +161,16 @@ const SABOTAGES_UI = {
   // Meme selecteur pur deriverColonnes, meme injection node que les trois ci-dessus.
   "en-cours-ignore-clos":
     "les colonnes En cours et Bloquee ignorent clos : une carte close (orpheline archivee) reste coincee dans sa colonne live au lieu d'en sortir",
+
+  // --- ecran Reglages : groupement par provider (lot 2, 09/09) ---
+  //
+  // Les deux proprietes du groupement, et aucune n'est visible sur une capture :
+  // elles se voient sur le GESTE. La premiere surtout - un tri qui suit les
+  // cases fait sauter la carte sous le curseur au moment ou on decoche.
+  "groupes-tri-suit-actifs":
+    "l'ordre des cartes provider se met a dependre des cases cochees : la carte saute sous le curseur au clic, et le clic suivant tombe sur une autre carte",
+  "groupes-tout-replie":
+    "aucun groupe ne s'ouvre a l'arrivee, meme celui qui porte les items attribues a l'agent : ce que l'agent voit reellement est cache derriere un depli",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

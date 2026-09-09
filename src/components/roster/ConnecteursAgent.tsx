@@ -31,10 +31,17 @@
 import { useEffect, useState } from "react";
 import { agentHost, type AgentStatus } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
+import { grouperParProvider } from "@/lib/groupes-provider.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
+import { CarteProvider, SectionReglage } from "./CarteProvider";
 
 interface DefConnecteur {
   nom: string;
   url: string;
+  /** Id de provider servi par le moteur (connecteurs-par-agent.mjs). Optionnel :
+   *  un moteur plus ancien ne l'envoie pas, l'item tombe alors en "Non attribué"
+   *  plutot que de casser l'ecran. */
+  provider?: string;
 }
 
 /** Releve de statut, GLOBAL (tous connecteurs connus), rendu par le moteur.
@@ -58,7 +65,16 @@ interface ReponseBascule {
   redemarrage_requis: boolean;
 }
 
-export function ConnecteursAgent({ agent }: { agent: AgentStatus }) {
+export function ConnecteursAgent({
+  agent,
+  providers,
+}: {
+  agent: AgentStatus;
+  // Le registre des noms de provider, servi par le moteur (providers.catalogue)
+  // et descendu par le panneau : un second exemplaire cote front deriverait au
+  // premier arbitrage.
+  providers: Record<string, { nom: string }>;
+}) {
   const [vue, setVue] = useState<VueConnecteurs | null>(null);
   const [statut, setStatut] = useState<StatutConnecteurs | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -143,22 +159,37 @@ export function ConnecteursAgent({ agent }: { agent: AgentStatus }) {
   // sait pas est la pire facon de ne pas savoir.
   if (!vue) {
     return (
-      <div data-surface="connecteurs-agent" className="flex flex-col gap-2">
-        <span className="rk-libelle">Connecteurs claude.ai</span>
-        {erreur ? (
-          <p className="rk-prose rk-prose-fort">
-            Les connecteurs de {agent.name} n’ont pas pu être lus : {erreur}
-          </p>
-        ) : (
-          <p className="rk-prose">Lecture des connecteurs…</p>
-        )}
+      <div data-surface="connecteurs-agent">
+        <SectionReglage titre="Connecteurs claude.ai">
+          {erreur ? (
+            <p className="rk-prose rk-prose-fort">
+              Les connecteurs de {agent.name} n’ont pas pu être lus : {erreur}
+            </p>
+          ) : (
+            <p className="rk-prose">Lecture des connecteurs…</p>
+          )}
+        </SectionReglage>
       </div>
     );
   }
 
-  const ids = Object.keys(vue.catalogue).sort((a, b) =>
-    (vue.catalogue[a]?.nom ?? a).localeCompare(vue.catalogue[b]?.nom ?? b, "fr"),
-  );
+  // Les items, TRIÉS PAR NOM AVANT groupement : l'ordre dans une carte suit
+  // l'entrée (le groupement est stable), c'est donc ici qu'il se décide.
+  const items = Object.keys(vue.catalogue)
+    .map((id) => ({
+      id,
+      nom: vue.catalogue[id]?.nom ?? id,
+      url: vue.catalogue[id]?.url ?? "",
+      provider: vue.catalogue[id]?.provider,
+      actif: vue.attribues.includes(id),
+    }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+
+  const groupes = grouperParProvider(items, providers, {
+    triSuitActifs: uiSabotaged("groupes-tri-suit-actifs"),
+    toutReplie: uiSabotaged("groupes-tout-replie"),
+  });
+
   const attribues = new Set(vue.attribues);
   const enChauffe = !statut || statut.chargement;
   // Compte des connectes : n'a de sens qu'une fois la chauffe finie. Pendant la
@@ -167,87 +198,106 @@ export function ConnecteursAgent({ agent }: { agent: AgentStatus }) {
     ? null
     : vue.attribues.filter((id) => statut!.statuts[id] === "connected").length;
 
+  const compte =
+    items.length === 0
+      ? "aucun connu"
+      : enChauffe
+        ? `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · statut en cours…`
+        : `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · ${nbConnectes} connecté${(nbConnectes ?? 0) > 1 ? "s" : ""}`;
+
   return (
-    <div data-surface="connecteurs-agent" className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-3">
-        <span className="rk-libelle">Connecteurs claude.ai</span>
-        <span className="rk-libelle-fin">
-          {ids.length === 0
-            ? "aucun connu"
-            : enChauffe
-              ? `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · statut en cours…`
-              : `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · ${nbConnectes} connecté${(nbConnectes ?? 0) > 1 ? "s" : ""}`}
-        </span>
-      </div>
+    <div data-surface="connecteurs-agent">
+      <SectionReglage
+        titre="Connecteurs claude.ai"
+        compte={compte}
+        enTete={
+          /* LE SENS DU MOINDRE PRIVILEGE, dit en une phrase. Qui ne lit rien
+             d'autre lit au moins la seule chose qui pouvait le surprendre : la
+             liste n'est pas ce qui existe, c'est ce que CET agent voit. */
+          <p className="rk-prose">
+            {agent.name} ne voit que les connecteurs cochés. Décocher en retire l’accès à cet
+            agent, sans toucher aux autres.
+          </p>
+        }
+      >
+        {items.length === 0 ? (
+          <p className="rk-prose">
+            Aucun connecteur claude.ai connu. Ils apparaissent ici dès qu’un connecteur est
+            déclaré pour le compte.
+          </p>
+        ) : (
+          groupes.map((g) => (
+            <CarteProvider
+              key={g.provider}
+              provider={g.provider}
+              nom={g.nom}
+              nbItems={g.nbItems}
+              nbActifs={g.nbActifs}
+              ouvertParDefaut={g.ouvertParDefaut}
+            >
+              {g.items.map((item, i) => {
+                const actif = attribues.has(item.id);
+                const occupe = enVol === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-connecteur={item.id}
+                    data-attribue={actif ? "oui" : "non"}
+                    disabled={occupe}
+                    onClick={() => void basculer(item.id, actif)}
+                    className={[
+                      "flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors",
+                      i === 0 ? "" : "border-t border-rk-line",
+                      occupe ? "opacity-60" : "hover:bg-rk-sel",
+                    ].join(" ")}
+                  >
+                    {/* Case cochee/decochee - meme vocabulaire visuel que les
+                        selecteurs modele/effort du panneau. */}
+                    <span
+                      className={[
+                        "flex size-3.5 flex-none items-center justify-center border",
+                        actif ? "border-rk-accent" : "border-rk-line",
+                      ].join(" ")}
+                    >
+                      {actif && <span className="size-1.5 bg-rk-accent" />}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span
+                        className={`truncate text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
+                      >
+                        {item.nom}
+                      </span>
+                      {/* L'url reste visible : c'est elle qui identifie
+                          reellement le connecteur monte, le libelle n'est
+                          qu'un nom. */}
+                      <span className="truncate font-mono text-[11px] text-rk-faint">
+                        {item.url || item.id}
+                      </span>
+                    </span>
+                    {/* BADGE DE STATUT REEL, seulement pour les attribues : un
+                        connecteur non coche n'est pas monte pour l'agent, il
+                        n'a donc pas de statut a montrer. */}
+                    {actif && <BadgeStatut id={item.id} statut={statut} />}
+                  </button>
+                );
+              })}
+            </CarteProvider>
+          ))
+        )}
 
-      {/* LE SENS DU MOINDRE PRIVILEGE, dit en une phrase. Qui ne lit rien
-          d'autre lit au moins la seule chose qui pouvait le surprendre : la
-          liste n'est pas ce qui existe, c'est ce que CET agent voit. */}
-      <p className="rk-prose">
-        {agent.name} ne voit que les connecteurs cochés. Décocher en retire l’accès à cet agent,
-        sans toucher aux autres.
-      </p>
+        {statut && !statut.chargement && statut.mesure_a && (
+          <span className="text-[11px] text-rk-ghost">
+            Statut mesuré {formatRelative(statut.mesure_a)}.
+          </span>
+        )}
 
-      {ids.length === 0 ? (
-        <p className="rk-prose">
-          Aucun connecteur claude.ai connu. Ils apparaissent ici dès qu’un connecteur est déclaré
-          pour le compte.
-        </p>
-      ) : (
-        <div className="flex flex-col overflow-hidden border border-rk-line">
-          {ids.map((id, i) => {
-            const def = vue.catalogue[id];
-            const actif = attribues.has(id);
-            const occupe = enVol === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-connecteur={id}
-                data-attribue={actif ? "oui" : "non"}
-                disabled={occupe}
-                onClick={() => void basculer(id, actif)}
-                className={[
-                  "flex items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors",
-                  i === 0 ? "" : "border-t border-rk-line",
-                  occupe ? "opacity-60" : "hover:bg-rk-sel",
-                ].join(" ")}
-              >
-                {/* Case cochee/decochee - meme vocabulaire visuel que les
-                    selecteurs modele/effort du panneau. */}
-                <span
-                  className={[
-                    "flex size-3.5 flex-none items-center justify-center border",
-                    actif ? "border-rk-accent" : "border-rk-line",
-                  ].join(" ")}
-                >
-                  {actif && <span className="size-1.5 bg-rk-accent" />}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`truncate text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}>
-                    {def?.nom ?? id}
-                  </span>
-                  <span className="truncate font-mono text-[11px] text-rk-faint">{def?.url ?? id}</span>
-                </span>
-                {/* BADGE DE STATUT REEL, seulement pour les attribues : un
-                    connecteur non coche n'est pas monte pour l'agent, il n'a
-                    donc pas de statut a montrer. */}
-                {actif && <BadgeStatut id={id} statut={statut} />}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {statut && !statut.chargement && statut.mesure_a && (
-        <span className="text-[11px] text-rk-ghost">Statut mesuré {formatRelative(statut.mesure_a)}.</span>
-      )}
-
-      {message && <span className="rk-libelle-fin">{message}</span>}
-      {erreurGeste && <span className="text-[12.5px] text-rk-accent-txt">{erreurGeste}</span>}
-      {erreur && vue && (
-        <span className="text-[11px] text-rk-ghost">Statut indisponible : {erreur}</span>
-      )}
+        {message && <span className="rk-libelle-fin">{message}</span>}
+        {erreurGeste && <span className="text-[12.5px] text-rk-accent-txt">{erreurGeste}</span>}
+        {erreur && vue && (
+          <span className="text-[11px] text-rk-ghost">Statut indisponible : {erreur}</span>
+        )}
+      </SectionReglage>
     </div>
   );
 }
