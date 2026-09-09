@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - LIVRE, PR #168 NON MERGEE, REGRESSION VISUELLE NON TOURNEE
+## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
 > ENVOIE s'y affichait, une photo que l'agent envoie non (asymetrie mesuree le 09/09 en repondant
@@ -92,11 +92,55 @@ Consequences, ecrites pour qu'on ne les oublie pas :
   des deux issues. **Il ne lui manque que sa baseline**, a generer au retour du harnais - il n'y a
   rien a reconcevoir.
 - La verification visuelle de ce lot est donc une **recette live par Matteo**, pas une baseline.
+  **FAITE ET PASSEE le 09/09** : les DEUX gestes verifies par Matteo dans la vue conversation -
+  (1) fichier existant -> chip nom + taille cote agent ; (2) fichier INEXISTANT -> bulle d'echec
+  portant sa raison. Le (2) est le vrai apport du lot et il marche : **les echecs d'envoi sont
+  enfin visibles dans le fil**, alors qu'ils ne vivaient que dans `sent.jsonl`. Un (1) vert sans
+  (2) aurait valu "a moitie livre" - ce n'est pas le cas.
+  Deploiement : front + moteur (rebuild `.exe`), moteur frais PID 158732 sur l'arbre 7738fb6,
+  build discrimine par deux temoins independants (`grep -c "chat.outbound" dist/assets/*.js` = 1,
+  et le hash du nouveau front present dans le nouvel exe / absent de l'ancien).
 - Le fix du harnais visuel est un chantier d'OUTILLAGE distinct, mis en file par Jarvis. Il ne
   releve pas de cet ordre : il casse pour tous les specs.
 
 Ce qui EST prouve : gate statique (typecheck + build), 9 suites moteur+front vertes dont le vecteur
 unitaire de projection (7 cas) et le vecteur d'emission, et la falsification.
+
+---
+
+## 0-vicies. DETTE D'OUTILLAGE - reparer le harnais de regression visuelle (2026-09-09) - OUVERT
+
+> Ouvert le 09/09 sur constat, pas sur intention. Ce n'est pas un chantier produit : c'est
+> l'instrument de preuve qui ne fonctionne plus, donc tout lot UI livre a partir d'aujourd'hui
+> perd sa regression visuelle.
+
+**Le constat, mesure.** Le harnais Playwright echoue en timeout sur
+`button:has-text('Relancer Jarvis')`, avant toute capture. **Ce n'est pas propre a un spec** :
+controle positif fait le 09/09 sur `verify/visual-messages-telegram.spec.mjs`, un spec
+PRE-EXISTANT qui ne touche aucun code du lot en cours - il echoue A L'IDENTIQUE, meme selecteur,
+meme endroit. Le harnais est donc casse pour TOUS les specs visuels.
+
+**Limite de ce constat, gardee volontairement** : le controle n'a PAS ete rejoue sur un checkout
+vierge. "Pre-existant" est fortement etaye, **pas prouve**. Une hypothese reste ouverte et n'a pas
+pu etre ecartee : qu'un Berlioz VIVANT tournant en parallele gene le harnais de test, meme s'il
+prend un port ephemere (18790+) et que `pont-de-test.mjs` refuse de tuer les ports de production.
+Le premier geste du chantier devrait etre de trancher ca - c'est peu couteux et ca oriente tout le
+reste.
+
+**Ce que la dette coute, concretement :**
+- `verify/visual-media-sortant.spec.mjs` est ECRIT ET COMMITE (horloge masquee, attente des deux
+  issues) mais **sans baseline** : il ne lui manque que sa generation, il n'y a rien a reconcevoir.
+- Le lot media-sortant (0-undevicies) a du etre valide par recette live a la place de l'oracle
+  vision. Ca a marche, mais une recette live ne se rejoue pas a chaque commit : la regression, elle,
+  n'est plus gardee.
+- Les baselines conversation deja perimees (relevees le matin du 09/09) ne peuvent pas etre
+  regenerees tant que le harnais ne tourne pas. Les deux sujets sont le meme (rattachement decide
+  par Jarvis le 09/09).
+
+**Piege a ne pas reproduire en le reparant** : ne PAS lancer `--update-snapshots` en aveugle sur la
+suite entiere pour "repartir propre". Un drapeau qui ecrit se lance sur la cible NOMMEE - un
+passage large repeindrait des baselines refusees et figerait des faux verts au pixel. Regenerer
+deliberement, cibles nommees, relues une par une.
 
 ---
 
