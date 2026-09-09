@@ -31,7 +31,7 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
-## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOT 0 LIVRÉ, EN ATTENTE D'ARBITRAGE
+## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOTS 0 ET 1 LIVRÉS, LOT 2 (UI) OUVERT
 
 > Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
 > (engrenage de l'en-tête d'un agent), pas de la page nav `Reglages.tsx`. Design
@@ -55,7 +55,36 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
   table ouverte avec un défaut défini, et non un catalogue. Défaut proposé :
   « Non attribué », distinct de « Maison » - ranger un import tiers dans « Maison »
   serait faux en silence.
-- **Lot 1 - data** - OUVERT, bloqué sur l'arbitrage des 6 ambigus.
+- **Lot 1 - data** - FAIT le 09/09, arbitrages rendus par Jarvis le matin même.
+  Nouveau `sidecar/src/mcp/providers.mjs` : registre `PROVIDERS` (16 entrées, chacune
+  portant SA SOURCE dans la donnée et non dans un document à côté, qui aurait dérivé),
+  table ouverte `PROVIDER_MCP` et défaut `NON_ATTRIBUE`. Champs `provider` posés sur
+  les deux catalogues ; libellés connecteurs débarrassés du préfixe « claude.ai » ;
+  `nom`/`note` scindés côté plugins. Icônes : `src/components/roster/icones-provider.tsx`,
+  16 glyphes SVG inline monochromes.
+  - Arbitrages appliqués : superpowers -> Superpowers ; context7 -> Context7 (et non
+    Upstash que déclare le manifeste) ; **qmd -> groupe `qmd`** (ni Maison, tiers ; ni
+    `@tobilu`, scope npm nu) ; pdf-reader -> Sylphx ; **whisper -> `Whisper`**, la
+    technologie et non OpenAI, sans logo - le serveur exécute whisper.cpp en local et
+    n'appelle aucun service OpenAI ; pencil non mappé, il tombe en « Non attribué ».
+  - **Vérifié sur le fil, pas seulement dans les fichiers** : sonde à sec sur un vrai
+    superviseur (workspace temporaire, agent portant un serveur mappé et un serveur
+    inconnu). `agent.mcp.etat` rend `providers` avec `serveur-jamais-vu -> non-attribue`,
+    `agent.plugins` rend `provider`+`note`, `agent.connecteurs` rend `provider`, et le
+    nouveau verbe `providers.catalogue` sert les 16 noms. Un lot de données dont la
+    donnée n'atteint pas le fil n'est qu'une session de debug reportée au Lot 2.
+  - **Le risque réel du lot était ailleurs que dans les nouveaux champs** : les libellés
+    connecteurs ont été réécrits dans le MÊME objet que `url`, qui est la clé de
+    jointure du statut (`statut-connecteurs.mjs:mapperStatuts`). Un test rejoue donc la
+    jointure sur les URLs du catalogue, avec son contrôle positif (sans mesure, tout
+    doit rendre `absent` - sinon le test serait vert sur un `mapperStatuts` qui répond
+    « connected » à tout le monde).
+  - Garanties falsifiées (règle 9), 2 leviers, `pnpm test:providers:falsify` :
+    `providers-defaut-maison` (un inconnu retombe sous Maison) rougit sur le test du
+    défaut ; `providers-coherence-muette` (la garde rend toujours `[]`) rougit sur le
+    contrôle positif de la garde - et **pas** sur le test de cohérence lui-même, ce qui
+    est exactement pourquoi ce contrôle positif existe.
+  - Suite unitaire : 210/210 (11 tests ajoutés), `tsc --noEmit` propre.
 - **Lot 2 - UI** - OUVERT. Sections par type, cartes provider dépliables, noms lisibles,
   skills dans leur propre section, 2e bloc relabellé « vu en dernière session » et replié.
 - **Lot 3 - finition** - OUVERT. États fins, tri stable, replié/déplié par défaut, responsivité.
