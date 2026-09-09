@@ -530,6 +530,28 @@ d'usage réel du 07/09, aucune capacité nouvelle.
   palier branché, la carte du prompt citerait un outil absent et G13 deviendrait un mensonge. Une ligne
   de commentaire liant G13 à ce fait. Relevé Jarvis sur #153.
 
+**DÉFAUTS MESURÉS EN HÉBERGÉ (09/09, recette du poste par Jarvis - OUVERTS)** : trois frictions
+relevées pendant un run RÉEL d'un agent hébergé le 09/09. Mesure Jarvis (je consigne son relevé, je
+ne l'ai pas reproduit moi-même - règle 13).
+- **D1 - `poste_capture` cassé pour un agent hébergé** - OUVERT. L'outil natif `poste_capture` renvoie
+  une erreur de validation MCP (`invalid_union` sur `content[1]`) : le résultat image ne passe pas le
+  runtime de l'agent hébergé - ni la forme `text`, ni la forme `data/mimeType` n'est jugée valide.
+  Conséquence : un agent hébergé ne peut PAS obtenir de capture d'écran par l'outil natif. Contournement
+  actuel : PNG local. À corriger côté forme du `content` retourné par `poste_capture` pour qu'il satisfasse
+  le runtime hébergé. Mesure Jarvis 09/09.
+- **D2 - envoi photo SORTANTE non branché (bus -> connecteur Telegram)** - OUVERT. `bus_publish` avec
+  `payload {text, attachments:[{type:image, mimeType, path}]}` est ACCEPTÉ (retour "message publié") mais
+  la photo N'ARRIVE PAS sur Telegram (non-réception confirmée par Matteo le 09/09). Le connecteur Telegram
+  SORTANT ne consomme pas le champ `attachments` en hébergé : publication silencieusement partielle (le
+  texte passe, l'image est perdue sans erreur). À brancher côté `deliverToConnector` Telegram (consommer
+  `attachments`), OU faire échouer/signaler la publication quand un attachment ne peut pas être livré plutôt
+  que de rendre "publié". Contournement actuel : PNG local. Mesure Jarvis 09/09.
+- **D3 (bonus, même run) - le type de message bus `order` exige un `titre` non documenté** - OUVERT. Émettre
+  un message bus de type `order` échoue avec "titre manquant" : le schéma de payload impose un champ `titre`
+  que l'appelant hébergé n'a pas côté contrat. Contournement du run : l'ordre a été dispatché en type `info`.
+  À réconcilier (documenter le champ requis dans le contrat de l'émetteur, ou assouplir le schéma). Mesure
+  Jarvis 09/09.
+
 ## 0. Migration hébergement visible (2026-08-19) — reprise active
 
 > Projet réactivé le 2026-08-19 : héberger Jarvis + Claudette DANS Berlioz, visibles/pilotables
