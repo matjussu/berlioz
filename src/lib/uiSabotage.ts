@@ -2,13 +2,12 @@
 // sidecar/src/sabotage.mjs).
 //
 // Principe (incident du 2026-07-20, generalise a l'UI) : une garantie doit
-// prouver qu'elle sait ECHOUER. Le pont Conformite garantit que l'ecran REND
-// fidelement le verdict du moteur (rouge pour une divergence, gris pour un non
-// mesure). Cette garantie de RENDU doit donc pouvoir etre CASSEE a la demande :
-// on force le rendu a afficher "match" partout, et le vecteur verify
-// (verify/pont-visibilite-ui.verif.mjs) DOIT alors ROUGIR - la divergence
-// injectee apparait faussement verte a l'ecran. Si le vecteur restait vert avec
-// ce levier actif, il ne mesurerait pas le RENDU reel, seulement le moteur.
+// prouver qu'elle sait ECHOUER. Exemple encore vivant, `barre-modele-echo` : la
+// barre d'etat garantit qu'elle montre le modele REELLEMENT monte et non l'echo
+// de la requete. Cette garantie de RENDU doit pouvoir etre CASSEE a la demande :
+// sous le levier, l'ecran retombe sur l'echo, et le vecteur qui exige "la barre
+// montre le modele reel" DOIT alors ROUGIR. S'il restait vert avec le levier
+// actif, il ne mesurerait pas le RENDU, seulement le moteur.
 //
 // C'est "prove the proof" applique a la couche UI : sans levier, l'ecran est
 // honnete ; avec levier, il ment, et le test le voit.
@@ -18,8 +17,8 @@
 // partout ailleurs : aucun effet en production, ou la cle n'existe pas.
 
 const SABOTAGES_UI = {
-  "pont-ui-tout-vert":
-    "le rendu du verdict affiche 'match' quel que soit le verdict moteur (casse la fidelite du rendu)",
+  // Le levier `pont-ui-tout-vert` (fidelite du rendu des verdicts) a ete retire
+  // le 2026-09-10 avec la surface Conformite : plus d'ecran a falsifier.
   // L'horloge epinglable (lib/horloge.ts) est INERTE hors harnais par
   // construction : sans la cle, elle rend Date.now(). C'est une garantie
   // STRUCTURELLE, donc non falsifiable telle quelle - et une garantie qu'on ne

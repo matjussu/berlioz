@@ -40,7 +40,6 @@ export function AgentPane({
   onReconnect,
   onDecide,
   onReglages,
-  onConformite,
   onFermer,
 }: {
   agent: AgentStatus;
@@ -55,7 +54,6 @@ export function AgentPane({
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
-  onConformite: () => void;
   /** Present quand le panneau coulisse au-dessus d'un autre ecran. Absent
    *  quand la fenetre agent EST l'ecran (premier lancement, moteur muet). */
   onFermer?: () => void;
@@ -85,9 +83,9 @@ export function AgentPane({
     <main data-surface="conversation-agent" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
       {/* En-tete. L'identite de l'agent est portee par son AVATAR, plus par un
           liseret teinte : la teinte demandait d'avoir appris la convention, et
-          un degrade n'existe pas dans ce systeme. Les deux portes (conformite,
-          reglages) sont des mots, pas des pictogrammes - la charte n'a aucune
-          icone dessinee, et un mot n'a pas besoin d'infobulle pour se lire. */}
+          un degrade n'existe pas dans ce systeme. La porte des reglages est un
+          mot, pas un pictogramme - la charte n'a aucune icone dessinee, et un
+          mot n'a pas besoin d'infobulle pour se lire. */}
       <div className="flex h-[52px] flex-none items-center justify-between border-b border-rk-rule bg-rk-header px-6">
         <div className="flex min-w-0 items-center gap-3">
           <AgentAvatar
@@ -131,15 +129,6 @@ export function AgentPane({
               Endormir
             </button>
           )}
-          <button
-            type="button"
-            onClick={onConformite}
-            aria-label={`Conformité de ${agent.name}`}
-            title="Conformité : déclaré face au réel"
-            className="rk-btn-3 rk-btn-mini"
-          >
-            Conformité
-          </button>
           <button
             type="button"
             onClick={onReglages}

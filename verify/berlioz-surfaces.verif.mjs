@@ -598,25 +598,11 @@ try {
   });
   await fermer(s.page, "reglages-agent");
 
-  // Conformite. Ce que cette capture montre ICI est l'etat de MESURE EN COURS,
-  // et c'est tout ce qu'elle peut montrer : la reconciliation confronte le
-  // declare au reel, et le reel vient de `system/init` d'une vraie session SDK.
-  // La doublure d'enfant n'en ouvre aucune, donc la mesure n'aboutit jamais
-  // (constate : 20 s sans sortir du chargement). On ne va pas semer un faux
-  // verdict pour faire une jolie capture - ce serait exactement le mensonge
-  // que cet ecran existe pour empecher.
-  //
-  // Les QUATRE verdicts en mode clair sont juges ailleurs, sur des verdicts
-  // REELS : verify/pont-visibilite-ui.verif.mjs monte un agent qui declare un
-  // MCP mort, paie un vrai tour, et commite
-  // verify/captures/pont-visibilite-divergence.png. C'est aussi lui qui porte
-  // le test de falsification du rendu.
-  await surface(s.page, "05-conformite", {
-    ouvrir: () => s.page.click("button[aria-label='Conformité de Vigie']"),
-    attendre: surfaceVisible("conformite"),
-    avant: 600,
-  });
-  await fermer(s.page, "conformite");
+  // La surface Conformite (capture 05) a ete RETIREE le 2026-09-10 avec la
+  // fonction elle-meme (PR de retrait, chantier C1) : le bouton, le panneau et
+  // le vecteur verify/pont-visibilite-ui.verif.mjs n'existent plus. Le numero 05
+  // n'est pas reattribue - renumeroter deplacerait toutes les baselines en aval
+  // pour rien.
 
   await surface(s.page, "06-tableau-bord-projet", {
     ouvrir: async () => {

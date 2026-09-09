@@ -123,7 +123,6 @@ export function PanneauAgent({
   onReconnect,
   onDecide,
   onReglages,
-  onConformite,
 }: {
   ouvert: boolean;
   order: string[];
@@ -142,7 +141,6 @@ export function PanneauAgent({
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
-  onConformite: () => void;
 }) {
   // MOUVEMENT REDUIT : le deplacement disparait, l'opacite reste. Moins de
   // mouvement ne veut pas dire aucune animation - le fondu aide encore a
@@ -224,7 +222,6 @@ export function PanneauAgent({
             toolTrace={toolTrace}
             onDecide={onDecide}
             onReglages={onReglages}
-            onConformite={onConformite}
             onSend={onSend}
             onRestart={onRestart}
             onEndormir={onEndormir}

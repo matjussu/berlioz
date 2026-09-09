@@ -67,7 +67,8 @@ export function StatusBar({
   // MODELE REELLEMENT MONTE, pas l'echo de la requete. Le reel = la cle primaire
   // de result.modelUsage (model_usage.primary, mesure). `observed.model` est
   // l'echo de system/init (state.mjs:206), qu'on ne presente JAMAIS comme le
-  // modele monte - la Conformite fait deja cette distinction (supervisor.mjs).
+  // modele monte. Depuis le retrait de la surface Conformite (2026-09-10),
+  // cette barre est la SEULE surface qui tienne la distinction echo/reel.
   // Turn-requiring : null tant qu'aucun tour -> NonMesure au rendu, jamais
   // l'echo ni le configure. Le levier "barre-modele-echo" fait retomber sur
   // l'echo pour la falsification.

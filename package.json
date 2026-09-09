@@ -143,7 +143,6 @@
     "test:verrou:noyau": "node sidecar/test-verrou-noyau.mjs",
     "verify:fenetre": "node verify/fenetre-deploiement.verif.mjs",
     "deployer": "bash scripts/deployer-production.sh",
-    "verify:pont": "node verify/pont-visibilite-ui.verif.mjs",
     "verify:canaux": "node verify/canaux-ui.verif.mjs",
     "test:regle-retiree": "node sidecar/test-regle-durable-retiree.mjs",
     "test:memoire:inject": "node sidecar/test-memoire-injection.mjs",
