@@ -144,6 +144,73 @@ deliberement, cibles nommees, relues une par une.
 
 ---
 
+## 0-unvicies. Retrait de la fonction CONFORMITE de l'UI (2026-09-10) - FRONT RETIRE, PR NON MERGEE - UN ARBITRAGE MOTEUR EN ATTENTE
+
+> Ordre `2026-09-10-0000`. La fonction servait au debut a verifier que les branchements agents
+> etaient corrects (vue de reconciliation declare-vs-reel) ; ces verifications sont faites, Matteo
+> la retire. Chantier C1 de la session de nuit.
+
+**Ce qui est retire (front, entierement).** Le bouton "Conformite" de l'en-tete d'agent
+(`AgentPane`), le cablage d'ouverture (`PanneauAgent` -> `RosterWindow`, state `conformite`), le
+panneau `ConformitePanel.tsx` (624 lignes), le type `Reconciliation` et son vocabulaire de verdict
+(`agentHost.ts`, 38 lignes - aucun autre consommateur, mesure par grep), le levier d'UI
+`pont-ui-tout-vert` (`uiSabotage.ts`), le vecteur `verify/pont-visibilite-ui.verif.mjs` (285 lignes)
+avec ses deux captures commitees et le script `verify:pont`, la capture `05-conformite` de
+`berlioz-surfaces.verif.mjs` et ses deux baselines. Les tokens de couleur nes pour les quatre
+verdicts sont retires quand ils n'ont plus de consommateur (`--rk-ok-bg`, `--rk-danger-bg`,
+`--rk-neutral`, `--rk-neutral-bg`) et gardes quand ils en ont encore (`--rk-ok` : pastilles de
+canal et de connecteur ; `--rk-nm` : NonMesure et BandeActivite ; `--rk-danger` : consomme par
+`--color-destructive`).
+
+**Ce qui n'est PAS retire, et pourquoi c'est un arbitrage et non un oubli.** L'ordre disait : si le
+RPC moteur `agent.reconcilier` ne sert QU'a ce panneau, le retirer comme code mort. La mesure dit
+qu'il ne sert effectivement plus a aucune surface produit - et c'est justement ce qui rend la
+decision non mecanique.
+
+Chaine mesuree le 10/09 (grep sur tout le depot, hors `node_modules`/`dist`) :
+- `agent.reconcilier` (`sidecar/src/supervisor.mjs:5157`) : plus aucun appelant produit apres cette
+  PR ; seul appelant restant = `sidecar/test-pont-e2e.mjs` (test).
+- `construireReconciliation` (`supervisor.mjs:1978-2042`) : appele par ce seul RPC.
+- `reconcilier` (`sidecar/src/reconciliation.mjs`, 346 lignes) : appele a `supervisor.mjs:2039` et
+  nulle part ailleurs.
+- `capturerBaselineTolerant` (`sidecar/src/baseline.mjs:235`) : appele a `supervisor.mjs:2037` et
+  nulle part ailleurs.
+- Leviers de falsification `pont-d1-reel-echo` (dans `construireReconciliation`),
+  `pont-baseline-sabotee` (`baseline.mjs:187`), `pont-child-modele-croise` (`agent-child.mjs:1008`)
+  : exerces par le seul `test-pont-e2e.mjs`. `pont-baseline-instable` (`baseline.mjs:196`) etait
+  exerce par le vecteur verify retire ci-dessus : il est **orphelin des maintenant**.
+- `sidecar/test-reconciliation.mjs` (283 lignes, dans `test:sec`) teste le comparateur a sec.
+- NE MEURT PAS : `sidecar/test-pont-reel.mjs` teste la CAPTURE
+  (`observability/state.mjs` -> `publicView`), qui sert a toute l'observabilite ; il reste utile.
+  Meme chose pour `pont-mcp-instrument-cliche`, qui garde l'instrument MCP (`mcp/etat-reel.mjs`).
+
+**Pourquoi je n'ai pas supprime le moteur dans le meme lot.** `docs/CONTRACT-reconciliation.md`
+(327 lignes) donne ce pont pour la **condition 3 de la barre de confiance**, concu design-first et
+valide par Matteo AVANT build : c'est "l'UI ne ment pas" industrialise. Retirer l'ecran retire la
+SURFACE de cette garantie ; retirer le comparateur retirerait la garantie elle-meme, avec son
+contrat, ses 2 suites de tests et 3 leviers de falsification. Ce n'est plus du code mort a balayer,
+c'est une decision produit - elle revient a Matteo, pas a une inference de ma part. Le verbe sans
+appelant est donc NOMME ici plutot que garde en silence.
+
+**L'arbitrage a rendre (une ligne suffit) :**
+- (a) supprimer la chaine moteur (RPC + `construireReconciliation` + `reconciliation.mjs` +
+  `test-reconciliation.mjs` + `test-pont-e2e.mjs` + les 3 leviers + les entrees `test:pont`,
+  `test:pont:e2e`, `test:sec`, `test:full` de `package.json`), en gardant le CONTRACT comme trace
+  historique ; ou
+- (b) garder le comparateur comme instrument en reserve, et dire dans le CONTRACT qu'il n'a plus de
+  surface depuis le 10/09 - un instrument sans surface se documente, sinon il se re-decouvre dans
+  six mois sans savoir s'il est vivant.
+Dans les deux cas, `pont-baseline-instable` doit etre traite : il n'a plus de vecteur.
+
+**Verification de ce lot.** Gate statique vert (`pnpm build` = `tsc && vite build`, 725 modules) et
+`pnpm test:unit` vert (228/228). Balayage de references pendantes fait sur tout le depot : il ne
+reste que des commentaires qui DISENT le retrait. **Regression visuelle NON executee** : le harnais
+est casse (item 0-vicies ci-dessus), ce n'est pas une omission de ce lot. La verification visuelle
+est donc une recette live de Matteo : ouvrir un agent, verifier que l'en-tete ne porte plus que
+"Endormir" et "Reglages", et que Reglages s'ouvre normalement.
+
+---
+
 ## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - MERGÉ (PR #166, 15:13Z) ET DÉPLOYÉ (moteur seul), FONCTIONNELLEMENT CLOS
 
 > Ordre `2026-09-09-1634`. Matteo veut recevoir tous types de fichiers de ses agents

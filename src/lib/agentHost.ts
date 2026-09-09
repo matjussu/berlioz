@@ -131,11 +131,12 @@ export interface ObservedState {
     note: string | null;
     usage_detail: ContexteUsageDetail | null;
   };
-  // RECONCILIATION (pont declare-vs-reel). Le REEL du modele = les CLES de
+  // REEL MESURE DU MODELE ET DE L'EFFORT. Le REEL du modele = les CLES de
   // result.modelUsage (turn-requiring : null tant qu'aucun tour), l'effort
   // APPLIQUE vient du hook PreToolUse (null tant qu'aucun tool-call). Decorreles
-  // de `model` (echo system/init). L'ecran Conformite les rend en "non mesure"
-  // gris quand null, jamais en vert.
+  // de `model` (echo system/init). `null` se rend en "non mesure", jamais en
+  // vert : c'est la barre d'etat qui porte cette distinction depuis le retrait
+  // de la surface Conformite (2026-09-10).
   model_usage: {
     keys: string[];
     primary: string | null;
@@ -185,44 +186,6 @@ export interface ObservedState {
     measured_at: string | null;
   };
   health: { repeated_tool: { tool: string; times: number; at: string } | null };
-}
-
-// ---------- Reconciliation declare-vs-reel (pont, condition 3) ----------
-// Reponse de la RPC `agent.reconcilier`. Vocabulaire de verdict = source unique
-// cote moteur (VERDICT dans sidecar/src/reconciliation.mjs). L'ecran ne fait que
-// RENDRE ces 4 etats, jamais en inventer un 5e ni collapser non-mesure en match.
-
-export type Verdict = "match" | "divergence" | "non-mesure" | "defaut";
-
-export type Dimension = "modele" | "effort" | "mcp" | "outils" | "skills-plugins";
-
-// Detail d'une divergence : soit une phrase (verbatim du moteur), soit une liste
-// d'items nommes (MCP fautifs, outils en trop...). L'ecran l'affiche tel quel.
-export type VerdictDetail = string | { mcp?: string; probleme: string }[];
-
-export interface Volet {
-  verdict: Verdict;
-  detail: VerdictDetail;
-}
-
-export interface DimensionVerdict {
-  dimension: Dimension;
-  verdict: Verdict;
-  declare: unknown;
-  reel: unknown;
-  detail?: VerdictDetail;
-  // D3 uniquement : les deux volets (declare-mort deterministe / surface gatee
-  // baseline). Le signal fort reste visible meme quand la surface est non mesuree.
-  volets?: { declare_mort: Volet; surface_non_declaree: Volet };
-  needsRemesure?: boolean;
-}
-
-export interface Reconciliation {
-  slug: string;
-  dimensions: DimensionVerdict[];
-  declare: Record<string, unknown>;
-  baseline_mesuree: boolean;
-  baseline_erreur: string | null;
 }
 
 // ---------- Tableau de bord projet ----------

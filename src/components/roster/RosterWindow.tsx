@@ -35,7 +35,6 @@
 //   vue mobile             REGLAGES > Vue mobile
 //   conversation agent     ACCUEIL > un agent du registre (panneau coulissant)
 //   reglages d'un agent    panneau agent > Reglages
-//   conformite             panneau agent > Conformite
 //   fiche d'ordre          PLANNING > une carte, ou ACCUEIL vide > un ordre
 //   premier lancement      etat REEL : aucun agent
 //   moteur injoignable     etat REEL : le transport est tombe
@@ -61,7 +60,6 @@ import { PosteJournal } from "./PosteJournal";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
-import { ConformitePanel } from "./ConformitePanel";
 import { ConnectingState } from "./states";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
@@ -83,7 +81,6 @@ export function RosterWindow() {
 
   const [setup, setSetup] = useState(false);
   const [reglagesAgent, setReglagesAgent] = useState(false);
-  const [conformite, setConformite] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
@@ -270,7 +267,6 @@ export function RosterWindow() {
             onFermer={() => setAgentOuvert(null)}
             onDecide={r.decideApproval}
             onReglages={() => setReglagesAgent(true)}
-            onConformite={() => setConformite(true)}
             onSend={(text) => r.send(agent.slug, text)}
             onRestart={() => r.start(agent.slug)}
             onEndormir={() => r.suspend(agent.slug)}
@@ -306,13 +302,6 @@ export function RosterWindow() {
           channel={channelForAgent(state.channels, agent.slug)}
           onClose={() => setReglagesAgent(false)}
           onChanged={r.refreshAgents}
-        />
-      )}
-      {conformite && agent && (
-        <ConformitePanel
-          agent={agent}
-          observed={state.observed[agent.slug]}
-          onClose={() => setConformite(false)}
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}

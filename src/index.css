@@ -147,21 +147,19 @@
     --color-rk-warn-bg: var(--rk-warn-bg);
     --color-rk-warn-line: var(--rk-warn-line);
 
-    /* Verdicts du pont Conformite. QUATRE etats qui doivent rester DISTINCTS,
-       en clair comme en sombre : l'honnetete est le socle. Le gris "non
-       mesure" ne doit JAMAIS pouvoir passer pour le vert "match", et la
-       divergence reste franche, non adoucie. Le vert est celui des lignes
-       ajoutees des planches (#1c6b4a en clair, #5fbf8f en sombre) : aucune
-       teinte nouvelle. La divergence prend le vermillon parce qu'elle appelle
-       une action - c'est exactement le critere. Formes et libelles portent
-       aussi la distinction (a11y) : la couleur n'est jamais seule. */
+    /* Etat mesure / non mesure. Ces deux teintes sont nees pour les quatre
+       verdicts du pont Conformite, surface RETIREE le 2026-09-10 : ne restent
+       ici que celles qui ont encore des consommateurs mesures a ce jour - le
+       vert (pastilles de canal et de connecteur, AgentSettings /
+       ConnecteursAgent / PluginsSkillsAgent) et le gris "non mesure"
+       (NonMesure, BandeActivite, classes .rk-nm et .rk-nm-creux plus bas).
+       Le gris ne doit JAMAIS pouvoir passer pour le vert : l'honnetete est le
+       socle, et la couleur n'est jamais seule (libelles + formes, a11y).
+       Les fonds apparies (--rk-ok-bg, --rk-danger-bg, --rk-neutral*) sont
+       partis avec la surface : plus aucun consommateur. --rk-danger reste
+       defini plus bas, consomme par --color-destructive. */
     --color-rk-ok: var(--rk-ok);
-    --color-rk-ok-bg: var(--rk-ok-bg);
-    --color-rk-danger: var(--rk-danger);
-    --color-rk-danger-bg: var(--rk-danger-bg);
     --color-rk-nm: var(--rk-nm);
-    --color-rk-neutral: var(--rk-neutral);
-    --color-rk-neutral-bg: var(--rk-neutral-bg);
 }
 
 /* -------------------------------------------------------------------- *
@@ -225,12 +223,8 @@
     --rk-warn-line: #f24405;
 
     --rk-ok: #1c6b4a;       /* mesure : lignes ajoutees du prototype */
-    --rk-ok-bg: #e6e5e1;
-    --rk-danger: #f24405;
-    --rk-danger-bg: #e6e5e1;
+    --rk-danger: #f24405;   /* consomme par --color-destructive */
     --rk-nm: #65635d;
-    --rk-neutral: color-mix(in oklab, #131316 62%, #65635d);
-    --rk-neutral-bg: #e6e5e1;
 }
 
 /* -------------------------------------------------------------------- *
@@ -282,12 +276,8 @@
     --rk-warn-line: #f24405;
 
     --rk-ok: #5fbf8f;       /* mesure : planches sombres */
-    --rk-ok-bg: #26262a;
-    --rk-danger: #f24405;
-    --rk-danger-bg: #26262a;
+    --rk-danger: #f24405;   /* consomme par --color-destructive */
     --rk-nm: #8a8781;
-    --rk-neutral: color-mix(in oklab, #e4e3df 62%, #8a8781);
-    --rk-neutral-bg: #26262a;
 }
 
 /* -------------------------------------------------------------------- *
