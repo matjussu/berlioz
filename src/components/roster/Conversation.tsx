@@ -14,6 +14,7 @@ import type { ChatMessage } from "@/hooks/useRoster";
 import type { ObservedState } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { debutTourValide } from "@/lib/fil-enrichi.mjs";
+import { tailleLisible } from "@/lib/chat-outbound.mjs";
 import { ActiviteEnCours } from "./ActiviteEnCours";
 
 // POSITIONS DE LECTURE, PAR AGENT ET HORS DU COMPOSANT.
@@ -109,6 +110,77 @@ function corpsUtilisateur(m: ChatMessage) {
 
   // Texte (defaut) : rendu d'origine, aligne a droite.
   return <div className={cadre}>{m.text}</div>;
+}
+
+// MEDIA SORTANT (agent -> canal, 09/09). Le pendant de `corpsUtilisateur`, cote
+// agent. Le fil ne montrait qu'une moitie de conversation : ce que Matteo
+// envoyait s'affichait, ce que l'agent envoyait non.
+//
+// TROIS ETATS, ET L'ECHEC COMPTE AUTANT QUE LA VIGNETTE. `pending` ne dit pas
+// "envoye", il dit "en cours" : afficher une vignette avant confirmation ferait
+// mentir l'ecran comme la trace mentait le 09/09. `error` porte la RAISON, la
+// ou un refus ne vivait jusqu'ici que dans sent.jsonl, invisible.
+//
+// Image -> vignette (le connecteur a ses octets, taille bornee par le magasin).
+// Document -> chip nom + taille, SANS apercu : un fichier peut peser 50 Mo et
+// ne traverse jamais vers l'ecran. Un PNG envoye par CHEMIN est un document,
+// donc un chip : c'est ce qui est reellement parti (octets exacts, pas une
+// photo recompressee), et l'ecran doit dire ce qui est parti.
+function corpsMediaSortant(m: ChatMessage) {
+  const cadre = "rk-prose max-w-[62ch] border border-rk-line px-4 py-2.5";
+  const media = m.media;
+
+  if (media?.state === "error") {
+    return (
+      <div className={`${cadre} flex flex-col gap-1 text-left`} data-etat="error">
+        <span className="text-rk-dim">
+          {m.kind === "document" ? "fichier non envoyé" : "image non envoyée"}
+          {media.nom ? ` — ${media.nom}` : ""}
+        </span>
+        {media.erreur && <span className="text-[12px] text-rk-dim">{media.erreur}</span>}
+      </div>
+    );
+  }
+
+  if (media?.state === "pending") {
+    return (
+      <div className={`${cadre} text-left text-rk-dim`} data-etat="pending">
+        envoi en cours{media.nom ? ` — ${media.nom}` : ""}
+      </div>
+    );
+  }
+
+  // state === "sent"
+  if (m.kind === "photo") {
+    return (
+      <div className={`${cadre} flex flex-col gap-2 text-left`} data-etat="sent">
+        {media?.dataUri ? (
+          <img
+            src={media.dataUri}
+            alt={m.text || "image envoyée"}
+            className="max-h-[320px] w-auto max-w-full border border-rk-line"
+          />
+        ) : (
+          // Envoi confirme mais vignette absente : on le DIT plutot que
+          // d'afficher un cadre vide qu'on prendrait pour un chargement.
+          <span className="text-rk-dim">image envoyée (aperçu indisponible)</span>
+        )}
+        {m.text && <span className="whitespace-pre-wrap">{m.text}</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${cadre} flex flex-col gap-1 text-left`} data-etat="sent">
+      <span className="flex items-baseline gap-2">
+        <span className="whitespace-pre-wrap">{media?.nom ?? "fichier"}</span>
+        {tailleLisible(media?.taille) && (
+          <span className="text-[12px] text-rk-dim">{tailleLisible(media?.taille)}</span>
+        )}
+      </span>
+      {m.text && <span className="whitespace-pre-wrap text-rk-dim">{m.text}</span>}
+    </div>
+  );
 }
 
 // BULLE TRAFIC AGENT->AGENT (Lot 7). Un event bus.message, projete dans le fil
@@ -286,11 +358,25 @@ export function Conversation({
               {corpsUtilisateur(m)}
             </div>
           ) : (
-            <div key={i} data-role="agent" className="rk-rise flex flex-col gap-1.5">
+            <div
+              key={i}
+              data-role="agent"
+              data-kind={m.sortant ? m.kind : undefined}
+              data-sortant={m.sortant ? "1" : undefined}
+              className="rk-rise flex flex-col gap-1.5"
+            >
               <div className="flex items-baseline gap-3">
                 <span className="rk-libelle-fin">{agentName}</span>
                 <span className="rk-libelle-fin">{formatRelative(m.at)}</span>
+                {m.sortant && m.source?.channel === "telegram" && (
+                  // Meme libelle discret que cote entrant : ce media est parti
+                  // sur Telegram, il n'a pas ete produit dans l'app.
+                  <span className="rk-libelle-fin text-rk-dim">vers Telegram</span>
+                )}
               </div>
+              {m.sortant ? (
+                corpsMediaSortant(m)
+              ) : (
               <div className="rk-prose rk-prose-fort whitespace-pre-wrap">
                 {m.text}
                 {!m.done && (
@@ -300,6 +386,7 @@ export function Conversation({
                   <span className="rk-blink ml-1 inline-block size-[9px] translate-y-[1px] bg-rk-rule" />
                 )}
               </div>
+              )}
             </div>
           ),
         )}

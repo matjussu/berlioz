@@ -546,6 +546,17 @@ const CASES = [
     breaks: "l'offset avance avant la publication (at-most-once)",
   },
   {
+    id: "MEDIA-SORTANT-FIL",
+    guarantee: "un media envoye par un agent apparait dans le fil de Berlioz, et son ECHEC y apparait aussi",
+    // Le fil ne montrait qu'une moitie de conversation. Ce que ce vecteur
+    // protege n'est pas la vignette mais le fait qu'un envoi REFUSE cesse
+    // d'etre invisible : avant, il ne vivait que dans sent.jsonl. La bulle est
+    // posee AVANT les verrous, sinon elle raterait exactement ces cas-la.
+    script: "test-media-sortant-fil.mjs",
+    sabotage: "media-sortant-invisible",
+    breaks: "le connecteur n'emet plus chat.outbound/.update : medias ET echecs redeviennent invisibles",
+  },
+  {
     id: "DOCUMENT-SORTANT",
     guarantee: "un fichier demande part vraiment, et une livraison partielle ECHOUE au lieu de se tracer 'sent'",
     // Meme garantie que PHOTO-SORTANTE, transposee aux fichiers : ce qu'on

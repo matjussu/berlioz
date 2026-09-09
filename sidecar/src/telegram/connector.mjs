@@ -1253,6 +1253,58 @@ export class TelegramConnector {
     }
     const p = envelope.payload;
 
+    // MEDIA SORTANT A L'ECRAN (09/09). Le fil de Berlioz ne montrait qu'une
+    // moitie de conversation : une photo que Matteo ENVOIE s'y affichait, une
+    // photo que l'agent envoie non. On pose ici la bulle EN ATTENTE, avant tout
+    // controle, pour que son issue - envoye OU REFUSE - soit visible.
+    //
+    // POSEE AVANT LES VERROUS, ET C'EST LE POINT. Si on ne la posait qu'apres
+    // resolution, un envoi refuse n'apparaitrait nulle part : c'est l'angle mort
+    // actuel, ou un refus ne vit que dans sent.jsonl et que personne ne voit. La
+    // bulle n'AFFIRME rien tant qu'elle est en attente - elle dit "un envoi est
+    // en cours", pas "c'est parti".
+    //
+    // Seuls les MEDIAS en posent une : le texte d'un agent est deja dans le fil
+    // par son tour (chat.stream), lui en poser une le ferait apparaitre deux
+    // fois. Levier : media-sortant-invisible.
+    const kindSortant = p?.document ? "document" : p?.image ? "photo" : null;
+    const suitLeMedia = !!kindSortant && !sabotaged("media-sortant-invisible");
+    if (suitLeMedia) {
+      this.emit("chat.outbound", {
+        agent: this.agent,
+        key: envelope.id,
+        kind: kindSortant,
+        at: new Date().toISOString(),
+        via: this.slug,
+        text: p.text ?? "",
+        ...(kindSortant === "document"
+          ? {
+              // Nom annonce des l'intention : le chip doit dire QUOI meme si
+              // l'envoi echoue ensuite. "rapport.pdf refuse" est actionnable,
+              // "un fichier refuse" ne l'est pas.
+              nom:
+                (p.document?.nom && String(p.document.nom)) ||
+                path.basename(String(p.document?.path ?? "")) ||
+                "fichier",
+            }
+          : {}),
+      });
+    }
+    // Toute sortie de deliverOut qui n'est PAS un envoi confirme doit clore
+    // cette bulle sur un echec NOMME : une bulle laissee en attente pour
+    // toujours serait un troisieme mensonge - ni succes, ni echec, juste un
+    // ecran qui ne finit jamais de dire ce qu'il a fait.
+    const echecMedia = (raison) => {
+      if (suitLeMedia) {
+        this.emit("chat.outbound.update", {
+          agent: this.agent,
+          key: envelope.id,
+          state: "error",
+          erreur: raison,
+        });
+      }
+    };
+
     // IMAGE SORTANTE (D2, 09/09) - RESOLUE AVANT DE TRACER L'INTENTION.
     //
     // Le defaut mesure : un payload portant une image partait quand meme, le
@@ -1288,6 +1340,7 @@ export class TelegramConnector {
     // connecteur envoyait donc sans jamais regarder a qui.
     // Levier de falsification : verrou-sortie-sans-pairage.
     if (p.chat_id != null && !this.isPaired(p.chat_id) && !sabotaged("verrou-sortie-sans-pairage")) {
+      echecMedia(`destination refusee : le chat ${p.chat_id} n'est pas appaire`);
       throw refusPermanent(
         `envoi refuse : le chat ${p.chat_id} n'est pas appaire a ce connecteur. ` +
           `Rien n'a ete envoye.`
@@ -1299,6 +1352,7 @@ export class TelegramConnector {
     // place de l'appelant enverrait l'un et perdrait l'autre sans le dire -
     // exactement la livraison partielle muette que D2 a fermee.
     if (p?.document && p?.image) {
+      echecMedia("payload ambigu : document ET image");
       throw refusPermanent(
         "payload ambigu : `document` ET `image` presents. Envoie l'un OU l'autre, " +
           "en deux messages si tu veux les deux."
@@ -1310,7 +1364,7 @@ export class TelegramConnector {
     // que D2 a fermee, transposee au nouveau type de contenu. La garantie doit
     // valoir pour les fichiers comme elle vaut pour les images.
     const doc = sabotaged("document-sortant-muet") ? null : this.#resoudreDocumentSortant(p);
-    if (doc && !doc.ok) throw refusPermanent(doc.raison);
+    if (doc && !doc.ok) { echecMedia(doc.raison); throw refusPermanent(doc.raison); }
 
     const img = sabotaged("photo-sortante-muette") ? null : this.#resoudreImageSortante(p);
     if (img && !img.ok) {
@@ -1318,6 +1372,7 @@ export class TelegramConnector {
       // bus n'est PAS ack tant que le refus n'a pas ete trace. `permanent` dit
       // que ce refus porte sur le CONTENU : il sera identique au prochain essai,
       // donc on ne le rejouera pas indefiniment (message poison).
+      echecMedia(img.raison);
       throw refusPermanent(img.raison);
     }
 
@@ -1427,6 +1482,20 @@ export class TelegramConnector {
         connector: this.slug,
         envelope_id: envelope.id,
         attempts: attempt,
+      });
+    }
+    // ISSUE DU MEDIA : "envoye", et seulement ICI - apres que l'API a confirme.
+    // La vignette n'est jointe que pour une IMAGE : le connecteur a ses octets
+    // sous la main (il vient de les resoudre du magasin, taille bornee par le
+    // magasin lui-meme). Un DOCUMENT peut peser 50 Mo : il ne traverse jamais
+    // vers l'ecran, son chip porte le nom et la taille, pas le contenu.
+    if (suitLeMedia) {
+      this.emit("chat.outbound.update", {
+        agent: this.agent,
+        key: envelope.id,
+        state: "sent",
+        ...(img ? { dataUri: `data:${img.mimeType};base64,${img.bytes.toString("base64")}` } : {}),
+        ...(doc ? { taille: doc.bytes.length, mime: doc.mimeType } : {}),
       });
     }
     // ack bus seulement apres envoi confirme

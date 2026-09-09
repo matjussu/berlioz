@@ -28,6 +28,7 @@ import {
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
+import { outboundBubble, mergeOutboundUpdate } from "@/lib/chat-outbound.mjs";
 import { capterTrafic } from "@/lib/trafic-fil.mjs";
 import { capterPulse, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
@@ -41,7 +42,11 @@ export interface ChatMessage {
   // ENTRANTS DE CANAL (Telegram). Champs OPTIONNELS, retro-compatibles : une
   // bulle user locale (saisie dans l'app) n'a ni kind, ni source, ni key et
   // s'affiche exactement comme avant. `kind` absent = texte.
-  kind?: "text" | "voice" | "photo";
+  kind?: "text" | "voice" | "photo" | "document";
+  // MEDIA SORTANT (agent -> canal). `sortant` distingue une bulle de media
+  // ENVOYE par l'agent d'une bulle recue : meme `kind`, meme `media`, mais
+  // cote agent et jamais confondue par la fusion des updates.
+  sortant?: boolean;
   // Provenance, pour le libelle "via Telegram". `via` = slug du connecteur.
   source?: { channel: "telegram"; via: string };
   // Cle de correlation `${connecteur}:${message_id}` : un update (transcription,
@@ -58,7 +63,7 @@ export interface ChatMessage {
   };
   // PHOTO : l'image arrive en data URI apres telechargement (jamais persistee).
   // "pending" = cadre de chargement, "ready" = image, "error" = indisponible.
-  media?: { state: "pending" | "ready" | "error"; dataUri?: string };
+  media?: { state: "pending" | "ready" | "error" | "sent"; dataUri?: string; nom?: string; taille?: number; mime?: string; erreur?: string };
   // TRAFIC AGENT->AGENT (Lot 7) : une bulle "peer" projette un event bus.message
   // dans le fil des deux agents concernes. Elle NE porte PAS de texte -
   // l'enveloppe bus ne transporte que from/to/type/ts, on n'invente aucun corps.
@@ -447,6 +452,28 @@ function reducer(state: RosterState, action: Action): RosterState {
           return {
             ...state,
             messages: { ...state.messages, [agent]: mergeInboundUpdate(list, ev.params) },
+          };
+        }
+
+        // MEDIAS SORTANTS (09/09). Miroir exact de l'entrant ci-dessus : le
+        // connecteur pose la bulle en attente au moment de l'envoi, puis son
+        // issue - envoye OU refuse - la rejoint par cle. Le texte d'un agent
+        // ne passe PAS par la : il est deja dans le fil par chat.stream.
+        case "chat.outbound": {
+          const { agent } = ev.params as { agent: string };
+          const list = state.messages[agent] ?? [];
+          return {
+            ...state,
+            messages: { ...state.messages, [agent]: [...list, outboundBubble(ev.params)] },
+          };
+        }
+
+        case "chat.outbound.update": {
+          const { agent } = ev.params as { agent: string };
+          const list = state.messages[agent] ?? [];
+          return {
+            ...state,
+            messages: { ...state.messages, [agent]: mergeOutboundUpdate(list, ev.params) },
           };
         }
 

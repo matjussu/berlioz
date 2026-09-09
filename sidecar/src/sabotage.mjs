@@ -835,6 +835,12 @@ export const SABOTAGES = {
     "resoudreDestination honore de nouveau le chat_id fourni par un AGENT au lieu de l'ignorer : l'agent rechoisit librement son destinataire, y compris un chat jamais appaire (le trou mesure le 09/09).",
   "verrou-sortie-sans-pairage":
     "deliverOut n'exige plus que le chat destinataire soit appaire : le dernier rempart avant le reseau tombe, des octets peuvent partir chez un inconnu meme si le routage s'est trompe.",
+  // MEDIA SORTANT A L'ECRAN (09/09). Le fil ne montrait qu'une moitie de
+  // conversation. Ce levier coupe l'emission : plus aucune bulle sortante, ni
+  // vignette, ni chip, ni ECHEC visible - c'est-a-dire l'etat d'avant, ou un
+  // envoi refuse ne vivait que dans sent.jsonl et que personne ne voyait.
+  "media-sortant-invisible":
+    "le connecteur n'emet plus chat.outbound/.update : les medias envoyes par un agent, et surtout leurs ECHECS, redeviennent invisibles dans le fil de Berlioz.",
   "document-sortant-muet":
     "deliverOut ignore le `document` du payload et envoie le texte seul, puis trace 'sent' : la livraison partielle muette de D2, transposee aux fichiers.",
   "photo-sortante-muette":
