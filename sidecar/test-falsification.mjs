@@ -1148,6 +1148,19 @@ const CASES = [
     breaks: "le backend web est declare absent : lireWeb rend {ok:false, raison} sans reseau, la livraison rougit",
   },
   {
+    id: "POSTE-CAPTURE-FORME",
+    guarantee: "le resultat de poste_capture satisfait le schema MCP CallToolResult (l'agent obtient vraiment sa capture)",
+    // D1, mesure en heberge le 09/09 : le bloc image partait dans la forme de
+    // l'API Messages (source{}) au lieu de la forme MCP (data+mimeType) ->
+    // invalid_union sur content[1], aucune capture possible. Le vecteur valide
+    // contre le VRAI schema du SDK, pas contre une copie ecrite a la main, et
+    // il porte un controle positif : si le validateur etait casse, il rougirait
+    // AVANT d'atteindre la propriete, donc un rouge ici veut dire quelque chose.
+    script: "test-poste-capture.mjs",
+    sabotage: "capture-forme-messages",
+    breaks: "poste_capture repart dans la forme API Messages : le schema MCP refuse content[1] (invalid_union) et la capture n'atteint plus l'agent",
+  },
+  {
     id: "POSTE-MONTE",
     guarantee: "le serveur poste est monte dans la session de TOUS les agents",
     script: "test-poste-wiring.mjs",

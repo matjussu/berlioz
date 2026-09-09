@@ -21,6 +21,7 @@
 
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
+import { sabotaged } from "../sabotage.mjs";
 
 /**
  * @param {(verbe:string, params:object)=>Promise<{ok:boolean, data?:any, error?:string}>} appel
@@ -143,11 +144,24 @@ export function creerServeurPoste(appel) {
           const r = await appel("capture", { monitor: args.monitor });
           if (!r.ok) return { content: [{ type: "text", text: `poste_capture indisponible : ${r.error}` }], isError: true };
           const d = r.data ?? {};
+          // FORME DU BLOC IMAGE : celle de MCP, PAS celle de l'API Messages.
+          // MCP `ImageContent` veut `data` + `mimeType` a PLAT ; l'API Messages
+          // veut `source:{type:"base64", media_type, data}`. Les deux se
+          // ressemblent assez pour qu'on prenne l'une pour l'autre, et c'est ce
+          // qui s'est passe : le bloc `source{}` ne satisfait AUCUN membre de
+          // `ContentBlockSchema` (une z.union), d'ou l'echec `invalid_union` sur
+          // `content[1]` mesure par Jarvis le 09/09 en agent heberge et rejoue a
+          // l'identique par sidecar/test-poste-capture.mjs (meme code, meme path).
+          // Ce n'etait PAS propre a l'heberge : tout client MCP qui valide un
+          // CallToolResult refuse ce bloc. L'heberge a juste ete le premier
+          // chemin a INVOQUER l'outil - avant lui, aucun vecteur ne chargeait
+          // cette surface (test-poste.mjs ne verifiait que le NOM de l'outil).
+          // Levier : capture-forme-messages remet la forme fautive.
+          const bloc = sabotaged("capture-forme-messages")
+            ? { type: "image", source: { type: "base64", media_type: "image/png", data: d.png_b64 } }
+            : { type: "image", data: d.png_b64, mimeType: "image/png" };
           return {
-            content: [
-              { type: "text", text: `capture ${d.w}x${d.h}` },
-              { type: "image", source: { type: "base64", media_type: "image/png", data: d.png_b64 } },
-            ],
+            content: [{ type: "text", text: `capture ${d.w}x${d.h}` }, bloc],
           };
         },
       ),
