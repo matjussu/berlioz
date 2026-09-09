@@ -47,6 +47,59 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - LIVRE, PR #NNN NON MERGEE, REGRESSION VISUELLE NON TOURNEE
+
+> Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
+> ENVOIE s'y affichait, une photo que l'agent envoie non (asymetrie mesuree le 09/09 en repondant
+> a la question (b) de Matteo).
+
+- **Le mecanisme** : le connecteur emet `chat.outbound` / `chat.outbound.update`, miroir exact de
+  l'entrant. `src/lib/chat-outbound.mjs` (projection pure) + rendu cote agent dans
+  `Conversation.tsx`. Seuls les MEDIAS emettent : le texte d'un agent est deja dans le fil par son
+  tour (`chat.stream`), lui poser une bulle le ferait apparaitre deux fois.
+- **L'ECHEC COMPTE AUTANT QUE LA VIGNETTE, et c'est le vrai apport.** Avant, un envoi refuse
+  (destination interdite, fichier introuvable, trop lourd) ne vivait que dans `sent.jsonl` :
+  personne ne le voyait. La bulle est donc posee **AVANT les verrous**, en `pending`, precisement
+  pour pouvoir se clore sur un echec NOMME - posee apres resolution, elle raterait exactement les
+  cas qu'on veut rendre visibles. C'est l'echec qui commande la place de l'emission.
+- **Discipline D2 portee a l'ecran** : `pending` ne dit pas "envoye", il dit "en cours". Rien
+  n'affirme une livraison avant confirmation de l'API. Et aucune bulle ne reste en attente pour
+  toujours (le vecteur exige autant d'issues que de poses) : un troisieme etat muet serait un ecran
+  qui ne finit jamais de dire ce qu'il a fait.
+- **Sous-decisions (arbitrees par Jarvis au Lot 0)** : bulle separee cote agent ; image -> vignette,
+  document -> chip nom+taille (contenu jamais transmis a l'ecran, 50 Mo possibles) ; un PNG envoye
+  par CHEMIN est un chip (c'est ce qui est reellement parti, octets exacts) ; chip non cliquable ;
+  cle = ID D'ENVELOPPE, la meme que `sent.jsonl` - elle relie l'ecran a la trace disque.
+- **Falsification (regle 9)** : levier `media-sortant-invisible` -> le vecteur
+  `sidecar/test-media-sortant-fil.mjs` rougit (0 evenement au lieu de 2). Cas MEDIA-SORTANT-FIL.
+  Controle positif en tete : un texte seul n'emet RIEN (pas de doublon avec `chat.stream`).
+
+### NON MESURE : la regression visuelle n'a PAS tourne (decision Matteo : accepter sur preuve logique)
+
+Le harnais Playwright echoue en timeout sur `button:has-text('Relancer Jarvis')`, avant la capture.
+
+**Controle positif fait AVANT de conclure** : le spec PRE-EXISTANT
+`verify/visual-messages-telegram.spec.mjs`, qui ne touche AUCUN chemin de code de ce lot, echoue a
+l'IDENTIQUE au meme selecteur. **Le harnais visuel est donc casse pour TOUS les specs, pas pour
+celui-ci.** Sans ce controle, on aurait debogue un spec qui n'a rien de faux.
+
+Limite assumee : le controle n'a PAS ete rejoue sur un checkout vierge. "Pre-existant" est donc
+fortement etaye, **pas prouve** - l'hypothese qu'un Berlioz vivant en parallele gene le harnais
+n'a pas pu etre ecartee.
+
+Consequences, ecrites pour qu'on ne les oublie pas :
+- `verify/visual-media-sortant.spec.mjs` est ECRIT ET COMMITE, avec l'horloge masquee et l'attente
+  des deux issues. **Il ne lui manque que sa baseline**, a generer au retour du harnais - il n'y a
+  rien a reconcevoir.
+- La verification visuelle de ce lot est donc une **recette live par Matteo**, pas une baseline.
+- Le fix du harnais visuel est un chantier d'OUTILLAGE distinct, mis en file par Jarvis. Il ne
+  releve pas de cet ordre : il casse pour tous les specs.
+
+Ce qui EST prouve : gate statique (typecheck + build), 9 suites moteur+front vertes dont le vecteur
+unitaire de projection (7 cas) et le vecteur d'emission, et la falsification.
+
+---
+
 ## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - MERGÉ (PR #166, 15:13Z) ET DÉPLOYÉ (moteur seul), FONCTIONNELLEMENT CLOS
 
 > Ordre `2026-09-09-1634`. Matteo veut recevoir tous types de fichiers de ses agents
