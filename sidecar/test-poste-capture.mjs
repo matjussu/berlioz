@@ -102,6 +102,39 @@ async function invoquer(nomCourt, appel, args = {}) {
   console.log("OK poste_capture : forme MCP valide + image reellement portee");
 }
 
+// --- D2 (surface productrice) : la ref du magasin est DITE a l'agent. ---
+//
+// Le superviseur pose la capture au magasin et rend `image_ref`. Si l'outil ne
+// la repercutait pas, la capacite d'envoyer une image existerait sans que
+// l'agent puisse la nommer : un moyen non surface n'existe pas pour lui.
+// Le geste exact doit figurer, pas seulement l'identifiant.
+{
+  const res = await invoquer("poste_capture", async () => ({
+    ok: true,
+    data: { w: 800, h: 600, png_b64: PNG_B64, image_ref: "img:deadbeef" },
+  }));
+  const v = CallToolResultSchema.safeParse(res);
+  assert.ok(v.success, "le resultat avec ref reste valide MCP");
+  const txt = res.content.find((c) => c.type === "text")?.text ?? "";
+  assert.ok(txt.includes("img:deadbeef"), "la ref du magasin est annoncee a l'agent");
+  assert.ok(/bus_publish/.test(txt) && /image/.test(txt), "le GESTE pour l'envoyer est nomme, pas seulement la ref");
+  console.log("OK D2 : la ref et son geste d'envoi sont surfaces a l'agent");
+}
+
+// --- Sans ref (backend qui n'en pose pas), la capture reste utilisable. ---
+//
+// La pose au magasin est best-effort cote superviseur : si elle echoue, l'agent
+// doit toujours VOIR sa capture. Une degradation de la transmission ne doit pas
+// emporter la vision.
+{
+  const res = await invoquer("poste_capture", async () => ({
+    ok: true, data: { w: 800, h: 600, png_b64: PNG_B64 },
+  }));
+  assert.ok(CallToolResultSchema.safeParse(res).success, "sans ref, le resultat reste valide MCP");
+  assert.ok(res.content.some((c) => c.type === "image"), "l'agent VOIT quand meme sa capture");
+  console.log("OK sans ref : la vision survit a l'echec de pose");
+}
+
 // --- G1 conserve : un backend absent rend une RAISON, et reste valide MCP. ---
 //
 // Un echec doit lui aussi etre un CallToolResult valide : un outil qui rend une

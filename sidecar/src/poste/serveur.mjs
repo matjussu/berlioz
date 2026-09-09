@@ -160,8 +160,15 @@ export function creerServeurPoste(appel) {
           const bloc = sabotaged("capture-forme-messages")
             ? { type: "image", source: { type: "base64", media_type: "image/png", data: d.png_b64 } }
             : { type: "image", data: d.png_b64, mimeType: "image/png" };
+          // D2 : la ref du magasin est DITE a l'agent, avec le geste exact pour
+          // s'en servir. Sans cette ligne la capacite existerait sans que
+          // personne ne sache l'appeler - c'est le meme motif que le surfacage
+          // du poste : un moyen non surface n'existe pas pour l'agent.
+          const tete = d.image_ref
+            ? `capture ${d.w}x${d.h} (ref ${d.image_ref} - pour l'envoyer sur un canal, bus_publish avec payload { image: { ref: "${d.image_ref}" }, text: "..." })`
+            : `capture ${d.w}x${d.h}`;
           return {
-            content: [{ type: "text", text: `capture ${d.w}x${d.h}` }, bloc],
+            content: [{ type: "text", text: tete }, bloc],
           };
         },
       ),

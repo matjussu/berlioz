@@ -1072,6 +1072,55 @@ export class TelegramConnector {
   }
 
   /**
+   * Resout l'image d'un payload SORTANT. Rend `null` si le payload n'en demande
+   * aucune (chemin texte normal), `{ok:true, bytes, mimeType, filename}` si elle
+   * est livrable, `{ok:false, raison}` sinon - et un `ok:false` FAIT ECHOUER
+   * l'envoi, il ne degrade pas vers un texte seul.
+   *
+   * DEUX FORMES, UNE SEULE SUPPORTEE, ET C'EST DELIBERE (decision Jarvis 09/09).
+   *
+   * `image.ref` (magasin) est la forme retenue. Elle ne transporte pas d'octets
+   * dans l'enveloppe, elle reutilise la garde qui existe deja cote superviseur
+   * (une ref morte est refusee avant publication) et elle n'ouvre AUCUNE surface
+   * de lecture nouvelle.
+   *
+   * `attachments[{path}]` est REFUSEE, et pas par paresse : accepter un chemin de
+   * systeme de fichiers fourni par un agent, c'est lui donner une primitive de
+   * lecture de fichier arbitraire vers un chat Telegram - donc d'exfiltration
+   * (~/.ssh/id_rsa, le token du bot). Le refus est EXPLICITE et nomme la forme
+   * a utiliser : c'est cette forme que Jarvis avait employee le 09/09, et le
+   * silence d'alors est precisement ce qu'on corrige.
+   */
+  #resoudreImageSortante(p) {
+    const ref = p?.image?.ref;
+    if (ref) {
+      if (!this.imageStore) {
+        return { ok: false, raison: `image ${ref} demandee mais ce connecteur n'a pas de magasin d'images` };
+      }
+      const img = this.imageStore.resoudre(ref);
+      if (!img) {
+        return { ok: false, raison: `image ${ref} inconnue ou expiree du magasin : rien n'a ete envoye` };
+      }
+      return {
+        ok: true,
+        bytes: Buffer.from(img.data, "base64"),
+        mimeType: img.media_type ?? "image/png",
+        filename: `image.${(img.media_type ?? "image/png").split("/")[1] ?? "png"}`,
+      };
+    }
+    if (Array.isArray(p?.attachments) && p.attachments.length > 0) {
+      return {
+        ok: false,
+        raison:
+          "envoi de piece jointe par `attachments` non supporte en sortie " +
+          "(un chemin de fichier fourni par un agent serait une primitive " +
+          "d'exfiltration). Passe l'image par le magasin : payload { image: { ref: \"img:...\" } }.",
+      };
+    }
+    return null;
+  }
+
+  /**
    * Consomme un channel-out. At-least-once + sendMessage non idempotent =
    * fenetre de duplication incompressible. On la MINIMISE en tracant
    * l'intention AVANT l'appel : au restart, une intention sans confirmation
@@ -1087,6 +1136,35 @@ export class TelegramConnector {
       return { skipped: true };
     }
     const p = envelope.payload;
+
+    // IMAGE SORTANTE (D2, 09/09) - RESOLUE AVANT DE TRACER L'INTENTION.
+    //
+    // Le defaut mesure : un payload portant une image partait quand meme, le
+    // texte seul arrivait, et la trace disait "sent". Le systeme enregistrait un
+    // succes COMPLET pour une livraison PARTIELLE - ce n'est pas "l'image s'est
+    // perdue", c'est "la trace ment", et c'est pire, parce que plus personne ne
+    // vient regarder. Enveloppe 01870b2d du 09/09 : attachments porte, trace
+    // "sent" avec telegram_message_id 177, Matteo n'a jamais recu la photo.
+    //
+    // La regle est donc : si le payload DEMANDE une image et qu'on ne peut pas
+    // la livrer, l'envoi ECHOUE, bruyamment, sans trace "sent" et sans ack bus.
+    // Le message reste en inbox et le defaut est visible. On ne degrade jamais
+    // en silence vers un texte seul.
+    //
+    // La resolution passe AVANT #trace(sending) pour ne pas laisser derriere un
+    // enregistrement d'intention fantome qu'un restart rejouerait en "doublon
+    // possible" alors qu'aucun octet n'est jamais parti.
+    // Le levier coupe la resolution ENTIERE, pas seulement l'envoi : le silence
+    // du 09/09 avait deux faces (une image resolvable ignoree, et une forme non
+    // supportee ignoree) et toutes deux finissaient en texte seul trace "sent".
+    // Un levier qui n'en restaurerait qu'une laisserait l'autre sans vecteur.
+    const img = sabotaged("photo-sortante-muette") ? null : this.#resoudreImageSortante(p);
+    if (img && !img.ok) {
+      // Lance plutot que d'emettre soi-meme : deliverToConnector attrape et
+      // trace channel.error stage "outbound", et surtout le bus n'est PAS ack.
+      throw new Error(img.raison);
+    }
+
     const attempt = seen ? (seen.attempts ?? 1) + 1 : 1;
     this.#trace({
       envelope_id: envelope.id,
@@ -1134,7 +1212,27 @@ export class TelegramConnector {
         messageId: p.target_message_id,
         text: p.text,
       });
+    } else if (img) {
+      // La legende Telegram est bornee a 1024 caracteres : au-dela l'API refuse
+      // TOUT l'envoi. Un texte plus long part donc en message separe APRES la
+      // photo, plutot que de faire echouer la livraison de l'image.
+      const legende = (p.text ?? "").slice(0, 1024);
+      result = await this.api.sendPhoto({
+        chatId: p.chat_id,
+        bytes: img.bytes,
+        filename: img.filename,
+        mimeType: img.mimeType,
+        caption: legende || undefined,
+        replyToMessageId: p.reply_to_message_id,
+      });
+      if ((p.text ?? "").length > 1024) {
+        await this.api.sendMessage({ chatId: p.chat_id, text: p.text.slice(1024) });
+      }
     } else {
+      // sabotage photo-sortante-muette : on retombe ICI alors qu'une image etait
+      // demandee -> texte seul, puis trace "sent". C'est exactement le defaut du
+      // 09/09, remis en place pour que le vecteur qui exige "une livraison
+      // partielle echoue" ait quelque chose a faire rougir.
       result = await this.api.sendMessage({
         chatId: p.chat_id,
         text: p.text,

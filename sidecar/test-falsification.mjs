@@ -546,6 +546,19 @@ const CASES = [
     breaks: "l'offset avance avant la publication (at-most-once)",
   },
   {
+    id: "PHOTO-SORTANTE",
+    guarantee: "le systeme n'enregistre jamais un succes pour une livraison PARTIELLE (une image non livrable fait ECHOUER l'envoi)",
+    // D2, mesure en heberge le 09/09 : un payload portant une image partait en
+    // texte seul et se tracait "sent" avec un vrai telegram_message_id
+    // (enveloppe 01870b2d). La garantie n'est pas "la photo part" - c'est que
+    // le systeme ne mente pas sur ce qu'il a livre. Le vecteur porte un
+    // controle positif (un texte seul part et se trace) : si le harnais ne
+    // livrait rien du tout, il rougirait AVANT la propriete.
+    script: "test-photo-sortante.mjs",
+    sabotage: "photo-sortante-muette",
+    breaks: "deliverOut redevient muet sur l'image : texte seul, trace 'sent', bus ack - le silence exact du 09/09",
+  },
+  {
     id: "T3bis",
     guarantee: "duplication outbound detectable",
     script: "test-telegram.mjs",

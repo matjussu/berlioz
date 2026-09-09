@@ -8,6 +8,12 @@ import crypto from "node:crypto";
 
 export const TELEGRAM_BASE = "https://api.telegram.org";
 
+/** Plafond d'une photo televersee en multipart/form-data, impose par l'API
+ *  Telegram (doc officielle, section "Sending files" : 10 Mo pour une photo,
+ *  50 Mo pour les autres fichiers ; consultee le 09/09/2026 via context7,
+ *  source /websites/core_telegram_bots_api). Au-dela, l'API refuse. */
+export const MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024;
+
 /** Empreinte non reversible d'un token : sert d'identifiant de canal et de
  *  cle de verrou. On ne journalise JAMAIS le token lui-meme. */
 export function tokenHash(token) {
@@ -20,10 +26,15 @@ export class TelegramApi {
    * @param {(method: string, params: object) => Promise<object>} [transport]
    *   transport personnalise (mock en test). Par defaut : HTTP reel.
    */
-  constructor(token, transport, fileTransport) {
+  constructor(token, transport, fileTransport, uploadTransport) {
     this.token = token;
     this.hash = tokenHash(token);
     this.transport = transport ?? this.#httpTransport.bind(this);
+    // Transport d'ENVOI de fichier (D2, 09/09). Troisieme transport et non une
+    // option du premier : `#httpTransport` poste du JSON, or televerser une
+    // photo exige un corps multipart/form-data. Injectable comme les deux
+    // autres -> les vecteurs verifient l'envoi d'image sans reseau.
+    this.uploadTransport = uploadTransport ?? this.#httpUploadTransport.bind(this);
     // Transport SEPARE pour le telechargement de fichiers : l'API fichier de
     // Telegram vit sur une autre URL (/file/bot<token>/<path>) et rend des
     // octets bruts, pas du JSON. Injectable comme `transport` -> en test on
@@ -64,6 +75,68 @@ export class TelegramApi {
       throw err;
     }
     return new Uint8Array(await res.arrayBuffer());
+  }
+
+  /**
+   * Televerse un fichier vers une methode Telegram (corps multipart/form-data).
+   * `fichier` : { champ, bytes, filename, mimeType } ; `params` : les champs
+   * scalaires. On n'ecrit PAS le multipart a la main : FormData/Blob natifs de
+   * Node 22 le font, et fetch pose lui-meme la frontiere.
+   */
+  async #httpUploadTransport(method, params, fichier, { signal } = {}) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(params)) {
+      if (v === undefined || v === null) continue;
+      form.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+    }
+    form.append(
+      fichier.champ,
+      new Blob([fichier.bytes], { type: fichier.mimeType }),
+      fichier.filename
+    );
+    const res = await fetch(`${TELEGRAM_BASE}/bot${this.token}/${method}`, {
+      method: "POST",
+      body: form,
+      signal,
+    });
+    const body = await res.json();
+    if (!body.ok) {
+      const err = new Error(body.description || `telegram ${method} echec`);
+      err.code = body.error_code;
+      throw err;
+    }
+    return body.result;
+  }
+
+  /**
+   * Envoie une PHOTO. Le plafond de 10 Mo est celui de l'API pour un
+   * multipart/form-data (doc officielle "Sending files") : au-dela, Telegram
+   * refuse. On le verifie ICI, avant le reseau, pour rendre une raison lisible
+   * plutot qu'un HTTP 413 opaque - et pour que l'appelant puisse le DIRE au
+   * lieu de tracer un envoi qui n'a pas eu lieu.
+   */
+  sendPhoto({ chatId, bytes, filename = "capture.png", mimeType = "image/png", caption, replyToMessageId }) {
+    if (bytes.length > MAX_PHOTO_UPLOAD_BYTES) {
+      return Promise.reject(
+        new Error(
+          `photo trop lourde pour Telegram : ${bytes.length} octets > ${MAX_PHOTO_UPLOAD_BYTES} (plafond multipart de l'API)`
+        )
+      );
+    }
+    return this.uploadTransport(
+      "sendPhoto",
+      {
+        chat_id: chatId,
+        ...(caption ? { caption } : {}),
+        // Meme arbitrage que sendMessage : citer est un confort, livrer est
+        // l'objectif. Sans allow_sending_without_reply, un message d'origine
+        // disparu ferait echouer TOUT l'envoi de la photo.
+        ...(replyToMessageId
+          ? { reply_to_message_id: replyToMessageId, allow_sending_without_reply: true }
+          : {}),
+      },
+      { champ: "photo", bytes, filename, mimeType }
+    );
   }
 
   /** Metadata fichier (dont file_path a passer a downloadFile). Methode JSON. */

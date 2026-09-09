@@ -2763,6 +2763,32 @@ function startAgent(slug) {
             // par finaliserTexteFenetre - jamais fabrique ni vide sur un plein
             // (falsifiable par poste-texte-vide).
             if (verbe === "fenetre_texte") r = finaliserTexteFenetre(r);
+            // D2 (09/09) : une capture reussie est POSEE au magasin d'images et
+            // l'agent recoit sa `ref`. C'est ce qui lui donne le droit d'envoyer
+            // une image SANS jamais manipuler de chemin de fichier - un chemin
+            // fourni par un agent serait une primitive d'exfiltration (decision
+            // Jarvis 09/09). Le magasin est l'instance UNIQUE partagee avec les
+            // connecteurs (creee ligne 420, passee au connecteur), donc la ref
+            // posee ici resoudra bien a la livraison.
+            //
+            // Best-effort ASSUME : si la pose echoue, la capture reste rendue a
+            // l'agent (il la VOIT), il perd seulement le droit de la transmettre.
+            // Degrader la vision sur un echec de transmission serait pire. Mais
+            // l'echec est DIT, jamais avale.
+            if (verbe === "capture" && r?.ok && r.png_b64) {
+              try {
+                r = {
+                  ...r,
+                  image_ref: imageStore.poser({
+                    data: r.png_b64,
+                    media_type: "image/png",
+                    size: Buffer.byteLength(r.png_b64, "base64"),
+                  }),
+                };
+              } catch (e) {
+                process.stderr.write(`poste: capture non posee au magasin (${String(e?.message ?? e)})\n`);
+              }
+            }
             // Journal du RESULTAT (l'intention est deja consignee par journalAvant).
             try {
               journaliserPoste(WORKSPACE, {
