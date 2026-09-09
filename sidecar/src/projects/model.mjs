@@ -79,7 +79,12 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
           // fabriquee est une carte qui ment.
           description: description ?? "",
           repos: (repos ?? []).map(expandTilde),
-          links: links ?? {},
+          // UN PROJET NEUF NAIT DANS LA FORME D'AUJOURD'HUI (tableau), meme si
+          // le lecteur sait encore lire la map heritee. Le defaut d'un champ est
+          // ce qu'il devient quand personne ne le remplit : le laisser a `{}`
+          // aurait fait naitre en 2026 des projets dans une forme qu'on ne veut
+          // plus ecrire, et l'aurait maintenue vivante indefiniment.
+          links: links ?? [],
           // RACINE saisie : stockee SEULEMENT si donnee, developpee comme un
           // depot. Absente = on retombe sur repos[0] a la lecture (racineProjet).
           ...(racine ? { racine: expandTilde(racine) } : {}),
@@ -100,7 +105,20 @@ export function ensureProject(workspaceDir, slug, { name, repos, links, descript
           ...(name ? { name } : {}),
           ...(description !== undefined ? { description } : {}),
           ...(repos ? { repos: repos.map(expandTilde) } : {}),
-          ...(links ? { links: { ...cur.links, ...links } } : {}),
+          // LIENS : le TABLEAU remplace, la map heritee fusionne.
+          //
+          // Ce n'est pas une incoherence, c'est la difference entre les deux
+          // formes. La map n'avait AUCUN moyen de retirer une cle - `{...cur,
+          // ...links}` ne sait qu'ajouter et ecraser - donc un lien saisi une
+          // fois y etait definitif, et le « supprimer un lien » demande par
+          // Matteo le 10/09 y etait littéralement inexprimable. Le tableau, lui,
+          // porte la liste ENTIERE a chaque ecriture : ce qui n'y est plus est
+          // retire, ce qui est le seul sens possible d'une liste ordonnee.
+          //
+          // La fusion reste pour la map parce que des appelants la passent
+          // encore (sidecar/test-projet.mjs:118) et que changer leur semantique
+          // au passage serait un effet de bord non demande.
+          ...(links ? { links: Array.isArray(links) ? links : { ...cur.links, ...links } } : {}),
           // racine="" REMET le defaut (on retire le champ) ; une chaine non
           // vide le fixe. Distinguer les deux evite qu'on soit prisonnier d'une
           // racine saisie une fois.

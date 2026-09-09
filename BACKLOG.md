@@ -211,6 +211,154 @@ est donc une recette live de Matteo : ouvrir un agent, verifier que l'en-tete ne
 
 ---
 
+## 0-tervicies. Liens utiles du projet : bloc editable, depot integre (2026-09-10) - LIVRE, PR NON MERGEE
+
+> Ordre `2026-09-10-0045`, chantier C3. Demande Matteo : rendre le bouton "Depot" fonctionnel et le
+> generaliser en un bloc "liens utiles" multi-liens editable, au meme endroit.
+
+**LE DEFAUT AVAIT DEUX MOITIES QUI NE SE PARLAIENT PAS.** Une section "Liens du projet" affichait
+des adresses que PERSONNE ne pouvait saisir - mesure du 10/09 : zero appel a `project.create` dans
+tout `src/`, et le bureau l'ecrivait lui-meme dans son code ("il n'existe aucun geste de saisie sur
+cette surface") pendant que le telephone affichait a Matteo "se saisit sur le bureau". Et un bouton
+"Depot" derive du remote git, donc absent des que le dossier n'est pas un depot git - le cas
+`memoire-m1`. Meme cause : un lien n'etait pas une chose qu'on pouvait posseder.
+
+**CE QUI EST LIVRE.** Un module PUR `src/lib/liens-projet.mjs` (forme, adresse, resolution du depot,
+icone par hote, miroir d'ecriture), un verbe `project.links.set`, un bloc editable pose EN TETE de la
+page projet, le parametre `links` de `projet_creer` cote intendant, et le seed des quatre projets du
+poste.
+
+**LA FORME A CHANGE : map cle -> url devient tableau [{label, url, genre?}].** La map ne savait pas
+exprimer trois choses que l'ordre demande - un ordre choisi, deux liens de meme libelle, et surtout
+une SUPPRESSION : `model.mjs` FUSIONNAIT (`{...cur.links, ...links}`), donc aucune valeur passee ne
+retirait une cle, et "supprimer un lien" y etait litteralement inexprimable. La conversion vit dans
+`aggregate.mjs` SEUL, avant transport : les deux surfaces recoivent la forme neuve et aucune ne sait
+qu'une ancienne existe. C'est ce qui a permis de retirer le vocabulaire `LIENS_CONNUS`, qui etait
+recopie a l'identique dans le bureau et dans le telephone.
+
+**LE PIEGE DE COMPTAGE, ECRIT PARCE QU'IL SERAIT REVENU.** L'assertion D2d du vecteur telephone
+comptait par `Object.keys(...).length`, ce qui vaut la LONGUEUR sur un tableau : elle serait restee
+VERTE pendant tout le passage de la map au tableau, alors que l'ecran aurait rendu "0" et "1" comme
+libelles. Elle porte desormais sur la FORME. Le vert qui a sauve la mise etait ailleurs : X1/X2/X3
+lisent le DOM et exigent le vrai libelle.
+
+**L'INVERSION ASSUMEE, ET SES SIX ECRITURES.** "Le depot est derive, jamais stocke" etait ecrit dans
+cinq commentaires (`ProjectDashboard.tsx` x2, `mobile/public/index.html` x2, `aggregate.mjs`) et
+porte par une assertion VIVANTE (X5 du vecteur telephone) plus une baseline (`visual.spec.mjs`). Les
+cinq sont reecrits, X5 est RETOURNEE - elle exige maintenant que le depot soit dans le bloc, et une
+seule fois. La derivation reste le DEFAUT ; on ne stocke que ce qu'elle ne sait pas produire (meme
+doctrine que `racine`), et `liensAEcrire` refuse de figer une derivation que Matteo n'a pas touchee.
+
+**UN FILTRE DE SCHEMA A ETE AJOUTE, AU-DELA DE LA LETTRE DE L'ORDRE.** Ces liens ne sont pas tous
+tapes par Matteo : l'intendant en ecrit aussi, et il les tire d'un dossier qu'il vient de LIRE. Une
+chaine `javascript:` posee dans un README tiers serait devenue une ancre cliquable dans la webview.
+Seuls http et https passent, a l'ecriture (le verbe echoue en nommant le lien) comme a la lecture (un
+lien deja sur le disque garde sa ligne, sans ancre, avec son refus dit). C'est un ajout au perimetre
+demande, et il est signale comme tel.
+
+**CE QUI EST MESURE.** `pnpm test:unit` vert (284/284, dont 39 nouveaux). Les quatre leviers de
+falsification rougissent chacun sur SA propriete (`pnpm test:liens-projet:falsify`). `test-projet.mjs`
+vert, avec D17 qui charge le nouveau verbe par RPC - il rougit sous `liens-schema-non-filtre` et sous
+`liens-depot-toujours-derive`. Gate statique vert (typecheck + build ; lint et test ne sont pas
+detectes par le script, la suite unitaire a ete lancee a la main).
+
+**ET SURTOUT LE GESTE, qui n'est prouve par aucun des precedents.** `verify/liens-projet-geste.verif.mjs`
+pilote le VRAI bureau : Modifier, ajouter, enregistrer, refuser, retirer - et lit la verite SUR LE
+DISQUE apres chaque geste, jamais dans l'ecran seul (un ecran qui reaffiche ce qu'on vient d'y taper
+est vert meme quand rien n'a ete ecrit). Sans lui, tout le lot aurait ete mesure a sec, c'est-a-dire
+qu'on aurait prouve que le moteur repond sans jamais prouver que Matteo peut declencher - exactement
+le defaut que ce chantier repare.
+
+Deux choses valent d'etre notees sur ce vecteur, parce qu'elles ont failli le rendre creux :
+
+1. **Le levier doit atteindre le NAVIGATEUR.** Le comportement mesure s'execute dans la page, donc
+   les leviers y sont lus dans `localStorage` (`uiSabotaged`), pas dans `process.env`. La premiere
+   version passait `ROSTER_SABOTAGE` seul : elle sabotait le MOTEUR pendant que l'ecran continuait de
+   se comporter honnetement, et le vecteur serait reste vert en croyant avoir falsifie. Le vecteur
+   relaie desormais la variable dans `roster:ui-sabotage` via `initStorage`.
+2. **Les trois gestes sont INDEPENDANTS**, chacun repartant d'un etat pose par le moteur. Chaines,
+   ils rougissaient tous les trois sous n'importe quel levier et on ne savait plus lequel mesurait
+   quoi. Mesure apres correction : `liens-url-brute` rougit G1/G1b SEULEMENT,
+   `liens-schema-non-filtre` rougit G3/G3b SEULEMENT - et sous ce dernier le disque porte bien 2
+   liens au lieu d'1, l'adresse `javascript:` etant passee.
+
+**CE QUI N'EST PAS MESURE, et c'est dit plutot que sous-entendu.**
+
+- **Le schema zod de `projet_creer` n'est exerce par aucun vecteur.** La doublure d'intendant le
+  REMPLACE par construction (son propre en-tete le dit deja pour les autres outils) : ce qui est
+  prouve, c'est que le parametre traverse le handler et atterrit sur disque, pas que le schema
+  l'accepte. Et rien ne montre qu'un vrai intendant, lisant un vrai dossier, choisisse des liens
+  senses - aucune doublure ne peut le montrer.
+- **Le telephone n'a pas d'icones**, decision de ce lot : la page est servie statique et n'importe
+  rien du bundle, y mettre les icones voudrait dire recopier les traces SVG dans un second fichier.
+  Il rend libelle + adresse, depot compris.
+
+**DEUX DEFAUTS PRE-EXISTANTS TROUVES EN PASSANT, NON CORRIGES ICI.**
+
+1. **`ridlkod` ne derive pas son depot alors qu'il le devrait.** Son `project.json` porte
+   `repos: ["~/projets/RidKod"]` avec le tilde NON developpe (fiche ecrite le 22/07, avant que
+   `ensureProject` developpe a l'ecriture). `aggregate.mjs:689` passe le chemin brut a `gitActivity`
+   sans `expandTilde`, alors que `racineProjet` l'expanse pour le scan : le meme chemin stocke est
+   developpe pour un usage et pas pour l'autre. Consequence mesuree le 10/09 : `available: false`,
+   "pas un depot git", donc aucun depot derive, aucune branche, aucun commit, aucun langage sur ce
+   projet. L'ordre annoncait ce depot comme "derivable" ; il ne l'est pas, et le seed ne pouvait pas
+   le rendre tel. Correctif d'une ligne (`gitActivity(expandTilde(r))`), volontairement HORS de ce
+   lot : il ferait reapparaitre commits, langages et statut sur ce projet, ce qui n'est pas ce que
+   Matteo a demande ici.
+2. **Le decor visuel partage nourrit un magasin abandonne.** `verify/decor-tableau-bord.mjs` ecrit
+   toujours `assets.jsonl` + un dossier `assets/`, magasin abandonne le 27/08 (chantier
+   reflet-du-dossier) au profit du scan de la racine. Le projet temoin n'ayant aucun `repos`, il n'y
+   a rien a scanner : le decor produit 0 asset la ou il en annonce 2. Sept assertions du vecteur
+   telephone en dependent et echouent (D2b, T1, L3, L4, M3, M1, Z). **PRE-EXISTANT, prouve** : la
+   meme suite rejouee le 10/09 sur une copie ISOLEE de `origin/main` (2772c22, `git archive` hors de
+   l'arbre de travail) echoue sur les SEPT memes assertions, avec les memes messages. Ce lot n'en
+   ajoute aucune et fait passer les sept assertions de liens (D2d, X1, X2, X3, X3b, X4, X5).
+
+**LA REGRESSION VISUELLE A TOURNE, ET LE HARNAIS N'EST CASSE QU'EN PARTIE (mesure du 10/09).**
+L'item 0-vicies le donne pour casse depuis le 09/09 - timeout sur un selecteur AVANT toute capture -
+avec deux hypotheses ouvertes : Berlioz vivant, ou pression memoire. Mesure de cette nuit, moteur de
+production vivant (PID 158748) et 3417 Mo disponibles : la suite MONTE, CAPTURE et rend des diffs de
+pixels reels. **19 tests, 11 verts, 2 instables, 6 rouges.** Le timeout de 2 minutes existe toujours,
+mais sur UN seul test (`panneau rituels vide`), pas sur la suite. « Le harnais est casse » etait donc
+trop large ; ce qui est etabli, c'est qu'un test l'est. Cela n'identifie pas la cause du 09/09 - il
+faudrait rejouer ce cas-la - mais cela ecarte l'hypothese globale.
+
+L'operateur doit fournir `VITE_BRIDGE_PORT` et une baseURL, comme `visual.spec.mjs` le documente et
+comme il note que le mecanisme n'etait pas dans le depot. Invocation reelle du 10/09, a verser au
+dossier : front bati avec `VITE_BRIDGE_PORT=8795`, servi par `vite preview --port 4399`, puis
+`VK_TEST_DIR=$PWD/verify VK_BASE_URL=http://localhost:4399 VK_SERVER='npx vite preview --port 4399'`
+sur `~/projets/.claude/verify-kit/visual.config.mjs`.
+
+**LES SIX ROUGES SONT TOUS ANTERIEURS A CE LOT.** Aucun n'est introduit ici : `medias sortants`
+(exception dans la spec), `mobile-projet-vide`, `panneau rituels vide` (le timeout), `panneau canaux
+vide`, `creation d'agent`, `entete d'actions agent`. Le dernier est le plus lisible - `413px` attendus
+contre `312px` recus sur un fragment de 27px de haut : c'est le retrait de la fonction Conformite
+(#170), dont l'item 0-vicies dit lui-meme que la regression visuelle n'a pas ete executee. Ces
+baselines n'ont donc jamais ete rephotographiees depuis leurs lots respectifs.
+
+`mobile-projet-vide` porte la preuve la plus nette : **7523 pixels de difference, le meme nombre
+exactement, avec et sans ce lot** (rejeu sur la copie isolee de `origin/main`). Ce lot n'a
+litteralement aucun effet dessus. Il n'a donc PAS ete regenere - repeindre une baseline dont on n'a
+pas diagnostique le rouge, c'est effacer le signal de quelqu'un d'autre.
+
+**DEUX BASELINES REGENEREES, ET UNIQUEMENT DEUX.** `tableau-bord-projet.png` et
+`mobile-projet-garni.png`, avec `--update-snapshots` porte par un `-g` sur la cible NOMMEE, jamais sur
+la suite (un drapeau qui ecrit s'applique a la cible, pas au tout - lecon du 02/08). La suite entiere
+avait ete lancee SANS filtre juste avant, pour connaitre tous les rouges avant d'en repeindre un seul.
+Les deux images ont ete REGARDEES avant d'etre acceptees, pas seulement acceptees. Ce qu'il faut
+savoir en les relisant : **elles absorbent aussi une derive non photographiee des lots #170 et #171**,
+dont la regression visuelle n'avait pas tourne - `mobile-projet-garni` etait deja a 1324px contre 1426
+attendus AVANT ce lot, mesure sur la copie de `origin/main`. Elles ne sont donc pas la seule trace de
+C3.
+
+**`tableau-bord-projet` est INSTABLE, et c'est dit plutot que tu.** Sur la passe complete il echoue
+une fois (55920 px) puis passe au reessai ; lance seul, il passe du premier coup. C'est un probleme de
+`settle` sous charge, pas un diff reel - mais un vert obtenu au reessai n'est pas un vert, et la regle
+du kit est d'allonger le settle plutot que de relacher le seuil. A traiter quand quelqu'un touchera
+cette surface.
+
+---
+
 ## 0-duovicies. Page detail projet : colonne "Fait" retiree, assets tries par date et cherchables (2026-09-10) - LIVRE, PR NON MERGEE
 
 > Ordre `2026-09-10-0025`. Chantiers C4 et C5 de la session de nuit, groupes parce qu'ils tombent sur

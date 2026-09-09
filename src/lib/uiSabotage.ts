@@ -184,6 +184,26 @@ const SABOTAGES_UI = {
     "les assets reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09",
   "assets-recherche-inerte":
     "le filtre de la barre de recherche rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - le defaut le plus probable d'un champ cable a la va-vite, et celui qu'aucun typecheck ne voit",
+
+  // --- liens utiles du projet (10/09) ---
+  //
+  // Miroir navigateur des quatre leviers de sidecar/src/sabotage.mjs. Le
+  // comportement vit dans src/lib/liens-projet.mjs, module PUR qui ne lit aucun
+  // des deux catalogues : l'appelant lit son levier et l'INJECTE. Sous node, le
+  // vecteur (src/lib/liens-projet.test.mjs) lit ROSTER_SABOTAGE et injecte au
+  // meme endroit ; ici c'est ProjectDashboard qui lit localStorage et injecte.
+  // Le levier vit donc la ou le code s'execute.
+  //
+  // Le troisieme ne fabrique pas un defaut : il REMET celui qu'on vient de
+  // corriger, la derivation seule du depot.
+  "liens-url-brute":
+    "une adresse saisie sans schema n'en recoit plus : « les-100.fr » reste un chemin relatif et la webview navigue dans l'application au lieu du site",
+  "liens-schema-non-filtre":
+    "tout schema d'URL est accepte, `javascript:` compris : un lien tire d'un dossier tiers par l'intendant devient une ancre cliquable dans la webview",
+  "liens-depot-toujours-derive":
+    "le depot redevient derive seulement (avant le 10/09) : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot",
+  "liens-icone-toujours-neutre":
+    "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

@@ -247,7 +247,10 @@ export function consigneImport(source) {
     "",
     "Lis ce dossier, puis remplis le tableau de bord Berlioz :",
     "1. cree le projet avec `projet_creer`, en liant le dossier, et donne-lui une",
-    "   description d'UNE phrase tiree de ce que tu as lu (vide si le dossier ne le dit pas) ;",
+    "   description d'UNE phrase tiree de ce que tu as lu (vide si le dossier ne le dit pas),",
+    "   ainsi que les LIENS EXTERNES que le dossier donne noir sur blanc : badge du README,",
+    "   `homepage` du package.json, adresse de production citee dans le CLAUDE.md. N'en devine",
+    "   aucun. Le depot git n'est pas a donner : Berlioz le deduit du remote ;",
     "2. inscris les elements de backlog que tu trouves avec `projet_chantier` ;",
     "3. inscris les decisions deja prises avec `projet_decision`.",
     "",
@@ -267,7 +270,8 @@ export function consigneCreation({ nom, but, dossiers = [] }) {
       : "Aucun dossier lie n'a ete indique.",
     "",
     "Cree le projet avec `projet_creer`, puis, si les dossiers lies existent,",
-    "lis-les et inscris ce que tu y trouves comme pour un import.",
+    "lis-les et inscris ce que tu y trouves comme pour un import - y compris les",
+    "liens externes que les fichiers donnent explicitement, et aucun que tu devines.",
     "Si un dossier lie n'existe pas, dis-le au lieu de le creer en silence.",
   ].join("\n");
 }

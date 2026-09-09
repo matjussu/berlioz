@@ -242,6 +242,25 @@ try {
   if (!(reussies >= 1 && echouees >= 1)) throw new Error("decor insuffisant : NON MESURE");
 
   // ---------------------------------------------------------------------
+  // L'INTENDANT CAPTURE LES LIENS UTILES (chantier C3, 10/09)
+  //
+  // Le parametre `links` de `projet_creer` doit ARRIVER SUR LE DISQUE, dans la
+  // forme normalisee, et ressortir par le digest. Sans cette assertion, le
+  // parametre pourrait etre declare, accepte, et jete en silence par le handler -
+  // un chemin vert de bout en bout qui ne transporte rien.
+  // ---------------------------------------------------------------------
+  const digestAtelier = await rpc("project.digest", { slug: "atelier", refresh: true }).catch(
+    () => null,
+  );
+  const lienIntendant = (digestAtelier?.links ?? []).find(
+    (l) => l.url === "https://atelier.exemple.fr",
+  );
+  check(
+    !!lienIntendant && lienIntendant.label === "Site en production",
+    `le lien donne par l'intendant est ecrit et relu (${JSON.stringify(digestAtelier?.links ?? null)})`,
+  );
+
+  // ---------------------------------------------------------------------
   // L'ETAT EST "PARTIELLE", ET IL EST DERIVE
   // ---------------------------------------------------------------------
   check(

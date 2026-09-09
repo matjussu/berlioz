@@ -58,6 +58,7 @@ import { importSetup } from "./import/importer.mjs";
 import { readOnlySource } from "./import/safety.mjs";
 import { inventory, formatReport } from "./import/detect.mjs";
 import { ensureProject, readProject, listProjects, projectDir, appendJsonl, racineProjet } from "./projects/model.mjs";
+import { normaliserLiens } from "../../src/lib/liens-projet.mjs";
 import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesApprobations } from "./projects/aggregate.mjs";
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
@@ -4885,6 +4886,44 @@ const METHODS = {
   // ---------- tableau de bord projet ----------
   "project.create": ({ slug, name, repos, links, description, racine }) =>
     ensureProject(WORKSPACE, slug, { name, repos, links, description, racine }),
+  // LES LIENS UTILES DU PROJET : ce verbe REMPLACE la liste, il ne la fusionne pas.
+  //
+  // POURQUOI UN VERBE A LUI, et pas `project.create` avec un `links`. La forme
+  // heritee etait une map, et `ensureProject` la FUSIONNE : aucune valeur passee
+  // n'y retirait une cle, donc « supprimer un lien » etait inexprimable par ce
+  // chemin. Le tableau porte la liste entiere a chaque ecriture ; ce qui n'y est
+  // plus est retire. Deux semantiques dans un meme verbe se seraient confondues
+  // au premier appel.
+  //
+  // L'ADRESSE EST REVALIDEE ICI, cote moteur, et pas seulement dans le
+  // formulaire. Le bureau n'est pas le seul emetteur - ce verbe est appelable par
+  // le pont - et une garde qui ne vit que dans l'ecran est une garde qu'on
+  // contourne en n'utilisant pas l'ecran.
+  //
+  // UNE ECRITURE REFUSEE ECHOUE EN NOMMANT SON LIEN, elle ne s'ecrit pas a vide.
+  // Vider l'adresse aurait perdu ce que Matteo a tape sans rien lui dire, et il
+  // aurait retrouve un champ blanc sans savoir pourquoi. C'est le seul endroit ou
+  // le refus DOIT etre bruyant : a la LECTURE (aggregate), un lien deja sur le
+  // disque garde au contraire sa ligne avec `refus`, parce qu'il n'y a alors
+  // personne devant l'ecran a qui repondre.
+  "project.links.set": ({ slug, links }) => {
+    if (!Array.isArray(links)) throw new Error("links doit etre un tableau [{label, url}]");
+    const propres = normaliserLiens(links, {
+      urlBrute: sabotaged("liens-url-brute"),
+      schemaNonFiltre: sabotaged("liens-schema-non-filtre"),
+    });
+    const refuse = propres.find((l) => l.refus);
+    if (refuse)
+      throw new Error(
+        `adresse refusee pour « ${refuse.label || "(sans libellé)"} » : seuls http et https sont acceptés`
+      );
+    const aEcrire = propres.map(({ label, url, genre }) =>
+      genre ? { label, url, genre } : { label, url }
+    );
+    ensureProject(WORKSPACE, slug, { links: aEcrire });
+    write({ event: "project.changed", params: { slug } });
+    return { links: aEcrire };
+  },
   "project.list": () => listProjects(WORKSPACE),
   // LA RACINE A SCANNER (chantier reflet-du-dossier). La saisir vide ("") remet
   // le defaut (repos[0]) ; une chaine non vide la fixe. On notifie la vue :

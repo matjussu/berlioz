@@ -36,18 +36,30 @@ const iso = (msAvant) => new Date(Date.now() - msAvant).toISOString();
  *        arborescence de projet, il emprunte celle qui sera lue.
  */
 export function garnir(WS, ensureProject) {
-  // LIENS EXTERNES : deux cles CONNUES du vocabulaire, une INCONNUE, et une
-  // SANS ADRESSE. Les quatre cas que l'affichage doit distinguer, et le
-  // troisieme est celui qui compte - une cle inconnue doit rester visible, la
-  // filtrer ferait disparaitre une donnee deja saisie.
+  // LIENS UTILES : deux libelles du vocabulaire, un libre, un SANS ADRESSE, et un
+  // DEPOT. Les cinq cas que l'affichage doit distinguer.
+  //
+  // LE DEPOT EST STOCKE, pas derive, et c'est le cas qui compte : ce projet n'a
+  // AUCUN depot git lie, donc il n'y a rien a deriver. C'est la situation de
+  // `memoire-m1` sur le poste de Matteo - celle qui, avant le 10/09, ne pouvait
+  // avoir aucun lien de depot, ni derive (pas de remote) ni saisi (pas de champ).
+  //
+  // CE DECOR N'EXERCE PAS LA FORME HERITEE, et c'est dit plutot que sous-entendu.
+  // La map cle -> url existe encore sur le disque de Matteo et sa conversion est
+  // une vraie propriete du lot, mais elle se mesure la ou elle peut l'etre
+  // honnetement : dans src/lib/liens-projet.test.mjs, qui ECRIT une map par le
+  // vrai `ensureProject`, VERIFIE qu'elle est bien une map sur le disque (temoin
+  // T0) et la relit. La recopier ici sous sa forme deja convertie n'aurait teste
+  // que ma facon de l'ecrire.
   ensureProject(WS, "plein", {
     name: "Projet Plein",
-    links: {
-      prod: "https://exemple.fr",
-      backend: "https://api.exemple.fr",
-      "tableau-de-suivi": "https://suivi.exemple.fr",
-      brouillon: "",
-    },
+    links: [
+      { label: "Site en production", url: "https://exemple.fr" },
+      { label: "Backend", url: "https://api.exemple.fr" },
+      { label: "tableau-de-suivi", url: "https://suivi.exemple.fr" },
+      { label: "brouillon", url: "" },
+      { label: "Dépôt", url: "https://github.com/matjussu/exemple", genre: "depot" },
+    ],
   });
   ensureProject(WS, "vide", { name: "Projet Vide" });
 
@@ -187,5 +199,7 @@ export const ATTENDU = {
   decisions: 6,
   assets: 2,
   approbationsRecentes: 1,
-  liens: 4,
+  // 4 liens saisis + le depot stocke. Le compte porte sur la liste AFFICHEE
+  // (`liens_affiches`), celle que les deux surfaces rendent.
+  liens: 5,
 };

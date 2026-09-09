@@ -25,6 +25,10 @@ import { NON_CLASSE as UNCLASSIFIED } from "../../../src/lib/non-classe.mjs";
 // partition fait / a-faire : le redire ici serait une seconde occasion de
 // diverger, exactement le defaut du 01/08 (deux surfaces, deux comptes).
 import { estOuvert } from "../../../src/lib/etat-ordre.mjs";
+// FORME ET RESOLUTION DES LIENS UTILES : module PUR partage avec le bureau
+// (le telephone, lui, recoit le resultat deja normalise). Voir le bloc `links`
+// plus bas pour la raison pour laquelle la normalisation vit ici.
+import { listeLiensAffichee, normaliserLiens, resoudreDepot } from "../../../src/lib/liens-projet.mjs";
 
 import { calculerDependances } from "./dependances.mjs";
 import { MagasinArbitrages, STATUTS } from "../decisions/magasin.mjs";
@@ -749,28 +753,71 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     // test fonctionnel ne l'aurait vu.
   ].sort((a, b) => String(a.at ?? "").localeCompare(String(b.at ?? "")));
 
-  // LIENS EXTERNES DU PROJET, transportes a partir du 01/08.
+  // LIENS UTILES DU PROJET, transportes a partir du 01/08, NORMALISES ici depuis
+  // le 10/09.
   //
-  // Ils s'ecrivaient dans project.json depuis toujours (model.mjs:58 et :76)
-  // et n'etaient PORTES par aucun digest - zero occurrence de `links` dans ce
-  // fichier avant ce lot. Ce n'etait donc pas un champ manquant, c'etait un
-  // champ qu'aucun ecran ne POUVAIT recevoir, meme en le codant.
+  // Ils s'ecrivaient dans project.json depuis toujours (model.mjs:58 et :76) et
+  // n'etaient PORTES par aucun digest avant le 01/08 : ce n'etait pas un champ
+  // manquant, c'etait un champ qu'aucun ecran ne POUVAIT recevoir.
   //
-  // A ne pas confondre avec le lien du DEPOT, qui existe deja et qui est
-  // DERIVE du remote git (`repos[].remote`, plus haut) : celui-la se calcule,
-  // il ne se saisit pas. Ceux-ci sont saisis - site en production, backend -
-  // et rien ne peut les deviner.
+  // CE FICHIER EST LE SEUL A CONNAITRE L'ANCIENNE FORME. `links` s'ecrivait comme
+  // une MAP cle -> url ; il se lit maintenant comme un TABLEAU [{label, url,
+  // genre?}], et `normaliserLiens` absorbe les deux. Normaliser ICI plutot que
+  // dans chaque surface n'est pas un gout d'architecture : le telephone est du
+  // HTML statique qui n'importe pas le bundle du poste (mobile/public/index.html:395),
+  // donc une regle posee cote ecran vivrait forcement en DEUX exemplaires, et
+  // deux copies restent vertes chacune de son cote le jour ou elles divergent.
+  // Le vocabulaire des libelles (`LIENS_CONNUS`) est resolu au meme endroit et
+  // pour la meme raison : il etait recopie dans les deux surfaces.
   //
-  // Objet libre, rendu tel quel : aucune cle n'est contrainte par le modele,
-  // donc filtrer ici ferait DISPARAITRE une donnee deja saisie. Le tri entre
-  // cles connues et inconnues appartient a l'affichage, qui montre les deux.
-  const links = project?.links ?? {};
+  // Les deux leviers d'ADRESSE sont lus ici aussi, et pas seulement au moment de
+  // la saisie : le filtre de schema doit tenir sur ce qui est DEJA sur le disque.
+  // Un lien `javascript:` pose avant que ce filtre existe - ou par un intendant
+  // qui l'a tire d'un dossier tiers - ne doit pas devenir une ancre au premier
+  // rechargement sous pretexte qu'il n'est plus passe par le formulaire.
+  const links = normaliserLiens(project?.links, {
+    urlBrute: sabotaged("liens-url-brute"),
+    schemaNonFiltre: sabotaged("liens-schema-non-filtre"),
+  });
+
+  // LE DEPOT, RESOLU : le lien stocke prime, la derivation du remote git sert de
+  // defaut.
+  //
+  // CE QUE CE CHAMP INVERSE, ET POURQUOI (arbitrage Matteo relaye le 10/09). Le
+  // depot etait DERIVE et jamais stocke, et c'etait ecrit comme une regle : un
+  // champ saisissable aurait doublonne un calcul juste. L'argument tenait, son
+  // prix aussi, et il etait mesurable - un projet dont le dossier n'est pas un
+  // depot git n'avait AUCUN lien de depot et personne ne pouvait lui en donner
+  // un (le cas `memoire-m1` sur le poste de Matteo). La derivation reste donc le
+  // DEFAUT, elle suit le remote quand il bouge ; on ne stocke que ce qu'elle ne
+  // sait pas produire. `source` accompagne l'adresse pour que l'ecran d'edition
+  // puisse dire « pre-rempli du remote » au lieu de faire passer un calcul pour
+  // une saisie.
+  const depot = resoudreDepot(
+    { liens: links, repos },
+    { depotToujoursDerive: sabotaged("liens-depot-toujours-derive") }
+  );
+
+  // LA LISTE COMPOSEE, telle qu'elle se lit a l'ecran : le depot d'abord, les
+  // liens saisis ensuite, le depot jamais deux fois.
+  //
+  // POURQUOI LE MOTEUR LA COMPOSE plutot que chaque surface. C'est la meme raison
+  // que pour la normalisation, et elle est plus forte ici : le telephone est du
+  // HTML statique, donc s'il composait lui-meme, la regle « le depot passe devant
+  // et n'apparait qu'une fois » vivrait en deux exemplaires dont un seul est
+  // teste. On transporte donc les trois : `links` (ce qui est STOCKE, ce que le
+  // formulaire edite), `depot` (la RESOLUTION, avec sa provenance) et
+  // `liens_affiches` (la VUE). Trois champs pour trois questions differentes, et
+  // aucune surface n'a a en recalculer une a partir des autres.
+  const liens_affiches = listeLiensAffichee(links, depot);
 
   return {
     slug,
     generated_at: new Date().toISOString(),
     project: project ?? null,
     links,
+    depot,
+    liens_affiches,
     orders: mine,
     blockers,
     prevu,

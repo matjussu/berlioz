@@ -659,6 +659,105 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   check(gone.mode === "none" && gone.missing === true, "D16: fichier disparu = introuvable");
 }
 
+// ---------- D17 LE VERBE `project.links.set` (chantier C3, 10/09) ----------
+//
+// LE VERBE EXISTE, DONC IL DOIT AVOIR UN VECTEUR QUI LE CHARGE. Il est appele
+// depuis un seul ecran, et un verbe teste seulement par son ecran n'est teste que
+// quand cet ecran marche : ici on passe par le RPC, comme le ferait le pont.
+//
+// Les trois proprietes qui comptent sont celles que l'ancienne forme ne savait
+// PAS tenir : la liste REMPLACE (un lien retire ne revient pas), l'ordre est
+// celui qu'on a donne, et une adresse au schema interdit fait ECHOUER l'ecriture
+// au lieu de s'ecrire a moitie.
+{
+  await s.rpc("project.create", { slug: "liens", name: "Liens" });
+
+  await s.rpc("project.links.set", {
+    slug: "liens",
+    links: [
+      { label: "Site", url: "https://exemple.fr" },
+      { label: "Doc", url: "https://doc.exemple.fr" },
+    ],
+  });
+  const d1 = await s.rpc("project.digest", { slug: "liens", refresh: true });
+  check(
+    d1.links.length === 2 && d1.links[0].label === "Site" && d1.links[1].label === "Doc",
+    `D17: la liste s'ecrit et garde son ORDRE (recu ${JSON.stringify(d1.links.map((l) => l.label))})`
+  );
+
+  // LE GESTE QUE LA MAP NE SAVAIT PAS FAIRE. `ensureProject` fusionnait, donc
+  // aucune valeur passee ne retirait une cle : « supprimer un lien » etait
+  // litteralement inexprimable avant ce chantier.
+  await s.rpc("project.links.set", { slug: "liens", links: [{ label: "Doc", url: "https://doc.exemple.fr" }] });
+  const d2 = await s.rpc("project.digest", { slug: "liens", refresh: true });
+  check(
+    d2.links.length === 1 && d2.links[0].label === "Doc",
+    `D17: un lien RETIRE ne revient pas (recu ${JSON.stringify(d2.links.map((l) => l.label))})`
+  );
+
+  // Le refus est REEL : c'est le moteur qui rejette, pas le test qui l'annonce.
+  let refuseSchema = false;
+  try {
+    await s.rpc("project.links.set", {
+      slug: "liens",
+      links: [{ label: "Piege", url: "javascript:alert(1)" }],
+    });
+  } catch {
+    refuseSchema = true;
+  }
+  const d3 = await s.rpc("project.digest", { slug: "liens", refresh: true });
+  check(refuseSchema, "D17: une adresse au schema interdit fait ECHOUER l'ecriture (rougit sous liens-schema-non-filtre)");
+  check(
+    d3.links.length === 1 && d3.links[0].label === "Doc",
+    "D17: ... et l'ecriture refusee n'a RIEN change (pas de moitie ecrite)"
+  );
+
+  // LE DEPOT : stocke, il prime ; retire, la derivation reprend la main.
+  //
+  // CE VECTEUR MONTE SON PROPRE DEPOT, avec un remote. Le depot `REPO` du reste
+  // du fichier n'en a pas (il est cree par `git init` sans `git remote add`), et
+  // s'en servir aurait rendu « le stocke prime » vrai faute de concurrent - une
+  // tautologie verte. Le remote est pose sous sa forme SSH : c'est celle que rend
+  // `git remote get-url origin` sur un clone ssh, et elle n'est pas
+  // interchangeable avec la forme https.
+  const REPO_REMOTE = fs.mkdtempSync(path.join(os.tmpdir(), "roster-repo-remote-"));
+  execFileSync("git", ["init", "-q", REPO_REMOTE]);
+  execFileSync("git", ["-C", REPO_REMOTE, "config", "user.email", "t@t.t"]);
+  execFileSync("git", ["-C", REPO_REMOTE, "config", "user.name", "Test"]);
+  fs.writeFileSync(path.join(REPO_REMOTE, "a.txt"), "un\n");
+  execFileSync("git", ["-C", REPO_REMOTE, "add", "."]);
+  execFileSync("git", ["-C", REPO_REMOTE, "commit", "-q", "-m", "feat: initial"]);
+  execFileSync("git", ["-C", REPO_REMOTE, "remote", "add", "origin", "git@github.com:matjussu/avec-remote.git"]);
+  await s.rpc("project.create", { slug: "avec-remote", name: "Avec Remote", repos: [REPO_REMOTE] });
+
+  // TEMOIN D'ABORD : la derivation doit exister, sinon la suite ne mesure rien.
+  const avant = await s.rpc("project.digest", { slug: "avec-remote", refresh: true });
+  check(
+    avant.depot?.source === "derive" && avant.depot.url === "https://github.com/matjussu/avec-remote",
+    `D17 (temoin): sans lien stocke, le depot est DERIVE du remote (recu ${JSON.stringify(avant.depot)})`
+  );
+  await s.rpc("project.links.set", {
+    slug: "avec-remote",
+    links: [{ label: "Dépôt", url: "https://git.interne.fr/roster", genre: "depot" }],
+  });
+  const apres = await s.rpc("project.digest", { slug: "avec-remote", refresh: true });
+  check(
+    apres.depot?.source === "stocke" && apres.depot.url === "https://git.interne.fr/roster",
+    `D17: un depot STOCKE prend le pas sur le remote (recu ${JSON.stringify(apres.depot)})`
+  );
+  check(
+    apres.liens_affiches.filter((l) => l.genre === "depot").length === 1,
+    "D17: ... et il n'apparait qu'UNE fois dans la liste affichee"
+  );
+  await s.rpc("project.links.set", { slug: "avec-remote", links: [] });
+  const rendu = await s.rpc("project.digest", { slug: "avec-remote", refresh: true });
+  check(
+    rendu.depot?.source === "derive",
+    `D17: le lien retire, la derivation REPREND la main (recu ${rendu.depot?.source})`
+  );
+  fs.rmSync(REPO_REMOTE, { recursive: true, force: true });
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });

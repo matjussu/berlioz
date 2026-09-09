@@ -112,9 +112,20 @@ try {
     dPlein.approvals.recent.length === ATTENDU.approbationsRecentes,
     `D2c: le decor produit 1 approbation decidee (recu ${dPlein.approvals.recent.length})`
   );
+  // D2d PORTE SUR LA FORME, ET PLUS SEULEMENT SUR LE COMPTE (reecrit le 10/09).
+  //
+  // Elle comptait par `Object.keys(...).length`, ce qui vaut la LONGUEUR sur un
+  // tableau : elle serait restee VERTE pendant tout le passage de la map au
+  // tableau, alors que cet ecran aurait rendu « 0 » et « 1 » comme libelles. Un
+  // vert qui survit au defaut qu'il est cense voir ne mesure pas ce qu'on croit.
+  // Le compte reste utile, mais il ne suffit pas : on exige aussi la forme.
   check(
-    Object.keys(dPlein.links ?? {}).length === ATTENDU.liens,
-    `D2d: le digest TRANSPORTE les ${ATTENDU.liens} liens (recu ${Object.keys(dPlein.links ?? {}).length})`
+    Array.isArray(dPlein.liens_affiches) &&
+      dPlein.liens_affiches.length === ATTENDU.liens &&
+      dPlein.liens_affiches.every((l) => typeof l?.label === "string" && "url" in l),
+    `D2d: le digest transporte les ${ATTENDU.liens} liens EN TABLEAU {label,url} (recu ${
+      Array.isArray(dPlein.liens_affiches) ? dPlein.liens_affiches.length : typeof dPlein.liens_affiches
+    })`
   );
   check(
     dPlein.assets.length === ATTENDU.assets,
@@ -302,8 +313,8 @@ try {
     n.map((e) => e.getAttribute("href"))
   );
   check(
-    ancres.length === 3 && !ancres.includes(""),
-    `X3: une cle SANS adresse n'est pas une ancre (${ancres.length} ancre(s) pour 4 liens)`
+    ancres.length === ATTENDU.liens - 1 && !ancres.includes(""),
+    `X3: la ligne SANS adresse n'est pas une ancre (${ancres.length} ancre(s) pour ${ATTENDU.liens} liens)`
   );
   check(
     (texteLiens ?? "").includes("sans adresse"),
@@ -318,14 +329,24 @@ try {
     liensPresents && trouve.length === 0,
     `X4: aucun mot suggerant un etat a cote d'un lien (section presente=${liensPresents}, trouve: ${trouve.join(",") || "aucun"})`
   );
-  // X5 : le lien du DEPOT n'est pas dans cette section. Il est DERIVE du
-  // remote git et vit dans le pouls ; le dupliquer ici en ferait un champ
-  // saisissable doublonnant un calcul juste.
+  // X5 EST RETOURNEE (10/09, chantier C3). Elle exigeait l'INVERSE : « le lien du
+  // depot n'est pas dans cette section », parce que le depot etait derive du
+  // remote git et vivait dans le pouls du bureau. L'argument etait qu'un champ
+  // saisissable doublonnerait un calcul juste ; son prix, mesure, etait qu'un
+  // projet sans remote git n'avait aucun lien de depot et que personne ne pouvait
+  // lui en donner un. Le depot est maintenant un lien comme les autres, et cet
+  // ecran - qui n'en affichait AUCUN, meme derive - le montre enfin.
+  //
+  // Le compte fait partie de l'assertion : la regle n'est pas « le depot est la »
+  // mais « le depot est la UNE fois ». Un depot stocke vit dans `links` ET est
+  // resolu dans `depot` ; les composer sans dedupliquer afficherait deux adresses
+  // pour la meme chose, et ce serait vert sur une assertion de simple presence.
+  const ancresDepot = await s.page.$$eval("[data-section='liens'] a", (n) =>
+    n.map((e) => e.textContent ?? "").filter((t) => t.toLowerCase().includes("dépôt"))
+  );
   check(
-    liensPresents &&
-      !(texteLiens ?? "").toLowerCase().includes("dépôt") &&
-      !(texteLiens ?? "").toLowerCase().includes("depot"),
-    `X5: le lien du depot n'est pas duplique dans les liens saisis (section presente=${liensPresents})`
+    liensPresents && ancresDepot.length === 1,
+    `X5: le lien du depot est dans les liens utiles, UNE seule fois (${ancresDepot.length} trouvee(s))`
   );
 
   // ---------- M : SECTIONS ET BLOC DE FIN, MEME SOURCE ----------
