@@ -546,6 +546,17 @@ const CASES = [
     breaks: "l'offset avance avant la publication (at-most-once)",
   },
   {
+    id: "DOCUMENT-SORTANT",
+    guarantee: "un fichier demande part vraiment, et une livraison partielle ECHOUE au lieu de se tracer 'sent'",
+    // Meme garantie que PHOTO-SORTANTE, transposee aux fichiers : ce qu'on
+    // protege n'est pas "le fichier part" mais "le systeme ne ment jamais sur
+    // ce qu'il a livre". Le vecteur verifie aussi la jonction avec le verrou :
+    // une destination interdite refuse AVANT toute lecture disque.
+    script: "test-document-sortant.mjs",
+    sabotage: "document-sortant-muet",
+    breaks: "deliverOut ignore le document et envoie le texte seul, puis trace 'sent'",
+  },
+  {
     id: "VERROU-DEST-CONNECTEUR",
     guarantee: "un agent n'ecrit que par SON connecteur (le hub excepte, mesure : seul emetteur cross-connecteur reel)",
     script: "test-verrou-destination.mjs",

@@ -835,6 +835,8 @@ export const SABOTAGES = {
     "resoudreDestination honore de nouveau le chat_id fourni par un AGENT au lieu de l'ignorer : l'agent rechoisit librement son destinataire, y compris un chat jamais appaire (le trou mesure le 09/09).",
   "verrou-sortie-sans-pairage":
     "deliverOut n'exige plus que le chat destinataire soit appaire : le dernier rempart avant le reseau tombe, des octets peuvent partir chez un inconnu meme si le routage s'est trompe.",
+  "document-sortant-muet":
+    "deliverOut ignore le `document` du payload et envoie le texte seul, puis trace 'sent' : la livraison partielle muette de D2, transposee aux fichiers.",
   "photo-sortante-muette":
     "deliverOut ignore l'image du payload et envoie le texte seul, puis trace 'sent' : le systeme enregistre un succes COMPLET pour une livraison PARTIELLE (defaut du 09/09, enveloppe 01870b2d).",
   "capture-forme-messages":

@@ -11,7 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { TelegramApi, extractAttachments } from "./api.mjs";
+import { TelegramApi, extractAttachments, MAX_DOCUMENT_UPLOAD_BYTES } from "./api.mjs";
 import { deterministicId, makeEnvelope } from "../bus.mjs";
 import { sabotaged } from "../sabotage.mjs";
 import { nomCommande, estAutorisee } from "./commandes-allowlist.mjs";
@@ -43,6 +43,28 @@ function refusPermanent(message) {
   const e = new Error(message);
   e.permanent = true;
   return e;
+}
+
+/**
+ * Type MIME d'apres l'extension. Indicatif : Telegram n'en depend pas pour
+ * accepter le fichier, il sert au client pour l'affichage. Un inconnu tombe sur
+ * application/octet-stream, qui est le defaut correct et n'empeche RIEN - on
+ * n'a donc jamais de refus du a une extension exotique.
+ */
+const TYPES_MIME = {
+  ".pdf": "application/pdf", ".md": "text/markdown", ".txt": "text/plain",
+  ".json": "application/json", ".csv": "text/csv", ".html": "text/html",
+  ".js": "text/javascript", ".mjs": "text/javascript", ".ts": "text/plain",
+  ".py": "text/x-python", ".sh": "text/x-shellscript", ".log": "text/plain",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml",
+  ".zip": "application/zip", ".gz": "application/gzip", ".tar": "application/x-tar",
+  ".mp4": "video/mp4", ".mov": "video/quicktime", ".mp3": "audio/mpeg",
+  ".ogg": "audio/ogg", ".wav": "audio/wav",
+};
+
+function typeMimeDe(chemin) {
+  return TYPES_MIME[path.extname(chemin).toLowerCase()] ?? "application/octet-stream";
 }
 
 export class TelegramConnector {
@@ -1153,6 +1175,68 @@ export class TelegramConnector {
   }
 
   /**
+   * Resout le FICHIER d'un payload sortant : `document: { path, nom? }`.
+   *
+   * POURQUOI UN CHEMIN, ET PAS UNE REF DE MAGASIN. Mesure du 09/09 : le magasin
+   * d'images garde le base64 EN MEMOIRE, plafonne a 64 Mo au total. Un fichier de
+   * 50 Mo - le maximum que Telegram accepte - fait 66,7 Mo une fois encode : il
+   * ne rentre pas, et en tentant il evincerait toutes les images en attente. Le
+   * magasin est le bon vehicule pour une capture, pas pour un fichier.
+   *
+   * >>> CE CHEMIN N'EST SUR QUE PARCE QUE LA DESTINATION EST VERROUILLEE. <<<
+   * Lire un chemin arbitraire n'est pas une exfiltration TANT QUE le fichier ne
+   * peut aller qu'au chat appaire de Matteo, sur le connecteur de l'agent. Ce
+   * sont les trois verrous de `verrou-destination.mjs` + le controle de pairage
+   * de deliverOut qui portent cette propriete. Si l'un d'eux est desserre un
+   * jour, "tous chemins" redevient une primitive d'exfiltration complete : un
+   * agent lirait ~/.ssh/id_rsa et l'enverrait ou il veut. Ne pas toucher a l'un
+   * sans relire l'autre - c'est le sens de l'ordre impose par Matteo le 09/09
+   * (verrou AVANT l'ouverture du contenu, jamais l'inverse).
+   *
+   * Le fichier est lu ICI, cote superviseur, jamais par l'agent : l'agent nomme
+   * un chemin, il ne manipule pas d'octets.
+   */
+  #resoudreDocumentSortant(p) {
+    const doc = p?.document;
+    if (!doc) return null;
+    const chemin = typeof doc === "string" ? doc : doc.path;
+    if (!chemin || typeof chemin !== "string") {
+      return { ok: false, raison: 'document sans `path` : attendu { document: { path: "/chemin/vers/fichier" } }' };
+    }
+    let st;
+    try {
+      st = fs.statSync(chemin);
+    } catch {
+      return { ok: false, raison: `fichier introuvable ou illisible : ${chemin}` };
+    }
+    if (!st.isFile()) {
+      return { ok: false, raison: `${chemin} n'est pas un fichier ordinaire (dossier, lien casse ou peripherique)` };
+    }
+    if (st.size === 0) {
+      // Telegram refuse un fichier vide, et le refus distant serait opaque.
+      return { ok: false, raison: `fichier vide : ${chemin} (0 octet, Telegram le refuserait)` };
+    }
+    if (st.size > MAX_DOCUMENT_UPLOAD_BYTES) {
+      return {
+        ok: false,
+        raison: `fichier trop lourd : ${st.size} octets > ${MAX_DOCUMENT_UPLOAD_BYTES} (plafond Telegram). Rien n'a ete envoye.`,
+      };
+    }
+    let bytes;
+    try {
+      bytes = fs.readFileSync(chemin);
+    } catch (e) {
+      return { ok: false, raison: `lecture impossible de ${chemin} : ${String(e?.message || e)}` };
+    }
+    return {
+      ok: true,
+      bytes,
+      filename: (doc.nom && String(doc.nom)) || path.basename(chemin),
+      mimeType: typeMimeDe(chemin),
+    };
+  }
+
+  /**
    * Consomme un channel-out. At-least-once + sendMessage non idempotent =
    * fenetre de duplication incompressible. On la MINIMISE en tracant
    * l'intention AVANT l'appel : au restart, une intention sans confirmation
@@ -1210,6 +1294,24 @@ export class TelegramConnector {
       );
     }
 
+    // AMBIGUITE REFUSEE PLUTOT QUE TRANCHEE EN SILENCE. Un payload portant a la
+    // fois `document` et `image` ne dit pas ce qu'il veut envoyer ; choisir a la
+    // place de l'appelant enverrait l'un et perdrait l'autre sans le dire -
+    // exactement la livraison partielle muette que D2 a fermee.
+    if (p?.document && p?.image) {
+      throw refusPermanent(
+        "payload ambigu : `document` ET `image` presents. Envoie l'un OU l'autre, " +
+          "en deux messages si tu veux les deux."
+      );
+    }
+
+    // Levier document-sortant-muet : le document est ignore et l'envoi retombe
+    // sur le texte seul, puis se trace "sent" - la livraison partielle muette
+    // que D2 a fermee, transposee au nouveau type de contenu. La garantie doit
+    // valoir pour les fichiers comme elle vaut pour les images.
+    const doc = sabotaged("document-sortant-muet") ? null : this.#resoudreDocumentSortant(p);
+    if (doc && !doc.ok) throw refusPermanent(doc.raison);
+
     const img = sabotaged("photo-sortante-muette") ? null : this.#resoudreImageSortante(p);
     if (img && !img.ok) {
       // Lance plutot que d'emettre soi-meme : deliverToConnector attrape, et le
@@ -1266,6 +1368,24 @@ export class TelegramConnector {
         messageId: p.target_message_id,
         text: p.text,
       });
+    } else if (doc) {
+      // Un fichier nomme par CHEMIN part en sendDocument, meme si c'est une
+      // image : Matteo demande "envoie-moi ce fichier", pas "envoie-moi une
+      // vignette", et sendPhoto recompresse (une capture y perd son texte fin).
+      // La voie `image.ref` (poste_capture), elle, garde sendPhoto et son rendu
+      // en ligne - les deux voies coexistent et ne veulent pas dire la meme chose.
+      const legende = (p.text ?? "").slice(0, 1024);
+      result = await this.api.sendDocument({
+        chatId: p.chat_id,
+        bytes: doc.bytes,
+        filename: doc.filename,
+        mimeType: doc.mimeType,
+        caption: legende || undefined,
+        replyToMessageId: p.reply_to_message_id,
+      });
+      if ((p.text ?? "").length > 1024) {
+        await this.api.sendMessage({ chatId: p.chat_id, text: p.text.slice(1024) });
+      }
     } else if (img) {
       // La legende Telegram est bornee a 1024 caracteres : au-dela l'API refuse
       // TOUT l'envoi. Un texte plus long part donc en message separe APRES la
