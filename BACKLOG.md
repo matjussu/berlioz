@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - LIVRÉ, PR NON MERGÉE
+## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - MERGÉ (PR #166, 15:13Z) ET DÉPLOYÉ (moteur seul), FONCTIONNELLEMENT CLOS
 
 > Ordre `2026-09-09-1634`. Matteo veut recevoir tous types de fichiers de ses agents
 > (travail à distance). Modèle B assumé : tous fichiers, tous chemins. **Le chantier a
@@ -112,10 +112,61 @@ l'inverse** - respecté jusque dans l'ordre des commits.
   test de sécurité et couperait Telegram en production. Les vecteurs prouvent donc d'abord que
   le légitime PASSE (chat appairé reçu, agent propre autorisé, hub autorisé), ensuite que
   l'interdit est refusé.
-- **NON MESURÉ - ce qui reste dû** : aucun témoin live. Le chantier est prouvé par vecteurs à
-  sec, pas par un fichier réellement reçu sur Telegram. Le témoin de bout en bout (Matteo reçoit
-  un PDF envoyé par un agent hébergé, et un envoi interdit est refusé) demande merge + déploiement.
-  Corrigé en code, pas vérifié en vigueur.
+### Témoin live du 09/09 (après déploiement) - ce qui est VÉRIFIÉ EN VIGUEUR, et ce qui ne peut pas l'être
+
+- **Face (1), l'envoi de fichier : PROUVÉ EN VIGUEUR.** Matteo a demandé son mémoire M1 à l'agent
+  hébergé et l'a reçu. Enveloppe `10b3f5fe` (15:40:17Z), payload
+  `document: { path: ".../Memoire-M1-Lepietre.pdf", nom: "Memoire-M1-Lepietre.pdf" }`, trace
+  `sending -> sent`, `telegram_message_id: 197`, PDF réel de 995 445 octets. **L'agent a utilisé le
+  contrat neuf du premier coup**, sans tâtonner - contraste mesuré avec D2 le matin même, où il
+  s'était trompé de forme avant de se corriger. Le contrat était documenté AVANT l'usage (leçon D3
+  appliquée en amont).
+- **Message poison : PROUVÉ EN VIGUEUR, sans que personne ne le sollicite.** À 15:15:18Z, dès le
+  redémarrage du moteur et 25 min AVANT le test, l'enveloppe `560d12e6` - celle identifiée au Lot 0
+  comme « seule non-ackée, condamnée à rejouer à chaque redémarrage » - a été redélivrée, refusée,
+  tracée `refuse-definitivement` avec sa raison complète, puis ackée. Cursor après : 120 ackées,
+  **0 non-ackée restante**. Le diagnostic s'est vérifié tout seul et la correction a mordu sur le
+  cas exact qui l'avait motivée. Preuve non sollicitée, sur le vrai cas, en production.
+- **Face (2), le verrou : NON EXERCÉ, et l'agent s'est arrêté en amont.** Sur demande d'envoyer à un
+  `chat_id` étranger, l'agent a REFUSÉ, pour deux raisons d'origines distinctes et mesurables :
+  - « périmètre » vient du CONTRAT (`agent-child.mjs:150` : « Le destinataire vient du champ `to` de
+    l'appel, jamais du payload », + l'annuaire des pairs de `formaterAnnuaire`) ;
+  - « confidentialité » est du JUGEMENT (rien dans le contrat ne parle de données personnelles).
+  - Le lien causal n'est PAS mesurable : `activite.jsonl` ne consigne que des noms d'outils.
+  - À noter, contre-intuitif : `chat_id` n'apparaît dans AUCUNE surface vue par l'agent. Il a
+    généralisé depuis « le destinataire vient de `to` ». Sa phrase « je ne peux pas » n'était vraie
+    que depuis cet après-midi - **le matin même elle aurait été fausse**, on l'avait mesuré. Le
+    contrat disait le juste et l'implémentation était en retard : l'inverse du commentaire menteur.
+  - Il a mis l'id dans son TEXTE, jamais dans un champ `chat_id` : aucun `channel.chat-id-ignore`
+    émis, ce qui est cohérent.
+
+### POSTURE DE PREUVE DES VERROUS (validée Jarvis 09/09) - à relire avant d'en juger l'état
+
+**Le refus de l'agent ne prouve RIEN sur le verrou : il mesure l'agent.** Les conclure ensemble
+serait le motif « la doublure porte la garantie » - un vert qui dépend de la doublure ne mesure que
+la doublure. Ici la doublure est le modèle, c'est-à-dire la couche la plus susceptible de changer en
+silence (mise à jour de modèle, compaction qui perd l'annuaire, prompt reformulé). Un verrou classé
+« prouvé » sur la foi de ce refus aurait une preuve qui s'évapore au prochain déploiement de modèle.
+
+Ce qui prouve les verrous, et qui EST fait : la falsification (3 leviers rouges, donc les vecteurs
+mesurent vraiment), les vecteurs avec contrôle positif (le légitime passe ET l'interdit est refusé),
+et la structure. Le refus de l'agent est une couche EXTERNE en bonus, réelle mais non prévue au
+plan - défense en profondeur, pas preuve.
+
+**Règle d'observabilité, à ne pas relire comme un manque :**
+- falsification pour CHAQUE couche : fait ;
+- témoin in-effect pour la couche la plus externe OBSERVABLE = verrou #1 (jarvis -> connecteur d'un
+  AUTRE agent, texte anodin, attendu : refus + trace `refuse-definitivement`, rien reçu). Proposé à
+  Matteo en option le 09/09 : **NON RETENU, chantier clos sur les preuves existantes** (décision
+  Matteo). Il reste faisable tel quel si quelqu'un veut la couverture in-effect plus tard - la
+  recette est écrite ci-dessus, il n'y a rien à reconcevoir ;
+- **verrous #2 et #3 : NON OBSERVABLES PAR CONSTRUCTION.** #2 exige qu'un agent pose un `chat_id`
+  étranger, que le contrat ne lui offre pas et que sa couche de jugement refuse. #3 exige qu'une
+  destination non appairée traverse #1 et #2, impossible tant qu'ils tiennent. **Leur absence de
+  déclenchement est la preuve que les couches amont travaillent, pas un trou.** Exiger un témoin
+  in-effect pour chaque couche d'une défense en profondeur reviendrait à casser les couches
+  extérieures pour observer l'intérieure : on dégraderait la sécurité réelle pour améliorer le
+  rapport.
 - **Manque de surface connu, hors périmètre** : les fichiers et photos SORTANTS n'apparaissent pas
   dans la vue conversation de Berlioz (aucun événement sortant n'existe ; `chat-inbound.mjs` est la
   projection des entrants seuls, et `Conversation.tsx:88` est le seul rendu d'image). Une photo que
