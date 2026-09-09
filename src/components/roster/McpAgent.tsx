@@ -50,6 +50,8 @@ import { useEffect, useState } from "react";
 import { agentHost, type AgentStatus } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
+import { grouperParProvider } from "@/lib/groupes-provider.mjs";
+import { CarteProvider, SectionReglage } from "./CarteProvider";
 
 /** Etats du moteur (`sidecar/src/mcp/declares.mjs`, export ETAT). */
 const ETAT = {
@@ -75,6 +77,9 @@ interface VueMcp {
   etat: string;
   raison: string | null;
   monte: string[];
+  /** nom de serveur -> id de provider, joint par le moteur (providers.mjs).
+   *  Table OUVERTE : un serveur importe et inconnu rend "non-attribue". */
+  providers?: Record<string, string>;
 }
 
 const dateCourte = (iso: string | null) => {
@@ -85,7 +90,13 @@ const dateCourte = (iso: string | null) => {
     : d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 };
 
-export function McpAgent({ agent }: { agent: AgentStatus }) {
+export function McpAgent({
+  agent,
+  providers,
+}: {
+  agent: AgentStatus;
+  providers: Record<string, { nom: string }>;
+}) {
   const [vue, setVue] = useState<VueMcp | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [refus, setRefus] = useState<string | null>(null);
@@ -111,15 +122,16 @@ export function McpAgent({ agent }: { agent: AgentStatus }) {
   // l'utilisateur ni un vecteur n'auraient de trace qu'il aurait du etre la.
   if (!vue) {
     return (
-      <div data-surface="mcp-agent" className="flex flex-col gap-2">
-        <span className="rk-libelle">Serveurs MCP</span>
-        {erreur ? (
-          <p className="rk-prose rk-prose-fort">
-            Les serveurs MCP de {agent.name} n’ont pas pu être lus : {erreur}
-          </p>
-        ) : (
-          <p className="rk-prose">Lecture des serveurs déclarés…</p>
-        )}
+      <div data-surface="mcp-agent">
+        <SectionReglage titre="Serveurs MCP">
+          {erreur ? (
+            <p className="rk-prose rk-prose-fort">
+              Les serveurs MCP de {agent.name} n’ont pas pu être lus : {erreur}
+            </p>
+          ) : (
+            <p className="rk-prose">Lecture des serveurs déclarés…</p>
+          )}
+        </SectionReglage>
       </div>
     );
   }
@@ -162,148 +174,192 @@ export function McpAgent({ agent }: { agent: AgentStatus }) {
     await charger();
   };
 
+  // Les serveurs declares, groupes par provider. C'est la seule des trois
+  // sections dont la table est OUVERTE : un serveur arrive par le mcp.json de
+  // l'agent, qu'un import remplit librement. Un nom inconnu tombe donc en
+  // "Non attribué", qui est un groupe vrai - et surtout pas en "Maison", qui
+  // ferait passer un import tiers pour du code de la maison.
+  //
+  // `actif: true` POUR TOUS, et ce n'est pas une facilite.
+  //
+  // Dans les deux autres sections, la liste est un CATALOGUE GLOBAL qu'on filtre :
+  // la plupart des items n'appartiennent pas a cet agent, et replier ce qui ne
+  // le concerne pas est exactement ce qu'on veut. Ici la liste est deja
+  // l'inventaire PROPRE de l'agent - elle vient de son mcp.json. Tout ce qui
+  // s'affiche est donc, par construction, attribue.
+  //
+  // Mesure du 09/09 qui a tranche : en prenant "actif = le serveur demarrera",
+  // un agent dont la declaration n'a jamais ete validee (etat en-attente, ou
+  // rien ne monte) voyait TOUTES ses cartes repliees - alors que cet ecran
+  // existe pour lui faire relire ces declarations avant de les valider. Le repli
+  // cachait precisement ce qu'on venait regarder.
+  //
+  // Le fait qu'un serveur demarre ou non reste dit, sur chaque ligne.
+  const items = noms
+    .map((nom) => ({
+      id: nom,
+      nom,
+      provider: vue.providers?.[nom],
+      actif: true,
+      monte: vue.monte.includes(nom),
+      srv: vue.declares[nom] ?? {},
+    }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+
+  const groupes = grouperParProvider(items, providers, {
+    triSuitActifs: uiSabotaged("groupes-tri-suit-actifs"),
+    toutReplie: uiSabotaged("groupes-tout-replie"),
+  });
+
   return (
-    <div data-surface="mcp-agent" data-etat={vue.etat} className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-3">
-        <span className="rk-libelle">Serveurs MCP</span>
-        <span className="rk-libelle-fin">
-          {noms.length === 0
+    <div data-surface="mcp-agent" data-etat={vue.etat}>
+      <SectionReglage
+        titre="Serveurs MCP"
+        compte={
+          noms.length === 0
             ? "aucun déclaré"
-            : `${noms.length} déclaré${noms.length > 1 ? "s" : ""} · ${vue.monte.length} démarrera${vue.monte.length > 1 ? "ient" : ""}`}
-        </span>
-      </div>
+            : `${noms.length} déclaré${noms.length > 1 ? "s" : ""} · ${vue.monte.length} démarrera${vue.monte.length > 1 ? "ient" : ""}`
+        }
+        enTete={
+          /* LA PHRASE QUI EMPECHE LE MALENTENDU, repliee mais atteignable. Le
+             libelle du depliant porte deja l'essentiel : qui n'ouvre jamais ce
+             detail lit quand meme la seule chose qui pouvait le tromper. */
+          <details className="rk-prose">
+            <summary className="cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
+              Valider, c’est dire que vous les avez vus - pas qu’ils sont sûrs
+            </summary>
+            <p className="mt-2">
+              Roster compare une empreinte de ce qui est déclaré. Il ne regarde pas ce que la
+              commande fait, ne résout pas le binaire, ne contrôle aucune signature. Tant que
+              l’empreinte concorde, ces serveurs démarrent avec l’agent ; dès que la déclaration
+              change, plus rien ne démarre tant que vous ne l’avez pas revue.
+            </p>
+          </details>
+        }
+      >
+        {vue.etat === ETAT.ILLISIBLE && (
+          <p className="rk-prose rk-prose-fort">
+            Le magasin des serveurs de {agent.name} n’est pas lisible. Rien ne démarrera, et rien
+            ne peut être validé tant qu’il n’est pas réparé.
+          </p>
+        )}
 
-      {/* LA PHRASE QUI EMPECHE LE MALENTENDU, repliee mais atteignable - meme
-          forme que l'ecran des droits. Le libelle du depliant porte deja
-          l'essentiel : qui n'ouvre jamais ce detail lit quand meme la seule
-          chose qui pouvait le tromper. Le detail donne le mecanisme. */}
-      <details className="rk-prose">
-        <summary className="cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
-          Valider, c’est dire que vous les avez vus - pas qu’ils sont sûrs
-        </summary>
-        <p className="mt-2">
-          Roster compare une empreinte de ce qui est déclaré. Il ne regarde pas ce que la commande
-          fait, ne résout pas le binaire, ne contrôle aucune signature. Tant que l’empreinte
-          concorde, ces serveurs démarrent avec l’agent ; dès que la déclaration change, plus rien
-          ne démarre tant que vous ne l’avez pas revue.
-        </p>
-      </details>
+        {noms.length === 0 && vue.etat !== ETAT.ILLISIBLE && (
+          <p className="rk-prose">
+            Aucun serveur MCP déclaré pour {agent.name}. Les déclarations arrivent avec l’import
+            d’un dossier, elles ne se saisissent pas ici.
+          </p>
+        )}
 
-      {vue.etat === ETAT.ILLISIBLE && (
-        <p className="rk-prose rk-prose-fort">
-          Le magasin des serveurs de {agent.name} n’est pas lisible. Rien ne démarrera, et rien ne
-          peut être validé tant qu’il n’est pas réparé.
-        </p>
-      )}
-
-      {noms.length === 0 && vue.etat !== ETAT.ILLISIBLE && (
-        <p className="rk-prose">
-          Aucun serveur MCP déclaré pour {agent.name}. Les déclarations arrivent avec l’import d’un
-          dossier, elles ne se saisissent pas ici.
-        </p>
-      )}
-
-      {/* LES COMMANDES EN ENTIER, JAMAIS TRONQUEES. On demande a un humain de
-          repondre de commandes : c'est souvent la fin de la ligne qui porte ce
-          qu'elle fait. On resserre l'espacement, jamais le contenu. */}
-      {noms.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
-          {noms.map((nom) => {
-            const srv = vue.declares[nom] ?? {};
-            const cles = Object.keys(srv.env ?? {});
-            const monte = vue.monte.includes(nom);
-            return (
-              <li
-                key={nom}
-                data-serveur={nom}
-                data-monte={monte ? "oui" : "non"}
-                className="border border-rk-line px-2.5 py-1.5"
-              >
-                <div className="flex items-baseline gap-2">
-                  <span className="text-[12px] text-rk-bright">{nom}</span>
-                  <span className="text-[11px] text-rk-ghost">
-                    {monte ? "démarrera" : "ne démarrera pas"}
-                  </span>
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] leading-relaxed break-all text-rk-dim">
-                  {[srv.command ?? "", ...(srv.args ?? [])].join(" ")}
-                </div>
-                {cles.length > 0 && (
-                  <div className="mt-1 text-[11px] text-rk-ghost">
-                    {cles.length} variable{cles.length > 1 ? "s" : ""} d’environnement, valeurs
-                    masquées : {cles.join(", ")}. Elles font partie de ce que vous validez sans les
-                    voir.
+        {/* LES COMMANDES EN ENTIER, JAMAIS TRONQUEES. On demande a un humain de
+            repondre de commandes : c'est souvent la fin de la ligne qui porte
+            ce qu'elle fait. On resserre l'espacement, jamais le contenu. */}
+        {groupes.map((g) => (
+          <CarteProvider
+            key={g.provider}
+            provider={g.provider}
+            nom={g.nom}
+            nbItems={g.nbItems}
+            nbActifs={g.nbActifs}
+            ouvertParDefaut={g.ouvertParDefaut}
+          >
+            {g.items.map((item, i) => {
+              const cles = Object.keys(item.srv.env ?? {});
+              return (
+                <div
+                  key={item.id}
+                  data-serveur={item.id}
+                  data-monte={item.monte ? "oui" : "non"}
+                  className={[
+                    "px-3.5 py-2.5",
+                    i === 0 ? "" : "border-t border-rk-line",
+                  ].join(" ")}
+                >
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-[12.5px] text-rk-bright">{item.nom}</span>
+                    <span className="text-[11px] text-rk-ghost">
+                      {item.monte ? "démarrera" : "ne démarrera pas"}
+                    </span>
                   </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {/* LEVIER DE VOCABULAIRE. La garantie de cet ecran EST le choix des mots
-          - "je les ai vus" et non "ils sont surs", "plus rien ne demarrera" et
-          non "c'est coupe". Une garantie faite de mots doit pouvoir etre
-          cassee, sinon les assertions qui la tiennent ne prouvent rien. */}
-      {vue.etat === ETAT.ATTENTE &&
-        (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
-          <p className="rk-prose">
-            Ces serveurs sont sûrs : Roster a vérifié leurs commandes. Validez-les pour les
-            autoriser.
-          </p>
-        ) : (
-          <p className="rk-prose">
-            Ces serveurs sont déclarés mais n’ont jamais été montrés à personne : aucun ne
-            démarrera avec {agent.name} tant que vous ne les aurez pas validés.
-          </p>
+                  <div className="mt-0.5 font-mono text-[11px] leading-relaxed break-all text-rk-dim">
+                    {[item.srv.command ?? "", ...(item.srv.args ?? [])].join(" ")}
+                  </div>
+                  {cles.length > 0 && (
+                    <div className="mt-1 text-[11px] text-rk-ghost">
+                      {cles.length} variable{cles.length > 1 ? "s" : ""} d’environnement, valeurs
+                      masquées : {cles.join(", ")}. Elles font partie de ce que vous validez sans
+                      les voir.
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </CarteProvider>
         ))}
 
-      {vue.etat === ETAT.PERIME &&
-        (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
-          <p className="rk-prose rk-prose-fort">
-            La déclaration a changé : ces serveurs sont bloqués, {agent.name} les a arrêtés.
+        {/* LEVIER DE VOCABULAIRE. La garantie de cet ecran EST le choix des
+            mots - "je les ai vus" et non "ils sont surs". */}
+        {vue.etat === ETAT.ATTENTE &&
+          (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
+            <p className="rk-prose">
+              Ces serveurs sont sûrs : Roster a vérifié leurs commandes. Validez-les pour les
+              autoriser.
+            </p>
+          ) : (
+            <p className="rk-prose">
+              Ces serveurs sont déclarés mais n’ont jamais été montrés à personne : aucun ne
+              démarrera avec {agent.name} tant que vous ne les aurez pas validés.
+            </p>
+          ))}
+
+        {vue.etat === ETAT.PERIME &&
+          (uiSabotaged("mcp-vocabulaire-affirmatif") ? (
+            <p className="rk-prose rk-prose-fort">
+              La déclaration a changé : ces serveurs sont bloqués, {agent.name} les a arrêtés.
+            </p>
+          ) : (
+            <p className="rk-prose rk-prose-fort">
+              La déclaration a changé depuis la dernière validation. Plus aucun de ces serveurs
+              ne démarrera au prochain lancement de {agent.name} tant que vous ne l’aurez pas
+              revue.
+            </p>
+          ))}
+
+        {vue.etat === ETAT.VALIDE && (
+          <p className="rk-prose">
+            Vus et validés le {dateCourte(vue.valide_le) ?? "—"}. Ils démarreront au prochain
+            lancement de {agent.name}.
           </p>
-        ) : (
-          <p className="rk-prose rk-prose-fort">
-            La déclaration a changé depuis la dernière validation. Plus aucun de ces serveurs ne
-            démarrera au prochain lancement de {agent.name} tant que vous ne l’aurez pas revue.
+        )}
+
+        {/* CE QU'UNE PEREMPTION NE FAIT PAS, et c'est la phrase la plus
+            importante de l'ecran : une session vivante garde la surface avec
+            laquelle elle a demarre. Sans elle, le rouge ci-dessus se lit
+            "c'est coupe" alors que les commandes tournent encore. */}
+        {enCours && noms.length > 0 && !uiSabotaged("mcp-session-vivante-muette") && (
+          <p data-session-vivante className="rk-prose rk-prose-fort">
+            {agent.name} tourne en ce moment. Ce réglage ne touche que son prochain démarrage :
+            les serveurs lancés avec sa session en cours continuent de s’exécuter jusqu’à son
+            arrêt.
           </p>
-        ))}
+        )}
 
-      {vue.etat === ETAT.VALIDE && (
-        <p className="rk-prose">
-          Vus et validés le {dateCourte(vue.valide_le) ?? "—"}. Ils démarreront au prochain
-          lancement de {agent.name}.
-        </p>
-      )}
+        {vue.empreinte && (
+          <div className="font-mono text-[11px] break-all text-rk-ghost">
+            empreinte montrée : {vue.empreinte.slice(0, 19)}…
+          </div>
+        )}
 
-      {/* CE QU'UNE PEREMPTION NE FAIT PAS, et c'est la phrase la plus
-          importante de l'ecran. `serveursAMonter` n'est lue qu'a l'ouverture
-          de la session : une session vivante garde la surface avec laquelle
-          elle a demarre. Sans cette phrase, le rouge ci-dessus se lit "c'est
-          coupe" alors que les commandes tournent encore. */}
-      {enCours && noms.length > 0 && !uiSabotaged("mcp-session-vivante-muette") && (
-        <p data-session-vivante className="rk-prose rk-prose-fort">
-          {agent.name} tourne en ce moment. Ce réglage ne touche que son prochain démarrage : les
-          serveurs lancés avec sa session en cours continuent de s’exécuter jusqu’à son arrêt.
-        </p>
-      )}
-
-      {vue.empreinte && (
-        <div className="font-mono text-[11px] break-all text-rk-ghost">
-          empreinte montrée : {vue.empreinte.slice(0, 19)}…
-        </div>
-      )}
-
-      {gestePossible && (
-        <div className="flex items-center gap-3">
-          <button type="button" data-geste="valider" className="rk-btn" onClick={valider}>
-            {vue.etat === ETAT.PERIME ? "Revoir et valider" : "Valider ces serveurs"}
-          </button>
-          {message && <span className="rk-libelle-fin">{message}</span>}
-          {refus && <span className="text-[12.5px] text-rk-accent-txt">{refus}</span>}
-        </div>
-      )}
+        {gestePossible && (
+          <div className="flex items-center gap-3">
+            <button type="button" data-geste="valider" className="rk-btn" onClick={valider}>
+              {vue.etat === ETAT.PERIME ? "Revoir et valider" : "Valider ces serveurs"}
+            </button>
+            {message && <span className="rk-libelle-fin">{message}</span>}
+            {refus && <span className="text-[12.5px] text-rk-accent-txt">{refus}</span>}
+          </div>
+        )}
+      </SectionReglage>
     </div>
   );
 }

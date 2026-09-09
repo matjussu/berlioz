@@ -31,6 +31,115 @@ Les statuts employés, et ils veulent dire ce qu'ils disent :
 
 ---
 
+## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - LOTS 0 A 3 LIVRÉS, PR NON MERGÉE
+
+> Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
+> (engrenage de l'en-tête d'un agent), pas de la page nav `Reglages.tsx`. Design
+> validé par Matteo : 4 sections par TYPE (MCP, Connecteurs, Plugins, Skills), et
+> dans chacune des cartes PROVIDER dépliables avec logo et noms lisibles.
+> L'isolation par-agent n'est pas touchée : elle marche déjà (allowlist
+> `allowedMcpServers`, mesure du 19/08), seul son rendu change.
+
+- **Lot 0 - mapping provider et spec data** - FAIT le 09/09, `docs/SPEC-reglages-providers.md`.
+  Mapping `id -> {provider, label, source}` sourcé item par item : 5 connecteurs sur 5
+  sûrs (domaine de l'`url` du CATALOGUE), 4 plugins sur 6 sûrs (`author.name` des
+  manifestes en cache, lus le 09/09), 6 MCP sur 10 recensés sûrs (paquet npm ou
+  domaine). **6 points d'arbitrage remontés à Jarvis, non tranchés** : `superpowers`,
+  `context7` (le manifeste dit Upstash là où le seed disait Context7), `qmd`,
+  `pdf-reader` (produit Citra, éditeur Sylphx), `whisper` (n'appelle pas OpenAI :
+  whisper.cpp en local), `pencil`.
+- **Mesure qui commande la conception du Lot 1** : les catalogues connecteurs et
+  plugins sont FERMÉS (5 et 6 entrées en dur), mais **le MCP n'a aucun catalogue** -
+  ses items viennent du `mcp.json` de l'agent, alimenté par n'importe quel `.mcp.json`
+  importé (`sidecar/src/import/detect.mjs:216-230`). Le mapping MCP doit donc être une
+  table ouverte avec un défaut défini, et non un catalogue. Défaut proposé :
+  « Non attribué », distinct de « Maison » - ranger un import tiers dans « Maison »
+  serait faux en silence.
+- **Lot 1 - data** - FAIT le 09/09, arbitrages rendus par Jarvis le matin même.
+  Nouveau `sidecar/src/mcp/providers.mjs` : registre `PROVIDERS` (16 entrées, chacune
+  portant SA SOURCE dans la donnée et non dans un document à côté, qui aurait dérivé),
+  table ouverte `PROVIDER_MCP` et défaut `NON_ATTRIBUE`. Champs `provider` posés sur
+  les deux catalogues ; libellés connecteurs débarrassés du préfixe « claude.ai » ;
+  `nom`/`note` scindés côté plugins. Icônes : `src/components/roster/icones-provider.tsx`,
+  16 glyphes SVG inline monochromes.
+  - Arbitrages appliqués : superpowers -> Superpowers ; context7 -> Context7 (et non
+    Upstash que déclare le manifeste) ; **qmd -> groupe `qmd`** (ni Maison, tiers ; ni
+    `@tobilu`, scope npm nu) ; pdf-reader -> Sylphx ; **whisper -> `Whisper`**, la
+    technologie et non OpenAI, sans logo - le serveur exécute whisper.cpp en local et
+    n'appelle aucun service OpenAI ; pencil non mappé, il tombe en « Non attribué ».
+  - **Vérifié sur le fil, pas seulement dans les fichiers** : sonde à sec sur un vrai
+    superviseur (workspace temporaire, agent portant un serveur mappé et un serveur
+    inconnu). `agent.mcp.etat` rend `providers` avec `serveur-jamais-vu -> non-attribue`,
+    `agent.plugins` rend `provider`+`note`, `agent.connecteurs` rend `provider`, et le
+    nouveau verbe `providers.catalogue` sert les 16 noms. Un lot de données dont la
+    donnée n'atteint pas le fil n'est qu'une session de debug reportée au Lot 2.
+  - **Le risque réel du lot était ailleurs que dans les nouveaux champs** : les libellés
+    connecteurs ont été réécrits dans le MÊME objet que `url`, qui est la clé de
+    jointure du statut (`statut-connecteurs.mjs:mapperStatuts`). Un test rejoue donc la
+    jointure sur les URLs du catalogue, avec son contrôle positif (sans mesure, tout
+    doit rendre `absent` - sinon le test serait vert sur un `mapperStatuts` qui répond
+    « connected » à tout le monde).
+  - Garanties falsifiées (règle 9), 2 leviers, `pnpm test:providers:falsify` :
+    `providers-defaut-maison` (un inconnu retombe sous Maison) rougit sur le test du
+    défaut ; `providers-coherence-muette` (la garde rend toujours `[]`) rougit sur le
+    contrôle positif de la garde - et **pas** sur le test de cohérence lui-même, ce qui
+    est exactement pourquoi ce contrôle positif existe.
+  - Suite unitaire : 210/210 (11 tests ajoutés), `tsc --noEmit` propre.
+- **Lot 2 - UI** - FAIT le 09/09. Quatre sections par TYPE dans la colonne gauche
+  (MCP, Connecteurs, Plugins, Skills), chacune groupant ses items en cartes provider
+  dépliables. Nouveau `CarteProvider.tsx` (dépliant + en-tête de section partagés) et
+  `src/lib/groupes-provider.mjs` (groupement pur, node-testable). 2e bloc relabellé
+  « Vu en dernière session » et replié : ce n'est pas de la configuration, c'est une
+  mesure de session, et son ancien titre le laissait croire.
+  - **L'ordre des sections n'est PAS alphabétique** : il descend par ce que le réglage
+    engage - un MCP exécute une commande, un connecteur décide de ce que l'agent voit,
+    un plugin de ce qu'il charge, un skill de ce qu'il sait faire.
+  - **Le tri des cartes ne dépend PAS des cases cochées**, et c'est le piège du lot :
+    un tri qui suit `actif` fait sauter la carte sous le curseur au moment où on
+    décoche, et le clic suivant tombe ailleurs. Tri alphabétique, « Maison » et
+    « Non attribué » épinglés en bas. `ouvertParDefaut` est figé au montage pour la
+    même raison : dérivé, décocher le dernier item d'un groupe le replierait pendant
+    qu'on le regarde.
+  - **Défaut trouvé en vérifiant, pas en relisant** : en prenant « actif = le serveur
+    démarrera » pour les MCP, un agent dont la déclaration n'a jamais été validée
+    voyait TOUTES ses cartes repliées - alors que cet écran existe pour lui faire
+    relire ces déclarations avant de les valider. Le repli cachait ce qu'on venait
+    regarder. Corrigé : la liste MCP est déjà l'inventaire propre de l'agent (son
+    `mcp.json`), donc tout y est attribué et tout s'ouvre ; « démarrera » reste dit
+    sur chaque ligne. Les deux autres sections filtrent un catalogue GLOBAL, elles
+    gardent le repli.
+  - **Logos officiels** (décision Matteo, 09/09, en cours de lot) : tracés extraits de
+    `simple-icons` 16.30.0, paquet récupéré HORS du dépôt - Berlioz ne gagne aucune
+    dépendance, les chemins sont recopiés inline. 8 marques sur 9 trouvées ; Context7
+    absent de la source, il garde le glyphe neutre en attendant l'arbitrage (le logo
+    Upstash, son éditeur, existe mais afficherait une marque différente du nom porté
+    par la carte). Les 4 marques quasi-noires (Vercel, Notion, Anthropic, Railway)
+    sont rendues en `currentColor` : le panneau sombre est `#1b1b1e` (index.css:247),
+    un triangle #000 dessus n'est pas un logo, c'est un trou. Forme officielle
+    conservée, seule la teinte suit le thème.
+  - **Une porte neuve pour les vecteurs** : un groupe replié ne rend PAS ses items.
+    `deplierCartesProvider` / `etatCartesProvider` posées dans `verify/portes.mjs`,
+    qui existe exactement pour ça. Le vecteur connecteurs constate l'état initial
+    AVANT de déplier - après, il n'y aurait plus rien à constater.
+- **Lot 3 - finition** - FAIT le 09/09. Tri stable et repli par défaut : traités au
+  Lot 2 avec leurs tests. Focus clavier : déjà couvert par la règle globale
+  `:focus-visible` (index.css:356), rien à ajouter. **Responsivité** : `w-[940px]`
+  était une largeur DURE - sous une fenêtre plus étroite que 940 + marges, le panneau
+  débordait et sa colonne de droite passait hors champ, sans défilement horizontal
+  pour la rattraper. Passé en `w-full max-w-[940px]` (même patron que Reglages.tsx:72)
+  et grille à une colonne sous 1024px, sinon la colonne de droite (300px fixes) rend
+  l'éditeur de personnalité inutilisable.
+- **Icônes** : SVG locaux inline monochromes. Contrainte mesurée, pas esthétique :
+  `AgentAvatar.tsx:41` pose que rien d'extérieur n'entre dans la chaîne de rendu, et le
+  dépôt ne porte aujourd'hui aucun logo tiers. Un logo servi par un CDN romprait cette
+  propriété pour de la décoration.
+- **Constat hors périmètre, à arbitrer un jour** : le cache contient 19 plugins,
+  `CATALOGUE_PLUGINS` en expose 6. Les 13 autres (figma, github, playwright, posthog,
+  telegram, discord, firebase...) ne sont attribuables à aucun agent depuis l'UI. Ce
+  n'est pas un défaut d'affichage, ce lot n'y touche pas.
+
+---
+
 ## 0-sexiesdecies. Tableau de bord de l'accueil (2026-09-08) - CHANTIER COMPLET : LOTS 1+2 MERGÉS (#156, #157), LOTS 3+4 (OAuth Agenda + Gmail) LIVRÉS en attente d'UNE recette groupée
 
 > Ordre 2026-09-08-0858. Un tableau de bord en tête de la home, au-dessus du

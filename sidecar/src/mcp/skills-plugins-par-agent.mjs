@@ -30,16 +30,30 @@ import path from "node:path";
 const CACHE_PLUGINS = path.join(os.homedir(), ".claude", "plugins", "cache");
 
 /**
- * CATALOGUE des plugins exposables : id -> { nom }. Le PATH n'est pas ici : il
- * est résolu à la version active par cheminPlugin (le cache versionne).
+ * CATALOGUE des plugins exposables : id -> { nom, note, provider }. Le PATH
+ * n'est pas ici : il est résolu à la version active par cheminPlugin (le cache
+ * versionne).
+ *
+ * `nom` porte le NOM SEUL et `note` ce qu'il apporte : ils étaient fondus en une
+ * seule chaîne, ce qui donnait des titres de carte à rallonge une fois les
+ * plugins groupés par provider (09/09/2026).
+ *
+ * `provider` vient du champ `author.name` du manifeste `.claude-plugin/plugin.json`
+ * de la version active en cache, lu le 09/09/2026 - donc de la déclaration de
+ * l'éditeur lui-même, pas du nom du plugin. Deux entrées s'en écartent
+ * délibérément et disent pourquoi ; les sources sont dans providers.mjs.
  */
 export const CATALOGUE_PLUGINS = Object.freeze({
-  superpowers: { nom: "Superpowers (TDD, debugging, brainstorming)" },
-  vercel: { nom: "Vercel (Next.js, déploiement, stockage)" },
-  "frontend-design": { nom: "Frontend Design (shadcn, registry)" },
-  context7: { nom: "Context7 (docs de libs à jour)" },
-  "mattpocock-skills": { nom: "Matt Pocock (TDD, code review)" },
-  "claude-md-management": { nom: "CLAUDE.md management" },
+  // author.name dit "Jesse Vincent" : aucune marque de service derrière, le
+  // plugin est sa propre marque (arbitrage 09/09/2026).
+  superpowers: { nom: "Superpowers", note: "TDD, debugging, brainstorming", provider: "superpowers" },
+  vercel: { nom: "Vercel", note: "Next.js, déploiement, stockage", provider: "vercel" },
+  "frontend-design": { nom: "Frontend Design", note: "shadcn, registry", provider: "anthropic" },
+  // author.name dit "Upstash" : Context7 est son PRODUIT, et c'est le service
+  // qui est retenu (arbitrage 09/09/2026, même forme qu'Obsidian/bitbonsai).
+  context7: { nom: "Context7", note: "docs de libs à jour", provider: "context7" },
+  "mattpocock-skills": { nom: "Matt Pocock", note: "TDD, code review", provider: "matt-pocock" },
+  "claude-md-management": { nom: "CLAUDE.md management", note: "audit et entretien des CLAUDE.md", provider: "anthropic" },
 });
 
 /**

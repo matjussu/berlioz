@@ -52,6 +52,11 @@ export const SABOTAGES = {
   "gmail-lecture-vide": "derniersMails rend [] alors que la boite a des mails -> l'ecran ment (vide sur boite pleine)",
   "gmail-faux-charge": "derniersMails FABRIQUE des mails au lieu de lire la source -> les mails affiches ne sont pas les vrais",
 
+  // ---- Providers de l'ecran Reglages (lot 1, 09/09). Regle 9 : deux leviers,
+  // l'un casse le DEFAUT d'attribution, l'autre la garde de coherence.
+  "providers-defaut-maison": "providerDeMcp range un serveur MCP inconnu sous \"Maison\" au lieu de \"Non attribue\" -> un import tiers passe pour du code de Matteo (la distinction tranchee le 09/09 tombe, et elle tombe en silence)",
+  "providers-coherence-muette": "verifierCoherence rend toujours [] -> un provider mal orthographie dans un catalogue n'est plus signale et l'item perd son groupe sans que rien ne rougisse",
+
   // ---- Retour OAuth via le pont 8790 (fix loopback, 08/09). Regle 9.
   "oauth-callback-muet": "le pont avale le retour /oauth-callback au lieu de le transmettre au superviseur -> le capteur ne resout jamais -> reste non-connecte (jamais un faux 'connecte')",
 

@@ -166,6 +166,7 @@ import { capturerBaselineTolerant } from "./baseline.mjs";
 import { garantirIsolationMcp } from "./mcp/isolation.mjs";
 import { lire as lireMcp, valider as validerMcp, empreinte as empreinteMcp, nomsAMonter, serveursAMonter } from "./mcp/declares.mjs";
 import { CATALOGUE as CATALOGUE_CONNECTEURS, connecteursDe, ecrireAttribution } from "./mcp/connecteurs-par-agent.mjs";
+import { providerDeMcp, PROVIDERS } from "./mcp/providers.mjs";
 import { statutConnecteurs } from "./mcp/statut-connecteurs.mjs";
 import { CATALOGUE_PLUGINS, CATEGORIES, cheminPlugin, pluginsSkillsDe, ecrireAttributionSp } from "./mcp/skills-plugins-par-agent.mjs";
 
@@ -3008,7 +3009,11 @@ function startAgent(slug) {
 // compte du setup global". Plugins, categories (bundles) et connecteurs.
 function catalogueOutils() {
   return {
-    plugins: Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => ({ id, nom: def.nom })),
+    // `note` accompagne `nom` depuis le 09/09/2026 : le nom du plugin portait
+    // jusque-la sa description entre parentheses, et c'est cette description
+    // que l'intendant lit pour recommander. La scinder sans la repasser ici
+    // aurait retire de l'information a la consigne, en silence.
+    plugins: Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => ({ id, nom: def.nom, note: def.note ?? "" })),
     categories: Object.entries(CATEGORIES).map(([id, plugins]) => ({ id, plugins })),
     connecteurs: Object.entries(CATALOGUE_CONNECTEURS).map(([id, def]) => ({ id, nom: def?.nom ?? id })),
   };
@@ -4547,6 +4552,18 @@ const METHODS = {
       etat: montage.etat,
       raison: montage.raison,
       monte: Object.keys(montage.serveurs),
+      // PROVIDERS des serveurs declares, pour le groupement de l'ecran
+      // Reglages. Joint ICI et pas dans l'interface : le mapping est une
+      // donnee du moteur (providers.mjs), et l'interface n'a pas a savoir
+      // comment on attribue.
+      //
+      // La table est OUVERTE, contrairement aux catalogues connecteurs et
+      // plugins : un serveur MCP vient du mcp.json de l'agent, qu'un import
+      // remplit librement. Un nom inconnu rend donc "non-attribue", jamais
+      // undefined - l'ecran a toujours un groupe ou le ranger.
+      providers: Object.fromEntries(
+        Object.keys(magasin.declares ?? {}).map((nom) => [nom, providerDeMcp(nom)]),
+      ),
     };
   },
 
@@ -4554,6 +4571,16 @@ const METHODS = {
   // Le catalogue (defs) + le statut GLOBAL (une sonde, pas une session par
   // agent) + les attributions par agent (donnee editable). L'UI joint les trois.
   "connecteurs.catalogue": () => ({ catalogue: CATALOGUE_CONNECTEURS }),
+
+  // Le registre des providers : id -> nom affichable. L'interface recoit des
+  // ids de provider dans les trois listes (connecteurs, plugins, MCP) et doit
+  // pouvoir les nommer sans redupliquer la table - un second exemplaire dans
+  // le front derivait au premier arbitrage.
+  "providers.catalogue": () => ({
+    providers: Object.fromEntries(
+      Object.entries(PROVIDERS).map(([id, def]) => [id, { nom: def.nom }]),
+    ),
+  }),
 
   "connecteurs.statut": async ({ force, attendre } = {}) =>
     statutConnecteurs({ force: !!force, attendre: !!attendre }),
@@ -4586,14 +4613,20 @@ const METHODS = {
   // charge au PROCHAIN démarrage de l'agent (options.plugins au montage).
   "plugins.catalogue": () => ({
     catalogue: Object.fromEntries(
-      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [id, { nom: def.nom, resolu: cheminPlugin(id) !== null }])
+      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [
+        id,
+        { nom: def.nom, note: def.note ?? "", provider: def.provider, resolu: cheminPlugin(id) !== null },
+      ])
     ),
   }),
 
   "agent.plugins": ({ slug } = {}) => {
     const { plugins, disableBundled, skillsOff } = pluginsSkillsDe(slug);
     const catalogue = Object.fromEntries(
-      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [id, { nom: def.nom, resolu: cheminPlugin(id) !== null }])
+      Object.entries(CATALOGUE_PLUGINS).map(([id, def]) => [
+        id,
+        { nom: def.nom, note: def.note ?? "", provider: def.provider, resolu: cheminPlugin(id) !== null },
+      ])
     );
     return { slug, attribues: plugins, catalogue, disableBundled, skillsOff };
   },

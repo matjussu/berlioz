@@ -30,10 +30,19 @@
 
 import { useEffect, useState } from "react";
 import { agentHost, type AgentStatus } from "@/lib/agentHost";
+import { grouperParProvider } from "@/lib/groupes-provider.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
+import { CarteProvider, SectionReglage } from "./CarteProvider";
 
 interface DefPlugin {
   nom: string;
   resolu: boolean;
+  /** Ce que le plugin apporte, separe du nom depuis le 09/09 : fondus, ils
+   *  donnaient des titres de carte a rallonge une fois groupes par marque. */
+  note?: string;
+  /** Id de provider servi par le moteur. Optionnel : un moteur plus ancien ne
+   *  l'envoie pas, l'item tombe en "Non attribué" plutot que de casser. */
+  provider?: string;
 }
 
 interface VuePlugins {
@@ -57,7 +66,13 @@ interface ReponseSkills {
   redemarrage_requis: boolean;
 }
 
-export function PluginsSkillsAgent({ agent }: { agent: AgentStatus }) {
+export function PluginsSkillsAgent({
+  agent,
+  providers,
+}: {
+  agent: AgentStatus;
+  providers: Record<string, { nom: string }>;
+}) {
   const [vue, setVue] = useState<VuePlugins | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   // Erreur d'un geste (bascule plugin ou skills bundled), distincte de l'erreur
@@ -139,22 +154,36 @@ export function PluginsSkillsAgent({ agent }: { agent: AgentStatus }) {
   // est la pire facon de ne pas savoir.
   if (!vue) {
     return (
-      <div data-surface="plugins-skills-agent" className="flex flex-col gap-2">
-        <span className="rk-libelle">Plugins et skills</span>
-        {erreur ? (
-          <p className="rk-prose rk-prose-fort">
-            Les plugins de {agent.name} n’ont pas pu être lus : {erreur}
-          </p>
-        ) : (
-          <p className="rk-prose">Lecture des plugins…</p>
-        )}
+      <div data-surface="plugins-skills-agent">
+        <SectionReglage titre="Plugins">
+          {erreur ? (
+            <p className="rk-prose rk-prose-fort">
+              Les plugins de {agent.name} n’ont pas pu être lus : {erreur}
+            </p>
+          ) : (
+            <p className="rk-prose">Lecture des plugins…</p>
+          )}
+        </SectionReglage>
       </div>
     );
   }
 
-  const ids = Object.keys(vue.catalogue).sort((a, b) =>
-    (vue.catalogue[a]?.nom ?? a).localeCompare(vue.catalogue[b]?.nom ?? b, "fr"),
-  );
+  const items = Object.keys(vue.catalogue)
+    .map((id) => ({
+      id,
+      nom: vue.catalogue[id]?.nom ?? id,
+      note: vue.catalogue[id]?.note ?? "",
+      resolu: Boolean(vue.catalogue[id]?.resolu),
+      provider: vue.catalogue[id]?.provider,
+      actif: vue.attribues.includes(id),
+    }))
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+
+  const groupes = grouperParProvider(items, providers, {
+    triSuitActifs: uiSabotaged("groupes-tri-suit-actifs"),
+    toutReplie: uiSabotaged("groupes-tout-replie"),
+  });
+
   const attribues = new Set(vue.attribues);
   // Combien des plugins attribues sont reellement chargeables (resolus). C'est
   // le seul chiffre qui compte : un attribue manquant ne se chargera pas.
@@ -162,82 +191,111 @@ export function PluginsSkillsAgent({ agent }: { agent: AgentStatus }) {
   const bundledEnVol = enVol === "__bundled__";
 
   return (
-    <div data-surface="plugins-skills-agent" className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-3">
-        <span className="rk-libelle">Plugins et skills</span>
-        <span className="rk-libelle-fin">
-          {ids.length === 0
+    // DEUX SECTIONS, UN SEUL PROPRIETAIRE DE DONNEES. Plugins et skills se
+    // lisent comme deux sujets - c'est la demande - mais ils viennent du MEME
+    // releve (agent.plugins) et s'ecrivent par deux verbes voisins. Les separer
+    // en deux composants aurait double le releve pour un gain d'apparence.
+    <div data-surface="plugins-skills-agent" className="flex flex-col gap-7">
+      <SectionReglage
+        titre="Plugins"
+        compte={
+          items.length === 0
             ? "aucun plugin connu"
-            : `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · ${chargeables} chargeable${chargeables > 1 ? "s" : ""}`}
-        </span>
-      </div>
+            : `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · ${chargeables} chargeable${chargeables > 1 ? "s" : ""}`
+        }
+        enTete={
+          /* LE COEUR, dit en une phrase : ce n'est pas une separation d'usage,
+             c'est une separation de CONTEXTE. */
+          <p className="rk-prose">
+            {agent.name} ne charge que ses plugins cochés. Le contexte des plugins non cochés ne
+            se charge pas du tout au démarrage de ses conversations.
+          </p>
+        }
+      >
+        {items.length === 0 ? (
+          <p className="rk-prose">
+            Aucun plugin connu. Ils apparaissent ici dès qu’un plugin est déclaré pour le compte.
+          </p>
+        ) : (
+          groupes.map((g) => (
+            <CarteProvider
+              key={g.provider}
+              provider={g.provider}
+              nom={g.nom}
+              nbItems={g.nbItems}
+              nbActifs={g.nbActifs}
+              ouvertParDefaut={g.ouvertParDefaut}
+            >
+              {g.items.map((item, i) => {
+                const actif = attribues.has(item.id);
+                const occupe = enVol === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-plugin={item.id}
+                    data-attribue={actif ? "oui" : "non"}
+                    data-resolu={item.resolu ? "oui" : "non"}
+                    disabled={occupe}
+                    onClick={() => void basculerPlugin(item.id, actif)}
+                    className={[
+                      "flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors",
+                      i === 0 ? "" : "border-t border-rk-line",
+                      occupe ? "opacity-60" : "hover:bg-rk-sel",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={[
+                        "flex size-3.5 flex-none items-center justify-center border",
+                        actif ? "border-rk-accent" : "border-rk-line",
+                      ].join(" ")}
+                    >
+                      {actif && <span className="size-1.5 bg-rk-accent" />}
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span
+                        className={`truncate text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}
+                      >
+                        {item.nom}
+                      </span>
+                      {/* La note dit ce que le plugin apporte ; l'id reste
+                          visible quand il n'y en a pas, car c'est lui qu'on
+                          retrouve dans une config. */}
+                      <span className="truncate text-[11px] text-rk-faint">
+                        {item.note || item.id}
+                      </span>
+                    </span>
+                    <BadgeResolu resolu={item.resolu} attribue={actif} />
+                  </button>
+                );
+              })}
+            </CarteProvider>
+          ))
+        )}
+      </SectionReglage>
 
-      {/* LE COEUR, dit en une phrase : ce n'est pas une separation d'usage,
-          c'est une separation de CONTEXTE. Qui ne lit rien d'autre lit au moins
-          ca - le contexte des plugins decoches n'entre jamais dans la session. */}
-      <p className="rk-prose">
-        {agent.name} ne charge que ses plugins cochés. Le contexte des plugins non cochés ne se
-        charge pas du tout au démarrage de ses conversations.
-      </p>
+      {/* ---------- SKILLS, SECTION A PART ENTIERE ----------
+          Ils vivaient en retrait sous les plugins. Ils ont leur propre section
+          depuis le 09/09 : un interrupteur qui coupe TOUS les skills bundled
+          n'est pas un detail de la section plugins, et le lire comme tel
+          faisait rater ce qu'il fait.
 
-      {ids.length === 0 ? (
-        <p className="rk-prose">
-          Aucun plugin connu. Ils apparaissent ici dès qu’un plugin est déclaré pour le compte.
-        </p>
-      ) : (
-        <div className="flex flex-col overflow-hidden border border-rk-line">
-          {ids.map((id, i) => {
-            const def = vue.catalogue[id];
-            const actif = attribues.has(id);
-            const occupe = enVol === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                data-plugin={id}
-                data-attribue={actif ? "oui" : "non"}
-                data-resolu={def?.resolu ? "oui" : "non"}
-                disabled={occupe}
-                onClick={() => void basculerPlugin(id, actif)}
-                className={[
-                  "flex items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors",
-                  i === 0 ? "" : "border-t border-rk-line",
-                  occupe ? "opacity-60" : "hover:bg-rk-sel",
-                ].join(" ")}
-              >
-                {/* Case cochee/decochee - meme vocabulaire visuel que les
-                    connecteurs et les selecteurs modele/effort du panneau. */}
-                <span
-                  className={[
-                    "flex size-3.5 flex-none items-center justify-center border",
-                    actif ? "border-rk-accent" : "border-rk-line",
-                  ].join(" ")}
-                >
-                  {actif && <span className="size-1.5 bg-rk-accent" />}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className={`truncate text-[13px] ${actif ? "text-rk-bright" : "text-rk-mid"}`}>
-                    {def?.nom ?? id}
-                  </span>
-                  <span className="truncate font-mono text-[11px] text-rk-faint">{id}</span>
-                </span>
-                {/* BADGE RESOLU / MANQUANT, sur CHAQUE ligne : c'est une
-                    propriete du plugin, pas de l'assignation. L'attention n'est
-                    forte que sur un attribue manquant - demande mais pas
-                    chargeable. */}
-                <BadgeResolu resolu={Boolean(def?.resolu)} attribue={actif} />
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ---------- SKILLS BUNDLED ----------
-          Sous les plugins, et volontairement en retrait : les skills viennent
-          d'abord des plugins ci-dessus. Ce toggle ne touche QUE les skills
-          bundled de Claude Code, pas ceux qu'apporte chaque plugin. */}
-      <div className="mt-1.5 flex flex-col gap-2 border-t border-rk-line pt-4">
-        <span className="rk-libelle-fin">Skills bundled</span>
+          PAS DE CARTES PROVIDER ICI, et c'est mesure : le moteur n'expose pour
+          les skills qu'un booleen et un compte, pas une liste d'items. La
+          liste vivante des skills n'est connue qu'APRES le demarrage de la
+          session (note oeuf-et-poule de skills-plugins-par-agent.mjs), donc
+          rien a grouper. Inventer des cartes ici afficherait une structure que
+          la donnee ne porte pas. */}
+      <SectionReglage
+        titre="Skills"
+        compte={vue.disableBundled ? "bundled désactivés" : "bundled actifs"}
+        enTete={
+          <p className="rk-prose">
+            Les skills viennent surtout des plugins ci-dessus : chaque plugin apporte les siens.
+            Ce réglage ne touche que les skills fournis d’origine avec Claude Code.
+          </p>
+        }
+      >
         <div className="flex flex-col overflow-hidden border border-rk-line">
           <button
             type="button"
@@ -260,24 +318,27 @@ export function PluginsSkillsAgent({ agent }: { agent: AgentStatus }) {
             <span
               className={`flex-1 text-[13px] ${vue.disableBundled ? "text-rk-bright" : "text-rk-mid"}`}
             >
-              Désactiver les skills bundled de Claude Code
+              Désactiver les skills fournis d’origine avec Claude Code
             </span>
           </button>
         </div>
-        <p className="rk-prose">
-          Les skills viennent surtout des plugins ci-dessus (chaque plugin apporte ses skills) ; ce
-          réglage ne touche que les skills bundled de Claude Code.
-        </p>
-        {/* skillsOff : configuration avancee. On en montre juste le COMPTE, pas
-            un editeur - la liste fine se regle ailleurs. Rien affiche s'il n'y
-            en a aucun. */}
+
+        {/* skillsOff : configuration avancee. On en montre le COMPTE et les
+            NOMS - le compte seul obligeait a aller lire un fichier pour savoir
+            lequel etait coupe. Toujours rien affiche s'il n'y en a aucun. */}
         {vue.skillsOff.length > 0 && (
-          <span className="text-[11px] text-rk-ghost">
-            {vue.skillsOff.length} skill{vue.skillsOff.length > 1 ? "s" : ""} explicitement coupé
-            {vue.skillsOff.length > 1 ? "s" : ""} (configuration avancée).
-          </span>
+          <div className="flex flex-col gap-1 border border-rk-line px-3.5 py-2.5">
+            <span className="text-[11px] text-rk-ghost">
+              {vue.skillsOff.length} skill{vue.skillsOff.length > 1 ? "s" : ""} explicitement
+              coupé{vue.skillsOff.length > 1 ? "s" : ""} pour {agent.name} (configuration
+              avancée) :
+            </span>
+            <span className="font-mono text-[11px] break-all text-rk-faint">
+              {[...vue.skillsOff].sort((a, b) => a.localeCompare(b, "fr")).join(", ")}
+            </span>
+          </div>
         )}
-      </div>
+      </SectionReglage>
 
       {message && <span className="rk-libelle-fin">{message}</span>}
       {erreurGeste && <span className="text-[12.5px] text-rk-accent-txt">{erreurGeste}</span>}

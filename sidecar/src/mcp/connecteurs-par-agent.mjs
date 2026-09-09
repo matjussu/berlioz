@@ -38,17 +38,29 @@ import os from "node:os";
 import path from "node:path";
 
 /**
- * CATALOGUE des connecteurs claude.ai connus : id interne -> { nom, url }.
- * `nom` = le nom d'affichage rendu par mcpServerStatus. `url` = ce que
- * l'allowlist matche (serverUrl). URLs harvestées le 19/08 depuis une session
- * de reference. Ajouter un connecteur au catalogue = une ligne ici.
+ * CATALOGUE des connecteurs claude.ai connus : id interne -> { nom, url, provider }.
+ *
+ * `url` = ce que l'allowlist matche (serverUrl) ET la clé de jointure du statut
+ * (statut-connecteurs.mjs:mapperStatuts). C'est le seul champ porteur : ne pas
+ * le toucher pour des raisons d'affichage.
+ *
+ * `nom` = affichage SEUL, vérifié le 09/09/2026 comme n'étant clé de rien. Le
+ * préfixe "claude.ai" a été retiré ce jour-là (arbitrage Matteo via Jarvis) :
+ * il est redondant sous un titre de section qui le porte déjà.
+ *
+ * `provider` = la marque du service, pour le groupement en cartes de l'écran
+ * Réglages. Ids définis dans providers.mjs, qui porte la source de chacun. Ici
+ * les cinq viennent du domaine de leur propre `url`, donc sans ambiguïté.
+ *
+ * URLs harvestées le 19/08 depuis une session de reference. Ajouter un
+ * connecteur au catalogue = une ligne ici.
  */
 export const CATALOGUE = Object.freeze({
-  "google-drive": { nom: "claude.ai Google Drive", url: "https://drivemcp.googleapis.com/mcp/v1" },
-  "google-agenda": { nom: "claude.ai Google Calendar", url: "https://calendarmcp.googleapis.com/mcp/v1" },
-  gmail: { nom: "claude.ai Gmail", url: "https://gmailmcp.googleapis.com/mcp/v1" },
-  notion: { nom: "claude.ai Notion", url: "https://mcp.notion.com/mcp" },
-  vercel: { nom: "claude.ai Vercel", url: "https://mcp.vercel.com" },
+  "google-drive": { nom: "Google Drive", provider: "google", url: "https://drivemcp.googleapis.com/mcp/v1" },
+  "google-agenda": { nom: "Google Agenda", provider: "google", url: "https://calendarmcp.googleapis.com/mcp/v1" },
+  gmail: { nom: "Gmail", provider: "google", url: "https://gmailmcp.googleapis.com/mcp/v1" },
+  notion: { nom: "Notion", provider: "notion", url: "https://mcp.notion.com/mcp" },
+  vercel: { nom: "Vercel", provider: "vercel", url: "https://mcp.vercel.com" },
 });
 
 /**
