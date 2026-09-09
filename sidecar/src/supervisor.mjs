@@ -599,7 +599,16 @@ function dispatcherOrdre(emetteur, champs, canal) {
   if (!to || typeof to !== "string") throw new Error("destinataire manquant");
   if (to === "*") throw new Error(`to:"*" interdit pour order`);
   if (!bus.isRegistered(to)) throw new Error(`destinataire inconnu: ${to}`);
-  if (!title || typeof title !== "string") throw new Error("titre manquant");
+  // L'ERREUR NOMME LE CHAMP REEL. Elle disait "titre manquant" alors que le
+  // champ attendu s'appelle `title` : un appelant qui lisait l'erreur au pied de
+  // la lettre ajoutait `titre` et echouait une seconde fois, sans rien apprendre
+  // de plus. C'est ce piege qu'a rencontre Jarvis en heberge le 09/09 (il s'est
+  // rabattu sur le type `info`, ce qui etait le bon geste). Le champ RESTE
+  // requis : il alimente genererOrderId, donc un ordre sans titre n'a pas
+  // d'identite - ce n'est pas une formalite qu'on pourrait assouplir.
+  if (!title || typeof title !== "string") {
+    throw new Error('champ `title` manquant (chaine) : le titre porte l\'identifiant de l\'ordre');
+  }
 
   // sabotage dispatch-from-libre : lit le from annonce par l'appelant au lieu
   // de l'imposer. Jumeau de c1-no-force, qui protege deja la meme propriete sur

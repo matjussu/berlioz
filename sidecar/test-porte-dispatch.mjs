@@ -207,6 +207,23 @@ check(
 // emprunterait le chemin d'une fixture" n'avait pas de reponse - c'etait le
 // meme chemin.
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// D3 (09/09) - UN REFUS DOIT NOMMER LE CHAMP QU'IL ATTEND.
+//
+// L'erreur disait "titre manquant" alors que le champ s'appelle `title`. Un
+// appelant qui la lisait au pied de la lettre ajoutait `titre`, echouait a
+// nouveau, et n'apprenait rien au second tour. Mesure Jarvis en heberge le
+// 09/09 : il s'est rabattu sur le type `info`, faute de savoir quoi fournir.
+// Le champ reste REQUIS (il porte l'identifiant) - c'est le message qu'on
+// corrige, pas la regle.
+// ---------------------------------------------------------------------------
+const refusSansTitre = await h.rpcRefuse("order.dispatch", { to: "claudette" });
+check(refusSansTitre !== null, "TITRE-REQUIS : un ordre sans titre est refuse");
+check(
+  /`?title`?/.test(String(refusSansTitre?.message ?? "")),
+  `TITRE-REQUIS-2 : le refus nomme le champ REEL (title), pas sa traduction. Recu : ${String(refusSansTitre?.message ?? "")}`
+);
+
 const refusPublish = await h.rpcRefuse("bus.publish", {
   envelope: {
     from: "jarvis",
