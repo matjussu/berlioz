@@ -47,6 +47,83 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-duodevicies. Envoi de fichiers par les agents + VERROU DE DESTINATION (2026-09-09) - LIVRÉ, PR NON MERGÉE
+
+> Ordre `2026-09-09-1634`. Matteo veut recevoir tous types de fichiers de ses agents
+> (travail à distance). Modèle B assumé : tous fichiers, tous chemins. **Le chantier a
+> été conditionné à un verrou de destination** après une mesure faite au Lot 0.
+
+**CE QUE LA MESURE A RÉVÉLÉ, et qui a changé le chantier.** En répondant à une question
+d'état de Matteo (« un agent peut-il envoyer n'importe quel fichier ? »), la question
+suivante s'est posée : peut-il choisir À QUI ? Mesuré le 09/09, et vérifié empiriquement
+(texte ET photo partis vers un chat jamais appairé, sans la moindre trace d'anomalie) :
+**la destination était déjà ouverte**, indépendamment du modèle B.
+- `resoudreDestination` honorait tout `chat_id` du payload, en PREMIÈRE ligne, avant tout
+  contrôle. Le contrôle de propriété existait plus bas et n'était jamais atteint.
+- Rien n'imposait qu'un agent écrive par SON connecteur : `autoriseEnvoiPeer` laisse passer
+  tout envoi dont un bout n'est pas un agent (graphe.mjs:186), et `bus.publish` ne vérifie
+  que l'existence du destinataire. Un agent pouvait émettre avec le bot d'un AUTRE agent.
+- `isPaired` n'existait que sur les chemins entrants : zéro occurrence dans `deliverOut`.
+
+Contenu arbitraire + destination arbitraire ne s'additionnent pas, ils composent une
+primitive d'exfiltration complète, avec un token de bot légitime et aucune trace signalant
+l'anomalie. D'où l'ordre imposé par Matteo : **verrou AVANT/AVEC l'ouverture, jamais
+l'inverse** - respecté jusque dans l'ordre des commits.
+
+- **Partie B - VERROU DE DESTINATION** - LIVRÉ (commit `90f8cec`). Trois verrous
+  volontairement REDONDANTS : #1 et #2 au routage, #3 au bord du réseau (si une résolution
+  future se trompe, ou si un chemin d'envoi neuf oublie le routage, le dernier rempart tient).
+  - #1 un agent n'écrit que par SON connecteur ; #2 le `chat_id` d'un agent est IGNORÉ (pas
+    refusé : il garde sa voix, il perd le choix du destinataire) ; #3 le chat doit être appairé.
+  - **L'exception du hub est MESURÉE, pas supposée** : sur 135 enveloppes réelles des deux
+    connecteurs, `hub` est le seul émetteur cross-connecteur et le seul à poser un `chat_id`
+    (4 fois). AUCUN agent n'en avait jamais posé - fermer ne casse donc aucun usage observé.
+    Le trafic `dev -> tg:test1` de l'historique est un artefact de réattribution du connecteur
+    (créé 22/07 17:11:54, dev y écrit 17:12:56), éteint depuis le 01/08.
+  - Décisions pures extraites dans `sidecar/src/verrou-destination.mjs`, comme
+    `autoriseEnvoiPeer` et `decisionGeste` : une règle de sécurité enfermée dans une closure
+    du superviseur ne se teste qu'en montant tout le moteur.
+- **MESSAGE POISON** - LIVRÉ dans la partie B. Conséquence du fix D2, rendue visible par les
+  données de production : l'enveloppe `560d12e6` refusée à 13:39 était la SEULE non-ackée de
+  l'inbox de tg-test1, condamnée à rejouer et ré-échouer à CHAQUE redémarrage - sa forme sera
+  toujours refusée. Le verrou allait multiplier ce cas. Un refus que le moteur prononce
+  LUI-MÊME, avant tout appel réseau, sur des données qui ne bougeront pas, est donc acké -
+  mais JAMAIS en silence : raison écrite dans le journal d'envoi au statut
+  `refuse-definitivement`, et l'ack n'a lieu qu'APRÈS la trace. Un échec venu du RÉSEAU reste
+  transitoire, non acké, retenté : l'at-least-once n'est pas touché.
+- **Partie A - TOUS FICHIERS** - LIVRÉ (commit `f9c9500`). `bus_publish` avec
+  `payload { document: { path, nom? } }` ; `sendDocument` multipart, plafond 50 Mo vérifié sur
+  la taille ANNONCÉE par `stat()` (le fichier n'est jamais chargé pour découvrir qu'il est trop
+  gros).
+  - **Chemin et non ref, tranché par la mesure** : le magasin d'images garde le base64 EN
+    MÉMOIRE, plafond global 64 Mo ; un fichier de 50 Mo fait 66,7 Mo encodé, ne rentre pas, et
+    évincerait au passage toutes les images en attente.
+  - Un fichier nommé par chemin part en `sendDocument` même si c'est une image (pas de
+    recompression) ; la voie `image.ref` de `poste_capture` garde `sendPhoto` et son rendu en
+    ligne. Les deux voies coexistent et ne veulent pas dire la même chose.
+  - Refus tous nommés : introuvable, dossier, fichier vide, sans `path`, trop lourd. Un payload
+    portant `document` ET `image` est refusé comme AMBIGU plutôt que tranché en silence.
+- **Falsification (règle 9)** : 5 leviers, tous vérifiés ROUGES -
+  `verrou-envoi-hors-connecteur`, `verrou-chat-id-agent`, `verrou-sortie-sans-pairage`,
+  `document-sortant-muet`, `photo-sortante-muette`. Les deux premiers vivent DANS les fonctions
+  pures et non au point d'appel du superviseur : un levier que le vecteur ne peut pas subir est
+  une dette, pas une garantie.
+- **Chaque verrou est testé DANS LES DEUX SENS.** Un verrou qui refuserait TOUT serait vert à un
+  test de sécurité et couperait Telegram en production. Les vecteurs prouvent donc d'abord que
+  le légitime PASSE (chat appairé reçu, agent propre autorisé, hub autorisé), ensuite que
+  l'interdit est refusé.
+- **NON MESURÉ - ce qui reste dû** : aucun témoin live. Le chantier est prouvé par vecteurs à
+  sec, pas par un fichier réellement reçu sur Telegram. Le témoin de bout en bout (Matteo reçoit
+  un PDF envoyé par un agent hébergé, et un envoi interdit est refusé) demande merge + déploiement.
+  Corrigé en code, pas vérifié en vigueur.
+- **Manque de surface connu, hors périmètre** : les fichiers et photos SORTANTS n'apparaissent pas
+  dans la vue conversation de Berlioz (aucun événement sortant n'existe ; `chat-inbound.mjs` est la
+  projection des entrants seuls, et `Conversation.tsx:88` est le seul rendu d'image). Une photo que
+  Matteo ENVOIE s'affiche, une photo que l'agent ENVOIE non. Mesuré le 09/09, à dispatcher à part
+  si Matteo le veut.
+
+---
+
 ## 0-septiesdecies. Réglages d'un agent : sections par type et cartes provider (2026-09-09) - MERGÉ (PR #162, 09/09 10:59Z) ET DÉPLOYÉ le 09/09, rendu validé en prod par Matteo
 
 > Ordre 2026-09-09-0927. Refonte de l'AFFICHAGE de la modale `AgentSettings.tsx`
