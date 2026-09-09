@@ -787,6 +787,34 @@ export type HostEvent =
         via: string;
       };
     }
+  // MEDIAS SORTANTS (agent -> canal, 09/09). Miroir de l'entrant, et seulement
+  // pour les MEDIAS : le texte d'un agent est deja dans le fil par chat.stream.
+  // La bulle est posee en attente AVANT les verrous, pour qu'un envoi REFUSE
+  // soit visible - c'est l'angle mort que ce lot ferme, autant que la vignette.
+  | {
+      event: "chat.outbound";
+      params: {
+        agent: string;
+        key: string;
+        kind: "photo" | "document";
+        text: string;
+        at: string;
+        via: string;
+        nom?: string;
+      };
+    }
+  | {
+      event: "chat.outbound.update";
+      params: {
+        agent: string;
+        key: string;
+        state: "sent" | "error";
+        dataUri?: string;
+        taille?: number;
+        mime?: string;
+        erreur?: string;
+      };
+    }
   | {
       event: "chat.inbound.update";
       params: {
