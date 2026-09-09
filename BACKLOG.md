@@ -144,7 +144,7 @@ deliberement, cibles nommees, relues une par une.
 
 ---
 
-## 0-unvicies. Retrait de la fonction CONFORMITE de l'UI (2026-09-10) - FRONT RETIRE, PR NON MERGEE - UN ARBITRAGE MOTEUR EN ATTENTE
+## 0-unvicies. Retrait de la fonction CONFORMITE de l'UI (2026-09-10) - FRONT RETIRE, PR #170 NON MERGEE - UN ARBITRAGE MOTEUR EN ATTENTE
 
 > Ordre `2026-09-10-0000`. La fonction servait au debut a verifier que les branchements agents
 > etaient corrects (vue de reconciliation declare-vs-reel) ; ces verifications sont faites, Matteo
