@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - LIVRE, PR #NNN NON MERGEE, REGRESSION VISUELLE NON TOURNEE
+## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - LIVRE, PR #168 NON MERGEE, REGRESSION VISUELLE NON TOURNEE
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
 > ENVOIE s'y affichait, une photo que l'agent envoie non (asymetrie mesuree le 09/09 en repondant
