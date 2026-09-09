@@ -157,7 +157,9 @@ plan - défense en profondeur, pas preuve.
 - falsification pour CHAQUE couche : fait ;
 - témoin in-effect pour la couche la plus externe OBSERVABLE = verrou #1 (jarvis -> connecteur d'un
   AUTRE agent, texte anodin, attendu : refus + trace `refuse-definitivement`, rien reçu). Proposé à
-  Matteo en OPTION, non tiré à ce jour ;
+  Matteo en option le 09/09 : **NON RETENU, chantier clos sur les preuves existantes** (décision
+  Matteo). Il reste faisable tel quel si quelqu'un veut la couverture in-effect plus tard - la
+  recette est écrite ci-dessus, il n'y a rien à reconcevoir ;
 - **verrous #2 et #3 : NON OBSERVABLES PAR CONSTRUCTION.** #2 exige qu'un agent pose un `chat_id`
   étranger, que le contrat ne lui offre pas et que sa couche de jugement refuse. #3 exige qu'une
   destination non appairée traverse #1 et #2, impossible tant qu'ils tiennent. **Leur absence de
