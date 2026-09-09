@@ -15,6 +15,7 @@
 import { useEffect, useState } from "react";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
+import { nomAsset } from "@/lib/assets-vue.mjs";
 
 interface Preview {
   mode: "image" | "text" | "none";
@@ -26,12 +27,10 @@ interface Preview {
   reason?: string;
 }
 
-/** Nom de fichier depuis un chemin absolu, sans dependre de node:path (on est
- *  dans le navigateur / la webview). */
-function nomFichier(p: string): string {
-  const bouts = p.split(/[\\/]/);
-  return bouts[bouts.length - 1] || p;
-}
+// Le nom de fichier vient de `nomAsset` (lib/assets-vue.mjs) depuis le 10/09,
+// il n'est plus redit ici : la recherche d'assets du tableau de bord filtre sur
+// le nom que CETTE vignette affiche, et deux definitions du "nom" finiraient un
+// jour par diverger - une recherche qui ne trouve pas ce qu'elle montre.
 
 export function AssetCard({
   projectSlug,
@@ -45,7 +44,7 @@ export function AssetCard({
   onOpen?: (asset: AssetEntry) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
-  const label = nomFichier(asset.path);
+  const label = nomAsset(asset.path);
   // Un document texte s'ouvre RENDU dans Berlioz ; les autres types (image, pdf)
   // s'ouvrent dans l'application du systeme comme avant.
   const ouvrableDansBerlioz = Boolean(onOpen) && (asset.kind === "md" || asset.kind === "txt");

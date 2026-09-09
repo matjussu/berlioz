@@ -170,6 +170,20 @@ const SABOTAGES_UI = {
     "l'ordre des cartes provider se met a dependre des cases cochees : la carte saute sous le curseur au clic, et le clic suivant tombe sur une autre carte",
   "groupes-tout-replie":
     "aucun groupe ne s'ouvre a l'arrivee, meme celui qui porte les items attribues a l'agent : ce que l'agent voit reellement est cache derriere un depli",
+  // --- assets du tableau de bord projet (10/09, ordre 2026-09-10-0025) ---
+  //
+  // Deux proprietes, deux leviers, et aucune des deux ne se voit sur une
+  // capture figee : elles se voient sur l'ORDRE des vignettes et sur ce qu'une
+  // frappe laisse a l'ecran. Les deux sont INJECTES dans lib/assets-vue.mjs par
+  // ProjectDashboard (uiSabotage est localStorage-only, donc inerte sous node) :
+  // le selecteur reste mesurable par node --test.
+  //
+  // Le premier ne fabrique pas un defaut : il REMET celui qu'on vient de
+  // corriger, l'ordre par chemin du moteur.
+  "assets-tri-par-chemin":
+    "les assets reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09",
+  "assets-recherche-inerte":
+    "le filtre de la barre de recherche rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - le defaut le plus probable d'un champ cable a la va-vite, et celui qu'aucun typecheck ne voit",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
