@@ -27,6 +27,14 @@ import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 // demander a un composant React, sous node, dans quel ORDRE il a rendu ses
 // vignettes.
 import { filtrerAssets, grouperAssets } from "@/lib/assets-vue.mjs";
+import {
+  GENRE_DEPOT,
+  adresseUtilisable,
+  iconeDeLHote,
+  liensAEcrire,
+} from "@/lib/liens-projet.mjs";
+import type { DepotResolu, LienProjet } from "@/lib/liens-projet.mjs";
+import { IconeProvider } from "../icones-provider";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AssetCard } from "./AssetCard";
 // Charge a la demande : Plate (l'editeur/lecteur Markdown) ne pese sur le bundle
@@ -171,50 +179,28 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * VOCABULAIRE DES LIENS CONNUS - source unique, partagee avec le telephone.
+ * LE VOCABULAIRE DES LIENS ET LA DERIVATION DU DEPOT ONT QUITTE CE FICHIER
+ * (chantier C3, 10/09) : ils vivent dans `src/lib/liens-projet.mjs`.
  *
- * Le modele ne contraint AUCUNE cle (`model.mjs:76` fusionne ce qu'on lui
- * donne), donc ce vocabulaire nomme proprement ce qu'on sait nommer et ne
- * refuse rien. Une cle inconnue est rendue TELLE QUELLE, jamais jetee : la
- * filtrer ferait disparaitre une donnee deja saisie, ce qui est pire que de
- * l'afficher sans libelle. Meme doctrine que « Non classe » et « Non
- * rattache » - ce qu'on ne sait pas ranger reste visible.
+ * Ils y sont partis parce qu'ils etaient ECRITS DEUX FOIS. Le meme vocabulaire
+ * (`LIENS_CONNUS`) etait recopie dans la surface telephone, et la meme
+ * derivation du remote git (`repoWebUrl`) y etait refaite - avec, comme trace de
+ * cette duplication, un commentaire qui l'assumait « au pire on lit prod au lieu
+ * de Site en production ». Le moteur les applique maintenant AVANT de
+ * transporter, donc les deux surfaces recoivent des libelles deja resolus et un
+ * depot deja resolu : il n'y a plus de second exemplaire a tenir d'accord.
  *
- * `depot` n'y figure PAS : le lien du depot est DERIVE du remote git
- * (`repoWebUrl`) et vit dans le pouls. L'ajouter ici en ferait un champ
- * saisissable qui doublonnerait un calcul juste.
- */
-const LIENS_CONNUS: Record<string, string> = {
-  prod: "Site en production",
-  site: "Site en production",
-  backend: "Backend",
-  api: "API",
-  docs: "Documentation",
-};
-
-/**
- * AUCUN ETAT N'EST AFFICHE A COTE D'UN LIEN, et c'est une regle, pas un
- * oubli. L'arbitrage du 21/07 (en-tete de ce fichier) interdit l'etat de CI et
- * la derniere mise en production parce que le moteur ne les mesure pas. La
- * pente de ce lot etait d'ajouter une pastille « en ligne » ; elle reviendrait
- * aussi par une couleur ou par le mot « actif ».
+ * AUCUN ETAT N'EST AFFICHE A COTE D'UN LIEN, et c'est une regle, pas un oubli.
+ * L'arbitrage du 21/07 (en-tete de ce fichier) interdit l'etat de CI et la
+ * derniere mise en production parce que le moteur ne les mesure pas. La pente de
+ * ce lot etait d'ajouter une pastille « en ligne » ; elle reviendrait aussi par
+ * une couleur ou par le mot « actif ».
  *
  * Un lien que l'utilisateur a donne est honnete : on ne pretend rien sur ce
  * qu'il y a au bout. Un voyant vert, lui, affirme une mesure qu'on n'a pas
- * faite.
+ * faite. La seule chose qu'on dit d'une adresse, c'est d'ou elle vient
+ * (« pré-rempli du dépôt git »), et ca c'est une mesure.
  */
-function libelleLien(cle: string): string {
-  return LIENS_CONNUS[cle.toLowerCase()] ?? cle;
-}
-
-/** URL navigable d'un remote git (ssh ou https), ou null si non reconnu. */
-function repoWebUrl(remote: string | null | undefined): string | null {
-  if (!remote) return null;
-  const ssh = remote.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
-  if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
-  if (/^https?:\/\//.test(remote)) return remote.replace(/\.git$/, "");
-  return null;
-}
 
 /**
  * Point de rang : un carre d'encre, plus une pastille teintee par agent.
@@ -228,7 +214,18 @@ function Puce({ size = 7 }: { size?: number }) {
   return <span className="flex-none bg-rk-dim" style={{ width: size, height: size }} />;
 }
 
-function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+function Section({
+  title,
+  count,
+  action,
+  children,
+}: {
+  title: string;
+  count?: number;
+  /** Geste propre a la section, pose a droite de son titre. */
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div>
       <div className="mb-3.5 flex items-center gap-2.5">
@@ -238,9 +235,237 @@ function Section({ title, count, children }: { title: string; count?: number; ch
             {count}
           </span>
         )}
+        {action && <span className="ml-auto flex items-center">{action}</span>}
       </div>
       {children}
     </div>
+  );
+}
+
+/**
+ * LE BLOC « LIENS UTILES » : tous les liens du projet au meme endroit, le depot
+ * compris, et le seul endroit du produit ou ils se saisissent.
+ *
+ * CE QU'IL REPARE (chantier C3, 10/09). Il y avait deux moities qui ne se
+ * parlaient pas : une section « Liens du projet » qui affichait des adresses que
+ * PERSONNE ne pouvait saisir - aucun appel a `project.create` n'existait dans
+ * tout `src/`, et le telephone disait pourtant a Matteo « se saisit sur le
+ * bureau » - et un bouton « Dépôt » dans le pouls, derive du remote git, donc
+ * absent des que le dossier n'etait pas un depot git. Les deux defauts avaient la
+ * meme cause : un lien n'etait pas une chose qu'on pouvait POSSEDER.
+ *
+ * LA SECTION S'AFFICHE MEME VIDE, et c'est un renversement assume. Elle se
+ * cachait a vide parce qu'« une section vide serait une invitation sans porte » -
+ * l'argument etait juste tant qu'il n'y avait pas de porte. Il y en a une
+ * maintenant, et c'est precisement quand un projet n'a aucun lien qu'il faut
+ * pouvoir en ajouter un.
+ */
+function LiensUtiles({
+  slug,
+  affichee,
+  depot,
+  onEcrit,
+}: {
+  slug: string;
+  /** La liste COMPOSEE par le moteur (depot en tete, jamais deux fois). Cet
+   *  ecran ne la recompose pas : le telephone lit la meme, et une composition
+   *  refaite ici serait un second exemplaire de la regle. */
+  affichee: LienProjet[];
+  depot: DepotResolu | null;
+  onEcrit: () => void;
+}) {
+  const [edition, setEdition] = useState(false);
+  const [lignes, setLignes] = useState<{ label: string; url: string; genre?: string }[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  // LEVIERS regle 9, lus ICI et injectes : `uiSabotaged` est localStorage-only,
+  // donc inerte sous node - le module pur ne peut pas les lire lui-meme sans
+  // devenir intestable. Meme patron que les assets.
+  const leviers = {
+    iconeToujoursNeutre: uiSabotaged("liens-icone-toujours-neutre"),
+    urlBrute: uiSabotaged("liens-url-brute"),
+    schemaNonFiltre: uiSabotaged("liens-schema-non-filtre"),
+  };
+
+  /**
+   * L'ICONE, SEULEMENT QUAND ELLE DIT QUELQUE CHOSE.
+   *
+   * `iconeDeLHote` rend « non-attribue » pour un hote inconnu, et ce glyphe
+   * neutre est le bon defaut LA OU IL A ETE ECRIT : sur une carte de provider,
+   * une case vide se lirait comme un defaut d'affichage. Ici c'est l'inverse -
+   * une ligne de liens ou trois adresses sur cinq portent le meme carre vide
+   * donne a lire des icones cassees, pas une absence d'icone. Constate a
+   * l'oracle sur la capture du 10/09, avant de figer la baseline.
+   *
+   * En EDITION la place est gardee malgre tout : sans elle, les champs de deux
+   * lignes voisines ne s'alignent plus selon que l'hote est connu ou non.
+   */
+  const iconeOuRien = (url: string) => {
+    const id = iconeDeLHote(url, leviers);
+    return id === "non-attribue" ? null : id;
+  };
+
+  const ouvrir = () => {
+    // Les lignes partent de la liste AFFICHEE, donc avec le depot deja
+    // pre-rempli - derivation comprise. C'est ce pre-remplissage qui rend le
+    // geste « corriger le depot » possible sans le retaper, et `liensAEcrire`
+    // se charge de ne pas figer une derivation que Matteo n'a pas touchee.
+    setLignes(affichee.map((l) => ({ label: l.label, url: l.url, ...(l.genre ? { genre: l.genre } : {}) })));
+    setErreur(null);
+    setEdition(true);
+  };
+
+  const majLigne = (i: number, champ: "label" | "url", valeur: string) =>
+    setLignes((ls) => ls.map((l, k) => (k === i ? { ...l, [champ]: valeur } : l)));
+
+  const enregistrer = async () => {
+    setErreur(null);
+    // ON REFUSE AVANT D'ENVOYER, en nommant le lien. Le moteur revalide (il n'a
+    // pas le droit de faire confiance a son appelant), mais c'est ICI qu'il y a
+    // quelqu'un devant l'ecran a qui dire ce qui ne va pas.
+    const mauvais = lignes.find(
+      (l) => l.url.trim() !== "" && adresseUtilisable(l.url, leviers) === null,
+    );
+    if (mauvais) {
+      setErreur(
+        `Adresse refusée pour « ${mauvais.label.trim() || "sans libellé"} » : seuls http et https sont acceptés.`,
+      );
+      return;
+    }
+    setOccupe(true);
+    try {
+      const aEcrire = liensAEcrire(
+        lignes.map((l) => ({ ...l, url: adresseUtilisable(l.url, leviers) ?? "" })),
+        depot,
+      );
+      await agentHost.request("project.links.set", { slug, links: aEcrire });
+      setEdition(false);
+      onEcrit();
+    } catch (e) {
+      setErreur(String((e as Error)?.message ?? e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Liens utiles"
+      count={affichee.length}
+      action={
+        edition ? (
+          <span className="flex items-center gap-2">
+            <button type="button" data-liens-annuler className="rk-btn-3" disabled={occupe} onClick={() => setEdition(false)}>
+              Annuler
+            </button>
+            <button type="button" data-liens-enregistrer className="rk-btn-3" disabled={occupe} onClick={enregistrer}>
+              {occupe ? "…" : "Enregistrer"}
+            </button>
+          </span>
+        ) : (
+          <button type="button" data-liens-modifier className="rk-btn-3" onClick={ouvrir}>
+            Modifier
+          </button>
+        )
+      }
+    >
+      <div data-bloc="liens-utiles" className="flex flex-col gap-2">
+        {edition ? (
+          <>
+            {lignes.map((l, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="flex size-[15px] flex-none items-center justify-center">
+                  {iconeOuRien(l.url) && (
+                    <IconeProvider provider={iconeOuRien(l.url) as string} taille={15} className="text-rk-dim" />
+                  )}
+                </span>
+                <input
+                  className={`${CHAMP} w-[220px]`}
+                  data-lien-label={i}
+                  value={l.label}
+                  placeholder="libellé"
+                  aria-label={`Libellé du lien ${i + 1}`}
+                  onChange={(e) => majLigne(i, "label", e.target.value)}
+                />
+                <input
+                  className={`${CHAMP} flex-1`}
+                  data-lien-url={i}
+                  value={l.url}
+                  placeholder="adresse"
+                  aria-label={`Adresse du lien ${i + 1}`}
+                  onChange={(e) => majLigne(i, "url", e.target.value)}
+                />
+                {/* D'OU VIENT L'ADRESSE, dit seulement en edition. Sans cette
+                    phrase, un depot pre-rempli par la derivation se lirait comme
+                    une saisie deja faite, et Matteo croirait avoir donne une
+                    adresse qu'il n'a jamais donnee. */}
+                {l.genre === GENRE_DEPOT && depot?.source === "derive" && (
+                  <span className="whitespace-nowrap text-[11px] text-rk-faint">
+                    pré-rempli du dépôt git
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="rk-btn-3"
+                  data-lien-retirer={i}
+                  aria-label={`Retirer le lien ${i + 1}`}
+                  onClick={() => setLignes((ls) => ls.filter((_, k) => k !== i))}
+                >
+                  Retirer
+                </button>
+              </div>
+            ))}
+            <div>
+              <button
+                type="button"
+                className="rk-btn-3"
+                data-liens-ajouter
+                onClick={() => setLignes((ls) => [...ls, { label: "", url: "" }])}
+              >
+                Ajouter un lien
+              </button>
+            </div>
+          </>
+        ) : affichee.length === 0 ? (
+          <div className="text-[13px] text-rk-faint">
+            Aucun lien. « Modifier » pour en ajouter un.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {affichee.map((l, i) =>
+              l.url ? (
+                <a
+                  key={`${l.label}-${i}`}
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 text-[13px] text-rk-mid transition-colors hover:text-rk-accent-txt"
+                >
+                  {iconeOuRien(l.url) && (
+                    <IconeProvider provider={iconeOuRien(l.url) as string} taille={14} />
+                  )}
+                  {l.label} ↗
+                </a>
+              ) : (
+                // Une ligne sans adresse ne produit PAS de lien : elle menerait
+                // nulle part, et un lien mort se lit comme un defaut du produit.
+                // On la garde visible, sans ancre, et on DIT ce qui manque -
+                // « refusée » et « sans adresse » ne sont pas le meme manque.
+                <span key={`${l.label}-${i}`} className="text-[13px] text-rk-faint">
+                  {l.label} · {l.refus === "schema" ? "adresse refusée" : "sans adresse"}
+                </span>
+              ),
+            )}
+          </div>
+        )}
+        {erreur && (
+          <div data-liens-erreur className="text-[12px] text-rk-accent-txt">
+            {erreur}
+          </div>
+        )}
+      </div>
+    </Section>
   );
 }
 
@@ -393,8 +618,10 @@ export function ProjectDashboard({
     (o) => o.done_at && now - new Date(o.done_at).getTime() < WEEK_MS,
   ).length;
   const involved = new Set(digest.orders.map((o) => o.to)).size;
+  // `repo` sert encore a la BRANCHE affichee dans le pouls. Le lien du depot,
+  // lui, n'est plus derive ici : le moteur le resout (digest.depot) et le bloc
+  // « Liens utiles » le porte, avec les autres.
   const repo = digest.repos.find((r) => r.available);
-  const web = repoWebUrl(repo?.remote);
 
   // Activite recente : commits git locaux + decisions d'approbation reelles.
   const commits = digest.repos
@@ -486,16 +713,14 @@ export function ProjectDashboard({
               )}
             </span>
           )}
-          {web && (
-            <a
-              href={web}
-              target="_blank"
-              rel="noreferrer"
-              className="ml-4 border-l border-rk-line pl-4 text-rk-dim transition-colors hover:text-rk-accent-txt"
-            >
-              Dépôt ↗
-            </a>
-          )}
+          {/* LE BOUTON « Dépôt » A QUITTE LE POULS (chantier C3, 10/09, arbitrage
+              Matteo). Il vivait ici parce qu'il etait DERIVE et qu'il n'avait
+              nulle part d'autre ou aller ; maintenant qu'il est un lien comme
+              les autres, le laisser ici en aurait fait le seul lien du projet a
+              ne pas etre avec les liens du projet. Le bloc « Liens utiles » est
+              donc pose en TETE de la page, la ou l'oeil arrivait sur ce bouton -
+              deplacer le lien sans deplacer l'acces aurait echange un defaut
+              contre un autre. */}
         </div>
       </div>
 
@@ -527,6 +752,18 @@ export function ProjectDashboard({
 
       <div className="flex-1 overflow-y-auto px-12 pt-7 pb-6">
         <div className="mx-auto flex max-w-[1080px] flex-col gap-8">
+          {/* LIENS UTILES, EN TETE. Le bouton « Dépôt » etait dans le pouls, donc
+              dans le premier ecran ; le bloc qui le remplace se pose ici, juste
+              en dessous, pour que le geste « ouvrir le dépôt » reste a la meme
+              hauteur d'oeil. Fusionner les liens sans garder cet acces aurait
+              rendu la page plus propre et le produit moins pratique. */}
+          <LiensUtiles
+            slug={slug}
+            affichee={digest.liens_affiches ?? []}
+            depot={digest.depot ?? null}
+            onEcrit={onRefresh}
+          />
+
           {/* En attente de vous */}
           {digest.blockers.length > 0 && (
             <Section title="En attente de vous" count={digest.blockers.length}>
@@ -709,39 +946,6 @@ export function ProjectDashboard({
               )}
             </div>
           </Section>
-
-          {/* LIENS EXTERNES SAISIS. La section n'apparait qu'avec des liens :
-              il n'existe aucun geste de saisie sur cette surface, donc une
-              section vide serait une invitation sans porte. Le lien du depot
-              n'est pas ici - il est derive du remote git et vit dans le pouls,
-              en haut. */}
-          {Object.keys(digest.links ?? {}).length > 0 && (
-            <Section title="Liens du projet" count={Object.keys(digest.links ?? {}).length}>
-              <div className="flex flex-wrap gap-x-6 gap-y-2">
-                {Object.entries(digest.links ?? {})
-                  // Une cle sans valeur ne produit PAS de lien : elle mènerait
-                  // nulle part, et un lien mort se lit comme un defaut du
-                  // produit. On la garde visible, sans ancre.
-                  .map(([cle, url]) =>
-                    url ? (
-                      <a
-                        key={cle}
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[13px] text-rk-mid transition-colors hover:text-rk-accent-txt"
-                      >
-                        {libelleLien(cle)} ↗
-                      </a>
-                    ) : (
-                      <span key={cle} className="text-[13px] text-rk-faint">
-                        {libelleLien(cle)} · sans adresse
-                      </span>
-                    ),
-                  )}
-              </div>
-            </Section>
-          )}
 
           {/* LES ARBITRAGES DE CE PROJET - les questions qui attendent encore,
               a distinguer des decisions consignees juste en dessous : ce sont

@@ -266,6 +266,27 @@ const projetServer = createSdkMcpServer({
             "UNE phrase disant de quoi il s'agit, tiree de ce que tu as lu. Laisse vide si le dossier ne le dit pas : une description inventee est pire qu'une absente.",
           ),
         repos: z.array(z.string()).optional().describe("chemins des dossiers lies"),
+        // LIENS UTILES DU PROJET (chantier C3, 10/09). Meme doctrine que la
+        // description juste au-dessus, et pour la meme raison : c'est l'agent qui
+        // vient de LIRE le dossier, donc c'est lui qui sait ce qui s'y trouve -
+        // mais un lien qu'il DEDUIT a l'air d'une mesure alors qu'il n'en est pas
+        // une. Une adresse fabriquee est pire qu'une adresse absente : absente,
+        // elle se voit ; fabriquee, elle envoie quelque part.
+        //
+        // Le depot n'a pas a etre donne quand le dossier est un depot git : le
+        // moteur le DERIVE du remote. Il ne se saisit que quand il n'y a rien a
+        // deriver.
+        links: z
+          .array(
+            z.object({
+              label: z.string().describe("le nom du lien, en clair (« Site en production »)"),
+              url: z.string().describe("l'adresse, http ou https uniquement"),
+            }),
+          )
+          .optional()
+          .describe(
+            "les liens EXTERNES ECRITS dans le dossier - badge du README, `homepage` du package.json, adresse citee dans le CLAUDE.md. N'en devine AUCUN : pas de lien deduit du nom du projet, pas d'URL reconstruite. Laisse vide si le dossier n'en donne pas.",
+          ),
       },
       (args) => appelProjet("project.create", args, args.slug),
     ),

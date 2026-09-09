@@ -380,34 +380,21 @@ async function vignette(slug, asset) {
 }
 
 /**
- * VOCABULAIRE DES LIENS CONNUS.
+ * LE VOCABULAIRE DES LIENS A QUITTE CET ECRAN (chantier C3, 10/09).
  *
- * Le modele ne contraint AUCUNE cle (`model.mjs:76` fusionne ce qu'on lui
- * donne). Ce vocabulaire nomme proprement ce qu'on sait nommer et ne refuse
- * rien : une cle inconnue est rendue TELLE QUELLE, jamais jetee - la filtrer
- * ferait disparaitre une donnee deja saisie. Meme doctrine que « Non classe »
- * et « Non rattache » : ce qu'on ne sait pas ranger reste visible.
+ * Il y vivait en DOUBLE avec celui du bureau, et le commentaire qui tenait sa
+ * place assumait la duplication : « le desaccord fait au pire lire prod au lieu
+ * de Site en production ». L'argument etait honnete et il n'avait rien
+ * d'absurde ; ce qui l'a rendu caduc n'est pas un changement d'avis, c'est que
+ * la forme des liens a change. Le moteur resout maintenant les libelles AVANT de
+ * transporter (`normaliserLiens`, src/lib/liens-projet.mjs), donc il n'y a plus
+ * de second exemplaire a tenir d'accord - ni ici, ni sur le bureau.
  *
- * `depot` n'y figure pas : le lien du depot est DERIVE du remote git, il ne se
- * saisit pas. Le declarer ici en ferait un doublon saisissable d'un calcul
- * juste.
- *
- * DUPLICATION ASSUMEE avec `LIENS_CONNUS` du bureau, et elle n'est pas une
- * negligence : cette page est servie STATIQUE par le serveur mobile, elle
- * n'importe rien du bundle du poste. Le seul partage possible serait un
- * module servi a part, comme `status-agent.mjs` - ce qui se justifie pour un
- * vocabulaire d'ETAT, dont le desaccord fait mentir un ecran, pas pour des
- * libelles dont le desaccord fait au pire lire « prod » au lieu de « Site en
- * production ».
+ * La contrainte qui avait produit la duplication, elle, n'a pas bougé : cette
+ * page est servie STATIQUE et n'importe rien du bundle du poste. C'est pour ca
+ * que la solution est de composer en amont plutot que de partager un module de
+ * plus.
  */
-const LIENS_CONNUS = {
-  prod: "Site en production",
-  site: "Site en production",
-  backend: "Backend",
-  api: "API",
-  docs: "Documentation",
-};
-const libelleLien = (cle) => LIENS_CONNUS[String(cle).toLowerCase()] ?? cle;
 
 /**
  * UNE LIGNE DE « EN ATTENTE DE VOUS ».
@@ -502,6 +489,9 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
   const livrees = ordres.filter(
     (o) => o.done_at && Date.now() - new Date(o.done_at).getTime() < SEMAINE
   ).length;
+  // Le depot LOCAL, pour la BRANCHE affichee dans le pouls. A ne pas confondre
+  // avec le lien du depot, qui est resolu par le moteur (`digest.depot`) et rendu
+  // dans les liens utiles : ici on ne lit que l'etat de l'arbre de travail.
   const depot = (d.repos ?? []).find((r) => r.available);
 
   // METADONNEES DERIVEES (chantier 27/08), parite avec le bureau : statut
@@ -560,11 +550,19 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
   // consignees dans decisions.jsonl. Cet ecran appelait « decisions » les
   // premieres et n'a jamais lu les secondes, alors qu'elles arrivent dans la
   // meme reponse depuis toujours.
-  // LIENS EXTERNES SAISIS, portes par le digest depuis le 01/08. Paires
-  // [cle, url] pour que la section les traite comme n'importe quelle liste -
-  // meme troncature, meme entree au bloc de fin. Le lien du DEPOT n'est pas
-  // ici : il est derive du remote git et vit dans le pouls.
-  const liens = Object.entries(d.links ?? {});
+  // LIENS UTILES DU PROJET, portes par le digest depuis le 01/08, COMPOSES par le
+  // moteur depuis le 10/09.
+  //
+  // `liens_affiches` arrive pret a rendre : libelles resolus, depot en tete,
+  // depot jamais deux fois. Cet ecran ne compose plus rien. Il lisait `links`
+  // comme une MAP et refaisait le vocabulaire des libelles de son cote ; la map
+  // a laisse place a un tableau et le vocabulaire est applique avant transport,
+  // donc les deux exemplaires de la regle ont disparu avec.
+  //
+  // LE DEPOT EST DEDANS MAINTENANT. Il n'y etait pas parce qu'il etait derive du
+  // remote git et qu'il vivait dans le pouls du bureau - ce telephone, lui,
+  // n'affichait aucun lien de depot du tout.
+  const liens = d.liens_affiches ?? [];
   const approbations = d.approvals?.recent ?? [];
   const decisionsProjet = d.decisions ?? [];
   // Le moteur a deja filtre sur l'attribut ; on ne refiltre pas ici, sinon la
@@ -696,7 +694,7 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
     },
     {
       cle: "liens",
-      titre: "Liens du projet",
+      titre: "Liens utiles",
       classe: "liens",
       items: liens,
       manque: "aucun lien externe",
@@ -706,18 +704,29 @@ async function ecranProjet(projet, d, couleurs, noms, perime, rejets = null) {
       // est honnete ; un voyant vert affirme une mesure qu'on n'a pas faite.
       // Le danger ne revient pas que par la pastille - il revient aussi par
       // toute formulation qui suggere que l'adresse repond.
-      ligne: ([cle, url]) =>
+      //
+      // « se saisit sur le bureau » EST VRAI DEPUIS LE 10/09. Cette phrase etait
+      // affichee a Matteo depuis le 01/08 alors qu'aucun geste de saisie
+      // n'existait sur aucune surface : le bureau lui-meme ecrivait, dans son
+      // code, qu'il n'en avait pas. Le bloc « Liens utiles » du tableau de bord
+      // en a un maintenant, et cet ecran cesse de renvoyer vers une porte qui
+      // n'existait pas.
+      ligne: ({ label, url, refus }) =>
         url
           ? `<a class="liens__ligne" href="${esc(url)}" target="_blank" rel="noreferrer">
-              <span class="liens__nom">${esc(libelleLien(cle))}</span>
+              <span class="liens__nom">${esc(label)}</span>
               <span class="liens__url">${esc(url.replace(/^https?:\/\//, ""))}</span>
             </a>`
-          : // Une cle sans valeur ne devient PAS une ancre : elle menerait
+          : // Une ligne sans adresse ne devient PAS une ancre : elle menerait
             // nulle part, et un lien mort se lit comme un defaut du produit.
-            // On la garde visible pour ne pas faire disparaitre une saisie.
+            // On la garde visible pour ne pas faire disparaitre une saisie, et on
+            // DIT lequel des deux manques c'est - une adresse refusee (schema
+            // autre que http) n'est pas une adresse jamais donnee.
             `<div class="liens__ligne">
-              <span class="liens__nom">${esc(libelleLien(cle))}</span>
-              <span class="liens__url liens__url--vide">sans adresse</span>
+              <span class="liens__nom">${esc(label)}</span>
+              <span class="liens__url liens__url--vide">${
+                refus === "schema" ? "adresse refusée" : "sans adresse"
+              }</span>
             </div>`,
     },
     {

@@ -200,9 +200,18 @@ test("creation d'agent", async ({ page }) => {
 // surface qu'aucun vecteur ne chargeait. Le decor partage la rend accessible
 // sans rien inventer : ses dates sont relatives, donc la capture est stable.
 //
-// CE QU'ELLE GARDE EN PARTICULIER : que le lien du depot reste dans le pouls
-// et ne se duplique pas dans la section des liens saisis, et qu'aucun etat
-// n'apparait a cote d'une adresse.
+// CE QU'ELLE GARDE EN PARTICULIER, REECRIT LE 10/09 (chantier C3). Elle gardait
+// « que le lien du depot reste dans le pouls et ne se duplique pas dans la
+// section des liens saisis ». C'est l'inverse maintenant : le depot est un lien
+// comme les autres, il vit dans le bloc « Liens utiles » pose en tete de page, et
+// le pouls ne porte plus que la branche. Ce qui reste inchange, et qui est la
+// vraie raison d'etre de cette capture : qu'AUCUN ETAT n'apparait a cote d'une
+// adresse (arbitrage du 21/07).
+//
+// CETTE BASELINE EST PERIMEE PAR CE LOT et doit etre regeneree : le decor porte
+// desormais un lien de depot, le bloc a change de place et de forme. Une baseline
+// enregistre ce qui EST - la regarder avant de l'accepter est le seul moment ou
+// elle mesure quelque chose.
 // ---------------------------------------------------------------------------
 test("tableau de bord projet, avec liens externes", async ({ page }) => {
   const { garnir } = await import("./decor-tableau-bord.mjs");

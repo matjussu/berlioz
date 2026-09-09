@@ -1024,6 +1024,28 @@ export const SABOTAGES = {
     "les assets du tableau de bord reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09.",
   "assets-recherche-inerte":
     "le filtre de la barre de recherche d'assets rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - et aucun typecheck ne voit un champ qui ne filtre rien.",
+
+  // ---- Chantier LIENS UTILES DU PROJET (10/09, ordre 2026-09-10-0045). Quatre
+  // leviers, un par propriete, dont le comportement vit dans
+  // src/lib/liens-projet.mjs et dont le miroir navigateur est src/lib/uiSabotage.ts.
+  //
+  // POURQUOI QUATRE ET NON UN. Un levier unique aurait rendu les quatre vecteurs
+  // indistinguables : sous un « liens-casses » global, on ne saurait pas lequel
+  // des quatre a rougi parce que sa propriete est mesuree, et lequel a rougi par
+  // ricochet. Un levier par propriete est ce qui rend la falsification lisible.
+  //
+  // `liens-depot-toujours-derive` ne FABRIQUE pas un defaut, il REMET celui qu'on
+  // vient de corriger : la derivation seule, telle qu'elle etait jusqu'au 10/09,
+  // avec sa consequence mesurable - un projet sans remote git (memoire-m1) n'a
+  // aucun lien de depot et personne ne peut lui en donner un.
+  "liens-url-brute":
+    "une adresse saisie sans schema n'en recoit plus : « les-100.fr » reste un chemin RELATIF, et la webview navigue dans l'application au lieu du site.",
+  "liens-schema-non-filtre":
+    "tout schema d'URL est accepte, `javascript:` compris : un lien tire d'un dossier tiers par l'intendant devient une ancre cliquable dans la webview.",
+  "liens-depot-toujours-derive":
+    "le depot redevient DERIVE seulement, comportement d'avant le 10/09 : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot.",
+  "liens-icone-toujours-neutre":
+    "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu.",
 };
 
 /**

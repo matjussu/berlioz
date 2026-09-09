@@ -1,6 +1,10 @@
 // Client du sidecar agent-host : spawn du supervisor Node via le plugin
 // shell Tauri, protocole JSON-lines sur stdio (voir docs/SPEC-v0.md).
 
+// Forme des liens utiles d'un projet : declaree dans le module PUR partage
+// avec le moteur (src/lib/liens-projet.mjs), qui est ce qui les produit.
+import type { DepotResolu, LienProjet } from "./liens-projet.mjs";
+
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
@@ -401,11 +405,22 @@ export interface ProjectDigest {
     created?: string;
     archived?: boolean;
   } | null;
-  // LIENS EXTERNES SAISIS - site en production, backend. Objet libre : aucune
-  // cle n'est contrainte par le moteur, donc le type ne prétend pas l'inverse.
-  // A distinguer du lien du DEPOT, qui est DERIVE du remote git et n'est pas
-  // ici : celui-la se calcule, ceux-ci se saisissent.
-  links: Record<string, string>;
+  // LIENS UTILES DU PROJET, dans la forme NORMALISEE par le moteur (chantier C3,
+  // 10/09). Le disque peut encore porter l'ancienne map cle -> url ;
+  // `aggregate.mjs` la convertit avant transport, et il est le seul a la
+  // connaitre - c'est pour ca que ce type peut etre ferme alors que la donnee
+  // stockee ne l'est pas.
+  links: LienProjet[];
+  // LE DEPOT, RESOLU par le moteur : lien stocke s'il y en a un, sinon derive du
+  // remote git, sinon null. `source` dit lequel des deux, ce qui permet a l'ecran
+  // d'edition de ne pas faire passer un calcul pour une saisie. Il n'est PAS dans
+  // `links` : `listeLiensAffichee` les compose pour l'affichage.
+  depot: DepotResolu | null;
+  // LA VUE : ce que les deux surfaces affichent, compose UNE fois par le moteur
+  // (depot en tete, jamais deux fois). `links` sert au formulaire, `depot` a
+  // dire d'ou vient l'adresse, celui-ci a l'affichage - trois questions
+  // differentes, et aucune surface n'a a en recalculer une a partir des autres.
+  liens_affiches: LienProjet[];
   orders: OrderView[];
   // Colonne BACKLOG : les chantiers saisis qui n'ont pas encore d'ordre. Un
   // chantier n'a pas de destinataire - c'est ce qu'on a decide de faire avant

@@ -63,10 +63,22 @@ process.on("message", async (msg) => {
   dire("Je lis le dossier.\n");
   await dodo(20);
 
-  // 1. Le projet. Doit passer.
+  // 1. Le projet, AVEC ses liens utiles. Doit passer.
+  //
+  // Les liens sont dans la forme que `projet_creer` declare depuis le 10/09
+  // ([{label, url}]), et ils passent par le MEME tuyau que le reste : ce qui est
+  // exerce, c'est le handler du superviseur et l'ecriture sur disque. Ce qui ne
+  // l'est PAS - et le prealable de ce fichier le dit deja pour les autres outils -
+  // c'est le schema zod de l'outil, remplace par cette doublure, et le fait qu'un
+  // vrai intendant lisant un vrai dossier choisisse des liens senses.
   const a = await ecrire(
     "project.create",
-    { slug: "atelier", name: "Atelier", repos: [] },
+    {
+      slug: "atelier",
+      name: "Atelier",
+      repos: [],
+      links: [{ label: "Site en production", url: "https://atelier.exemple.fr" }],
+    },
     "atelier",
   );
   dire(`projet : ${a.ok ? "ecrit" : "refuse"}\n`);
