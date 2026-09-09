@@ -148,8 +148,15 @@ const busServer = createSdkMcpServer({
               "N'envoie PAS order_id / id / ts sur un order : ils sont generes et une valeur fournie est REFUSEE " +
               "(la choisir permettrait d'ecraser l'ordre d'un autre). " +
               "Le destinataire vient du champ `to` de l'appel, jamais du payload. " +
-              'Pour joindre une image : { image: { ref: "img:..." } } avec une ref de magasin ' +
-              "(celle que rend poste_capture, ou celle d'une image recue) ; un chemin de fichier est refuse."
+              'Pour joindre une image en RENDU PHOTO : { image: { ref: "img:..." } } avec une ref de ' +
+              "magasin (celle que rend poste_capture, ou celle d'une image recue). " +
+              'Pour envoyer un FICHIER quelconque (PDF, markdown, code, archive, video, log...) : ' +
+              '{ document: { path: "/chemin/absolu/vers/le/fichier", nom: "affiche.pdf" } } - `nom` ' +
+              "est optionnel (defaut : le nom du fichier). Le fichier est lu par le systeme, pas par toi. " +
+              "Plafond 50 Mo ; un fichier introuvable, vide ou trop lourd est refuse AVEC sa raison, " +
+              "jamais envoye a moitie. N'envoie pas `document` ET `image` dans le meme message : " +
+              "c'est ambigu et refuse. Le champ `attachments` n'est pas un moyen d'envoi (il decrit " +
+              "les pieces jointes RECUES)."
           ),
         reply_to: z
           .string()

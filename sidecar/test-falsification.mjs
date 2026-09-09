@@ -546,6 +546,45 @@ const CASES = [
     breaks: "l'offset avance avant la publication (at-most-once)",
   },
   {
+    id: "DOCUMENT-SORTANT",
+    guarantee: "un fichier demande part vraiment, et une livraison partielle ECHOUE au lieu de se tracer 'sent'",
+    // Meme garantie que PHOTO-SORTANTE, transposee aux fichiers : ce qu'on
+    // protege n'est pas "le fichier part" mais "le systeme ne ment jamais sur
+    // ce qu'il a livre". Le vecteur verifie aussi la jonction avec le verrou :
+    // une destination interdite refuse AVANT toute lecture disque.
+    script: "test-document-sortant.mjs",
+    sabotage: "document-sortant-muet",
+    breaks: "deliverOut ignore le document et envoie le texte seul, puis trace 'sent'",
+  },
+  {
+    id: "VERROU-DEST-CONNECTEUR",
+    guarantee: "un agent n'ecrit que par SON connecteur (le hub excepte, mesure : seul emetteur cross-connecteur reel)",
+    script: "test-verrou-destination.mjs",
+    sabotage: "verrou-envoi-hors-connecteur",
+    breaks: "n'importe quel emetteur passe : un agent peut ecrire avec le bot d'un autre agent",
+  },
+  {
+    id: "VERROU-DEST-CHATID",
+    guarantee: "le chat_id pose par un AGENT est ignore ; seul le hub choisit un destinataire",
+    // Le trou du 09/09 : resoudreDestination honorait tout chat_id en premiere
+    // ligne, avant tout controle. Mesure : sur 135 enveloppes reelles, aucun
+    // agent n'en avait jamais pose - fermer ne casse donc aucun usage.
+    script: "test-verrou-destination.mjs",
+    sabotage: "verrou-chat-id-agent",
+    breaks: "le chat_id de n'importe qui est relu : l'agent rechoisit son destinataire, chat non appaire compris",
+  },
+  {
+    id: "VERROU-DEST-PAIRAGE",
+    guarantee: "aucun octet ne part vers un chat non appaire (dernier rempart, au bord du reseau)",
+    // Redondant avec les deux precedents, et c'est le but : si une resolution
+    // future se trompe, ou si un chemin d'envoi neuf oublie le routage, celui-ci
+    // tient encore. Le vecteur prouve d'abord qu'un chat APPAIRE recoit - un
+    // verrou qui refuserait tout serait vert ici et casserait Telegram.
+    script: "test-verrou-destination.mjs",
+    sabotage: "verrou-sortie-sans-pairage",
+    breaks: "deliverOut n'exige plus le pairage : des octets peuvent partir chez un inconnu",
+  },
+  {
     id: "PHOTO-SORTANTE",
     guarantee: "le systeme n'enregistre jamais un succes pour une livraison PARTIELLE (une image non livrable fait ECHOUER l'envoi)",
     // D2, mesure en heberge le 09/09 : un payload portant une image partait en

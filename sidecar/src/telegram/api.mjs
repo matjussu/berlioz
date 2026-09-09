@@ -14,6 +14,11 @@ export const TELEGRAM_BASE = "https://api.telegram.org";
  *  source /websites/core_telegram_bots_api). Au-dela, l'API refuse. */
 export const MAX_PHOTO_UPLOAD_BYTES = 10 * 1024 * 1024;
 
+/** Plafond d'un FICHIER televerse en multipart, impose par la meme source :
+ *  50 Mo hors photo. Cinq fois le plafond photo, parce qu'une photo passe par
+ *  un pipeline de compression et pas un document. */
+export const MAX_DOCUMENT_UPLOAD_BYTES = 50 * 1024 * 1024;
+
 /** Empreinte non reversible d'un token : sert d'identifiant de canal et de
  *  cle de verrou. On ne journalise JAMAIS le token lui-meme. */
 export function tokenHash(token) {
@@ -136,6 +141,37 @@ export class TelegramApi {
           : {}),
       },
       { champ: "photo", bytes, filename, mimeType }
+    );
+  }
+
+  /**
+   * Envoie un FICHIER quelconque (PDF, markdown, code, archive, video...). Le
+   * plafond de 50 Mo est celui de l'API pour un multipart/form-data hors photo
+   * (doc officielle "Sending files") - cinq fois celui d'une photo, parce qu'une
+   * photo passe par un pipeline de compression et pas un document.
+   *
+   * Verifie AVANT le reseau, comme sendPhoto : une raison lisible vaut mieux
+   * qu'un HTTP 413 opaque, et l'appelant peut le DIRE au lieu de tracer un envoi
+   * qui n'a pas eu lieu.
+   */
+  sendDocument({ chatId, bytes, filename = "fichier", mimeType = "application/octet-stream", caption, replyToMessageId }) {
+    if (bytes.length > MAX_DOCUMENT_UPLOAD_BYTES) {
+      return Promise.reject(
+        new Error(
+          `fichier trop lourd pour Telegram : ${bytes.length} octets > ${MAX_DOCUMENT_UPLOAD_BYTES} (plafond multipart de l'API)`
+        )
+      );
+    }
+    return this.uploadTransport(
+      "sendDocument",
+      {
+        chat_id: chatId,
+        ...(caption ? { caption } : {}),
+        ...(replyToMessageId
+          ? { reply_to_message_id: replyToMessageId, allow_sending_without_reply: true }
+          : {}),
+      },
+      { champ: "document", bytes, filename, mimeType }
     );
   }
 

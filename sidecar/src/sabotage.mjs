@@ -823,6 +823,20 @@ export const SABOTAGES = {
   // que de se tracer sent" doit alors rougir. C'est la garantie qui manquait -
   // pas "la photo part", mais "le systeme n'enregistre jamais un succes pour
   // une livraison partielle".
+  // VERROU DE DESTINATION (09/09). Trois verrous, trois leviers - un par verrou,
+  // parce qu'ils ferment trois portes DIFFERENTES et qu'un levier commun ne
+  // dirait pas laquelle a cede. Les deux premiers vivent DANS les fonctions
+  // pures de verrou-destination.mjs, pas au point d'appel du superviseur : c'est
+  // ce qui permet au vecteur pur de rougir (un levier que le vecteur ne peut pas
+  // subir est une dette, pas une garantie).
+  "verrou-envoi-hors-connecteur":
+    "autoriseEnvoiConnecteur laisse passer n'importe quel emetteur : un agent peut de nouveau ecrire par le connecteur d'un AUTRE agent, donc avec un bot qui n'est pas le sien.",
+  "verrou-chat-id-agent":
+    "resoudreDestination honore de nouveau le chat_id fourni par un AGENT au lieu de l'ignorer : l'agent rechoisit librement son destinataire, y compris un chat jamais appaire (le trou mesure le 09/09).",
+  "verrou-sortie-sans-pairage":
+    "deliverOut n'exige plus que le chat destinataire soit appaire : le dernier rempart avant le reseau tombe, des octets peuvent partir chez un inconnu meme si le routage s'est trompe.",
+  "document-sortant-muet":
+    "deliverOut ignore le `document` du payload et envoie le texte seul, puis trace 'sent' : la livraison partielle muette de D2, transposee aux fichiers.",
   "photo-sortante-muette":
     "deliverOut ignore l'image du payload et envoie le texte seul, puis trace 'sent' : le systeme enregistre un succes COMPLET pour une livraison PARTIELLE (defaut du 09/09, enveloppe 01870b2d).",
   "capture-forme-messages":
