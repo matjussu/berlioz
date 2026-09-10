@@ -261,6 +261,35 @@ const SABOTAGES_UI = {
   // pendant une capture, seulement chez Matteo a 19 h.
   "theme-systeme-prime":
     "la preference systeme reprend la main sur le choix memorise : passer son poste en sombre rebascule l'application alors que l'utilisateur avait choisi clair",
+
+  // --- barre haute V7 (refonte V7, lot 0b, 11/09) ---
+  //
+  // LA GARANTIE DE CETTE BARRE EST NEGATIVE : elle ne deborde a AUCUNE des
+  // trois largeurs de l'invariant de fenetre. Une garantie negative est celle
+  // qui se verifie le plus mal - un vecteur qui mesure "debord <= 0" est vert
+  // aussi bien quand la barre tient que quand il regarde le mauvais element,
+  // que la page n'a pas fini de peindre, ou qu'aucune barre n'existe. Il lui
+  // faut donc un TEMOIN POSITIF : un etat ou l'on SAIT que ca deborde, et ou le
+  // vecteur doit rougir.
+  //
+  // CE LEVIER A ETE CHOISI SUR MESURE, ET LE PREMIER CANDIDAT A ETE JETE.
+  // Le candidat evident etait de retirer `min-w-0` de la cellule du quota - le
+  // defaut mesure sur main le 10/09 avant le lot 0a (la barre reclamait 1507 px
+  // pour 1024, avalees en silence par `overflow-hidden`). Mesure du 2026-09-11 :
+  // ce levier ne fait RIEN, 0 px de debord aux trois largeurs. La raison est
+  // que la cellule porte desormais `container-type: inline-size` (la requete de
+  // conteneur qui decide de la forme compacte), et qu'un conteneur de ce type
+  // ne tire plus sa largeur de son contenu : `min-w-0` y est devenu une
+  // ceinture qui ne retient plus rien. Un levier inerte aurait donne un vecteur
+  // vert des deux cotes - il aurait mesure sa propre presence, pas la propriete.
+  //
+  // Ce qui PORTE reellement "la barre ne deborde pas a 1024" est la FORME
+  // COMPACTE elle-meme : sous 300 px de cellule, les jauges perdent leur barre
+  // et leur libelle long. Ce levier la desactive - les jauges gardent leur forme
+  // pleine quelle que soit la place - et c'est alors le libelle "Quota semaine"
+  // coupe du 10/09 qui revient, avec le debord derriere lui.
+  "barre-jauges-jamais-compactes":
+    "les jauges de quota gardent leur forme pleine (libelles longs, barres, heure de reinitialisation) quelle que soit la place : a 1024 la barre haute redemande plus de largeur qu'elle n'en a, et le libelle « Quota semaine » redevient coupe comme avant le lot 0b",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

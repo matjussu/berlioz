@@ -10,9 +10,18 @@
 // convention. Un avatar se reconnait sans l'avoir apprise, et il tient a
 // seize pixels (les six familles sont dessinees pour ca).
 //
-// La marque Berlioz partage leur grammaire mais reste ACHROMATIQUE : elle
-// n'est jamais attribuee a un agent, sinon elle deviendrait un avatar parmi
-// les autres et perdrait son statut (charte, section couleurs).
+// La marque Berlioz ne sort PAS d'ici : elle est un dessin fixe, livre par la
+// maquette V7 et pose en asset (`src/assets/berlioz-marque.svg`,
+// composant MarqueBerlioz). Elle n'est jamais attribuee a un agent, sinon elle
+// deviendrait un avatar parmi les autres et perdrait son statut.
+//
+// CE FICHIER EST DEJA LE GENERATEUR V7 - mesure du 2026-09-11, lot 0b.
+// `docs/conception/maquette-v7/berlioz-avatars.js` porte le MEME code : meme
+// FNV-1a, meme mulberry32, memes sept palettes, memes six familles. La seule
+// divergence est que la maquette ne tire que dans cinq d'entre elles
+// (`small: true`), ce qui changerait 3 avatars sur 7 des slugs reels et
+// romprait "meme graine = meme image". Le detail de la mesure et la decision
+// vivent dans AgentAvatar.tsx, en tete.
 
 /* ---------- aleatoire deterministe ---------- */
 function fnv1a(str: string): number {

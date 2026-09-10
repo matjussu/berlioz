@@ -482,10 +482,25 @@
   *:not(.rk-rond):not(.rk-rond *) {
     border-radius: 0 !important;
   }
-  /* Aucune ombre, aucun relief : ils n'existent pas dans ce systeme. Meme
-     raisonnement que ci-dessus - la regle vaut mieux que la chasse. */
-  * {
+  /* AUCUNE OMBRE FLOUE, AUCUN RELIEF. La regle vaut mieux que la chasse : une
+     primitive shadcn ajoutee demain retombera dessus toute seule.
+     Elle est OUVERTE depuis le lot 0b pour la seule ombre que le systeme V7
+     possede - l'ombre DURE, 6 px de decalage net, sans flou (design system 4).
+     L'ouverture est nominative et opt-in, comme `.rk-rond` : il faut porter
+     `.rk-ombre-dure` pour en avoir une, on ne peut pas en fabriquer une par
+     megarde. Et elle ne descend PAS aux enfants (`*:not(.rk-ombre-dure)` et non
+     `:not(.rk-ombre-dure *)`) : sinon les anneaux de focus en `box-shadow` des
+     primitives shadcn reviendraient a l'interieur de chaque carte.
+     Le lot 0a avait pose --rk-ombre / --rk-ombre-dure SANS consommateur en
+     l'ecrivant noir sur blanc ("un jeton sans consommateur n'est pas une
+     garantie"). Ce lot les consomme : `.rk-carte` ci-dessous. */
+  *:not(.rk-ombre-dure) {
     box-shadow: none !important;
+  }
+  /* L'ombre de TEXTE, elle, reste fermee : son seul consommateur V7 est
+     l'horloge geante du rideau (design system 3, `6px 6px 0`), qui arrive au
+     lot 0b-2. On ouvrira en meme temps qu'on posera le consommateur. */
+  * {
     text-shadow: none !important;
   }
   /* CONSEQUENCE A TRAITER, PAS A SUBIR : les primitives shadcn dessinent leur
@@ -555,10 +570,15 @@
      l'inversion encre/papier, jamais par une ombre ou un deplacement. */
   .rk-btn, .rk-btn-2, .rk-btn-3 {
     font: inherit;
+    /* METRIQUES V7 (design system 5.4 et `.btn` de berlioz-home.html) : 11 px,
+       gras, interlettrage .14em, 10 px sur 22 px. Elles remplacent celles de
+       juillet (.1em, 9 px sur 15 px) - D1 : quand V7 et juillet se
+       contredisent sur le VISUEL, V7 tranche. */
     font-size: 11px;
-    letter-spacing: .1em;
+    font-weight: 700;
+    letter-spacing: .14em;
     text-transform: uppercase;
-    padding: 9px 15px;
+    padding: 10px 22px;
     border: 1px solid;
     cursor: pointer;
     /* Un libelle de geste ne se coupe pas en deux lignes : en capitales
@@ -639,9 +659,14 @@
    * Regle de non-mensonge : une valeur qui n'a pas ete mesuree se rend
    * comme non mesuree, DISTINCTE de zero et DISTINCTE d'un etat sain.
    * Ici la distinction ne repose pas sur la couleur (un gris peut passer
-   * pour un gris) mais sur une TEXTURE : une hachure fine, qu'aucune
-   * valeur reelle ne porte jamais. On peut donc la reconnaitre en un coup
-   * d'oeil, en clair comme en sombre, et meme sans distinguer les couleurs.
+   * pour un gris) mais sur une FORME texturee : un creux etroit, sans
+   * niveau et sans chiffre. On peut donc la reconnaitre en un coup d'oeil,
+   * en clair comme en sombre, et meme sans distinguer les couleurs.
+   *
+   * Ce commentaire disait "une hachure qu'aucune valeur reelle ne porte
+   * jamais" : c'est FAUX depuis le lot 0b, ou la jauge de quota mesuree est
+   * elle aussi remplie de --rk-hachure (maquette V7, design system 2.2).
+   * L'ecart est nomme en tete de JaugeQuota.tsx et de NonMesure.tsx.
    * ------------------------------------------------------------------ */
   .rk-nm {
     color: var(--rk-nm);
@@ -660,6 +685,94 @@
     border: 1px solid color-mix(in oklab, var(--rk-nm) 55%, transparent);
     padding: 0 5px;
   }
+
+  /* ------------------------------------------------------------------ *
+   * LA CARTE - fond de feuille, filet plein, ombre DURE.
+   *
+   * Le relief de ce systeme ne vient pas d'un flou : il vient d'un decalage
+   * net de 6 px, sans aucune diffusion (design system 4, "ombres dures
+   * uniquement : box-shadow 6px 6px 0 - decalage net, pas de flou"). C'est le
+   * PREMIER consommateur de --rk-ombre et --rk-ombre-dure, poses au lot 0a
+   * sans personne pour les lire.
+   *
+   * L'ombre est en `--rk-ombre`, qui vaut l'ENCRE en clair et le NOIR PUR en
+   * sombre. Une ombre en encre claire serait un halo, pas une ombre : c'est le
+   * seul jeton du systeme qui ne s'inverse pas avec le couple papier/encre, et
+   * tokens.css de la maquette le pose deja ainsi.
+   *
+   * La classe `.rk-ombre-dure` est ce qui LEVE la regle `box-shadow: none` de
+   * @layer base ; elle est separee de `.rk-carte` pour qu'une surface qui n'est
+   * pas une carte (le rideau, au lot 0b-2) puisse porter l'ombre sans heriter
+   * du fond ni du filet.
+   * ------------------------------------------------------------------ */
+  .rk-ombre-dure {
+    box-shadow: var(--rk-ombre-dure) var(--rk-ombre);
+  }
+  .rk-carte {
+    background: var(--rk-panel);
+    border: 1px solid var(--rk-rule);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * CHIP D'ETAT - le langage 1l du canva, porte UNE fois.
+   *
+   * Neuf etats (canva `berlioz-panneau-agent-canva.html`, figure 1l) et la
+   * regle qui les tient : la couleur n'est JAMAIS seule. Chaque etat se lit
+   * aussi sans elle - au trait du cadre (plein / tirets), a la texture (unie /
+   * hachuree), a la puce (carre plein / carre creux), et au libelle, qui est
+   * toujours ecrit en clair.
+   *
+   *   .rk-chip-etat            au repos, en file      cadre plein, fond papier
+   *   .rk-chip-etat--plein     en cours              plein d'encre
+   *   .rk-chip-etat--alerte    erreur                plein d'orange
+   *   .rk-chip-etat--coupe     arrete, moteur eteint cadre en TIRETS, estompe
+   *   .rk-chip-etat--quota     quota atteint         hachure ORANGE
+   *   .rk-chip-etat--dodo      endormi               hachure d'encre
+   *
+   * L'ORANGE EN APLAT porte de l'ENCRE et non du papier : la maquette ecrit
+   * `color:var(--paper)` sur ses badges orange, ce qui donne 2,85:1 ; l'encre
+   * sur orange donne 5,37:1 (mesure du 10/09, lot 0a, --rk-accent-fg).
+   * ------------------------------------------------------------------ */
+  .rk-chip-etat {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    border: 1px solid var(--rk-rule);
+    background: var(--rk-bg);
+    color: var(--rk-text);
+    padding: 4px 9px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .rk-chip-etat--plein { background: var(--rk-act); color: var(--rk-act-fg); }
+  .rk-chip-etat--alerte {
+    background: var(--rk-accent);
+    border-color: var(--rk-accent);
+    color: var(--rk-accent-fg);
+  }
+  /* ARRETE : le cadre passe en TIRETS - la prise est debranchee, et ca se voit
+     sans lire. L'estompe seule ne suffirait pas : elle dit "moins important",
+     pas "coupe". */
+  .rk-chip-etat--coupe { border-style: dashed; opacity: .55; }
+  /* QUOTA ATTEINT : hachure ORANGE. Premier et seul consommateur de
+     --rk-hachure-orange, pose au lot 0a sans personne pour le lire. Le libelle
+     est porte par une puce de papier pour rester lisible par-dessus la texture
+     (la maquette s'en sort avec un `text-shadow`, que ce systeme n'a pas). */
+  .rk-chip-etat--quota { background-image: var(--rk-hachure-orange); }
+  .rk-chip-etat--quota > span:last-child,
+  .rk-chip-etat--dodo > span:last-child {
+    background: var(--rk-bg);
+    padding: 0 5px;
+  }
+  .rk-chip-etat--dodo { background-image: var(--rk-hachure); opacity: .8; }
+  /* Les deux puces du langage : plein = ca vit, creux = ca ne vit pas. */
+  .rk-chip-sq { width: 7px; height: 7px; flex: none; background: currentColor; }
+  .rk-chip-sqh { width: 7px; height: 7px; flex: none; border: 1px solid currentColor; }
 
   /* Filet fort : separe deux zones de sens, pas deux blocs. */
   .rk-filet-fort { border-color: var(--rk-rule); }
