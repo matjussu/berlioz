@@ -107,10 +107,18 @@ motif de rendu dedie, levier de falsification.
 
 ## 4. Les lots
 
-Un lot = une branche, une PR, une recette par Matteo, un deploiement (`/deploy-berlioz`, au fil de
+Un lot = une branche, une PR, une verification, un deploiement (`/deploy-berlioz`, au fil de
 l'eau, jamais consolide : lecon du 10/09 au matin). Un lot n'ouvre pas avant que le precedent soit
 en production. Claudette travaille en worktree `berlioz-wt-*`, l'arbre de production ne bouge que
 par avance rapide sur `main`.
+
+**Mode nuit (decision Matteo 10/09 21h22).** Les lots s'enchainent en autonomie complete : Jarvis
+verifie chaque lot de A a Z (diff lu, `verify:berlioz` vert, captures avant / apres, falsification),
+merge et deploie, puis fait `/clear` a Claudette et lui repousse le contexte (spec, ordre du lot
+suivant, residu du lot precedent). La recette en live par Matteo se fait au reveil, lot par lot, sur
+ce qui est en production. Un lot que Jarvis ne peut pas verifier positivement ne se merge pas et
+attend le matin. Risque nomme : la mise en veille de la machine (perte de 2 h le 10/09 au matin) ;
+Matteo la desactive pour la nuit.
 
 ### Lot 0 - la coquille (valide section 2, 10/09 21h12)
 - Tokens V7 dans `src/index.css` : remapper les `--rk-*` existants sur la palette V7 (36 tokens,
