@@ -47,6 +47,112 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOT 0a LIVRE
+
+> Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
+> Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
+> `docs/conception/maquette-v7/` (16 fichiers, reference absolue `berlioz-home.html`).
+> Huit lots, un lot = une branche, une PR, un deploiement. Ordre du lot 0 :
+> `2026-09-10-2325-claudette-berlioz-refonte-v7-lot0-coquille`.
+
+**Lot 0a - tokens, typographie, theme. LIVRE le 2026-09-10 (branche
+`feature/berlioz-v7-lot0-coquille`).**
+
+- **La palette de juillet est remplacee** (D1). Encre `#131316` / Papier `#e4e3df` / Feuille
+  `#f3f2ef` / Vermillon `#f24405` laissent la place a Papier `#ECECE8` / Feuille `#F5F5F2` /
+  Encre `#171614` / Orange `#FF4A00`, et a leur inversion sombre (`#0C0B0A` / `#171614` /
+  `#EDEBE4`). Les **36** jetons `--rk-*` sont remappes ; aucun n'a disparu, cinq sont nes
+  (`--rk-ink-rgb`, `--rk-hachure`, `--rk-hachure-orange`, `--rk-ombre`, `--rk-ombre-dure`).
+  Le sens des surfaces est INVERSE au passage : le fond general est desormais la valeur la plus
+  sombre et la carte la plus claire - une carte est surelevee, c'est ce sens-la qui donne du
+  relief sans ombre.
+- **Trois valeurs de la maquette ont ete assombries, avec leur mesure**, parce que la maquette est
+  une page de demonstration et pas une interface a lire : son attenuation `opacity:.55` donne
+  3,85:1 sur le papier, son orange en TEXTE 2,85:1, et son papier sur aplat d'orange 2,85:1 -
+  tous sous le seuil AA de 4,5:1. Retenus : `--rk-dim #6A6966` (4,63:1), `--rk-accent-txt #BE3B06`
+  (4,64:1), encre sur aplat d'orange (5,37:1). Meme arbitrage qu'en juillet, refait sur la palette
+  neuve. `pnpm verify:contraste` : **0 texte sous le seuil sur les 8 surfaces**.
+- **Les filets ont deux rangs, et c'est mesure sur la maquette.** V7 ne donne qu'une valeur de
+  filet ; l'application en a besoin de deux (cadre vs separation interne d'un tableau). Le second
+  rang reprend l'idiome de la maquette elle-meme, `rgba(var(--ink-rgb),.25)`
+  (berlioz-home.html:508 et 585). En mode sombre l'opacite descend a .18 : a .25, l'encre CLAIRE
+  passerait DEVANT le filet fort et la hierarchie s'inverserait.
+- **Deux fontes, locales** : `@fontsource/space-mono` (latin + latin-ext, 400/700/400-italique) et
+  `@fontsource/archivo-black` (latin). Berlioz doit s'ouvrir hors ligne ; la maquette, elle, tire
+  ses fontes de Google Fonts. Vite les emet en assets hashes locaux (verifie sur `dist/`).
+  Archivo Black ne porte que le display et n'a aucun consommateur avant le lot 0b.
+- **Deux dependances retirees**, sur mesure : `@fontsource-variable/inter` et `lucide-react`,
+  **0 import** dans `src/`, `verify/`, `sidecar/src/`, `index.html`. `shadcn` et `radix-ui`
+  RESTENT : `shadcn` est importe par `src/index.css` ligne 3, `radix-ui` par 4 fichiers de
+  `src/components/ui/`.
+- **Le theme a une porte** (livrable central du lot). `src/lib/mode.ts` ne se contentait plus
+  d'obeir a `prefers-color-scheme`, il le DISAIT : "la bascule dans l'application appartient a
+  l'ecran Reglages globaux, qui n'existe pas encore". Il existe maintenant, dans la barre haute.
+  Trois regles : un choix memorise gagne toujours ; sans choix, le systeme decide et continue de
+  decider ; un seul mecanisme (la classe `dark`, pas de `data-theme` en parallele comme la
+  maquette). Raccourci Alt+T, pose au niveau de l'application donc vivant meme sur l'ecran
+  "moteur injoignable", qui n'a pas de barre haute.
+- **Deux leviers de falsification neufs** (`theme-sans-memoire`, `theme-systeme-prime`) et un
+  vecteur qui EXIGE qu'ils rougissent : `pnpm verify:theme`. Sans eux, un vecteur qui verifie
+  "le clic change la couleur" resterait vert alors que le choix ne survit ni au rechargement ni a
+  un changement de preference du poste - les deux seules garanties qui comptent, et les deux
+  qu'une capture ne voit pas.
+- **DEFAUT PREEXISTANT TROUVE ET CORRIGE EN PASSANT.** Sonde du 10/09 a 1024 de large (la largeur
+  minimale que l'invariant de fenetre annonce supporter), sur `main` AVANT ce lot : la barre haute
+  reclamait **1507 px pour 1024**, soit 483 px avales en silence par `overflow-hidden`. Le
+  compteur d'agents et l'horloge etaient hors ecran, et personne ne l'avait vu parce que ca ne
+  defile pas : ca disparait. La cellule du quota est desormais la seule a ceder (`min-w-0`), et
+  elle cede sans jamais couper un chiffre - a l'etroit, la jauge et l'heure de reinitialisation
+  s'effacent, le pourcentage reste entier. Debord a 1024 : **0 px**. La barre V7 du lot 0b regle
+  le fond (jauges en carre compact).
+
+**Ce que le lot 0a NE fait PAS, et ce n'est pas un oubli :**
+
+- Les **47 hex en dur de `src/components/`** ne sont PAS resorbes, et ils ne doivent pas l'etre.
+  Compte verifie : 25 dans `dashboard/ProjectDashboard.tsx` (couleurs de LANGAGE, palette linguist
+  de GitHub) et 22 dans `roster/icones-provider.tsx` (couleurs de MARQUE des logos, plus des hex
+  cites en commentaire). Aucun n'est du chrome, et le design system V7 tranche le cas section 2.3 :
+  "les visuels generes sont des images, pas du chrome : intouches". Les remapper rendrait les
+  segments de langage indiscernables. Ce qui A ete corrige, c'est le seul vrai defaut du lot :
+  six commentaires de `icones-provider.tsx` citaient `#1b1b1e` comme le panneau sombre pour
+  justifier le passage des logos quasi-noirs en `currentColor` ; le comportement reste juste, sa
+  justification devenait fausse - elle cite maintenant `#171614`.
+- Le **rendu du "non mesure"** passe sur la hachure du systeme (`--rk-hachure`) mais la carte a
+  ombre dure, les boutons V7, la jauge hachuree, l'avatar V7, l'horloge et le ciel sont au lot 0b.
+  Les jetons `--rk-ombre` / `--rk-ombre-dure` sont poses SANS consommateur : la regle
+  `box-shadow: none !important` de `@layer base` tient toujours, et c'est le lot 0b qui l'ouvre en
+  meme temps qu'il pose la premiere ombre. Un jeton sans consommateur n'est pas une garantie.
+
+**Rouges preexistants de `verify:berlioz`, mesures sur main AVANT ce lot** (28 OK / 4 FAIL / 24
+surfaces capturees, 10/09 23h30) : `DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`,
+`25-backlog-chantier`. Les deux derniers sont des vecteurs MORTS - ils cliquent "Reindexation" et
+remplissent "Titre du chantier", deux portes que le Lot D du 26/08 a retirees du bureau. Ils
+relevent du sweep des vecteurs morts (P0 du carry-over du 10/09), que la spec §6 met hors chantier.
+**Ce lot n'a pas le droit d'en ajouter un cinquieme**, et c'est ce que la comparaison avant/apres
+mesure.
+
+**DEUX DEFAUTS DU HARNAIS, TROUVES ET FERMES PENDANT CE LOT** (hors perimetre, mais le premier
+rendait la verification de N'IMPORTE QUEL lot ininterpretable).
+
+1. **`verify:berlioz` s'arretait avant de conclure 7 fois sur 10**, sur main comme sur la branche
+   (`Error: dev-bridge injoignable`, 2 assertions rendues sur 30). Cause : `attendreWs()` attend que
+   le pont IMPRIME une ligne contenant `ws://`, or `dev-bridge.mjs` appelle `serveur.listen()`
+   ligne 166 et imprime ligne 209 - `listen()` est asynchrone, la ligne sort avant que la socket
+   accepte. Temoin vert sur l'EXISTENCE d'une ligne, muet sur l'ABOUTISSEMENT du bind. Trois
+   hypotheses ecartees par la mesure avant celle-la : orphelin qui squatte le port (le port est
+   rendu immediatement), `localhost` en `::1` (ne resout qu'en 127.0.0.1 ici), daemons MCP fuites
+   (port unique par tour : sans effet). Remede : une sonde de connexion TCP reelle apres
+   `attendreWs`. **Mesure apres : 0 echec sur 10.**
+2. **Chaque pont de test laissait fuir trois daemons** (`qmd mcp --http`, `mcp-proxy`, `mcpvault`),
+   31 orphelins apres dix montages, dont une dizaine de `mcpvault` relisant le vault entier. Un pont
+   de test tourne avec une DOUBLURE d'enfant et n'appelle aucun serveur MCP : ces daemons ne
+   servaient rien. Le pont les pointe desormais vers un chemin inexistant (le superviseur degrade
+   gracieusement par conception) ; un vecteur qui en aurait besoin passe son `ROSTER_QMD_BIN`.
+
+**Lots 0b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+
+---
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo

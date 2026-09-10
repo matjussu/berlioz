@@ -241,6 +241,26 @@ const SABOTAGES_UI = {
   // qui parle a la place du moteur.
   "consigne-repli-absent":
     "la consigne integrale n'est plus portee par la bulle : le fil montre un resume compose ailleurs, sans aucun moyen de verifier ce qui a ete dit a l'agent",
+
+  // --- theme clair / sombre (refonte V7, lot 0a, 10/09) ---
+  //
+  // L'interrupteur porte DEUX garanties, et une seule des deux se voit sur une
+  // capture. Un vecteur qui se contenterait de "le clic change la couleur"
+  // resterait vert sous les deux leviers : c'est precisement pour ca qu'ils
+  // existent.
+  //
+  // Le premier retire la MEMOIRE : l'ecran bascule, le choix ne survit pas au
+  // rechargement. C'est le defaut le plus probable d'un interrupteur cable a la
+  // va-vite, et le seul temoin qui le voit est celui qui RECHARGE la page.
+  "theme-sans-memoire":
+    "le choix de theme n'est plus ecrit : l'interrupteur bascule bien, et le rechargement suivant revient au theme du systeme comme si personne n'avait rien choisi",
+  // Le second REMET le defaut d'avant le 10/09 : la preference du systeme
+  // ecrase le choix de l'utilisateur. Avant la refonte ce n'etait pas un
+  // defaut - il n'y avait aucun choix a ecraser. Depuis qu'il y a une porte,
+  // c'en est un, et il ne se declenche que si le poste change d'avis : jamais
+  // pendant une capture, seulement chez Matteo a 19 h.
+  "theme-systeme-prime":
+    "la preference systeme reprend la main sur le choix memorise : passer son poste en sombre rebascule l'application alors que l'utilisateur avait choisi clair",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

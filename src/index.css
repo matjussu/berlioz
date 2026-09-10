@@ -12,35 +12,70 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ==================================================================== *
- * BERLIOZ - systeme visuel.
+ * BERLIOZ - systeme visuel V7.
  *
- * Quatre valeurs, et rien d'autre :
- *   Encre     #131316
- *   Papier    #e4e3df
- *   Feuille   #f3f2ef
- *   Vermillon #f24405
+ * REFONTE DU 2026-09-10 (lot 0a). La palette de juillet (Encre #131316,
+ * Papier #e4e3df, Feuille #f3f2ef, Vermillon #f24405, relevee sur les
+ * planches ~/projets/UI-roster/) est REMPLACEE par celle de la maquette V7 -
+ * decision D1 de docs/CONCEPTION-refonte-front-v7.md, arbitree par Matteo le
+ * 10/09. Les regles PRODUIT de juillet, elles, survivent toutes : non-mesure
+ * distinct de zero, porte visible, rayon zero, francais sans emoji.
  *
- * Les tons intermediaires (filets, texte attenue, surfaces creusees) ne
- * sont pas inventes : ils sont MESURES sur les planches de reference,
- * ~/projets/UI-roster/Regie.dc.html et Regie Prototype.dc.html, releve du
- * 2026-07-26. Chaque valeur porte ci-dessous d'ou elle vient. Ce qui n'a pas
- * pu etre mesure est DERIVE par color-mix des valeurs mesurees, et signale
- * comme tel : aucune teinte nouvelle n'entre dans le systeme.
+ * Trois valeurs, et rien d'autre pour le chrome :
+ *   Papier    #ECECE8 (clair) / #0C0B0A (sombre)   fond general
+ *   Feuille   #F5F5F2 (clair) / #171614 (sombre)   cartes, zones surelevees
+ *   Encre     #171614 (clair) / #EDEBE4 (sombre)   texte, pleins, filets
+ *   Orange    #FF4A00 dans les DEUX modes          l'accent ne se negocie pas
  *
- * Le mode CLAIR est le mode par defaut. Le mode sombre est une preference :
- * il inverse Encre et Papier, il n'introduit aucune couleur nouvelle.
+ * Source : docs/conception/maquette-v7/tokens.css et berlioz-design-system.md
+ * section 2. Le sombre n'est pas un second systeme : c'est l'inversion
+ * Papier/Encre, l'orange ne bouge pas.
+ *
+ * CE QUI EST MESURE ICI, ET POURQUOI. La maquette est une page de
+ * demonstration : elle attenue son texte a `opacity:.55` et peint son orange
+ * en texte sur du papier. Les deux tombent sous le seuil AA (mesure du
+ * 2026-09-10, meme formule que verify/contraste-clair.verif.mjs) :
+ *   encre a 55 % sur le papier clair = #767673, soit 3,85:1  (seuil 4,5:1)
+ *   #FF4A00 en TEXTE sur le papier clair          = 2,85:1  (seuil 4,5:1)
+ * On ne renonce ni a l'attenuation ni a l'orange : on les assombrit du strict
+ * necessaire, LA OU ils servent d'encre, et chaque valeur porte son ratio
+ * ci-dessous. C'est le meme arbitrage qu'en juillet, refait sur la palette
+ * neuve - une fidelite illisible n'est pas une fidelite.
+ *
+ * Les hachures remplacent les gris (design system 2.2) : elles sont ici des
+ * tokens, pas des gradients recopies ecran par ecran.
  * ==================================================================== */
 
 @theme inline {
-    /* UNE SEULE FAMILLE TYPOGRAPHIQUE, parti pris d'identite assume
-       (arbitrage Matteo du 25/07 au soir, cf. ANALYSE section 9). Aucune
-       police n'est chargee : la pile systeme suffit, et rien ne part sur le
-       reseau. La hierarchie se fait par la taille, la graisse, l'interlettrage
-       et la casse - jamais par un changement de famille.
+    /* DEUX FAMILLES, ET LA SECONDE NE DESCEND JAMAIS DANS LE PETIT CORPS
+       (design system V7 section 3, qui remplace le tout-monospace systeme
+       arbitre le 25/07 - decision D1).
+
+       Space Mono porte TOUT : corps, libelles, donnees, boutons. Archivo
+       Black ne porte que le DISPLAY : logotype, horloge geante, grands
+       titres. Le design system l'ecrit noir sur blanc - "Jamais en petit
+       corps" - et c'est pour cela que --font-heading reste en mono : un titre
+       de carte a 16 px n'est pas du display.
+
+       LES DEUX FONTES SONT LOCALES (@fontsource, importees dans main.tsx).
+       C'est une contrainte d'architecture, pas une preference : Berlioz est
+       une application Tauri qui doit s'ouvrir hors ligne, et la maquette,
+       elle, tire ses fontes de fonts.googleapis.com. Vite resout les CSS
+       fontsource et emet les .woff2 en assets locaux hashes (doc officielle
+       Fontsource, guide Vite, relue via context7 le 2026-09-10) : rien ne
+       part sur le reseau au demarrage.
+
+       La pile de repli reste la pile systeme : si une fonte manquait, l'ecran
+       reste lisible au lieu de tomber sur du serif par defaut.
        Contrepartie obligatoire sur la prose longue : voir .rk-prose. */
-    --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --font-mono: "Space Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
     --font-sans: var(--font-mono);
     --font-heading: var(--font-mono);
+    /* Reflet du jeton pose en :root. `@theme inline` inline la VALEUR dans
+       l'utilitaire, il n'emet donc pas forcement la variable : le CSS ecrit a
+       la main (lot 0b : logotype, horloge) doit lire --rk-display, qui vit en
+       :root comme les couleurs. */
+    --font-display: var(--rk-display);
 
     /* Mappings shadcn -> utilitaires. Ils passent par les memes variables
        que le reste : une primitive reutilisee ne peut pas deriver du systeme. */
@@ -109,32 +144,28 @@
     --color-rk-ghost: var(--rk-ghost);
     --color-rk-mute: var(--rk-mute);
 
-    /* VERMILLON : ce sur quoi l'utilisateur peut ou doit agir, et rien
+    /* ORANGE : ce sur quoi l'utilisateur peut ou doit agir, et rien
        d'autre. Le critere se teste en une question devant chaque element :
        est-ce que je peux faire quelque chose avec. Une valeur passive
        (agent silencieux, en pause, jetons consommes, duree) n'y a pas droit,
-       meme quand elle est importante. */
+       meme quand elle est importante. La regle est de juillet, la teinte est
+       celle de V7 (#FF4A00) : c'est la regle qui survit, pas la valeur. */
     --color-rk-accent: var(--rk-accent);
     --color-rk-accent-hi: var(--rk-accent-hi);
     --color-rk-accent-fg: var(--rk-accent-fg);
-    /* VERMILLON DE TEXTE. Meme teinte, assombrie pour le mode clair.
-       Mesure du 2026-07-26 (verify/contraste-clair.verif.mjs) : #f24405 en
-       TEXTE sur du Papier donne 2,92:1, tres en dessous du seuil AA de 4,5:1
-       pour du petit texte. En APLAT il n'y a aucun probleme, et en mode sombre
-       le meme vermillon donne 4,58:1 : c'est le papier clair qui ne le porte
-       pas. On ne renonce donc ni au vermillon ni a son role - on l'assombrit
-       la ou il sert d'encre, et seulement la. */
+    /* ORANGE DE TEXTE. Meme teinte, assombrie pour le mode clair seulement.
+       Les ratios mesures vivent aupres des valeurs, dans le bloc :root. */
     --color-rk-accent-txt: var(--rk-accent-txt);
 
-    /* Le geste primaire est en ENCRE PLEINE, pas en vermillon. C'est ce que
-       font les planches (Regie Prototype : `background:#131316; color:#e4e3df`
-       sur le bouton d'acceptation) et c'est ce qui garde au vermillon son
-       pouvoir de designation : sur un ecran a six boutons, un vermillon
-       partout ne designe plus rien. Le vermillon dit "ceci t'attend", l'encre
-       pleine dit "voici le geste". */
-    /* VOILE des panneaux superposes. Il est toujours a base d'ENCRE, dans les
-       deux modes : en mode clair, un voile de Feuille sur du Feuille ne
-       detache rien - constate sur la premiere passe, les panneaux flottaient
+    /* Le geste primaire est en ENCRE PLEINE, pas en orange. C'est ce que fait
+       la maquette V7 (`.btn--solid{background:var(--ink);color:var(--paper)}`,
+       design system 5.4) et c'est ce qui garde a l'orange son pouvoir de
+       designation : sur un ecran a six boutons, un orange partout ne designe
+       plus rien. L'orange dit "ceci t'attend", l'encre pleine dit "voici le
+       geste". */
+    /* VOILE des panneaux superposes. Il est toujours a base d'ENCRE SOMBRE,
+       dans les deux modes : en mode clair, un voile de Feuille sur du Feuille
+       ne detache rien - constate sur la premiere passe, les panneaux flottaient
        sur un fond entierement lisible et l'ecran entier semblait delave. Un
        ecran d'encre est la seule facon de reculer le fond sans introduire de
        couleur ni d'ombre. */
@@ -164,120 +195,240 @@
 
 /* -------------------------------------------------------------------- *
  * MODE CLAIR - le defaut.
+ *
+ * Les trois valeurs V7 en tete, puis les jetons de l'application qui s'y
+ * rabattent. Un jeton n'existe ici que parce qu'un composant le nomme : la
+ * liste n'a pas change, seules les valeurs derriere ont change.
  * -------------------------------------------------------------------- */
 :root {
     --radius: 0px;
 
-    --rk-canvas: #f3f2ef;   /* Feuille - fond d'ecran (charte) */
-    --rk-bg: #f3f2ef;
-    --rk-sidebar: #e4e3df;  /* Papier - panneaux et surfaces surelevees */
-    --rk-header: #e4e3df;
-    --rk-footer: #e4e3df;
-    --rk-panel: #e4e3df;
-    --rk-raised: #e4e3df;
-    --rk-field: #f3f2ef;    /* un champ est CREUSE : il retombe sur la Feuille */
-    --rk-sel: #e6e5e1;      /* mesure : puce du prototype */
-    --rk-chip: #e6e5e1;     /* mesure : puce du prototype */
-    --rk-user: #e6e5e1;
+    /* DISPLAY. Une seule declaration, lue par l'utilitaire Tailwind
+       `font-display` comme par le CSS ecrit a la main. */
+    --rk-display: "Archivo Black", system-ui, sans-serif;
 
-    --rk-line: #c3c1bb;     /* mesure : 163 occurrences sur les planches */
-    --rk-line-soft: #c3c1bb;
-    --rk-line-faint: #c3c1bb;
-    --rk-line-ghost: #c3c1bb;
-    --rk-rule: #131316;     /* mesure : filet fort sous la barre haute */
+    /* LES TROIS VALEURS, une seule fois. Tout le reste en derive. */
+    --v7-papier: #ECECE8;
+    --v7-feuille: #F5F5F2;
+    --v7-encre: #171614;
+    --v7-orange: #FF4A00;
+    /* Composantes de l'encre, pour les rgba() de hachure et de filet. Ce
+       token vient de la maquette (tokens.css) et c'est LUI qui permet
+       d'inverser le mode sans reecrire une seule regle. */
+    --rk-ink-rgb: 23, 22, 20;
 
-    --rk-text: #131316;     /* Encre */
-    --rk-bright: #131316;
-    --rk-strong: #131316;
-    --rk-mid: color-mix(in oklab, #131316 62%, #65635d);   /* derive */
-    /* MESURE, PAS RELEVE. Les planches posent #75736e pour le texte attenue ;
-       sur du Papier cela donne 3,69:1, sous le seuil AA de 4,5:1 pour le petit
-       texte (verify/contraste-clair.verif.mjs, 2026-07-26 : 182 textes sous le
-       seuil avec la valeur des planches). Les planches sont majoritairement
-       sombres, ou ce gris passe ; le mode clair ne le porte pas. On assombrit
-       du strict necessaire : #65635d donne 4,68:1, l'ecart a l'oeil est
-       imperceptible, et l'ecran devient lisible. C'est un ecart ASSUME a la
-       reference, mesure, et il vaut mieux qu'une fidelite illisible. */
-    --rk-dim: #65635d;
-    --rk-faint: #65635d;
+    /* Surfaces. Le fond general est le PAPIER, la carte est la FEUILLE, et la
+       feuille est plus claire : une carte est SURELEVEE. C'est l'inverse de
+       juillet, ou le fond etait la valeur claire - la maquette V7 tranche
+       dans l'autre sens (design system 2.1) et c'est ce sens qui donne du
+       relief sans ombre. */
+    --rk-canvas: var(--v7-papier);
+    --rk-bg: var(--v7-papier);
+    --rk-sidebar: var(--v7-feuille);
+    --rk-header: var(--v7-feuille);
+    --rk-footer: var(--v7-feuille);
+    --rk-panel: var(--v7-feuille);
+    --rk-raised: var(--v7-feuille);
+    /* Un champ est CREUSE : il retombe sur le papier, sous la feuille. Idem
+       pour la puce et la bulle de l'utilisateur, qui vivent toutes deux sur
+       une carte. */
+    --rk-field: var(--v7-papier);
+    --rk-chip: var(--v7-papier);
+    --rk-user: var(--v7-papier);
+
+    /* SURVOL ET SELECTION : UN VOILE D'ENCRE, PAS UNE QUATRIEME VALEUR.
+       La maquette repond au survol en echangeant les deux papiers - une ligne
+       d'agent posee sur le papier passe a la feuille
+       (`.agent:hover{background:var(--paper-2)}`, berlioz-home.html:691), un
+       onglet pose sur la feuille passe au papier (`.tab:hover`, ligne 110).
+       C'est le meme geste dans les deux sens, et il suppose de savoir sur quel
+       fond on est.
+       Notre jeton, lui, est UN SEUL et il sert sur les DEUX fonds : `hover:bg-rk-sel`
+       sur les lignes de l'accueil (fond papier) et `bg-rk-sel` sur les puces
+       actives des panneaux (fond feuille). Mesure du 2026-09-11 : en lui donnant
+       la valeur du papier, le survol devenait invisible sur l'accueil ; en lui
+       donnant la feuille, il devenait invisible dans les panneaux. Un voile
+       d'encre a 6 % marche des deux cotes, il ASSOMBRIT en clair et ECLAIRCIT en
+       sombre tout seul (l'encre change de camp), et il n'introduit aucune teinte
+       neuve - c'est exactement ce pour quoi --rk-ink-rgb existe.
+       Ecart nomme a la maquette : le survol assombrit au lieu d'eclaircir. */
+    --rk-sel: rgba(var(--rk-ink-rgb), .06);
+
+    /* FILETS, deux rangs.
+       `rule` est le filet FORT : le cadre, la separation de deux ZONES DE
+       SENS. En clair, V7 le pose a l'encre pleine (tokens.css : --line vaut
+       --ink) et c'est le trait de la signaletique d'usine. 15,27:1.
+       `line` est le filet INTERNE : lignes d'une liste, separation de deux
+       blocs d'une meme zone. La maquette l'ecrit `rgba(var(--ink-rgb),.25)`
+       (berlioz-home.html:508 et 585) ; sur le papier cela donne #B7B7B3,
+       1,70:1. Sans ce second rang, chaque ligne d'un tableau porterait un
+       trait noir plein et l'ecran deviendrait une grille. */
+    --rk-rule: var(--v7-encre);
+    --rk-line: rgba(var(--rk-ink-rgb), .25);
+    --rk-line-soft: rgba(var(--rk-ink-rgb), .25);
+    --rk-line-faint: rgba(var(--rk-ink-rgb), .18);
+    --rk-line-ghost: rgba(var(--rk-ink-rgb), .18);
+
+    /* TEXTE. */
+    --rk-text: var(--v7-encre);
+    --rk-bright: var(--v7-encre);
+    --rk-strong: var(--v7-encre);
+    --rk-mid: color-mix(in oklab, var(--v7-encre) 62%, #6A6966);   /* derive */
+    /* MESURE, PAS RELEVE - et le meme arbitrage qu'en juillet, refait sur la
+       palette neuve. La maquette attenue par `opacity:.55` sur l'encre, ce qui
+       donne #767673 sur le papier : 3,85:1, sous le seuil AA de 4,5:1 pour le
+       petit texte (mesure du 2026-09-10, formule de
+       verify/contraste-clair.verif.mjs). On assombrit du strict necessaire :
+       #6A6966 donne 4,63:1 sur le papier et 5,03:1 sur la feuille. L'ecart a
+       l'oeil est imperceptible, et l'ecran devient lisible. */
+    --rk-dim: #6A6966;
+    --rk-faint: #6A6966;
     /* Tons d'effacement, derives du precedent. Ils ne portent JAMAIS de texte
        a lire : uniquement des marques de saisie (placeholder) et des controles
-       desactives, que WCAG 1.4.3 exempte explicitement. */
-    --rk-ghost: color-mix(in oklab, #65635d 78%, #f3f2ef); /* derive */
-    --rk-mute: color-mix(in oklab, #65635d 56%, #f3f2ef);  /* derive */
+       desactives, que WCAG 1.4.3 exempte explicitement. La maquette pose ses
+       placeholders a `rgba(var(--ink-rgb),.35)` (berlioz-home.html:458). */
+    --rk-ghost: color-mix(in oklab, #6A6966 78%, var(--v7-papier)); /* derive */
+    --rk-mute: color-mix(in oklab, #6A6966 56%, var(--v7-papier));  /* derive */
 
-    --rk-accent: #f24405;   /* Vermillon, en aplat */
-    --rk-accent-hi: #f24405;
-    --rk-accent-txt: #b83303; /* le meme, portable en texte sur du clair : 4,65:1 */
-    /* Encre sur vermillon : 5,02:1. La charte pose du blanc (`color:#fff` sur
-       la puce du prototype), qui ne donne que 3,35:1 et tombe sous le seuil.
-       L'encre est l'une des quatre valeurs, elle ne fait entrer aucune teinte
-       nouvelle, et elle se lit. */
-    --rk-accent-fg: #131316;
-    --rk-voile: rgb(19 19 22 / .42);
-    --rk-act: #131316;
-    --rk-act-fg: #e4e3df;
-    --rk-agent: #131316;
+    /* ORANGE. En APLAT il n'a aucun probleme ; en TEXTE sur du papier clair il
+       donne 2,85:1, tres en dessous du seuil AA. Comme en juillet, on ne
+       renonce ni a l'orange ni a son role - on l'assombrit LA OU il sert
+       d'encre, et seulement la. #BE3B06 (l'orange melange a 28 % vers
+       l'encre) donne 4,64:1 sur le papier et 5,04:1 sur la feuille. */
+    --rk-accent: var(--v7-orange);
+    --rk-accent-hi: var(--v7-orange);
+    --rk-accent-txt: #BE3B06;
+    /* CE QU'ON POSE SUR UN APLAT D'ORANGE. La maquette ecrit
+       `color:var(--paper)` sur son badge (berlioz-home.html:117) : papier sur
+       orange donne 2,85:1 et tombe sous le seuil. L'encre sur orange donne
+       5,37:1. On garde donc l'encre - elle est l'une des trois valeurs, elle
+       ne fait entrer aucune teinte nouvelle, et elle se lit. Elle est ecrite
+       ici en DUR et non par --v7-encre : en mode sombre l'encre devient
+       claire, et un aplat d'orange reste un aplat d'orange. */
+    --rk-accent-fg: #171614;
+    /* VOILE des panneaux superposes. Toujours a base d'ENCRE dans les deux
+       modes : un voile de feuille sur de la feuille ne detache rien. */
+    --rk-voile: rgb(23 22 20 / .42);
+    /* Le geste primaire est en ENCRE PLEINE, pas en orange. C'est ce que fait
+       la maquette (`.btn--solid{background:var(--ink);color:var(--paper)}`) et
+       c'est ce qui garde a l'orange son pouvoir de designation : sur un ecran a
+       six boutons, un orange partout ne designe plus rien. */
+    --rk-act: var(--v7-encre);
+    --rk-act-fg: var(--v7-papier);
+    --rk-agent: var(--v7-encre);
 
-    --rk-warn-bg: #e6e5e1;
-    --rk-warn-line: #f24405;
+    /* FOND D'ALERTE : la FEUILLE, pas le papier. Un bandeau de canal coupe et
+       une carte d'accord sont posees sur la page (papier) : peints en papier,
+       ils n'auraient eu que leur liseré orange pour exister. Une carte est
+       surelevee, celle-ci comme les autres. */
+    --rk-warn-bg: var(--v7-feuille);
+    --rk-warn-line: var(--v7-orange);
 
-    --rk-ok: #1c6b4a;       /* mesure : lignes ajoutees du prototype */
-    --rk-danger: #f24405;   /* consomme par --color-destructive */
-    --rk-nm: #65635d;
+    /* VERT D'ETAT. V7 est tricolore et n'en propose pas ; l'application, elle,
+       distingue par la couleur un canal ou un connecteur qui REPOND d'un
+       "non mesure" (AgentSettings, ConnecteursAgent, PluginsSkillsAgent).
+       Retirer le vert sans remplacant perdrait cette distinction, donc un
+       geste : D7 l'interdit. Il est conserve tel quel et RE-MESURE sur les
+       fonds V7 : #1c6b4a donne 5,45:1 sur le papier et 5,91:1 sur la feuille.
+       Ecart assume a la charte tricolore, a arbitrer au lot 6 (Reglages), qui
+       est l'ecran ou ces pastilles vivent. */
+    --rk-ok: #1c6b4a;
+    --rk-danger: var(--v7-orange);   /* consomme par --color-destructive */
+    /* NON MESURE : la meme valeur que le texte attenue. Ce n'est PAS elle qui
+       porte la distinction - c'est la HACHURE (.rk-nm-creux plus bas), qu'aucune
+       valeur reelle ne porte jamais. Un gris peut passer pour un gris. */
+    --rk-nm: #6A6966;
+
+    /* HACHURES ET OMBRE - les deux textures du systeme V7.
+       La hachure remplace les nuances de gris (design system 2.2) : jauges de
+       quota, zones neutres, rendu "non mesure". L'ombre est DURE, sans flou,
+       6 px de decalage net (design system 4). Elles sont posees ici comme
+       tokens pour n'etre ecrites qu'une fois - le lot 0b les consomme
+       (carte, jauge, horloge). */
+    --rk-hachure: repeating-linear-gradient(45deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .55) 3px 4px);
+    --rk-hachure-orange: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 74, 0, .9) 3px 4px);
+    --rk-ombre: var(--v7-encre);
+    --rk-ombre-dure: 6px 6px 0;
 }
 
 /* -------------------------------------------------------------------- *
  * MODE SOMBRE - une preference, pas un second systeme.
- * Encre et Papier s'inversent. Aucune couleur nouvelle : le vermillon ne
- * bouge pas, le vert passe a sa valeur sombre mesuree sur les planches.
+ * Papier et Encre s'inversent. Aucune couleur nouvelle : l'orange ne bouge
+ * pas, le vert passe a sa valeur sombre.
  * -------------------------------------------------------------------- */
 .dark {
-    --rk-canvas: #131316;
-    --rk-bg: #131316;
-    --rk-sidebar: #1b1b1e;  /* mesure : panneaux des planches sombres */
-    --rk-header: #1b1b1e;
-    --rk-footer: #1b1b1e;
-    --rk-panel: #1b1b1e;
-    --rk-raised: #1b1b1e;
-    --rk-field: #131316;
-    --rk-sel: #26262a;      /* mesure : puce des planches sombres */
-    --rk-chip: #26262a;
-    --rk-user: #26262a;
+    --v7-papier: #0C0B0A;
+    --v7-feuille: #171614;
+    --v7-encre: #EDEBE4;
+    /* Composantes de l'encre CLAIRE : c'est ce seul token qui fait basculer
+       toutes les hachures et tous les filets translucides. */
+    --rk-ink-rgb: 237, 235, 228;
 
-    --rk-line: #3a3a3e;     /* mesure : 133 occurrences */
-    --rk-line-soft: #3a3a3e;
-    --rk-line-faint: #3a3a3e;
-    --rk-line-ghost: #3a3a3e;
-    --rk-rule: #e4e3df;
+    /* Le fond general est plus sombre que le ciel de nuit : la fenetre reste
+       la seule source de lumiere (design system 2.3). */
+    --rk-canvas: var(--v7-papier);
+    --rk-bg: var(--v7-papier);
+    --rk-sidebar: var(--v7-feuille);
+    --rk-header: var(--v7-feuille);
+    --rk-footer: var(--v7-feuille);
+    --rk-panel: var(--v7-feuille);
+    --rk-raised: var(--v7-feuille);
+    --rk-field: var(--v7-papier);
+    --rk-chip: var(--v7-papier);
+    --rk-user: var(--v7-papier);
+    /* Meme voile, un point de plus : sur du presque-noir il faut un peu plus
+       d'encre claire pour que le pas se voie. */
+    --rk-sel: rgba(var(--rk-ink-rgb), .07);
 
-    --rk-text: #e4e3df;     /* Papier */
-    --rk-bright: #e4e3df;
-    --rk-strong: #e4e3df;
-    --rk-mid: color-mix(in oklab, #e4e3df 62%, #8a8781);   /* derive */
-    --rk-dim: #8a8781;      /* mesure : 151 occurrences */
-    --rk-faint: #8a8781;
-    --rk-ghost: #4a4945;    /* mesure : mentions basses des planches */
-    --rk-mute: color-mix(in oklab, #4a4945 72%, #131316);  /* derive */
+    /* FILETS. Le filet fort n'est PAS l'encre : "les filets 1px passent par
+       --line, jamais par --ink, sinon la grille devient une cage blanche"
+       (design system 2.3). V7 pose #423E37, soit 1,85:1 sur le fond general.
+       Le filet interne doit rester SOUS lui, sinon la hierarchie s'inverse :
+       a .25 d'opacite l'encre claire donnerait 1,99:1 et DEPASSERAIT le filet
+       fort. On descend donc a .18 en sombre (1,56:1). L'opacite differe entre
+       les deux modes parce que l'encre, elle, a change de cote. */
+    --rk-rule: #423E37;
+    --rk-line: rgba(var(--rk-ink-rgb), .18);
+    --rk-line-soft: rgba(var(--rk-ink-rgb), .18);
+    --rk-line-faint: rgba(var(--rk-ink-rgb), .12);
+    --rk-line-ghost: rgba(var(--rk-ink-rgb), .12);
 
-    --rk-accent: #f24405;
-    --rk-accent-hi: #f24405;
-    /* Mesure : #f24405 en texte sur le panneau sombre donne 4,58:1, au-dessus
-       du seuil. Aucune raison de l'assombrir ici, et l'assombrir le rendrait
-       terne sur fond d'encre. */
-    --rk-accent-txt: #f24405;
-    --rk-accent-fg: #131316;
-    --rk-voile: rgb(19 19 22 / .72);
-    --rk-act: #e4e3df;
-    --rk-act-fg: #131316;
-    --rk-agent: #e4e3df;
+    --rk-text: var(--v7-encre);
+    --rk-bright: var(--v7-encre);
+    --rk-strong: var(--v7-encre);
+    --rk-mid: color-mix(in oklab, var(--v7-encre) 62%, #82817C);   /* derive */
+    /* Meme mesure que le mode clair, de l'autre cote : l'encre claire attenuee
+       a 50 % vers la feuille donne #82817C, soit 5,04:1 sur le fond general et
+       4,63:1 sur les cartes - les deux au-dessus du seuil AA (mesure du
+       2026-09-10). */
+    --rk-dim: #82817C;
+    --rk-faint: #82817C;
+    --rk-ghost: color-mix(in oklab, #82817C 62%, var(--v7-papier));  /* derive */
+    --rk-mute: color-mix(in oklab, #82817C 42%, var(--v7-papier));   /* derive */
 
-    --rk-warn-bg: #26262a;
-    --rk-warn-line: #f24405;
+    /* L'orange ne bouge pas, et sur fond sombre il n'a pas besoin d'etre
+       assombri : 5,84:1 sur le fond general, 5,37:1 sur les cartes. */
+    --rk-accent: var(--v7-orange);
+    --rk-accent-hi: var(--v7-orange);
+    --rk-accent-txt: var(--v7-orange);
+    --rk-accent-fg: #171614;
+    --rk-voile: rgb(0 0 0 / .72);
+    --rk-act: var(--v7-encre);
+    --rk-act-fg: var(--v7-papier);
+    --rk-agent: var(--v7-encre);
 
-    --rk-ok: #5fbf8f;       /* mesure : planches sombres */
-    --rk-danger: #f24405;   /* consomme par --color-destructive */
-    --rk-nm: #8a8781;
+    --rk-warn-bg: var(--v7-feuille);
+    --rk-warn-line: var(--v7-orange);
+
+    /* Re-mesure sur les fonds V7 sombres : 8,74:1 et 8,04:1. */
+    --rk-ok: #5fbf8f;
+    --rk-danger: var(--v7-orange);
+    --rk-nm: #82817C;
+
+    /* L'OMBRE RESTE UNE OMBRE : en sombre elle passe au noir pur, pas a
+       l'encre claire (tokens.css : --shadow vaut #000 en mode sombre). Une
+       ombre en encre claire serait un halo. */
+    --rk-ombre: #000;
 }
 
 /* -------------------------------------------------------------------- *
@@ -341,7 +492,7 @@
      anneau de focus en `box-shadow` (utilitaires `ring-*`). La regle ci-dessus
      l'efface donc, et un focus clavier invisible serait une regression
      d'accessibilite, pas un choix de style. Le focus est redonne ici en
-     `outline`, qui n'est pas une ombre - et en vermillon, parce qu'un element
+     `outline`, qui n'est pas une ombre - et en orange, parce qu'un element
      qui a le focus est precisement celui sur lequel on est en train d'agir. */
   :focus-visible {
     outline: 2px solid var(--rk-accent);
@@ -430,7 +581,17 @@
     border-color: var(--rk-rule);
     color: var(--rk-text);
   }
-  .rk-btn-2:hover:not(:disabled) { background: var(--rk-sel); }
+  /* SURVOL DU RANG OUTLINE : PLEIN D'ENCRE, comme la maquette
+     (`.btn:hover{background:var(--ink);color:var(--paper)}`, design system 5.4).
+     Il tenait jusqu'ici sur le jeton de survol, qui est un voile de 6 % : sur un
+     bouton de 90 px, ce voile ne se voit pas. Le rang plein (.rk-btn) passe a
+     l'orange, le rang outline passe a l'encre : deux reponses distinctes pour
+     deux rangs distincts, et c'est ce que fait la maquette. */
+  .rk-btn-2:hover:not(:disabled) {
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+    color: var(--rk-act-fg);
+  }
   .rk-btn-3 {
     background: transparent;
     border-color: var(--rk-line);
@@ -446,7 +607,7 @@
   .rk-btn-mini { padding: 5px 9px; font-size: 10px; letter-spacing: .12em; }
 
   /* Champs de saisie : creuses, filet 1 px, aucun anneau de focus flou -
-     le focus se dit par le filet qui passe en vermillon, parce qu'un champ
+     le focus se dit par le filet qui passe en orange, parce qu'un champ
      actif EST une chose sur laquelle on agit. */
   .rk-champ {
     background: var(--rk-field);
@@ -490,12 +651,13 @@
     display: inline-block;
     min-width: 2ch;
     color: var(--rk-nm);
-    background-image: repeating-linear-gradient(
-      -45deg,
-      color-mix(in oklab, var(--rk-nm) 34%, transparent) 0 1px,
-      transparent 1px 4px
-    );
-    border: 1px solid color-mix(in oklab, var(--rk-nm) 42%, transparent);
+    /* LA HACHURE DU SYSTEME, pas une hachure de plus. Elle etait ecrite ici a
+       la main (-45 deg, 34 % d'opacite) ; V7 en fait un element du systeme
+       (--rk-hachure, 45 deg, 55 %, design system 2.2) et la meme texture sert
+       la jauge de quota au lot 0b. Une seule texture, un seul sens : cette
+       hachure ne peut etre portee par aucune valeur reelle. */
+    background-image: var(--rk-hachure);
+    border: 1px solid color-mix(in oklab, var(--rk-nm) 55%, transparent);
     padding: 0 5px;
   }
 
