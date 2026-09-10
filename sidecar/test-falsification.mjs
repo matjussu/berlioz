@@ -501,6 +501,50 @@ const CASES = [
     sabotage: "asset-preview-unguarded",
     breaks: "la liste blanche est ignoree : un fichier quelconque devient lisible",
   },
+  // ---- Ordre 2026-09-10-1435 : apercu leger + octets + ouverture native.
+  // Cinq leviers moteur. Le sixieme (`open-echec-silencieux`) est un levier
+  // d'ECRAN : il est porte par verify/apercu-ouverture-assets.verif.mjs et par
+  // src/lib/ouverture-asset.test.mjs, pas par ce harnais qui ne lance que des
+  // scripts sidecar.
+  {
+    id: "APERCU-garde",
+    guarantee: "l'apercu leger ne lit que des assets du projet",
+    script: "test-apercu-assets.mjs",
+    sabotage: "asset-apercu-unguarded",
+    breaks: "la liste blanche saute : un fichier hors scan devient previsualisable",
+  },
+  {
+    id: "BYTES-garde",
+    guarantee: "la lecture d'octets ne sert que des assets du projet",
+    script: "test-apercu-assets.mjs",
+    sabotage: "asset-bytes-unguarded",
+    breaks: "la liste blanche saute : les octets d'un fichier quelconque deviennent lisibles",
+  },
+  {
+    id: "BYTES-plafond",
+    guarantee: "un fichier au-dela du plafond est REFUSE en le disant, pas tronque",
+    script: "test-apercu-assets.mjs",
+    sabotage: "asset-bytes-sans-plafond",
+    breaks: "le plafond saute : le pont encaisse un fichier de taille arbitraire",
+  },
+  {
+    id: "OPEN-garde",
+    guarantee: "seul un asset du projet peut s'ouvrir dans l'application du systeme",
+    script: "test-apercu-assets.mjs",
+    sabotage: "asset-open-unguarded",
+    breaks: "la liste blanche saute : n'importe quel fichier du disque devient ouvrable",
+  },
+  {
+    id: "OPEN-chemin",
+    guarantee:
+      "le chemin rendu a l'hote est TRADUIT pour lui (WSL -> Windows), jamais le chemin POSIX du moteur",
+    // Le defaut MESURE le 10/09/2026 : openPath recevait un chemin POSIX, son
+    // metadata() echouait cote Windows et RIEN ne s'ouvrait, en silence. Ce
+    // levier ne fabrique pas un defaut, il REMET celui-la.
+    script: "test-apercu-assets.mjs",
+    sabotage: "open-chemin-non-traduit",
+    breaks: "le chemin POSIX repart tel quel : l'hote Windows n'ouvre rien, sans un mot",
+  },
   {
     id: "SCAN-code",
     guarantee: "les assets du projet ne contiennent QUE des documents, jamais du code",

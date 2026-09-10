@@ -225,6 +225,23 @@ export const SABOTAGES = {
   "asset-preview-unguarded": "l'apercu d'asset lit un chemin qui n'est pas un asset du projet",
   "asset-read-unguarded":
     "project.asset.read court-circuite la liste blanche du scan : un fichier hors liste blanche (par ex. un .md hors racine) devient lisible en PLEIN-TEXTE au lieu d'etre refuse (la garde de lecture tombe)",
+  // ---- Ordre 2026-09-10-1435 (apercu leger + ouverture native). Un levier par
+  // propriete des trois verbes additifs (regle 9). `readAsset` n'est pas touche.
+  "asset-apercu-unguarded":
+    "project.asset.apercu court-circuite la liste blanche du scan : un fichier hors liste blanche devient previsualisable au lieu d'etre refuse (la garde de l'apercu leger tombe)",
+  "asset-bytes-unguarded":
+    "project.asset.bytes court-circuite la liste blanche du scan : les OCTETS d'un fichier hors liste blanche deviennent lisibles au lieu d'etre refuses",
+  "asset-bytes-sans-plafond":
+    "project.asset.bytes rend les octets d'un fichier au-dela du plafond au lieu de dire qu'il est trop lourd : la borne memoire du pont tombe",
+  "asset-open-unguarded":
+    "project.asset.open court-circuite la liste blanche du scan : n'importe quel fichier du disque devient ouvrable dans l'application du systeme, pas seulement les assets du projet",
+  "open-chemin-non-traduit":
+    "project.asset.open rend le chemin POSIX du moteur au lieu du chemin Windows traduit : c'est le defaut mesure le 10/09/2026, ou openPath echouait sur son metadata() et n'ouvrait RIEN, en silence",
+  // Levier d'ECRAN, declare ici AUSSI pour que le harnais verify accepte
+  // ROSTER_SABOTAGE et le relaie dans `roster:ui-sabotage` (meme patron que
+  // liens-url-brute et arbitrage-accueil-muet). Il est LU par uiSabotage.ts.
+  "open-echec-silencieux":
+    "l'echec d'ouverture d'un asset redevient muet cote ecran : le bouton est peint, il n'ouvre rien et ne le dit pas - un echec muet est indistinguable d'un succes, c'est ce qui a permis au defaut du 10/09/2026 de vivre sans etre vu",
   // ---- Lot 2a (edition + sauvegarde). Trois leviers, un par propriete du verbe
   // d'ecriture et du watcher (regle 9).
   "asset-write-unguarded":

@@ -458,6 +458,205 @@ perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tablea
 
 ---
 
+## 0-sexvicies. Apercu leger de TOUS les types + ouverture native des assets (2026-09-10) - LIVRE, PR NON MERGEE
+
+> Ordre `2026-09-10-1435`. Demande Matteo : sur la section Assets de la page projet, pouvoir
+> previsualiser tous les types de fichiers (apercu LEGER, pas de rendu Office fidele) et ouvrir
+> chaque fichier dans son application native par un bouton dedie.
+
+**LE LOT 0 A TROUVE DEUX PANNES LA OU L'ORDRE EN SOUPCONNAIT UNE.** L'ordre donnait pour risque
+n°1 le chemin POSIX de WSL passe a `openPath` cote Windows. Il avait raison, et il en manquait une
+autre, en amont. Les deux etaient reunies sur le meme geste, et aucune ne se voyait.
+
+1. **L'ACL.** `src-tauri/capabilities/default.json` ne declarait que `opener:default`. Dans
+   `tauri-plugin-opener` 2.5.4 (version reelle, `src-tauri/Cargo.lock:3532`), `permissions/default.toml`
+   resout ce jeu en `allow-open-url` + `allow-reveal-item-in-dir` + `allow-default-urls`. **Pas de
+   `allow-open-path`.** Le manifeste ACL genere du depot (`src-tauri/gen/schemas/acl-manifests.json`)
+   rend la meme expansion. La commande n'etait donc pas accordee, depuis toujours.
+2. **Le chemin.** `open_path` fait un `metadata()` AVANT tout (`open.rs:54-59`) : si le fichier
+   n'existe pas cote Windows, il rend `Err` et rien n'est lance. Mesure du 10/09, avec le repertoire
+   courant de `berlioz.exe` (`C:\Users\...`), `/home/matteo_linux/x.pdf` se resout en
+   `C:\home\matteo_linux\x.pdf`, inexistant.
+
+**LA MESURE, ET SON CONTROLE POSITIF DANS LE MEME RUN.** Commande exacte de la crate `open` 5.4.0
+(`windows.rs:76-81`, `powershell.exe -NoProfile -NonInteractive -Command "Start-Process -FilePath
+$env:OPEN_RS_TARGET"`), meme fichier, deux formes de chemin :
+
+| chemin | resultat | temoin fenetre |
+|---|---|---|
+| baseline avant les deux cas | - | absent |
+| `/home/.../ctrlberlioz144147.txt` (POSIX, tel que le moteur le rend) | `ERR_METADATA`, rien n'est lance | **absent** |
+| `\\wsl.localhost\Ubuntu\home\...\ctrlberlioz144147.txt` (traduit) | `Start-Process` execute | **PRESENT** : `ctrlberlioz144147.txt - Bloc-notes`, notepad pid 17076 |
+
+Le temoin d'ouverture reelle est l'inventaire `EnumWindows` des fenetres visibles cote Windows, en
+cherchant le NOM DU FICHIER dans les titres, releve baseline avant. **Ni le retour d'`openPath` ni le
+code de sortie de `Start-Process` ne prouvent quoi que ce soit** : le second rend 0 meme en echec
+(`/verifier-wsl`, geste 4).
+
+**POURQUOI CETTE PANNE A VECU DEPUIS LE 27/08 SANS SE VOIR.** `AssetCard.tsx` enveloppait
+`openPath(asset.path)` dans un `catch {}` vide. Deux pannes simultanees, zero message : le clic ne
+faisait rien, et « ne rien faire » est indistinguable d'un succes pour qui regarde l'ecran. C'est la
+lecon du lot, et elle est desormais codee et falsifiable : **un echec d'ouverture se DIT.**
+
+**DEUX PIEGES D'INSTRUMENT ONT FAUSSE MES PREMIERES MESURES**, verses au skill `/verifier-wsl` :
+- `powershell.exe` lance depuis WSL herite d'un repertoire courant sur le PARTAGE WSL. Le chemin
+  POSIX y resout alors correctement et `File.Exists` rend `True`. Ma premiere mesure disait donc
+  « ca marche » - elle mesurait le decor, pas le systeme. Il faut forcer le cwd sur un disque Windows.
+- `grep` sans `-a` est SILENCIEUSEMENT AVEUGLE sur la sortie de l'interop Windows : les titres de
+  fenetres francais portent des octets CP1252, grep classe le fichier binaire, ne rend aucune ligne
+  et sort en code 1. J'ai lu « temoin absent » sur une fenetre bien ouverte.
+
+**CE QUI EST LIVRE.**
+
+- `opener:allow-open-path` ajoute aux capabilities, avec la mesure en toutes lettres dans la
+  `description` du fichier - retirer la ligne repeint un bouton qui n'ouvre rien.
+- **Trois verbes moteur ADDITIFS**, `project.asset.apercu` / `.bytes` / `.open`
+  (`sidecar/src/projects/apercu.mjs`). Meme garde liste-blanche `estAssetScanne` que l'apercu et la
+  lecture, verifiee point par point.
+- **`project.asset.read` n'est PAS touche, et ce n'est pas de la prudence de style.**
+  `project.asset.write` exige un `baseHash` et le compare a l'empreinte du disque
+  (`write.mjs:65-74`) ; ce `baseHash` vient du `hash` que `readAsset` rend. Un `mode:"office"` sur
+  `readAsset`, rendant du texte EXTRAIT avec le hash des octets BRUTS, aurait laisse un aller-retour
+  lecture -> edition -> ecriture ecraser le `.docx` binaire par du texte plat **en passant le
+  controle de conflit**. Corruption silencieuse d'un document. Les trois verbes neufs ne rendent
+  donc JAMAIS de champ `hash`.
+- **Apercu Office par `fflate` seul, cote SIDECAR.** docx, pptx et xlsx sont tous des ZIP d'XML : un
+  dezippeur les couvre tous les trois. Poids mesures le 10/09 : `fflate` 1 Mo sur disque (21 Ko gzip
+  cote navigateur) contre `mammoth` 10 Mo (docx seul) et SheetJS `xlsx` 24 Mo (xlsx seul, plus deux
+  advisories HIGH confirmees par `pnpm audit` - GHSA-4r6h-8v6p-xvw6 prototype pollution et
+  GHSA-5pgg-2g8v-p4x9 ReDoS - **sans voie de correctif**, npm etant fige en 0.18.5 depuis la
+  migration de SheetJS sur son propre CDN). L'extraction vit dans le moteur : le front ne recoit que
+  du texte et le `.exe` ne grossit pas d'un octet.
+  Aptitude prouvee sur les fichiers REELS de Matteo : `CV_Lepietre_Matteo_VF.docx` 18 Ko en 6 ms,
+  `Memoire-M1-Lepietre V8.docx` 1199 Ko en 42 ms, `Allergene (2).xlsx` 57 Ko en 4 ms,
+  `soutenance-deck-v3.pptx` 465 Ko en 40 ms (17 slides).
+- **xlsx en TEXTE BRUT** (decision Matteo du 10/09). Ma sonde de grille en expressions regulieres
+  rendait des colonnes DECALEES sur le fichier reel : un apercu leger FAUX est pire que pas
+  d'apercu. Le texte brut, lui, etait juste.
+- **Deux gestes distincts par carte** : le clic pleine-carte ouvre DANS Berlioz, un bouton
+  « Ouvrir » dedie ouvre dans l'application du systeme. Avant, un seul clic faisait l'un OU l'autre
+  selon le type - on ne pouvait pas choisir, et rien ne disait lequel on allait obtenir.
+- **`ApercuView.tsx`, vue neuve et separee de `DocumentView`.** Y greffer du binaire aurait mele une
+  surface d'EDITION (Plate, commentaires, surveillance, contrat `baseHash`) a une surface de LECTURE
+  SEULE, avec le risque exact que l'ordre demandait d'eviter. **Le `.md` ET le `.txt` gardent leur
+  vue, inchangee** : seuls les types AJOUTES passent par la vue neuve. Faire passer le `.txt` par
+  l'apercu leger aurait ete gratuit et aurait deplace un vecteur qui le mesure deja
+  (`verify/doc-view.verif.mjs:43-55`).
+- Le chemin d'ouverture est traduit par le moteur via `wslpath -w`, **sans repli silencieux**.
+  `cheminWindows()` de `poste/pont-windows.mjs:29-35` fait `catch { return p }` : recopie tel quel,
+  ce repli aurait rendu le chemin POSIX a `openPath`, c'est-a-dire exactement le defaut qu'on repare,
+  et de nouveau muet. Le verbe rend `{ ok: false, raison }` et l'ecran le dit. `wslpath -w` traite
+  aussi le cas `/mnt/c` en rendant `C:\...` : un prefixe code en dur aurait force un fichier deja sur
+  le disque Windows a passer par le partage reseau.
+
+**FALSIFICATION (regle 9) - SIX LEVIERS, TOUS TIRES, CHACUN ROUGIT SON VECTEUR.**
+
+| levier | ce qu'il casse | mesure du 10/09 |
+|---|---|---|
+| `asset-apercu-unguarded` | la liste blanche saute sur l'apercu | A4 + A4b rougissent |
+| `asset-bytes-unguarded` | la liste blanche saute sur les octets | B4 rougit |
+| `asset-bytes-sans-plafond` | le plafond d'octets saute | B3 rougit |
+| `asset-open-unguarded` | la liste blanche saute sur l'ouverture | O4 rougit |
+| `open-chemin-non-traduit` | le chemin POSIX est rendu tel quel | O2 rougit |
+| `open-echec-silencieux` | l'echec d'ouverture redevient muet | E1-E4 (unitaire) + O1, O1b (ecran) rougissent |
+
+Le sixieme est le plus important : il REMET le defaut du 10/09 plutot que d'en fabriquer un. C'est
+lui qui empeche le `catch` vide de revenir. Il est declare dans les DEUX catalogues
+(`sabotage.mjs` pour que le harnais accepte `ROSTER_SABOTAGE`, `uiSabotage.ts` parce que c'est
+l'ecran qui le lit), et le vecteur le relaie dans `roster:ui-sabotage` via `initStorage` - le passer
+en variable d'environnement seule aurait sabote le MOTEUR pendant que l'ecran restait honnete, et le
+vecteur serait reste vert en croyant avoir falsifie.
+
+**REGRESSION VISUELLE : 19 tests, 12 VERTS, 1 INSTABLE, 6 ROUGES - ET LES SIX SONT ANTERIEURS.**
+`medias sortants`, `ecran projet mobile - vide`, `panneau rituels vide`, `panneau canaux vide`,
+`creation d'agent`, `entete d'actions agent`. **C'est exactement la liste que l'item 0-tervicies a
+mesuree ce matin** et donnee pour anterieure a lui. Aucun rouge n'est introduit ici, et aucune
+baseline n'a ete regeneree : repeindre un rouge qu'on n'a pas diagnostique efface le signal de
+quelqu'un d'autre. L'instable est `accueil, les arbitrages en attente` (rouge puis vert au rejeu).
+
+**LE VERT DE `tableau-bord-projet.png` NE COUVRE PAS CE LOT, ET IL FAUT LE LIRE AINSI.** La capture
+photographie bien la section Assets, mais son decor (`decor-tableau-bord.mjs`) pose un projet SANS
+depot lie : il n'y a rien a scanner, la section rend « Aucun dossier lie a scanner » et **aucune
+carte**. La baseline est donc verte et MUETTE sur `AssetCard`, le composant que ce lot modifie -
+c'est le motif « une surface qu'aucun vecteur ne charge ». Le decor a 0 asset est un defaut
+PRE-EXISTANT, deja releve en 0-tervicies ; il n'est pas repare ici, il est nomme.
+Ce qui couvre la grille garnie a la place : la capture `verify/captures/assets-grille-gestes.png`,
+produite par le vecteur de ce lot sur trois documents reels et relue a l'oracle.
+
+**DEUX RESIDUS DE MON PROPRE OUTILLAGE ONT D'ABORD FABRIQUE UN FAUX ROUGE**, et ils meritent d'etre
+dits parce qu'ils reviendront : (1) un `timeout 900` trop court a tue la suite a 15 minutes, rendant
+`exit 143` qui se lit comme un echec de la suite - aggrave par un pipe vers `tail` qui a emporte la
+sortie partielle ; (2) un serveur `vite` DEV orphelin d'un run precedent tenait encore le port 4399,
+donc `vite preview --strictPort` ne s'y liait jamais et les tests frappaient un front bati SANS
+`VITE_BRIDGE_PORT` - 13 tests en timeout de 2 minutes sur `appMontee`. Temoin qui a tranche : le HTML
+servi sur 4399 contenait `/@react-refresh`, signature du serveur de developpement. Apres kill PAR
+PORT (jamais `pkill -f`) et relance, la suite rend 12/1/6. **La panne n'etait ni dans le code ni dans
+le harnais : elle etait dans mon poste de travail**, et un run tue ne dit rien de ce qu'il testait.
+
+**Invocation qui marche, a re-verser au dossier** : front bati avec `VITE_BRIDGE_PORT=8795`, puis
+`VITE_BRIDGE_PORT=8795 VK_TEST_DIR=$PWD/verify VK_BASE_URL=http://localhost:4399
+VK_SERVER='./node_modules/.bin/vite preview --port 4399 --strictPort'` sur
+`~/projets/.claude/verify-kit/visual.config.mjs`. Verifier AVANT que 4399 et 8795 sont libres.
+
+**CE QUI RESTE NON ETABLI, ET NE DOIT PAS ETRE LU COMME ACQUIS.**
+
+- **Le rendu PDF par la WebView2.** L'ordre voulait un vrai viewer in-app. On tente d'abord la
+  webview elle-meme (`<embed>` sur un blob), qui coute 0 Ko, avant de payer pdf.js (mesure : 128 Ko
+  gzip + 366 Ko gzip pour le worker, plus 820 Ko de polices standard et 1,7 Mo de cmaps si on veut
+  couvrir les PDF a polices non standard). **Mesure du 10/09 en Chromium headless : l'embed rend
+  « Couldn't load plugin. »** - le navigateur de test n'a pas de lecteur PDF. Cela ne dit RIEN de la
+  WebView2, qui est un autre moteur. L'ecran est ecrit pour que l'absence se VOIE (une ligne sous le
+  cadre, plus le bouton d'ouverture native), au lieu de laisser une page blanche muette. **A trancher
+  en recette Windows.**
+- **Le rejet ACL a l'execution.** L'absence de la permission est etablie (source + manifeste genere +
+  TOML du plugin livre) ; le rejet lui-meme n'a pas ete observe en cours d'execution. Le temoin
+  viendra avec le premier build Windows.
+- **L'ouverture REELLE d'un fichier depuis l'application.** Le vecteur d'ecran tourne dans un
+  NAVIGATEUR : `@tauri-apps/plugin-opener` n'y existe pas. C'est pour cela que le vecteur mesure ce
+  que le navigateur PEUT mesurer - que l'echec parle - et laisse la reussite a la recette Windows,
+  au temoin d'inventaire de fenetres.
+
+### DETTE TROUVEE AU PASSAGE, NON DIAGNOSTIQUEE : `sidecar/test-routage-reponse.mjs` est CASSE sur `main`
+
+Trouvee le 10/09 en verifiant que ce lot ne cassait rien : la suite maitresse
+`test-falsification.mjs` a rendu deux tests « en echec HORS sabotage », dont celui-la.
+
+**Mesure, avec son controle.** Rejoue sur `main` (**0fb3459**), hors de ce lot : **exit 1, 7
+assertions en echec** - `R1: la reponse est bien partie`, `R1: le chat_id est RESOLU depuis le
+channel-in d'origine`, `R2: la reponse a B part vers B`, `R4: le chat_id est relu depuis le bus
+PERSISTE, pas d'un cache memoire`, et la queue associee. **Exactement les memes que sur la branche
+de ce lot.** PRE-EXISTANT, donc, et prouve par le controle plutot que suppose : ce lot ne touche
+aucun fichier de routage.
+
+**CE QUI N'EST PAS ETABLI, et c'est tout l'objet de cette ligne.** On ne sait PAS lequel des deux
+cas c'est :
+
+- un **test perime** - un verbe ou une forme d'API retiree sous lui, exactement ce qui etait arrive
+  a `verify/projets-ui.verif.mjs`, mort depuis le 27/08 sans que personne le voie (item
+  0-quinquiesvicies) ;
+- un **vrai defaut de routage de reponse** - auquel cas une reponse d'agent part au mauvais endroit,
+  ou ne part pas, en production.
+
+Les deux rendent la meme sortie rouge. Trancher demande de lire le vecteur contre le moteur
+d'aujourd'hui, ce qui est HORS PERIMETRE de ce lot (arbitrage Jarvis du 10/09, demande Matteo :
+consigner sans diagnostiquer).
+
+**Pourquoi ca vaut une ligne plutot qu'un ticket mental.** Un vecteur qui meurt ne rougit pas : il
+SORT DU DECOMPTE. C'est la difference avec un test qui echoue, et c'est ce qui a laisse
+`projets-ui` mort pendant deux semaines en rendant « 4 verdicts sur 22 » que personne n'a lus comme
+une alerte. Rien ne surveille aujourd'hui les vecteurs de verification eux-memes.
+
+**Rangement** : candidat PRIORITAIRE du sweep « autres vecteurs de verification morts » (carry-over
+P0). C'est la qu'on tranchera test-perime contre vrai bug, pour celui-ci et pour ses voisins.
+
+**Note sur le second test casse de la meme suite, pour qu'il ne soit pas confondu avec celui-ci** :
+`sidecar/test-telegram.mjs` a lui aussi echoue DANS la suite (`timeout reaction msg 530`), mais il
+PASSE seul - 4 fois de suite sur la branche du lot, et il passe aussi sur `main`. C'est un flake
+sous charge (143 garanties enchainant deux spawns chacune), pas une dette. Ce qui reste vrai et non
+mesure : c'est un test sensible au temps, et il l'etait avant.
+
+---
+
 ## 0-quinquiesvicies. Assets en LISTE PLATE : le groupement par familles est retire (2026-09-10) - LIVRE, PR NON MERGEE
 
 > Ordre `2026-09-10-1254`. Matteo tranche le point de recette laisse ouvert par C5 (item 0-duovicies,

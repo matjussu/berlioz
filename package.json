@@ -15,8 +15,8 @@
     "test:consigne-fil:falsify": "for L in consigne-sans-bulle consigne-aussi-sur-saisie; do ROSTER_SABOTAGE=$L node sidecar/test-consigne-fil.mjs; done",
     "test:consigne:falsify": "ROSTER_SABOTAGE=consigne-sans-provenance node --test src/lib/chat-consigne.test.mjs",
     "test:liens-projet:falsify": "for L in liens-url-brute liens-schema-non-filtre liens-depot-toujours-derive liens-icone-toujours-neutre; do ROSTER_SABOTAGE=$L node --test src/lib/liens-projet.test.mjs; done",
-  "test:providers:falsify": "ROSTER_SABOTAGE=providers-defaut-maison node --test sidecar/providers.test.mjs; ROSTER_SABOTAGE=providers-coherence-muette node --test sidecar/providers.test.mjs",
-  "test:messages": "node --test sidecar/test-messages-telegram.mjs",
+    "test:providers:falsify": "ROSTER_SABOTAGE=providers-defaut-maison node --test sidecar/providers.test.mjs; ROSTER_SABOTAGE=providers-coherence-muette node --test sidecar/providers.test.mjs",
+    "test:messages": "node --test sidecar/test-messages-telegram.mjs",
     "test:messages:e2e": "node sidecar/test-messages-telegram-e2e.mjs",
     "test:messages:pipeline": "node sidecar/test-messages-telegram-pipeline.mjs",
     "test:bus": "node sidecar/test-bus.mjs",
@@ -166,7 +166,9 @@
     "test:tailnet": "node sidecar/test-tailnet.mjs",
     "verify:fiche": "node verify/mobile-fiche-ordre.verif.mjs",
     "test:gestes:cloture": "node sidecar/test-gestes-cloture.mjs",
-    "test:wake": "node --test src/lib/wsl-wake.test.mjs"
+    "test:wake": "node --test src/lib/wsl-wake.test.mjs",
+    "test:apercu": "node sidecar/test-apercu-assets.mjs",
+    "test:apercu:falsify": "for L in asset-apercu-unguarded asset-bytes-unguarded asset-bytes-sans-plafond asset-open-unguarded open-chemin-non-traduit; do ROSTER_SABOTAGE=$L node sidecar/test-apercu-assets.mjs; done"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -200,6 +202,7 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^4.6.0",
+    "fflate": "^0.8.3",
     "typescript": "~5.8.3",
     "vite": "^7.0.4"
   }

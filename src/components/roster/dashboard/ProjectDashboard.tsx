@@ -42,6 +42,11 @@ import { AssetCard } from "./AssetCard";
 const DocumentView = lazy(() =>
   import("./DocumentView").then((m) => ({ default: m.DocumentView })),
 );
+// L'apercu leger (tous types sauf md) ne charge NI Plate NI l'editeur : ouvrir
+// une image ne doit pas tirer le lecteur Markdown dans le bundle.
+const ApercuView = lazy(() =>
+  import("./ApercuView").then((m) => ({ default: m.ApercuView })),
+);
 
 const CHAMP =
   " border border-rk-line bg-rk-field px-3 py-1.5 text-[12.5px] text-rk-bright outline-none focus:border-rk-line";
@@ -598,7 +603,18 @@ export function ProjectDashboard({
           </div>
         }
       >
-        <DocumentView projectSlug={slug} asset={openDoc} cheminRelatif={cheminRelatif} onBack={() => setOpenDoc(null)} />
+        {/* LES DEUX TYPES QUI MARCHENT DEJA GARDENT LEUR VUE, telle quelle : le
+            .md (rendu Plate, commentaires, edition, surveillance) et le .txt
+            (rendu brut). Seuls les types AJOUTES par cet ordre passent par
+            l'apercu leger. Faire passer le .txt par la vue neuve aurait ete
+            gratuit et aurait deplace un vecteur qui le mesure deja
+            (verify/doc-view.verif.mjs:43-55) : on n'a rien a y gagner et une
+            regression a y perdre. */}
+        {openDoc.kind === "md" || openDoc.kind === "txt" ? (
+          <DocumentView projectSlug={slug} asset={openDoc} cheminRelatif={cheminRelatif} onBack={() => setOpenDoc(null)} />
+        ) : (
+          <ApercuView projectSlug={slug} asset={openDoc} onBack={() => setOpenDoc(null)} />
+        )}
       </Suspense>
     );
   }

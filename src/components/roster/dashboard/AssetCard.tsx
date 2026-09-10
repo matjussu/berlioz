@@ -4,18 +4,26 @@
 //
 // Depuis le chantier reflet-du-dossier (27/08), l'asset est un DOCUMENT DU
 // DOSSIER reference en place : son libelle est son nom de fichier, sa date est
-// sa derniere modification, il n'a plus d'agent ni de provenance. CLIQUER
-// l'OUVRE dans l'application du systeme (bureau uniquement, via le plugin
-// opener) - un fichier du PC ne s'ouvre pas depuis le telephone.
+// sa derniere modification, il n'a plus d'agent ni de provenance.
+//
+// DEUX GESTES DISTINCTS depuis l'ordre 2026-09-10-1435, et c'est le point : le
+// clic pleine-carte OUVRE DANS BERLIOZ (apercu leger, tous types), un BOUTON
+// DEDIE ouvre dans l'application du systeme. Avant, un seul clic faisait l'un ou
+// l'autre selon le type - on ne pouvait donc pas choisir, et rien ne disait
+// lequel des deux allait se produire.
 //
 // Ce qui ne peut pas etre montre est DIT, jamais remplace par un joli faux :
 // fichier disparu -> "introuvable" ; image trop lourde -> on l'annonce ;
-// type sans apercu -> pastille de type.
+// type sans apercu -> pastille de type ; ouverture qui echoue -> on le DIT
+// (cf. lib/ouverture-asset.mjs : l'echec muet est le defaut qu'on repare).
 
 import { useEffect, useState } from "react";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { nomAsset } from "@/lib/assets-vue.mjs";
+import { ouvrirAsset } from "@/lib/ouverture-asset.mjs";
+import type { ReponseChemin } from "@/lib/ouverture-asset.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 
 interface Preview {
   mode: "image" | "text" | "none";
@@ -39,15 +47,13 @@ export function AssetCard({
 }: {
   projectSlug: string;
   asset: AssetEntry;
-  /** Ouvrir dans la vue Document en lecture seule (lot 1a) plutot que dans
-   *  l'application du systeme. Fourni uniquement la ou une vue Document existe. */
+  /** Ouvrir DANS Berlioz (apercu leger en grand). Fourni la ou une vue existe. */
   onOpen?: (asset: AssetEntry) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
+  // Message d'echec d'ouverture. null = rien a dire (jamais "rien ne s'est passe").
+  const [echecOuverture, setEchecOuverture] = useState<string | null>(null);
   const label = nomAsset(asset.path);
-  // Un document texte s'ouvre RENDU dans Berlioz ; les autres types (image, pdf)
-  // s'ouvrent dans l'application du systeme comme avant.
-  const ouvrableDansBerlioz = Boolean(onOpen) && (asset.kind === "md" || asset.kind === "txt");
 
   useEffect(() => {
     let alive = true;
@@ -68,59 +74,107 @@ export function AssetCard({
     };
   }, [projectSlug, asset.path, asset.missing]);
 
-  // OUVRIR LE FICHIER dans l'application du systeme. Import DYNAMIQUE : le plugin
-  // n'a aucun sens en mode navigateur, et l'echec (ex: webview mobile) reste
-  // silencieux plutot que de casser la carte - au pire, le clic ne fait rien.
-  const ouvrir = async () => {
-    try {
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      await openPath(asset.path);
-    } catch {
-      /* pas de bureau (navigateur/mobile) : le clic n'ouvre rien, sans erreur */
-    }
+  // OUVRIR DANS L'APPLICATION DU SYSTEME. La decision est prise par
+  // lib/ouverture-asset.mjs (module pur, mesure sous node) ; ici on ne fait que
+  // lui fournir ses deux acces et AFFICHER ce qu'il rend.
+  //
+  // L'import du plugin reste DYNAMIQUE : il n'a aucun sens en mode navigateur.
+  // Mais son echec n'est plus avale - c'est precisement lui qui etait pris quand
+  // la permission open_path manquait, et il ne disait rien.
+  const ouvrirDansSysteme = async () => {
+    setEchecOuverture(null);
+    const r = await ouvrirAsset(
+      {
+        demanderChemin: () =>
+          agentHost.request<ReponseChemin>("project.asset.open", {
+            slug: projectSlug,
+            path: asset.path,
+          }),
+        ouvrirChemin: async (chemin) => {
+          const { openPath } = await import("@tauri-apps/plugin-opener");
+          await openPath(chemin);
+        },
+      },
+      { echecSilencieux: uiSabotaged("open-echec-silencieux") },
+    );
+    if (!r.ouvert) setEchecOuverture(r.message);
   };
 
   return (
-    <button
-      type="button"
-      onClick={ouvrableDansBerlioz ? () => onOpen!(asset) : ouvrir}
-      title={ouvrableDansBerlioz ? `Ouvrir ${label} dans Berlioz` : `Ouvrir ${asset.path}`}
-      className="rk-fade flex flex-col overflow-hidden border border-rk-line bg-rk-header text-left transition-colors hover:border-rk-accent"
-    >
-      <div className="flex h-[104px] items-center justify-center overflow-hidden bg-rk-field">
-        {preview === null ? (
-          <span className="rk-pulse-slow text-[11px] text-rk-ghost">chargement…</span>
-        ) : preview.mode === "image" ? (
-          <img
-            src={preview.data_url}
-            alt={label}
-            className="max-h-full max-w-full object-contain"
-          />
-        ) : preview.mode === "text" ? (
-          <pre className="h-full w-full overflow-hidden px-4 py-3 text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
-            {preview.text}
-          </pre>
-        ) : (
-          <div className="flex flex-col items-center gap-1.5">
-            <span className=" border border-rk-mute px-2 py-1 text-[9.5px] text-rk-faint uppercase">
-              {asset.kind || "fichier"}
-            </span>
-            {(preview.missing || preview.reason) && (
-              <span className="px-3 text-center text-[10px] text-rk-accent-txt">
-                {preview.missing ? "fichier introuvable" : preview.reason}
+    <div className="rk-fade flex flex-col overflow-hidden border border-rk-line bg-rk-header transition-colors focus-within:border-rk-accent hover:border-rk-accent">
+      <button
+        type="button"
+        data-testid="asset-apercu"
+        onClick={() => onOpen?.(asset)}
+        disabled={!onOpen}
+        title={onOpen ? `Ouvrir ${label} dans Berlioz` : label}
+        className="flex flex-col text-left disabled:cursor-default"
+      >
+        <div className="flex h-[104px] items-center justify-center overflow-hidden bg-rk-field">
+          {preview === null ? (
+            <span className="rk-pulse-slow text-[11px] text-rk-ghost">chargement…</span>
+          ) : preview.mode === "image" ? (
+            <img
+              src={preview.data_url}
+              alt={label}
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : preview.mode === "text" ? (
+            <pre className="h-full w-full overflow-hidden px-4 py-3 text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
+              {preview.text}
+            </pre>
+          ) : (
+            <div className="flex flex-col items-center gap-1.5">
+              <span className=" border border-rk-mute px-2 py-1 text-[9.5px] text-rk-faint uppercase">
+                {asset.kind || "fichier"}
               </span>
-            )}
-          </div>
-        )}
+              {(preview.missing || preview.reason) && (
+                <span className="px-3 text-center text-[10px] text-rk-accent-txt">
+                  {preview.missing ? "fichier introuvable" : preview.reason}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex w-full flex-col gap-[5px] border-t border-rk-line px-3 py-2.5">
+          <span className="truncate text-[12.5px] font-medium text-rk-strong">{label}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-rk-faint">
+            <span className="size-[5px] flex-none bg-rk-dim" />
+            <span className="truncate uppercase">{asset.kind}</span>
+            <span className="truncate normal-case">· {formatRelative(asset.mtime)}</span>
+          </span>
+        </div>
+      </button>
+
+      {/* Le geste "application du systeme" est un BOUTON A LUI, pas un clic
+          pleine-carte ambigu : deux destinations differentes demandent deux
+          cibles differentes. Un asset disparu n'est pas ouvrable. */}
+      <div className="flex flex-none items-center justify-end border-t border-rk-line px-2 py-1.5">
+        <button
+          type="button"
+          data-testid="asset-ouvrir-systeme"
+          onClick={ouvrirDansSysteme}
+          disabled={asset.missing === true}
+          title={`Ouvrir ${label} dans l'application du systeme`}
+          className="rk-btn-3 text-[11px] disabled:opacity-40"
+        >
+          {/* Le libelle nomme la DESTINATION, pas le geste. « Ouvrir » seul
+              serait ambigu : le corps de la carte ouvre aussi, mais dans
+              Berlioz - et c'est exactement l'ambiguite que ce lot retire. */}
+          Ouvrir dans l'app
+        </button>
       </div>
-      <div className="flex flex-col gap-[5px] border-t border-rk-line px-3 py-2.5">
-        <span className="truncate text-[12.5px] font-medium text-rk-strong">{label}</span>
-        <span className="flex items-center gap-1.5 text-[11px] text-rk-faint">
-          <span className="size-[5px] flex-none bg-rk-dim" />
-          <span className="truncate uppercase">{asset.kind}</span>
-          <span className="truncate normal-case">· {formatRelative(asset.mtime)}</span>
-        </span>
-      </div>
-    </button>
+
+      {/* UN ECHEC D'OUVERTURE SE DIT. C'est tout le sujet de l'ordre : avant, un
+          catch vide rendait cette panne indistinguable d'un succes. */}
+      {echecOuverture && (
+        <p
+          data-testid="asset-ouverture-echec"
+          className="flex-none border-t border-rk-accent bg-rk-field px-3 py-1.5 text-[10.5px] leading-snug text-rk-accent-txt"
+        >
+          {echecOuverture}
+        </p>
+      )}
+    </div>
   );
 }
