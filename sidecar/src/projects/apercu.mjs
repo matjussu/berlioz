@@ -32,6 +32,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { unzipSync, strFromU8 } from "fflate";
 import { readProject, racineProjet } from "./model.mjs";
 import { cheminScannable, estAssetScanne } from "./scan.mjs";
@@ -87,6 +88,17 @@ const PARTIES_OOXML = {
 };
 
 const numeroSlide = (p) => Number(p.match(/slide(\d+)\.xml$/)?.[1] ?? 0);
+
+// Le script d'ouverture, embarque a cote du moteur. Meme patron que
+// poste/windows/pont.py : un fichier sur le disque, situe par rapport a ce
+// module, jamais un chemin devine.
+const SCRIPT_OUVERTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "windows", "ouvrir.ps1");
+
+// Delai au-dela duquel on cesse d'attendre le lancement. `Start-Process` rend la
+// main des que l'application est lancee, donc quelques secondes suffisent
+// largement ; ce delai est un filet contre un powershell qui ne rendrait jamais
+// la main, pas une mesure de la duree normale.
+const DELAI_LANCEMENT_MS = 20_000;
 
 /** Texte d'une partie XML OOXML. Les fins de paragraphe (w:p pour Word, a:p pour
  *  PowerPoint) et les chaines partagees (si pour Excel) deviennent des sauts de
@@ -201,72 +213,67 @@ export function bytesAsset(workspaceDir, slug, target) {
  * OUVRIR L'ASSET DANS L'APPLICATION DU SYSTEME. C'est LE MOTEUR qui ouvre.
  *
  * POURQUOI LE MOTEUR ET NON L'ECRAN (arbitrage Jarvis du 10/09/2026, ordre
- * 2026-09-10-1908, apres la recette Windows du lot precedent).
+ * 2026-09-10-1908). L'ecran appelait `openPath` du plugin Tauri ; la recette a
+ * rendu « Not allowed to open path \\wsl.localhost\... ». Le scope du plugin
+ * exige des entrees en plus de la permission (scope.rs:126-140), et un scope ne
+ * peut pas matcher un chemin UNC : Tauri canonicalise en `\\?\UNC\...` alors
+ * que le chemin configure ne l'est pas, et son rattrapage ne couvre que
+ * `Prefix::VerbatimDisk` (fs.rs:116-122). Un scope statique ne sait pas non plus
+ * exprimer « les racines de projets ». Ici la borne est `estAssetScanne` : la
+ * regle EXACTE du scan, donc les racines REELLES.
  *
- * Le premier jet laissait l'ecran appeler `openPath` du plugin Tauri. Mesure de
- * la recette : « Not allowed to open path \\wsl.localhost\... » - le chemin
- * etait bien traduit, c'est la porte d'apres qui fermait. Cause, dans
- * tauri-plugin-opener 2.5.4 (scope.rs:126-140) :
+ * DEUXIEME RECETTE, DEUXIEME ECHEC, ET LA VRAIE CAUSE. Le premier jet de ce
+ * verbe passait le chemin par une variable d'environnement, en copiant la crate
+ * `open` 5.4.0 (windows.rs:76-81). Mesure du 10/09 sur le chemin d'execution
+ * REEL du moteur : `$env:OPEN_RS_TARGET` arrive **VIDE** cote Windows, et
+ * Start-Process rend « L'argument est Null ou vide », exit 1. Une variable
+ * d'environnement posee par un process LINUX n'atteint PAS un process WINDOWS -
+ * seul ce que `WSLENV` declare traverse. La crate peut ecrire cette forme parce
+ * qu'elle tourne DEJA cote Windows ; recopiee depuis l'autre cote de la
+ * frontiere, elle perd exactement ce qui la fait marcher. La commande etait
+ * identique au caractere pres ; ce qui differait, c'est QUI la lancait.
  *
- *     fs_scope.is_allowed(path) && self.allowed.iter().any(|e| e.matches_path_program(with))
+ * Ma mesure du 10/09 qui avait fonde ce choix etait verte parce que je posais la
+ * variable A L'INTERIEUR de PowerShell, deja du bon cote.
  *
- * `self.allowed` est la liste des entrees de SCOPE ; `"opener:allow-open-path"`
- * en chaine nue accorde la commande sans declarer une seule entree, donc la
- * liste est vide et `.any()` rend false.
+ * D'OU LA FORME D'AUJOURD'HUI : le chemin part en PARAMETRE LIE d'un script
+ * embarque (`windows/ouvrir.ps1`), type et obligatoire. PowerShell le traite
+ * comme une valeur, jamais comme du code - c'est la propriete que garde le
+ * levier `open-chemin-concatene`. Mesure du 10/09, chemin d'execution exact du
+ * moteur : exit 0 ET la fenetre arrive (temoin d'inventaire, baseline avant).
  *
- * ET LE CORRECTIF EVIDENT N'AURAIT PAS TENU. Tauri canonicalise le chemin avant
- * de comparer (tauri-2.11.5, scope/fs.rs:420), ce qui donne sous Windows -
- * mesure du 10/09 par `GetFinalPathNameByHandleW`, l'API que `canonicalize`
- * utilise, controle positif inclus - `\\?\UNC\wsl.localhost\Ubuntu\home\...`.
- * Le chemin CONFIGURE, lui, n'est pas canonicalise (fs.rs:200-204), et le
- * rattrapage de `push_pattern` ne couvre que `Prefix::VerbatimDisk`
- * (fs.rs:116-122, « _ => false, // Other kinds of UNC paths »). Un scope UNC ne
- * matcherait donc jamais, et il echouerait EN SILENCE - le defaut meme qu'on
- * repare.
+ * ET LE VERBE LIT SON RESULTAT. Le jet precedent rendait `lance: true` EN DUR,
+ * sans lire le code de sortie, avec `stdio: "ignore"` : il a donc annonce un
+ * succes sur un `exit 1` dont l'erreur etait ecrite en clair sur stderr. C'est ce
+ * qui a produit le « rien ne se passe, sans message » de la recette - l'ecran
+ * n'avait rien a dire parce que le moteur lui disait que tout allait bien. Un
+ * `lance: true` en dur n'est pas une mesure, c'est une affirmation.
  *
- * D'ou ce verbe. La borne n'est plus un glob statique ecrit dans le .exe, c'est
- * `estAssetScanne` : la regle EXACTE du scan, donc les racines de projets
- * REELLES, qui changent quand Matteo en change. Un scope statique ne sait pas
- * exprimer cela ; il aurait fallu ouvrir tout le home WSL, et coder en dur le
- * nom de distro et d'utilisateur.
- *
- * LE CHEMIN NE TOUCHE JAMAIS UNE LIGNE DE COMMANDE. Il part par une VARIABLE
- * D'ENVIRONNEMENT (`OPEN_RS_TARGET`), lue par `Start-Process` - c'est
- * exactement ce que fait la crate `open` 5.4.0 (windows.rs:76-81), et c'est ce
- * qui empeche un nom de fichier de se faire passer pour des arguments.
- *
- * MESURE QUI FONDE LE CHOIX (10/09/2026) : cette commande exacte, sur un chemin
- * UNC, a REELLEMENT ouvert un pdf (fenetre Chrome) et un txt (Bloc-notes),
- * temoin d'inventaire de fenetres a l'appui, baseline relevee avant.
- *
- * ON N'ATTEND PAS LA FIN DU PROCESS : `Start-Process` rend la main des que
- * l'application est lancee, et le code de sortie de PowerShell ne dit RIEN de
- * l'ouverture (il rend 0 meme en echec, /verifier-wsl geste 4). Ce verbe rend
- * donc « la commande est partie », et le seul temoin d'ouverture reelle reste
- * l'inventaire des fenetres cote Windows.
+ * CE QUE `exit 0` NE PROUVE PAS, et il ne faut pas le lui faire dire : que la
+ * FENETRE est apparue. `Start-Process` accepte un lancement sans garantir un
+ * affichage. Le seul temoin d'affichage est l'inventaire des fenetres visibles
+ * cote Windows, et il appartient a la recette.
  *
  * FALSIFICATION : `asset-open-unguarded` (la borne saute),
  * `open-chemin-non-traduit` (le chemin POSIX part tel quel),
- * `open-chemin-concatene` (le chemin repasse par une ligne de commande).
+ * `open-chemin-concatene` (le chemin repasse par une ligne de commande),
+ * `open-resultat-non-lu` (le verbe reaffirme un succes sans lire l'issue).
  */
-export function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } = {}) {
+export async function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } = {}) {
   const g = garde(workspaceDir, slug, target, "asset-open-unguarded");
   if (g.manquant) return { ok: false, raison: "fichier introuvable" };
   if (g.refus) throw new Error(`ouverture refusee : ${g.refus}`);
   const abs = g.abs;
 
-  // Hors Windows, l'hote ouvre des chemins POSIX : rien a traduire, et c'est
-  // une reponse legitime, pas un echec.
   const surWindows = hoteWindows();
   let cible = abs;
 
   if (surWindows && !sabotaged("open-chemin-non-traduit")) {
     try {
       const win = execFileSync("wslpath", ["-w", abs], { encoding: "utf8" }).trim();
-      // Une traduction qui rend du vide, ou le chemin POSIX inchange, n'a pas
-      // traduit. PAS DE REPLI SILENCIEUX : `cheminWindows()` de
-      // poste/pont-windows.mjs:29-35 fait `catch { return p }` ; recopie ici, ce
-      // repli lancerait l'ouverture sur un chemin qui n'ouvre rien, sans un mot.
+      // PAS DE REPLI SILENCIEUX : `cheminWindows()` de poste/pont-windows.mjs:33
+      // fait `catch { return p }` ; recopie ici, ce repli lancerait l'ouverture
+      // sur un chemin qui n'ouvre rien, sans un mot.
       if (win === "" || win === abs) return { ok: false, raison: "traduction du chemin sans effet" };
       cible = win;
     } catch (e) {
@@ -281,57 +288,93 @@ export function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } = {}) {
 }
 
 /**
- * Le lancement lui-meme, isole pour deux raisons.
+ * Le lancement, et L'ATTENTE DE SON ISSUE.
  *
- * 1. Le levier `open-chemin-concatene` a besoin d'un point precis ou mordre.
- * 2. `spawnFn` est INJECTABLE, comme dans poste/pont-windows.mjs : la suite se
- *    mesure A SEC, sans ouvrir la moindre fenetre sur le bureau de Matteo. La
- *    doublure ne porte AUCUNE garantie - elle sert a LIRE ce qui serait lance
- *    (argv et environnement), et c'est justement ce qu'on veut prouver : que le
- *    chemin est dans l'environnement et JAMAIS dans argv. L'ouverture reelle,
- *    elle, ne se prouve que par le temoin d'inventaire de fenetres cote Windows.
+ * `spawnFn` est INJECTABLE, comme dans poste/pont-windows.mjs : la suite se
+ * mesure A SEC, sans ouvrir la moindre fenetre sur le bureau de Matteo. La
+ * doublure ne porte AUCUNE garantie - elle sert a LIRE ce qui serait lance
+ * (argv) et a simuler une issue. Ce qu'elle ne peut pas prouver, c'est qu'une
+ * fenetre apparaisse : cela n'appartient qu'a la recette.
  */
 function lancerOuverture(cible, surWindows, spawnFn) {
   const lancer = spawnFn ?? spawn;
+  let enfant;
+  let args;
+
   try {
     if (!surWindows) {
       // Bureau Linux : xdg-open, meme discipline (chemin en ARGUMENT).
-      const enfant = lancer("xdg-open", [cible], { stdio: "ignore", detached: true });
-      enfant?.unref?.();
-      return { ok: true, lance: true, chemin: cible, traduit: false };
-    }
-
-    if (sabotaged("open-chemin-concatene")) {
+      args = [cible];
+      enfant = lancer("xdg-open", args, { stdio: ["ignore", "ignore", "pipe"] });
+    } else if (sabotaged("open-chemin-concatene")) {
       // LE DEFAUT QU'ON REFUSE : le chemin entre dans la LIGNE DE COMMANDE. Un
-      // nom de fichier portant une apostrophe ou un point-virgule cesse alors
-      // d'etre une donnee et devient de la commande.
-      lancer(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath '${cible}'`],
-        { stdio: "ignore", detached: true },
-      )?.unref?.();
-      return { ok: true, lance: true, chemin: cible, traduit: true };
+      // nom de fichier portant une apostrophe cesse d'etre une donnee.
+      args = ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath '${cible}'`];
+      enfant = lancer("powershell.exe", args, { stdio: ["ignore", "ignore", "pipe"] });
+    } else {
+      // LA FORME SAINE : parametre lie d'un script embarque. Le script lui-meme
+      // est designe par un chemin traduit - il vit dans l'arbre WSL, et
+      // PowerShell l'accepte en UNC (mesure du 10/09).
+      const script = surWindows
+        ? execFileSync("wslpath", ["-w", SCRIPT_OUVERTURE], { encoding: "utf8" }).trim()
+        : SCRIPT_OUVERTURE;
+      args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Cible", cible];
+      enfant = lancer("powershell.exe", args, { stdio: ["ignore", "ignore", "pipe"] });
     }
-
-    // LA FORME SAINE : le chemin voyage par l'ENVIRONNEMENT, jamais par la
-    // ligne de commande. Copie de ce que fait la crate `open` (windows.rs:76-81).
-    const enfant = lancer(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:OPEN_RS_TARGET"],
-      { stdio: "ignore", detached: true, env: { ...process.env, OPEN_RS_TARGET: cible } },
-    );
-    enfant?.unref?.();
-    return { ok: true, lance: true, chemin: cible, traduit: true };
   } catch (e) {
-    return { ok: false, raison: `lancement impossible : ${String(e?.message ?? e).slice(0, 120)}` };
+    return Promise.resolve({ ok: false, raison: `lancement impossible : ${bref(e)}` });
   }
+
+  if (sabotaged("open-resultat-non-lu")) {
+    // LE DEFAUT DE LA RECETTE DU 10/09 : on n'attend rien, on n'ecoute rien, et
+    // on affirme un succes. C'est ce qui rendait l'echec MUET.
+    return Promise.resolve({ ok: true, lance: true, chemin: cible, traduit: surWindows });
+  }
+
+  return attendreIssue(enfant, cible, surWindows, args);
 }
+
+/** Attend la fin du lanceur et TRADUIT son issue, au lieu de l'affirmer. */
+function attendreIssue(enfant, cible, surWindows, args) {
+  return new Promise((resolve) => {
+    let fini = false;
+    let stderr = "";
+    const rendre = (r) => {
+      if (fini) return;
+      fini = true;
+      clearTimeout(minuteur);
+      resolve(r);
+    };
+
+    const minuteur = setTimeout(
+      () => rendre({ ok: false, raison: "le lanceur n'a pas rendu la main a temps" }),
+      DELAI_LANCEMENT_MS,
+    );
+
+    enfant?.stderr?.on?.("data", (d) => {
+      stderr += String(d);
+    });
+    enfant?.on?.("error", (e) => rendre({ ok: false, raison: `lancement impossible : ${bref(e)}` }));
+    enfant?.on?.("close", (code) => {
+      if (code === 0) return rendre({ ok: true, lance: true, chemin: cible, traduit: surWindows });
+      const detail = stderr.trim().split(/\r?\n/)[0]?.slice(0, 160);
+      rendre({
+        ok: false,
+        raison: detail
+          ? `l'application n'a pas ouvert le fichier : ${detail}`
+          : `l'application n'a pas ouvert le fichier (code ${code})`,
+      });
+    });
+  });
+}
+
+const bref = (e) => String(e?.message ?? e ?? "cause inconnue").slice(0, 120);
 
 /** L'app tourne-t-elle au-dessus de Windows ? Le moteur est TOUJOURS sous Linux
  *  (il est lance par `wsl.exe`), donc `process.platform` ne repond pas a la
  *  question. Le temoin est la presence de l'interop WSL, qui est exactement ce
- *  qui rend `wslpath` utile ET ce qui fait qu'openPath s'executera cote
- *  Windows. Surchargeable pour les tests (les deux sens, cf. regle 9). */
+ *  qui rend `wslpath` utile ET ce qui fait qu'on lancera un powershell Windows.
+ *  Surchargeable pour les tests (les DEUX sens, cf. regle 9). */
 function hoteWindows() {
   const forced = process.env.ROSTER_HOTE_WINDOWS;
   if (forced === "1") return true;

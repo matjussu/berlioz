@@ -535,6 +535,17 @@ const CASES = [
     breaks: "la liste blanche saute : n'importe quel fichier du disque devient ouvrable",
   },
   {
+    id: "OPEN-ISSUE",
+    guarantee: "project.asset.open LIT l'issue du lanceur au lieu d'affirmer un succes",
+    // LE defaut de la recette du 10/09 : le verbe rendait `lance: true` EN DUR,
+    // sans lire le code de sortie, avec stdio ignore. Il a donc annonce un
+    // succes sur un exit 1 dont l'erreur etait ecrite en clair - d'ou le « rien
+    // ne se passe, sans message ». Un succes affirme n'est pas un succes mesure.
+    script: "test-apercu-assets.mjs",
+    sabotage: "open-resultat-non-lu",
+    breaks: "le verbe reaffirme lance:true sans attendre ni lire l'issue : un echec redevient muet",
+  },
+  {
     id: "OPEN-ARGV",
     guarantee:
       "le chemin d'ouverture voyage par l'ENVIRONNEMENT, jamais dans une ligne de commande",

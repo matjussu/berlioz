@@ -5,7 +5,8 @@
 //   ROSTER_SABOTAGE=asset-apercu-unguarded   -> A4 rougit
 //   ROSTER_SABOTAGE=asset-bytes-unguarded    -> B4 rougit
 //   ROSTER_SABOTAGE=asset-bytes-sans-plafond -> B3 rougit
-//   ROSTER_SABOTAGE=asset-open-unguarded     -> O5 rougit
+//   ROSTER_SABOTAGE=asset-open-unguarded     -> O6 rougit
+//   ROSTER_SABOTAGE=open-resultat-non-lu     -> O4, O4b rougissent
 //   ROSTER_SABOTAGE=open-chemin-non-traduit  -> O2 rougit
 //   ROSTER_SABOTAGE=open-chemin-concatene    -> O3 rougit
 //
@@ -247,48 +248,79 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
   check(refuse, "B4: octets REFUSES hors liste blanche du scan (rougit sous asset-bytes-unguarded)");
 }
 
-// ---------- O : OUVERTURE NATIVE (le MOTEUR ouvre, ordre 2026-09-10-1908) ----------
+// ---------- O : OUVERTURE NATIVE (le MOTEUR ouvre, et il LIT son issue) ----------
 // A SEC : `spawnFn` est injecte, donc AUCUNE fenetre ne s'ouvre sur le bureau de
-// Matteo pendant la suite. La doublure ne porte aucune garantie - elle sert a
-// LIRE ce qui serait lance. L'ouverture reelle ne se prouve que par le temoin
-// d'inventaire de fenetres cote Windows, et elle est hors de portee d'ici.
+// Matteo. La doublure ne porte aucune garantie - elle sert a LIRE ce qui serait
+// lance et a simuler une issue. Qu'une fenetre apparaisse n'appartient qu'a la
+// recette : `Start-Process` accepte un lancement sans garantir un affichage.
 {
   const { ouvrirAssetNatif } = await import("./src/projects/apercu.mjs");
-  const espion = () => {
+  /** Doublure de spawn : enregistre l'appel et rejoue l'issue demandee. */
+  const espion = (code = 0, stderr = "") => {
     const vus = [];
-    const fn = (cmd, args, opts) => {
-      vus.push({ cmd, args, env: opts?.env ?? {} });
-      return { unref() {} };
+    const fn = (cmd, args) => {
+      vus.push({ cmd, args });
+      const handlers = {};
+      const enfant = {
+        on(ev, cb) {
+          handlers[ev] = cb;
+          return enfant;
+        },
+        stderr: { on: (_ev, cb) => stderr && cb(Buffer.from(stderr)) },
+      };
+      setTimeout(() => handlers.close?.(code), 0);
+      return enfant;
     };
     return { vus, fn };
   };
 
   process.env.ROSTER_HOTE_WINDOWS = "0";
   {
-    const e = espion();
-    const r = ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
+    const e = espion(0);
+    const r = await ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
     check(
-      r.ok === true && r.lance === true && e.vus.length === 1 && e.vus[0].cmd === "xdg-open" && e.vus[0].args[0] === PDF,
+      r.ok === true && r.lance === true && e.vus[0].cmd === "xdg-open" && e.vus[0].args[0] === PDF,
       `O1: hors Windows, l'ouverture part par xdg-open sur le chemin POSIX (recu ${JSON.stringify(r)})`,
     );
   }
 
   process.env.ROSTER_HOTE_WINDOWS = "1";
   {
-    const e = espion();
-    const r = ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
+    const e = espion(0);
+    const r = await ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
     const lance = e.vus[0];
     check(
-      r.ok === true && r.lance === true && r.traduit === true && !r.chemin.startsWith("/"),
+      r.ok === true && r.traduit === true && !r.chemin.startsWith("/"),
       `O2: sous Windows, le chemin est TRADUIT avant d'ouvrir (rougit sous open-chemin-non-traduit ; recu ${r.chemin})`,
     );
-    // LA PROPRIETE NEUVE du choix « le moteur ouvre » : le chemin voyage par
-    // l'ENVIRONNEMENT et n'apparait dans AUCUN argument. Un nom de fichier ne
+    // LA PROPRIETE DE SECURITE : le chemin est un PARAMETRE LIE, il suit
+    // `-Cible` et n'est jamais colle dans un `-Command`. Un nom de fichier ne
     // peut donc pas se faire passer pour de la commande.
-    const dansArgv = (lance?.args ?? []).some((a) => String(a).includes(r.chemin));
+    const i = (lance?.args ?? []).indexOf("-Cible");
+    const enCommande = (lance?.args ?? []).some((a) => String(a).startsWith("Start-Process"));
     check(
-      lance?.cmd === "powershell.exe" && lance?.env?.OPEN_RS_TARGET === r.chemin && !dansArgv,
-      `O3: le chemin part par l'ENVIRONNEMENT, jamais dans argv (rougit sous open-chemin-concatene ; argv=${JSON.stringify(lance?.args)})`,
+      lance?.cmd === "powershell.exe" && i >= 0 && lance.args[i + 1] === r.chemin && !enCommande,
+      `O3: le chemin suit -Cible en PARAMETRE, aucun -Command ne le porte (rougit sous open-chemin-concatene ; argv=${JSON.stringify(lance?.args)})`,
+    );
+    check(
+      (lance?.args ?? []).includes("-File") && (lance?.args ?? []).some((a) => String(a).endsWith("ouvrir.ps1")),
+      "O3b: c'est bien le script embarque qui est lance, pas une commande improvisee",
+    );
+  }
+
+  // LE VECTEUR DE LA RECETTE DU 10/09. Le lanceur echoue, et le verbe doit le
+  // DIRE au lieu de reaffirmer un succes. C'est le defaut qui a produit « rien
+  // ne se passe, sans message » : lance:true etait ecrit en dur.
+  {
+    const e = espion(3, "Cette commande ne peut pas etre executee");
+    const r = await ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
+    check(
+      r.ok === false && /n'a pas ouvert le fichier/.test(r.raison ?? ""),
+      `O4: un lanceur qui rend un code NON NUL donne ok:false (rougit sous open-resultat-non-lu ; recu ${JSON.stringify(r)})`,
+    );
+    check(
+      /Cette commande ne peut pas/.test(r.raison ?? ""),
+      `O4b: la raison porte ce que le lanceur a REELLEMENT dit sur stderr, pas un message generique (recu ${r.raison})`,
     );
   }
 
@@ -297,40 +329,35 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
     const DISPARU = path.join(REPO, "efface.pdf");
     fs.writeFileSync(DISPARU, "%PDF-1.4\n");
     fs.rmSync(DISPARU);
-    const e = espion();
-    const r = ouvrirAssetNatif(WS, "chantier", DISPARU, { spawnFn: e.fn });
+    const e = espion(0);
+    const r = await ouvrirAssetNatif(WS, "chantier", DISPARU, { spawnFn: e.fn });
     check(
       r.ok === false && /introuvable/.test(r.raison ?? "") && e.vus.length === 0,
-      "O4: fichier disparu -> ok:false qui DIT pourquoi, et RIEN n'est lance",
+      "O5: fichier disparu -> ok:false qui DIT pourquoi, et RIEN n'est lance",
     );
   }
 
-  // LA BORNE. C'est elle qui remplace le scope statique du plugin : seul un
-  // asset du projet s'ouvre, et la regle est celle du scan, pas un glob.
+  // LA BORNE. Elle remplace le scope statique du plugin : seul un asset du
+  // projet s'ouvre, et la regle est celle du scan, pas un glob.
   {
-    const e = espion();
+    const e = espion(0);
     let refuse = false;
     try {
-      ouvrirAssetNatif(WS, "chantier", "/etc/hostname", { spawnFn: e.fn });
+      await ouvrirAssetNatif(WS, "chantier", "/etc/hostname", { spawnFn: e.fn });
     } catch {
       refuse = true;
     }
     check(
       refuse && e.vus.length === 0,
-      "O5: ouverture REFUSEE hors liste blanche du scan, et rien n'est lance (rougit sous asset-open-unguarded)",
+      "O6: ouverture REFUSEE hors liste blanche du scan, et rien n'est lance (rougit sous asset-open-unguarded)",
     );
   }
 
   delete process.env.ROSTER_HOTE_WINDOWS;
-  // CABLAGE, sur un chemin qui sera REFUSE. Sans ce vecteur, tout le bloc
-  // ci-dessus resterait vert sur un verbe que l'ecran ne pourrait pas appeler.
-  //
-  // POURQUOI SUR UN REFUS ET NON SUR UN SUCCES. Le superviseur du test n'a pas
-  // de `spawnFn` injecte : un appel qui aboutit ouvrirait pour de VRAI une
-  // fenetre sur le bureau de Matteo. Un harnais ne touche pas a l'etat de
-  // l'utilisateur. Le refus traverse la meme chaine RPC et prouve DEUX choses a
-  // la fois - que le verbe est joignable, et que la borne tient jusqu'au bout
-  // du transport, pas seulement dans le module.
+  // CABLAGE, sur un chemin qui sera REFUSE : le superviseur du test n'a pas de
+  // doublure, un appel qui aboutit ouvrirait une VRAIE fenetre. Le refus
+  // traverse la meme chaine RPC et prouve deux choses - le verbe est joignable,
+  // et la borne tient jusqu'au bout du transport.
   let refuseParRpc = false;
   try {
     await s.rpc("project.asset.open", { slug: "chantier", path: "/etc/hostname" });
@@ -339,7 +366,7 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
   }
   check(
     refuseParRpc,
-    "O6: project.asset.open est joignable par RPC et y REFUSE un chemin hors racine (cablage + borne de bout en bout)",
+    "O7: project.asset.open est joignable par RPC et y REFUSE un chemin hors racine (cablage + borne de bout en bout)",
   );
 }
 
@@ -362,7 +389,7 @@ fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nAPERCU LEGER + VIGNETTE OFFICE + OCTETS + OUVERTURE : A1-A6, V1-V5, B1-B4, O1-O6, R1-R2 = PASS"
+    ? "\nAPERCU LEGER + VIGNETTE OFFICE + OCTETS + OUVERTURE : A1-A6, V1-V5, B1-B4, O1-O7, R1-R2 = PASS"
     : `\nAPERCU LEGER + OCTETS + OUVERTURE : ${failures} echec(s)`,
 );
 process.exit(failures === 0 ? 0 : 1);
