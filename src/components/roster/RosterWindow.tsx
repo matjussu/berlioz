@@ -111,9 +111,16 @@ export function RosterWindow() {
     if (state.intendance?.close_a) r.refreshAgents();
   }, [state.intendance?.close_a]);
 
-  const arretes = state.order.filter(
-    (s) => state.agents[s]?.status === STATUS.STOPPED || state.agents[s]?.status === STATUS.ERROR,
-  ).length;
+  // LA FLOTTE, COMPTEE DIRECTEMENT (lot 0b). La barre haute V7 annonce les
+  // agents ACTIFS et non plus ceux a l'arret. Le compte est fait sur le statut
+  // reel de chaque agent, PAS par soustraction `total - arretes` : un slug
+  // present dans `order` mais absent de `agents` (une liste qui arrive avant
+  // l'autre, le temps d'un rendu) compterait alors comme actif alors qu'on ne
+  // sait rien de lui. Ici il n'est compte nulle part, ce qui est la verite.
+  const actifs = state.order.filter((s) => {
+    const st = state.agents[s]?.status;
+    return st != null && st !== STATUS.STOPPED && st !== STATUS.ERROR;
+  }).length;
 
   // ECRAN DE SECOURS. Trois cas le declenchent : le moteur n'a pas encore
   // repondu (boot), il a REFUSE de demarrer (boot), ou il est TOMBE en cours de
@@ -153,7 +160,7 @@ export function RosterWindow() {
       <BarreHaute
         onglet={onglet}
         decisions={file.length}
-        agentsArretes={arretes}
+        agentsActifs={actifs}
         agentsTotal={state.order.length}
         quota={state.quota}
         onOnglet={(o) => {

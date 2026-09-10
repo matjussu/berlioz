@@ -12,20 +12,20 @@ import { Composer } from "./Composer";
 import { ApprovalCard } from "./ApprovalCard";
 import { ChannelBanner, StartingState, StoppedState } from "./states";
 import { STATUS } from "@/lib/status-agent.mjs";
-import { statutAffiche } from "@/lib/etat-agent.mjs";
+import { ChipEtatAgent } from "./ChipEtat";
 import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
 
 // Clefs calculees depuis le contrat : `Record<AgentState, string>` force tsc a
 // exiger les CINQ valeurs. Ajouter une valeur au contrat sans l'etiqueter ici
 // casse la compilation - le bureau est verrouille par le type (le mobile l'est
 // par le vecteur runtime).
-const STATUS_LABEL: Record<AgentStatus["status"], string> = {
-  [STATUS.STOPPED]: "Arrêté",
-  [STATUS.STARTING]: "Démarrage",
-  [STATUS.IDLE]: "Au repos",
-  [STATUS.WORKING]: "En cours",
-  [STATUS.ERROR]: "Erreur",
-};
+// LE VERROU D'EXHAUSTIVITE A DEMENAGE, IL N'A PAS DISPARU (lot 0b). La table
+// `STATUS_LABEL: Record<AgentStatus["status"], string>` vivait ici et forcait
+// tsc a couvrir les cinq statuts du contrat. Elle est remplacee par la table
+// `ETATS: Record<CleEtat, Forme>` de ChipEtat.tsx, qui couvre les memes cinq
+// statuts PLUS les quatre etats du langage 1l - et `<ChipEtat etat={agent.status}>`
+// verifie en plus que tout statut du contrat est bien une cle de ce
+// vocabulaire. Le verrou est donc strictement plus serre qu'avant.
 
 export function AgentPane({
   agent,
@@ -107,10 +107,14 @@ export function AgentPane({
             </span>
           ) : (
             // ÉTAT FIN (Lot 5) : Endormi / En file quand l'état le dit, sinon le
-            // libellé ordinaire (STATUS_LABEL reste le verrou d'exhaustivité typé).
-            <span className="rk-libelle mr-2">
-              {statutAffiche(agent).libelle ?? STATUS_LABEL[agent.status]}
-            </span>
+            // statut ordinaire. Le libellé nu a laissé la place au BADGE du
+            // langage 1l (lot 0b) : un mot en petites capitales grises disait
+            // « arrêté » exactement comme il disait « au repos », alors que ces
+            // deux-là ne veulent pas dire la même chose du tout. Le badge donne
+            // à chacun un trait, une texture et une puce.
+            // `ChipEtatAgent` lit la MÊME source (`statutAffiche`) : la
+            // dérivation n'est pas refaite ici, seulement rendue.
+            <ChipEtatAgent agent={agent} className="mr-2" />
           )}
           {/* ENDORMIR (C4). Visible SEULEMENT quand l'agent tourne : endormir un
               agent arrete n'a pas de sens, et un bouton grise sur un etat ou il

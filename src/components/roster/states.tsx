@@ -67,7 +67,16 @@ export function ConnectingState({
         data-contexte={enSession ? "session" : "boot"}
         className="rk-fade flex flex-1 flex-col items-center justify-center px-10"
       >
-        <div className="flex w-full max-w-[70ch] flex-col border border-rk-rule bg-rk-panel">
+        {/* LA CARTE DU SYSTEME, premier consommateur de l'ombre dure (lot 0b).
+            `.rk-carte` porte le fond de feuille et le filet plein ;
+            `.rk-ombre-dure` porte les 6 px de decalage net et, surtout, LEVE la
+            regle `box-shadow: none !important` de @layer base - c'est la seule
+            facon d'avoir une ombre dans ce systeme, et il faut la demander.
+            Le lot 0a avait pose --rk-ombre et --rk-ombre-dure sans lecteur en
+            l'ecrivant : "un jeton sans consommateur n'est pas une garantie".
+            Cet ecran est le lecteur, et c'est la famille visuelle que le rideau
+            de chargement rejoindra au lot 0b-2. */}
+        <div className="rk-carte rk-ombre-dure flex w-full max-w-[70ch] flex-col">
           <div className="flex items-center gap-3 border-b border-rk-rule px-5 py-3">
             {/* Vermillon : il y a un geste a faire, et il est dit plus bas. */}
             <span className="flex size-[18px] flex-none items-center justify-center bg-rk-accent text-[12px] font-bold text-rk-accent-fg">

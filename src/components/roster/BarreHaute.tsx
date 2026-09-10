@@ -1,24 +1,42 @@
-// BARRE HAUTE : les quatre onglets, le quota, l'heure.
+// BARRE HAUTE V7 - la marque, les cinq onglets, le theme, le quota, la flotte,
+// l'heure.
 //
-// C'est la seule navigation de premier rang. Les planches en montrent deux
-// onglets ; l'arbitrage du 25/07 en pose quatre, REGLAGES absorbant les
-// surfaces rares (canaux, assistant, rituels, regles, vue mobile, import,
-// creation d'agent) plutot que de les laisser dans une colonne laterale ou
-// elles n'avaient aucun rapport avec les agents qu'elle listait.
+// C'est la seule navigation de premier rang. Les planches de juillet en
+// montraient deux onglets ; l'arbitrage du 25/07 en posait quatre ; V7 en pose
+// CINQ (design system 5.1) - GRAPHE prend sa place a cote d'ACCUEIL, PLANNING,
+// PROJETS et REGLAGES. L'onglet existait deja dans l'application depuis le
+// 08/09 : ce lot lui donne sa forme, pas son existence.
 //
-// LE COMPTEUR DE DECISIONS EST EN VERMILLON, et c'est le seul de cette barre :
-// c'est la seule chose ici sur laquelle on peut agir. Le quota informe, l'heure
-// informe, les onglets se parcourent. Une decision attend.
+// LES PORTES NE BOUGENT PAS, ET C'EST LA GARANTIE DE CE LOT.
+// `data-surface="barre-haute"` reste la prise "l'application est montee et le
+// moteur a repondu" ; les libelles FRANCAIS des onglets restent des selecteurs
+// (`button:text-is('Réglages')` dans verify/portes.mjs), donc ils sont ecrits
+// tels quels dans le JSX et mis en capitales par le CSS - `text-transform` ne
+// touche pas au `textContent`, c'est ce qui permet aux deux de coexister ;
+// `data-action="basculer-theme"` reste sur l'interrupteur.
 //
-// L'HEURE EST LA VRAIE HEURE. Elle passe par l'horloge epinglable pour que les
-// captures soient comparables, mais ce mecanisme est inerte hors harnais : en
-// usage, cet affichage est celui de la pendule du poste.
+// LA HAUTEUR PASSE DE 52 A 72 PX (design system 5.1, "Header (72px)"). Ce n'est
+// pas du confort : la plaque de la marque fait 40 px, et sous 72 px elle
+// touchait les deux filets. D1 - quand V7 et juillet se contredisent sur le
+// visuel, V7 tranche.
+//
+// L'ORDRE DE SACRIFICE, DECLARE. L'invariant de fenetre demande que chaque
+// surface dise ce qui se comprime et ce qui disparait en premier. Ici, de la
+// premiere perte a la derniere :
+//   1. l'heure de reinitialisation du quota  (cellule < 560 px) - deja dans l'infobulle
+//   2. les barres de jauge et les libelles longs (cellule < 300 px) - le carre compact
+//   3. le calage des onglets, 22 px -> 12 px  (fenetre < 1280 px)
+//   4. le logotype BERLIOZ, la plaque reste   (fenetre < 1180 px)
+//   5. le libelle du theme, le carre reste    (fenetre < 1200 px)
+// Ce qui ne part JAMAIS : les cinq onglets, les deux pourcentages, le compte
+// d'agents, l'heure. Mesure du debord aux trois largeurs, et temoin qui sait
+// rougir : verify/barre-haute.verif.mjs (`pnpm verify:barre`).
 
-import { useEffect, useState } from "react";
 import type { QuotaView } from "@/lib/agentHost";
-import { maintenant } from "@/lib/horloge";
 import { JaugeQuota } from "./JaugeQuota";
 import { InterrupteurTheme } from "./InterrupteurTheme";
+import { MarqueBerlioz } from "./MarqueBerlioz";
+import { Horloge } from "./Horloge";
 
 export type Onglet = "accueil" | "planning" | "graphe" | "projets" | "reglages";
 
@@ -30,51 +48,10 @@ const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "reglages", libelle: "Réglages" },
 ];
 
-function Horloge() {
-  const [t, setT] = useState(() => maintenant());
-  useEffect(() => {
-    // Une pendule se remet a l'heure a la minute, pas a la seconde : afficher
-    // les secondes obligerait a repeindre soixante fois plus souvent pour une
-    // information que personne ne lit sur cet ecran.
-    const id = setInterval(() => setT(maintenant()), 20_000);
-    return () => clearInterval(id);
-  }, []);
-  const d = new Date(t);
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return (
-    // `data-horloge` : le SEUL element non deterministe de cette barre. Il
-    // porte une marque pour qu'une capture de reference puisse le masquer -
-    // sans elle, toute baseline incluant la barre haute echouerait a la minute
-    // suivante, et on prendrait l'habitude de la regenerer sans la lire. C'est
-    // le defaut mesure le 01/08 sur la baseline du panneau « vue mobile ».
-    <span
-      data-horloge
-      // `data-chiffre` : cet element porte un NOMBRE, donc il ne supporte pas
-      // d'etre coupe au bord de la barre - "23:48" ampute se lit "23:4". Le
-      // vecteur verify/theme-bascule.verif.mjs parcourt tous les porteurs de
-      // cette marque a 1024 et exige que chacun soit entierement dedans ou
-      // entierement dehors. Les LIBELLES, eux, ont le droit d'etre coupes : un
-      // mot ampute se voit, un chiffre ampute se lit.
-      data-chiffre="horloge"
-      className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
-    >
-      {hh}
-      {/* Le deux-points en vermillon vient des planches : c'est la seule
-          etincelle de couleur de la barre. Il passe par le vermillon de TEXTE
-          (assombri pour le papier clair) et non par l'aplat : mesure du 26/07,
-          le vermillon d'aplat en texte donne 2,92:1, sous le seuil AA. Garder
-          l'intention de la planche sans garder son illisibilite. */}
-      <span className="text-rk-accent-txt">:</span>
-      {mm}
-    </span>
-  );
-}
-
 export function BarreHaute({
   onglet,
   decisions,
-  agentsArretes,
+  agentsActifs,
   agentsTotal,
   quota,
   onOnglet,
@@ -82,26 +59,30 @@ export function BarreHaute({
   onglet: Onglet;
   /** Nombre de decisions en attente. Zero est une MESURE : la file est vide. */
   decisions: number;
-  agentsArretes: number;
+  /** Agents dont le processus tourne (ni arrete, ni tombe). Zero est une mesure. */
+  agentsActifs: number;
   agentsTotal: number;
   quota: QuotaView | null;
   onOnglet: (o: Onglet) => void;
 }) {
   return (
-    // `data-surface="barre-haute"` remplace `data-surface="colonne"` comme
-    // prise de verification "l'application est montee et le moteur a repondu".
-    // La colonne laterale a disparu avec ce lot ; quinze vecteurs l'attendaient.
-    // La barre haute est son equivalent EXACT sur ce point : elle ne se rend
-    // que lorsque le moteur a repondu et qu'au moins un agent existe.
+    // `data-surface="barre-haute"` est la prise de verification "l'application
+    // est montee et le moteur a repondu" : elle ne se rend que lorsque le
+    // moteur a repondu et qu'au moins un agent existe. Quinze vecteurs en
+    // dependent.
     <header
       data-surface="barre-haute"
-      className="flex h-[52px] flex-none items-stretch border-b border-rk-rule bg-rk-header"
+      className="flex h-[72px] flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header"
     >
-      <div className="flex items-center px-5">
-        <span className="rk-libelle-fort">Berlioz</span>
+      {/* LA MARQUE, composant unique (MarqueBerlioz). Filet a droite : la
+          maquette separe la marque de la navigation, parce que ce n'est pas un
+          onglet et qu'un logo cliquable au bout d'une rangee d'onglets se
+          clique par erreur. */}
+      <div className="flex flex-none items-center border-r border-rk-line px-4 min-[1180px]:px-6">
+        <MarqueBerlioz taille={40} logotype="auto" />
       </div>
 
-      <nav className="flex items-stretch" aria-label="Navigation principale">
+      <nav className="flex flex-none items-stretch" aria-label="Navigation principale">
         {ONGLETS.map((o) => {
           const actif = o.id === onglet;
           return (
@@ -111,20 +92,24 @@ export function BarreHaute({
               onClick={() => onOnglet(o.id)}
               aria-current={actif ? "page" : undefined}
               className={[
-                "flex items-center gap-2.5 border-l border-rk-line px-4 text-[10px] tracking-[0.14em] uppercase transition-colors duration-100",
+                "flex items-center gap-2 border-r border-rk-line px-3 text-[11px] font-bold tracking-[0.14em] uppercase transition-colors duration-100 min-[1280px]:px-[22px]",
+                // ONGLET ACTIF : PLEIN D'ENCRE (design system 5.1). Pas un
+                // filet plus epais, pas une teinte : un renversement complet.
+                // C'est ce qui se lit du coin de l'oeil, et c'est le seul
+                // plein d'encre de cette barre.
                 actif
                   ? "bg-rk-act text-rk-act-fg"
                   : "text-rk-dim hover:bg-rk-sel hover:text-rk-bright",
-                o.id === "reglages" ? "border-r" : "",
               ].join(" ")}
             >
               {o.libelle}
               {/* Le compteur n'apparait QUE s'il y a quelque chose a decider.
-                  Un "0" en vermillon permanent finirait par ne plus rien dire,
-                  et un badge gris dirait "il n'y a rien" avec l'insistance de
-                  quelque chose qui compte. */}
+                  Un "0" en orange permanent finirait par ne plus rien dire, et
+                  un badge gris dirait "il n'y a rien" avec l'insistance de
+                  quelque chose qui compte. Encre sur orange : papier sur orange
+                  donne 2,85:1 (mesure du 10/09), l'encre 5,37:1. */}
               {o.id === "accueil" && decisions > 0 && (
-                <span className="bg-rk-accent px-1.5 text-[10px] font-bold text-rk-accent-fg">
+                <span className="bg-rk-accent px-1.5 py-px text-[10px] leading-[1.4] font-bold text-rk-accent-fg">
                   {decisions}
                 </span>
               )}
@@ -133,41 +118,64 @@ export function BarreHaute({
         })}
       </nav>
 
-      {/* QUOTA : indicateur GLOBAL, a sa place en barre haute comme dans les
-          planches. Il descend de la colonne laterale, ou il faisait croire a
-          une valeur par agent. */}
-      {/* `min-w-0` : SANS LUI, RIEN NE CEDE. Un enfant de flexbox refuse par
-          defaut de descendre sous sa largeur de contenu, et le contenu de cette
-          cellule est en `whitespace-nowrap`. Mesure du 2026-09-10 a 1024 de
-          large, sur main et AVANT ce lot : la barre reclamait 1507 px pour 1024
-          disponibles, et ce sont le compteur d'agents et l'horloge - les
-          cellules de droite - qui sortaient de l'ecran. Personne ne l'avait vu
-          parce que le conteneur est en `overflow-hidden` : ca ne defile pas, ca
-          disparait en silence.
-          Avec `min-w-0`, c'est le quota qui cede, et il cede le premier parce
-          qu'il est la seule cellule de cette barre a etre extensible. La barre
-          haute V7 du lot 0b regle le fond (jauges en carre compact a 1024) ;
-          ici on retablit seulement l'ordre de sacrifice. */}
-      <div className="@container flex min-w-0 flex-1 items-center justify-start overflow-hidden px-6">
+      {/* QUOTA : indicateur GLOBAL, a sa place en barre haute comme dans la
+          maquette. Il descend de la colonne laterale, ou il faisait croire a
+          une valeur par agent.
+
+          `min-w-0` : SANS LUI, RIEN NE CEDE. Un enfant de flexbox refuse par
+          defaut de descendre sous sa largeur de contenu. Mesure du 2026-09-10 a
+          1024 de large, sur main AVANT le lot 0a : la barre reclamait 1507 px
+          pour 1024, et ce sont le compteur d'agents et l'horloge qui sortaient
+          de l'ecran, en silence (`overflow-hidden` : ca ne defile pas, ca
+          disparait). Avec `min-w-0`, c'est le quota qui cede, et il cede le
+          premier parce qu'il est la seule cellule extensible.
+          `@container` porte sur la CELLULE et pas sur la fenetre : c'est la
+          largeur disponible ICI qui decide de la forme compacte, et elle ne
+          depend pas que de la fenetre (le nombre d'onglets joue aussi).
+
+          `min-w-0` EST DEVENU UNE CEINTURE, et il faut le dire : mesure du
+          2026-09-11, le retirer ne change plus rien (0 px de debord aux trois
+          largeurs). `container-type: inline-size` - pose par `@container` -
+          detache deja la largeur de cette cellule de celle de son contenu. Il
+          reste parce qu'il ne coute rien et qu'il redeviendrait porteur le jour
+          ou la requete de conteneur partirait ; il n'est PAS ce qui garantit
+          que la barre tient. Ce qui la garantit est la forme compacte
+          elle-meme, et c'est elle que le levier de falsification casse. */}
+      <div
+        data-cellule="quota"
+        className="@container flex min-w-0 flex-1 items-stretch justify-end overflow-hidden"
+      >
         <JaugeQuota quota={quota} />
       </div>
 
       {/* L'INTERRUPTEUR DE THEME EST LA PREMIERE CELLULE DE LA DROITE (design
-          system V7, 5.1). Il est pose des ce lot parce que le theme a besoin
-          d'une porte visible : sans elle, le mode sombre resterait ce qu'il
-          etait, une preference du systeme qu'on subit. La barre elle-meme est
-          refaite au lot 0b ; cette cellule y restera. */}
+          system 5.1). Il est pose depuis le lot 0a parce que le theme a besoin
+          d'une porte visible ; cette barre-ci le garde a sa place. */}
       <InterrupteurTheme />
 
-      <div className="flex items-center gap-6 px-5">
-        <span className="flex items-baseline gap-2 whitespace-nowrap">
+      {/* LA FLOTTE. La maquette ecrit "2 ACTIFS" avec le nombre en ORANGE ;
+          l'application garde le chiffre en ENCRE, et c'est un ecart NOMME. La
+          regle de juillet, reconduite au lot 0a dans index.css, reserve
+          l'orange a ce sur quoi on peut agir - un compte d'agents informe, on
+          n'agit pas dessus. Sur un ecran ou six choses sont orange, l'orange ne
+          designe plus rien.
+
+          Le DENOMINATEUR reste, lui aussi contre la maquette : "2" seul ne dit
+          pas la meme chose selon qu'il y a quatre agents ou douze, et
+          l'application affichait deja les deux nombres. D7 - un geste ou une
+          information qui disparait est une decision, pas un effet de bord. */}
+      <div className="flex flex-none items-center gap-5 border-l border-rk-line px-4 min-[1280px]:gap-6 min-[1280px]:px-5">
+        <span
+          className="flex items-baseline gap-2 whitespace-nowrap"
+          title={`${agentsActifs} agent(s) dont le processus tourne, sur ${agentsTotal} déclaré(s). Un agent arrêté ou tombé en erreur n'est pas compté.`}
+        >
           <span
             data-chiffre="agents"
             className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
           >
-            {agentsArretes}/{agentsTotal}
+            {agentsActifs}/{agentsTotal}
           </span>
-          <span className="rk-libelle-fin">à l'arrêt</span>
+          <span className="rk-libelle-fin">actifs</span>
         </span>
         <Horloge />
       </div>
