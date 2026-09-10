@@ -63,11 +63,18 @@ let readyLine = null;
 // connexion, sinon la surface Actions machine est vide au demarrage (le backlog est
 // a usage unique). Le superviseur l'emet des le ready ; on garde le DERNIER.
 let dernierPoste = null;
+// Lot 0b (V7) : `quota.observed` RETENU pour la meme raison, et pour une de plus -
+// le superviseur ne l'emet qu'au CHANGEMENT de la vue (usage-oauth.mjs, `aChange`),
+// donc un client arrive apres coup n'en verra pas un seul tant que le pourcentage
+// ne bouge pas, et affichera "non mesure" alors que la mesure existe. On garde la
+// DERNIERE vue connue. Le pourquoi complet et la mesure du 11/09 : dev-bridge-retention.mjs.
+let dernierQuota = null;
 
 readJsonLines(sup.stdout, (msg) => {
   const line = JSON.stringify(msg);
   if (msg.event === "supervisor.ready") readyLine = line;
   if (msg.event === "poste.journal" && evenementRetenuPourConnexion("poste.journal")) dernierPoste = line;
+  if (msg.event === "quota.observed" && evenementRetenuPourConnexion("quota.observed")) dernierQuota = line;
   if (client?.readyState === 1) client.send(line);
   else backlog.push(line);
 });
@@ -196,6 +203,9 @@ wss.on("connection", (ws) => {
   // disque des le demarrage, pas seulement apres un geste). Le guard evite le double
   // envoi si le backlog le portait deja (1re connexion).
   if (dernierPoste && !lignes.includes(dernierPoste)) ws.send(dernierPoste);
+  // Lot 0b : la DERNIERE vue de quota connue, a chaque connexion. Meme garde de
+  // double envoi que ci-dessus (le backlog la porte deja a la 1re connexion).
+  if (dernierQuota && !lignes.includes(dernierQuota)) ws.send(dernierQuota);
   for (const line of lignes) ws.send(line);
   ws.on("message", (data) => {
     sup.stdin.write(String(data).trim() + "\n");

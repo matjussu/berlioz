@@ -1028,6 +1028,20 @@ export const SABOTAGES = {
   "poste-journal-connexion-coupee":
     "le dev-bridge ne retient plus poste.journal pour re-envoi a chaque connexion : une connexion sans aucun geste ne recoit plus le journal du disque, la surface Actions machine reste vide au demarrage (correctif lot 3bis tombe).",
 
+  // ---- REFONTE V7, LOT 0b (11/09) : MEME MOTIF, EVENEMENT DIFFERENT.
+  // `quota.observed` n'est emis QU'AU CHANGEMENT de la vue publique
+  // (usage-oauth.mjs, `aChange`). Un client arrive apres l'emission ne le recoit
+  // jamais et affiche le creux "non mesure" alors que le moteur a la mesure - pendant
+  // des heures, jusqu'a ce que le pourcentage bouge vraiment. Le pont retient donc la
+  // DERNIERE vue connue et la re-envoie a CHAQUE connexion.
+  // Ce levier coupe la retention -> une connexion qui arrive apres l'emission
+  // retrouve exactement le defaut du 10/09 -> le vecteur qui exige "l'ecran porte la
+  // mesure des la connexion" ROUGIT. C'est aussi ce qui rendait le vecteur
+  // 18-donnees-mesurees intermittent (mesure du 11/09 : 35 %/62 % a un run, creux
+  // "non mesure" au run suivant, sans qu'une ligne ait change).
+  "quota-non-rejoue":
+    "le dev-bridge ne retient plus quota.observed pour re-envoi a chaque connexion : un client qui se connecte apres l'emission affiche 'non mesure' alors que le moteur a la mesure, jusqu'au prochain changement reel de pourcentage (correctif lot 0b tombe).",
+
   // ---- Chantier ASSETS DU TABLEAU DE BORD PROJET (10/09, ordre
   // 2026-09-10-0025). Deux leviers d'UI, dont le comportement vit dans
   // src/lib/assets-vue.mjs et dont le miroir navigateur est src/lib/uiSabotage.ts.
