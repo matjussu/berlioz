@@ -1046,6 +1046,24 @@ export const SABOTAGES = {
     "le depot redevient DERIVE seulement, comportement d'avant le 10/09 : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot.",
   "liens-icone-toujours-neutre":
     "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu.",
+
+  // --- consigne posee par le moteur (C6, 10/09) ---
+  //
+  // Les deux visages du meme defaut, et il faut les DEUX : une bulle qui
+  // manque et une bulle qui double sont symetriques, et un seul levier
+  // laisserait la moitie de la propriete sans temoin.
+  //
+  // Le premier remet l'etat d'avant le 10/09 : le moteur envoie la consigne a
+  // l'enfant sans rien emettre, la fenetre de l'intendant s'ouvre sur un fil
+  // vide, et on ne sait ni ce qui a ete demande ni que quelque chose se passe.
+  "consigne-sans-bulle":
+    "chatSend cesse d'emettre chat.consigne : un tour parti du moteur (import, creation) n'apparait NULLE PART dans le fil - l'etat d'avant le 10/09, ou la fenetre de l'intendant s'ouvrait vide.",
+  // Le second est le risque que la correction elle-meme introduit, et c'est
+  // pour ca qu'il ne peut pas etre laisse sans temoin : si le moteur posait la
+  // bulle AUSSI sur la saisie locale, chaque message tape apparaitrait deux
+  // fois - une fois par l'ecran (bulle optimiste), une fois par le moteur.
+  "consigne-aussi-sur-saisie":
+    "chatSend emet chat.consigne meme pour la saisie locale : l'ecran a deja pose sa bulle optimiste, donc chaque message tape apparait DEUX fois dans le fil.",
 };
 
 /**

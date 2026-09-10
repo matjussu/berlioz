@@ -38,8 +38,26 @@ import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/intendance-child.mjs");
+
+// LEVIER D'INTERFACE, injecte par l'operateur (meme idiome que
+// faux-verts-modele-quota.verif.mjs). Sans lui, l'assertion de PROVENANCE
+// n'aurait rien pour rougir : elle affirmerait "on voit d'ou vient la
+// consigne" sans qu'on ait jamais vu ce verdict tomber.
+//   BERLIOZ_SABOTAGE=consigne-sans-provenance node verify/intendance-partielle.verif.mjs
+const UI_SABOTAGE = process.env.BERLIOZ_SABOTAGE ?? "";
+if (UI_SABOTAGE) console.log(`[SABOTAGE UI] roster:ui-sabotage=${UI_SABOTAGE}`);
+// UN RUN SABOTE N'ECRASE PAS LES CAPTURES DU RUN HONNETE.
+//
+// Mesure du 10/09, et l'erreur etait a moi : apres avoir falsifie le vecteur,
+// j'ai relu `intendance-consigne-provenance.png` en croyant lire le rendu
+// reel. C'etait le rendu SABOTE - provenance retiree - et la capture ne
+// portait aucune trace de ce qu'elle etait. Une image ne dit pas dans quel
+// mode elle a ete prise ; c'est donc au nom de fichier de le dire.
 const OUT = "verify/captures";
 fs.mkdirSync(OUT, { recursive: true });
+/** Nom de capture, suffixe quand un levier est actif. */
+const capture = (nom) =>
+  path.join(OUT, UI_SABOTAGE ? nom.replace(/\.png$/, `.sabote-${UI_SABOTAGE}.png`) : nom);
 
 const WS = path.join(os.tmpdir(), "berlioz-intendance");
 fs.rmSync(WS, { recursive: true, force: true });
@@ -93,7 +111,11 @@ async function rpc(method, params) {
 const srv = await startPreview({
   command: pont.viteCommand(),
 });
-const s = await launchPage({ device: "desktop", reducedMotion: "reduce" });
+const s = await launchPage({
+  device: "desktop",
+  reducedMotion: "reduce",
+  initStorage: UI_SABOTAGE ? { "roster:ui-sabotage": UI_SABOTAGE } : undefined,
+});
 const erreursConsole = [];
 s.page.on("console", (m) => m.type() === "error" && erreursConsole.push(m.text()));
 s.page.on("pageerror", (e) => erreursConsole.push(String(e)));
@@ -211,7 +233,123 @@ try {
       : "le geste n'ouvre AUCUNE fenetre d'agent : l'operation se ferait sans qu'on puisse la regarder",
   );
   await settle(s.page, { extraMs: 1500 });
-  await s.page.screenshot({ path: path.join(OUT, "intendance-agent-au-travail.png") });
+  await s.page.screenshot({ path: capture("intendance-agent-au-travail.png") });
+
+  // ---------------------------------------------------------------------
+  // C6 - L'ORDRE D'IMPORT EST VISIBLE, ET L'AGENT EST VU TRAVAILLER
+  //
+  // Le panneau s'ouvrait sur un fil VIDE. La consigne d'import part par
+  // `chatSend`, qui envoie le texte a l'enfant et n'emet AUCUN evenement de
+  // message : la bulle "Vous" du fil est posee par l'ecran (`user-msg` dans
+  // useRoster.send), et l'import ne passe pas par cette porte. Personne ne
+  // mentait - le fil disait vrai, il n'avait simplement rien recu.
+  //
+  // On mesure donc les DEUX moities separement, parce qu'elles tombent pour
+  // des raisons differentes et qu'un seul verdict global ne dirait pas
+  // laquelle : la CONSIGNE (ce qu'on a demande) et la REPONSE (l'agent au
+  // travail). Un fil qui porte l'une sans l'autre reste a moitie aveugle.
+  // ---------------------------------------------------------------------
+  await s.page
+    .waitForFunction(
+      () =>
+        !!document.querySelector('[data-surface="panneau-agent"] [data-role="user"]') &&
+        !!document.querySelector('[data-surface="panneau-agent"] [data-role="agent"]'),
+      null,
+      { timeout: 20_000 },
+    )
+    .catch(() => {});
+
+  const filPanneau = await s.page.evaluate(() => {
+    const p = document.querySelector('[data-surface="panneau-agent"]');
+    if (!p) return null;
+    return {
+      roles: [...p.querySelectorAll("[data-role]")].map((e) => e.getAttribute("data-role")),
+      user: [...p.querySelectorAll('[data-role="user"]')].map((e) => e.innerText),
+      agent: [...p.querySelectorAll('[data-role="agent"]')].map((e) => e.innerText),
+    };
+  });
+  console.log("    [releve C6] fil du panneau :", JSON.stringify(filPanneau));
+
+  const consigneVisible = (filPanneau?.user ?? []).some((t) =>
+    /Importe le projet situe dans/i.test(t),
+  );
+  check(
+    consigneVisible,
+    consigneVisible
+      ? "la CONSIGNE d'import apparait comme bulle dans le fil de l'intendant"
+      : `l'ordre d'import n'apparait NULLE PART dans le fil : le panneau s'ouvre sur ${(filPanneau?.user ?? []).length} bulle(s) "Vous", on ne sait pas ce qui a ete demande`,
+  );
+
+  // La consigne ne doit pas etre livree DEUX fois. L'ecran pose une bulle
+  // optimiste sur la saisie locale ; si le moteur en emettait une pour le meme
+  // texte sur ce chemin-la, le fil doublerait. Ici le compte se juge sur le
+  // texte de la consigne, pas sur le total (l'agent ordinaire de la fin du
+  // vecteur ecrit lui aussi dans son propre fil).
+  const consignesEnDouble = (filPanneau?.user ?? []).filter((t) =>
+    /Importe le projet situe dans/i.test(t),
+  ).length;
+  check(
+    consignesEnDouble <= 1,
+    `la consigne est posee UNE fois, pas en double (${consignesEnDouble} occurrence(s))`,
+  );
+
+  const travailVisible = (filPanneau?.agent ?? []).some((t) => /Je lis le dossier/i.test(t));
+  check(
+    travailVisible,
+    travailVisible
+      ? "l'activite de l'agent arrive dans le panneau ouvert a l'import"
+      : `le panneau ouvert a l'import ne montre AUCUN tour d'agent (${(filPanneau?.agent ?? []).length} bulle(s) agent) : on ne le voit pas travailler`,
+  );
+
+  // L'ORDRE COMPTE. Une consigne qui arriverait APRES la reponse se lirait
+  // comme une reponse a autre chose. La bulle de l'agent ne peut pas preceder
+  // la demande qui l'a provoquee.
+  const iConsigne = (filPanneau?.roles ?? []).indexOf("user");
+  const iAgent = (filPanneau?.roles ?? []).indexOf("agent");
+  check(
+    iConsigne >= 0 && iAgent > iConsigne,
+    `la consigne precede la reponse dans le fil (consigne en ${iConsigne}, agent en ${iAgent})`,
+  );
+
+  // LA PROVENANCE EST VUE, PAS SEULEMENT PRESENTE.
+  //
+  // Le releve ci-dessus lit `innerText` : il prouve que "via l'intendance" est
+  // dans le DOM, pas qu'un humain le voit. La premiere capture de ce lot l'a
+  // montre - la consigne fait vingt lignes, le fil s'ouvre colle en bas, et son
+  // propre en-tete etait sorti du cadre. Un temoin doit mesurer ce que Matteo
+  // voit, pas ce que la couche la plus proche rapporte.
+  //
+  // On teste donc par HIT-TEST : on amene la bulle dans le champ, puis on
+  // demande au document quel element occupe le centre du libelle. Un libelle
+  // hors cadre, masque, ou recouvert par un autre calque echoue - ce qu'aucune
+  // lecture de innerText ne verrait.
+  await s.page.evaluate(() => {
+    document
+      .querySelector('[data-surface="panneau-agent"] [data-role="user"]')
+      ?.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+  await settle(s.page, { extraMs: 400 });
+  const provenance = await s.page.evaluate(() => {
+    const el = document.querySelector('[data-surface="panneau-agent"] [data-provenance="moteur"]');
+    if (!el) return { present: false };
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return { present: true, visible: false, texte: el.innerText };
+    const dedans =
+      r.top >= 0 && r.left >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth;
+    const au = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return {
+      present: true,
+      visible: dedans && !!au && (au === el || el.contains(au)),
+      texte: el.innerText,
+    };
+  });
+  check(
+    provenance.present && provenance.visible && /intendance/i.test(provenance.texte ?? ""),
+    provenance.visible
+      ? `la provenance de la consigne est VUE a l'ecran ("${provenance.texte}") - la bulle ne s'attribue pas a Matteo`
+      : `la provenance de la consigne n'est pas visible (${JSON.stringify(provenance)}) : un prompt compose par le moteur se lirait comme une phrase tapee par Matteo`,
+  );
+  await s.page.screenshot({ path: capture("intendance-consigne-provenance.png") });
 
   // ---------------------------------------------------------------------
   // GARDE ANTI-TAUTOLOGIE, portee par le DECOR
@@ -269,9 +407,24 @@ try {
       ? "l'operation est PARTIELLE : ni un succes, ni un echec"
       : `l'operation se rend comme "${op.etat}" alors que ${reussies} ecritures ont abouti et ${echouees} ont echoue`,
   );
+  // LE MOTIF VIENT DU MOTEUR, ET C'EST STRUCTUREL : la doublure emet
+  // `{verbe, params, cible}` et RIEN d'autre (sidecar/test/intendance-child.mjs)
+  // - le champ `detail` n'existe que parce que le superviseur l'a compose en
+  // refusant. Un echec "annonce par la doublure" ne pourrait donc pas porter de
+  // detail du tout. On exige en plus que le motif NOMME la cause reelle, sinon
+  // un "echec" generique satisferait la meme assertion.
+  //
+  // RE-POINTEE LE 10/09 (C6). Elle cherchait /inexistant|ENOENT|introuvable/,
+  // c'est-a-dire l'ancien scenario : une attache d'asset vers un fichier absent.
+  // Le chantier reflet-du-dossier (27/08) a RETIRE l'attache d'asset, et la
+  // doublure provoque depuis un autre refus tout aussi reel - une decision sans
+  // titre (supervisor.mjs:5043). L'assertion nommait donc un scenario qui
+  // n'existe plus : elle rougissait sur main depuis le 27/08 en laissant croire
+  // a une regression du moteur. La propriete protegee, elle, n'a pas bouge.
+  const echecReel = op.ecritures.find((e) => !e.ok);
   check(
-    op.ecritures.some((e) => !e.ok && /inexistant|ENOENT|introuvable|no such/i.test(e.detail ?? "")),
-    `l'echec porte un motif REEL venu du moteur (${op.ecritures.find((e) => !e.ok)?.detail ?? "aucun"}) - pas un echec annonce par la doublure`,
+    !!echecReel?.detail && /titre/i.test(echecReel.detail),
+    `l'echec porte un motif REEL venu du moteur (${echecReel?.detail ?? "aucun"}) - pas un echec annonce par la doublure`,
   );
 
   // ---------------------------------------------------------------------
@@ -294,15 +447,22 @@ try {
     /migration des vues/i.test(ecran),
     "l'ecran nomme ce qui a REELLEMENT ete ecrit - un compte seul ne permettrait pas de reprendre",
   );
+  // CE QUI A ECHOUE EST NOMME A L'ECRAN. On ne compare plus a un literal :
+  // la cible attendue est LUE DANS LE JOURNAL du moteur, donc l'assertion suit
+  // le scenario au lieu de le figer. Elle cherchait /schema\.png/ - le nom du
+  // fichier de l'ancienne attache d'asset, retiree le 27/08 - et rougissait
+  // depuis, sur un decor qui ne produit plus ce nom. Une assertion qui nomme un
+  // decor perime ne protege plus rien et fait passer un vecteur sain pour rouge.
+  const cibleEchouee = echecReel?.cible ?? "";
   check(
-    /schema\.png/i.test(ecran),
-    "l'ecran nomme ce qui n'a PAS pu etre ecrit - sinon il faut aller lire le disque",
+    !!cibleEchouee && ecran.includes(cibleEchouee),
+    `l'ecran nomme ce qui n'a PAS pu etre ecrit (${cibleEchouee || "aucune cible"}) - sinon il faut aller lire le disque`,
   );
   check(
     /fichiers ont été touchés|touchés/i.test(ecran),
     "l'ecran dit que de vrais fichiers ont ete touches, au lieu de laisser croire a un echec propre",
   );
-  await s.page.screenshot({ path: path.join(OUT, "intendance-import-partiel.png") });
+  await s.page.screenshot({ path: capture("intendance-import-partiel.png") });
 
   // ---------------------------------------------------------------------
   // LE PERIMETRE DES OUTILS EST TENU

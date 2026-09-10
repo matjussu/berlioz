@@ -204,6 +204,19 @@ const SABOTAGES_UI = {
     "le depot redevient derive seulement (avant le 10/09) : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot",
   "liens-icone-toujours-neutre":
     "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu",
+
+  // --- consigne posee par le moteur (C6, 10/09) ---
+  //
+  // La bulle d'import porte un prompt technique que Matteo n'a pas tape. La
+  // provenance ("via l'intendance") est ce qui empeche de la lire comme une
+  // phrase de sa main - une garantie faite de TEXTE, donc la plus facile a
+  // perdre en passant, et invisible a tout typecheck. Sous ce levier la bulle
+  // reste et la provenance disparait : le vecteur qui exige "le fil dit d'ou
+  // vient la consigne" doit alors ROUGIR. Injecte dans le module pur
+  // chat-consigne.mjs par le reducer (uiSabotage est localStorage-only, donc
+  // inerte sous node : le vecteur unitaire injecte le meme levier).
+  "consigne-sans-provenance":
+    "la consigne posee par le moteur est rendue comme une bulle « Vous » nue : un prompt compose par la machine se lit comme une phrase tapee par Matteo",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

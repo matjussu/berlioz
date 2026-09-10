@@ -748,6 +748,14 @@ export type HostEvent =
       };
     }
   | { event: "chat.stream"; params: { agent: string; payload: StreamPayload } }
+  // CONSIGNE POSEE PAR LE MOTEUR (C6, 10/09). Un tour qui ne vient d'AUCUNE
+  // saisie : l'ecran n'a pose aucune bulle optimiste, donc c'est le moteur qui
+  // la pose. Emis par chatSend quand `origine !== "ui"` - et uniquement la,
+  // sans quoi chaque message tape apparaitrait deux fois.
+  | {
+      event: "chat.consigne";
+      params: { agent: string; text: string; origine: string; at: string };
+    }
   // ENTRANTS DE CANAL (Telegram) : ce que Matteo ecrit a l'agent depuis
   // Telegram, affiche comme bulle "Vous / via Telegram". Chemin d'AFFICHAGE
   // parallele, distinct du chemin d'entree agent (bus channel-in) qui reste

@@ -354,6 +354,16 @@ export function Conversation({
                   // saisie de l'app. Libelle fin, jamais une pastille criarde.
                   <span className="rk-libelle-fin text-rk-dim">via Telegram</span>
                 )}
+                {m.source?.channel === "moteur" && (
+                  // MEME TRAITEMENT POUR CE QUE LE MOTEUR A COMPOSE (C6, 10/09).
+                  // La consigne d'un import est un prompt technique que personne
+                  // n'a tape : la rendre sans provenance l'attribuerait a Matteo.
+                  // Le libelle arrive DEJA RESOLU (chat-consigne.mjs) - le
+                  // vocabulaire des origines n'a pas a vivre ici en plus.
+                  <span data-provenance="moteur" className="rk-libelle-fin text-rk-dim">
+                    {m.source.via}
+                  </span>
+                )}
               </div>
               {corpsUtilisateur(m)}
             </div>
