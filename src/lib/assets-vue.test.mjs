@@ -1,6 +1,18 @@
-// VECTEUR de la vue des assets du tableau de bord projet : filtre par nom, tri
-// par date decroissante, groupement par famille (chantier C4+C5 du 10/09, ordre
-// 2026-09-10-0025).
+// VECTEUR de la vue des assets du tableau de bord projet : filtre par nom et
+// LISTE PLATE triee par date decroissante.
+//
+// La propriete a CHANGE le 10/09 (recette Matteo, ordre 2026-09-10-1254) : le
+// groupement par familles est retire, la section rend une seule liste. Ce
+// fichier suit ce changement au lieu de rester vert sur l'ancienne forme - les
+// tests G1/G2/G3 jugeaient des familles qui n'existent plus. Ce qui restait vrai
+// a ete GARDE, re-exprime a plat (aucun document perdu, aucune exception sur une
+// liste vide) ; ce qui ne concernait que le groupement est parti avec lui.
+//
+// L'ABSENCE DE FAMILLES EST STRUCTURELLE, donc elle n'a pas de levier : il n'y a
+// plus de code de groupement a saboter. Elle se verifie autrement, et c'est dit
+// ici pour qu'on ne la croie pas gardee par ce fichier - `grouperAssets` et
+// `FAMILLES` n'existent plus (ce vecteur ne compilerait pas s'ils etaient
+// rappeles), et le vecteur d'interface exige zero en-tete de famille a l'ecran.
 //
 // L'ENTREE N'EST PAS INVENTEE. Le decor cree de vrais fichiers sur le disque,
 // leur pose de vraies dates, et appelle le VRAI producteur - `scanAssets` de
@@ -20,7 +32,7 @@
 // vecteur execute, et non dans une branche du test qui se sauterait elle-meme
 // (memoire `feedback_vector_branching_on_its_own_lever`).
 //
-//   ROSTER_SABOTAGE=assets-tri-par-chemin    -> T1, T2, T3 ROUGISSENT
+//   ROSTER_SABOTAGE=assets-tri-par-chemin    -> T1, T2, T3, L2 ROUGISSENT
 //   ROSTER_SABOTAGE=assets-recherche-inerte  -> F1, F3, F5 ROUGISSENT
 //
 // Les deux tests nommes FALSIFICATION, eux, injectent leur levier EN DUR et
@@ -36,14 +48,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { scanAssets } from "../../sidecar/src/projects/scan.mjs";
-import { filtrerAssets, grouperAssets, nomAsset, parDateDesc } from "./assets-vue.mjs";
+import { filtrerAssets, listerAssets, nomAsset, parDateDesc } from "./assets-vue.mjs";
 
 // ---------- DECOR : de vrais fichiers, de vraies dates, le vrai scan ----------
 
 /**
  * Les noms sont choisis pour que l'ordre PAR CHEMIN et l'ordre PAR DATE soient
- * differents, a l'interieur d'une famille (aa-/zz-) comme entre familles. Sans
- * cet ecart, le vecteur ne saurait pas distinguer les deux tris.
+ * differents. Sans cet ecart, le vecteur ne saurait pas distinguer les deux
+ * tris. Les NATURES sont volontairement melangees (png, pdf, md, csv) : c'est
+ * ce qui permet a T2 de montrer ce que la liste plate apporte, et ce que le
+ * groupement empechait.
  */
 const FICHIERS = [
   { rel: "01-vieille-capture.png", mtime: "2026-01-01T10:00:00.000Z" },
@@ -100,29 +114,41 @@ test("TEMOIN DU DECOR: l'ordre du moteur (par chemin) n'est PAS deja l'ordre par
   assert.equal(nomAsset(parChemin[0]), "01-vieille-capture.png");
 });
 
-// ---------- TRI (C5b) ----------
+// ---------- TRI, SUR UNE LISTE PLATE ----------
 
-test("T1: dans une famille, le plus recent passe devant (zz- avant aa-, contre l'ordre des noms)", () => {
-  const textes = grouperAssets(ASSETS, LEVIERS).find((g) => g.titre === "Textes");
-  assert.deepEqual(
-    textes.items.map((a) => nomAsset(a.path)),
-    ["zz-note-recente.md", "aa-vieux-recap.md"],
+test("T1: le plus recent passe devant, contre l'ordre des noms (zz- avant aa-)", () => {
+  const noms = listerAssets(ASSETS, LEVIERS).map((a) => nomAsset(a.path));
+  assert.ok(
+    noms.indexOf("zz-note-recente.md") < noms.indexOf("aa-vieux-recap.md"),
+    `l'ordre rendu est ${noms.join(", ")}`,
   );
 });
 
-test("T2: les familles sont ordonnees par leur document le plus recent", () => {
-  const titres = grouperAssets(ASSETS, LEVIERS).map((g) => g.titre);
-  assert.deepEqual(titres, ["Données", "Textes", "PDF", "Images"]);
+test("T2: LE GAIN DE LA LISTE PLATE - l'ordre est GLOBAL, pas par nature", () => {
+  // C'est exactement ce que le groupement empechait, et la raison du retrait.
+  // Le .csv est le plus recent ; sous familles il ouvrait la famille « Données »
+  // et non la PAGE, et un .md plus ancien pouvait se lire au-dessus de lui parce
+  // qu'il appartenait a une famille classee plus haut. Le tri etait juste a
+  // l'interieur de chaque bloc et faux a l'echelle ou on le regarde.
+  //
+  // On exige donc l'ordre chronologique COMPLET, toutes natures confondues.
+  const rendu = listerAssets(ASSETS, LEVIERS).map((a) => nomAsset(a.path));
+  assert.deepEqual(rendu, [
+    "tableau.csv",         // 09-10, csv
+    "zz-note-recente.md",  // 09-09, md
+    "aa-vieux-recap.md",   // 09-01, md
+    "03-specs.pdf",        // 05-05, pdf
+    "01-vieille-capture.png", // 01-01, png
+  ]);
 });
 
 test("T3: LA PROPRIETE - le document le plus recent est le PREMIER de la page", () => {
-  const groupes = grouperAssets(ASSETS, LEVIERS);
-  assert.equal(nomAsset(groupes[0].items[0].path), PLUS_RECENT);
+  assert.equal(nomAsset(listerAssets(ASSETS, LEVIERS)[0].path), PLUS_RECENT);
 });
 
 test("T4: le tri ne MUTE pas la liste d'entree (digest.assets reste l'ordre du moteur)", () => {
   const avant = ASSETS.map((a) => a.path);
-  grouperAssets(ASSETS, LEVIERS);
+  listerAssets(ASSETS, LEVIERS);
   assert.deepEqual(
     ASSETS.map((a) => a.path),
     avant,
@@ -131,22 +157,18 @@ test("T4: le tri ne MUTE pas la liste d'entree (digest.assets reste l'ordre du m
 });
 
 test("FALSIFICATION assets-tri-par-chemin : le plus recent n'est plus en premier", () => {
-  const honnete = grouperAssets(ASSETS);
-  const sabote = grouperAssets(ASSETS, { triSuitLeChemin: true });
+  const honnete = listerAssets(ASSETS);
+  const sabote = listerAssets(ASSETS, { triSuitLeChemin: true });
   // Le levier CHANGE l'observation : protege de la preuve vide.
   assert.notDeepEqual(
-    honnete.map((g) => g.titre),
-    sabote.map((g) => g.titre),
+    honnete.map((a) => a.path),
+    sabote.map((a) => a.path),
     "le levier doit changer la sortie",
   );
-  assert.equal(nomAsset(honnete[0].items[0].path), PLUS_RECENT);
-  assert.notEqual(
-    nomAsset(sabote[0].items[0].path),
-    PLUS_RECENT,
-    "sous levier, T3 doit tomber",
-  );
+  assert.equal(nomAsset(honnete[0].path), PLUS_RECENT);
+  assert.notEqual(nomAsset(sabote[0].path), PLUS_RECENT, "sous levier, T3 doit tomber");
   // Et ce qu'il sert est bien l'ordre d'AVANT, pas un ordre invente.
-  assert.equal(nomAsset(sabote[0].items[0].path), "01-vieille-capture.png");
+  assert.equal(nomAsset(sabote[0].path), "01-vieille-capture.png");
 });
 
 // ---------- RECHERCHE (C5c) ----------
@@ -187,33 +209,32 @@ test("FALSIFICATION assets-recherche-inerte : le champ est peint, il ne filtre p
   assert.notEqual(honnete.length, sabote.length, "le levier doit changer la sortie");
 });
 
-// ---------- GROUPEMENT ----------
+// ---------- LA LISTE ----------
 
-test("G1: chaque famille rendue est NON VIDE (une famille vide n'a pas d'en-tete a montrer)", () => {
-  for (const g of grouperAssets(ASSETS, LEVIERS)) assert.ok(g.items.length > 0, `${g.titre} vide`);
-});
-
-test("G2: le groupement ne PERD aucun document", () => {
-  const rendus = grouperAssets(ASSETS, LEVIERS).flatMap((g) => g.items.map((a) => a.path));
+test("L1: la liste ne PERD aucun document", () => {
+  const rendus = listerAssets(ASSETS, LEVIERS).map((a) => a.path);
   assert.deepEqual([...rendus].sort(), ASSETS.map((a) => a.path).sort());
 });
 
-test("G3: un type hors des familles connues tombe dans « Autres », il ne disparait pas", () => {
-  // ENTREE SYNTHETIQUE, et c'est dit : les cinq familles couvrent AUJOURD'HUI
-  // toute la liste blanche du scan (TYPES_DOCUMENTS, scan.mjs:64), donc aucun
-  // fichier reel ne peut atteindre cette branche. Elle protege le jour ou un
-  // type sera ajoute a la liste blanche sans l'etre aux familles - et ce
-  // jour-la, le document doit rester visible, pas s'evaporer.
+test("L2: un type inconnu se range comme les autres - il n'a plus de cas a part", () => {
+  // Ce test REMPLACE l'ancien G3, qui exigeait qu'un type hors familles tombe
+  // dans « Autres » plutot que de disparaitre. Le risque qu'il gardait vient du
+  // groupement lui-meme : c'est le `filter` par `kinds` qui pouvait laisser un
+  // document de cote. A plat, le `kind` n'entre plus dans le calcul, donc la
+  // perte n'est plus possible - la garde est partie avec ce qu'elle rattrapait.
+  //
+  // On ne supprime pas l'assertion pour autant : on verifie que le document
+  // exotique est bien rendu, et A SA PLACE CHRONOLOGIQUE. C'est plus fort que
+  // l'ancien « il ne disparait pas » - il n'est plus relegue en fin de page.
   const exotique = { path: "/tmp/x/schema.dwg", kind: "dwg", mtime: "2026-09-11T10:00:00.000Z" };
-  const groupes = grouperAssets([...ASSETS, exotique], LEVIERS);
-  const autres = groupes.find((g) => g.titre === "Autres");
-  assert.ok(autres, "la famille Autres doit exister");
-  assert.deepEqual(autres.items.map((a) => nomAsset(a.path)), ["schema.dwg"]);
+  const rendu = listerAssets([...ASSETS, exotique], LEVIERS);
+  assert.equal(rendu.length, ASSETS.length + 1);
+  assert.equal(nomAsset(rendu[0].path), "schema.dwg", "le plus recent, quel que soit son type");
 });
 
-test("G4: liste vide ou entree absente -> aucun groupe, jamais une exception", () => {
-  assert.deepEqual(grouperAssets([]), []);
-  assert.deepEqual(grouperAssets(undefined), []);
+test("L3: liste vide ou entree absente -> liste vide, jamais une exception", () => {
+  assert.deepEqual(listerAssets([]), []);
+  assert.deepEqual(listerAssets(undefined), []);
   assert.deepEqual(filtrerAssets(undefined, "x"), []);
 });
 

@@ -26,7 +26,7 @@ import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 // 10/09 pour etre mesurable (src/lib/assets-vue.test.mjs). On ne peut pas
 // demander a un composant React, sous node, dans quel ORDRE il a rendu ses
 // vignettes.
-import { filtrerAssets, grouperAssets } from "@/lib/assets-vue.mjs";
+import { filtrerAssets, listerAssets } from "@/lib/assets-vue.mjs";
 import {
   GENRE_DEPOT,
   adresseUtilisable,
@@ -869,10 +869,16 @@ export function ProjectDashboard({
           </Section>
 
           {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
-              DECOUVERTS en scannant la racine du projet et references en place,
-              groupes par type. Plus de geste d'attache : le dossier EST la
-              source. Un bouton rafraichit le scan (pas de watch permanent).
-              Cliquer une vignette OUVRE le fichier (bureau).
+              DECOUVERTS en scannant la racine du projet et references en place.
+              Plus de geste d'attache : le dossier EST la source. Un bouton
+              rafraichit le scan (pas de watch permanent). Cliquer une vignette
+              OUVRE le fichier (bureau).
+
+              UNE SEULE LISTE, du plus recent au plus ancien (recette Matteo,
+              ordre 2026-09-10-1254). Le groupement par familles est retire : la
+              question qu'on se pose devant cette page est "qu'est-ce qui a
+              bouge", et les en-tetes la coupaient en cinq listes ou le tri
+              n'etait juste qu'a l'interieur de chaque bloc.
 
               LA PHRASE "Reflet de <racine>" EST RETIREE le 10/09 (demande
               Matteo, ordre 2026-09-10-0025) : le chemin absolu du dossier
@@ -889,7 +895,7 @@ export function ProjectDashboard({
               ferait exactement le plafond muet que le scan s'interdit. Les deux
               ne s'affichent que lorsqu'elles valent autre chose que zero. */}
           <Section title="Assets" count={assetsVisibles.length}>
-            <div className="flex flex-col gap-4">
+            <div data-surface="assets" className="flex flex-col gap-4">
               {/* Barre : rechercher + etat du scan + rafraichir. */}
               <div className="flex items-center justify-between gap-3 text-[11.5px] text-rk-ghost">
                 <div className="flex min-w-0 items-center gap-3">
@@ -930,19 +936,16 @@ export function ProjectDashboard({
                   Aucun document dont le nom contient « {rechercheNormalisee} ».
                 </p>
               ) : (
-                grouperAssets(assetsVisibles, leviersAssets).map((groupe) => (
-                  <div key={groupe.titre}>
-                    <div className="mb-2 flex items-baseline gap-2 text-[12px] font-semibold tracking-[0.03em] text-rk-ghost">
-                      {groupe.titre}
-                      <span className="text-[11px] font-normal text-rk-faint">{groupe.items.length}</span>
-                    </div>
-                    <div className="grid grid-cols-4 gap-4">
-                      {groupe.items.map((a: AssetEntry) => (
-                        <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
-                      ))}
-                    </div>
-                  </div>
-                ))
+                // UNE SEULE GRILLE, du plus recent au plus ancien (recette
+                // Matteo du 10/09). Les en-tetes de familles coupaient la page
+                // en cinq listes ; la question qu'on se pose devant elle est
+                // "qu'est-ce qui a bouge", et elle se lit maintenant d'un coup
+                // d'oeil, en haut a gauche.
+                <div data-assets-grille className="grid grid-cols-4 gap-4">
+                  {listerAssets(assetsVisibles, leviersAssets).map((a: AssetEntry) => (
+                    <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
+                  ))}
+                </div>
               )}
             </div>
           </Section>
