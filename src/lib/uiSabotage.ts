@@ -184,6 +184,15 @@ const SABOTAGES_UI = {
     "les assets reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09",
   "assets-recherche-inerte":
     "le filtre de la barre de recherche rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - le defaut le plus probable d'un champ cable a la va-vite, et celui qu'aucun typecheck ne voit",
+  // --- ouverture d'un asset dans l'application du systeme (ordre 2026-09-10-1435) ---
+  //
+  // Le defaut MESURE le 10/09 : le clic d'ouverture etait enveloppe dans un
+  // `catch {}` vide et echouait de DEUX facons a la fois (commande open_path non
+  // accordee par opener:default, et chemin POSIX de WSL non traduit, dont le
+  // metadata() echoue cote Windows). Deux pannes, aucun message. Un echec muet
+  // ressemble trait pour trait a un succes : c'est ce qui lui a permis de vivre.
+  "open-echec-silencieux":
+    "l'echec d'ouverture d'un asset redevient muet : le bouton est peint, il n'ouvre rien et ne le dit pas - le defaut exact d'avant le 10/09/2026",
 
   // --- liens utiles du projet (10/09) ---
   //

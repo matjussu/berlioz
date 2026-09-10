@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window. NOTE opener:allow-open-path (ordre 2026-09-10-1435, mesure du 10/09/2026) : opener:default n'accorde PAS open_path - dans tauri-plugin-opener 2.5.4, permissions/default.toml le resout en allow-open-url + allow-reveal-item-in-dir + allow-default-urls, et gen/schemas/acl-manifests.json rend la meme expansion. La carte d'asset appelait donc openPath sur une commande non accordee, et son catch vide rendait l'echec muet. Retirer cette ligne repeint un bouton qui n'ouvre rien.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
     "opener:default",
+    "opener:allow-open-path",
     "core:event:default",
     {
       "identifier": "shell:allow-spawn",

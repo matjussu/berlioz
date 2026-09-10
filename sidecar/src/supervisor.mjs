@@ -113,6 +113,14 @@ function emettreJournalPoste() {
 }
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
+// Alias explicite : la surface mobile expose deja une propriete `apercuAsset`
+// (plus bas) qui, elle, sert la VIGNETTE. Deux "apercu" dans le meme fichier se
+// confondraient a la lecture ; celui-ci est l'apercu LEGER plein-ecran.
+import {
+  apercuAsset as apercuLegerAsset,
+  bytesAsset,
+  cheminOuverture,
+} from "./projects/apercu.mjs";
 import { writeAsset } from "./projects/write.mjs";
 import { createAssetWatcher } from "./projects/watch.mjs";
 import {
@@ -5029,6 +5037,21 @@ const METHODS = {
   // memes gardes que l'apercu. L'apercu et son plafond 2000 restent intacts.
   "project.asset.read": ({ slug, path: assetPath }) =>
     readAsset(WORKSPACE, slug, assetPath),
+  // APERCU LEGER plein-ecran (ordre 2026-09-10-1435) : texte complet pour les
+  // types texte, TEXTE EXTRAIT pour docx/pptx/xlsx. Assume de n'etre pas fidele.
+  // Ne rend AUCUN hash : rien de ce qu'il produit ne peut repartir en ecriture
+  // (cf. l'en-tete de projects/apercu.mjs, corruption silencieuse du .docx).
+  "project.asset.apercu": ({ slug, path: assetPath }) =>
+    apercuLegerAsset(WORKSPACE, slug, assetPath),
+  // OCTETS bornes (pdf, images en grand). Meme garde, plafond propre, pas de hash.
+  "project.asset.bytes": ({ slug, path: assetPath }) =>
+    bytesAsset(WORKSPACE, slug, assetPath),
+  // CHEMIN A OUVRIR dans l'application du systeme. Ce verbe N'OUVRE RIEN : le
+  // bureau est du cote de l'app. Il traduit le chemin pour l'hote (WSL ->
+  // Windows) et DIT quand il n'a pas su, au lieu de rendre un chemin qui
+  // n'ouvrirait rien en silence.
+  "project.asset.open": ({ slug, path: assetPath }) =>
+    cheminOuverture(WORKSPACE, slug, assetPath),
   // ECRITURE plein-texte (lot 2a). Meme garde que read (estAssetScanne) + conflit
   // baseHash + atomicite temp+rename (projects/write.mjs). Le verbe N'EMET PAS
   // l'evenement : le systeme de fichiers est la seule verite, c'est le watcher qui
