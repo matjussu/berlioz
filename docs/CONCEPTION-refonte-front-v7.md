@@ -83,6 +83,18 @@ reglages agent 2a "onglets". Dock 4 fiches (D4). Rideau : piste 05 (D6).
   rituels et automatisations, vue mobile, intendance / import, actions machine, regles). 7 tuiles
   dans le meme style.
 
+**Ecarts nommes au lot 0 (mesures Claudette 11/09 01h)** :
+- Avatars : le generateur de `berlioz-avatars.js` est DEJA celui de l'app (porte le 26/07, meme FNV-1a,
+  memes palettes et familles). Le filtre `trame: small:false` de la maquette n'est PAS applique : il
+  changerait 3 avatars sur 7 (vigie, frontia, vera) et casserait "meme graine = meme image".
+- Hachure : V7 remplit la jauge de quota mesuree en hachure, l'app reservait la hachure au
+  "non mesure". Resolution : les deux sont hachures, la distinction passe par la FORME (une jauge
+  mesuree a un niveau et un chiffre, le creux non mesure n'en a jamais). L'orange hachure est ecarte
+  pour la jauge (2,85:1 sur papier, sous le 3:1 de WCAG 1.4.11 pour un graphique porteur) et sert au
+  chip QUOTA ATTEINT. A re-arbitrer avec Matteo si la confusion se voit a la recette.
+- Compteur de flotte en ENCRE avec denominateur ("0/2 actifs"), pas en orange : un compte informe,
+  l'orange designe ce sur quoi on agit. Barre haute a 72 px (design system 5.1).
+
 **Retire de la maquette, sans source cote moteur** (sondage du 10/09) :
 - "12 fichiers · tests OK" du bandeau d'accord : la donnee tests n'existe pas (decision Matteo
   25/07). Remplace par le bloc "pourquoi maintenant" : commande exacte et dossier, etape du plan,
