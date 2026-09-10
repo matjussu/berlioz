@@ -149,7 +149,113 @@ rendait la verification de N'IMPORTE QUEL lot ininterpretable).
    servaient rien. Le pont les pointe desormais vers un chemin inexistant (le superviseur degrade
    gracieusement par conception) ; un vecteur qui en aurait besoin passe son `ROSTER_QMD_BIN`.
 
-**Lots 0b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lot 0b-1 - barre haute V7, composants de base, micro-lot moteur. LIVRE le
+2026-09-11 (branche `feature/berlioz-v7-lot0b-barre-haute-rideau`).** Le RIDEAU est
+coupe en lot 0b-2 : profils de risque distincts (presentation d'un cote, chemin de
+demarrage et moteur de l'autre), decoupe pre-autorisee dans l'ordre.
+
+- **EN TETE, LE RESIDU DU 0a.** Les deux rouges `DEFAUT-1 planning` et `DEFAUT-1 fiche`
+  de `verify:berlioz` sont des assertions PRODUIT qui echouent sur `main`, mesurees le
+  10/09 a 23h30 sur `098eb7c`. Elles sont **PRE-EXISTANTES** et **NON DIAGNOSTIQUEES**,
+  et **distinctes** des deux vecteurs MORTS (`24-ordre-clos`, `25-backlog-chantier`,
+  qui cliquent des portes retirees par le Lot D du 26/08). Personne n'a encore cherche
+  pourquoi une carte d'ordre sans projet ne porte pas sa mention "non rattache".
+- **La barre haute est V7** : marque et logotype en composant UNIQUE (`MarqueBerlioz`,
+  le SVG de la maquette pose en asset - premier consommateur d'Archivo Black, posee
+  sans lecteur au 0a), cinq onglets a plein d'encre et badge orange, interrupteur de
+  theme conserve, deux jauges hachurees a quatre etats, compteur de flotte, horloge.
+  Hauteur 52 -> **72 px** (design system 5.1 ; sous 72 px la plaque de 40 px touchait
+  les deux filets). Portes INCHANGEES : `data-surface="barre-haute"`, les cinq libelles
+  francais, `data-action="basculer-theme"`.
+- **UN DEFAUT DE MISE EN PAGE TROUVE PAR LA CAPTURE, PAS PAR UNE ASSERTION.** Premiere
+  version : le seuil de bascule vers la forme compacte etait pose a 300 px de cellule -
+  une valeur juste pour UNE jauge, alors qu'il en gouverne DEUX. Deux jauges en forme
+  pleine reclament **453 px** quand la barre n'en laisse que **438 a 1440** : le "%" de
+  la jauge Semaine etait **TRANCHE**. Le vecteur, lui, etait vert : il mesurait les
+  nombres contre la BARRE, alors que ce qui les ecrete est une cellule intermediaire en
+  `overflow: hidden`. Un cadre de mesure mal choisi rend un vert honnete et aveugle.
+  Trois corrections : la sonde mesure contre **l'ancetre qui coupe** ; les jauges ne se
+  compriment plus (sans quoi flex les ecrase et leurs enfants debordent sur la voisine,
+  ce qui rend la coupe invisible a la mesure) ; les libelles de barre passent a ceux de
+  la MAQUETTE ("5 H", "Semaine") au lieu de ceux du moteur ("Quota 5 h", "Quota
+  semaine"), ce qui ramene le besoin a **366 px** et rend **72 px de marge a 1440**.
+  Le nom du moteur n'est pas perdu : il ouvre l'infobulle de chaque jauge, mot pour mot,
+  et le vecteur l'exige.
+- **Une marge, pas un effleurement.** Le vecteur n'exige plus seulement "rien n'est
+  coupe" mais **24 px de marge minimum** entre la forme choisie et la place disponible.
+  C'est ce qui manquait : la forme pleine tenait a 15 px pres, donc le moindre element
+  ajoute a la barre - un badge de decision qui apparait - la faisait ecreter en silence.
+- **La hachure porte desormais DEUX sens, et c'est un arbitrage.** V7 remplit sa jauge
+  de quota avec `--hatch` (design system 2.2) ; l'application avait reserve la hachure
+  au NON MESURE et l'ecrivait "une texture qu'aucune valeur reelle ne porte jamais". Les
+  deux ne tiennent pas ensemble. La distinction passe donc a la **FORME** : une jauge
+  mesuree a un NIVEAU et un CHIFFRE, le creux `NonMesure` n'en a jamais. Les deux
+  justifications devenues fausses (`NonMesure.tsx`, `index.css`) sont **corrigees**, pas
+  laissees en place. Alternative ecartee sur mesure : remplir en `--rk-hachure-orange`,
+  2,85:1 sur le papier, sous le seuil de 3:1 de WCAG 1.4.11 pour un graphique porteur
+  d'information. **A re-arbitrer par Matteo a la recette.**
+- **L'AVATAR V7 N'ETAIT PAS A PORTER : IL EST DEJA LA.** L'ordre demandait un port TS de
+  `berlioz-avatars.js` en remplacement de `src/lib/agentAvatar.ts`. Comparaison des deux
+  fichiers : **meme generateur**, deja porte le 26/07 - meme FNV-1a, meme mulberry32,
+  memes 7 palettes aux memes hexadecimaux, memes 6 familles au code identique. Seule
+  divergence : la maquette ne tire que dans 5 familles (`small: true`), ce qui **change
+  3 avatars sur 7** des slugs reels (vigie `trame`->`arcs`, frontia `arcs`->`pave`, vera
+  `trame`->`arcs`) et romprait exactement la propriete que l'ordre demande de tenir,
+  "meme graine = meme image". Generateur INTOUCHE ; ce que le lot apporte est le cadre
+  V7 et le vocabulaire d'etat du canva (arrete = TIRETS + gris, meme signe que le chip).
+- **Composants de base, chacun avec son consommateur** (aucun n'est livre sans) :
+  `.rk-carte` + `.rk-ombre-dure` (l'ecran "moteur injoignable" de `states.tsx`) - c'est
+  ce qui **leve** `box-shadow: none !important`, en opt-in nominatif et sans descendre
+  aux enfants, sinon les anneaux de focus de shadcn reviendraient dans chaque carte ;
+  `ChipEtat` et son langage 1l a neuf etats (l'en-tete du panneau agent) - il emporte le
+  verrou d'exhaustivite typé qui vivait dans `AgentPane`, et le RESSERRE (9 etats au lieu
+  de 5) ; boutons aux metriques V7 (11 px gras, .14em, 10x22) ; `MarqueBerlioz` ;
+  `Horloge` extraite pour que le rideau du 0b-2 partage la MEME heure que la barre.
+  `--rk-hachure-orange`, pose sans lecteur au 0a, trouve le sien : le chip "quota atteint".
+- **Ecarts nommes a la maquette** (D7, ce sont des decisions) : le compteur de flotte
+  reste en ENCRE et garde son denominateur ("0/2 actifs") la ou V7 ecrit "2 ACTIFS" en
+  orange - la regle de juillet reserve l'orange a ce sur quoi on peut agir, et "2" seul
+  ne dit pas la meme chose selon qu'il y a 4 agents ou 12. La marque garde son papier
+  CLAIR en mode sombre : c'est une image a palette fixe, pas du chrome (design system 2.3).
+
+**MICRO-LOT MOTEUR : DEUX DEFAUTS, PAS UN. L'ordre les confondait.**
+
+1. **`quota.observed` n'etait jamais rejoue.** Le superviseur ne l'emet qu'au CHANGEMENT
+   de la vue (`aChange`, usage-oauth.mjs) ; le backlog du pont est a USAGE UNIQUE. Un
+   client arrive apres l'emission - une connexion ephemere de decor, un rechargement de
+   webview - n'en voit donc jamais un seul et affiche "non mesure" alors que le moteur a
+   la mesure. Le pont retient desormais la DERNIERE vue et la rejoue a CHAQUE connexion,
+   comme il le fait deja pour `supervisor.ready` et `poste.journal`. Vecteur
+   `sidecar/test-quota-rejeu.mjs` (deux connexions : la premiere CONSOMME le backlog,
+   la seconde juge), levier `ROSTER_SABOTAGE=quota-non-rejoue`.
+2. **Ce n'etait PAS la cause de l'intermittence de `18-donnees-mesurees`**, et le
+   correctif ci-dessus ne l'a pas fermee. Cause reelle, trouvee en sondant l'appel a
+   l'identique : l'endpoint usage OAuth repond **429**. Il **rate-limite**, et il est
+   partage par tous les runs, tous les vecteurs, et le Berlioz de production - meme
+   jeton. La premiere mesure du superviseur echoue donc souvent, `usage-oauth` degrade
+   honnetement vers "non mesure" (il n'invente rien), et le premier SUCCES n'arrive
+   qu'au poll suivant : mesure directe, **echec a 190 ms, succes a 56,7 s**, quand le
+   vecteur passe sur cette surface bien avant la 60e seconde.
+   Deuxieme consequence, que personne n'avait relevee : la capture portait le quota
+   REEL, donc un pourcentage **different a chaque execution** - un jeu "avant" et un jeu
+   "apres" n'etaient pas comparables sur cette surface, alors que c'est precisement ce
+   que la refonte demande a chaque lot. `berlioz-surfaces.verif.mjs` passe donc par le
+   seam `BERLIOZ_USAGE_FIXTURE` : le chemin de rendu reste le meme, c'est la reponse
+   HTTP qui est doublee, et aucun vecteur n'appelle plus un service exterieur qu'il ne
+   controle pas avec le jeton reel de Matteo.
+
+**RESTE OUVERT, POUR MATTEO** : le premier essai de mesure echouant souvent (429),
+Berlioz affiche "non mesure" **jusqu'a 60 s a l'ouverture** alors que la mesure est
+disponible en ~300 ms quand l'allowance est libre. Un retry court avec backoff
+fermerait ca. Non fait ici : c'est du moteur, hors des livrables du lot, et un retry
+sur un endpoint qui rate-limite se concoit, il ne s'improvise pas.
+
+**Preuves du lot 0b-1** : `verify:berlioz` **28 OK / 4 FAIL**, MEMES noms que la
+reference prise sur `main` (`dc1c3db`) avant la premiere ligne - zero nouveau rouge ;
+`verify:barre` (30 assertions, neuf) VERT levier compris ; `verify:theme` VERT ;
+`verify:contraste` **0 texte sous le seuil** sur 8 surfaces ; `test:unit` **293 pass**.
+
+**Lot 0b-2 (rideau) et lots 1 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 
