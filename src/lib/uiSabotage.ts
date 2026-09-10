@@ -204,6 +204,34 @@ const SABOTAGES_UI = {
     "le depot redevient derive seulement (avant le 10/09) : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot",
   "liens-icone-toujours-neutre":
     "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu",
+
+  // --- consigne posee par le moteur (C6, 10/09) ---
+  //
+  // La bulle d'import porte un prompt technique que Matteo n'a pas tape. La
+  // provenance ("via l'intendance") est ce qui empeche de la lire comme une
+  // phrase de sa main - une garantie faite de TEXTE, donc la plus facile a
+  // perdre en passant, et invisible a tout typecheck. Sous ce levier la bulle
+  // reste et la provenance disparait : le vecteur qui exige "le fil dit d'ou
+  // vient la consigne" doit alors ROUGIR. Injecte dans le module pur
+  // chat-consigne.mjs par le reducer (uiSabotage est localStorage-only, donc
+  // inerte sous node : le vecteur unitaire injecte le meme levier).
+  "consigne-sans-provenance":
+    "la consigne posee par le moteur est rendue comme une bulle « Vous » nue : un prompt compose par la machine se lit comme une phrase tapee par Matteo",
+  // Les deux moities de l'arbitrage du 10/09 (option B), et il faut les DEUX :
+  // le resume sans l'integrale ment par omission, l'integrale sans le resume
+  // est le pave qu'on vient de retirer.
+  //
+  // Le premier ne fabrique pas un defaut : il REMET l'option A, vingt lignes de
+  // prompt technique en tete de fil, qui poussaient meme l'attribution de la
+  // bulle hors du cadre.
+  "consigne-pave-verbatim":
+    "la bulle ignore le resume court et rend la consigne verbatim : le pave technique de vingt lignes revient en tete de fil (l'option A, ecartee par Matteo le 10/09)",
+  // Le second porte ce que le resume coute : l'ecran ne dit plus que le resume,
+  // et ce qui est REELLEMENT parti a l'agent n'est plus consultable depuis la
+  // conversation - la seule chose qui distingue un resume honnete d'un ecran
+  // qui parle a la place du moteur.
+  "consigne-repli-absent":
+    "la consigne integrale n'est plus portee par la bulle : le fil montre un resume compose ailleurs, sans aucun moyen de verifier ce qui a ete dit a l'agent",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

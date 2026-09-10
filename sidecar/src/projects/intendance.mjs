@@ -237,6 +237,32 @@ mieux qu'un tableau de bord complet et invente. Rien de ce que tu ecris ne doit
 etre une supposition presentee comme une lecture.
 `;
 
+/**
+ * LIBELLE COURT D'UNE OPERATION, pour la tete du fil (option B, 10/09).
+ *
+ * Il est DERIVE du couple structure (genre, cible) que `lancerIntendance` tient
+ * deja, jamais extrait de la consigne par une expression reguliere : le prompt
+ * est du texte libre, il change au premier reglage de la consigne, et une regex
+ * dessus rendrait un libelle faux sans que rien ne plante. Meme doctrine que la
+ * derivation d'un champ a haute precision - on lit la source structuree.
+ *
+ * Il vit ICI, a cote des consignes qu'il resume, parce que c'est ce module qui
+ * connait le vocabulaire de l'intendance. L'evenement `chat.consigne`, lui,
+ * reste GENERIQUE : il transporte un `libelle` sans savoir d'ou il vient, donc
+ * une autre origine (un rituel, un reveil) pourra fournir le sien sans toucher
+ * au transport.
+ *
+ * Un genre inconnu n'invente rien et ne rend pas une chaine vide : il se rend
+ * lui-meme avec sa cible. Un libelle vide ferait retomber la bulle sur le pave
+ * verbatim en croyant l'avoir resume.
+ */
+export function libelleOperation({ genre, cible }) {
+  const quoi = String(cible ?? "").trim();
+  if (genre === "import") return quoi ? `Importer le projet ${quoi}` : "Importer un projet";
+  if (genre === "creation") return quoi ? `Créer le projet "${quoi}"` : "Créer un projet";
+  return quoi ? `${genre} : ${quoi}` : String(genre ?? "operation");
+}
+
 /** Consigne d'un IMPORT. */
 export function consigneImport(source) {
   return [

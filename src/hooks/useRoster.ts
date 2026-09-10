@@ -28,6 +28,7 @@ import {
 } from "@/lib/agentHost";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { inboundBubble, mergeInboundUpdate } from "@/lib/chat-inbound.mjs";
+import { consigneBubble } from "@/lib/chat-consigne.mjs";
 import { outboundBubble, mergeOutboundUpdate } from "@/lib/chat-outbound.mjs";
 import { capterTrafic } from "@/lib/trafic-fil.mjs";
 import { capterPulse, type Pulse } from "@/lib/pulse-graphe.mjs";
@@ -47,8 +48,17 @@ export interface ChatMessage {
   // ENVOYE par l'agent d'une bulle recue : meme `kind`, meme `media`, mais
   // cote agent et jamais confondue par la fusion des updates.
   sortant?: boolean;
+  // CONSIGNE INTEGRALE d'un tour pose par le moteur (option B, 10/09). `text`
+  // porte le resume court qui se lit en tete de fil ; celui-ci porte ce qui est
+  // REELLEMENT parti a l'agent, sous un depli. Absent quand il n'y a rien de
+  // plus a montrer que le corps de la bulle.
+  consigne?: string;
   // Provenance, pour le libelle "via Telegram". `via` = slug du connecteur.
-  source?: { channel: "telegram"; via: string };
+  // Canal "moteur" (C6, 10/09) : la bulle n'a ete tapee par personne, elle a
+  // ete composee par le moteur pour un geste (import, creation). `via` porte
+  // alors le libelle deja resolu ("via l'intendance"), parce que le
+  // vocabulaire des origines vit dans le module pur, pas dans le rendu.
+  source?: { channel: "telegram" | "moteur"; via: string };
   // Cle de correlation `${connecteur}:${message_id}` : un update (transcription,
   // image) retrouve SA bulle par cette cle.
   key?: string;
@@ -474,6 +484,35 @@ function reducer(state: RosterState, action: Action): RosterState {
           return {
             ...state,
             messages: { ...state.messages, [agent]: mergeOutboundUpdate(list, ev.params) },
+          };
+        }
+
+        // CONSIGNE POSEE PAR LE MOTEUR (C6, 10/09). Meme rangement que
+        // chat.inbound - une bulle user de plus dans le fil de l'agent - et
+        // meme raison d'exister : le tour n'est parti d'aucune frappe, donc
+        // aucune bulle optimiste n'a ete posee cote ecran.
+        //
+        // On ferme AUSSI la trace d'outils, exactement comme le case
+        // "user-msg" : c'est un nouveau tour, et la trace du tour precedent
+        // ne lui appartient pas. L'oublier ici aurait laisse les outils de
+        // l'import s'empiler sur ceux d'avant.
+        case "chat.consigne": {
+          const { agent } = ev.params;
+          const list = state.messages[agent] ?? [];
+          return {
+            ...state,
+            messages: {
+              ...state.messages,
+              [agent]: [
+                ...list,
+                consigneBubble(ev.params, {
+                  sansProvenance: uiSabotaged("consigne-sans-provenance"),
+                  paveVerbatim: uiSabotaged("consigne-pave-verbatim"),
+                  repliAbsent: uiSabotaged("consigne-repli-absent"),
+                }),
+              ],
+            },
+            toolTrace: { ...state.toolTrace, [agent]: [] },
           };
         }
 

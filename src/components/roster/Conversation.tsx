@@ -109,7 +109,34 @@ function corpsUtilisateur(m: ChatMessage) {
   }
 
   // Texte (defaut) : rendu d'origine, aligne a droite.
-  return <div className={cadre}>{m.text}</div>;
+  //
+  // DEPLI DE LA CONSIGNE INTEGRALE (option B, 10/09). Une bulle posee par le
+  // moteur affiche un resume court ; ce qui est REELLEMENT parti a l'agent
+  // reste consultable dessous. Sans ce depli, le fil ne dirait plus qu'un
+  // resume compose ailleurs - et cette surface refuse partout ailleurs de
+  // parler a la place du moteur.
+  //
+  // `<details>` natif : ni etat, ni JS, et il s'ouvre au clavier. Le depli est
+  // FERME par defaut, c'est tout l'objet de l'arbitrage - le pave ne doit pas
+  // etre la tant qu'on ne l'a pas demande.
+  return (
+    <div className={cadre}>
+      {m.text}
+      {m.consigne && (
+        <details data-consigne-depli className="mt-2.5 border-t border-rk-line pt-2">
+          <summary className="rk-libelle-fin cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
+            Consigne envoyée
+          </summary>
+          <div
+            data-consigne-integrale
+            className="mt-2 text-[12px] whitespace-pre-wrap text-rk-dim"
+          >
+            {m.consigne}
+          </div>
+        </details>
+      )}
+    </div>
+  );
 }
 
 // MEDIA SORTANT (agent -> canal, 09/09). Le pendant de `corpsUtilisateur`, cote
@@ -353,6 +380,16 @@ export function Conversation({
                   // Provenance discrete : le message vient de Telegram, pas de la
                   // saisie de l'app. Libelle fin, jamais une pastille criarde.
                   <span className="rk-libelle-fin text-rk-dim">via Telegram</span>
+                )}
+                {m.source?.channel === "moteur" && (
+                  // MEME TRAITEMENT POUR CE QUE LE MOTEUR A COMPOSE (C6, 10/09).
+                  // La consigne d'un import est un prompt technique que personne
+                  // n'a tape : la rendre sans provenance l'attribuerait a Matteo.
+                  // Le libelle arrive DEJA RESOLU (chat-consigne.mjs) - le
+                  // vocabulaire des origines n'a pas a vivre ici en plus.
+                  <span data-provenance="moteur" className="rk-libelle-fin text-rk-dim">
+                    {m.source.via}
+                  </span>
                 )}
               </div>
               {corpsUtilisateur(m)}

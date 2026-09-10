@@ -45,6 +45,7 @@ import {
   VERBES_INTENDANCE,
   CLAUDE_MD_INTENDANT,
   consigneImport,
+  libelleOperation,
   consigneCreation,
   consigneBrouillonAgent,
   ouvrirOperation,
@@ -3304,7 +3305,17 @@ async function lancerIntendance(genre, cible, consigne, image) {
     params: lireOperation(WORKSPACE, operationCourante),
   });
 
-  chatSend(SLUG_INTENDANT, consigne, image);
+  // ORIGINE "intendance" : le tour ne vient d'aucune saisie, donc le moteur
+  // pose lui-meme la bulle. Ce chemin est commun a l'IMPORT et a la CREATION
+  // (les deux verbes appellent lancerIntendance), donc les deux gestes sont
+  // couverts par la meme ligne - il n'y a pas un cas rattrape et un oublie.
+  chatSend(SLUG_INTENDANT, consigne, image, {
+    origine: "intendance",
+    // Derive de (genre, cible) - les memes valeurs qui ouvrent l'operation
+    // juste au-dessus, donc le libelle du fil et le journal de l'operation ne
+    // peuvent pas diverger.
+    libelle: libelleOperation({ genre, cible }),
+  });
   return {
     agent: SLUG_INTENDANT,
     operation: operationCourante,
@@ -3357,10 +3368,55 @@ function stopAllAgents() {
   return vises.map(([slug]) => slug);
 }
 
-function chatSend(slug, text, image) {
+/**
+ * ENVOI D'UN TOUR A UN AGENT, ET QUI L'A DEMANDE.
+ *
+ * `origine` n'est pas decoratif : il decide si le moteur POSE la bulle
+ * "Vous" dans le fil, et c'est la seule chose qui empeche la double
+ * livraison.
+ *
+ * - `origine: "ui"` (defaut) = la saisie locale. L'ecran a DEJA pose sa bulle
+ *   optimiste (useRoster.send -> dispatch user-msg) avant meme d'appeler le
+ *   moteur, parce qu'une saisie doit apparaitre a la frappe et non au retour
+ *   reseau. Emettre un evenement ici doublerait chaque message tape.
+ * - toute autre origine = le tour part du MOTEUR, personne n'a rien tape,
+ *   donc personne n'a pose de bulle. C'est le cas de l'intendance : le geste
+ *   d'import ouvrait la fenetre de l'agent sur un fil VIDE (mesure du 10/09,
+ *   vecteur intendance-partielle : `[data-role="user"]` = 0 bulle). On ne
+ *   voyait ni ce qui avait ete demande, ni - le temps que le vrai agent
+ *   demarre - que quoi que ce soit se passait.
+ *
+ * La consigne est emise AVANT le `send` a l'enfant : le fil doit porter la
+ * demande avant la reponse qu'elle provoque, sinon la reponse se lit comme
+ * la reponse a autre chose.
+ *
+ * EFFET DE BORD VOULU, et c'est la seconde moitie de la demande : sans
+ * message user dans le fil, `debutTourValide` (src/lib/fil-enrichi.mjs) rend
+ * null et l'encart d'activite perd la DUREE du tour - il n'avait aucun
+ * debut a mesurer. La bulle lui en rend un.
+ *
+ * FALSIFICATION (regle 9) : `consigne-sans-bulle` supprime l'emission,
+ * `consigne-aussi-sur-saisie` l'emet AUSSI sur la saisie locale (double
+ * livraison). Les deux leviers vivent ICI, au point d'emission, pas dans le
+ * vecteur qui les mesure.
+ */
+function chatSend(slug, text, image, { origine = "ui", libelle = null } = {}) {
   const entry = registry.get(slug);
   if (!entry || entry.status === STATUS.STOPPED) throw new Error(`agent non demarre: ${slug}`);
   entry.status = STATUS.WORKING;
+  const poserBulle = sabotaged("consigne-aussi-sur-saisie") ? true : origine !== "ui";
+  if (poserBulle && !sabotaged("consigne-sans-bulle")) {
+    // `text` reste la consigne INTEGRALE, toujours : c'est ce qui est reellement
+    // parti a l'agent, et l'ecran doit pouvoir le montrer. `libelle` est le
+    // resume court qui tient en tete de fil (option B, arbitrage Matteo du
+    // 10/09). Les deux voyagent - jamais l'un a la place de l'autre, sinon
+    // choisir l'affichage cote ecran reviendrait a rouvrir l'arbitrage dans le
+    // moteur.
+    write({
+      event: "chat.consigne",
+      params: { agent: slug, text, libelle, origine, at: new Date().toISOString() },
+    });
+  }
   // Une image jointe (drop, brique 4) voyage sur le champ `image` du message IPC,
   // jamais dans le texte (anti-pave D2). L'enfant en fait un bloc image.
   entry.child.send(

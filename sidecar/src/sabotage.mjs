@@ -1046,6 +1046,36 @@ export const SABOTAGES = {
     "le depot redevient DERIVE seulement, comportement d'avant le 10/09 : un lien de depot stocke est ignore, et un projet sans remote git n'a plus aucun lien de depot.",
   "liens-icone-toujours-neutre":
     "tous les hotes rendent le glyphe neutre : le bloc des liens perd ses logos sans qu'aucun typecheck ne voie qu'une icone a disparu.",
+
+  // --- consigne posee par le moteur (C6, 10/09) ---
+  //
+  // Les deux visages du meme defaut, et il faut les DEUX : une bulle qui
+  // manque et une bulle qui double sont symetriques, et un seul levier
+  // laisserait la moitie de la propriete sans temoin.
+  //
+  // Le premier remet l'etat d'avant le 10/09 : le moteur envoie la consigne a
+  // l'enfant sans rien emettre, la fenetre de l'intendant s'ouvre sur un fil
+  // vide, et on ne sait ni ce qui a ete demande ni que quelque chose se passe.
+  "consigne-sans-bulle":
+    "chatSend cesse d'emettre chat.consigne : un tour parti du moteur (import, creation) n'apparait NULLE PART dans le fil - l'etat d'avant le 10/09, ou la fenetre de l'intendant s'ouvrait vide.",
+  // Le second est le risque que la correction elle-meme introduit, et c'est
+  // pour ca qu'il ne peut pas etre laisse sans temoin : si le moteur posait la
+  // bulle AUSSI sur la saisie locale, chaque message tape apparaitrait deux
+  // fois - une fois par l'ecran (bulle optimiste), une fois par le moteur.
+  "consigne-aussi-sur-saisie":
+    "chatSend emet chat.consigne meme pour la saisie locale : l'ecran a deja pose sa bulle optimiste, donc chaque message tape apparait DEUX fois dans le fil.",
+  // Les trois leviers d'INTERFACE de la meme bulle, declares ici comme
+  // `assets-*` et `liens-*` : le comportement vit dans un module PUR
+  // (src/lib/chat-consigne.mjs) que node exerce, et `validateSabotageNames`
+  // interromprait tout run ROSTER_SABOTAGE portant un nom absent de ce
+  // catalogue. Ils sont INJECTES par l'appelant (le reducer lit uiSabotaged,
+  // le vecteur lit ROSTER_SABOTAGE), jamais lus par le module.
+  "consigne-sans-provenance":
+    "la bulle du moteur perd sa provenance : un prompt compose par la machine se lit comme une phrase tapee par Matteo.",
+  "consigne-pave-verbatim":
+    "la bulle ignore le resume court et rend la consigne verbatim : le pave de vingt lignes revient en tete de fil (option A, ecartee le 10/09).",
+  "consigne-repli-absent":
+    "la consigne integrale n'est plus portee : le fil montre un resume sans aucun moyen de verifier ce qui a ete dit a l'agent.",
 };
 
 /**
