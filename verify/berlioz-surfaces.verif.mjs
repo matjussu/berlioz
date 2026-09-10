@@ -53,10 +53,50 @@ const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
 //     ce qu'on lui demande de faire. On fixe donc le chemin cote vecteur au
 //     lieu de demander a l'ecran de mentir.
 //
+//  3. LE QUOTA D'ABONNEMENT (ajoute le 2026-09-11, lot 0b V7). C'etait la
+//     troisieme source, et la plus mauvaise des trois : le moteur mesurait le
+//     quota REEL de Matteo en interrogeant l'endpoint usage OAuth. Deux
+//     consequences, mesurees le 11/09 :
+//       - la capture 18-donnees-mesurees portait un pourcentage DIFFERENT a
+//         chaque execution, ce qui interdit de comparer un jeu "avant" a un jeu
+//         "apres" - exactement ce que la refonte V7 demande de faire a chaque lot ;
+//       - l'assertion d'attente ("Quota 5 h" dans la page) echouait par
+//         INTERMITTENCE. Cause trouvee en sondant l'endpoint a l'identique : il
+//         repond **429** quand il a ete appele recemment, et il est partage par
+//         tous les runs, tous les vecteurs et le Berlioz de production. La
+//         premiere mesure du superviseur echoue donc souvent, `usage-oauth`
+//         degrade honnetement vers "non mesure" (il n'invente pas), et le
+//         PREMIER succes n'arrive qu'au poll suivant, 60 s plus tard - mesure
+//         directe : echec a 190 ms, succes a 56,7 s. Le vecteur, lui, passe sur
+//         cette surface bien avant la 60e seconde.
+//     On passe donc par le seam `BERLIOZ_USAGE_FIXTURE` (usage-oauth.mjs), qui
+//     sert une reponse figee depuis un fichier. Le chemin de rendu reste le
+//     MEME qu'en production - c'est la reponse HTTP qui est doublee, pas la
+//     jauge - et aucun vecteur n'appelle plus un service exterieur qu'il ne
+//     controle pas, avec le jeton reel de Matteo.
+//
 // L'epoque est arbitraire mais FIXE, et posterieure aux horodatages du decor.
 const EPOQUE = Date.parse("2026-07-26T14:00:00.000Z");
 const RACINE_JETABLE = path.join(os.tmpdir(), "berlioz-captures");
 const EPINGLE = { "roster:horloge-epinglee": String(EPOQUE) };
+
+// FIXTURE D'USAGE : la forme REELLE de la reponse de l'endpoint (memes `kind`,
+// meme `percent`, meme `resets_at`). Les valeurs sont fixes, donc la capture
+// l'est aussi.
+const USAGE_FIXTURE = path.join(os.tmpdir(), "berlioz-captures-usage.json");
+fs.mkdirSync(path.dirname(USAGE_FIXTURE), { recursive: true });
+fs.writeFileSync(
+  USAGE_FIXTURE,
+  JSON.stringify({
+    limits: [
+      { kind: "session", group: "session", percent: 68, severity: "normal", resets_at: "2026-07-26T20:10:00.000+00:00", scope: null, is_active: true },
+      { kind: "weekly_all", group: "weekly", percent: 24, severity: "normal", resets_at: "2026-07-28T05:59:59.000+00:00", scope: null, is_active: false },
+      { kind: "weekly_scoped", group: "weekly", percent: 41, severity: "normal", resets_at: "2026-07-28T05:59:59.000+00:00", scope: { model: { id: null, display_name: "Opus" }, surface: null }, is_active: false },
+    ],
+  }),
+);
+/** Env commun aux trois ponts : la doublure d'enfant et la fixture d'usage. */
+const ENV_PONT = { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: USAGE_FIXTURE };
 
 /**
  * Fige les animations de la page capturee.
@@ -185,7 +225,7 @@ async function fermer(page, nom) {
 
 const WS_VIDE = neufDossier("vide");
 // Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
-let pont = await demarrerPontDeTest({ workspace: WS_VIDE, env: { ROSTER_CHILD_PATH: ENFANT } });
+let pont = await demarrerPontDeTest({ workspace: WS_VIDE, env: ENV_PONT });
 // Le seul serveur vite sert les trois phases : le pont de la phase B (garni)
 // sera reconstruit sur CE port pour que le front reste valable.
 const PORT_PONT = pont.port;
@@ -228,7 +268,7 @@ await new Promise((r) => {
 pont = await demarrerPontDeTest({
   workspace: WS,
   portForce: PORT_PONT,
-  env: { ROSTER_CHILD_PATH: ENFANT },
+  env: ENV_PONT,
 });
 
 // Decor pose AVANT la page. Trois agents (dont un nom long, pour eprouver la
@@ -586,8 +626,16 @@ try {
   // TROIS FAMILLES MESUREES EN MEME TEMPS : quota en barre haute, bande
   // d'activite sous la ligne d'agent, progression sur la ligne et au bandeau
   // d'etat. C'est la capture qui juge le lot "donnees observables".
+  // L'ATTENTE PORTE SUR LA PORTE, PLUS SUR UN LIBELLE. Elle guettait le texte
+  // "quota 5 h", qui etait le nom que le MOTEUR donne a son slot. Depuis le lot
+  // 0b la barre porte les libelles de la maquette V7 ("5 H", "Semaine") et le
+  // nom du moteur a demenage dans l'infobulle (ecart nomme, JaugeQuota.tsx) :
+  // ce n'est pas le vecteur qu'on repare pour le faire passer, c'est la surface
+  // qui a change de vocabulaire, et on l'accroche a ce qui ne change pas.
+  // `data-quota-pct` est la porte, et elle n'existe QUE sur une jauge mesuree -
+  // donc l'attente garde exactement le sens qu'elle avait.
   await surface(s.page, "18-donnees-mesurees", {
-    attendre: () => document.body.innerText.toLowerCase().includes("quota 5 h"),
+    attendre: () => document.querySelectorAll("[data-quota-pct]").length === 2,
     avant: 700,
   });
 
