@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="design_doc_mode" content="canvas">
+<title>BERLIOZ — Canva · Panneau agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+    --ink-rgb:23,22,20; --shadow-rgb:23,22,20; --shadow:var(--ink);
+  --paper:#ECECE8; --paper-2:#F5F5F2; --ink:#171614; --orange:#FF4A00; --line:#171614;
+  --hatch:repeating-linear-gradient(45deg,transparent 0 3px,rgba(var(--ink-rgb),.55) 3px 4px);
+  --hatch-orange:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,74,0,.9) 3px 4px);
+  --mono:'Space Mono',ui-monospace,monospace;
+  --disp:'Archivo Black',system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:var(--paper)}
+body{font-family:var(--mono);color:var(--ink);background:var(--paper);font-size:13px;line-height:1.4;-webkit-font-smoothing:antialiased;
+  background-image:repeating-linear-gradient(0deg,rgba(var(--ink-rgb),.05) 0 1px,transparent 1px 32px),repeating-linear-gradient(90deg,rgba(var(--ink-rgb),.05) 0 1px,transparent 1px 32px);}
+::selection{background:var(--orange);color:var(--paper)}
+a{color:var(--ink)} a:hover{color:var(--orange)}
+.lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.lbl--dim{opacity:.55}
+.tnum{font-variant-numeric:tabular-nums}
+
+/* ---- chrome du canva ---- */
+.cv-head{border-bottom:1px solid var(--line);background:var(--paper-2);padding:26px 36px;display:flex;align-items:baseline;gap:26px;flex-wrap:wrap}
+.cv-head h1{font-family:var(--disp);font-size:24px;letter-spacing:.01em}
+.cv-head .lbl{font-weight:700}
+.cv-sec{padding:40px 36px 56px;border-bottom:1px solid var(--line)}
+.cv-title{font-family:var(--disp);font-size:17px;margin-bottom:6px}
+.cv-note{font-size:11px;opacity:.6;margin-bottom:30px;max-width:760px}
+.rowx{display:flex;flex-wrap:wrap;gap:44px;align-items:flex-start}
+.opt{position:relative}
+.idb{position:absolute;top:-13px;left:-13px;z-index:5;background:var(--orange);color:var(--paper);font-weight:700;font-size:12px;padding:3px 9px;border:1px solid var(--line);box-shadow:3px 3px 0 rgba(var(--shadow-rgb),.35)}
+.cap{margin-top:12px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.65;max-width:440px;line-height:1.7}
+.cap b{color:var(--orange)}
+
+/* ---- primitives Berlioz ---- */
+.btn{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:8px 14px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn--solid{background:var(--ink);color:var(--paper)}
+.btn--solid:hover{background:var(--orange);border-color:var(--orange)}
+.avatar{width:40px;height:40px;border:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);background:var(--paper);flex:none}
+.avatar i{display:block}
+.avatar .o{background:var(--orange)} .avatar .k{background:var(--ink)} .avatar .h{background-image:var(--hatch)}
+.chip{display:inline-block;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--line);padding:3px 8px;line-height:1.3;white-space:nowrap}
+.chip--solid{background:var(--ink);color:var(--paper)}
+.chip--org{background:var(--orange);border-color:var(--orange);color:var(--paper)}
+
+/* equalizer (variante B validée, dernière barre orange) */
+.eq{display:inline-flex;align-items:flex-end;gap:2px;height:13px;flex:none}
+.eq i{width:3px;background:var(--ink);transform-origin:bottom}
+.eq i:nth-child(1){height:5px;animation:eqk .8s steps(2,end) infinite}
+.eq i:nth-child(2){height:11px;animation:eqk .6s steps(2,end) infinite .1s}
+.eq i:nth-child(3){height:7px;animation:eqk .7s steps(2,end) infinite .25s}
+.eq i:nth-child(4){height:13px;animation:eqk .55s steps(2,end) infinite .05s}
+.eq i:nth-child(5){height:8px;background:var(--orange);animation:eqk .75s steps(2,end) infinite .18s}
+@keyframes eqk{50%{transform:scaleY(.35)}}
+.think{display:inline-flex;gap:3px;align-items:center}
+.think i{width:5px;height:5px;background:var(--ink);animation:tk 1.2s steps(1) infinite}
+.think i:nth-child(2){animation-delay:.4s}.think i:nth-child(3){animation-delay:.8s}
+@keyframes tk{0%,100%{opacity:.15}33%{opacity:1}}
+@keyframes bk{50%{opacity:0}}
+.runsq{display:inline-block;width:8px;height:8px;border:1px solid var(--line);background-image:var(--hatch-orange);animation:bk 1s steps(1) infinite;flex:none}
+.oksq{display:inline-block;width:8px;height:8px;background:var(--ink);flex:none}
+@media (prefers-reduced-motion:reduce){*{animation:none !important}}
+
+/* ---- panneau générique ---- */
+.pmock{width:440px;background:var(--paper);border:1px solid var(--line);box-shadow:-10px 10px 0 rgba(var(--shadow-rgb),.2)}
+.pmock--pad{padding:18px}
+
+/* ================= FIL — VARIANTE A : bulles asymétriques ================= */
+.fa{display:flex;flex-direction:column;gap:14px;padding:18px}
+.fa .m-meta{font-size:9px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.fa-me{align-self:flex-end;max-width:82%;text-align:right}
+.fa-me .bub{background:var(--ink);color:var(--paper);padding:10px 12px;font-size:12px;text-align:left;display:inline-block}
+.fa-ag{align-self:flex-start;max-width:86%}
+.fa-ag .bub{background:var(--paper-2);border:1px solid var(--line);padding:10px 12px;font-size:12px}
+.fa-tools{align-self:flex-start;display:flex;flex-direction:column;gap:5px;padding-left:10px;border-left:2px solid rgba(var(--ink-rgb),.25)}
+.tool-ln{display:flex;gap:8px;align-items:center;font-size:10px;opacity:.75}
+.tool-ln .t-dur{opacity:.5;margin-left:auto}
+.bash{background:var(--ink);color:var(--paper);font-size:10px;padding:8px 10px;display:flex;gap:8px;align-items:center}
+.bash .cur{display:inline-block;width:6px;height:11px;background:var(--paper);animation:bk .9s steps(1) infinite}
+.bash .b-dur{margin-left:auto;color:var(--orange);font-weight:700}
+.fa-a2a{align-self:center;max-width:78%;width:78%}
+.fa-a2a .bub{background:var(--paper);border:1px solid var(--line);outline:1px solid var(--line);outline-offset:3px;padding:9px 12px;font-size:11px}
+.tg{font-size:8px;border:1px solid currentColor;padding:1px 5px;letter-spacing:.1em}
+.dur-fin{font-size:9px;letter-spacing:.12em;text-transform:uppercase;opacity:.5;margin-top:5px}
+.dur-live{display:inline-flex;gap:6px;align-items:baseline;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--orange);font-weight:700}
+.voc{display:flex;gap:10px;align-items:center}
+.photo{width:150px;height:96px;border:1px solid var(--line);background-image:var(--hatch);position:relative}
+.photo span{position:absolute;left:6px;bottom:6px;background:var(--ink);color:var(--paper);font-size:8px;letter-spacing:.1em;padding:2px 6px}
+
+/* ================= FIL — VARIANTE B : rail charpenté ================= */
+.fb{padding:18px 18px 18px 0;display:flex;flex-direction:column;gap:16px;position:relative}
+.fb::before{content:"";position:absolute;left:15px;top:18px;bottom:18px;width:2px;background:rgba(var(--ink-rgb),.3)}
+.fb-it{position:relative;padding-left:34px;font-size:12px}
+.fb-it::before{content:"";position:absolute;left:11px;top:3px;width:10px;height:10px;background:var(--ink)}
+.fb-it--me::before{background:var(--ink)}
+.fb-it--ag::before{background:var(--orange)}
+.fb-it--tool::before{background:var(--paper);border:1px solid var(--line);width:8px;height:8px}
+.fb-it--a2a::before{background:var(--paper);border:1px solid var(--orange);box-shadow:inset 0 0 0 2px var(--paper), inset 0 0 0 4px var(--orange)}
+.fb-head{display:flex;gap:10px;align-items:baseline;margin-bottom:3px}
+.fb-head .who{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.fb-head .who--ag{color:var(--orange)}
+.fb-head .tm{font-size:9px;opacity:.45;letter-spacing:.08em;margin-left:auto}
+.fb-it--tool{font-size:10px;opacity:.75;padding-top:1px}
+.fb-sub{display:flex;flex-direction:column;gap:4px}
+
+/* ================= FIL — VARIANTE C : fiches à barre ================= */
+.fc{display:flex;flex-direction:column;gap:14px;padding:18px}
+.fc-card{border:1px solid var(--line);background:var(--paper)}
+.fc-bar{display:flex;gap:10px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);background:var(--paper-2);font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.fc-bar .tm{margin-left:auto;font-weight:400;opacity:.5}
+.fc-card--me .fc-bar{background:var(--ink);color:var(--paper)}
+.fc-card--a2a .fc-bar{background:var(--orange);color:var(--paper);border-color:var(--ink)}
+.fc-body{padding:10px 12px;font-size:12px}
+.fc-tools{border-top:1px solid rgba(var(--ink-rgb),.2)}
+.fc-tools .tool-ln{padding:5px 12px;border-bottom:1px solid rgba(var(--ink-rgb),.12)}
+.fc-tools .tool-ln:last-child{border-bottom:none}
+
+/* ================= ZOOMS micro ================= */
+.zoom{background:var(--paper);border:1px solid var(--line);box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16);padding:18px;width:300px}
+.zoom--w{width:440px}
+
+/* états (C) — badges */
+.stgrid{display:flex;flex-wrap:wrap;gap:10px}
+.st{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);padding:5px 10px;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:var(--paper)}
+.st--on{background:var(--ink);color:var(--paper)}
+.st--err{background:var(--orange);border-color:var(--orange);color:var(--paper)}
+.st--off{border-style:dashed;opacity:.5}
+.st--quota{background-image:var(--hatch-orange);color:var(--ink);text-shadow:0 0 4px var(--paper),0 0 4px var(--paper)}
+.st--dim{opacity:.55}
+.st .sq{width:7px;height:7px;background:currentColor;flex:none}
+.st .sqh{width:7px;height:7px;border:1px solid currentColor;flex:none}
+/* états — avatars */
+.avgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:22px 26px}
+.avst{display:flex;flex-direction:column;gap:7px;align-items:center;text-align:center;width:86px}
+.avst .lbl{font-size:8px}
+.avwrap{position:relative}
+.av--grey{filter:grayscale(1);opacity:.8}
+.av--stop{filter:grayscale(1);opacity:.4;border-style:dashed !important}
+.av--err{outline:2px solid var(--orange);outline-offset:2px;animation:bk 1.4s steps(1) infinite}
+.av--boot i{animation:tk 1s steps(1) infinite}
+.av--empty{background:var(--paper);background-image:repeating-linear-gradient(0deg,rgba(var(--ink-rgb),.12) 0 1px,transparent 1px 10px),repeating-linear-gradient(90deg,rgba(var(--ink-rgb),.12) 0 1px,transparent 1px 10px)}
+.ov-quota{position:absolute;inset:0;background-image:var(--hatch-orange);opacity:.85}
+.ov-sleep{position:absolute;left:0;right:0;bottom:0;height:50%;background-image:var(--hatch);background-color:rgba(236,236,232,.55)}
+.ov-file{position:absolute;right:-7px;top:-7px;background:var(--ink);color:var(--paper);font-size:9px;font-weight:700;padding:1px 5px}
+
+/* ================= BARRE D'ÉTAT (D) ================= */
+.sbar{display:flex;border-top:1px solid var(--line);background:var(--paper-2);align-items:stretch}
+.sc{padding:6px 10px;border-right:1px solid rgba(var(--ink-rgb),.25);display:flex;flex-direction:column;gap:2px;justify-content:center;min-width:0}
+.sc:last-child{border-right:none}
+.sc .k{font-size:7px;letter-spacing:.14em;text-transform:uppercase;opacity:.5}
+.sc .v{font-size:10px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctxbar{width:52px;height:8px;border:1px solid var(--line);position:relative;background:var(--paper)}
+.ctxbar i{position:absolute;inset:0;background-image:var(--hatch);transform-origin:left}
+.sbar2{border-top:1px solid var(--line);background:var(--paper-2)}
+.sbar2 .ln1{display:flex;gap:10px;align-items:center;padding:6px 12px;border-bottom:1px solid rgba(var(--ink-rgb),.2);font-size:10px}
+.sbar2 .ln2{display:flex;gap:14px;align-items:center;padding:6px 12px;font-size:9px}
+.plansq{display:inline-flex;gap:2px}
+.plansq i{width:7px;height:7px;border:1px solid var(--line)}
+.plansq i.f{background:var(--ink)}
+.plansq i.c{background:var(--orange);border-color:var(--orange)}
+
+/* ================= DÉTAIL (E) ================= */
+.ctx-row{display:grid;grid-template-columns:78px 1fr 38px 58px;gap:10px;align-items:center;font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:5px 0}
+.ctx-row .bar{height:10px;border:1px solid var(--line);position:relative;background:var(--paper)}
+.ctx-row .bar i{position:absolute;top:0;bottom:0;left:0}
+.ctx-row .pct{font-weight:700;text-align:right}
+.ctx-row .tok{opacity:.5;text-align:right}
+.f-k{background:var(--ink)} .f-h{background-image:var(--hatch)} .f-o{background:var(--orange)} .f-ho{background-image:var(--hatch-orange)}
+.dam{display:grid;grid-template-columns:repeat(10,13px);grid-auto-rows:13px;gap:2px;flex:none}
+.dam i{border:1px solid rgba(var(--ink-rgb),.14)}
+.dam .k{background:var(--ink);border-color:var(--ink)} .dam .h{background-image:var(--hatch);border-color:rgba(var(--ink-rgb),.4)}
+.dam .o{background:var(--orange);border-color:var(--orange)} .dam .ho{background-image:var(--hatch-orange);border-color:rgba(255,74,0,.5)}
+.legrow{display:flex;gap:8px;align-items:center;font-size:9px;letter-spacing:.08em;text-transform:uppercase;padding:3px 0}
+.legrow .sw{width:10px;height:10px;border:1px solid var(--line);flex:none}
+.legrow .pct{margin-left:auto;font-weight:700}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:rgba(var(--ink-rgb),.25);border:1px solid var(--line)}
+.statc{background:var(--paper);padding:9px 12px}
+.statc .k{font-size:7px;letter-spacing:.14em;text-transform:uppercase;opacity:.5;display:block}
+.statc .v{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.statc--cost .v{color:var(--orange)}
+.sante{display:flex;gap:1px;background:rgba(var(--ink-rgb),.25);border:1px solid var(--line)}
+.sante .statc{flex:1;display:flex;flex-direction:column;gap:3px}
+.hsq{width:9px;height:9px;background:var(--ink)}
+.hsq--warn{background:var(--orange)}
+
+/* ================= EN-TÊTE (B) ================= */
+.hd{display:flex;align-items:stretch}
+.hd-col{width:56px;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0;background:var(--paper-2)}
+.hd-col .avatar{width:32px;height:32px;opacity:.45;filter:grayscale(1);cursor:pointer}
+.hd-col .avatar.on{opacity:1;filter:none;outline:2px solid var(--orange);outline-offset:2px}
+.hd-main{flex:1;min-width:0}
+.hd-banner{display:flex;gap:8px;align-items:center;font-size:9px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:5px 12px;border-bottom:1px solid var(--line);background-image:var(--hatch-orange);color:var(--ink)}
+.hd-banner span{background:var(--paper);padding:1px 7px;border:1px solid var(--line)}
+.hd-row{display:flex;gap:12px;align-items:center;padding:14px 14px 10px}
+.hd-name{font-family:var(--disp);font-size:19px;line-height:1}
+.hd-desc{font-size:9px;letter-spacing:.12em;text-transform:uppercase;opacity:.55;margin-top:4px}
+.hd-actions{display:flex;gap:8px;padding:0 14px 14px}
+.hd-actions .btn{padding:6px 10px;font-size:9px}
+.hd-actions .btn--x{margin-left:auto}
+
+/* ================= FOND (scènes) ================= */
+.scene{width:330px;height:206px;border:1px solid var(--line);position:relative;overflow:hidden;background:var(--paper);box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16)}
+.scene .fake{position:absolute;inset:0;padding:12px;display:flex;flex-direction:column;gap:8px}
+.scene .fk{background:var(--paper-2);border:1px solid rgba(var(--ink-rgb),.35)}
+.scene .pan{position:absolute;top:0;right:0;bottom:0;width:44%;background:var(--paper);border-left:1px solid var(--line);padding:10px;display:flex;flex-direction:column;gap:6px}
+.scene .pan .fk{border-color:rgba(var(--ink-rgb),.5)}
+.scene--veil .ov{position:absolute;top:0;bottom:0;left:0;right:44%;background:rgba(var(--ink-rgb),.42)}
+.scene--hatch .ov{position:absolute;top:0;bottom:0;left:0;right:44%;background:repeating-linear-gradient(45deg,transparent 0 5px,rgba(var(--ink-rgb),.28) 5px 6px)}
+.scene--decal .pan{box-shadow:-12px 0 0 rgba(var(--shadow-rgb),.28)}
+.scene--decal .fake{transform:translateX(-14px) scale(.97);transform-origin:left center;opacity:.75}
+
+/* ================= PANNEAUX COMPLETS ================= */
+.full{width:440px;background:var(--paper);border:1px solid var(--line);box-shadow:-12px 12px 0 rgba(var(--shadow-rgb),.22);display:flex;flex-direction:column}
+.full .fil{flex:1;overflow:hidden}
+.composer{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:12px 14px;background:var(--paper)}
+.composer input{flex:1;border:none;border-bottom:1px solid var(--line);background:transparent;font-family:var(--mono);font-size:12px;padding:6px 2px;color:var(--ink)}
+.composer input::placeholder{color:rgba(var(--ink-rgb),.4);text-transform:uppercase;font-size:10px;letter-spacing:.1em}
+.composer input:focus{outline:none;border-bottom:2px solid var(--orange)}
+</style>
+<script src="berlioz-theme.js"></script>
+</head>
+<body>
+
+<div class="cv-head">
+  <h1>PANNEAU AGENT — CANVA</h1>
+  <span class="lbl lbl--dim">S'ouvre du bord droit · ne couvre pas l'écran · largeur ≈ 440–520 px</span>
+  <span class="lbl" style="color:var(--orange)">Réponds avec les ids — ex. « 1b + 1d + 1n + 1v »</span>
+</div>
+
+<!-- ============================================================ PANNEAUX COMPLETS -->
+<section class="cv-sec" data-screen-label="Panneaux complets">
+  <div class="cv-title">PANNEAUX COMPLETS — 2 assemblages</div>
+  <div class="cv-note">Vue d'ensemble avant les zooms. <b>1x</b> : bulles asymétriques + barre segmentée. <b>1y</b> : rail charpenté + barre double ligne + colonne d'avatars. Chaque bloc reste interchangeable.</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1x">
+      <span class="idb">1x</span>
+      <div class="full">
+        <div class="hd">
+          <div class="hd-main">
+            <div class="hd-row">
+              <div class="avatar" data-name="CLAUDETTE"></div>
+              <div style="min-width:0">
+                <div class="hd-name">CLAUDETTE</div>
+                <div class="hd-desc">BACKEND · API &amp; DONNÉES</div>
+              </div>
+              <span class="chip chip--solid" style="margin-left:auto">EN COURS</span>
+            </div>
+            <div class="hd-actions">
+              <button class="btn">ENDORMIR</button><button class="btn">RÉGLAGES</button>
+              <button class="btn btn--x">FERMER ✕</button>
+            </div>
+          </div>
+        </div>
+        <div class="fil" style="border-top:1px solid var(--line)">
+          <div class="fa">
+            <div class="fa-me">
+              <div class="m-meta" style="justify-content:flex-end">TOI · 09:41 <span class="tg">VIA TELEGRAM</span></div>
+              <div class="bub">Le webhook Stripe renvoie un 400 depuis ce matin. Trouve la cause.</div>
+            </div>
+            <div class="fa-tools">
+              <div class="tool-ln"><span class="oksq"></span> Read api/webhooks.ts <span class="t-dur">0,8 s</span></div>
+              <div class="tool-ln"><span class="runsq"></span> Grep « signature » <span class="t-dur">en cours</span></div>
+              <div class="bash" style="min-width:280px">$ npm run test:webhooks <span class="cur"></span><span class="b-dur tnum">00:12</span></div>
+            </div>
+            <div class="fa-ag">
+              <div class="m-meta">CLAUDETTE · IL Y A 2 MIN</div>
+              <div class="bub">La clé de signature a tourné hier — le secret en prod n'est plus le bon. Je le remplace et je relance les tests.</div>
+              <div class="dur-fin">TOUR · 03:12</div>
+            </div>
+            <div class="fa-ag">
+              <div class="m-meta">CLAUDETTE · <span class="think"><i></i><i></i><i></i></span> RÉFLÉCHIT · <span class="dur-live tnum">02:41</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="sbar">
+          <div class="sc"><span class="k">OUTIL</span><span class="v">Grep</span></div>
+          <div class="sc"><span class="k">PLAN</span><span class="v tnum">3/7</span></div>
+          <div class="sc"><span class="k">SOUS-AG</span><span class="v tnum">2</span></div>
+          <div class="sc"><span class="k">TG</span><span class="v">▪</span></div>
+          <div class="sc"><span class="k">MODÈLE</span><span class="v">OPUS 4.1</span></div>
+          <div class="sc"><span class="k">CONTEXTE</span><span class="v" style="display:flex;gap:6px;align-items:center"><span class="ctxbar"><i style="transform:scaleX(.62)"></i></span>62%</span></div>
+          <div class="sc"><span class="k">TOUR</span><span class="v tnum" style="color:var(--orange)">02:41</span></div>
+        </div>
+        <div class="composer">
+          <input type="text" placeholder="ÉCRIRE À CLAUDETTE…">
+          <button class="btn btn--solid">ENVOYER</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1x</b> — en-tête sans colonne · fil bulles (<a href="#1a">1a</a>) · barre segmentée (<a href="#1n">1n</a>) · composeur souligné</figcaption>
+    </figure>
+
+    <figure class="opt" id="1y">
+      <span class="idb">1y</span>
+      <div class="full">
+        <div class="hd" style="border-bottom:1px solid var(--line)">
+          <div class="hd-col">
+            <div class="avatar on" data-name="CLAUDETTE"></div>
+            <div class="avatar" data-name="JARVIS"></div>
+            <div class="avatar" data-name="FRONTIA"></div>
+            <div class="avatar" data-name="VIGIE"></div>
+          </div>
+          <div class="hd-main">
+            <div class="hd-banner"><span>▪</span> CANAL TELEGRAM COUPÉ · RECONNEXION <span class="tnum">00:14</span></div>
+            <div class="hd-row">
+              <div class="avatar" data-name="CLAUDETTE"></div>
+              <div style="min-width:0">
+                <div class="hd-name">CLAUDETTE</div>
+                <div class="hd-desc">BACKEND · API &amp; DONNÉES</div>
+              </div>
+              <span class="chip" style="margin-left:auto;border-color:var(--orange);color:var(--orange)">ATTEND VOTRE ACCORD</span>
+            </div>
+            <div class="hd-actions">
+              <button class="btn">ENDORMIR</button><button class="btn">RÉGLAGES</button>
+              <button class="btn btn--x">FERMER ✕</button>
+            </div>
+          </div>
+        </div>
+        <div class="fil">
+          <div class="fb">
+            <div class="fb-it fb-it--me">
+              <div class="fb-head"><span class="who">TOI</span><span class="tm tnum">09:41</span></div>
+              Le webhook Stripe renvoie un 400 depuis ce matin. Trouve la cause.
+            </div>
+            <div class="fb-it fb-it--tool fb-sub">
+              <div class="tool-ln"><span class="oksq"></span> Read api/webhooks.ts <span class="t-dur">0,8 s</span></div>
+              <div class="tool-ln"><span class="runsq"></span> Grep « signature » <span class="t-dur">en cours</span></div>
+            </div>
+            <div class="fb-it fb-it--ag">
+              <div class="fb-head"><span class="who who--ag">CLAUDETTE</span><span class="tm">IL Y A 2 MIN · TOUR 03:12</span></div>
+              La clé de signature a tourné hier — le secret en prod n'est plus le bon. Je le remplace et je relance les tests.
+            </div>
+            <div class="fb-it fb-it--a2a">
+              <div class="fb-head"><span class="who">CLAUDETTE → JARVIS</span><span class="tm tnum">09:44</span></div>
+              <span style="font-size:11px;opacity:.8">Il me faut la clé de test Stripe.</span>
+            </div>
+            <div class="fb-it fb-it--ag">
+              <div class="fb-head"><span class="who who--ag">CLAUDETTE</span><span class="tm"><span class="think"><i></i><i></i><i></i></span></span></div>
+              <span class="dur-live tnum">TOUR · 02:41</span>
+            </div>
+          </div>
+        </div>
+        <div class="sbar2">
+          <div class="ln1"><span class="runsq"></span><b style="font-size:10px">Grep « signature »</b><span class="dur-live tnum" style="margin-left:auto">02:41</span></div>
+          <div class="ln2">
+            <span class="plansq"><i class="f"></i><i class="f"></i><i class="c"></i><i></i><i></i><i></i><i></i></span>
+            <span class="lbl" style="font-size:8px">SOUS-AG 2</span>
+            <span class="lbl" style="font-size:8px">TG ▪</span>
+            <span class="lbl" style="font-size:8px">OPUS 4.1</span>
+            <span style="display:flex;gap:6px;align-items:center;margin-left:auto"><span class="ctxbar"><i style="transform:scaleX(.62)"></i></span><b style="font-size:10px" class="tnum">62%</b></span>
+          </div>
+        </div>
+        <div class="composer">
+          <input type="text" placeholder="ÉCRIRE À CLAUDETTE…">
+          <button class="btn btn--solid">ENVOYER</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1y</b> — colonne d'avatars + bandeau canal coupé · fil rail (<a href="#1b">1b</a>) · barre double ligne (<a href="#1o">1o</a>)</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ A · FIL -->
+<section class="cv-sec" data-screen-label="A — Fil de messages">
+  <div class="cv-title">A · FIL DE MESSAGES — 3 charpentes hybrides</div>
+  <div class="cv-note">Même conversation dans les trois. Chacune montre : texte entrant, vocal en transcription, photo + légende Telegram, réfléchit, outils, bash vivant, durées, agent→agent (les 2 sens).</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1a">
+      <span class="idb">1a</span>
+      <div class="pmock">
+        <div class="fa">
+          <div class="fa-me">
+            <div class="m-meta" style="justify-content:flex-end">TOI · 09:41 <span class="tg">VIA TELEGRAM</span></div>
+            <div class="bub">Le webhook Stripe renvoie un 400 depuis ce matin. Trouve la cause.</div>
+          </div>
+          <div class="fa-me">
+            <div class="m-meta" style="justify-content:flex-end">TOI · 09:42 · VOCAL</div>
+            <div class="bub"><div class="voc"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span style="opacity:.7">TRANSCRIPTION — « vérifie aussi le webhook de rembour</span></div></div>
+          </div>
+          <div class="fa-me">
+            <div class="m-meta" style="justify-content:flex-end">TOI · 09:43 <span class="tg">VIA TELEGRAM</span></div>
+            <div class="bub"><div class="photo"><span>IMG_2841</span></div><div style="margin-top:6px;font-size:11px">Le log complet en capture.</div></div>
+          </div>
+          <div class="m-meta">CLAUDETTE · <span class="think"><i></i><i></i><i></i></span> RÉFLÉCHIT</div>
+          <div class="fa-tools">
+            <div class="tool-ln"><span class="oksq"></span> Read api/webhooks.ts <span class="t-dur">0,8 s</span></div>
+            <div class="tool-ln"><span class="oksq"></span> Grep « signature » <span class="t-dur">0,3 s</span></div>
+            <div class="bash" style="min-width:300px">$ npm run test:webhooks <span class="cur"></span><span class="b-dur tnum">00:12</span></div>
+            <div class="dur-live tnum">TOUR EN COURS · 02:41</div>
+          </div>
+          <div class="fa-ag">
+            <div class="m-meta">CLAUDETTE · IL Y A 2 MIN</div>
+            <div class="bub">La clé de signature a tourné hier — le secret en prod n'est plus le bon. Je le remplace et je relance les tests.</div>
+            <div class="dur-fin">TOUR · 03:12</div>
+          </div>
+          <div class="fa-a2a">
+            <div class="m-meta">CLAUDETTE → JARVIS · 09:44</div>
+            <div class="bub">Il me faut la clé de test Stripe.</div>
+          </div>
+          <div class="fa-a2a">
+            <div class="m-meta">JARVIS → CLAUDETTE · 09:44</div>
+            <div class="bub">Déposée dans le vault, entrée « stripe-test ».</div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1a — Bulles asymétriques.</b> Toi = ink plein à droite, agent = fiche bordée à gauche, outils en marge filetée, agent→agent centré à double cadre.</figcaption>
+    </figure>
+
+    <figure class="opt" id="1b">
+      <span class="idb">1b</span>
+      <div class="pmock">
+        <div class="fb">
+          <div class="fb-it fb-it--me">
+            <div class="fb-head"><span class="who">TOI</span><span class="tg" style="font-size:7px">VIA TELEGRAM</span><span class="tm tnum">09:41</span></div>
+            Le webhook Stripe renvoie un 400 depuis ce matin. Trouve la cause.
+          </div>
+          <div class="fb-it fb-it--me">
+            <div class="fb-head"><span class="who">TOI · VOCAL</span><span class="tm tnum">09:42</span></div>
+            <div class="voc"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span style="font-size:11px;opacity:.7">TRANSCRIPTION — « vérifie aussi le webhook de rembour</span></div>
+          </div>
+          <div class="fb-it fb-it--me">
+            <div class="fb-head"><span class="who">TOI</span><span class="tg" style="font-size:7px">VIA TELEGRAM</span><span class="tm tnum">09:43</span></div>
+            <div class="photo"><span>IMG_2841</span></div>
+            <div style="margin-top:5px;font-size:11px">Le log complet en capture.</div>
+          </div>
+          <div class="fb-it fb-it--tool fb-sub">
+            <div class="tool-ln"><span class="think"><i></i><i></i><i></i></span> RÉFLÉCHIT</div>
+            <div class="tool-ln"><span class="oksq"></span> Read api/webhooks.ts <span class="t-dur">0,8 s</span></div>
+            <div class="tool-ln"><span class="oksq"></span> Grep « signature » <span class="t-dur">0,3 s</span></div>
+            <div class="bash">$ npm run test:webhooks <span class="cur"></span><span class="b-dur tnum">00:12</span></div>
+            <div class="dur-live tnum">TOUR EN COURS · 02:41</div>
+          </div>
+          <div class="fb-it fb-it--ag">
+            <div class="fb-head"><span class="who who--ag">CLAUDETTE</span><span class="tm">IL Y A 2 MIN · TOUR 03:12</span></div>
+            La clé de signature a tourné hier — le secret en prod n'est plus le bon. Je le remplace et je relance les tests.
+          </div>
+          <div class="fb-it fb-it--a2a">
+            <div class="fb-head"><span class="who">CLAUDETTE → JARVIS</span><span class="tm tnum">09:44</span></div>
+            <span style="font-size:11px;opacity:.8">Il me faut la clé de test Stripe.</span>
+          </div>
+          <div class="fb-it fb-it--a2a">
+            <div class="fb-head"><span class="who">JARVIS → CLAUDETTE</span><span class="tm tnum">09:44</span></div>
+            <span style="font-size:11px;opacity:.8">Déposée dans le vault, entrée « stripe-test ».</span>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1b — Rail charpenté.</b> Tout aligné à gauche sur une colonne vertébrale ; marqueurs carrés : ink = toi, orange = agent, creux = outil, double cadre = agent→agent. Le plus dense.</figcaption>
+    </figure>
+
+    <figure class="opt" id="1c">
+      <span class="idb">1c</span>
+      <div class="pmock">
+        <div class="fc">
+          <div class="fc-card fc-card--me">
+            <div class="fc-bar">TOI <span class="tg" style="font-size:7px">VIA TELEGRAM</span><span class="tm tnum">09:41</span></div>
+            <div class="fc-body">Le webhook Stripe renvoie un 400 depuis ce matin. Trouve la cause.</div>
+          </div>
+          <div class="fc-card fc-card--me">
+            <div class="fc-bar">TOI · VOCAL <span class="tm tnum">09:42</span></div>
+            <div class="fc-body"><div class="voc"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span style="font-size:11px;opacity:.7">TRANSCRIPTION — « vérifie aussi le webhook de rembour</span></div></div>
+          </div>
+          <div class="fc-card">
+            <div class="fc-bar">CLAUDETTE <span class="think" style="margin-left:6px"><i></i><i></i><i></i></span><span class="tm tnum" style="color:var(--orange);font-weight:700">02:41</span></div>
+            <div class="fc-tools">
+              <div class="tool-ln"><span class="oksq"></span> Read api/webhooks.ts <span class="t-dur">0,8 s</span></div>
+              <div class="tool-ln"><span class="oksq"></span> Grep « signature » <span class="t-dur">0,3 s</span></div>
+              <div class="tool-ln" style="padding:0"><div class="bash" style="flex:1">$ npm run test:webhooks <span class="cur"></span><span class="b-dur tnum">00:12</span></div></div>
+            </div>
+          </div>
+          <div class="fc-card">
+            <div class="fc-bar">CLAUDETTE <span class="tm">IL Y A 2 MIN · TOUR 03:12</span></div>
+            <div class="fc-body">La clé de signature a tourné hier — le secret en prod n'est plus le bon. Je le remplace et je relance les tests.</div>
+          </div>
+          <div class="fc-card fc-card--a2a">
+            <div class="fc-bar">CLAUDETTE → JARVIS <span class="tm tnum" style="opacity:.85">09:44</span></div>
+            <div class="fc-body" style="font-size:11px">Il me faut la clé de test Stripe.</div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1c — Fiches à barre.</b> Chaque message = carte pleine largeur avec barre d'identité (ink = toi, paper = agent, orange = agent→agent). Les outils vivent DANS la fiche du tour.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ MICRO-ZOOMS -->
+<section class="cv-sec" data-screen-label="Micro-éléments du fil">
+  <div class="cv-title">MICRO-ÉLÉMENTS — mixables avec n'importe quelle charpente</div>
+  <div class="cv-note">Réfléchit, bash vivant, vocal, durée du tour : 2 traitements chacun.</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1d">
+      <span class="idb">1d</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">RÉFLÉCHIT — trois carrés</div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="avatar" data-name="CLAUDETTE" style="width:28px;height:28px"></div>
+          <span class="think"><i></i><i></i><i></i></span>
+          <span class="lbl" style="font-weight:700">RÉFLÉCHIT</span>
+          <span class="dur-live tnum" style="margin-left:auto">02:41</span>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1d</b> — pixels clignotants en séquence + label</figcaption>
+    </figure>
+
+    <figure class="opt" id="1e">
+      <span class="idb">1e</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">RÉFLÉCHIT — sismographe miniature</div>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="avatar" data-name="CLAUDETTE" style="width:28px;height:28px"></div>
+          <span style="flex:1;height:14px;background-image:url(&quot;data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='14'%3E%3Cpath d='M0 7 Q6 0 12 7 T24 7 T36 7 T48 7' fill='none' stroke='%23171614' stroke-width='1.6'/%3E%3C/svg%3E&quot;);background-repeat:repeat-x;animation:wv 1s linear infinite"></span>
+          <span class="dur-live tnum">02:41</span>
+        </div>
+        <style>@keyframes wv{to{background-position:48px 0}}</style>
+      </div>
+      <figcaption class="cap"><b>1e</b> — l'onde du sismographe, reprise dans le fil : même langage que l'accueil</figcaption>
+    </figure>
+
+    <figure class="opt" id="1f">
+      <span class="idb">1f</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">BASH — bloc terminal ink</div>
+        <div class="bash">$ npm run test:webhooks <span class="cur"></span><span class="b-dur tnum">00:12</span></div>
+        <div class="lbl lbl--dim" style="margin-top:10px;font-size:8px">DISPARAÎT À LA FIN DE LA COMMANDE</div>
+      </div>
+      <figcaption class="cap"><b>1f</b> — inversion papier/encre : la commande est un corps étranger, elle se voit</figcaption>
+    </figure>
+
+    <figure class="opt" id="1g">
+      <span class="idb">1g</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">BASH — ligne hachurée discrète</div>
+        <div style="display:flex;gap:8px;align-items:center;border:1px solid var(--line);padding:6px 10px;background-image:repeating-linear-gradient(45deg,transparent 0 6px,rgba(var(--ink-rgb),.08) 6px 7px);font-size:10px">
+          <span class="runsq"></span> npm run test:webhooks <span class="b-dur tnum" style="margin-left:auto;color:var(--orange);font-weight:700">00:12</span>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1g</b> — même registre que les traces d'outils, juste texturé</figcaption>
+    </figure>
+
+    <figure class="opt" id="1h">
+      <span class="idb">1h</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">VOCAL — equalizer + transcription en direct</div>
+        <div class="voc"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span style="font-size:11px;opacity:.7">« vérifie aussi le webhook de rembour<span class="cur" style="display:inline-block;width:5px;height:10px;background:var(--ink);animation:bk .9s steps(1) infinite"></span></span></div>
+      </div>
+      <figcaption class="cap"><b>1h</b> — le texte apparaît au fil de la transcription, curseur bloc</figcaption>
+    </figure>
+
+    <figure class="opt" id="1i">
+      <span class="idb">1i</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">VOCAL — état séquencé</div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:10px">
+          <div style="display:flex;gap:8px;align-items:center"><span class="eq"><i></i><i></i><i></i><i></i><i></i></span><span class="lbl" style="font-weight:700">TRANSCRIPTION…</span><span class="tnum" style="margin-left:auto;opacity:.5">0:07</span></div>
+          <div style="border-top:1px solid rgba(var(--ink-rgb),.2);padding-top:6px;font-size:11px">« Vérifie aussi le webhook de remboursement. »</div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1i</b> — deux temps : puce d'état pendant, texte propre après</figcaption>
+    </figure>
+
+    <figure class="opt" id="1j">
+      <span class="idb">1j</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">DURÉE DU TOUR — puce orange vivante</div>
+        <div style="display:flex;gap:16px;align-items:center">
+          <span class="dur-live tnum" style="font-size:11px">TOUR · 02:41</span>
+          <span class="lbl lbl--dim" style="font-size:8px">PENDANT</span>
+        </div>
+        <div style="display:flex;gap:16px;align-items:center;margin-top:10px">
+          <span class="dur-fin tnum" style="margin:0">TOUR · 03:12</span>
+          <span class="lbl lbl--dim" style="font-size:8px">APRÈS, SOUS LA RÉPONSE</span>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1j</b> — orange vif tant que ça tourne, s'éteint en gris une fois posé</figcaption>
+    </figure>
+
+    <figure class="opt" id="1k">
+      <span class="idb">1k</span>
+      <div class="zoom">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">DURÉE DU TOUR — compteur charpente</div>
+        <div style="display:flex;border:1px solid var(--line)">
+          <span style="background:var(--ink);color:var(--paper);font-size:8px;letter-spacing:.14em;padding:5px 8px;display:flex;align-items:center">TOUR</span>
+          <span class="tnum" style="font-family:var(--disp);font-size:20px;padding:2px 10px">02:41</span>
+          <span style="border-left:1px solid var(--line);display:flex;align-items:center;padding:0 8px"><span class="runsq"></span></span>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1k</b> — le temps comme instrument : cadran Archivo, carré d'activité</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ C · ÉTATS -->
+<section class="cv-sec" data-screen-label="C — États de l'agent">
+  <div class="cv-title">C · ÉTATS DE L'AGENT — 2 langages</div>
+  <div class="cv-note">9 états : démarrage, au repos, en cours, erreur, arrêté, moteur non démarré, quota, endormi (≠ arrêté), en file (plafond d'agents éveillés).</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1l">
+      <span class="idb">1l</span>
+      <div class="zoom zoom--w">
+        <div class="lbl lbl--dim" style="margin-bottom:14px">BADGES TYPOGRAPHIQUES</div>
+        <div class="stgrid">
+          <span class="st"><span class="think"><i></i><i></i><i></i></span>DÉMARRAGE</span>
+          <span class="st st--dim"><span class="sqh"></span>AU REPOS</span>
+          <span class="st st--on"><span class="eq" style="height:9px"><i></i><i></i><i></i><i></i><i></i></span>EN COURS</span>
+          <span class="st st--err"><span class="sq"></span>ERREUR</span>
+          <span class="st st--off"><span class="sqh"></span>ARRÊTÉ</span>
+          <span class="st st--off"><span class="sqh"></span>MOTEUR NON DÉMARRÉ</span>
+          <span class="st st--quota">QUOTA ATTEINT</span>
+          <span class="st st--dim" style="background-image:var(--hatch);background-color:var(--paper)"><span style="background:var(--paper);padding:0 4px">ENDORMI</span></span>
+          <span class="st"><span class="sqh"></span>EN FILE · 2E</span>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1l</b> — l'état est un badge dans l'en-tête ; arrêté = tirets, endormi = hachure, erreur/quota = orange</figcaption>
+    </figure>
+
+    <figure class="opt" id="1m">
+      <span class="idb">1m</span>
+      <div class="zoom zoom--w">
+        <div class="lbl lbl--dim" style="margin-bottom:14px">L'AVATAR PORTE L'ÉTAT</div>
+        <div class="avgrid">
+          <div class="avst"><div class="avwrap"><div class="avatar av--boot" data-name="CLAUDETTE"></div></div><span class="lbl">DÉMARRAGE</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--grey" data-name="CLAUDETTE"></div></div><span class="lbl">AU REPOS</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar" data-name="CLAUDETTE"></div></div><span class="eq" style="height:8px"><i></i><i></i><i></i><i></i><i></i></span><span class="lbl">EN COURS</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--err" data-name="CLAUDETTE"></div></div><span class="lbl" style="color:var(--orange)">ERREUR</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--stop" data-name="CLAUDETTE" style="border-style:dashed"></div></div><span class="lbl">ARRÊTÉ</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--empty"></div></div><span class="lbl">MOTEUR NON DÉMARRÉ</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar" data-name="CLAUDETTE"></div><div class="ov-quota"></div></div><span class="lbl">QUOTA</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--grey" data-name="CLAUDETTE"></div><div class="ov-sleep"></div></div><span class="lbl">ENDORMI</span></div>
+          <div class="avst"><div class="avwrap"><div class="avatar av--grey" data-name="CLAUDETTE"></div><div class="ov-file tnum">2</div></div><span class="lbl">EN FILE</span></div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1m</b> — aucun mot nécessaire à terme : gris = repos, paupière hachurée = endormi, tirets = débranché, chiffre = position en file. Compatible accueil + graph.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ D · BARRE D'ÉTAT -->
+<section class="cv-sec" data-screen-label="D — Barre d'état">
+  <div class="cv-title">D · BARRE D'ÉTAT — toujours visible, au-dessus du composeur</div>
+  <div class="cv-note">Outil courant, plan N/T, sous-agents, Telegram, modèle, contexte GLOBAL de la conversation, durée du tour en direct. Clic sur la jauge de contexte → détail (E).</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1n">
+      <span class="idb">1n</span>
+      <div class="pmock" style="box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16)">
+        <div class="sbar" style="border-top:none">
+          <div class="sc"><span class="k">OUTIL</span><span class="v">Grep</span></div>
+          <div class="sc"><span class="k">PLAN</span><span class="v tnum">3/7</span></div>
+          <div class="sc"><span class="k">SOUS-AG</span><span class="v tnum">2</span></div>
+          <div class="sc"><span class="k">TG</span><span class="v">▪</span></div>
+          <div class="sc"><span class="k">MODÈLE</span><span class="v">OPUS 4.1</span></div>
+          <div class="sc"><span class="k">CONTEXTE</span><span class="v" style="display:flex;gap:6px;align-items:center"><span class="ctxbar"><i style="transform:scaleX(.62)"></i></span>62%</span></div>
+          <div class="sc"><span class="k">TOUR</span><span class="v tnum" style="color:var(--orange)">02:41</span></div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1n — Segmentée façon header.</b> Une cellule par donnée, filets internes. Lecture en balayage, tout au même niveau.</figcaption>
+    </figure>
+
+    <figure class="opt" id="1o">
+      <span class="idb">1o</span>
+      <div class="pmock" style="box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16)">
+        <div class="sbar2" style="border-top:none">
+          <div class="ln1"><span class="runsq"></span><b style="font-size:10px">Grep « signature » — api/</b><span class="dur-live tnum" style="margin-left:auto">02:41</span></div>
+          <div class="ln2">
+            <span class="plansq"><i class="f"></i><i class="f"></i><i class="c"></i><i></i><i></i><i></i><i></i></span>
+            <span class="lbl" style="font-size:8px">PLAN 3/7</span>
+            <span class="lbl" style="font-size:8px">SOUS-AG 2</span>
+            <span class="lbl" style="font-size:8px">TG ▪</span>
+            <span class="lbl" style="font-size:8px">OPUS 4.1</span>
+            <span style="display:flex;gap:6px;align-items:center;margin-left:auto"><span class="ctxbar"><i style="transform:scaleX(.62)"></i></span><b style="font-size:10px" class="tnum">62%</b></span>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1o — Double ligne.</b> Ligne 1 = le présent (outil courant + chrono). Ligne 2 = l'arrière-plan ; le plan devient une rangée de carrés, l'étape courante en orange.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ E · DÉTAIL -->
+<section class="cv-sec" data-screen-label="E — Détail au clic">
+  <div class="cv-title">E · DÉTAIL AU CLIC — répartition du contexte, tokens, santé</div>
+  <div class="cv-note">S'ouvre au clic sur la jauge de contexte, se replie sinon. <b>1p</b> et <b>1q</b> : deux façons de montrer la répartition façon /context. <b>1r</b> : tokens + coût. <b>1s</b> : la proposition santé.</div>
+  <div class="rowx">
+
+    <figure class="opt" id="1p">
+      <span class="idb">1p</span>
+      <div class="zoom" style="width:380px">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">CONTEXTE · 124K / 200K — barres</div>
+        <div class="ctx-row"><span>SYSTÈME</span><span class="bar"><i class="f-k" style="width:8%"></i></span><span class="pct tnum">8%</span><span class="tok tnum">16K</span></div>
+        <div class="ctx-row"><span>OUTILS</span><span class="bar"><i class="f-h" style="width:14%"></i></span><span class="pct tnum">14%</span><span class="tok tnum">28K</span></div>
+        <div class="ctx-row"><span>MÉMOIRE</span><span class="bar"><i class="f-ho" style="width:9%"></i></span><span class="pct tnum">9%</span><span class="tok tnum">18K</span></div>
+        <div class="ctx-row"><span>MESSAGES</span><span class="bar"><i class="f-o" style="width:31%"></i></span><span class="pct tnum">31%</span><span class="tok tnum">62K</span></div>
+        <div class="ctx-row" style="opacity:.5"><span>LIBRE</span><span class="bar"></span><span class="pct tnum">38%</span><span class="tok tnum">76K</span></div>
+      </div>
+      <figcaption class="cap"><b>1p</b> — une barre par catégorie, remplissages ink / hachure / orange</figcaption>
+    </figure>
+
+    <figure class="opt" id="1q">
+      <span class="idb">1q</span>
+      <div class="zoom" style="width:380px">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">CONTEXTE · 124K / 200K — damier (1 carré = 4K)</div>
+        <div style="display:flex;gap:18px;align-items:flex-start">
+          <div class="dam" id="dam"></div>
+          <div style="flex:1">
+            <div class="legrow"><span class="sw" style="background:var(--ink)"></span>SYSTÈME<span class="pct tnum">8%</span></div>
+            <div class="legrow"><span class="sw" style="background-image:var(--hatch)"></span>OUTILS<span class="pct tnum">14%</span></div>
+            <div class="legrow"><span class="sw" style="background-image:var(--hatch-orange)"></span>MÉMOIRE<span class="pct tnum">9%</span></div>
+            <div class="legrow"><span class="sw" style="background:var(--orange)"></span>MESSAGES<span class="pct tnum">31%</span></div>
+            <div class="legrow" style="opacity:.5"><span class="sw"></span>LIBRE<span class="pct tnum">38%</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1q</b> — le contexte comme mémoire physique : chaque pixel est un bloc occupé. Cousin direct des avatars.</figcaption>
+    </figure>
+
+    <figure class="opt" id="1r">
+      <span class="idb">1r</span>
+      <div class="zoom" style="width:380px">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">TOKENS &amp; COÛT — grille de cadrans</div>
+        <div class="statgrid">
+          <div class="statc"><span class="k">INPUT</span><span class="v">182K</span></div>
+          <div class="statc"><span class="k">OUTPUT</span><span class="v">24,3K</span></div>
+          <div class="statc"><span class="k">CACHE LU</span><span class="v">1,2M</span></div>
+          <div class="statc"><span class="k">CACHE CRÉÉ</span><span class="v">96K</span></div>
+          <div class="statc"><span class="k">TOURS</span><span class="v">37</span></div>
+          <div class="statc"><span class="k">DURÉE DU TOUR</span><span class="v">12:04</span></div>
+          <div class="statc statc--cost" style="grid-column:1/-1"><span class="k">COÛT DE LA CONVERSATION</span><span class="v">4,82 $</span></div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1r</b> — compteurs tabulaires, le coût seul a droit à l'orange</figcaption>
+    </figure>
+
+    <figure class="opt" id="1s">
+      <span class="idb">1s</span>
+      <div class="zoom" style="width:380px">
+        <div class="lbl lbl--dim" style="margin-bottom:12px">SANTÉ — proposition unique</div>
+        <div class="sante">
+          <div class="statc"><span class="k">ERREURS 24H</span><span style="display:flex;gap:7px;align-items:center"><span class="hsq"></span><b class="tnum" style="font-size:13px">0</b></span></div>
+          <div class="statc"><span class="k">RELANCES</span><span style="display:flex;gap:7px;align-items:center"><span class="hsq hsq--warn"></span><b class="tnum" style="font-size:13px">2</b></span></div>
+          <div class="statc"><span class="k">DÉRIVE CONTEXTE</span><span style="display:flex;gap:7px;align-items:center"><span class="hsq"></span><b class="tnum" style="font-size:13px">12%</b></span></div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1s</b> — trois signaux, carré ink = sain, orange = à surveiller. À garder ou jeter d'un bloc.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ B · EN-TÊTE -->
+<section class="cv-sec" data-screen-label="B — En-tête recréé">
+  <div class="cv-title">B · EN-TÊTE — recréé d'après ta liste, à valider</div>
+  <div class="cv-note">Avatar d'état, nom, description, badge statut, Endormir / Réglages / Fermer, colonne d'avatars (bascule d'agent sans fermer), bandeau canal coupé.</div>
+  <div class="rowx">
+    <figure class="opt" id="1t">
+      <span class="idb">1t</span>
+      <div class="pmock">
+        <div class="hd">
+          <div class="hd-col">
+            <div class="avatar on" data-name="CLAUDETTE"></div>
+            <div class="avatar" data-name="JARVIS"></div>
+            <div class="avatar" data-name="FRONTIA"></div>
+            <div class="avatar" data-name="VIGIE"></div>
+          </div>
+          <div class="hd-main">
+            <div class="hd-banner"><span>▪</span> CANAL TELEGRAM COUPÉ · RECONNEXION <span class="tnum">00:14</span></div>
+            <div class="hd-row">
+              <div class="avatar" data-name="CLAUDETTE"></div>
+              <div style="min-width:0">
+                <div class="hd-name">CLAUDETTE</div>
+                <div class="hd-desc">BACKEND · API &amp; DONNÉES</div>
+              </div>
+              <span class="chip chip--solid" style="margin-left:auto">EN COURS</span>
+            </div>
+            <div class="hd-actions">
+              <button class="btn">ENDORMIR</button><button class="btn">RÉGLAGES</button>
+              <button class="btn btn--x">FERMER ✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>1t</b> — colonne d'avatars à gauche (les autres agents en gris, actif détouré orange) ; bandeau canal coupé en hachure orange, masqué quand tout va bien</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ FOND -->
+<section class="cv-sec" data-screen-label="Fond derrière le panneau" style="border-bottom:none">
+  <div class="cv-title">FOND DERRIÈRE LE PANNEAU — 3 traitements</div>
+  <div class="cv-note">Le panneau prend ≈ 40 % de l'écran, l'accueil reste visible derrière.</div>
+  <div class="rowx">
+    <figure class="opt" id="1u">
+      <span class="idb">1u</span>
+      <div class="scene scene--veil">
+        <div class="fake"><div class="fk" style="height:26px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:40px"></div></div>
+        <div class="ov"></div>
+        <div class="pan"><div class="fk" style="height:22px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:16px"></div></div>
+      </div>
+      <figcaption class="cap"><b>1u — Voile ink translucide.</b> Classique, calme ; le ciel s'assombrit derrière.</figcaption>
+    </figure>
+    <figure class="opt" id="1v">
+      <span class="idb">1v</span>
+      <div class="scene scene--hatch">
+        <div class="fake"><div class="fk" style="height:26px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:40px"></div></div>
+        <div class="ov"></div>
+        <div class="pan"><div class="fk" style="height:22px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:16px"></div></div>
+      </div>
+      <figcaption class="cap"><b>1v — Hachures.</b> Le fond passe « hors service », dans le langage des jauges.</figcaption>
+    </figure>
+    <figure class="opt" id="1w">
+      <span class="idb">1w</span>
+      <div class="scene scene--decal">
+        <div class="fake"><div class="fk" style="height:26px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:40px"></div></div>
+        <div class="pan"><div class="fk" style="height:22px"></div><div class="fk" style="flex:1"></div><div class="fk" style="height:16px"></div></div>
+      </div>
+      <figcaption class="cap"><b>1w — Décalage + ombre dure.</b> Pas de voile : l'accueil glisse légèrement à gauche, l'ombre pixel du panneau fait la profondeur. Le fond reste cliquable en un coup d'œil.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<script>
+(function(){
+  function av(el){
+    var name=el.dataset.name||'X',h=0;
+    for(var i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0;
+    var cells=new Array(16);
+    for(var r=0;r<4;r++)for(var c=0;c<2;c++){
+      h=(h*1103515245+12345)>>>0;
+      var v=(h>>>8)%5, cl=v<2?'k':v===2?'o':v===3?'h':'';
+      cells[r*4+c]=cl;cells[r*4+(3-c)]=cl;
+    }
+    el.innerHTML=cells.map(function(cl){return '<i class="'+cl+'"></i>';}).join('');
+  }
+  document.querySelectorAll('.avatar[data-name]').forEach(av);
+  var dam=document.getElementById('dam');
+  if(dam){
+    var seq=[['k',4],['h',7],['ho',5],['o',15],['',19]],html='';
+    seq.forEach(function(s){for(var i=0;i<s[1];i++)html+='<i class="'+s[0]+'"></i>';});
+    dam.innerHTML=html;
+  }
+})();
+</script>
+</body>
+</html>

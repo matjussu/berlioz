@@ -1,0 +1,45 @@
+/* BERLIOZ — tokens (source : berlioz-design-system.md v1.1)
+   Chrome UI strictement tricolore. Zéro border-radius. Ombres dures sans flou.
+   Deux modes : clair (défaut, V7 validée) et sombre — inversion papier/encre,
+   orange inchangé. Bascule : berlioz-theme.js (attribut data-theme sur <html>). */
+:root{
+  /* Palette UI */
+  --paper:   #ECECE8;
+  --paper-2: #F5F5F2;
+  --ink:     #171614;
+  --orange:  #FF4A00;
+  --line:     #171614;   /* filets 1px — se détache de --ink en mode sombre */
+
+  /* Dérivés (permettent l'inversion sans réécrire les règles) */
+  --ink-rgb:    23,22,20;   /* composantes de l'encre pour les rgba() de hachure/filets */
+  --shadow-rgb: 23,22,20;   /* ombres dures translucides (tiroirs, panneaux) */
+  --shadow:     var(--ink); /* ombres dures opaques (cartes, plaques) */
+
+  /* Textures (remplacent les nuances de gris) */
+  --hatch: repeating-linear-gradient(45deg, transparent 0 3px, rgba(var(--ink-rgb),.55) 3px 4px);
+  --hatch-orange: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255,74,0,.9) 3px 4px);
+
+  /* Typographie */
+  --mono: 'Space Mono', ui-monospace, monospace;   /* tout, sauf display */
+  --disp: 'Archivo Black', system-ui, sans-serif;  /* logo, horloge, titres — jamais en petit corps */
+
+  /* Profondeur */
+  --shadow-hard: 6px 6px 0; /* + var(--cardshadow) ou var(--shadow) — jamais de blur */
+}
+
+/* MODE SOMBRE — le papier devient l'encre, l'orange ne bouge pas.
+   Le fond général est plus sombre que le ciel de nuit : la fenêtre reste
+   la seule source de lumière. Les filets ne sont jamais du blanc pur. */
+:root[data-theme="dark"]{
+  --paper:   #0C0B0A;
+  --paper-2: #171614;
+  --ink:     #EDEBE4;
+  --orange:  #FF4A00;
+  --line:    #423E37;
+
+  --ink-rgb:    237,235,228;
+  --shadow-rgb: 0,0,0;
+  --shadow:     #000;
+  color-scheme: dark;
+}
+/* Import fontes : https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap */

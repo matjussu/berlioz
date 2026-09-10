@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="design_doc_mode" content="canvas">
+<title>BERLIOZ — Canva · Réglages d'un agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root{
+    --ink-rgb:23,22,20; --shadow-rgb:23,22,20; --shadow:var(--ink);
+  --paper:#ECECE8; --paper-2:#F5F5F2; --ink:#171614; --orange:#FF4A00; --line:#171614;
+  --hatch:repeating-linear-gradient(45deg,transparent 0 3px,rgba(var(--ink-rgb),.55) 3px 4px);
+  --hatch-orange:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,74,0,.9) 3px 4px);
+  --mono:'Space Mono',ui-monospace,monospace;
+  --disp:'Archivo Black',system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:var(--paper)}
+body{font-family:var(--mono);color:var(--ink);background:var(--paper);font-size:12px;line-height:1.4;-webkit-font-smoothing:antialiased;
+  background-image:repeating-linear-gradient(0deg,rgba(var(--ink-rgb),.05) 0 1px,transparent 1px 32px),repeating-linear-gradient(90deg,rgba(var(--ink-rgb),.05) 0 1px,transparent 1px 32px);}
+::selection{background:var(--orange);color:var(--paper)}
+a{color:var(--ink)} a:hover{color:var(--orange)}
+.lbl{font-size:10px;letter-spacing:.12em;text-transform:uppercase}
+.lbl--dim{opacity:.55}
+.tnum{font-variant-numeric:tabular-nums}
+
+/* chrome du canva */
+.cv-head{border-bottom:1px solid var(--line);background:var(--paper-2);padding:26px 36px;display:flex;align-items:baseline;gap:26px;flex-wrap:wrap}
+.cv-head h1{font-family:var(--disp);font-size:24px}
+.cv-head .lbl{font-weight:700}
+.cv-sec{padding:40px 36px 56px;border-bottom:1px solid var(--line)}
+.cv-title{font-family:var(--disp);font-size:17px;margin-bottom:6px}
+.cv-note{font-size:11px;opacity:.6;margin-bottom:30px;max-width:820px}
+.rowx{display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start}
+.opt{position:relative}
+.idb{position:absolute;top:-13px;left:-13px;z-index:5;background:var(--orange);color:var(--paper);font-weight:700;font-size:12px;padding:3px 9px;border:1px solid var(--line);box-shadow:3px 3px 0 rgba(var(--shadow-rgb),.35)}
+.cap{margin-top:14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;opacity:.65;max-width:560px;line-height:1.7}
+.cap b{color:var(--orange)}
+
+/* primitives */
+.btn{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:9px 16px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn--solid{background:var(--ink);color:var(--paper)}
+.btn--solid:hover{background:var(--orange);border-color:var(--orange)}
+.btn--sm{padding:6px 10px;font-size:9px}
+.avatar{width:40px;height:40px;border:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);background:var(--paper);flex:none}
+.avatar i{display:block}.avatar .o{background:var(--orange)}.avatar .k{background:var(--ink)}.avatar .h{background-image:var(--hatch)}
+.avatar--xs{width:18px;height:18px}
+.cb{width:12px;height:12px;border:1px solid var(--line);position:relative;flex:none;background:var(--paper)}
+.cb.on::after{content:"";position:absolute;inset:2px;background:var(--orange)}
+.sq{width:8px;height:8px;background:var(--ink);flex:none}
+.sq--off{background:none;border:1px solid var(--line)}
+.sq--org{background:var(--orange)}
+.sq--dash{background:none;border:1px dashed var(--line)}
+.dim{opacity:.5}
+.t{font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;display:flex;gap:10px;align-items:baseline}
+.t .n{font-weight:400;opacity:.5;letter-spacing:.08em}
+.t .r{margin-left:auto;font-weight:400;opacity:.5;letter-spacing:.08em}
+.list{border:1px solid var(--line);background:var(--paper-2)}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-top:1px solid rgba(var(--ink-rgb),.25);font-size:12px}
+.row:first-child{border-top:none}
+.row .r{margin-left:auto;font-size:10px;opacity:.5;letter-spacing:.06em}
+.row.on{background:var(--paper)}
+.row.on .r{opacity:.75}
+.row b{font-weight:700}
+.row code{font-size:10px;opacity:.55;letter-spacing:0}
+.seg{display:flex;border:1px solid var(--line);background:var(--paper-2)}
+.seg span{flex:1;text-align:center;padding:8px 0;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border-right:1px solid var(--line);cursor:pointer}
+.seg span:last-child{border-right:none}
+.seg .on{background:var(--ink);color:var(--paper)}
+.inp{border:1px solid var(--line);padding:9px 10px;font-family:var(--mono);font-size:12px;background:var(--paper-2);display:flex;align-items:center}
+.inp .cur{display:inline-block;width:6px;height:12px;background:var(--ink);margin-left:2px;animation:bk .9s steps(1) infinite}
+@keyframes bk{50%{opacity:0}}
+.md{background:var(--ink);color:var(--paper);padding:11px 13px;font-size:11px;line-height:1.55;overflow:hidden;white-space:pre;position:relative}
+.md::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22px;background:repeating-linear-gradient(0deg,#171614 0 2px,transparent 2px 4px)}
+.md-bar{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-top:none;padding:6px 12px;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;background:var(--paper-2)}
+.md-bar .r{margin-left:auto;font-weight:400;opacity:.5}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;border:1px solid var(--line);padding:5px 9px 5px 6px;background:var(--paper-2);cursor:pointer}
+.chip.on{background:var(--ink);color:var(--paper)}
+.chip.on .avatar{border-color:var(--paper)}
+@media (prefers-reduced-motion:reduce){*{animation:none !important}}
+
+/* panneau élargi */
+.pan{width:900px;background:var(--paper);border:1px solid var(--line);box-shadow:-12px 12px 0 rgba(var(--shadow-rgb),.22);display:flex;flex-direction:column}
+.p-head{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--paper-2)}
+.p-name{font-family:var(--disp);font-size:19px;line-height:1}
+.p-path{font-size:10px;opacity:.5;margin-left:auto;letter-spacing:.02em}
+.p-foot{display:flex;align-items:center;gap:16px;padding:12px 18px;border-top:1px solid var(--line);background:var(--paper-2)}
+.p-foot .n{font-size:10px;letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.p-foot .n b{color:var(--orange)}
+.p-foot .undo{margin-left:auto}
+
+/* 2a — onglets */
+.tabs{display:flex;border-bottom:1px solid var(--line);background:var(--paper-2)}
+.tabs span{padding:11px 22px;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;border-right:1px solid var(--line);opacity:.55;cursor:pointer;display:flex;gap:8px;align-items:center}
+.tabs span:hover{opacity:1}
+.tabs .on{opacity:1;background:var(--ink);color:var(--paper)}
+.tabs .dot{width:6px;height:6px;background:var(--orange)}
+.tabs .fill{flex:1;border-right:none;cursor:default}
+.a-body{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:rgba(var(--ink-rgb),.25)}
+.a-cell{background:var(--paper);padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.a-cell--wide{grid-column:1/-1}
+.a-cell .row{padding:6px 10px;font-size:11px}
+.a-cell .seg span{padding:6px 0}
+
+/* 2b — colonne unique aérée */
+.b-body{display:grid;grid-template-columns:200px 1fr}
+.b-nav{border-right:1px solid var(--line);padding:26px 0;background:var(--paper-2)}
+.b-nav a{display:flex;align-items:center;gap:10px;padding:8px 18px;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;opacity:.55}
+.b-nav a:hover{opacity:1;color:var(--ink)}
+.b-nav a.on{opacity:1;position:relative}
+.b-nav a.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--orange)}
+.b-nav a .m{margin-left:auto;font-weight:400;opacity:.6;letter-spacing:.04em}
+.b-nav .grp{padding:14px 18px 6px;font-size:8px;letter-spacing:.2em;text-transform:uppercase;opacity:.4}
+.b-main{padding:26px 34px 34px;display:flex;flex-direction:column;gap:34px}
+.b-sec{display:flex;flex-direction:column;gap:12px}
+.b-sec .t{font-size:11px}
+.b-main .row{padding:11px 14px}
+.b-main .seg span{padding:10px 0;font-size:10px}
+.b-2{display:grid;grid-template-columns:1fr 1fr;gap:34px}
+
+/* 2c — tuiles */
+.c-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--ink)}
+.c-tile{background:var(--paper);padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;min-height:150px;position:relative}
+.c-tile--2{grid-column:span 2}
+.c-tile--ink{background:var(--ink);color:var(--paper)}
+.c-tile--ink .list,.c-tile--ink .row{border-color:rgba(236,236,232,.35);background:transparent}
+.c-tile--ink .row.on{background:rgba(236,236,232,.08)}
+.c-tile--ink .cb{border-color:var(--paper);background:transparent}
+.c-tile--ink .chip{border-color:var(--paper);background:transparent;color:var(--paper)}
+.c-tile--ink .chip.on{background:var(--paper);color:var(--ink)}
+.c-tile--ink .inp{background:transparent;border-color:var(--paper);color:var(--paper)}
+.c-tile--ink .inp .cur{background:var(--paper)}
+.c-tile .row{padding:6px 10px;font-size:11px}
+.c-tile .seg span{padding:6px 0}
+.c-tile .mark{position:absolute;top:10px;right:10px;width:10px;height:10px;background:var(--orange)}
+.c-tile .big{font-family:var(--disp);font-size:22px;line-height:1;margin-top:4px}
+.c-tile .sub{font-size:10px;opacity:.55;letter-spacing:.06em}
+.c-tile .more{margin-top:auto;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;opacity:.55}
+</style>
+<script src="berlioz-theme.js"></script>
+</head>
+<body>
+
+<div class="cv-head">
+  <h1>RÉGLAGES D'UN AGENT — CANVA</h1>
+  <span class="lbl lbl--dim">La fiche passe de 480 à 900 px · un seul ENREGISTRER · CLAUDE.md sur 8 lignes · 9 sections</span>
+  <span class="lbl" style="color:var(--orange)">Réponds avec les ids — ex. « 2b, mais l'en-tête de 2a »</span>
+</div>
+
+<section class="cv-sec" data-screen-label="Réglages agent — 3 directions">
+  <div class="cv-title">3 DIRECTIONS — même contenu, trois charpentes</div>
+  <div class="cv-note">Supprimé partout : les phrases d'explication, les 5 boutons ENREGISTRER, la section « sans approbation », les 239 outils mesurés, le bloc « signe », les skills bundled. Le nom du modèle remplace le libellé marketing ; le niveau de réflexion devient une barre segmentée. <b>2a</b> : onglets, densité tableau de bord. <b>2b</b> : colonne unique, sommaire à gauche, aérée. <b>2c</b> : tuiles, comme la page RÉGLAGES.</div>
+  <div class="rowx">
+
+    <!-- ================= 2a ONGLETS ================= -->
+    <figure class="opt" id="2a">
+      <span class="idb">2a</span>
+      <div class="pan">
+        <div class="p-head">
+          <div class="avatar" data-name="JARVIS"></div>
+          <div><div class="p-name">JARVIS</div><div class="lbl lbl--dim" style="margin-top:3px">RÉGLAGES</div></div>
+          <span class="p-path">~/AgentDesk/agents/jarvis</span>
+          <button class="btn btn--sm">Fermer ✕</button>
+        </div>
+        <div class="tabs">
+          <span>IDENTITÉ</span>
+          <span class="on"><i class="dot"></i>MOTEUR</span>
+          <span>RÉSEAU</span>
+          <span class="fill"></span>
+        </div>
+        <div class="a-body">
+          <div class="a-cell">
+            <div class="t">MODÈLE</div>
+            <div class="list">
+              <div class="row on"><span class="cb on"></span><b>Opus 4.8</b></div>
+              <div class="row"><span class="cb"></span>Fable 5</div>
+              <div class="row"><span class="cb"></span>Sonnet 5</div>
+              <div class="row"><span class="cb"></span>Haiku 4.5</div>
+            </div>
+          </div>
+          <div class="a-cell">
+            <div class="t">RÉFLEXION</div>
+            <div class="seg"><span class="on">SDK</span><span>LOW</span><span>MED</span><span>HIGH</span><span>XHIGH</span><span>MAX</span></div>
+            <div class="t" style="margin-top:10px">SERVEURS MCP <span class="n">2</span><span class="r">VALIDÉS 20/08</span></div>
+            <div class="list">
+              <div class="row"><span class="sq"></span><b>obsidian-vault</b><code>mcpvault ~/obsidian-vault</code></div>
+              <div class="row"><span class="sq"></span><b>qmd</b><code>~/.bun/bin/qmd mcp</code></div>
+            </div>
+          </div>
+          <div class="a-cell a-cell--wide">
+            <div class="t">PLUGINS <span class="n">2 / 6</span></div>
+            <div class="list" style="display:grid;grid-template-columns:1fr 1fr">
+              <div class="row"><span class="cb"></span>CLAUDE.md management</div>
+              <div class="row" style="border-left:1px solid rgba(var(--ink-rgb),.25)"><span class="cb"></span>Matt Pocock</div>
+              <div class="row on"><span class="cb on"></span><b>Context7</b></div>
+              <div class="row on" style="border-left:1px solid rgba(var(--ink-rgb),.25)"><span class="cb on"></span><b>Superpowers</b></div>
+              <div class="row"><span class="cb"></span>Frontend Design</div>
+              <div class="row" style="border-left:1px solid rgba(var(--ink-rgb),.25)"><span class="cb"></span>Vercel</div>
+            </div>
+          </div>
+        </div>
+        <div class="p-foot">
+          <span class="n"><b>2</b> MODIFICATIONS · MOTEUR</span>
+          <span class="lbl lbl--dim">Appliquées au prochain démarrage</span>
+          <button class="btn btn--sm undo">Annuler</button>
+          <button class="btn btn--solid">Enregistrer</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>2a — Onglets, densité tableau de bord.</b> Trois onglets : IDENTITÉ (CLAUDE.md, rôle, canal) · MOTEUR (modèle, réflexion, MCP, plugins) · RÉSEAU (pairs, connecteurs). Le point orange marque l'onglet qui a des changements non enregistrés. Tout tient sans scroll.</figcaption>
+    </figure>
+
+    <!-- ================= 2b COLONNE UNIQUE ================= -->
+    <figure class="opt" id="2b">
+      <span class="idb">2b</span>
+      <div class="pan">
+        <div class="p-head">
+          <div class="avatar" data-name="JARVIS"></div>
+          <div><div class="p-name">JARVIS</div><div class="lbl lbl--dim" style="margin-top:3px">RÉGLAGES</div></div>
+          <span class="p-path">~/AgentDesk/agents/jarvis</span>
+          <button class="btn btn--sm">Fermer ✕</button>
+        </div>
+        <div class="b-body">
+          <nav class="b-nav">
+            <a href="#2b" class="on">Personnalité<span class="m">212 l.</span></a>
+            <a href="#2b">Rôle</a>
+            <a href="#2b">Modèle<span class="m">Opus</span></a>
+            <a href="#2b">Réflexion<span class="m">SDK</span></a>
+            <a href="#2b">Pairs<span class="m">1</span></a>
+            <a href="#2b">Canal<span class="m">—</span></a>
+            <a href="#2b">Serveurs MCP<span class="m">2</span></a>
+            <a href="#2b">Connecteurs<span class="m">3/4</span></a>
+            <a href="#2b">Plugins<span class="m">2/6</span></a>
+          </nav>
+          <div class="b-main">
+            <div class="b-sec">
+              <div class="t">PERSONNALITÉ <span class="n">CLAUDE.md</span></div>
+              <div class="md"># JARVIS — MODE HÉBERGÉ (Berlioz)
+Tu tournes ici comme agent hébergé, pas dans un terminal.
+Cette surcouche l'emporte sur toute instruction contraire.
+
+1. Aucune action destructive sur des process. Jamais.
+2. Pas de kill, pkill, killall, fuser -k, wsl --shutdown.
+3. Berlioz gère les pollers ; les triggers de nettoyage restent OFF.
+4. Scope 2026-08-19 : phase hébergé-aux-côtés-du-terminal.</div>
+              <div class="md-bar">▾ DÉPLIER <span class="r">8 / 212 LIGNES · ÉCRIT DANS CLAUDE.md</span></div>
+            </div>
+            <div class="b-2">
+              <div class="b-sec">
+                <div class="t">RÔLE</div>
+                <div class="inp">Boss<span class="cur"></span></div>
+              </div>
+              <div class="b-sec">
+                <div class="t">CANAL</div>
+                <div class="inp dim"><span class="sq sq--dash" style="margin-right:10px"></span>Aucun</div>
+              </div>
+            </div>
+            <div class="b-2">
+              <div class="b-sec">
+                <div class="t">MODÈLE</div>
+                <div class="list">
+                  <div class="row on"><span class="cb on"></span><b>Opus 4.8</b></div>
+                  <div class="row"><span class="cb"></span>Fable 5</div>
+                  <div class="row"><span class="cb"></span>Sonnet 5</div>
+                  <div class="row"><span class="cb"></span>Haiku 4.5</div>
+                </div>
+              </div>
+              <div class="b-sec">
+                <div class="t">RÉFLEXION</div>
+                <div class="seg"><span class="on">SDK</span><span>LOW</span><span>MED</span><span>HIGH</span><span>XHIGH</span><span>MAX</span></div>
+                <div class="t" style="margin-top:22px">PAIRS <span class="n">écrire et réveiller</span></div>
+                <div class="chips">
+                  <span class="chip"><span class="avatar avatar--xs" data-name="agenttest"></span>agenttest</span>
+                  <span class="chip on"><span class="avatar avatar--xs" data-name="CLAUDETTE"></span>claudette</span>
+                  <span class="chip"><span class="avatar avatar--xs" data-name="Dev"></span>Dev</span>
+                  <span class="chip"><span class="avatar avatar--xs" data-name="Intendance"></span>Intendance</span>
+                  <span class="chip"><span class="avatar avatar--xs" data-name="Main"></span>Main</span>
+                </div>
+              </div>
+            </div>
+            <div class="b-sec">
+              <div class="t">SERVEURS MCP <span class="n">2</span><span class="r">VUS ET VALIDÉS LE 20/08 · 09:17</span></div>
+              <div class="list">
+                <div class="row"><span class="sq"></span><b>obsidian-vault</b><code>~/.nvm/versions/node/v22.22.1/bin/mcpvault ~/obsidian-vault</code></div>
+                <div class="row"><span class="sq"></span><b>qmd</b><code>~/.bun/bin/qmd mcp</code></div>
+              </div>
+            </div>
+            <div class="b-sec">
+              <div class="t">CONNECTEURS CLAUDE.AI <span class="n">3 / 4</span></div>
+              <div class="list">
+                <div class="row on"><span class="cb on"></span><b>Gmail</b><span class="r"><span class="sq" style="display:inline-block;margin-right:8px;vertical-align:middle"></span>CONNECTÉ</span></div>
+                <div class="row on"><span class="cb on"></span><b>Google Calendar</b><span class="r"><span class="sq" style="display:inline-block;margin-right:8px;vertical-align:middle"></span>CONNECTÉ</span></div>
+                <div class="row on"><span class="cb on"></span><b>Google Drive</b><span class="r"><span class="sq" style="display:inline-block;margin-right:8px;vertical-align:middle"></span>CONNECTÉ</span></div>
+                <div class="row on"><span class="cb on"></span><b>Notion</b><span class="r" style="color:var(--orange);opacity:1"><span class="sq sq--org" style="display:inline-block;margin-right:8px;vertical-align:middle"></span>DÉCONNECTÉ</span></div>
+              </div>
+            </div>
+            <div class="b-sec">
+              <div class="t">PLUGINS <span class="n">2 / 6</span></div>
+              <div class="list">
+                <div class="row"><span class="cb"></span>CLAUDE.md management</div>
+                <div class="row on"><span class="cb on"></span><b>Context7</b></div>
+                <div class="row"><span class="cb"></span>Frontend Design</div>
+                <div class="row"><span class="cb"></span>Matt Pocock</div>
+                <div class="row on"><span class="cb on"></span><b>Superpowers</b></div>
+                <div class="row"><span class="cb"></span>Vercel</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="p-foot">
+          <span class="n"><b>2</b> MODIFICATIONS</span>
+          <span class="lbl lbl--dim">Appliquées au prochain démarrage</span>
+          <button class="btn btn--sm undo">Annuler</button>
+          <button class="btn btn--solid">Enregistrer</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>2b — Colonne unique, aérée.</b> Sommaire fixe à gauche avec la valeur courante en face de chaque section (on lit l'état de l'agent sans ouvrir). Liseré orange = section à l'écran. CLAUDE.md en bloc ink façon terminal, 8 lignes, tramé au bas, DÉPLIER en dessous. Le pied de page suit le scroll.</figcaption>
+    </figure>
+
+    <!-- ================= 2c TUILES ================= -->
+    <figure class="opt" id="2c">
+      <span class="idb">2c</span>
+      <div class="pan">
+        <div class="p-head">
+          <div class="avatar" data-name="JARVIS"></div>
+          <div><div class="p-name">JARVIS</div><div class="lbl lbl--dim" style="margin-top:3px">RÉGLAGES</div></div>
+          <span class="p-path">~/AgentDesk/agents/jarvis</span>
+          <button class="btn btn--sm">Fermer ✕</button>
+        </div>
+        <div class="c-grid">
+          <div class="c-tile c-tile--2">
+            <div class="t">PERSONNALITÉ <span class="n">CLAUDE.md · 212 l.</span></div>
+            <div class="md" style="font-size:10px"># JARVIS — MODE HÉBERGÉ (Berlioz)
+Tu tournes ici comme agent hébergé, pas dans un terminal.
+Cette surcouche l'emporte sur toute instruction contraire.
+
+1. Aucune action destructive sur des process. Jamais.
+2. Pas de kill, pkill, killall, fuser -k, wsl --shutdown.
+3. Berlioz gère les pollers ; les triggers de nettoyage restent OFF.
+4. Scope 2026-08-19 : phase hébergé-aux-côtés-du-terminal.</div>
+            <div class="md-bar">▾ DÉPLIER</div>
+          </div>
+          <div class="c-tile c-tile--ink">
+            <div class="t">MODÈLE</div>
+            <div class="big">OPUS 4.8</div>
+            <div class="sub">Fable 5 · Sonnet 5 · Haiku 4.5</div>
+            <div class="t" style="margin-top:14px">RÉFLEXION</div>
+            <div class="seg" style="background:transparent;border-color:var(--paper)"><span style="border-color:var(--paper);background:var(--paper);color:var(--ink)">SDK</span><span style="border-color:var(--paper)">LOW</span><span style="border-color:var(--paper)">MED</span><span style="border-color:var(--paper)">HIGH</span><span style="border-color:var(--paper)">XHIGH</span><span style="border-color:var(--paper)">MAX</span></div>
+          </div>
+          <div class="c-tile">
+            <div class="t">RÔLE</div>
+            <div class="inp">Boss<span class="cur"></span></div>
+            <div class="t" style="margin-top:14px">CANAL</div>
+            <div class="inp dim"><span class="sq sq--dash" style="margin-right:10px"></span>Aucun</div>
+          </div>
+          <div class="c-tile">
+            <span class="mark"></span>
+            <div class="t">PAIRS <span class="n">1</span></div>
+            <div class="chips">
+              <span class="chip"><span class="avatar avatar--xs" data-name="agenttest"></span>agenttest</span>
+              <span class="chip on"><span class="avatar avatar--xs" data-name="CLAUDETTE"></span>claudette</span>
+              <span class="chip"><span class="avatar avatar--xs" data-name="Dev"></span>Dev</span>
+              <span class="chip"><span class="avatar avatar--xs" data-name="Intendance"></span>Intendance</span>
+              <span class="chip"><span class="avatar avatar--xs" data-name="Main"></span>Main</span>
+            </div>
+          </div>
+          <div class="c-tile">
+            <div class="t">SERVEURS MCP <span class="n">2</span></div>
+            <div class="list">
+              <div class="row"><span class="sq"></span><b>obsidian-vault</b></div>
+              <div class="row"><span class="sq"></span><b>qmd</b></div>
+            </div>
+            <div class="more">Validés le 20/08</div>
+          </div>
+          <div class="c-tile">
+            <div class="t">CONNECTEURS <span class="n">3 / 4</span></div>
+            <div class="list">
+              <div class="row on"><span class="cb on"></span>Gmail<span class="r"><span class="sq" style="display:inline-block"></span></span></div>
+              <div class="row on"><span class="cb on"></span>Google Calendar<span class="r"><span class="sq" style="display:inline-block"></span></span></div>
+              <div class="row on"><span class="cb on"></span>Google Drive<span class="r"><span class="sq" style="display:inline-block"></span></span></div>
+              <div class="row on"><span class="cb on"></span>Notion<span class="r"><span class="sq sq--org" style="display:inline-block"></span></span></div>
+            </div>
+          </div>
+          <div class="c-tile c-tile--2">
+            <span class="mark"></span>
+            <div class="t">PLUGINS <span class="n">2 / 6</span></div>
+            <div class="chips">
+              <span class="chip">CLAUDE.md management</span>
+              <span class="chip on">Context7</span>
+              <span class="chip">Frontend Design</span>
+              <span class="chip">Matt Pocock</span>
+              <span class="chip on">Superpowers</span>
+              <span class="chip">Vercel</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-foot">
+          <span class="n"><b>2</b> MODIFICATIONS</span>
+          <span class="lbl lbl--dim">Appliquées au prochain démarrage</span>
+          <button class="btn btn--sm undo">Annuler</button>
+          <button class="btn btn--solid">Enregistrer</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>2c — Tuiles, cousine de la page RÉGLAGES.</b> Une tuile par famille, filets ink entre elles, aucun scroll. Le modèle devient une tuile ink avec le nom en Archivo (le réglage le plus lourd est le plus visible). Le carré orange en coin = tuile modifiée. Plugins et pairs en puces à bascule plutôt qu'en liste.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="cv-sec" data-screen-label="Détails communs" style="border-bottom:none">
+  <div class="cv-title">DÉTAILS COMMUNS AUX TROIS</div>
+  <div class="cv-note">Trois micro-décisions qui valent quelle que soit la charpente.</div>
+  <div class="rowx" style="gap:44px">
+    <figure class="opt" id="2d">
+      <span class="idb">2d</span>
+      <div style="width:420px;background:var(--paper);border:1px solid var(--line);box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16);padding:18px;display:flex;flex-direction:column;gap:10px">
+        <div class="lbl lbl--dim">RÉFLEXION — barre segmentée</div>
+        <div class="seg"><span class="on">SDK</span><span>LOW</span><span>MED</span><span>HIGH</span><span>XHIGH</span><span>MAX</span></div>
+        <div class="lbl lbl--dim" style="margin-top:8px">AVANT : 6 lignes « Minimal · low », « Modéré · medium »…</div>
+      </div>
+      <figcaption class="cap"><b>2d</b> — une échelle, pas une liste ; les codes SDK suffisent</figcaption>
+    </figure>
+    <figure class="opt" id="2e">
+      <span class="idb">2e</span>
+      <div style="width:420px;background:var(--paper);border:1px solid var(--line);box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16);padding:18px;display:flex;flex-direction:column;gap:10px">
+        <div class="lbl lbl--dim">PIED — un seul enregistrement</div>
+        <div class="p-foot" style="border:1px solid var(--line);padding:10px 12px">
+          <span class="n"><b>3</b> MODIFICATIONS</span>
+          <button class="btn btn--sm undo">Annuler</button>
+          <button class="btn btn--solid btn--sm">Enregistrer</button>
+        </div>
+        <div class="p-foot" style="border:1px solid var(--line);padding:10px 12px;opacity:.5">
+          <span class="n">À JOUR</span>
+          <button class="btn btn--sm undo" disabled>Annuler</button>
+          <button class="btn btn--solid btn--sm" disabled>Enregistrer</button>
+        </div>
+      </div>
+      <figcaption class="cap"><b>2e</b> — le compteur orange remplace les 5 boutons ; « appliquées au prochain démarrage » n'apparaît que si l'agent tourne</figcaption>
+    </figure>
+    <figure class="opt" id="2f">
+      <span class="idb">2f</span>
+      <div style="width:420px;background:var(--paper);border:1px solid var(--line);box-shadow:6px 6px 0 rgba(var(--shadow-rgb),.16);padding:18px;display:flex;flex-direction:column;gap:10px">
+        <div class="lbl lbl--dim">ÉTATS — carrés, sans mot</div>
+        <div class="list">
+          <div class="row"><span class="sq"></span>connecté · validé · démarrera</div>
+          <div class="row"><span class="sq sq--org"></span>déconnecté · à valider</div>
+          <div class="row"><span class="sq sq--dash"></span>aucun · non rattaché</div>
+        </div>
+      </div>
+      <figcaption class="cap"><b>2f</b> — même vocabulaire que les sismographes : ink = sain, orange = à ton attention, tiret = débranché</figcaption>
+    </figure>
+  </div>
+</section>
+
+<script>
+(function(){
+  function av(el){
+    var name=el.dataset.name||'X',h=0;
+    for(var i=0;i<name.length;i++)h=(h*31+name.charCodeAt(i))>>>0;
+    var cells=new Array(16);
+    for(var r=0;r<4;r++)for(var c=0;c<2;c++){
+      h=(h*1103515245+12345)>>>0;
+      var v=(h>>>8)%5, cl=v<2?'k':v===2?'o':v===3?'h':'';
+      cells[r*4+c]=cl;cells[r*4+(3-c)]=cl;
+    }
+    el.innerHTML=cells.map(function(cl){return '<i class="'+cl+'"></i>';}).join('');
+  }
+  document.querySelectorAll('.avatar[data-name]').forEach(av);
+})();
+</script>
+</body>
+</html>
