@@ -458,7 +458,7 @@ perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tablea
 
 ---
 
-## 0-septvicies. Ouverture native REPAREE (le moteur ouvre) + vignette Office (2026-09-10) - LIVRE, PR NON MERGEE
+## 0-septvicies. Ouverture native REPAREE (le moteur ouvre) + vignette Office (2026-09-10) - CLOS, RECETTE VALIDEE LIVE (PR #176 + #177 mergees, deployees)
 
 > Ordre `2026-09-10-1908`, ne de la recette Windows reelle de 0-sexvicies (deployee en prod 4beec75).
 > Deux defauts remontes par Matteo. Un seul etait un defaut.
@@ -617,6 +617,27 @@ reelle qui dit non. Cette fois la mesure a ete prise sur le chemin d'execution E
 
 Le script `verify/diagnostic-ouverture-live.mjs` est conserve : c'est lui qui a trouve la cause, et
 il la retrouvera.
+
+### RESIDU NON MESURE : un projet dont la racine est sous `/mnt/c`
+
+L'ouverture est validee en recette live (Matteo, 10/09 au soir) sur des projets dont la racine est
+sous le home WSL. **Le cas `/mnt/c` n'a jamais ete exerce**, faute de projet qui s'y trouve.
+
+Ce qui est etabli : `wslpath -w` rend `C:\...` pour un chemin sous `/mnt/c`, et `\\wsl.localhost\...`
+pour le home (mesure du 10/09, les deux formes verifiees). Le verbe n'a donc rien de special a faire.
+Ce qui n'est PAS etabli : que `Start-Process` ouvre depuis un chemin `C:\...` **lance par ce
+chemin-la** - le powershell spawne par le moteur herite d'un repertoire courant sur le partage WSL
+(mesure du 10/09), et rien ne dit comment il se comporte quand la CIBLE, elle, est sur un disque
+local.
+
+Gravite : faible et bornee. Si ca echoue, ca ne sera **pas en silence** - c'est precisement ce que
+le lot a repare : le verbe lit desormais l'issue du lanceur et rend `ok:false` avec ce que stderr a
+dit, et l'ecran l'affiche. Le pire cas est donc un message, pas un clic mort.
+
+Comment le trancher, quand un projet sous `/mnt/c` existera : ouvrir un de ses assets et relever
+l'inventaire des fenetres cote Windows sur le NOM DU FICHIER, baseline AVANT le clic. Ni le retour
+du verbe ni le code de sortie de `Start-Process` ne suffisent - `Start-Process` rend 0 sans garantir
+un affichage.
 
 ### VIGNETTE OFFICE : le moteur mesure JUSTE sur les vraies donnees, le defaut n'est pas la
 
