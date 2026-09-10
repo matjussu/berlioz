@@ -1,63 +1,57 @@
-// OUVRIR UN ASSET DANS L'APPLICATION DU SYSTEME (ordre 2026-09-10-1435).
+// OUVRIR UN ASSET DANS L'APPLICATION DU SYSTEME (ordre 2026-09-10-1435, revu
+// par 2026-09-10-1908 apres la recette Windows).
 //
-// Logique PURE, sortie du composant pour etre mesurable sous node : la carte
-// d'asset se contente de lui passer deux fonctions (demander le chemin au
-// moteur, l'ouvrir cote hote) et d'afficher ce qu'elle rend.
+// CE QUI A CHANGE, ET POURQUOI. Le premier jet demandait un chemin au moteur
+// puis appelait `openPath` du plugin Tauri depuis l'ecran. Recette du 10/09 :
+// « Not allowed to open path \\wsl.localhost\... » - la traduction marchait,
+// c'est le SCOPE du plugin qui refusait. Et le corriger n'etait pas tenable :
+// Tauri canonicalise le chemin avant de comparer (`\\?\UNC\...`, mesure du
+// 10/09) alors que le chemin configure ne l'est pas, et son rattrapage ne
+// couvre pas les prefixes UNC. Un scope statique ne sait pas non plus exprimer
+// « les racines de projets », qui changent au gre de Matteo.
 //
-// CE QU'ON REPARE, ET POURQUOI CA A PU VIVRE SI LONGTEMPS.
-// L'ancien geste etait `openPath(asset.path)` enveloppe dans un `catch {}` vide
-// (AssetCard.tsx, chantier reflet-du-dossier). Il echouait de DEUX facons a la
-// fois, mesure du 10/09/2026 :
-//   1. la commande open_path n'etait pas accordee (capabilities/default.json ne
-//      declarait que `opener:default`, qui ne la contient pas) ;
-//   2. le chemin etait un chemin POSIX de WSL, qu'openPath resout cote Windows
-//      en C:\home\... - inexistant, donc son metadata() rendait Err.
-// Deux pannes, zero message : le clic ne faisait rien et personne ne pouvait le
-// savoir. La lecon tient en une ligne, et c'est elle qu'on code ici : UN ECHEC
-// D'OUVERTURE SE DIT. Le `catch` qui avale est le defaut, pas la prudence.
+// C'est donc LE MOTEUR qui ouvre desormais, borne par `estAssetScanne`. Ce
+// module ne fait plus qu'appeler le verbe et DIRE ce qui s'est passe.
 //
-// FALSIFICATION (regle 9) : sous `open-echec-silencieux`, l'echec redevient muet
-// (on rend un succes). Le vecteur qui exige "l'echec est dit" DOIT rougir.
+// CE QUI N'A PAS CHANGE, et c'est le fond du sujet : UN ECHEC D'OUVERTURE SE
+// DIT. Le defaut d'origine etait un `catch {}` vide qui rendait deux pannes
+// simultanees indistinguables d'un succes.
+//
+// FALSIFICATION (regle 9) : sous `open-echec-silencieux`, l'echec redevient
+// muet (on rend un succes). Le vecteur qui exige « l'echec est dit » DOIT rougir.
 
 /**
- * @typedef {{ ok: boolean, chemin?: string, traduit?: boolean, raison?: string }} ReponseChemin
+ * @typedef {{ ok: boolean, lance?: boolean, chemin?: string, traduit?: boolean, raison?: string }} ReponseOuverture
  * @typedef {{ ouvert: boolean, message: string | null }} Resultat
  */
 
 /**
  * @param {object} deps
- * @param {() => Promise<ReponseChemin>} deps.demanderChemin  appel de project.asset.open
- * @param {(chemin: string) => Promise<void>} deps.ouvrirChemin  openPath cote hote
+ * @param {() => Promise<ReponseOuverture>} deps.demanderOuverture  appel de project.asset.open
  * @param {{ echecSilencieux?: boolean }} [leviers]
  * @returns {Promise<Resultat>}
  */
-export async function ouvrirAsset({ demanderChemin, ouvrirChemin }, leviers = {}) {
+export async function ouvrirAsset({ demanderOuverture }, leviers = {}) {
   const muet = (message) =>
     leviers.echecSilencieux ? { ouvert: true, message: null } : { ouvert: false, message };
 
   let reponse;
   try {
-    reponse = await demanderChemin();
+    reponse = await demanderOuverture();
   } catch (e) {
     return muet(`Le moteur n'a pas repondu : ${bref(e)}`);
   }
 
-  // Le moteur DIT quand il n'a pas su traduire le chemin. Passer outre
-  // rendrait a l'hote un chemin qui n'ouvre rien, exactement comme avant.
-  if (!reponse?.ok) {
-    return muet(raisonLisible(reponse?.raison));
-  }
-  if (typeof reponse.chemin !== "string" || reponse.chemin === "") {
-    return muet("Le moteur n'a pas rendu de chemin a ouvrir.");
-  }
+  // Le moteur DIT quand il n'a pas su - chemin non traduisible, fichier
+  // disparu, lancement impossible. Passer outre afficherait un succes sur une
+  // ouverture qui n'a pas eu lieu, exactement comme avant.
+  if (!reponse?.ok) return muet(raisonLisible(reponse?.raison));
 
-  try {
-    await ouvrirChemin(reponse.chemin);
-  } catch (e) {
-    // C'EST ICI que se jouait le silence. Sans permission `opener:allow-open-path`,
-    // c'est cette branche qui est prise : le message le dit au lieu de rien faire.
-    return muet(`L'application du systeme n'a pas ouvert le fichier : ${bref(e)}`);
-  }
+  // `ok` sans `lance` : le moteur a valide le chemin mais n'a rien lance. On ne
+  // le prend pas pour un succes - c'est la forme degeneree la plus facile a
+  // laisser passer, un objet qui a l'air bon et ne porte pas l'acte.
+  if (reponse.lance !== true) return muet("Le moteur n'a pas lance l'ouverture.");
+
   return { ouvert: true, message: null };
 }
 

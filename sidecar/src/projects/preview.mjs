@@ -25,6 +25,10 @@ import path from "node:path";
 import { readProject, racineProjet } from "./model.mjs";
 import { cheminScannable, estAssetScanne } from "./scan.mjs";
 import { empreinte } from "./empreinte.mjs";
+// L'extraction Office vit dans apercu.mjs, elle n'est pas redite ici : la
+// vignette et l'apercu plein-ecran doivent montrer le MEME texte, et deux
+// extractions du meme format finiraient un jour par diverger.
+import { KINDS_OOXML, texteOffice } from "./apercu.mjs";
 import { sabotaged } from "../sabotage.mjs";
 
 const MAX_IMAGE_BYTES = 512 * 1024;
@@ -81,8 +85,32 @@ export function previewAsset(workspaceDir, slug, target) {
     };
   }
 
-  // Type sans apercu possible (pdf, docx, xlsx...) : on l'assume, on n'invente
-  // pas une vignette.
+  // VIGNETTE DES DOCUMENTS OFFICE (ordre 2026-09-10-1908, defaut 2). ADDITION,
+  // pas restauration : mesure du 10/09, le meme decor rejoue sur 0fb3459 et sur
+  // 4beec75 rendait une pastille seule des DEUX cotes pour docx/pptx, et le
+  // `git diff` de ce fichier entre les deux revisions est VIDE. Ces types
+  // n'avaient jamais de vignette ; ils en ont une depuis cet ordre.
+  //
+  // Le texte vient de l'extraction deja livree (projects/apercu.mjs), donc
+  // aucune dependance nouvelle, et il passe par le MEME plafond que les autres
+  // textes - la vignette reste une vignette. Un document illisible ou sans
+  // texte rend `null` et la carte retombe sur sa pastille, comme avant : on
+  // n'invente pas une vignette, c'est la regle de ce fichier depuis toujours.
+  if (KINDS_OOXML.has(kind)) {
+    const texte = texteOffice(abs, kind);
+    if (texte !== null) {
+      return {
+        mode: "text",
+        kind,
+        size,
+        text: texte.slice(0, MAX_TEXT_CHARS),
+        truncated: texte.length > MAX_TEXT_CHARS,
+      };
+    }
+  }
+
+  // Type sans apercu possible (pdf, images trop lourdes...) : on l'assume, on
+  // n'invente pas une vignette.
   return { mode: "none", kind, size };
 }
 

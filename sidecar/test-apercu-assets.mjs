@@ -5,8 +5,9 @@
 //   ROSTER_SABOTAGE=asset-apercu-unguarded   -> A4 rougit
 //   ROSTER_SABOTAGE=asset-bytes-unguarded    -> B4 rougit
 //   ROSTER_SABOTAGE=asset-bytes-sans-plafond -> B3 rougit
-//   ROSTER_SABOTAGE=asset-open-unguarded     -> O4 rougit
+//   ROSTER_SABOTAGE=asset-open-unguarded     -> O5 rougit
 //   ROSTER_SABOTAGE=open-chemin-non-traduit  -> O2 rougit
+//   ROSTER_SABOTAGE=open-chemin-concatene    -> O3 rougit
 //
 // Le levier `open-chemin-non-traduit` porte le defaut MESURE le 10/09/2026 :
 // openPath recevait un chemin POSIX, son metadata() echouait cote Windows et
@@ -177,6 +178,43 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
   check(pdfA.mode === "none", "A6: le pdf n'a pas d'apercu TEXTE, il passe par les octets");
 }
 
+// ---------- V : VIGNETTE DES DOCUMENTS OFFICE (ordre 2026-09-10-1908) ----------
+// ADDITION, pas restauration. Mesure du 10/09 : le meme decor rejoue sur 0fb3459
+// et sur 4beec75 rendait une pastille SEULE pour docx/pptx des DEUX cotes, et le
+// `git diff` de preview.mjs entre les deux revisions est vide. Ces types
+// n'avaient jamais de vignette.
+{
+  const v = await s.rpc("project.asset.preview", { slug: "chantier", path: DOCX });
+  check(
+    v.mode === "text" && v.text.includes("Cadrage du chantier"),
+    `V1: la VIGNETTE d'un docx montre son texte (recu mode=${v.mode})`,
+  );
+  const vp = await s.rpc("project.asset.preview", { slug: "chantier", path: PPTX });
+  check(vp.mode === "text" && vp.text.includes("Titre de la premiere"), "V2: idem pour un pptx");
+
+  // Le plafond de la VIGNETTE reste celui de la vignette : elle ne devient pas
+  // un aperçu plein-ecran par la bande.
+  const LONG = path.join(REPO, "long.docx");
+  const paragraphes = Array.from({ length: 400 }, (_, i) => `<w:p><w:r><w:t>paragraphe numero ${i} avec du remplissage</w:t></w:r></w:p>`).join("");
+  ecrireOoxml(LONG, { "word/document.xml": `<w:document><w:body>${paragraphes}</w:body></w:document>` });
+  const vl = await s.rpc("project.asset.preview", { slug: "chantier", path: LONG });
+  check(
+    vl.mode === "text" && vl.text.length <= 2000 && vl.truncated === true,
+    `V3: la vignette reste BORNEE au plafond de 2000 et le DIT (recu ${vl.text?.length} car, truncated=${vl.truncated})`,
+  );
+
+  // Un OOXML illisible ne fabrique pas une vignette vide : la carte retombe sur
+  // sa pastille, ce qu'elle faisait deja avant cette addition.
+  const CASSE2 = path.join(REPO, "illisible.docx");
+  ecrireOoxml(CASSE2, { "word/autre.xml": "<x/>" });
+  const vc = await s.rpc("project.asset.preview", { slug: "chantier", path: CASSE2 });
+  check(vc.mode === "none", `V4: un docx illisible retombe sur la pastille, pas sur une vignette vide (recu ${vc.mode})`);
+
+  // Le pdf, lui, n'a toujours pas de vignette : on n'a pas de rendu de page.
+  const vpdf = await s.rpc("project.asset.preview", { slug: "chantier", path: PDF });
+  check(vpdf.mode === "none", "V5: le pdf n'a toujours pas de vignette - on ne l'invente pas");
+}
+
 // ---------- B : OCTETS ----------
 {
   const b = await s.rpc("project.asset.bytes", { slug: "chantier", path: PDF });
@@ -209,54 +247,99 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
   check(refuse, "B4: octets REFUSES hors liste blanche du scan (rougit sous asset-bytes-unguarded)");
 }
 
-// ---------- O : OUVERTURE NATIVE ----------
-// Les deux branches d'hote se testent EN MODULE et non par RPC : le superviseur
-// tient un verrou par workspace (supervisor.mjs:5535), une seconde instance sur
-// le meme workspace ne repondrait pas - on mesurerait le verrou, pas le verbe.
+// ---------- O : OUVERTURE NATIVE (le MOTEUR ouvre, ordre 2026-09-10-1908) ----------
+// A SEC : `spawnFn` est injecte, donc AUCUNE fenetre ne s'ouvre sur le bureau de
+// Matteo pendant la suite. La doublure ne porte aucune garantie - elle sert a
+// LIRE ce qui serait lance. L'ouverture reelle ne se prouve que par le temoin
+// d'inventaire de fenetres cote Windows, et elle est hors de portee d'ici.
 {
-  const { cheminOuverture } = await import("./src/projects/apercu.mjs");
+  const { ouvrirAssetNatif } = await import("./src/projects/apercu.mjs");
+  const espion = () => {
+    const vus = [];
+    const fn = (cmd, args, opts) => {
+      vus.push({ cmd, args, env: opts?.env ?? {} });
+      return { unref() {} };
+    };
+    return { vus, fn };
+  };
 
   process.env.ROSTER_HOTE_WINDOWS = "0";
-  const o = cheminOuverture(WS, "chantier", PDF);
-  check(
-    o.ok === true && o.chemin === PDF && o.traduit === false,
-    `O1: hors Windows, le chemin POSIX est rendu tel quel, sans pretendre traduire (recu ${JSON.stringify(o)})`,
-  );
-
-  // Hote Windows : le chemin DOIT etre traduit. C'est le vecteur qui porte la
-  // mesure du 10/09 - un chemin POSIX rendu ici n'ouvrirait RIEN cote Windows.
-  process.env.ROSTER_HOTE_WINDOWS = "1";
-  const w = cheminOuverture(WS, "chantier", PDF);
-  check(
-    w.ok === true && w.traduit === true && w.chemin !== PDF && !w.chemin.startsWith("/"),
-    `O2: sous Windows, le chemin est TRADUIT et n'est plus le chemin POSIX (rougit sous open-chemin-non-traduit ; recu ${JSON.stringify(w)})`,
-  );
-
-  // Un fichier disparu ne rend pas un chemin a ouvrir : il DIT l'absence.
-  const DISPARU = path.join(REPO, "efface.pdf");
-  fs.writeFileSync(DISPARU, "%PDF-1.4\n");
-  fs.rmSync(DISPARU);
-  const d = cheminOuverture(WS, "chantier", DISPARU);
-  check(d.ok === false && /introuvable/.test(d.raison ?? ""), "O3: fichier disparu -> ok:false qui DIT pourquoi");
-
-  let refuse = false;
-  try {
-    cheminOuverture(WS, "chantier", "/etc/hostname");
-  } catch {
-    refuse = true;
+  {
+    const e = espion();
+    const r = ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
+    check(
+      r.ok === true && r.lance === true && e.vus.length === 1 && e.vus[0].cmd === "xdg-open" && e.vus[0].args[0] === PDF,
+      `O1: hors Windows, l'ouverture part par xdg-open sur le chemin POSIX (recu ${JSON.stringify(r)})`,
+    );
   }
-  check(
-    refuse,
-    "O4: ouverture REFUSEE hors liste blanche du scan - sinon n'importe quel fichier du disque s'ouvrirait (rougit sous asset-open-unguarded)",
-  );
+
+  process.env.ROSTER_HOTE_WINDOWS = "1";
+  {
+    const e = espion();
+    const r = ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: e.fn });
+    const lance = e.vus[0];
+    check(
+      r.ok === true && r.lance === true && r.traduit === true && !r.chemin.startsWith("/"),
+      `O2: sous Windows, le chemin est TRADUIT avant d'ouvrir (rougit sous open-chemin-non-traduit ; recu ${r.chemin})`,
+    );
+    // LA PROPRIETE NEUVE du choix « le moteur ouvre » : le chemin voyage par
+    // l'ENVIRONNEMENT et n'apparait dans AUCUN argument. Un nom de fichier ne
+    // peut donc pas se faire passer pour de la commande.
+    const dansArgv = (lance?.args ?? []).some((a) => String(a).includes(r.chemin));
+    check(
+      lance?.cmd === "powershell.exe" && lance?.env?.OPEN_RS_TARGET === r.chemin && !dansArgv,
+      `O3: le chemin part par l'ENVIRONNEMENT, jamais dans argv (rougit sous open-chemin-concatene ; argv=${JSON.stringify(lance?.args)})`,
+    );
+  }
+
+  // Un fichier disparu n'ouvre rien et DIT pourquoi.
+  {
+    const DISPARU = path.join(REPO, "efface.pdf");
+    fs.writeFileSync(DISPARU, "%PDF-1.4\n");
+    fs.rmSync(DISPARU);
+    const e = espion();
+    const r = ouvrirAssetNatif(WS, "chantier", DISPARU, { spawnFn: e.fn });
+    check(
+      r.ok === false && /introuvable/.test(r.raison ?? "") && e.vus.length === 0,
+      "O4: fichier disparu -> ok:false qui DIT pourquoi, et RIEN n'est lance",
+    );
+  }
+
+  // LA BORNE. C'est elle qui remplace le scope statique du plugin : seul un
+  // asset du projet s'ouvre, et la regle est celle du scan, pas un glob.
+  {
+    const e = espion();
+    let refuse = false;
+    try {
+      ouvrirAssetNatif(WS, "chantier", "/etc/hostname", { spawnFn: e.fn });
+    } catch {
+      refuse = true;
+    }
+    check(
+      refuse && e.vus.length === 0,
+      "O5: ouverture REFUSEE hors liste blanche du scan, et rien n'est lance (rougit sous asset-open-unguarded)",
+    );
+  }
 
   delete process.env.ROSTER_HOTE_WINDOWS;
-  // CABLAGE : le verbe repond bien par RPC. Sans ce vecteur, tout le bloc
+  // CABLAGE, sur un chemin qui sera REFUSE. Sans ce vecteur, tout le bloc
   // ci-dessus resterait vert sur un verbe que l'ecran ne pourrait pas appeler.
-  const rpcOpen = await s.rpc("project.asset.open", { slug: "chantier", path: PDF });
+  //
+  // POURQUOI SUR UN REFUS ET NON SUR UN SUCCES. Le superviseur du test n'a pas
+  // de `spawnFn` injecte : un appel qui aboutit ouvrirait pour de VRAI une
+  // fenetre sur le bureau de Matteo. Un harnais ne touche pas a l'etat de
+  // l'utilisateur. Le refus traverse la meme chaine RPC et prouve DEUX choses a
+  // la fois - que le verbe est joignable, et que la borne tient jusqu'au bout
+  // du transport, pas seulement dans le module.
+  let refuseParRpc = false;
+  try {
+    await s.rpc("project.asset.open", { slug: "chantier", path: "/etc/hostname" });
+  } catch {
+    refuseParRpc = true;
+  }
   check(
-    typeof rpcOpen?.ok === "boolean" && typeof rpcOpen?.chemin === "string",
-    `O5: project.asset.open repond par RPC (cablage supervisor ; recu ${JSON.stringify(rpcOpen)})`,
+    refuseParRpc,
+    "O6: project.asset.open est joignable par RPC et y REFUSE un chemin hors racine (cablage + borne de bout en bout)",
   );
 }
 
@@ -279,7 +362,7 @@ fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nAPERCU LEGER + OCTETS + OUVERTURE : A1-A6, B1-B4, O1-O4, R1-R2 = PASS"
+    ? "\nAPERCU LEGER + VIGNETTE OFFICE + OCTETS + OUVERTURE : A1-A6, V1-V5, B1-B4, O1-O6, R1-R2 = PASS"
     : `\nAPERCU LEGER + OCTETS + OUVERTURE : ${failures} echec(s)`,
 );
 process.exit(failures === 0 ? 0 : 1);

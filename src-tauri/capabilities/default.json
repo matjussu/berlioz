@@ -1,14 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window. NOTE opener:allow-open-path (ordre 2026-09-10-1435, mesure du 10/09/2026) : opener:default n'accorde PAS open_path - dans tauri-plugin-opener 2.5.4, permissions/default.toml le resout en allow-open-url + allow-reveal-item-in-dir + allow-default-urls, et gen/schemas/acl-manifests.json rend la meme expansion. La carte d'asset appelait donc openPath sur une commande non accordee, et son catch vide rendait l'echec muet. Retirer cette ligne repeint un bouton qui n'ouvre rien.",
+  "description": "Capability for the main window. NOTE (ordre 2026-09-10-1908) : `opener:allow-open-path` a ete AJOUTE le 10/09 puis RETIRE le meme jour, et il ne faut pas le remettre sans lire ceci. Il n'accordait la commande qu'a moitie : le plugin exige EN PLUS des entrees de scope (tauri-plugin-opener 2.5.4, scope.rs:126-140), et un scope ne peut pas matcher un chemin UNC de WSL - Tauri canonicalise en \\\\?\\UNC\\... (mesure du 10/09) alors que le chemin configure ne l'est pas, et son rattrapage ne couvre que Prefix::VerbatimDisk (fs.rs:116-122). L'ouverture d'un asset passe desormais par le MOTEUR (project.asset.open), borne par estAssetScanne. Plus aucun appel a openPath dans le front ; seul openUrl (OAuth) reste, et il est couvert par opener:default.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
     "opener:default",
-    "opener:allow-open-path",
     "core:event:default",
     {
       "identifier": "shell:allow-spawn",

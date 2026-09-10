@@ -535,9 +535,22 @@ const CASES = [
     breaks: "la liste blanche saute : n'importe quel fichier du disque devient ouvrable",
   },
   {
+    id: "OPEN-ARGV",
+    guarantee:
+      "le chemin d'ouverture voyage par l'ENVIRONNEMENT, jamais dans une ligne de commande",
+    // Propriete NEUVE, apportee par le choix du 10/09 de faire ouvrir le MOTEUR
+    // (ordre 2026-09-10-1908). Elle n'existait pas tant que c'etait l'ecran qui
+    // appelait le plugin Tauri : le moteur execute maintenant quelque chose, et
+    // un nom de fichier ne doit jamais pouvoir se faire passer pour de la
+    // commande. Sous le levier, le chemin retourne dans argv.
+    script: "test-apercu-assets.mjs",
+    sabotage: "open-chemin-concatene",
+    breaks: "le chemin est interpole dans la ligne de commande PowerShell : un nom de fichier redevient de la commande",
+  },
+  {
     id: "OPEN-chemin",
     guarantee:
-      "le chemin rendu a l'hote est TRADUIT pour lui (WSL -> Windows), jamais le chemin POSIX du moteur",
+      "le chemin passe a l'hote est TRADUIT pour lui (WSL -> Windows), jamais le chemin POSIX du moteur",
     // Le defaut MESURE le 10/09/2026 : openPath recevait un chemin POSIX, son
     // metadata() echouait cote Windows et RIEN ne s'ouvrait, en silence. Ce
     // levier ne fabrique pas un defaut, il REMET celui-la.

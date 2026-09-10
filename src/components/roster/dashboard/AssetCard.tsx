@@ -22,7 +22,7 @@ import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { nomAsset } from "@/lib/assets-vue.mjs";
 import { ouvrirAsset } from "@/lib/ouverture-asset.mjs";
-import type { ReponseChemin } from "@/lib/ouverture-asset.mjs";
+import type { ReponseOuverture } from "@/lib/ouverture-asset.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 interface Preview {
@@ -76,24 +76,24 @@ export function AssetCard({
 
   // OUVRIR DANS L'APPLICATION DU SYSTEME. La decision est prise par
   // lib/ouverture-asset.mjs (module pur, mesure sous node) ; ici on ne fait que
-  // lui fournir ses deux acces et AFFICHER ce qu'il rend.
+  // lui fournir son acces au moteur et AFFICHER ce qu'il rend.
   //
-  // L'import du plugin reste DYNAMIQUE : il n'a aucun sens en mode navigateur.
-  // Mais son echec n'est plus avale - c'est precisement lui qui etait pris quand
-  // la permission open_path manquait, et il ne disait rien.
+  // En mode NAVIGATEUR, le moteur repond quand meme : il ouvrira le fichier sur
+  // le poste ou il tourne. Ce qui reste vrai partout, c'est que l'echec se DIT -
+  // c'est le defaut d'origine, un `catch {}` vide qui rendait deux pannes
+  // simultanees indistinguables d'un succes.
   const ouvrirDansSysteme = async () => {
     setEchecOuverture(null);
     const r = await ouvrirAsset(
       {
-        demanderChemin: () =>
-          agentHost.request<ReponseChemin>("project.asset.open", {
+        // C'EST LE MOTEUR QUI OUVRE depuis le 10/09 : plus aucun appel a
+        // `openPath` ici. Le scope du plugin Tauri refusait les chemins UNC de
+        // WSL, et il ne sait pas exprimer « les racines de projets ».
+        demanderOuverture: () =>
+          agentHost.request<ReponseOuverture>("project.asset.open", {
             slug: projectSlug,
             path: asset.path,
           }),
-        ouvrirChemin: async (chemin) => {
-          const { openPath } = await import("@tauri-apps/plugin-opener");
-          await openPath(chemin);
-        },
       },
       { echecSilencieux: uiSabotaged("open-echec-silencieux") },
     );

@@ -14,15 +14,24 @@
 // LA GARDE reste la meme que l'apercu et la lecture : `estAssetScanne`, la regle
 // EXACTE du scan verifiee point par point, pas un prefixe de dossier.
 //
-// FALSIFICATION (regle 9), quatre leviers :
+// L'OUVERTURE NATIVE A CHANGE DE COTE le 10/09 (ordre 2026-09-10-1908, apres la
+// recette Windows) : c'est LE MOTEUR qui ouvre, plus l'ecran. Le detail et les
+// mesures sont sur `ouvrirAssetNatif` plus bas ; en deux lignes, le scope du
+// plugin Tauri refusait les chemins UNC de WSL et ne savait pas exprimer « les
+// racines de projets ». Ici la borne est `estAssetScanne`, donc les racines
+// REELLES.
+//
+// FALSIFICATION (regle 9), six leviers :
 //   asset-apercu-unguarded    la liste blanche saute sur l'apercu leger
 //   asset-bytes-unguarded     la liste blanche saute sur la lecture d'octets
 //   asset-bytes-sans-plafond  le plafond d'octets saute
-//   open-chemin-non-traduit   le verbe d'ouverture rend le chemin POSIX
+//   asset-open-unguarded      la borne de l'ouverture saute
+//   open-chemin-non-traduit   le chemin POSIX part tel quel a l'hote
+//   open-chemin-concatene     le chemin repasse par une ligne de commande
 
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { unzipSync, strFromU8 } from "fflate";
 import { readProject, racineProjet } from "./model.mjs";
 import { cheminScannable, estAssetScanne } from "./scan.mjs";
@@ -189,55 +198,132 @@ export function bytesAsset(workspaceDir, slug, target) {
 }
 
 /**
- * LE CHEMIN A OUVRIR dans l'application du systeme. Ce verbe n'ouvre RIEN : le
- * bureau est du cote de l'application, pas du moteur. Il rend le chemin sous la
- * forme que l'hote sait resoudre, et c'est l'ecran qui appelle openPath.
+ * OUVRIR L'ASSET DANS L'APPLICATION DU SYSTEME. C'est LE MOTEUR qui ouvre.
  *
- * POURQUOI CETTE TRADUCTION EXISTE (mesure du 10/09/2026, ordre 2026-09-10-1435).
- * En build Windows, le moteur tourne dans WSL et rend des chemins POSIX, alors
- * qu'openPath s'execute cote Windows. Or `tauri_plugin_opener::open_path` fait
- * un `metadata()` AVANT tout (open.rs:54-59) : avec le repertoire courant de
- * berlioz.exe (C:\Users\...), "/home/matteo_linux/x.pdf" se resout en
- * "C:\home\matteo_linux\x.pdf", qui n'existe pas -> Err, et RIEN ne s'ouvre.
- * Mesure, meme run, meme fichier : chemin POSIX -> aucune fenetre ; chemin
- * traduit \\wsl.localhost\Ubuntu\... -> la fenetre s'ouvre (temoin positif).
+ * POURQUOI LE MOTEUR ET NON L'ECRAN (arbitrage Jarvis du 10/09/2026, ordre
+ * 2026-09-10-1908, apres la recette Windows du lot precedent).
  *
- * `wslpath -w` fait les DEUX cas correctement, et c'est pour cela qu'on ne code
- * pas le prefixe en dur : un fichier sous /mnt/c rend "C:\..." (le disque
- * Windows en direct) et non un detour par le partage reseau.
+ * Le premier jet laissait l'ecran appeler `openPath` du plugin Tauri. Mesure de
+ * la recette : « Not allowed to open path \\wsl.localhost\... » - le chemin
+ * etait bien traduit, c'est la porte d'apres qui fermait. Cause, dans
+ * tauri-plugin-opener 2.5.4 (scope.rs:126-140) :
  *
- * PAS DE REPLI SILENCIEUX. `cheminWindows()` de poste/pont-windows.mjs:29-35
- * fait `catch { return p }` : recopie ici, ce repli rendrait le chemin POSIX a
- * openPath, c'est-a-dire EXACTEMENT le defaut qu'on repare, et il serait de
- * nouveau muet. Ce verbe rend donc `{ ok: false, raison }` quand il n'a pas su
- * traduire, et l'ecran le dit.
+ *     fs_scope.is_allowed(path) && self.allowed.iter().any(|e| e.matches_path_program(with))
  *
- * FALSIFICATION : sous `open-chemin-non-traduit`, la traduction est court-
- * circuitee et le chemin POSIX est rendu tel quel - le vecteur doit rougir.
+ * `self.allowed` est la liste des entrees de SCOPE ; `"opener:allow-open-path"`
+ * en chaine nue accorde la commande sans declarer une seule entree, donc la
+ * liste est vide et `.any()` rend false.
+ *
+ * ET LE CORRECTIF EVIDENT N'AURAIT PAS TENU. Tauri canonicalise le chemin avant
+ * de comparer (tauri-2.11.5, scope/fs.rs:420), ce qui donne sous Windows -
+ * mesure du 10/09 par `GetFinalPathNameByHandleW`, l'API que `canonicalize`
+ * utilise, controle positif inclus - `\\?\UNC\wsl.localhost\Ubuntu\home\...`.
+ * Le chemin CONFIGURE, lui, n'est pas canonicalise (fs.rs:200-204), et le
+ * rattrapage de `push_pattern` ne couvre que `Prefix::VerbatimDisk`
+ * (fs.rs:116-122, « _ => false, // Other kinds of UNC paths »). Un scope UNC ne
+ * matcherait donc jamais, et il echouerait EN SILENCE - le defaut meme qu'on
+ * repare.
+ *
+ * D'ou ce verbe. La borne n'est plus un glob statique ecrit dans le .exe, c'est
+ * `estAssetScanne` : la regle EXACTE du scan, donc les racines de projets
+ * REELLES, qui changent quand Matteo en change. Un scope statique ne sait pas
+ * exprimer cela ; il aurait fallu ouvrir tout le home WSL, et coder en dur le
+ * nom de distro et d'utilisateur.
+ *
+ * LE CHEMIN NE TOUCHE JAMAIS UNE LIGNE DE COMMANDE. Il part par une VARIABLE
+ * D'ENVIRONNEMENT (`OPEN_RS_TARGET`), lue par `Start-Process` - c'est
+ * exactement ce que fait la crate `open` 5.4.0 (windows.rs:76-81), et c'est ce
+ * qui empeche un nom de fichier de se faire passer pour des arguments.
+ *
+ * MESURE QUI FONDE LE CHOIX (10/09/2026) : cette commande exacte, sur un chemin
+ * UNC, a REELLEMENT ouvert un pdf (fenetre Chrome) et un txt (Bloc-notes),
+ * temoin d'inventaire de fenetres a l'appui, baseline relevee avant.
+ *
+ * ON N'ATTEND PAS LA FIN DU PROCESS : `Start-Process` rend la main des que
+ * l'application est lancee, et le code de sortie de PowerShell ne dit RIEN de
+ * l'ouverture (il rend 0 meme en echec, /verifier-wsl geste 4). Ce verbe rend
+ * donc « la commande est partie », et le seul temoin d'ouverture reelle reste
+ * l'inventaire des fenetres cote Windows.
+ *
+ * FALSIFICATION : `asset-open-unguarded` (la borne saute),
+ * `open-chemin-non-traduit` (le chemin POSIX part tel quel),
+ * `open-chemin-concatene` (le chemin repasse par une ligne de commande).
  */
-export function cheminOuverture(workspaceDir, slug, target) {
+export function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } = {}) {
   const g = garde(workspaceDir, slug, target, "asset-open-unguarded");
   if (g.manquant) return { ok: false, raison: "fichier introuvable" };
   if (g.refus) throw new Error(`ouverture refusee : ${g.refus}`);
   const abs = g.abs;
 
-  // Hors Windows, l'hote ouvre des chemins POSIX : il n'y a rien a traduire, et
-  // c'est une reponse legitime, pas un echec.
-  if (!hoteWindows()) return { ok: true, chemin: abs, traduit: false };
+  // Hors Windows, l'hote ouvre des chemins POSIX : rien a traduire, et c'est
+  // une reponse legitime, pas un echec.
+  const surWindows = hoteWindows();
+  let cible = abs;
 
-  if (sabotaged("open-chemin-non-traduit")) return { ok: true, chemin: abs, traduit: true };
-
-  try {
-    const win = execFileSync("wslpath", ["-w", abs], { encoding: "utf8" }).trim();
-    // Une traduction qui rend du vide, ou qui rend le chemin POSIX inchange, n'a
-    // pas traduit : la laisser passer redonnerait a openPath le chemin qui
-    // n'ouvre rien. On la refuse au lieu de la croire sur parole.
-    if (win === "" || win === abs) {
-      return { ok: false, raison: "traduction du chemin sans effet" };
+  if (surWindows && !sabotaged("open-chemin-non-traduit")) {
+    try {
+      const win = execFileSync("wslpath", ["-w", abs], { encoding: "utf8" }).trim();
+      // Une traduction qui rend du vide, ou le chemin POSIX inchange, n'a pas
+      // traduit. PAS DE REPLI SILENCIEUX : `cheminWindows()` de
+      // poste/pont-windows.mjs:29-35 fait `catch { return p }` ; recopie ici, ce
+      // repli lancerait l'ouverture sur un chemin qui n'ouvre rien, sans un mot.
+      if (win === "" || win === abs) return { ok: false, raison: "traduction du chemin sans effet" };
+      cible = win;
+    } catch (e) {
+      return {
+        ok: false,
+        raison: `traduction du chemin impossible : ${String(e?.message ?? e).slice(0, 120)}`,
+      };
     }
-    return { ok: true, chemin: win, traduit: true };
+  }
+
+  return lancerOuverture(cible, surWindows, spawnFn);
+}
+
+/**
+ * Le lancement lui-meme, isole pour deux raisons.
+ *
+ * 1. Le levier `open-chemin-concatene` a besoin d'un point precis ou mordre.
+ * 2. `spawnFn` est INJECTABLE, comme dans poste/pont-windows.mjs : la suite se
+ *    mesure A SEC, sans ouvrir la moindre fenetre sur le bureau de Matteo. La
+ *    doublure ne porte AUCUNE garantie - elle sert a LIRE ce qui serait lance
+ *    (argv et environnement), et c'est justement ce qu'on veut prouver : que le
+ *    chemin est dans l'environnement et JAMAIS dans argv. L'ouverture reelle,
+ *    elle, ne se prouve que par le temoin d'inventaire de fenetres cote Windows.
+ */
+function lancerOuverture(cible, surWindows, spawnFn) {
+  const lancer = spawnFn ?? spawn;
+  try {
+    if (!surWindows) {
+      // Bureau Linux : xdg-open, meme discipline (chemin en ARGUMENT).
+      const enfant = lancer("xdg-open", [cible], { stdio: "ignore", detached: true });
+      enfant?.unref?.();
+      return { ok: true, lance: true, chemin: cible, traduit: false };
+    }
+
+    if (sabotaged("open-chemin-concatene")) {
+      // LE DEFAUT QU'ON REFUSE : le chemin entre dans la LIGNE DE COMMANDE. Un
+      // nom de fichier portant une apostrophe ou un point-virgule cesse alors
+      // d'etre une donnee et devient de la commande.
+      lancer(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-Command", `Start-Process -FilePath '${cible}'`],
+        { stdio: "ignore", detached: true },
+      )?.unref?.();
+      return { ok: true, lance: true, chemin: cible, traduit: true };
+    }
+
+    // LA FORME SAINE : le chemin voyage par l'ENVIRONNEMENT, jamais par la
+    // ligne de commande. Copie de ce que fait la crate `open` (windows.rs:76-81).
+    const enfant = lancer(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "Start-Process -FilePath $env:OPEN_RS_TARGET"],
+      { stdio: "ignore", detached: true, env: { ...process.env, OPEN_RS_TARGET: cible } },
+    );
+    enfant?.unref?.();
+    return { ok: true, lance: true, chemin: cible, traduit: true };
   } catch (e) {
-    return { ok: false, raison: `traduction du chemin impossible : ${String(e?.message ?? e).slice(0, 120)}` };
+    return { ok: false, raison: `lancement impossible : ${String(e?.message ?? e).slice(0, 120)}` };
   }
 }
 
@@ -253,4 +339,37 @@ function hoteWindows() {
   return fs.existsSync("/proc/sys/fs/binfmt_misc/WSLInterop") || fs.existsSync("/run/WSL");
 }
 
-export const _internals = { MAX_OCTETS, texteOoxml, hoteWindows };
+/** Les types Office dont on sait extraire du texte. Expose pour que la VIGNETTE
+ *  (preview.mjs) reconnaisse les memes, sans redire la liste - deux listes du
+ *  meme ensemble finissent par diverger. */
+export const KINDS_OOXML = new Set(Object.keys(PARTIES_OOXML));
+
+/**
+ * TEXTE D'UN DOCUMENT OFFICE, pour qui n'a pas besoin du verbe complet.
+ *
+ * Sert la VIGNETTE des cartes d'asset (ordre 2026-09-10-1908, defaut 2). Ce
+ * n'etait PAS une regression : mesure du 10/09, meme decor rejoue sur 0fb3459 et
+ * sur 4beec75, docx/pptx/pdf rendaient une pastille seule des DEUX cotes, et
+ * `git diff` sur preview.mjs entre les deux est vide. C'est donc une ADDITION :
+ * ces types n'ont jamais eu de vignette, ils en ont une maintenant.
+ *
+ * Rend `null` quand il n'y a rien a extraire - jamais une chaine vide, qui
+ * ferait passer un echec de lecture pour un document vide.
+ */
+export function texteOffice(abs, kind) {
+  const parties = PARTIES_OOXML[kind];
+  if (!parties) return null;
+  try {
+    const fichiers = unzipSync(new Uint8Array(fs.readFileSync(abs)));
+    const noms = parties(fichiers);
+    if (noms.length === 0) return null;
+    const texte = noms.map((p) => texteOoxml(strFromU8(fichiers[p]))).join("\n\n").trim();
+    return texte === "" ? null : texte;
+  } catch {
+    // Un OOXML illisible n'a pas de vignette. La carte retombe sur sa pastille
+    // de type, ce qui est exactement ce qu'elle faisait avant cette addition.
+    return null;
+  }
+}
+
+export const _internals = { MAX_OCTETS, texteOoxml, hoteWindows, lancerOuverture };
