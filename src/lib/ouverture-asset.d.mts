@@ -1,22 +1,26 @@
 // Types de l'ouverture d'un asset dans l'application du systeme. Module en .mjs
 // pour rester chargeable par node (tests) ET par la webview - meme patron que
 // assets-vue.d.mts.
+//
+// Depuis l'ordre 2026-09-10-1908, c'est LE MOTEUR qui ouvre : l'ecran n'a plus
+// de `ouvrirChemin` a fournir, et le plugin opener n'est plus appele du tout.
 
-export interface ReponseChemin {
+export interface ReponseOuverture {
   ok: boolean;
-  /** Le chemin tel que l'hote sait le resoudre (traduit en Windows si besoin). */
+  /** Vrai quand le moteur a REELLEMENT lance la commande d'ouverture. Un `ok`
+   *  sans `lance` n'est pas un succes : voir ouverture-asset.mjs. */
+  lance?: boolean;
+  /** Le chemin tel qu'il a ete passe a l'hote (traduit en Windows si besoin). */
   chemin?: string;
   /** Vrai quand le moteur a traduit un chemin POSIX vers la forme de l'hote. */
   traduit?: boolean;
-  /** Pourquoi il n'y a pas de chemin a ouvrir. Present quand ok vaut false. */
+  /** Pourquoi rien n'a ete ouvert. Present quand ok vaut false. */
   raison?: string;
 }
 
 export interface DepsOuverture {
   /** Appel de project.asset.open. */
-  demanderChemin: () => Promise<ReponseChemin>;
-  /** openPath cote hote (import dynamique du plugin opener). */
-  ouvrirChemin: (chemin: string) => Promise<void>;
+  demanderOuverture: () => Promise<ReponseOuverture>;
 }
 
 /** Levier regle 9, INJECTE par le composant (uiSabotage est localStorage-only,

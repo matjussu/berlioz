@@ -22,7 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { nomAsset } from "@/lib/assets-vue.mjs";
 import { ouvrirAsset } from "@/lib/ouverture-asset.mjs";
-import type { ReponseChemin } from "@/lib/ouverture-asset.mjs";
+import type { ReponseOuverture } from "@/lib/ouverture-asset.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 interface ApercuLeger {
@@ -118,15 +118,14 @@ export function ApercuView({
     setEchecOuverture(null);
     const r = await ouvrirAsset(
       {
-        demanderChemin: () =>
-          agentHost.request<ReponseChemin>("project.asset.open", {
+        // C'EST LE MOTEUR QUI OUVRE depuis le 10/09 : plus aucun appel a
+        // `openPath` ici. Le scope du plugin Tauri refusait les chemins UNC de
+        // WSL, et il ne sait pas exprimer « les racines de projets ».
+        demanderOuverture: () =>
+          agentHost.request<ReponseOuverture>("project.asset.open", {
             slug: projectSlug,
             path: asset.path,
           }),
-        ouvrirChemin: async (chemin) => {
-          const { openPath } = await import("@tauri-apps/plugin-opener");
-          await openPath(chemin);
-        },
       },
       { echecSilencieux: uiSabotaged("open-echec-silencieux") },
     );

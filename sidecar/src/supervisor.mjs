@@ -119,7 +119,7 @@ import { previewAsset, readAsset } from "./projects/preview.mjs";
 import {
   apercuAsset as apercuLegerAsset,
   bytesAsset,
-  cheminOuverture,
+  ouvrirAssetNatif,
 } from "./projects/apercu.mjs";
 import { writeAsset } from "./projects/write.mjs";
 import { createAssetWatcher } from "./projects/watch.mjs";
@@ -5046,12 +5046,13 @@ const METHODS = {
   // OCTETS bornes (pdf, images en grand). Meme garde, plafond propre, pas de hash.
   "project.asset.bytes": ({ slug, path: assetPath }) =>
     bytesAsset(WORKSPACE, slug, assetPath),
-  // CHEMIN A OUVRIR dans l'application du systeme. Ce verbe N'OUVRE RIEN : le
-  // bureau est du cote de l'app. Il traduit le chemin pour l'hote (WSL ->
-  // Windows) et DIT quand il n'a pas su, au lieu de rendre un chemin qui
-  // n'ouvrirait rien en silence.
+  // OUVRE l'asset dans l'application du systeme. C'est LE MOTEUR qui ouvre
+  // depuis le 10/09 (arbitrage Jarvis, ordre 2026-09-10-1908) : le scope du
+  // plugin Tauri ne sait pas exprimer « les racines de projets » et refusait les
+  // chemins UNC de WSL en silence. La borne est ici `estAssetScanne`, donc les
+  // racines REELLES, et le chemin ne touche jamais une ligne de commande.
   "project.asset.open": ({ slug, path: assetPath }) =>
-    cheminOuverture(WORKSPACE, slug, assetPath),
+    ouvrirAssetNatif(WORKSPACE, slug, assetPath),
   // ECRITURE plein-texte (lot 2a). Meme garde que read (estAssetScanne) + conflit
   // baseHash + atomicite temp+rename (projects/write.mjs). Le verbe N'EMET PAS
   // l'evenement : le systeme de fichiers est la seule verite, c'est le watcher qui

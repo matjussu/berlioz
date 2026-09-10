@@ -12,15 +12,16 @@
 //   1. qu'un type SANS apercu jusqu'ici s'ouvre maintenant DANS Berlioz ;
 //   2. qu'un echec d'ouverture systeme se DIT, au lieu de ne rien faire.
 //
-// CE QU'IL NE PEUT PAS COUVRIR, et il faut le lire avec. Le vecteur tourne dans
-// un NAVIGATEUR (pont de dev), pas dans Tauri : `@tauri-apps/plugin-opener` n'y
-// existe pas, donc l'ouverture REELLE d'un fichier dans l'application du systeme
-// n'est pas mesurable ici. C'est precisement pour cela que le point 2 compte :
-// le navigateur est le cas ou l'ouverture ECHOUE, et c'est le meilleur banc
-// possible pour verifier que l'echec parle. L'ouverture reussie se mesure en
-// recette Windows, au temoin d'inventaire de fenetres (EnumWindows sur le nom du
-// fichier, releve baseline avant) - le retour d'openPath et le code de sortie de
-// Start-Process ne prouvent rien, mesure du 10/09.
+// CE QU'IL NE COUVRE PAS, ET POURQUOI IL NE DOIT PAS. Depuis l'ordre 1908,
+// c'est LE MOTEUR qui ouvre - donc un clic qui aboutit ouvrirait une VRAIE
+// fenetre sur le bureau de Matteo, meme lance depuis un navigateur de test. Un
+// harnais ne touche pas a l'etat de l'utilisateur. Le vecteur provoque donc
+// l'echec DELIBEREMENT, en effacant le fichier sous l'asset : le moteur repond
+// « fichier introuvable », rien n'est lance, et c'est la propriete qui compte
+// qui est mesuree - QUE L'ECHEC SE DIT. L'ouverture REUSSIE se mesure en recette
+// Windows, au temoin d'inventaire de fenetres (EnumWindows sur le nom du
+// fichier, baseline relevee avant) ; ni le retour du verbe ni le code de sortie
+// de Start-Process ne prouvent une ouverture, mesure du 10/09.
 //
 // Usage : node verify/apercu-ouverture-assets.verif.mjs
 // Falsification : ROSTER_SABOTAGE=open-echec-silencieux -> O1 ROUGIT.
@@ -217,9 +218,11 @@ try {
 
   // ---------- O1 : un echec d'ouverture SE DIT ----------
   //
-  // Le navigateur n'a pas le plugin Tauri : l'ouverture systeme y echoue
-  // FORCEMENT. C'est le banc ideal pour la propriete qui manquait - avant, ce
-  // meme echec ne produisait rien du tout, et c'etait indistinguable d'un succes.
+  // L'echec est PROVOQUE : on efface le fichier sous l'asset. Le moteur repond
+  // « fichier introuvable » et ne lance rien - aucune fenetre ne s'ouvre sur le
+  // bureau. Avant le 10/09, ce meme echec ne produisait RIEN du tout, et c'etait
+  // indistinguable d'un succes ; c'est exactement ce qu'on garde ici.
+  fs.rmSync(path.join(REPO, "note-de-cadrage.docx"));
   await s.page.click("[data-testid='apercu-ouvrir-systeme']");
   const echecDit = await s.page
     .waitForFunction(

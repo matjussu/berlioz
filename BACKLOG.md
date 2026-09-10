@@ -458,6 +458,126 @@ perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tablea
 
 ---
 
+## 0-septvicies. Ouverture native REPAREE (le moteur ouvre) + vignette Office (2026-09-10) - LIVRE, PR NON MERGEE
+
+> Ordre `2026-09-10-1908`, ne de la recette Windows reelle de 0-sexvicies (deployee en prod 4beec75).
+> Deux defauts remontes par Matteo. Un seul etait un defaut.
+
+### DEFAUT 1 - « Not allowed to open path » : la permission ne suffisait pas, et le correctif evident n'aurait pas tenu
+
+**Ce que la recette a rendu.** Le bouton « Ouvrir dans l'app » affichait
+`L'application du systeme n'a pas ouvert le fichier : Not allowed to open path \\wsl.localhost\Ubuntu\home\matteo_linux\...`.
+Le message porte deja la moitie du diagnostic : le chemin **est** traduit en UNC, donc la traduction
+`wslpath -w` livree au lot precedent marche. C'est la porte d'apres qui fermait.
+
+**La cause, sur trois sources concordantes.** Dans `tauri-plugin-opener` 2.5.4, `scope.rs:126-140` :
+
+    fs_scope.is_allowed(path) && self.allowed.iter().any(|e| e.matches_path_program(with))
+
+`self.allowed` est la liste des entrees de SCOPE. `"opener:allow-open-path"` ecrit en **chaine nue**
+accorde la commande sans declarer une seule entree : la liste est vide, `.any()` sur une liste vide
+rend `false`, et les deux termes tombent. L'app d'exemple officielle du plugin (via context7,
+`/tauri-apps/plugins-workspace`) confirme la forme attendue : un objet avec ses entrees,
+`{ "identifier": "opener:allow-open-path", "allow": [{ "path": "$APPDATA/**" }] }`.
+
+**C'etait lisible au lot 0 et ca ne l'a pas ete jusqu'au bout.** Le `.any()` avait ete lu, avec la
+note « il doit donc y avoir une entree d'allow quelque part », puis la suite a pris le dessus. La
+permission a ete livree comme si elle suffisait. Une lecture qui s'arrete au bon endroit sans en
+tirer la consequence ne vaut pas mieux que pas de lecture.
+
+**ET AJOUTER LE SCOPE N'AURAIT PAS SUFFI - c'est le vrai resultat du diagnostic.** Deux mesures :
+
+1. **La forme canonique.** Tauri canonicalise le chemin AVANT de comparer (`tauri-2.11.5`,
+   `scope/fs.rs:420`). Mesure du 10/09 sur la machine de Matteo par `GetFinalPathNameByHandleW` -
+   l'API que `std::fs::canonicalize` utilise - avec controle positif :
+
+   | chemin donne | forme canonique |
+   |---|---|
+   | `C:\Windows\notepad.exe` (controle) | `\\?\C:\Windows\notepad.exe` |
+   | `\\wsl.localhost\Ubuntu\home\...` | **`\\?\UNC\wsl.localhost\Ubuntu\home\...`** |
+
+2. **Le chemin CONFIGURE n'est pas canonicalise** (`fs.rs:200-204` : `parse()` puis `push_pattern`).
+   Et `push_pattern` ne rattrape le decalage que pour **`Prefix::VerbatimDisk`** (`fs.rs:116-122`),
+   avec en toutes lettres `_ => false, // Other kinds of UNC paths`. Le test unitaire de Tauri
+   (`fs.rs:717-728`) ne couvre que `C:\...`.
+
+Pour un chemin de disque, config et chemin canonique se rejoignent ; **pour un chemin UNC, non**. Un
+scope `\\wsl.localhost\...` n'aurait jamais matche, et il aurait echoue **en silence** - le defaut
+meme qu'on repare.
+
+**LA REPARATION : c'est LE MOTEUR qui ouvre** (arbitrage Jarvis, options pesees en `order-blocked`).
+
+- `project.asset.open` n'est plus « rends-moi un chemin » mais « ouvre ». Il lance
+  `powershell.exe -NoProfile -NonInteractive -Command "Start-Process -FilePath $env:OPEN_RS_TARGET"`,
+  la commande exacte de la crate `open` 5.4.0 (`windows.rs:76-81`).
+- **La borne devient `estAssetScanne`** : la regle EXACTE du scan, donc les racines de projets
+  REELLES, qui suivent Matteo quand il en change. C'est **plus etroit** que ce qu'un scope statique
+  aurait pu exprimer - il aurait fallu ouvrir tout le home WSL, avec le nom de distro et
+  d'utilisateur codes en dur dans le `.exe`, et rater les projets sous `/mnt/c`.
+- **Le chemin ne touche jamais une ligne de commande** : il voyage par la variable
+  d'environnement `OPEN_RS_TARGET`. Un nom de fichier ne peut donc pas se faire passer pour de la
+  commande. C'est une propriete NEUVE, apportee par le fait que le moteur execute desormais quelque
+  chose, et elle a son levier.
+- `opener:allow-open-path` est **retire** des capabilities : plus aucun appel a `openPath` dans le
+  front (seul `openUrl` de l'OAuth reste, couvert par `opener:default`). La `description` du fichier
+  porte la mesure, pour que personne ne le remette en croyant reparer.
+- Le choix repose sur la seule option des deux dont on avait une mesure REUSSIE : le 10/09, cette
+  commande exacte, sur un chemin UNC, a REELLEMENT ouvert un pdf (fenetre Chrome) et un txt
+  (Bloc-notes), temoin d'inventaire de fenetres a l'appui. L'autre ne reposait que sur une lecture.
+
+### DEFAUT 2 - vignettes : ce n'etait PAS une regression, c'est une ADDITION
+
+**Mesure, et elle est nette** : `git diff 0fb3459 4beec75 -- sidecar/src/projects/preview.mjs` est
+**VIDE**, `scan.mjs` aussi. Le code qui fabrique la vignette n'a pas ete touche par le lot precedent.
+`previewAsset` n'a jamais fabrique de vignette que pour les IMAGES et pour `TEXT_KINDS` : docx, pptx,
+xlsx et pdf n'en ont jamais eu.
+
+Le meme decor rejoue a l'ecran sur les deux revisions rend la meme chose des deux cotes (texte pour
+md/txt/csv, image pour png, pastille pour le reste). **Reserve honnete sur cette seconde mesure** :
+le decor de comparaison ecrivait pour docx/pptx dix octets d'en-tete zip, donc des fichiers
+ILLISIBLES - elle comparait deux « fichiers cassés », pas deux « types sans vignette ». Le decor a
+ete corrige ensuite (vrais OOXML). La conclusion tient sans elle : le `git diff` vide suffit.
+
+Ce qui a change, c'est l'ATTENTE : depuis le lot precedent, cliquer un docx montre son texte en
+grand, alors une carte restee en pastille se lit comme une perte. **C'est donc une petite
+fonctionnalite neuve, etiquetee comme telle** (et non un fix) : `previewAsset` rend desormais un
+`mode:"text"` pour docx/pptx/xlsx, alimente par l'extraction OOXML deja livree dans `apercu.mjs`,
+tronque au MEME plafond de 2000 caracteres que les autres textes. Aucune dependance nouvelle, garde
+liste-blanche inchangee. Un document illisible ou sans texte retombe sur la pastille : on n'invente
+pas une vignette, et une extraction ratee ne doit pas se lire comme un document vide.
+
+Le pdf, lui, n'a toujours pas de vignette - il faudrait rendre une page, ce qui n'est pas le sujet.
+
+### Falsification (regle 9) - SEPT leviers sur ce perimetre, tous tires
+
+| levier | ce qu'il casse | vecteur qui rougit |
+|---|---|---|
+| `asset-apercu-unguarded` | liste blanche de l'apercu | A4, A4b |
+| `asset-bytes-unguarded` | liste blanche des octets | B4 |
+| `asset-bytes-sans-plafond` | plafond d'octets | B3 |
+| `asset-open-unguarded` | **la borne de l'ouverture** | O5, O6 |
+| `open-chemin-non-traduit` | le chemin POSIX part tel quel | O2 |
+| `open-chemin-concatene` | **le chemin retourne dans argv** | O3 |
+| `open-echec-silencieux` | l'echec redevient muet | E1-E4 (unitaire), O1/O1b (ecran) |
+
+**Sur le levier que l'ordre nommait `open-scope-trop-large` :** il aurait porte la MEME propriete que
+`asset-open-unguarded` - « un chemin hors racine devient ouvrable » - et deux leviers sur une seule
+propriete ne prouvent pas deux fois. Le second a donc ete depense sur la propriete que le choix
+« le moteur ouvre » AJOUTE reellement, et qui n'existait pas tant que c'etait l'ecran qui appelait
+Tauri : le chemin ne doit jamais devenir de la commande.
+
+### Ce que le harnais ne doit pas faire, et qui a failli arriver
+
+Le premier jet du vecteur d'ouverture appelait le verbe pour de vrai. Le moteur ouvrant desormais
+lui-meme, **une suite de tests aurait ouvert des fenetres sur le bureau de Matteo** - releve apres
+coup, aucune fenetre n'a survecu, le fichier temporaire ayant disparu avant le lancement. Deux
+corrections : le lancement est injectable (`spawnFn`, comme `poste/pont-windows.mjs`) et la suite
+tourne A SEC en LISANT ce qui serait lance ; et le vecteur d'ecran provoque DELIBEREMENT l'echec
+(fichier efface sous l'asset) au lieu d'ouvrir, ce qui mesure la propriete qui compte - que l'echec
+se DIT - sans toucher a l'etat de l'utilisateur.
+
+---
+
 ## 0-sexvicies. Apercu leger de TOUS les types + ouverture native des assets (2026-09-10) - LIVRE, PR NON MERGEE
 
 > Ordre `2026-09-10-1435`. Demande Matteo : sur la section Assets de la page projet, pouvoir
