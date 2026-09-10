@@ -616,6 +616,45 @@ VK_SERVER='./node_modules/.bin/vite preview --port 4399 --strictPort'` sur
   que le navigateur PEUT mesurer - que l'echec parle - et laisse la reussite a la recette Windows,
   au temoin d'inventaire de fenetres.
 
+### DETTE TROUVEE AU PASSAGE, NON DIAGNOSTIQUEE : `sidecar/test-routage-reponse.mjs` est CASSE sur `main`
+
+Trouvee le 10/09 en verifiant que ce lot ne cassait rien : la suite maitresse
+`test-falsification.mjs` a rendu deux tests « en echec HORS sabotage », dont celui-la.
+
+**Mesure, avec son controle.** Rejoue sur `main` (**0fb3459**), hors de ce lot : **exit 1, 7
+assertions en echec** - `R1: la reponse est bien partie`, `R1: le chat_id est RESOLU depuis le
+channel-in d'origine`, `R2: la reponse a B part vers B`, `R4: le chat_id est relu depuis le bus
+PERSISTE, pas d'un cache memoire`, et la queue associee. **Exactement les memes que sur la branche
+de ce lot.** PRE-EXISTANT, donc, et prouve par le controle plutot que suppose : ce lot ne touche
+aucun fichier de routage.
+
+**CE QUI N'EST PAS ETABLI, et c'est tout l'objet de cette ligne.** On ne sait PAS lequel des deux
+cas c'est :
+
+- un **test perime** - un verbe ou une forme d'API retiree sous lui, exactement ce qui etait arrive
+  a `verify/projets-ui.verif.mjs`, mort depuis le 27/08 sans que personne le voie (item
+  0-quinquiesvicies) ;
+- un **vrai defaut de routage de reponse** - auquel cas une reponse d'agent part au mauvais endroit,
+  ou ne part pas, en production.
+
+Les deux rendent la meme sortie rouge. Trancher demande de lire le vecteur contre le moteur
+d'aujourd'hui, ce qui est HORS PERIMETRE de ce lot (arbitrage Jarvis du 10/09, demande Matteo :
+consigner sans diagnostiquer).
+
+**Pourquoi ca vaut une ligne plutot qu'un ticket mental.** Un vecteur qui meurt ne rougit pas : il
+SORT DU DECOMPTE. C'est la difference avec un test qui echoue, et c'est ce qui a laisse
+`projets-ui` mort pendant deux semaines en rendant « 4 verdicts sur 22 » que personne n'a lus comme
+une alerte. Rien ne surveille aujourd'hui les vecteurs de verification eux-memes.
+
+**Rangement** : candidat PRIORITAIRE du sweep « autres vecteurs de verification morts » (carry-over
+P0). C'est la qu'on tranchera test-perime contre vrai bug, pour celui-ci et pour ses voisins.
+
+**Note sur le second test casse de la meme suite, pour qu'il ne soit pas confondu avec celui-ci** :
+`sidecar/test-telegram.mjs` a lui aussi echoue DANS la suite (`timeout reaction msg 530`), mais il
+PASSE seul - 4 fois de suite sur la branche du lot, et il passe aussi sur `main`. C'est un flake
+sous charge (143 garanties enchainant deux spawns chacune), pas une dette. Ce qui reste vrai et non
+mesure : c'est un test sensible au temps, et il l'etait avant.
+
 ---
 
 ## 0-quinquiesvicies. Assets en LISTE PLATE : le groupement par familles est retire (2026-09-10) - LIVRE, PR NON MERGEE
