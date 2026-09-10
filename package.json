@@ -62,6 +62,7 @@
     "verify:droits": "node verify/mobile-droits.verif.mjs",
     "verify:berlioz": "node verify/berlioz-surfaces.verif.mjs",
     "verify:contraste": "node verify/contraste-clair.verif.mjs",
+    "verify:theme": "node verify/theme-bascule.verif.mjs",
     "verify:berlioz:avant": "BERLIOZ_JEU=avant node verify/berlioz-surfaces.verif.mjs",
     "test:approval": "node sidecar/test-approval.mjs",
     "test:relay": "node sidecar/test-relay.mjs",
@@ -171,7 +172,8 @@
     "test:apercu:falsify": "for L in asset-apercu-unguarded asset-bytes-unguarded asset-bytes-sans-plafond asset-open-unguarded open-chemin-non-traduit; do ROSTER_SABOTAGE=$L node sidecar/test-apercu-assets.mjs; done"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/archivo-black": "^5.3.0",
+    "@fontsource/space-mono": "^5.3.0",
     "@platejs/basic-nodes": "^53.0.0",
     "@platejs/code-block": "^53.0.0",
     "@platejs/link": "^53.3.5",
@@ -186,7 +188,6 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "diff": "^9.0.0",
-    "lucide-react": "^1.25.0",
     "platejs": "^53.3.11",
     "radix-ui": "^1.6.2",
     "react": "^19.1.0",

@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import type { QuotaView } from "@/lib/agentHost";
 import { maintenant } from "@/lib/horloge";
 import { JaugeQuota } from "./JaugeQuota";
+import { InterrupteurTheme } from "./InterrupteurTheme";
 
 export type Onglet = "accueil" | "planning" | "graphe" | "projets" | "reglages";
 
@@ -49,6 +50,13 @@ function Horloge() {
     // le defaut mesure le 01/08 sur la baseline du panneau « vue mobile ».
     <span
       data-horloge
+      // `data-chiffre` : cet element porte un NOMBRE, donc il ne supporte pas
+      // d'etre coupe au bord de la barre - "23:48" ampute se lit "23:4". Le
+      // vecteur verify/theme-bascule.verif.mjs parcourt tous les porteurs de
+      // cette marque a 1024 et exige que chacun soit entierement dedans ou
+      // entierement dehors. Les LIBELLES, eux, ont le droit d'etre coupes : un
+      // mot ampute se voit, un chiffre ampute se lit.
+      data-chiffre="horloge"
       className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
     >
       {hh}
@@ -128,13 +136,35 @@ export function BarreHaute({
       {/* QUOTA : indicateur GLOBAL, a sa place en barre haute comme dans les
           planches. Il descend de la colonne laterale, ou il faisait croire a
           une valeur par agent. */}
-      <div className="flex flex-1 items-center justify-center px-6">
+      {/* `min-w-0` : SANS LUI, RIEN NE CEDE. Un enfant de flexbox refuse par
+          defaut de descendre sous sa largeur de contenu, et le contenu de cette
+          cellule est en `whitespace-nowrap`. Mesure du 2026-09-10 a 1024 de
+          large, sur main et AVANT ce lot : la barre reclamait 1507 px pour 1024
+          disponibles, et ce sont le compteur d'agents et l'horloge - les
+          cellules de droite - qui sortaient de l'ecran. Personne ne l'avait vu
+          parce que le conteneur est en `overflow-hidden` : ca ne defile pas, ca
+          disparait en silence.
+          Avec `min-w-0`, c'est le quota qui cede, et il cede le premier parce
+          qu'il est la seule cellule de cette barre a etre extensible. La barre
+          haute V7 du lot 0b regle le fond (jauges en carre compact a 1024) ;
+          ici on retablit seulement l'ordre de sacrifice. */}
+      <div className="@container flex min-w-0 flex-1 items-center justify-start overflow-hidden px-6">
         <JaugeQuota quota={quota} />
       </div>
 
+      {/* L'INTERRUPTEUR DE THEME EST LA PREMIERE CELLULE DE LA DROITE (design
+          system V7, 5.1). Il est pose des ce lot parce que le theme a besoin
+          d'une porte visible : sans elle, le mode sombre resterait ce qu'il
+          etait, une preference du systeme qu'on subit. La barre elle-meme est
+          refaite au lot 0b ; cette cellule y restera. */}
+      <InterrupteurTheme />
+
       <div className="flex items-center gap-6 px-5">
         <span className="flex items-baseline gap-2 whitespace-nowrap">
-          <span className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums">
+          <span
+            data-chiffre="agents"
+            className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
+          >
             {agentsArretes}/{agentsTotal}
           </span>
           <span className="rk-libelle-fin">à l'arrêt</span>

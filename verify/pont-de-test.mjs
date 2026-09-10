@@ -20,6 +20,7 @@
 // verify-kit/harness.mjs : il en importe seulement `freePort`, par chemin
 // RELATIF (fix 6.18, l'import absolu portait /home/matteo_linux en dur).
 import { spawn, execSync } from "node:child_process";
+import net from "node:net";
 import { freePort } from "../../.claude/verify-kit/harness.mjs";
 
 // Les ports que sert la PRODUCTION. Les viser est interdit : c'est la
@@ -64,6 +65,56 @@ function attendreWs(child, timeoutMs) {
 }
 
 /**
+ * ATTEND QUE LE PORT ACCEPTE VRAIMENT UNE CONNEXION.
+ *
+ * `attendreWs` ne prouve PAS que le pont ecoute : elle prouve qu'il a IMPRIME
+ * une ligne. Et dev-bridge.mjs imprime `ws://...` (ligne 209) juste apres avoir
+ * APPELE `serveur.listen()` (ligne 166), qui est asynchrone - la ligne sort donc
+ * AVANT que la socket accepte. Un vecteur qui se connecte tout de suite court
+ * contre le bind.
+ *
+ * Mesure du 2026-09-11 (lot V7 0a), sur la transition phase A -> phase B de
+ * berlioz-surfaces rejouee dix fois : 7 echecs sur 10, `Error: dev-bridge
+ * injoignable`, sur main comme sur la branche. Le temoin qui a designe la cause :
+ * au moment de l'echec, le pont est VIVANT (`exitCode` null) et le port est
+ * parfois deja en LISTEN, parfois pas encore. Ce n'etait donc ni un orphelin qui
+ * squatte le port (mesure : le port est rendu des la mort du precedent), ni la
+ * resolution de `localhost` (mesure : il ne resout qu'en 127.0.0.1 sur ce poste),
+ * ni les daemons MCP fuites (corriges par ailleurs, sans effet sur ce chiffre).
+ * C'est un temoin vert sur l'EXISTENCE d'une ligne, muet sur l'ABOUTISSEMENT du
+ * bind.
+ *
+ * On mesure donc ce qui compte : une connexion TCP qui aboutit.
+ */
+function attendrePortOuvert(port, child, timeoutMs) {
+  const fin = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const essayer = () => {
+      // Un pont mort ne s'ouvrira jamais : on accuse tout de suite plutot que
+      // d'attendre l'expiration, qui dirait "trop lent" au lieu de "mort".
+      if (child.exitCode !== null || child.signalCode !== null) {
+        reject(new Error(`dev-bridge mort avant d'ecouter (code ${child.exitCode}, signal ${child.signalCode})`));
+        return;
+      }
+      if (Date.now() > fin) {
+        reject(new Error(`dev-bridge n'ecoute pas sur ${port} apres ${timeoutMs} ms`));
+        return;
+      }
+      const sock = net.connect({ host: "127.0.0.1", port });
+      sock.once("connect", () => {
+        sock.destroy();
+        resolve();
+      });
+      sock.once("error", () => {
+        sock.destroy();
+        setTimeout(essayer, 40);
+      });
+    };
+    essayer();
+  });
+}
+
+/**
  * Demarre un dev-bridge de test isole et rend de quoi le piloter.
  *
  * @param {object}  opts
@@ -101,8 +152,37 @@ export async function demarrerPontDeTest({
     ? garderPortProd(await freePort(typeof mobile === "number" ? mobile : port + 2), "mobile")
     : null;
 
+  // PAS DE SERVEURS MCP PARTAGES DANS UN PONT DE TEST.
+  //
+  // Mesure du 2026-09-11 (lot V7 0a) : CHAQUE pont de test laissait derriere lui
+  // un `qmd mcp --http`, un `mcp-proxy` et le `mcpvault` que le proxy lance, et
+  // aucun des trois ne mourait avec lui. Compte releve apres dix montages
+  // successifs : 31 processus orphelins, dont une dizaine de `mcpvault` qui
+  // relisent chacun le vault Obsidian entier. Le poste finissait par ne plus
+  // suivre, et le pont suivant mourait a son demarrage sur un `EPIPE` non
+  // gere (protocol.mjs, `write`) - d'ou le fameux `dev-bridge injoignable`.
+  //
+  // Le chiffre qui a rendu la cause visible : la meme sequence rejouee dix fois
+  // donne 7 echecs sur 10, sur main comme sur la branche du lot, avec un
+  // premier tour toujours vert. Ce n'est donc pas une course au demarrage
+  // (mesure : le port est rendu immediatement) : c'est une accumulation.
+  //
+  // On coupe a la source. Le superviseur DEGRADE GRACIEUSEMENT quand ces
+  // binaires manquent - c'est sa conception, ecrite sur place : `qmdHttpUrl`
+  // reste null, `vaultHttpUrl` reste null, les agents retombent en stdio. Or un
+  // pont de test fait tourner une DOUBLURE d'enfant (ROSTER_CHILD_PATH), qui
+  // n'ouvre aucune session SDK et n'appelle aucun serveur MCP : ces daemons ne
+  // servaient rien ici, ils ne faisaient que fuir.
+  //
+  // Un vecteur qui aurait besoin des vrais daemons passe son propre
+  // ROSTER_QMD_BIN / ROSTER_MCP_PROXY_BIN dans `env` : le `...env` plus bas
+  // ecrase ces deux lignes.
+  const BINAIRE_ABSENT = "/nonexistent/berlioz-pont-de-test-aucun-daemon";
+
   const envPont = {
     ...process.env,
+    ROSTER_QMD_BIN: BINAIRE_ABSENT,
+    ROSTER_MCP_PROXY_BIN: BINAIRE_ABSENT,
     ROSTER_WORKSPACE: workspace,
     ROSTER_BRIDGE_PORT: String(port),
     ...(portMobile ? { ROSTER_MOBILE_PORT: String(portMobile) } : {}),
@@ -119,6 +199,31 @@ export async function demarrerPontDeTest({
 
   let bridge = spawnBridge();
   await attendreWs(bridge, readyTimeoutMs);
+  await attendrePortOuvert(port, bridge, readyTimeoutMs);
+
+  // ARRET GARANTI DU PONT, MEME QUAND LE VECTEUR MEURT AVANT SON `finally`.
+  //
+  // Mesure du 2026-09-11 (lot V7 0a) : trois executions de suite se sont
+  // arretees sur `Error: dev-bridge injoignable`, chacune apres qu'un pont
+  // orphelin d'une execution precedente soit reste a ecouter sur 18790. Le
+  // temoin est direct : `ss -ltn | grep 18790` montre un LISTEN sans vecteur en
+  // cours, et le vecteur suivant repart vert des qu'on l'a tue.
+  //
+  // Le trou : `arreter()` n'est appele que par le `finally` d'un vecteur, et un
+  // vecteur qui sort AVANT (exception, expiration, Ctrl+C, `done()` qui sort en
+  // code 1) ne le rappelle jamais. C'est exactement le trou que le harnais du
+  // kit a deja bouche pour ses serveurs de preview, avec le meme remede.
+  //
+  // SIGKILL et non SIGTERM : un gestionnaire 'exit' est SYNCHRONE, il n'a pas le
+  // temps d'attendre un arret propre. Le pont ne tient aucun etat a sauver.
+  const tuerAuCasOu = () => {
+    try {
+      bridge.kill("SIGKILL");
+    } catch {
+      /* deja mort */
+    }
+  };
+  process.on("exit", tuerAuCasOu);
 
   /** Un appel au moteur, par le meme pont que l'ecran. Id monotone par appel. */
   let prochainId = 1;
@@ -169,9 +274,13 @@ export async function demarrerPontDeTest({
     await new Promise((r) => bridge.on("exit", r));
     bridge = spawnBridge();
     await attendreWs(bridge, readyTimeoutMs);
+    await attendrePortOuvert(port, bridge, readyTimeoutMs);
   }
 
   function arreter() {
+    // On NE retire PAS `tuerAuCasOu` : un SIGTERM qui met du temps a aboutir
+    // pendant que node sort laisserait exactement l'orphelin qu'on vient de
+    // fermer. Un SIGKILL sur un process deja mort ne coute rien.
     try {
       bridge.kill();
     } catch {

@@ -75,7 +75,7 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
         // ouverte, et la limite par modele n'a plus sa place a l'affichage.
         const sc = f.scoped;
         const titre =
-          `Mesuré à ${formatClock(f.mesure_a)}.` +
+          `Mesuré à ${formatClock(f.mesure_a)}. Réinitialisation ${formatHeureReset(f.reinitialise_a)}.` +
           (sc && sc.utilisation != null
             ? ` Limite ${sc.modele ?? "par modèle"} : ${Math.round(sc.utilisation)} %` +
               (sc.reinitialise_a ? ` (reset ${formatHeureReset(sc.reinitialise_a)})` : "")
@@ -84,20 +84,43 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
         return (
           <div key={f.horizon} className="flex min-w-0 items-center gap-2.5" title={titre}>
             <span className="rk-libelle-fin flex-none whitespace-nowrap">{f.libelle}</span>
-            {/* VERMILLON : le quota est la seule valeur de cette barre sur laquelle
+            {/* LA JAUGE EST L'IMAGE DU POURCENTAGE, LE POURCENTAGE EST LA
+                DONNEE. Quand la place manque, c'est donc l'image qui part - et
+                elle part ENTIERE.
+
+                Mesure du 2026-09-10 a 1024 de large : la barre haute reclame
+                plus de place qu'elle n'en a, et la cellule du quota est la
+                seule qui puisse ceder. Coupee au pixel, elle affichait "2" pour
+                24 % : un chiffre tronque est un chiffre FAUX, et cette
+                interface a le droit de ne pas montrer une valeur, jamais celui
+                d'en montrer une autre. La barre coupee ment de la meme facon -
+                un remplissage ampute se lit comme une consommation plus basse.
+
+                La requete de conteneur porte sur la CELLULE, pas sur la fenetre
+                : c'est la largeur disponible ici qui decide, et elle ne depend
+                pas que de la fenetre (le nombre d'onglets joue aussi). La barre
+                haute V7 du lot 0b remplace ce repli par la jauge en carre
+                compact que la spec demande ; d'ici la, rien n'est faux.
+                ORANGE : le quota est la seule valeur de cette barre sur laquelle
                 l'utilisateur peut agir - en arbitrant ce qu'il lance (26/07). */}
-            <span className="inline-block h-[5px] w-[118px] flex-none overflow-hidden bg-rk-line">
+            <span className="hidden h-[5px] w-[118px] flex-none overflow-hidden bg-rk-line @[430px]:inline-block">
               <span
                 className="block h-full bg-rk-accent"
                 style={{ width: `${Math.min(100, Math.max(0, f.utilisation))}%` }}
               />
             </span>
-            <span className="flex-none text-[12px] font-bold text-rk-bright tabular-nums">
+            <span
+              data-quota-pct={f.horizon}
+              data-chiffre={`quota-${f.horizon}`}
+              className="flex-none text-[12px] font-bold text-rk-bright tabular-nums"
+            >
               {Math.round(f.utilisation)} %
             </span>
             {/* L'HEURE DE REINITIALISATION, a cote du %. "reset 20h10" aujourd'hui,
-                "reset mar. 08h00" un autre jour. En encre pale : valeur passive. */}
-            <span className="rk-libelle-fin flex-none whitespace-nowrap text-rk-ghost tabular-nums">
+                "reset mar. 08h00" un autre jour. En encre pale : valeur passive.
+                Elle part la premiere quand la place manque : elle est deja dans
+                l'infobulle ci-dessus, mot pour mot. */}
+            <span className="rk-libelle-fin hidden flex-none whitespace-nowrap text-rk-ghost tabular-nums @[560px]:inline">
               reset {formatHeureReset(f.reinitialise_a)}
             </span>
           </div>
