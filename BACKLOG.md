@@ -548,7 +548,90 @@ pas une vignette, et une extraction ratee ne doit pas se lire comme un document 
 
 Le pdf, lui, n'a toujours pas de vignette - il faudrait rendre une page, ce qui n'est pas le sujet.
 
-### Falsification (regle 9) - SEPT leviers sur ce perimetre, tous tires
+### DEUXIEME RECETTE, DEUXIEME ECHEC - et la vraie cause etait ailleurs (11/09 au soir)
+
+La recette de Matteo sur le deploy 7eaf015 a rendu : **« Ouvrir dans l'app » ne fait RIEN, sur tous
+les types, et cette fois SANS aucun message.** L'apercu pdf, lui, marche (la WebView2 rend le PDF :
+B1 est gagne, il n'y aura pas de lot pdf.js).
+
+**Ce qui a ete mesure, sur le chemin d'execution REEL du moteur** - node, cwd du depot, spawn
+powershell - en CAPTURANT la sortie que le moteur jetait (`stdio: "ignore"`) :
+
+    Start-Process : Impossible de valider l'argument sur le parametre «FilePath».
+    L'argument est Null ou vide.        exit 1
+
+`$env:OPEN_RS_TARGET` arrivait **VIDE**. Une variable d'environnement posee par un process LINUX
+n'atteint PAS un process WINDOWS : seul ce que `WSLENV` declare traverse la frontiere. La crate
+`open` 5.4.0 peut ecrire cette forme parce qu'elle tourne DEJA cote Windows ; recopiee depuis
+l'autre cote, elle perd exactement ce qui la fait marcher. **La commande etait identique au
+caractere pres ; ce qui differait, c'est QUI la lancait.**
+
+Et la mesure du 10/09 qui avait fonde ce choix etait verte parce qu'elle posait la variable A
+L'INTERIEUR de PowerShell, deja du bon cote de la frontiere. Elle mesurait donc autre chose que ce
+qu'elle croyait mesurer.
+
+**LE SECOND DEFAUT, ET C'EST LE PLUS GRAVE.** Le verbe rendait `lance: true` **EN DUR** : spawn
+detache, `stdio: "ignore"`, aucun code de sortie lu. Il a donc annonce un succes sur un `exit 1`
+dont l'erreur etait ecrite en clair sur stderr. C'est ce qui a produit le « rien ne se passe, sans
+message » : l'ecran n'avait rien a dire parce que le moteur lui disait que tout allait bien. **Un
+`lance: true` en dur n'est pas une mesure, c'est une affirmation** - et c'est exactement la faute
+que le reste de ce depot passe son temps a interdire ailleurs.
+
+**Les trois candidats, mesures sur le chemin d'execution du moteur :**
+
+| candidat | exit | fenetre |
+|---|---|---|
+| A - env seul (ce que faisait le moteur) | 1 | AUCUNE |
+| B - env + `WSLENV=OPEN_RS_TARGET` | 0 | OUI |
+| C - chemin en PARAMETRE lie d'un .ps1 | 0 | OUI |
+
+**Piege d'instrument, le troisieme de la journee, et il a failli faire rejeter B.** Les trois
+candidats avaient d'abord ete lances dans le MEME run : Notepad regroupe les fichiers en onglets et
+ne montre que le titre du dernier, donc le temoin - qui lit les titres - n'a vu que C, et B a ete
+annonce en echec. Rejoue SEUL, B ouvre (compte de process Notepad 0 -> 2, titre porte le fichier).
+Corrige avant l'arbitrage.
+
+**Choix : C** (arbitrage Jarvis), sur deux arguments et non sur une mesure qui les departagerait -
+les deux marchent :
+1. le chemin est **lie a un parametre type et obligatoire**, il ne peut pas redevenir du code, meme
+   si quelqu'un edite la commande plus tard ;
+2. pas de couplage a `WSLENV`, un reglage d'interop global.
+Precedent maison du script embarque : `poste/windows/pont.py`.
+
+**Et le verbe LIT desormais son issue** : il attend la fin du lanceur, rend `ok:false` avec ce que
+stderr a REELLEMENT dit, et porte un delai de garde. `$ErrorActionPreference='Stop'` + try/catch
+rendent l'echec discriminant, mesure : fichier existant -> exit 0, fichier absent -> **exit 3**.
+
+**Ce qui reste ecrit noir sur blanc dans le code** : un `exit 0` prouve que le lancement a ete
+ACCEPTE, pas qu'une fenetre est apparue. Le seul temoin d'affichage est l'inventaire des fenetres
+cote Windows, et il appartient a la recette.
+
+**LA MESURE QUI CASSE LE CYCLE.** Deux fois de suite, une suite headless verte et une application
+reelle qui dit non. Cette fois la mesure a ete prise sur le chemin d'execution EXACT du moteur -
+`ouvrirAssetNatif` appelee sans doublure, depuis un node dont le cwd est le depot :
+
+    [TEMOIN] baseline (doit etre vide) : []
+    [S3] retour : {"ok":true,"lance":true,"chemin":"\\\\wsl.localhost\\Ubuntu\\home\\...\\temoinouv181356.txt","traduit":true}
+    [TEMOIN] apres appel : ["temoinouv181356.txt - Bloc-notes"]
+    VERDICT : la fenetre EST arrivee
+
+Le script `verify/diagnostic-ouverture-live.mjs` est conserve : c'est lui qui a trouve la cause, et
+il la retrouvera.
+
+### VIGNETTE OFFICE : le moteur mesure JUSTE sur les vraies donnees, le defaut n'est pas la
+
+Matteo n'a rien vu sur la vignette live. Mesure, avec le workspace REEL (`~/AgentDesk`) et les slugs
+REELS : `memoire-m1` rend **23 fichiers Office** scannes, tous en `mode=text` avec leur vrai
+contenu ; `site-les-100` rend son `.xlsx` de meme. Et le process qui sert Matteo tourne bien ce
+code - demarre a 19:46:48 alors que `preview.mjs` a ete pose a 19:42:47, donc le piege du process a
+longue vie qui garde son ancien code a ete verifie et ecarte.
+
+Piste probable, laissee OUVERTE en attendant la reponse de Matteo : deux de ses cinq projets n'ont
+**AUCUN** fichier Office - `ridlkod` et `roster-poc` (le depot Berlioz lui-meme, celui qu'il ouvre
+le plus souvent pour tester). Sur ces deux-la, « rien sur la vignette » est le comportement juste.
+Rien n'a ete change cote vignette dans ce lot : on ne repare pas un moteur qui mesure juste.
+
+### Falsification (regle 9) - HUIT leviers sur ce perimetre, tous tires
 
 | levier | ce qu'il casse | vecteur qui rougit |
 |---|---|---|
@@ -557,7 +640,8 @@ Le pdf, lui, n'a toujours pas de vignette - il faudrait rendre une page, ce qui 
 | `asset-bytes-sans-plafond` | plafond d'octets | B3 |
 | `asset-open-unguarded` | **la borne de l'ouverture** | O5, O6 |
 | `open-chemin-non-traduit` | le chemin POSIX part tel quel | O2 |
-| `open-chemin-concatene` | **le chemin retourne dans argv** | O3 |
+| `open-chemin-concatene` | **le chemin retourne dans argv** | O3, O3b |
+| `open-resultat-non-lu` | **le verbe reaffirme un succes sans lire l'issue** | O4, O4b |
 | `open-echec-silencieux` | l'echec redevient muet | E1-E4 (unitaire), O1/O1b (ecran) |
 
 **Sur le levier que l'ordre nommait `open-scope-trop-large` :** il aurait porte la MEME propriete que

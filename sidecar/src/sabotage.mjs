@@ -235,6 +235,8 @@ export const SABOTAGES = {
     "project.asset.bytes rend les octets d'un fichier au-dela du plafond au lieu de dire qu'il est trop lourd : la borne memoire du pont tombe",
   "asset-open-unguarded":
     "project.asset.open court-circuite la liste blanche du scan : n'importe quel fichier du disque devient ouvrable dans l'application du systeme, pas seulement les assets du projet",
+  "open-resultat-non-lu":
+    "project.asset.open reaffirme un succes sans lire l'issue du lanceur : c'est LE defaut de la recette du 10/09/2026 - le verbe rendait lance:true EN DUR sur un exit 1 dont l'erreur etait ecrite en clair, et l'ecran n'avait donc rien a dire. Un succes affirme n'est pas un succes mesure",
   "open-chemin-concatene":
     "project.asset.open remet le chemin DANS LA LIGNE DE COMMANDE au lieu de le passer par l'environnement : un nom de fichier cesse d'etre une donnee et redevient de la commande. Propriete NEUVE apportee par le choix du 10/09 de faire ouvrir le MOTEUR (arbitrage Jarvis, ordre 2026-09-10-1908)",
   "open-chemin-non-traduit":
