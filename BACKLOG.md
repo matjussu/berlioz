@@ -454,7 +454,113 @@ perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tablea
    la page**, pas seulement en tete de sa famille.
 4. Taper trois lettres dans la recherche : la grille se reduit en direct, la barre affiche "N sur
    M", et une requete sans resultat dit qu'aucun NOM ne correspond (et non que le dossier est vide).
-5. Dire si la liste plate (sans familles) serait preferable au groupement garde.
+5. ~~Dire si la liste plate (sans familles) serait preferable au groupement garde.~~ **TRANCHE le 10/09 : oui, liste plate. Livre en 0-quinquiesvicies.**
+
+---
+
+## 0-quinquiesvicies. Assets en LISTE PLATE : le groupement par familles est retire (2026-09-10) - LIVRE, PR NON MERGEE
+
+> Ordre `2026-09-10-1254`. Matteo tranche le point de recette laisse ouvert par C5 (item 0-duovicies,
+> point 5 : « dire si la liste plate serait preferable au groupement garde »). Reponse : oui.
+
+**Ce qui change.** La section Assets rend UNE seule liste, triee par date de modification
+decroissante, sans en-tetes de familles. La recherche live et le bouton Rafraichir sont conserves.
+
+**Pourquoi, et ce n'est pas un gout.** Le groupement repondait a « un dossier de projet melange des
+captures, des specs et des tableaux ». A l'usage, la question qu'on se pose devant cette page n'est
+pas « de quelle nature est ce document » mais « qu'est-ce qui a bouge » - et les en-tetes coupaient
+la seule reponse en cinq morceaux. Surtout, le tri n'etait juste qu'A L'INTERIEUR de chaque bloc :
+un `.md` plus ancien pouvait se lire au-dessus du `.csv` modifie il y a deux minutes, parce qu'il
+appartenait a une famille classee plus haut. Le tri etait exact a l'echelle de la famille et faux a
+l'echelle ou on le regarde. A plat, l'echelle du tri et l'echelle du regard sont la meme, et c'est
+ce que mesure le test T2.
+
+**Le code du groupement n'est pas garde « au cas ou ».** `grouperAssets`, `FAMILLES`, et cote types
+`FamilleAssets` / `GroupeAssets`, sont supprimes : ils n'ont plus d'appelant, et un calcul sans
+appelant est du code mort qui se fait passer pour une fonctionnalite (meme arbitrage que le prop
+`avecDate` retire avec la colonne « Fait »). La garde « Autres » part avec eux : elle rattrapait un
+document dont le `kind` ne tombait dans aucune famille, or le `kind` n'entre plus dans le calcul -
+la perte n'est plus possible.
+
+**L'absence de familles est une garantie STRUCTURELLE, pas une garantie non falsifiable.** Il n'y a
+plus de code de groupement a saboter ; un levier qui le remettrait exigerait de reintroduire le code
+qu'on vient de retirer. Une garantie structurelle doit dire par quel AUTRE moyen elle est verifiee,
+et c'est le vecteur d'interface (P2bis, `verify/projets-ui.verif.mjs`) : sur le DOM rendu, la
+section porte UNE seule grille, et aucun des six titres de familles retires n'y reapparait comme
+en-tete. Deux controles, parce qu'ils tombent differemment - le compte de grilles attrape un retour
+du groupement, le vocabulaire attrape des en-tetes reintroduits SANS multiplier les grilles.
+
+**Et cette conclusion negative porte son temoin positif**, dans le meme run : « aucun en-tete » et
+« je ne lis rien du tout » rendent le meme verdict, donc on exige d'abord que le lecteur voie le
+CONTENU de la section (un nom de document qu'on sait rendu). Sans lui, une surface vide ou un
+selecteur casse signeraient une liste plate.
+
+**Falsification (regle 9) - le levier du TRI est conserve et il a ete tire.** `assets-tri-par-chemin`
+fait retomber la liste sur l'ordre du moteur (par chemin) - il ne fabrique pas un defaut, il REMET
+celui d'avant le 10/09. Mesure du 10/09 : **T1, T2, T3 et L2 rougissent** (4 sur 16). L2 rougit en
+plus de ce que documentait l'ancien lot, et le mapping en tete du vecteur a ete corrige pour le dire
+- un mapping qui annonce trois rouges quand il y en a quatre est faux, meme dans le bon sens.
+`assets-recherche-inerte` est inchange : **F1, F3, F5** (3 sur 16).
+
+**Le vecteur unitaire suit la nouvelle propriete** au lieu de rester vert sur l'ancienne forme. G1
+(famille non vide) et G3 (« Autres ») jugeaient un groupement qui n'existe plus : ils partent avec
+lui. G2 (aucun document perdu) et G4 (liste vide sans exception) restaient vrais : ils sont GARDES,
+re-exprimes a plat en L1 et L3. L2 remplace G3 par une exigence PLUS FORTE - un type inconnu n'est
+plus seulement « pas perdu », il est rendu a sa place chronologique.
+
+---
+
+### DETTE TROUVEE ET REPAREE AU PASSAGE : `verify/projets-ui.verif.mjs` etait mort depuis le 27/08
+
+Trouvee en voulant y poser le temoin DOM de ce lot. **Mesure du 10/09 : le vecteur rendait 4
+verdicts sur 22.** Il appelait `project.asset.attach`, verbe RETIRE avec le chantier
+reflet-du-dossier (27/08, `supervisor.mjs:5020` n'en garde que la mention), mourait sur « methode
+inconnue », et les 18 assertions suivantes n'etaient pas rouges : elles n'etaient **pas atteintes**.
+Un vecteur qui s'arrete au tiers ne garde pas les deux tiers restants, et son « VERDICT INCOMPLET »
+pouvait passer pour un incident de machine.
+
+Ce n'est pas de ce lot : `git diff --stat` ne touche aucun fichier de `sidecar/`, et le verbe est
+absent du moteur sur `main`.
+
+Reparation, et elle est bornee :
+
+- **Le decor suit le producteur reel.** Plus d'attache : les deux documents sont poses sur le DISQUE
+  dans le depot lie et decouverts par le scan, comme en production. `rapport-du-jour.txt` vivait
+  hors du depot (dans TMP) - il n'aurait jamais ete vu, non parce que l'ecran le cache mais parce
+  que rien ne va le chercher.
+- **Les quatre assertions de PROVENANCE d'asset sont supprimees.** Cette notion n'existe plus :
+  ni `scan.mjs`, ni `model.mjs` n'en portent trace, et `AssetCard.tsx` le dit en toutes lettres
+  (« il n'a plus d'agent ni de provenance »). Elles ne gardaient pas une propriete, elles
+  decrivaient une fonctionnalite supprimee.
+- **P4 etait une assertion COMPOSEE dont une moitie etait morte.** Elle exigeait par un `&&` la
+  survie de l'etiquette d'un ASSET *et* de celle d'une DECISION au redemarrage. La moitie morte
+  faisait tomber la moitie vivante : la survie de l'etiquette de decision n'etait plus gardee par
+  rien, alors qu'elle tient toujours. Scindee, elle est verte.
+- **L'aide `lireAssets` est retiree** : plus aucun appelant depuis le retrait de l'attache.
+
+Resultat mesure : **16 verdicts sur 16, tous verts**, contre 4 atteints avant. Onze assertions
+revenues a la vie (P1b, P1c, P3 x4, P4, P5) plus les trois neuves de ce lot.
+
+---
+
+**Verification de ce lot.** Gate statique typecheck + build OK - et le typecheck a MORDU : le
+`.d.mts` declarait encore `grouperAssets`, que plus rien n'exportait ; `pnpm test:unit` etait vert
+(node ne typecheck pas), c'est le gate qui l'a vu. `test:unit` **293/293**.
+`verify/projets-ui.verif.mjs` **16/16**.
+
+**Regression visuelle : elle ne temoigne PAS de ce changement, et c'est dit plutot que tu.** La
+baseline `tableau-bord-projet.png` est prise en `fullPage: false` a 1440x900 : la section Assets est
+sous la ligne de flottaison. Elle reste donc verte apres le retrait du groupement, ce qui se lirait
+a tort comme « rien n'a bouge ». La forme se regarde par une capture d'ELEMENT
+(`verify/captures/assets-liste-plate.png`, posee par le vecteur) : une grille, deux vignettes cote a
+cote, aucun en-tete. Note d'honnetete sur cette capture : les deux documents du decor portent la
+meme date, elle ne discrimine donc PAS l'ordre - l'ordre est mesure par le vecteur unitaire, sur de
+vrais fichiers aux dates ecartees.
+
+Etat de la suite visuelle : 12 verts, 6 rouges, 1 instable. Les sept noms rouges+instables sont un
+SOUS-ENSEMBLE des huit deja mesures hier contre un worktree de controle sur `main` (`panneau vue
+mobile` est passe proprement ce coup-ci). Aucun nom neuf, et `tableau-bord-projet` est vert. Dette
+d'outillage deja ouverte, item 0-vicies.
 
 ---
 

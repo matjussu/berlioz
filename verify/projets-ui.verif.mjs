@@ -98,14 +98,14 @@ execSync(
 const VIEUX = path.join(REPO, "maquette-2025.txt");
 fs.writeFileSync(VIEUX, "maquette d'avant Roster\n");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-natif-"));
-const NATIF = path.join(TMP, "rapport-du-jour.txt");
+// LES DEUX DOCUMENTS VIVENT DANS LE DEPOT LIE, et c'est ce qui a change le
+// 27/08 : les assets ne sont plus ATTACHES un par un, ils sont DECOUVERTS en
+// scannant la racine. Un fichier pose ailleurs (l'ancien TMP) ne serait jamais
+// vu - non pas parce que l'ecran le cache, mais parce que rien ne va le
+// chercher. Le decor suit donc le producteur reel.
+const NATIF = path.join(REPO, "rapport-du-jour.txt");
 fs.writeFileSync(NATIF, "livrable natif\n");
 
-const lireAssets = () => {
-  const p = path.join(DIR, "assets.jsonl");
-  if (!fs.existsSync(p)) return [];
-  return fs.readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-};
 const lireDecisions = () => {
   const p = path.join(DIR, "decisions.jsonl");
   if (!fs.existsSync(p)) return [];
@@ -267,13 +267,14 @@ try {
   // connectee. Les gestes qui restent pilotes a l'ecran (les decisions) le
   // sont apres, sans aucun appel moteur entre eux.
   await rpc("project.create", { slug: SLUG, name: "Mon Projet", repos: [REPO] });
-  await rpc("project.asset.attach", {
-    slug: SLUG,
-    source: VIEUX,
-    label: "maquette avant Roster",
-    provenance: "importee",
-  });
-  await rpc("project.asset.attach", { slug: SLUG, source: NATIF, label: "rapport du jour" });
+  // Aucune attache : `project.asset.attach` A ETE RETIRE avec le chantier
+  // reflet-du-dossier (27/08, supervisor.mjs:5020). Ce vecteur l'appelait
+  // encore et MOURAIT dessus ("methode inconnue") - mesure du 10/09 : il rendait
+  // 4 verdicts sur 22, les 18 suivants n'etaient pas rouges, ils n'etaient PAS
+  // ATTEINTS. Un vecteur qui s'arrete au tiers ne garde pas les deux tiers
+  // restants, et son "VERDICT INCOMPLET" pouvait passer pour un incident de
+  // machine. Les documents sont desormais poses sur le DISQUE (ci-dessus) et
+  // decouverts par le scan, comme en production.
 
   const pj = JSON.parse(fs.readFileSync(path.join(DIR, "project.json"), "utf8"));
   check(pj.slug === SLUG, "P1b: le projet pose en decor EXISTE sur le disque");
@@ -305,57 +306,86 @@ try {
     "P1c: l'activite git d'AVANT Roster est lisible au tableau de bord sans autre geste"
   );
 
-  // ---------- P2 : un asset IMPORTE et un natif, et ce que l'ECRAN en fait ----------
+  // ---------- P2 : les documents du dossier, et ce que l'ECRAN en fait ----------
   //
-  // POSES PAR LE MOTEUR, PAS PAR LE FORMULAIRE, et c'est le meme mouvement que
-  // pour la creation. `4408b51` a retire `input[aria-label="Chemin de l'asset"]`
-  // au profit d'un bouton « Choisir un fichier » qui ouvre une boite NATIVE
-  // (`@tauri-apps/plugin-dialog`) ; le bouton « Attacher » reste desactive tant
-  // qu'aucun chemin n'en revient. Un navigateur sans Tauri ne peut donc pas
-  // attacher d'asset, et aucune ruse de selecteur n'y changerait quoi que ce
-  // soit - c'est une capacite absente, pas un libelle deplace.
+  // CE QUE CE BLOC MESURAIT AVANT, ET POURQUOI IL NE LE MESURE PLUS. Il jugeait
+  // l'etiquette de PROVENANCE d'un asset ("importee" vs natif) et le fait que
+  // l'ecran groupe l'avant-Roster a part. Cette notion N'EXISTE PLUS : le
+  // chantier reflet-du-dossier (27/08) a retire l'attache et avec elle la
+  // provenance - `scan.mjs` et `model.mjs` n'en portent aucune trace, et
+  // `AssetCard.tsx` le dit en toutes lettres ("il n'a plus d'agent ni de
+  // provenance"). Ces quatre assertions ne pouvaient donc plus passer : elles ne
+  // gardaient pas une propriete, elles decrivaient une fonctionnalite supprimee.
   //
-  // CE QUI RESTE MESURE, ET C'EST LE PLUS PRECIEUX : la maniere dont l'ecran
-  // RESTITUE ces assets - le groupement de l'avant-Roster a part, l'etiquette
-  // portee. C'est la que le defaut du 22/07 vivait (un ecrivain sans lecteur),
-  // pas dans le formulaire.
-  //
-  // CE QUI EST PERDU, dit plutot que taise : le trajet formulaire -> disque
-  // n'est plus eprouve par l'ecran. A sec, il l'est par `test-projet.mjs`.
-  //
-  // Les deux assets ont ete poses plus haut, avec le reste du decor - voir la
-  // raison mono-client la-bas. Ici on ne fait plus que LIRE : le disque
-  // d'abord, l'ecran ensuite.
-  const importe = lireAssets().find((a) => a.label === "maquette avant Roster");
-  check(importe?.provenance === "importee", "P2: l'asset importe porte l'etiquette sur le DISQUE");
-  check(importe?.mode === "reference", "P2: fichier d'un depot lie REFERENCE, pas duplique");
-  const natif = lireAssets().find((a) => a.label === "rapport du jour");
-  check(natif && natif.provenance === undefined, "P2: l'asset natif n'a PAS d'etiquette (absent = natif)");
-
-  // CONTROLE D'INSTRUMENT : les deux assets sont bien la avant qu'on juge
-  // l'affichage. Sans lui, « l'ecran groupe l'avant-Roster a part » pourrait
-  // etre vert sur un ecran qui n'affiche rien du tout.
-  check(
-    lireAssets().length === 2,
-    `P2: le decor a bien pose DEUX assets (recu ${lireAssets().length})`
-  );
+  // On ne les remplace pas par du vide. Ce qui reste vrai et precieux est
+  // conserve : les documents du dossier sont RESTITUES a l'ecran (c'est la ou
+  // vivait le defaut du 22/07, un ecrivain sans lecteur), et la FORME de cette
+  // restitution est desormais jugee ci-dessous.
   const rendus = await s.page
     .waitForFunction(
       () => {
         const t = document.body.innerText.toLowerCase();
-        return t.includes("maquette avant roster") && t.includes("rapport du jour");
+        return t.includes("maquette-2025.txt") && t.includes("rapport-du-jour.txt");
       },
       { timeout: 30_000 }
     )
     .then(() => true)
     .catch(() => false);
-  check(rendus, "P2: les deux assets sont RENDUS a l'ecran");
+  check(rendus, "P2: les documents du dossier lie sont DECOUVERTS et rendus a l'ecran");
   await settle(s.page, { extraMs: 400 });
-  const ecranAssets = await s.page.evaluate(() => document.body.innerText.toLowerCase());
+
+  // ---------- P2bis : UNE SEULE LISTE, sans en-tetes de familles ----------
+  //
+  // Retrait du groupement (recette Matteo, ordre 2026-09-10-1254). C'est une
+  // garantie STRUCTURELLE cote module - `grouperAssets` et `FAMILLES` n'existent
+  // plus, il n'y a rien a saboter - et une garantie structurelle doit dire par
+  // quel AUTRE moyen elle est verifiee. C'est ici : a l'ecran, sur le DOM rendu.
+  //
+  // Deux controles, parce qu'ils tombent differemment. Le compte de grilles
+  // attrape un retour du groupement (une grille par famille) ; le vocabulaire
+  // attrape des en-tetes qu'on reintroduirait SANS multiplier les grilles. L'un
+  // sans l'autre laisserait la moitie du chemin ouverte.
+  const formeAssets = await s.page.evaluate(() => {
+    const surface = document.querySelector('[data-surface="assets"]');
+    if (!surface) return null;
+    return {
+      grilles: surface.querySelectorAll("[data-assets-grille]").length,
+      texte: surface.innerText,
+    };
+  });
   check(
-    ecranAssets.includes("avant berlioz (importé)"),
-    "P2: l'ecran GROUPE l'avant-Roster a part - il ne se fond pas dans le natif"
+    formeAssets?.grilles === 1,
+    `P2bis: la section Assets rend UNE seule grille (${formeAssets?.grilles ?? "surface introuvable"})`
   );
+  // TEMOIN POSITIF DE L'INSTRUMENT, avant la conclusion negative qui suit.
+  // "aucun en-tete de famille" et "je ne lis rien du tout" rendent le meme
+  // verdict : sans ce controle, une surface vide ou un selecteur casse
+  // signeraient une liste plate. On exige donc que le lecteur voie bien le
+  // CONTENU de la section - un nom de document qu'on sait rendu.
+  check(
+    (formeAssets?.texte ?? "").includes("maquette-2025.txt"),
+    `P2bis: temoin - le lecteur voit bien le contenu de la section (${(formeAssets?.texte ?? "").length} caractere(s)), donc l'absence mesuree ci-dessous en est une`
+  );
+  // Les titres de familles d'avant le 10/09. On les nomme pour ce qu'ils sont :
+  // un vocabulaire retire. Aucun ne doit reapparaitre comme en-tete.
+  const FAMILLES_RETIREES = ["Images", "Textes", "PDF", "Bureautique", "Données", "Autres"];
+  const revenus = FAMILLES_RETIREES.filter((t) =>
+    new RegExp(`^\\s*${t}\\s*\\d*\\s*$`, "m").test(formeAssets?.texte ?? "")
+  );
+  check(
+    revenus.length === 0,
+    revenus.length === 0
+      ? "P2bis: aucun en-tete de famille dans la section Assets - la liste est plate"
+      : `P2bis: des en-tetes de familles sont revenus (${revenus.join(", ")}) : la page est de nouveau coupee en blocs`
+  );
+  // CAPTURE DE LA SECTION, pour l'oracle vision. La baseline
+  // `tableau-bord-projet.png` ne la couvre PAS : elle est prise en
+  // `fullPage: false` a 1440x900 et la section Assets est sous la ligne de
+  // flottaison (mesure du 10/09 - cette baseline reste verte apres le retrait
+  // du groupement, ce qui se lirait a tort comme "rien n'a bouge"). C'est donc
+  // ici, et par une capture d'ELEMENT, que la forme se regarde.
+  const surfaceAssets = await s.page.$('[data-surface="assets"]');
+  if (surfaceAssets) await surfaceAssets.screenshot({ path: path.join(CAPTURES, "assets-liste-plate.png") });
 
   // ---------- P3 : decisions consignees, LISIBLES, jamais fondues ----------
   await s.page.fill("input[aria-label='Titre de la décision']", "framework choisi avant Roster");
@@ -409,6 +439,15 @@ try {
   // Redemarrage du moteur + cache digest supprime + rechargement de page :
   // le digest est REGENERE depuis les fichiers, et l'etiquette doit
   // revenir a l'ecran.
+  //
+  // ASSERTION SCINDEE le 10/09. Elle exigeait DEUX etiquettes a la fois : celle
+  // d'un ASSET ("avant berlioz (importé)") et celle d'une DECISION ("importée ·
+  // avant berlioz"). La premiere porte sur la provenance d'asset, retiree le
+  // 27/08 avec l'attache - elle ne pouvait plus etre vraie. Reunies par un `&&`,
+  // la moitie morte faisait tomber la moitie VIVANTE : la survie de l'etiquette
+  // de decision au rejeu n'etait plus gardee par rien, alors qu'elle tient
+  // toujours. On ne garde donc que ce qui existe, et on le nomme pour ce qu'il
+  // est.
   bridge.kill();
   await new Promise((r) => bridge.on("exit", r));
   fs.rmSync(path.join(DIR, "digest.json"), { force: true });
@@ -429,9 +468,8 @@ try {
   await settle(s.page, { extraMs: 400 });
   const apresRejeu = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
-    apresRejeu.includes("avant berlioz (importé)") &&
-      apresRejeu.includes("importée · avant berlioz"),
-    "P4: l'etiquette importee SURVIT au redemarrage + regeneration du digest, jusqu'a l'ecran"
+    apresRejeu.includes("importée · avant berlioz"),
+    "P4: l'etiquette d'une DECISION importee SURVIT au redemarrage + regeneration du digest, jusqu'a l'ecran"
   );
 
   check(s.consoleErrors.length === 0, `P5: 0 erreur console (${s.consoleErrors.join(" | ")})`);
