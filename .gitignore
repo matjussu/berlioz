@@ -36,3 +36,9 @@ src-tauri/stt-resources/
 
 # Playwright MCP output dir (lot 3 navigateur) - artefact de run, jamais versionné
 .playwright-mcp/
+
+# Captures d'un run de FALSIFICATION. Elles portent un defaut voulu : les
+# committer reviendrait a ranger un mensonge deliberé a cote des preuves, et
+# c'est exactement l'erreur du 10/09 (une capture sabotee relue comme le rendu
+# reel). Le suffixe est pose par verify/intendance-partielle.verif.mjs.
+verify/captures/*.sabote-*.png

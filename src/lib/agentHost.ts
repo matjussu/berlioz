@@ -754,7 +754,16 @@ export type HostEvent =
   // sans quoi chaque message tape apparaitrait deux fois.
   | {
       event: "chat.consigne";
-      params: { agent: string; text: string; origine: string; at: string };
+      params: {
+        agent: string;
+        /** La consigne INTEGRALE, telle qu'envoyee a l'agent. */
+        text: string;
+        /** Resume court pour la tete du fil, derive cote moteur du couple
+         *  (genre, cible) - jamais extrait du prompt. Null = pas de resume. */
+        libelle: string | null;
+        origine: string;
+        at: string;
+      };
     }
   // ENTRANTS DE CANAL (Telegram) : ce que Matteo ecrit a l'agent depuis
   // Telegram, affiche comme bulle "Vous / via Telegram". Chemin d'AFFICHAGE

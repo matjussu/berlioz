@@ -48,6 +48,11 @@ export interface ChatMessage {
   // ENVOYE par l'agent d'une bulle recue : meme `kind`, meme `media`, mais
   // cote agent et jamais confondue par la fusion des updates.
   sortant?: boolean;
+  // CONSIGNE INTEGRALE d'un tour pose par le moteur (option B, 10/09). `text`
+  // porte le resume court qui se lit en tete de fil ; celui-ci porte ce qui est
+  // REELLEMENT parti a l'agent, sous un depli. Absent quand il n'y a rien de
+  // plus a montrer que le corps de la bulle.
+  consigne?: string;
   // Provenance, pour le libelle "via Telegram". `via` = slug du connecteur.
   // Canal "moteur" (C6, 10/09) : la bulle n'a ete tapee par personne, elle a
   // ete composee par le moteur pour un geste (import, creation). `via` porte
@@ -502,6 +507,8 @@ function reducer(state: RosterState, action: Action): RosterState {
                 ...list,
                 consigneBubble(ev.params, {
                   sansProvenance: uiSabotaged("consigne-sans-provenance"),
+                  paveVerbatim: uiSabotaged("consigne-pave-verbatim"),
+                  repliAbsent: uiSabotaged("consigne-repli-absent"),
                 }),
               ],
             },

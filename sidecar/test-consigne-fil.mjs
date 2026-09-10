@@ -21,9 +21,10 @@
 // present sur le chemin moteur, ABSENT sur le chemin saisie.
 //
 // PERIMETRE. Aucune session SDK : les enfants sont des doublures. Ce vecteur juge
-// l'EMISSION, pas le rendu (c'est verify/intendance-partielle.verif.mjs, sur le
-// DOM) ni la forme de la bulle (c'est src/lib/chat-consigne.test.mjs). Trois
-// etages, trois temoins.
+// l'EMISSION - que l'evenement parte, avec la consigne INTEGRALE et le RESUME
+// COURT a cote (option B, 10/09). Pas le rendu (c'est
+// verify/intendance-partielle.verif.mjs, sur le DOM) ni la forme de la bulle
+// (c'est src/lib/chat-consigne.test.mjs). Trois etages, trois temoins.
 //
 // FALSIFICATION (regle 9) :
 //   ROSTER_SABOTAGE=consigne-sans-bulle       -> IMPORT et CREATION rougissent
@@ -122,7 +123,23 @@ fs.writeFileSync(path.join(SOURCE, "CLAUDE.md"), "# Atelier\n");
   // montrerait autre chose que ce qui a ete envoye serait pire qu'un fil vide.
   check(
     posees[0]?.params?.text === consigneImport(SOURCE),
-    "IMPORT : la bulle porte EXACTEMENT la consigne envoyee a l'agent, pas un resume",
+    "IMPORT : l'evenement porte EXACTEMENT la consigne envoyee a l'agent, pas un resume",
+  );
+  // LE RESUME COURT VOYAGE A COTE, il ne REMPLACE pas l'integrale (option B,
+  // arbitrage Matteo du 10/09). Les deux champs, jamais l'un a la place de
+  // l'autre : c'est l'ecran qui choisit lequel il montre en tete de fil, et le
+  // moteur qui garantit qu'il peut montrer les deux.
+  const libelle = posees[0]?.params?.libelle;
+  check(
+    libelle === `Importer le projet ${SOURCE}`,
+    `IMPORT : le moteur fournit le resume court ("${libelle}")`,
+  );
+  // Il est DERIVE de la cible, pas extrait du prompt : on exige qu'il nomme le
+  // dossier reellement importe. Un resume qui ne citerait pas sa cible pourrait
+  // etre une constante, et il verdirait sur n'importe quel import.
+  check(
+    typeof libelle === "string" && libelle.includes(SOURCE) && !libelle.includes("\n"),
+    "IMPORT : le resume nomme la cible reelle et tient sur une ligne",
   );
   check(
     posees[0]?.params?.origine === "intendance",
@@ -160,7 +177,14 @@ fs.writeFileSync(path.join(SOURCE, "CLAUDE.md"), "# Atelier\n");
   check(posees.length === 1, `CREATION : le moteur pose la consigne UNE fois (${posees.length} evenement(s))`);
   check(
     /Cree le projet "Atelier"/.test(posees[0]?.params?.text ?? ""),
-    "CREATION : la bulle porte la consigne de creation, pas celle d'un import",
+    "CREATION : l'evenement porte la consigne de creation, pas celle d'un import",
+  );
+  // Le resume suit le GENRE, pas seulement la cible : un import et une creation
+  // ne se disent pas de la meme facon, et un resume qui dirait "Importer" sur
+  // une creation serait faux tout en restant vert sur la cible.
+  check(
+    posees[0]?.params?.libelle === 'Créer le projet "Atelier"',
+    `CREATION : le resume court suit le genre ("${posees[0]?.params?.libelle}")`,
   );
   await h.stop();
 }

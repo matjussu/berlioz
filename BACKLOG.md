@@ -458,7 +458,7 @@ perimee de ce fait est nommee : `verify/captures/berlioz/{avant,apres}/06-tablea
 
 ---
 
-## 0-quattuorvicies. L'ordre d'import est visible dans le fil de l'intendant (2026-09-10) - LIVRE, PR NON MERGEE
+## 0-quattuorvicies. L'ordre d'import est visible dans le fil de l'intendant (2026-09-10) - LIVRE (option B), PR #173 NON MERGEE
 
 > Ordre `2026-09-10-0745`, chantier C6 de la session de nuit, le dernier.
 
@@ -489,33 +489,70 @@ demande doit preceder la reponse qu'elle provoque). `lancerIntendance` passe `or
 et comme **import et creation appellent tous deux `lancerIntendance`**, les deux gestes sont couverts
 par la meme ligne - ce n'est pas un cas rattrape et un oublie, et c'est MESURE des deux cotes.
 
-**La provenance est portee, pas omise.** Le texte est un prompt technique de ~20 lignes compose par
-le moteur ; Matteo n'a tape aucune de ces lignes, il a clique "Importer". La bulle porte donc le
-meme libelle discret que l'entrant Telegram : "Vous · via l'intendance". Le vocabulaire des origines
-vit dans le module pur, pas dans le rendu (le composant affiche `source.via` tel quel) - sinon la
-meme table vivrait en double et divergerait au premier ajout, exactement le defaut corrige le 10/09
-sur les liens.
+**La provenance est portee, pas omise.** Matteo n'a tape aucune ligne de la consigne, il a clique
+"Importer". La bulle porte donc le meme libelle discret que l'entrant Telegram : "Vous · via
+l'intendance". Le vocabulaire des origines vit dans le module pur, pas dans le rendu (le composant
+affiche `source.via` tel quel) - sinon la meme table vivrait en double et divergerait au premier
+ajout, exactement le defaut corrige le 10/09 sur les liens.
+
+**CE QUE LA BULLE MONTRE : arbitrage Matteo du 10/09, option B.** La premiere version rendait la
+consigne VERBATIM : fidele, mais un pave technique de vingt lignes en tete de fil - et la capture
+avait montre le cout, l'attribution de la bulle poussee hors du cadre par son propre contenu. La
+bulle montre desormais un LIBELLE COURT ("Importer le projet /chemin/x") et garde l'integrale sous
+un depli `<details>` ferme par defaut.
+
+**Le depli n'est pas un ornement.** Sans lui, l'ecran cesserait de pouvoir montrer ce qui a
+REELLEMENT ete dit a l'agent : il n'en donnerait qu'un resume compose ailleurs, invererifiable
+depuis la conversation - ce que cette surface refuse partout ailleurs. Le resume se lit, l'integrale
+fait foi. `<details>` natif : ni etat, ni JS, operable au clavier.
+
+**Le libelle est DERIVE du couple (genre, cible)** par `libelleOperation`
+(`sidecar/src/projects/intendance.mjs`), les memes valeurs qui ouvrent l'operation deux lignes plus
+haut - donc le libelle du fil et le journal de l'operation ne peuvent pas diverger. Il n'est PAS
+extrait du prompt par une expression reguliere : le prompt est du texte libre, il change au premier
+reglage de la consigne, et une regex dessus rendrait un libelle faux sans que rien ne plante.
+L'evenement `chat.consigne` reste GENERIQUE - il transporte un `libelle` sans savoir d'ou il vient,
+donc une autre origine (un rituel, un reveil) fournira le sien sans toucher au transport. Les deux
+champs voyagent ENSEMBLE, jamais l'un a la place de l'autre : choisir l'affichage cote ecran
+reviendrait sinon a rouvrir l'arbitrage dans le moteur.
 
 **Le calcul est SORTI du composant** dans `src/lib/chat-consigne.mjs` (+ `.d.mts`), meme patron que
 `chat-inbound.mjs`, `assets-vue.mjs` et `liens-projet.mjs`. Les leviers y sont INJECTES, jamais lus :
 le moteur lit `sabotaged()` (env), la webview lit `uiSabotaged()` (localStorage), et un module qui
 lirait l'un serait intestable dans l'autre monde.
 
-**Falsification (regle 9) - trois leviers, tous TIRES, et un a ete ajoute parce que le correctif
-lui-meme creait un risque.**
+**Falsification (regle 9) - cinq leviers, tous TIRES.** Deux d'entre eux existent parce que la
+correction elle-meme creait un risque : ce sont ceux-la qu'on n'aurait pas ecrits en se relisant.
 
 - `consigne-sans-bulle` (moteur) : `chatSend` cesse d'emettre. Remet l'etat d'avant le 10/09. Mesure
-  du 10/09 : **IMPORT (4) et CREATION (2) rougissent, SAISIE reste verte** (6 echecs sur 8).
+  du 10/09 : **IMPORT et CREATION rougissent, SAISIE reste verte** (9 echecs sur 11).
 - `consigne-aussi-sur-saisie` (moteur) : le moteur pose la bulle AUSSI sur la saisie locale, donc
   chaque message tape apparaitrait deux fois. C'est le defaut que la correction pouvait introduire,
-  et il n'aurait eu aucun temoin sans ce levier. Mesure : **SAISIE rougit, et elle seule** (1/8).
+  et il n'aurait eu aucun temoin sans ce levier. Mesure : **SAISIE rougit, et elle seule** (1/11).
 - `consigne-sans-provenance` (UI) : la bulle reste, la provenance disparait - un prompt de la machine
-  se lit alors comme une phrase de Matteo. Mesure : **P1, P2, P3 du vecteur unitaire rougissent**
-  (3/6), et dans le vecteur d'interface **l'assertion de provenance rougit, et elle seule** (1/20).
+  se lit alors comme une phrase de Matteo. Mesure : **P1, P2, P3 du vecteur unitaire** (3/10), et
+  dans le vecteur d'interface **l'assertion de provenance, et elle seule** (1/22).
+- `consigne-pave-verbatim` (UI) : la bulle ignore le resume et rend le verbatim. Ne fabrique pas un
+  defaut - il REMET l'option A, ce qui en fait un temoin honnete de l'arbitrage. Mesure : **B1 et B2
+  unitaires** (2/10), et dans le vecteur d'interface **3 assertions sur 22** (tete de fil, absence de
+  pave, depli).
+- `consigne-repli-absent` (UI) : le resume s'affiche et l'integrale n'est plus portee - le fil ne
+  dit plus qu'un resume compose ailleurs. C'est le prix du resume, et sans ce levier il n'aurait
+  aucun temoin. Mesure : **B2 unitaire** (1/10), et **l'assertion de depli, et elle seule** (1/22).
+
+Les trois leviers d'INTERFACE sont declares des deux cotes (`src/lib/uiSabotage.ts` pour le
+navigateur, `sidecar/src/sabotage.mjs` pour que `validateSabotageNames` n'interrompe pas un run
+`ROSTER_SABOTAGE=consigne-*`), comme `assets-*` et `liens-*`.
 
 **Trois etages, trois temoins**, parce qu'un seul aurait laisse croire que la chaine entiere est
-gardee : `src/lib/chat-consigne.test.mjs` (la FORME de la bulle), `sidecar/test-consigne-fil.mjs`
-(l'EMISSION, cable dans `test:sec`), `verify/intendance-partielle.verif.mjs` (le RENDU, sur le DOM).
+gardee : `src/lib/chat-consigne.test.mjs` (ce que la bulle MONTRE et ce qu'elle GARDE),
+`sidecar/test-consigne-fil.mjs` (l'EMISSION - integrale ET resume, cable dans `test:sec`),
+`verify/intendance-partielle.verif.mjs` (le RENDU, sur le DOM).
+
+**Le depli est OUVERT et compare, pas seulement constate.** Un depli qui s'ouvrirait sur autre chose
+- ou sur un resume de plus - satisferait "il existe". Le vecteur l'ouvre et compare a
+`consigneImport(SOURCE)` sur DEUX fragments ecartes (le debut, et la fin) : un depli tronque passe
+le premier controle et pas le second.
 
 **La provenance est VUE, pas seulement presente.** L'assertion de rendu ne lit pas `innerText` : elle
 fait un HIT-TEST (`elementFromPoint` au centre du libelle, apres l'avoir amene dans le champ). La
@@ -536,24 +573,25 @@ scenario (`/inexistant|ENOENT/` et `/schema\.png/`). La propriete protegee n'a p
 temoin qui pointait a cote. La seconde ne compare plus a un literal : la cible attendue est LUE DANS
 LE JOURNAL du moteur, donc elle suit le scenario au lieu de le figer.
 
-**Regression visuelle : aucune de ma main, et c'est MESURE, pas argumente.** La suite rend 11 verts,
-7 rouges et 1 instable dans ce worktree. Temoin monte le 10/09 : un worktree de controle sur
-`origin/main` (9cbc6da), meme machine, memes ports libres, rend **exactement le meme jeu de 7
-rouges, le meme instable et les memes 11 verts**. Les 7 rouges preexistent donc a ce lot et
-appartiennent a la dette d'outillage deja ouverte (item 0-vicies). L'instable est
-`accueil, les arbitrages en attente`, deja decrit la-bas.
+**Regression visuelle : aucune de ma main, et c'est MESURE, pas argumente.** Temoin monte le 10/09 :
+un worktree de controle sur `origin/main` (9cbc6da), meme machine, memes ports libres. Il rend 11
+verts, 7 rouges, 1 instable. Ce lot rend 11 verts, 6 rouges, 2 instables - et **l'union
+rouges+instables porte exactement les MEMES HUIT NOMS** dans les deux cas ; `panneau vue mobile` est
+simplement passe au reessai ici. Aucun nom neuf, donc aucune regression de ce lot. Les huit
+appartiennent a la dette d'outillage deja ouverte (item 0-vicies).
+
+Comparer les COMPTES aurait conclu a une amelioration (7 rouges -> 6) ; ce sont les NOMS qui
+disent la verite, et ils disent que rien n'a bouge.
 
 **Reste a la recette a la main** (rien de tout ceci ne se voit en headless) : sur un VRAI import,
 avec un VRAI agent, la fenetre s'ouvre desormais sur la consigne pendant les secondes de demarrage,
 et le compteur de duree du tour repart. La doublure stream en 20 ms, donc ce vecteur ne peut pas
 mesurer cette fenetre d'attente - c'est precisement le moment que le chantier existe pour combler.
 
-**Sous-decision produit EN ATTENTE de Matteo, sans effet bloquant.** La bulle rend la consigne
-VERBATIM (option A) : le fil montre exactement ce qui a ete envoye a l'agent, ce qui est le sens de
-la demande et la doctrine de cet ecran. Le cout est un pave technique de vingt lignes en tete de
-fil, visible sur la capture. L'option B - libelle court "Importer le projet /chemin/x" - est plus
-lisible mais l'ecran n'affiche alors plus ce qui a vraiment ete dit a l'agent. Le passage de A a B
-est un changement de trois lignes dans `consigneBubble`.
+**Piege d'outillage ferme, deuxieme couche.** Les captures d'un run sabote sont desormais suffixees
+`.sabote-<levier>.png` ET gitignorees : une capture qui porte un defaut voulu n'a rien a faire a
+cote des preuves. Le suffixe a servi des le lot suivant - les captures honnetes ont survecu a deux
+runs de falsification lances juste apres.
 
 ---
 

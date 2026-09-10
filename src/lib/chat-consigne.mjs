@@ -10,6 +10,25 @@
 // `[data-role="user"]` = 0 bulle dans le panneau, `[data-role="agent"]` = 1.
 // L'agent, lui, arrivait bien : c'est la DEMANDE qui manquait.
 //
+// CE QUE LA BULLE MONTRE (option B, arbitrage Matteo du 10/09). La premiere
+// version rendait la consigne VERBATIM : fidele, mais un pave technique de
+// vingt lignes en tete de fil, qui poussait meme sa propre attribution hors du
+// cadre. La bulle montre desormais un LIBELLE COURT ("Importer le projet
+// /chemin/x") et garde la consigne integrale sous un depli.
+//
+// LE DEPLI N'EST PAS UN ORNEMENT. Sans lui, l'ecran cesserait de pouvoir
+// montrer ce qui a REELLEMENT ete dit a l'agent - il n'en donnerait qu'un
+// resume, compose ailleurs, invererifiable depuis la conversation. C'est
+// exactement ce que cette surface refuse de faire partout ailleurs. Le resume
+// est en tete parce qu'il se lit ; l'integrale reste parce qu'elle fait foi.
+//
+// LE LIBELLE VIENT DU MOTEUR, DERIVE DU COUPLE (genre, cible) - voir
+// `libelleOperation` dans sidecar/src/projects/intendance.mjs. Il n'est PAS
+// extrait du prompt par une expression reguliere : le prompt est du texte libre
+// et une regex dessus rendrait un libelle faux sans rien casser. Quand le
+// libelle manque, on retombe sur le texte integral plutot que sur du vide : une
+// bulle vide serait pire que le pave qu'on vient de retirer.
+//
 // LA PROVENANCE EST PORTEE, PAS OMISE. Le texte de la consigne est un prompt
 // technique compose par le moteur (consigneImport, ~20 lignes) ; Matteo n'a
 // tape aucune de ces lignes, il a clique "Importer". Le rendre comme une
@@ -51,17 +70,41 @@ export function libelleOrigine(origine) {
  * (`debutTourValide` cherche le dernier message user pour dater le debut du
  * tour ; sans elle il rendait null et l'encart d'activite perdait sa duree).
  *
- * @param {{agent:string,text:string,origine?:string,at:string}} p
- * @param {{sansProvenance?:boolean}} leviers injectes par l'appelant
+ * `text` = ce qui s'AFFICHE (le libelle court quand il existe). `consigne` = le
+ * texte integral envoye a l'agent, porte a part pour le depli, et SEULEMENT
+ * quand il differe de ce qui est deja affiche : un depli qui rejouerait le
+ * corps de la bulle serait une porte ouvrant sur la piece ou l'on est deja.
+ *
+ * @param {{agent:string,text?:string,libelle?:string|null,origine?:string,at:string}} p
+ * @param {{sansProvenance?:boolean,paveVerbatim?:boolean,repliAbsent?:boolean}} leviers
+ *        injectes par l'appelant (ce module ne lit aucun catalogue)
  */
-export function consigneBubble(p, { sansProvenance = false } = {}) {
+export function consigneBubble(
+  p,
+  { sansProvenance = false, paveVerbatim = false, repliAbsent = false } = {},
+) {
+  const integrale = p.text ?? "";
+  const court = String(p.libelle ?? "").trim();
+  // FORME INTERDITE sous levier : le pave verbatim revient en tete de fil.
+  // Ce levier ne fabrique pas un defaut, il REMET l'option A - c'est ce qui en
+  // fait un temoin honnete de l'arbitrage du 10/09.
+  const resume = paveVerbatim ? "" : court;
+
   const bubble = {
     role: "user",
-    text: p.text ?? "",
+    // Pas de libelle = on montre l'integrale. Jamais de vide : une bulle muette
+    // serait un troisieme etat que personne n'a demande.
+    text: resume || integrale,
     done: true,
     at: p.at,
     kind: "text",
   };
+  // FORME INTERDITE sous levier : le resume s'affiche et l'integrale disparait.
+  // L'ecran ne dirait plus que le resume, sans moyen de verifier ce qui est
+  // parti a l'agent.
+  if (resume && integrale && integrale !== resume && !repliAbsent) {
+    bubble.consigne = integrale;
+  }
   // FORME INTERDITE sous levier : une consigne du moteur rendue comme une
   // phrase tapee par Matteo. La bulle reste, la provenance disparait.
   if (!sansProvenance) {

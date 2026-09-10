@@ -45,6 +45,7 @@ import {
   VERBES_INTENDANCE,
   CLAUDE_MD_INTENDANT,
   consigneImport,
+  libelleOperation,
   consigneCreation,
   consigneBrouillonAgent,
   ouvrirOperation,
@@ -3308,7 +3309,13 @@ async function lancerIntendance(genre, cible, consigne, image) {
   // pose lui-meme la bulle. Ce chemin est commun a l'IMPORT et a la CREATION
   // (les deux verbes appellent lancerIntendance), donc les deux gestes sont
   // couverts par la meme ligne - il n'y a pas un cas rattrape et un oublie.
-  chatSend(SLUG_INTENDANT, consigne, image, { origine: "intendance" });
+  chatSend(SLUG_INTENDANT, consigne, image, {
+    origine: "intendance",
+    // Derive de (genre, cible) - les memes valeurs qui ouvrent l'operation
+    // juste au-dessus, donc le libelle du fil et le journal de l'operation ne
+    // peuvent pas diverger.
+    libelle: libelleOperation({ genre, cible }),
+  });
   return {
     agent: SLUG_INTENDANT,
     operation: operationCourante,
@@ -3393,15 +3400,21 @@ function stopAllAgents() {
  * livraison). Les deux leviers vivent ICI, au point d'emission, pas dans le
  * vecteur qui les mesure.
  */
-function chatSend(slug, text, image, { origine = "ui" } = {}) {
+function chatSend(slug, text, image, { origine = "ui", libelle = null } = {}) {
   const entry = registry.get(slug);
   if (!entry || entry.status === STATUS.STOPPED) throw new Error(`agent non demarre: ${slug}`);
   entry.status = STATUS.WORKING;
   const poserBulle = sabotaged("consigne-aussi-sur-saisie") ? true : origine !== "ui";
   if (poserBulle && !sabotaged("consigne-sans-bulle")) {
+    // `text` reste la consigne INTEGRALE, toujours : c'est ce qui est reellement
+    // parti a l'agent, et l'ecran doit pouvoir le montrer. `libelle` est le
+    // resume court qui tient en tete de fil (option B, arbitrage Matteo du
+    // 10/09). Les deux voyagent - jamais l'un a la place de l'autre, sinon
+    // choisir l'affichage cote ecran reviendrait a rouvrir l'arbitrage dans le
+    // moteur.
     write({
       event: "chat.consigne",
-      params: { agent: slug, text, origine, at: new Date().toISOString() },
+      params: { agent: slug, text, libelle, origine, at: new Date().toISOString() },
     });
   }
   // Une image jointe (drop, brique 4) voyage sur le champ `image` du message IPC,

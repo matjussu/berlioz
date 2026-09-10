@@ -1064,6 +1064,18 @@ export const SABOTAGES = {
   // fois - une fois par l'ecran (bulle optimiste), une fois par le moteur.
   "consigne-aussi-sur-saisie":
     "chatSend emet chat.consigne meme pour la saisie locale : l'ecran a deja pose sa bulle optimiste, donc chaque message tape apparait DEUX fois dans le fil.",
+  // Les trois leviers d'INTERFACE de la meme bulle, declares ici comme
+  // `assets-*` et `liens-*` : le comportement vit dans un module PUR
+  // (src/lib/chat-consigne.mjs) que node exerce, et `validateSabotageNames`
+  // interromprait tout run ROSTER_SABOTAGE portant un nom absent de ce
+  // catalogue. Ils sont INJECTES par l'appelant (le reducer lit uiSabotaged,
+  // le vecteur lit ROSTER_SABOTAGE), jamais lus par le module.
+  "consigne-sans-provenance":
+    "la bulle du moteur perd sa provenance : un prompt compose par la machine se lit comme une phrase tapee par Matteo.",
+  "consigne-pave-verbatim":
+    "la bulle ignore le resume court et rend la consigne verbatim : le pave de vingt lignes revient en tete de fil (option A, ecartee le 10/09).",
+  "consigne-repli-absent":
+    "la consigne integrale n'est plus portee : le fil montre un resume sans aucun moyen de verifier ce qui a ete dit a l'agent.",
 };
 
 /**

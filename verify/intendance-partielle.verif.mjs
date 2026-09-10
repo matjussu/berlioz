@@ -35,6 +35,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
+import { consigneImport } from "../sidecar/src/projects/intendance.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/intendance-child.mjs");
@@ -270,23 +271,40 @@ try {
   });
   console.log("    [releve C6] fil du panneau :", JSON.stringify(filPanneau));
 
-  const consigneVisible = (filPanneau?.user ?? []).some((t) =>
-    /Importe le projet situe dans/i.test(t),
-  );
+  // OPTION B (arbitrage Matteo du 10/09) : ce qui se LIT en tete de fil est le
+  // resume court, pas le pave. La propriete mesuree ici a change avec lui - on
+  // ne la laisse pas verte sur le verbatim d'avant.
+  const RESUME = `Importer le projet ${SOURCE}`;
+  const consigneVisible = (filPanneau?.user ?? []).some((t) => t.includes(RESUME));
   check(
     consigneVisible,
     consigneVisible
-      ? "la CONSIGNE d'import apparait comme bulle dans le fil de l'intendant"
+      ? `l'ordre d'import se lit en tete de fil, en une ligne ("${RESUME}")`
       : `l'ordre d'import n'apparait NULLE PART dans le fil : le panneau s'ouvre sur ${(filPanneau?.user ?? []).length} bulle(s) "Vous", on ne sait pas ce qui a ete demande`,
+  );
+
+  // ET LE PAVE N'EST PAS LA. C'est l'autre moitie de l'arbitrage, et sans elle
+  // "le resume s'affiche" serait satisfait par une bulle qui montrerait LES
+  // DEUX - c'est-a-dire par le pave qu'on vient de retirer, precede d'une
+  // ligne. `innerText` ne rend pas le contenu d'un <details> ferme : ce que
+  // cette assertion lit est bien ce qui est A L'ECRAN.
+  const paveEnTete = (filPanneau?.user ?? []).some((t) =>
+    t.includes("il est gate et suspendrait ton tour"),
+  );
+  check(
+    !paveEnTete,
+    paveEnTete
+      ? "le pave technique est deploye en tete de fil : l'option A est de retour, la conversation est noyee"
+      : "le pave technique n'est PAS deploye en tete de fil - il attend qu'on le demande",
   );
 
   // La consigne ne doit pas etre livree DEUX fois. L'ecran pose une bulle
   // optimiste sur la saisie locale ; si le moteur en emettait une pour le meme
   // texte sur ce chemin-la, le fil doublerait. Ici le compte se juge sur le
-  // texte de la consigne, pas sur le total (l'agent ordinaire de la fin du
-  // vecteur ecrit lui aussi dans son propre fil).
+  // resume, pas sur le total (l'agent ordinaire de la fin du vecteur ecrit lui
+  // aussi dans son propre fil).
   const consignesEnDouble = (filPanneau?.user ?? []).filter((t) =>
-    /Importe le projet situe dans/i.test(t),
+    t.includes(RESUME),
   ).length;
   check(
     consignesEnDouble <= 1,
@@ -350,6 +368,41 @@ try {
       : `la provenance de la consigne n'est pas visible (${JSON.stringify(provenance)}) : un prompt compose par le moteur se lirait comme une phrase tapee par Matteo`,
   );
   await s.page.screenshot({ path: capture("intendance-consigne-provenance.png") });
+
+  // ---------------------------------------------------------------------
+  // L'INTEGRALE RESTE CONSULTABLE (option B, 10/09)
+  //
+  // C'est le prix du resume, et la seule chose qui distingue un resume honnete
+  // d'un ecran qui parle a la place du moteur : ce qui est REELLEMENT parti a
+  // l'agent doit rester atteignable depuis la conversation. On ne se contente
+  // pas de verifier que le depli EXISTE - un depli qui s'ouvrirait sur autre
+  // chose, ou sur un resume de plus, satisferait "il existe". On l'OUVRE et on
+  // compare au texte que le moteur a compose.
+  // ---------------------------------------------------------------------
+  const depliOuvert = await s.page.evaluate(() => {
+    const d = document.querySelector('[data-surface="panneau-agent"] [data-consigne-depli]');
+    if (!d) return null;
+    d.open = true;
+    return (
+      d.querySelector("[data-consigne-integrale]")?.innerText ?? ""
+    );
+  });
+  const attendue = consigneImport(SOURCE);
+  // Deux fragments ECARTES du texte : le debut, et une phrase de la fin. Un
+  // depli tronque (une seule ligne rendue, un resume de plus) passerait le
+  // premier controle et pas le second.
+  const integraleLisible =
+    typeof depliOuvert === "string" &&
+    depliOuvert.includes("Importe le projet situe dans") &&
+    depliOuvert.includes(attendue.split("\n").filter(Boolean).at(-1).slice(0, 40));
+  check(
+    integraleLisible,
+    integraleLisible
+      ? "le depli rend la consigne INTEGRALE : ce qui est parti a l'agent reste verifiable depuis le fil"
+      : `la consigne integrale n'est pas consultable (${depliOuvert === null ? "aucun depli" : `${depliOuvert.length} caractere(s) rendus`}) : le fil ne montre qu'un resume compose ailleurs`,
+  );
+  await settle(s.page, { extraMs: 300 });
+  await s.page.screenshot({ path: capture("intendance-consigne-depliee.png") });
 
   // ---------------------------------------------------------------------
   // GARDE ANTI-TAUTOLOGIE, portee par le DECOR
