@@ -1,6 +1,7 @@
 // Etats degrades de la fenetre d'agent. Chacun correspond a un etat REEL du
 // moteur et se declenche sur un evenement, jamais sur une supposition :
-//   ConnectingState  -> avant supervisor.ready
+//   ConnectingState  -> avant supervisor.ready (au demarrage, il est sous le
+//                       rideau de chargement : RideauChargement.tsx, lot 0b-2)
 //   StartingState    -> agent.status === "starting" (6b)
 //   StoppedState     -> agent.status === "stopped" (6a)
 //   ChannelBanner    -> channel.down pour le canal de l'agent (6e)
@@ -74,8 +75,9 @@ export function ConnectingState({
             facon d'avoir une ombre dans ce systeme, et il faut la demander.
             Le lot 0a avait pose --rk-ombre et --rk-ombre-dure sans lecteur en
             l'ecrivant : "un jeton sans consommateur n'est pas une garantie".
-            Cet ecran est le lecteur, et c'est la famille visuelle que le rideau
-            de chargement rejoindra au lot 0b-2. */}
+            Cet ecran est le lecteur. C'est aussi sur lui que le rideau de
+            chargement se leve quand le moteur tombe au demarrage (lot 0b-2,
+            RideauChargement.tsx) : l'echec du rideau n'a pas d'ecran a lui. */}
         <div className="rk-carte rk-ombre-dure flex w-full max-w-[70ch] flex-col">
           <div className="flex items-center gap-3 border-b border-rk-rule px-5 py-3">
             {/* Vermillon : il y a un geste a faire, et il est dit plus bas. */}

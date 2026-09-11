@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOT 0a LIVRE
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0a ET 0b-1 EN PROD, LOT 0b-2 LIVRE
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -150,7 +150,8 @@ rendait la verification de N'IMPORTE QUEL lot ininterpretable).
    gracieusement par conception) ; un vecteur qui en aurait besoin passe son `ROSTER_QMD_BIN`.
 
 **Lot 0b-1 - barre haute V7, composants de base, micro-lot moteur. LIVRE le
-2026-09-11 (branche `feature/berlioz-v7-lot0b-barre-haute-rideau`).** Le RIDEAU est
+2026-09-11 (branche `feature/berlioz-v7-lot0b-barre-haute-rideau`), MERGE (PR #180,
+main `28fcbcc`) ET DEPLOYE le 11/09 a 01h59.** Le RIDEAU est
 coupe en lot 0b-2 : profils de risque distincts (presentation d'un cote, chemin de
 demarrage et moteur de l'autre), decoupe pre-autorisee dans l'ordre.
 
@@ -255,7 +256,109 @@ reference prise sur `main` (`dc1c3db`) avant la premiere ligne - zero nouveau ro
 `verify:barre` (30 assertions, neuf) VERT levier compris ; `verify:theme` VERT ;
 `verify:contraste` **0 texte sous le seuil** sur 8 surfaces ; `test:unit` **293 pass**.
 
-**Lot 0b-2 (rideau) et lots 1 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lot 0b-2 - rideau de chargement. LIVRE le 2026-09-11 (branche
+`feature/berlioz-v7-lot0b2-rideau`, PR non mergee).** La piste 05 de la maquette,
+pilotee par les FAITS du moteur et jamais par sa minuterie (decision D6).
+
+- **Quatre etapes, quatre faits.** CONNEXION = le transport s'est ouvert
+  (`agentHost.start()` resolu) ; SYSTEME = `supervisor.ready` ; AGENTS = l'inventaire
+  est charge (fin de loadLists, l'instant ou l'application devient utilisable) ; PRET =
+  le premier VERDICT du moteur sur le quota (`quota.observed`, ou un `quota.get` qui
+  porte deja une mesure), ou un delai DECLARE de 2 s. Un fait posterieur prouve les
+  anterieurs. Chaque chiffre de l'horloge geante se fige quand son etape est franchie :
+  un chiffre qui roule est une etape qui attend. Derivation pure dans
+  `src/lib/rideau.mjs` (14 tests), composant `RideauChargement.tsx`, jalons dans le hook
+  `useRoster` mais HORS du reducteur, que la spec §2 fige.
+- **L'echec ne se declare pas plus facilement que PRET.** Il faut que le transport
+  RENONCE (`start()` rejete) ou qu'il TOMBE apres s'etre ouvert ; un `host.down` seul
+  ne suffit pas. Trouve en chemin, et c'est le point le plus important du lot : au
+  reveil de WSL, chaque tentative de connexion ratee emet un `host.down` "transport
+  ferme" (l'onclose de `#connecterWs` appelle `failPending` meme sur une socket jamais
+  ouverte) pendant que le transport continue de retenter. La premiere version du rideau
+  peignait l'echec sur n'importe quel `host.down` : elle l'aurait fait tomber a chaque
+  demarrage a froid, donc chaque matin, WSL etant arrete a 02:00. Aucun vecteur
+  navigateur ne pouvait le voir, puisqu'en navigateur il n'y a pas de backoff : c'est la
+  lecture du transport, en remontant un rouge d'une autre nature, qui l'a montre. Tenu
+  par deux tests purs (R13, R14) ; le chemin natif lui-meme reste NON MESURE.
+- **Sans moteur, le rideau se leve sur l'ecran "moteur injoignable"** de `states.tsx`,
+  qui porte la raison mot pour mot. Aucun ecran d'echec de plus.
+- **Levier `rideau-moteur-muet`** : le rideau reprend la minuterie 4 x 750 ms de la
+  maquette. Sous lui, `verify:rideau` voit PRET peint sans moteur (F1) et sans
+  `supervisor.ready` (F2) : les deux temoins "jamais PRET" savent rougir. 13 tests purs
+  sur 14 rougissent aussi ; le 14e juge la forme, que le levier ne touche pas.
+- **Mouvement** : les chiffres qui roulent, le deux-points qui clignote et le vol
+  s'arretent sous `prefers-reduced-motion` ET quand la fenetre est cachee
+  (`visibilitychange`), mesures dans le vecteur des deux cotes (M1 a M3).
+- **Ecarts nommes a la maquette** : les etapes en attente passent de .35 d'opacite
+  (2,92:1) a l'attenue du rideau (5,36:1 en clair, 5,41:1 en sombre) ; chaque etape
+  porte une puce pleine ou creuse, la couleur n'etant jamais seule ; "SYSTEME" prend
+  son accent ; l'etape qui tombe est un aplat orange (5,37:1) ; le voile reste sombre
+  dans les deux modes (design system 2.3). L'horloge vole vers la BARRE HAUTE et pas
+  vers le ciel, qui arrive au lot 1 : la fonte change a l'atterrissage (Archivo Black
+  vers Space Mono), par une coupe franche. A reprendre quand la cible sera l'horloge du
+  ciel.
+- **L'ombre de texte est ouverte** (`.rk-ombre-texte-dure`) pour son seul
+  consommateur, comme `index.css` l'annoncait depuis le lot 0b-1.
+- **RESIDU DU 0b-1 FERME.** `ECHEC-18-donnees-mesurees.png`, arrive dans #180 a cote
+  d'un 18 vert, montrait la barre avec le quota NON MESURE : l'etat d'avant la fixture,
+  donc un run intermediaire. Cause : `berlioz-surfaces` ecrivait les `ECHEC-*` et ne les
+  effacait jamais. Ils sont desormais retires au debut de chaque run, et ECHEC-18 quitte
+  le depot par ce seul correctif.
+
+**OUVERT, A DISPATCHER - micro-lot moteur : retry court avec backoff sur le premier
+appel usage (429).** Non fait : hors lot, decision Jarvis du 11/09. Mesure du 11/09 :
+echec 429 a 190 ms, succes au poll suivant a 56,7 s. Le rideau ne l'attend pas : un
+echec de premiere mesure emet quand meme `quota.observed` (mesure dans `verify:rideau`,
+R2), le rideau passe PRET dessus, et c'est la jauge qui dit "non mesure" jusqu'au poll
+suivant - c'est elle que le retry fermerait.
+
+**OUVERT - defaut du transport en mode navigateur : la raison precise est ecrasee.**
+Sans moteur, `start()` rejette avec "moteur injoignable (ws://...). En dev : node
+sidecar/src/dev-bridge.mjs", puis l'onclose qui suit emet "transport ferme", qui
+l'ecrase dans l'etat. La carte porte donc "transport ferme" ; c'etait deja le cas sur
+main avant le lot 0b-1 (`verify/captures/berlioz/avant/16-moteur-injoignable.png`). En
+natif, la raison finale est la precise, emise apres le backoff. Hors lot : spec §2, le
+transport ne bouge pas pendant la refonte.
+
+**OUVERT, A ARBITRER PAR JARVIS - captures qu'aucun run ne reecrit plus.**
+`08-assistant-canal.png` (01/08, surface retiree le 28/08), `24-ordre-clos.png` et
+`25-backlog-chantier.png` (02/08, vecteurs morts) restent dans
+`verify/captures/berlioz/apres/` et se lisent comme des surfaces capturees par le jeu.
+Le correctif du 0b-2 ne retire que les `ECHEC-*` ; retirer ceux-la est une decision pour
+qui relit.
+
+**CE QUE LE RIDEAU NE VOIT PAS** : un `agent.list` en echec est avale par le repli de
+`loadLists` (liste vide). AGENTS se franchit alors quand meme, et la fenetre ouvre sur
+"Creez votre premier agent". Defaut anterieur, nomme ici, non corrige.
+
+**OUVERT - deux captures du jeu ne sont pas reproductibles, par construction du decor
+(mesure du 11/09).** Tant que ce n'est pas corrige, un diff sur ces deux captures ne dit
+rien d'un lot.
+- `07-canaux` : le canal du decor porte un jeton factice, et le connecteur always-on appelle
+  le VRAI `api.telegram.org` (`sidecar/src/telegram/api.mjs`). La puce dit "tg:veille" ou
+  "tg:veille (rompu)" selon qu'un echec est deja compte au moment de la capture (2 178
+  pixels de difference, la puce seule). Seam existant que le vecteur ne pose pas :
+  `ROSTER_TG_TRANSPORT`.
+- `11-vue-mobile` : la capture court contre les reponses asynchrones du panneau. Sur main
+  elle a ete prise avant elles ("Lecture de l'etat...", "Mesure du reseau...") ; au run
+  final du 0b-2, apres, avec l'adresse tailnet REELLE du poste et un horodatage a l'heure
+  REELLE ("Non mesure a 08:35:26"). Au premier run du meme lot, elle etait identique a
+  main. Le fichier a aussi change aux deux lots precedents ; je ne les ai pas relus image
+  par image.
+Meme famille que le quota du 0b-1 : un vecteur qui lit l'environnement reel.
+
+**Preuves du lot 0b-2** (run final du 11/09, sur le code definitif et un arbre immobile) :
+`verify:rideau` **42 assertions VERTES**, leviers compris - sous `rideau-moteur-muet`, PRET
+est peint sans moteur et sans `supervisor.ready` ; `src/lib/rideau.test.mjs` **14/14**, et
+**13 rouges sur 14** sous levier ; `verify:berlioz` **28 OK / 4 FAIL**, MEMES noms que la
+reference (`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`, `25-backlog-chantier`),
+zero nouveau rouge ; `verify:theme` et `verify:barre` VERTS ; `verify:contraste` **0 texte
+sous le seuil** sur 8 surfaces ; `test:unit` **309 pass** (295 + 14) ; gate `verify-web`
+(typecheck, build) VERTE. Captures : **19 des 21** captures du jeu apres sont identiques a
+l'octet a celles de main ; `07-canaux` et `11-vue-mobile` changent pour les raisons de
+harnais ci-dessus.
+
+**Lots 1 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 

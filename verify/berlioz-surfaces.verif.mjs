@@ -36,6 +36,25 @@ const JEU = process.env.BERLIOZ_JEU ?? "apres";
 const OUT = path.join("verify/captures/berlioz", JEU);
 fs.mkdirSync(OUT, { recursive: true });
 
+// LES CAPTURES D'ECHEC D'UN RUN PRECEDENT SONT RETIREES AVANT DE COMMENCER.
+//
+// Une capture `ECHEC-<surface>.png` affirme que CE run a manque cette surface.
+// Or rien ne l'effacait : ecrite par un run intermediaire, elle survivait au run
+// vert suivant et partait dans le commit du jeu. C'est arrive au lot 0b-1 (PR
+// #180, mesure du 11/09 au lot 0b-2) : `ECHEC-18-donnees-mesurees.png` montrait
+// la barre haute avec le quota NON MESURE - l'etat d'avant la fixture d'usage -
+// a cote de `18-donnees-mesurees.png`, prise par le run final avec 68 % et 24 %.
+// Une piece a conviction qui ne dit pas de quel run elle vient ment par
+// anciennete.
+//
+// Seules les ECHEC sont retirees. Les captures ordinaires sont reecrites a
+// chaque run ; celles qu'aucun run ne reecrit plus (08-assistant-canal du 01/08,
+// 24-ordre-clos et 25-backlog-chantier du 02/08, surfaces retirees ou vecteurs
+// morts) sont une autre question, nommee au backlog et laissee a qui relira.
+for (const f of fs.readdirSync(OUT)) {
+  if (f.startsWith("ECHEC-")) fs.rmSync(path.join(OUT, f));
+}
+
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
 
 // ---------------------------------------------------------------------------
