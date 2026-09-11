@@ -519,13 +519,14 @@
   *:not(.rk-ombre-dure) {
     box-shadow: none !important;
   }
-  /* L'OMBRE DE TEXTE est ouverte depuis le lot 0b-2, pour son seul
-     consommateur V7 : l'horloge geante du rideau de chargement (design system
-     3 et 4, "text-shadow 6px 6px 0, jamais de blur"). Meme ouverture
-     nominative que l'ombre de boite et que `.rk-rond` : il faut porter
-     `.rk-ombre-texte-dure`. Elle DESCEND aux enfants, a la difference de
-     `.rk-ombre-dure` : les chiffres de l'horloge sont des enfants, et une ombre
-     de texte n'a pas d'anneau de focus a faire revenir par megarde. */
+  /* L'OMBRE DE TEXTE est ouverte depuis le lot 0b-2, pour les deux seuls
+     consommateurs V7 : l'horloge geante du rideau de chargement et la grande
+     horloge du ciel de l'accueil (lot 1a) - design system 3 et 4, "text-shadow
+     6px 6px 0, jamais de blur". Meme ouverture nominative que l'ombre de boite
+     et que `.rk-rond` : il faut porter `.rk-ombre-texte-dure`. Elle DESCEND aux
+     enfants, a la difference de `.rk-ombre-dure` : les chiffres d'une horloge
+     sont des enfants, et une ombre de texte n'a pas d'anneau de focus a faire
+     revenir par megarde. */
   *:not(.rk-ombre-texte-dure):not(.rk-ombre-texte-dure *) {
     text-shadow: none !important;
   }
@@ -835,7 +836,8 @@
   .rk-rideau[data-cache] .rk-rideau-horloge .c { animation-play-state: paused; }
   .rk-rideau-horloge.vol {
     color: var(--rk-rideau-vol-couleur, var(--rk-rideau-encre));
-    text-shadow: 0 0 0 transparent;
+    /* L'ombre de la cible, a l'echelle d'arrivee (RideauChargement, vol). */
+    text-shadow: var(--rk-rideau-vol-ombre, 0 0 0 transparent);
     transition:
       transform .75s cubic-bezier(.3, 0, 0, 1),
       color .75s cubic-bezier(.3, 0, 0, 1),
@@ -963,4 +965,268 @@
      dispense de la regle de rayon zero, d'ou son nom explicite : on ne peut
      pas arrondir quelque chose par megarde, il faut le demander. */
   .rk-rond { border-radius: 9999px; }
+
+  /* ------------------------------------------------------------------ *
+   * LE CIEL DE L'ACCUEIL - zone 3 de la maquette (berlioz-home.html
+   * l.151-253 et l.319-523), lot 1a. Les couleurs viennent de lib/ciel.mjs,
+   * posees en variables sur `.rk-ciel` par TableauDeBord.tsx : la fenetre est
+   * polychrome, le reste du systeme ne l'est pas.
+   *
+   * Ecarts nommes a la maquette, tous pour la lecture :
+   *  - l'horloge porte un CONTOUR dur et opaque de 2 px (voir lib/ciel.mjs) ;
+   *  - un creneau passe est barre et ATTENUE (--rk-dim, 4,63:1), au lieu
+   *    d'une opacite .35 illisible ; ses liens et son bouton fantome passent
+   *    de .55 / .40 d'opacite a l'attenue du systeme ;
+   *  - une note cochee se remplit d'ENCRE, pas d'orange : c'est un fait, pas
+   *    un geste qui attend ;
+   *  - chaque note garde son bouton de suppression (D7).
+   * ------------------------------------------------------------------ */
+  .rk-ciel {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    background: var(--ciel-fond);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-ciel-couche {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    -webkit-mask-repeat: repeat;
+    mask-repeat: repeat;
+  }
+  /* Masques monochromes de la maquette (l.223-240), recolores par l'heure. */
+  .rk-ciel-etoiles {
+    background-color: var(--ciel-etoile);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='4' y='6' width='1' height='1'/%3E%3Crect x='50' y='13' width='1' height='1'/%3E%3Crect x='88' y='8' width='1' height='1'/%3E%3Crect x='46' y='34' width='1' height='1'/%3E%3Crect x='90' y='30' width='1' height='1'/%3E%3Crect x='22' y='30' width='1' height='1'/%3E%3Crect x='70' y='18' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='4' y='6' width='1' height='1'/%3E%3Crect x='50' y='13' width='1' height='1'/%3E%3Crect x='88' y='8' width='1' height='1'/%3E%3Crect x='46' y='34' width='1' height='1'/%3E%3Crect x='90' y='30' width='1' height='1'/%3E%3Crect x='22' y='30' width='1' height='1'/%3E%3Crect x='70' y='18' width='1' height='1'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 384px 160px;
+    mask-size: 384px 160px;
+  }
+  .rk-ciel-nuages-2 {
+    background-color: var(--ciel-nuage-2);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 288px 120px;
+    mask-size: 288px 120px;
+    /* 140 s : la couche lointaine derive plus lentement (design system 7). */
+    animation: rk-ciel-derive-2 140s linear infinite;
+  }
+  .rk-ciel-nuages-1 {
+    background-color: var(--ciel-nuage-1);
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
+    -webkit-mask-size: 432px 180px;
+    mask-size: 432px 180px;
+    animation: rk-ciel-derive-1 90s linear infinite;
+  }
+  @keyframes rk-ciel-derive-1 { to { -webkit-mask-position: 432px 0; mask-position: 432px 0; } }
+  @keyframes rk-ciel-derive-2 { to { -webkit-mask-position: -288px 0; mask-position: -288px 0; } }
+  /* Personne ne regarde : les nuages s'arretent (spec §2, fluidite). */
+  .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
+  .rk-ciel-rangee {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 24px;
+    padding: 30px 26px;
+    align-items: start;
+  }
+  /* --- l'horloge, posee sur le ciel --- */
+  .rk-ciel-horloge {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    color: var(--ciel-encre);
+  }
+  .rk-ciel-heure {
+    display: flex;
+    align-items: baseline;
+    font-family: var(--rk-display);
+    font-size: clamp(76px, 9vw, 148px);
+    line-height: .88;
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ciel-encre);
+    /* Le contour de 2 px, en huit directions, puis l'ombre dure de 6 px de la
+       maquette. Aucun flou : une ombre de ce systeme est un decalage net. */
+    text-shadow:
+      2px 0 0 var(--ciel-contour), -2px 0 0 var(--ciel-contour),
+      0 2px 0 var(--ciel-contour), 0 -2px 0 var(--ciel-contour),
+      2px 2px 0 var(--ciel-contour), -2px -2px 0 var(--ciel-contour),
+      2px -2px 0 var(--ciel-contour), -2px 2px 0 var(--ciel-contour),
+      6px 6px 0 var(--ciel-ombre-horloge);
+  }
+  .rk-ciel-deux-points { color: var(--rk-accent); }
+  .rk-ciel-puce {
+    align-self: flex-start;
+    color: var(--ciel-encre);
+    background: var(--ciel-ombre-horloge);
+    text-transform: uppercase;
+  }
+  .rk-ciel-date {
+    margin-top: 18px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .2em;
+  }
+  .rk-ciel-fuseau {
+    margin-top: 4px;
+    padding: 4px 10px;
+    font-size: 10px;
+    letter-spacing: .14em;
+  }
+  /* --- les cartes, posees sur le ciel : l'ombre dure prend la teinte de
+     l'heure (--rk-ombre surchargee par variablesCiel) --- */
+  .rk-ciel-carte {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+    color: var(--rk-text);
+  }
+  .rk-ciel-carte--notes { align-self: stretch; }
+  .rk-ciel-entete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 16px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-ciel-entete--filet { border-top: 1px solid var(--rk-rule); }
+  .rk-ciel-lien {
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-ciel-lien:hover { color: var(--rk-text); }
+  .rk-ciel-vide { padding: 10px 16px; font-size: 12px; color: var(--rk-dim); }
+  /* --- les creneaux du jour --- */
+  .rk-ciel-creneaux { max-height: 132px; overflow-y: auto; }
+  .rk-creneau {
+    position: relative;
+    display: grid;
+    grid-template-columns: 92px 1fr auto;
+    gap: 12px;
+    align-items: baseline;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--rk-line-faint);
+  }
+  .rk-creneau:last-child { border-bottom: none; }
+  .rk-creneau-plage {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rk-creneau-titre { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-creneau-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-accent-txt);
+  }
+  .rk-creneau[data-statut="passe"] { color: var(--rk-dim); }
+  .rk-creneau[data-statut="passe"] .rk-creneau-titre { text-decoration: line-through; }
+  .rk-creneau[data-statut="en-cours"] { background: var(--rk-panel); }
+  .rk-creneau[data-statut="en-cours"]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    background: var(--rk-accent);
+  }
+  /* --- les emails --- */
+  .rk-ciel-mails { max-height: 138px; overflow-y: auto; }
+  .rk-mail {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
+    align-items: center;
+    padding: 9px 16px;
+    border-bottom: 1px solid var(--rk-line);
+  }
+  .rk-mail:last-child { border-bottom: none; }
+  .rk-mail-point { width: 8px; height: 8px; flex: none; background: var(--rk-accent); }
+  .rk-mail-point--lu { background: transparent; border: 1px solid var(--rk-dim); }
+  .rk-mail-de { display: block; font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-mail[data-lu] .rk-mail-de { font-weight: 400; color: var(--rk-dim); }
+  .rk-mail-sujet { display: block; font-size: 11px; color: var(--rk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-mail-heure { font-size: 10px; color: var(--rk-dim); font-variant-numeric: tabular-nums; }
+  /* --- les notes --- */
+  .rk-ciel-notes { flex: 1; max-height: 168px; overflow-y: auto; }
+  .rk-note {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+    align-items: center;
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--rk-line-faint);
+    font-size: 12px;
+  }
+  .rk-note:last-child { border-bottom: none; }
+  .rk-note-case { width: 13px; height: 13px; flex: none; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-note[data-fait] .rk-note-case { background: var(--rk-text); }
+  .rk-note-texte { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-note[data-fait] .rk-note-texte { text-decoration: line-through; color: var(--rk-dim); }
+  .rk-note-suppr { padding: 0 4px; font-size: 15px; line-height: 1; color: var(--rk-dim); }
+  .rk-note-suppr:hover { color: var(--rk-accent-txt); }
+  /* --- le pied : "+ Nouvelle tache" replie, puis le composeur --- */
+  .rk-ciel-pied { margin-top: auto; border-top: 1px solid var(--rk-rule); }
+  .rk-ciel-fantome {
+    display: block;
+    width: 100%;
+    padding: 10px 16px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-ciel-fantome:hover { color: var(--rk-text); background: var(--rk-sel); }
+  .rk-ciel-composeur {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 16px 12px;
+    background: var(--rk-panel);
+  }
+  .rk-ciel-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+  }
+  .rk-ciel-choix { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--rk-text); }
+  .rk-ciel-choix-case { width: 11px; height: 11px; flex: none; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-ciel-choix[aria-pressed="true"] .rk-ciel-choix-case { background: var(--rk-accent); }
+  .rk-ciel-fermer { margin-left: auto; font-weight: 700; color: var(--rk-dim); }
+  .rk-ciel-fermer:hover { color: var(--rk-text); }
+  /* --- ce qui se comprime en premier : la hauteur. Sous 800 px, le ciel
+     rend de la place au registre des agents, qui est ce qu'on vient lire. --- */
+  @media (max-height: 800px) {
+    .rk-ciel-rangee { padding: 18px 22px; }
+    .rk-ciel-creneaux { max-height: 98px; }
+    .rk-ciel-mails { max-height: 92px; }
+    .rk-ciel-notes { max-height: 120px; }
+    .rk-ciel-date { margin-top: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-ciel-couche { animation: none; }
+  }
 }
