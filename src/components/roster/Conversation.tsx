@@ -315,6 +315,7 @@ export function Conversation({
   observed,
   toolTrace = [],
   approvalCard = null,
+  attenteOutil = null,
 }: {
   /** Identite STABLE du fil. `agentName` est un libelle, il peut changer sans
    *  que le fil change - la position se range donc par slug. */
@@ -326,6 +327,10 @@ export function Conversation({
   observed?: ObservedState;
   toolTrace?: { id: string; name: string; done: boolean }[];
   approvalCard?: ReactNode;
+  /** L'outil de la demande d'accord en attente, lu dans la demande elle-meme
+   *  (`ApprovalEntry.tool`). La cellule Outil de la barre de juillet le disait ;
+   *  la barre 1n ne l'a plus (lot 2c), et la carte ne le nomme pas. */
+  attenteOutil?: string | null;
 }) {
   const filRef = useRef<HTMLDivElement>(null);
   // La colonne des messages, dont on observe la HAUTEUR (ancrage, lot 2b).
@@ -527,9 +532,11 @@ export function Conversation({
         <ActiviteEnCours observed={observed} tourDebut={debutTourValide(messages)} agentName={agentName} />
         {approvalCard && (
           // ATTEND VOTRE ACCORD (maquette `wait`) : le tour est suspendu sur la
-          // carte qui suit, et le fil le dit avant elle.
-          <div className="rk-reflechit rk-reflechit--attente" data-etat="attente">
-            <span>Attend votre accord</span>
+          // carte qui suit, et le fil le dit avant elle. Il NOMME l'outil (lot
+          // 2c) : une demande que le hub ne classe pas ("other") n'a sur la carte
+          // ni nature ni commande, et rien d'autre ne dirait lequel attend.
+          <div className="rk-reflechit rk-reflechit--attente" data-etat="attente" data-outil={attenteOutil ?? undefined}>
+            <span>Attend votre accord{attenteOutil ? ` · ${attenteOutil}` : ""}</span>
             <span aria-hidden="true" className="rk-reflechit-trait" />
           </div>
         )}

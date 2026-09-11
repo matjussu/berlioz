@@ -285,6 +285,7 @@ export function AgentPane({
               <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
             )
           }
+          attenteOutil={pending?.tool ?? null}
         />
       )}
 
