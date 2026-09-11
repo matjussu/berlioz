@@ -61,6 +61,7 @@ import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { AgentSettings } from "./AgentSettings";
 import { ConnectingState } from "./states";
+import { RideauChargement } from "./RideauChargement";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 function channelForAgent(
@@ -122,6 +123,30 @@ export function RosterWindow() {
     return st != null && st !== STATUS.STOPPED && st !== STATUS.ERROR;
   }).length;
 
+  // LE RIDEAU DE CHARGEMENT (lot 0b-2). Il est rendu dans les DEUX branches
+  // ci-dessous, et c'est le meme composant qui doit vivre de l'une a l'autre :
+  // il couvre le demarrage et ne se retire qu'APRES le passage a "ready" (son
+  // horloge vole vers la barre haute, qui n'existe que dans la seconde
+  // branche). Les deux racines sont le meme `div` au meme rang, donc React les
+  // reconcilie ; la cle fait le reste. Sans elle, le rideau changerait de rang
+  // parmi les enfants, serait demonte puis remonte au passage, et rejouerait sa
+  // sequence depuis zero. verify/rideau.verif.mjs le garde (`data-montage`).
+  const rideau = (
+    <RideauChargement
+      key="rideau"
+      jalons={{
+        ...r.demarrage,
+        // LE VERDICT DU QUOTA : le premier `quota.observed`, OU une reponse de
+        // `quota.get` qui porte DEJA une mesure (ou un "sans objet"). Une
+        // reponse "non mesure" de quota.get ne compte pas : elle tombe aussi
+        // bien avant la premiere tentative de mesure qu'apres un echec.
+        quota: r.demarrage.quota || (state.quota !== null && state.quota.etat !== "non-mesure"),
+        inventaire: state.phase === "ready",
+        hostDown: state.hostDown,
+      }}
+    />
+  );
+
   // ECRAN DE SECOURS. Trois cas le declenchent : le moteur n'a pas encore
   // repondu (boot), il a REFUSE de demarrer (boot), ou il est TOMBE en cours de
   // session. `hostDown` porte sa raison, mot pour mot.
@@ -148,6 +173,7 @@ export function RosterWindow() {
             enSession={state.phase === "ready"}
           />
         </main>
+        {rideau}
       </div>
     );
   }
@@ -366,6 +392,7 @@ export function RosterWindow() {
           </div>
         </div>
       )}
+      {rideau}
     </div>
   );
 }

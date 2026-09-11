@@ -349,6 +349,21 @@
     --rk-hachure-orange: repeating-linear-gradient(45deg, transparent 0 3px, rgba(255, 74, 0, .9) 3px 4px);
     --rk-ombre: var(--v7-encre);
     --rk-ombre-dure: 6px 6px 0;
+
+    /* RIDEAU DE CHARGEMENT (lot 0b-2). Une GRANDE surface d'encre, que le
+       design system ramene a une valeur sombre dans les deux modes (2.3, "on
+       ne peint pas un pave blanc dans une console de nuit") la ou un plein
+       d'encre ordinaire s'inverse. D'ou des jetons a part plutot que --rk-act.
+       Mesure du 2026-09-11, formule de verify/contraste-clair.verif.mjs :
+       encre du rideau sur son fond 15,27:1 (clair) et 16,49:1 (sombre) ; son
+       attenue 5,36:1 et 5,41:1. L'attenue est l'opacite .55 que la maquette
+       donne a ses chiffres qui roulent ; ses etapes en attente, a .35,
+       tombaient a 2,92:1 et sont remontees a la meme valeur. L'orange du
+       deux-points sur ce fond : 5,37:1 et 5,84:1. */
+    --rk-rideau-fond: var(--v7-encre);
+    --rk-rideau-encre: var(--v7-papier);
+    --rk-rideau-attenue: #8C8C89;
+    --rk-rideau-filet: rgb(236 236 232 / .35);
 }
 
 /* -------------------------------------------------------------------- *
@@ -429,6 +444,13 @@
        l'encre claire (tokens.css : --shadow vaut #000 en mode sombre). Une
        ombre en encre claire serait un halo. */
     --rk-ombre: #000;
+
+    /* Le rideau reste sombre : son fond passe au papier SOMBRE, pas a l'encre
+       claire (voir le bloc clair, mesures comprises). */
+    --rk-rideau-fond: var(--v7-papier);
+    --rk-rideau-encre: var(--v7-encre);
+    --rk-rideau-attenue: #888682;
+    --rk-rideau-filet: rgb(237 235 228 / .35);
 }
 
 /* -------------------------------------------------------------------- *
@@ -497,10 +519,14 @@
   *:not(.rk-ombre-dure) {
     box-shadow: none !important;
   }
-  /* L'ombre de TEXTE, elle, reste fermee : son seul consommateur V7 est
-     l'horloge geante du rideau (design system 3, `6px 6px 0`), qui arrive au
-     lot 0b-2. On ouvrira en meme temps qu'on posera le consommateur. */
-  * {
+  /* L'OMBRE DE TEXTE est ouverte depuis le lot 0b-2, pour son seul
+     consommateur V7 : l'horloge geante du rideau de chargement (design system
+     3 et 4, "text-shadow 6px 6px 0, jamais de blur"). Meme ouverture
+     nominative que l'ombre de boite et que `.rk-rond` : il faut porter
+     `.rk-ombre-texte-dure`. Elle DESCEND aux enfants, a la difference de
+     `.rk-ombre-dure` : les chiffres de l'horloge sont des enfants, et une ombre
+     de texte n'a pas d'anneau de focus a faire revenir par megarde. */
+  *:not(.rk-ombre-texte-dure):not(.rk-ombre-texte-dure *) {
     text-shadow: none !important;
   }
   /* CONSEQUENCE A TRAITER, PAS A SUBIR : les primitives shadcn dessinent leur
@@ -702,8 +728,9 @@
    *
    * La classe `.rk-ombre-dure` est ce qui LEVE la regle `box-shadow: none` de
    * @layer base ; elle est separee de `.rk-carte` pour qu'une surface qui n'est
-   * pas une carte (le rideau, au lot 0b-2) puisse porter l'ombre sans heriter
-   * du fond ni du filet.
+   * pas une carte puisse porter l'ombre sans heriter du fond ni du filet. Le
+   * rideau du lot 0b-2, cite ici comme premier candidat, n'en a finalement pas
+   * eu l'usage : son ombre est une ombre de TEXTE (`.rk-ombre-texte-dure`).
    * ------------------------------------------------------------------ */
   .rk-ombre-dure {
     box-shadow: var(--rk-ombre-dure) var(--rk-ombre);
@@ -711,6 +738,159 @@
   .rk-carte {
     background: var(--rk-panel);
     border: 1px solid var(--rk-rule);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * RIDEAU DE CHARGEMENT - la piste 05 de la maquette (berlioz-home.html
+   * l.720-743), pilotee par les faits du moteur (lib/rideau.mjs,
+   * RideauChargement.tsx).
+   *
+   * Trois ecarts a la maquette, tous pour la lecture :
+   *  - les etapes en attente passent de .35 d'opacite (2,92:1) a l'attenue
+   *    du rideau (5,36:1) : une etape qui attend est une information ;
+   *  - chaque etape porte une PUCE, pleine si franchie, creuse sinon (le
+   *    langage des chips, .rk-chip-sq / .rk-chip-sqh) : la clarte seule ne
+   *    distingue pas "franchie" de "en attente" pour qui la percoit mal ;
+   *  - l'etape qui tombe est un APLAT ORANGE a l'encre, 5,37:1. La maquette
+   *    n'avait pas d'echec a peindre.
+   * ------------------------------------------------------------------ */
+  .rk-rideau {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    /* Aucun clic n'est pris : sous le rideau, pendant le demarrage, il n'y a
+       rien a atteindre, et pendant sa sortie l'application est deja prete. */
+    pointer-events: none;
+    color: var(--rk-rideau-encre);
+    font-variant-numeric: tabular-nums;
+  }
+  .rk-rideau-voile {
+    position: absolute;
+    inset: 0;
+    background: var(--rk-rideau-fond);
+  }
+  .rk-rideau[data-phase="vol"] .rk-rideau-voile,
+  .rk-rideau[data-phase="levee"] .rk-rideau-voile {
+    transform: translateY(-100%);
+    transition: transform .7s steps(14, end);
+  }
+  .rk-rideau-marque {
+    position: absolute;
+    left: 64px;
+    top: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--rk-display);
+    font-size: 16px;
+    line-height: 1;
+  }
+  .rk-rideau-marque i {
+    width: 12px;
+    height: 12px;
+    background: var(--rk-accent);
+  }
+  .rk-rideau-date {
+    position: absolute;
+    right: 64px;
+    top: 58px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--rk-rideau-attenue);
+  }
+  .rk-rideau-cadran {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - 40px);
+    transform: translate(-50%, -50%);
+  }
+  .rk-rideau-horloge {
+    display: flex;
+    align-items: baseline;
+    font-family: var(--rk-display);
+    font-size: clamp(120px, 16.6vw, 240px);
+    line-height: .88;
+    letter-spacing: -.02em;
+    text-shadow: .05em .05em 0 var(--rk-accent);
+    transform-origin: 0 0;
+    will-change: transform;
+  }
+  .rk-rideau-horloge .d {
+    width: .66em;
+    text-align: center;
+  }
+  .rk-rideau-horloge .d[data-regle="non"] {
+    color: var(--rk-rideau-attenue);
+    text-shadow: .05em .05em 0 rgb(255 74 0 / .35);
+  }
+  .rk-rideau-horloge .c {
+    width: .4em;
+    text-align: center;
+    color: var(--rk-accent);
+    text-shadow: none;
+    animation: rk-blink 1s step-start infinite;
+  }
+  .rk-rideau[data-cache] .rk-rideau-horloge .c { animation-play-state: paused; }
+  .rk-rideau-horloge.vol {
+    color: var(--rk-rideau-vol-couleur, var(--rk-rideau-encre));
+    text-shadow: 0 0 0 transparent;
+    transition:
+      transform .75s cubic-bezier(.3, 0, 0, 1),
+      color .75s cubic-bezier(.3, 0, 0, 1),
+      text-shadow .75s cubic-bezier(.3, 0, 0, 1);
+  }
+  .rk-rideau-horloge.vol .c {
+    width: auto;
+    animation: none;
+  }
+  .rk-rideau-etapes {
+    position: absolute;
+    left: 50%;
+    top: calc(50% + 160px);
+    transform: translateX(-50%);
+    display: flex;
+    border: 1px solid var(--rk-rideau-filet);
+  }
+  .rk-rideau-etapes span {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 22px;
+    border-right: 1px solid var(--rk-rideau-filet);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .24em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--rk-rideau-attenue);
+  }
+  .rk-rideau-etapes span:last-child { border-right: 0; }
+  .rk-rideau-etapes i {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border: 1px solid currentColor;
+  }
+  .rk-rideau-etapes [data-statut="franchie"] { color: var(--rk-rideau-encre); }
+  .rk-rideau-etapes [data-statut="franchie"] i { background: currentColor; }
+  .rk-rideau-etapes [data-statut="en-cours"] {
+    background: var(--rk-rideau-encre);
+    color: var(--rk-rideau-fond);
+  }
+  .rk-rideau-etapes [data-statut="echec"] {
+    background: var(--rk-accent);
+    color: var(--rk-accent-fg);
+  }
+  .rk-rideau[data-phase="vol"] :is(.rk-rideau-marque, .rk-rideau-date, .rk-rideau-etapes),
+  .rk-rideau[data-phase="levee"] :is(.rk-rideau-marque, .rk-rideau-date, .rk-rideau-etapes, .rk-rideau-cadran) {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-rideau-voile,
+    .rk-rideau-horloge.vol { transition: none !important; }
+    .rk-rideau-horloge .c { animation: none; }
   }
 
   /* ------------------------------------------------------------------ *

@@ -6,7 +6,7 @@
 // oublie l'observabilite : un statut "pret" ou un contexte fige qui survit a
 // la mort du moteur est exactement le bug qu'on a eu aujourd'hui.
 
-import { useEffect, useReducer, useRef, type Dispatch } from "react";
+import { useEffect, useReducer, useRef, useState, type Dispatch } from "react";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import {
   agentHost,
@@ -688,8 +688,43 @@ function reducer(state: RosterState, action: Action): RosterState {
   }
 }
 
+/**
+ * JALONS DU DEMARRAGE de cette fenetre (lot 0b-2) : l'entree du rideau de
+ * chargement. Des FAITS PASSES, pas des etats presents - "le transport s'est
+ * ouvert au moins une fois depuis l'ouverture de la fenetre". Ils ne se
+ * remettent jamais a faux. L'etat PRESENT du moteur, c'est `state.hostDown`.
+ */
+export interface JalonsDemarrage {
+  /** `agentHost.start()` a resolu : `ws.onopen` en chemin WS, spawn en stdio. */
+  transport: boolean;
+  /** `supervisor.ready` recu. */
+  systeme: boolean;
+  /** Premier `quota.observed` recu : le verdict du moteur, mesure ou aveu. */
+  quota: boolean;
+  /** Le transport a RENONCE : `agentHost.start()` a rejete. */
+  abandon: boolean;
+  /** Un `host.down` est arrive APRES l'ouverture du transport. */
+  chute: boolean;
+}
+
+const JALONS_INITIAUX: JalonsDemarrage = {
+  transport: false,
+  systeme: false,
+  quota: false,
+  abandon: false,
+  chute: false,
+};
+
+/** Pose un jalon, sans recreer l'objet s'il l'etait deja (pas de rendu pour rien). */
+const constater =
+  (cle: keyof JalonsDemarrage) =>
+  (d: JalonsDemarrage): JalonsDemarrage =>
+    d[cle] ? d : { ...d, [cle]: true };
+
 export interface RosterApi {
   state: RosterState;
+  /** Jalons du demarrage, pour le rideau de chargement. */
+  demarrage: JalonsDemarrage;
   select: (slug: string) => void;
   /** `null` revient a la vitrine des projets, qui est l'etat par defaut de
    *  l'onglet. On ne charge alors AUCUN digest : la vitrine ne montre pas
@@ -739,9 +774,37 @@ export function useRoster(): RosterApi {
   const currentProject = useRef<string | null>(null);
   currentProject.current = state.selectedProject;
 
+  // LES JALONS DU DEMARRAGE vivent HORS du reducteur, a dessein. La spec de la
+  // refonte (§2, invariants techniques) fige le reducteur : ses 24 champs et sa
+  // remise a zero sur host.down ne bougent pas pendant le chantier. Et ces
+  // booleens ne decrivent pas le moteur, ils racontent cette fenetre.
+  //
+  // `quota` n'est PAS `state.quota !== null`. Le reducteur y range aussi la
+  // reponse de `quota.get` a loadLists, qui rend "non mesure" aussi bien AVANT
+  // la premiere tentative de mesure qu'APRES un echec : ce "non mesure"-la ne
+  // dit pas si le moteur a deja rendu son verdict. Le jalon ne retient donc que
+  // `quota.observed` (usage-oauth.mjs l'emet meme sur un echec) ; RosterWindow
+  // y ajoute une reponse de quota.get qui porte DEJA une mesure, seul cas ou
+  // elle vaut verdict.
+  const [demarrage, setDemarrage] = useState<JalonsDemarrage>(JALONS_INITIAUX);
+  // Le transport s'est-il deja ouvert ? Lu par l'ecouteur au moment ou un
+  // host.down arrive : un ref, parce que l'ecouteur n'est pose qu'une fois.
+  const transportOuvert = useRef(false);
+
   useEffect(() => {
     const off = agentHost.onEvent((ev) => {
       dispatch({ type: "event", ev });
+      // Jalons du rideau : un fait constate une fois reste constate.
+      if (ev.event === "supervisor.ready") setDemarrage(constater("systeme"));
+      if (ev.event === "quota.observed") setDemarrage(constater("quota"));
+      // UNE CHUTE NE COMPTE QUE SI LE TRANSPORT S'ETAIT OUVERT. Au reveil de WSL
+      // (chemin WS natif), chaque tentative de connexion ratee emet un host.down
+      // "transport ferme" : l'onclose de #connecterWs appelle failPending meme
+      // sur une socket jamais ouverte, et WebView2 declenche bien ce close
+      // (agentHost.ts, mesure citee dans #connecterAvecBackoff). Pendant ce
+      // temps le transport RETENTE : ce n'est pas une panne, c'est une attente.
+      // La panne, le transport la dit en renoncant (`abandon`, plus bas).
+      if (ev.event === "host.down" && transportOuvert.current) setDemarrage(constater("chute"));
       // Le tableau de bord se rafraichit sur des EVENEMENTS reels du moteur,
       // il ne sonde pas en boucle : un chiffre affiche correspond donc a un
       // fait qui vient de se produire.
@@ -805,14 +868,24 @@ export function useRoster(): RosterApi {
         void loadLists(dispatch);
       }
     });
-    agentHost.start().catch((e) =>
-      dispatch({ type: "event", ev: { event: "host.down", params: { reason: String(e?.message ?? e) } } }),
-    );
+    agentHost
+      .start()
+      .then(() => {
+        transportOuvert.current = true;
+        setDemarrage(constater("transport"));
+      })
+      .catch((e) => {
+        // Le transport a RENONCE : en natif apres le backoff de reveil, en
+        // navigateur des le premier refus.
+        setDemarrage(constater("abandon"));
+        dispatch({ type: "event", ev: { event: "host.down", params: { reason: String(e?.message ?? e) } } });
+      });
     return off;
   }, []);
 
   return {
     state,
+    demarrage,
     select: (slug) => dispatch({ type: "select", slug }),
     selectProject: (slug) => {
       dispatch({ type: "select-project", slug });

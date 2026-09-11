@@ -290,6 +290,23 @@ const SABOTAGES_UI = {
   // coupe du 10/09 qui revient, avec le debord derriere lui.
   "barre-jauges-jamais-compactes":
     "les jauges de quota gardent leur forme pleine (libelles longs, barres, heure de reinitialisation) quelle que soit la place : a 1024 la barre haute redemande plus de largeur qu'elle n'en a, et le libelle « Quota semaine » redevient coupe comme avant le lot 0b",
+
+  // --- rideau de chargement (refonte V7, lot 0b-2, 11/09) ---
+  //
+  // LA GARANTIE DU RIDEAU : il ne dit jamais PRET sans le moteur (D6). Chaque
+  // etape est franchie par un fait ; sans moteur, le rideau se leve sur l'ecran
+  // "moteur injoignable" et PRET n'est jamais peint.
+  //
+  // Ce levier REMET le defaut exact de la maquette (berlioz-home.html l.1492) :
+  // le rideau cesse d'ecouter le moteur et franchit ses quatre etapes sur une
+  // minuterie de 4 x 750 ms. Il est "muet" au sens de `moteur-mort-session-muet`
+  // : c'est l'ecran qui se tait sur le moteur, pas le moteur qu'on fait taire.
+  // Le vecteur verify/rideau.verif.mjs doit alors ROUGIR - sans moteur, PRET
+  // apparait. Injecte dans le module pur lib/rideau.mjs par le composant ; le
+  // vecteur unitaire src/lib/rideau.test.mjs injecte le meme levier depuis
+  // ROSTER_SABOTAGE.
+  "rideau-moteur-muet":
+    "le rideau de chargement cesse d'ecouter le moteur et franchit ses quatre etapes sur la minuterie de la maquette (4 x 750 ms) : il annonce PRET a trois secondes, moteur demarre ou non",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
