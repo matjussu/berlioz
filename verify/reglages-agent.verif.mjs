@@ -20,8 +20,16 @@
 //   - TROIS TEMOINS, un par levier, dans le meme run : chacun doit rougir.
 //
 // Et des MESURES, dites et non jugees : ce que coutent 480 et 900 px aux quatre
-// sections (colonnes, hauteur a defiler, textes coupes), et ce qui cede a 1024
-// x 700 - l'ordre du 11/09 demande "la largeur mesuree".
+// sections (colonnes, hauteur a defiler, textes coupes, avec le nombre
+// d'elements que l'instrument a regardes), et ce qui cede a 1024 x 700 -
+// l'ordre du 11/09 demande "la largeur mesuree".
+//
+// LE POINT S'ALLUME UN RENDU APRES LE GESTE (clic, brouillon, effet, rendu du
+// parent). Premiere version : le check lisait juste apres le clic, rougissait
+// une fois sur deux (regression du 11/09, 17h52), et le temoin du levier, qui
+// lisait au meme instant, aurait ete vert SANS levier. Le cas nominal et le
+// temoin attendent donc la meme chose : que le brouillon soit etabli (le bouton
+// Annuler des droits n'existe qu'alors), puis un temps de rendu.
 //
 // DECOR : doublure d'agent (sidecar/test/berlioz-child.mjs). ZERO QUOTA.
 
@@ -110,7 +118,6 @@ const ouvrirReglages = async (page, nom, slug) => {
   await page.click(`button[aria-label='Réglages de ${nom}']`);
   await page.waitForFunction((f) => !!document.querySelector(`${f} [data-surface="reglages-agent"]`), FICHE(slug), { timeout: 15_000 });
 };
-const reglagesPresents = (page, slug) => page.evaluate((f) => !!document.querySelector(`${f} [data-surface="reglages-agent"]`), FICHE(slug));
 const attendreAbsents = (page, slug) =>
   page
     .waitForFunction((f) => !document.querySelector(`${f} [data-surface="reglages-agent"]`), FICHE(slug), { timeout: 5000 })
@@ -129,6 +136,13 @@ const pied = (page, slug) =>
   }, FICHE(slug));
 const points = (page, slug) =>
   page.$$eval(`${FICHE(slug)} ${REGLAGES} [role="tab"][data-brouillon]`, (ts) => ts.map((t) => t.getAttribute("data-onglet")));
+/** Le brouillon des droits est ETABLI (le bouton Annuler n'existe que si le
+ *  brouillon differe de l'enregistre), puis le parent a eu le temps de rendre le
+ *  point. Meme attente pour le cas nominal et pour le temoin. */
+const attendreBrouillonDroits = async (page, slug) => {
+  await page.waitForSelector(`${FICHE(slug)} [data-surface="droits-agent"] button:has-text("Annuler")`, { timeout: 5000 });
+  await page.waitForTimeout(400);
+};
 const attendreEcritures = (page, slug, n) =>
   page
     .waitForFunction(([f, v]) => document.querySelector(`${f} [data-pied-reglages]`)?.getAttribute("data-ecritures") === String(v), [FICHE(slug), n], { timeout: 10_000 })
@@ -143,8 +157,8 @@ const mesurerOnglet = (page, slug, onglet) =>
       const panneau = racine?.querySelector(`[role="tabpanel"][data-onglet="${o}"]`);
       const corps = racine?.querySelector(".rk-reglages-corps");
       if (!racine || !panneau || !corps) return null;
-      // TEMOIN DE L'INSTRUMENT : combien d'elements coupables d'une coupure il a
-      // regardes. "0 texte coupe" sur 0 candidat ne dirait rien de la largeur.
+      // TEMOIN DE L'INSTRUMENT : combien d'elements susceptibles d'etre coupes
+      // il a regardes. "0 texte coupe" sur 0 candidat ne dirait rien.
       const candidats = [...panneau.querySelectorAll("*")].filter(
         (e) => e.children.length === 0 && getComputedStyle(e).textOverflow === "ellipsis" && e.checkVisibility({ visibilityProperty: true }),
       );
@@ -164,7 +178,7 @@ const mesurerOnglet = (page, slug, onglet) =>
     [FICHE(slug), onglet],
   );
 const dire = (m) =>
-  `${m.largeur} px, ${m.colonnes} colonne(s), ${m.hauteur} px de contenu pour ${m.visible} visibles, debord ${m.debord}, ${m.tronques.length} texte(s) coupe(s)${m.tronques.length ? ` : ${m.tronques.join(" | ")}` : ""}`;
+  `${m.largeur} px, ${m.colonnes} colonne(s), ${m.hauteur} px de contenu pour ${m.visible} visibles, debord ${m.debord}, ${m.tronques.length} texte(s) coupe(s) sur ${m.candidats} candidat(s)${m.tronques.length ? ` : ${m.tronques.join(" | ")}` : ""}`;
 
 // Ce que chaque onglet porte : ses sections a l'ecran, ses mots (en minuscules,
 // `innerText` rend les capitales du CSS).
@@ -264,7 +278,7 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
       `#162 : les droits en tete, puis MCP, connecteurs, plugins, skills (${ordre.surfaces.join(" > ")} ; ${ordre.titres.join(" > ")})`,
     );
 
-    // --- 4. MESURE : 900 PUIS 480, LES CARTES DEPLIEES ---
+    // --- 4. MESURE : 900, 480 ET 380, LES CARTES DEPLIEES ---
     await deplierCartesProvider(page, "connecteurs-agent");
     await deplierCartesProvider(page, "plugins-skills-agent");
     await settle(page, { extraMs: 200 });
@@ -284,13 +298,38 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
       await page.mouse.up();
       await settle(page, { extraMs: 200 });
     };
+    // LA BARRE D'ONGLETS TIENT-ELLE ? L'oracle du 11/09 l'a vue coupee a 480
+    // (RESEAU sous le bouton de fermeture, liste defilant en largeur), la ou le
+    // vecteur ne mesurait le debord des onglets qu'a 572.
+    const debordOnglets = () =>
+      page.$eval(`${FICHE("vigie")} .rk-reglages-onglets`, (e) => e.scrollWidth - e.clientWidth);
     await glisser(420);
     const L480 = await largeurFiche(page, "vigie");
     const m480 = await mesurerOnglet(page, "vigie", "capacites");
-    console.log(`MESURE capacites a 480 : ${dire(m480)}`);
-    check(L480 === 480 && m480.colonnes === 1 && m480.debord <= 1, `480 : la poignee regle les reglages (fiche ${L480}), une colonne, rien ne deborde (${m480.colonnes}, ${m480.debord})`);
+    const o480 = await debordOnglets();
+    console.log(`MESURE capacites a 480 : ${dire(m480)}, onglets debord ${o480}`);
+    check(
+      L480 === 480 && m480.colonnes === 1 && m480.debord <= 1 && o480 <= 1,
+      `480 : la poignee regle les reglages (fiche ${L480}), une colonne, rien ne deborde, les quatre onglets tiennent (${m480.colonnes}, ${m480.debord}, onglets ${o480})`,
+    );
     await page.screenshot({ path: path.join(OUT, "capacites-480-deplie.png"), clip: await cadre(page, "vigie") });
-    await glisser(-420);
+    // La borne basse de la poignee (Debut au clavier) : ce que 380 px coutent.
+    await page.focus("[data-poignee]");
+    await page.keyboard.press("Home");
+    await settle(page, { extraMs: 200 });
+    const m380 = await mesurerOnglet(page, "vigie", "capacites");
+    const o380 = await debordOnglets();
+    console.log(`MESURE capacites a 380 : ${dire(m380)}, onglets debord ${o380}`);
+    check(
+      m380.largeur === 380 && m380.debord <= 1 && o380 <= 1,
+      `380 (borne de la poignee) : rien ne deborde, les quatre onglets tiennent (${m380.largeur}, ${m380.debord}, onglets ${o380})`,
+    );
+    await page.screenshot({ path: path.join(OUT, "capacites-380.png"), clip: await cadre(page, "vigie") });
+    await page.keyboard.press("End");
+    await settle(page, { extraMs: 200 });
+    await glisser(0);
+    const Lfin = await largeurFiche(page, "vigie");
+    if (Lfin !== 900) await glisser(Lfin - 900);
     check((await largeurFiche(page, "vigie")) === 900, `la poignee les ramene a 900 (${await largeurFiche(page, "vigie")})`);
 
     // --- 5. LE PIED ET LE POINT ---
@@ -298,6 +337,7 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     check(p0.ecritures === 0 && !p0.note, `PIED : avant toute ecriture, aucun compte et pas de note (${JSON.stringify(p0)})`);
     check((await points(page, "vigie")).length === 0, "POINT : aucun onglet ne porte de brouillon a l'ouverture");
     await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Bash"]`);
+    await attendreBrouillonDroits(page, "vigie");
     const pDroits = await points(page, "vigie");
     check(JSON.stringify(pDroits) === '["capacites"]', `POINT : le brouillon des droits allume CAPACITES, et lui seul (${JSON.stringify(pDroits)})`);
     await ongletReglagesAgent(page, "reseau");
@@ -312,7 +352,19 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     await page.screenshot({ path: path.join(OUT, "pied-une-ecriture.png"), clip: await cadre(page, "vigie") });
     await ongletReglagesAgent(page, "identite");
     await page.fill(`${FICHE("vigie")} [data-claude-md]`, "# Vigie\nUne regle de plus.\n");
-    const pMd = await points(page, "vigie");
+    // Le point du CLAUDE.md vit entre la frappe et l'autosave (700 ms) : on
+    // l'attend dans cette fenetre, pas apres.
+    const pMd = await page
+      .waitForFunction(
+        (f) => {
+          const t = [...document.querySelectorAll(`${f} [data-surface="reglages-agent"] [role="tab"][data-brouillon]`)].map((e) => e.getAttribute("data-onglet"));
+          return t.length ? t : null;
+        },
+        FICHE("vigie"),
+        { timeout: 600 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => []);
     check(JSON.stringify(pMd) === '["identite"]', `POINT : un CLAUDE.md pas encore enregistre allume IDENTITE (${JSON.stringify(pMd)})`);
     const deux = await attendreEcritures(page, "vigie", 2);
     check(deux && (await points(page, "vigie")).length === 0, "POINT : l'autosave du CLAUDE.md a abouti, le point s'eteint et le compte dit 2");
@@ -493,9 +545,12 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     await ongletReglagesAgent(page, "capacites");
     await page.waitForSelector(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`, { timeout: 15_000 });
     await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`);
+    // La MEME attente que le cas nominal : un temoin qui lirait plus tot serait
+    // vert d'avoir lu trop tot, pas d'avoir vu le levier.
+    await attendreBrouillonDroits(page, "vigie");
     const modifie = await page.$eval(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`, (b) => b.getAttribute("data-actif"));
     const p = await points(page, "vigie");
-    check(modifie === "oui" && p.length === 0, `TEMOIN : sous reglages-point-muet, un brouillon de droits (Write ${modifie}) n'allume aucun onglet (${JSON.stringify(p)}) - la garantie rougit`);
+    check(modifie === "oui" && p.length === 0, `TEMOIN : sous reglages-point-muet, un brouillon de droits ETABLI (Write ${modifie}, Annuler present) n'allume aucun onglet (${JSON.stringify(p)}) - la garantie rougit`);
     check(erreurs.length === 0, `page temoin point : 0 erreur console (${erreurs.length})`);
   } finally {
     await s.close();
