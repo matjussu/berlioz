@@ -28,7 +28,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent, fermer } from "./portes.mjs";
+import { ouvrirAgent, fermer, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-selecteur-"));
@@ -108,6 +108,7 @@ try {
   // ---------- S1 : le selecteur affiche LA MESURE (parite exigee) ----------
   await ouvrirAgent(s.page, "Agent Modele");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
+  await ongletReglagesAgent(s.page, "moteur");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("modèle"), {
     timeout: 15_000,
   });
@@ -175,6 +176,7 @@ try {
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await ouvrirAgent(s.page, "Agent Modele");
   await s.page.click("button[aria-label='Réglages de Agent Modele']");
+  await ongletReglagesAgent(s.page, "moteur");
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("mesure des modèles indisponible"),
     { timeout: 15_000 }

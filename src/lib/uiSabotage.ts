@@ -381,6 +381,27 @@ const SABOTAGES_UI = {
   // depuis ROSTER_SABOTAGE.
   "flotte-arret-muet":
     "la flotte dessine un agent arrete comme un agent au repos : axe plein, prise branchee, on le croirait pret",
+  // --- reglages d'un agent dans la fiche (refonte V7, lot 2d, 11/09) ---
+  //
+  // Trois garanties neuves, un levier chacune, lues dans le rendu par
+  // verify/reglages-agent.verif.mjs, qui doit rougir sous chacune.
+  //
+  // Le premier porte la decision qui fait tenir les reglages DANS la fiche : le
+  // fil n'est pas demonte pendant qu'ils le couvrent (meme regle que le repli du
+  // dock, `repli-demonte-la-fiche`). Sous le levier, ouvrir les reglages demonte
+  // le fil et le composeur, et le brouillon en cours est perdu sans que rien ne
+  // le dise.
+  "reglages-demonte-le-fil":
+    "ouvrir les reglages d'un agent demonte son fil et son composeur : a la fermeture, le brouillon en cours de saisie a disparu",
+  // Le deuxieme porte la phrase du pied que la maquette affiche en permanence :
+  // "Appliquees au prochain demarrage" n'est vraie que s'il y a une session
+  // vivante ET au moins une ecriture qu'elle n'a pas recue.
+  "reglages-note-toujours":
+    "le pied des reglages dit « Appliquees au prochain demarrage » en permanence : sur un agent arrete, ou avant toute ecriture, la phrase promet un effet differe qui n'existe pas",
+  // Le troisieme porte le point orange de l'onglet : un brouillon non enregistre
+  // se signale sur son onglet, sinon on change d'onglet et on l'oublie.
+  "reglages-point-muet":
+    "l'onglet qui porte un brouillon non enregistre (droits, role, pairs, CLAUDE.md avant son enregistrement) ne le signale plus : on quitte l'onglet et le brouillon s'oublie",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
@@ -81,6 +81,7 @@ const rechargerPage = async () => {
 const ouvrirReglages = async () => {
   await ouvrirAgent(s.page, "Vigie");
   await s.page.click("button[aria-label='Réglages de Vigie']");
+  await ongletReglagesAgent(s.page, "reseau");
   // On attend l'ETAT CHARGE (une chip de pair presente), pas la seule surface :
   // le panneau existe des le 1er rendu, sa presence ne prouve pas la lecture.
   await s.page

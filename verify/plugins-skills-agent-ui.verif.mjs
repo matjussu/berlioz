@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent, deplierCartesProvider, etatCartesProvider } from "./portes.mjs";
+import { ouvrirAgent, deplierCartesProvider, etatCartesProvider, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const OUT = "verify/captures";
@@ -36,6 +36,7 @@ try {
 
   await ouvrirAgent(s.page, SLUG);
   await s.page.click(`button[aria-label='Réglages de ${SLUG}']`);
+  await ongletReglagesAgent(s.page, "capacites");
   await s.page.waitForFunction(() => document.querySelector('[data-surface="plugins-skills-agent"]') !== null, { timeout: 20_000 });
 
   // ---------- P1 : la section liste les plugins du catalogue ----------

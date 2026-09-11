@@ -72,7 +72,6 @@ import { Intendance } from "./Intendance";
 import { PosteJournal } from "./PosteJournal";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
-import { AgentSettings } from "./AgentSettings";
 import { ConnectingState } from "./states";
 import { RideauChargement } from "./RideauChargement";
 import { uiSabotaged } from "@/lib/uiSabotage";
@@ -111,7 +110,6 @@ export function RosterWindow() {
   const [nouveauProjet, setNouveauProjet] = useState(false);
   const [poste, setPoste] = useState(false);
 
-  const agentReglages = reglagesAgent ? state.agents[reglagesAgent] : null;
   const file = Object.values(state.approvals).flat();
 
   // OUVRIR UN AGENT, depuis n'importe quelle porte (accueil, graphe, projet,
@@ -406,7 +404,10 @@ export function RosterWindow() {
             if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});
           }}
           onDecide={r.decideApproval}
-          onReglages={setReglagesAgent}
+          onReglages={(slug) => setReglagesAgent((ouvert) => (ouvert === slug ? null : slug))}
+          reglages={reglagesAgent}
+          onFermerReglages={() => setReglagesAgent(null)}
+          onReglagesChanges={r.refreshAgents}
         />
       </div>
 
@@ -423,17 +424,6 @@ export function RosterWindow() {
             r.rouvrir(id);
             setFiche(null);
           }}
-        />
-      )}
-
-      {agentReglages && (
-        <AgentSettings
-          agent={agentReglages}
-          agents={Object.values(state.agents)}
-          observed={state.observed[agentReglages.slug]}
-          channel={channelForAgent(state.channels, agentReglages.slug)}
-          onClose={() => setReglagesAgent(null)}
-          onChanged={r.refreshAgents}
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}

@@ -69,9 +69,12 @@ interface ReponseSkills {
 export function PluginsSkillsAgent({
   agent,
   providers,
+  onEcrit,
 }: {
   agent: AgentStatus;
   providers: Record<string, { nom: string }>;
+  /** Une bascule a abouti (pied des reglages, lot 2d). */
+  onEcrit?: (differe: boolean) => void;
 }) {
   const [vue, setVue] = useState<VuePlugins | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -119,6 +122,7 @@ export function PluginsSkillsAgent({
       setMessage(
         `${nom} ${attribue ? "retiré" : "ajouté"} · prendra effet au prochain démarrage de ${agent.name}`,
       );
+      onEcrit?.(r.redemarrage_requis !== false);
     } catch (e) {
       setErreurGeste(String((e as Error)?.message ?? e));
     } finally {
@@ -142,6 +146,7 @@ export function PluginsSkillsAgent({
       setMessage(
         `Skills bundled ${r.disableBundled ? "désactivés" : "réactivés"} · prendra effet au prochain démarrage de ${agent.name}`,
       );
+      onEcrit?.(r.redemarrage_requis !== false);
     } catch (e) {
       setErreurGeste(String((e as Error)?.message ?? e));
     } finally {
@@ -350,13 +355,15 @@ export function PluginsSkillsAgent({
 // cache). Chaque etat porte une pastille ET un mot. L'attention n'est forte que
 // sur un attribue manquant : celui-la est demande mais ne se chargera pas.
 function BadgeResolu({ resolu, attribue }: { resolu: boolean; attribue: boolean }) {
+  // Les carres du detail 2f (lot 2d) : encre = resolu, orange = demande et
+  // manquant, tiret = manquant sans etre demande. Le mot reste a cote.
   if (resolu) {
     return (
       <span
         data-resolu-badge="resolu"
         className="flex flex-none items-center gap-1.5 text-[11px] text-rk-mid"
       >
-        <span className="size-1.5 bg-rk-ok" />
+        <span aria-hidden="true" className="rk-carre" />
         résolu
       </span>
     );
@@ -364,13 +371,13 @@ function BadgeResolu({ resolu, attribue }: { resolu: boolean; attribue: boolean 
   // Manquant. Neutre par defaut ; attention seulement s'il est attribue, car
   // alors il est demande sans etre chargeable.
   const ton = attribue ? "text-rk-accent-txt" : "text-rk-ghost";
-  const pastille = attribue ? "bg-rk-accent" : "bg-rk-line";
+  const pastille = attribue ? "rk-carre--orange" : "rk-carre--tiret";
   return (
     <span
       data-resolu-badge="manquant"
       className={`flex flex-none items-center gap-1.5 text-[11px] ${ton}`}
     >
-      <span className={`size-1.5 ${pastille}`} />
+      <span aria-hidden="true" className={`rk-carre ${pastille}`} />
       manquant
     </span>
   );

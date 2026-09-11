@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1, 2a ET 2b LIVRES, LOT 2c EN REVUE
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES (2d EN REVUE)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -776,7 +776,156 @@ typecheck et build VERTS.
 - Rappel du go du 2c : "Vous" garde ; la densite des creux d'une trace longue reste telle quelle
   jusqu'a la recette.
 
-**Lots 0, 1, 2a et 2b : LIVRES (main `dcf66d6`). Lot 2c : en revue. Preuves ci-dessus. Lots 2d a 7 :
+**Lot 2d, les reglages d'un agent dans la fiche** (ordre `2026-09-11-1420`, quatrieme et derniere
+sous-PR du lot 2 ; arbitrage de Jarvis du 11/09, 17h18 : option A). Base main `f989650` (2c merge).
+Les reglages quittent la modale et prennent la place du fil DANS la fiche (maquette 2a,
+`berlioz-reglages-agent-canva.html`, port `berlioz-panneaux.js` l.454-524), en quatre onglets tous
+montes : IDENTITE (CLAUDE.md en encre replie sur 8 lignes, Deplier / Replier ; canal ; signe), MOTEUR
+(modele ; reflexion en barre segmentee 2d, les seuls crans MESURES, le code du SDK a l'ecran ; vu en
+derniere session), CAPACITES (sans approbation en tete, puis MCP, connecteurs, plugins, skills dans
+l'ordre de #162), RESEAU (role et pairs). Le bouton Reglages de l'en-tete devient une bascule
+(`aria-pressed`, en encre quand il est enfonce) ; la fermeture des reglages reprend le glyphe de
+l'ancienne modale. Etats en carres 2f, toujours avec leur mot. Commits `34e1b12`, `de074a0`,
+`c1d32f9`, `85e0ceb`.
+
+**Le fil n'est pas demonte.** Les reglages et le fil partagent une cellule de grille : le fil, la
+barre et la saisie restent montes dessous, caches et inertes ; fermer rend le meme noeud de saisie,
+brouillon compris. Levier `reglages-demonte-le-fil`. Une fiche repliee garde ses reglages montes
+(onglet et brouillons compris), sans declarer leur porte.
+
+**Arbitrage du 11/09, 17h18 (option A), sur mesure.** La maquette porte un brouillon global et un
+seul Enregistrer (2e). L'app a dix gestes aux prises d'effet distinctes : cinq au clic, ou la reponse
+du moteur fait foi (connecteurs, plugins, skills, modele, effort) ; trois brouillons avec leur bouton
+et leur verbe (droits `agent.droits`, role `agent.update`, pairs `agent.pairs`) ; l'autosave du
+CLAUDE.md ; la validation MCP sur l'empreinte affichee. Six vecteurs les exercent tels quels. Gestes
+inchanges. Du pied 2e ne reste que le vrai : le compte des ecritures de l'ouverture, et "Appliquees au
+prochain demarrage" seulement avec une session vivante ET au moins une ecriture qui l'attend (levier
+`reglages-note-toujours`) ; le point orange d'un onglet dit un brouillon non enregistre (levier
+`reglages-point-muet`).
+- **OPTION B, candidate a un lot a part apres la refonte, decision Matteo** : un seul Enregistrer =
+  brouillon global, un envoi par verbe (droits, role, pairs, modele, effort, CLAUDE.md, connecteurs,
+  plugins, skills ; la validation MCP reste un geste a part), erreurs par champ, garde a la fermeture
+  pour un CLAUDE.md non enregistre, six vecteurs a reecrire (connecteurs C5/C6, plugins P4/P5, effort,
+  selecteur de modeles, droits l.230, role-pairs l.126 et l.145). Chiffrage : plusieurs heures, un lot.
+
+**Ecarts nommes a la maquette.** Onglets IDENTITE / MOTEUR / CAPACITES / RESEAU : la maquette range
+MCP et plugins sous MOTEUR et les connecteurs sous RESEAU, ce qui couperait les quatre sections de
+#162 ; les droits ne vont pas sous MOTEUR, qui est du confort. Carres 2f avec leur mot. Canal en
+lecture seule (jeton). Role avec les pairs. "Vu en derniere session", le signe, les skills bundled et
+les phrases qui portent des garanties sont gardes : la maquette les retire, aucune decision ne le fait
+(D7). Le modele garde sa note locale a cote du nom.
+
+**La largeur, mesuree (CAPACITES, cartes depliees).** 900 px : deux colonnes, 1635 px de contenu pour
+646 visibles ; 480 px : une colonne, 1861 px ; 380 px : une colonne, 1944 px. 0 debord et 0 texte
+coupe aux trois largeurs, sur 22 elements susceptibles de l'etre (temoin de l'instrument, identique
+sur deux passes). A 1024 x 700 les cartes sont repliees et l'instrument ne regarde AUCUN candidat :
+la, "0 coupe" ne dit rien, et n'est pas affirme. **Les quatre
+sections n'exigent pas 900** ; 900 rend 12 % de hauteur a CAPACITES et deux colonnes a IDENTITE et
+MOTEUR. Garde a 900 comme la maquette (`LARGEUR_REGLAGES`, a part de la largeur memorisee du fil ; la
+poignee la regle de 380 a sa borne). A trancher a la recette. **A 1024 x 700** : une fiche, les
+reglages gardent 900 et deux colonnes, le corps defile (1108 px pour 446), le pied reste dans la fiche,
+124 px de fond restent vus ; quatre fiches, les bandes passent compactes d'abord, puis les reglages
+cedent jusqu'a 572 (borne de la poignee), une colonne. Les quatre onglets tiennent de 380 a 900
+(resserres sous 560 px de reglages).
+
+**Trois defauts vus par l'oracle vision, qu'aucun vecteur ne voyait** : deux FERMER empiles pour deux
+effets (la fiche, les reglages) ; le bouton Reglages enfonce sans rien a l'oeil ; la barre d'onglets
+coupee a 480 px (le vecteur ne la mesurait qu'a 572). Corriges (`c1d32f9`) ; le vecteur mesure
+desormais la barre a 480 et a 380.
+
+**Deux rouges de ma main, trouves par la regression.**
+- `verify:reglages` rougissait une fois sur deux : le point s'allume un rendu apres le geste, et le
+  check lisait juste apres le clic. Le temoin de `reglages-point-muet` lisait au meme instant : il
+  aurait ete vert SANS levier. Nominal et temoin attendent maintenant la meme precondition etablie (le
+  bouton Annuler des droits), puis le meme temps de rendu.
+- `verify:mcp` trouvait son conteneur defilant par la classe utilitaire `overflow-y-auto`
+  (mcp-validation-ui l.391), qu'aucun contrat de porte ne liste ; le nouveau conteneur defilait par
+  `.rk-reglages-corps` et `closest` rendait null. La classe est remise sur le conteneur qui defile
+  vraiment.
+
+**Preuves du lot 2d : la regression COMPLETE du lot 2** (regle 5.8, derniere sous-PR ; 11/09,
+17h52-18h07 sur `de074a0`, deuxieme passe sur `85e0ceb` pour tout ce qui entre dans les reglages ou
+la fiche, puis rejeux). Reglages : `verify:reglages` (neuf) **48 VERTES**, deux passes sur `85e0ceb`
+(46 / 1 au premier passage : la course du point, corrigee dans le vecteur), temoins compris ;
+`verify:mcp` 22 (21 / 1 au premier passage : la classe utilitaire) ; effort 6, pairs 9, connecteurs
+14, plugins et skills 16, droits 12, selecteur de modeles 8, faux verts du modele 7. Lot 2 :
+`verify:panneau` 63, `verify:fil` 24, `verify:defilement` 18, `verify:barre-agent` 30, bascule 10,
+intendance partielle 22, `verify:endormir` 8. `verify:berlioz` **28 OK / 4 FAIL, memes noms** que la
+reference, 0 erreur console ; 19 captures sur 26 identiques a l'octet au jeu apres de main, 1 changee
+par le lot (04, les reglages dans la fiche), 6 par le decor, zooms relus (01, 02b, 14 : heure de
+reception de l'accord ; 02 et 18 : la meme, plus les heures des bulles, "16:51" contre "18:15" ; 11 :
+etat de la sonde mobile). Le reste de l'application : barre haute 38, rideau 46, ciel 38, accord 27,
+arbitrages 25, reponse 20, repos 17, flotte 27, budget 8, theme 22, contraste 9, identite 16, droits
+mobile 20, cablage 15, fiche mobile 30, tailnet 16, import 10, graphe 10, version servie 12 : VERTS.
+`test:unit` **355 / 355** (354 + D9). Falsifications des modules purs (`test:*:falsify`) : les huit
+rougissent sous leur levier (assets-vue 7 echecs, consigne 3, liens-projet 7, rideau 13, ciel 1, repos
+1, flotte 1, accord 2). Gate `verify-web` : typecheck et build VERTS (lint et test hors scope du
+script).
+- **Deux rouges instables, cause non etablie.** Sur `85e0ceb`, `droits-agent` a rougi une fois sur
+  quatre (la phrase de divergence lue vide ; 12 / 12 aux trois autres runs) et `verify:panneau` a
+  plante une fois sur quatre (la premiere reponse de la doublure non vue en 30 s ; 63 / 63 aux trois
+  autres). Meme commit, meme code. L'hypothese du pont mono-client n'est PAS soutenue : son alerte
+  apparait dans les runs verts (droits : 7 alertes a chacun des trois rejeux verts), et le plantage du
+  panneau n'en portait aucune. Non rejoue sur main.
+
+**Rouges hors lot, attribues par la mesure.**
+- `verify:horloge` 0 OK / 2 FAIL et `verify:canaux` 13 OK / 1 FAIL (C4, "aucune liste vide
+  rassurante") : rejoues sur les fichiers `src` de main (les 14 fichiers du lot remplaces par leur
+  version de main, 0 difference pendant l'essai, restaures depuis HEAD), rouges identiques :
+  ANTERIEURS. `horloge-inerte` cherche la frise `[role="img"][aria-label^="Activite"]` de
+  `BandeActivite.tsx`, que la flotte a remplacee au 1c : vecteur mort, au sweep. `canaux-ui` avait ete
+  "mis a jour par lecture, non relance sous WSL" le 28/08 (0-duodecies).
+- `verify:refonte` (s'arrete sur `#afficher-secours`) et `verify:filtres` C2 et C3 : nommes au lot 1,
+  inchanges.
+- `verify:planning` (mobile), D7 "les agents qui ont des ordres restent groupes" : 3 groupes au lieu de
+  2. Il n'importe que du `sidecar` (0 fichier touche par le lot), `src/lib/status-agent.mjs` (non
+  touche) et le harnais : tout ce qu'il charge est identique a main. Rejoue deux fois sur `85e0ceb` :
+  32 / 1 a l'identique. Rouge stable, ANTERIEUR ; son apparition sur main n'a pas ete datee.
+
+**Non lances, et pourquoi.**
+- `verify:fenetre` (`fenetre-deploiement.verif.mjs`) : **il n'est pas dormant.** Son en-tete le dit
+  dormant depuis le retrait de la sentinelle (29/08), mais sa seule garde est l'absence de
+  `~/.roster-sentinelle/config.json`, et ce fichier existe (date du 3/08). Lance, il peut aller jusqu'a
+  `git switch -c temoin/fenetre-deploiement` et `git branch -D` dans l'arbre OU IL TOURNE (l.202-206) :
+  un geste `.git` non annonce, et, lance depuis l'arbre de production, un changement de branche de la
+  prod. A trancher hors lot : retirer la config, ou donner au vecteur une vraie condition de dormance.
+- `verify:ui` (roster-ui) : vrai tour de modele, rouge anterieur (6.20).
+- `verify:berlioz:avant` : ecraserait le jeu de reference versionne.
+- `test:falsify` : exclu par l'ordre (harnais moteur entier).
+
+**Inventaire D7 consolide du lot 2 (quatre sous-PR).** Chaque sous-PR porte son tableau avant / apres
+(#186, #187, #188, et celle du 2d). Un seul geste retire en tout, avec sa decision : le clic sur le
+voile pour fermer (2a ; l'option 1w n'a pas de voile, spec §3, et le fond reste cliquable pour autre
+chose). Ajouts : Reveiller et Arreter dans l'en-tete (2a) ; la ligne "attend votre accord" qui nomme
+l'outil, la cellule Tour en direct et le clic ailleurs pour fermer le detail (2c) ; le compte des
+ecritures et la note vraie du pied des reglages (2d). Deplaces, et retrouves : passer d'un agent a
+l'autre (colonne d'avatars -> bandes du dock, 2a), l'outil courant (cellule Outil -> fil, 2c), les
+reglages (modale -> fiche, 2d, les dix gestes intacts). Retrouves a l'identique : ouvrir un agent
+(toutes les portes), endormir, relancer, fermer, Echap, decider, reconnecter un canal, ecrire, palette,
+detail du contexte, et tous les gestes des reglages de #162.
+
+**OUVERT - ce que le lot 2d laisse, nomme.**
+- L'option B (seul Enregistrer), ci-dessus : decision Matteo.
+- La largeur des reglages (900, non exigee par les quatre sections) : a la recette.
+- Le pied compte les ECRITURES, pas les changements nets : cocher puis decocher Gmail dit "2
+  modifications". Vrai (deux ecritures ont eu lieu) ; un compte net demanderait de relire la
+  configuration apres chaque geste.
+- Echap ferme la fiche, reglages compris, comme avant le lot (D7) ; la maquette ne dit rien d'Echap
+  dans les reglages. A la recette si genant.
+- Le modele garde sa note locale a cote du nom ; les plugins restent sur une colonne dans leur
+  cellule large (la maquette en met deux).
+- NON MESURE : WebView2 (dock, onglets, poignee dans la fenetre native) ; les reglages en theme
+  sombre (`verify:contraste` mesure le clair) ; la note sur un agent ENDORMI (couverte par la logique :
+  pas de session vivante, pas de note ; aucun vecteur ne l'exerce a l'ecran) ; la navigation au
+  clavier entre onglets (fleches, Debut, Fin : codee, non exercee par un vecteur).
+
+**Restent au BACKLOG, hors lot 2** (nommes dans les sous-PR) : le saut d'horloge WSL qui fige le
+chronometre du tour (2c) ; l'EPIPE du superviseur de `faux-verts-modele-quota` apres la sortie du
+vecteur (2c) ; les quatre manques moteur ou reducteur du 2b (piece jointe depuis le bureau, vocal
+depuis le bureau, echec d'envoi d'un texte, argument et duree des outils termines) ; `agent.stop` sans
+effet sur un endormi (2a).
+
+**Lots 0, 1 et 2 : LIVRES (2a, 2b, 2c en production ; 2d en revue). Preuves ci-dessus. Lots 3 a 7 :
 voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---

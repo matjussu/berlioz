@@ -35,7 +35,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { appMontee, ouvrirAgent } from "./portes.mjs";
+import { appMontee, ouvrirAgent, ongletReglagesAgent } from "./portes.mjs";
 import { ECHO, REEL } from "./child-faux-verts.mjs";
 
 const { check, done } = makeCheck();
@@ -108,6 +108,7 @@ try {
     null,
     { timeout: 15000 },
   );
+  await ongletReglagesAgent(s.page, "moteur");
   const txtReglages = await s.page.locator('[data-surface="reglages-agent"]').innerText().catch(() => "");
   check(
     txtReglages.includes(`Session en cours sur ${REEL}`),

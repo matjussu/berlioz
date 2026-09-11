@@ -38,11 +38,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
 import { STATUS } from "@/lib/status-agent.mjs";
-import { LARGEUR_MIN, dernierMessage, disposition, type Disposition, type Dock } from "@/lib/dock-agents.mjs";
+import { LARGEUR_MIN, LARGEUR_REGLAGES, dernierMessage, disposition, type Disposition, type Dock } from "@/lib/dock-agents.mjs";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentPane } from "./AgentPane";
+import { AgentSettings } from "./AgentSettings";
 import { ChipEtatAgent } from "./ChipEtat";
 
 /** Levier regle 9 : une fiche repliee est demontee (le defaut que le dock evite). */
@@ -131,6 +132,9 @@ export function PanneauAgent({
   onReconnect,
   onDecide,
   onReglages,
+  reglages,
+  onFermerReglages,
+  onReglagesChanges,
 }: {
   dock: Dock;
   /** Largeur demandee pour la fiche lue (poignee, persistee). */
@@ -156,6 +160,11 @@ export function PanneauAgent({
   onReconnect: (slug: string) => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: (slug: string) => void;
+  /** La fiche dont les reglages sont ouverts (une seule a la fois), ou aucune. */
+  reglages: string | null;
+  onFermerReglages: () => void;
+  /** Un reglage a change la fiche d'un agent : la liste se relit. */
+  onReglagesChanges: () => void;
 }) {
   // Une fiche ouverte sur un agent que la liste ne connait pas ENCORE (il vient
   // d'etre cree, la liste se rafraichit) n'est pas dessinee : l'ancien panneau
@@ -274,7 +283,15 @@ export function PanneauAgent({
     return () => ro.disconnect();
   }, [present]);
 
-  const calcul = disposition({ n: ouverts.length, largeur, dispo });
+  // LES REGLAGES DANS LA FICHE (lot 2d) : tant qu'ils sont ouverts sur la fiche
+  // lue, elle prend LEUR largeur (900, maquette `SETW`), sous les memes bornes
+  // que la poignee. Largeur a part, non memorisee : la poignee la regle pendant
+  // les reglages sans toucher a celle du fil, qui revient telle quelle a la
+  // fermeture. A l'etroit, les bandes cedent d'abord, puis les reglages
+  // (dock-agents.test.mjs, D9).
+  const [largeurReglages, setLargeurReglages] = useState(LARGEUR_REGLAGES);
+  const enReglages = Boolean(lue && reglages === lue);
+  const calcul = disposition({ n: ouverts.length, largeur: enReglages ? largeurReglages : largeur, dispo });
   // Quand la derniere fiche se ferme, le dock glisse hors de l'ecran a la
   // largeur qu'il avait : on garde la derniere disposition, sinon il se
   // replierait a zero en meme temps qu'il part.
@@ -300,6 +317,9 @@ export function PanneauAgent({
   const glisse = useRef<{ x: number; w: number } | null>(null);
   const [enGlisse, setEnGlisse] = useState(false);
   const borner = (w: number) => Math.round(Math.min(L.maxLue, Math.max(LARGEUR_MIN, w)));
+  // Pendant les reglages, la poignee regle LEUR largeur (non memorisee), jamais
+  // celle du fil : sinon l'effleurer memoriserait 900 comme largeur de lecture.
+  const regler = enReglages ? setLargeurReglages : onLargeur;
   const poigneeBas = (e: PointerEvent<HTMLDivElement>) => {
     glisse.current = { x: e.clientX, w: L.lue };
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -308,7 +328,7 @@ export function PanneauAgent({
   };
   const poigneeBouge = (e: PointerEvent<HTMLDivElement>) => {
     if (!glisse.current) return;
-    onLargeur(borner(glisse.current.w + (glisse.current.x - e.clientX)));
+    regler(borner(glisse.current.w + (glisse.current.x - e.clientX)));
   };
   const poigneeFin = () => {
     glisse.current = null;
@@ -327,7 +347,7 @@ export function PanneauAgent({
               : null;
     if (cible === null) return;
     e.preventDefault();
-    onLargeur(borner(cible));
+    regler(borner(cible));
   };
 
   // Deplier une bande donne le focus a la fiche : le bouton de la bande vient
@@ -399,6 +419,7 @@ export function PanneauAgent({
             data-lue={estLue ? "oui" : "non"}
             data-sortie={partante ? "" : undefined}
             data-flash={flash === slug ? "" : undefined}
+            data-reglages={slug === reglages ? "" : undefined}
             aria-label={`Panneau de ${a.name}`}
             tabIndex={-1}
             className="rk-fiche"
@@ -427,6 +448,22 @@ export function PanneauAgent({
                   onArreter={() => onArreter(slug)}
                   onReconnect={() => onReconnect(slug)}
                   onFermer={() => onFermer(slug)}
+                  // Les reglages de CETTE fiche, dans la fiche (lot 2d). Une fiche
+                  // repliee les garde montes, brouillons compris ; seule leur
+                  // porte se tait (`surface`).
+                  reglages={
+                    slug === reglages ? (
+                      <AgentSettings
+                        surface={estLue}
+                        agent={a}
+                        agents={Object.values(agents)}
+                        observed={observed[slug]}
+                        channel={canalDe(slug)}
+                        onClose={onFermerReglages}
+                        onChanged={onReglagesChanges}
+                      />
+                    ) : undefined
+                  }
                 />
               </div>
             )}

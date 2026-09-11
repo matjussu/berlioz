@@ -25,7 +25,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 fs.mkdirSync("verify/captures", { recursive: true });
@@ -56,6 +56,7 @@ async function ouvrirReglages(page) {
     await ouvrirAgent(page, "Main");
   }
   await page.click("button[aria-label^='Réglages de']");
+  await ongletReglagesAgent(page, "moteur");
   await page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("niveau de réflexion"),
     { timeout: 15_000 }

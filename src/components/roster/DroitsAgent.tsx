@@ -46,7 +46,17 @@ interface VueDroits {
  *  qu'aucune liste ecrite aujourd'hui ne peut contenir. */
 const COURANTS = ["Read", "Glob", "Grep", "Write", "Edit", "Bash", "WebFetch", "WebSearch"];
 
-export function DroitsAgent({ agent }: { agent: AgentStatus }) {
+export function DroitsAgent({
+  agent,
+  onBrouillon,
+  onEcrit,
+}: {
+  agent: AgentStatus;
+  /** Le brouillon differe-t-il de ce qui est enregistre ? (point de l'onglet, lot 2d) */
+  onBrouillon?: (modifie: boolean) => void;
+  /** Une ecriture a abouti ; `differe` : son effet attend le prochain demarrage. */
+  onEcrit?: (differe: boolean) => void;
+}) {
   const [vue, setVue] = useState<VueDroits | null>(null);
   const [brouillon, setBrouillon] = useState<string[] | null>(null);
   const [ajout, setAjout] = useState("");
@@ -66,6 +76,16 @@ export function DroitsAgent({ agent }: { agent: AgentStatus }) {
     void charger();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent.slug]);
+
+  // LE BROUILLON SE SIGNALE A SON ONGLET (lot 2d) : changer d'onglet ne le jette
+  // pas, mais sans signe on l'oublierait. Calcule AVANT le retour anticipe
+  // ci-dessous : un hook ne se saute pas.
+  const brouillonModifie = Boolean(
+    vue && brouillon && JSON.stringify(brouillon) !== JSON.stringify(vue.allowed_tools),
+  );
+  useEffect(() => {
+    onBrouillon?.(brouillonModifie);
+  }, [brouillonModifie, onBrouillon]);
 
   // LA SURFACE EXISTE DES LE PREMIER RENDU, y compris pendant la lecture et
   // surtout en cas d'echec. Premiere version : elle n'apparaissait qu'une fois
@@ -121,6 +141,7 @@ export function DroitsAgent({ agent }: { agent: AgentStatus }) {
             ? "Enregistré."
             : `Enregistré · s'appliquera au prochain démarrage de ${agent.name}`,
         );
+        onEcrit?.(true);
       }
       await charger();
     } catch (e) {

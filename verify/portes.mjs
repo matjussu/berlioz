@@ -66,6 +66,30 @@ export async function fermer(page, surface) {
 }
 
 /**
+ * Choisit un onglet des reglages d'un agent.
+ *
+ * UNE PORTE NEUVE, apparue le 11/09 avec le lot 2d : les reglages sont passes de
+ * la modale a la fiche, en quatre onglets. Les sections restent dans le DOM (un
+ * onglet inactif est cache, pas demonte : ses brouillons survivent), mais
+ * CACHEES : un vecteur qui clique dans les droits sans ouvrir leur onglet attend
+ * un element invisible et expire au lieu d'accuser, et un `innerText` lu sur un
+ * element cache rend son `textContent`, details replies compris. Meme patron que
+ * `deplierCartesProvider` : c'est le geste de l'utilisateur, pas un contournement.
+ *
+ * @param page
+ * @param onglet identite | moteur | capacites | reseau
+ */
+export async function ongletReglagesAgent(page, onglet) {
+  await page.click(`[data-surface="reglages-agent"] [role="tab"][data-onglet="${onglet}"]`);
+  await page.waitForFunction(
+    (o) =>
+      document.querySelector(`[data-surface="reglages-agent"] [role="tabpanel"][data-onglet="${o}"]:not([hidden])`) !== null,
+    onglet,
+    { timeout: 10_000 },
+  );
+}
+
+/**
  * DEPLIE toutes les cartes provider d'une surface des Reglages.
  *
  * UNE PORTE NEUVE, apparue le 09/09 avec le groupement par marque. Avant, les

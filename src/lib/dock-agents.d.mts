@@ -29,6 +29,7 @@ export declare const LARGEUR_MIN: number;
 export declare const BANDE: number;
 export declare const BANDE_COMPACTE: number;
 export declare const FOND_VISIBLE: number;
+export declare const LARGEUR_REGLAGES: number;
 
 export declare function dockVide(): Dock;
 export declare function ouvrirFiche(
