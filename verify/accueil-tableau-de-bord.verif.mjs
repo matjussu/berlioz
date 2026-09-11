@@ -130,6 +130,10 @@ try {
 
     // ---- NOTES (lot 2) : toujours fonctionnelles -------------------------
     check(/Aucune note/.test(txt), "notes : etat initial vide");
+    // UN PAS DE PLUS DEPUIS LE LOT 1a DE LA REFONTE V7 : le composeur est
+    // REPLIE derriere "+ Nouvelle tache", comme dans la maquette (l.872-889).
+    // Les portes, elles, n'ont pas bouge - memes libelles, memes boutons.
+    await tdb.getByRole("button", { name: "+ Nouvelle tâche" }).click();
     await tdb.getByLabel("Intitulé de la note").fill("Repondre au mail EDF");
     await tdb.getByRole("button", { name: "Ajouter" }).click();
     await s.page.waitForFunction(

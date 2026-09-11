@@ -48,10 +48,23 @@ const SONDE = `
     return getComputedStyle(document.body).backgroundColor;
   };
   const fautes = [];
+  let ecartes = 0;
   for (const el of document.querySelectorAll("body *")) {
     // Seuls les noeuds qui portent DIRECTEMENT du texte visible.
     const propre = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!propre) continue;
+    // ECART NOMME : LA GRANDE HORLOGE DU CIEL (lot 1a). Son fond est un degrade
+    // en bandes, que cette sonde ne voit pas (elle ne lit que background-color
+    // en remontant les ancetres) : elle la mesurerait contre le papier de
+    // l'accueil. L'horloge se lit contre son CONTOUR opaque - admis par
+    // Understanding 1.4.3, mesure contre le contour - et c'est la qu'elle est
+    // jugee, dans les quatre ciels : src/lib/ciel.test.mjs (C5) et
+    // verify/ciel.verif.mjs. Meme patron que le rideau, plus bas. Rien d'autre
+    // n'est ecarte, et le compte des textes ecartes est affiche.
+    if (el.closest("[data-horloge-ciel]")) {
+      ecartes++;
+      continue;
+    }
     const st = getComputedStyle(el);
     if (st.visibility === "hidden" || st.display === "none" || parseFloat(st.opacity) < 0.5) continue;
     const r = el.getBoundingClientRect();
@@ -73,7 +86,7 @@ const SONDE = `
       });
     }
   }
-  return fautes;
+  return { fautes, ecartes };
 })()`;
 
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-contraste-"));
@@ -180,11 +193,11 @@ try {
       await s.page.waitForTimeout(500);
     }
     await settle(s.page, { extraMs: 300 });
-    const fautes = await s.page.evaluate(SONDE);
+    const { fautes, ecartes } = await s.page.evaluate(SONDE);
     totalFautes += fautes.length;
     check(
       fautes.length === 0,
-      `${nom} : ${fautes.length} texte(s) sous le seuil AA`,
+      `${nom} : ${fautes.length} texte(s) sous le seuil AA${ecartes ? ` (${ecartes} texte(s) de l'horloge du ciel ecarte(s) nommement, juge(s) par verify:ciel)` : ""}`,
     );
     for (const f of fautes) {
       console.log(
