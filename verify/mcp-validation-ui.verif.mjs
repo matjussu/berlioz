@@ -56,7 +56,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
@@ -190,6 +190,7 @@ const rechargerPage = async () => {
 const ouvrirReglages = async () => {
   await ouvrirAgent(s.page, "vigie");
   await s.page.click("button[aria-label='Réglages de vigie']");
+  await ongletReglagesAgent(s.page, "capacites");
   // ON ATTEND L'ETAT CHARGE, pas la presence du panneau : la surface existe
   // des le premier rendu (y compris en erreur), donc l'attendre ne prouverait
   // rien. `data-etat` n'est pose qu'une fois la lecture revenue.

@@ -32,7 +32,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
-import { ouvrirAgent } from "./portes.mjs";
+import { ouvrirAgent, ongletReglagesAgent } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
@@ -117,6 +117,7 @@ const rechargerPage = async () => {
 const ouvrirReglages = async () => {
   await ouvrirAgent(s.page, "Vigie");
   await s.page.click("button[aria-label='Réglages de Vigie']");
+  await ongletReglagesAgent(s.page, "capacites");
   // ON ATTEND L'ETAT CHARGE, pas la presence du panneau.
   //
   // Depuis que la surface existe des le premier rendu - correction voulue, un

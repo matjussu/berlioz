@@ -76,6 +76,7 @@
     "verify:defilement": "node verify/defilement-conversation.verif.mjs",
     "verify:fil": "node verify/fil-1a.verif.mjs",
     "verify:barre-agent": "node verify/barre-etat.verif.mjs",
+    "verify:reglages": "node verify/reglages-agent.verif.mjs",
     "verify:budget": "node verify/budget.verif.mjs",
     "test:flotte:falsify": "ROSTER_SABOTAGE=flotte-arret-muet node --test src/lib/flotte.test.mjs",
     "test:accord:falsify": "for L in pourquoi-invente accord-issue-toujours-autorise; do ROSTER_SABOTAGE=$L node --test src/lib/accord.test.mjs; done",
