@@ -1026,8 +1026,8 @@
   }
   /* LA DERIVE EN TRANSFORM (refonte V7, lot 1d), et non plus en mask-position
      (lot 1a). Mesure du 11/09, verify/budget.verif.mjs, fenetre visible de 5 s,
-     meme decor : fil principal 11,3 % en mask-position (11,9 % au 1c), 7 % puis
-     4,7 % en transform sur deux runs du meme code. Les
+     meme decor : fil principal 11,3 % en mask-position (11,9 % au 1c) ; 7, 4,7
+     et 9,3 % en transform sur trois runs du meme code. Les
      recalculs de style ne bougent pas (301 puis 302) et ne venaient pas des
      nuages : dans le chromium du harnais, toute animation CSS en cours en coute
      un par image (nuages seuls ou sismographe seul : 181 en 3 s ; tout en pause :
