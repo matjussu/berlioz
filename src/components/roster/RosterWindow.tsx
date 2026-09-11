@@ -33,17 +33,30 @@
 //   assistant de canal     REGLAGES > Canaux > Assistant pas a pas
 //   rituels                REGLAGES > Rituels
 //   vue mobile             REGLAGES > Vue mobile
-//   conversation agent     ACCUEIL > un agent du registre (panneau coulissant)
-//   reglages d'un agent    panneau agent > Reglages
+//   conversation agent     ACCUEIL > un agent du registre (dock des fiches,
+//                          lot 2a ; aussi depuis le graphe et un projet)
+//   reglages d'un agent    fiche d'agent > Reglages
 //   fiche d'ordre          PLANNING > une carte, ou ACCUEIL vide > un ordre
 //   premier lancement      etat REEL : aucun agent
 //   moteur injoignable     etat REEL : le transport est tombe
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 import type { OrderView } from "@/lib/agentHost";
 import { useRoster, type ChannelView } from "@/hooks/useRoster";
 import { STATUS } from "@/lib/status-agent.mjs";
+import {
+  LARGEUR_DEFAUT,
+  cleDock,
+  deplierFiche,
+  dockVide,
+  fermerFiche,
+  lireDock,
+  ouvrirFiche,
+  restreindreDock,
+  serialiserDock,
+  type Dock,
+} from "@/lib/dock-agents.mjs";
 import { BarreHaute, type Onglet } from "./BarreHaute";
 import { Accueil } from "./Accueil";
 import { Planning } from "./Planning";
@@ -76,20 +89,94 @@ export function RosterWindow() {
   const { state } = r;
 
   const [onglet, setOnglet] = useState<Onglet>("accueil");
-  const [agentOuvert, setAgentOuvert] = useState<string | null>(null);
   const [decision, setDecision] = useState<string | null>(null);
   const [fiche, setFiche] = useState<OrderView | null>(null);
 
+  // LE DOCK DES FICHES D'AGENT (lot 2a) remplace l'agent ouvert unique : les
+  // fiches ouvertes, la fiche lue, et la largeur que la poignee a donnee a la
+  // fiche lue. Les regles vivent dans le module pur dock-agents.mjs.
+  const [dock, setDock] = useState<Dock>(dockVide);
+  const [largeur, setLargeur] = useState(LARGEUR_DEFAUT);
+  const [flash, setFlash] = useState<string | null>(null);
+  const [restaure, setRestaure] = useState(false);
+  const [immobile, setImmobile] = useState(false);
+
   const [setup, setSetup] = useState(false);
-  const [reglagesAgent, setReglagesAgent] = useState(false);
+  // Les reglages d'UNE fiche : plusieurs peuvent etre ouvertes, il faut savoir
+  // de laquelle on a pousse la porte.
+  const [reglagesAgent, setReglagesAgent] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
   const [poste, setPoste] = useState(false);
 
-  const agent = agentOuvert ? state.agents[agentOuvert] : null;
+  const agentReglages = reglagesAgent ? state.agents[reglagesAgent] : null;
   const file = Object.values(state.approvals).flat();
+
+  // OUVRIR UN AGENT, depuis n'importe quelle porte (accueil, graphe, projet,
+  // creation, intendance). Une fiche deja ouverte est depliee et signalee au
+  // lieu d'etre doublee. `dockRef` : certains appelants ouvrent apres un
+  // `await`, et doivent lire le dock d'APRES, pas celui de leur rendu.
+  const dockRef = useRef(dock);
+  dockRef.current = dock;
+  const ouvrirAgent = useCallback((slug: string) => {
+    if (dockRef.current.ouverts.includes(slug)) setFlash(slug);
+    setDock((d) => ouvrirFiche(d, slug).dock);
+  }, []);
+  const fermerAgent = useCallback((slug: string) => setDock((d) => fermerFiche(d, slug)), []);
+  const deplierAgent = useCallback((slug: string) => setDock((d) => deplierFiche(d, slug)), []);
+  const finImmobile = useCallback(() => setImmobile(false), []);
+  // Le changement d'onglet FERME LE DOCK : les fiches sont une VUE SUR des
+  // agents, pas des fenetres independantes, et les laisser ouvertes par-dessus
+  // un autre onglet ferait deux navigations concurrentes (regle du 26/07,
+  // gardee au lot 2a ; la maquette, faite de pages separees, les garde).
+  const fermerDock = useCallback(() => setDock(dockVide()), []);
+
+  useEffect(() => {
+    if (!flash) return;
+    const id = window.setTimeout(() => setFlash(null), 900);
+    return () => window.clearTimeout(id);
+  }, [flash]);
+
+  // Les reglages suivent leur fiche : fermee, ils se ferment avec elle (Echap
+  // les emportait deja ensemble avant le dock).
+  useEffect(() => {
+    if (reglagesAgent && !dock.ouverts.includes(reglagesAgent)) setReglagesAgent(null);
+  }, [dock.ouverts, reglagesAgent]);
+
+  // LA MEMOIRE DU DOCK, PAR ESPACE DE TRAVAIL (`berlioz.apanel`, maquette l.439).
+  // Relue UNE fois, quand la liste des agents est la (sinon on ne saurait pas
+  // quels slugs existent encore) ; ecrite a chaque changement ensuite. La
+  // restauration est immobile : on retrouve ses fiches, on ne les regarde pas
+  // arriver.
+  useEffect(() => {
+    if (restaure || state.phase !== "ready") return;
+    let lu = { dock: dockVide(), largeur: LARGEUR_DEFAUT };
+    try {
+      lu = lireDock(localStorage.getItem(cleDock(state.workspace)), state.order);
+    } catch {
+      /* stockage indisponible : le dock marche, sans memoire */
+    }
+    if (lu.dock.ouverts.length) {
+      setImmobile(true);
+      setDock(lu.dock);
+    }
+    setLargeur(lu.largeur);
+    setRestaure(true);
+  }, [restaure, state.phase, state.order, state.workspace]);
+  useEffect(() => {
+    if (!restaure) return;
+    try {
+      localStorage.setItem(cleDock(state.workspace), serialiserDock(dock, largeur));
+    } catch {
+      /* stockage indisponible : rien a memoriser */
+    }
+  }, [restaure, dock, largeur, state.workspace]);
+  // Un agent supprime perd sa fiche.
+  useEffect(() => {
+    if (state.phase === "ready") setDock((d) => restreindreDock(d, state.order));
+  }, [state.phase, state.order]);
 
   // La decision depliee suit la file : si celle qu'on regardait vient d'etre
   // tranchee, on se rabat sur la suivante plutot que de laisser un panneau
@@ -191,129 +278,136 @@ export function RosterWindow() {
         quota={state.quota}
         onOnglet={(o) => {
           setOnglet(o);
-          // Changer d'onglet ferme le panneau : le panneau est une VUE SUR un
-          // agent, pas une fenetre independante. Le laisser ouvert par-dessus
-          // un autre onglet ferait deux navigations concurrentes.
-          setAgentOuvert(null);
+          fermerDock();
         }}
       />
 
       <div className="relative flex min-h-0 flex-1">
-        {/* PREMIER LANCEMENT : etat REEL, `agent.list` a repondu et ne contient
-            aucun agent. Il occupe l'onglet Accueil, PAS toute la fenetre.
-            Premiere version de ce lot : il prenait la fenetre entiere, et la
-            barre haute disparaissait avec elle - Canaux, Rituels, Regles et
-            Vue mobile redevenaient injoignables tant qu'aucun agent n'existait.
-            La colonne laterale d'avant, elle, restait la. C'etait donc bien
-            une regression, et exactement celle contre laquelle ce lot se
-            garde : pas une surface supprimee, une porte deplacee sans qu'on
-            s'en apercoive. */}
-        {onglet === "accueil" && state.order.length === 0 && (
-          <FirstLaunch
-            onCree={(slug) => {
-              r.refreshAgents();
-              setAgentOuvert(slug);
-            }}
-            onCanaux={() => setCanaux(true)}
-          />
-        )}
-        {onglet === "accueil" && state.order.length > 0 && (
-          <Accueil
-            order={state.order}
-            agents={state.agents}
-            observed={state.observed}
-            activite={state.activite}
-            approvals={state.approvals}
-            channels={state.channels}
-            arbitrages={state.arbitrages}
-            projets={state.projects}
-            onRepondre={r.repondreArbitrage}
-            ordres={state.ordres}
-            selection={decision}
-            onSelection={setDecision}
-            onDecide={r.decideApproval}
-            onOuvrirAgent={setAgentOuvert}
-            onOuvrirOrdre={setFiche}
-            onVoirPlanning={() => {
-              setOnglet("planning");
-              setAgentOuvert(null);
-            }}
-          />
-        )}
-        {onglet === "planning" && (
-          <Planning
-            order={state.order}
-            agents={state.agents}
-            observed={state.observed}
-            ordres={state.ordres}
-            arbitrages={state.arbitrages}
-            planning={state.planning}
-            onOuvrirOrdre={setFiche}
-            onArchiver={r.clore}
-          />
-        )}
-        {onglet === "graphe" && (
-          <Graph
-            order={state.order}
-            agents={state.agents}
-            observed={state.observed}
-            approvals={state.approvals}
-            graphe={state.graphe}
-            busPulses={state.busPulses}
-            workspace={state.workspace}
-            onOuvrirAgent={setAgentOuvert}
-          />
-        )}
-        {onglet === "projets" && (
-          <Projets
-            projects={state.projects}
-            selected={state.selectedProject}
-            digest={state.digest}
-            unclassified={state.unclassified}
-            rejets={state.rejets}
-            agents={state.agents}
-            onSelect={r.selectProject}
-            onNouveauProjet={() => setNouveauProjet(true)}
-            onDecide={r.decideApproval}
-            onOpenAgent={setAgentOuvert}
-            onRefresh={() => state.selectedProject && r.refreshProject(state.selectedProject)}
-            onRetour={() => r.selectProject(null)}
-          />
-        )}
-        {onglet === "reglages" && (
-          <Reglages
-            onNouvelAgent={() => setSetup(true)}
-            onCanaux={() => setCanaux(true)}
-            onRituels={() => setRituels(true)}
-            onMobile={() => setMobile(true)}
-            onActionsMachine={() => setPoste(true)}
-          />
-        )}
+        {/* LE FOND (option 1w, lot 2a) : l'onglet ouvert. Quand une fiche est
+            ouverte il glisse de 26 px et reste CLIQUABLE - pas de voile. */}
+        <div
+          data-fond
+          data-decale={dock.ouverts.some((s) => state.agents[s]) ? "" : undefined}
+          className="rk-fond flex min-h-0 min-w-0 flex-1"
+        >
+          {/* PREMIER LANCEMENT : etat REEL, `agent.list` a repondu et ne contient
+              aucun agent. Il occupe l'onglet Accueil, PAS toute la fenetre.
+              Premiere version de ce lot : il prenait la fenetre entiere, et la
+              barre haute disparaissait avec elle - Canaux, Rituels, Regles et
+              Vue mobile redevenaient injoignables tant qu'aucun agent n'existait.
+              La colonne laterale d'avant, elle, restait la. C'etait donc bien
+              une regression, et exactement celle contre laquelle ce lot se
+              garde : pas une surface supprimee, une porte deplacee sans qu'on
+              s'en apercoive. */}
+          {onglet === "accueil" && state.order.length === 0 && (
+            <FirstLaunch
+              onCree={(slug) => {
+                r.refreshAgents();
+                ouvrirAgent(slug);
+              }}
+              onCanaux={() => setCanaux(true)}
+            />
+          )}
+          {onglet === "accueil" && state.order.length > 0 && (
+            <Accueil
+              order={state.order}
+              agents={state.agents}
+              observed={state.observed}
+              activite={state.activite}
+              approvals={state.approvals}
+              channels={state.channels}
+              arbitrages={state.arbitrages}
+              projets={state.projects}
+              onRepondre={r.repondreArbitrage}
+              ordres={state.ordres}
+              selection={decision}
+              onSelection={setDecision}
+              onDecide={r.decideApproval}
+              onOuvrirAgent={ouvrirAgent}
+              onOuvrirOrdre={setFiche}
+              onVoirPlanning={() => {
+                setOnglet("planning");
+                fermerDock();
+              }}
+            />
+          )}
+          {onglet === "planning" && (
+            <Planning
+              order={state.order}
+              agents={state.agents}
+              observed={state.observed}
+              ordres={state.ordres}
+              arbitrages={state.arbitrages}
+              planning={state.planning}
+              onOuvrirOrdre={setFiche}
+              onArchiver={r.clore}
+            />
+          )}
+          {onglet === "graphe" && (
+            <Graph
+              order={state.order}
+              agents={state.agents}
+              observed={state.observed}
+              approvals={state.approvals}
+              graphe={state.graphe}
+              busPulses={state.busPulses}
+              workspace={state.workspace}
+              onOuvrirAgent={ouvrirAgent}
+            />
+          )}
+          {onglet === "projets" && (
+            <Projets
+              projects={state.projects}
+              selected={state.selectedProject}
+              digest={state.digest}
+              unclassified={state.unclassified}
+              rejets={state.rejets}
+              agents={state.agents}
+              onSelect={r.selectProject}
+              onNouveauProjet={() => setNouveauProjet(true)}
+              onDecide={r.decideApproval}
+              onOpenAgent={ouvrirAgent}
+              onRefresh={() => state.selectedProject && r.refreshProject(state.selectedProject)}
+              onRetour={() => r.selectProject(null)}
+            />
+          )}
+          {onglet === "reglages" && (
+            <Reglages
+              onNouvelAgent={() => setSetup(true)}
+              onCanaux={() => setCanaux(true)}
+              onRituels={() => setRituels(true)}
+              onMobile={() => setMobile(true)}
+              onActionsMachine={() => setPoste(true)}
+            />
+          )}
+        </div>
 
-        {agent && (
-          <PanneauAgent
-            ouvert
-            order={state.order}
-            agents={state.agents}
-            agent={agent}
-            observed={state.observed[agent.slug]}
-            channel={channelForAgent(state.channels, agent.slug)}
-            messages={state.messages[agent.slug] ?? []}
-            approvals={state.approvals}
-            toolTrace={state.toolTrace[agent.slug] ?? []}
-            onSelect={setAgentOuvert}
-            onFermer={() => setAgentOuvert(null)}
-            onDecide={r.decideApproval}
-            onReglages={() => setReglagesAgent(true)}
-            onSend={(text) => r.send(agent.slug, text)}
-            onRestart={() => r.start(agent.slug)}
-            onEndormir={() => r.suspend(agent.slug)}
-            onReconnect={() => {
-              const ch = channelForAgent(state.channels, agent.slug);
-              if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});
-            }}
-          />
-        )}
+        <PanneauAgent
+          dock={dock}
+          largeur={largeur}
+          immobile={immobile}
+          flash={flash}
+          agents={state.agents}
+          observed={state.observed}
+          canalDe={(slug) => channelForAgent(state.channels, slug)}
+          messages={state.messages}
+          approvals={state.approvals}
+          toolTrace={state.toolTrace}
+          onDeplier={deplierAgent}
+          onFermer={fermerAgent}
+          onLargeur={setLargeur}
+          onImmobileFini={finImmobile}
+          onSend={r.send}
+          onRestart={r.start}
+          onEndormir={r.suspend}
+          onArreter={r.stop}
+          onReconnect={(slug) => {
+            const ch = channelForAgent(state.channels, slug);
+            if (ch) agentHost.request("channel.start", { connector: ch.connector }).catch(() => {});
+          }}
+          onDecide={r.decideApproval}
+          onReglages={setReglagesAgent}
+        />
       </div>
 
       {fiche && (
@@ -332,13 +426,13 @@ export function RosterWindow() {
         />
       )}
 
-      {reglagesAgent && agent && (
+      {agentReglages && (
         <AgentSettings
-          agent={agent}
+          agent={agentReglages}
           agents={Object.values(state.agents)}
-          observed={state.observed[agent.slug]}
-          channel={channelForAgent(state.channels, agent.slug)}
-          onClose={() => setReglagesAgent(false)}
+          observed={state.observed[agentReglages.slug]}
+          channel={channelForAgent(state.channels, agentReglages.slug)}
+          onClose={() => setReglagesAgent(null)}
           onChanged={r.refreshAgents}
         />
       )}
@@ -362,16 +456,15 @@ export function RosterWindow() {
           onClose={() => setNouveauProjet(false)}
           onOuvrirIntendant={async (slug) => {
             // ON ATTEND le rafraichissement AVANT d'ouvrir. L'intendant vient
-            // peut-etre d'etre cree : sans l'attente, `setAgentOuvert` designe
-            // un agent que l'etat ne connait pas encore, et le panneau ne
-            // s'ouvre tout simplement pas. Une porte qui ne s'ouvre qu'une
-            // fois sur deux est pire qu'une porte absente - on la croit
-            // cassee au hasard.
+            // peut-etre d'etre cree : sans l'attente, la fiche designe un agent
+            // que l'etat ne connait pas encore, et elle ne s'ouvre tout
+            // simplement pas. Une porte qui ne s'ouvre qu'une fois sur deux est
+            // pire qu'une porte absente - on la croit cassee au hasard.
             await r.refreshAgents();
             // ON NE FERME PAS l'ecran d'intendance : son journal dit ce que
             // l'agent a ecrit, et on veut pouvoir y revenir apres l'avoir
             // regarde travailler.
-            setAgentOuvert(slug);
+            ouvrirAgent(slug);
           }}
         />
       )}
@@ -390,7 +483,7 @@ export function RosterWindow() {
               onDone={(slug) => {
                 setSetup(false);
                 r.refreshAgents();
-                setAgentOuvert(slug);
+                ouvrirAgent(slug);
               }}
               onCancel={() => setSetup(false)}
             />

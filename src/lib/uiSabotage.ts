@@ -134,6 +134,13 @@ const SABOTAGES_UI = {
   // localStorage-only donc inerte en node).
   "endormi-comme-arrete":
     "un agent endormi (suspendu) est affiche comme Arrete au lieu d'Endormi : la distinction endormi/arrete disparait",
+  // DOCK DES FICHES D'AGENT (refonte V7, lot 2a, 11/09). Une fiche repliee en
+  // bande reste MONTEE sous sa bande : c'est ce qui garde son fil (meme noeud,
+  // meme brouillon dans la saisie, meme position de lecture). Ce levier remet le
+  // demontage : au depli, le fil est un noeud neuf et le brouillon est perdu.
+  // Vecteur navigateur : verify/panneau-dock.verif.mjs (page temoin).
+  "repli-demonte-la-fiche":
+    "une fiche repliee en bande est demontee : a son depli, le fil est un noeud neuf et le brouillon de la saisie est perdu",
   // FIL ENRICHI : "REFLECHIT" AFFICHE A TORT (Lot 6, 25/08). L'indicateur
   // "réfléchit" ne doit apparaitre QUE si l'agent travaille vraiment sans outil
   // en cours (busy && current_tool===null). Ce levier le montre a tort - meme au

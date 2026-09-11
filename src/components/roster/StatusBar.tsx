@@ -93,7 +93,11 @@ export function StatusBar({
   }, [detailOuvert, jaugeCliquable]);
 
   return (
-    <div className="flex h-10 flex-none items-center border-t border-rk-rule bg-rk-footer px-7 text-[12px] text-rk-mid">
+    // A LA LARGEUR D'UNE FICHE (480 px par defaut depuis le dock, lot 2a), les
+    // six cellules demandent ~700 px : la barre passe sur deux lignes au lieu de
+    // couper ses dernieres cellules sous le bord (mesure du vecteur panneau-dock,
+    // 11/09 : 215 px rognes a 480). Interim : la barre segmentee 1n arrive au 2c.
+    <div className="flex min-h-10 flex-none flex-wrap items-center gap-y-1 border-t border-rk-rule bg-rk-footer px-7 py-1 text-[12px] text-rk-mid">
       {/* Contexte : MESURE par getContextUsage() (cumul reel, source unique). Sur
           agent arrete, la derniere valeur connue est CONSERVEE et libellee comme
           telle - le stream a disparu, on ne re-mesure plus. */}

@@ -1652,4 +1652,208 @@
     /* le pouls fige, pose a droite comme la maquette (88 %) */
     .rk-sismo-pouls::after { transform: translateX(160%); opacity: .9; }
   }
+
+  /* ------------------------------------------------------------------ *
+   * LE DOCK DES FICHES D'AGENT (refonte V7, lot 2a) - PanneauAgent.tsx.
+   *
+   * Valeurs de la maquette (berlioz-panneaux.js l.432) : le dock glisse en
+   * .3 s, une fiche change de largeur en .38 s sur cubic-bezier(.2,.7,.2,1),
+   * apparait et s'efface en .22 s ; l'ombre du dock recule de 12 px a 22 % ;
+   * le fond glisse de 26 px.
+   *
+   * LE FOND GLISSE EN `left`, PAS EN `transform`. Un transform ferait du fond
+   * le bloc conteneur de ses descendants `position: fixed` (CSS Transforms 1,
+   * "the transform property ... establishes a containing block for all
+   * descendants") : le bouton de commentaire du Document (CommentedMarkdown.tsx,
+   * `position: fixed`, place en coordonnees de fenetre) tomberait alors a cote
+   * de sa selection des qu'une fiche est ouverte. `left` ne cree pas de bloc
+   * conteneur ; il recalcule la mise en page pendant .3 s, une fois, au geste.
+   * ------------------------------------------------------------------ */
+  .rk-fond { position: relative; left: 0; transition: left .3s; }
+  .rk-fond[data-decale] { left: -26px; }
+  .rk-dock {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    background: var(--rk-bg);
+    transform: translateX(calc(100% + 16px));
+    transition: transform .3s;
+  }
+  .rk-dock[data-ouvert] { transform: none; }
+  /* L'ombre dure du dock, en encre (noir pur en sombre, --rk-ombre), a 22 %
+     comme la maquette. `.rk-ombre-dure` leve la regle `box-shadow: none`. */
+  .rk-dock.rk-ombre-dure { box-shadow: -12px 0 0 color-mix(in srgb, var(--rk-ombre) 22%, transparent); }
+  .rk-fiche {
+    position: relative;
+    flex: none;
+    height: 100%;
+    overflow: hidden;
+    border-left: 1px solid var(--rk-rule);
+    background: var(--rk-bg);
+    transition: width .38s cubic-bezier(.2, .7, .2, 1), opacity .22s;
+  }
+  .rk-fiche:focus { outline: none; }
+  .rk-fiche[data-sortie] { opacity: 0; pointer-events: none; }
+  /* Le contenu garde sa largeur de lecture, repliee ou non : une fiche repliee
+     n'est ni demontee ni recomposee a 168 px, elle est seulement cachee. */
+  .rk-fiche-contenu { position: absolute; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; }
+  .rk-fiche[data-lue="non"] > .rk-fiche-contenu { visibility: hidden; }
+  /* Rouvrir une fiche deja ouverte la signale (maquette `apfocus`). */
+  .rk-fiche[data-flash]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    border: 2px solid var(--rk-accent);
+    animation: rk-fiche-flash .9s steps(1) forwards;
+  }
+  @keyframes rk-fiche-flash { 0%, 40%, 70% { opacity: 1; } 20%, 55%, 100% { opacity: 0; } }
+
+  /* LA BANDE : une fiche repliee (D4). Avatar, nom, etat, dernier message. */
+  .rk-bande {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px 12px;
+    border: 0;
+    background: var(--rk-header);
+    color: var(--rk-text);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color .12s linear;
+  }
+  .rk-bande:hover { background: var(--rk-bg); }
+  .rk-bande-nom {
+    max-width: 100%;
+    overflow: hidden;
+    font-family: var(--rk-display);
+    font-size: 14px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rk-bande-attente {
+    border: 1px solid var(--rk-accent);
+    padding: 4px 7px;
+    color: var(--rk-accent-txt);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .rk-bande-message {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 8;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--rk-mid);
+    font-size: 10px;
+    line-height: 1.5;
+  }
+  .rk-bande-qui {
+    color: var(--rk-text);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  /* A l'etroit, la bande garde l'avatar et la texture de l'etat ; le libelle
+     reste lu par les lecteurs d'ecran, le nom est celui du bouton. */
+  .rk-bande--compacte { align-items: center; padding: 16px 0; }
+  .rk-bande--compacte .rk-chip-etat { padding: 5px; }
+  .rk-bande--compacte .rk-chip-etat > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* LA POIGNEE : la tranche gauche du dock (maquette `.ap-grip`). */
+  .rk-dock-poignee {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -6px;
+    z-index: 6;
+    width: 12px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .rk-dock-poignee::after { content: ""; position: absolute; top: 0; bottom: 0; left: 5px; width: 2px; background: transparent; }
+  .rk-dock-poignee:focus-visible { outline: none; }
+  .rk-dock-poignee:hover::after,
+  .rk-dock-poignee:focus-visible::after,
+  .rk-dock[data-glisse] .rk-dock-poignee::after { background: var(--rk-accent); }
+  .rk-dock[data-glisse] { user-select: none; }
+  .rk-dock[data-glisse],
+  .rk-dock[data-glisse] .rk-fiche,
+  .rk-dock[data-immobile],
+  .rk-dock[data-immobile] .rk-fiche { transition: none; }
+
+  /* L'EN-TETE D'UNE FICHE (maquette `.ap-head`) */
+  .rk-fiche-tete { flex: none; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
+  .rk-fiche-ligne { display: flex; align-items: center; gap: 12px; padding: 16px 16px 10px; }
+  .rk-fiche-avatar { display: inline-flex; flex: none; }
+  .rk-fiche-nom {
+    overflow: hidden;
+    font-family: var(--rk-display);
+    font-size: 19px;
+    line-height: 1;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rk-fiche-desc {
+    margin-top: 4px;
+    overflow: hidden;
+    color: var(--rk-dim);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .rk-fiche-etat { display: inline-flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
+  .rk-fiche-actions { display: flex; align-items: center; gap: 8px; padding: 0 16px 14px; }
+  .rk-fiche-actions [data-fermer] { margin-left: auto; }
+  /* L'egaliseur d'un agent EN COURS : en crans, en `scaleY` (une hauteur
+     animee recalculerait la mise en page a chaque cran, lot 1c). */
+  .rk-meq { display: inline-flex; flex: none; align-items: flex-end; gap: 2px; height: 12px; }
+  .rk-meq i { display: block; width: 3px; background: var(--rk-text); transform-origin: bottom; }
+  .rk-meq i:nth-child(1) { height: 5px; animation: rk-meq .8s steps(2, end) infinite; }
+  .rk-meq i:nth-child(2) { height: 10px; animation: rk-meq .6s steps(2, end) .1s infinite; }
+  .rk-meq i:nth-child(3) { height: 6px; animation: rk-meq .7s steps(2, end) .25s infinite; }
+  .rk-meq i:nth-child(4) { height: 12px; animation: rk-meq .55s steps(2, end) .05s infinite; }
+  .rk-meq i:nth-child(5) { height: 7px; background: var(--rk-accent); animation: rk-meq .75s steps(2, end) .18s infinite; }
+  @keyframes rk-meq { 50% { transform: scaleY(.35); } }
+  .rk-dock[data-cache] .rk-meq i { animation-play-state: paused; }
+  /* Les transitions d'etat de la flotte, portees par l'avatar : quatre crans. */
+  .rk-fiche-avatar[data-transition="debranche"] { animation: rk-fiche-debranche .52s steps(4, end) both; }
+  .rk-fiche-avatar[data-transition="rebranche"] { animation: rk-fiche-rebranche .52s steps(4, end) both; }
+  @keyframes rk-fiche-debranche { from { filter: none; opacity: 1; } to { filter: grayscale(1); opacity: .45; } }
+  @keyframes rk-fiche-rebranche { from { filter: grayscale(1); opacity: .45; } to { filter: none; opacity: 1; } }
+
+  /* MOUVEMENT REDUIT : le deplacement disparait, le fondu reste. Moins de
+     mouvement ne veut pas dire aucune information : le signal d'une fiche
+     rouverte devient un cadre fixe, le temps qu'il dure. */
+  @media (prefers-reduced-motion: reduce) {
+    .rk-fond,
+    .rk-dock { transition: none; }
+    .rk-fiche { transition: opacity .22s; }
+    .rk-fiche[data-flash]::after,
+    .rk-meq i,
+    .rk-fiche-avatar[data-transition] { animation: none; }
+  }
 }

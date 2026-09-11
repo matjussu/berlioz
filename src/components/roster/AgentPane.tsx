@@ -2,7 +2,14 @@
 // bandeau de canal coupe, le corps (conversation ou etat degrade), le bandeau
 // d'etat mesure et la zone de saisie. Le corps affiche est une pure fonction du
 // STATUT REEL de l'agent - jamais un etat choisi a la main.
+//
+// Depuis le lot 2a (refonte V7), c'est une FICHE du dock (PanneauAgent.tsx).
+// L'en-tete prend la forme de la maquette (`berlioz-panneaux.js`, `panelHTML` :
+// avatar, nom, description et puce d'etat, puis la rangee de gestes en
+// dessous) et porte le cycle de vie entier : endormir, reveiller, relancer,
+// arreter.
 
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
 import { AgentAvatar } from "./AgentAvatar";
@@ -14,6 +21,11 @@ import { ChannelBanner, StartingState, StoppedState } from "./states";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { ChipEtatAgent } from "./ChipEtat";
 import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
+import { gestesCycle } from "@/lib/cycle-agent.mjs";
+import { etatLigne, transitionLigne } from "@/lib/flotte.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 
 // Clefs calculees depuis le contrat : `Record<AgentState, string>` force tsc a
 // exiger les CINQ valeurs. Ajouter une valeur au contrat sans l'etiqueter ici
@@ -27,6 +39,21 @@ import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
 // verifie en plus que tout statut du contrat est bien une cle de ce
 // vocabulaire. Le verrou est donc strictement plus serre qu'avant.
 
+/** La duree d'une transition d'etat : celle de la flotte (Flotte.tsx,
+ *  `DUREE_TRANSITION_MS`), quatre crans, le temps de les voir. */
+const DUREE_TRANSITION_MS = 520;
+
+/** Levier regle 9 existant (uiSabotage.ts), injecte dans les gestes du cycle. */
+const SABOTE_ENDORMI = uiSabotaged("endormi-comme-arrete");
+
+/** Ce que fait chaque geste offert, dit au survol. Un geste desactive dit a la
+ *  place POURQUOI il l'est (cycle-agent.mjs). */
+const TITRES = {
+  endormir: "Endormir : libère la RAM, se réveille au premier message",
+  reveiller: "Réveiller : le redémarre maintenant, sans attendre un message",
+  relancer: "Relancer : démarre son processus sur cette machine",
+} as const;
+
 export function AgentPane({
   agent,
   observed,
@@ -37,10 +64,12 @@ export function AgentPane({
   onSend,
   onRestart,
   onEndormir,
+  onArreter,
   onReconnect,
   onDecide,
   onReglages,
   onFermer,
+  surface = true,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
@@ -49,14 +78,19 @@ export function AgentPane({
   approvals: ApprovalEntry[];
   toolTrace: { id: string; name: string; done: boolean }[];
   onSend: (text: string) => void;
+  /** Demarre l'agent : RELANCER un arrete, REVEILLER un endormi (`agent.start`). */
   onRestart: () => void;
   onEndormir: () => void;
+  /** Arrete l'agent (`agent.stop`). Absent : le geste n'est pas offert. */
+  onArreter?: () => void;
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
-  /** Present quand le panneau coulisse au-dessus d'un autre ecran. Absent
-   *  quand la fenetre agent EST l'ecran (premier lancement, moteur muet). */
+  /** Present quand la fiche vit dans le dock au-dessus d'un autre ecran. */
   onFermer?: () => void;
+  /** Faux quand la fiche est repliee sous sa bande : ce qu'elle contient n'est
+   *  pas a l'ecran, donc ses portes ne se declarent pas (`data-surface`). */
+  surface?: boolean;
 }) {
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
@@ -66,6 +100,44 @@ export function AgentPane({
   // On ne laisse pas ecrire pendant qu'une decision est attendue : le tour
   // est suspendu, le message partirait dans le vide.
   const composerDisabled = stopped || starting || Boolean(pending);
+
+  // LE CYCLE DE VIE (lot 2a). Deux emplacements : le verbe qui a un sens dans
+  // l'etat (endormir un vivant, reveiller un endormi, relancer un arrete), puis
+  // Arreter. Un geste sans objet reste a sa place, DESACTIVE, et dit pourquoi
+  // (ordre du 11/09 : "bouton desactive quand le geste n'a pas de sens") ; C4
+  // le masquait. La decision, et ce que le moteur sait faire, sont dans
+  // cycle-agent.mjs.
+  const gestes = gestesCycle(agent, { sabote: SABOTE_ENDORMI });
+  const principal = gestes.principal;
+
+  // LES TRANSITIONS D'ETAT, celles de la flotte : un agent vivant qui s'endort
+  // ou s'arrete voit son avatar se debrancher en quatre crans, un agent qui
+  // repart se rebrancher. Meme fonction (`transitionLigne`, flotte.mjs), meme
+  // duree. Coupees sous mouvement reduit et fenetre cachee (spec §2).
+  const visible = useFenetreVisible();
+  const reduit = useMouvementReduit();
+  const etat = etatLigne(agent, { demandes: approvals.length });
+  const etatAvant = useRef(etat);
+  const minuterie = useRef<number | null>(null);
+  const [transition, setTransition] = useState<ReturnType<typeof transitionLigne>>(null);
+  useLayoutEffect(() => {
+    const avant = etatAvant.current;
+    etatAvant.current = etat;
+    const t = visible && !reduit ? transitionLigne(avant, etat) : null;
+    if (!t) return;
+    if (minuterie.current) window.clearTimeout(minuterie.current);
+    setTransition(t);
+    minuterie.current = window.setTimeout(() => {
+      minuterie.current = null;
+      setTransition(null);
+    }, DUREE_TRANSITION_MS);
+  }, [etat, visible, reduit]);
+  useEffect(
+    () => () => {
+      if (minuterie.current) window.clearTimeout(minuterie.current);
+    },
+    [],
+  );
 
   return (
     // `min-h-0` N'EST PAS DECORATIF ICI, c'est le correctif du defaut de
@@ -80,64 +152,93 @@ export function AgentPane({
     // C'etait le SEUL lien casse de la chaine : `Conversation` porte
     // `overflow-y-auto`, ce qui annule deja sa propre taille minimale
     // automatique, et le conteneur de `RosterWindow` porte deja `min-h-0`.
-    <main data-surface="conversation-agent" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+    <main
+      data-surface={surface ? "conversation-agent" : undefined}
+      className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       {/* En-tete. L'identite de l'agent est portee par son AVATAR, plus par un
           liseret teinte : la teinte demandait d'avoir appris la convention, et
-          un degrade n'existe pas dans ce systeme. La porte des reglages est un
-          mot, pas un pictogramme - la charte n'a aucune icone dessinee, et un
-          mot n'a pas besoin d'infobulle pour se lire. */}
-      <div className="flex h-[52px] flex-none items-center justify-between border-b border-rk-rule bg-rk-header px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <AgentAvatar
-            slug={agent.slug}
-            taille={26}
-            etat={pending ? "attente" : stopped ? "arrete" : "actif"}
-          />
-          <span className="truncate text-[12px] font-bold tracking-[0.12em] text-rk-bright uppercase">
-            {agent.name}
+          un degrade n'existe pas dans ce systeme. Les portes sont des mots, pas
+          des pictogrammes - la charte n'a aucune icone dessinee, et un mot n'a
+          pas besoin d'infobulle pour se lire. */}
+      <div data-fiche-tete className="rk-fiche-tete">
+        <div className="rk-fiche-ligne">
+          <span data-avatar data-transition={transition ?? undefined} className="rk-fiche-avatar">
+            <AgentAvatar
+              slug={agent.slug}
+              taille={40}
+              etat={pending ? "attente" : stopped ? "arrete" : "actif"}
+            />
           </span>
-          {agent.description && (
-            <span className="truncate text-[11.5px] text-rk-dim">{agent.description}</span>
-          )}
+          <div className="min-w-0 flex-1">
+            <div className="rk-fiche-nom">{agent.name}</div>
+            {agent.description && <div className="rk-fiche-desc">{agent.description}</div>}
+          </div>
+          <span className="rk-fiche-etat">
+            {pending ? (
+              <span className="bg-rk-accent px-2 py-1 text-[10px] tracking-[0.14em] text-rk-accent-fg uppercase">
+                Approbation requise
+              </span>
+            ) : (
+              <>
+                {/* L'EGALISEUR ne dit qu'une chose : il est EN COURS (maquette,
+                    badge `st--on` et son `meq`). Une animation porte une
+                    information d'etat (spec §2) : au repos, rien ne bouge. */}
+                {agent.status === STATUS.WORKING && (
+                  <span className="rk-meq" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
+                {/* ÉTAT FIN (Lot 5) : Endormi / En file quand l'état le dit,
+                    sinon le statut ordinaire, dans le langage 1l (lot 0b).
+                    `ChipEtatAgent` lit la MÊME source (`statutAffiche`) : la
+                    dérivation n'est pas refaite ici, seulement rendue. */}
+                <ChipEtatAgent agent={agent} />
+              </>
+            )}
+          </span>
         </div>
-        <div data-surface="agent-entete-actions" className="flex flex-none items-center gap-2">
-          {pending ? (
-            <span className="mr-2 bg-rk-accent px-2 py-1 text-[10px] tracking-[0.14em] text-rk-accent-fg uppercase">
-              Approbation requise
-            </span>
-          ) : (
-            // ÉTAT FIN (Lot 5) : Endormi / En file quand l'état le dit, sinon le
-            // statut ordinaire. Le libellé nu a laissé la place au BADGE du
-            // langage 1l (lot 0b) : un mot en petites capitales grises disait
-            // « arrêté » exactement comme il disait « au repos », alors que ces
-            // deux-là ne veulent pas dire la même chose du tout. Le badge donne
-            // à chacun un trait, une texture et une puce.
-            // `ChipEtatAgent` lit la MÊME source (`statutAffiche`) : la
-            // dérivation n'est pas refaite ici, seulement rendue.
-            <ChipEtatAgent agent={agent} className="mr-2" />
-          )}
-          {/* ENDORMIR (C4). Visible SEULEMENT quand l'agent tourne : endormir un
-              agent arrete n'a pas de sens, et un bouton grise sur un etat ou il
-              n'agit pas laisserait croire a une action. Distinct d'un arret :
-              l'agent endormi rend sa RAM et SE REVEILLE au premier message. Pas
-              de confirmation - c'est reversible, un message le rallume. */}
-          {!stopped && !starting && (
+        <div
+          data-surface={surface ? "agent-entete-actions" : undefined}
+          className="rk-fiche-actions"
+        >
+          {/* ENDORMIR (C4), REVEILLER, RELANCER : un seul emplacement, le verbe
+              qui a un sens. Endormir est distinct d'un arret : l'agent endormi
+              rend sa RAM et SE REVEILLE au premier message. Pas de confirmation :
+              c'est reversible. */}
+          <button
+            type="button"
+            onClick={principal.action === "endormir" ? onEndormir : onRestart}
+            disabled={!principal.actif}
+            aria-label={`${principal.libelle} ${agent.name}`}
+            title={principal.raison ?? TITRES[principal.action]}
+            className="rk-btn-2 rk-btn-mini"
+            data-action={principal.action}
+          >
+            {principal.libelle}
+          </button>
+          {onArreter && (
             <button
               type="button"
-              onClick={onEndormir}
-              aria-label={`Endormir ${agent.name}`}
-              title="Endormir : libère la RAM, se réveille au premier message"
-              className="rk-btn-3 rk-btn-mini"
-              data-action="endormir"
+              onClick={onArreter}
+              disabled={!gestes.arreter.actif}
+              aria-label={`Arrêter ${agent.name}`}
+              title={gestes.arreter.raison ?? "Arrêter : coupe son processus sur cette machine"}
+              className="rk-btn-2 rk-btn-mini"
+              data-action="arreter"
             >
-              Endormir
+              Arrêter
             </button>
           )}
           <button
             type="button"
             onClick={onReglages}
             aria-label={`Réglages de ${agent.name}`}
-            className="rk-btn-3 rk-btn-mini"
+            className="rk-btn-2 rk-btn-mini"
           >
             Réglages
           </button>
@@ -149,7 +250,8 @@ export function AgentPane({
               type="button"
               onClick={onFermer}
               aria-label="Fermer"
-              className="rk-btn-3 rk-btn-mini"
+              className="rk-btn-2 rk-btn-mini"
+              data-fermer
             >
               Fermer
             </button>
