@@ -33,6 +33,9 @@ const REPONSE = [
   "qui ne plantait pas.",
 ];
 
+/** Tours de conversation recus : ils numerotent les identifiants d'outil. */
+let tours = 0;
+
 /** Un bloc tool_use au format exact du flux SDK. */
 const outil = (id, name, input = {}, caller = null) => ({
   type: "stream",
@@ -140,12 +143,23 @@ process.on("message", async (msg) => {
   }
   if (msg.type !== "send") return;
 
+  // DES IDENTIFIANTS UNIQUES PAR TOUR, comme le vrai flux : le SDK ne reutilise
+  // jamais l'identifiant d'un bloc tool_use. Ils valaient "tu_1" et "tu_2" a
+  // chaque tour, et le Bash laisse ouvert s'accumulait sous le meme
+  // identifiant : six tours dans une conversation donnaient six lignes a la
+  // meme cle dans ActiviteEnCours (`key={s.id}`), soit 224 avertissements
+  // React en console (vecteur panneau-dock, 11/09). La doublure s'ecartait du
+  // reel ; le produit, lui, ne recoit jamais deux fois le meme identifiant.
+  tours += 1;
+  const idLu = `tu_1_t${tours}`;
+  const idOuvert = `tu_2_t${tours}`;
+
   // 1. Un outil appele, encore en cours : la trace d'outils a un element vivant.
   process.send?.({
     type: "stream",
     payload: {
       type: "assistant",
-      message: { content: [{ type: "tool_use", id: "tu_1", name: "Read" }] },
+      message: { content: [{ type: "tool_use", id: idLu, name: "Read" }] },
     },
   });
   await dodo(30);
@@ -153,7 +167,7 @@ process.on("message", async (msg) => {
     type: "stream",
     payload: {
       type: "user",
-      message: { content: [{ type: "tool_result", tool_use_id: "tu_1" }] },
+      message: { content: [{ type: "tool_result", tool_use_id: idLu }] },
     },
   });
 
@@ -163,7 +177,7 @@ process.on("message", async (msg) => {
     type: "stream",
     payload: {
       type: "assistant",
-      message: { content: [{ type: "tool_use", id: "tu_2", name: "Bash" }] },
+      message: { content: [{ type: "tool_use", id: idOuvert, name: "Bash" }] },
     },
   });
 

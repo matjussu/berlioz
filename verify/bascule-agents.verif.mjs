@@ -18,6 +18,17 @@
 // defaut du lot 1 sous une autre forme, et invisible cette fois puisque le fil
 // defile.
 //
+// LOT 2a DE LA REFONTE V7 (11/09) : LA PORTE A CHANGE, PAR DECISION. La colonne
+// d'avatars est remplacee par le dock des fiches (D4, spec §1 ; la colonne,
+// canva 1y, etait l'alternative ecartee). Basculer, c'est desormais : ouvrir un
+// autre agent PAR LE FOND, qui reste cliquable (option 1w), ce qui replie la
+// fiche precedente en bande ; puis cliquer la bande, qui porte le nom de son
+// agent (`button[aria-label="Claudette"]`, le meme selecteur que la colonne).
+// Ce qui ne change pas, c'est ce que le vecteur garde : l'en-tete nomme le
+// nouvel agent, et la position de lecture survit a l'aller-retour. Les
+// selecteurs de saisie sont scopes a la fiche LUE : les fiches repliees gardent
+// leur contenu monte, cache, et `main textarea` tomberait sur la premiere.
+//
 // ZERO QUOTA : dev-bridge sur espace jetable + doublure.
 
 import fs from "node:fs";
@@ -103,9 +114,12 @@ s.page.on("console", (m) => m.type() === "error" && erreursConsole.push(m.text()
 s.page.on("pageerror", (e) => erreursConsole.push(String(e)));
 
 const NB_TOURS = 6;
+// La saisie et le fil de la fiche LUE : la seule qui declare `conversation-agent`.
+const SAISIE = '[data-surface="conversation-agent"] textarea';
+const ENVOYER = "[data-surface=\"conversation-agent\"] button[aria-label='Envoyer']";
 const geometrie = () =>
   s.page.evaluate(() => {
-    const f = document.querySelector('[data-fil="conversation"]');
+    const f = document.querySelector('[data-fiche="claudette"] [data-fil="conversation"]');
     return f
       ? {
           scrollTop: Math.round(f.scrollTop),
@@ -131,43 +145,44 @@ try {
   const presents = AGENTS.filter(([, n]) => equipe.toLowerCase().includes(n.toLowerCase()));
   check(
     presents.length === 3,
-    `decor valide : les TROIS agents sont dans le registre (${presents.map(([, n]) => n).join(", ")}) - avec un seul, la colonne ne prouverait rien`,
+    `decor valide : les TROIS agents sont dans le registre (${presents.map(([, n]) => n).join(", ")}) - avec un seul, la bascule ne prouverait rien`,
   );
   if (presents.length !== 3) throw new Error("decor insuffisant : NON MESURE");
 
   await ouvrirAgent(s.page, "Vigie");
 
   // -------------------------------------------------------------------
-  // 1. LES AUTRES AGENTS SONT DANS LA COLONNE, ET ILS SONT CLIQUABLES
+  // 1. LES AUTRES AGENTS S'OUVRENT PAR LE FOND, ET SE REPLIENT EN BANDE
+  //
+  // Clic sur le NOM de la ligne, a gauche : le centre de la ligne peut etre
+  // sous le dock, et c'est a gauche que l'utilisateur clique.
   // -------------------------------------------------------------------
-  const colonne = await s.page.evaluate(() => {
+  for (const [, nom] of AGENTS.slice(1)) {
+    await s.page.click(`[data-surface="accueil"] button:has-text('${nom}')`, { position: { x: 40, y: 12 } });
+    await settle(s.page, { extraMs: 300 });
+  }
+  const bandes = await s.page.evaluate(() => {
     const p = document.querySelector('[data-surface="panneau-agent"]');
     if (!p) return null;
-    const boutons = [...p.querySelectorAll("button[aria-label]")].filter((b) => {
+    return [...p.querySelectorAll("button[data-bande]")].map((b) => {
       const r = b.getBoundingClientRect();
-      // La colonne reduite est a gauche du panneau et fait 64 px de large.
-      return r.width > 0 && r.width <= 80 && r.left < 500;
+      return { label: b.getAttribute("aria-label"), visible: r.width > 0 && r.height > 0 };
     });
-    return boutons.map((b) => ({
-      label: b.getAttribute("aria-label"),
-      courant: b.getAttribute("aria-current"),
-      visible: b.getBoundingClientRect().height > 0,
-    }));
   });
-  check(colonne !== null, "le panneau d'agent est ouvert");
-  const noms = (colonne ?? []).map((c) => c.label);
+  check(bandes !== null, "le dock des fiches est ouvert");
+  const noms = (bandes ?? []).map((c) => c.label);
   check(
-    noms.includes("Claudette") && noms.includes("Intendance"),
-    `les AUTRES agents apparaissent sous la vignette (${noms.join(", ") || "aucun"})`,
+    noms.includes("Vigie") && noms.includes("Claudette"),
+    `les AUTRES fiches ouvertes sont repliees en bande, a leur nom (${noms.join(", ") || "aucune"})`,
   );
   check(
-    (colonne ?? []).every((c) => c.visible),
-    "et ils sont visibles, pas seulement presents dans le DOM",
+    (bandes ?? []).length > 0 && (bandes ?? []).every((c) => c.visible),
+    "et elles sont visibles, pas seulement presentes dans le DOM",
   );
-  check(
-    (colonne ?? []).some((c) => c.label === "Vigie" && c.courant === "true"),
-    "l'agent ouvert est marque comme courant - sans quoi on ne sait pas ou on est",
+  const lue = await s.page.evaluate(
+    () => document.querySelector('[data-fiche][data-lue="oui"]')?.getAttribute("data-fiche") ?? null,
   );
+  check(lue === "intendance", `la derniere ouverte est la fiche lue - sans quoi on ne sait pas ou on est (${lue})`);
 
   // -------------------------------------------------------------------
   // 2. CLIQUER CHANGE REELLEMENT DE CONVERSATION
@@ -190,7 +205,7 @@ try {
   });
   check(
     /claudette/i.test(enTete),
-    `cliquer un agent de la colonne ouvre SA conversation (en-tete : "${enTete}")`,
+    `cliquer la bande d'un agent ouvre SA conversation (en-tete : "${enTete.replace(/\s+/g, " ")}")`,
   );
   await s.page.screenshot({ path: path.join(OUT, "bascule-agents.png") });
 
@@ -205,16 +220,16 @@ try {
   // -------------------------------------------------------------------
   await s.page.click("button:has-text('Relancer Claudette')");
   await s.page.waitForFunction(
-    () => {
-      const t = document.querySelector("main textarea");
+    (sel) => {
+      const t = document.querySelector(sel);
       return t && !t.disabled;
     },
-    null,
+    SAISIE,
     { timeout: 30_000 },
   );
   for (let i = 0; i < NB_TOURS; i++) {
-    await s.page.fill("main textarea", `Tour ${i + 1} chez Claudette.`);
-    await s.page.click("button[aria-label='Envoyer']");
+    await s.page.fill(SAISIE, `Tour ${i + 1} chez Claudette.`);
+    await s.page.click(ENVOYER);
     await s.page.waitForFunction(
       (n) =>
         (document.body.innerText.match(/le correctif tient en une ligne de garde/gi) ?? []).length >=
@@ -233,7 +248,7 @@ try {
 
   // On remonte franchement, puis on bascule et on revient.
   await s.page.evaluate(() => {
-    const f = document.querySelector('[data-fil="conversation"]');
+    const f = document.querySelector('[data-fiche="claudette"] [data-fil="conversation"]');
     f.scrollTop = 0;
     f.dispatchEvent(new Event("scroll"));
   });
