@@ -34,7 +34,17 @@
 // effet plutot qu'une intention. Ne pas le lancer pendant que quelqu'un
 // regarde son telephone.
 //
-// Usage : node verify/fenetre-deploiement.verif.mjs
+// IL NE TOURNE QUE DANS UN WORKTREE JETABLE DEDIE (garde du 11/09,
+// verify/fenetre-garde.mjs). Il fait `git switch -c` et `git branch -D` dans
+// l'arbre ou il tourne : lance depuis ~/projets/berlioz, qui sert la
+// production depuis la migration Windows-native, il changeait la branche de la
+// prod. La garde est evaluee EN TETE, avant toute lecture de config, et
+// reevaluee avant chaque commande qui ecrit dans le .git. Elle refuse l'arbre
+// principal d'un depot, meme nomme, et un worktree lie qui n'est pas nomme
+// jetable. Un refus sort en rouge (exit 1), jamais en SKIP.
+//
+// Usage, depuis un worktree jetable cree pour lui :
+//   ROSTER_FENETRE_ARBRE_JETABLE=$PWD node verify/fenetre-deploiement.verif.mjs
 
 import fs from "node:fs";
 import os from "node:os";
@@ -42,16 +52,32 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { makeCheck } from "../../.claude/verify-kit/harness.mjs";
+import { ENV_ARBRE, arbreJetable } from "./fenetre-garde.mjs";
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const ARBRE_TRAVAIL = path.resolve(ICI, "..");
+
+// LA GARDE, AVANT TOUT LE RESTE. Un refus n'est pas un SKIP : un vecteur lance
+// au mauvais endroit doit le dire en rouge, pas se taire en vert.
+const garde = arbreJetable(ARBRE_TRAVAIL);
+if (!garde.ok) {
+  console.error(
+    `REFUS fenetre-deploiement : ${garde.raison}\n` +
+      "  Ce vecteur monte une branche (git switch -c, git branch -D) dans l'arbre ou il tourne.\n" +
+      `  Il ne tourne que dans un worktree jetable dedie, nomme par ${ENV_ARBRE}. Jamais dans l'arbre principal.`
+  );
+  process.exit(1);
+}
+
 // LE CHEMIN DE LA CONFIG EST SURCHARGEABLE, ET C'EST LE LEVIER DE
 // FALSIFICATION. Sans lui, ce vecteur ne saurait etre exerce QUE sur une
 // installation deja separee - donc il ne pourrait jamais montrer qu'il rougit.
 // Avec lui, on lui presente une config qui decrit l'ARRANGEMENT D'AVANT
-// (production = arbre de travail) et on exige le rouge :
+// (production = arbre de travail) et on exige le rouge, depuis un worktree
+// jetable :
 //
-//   ROSTER_SENTINELLE_CONFIG=/tmp/config-avant.json node verify/fenetre-deploiement.verif.mjs
+//   ROSTER_FENETRE_ARBRE_JETABLE=$PWD ROSTER_SENTINELLE_CONFIG=/tmp/config-avant.json \
+//     node verify/fenetre-deploiement.verif.mjs
 //
 // Ce que ce levier ne falsifie PAS, et il faut le lire avec : il exerce la
 // garde structurelle, pas l'assertion centrale. Falsifier celle-ci pour de
@@ -59,7 +85,8 @@ const ARBRE_TRAVAIL = path.resolve(ICI, "..");
 // puis d'y monter une branche - c'est-a-dire de reproduire l'incident sur le
 // telephone de Matteo. On ne le fait pas : le defaut a deja ete observe en
 // vrai, date et mesure, les 01 et 02/08 (BACKLOG 6.11), et un rejeu sur le
-// terrain reel vaut mieux qu'un sabotage synthetique.
+// terrain reel vaut mieux qu'un sabotage synthetique. La garde de l'arbre a,
+// elle, son propre levier (`fenetre-garde-fragile`, verify/fenetre-garde.test.mjs).
 const CONFIG =
   process.env.ROSTER_SENTINELLE_CONFIG ||
   path.join(os.homedir(), ".roster-sentinelle", "config.json");
@@ -71,6 +98,15 @@ const { versionArbre } = await import(path.join(ARBRE_TRAVAIL, "sidecar/src/vers
 
 const git = (cwd, ...args) =>
   execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+/** TOUTE commande qui ECRIT dans le .git passe ici : la garde est reevaluee
+ *  juste avant, pas seulement en tete. La lecture (rev-parse, branch --list)
+ *  reste sur `git`. */
+function gitMutant(...args) {
+  const g = arbreJetable(ARBRE_TRAVAIL);
+  if (!g.ok) throw new Error(`REFUS avant git ${args.join(" ")} : ${g.raison}`);
+  return git(ARBRE_TRAVAIL, ...args);
+}
 
 /** Ce que la page ANNONCE servir, ou null. On lit l'effet, jamais l'intention. */
 async function versionServie(port) {
@@ -98,18 +134,21 @@ async function attendreVersionServie(port, essais = 20) {
 // ---------------------------------------------------------------------------
 // STRUCTURE : ou vit la production, et est-ce vraiment ailleurs ?
 // ---------------------------------------------------------------------------
-// DORMANT depuis le retrait de la sentinelle (29/08). Ce vecteur trouvait
-// l'arbre de production dans la config de la sentinelle ET provoquait un
-// relevement REEL via sa porte HTTP (POST /?s=secret a=redemarrer). La
-// sentinelle retiree, ces deux mecanismes n'existent plus. La SURETE, elle,
-// reste reelle (un moteur lance depuis l'arbre de TRAVAIL sert n'importe quelle
-// branche en production) : ce vecteur est A RE-SOURCER sans la sentinelle
-// (detection d'arbre + relevement depuis le lanceur wsl.exe de la migration),
-// trace en pendant/lot migration (BACKLOG 0-terdecies). En attendant : SKIP
-// explicite, jamais un plantage sur une config disparue.
+// LA CONFIG DE LA SENTINELLE N'EST PLUS UNE GARDE. Ce bloc disait le vecteur
+// "DORMANT depuis le retrait de la sentinelle (29/08)" : c'etait faux. Sa
+// dormance tenait a l'ABSENCE de ~/.roster-sentinelle/config.json, et ce
+// fichier existait (date du 03/08), designant ~/berlioz-production, residu
+// WSLg encore present : les gardes structurelles ci-dessous passaient (mesure
+// du 11/09). La garde de l'arbre, en tete, est desormais ce qui l'empeche de
+// toucher la production. L'absence de config sort en SKIP, APRES elle : sans
+// sentinelle, il n'y a ni arbre de production a comparer ni relevement a
+// provoquer. Le harnais compte ce SKIP comme un verdict incomplet (exit 1,
+// mesure du 11/09) : rien n'est mesure, donc rien n'est vert, et c'est juste.
+// Le vecteur reste A RE-SOURCER sans la sentinelle (detection d'arbre +
+// relevement depuis le lanceur wsl.exe de la migration, BACKLOG 0-terdecies).
 if (!fs.existsSync(CONFIG)) {
   console.log(
-    "SKIP fenetre-deploiement : sentinelle retiree (29/08), vecteur a re-sourcer " +
+    "SKIP fenetre-deploiement : pas de config de sentinelle (retiree le 29/08), vecteur a re-sourcer " +
       "(pendant migration Windows-native). La propriete de surete reste a re-couvrir."
   );
   process.exit(0);
@@ -199,11 +238,12 @@ try {
   // Une branche jetable, creee depuis l'etat courant. Les modifications non
   // commitees suivent le changement de branche et reviennent avec lui.
   try {
-    git(ARBRE_TRAVAIL, "branch", "-D", BRANCHE_TEMOIN);
-  } catch {
-    /* elle n'existait pas */
+    gitMutant("branch", "-D", BRANCHE_TEMOIN);
+  } catch (e) {
+    // Elle n'existait pas. Un REFUS de la garde, lui, ne s'avale pas.
+    if (/^REFUS/.test(e.message)) throw e;
   }
-  git(ARBRE_TRAVAIL, "switch", "-c", BRANCHE_TEMOIN);
+  gitMutant("switch", "-c", BRANCHE_TEMOIN);
   monte = true;
 
   const vTravail = versionArbre(ARBRE_TRAVAIL);
@@ -272,8 +312,8 @@ try {
   // l'instrument qui le mesure.
   if (monte) {
     try {
-      git(ARBRE_TRAVAIL, "switch", brancheDepart);
-      git(ARBRE_TRAVAIL, "branch", "-D", BRANCHE_TEMOIN);
+      gitMutant("switch", brancheDepart);
+      gitMutant("branch", "-D", BRANCHE_TEMOIN);
       const revenu = git(ARBRE_TRAVAIL, "rev-parse", "--abbrev-ref", "HEAD");
       check(revenu === brancheDepart, `arbre de travail remis sur ${brancheDepart}`);
       check(

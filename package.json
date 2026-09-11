@@ -165,6 +165,8 @@
     "test:flotte": "node sidecar/test-arret-flotte.mjs",
     "test:verrou:noyau": "node sidecar/test-verrou-noyau.mjs",
     "verify:fenetre": "node verify/fenetre-deploiement.verif.mjs",
+    "test:fenetre-garde": "node --test verify/fenetre-garde.test.mjs",
+    "test:fenetre-garde:falsify": "ROSTER_SABOTAGE=fenetre-garde-fragile node --test verify/fenetre-garde.test.mjs",
     "deployer": "bash scripts/deployer-production.sh",
     "verify:canaux": "node verify/canaux-ui.verif.mjs",
     "test:regle-retiree": "node sidecar/test-regle-durable-retiree.mjs",
