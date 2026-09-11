@@ -307,6 +307,17 @@ const SABOTAGES_UI = {
   // ROSTER_SABOTAGE.
   "rideau-moteur-muet":
     "le rideau de chargement cesse d'ecouter le moteur et franchit ses quatre etapes sur la minuterie de la maquette (4 x 750 ms) : il annonce PRET a trois secondes, moteur demarre ou non",
+
+  // --- ciel de l'accueil (refonte V7, lot 1a, 11/09) ---
+  //
+  // LE DEFAUT LE PLUS PROBABLE D'UN CIEL EST DE NE PAS BOUGER : calcule une fois,
+  // ou fige par erreur sur l'etat du jour ou l'on a code. Ce levier le remet - le
+  // ciel reste de jour quelle que soit l'heure du poste. Injecte dans le module
+  // pur lib/ciel.mjs par le composant ; src/lib/ciel.test.mjs injecte le meme
+  // levier depuis ROSTER_SABOTAGE, et le vecteur de l'accueil doit rougir sur une
+  // heure de nuit.
+  "ciel-toujours-jour":
+    "le ciel de l'accueil reste de jour quelle que soit l'heure du poste : a 22 h, la fenetre montre encore un ciel bleu",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
