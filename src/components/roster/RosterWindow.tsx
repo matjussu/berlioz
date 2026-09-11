@@ -224,6 +224,7 @@ export function RosterWindow() {
             observed={state.observed}
             activite={state.activite}
             approvals={state.approvals}
+            channels={state.channels}
             arbitrages={state.arbitrages}
             projets={state.projects}
             onRepondre={r.repondreArbitrage}

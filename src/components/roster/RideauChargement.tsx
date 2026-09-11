@@ -44,6 +44,7 @@ import {
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { maintenant } from "@/lib/horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { useHeureMinute } from "./Horloge";
 
 /** Pause sur PRET avant la sortie : le temps de LIRE une issue acquise. */
@@ -86,22 +87,6 @@ function aLEcran(el: HTMLElement): boolean {
   if (r.width === 0 || r.height === 0) return false;
   const au = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
   return !!au && (au === el || el.contains(au));
-}
-
-/** `prefers-reduced-motion`, suivi en direct : le reglage du poste peut
- *  changer pendant que le rideau est la. */
-function useMouvementReduit(): boolean {
-  const [reduit, setReduit] = useState(
-    () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!mq) return;
-    const suivre = () => setReduit(mq.matches);
-    mq.addEventListener("change", suivre);
-    return () => mq.removeEventListener("change", suivre);
-  }, []);
-  return reduit;
 }
 
 
