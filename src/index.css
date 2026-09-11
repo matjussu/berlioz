@@ -1009,6 +1009,8 @@
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='30' y='28' width='24' height='6'/%3E%3Crect x='36' y='24' width='10' height='4'/%3E%3Crect x='78' y='8' width='16' height='4'/%3E%3Crect x='82' y='6' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
     -webkit-mask-size: 288px 120px;
     mask-size: 288px 120px;
+    /* une tuile de plus a droite : la couche glisse d'une tuile vers la gauche */
+    right: -288px;
     /* 140 s : la couche lointaine derive plus lentement (design system 7). */
     animation: rk-ciel-derive-2 140s linear infinite;
   }
@@ -1018,10 +1020,23 @@
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 40' shape-rendering='crispEdges'%3E%3Cg fill='%23000'%3E%3Crect x='10' y='16' width='28' height='8'/%3E%3Crect x='14' y='12' width='10' height='4'/%3E%3Crect x='26' y='10' width='8' height='6'/%3E%3Crect x='16' y='8' width='6' height='4'/%3E%3Crect x='60' y='26' width='22' height='6'/%3E%3Crect x='64' y='22' width='8' height='4'/%3E%3Crect x='74' y='24' width='6' height='2'/%3E%3C/g%3E%3C/svg%3E");
     -webkit-mask-size: 432px 180px;
     mask-size: 432px 180px;
+    /* une tuile de plus a gauche : la couche glisse d'une tuile vers la droite */
+    left: -432px;
     animation: rk-ciel-derive-1 90s linear infinite;
   }
-  @keyframes rk-ciel-derive-1 { to { -webkit-mask-position: 432px 0; mask-position: 432px 0; } }
-  @keyframes rk-ciel-derive-2 { to { -webkit-mask-position: -288px 0; mask-position: -288px 0; } }
+  /* LA DERIVE EN TRANSFORM (refonte V7, lot 1d), et non plus en mask-position
+     (lot 1a). Mesure du 11/09, verify/budget.verif.mjs, fenetre visible de 5 s,
+     meme decor : fil principal 11,3 % en mask-position (11,9 % au 1c), 7 % puis
+     4,7 % en transform sur deux runs du meme code. Les
+     recalculs de style ne bougent pas (301 puis 302) et ne venaient pas des
+     nuages : dans le chromium du harnais, toute animation CSS en cours en coute
+     un par image (nuages seuls ou sismographe seul : 181 en 3 s ; tout en pause :
+     0 ; diagnostic du meme jour, BACKLOG lot 1d). Chaque couche, plus large d'une
+     tuile, glisse d'une tuile entiere : le motif retombe sur lui-meme et la
+     boucle ne se voit pas. A l'instant zero, les tuiles tombent aux memes
+     endroits qu'avant. */
+  @keyframes rk-ciel-derive-1 { to { transform: translateX(432px); } }
+  @keyframes rk-ciel-derive-2 { to { transform: translateX(-288px); } }
   /* Personne ne regarde : les nuages s'arretent (spec §2, fluidite). */
   .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
   .rk-ciel-rangee {
@@ -1523,6 +1538,19 @@
     transform: translate(-50%, -50%);
     background: transparent;
     border: 1px solid var(--rk-rule);
+  }
+  /* le commit : une barre orange a cheval sur l'axe, 7 x 30 (maquette,
+     .tl-ev--c). Un jalon, pas une ecriture de plus : l'instant ou le travail
+     devient une trace (sens-outil.mjs, lot 1d) */
+  .rk-sismo-trait--commit {
+    top: 50%;
+    width: 7px;
+    height: 30px;
+    transform: translate(-50%, -50%);
+    background: var(--rk-accent);
+    /* au-dessus des traits de la meme minute : un jalon ne se cache pas. Capture
+       du 11/09 (flotte-1440) : les traits du plan, poses apres lui, le barraient. */
+    z-index: 1;
   }
   .rk-sismo-nm { position: absolute; inset: 8px 0; }
   /* l'onde : cinq barres en crans, en scaleY */

@@ -12,9 +12,10 @@
 //     jugee : la sonde generale de verify:contraste l'ecarte nommement, parce
 //     qu'un fond en degrade lui est invisible. Temoin : le jour, les chiffres
 //     contre la bande la plus claire, sans contour, doivent sortir SOUS le seuil.
-//  3. IL BOUGE ET S'ARRETE : les nuages derivent en mouvement permis (la position
-//     du masque change), s'arretent sous reduced-motion et quand la fenetre est
-//     cachee (`visibilitychange`), et repartent quand elle revient.
+//  3. IL BOUGE ET S'ARRETE : les nuages derivent en mouvement permis (la couche
+//     glisse en `transform` depuis le lot 1d, la position du masque avant),
+//     s'arretent sous reduced-motion et quand la fenetre est cachee
+//     (`visibilitychange`), et repartent quand elle revient.
 //  4. IL TIENT AUX BORNES DE LA FENETRE (1024 x 700, 1440 x 900, 2560 x 1440) :
 //     rien ne deborde, l'horloge ne sort pas de sa colonne, et le registre des
 //     agents reste atteint.
@@ -147,7 +148,7 @@ const MESURE = () => {
     deuxPointsContour: contour ? rapport(deuxPoints, contour) : null,
     chiffresSansContour: rapport(hs.color, claire),
     puces,
-    nuages: { nom: nuages.animationName, etat: nuages.animationPlayState, position: nuages.maskPosition || nuages.webkitMaskPosition },
+    nuages: { nom: nuages.animationName, etat: nuages.animationPlayState, position: nuages.transform },
   };
 };
 

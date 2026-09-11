@@ -49,9 +49,11 @@ export interface AgentStatus {
   // nouvelles valeurs de statut (le vocabulaire STATUS reste source unique sous
   // contrat d'exhaustivité). `status` reste STOPPED ; l'écran dérive l'état fin
   // via statutAffiche (etat-agent.mjs). Effacés dès que l'agent redevient vivant.
-  //  - suspendu : endormi (agent.suspendu), réveil auto au prochain message
+  //  - suspendu : endormi (agent.suspendu), réveil auto au prochain message. Depuis
+  //    le lot 1d, le moteur le porte AUSSI dans agent.status / agent.list, relu par
+  //    une fenêtre ouverte après coup ; raison null = endormi restauré du disque.
   //  - enFile   : cold-start bloqué au plafond MAX_AWAKE (agent.start-differe)
-  suspendu?: { raison: string } | null;
+  suspendu?: { raison: string | null } | null;
   enFile?: { position: number | null } | null;
 }
 
@@ -620,7 +622,7 @@ export interface OperationIntendance {
 export interface ActiviteView {
   mesure: boolean;
   depuis: string | null;
-  entrees: { at: string; outil: string; sens: "lecture" | "ecriture" | "delegation"; id: string | null }[];
+  entrees: { at: string; outil: string; sens: "lecture" | "ecriture" | "delegation" | "commit"; id: string | null }[];
 }
 
 // Sous-ensemble des messages SDK que l'UI consomme.
