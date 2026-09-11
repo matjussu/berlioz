@@ -8,15 +8,27 @@
 // et colonne bloquee vers 70 caracteres. C'est la largeur de colonne qui compte
 // le plus : une reponse d'agent qui court sur 1400 px de fenetre en monospace
 // est illisible, quelle que soit la taille du texte.
+//
+// FORME 1a EN BULLES (refonte V7, lot 2b ; maquette berlioz-panneaux.js,
+// `render`) : vous a droite en encre pleine, l'agent a gauche sur feuille
+// bordee, l'echange entre agents a droite en double cadre, les outils en marge
+// filetee, "reflechit" et "attend votre accord" en ligne. Chaque bulle porte
+// son heure et son canal : Telegram, bureau, ou le moteur quand c'est lui qui
+// l'a composee. RIEN D'INVENTE : l'argument et la duree d'un outil termine ne
+// sont pas gardes (le reducteur ne retient que {id, nom, termine}) et s'ecrivent
+// "non mesure" ; un echange entre agents n'a pas de corps (le bus n'en porte
+// pas) et le dit.
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "@/hooks/useRoster";
 import type { ObservedState } from "@/lib/agentHost";
-import { formatRelative } from "@/lib/format";
+import { formatClock, formatDuree, formatRelative } from "@/lib/format";
 import { debutTourValide } from "@/lib/fil-enrichi.mjs";
 import { tailleLisible } from "@/lib/chat-outbound.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
+import { useMaintenant } from "@/hooks/useMaintenant";
 import { ActiviteEnCours } from "./ActiviteEnCours";
+import { NonMesure } from "./NonMesure";
 
 /** Leviers regle 9 de l'ancrage (lot 2b), un par mecanisme : sans l'observation
  *  de la hauteur, le fil ne suit plus que les messages ; sans l'intention lue au
@@ -43,24 +55,35 @@ const SABOTE_INTENTION = uiSabotaged("ancrage-intention-par-distance");
 // agents pour economiser une poignee d'octets.
 const positionsLecture = new Map<string, { top: number; enBas: boolean }>();
 
-// Icone micro : trait simple, currentColor, idiome mono/industriel du fil (pas
-// d'emoji, regle de sobriete). Purement decorative -> aria-hidden.
-function IconeMicro() {
+/** L'egaliseur fige d'un vocal (maquette `MEQS`) : il dit "c'est un son". */
+function EgaliseurFixe() {
   return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="mt-[3px] size-[15px] flex-none"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="square"
-    >
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M6 11a6 6 0 0 0 12 0" />
-      <line x1="12" y1="17" x2="12" y2="21" />
-    </svg>
+    <span aria-hidden="true" className="rk-meq rk-meq--fixe mt-[5px]">
+      <i />
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
   );
+}
+
+/** Le canal d'origine d'un message que vous avez envoye : Telegram, le bureau,
+ *  ou le moteur quand c'est lui qui l'a compose (C6, 10/09). */
+function Canal({ m }: { m: ChatMessage }) {
+  if (m.source?.channel === "telegram") return <span className="rk-fil-tag">via Telegram</span>;
+  if (m.source?.channel === "moteur") {
+    // Le libelle arrive DEJA RESOLU (chat-consigne.mjs) - le vocabulaire des
+    // origines n'a pas a vivre ici en plus.
+    return (
+      <span data-provenance="moteur" className="rk-fil-tag">
+        {m.source.via}
+      </span>
+    );
+  }
+  // Sans source : c'est la saisie de cette fenetre. Le fil du bureau ne recoit
+  // aucun message du telephone (aucune porte, mesure du 11/09).
+  return <span className="rk-fil-tag">bureau</span>;
 }
 
 // CORPS d'une bulle entrante, par nature. Le texte (ou une bulle user locale
@@ -69,21 +92,18 @@ function IconeMicro() {
 // impossible", une image ratee "image indisponible" - un etat visible, pas un
 // vide.
 function corpsUtilisateur(m: ChatMessage) {
-  const cadre = "rk-prose rk-prose-fort max-w-[62ch] border border-rk-line bg-rk-user px-4 py-2.5";
+  const bulle = m.source?.channel === "moteur" ? "rk-bulle-moteur" : "rk-bulle-moi";
+  const cadre = `${bulle} rk-prose max-w-[62ch]`;
 
   if (m.kind === "voice") {
     const t = m.transcription;
     return (
-      <div className={`${cadre} flex items-start gap-3 text-left`}>
-        <IconeMicro />
+      <div className={`${cadre} flex items-start gap-3`}>
+        <EgaliseurFixe />
         <div className="min-w-0 flex-1">
-          {(!t || t.state === "pending") && (
-            <span className="text-rk-dim">transcription en cours</span>
-          )}
+          {(!t || t.state === "pending") && <span className="rk-fil-attenue">transcription en cours</span>}
           {t?.state === "done" && <span className="whitespace-pre-wrap">{t.text}</span>}
-          {t?.state === "error" && (
-            <span className="text-rk-dim">transcription impossible</span>
-          )}
+          {t?.state === "error" && <span className="rk-fil-attenue">transcription impossible</span>}
         </div>
       </div>
     );
@@ -92,7 +112,7 @@ function corpsUtilisateur(m: ChatMessage) {
   if (m.kind === "photo") {
     const media = m.media;
     return (
-      <div className={`${cadre} flex flex-col gap-2 text-left`}>
+      <div className={`${cadre} flex flex-col gap-2`}>
         {media?.state === "ready" && (
           <img
             src={media.dataUri}
@@ -101,12 +121,12 @@ function corpsUtilisateur(m: ChatMessage) {
           />
         )}
         {(!media || media.state === "pending") && (
-          <div className="flex h-[160px] w-full items-center justify-center border border-rk-line text-[12px] text-rk-dim">
+          <div className="rk-fil-attenue flex h-[160px] w-full items-center justify-center border border-current text-[12px]">
             chargement de l'image
           </div>
         )}
         {media?.state === "error" && (
-          <div className="flex h-[80px] w-full items-center justify-center border border-rk-line text-[12px] text-rk-dim">
+          <div className="rk-fil-attenue flex h-[80px] w-full items-center justify-center border border-current text-[12px]">
             image indisponible
           </div>
         )}
@@ -115,7 +135,7 @@ function corpsUtilisateur(m: ChatMessage) {
     );
   }
 
-  // Texte (defaut) : rendu d'origine, aligne a droite.
+  // Texte (defaut).
   //
   // DEPLI DE LA CONSIGNE INTEGRALE (option B, 10/09). Une bulle posee par le
   // moteur affiche un resume court ; ce qui est REELLEMENT parti a l'agent
@@ -134,10 +154,7 @@ function corpsUtilisateur(m: ChatMessage) {
           <summary className="rk-libelle-fin cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
             Consigne envoyée
           </summary>
-          <div
-            data-consigne-integrale
-            className="mt-2 text-[12px] whitespace-pre-wrap text-rk-dim"
-          >
+          <div data-consigne-integrale className="mt-2 text-[12px] whitespace-pre-wrap text-rk-dim">
             {m.consigne}
           </div>
         </details>
@@ -153,7 +170,9 @@ function corpsUtilisateur(m: ChatMessage) {
 // TROIS ETATS, ET L'ECHEC COMPTE AUTANT QUE LA VIGNETTE. `pending` ne dit pas
 // "envoye", il dit "en cours" : afficher une vignette avant confirmation ferait
 // mentir l'ecran comme la trace mentait le 09/09. `error` porte la RAISON, la
-// ou un refus ne vivait jusqu'ici que dans sent.jsonl, invisible.
+// ou un refus ne vivait jusqu'ici que dans sent.jsonl, invisible. C'est la
+// bulle d'echec d'envoi du fil (spec lot 2) ; celle d'un TEXTE que vous envoyez
+// n'existe pas, le reducteur ne marque pas d'echec (manque nomme au BACKLOG).
 //
 // Image -> vignette (le connecteur a ses octets, taille bornee par le magasin).
 // Document -> chip nom + taille, SANS apercu : un fichier peut peser 50 Mo et
@@ -161,15 +180,15 @@ function corpsUtilisateur(m: ChatMessage) {
 // donc un chip : c'est ce qui est reellement parti (octets exacts, pas une
 // photo recompressee), et l'ecran doit dire ce qui est parti.
 function corpsMediaSortant(m: ChatMessage) {
-  const cadre = "rk-prose max-w-[62ch] border border-rk-line px-4 py-2.5";
+  const cadre = "rk-bulle-agent rk-prose max-w-[62ch]";
   const media = m.media;
 
   if (media?.state === "error") {
     return (
-      <div className={`${cadre} flex flex-col gap-1 text-left`} data-etat="error">
-        <span className="text-rk-dim">
+      <div className={`${cadre} flex flex-col gap-1`} data-etat="error">
+        <span className="text-rk-accent-txt">
           {m.kind === "document" ? "fichier non envoyé" : "image non envoyée"}
-          {media.nom ? ` — ${media.nom}` : ""}
+          {media.nom ? ` : ${media.nom}` : ""}
         </span>
         {media.erreur && <span className="text-[12px] text-rk-dim">{media.erreur}</span>}
       </div>
@@ -178,8 +197,8 @@ function corpsMediaSortant(m: ChatMessage) {
 
   if (media?.state === "pending") {
     return (
-      <div className={`${cadre} text-left text-rk-dim`} data-etat="pending">
-        envoi en cours{media.nom ? ` — ${media.nom}` : ""}
+      <div className={`${cadre} text-rk-dim`} data-etat="pending">
+        envoi en cours{media.nom ? ` : ${media.nom}` : ""}
       </div>
     );
   }
@@ -187,7 +206,7 @@ function corpsMediaSortant(m: ChatMessage) {
   // state === "sent"
   if (m.kind === "photo") {
     return (
-      <div className={`${cadre} flex flex-col gap-2 text-left`} data-etat="sent">
+      <div className={`${cadre} flex flex-col gap-2`} data-etat="sent">
         {media?.dataUri ? (
           <img
             src={media.dataUri}
@@ -205,7 +224,7 @@ function corpsMediaSortant(m: ChatMessage) {
   }
 
   return (
-    <div className={`${cadre} flex flex-col gap-1 text-left`} data-etat="sent">
+    <div className={`${cadre} flex flex-col gap-1`} data-etat="sent">
       <span className="flex items-baseline gap-2">
         <span className="whitespace-pre-wrap">{media?.nom ?? "fichier"}</span>
         {tailleLisible(media?.taille) && (
@@ -217,27 +236,74 @@ function corpsMediaSortant(m: ChatMessage) {
   );
 }
 
-// BULLE TRAFIC AGENT->AGENT (Lot 7). Un event bus.message, projete dans le fil
-// des deux agents concernes. Ce N'EST PAS une bulle de conversation : ni bloc
-// user (droite), ni prose agent (gauche), mais une LIGNE META centree et sobre,
-// qui dit "qui a ecrit a qui, quoi, quand" sans se confondre avec le dialogue.
-// Aucun corps de texte : l'enveloppe bus n'en porte pas (NonMesure). Les noms
-// sont ceux resolus a la capture. `data-role` / `data-direction` rendent la
-// nature et le sens ciblables par un instrument sans lire le rendu.
+// BULLE D'ECHANGE ENTRE AGENTS (Lot 7, forme 1a au lot 2b). Un event
+// bus.message, projete dans le fil des deux agents concernes : qui a ecrit a
+// qui, quel type, quand, en double cadre (maquette `.fa-a2a`). SANS CORPS :
+// l'enveloppe du bus n'en porte pas, et la bulle le dit (non mesure) au lieu de
+// laisser un cadre vide qu'on prendrait pour un message perdu. Les noms sont
+// ceux resolus a la capture. `data-role` / `data-direction` rendent la nature
+// et le sens ciblables par un instrument sans lire le rendu.
 function BulleTrafic({ m }: { m: ChatMessage }) {
   const p = m.peer;
   if (!p) return null;
   return (
-    <div
-      data-role="peer"
-      data-direction={p.direction}
-      className="rk-fade flex items-baseline justify-center gap-2 text-[12px] text-rk-dim"
-    >
-      <span className="text-rk-text">{p.fromNom}</span>
-      <span aria-hidden="true">{"->"}</span>
-      <span className="text-rk-text">{p.toNom}</span>
-      <span className="rk-libelle-fin ml-1">{p.type}</span>
-      <span className="rk-libelle-fin">{formatRelative(m.at)}</span>
+    <div data-role="peer" data-direction={p.direction} className="rk-fade rk-fil-a2a">
+      <div className="rk-fil-meta">
+        <span>
+          {p.fromNom} → {p.toNom}
+        </span>
+        <span title={formatRelative(m.at)}>{formatClock(m.at)}</span>
+      </div>
+      <div className="rk-bulle-a2a">
+        <span className="rk-libelle-fin">{p.type}</span>
+        <NonMesure quoi="Contenu du message (le bus ne le transporte pas)" />
+      </div>
+    </div>
+  );
+}
+
+// LES OUTILS DU TOUR, EN MARGE (maquette `.fa-tools`). Ce qui est MESURE : le
+// nom, l'etat (carre plein termine, carre hachure en cours), et la duree EN
+// DIRECT de l'outil courant (`observed.current_tool.started_at`). Ce qui ne
+// l'est pas, et s'ecrit comme tel : l'argument de chaque outil et la duree d'un
+// outil termine - le reducteur ne garde que {id, nom, termine} (useRoster.ts,
+// arbitrage du 11/09 : le reducteur ne bouge pas pendant la refonte). Le texte
+// d'une commande bash, lui, est mesure : il s'affiche dans son bloc d'encre
+// (ActiviteEnCours). Composant a part pour que l'horloge d'une seconde ne
+// redessine que lui, pas tout le fil.
+function TraceOutils({
+  toolTrace,
+  courant,
+}: {
+  toolTrace: { id: string; name: string; done: boolean }[];
+  courant: { id: string; name: string; started_at: string } | null | undefined;
+}) {
+  const now = useMaintenant(1000);
+  if (toolTrace.length === 0) return null;
+  return (
+    <div className="rk-fil-outils">
+      {toolTrace.map((t) => {
+        const direct =
+          !t.done && courant && courant.id === t.id
+            ? formatDuree(Math.max(0, now - Date.parse(courant.started_at)))
+            : null;
+        return (
+          <div key={t.id} data-trace-outil data-etat={t.done ? "termine" : "en-cours"} className="rk-fade rk-outil">
+            <span aria-hidden="true" className={t.done ? "rk-carre-ok" : "rk-carre-cours"} />
+            <span className="text-rk-text">{t.name}</span>
+            <NonMesure quoi="Argument de l'outil" />
+            <span className="rk-outil-duree">
+              {direct ? (
+                <span className="tabular-nums">{direct}</span>
+              ) : t.done ? (
+                <NonMesure quoi="Durée de l'outil" />
+              ) : (
+                "en cours"
+              )}
+            </span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -321,12 +387,11 @@ export function Conversation({
 
   // L'ANCRAGE SUIT AUSSI CE QUI POUSSE LE FIL SANS ETRE UN MESSAGE (lot 2b).
   // L'effet ci-dessus ne redescend qu'aux changements de `messages` et de la
-  // carte de decision. Or la commande en cours (`ActiviteEnCours`, "$ ... 3 s"),
-  // la trace d'outils et "reflechit" apparaissent APRES le dernier message :
-  // colle en bas, on se retrouvait 181 px au-dessus du bord, et la ligne qui dit
-  // ce que l'agent fait maintenant etait hors de vue (defilement-conversation,
-  // "ancrage conserve", rouge sur le code de main, mesure du 11/09). On observe
-  // donc la HAUTEUR du contenu : s'il grandit alors qu'on etait en bas, on suit.
+  // carte de decision. Or la trace d'outils et la commande en cours
+  // (`ActiviteEnCours`) grandissent pendant le tour sans qu'aucun message ne
+  // change : sans cette observation, 104 px sous le bord en plein tour (vecteur
+  // de defilement, temoin `ancrage-ignore-activite`, 11/09). On observe donc la
+  // HAUTEUR du contenu : s'il grandit alors qu'on etait en bas, on suit.
   // L'ancrage reste conditionnel : si on lisait plus haut, rien ne bouge.
   const vide = messages.length === 0 && !approvalCard;
   useEffect(() => {
@@ -343,12 +408,10 @@ export function Conversation({
     return () => ro.disconnect();
   }, [agentSlug, vide]);
 
-  if (messages.length === 0 && !approvalCard) {
+  if (vide) {
     return (
-      <div className="flex flex-1 items-center justify-center px-12">
-        <p className="rk-prose text-center">
-          Écrivez à {agentName} pour démarrer la conversation.
-        </p>
+      <div className="flex flex-1 items-center justify-center px-6">
+        <p className="rk-prose text-center">Écrivez à {agentName} pour démarrer la conversation.</p>
       </div>
     );
   }
@@ -397,47 +460,28 @@ export function Conversation({
           enBas: colleEnBas.current,
         });
       }}
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-12 py-6"
+      // Marges de la maquette (`.ap-fil`, 18 px sur 16) : a la largeur d'une
+      // fiche, les 48 px de juillet mangeaient un quart de la colonne.
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-[18px]"
     >
-      <div ref={colonneRef} className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-6">
+      <div ref={colonneRef} className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-[14px]">
         {messages.map((m, i) =>
           m.role === "peer" ? (
-            // Trafic agent->agent (Lot 7) : ligne meta, ni user ni agent.
+            // Trafic agent->agent (Lot 7) : ni vous ni l'agent.
             <BulleTrafic key={i} m={m} />
           ) : m.role === "user" ? (
-            // Ce que J'AI ecrit : encadre, aligne a droite, sur la surface de
-            // puce. C'est le seul bloc que l'utilisateur reconnait comme sien,
-            // et le filet suffit a le dire - pas besoin d'une bulle arrondie.
-            // `data-role` : ce qui rend les deux natures DISTINGUABLES a un
-            // instrument. Sans lui, un vecteur qui cherche une phrase dans la
-            // conversation ne peut pas savoir QUI l'a dite - et une assertion
-            // qui cherchait la reponse attendue dans toute la surface se
-            // satisfaisait de l'echo de sa propre question (mesure du 01/08).
-            // `data-kind` : meme leçon pour vocal/photo, un instrument doit
-            // pouvoir cibler une bulle vocale sans lire son rendu.
-            <div
-              key={i}
-              data-role="user"
-              data-kind={m.kind ?? "text"}
-              className="rk-rise flex flex-col items-end gap-1.5"
-            >
-              <div className="flex items-baseline gap-2.5">
-                <span className="rk-libelle-fin">Vous</span>
-                {m.source?.channel === "telegram" && (
-                  // Provenance discrete : le message vient de Telegram, pas de la
-                  // saisie de l'app. Libelle fin, jamais une pastille criarde.
-                  <span className="rk-libelle-fin text-rk-dim">via Telegram</span>
-                )}
-                {m.source?.channel === "moteur" && (
-                  // MEME TRAITEMENT POUR CE QUE LE MOTEUR A COMPOSE (C6, 10/09).
-                  // La consigne d'un import est un prompt technique que personne
-                  // n'a tape : la rendre sans provenance l'attribuerait a Matteo.
-                  // Le libelle arrive DEJA RESOLU (chat-consigne.mjs) - le
-                  // vocabulaire des origines n'a pas a vivre ici en plus.
-                  <span data-provenance="moteur" className="rk-libelle-fin text-rk-dim">
-                    {m.source.via}
-                  </span>
-                )}
+            // Ce que VOUS avez ecrit (ou ce que le moteur a compose pour vous,
+            // en tirets). `data-role` : ce qui rend les deux natures
+            // DISTINGUABLES a un instrument. Sans lui, un vecteur qui cherche une
+            // phrase dans la conversation ne peut pas savoir QUI l'a dite - et
+            // une assertion qui cherchait la reponse attendue dans toute la
+            // surface se satisfaisait de l'echo de sa propre question (mesure du
+            // 01/08). `data-kind` : meme lecon pour vocal/photo.
+            <div key={i} data-role="user" data-kind={m.kind ?? "text"} className="rk-rise rk-fil-moi">
+              <div className="rk-fil-meta">
+                <span>Vous</span>
+                <span title={formatRelative(m.at)}>{formatClock(m.at)}</span>
+                <Canal m={m} />
               </div>
               {corpsUtilisateur(m)}
             </div>
@@ -447,58 +491,45 @@ export function Conversation({
               data-role="agent"
               data-kind={m.sortant ? m.kind : undefined}
               data-sortant={m.sortant ? "1" : undefined}
-              className="rk-rise flex flex-col gap-1.5"
+              className="rk-rise rk-fil-agent"
             >
-              <div className="flex items-baseline gap-3">
-                <span className="rk-libelle-fin">{agentName}</span>
-                <span className="rk-libelle-fin">{formatRelative(m.at)}</span>
+              <div className="rk-fil-meta">
+                <span>{agentName}</span>
+                <span title={formatRelative(m.at)}>{formatClock(m.at)}</span>
                 {m.sortant && m.source?.channel === "telegram" && (
-                  // Meme libelle discret que cote entrant : ce media est parti
-                  // sur Telegram, il n'a pas ete produit dans l'app.
-                  <span className="rk-libelle-fin text-rk-dim">vers Telegram</span>
+                  // Ce media est parti sur Telegram, il n'a pas ete produit dans l'app.
+                  <span className="rk-fil-tag">vers Telegram</span>
                 )}
               </div>
               {m.sortant ? (
                 corpsMediaSortant(m)
               ) : (
-              <div className="rk-prose rk-prose-fort whitespace-pre-wrap">
-                {m.text}
-                {!m.done && (
-                  // Curseur de flux : un carre plein qui bat, idiome du
-                  // monospace. En encre : un agent qui ecrit n'attend rien de
-                  // moi, donc pas de vermillon.
-                  <span className="rk-blink ml-1 inline-block size-[9px] translate-y-[1px] bg-rk-rule" />
-                )}
-              </div>
+                <div className="rk-bulle-agent rk-prose rk-prose-fort whitespace-pre-wrap">
+                  {m.text}
+                  {!m.done && (
+                    // Curseur de flux : un carre plein qui bat, idiome du
+                    // monospace. En encre : un agent qui ecrit n'attend rien de
+                    // moi, donc pas d'orange.
+                    <span className="rk-blink ml-1 inline-block size-[9px] translate-y-[1px] bg-rk-rule" />
+                  )}
+                </div>
               )}
             </div>
           ),
         )}
-        {/* Trace des outils REELLEMENT appelés pendant le tour, noms reels.
-            Les libelles lisibles du design sont de la mise en scene de
-            maquette - on n'en invente pas. Le carre plein dit "termine", le
-            carre creux dit "en cours" : la forme porte l'etat, pas la seule
-            couleur. */}
-        {toolTrace.length > 0 && (
-          <div className="flex flex-col gap-2 border-l border-rk-line pl-4">
-            {toolTrace.map((t) => (
-              <div key={t.id} data-trace-outil className="rk-fade flex items-center gap-2.5 text-[12px] text-rk-dim">
-                <span
-                  className={[
-                    "inline-block size-[7px] flex-none border border-rk-dim",
-                    t.done ? "bg-rk-dim" : "bg-transparent",
-                  ].join(" ")}
-                />
-                <span>{t.name}</span>
-                <span className="rk-libelle-fin">{t.done ? "terminé" : "en cours"}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <TraceOutils toolTrace={toolTrace} courant={observed?.current_tool} />
         {/* ACTIVITÉ EN COURS (Lot 6) : réfléchit / outil + durée du tour en
             direct, et les commandes bash le temps qu'elles tournent. La durée du
             tour est gardée contre le faux-vert (debutTourValide). */}
-        <ActiviteEnCours observed={observed} tourDebut={debutTourValide(messages)} />
+        <ActiviteEnCours observed={observed} tourDebut={debutTourValide(messages)} agentName={agentName} />
+        {approvalCard && (
+          // ATTEND VOTRE ACCORD (maquette `wait`) : le tour est suspendu sur la
+          // carte qui suit, et le fil le dit avant elle.
+          <div className="rk-reflechit rk-reflechit--attente" data-etat="attente">
+            <span>Attend votre accord</span>
+            <span aria-hidden="true" className="rk-reflechit-trait" />
+          </div>
+        )}
         {approvalCard}
       </div>
     </div>
