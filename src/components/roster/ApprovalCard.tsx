@@ -31,8 +31,11 @@ const RISQUE: Record<string, string> = {
  *   - remis au bus + canal up  -> parti sur Telegram
  *   - remis au bus + canal down-> en attente d'envoi (le bus redelivrera)
  *   - echec enregistre         -> on le DIT, on ne le cache pas
+ *
+ * Exportee pour le bandeau d'accord de l'accueil (lot 1b) : la meme phrase,
+ * d'une seule source, sur les deux surfaces.
  */
-function mentionRelais(
+export function mentionRelais(
   relais: ApprovalEntry["relaye_vers"],
   canal: ChannelView | undefined,
 ): { texte: string; alerte: boolean } | null {

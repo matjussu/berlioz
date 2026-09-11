@@ -402,8 +402,54 @@ une.
   navigateur est mesure) ; le reveil de WSL sous le ciel ; le budget de rendu des nuages, mesure au
   lot 1c avec la flotte.
 
-**Lot 1a : LIVRE, preuves ci-dessus. Lots 1b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.**
-OUVERTS.
+**Preuves du lot 1b** (run final du 11/09, sur le code definitif et un arbre immobile ; seul le
+check de place de `verify:accord` a ete corrige entre deux runs, un fichier de verification) :
+`verify:accord` (neuf) **27 assertions VERTES**, temoins compris - sous `pourquoi-invente`, une ligne
+de plan s'ecrit sans plan mesure et la comparaison au moteur diverge ; sous
+`accord-issue-toujours-autorise`, un refus pose hors du bandeau s'efface en "Autorise" ;
+`verify:repos` (neuf) **17 VERTES**, temoin compris (sous `repos-non-mesure-silencieux`, l'agent sans
+journal passe parmi les silencieux) ; `src/lib/accord.test.mjs` **6/6** (A2 et A5 rouges sous leurs
+leviers), `src/lib/repos.test.mjs` **4/4** (R3 rouge sous levier) ; `verify:rideau` 46,
+`verify:theme` 22, `verify:barre` 38 VERTS ; `verify:contraste` **0 texte sous le seuil** sur 8
+surfaces, bandeau d'accord compris ; `verify:ciel` 38, vecteur du tableau de bord 16,
+`verify:arbitrages` 25 et `verify:reponse` 20 VERTS ; `verify:berlioz` **28 OK / 4 FAIL**, MEMES noms
+que la reference, zero nouveau rouge ; `test:unit` **330 pass** (320 + 6 accord + 4 repos) ; gate
+`verify-web` (typecheck, build) VERTE. Captures : des 21 du jeu apres, les 9 qui changent sont les
+memes qu'au 1a - 01, 19, 26 (l'accueil : bandeau, charniere) ; 02, 02b, 04, 14, 18 (l'accueil sous
+le voile d'un panneau : tout le changement dans x < 320 et y >= 340, mesure au pixel contre main) ;
+`11-vue-mobile` (heure reelle). En 01, "expire dans 1146 h" : l'horloge du vecteur est epinglee au
+26/07, la demande est semee a l'heure reelle ; en production l'ecart ne depasse pas 24 h.
+
+**OUVERT - ce que le lot 1b laisse, nomme.**
+- **Bandeau d'accord sans producteur vivant depuis Y2-reel** (`97dbc53`, PR #44, decision Matteo du
+  19/08 : `permissionMode: auto`, "plus aucune permission d'outil ne remonte a une decision
+  humaine", `docs/SUCCESSIONS.md` l.149-175). Le gate canUseTool n'y est pas appele (mesure du
+  20/07, `sidecar/src/agent-child.mjs` l.529) et le push de `supervisor.mjs` l.740 relaie sans
+  creer : seul `approval.seed` (vecteurs) remplit la file. **Reactiver un producteur = decision
+  Matteo.** Porte par Jarvis au prochain point.
+- "Autorisation permanente voisine" (spec V7 §3) : aucune source depuis le retrait des regles
+  durables (PR #126, 04/09, temoin G2). Rien ne s'affiche.
+- **Le pont de dev est mono-client, et une connexion ephemere rend la page sourde** : a sa
+  fermeture, `client` n'est pas rendu a la connexion precedente (`sidecar/src/dev-bridge.mjs`
+  l.78-79 et l.184-197, lu le 11/09) ; evenements et reponses partent dans le backlog. Tout vecteur
+  qui appelle `rpc` pendant qu'une page est ouverte l'aveugle pour la suite, sans erreur.
+  `verify/accord.verif.mjs` pose donc ses demandes par la socket de la page.
+- **`verify:filtres` rougit C2 et C3 (planning du bureau), ANTERIEUREMENT aux lots 1a et 1b** :
+  rejoue le 11/09 sur main `089c7ef` et sur `37dbbae` (worktree temporaire annonce a Jarvis,
+  retire), 14 OK / 2 FAIL a l'identique. Ce vecteur n'etait dans aucune suite de regression des
+  lots V7. Piste, lue sur les captures et non prouvee : C2 cherche le marqueur `[data-arbitrages-de]`
+  des LIGNES D'AGENT du planning matriciel (la capture commitee sur main le montre, "2 arbitrages ·
+  bloque"), et le planning actuel en 4 colonnes (Lot D, 26/08) n'a plus de lignes d'agent. Vecteur a
+  reprendre au sweep des vecteurs morts (carry-over P0 du 10/09).
+- A 1024 x 700 avec un accord et des arbitrages, la charniere defile et les arbitrages sont reduits
+  a leur legende au-dessus du registre : compromis voulu (la flotte reste), a juger en recette.
+- NON MESURE : WebView2 (transitions en crans, defilement de la charniere) ; le vrai chemin
+  telephone d'une decision (le vecteur la pose par la socket de la page, `by: mobile`) ; la
+  relecture des rituels a l'echeance d'une automatisation ; les lignes "plan", "derniers outils" et
+  "telephone" du bloc a l'ecran (absentes du decor, verifiees sous node : A1, A4).
+
+**Lots 1a et 1b : LIVRES, preuves ci-dessus. Lots 1c a 7 : voir `docs/CONCEPTION-refonte-front-v7.md`
+§4.** OUVERTS.
 
 ---
 

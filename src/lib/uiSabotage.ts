@@ -318,6 +318,31 @@ const SABOTAGES_UI = {
   // heure de nuit.
   "ciel-toujours-jour":
     "le ciel de l'accueil reste de jour quelle que soit l'heure du poste : a 22 h, la fenetre montre encore un ciel bleu",
+
+  // --- bandeau d'accord de l'accueil (refonte V7, lot 1b, 11/09) ---
+  //
+  // Deux garanties, un levier chacune, toutes deux injectees dans le module pur
+  // lib/accord.mjs par BandeauAccord.tsx ; src/lib/accord.test.mjs injecte les
+  // memes depuis ROSTER_SABOTAGE.
+  //
+  // Le premier remet le defaut le plus probable du bloc "pourquoi maintenant" :
+  // une ligne remplie quand sa source manque. C'est ce que la maquette faisait
+  // avec "tests OK", une donnee que le moteur n'a jamais eue.
+  "pourquoi-invente":
+    "le bloc « pourquoi maintenant » ecrit une etape du plan quand l'agent n'a aucun plan mesure : « etape 0 sur 0 », une ligne sans source",
+  // Le second porte la verite de l'effacement : un accord s'efface avec la
+  // decision que le MOTEUR a enregistree, pas avec le bouton qu'on a cru voir.
+  "accord-issue-toujours-autorise":
+    "un accord qui s'efface dit toujours « Autorise » : un refus pris sur le telephone, ou une demande expiree, s'efface comme un accord",
+  // --- accueil au repos (refonte V7, lot 1b, 11/09) ---
+  //
+  // La regle dure de la bande, nommee des db5c725 : un agent dont l'activite
+  // n'est pas mesuree n'est pas un agent silencieux. Ce levier remet le defaut
+  // - il le range parmi les silencieux. Injecte dans le module pur lib/repos.mjs
+  // par ReposAccueil.tsx ; src/lib/repos.test.mjs injecte le meme depuis
+  // ROSTER_SABOTAGE.
+  "repos-non-mesure-silencieux":
+    "la bande au repos range parmi les silencieux un agent sans journal d'activite : une mesure affirmee la ou il n'y en a aucune",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

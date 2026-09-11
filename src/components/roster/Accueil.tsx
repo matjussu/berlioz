@@ -27,6 +27,9 @@
 // exactement le moment ou on a le temps de le remarquer.
 
 import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView, Arbitrage } from "@/lib/agentHost";
+import type { ChannelView } from "@/hooks/useRoster";
+import { BandeauxAccord } from "./BandeauAccord";
+import { ReposAccueil } from "./ReposAccueil";
 // LE CONTRAT PARTAGE AVEC LE TELEPHONE. Fichier physique unique : la selection
 // de ce qui attend, la phrase du vide et le libelle d'un rattachement absent
 // sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
@@ -231,20 +234,21 @@ function LigneArbitrage({
   };
 
   return (
-    <li data-arbitrage={a.id} className="flex items-start gap-3">
-      <AgentAvatar slug={a.agent} taille={28} etat="attente" />
-      <div className="min-w-0 flex-1">
-        <p className="text-[14px] leading-[1.4] text-rk-bright">
-          <span className="font-semibold">{agents[a.agent]?.name ?? a.agent}</span> {a.question}
-        </p>
-        <p className="rk-libelle mt-1">
+    // MEME FORME QUE LE BANDEAU D'ACCORD (refonte V7, lot 1b, spec §4) :
+    // lisere, avatar, libelle, question en Archivo, geste a droite. Les portes
+    // ne bougent pas : data-arbitrage, data-champ-reponse, data-champ-projet,
+    // data-repondre, data-erreur-reponse, et les memes libelles.
+    <li data-arbitrage={a.id} className="rk-accord">
+      <AgentAvatar slug={a.agent} taille={40} etat="attente" />
+      <div className="min-w-0">
+        <span className="rk-accord-lbl">[ Arbitrage ] · {agents[a.agent]?.name ?? a.agent}</span>
+        <div className="rk-accord-msg">{a.question}</div>
+        <div className="rk-accord-meta">
           {formatRelative(a.cree_le)} · {libelleRattachement(a)}
           {a.bloquant ? " · bloque l'agent" : ""}
-        </p>
-        <p className="mt-1 text-[13px] leading-[1.5] text-rk-strong">
-          Il recommande : {a.recommandation}
-        </p>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        </div>
+        <p className="rk-accord-reco">Il recommande : {a.recommandation}</p>
+        <div className="rk-accord-reponse">
           <input
             type="text"
             data-champ-reponse={a.id}
@@ -316,19 +320,18 @@ function BandeArbitrages({
   const lecture = lectureArbitrages(source, arbitrages !== null);
 
   return (
-    <section
-      data-surface="arbitrages"
-      data-genre={lecture.genre}
-      className="flex-none border-b border-rk-line px-7 py-4"
-    >
-      <div className="flex items-baseline gap-3">
+    // Depuis le lot 1b, chaque arbitrage est un bandeau pleine largeur (meme
+    // forme que l'accord) : la section ne porte plus de marge, seulement sa
+    // legende et son compte.
+    <section data-surface="arbitrages" data-genre={lecture.genre} className="flex-none">
+      <div className="flex items-baseline gap-3 border-b border-rk-line px-7 py-2.5">
         <span className="rk-libelle-fort">Arbitrages</span>
         <span className="rk-libelle" data-compte-arbitrages={lecture.items.length}>
           {lecture.items.length}
         </span>
       </div>
       {lecture.genre === "plein" ? (
-        <ul className="mt-3 flex flex-col gap-4">
+        <ul className="flex flex-col">
           {lecture.items.map((a) => (
             <LigneArbitrage
               key={a.id}
@@ -462,7 +465,10 @@ function Registre({
   onOuvrirAgent: (slug: string) => void;
 }) {
   return (
-    <div className="flex min-h-0 flex-[1.1] flex-col border-t border-rk-rule">
+    // LE REGISTRE GARDE SA LEGENDE ET UNE LIGNE ET DEMIE (lot 1b) : c'est la
+    // charniere des decisions, au-dessus, qui defile quand la fenetre est
+    // courte - la flotte ne disparait pas sous elle.
+    <div className="flex min-h-[150px] flex-[1.1] flex-col border-t border-rk-rule">
       <div className="grid flex-none grid-cols-[300px_1fr_150px] border-b border-rk-line px-6 py-2.5">
         <span className="rk-libelle">Agents · {order.length}</span>
         <span className="rk-libelle text-right">activité des 10 dernières minutes</span>
@@ -539,6 +545,7 @@ export function Accueil({
   observed,
   activite,
   approvals,
+  channels,
   arbitrages,
   projets,
   onRepondre,
@@ -555,6 +562,8 @@ export function Accueil({
   observed: Record<string, ObservedState>;
   activite: Record<string, ActiviteView>;
   approvals: Record<string, ApprovalEntry[]>;
+  /** Les canaux : le bandeau d'accord dit si le telephone a recu la demande. */
+  channels: Record<string, ChannelView>;
   /** Tous les arbitrages, sans filtre. `null` = non mesure, jamais "aucun". */
   arbitrages: Arbitrage[] | null;
   projets: { slug: string; name?: string }[];
@@ -592,7 +601,10 @@ export function Accueil({
   // fiche -> Rouvrir depuis le toggle archivees du planning.
   const bloques = ordres.filter((o) => o.status === "blocked" && !o.clos);
   const enCours = ordres.filter((o) => (o.status === "dispatched" || o.status === "acked") && !o.clos);
-  const milieuVide = file.length === 0 && bloques.length === 0 && enCours.length === 0;
+  // Depuis le lot 1b, le milieu est vide AUSSI quand des demandes attendent
+  // sans etre depliees : elles vivent dans le bandeau d'accord, plus haut, et
+  // la cascade ne se montre que file vide (elle dit "rien n'attend").
+  const milieuVide = file.length === 0 ? bloques.length === 0 && enCours.length === 0 : !depliee;
 
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -600,6 +612,27 @@ export function Accueil({
           en haut de la home, au-dessus des arbitrages, de la file et du registre.
           Horloge, agenda, emails et notes reels ; porte `tableau-de-bord`. */}
       <TableauDeBord onVoirPlanning={onVoirPlanning} />
+      {/* LA CHARNIERE DES DECISIONS (refonte V7, lot 1b) : entre le ciel et la
+          flotte, l'accord, les arbitrages, puis la cascade ou la file depliee.
+          C'est CE QUI DEFILE quand la fenetre est courte (spec V7 §2) : la zone
+          prend la hauteur de son contenu et defile au-dela, et le registre garde
+          sa legende et une ligne et demie. Mesure du 11/09 (premier run de
+          verify:accord) : sans elle, a 1440 x 900 avec deux arbitrages, la file
+          depliee passait sous le registre, et "Replier la file" ne recevait plus
+          le clic. */}
+      <div data-charniere className="flex min-h-0 flex-[0_1_auto] flex-col overflow-y-auto">
+      {/* LE BANDEAU D'ACCORD : toujours monte, meme file vide - il garde la
+          memoire de ce qui est deja arrive (BandeauAccord.tsx). Masque quand la
+          file est depliee par Detail, qui la remplace plus bas. */}
+      <BandeauxAccord
+        file={file}
+        agents={agents}
+        observed={observed}
+        channels={channels}
+        masque={!!depliee}
+        onDecide={onDecide}
+        onDetail={onSelection}
+      />
       {/* Bande masquee quand aucun arbitrage n'attend (et quand non mesure) :
           la surface reste, seule sa visibilite est gatee (decision Matteo 04/09). */}
       {compteEnAttente(arbitrages) > 0 && (
@@ -645,40 +678,28 @@ export function Accueil({
             />
           </div>
         ) : (
-          // FILE AU REPOS : tout est liste, rien n'est deplie.
-          <div className="flex min-h-0 flex-1 flex-col">
-            {file.map((d) => {
-              const v = verbeDecision(d.action_kind);
-              return (
-                <div
-                  key={d.approval_id}
-                  className="grid flex-1 grid-cols-[48px_1fr_auto] items-center gap-5 border-b border-rk-line px-6"
-                >
-                  <AgentAvatar slug={d.agent} taille={40} etat="attente" />
-                  <h2 className="min-w-0 text-[15px] leading-[1.4] font-semibold text-rk-bright">
-                    <span className="font-bold">{agents[d.agent]?.name ?? d.agent}</span> {d.title}
-                  </h2>
-                  <div className="flex flex-none gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onDecide(d.approval_id, "approved")}
-                      className="rk-btn"
-                    >
-                      {v.faire}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSelection(d.approval_id)}
-                      className="rk-btn-3"
-                    >
-                      Détail
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          // FILE AU REPOS (lot 1b) : plus rien au milieu. Les demandes sont dans
+          // le bandeau d'accord, a la charniere du ciel (BandeauxAccord, plus
+          // haut), avec les memes gestes : le verbe reel et Detail. Le milieu se
+          // replie (`milieuVide`) et le registre remonte.
+          null
         )}
+      </div>
+      {/* L'ACCUEIL AU REPOS (lot 1b, arbitrage Jarvis du 11/09) : seulement
+          quand RIEN n'attend - ni accord, ni arbitrage, ni ordre bloque ou en
+          cours. La zone a vecu (db5c725) et ete retiree (b50680d) : voir
+          l'en-tete de ReposAccueil.tsx. Elle se retire d'elle-meme si ses trois
+          colonnes mesurees sont vides. */}
+      {file.length === 0 && milieuVide && compteEnAttente(arbitrages) === 0 && (
+        <ReposAccueil
+          ordres={ordres}
+          order={order}
+          agents={agents}
+          activite={activite}
+          onOuvrirOrdre={onOuvrirOrdre}
+          onOuvrirAgent={onOuvrirAgent}
+        />
+      )}
       </div>
 
       <Registre

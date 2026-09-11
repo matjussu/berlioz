@@ -1229,4 +1229,180 @@
   @media (prefers-reduced-motion: reduce) {
     .rk-ciel-couche { animation: none; }
   }
+
+  /* ------------------------------------------------------------------ *
+   * LE BANDEAU D'ACCORD - zone 4 de la maquette (berlioz-home.html
+   * l.255-296 et l.894-906), lot 1b. Les arbitrages prennent la meme forme
+   * (spec V7 §4 : "arbitrages sous le bandeau, meme forme").
+   *
+   * Ecarts nommes a la maquette, tous pour la lecture :
+   *  - la ligne "Recu 15:58 · 12 fichiers · tests OK" devient le bloc
+   *    "pourquoi maintenant" (lib/accord.mjs), qui ne porte que du mesure ;
+   *  - la meta passe de .6 d'opacite a l'attenue du systeme (--rk-dim) ;
+   *  - le libelle est en --rk-accent-txt, l'orange de TEXTE mesure AA sur
+   *    papier au lot 0, et non en --rk-accent, qui ne tient pas le 4,5:1 ;
+   *  - contenu et boutons s'alignent en haut, pas au centre : le bloc
+   *    "pourquoi maintenant" rend le bandeau haut, et des boutons centres
+   *    flotteraient loin de la question qu'ils tranchent.
+   * ------------------------------------------------------------------ */
+  .rk-accord {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 22px;
+    padding: 22px 24px 22px 34px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  /* Le lisere de 6 px : ce sur quoi on agit est orange, et rien d'autre. */
+  .rk-accord::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 6px;
+    background: var(--rk-accent);
+  }
+  .rk-accord-lbl {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-accent-txt);
+  }
+  .rk-accord-msg {
+    font-family: var(--rk-display);
+    font-size: clamp(15px, 1.6vw, 21px);
+    line-height: 1.25;
+    letter-spacing: .01em;
+    color: var(--rk-bright);
+  }
+  .rk-accord-msg::first-letter { text-transform: uppercase; }
+  .rk-accord-meta {
+    margin-top: 6px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-accord-actions { display: flex; gap: 10px; }
+  /* --- le bloc "pourquoi maintenant" : un libelle, un fait, par ligne --- */
+  .rk-pourquoi { margin-top: 14px; }
+  .rk-pourquoi dl {
+    margin-top: 6px;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 3px 14px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .rk-pourquoi dt {
+    padding-top: 2px;
+    font-size: 10px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-pourquoi dd { min-width: 0; color: var(--rk-text); overflow-wrap: anywhere; }
+  .rk-pourquoi-code {
+    font: inherit;
+    padding: 0 6px;
+    background: var(--rk-field);
+    border: 1px solid var(--rk-line);
+    color: var(--rk-strong);
+  }
+  .rk-pourquoi-fin { color: var(--rk-dim); }
+  /* --- la sortie : attenue et barre comme `.approval.done` de la maquette,
+     avec la decision du MOTEUR a la place des boutons --- */
+  .rk-accord--sortant { opacity: .45; }
+  .rk-accord--sortant .rk-accord-msg { text-decoration: line-through; }
+  .rk-accord-issue {
+    display: inline-block;
+    padding: 10px 22px;
+    border: 1px solid var(--rk-rule);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-text);
+  }
+  /* --- l'arrivee : le bandeau se deroule depuis le ciel en six crans. Un pas
+     franc et non un fondu : c'est le langage du rideau (quatorze crans). --- */
+  .rk-accord--arrive { animation: rk-accord-arrive .36s steps(6, end) both; }
+  @keyframes rk-accord-arrive {
+    from { clip-path: inset(0 0 100% 0); }
+    to { clip-path: inset(0 0 0 0); }
+  }
+  .rk-accord-plus {
+    display: block;
+    width: 100%;
+    padding: 10px 34px;
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-accord-plus:hover { color: var(--rk-text); background: var(--rk-sel); }
+  /* --- l'arbitrage, dans la meme forme : la reponse libre sous la question --- */
+  .rk-accord-reco { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--rk-text); }
+  .rk-accord-reponse { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  @media (max-height: 800px) {
+    .rk-accord { padding-block: 14px; }
+    .rk-pourquoi { margin-top: 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-accord--arrive { animation: none; }
+  }
+
+  /* ------------------------------------------------------------------ *
+   * L'ACCUEIL AU REPOS - lot 1b (ReposAccueil.tsx, lib/repos.mjs). Une bande
+   * COMPACTE sous le ciel, visible seulement quand rien n'attend : trois
+   * colonnes de mesure, AUCUN orange (ce sont des valeurs passives, pas des
+   * appels a agir - un "silencieux depuis 3 j" orange serait une alarme
+   * permanente, et une alarme permanente cesse d'etre lue).
+   * ------------------------------------------------------------------ */
+  .rk-repos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 40px;
+    padding: 18px 26px;
+    background: var(--rk-bg);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-repos-colonne { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+  .rk-repos-tete {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--rk-line);
+  }
+  .rk-repos-ligne { display: flex; align-items: baseline; gap: 10px; text-align: left; }
+  button.rk-repos-ligne:hover .rk-repos-titre { color: var(--rk-bright); }
+  .rk-repos-titre {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: var(--rk-text);
+  }
+  .rk-repos-titre--attenue { color: var(--rk-dim); }
+  .rk-repos-quand {
+    flex: none;
+    font-size: 9px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    font-variant-numeric: tabular-nums;
+    color: var(--rk-dim);
+  }
 }
