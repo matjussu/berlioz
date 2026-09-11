@@ -425,8 +425,9 @@ le voile d'un panneau : tout le changement dans x < 320 et y >= 340, mesure au p
   19/08 : `permissionMode: auto`, "plus aucune permission d'outil ne remonte a une decision
   humaine", `docs/SUCCESSIONS.md` l.149-175). Le gate canUseTool n'y est pas appele (mesure du
   20/07, `sidecar/src/agent-child.mjs` l.529) et le push de `supervisor.mjs` l.740 relaie sans
-  creer : seul `approval.seed` (vecteurs) remplit la file. **Reactiver un producteur = decision
-  Matteo.** Porte par Jarvis au prochain point.
+  creer : seul `approval.seed` (vecteurs) remplit la file. **DECISION Matteo (11/09 11h05, Telegram) :
+  dormant par choix, pas une dette.** Le bandeau reste construit et verifie sur decor, pret le jour ou
+  la facon de travailler change et qu'un producteur revient. Rien a faire.
 - "Autorisation permanente voisine" (spec V7 §3) : aucune source depuis le retrait des regles
   durables (PR #126, 04/09, temoin G2). Rien ne s'affiche.
 - **Le pont de dev est mono-client, et une connexion ephemere rend la page sourde** : a sa
