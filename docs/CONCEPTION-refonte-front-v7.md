@@ -221,6 +221,11 @@ des references au pixel sur le nouveau front (D8).
 6. Falsification : chaque garantie nouvelle (rideau qui sait echouer, non-mesure distinct de zero,
    commit distinct d'ecriture) a son levier `uiSabotage` ou `ROSTER_SABOTAGE` et rougit dessous.
 7. Deploiement par `/deploy-berlioz` juste apres le merge, jamais consolide.
+8. **Allegement decide par Matteo le 11/09 (12h41), a partir du lot 2** : quand un lot est decoupe en
+   sous-PR, chaque sous-PR ne rejoue que les vecteurs du lot + `verify:berlioz` (aucune surface
+   injoignable, zero erreur console) + `test:unit` ; la regression COMPLETE (tous les `verify:*`,
+   falsifications comprises) tourne une fois par lot, a sa derniere PR, avant deploiement. Mesure qui
+   a fonde la decision : 30 a 40 min de suites par sous-PR sur une heure de cycle, lots 1a a 1c.
 
 ## 6. Hors chantier, nomme
 
