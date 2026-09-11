@@ -36,15 +36,13 @@ import { ReposAccueil } from "./ReposAccueil";
 // `etat-ordre.mjs` a fermee apres douze heures de comptes contradictoires.
 import { compteEnAttente, lectureArbitrages, libelleRattachement } from "@/lib/arbitrage.mjs";
 import { fileDApprobation } from "@/lib/accueil-file.mjs";
-import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
-import { formatRelative, formatTokens } from "@/lib/format";
+import { formatRelative } from "@/lib/format";
 import { verbeDecision } from "@/lib/verbeDecision";
 import { useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
-import { BandeActivite } from "./BandeActivite";
+import { Flotte } from "./Flotte";
 import { NonMesure } from "./NonMesure";
-import { Progression } from "./Progression";
 import { TableauDeBord } from "./TableauDeBord";
 
 const RISQUE: Record<string, string> = {
@@ -446,97 +444,8 @@ function Vide({
 }
 
 // ---------------------------------------------------------------------------
-// Le registre des agents
-// ---------------------------------------------------------------------------
-
-function Registre({
-  order,
-  agents,
-  observed,
-  activite,
-  approvals,
-  onOuvrirAgent,
-}: {
-  order: string[];
-  agents: Record<string, AgentStatus>;
-  observed: Record<string, ObservedState>;
-  activite: Record<string, ActiviteView>;
-  approvals: Record<string, { approval_id: string }[]>;
-  onOuvrirAgent: (slug: string) => void;
-}) {
-  return (
-    // LE REGISTRE GARDE SA LEGENDE ET UNE LIGNE ET DEMIE (lot 1b) : c'est la
-    // charniere des decisions, au-dessus, qui defile quand la fenetre est
-    // courte - la flotte ne disparait pas sous elle.
-    <div className="flex min-h-[150px] flex-[1.1] flex-col border-t border-rk-rule">
-      <div className="grid flex-none grid-cols-[300px_1fr_150px] border-b border-rk-line px-6 py-2.5">
-        <span className="rk-libelle">Agents · {order.length}</span>
-        <span className="rk-libelle text-right">activité des 10 dernières minutes</span>
-        <span className="rk-libelle text-right">jetons · depuis</span>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {order.map((slug) => {
-          const a = agents[slug];
-          if (!a) return null;
-          const obs = observed[slug];
-          const attente = (approvals[slug] ?? []).length > 0;
-          const arrete = a.status === "stopped" || a.status === "error";
-          // ÉTAT FIN (Lot 5) : Endormi / En file. `libelle` n'est présent que
-          // pour ces états ; on l'affiche avant la description, il dit POURQUOI
-          // l'agent est arrêté.
-          const etat = statutAffiche(a);
-          return (
-            <button
-              key={slug}
-              type="button"
-              onClick={() => onOuvrirAgent(slug)}
-              // Les lignes s'ETIRENT pour occuper la hauteur, comme sur les
-              // planches : trois agents ne doivent pas laisser deux tiers de
-              // registre vides, et la bande d'activite gagne de la place au
-              // passage - c'est elle qu'on vient lire.
-              className="grid min-h-[64px] w-full flex-1 grid-cols-[300px_1fr_150px] items-center gap-4 border-b border-rk-line px-6 py-3 text-left transition-colors hover:bg-rk-sel"
-            >
-              <span className="flex items-center gap-3.5">
-                <AgentAvatar
-                  slug={slug}
-                  taille={40}
-                  etat={attente ? "attente" : arrete ? "arrete" : "actif"}
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-[12px] font-bold tracking-[0.06em] text-rk-bright uppercase">
-                    {a.name}
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-rk-dim">
-                    {attente ? (
-                      <span className="text-rk-accent-txt">Attend votre accord</span>
-                    ) : etat.libelle ? (
-                      // Endormi / En file : distinct d'un arrêt ordinaire.
-                      etat.libelle
-                    ) : obs?.plan?.total != null ? (
-                      <Progression plan={obs.plan} compact />
-                    ) : (
-                      (a.description ?? (arrete ? "Arrêté" : "Prêt"))
-                    )}
-                  </span>
-                </span>
-              </span>
-              <BandeActivite activite={activite[slug]} hauteur={30} />
-              <span className="text-right">
-                <span className="block text-[13px] text-rk-text tabular-nums">
-                  {obs?.usage ? formatTokens(obs.usage.input_tokens + obs.usage.output_tokens) : <NonMesure quoi="Jetons" />}
-                </span>
-                <span className="rk-libelle-fin mt-0.5 block">
-                  {a.started_at ? formatRelative(a.started_at).replace(/^il\s*y\s*a\s*/u, "") : "—"}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
+// Le registre des agents est devenu la FLOTTE (refonte V7, lot 1c) : voir
+// Flotte.tsx, qui garde ses portes et ce qu'il disait.
 // ---------------------------------------------------------------------------
 
 export function Accueil({
@@ -702,7 +611,9 @@ export function Accueil({
       )}
       </div>
 
-      <Registre
+      {/* LA FLOTTE (refonte V7, lot 1c) : une ligne par agent, le sismographe
+          au milieu. Elle remplace le registre, portes comprises (Flotte.tsx). */}
+      <Flotte
         order={order}
         agents={agents}
         observed={observed}
