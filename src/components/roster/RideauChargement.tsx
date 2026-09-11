@@ -15,10 +15,12 @@
 //    sur l'ecran "moteur injoignable" de states.tsx, qui porte la raison du
 //    moteur mot pour mot. Aucun ecran d'echec de plus : celui-la existe, il a
 //    deja la carte a ombre dure, c'est lui.
-//  - L'horloge vole vers la BARRE HAUTE et pas vers le ciel, qui arrive au
-//    lot 1 avec sa grande horloge. La barre porte l'heure en Space Mono, le
-//    rideau en Archivo Black : la fonte change a l'atterrissage, par une coupe
-//    franche. Ecart nomme, a reprendre quand la cible sera l'horloge du ciel.
+//  - L'horloge vole vers la GRANDE HORLOGE DU CIEL de l'accueil (lot 1a), en
+//    Archivo Black comme elle : l'atterrissage n'a plus de changement de fonte,
+//    et le rideau prend l'ombre de sa cible a l'echelle d'arrivee. Quand
+//    l'accueil n'est pas a l'ecran (premier lancement, sans agent), la cible est
+//    l'horloge de la barre haute, en Space Mono : la fonte change alors a
+//    l'atterrissage, par une coupe franche.
 //  - Les chiffres qui roulent, le deux-points qui clignote et le vol s'arretent
 //    sous `prefers-reduced-motion` ET quand la fenetre est cachee
 //    (`visibilitychange`) : invariant de fluidite de la spec (§2), que la
@@ -41,6 +43,7 @@ import {
 } from "@/lib/rideau.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { maintenant } from "@/lib/horloge";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useHeureMinute } from "./Horloge";
 
 /** Pause sur PRET avant la sortie : le temps de LIRE une issue acquise. */
@@ -51,8 +54,13 @@ const DUREE_VOL_MS = 780;
 const DUREE_LEVEE_MS = 700;
 /** Cadence des chiffres qui roulent (maquette l.1491). */
 const CADENCE_ROULEMENT_MS = 55;
-/** La place de l'horloge dans l'application : celle de la barre haute. */
-const CIBLE_HORLOGE = '[data-surface="barre-haute"] [data-horloge]';
+/** Les places de l'horloge dans l'application, par ordre de preference : la
+ *  grande horloge du ciel de l'accueil (lot 1a), sinon celle de la barre haute.
+ *  La premiere qui est A L'ECRAN l'emporte. */
+const CIBLES_HORLOGE = [
+  '[data-surface="tableau-de-bord"] [data-horloge-ciel]',
+  '[data-surface="barre-haute"] [data-horloge]',
+];
 
 /** Lu une fois, comme tous les leviers (uiSabotage.ts). */
 const SABOTE = uiSabotaged("rideau-moteur-muet");
@@ -96,17 +104,6 @@ function useMouvementReduit(): boolean {
   return reduit;
 }
 
-/** La fenetre est-elle visible ? Une animation que personne ne voit est un
- *  cout sans information. */
-function useFenetreVisible(): boolean {
-  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
-  useEffect(() => {
-    const suivre = () => setVisible(document.visibilityState !== "hidden");
-    document.addEventListener("visibilitychange", suivre);
-    return () => document.removeEventListener("visibilitychange", suivre);
-  }, []);
-  return visible;
-}
 
 export function RideauChargement({ jalons }: { jalons: JalonsRideau }) {
   // UNE EMPREINTE PAR MONTAGE. Le rideau doit vivre d'un seul tenant de
@@ -195,11 +192,16 @@ export function RideauChargement({ jalons }: { jalons: JalonsRideau }) {
       }
     } else {
       apres(PAUSE_PRET_MS, () => {
-        const cible = document.querySelector<HTMLElement>(CIBLE_HORLOGE);
-        // La MEME heure a l'octet : c'est la barre qui la donne, pas une
+        // La premiere cible A L'ECRAN : la grande horloge du ciel si l'accueil
+        // est la, sinon celle de la barre haute.
+        const cible =
+          CIBLES_HORLOGE.map((s) => document.querySelector<HTMLElement>(s)).find(
+            (el): el is HTMLElement => !!el && aLEcran(el),
+          ) ?? null;
+        // La MEME heure a l'octet : c'est la cible qui la donne, pas une
         // seconde horloge qui pourrait avoir tourne d'une minute entre-temps.
         const [h, m] = (cible?.textContent ?? "").trim().split(":");
-        if (couper() || !cible || !h || !m || !aLEcran(cible)) {
+        if (couper() || !cible || !h || !m) {
           setPhase("parti");
           return;
         }
@@ -232,6 +234,15 @@ export function RideauChargement({ jalons }: { jalons: JalonsRideau }) {
       parseFloat(getComputedStyle(cible).fontSize) / parseFloat(getComputedStyle(el).fontSize);
     if (!Number.isFinite(echelle) || echelle <= 0) return;
     el.style.setProperty("--rk-rideau-vol-couleur", getComputedStyle(cible).color);
+    // L'OMBRE DE LA CIBLE, a son echelle d'arrivee (maquette l.1510) :
+    // l'horloge atterrit avec l'ombre de celle qu'elle remplace, sans saut.
+    const ombre = getComputedStyle(cible).textShadow;
+    el.style.setProperty(
+      "--rk-rideau-vol-ombre",
+      ombre && ombre !== "none"
+        ? ombre.replace(/-?\d+(\.\d+)?px/g, (v) => `${(parseFloat(v) / echelle).toFixed(2)}px`)
+        : "0 0 0 transparent",
+    );
     // La cible est cachee le temps du vol, sinon deux horloges se croiseraient.
     // Elle est rendue a l'atterrissage, ou au demontage (`rendreLaCible`).
     cible.style.visibility = "hidden";

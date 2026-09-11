@@ -14,8 +14,10 @@
 import { useEffect, useState } from "react";
 import { maintenant } from "@/lib/horloge";
 
-/** Heures et minutes du poste, remises a l'heure toutes les 20 s. */
-export function useHeureMinute(): { hh: string; mm: string } {
+/** Heures et minutes du poste, remises a l'heure toutes les 20 s. `t` est
+ *  l'instant de la derniere remise a l'heure : le ciel, la date et les creneaux
+ *  de l'accueil le lisent, pour ne jamais avoir une seconde horloge a eux. */
+export function useHeureMinute(): { hh: string; mm: string; t: number } {
   const [t, setT] = useState(() => maintenant());
   useEffect(() => {
     // Une pendule se remet a l'heure a la minute, pas a la seconde : afficher
@@ -28,6 +30,7 @@ export function useHeureMinute(): { hh: string; mm: string } {
   return {
     hh: String(d.getHours()).padStart(2, "0"),
     mm: String(d.getMinutes()).padStart(2, "0"),
+    t,
   };
 }
 

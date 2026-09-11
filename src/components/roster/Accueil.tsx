@@ -548,6 +548,7 @@ export function Accueil({
   onDecide,
   onOuvrirAgent,
   onOuvrirOrdre,
+  onVoirPlanning,
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
@@ -566,6 +567,8 @@ export function Accueil({
   onDecide: (id: string, d: "approved" | "denied") => void;
   onOuvrirAgent: (slug: string) => void;
   onOuvrirOrdre: (o: OrderView) => void;
+  /** Le lien "Planning ->" du ciel : ouvre l'onglet Planning. */
+  onVoirPlanning?: () => void;
 }) {
   const file = fileDApprobation(approvals);
   const depliee = selection ? file.find((d) => d.approval_id === selection) : null;
@@ -593,10 +596,10 @@ export function Accueil({
 
   return (
     <main data-surface="accueil" className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* TABLEAU DE BORD (ordre 2026-09-08, lot 1) : bandeau de tete pose tout
-          en haut de la home, au-dessus du registre des agents. Socle visuel,
-          donnees placeholder, controles inertes ; cable en lot 2-4. */}
-      <TableauDeBord />
+      {/* LE CIEL (refonte V7, lot 1a) : la rangee haute de la maquette, tout
+          en haut de la home, au-dessus des arbitrages, de la file et du registre.
+          Horloge, agenda, emails et notes reels ; porte `tableau-de-bord`. */}
+      <TableauDeBord onVoirPlanning={onVoirPlanning} />
       {/* Bande masquee quand aucun arbitrage n'attend (et quand non mesure) :
           la surface reste, seule sa visibilite est gatee (decision Matteo 04/09). */}
       {compteEnAttente(arbitrages) > 0 && (

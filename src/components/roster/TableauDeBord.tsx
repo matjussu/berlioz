@@ -1,35 +1,54 @@
-// TABLEAU DE BORD DE L'ACCUEIL - en tete de la home, au-dessus du registre des
-// agents (ordre 2026-09-08).
+// TABLEAU DE BORD DE L'ACCUEIL - le CIEL de la maquette V7 (refonte, lot 1a).
 //
-// ETAT DES BLOCS. Horloge : reelle (horloge epinglable, deterministe sous verif).
-// Notes : fonctionnelles + persistantes (lot 2, moteur WORKSPACE/notes.json).
-// Aujourd'hui + mode Evenement : Google Agenda reel (lot 3, OAuth desktop, scope
-// calendar.events). Emails : Gmail reel en LECTURE SEULE (lot 4, gmail.readonly
-// greffe sur le meme consentement OAuth) - derniers mails de la boite.
+// C'etait un bandeau horizontal [ horloge | aujourd'hui | notes | emails ] a la
+// charte de juillet (ordre 2026-09-08). C'est desormais la rangee haute de
+// `berlioz-home.html` (zone 3, l.787-892) : une FENETRE polychrome en bandes
+// franches, qui suit l'heure du poste (lib/ciel.mjs), avec la grande horloge, la
+// carte "Aujourd'hui" (agenda + emails) et la carte "Notes". La porte
+// `data-surface="tableau-de-bord"` ne bouge pas : c'est elle que les vecteurs
+// tiennent.
 //
-// STYLE : charte Berlioz existante, INTACTE (quatre couleurs, rayon 0, aucune
-// ombre, une seule famille mono). Le look violet/pixel des maquettes est la
-// direction de la REFONTE globale a venir, pas de cet interim (arbitrage Matteo
-// du 08/09) : on ne touche pas index.css.
+// LES DONNEES NE CHANGENT PAS DE SOURCE. Agenda Google (agenda.events,
+// agenda.create), Gmail en lecture seule (gmail.list), notes du moteur
+// (notes.*) : les hooks sont ceux du chantier du 08/09, intouches. Ce lot change
+// la FORME, pas un geste - l'inventaire avant / apres est dans la PR.
 //
-// TRANSPOSITION DESKTOP : bandeau HORIZONTAL [ horloge | aujourd'hui | notes |
-// emails ], flex-none tout en haut de l'accueil, au-dessus du registre.
+// CE QUI BOUGE, ET CE QUI S'ARRETE. Les nuages derivent (90 s et 140 s, design
+// system 7) et s'arretent sous `prefers-reduced-motion` (CSS) comme quand la
+// fenetre est cachee (`data-cache`). L'etat du ciel et le statut des creneaux
+// se recalculent au rythme de l'horloge, la meme que la barre haute et le rideau.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { agentHost, type Note, type AgendaEvent, type Courriel } from "@/lib/agentHost";
-import { formatClock } from "@/lib/format";
-import { maintenant } from "@/lib/horloge";
+import { etatCiel, variablesCiel } from "@/lib/ciel.mjs";
 import {
   formatDateLongue,
-  formatHeureMinute,
   libelleFuseau,
+  plageCreneau,
+  statutCreneau,
 } from "@/lib/tableau-de-bord.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { useHeureMinute } from "./Horloge";
 
-// Les emails ne sont plus du placeholder depuis le lot 4 : ils viennent de Gmail
-// (lecture seule) via useGmail + ColonneEmails plus bas. Le type Courriel est
-// importe d'agentHost. Regle 11 : on ecrit "-" et pas le cadratin des maquettes.
+/** Lu une fois, comme tous les leviers (uiSabotage.ts). */
+const CIEL_SABOTE = uiSabotaged("ciel-toujours-jour");
 
-// --- Agenda Google (lot 3) : etat de connexion + events reels, via le moteur. -
+/** La boite de reception Gmail, ouverte dans le navigateur du poste. */
+const BOITE_GMAIL = "https://mail.google.com/mail/u/0/#inbox";
+
+/** Ouvre une adresse dans le navigateur du systeme (bureau) ; hors bureau
+ *  (navigateur de dev, verification), un nouvel onglet. */
+async function ouvrirDehors(url: string) {
+  try {
+    const { openUrl } = await import("@tauri-apps/plugin-opener");
+    await openUrl(url);
+  } catch {
+    window.open(url, "_blank", "noopener");
+  }
+}
+
+// --- Agenda Google (lot 3 du 08/09) : etat de connexion + events reels. -----
 
 type EtatAgenda = "chargement" | "connected" | "absent" | "needs-auth" | "erreur";
 
@@ -89,282 +108,8 @@ function useAgenda() {
 }
 type Agenda = ReturnType<typeof useAgenda>;
 
-/**
- * L'horloge de tete : HH:MM a la minute. Isolee dans son propre composant pour
- * que seule elle se repeigne. Le rendu ne change qu'au passage de la minute.
- * `maintenant()` rend l'heure reelle en usage et l'instant epingle sous harnais ;
- * `data-horloge` marque le seul noeud non deterministe pour qu'une baseline le masque.
- */
-function HorlogeTete() {
-  const [t, setT] = useState(() => maintenant());
-  useEffect(() => {
-    const id = setInterval(() => {
-      setT((prev) => {
-        const now = maintenant();
-        return Math.floor(now / 60000) === Math.floor(prev / 60000) ? prev : now;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, []);
-  const { hh, mm } = formatHeureMinute(t);
-  return (
-    <div className="flex flex-none flex-col justify-center border-r border-rk-line px-7 py-6">
-      <div
-        data-horloge
-        className="text-5xl leading-none font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
-      >
-        {hh}
-        {/* Deux-points en vermillon de TEXTE (assombri pour le papier clair, AA
-            a 4,65:1) : la seule etincelle de couleur, comme la pendule de la barre haute. */}
-        <span className="text-rk-accent-txt">:</span>
-        {mm}
-      </div>
-      <div className="mt-4 text-[12px] font-bold tracking-[0.16em] text-rk-text tabular-nums">
-        {formatDateLongue(t)}
-      </div>
-      <div className="rk-libelle mt-1.5">{libelleFuseau(t)}</div>
-    </div>
-  );
-}
+// --- Gmail (lot 4 du 08/09) : connexion PARTAGEE avec l'agenda, lecture seule. -
 
-/** En-tete de colonne : titre fort a gauche, lien ou decompte attenue a droite. */
-function EnteteColonne({ titre, droite }: { titre: string; droite?: string }) {
-  return (
-    <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-5 py-3">
-      <span className="rk-libelle-fort">{titre}</span>
-      {droite ? <span className="rk-libelle">{droite}</span> : null}
-    </div>
-  );
-}
-
-/** AUJOURD'HUI : les evenements REELS du jour (Google Agenda, lot 3). Selon l'etat
- *  de connexion : chargement, connecte (events ou "rien"), ou non-connecte /
- *  expire / erreur avec un bouton de connexion (une action -> vermillon via .rk-btn). */
-function ColonnePlanning({ agenda }: { agenda: Agenda }) {
-  const { etat, events, connecter } = agenda;
-  return (
-    <div className="flex min-w-0 flex-col border-r border-rk-line">
-      <EnteteColonne titre="Aujourd'hui" droite={etat === "connected" ? "Agenda →" : undefined} />
-      <div className="min-h-0 flex-1">
-        {etat === "chargement" ? (
-          <div className="rk-libelle px-5 py-3">statut en cours…</div>
-        ) : etat === "connected" ? (
-          events.length === 0 ? (
-            <div className="px-5 py-2.5 text-[13px] text-rk-mute">Rien aujourd'hui</div>
-          ) : (
-            events.map((e) => (
-              <div
-                key={e.id}
-                className="grid grid-cols-[auto_1fr] items-center gap-4 border-b border-rk-line px-5 py-2.5"
-              >
-                <span className="text-[12px] font-bold text-rk-text tabular-nums">
-                  {e.tout_le_jour ? "jour" : formatClock(e.debut)}
-                </span>
-                <span className="truncate text-[13px] text-rk-text">{e.titre}</span>
-              </div>
-            ))
-          )
-        ) : (
-          <div className="flex flex-col items-start gap-2 px-5 py-4">
-            <span className="text-[13px] text-rk-dim">
-              {etat === "needs-auth"
-                ? "Session Google expirée."
-                : etat === "erreur"
-                  ? "Agenda indisponible."
-                  : "Agenda non connecté."}
-            </span>
-            <button type="button" onClick={() => void connecter()} className="rk-btn rk-btn-mini">
-              {etat === "needs-auth" ? "Reconnecter" : "Connecter Google Agenda"}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** NOTES + EVENEMENTS. Les notes (to-dos locaux) sont fonctionnelles depuis le lot
- *  2 (moteur, WORKSPACE/notes.json). Le toggle NOTE / EVENEMENT decide ce que
- *  "Ajouter" fait : une note locale, ou un EVENT dans Google Agenda (lot 3). En mode
- *  Evenement, l'intitule s'accompagne d'une date et d'une heure ; agenda non connecte
- *  -> "Ajouter" lance d'abord la connexion. */
-function ColonneNotes({ agenda }: { agenda: Agenda }) {
-  const [notes, setNotes] = useState<Note[]>([]);
-  const [intitule, setIntitule] = useState("");
-  const [mode, setMode] = useState<"note" | "evenement">("note");
-  const [date, setDate] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
-  const [heure, setHeure] = useState("09:00");
-
-  useEffect(() => {
-    let vivant = true;
-    const charger = () =>
-      agentHost
-        .request<Note[]>("notes.list")
-        .then((n) => {
-          if (vivant) setNotes(n ?? []);
-        })
-        .catch(() => {});
-    charger();
-    const off = agentHost.onEvent((ev) => {
-      if (ev.event === "notes.changed") setNotes(ev.params.notes ?? []);
-      else if (ev.event === "supervisor.ready") charger();
-    });
-    return () => {
-      vivant = false;
-      off();
-    };
-  }, []);
-
-  const evenement = mode === "evenement";
-
-  const soumettre = () => {
-    const t = intitule.trim();
-    if (!t) return;
-    if (!evenement) {
-      setIntitule("");
-      void agentHost.request("notes.add", { texte: t }).catch(() => {});
-      return;
-    }
-    // Mode evenement : creer dans l'agenda. Non connecte -> lancer la connexion.
-    if (agenda.etat !== "connected") {
-      void agenda.connecter();
-      return;
-    }
-    setIntitule("");
-    void agenda.creerEvenement(t, date, heure);
-  };
-
-  return (
-    <div className="flex min-w-0 flex-col border-r border-rk-line">
-      <EnteteColonne titre={`Notes · ${notes.length}`} />
-      <div className="max-h-[168px] min-h-0 overflow-y-auto">
-        {notes.length === 0 ? (
-          <div className="px-5 py-2.5 text-[13px] text-rk-mute">Aucune note</div>
-        ) : (
-          notes.map((n) => (
-            <div
-              key={n.id}
-              className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-rk-line px-5 py-2.5"
-            >
-              {/* Case carree (rayon 0). Cochee = pleine encre : le geste primaire
-                  est en encre, pas en vermillon (charte). */}
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={n.fait}
-                aria-label={`${n.fait ? "Decocher" : "Cocher"} : ${n.texte}`}
-                onClick={() =>
-                  void agentHost.request("notes.toggle", { id: n.id }).catch(() => {})
-                }
-                className="flex-none"
-              >
-                <span
-                  className={`block h-4 w-4 border border-rk-rule ${n.fait ? "bg-rk-text" : ""}`}
-                />
-              </button>
-              <span
-                className={`truncate text-[13px] ${
-                  n.fait ? "text-rk-dim line-through" : "text-rk-text"
-                }`}
-              >
-                {n.texte}
-              </span>
-              {/* Suppression : une action, donc vermillon au survol. */}
-              <button
-                type="button"
-                aria-label={`Supprimer : ${n.texte}`}
-                onClick={() =>
-                  void agentHost.request("notes.remove", { id: n.id }).catch(() => {})
-                }
-                className="flex-none px-1 text-[15px] leading-none text-rk-dim transition-colors hover:text-rk-accent-txt"
-              >
-                ×
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-      {/* Formulaire d'ajout : le toggle decide note locale (lot 2) ou event Agenda
-          (lot 3). En mode Evenement : date + heure. */}
-      <div className="mt-auto flex flex-col gap-2.5 border-t border-rk-line px-5 py-3">
-        <div className="flex items-center gap-3">
-          <input
-            className="rk-champ min-w-0 flex-1"
-            placeholder={evenement ? "Titre de l'événement…" : "Intitulé…"}
-            value={intitule}
-            onChange={(e) => setIntitule(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") soumettre();
-            }}
-            aria-label={evenement ? "Titre de l'événement" : "Intitulé de la note"}
-          />
-          <button
-            type="button"
-            onClick={soumettre}
-            disabled={!intitule.trim()}
-            className="rk-btn rk-btn-mini flex-none"
-          >
-            Ajouter
-          </button>
-        </div>
-        {evenement && (
-          <div className="flex items-center gap-3">
-            <input
-              type="date"
-              className="rk-champ min-w-0 flex-1"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              aria-label="Date de l'événement"
-            />
-            <input
-              type="time"
-              className="rk-champ flex-none"
-              value={heure}
-              onChange={(e) => setHeure(e.target.value)}
-              aria-label="Heure de l'événement"
-            />
-          </div>
-        )}
-        {/* Toggle NOTE / EVENEMENT : les deux cliquables (lot 3). Le carre plein
-            vermillon marque le mode actif. */}
-        <div className="flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => setMode("note")}
-            aria-pressed={!evenement}
-            className="flex items-center gap-1.5"
-          >
-            <span
-              className={`h-2.5 w-2.5 flex-none border border-rk-line ${!evenement ? "bg-rk-accent" : ""}`}
-            />
-            <span className="rk-libelle">Note</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("evenement")}
-            aria-pressed={evenement}
-            className="flex items-center gap-1.5"
-          >
-            <span
-              className={`h-2.5 w-2.5 flex-none border border-rk-line ${evenement ? "bg-rk-accent" : ""}`}
-            />
-            <span className="rk-libelle">Événement</span>
-          </button>
-          {evenement && agenda.etat !== "connected" && (
-            <span className="rk-libelle-fin text-rk-mute">connexion requise</span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Etat de connexion Google (PARTAGE avec l'agenda) + derniers mails, cables sur le
- *  moteur. gmail.list rend { etat, mails, nonLus } ; agenda.changed (connexion
- *  commune) declenche un re-tirage. LECTURE SEULE, aucun token ne remonte ici. */
 type EtatGmail = "chargement" | "connected" | "absent" | "needs-auth" | "erreur";
 function useGmail() {
   const [etat, setEtat] = useState<EtatGmail>("chargement");
@@ -397,81 +142,371 @@ function useGmail() {
 }
 type Gmail = ReturnType<typeof useGmail>;
 
-/** EMAILS : apercu REEL de la boite (Gmail lecture seule, lot 4). La pastille
- *  vermillon marque un NON LU (quelque chose qui attend une action) ; le decompte
- *  reste neutre. La connexion est PARTAGEE avec l'agenda -> pas de second bouton :
- *  quand non connecte, on renvoie a la connexion du bloc Aujourd'hui. */
-function ColonneEmails({ gmail }: { gmail: Gmail }) {
-  const { etat, mails, nonLus } = gmail;
+// --- La grande horloge -------------------------------------------------------
+
+/**
+ * La GRANDE HORLOGE du ciel (maquette l.796-800) : HH:MM en Archivo Black, a
+ * l'ombre dure teintee par l'heure, la date longue et le fuseau REEL du poste
+ * sur leurs puces sombres. `data-horloge` : le noeud non deterministe qu'une
+ * capture de reference masque, et que le vecteur du tableau de bord lit.
+ * `data-horloge-ciel` : la cible du vol du rideau de chargement.
+ */
+function HorlogeCiel({ hh, mm, t }: { hh: string; mm: string; t: number }) {
   return (
-    <div className="flex min-w-0 flex-col">
-      <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-5 py-3">
-        <span className="rk-libelle-fort">
-          Emails
-          {etat === "connected" ? <span className="text-rk-dim"> · {nonLus} non lus</span> : null}
-        </span>
-        <span className="rk-libelle">Boîte →</span>
+    <div className="rk-ciel-horloge">
+      <div data-horloge data-horloge-ciel className="rk-ciel-heure rk-ombre-texte-dure">
+        {hh}
+        <span className="rk-ciel-deux-points">:</span>
+        {mm}
       </div>
-      {etat === "chargement" ? (
-        <div className="rk-libelle px-5 py-3">statut en cours…</div>
-      ) : etat === "connected" ? (
-        mails.length === 0 ? (
-          <div className="px-5 py-2.5 text-[13px] text-rk-mute">Aucun mail</div>
-        ) : (
-          mails.map((m) => (
-            <div
-              key={m.id}
-              className="grid grid-cols-[auto_1fr_auto] items-start gap-3 border-b border-rk-line px-5 py-2.5"
-            >
-              {m.nonLu ? (
-                <span aria-label="Non lu" className="mt-1 h-2.5 w-2.5 flex-none bg-rk-accent" />
-              ) : (
-                <span aria-hidden className="mt-1 h-2.5 w-2.5 flex-none border border-rk-line" />
-              )}
-              <span className="min-w-0">
-                <span
-                  className={`block truncate text-[12px] font-bold ${
-                    m.nonLu ? "text-rk-text" : "text-rk-dim"
-                  }`}
-                >
-                  {m.expediteur}
-                </span>
-                <span className="block truncate text-[12px] text-rk-dim">{m.sujet}</span>
-              </span>
-              <span className="rk-libelle-fin flex-none tabular-nums">{m.heure}</span>
-            </div>
-          ))
-        )
-      ) : (
-        <div className="px-5 py-4 text-[13px] text-rk-dim">
-          {etat === "needs-auth"
-            ? "Session Google expirée."
-            : etat === "erreur"
-              ? "Gmail indisponible."
-              : "Non connecté."}
-          <div className="rk-libelle-fin mt-1 text-rk-mute">Connexion via le bloc Aujourd'hui.</div>
-        </div>
+      <div className="rk-ciel-puce rk-ciel-date">{formatDateLongue(t)}</div>
+      <div className="rk-ciel-puce rk-ciel-fuseau">{libelleFuseau(t)}</div>
+    </div>
+  );
+}
+
+// --- La carte "Aujourd'hui" : l'agenda, puis les emails ----------------------
+
+function EnteteCarte({
+  titre,
+  filet = false,
+  droite,
+}: {
+  titre: React.ReactNode;
+  filet?: boolean;
+  droite?: { libelle: string; geste: () => void };
+}) {
+  return (
+    <div className={`rk-ciel-entete${filet ? " rk-ciel-entete--filet" : ""}`}>
+      <span className="rk-libelle-fort">{titre}</span>
+      {droite && (
+        <button type="button" onClick={droite.geste} className="rk-ciel-lien">
+          {droite.libelle}
+        </button>
       )}
     </div>
   );
 }
 
+/** Les evenements REELS du jour, passe barre / en cours / a venir, recalcules au
+ *  rythme de l'horloge. Selon l'etat de connexion : chargement, connecte (events
+ *  ou "rien"), ou non connecte / expire / erreur avec le geste de connexion. */
+function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
+  const { etat, events, connecter } = agenda;
+  if (etat === "chargement") return <p className="rk-ciel-vide">statut en cours…</p>;
+  if (etat !== "connected") {
+    return (
+      <div className="flex flex-col items-start gap-2 px-4 py-3">
+        <span className="text-[12px] text-rk-dim">
+          {etat === "needs-auth"
+            ? "Session Google expirée."
+            : etat === "erreur"
+              ? "Agenda indisponible."
+              : "Agenda non connecté."}
+        </span>
+        <button type="button" onClick={() => void connecter()} className="rk-btn rk-btn-mini">
+          {etat === "needs-auth" ? "Reconnecter" : "Connecter Google Agenda"}
+        </button>
+      </div>
+    );
+  }
+  if (events.length === 0) return <p className="rk-ciel-vide">Rien aujourd'hui</p>;
+  return (
+    <ul className="rk-ciel-creneaux">
+      {events.map((e) => {
+        const statut = statutCreneau(e, t);
+        return (
+          <li key={e.id} data-statut={statut} className="rk-creneau">
+            <span className="rk-creneau-plage">{plageCreneau(e)}</span>
+            <span className="rk-creneau-titre">{e.titre}</span>
+            {statut === "en-cours" && <span className="rk-creneau-tag">En cours</span>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Apercu REEL de la boite (Gmail lecture seule). La pastille pleine marque un
+ *  NON LU ; la connexion est partagee avec l'agenda, d'ou le renvoi au bloc
+ *  Aujourd'hui quand elle manque. */
+function Emails({ gmail }: { gmail: Gmail }) {
+  const { etat, mails, nonLus } = gmail;
+  return (
+    <section aria-label="Emails">
+      <EnteteCarte
+        filet
+        titre={
+          <>
+            Emails
+            {etat === "connected" ? (
+              <>
+                {" · "}
+                <span className="text-rk-accent-txt">{nonLus} non lus</span>
+              </>
+            ) : null}
+          </>
+        }
+        droite={{ libelle: "Boîte →", geste: () => void ouvrirDehors(BOITE_GMAIL) }}
+      />
+      {etat === "chargement" ? (
+        <p className="rk-ciel-vide">statut en cours…</p>
+      ) : etat === "connected" ? (
+        mails.length === 0 ? (
+          <p className="rk-ciel-vide">Aucun mail</p>
+        ) : (
+          <ul className="rk-ciel-mails">
+            {mails.map((m) => (
+              <li key={m.id} className="rk-mail" data-lu={m.nonLu ? undefined : ""}>
+                {m.nonLu ? (
+                  <span aria-label="Non lu" className="rk-mail-point" />
+                ) : (
+                  <span aria-hidden className="rk-mail-point rk-mail-point--lu" />
+                )}
+                <span className="min-w-0">
+                  <span className="rk-mail-de">{m.expediteur}</span>
+                  <span className="rk-mail-sujet">{m.sujet}</span>
+                </span>
+                <span className="rk-mail-heure">{m.heure}</span>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <p className="rk-ciel-vide">
+          {etat === "needs-auth"
+            ? "Session Google expirée."
+            : etat === "erreur"
+              ? "Gmail indisponible."
+              : "Non connecté."}
+          <span className="rk-libelle-fin mt-1 block">Connexion via le bloc Aujourd'hui.</span>
+        </p>
+      )}
+    </section>
+  );
+}
+
+// --- La carte "Notes" ---------------------------------------------------------
+
 /**
- * Le tableau de bord de l'accueil. Bandeau horizontal, flex-none, en tete de la
- * home. Horloge + notes + agenda + emails, tous reels (chantier dashboard complet).
+ * NOTES + EVENEMENTS. Les notes (store moteur, WORKSPACE/notes.json) se cochent
+ * et se suppriment ; le composeur, REPLIE derriere "+ Nouvelle tache" comme dans
+ * la maquette (l.872-889), ajoute une note locale ou un EVENEMENT dans Google
+ * Agenda. Il reste ouvert apres un ajout (on en ajoute rarement une seule) et se
+ * referme par "Fermer" ou Echap. Agenda non connecte -> "Ajouter" en mode
+ * evenement lance d'abord la connexion.
  */
-export function TableauDeBord() {
+function CarteNotes({ agenda }: { agenda: Agenda }) {
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [ouvert, setOuvert] = useState(false);
+  const [intitule, setIntitule] = useState("");
+  const [mode, setMode] = useState<"note" | "evenement">("note");
+  const [date, setDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const [heure, setHeure] = useState("09:00");
+
+  useEffect(() => {
+    let vivant = true;
+    const charger = () =>
+      agentHost
+        .request<Note[]>("notes.list")
+        .then((n) => {
+          if (vivant) setNotes(n ?? []);
+        })
+        .catch(() => {});
+    charger();
+    const off = agentHost.onEvent((ev) => {
+      if (ev.event === "notes.changed") setNotes(ev.params.notes ?? []);
+      else if (ev.event === "supervisor.ready") charger();
+    });
+    return () => {
+      vivant = false;
+      off();
+    };
+  }, []);
+
+  const evenement = mode === "evenement";
+  const fermer = () => {
+    setOuvert(false);
+    setIntitule("");
+  };
+
+  const soumettre = () => {
+    const t = intitule.trim();
+    if (!t) return;
+    if (!evenement) {
+      setIntitule("");
+      void agentHost.request("notes.add", { texte: t }).catch(() => {});
+      return;
+    }
+    // Mode evenement : creer dans l'agenda. Non connecte -> lancer la connexion.
+    if (agenda.etat !== "connected") {
+      void agenda.connecter();
+      return;
+    }
+    setIntitule("");
+    void agenda.creerEvenement(t, date, heure);
+  };
+
+  return (
+    <section aria-label="Notes" className="rk-ciel-carte rk-ombre-dure rk-ciel-carte--notes">
+      <EnteteCarte titre={`Notes · ${notes.length}`} />
+      {notes.length === 0 ? (
+        <p className="rk-ciel-vide">Aucune note</p>
+      ) : (
+        <ul className="rk-ciel-notes">
+          {notes.map((n) => (
+            <li key={n.id} className="rk-note" data-fait={n.fait ? "" : undefined}>
+              {/* Case carree. Cochee = pleine ENCRE : c'est un fait, pas un geste
+                  qui attend - l'orange reste a ce sur quoi on agit (ecart nomme
+                  a la maquette, qui la remplit d'orange). */}
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={n.fait}
+                aria-label={`${n.fait ? "Decocher" : "Cocher"} : ${n.texte}`}
+                onClick={() => void agentHost.request("notes.toggle", { id: n.id }).catch(() => {})}
+                className="rk-note-case"
+              />
+              <span className="rk-note-texte">{n.texte}</span>
+              {/* La suppression n'est pas dans la maquette ; elle est dans
+                  l'application, donc elle reste (D7 : aucun geste perdu). */}
+              <button
+                type="button"
+                aria-label={`Supprimer : ${n.texte}`}
+                onClick={() => void agentHost.request("notes.remove", { id: n.id }).catch(() => {})}
+                className="rk-note-suppr"
+              >
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="rk-ciel-pied">
+        {!ouvert ? (
+          <button type="button" onClick={() => setOuvert(true)} className="rk-ciel-fantome">
+            + Nouvelle tâche
+          </button>
+        ) : (
+          <div
+            className="rk-ciel-composeur"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") fermer();
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <input
+                autoFocus
+                className="rk-champ min-w-0 flex-1"
+                placeholder={evenement ? "Titre de l'événement…" : "Intitulé…"}
+                value={intitule}
+                onChange={(e) => setIntitule(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") soumettre();
+                }}
+                aria-label={evenement ? "Titre de l'événement" : "Intitulé de la note"}
+              />
+              <button
+                type="button"
+                onClick={soumettre}
+                disabled={!intitule.trim()}
+                className="rk-btn rk-btn-mini flex-none"
+              >
+                Ajouter
+              </button>
+            </div>
+            {evenement && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  className="rk-champ min-w-0 flex-1"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  aria-label="Date de l'événement"
+                />
+                <input
+                  type="time"
+                  className="rk-champ flex-none"
+                  value={heure}
+                  onChange={(e) => setHeure(e.target.value)}
+                  aria-label="Heure de l'événement"
+                />
+              </div>
+            )}
+            <div className="rk-ciel-options">
+              <button
+                type="button"
+                onClick={() => setMode("note")}
+                aria-pressed={!evenement}
+                className="rk-ciel-choix"
+              >
+                <span className="rk-ciel-choix-case" />
+                Note
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("evenement")}
+                aria-pressed={evenement}
+                className="rk-ciel-choix"
+              >
+                <span className="rk-ciel-choix-case" />
+                Événement
+              </button>
+              {evenement && agenda.etat !== "connected" && (
+                <span className="rk-libelle-fin">connexion requise</span>
+              )}
+              <button
+                type="button"
+                onClick={fermer}
+                aria-label="Fermer le composeur"
+                className="rk-ciel-fermer"
+              >
+                Fermer ×
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Le ciel de l'accueil. `onVoirPlanning` : le lien "Planning ->" de la carte
+ * Aujourd'hui, qui ouvre l'onglet du meme nom.
+ */
+export function TableauDeBord({ onVoirPlanning }: { onVoirPlanning?: () => void }) {
   const agenda = useAgenda();
   const gmail = useGmail();
+  const { hh, mm, t } = useHeureMinute();
+  const visible = useFenetreVisible();
+  const etat = etatCiel(new Date(t).getHours(), { sabote: CIEL_SABOTE });
   return (
     <section
       data-surface="tableau-de-bord"
-      className="grid flex-none grid-cols-[260px_1.3fr_1fr_1.3fr] border-b border-rk-line"
+      data-ciel={etat}
+      data-cache={visible ? undefined : ""}
+      className="rk-ciel"
+      style={variablesCiel(etat) as CSSProperties}
     >
-      <HorlogeTete />
-      <ColonnePlanning agenda={agenda} />
-      <ColonneNotes agenda={agenda} />
-      <ColonneEmails gmail={gmail} />
+      <div aria-hidden className="rk-ciel-couche rk-ciel-etoiles" />
+      <div aria-hidden className="rk-ciel-couche rk-ciel-nuages-2" />
+      <div aria-hidden className="rk-ciel-couche rk-ciel-nuages-1" />
+      <div className="rk-ciel-rangee">
+        <HorlogeCiel hh={hh} mm={mm} t={t} />
+        <section aria-label="Aujourd'hui" className="rk-ciel-carte rk-ombre-dure">
+          <EnteteCarte
+            titre="Aujourd'hui"
+            droite={onVoirPlanning ? { libelle: "Planning →", geste: onVoirPlanning } : undefined}
+          />
+          <Creneaux agenda={agenda} t={t} />
+          <Emails gmail={gmail} />
+        </section>
+        <CarteNotes agenda={agenda} />
+      </div>
     </section>
   );
 }

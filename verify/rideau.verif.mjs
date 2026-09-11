@@ -361,7 +361,7 @@ let R1 = null;
     const echelle = vol ? Number(vol.transform.match(/scale\(([\d.]+)\)/)?.[1]) : NaN;
     check(
       echelle > 0 && echelle < 0.2,
-      `R1 l'horloge VOLE vers la barre haute (transform : ${vol?.transform ?? "jamais pose"})`,
+      `R1 sans agent (premier lancement, pas de ciel), l'horloge VOLE vers la barre haute (transform : ${vol?.transform ?? "jamais pose"})`,
     );
     const cibleVisible = await s.page.evaluate(() => {
       const h = document.querySelector('[data-surface="barre-haute"] [data-horloge]');
@@ -416,6 +416,52 @@ let R2 = null;
       `R2 quota.get rend "non mesure" apres un echec (${rep["quota.get"]?.etat ?? "pas de reponse"}) : seul, il ne vaut pas verdict`,
     );
     R2 = { reponses: rep };
+  } finally {
+    await s.close();
+    await arreterPont(pont);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// R3 - VRAI PONT, AVEC UN AGENT : l'accueil a son ciel, le rideau vole vers la
+// GRANDE HORLOGE DU CIEL (lot 1a), en Archivo Black comme lui. L'echelle le dit
+// sans ambiguite : ~0,07 vers l'horloge de la barre (Space Mono, 17 px), ~0,5
+// vers celle du ciel (clamp 76-148 px).
+// ---------------------------------------------------------------------------
+{
+  const pont = await demarrerPontDeTest({
+    workspace: neuf("r3"),
+    portForce: PORT,
+    env: { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: FIXTURE },
+  });
+  await pont.rpc("agent.create", { slug: "vigie", name: "Vigie", description: "veille", allowed_tools: ["Read"], claude_md: "# Vigie\n" });
+  const s = await ouvrir({ mouvement: "no-preference" });
+  try {
+    const parti = await attendre(
+      s,
+      () => (window.__rideau ?? []).some((e) => e.present) && !document.querySelector('[data-surface="rideau"]') && !!document.querySelector("[data-horloge-ciel]"),
+      null,
+      30_000,
+      "sortie du rideau sur le ciel (R3)",
+    );
+    await s.page.waitForTimeout(300);
+    const j = await s.journal();
+    const vol = presents(j).find((e) => e.phase === "vol" && /scale\(/.test(e.transform));
+    const echelle = vol ? Number(vol.transform.match(/scale\(([\d.]+)\)/)?.[1]) : NaN;
+    check(parti, "R3 avec un agent : le rideau se retire sur l'accueil et son ciel");
+    check(
+      echelle > 0.3 && echelle < 1,
+      `R3 l'horloge VOLE vers la grande horloge du CIEL, pas vers la barre (echelle ${Number.isFinite(echelle) ? echelle.toFixed(3) : "jamais posee"})`,
+    );
+    const visibles = await s.page.evaluate(() => ({
+      ciel: getComputedStyle(document.querySelector("[data-horloge-ciel]")).visibility,
+      barre: getComputedStyle(document.querySelector('[data-surface="barre-haute"] [data-horloge]')).visibility,
+    }));
+    check(
+      visibles.ciel === "visible" && visibles.barre === "visible",
+      `R3 apres l'atterrissage, les deux horloges sont a la vue (ciel ${visibles.ciel}, barre ${visibles.barre})`,
+    );
+    check(s.consoleErrors.length === 0, `R3 aucune erreur console : ${s.consoleErrors.join(" | ")}`);
   } finally {
     await s.close();
     await arreterPont(pont);

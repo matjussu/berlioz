@@ -233,6 +233,10 @@ export function RosterWindow() {
             onDecide={r.decideApproval}
             onOuvrirAgent={setAgentOuvert}
             onOuvrirOrdre={setFiche}
+            onVoirPlanning={() => {
+              setOnglet("planning");
+              setAgentOuvert(null);
+            }}
           />
         )}
         {onglet === "planning" && (

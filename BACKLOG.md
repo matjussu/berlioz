@@ -320,16 +320,25 @@ main avant le lot 0b-1 (`verify/captures/berlioz/avant/16-moteur-injoignable.png
 natif, la raison finale est la precise, emise apres le backoff. Hors lot : spec §2, le
 transport ne bouge pas pendant la refonte.
 
-**OUVERT, A ARBITRER PAR JARVIS - captures qu'aucun run ne reecrit plus.**
+**TRANCHE PAR JARVIS LE 11/09 - captures qu'aucun run ne reecrit plus : on les GARDE.**
 `08-assistant-canal.png` (01/08, surface retiree le 28/08), `24-ordre-clos.png` et
 `25-backlog-chantier.png` (02/08, vecteurs morts) restent dans
-`verify/captures/berlioz/apres/` et se lisent comme des surfaces capturees par le jeu.
-Le correctif du 0b-2 ne retire que les `ECHEC-*` ; retirer ceux-la est une decision pour
-qui relit.
+`verify/captures/berlioz/apres/` jusqu'au sweep des vecteurs morts, qui les traitera avec
+leurs vecteurs. D'ici la, elles se lisent comme des surfaces capturees par le jeu alors
+qu'aucun run ne les reecrit : a savoir en relisant le dossier. Le correctif du 0b-2 ne
+retire que les `ECHEC-*`.
 
-**CE QUE LE RIDEAU NE VOIT PAS** : un `agent.list` en echec est avale par le repli de
-`loadLists` (liste vide). AGENTS se franchit alors quand meme, et la fenetre ouvre sur
-"Creez votre premier agent". Defaut anterieur, nomme ici, non corrige.
+**CE QUE LE RIDEAU NE VOIT PAS - deux cas autour de `loadLists`**, defauts anterieurs,
+nommes ici, non corriges (lus dans le code le 11/09 : `src/hooks/useRoster.ts`
+l.320-345 et l.1056-1117, `src/lib/agentHost.ts` l.1301-1317) :
+- (a) `agent.list` rend une ERREUR : le repli `safe` de `loadLists` la change en liste
+  vide, l'action `lists` pose quand meme `phase: "ready"`, AGENTS se franchit, et la
+  fenetre ouvre sur "Creez votre premier agent".
+- (b) une requete de `loadLists` ne REPOND JAMAIS : `agentHost.request` range sa promesse
+  sans aucune minuterie, `lists` n'est jamais emise, et le rideau reste sur AGENTS, voile
+  opaque. Pas une regression du rideau (arbitrage Jarvis du 11/09) : `phase: "ready"`
+  n'est posee que par `lists`, donc sans rideau la fenetre restait de meme hors de
+  `ready`.
 
 **OUVERT - deux captures du jeu ne sont pas reproductibles, par construction du decor
 (mesure du 11/09).** Tant que ce n'est pas corrige, un diff sur ces deux captures ne dit
@@ -358,7 +367,43 @@ sous le seuil** sur 8 surfaces ; `test:unit` **309 pass** (295 + 14) ; gate `ver
 l'octet a celles de main ; `07-canaux` et `11-vue-mobile` changent pour les raisons de
 harnais ci-dessus.
 
-**Lots 1 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Preuves du lot 1a** (run final du 11/09, sur le code definitif et un arbre immobile). Le systeme
+a coupe la suite, faute de memoire, pendant `verify:berlioz` : relance seul, sur le meme arbre. Le
+check de "Boite →" a ete ajoute ensuite a `verify:ciel`, relance seul (un fichier de verification,
+aucun code de l'application). `verify:ciel` (neuf) **38 assertions VERTES**, temoins compris - sous
+`ciel-toujours-jour`, 23 h rend un ciel de jour, et les chiffres contre la bande la plus claire du
+jour, SANS contour, sortent a 1,74:1 ; `src/lib/ciel.test.mjs` **6/6**, et C1 **rouge** sous levier
+(les cinq autres jugent la forme et les contrastes des palettes) ; `verify:rideau` **46 assertions
+VERTES** (42 + R3 : avec un agent, le vol vise la grande horloge du ciel, echelle 0,542, contre
+0,071 vers la barre sans agent) ; `verify:berlioz` **28 OK / 4 FAIL**, MEMES noms que la reference
+(`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`, `25-backlog-chantier`), zero nouveau
+rouge ; `verify:theme` (22) et `verify:barre` (38) VERTS ; `verify:contraste` **0 texte sous le
+seuil** sur 8 surfaces, dont 2 textes de l'horloge du ciel ecartes nommement (juges par
+`verify:ciel`) ; vecteur du tableau de bord **16/16** ; `test:unit` **320 pass** (309 + 6 ciel +
+5 tableau de bord) ; gate `verify-web` (typecheck, build) VERTE. Contraste de l'horloge contre son
+contour : 13,49 / 12,48 / 15,95 / 19,23:1 (aube, jour, crepuscule, nuit), deux-points 4,35 / 3,70
+/ 5,37 / 6,23:1. Captures : **12 des 21** du jeu apres identiques a l'octet a celles de main ; des
+9 qui changent, 8 montrent le ciel (01, 19, 26 : l'accueil ; 02, 02b, 04, 14, 18 : l'accueil sous
+le voile d'un panneau) et `11-vue-mobile` change pour sa raison connue (heure reelle). Relues une a
+une.
+
+**OUVERT - ce que le lot 1a laisse, nomme.**
+- Les captures du rideau portent l'HEURE REELLE : `verify/captures/rideau/apres/` change a chaque
+  run (6 sur 7 au run final ; 01 et 04 relues contre main, seule l'heure differe, 08:29 contre
+  09:22). Le vecteur n'epingle pas l'horloge, a dessein : il mesure le vrai demarrage. Meme famille
+  que `07-canaux` et `11-vue-mobile` : un diff sur ces captures ne dit rien d'un lot sans les relire.
+- A 1024 x 700, la liste des mails (zone defilante de 92 px) coupe sa seconde ligne au ras du bord
+  de la carte ; a 1440 x 900 (138 px), la troisieme est coupee de meme. C'est le signal ordinaire
+  d'une zone qui defile, mais la coupe tombe sur le texte : a reprendre si la recette le juge
+  illisible.
+- NON MESURE : le rendu dans WebView2 (masques SVG en data-URI, ombre de texte a neuf couches,
+  derive des nuages) ; la ville REELLE sur le poste de Matteo (`Intl` cote WebView2 lit le fuseau
+  de Windows ; teste sous node sur cinq fuseaux) ; "Boite →" par `openUrl` de Tauri (seul le repli
+  navigateur est mesure) ; le reveil de WSL sous le ciel ; le budget de rendu des nuages, mesure au
+  lot 1c avec la flotte.
+
+**Lot 1a : LIVRE, preuves ci-dessus. Lots 1b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.**
+OUVERTS.
 
 ---
 
