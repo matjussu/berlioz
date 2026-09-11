@@ -156,6 +156,13 @@ const SABOTAGES_UI = {
   // MOUVEMENT (la vue a-t-elle monte ?) ; ce levier remet la lecture a la distance.
   "ancrage-intention-par-distance":
     "l'intention de rester en bas se relit a la distance au bord : un defilement rapporte en retard, apres que le fil a grandi, coupe l'ancrage sans que personne n'ait remonte",
+  // BARRE D'ETAT 1n ET DETAIL 1r (refonte V7, lot 2c, 11/09). Les deux garanties
+  // nouvelles du lot, un levier chacune, injectes dans le selecteur pur
+  // barre-etat.mjs. Vecteurs : barre-etat.test.mjs, verify/barre-etat.verif.mjs.
+  "barre-non-mesure-comme-zero":
+    "une cellule non mesuree de la barre d'etat se rend 0, comme une mesure : l'invariant 'null n'est pas 0' est perdu",
+  "cache-lu-cree-confondus":
+    "le cache lu et le cache cree se rendent comme une seule somme dans les deux compteurs du detail : 1r ne les distingue plus",
   // FIL ENRICHI : "REFLECHIT" AFFICHE A TORT (Lot 6, 25/08). L'indicateur
   // "réfléchit" ne doit apparaitre QUE si l'agent travaille vraiment sans outil
   // en cours (busy && current_tool===null). Ce levier le montre a tort - meme au

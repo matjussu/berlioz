@@ -289,7 +289,7 @@ export function AgentPane({
       )}
 
       {/* Bandeau d'etat mesure */}
-      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} />
+      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} messages={messages} />
 
       {/* Saisie */}
       <Composer

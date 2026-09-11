@@ -405,6 +405,9 @@ export function Conversation({
       positionsLecture.set(agentSlug, { top: fil.scrollHeight, enBas: true });
     });
     ro.observe(colonne);
+    // La FENETRE du fil aussi (lot 2c) : le detail du contexte s'ouvre dans la
+    // fiche, au-dessus de la barre, et la retrecit ; colle en bas, on y reste.
+    ro.observe(fil);
     return () => ro.disconnect();
   }, [agentSlug, vide]);
 
