@@ -889,6 +889,13 @@ script).
   `git switch -c temoin/fenetre-deploiement` et `git branch -D` dans l'arbre OU IL TOURNE (l.202-206) :
   un geste `.git` non annonce, et, lance depuis l'arbre de production, un changement de branche de la
   prod. A trancher hors lot : retirer la config, ou donner au vecteur une vraie condition de dormance.
+  **SECURISE le 11/09 (ordre 2026-09-11-1845)** : garde de l'arbre (`verify/fenetre-garde.mjs`),
+  evaluee en tete du vecteur et avant chaque ecriture `.git` : seulement la racine d'un worktree lie
+  NOMME jetable (`ROSTER_FENETRE_ARBRE_JETABLE`), jamais l'arbre principal, meme nomme. Un refus sort
+  en rouge. `test:fenetre-garde` 8 / 8 ; sous `fenetre-garde-fragile`, 6 rouges dont l'arbre principal
+  reel. Config renommee `config.json.retire-2026-09-11` (ok de Jarvis) : `pnpm deployer`, ancien flux
+  WSLg, s'arrete en tete. Restent : `~/.roster-sentinelle/secret` et `~/berlioz-production` sur le
+  disque (suivis par Jarvis) ; le vecteur lui-meme, a re-sourcer sans la sentinelle (0-terdecies).
 - `verify:ui` (roster-ui) : vrai tour de modele, rouge anterieur (6.20).
 - `verify:berlioz:avant` : ecraserait le jeu de reference versionne.
 - `test:falsify` : exclu par l'ordre (harnais moteur entier).
