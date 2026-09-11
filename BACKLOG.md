@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2a LIVRES, LOT 2b EN REVUE
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1, 2a ET 2b LIVRES, LOT 2c EN REVUE
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -703,8 +703,81 @@ FAIL, memes noms**, 0 erreur console ; 19 captures sur 26 identiques a l'octet a
   tirets d'une bulle du moteur (vue par l'intendance partielle, `data-provenance`, sans assertion sur
   le cadre) ; `verify:ui` (roster-ui) non rejoue : vrai tour de modele, rouge anterieur (6.20).
 
-**Lots 0, 1 et 2a : LIVRES (main `e1f99bd` ; 2a en cours de deploiement le 11/09). Lot 2b : en revue.
-Preuves ci-dessus. Lots 2c a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lot 2c, la barre d'etat 1n et le detail du contexte 1q + 1r** (ordre `2026-09-11-1420`, troisieme
+sous-PR du lot 2 ; go de Jarvis du 11/09 apres le merge du 2b). Base main `dcf66d6` (2b merge). La
+barre prend la forme 1n de la maquette (`sbarHTML`) : six cellules separees par des filets,
+l'intitule au-dessus de la valeur, dans l'ordre contexte (la seule cliquable), modele, plan,
+sous-agents, canal, tour. Chaque cellule porte un ETAT (mesure, non mesure, conserve, sans objet)
+calcule par un selecteur pur (`src/lib/barre-etat.mjs`), et c'est l'etat qui choisit le rendu : le
+non mesure est le creux du systeme, jamais 0 ni vide ; zero sous-agent est une mesure et s'ecrit 0.
+Le modele est l'identifiant REEL (`model_usage.primary`), entier dans le texte, tronque a l'oeil. Le
+tour en direct suit le statut du moteur (`working`), pas `observed.busy`, qui reste vrai apres une
+salve d'outils sans `result` (vecteur de la barre, 11/09 : la barre disait "tour non mesure" a cote
+d'une puce "au repos"). La barre tient sur UNE ligne a 480 px et a 1024 x 700 (44 px, 0 px de
+debord) : l'interim du 2a est regle. Commits `1b15b8f`, `a92c644`, `db9ed22`, `55ccbfa`, `0b599e1`,
+`b54cfb1`.
+
+**Le detail 1q + 1r, dans la fiche.** Il s'ouvre au clic sur la cellule contexte, AU-DESSUS de la
+barre (maquette `.ap-detail`), et non plus en popover de 320 px ; il se ferme au meme geste, a Echap
+(sans fermer la fiche) et au clic ailleurs. Damier de 50 cases, une case = la fenetre / 50 (4K pour
+200K, 20K pour un million) ; les quatre plus grosses categories ont chacune leur texture, les
+suivantes sont regroupees sous "Autres" (texture a part, et la legende dit ce qu'il contient) ; le
+libre est la categorie "Free space" de getContextUsage. La liste complete (categories, outils MCP,
+fichiers memoire) reste, repliee. Compteurs de session : entree, sortie, tours, cache lu et cache
+cree SEPARES (state.mjs l.387-388 les cumule deja separement ; `resumeUsage`, qui les somme, reste
+intact), duree cumulee, cout cumule. "Cumule" parce que c'est le cumul des `total_cost_usd` des
+`result` (state.mjs l.389), et que sa remise a zero par session n'a pas ete examinee (NON_EXAMINES,
+"usage").
+
+**La cellule Outil quitte la barre, et son information reste.** L'outil courant est dans le fil
+(activite en cours et trace d'outils, lot 2b). L'outil EN ATTENTE D'ACCORD, lui, n'etait dit que par
+la barre ("Bash · en attente") : la carte d'autorisation ne le nomme pas, et une demande que le hub
+ne classe pas ("other", cas de toute demande semee) n'y a ni nature ni commande. La ligne "Attend
+votre accord" du fil le porte desormais, lu dans la demande (`ApprovalEntry.tool`, `data-outil`).
+
+**Garanties neuves, falsifiees (regle 9).** Deux leviers `uiSabotage`, injectes dans le selecteur
+pur, rouges sous node et a l'ecran dans le meme run :
+- `barre-non-mesure-comme-zero` : une cellule non mesuree se rend 0, comme une mesure. Temoin : le
+  canal non mesure se rend "0" sans creux.
+- `cache-lu-cree-confondus` : les deux compteurs rendent la meme somme. Temoin : "3,9 M" / "3,9 M".
+
+**Preuves du lot 2c** (11/09, regle 5.8 : vecteurs du lot, `verify:berlioz`, `test:unit` ; la
+regression complete tourne au 2d). `verify:barre-agent` (neuf) **30 VERTES**, temoins compris (run
+seul de reference ; dans la chaine, le rouge du tour sur saut d'horloge, ci-dessous). `verify:fil`
+24, `verify:defilement` 18, `verify:panneau` 63, bascule 10, intendance partielle 22, faux verts du
+modele 7, `verify:contraste` 9 : VERTS. `verify:berlioz` **28 OK / 4 FAIL, memes noms**, 0 erreur
+console ; 19 captures sur 26 identiques a l'octet au jeu apres de main, 5 changees par la barre (02,
+02b, 04, 14, 18 ; 02b aussi par la ligne d'attente), 2 par le decor (01 : heure de reception de
+l'accord ; 11 : etat de la sonde mobile). `test:unit` **354** (346 + 8) ; gate `verify-web` :
+typecheck et build VERTS.
+
+**OUVERT - ce que le lot 2c laisse, nomme.**
+- **Le chronometre suit l'horloge MURALE, et celle de WSL saute.** Deux rouges du tour en direct sur
+  six runs (sept "00:00" d'affilee). Le second, date, donne la cause (11/09, 16:48) : `Date.now()` de
+  la page a recule de 2,1 s entre deux echantillons pris a 400 ms, et la duree negative est bornee a
+  0 ; le premier, non date, lui est attribue par supposition. Pas la charge (trois boucles CPU ne
+  l'ont pas reproduit). Le debut du tour est le `at` ISO du reducteur, fige pendant la refonte : un
+  saut arriere fige le chronometre, un saut avant le gonfle. Le vecteur croise horloge murale et
+  monotone, rejoue le tour une fois sur un saut, et rougit en le disant sur deux. A FAIRE quand le
+  reducteur rouvrira : un debut de tour monotone (performance.now() a l'envoi).
+- Le chronometre avance par pas d'une seconde, cale sur l'horloge et pas sur le debut du tour :
+  00:01 lu a +1,4 s de l'envoi (seul), a +1,9 s sous charge.
+- Ecarts a la maquette : le modele en identifiant entier (`claude-opus-4-1-20250805`, tronque a
+  l'oeil) et pas "OPUS 4.1", le vecteur des faux verts cherche l'identifiant reel ; intitules a 8 px,
+  pas 7 ; le cout dit "cumule" ; la ligne d'attente nomme l'outil (`wait` ne le dit pas).
+- `faux-verts-modele-quota` est vert (7), mais son superviseur meurt APRES la sortie du vecteur sur
+  un EPIPE non gere : `makeWriter` (protocol.mjs l.24-27) ecrit la reponse RPC de supervisor.mjs
+  l.5860 sur un stdout que le parent a ferme. Moteur et vecteur identiques a main (diff vide) : pas
+  du lot ; son apparition sur main n'a pas ete rejouee.
+- NON MESURE : WebView2 ; les sauts d'horloge sous Windows ; la barre et le detail en theme sombre
+  (`verify:contraste` mesure le clair) ; un vrai getContextUsage (la doublure rend ses formats
+  exacts, pas un vrai tour) ; la remise a zero du cout par session ; "conserve" d'un agent arrete et
+  canal coupe (couverts sous node, B2 et B3, pas a l'ecran).
+- Rappel du go du 2c : "Vous" garde ; la densite des creux d'une trace longue reste telle quelle
+  jusqu'a la recette.
+
+**Lots 0, 1, 2a et 2b : LIVRES (main `dcf66d6`). Lot 2c : en revue. Preuves ci-dessus. Lots 2d a 7 :
+voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 
