@@ -227,6 +227,50 @@ process.on("message", async (msg) => {
   if (marqueur && String(msg.text ?? "").includes(marqueur)) {
     await dodo(Number(process.env.BERLIOZ_CHILD_TOUR_LONG_MS || 2500));
   }
-  process.send?.({ type: "stream", payload: { type: "result" } });
+  // MESURES DE SESSION, sur demande du vecteur (lot 2c) : un `result` porteur de
+  // ses compteurs et de son modele, puis le contexte mesure (message
+  // `contexte-usage`, que l'enfant reel envoie en FIN de tour apres
+  // getContextUsage, agent-child.mjs). Formats exacts du SDK. Nul par defaut :
+  // les autres vecteurs gardent leur `result` vide.
+  if (process.env.BERLIOZ_CHILD_MESURES === "1") {
+    process.send?.({
+      type: "stream",
+      payload: {
+        type: "result",
+        subtype: "success",
+        num_turns: 1,
+        duration_ms: 12040,
+        total_cost_usd: 4.82,
+        usage: {
+          input_tokens: 182000,
+          output_tokens: 24300,
+          cache_read_input_tokens: 1200000,
+          cache_creation_input_tokens: 96000,
+        },
+        modelUsage: { "claude-opus-4-1-20250805": { outputTokens: 24300, inputTokens: 182000 } },
+      },
+    });
+    process.send?.({
+      type: "contexte-usage",
+      payload: {
+        totalTokens: 124000,
+        maxTokens: 200000,
+        rawMaxTokens: 200000,
+        percentage: 62,
+        model: "claude-opus-4-1-20250805",
+        categories: [
+          { name: "System prompt", tokens: 16000, color: "#999999" },
+          { name: "System tools", tokens: 28000, color: "#999999" },
+          { name: "Memory files", tokens: 18000, color: "#999999" },
+          { name: "Messages", tokens: 62000, color: "#999999" },
+          { name: "Free space", tokens: 76000, color: "#999999" },
+        ],
+        mcpTools: [{ name: "send_message", serverName: "claude-peers", tokens: 500 }],
+        memoryFiles: [{ path: "CLAUDE.md", type: "project", tokens: 18000 }],
+      },
+    });
+  } else {
+    process.send?.({ type: "stream", payload: { type: "result" } });
+  }
   process.send?.({ type: "idle" });
 });

@@ -285,11 +285,12 @@ export function AgentPane({
               <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
             )
           }
+          attenteOutil={pending?.tool ?? null}
         />
       )}
 
       {/* Bandeau d'etat mesure */}
-      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} />
+      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} messages={messages} />
 
       {/* Saisie */}
       <Composer

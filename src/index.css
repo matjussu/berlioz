@@ -2003,4 +2003,72 @@
     .rk-carre-cours,
     .rk-reflechit-trait::after { animation: none; }
   }
+
+  /* ------------------------------------------------------------------ *
+   * LA BARRE D'ETAT 1n ET LE DETAIL DU CONTEXTE 1q + 1r (refonte V7, lot 2c)
+   * - StatusBar.tsx, ContexteDetail.tsx. Maquette berlioz-panneaux.js l.432
+   * (`.ap-sbar`, `.sc`, `.ctxbar`, `.ap-detail`, `.dam`, `.legrow`,
+   * `.statgrid`). Une ligne a 480 px : les cellules ne passent pas a la ligne,
+   * le modele (la plus longue valeur) cede sa largeur et se tronque a l'oeil.
+   *
+   * ECART NOMME : les intitules font 8 px et non 7 (maquette) - 7 px en
+   * capitales espacees ne se lisent plus a 1440 sans zoom (invariant spec §2).
+   * ------------------------------------------------------------------ */
+  .rk-barre { display: flex; flex: none; align-items: stretch; min-width: 0; border-top: 1px solid var(--rk-rule); background: var(--rk-footer); }
+  .rk-cellule {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 6px 9px;
+    border-right: 1px solid var(--rk-line);
+  }
+  .rk-cellule--modele { flex: 1 1 auto; }
+  .rk-cellule--tour { margin-left: auto; border-right: 0; border-left: 1px solid var(--rk-line); }
+  .rk-cellule-k { color: var(--rk-dim); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+  .rk-cellule-v { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rk-text); font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .rk-tronque { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .rk-cellule-attenue { color: var(--rk-dim); font-weight: 400; }
+  .rk-cellule-alerte { color: var(--rk-accent-txt); }
+  .rk-cellule-direct { color: var(--rk-accent-txt); }
+  button.rk-cellule--bouton { border-top: 0; border-bottom: 0; border-left: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  button.rk-cellule--bouton:hover,
+  button.rk-cellule--bouton[aria-expanded="true"] { background: var(--rk-bg); }
+  button.rk-cellule--bouton:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: -2px; }
+  /* La jauge du contexte : un rail, une hachure mise a l'echelle (transform). */
+  .rk-jauge-ctx { position: relative; display: inline-block; flex: none; width: 46px; height: 8px; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-jauge-ctx > i { position: absolute; inset: 0; background-image: var(--rk-hachure); transform-origin: left; }
+
+  /* LE DETAIL : dans la fiche, au-dessus de la barre. */
+  .rk-detail { flex: none; max-height: 55%; overflow-y: auto; border-top: 1px solid var(--rk-rule); background: var(--rk-footer); padding: 14px 16px; }
+  .rk-detail-titre { margin-bottom: 12px; color: var(--rk-dim); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+  .rk-detail-ligne { display: flex; align-items: flex-start; gap: 18px; }
+  .rk-detail-plus { margin-top: 10px; }
+  /* 1q : le damier, 10 x 5 cases, une case = la fenetre divisee par 50. */
+  .rk-damier { display: grid; flex: none; grid-template-columns: repeat(10, 12px); grid-auto-rows: 12px; gap: 2px; }
+  .rk-damier i { border: 1px solid rgba(var(--rk-ink-rgb), .14); }
+  .rk-damier [data-case="encre"], .rk-pastille[data-pastille="encre"] { background: var(--rk-text); border-color: var(--rk-text); }
+  .rk-damier [data-case="hachure"], .rk-pastille[data-pastille="hachure"] { background-image: var(--rk-hachure); border-color: rgba(var(--rk-ink-rgb), .4); }
+  .rk-damier [data-case="hachure-orange"], .rk-pastille[data-pastille="hachure-orange"] { background-image: var(--rk-hachure-orange); border-color: color-mix(in srgb, var(--rk-accent) 50%, transparent); }
+  .rk-damier [data-case="orange"], .rk-pastille[data-pastille="orange"] { background: var(--rk-accent); border-color: var(--rk-accent); }
+  /* "Autres" : des rayures horizontales, une texture qu'aucune autre ne porte. */
+  .rk-damier [data-case="cadre"], .rk-pastille[data-pastille="cadre"] {
+    border-color: var(--rk-rule);
+    background-image: repeating-linear-gradient(0deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .45) 3px 4px);
+  }
+  .rk-legende { flex: 1; min-width: 0; }
+  .rk-legende-ligne { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+  .rk-legende-ligne--libre { color: var(--rk-dim); }
+  .rk-pastille { width: 10px; height: 10px; flex: none; border: 1px solid var(--rk-rule); }
+  .rk-legende-tokens { margin-left: auto; color: var(--rk-dim); }
+  .rk-legende-pct { width: 36px; text-align: right; font-weight: 700; }
+  /* 1r : les compteurs en cadrans ; le cout seul a droit a l'orange. */
+  .rk-compteurs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 14px; border: 1px solid var(--rk-rule); background: var(--rk-line); }
+  .rk-compteur { display: flex; flex-direction: column; gap: 2px; background: var(--rk-bg); padding: 8px 10px; }
+  .rk-compteur-k { color: var(--rk-dim); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; }
+  .rk-compteur-v { color: var(--rk-text); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .rk-compteur--cout { grid-column: 1 / -1; }
+  .rk-compteur--cout .rk-compteur-v { color: var(--rk-accent-txt); }
 }
