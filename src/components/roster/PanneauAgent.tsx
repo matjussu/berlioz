@@ -1,235 +1,447 @@
-// PANNEAU AGENT - la fenetre d'agent, qui glisse depuis la droite.
+// PANNEAU AGENT - le dock des fiches d'agent (refonte V7, lot 2a).
 //
-// CE N'EST PAS UN COMPOSANT NEUF. La fenetre agent existe et elle est verifiee
-// depuis deux lots : c'est `AgentPane`, et elle EST deja ce panneau, vue une
-// fois ouverte. Il n'y a donc ici qu'un assemblage et une transition. Tout
-// reecrire aurait fait perdre ce qui marche pour obtenir la meme chose.
+// Il etait une fenetre qui glissait depuis la droite, avec une colonne
+// d'avatars a gauche pour passer d'un agent a l'autre sans fermer. La decision
+// D4 (`docs/CONCEPTION-refonte-front-v7.md` §1, 10/09) l'a remplace par un DOCK :
+// jusqu'a quatre fiches cote a cote, la fiche LUE a sa largeur, les autres
+// repliees en BANDE (avatar, etat, dernier message) qui se deplient au clic. La
+// colonne d'avatars (canva 1y, choix du 25/07) etait l'alternative ecartee. Ce
+// que ce fichier decide (qui est ouvert, qui est lu, quelles largeurs) vit dans
+// le module pur `src/lib/dock-agents.mjs` ; ici on met en forme.
 //
-// LA COLONNE REDUITE reste visible a gauche : avatars et indicateur
-// d'activite, rien de plus. Elle sert a passer d'un agent a l'autre SANS
-// fermer, parce que le geste reel n'est pas "consulter un agent" mais "faire
-// le tour de mes agents".
+// CE N'EST TOUJOURS PAS UN COMPOSANT NEUF A L'INTERIEUR. Chaque fiche est
+// `AgentPane`, la fenetre verifiee depuis juillet : le dock l'assemble.
 //
 // ------------------------------------------------------------------------
-// LA TRANSITION, ET POURQUOI CES VALEURS
+// LA DECISION QUE CE FICHIER PORTE : UNE FICHE REPLIEE N'EST PAS DEMONTEE.
 //
-// Un tiroir se situe dans la fourchette 200-500 ms, mais une animation
-// d'interface qui depasse 300 ms se met a paraitre lente. 240 ms a l'entree.
+// Son contenu reste monte, a sa largeur de lecture, cache sous la bande
+// (`inert`, `visibility: hidden`). Replier puis deplier rend donc le MEME fil :
+// meme noeud, meme brouillon dans la saisie, meme position de lecture.
+// Demonter aurait perdu le brouillon (etat local de `Composer`) sans que rien
+// ne le dise. La position, elle, serait revenue quand meme : Conversation.tsx la
+// memorise par agent (`positionsLecture`). Levier `repli-demonte-la-fiche` : il
+// remet le demontage, et verify/panneau-dock.verif.mjs doit rougir.
 //
-// La SORTIE est plus rapide que l'entree, 160 ms : on ralentit la ou
-// l'utilisateur decide, on accelere la ou le systeme repond. Fermer est une
-// reponse.
+// LE FOND 1w (option tranchee, spec §3) : pas de voile. Le fond glisse de 26 px
+// (RosterWindow, `[data-fond]`), l'ombre dure du dock fait la profondeur, et le
+// fond reste CLIQUABLE : c'est par lui qu'on ouvre une deuxieme fiche sans
+// fermer la premiere. Le voile qui fermait au clic part avec lui.
 //
-// La courbe est `cubic-bezier(0.32, 0.72, 0, 1)`, celle des tiroirs iOS :
-// depart franc, arrivee longue et amortie. Surtout, PAS de `ease-in` - il
-// retarde le premier mouvement, c'est-a-dire l'instant precis ou l'oeil
-// regarde, et une meme duree parait alors plus lente.
-//
-// TRANSLATION SEULE, jamais d'echelle. Une carte a angles vifs qui grandit
-// depuis 0,95 trahit le rayon zero : le systeme n'a ni ombre ni relief, une
-// mise a l'echelle y ressemble a un defaut de rendu. `translateX(100%)` est en
-// pourcentage, donc relatif a la largeur du panneau : il s'adapte sans valeur
-// codee en dur.
-//
-// TRANSITION, PAS KEYFRAMES : cliquer un autre agent pendant l'ouverture doit
-// retargeter le mouvement en cours, pas le rejouer depuis zero.
-//
-// MOUVEMENT REDUIT : le deplacement disparait, l'opacite reste. Moins de
-// mouvement ne veut pas dire aucune animation - le fondu aide encore a
-// comprendre qu'un panneau vient d'apparaitre.
+// LES TRANSITIONS sont celles de la maquette (D4 : "memes animations et
+// transitions") : le dock glisse en .3 s, une fiche change de largeur en .38 s
+// sur `cubic-bezier(.2,.7,.2,1)`, apparait et s'efface en .22 s
+// (berlioz-panneaux.js l.432). Elles remplacent les 240 / 160 ms de juillet.
+// Sous mouvement reduit, seul le fondu reste (index.css, `.rk-dock`).
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
+import { STATUS } from "@/lib/status-agent.mjs";
+import { LARGEUR_MIN, dernierMessage, disposition, type Disposition, type Dock } from "@/lib/dock-agents.mjs";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentPane } from "./AgentPane";
+import { ChipEtatAgent } from "./ChipEtat";
 
-/** Colonne reduite : passer d'un agent a l'autre sans fermer. */
-function ColonneReduite({
-  order,
-  agents,
-  approvals,
-  selected,
-  onSelect,
+/** Levier regle 9 : une fiche repliee est demontee (le defaut que le dock evite). */
+const DEMONTE = uiSabotaged("repli-demonte-la-fiche");
+
+/** Le temps de la sortie d'une fiche, celui de la maquette (`closeAgent`, 320 / 380 ms). */
+const SORTIE_MS = 380;
+/** Pas de la poignee au clavier. */
+const PAS_CLAVIER = 16;
+
+/** Bande : une fiche repliee, qui se deplie au clic. */
+function Bande({
+  agent,
+  messages,
+  attente,
+  compacte,
+  onDeplier,
 }: {
-  order: string[];
-  agents: Record<string, AgentStatus>;
-  approvals: Record<string, ApprovalEntry[]>;
-  selected: string;
-  onSelect: (slug: string) => void;
+  agent: AgentStatus;
+  messages: ChatMessage[];
+  attente: boolean;
+  compacte: boolean;
+  onDeplier: () => void;
 }) {
+  const m = dernierMessage(messages);
+  const arrete = agent.status === STATUS.STOPPED || agent.status === STATUS.ERROR;
+  const qui = m?.qui === "toi" ? "Toi" : m?.qui === "pair" ? "Échange" : agent.name;
   return (
-    // A 1024 de large, la colonne reduite et le panneau ne cohabitent plus :
-    // le panneau prend toute la fenetre et la colonne disparait. On ne la
-    // comprime pas - une colonne d'avatars ecrasee ne sert plus a rien et vole
-    // sa largeur au fil de conversation, qui est ce qu'on est venu lire. Le
-    // passage d'un agent a l'autre repasse alors par l'accueil, en un geste
-    // de plus, assume a cette taille.
-    <div className="flex w-[64px] flex-none flex-col items-center gap-2 border-r border-rk-rule bg-rk-sidebar py-3 max-[1180px]:hidden">
-      {order.map((slug) => {
-        const a = agents[slug];
-        if (!a) return null;
-        const attente = (approvals[slug] ?? []).length > 0;
-        const arrete = a.status === "stopped" || a.status === "error";
-        return (
-          <button
-            key={slug}
-            type="button"
-            onClick={() => onSelect(slug)}
-            aria-label={a.name}
-            aria-current={slug === selected ? "true" : undefined}
-            className={[
-              "relative flex w-full justify-center py-1.5 transition-colors duration-100",
-              slug === selected ? "bg-rk-sel" : "hover:bg-rk-sel",
-            ].join(" ")}
-          >
-            {slug === selected && (
-              <span className="absolute top-0 bottom-0 left-0 w-[3px] bg-rk-rule" />
-            )}
-            <AgentAvatar
-              slug={slug}
-              taille={34}
-              etat={attente ? "attente" : arrete ? "arrete" : "actif"}
-            />
-            {/* Indicateur d'activite : le pouls quand il travaille, le
-                vermillon quand il attend une decision. */}
-            {attente ? (
-              <span className="absolute top-1 right-1.5 size-2 bg-rk-accent" />
-            ) : a.status === "working" ? (
-              <span className="rk-rond rk-pulse absolute top-1.5 right-2 size-1.5 rounded-full bg-rk-rule" />
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
+    // Le nom est le NOM ACCESSIBLE du bouton, comme l'etait celui de la colonne
+    // d'avatars : `[aria-label="Claudette"]` reste la porte de la bascule.
+    <button
+      type="button"
+      data-bande={compacte ? "compacte" : "large"}
+      aria-label={agent.name}
+      aria-expanded="false"
+      title={`Déplier ${agent.name}`}
+      onClick={onDeplier}
+      className={compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
+    >
+      <span data-avatar className="flex-none">
+        <AgentAvatar slug={agent.slug} taille={compacte ? 32 : 40} etat={attente ? "attente" : arrete ? "arrete" : "actif"} />
+      </span>
+      {!compacte && <span className="rk-bande-nom">{agent.name}</span>}
+      {attente ? (
+        <span className="rk-bande-attente">{compacte ? "!" : "Attend votre accord"}</span>
+      ) : (
+        <ChipEtatAgent agent={agent} />
+      )}
+      {!compacte && (
+        // Le fil du bureau ne porte que ce qui est arrive depuis l'ouverture de
+        // la fenetre (aucun historique charge) : "Aucun message" dit ce qu'on
+        // sait, pas "il ne s'est rien passe".
+        <span data-bande-message className="rk-bande-message" title={m ? undefined : "Depuis l'ouverture de Berlioz"}>
+          {m ? (
+            <>
+              <span className="rk-bande-qui">{qui}</span> {m.texte}
+            </>
+          ) : (
+            "Aucun message"
+          )}
+        </span>
+      )}
+    </button>
   );
 }
 
 export function PanneauAgent({
-  ouvert,
-  order,
+  dock,
+  largeur,
+  immobile,
+  flash,
   agents,
-  agent,
   observed,
-  channel,
+  canalDe,
   messages,
   approvals,
   toolTrace,
-  onSelect,
+  onDeplier,
   onFermer,
+  onLargeur,
+  onImmobileFini,
   onSend,
   onRestart,
   onEndormir,
+  onArreter,
   onReconnect,
   onDecide,
   onReglages,
 }: {
-  ouvert: boolean;
-  order: string[];
+  dock: Dock;
+  /** Largeur demandee pour la fiche lue (poignee, persistee). */
+  largeur: number;
+  /** Restauration au demarrage : aucune transition (maquette `.apdock--still`). */
+  immobile: boolean;
+  /** Fiche rouverte alors qu'elle l'etait deja : on la signale. */
+  flash: string | null;
   agents: Record<string, AgentStatus>;
-  agent: AgentStatus;
-  observed: ObservedState | undefined;
-  channel: ChannelView | undefined;
-  messages: ChatMessage[];
+  observed: Record<string, ObservedState>;
+  canalDe: (slug: string) => ChannelView | undefined;
+  messages: Record<string, ChatMessage[]>;
   approvals: Record<string, ApprovalEntry[]>;
-  toolTrace: { id: string; name: string; done: boolean }[];
-  onSelect: (slug: string) => void;
-  onFermer: () => void;
-  onSend: (text: string) => void;
-  onRestart: () => void;
-  onEndormir: () => void;
-  onReconnect?: () => void;
+  toolTrace: Record<string, { id: string; name: string; done: boolean }[]>;
+  onDeplier: (slug: string) => void;
+  onFermer: (slug: string) => void;
+  onLargeur: (largeur: number) => void;
+  onImmobileFini: () => void;
+  onSend: (slug: string, text: string) => void;
+  onRestart: (slug: string) => void;
+  onEndormir: (slug: string) => void;
+  onArreter: (slug: string) => void;
+  onReconnect: (slug: string) => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
-  onReglages: () => void;
+  onReglages: (slug: string) => void;
 }) {
-  // MOUVEMENT REDUIT : le deplacement disparait, l'opacite reste. Moins de
-  // mouvement ne veut pas dire aucune animation - le fondu aide encore a
-  // comprendre qu'un panneau vient d'apparaitre, et c'est justement ce que la
-  // preference demande de garder.
-  const [sansMouvement] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
-  );
+  // Une fiche ouverte sur un agent que la liste ne connait pas ENCORE (il vient
+  // d'etre cree, la liste se rafraichit) n'est pas dessinee : l'ancien panneau
+  // attendait de meme que l'agent existe, et un dock vide avec son ombre serait
+  // un ecran qui n'existe nulle part.
+  const ouverts = useMemo(() => dock.ouverts.filter((s) => agents[s]), [dock.ouverts, agents]);
+  const lue = dock.lue && ouverts.includes(dock.lue) ? dock.lue : (ouverts[ouverts.length - 1] ?? null);
+  const ouvert = ouverts.length > 0;
+  const visible = useFenetreVisible();
+  const refDock = useRef<HTMLElement>(null);
 
-  // Monte a la position fermee, puis glisse : sans ce temps, le navigateur
-  // peint directement l'etat final et il n'y a aucune transition a voir.
+  // LES FICHES AFFICHEES : les ouvertes, plus celles qui sont en train de
+  // sortir (le temps de leur fondu). Une fiche fermee reste donc un instant a
+  // l'ecran, invisible et inerte ; une fiche rouverte pendant sa sortie la
+  // reprend. L'ordre est celui de l'ouverture, et il ne bouge jamais : deplacer
+  // un noeud dans le DOM le remonterait, et ce que le repli garde serait perdu.
+  const cleOuverts = ouverts.join("|");
+  const ouvertsRef = useRef(ouverts);
+  ouvertsRef.current = ouverts;
+  const [rendus, setRendus] = useState<string[]>(() => ouverts);
+  const affiches = useMemo(() => {
+    const neufs = ouverts.filter((s) => !rendus.includes(s));
+    return neufs.length ? [...rendus, ...neufs] : rendus;
+  }, [rendus, ouverts]);
+  useEffect(() => {
+    if (affiches !== rendus) setRendus(affiches);
+  }, [affiches, rendus]);
+  // Chaque fiche partante a SA minuterie. Premiere version : une minuterie
+  // commune, relancee a chaque changement - deux fermetures rapprochees
+  // gardaient la premiere fiche au DOM tant qu'on continuait de fermer (mesure
+  // du vecteur panneau-dock, 11/09).
+  const minuteries = useRef(new Map<string, number>());
+  useEffect(() => {
+    for (const s of rendus) {
+      const partante = !ouvertsRef.current.includes(s);
+      const t = minuteries.current.get(s);
+      if (partante && t === undefined) {
+        minuteries.current.set(
+          s,
+          window.setTimeout(() => {
+            minuteries.current.delete(s);
+            setRendus((r) => r.filter((x) => x !== s || ouvertsRef.current.includes(x)));
+          }, SORTIE_MS),
+        );
+      } else if (!partante && t !== undefined) {
+        window.clearTimeout(t);
+        minuteries.current.delete(s);
+      }
+    }
+  }, [rendus, cleOuverts]);
+  useEffect(() => {
+    const m = minuteries.current;
+    return () => m.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  // UNE FICHE QUI ARRIVE A COTE D'UNE AUTRE part de zero et prend sa largeur
+  // (la premiere, elle, arrive avec le dock qui glisse). Un rendu a largeur
+  // nulle, puis la vraie : sans ce temps, le navigateur peint l'etat final.
+  const [entrantes, setEntrantes] = useState<string[]>([]);
+  const precedents = useRef<string[]>(ouverts);
+  useLayoutEffect(() => {
+    const avant = precedents.current;
+    precedents.current = ouvertsRef.current;
+    const neuves = avant.length ? ouvertsRef.current.filter((s) => !avant.includes(s)) : [];
+    if (!neuves.length || immobile) return;
+    setEntrantes(neuves);
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(() => setEntrantes([]));
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+      setEntrantes([]);
+    };
+  }, [cleOuverts, immobile]);
+
+  // LE DOCK GLISSE a l'ouverture : monte ferme, puis ouvert a l'image suivante.
   const [entre, setEntre] = useState(false);
   useEffect(() => {
     if (!ouvert) {
       setEntre(false);
       return;
     }
+    if (immobile) {
+      setEntre(true);
+      return;
+    }
     const id = requestAnimationFrame(() => setEntre(true));
     return () => cancelAnimationFrame(id);
-  }, [ouvert]);
-
-  // ECHAP FERME. Le geste de fermeture ne peut pas etre uniquement le bouton :
-  // un panneau qui recouvre l'ecran doit se fermer par le reflexe le plus
-  // courant. Le bouton reste, parce qu'aucune fonction ne doit dependre du
-  // seul clavier.
+  }, [ouvert, immobile]);
+  // La restauration est immobile deux images, le temps d'etre peinte en place.
   useEffect(() => {
-    if (!ouvert) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onFermer();
+    if (!immobile) return;
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(onImmobileFini);
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, [immobile, onImmobileFini]);
+
+  // LA LARGEUR DISPONIBLE : celle de la zone sous la barre haute, suivie en
+  // direct (redimensionnement de la fenetre).
+  const present = affiches.some((s) => agents[s]);
+  const [dispo, setDispo] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 1440));
+  useLayoutEffect(() => {
+    const parent = refDock.current?.parentElement;
+    if (!parent) return;
+    const suivre = () => setDispo(parent.clientWidth);
+    suivre();
+    const ro = new ResizeObserver(suivre);
+    ro.observe(parent);
+    return () => ro.disconnect();
+  }, [present]);
+
+  const calcul = disposition({ n: ouverts.length, largeur, dispo });
+  // Quand la derniere fiche se ferme, le dock glisse hors de l'ecran a la
+  // largeur qu'il avait : on garde la derniere disposition, sinon il se
+  // replierait a zero en meme temps qu'il part.
+  const derniere = useRef<Disposition>(calcul);
+  if (ouvert) derniere.current = calcul;
+  const L = ouvert ? calcul : derniere.current;
+
+  // ECHAP FERME LA FICHE LUE. La porte visible reste le bouton Fermer : aucune
+  // fonction ne depend du seul clavier. Une palette ouverte garde son Echap
+  // (CommandPalette l'ecoute en capture et l'annule).
+  useEffect(() => {
+    if (!lue) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) onFermer(lue);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [ouvert, onFermer]);
+  }, [lue, onFermer]);
 
-  if (!ouvert) return null;
+  // LA POIGNEE : la tranche gauche du dock elargit la fiche lue (maquette
+  // `.ap-grip`, de 380 px a sa borne). Au clavier aussi : une poignee que seule
+  // la souris atteint serait une fonction sans porte.
+  const glisse = useRef<{ x: number; w: number } | null>(null);
+  const [enGlisse, setEnGlisse] = useState(false);
+  const borner = (w: number) => Math.round(Math.min(L.maxLue, Math.max(LARGEUR_MIN, w)));
+  const poigneeBas = (e: PointerEvent<HTMLDivElement>) => {
+    glisse.current = { x: e.clientX, w: L.lue };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setEnGlisse(true);
+    e.preventDefault();
+  };
+  const poigneeBouge = (e: PointerEvent<HTMLDivElement>) => {
+    if (!glisse.current) return;
+    onLargeur(borner(glisse.current.w + (glisse.current.x - e.clientX)));
+  };
+  const poigneeFin = () => {
+    glisse.current = null;
+    setEnGlisse(false);
+  };
+  const poigneeClavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    const cible =
+      e.key === "ArrowLeft"
+        ? L.lue + PAS_CLAVIER
+        : e.key === "ArrowRight"
+          ? L.lue - PAS_CLAVIER
+          : e.key === "Home"
+            ? LARGEUR_MIN
+            : e.key === "End"
+              ? L.maxLue
+              : null;
+    if (cible === null) return;
+    e.preventDefault();
+    onLargeur(borner(cible));
+  };
+
+  // Deplier une bande donne le focus a la fiche : le bouton de la bande vient
+  // de disparaitre, et le focus ne doit pas tomber dans le vide.
+  const deplier = (slug: string) => {
+    onDeplier(slug);
+    requestAnimationFrame(() =>
+      refDock.current?.querySelector<HTMLElement>(`[data-fiche="${CSS.escape(slug)}"]`)?.focus({ preventScroll: true }),
+    );
+  };
+
+  if (!present) return null;
 
   return (
-    <div
-      data-surface="panneau-agent"
-      className="absolute inset-0 z-40 flex"
-      role="dialog"
-      aria-label={`Panneau de ${agent.name}`}
+    <aside
+      ref={refDock}
+      // LA PORTE N'EXISTE QUE SI UNE FICHE EST OUVERTE. Pendant que le dock sort,
+      // il est encore a l'ecran mais n'est plus une surface : un vecteur qui
+      // attend `panneau-agent` apres une fermeture ne doit pas le trouver.
+      data-surface={ouvert ? "panneau-agent" : undefined}
+      data-ouvert={ouvert && entre ? "" : undefined}
+      data-immobile={immobile ? "" : undefined}
+      data-glisse={enGlisse ? "" : undefined}
+      data-cache={visible ? undefined : ""}
+      aria-label="Fiches d'agent"
+      className="rk-dock rk-ombre-dure"
+      style={{ width: L.total }}
     >
-      {/* Voile : il recule le fond sans le cacher, et il ferme au clic. */}
-      <button
-        type="button"
-        aria-label="Fermer le panneau"
-        onClick={onFermer}
-        className="absolute inset-0 bg-rk-voile transition-opacity duration-200"
-        style={{ opacity: entre ? 1 : 0 }}
-      />
-      <div
-        className="relative ml-auto flex h-full w-[min(1120px,88%)] border-l border-rk-rule bg-rk-bg max-[1180px]:w-full max-[1180px]:border-l-0"
-        style={{
-          transform: sansMouvement || entre ? "translateX(0)" : "translateX(100%)",
-          opacity: entre ? 1 : 0,
-          transitionProperty: sansMouvement ? "opacity" : "transform, opacity",
-          transitionDuration: entre ? "240ms" : "160ms",
-          transitionTimingFunction: "cubic-bezier(0.32, 0.72, 0, 1)",
-        }}
-      >
-        <ColonneReduite
-          order={order}
-          agents={agents}
-          approvals={approvals}
-          selected={agent.slug}
-          onSelect={onSelect}
+      {ouvert && (
+        <div
+          data-poignee
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Largeur de la fiche lue"
+          aria-valuemin={LARGEUR_MIN}
+          aria-valuemax={L.maxLue}
+          aria-valuenow={L.lue}
+          tabIndex={0}
+          title="Redimensionner"
+          className="rk-dock-poignee"
+          onPointerDown={poigneeBas}
+          onPointerMove={poigneeBouge}
+          onPointerUp={poigneeFin}
+          onPointerCancel={poigneeFin}
+          onKeyDown={poigneeClavier}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AgentPane
-            key={agent.slug}
-            agent={agent}
-            observed={observed}
-            channel={channel}
-            messages={messages}
-            approvals={approvals[agent.slug] ?? []}
-            toolTrace={toolTrace}
-            onDecide={onDecide}
-            onReglages={onReglages}
-            onSend={onSend}
-            onRestart={onRestart}
-            onEndormir={onEndormir}
-            onReconnect={onReconnect}
-            onFermer={onFermer}
-          />
-        </div>
-      </div>
-    </div>
+      )}
+      {affiches.map((slug) => {
+        const a = agents[slug];
+        if (!a) return null;
+        const partante = !ouverts.includes(slug);
+        const estLue = !partante && slug === lue;
+        const demandes = approvals[slug] ?? [];
+        const largeurFiche = entrantes.includes(slug)
+          ? 0
+          : partante
+            ? ouvert
+              ? 0
+              : L.lue
+            : estLue
+              ? L.lue
+              : L.bande;
+        // Sous le levier, une fiche repliee n'a plus de contenu : c'est le defaut.
+        const monte = estLue || partante || !DEMONTE;
+        return (
+          <section
+            key={slug}
+            data-fiche={slug}
+            data-lue={estLue ? "oui" : "non"}
+            data-sortie={partante ? "" : undefined}
+            data-flash={flash === slug ? "" : undefined}
+            aria-label={`Panneau de ${a.name}`}
+            tabIndex={-1}
+            className="rk-fiche"
+            style={{ width: largeurFiche }}
+          >
+            {monte && (
+              <div
+                className="rk-fiche-contenu"
+                style={{ width: L.lue }}
+                inert={!estLue}
+                aria-hidden={estLue ? undefined : true}
+              >
+                <AgentPane
+                  surface={estLue}
+                  agent={a}
+                  observed={observed[slug]}
+                  channel={canalDe(slug)}
+                  messages={messages[slug] ?? []}
+                  approvals={demandes}
+                  toolTrace={toolTrace[slug] ?? []}
+                  onDecide={onDecide}
+                  onReglages={() => onReglages(slug)}
+                  onSend={(text) => onSend(slug, text)}
+                  onRestart={() => onRestart(slug)}
+                  onEndormir={() => onEndormir(slug)}
+                  onArreter={() => onArreter(slug)}
+                  onReconnect={() => onReconnect(slug)}
+                  onFermer={() => onFermer(slug)}
+                />
+              </div>
+            )}
+            {!estLue && !partante && (
+              <Bande
+                agent={a}
+                messages={messages[slug] ?? []}
+                attente={demandes.length > 0}
+                compacte={L.compacte}
+                onDeplier={() => deplier(slug)}
+              />
+            )}
+          </section>
+        );
+      })}
+    </aside>
   );
 }
