@@ -500,6 +500,12 @@ export const SABOTAGES = {
     "la delegation cesse d'avoir son motif propre et disparait de la bande : un agent qui fait travailler un sous-agent a plein regime affiche une bande plate, donc 'arrete'.",
   "activite-non-persistee":
     "le journal d'activite n'est pas ecrit sur disque : un rechargement de fenetre efface l'historique et la bande repart vide, comme s'il ne s'etait rien passe.",
+  // ---- Refonte V7, lot 1d (11/09). Le commit devient un sens a part entiere
+  // (sens-outil.mjs), et le sommeil se relit dans le statut (agentStatus).
+  "activite-commit-comme-ecriture":
+    "un `git commit` ou un `gh pr merge` est classe ECRITURE comme n'importe quelle ecriture : le sismographe perd sa barre orange, et l'instant ou le travail devient une trace ne se voit plus.",
+  "sommeil-non-relu":
+    "agent.status et agent.list ne portent plus le sommeil : une fenetre ouverte APRES l'endormissement d'un agent (ou apres un restart du moteur) le voit 'arrete', parce que l'evenement agent.suspendu ne se rejoue pas.",
 
   // ---- Lot HORLOGE ET DEPENDANCES (26/07). Quatre leviers, un par regle du
   // contrat v0.4 sur `depends_on`. Chacun casse une regle differente, donc

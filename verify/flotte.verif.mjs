@@ -1,4 +1,4 @@
-// VECTEUR DE LA FLOTTE - refonte V7, lot 1c.
+// VECTEUR DE LA FLOTTE - refonte V7, lots 1c et 1d.
 //
 // CE QU'IL JUGE, avec son temoin :
 //  1. LA FORME : une ligne par agent, grille 260 / 1fr / 130, un bouton par
@@ -9,8 +9,11 @@
 //     accord"), endormi et arrete (tirets, prise). Temoin : sous
 //     `flotte-arret-muet`, un agent arrete est dessine au repos, et le check
 //     doit ROUGIR.
-//  3. LE SISMOGRAPHE : les trois sens du journal a l'ecran ; la hachure pour une
-//     activite non mesuree, jamais une bande vide.
+//  3. LE SISMOGRAPHE : les quatre sens du journal a l'ecran, dont le commit en
+//     barre orange de 7 x 30 centree sur l'axe (lot 1d) ; la hachure pour une
+//     activite non mesuree, jamais une bande vide. Temoin : sous
+//     ROSTER_SABOTAGE=activite-commit-comme-ecriture (levier MOTEUR : pose sur
+//     ce process, le pont en herite), les deux checks du commit doivent ROUGIR.
 //  4. LA COLONNE DE DROITE : "arret HH:MM" quand l'arret est mesure, "arret"
 //     sans heure sinon ; pas le mot "actif" ; jamais "continu" (sans source).
 //  5. L'ONDE ET LE POULS : animes en mouvement permis, en pause fenetre cachee,
@@ -25,11 +28,12 @@
 // pont est mono-client). L'agent "en cours" l'est grace a BERLIOZ_CHILD_TOUR_MS,
 // qui retient la fin de son tour dans la doublure.
 //
-// L'ENDORMISSEMENT SE POSE PAGE OUVERTE. Premier run (11/09) : endormi AVANT
-// l'ouverture, l'agent apparaissait "arrete". Le drapeau `suspendu` vient de
-// l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit jamais, et
-// `agent.list` ne le porte pas (BACKLOG, lot 1c). Ce vecteur juge la ligne, pas
-// ce defaut anterieur : il endort l'agent par la socket de la page.
+// L'ENDORMISSEMENT SE POSE AVANT L'OUVERTURE (lot 1d). Au lot 1c, un agent
+// endormi avant l'ouverture apparaissait "arrete" : le drapeau ne venait que de
+// l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit jamais. Le
+// statut le porte desormais (supervisor.mjs, agentStatus) et la fenetre le lit
+// dans agent.list. Temoin : sous ROSTER_SABOTAGE=sommeil-non-relu (levier
+// MOTEUR), le check de l'etat reel doit ROUGIR sur le dormeur.
 
 import fs from "node:fs";
 import os from "node:os";
@@ -57,11 +61,11 @@ fs.writeFileSync(
 );
 const pont = await demarrerPontDeTest({
   workspace: WS,
-  env: { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: USAGE, BERLIOZ_CHILD_TOUR_MS: "180000" },
+  env: { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: USAGE, BERLIOZ_CHILD_TOUR_MS: "180000", BERLIOZ_CHILD_COMMIT: "1" },
 });
 
 // ---------------------------------------------------------------------------
-// LE DECOR : un agent de chaque etat (l'endormi est endormi page ouverte)
+// LE DECOR : un agent de chaque etat (l'endormi l'est avant l'ouverture)
 // ---------------------------------------------------------------------------
 const AGENTS = [
   ["ouvrier", "Ouvrier", "en cours"],
@@ -93,8 +97,12 @@ await pont.rpc("chat.send", { agent: "ouvrier", text: "travaille" });
 const enCours = await attendreStatut("ouvrier", (s) => s === "working");
 await pont.rpc("agent.stop", { agent: "eteint" });
 await attendreStatut("eteint", (s) => s === "stopped");
+// Endormi AVANT l'ouverture : la fenetre ne le connaitra que par agent.list.
+await pont.rpc("agent.suspend", { agent: "dormeur" });
+const dort = await attendreStatut("dormeur", (s) => s === "stopped");
 await pont.rpc("approval.seed", { agent: "demandeur", tool: "Bash", target: "git push", title: "pousser", risk: "medium", context: null });
 check(enCours === "working", `D0 le decor tient un agent EN COURS (statut ${enCours}) : sans BERLIOZ_CHILD_TOUR_MS, son tour finirait en 105 ms`);
+check(dort === "stopped", `D1 le dormeur est endormi avant l'ouverture de la page (statut ${dort})`);
 
 const srv = await startPreview({ command: pont.viteCommand() });
 
@@ -172,8 +180,8 @@ const LIGNES = () =>
   const s = await ouvrir();
   try {
     await attendre(s, etatDe, "ouvrier");
-    await parLaPage(s.page, s.trames, "agent.suspend", { agent: "dormeur" });
-    await attendre(s, (slug) => document.querySelector(`[data-flotte] [data-agent="${slug}"]`)?.getAttribute("data-etat-ligne") === "endormi", "dormeur");
+    // Le journal arrive apres la liste (useRoster, agent.activite) : on attend ses traits.
+    await attendre(s, () => document.querySelectorAll('[data-flotte] [data-agent="ouvrier"] [data-sens]').length > 0);
     const L = await s.page.evaluate(LIGNES);
     check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.bouton && x.puce), `1 une ligne-bouton par agent, chacune avec sa puce d'etat (${Object.keys(L).length})`);
     const cols = L.ouvrier?.colonnes.split(" ") ?? [];
@@ -194,8 +202,41 @@ const LIGNES = () =>
     check(L.eteint.sens.length > 0 && L.dormeur.sens.length > 0, `2 un agent arrete ou endormi garde ses traits recents (eteint ${L.eteint.sens.join(", ")} ; dormeur ${L.dormeur.sens.join(", ")})`);
 
     check(
-      ["delegation", "ecriture", "lecture"].every((x) => L.ouvrier.sens.includes(x)),
-      `3 le sismographe montre les trois sens du journal (${L.ouvrier.sens.join(", ")})`,
+      ["commit", "delegation", "ecriture", "lecture"].every((x) => L.ouvrier.sens.includes(x)),
+      `3 le sismographe montre les quatre sens du journal (${L.ouvrier.sens.join(", ")})`,
+    );
+    // Le commit : barre orange de 7 x 30 a cheval sur l'axe (maquette, .tl-ev--c).
+    // L'orange est lu sur une sonde posee DANS le sismographe, sous les memes jetons.
+    const jalon = await s.page.evaluate(() => {
+      const t = document.querySelector('[data-flotte] [data-agent="ouvrier"] .rk-sismo-trait--commit');
+      const axe = document.querySelector('[data-flotte] [data-agent="ouvrier"] .rk-sismo-axe');
+      if (!t || !axe) return null;
+      const sonde = document.createElement("i");
+      sonde.style.background = "var(--rk-accent)";
+      t.parentElement.append(sonde);
+      const orange = getComputedStyle(sonde).backgroundColor;
+      sonde.remove();
+      // Par-dessus les traits de la meme minute : le point au centre de la barre
+      // doit etre la barre. On l'amene a l'ecran, puis on rend chaque defilement.
+      const defilements = [];
+      for (let e = t.parentElement; e; e = e.parentElement) defilements.push([e, e.scrollTop]);
+      t.scrollIntoView({ block: "nearest" });
+      const r = t.getBoundingClientRect();
+      const a = axe.getBoundingClientRect();
+      const auCentre = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+      for (const [e, haut] of defilements) e.scrollTop = haut;
+      return {
+        fond: getComputedStyle(t).backgroundColor,
+        orange,
+        largeur: r.width,
+        hauteur: r.height,
+        ecart: Math.abs((r.top + r.bottom) / 2 - (a.top + a.bottom) / 2),
+        dessus: auCentre === t,
+      };
+    });
+    check(
+      jalon !== null && jalon.fond === jalon.orange && jalon.largeur === 7 && jalon.hauteur === 30 && jalon.ecart <= 1 && jalon.dessus,
+      `3 le commit est une barre orange de 7 x 30, centree sur l'axe, par-dessus les traits de la meme minute (${JSON.stringify(jalon)})`,
     );
     check(L.demandeur.hachure, "3 un agent sans journal garde la hachure du non-mesure, pas une bande vide");
 

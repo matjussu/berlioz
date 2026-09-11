@@ -470,20 +470,84 @@ quatre d'entre elles, un ecart d'anticrenelage dans la marque (26 a 34 pixels, a
 255, zooms relus : invisible).
 
 **OUVERT - ce que le lot 1c laisse, nomme.**
-- **Un agent endormi AVANT l'ouverture de la fenetre y apparait "arrete"** : le drapeau `suspendu`
-  vient de l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit jamais, et `agent.list`
-  ne le porte pas (`sidecar/src/supervisor.mjs` l.4671 passe par `agentStatus`, l.1899, sans lui).
-  Mesure par le premier run de `verify:flotte` (11/09). Anterieur au lot ; le moteur ne bouge pas
-  pendant la refonte (spec §2). Correctif naturel : porter `suspendu` dans `agentStatus`.
-- **Les nuages du ciel coutent un recalcul de style par image** (~60 par seconde fenetre visible,
-  zero fenetre cachee) : animes en `mask-position` (lot 1a), ils ne passent pas par le compositeur.
-  Dans le budget, mais c'est le premier poste du fil principal. Piste : des couches plus larges
-  animees en `transform`. A decider.
+- **CORRIGE au lot 1d. Un agent endormi AVANT l'ouverture de la fenetre y apparaissait "arrete"** :
+  le drapeau `suspendu` venait de l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit
+  jamais, et `agent.list` ne le portait pas (`agentStatus` sans lui). Mesure par le premier run de
+  `verify:flotte` (11/09). Le statut le porte desormais, restart du moteur compris (lot 1d plus bas).
+- **Inference FAUSSE, corrigee au lot 1d.** Ce point disait : "les nuages du ciel coutent un
+  recalcul de style par image (~60 par seconde fenetre visible, zero fenetre cachee) : animes en
+  `mask-position` (lot 1a), ils ne passent pas par le compositeur". Passes en `transform`, le compte
+  n'a pas bouge (301 puis 302 en 5 s). Diagnostic du 11/09, un groupe d'animations en pause a la
+  fois : nuages seuls ou sismographe seul, 181 recalculs en 3 s ; tout en pause, 0. Dans le chromium
+  logiciel du harnais, toute animation CSS en cours coute un recalcul par image : ce compte ne
+  designait pas les nuages. Ce que le `transform` change se lit au fil principal (lot 1d plus bas).
 - NON MESURE : WebView2 (fluidite et budget dans la fenetre native) ; l'etat "en file" et le statut
   "error" a l'ecran (couverts sous node, F1) ; le budget au-dela de quatre agents ; le reveil de WSL
   sous la flotte.
 
-**Lots 1a, 1b et 1c : LIVRES, preuves ci-dessus. Lots 1d a 7 : voir
+**Lot 1d, le micro-lot moteur.** Le commit devient un sens a part entiere (`SENS.COMMIT`,
+`sidecar/src/observability/sens-outil.mjs`) : `git commit` et `gh pr merge` sont des jalons, `git
+push` reste une ecriture. Tranche par la mesure (`scripts/mesure-sens-commit.mjs`, 14 jours de
+transcriptions de ce poste jusqu'au 11/09, comptes seuls) : 181 commits dans 30 sessions, 96
+fusions dans 26, 156 push dont 138 suivent un commit pas encore pousse - le marquer doublerait le
+meme travail. Le jalon se dessine en barre orange 7 x 30 a cheval sur l'axe du sismographe. Le
+sommeil se relit dans `agentStatus` (`suspendu`), ce qui ferme le premier point ouvert du 1c. Les
+nuages derivent en `transform` : fil principal 11,3 % avant (11,9 % au 1c), 7, 4,7 et 9,3 % apres
+sur trois runs du meme code (`verify:budget`, fenetre visible de 5 s) : le gain est reel, son ampleur
+bruitee.
+
+**Defaut anterieur trouve par la mesure, corrige.** `sensCommande` ne jugeait que la premiere ligne
+d'une commande. Croise avec le corpus reel : 131 des 275 commits et fusions echappaient au jalon, et
+349 commandes multi-lignes passaient pour des lectures sur la foi de leur premiere ligne, dont 16
+commits (main `0b8e378` contre ce lot, 5591 appels Bash). Le retour a la ligne separe desormais
+comme `&&` et `;`. Effet inverse, mesure : 24 commandes `git -C` ou `git -c` qui ne font que lire
+cessent d'etre dessinees en ecriture.
+
+**Preuves du lot 1d** (11/09, sur `81549e8` et `734f5f5` ; la flotte relancee apres le dernier changement
+de code, le ciel et le budget relances au calme apres le harnais) : `verify:flotte` **27 VERTES** - les
+25 du 1c, le dormeur endormi avant l'ouverture et la barre du commit (orange, 7 x 30, centree, au
+premier plan) ; sous `activite-commit-comme-ecriture`, les 2 checks du commit rougissent et eux seuls ;
+sous `sommeil-non-relu`, le check de l'etat reel rougit sur le dormeur et lui seul. `test:donnees` 39,
+`test-endormir` 10, `test-sommeil` 6 VERTS, et sous `sommeil-non-relu` ENDORMIR-5, ENDORMIR-6,
+REVEIL-2 et B-0bis rougissent. `verify:budget` 8 (run final au calme : p95 17 ms, aucune tache
+longue, aucune mise en page), `verify:ciel` 38, `verify:rideau` 46, `verify:theme` 22,
+`verify:barre` 38, `verify:contraste` 0 texte sous le seuil, `verify:accord` 27, `verify:repos` 17,
+`verify:arbitrages` 25, `verify:reponse` 20, tableau de bord 16, `verify:endormir` 8,
+`mobile-canaux` 16 VERTS ; `verify:berlioz` **28 OK / 4 FAIL**, memes noms, 20 captures sur 26
+identiques a l'octet a main (les 6 autres : l'heure de reception de l'accord du decor) ; `test:unit`
+335 ; gate `verify-web` VERTE ; `test:sec` 69 des 72 scripts verts (la chaine `&&` s'arretait au 35e,
+`test-routage-reponse` : les 37 suivants ont ete lances un par un), ses 3 rouges anterieurs au lot et
+rejoues sur main ; `test:falsify` 147 garanties, 145 falsifiables dont les 2 nouvelles, 0 non
+falsifiable, 2 tests casses hors sabotage (ROUTAGE et PLAFOND-COMPTE, les rouges anterieurs
+ci-dessous).
+
+Rouges hors lot, mesures : `roster-ui` (6.20 plus bas, inchange) ; `verify:filtres` C2 et C3
+(inchanges) ; `mobile-refonte` (point ouvert ci-dessous) ; `test-routage-reponse`, 7 rouges
+identiques sur main (deja connu, `007dadc`) ; `test-dodo` DODO-0, intermittent et anterieur : sous la
+meme charge, 6 rouges sur 10 sur main et 4 sur 10 sur ce lot (piste non mesuree : le test pose un
+seuil de sommeil a 0 et un scan a 200 ms, l'etat "idle" peut ne durer qu'un instant) ;
+`test-channel-list`, "pont injoignable" 3 fois sur 3 sur main comme sur ce lot, sous la meme charge.
+
+**OUVERT - ce que le lot 1d laisse, nomme.**
+- **L'etat "en file"** (plafond d'agents eveilles) a le defaut que le sommeil avait : il vient du
+  seul evenement `agent.start-differe`, sans relecture. Non corrige : aucun vecteur n'atteint cet
+  etat (NON MESURE depuis le 1c). Correctif naturel : la position dans `startQueue` portee par
+  `agentStatus`, avec son levier et un decor qui atteint le plafond.
+- Un commit lance **indirectement** (sous-shell, tuyau, `bash -c`) reste une ecriture : 2 des 275 du
+  corpus.
+- **`verify:refonte` (`mobile-refonte.verif.mjs`) s'arrete sur `#afficher-secours`**, un bouton que
+  la vue mobile n'a plus depuis `1a5752e` (29/08, fin de la sentinelle) : sa section R (le lien de
+  secours) est morte, les sections d'avant passent (19 assertions vertes). Anterieur au lot, qui ne
+  touche pas `sidecar/src/mobile` ; au sweep des vecteurs morts, avec ses captures `mobile-b-*`,
+  qui dataient du 31/07.
+- `BandeActivite.tsx` n'est plus importe depuis le 1c (la flotte l'a remplace) et ne connait pas le
+  commit : code mort, a retirer au meme sweep.
+- La vue du telephone ne lit pas le sommeil d'un agent : `/agents` porte desormais `suspendu`, mais
+  `sidecar/src/mobile/public/index.html` n'en a aucune occurrence (grep du 11/09). Rien n'y change.
+- NON MESURE : WebView2 (budget et derive des nuages dans la fenetre native) ; l'etat "en file" a
+  l'ecran.
+
+**Lots 1a, 1b et 1c : LIVRES ; lot 1d : en revue. Preuves ci-dessus. Lots 2 a 7 : voir
 `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---

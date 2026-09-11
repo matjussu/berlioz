@@ -240,16 +240,18 @@ type Action =
 
 function upsertAgent(state: RosterState, s: AgentStatus): RosterState {
   const order = state.order.includes(s.slug) ? state.order : [...state.order, s.slug];
-  // ÉTATS FINS (Lot 5) : suspendu/enFile sont dérivés d'events de cycle de vie,
-  // pas portés par agent.status. On les CONSERVE tant que l'agent reste stopped
-  // (endormi / en file EXPLIQUENT pourquoi il est stopped) ; on les efface dès
-  // qu'il redevient vivant (starting/idle/working) : il tourne, il n'est plus ni
-  // endormi ni en attente d'un créneau.
+  // ÉTATS FINS (Lot 5) : suspendu/enFile sont dérivés d'events de cycle de vie.
+  // On les CONSERVE tant que l'agent reste stopped (endormi / en file EXPLIQUENT
+  // pourquoi il est stopped) ; on les efface dès qu'il redevient vivant
+  // (starting/idle/working) : il tourne, il n'est plus ni endormi ni en attente
+  // d'un créneau. Depuis le lot 1d, agent.status PORTE aussi le sommeil
+  // (supervisor.mjs, agentStatus) : présent, il fait foi ; absent (moteur plus
+  // ancien, ou levier "sommeil-non-relu"), on garde celui de l'event.
   const prev = state.agents[s.slug];
   const vivant = s.status !== STATUS.STOPPED && s.status !== STATUS.ERROR;
   const flags = vivant
     ? { suspendu: null, enFile: null }
-    : { suspendu: prev?.suspendu ?? null, enFile: prev?.enFile ?? null };
+    : { suspendu: s.suspendu !== undefined ? s.suspendu : (prev?.suspendu ?? null), enFile: prev?.enFile ?? null };
   return {
     ...state,
     agents: { ...state.agents, [s.slug]: { ...s, ...flags } },

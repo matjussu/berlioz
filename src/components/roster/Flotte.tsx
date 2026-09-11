@@ -10,9 +10,10 @@
 //
 // LE SISMOGRAPHE : un axe, onze graduations, et les appels d'outil du journal -
 // ecrit vers le haut, lit vers le bas, delegue a cheval et creux (le motif de
-// la bande d'avant, BandeActivite.tsx). Le commit, barre orange, arrive au lot
-// 1d avec son sens cote moteur. Un agent dont l'activite n'est pas mesuree
-// garde la hachure du non-mesure : une bande vide se lirait "il n'a rien fait".
+// la bande d'avant, BandeActivite.tsx) ; le commit, barre orange a cheval sur
+// l'axe (lot 1d, sens tranche cote moteur dans sens-outil.mjs). Un agent dont
+// l'activite n'est pas mesuree garde la hachure du non-mesure : une bande vide
+// se lirait "il n'a rien fait".
 //
 // ANIMATIONS CONTINUES - l'onde d'un agent en cours, le pouls d'une attente :
 // coupees sous `prefers-reduced-motion` (CSS) et en pause quand la fenetre est
