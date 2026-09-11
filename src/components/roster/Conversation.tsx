@@ -15,7 +15,14 @@ import type { ObservedState } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { debutTourValide } from "@/lib/fil-enrichi.mjs";
 import { tailleLisible } from "@/lib/chat-outbound.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { ActiviteEnCours } from "./ActiviteEnCours";
+
+/** Leviers regle 9 de l'ancrage (lot 2b), un par mecanisme : sans l'observation
+ *  de la hauteur, le fil ne suit plus que les messages ; sans l'intention lue au
+ *  mouvement, notre propre defilement tardif coupe l'ancrage (le defaut de main). */
+const SABOTE_ANCRAGE = uiSabotaged("ancrage-ignore-activite");
+const SABOTE_INTENTION = uiSabotaged("ancrage-intention-par-distance");
 
 // POSITIONS DE LECTURE, PAR AGENT ET HORS DU COMPOSANT.
 //
@@ -255,6 +262,10 @@ export function Conversation({
   approvalCard?: ReactNode;
 }) {
   const filRef = useRef<HTMLDivElement>(null);
+  // La colonne des messages, dont on observe la HAUTEUR (ancrage, lot 2b).
+  const colonneRef = useRef<HTMLDivElement>(null);
+  // Derniere position vue : c'est le MOUVEMENT de la vue qui dit l'intention.
+  const dernierTop = useRef(0);
   // Est-on colle au bas au moment ou le message arrive ? La reponse doit etre
   // prise AVANT que le DOM ne grandisse, donc dans le rendu et non dans
   // l'effet - une fois le noeud insere, `scrollHeight` a deja change et on ne
@@ -308,6 +319,30 @@ export function Conversation({
     positionsLecture.set(agentSlug, { top: fil.scrollHeight, enBas: true });
   }, [messages, approvalCard, agentSlug]);
 
+  // L'ANCRAGE SUIT AUSSI CE QUI POUSSE LE FIL SANS ETRE UN MESSAGE (lot 2b).
+  // L'effet ci-dessus ne redescend qu'aux changements de `messages` et de la
+  // carte de decision. Or la commande en cours (`ActiviteEnCours`, "$ ... 3 s"),
+  // la trace d'outils et "reflechit" apparaissent APRES le dernier message :
+  // colle en bas, on se retrouvait 181 px au-dessus du bord, et la ligne qui dit
+  // ce que l'agent fait maintenant etait hors de vue (defilement-conversation,
+  // "ancrage conserve", rouge sur le code de main, mesure du 11/09). On observe
+  // donc la HAUTEUR du contenu : s'il grandit alors qu'on etait en bas, on suit.
+  // L'ancrage reste conditionnel : si on lisait plus haut, rien ne bouge.
+  const vide = messages.length === 0 && !approvalCard;
+  useEffect(() => {
+    const fil = filRef.current;
+    const colonne = colonneRef.current;
+    if (!fil || !colonne || SABOTE_ANCRAGE) return;
+    const ro = new ResizeObserver(() => {
+      if (!colleEnBas.current) return;
+      const doux = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      fil.scrollTo({ top: fil.scrollHeight, behavior: doux ? "smooth" : "auto" });
+      positionsLecture.set(agentSlug, { top: fil.scrollHeight, enBas: true });
+    });
+    ro.observe(colonne);
+    return () => ro.disconnect();
+  }, [agentSlug, vide]);
+
   if (messages.length === 0 && !approvalCard) {
     return (
       <div className="flex flex-1 items-center justify-center px-12">
@@ -340,7 +375,19 @@ export function Conversation({
         // fractionnaires du rendu suffisent a le mettre en defaut. La marge
         // vaut environ une ligne de prose.
         const el = e.currentTarget;
-        colleEnBas.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 64;
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+        // L'INTENTION SE LIT AU MOUVEMENT, PAS A LA DISTANCE (lot 2b). Un
+        // evenement de defilement arrive une image APRES le defilement qui l'a
+        // cause, et le fil a pu grandir entre-temps. Sonde du 11/09 : notre
+        // propre descente vers 2377 px est rapportee a 127 ms, quand le contenu
+        // a deja pris 142 px ; lue a la distance, elle disait "il est remonte" et
+        // l'ancrage se coupait tout seul (le rouge "ancrage conserve" de main).
+        // On ne quitte donc le bas que si la VUE a monte : un fil qui grandit
+        // sous elle ne dit rien de l'intention de celui qui lit.
+        if (SABOTE_INTENTION) colleEnBas.current = distance <= 64;
+        else if (distance <= 64) colleEnBas.current = true;
+        else if (el.scrollTop < dernierTop.current - 1) colleEnBas.current = false;
+        dernierTop.current = el.scrollTop;
         // On memorise A CHAQUE defilement, pas au demontage : un demontage
         // peut arriver sans que le composant ait la main (fermeture de la
         // fenetre, changement d'onglet), et une position sauvegardee trop tard
@@ -352,7 +399,7 @@ export function Conversation({
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto px-12 py-6"
     >
-      <div className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-6">
+      <div ref={colonneRef} className="mx-auto mt-auto flex w-full max-w-[76ch] flex-col gap-6">
         {messages.map((m, i) =>
           m.role === "peer" ? (
             // Trafic agent->agent (Lot 7) : ligne meta, ni user ni agent.
@@ -435,7 +482,7 @@ export function Conversation({
         {toolTrace.length > 0 && (
           <div className="flex flex-col gap-2 border-l border-rk-line pl-4">
             {toolTrace.map((t) => (
-              <div key={t.id} className="rk-fade flex items-center gap-2.5 text-[12px] text-rk-dim">
+              <div key={t.id} data-trace-outil className="rk-fade flex items-center gap-2.5 text-[12px] text-rk-dim">
                 <span
                   className={[
                     "inline-block size-[7px] flex-none border border-rk-dim",

@@ -54,9 +54,22 @@ fs.rmSync(WS, { recursive: true, force: true });
 fs.mkdirSync(WS, { recursive: true });
 
 // Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
+// DECOR DE L'ANCRAGE (lot 2b). BERLIOZ_CHILD_OUTILS_APRES : la doublure appelle
+// quatre outils APRES son texte, comme un agent qui ecrit puis travaille ; le
+// fil grandit alors sans message. BERLIOZ_CHILD_TOUR_LONG_SI : un message qui
+// porte le marqueur garde son tour ouvert 2,5 s avant le `result`. Mesure du
+// 11/09 : en fin de tour, le `result` change le dernier message et re-ancre de
+// toute facon ; l'observation de la hauteur ne se voit donc qu'EN PLEIN TOUR,
+// et c'est la que le levier `ancrage-ignore-activite` a quelque chose a casser.
+const TOUR_LONG = "[tour long]";
 const pont = await demarrerPontDeTest({
   workspace: WS,
-  env: { ROSTER_CHILD_PATH: ENFANT },
+  env: {
+    ROSTER_CHILD_PATH: ENFANT,
+    BERLIOZ_CHILD_OUTILS_APRES: "4",
+    BERLIOZ_CHILD_TOUR_LONG_SI: TOUR_LONG,
+    BERLIOZ_CHILD_TOUR_LONG_MS: "2500",
+  },
 });
 
 /** Un appel, une connexion, puis on referme : le pont est mono-client. */
@@ -288,6 +301,11 @@ try {
     f.dispatchEvent(new Event("scroll"));
   });
   await settle(s.page, { extraMs: 200 });
+  // La geometrie AVANT l'envoi : si l'ancrage echoue, le libelle dit si c'est
+  // le contenu qui a grandi ou la FENETRE du fil qui a retreci (un bloc sous
+  // le fil qui grandit, la barre d'etat par exemple, rogne le bas sans qu'aucun
+  // defilement n'ait lieu).
+  const gAvantEnvoi = await geometrie();
   await s.page.fill("main textarea", "Message d'ancrage, envoye depuis le bas.");
   await s.page.click("button[aria-label='Envoyer']");
   await s.page.waitForFunction(
@@ -306,10 +324,60 @@ try {
   check(
     gBas.scrollHeight - gBas.clientHeight > 300 && gBas.restant <= 64,
     gBas.scrollHeight - gBas.clientHeight > 300
-      ? `ancrage conserve : a l'arrivee du message on est reste en bas (${gBas.restant} px sous le bord)`
+      ? `ancrage conserve : a l'arrivee du message on est reste en bas (${gBas.restant} px sous le bord ; fenetre du fil ${gAvantEnvoi.clientHeight} -> ${gBas.clientHeight} px, contenu ${gAvantEnvoi.contenu} -> ${gBas.contenu} px)`
       : "ancrage NON MESURABLE : le fil n'a pas de course de defilement, etre 'en bas' ne veut rien dire",
   );
   await s.page.screenshot({ path: path.join(OUT, "defilement-fil-ancre-bas.png") });
+
+  // ---------------------------------------------------------------------
+  // 4b. ... ET PENDANT LE TOUR, QUAND LE FIL GRANDIT SANS MESSAGE (lot 2b)
+  //
+  // Un agent qui a repondu puis appelle des outils fait grandir le fil sans
+  // qu'aucun message ne change : la seule garde est alors l'observation de la
+  // hauteur du contenu. Le marqueur garde le tour ouvert 2,5 s ; on mesure quand
+  // les quatre outils d'apres la reponse sont dans la trace, AVANT le `result`
+  // qui re-ancrerait de toute facon.
+  // ---------------------------------------------------------------------
+  await s.page.fill("main textarea", `${TOUR_LONG} Message pendant lequel l'agent travaille encore.`);
+  await s.page.click("button[aria-label='Envoyer']");
+  await s.page.waitForFunction(
+    (n) =>
+      (document.body.innerText.match(/le correctif tient en une ligne de garde/gi) ?? []).length >= n,
+    NB_TOURS + 2,
+    { timeout: 30_000 },
+  );
+  // La trace du tour : Read et Bash avant la reponse, puis les quatre d'apres.
+  const tracePleine = await s.page
+    .waitForFunction(
+      () => document.querySelectorAll('[data-surface="conversation-agent"] [data-trace-outil]').length >= 6,
+      null,
+      { timeout: 5000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  // PAS DE `settle` ICI : il peut durer plus que le tour long, et le `result`
+  // qui le clot re-ancre de toute facon. Premiere version : mesuree apres
+  // `settle`, cette assertion etait verte sous le levier comme sans lui - elle
+  // mesurait le fil APRES le tour (sonde du 11/09 : sans l'observation de la
+  // hauteur, 104 px sous le bord pendant 2,5 s, puis 0 au `result`). On exige
+  // donc que l'agent soit encore EN COURS au moment de la mesure.
+  await s.page.waitForTimeout(120);
+  const gPendant = await geometrie();
+  const etatPendant = await s.page.evaluate(
+    () => document.querySelector('[data-surface="conversation-agent"] [data-fiche-tete] [data-etat]')?.getAttribute("data-etat") ?? null,
+  );
+  check(
+    tracePleine && etatPendant === "working" && gPendant.restant <= 64,
+    tracePleine && etatPendant === "working"
+      ? `ancrage pendant le tour : les outils appeles apres la reponse sont a l'ecran (${gPendant.restant} px sous le bord, agent encore en cours)`
+      : `ancrage pendant le tour NON MESURABLE : trace pleine ${tracePleine}, etat a la mesure ${etatPendant} (il faut "working")`,
+  );
+  // Le tour se clot (son `result`) avant la suite.
+  await s.page.waitForFunction(
+    () => document.querySelector('[data-surface="conversation-agent"] [data-fiche-tete] [data-etat="idle"]') !== null,
+    null,
+    { timeout: 10_000 },
+  );
 
   // ---------------------------------------------------------------------
   // 5. ... ET IL NE S'IMPOSE PAS QUAND ON LIT PLUS HAUT
@@ -332,7 +400,7 @@ try {
     (n) =>
       (document.body.innerText.match(/le correctif tient en une ligne de garde/gi) ?? []).length >=
       n,
-    NB_TOURS + 2,
+    NB_TOURS + 3,
     { timeout: 30_000 },
   );
   await settle(s.page, { extraMs: 400 });
@@ -415,6 +483,118 @@ try {
   if (erreursConsole.length) console.error(erreursConsole);
 } finally {
   await s.close();
+}
+
+// ---------------------------------------------------------------------
+// 8. TEMOIN DE L'ANCRAGE (refonte V7, lot 2b)
+//
+// L'assertion 4 etait ROUGE sur le code de main (181 px sous le bord, mesure
+// du 11/09) : l'ancrage ne suivait que les messages, pas la commande en cours
+// ni la trace d'outils qui poussent le fil APRES le dernier message. Le
+// correctif a DEUX mecanismes, et chacun a son levier (sonde du 11/09) :
+//   - `ancrage-intention-par-distance` : l'intention relue a la distance au
+//     bord. Un defilement rapporte en retard, apres que le fil a grandi, se
+//     lit "il est remonte" et coupe l'ancrage. C'etait la vraie cause du rouge.
+//   - `ancrage-ignore-activite` : sans l'observation de la hauteur, le fil ne
+//     suit plus que les messages ; les outils appeles APRES le texte (la
+//     doublure en appelle trois, BERLIOZ_CHILD_OUTILS_APRES) passent sous le bord.
+// Dans une seconde page par levier, et dans le meme run, l'assertion 4 doit
+// alors rougir. Sans ces temoins, un vert ne distinguerait pas "le fil suit" de
+// "le decor ne pousse plus rien sous le dernier message".
+// ---------------------------------------------------------------------
+async function temoin(levier) {
+  const t = await launchPage({
+    device: "desktop",
+    reducedMotion: "reduce",
+    initStorage: { "roster:ui-sabotage": levier },
+  });
+  const zone = '[data-surface="conversation-agent"] textarea';
+  const envoyer = "[data-surface=\"conversation-agent\"] button[aria-label='Envoyer']";
+  const reponses = (n) =>
+    t.page.waitForFunction(
+      (k) => (document.body.innerText.match(/le correctif tient en une ligne de garde/gi) ?? []).length >= k,
+      n,
+      { timeout: 30_000 },
+    );
+  try {
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    await gotoWithRetry(t.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+    // Vigie tourne deja (relancee plus haut). Le fil du bureau ne porte que ce
+    // qui arrive depuis l'ouverture de la page : on le remplit a nouveau.
+    await ouvrirAgent(t.page, "Vigie");
+    await t.page.waitForFunction(
+      (z) => {
+        const x = document.querySelector(z);
+        return x && !x.disabled;
+      },
+      zone,
+      { timeout: 30_000 },
+    );
+    for (let i = 0; i < NB_TOURS; i++) {
+      await t.page.fill(zone, `Temoin, tour ${i + 1}.`);
+      await t.page.click(envoyer);
+      await reponses(i + 1);
+    }
+    await settle(t.page, { extraMs: 400 });
+    await t.page.evaluate(() => {
+      const f = document.querySelector('[data-fil="conversation"]');
+      f.scrollTop = f.scrollHeight;
+      f.dispatchEvent(new Event("scroll"));
+    });
+    await settle(t.page, { extraMs: 200 });
+    await t.page.fill(zone, "Temoin, envoye depuis le bas.");
+    await t.page.click(envoyer);
+    await reponses(NB_TOURS + 1);
+    await settle(t.page, { extraMs: 400 });
+    const mesure = () =>
+      t.page.evaluate(() => {
+        const f = document.querySelector('[data-fil="conversation"]');
+        return {
+          course: Math.round(f.scrollHeight - f.clientHeight),
+          restant: Math.round(f.scrollHeight - f.scrollTop - f.clientHeight),
+        };
+      });
+    const fin = await mesure();
+    // Le meme geste que 4b : un tour long, mesure quand la trace est pleine.
+    await t.page.fill(zone, `${TOUR_LONG} Temoin pendant le tour.`);
+    await t.page.click(envoyer);
+    await reponses(NB_TOURS + 2);
+    const tracePleine = await t.page
+      .waitForFunction(
+        () => document.querySelectorAll('[data-surface="conversation-agent"] [data-trace-outil]').length >= 6,
+        null,
+        { timeout: 5000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    // Meme regle qu'en 4b : pas de `settle`, et l'agent doit etre encore en cours.
+    await t.page.waitForTimeout(120);
+    const pendant = await mesure();
+    const etat = await t.page.evaluate(
+      () => document.querySelector('[data-surface="conversation-agent"] [data-fiche-tete] [data-etat]')?.getAttribute("data-etat") ?? null,
+    );
+    return { fin, pendant, tracePleine, etat };
+  } finally {
+    await t.close();
+  }
+}
+
+try {
+  // Chaque levier doit faire rougir SON assertion, et le libelle dit laquelle.
+  const intention = await temoin("ancrage-intention-par-distance");
+  check(
+    intention.fin.course > 300 && intention.fin.restant > 64,
+    `TEMOIN : sous ancrage-intention-par-distance, apres le message le fil reste ${intention.fin.restant} px au-dessus du bord - l'assertion 4 rougit`,
+  );
+  const activite = await temoin("ancrage-ignore-activite");
+  const mesurable = activite.tracePleine && activite.etat === "working";
+  check(
+    mesurable && activite.pendant.restant > 64,
+    mesurable
+      ? `TEMOIN : sous ancrage-ignore-activite, pendant le tour les outils d'apres la reponse restent ${activite.pendant.restant} px sous le bord - l'assertion 4b rougit`
+      : `TEMOIN NON MESURABLE : trace pleine ${activite.tracePleine}, etat a la mesure ${activite.etat} (il faut "working")`,
+  );
+} finally {
   await srv.stop?.();
   pont.arreter();
 }
