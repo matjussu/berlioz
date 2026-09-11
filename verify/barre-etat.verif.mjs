@@ -10,6 +10,9 @@
 //   - LE DETAIL 1q + 1r : damier de 50 cases (une case = fenetre / 50), legende,
 //     compteurs avec cache lu et cache cree SEPARES, cout cumule ; il s'ouvre
 //     et se ferme au meme geste, a Echap (sans fermer la fiche), au clic ailleurs ;
+//   - L'OUTIL EN ATTENTE D'ACCORD, que la cellule Outil de juillet disait et
+//     que la barre 1n n'a plus : la ligne "Attend votre accord" du fil le nomme,
+//     la cellule contexte dit la pause, et la barre tient encore sur une ligne ;
 //   - LES DEUX GARANTIES NEUVES sous leur levier, dans le meme run :
 //     `barre-non-mesure-comme-zero` et `cache-lu-cree-confondus` doivent rougir.
 //
@@ -24,6 +27,7 @@ import path from "node:path";
 import { startPreview, launchPage, makeCheck, gotoWithRetry, settle } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { ouvrirAgent } from "./portes.mjs";
+import { CAPTURE_SOCKET, parLaPage, suivreTrames } from "./socket-page.mjs";
 
 const { check, done } = makeCheck();
 const OUT = "verify/captures/barre";
@@ -114,6 +118,9 @@ const lireBarre = (page) =>
 
 async function nouvellePage({ initStorage = null } = {}) {
   const s = await launchPage({ device: "desktop", reducedMotion: "reduce", ...(initStorage ? { initStorage } : {}) });
+  // Pont mono-client : pendant la page, les gestes au moteur passent par SA socket.
+  await s.page.addInitScript(CAPTURE_SOCKET);
+  const trames = suivreTrames(s.page);
   const erreurs = [];
   s.page.on("console", (m) => m.type() === "error" && erreurs.push(m.text()));
   s.page.on("pageerror", (e) => erreurs.push(String(e)));
@@ -121,7 +128,7 @@ async function nouvellePage({ initStorage = null } = {}) {
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await ouvrirAgent(s.page, "Vigie");
   await s.page.waitForFunction((f) => !!document.querySelector(`${f} [data-barre-etat]`), FICHE, { timeout: 15_000 });
-  return { s, page: s.page, erreurs };
+  return { s, page: s.page, erreurs, trames };
 }
 const envoyer = async (page, texte) => {
   await page.fill(`${FICHE} textarea`, texte);
@@ -153,7 +160,7 @@ const cadreDetail = (page) =>
 // PAGE A
 // ==========================================================================
 {
-  const { s, page, erreurs } = await nouvellePage();
+  const { s, page, erreurs, trames } = await nouvellePage();
   try {
     // --- 1. AVANT TOUT TOUR : le non mesure est un creux, zero sous-agent est 0 ---
     let b = await lireBarre(page);
@@ -221,25 +228,62 @@ const cadreDetail = (page) =>
     check(!apresClic, "un clic ailleurs dans la fiche ferme le detail");
 
     // --- 5. LE TOUR EN DIRECT ---
+    const tEnvoi = await page.evaluate(() => Date.now());
     await envoyer(page, `${TOUR_LONG} Un tour qui dure.`);
     const direct = await page
       .waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "mesure", FICHE, { timeout: 10_000 })
       .then(() => true)
       .catch(() => false);
-    // Echantillonne pendant 2,4 s : la sequence dit si le chronometre avance, et
-    // sinon a quel moment il s'est fige.
+    // Echantillonne pendant 2,8 s, date par l'horloge de la PAGE depuis l'envoi,
+    // avec la visibilite du document : la sequence dit si le chronometre avance,
+    // et sinon quand il s'est fige et dans quel etat etait la page (rouge du
+    // 11/09 : sept "00:00" de suite, sans cette datation pour le lire).
     const echantillons = [];
+    const valeurs = [];
     for (let i = 0; i < 7; i++) {
-      const c = (await lireBarre(page)).cellules.tour;
-      echantillons.push(`${c.etat}:${c.texte}`);
+      const e = await page.evaluate((f) => {
+        const c = document.querySelector(`${f} [data-cellule="tour"]`);
+        return { etat: c?.getAttribute("data-etat"), texte: c?.querySelector(".rk-cellule-v")?.textContent.trim() ?? "", t: Date.now(), vis: document.visibilityState };
+      }, FICHE);
+      echantillons.push(`+${((e.t - tEnvoi) / 1000).toFixed(1)} s ${e.etat}:${e.texte}${e.vis === "visible" ? "" : ` (${e.vis})`}`);
+      if (e.etat === "mesure") valeurs.push(e.texte);
       await page.waitForTimeout(400);
     }
-    const valeurs = echantillons.filter((e) => e.startsWith("mesure:")).map((e) => e.slice(7));
     check(
       direct && valeurs.length >= 2 && valeurs.every((v) => /^\d\d:\d\d$/.test(v)) && new Set(valeurs).size >= 2,
       `TOUR EN DIRECT : le chronometre avance (${echantillons.join(" | ")})`,
     );
     await page.waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "sans-objet", FICHE, { timeout: 10_000 });
+
+    // --- 5b. UNE DEMANDE D'ACCORD : la ligne d'attente du fil NOMME L'OUTIL ---
+    // La cellule Outil a quitte la barre (elle disait "outil · en attente"), et la
+    // carte ne nomme pas l'outil : une demande que le hub ne classe pas ("other",
+    // cas de toute demande semee) n'y a ni nature ni commande.
+    const { approval_id: accord } = await parLaPage(page, trames, "approval.seed", {
+      agent: "vigie",
+      tool: "Write",
+      target: "notes/plan.md",
+      title: "ecrire le plan",
+      risk: "medium",
+      context: "vecteur de la barre",
+    });
+    const attente = await page
+      .waitForFunction((f) => document.querySelector(`${f} .rk-reflechit--attente`)?.textContent ?? null, FICHE, { timeout: 10_000 })
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    check(/attend votre accord/i.test(attente ?? "") && /Write/.test(attente ?? ""), `ACCORD : la ligne d'attente du fil nomme l'outil ("${attente}")`);
+    b = await lireBarre(page);
+    check(/pause/.test(b.cellules.contexte.texte), `ACCORD : la cellule contexte dit la pause ("${b.cellules.contexte.texte}")`);
+    check(
+      new Set(Object.values(b.cellules).map((c) => c.top)).size === 1 && b.deborde <= 1,
+      `ACCORD : la barre tient sur une ligne avec la pause (hauteur ${b.hauteur}, debord ${b.deborde})`,
+    );
+    await page.click(`${FICHE} button:has-text("Refuser")`);
+    const levee = await page
+      .waitForFunction((f) => !document.querySelector(`${f} .rk-reflechit--attente`), FICHE, { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    check(levee, `ACCORD : refusee, la ligne d'attente disparait (${accord})`);
 
     // --- 6. UNE LIGNE A 480 PX, ET A 1024 X 700 ---
     const largeur = await page.$eval(FICHE, (e) => Math.round(e.getBoundingClientRect().width));
