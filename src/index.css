@@ -1896,7 +1896,35 @@
      place est reservee, allume ou non : l'onglet ne bouge pas quand il s'allume. */
   .rk-reglages-point { flex: none; width: 6px; height: 6px; background: var(--rk-accent); visibility: hidden; }
   .rk-reglages-onglet[data-brouillon] .rk-reglages-point { visibility: visible; }
-  .rk-reglages-fermer { flex: none; align-self: center; margin: 0 12px 0 auto; }
+  .rk-reglages-fermer {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    align-self: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    margin: 0 10px 0 auto;
+    padding: 0;
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  /* LE BOUTON REGLAGES ENFONCE, EN ENCRE (maquette `.apanel--settings
+     .ap-setbtn`) : `aria-pressed` le disait aux lecteurs d'ecran, rien ne le
+     montrait a l'oeil (oracle du 11/09). */
+  .rk-fiche-actions [data-action="reglages"][aria-pressed="true"] {
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+    color: var(--rk-act-fg);
+  }
+  /* A L'ETROIT, LES ONGLETS SE RESSERRENT : a 480 px la barre debordait, RESEAU
+     passait sous la fermeture (oracle du 11/09). Sous 560 px de reglages,
+     marges et interlettrage reduits : les quatre tiennent jusqu'a 380, la
+     borne de la poignee. */
+  @container (max-width: 560px) {
+    .rk-reglages-onglet { gap: 6px; padding: 11px 10px; letter-spacing: .08em; }
+    .rk-reglages-fermer { margin-right: 8px; }
+  }
   .rk-reglages-corps { flex: 1; min-height: 0; overflow-y: auto; }
   .rk-reglages-grille {
     display: grid;

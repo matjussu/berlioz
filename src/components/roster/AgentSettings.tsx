@@ -418,17 +418,26 @@ export function AgentSettings({
             );
           })}
         </div>
+        {/* FERMER LES REGLAGES, EN GLYPHE : le mot "Fermer" est deja celui de la
+            fiche, juste au-dessus, et les deux se lisaient pareil pour deux
+            effets differents (oracle du 11/09). Le glyphe est celui de
+            l'ancienne modale ; le nom accessible dit ce qu'il ferme, et le
+            bouton Reglages de l'en-tete, enfonce, referme aussi. */}
         <button
           type="button"
           onClick={onClose}
           aria-label="Fermer les réglages"
+          title="Fermer les réglages"
           className="rk-btn-2 rk-btn-mini rk-reglages-fermer"
         >
-          Fermer
+          ✕
         </button>
       </div>
 
-      <div className="rk-reglages-corps">
+      {/* `overflow-y-auto` N'EST PAS DECORATIF : c'est par cette classe que le
+          vecteur MCP trouve le conteneur qui defile (mcp-validation-ui l.391).
+          Sans elle, `closest` rendait null et le check rougissait. */}
+      <div className="rk-reglages-corps overflow-y-auto">
         {/* ================= IDENTITE ================= */}
         {panneau(
           "identite",
