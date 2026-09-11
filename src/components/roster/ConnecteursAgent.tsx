@@ -68,12 +68,15 @@ interface ReponseBascule {
 export function ConnecteursAgent({
   agent,
   providers,
+  onEcrit,
 }: {
   agent: AgentStatus;
   // Le registre des noms de provider, servi par le moteur (providers.catalogue)
   // et descendu par le panneau : un second exemplaire cote front deriverait au
   // premier arbitrage.
   providers: Record<string, { nom: string }>;
+  /** Une bascule a abouti (pied des reglages, lot 2d). */
+  onEcrit?: (differe: boolean) => void;
 }) {
   const [vue, setVue] = useState<VueConnecteurs | null>(null);
   const [statut, setStatut] = useState<StatutConnecteurs | null>(null);
@@ -147,6 +150,7 @@ export function ConnecteursAgent({
       setMessage(
         `${nom} ${attribue ? "retiré" : "ajouté"} · prendra effet au prochain démarrage de ${agent.name}`,
       );
+      onEcrit?.(r.redemarrage_requis !== false);
     } catch (e) {
       setErreurGeste(String((e as Error)?.message ?? e));
     } finally {
@@ -311,30 +315,32 @@ function BadgeStatut({ id, statut }: { id: string; statut: StatutConnecteurs | n
   let ton: string;
   let pulse = false;
 
+  // Les carres du detail 2f (lot 2d) : encre = connecte, orange = a votre
+  // attention, tiret = absent, hachure du systeme = pas (encore) mesure.
   if (!statut || statut.chargement) {
-    pastille = "bg-rk-line";
+    pastille = "rk-carre--creux";
     libelle = "statut en cours…";
     ton = "text-rk-ghost";
     pulse = true;
   } else {
     const s = statut.statuts[id];
     if (s === "connected") {
-      pastille = "bg-rk-ok";
+      pastille = "";
       libelle = "connecté";
       ton = "text-rk-mid";
     } else if (s === "needs-auth") {
-      pastille = "bg-rk-accent";
+      pastille = "rk-carre--orange";
       libelle = "authentification requise";
       ton = "text-rk-accent-txt";
     } else if (s === undefined) {
       // Attribue mais pas encore dans le releve : c'est une absence de mesure,
       // pas une deconnexion. On le nomme comme tel.
-      pastille = "bg-rk-line";
+      pastille = "rk-carre--creux";
       libelle = "statut non mesuré";
       ton = "text-rk-ghost";
     } else {
       // "absent" ou tout autre etat rendu par le moteur : neutre, verbatim.
-      pastille = "bg-rk-line";
+      pastille = "rk-carre--tiret";
       libelle = s === "absent" ? "absent" : s;
       ton = "text-rk-ghost";
     }
@@ -345,7 +351,7 @@ function BadgeStatut({ id, statut }: { id: string; statut: StatutConnecteurs | n
       data-statut={statut && !statut.chargement ? (statut.statuts[id] ?? "non-mesure") : "chargement"}
       className={`flex flex-none items-center gap-1.5 text-[11px] ${ton}`}
     >
-      <span className={`size-1.5 ${pastille} ${pulse ? "animate-pulse" : ""}`} />
+      <span aria-hidden="true" className={`rk-carre ${pastille} ${pulse ? "motion-safe:animate-pulse" : ""}`} />
       {libelle}
     </span>
   );

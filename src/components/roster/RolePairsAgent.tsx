@@ -30,10 +30,16 @@ export function RolePairsAgent({
   agent,
   agents,
   onChanged,
+  onBrouillon,
+  onEcrit,
 }: {
   agent: AgentStatus;
   agents: AgentStatus[];
   onChanged?: () => void;
+  /** Role ou pairs modifies sans etre enregistres ? (point de l'onglet, lot 2d) */
+  onBrouillon?: (modifie: boolean) => void;
+  /** Une ecriture a abouti ; `differe` : son effet attend le prochain demarrage DE CET agent. */
+  onEcrit?: (differe: boolean) => void;
 }) {
   const [role, setRole] = useState<string>(agent.description ?? "");
   const [roleMsg, setRoleMsg] = useState<string | null>(null);
@@ -69,6 +75,12 @@ export function RolePairsAgent({
   const pairsModifies =
     brouillon !== null && pairs !== null && JSON.stringify([...brouillon].sort()) !== JSON.stringify([...pairs].sort());
 
+  // Le brouillon (role OU pairs) se signale a son onglet (lot 2d).
+  const brouillonModifie = roleModifie || pairsModifies;
+  useEffect(() => {
+    onBrouillon?.(brouillonModifie);
+  }, [brouillonModifie, onBrouillon]);
+
   const basculer = (slug: string) =>
     setBrouillon((b) => ((b ?? []).includes(slug) ? (b ?? []).filter((s) => s !== slug) : [...(b ?? []), slug]));
 
@@ -78,6 +90,9 @@ export function RolePairsAgent({
     try {
       await agentHost.request("agent.update", { agent: agent.slug, origine: "bureau", description: role });
       setRoleMsg("Rôle enregistré.");
+      // Le role n'attend rien de CET agent : il entre dans l'annuaire de ses
+      // pairs a LEUR demarrage.
+      onEcrit?.(false);
       onChanged?.();
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
@@ -94,6 +109,7 @@ export function RolePairsAgent({
           ? "Pairs enregistrés."
           : `Pairs enregistrés · l'annuaire sera à jour au prochain démarrage de ${agent.name}`,
       );
+      onEcrit?.(true);
       await chargerPairs();
       onChanged?.();
     } catch (e) {

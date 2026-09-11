@@ -46,6 +46,9 @@ const DUREE_TRANSITION_MS = 520;
 /** Levier regle 9 existant (uiSabotage.ts), injecte dans les gestes du cycle. */
 const SABOTE_ENDORMI = uiSabotaged("endormi-comme-arrete");
 
+/** Levier regle 9 (lot 2d) : ouvrir les reglages demonte le fil, le defaut que la fiche evite. */
+const DEMONTE_FIL = uiSabotaged("reglages-demonte-le-fil");
+
 /** Ce que fait chaque geste offert, dit au survol. Un geste desactive dit a la
  *  place POURQUOI il l'est (cycle-agent.mjs). */
 const TITRES = {
@@ -70,6 +73,7 @@ export function AgentPane({
   onReglages,
   onFermer,
   surface = true,
+  reglages,
 }: {
   agent: AgentStatus;
   observed: ObservedState | undefined;
@@ -91,6 +95,9 @@ export function AgentPane({
   /** Faux quand la fiche est repliee sous sa bande : ce qu'elle contient n'est
    *  pas a l'ecran, donc ses portes ne se declarent pas (`data-surface`). */
   surface?: boolean;
+  /** Les reglages de l'agent quand ils sont ouverts (lot 2d) : ils prennent la
+   *  place du fil, qui reste monte dessous. */
+  reglages?: React.ReactNode;
 }) {
   // Une demande en attente = le tour de l'agent est REELLEMENT suspendu sur
   // le gate. L'ecran entier le reflete : en-tete, saisie, bandeau d'etat.
@@ -234,10 +241,15 @@ export function AgentPane({
               Arrêter
             </button>
           )}
+          {/* REGLAGES, EN BASCULE (lot 2d, maquette `ap-setbtn`) : ils s'ouvrent
+              dans la fiche, a la place du fil, et le meme bouton les referme.
+              `aria-pressed` dit s'ils sont ouverts. */}
           <button
             type="button"
             onClick={onReglages}
             aria-label={`Réglages de ${agent.name}`}
+            aria-pressed={Boolean(reglages)}
+            data-action="reglages"
             className="rk-btn-2 rk-btn-mini"
           >
             Réglages
@@ -268,52 +280,74 @@ export function AgentPane({
         />
       )}
 
-      {/* Corps : fonction du statut reel */}
-      {starting ? (
-        <StartingState agent={agent} />
-      ) : stopped ? (
-        <StoppedState agent={agent} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
-      ) : (
-        <Conversation
-          agentSlug={agent.slug}
-          agentName={agent.name}
-          messages={messages}
-          observed={observed}
-          toolTrace={toolTrace}
-          approvalCard={
-            pending && (
-              <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
-            )
-          }
-          attenteOutil={pending?.tool ?? null}
-        />
-      )}
+      {/* LE CORPS, ET LES REGLAGES PAR-DESSUS (lot 2d). Ouverts, les reglages
+          prennent la place du fil ; le fil, le bandeau d'etat et la saisie
+          restent MONTES dessous, caches et inertes - meme regle que le repli
+          du dock (PanneauAgent.tsx) : demonter perdrait le brouillon de la
+          saisie sans que rien ne le dise (levier `reglages-demonte-le-fil`).
+          Les deux couches partagent UNE cellule de grille plutot qu'un calque
+          en position absolue : aucun bloc de positionnement ne change pour la
+          palette du composeur ni pour le detail du contexte, et le fil garde
+          sa hauteur pendant qu'il est couvert. */}
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
+        {!(reglages && DEMONTE_FIL) && (
+          <div
+            data-sous-reglages={reglages ? "" : undefined}
+            inert={reglages ? true : undefined}
+            aria-hidden={reglages ? true : undefined}
+            className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
+            style={reglages ? { visibility: "hidden" } : undefined}
+          >
+            {/* Corps : fonction du statut reel */}
+            {starting ? (
+              <StartingState agent={agent} />
+            ) : stopped ? (
+              <StoppedState agent={agent} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
+            ) : (
+              <Conversation
+                agentSlug={agent.slug}
+                agentName={agent.name}
+                messages={messages}
+                observed={observed}
+                toolTrace={toolTrace}
+                approvalCard={
+                  pending && (
+                    <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
+                  )
+                }
+                attenteOutil={pending?.tool ?? null}
+              />
+            )}
 
-      {/* Bandeau d'etat mesure */}
-      <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} messages={messages} />
+            {/* Bandeau d'etat mesure */}
+            <StatusBar agent={agent} observed={observed} channel={channel} pending={pending} messages={messages} />
 
-      {/* Saisie */}
-      <Composer
-        agentName={agent.name}
-        disabled={composerDisabled}
-        placeholder={
-          stopped
-            ? `Relancez ${agent.name} pour lui écrire`
-            : starting
-              ? `${agent.name} démarre…`
-              : pending
-                ? "En attente de votre décision…"
-                : undefined
-        }
-        onSend={onSend}
-        commandes={fusionnerCommandes(observed?.tooling)}
-        mesureAbsente={
-          !(
-            observed?.tooling?.slash_commands_names?.length ||
-            observed?.tooling?.skills_available_names?.length
-          )
-        }
-      />
+            {/* Saisie */}
+            <Composer
+              agentName={agent.name}
+              disabled={composerDisabled}
+              placeholder={
+                stopped
+                  ? `Relancez ${agent.name} pour lui écrire`
+                  : starting
+                    ? `${agent.name} démarre…`
+                    : pending
+                      ? "En attente de votre décision…"
+                      : undefined
+              }
+              onSend={onSend}
+              commandes={fusionnerCommandes(observed?.tooling)}
+              mesureAbsente={
+                !(
+                  observed?.tooling?.slash_commands_names?.length ||
+                  observed?.tooling?.skills_available_names?.length
+                )
+              }
+            />
+          </div>
+        )}
+        {reglages && <div className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col">{reglages}</div>}
+      </div>
     </main>
   );
 }

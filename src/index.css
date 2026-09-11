@@ -1680,7 +1680,10 @@
     display: flex;
     background: var(--rk-bg);
     transform: translateX(calc(100% + 16px));
-    transition: transform .3s;
+    /* La largeur suit celle des fiches (maquette `.apdock`, width .38s) : sans
+       elle, le dock sautait a sa largeur finale pendant que la fiche lue
+       s'elargissait - l'ouverture des reglages (lot 2d) laissait un vide. */
+    transition: transform .3s, width .38s cubic-bezier(.2, .7, .2, 1);
   }
   .rk-dock[data-ouvert] { transform: none; }
   /* L'ombre dure du dock, en encre (noir pur en sombre, --rk-ombre), a 22 %
@@ -1856,6 +1859,144 @@
     .rk-meq i,
     .rk-fiche-avatar[data-transition] { animation: none; }
   }
+
+  /* ------------------------------------------------------------------ *
+   * LES REGLAGES D'UN AGENT, DANS LA FICHE (refonte V7, lot 2d) -
+   * AgentSettings.tsx. Maquette berlioz-panneaux.js l.433 (`CSS_SET`) :
+   * l'onglet lu en encre pleine, cellules filetees, barre segmentee (2d),
+   * carres d'etat (2f). Couleurs par jetons, jamais en dur.
+   *
+   * DEUX COLONNES A PARTIR DE 720 PX DE REGLAGES, une en dessous : c'est la
+   * largeur du CONTENEUR qui decide (requete de conteneur), pas celle de la
+   * fenetre, puisque la fiche peut etre etroite dans une fenetre large.
+   * ------------------------------------------------------------------ */
+  .rk-reglages { container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--rk-bg); }
+  .rk-reglages-tete { display: flex; flex: none; align-items: stretch; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
+  .rk-reglages-onglets { display: flex; min-width: 0; overflow-x: auto; }
+  .rk-reglages-onglet {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 18px;
+    border-right: 1px solid var(--rk-rule);
+    background: transparent;
+    color: var(--rk-text);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    opacity: .6;
+    cursor: pointer;
+  }
+  .rk-reglages-onglet:hover { opacity: 1; }
+  .rk-reglages-onglet[aria-selected="true"] { opacity: 1; background: var(--rk-act); color: var(--rk-act-fg); }
+  .rk-reglages-onglet:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: -2px; }
+  /* LE POINT ORANGE : un brouillon non enregistre dans cet onglet (2a). Sa
+     place est reservee, allume ou non : l'onglet ne bouge pas quand il s'allume. */
+  .rk-reglages-point { flex: none; width: 6px; height: 6px; background: var(--rk-accent); visibility: hidden; }
+  .rk-reglages-onglet[data-brouillon] .rk-reglages-point { visibility: visible; }
+  .rk-reglages-fermer { flex: none; align-self: center; margin: 0 12px 0 auto; }
+  .rk-reglages-corps { flex: 1; min-height: 0; overflow-y: auto; }
+  .rk-reglages-grille {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 1px;
+    background: var(--rk-line);
+    border-bottom: 1px solid var(--rk-line);
+  }
+  /* Un onglet inactif est cache, pas demonte : `display: grid` l'emporterait
+     sur la regle `[hidden]` de l'agent utilisateur, on la redit ici. */
+  .rk-reglages-grille[hidden] { display: none; }
+  .rk-reglages-cellule { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px 18px; background: var(--rk-bg); }
+  @container (min-width: 720px) {
+    .rk-reglages-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rk-reglages-cellule--large { grid-column: 1 / -1; }
+  }
+  .rk-reglages-chemin { min-width: 0; margin-left: auto; overflow: hidden; color: var(--rk-dim); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  /* LE CLAUDE.md EN ENCRE, replie sur huit lignes (2a), depliable a trente. */
+  .rk-reglages-md {
+    display: block;
+    width: 100%;
+    height: calc(8 * 1.55em + 24px);
+    overflow: auto;
+    resize: none;
+    border: 1px solid var(--rk-rule);
+    padding: 11px 13px;
+    background: var(--rk-act);
+    color: var(--rk-act-fg);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .rk-reglages-md[data-deplie] { height: calc(30 * 1.55em + 24px); }
+  .rk-reglages-md:focus { outline: none; border-color: var(--rk-accent); }
+  .rk-reglages-md::selection { background: var(--rk-accent); color: var(--rk-act); }
+  .rk-reglages-mdbarre {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 5px 12px;
+    border: 1px solid var(--rk-rule);
+    border-top: 0;
+    background: var(--rk-header);
+    color: var(--rk-text);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+  .rk-reglages-mdbarre-r { margin-left: auto; font-weight: 400; opacity: .65; }
+  /* LA BARRE SEGMENTEE DE L'EFFORT (2d) : les crans MESURES, et le code du SDK
+     tel qu'il est, en minuscules - c'est un code, pas un titre. */
+  .rk-segments { display: flex; border: 1px solid var(--rk-rule); background: var(--rk-header); }
+  .rk-segment {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 4px;
+    border-right: 1px solid var(--rk-rule);
+    background: transparent;
+    color: var(--rk-text);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-align: center;
+    cursor: pointer;
+  }
+  .rk-segment:last-child { border-right: 0; }
+  .rk-segment:hover:not([aria-checked="true"]) { background: var(--rk-sel); }
+  .rk-segment[aria-checked="true"] { background: var(--rk-act); color: var(--rk-act-fg); }
+  .rk-segment:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: -2px; }
+  /* LES CARRES D'ETAT (2f) : encre = sain (connecte, valide, demarrera), orange
+     = a votre attention (a valider, authentification requise), tiret =
+     debranche (aucun, absent). Le non mesure prend la hachure du systeme.
+     Chacun garde son MOT a cote : deux carres pleins ne different que par la
+     couleur. */
+  .rk-carre { display: inline-block; flex: none; width: 8px; height: 8px; background: var(--rk-text); }
+  .rk-carre--orange { background: var(--rk-accent); }
+  .rk-carre--tiret { background: transparent; border: 1px dashed var(--rk-rule); }
+  .rk-carre--creux { background: transparent; background-image: var(--rk-hachure); border: 1px solid color-mix(in oklab, var(--rk-nm) 55%, transparent); }
+  .rk-dock[data-cache] .rk-carre { animation-play-state: paused; }
+  /* LE PIED (2e), reduit a ce qui est vrai : le compte, et la note quand elle l'est. */
+  .rk-reglages-pied {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 10px 18px;
+    border-top: 1px solid var(--rk-rule);
+    background: var(--rk-header);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .rk-reglages-compte b { color: var(--rk-accent-txt); }
+  .rk-reglages-note { color: var(--rk-dim); font-weight: 400; }
+  .rk-reglages-erreur { color: var(--rk-accent-txt); font-weight: 400; letter-spacing: 0; text-transform: none; }
 
   /* ------------------------------------------------------------------ *
    * LE FIL 1a EN BULLES (refonte V7, lot 2b) - Conversation.tsx,

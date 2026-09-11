@@ -15,6 +15,7 @@ import {
   FOND_VISIBLE,
   LARGEUR_DEFAUT,
   LARGEUR_MIN,
+  LARGEUR_REGLAGES,
   MAX_FICHES,
   cleDock,
   deplierFiche,
@@ -104,6 +105,23 @@ test("D6 disposition, propriete : la fiche lue garde la largeur demandee (bornee
   }
   // Une preuve portant sur zero cas doit echouer, pas passer (regle 9).
   assert.ok(cas > 1000, `la propriete a porte sur ${cas} dispositions`);
+});
+
+test("D9 reglages (lot 2d) : 900 quand la place le permet ; a l'etroit, les bandes cedent d'abord, puis les reglages", () => {
+  // Le panneau passe LARGEUR_REGLAGES comme largeur demandee tant que les
+  // reglages de la fiche lue sont ouverts : la meme arithmetique decide, donc
+  // les memes bornes (fond vu, poignee, jamais sous 380).
+  const at = (n, dispo) => disposition({ n, largeur: LARGEUR_REGLAGES, dispo });
+  assert.equal(LARGEUR_REGLAGES, 900, "la largeur de la maquette (SETW, l.455)");
+  assert.deepEqual(at(1, 1440), { lue: 900, bande: 0, compacte: false, total: 900, maxLue: 1324 });
+  assert.deepEqual(at(2, 1440), { lue: 900, bande: BANDE, compacte: false, total: 900 + BANDE, maxLue: 1116 });
+  // A trois, 900 + 2 x 168 depasse 1440 - 260 : les bandes perdent leur message, les reglages gardent 900.
+  assert.deepEqual(at(3, 1440), { lue: 900, bande: BANDE_COMPACTE, compacte: true, total: 900 + 2 * BANDE_COMPACTE, maxLue: 1052 });
+  assert.deepEqual(at(4, 2560), { lue: 900, bande: BANDE, compacte: false, total: 900 + 3 * BANDE, maxLue: 2108 });
+  // 1024 : seuls, les reglages ont leurs 900 ; accompagnes, ils cedent jusqu'a la borne de la poignee.
+  assert.deepEqual(at(1, 1024), { lue: 900, bande: 0, compacte: false, total: 900, maxLue: 942 });
+  assert.deepEqual(at(2, 1024), { lue: 700, bande: BANDE_COMPACTE, compacte: true, total: 764, maxLue: 700 });
+  assert.deepEqual(at(4, 1024), { lue: 572, bande: BANDE_COMPACTE, compacte: true, total: 764, maxLue: 572 });
 });
 
 test("D7 persistance : aller-retour, agents inconnus retires, doublons, quatre au plus, defauts", () => {

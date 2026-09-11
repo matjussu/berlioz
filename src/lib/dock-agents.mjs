@@ -36,6 +36,12 @@ export const LARGEUR_MIN = 380;
 export const BANDE = 168;
 export const BANDE_COMPACTE = 64;
 export const FOND_VISIBLE = 260;
+/** La largeur des REGLAGES d'un agent (lot 2d) : maquette `SETW=900` (l.455),
+ *  la fiche lue s'elargit tant que ses reglages sont ouverts. Ce n'est PAS la
+ *  largeur memorisee : le panneau la porte a part, et la poignee la regle sans
+ *  toucher a celle du fil. Sans ca, effleurer la poignee pendant les reglages
+ *  aurait memorise 900 comme largeur de lecture. */
+export const LARGEUR_REGLAGES = 900;
 const PLAFOND_SEULE = 0.96;
 const PLAFOND_POIGNEE = 0.92;
 
@@ -130,7 +136,8 @@ export function cleDock(workspace) {
   return `berlioz.apanel:${workspace || "defaut"}`;
 }
 
-/** Ce qui se memorise : le format de la maquette (`saveState`), sans les reglages (lot 2d). */
+/** Ce qui se memorise : le format de la maquette (`saveState`), sans les reglages :
+ *  ni leur ouverture ni leur largeur ne se memorisent (lot 2d). */
 export function serialiserDock(dock, largeur) {
   return JSON.stringify({
     agents: dock.ouverts,

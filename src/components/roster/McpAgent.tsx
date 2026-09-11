@@ -93,9 +93,12 @@ const dateCourte = (iso: string | null) => {
 export function McpAgent({
   agent,
   providers,
+  onEcrit,
 }: {
   agent: AgentStatus;
   providers: Record<string, { nom: string }>;
+  /** Une validation a abouti (pied des reglages, lot 2d). */
+  onEcrit?: (differe: boolean) => void;
 }) {
   const [vue, setVue] = useState<VueMcp | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -165,6 +168,7 @@ export function McpAgent({
       setMessage(
         `${r.valides.length} serveur${r.valides.length > 1 ? "s" : ""} · démarreront au prochain lancement de ${agent.name}`,
       );
+      onEcrit?.(true);
     } catch (e) {
       // UN REFUS EST DIT, ET IL EST MOTIVE. Le moteur distingue "la déclaration
       // a changé depuis l'affichage" de "il n'y a rien à valider" ; les taire
@@ -275,7 +279,14 @@ export function McpAgent({
                     i === 0 ? "" : "border-t border-rk-line",
                   ].join(" ")}
                 >
-                  <div className="flex items-baseline gap-2">
+                  <div className="flex items-center gap-2">
+                    {/* L'etat en carre (detail 2f), toujours avec son mot a cote :
+                        encre = demarrera, orange = a valider, tiret = ni l'un ni
+                        l'autre (magasin illisible). */}
+                    <span
+                      aria-hidden="true"
+                      className={`rk-carre ${item.monte ? "" : gestePossible ? "rk-carre--orange" : "rk-carre--tiret"}`}
+                    />
                     <span className="text-[12.5px] text-rk-bright">{item.nom}</span>
                     <span className="text-[11px] text-rk-ghost">
                       {item.monte ? "démarrera" : "ne démarrera pas"}
