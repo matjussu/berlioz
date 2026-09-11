@@ -228,32 +228,46 @@ const cadreDetail = (page) =>
     check(!apresClic, "un clic ailleurs dans la fiche ferme le detail");
 
     // --- 5. LE TOUR EN DIRECT ---
-    const tEnvoi = await page.evaluate(() => Date.now());
-    await envoyer(page, `${TOUR_LONG} Un tour qui dure.`);
-    const direct = await page
-      .waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "mesure", FICHE, { timeout: 10_000 })
-      .then(() => true)
-      .catch(() => false);
-    // Echantillonne pendant 2,8 s, date par l'horloge de la PAGE depuis l'envoi,
-    // avec la visibilite du document : la sequence dit si le chronometre avance,
-    // et sinon quand il s'est fige et dans quel etat etait la page (rouge du
-    // 11/09 : sept "00:00" de suite, sans cette datation pour le lire).
-    const echantillons = [];
-    const valeurs = [];
-    for (let i = 0; i < 7; i++) {
-      const e = await page.evaluate((f) => {
-        const c = document.querySelector(`${f} [data-cellule="tour"]`);
-        return { etat: c?.getAttribute("data-etat"), texte: c?.querySelector(".rk-cellule-v")?.textContent.trim() ?? "", t: Date.now(), vis: document.visibilityState };
-      }, FICHE);
-      echantillons.push(`+${((e.t - tEnvoi) / 1000).toFixed(1)} s ${e.etat}:${e.texte}${e.vis === "visible" ? "" : ` (${e.vis})`}`);
-      if (e.etat === "mesure") valeurs.push(e.texte);
-      await page.waitForTimeout(400);
-    }
+    // Le chronometre suit l'horloge MURALE : debut = `at` ISO du reducteur (fige
+    // pendant la refonte), fin = Date.now() du tick. Or celle de WSL saute
+    // (mesure du 11/09, 16:48 : Date.now() de la page a recule de 2,1 s entre
+    // deux echantillons pris a 400 ms, et le chronometre, borne a 0, a dit
+    // "00:00" sept fois). Chaque echantillon porte donc aussi l'horloge MONOTONE
+    // de la page : si les deux divergent de plus de 300 ms, l'echantillonnage ne
+    // mesure rien, et le tour est rejoue une fois. Deux sauts : rouge, dit tel
+    // quel - jamais vert sur un tour qu'on n'a pas pu mesurer.
+    const echantillonnerTour = async () => {
+      const e0 = await page.evaluate(() => ({ mur: Date.now(), mono: performance.now() }));
+      await envoyer(page, `${TOUR_LONG} Un tour qui dure.`);
+      const direct = await page
+        .waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "mesure", FICHE, { timeout: 10_000 })
+        .then(() => true)
+        .catch(() => false);
+      const echantillons = [];
+      const valeurs = [];
+      let saut = 0;
+      for (let i = 0; i < 7; i++) {
+        const e = await page.evaluate((f) => {
+          const c = document.querySelector(`${f} [data-cellule="tour"]`);
+          return { etat: c?.getAttribute("data-etat"), texte: c?.querySelector(".rk-cellule-v")?.textContent.trim() ?? "", mur: Date.now(), mono: performance.now(), vis: document.visibilityState };
+        }, FICHE);
+        const derive = e.mur - e0.mur - (e.mono - e0.mono);
+        saut = Math.max(saut, Math.abs(derive));
+        const note = `${Math.abs(derive) > 300 ? ` (horloge murale ${derive > 0 ? "+" : ""}${(derive / 1000).toFixed(1)} s)` : ""}${e.vis === "visible" ? "" : ` (${e.vis})`}`;
+        echantillons.push(`+${((e.mono - e0.mono) / 1000).toFixed(1)} s ${e.etat}:${e.texte}${note}`);
+        if (e.etat === "mesure") valeurs.push(e.texte);
+        await page.waitForTimeout(400);
+      }
+      await page.waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "sans-objet", FICHE, { timeout: 10_000 });
+      return { direct, echantillons, valeurs, saut };
+    };
+    let tour = await echantillonnerTour();
+    const premier = tour.saut > 300 ? ` [1er essai rejoue, horloge murale : ${tour.echantillons.join(" | ")}]` : "";
+    if (tour.saut > 300) tour = await echantillonnerTour();
     check(
-      direct && valeurs.length >= 2 && valeurs.every((v) => /^\d\d:\d\d$/.test(v)) && new Set(valeurs).size >= 2,
-      `TOUR EN DIRECT : le chronometre avance (${echantillons.join(" | ")})`,
+      tour.saut <= 300 && tour.direct && tour.valeurs.length >= 2 && tour.valeurs.every((v) => /^\d\d:\d\d$/.test(v)) && new Set(tour.valeurs).size >= 2,
+      `TOUR EN DIRECT : le chronometre avance (${tour.echantillons.join(" | ")})${tour.saut > 300 ? " - HORLOGE MURALE INSTABLE DEUX FOIS, rien de mesure" : ""}${premier}`,
     );
-    await page.waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "sans-objet", FICHE, { timeout: 10_000 });
 
     // --- 5b. UNE DEMANDE D'ACCORD : la ligne d'attente du fil NOMME L'OUTIL ---
     // La cellule Outil a quitte la barre (elle disait "outil · en attente"), et la
