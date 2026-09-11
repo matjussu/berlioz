@@ -161,6 +161,18 @@ try {
   await gotoWithRetry(s.page, srv.baseUrl, () =>
     document.querySelector('[data-surface="barre-haute"]') !== null,
   );
+  // LE RIDEAU DE CHARGEMENT (lot 0b-2) EST UNE SURFACE A PART, ET TRANSITOIRE :
+  // il couvre le demarrage, puis se retire jusqu'a 1,2 s apres PRET (pause de
+  // lecture de 380 ms, vol de 780 ms). Mesure du 11/09 au premier run avec
+  // lui : pris dans sa sortie, il faisait compter a cette sonde son horloge en
+  // vol et sa phrase pour lecteur d'ecran, contre le PAPIER - la sonde remonte
+  // les ANCETRES pour trouver un fond, et le voile du rideau est un FRERE de ses
+  // textes. Ce vecteur juge les surfaces de l'application : il attend donc la
+  // sortie. Le contraste du rideau lui-meme est juge contre son vrai fond, le
+  // voile, dans verify/rideau.verif.mjs.
+  await s.page.waitForFunction(() => !document.querySelector('[data-surface="rideau"]'), null, {
+    timeout: 15_000,
+  });
 
   for (const [nom, ouvrir] of SURFACES) {
     if (ouvrir) {
