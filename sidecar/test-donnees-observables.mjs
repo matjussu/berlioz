@@ -125,6 +125,9 @@ function observer() {
   const sensTache = sensOutil("Task", { subagent_type: "x" });
   const sensSousAgent = sensOutil("Read", {}, { type: "subagent" });
   const sensBashAmbigu = sensCommande("node scripts/truc.mjs");
+  // Un commit tel qu'un agent l'ecrit : precede d'un `git add`, et avec dans
+  // son message un `->` et un `rm` qui rendraient ECRIVANTE toute autre commande.
+  const sensCommit = sensCommande('cd /depot && git add src && git commit -m "fix: rm du cache -> plus de fuite"');
 
   // -- journal : ecrit puis relu
   journaliser(tmp, entreesDepuis(OUTIL("Write", { file_path: "/x" }), "2026-07-26T10:00:00.000Z"));
@@ -140,6 +143,7 @@ function observer() {
     sensTache,
     sensSousAgent,
     sensBashAmbigu,
+    sensCommit,
     journalMesure: relu.mesure,
     journalEntrees: relu.entrees.length,
   };
@@ -243,7 +247,21 @@ check(sensCommande("ls -la") === SENS.LECTURE, "A8: `ls` lit");
 check(sensCommande("rm -rf /tmp/x") === SENS.ECRITURE, "A8: `rm -rf` ecrit - meme outil, sens oppose");
 check(sensCommande("ls > liste.txt") === SENS.ECRITURE, "A8: une REDIRECTION ecrit, malgre un verbe de lecture");
 check(sensCommande("git status") === SENS.LECTURE, "A8: `git status` lit");
-check(sensCommande("git commit -m x") === SENS.ECRITURE, "A8: `git commit` ecrit");
+// Le COMMIT (refonte V7, lot 1d) : ce qui est un jalon a ete tranche par la
+// mesure citee en tete de sens-outil.mjs (scripts/mesure-sens-commit.mjs).
+check(honnete.sensCommit === SENS.COMMIT, "A8: `git add && git commit` est un JALON, meme avec `->` et `rm` dans son message");
+check(sensCommande("git -C /depot commit -m x") === SENS.COMMIT, "A8: `git -C <chemin> commit` est un jalon (6 des 181 commits mesures)");
+check(sensCommande("gh pr merge 184 --merge") === SENS.COMMIT, "A8: `gh pr merge` est un jalon, le commit que voit l'utilisateur");
+check(sensCommande("git push -u origin feature/x") === SENS.ECRITURE, "A8: `git push` reste une ecriture (138 fois sur 156, il suit un commit deja marque)");
+check(sensCommande('echo "git commit" && ls') === SENS.LECTURE, "A8: le TEXTE `git commit` ne commite rien, seul le verbe compte");
+check(sensCommande("git -C /depot status") === SENS.LECTURE, "A8: `git -C <chemin> status` lit, le chemin n'est pas la sous-commande");
+// La forme REELLE la plus courante : une commande par ligne. Mesure du 11/09
+// (scripts/mesure-sens-commit.mjs) : 131 des 275 commits et fusions reels
+// echappaient au jalon quand seule la premiere ligne etait jugee.
+check(sensCommande("cd /depot\ngit add src\ngit commit -m x") === SENS.COMMIT, "A8: une commande PAR LIGNE : le commit de la troisieme ligne est vu");
+check(sensCommande(`git commit -m "$(cat <<'EOF'\nfix: x\n\nCo-Authored-By: y\nEOF\n)"`) === SENS.COMMIT, "A8: un message en heredoc reste un jalon");
+check(sensCommande("cd /depot\nnpm run build") === SENS.ECRITURE, "A8: une commande multi-ligne ne se juge pas sur sa premiere ligne (`cd` puis `npm run build` ecrit)");
+check(sensCommande("git status \\\n  --short") === SENS.LECTURE, "A8: une ligne continuee par `\\` reste une seule commande");
 check(sensCommande("cd /tmp && cat f") === SENS.LECTURE, "A8: un `cd` enchaine ne change pas le sens");
 check(sensCommande("") === SENS.ECRITURE, "A8: une commande VIDE tombe du cote prudent");
 
@@ -403,6 +421,14 @@ falsifier(
   "sensTache",
   "lecture",
   "la delegation garde un motif propre, sinon la bande est plate pendant qu'un sous-agent travaille",
+);
+
+falsifier(
+  honnete,
+  "activite-commit-comme-ecriture",
+  "sensCommit",
+  "ecriture",
+  "un commit garde son motif propre, sinon le sismographe perd l'instant ou le travail devient une trace",
 );
 
 falsifier(

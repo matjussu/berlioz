@@ -145,6 +145,14 @@ const endormisSurDisque = () => {
   // dormeur n'est PAS demarre par B (registre vide au boot). Il est seulement
   // reconstruit comme endormi + reabonne. Un message doit le reveiller.
   check((await b.statut("dormeur")) === "stopped", "B-0 : au boot dormeur n'est pas encore relance (attend un message)");
+  // Refonte V7, lot 1d : la fenetre qui se reconnecte apres ce restart ne recevra
+  // jamais agent.suspendu. Le statut doit dire lui-meme que dormeur DORT (sa
+  // raison n'est pas gardee sur disque : null). Rougit sous "sommeil-non-relu".
+  const relu = (await b.rpc("agent.list", {})).find((x) => x.slug === "dormeur");
+  check(
+    relu?.suspendu != null && relu.suspendu.raison === null,
+    `B-0bis : apres restart, agent.list relit le sommeil de dormeur (${JSON.stringify(relu?.suspendu)})`,
+  );
   await b.rpc("bus.publish", {
     envelope: { from: "envoyeur", to: "dormeur", type: "info", payload: { text: "reveille-toi" } },
   });

@@ -237,7 +237,11 @@ const IDLE_SCAN_MS = Number(process.env.ROSTER_IDLE_SCAN_MS) || 60_000; // 1 min
 // mesure Matteo ~6-7 sessions Claude+MCP, a confirmer en reel). Depassement ->
 // eviction LRU du plus vieux idle, sinon FILE d'attente (jamais de crash).
 const MAX_AWAKE = Number(process.env.ROSTER_MAX_AWAKE) || 7;
-const suspendus = new Set(); // slugs suspendus (idle) -> reveil auto sur message entrant
+// Slugs suspendus (idle) -> reveil auto sur message entrant. Une Map et non plus
+// un Set depuis le lot 1d de la refonte V7 : elle garde la RAISON du sommeil,
+// que le statut relit (agentStatus). null = endormi restaure du disque au
+// demarrage, sommeil.json ne garde pas la raison.
+const suspendus = new Map();
 const startQueue = []; // slugs en attente d'un slot (plafond atteint) -> draines a la liberation
 let sortieDemandee = false; // vrai des qu'un arret ordonne commence -> on ne draine plus la file
 
@@ -269,7 +273,7 @@ function agentsIdleSuspendables(maintenant = Date.now()) {
   return out.sort((a, b) => b.idle - a.idle);
 }
 function suspendAgent(slug, raison = "idle") {
-  suspendus.add(slug);
+  suspendus.set(slug, raison);
   // C3 : l'etat sommeil est persiste AVANT le stop, pour survivre a un restart
   // (2c). C2b : on stampe EN MEME TEMPS la signature de l'annuaire que l'agent
   // connait a cet instant - au reveil, la comparer a l'annuaire frais dira si le
@@ -290,7 +294,7 @@ function suspendAgent(slug, raison = "idle") {
 // --- PLAFOND DE COMPTE + FILE (C3) ---
 
 // Agents EVEILLES : vivants, non arretes, et PAS en cours de suspension. On
-// exclut `suspendus` car suspendus.add() est synchrone alors que le kill est
+// exclut `suspendus` car suspendus.set() est synchrone alors que le kill est
 // asynchrone - sans ca, evincer un agent ne libererait pas le compte tout de
 // suite et un start legitime partirait a tort en file.
 function agentsEveilles() {
@@ -1926,6 +1930,16 @@ function agentStatus(slug) {
     // heure derivee du rendu mentirait apres un reload (regle 13). L'ecran n'affiche
     // "ARRET HH:MM" que lorsqu'elle est reelle, sinon "ARRET" sans heure.
     stopped_at: entry?.stoppedAt ?? null,
+    // LE SOMMEIL, RELU ET PAS SEULEMENT ANNONCE (refonte V7, lot 1d). L'evenement
+    // agent.suspendu n'est emis qu'une fois, a l'endormissement : une fenetre
+    // ouverte apres, ou reconnectee apres un restart du moteur, ne le recoit
+    // jamais et voyait l'agent "arrete" (mesure du 11/09, vecteur de la flotte,
+    // BACKLOG du lot 1c). Le statut le porte donc a chaque lecture : {raison}
+    // tant que l'agent dort, null sinon. Sous "sommeil-non-relu", le champ
+    // disparait, comme avant ce lot.
+    ...(sabotaged("sommeil-non-relu")
+      ? {}
+      : { suspendu: suspendus.has(slug) ? { raison: suspendus.get(slug) ?? null } : null }),
   };
 }
 
@@ -5824,7 +5838,7 @@ emettreJournalPoste();
 // reveille alors immediatement pour le traiter. Eux seuls (pas les agents
 // simplement arretes) sont re-abonnes -> eux seuls se reveillent sur message.
 for (const slug of lireEndormis(WORKSPACE)) {
-  suspendus.add(slug);
+  suspendus.set(slug, null); // raison non gardee sur disque : non mesuree
   try {
     bus.subscribe(slug);
   } catch {

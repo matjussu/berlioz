@@ -125,6 +125,18 @@ check(evt?.params?.raison === "manuel", `ENDORMIR-2 : l'evenement distingue le s
 check(await h.attendreStatut("dormeur", "stopped", 5000), "ENDORMIR-3 : l'agent est bien arrete (RAM rendue)");
 check(endormisSurDisque().has("dormeur"), "ENDORMIR-4 : l'etat endormi est persiste (survit a un restart)");
 
+// 1bis. LE SOMMEIL SE RELIT (refonte V7, lot 1d). Un client arrive APRES
+// l'endormissement n'a jamais recu agent.suspendu : il ne connait l'agent que par
+// agent.status et agent.list. Sous "sommeil-non-relu", le champ disparait.
+const lu = await h.rpc("agent.status", { agent: "dormeur" });
+check(lu?.suspendu?.raison === "manuel", `ENDORMIR-5 : agent.status porte le sommeil et sa raison (${JSON.stringify(lu?.suspendu)})`);
+const liste = await h.rpc("agent.list", {});
+check(
+  liste.find((a) => a.slug === "dormeur")?.suspendu?.raison === "manuel" &&
+    liste.find((a) => a.slug === "envoyeur")?.suspendu === null,
+  "ENDORMIR-6 : agent.list le porte aussi (endormi : sa raison ; jamais endormi : null, pas un champ absent)",
+);
+
 // 2. UN MESSAGE LE REVEILLE (c'est TOUTE la difference avec un arret).
 await h.rpc("bus.publish", {
   envelope: { from: "envoyeur", to: "dormeur", type: "info", payload: { text: "reveille-toi" } },
@@ -132,6 +144,10 @@ await h.rpc("bus.publish", {
 check(
   await h.attendreStatut("dormeur", "idle", 8000),
   "REVEIL : un message REVEILLE l'agent endormi (endormi != arrete)",
+);
+check(
+  (await h.rpc("agent.status", { agent: "dormeur" }))?.suspendu === null,
+  "REVEIL-2 : reveille, l'agent ne porte plus le sommeil dans son statut",
 );
 
 // 3. Endormir un agent DEJA arrete : no-op honnete, pas un faux succes.

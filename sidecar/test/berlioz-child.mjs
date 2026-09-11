@@ -114,6 +114,10 @@ process.on("message", async (msg) => {
       ["tu_ls", "Bash", { command: "ls -la src" }],
       ["tu_rm", "Bash", { command: "rm -rf dist" }],
       ["tu_task", "Task", { subagent_type: "verificateur" }],
+      // UN COMMIT, sur demande du vecteur (lot 1d) : le jalon du sismographe.
+      // Absent par defaut, pour que les autres vecteurs gardent leur salve et
+      // leurs captures a l'identique.
+      ...(process.env.BERLIOZ_CHILD_COMMIT ? [["tu_commit", "Bash", { command: 'git add src && git commit -m "etape"' }]] : []),
     ];
     // EMISSION SYNCHRONE, SANS ATTENTE. Mesure du 26/07 : avec un `dodo` entre
     // chaque appel, la salve du demarrage arrivait a cheval sur le premier

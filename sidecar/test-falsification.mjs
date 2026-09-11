@@ -1107,6 +1107,16 @@ const CASES = [
     breaks: "l'etat endormi n'est pas persiste : apres restart, un endormi ne se reveille plus sur message (indistinguable d'un arrete)",
   },
   {
+    id: "SOMMEIL-RELU-RESTART",
+    guarantee:
+      "apres un restart du moteur, agent.list relit qui DORT : la fenetre qui se reconnecte ne voit pas un endormi 'arrete'",
+    // Refonte V7, lot 1d (11/09) : le cas rencontre a chaque redeploiement du
+    // moteur. Sous le levier, B-0bis rougit.
+    script: "test-sommeil.mjs",
+    sabotage: "sommeil-non-relu",
+    breaks: "apres restart, agent.list ne dit plus qui dort : chaque endormi se lit 'arrete' jusqu'a son reveil",
+  },
+  {
     id: "PAIRS-BIDIRECTIONNEL",
     guarantee:
       "editer les pairs de A ecrit UNE arete canonique, et B derive le lien sans 2e ecriture (retrait des deux cotes)",
@@ -1135,6 +1145,17 @@ const CASES = [
     script: "test-endormir.mjs",
     sabotage: "endormir-fait-stop",
     breaks: "le bouton endormir fait un stop simple : l'agent ne se reveille plus sur message (endormir = arreter)",
+  },
+  {
+    id: "SOMMEIL-RELU",
+    guarantee:
+      "le sommeil se RELIT dans agent.status et agent.list : une fenetre ouverte apres l'endormissement voit l'agent endormi, pas arrete",
+    // Refonte V7, lot 1d (11/09). L'evenement agent.suspendu n'est emis qu'une
+    // fois ; sans le champ, un client arrive apres ne le sait jamais. Sous le
+    // levier, le champ disparait et ENDORMIR-5, ENDORMIR-6 et REVEIL-2 rougissent.
+    script: "test-endormir.mjs",
+    sabotage: "sommeil-non-relu",
+    breaks: "agent.status et agent.list ne portent plus le sommeil : un endormi relu apres coup se lit 'arrete'",
   },
   {
     id: "REINJECTION-REVEIL",
@@ -1614,7 +1635,7 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
   // (ritual-* : levier declare, AUCUNE garantie exposee = dette a traiter).
   const SORTIE_NON_ROUGE = new Set([
     "force-decor-absent",
-    // ---- Lot DONNEES OBSERVABLES (26/07). Ces sept leviers sont exerces par
+    // ---- Lot DONNEES OBSERVABLES (26/07). Ces leviers sont exerces par
     // les ASSERTIONS de test-donnees-observables.mjs, qui est auto-falsifiant :
     // il lance lui-meme, dans le meme run, une observation HONNETE et une
     // observation SABOTEE, puis exige qu'elles DIFFERENT. Sa sortie attendue
@@ -1625,6 +1646,8 @@ console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
     "activite-doute-vers-lecture",
     "activite-delegation-plate",
     "activite-non-persistee",
+    // Refonte V7, lot 1d (11/09) : meme forme, meme fichier.
+    "activite-commit-comme-ecriture",
     // ---- Lot QUOTA ENDPOINT USAGE (06/09). Remplace quota-invente et
     // quota-amorce-prime (retires avec le chemin quota). Exerce par
     // test-quota-usage.mjs, falsifiant en DEUX runs (test:quota VERT ;

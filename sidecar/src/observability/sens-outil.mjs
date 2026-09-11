@@ -1,4 +1,4 @@
-// SENS D'UN APPEL D'OUTIL : lecture, ecriture, ou delegation.
+// SENS D'UN APPEL D'OUTIL : lecture, ecriture, delegation, ou commit.
 //
 // A quoi ca sert : la bande d'activite d'un agent n'est PAS un chronometre.
 // Intention de Matteo (25/07) : voir d'un coup d'oeil quel agent tourne,
@@ -14,6 +14,21 @@
 // traque. La delegation dit : "il se passe quelque chose que je ne peux pas
 // detailler", ce qui est vrai, et c'est different de "il ne se passe rien".
 //
+// UN QUATRIEME, LE COMMIT (refonte V7, lot 1d, 11/09/2026). Un commit est une
+// ecriture, mais pas une parmi d'autres : c'est l'instant ou le travail devient
+// une trace qu'on peut relire, pousser ou annuler. La maquette le dessine a part,
+// barre orange sur le sismographe. Ce qui compte comme jalon a ete TRANCHE PAR
+// LA MESURE, pas suppose : transcriptions Claude Code de ce poste, 14 jours
+// jusqu'au 11/09/2026, 98 sessions ayant appele Bash, 5588 appels, comptes seuls
+// et aucun contenu (`scripts/mesure-sens-commit.mjs`, qui refait la mesure).
+//  - `git commit` : 181 appels dans 30 sessions, dont 6 sous la forme
+//    `git -C <chemin> commit` - d'ou la lecture des options de git plus bas.
+//  - `gh pr merge` : 96 appels dans 26 sessions. C'est le commit que voit
+//    l'utilisateur, celui qui entre dans main : meme motif.
+//  - `git push` : 156 appels dans 30 sessions, dont 138 precedes d'un commit pas
+//    encore pousse dans la meme session. Le marquer dessinerait deux fois le
+//    meme travail dans 138 cas sur 156 : il reste une ECRITURE.
+//
 // REGLE DU DOUTE : quand le sens d'un appel est incertain, on classe en
 // ECRITURE. Se tromper vers "il ecrit" est le sens prudent : on suggere plus
 // d'effet qu'il n'y en a peut-etre eu, jamais moins.
@@ -24,6 +39,7 @@ export const SENS = {
   LECTURE: "lecture",
   ECRITURE: "ecriture",
   DELEGATION: "delegation",
+  COMMIT: "commit",
 };
 
 /** Outils dont le sens ne depend pas de leurs arguments. */
@@ -79,6 +95,16 @@ const GIT_LECTURE = new Set([
 ]);
 
 /**
+ * Options qui prennent leur valeur dans le mot SUIVANT. Sans elles, le chemin de
+ * `git -C <chemin> status` passerait pour la sous-commande. Meme mesure que plus
+ * haut : 291 des 5588 appels Bash passent par `git -C`. Effet mesure sur le meme
+ * corpus, main 0b8e378 contre ce lot : 24 commandes `git -C` ou `git -c` qui
+ * ne font que lire cessent d'etre dessinees en ecriture.
+ */
+const GIT_OPTIONS_A_VALEUR = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace"]);
+const GH_OPTIONS_A_VALEUR = new Set(["-R", "--repo"]);
+
+/**
  * Marqueurs qui rendent une commande ECRIVANTE quel que soit son verbe : une
  * redirection, un tuyau vers un ecrivain, un enchainement. `ls > liste.txt`
  * commence par un verbe de lecture et cree pourtant un fichier.
@@ -92,6 +118,53 @@ function doute() {
 }
 
 /**
+ * Les segments d'une commande enchainee, chacun reduit a ses mots et a son
+ * verbe. On saute les affectations d'environnement (`FOO=1 ls`) ; le verbe perd
+ * son chemin (`/usr/bin/ls` -> `ls`).
+ *
+ * LE RETOUR A LA LIGNE SEPARE AUSSI, comme `&&` et `;`. Mesure du 11/09/2026
+ * (scripts/mesure-sens-commit.mjs) : sans lui, 131 des 275 commandes reelles qui
+ * commitent ou fusionnent echappaient au jalon. Un agent ecrit souvent une
+ * commande par ligne (`cd x`, puis `git add`, puis `git commit`), et seule la
+ * premiere ligne etait jugee. Le meme trou violait la regle du doute : sur le
+ * meme corpus (main 0b8e378 contre ce lot), 349 commandes multi-lignes passaient
+ * pour des LECTURES sur la foi de leur premiere ligne, dont 16 commits ; elles
+ * sont desormais jugees ligne a ligne. La ligne continuee par `\` est d'abord
+ * recollee.
+ */
+function segmentsDe(brut) {
+  return brut
+    .replace(/\\\r?\n/g, " ")
+    .split(/&&|\|\||;|\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((segment) => {
+      const mots = segment.split(/\s+/).filter((m) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(m));
+      return { mots, verbe: mots.length ? mots[0].replace(/^.*\//, "") : null };
+    });
+}
+
+/** Les mots d'un segment qui ne sont pas des options, verbe exclu. */
+function positionnels(mots, optionsAValeur) {
+  const out = [];
+  for (let i = 1; i < mots.length; i++) {
+    if (optionsAValeur.has(mots[i])) i++;
+    else if (!mots[i].startsWith("-")) out.push(mots[i]);
+  }
+  return out;
+}
+
+/** Ce segment enregistre-t-il le travail ? `git commit` ou `gh pr merge`. */
+function estJalon({ mots, verbe }) {
+  if (verbe === "git") return positionnels(mots, GIT_OPTIONS_A_VALEUR)[0] === "commit";
+  if (verbe === "gh") {
+    const [objet, action] = positionnels(mots, GH_OPTIONS_A_VALEUR);
+    return objet === "pr" && action === "merge";
+  }
+  return false;
+}
+
+/**
  * Sens d'une commande shell, par son VERBE.
  *
  * `ls` lit, `rm -rf` ecrit, et c'est le meme outil : c'est le cas dur que
@@ -102,23 +175,29 @@ function doute() {
 export function sensCommande(commande) {
   if (typeof commande !== "string" || !commande.trim()) return doute();
   const brut = commande.trim();
+  const segments = segmentsDe(brut);
+
+  // LE JALON D'ABORD, avant les marqueurs d'ecriture : le message d'un commit
+  // est du texte libre, et un `>` ou un `rm` dans ce texte ne doit pas le
+  // ramener a une ecriture ordinaire. On juge le VERBE de chaque segment, jamais
+  // le texte : `echo "git commit"` ne commite rien. Un jalon l'emporte sur les
+  // ecritures qui l'entourent (`git add x && git commit`) : c'est lui que la
+  // barre orange doit montrer.
+  if (segments.some(estJalon)) {
+    // Levier : le commit se fond dans l'ecriture, le sismographe perd son jalon.
+    return sabotaged("activite-commit-comme-ecriture") ? SENS.ECRITURE : SENS.COMMIT;
+  }
 
   // Une redirection ou un enchainement suffit a trancher vers l'ecriture,
   // avant meme de regarder le verbe.
   if (MARQUEURS_ECRITURE.test(brut)) return SENS.ECRITURE;
-
-  // On isole le premier verbe reel : on saute les affectations d'environnement
-  // (`FOO=1 ls`) et les changements de repertoire enchaines (`cd x && ls`).
-  const segments = brut.split(/&&|\|\||;/).map((s) => s.trim()).filter(Boolean);
   if (!segments.length) return doute();
 
-  for (const segment of segments) {
-    const mots = segment.split(/\s+/).filter((m) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(m));
+  for (const { mots, verbe } of segments) {
     if (!mots.length) continue;
-    let verbe = mots[0].replace(/^.*\//, ""); // /usr/bin/ls -> ls
     if (verbe === "cd") continue; // un deplacement ne dit rien du sens
     if (verbe === "git") {
-      const sous = mots.slice(1).find((m) => !m.startsWith("-"));
+      const sous = positionnels(mots, GIT_OPTIONS_A_VALEUR)[0];
       if (!sous || !GIT_LECTURE.has(sous)) return doute();
       continue;
     }
