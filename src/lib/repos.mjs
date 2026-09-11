@@ -103,7 +103,13 @@ export function silencieux(order, activite, t, { sabote = false } = {}) {
     const e = Array.isArray(a.entrees) ? a.entrees : [];
     const derniere = e.length ? e[e.length - 1].at : null;
     const d = Date.parse(derniere ?? "");
-    if (Number.isFinite(d) && t - d >= FENETRES.silenceH * H) mesures.push({ slug, depuis: derniere });
+    // UN JOURNAL MESURE MAIS VIDE ne dit pas DEPUIS QUAND l'agent se tait : on
+    // sait qu'il n'y a rien, pas depuis quand. La colonne promet "depuis plus de
+    // 6 h" ; le ranger parmi les silencieux affirmerait une duree inconnue, le
+    // taire le ferait disparaitre. Il va avec les non-mesures (remarque Jarvis a
+    // la relecture du 1b, 11/09).
+    if (!Number.isFinite(d)) nonMesures.push(slug);
+    else if (t - d >= FENETRES.silenceH * H) mesures.push({ slug, depuis: derniere });
   }
   mesures.sort((x, y) => (Date.parse(x.depuis ?? "") || 0) - (Date.parse(y.depuis ?? "") || 0));
   return { silencieux: mesures, nonMesures };

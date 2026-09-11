@@ -343,6 +343,15 @@ const SABOTAGES_UI = {
   // ROSTER_SABOTAGE.
   "repos-non-mesure-silencieux":
     "la bande au repos range parmi les silencieux un agent sans journal d'activite : une mesure affirmee la ou il n'y en a aucune",
+  // --- flotte de l'accueil (refonte V7, lot 1c, 11/09) ---
+  //
+  // La garantie de la ligne d'agent : elle dit l'etat REEL, et un agent arrete
+  // n'a jamais l'air disponible. Ce levier remet le defaut - un arrete dessine
+  // au repos, axe plein, prise branchee. Injecte dans le module pur
+  // lib/flotte.mjs par Flotte.tsx ; src/lib/flotte.test.mjs injecte le meme
+  // depuis ROSTER_SABOTAGE.
+  "flotte-arret-muet":
+    "la flotte dessine un agent arrete comme un agent au repos : axe plein, prise branchee, on le croirait pret",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

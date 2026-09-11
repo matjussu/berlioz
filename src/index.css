@@ -1405,4 +1405,223 @@
     font-variant-numeric: tabular-nums;
     color: var(--rk-dim);
   }
+
+  /* ------------------------------------------------------------------ *
+   * LA FLOTTE - zone 5 de la maquette (berlioz-home.html l.580-688), lot
+   * 1c (Flotte.tsx, lib/flotte.mjs). Une ligne par agent, 260 / 1fr / 130.
+   *
+   * Ecarts nommes a la maquette :
+   *  - l'egaliseur anime `transform: scaleY`, pas `height` : une hauteur
+   *    animee recalcule la mise en page a chaque cran ;
+   *  - le pouls anime `transform: translateX` sur un pseudo-element, pas
+   *    `background-position` ;
+   *  - une ligne arretee passe a l'attenue du systeme, pas a .5 d'opacite.
+   * ------------------------------------------------------------------ */
+  .rk-flotte {
+    display: flex;
+    min-height: 150px;
+    flex: 1.1 1 0%;
+    flex-direction: column;
+    border-top: 1px solid var(--rk-rule);
+  }
+  .rk-flotte-tete,
+  .rk-flotte-ligne {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr) 130px;
+    gap: 18px;
+    align-items: center;
+  }
+  .rk-flotte-tete { flex: none; padding: 10px 18px; border-bottom: 1px solid var(--rk-line); }
+  .rk-flotte-lignes { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
+  /* Les lignes s'ETIRENT pour occuper la hauteur, comme le registre d'avant :
+     trois agents ne laissent pas deux tiers de flotte vides. */
+  .rk-flotte-ligne {
+    width: 100%;
+    min-height: 64px;
+    flex: 1;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--rk-line);
+    text-align: left;
+    cursor: pointer;
+  }
+  .rk-flotte-ligne:hover { background: var(--rk-panel); }
+  .rk-flotte-id { display: flex; min-width: 0; align-items: center; gap: 12px; }
+  .rk-flotte-nom-ligne { display: flex; min-width: 0; align-items: center; gap: 8px; }
+  .rk-flotte-nom {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    color: var(--rk-bright);
+  }
+  .rk-flotte-chip { flex: none; }
+  .rk-flotte-role {
+    display: block;
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-flotte-role--alerte { font-weight: 700; color: var(--rk-accent-txt); }
+  .rk-flotte-ligne--arrete .rk-flotte-nom,
+  .rk-flotte-ligne--endormi .rk-flotte-nom { color: var(--rk-dim); }
+  .rk-flotte-cout { text-align: right; font-variant-numeric: tabular-nums; }
+  .rk-flotte-cout b { display: block; font-size: 14px; color: var(--rk-text); }
+  .rk-flotte-cout span { font-size: 10px; color: var(--rk-dim); }
+
+  /* --- le sismographe --- */
+  .rk-sismo { position: relative; display: block; height: 42px; }
+  .rk-sismo-axe {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 2px;
+    margin-top: -1px;
+    background: rgba(var(--rk-ink-rgb), .55);
+  }
+  /* le cap d'origine : un carre pixel au depart de la ligne */
+  .rk-sismo-axe::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translateY(-50%);
+    background: var(--rk-rule);
+  }
+  /* un agent en cours : l'axe s'efface a droite au profit de l'onde */
+  .rk-sismo--onde .rk-sismo-axe {
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 104px), transparent calc(100% - 92px));
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 104px), transparent calc(100% - 92px));
+  }
+  .rk-sismo-tic {
+    position: absolute;
+    top: 50%;
+    width: 1px;
+    height: 7px;
+    transform: translateY(-50%);
+    background: rgba(var(--rk-ink-rgb), .45);
+  }
+  .rk-sismo-trait { position: absolute; width: 3px; transform: translateX(-50%); background: var(--rk-rule); }
+  .rk-sismo-trait--ecriture { bottom: 50%; height: 13px; }
+  .rk-sismo-trait--lecture { top: calc(50% + 1px); height: 13px; width: 2px; }
+  /* la delegation : a cheval sur l'axe, CREUSE - il se passe quelque chose
+     qu'on ne peut pas detailler (le motif de BandeActivite) */
+  .rk-sismo-trait--delegation {
+    top: 50%;
+    width: 5px;
+    height: 18px;
+    transform: translate(-50%, -50%);
+    background: transparent;
+    border: 1px solid var(--rk-rule);
+  }
+  .rk-sismo-nm { position: absolute; inset: 8px 0; }
+  /* l'onde : cinq barres en crans, en scaleY */
+  .rk-sismo-onde {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    display: flex;
+    height: 30px;
+    align-items: center;
+    gap: 3px;
+    transform: translateY(-50%);
+  }
+  .rk-sismo-onde i {
+    width: 4px;
+    height: 28px;
+    background: var(--rk-rule);
+    transform: scaleY(.43);
+    animation: rk-sismo-eq-a .8s steps(2, jump-none) infinite;
+  }
+  .rk-sismo-onde i:nth-child(2) { animation-name: rk-sismo-eq-b; animation-delay: .15s; }
+  .rk-sismo-onde i:nth-child(3) { animation-delay: .3s; }
+  .rk-sismo-onde i:nth-child(4) { animation-name: rk-sismo-eq-b; animation-delay: .45s; }
+  .rk-sismo-onde i:nth-child(5) { background: var(--rk-accent); animation-name: rk-sismo-eq-c; animation-delay: .6s; }
+  @keyframes rk-sismo-eq-a { 0%, 100% { transform: scaleY(.21); } 50% { transform: scaleY(.86); } }
+  @keyframes rk-sismo-eq-b { 0%, 100% { transform: scaleY(.57); } 50% { transform: scaleY(.29); } }
+  @keyframes rk-sismo-eq-c { 0%, 100% { transform: scaleY(.36); } 50% { transform: scaleY(1); } }
+  /* le pouls : une onde orange traverse l'axe, de droite a gauche */
+  .rk-sismo-pouls { position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1px; overflow: hidden; }
+  .rk-sismo-pouls::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, var(--rk-accent) 50%, transparent);
+    transform: translateX(300%);
+    animation: rk-sismo-pouls 2.6s ease-in-out infinite;
+  }
+  @keyframes rk-sismo-pouls {
+    0% { transform: translateX(300%); opacity: 0; }
+    15% { opacity: .9; }
+    80% { opacity: .9; }
+    100% { transform: translateX(-120%); opacity: 0; }
+  }
+  /* coupe : des tirets et une prise vide en bout ; veille : la prise en tirets */
+  .rk-sismo-tirets {
+    position: absolute;
+    left: 0;
+    right: 14px;
+    top: 50%;
+    height: 8px;
+    margin-top: -4px;
+    background-image: repeating-linear-gradient(90deg, rgba(var(--rk-ink-rgb), .5) 0 7px, transparent 7px 15px);
+  }
+  .rk-sismo-tirets::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    transform: translateY(-50%);
+    background: rgba(var(--rk-ink-rgb), .5);
+  }
+  .rk-sismo-prise {
+    position: absolute;
+    right: 0;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    transform: translateY(-50%);
+    border: 2px solid rgba(var(--rk-ink-rgb), .5);
+    background: var(--rk-bg);
+  }
+  .rk-sismo--veille .rk-sismo-prise { border-style: dashed; }
+  /* sur une ligne coupee, les traits recents restent, attenues : ils disent ce
+     que l'agent a fait avant de s'arreter (ecart nomme, Flotte.tsx) */
+  .rk-sismo--coupe .rk-sismo-trait,
+  .rk-sismo--veille .rk-sismo-trait { background: rgba(var(--rk-ink-rgb), .45); }
+  .rk-sismo--coupe .rk-sismo-trait--delegation,
+  .rk-sismo--veille .rk-sismo-trait--delegation { background: transparent; border-color: rgba(var(--rk-ink-rgb), .45); }
+  /* --- les transitions d'etat, en quatre crans --- */
+  .rk-flotte-ligne--debranche .rk-sismo-prise { animation: rk-sismo-debranche .52s steps(4, end) both; }
+  .rk-flotte-ligne--debranche .rk-sismo-tirets { animation: rk-sismo-coupe .52s steps(4, end) both; }
+  .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: rk-sismo-rebranche .52s steps(4, end) both; }
+  @keyframes rk-sismo-debranche { from { transform: translate(-14px, -50%); } to { transform: translate(0, -50%); } }
+  @keyframes rk-sismo-coupe { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+  @keyframes rk-sismo-rebranche { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+  /* Personne ne regarde : l'onde et le pouls s'arretent (spec §2). */
+  .rk-flotte[data-cache] .rk-sismo-onde i,
+  .rk-flotte[data-cache] .rk-sismo-pouls::after { animation-play-state: paused; }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-sismo-onde i,
+    .rk-sismo-pouls::after,
+    .rk-flotte-ligne--debranche .rk-sismo-prise,
+    .rk-flotte-ligne--debranche .rk-sismo-tirets,
+    .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: none; }
+    /* le pouls fige, pose a droite comme la maquette (88 %) */
+    .rk-sismo-pouls::after { transform: translateX(160%); opacity: .9; }
+  }
 }

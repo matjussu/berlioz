@@ -60,11 +60,13 @@ test("R3 - un agent NON MESURE n'est pas un agent silencieux", () => {
     vigie: { mesure: true, entrees: [{ at: ilYA(1) }] },
     dormeur: { mesure: true, entrees: [{ at: ilYA(40) }, { at: ilYA(30) }] },
     inconnu: { mesure: false, entrees: [] },
+    // Mesure, mais journal VIDE : on ne sait pas depuis quand il se tait.
+    vide: { mesure: true, entrees: [] },
   };
-  const s = silencieux(["vigie", "dormeur", "inconnu"], activite, T, { sabote });
+  const s = silencieux(["vigie", "dormeur", "inconnu", "vide"], activite, T, { sabote });
   assert.deepEqual(s.silencieux.map((x) => x.slug), ["dormeur"], `seul l'agent muet depuis 30 h est silencieux (rendu : ${JSON.stringify(s)})`);
   assert.equal(s.silencieux[0].depuis, ilYA(30), "depuis la DERNIERE entree du journal");
-  assert.deepEqual(s.nonMesures, ["inconnu"]);
+  assert.deepEqual(s.nonMesures, ["inconnu", "vide"], "un journal vide ne se range ni parmi les silencieux, ni nulle part : a part");
 });
 
 test("R4 - la bande n'existe que si une colonne MESUREE a du contenu", () => {
