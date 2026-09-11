@@ -141,6 +141,21 @@ const SABOTAGES_UI = {
   // Vecteur navigateur : verify/panneau-dock.verif.mjs (page temoin).
   "repli-demonte-la-fiche":
     "une fiche repliee en bande est demontee : a son depli, le fil est un noeud neuf et le brouillon de la saisie est perdu",
+  // FIL : L'ANCRAGE SUIT LE BLOC D'ACTIVITE (refonte V7, lot 2b, 11/09). Colle en
+  // bas, le fil doit suivre ce qui le pousse sans etre un message : la commande
+  // en cours, la trace d'outils, "reflechit". Ce levier retire l'observation de
+  // la hauteur du contenu : l'ancrage ne suit plus que les messages, c'est le
+  // defaut mesure sur main (181 px sous le bord). Vecteur :
+  // verify/defilement-conversation.verif.mjs (page temoin).
+  "ancrage-ignore-activite":
+    "le fil ne suit plus la croissance du bloc d'activite (commande en cours, trace d'outils) : colle en bas, la derniere ligne passe sous le bord",
+  // Le second mecanisme de l'ancrage, et la vraie cause du rouge de main (sonde
+  // du 11/09) : l'evenement de defilement arrive une image apres le defilement,
+  // quand le fil a deja grandi. Lu a la DISTANCE, notre propre descente se lit
+  // "il est remonte" et l'ancrage se coupe. Le correctif lit l'intention au
+  // MOUVEMENT (la vue a-t-elle monte ?) ; ce levier remet la lecture a la distance.
+  "ancrage-intention-par-distance":
+    "l'intention de rester en bas se relit a la distance au bord : un defilement rapporte en retard, apres que le fil a grandi, coupe l'ancrage sans que personne n'ait remonte",
   // FIL ENRICHI : "REFLECHIT" AFFICHE A TORT (Lot 6, 25/08). L'indicateur
   // "réfléchit" ne doit apparaitre QUE si l'agent travaille vraiment sans outil
   // en cours (busy && current_tool===null). Ce levier le montre a tort - meme au

@@ -71,7 +71,13 @@ export function CommandPalette({
   }, [curseur]);
 
   return (
-    <div className="rk-scale-in absolute bottom-16 left-0 z-20 w-[560px] overflow-hidden border border-rk-rule bg-rk-panel">
+    // A LA LARGEUR D'UNE FICHE (lot 2a, 480 px par defaut), une palette de
+    // 560 px debordait sous le bord de la fiche et y etait rognee : elle prend
+    // desormais la largeur du composeur, 560 px au plus (lot 2b).
+    <div
+      data-palette
+      className="rk-scale-in absolute bottom-full left-0 z-20 mb-2 w-full max-w-[560px] overflow-hidden border border-rk-rule bg-rk-panel"
+    >
       <div className="flex items-baseline justify-between border-b border-rk-line px-4 py-2.5">
         <span className="rk-libelle">Commandes</span>
         <span className="rk-libelle">

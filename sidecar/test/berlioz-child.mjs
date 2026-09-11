@@ -35,6 +35,8 @@ const REPONSE = [
 
 /** Tours de conversation recus : ils numerotent les identifiants d'outil. */
 let tours = 0;
+/** Le Bash laisse ouvert par le tour en cours, ferme au tour suivant. */
+let bashOuvert = null;
 
 /** Un bloc tool_use au format exact du flux SDK. */
 const outil = (id, name, input = {}, caller = null) => ({
@@ -154,6 +156,16 @@ process.on("message", async (msg) => {
   const idLu = `tu_1_t${tours}`;
   const idOuvert = `tu_2_t${tours}`;
 
+  // LE BASH DU TOUR PRECEDENT SE TERMINE ICI (lot 2b). La doublure le laissait
+  // ouvert pour toujours : au quinzieme tour, quinze commandes "en cours"
+  // s'empilaient en bas du fil (ActiviteEnCours), ce qu'aucune session reelle ne
+  // fait. Mesure du 11/09 : sous ce bloc, le temoin `ancrage-ignore-activite`
+  // laissait le fil a 0 px du bord, la ou une doublure fraiche le laisse a
+  // 104 px (cause supposee, non mesuree : l'ancrage natif du navigateur). Un seul
+  // Bash ouvert a la fois, celui du tour courant.
+  if (bashOuvert) process.send?.(resultat(bashOuvert));
+  bashOuvert = idOuvert;
+
   // 1. Un outil appele, encore en cours : la trace d'outils a un element vivant.
   process.send?.({
     type: "stream",
@@ -192,10 +204,29 @@ process.on("message", async (msg) => {
     });
     await dodo(15);
   }
+  // DES OUTILS APRES LE TEXTE, sur demande du vecteur (lot 2b) : un agent qui
+  // ecrit puis appelle des outils fait grandir le fil SANS message (la trace
+  // d'outils s'allonge sous sa reponse). C'est ce qui exerce l'ancrage sur le
+  // bloc d'activite. Nul par defaut : les autres vecteurs gardent leur tour.
+  for (let i = 0; i < Number(process.env.BERLIOZ_CHILD_OUTILS_APRES || 0); i++) {
+    const id = `tu_apres_t${tours}_${i}`;
+    process.send?.(outil(id, "Read", { file_path: `/x/apres-${i}.ts` }));
+    await dodo(15);
+    process.send?.(resultat(id));
+  }
   // TOUR LONG, sur demande du vecteur (lot 1c) : sans lui le tour dure ~105 ms,
   // et l'etat "en cours" d'une ligne de flotte ne peut pas etre observe. Nul par
   // defaut : les vecteurs qui ne le posent pas gardent le tour court.
   await dodo(Number(process.env.BERLIOZ_CHILD_TOUR_MS || 0));
+  // TOUR LONG POUR UN SEUL MESSAGE, sur demande du vecteur (lot 2b) : un message
+  // qui contient le marqueur garde le tour ouvert avant son `result`. C'est le
+  // seul moment ou le fil grandit sans qu'aucun message ne change ensuite, donc
+  // la ou l'ancrage ne tient QUE par l'observation de la hauteur. Les autres
+  // messages du meme vecteur gardent leur tour court.
+  const marqueur = process.env.BERLIOZ_CHILD_TOUR_LONG_SI;
+  if (marqueur && String(msg.text ?? "").includes(marqueur)) {
+    await dodo(Number(process.env.BERLIOZ_CHILD_TOUR_LONG_MS || 2500));
+  }
   process.send?.({ type: "stream", payload: { type: "result" } });
   process.send?.({ type: "idle" });
 });

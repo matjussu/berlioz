@@ -73,6 +73,8 @@
     "test:repos:falsify": "ROSTER_SABOTAGE=repos-non-mesure-silencieux node --test src/lib/repos.test.mjs",
     "verify:flotte": "node verify/flotte.verif.mjs",
     "verify:panneau": "node verify/panneau-dock.verif.mjs",
+    "verify:defilement": "node verify/defilement-conversation.verif.mjs",
+    "verify:fil": "node verify/fil-1a.verif.mjs",
     "verify:budget": "node verify/budget.verif.mjs",
     "test:flotte:falsify": "ROSTER_SABOTAGE=flotte-arret-muet node --test src/lib/flotte.test.mjs",
     "test:accord:falsify": "for L in pourquoi-invente accord-issue-toujours-autorise; do ROSTER_SABOTAGE=$L node --test src/lib/accord.test.mjs; done",

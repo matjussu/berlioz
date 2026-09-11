@@ -1856,4 +1856,151 @@
     .rk-meq i,
     .rk-fiche-avatar[data-transition] { animation: none; }
   }
+
+  /* ------------------------------------------------------------------ *
+   * LE FIL 1a EN BULLES (refonte V7, lot 2b) - Conversation.tsx,
+   * ActiviteEnCours.tsx. Maquette berlioz-panneaux.js l.432 (`.fa-me`,
+   * `.fa-ag`, `.fa-a2a`, `.fa-tools`, `.tool-ln`, `.bash`, `.ap-think`,
+   * `.m-meta`) : vous a droite en encre pleine, l'agent a gauche sur feuille
+   * bordee, l'echange entre agents a droite en double cadre, les outils en
+   * marge filetee. Couleurs par jetons, jamais en dur.
+   *
+   * ECART NOMME : le CORPS reste celui de la prose longue (.rk-prose, 13,5 px,
+   * interligne 1,7 ; arbitrage du 25/07, garde par le vecteur de defilement),
+   * pas les 12 px de la maquette. La mono fatigue sur la prose ; la bulle
+   * change la forme, pas le confort de lecture.
+   * ------------------------------------------------------------------ */
+  .rk-fil-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    color: var(--rk-dim);
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .rk-fil-tag { border: 1px solid currentColor; padding: 1px 5px; font-size: 8px; letter-spacing: .1em; }
+  .rk-fil-moi { align-self: flex-end; max-width: 84%; display: flex; flex-direction: column; align-items: flex-end; }
+  .rk-fil-agent { align-self: flex-start; max-width: 88%; display: flex; flex-direction: column; }
+  .rk-fil-a2a { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; }
+  /* VOUS : l'encre pleine est la seule bulle que l'on reconnait comme sienne. */
+  .rk-bulle-moi { background: var(--rk-act); color: var(--rk-act-fg); padding: 10px 12px; text-align: left; }
+  .rk-bulle-moi.rk-prose, .rk-bulle-moi .rk-prose { color: var(--rk-act-fg); }
+  .rk-bulle-moi .rk-fil-attenue { opacity: .78; }
+  /* CE QUE LE MOTEUR A COMPOSE (C6, 10/09) n'est pas de vous : meme cote, meme
+     place, mais un cadre en tirets et pas d'encre pleine - l'encre vous
+     l'attribuerait. */
+  .rk-bulle-moteur { background: var(--rk-bg); border: 1px dashed var(--rk-rule); color: var(--rk-text); padding: 10px 12px; text-align: left; }
+  .rk-bulle-agent { background: var(--rk-panel); border: 1px solid var(--rk-rule); padding: 10px 12px; }
+  .rk-bulle-a2a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+    outline: 1px solid var(--rk-rule);
+    outline-offset: 3px;
+    padding: 9px 12px;
+    font-size: 11px;
+  }
+  .rk-bulle-moi .rk-meq i { background: var(--rk-act-fg); }
+  .rk-bulle-moi .rk-meq i:nth-child(5) { background: var(--rk-accent); }
+  .rk-meq--fixe i { animation: none; }
+  /* LES OUTILS, EN MARGE FILETEE */
+  .rk-fil-outils {
+    align-self: flex-start;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 60%;
+    max-width: 92%;
+    padding-left: 10px;
+    border-left: 2px solid var(--rk-line);
+  }
+  .rk-outil { display: flex; align-items: center; gap: 8px; color: var(--rk-mid); font-size: 11px; }
+  .rk-outil-duree { margin-left: auto; padding-left: 12px; color: var(--rk-dim); font-size: 10px; white-space: nowrap; }
+  .rk-carre-ok { width: 8px; height: 8px; flex: none; background: var(--rk-text); }
+  .rk-carre-cours {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border: 1px solid var(--rk-rule);
+    background-image: var(--rk-hachure-orange);
+    animation: rk-blink 1s step-start infinite;
+  }
+  /* UNE COMMANDE QUI TOURNE : bloc d'encre, son texte et sa duree en direct. */
+  .rk-bash {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--rk-act);
+    color: var(--rk-act-fg);
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+  .rk-bash-duree { margin-left: auto; padding-left: 12px; color: var(--rk-accent); font-weight: 700; white-space: nowrap; }
+  /* Le creux du non mesure est une hachure d'ENCRE : sur le bloc d'encre d'une
+     commande, elle disparaissait (capture 02 du 11/09). On l'inverse la, et
+     seulement la : c'est la meme texture, lue sur l'autre fond. */
+  .rk-bash .rk-nm-creux { filter: invert(1); }
+  /* REFLECHIT / ATTEND VOTRE ACCORD : une ligne, un trait qui passe (en
+     `transform`, jamais en `background-position` : lot 1c). */
+  .rk-reflechit {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--rk-text);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .rk-reflechit-trait { position: relative; flex: 1; height: 3px; overflow: hidden; }
+  .rk-reflechit-trait::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 34%;
+    background: linear-gradient(90deg, transparent, rgba(var(--rk-ink-rgb), .35) 50%, transparent);
+    animation: rk-trait 2.6s ease-in-out infinite;
+  }
+  .rk-reflechit--attente { color: var(--rk-accent-txt); }
+  .rk-reflechit--attente .rk-reflechit-trait::after { background: linear-gradient(90deg, transparent, var(--rk-accent) 50%, transparent); }
+  @keyframes rk-trait { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+  /* Personne ne regarde : le fil s'arrete aussi (spec §2). */
+  .rk-dock[data-cache] [data-fil] .rk-blink,
+  .rk-dock[data-cache] .rk-carre-cours,
+  .rk-dock[data-cache] .rk-reflechit-trait::after { animation-play-state: paused; }
+
+  /* LE COMPOSEUR (maquette `.ap-comp`) : un filet haut, une saisie soulignee
+     qui passe a l'orange au focus, Envoyer en plein. */
+  .rk-composeur { border-top: 1px solid var(--rk-rule); background: var(--rk-bg); padding: 12px 14px; }
+  .rk-composeur-saisie {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+    resize: none;
+    border: 0;
+    border-bottom: 1px solid var(--rk-rule);
+    background: transparent;
+    padding: 6px 2px 5px;
+    color: var(--rk-text);
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .rk-composeur-saisie::placeholder { color: var(--rk-dim); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  .rk-composeur-saisie:focus,
+  .rk-composeur-saisie:focus-visible { outline: none; border-bottom: 2px solid var(--rk-accent); padding-bottom: 4px; }
+  .rk-composeur-saisie:disabled { cursor: not-allowed; border-bottom-style: dashed; }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-fil] .rk-blink,
+    [data-fil] .rk-rise,
+    [data-fil] .rk-fade,
+    .rk-carre-cours,
+    .rk-reflechit-trait::after { animation: none; }
+  }
 }
