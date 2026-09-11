@@ -449,8 +449,42 @@ le voile d'un panneau : tout le changement dans x < 320 et y >= 340, mesure au p
   relecture des rituels a l'echeance d'une automatisation ; les lignes "plan", "derniers outils" et
   "telephone" du bloc a l'ecran (absentes du decor, verifiees sous node : A1, A4).
 
-**Lots 1a et 1b : LIVRES, preuves ci-dessus. Lots 1c a 7 : voir `docs/CONCEPTION-refonte-front-v7.md`
-§4.** OUVERTS.
+**Preuves du lot 1c** (run final du 11/09, sur le code definitif et un arbre immobile ; la suite a ete
+relancee en entier apres le correctif des traits d'un agent arrete) : `verify:flotte` (neuf) **25
+assertions VERTES**, temoin compris - sous `flotte-arret-muet`, un agent arrete est dessine au repos ;
+`verify:budget` (neuf) **8 VERTES**, deux temoins positifs dans le meme run (une charge de 40 ms par
+image franchit le budget ; l'egaliseur en hauteur de la maquette fait 63 mises en page en 5 s contre
+0) ; `src/lib/flotte.test.mjs` **5/5** (F1 rouge sous levier) ; `verify:rideau` 46,
+`verify:contraste` 0 texte sous le seuil sur 8 surfaces (flotte comprise), `verify:theme` 22,
+`verify:barre` 38, `verify:ciel` 38, vecteur du tableau de bord 16, `verify:arbitrages` 25,
+`verify:reponse` 20, `verify:repos` 17, `verify:accord` 27 VERTS ; `verify:berlioz` **28 OK / 4
+FAIL**, MEMES noms que la reference, zero nouveau rouge ; `test:unit` **335 pass** (330 + 5 flotte) ;
+toutes les boucles de falsification du lot 1 rougissent exactement leur garantie ; gate `verify-web`
+(typecheck, build) VERTE. Budget, fenetre visible : 301 images en 5 s, p95 17 ms, aucune tache
+longue, aucune mise en page, fil principal 11,9 % ; fenetre cachee et mouvement reduit : 0 animation
+en cours. Le critere p95 < 34 ms est arrive apres le premier run : la charge de 40 ms par image
+(20 images/s soutenues) passait le budget d'origine, qui ne voyait que les a-coups. Captures : des 21
+du jeu apres, 13 identiques a l'octet a main ; 01, 19 et 26 ne changent que dans la zone de la
+flotte ; 02, 02b, 04, 14 et 18 dans la colonne de l'accueil sous le voile (x < 320), plus, pour
+quatre d'entre elles, un ecart d'anticrenelage dans la marque (26 a 34 pixels, au plus 7 niveaux sur
+255, zooms relus : invisible).
+
+**OUVERT - ce que le lot 1c laisse, nomme.**
+- **Un agent endormi AVANT l'ouverture de la fenetre y apparait "arrete"** : le drapeau `suspendu`
+  vient de l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit jamais, et `agent.list`
+  ne le porte pas (`sidecar/src/supervisor.mjs` l.4671 passe par `agentStatus`, l.1899, sans lui).
+  Mesure par le premier run de `verify:flotte` (11/09). Anterieur au lot ; le moteur ne bouge pas
+  pendant la refonte (spec §2). Correctif naturel : porter `suspendu` dans `agentStatus`.
+- **Les nuages du ciel coutent un recalcul de style par image** (~60 par seconde fenetre visible,
+  zero fenetre cachee) : animes en `mask-position` (lot 1a), ils ne passent pas par le compositeur.
+  Dans le budget, mais c'est le premier poste du fil principal. Piste : des couches plus larges
+  animees en `transform`. A decider.
+- NON MESURE : WebView2 (fluidite et budget dans la fenetre native) ; l'etat "en file" et le statut
+  "error" a l'ecran (couverts sous node, F1) ; le budget au-dela de quatre agents ; le reveil de WSL
+  sous la flotte.
+
+**Lots 1a, 1b et 1c : LIVRES, preuves ci-dessus. Lots 1d a 7 : voir
+`docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 
