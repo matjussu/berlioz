@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 ET 1 EN PROD, LOT 2a EN REVUE
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2a LIVRES, LOT 2b EN REVUE
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -624,8 +624,87 @@ C3 rouge sous levier. Gate `verify-web` : typecheck et build VERTS (lint et test
   `ouvrirAgent`, aucun decor n'ouvre un agent depuis un projet) ; le bandeau de canal coupe a 480 px ;
   `verify:ui` (roster-ui) non rejoue : vrai tour de modele, rouge anterieur (6.20).
 
-**Lots 1a a 1d : LIVRES et en production (main `25444cd`). Lot 2a : en revue. Preuves ci-dessus.
-Lots 2b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lot 2b, le fil 1a et le composeur** (ordre `2026-09-11-1420`, deuxieme sous-PR du lot 2 ; arbitrage
+Jarvis du 11/09 15h27 sur mesure : "mon ordre a nomme des gestes sans les mesurer, ta mesure prime").
+Base main `e1f99bd` (2a merge). Le fil prend la forme 1a de la maquette (`render`,
+berlioz-panneaux.js) : vous a droite en encre pleine, l'agent a gauche sur feuille bordee, l'echange
+entre agents a droite en double cadre et SANS corps (le bus n'en porte pas, la bulle le dit), les
+outils en marge filetee, "reflechit" et "attend votre accord" en ligne, les commandes en bloc
+d'encre. Chaque bulle porte son heure et son canal : "bureau", "via Telegram", ou le libelle du
+moteur quand c'est lui qui l'a composee (cadre en tirets : l'encre vous l'attribuerait). Le corps
+reste celui de la prose longue (13,5 px, interligne 1,7, arbitrage du 25/07), pas les 12 px de la
+maquette. Composeur de la maquette (`.ap-comp`), marges de 12 sur 14 au lieu de 48 : le texte
+d'attente tient a 480 px ; la palette prend la largeur du composeur (560 px au plus) au lieu de
+deborder de la fiche. Commits `00596c5`, `1cdf2a5`, `84dcd31`.
+
+**Rien d'invente, et c'est ecrit.** L'argument de chaque outil, la duree d'un outil termine et le
+texte d'une commande inconnue s'affichent "non mesure" (le creux du systeme, avec son libelle) : le
+reducteur ne garde que {id, nom, termine} (useRoster.ts l.551-570) et ne bouge pas pendant la
+refonte. Mesure et affiche : le nom, l'etat, la duree en direct de l'outil courant
+(`observed.current_tool.started_at`), le texte et la duree des commandes bash.
+
+**L'ancrage du fil, rouge anterieur, corrige.** `defilement-conversation` etait rouge sur le code de
+main (rejoue le 11/09, produit et doublure : 181 px sous le bord et 280 erreurs console). Deux
+mecanismes, deux leviers, deux temoins dans le meme run (`verify:defilement`, script neuf) :
+- L'INTENTION se lit au mouvement, plus a la distance. Sonde du 11/09 : l'evenement de defilement
+  arrive une image apres le defilement ; notre propre descente vers 2377 px etait rapportee a 127 ms,
+  quand le fil avait deja pris 142 px, et se lisait "il est remonte". Levier
+  `ancrage-intention-par-distance` : 430 px sous le bord.
+- La HAUTEUR du contenu est observee : la trace d'outils et la commande en cours grandissent pendant
+  le tour sans qu'aucun message ne change. Levier `ancrage-ignore-activite` : 104 px sous le bord en
+  plein tour, mesure agent encore EN COURS (la premiere version mesurait apres le `result`, qui
+  re-ancre de toute facon, et elle etait verte sous le levier comme sans lui).
+
+**Decor corrige en passant.** La doublure appelle des outils apres son texte et garde un tour long sur
+marqueur, a la demande du vecteur (`BERLIOZ_CHILD_OUTILS_APRES`, `BERLIOZ_CHILD_TOUR_LONG_SI`, nuls par
+defaut) ; et elle ferme le Bash du tour precedent au tour suivant. Elle le laissait ouvert pour
+toujours : au quinzieme tour, quinze commandes "en cours" s'empilaient en bas du fil, et sous ce bloc
+le temoin de la hauteur restait a 0 px au lieu de 104 (cause supposee, non mesuree : l'ancrage natif
+du navigateur).
+
+**MANQUES MESURES, AU BACKLOG PAR ARBITRAGE (11/09, 15h27), sans code dans la refonte.**
+- **Piece jointe depuis le bureau, micro-lot d'apres refonte.** `chat.send` (supervisor.mjs l.4687) ne
+  transmet que `text` ; `chatSend` (l.3425) porte deja `image {data, media_type}` jusqu'a l'agent
+  (chemin de l'intendance, l.3334). Une ligne au verbe, une garde de type et de taille, un test sec,
+  un levier. Un document non image n'a aucun chemin moteur.
+- **Vocal depuis le bureau, chantier a part, hors refonte.** Trois pieces : capture micro dans
+  WebView2 (0 getUserMedia / MediaRecorder dans src/ le 11/09), permission Tauri a mesurer, et un
+  verbe moteur de transcription (le STT n'existe que pour les vocaux Telegram, BERLIOZ_STT_BIN).
+- **Echec d'envoi d'un texte.** `useRoster.send` pose la bulle avant l'appel, et un echec de
+  `chat.send` devient un `agent.error` global : la bulle n'est jamais marquee (l.918-930). C'est un
+  etat de reducteur. Les bulles d'echec des medias sortants (09/09) existent et restent.
+- **Argument et duree des outils termines.** Etendre les entrees de `toolTrace` (resume de l'argument
+  tire du bloc `tool_use`, debut et fin a la reception) : un changement de reducteur.
+- Le telephone n'envoie aucun message au fil (0 `chat.send` dans sidecar/src/mobile) : trois
+  etiquettes de canal, pas quatre.
+
+**Preuves du lot 2b** (11/09, regle 5.8 : vecteurs du lot, `verify:berlioz`, `test:unit` ; la
+regression complete tourne au 2d). `verify:fil` (neuf) **24 VERTES** : trois etiquettes de canal,
+formes 1a, non mesure de l'argument, de la duree d'un outil termine, du texte d'une commande et du
+corps d'un echange ; palette dans la fiche de 480 px, Echap qui la ferme sans fermer la fiche, texte
+d'attente entier ; animations en pause fenetre cachee et coupees sous mouvement reduit.
+`verify:defilement` **18 VERTES**, temoins compris. `verify:panneau` 63, bascule 10, intendance
+partielle 22 (provenance du moteur), `verify:contraste` 9 : VERTS. `verify:berlioz` **28 OK / 4
+FAIL, memes noms**, 0 erreur console ; 19 captures sur 26 identiques a l'octet au jeu apres de main,
+5 changees par le fil (02, 02b, 04, 14, 18), 2 par le decor (01 : heure de reception de l'accord ;
+11 : etat de la sonde mobile a l'instant de la capture). 07-canaux a varie sur un run intermediaire
+(2178 px, l'etat "(rompu)" d'un canal) et est identique au run final. `test:unit` **346** ; gate
+`verify-web` : typecheck et build VERTS.
+
+**OUVERT - ce que le lot 2b laisse, nomme.**
+- "Vous" et non "TOI" (maquette) : l'application vouvoie partout ("Ecrivez a", "Relancez"). A trancher
+  a la recette.
+- Une trace longue (quatorze outils, capture 02b) aligne une colonne de creux "non mesure" : lisible,
+  mais dense. C'est le prix de ne rien inventer tant que le reducteur ne garde pas la duree.
+- Le focus n'est pas deplace dans la saisie a l'ouverture d'une fiche (la maquette le fait au
+  signalement d'une fiche deja ouverte) : voler le focus pendant qu'on tape ailleurs serait pire.
+- NON MESURE : WebView2 ; l'ancrage en defilement doux (les vecteurs de defilement tournent en
+  mouvement reduit) ; le fil 1a en theme sombre (`verify:contraste` mesure le clair) ; le cadre en
+  tirets d'une bulle du moteur (vue par l'intendance partielle, `data-provenance`, sans assertion sur
+  le cadre) ; `verify:ui` (roster-ui) non rejoue : vrai tour de modele, rouge anterieur (6.20).
+
+**Lots 0, 1 et 2a : LIVRES (main `e1f99bd` ; 2a en cours de deploiement le 11/09). Lot 2b : en revue.
+Preuves ci-dessus. Lots 2c a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 
