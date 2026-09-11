@@ -174,6 +174,10 @@ process.on("message", async (msg) => {
     });
     await dodo(15);
   }
+  // TOUR LONG, sur demande du vecteur (lot 1c) : sans lui le tour dure ~105 ms,
+  // et l'etat "en cours" d'une ligne de flotte ne peut pas etre observe. Nul par
+  // defaut : les vecteurs qui ne le posent pas gardent le tour court.
+  await dodo(Number(process.env.BERLIOZ_CHILD_TOUR_MS || 0));
   process.send?.({ type: "stream", payload: { type: "result" } });
   process.send?.({ type: "idle" });
 });

@@ -1,0 +1,306 @@
+// VECTEUR DE LA FLOTTE - refonte V7, lot 1c.
+//
+// CE QU'IL JUGE, avec son temoin :
+//  1. LA FORME : une ligne par agent, grille 260 / 1fr / 130, un bouton par
+//     ligne qui porte le nom (les portes du registre d'avant) ; un clic ouvre
+//     le panneau de l'agent.
+//  2. L'ETAT REEL DE CHAQUE LIGNE, un agent de chaque etat dans le decor : en
+//     cours (onde), au repos (axe seul), en attente (pouls, "Attend votre
+//     accord"), endormi et arrete (tirets, prise). Temoin : sous
+//     `flotte-arret-muet`, un agent arrete est dessine au repos, et le check
+//     doit ROUGIR.
+//  3. LE SISMOGRAPHE : les trois sens du journal a l'ecran ; la hachure pour une
+//     activite non mesuree, jamais une bande vide.
+//  4. LA COLONNE DE DROITE : "arret HH:MM" quand l'arret est mesure, "arret"
+//     sans heure sinon ; pas le mot "actif" ; jamais "continu" (sans source).
+//  5. L'ONDE ET LE POULS : animes en mouvement permis, en pause fenetre cachee,
+//     coupes sous mouvement reduit.
+//  6. LES TRANSITIONS : un agent qu'on arrete se debranche, un agent qu'on
+//     relance se rebranche ; rien de tel sous mouvement reduit.
+//  7. A 1024 x 700, rien ne deborde.
+//
+// L'HORLOGE N'EST PAS EPINGLEE : les journaux de la doublure sont horodates a
+// l'heure REELLE, au demarrage de chaque agent. Le decor passe par `rpc` avant
+// chaque page ; pendant la page, par SA socket (verify/socket-page.mjs : le
+// pont est mono-client). L'agent "en cours" l'est grace a BERLIOZ_CHILD_TOUR_MS,
+// qui retient la fin de son tour dans la doublure.
+//
+// L'ENDORMISSEMENT SE POSE PAGE OUVERTE. Premier run (11/09) : endormi AVANT
+// l'ouverture, l'agent apparaissait "arrete". Le drapeau `suspendu` vient de
+// l'evenement `agent.suspendu`, qu'un client arrive apres ne recoit jamais, et
+// `agent.list` ne le porte pas (BACKLOG, lot 1c). Ce vecteur juge la ligne, pas
+// ce defaut anterieur : il endort l'agent par la socket de la page.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { startPreview, launchPage, makeCheck } from "../../.claude/verify-kit/harness.mjs";
+import { demarrerPontDeTest } from "./pont-de-test.mjs";
+import { suivreTrames, parLaPage } from "./socket-page.mjs";
+
+const { check, done } = makeCheck();
+const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
+const OUT = "verify/captures/flotte";
+fs.mkdirSync(OUT, { recursive: true });
+for (const f of fs.readdirSync(OUT)) if (f.endsWith(".png")) fs.rmSync(path.join(OUT, f));
+
+const WS = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-flotte-"));
+const USAGE = path.join(WS, "usage.json");
+fs.writeFileSync(
+  USAGE,
+  JSON.stringify({
+    limits: [
+      { kind: "session", group: "session", percent: 68, severity: "normal", resets_at: "2026-09-11T20:10:00.000+00:00", scope: null, is_active: true },
+      { kind: "weekly_all", group: "weekly", percent: 24, severity: "normal", resets_at: "2026-09-15T05:59:59.000+00:00", scope: null, is_active: false },
+    ],
+  }),
+);
+const pont = await demarrerPontDeTest({
+  workspace: WS,
+  env: { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: USAGE, BERLIOZ_CHILD_TOUR_MS: "180000" },
+});
+
+// ---------------------------------------------------------------------------
+// LE DECOR : un agent de chaque etat (l'endormi est endormi page ouverte)
+// ---------------------------------------------------------------------------
+const AGENTS = [
+  ["ouvrier", "Ouvrier", "en cours"],
+  ["veilleur", "Veilleur", "au repos"],
+  ["demandeur", "Demandeur", "attend un accord"],
+  ["dormeur", "Dormeur", "endormi"],
+  ["eteint", "Eteint", "arrete a heure mesuree"],
+  ["inconnu", "Inconnu", "jamais demarre"],
+];
+for (const [slug, name, description] of AGENTS) {
+  await pont.rpc("agent.create", { slug, name, description, allowed_tools: ["Read"], claude_md: `# ${name}\n` });
+}
+const statut = async (slug) => (await pont.rpc("agent.status", { agent: slug }))?.status ?? null;
+const attendreStatut = async (slug, predicat, ms = 15_000) => {
+  const fin = Date.now() + ms;
+  let s = null;
+  while (Date.now() < fin) {
+    s = await statut(slug);
+    if (predicat(s)) return s;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return s;
+};
+for (const slug of ["ouvrier", "veilleur", "dormeur", "eteint"]) {
+  await pont.rpc("agent.start", { agent: slug });
+  await attendreStatut(slug, (s) => s === "idle");
+}
+await pont.rpc("chat.send", { agent: "ouvrier", text: "travaille" });
+const enCours = await attendreStatut("ouvrier", (s) => s === "working");
+await pont.rpc("agent.stop", { agent: "eteint" });
+await attendreStatut("eteint", (s) => s === "stopped");
+await pont.rpc("approval.seed", { agent: "demandeur", tool: "Bash", target: "git push", title: "pousser", risk: "medium", context: null });
+check(enCours === "working", `D0 le decor tient un agent EN COURS (statut ${enCours}) : sans BERLIOZ_CHILD_TOUR_MS, son tour finirait en 105 ms`);
+
+const srv = await startPreview({ command: pont.viteCommand() });
+
+// Script d'init : la socket de l'application (meme capture que
+// verify/socket-page.mjs), la visibilite pilotable, et un journal de tout ce
+// qui a porte une transition.
+const INSTRUMENTS = () => {
+  const Origine = window.WebSocket;
+  window.WebSocket = class extends Origine {
+    constructor(...a) {
+      super(...a);
+      window.__socketApp = this;
+    }
+  };
+  let v = "visible";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => v === "hidden" });
+  window.__cacher = (c) => {
+    v = c ? "hidden" : "visible";
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  window.__transitions = [];
+  new MutationObserver(() => {
+    for (const e of document.querySelectorAll("[data-flotte] [data-transition]"))
+      window.__transitions.push({ agent: e.getAttribute("data-agent"), transition: e.getAttribute("data-transition") });
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-transition"] });
+};
+
+async function ouvrir({ mouvement = "reduce", sabotage = null, taille = { width: 1440, height: 900 } } = {}) {
+  const s = await launchPage({
+    device: taille,
+    reducedMotion: mouvement,
+    initStorage: sabotage ? { "roster:ui-sabotage": sabotage } : null,
+    init: INSTRUMENTS,
+  });
+  s.trames = suivreTrames(s.page);
+  await s.page.goto(srv.baseUrl, { waitUntil: "domcontentloaded" });
+  await s.page.waitForFunction(
+    () => !!document.querySelector("[data-flotte] [data-agent]") && !document.querySelector('[data-surface="rideau"]'),
+    null,
+    { timeout: 30_000 },
+  );
+  return s;
+}
+const attendre = (s, fn, arg, ms = 15_000) =>
+  s.page
+    .waitForFunction(fn, arg, { timeout: ms })
+    .then(() => true)
+    .catch(() => false);
+const etatDe = (slug) => document.querySelector(`[data-flotte] [data-agent="${slug}"]`)?.getAttribute("data-etat-ligne");
+const LIGNES = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll("[data-flotte] [data-agent]")].map((b) => [
+      b.getAttribute("data-agent"),
+      {
+        bouton: b.tagName === "BUTTON",
+        etat: b.getAttribute("data-etat-ligne"),
+        onde: !!b.querySelector(".rk-sismo-onde"),
+        pouls: !!b.querySelector(".rk-sismo-pouls"),
+        coupe: !!b.querySelector(".rk-sismo-tirets") && !!b.querySelector(".rk-sismo-prise"),
+        hachure: !!b.querySelector(".rk-sismo-nm"),
+        sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
+        puce: !!b.querySelector("[data-etat]"),
+        role: b.querySelector(".rk-flotte-role")?.textContent.trim() ?? "",
+        cout: b.querySelector(".rk-flotte-cout")?.innerText.trim() ?? "",
+        colonnes: getComputedStyle(b).gridTemplateColumns,
+      },
+    ]),
+  );
+
+// ---------------------------------------------------------------------------
+// 1 a 4 - la forme, les etats, le sismographe, la colonne de droite
+// ---------------------------------------------------------------------------
+{
+  const s = await ouvrir();
+  try {
+    await attendre(s, etatDe, "ouvrier");
+    await parLaPage(s.page, s.trames, "agent.suspend", { agent: "dormeur" });
+    await attendre(s, (slug) => document.querySelector(`[data-flotte] [data-agent="${slug}"]`)?.getAttribute("data-etat-ligne") === "endormi", "dormeur");
+    const L = await s.page.evaluate(LIGNES);
+    check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.bouton && x.puce), `1 une ligne-bouton par agent, chacune avec sa puce d'etat (${Object.keys(L).length})`);
+    const cols = L.ouvrier?.colonnes.split(" ") ?? [];
+    check(cols[0] === "260px" && cols[cols.length - 1] === "130px", `1 la grille de la maquette, 260 / 1fr / 130 (${L.ouvrier?.colonnes})`);
+    const porte = await s.page.evaluate(() => document.querySelector('[data-surface="accueil"] button [class*="uppercase"]')?.closest("button")?.getAttribute("data-agent") ?? null);
+    check(porte !== null, `1 la porte des vecteurs du ciel et du tableau de bord mene a une ligne de la flotte (${porte})`);
+
+    const attendu = { ouvrier: "en-cours", veilleur: "repos", demandeur: "attente", dormeur: "endormi", eteint: "arrete", inconnu: "arrete" };
+    check(
+      Object.entries(attendu).every(([a, e]) => L[a]?.etat === e),
+      `2 chaque ligne dit l'etat reel : ${Object.entries(attendu).map(([a]) => `${a}=${L[a]?.etat}`).join(", ")}`,
+    );
+    check(L.ouvrier.onde && !L.ouvrier.pouls && !L.veilleur.onde && !L.veilleur.pouls, "2 seul l'agent en cours ondule ; l'agent au repos n'a que son axe");
+    check(L.demandeur.pouls && L.demandeur.role === "Attend votre accord", `2 l'agent en attente a son pouls et "Attend votre accord" (${L.demandeur.role})`);
+    check(L.eteint.coupe && L.inconnu.coupe && L.dormeur.coupe && !L.eteint.onde, "2 arrete et endormi : tirets et prise, pas d'onde");
+    // D7 : le registre d'avant montrait l'activite recente d'un agent arrete ;
+    // la flotte la garde, attenuee, par-dessus les tirets (ecart nomme).
+    check(L.eteint.sens.length > 0 && L.dormeur.sens.length > 0, `2 un agent arrete ou endormi garde ses traits recents (eteint ${L.eteint.sens.join(", ")} ; dormeur ${L.dormeur.sens.join(", ")})`);
+
+    check(
+      ["delegation", "ecriture", "lecture"].every((x) => L.ouvrier.sens.includes(x)),
+      `3 le sismographe montre les trois sens du journal (${L.ouvrier.sens.join(", ")})`,
+    );
+    check(L.demandeur.hachure, "3 un agent sans journal garde la hachure du non-mesure, pas une bande vide");
+
+    check(/^arrêt \d\d:\d\d$/m.test(L.eteint.cout), `4 un arret mesure se dit a l'heure (${JSON.stringify(L.eteint.cout)})`);
+    check(/(^|\n)arrêt$/m.test(L.inconnu.cout), `4 un arret jamais mesure se dit sans heure (${JSON.stringify(L.inconnu.cout)})`);
+    const couts = Object.values(L).map((x) => x.cout).join(" | ");
+    check(!/actif|continu/i.test(couts), `4 ni "actif" ni "continu" dans les metriques (${couts})`);
+
+    await s.page.screenshot({ path: path.join(OUT, "flotte-1440.png") });
+    await s.page.locator('[data-flotte] [data-agent="veilleur"]').click();
+    check(await attendre(s, () => !!document.querySelector('[data-surface="panneau-agent"]')), "1 un clic sur une ligne ouvre le panneau de l'agent");
+    check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
+  } finally {
+    await s.close();
+  }
+}
+
+// TEMOIN DE 2 : sous le levier, un agent arrete est dessine au repos.
+{
+  const s = await ouvrir({ sabotage: "flotte-arret-muet" });
+  try {
+    const L = await s.page.evaluate(LIGNES);
+    check(
+      L.inconnu?.etat === "repos" && !L.inconnu.coupe,
+      `SOUS LEVIER flotte-arret-muet, l'agent arrete est dessine au repos (${L.inconnu?.etat}) : le check de 2 SAIT ROUGIR`,
+    );
+  } finally {
+    await s.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 5, 6 - l'onde, le pouls et les transitions, mouvement permis
+// ---------------------------------------------------------------------------
+{
+  const s = await ouvrir({ mouvement: "no-preference" });
+  try {
+    await attendre(s, () => !!document.querySelector('[data-flotte] [data-agent="ouvrier"] .rk-sismo-onde'));
+    const lire = () => {
+      const onde = getComputedStyle(document.querySelector('[data-agent="ouvrier"] .rk-sismo-onde i'));
+      const pouls = getComputedStyle(document.querySelector('[data-agent="demandeur"] .rk-sismo-pouls'), "::after");
+      return { onde: `${onde.animationName} ${onde.animationPlayState}`, pouls: `${pouls.animationName} ${pouls.animationPlayState}` };
+    };
+    const vivant = await s.page.evaluate(lire);
+    check(vivant.onde === "rk-sismo-eq-a running" && vivant.pouls === "rk-sismo-pouls running", `5 l'onde et le pouls vivent (${vivant.onde} ; ${vivant.pouls})`);
+    await s.page.evaluate(() => window.__cacher(true));
+    await s.page.waitForTimeout(150);
+    const cache = await s.page.evaluate(lire);
+    check(/paused$/.test(cache.onde) && /paused$/.test(cache.pouls), `5 fenetre cachee : l'onde et le pouls s'arretent (${cache.onde} ; ${cache.pouls})`);
+    await s.page.evaluate(() => window.__cacher(false));
+
+    // LES TRANSITIONS, sur un changement de statut REEL pose par la socket.
+    await parLaPage(s.page, s.trames, "agent.stop", { agent: "veilleur" });
+    await attendre(s, () => document.querySelector('[data-agent="veilleur"]')?.getAttribute("data-etat-ligne") === "arrete");
+    await parLaPage(s.page, s.trames, "agent.start", { agent: "eteint" });
+    await attendre(s, () => document.querySelector('[data-agent="eteint"]')?.getAttribute("data-etat-ligne") !== "arrete");
+    await s.page.waitForTimeout(200);
+    const t = await s.page.evaluate(() => window.__transitions);
+    check(t.some((x) => x.agent === "veilleur" && x.transition === "debranche"), `6 l'agent qu'on arrete se debranche (${JSON.stringify(t)})`);
+    check(t.some((x) => x.agent === "eteint" && x.transition === "rebranche"), "6 l'agent qu'on relance se rebranche");
+    check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
+  } finally {
+    await s.close();
+  }
+}
+
+// 5 et 6 sous mouvement reduit : ni onde ni pouls animes, aucune transition.
+{
+  const s = await ouvrir({ mouvement: "reduce" });
+  try {
+    const coupe = await s.page.evaluate(() => ({
+      onde: getComputedStyle(document.querySelector('[data-agent="ouvrier"] .rk-sismo-onde i')).animationName,
+      pouls: getComputedStyle(document.querySelector('[data-agent="demandeur"] .rk-sismo-pouls'), "::after").animationName,
+    }));
+    check(coupe.onde === "none" && coupe.pouls === "none", `5 mouvement reduit : ni onde ni pouls animes (${coupe.onde} ; ${coupe.pouls})`);
+    await parLaPage(s.page, s.trames, "agent.stop", { agent: "eteint" });
+    await attendre(s, () => document.querySelector('[data-agent="eteint"]')?.getAttribute("data-etat-ligne") === "arrete");
+    await parLaPage(s.page, s.trames, "agent.start", { agent: "veilleur" });
+    await attendre(s, () => document.querySelector('[data-agent="veilleur"]')?.getAttribute("data-etat-ligne") !== "arrete");
+    await s.page.waitForTimeout(200);
+    const t = await s.page.evaluate(() => window.__transitions);
+    check(t.length === 0, `6 mouvement reduit : arret et relance en coupe franche (${JSON.stringify(t)})`);
+  } finally {
+    await s.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7 - a 1024 x 700
+// ---------------------------------------------------------------------------
+{
+  const s = await ouvrir({ taille: { width: 1024, height: 700 } });
+  try {
+    const g = await s.page.evaluate(() => ({
+      debord: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      lignes: [...document.querySelectorAll("[data-flotte] [data-agent]")].every((b) => b.scrollWidth <= b.clientWidth + 1),
+    }));
+    check(g.debord <= 0 && g.lignes, `7 a 1024 x 700, ni la page ni une ligne ne debordent (${g.debord} px)`);
+    await s.page.screenshot({ path: path.join(OUT, "flotte-1024x700.png") });
+  } finally {
+    await s.close();
+  }
+}
+
+srv.stop();
+pont.arreter();
+fs.rmSync(WS, { recursive: true, force: true });
+done();
