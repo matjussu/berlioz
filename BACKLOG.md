@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0a ET 0b-1 EN PROD, LOT 0b-2 LIVRE
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 ET 1 EN PROD, LOT 2a EN REVUE
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -547,8 +547,85 @@ seuil de sommeil a 0 et un scan a 200 ms, l'etat "idle" peut ne durer qu'un inst
 - NON MESURE : WebView2 (budget et derive des nuages dans la fenetre native) ; l'etat "en file" a
   l'ecran.
 
-**Lots 1a, 1b et 1c : LIVRES ; lot 1d : en revue. Preuves ci-dessus. Lots 2 a 7 : voir
-`docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lot 2a, le dock des fiches d'agent** (ordre `2026-09-11-1420`, premiere sous-PR du lot 2 ; decoupe
+2a dock / 2b fil et composeur / 2c barre 1n et detail / 2d reglages). Base main `25444cd` (lot 1 en
+production). Le panneau coulissant et sa colonne d'avatars deviennent un DOCK (D4) : jusqu'a quatre
+fiches cote a cote, la fiche lue garde sa largeur (480 px par defaut, maquette l.439), les autres se
+replient en bande (avatar, nom, puce d'etat, dernier message) et se deplient au clic ; au-dela de
+quatre la plus ancienne se ferme ; rouvrir une fiche ouverte la signale au lieu de la doubler. Fond
+1w : plus de voile, le fond glisse de 26 px et reste cliquable, l'ombre dure du dock (-12 px, 22 %).
+Le fond glisse en `left` et non en `transform` : un transform ferait du fond le bloc conteneur du
+bouton `position: fixed` de `CommentedMarkdown.tsx`. Poignee a la souris et au clavier, persistance
+`berlioz.apanel:<espace de travail>` restauree sans animation. En-tete V7 : Endormir / Reveiller /
+Relancer dans un meme emplacement (le verbe qui a un sens dans l'etat), puis Arreter ; un geste sans
+objet est desactive et dit pourquoi (C4 le masquait). Modules purs `src/lib/dock-agents.mjs` et
+`src/lib/cycle-agent.mjs`. Commits `d1328da`, `3e2ad89`, `90c700c`, captures `0339d0b`.
+
+A l'etroit (1024 x 700) : d'abord le message des bandes (bandes compactes de 64 px, avatar et texture
+de l'etat), puis la fiche lue jusqu'a 380 px, jamais en dessous ; 260 px de fond restent vus des deux
+fiches (maquette l.451). La fiche lue ne disparait jamais.
+
+**La garantie neuve : replier ne perd pas le fil.** Une fiche repliee reste montee sous sa bande
+(`inert`, `visibility: hidden`) : au depli, meme noeud de conversation, meme brouillon dans la
+saisie, meme position de lecture. Levier `repli-demonte-la-fiche` : sous lui le noeud est remplace et
+le brouillon perdu, les deux checks rougissent. La position survit quand meme sous le levier : elle
+est aussi gardee par `positionsLecture` (Conversation.tsx). Double garde, nommee.
+
+**Ce que le moteur ne sait pas faire, mesure.** `agent.stop` n'agit que sur un enfant vivant
+(`supervisor.mjs` l.3350). Sur un endormi il ne fait rien : l'agent se reveille quand meme au
+premier message (verify:panneau, page fermee : `agent.stop` puis `bus.publish`, l'endormi repasse au
+repos). Sur un agent en file, il ne le retire pas de `startQueue` (lu dans le code, non exerce : aucun
+decor n'atteint le plafond). Arreter y est desactive avec sa raison. Non corrige, le moteur ne bouge
+pas pendant la refonte ; correctif naturel : un `agent.stop` qui retire aussi de `suspendus` et de
+`startQueue`, avec son levier.
+
+**Decor corrige en passant.**
+- La doublure `sidecar/test/berlioz-child.mjs` reutilisait les identifiants d'outil `tu_1` et `tu_2` a
+  chaque tour ; le Bash qu'elle laisse ouvert s'accumulait sous le meme identifiant, et six tours
+  dans une conversation faisaient 224 avertissements React de cle dupliquee (`ActiviteEnCours.tsx`,
+  `key={s.id}`). Le SDK ne reutilise jamais un identifiant : la doublure numerote par tour.
+  ActiviteEnCours, Conversation et le reducteur ne sont pas touches par le lot.
+- Worktree : `node_modules` en lien symbolique donnait 10 reponses 403 sur les polices (servies hors
+  de la racine du worktree) et un cinquieme rouge "0 erreur console" a `verify:berlioz`. Installe en
+  vrai dans le worktree, la reference retombe a 28 OK / 4 FAIL.
+
+**Preuves du lot 2a** (11/09, regle 5.8 : vecteurs du panneau, `verify:berlioz`, `test:unit` ; la
+regression complete tourne au 2d). Reference prise sur main `25444cd` dans le meme decor :
+`verify:berlioz` **28 OK / 4 FAIL**. Sur le lot : `verify:berlioz` **28 OK / 4 FAIL, memes noms**, 0
+erreur console ; 19 captures sur 26 identiques a l'octet au jeu apres de main, 5 changees par le
+panneau (02, 02b, 04, 14, 18), 2 par le decor (01 : l'heure de reception de l'accord, 12:20 contre
+15:05 ; 11 : l'etat de la sonde mobile a l'instant de la capture). `verify:panneau` (neuf) **63
+VERTES**, temoins compris : sous `repli-demonte-la-fiche` le noeud et le brouillon sont perdus, sous
+`endormi-comme-arrete` l'en-tete offre Relancer a un endormi. Bascule 10, `verify:endormir` 8,
+`verify:mcp` 22, `verify:effort` 6, `verify:pairs` 9, `verify:flotte` 27, graphe 10, faux verts du
+modele 7, intendance partielle 22, connecteurs 14, plugins et skills 16, droits 12, selecteur de
+modeles 8 : VERTS. `defilement-conversation` 14 OK / 1 FAIL ("ancrage conserve", 181 px) : rouge
+ANTERIEUR, rejoue sur le code de main (produit et doublure) : meme rouge a 181 px, plus 280 erreurs
+console que la doublure corrigee fait disparaitre. `test:unit` **346** (335 + 11), `cycle-agent`
+C3 rouge sous levier. Gate `verify-web` : typecheck et build VERTS (lint et test hors scope).
+
+**OUVERT - ce que le lot 2a laisse, nomme.**
+- **L'ancrage du fil ne suit pas le bloc d'activite.** `Conversation.tsx` ne redescend qu'aux
+  changements de `messages` et de la carte de decision ; la commande en cours (`ActiviteEnCours`,
+  "$ ... 3 s"), qui apparait apres le dernier message, pousse le fil 181 px sous le bord et on n'y est
+  plus. Anterieur (mesure sur main, ci-dessus). Au 2b, avec le fil 1a.
+- Le dock ne survit pas au changement d'onglet (regle du 26/07 gardee : "le panneau est une vue sur
+  un agent") ; la maquette, faite de pages separees, garde ses fiches. A arbitrer a la recette.
+- Le dock commence sous la barre haute ; la maquette le pose depuis le haut de l'ecran, il couvrirait
+  jauges, theme et compteur.
+- La largeur par defaut passe de min(1120 px, 88 %) a 480 px (maquette), reglable et memorisee.
+- A 480 px la barre d'etat passe sur deux ou trois lignes (interim, barre 1n au 2c) et le texte
+  d'attente du composeur est coupe ("Relancez Claudette pour lui") : au 2b.
+- Le vecteur de bascule (`verify/bascule-agents.verif.mjs`) n'a pas de script `package.json` : il
+  n'est dans aucune suite. Mis a la nouvelle porte (la bande) et vert, il reste hors suite, comme
+  `defilement-conversation`.
+- NON MESURE : WebView2 (transitions, poignee dans la fenetre native) ; "en file" et "error" dans
+  l'en-tete (couverts sous node, `cycle-agent.test.mjs` C1) ; la porte Projets > agent (meme
+  `ouvrirAgent`, aucun decor n'ouvre un agent depuis un projet) ; le bandeau de canal coupe a 480 px ;
+  `verify:ui` (roster-ui) non rejoue : vrai tour de modele, rouge anterieur (6.20).
+
+**Lots 1a a 1d : LIVRES et en production (main `25444cd`). Lot 2a : en revue. Preuves ci-dessus.
+Lots 2b a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 ---
 
