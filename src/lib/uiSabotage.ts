@@ -416,6 +416,12 @@ const SABOTAGES_UI = {
   // clos" sur un ordre qui vient d'etre clos.
   "fiche-figee-a-l-ouverture":
     "la fiche d'ordre rend la copie posee a son ouverture au lieu de la liste du moment : un ordre clos, debloque ou livre pendant qu'elle est ouverte n'y change rien",
+  // L'APLAT ORANGE DE LA COLONNE BLOQUEE (lot 3c). Il porte un etat - "quelque
+  // chose attend une decision" - donc il doit se retirer quand cet etat n'existe
+  // plus. Sous ce levier il reste peint a zero carte, c'est-a-dire l'etat
+  // d'avant le lot 3c : une alerte affirmee pour rien.
+  "bloquee-alerte-a-vide":
+    "la colonne Bloquee garde son aplat orange alors qu'elle ne contient aucune carte : l'ecran signale une alerte pour zero element",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

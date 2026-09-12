@@ -60,10 +60,28 @@ function Colonne({
   derniere?: boolean;
   ton?: TonColonne;
 }) {
-  const alerte = ton === "alerte";
+  // L'APLAT ORANGE SE RETIRE AVEC SON ETAT (lot 3c, defaut introduit au 3a).
+  //
+  // Cet aplat DIT "quelque chose attend une decision" - c'est le seul endroit du
+  // tableau ou la couleur porte un etat. A zero carte, il affirmait donc une
+  // alerte pour rien : l'interface mentait, et c'est le premier invariant.
+  // Le defaut etait d'autant plus net que le COMPTEUR, lui, se retirait deja a
+  // zero : l'en-tete etait a moitie honnete, le chiffre se taisait et la
+  // couleur d'alarme non.
+  //
+  // CE QUI RESTE quand l'aplat s'en va : le filet, le libelle, la colonne. Elle
+  // existe toujours et se nomme ; c'est son ALARME qui n'a plus d'objet, pas
+  // elle. Aucun vecteur ne pouvait voir ce defaut (ni la derivation, ni les
+  // surfaces, ni un test pur) : il fallait regarder l'image.
+  //
+  // Levier regle 9 : sous `bloquee-alerte-a-vide`, l'aplat revient a zero carte,
+  // c'est-a-dire exactement l'etat d'avant ce lot, et le vecteur doit rougir.
+  const alerte = ton === "alerte" && (count > 0 || uiSabotaged("bloquee-alerte-a-vide"));
   return (
     <div className={["flex min-w-0 flex-1 flex-col", derniere ? "" : "border-r border-rk-line"].join(" ")}>
       <div
+        data-tete-colonne={libelle}
+        data-alerte={alerte ? "oui" : "non"}
         className={[
           "flex flex-none items-baseline justify-between border-b border-rk-line px-3 py-2.5",
           alerte ? "bg-rk-accent" : "bg-rk-panel",

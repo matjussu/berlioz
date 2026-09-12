@@ -184,6 +184,7 @@
     "test:tailnet": "node sidecar/test-tailnet.mjs",
     "verify:fiche": "node verify/mobile-fiche-ordre.verif.mjs",
     "verify:fiche-bureau": "node verify/fiche-ordre.verif.mjs",
+    "verify:cas-laids": "node verify/planning-cas-laids.verif.mjs",
     "test:gestes:cloture": "node sidecar/test-gestes-cloture.mjs",
     "test:wake": "node --test src/lib/wsl-wake.test.mjs",
     "test:apercu": "node sidecar/test-apercu-assets.mjs",
