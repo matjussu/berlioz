@@ -1109,13 +1109,15 @@ point 2** (voir sa nuance 1440/2560 contre 1024 x 700). Il n'est plus a reprendr
 **Lot 3a, le socle V7 du Planning** (ordre `2026-09-12-1754`, premiere sous-PR du lot 3). Base main
 `f46c5a4`. La decoupe de l'ordre a ete CONTRE-PROPOSEE et acceptee par Jarvis le 12/09 : 3a socle /
 3b fiche derivee / 3c cas laids / 3d glisser, au lieu de 3a socle / 3b gestes / 3c glisser et fiche /
-3d cas laids. Motif, mesure avant de coder : le perimetre FONCTIONNEL du lot 3 etait deja livre pour
+3d cas laids. **3d a ete ANNULE le jour meme** par Matteo (voir plus bas) : le lot 3 est donc
+3a + 3b + 3c, terminus. Motif de la contre-proposition, mesure avant de coder : le perimetre FONCTIONNEL du lot 3 etait deja livre pour
 l'essentiel - 4 colonnes, cartes par agent, clore (bouton "archiver") et rouvrir (fiche), badge "sur
 main", colonne vide, fiche a chronologie et dependances (`Planning.tsx` 387 l.,
 `colonnes-planning.mjs` 187 l. et ses 18 tests dont 4 leviers, `FicheOrdre.tsx` 191 l.). Le lot 3 est
 donc un RESTYLE plus deux manques reels, et la decoupe d'origine decoupait du travail deja fait. Le
-glisser passe en dernier parce qu'il est le seul bloque sur une decision produit ; les trois autres
-avancent sans lui. Commits `5d8a769` (code), `8b26361` et `848358a` (captures avant et apres).
+glisser etait mis en dernier parce qu'il etait le seul bloque sur une decision produit ; cette
+decision est tombee le 12/09 et elle le SUPPRIME. Commits `5d8a769` (code), `8b26361` et `848358a`
+(captures avant et apres), `b2477f8` (backlog), plus l'amendement de spec de ce lot.
 
 Ce que 3a change, et rien d'autre : aplat orange plein sur l'en-tete de la colonne Bloquee (maquette
 `.col--block`), compteur en puce encadree, inverse sur En cours ; cartes passees au composant maison
@@ -1155,10 +1157,27 @@ vecteur rougissait depuis pour une autre cause, jamais diagnostiquee. **Sa trois
 sont enchaines en `.catch(() => {})` et lisent `textContent ?? ""`. Elle ne prouve rien aujourd'hui,
 et c'est un faux-vert degenere a nommer, pas a exploiter. La cause reelle est une question de
 DERIVATION - quels ordres entrent dans quelle colonne - qui touche `colonnes-planning.mjs`, ses 18
-tests et la parite bureau/mobile de `plan-sur-planning` : un chantier, pas un restyle. Jarvis l'a
-parquee en decision produit et la route a Matteo, groupee avec le glisser, avec quatre options
-(entree en Backlog / entree en En cours des le dispatch / 5e colonne ou bandeau / assumer
-l'invisibilite et retirer le vecteur au sweep). En attendant, DEFAUT-1 reste ROUGE et intouche.
+tests et la parite bureau/mobile de `plan-sur-planning` : un chantier, pas un restyle. Portee a
+Matteo, qui a TRANCHE le 12/09 : **un ordre dispatche-pas-encore-accuse ne se montre PAS au
+Planning.** Que personne ne le re-ajoute dans six mois - c'est une decision, pas un oubli.
+
+**Consequence : `DEFAUT-1 planning` est un vecteur MORT.** Il assert la presence d'une carte que le
+produit a decide de ne jamais rendre. Il rejoint le sweep avec `24-ordre-clos`,
+`25-backlog-chantier`, `plan-sur-planning` B2 (porte `data-groupe-agent` disparue) et
+`verify:filtres` C2/C3.
+
+**`DEFAUT-1 fiche` est mort AUSSI, et non, le correctif de gel de 3b ne le fermera pas.** Jarvis
+supposait l'inverse ; la mesure dit non. Ce vecteur n'atteint la fiche qu'en cliquant la carte du
+planning, et cette carte n'existera jamais. Mesure du decor (12/09) : quatre ordres y sont poses, un
+SEUL est sans projet (`2026-07-26-1000-vigie-sans-projet`) et c'est precisement le dispatche. Il n'y
+a donc aucun chemin vers une fiche sans projet, et le gel est une propriete sans rapport.
+La PROPRIETE, elle, est VIVANTE et deja tenue : `FicheOrdre.tsx` rend "non rattache a un projet" des
+que `libelleProjet` rend `null`. Ce n'est donc pas la propriete qu'il faut retirer, c'est le vecteur
+qu'il faut re-router. **Reparation proposee au sweep, une ligne de decor** : poser un `order-ack`
+sur `vigie-sans-projet` pour qu'il ait une carte legitime en "En cours". Les deux assertions
+redeviennent exercables, et la ligne projet posee par ce lot fait passer celle du planning. Cela ne
+contredit pas la decision de Matteo, qui porte sur les dispatches-pas-accuses et non sur les accuses
+sans projet. Hors lot 3.
 
 **Preuves du lot 3a** (12/09, allegement pt8 : vecteurs du lot, `verify:berlioz`, `test:unit` ; la
 regression complete tournera a la derniere sous-PR du lot 3). Reference prise DANS LE WORKTREE sur
@@ -1191,8 +1210,9 @@ Portes conservees, verifiees avant de restyler : `data-surface="planning"`, la c
 `data-attend`, `data-badge-sur-main`, `data-plan`, `data-agent`.
 
 **OUVERT - ce que le lot 3a laisse, nomme.**
-- DEFAUT-1 planning et DEFAUT-1 fiche : rouges, cause diagnostiquee ci-dessus, decision produit chez
-  Matteo. Ne pas les re-diagnostiquer, la mesure est faite.
+- DEFAUT-1 planning et DEFAUT-1 fiche : rouges, cause diagnostiquee et decision PRISE (ci-dessus).
+  Les deux sont des vecteurs morts et relevent du sweep, pas du lot 3. Ne pas les re-diagnostiquer,
+  la mesure est faite ; la reparation par le decor est ecrite plus haut.
 - Le KPI de pied de carte (contexte, duree, heure) : source identifiee, non pose.
 - Le debordement "vingt livres" et le cas "agent sans ordre" : 3c.
 - La fiche d'ordre est encore FIGEE (`RosterWindow.tsx` l.92, un `OrderView` dans un `useState` jamais
