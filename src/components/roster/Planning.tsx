@@ -19,6 +19,7 @@ import type { AgentStatus, ObservedState, OrderView, Arbitrage, PlanningLine } f
 import { AgentAvatar } from "./AgentAvatar";
 import { NonMesure } from "./NonMesure";
 import { lecturePlan } from "@/lib/plan-agent.mjs";
+import { libelleProjet } from "@/lib/non-classe.mjs";
 import { deriverColonnes, agregerParColonne } from "@/lib/colonnes-planning.mjs";
 import { useState } from "react";
 import { uiSabotaged } from "@/lib/uiSabotage";
@@ -40,22 +41,56 @@ function ColonneVide() {
   return <p className="rk-libelle-fin px-1 py-2">Aucune carte</p>;
 }
 
+/** Le TON d'une colonne (maquette : .col, .col--live, .col--block).
+ *  "alerte" est un APLAT ORANGE sur l'en-tete entier : c'est le seul endroit du
+ *  tableau ou la couleur porte un etat, et Bloquee est le seul etat qui appelle
+ *  une action. */
+type TonColonne = "neutre" | "vif" | "alerte";
+
 function Colonne({
   libelle,
   count,
   children,
   derniere,
+  ton = "neutre",
 }: {
   libelle: string;
   count: number;
   children: React.ReactNode;
   derniere?: boolean;
+  ton?: TonColonne;
 }) {
+  const alerte = ton === "alerte";
   return (
     <div className={["flex min-w-0 flex-1 flex-col", derniere ? "" : "border-r border-rk-line"].join(" ")}>
-      <div className="flex flex-none items-baseline justify-between border-b border-rk-line px-3 py-2.5">
-        <span className="rk-libelle">{libelle}</span>
-        <span className="rk-libelle">{count > 0 ? count : ""}</span>
+      <div
+        className={[
+          "flex flex-none items-baseline justify-between border-b border-rk-line px-3 py-2.5",
+          alerte ? "bg-rk-accent" : "bg-rk-panel",
+        ].join(" ")}
+      >
+        <span className={["rk-libelle-fort", alerte ? "text-rk-accent-fg" : ""].join(" ")}>{libelle}</span>
+        {/* LE COMPTEUR NE S'AFFICHE PAS A ZERO : la colonne vide le dit deja en
+            toutes lettres, et un cadre vide serait un signe sans contenu.
+            L'ORANGE N'EST JAMAIS DU TEXTE SUR PAPIER ICI : sur l'aplat, le
+            chiffre est en --rk-accent-txt (#BE3B06, 4,64:1) et non en orange
+            vif (2,85:1, sous le seuil). La maquette pose du papier sur orange
+            pour le compteur ; l'app a tranche l'inverse au lot 0b, et cette
+            mesure vaut aussi ici. */}
+        {count > 0 && (
+          <span
+            className={[
+              "flex-none border px-1.5 text-[11px] leading-[1.5] font-bold tabular-nums",
+              alerte
+                ? "border-rk-panel bg-rk-panel text-rk-accent-txt"
+                : ton === "vif"
+                  ? "border-rk-act bg-rk-act text-rk-act-fg"
+                  : "border-rk-line text-rk-bright",
+            ].join(" ")}
+          >
+            {count}
+          </span>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
         <div className="flex flex-col gap-2">{children}</div>
@@ -67,9 +102,13 @@ function Colonne({
 /** Carte de backlog : badge agent + titre pousse par l'agent (rien invente). */
 function CarteBacklog({ slug, name, titre }: { slug: string; name: string; titre: string }) {
   return (
-    <div className="flex flex-col gap-1.5 border border-rk-line px-3 py-2.5">
-      <AgentBadge slug={slug} name={name} />
+    // PAS DE LIGNE PROJET ICI, et ce n'est pas un oubli : un chantier pousse par
+    // un agent vaut {ref, titre} et RIEN d'autre (schema minimal, projection-
+    // planning.mjs). La maquette dessine un projet sur ses cartes de backlog ;
+    // cette donnee n'a aucune source, on ne l'invente pas.
+    <div className="rk-carte flex flex-col gap-1.5 px-3 py-2.5">
       <span className="line-clamp-3 text-[12.5px] leading-[1.45] text-rk-bright">{titre}</span>
+      <AgentBadge slug={slug} name={name} />
     </div>
   );
 }
@@ -82,6 +121,7 @@ function CarteOrdre({
   o,
   badge_sur_main,
   accent,
+  vif,
   grise,
   onOuvrir,
   onArchiver,
@@ -90,7 +130,10 @@ function CarteOrdre({
   name: string;
   o: OrderView;
   badge_sur_main?: boolean;
+  /** Bloquee : filet ET ombre en orange (maquette .card--block). */
   accent?: boolean;
+  /** En cours : ombre dure d'encre (maquette .card--live). */
+  vif?: boolean;
   /** Carte archivee (done ET clos) : grisee, sans action archiver. */
   grise?: boolean;
   onOuvrir: () => void;
@@ -102,16 +145,27 @@ function CarteOrdre({
       type="button"
       onClick={onOuvrir}
       className={[
-        "flex w-full flex-col gap-1.5 border px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel",
-        accent ? "border-rk-line border-l-[3px] border-l-rk-accent" : "border-rk-line",
+        // LA CARTE EST LE COMPOSANT MAISON : `.rk-carte` porte la feuille et le
+        // filet plein. L'ombre passe par `.rk-ombre-dure`, seule classe qui leve
+        // le `box-shadow: none !important` de @layer base - une ombre ecrite en
+        // utilitaire ici ne se rendrait tout simplement pas.
+        "rk-carte flex w-full flex-col gap-1.5 px-3 py-2.5 text-left transition-colors duration-100 hover:bg-rk-sel",
+        accent ? "border-rk-accent rk-ombre-dure--accent" : "",
+        vif ? "rk-ombre-dure" : "",
         grise ? "opacity-55" : "",
       ].join(" ")}
     >
-      <AgentBadge slug={slug} name={name} />
+      {/* LA LIGNE PROJET de la maquette (.card-proj). `libelleProjet` rend la
+          valeur RESERVEE invisible : un ordre sans projet le dit en francais,
+          il ne montre jamais `__non-classe__` a l'ecran. */}
+      <span className="rk-libelle-fin truncate">
+        {libelleProjet(o.project) ?? "non rattaché"}
+      </span>
       <span className="line-clamp-2 text-[12.5px] leading-[1.45] font-semibold text-rk-bright">
         {o.title}
       </span>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+        <AgentBadge slug={slug} name={name} />
         <span className="rk-libelle-fin truncate">{o.order_id}</span>
         {badge_sur_main !== undefined && (
           // BADGE, pas gate (Lot C) : l'entree en Livree est deja acquise
@@ -180,6 +234,7 @@ function CarteEnCours({
         slug={slug}
         name={name}
         o={ordre}
+        vif
         onOuvrir={() => onOuvrir(ordre)}
         onArchiver={() => onArchiver(ordre.order_id)}
       />
@@ -187,7 +242,7 @@ function CarteEnCours({
   }
   const l = lecturePlan(statut, plan);
   return (
-    <div className="flex flex-col gap-1.5 border border-rk-line px-3 py-2.5" data-plan={l.genre}>
+    <div className="rk-carte rk-ombre-dure flex flex-col gap-1.5 px-3 py-2.5" data-plan={l.genre}>
       <AgentBadge slug={slug} name={name} />
       {l.genre === "illisible" ? (
         <span className="flex items-center gap-1.5">
@@ -250,7 +305,7 @@ function CarteBloquee({
     );
   }
   return (
-    <div className="flex flex-col gap-1.5 border border-rk-line border-l-[3px] border-l-rk-accent px-3 py-2.5">
+    <div className="rk-carte rk-ombre-dure--accent flex flex-col gap-1.5 border-rk-accent px-3 py-2.5">
       <AgentBadge slug={slug} name={name} />
       <span className="text-[12.5px] text-rk-bright">
         {nbArbitrages} arbitrage{nbArbitrages > 1 ? "s" : ""} en attente
@@ -307,7 +362,7 @@ export function Planning({
         {backlog.length === 0 && <ColonneVide />}
       </Colonne>
 
-      <Colonne libelle="En cours" count={encours.length}>
+      <Colonne libelle="En cours" count={encours.length} ton="vif">
         {encours.map((c) => (
           <CarteEnCours
             key={c.agent}
@@ -324,7 +379,7 @@ export function Planning({
         {encours.length === 0 && <ColonneVide />}
       </Colonne>
 
-      <Colonne libelle="Bloquée" count={bloquee.length}>
+      <Colonne libelle="Bloquée" count={bloquee.length} ton="alerte">
         {bloquee.map((c) => (
           <CarteBloquee
             key={c.agent}

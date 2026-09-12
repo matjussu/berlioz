@@ -736,6 +736,15 @@
   .rk-ombre-dure {
     box-shadow: var(--rk-ombre-dure) var(--rk-ombre);
   }
+  /* LE MEME DECALAGE, EN ORANGE. Reservee a ce qui attend une decision : la
+     carte Bloquee du planning (maquette berlioz-planning.html, .card--block).
+     L'ombre d'encre porte le relief ; celle-ci porte en plus un etat, et c'est
+     la seule raison qui justifie une seconde ombre dans le systeme.
+     Elle leve la meme regle `box-shadow: none` de @layer base que sa soeur -
+     un `shadow-[...]` pose a la main sur le composant ne se rendrait pas. */
+  .rk-ombre-dure--accent {
+    box-shadow: var(--rk-ombre-dure) var(--rk-accent);
+  }
   .rk-carte {
     background: var(--rk-panel);
     border: 1px solid var(--rk-rule);
