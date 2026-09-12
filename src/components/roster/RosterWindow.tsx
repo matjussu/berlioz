@@ -323,10 +323,6 @@ export function RosterWindow() {
               onDecide={r.decideApproval}
               onOuvrirAgent={ouvrirAgent}
               onOuvrirOrdre={setFiche}
-              onVoirPlanning={() => {
-                setOnglet("planning");
-                fermerDock();
-              }}
             />
           )}
           {onglet === "planning" && (

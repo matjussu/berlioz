@@ -935,6 +935,78 @@ effet sur un endormi (2a).
 **Lots 0, 1 et 2 : LIVRES (2a, 2b, 2c en production ; 2d en revue). Preuves ci-dessus. Lots 3 a 7 :
 voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
+**RETOUCHES D'ACCUEIL du 2026-09-12 (ordre de Matteo, 7 points ; PAS un lot de la refonte, le
+front 3-7 reste en pause jusqu'au reset de quota).** Branche `feature/berlioz-accueil-retouches`.
+
+1. La bande "au repos" (lot 1b) est RETIREE avec tout son etage : `ReposAccueil.tsx`, `lib/repos.mjs`,
+   son test, `verify/repos.verif.mjs`, le levier `repos-non-mesure-silencieux`, les deux scripts
+   `package.json` et le bloc CSS. Inventaire D7 avant geste : 4 fichiers citaient `ReposAccueil`, dont
+   2 en simple commentaire, et AUCUN consommateur mobile. Les deux gestes qu'elle portait survivent -
+   un ordre livre s'ouvre par l'onglet Planning, un agent silencieux par sa ligne de flotte.
+2. "Planning ->" ouvre `calendar.google.com` DEHORS, comme "Boite ->" ouvre Gmail. L'onglet Planning
+   ne bouge pas ; la prop `onVoirPlanning`, devenue morte, est retiree de la chaine.
+3. La legende de la flotte est retiree. **Elle servait de REPERE a 5 checks de placement**
+   (`verify:accord` x3, `verify:repos` x2), qui cherchaient `/^Agents · \d+$/` : re-vises sur
+   `[data-flotte]`. Sans cela ils auraient rougi sur un motif faux.
+4. L'axe d'un agent EN COURS court jusqu'a son onde (il s'arretait 104 px avant le bord pour une onde
+   de 32). Le masque CSS devient une bordure de boite (`right`) : **un masque laisse la boite pleine
+   largeur et ne cache que la peinture**, on aurait mesure la regle au lieu du rendu. L'ecart est
+   mesure sur les boites peintes, avec controle positif sur la ligne au repos.
+5. L'horloge du ciel perd son contour de 2 px, l'ombre portee est appuyee par l'opacite.
+   **CE QUE CELA RETIRE : la grande horloge ne tient PLUS 3:1 contre ses bandes claires**, et aucun
+   vecteur ne pretend le contraire (decision Matteo, sans reserve de contraste). Le piege evite : le
+   check de contraste ne serait PAS devenu rouge, il aurait lu l'ombre au lieu du contour et serait
+   reste vert en changeant de sujet. Remplace par une garantie de FORME qui rougit dans les deux sens
+   (une seule ombre : neuf = contour revenu, zero = horloge a plat) et un releve SANS SEUIL qui garde
+   les ratios dans la trace. `C6`, temoin du contour, retire avec son motif ecrit ; `C3` gagne
+   l'exigence que `--ciel-contour` ne revienne pas sans decision.
+6. L'etat ARRETE passe de la trame de tirets a une ligne plate attenuee ; la classe est renommee
+   `rk-sismo-silence` (elle s'appelait `rk-sismo-tirets` et il n'y a plus de tirets).
+7. La colonne de droite d'un agent ARRETE perd le creux hachure des jetons ; "arret" prend la ligne de
+   tete (14 px encre vive au lieu de 10 px attenue). Borne aux arretes : un VIVANT sans usage mesure
+   garde son creux, et le check mesure les DEUX moities pour qu'un retrait trop large se voie.
+
+**Preuves (12/09).** `tsc` et `vite build` exit 0 ; `test:unit` **351/351** ; `verify:ciel` 42,
+`verify:flotte` 30, `verify:accord` 27, tableau de bord 16, `verify:budget` 8 (p95 17 ms, 0 mise en
+page), `verify:contraste` 9 (**0 texte sous le seuil AA**), `verify:rideau` 46, `verify:theme` 22 :
+VERTS. `verify:berlioz` **28 OK / 4 FAIL, MEMES noms** que la reference (`DEFAUT-1 planning`,
+`DEFAUT-1 fiche`, `24-ordre-clos`, `25-backlog-chantier`), zero nouveau rouge. Leviers
+`ciel-toujours-jour` et `flotte-arret-muet` : rougissent toujours. Captures : les **4 ciels** ajoutes
+au jeu (aube, jour, crepuscule, nuit, demande de Matteo pour juger le point 5 a la recette) ; 16 des
+26 captures berlioz identiques a l'octet a `main`, et sur les 10 qui changent, 2 sont ETRANGERES au
+lot (`06` : date de creation du decor, 11 -> 12 sept. ; `11` : sonde horodatee), comme les 6 du
+rideau (heure reelle, deja nomme plus haut).
+
+### NON MESURE : la regression visuelle est ENTIEREMENT rouge, et c'est ANTERIEUR a ce lot
+
+`visual.spec.mjs` rend **11 echecs sur 11**, y compris sur des surfaces que ce lot ne touche pas :
+`panneau rituels vide`, `panneau canaux vide`, `creation d'agent`, `role-pairs`, `cartes provider`,
+`tableau de bord projet`, `vue mobile`. Deux d'entre eux ne comparent meme plus une image, ils
+expirent sur un element devenu invisible (`role-pairs`, `reglages-cartes-provider`).
+
+**L'attribution est mesuree, pas supposee.** `git merge-base --is-ancestor` etablit que
+`accueil-tableau-de-bord.png` et `accueil-arbitrages.png` datent de `3b83201` (08/09) et que **15
+commits** touchant le ciel, le tableau de bord et le CSS sont passes depuis - dont la refonte
+complete du ciel V7 (`beb0f37`, 11/09). Le diff le montre a l'oeil : l'attendu est l'ANCIEN bandeau
+horizontal en charte claire, le recu est le ciel V7 a bandes franches. Ce ne sont pas deux etats
+d'une meme surface. Aucune baseline n'a ete regeneree depuis les refontes des 10 et 11/09 (dates :
+26/07, 02/08, 20/08, 21/08, 08/09, 09/09, 10/09).
+
+**RIEN N'EST REGENERE ICI, et c'est la decision.** Repeindre des baselines que personne n'a nommees
+est le geste large qui a deja coute une fois (PR #13, `--update-snapshots` sur la suite entiere).
+Ce qu'il faudra faire, et qui appartient a Matteo : regenerer les 18 baselines APRES avoir REGARDE
+chaque image - une baseline enregistre ce qui EST, jamais ce qui devrait etre, et la relire est le
+seul moment ou elle mesure quelque chose.
+
+**Autre chose, vue a l'oracle et NON traitee ici (hors perimetre, preexistante)** : sur les quatre
+ciels, la carte "Aujourd'hui" est COUPEE en bas (le 3e mail, "FFF / Hier", est tronque par le bord
+de la carte). Identique sur la capture de `main` : ce lot ne l'introduit pas et n'y touche pas.
+
+**Non reproduit, non explique** : deux runs de la suite visuelle ont ete tues par le superviseur de
+tache ("low on memory") AVANT toute sortie, alors que la mesure prise juste apres montrait 3,4 Gi
+disponibles et que le meme test, relance seul, passe en 2,7 s pour 16 Mo. La cause reste inconnue ;
+elle est ecrite ici pour ne pas etre re-decouverte de zero.
+
 ---
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS

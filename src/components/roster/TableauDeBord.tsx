@@ -37,6 +37,22 @@ const CIEL_SABOTE = uiSabotaged("ciel-toujours-jour");
 /** La boite de reception Gmail, ouverte dans le navigateur du poste. */
 const BOITE_GMAIL = "https://mail.google.com/mail/u/0/#inbox";
 
+/**
+ * L'agenda Google, ouvert dans le navigateur du poste (retouche du 12/09/2026,
+ * point 2 de l'ordre de Matteo). "Planning ->" ouvrait l'onglet Planning DE
+ * BERLIOZ ; il ouvre desormais calendar.google.com dehors, exactement comme
+ * "Boite ->" ouvre Gmail - ce sont les deux gestes de la meme carte, et ils
+ * menaient a deux endroits de nature differente.
+ *
+ * AUCUN GESTE N'EST PERDU (D7) : l'onglet Planning de Berlioz reste dans la
+ * barre du haut, ou il a toujours ete, et c'est la seule porte qu'il ait jamais
+ * eue en propre. La prop `onVoirPlanning` qui portait ce lien a donc ete retiree
+ * de la chaine RosterWindow -> Accueil -> TableauDeBord au meme commit : une
+ * prop optionnelle devenue morte ne leve aucune erreur, elle attend juste d'etre
+ * recablee par erreur.
+ */
+const AGENDA_GOOGLE = "https://calendar.google.com/calendar/u/0/r";
+
 /** Ouvre une adresse dans le navigateur du systeme (bureau) ; hors bureau
  *  (navigateur de dev, verification), un nouvel onglet. */
 async function ouvrirDehors(url: string) {
@@ -475,10 +491,11 @@ function CarteNotes({ agenda }: { agenda: Agenda }) {
 }
 
 /**
- * Le ciel de l'accueil. `onVoirPlanning` : le lien "Planning ->" de la carte
- * Aujourd'hui, qui ouvre l'onglet du meme nom.
+ * Le ciel de l'accueil. Ses deux liens de carte, "Planning ->" et "Boite ->",
+ * ouvrent tous deux DEHORS depuis le 12/09 : l'agenda et la boite Google dans
+ * le navigateur du poste (voir AGENDA_GOOGLE plus haut).
  */
-export function TableauDeBord({ onVoirPlanning }: { onVoirPlanning?: () => void }) {
+export function TableauDeBord() {
   const agenda = useAgenda();
   const gmail = useGmail();
   const { hh, mm, t } = useHeureMinute();
@@ -500,7 +517,7 @@ export function TableauDeBord({ onVoirPlanning }: { onVoirPlanning?: () => void 
         <section aria-label="Aujourd'hui" className="rk-ciel-carte rk-ombre-dure">
           <EnteteCarte
             titre="Aujourd'hui"
-            droite={onVoirPlanning ? { libelle: "Planning →", geste: onVoirPlanning } : undefined}
+            droite={{ libelle: "Planning →", geste: () => void ouvrirDehors(AGENDA_GOOGLE) }}
           />
           <Creneaux agenda={agenda} t={t} />
           <Emails gmail={gmail} />

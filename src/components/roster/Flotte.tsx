@@ -34,14 +34,32 @@
 //  - le role d'un agent reste son plan quand il en a un (Progression), comme
 //    le registre d'avant ; son etat est dit par la puce (ChipEtat, langage 1l) ;
 //  - un agent arrete ou endormi GARDE ses traits des dix dernieres minutes,
-//    attenues, par-dessus ses tirets. La maquette ne dessine rien sur une ligne
-//    coupee ; le registre d'avant les montrait, et les retirer serait perdre une
-//    information sans decision (D7). Vu a l'oracle de la capture 01 du jeu
-//    berlioz (11/09) : Vigie, arretee, y perdait ses trois motifs.
+//    attenues, par-dessus sa ligne de silence. La maquette ne dessine rien sur
+//    une ligne coupee ; le registre d'avant les montrait, et les retirer serait
+//    perdre une information sans decision (D7). Vu a l'oracle de la capture 01
+//    du jeu berlioz (11/09) : Vigie, arretee, y perdait ses trois motifs.
 //
-// LES PORTES DU REGISTRE D'AVANT SONT GARDEES : une ligne est un `button` qui
-// porte le nom de l'agent (verify/portes.mjs l.47), et ce nom porte la classe
-// `uppercase` (verify/ciel.verif.mjs, verify/accueil-tableau-de-bord.verif.mjs).
+// RETOUCHES D'ACCUEIL DU 12/09/2026 (ordre de Matteo, points 3, 6 et 7) :
+//  - LA LEGENDE A ETE RETIREE (point 3). La tete portait "Agents · N",
+//    "activite des 10 dernieres minutes" et "jetons · depuis" ; le compte
+//    d'agents est deja en haut a droite de la barre haute, et les deux autres
+//    libelles nommaient des colonnes que leur contenu nomme deja. ATTENTION,
+//    c'etait aussi un REPERE DE VECTEUR : accord.verif.mjs et repos.verif.mjs
+//    localisaient le registre en cherchant /^Agents · \d+$/. La porte stable
+//    est `[data-flotte]`, et les vecteurs ont ete re-vises dessus au meme
+//    commit - sans quoi ils auraient rougi sur un motif faux.
+//  - L'ETAT ARRETE N'EST PLUS UNE TRAME DE TIRETS mais une LIGNE PLATE
+//    ATTENUEE qui dit le silence (point 6). La classe a ete renommee
+//    `rk-sismo-silence` : elle s'appelait `rk-sismo-tirets` et il n'y a plus de
+//    tirets - un nom qui decrit ce que la chose ne fait plus attend d'etre cite.
+//  - LA COLONNE DE DROITE D'UN AGENT ARRETE NE PORTE PLUS LE CREUX DES JETONS
+//    (point 7). Le creux hachure du non-mesure y voisinait le mot "arret", et
+//    deux marques grises l'une contre l'autre se lisaient comme une seule tache.
+//    "arret" prend la ligne de tete, celle qui porte l'etat ; les jetons ne
+//    s'affichent que s'ils sont MESURES. C'est un retrait D7 assume et borne aux
+//    agents arretes : sur un agent VIVANT, des jetons non mesures gardent leur
+//    creux, parce que la place est alors vide de tout autre sens et qu'un blanc
+//    s'y lirait "zero".
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActiviteView, AgentStatus, ObservedState } from "@/lib/agentHost";
@@ -96,7 +114,7 @@ function Sismographe({ activite, etat, t }: { activite: ActiviteView | undefined
         role="img"
         aria-label={`${tr === "coupe" ? "Arrêté : le signal est coupé" : "Endormi : le signal est en veille"} ; ${recit}`}
       >
-        <span aria-hidden className="rk-sismo-tirets" />
+        <span aria-hidden className="rk-sismo-silence" />
         <span aria-hidden className="rk-sismo-prise" />
         {traits && <Traits traits={traits} />}
       </span>
@@ -180,18 +198,20 @@ function Ligne({
         </span>
       </span>
       <Sismographe activite={activite} etat={etat} t={t} />
-      <span className="rk-flotte-cout">
-        <b>{d.jetons != null ? formatTokens(d.jetons) : <NonMesure quoi="Jetons" />}</b>
-        <span>
-          {d.arrete
-            ? d.arret
-              ? `arrêt ${formatClock(d.arret)}`
-              : "arrêt"
-            : d.depuis
-              ? formatRelative(d.depuis).replace(/^il\s*y\s*a\s*/u, "")
-              : "—"}
+      {/* ARRETE : l'etat prend la ligne de tete, et les jetons ne suivent que
+          s'ils sont mesures - jamais un creux (point 7 du 12/09, ci-dessus).
+          VIVANT : les jetons d'abord, "depuis" dessous, inchanges. */}
+      {d.arrete ? (
+        <span className="rk-flotte-cout rk-flotte-cout--arret">
+          <b>{d.arret ? `arrêt ${formatClock(d.arret)}` : "arrêt"}</b>
+          {d.jetons != null && <span>{formatTokens(d.jetons)}</span>}
         </span>
-      </span>
+      ) : (
+        <span className="rk-flotte-cout">
+          <b>{d.jetons != null ? formatTokens(d.jetons) : <NonMesure quoi="Jetons" />}</b>
+          <span>{d.depuis ? formatRelative(d.depuis).replace(/^il\s*y\s*a\s*/u, "") : "—"}</span>
+        </span>
+      )}
     </button>
   );
 }
@@ -256,11 +276,6 @@ export function Flotte({
 
   return (
     <div data-flotte data-cache={visible ? undefined : ""} className="rk-flotte">
-      <div className="rk-flotte-tete">
-        <span className="rk-libelle">Agents · {order.length}</span>
-        <span className="rk-libelle">activité des {FENETRE_MIN} dernières minutes</span>
-        <span className="rk-libelle text-right">jetons · depuis</span>
-      </div>
       <div className="rk-flotte-lignes">
         {etats.map(([slug, etat]) => {
           const a = agents[slug];

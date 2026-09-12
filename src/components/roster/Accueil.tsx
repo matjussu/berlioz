@@ -29,7 +29,6 @@
 import type { AgentStatus, ApprovalEntry, ObservedState, ActiviteView, OrderView, Arbitrage } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
 import { BandeauxAccord } from "./BandeauAccord";
-import { ReposAccueil } from "./ReposAccueil";
 // LE CONTRAT PARTAGE AVEC LE TELEPHONE. Fichier physique unique : la selection
 // de ce qui attend, la phrase du vide et le libelle d'un rattachement absent
 // sont les MEMES des deux cotes. Les redire ici rouvrirait la divergence que
@@ -464,7 +463,6 @@ export function Accueil({
   onDecide,
   onOuvrirAgent,
   onOuvrirOrdre,
-  onVoirPlanning,
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
@@ -485,8 +483,6 @@ export function Accueil({
   onDecide: (id: string, d: "approved" | "denied") => void;
   onOuvrirAgent: (slug: string) => void;
   onOuvrirOrdre: (o: OrderView) => void;
-  /** Le lien "Planning ->" du ciel : ouvre l'onglet Planning. */
-  onVoirPlanning?: () => void;
 }) {
   const file = fileDApprobation(approvals);
   const depliee = selection ? file.find((d) => d.approval_id === selection) : null;
@@ -520,7 +516,7 @@ export function Accueil({
       {/* LE CIEL (refonte V7, lot 1a) : la rangee haute de la maquette, tout
           en haut de la home, au-dessus des arbitrages, de la file et du registre.
           Horloge, agenda, emails et notes reels ; porte `tableau-de-bord`. */}
-      <TableauDeBord onVoirPlanning={onVoirPlanning} />
+      <TableauDeBord />
       {/* LA CHARNIERE DES DECISIONS (refonte V7, lot 1b) : entre le ciel et la
           flotte, l'accord, les arbitrages, puis la cascade ou la file depliee.
           C'est CE QUI DEFILE quand la fenetre est courte (spec V7 §2) : la zone
@@ -594,21 +590,14 @@ export function Accueil({
           null
         )}
       </div>
-      {/* L'ACCUEIL AU REPOS (lot 1b, arbitrage Jarvis du 11/09) : seulement
-          quand RIEN n'attend - ni accord, ni arbitrage, ni ordre bloque ou en
-          cours. La zone a vecu (db5c725) et ete retiree (b50680d) : voir
-          l'en-tete de ReposAccueil.tsx. Elle se retire d'elle-meme si ses trois
-          colonnes mesurees sont vides. */}
-      {file.length === 0 && milieuVide && compteEnAttente(arbitrages) === 0 && (
-        <ReposAccueil
-          ordres={ordres}
-          order={order}
-          agents={agents}
-          activite={activite}
-          onOuvrirOrdre={onOuvrirOrdre}
-          onOuvrirAgent={onOuvrirAgent}
-        />
-      )}
+      {/* L'ACCUEIL AU REPOS A ETE RETIRE LE 12/09/2026 (retouches d'accueil,
+          point 1, decision D7 de Matteo). La bande a vecu trois fois : posee par
+          db5c725 (31/07), retiree par b50680d (04/09), rappelee par la spec V7
+          et reposee au lot 1b (11/09). Elle part cette fois avec tout son etage
+          - ReposAccueil.tsx, lib/repos.mjs, son test, son vecteur et son levier.
+          Ses deux gestes survivent ailleurs, sans quoi le retrait aurait coute
+          une porte : un ordre livre s'ouvre depuis l'onglet Planning, un agent
+          silencieux depuis sa ligne de flotte, juste dessous. */}
       </div>
 
       {/* LA FLOTTE (refonte V7, lot 1c) : une ligne par agent, le sismographe

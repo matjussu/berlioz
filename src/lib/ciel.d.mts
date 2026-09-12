@@ -13,7 +13,6 @@ export interface PaletteCiel {
   ombreCarte: string;
   ombreHorloge: string;
   /** Contour dur et opaque de l'horloge : ce qui porte sa lisibilite. */
-  contour: string;
 }
 
 export const ETATS_CIEL: readonly EtatCiel[];
