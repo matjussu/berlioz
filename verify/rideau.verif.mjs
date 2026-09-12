@@ -359,15 +359,25 @@ let R1 = null;
     );
     const vol = presents(j).find((e) => e.phase === "vol" && /scale\(/.test(e.transform));
     const echelle = vol ? Number(vol.transform.match(/scale\(([\d.]+)\)/)?.[1]) : NaN;
+    // R1 A ETE RETOURNE LE 12/09, ET C'EST UN COMPORTEMENT DECIDE, PAS UNE PERTE
+    // SUBIE. Il exigeait l'inverse : "sans agent (premier lancement, pas de
+    // ciel), l'horloge VOLE vers la barre haute". L'horloge de la barre a ete
+    // supprimee (finitions d'accueil, point 1, decision de Matteo), donc le
+    // rideau n'a plus AUCUNE cible au premier lancement - le ciel n'existe que
+    // sur l'onglet Accueil et seulement avec au moins un agent.
+    //
+    // Le check ne disparait pas : il est RETOURNE. Un comportement qu'on decide
+    // et que plus aucune assertion ne garde est un comportement orphelin, et il
+    // se fait « reparer » par le premier qui le croise. On exige donc
+    // explicitement la coupe, et l'absence de la cible qui la cause.
     check(
-      echelle > 0 && echelle < 0.2,
-      `R1 sans agent (premier lancement, pas de ciel), l'horloge VOLE vers la barre haute (transform : ${vol?.transform ?? "jamais pose"})`,
+      vol === undefined,
+      `R1 sans agent et sans horloge de barre : le rideau COUPE au lieu de voler, faute de cible (vol : ${vol ? vol.transform : "aucun"})`,
     );
-    const cibleVisible = await s.page.evaluate(() => {
-      const h = document.querySelector('[data-surface="barre-haute"] [data-horloge]');
-      return h ? getComputedStyle(h).visibility : null;
-    });
-    check(cibleVisible === "visible", `R1 apres l'atterrissage, l'horloge de la barre est rendue a la vue (${cibleVisible})`);
+    const cibleVisible = await s.page.evaluate(
+      () => !!document.querySelector('[data-surface="barre-haute"] [data-horloge]'),
+    );
+    check(cibleVisible === false, `R1 l'horloge de la barre haute n'existe plus (presente : ${cibleVisible})`);
     check(s.consoleErrors.length === 0, `R1 aucune erreur console : ${s.consoleErrors.join(" | ")}`);
     const ready = premiereLigneEvt(s.trames.recues, "supervisor.ready");
     const quota = premiereLigneEvt(s.trames.recues, "quota.observed");
@@ -453,13 +463,18 @@ let R2 = null;
       echelle > 0.3 && echelle < 1,
       `R3 l'horloge VOLE vers la grande horloge du CIEL, pas vers la barre (echelle ${Number.isFinite(echelle) ? echelle.toFixed(3) : "jamais posee"})`,
     );
+    // IL N'Y A PLUS QU'UNE HORLOGE (12/09, point 1 : celle de la barre est
+    // supprimee). Ce bloc lisait `getComputedStyle` sur les DEUX ; sur un noeud
+    // disparu il aurait leve une TypeError et fait tomber le vecteur sur une
+    // panne au lieu d'une mesure. On lit donc la seule qui reste, et on exige
+    // l'absence de l'autre - une absence voulue se garde, sinon elle se comble.
     const visibles = await s.page.evaluate(() => ({
       ciel: getComputedStyle(document.querySelector("[data-horloge-ciel]")).visibility,
-      barre: getComputedStyle(document.querySelector('[data-surface="barre-haute"] [data-horloge]')).visibility,
+      barrePresente: !!document.querySelector('[data-surface="barre-haute"] [data-horloge]'),
     }));
     check(
-      visibles.ciel === "visible" && visibles.barre === "visible",
-      `R3 apres l'atterrissage, les deux horloges sont a la vue (ciel ${visibles.ciel}, barre ${visibles.barre})`,
+      visibles.ciel === "visible" && visibles.barrePresente === false,
+      `R3 apres l'atterrissage, la grande horloge est a la vue et la barre n'en porte plus (ciel ${visibles.ciel}, barre presente ${visibles.barrePresente})`,
     );
     check(s.consoleErrors.length === 0, `R3 aucune erreur console : ${s.consoleErrors.join(" | ")}`);
   } finally {
@@ -771,16 +786,19 @@ if (!REPONSES) {
       await s.page.waitForTimeout(200);
       const j = await s.journal();
       const vol = presents(j).some((e) => e.phase === "vol");
-      const cible = await s.page.evaluate(() => {
-        const h = document.querySelector('[data-surface="barre-haute"] [data-horloge]');
-        if (!h) return null;
-        const b = h.getBoundingClientRect();
-        const au = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-        return { largeur: Math.round(b.width), visible: !!au && (au === h || h.contains(au)) };
-      });
+      // G2 SUIVAIT UNE CONDITION QUI N'EN EST PLUS UNE. Il mesurait "ce que la
+      // barre montre vraiment, dans les deux sens" : vol si son horloge etait a
+      // l'ecran, coupe sinon. Cette horloge est SUPPRIMEE depuis le 12/09
+      // (finitions, point 1) : la branche "visible" est morte, et le ternaire
+      // serait toujours evalue du meme cote. Il PASSERAIT - par accident - en
+      // affichant un message qui parle d'un element absent, c'est-a-dire un vert
+      // qui ment sur son motif. On ecrit donc la realite decidee, et on la garde.
+      const cibleBarre = await s.page.evaluate(
+        () => !!document.querySelector('[data-surface="barre-haute"] [data-horloge]'),
+      );
       check(
-        cible?.visible ? vol : !vol,
-        `G2 1024 x 700 : ${cible?.visible ? "l'horloge de la barre est a l'ecran, et le rideau y vole" : "l'horloge de la barre n'est PAS a l'ecran, et le rideau coupe au lieu de voler"} (cible ${JSON.stringify(cible)}, vol : ${vol})`,
+        cibleBarre === false && !vol,
+        `G2 1024 x 700 : la barre ne porte plus d'horloge (presente : ${cibleBarre}), et sans cible le rideau COUPE au lieu de voler (vol : ${vol})`,
       );
     } finally {
       await s.close();

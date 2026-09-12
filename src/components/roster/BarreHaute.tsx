@@ -29,14 +29,19 @@
 //   4. le logotype BERLIOZ, la plaque reste   (fenetre < 1180 px)
 //   5. le libelle du theme, le carre reste    (fenetre < 1200 px)
 // Ce qui ne part JAMAIS : les cinq onglets, les deux pourcentages, le compte
-// d'agents, l'heure. Mesure du debord aux trois largeurs, et temoin qui sait
-// rougir : verify/barre-haute.verif.mjs (`pnpm verify:barre`).
+// d'agents. Mesure du debord aux trois largeurs, et temoin qui sait rougir :
+// verify/barre-haute.verif.mjs (`pnpm verify:barre`).
+//
+// CETTE LISTE DISAIT "et l'heure" JUSQU'AU 12/09. L'horloge a ete retiree de la
+// barre (finitions d'accueil, point 1, decision de Matteo) : la phrase est
+// corrigee ici plutot que laissee derriere, parce qu'une promesse fausse dans un
+// en-tete ne plante jamais - elle attend d'etre citee. Ce que le retrait coute
+// est ecrit au point de suppression, plus bas, et au BACKLOG.
 
 import type { QuotaView } from "@/lib/agentHost";
 import { JaugeQuota } from "./JaugeQuota";
 import { InterrupteurTheme } from "./InterrupteurTheme";
 import { MarqueBerlioz } from "./MarqueBerlioz";
-import { Horloge } from "./Horloge";
 
 export type Onglet = "accueil" | "planning" | "graphe" | "projets" | "reglages";
 
@@ -177,7 +182,19 @@ export function BarreHaute({
           </span>
           <span className="rk-libelle-fin">actifs</span>
         </span>
-        <Horloge />
+        {/* L'HORLOGE A ETE RETIREE DE LA BARRE le 12/09 (finitions d'accueil,
+            point 1, decision de Matteo : doublon avec la grande horloge du ciel).
+            CE QUE CELA COUTE, ecrit ici et au BACKLOG : le ciel n'existe que sur
+            l'onglet Accueil ET seulement s'il y a au moins un agent. Sur
+            Planning, Graphe, Projets, Reglages, et au premier lancement, il n'y a
+            donc PLUS D'HEURE nulle part. Et le rideau de chargement perd sa cible
+            de repli : au premier lancement il COUPE au lieu de voler
+            (RideauChargement.tsx, et verify:rideau l'asserte). Matteo assume et
+            reprendra ; l'option gardee au BACKLOG est le masquage CONDITIONNEL,
+            qui rendrait l'heure partout sauf la ou le ciel la montre deja.
+            `useHeureMinute` n'est PAS touche : il vit dans le meme fichier
+            Horloge.tsx et reste la source d'heure du ciel, de la flotte et du
+            rideau. */}
       </div>
     </header>
   );

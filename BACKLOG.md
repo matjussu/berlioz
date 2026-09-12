@@ -1008,8 +1008,12 @@ disponibles et que le meme test, relance seul, passe en 2,7 s pour 16 Mo. La cau
 elle est ecrite ici pour ne pas etre re-decouverte de zero.
 
 **FINITIONS D'ACCUEIL du 2026-09-12 (ordre `2026-09-12-1516`, 3 points demandes apres la recette).
-LIVRE : le POINT 2 SEUL. Les points 1 et 3 sont BLOQUES chez Matteo, rien n'en est ecrit.**
-Branche `feature/berlioz-accueil-finitions`.
+LES TROIS SONT LIVRES.** Branche `feature/berlioz-accueil-finitions`.
+
+Les points 1 et 3 ont d'abord ete BLOQUES par moi, mesures a l'appui, parce qu'ils retiraient plus
+que ce que leur enonce laissait voir. Matteo a tranche : **"Non on supprime, on reviendra dessus
+apres, je m'en occuperai."** Suppression franche des deux, pertes assumees, reprise par lui plus
+tard. Ce qui suit ancre ces pertes pour que la reprise ne reparte pas de zero.
 
 **Point 2 - le ciel respire.** Padding de la rangee `30px 26px` -> `40px 30px 36px`, gap 24 -> 28,
 listes `creneaux / mails / notes` 132 / 138 / 168 -> 170 / **178** / 212, et une MARGE de 16 px avant
@@ -1039,20 +1043,66 @@ d'`accord` montre le decalage assume : ciel jusqu'a 356, zone qui s'arrete a 734
 750, et le registre recoit toujours le clic. `verify:berlioz` **28 OK / 4 FAIL, MEMES noms** que la
 reference, zero nouveau rouge. AUCUNE baseline regeneree (D8, lot 7).
 
-**Points 1 et 3 : BLOQUES, et voici ce que la mesure a trouve.**
-- **Point 1 (retirer la petite horloge de la barre haute).** Ce n'est pas un doublon simple. Le ciel
-  n'existe que sur l'onglet Accueil ET seulement si `order.length > 0` : sur Planning, Graphe,
-  Projets et Reglages, et au tout premier lancement, la petite horloge est la SEULE de
-  l'application. Elle est de plus la CIBLE DE REPLI du vol du rideau de chargement
-  (`RideauChargement.tsx`, `CIBLES_HORLOGE`), ce que `rideau.verif` tient en R1 ("sans agent, pas de
-  ciel, l'horloge vole vers la barre haute") et en G2 a 1024 x 700. La retirer, c'est un rideau qui
-  "coupe au lieu de voler" au premier ecran que voit un nouvel utilisateur.
-- **Point 3 (retirer le ChipEtat de la flotte).** Deux pertes mesurees. (a) ENDORMI devient indistinct
-  d'ARRETE : nom, traits du sismographe, avatar et colonne de droite sont IDENTIQUES pour les deux
-  (`droiteLigne` pose `arrete = etat === "arrete" || etat === "endormi"`), et la seule difference
-  restante est `border-style: dashed` sur une prise de 9 px. (b) Plus grave et non anticipe : ERREUR
-  devient indistinct d'ARRETE, car `etatLigne` mappe `stopped` ET `error` sur `"arrete"` - le chip est
-  le seul endroit de la flotte qui montre une panne.
+### Points 1 et 3 : SUPPRIMES sur decision de Matteo - ce qui est perdu, et par ou reprendre
+
+Les deux retraits sont faits franchement. Ce qui suit n'est pas un regret : c'est l'ancrage de la
+reprise que Matteo a annoncee ("on reviendra dessus apres, je m'en occuperai"). **Les garanties ont
+ete RETOURNEES, pas supprimees** : chaque comportement decide est desormais assere en propre, sinon
+il serait devenu un comportement orphelin que le premier passant "repare".
+
+**Point 1 - la petite horloge de la barre haute est retiree.** Deux pertes, mesurees avant le geste :
+- **Il n'y a plus d'heure hors de l'accueil.** Le ciel n'existe que sur l'onglet Accueil ET seulement
+  si `order.length > 0`. Sur **Planning, Graphe, Projets, Reglages**, et au **tout premier lancement**
+  (ou c'est `FirstLaunch` qui s'affiche), l'application ne montre plus l'heure nulle part.
+- **Le rideau de chargement a perdu sa cible de repli.** `CIBLES_HORLOGE` n'a plus qu'une entree, la
+  grande horloge du ciel. Au premier lancement il n'y a pas de ciel : le rideau **COUPE au lieu de
+  voler**. `rideau.verif` R1 et G2 ont ete RETOURNES pour asserter cette coupe ; `theme-bascule` exige
+  l'absence de l'horloge, et son controle positif ne tient plus qu'au compteur d'agents (nomme sur
+  place).
+- **Option de reprise, prete a l'emploi : (b) le masquage CONDITIONNEL** - garder l'horloge dans la
+  barre et la masquer seulement quand la grande horloge est a l'ecran (onglet accueil + au moins un
+  agent). Le doublon disparait la ou il gene, l'heure reste partout ailleurs, et le rideau retrouve
+  son repli. Cout connu : R3 exige aujourd'hui une seule horloge a l'atterrissage, il faudrait
+  re-traiter l'ordre des deux (le vol arrive sur une horloge qui se retire juste apres).
+
+**Point 3 - le ChipEtat est retire de la flotte.** Deux indistinctions creees, la seconde etant la
+plus lourde :
+- **ENDORMI n'est plus distinct d'ARRETE.** Nom, traits du sismographe, avatar et colonne de droite
+  sont IDENTIQUES pour les deux (`droiteLigne` pose `arrete = etat === "arrete" || etat ===
+  "endormi"`). La seule difference restante est `border-style: dashed` sur une prise de 9 px : une
+  distinction a la loupe, pas a l'oeil.
+- **ERREUR n'est plus distinct d'ARRETE, et personne ne l'avait anticipe.** `etatLigne` mappe
+  `stopped` ET `error` sur `"arrete"` ; le chip etait le seul endroit de la flotte qui separait les
+  deux, par son orange. **Consequence a dire sans detour : une panne d'agent ne se voit plus sur
+  l'ecran d'accueil**, c'est-a-dire sur celui qu'on regarde le matin pour savoir ce qui va mal. Elle
+  reste visible dans la fiche de l'agent (`AgentPane`, `PanneauAgent`), ou le chip demeure.
+- **Option de reprise, prete a l'emploi : (c) trois signes sur la prise du sismographe** - prise
+  pleine pour arrete, en tirets pour endormi, ORANGE pour erreur, avec un check qui mesure les trois.
+  Cout connu : ca deplace l'information dans un signe qu'il faut apprendre au lieu d'un mot qu'on lit.
+- `flotte.verif` exige desormais qu'AUCUNE ligne ne porte de chip : l'absence est gardee, elle ne se
+  comblera pas toute seule.
+
+**Preuves des points 1 et 3.** `verify:rideau` **46 VERTES**, dont les trois checks RETOURNES : "R1
+sans agent et sans horloge de barre : le rideau COUPE au lieu de voler, faute de cible", "R1 l'horloge
+de la barre haute n'existe plus", "G2 1024 x 700 : la barre ne porte plus d'horloge, et sans cible le
+rideau COUPE". `verify:theme` **22**, dont "a 1024 la barre ne porte plus d'horloge".
+`verify:barre` **38**. `verify:flotte` **31**, dont "1 aucune ligne ne porte de chip d'etat".
+
+**UNE NUANCE D'HONNETETE SUR UN SEUIL QUE J'AI BAISSE.** Le controle positif de `verify:theme`
+comptait les porteurs de `data-chiffre` et exigeait `>= 2`, motif ecrit : l'horloge et le compteur
+d'agents sont "toujours rendus", contrairement aux pourcentages de quota qui dependent d'un appel
+reseau reel. En retirant l'horloge j'ai passe ce seuil a `>= 1`, en anticipant un rouge. **Le run
+montre 3 porteurs** (`quota-cinq-heures`, `quota-sept-jours`, `agents`) : les quotas etaient la ce
+jour-la, donc le seuil a 2 n'aurait PAS rougi. Ma baisse n'etait pas exigee par la mesure.
+
+Elle reste juste sur le fond - il ne demeure qu'UN porteur inconditionnel, le compteur d'agents, les
+deux autres pouvant manquer un jour ou l'endpoint usage repond 429 - mais il faut lire ce seuil pour
+ce qu'il est devenu : une garantie sans marge. Le jour ou le compteur d'agents bougera a son tour,
+c'est un porteur qu'il faudra reposer, pas le seuil qu'il faudra baisser encore. C'est ecrit dans le
+vecteur, a l'endroit ou quelqu'un le lira.
+
+**Le defaut "carte Aujourd'hui coupee en bas", nomme plus haut comme preexistant, est RESOLU par le
+point 2** (voir sa nuance 1440/2560 contre 1024 x 700). Il n'est plus a reprendre.
 
 ---
 

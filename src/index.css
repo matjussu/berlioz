@@ -1472,7 +1472,9 @@
     letter-spacing: .08em;
     color: var(--rk-bright);
   }
-  .rk-flotte-chip { flex: none; }
+  /* `.rk-flotte-chip` est RETIREE le 12/09 (finitions, point 3) : le chip d'etat
+     ne vit plus dans la flotte. Il reste dans la fiche d'agent, qui a ses
+     propres regles - la classe n'avait qu'un seul consommateur, ici. */
   .rk-flotte-role {
     display: block;
     margin-top: 2px;

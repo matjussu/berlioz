@@ -190,8 +190,14 @@ async function jouer(sabotage = null) {
       // l'endpoint usage OAuth, qui est un appel reseau reel. Une assertion qui
       // ne portait que sur eux rendait une liste VIDE les jours ou l'appel
       // echoue - et une preuve portant sur zero element n'est pas une preuve.
-      // L'horloge et le compteur d'agents, eux, sont toujours la : le compte
-      // ci-dessous est le controle positif de la sonde.
+      // LE CONTROLE POSITIF NE TIENT PLUS QU'A UN PIED, et il faut le dire. Ce
+      // commentaire nommait DEUX porteurs toujours presents, l'horloge et le
+      // compteur d'agents. L'horloge de la barre a ete supprimee le 12/09
+      // (finitions d'accueil, point 1) : il ne reste que le COMPTEUR D'AGENTS
+      // pour garantir que cette sonde ne mesure pas une liste vide. Il suffit -
+      // il est inconditionnel, contrairement aux pourcentages de quota - mais la
+      // marge a disparu, et le jour ou le compteur bougera a son tour, c'est ici
+      // qu'il faudra reposer un porteur avant de conclure quoi que ce soit.
       const pct = [...h.querySelectorAll("[data-chiffre]")].map((el) => {
         const r = el.getBoundingClientRect();
         const dehors = r.right <= cadre.left || r.left >= cadre.right;
@@ -202,7 +208,11 @@ async function jouer(sabotage = null) {
         debord: h.scrollWidth - h.clientWidth,
         page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         interrupteurDedans: dedans('button[data-action="basculer-theme"]'),
-        horlogeDedans: dedans("[data-horloge]"),
+        // L'horloge de la barre a ete supprimee le 12/09 (finitions, point 1) :
+        // ce qu'on mesure ici est desormais son ABSENCE. `dedans` sur un noeud
+        // disparu rendrait un faux tranquille ; on lit donc la presence en
+        // propre, et le check plus bas exige qu'elle soit fausse.
+        horlogeAbsente: document.querySelector('[data-surface="barre-haute"] [data-horloge]') === null,
         pct,
       };
     });
@@ -253,11 +263,23 @@ try {
     `a 1024 la barre haute ne deborde plus (barre ${v.barre1024?.debord} px, page ${v.barre1024?.page} px ; 483 px de debord sur main avant ce lot)`,
   );
   check(v.barre1024?.interrupteurDedans === true, "a 1024 l'interrupteur de theme est entierement dans la barre");
-  check(v.barre1024?.horlogeDedans === true, "a 1024 l'horloge est entierement dans la barre (elle en sortait avant ce lot)");
+  // RETOURNE LE 12/09 (finitions, point 1). Ce check exigeait que l'horloge soit
+  // entierement DANS la barre a 1024 - elle en sortait avant le lot 0a. Elle a
+  // ete SUPPRIMEE : on exige desormais son absence. Un check qui teste la place
+  // d'un element disparu rendrait `undefined === true`, donc un rouge qui ne
+  // parle pas de l'ecran ; retourne, il garde la decision au lieu de la subir.
+  check(v.barre1024?.horlogeAbsente === true, "a 1024 la barre ne porte plus d'horloge (retiree le 12/09, point 1)");
   check(
-    // >= 2 : l'horloge et le compteur d'agents sont toujours rendus. Un compte
-    // plus bas veut dire que la sonde n'a rien trouve, pas que tout va bien.
-    (v.barre1024?.pct ?? []).length >= 2 &&
+    // >= 1 DEPUIS LE 12/09, ET LE SEUIL A BAISSE POUR UNE RAISON, PAS PAR CONFORT.
+    // Il valait 2 : l'horloge de la barre et le compteur d'agents, tous deux
+    // inconditionnels, servaient de controle positif a cette sonde - un compte
+    // plus bas voulait dire qu'elle n'avait rien trouve, pas que tout allait
+    // bien. L'horloge a ete SUPPRIMEE (finitions, point 1) : il ne reste qu'un
+    // seul porteur inconditionnel, le compteur d'agents. Le controle positif
+    // tient encore, mais sans marge - le jour ou le compteur bougera a son tour,
+    // ce seuil tombera a zero et la sonde passera au vert sur une liste vide.
+    // C'est ecrit ici pour que ce jour-la on repose un porteur, pas le seuil.
+    (v.barre1024?.pct ?? []).length >= 1 &&
       v.barre1024.pct.every((p) => p.entier || p.dehors),
     `a 1024 aucun nombre de la barre n'est coupe en deux, sur ${
       (v.barre1024?.pct ?? []).length
