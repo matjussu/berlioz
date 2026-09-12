@@ -43,17 +43,27 @@ export function etatCiel(heure, { sabote = false } = {}) {
 // les tests peuvent en MESURER les contrastes. Chaque bande est [couleur, fin en
 // % de la hauteur] ; elle commence ou finit la precedente.
 //
-// UNE SEULE VALEUR N'EST PAS DE LA MAQUETTE : `contour`. Les chiffres blancs de
-// l'horloge ne tiennent pas le seuil de 3:1 contre les bandes claires (mesure du
-// 11/09, formule de verify/contraste-clair : aube 1,71:1, jour 1,74:1,
-// crepuscule 2,04:1), et une ombre DECALEE ne compte pas pour WCAG. L'horloge
-// porte donc un contour dur de 2 px, OPAQUE, a la teinte de base de son ombre :
-// le texte se lit contre lui, quelle que soit la bande dessous - un contour ou
-// un halo comme fond du texte est admis par Understanding 1.4.3, et la mesure
-// se fait contre lui (arbitrage Jarvis du 11/09, option A). Les ratios sont
-// mesures par src/lib/ciel.test.mjs (C5), pas recopies ici ; C5 couvre aussi le
-// deux-points orange, qui tient le seuil contre ce contour OPAQUE alors qu'il ne
-// le tenait pas contre l'ombre translucide composee sur la bande.
+// L'HORLOGE N'A PLUS DE CONTOUR, ET CE QUI LE JUSTIFIAIT A ETE RETIRE AVEC LUI.
+// Jusqu'au 12/09/2026, une valeur hors maquette, `contour`, portait un contour
+// dur de 2 px en huit directions sous les chiffres : les chiffres clairs ne
+// tiennent pas 3:1 contre les bandes claires (mesure du 11/09, formule de
+// verify/contraste-clair : aube 1,71:1, jour 1,74:1, crepuscule 2,04:1), et un
+// contour opaque est admis comme fond du texte par Understanding 1.4.3.
+//
+// Matteo a tranche le 12/09 (ordre "retouches accueil", point 5) : le contour
+// part, SANS reserve de contraste, et c'est l'ombre portee qui appuie les
+// chiffres. Ce qu'il faut dire noir sur blanc plutot que de le laisser deviner :
+// une ombre DECALEE ne compte pas pour WCAG, donc la grande horloge ne tient
+// PLUS le seuil de 3:1 contre ses bandes claires. Ce n'est pas un oubli, c'est
+// un arbitrage de style assume, et les ratios reels restent mesures et affiches
+// par verify/ciel.verif.mjs pour que le chiffre ne disparaisse pas avec la
+// garantie. Les puces de date et de fuseau, elles, gardent leur seuil de 4,5:1
+// mesure : elles ont un fond opaque a elles.
+//
+// `ombreHorloge` a donc ete APPUYEE au meme geste (opacites montees) : elle
+// porte seule la lisibilite, et elle sert aussi de fond aux deux puces, dont le
+// contraste ne peut qu'y gagner. Le decalage reste 6 px sans flou (design
+// system 4) : on appuie par l'opacite, jamais par un halo.
 export const PALETTES_CIEL = Object.freeze({
   aube: Object.freeze({
     bandes: [["#38306A", 22], ["#6A4480", 42], ["#A85C7E", 62], ["#E08266", 82], ["#F5B06A", 100]],
@@ -62,8 +72,7 @@ export const PALETTES_CIEL = Object.freeze({
     etoile: "#F5B06A",
     encre: "#FFF4E6",
     ombreCarte: "rgba(56, 48, 106, .75)",
-    ombreHorloge: "rgba(46, 32, 78, .75)",
-    contour: "#2E204E",
+    ombreHorloge: "rgba(46, 32, 78, .9)",
   }),
   jour: Object.freeze({
     bandes: [["#5D9AE0", 30], ["#6FA8E8", 60], ["#85B9EF", 85], ["#9CC9F4", 100]],
@@ -72,8 +81,7 @@ export const PALETTES_CIEL = Object.freeze({
     etoile: "transparent",
     encre: "#FFFFFF",
     ombreCarte: "rgba(23, 52, 92, .65)",
-    ombreHorloge: "rgba(23, 52, 92, .8)",
-    contour: "#17345C",
+    ombreHorloge: "rgba(23, 52, 92, .9)",
   }),
   crepuscule: Object.freeze({
     bandes: [["#1A1030", 24], ["#4A1A40", 46], ["#8E2A34", 68], ["#D8542A", 86], ["#FF8C3C", 100]],
@@ -82,8 +90,7 @@ export const PALETTES_CIEL = Object.freeze({
     etoile: "#FFAA6E",
     encre: "#FFEEDC",
     ombreCarte: "rgba(26, 16, 48, .8)",
-    ombreHorloge: "rgba(26, 16, 48, .85)",
-    contour: "#1A1030",
+    ombreHorloge: "rgba(26, 16, 48, .92)",
   }),
   nuit: Object.freeze({
     bandes: [["#151412", 100]],
@@ -92,8 +99,7 @@ export const PALETTES_CIEL = Object.freeze({
     etoile: "#6B6963",
     encre: "#F5F5F2",
     ombreCarte: "rgba(0, 0, 0, .5)",
-    ombreHorloge: "rgba(0, 0, 0, .6)",
-    contour: "#000000",
+    ombreHorloge: "rgba(0, 0, 0, .8)",
   }),
 });
 
@@ -135,7 +141,6 @@ export function variablesCiel(etat) {
     "--ciel-etoile": p.etoile,
     "--ciel-encre": p.encre,
     "--ciel-ombre-horloge": p.ombreHorloge,
-    "--ciel-contour": p.contour,
     "--rk-ombre": p.ombreCarte,
   };
 }

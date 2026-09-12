@@ -56,11 +56,20 @@ const SONDE = `
     // ECART NOMME : LA GRANDE HORLOGE DU CIEL (lot 1a). Son fond est un degrade
     // en bandes, que cette sonde ne voit pas (elle ne lit que background-color
     // en remontant les ancetres) : elle la mesurerait contre le papier de
-    // l'accueil. L'horloge se lit contre son CONTOUR opaque - admis par
-    // Understanding 1.4.3, mesure contre le contour - et c'est la qu'elle est
-    // jugee, dans les quatre ciels : src/lib/ciel.test.mjs (C5) et
-    // verify/ciel.verif.mjs. Meme patron que le rideau, plus bas. Rien d'autre
-    // n'est ecarte, et le compte des textes ecartes est affiche.
+    // l'accueil, c'est-a-dire contre un fond qui n'est pas le sien. C'est LA
+    // raison de l'ecart, et elle n'a pas bouge.
+    //
+    // CE QUI A BOUGE, ET QU'IL FAUT DIRE ICI PLUTOT QUE DE LAISSER DEVINER : ce
+    // commentaire affirmait jusqu'au 12/09/2026 que l'horloge "se lit contre son
+    // CONTOUR opaque" et qu'elle etait jugee conforme ailleurs (ciel.test.mjs
+    // C5). Matteo a retire ce contour le 12/09, sans reserve de contraste : la
+    // grande horloge ne tient PLUS 3:1 contre ses bandes claires, et aucun
+    // vecteur ne pretend le contraire. L'ecart ci-dessous n'est donc plus "elle
+    // est jugee ailleurs" mais "cette sonde ne sait pas la mesurer, et la
+    // decision d'accepter son ratio est prise et tracee" - les ratios reels
+    // restent releves, sans seuil, par ciel.test.mjs (C5') et ciel.verif.mjs.
+    // Meme patron que le rideau, plus bas. Rien d'autre n'est ecarte, et le
+    // compte des textes ecartes est affiche.
     if (el.closest("[data-horloge-ciel]")) {
       ecartes++;
       continue;

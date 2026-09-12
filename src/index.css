@@ -1065,14 +1065,15 @@
     letter-spacing: -.02em;
     font-variant-numeric: tabular-nums;
     color: var(--ciel-encre);
-    /* Le contour de 2 px, en huit directions, puis l'ombre dure de 6 px de la
-       maquette. Aucun flou : une ombre de ce systeme est un decalage net. */
-    text-shadow:
-      2px 0 0 var(--ciel-contour), -2px 0 0 var(--ciel-contour),
-      0 2px 0 var(--ciel-contour), 0 -2px 0 var(--ciel-contour),
-      2px 2px 0 var(--ciel-contour), -2px -2px 0 var(--ciel-contour),
-      2px -2px 0 var(--ciel-contour), -2px 2px 0 var(--ciel-contour),
-      6px 6px 0 var(--ciel-ombre-horloge);
+    /* UNE SEULE OMBRE : le decalage dur de 6 px de la maquette. Le contour de
+       2 px en huit directions qui la precedait a ete RETIRE le 12/09/2026
+       (retouches d'accueil, point 5, decision de Matteo, sans reserve de
+       contraste). L'horloge s'appuie desormais sur cette ombre seule ; elle a
+       ete appuyee au meme geste par l'OPACITE de --ciel-ombre-horloge
+       (lib/ciel.mjs), jamais par un flou - une ombre de ce systeme est un
+       decalage net (design system 4). Consequence assumee et tracee la ou elle
+       se mesure : les chiffres ne tiennent plus 3:1 contre les bandes claires. */
+    text-shadow: 6px 6px 0 var(--ciel-ombre-horloge);
   }
   .rk-ciel-deux-points { color: var(--rk-accent); }
   .rk-ciel-puce {
@@ -1377,49 +1378,12 @@
     .rk-accord--arrive { animation: none; }
   }
 
-  /* ------------------------------------------------------------------ *
-   * L'ACCUEIL AU REPOS - lot 1b (ReposAccueil.tsx, lib/repos.mjs). Une bande
-   * COMPACTE sous le ciel, visible seulement quand rien n'attend : trois
-   * colonnes de mesure, AUCUN orange (ce sont des valeurs passives, pas des
-   * appels a agir - un "silencieux depuis 3 j" orange serait une alarme
-   * permanente, et une alarme permanente cesse d'etre lue).
-   * ------------------------------------------------------------------ */
-  .rk-repos {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 40px;
-    padding: 18px 26px;
-    background: var(--rk-bg);
-    border-bottom: 1px solid var(--rk-rule);
-  }
-  .rk-repos-colonne { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
-  .rk-repos-tete {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--rk-line);
-  }
-  .rk-repos-ligne { display: flex; align-items: baseline; gap: 10px; text-align: left; }
-  button.rk-repos-ligne:hover .rk-repos-titre { color: var(--rk-bright); }
-  .rk-repos-titre {
-    min-width: 0;
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 12.5px;
-    color: var(--rk-text);
-  }
-  .rk-repos-titre--attenue { color: var(--rk-dim); }
-  .rk-repos-quand {
-    flex: none;
-    font-size: 9px;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    font-variant-numeric: tabular-nums;
-    color: var(--rk-dim);
-  }
+  /* L'ACCUEIL AU REPOS (lot 1b) a ete RETIRE le 12/09/2026, avec tout son etage :
+     ReposAccueil.tsx, lib/repos.mjs, son test, son vecteur verify:repos et son
+     levier. Decision de Matteo (ordre "retouches accueil", point 1, D7). Les deux
+     gestes qu'il portait survivent ailleurs, c'est ce qui rend le retrait sans
+     perte : ouvrir un ordre livre se fait par l'onglet Planning, ouvrir un agent
+     silencieux par sa ligne de flotte, juste dessous. */
 
   /* ------------------------------------------------------------------ *
    * LA FLOTTE - zone 5 de la maquette (berlioz-home.html l.580-688), lot
@@ -1439,14 +1403,17 @@
     flex-direction: column;
     border-top: 1px solid var(--rk-rule);
   }
-  .rk-flotte-tete,
+  /* LA LEGENDE DE TETE A ETE RETIREE le 12/09/2026 (retouches d'accueil, point
+     3) : elle portait "Agents · N", "activite des 10 dernieres minutes" et
+     "jetons · depuis". Le compte d'agents vit deja en haut a droite de la barre
+     haute, et les deux autres libelles nommaient des colonnes que leur contenu
+     nomme mieux qu'eux. La grille reste, elle, sur la seule ligne d'agent. */
   .rk-flotte-ligne {
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr) 130px;
     gap: 18px;
     align-items: center;
   }
-  .rk-flotte-tete { flex: none; padding: 10px 18px; border-bottom: 1px solid var(--rk-line); }
   .rk-flotte-lignes { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
   /* Les lignes s'ETIRENT pour occuper la hauteur, comme le registre d'avant :
      trois agents ne laissent pas deux tiers de flotte vides. */
@@ -1490,6 +1457,16 @@
   .rk-flotte-cout { text-align: right; font-variant-numeric: tabular-nums; }
   .rk-flotte-cout b { display: block; font-size: 14px; color: var(--rk-text); }
   .rk-flotte-cout span { font-size: 10px; color: var(--rk-dim); }
+  /* ARRETE : c'est l'ETAT qui prend la ligne de tete, pas une mesure (retouches
+     d'accueil du 12/09, point 7). "arret" etait en second, a 10 px et attenue,
+     avec le creux hachure des jetons non mesures juste au-dessus : deux marques
+     grises l'une contre l'autre se lisaient comme une seule tache. Le creux a
+     quitte cette colonne (Flotte.tsx) et le mot passe de 10 px attenue a 14 px
+     a l'encre vive. Le nom de l'agent, lui, reste attenue juste a cote
+     (.rk-flotte-ligne--arrete .rk-flotte-nom) : c'est ce contraste-la, entre un
+     nom qui s'efface et un etat qui ne s'efface pas, qui fait lire l'arret en
+     premier sur une ligne morte. */
+  .rk-flotte-cout--arret b { color: var(--rk-bright); letter-spacing: .04em; }
 
   /* --- le sismographe --- */
   .rk-sismo { position: relative; display: block; height: 42px; }
@@ -1513,11 +1490,20 @@
     transform: translateY(-50%);
     background: var(--rk-rule);
   }
-  /* un agent en cours : l'axe s'efface a droite au profit de l'onde */
-  .rk-sismo--onde .rk-sismo-axe {
-    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 104px), transparent calc(100% - 92px));
-    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 104px), transparent calc(100% - 92px));
-  }
+  /* UN AGENT EN COURS : l'axe court jusqu'a son onde, et s'arrete la.
+     Il s'effaçait par un masque a calc(100% - 104px) alors que l'onde n'occupe
+     que 32 px (5 barres de 4 px + 4 intervalles de 3 px) : il restait environ
+     70 px de piste vide entre la fin de l'axe et la colonne des jetons. C'est la
+     coupure que Matteo a relevee en capture le 12/09 (retouches d'accueil,
+     point 4) - la ligne active s'arretait court quand la ligne au repos, elle,
+     traversait toute la piste.
+     BORNE PAR LA BOITE, PAS PAR UN MASQUE, et c'est ce qui rend la chose
+     mesurable : `right` deplace un bord REELLEMENT peint, qu'un vecteur lit avec
+     getBoundingClientRect, la ou un masque laisse la boite pleine largeur et ne
+     cache que la peinture - on aurait alors mesure la regle CSS au lieu du rendu.
+     40 px = les 32 px de l'onde et 8 px de respiration ; le chiffre n'est pas la
+     garantie, l'ecart mesure par verify:flotte l'est. */
+  .rk-sismo--onde .rk-sismo-axe { right: 40px; }
   .rk-sismo-tic {
     position: absolute;
     top: 50%;
@@ -1596,25 +1582,25 @@
     80% { opacity: .9; }
     100% { transform: translateX(-120%); opacity: 0; }
   }
-  /* coupe : des tirets et une prise vide en bout ; veille : la prise en tirets */
-  .rk-sismo-tirets {
+  /* SILENCE : une ligne plate et attenuee, et une prise vide en bout ; veille :
+     la prise en tirets.
+     C'ETAIT UNE TRAME DE TIRETS de 7 px precedee d'un carre plein - grasse au
+     debut, vide a la fin - que Matteo a jugee brouillonne le 12/09 (retouches
+     d'accueil, point 6). Une ligne plate DIT le silence au lieu de le hacher.
+     ELLE DOIT SE DISTINGUER D'UN COUP D'OEIL D'UN AGENT QUI TRAVAILLE, et c'est
+     ce qui fixe les valeurs : l'agent vivant porte un axe a .55 d'encre, onze
+     graduations et une onde animee ; le silence, une seule ligne de 2 px a .28,
+     sans graduation ni cap d'origine. Le nom a suivi la chose : la classe
+     s'appelait `rk-sismo-tirets` et il n'y a plus de tirets - un nom qui decrit
+     ce qu'une regle ne fait plus attend d'etre cite. */
+  .rk-sismo-silence {
     position: absolute;
     left: 0;
     right: 14px;
     top: 50%;
-    height: 8px;
-    margin-top: -4px;
-    background-image: repeating-linear-gradient(90deg, rgba(var(--rk-ink-rgb), .5) 0 7px, transparent 7px 15px);
-  }
-  .rk-sismo-tirets::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 50%;
-    width: 5px;
-    height: 5px;
-    transform: translateY(-50%);
-    background: rgba(var(--rk-ink-rgb), .5);
+    height: 2px;
+    margin-top: -1px;
+    background: rgba(var(--rk-ink-rgb), .28);
   }
   .rk-sismo-prise {
     position: absolute;
@@ -1635,7 +1621,7 @@
   .rk-sismo--veille .rk-sismo-trait--delegation { background: transparent; border-color: rgba(var(--rk-ink-rgb), .45); }
   /* --- les transitions d'etat, en quatre crans --- */
   .rk-flotte-ligne--debranche .rk-sismo-prise { animation: rk-sismo-debranche .52s steps(4, end) both; }
-  .rk-flotte-ligne--debranche .rk-sismo-tirets { animation: rk-sismo-coupe .52s steps(4, end) both; }
+  .rk-flotte-ligne--debranche .rk-sismo-silence { animation: rk-sismo-coupe .52s steps(4, end) both; }
   .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: rk-sismo-rebranche .52s steps(4, end) both; }
   @keyframes rk-sismo-debranche { from { transform: translate(-14px, -50%); } to { transform: translate(0, -50%); } }
   @keyframes rk-sismo-coupe { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
@@ -1647,7 +1633,7 @@
     .rk-sismo-onde i,
     .rk-sismo-pouls::after,
     .rk-flotte-ligne--debranche .rk-sismo-prise,
-    .rk-flotte-ligne--debranche .rk-sismo-tirets,
+    .rk-flotte-ligne--debranche .rk-sismo-silence,
     .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: none; }
     /* le pouls fige, pose a droite comme la maquette (88 %) */
     .rk-sismo-pouls::after { transform: translateX(160%); opacity: .9; }

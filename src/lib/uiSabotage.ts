@@ -363,15 +363,21 @@ const SABOTAGES_UI = {
   // decision que le MOTEUR a enregistree, pas avec le bouton qu'on a cru voir.
   "accord-issue-toujours-autorise":
     "un accord qui s'efface dit toujours « Autorise » : un refus pris sur le telephone, ou une demande expiree, s'efface comme un accord",
-  // --- accueil au repos (refonte V7, lot 1b, 11/09) ---
+  // --- accueil au repos : LEVIER RETIRE LE 12/09/2026 ---
   //
-  // La regle dure de la bande, nommee des db5c725 : un agent dont l'activite
-  // n'est pas mesuree n'est pas un agent silencieux. Ce levier remet le defaut
-  // - il le range parmi les silencieux. Injecte dans le module pur lib/repos.mjs
-  // par ReposAccueil.tsx ; src/lib/repos.test.mjs injecte le meme depuis
-  // ROSTER_SABOTAGE.
-  "repos-non-mesure-silencieux":
-    "la bande au repos range parmi les silencieux un agent sans journal d'activite : une mesure affirmee la ou il n'y en a aucune",
+  // Il portait `repos-non-mesure-silencieux` : la bande au repos rangeait parmi
+  // les silencieux un agent sans journal d'activite. Le levier part avec la
+  // surface qu'il sabotait - Matteo a retire la bande "au repos" le 12/09
+  // (ordre "retouches accueil", point 1, decision D7), avec son composant, son
+  // module pur lib/repos.mjs, son test et son vecteur verify:repos.
+  //
+  // C'est une garantie ENTIERE qui disparait, avec son temoin, et elle ne
+  // disparait pas en silence : elle disparait parce que plus rien a l'ecran ne
+  // peut commettre le defaut qu'elle surveillait. La regle qu'elle portait - un
+  // agent dont l'activite n'est pas mesuree n'est pas un agent silencieux -
+  // reste vraie ailleurs : la flotte la tient avec `.rk-sismo-nm` (hachure du
+  // non-mesure) et son propre levier `flotte-arret-muet`.
+  //
   // --- flotte de l'accueil (refonte V7, lot 1c, 11/09) ---
   //
   // La garantie de la ligne d'agent : elle dit l'etat REEL, et un agent arrete

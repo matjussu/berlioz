@@ -177,12 +177,18 @@ const LIRE = (id) => {
 };
 const PLACE = () => {
   const r = (el) => el?.getBoundingClientRect() ?? null;
-  const legende = [...document.querySelectorAll('[data-surface="accueil"] .rk-libelle')].find((e) => /^Agents · \d+$/.test(e.textContent.trim()));
+  // LE REPERE DU REGISTRE A CHANGE LE 12/09. Il etait la legende "Agents · N"
+  // de la tete de flotte ; cette legende a ete retiree (retouches d'accueil,
+  // point 3). La porte stable est `[data-flotte]`, que la flotte porte depuis le
+  // lot 1c et que verify/flotte.verif.mjs tient deja. Sans cette re-visee, les
+  // trois mesures de placement ci-dessous auraient rougi sur un motif faux :
+  // "le registre n'est pas la" alors qu'il n'avait pas bouge d'un pixel.
+  const registre = document.querySelector("[data-flotte]");
   return {
     ciel: r(document.querySelector('[data-surface="tableau-de-bord"]'))?.bottom ?? null,
     bandeau: r(document.querySelector("[data-bandeau-accords]")),
     arbitrages: r(document.querySelector('[data-surface="arbitrages"]')),
-    registre: r(legende)?.top ?? null,
+    registre: r(registre)?.top ?? null,
   };
 };
 const vus = (s) => s.page.evaluate(() => window.__vus);
@@ -229,10 +235,22 @@ check(
     // dernier point que le premier run de ce vecteur avait trouve casse.
     const p = await s.page.evaluate(() => {
       const r = (el) => el?.getBoundingClientRect() ?? null;
-      const legende = [...document.querySelectorAll('[data-surface="accueil"] .rk-libelle')].find((e) => /^Agents · \d+$/.test(e.textContent.trim()));
+      // LE REPERE DU REGISTRE A CHANGE LE 12/09. Il etait la legende "Agents · N"
+  // de la tete de flotte ; cette legende a ete retiree (retouches d'accueil,
+  // point 3). La porte stable est `[data-flotte]`, que la flotte porte depuis le
+  // lot 1c et que verify/flotte.verif.mjs tient deja. Sans cette re-visee, les
+  // trois mesures de placement ci-dessous auraient rougi sur un motif faux :
+  // "le registre n'est pas la" alors qu'il n'avait pas bouge d'un pixel.
+  const registre = document.querySelector("[data-flotte]");
       const zone = document.querySelector("[data-charniere]");
-      const reg = r(legende);
-      const au = reg ? document.elementFromPoint(reg.left + 5, reg.top + reg.height / 2) : null;
+      const reg = r(registre);
+      // LE POINT SONDE EST PRIS DANS LA FLOTTE, a 5 px de son bord gauche et a
+      // mi-hauteur de sa PREMIERE ligne (64 px au plus, la hauteur minimale
+      // d'une ligne d'agent) : c'est la que la charniere viendrait la couvrir si
+      // elle debordait. Avant le 12/09 c'etait le milieu de la legende
+      // "Agents · N", au meme endroit a quelques pixels pres ; la legende a ete
+      // retiree, le point de mesure descend d'autant.
+      const au = reg ? document.elementFromPoint(reg.left + 5, reg.top + Math.min(reg.height, 64) / 2) : null;
       return {
         ciel: r(document.querySelector('[data-surface="tableau-de-bord"]'))?.bottom ?? null,
         bandeau: r(document.querySelector("[data-bandeau-accords]")),
@@ -240,7 +258,7 @@ check(
         zone: r(zone),
         defile: !!zone && zone.scrollHeight > zone.clientHeight,
         registre: reg?.top ?? null,
-        registreLibre: !!au && !!legende && legende.parentElement.parentElement.contains(au),
+        registreLibre: !!au && !!registre && registre.contains(au),
       };
     });
     check(
@@ -378,11 +396,17 @@ let E = null;
     const g = await s.page.evaluate((id) => {
       const b = document.querySelector(`[data-accord="${id}"]`);
       const boutons = [...b.querySelectorAll("button")].map((x) => x.getBoundingClientRect());
-      const legende = [...document.querySelectorAll('[data-surface="accueil"] .rk-libelle')].find((e) => /^Agents · \d+$/.test(e.textContent.trim()));
+      // LE REPERE DU REGISTRE A CHANGE LE 12/09. Il etait la legende "Agents · N"
+  // de la tete de flotte ; cette legende a ete retiree (retouches d'accueil,
+  // point 3). La porte stable est `[data-flotte]`, que la flotte porte depuis le
+  // lot 1c et que verify/flotte.verif.mjs tient deja. Sans cette re-visee, les
+  // trois mesures de placement ci-dessous auraient rougi sur un motif faux :
+  // "le registre n'est pas la" alors qu'il n'avait pas bouge d'un pixel.
+  const registre = document.querySelector("[data-flotte]");
       return {
         debord: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         boutonsVisibles: boutons.length === 2 && boutons.every((r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight),
-        registre: legende?.getBoundingClientRect().top ?? null,
+        registre: registre?.getBoundingClientRect().top ?? null,
         vh: innerHeight,
       };
     }, E);

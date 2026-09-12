@@ -14,8 +14,21 @@
 //     activite non mesuree, jamais une bande vide. Temoin : sous
 //     ROSTER_SABOTAGE=activite-commit-comme-ecriture (levier MOTEUR : pose sur
 //     ce process, le pont en herite), les deux checks du commit doivent ROUGIR.
-//  4. LA COLONNE DE DROITE : "arret HH:MM" quand l'arret est mesure, "arret"
-//     sans heure sinon ; pas le mot "actif" ; jamais "continu" (sans source).
+//  3bis. L'AXE D'UN AGENT EN COURS VA JUSQU'A SON ONDE (retouches d'accueil du
+//     12/09, point 4). Il s'arretait 104 px avant le bord droit alors que l'onde
+//     n'en occupe que 32 : il restait une coupure d'environ 70 px de piste vide
+//     avant la colonne des jetons, visible sur la capture de Matteo. L'axe est
+//     desormais BORNE PAR SA BOITE (propriete `right`) et non par un masque, ce
+//     qui rend la mesure possible : `getBoundingClientRect().right` est alors un
+//     bord REELLEMENT peint, la ou un masque laisse la boite pleine largeur et
+//     ne cache que la peinture - on aurait mesure le CSS au lieu du rendu.
+//  4. LA COLONNE DE DROITE. "arret HH:MM" quand l'arret est mesure, "arret" sans
+//     heure sinon ; pas le mot "actif" ; jamais "continu" (sans source). Depuis
+//     le 12/09 (point 7), un agent ARRETE n'y porte plus le creux hachure des
+//     jetons non mesures : "arret" prend la ligne de tete et porte l'etat. Le
+//     creux reste sur un agent VIVANT, ou la place n'a aucun autre sens et ou un
+//     blanc se lirait "zero" - c'est ce contraste que le check mesure, sur les
+//     deux lignes a la fois, pour qu'un retrait trop large soit vu.
 //  5. L'ONDE ET LE POULS : animes en mouvement permis, en pause fenetre cachee,
 //     coupes sous mouvement reduit.
 //  6. LES TRANSITIONS : un agent qu'on arrete se debranche, un agent qu'on
@@ -162,12 +175,30 @@ const LIGNES = () =>
         etat: b.getAttribute("data-etat-ligne"),
         onde: !!b.querySelector(".rk-sismo-onde"),
         pouls: !!b.querySelector(".rk-sismo-pouls"),
-        coupe: !!b.querySelector(".rk-sismo-tirets") && !!b.querySelector(".rk-sismo-prise"),
+        coupe: !!b.querySelector(".rk-sismo-silence") && !!b.querySelector(".rk-sismo-prise"),
         hachure: !!b.querySelector(".rk-sismo-nm"),
         sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
         puce: !!b.querySelector("[data-etat]"),
         role: b.querySelector(".rk-flotte-role")?.textContent.trim() ?? "",
         cout: b.querySelector(".rk-flotte-cout")?.innerText.trim() ?? "",
+        // Le creux hachure DANS LA COLONNE DE DROITE (point 7 du 12/09). Lu par
+        // ligne, pour pouvoir dire qu'il a disparu chez l'arrete SANS disparaitre
+        // chez le vivant : un retrait trop large se verrait ici.
+        creuxCout: !!b.querySelector(".rk-flotte-cout .rk-nm-creux"),
+        // LA GEOMETRIE REELLE DE LA PISTE (point 4 du 12/09) : l'ecart, en pixels
+        // peints, entre la fin de l'axe et le debut de l'onde. Mesure sur les
+        // boites, pas sur la regle CSS.
+        piste: (() => {
+          const axe = b.querySelector(".rk-sismo-axe");
+          const onde = b.querySelector(".rk-sismo-onde");
+          const sismo = b.querySelector(".rk-sismo");
+          if (!axe || !sismo) return null;
+          const a = axe.getBoundingClientRect();
+          const s = sismo.getBoundingClientRect();
+          if (!onde) return { ecart: null, resteADroite: Math.round(s.right - a.right) };
+          const o = onde.getBoundingClientRect();
+          return { ecart: Math.round(o.left - a.right), ondeL: Math.round(o.width), resteADroite: Math.round(s.right - a.right) };
+        })(),
         colonnes: getComputedStyle(b).gridTemplateColumns,
       },
     ]),
@@ -244,6 +275,27 @@ const LIGNES = () =>
     check(/(^|\n)arrêt$/m.test(L.inconnu.cout), `4 un arret jamais mesure se dit sans heure (${JSON.stringify(L.inconnu.cout)})`);
     const couts = Object.values(L).map((x) => x.cout).join(" | ");
     check(!/actif|continu/i.test(couts), `4 ni "actif" ni "continu" dans les metriques (${couts})`);
+    // POINT 7 DU 12/09, LES DEUX MOITIES DANS LE MEME CHECK. Le creux quitte les
+    // lignes ARRETEES et RESTE sur un agent vivant sans usage mesure. Si on ne
+    // mesurait que la premiere moitie, un retrait trop large - "plus de creux
+    // nulle part" - passerait au vert en ayant efface une information vraie.
+    check(
+      !L.eteint.creuxCout && !L.inconnu.creuxCout && L.demandeur.creuxCout,
+      `4 le creux des jetons a quitte les lignes arretees (eteint ${L.eteint.creuxCout}, inconnu ${L.inconnu.creuxCout}) et reste sur un vivant sans usage mesure (demandeur ${L.demandeur.creuxCout})`,
+    );
+    // POINT 4 DU 12/09 : l'axe d'un agent EN COURS court jusqu'a son onde, mesure
+    // sur les boites REELLEMENT peintes. Avant, il s'arretait 104 px avant le
+    // bord pour une onde de 32 : environ 70 px de piste morte.
+    check(
+      L.ouvrier.piste?.ecart != null && L.ouvrier.piste.ecart >= 0 && L.ouvrier.piste.ecart <= 14,
+      `3bis l'axe d'un agent en cours s'arrete juste avant son onde (ecart ${L.ouvrier.piste?.ecart} px, onde ${L.ouvrier.piste?.ondeL} px)`,
+    );
+    // LE CONTROLE POSITIF : sans lui, "l'ecart est petit" serait vrai d'une piste
+    // vide ou d'un axe absent. Au repos, l'axe traverse toute la piste.
+    check(
+      L.veilleur.piste != null && L.veilleur.piste.resteADroite <= 1,
+      `3bis controle positif : au repos, l'axe traverse toute la piste (reste ${L.veilleur.piste?.resteADroite} px a droite)`,
+    );
 
     await s.page.screenshot({ path: path.join(OUT, "flotte-1440.png") });
     await s.page.locator('[data-flotte] [data-agent="veilleur"]').click();
