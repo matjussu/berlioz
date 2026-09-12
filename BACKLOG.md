@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a LIVRE ET VALIDE, 3b EN REVUE)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a ET 3b LIVRES, 3c EN REVUE - DERNIERE SOUS-PR DU LOT)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -442,6 +442,20 @@ le voile d'un panneau : tout le changement dans x < 320 et y >= 340, mesure au p
   des LIGNES D'AGENT du planning matriciel (la capture commitee sur main le montre, "2 arbitrages ·
   bloque"), et le planning actuel en 4 colonnes (Lot D, 26/08) n'a plus de lignes d'agent. Vecteur a
   reprendre au sweep des vecteurs morts (carry-over P0 du 10/09).
+- **ET C1 EST VERT POUR LA MAUVAISE RAISON - donc les TROIS partent au sweep, pas seulement C2 et
+  C3** (mesure du 12/09, en preparant le lot 3c). Son libelle dit "l'agent sans ordre a sa LIGNE sur
+  le planning du bureau". Or il n'y a plus de lignes d'agent, et une sonde pure sur
+  `deriverColonnes` montre qu'un agent sans aucun ordre ni chantier reste dans les lignes derivees
+  mais ne produit ZERO carte. Il ne devrait donc rien y avoir a trouver. Ce qui le rend vert : le
+  decor pose DEUX arbitrages en attente pour cet agent (`surfaces-filtrantes` l.113-127,
+  `magasin.poser({ agent: "sans-ordre" })`), et un arbitrage cree une carte en Bloquee qui porte le
+  BADGE de l'agent, donc son NOM ; or l'agent s'appelle litteralement "Sans ordre" (l.333) et C1 se
+  contente de `/Sans ordre/i.test(innerText)` sur toute la surface (l.372). Il passe donc parce que
+  l'agent a un ARBITRAGE - exactement ce que C2 pretend tester a cote, et qui rougit sur une porte
+  supprimee. **Un rouge s'annonce, un vert non** : C1 aurait survecu au sweep en pretendant verifier
+  une notion qui n'existe plus. Consequence pratique pour toute regression : ne pas compter sur
+  `verify:filtres` pour couvrir le planning - son temoin (C3) est rouge, donc le rouge de C2 n'est
+  meme pas interpretable.
 - A 1024 x 700 avec un accord et des arbitrages, la charniere defile et les arbitrages sont reduits
   a leur legende au-dessus du registre : compromis voulu (la flotte reste), a juger en recette.
 - NON MESURE : WebView2 (transitions en crans, defilement de la charniere) ; le vrai chemin
@@ -936,7 +950,8 @@ effet sur un endormi (2a).
 etat RAPPORTE par Jarvis dans l'ordre du 12/09 et non mesure par moi. Preuves ci-dessus. Lot 3 :
 OUVERT le 12/09 sur decision de Matteo ("on continue le dev, go lots 3 a 7, petit a petit").
 **3a MERGE** (PR #193, main `ac2deb8`), deploye, et VALIDE en recette live par Matteo ("c'est
-parfait", aucune reprise). **3b en revue** (ci-dessous). Le lot 3 s'arrete a 3c : le glisser,
+parfait", aucune reprise). **3b MERGE** (PR #194, main `8fa5540`). **3c en revue** (ci-dessous),
+DERNIERE sous-PR : elle porte la regression complete du lot. Le lot 3 s'arrete la - le glisser,
 prevu en 3d, a ete RETIRE par Matteo le 12/09. Lots 4 a 7 : voir
 `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
@@ -1320,6 +1335,77 @@ sens :
 - Les cas laids (agent sans ordre, debordement "vingt livres") : 3c, derniere sous-PR du lot.
 - NON MESURE : WebView2 ; la fiche en mode sombre ; le comportement quand DEUX fiches se succedent
   sans fermeture intermediaire (un seul `ficheId` a la fois, par construction, mais non exerce).
+
+**Lot 3c, les cas laids - et un mensonge d'interface trouve dans le lot 3a** (ordre
+`2026-09-12-1754`, troisieme et DERNIERE sous-PR du lot 3). Base main `8fa5540`.
+
+**LES DEUX CAS LAIDS DE L'ORDRE ETAIENT DEJA TENUS, et c'est une mesure, pas une impression.**
+Sonde au navigateur sur le code intact, a 1440x900 et 1024x700 : avec 20 cartes en Livree la colonne
+DEFILE (2237/789 px a 1440, 2517/589 a 1024), l'en-tete reste visible, et la page ne deborde a
+aucune des deux largeurs. Sonde pure sur `deriverColonnes` : un agent sans ordre ni chantier reste
+dans les lignes derivees mais ne produit AUCUNE carte - sur un kanban sans lignes d'agent, il est
+simplement absent. Il n'y avait donc rien a reparer, et ce lot ne fabrique pas de travail pour se
+remplir.
+
+**CE QU'IL Y AVAIT VRAIMENT, ET IL VENAIT DU LOT 3a.** En regardant la capture du tableau VIDE :
+la colonne Bloquee gardait son APLAT ORANGE PLEIN alors qu'elle ne contenait aucune carte. Or cet
+aplat dit "quelque chose attend une decision" - c'est le seul endroit du tableau ou la couleur porte
+un etat, et c'est moi qui l'ai ecrit dans le code au 3a. A zero carte il affirmait donc une alerte
+pour rien : l'interface mentait, premier invariant de la spec. Le defaut etait d'autant plus net que
+le COMPTEUR, lui, se retirait deja a zero (regle posee au 3a) : l'en-tete etait A MOITIE honnete, le
+chiffre se taisait et la couleur d'alarme non.
+**Aucune suite ne pouvait le voir** - ni la derivation, ni `verify:berlioz`, ni un test pur. Il
+fallait ouvrir l'image. C'est la deuxieme fois dans la journee que le regard donne ce que les suites
+ne donnent pas, et ca chiffre le cout de la decision "pas de captures, la recette live est le seul
+regard visuel".
+
+**Le correctif** : l'aplat se retire avec son etat (`count > 0`). Le filet, le libelle et la colonne
+RESTENT - la colonne existe toujours et se nomme, c'est son ALARME qui n'a plus d'objet. Deux portes
+neuves pour que ce soit verifiable sans lire une classe CSS : `data-tete-colonne` et `data-alerte`.
+
+**Le tableau vide n'est PAS decore, et c'est une decision (Matteo via Jarvis, 12/09).** Les quatre
+"Aucune carte" restent : chacune est vraie. Aucun message de tableau n'est ajoute pour dire
+LAQUELLE des absences c'est - distinguer aucun-agent / agents-oisifs / moteur-muet fabriquerait du
+sens, et le moteur muet se dit deja ailleurs (rideau, `states.tsx`), pas sur le planning. Meme
+precedent que la zone Repos a trois colonnes, retiree le 04/09. La dedup des quatre libelles
+identiques etait TOLEREE par l'arbitrage ; je ne l'ai pas faite - les quatre sont vrais, et changer
+pour changer n'est pas une amelioration. J'avais failli copier la phrase "voici le geste suivant" de
+`AccueilProjets` et `AutomationsPanel` : c'est faux ici, ces surfaces ont un geste (importer un
+dossier, creer un agent), une colonne de planning n'en a aucun - on ne cree pas une carte dans
+Backlog, un agent la pousse. C'eut ete inventer un geste inexistant.
+
+**Preuves du lot 3c** (12/09). Reference prise sur `8fa5540` AVANT toute edition ; rouges compares
+nom a nom.
+- `verify:cas-laids` (NEUF) **23 VERTES**, en quatre phases et quatre ponts successifs. La mesure
+  porte sur la COULEUR PEINTE et pas seulement sur mon attribut : a vide, fond
+  `rgb(245,245,242)` (la feuille) et `data-alerte=non` ; avec une carte bloquee, fond
+  `rgb(255,74,0)` (l'orange V7) et `data-alerte=oui`. **Le temoin positif est le coeur du lot** :
+  sans lui, "pas d'orange a vide" serait vert sur un ecran qui n'aurait PLUS JAMAIS d'orange - on
+  aurait remplace un mensonge par une cecite. Sous le levier `bloquee-alerte-a-vide`, l'orange est
+  repeint sur une colonne vide et les deux checks A rougissent.
+- `verify:berlioz` **28 OK / 4 FAIL avant ET apres, memes noms**. `verify:fiche-bureau` (3b) **8/0**.
+  `plan-sur-planning` **13/1** (B2, precondition) et `surfaces-filtrantes` **14/2** (C2, C3),
+  tous deux a l'identique de leur reference. `test:unit` **358**, `tsc --noEmit` exit 0.
+- **NON REJOUEES, nommees avec leur raison** (perimetre arbitre par Jarvis le 12/09, consigne de
+  Matteo "on va a l'essentiel") : les suites purement MOBILES - `verify:planning`, `verify:droits`,
+  `verify:refonte`, `verify:cablage`, `verify:tailnet`, `verify:fiche`. Le mobile est hors chantier
+  (D5) et le lot 3 n'y a pas touche une ligne ; les rejouer aurait brule du quota pour zero signal.
+- **`verify:filtres` ne couvre PAS le planning** et ne doit pas etre compte comme tel : son temoin
+  C3 est rouge, donc le rouge de C2 n'est pas interpretable, et C1 est vert par accident (voir plus
+  haut dans ce document, bloc `verify:filtres`). Rejoue pour le compte, pas pour la couverture.
+
+**OUVERT - ce que le lot 3c laisse, nomme.**
+- Les trois assertions de `verify:filtres` (C1 vert par accident, C2 et C3 rouges) partent au sweep
+  ensemble, avec les autres vecteurs morts. Le diagnostic complet de C1 est ecrit plus haut.
+- `DEFAUT-1 planning` et `DEFAUT-1 fiche` restent rouges : decision produit prise (un ordre
+  dispatche-pas-accuse ne se montre pas), reparation au sweep par une ligne de decor.
+- Observation d'outillage, sans consequence mesuree ici : `[dev-bridge] ALERTE mono-client :
+  2 connexions simultanees` est apparue trois fois dans la journee (une fois pendant ce vecteur,
+  phase 4). Tous les runs concernes sont verts et coherents entre phases, donc rien n'est fausse ;
+  c'est note parce qu'une alerte repetee finit par etre du bruit qu'on cesse de lire.
+- NON MESURE : WebView2 ; le tableau vide et l'aplat en mode SOMBRE (les jetons sont definis dans
+  les deux themes et `--rk-accent-fg` reste l'encre en sombre, mais aucune mesure sombre n'a ete
+  prise) ; au-dela de 20 cartes ; la largeur 2560.
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
