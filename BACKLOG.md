@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES (2d EN REVUE)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a EN REVUE)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -932,8 +932,10 @@ vecteur (2c) ; les quatre manques moteur ou reducteur du 2b (piece jointe depuis
 depuis le bureau, echec d'envoi d'un texte, argument et duree des outils termines) ; `agent.stop` sans
 effet sur un endormi (2a).
 
-**Lots 0, 1 et 2 : LIVRES (2a, 2b, 2c en production ; 2d en revue). Preuves ci-dessus. Lots 3 a 7 :
-voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+**Lots 0, 1 et 2 : LIVRES. 2d merge (PR #189) ; l'ensemble est en production sur main `f46c5a4`,
+etat RAPPORTE par Jarvis dans l'ordre du 12/09 et non mesure par moi. Preuves ci-dessus. Lot 3 :
+OUVERT le 12/09 sur decision de Matteo ("on continue le dev, go lots 3 a 7, petit a petit"), 3a en
+revue (ci-dessous). Lots 4 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 **RETOUCHES D'ACCUEIL du 2026-09-12 (ordre de Matteo, 7 points ; PAS un lot de la refonte, le
 front 3-7 reste en pause jusqu'au reset de quota).** Branche `feature/berlioz-accueil-retouches`.
@@ -1103,6 +1105,129 @@ vecteur, a l'endroit ou quelqu'un le lira.
 
 **Le defaut "carte Aujourd'hui coupee en bas", nomme plus haut comme preexistant, est RESOLU par le
 point 2** (voir sa nuance 1440/2560 contre 1024 x 700). Il n'est plus a reprendre.
+
+**Lot 3a, le socle V7 du Planning** (ordre `2026-09-12-1754`, premiere sous-PR du lot 3). Base main
+`f46c5a4`. La decoupe de l'ordre a ete CONTRE-PROPOSEE et acceptee par Jarvis le 12/09 : 3a socle /
+3b fiche derivee / 3c cas laids / 3d glisser, au lieu de 3a socle / 3b gestes / 3c glisser et fiche /
+3d cas laids. **3d a ete ANNULE le jour meme** par Matteo (voir plus bas) : le lot 3 est donc
+3a + 3b + 3c, terminus. Motif de la contre-proposition, mesure avant de coder : le perimetre FONCTIONNEL du lot 3 etait deja livre pour
+l'essentiel - 4 colonnes, cartes par agent, clore (bouton "archiver") et rouvrir (fiche), badge "sur
+main", colonne vide, fiche a chronologie et dependances (`Planning.tsx` 387 l.,
+`colonnes-planning.mjs` 187 l. et ses 18 tests dont 4 leviers, `FicheOrdre.tsx` 191 l.). Le lot 3 est
+donc un RESTYLE plus deux manques reels, et la decoupe d'origine decoupait du travail deja fait. Le
+glisser etait mis en dernier parce qu'il etait le seul bloque sur une decision produit ; cette
+decision est tombee le 12/09 et elle le SUPPRIME. Commits `5d8a769` (code), `8b26361` et `848358a`
+(captures avant et apres), `b2477f8` (backlog), plus l'amendement de spec de ce lot.
+
+Ce que 3a change, et rien d'autre : aplat orange plein sur l'en-tete de la colonne Bloquee (maquette
+`.col--block`), compteur en puce encadree, inverse sur En cours ; cartes passees au composant maison
+`.rk-carte` (feuille plus filet plein `--rk-rule`) avec ombre dure d'encre sur En cours et ombre dure
+ORANGE sur Bloquee ; ligne projet en tete de chaque carte d'ordre (`.card-proj`), rendue par
+`libelleProjet` ; badge d'agent descendu au pied de carte avec l'identifiant d'ordre.
+
+**Une classe de plus dans le systeme, et pourquoi elle est justifiee.** `.rk-ombre-dure` ne sait
+faire qu'une ombre d'encre, et la regle `box-shadow: none !important` de `@layer base` mange toute
+ombre posee en utilitaire : une ombre orange DOIT passer par une classe qui leve cette regle. D'ou
+`.rk-ombre-dure--accent`, meme decalage (`--rk-ombre-dure`, 6 px 6 px 0), reservee a ce qui attend une
+decision. La maison decale de 6 px la ou la maquette en met 5 : un seul systeme, pas deux.
+
+**Le contraste prime sur la maquette.** La maquette pose du papier sur l'aplat orange (2,85:1, sous
+le seuil AA). L'app a tranche l'inverse au lot 0b et la mesure vaut ici : encre sur orange
+(`--rk-accent-fg`, 5,37:1) pour le libelle, `--rk-accent-txt` (#BE3B06, 4,64:1) pour le chiffre du
+compteur sur papier. Le 2,85:1 n'est pas recopie.
+
+**Trois ecarts ASSUMES a la maquette, nommes plutot que subis (D7).** Les cartes Livree ne sont PAS
+estompees alors que la maquette met `opacity: .55` sur toute la colonne : dans l'app l'estompe
+appartient a l'etat ARCHIVEE (`clos`), et estomper une livree dirait "rien a faire" alors qu'un geste
+y est justement attendu. Aucune ligne projet sur les cartes de BACKLOG : un chantier pousse par un
+agent vaut `{ref, titre}` et rien d'autre (schema minimal, `projection-planning.mjs`), la maquette en
+dessine une, cette donnee n'a pas de source. Le KPI de pied de carte de la maquette (contexte, duree,
+heure) n'est pas pose, hors perimetre du socle ; sa source existe (`blocked.at`, `done_at`,
+`contexte-detail`) et il est nomme ici pour ne pas etre perdu.
+
+**DEFAUT-1 N'EST PAS FERME, et c'est MA prediction qui etait fausse.** J'avais annonce a Jarvis que
+la ligne projet le fermerait gratuitement, et il avait route son ordre la-dessus. Mesure faite avant
+de coder, sonde node pure sur `deriverColonnes` avec temoin positif dans le meme run : un ordre
+`acked` apparait en "En cours", le MEME ordre en `dispatched` n'apparait dans AUCUNE colonne. Le
+decor ne pose qu'une enveloppe pour `2026-07-26-1000-vigie-sans-projet` (aucun ack, blocked ni done) :
+il reste dispatched. Il n'y a donc pas de carte a etiqueter, et la fiche ne s'ouvre jamais. Le bug
+historique (`non-classe` contre `__non-classe__`) avait bien ete corrige par `non-classe.mjs` ; le
+vecteur rougissait depuis pour une autre cause, jamais diagnostiquee. **Sa troisieme assertion
+("`__non-classe__` n'est jamais rendu a l'ecran") est VERTE SUR LA CHAINE VIDE** : les trois appels
+sont enchaines en `.catch(() => {})` et lisent `textContent ?? ""`. Elle ne prouve rien aujourd'hui,
+et c'est un faux-vert degenere a nommer, pas a exploiter. La cause reelle est une question de
+DERIVATION - quels ordres entrent dans quelle colonne - qui touche `colonnes-planning.mjs`, ses 18
+tests et la parite bureau/mobile de `plan-sur-planning` : un chantier, pas un restyle. Portee a
+Matteo, qui a TRANCHE le 12/09 : **un ordre dispatche-pas-encore-accuse ne se montre PAS au
+Planning.** Que personne ne le re-ajoute dans six mois - c'est une decision, pas un oubli.
+
+**Consequence : `DEFAUT-1 planning` est un vecteur MORT.** Il assert la presence d'une carte que le
+produit a decide de ne jamais rendre. Il rejoint le sweep avec `24-ordre-clos`,
+`25-backlog-chantier`, `plan-sur-planning` B2 (porte `data-groupe-agent` disparue) et
+`verify:filtres` C2/C3.
+
+**`DEFAUT-1 fiche` est mort AUSSI, et non, le correctif de gel de 3b ne le fermera pas.** Jarvis
+supposait l'inverse ; la mesure dit non. Ce vecteur n'atteint la fiche qu'en cliquant la carte du
+planning, et cette carte n'existera jamais. Mesure du decor (12/09) : quatre ordres y sont poses, un
+SEUL est sans projet (`2026-07-26-1000-vigie-sans-projet`) et c'est precisement le dispatche. Il n'y
+a donc aucun chemin vers une fiche sans projet, et le gel est une propriete sans rapport.
+La PROPRIETE, elle, est VIVANTE et deja tenue : `FicheOrdre.tsx` rend "non rattache a un projet" des
+que `libelleProjet` rend `null`. Ce n'est donc pas la propriete qu'il faut retirer, c'est le vecteur
+qu'il faut re-router. **Reparation proposee au sweep, une ligne de decor** : poser un `order-ack`
+sur `vigie-sans-projet` pour qu'il ait une carte legitime en "En cours". Les deux assertions
+redeviennent exercables, et la ligne projet posee par ce lot fait passer celle du planning. Cela ne
+contredit pas la decision de Matteo, qui porte sur les dispatches-pas-accuses et non sur les accuses
+sans projet. Hors lot 3.
+
+**Preuves du lot 3a** (12/09, allegement pt8 : vecteurs du lot, `verify:berlioz`, `test:unit` ; la
+regression complete tournera a la derniere sous-PR du lot 3). Reference prise DANS LE WORKTREE sur
+main `f46c5a4`, avant la premiere edition, et re-mesuree plutot que reprise de la veille. Les rouges
+sont compares NOM A NOM dans les deux sens - un total identique peut cacher un vert perdu contre un
+rouge gagne :
+- `verify:berlioz` **28 OK / 4 FAIL avant ET apres, memes noms** (`DEFAUT-1 planning`, `DEFAUT-1
+  fiche`, `24-ordre-clos`, `25-backlog-chantier`) : aucun nouveau rouge, et aucun vert perdu.
+- `plan-sur-planning` **13 OK / 1 FAIL** avant et apres, inchange. Le rouge est B2, une PRECONDITION
+  ("le bureau rend une ligne de plan par agent : 0"). A noter, parce que ca change ce que valent ses
+  verts : B4 passe en affichant `bureau=undefined`, donc sur une comparaison dont un cote est vide.
+- `surfaces-filtrantes` **14 OK / 2 FAIL** avant et apres, inchange (C2 et C3). C3 est le TEMOIN du
+  vecteur : son rouge rend celui de C2 non interpretable, ce qui confirme le classement en vecteur
+  mort. Mesure liee : `data-arbitrages-de` et `data-groupe-agent` n'existent plus du tout dans `src/`
+  (grep a zero) - les deux vecteurs visent des portes retirees par le Lot D du 26/08.
+- `test:unit` **351/351**, `tsc --noEmit` exit 0.
+- **Le seul temoin qui sait voir ce lot est VISUEL, et il faut le dire** : les quatre suites etaient
+  deja a l'identique AVANT l'edition, elles sont aveugles a l'apparence. Un restyle prouve par elles
+  seules serait un vert qui ne mesure pas ce qu'on livre. Captures `avant/20-planning.png` et
+  `apres/20-planning.png` relues a l'oeil : l'aplat orange, les ombres dures et la ligne projet y
+  sont, et l'avant ne les a pas.
+- **Aucune garantie nouvelle falsifiable n'est introduite** (presentation pure). Je ne fabrique pas un
+  levier pour faire du chiffre : il prouverait autre chose. La seule propriete produit ajoutee, "un
+  ordre sans projet le dit", repose sur `libelleProjet`, ecriture UNIQUE deja garantie par
+  `non-classe.mjs`. Le jour ou un ordre non classe aura une carte (decision DEFAUT-1), elle devient
+  exercable par vecteur et doit l'etre.
+
+Portes conservees, verifiees avant de restyler : `data-surface="planning"`, la carte reste un
+`<button>` portant son titre en texte (`berlioz-surfaces` l.526 et l.548 cliquent par le titre),
+`data-attend`, `data-badge-sur-main`, `data-plan`, `data-agent`.
+
+**OUVERT - ce que le lot 3a laisse, nomme.**
+- DEFAUT-1 planning et DEFAUT-1 fiche : rouges, cause diagnostiquee et decision PRISE (ci-dessus).
+  Les deux sont des vecteurs morts et relevent du sweep, pas du lot 3. Ne pas les re-diagnostiquer,
+  la mesure est faite ; la reparation par le decor est ecrite plus haut.
+- Le KPI de pied de carte (contexte, duree, heure) : source identifiee, non pose.
+- Le debordement "vingt livres" et le cas "agent sans ordre" : 3c.
+- La fiche d'ordre est encore FIGEE (`RosterWindow.tsx` l.92, un `OrderView` dans un `useState` jamais
+  re-derive ; l'aval, lui, est re-derive de `state.ordres`). Defaut du bureau que le mobile a deja
+  ferme et que `verify/mobile-fiche-ordre.verif.mjs` nomme comme tel : c'est le coeur de 3b.
+- Le glisser un chantier vers un ordre N'EXISTE PAS au bureau, contrairement a ce qu'affirme la spec
+  §3 l.78 ("l'app les a") : 0 occurrence de `draggable|onDragStart|onDrop|dataTransfer` dans `src/`,
+  et le front n'appelle que `order.list`, `order.clore`, `order.rouvrir`. Le verbe moteur existe
+  (`order.dispatch`, `supervisor.mjs` l.4700, emetteur force a `POSTE_SLUG`, exige `to` enregistre et
+  `title`, ne devine jamais le projet). Ce qui manque est la porte UI ET une decision : la cible du
+  geste decidee le 26/07 etait un AGENT, or le kanban du Lot D n'a plus de lignes d'agent, et une
+  carte de chantier ne porte ni destinataire ni projet a preremplir. 3d, en attente de Matteo.
+- NON MESURE : WebView2 ; le rendu en mode sombre du nouvel aplat orange et de l'ombre orange (les
+  jetons sont definis dans les deux themes, `--rk-accent-fg` reste l'encre `#171614` en sombre, mais
+  aucune capture sombre n'a ete prise) ; le tableau a 1024 x 700 et a 2560 (capture prise a 1440).
 
 ---
 

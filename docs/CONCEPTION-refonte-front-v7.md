@@ -74,8 +74,16 @@ reglages agent 2a "onglets". Dock 4 fiches (D4). Rideau : piste 05 (D6).
 **Ou la maquette est en retrait de l'app** (on garde le moteur de l'app sous le style V7) :
 - Graph : la maquette n'ouvre pas de fiche au clic et ne persiste pas les positions ; l'app fait
   les deux (`Graph.tsx`, localStorage par workspace) et pulse sur les vrais `bus.message`.
-- Planning : la maquette n'a ni clore / rouvrir, ni badge "sur main", ni glisser un chantier vers
-  un ordre (decision du 26/07) ; l'app les a (`Planning.tsx`, `colonnes-planning.mjs`).
+- Planning : la maquette n'a ni clore / rouvrir, ni badge "sur main" ; l'app les a
+  (`Planning.tsx`, `colonnes-planning.mjs`).
+  CORRECTION DU 12/09 (lot 3a). Cette ligne citait un TROISIEME geste, "glisser un chantier vers un
+  ordre (decision du 26/07)", et affirmait que l'app l'avait. C'etait FAUX, et depuis toujours.
+  Mesure : 0 occurrence de `draggable|onDragStart|onDrop|dataTransfer` dans `src/`, et le front
+  n'appelle que `order.list`, `order.clore` et `order.rouvrir`. Le verbe moteur existait pourtant
+  (`order.dispatch`, `supervisor.mjs` l.4700) : ce qui manquait etait la porte, jamais le moteur.
+  La question est close et ne laisse pas d'orphelin : Matteo a RETIRE la fonctionnalite le 12/09
+  ("je ne veux pas cette fonctionnalite, elle n'aurait pas de sens"). Ni l'app ne l'a, ni on ne la
+  veut ; la decision d'interface du 26/07 qui la portait (`BACKLOG-Berlioz.md` §6) est caduque.
 - Reglages agent : la maquette montre MCP / connecteurs / plugins a plat ; l'app a 4 sections par
   type avec cartes provider depliables, validation MCP par empreinte, connecteurs par agent
   (chantier du 09/09, PR #162). Tout est garde.
@@ -181,8 +189,21 @@ palette `/`. Redimensionnement et persistance (`berlioz.apanel`).
 
 ### Lot 3 - Planning
 4 colonnes V7, cartes par agent, colonne Bloquee en orange, clore / rouvrir, badge sur main,
-glisser un chantier vers un ordre (ouvre la redaction), fiche d'ordre derivee (chronologie,
-livrables, dependances), cas laids (agent sans ordre, colonne vide, vingt livres).
+fiche d'ordre derivee (chronologie, livrables, dependances), cas laids (agent sans ordre, colonne
+vide, vingt livres).
+
+Le glisser un chantier vers un ordre a ete RETIRE du lot le 12/09 (decision Matteo). Feature
+retiree, pas reportee : il n'y a pas de chantier a rouvrir. Ce que la mesure a etabli au passage,
+et pourquoi §3 a du etre corrigee : le geste n'avait jamais existe au bureau.
+
+Decoupe en sous-PR, contre-proposee sur mesure et acceptee le 12/09 (le perimetre fonctionnel du lot
+etait deja livre pour l'essentiel, la decoupe d'origine decoupait du travail deja fait) : **3a**
+socle restyle, **3b** fiche derivee et fin du gel (`RosterWindow.tsx` l.92, un `OrderView` fige dans
+un `useState` jamais re-derive - defaut du bureau que le mobile a deja ferme), **3c** cas laids.
+
+"livrables" dans la fiche = `summary` plus le badge `sur_main`, les seules donnees qui existent :
+`OrderView` n'a pas de champ livrables (`agentHost.ts` l.204-249). Une vraie liste suivie par le
+moteur serait un chantier moteur a part, hors de ce lot de front.
 
 ### Lot 4 - Projets
 Vitrine a couvertures generees, fiche projet (hero, liens domaine / depot / prod, specs, langages
