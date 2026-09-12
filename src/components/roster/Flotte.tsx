@@ -70,7 +70,6 @@ import { formatClock, formatRelative, formatTokens } from "@/lib/format";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { AgentAvatar } from "./AgentAvatar";
-import { ChipEtatAgent } from "./ChipEtat";
 import { NonMesure } from "./NonMesure";
 import { Progression } from "./Progression";
 import { useHeureMinute } from "./Horloge";
@@ -184,7 +183,6 @@ function Ligne({
         <span className="min-w-0">
           <span className="rk-flotte-nom-ligne">
             <span className="rk-flotte-nom uppercase">{agent.name}</span>
-            <ChipEtatAgent agent={agent} className="rk-flotte-chip" />
           </span>
           <span className={`rk-flotte-role${etat === "attente" ? " rk-flotte-role--alerte" : ""}`}>
             {etat === "attente" ? (

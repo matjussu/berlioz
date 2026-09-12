@@ -178,6 +178,10 @@ const LIGNES = () =>
         coupe: !!b.querySelector(".rk-sismo-silence") && !!b.querySelector(".rk-sismo-prise"),
         hachure: !!b.querySelector(".rk-sismo-nm"),
         sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
+        // LE CHIP D'ETAT A QUITTE LA FLOTTE le 12/09 (finitions, point 3). On
+        // garde la lecture pour EXIGER SON ABSENCE : une suppression que rien ne
+        // garde revient au premier coup de clavier suivant. L'etat reste nomme en
+        // toutes lettres dans la fiche d'agent (AgentPane, PanneauAgent).
         puce: !!b.querySelector("[data-etat]"),
         role: b.querySelector(".rk-flotte-role")?.textContent.trim() ?? "",
         cout: b.querySelector(".rk-flotte-cout")?.innerText.trim() ?? "",
@@ -214,7 +218,16 @@ const LIGNES = () =>
     // Le journal arrive apres la liste (useRoster, agent.activite) : on attend ses traits.
     await attendre(s, () => document.querySelectorAll('[data-flotte] [data-agent="ouvrier"] [data-sens]').length > 0);
     const L = await s.page.evaluate(LIGNES);
-    check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.bouton && x.puce), `1 une ligne-bouton par agent, chacune avec sa puce d'etat (${Object.keys(L).length})`);
+    check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.bouton), `1 une ligne-bouton par agent (${Object.keys(L).length})`);
+    // LE CHIP D'ETAT N'EST PLUS DANS LA FLOTTE (12/09, point 3), et on l'exige.
+    // Ce check disait l'inverse jusqu'a ce matin : "chacune avec sa puce d'etat".
+    // Le retourner plutot que le supprimer, c'est ce qui empeche le chip de
+    // revenir sans decision - et c'est la seule trace vivante du fait que son
+    // absence est voulue.
+    check(
+      Object.values(L).every((x) => !x.puce),
+      `1 aucune ligne ne porte de chip d'etat (lignes avec chip : ${Object.entries(L).filter(([, x]) => x.puce).map(([a]) => a).join(", ") || "aucune"})`,
+    );
     const cols = L.ouvrier?.colonnes.split(" ") ?? [];
     check(cols[0] === "260px" && cols[cols.length - 1] === "130px", `1 la grille de la maquette, 260 / 1fr / 130 (${L.ouvrier?.colonnes})`);
     const porte = await s.page.evaluate(() => document.querySelector('[data-surface="accueil"] button [class*="uppercase"]')?.closest("button")?.getAttribute("data-agent") ?? null);

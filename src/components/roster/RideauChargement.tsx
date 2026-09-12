@@ -55,13 +55,21 @@ const DUREE_VOL_MS = 780;
 const DUREE_LEVEE_MS = 700;
 /** Cadence des chiffres qui roulent (maquette l.1491). */
 const CADENCE_ROULEMENT_MS = 55;
-/** Les places de l'horloge dans l'application, par ordre de preference : la
- *  grande horloge du ciel de l'accueil (lot 1a), sinon celle de la barre haute.
- *  La premiere qui est A L'ECRAN l'emporte. */
-const CIBLES_HORLOGE = [
-  '[data-surface="tableau-de-bord"] [data-horloge-ciel]',
-  '[data-surface="barre-haute"] [data-horloge]',
-];
+/** La place de l'horloge dans l'application : la grande horloge du ciel de
+ *  l'accueil (lot 1a). Elle doit etre A L'ECRAN, sinon le rideau coupe.
+ *
+ *  IL Y AVAIT UN REPLI, ET IL A ETE RETIRE LE 12/09 (finitions d'accueil, point
+ *  1, decision de Matteo). La seconde place etait l'horloge de la barre haute,
+ *  qui a ete supprimee : le repli designait un noeud qui n'existe plus.
+ *
+ *  CE QUE CELA CHANGE, ET QU'IL FAUT LIRE ICI PLUTOT QUE DE LE DECOUVRIR : le
+ *  ciel n'existe que sur l'onglet Accueil ET seulement s'il y a au moins un
+ *  agent. Au PREMIER LANCEMENT, il n'y en a aucun - c'est `FirstLaunch` qui est
+ *  a l'ecran. Le rideau n'a donc plus aucune cible a ce moment-la, et il COUPE
+ *  au lieu de voler. Ce n'est pas un defaut : c'est le comportement decide, et
+ *  `verify/rideau.verif.mjs` (R1) l'asserte desormais en propre, pour qu'il ne
+ *  devienne pas un comportement que plus personne ne garde. */
+const CIBLES_HORLOGE = ['[data-surface="tableau-de-bord"] [data-horloge-ciel]'];
 
 /** Lu une fois, comme tous les leviers (uiSabotage.ts). */
 const SABOTE = uiSabotaged("rideau-moteur-muet");
