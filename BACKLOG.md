@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a EN REVUE)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a LIVRE ET VALIDE, 3b EN REVUE)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -934,8 +934,11 @@ effet sur un endormi (2a).
 
 **Lots 0, 1 et 2 : LIVRES. 2d merge (PR #189) ; l'ensemble est en production sur main `f46c5a4`,
 etat RAPPORTE par Jarvis dans l'ordre du 12/09 et non mesure par moi. Preuves ci-dessus. Lot 3 :
-OUVERT le 12/09 sur decision de Matteo ("on continue le dev, go lots 3 a 7, petit a petit"), 3a en
-revue (ci-dessous). Lots 4 a 7 : voir `docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
+OUVERT le 12/09 sur decision de Matteo ("on continue le dev, go lots 3 a 7, petit a petit").
+**3a MERGE** (PR #193, main `ac2deb8`), deploye, et VALIDE en recette live par Matteo ("c'est
+parfait", aucune reprise). **3b en revue** (ci-dessous). Le lot 3 s'arrete a 3c : le glisser,
+prevu en 3d, a ete RETIRE par Matteo le 12/09. Lots 4 a 7 : voir
+`docs/CONCEPTION-refonte-front-v7.md` §4.** OUVERTS.
 
 **RETOUCHES D'ACCUEIL du 2026-09-12 (ordre de Matteo, 7 points ; PAS un lot de la refonte, le
 front 3-7 reste en pause jusqu'au reset de quota).** Branche `feature/berlioz-accueil-retouches`.
@@ -1229,7 +1232,94 @@ Portes conservees, verifiees avant de restyler : `data-surface="planning"`, la c
   jetons sont definis dans les deux themes, `--rk-accent-fg` reste l'encre `#171614` en sombre, mais
   aucune capture sombre n'a ete prise) ; le tableau a 1024 x 700 et a 2560 (capture prise a 1440).
 
----
+**Lot 3b, la fiche d'ordre qui ne se fige plus** (ordre `2026-09-12-1754`, deuxieme sous-PR du lot 3).
+Base main `ac2deb8` (3a en production). Le lot ne touche ni le Planning ni la maquette : il ferme un
+defaut de RENDU que le telephone avait deja ferme de son cote, et dont son vecteur designait le
+bureau comme le porteur (`verify/mobile-fiche-ordre.verif.mjs`, garanties D et E, qui cite
+`RosterWindow.tsx`).
+
+**Le defaut, mesure.** `RosterWindow.tsx` tenait la fiche ouverte dans un `useState<OrderView>` :
+un objet COPIE au moment du clic et jamais re-derive. Un ordre clos, debloque ou livre pendant que
+sa fiche etait ouverte n'y changeait rien, et le pied proposait encore "Marquer clos" sur un ordre
+deja clos. Pire que perime : l'ecran etait a MOITIE frais, l'aval etant bien filtre sur la liste du
+moment mais a travers les `aval_ids` de la COPIE - une chronologie perimee a cote d'une liste
+fraiche, sans que rien ne dise laquelle croire.
+
+**Le correctif.** On garde l'IDENTIFIANT (`ficheId`), on derive au rendu depuis `state.ordres`, et
+l'aval se derive de la fiche FRAICHE. Les deux selecteurs vivent dans un module pur neuf,
+`src/lib/fiche-ordre.mjs` (+ sa declaration `.d.mts` : la convention de la maison est un `.d.mts`
+par selecteur consomme depuis TypeScript, et le ratio repasse a 38/38 - `tsc` l'exige, il a rougi
+en TS7016 tant qu'elle manquait). Patron repris du telephone, qui garde `ordreOuvert` et retrouve
+son ordre a chaque rendu.
+
+**UNE PRECISION DE VOCABULAIRE, et elle compte.** Le vecteur mobile dit "rendue depuis la liste
+fraiche A CHAQUE TICK". **Au bureau il n'y a pas de tick** : `state.ordres` n'est jamais sonde, il
+se relit sur un EVENEMENT moteur reel (`project.changed`, `approval.decided`, `approval.requested`,
+et apres un clore ou un rouvrir), ce que `useRoster.ts` revendique explicitement. Degeler la fiche
+supprime la peremption de la COPIE, pas la cadence des evenements. Reprendre "frais a chaque tick"
+aurait ecrit dans une PR une promesse que le mecanisme ne tient pas.
+
+**AUCUN EFFET DE NETTOYAGE N'EST AJOUTE, et c'est une decision.** Le telephone remet son
+`ordreOuvert` a `null` quand l'ordre disparait. Ici la derivation rend deja `null`, donc la fiche se
+ferme ; remettre `ficheId` a null EN PLUS n'aurait aucun effet observable, puisque le bus est en
+ajout seul et qu'un ordre ne peut pas disparaitre puis revenir. De la machinerie qu'on ne peut pas
+exercer n'est pas une garantie de plus, c'est du code de plus.
+
+**La garantie "la fiche ne survit pas a son referent" N'EST PAS EXERCABLE PAR LE NAVIGATEUR**, et
+c'est dit plutot que contourne : `tousLesOrdres` derive de `readAllEnvelopes` (bus en AJOUT SEUL) et
+il n'existe AUCUN verbe de retrait - grep a zero sur
+`order.delete|order.retrait|supprimerOrdre|retirerOrdre` dans `sidecar/src/`, le 12/09. Un ordre ne
+quitte jamais la liste. Fabriquer une disparition aurait prouve autre chose que ce qui peut arriver.
+Elle est donc prouvee LA OU elle peut l'etre, a l'unite (`fiche-ordre.test.mjs`, cas "E").
+
+**Le levier, et ce qu'il fallait pour qu'il morde.** `fiche-figee-a-l-ouverture` (registre
+`uiSabotage.ts`) rend la copie d'ouverture au lieu de la liste : c'est exactement le comportement
+d'avant ce lot. Le vecteur joue le MEME scenario avec et sans levier, et le contraste est dans le
+texte de la fiche, pas dans un booleen - sans levier, apres la cloture, la fiche affiche "CLOS a
+l'instant" et "ROUVRIR" ; sous levier elle reste sur "Clore dit que vous considerez l'affaire
+finie".
+
+**Le geste qui change l'ordre vient de DEHORS, et il le fallait.** Le seul geste interne ("Marquer
+clos") REFERME la fiche : il ne peut rien prouver sur une fiche qui reste ouverte. La cloture passe
+donc par le moteur, et la chaine est reelle de bout en bout - `order.clore` ecrit la cloture ET emet
+`project.changed`, evenement sur lequel le front relit `order.list`. L'appel part par la SOCKET DE
+LA PAGE et non par celle du vecteur : le pont de dev est mono-client, et un `rpc` du vecteur pendant
+qu'une page est ouverte la rendrait sourde pour la suite, sans erreur.
+
+**DEUX DECORS FAUX AVANT LE BON, et les deux rouges parlaient de ma mecanique, pas du produit.**
+Ils sont ecrits ici parce que le prochain qui ecrira un vecteur sur cette surface les rencontrera :
+(1) les deux scenarios partageaient le meme ordre, or le premier le CLOSAIT et une carte close quitte
+"En cours" (`colonnes-planning.mjs`, filtre `!o.clos`) - le second ne trouvait plus rien a cliquer ;
+(2) deux ordres distincts mais pour le MEME agent, or "En cours" est un etat COURANT qui garde AU
+PLUS UNE carte par agent (l'`acked` le plus recent) - le second ordre mangeait la place du premier.
+Chaque scenario a donc son ordre ET son destinataire. Troisieme lecon, sur l'instrument : la premiere
+sonde ne rendait que trois booleens, tous faux, et ne se diagnostiquait pas. Elle rend desormais le
+TEXTE de la fiche. Une sonde qui jette ce qu'elle a vu ne sert qu'a savoir qu'on a echoue.
+
+**Preuves du lot 3b** (12/09, protocole allege decide par Matteo le 12/09 : par sous-PR
+`verify:berlioz` + `test:unit`, la regression COMPLETE une seule fois a la derniere sous-PR (3c), et
+la falsification seulement pour un garde-fou reellement neuf - ce lot en a un). Reference prise dans
+le worktree sur `ac2deb8` AVANT la premiere edition, rouges ET verts compares nom a nom dans les deux
+sens :
+- `verify:berlioz` **28 OK / 4 FAIL avant ET apres, memes noms** : aucun nouveau rouge, aucun vert
+  perdu. Les 4 rouges restent les connus (`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`,
+  `25-backlog-chantier`), tous au sweep.
+- `verify:fiche-bureau` (NEUF, `verify/fiche-ordre.verif.mjs`) **8 VERTES**, temoins compris : temoin
+  de decor (a l'ouverture l'ordre n'est PAS clos, sinon on mesurerait le decor), les deux checks de
+  la garantie, et les deux temoins sous levier.
+- `test:unit` **358** (351 + 7 neufs) ; `tsc --noEmit` exit 0.
+- NON REJOUES, et c'est le protocole, pas un oubli : `plan-sur-planning` et `surfaces-filtrantes`.
+  Ils tournent a la regression complete de 3c.
+
+**OUVERT - ce que le lot 3b laisse, nomme.**
+- `DEFAUT-1 fiche` reste ROUGE, et ce lot ne le ferme PAS - contrairement a ce qu'on pouvait esperer
+  d'un correctif de la fiche. Ce vecteur n'atteint la fiche qu'en cliquant la carte du planning d'un
+  ordre `dispatched`, que Matteo a decide de ne jamais montrer : aucun chemin n'y mene. Sa reparation
+  est au sweep, une ligne de decor (un `order-ack` sur `vigie-sans-projet`), et elle est ecrite dans
+  l'entree du lot 3a.
+- Les cas laids (agent sans ordre, debordement "vingt livres") : 3c, derniere sous-PR du lot.
+- NON MESURE : WebView2 ; la fiche en mode sombre ; le comportement quand DEUX fiches se succedent
+  sans fermeture intermediaire (un seul `ficheId` a la fois, par construction, mais non exerce).
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 

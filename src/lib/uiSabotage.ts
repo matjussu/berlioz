@@ -408,6 +408,14 @@ const SABOTAGES_UI = {
   // se signale sur son onglet, sinon on change d'onglet et on l'oublie.
   "reglages-point-muet":
     "l'onglet qui porte un brouillon non enregistre (droits, role, pairs, CLAUDE.md avant son enregistrement) ne le signale plus : on quitte l'onglet et le brouillon s'oublie",
+  // LA FICHE D'ORDRE NE SE FIGE PAS (lot 3b). Elle se rend depuis la liste
+  // d'ordres DU MOMENT, jamais depuis la copie posee au moment du clic. Sous ce
+  // levier on remet exactement le comportement d'avant - un `OrderView` copie a
+  // l'ouverture et jamais re-derive - et la fiche reste sur son souvenir
+  // pendant que le reste de l'ecran a bouge : le pied propose encore "Marquer
+  // clos" sur un ordre qui vient d'etre clos.
+  "fiche-figee-a-l-ouverture":
+    "la fiche d'ordre rend la copie posee a son ouverture au lieu de la liste du moment : un ordre clos, debloque ou livre pendant qu'elle est ouverte n'y change rien",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

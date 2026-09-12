@@ -74,6 +74,7 @@ import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { ConnectingState } from "./states";
 import { RideauChargement } from "./RideauChargement";
+import { ficheDeLaListe, avalDeLaFiche } from "@/lib/fiche-ordre.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 function channelForAgent(
@@ -89,7 +90,25 @@ export function RosterWindow() {
 
   const [onglet, setOnglet] = useState<Onglet>("accueil");
   const [decision, setDecision] = useState<string | null>(null);
-  const [fiche, setFiche] = useState<OrderView | null>(null);
+  // LA FICHE D'ORDRE OUVERTE : SON IDENTIFIANT, jamais une copie (lot 3b).
+  // Elle tenait ici un `OrderView` copie au clic et jamais re-derive : l'ordre
+  // pouvait etre clos, debloque ou livre pendant qu'elle etait ouverte, elle
+  // continuait d'afficher l'etat d'avant. Le patron vient du telephone, qui a
+  // ferme ce defaut avant nous et dont le vecteur nommait le bureau comme son
+  // porteur.
+  const [ficheId, setFicheId] = useState<string | null>(null);
+  // La copie d'ouverture n'a qu'UN usage : rejouer le defaut sous le levier de
+  // falsification. Hors levier elle n'est jamais lue, et le rendu ne la
+  // regarde pas.
+  const [ficheCopie, setFicheCopie] = useState<OrderView | null>(null);
+  const ouvrirOrdre = useCallback((o: OrderView) => {
+    setFicheId(o.order_id);
+    setFicheCopie(o);
+  }, []);
+  const fermerFicheOrdre = useCallback(() => {
+    setFicheId(null);
+    setFicheCopie(null);
+  }, []);
 
   // LE DOCK DES FICHES D'AGENT (lot 2a) remplace l'agent ouvert unique : les
   // fiches ouvertes, la fiche lue, et la largeur que la poignee a donnee a la
@@ -208,6 +227,18 @@ export function RosterWindow() {
     return st != null && st !== STATUS.STOPPED && st !== STATUS.ERROR;
   }).length;
 
+  // LA FICHE, DERIVEE DE LA LISTE DU MOMENT (lot 3b, `lib/fiche-ordre.mjs`).
+  //
+  // Un identifiant qui ne resout plus rend `null`, donc la fiche se ferme
+  // d'elle-meme : c'est la garantie "l'etat ne survit pas a son referent", et
+  // elle tient SANS effet de nettoyage. On n'en ajoute pas : le bus est en
+  // ajout seul, un ordre ne peut pas disparaitre puis revenir, donc remettre
+  // `ficheId` a null n'aurait aucun effet observable. De la machinerie qu'on ne
+  // peut pas exercer n'est pas une garantie de plus, c'est du code de plus.
+  const fiche = ficheDeLaListe(state.ordres, ficheId, {
+    ficheFigeeALOuverture: uiSabotaged("fiche-figee-a-l-ouverture") ? ficheCopie : null,
+  });
+
   // LE RIDEAU DE CHARGEMENT (lot 0b-2). Il est rendu dans les DEUX branches
   // ci-dessous, et c'est le meme composant qui doit vivre de l'une a l'autre :
   // il couvre le demarrage et ne se retire qu'APRES le passage a "ready" (son
@@ -322,7 +353,7 @@ export function RosterWindow() {
               onSelection={setDecision}
               onDecide={r.decideApproval}
               onOuvrirAgent={ouvrirAgent}
-              onOuvrirOrdre={setFiche}
+              onOuvrirOrdre={ouvrirOrdre}
             />
           )}
           {onglet === "planning" && (
@@ -333,7 +364,7 @@ export function RosterWindow() {
               ordres={state.ordres}
               arbitrages={state.arbitrages}
               planning={state.planning}
-              onOuvrirOrdre={setFiche}
+              onOuvrirOrdre={ouvrirOrdre}
               onArchiver={r.clore}
             />
           )}
@@ -410,15 +441,19 @@ export function RosterWindow() {
       {fiche && (
         <FicheOrdre
           ordre={fiche}
-          aval={state.ordres.filter((o) => fiche.aval_ids.includes(o.order_id))}
-          onFermer={() => setFiche(null)}
+          // L'AVAL SUIT LA FICHE FRAICHE. Il etait filtre sur la liste du
+          // moment mais avec les `aval_ids` de la COPIE : un aval apparu
+          // pendant l'ouverture n'y entrait jamais, et l'ecran etait a moitie
+          // frais, ce qui est pire qu'entierement perime.
+          aval={avalDeLaFiche(state.ordres, fiche)}
+          onFermer={fermerFicheOrdre}
           onClore={(id) => {
             r.clore(id);
-            setFiche(null);
+            fermerFicheOrdre();
           }}
           onRouvrir={(id) => {
             r.rouvrir(id);
-            setFiche(null);
+            fermerFicheOrdre();
           }}
         />
       )}
