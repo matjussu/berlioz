@@ -1039,13 +1039,25 @@
   @keyframes rk-ciel-derive-2 { to { transform: translateX(-288px); } }
   /* Personne ne regarde : les nuages s'arretent (spec §2, fluidite). */
   .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
+  /* LA RANGEE RESPIRE DAVANTAGE depuis le 12/09 (retouches d'accueil, point 2 :
+     "trop resserree, plus de place pour agenda / emails / notes, et de l'air EN
+     DESSOUS avant la flotte").
+     CE QUI BORNE LE DOSAGE, et ce n'est pas un gout : `verify:ciel` exige que le
+     premier agent de la flotte reste ATTEINT sous le ciel aux trois tailles. La
+     taille contraignante est 1024 x 700, ou la mesure d'avant donnait un ciel de
+     272 px et un premier agent jusqu'a 523 px sur 700 - 177 px de marge, et
+     c'est tout ce qu'il y a a depenser. A 1440 la marge etait de 242 px, a 2560
+     de 512 px : c'est donc le petit ecran qui decide, comme toujours.
+     Le padding vertical passe de 30 a 40 en haut et 36 en bas, le gap de 24 a
+     28. Sous 800 px de haut, la media query plus bas rend cette place au
+     registre : le petit ecran ne paie pas l'aisance du grand. */
   .rk-ciel-rangee {
     position: relative;
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr);
-    gap: 24px;
-    padding: 30px 26px;
+    gap: 28px;
+    padding: 40px 30px 36px;
     align-items: start;
   }
   /* --- l'horloge, posee sur le ciel --- */
@@ -1125,7 +1137,12 @@
   .rk-ciel-lien:hover { color: var(--rk-text); }
   .rk-ciel-vide { padding: 10px 16px; font-size: 12px; color: var(--rk-dim); }
   /* --- les creneaux du jour --- */
-  .rk-ciel-creneaux { max-height: 132px; overflow-y: auto; }
+  /* Les trois listes du ciel gagnent de la hauteur au meme geste (12/09, point
+     2). Elles etaient a 132 / 138 / 168 ; la valeur des MAILS etait celle qui
+     tronquait visiblement le troisieme expediteur sur les captures des quatre
+     ciels - defaut deja nomme au BACKLOG comme preexistant, et que cet
+     agrandissement doit regler sans qu'on ait eu a le viser. */
+  .rk-ciel-creneaux { max-height: 170px; overflow-y: auto; }
   .rk-creneau {
     position: relative;
     display: grid;
@@ -1164,7 +1181,7 @@
     background: var(--rk-accent);
   }
   /* --- les emails --- */
-  .rk-ciel-mails { max-height: 138px; overflow-y: auto; }
+  .rk-ciel-mails { max-height: 178px; overflow-y: auto; }
   .rk-mail {
     display: grid;
     grid-template-columns: auto 1fr auto;
@@ -1181,7 +1198,7 @@
   .rk-mail-sujet { display: block; font-size: 11px; color: var(--rk-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rk-mail-heure { font-size: 10px; color: var(--rk-dim); font-variant-numeric: tabular-nums; }
   /* --- les notes --- */
-  .rk-ciel-notes { flex: 1; max-height: 168px; overflow-y: auto; }
+  .rk-ciel-notes { flex: 1; max-height: 212px; overflow-y: auto; }
   .rk-note {
     display: grid;
     grid-template-columns: auto 1fr auto;
@@ -1235,12 +1252,20 @@
   .rk-ciel-fermer:hover { color: var(--rk-text); }
   /* --- ce qui se comprime en premier : la hauteur. Sous 800 px, le ciel
      rend de la place au registre des agents, qui est ce qu'on vient lire. --- */
+  /* LE PETIT ECRAN NE PAIE PAS L'AISANCE DU GRAND. L'agrandissement du 12/09
+     porte sur les valeurs de BASE ; ici on rend la place au registre, qui est ce
+     qu'on vient lire. Les valeurs montent un peu quand meme (la gene de Matteo
+     existe aussi a 1366 x 768), mais de quelques pixels, pas de quarante : la
+     mesure d'avant ne laissait que 177 px de marge a 1024 x 700 avant que le
+     premier agent ne sorte de la fenetre, et c'est `verify:ciel` qui le tient.
+     La marge de la flotte est ramenee de 16 a 8 pour la meme raison. */
   @media (max-height: 800px) {
-    .rk-ciel-rangee { padding: 18px 22px; }
-    .rk-ciel-creneaux { max-height: 98px; }
-    .rk-ciel-mails { max-height: 92px; }
-    .rk-ciel-notes { max-height: 120px; }
+    .rk-ciel-rangee { padding: 22px 26px 20px; }
+    .rk-ciel-creneaux { max-height: 110px; }
+    .rk-ciel-mails { max-height: 104px; }
+    .rk-ciel-notes { max-height: 132px; }
     .rk-ciel-date { margin-top: 12px; }
+    .rk-flotte { margin-top: 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .rk-ciel-couche { animation: none; }
@@ -1396,11 +1421,19 @@
    *    `background-position` ;
    *  - une ligne arretee passe a l'attenue du systeme, pas a .5 d'opacite.
    * ------------------------------------------------------------------ */
+  /* DE L'AIR AVANT LA FLOTTE (12/09, point 2 : "de l'air EN DESSOUS avant la
+     flotte"). En MARGE et non en padding, et la nuance se voit : la marge tombe
+     AU-DESSUS du filet, donc l'air est entre le ciel et la separation ; un
+     padding l'aurait mis sous le filet, c'est-a-dire dans la flotte, et aurait
+     eloigne le trait de ce qu'il separe. Quand la charniere est vide - le cas
+     ordinaire, rien n'attend - cette marge est exactement l'espace entre le bas
+     du ciel et la flotte, ce que Matteo demande. */
   .rk-flotte {
     display: flex;
     min-height: 150px;
     flex: 1.1 1 0%;
     flex-direction: column;
+    margin-top: 16px;
     border-top: 1px solid var(--rk-rule);
   }
   /* LA LEGENDE DE TETE A ETE RETIREE le 12/09/2026 (retouches d'accueil, point

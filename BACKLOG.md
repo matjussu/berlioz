@@ -1007,6 +1007,53 @@ tache ("low on memory") AVANT toute sortie, alors que la mesure prise juste apre
 disponibles et que le meme test, relance seul, passe en 2,7 s pour 16 Mo. La cause reste inconnue ;
 elle est ecrite ici pour ne pas etre re-decouverte de zero.
 
+**FINITIONS D'ACCUEIL du 2026-09-12 (ordre `2026-09-12-1516`, 3 points demandes apres la recette).
+LIVRE : le POINT 2 SEUL. Les points 1 et 3 sont BLOQUES chez Matteo, rien n'en est ecrit.**
+Branche `feature/berlioz-accueil-finitions`.
+
+**Point 2 - le ciel respire.** Padding de la rangee `30px 26px` -> `40px 30px 36px`, gap 24 -> 28,
+listes `creneaux / mails / notes` 132 / 138 / 168 -> 170 / **178** / 212, et une MARGE de 16 px avant
+la flotte (en marge et non en padding : elle tombe au-dessus du filet, donc l'air est entre le ciel et
+la separation ; un padding l'aurait mis dans la flotte). Sous 800 px de haut, la media query rend la
+place au registre - valeurs a 22/26/20, listes a 110/104/132, marge ramenee a 8 : le petit ecran ne
+paie pas l'aisance du grand.
+
+**CE QUI BORNE LE DOSAGE, et ce n'est pas un gout.** `verify:ciel` exige que le premier agent reste
+ATTEINT sous le ciel aux trois tailles, et la taille contraignante est 1024 x 700. Mesures avant ->
+apres : 1024 x 700, ciel 272 -> 290 px et premier agent 523 -> 540 px sur 700 ; 1440 x 900, ciel
+342 -> 380 px et agent 658 -> 684 sur 900 ; 2560 x 1440, agent 928 -> 954 sur 1440. La marge restait
+de 160 px au plus serre.
+
+**LE DEFAUT "CARTE AUJOURD'HUI COUPEE EN BAS" EST RESOLU, avec sa nuance.** Il etait nomme plus haut
+comme preexistant. Sa cause etait `.rk-ciel-mails { max-height: 138px }` : deux mails tenaient, le
+troisieme etait tranche a mi-hauteur ("FFF" et "Hier" sans l'objet). A 178 px les trois tiennent.
+- **1440 et 2560** : les trois mails sont rendus entiers, le defaut a disparu.
+- **1024 x 700** : la media query en garde deux, ENTIERS, plus un defilement. Le rendu ampute a
+  disparu ; la borne de place demeure, par la decision anterieure "sous 800 px, le ciel rend de la
+  place au registre". On ne force pas les trois a 700 px de haut : ce serait reprendre au registre la
+  place que ce lot vient de lui laisser.
+
+**Preuves (12/09).** `tsc` + `vite build` exit 0 ; `test:unit` **351/351** ; `verify:ciel` 42,
+`accueil-tableau-de-bord` 16, `verify:flotte` 30, `verify:accord` 27 VERTS - le check de charniere
+d'`accord` montre le decalage assume : ciel jusqu'a 356, zone qui s'arrete a 734 sous un registre a
+750, et le registre recoit toujours le clic. `verify:berlioz` **28 OK / 4 FAIL, MEMES noms** que la
+reference, zero nouveau rouge. AUCUNE baseline regeneree (D8, lot 7).
+
+**Points 1 et 3 : BLOQUES, et voici ce que la mesure a trouve.**
+- **Point 1 (retirer la petite horloge de la barre haute).** Ce n'est pas un doublon simple. Le ciel
+  n'existe que sur l'onglet Accueil ET seulement si `order.length > 0` : sur Planning, Graphe,
+  Projets et Reglages, et au tout premier lancement, la petite horloge est la SEULE de
+  l'application. Elle est de plus la CIBLE DE REPLI du vol du rideau de chargement
+  (`RideauChargement.tsx`, `CIBLES_HORLOGE`), ce que `rideau.verif` tient en R1 ("sans agent, pas de
+  ciel, l'horloge vole vers la barre haute") et en G2 a 1024 x 700. La retirer, c'est un rideau qui
+  "coupe au lieu de voler" au premier ecran que voit un nouvel utilisateur.
+- **Point 3 (retirer le ChipEtat de la flotte).** Deux pertes mesurees. (a) ENDORMI devient indistinct
+  d'ARRETE : nom, traits du sismographe, avatar et colonne de droite sont IDENTIQUES pour les deux
+  (`droiteLigne` pose `arrete = etat === "arrete" || etat === "endormi"`), et la seule difference
+  restante est `border-style: dashed` sur une prise de 9 px. (b) Plus grave et non anticipe : ERREUR
+  devient indistinct d'ARRETE, car `etatLigne` mappe `stopped` ET `error` sur `"arrete"` - le chip est
+  le seul endroit de la flotte qui montre une panne.
+
 ---
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
