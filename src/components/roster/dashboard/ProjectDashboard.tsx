@@ -20,6 +20,11 @@ import type {
   Rejets,
 } from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
+// La couverture generee du hero (lot 4b) : LA MEME fonction que la vitrine, et
+// la meme graine prefixee `projet:`. Deux generateurs, ou deux graines, et le
+// meme projet porterait deux images differentes selon qu'on le regarde de
+// dehors ou de dedans - on lirait deux projets la ou il n'y en a qu'un.
+import { illustrationProjet } from "@/lib/agentAvatar";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 // Filtre / tri / groupement des assets : selecteur PUR sorti du composant le
@@ -233,16 +238,29 @@ function Section({
 }) {
   return (
     <div>
-      <div className="mb-3.5 flex items-center gap-2.5">
-        <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">{title}</span>
-        {count !== undefined && count > 0 && (
-          <span className="flex h-[18px] min-w-[18px] items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
-            {count}
-          </span>
-        )}
-        {action && <span className="ml-auto flex items-center">{action}</span>}
+      {/* L'EN-TETE DE SECTION EST UN BANDEAU (V7 .sec-head), plus un titre
+          flottant au-dessus de son contenu : fond de feuille, filet en bas,
+          pleine largeur de sa colonne. C'est ce qui donne a la fiche son
+          rythme de registre - on lit une suite de bandeaux, pas une pile de
+          paragraphes.
+
+          Le CHIFFRE reste un aplat d'orange a l'encre (5,37:1, arbitrage du
+          lot 0a) et il ne s'affiche qu'a partir de 1 : un "0" en pastille
+          d'alerte dirait qu'il y a quelque chose a regarder la ou il n'y a
+          rien, et c'est exactement le defaut que le lot 3c a corrige sur la
+          colonne Bloquee du planning. */}
+      <div className="rk-sec-head">
+        <span className="flex items-center gap-2.5">
+          <span className="text-[12px] font-bold tracking-[0.18em] uppercase text-rk-bright">{title}</span>
+          {count !== undefined && count > 0 && (
+            <span className="flex h-[18px] min-w-[18px] items-center justify-center bg-rk-accent px-[5px] text-[11px] font-bold text-rk-accent-fg">
+              {count}
+            </span>
+          )}
+        </span>
+        {action && <span className="flex flex-none items-center">{action}</span>}
       </div>
-      {children}
+      <div className="px-[22px] py-4">{children}</div>
     </div>
   );
 }
@@ -511,13 +529,21 @@ function RegistreColonne({
                 {g.agent ? nameOf(g.agent) : "chantiers"}
               </div>
               <div className="flex flex-col">
-                {g.items.map((it) => (
-                  <div
-                    key={it.order_id ?? it.chantier_id}
-                    className="flex items-baseline gap-2.5 border-t border-rk-line-faint py-1.5"
-                  >
-                    <Puce size={5} />
-                    <span className="flex-1 text-[12.5px] text-rk-mid">{it.title}</span>
+                {/* LIGNES NUMEROTEES (V7 .bl-row). Le rang est celui du GROUPE et
+                    non de la page : les items sont groupes par agent, et une
+                    numerotation continue d'un groupe a l'autre laisserait croire
+                    a un ordre de priorite global qui n'existe pas.
+
+                    PAS D'HORODATAGE, et c'est nomme : V7 en met un a droite de
+                    chaque ligne, mais `RegistreItem.at` est "la date du fini
+                    (fait seulement)" de l'aveu du type, et cette colonne rend la
+                    face A FAIRE. `aggregate.mjs:387` construit d'ailleurs les
+                    chantiers ouverts sans `at`. L'inventer aurait ete la seule
+                    facon de remplir la colonne. */}
+                {g.items.map((it, i) => (
+                  <div key={it.order_id ?? it.chantier_id} className="rk-bl-row">
+                    <span className="rk-bl-n">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="flex-1 text-[12px] font-bold text-rk-strong">{it.title}</span>
                   </div>
                 ))}
               </div>
@@ -549,6 +575,7 @@ export function ProjectDashboard({
   onDecide,
   onOpenAgent,
   onRefresh,
+  onRetour,
 }: {
   slug: string;
   digest: ProjectDigest | null;
@@ -558,6 +585,23 @@ export function ProjectDashboard({
   onDecide: (approvalId: string, decision: "approved" | "denied") => void;
   onOpenAgent: (slug: string) => void;
   onRefresh: () => void;
+  /**
+   * Revenir a la vitrine, porte par la plaque du hero (lot 4b).
+   *
+   * LE LIBELLE EST DISTINCT DE CELUI DE LA COLONNE LATERALE, et ce n'est pas
+   * un detail de redaction. `accueil-projets.verif.mjs` l.335 atteint le
+   * retour par `button[aria-label="Revenir à tous les projets"]`, et le
+   * harnais n'active pas `strictSelectors` (verify-kit/harness.mjs
+   * l.175-181) : deux elements portant ce libelle seraient departages en
+   * silence par l'ordre du DOM, et le vecteur resterait vert en cliquant
+   * l'autre. Le geste est donc double - c'est voulu, V7 pose le retour dans
+   * la plaque - mais la PORTE ne l'est pas.
+   *
+   * La colonne laterale reste hors du perimetre de ce lot (rappel de Jarvis :
+   * elle se traite comme une surface a part). Quand elle y passera, c'est la
+   * qu'il faudra trancher lequel des deux libelles reste le canonique.
+   */
+  onRetour: () => void;
 }) {
   // Un agent absent du registre n'est pas "rien" : son nom n'a pas ete
   // mesure. Le libelle le dit en toutes lettres plutot qu'en tiret.
@@ -577,8 +621,46 @@ export function ProjectDashboard({
   if (!digest) {
     return (
       <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-[52px] flex-none items-center border-b border-rk-line bg-rk-header px-12">
-          <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">{slug}</span>
+        {/* L'ETAT DE CHARGEMENT PORTE LA MEME COQUILLE QUE LA FICHE CHARGEE, et
+            ce n'est pas une coquetterie : il rendait une barre de 52 px qui
+            n'existe plus nulle part ailleurs depuis le hero V7, donc l'ecran
+            changeait de forme entre le chargement et le charge. Un aval reste
+            fige pendant qu'on refait l'amont est exactement le defaut que le
+            lot 3b a corrige sur la fiche d'ordre.
+
+            La couverture est deterministe a partir du seul slug : elle n'attend
+            pas le digest, et c'est ce qui permet a la coquille d'etre la tout
+            de suite. La SPECBAR, elle, n'est PAS rendue - il n'y a aucune
+            mesure a montrer, et une barre de champs vides affirmerait des
+            cases a remplir plutot qu'une lecture en cours. */}
+        <div className="rk-hero">
+          <div
+            className="rk-hero-couverture"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${slug}`) }}
+          />
+          <div className="rk-plaque rk-ombre-dure">
+            {/* LA PORTE DE RETOUR EXISTE DES LE CHARGEMENT. Avant, tant que le
+                digest n'etait pas la, on ne pouvait sortir de la fiche que par
+                la colonne laterale : le seul ecran de cette surface a n'avoir
+                aucune porte etait celui ou l'on pouvait rester le plus
+                longtemps. */}
+            <button
+              type="button"
+              onClick={onRetour}
+              data-testid="fiche-retour"
+              aria-label="Revenir à la vitrine des projets"
+              className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
+            >
+              ← Projets
+            </button>
+            <span
+              className="font-display text-[26px] leading-none tracking-[0.02em] text-rk-strong"
+              style={{ fontWeight: 400 }}
+            >
+              {slug}
+            </span>
+          </div>
         </div>
         <div className="rk-fade flex flex-1 items-center justify-center text-[13px] text-rk-faint">
           Lecture du tableau de bord…
@@ -660,114 +742,195 @@ export function ProjectDashboard({
 
   return (
     <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
-      {/* Pouls du projet */}
-      <div className="flex h-[52px] flex-none items-center justify-between border-b border-rk-line bg-rk-header px-12">
-        <div className="flex items-baseline gap-2.5">
-          <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
+      {/* LE HERO (V7 .hero, 210 px) : la couverture GENEREE du projet, en grand.
+          C'est `illustrationProjet` avec la meme graine `projet:<slug>` que la
+          vitrine - deux graines, ou deux generateurs, et le meme projet aurait
+          deux visages selon qu'on le regarde de dehors ou de dedans.
+
+          CE QUE LE HERO NE PEUT PAS FAIRE, ET C'EST UN MANQUE NOMME (D7) : la
+          vitrine affiche le LOGO du projet quand il en a un, et retombe sur
+          l'illustration generee sinon. Ici c'est impossible - `ProjectDigest.project`
+          expose {slug, name, repos, racine, created, archived} et PAS `logo`,
+          qui ne vit que dans le type `Project` de la liste (useRoster.ts l.92-102).
+          Le hero n'a donc que la couverture generee. Le porter demanderait un
+          champ de plus sur le digest, cote moteur : hors de ce lot de front. */}
+      <div className="rk-hero">
+        <div
+          className="rk-hero-couverture"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${slug}`) }}
+        />
+        {/* LA PLAQUE mord d'un pixel sur le filet du hero : elle est POSEE sur
+            l'image, pas rangee dessous. Son ombre dure vient de `.rk-ombre-dure`
+            et non du CSS de `.rk-plaque` : @layer base annule toute box-shadow
+            qui ne porte pas cette classe. */}
+        <div className="rk-plaque rk-ombre-dure">
+          {/* LE LIBELLE EST DISTINCT de celui de la colonne laterale, et c'est
+              deliberé : le harnais n'active pas `strictSelectors`, donc deux
+              boutons "Revenir à tous les projets" seraient departages en silence
+              par l'ordre du DOM et un vecteur resterait vert en cliquant
+              l'autre. Le geste est double, la porte ne l'est pas. */}
+          <button
+            type="button"
+            onClick={onRetour}
+            data-testid="fiche-retour"
+            aria-label="Revenir à la vitrine des projets"
+            className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
+          >
+            ← Projets
+          </button>
+          <span
+            className="font-display text-[26px] leading-none tracking-[0.02em] text-rk-strong"
+            style={{ fontWeight: 400 }}
+          >
             {digest.project?.name ?? slug}
           </span>
-          {/* STATUT DERIVE (actif / inactif / archivé) : l'age du dernier commit,
-              ou le flag archived. Une DERIVATION honnete, jamais une saisie. La
-              date de creation suit, et la derniere activite. Le type/les tags ne
-              sont PAS ici (differes, remplaces par ces metadonnees derivees). */}
-          <span
-            className="border border-rk-line px-1.5 py-[1px] text-[10.5px] uppercase tracking-wide text-rk-dim"
+        </div>
+      </div>
+
+      {/* LA BARRE DE SPECS (V7 .specbar).
+
+          CE QU'ELLE NE PORTE PAS, ET CE N'EST PAS UN OUBLI (D7, arbitrage B du
+          13/09 tranche par Matteo : "on n'invente pas si on n'a pas, donc on ne
+          met pas"). La maquette y met quatre champs : Type, Statut, Cree,
+          Source. Deux seulement ont une source. `Type` vaut "Projet" en dur dans
+          la maquette, et le moteur n'expose aucun type ni tag. `Source` y vaut
+          "Vocal Matteo · 19/07 23h53", et RIEN dans `ProjectDigest` ne porte la
+          provenance d'un projet. Les afficher aurait demande de les inventer.
+          A leur place : la derniere activite, qui elle est mesuree. */}
+      <div className="rk-specbar">
+        {/* STATUT DERIVE (actif / inactif / archive) : l'age du dernier commit,
+            ou le flag archived. Une DERIVATION honnete, jamais une saisie. */}
+        <div className="rk-spec">
+          <span className="rk-libelle">Statut</span>
+          <b
+            className="text-[12px] text-rk-strong"
             data-statut={digest.metadonnees?.statut ?? "actif"}
           >
             {STATUT_LABEL[digest.metadonnees?.statut ?? "actif"]}
-          </span>
-          {digest.metadonnees?.derniere_activite && (
-            <span className="text-[11.5px] text-rk-ghost">
-              dernière activité {formatRelative(digest.metadonnees.derniere_activite)}
-            </span>
-          )}
-          {digest.project?.created && (
-            <span className="text-[11.5px] text-rk-ghost">
-              · créé le{" "}
+          </b>
+        </div>
+
+        {digest.project?.created && (
+          <div className="rk-spec">
+            <span className="rk-libelle">Créé</span>
+            <b className="text-[12px] tabular-nums text-rk-strong">
               {new Date(digest.project.created).toLocaleDateString("fr-FR", {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
               })}
-            </span>
-          )}
-          <span className="text-[12px] text-rk-ghost">
-            {involved > 0 ? `${involved} agent${involved > 1 ? "s" : ""} impliqué${involved > 1 ? "s" : ""}` : "aucun agent impliqué"}
-          </span>
+            </b>
+          </div>
+        )}
+
+        {digest.metadonnees?.derniere_activite && (
+          <div className="rk-spec">
+            <span className="rk-libelle">Dernière activité</span>
+            <b className="text-[12px] text-rk-strong">
+              {formatRelative(digest.metadonnees.derniere_activite)}
+            </b>
+          </div>
+        )}
+
+        <div className="rk-spec">
+          <span className="rk-libelle">Agents</span>
+          <b className="text-[12px] text-rk-strong">
+            {involved > 0
+              ? `${involved} impliqué${involved > 1 ? "s" : ""}`
+              : "aucun impliqué"}
+          </b>
         </div>
-        {/* LES COMPTEURS PORTENT UNE MARQUE. Sans elle, l'accord entre cette
-            surface et le telephone n'est pas MESURABLE : on ne pourrait
-            comparer que deux lectures du meme digest, c'est-a-dire la donnee
-            avec elle-meme - et ca resterait vert le jour ou une des deux
-            surfaces la lit de travers, qui est exactement le defaut du
-            01/08. La marque est ce qui rend la contradiction visible a un
-            instrument. */}
-        <div className="flex items-center text-[12px] text-rk-dim">
-          <span className="flex items-baseline gap-1.5" data-compteur="ouvertes">
-            <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{open}</span>
-            ouvertes
-          </span>
-          <span
-            className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4"
-            data-compteur="livrees"
-          >
-            <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{doneThisWeek}</span>
-            livrées cette sem.
-          </span>
-          <span
-            className="ml-4 flex items-baseline gap-1.5 border-l border-rk-line pl-4"
-            data-compteur="clos"
-          >
-            <span className="text-[14px] font-semibold tabular-nums text-rk-bright">{clos}</span>
-            clos
-          </span>
-          {repo?.branch && (
-            <span className="ml-4 flex items-center gap-2 border-l border-rk-line pl-4">
-              <span className=" text-[11.5px] text-rk-mid">{repo.branch}</span>
-              {repo.clean === false && (
-                <span className="text-rk-accent-txt">{repo.dirty_files} modifié(s)</span>
-              )}
-            </span>
-          )}
-          {/* LE BOUTON « Dépôt » A QUITTE LE POULS (chantier C3, 10/09, arbitrage
-              Matteo). Il vivait ici parce qu'il etait DERIVE et qu'il n'avait
-              nulle part d'autre ou aller ; maintenant qu'il est un lien comme
-              les autres, le laisser ici en aurait fait le seul lien du projet a
-              ne pas etre avec les liens du projet. Le bloc « Liens utiles » est
-              donc pose en TETE de la page, la ou l'oeil arrivait sur ce bouton -
-              deplacer le lien sans deplacer l'acces aurait echange un defaut
-              contre un autre. */}
+
+        {/* LES COMPTEURS PORTENT UNE MARQUE, et elle traverse le restyle
+            inchangee. Sans elle, l'accord entre cette surface et le telephone
+            n'est pas MESURABLE : on ne pourrait comparer que deux lectures du
+            meme digest, c'est-a-dire la donnee avec elle-meme - et ca resterait
+            vert le jour ou une des deux surfaces la lit de travers, qui est
+            exactement le defaut du 01/08. */}
+        <div className="rk-spec" data-compteur="ouvertes">
+          <span className="rk-libelle">Ouvertes</span>
+          <b className="text-[12px] tabular-nums text-rk-strong">{open}</b>
         </div>
+        <div className="rk-spec" data-compteur="livrees">
+          <span className="rk-libelle">Livrées cette sem.</span>
+          <b className="text-[12px] tabular-nums text-rk-strong">{doneThisWeek}</b>
+        </div>
+        <div className="rk-spec" data-compteur="clos">
+          <span className="rk-libelle">Clos</span>
+          <b className="text-[12px] tabular-nums text-rk-strong">{clos}</b>
+        </div>
+
+        {repo?.branch && (
+          <div className="rk-spec">
+            <span className="rk-libelle">Branche</span>
+            <b className="text-[12px] text-rk-strong">{repo.branch}</b>
+            {repo.clean === false && (
+              <span className="text-[11.5px] text-rk-accent-txt">
+                {repo.dirty_files} modifié(s)
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* BARRE DE LANGAGES (facon GitHub) : composition en langages de la
+            racine, poids en bytes. Le bucket "Autres" agrege la queue pour
+            sommer a 100 %. Absente quand la mesure n'existe pas - regle rouge :
+            pas de mesure, pas d'affichage.
+
+            LA FORME EST CELLE DE V7, LES COULEURS SONT CELLES DE LINGUIST, et
+            c'est un arbitrage et non un compromis mou. V7 peint ses quatre
+            segments avec des remplissages du SYSTEME (encre, orange, hachure,
+            pointille) ; le lot 0a a decide noir sur blanc de ne pas resorber les
+            25 hex linguist de ce fichier - "les visuels generes sont des images,
+            pas du chrome" - parce que les remapper "rendrait les segments de
+            langage indiscernables". On prend donc de V7 ce qu'il apporte sans
+            rien detruire : la barre cerclee d'un filet, et des pastilles
+            CARREES cerclees a la place des points.
+
+            Le `rounded-full` d'avant etait de toute facon inerte : @layer base
+            pose `*:not(.rk-rond):not(.rk-rond *) { border-radius: 0 !important }`
+            et la pastille ne portait pas `rk-rond`. Etabli par lecture de la
+            regle et du balisage, pas par un rendu mesure. */}
+        {langSegs.length > 0 && (
+          <div className="rk-spec rk-spec--lang" data-langages>
+            <div className="rk-langbar">
+              <div className="rk-langbar-barre">
+                {langSegs.map((s) => (
+                  <i
+                    key={s.langage}
+                    style={{ width: `${s.pct}%`, backgroundColor: s.couleur }}
+                    title={`${s.langage} ${s.pct.toFixed(1)}%`}
+                  />
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-[10px] tracking-[0.08em] text-rk-dim">
+                {langSegs.map((s) => (
+                  <span key={s.langage} className="rk-langbar-cle">
+                    <i style={{ backgroundColor: s.couleur }} />
+                    <b className="font-bold tabular-nums">{s.pct.toFixed(1)}%</b>
+                    <span>{s.langage}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* BARRE DE LANGAGES (facon GitHub) : composition en langages de la racine,
-          poids en bytes. Le bucket "Autres" agrege la queue pour sommer a 100 %.
-          Absente quand la mesure n'existe pas (pas de racine, pas de code
-          reconnu) - regle rouge : pas de mesure, pas d'affichage. */}
-      {langSegs.length > 0 && (
-        <div className="flex-none border-b border-rk-line bg-rk-header px-12 py-2.5" data-langages>
-          <div className="flex h-[6px] w-full overflow-hidden">
-            {langSegs.map((s) => (
-              <div
-                key={s.langage}
-                style={{ width: `${s.pct}%`, backgroundColor: s.couleur }}
-                title={`${s.langage} ${s.pct.toFixed(1)}%`}
-              />
-            ))}
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-rk-dim">
-            {langSegs.map((s) => (
-              <span key={s.langage} className="flex items-center gap-1.5">
-                <span className="size-[8px] flex-none rounded-full" style={{ backgroundColor: s.couleur }} />
-                {s.langage} <span className="tabular-nums text-rk-ghost">{s.pct.toFixed(1)}%</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* LE CORPS EN DEUX COLONNES (V7 .main, 1fr + 380px).
+          A gauche ce qui se LIT et ce qui attend une decision ; a droite les
+          OBJETS du projet, ses documents et son depot. La colonne droite est
+          fixe : c'est une colonne de vignettes et de commits, elle n'a pas a
+          s'etirer avec la fenetre.
 
-      <div className="flex-1 overflow-y-auto px-12 pt-7 pb-6">
-        <div className="mx-auto flex max-w-[1080px] flex-col gap-8">
+          CHAQUE COLONNE DEFILE POUR SON COMPTE (`min-h-0` + `overflow-y-auto`).
+          Sans le `min-h-0`, une grille en `1fr` laisse ses enfants imposer leur
+          hauteur intrinseque et c'est la PAGE entiere qui defile : les deux
+          en-tetes de section sortiraient de l'ecran des le premier projet un
+          peu garni. */}
+      <div className="rk-fiche-corps">
+        <div className="rk-fiche-colonne min-h-0 overflow-y-auto">
           {/* LIENS UTILES, EN TETE. Le bouton « Dépôt » etait dans le pouls, donc
               dans le premier ecran ; le bloc qui le remplace se pose ici, juste
               en dessous, pour que le geste « ouvrir le dépôt » reste a la meme
@@ -829,43 +992,20 @@ export function ProjectDashboard({
             </Section>
           )}
 
-          {/* Activite recente. La section "Prevu" a ete RETIREE (Lot 3, decision
-              Matteo) : elle faisait double emploi - les ordres ouverts sont deja
-              dans le Backlog (a-faire) et le court terme vit sur le Planning.
-              Rien n'est perdu : tout ce que Prevu montrait est couvert par le
-              Backlog (verifie, test-projet D14). La derivation digest.prevu, elle,
-              RESTE : le brief des rituels la lit encore (rituals/render.mjs). */}
-          <div>
-            <div className="mb-3 text-[12.5px] font-semibold text-rk-dim">Activité récente</div>
-            {commits.length === 0 && decisions.length === 0 ? (
-              <p className="text-[12px] text-rk-faint">Aucune activité lisible.</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {decisions.slice(0, 3).map((d) => (
-                  <div key={d.approval_id} className="flex items-center gap-2.5">
-                    <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
-                      {formatClock(d.decided_at)}
-                    </span>
-                    <Puce size={4} />
-                    <span className="flex-1 truncate text-[12px] text-rk-dim">
-                      {d.by === "ui" ? "Vous" : d.by} · {d.decision === "approved" ? "autorisé" : "refusé"} · {d.title}
-                    </span>
-                  </div>
-                ))}
-                {commits.slice(0, 6).map((c) => (
-                  <div key={c.sha} className="flex items-center gap-2.5">
-                    <span className="w-11 flex-none text-[10.5px] text-rk-ghost">
-                      {formatClock(c.at)}
-                    </span>
-                    <Puce size={4} />
-                    <span className="flex-1 truncate text-[12px] text-rk-dim">
-                      {c.author} · {c.sha} · {c.subject}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+          {/* La section "Prevu" a ete RETIREE (Lot 3, decision Matteo) : elle
+              faisait double emploi - les ordres ouverts sont deja dans le
+              Backlog (a-faire) et le court terme vit sur le Planning. Rien n'est
+              perdu : tout ce que Prevu montrait est couvert par le Backlog
+              (verifie, test-projet D14). La derivation digest.prevu, elle,
+              RESTE : le brief des rituels la lit encore (rituals/render.mjs).
+
+              L'ACTIVITE RECENTE A ETE SCINDEE EN DEUX (lot 4b) et elle a
+              demenage en colonne droite. Elle melangeait deux natures que ce
+              fichier tient pourtant deja pour distinctes : les COMMITS du depot
+              et les DECISIONS D'APPROBATION du hub. V7 leur donne deux places -
+              un bloc "Depot" pour les commits, l'activite pour le reste - et
+              c'est la bonne lecture : on ne cherche pas un commit et une
+              autorisation dans le meme mouvement. */}
 
           {/* REGISTRE = MEMOIRE LONGUE DU PROJET (chantier 28/08). Derive du bus
               durable + chantiers, JAMAIS du planning ephemere (le Kanban du jour
@@ -882,88 +1022,6 @@ export function ProjectDashboard({
               donc casse le telephone, pas nettoye du code mort. */}
           <Section title="Backlog">
             <RegistreColonne titre="À faire" groupes={digest.backlog.a_faire} nameOf={nameOf} />
-          </Section>
-
-          {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
-              DECOUVERTS en scannant la racine du projet et references en place.
-              Plus de geste d'attache : le dossier EST la source. Un bouton
-              rafraichit le scan (pas de watch permanent). Cliquer une vignette
-              OUVRE le fichier (bureau).
-
-              UNE SEULE LISTE, du plus recent au plus ancien (recette Matteo,
-              ordre 2026-09-10-1254). Le groupement par familles est retire : la
-              question qu'on se pose devant cette page est "qu'est-ce qui a
-              bouge", et les en-tetes la coupaient en cinq listes ou le tri
-              n'etait juste qu'a l'interieur de chaque bloc.
-
-              LA PHRASE "Reflet de <racine>" EST RETIREE le 10/09 (demande
-              Matteo, ordre 2026-09-10-0025) : le chemin absolu du dossier
-              occupait toute la barre a chaque projet pour une information qu'on
-              lit une fois. Le fallback "Aucun dossier a refleter" part avec
-              elle - l'absence de dossier est deja DITE, en toutes lettres et au
-              milieu de la section, par "Aucun dossier lie a scanner" (:disponible
-              === false), qui dit en plus quoi faire.
-
-              CE QUI RESTE DANS LA BARRE, ET POURQUOI CE N'EST PAS UN OUBLI : le
-              nombre de fichiers ignores et la mention "liste tronquee". La borne
-              MAX_FICHIERS du scan (scan.mjs:85) tronque a 2000 documents et la
-              regle de ce moteur est qu'un plafond se DIT ; retirer cette mention
-              ferait exactement le plafond muet que le scan s'interdit. Les deux
-              ne s'affichent que lorsqu'elles valent autre chose que zero. */}
-          <Section title="Assets" count={assetsVisibles.length}>
-            <div data-surface="assets" className="flex flex-col gap-4">
-              {/* Barre : rechercher + etat du scan + rafraichir. */}
-              <div className="flex items-center justify-between gap-3 text-[11.5px] text-rk-ghost">
-                <div className="flex min-w-0 items-center gap-3">
-                  <input
-                    type="search"
-                    className={`${CHAMP} w-[220px] flex-none`}
-                    value={rechercheAsset}
-                    placeholder="rechercher un document"
-                    aria-label="Rechercher un document par nom"
-                    onChange={(e) => setRechercheAsset(e.target.value)}
-                  />
-                  <span className="min-w-0 truncate">
-                    {/* Le filtre DIT ce qu'il cache : sans ce "sur N", la section
-                        afficherait un compte plus petit que le dossier sans que
-                        rien n'explique la difference. */}
-                    {rechercheNormalisee ? `${assetsVisibles.length} sur ${digest.assets.length}` : ""}
-                    {digest.assets_scan?.ignores
-                      ? `${rechercheNormalisee ? " · " : ""}${digest.assets_scan.ignores} fichier(s) ignoré(s)`
-                      : ""}
-                    {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
-                  </span>
-                </div>
-                <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
-                  Rafraîchir
-                </button>
-              </div>
-
-              {digest.assets_scan?.disponible === false ? (
-                <p className="text-[13px] text-rk-faint">
-                  Aucun dossier lié à scanner. Liez un dépôt au projet, ou définissez une racine.
-                </p>
-              ) : digest.assets.length === 0 ? (
-                <p className="text-[13px] text-rk-faint">Aucun document dans le dossier.</p>
-              ) : assetsVisibles.length === 0 ? (
-                // Une recherche sans resultat n'est PAS un dossier vide : le dire
-                // autrement eviterait de croire que les documents ont disparu.
-                <p className="text-[13px] text-rk-faint">
-                  Aucun document dont le nom contient « {rechercheNormalisee} ».
-                </p>
-              ) : (
-                // UNE SEULE GRILLE, du plus recent au plus ancien (recette
-                // Matteo du 10/09). Les en-tetes de familles coupaient la page
-                // en cinq listes ; la question qu'on se pose devant elle est
-                // "qu'est-ce qui a bouge", et elle se lit maintenant d'un coup
-                // d'oeil, en haut a gauche.
-                <div data-assets-grille className="grid grid-cols-4 gap-4">
-                  {listerAssets(assetsVisibles, leviersAssets).map((a: AssetEntry) => (
-                    <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
-                  ))}
-                </div>
-              )}
-            </div>
           </Section>
 
           {/* LES ARBITRAGES DE CE PROJET - les questions qui attendent encore,
@@ -1111,6 +1169,154 @@ export function ProjectDashboard({
               )}
             </div>
           )}
+        </div>
+
+        {/* LA COLONNE DROITE : les OBJETS du projet - ses documents, son depot,
+            ce qui a ete decide. A gauche on lit le projet, ici on le manipule.
+            Elle defile pour son compte et sa largeur est FIXE (380 px, V7
+            .main) : une colonne de vignettes et de commits n'a aucune raison
+            de s'etirer avec la fenetre. */}
+        <div className="min-h-0 overflow-y-auto">
+          {/* ASSETS = REFLET DU DOSSIER (chantier 27/08). Les documents sont
+              DECOUVERTS en scannant la racine du projet et references en place.
+              Plus de geste d'attache : le dossier EST la source. Un bouton
+              rafraichit le scan (pas de watch permanent). Cliquer une vignette
+              OUVRE le fichier (bureau).
+
+              UNE SEULE LISTE, du plus recent au plus ancien (recette Matteo,
+              ordre 2026-09-10-1254). Le groupement par familles est retire : la
+              question qu'on se pose devant cette page est "qu'est-ce qui a
+              bouge", et les en-tetes la coupaient en cinq listes ou le tri
+              n'etait juste qu'a l'interieur de chaque bloc.
+
+              LA PHRASE "Reflet de <racine>" EST RETIREE le 10/09 (demande
+              Matteo, ordre 2026-09-10-0025) : le chemin absolu du dossier
+              occupait toute la barre a chaque projet pour une information qu'on
+              lit une fois. Le fallback "Aucun dossier a refleter" part avec
+              elle - l'absence de dossier est deja DITE, en toutes lettres et au
+              milieu de la section, par "Aucun dossier lie a scanner" (:disponible
+              === false), qui dit en plus quoi faire.
+
+              CE QUI RESTE DANS LA BARRE, ET POURQUOI CE N'EST PAS UN OUBLI : le
+              nombre de fichiers ignores et la mention "liste tronquee". La borne
+              MAX_FICHIERS du scan (scan.mjs:85) tronque a 2000 documents et la
+              regle de ce moteur est qu'un plafond se DIT ; retirer cette mention
+              ferait exactement le plafond muet que le scan s'interdit. Les deux
+              ne s'affichent que lorsqu'elles valent autre chose que zero.
+
+              LA GRILLE PASSE DE 4 A 2 COLONNES (lot 4b) : la section vit
+              desormais dans une colonne de 380 px, et quatre vignettes y
+              seraient larges de 80 px. La liste, son tri et sa recherche sont
+              inchanges - seule la largeur du contenant a change. */}
+          <Section title="Assets" count={assetsVisibles.length}>
+            <div data-surface="assets" className="flex flex-col gap-4">
+              {/* Barre : rechercher + etat du scan + rafraichir. */}
+              <div className="flex flex-col gap-2 text-[11.5px] text-rk-ghost">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="search"
+                    className={`${CHAMP} min-w-0 flex-1`}
+                    value={rechercheAsset}
+                    placeholder="rechercher un document"
+                    aria-label="Rechercher un document par nom"
+                    onChange={(e) => setRechercheAsset(e.target.value)}
+                  />
+                  <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
+                    Rafraîchir
+                  </button>
+                </div>
+                <span className="min-w-0 truncate">
+                  {/* Le filtre DIT ce qu'il cache : sans ce "sur N", la section
+                      afficherait un compte plus petit que le dossier sans que
+                      rien n'explique la difference. */}
+                  {rechercheNormalisee ? `${assetsVisibles.length} sur ${digest.assets.length}` : ""}
+                  {digest.assets_scan?.ignores
+                    ? `${rechercheNormalisee ? " · " : ""}${digest.assets_scan.ignores} fichier(s) ignoré(s)`
+                    : ""}
+                  {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
+                </span>
+              </div>
+
+              {digest.assets_scan?.disponible === false ? (
+                <p className="text-[13px] text-rk-faint">
+                  Aucun dossier lié à scanner. Liez un dépôt au projet, ou définissez une racine.
+                </p>
+              ) : digest.assets.length === 0 ? (
+                <p className="text-[13px] text-rk-faint">Aucun document dans le dossier.</p>
+              ) : assetsVisibles.length === 0 ? (
+                // Une recherche sans resultat n'est PAS un dossier vide : le dire
+                // autrement eviterait de croire que les documents ont disparu.
+                <p className="text-[13px] text-rk-faint">
+                  Aucun document dont le nom contient « {rechercheNormalisee} ».
+                </p>
+              ) : (
+                // UNE SEULE GRILLE, du plus recent au plus ancien (recette
+                // Matteo du 10/09). Les en-tetes de familles coupaient la page
+                // en cinq listes ; la question qu'on se pose devant elle est
+                // "qu'est-ce qui a bouge", et elle se lit maintenant d'un coup
+                // d'oeil, en haut a gauche.
+                <div data-assets-grille className="grid grid-cols-2 gap-4">
+                  {listerAssets(assetsVisibles, leviersAssets).map((a: AssetEntry) => (
+                    <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
+                  ))}
+                </div>
+              )}
+            </div>
+          </Section>
+
+          {/* LE DEPOT (V7 .sec-head "Dépôt" + liste de commits). Il porte les
+              COMMITS, et rien d'autre : la branche et l'etat de proprete vivent
+              dans la specbar, en haut, ou ils sont lus d'un coup d'oeil avec le
+              reste de l'identite du projet. Les redire ici en ferait deux
+              exemplaires a tenir d'accord.
+
+              Ces commits sont LOCAUX (git de la racine, aggregate.mjs) et c'est
+              tout ce qu'on affirme. Pas d'etat de CI, pas de derniere mise en
+              production : l'arbitrage du 21/07, rappele en tete de ce fichier,
+              les interdit tant que le moteur ne les mesure pas. */}
+          <Section title="Dépôt" count={commits.length}>
+            {commits.length === 0 ? (
+              <p className="text-[12px] text-rk-faint">Aucun commit lisible.</p>
+            ) : (
+              <div className="flex flex-col">
+                {commits.slice(0, 8).map((c) => (
+                  <div key={c.sha} className="rk-bl-row">
+                    <code className="rk-bl-n text-rk-accent-txt opacity-100">{c.sha}</code>
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-bold text-rk-strong">
+                      {c.subject}
+                    </span>
+                    <span className="flex-none text-[10px] tracking-[0.08em] text-rk-ghost tabular-nums">
+                      {formatClock(c.at)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
+
+          {/* L'ACTIVITE RECENTE, REDUITE AUX DECISIONS D'APPROBATION (lot 4b).
+              Elle melangeait les commits et les autorisations du hub ; les
+              commits sont partis au bloc Depot, juste au-dessus. Ce fichier
+              tenait deja ces deux natures pour distinctes - le commentaire des
+              "Decisions de projet" le dit en toutes lettres - V7 n'a fait que
+              leur donner deux places au lieu d'une. */}
+          <Section title="Activité récente" count={decisions.length}>
+            {decisions.length === 0 ? (
+              <p className="text-[12px] text-rk-faint">Aucune décision récente.</p>
+            ) : (
+              <div className="flex flex-col">
+                {decisions.slice(0, 5).map((d) => (
+                  <div key={d.approval_id} className="rk-bl-row">
+                    <span className="rk-bl-n">{formatClock(d.decided_at)}</span>
+                    <span className="min-w-0 flex-1 truncate text-[12px] text-rk-mid">
+                      {d.by === "ui" ? "Vous" : d.by} ·{" "}
+                      {d.decision === "approved" ? "autorisé" : "refusé"} · {d.title}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Section>
         </div>
       </div>
     </main>

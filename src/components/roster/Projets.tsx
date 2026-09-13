@@ -104,6 +104,13 @@ export function Projets({
           onDecide={onDecide}
           onOpenAgent={onOpenAgent}
           onRefresh={onRefresh}
+          /* Le retour DESCEND dans la fiche (lot 4b) : la plaque du hero V7
+             le porte, la ou l'oeil arrive en haut de la page. Le meme geste
+             existe deja dans la colonne laterale ; les deux appellent la
+             MEME fonction, et c'est voulu - ce qui ne doit pas etre double,
+             c'est le libelle qui sert de porte aux vecteurs, pas le geste
+             lui-meme. */
+          onRetour={onRetour}
         />
       ) : (
         // L'ETAT PAR DEFAUT. Il ne disait rien ("Choisissez un projet") ; il

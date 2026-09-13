@@ -1512,6 +1512,101 @@ entrees contre l'arbre temoin (5 : `@anthropic-ai`, `@playwright`, `fflate`, `ws
 - NON MESURE : WebView2 ; le mode SOMBRE de la vitrine ; la largeur 2560 et 1024 ; la recette live
   de Matteo, qui reste le seul regard visuel.
 
+**Lot 4b, la fiche projet V7** (ordre `2026-09-13-1225`, deuxieme sous-PR du lot 4). Base main
+`e93e906` (le merge de 4a), branche `feature/berlioz-v7-lot4b`.
+
+**Ce que 4b porte.**
+- **Le hero** (V7 `.hero`, 210 px) avec la couverture generee du projet - `illustrationProjet`, meme
+  graine `projet:<slug>` que la vitrine : deux graines auraient donne deux visages au meme projet
+  selon qu'on le regarde de dehors ou de dedans. La **plaque** mord d'un pixel sur le filet du hero
+  (V7 `bottom:-1px`), donc elle est posee SUR l'image et non rangee dessous.
+- **La specbar** remplace la barre de pouls de 52 px : Statut (derive), Cree, Derniere activite,
+  Agents, et les trois compteurs, chacun gardant sa marque.
+- **Le corps en deux colonnes** (V7 `.main`, `1fr` + 380 px) : a gauche ce qui se lit et ce qui
+  attend une decision, a droite les objets du projet. Chaque colonne defile pour son compte.
+- **L'activite recente a ete SCINDEE** : les commits partent dans un bloc `Depot`, les decisions
+  d'approbation restent l'activite. Ce fichier tenait deja ces deux natures pour distinctes ; V7 leur
+  donne deux places au lieu d'une.
+- `Section` devient un **bandeau** (V7 `.sec-head`), les lignes de backlog des **`.rk-bl-row`**
+  numerotees, et l'etat de chargement porte desormais la MEME coquille que la fiche chargee - il
+  rendait une barre de 52 px qui n'existe plus nulle part, et il gagne au passage une porte de
+  retour qu'il n'avait pas (le seul ecran de la surface sans porte etait celui ou l'on pouvait
+  rester le plus longtemps).
+
+**RETIRE, NOMME (D7) - trois fois, et chaque fois faute de source.**
+- **Type et Source de la specbar V7.** Arbitrage B du 13/09, tranche par Matteo : "on n'invente pas
+  si on n'a pas, donc on ne met pas". `Type` vaut "Projet" en dur dans la maquette et le moteur
+  n'expose ni type ni tag ; `Source` y vaut "Vocal Matteo · 19/07 23h53" et RIEN dans
+  `ProjectDigest` ne porte la provenance d'un projet. A leur place, la derniere activite, qui elle
+  est mesuree.
+- **L'horodatage des lignes de backlog** (V7 `.bl-when`). `RegistreItem.at` est, de l'aveu du type
+  lui-meme, "la date du fini (fait seulement)", et cette surface rend la face A FAIRE.
+  `aggregate.mjs:387` construit d'ailleurs les chantiers ouverts sans `at`. Le remplir aurait
+  demande de l'inventer.
+- **Le LOGO du projet dans le hero.** La vitrine affiche le logo quand il existe et retombe sur
+  l'illustration generee ; la fiche ne le peut pas. `ProjectDigest.project` expose
+  `{slug, name, repos, racine, created, archived}` et PAS `logo`, qui ne vit que dans le type
+  `Project` de la liste (`useRoster.ts` l.92-102). Le porter demanderait un champ de plus sur le
+  digest, cote moteur : hors de ce lot de front.
+
+**ARBITRAGE ASSUME : la barre de langages prend la FORME de V7 et garde les COULEURS de linguist.**
+V7 peint ses quatre segments avec des remplissages du systeme (encre, orange, hachure, pointille) ;
+le lot 0a a decide noir sur blanc de ne pas resorber les 25 hex linguist de ce fichier - "les visuels
+generes sont des images, pas du chrome" - parce que les remapper "rendrait les segments de langage
+indiscernables". On prend donc de V7 ce qu'il apporte sans rien detruire : la barre cerclee d'un
+filet et des pastilles CARREES cerclees. Le `rounded-full` d'avant etait de toute facon inerte,
+`@layer base` posant `border-radius: 0 !important` sur tout ce qui ne porte pas `rk-rond`.
+
+**UNE PORTE DOUBLEE AURAIT ETE UN FAUX VERT.** Le hero porte un retour, et la colonne laterale en a
+deja un. Le harnais n'active pas `strictSelectors` (`verify-kit/harness.mjs` l.175-181, defaut
+Playwright `false`), donc deux boutons portant `aria-label="Revenir à tous les projets"` auraient ete
+departages en SILENCE par l'ordre du DOM, et `accueil-projets.verif.mjs` l.335 serait reste vert en
+cliquant l'autre. Le geste est double, la porte ne l'est pas : la plaque porte "Revenir a la vitrine
+des projets" et `data-testid="fiche-retour"`. Lequel des deux libelles devient canonique se tranchera
+quand la colonne laterale passera au V7.
+
+**Preuve.**
+- Baseline PRISE A L'OUVERTURE, sur l'arbre non modifie a `e93e906` : `verify:vitrine` **17/17**,
+  `verify:projets` **18/18**, `verify:liens` **9/9**, `verify:berlioz` **28 OK / 4 FAIL**.
+- Apres 4b, memes vecteurs et meme forme : **17/17**, **18/18**, **9/9**, **28 OK / 4 FAIL memes
+  noms** (les quatre herites du lot 3, deja parques au sweep). `test:unit` **358**, `tsc --noEmit`
+  exit 0. Diff : **3 fichiers, 573 insertions, 229 suppressions**.
+- Marques contractuelles verifiees au grep AVANT de depenser du harnais, et a l'ecran ensuite :
+  `data-surface=tableau-bord-projet` (x2, les deux coquilles), `data-surface=assets`, les trois
+  `data-compteur`, `data-statut`, `data-langages`, `data-assets-grille`, `data-arbitrage`.
+
+**LE TEMOIN DE FRAICHEUR, ET DEUX SONDES RATEES AVANT LA BONNE.** C'est la partie du lot qui merite
+d'etre lue.
+- J'avais designe d'avance comme temoin la longueur du texte de la surface assets (161 caracteres a
+  la baseline), en ecrivant que si elle ne bougeait pas, "le vert ne vaut rien". **Elle n'a pas
+  bouge.** Diagnostic : la sonde mesure du TEXTE alors que 4b est un changement de STRUCTURE - barre
+  de recherche sur deux lignes, grille de 4 a 2 colonnes, section changee de colonne, et pas un
+  caractere de contenu modifie. Elle aurait rendu 161 dans les deux mondes : **vraie des deux cotes,
+  donc elle ne mesurait rien**. La conclusion juste n'etait pas "le vert est faux" mais "je n'ai
+  aucun temoin, il m'en faut un".
+- **Deuxieme sonde, ratee autrement** : elle exigeait `grid-cols-2` sur la grille d'assets et a rendu
+  "absente". Le produit etait juste - mon decor creait un projet SANS depot, donc
+  `assets_scan.disponible` faux et la page rendait "Aucun dossier lie a scanner". J'affirmais une
+  marque que mon propre decor rendait impossible.
+- **La bonne, enfin** : decor avec un vrai depot, **temoin de decor pose avant la conclusion**
+  (3 vignettes rendues, sans quoi "grille absente" ne veut rien dire), et surtout un **controle
+  negatif**. Elle vise des marques qui N'EXISTAIENT PAS avant 4b et exige que celle d'AVANT ait
+  disparu : hero present et haut de **210 px**, plaque, `fiche-retour`, specbar a **6 cellules**,
+  `.rk-fiche-corps`, grille lue `grid grid-cols-2 gap-4`, et **l'ancienne barre `h-[52px]` absente**.
+  11 verdicts, tout vert. C'est le controle negatif qui rend la conclusion solide au lieu de
+  suggestive : sans lui, un ecran servant les deux codes a la fois passerait.
+
+**OUVERT - ce que 4b laisse, nomme.**
+- **La colonne laterale de `Projets.tsx` n'est pas restylee** (resserrement annonce a Jarvis avant le
+  diff au 4a, et reconduit ici). Elle vit sous le meme `[data-surface="projets"]` que la vitrine, et
+  le harnais non strict resout une ambiguite en silence : elle se traite comme une surface a part.
+  C'est la qu'il faudra trancher le libelle canonique du retour.
+- **Captures avant / apres** : non commitees, decision Jarvis du 13/09 (coherent avec le retrait de
+  Matteo au lot 3, et evite la pollution d'arbre - un run salit une dizaine de PNG par bruit de DPI).
+- NON MESURE : WebView2 ; le mode SOMBRE de la fiche ; les largeurs 1024 et 2560, ou la colonne fixe
+  de 380 px n'a pas ete eprouvee ; le debordement d'une specbar a six cellules en fenetre etroite ;
+  la recette live de Matteo, qui reste le seul regard visuel.
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
