@@ -18,6 +18,11 @@ export interface AssetVue {
   path: string;
   kind: string;
   mtime: string;
+  /** Taille en octets. OPTIONNELLE, et c'est deliberé : seul `resumerAssets` la
+   *  lit, et il compte une entree sans taille pour zero plutot que de rendre le
+   *  resume entier illisible. L'ajouter a la forme acceptee est un elargissement
+   *  assume du contrat minimal decrit en tete de ce fichier (lot 4c). */
+  bytes?: number;
 }
 
 /** Leviers regle 9, INJECTES par le composant (uiSabotage est localStorage-only,
@@ -27,6 +32,23 @@ export interface LeviersAssets {
   triSuitLeChemin?: boolean;
   /** assets-recherche-inerte : le filtre rend tout, la barre est peinte. */
   rechercheInerte?: boolean;
+  /** assets-compte-extrapole : le compte par famille repasse par l'echantillon
+   *  extrapole de la maquette au lieu d'un passage sur chaque document. */
+  compteExtrapole?: boolean;
+}
+
+/** Une famille du pied du tiroir, et les types qu'elle reclame. */
+export interface FamilleTiroir {
+  cle: string;
+  titre: string;
+  kinds: string[];
+}
+
+/** Un compte rendu a l'ecran : une famille, son libelle, son effectif REEL. */
+export interface CompteFamille {
+  cle: string;
+  titre: string;
+  n: number;
 }
 
 export declare function nomAsset(chemin: string): string;
@@ -45,3 +67,25 @@ export declare function listerAssets<T extends AssetVue>(
   assets: T[],
   leviers?: LeviersAssets,
 ): T[];
+
+/** Les familles du PIED DU TIROIR. Ce n'est pas le groupement retire le 10/09 :
+ *  il coupait la liste en blocs a en-tetes, ceci ne fait que compter. */
+export declare const FAMILLES_TIROIR: readonly FamilleTiroir[];
+
+/** Le compte par famille, REEL (un passage par document), jamais extrapole.
+ *  Les familles a zero ne sont pas rendues ; la somme des `n` vaut `total`. */
+export declare function compterFamilles(
+  assets: AssetVue[],
+  leviers?: LeviersAssets,
+): { total: number; familles: CompteFamille[] };
+
+/** « 84 · 212 Mo » : les deux chiffres portent sur LA LISTE. Ce que la liste
+ *  ignore est dit a cote, par `assets_scan.tronque`. */
+export declare function resumerAssets(assets: AssetVue[]): {
+  nombre: number;
+  octets: number;
+};
+
+/** Octets en francais, base 1024 - celle que l'app emploie deja pour dire une
+ *  taille a l'utilisateur (AgentSetup.tsx l.276-277). */
+export declare function formatOctets(n: number): string;
