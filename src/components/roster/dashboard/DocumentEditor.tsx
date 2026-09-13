@@ -339,11 +339,15 @@ export function DocumentEditor({
           <div data-testid="conflit-diff" className="max-h-[240px] overflow-y-auto border-t border-rk-line py-1 font-mono text-[12px] leading-relaxed">
             {conflit.parts.flatMap((part, pi) => {
               const lignes = part.value.replace(/\n$/, "").split("\n");
+              // MEMES JETONS QUE LE DIFF DE LA VUE LECTURE (lot 4d). C'etait le SECOND
+              // exemplaire des memes couleurs Tailwind brutes : deux ecrans montrant un
+              // diff, deux definitions de "ajout" et "retrait", qui auraient fini par
+              // diverger. Un seul jeu de jetons, lu par les deux.
               const cls = part.added
-                ? "bg-emerald-500/15 text-rk-strong"
+                ? "rk-diff-add"
                 : part.removed
-                  ? "bg-red-500/15 text-rk-faint line-through"
-                  : "text-rk-faint";
+                  ? "rk-diff-del"
+                  : "rk-diff-ctx";
               return lignes.map((ln, li) => (
                 <div key={pi + "-" + li} className={"min-h-[1.5em] whitespace-pre-wrap px-4 " + cls} data-diff={part.added ? "add" : part.removed ? "del" : "ctx"}>
                   {ln}

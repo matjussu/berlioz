@@ -1607,6 +1607,116 @@ d'etre lue.
   de 380 px n'a pas ete eprouvee ; le debordement d'une specbar a six cellules en fenetre etroite ;
   la recette live de Matteo, qui reste le seul regard visuel.
 
+**Lot 4d, la vue Document V7** (ordre `2026-09-13-1225`, troisieme sous-PR du lot 4). Base main
+`4fac42c` (le merge de 4b), branche `feature/berlioz-v7-lot4d`. 1493 lignes de surface sur quatre
+fichiers : `DocumentView` 369, `DocumentEditor` 377, `CommentedMarkdown` 514, `ApercuView` 233.
+
+**Ce que 4d porte.**
+- **La barre de document** (V7 `.dbar`, 52 px, collante) : des CELLULES separees par des filets
+  pleins, pas des boutons flottants dans une rangee. `ApercuView` porte LA MEME - deux ecrans
+  ouverts par le meme geste depuis la meme grille doivent se poser pareil, sinon ils se lisent
+  comme deux endroits differents.
+- **Les bandeaux** (V7 `.band`), colles sous la barre, liseré orange de 6 px. La variante `--ro`
+  passe le liseré a l'ENCRE, et la distinction porte un sens : la lecture seule est un ETAT, elle
+  n'appelle aucun geste, et l'orange reste a ce qui en appelle un.
+- **Le corps** en `.rk-doc` : mesure de lecture a 74ch, titres de rang 1 et 2 en display (Archivo
+  Black), h2 precede d'un filet, bloc de code en PLEIN D'ENCRE inverse. Le `.txt` prend la meme
+  forme mais a 96ch (`.rk-doc--txt`) : un journal brut ne se lit pas a la largeur d'une prose.
+- **Le volet des remarques** en `.rk-rail` et ses cartes en `.rk-rem`, avec les guillemets francais
+  portes par le CSS (`quotes`) et non tapes dans le JSX, pour qu'ils suivent la langue.
+
+**LES COULEURS DE DIFF DEVIENNENT DES JETONS, et c'est la seule exception au tricolore.** Elle
+n'est pas de moi : la maquette la sanctionne en toutes lettres ("seule exception au tricolore :
+rouge retrait / vert ajout", `berlioz-document.html` l.163). Elles etaient jusqu'ici ecrites DEUX
+FOIS en Tailwind brut - `bg-emerald-500/15` et `bg-red-500/15` dans `CommentedMarkdown` ET dans
+`DocumentEditor` - donc hors du systeme, ne suivant ni le theme ni le contraste. `--rk-del` et
+`--rk-add` sont poses dans les DEUX themes : les valeurs V7 sont sombres et passeraient sous le
+seuil sur le fond de nuit, elles sont donc eclaircies comme `--rk-ok` l'a ete avant elles. **Leur
+contraste en sombre n'est PAS mesure** et le commentaire le dit : `verify:contraste` couvre 8
+surfaces et pas la vue Document. Les voisins de ce bloc citent des ratios reels ; en inventer un
+leur aurait emprunte leur credibilite.
+
+**TROIS CLASSES MORTES TROUVEES EN PASSANT, toutes inertes et jamais signalees par rien.**
+`shadow-md` sur le bouton flottant "Commenter" et sur son popover de saisie, `rounded-[2px]` sur la
+marque de remarque : `@layer base` annule toute `box-shadow` non nominative et force
+`border-radius: 0` hors `.rk-rond`. Ces classes n'ont donc JAMAIS rendu quoi que ce soit depuis
+qu'elles ont ete ecrites. Troisieme famille du meme genre dans le lot 4, apres le `rounded-full` de
+la barre de langages au 4b. Le seul instrument capable de les attraper etait le regard.
+
+**CE QUI N'EST PAS PORTE, ET C'EST UN GESTE PAS UN STYLE.** V7 fait de Lecture / Edition une paire
+de MODES a deux etats (`.mode[aria-pressed]`). L'app a un bouton "Modifier" qui fait entrer en
+edition, la sortie se faisant par "Quitter l'edition" cote editeur. Convertir changerait le geste ET
+deplacerait la porte `data-testid="modifier"` que les vecteurs connaissent. On prend la FORME de la
+barre, pas le geste : le jour ou Matteo voudra la bascule, ce sera une decision produit et pas un
+effet de bord de restyle. Meme raison pour la grille d'agents du rail V7 (avatars + etats presses),
+laissee au `<select>` actuel : c'est une fonctionnalite, pas une teinte.
+
+**Preuve.**
+- Baseline PRISE A L'OUVERTURE sur l'arbre non modifie a `4fac42c` : `verify:doc` **13/13**,
+  `verify:apercu` **13/13**, `verify:projets` **18/18**, `verify:berlioz` **28 OK / 4 FAIL**.
+- Apres 4d, memes vecteurs : **13/13**, **13/13**, **18/18**, **4 FAIL aux memes noms** (les quatre
+  herites du lot 3). `test:unit` **358**, `tsc --noEmit` exit 0. Diff : **5 fichiers**.
+- **Sonde de fraicheur, ecrite AVANT de connaitre le resultat des vecteurs** - c'est la correction
+  de la faute du lot 4b, ou j'avais choisi mon temoin apres coup pour confirmer. 11 verdicts verts :
+  temoin de decor d'abord (document rendu, 109 car., h1 present), puis les marques qui
+  N'EXISTAIENT PAS avant 4d - `.rk-dbar` haute de **52 px exactement**, `.rk-doc` bornee a **630 px**
+  dans une fenetre de 1440, `.rk-rail`, `.rk-doc--txt` - et un **controle negatif** : le bouton
+  Retour ne porte plus `rk-btn-3`, l'ancienne coquille a disparu.
+- **Reserve honnete sur ce controle negatif** : il a deux volets, et un seul porte la preuve. Celui
+  sur `rk-btn-3` a reellement change d'etat. Celui sur `shadow-md` serait vrai des deux cotes si
+  Tailwind ne generait pas cette classe du tout - il ne prouve donc rien, et je ne le compte pas.
+
+**QUATRE JETONS INVENTES, ET CE QUE CA COUTE.** En ecrivant le CSS de ce lot j'ai consomme
+`--rk-del`, `--rk-add`, `--rk-accent-rgb` et `--rk-papier` sans qu'aucun soit defini. Un jeton absent
+rend la declaration invalide a la valeur calculee, **en silence** : ni `tsc` qui ne lit pas le CSS,
+ni les vecteurs qui ne jugent pas une teinte. Trois ont ete rattrapes avant tout commit. **Le
+quatrieme etait deja en production** - voir le hotfix ci-dessous. Deux detecteurs ont ete ecrits
+pour fermer la porte, chacun avec son controle negatif :
+- jetons consommes sans definition -> **0** de mon fait (les deux `--rk-rideau-vol-*` restants sont
+  des `var(x, repli)`, forme legitime, faux positifs de l'instrument) ;
+- classes definies sans consommateur -> **0** de mon fait. Le premier jet en signalait 20, dont
+  **13 a tort** : `Flotte.tsx` compose ses noms a l'execution (`` `rk-sismo-trait--${x.sens}` ``), et
+  mon detecteur etait aveugle aux noms construits. Un instrument qui passe son controle negatif sur
+  un axe peut rester aveugle sur un autre.
+Trois classes de MOI sans consommateur ont ete retirees plutot que gardees "au cas ou"
+(`.rk-band--warn`, `.rk-marque--attente`, `.rk-marque--envoyee`) : le composant ne distingue qu'un
+seul type de feuille Slate, ces etats n'existaient pas dans le code.
+
+**OUVERT - ce que 4d laisse, nomme.**
+- **Trois orphelines ANTERIEURES** subsistent, sans lecteur meme au corpus elargi (`src/`,
+  `verify/`, `sidecar/src/`, `index.html`) et noms composes pris en compte :
+  `rk-cellule--modele`, `rk-cellule--tour`, `rk-filet-fort`. En production, hors perimetre :
+  signalees pour le sweep des vecteurs morts, pas corrigees dans un lot de restyle.
+- `.rk-rem` et `.rk-pop` ne sont PAS couverts par la sonde : ils demandent une selection de texte et
+  une remarque saisie. Les classes de diff non plus : elles demandent un envoi a un agent puis une
+  reecriture du fichier. Ces chemins sont tenus par `verify:doc` et les tests d'envoi ; les rejouer
+  dans une sonde aurait demande un decor a session SDK, que je m'interdis (zero quota).
+- NON MESURE : WebView2 ; le mode SOMBRE de la vue Document, dont les jetons de diff neufs ;
+  les largeurs 1024 et 2560 ; la recette live de Matteo, seul regard visuel.
+
+**HOTFIX `--rk-papier`, sorti EN URGENCE PENDANT CE LOT** (PR separee, branche
+`fix/jeton-papier-inexistant` depuis `4fac42c`). Le quatrieme jeton invente etait deja merge et
+**deploye** : `.rk-plaque { background: var(--rk-papier) }`, introduit par `c476347` au lot 4b. La
+plaque du hero n'avait donc AUCUN fond et laissait voir la couverture generee au travers, pendant
+que Matteo recettait dessus. Meme classe de defaut sur un second chemin, plus ancien celui-la :
+`AccueilProjets.tsx:82` portait `bg-rk-papier`, utilitaire qui ne produit aucune classe faute de
+`--color-rk-papier` dans le theme - et j'avais edite cette ligne meme au lot 4a sans la voir.
+
+Corrige en PR courte et dediee plutot qu'enfoui ici (decision Jarvis : un defaut live ne se cache
+pas dans un gros lot). **Avec le temoin qui manquait** : il lit la couleur PEINTE
+(`getComputedStyle`) et porte sa falsification - le defaut est reinjecte dans la page par
+`addStyleTag` et le controle doit rougir. Mesure : plaque peinte `rgb(236, 236, 232)` ; sous le
+defaut reinjecte, `rgba(0, 0, 0, 0)`. Temoin de decor pose avant la conclusion (plaque rendue,
+240x56 px).
+
+**Pourquoi rien ne l'avait attrape, et c'est la vraie lecon du lot** : `tsc` ne lit pas le CSS, les
+vecteurs ne jugent pas une teinte, `verify:contraste` ne couvre pas cette surface, et ma propre
+sonde de fraicheur du 4b verifiait la PRESENCE de `.rk-plaque` et jamais sa couleur. Elle serait
+restee verte quoi qu'il arrive. C'est exactement le motif consigne apres 4b - une sonde vraie des
+deux cotes ne mesure rien - et je l'ai rejoue le lot suivant, sur du code parti en prod. La regle
+n'est pas "ajouter un temoin de couleur", c'est : **quand j'ecris une sonde, demander ce qui la
+ferait ROUGIR, pas ce qui la ferait passer.**
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
