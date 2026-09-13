@@ -79,7 +79,14 @@ function Illustration({ projet }: { projet: Project }) {
 
   if (projet.logo && logo && !echoue) {
     return (
-      <div className="flex h-[150px] flex-none items-center justify-center overflow-hidden border-b border-rk-rule bg-rk-papier p-6">
+      // MEME DEFAUT QUE `.rk-plaque`, autre chemin : `bg-rk-papier` ne produit
+      // AUCUNE classe, parce que `--color-rk-papier` est absent de la liste des
+      // couleurs du theme (index.css l.115-141) - seul `--color-rk-bg` existe.
+      // Ce cadre de logo n'a donc jamais eu son fond papier. Plus discret que
+      // la plaque puisqu'il n'apparait que sur les projets AYANT un logo, ce
+      // qui explique qu'il ait traverse le lot 4a sans etre vu - j'ai edite
+      // cette ligne meme pour passer la couverture de 132 a 150 px.
+      <div className="flex h-[150px] flex-none items-center justify-center overflow-hidden border-b border-rk-rule bg-rk-bg p-6">
         <img src={logo} alt="" className="max-h-full max-w-full object-contain" />
       </div>
     );
