@@ -188,7 +188,12 @@
     "test:gestes:cloture": "node sidecar/test-gestes-cloture.mjs",
     "test:wake": "node --test src/lib/wsl-wake.test.mjs",
     "test:apercu": "node sidecar/test-apercu-assets.mjs",
-    "test:apercu:falsify": "for L in asset-apercu-unguarded asset-bytes-unguarded asset-bytes-sans-plafond asset-open-unguarded open-chemin-non-traduit; do ROSTER_SABOTAGE=$L node sidecar/test-apercu-assets.mjs; done"
+    "test:apercu:falsify": "for L in asset-apercu-unguarded asset-bytes-unguarded asset-bytes-sans-plafond asset-open-unguarded open-chemin-non-traduit; do ROSTER_SABOTAGE=$L node sidecar/test-apercu-assets.mjs; done",
+    "verify:vitrine": "node verify/accueil-projets.verif.mjs",
+    "verify:projets": "node verify/projets-ui.verif.mjs",
+    "verify:liens": "node verify/liens-projet-geste.verif.mjs",
+    "verify:doc": "node verify/doc-view.verif.mjs",
+    "verify:apercu": "node verify/apercu-ouverture-assets.verif.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
