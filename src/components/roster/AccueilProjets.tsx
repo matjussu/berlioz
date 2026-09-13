@@ -79,7 +79,7 @@ function Illustration({ projet }: { projet: Project }) {
 
   if (projet.logo && logo && !echoue) {
     return (
-      <div className="flex h-[132px] flex-none items-center justify-center overflow-hidden border-b border-rk-line bg-rk-papier p-6">
+      <div className="flex h-[150px] flex-none items-center justify-center overflow-hidden border-b border-rk-rule bg-rk-papier p-6">
         <img src={logo} alt="" className="max-h-full max-w-full object-contain" />
       </div>
     );
@@ -87,7 +87,7 @@ function Illustration({ projet }: { projet: Project }) {
 
   return (
     <div
-      className="h-[132px] flex-none overflow-hidden border-b border-rk-line"
+      className="h-[150px] flex-none overflow-hidden border-b border-rk-rule"
       // Decoratif : `alt` vide cote image, et ici pas de role. Le nom du
       // projet est juste en dessous, en texte - un lecteur d'ecran n'a rien a
       // gagner a entendre decrire une texture generee.
@@ -109,52 +109,93 @@ export function AccueilProjets({
   return (
     <main
       data-surface="accueil-projets"
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto px-10 py-8"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
     >
-      <div className="mb-6 flex flex-none items-baseline justify-between">
-        <span className="rk-libelle">Projets</span>
-        <button type="button" onClick={onNouveau} className="rk-btn-3">
-          Importer ou créer
-        </button>
+      {/* La barre de liste de V7 (.list-bar) : le libelle et le compte, sans
+          geste. La porte de creation en est PARTIE pour rejoindre la grille,
+          juste en dessous - voir le commentaire de `porteCreation`. */}
+      <div className="flex flex-none items-center justify-between border-b border-rk-rule bg-rk-panel px-6 py-3.5">
+        <span className="rk-libelle font-bold">Projets</span>
+        <span className="rk-libelle">{projects.length}</span>
       </div>
 
-      {projects.length === 0 ? (
-        // AUCUN PROJET est un etat legitime, pas une erreur. On le dit et on
-        // montre la porte, plutot qu'une grille vide qui ressemblerait a un
-        // chargement.
-        <div className="flex flex-1 items-center justify-center">
-          <p className="rk-prose max-w-[52ch] text-center">
-            Aucun projet pour l’instant. Importez un dossier existant : un agent le lit et
-            remplit le tableau de bord.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
-          {projects.map((p) => (
-            <button
-              key={p.slug}
-              type="button"
-              data-projet={p.slug}
-              onClick={() => onOuvrir(p.slug)}
-              className="rk-rise flex flex-col overflow-hidden border border-rk-line bg-rk-panel text-left transition-colors duration-100 hover:border-rk-rule"
-            >
-              <Illustration projet={p} />
-              <div className="flex flex-col gap-1.5 px-5 py-4">
-                <span className="text-[12px] font-bold tracking-[0.1em] text-rk-bright uppercase">
-                  {p.name}
-                </span>
-                {/* La description VIENT DU DOSSIER, ecrite par l'agent qui l'a
-                    lu. Absente, on ne met rien : une phrase de remplissage
-                    ("projet Berlioz") occuperait la place en ne disant rien,
-                    et la charte se termine par "le reste est du decor". */}
-                {p.description && (
-                  <span className="rk-prose line-clamp-3">{p.description}</span>
-                )}
-              </div>
-            </button>
-          ))}
-        </div>
+      {projects.length === 0 && (
+        // AUCUN PROJET est un etat legitime, pas une erreur. On le DIT, et la
+        // porte reste dans la grille juste en dessous : elle n'est plus dans
+        // une branche `else`, donc elle ne peut plus disparaitre avec le
+        // contenu. C'est le motif de l'ecran inatteignable du 21/07, et la
+        // forme d'avant le rejouait a moitie - la porte ne survivait au vide
+        // que parce qu'un SECOND exemplaire vivait dans l'en-tete.
+        <p className="rk-prose max-w-[52ch] px-6 pt-6">
+          Aucun projet pour l’instant. Importez un dossier existant : un agent le lit et
+          remplit le tableau de bord.
+        </p>
       )}
+
+      <div className="rk-vitrine">
+        {projects.map((p) => (
+          <button
+            key={p.slug}
+            type="button"
+            data-projet={p.slug}
+            onClick={() => onOuvrir(p.slug)}
+            className="rk-rise rk-carte rk-carte-projet rk-ombre-dure flex flex-col overflow-hidden text-left"
+          >
+            <Illustration projet={p} />
+            <div className="flex flex-col gap-1.5 px-3.5 py-3">
+              <span className="text-[12px] font-bold tracking-[0.1em] text-rk-bright uppercase">
+                {p.name}
+              </span>
+              {/* La description VIENT DU DOSSIER, ecrite par l'agent qui l'a
+                  lu. Absente, on ne met rien : une phrase de remplissage
+                  ("projet Berlioz") occuperait la place en ne disant rien,
+                  et la charte se termine par "le reste est du decor".
+
+                  ET RIEN D'AUTRE NE S'AJOUTE ICI. Le vecteur de la vitrine
+                  retire le nom et la description du texte de la carte et
+                  EXIGE que le reste soit vide (accueil-projets.verif.mjs
+                  l.243-259) : c'est lui qui tient la decision fermee de
+                  Matteo, et il est structurel, pas lexical. Le libelle
+                  d'etat "Actif / En veille" de la maquette (.pname .on) n'est
+                  donc PAS porte - il le ferait rougir a juste titre, et il
+                  n'a de toute facon aucune source : `Project` n'a pas de
+                  statut, celui-ci vit dans `Metadonnees`, cote digest.
+
+                  CE N'EST PLUS UNE DEDUCTION, C'EST UNE DECISION. Arbitrage C
+                  du lot 4, tranche par Matteo et relaye par Jarvis le
+                  13/09/2026 : chip de statut ABANDONNE sur la vitrine et
+                  nomme retire au titre de D7 ; il reste sur la FICHE, ou il a
+                  sa donnee (ProjectDashboard.tsx, `Metadonnees.statut`).
+                  Rouvrir cette decision demanderait TROIS gestes et pas un :
+                  un champ statut sur `project.list` cote moteur, la
+                  reouverture de la decision produit, et la reecriture de
+                  l'assertion de garde citee ci-dessus. Aucun des trois ne se
+                  fait en passant. */}
+              {p.description && (
+                <span className="rk-prose line-clamp-3">{p.description}</span>
+              )}
+            </div>
+          </button>
+        ))}
+
+        {/* LA PORTE DE CREATION EST UNE CARTE DE LA GRILLE (V7 .pcard--new),
+            et elle n'existe QU'ICI. Elle vivait dans l'en-tete ; l'y laisser
+            en plus de celle-ci ferait deux boutons portant le meme libelle,
+            et le harnais de verification n'active pas `strictSelectors`
+            (verify-kit/harness.mjs l.175-181 : `newContext` ne le passe pas,
+            et le defaut Playwright est `false`). Un selecteur ambigu ne
+            leverait donc pas : il prendrait silencieusement le premier du
+            DOM, et un vecteur resterait VERT en cliquant l'autre bouton que
+            celui qu'il croit viser. Un seul exemplaire est ce qui rend
+            l'assertion honnete. */}
+        <button
+          type="button"
+          onClick={onNouveau}
+          className="rk-carte rk-carte-projet--neuve flex items-center justify-center text-[10px] font-bold tracking-[0.12em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
+        >
+          + Importer ou créer
+        </button>
+      </div>
     </main>
   );
 }
