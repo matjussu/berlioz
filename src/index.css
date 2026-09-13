@@ -306,6 +306,23 @@
        ici en DUR et non par --v7-encre : en mode sombre l'encre devient
        claire, et un aplat d'orange reste un aplat d'orange. */
     --rk-accent-fg: #171614;
+    /* LE DIFF : LA SEULE EXCEPTION AU TRICOLORE, et elle n'est pas de moi -
+       la maquette la sanctionne en toutes lettres ("seule exception au
+       tricolore : rouge retrait / vert ajout", berlioz-document.html l.163)
+       et pose ces deux valeurs. Un retrait et un ajout ne peuvent pas se
+       distinguer par la seule forme sur un diff ligne a ligne.
+
+       ELLES DEVIENNENT DES JETONS parce qu'elles etaient jusqu'ici ecrites
+       DEUX FOIS, en Tailwind brut et hors du systeme : `bg-emerald-500/15`
+       et `bg-red-500/15` dans CommentedMarkdown.tsx ET dans
+       DocumentEditor.tsx. Deux exemplaires d'une meme decision de couleur
+       finissent par diverger, et aucun des deux ne suivait le theme.
+
+       LA COULEUR N'EST JAMAIS SEULE, ici non plus : le retrait porte aussi
+       un texte barre, l'ajout non. Les deux se lisent sans percevoir la
+       teinte, comme les chips d'etat. */
+    --rk-del: #B3111F;
+    --rk-add: #1E7F3F;
     /* VOILE des panneaux superposes. Toujours a base d'ENCRE dans les deux
        modes : un voile de feuille sur de la feuille ne detache rien. */
     --rk-voile: rgb(23 22 20 / .42);
@@ -435,6 +452,20 @@
     --rk-warn-bg: var(--v7-feuille);
     --rk-warn-line: var(--v7-orange);
 
+    /* LE DIFF EN SOMBRE. Les valeurs claires ne se reconduisent PAS : le vert
+       de la maquette (#1E7F3F) et son rouge (#B3111F) sont sombres, et sur le
+       fond V7 de nuit (#0C0B0A) ils passeraient sous le seuil. On les
+       eclaircit, dans la meme famille que `--rk-ok` juste en dessous, qui a
+       ete re-mesure pour exactement cette raison.
+
+       CE QUI N'EST PAS MESURE, et je ne l'ecris pas comme s'il l'etait : ces
+       deux ratios. `verify:contraste` couvre 8 surfaces et PAS la vue
+       Document, donc aucun instrument ne les a juges. Les voisins de ce bloc
+       citent des mesures reelles ; en inventer une ici lui emprunterait sa
+       credibilite. A faire passer sous verify:contraste quand la vue Document
+       y entrera. */
+    --rk-del: #F08A93;
+    --rk-add: #6FD69A;
     /* Re-mesure sur les fonds V7 sombres : 8,74:1 et 8,04:1. */
     --rk-ok: #5fbf8f;
     --rk-danger: var(--v7-orange);
@@ -941,6 +972,144 @@
     opacity: .45;
     font-variant-numeric: tabular-nums;
   }
+
+  /* ------------------------------------------------------------------ *
+   * LA VUE DOCUMENT - lot 4d (maquette berlioz-document.html, CSS
+   * l.94-286).
+   *
+   * LA BARRE (V7 .dbar) : 52 px, collante, cellules separees par des
+   * filets pleins et non par des espaces - c'est une barre d'instruments,
+   * pas une rangee de boutons flottants.
+   * ------------------------------------------------------------------ */
+  .rk-dbar {
+    display: flex;
+    align-items: stretch;
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 52px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-dbar > * {
+    display: flex;
+    align-items: center;
+    padding: 0 18px;
+    border-right: 1px solid var(--rk-rule);
+  }
+  .rk-dbar > *:last-child { border-right: 0; }
+
+  /* LES MODES (Lecture / Edition) : l'actif est un PLEIN D'ENCRE, pas une
+     teinte. Le langage de ce systeme veut qu'un etat selectionne s'inverse,
+     comme l'onglet actif de la barre haute. */
+  .rk-mode {
+    padding: 0 18px;
+    height: 100%;
+    border: 0;
+    border-right: 1px solid var(--rk-rule);
+    background: none;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    cursor: pointer;
+    opacity: .5;
+  }
+  .rk-mode:last-child { border-right: 0; }
+  .rk-mode:hover { opacity: 1; }
+  .rk-mode[aria-pressed="true"] { background: var(--rk-act); color: var(--rk-act-fg); opacity: 1; }
+  .rk-mode:disabled { opacity: .25; cursor: not-allowed; }
+
+  /* LE BANDEAU (V7 .band) : colle SOUS la barre (top 52), liseré orange de
+     6 px a gauche. Deux variantes, et la difference porte un sens :
+     --warn est hachure (quelque chose reclame un arbitrage), --ro passe le
+     liseré a l'encre (un etat, pas une alerte : la lecture seule n'appelle
+     aucun geste). */
+  .rk-band {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex: none;
+    position: sticky;
+    top: 52px;
+    z-index: 19;
+    padding: 11px 24px 11px 18px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+    border-left: 6px solid var(--rk-accent);
+  }
+  /* PAS DE VARIANTE --warn ICI, et c'est un retrait assume. V7 en a une
+     (`.band--warn`, hachuree) pour son bandeau de conflit ; cette surface
+     n'en a pas besoin - son conflit vit dans un bloc dedie de
+     DocumentEditor, pas dans un bandeau. Je l'avais ecrite en anticipant un
+     usage qui n'existe pas : une classe sans consommateur n'est pas une
+     option gardee en reserve, c'est du decor que le prochain lecteur croira
+     actif. */
+  .rk-band--ro { border-left-color: var(--rk-rule); background: var(--rk-bg); }
+
+  /* LE CORPS DU DOCUMENT (V7 .doc) : mesure de lecture a 74ch, titres en
+     display, h2 precede d'un filet. Le .txt garde sa chasse fixe et monte a
+     96ch - un journal brut ne se lit pas a la meme largeur qu'une prose. */
+  .rk-doc { max-width: calc(74ch + 112px); padding: 44px 56px 140px; }
+  .rk-doc--txt { max-width: calc(96ch + 112px); }
+
+  /* LA MARQUE D'UNE REMARQUE - UN SEUL ETAT, et c'est une mesure, pas un
+     choix esthetique. Le premier jet en ecrivait TROIS (en attente en
+     contour pointille, envoyee en souligne), portes de la maquette. Mais
+     `CommentedMarkdown` ne rend qu'un seul type de feuille Slate, `comment` :
+     le composant ne DISTINGUE pas ces etats, donc les deux variantes
+     n'avaient aucun consommateur. Une classe sans consommateur n'est pas une
+     option gardee en reserve, c'est du decor que le prochain lecteur croira
+     actif. Le jour ou la file distinguera l'envoye du saisi, elles se
+     reecriront avec leur consommateur.
+
+     L'ORANGE ATTENUE passe par `color-mix`, l'idiome de ce fichier (--rk-mid,
+     --rk-ghost, --rk-mute). Le premier jet ecrivait
+     `rgba(var(--rk-accent-rgb, ...) / .22)` : `--rk-accent-rgb` N'EXISTE PAS,
+     et un jeton absent rend la declaration invalide sans que rien ne rougisse
+     - ni tsc, qui ne lit pas le CSS, ni les vecteurs, qui ne jugent pas une
+     teinte. La marque aurait ete sans fond. */
+  .rk-marque { background: color-mix(in oklab, var(--rk-accent) 22%, transparent); cursor: pointer; }
+
+  /* LE VOLET DES REMARQUES (V7 .rail) et ses cartes. */
+  .rk-rail { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-rail-tete { flex: none; background: var(--rk-panel); border-bottom: 1px solid var(--rk-rule); }
+  .rk-rem { position: relative; padding: 14px 18px 12px; border-bottom: 1px solid var(--rk-line); cursor: pointer; }
+  .rk-rem:hover { background: var(--rk-panel); }
+  .rk-rem q { quotes: "« " " »"; }
+
+  /* LE BOUTON FLOTTANT "Commenter" (V7 .pop) : plein d'encre, ombre dure
+     ORANGE. Il porte `.rk-ombre-dure--accent`, posee au lot 3 : @layer base
+     annule toute box-shadow non nominative, donc le `shadow-md` d'avant
+     etait INERTE - jamais rendu, personne ne l'avait vu. */
+  .rk-pop {
+    background: var(--rk-act);
+    color: var(--rk-act-fg);
+    padding: 9px 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    border: 0;
+  }
+  .rk-pop:hover { background: var(--rk-accent); color: var(--rk-accent-fg); }
+
+  /* ------------------------------------------------------------------ *
+   * LE DIFF - LA SEULE EXCEPTION AU TRICOLORE, et elle est sanctionnee
+   * par la maquette elle-meme ("seule exception au tricolore : rouge
+   * retrait / vert ajout", berlioz-document.html l.163).
+   *
+   * Ces deux valeurs deviennent des JETONS parce qu'elles etaient jusqu'ici
+   * ecrites DEUX FOIS en Tailwind brut - `bg-emerald-500/15` et
+   * `bg-red-500/15` dans CommentedMarkdown ET dans DocumentEditor. Deux
+   * exemplaires d'une meme decision de couleur finissent par diverger, et
+   * aucun des deux n'etait un jeton du systeme : ils ne suivaient donc ni le
+   * theme, ni le contraste mesure.
+   * ------------------------------------------------------------------ */
+  .rk-diff-del { background: color-mix(in oklab, var(--rk-del) 12%, transparent); color: var(--rk-del); text-decoration: line-through; }
+  .rk-diff-add { background: color-mix(in oklab, var(--rk-add) 14%, transparent); color: var(--rk-add); }
+  .rk-diff-ctx { color: var(--rk-faint); }
 
   /* ------------------------------------------------------------------ *
    * RIDEAU DE CHARGEMENT - la piste 05 de la maquette (berlioz-home.html

@@ -96,7 +96,12 @@ function CommentLeaf(props: PlateLeafProps) {
   return (
     <PlateLeaf
       as="mark"
-      className="rounded-[2px] bg-rk-accent/25 text-rk-strong"
+      // LA MARQUE PASSE PAR SON ELEMENT DE SYSTEME (`.rk-marque`, lot 4d) au
+      // lieu d'un `bg-rk-accent/25` ecrit ici. Le `rounded-[2px]` d'avant etait
+      // de toute facon INERTE : @layer base pose
+      // `*:not(.rk-rond):not(.rk-rond *) { border-radius: 0 !important }` et
+      // cette marque ne porte pas `rk-rond`. Rien ne l'avait signale.
+      className="rk-marque text-rk-strong"
       {...props}
       attributes={{ ...props.attributes, "data-comment": id } as PlateLeafProps["attributes"]}
     />
@@ -112,31 +117,53 @@ export const CommentLeafPlugin = createPlatePlugin({
   render: { node: CommentLeaf },
 });
 
+/**
+ * LA TYPOGRAPHIE DU DOCUMENT, portee au langage V7 (lot 4d, maquette
+ * berlioz-document.html l.133-153).
+ *
+ * Trois changements qui ne sont pas des reglages de taille :
+ *
+ * 1. LES TITRES DE RANG 1 ET 2 PASSENT EN DISPLAY (Archivo Black). C'est la
+ *    seule fonte d'affichage du systeme, et le design system dit "jamais en
+ *    petit corps" - d'ou son arret au rang 2. Les rangs 3 a 6 restent en Space
+ *    Mono et se distinguent par la CAPITALE et l'interlettrage, pas par la
+ *    graisse : a partir du rang 3 on est dans la structure, plus dans le titre.
+ *
+ * 2. LE h2 PORTE UN FILET SUPERIEUR. Dans un document long, c'est lui qui
+ *    decoupe les sections ; le filet fait le travail que l'espacement seul
+ *    faisait mal.
+ *
+ * 3. LE BLOC DE CODE EST UN PLEIN D'ENCRE, pas un cadre sur fond de champ.
+ *    V7 l'ecrit `background:var(--ink);color:var(--paper)` : un bloc de code
+ *    est une citation d'une autre matiere, et l'inversion le dit mieux qu'une
+ *    bordure. En mode sombre l'encre devient claire, donc `--rk-act` /
+ *    `--rk-act-fg`, qui sont exactement la paire "plein inverse" du systeme.
+ */
 export const COMPONENTS: Record<string, React.FC<PlateElementProps> | React.FC<PlateLeafProps>> = {
-  h1: bloc("h1", "mt-6 mb-3 text-[22px] font-semibold tracking-tight text-rk-strong"),
-  h2: bloc("h2", "mt-5 mb-2.5 text-[18px] font-semibold tracking-tight text-rk-strong"),
-  h3: bloc("h3", "mt-4 mb-2 text-[15.5px] font-semibold text-rk-strong"),
-  h4: bloc("h4", "mt-4 mb-2 text-[14px] font-semibold text-rk-strong"),
-  h5: bloc("h5", "mt-3 mb-1.5 text-[13px] font-semibold uppercase tracking-[0.04em] text-rk-faint"),
-  h6: bloc("h6", "mt-3 mb-1.5 text-[12px] font-semibold uppercase tracking-[0.04em] text-rk-faint"),
+  h1: bloc("h1", "font-display mt-0 mb-7 text-[34px] leading-[1.05] tracking-[0.01em] text-rk-strong"),
+  h2: bloc("h2", "font-display mt-11 mb-3.5 border-t border-rk-rule pt-4 text-[19px] text-rk-strong"),
+  h3: bloc("h3", "mt-7 mb-2.5 text-[12px] font-bold tracking-[0.14em] uppercase text-rk-strong"),
+  h4: bloc("h4", "mt-5 mb-2 text-[12px] font-bold tracking-[0.1em] uppercase text-rk-mid"),
+  h5: bloc("h5", "mt-3 mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-rk-faint"),
+  h6: bloc("h6", "mt-3 mb-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-rk-faint"),
   p: ParagraphElement,
-  ul: bloc("ul", "my-2.5 list-disc pl-6 text-rk-bright"),
-  ol: bloc("ol", "my-2.5 list-decimal pl-6 text-rk-bright"),
-  li: bloc("li", "my-1 pl-1"),
+  ul: bloc("ul", "my-0 mb-4 list-disc pl-[26px] text-rk-bright"),
+  ol: bloc("ol", "my-0 mb-4 list-decimal pl-[26px] text-rk-bright"),
+  li: bloc("li", "mb-1.5"),
   lic: bloc("div", ""),
-  blockquote: bloc("blockquote", "my-3 border-l-2 border-rk-line pl-4 text-rk-faint italic"),
-  hr: bloc("hr", "my-6 border-0 border-t border-rk-line"),
-  code_block: bloc("pre", "my-3 overflow-x-auto border border-rk-line bg-rk-field p-3 text-[12.5px] leading-[1.6]"),
-  code_line: bloc("div", "font-mono whitespace-pre text-rk-bright"),
+  blockquote: bloc("blockquote", "my-4 border-l-2 border-rk-accent pl-4 text-rk-mid"),
+  hr: bloc("hr", "my-8 border-0 border-t border-rk-rule"),
+  code_block: bloc("pre", "mb-[22px] overflow-x-auto bg-rk-act px-5 py-4 text-[12px] leading-[1.6] text-rk-act-fg"),
+  code_line: bloc("div", "font-mono whitespace-pre"),
   table: TableElement,
   tr: bloc("tr", ""),
-  th: bloc("th", "border border-rk-line bg-rk-header px-3 py-1.5 text-left font-semibold text-rk-strong"),
-  td: bloc("td", "border border-rk-line px-3 py-1.5 align-top text-rk-bright"),
+  th: bloc("th", "border border-rk-rule bg-rk-panel px-3 py-2 text-left text-[10px] font-bold tracking-[0.12em] uppercase text-rk-strong"),
+  td: bloc("td", "border border-rk-rule px-3 py-2 align-top text-rk-bright"),
   a: LinkElement,
-  bold: marque("strong", "font-semibold text-rk-strong"),
+  bold: marque("strong", "font-bold text-rk-strong"),
   italic: marque("em", ""),
   strikethrough: marque("del", "text-rk-faint"),
-  code: marque("code", "border border-rk-line bg-rk-field px-1 py-0.5 font-mono text-[12.5px] text-rk-bright"),
+  code: marque("code", "border border-rk-line bg-rk-panel px-[5px] font-mono text-[12px] text-rk-bright"),
 };
 
 export const PLUGINS = [
@@ -270,28 +297,59 @@ export function DocumentView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* En-tete : retour + nom + bouton Modifier (lecture seulement) + type. */}
-      <div className="flex flex-none items-center gap-3 border-b border-rk-line px-4 py-2.5">
-        <button type="button" data-testid="retour" onClick={demanderRetour} className="rk-btn-3 flex-none" aria-label="Revenir au tableau de bord du projet">
-          Retour
+      {/* LA BARRE DE DOCUMENT (V7 .dbar, 52 px) : des CELLULES separees par des
+          filets pleins, pas des boutons flottants dans une rangee. C'est une
+          barre d'instruments, et le filet est ce qui la fait lire comme telle.
+
+          CE QUI N'EST PAS PORTE, ET C'EST UN GESTE, PAS UN STYLE : V7 fait de
+          Lecture / Edition une PAIRE DE MODES a deux etats (`.mode[aria-pressed]`).
+          L'app a un bouton « Modifier » qui fait entrer en edition, et la
+          sortie se fait par « Quitter l'edition » cote editeur. Convertir en
+          bascule changerait le geste ET deplacerait la porte
+          `data-testid="modifier"`, que les vecteurs connaissent. On prend la
+          FORME de la barre, pas le geste - le jour ou Matteo voudra la
+          bascule, ce sera une decision produit, pas un effet de bord de
+          restyle. */}
+      <div className="rk-dbar">
+        <button
+          type="button"
+          data-testid="retour"
+          onClick={demanderRetour}
+          className="flex-none gap-2 text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
+          aria-label="Revenir au tableau de bord du projet"
+        >
+          ← Retour
         </button>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-rk-strong" title={asset.path}>
-          {label}
+        <span className="min-w-0 flex-1 gap-3.5" title={asset.path}>
+          <span className="min-w-0 truncate text-[13px] font-medium text-rk-strong">{label}</span>
+          <span className="flex-none text-[10px] tracking-[0.12em] text-rk-faint uppercase">
+            {asset.kind || "fichier"}
+          </span>
         </span>
         {peutModifier && (
-          <button type="button" data-testid="modifier" onClick={demanderModifier} className="rk-btn-3 flex-none text-rk-accent-txt">
+          <button
+            type="button"
+            data-testid="modifier"
+            onClick={demanderModifier}
+            className="rk-mode flex-none"
+          >
             Modifier
           </button>
         )}
-        <span className="flex-none border border-rk-mute px-2 py-0.5 text-[9.5px] uppercase text-rk-faint">
-          {asset.kind || "fichier"}
-        </span>
       </div>
 
-      {/* Lecture seule forcee : on dit POURQUOI, on ne cache pas l'absence de Modifier. */}
+      {/* Lecture seule forcee : on dit POURQUOI, on ne cache pas l'absence de
+          Modifier. Le bandeau prend la variante --ro de V7 : liseré a l'ENCRE
+          et non a l'orange, parce que la lecture seule est un ETAT et n'appelle
+          aucun geste - l'orange designe ce sur quoi on agit. */}
       {lectureSeule && mode === "lecture" && (
-        <div data-testid="lecture-seule" className="flex-none border-b border-rk-accent bg-rk-field px-4 py-1.5 text-[12px] text-rk-accent-txt">
-          Ce document contient une structure que l'editeur ne sait pas reecrire sans perte (bloc de code dans une liste). Ouvert en lecture seule.
+        <div data-testid="lecture-seule" className="rk-band rk-band--ro text-[12px] text-rk-mid">
+          <span className="flex-none text-[10px] font-bold tracking-[0.12em] text-rk-strong uppercase">
+            Lecture seule
+          </span>
+          <span className="flex-1">
+            Ce document contient une structure que l'editeur ne sait pas reecrire sans perte (bloc de code dans une liste).
+          </span>
         </div>
       )}
 
@@ -335,7 +393,11 @@ export function DocumentView({
             </p>
           ) : (
             // .txt (et autres textes) : aucune interpretation, monospace brut.
-            <pre className="overflow-x-auto px-6 py-5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap text-rk-bright">
+            // Le .txt prend la MEME mesure de lecture que le .md, mais plus
+            // large (96ch contre 74ch, V7 `.doc.txt`) : un journal brut ou un
+            // log n'a pas la justification d'une prose, et le casser a 74
+            // colonnes le rendrait moins lisible, pas plus.
+            <pre className="rk-doc rk-doc--txt overflow-x-auto font-mono text-[12.5px] leading-[1.65] whitespace-pre-wrap text-rk-bright">
               {doc.text}
             </pre>
           )}

@@ -138,50 +138,55 @@ export function ApercuView({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* Meme en-tete que la vue Document : retour, nom, type. Plus le geste
-          d'ouverture native, disponible MEME quand l'apercu n'est pas possible -
-          c'est justement la qu'il sert le plus. */}
-      <div className="flex flex-none items-center gap-3 border-b border-rk-line px-4 py-2.5">
+      {/* LA MEME BARRE QUE LA VUE DOCUMENT (V7 .dbar), et c'est le point : ces
+          deux ecrans s'ouvrent par le meme geste depuis la meme grille, donc
+          ils doivent se poser pareil. Deux barres differentes se liraient comme
+          deux endroits differents.
+
+          Le geste d'ouverture native reste disponible MEME quand l'apercu
+          echoue - c'est justement la qu'il sert le plus. */}
+      <div className="rk-dbar">
         <button
           type="button"
           data-testid="retour"
           onClick={onBack}
-          className="rk-btn-3 flex-none"
+          className="flex-none gap-2 text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
           aria-label="Revenir au tableau de bord du projet"
         >
-          Retour
+          ← Retour
         </button>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-rk-strong" title={asset.path}>
-          {label}
+        <span className="min-w-0 flex-1 gap-3.5" title={asset.path}>
+          <span className="min-w-0 truncate text-[13px] font-medium text-rk-strong">{label}</span>
+          <span className="flex-none text-[10px] tracking-[0.12em] text-rk-faint uppercase">
+            {asset.kind || "fichier"}
+          </span>
         </span>
         <button
           type="button"
           data-testid="apercu-ouvrir-systeme"
           onClick={ouvrirDansSysteme}
           disabled={asset.missing === true}
-          className="rk-btn-3 flex-none text-rk-accent-txt disabled:opacity-40"
+          className="rk-mode flex-none disabled:opacity-25"
         >
           Ouvrir dans l'application
         </button>
-        <span className="flex-none border border-rk-mute px-2 py-0.5 text-[9.5px] uppercase text-rk-faint">
-          {asset.kind || "fichier"}
-        </span>
       </div>
 
+      {/* UN ECHEC D'OUVERTURE EST UNE ALERTE : bandeau a liseré ORANGE, parce
+          qu'il appelle un geste (reessayer, ou ouvrir autrement). */}
       {echecOuverture && (
-        <p
-          data-testid="apercu-ouverture-echec"
-          className="flex-none border-b border-rk-accent bg-rk-field px-4 py-1.5 text-[12px] text-rk-accent-txt"
-        >
+        <p data-testid="apercu-ouverture-echec" className="rk-band text-[12px] text-rk-accent-txt">
           {echecOuverture}
         </p>
       )}
 
-      {/* L'apercu Office ne se fait pas passer pour un rendu fidele. */}
+      {/* L'apercu Office ne se fait pas passer pour un rendu fidele. Bandeau en
+          variante --ro : c'est un ETAT du rendu, pas une alerte, donc liseré a
+          l'encre - l'orange reste a ce qui appelle un geste. */}
       {apercu?.mode === "office" && (
         <p
           data-testid="apercu-office-avertissement"
-          className="flex-none border-b border-rk-line px-4 py-1.5 text-[11.5px] text-rk-faint"
+          className="rk-band rk-band--ro text-[11.5px] text-rk-faint"
         >
           Apercu du texte seul, sans la mise en page
           {apercu.parties && apercu.parties > 1 ? ` (${apercu.parties} parties)` : ""}. Ouvrir dans

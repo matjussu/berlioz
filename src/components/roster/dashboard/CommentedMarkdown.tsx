@@ -355,16 +355,24 @@ export function CommentedMarkdown({
           <div ref={diffScrollRef} data-testid="diff-scroll" className="min-h-0 flex-1 overflow-y-auto py-2 font-mono text-[12.5px] leading-relaxed">
             {diffModifie.parts.flatMap((part, pi) => {
               const lignes = part.value.replace(/\n$/, "").split("\n");
-              // Lot 1d : plus de gouttiere de signes (+/-). La COULEUR porte le sens -
-              // vert = ajout, rouge barre = retrait, gris = contexte - donc le rouge des
-              // lignes retirees et le vert des ajoutees suffisent. min-h maintient la
-              // hauteur des lignes vides (sans le signe, un div vide s'effondrerait) pour
-              // garder la lisibilite ligne a ligne.
+              // Lot 1d : plus de gouttiere de signes (+/-). min-h maintient la hauteur
+              // des lignes vides (sans le signe, un div vide s'effondrerait) pour garder
+              // la lisibilite ligne a ligne.
+              //
+              // LES COULEURS SONT DES JETONS DEPUIS LE LOT 4d. Elles etaient ecrites en
+              // Tailwind brut (`bg-emerald-500/15`, `bg-red-500/15`) ICI et une seconde
+              // fois dans DocumentEditor : deux exemplaires d'une meme decision, hors du
+              // systeme, donc ne suivant ni le theme ni le contraste mesure. Elles sont
+              // la SEULE exception au tricolore, et c'est la maquette qui la sanctionne
+              // (berlioz-document.html l.163), pas moi.
+              //
+              // LA COULEUR N'EST JAMAIS SEULE : le retrait porte aussi le texte barre.
+              // Les deux se lisent sans percevoir la teinte.
               const cls = part.added
-                ? "bg-emerald-500/15 text-rk-strong"
+                ? "rk-diff-add"
                 : part.removed
-                  ? "bg-red-500/15 text-rk-faint line-through"
-                  : "text-rk-faint";
+                  ? "rk-diff-del"
+                  : "rk-diff-ctx";
               return lignes.map((ln, li) => (
                 <div key={pi + "-" + li} className={"min-h-[1.625em] whitespace-pre-wrap px-4 " + cls} data-diff={part.added ? "add" : part.removed ? "del" : "ctx"}>
                   {ln}
@@ -380,7 +388,13 @@ export function CommentedMarkdown({
           onMouseUp={onSelectionSettle}
           onDoubleClick={onSelectionSettle}
         >
-          <div className="max-w-[74ch] px-6 py-5 text-[14px] text-rk-bright">
+          {/* LA MESURE DE LECTURE (V7 .doc) : 74ch et des marges genereuses.
+              L'ancienne forme etait `max-w-[74ch] px-6 py-5` - la bonne largeur,
+              mais colle au bord. V7 respire a 44/56, et le grand creux du bas
+              (140 px) sert a autre chose qu'a l'esthetique : il permet de
+              faire defiler le DERNIER paragraphe jusqu'au milieu de l'ecran
+              pour le commenter, au lieu de le laisser coince en bas. */}
+          <div className="rk-doc text-[14px] text-rk-bright">
             <Plate editor={editor}>
               <PlateContent readOnly decorate={decorate as never} className="outline-none" />
             </Plate>
@@ -388,9 +402,9 @@ export function CommentedMarkdown({
         </div>
       )}
 
-      {/* Volet FILE + envoi */}
-      <aside data-testid="file-remarques" className="flex w-[320px] flex-none flex-col border-l border-rk-line bg-rk-header">
-        <div className="flex flex-none flex-col gap-2 border-b border-rk-line px-4 py-2.5">
+      {/* Volet FILE + envoi (V7 .rail) */}
+      <aside data-testid="file-remarques" className="rk-rail w-[320px] flex-none">
+        <div className="rk-rail-tete flex flex-col gap-2 px-4 py-2.5">
           <div className="flex items-baseline justify-between">
             <span className="rk-libelle">Remarques</span>
             <span className="rk-libelle" data-testid="compteur">{comments.length}</span>
@@ -458,16 +472,19 @@ export function CommentedMarkdown({
             </p>
           ) : (
             comments.map((c) => (
-              <div key={c.id} data-testid="remarque" className="border-b border-rk-line px-4 py-3">
-                <blockquote className="border-l-2 border-rk-accent pl-2 text-[12px] text-rk-faint italic" title={c.contexte}>
+              // LA CARTE DE REMARQUE (V7 .rem) : le passage cite entre guillemets
+              // francais - portes par le CSS (`quotes`) et non tapes dans le JSX,
+              // pour qu'ils suivent la langue et non le gabarit.
+              <div key={c.id} data-testid="remarque" className="rk-rem">
+                <q className="block border-l-2 border-rk-accent pl-2.5 text-[12px] leading-[1.5] text-rk-mid" title={c.contexte}>
                   {c.passage}
-                </blockquote>
-                <p className="mt-1.5 text-[13px] text-rk-bright">{c.remarque}</p>
-                <div className="mt-1.5 flex gap-3 text-[11px]">
-                  <button type="button" data-testid="envoyer-un" disabled={!slug} onClick={() => envoyer([c])} className="text-rk-faint underline underline-offset-2 hover:text-rk-bright disabled:opacity-40">
+                </q>
+                <p className="mt-2 text-[12px] leading-[1.55] text-rk-bright">{c.remarque}</p>
+                <div className="mt-2.5 flex justify-end gap-4 text-[10px] font-bold tracking-[0.12em] uppercase">
+                  <button type="button" data-testid="envoyer-un" disabled={!slug} onClick={() => envoyer([c])} className="text-rk-dim underline underline-offset-[3px] hover:text-rk-accent-txt disabled:opacity-40">
                     Envoyer
                   </button>
-                  <button type="button" data-testid="supprimer" onClick={() => supprimer(c.id)} className="text-rk-faint underline underline-offset-2 hover:text-rk-accent-txt">
+                  <button type="button" data-testid="supprimer" onClick={() => supprimer(c.id)} className="text-rk-dim underline underline-offset-[3px] hover:text-rk-accent-txt">
                     Supprimer
                   </button>
                 </div>
@@ -477,6 +494,14 @@ export function CommentedMarkdown({
         </div>
       </aside>
 
+      {/* LE BOUTON FLOTTANT (V7 .pop) : plein d'encre, ombre dure ORANGE.
+          IL N'AVAIT AUCUNE OMBRE, et personne ne l'avait vu. Il portait
+          `shadow-md`, un utilitaire Tailwind que `@layer base` annule -
+          `*:not(.rk-ombre-dure) { box-shadow: none !important }`. La classe
+          etait donc INERTE depuis qu'elle a ete ecrite : rien ne rougit, aucun
+          vecteur ne juge une ombre, et le seul instrument capable de l'attraper
+          etait le regard. Troisieme classe morte de cette famille trouvee dans
+          le lot 4, apres le `rounded-full` de la barre de langages. */}
       {pending && !saisie && boutonPos && (
         <button
           type="button"
@@ -484,7 +509,7 @@ export function CommentedMarkdown({
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setSaisie(true)}
           style={{ position: "fixed", top: boutonPos.top, left: boutonPos.left, zIndex: 50 }}
-          className="rk-btn-3 shadow-md"
+          className="rk-pop rk-ombre-dure--accent"
         >
           Commenter
         </button>
@@ -492,7 +517,7 @@ export function CommentedMarkdown({
       {pending && saisie && boutonPos && (
         <div
           style={{ position: "fixed", top: boutonPos.top, left: boutonPos.left, zIndex: 50 }}
-          className="flex items-center gap-2 border border-rk-line bg-rk-field p-2 shadow-md"
+          className="rk-ombre-dure flex items-center gap-2 border border-rk-rule bg-rk-field p-2"
         >
           <input
             autoFocus
