@@ -193,7 +193,8 @@
     "verify:projets": "node verify/projets-ui.verif.mjs",
     "verify:liens": "node verify/liens-projet-geste.verif.mjs",
     "verify:doc": "node verify/doc-view.verif.mjs",
-    "verify:apercu": "node verify/apercu-ouverture-assets.verif.mjs"
+    "verify:apercu": "node verify/apercu-ouverture-assets.verif.mjs",
+    "verify:jetons": "node verify/jetons-css.verif.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
