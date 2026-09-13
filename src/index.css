@@ -829,7 +829,20 @@
     align-items: center;
     gap: 18px;
     padding: 14px 22px;
-    background: var(--rk-papier);
+    /* `--rk-papier` N'A JAMAIS EXISTE. Le fond general est `--rk-bg` (defini
+       l.226 en clair et l.385 en sombre) ; `--rk-papier` n'est defini nulle
+       part. Une propriete personnalisee absente rend la declaration invalide a
+       la valeur calculee : la plaque n'avait AUCUN fond et laissait voir la
+       couverture generee au travers, alors qu'elle est censee etre une carte
+       opaque posee dessus.
+
+       RIEN NE POUVAIT L'ATTRAPER, et c'est la vraie lecon : tsc ne lit pas le
+       CSS, les vecteurs ne jugent pas une teinte, verify:contraste ne couvre
+       pas cette surface, et la sonde de fraicheur du lot 4b verifiait la
+       PRESENCE de `.rk-plaque`, jamais sa couleur - elle serait restee verte
+       quoi qu'il arrive. Le temoin de couleur PEINTE ajoute avec ce correctif
+       est ce qui manquait. */
+    background: var(--rk-bg);
     border: 1px solid var(--rk-rule);
   }
 
