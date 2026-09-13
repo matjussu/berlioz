@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0, 1 ET 2 LIVRES, LOT 3 EN COURS (3a ET 3b LIVRES, 3c EN REVUE - DERNIERE SOUS-PR DU LOT)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 3 EN PRODUCTION, LOT 4 (PROJETS) OUVERT LE 13/09
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -1406,6 +1406,111 @@ nom a nom.
 - NON MESURE : WebView2 ; le tableau vide et l'aplat en mode SOMBRE (les jetons sont definis dans
   les deux themes et `--rk-accent-fg` reste l'encre en sombre, mais aucune mesure sombre n'a ete
   prise) ; au-dela de 20 cartes ; la largeur 2560.
+
+**Lot 4a, la vitrine des projets** (ordre `2026-09-13-1225`, premiere sous-PR du lot 4). Base main
+`ae93f6a`, worktree `berlioz-wt-lot4`, branche `feature/berlioz-v7-lot4a`.
+
+**La decoupe du lot a ete contre-proposee sur mesure et acceptee** (5 sous-PR au lieu des 3
+indicatives, ordre 4a vitrine / 4b fiche / 4d Document / 4c tiroir / 4e animations et regression).
+Trois mesures l'ont fondee, et elles distinguent ce lot du lot 3 qui etait un restyle pur :
+- le **tiroir fichiers est du NET-NEUF** : `grep -rn "tiroir" src/` rend **0**. Ce que l'app a est
+  une section Assets DANS la fiche (`ProjectDashboard.tsx` l.913-967) avec sa propre recherche
+  live ; la maquette a un autre objet, `#fdrawer`, tiroir gauche de 480 px avec sa recherche et son
+  compteur (INVENTAIRE A.4 zone 6) ;
+- la **vue Document pese 1493 lignes** (DocumentView 369 + DocumentEditor 377 + CommentedMarkdown
+  514 + ApercuView 233) : ce n'est pas un restyle de fin de lot ;
+- l'**alignement des animations doit venir en DERNIER** et pas avec Document, parce qu'il devra
+  couvrir aussi les transitions NEUVES du tiroir, qui n'existent pas encore quand on restyle
+  Document.
+
+**L'invariant d'animation, mesure plutot que suppose.** La seule animation CONTINUE sur projets et
+document est `rk-pulse-slow` (`@keyframes rk-pulse ... infinite`, `index.css` l.461 et 478), a
+**trois** endroits : `AssetCard.tsx:115`, `ApercuView.tsx:194`, `DocumentView.tsx:329`. Les **six**
+blocs `@media (prefers-reduced-motion: reduce)` d'`index.css` (l.901, 1279, 1411, 1676, 1884, 2198)
+couvrent le rideau, le ciel, l'accord, le sismographe, le dock et le fil : **aucun** ne couvre
+`rk-pulse-slow`, et aucune des trois surfaces n'utilise `useFenetreVisible`. L'invariant §2 est donc
+ouvert sur UN motif, pas sur dix. `rk-rise` et `rk-fade` sont des one-shot (`both`, .34s et .3s),
+hors de "animations continues" : intouches. Le chantier est parque en 4e.
+
+**Ce que 4a porte.**
+- La grille V7 (`.rk-vitrine`) : `repeat(auto-fill, minmax(280px, 320px))`, gouttiere 24, marge 24,
+  et le quadrille de la maquette (deux degrades a 6 % d'encre, pas de 40 px) qui passe par
+  `--rk-ink-rgb` et s'inverse donc seul avec le theme.
+- La carte : `.rk-carte` (feuille + filet plein) et couverture portee de **132 a 150 px** (V7
+  `.pcover`).
+- **L'ombre au survol, et pourquoi elle prend cette forme.** `@layer base` pose
+  `*:not(.rk-ombre-dure) { box-shadow: none !important }` : un `hover:shadow-[...]` pose sur le
+  composant NE SE RENDRAIT PAS, le `!important` de la couche base battant la couche composants quel
+  que soit l'ordre des couches. La carte porte donc `.rk-ombre-dure`, documentee comme le LEVEUR de
+  cette regle, puis l'ombre est eteinte au repos et rendue au survol - V7 ne l'affiche qu'au survol
+  (`.pcard:hover`), une grille ombree en permanence flotterait au lieu de reagir.
+- **La porte de creation devient une carte de la grille** (V7 `.pcard--new`, pointille, 196 px mini)
+  et elle n'existe plus qu'a UN exemplaire. Elle etait dans l'en-tete ; l'y laisser en plus aurait
+  fait deux boutons de meme libelle, et **le harnais n'active pas `strictSelectors`**
+  (`verify-kit/harness.mjs` l.175-181 : `newContext` ne le passe pas, defaut Playwright `false`).
+  Un selecteur ambigu n'y leve pas, il prend silencieusement le premier du DOM : un vecteur serait
+  reste VERT en cliquant l'autre bouton. Elle est aussi sortie de la branche `else` de l'etat vide,
+  ou elle ne survivait au "aucun projet" que grace au second exemplaire de l'en-tete.
+
+**RETIRE, nomme (D7).** Le libelle d'etat "Actif / En veille" des cartes de la maquette
+(`.pname .on`) n'est PAS porte. Deux raisons, et la seconde est une decision : il n'a aucune source
+(`Project` = slug, name, description, logo - le statut vit dans `Metadonnees`, cote digest, donc le
+porter demanderait un champ de plus sur `project.list`) ; et **arbitrage C du 13/09, tranche par
+Matteo** : chip abandonne sur la vitrine, conserve sur la fiche. Le rouvrir demanderait TROIS gestes
+et pas un - champ moteur, reouverture de la decision produit, et reecriture de l'assertion de garde
+d'`accueil-projets.verif.mjs` l.243-259, qui tient structurellement "carte = nom + description,
+rien d'autre".
+
+**Preuve.**
+- Baseline PRISE A L'OUVERTURE, dans le worktree, avant toute modification de surface :
+  `accueil-projets` **17/17**, `projets-ui` **18/18**, `verify:berlioz` **28 OK / 4 FAIL**. Sans
+  elle, aucun rouge ulterieur n'aurait pu etre attribue.
+- Apres 4a, aux memes vecteurs et a la meme forme : `accueil-projets` **17/17**, `projets-ui`
+  **18/18**, `verify:berlioz` **28 OK / 4 FAIL, memes noms** (`DEFAUT-1 planning`, `DEFAUT-1 fiche`,
+  `24-ordre-clos`, `25-backlog-chantier`, tous deja parques au sweep). `test:unit` **358**,
+  `tsc --noEmit` exit 0. Diff : **4 fichiers, 129 insertions, 46 suppressions**.
+- **TEMOIN QUE LE VERT PORTE SUR LE NEUF** : la hauteur d'illustration mesuree par le vecteur passe
+  de **131 a 149 px** entre les deux passes, et `22-projets.png` figure parmi les captures modifiees
+  par le run. Sans ce deplacement, "17/17 avant et apres" serait indistinguable d'un vecteur vert
+  sur un bundle perime.
+- Aucune garantie NEUVE dans 4a, donc aucune falsification a produire : les deux qui viendront sont
+  en 4c (recherche unique du tiroir, compteur reel par famille).
+
+**Outillage ferme en passant.** Les cinq vecteurs des surfaces Projets n'avaient AUCUN script npm
+(grep brut sur `package.json` pour `projets-ui|accueil-projets|liens-projet-geste|doc-view|apercu-ouverture`
+= 0 occurrence, temoin positif dans le meme run : `berlioz-surfaces`, `planning-cas-laids`,
+`fiche-ordre.verif` sortent bien). Sur 185 scripts, l'absence etait specifique a ces cinq. Ajoutes :
+`verify:vitrine`, `verify:projets`, `verify:liens`, `verify:doc`, `verify:apercu`.
+`capture-vignettes.verif.mjs` est volontairement ECARTE : son propre en-tete le donne pour "outil de
+diagnostic, pas un vecteur" et il prend un argument de sortie en ligne de commande ; lui donner un
+script le presenterait comme un vecteur du lot.
+
+**Piege d'environnement, a lire avant d'ouvrir le worktree d'un lot.** Un worktree neuf n'a AUCUNE
+dependance (`node_modules` et `sidecar/node_modules` sont gitignores separement, l.10 et l.27) et
+l'installation de `sidecar` exige `--ignore-workspace`. Sans ce drapeau, pnpm repond
+`Already up to date` en ~400 ms, **exit 0**, sur un `node_modules` a **zero** entree : un faux succes
+parfait. La premiere baseline est morte dessus, les trois vecteurs rendant
+`VERDICT INCOMPLET : 0 assertion(s)`, ce qui se lit a tort comme "les vecteurs sont rouges" alors
+qu'ils etaient NON MESURES. Ne jamais conclure d'un `install` sur son code de sortie : compter les
+entrees contre l'arbre temoin (5 : `@anthropic-ai`, `@playwright`, `fflate`, `ws`, `zod`).
+
+**OUVERT - ce que 4a laisse, nomme.**
+- **Perimetre restreint en cours de route** : la colonne laterale de `Projets.tsx` etait dans le 4a
+  acke, elle part en 4b. Raison : elle vit sous le meme `[data-surface="projets"]` que la vitrine, et
+  `projets-ui.verif.mjs:295` y clique par un selecteur que le harnais non strict resout en silence.
+  Les restyler ensemble aurait bouge l'ordre du DOM sous un selecteur qui ne se plaint jamais.
+  Annonce a Jarvis avant le diff, pas decouvert dedans.
+- **Une prediction de moi REFUTEE, et elle ne se rattrape pas** : j'avais annonce que
+  `projets-ui:295` violerait le mode strict de Playwright, la vitrine et la colonne portant toutes
+  deux "Mon Projet". Le vecteur passe 18/18. Ce qui reste etabli est seulement que le harnais est non
+  strict ; que ce selecteur matche effectivement deux elements aujourd'hui n'est PAS mesure, c'est une
+  inference, et elle est marquee comme telle.
+- **Captures avant / apres** : listees au livrable de l'ordre du lot 4, mais Matteo les avait
+  retirees au lot 3 le 12/09 ("pas necessaire"), et les captures sont encore suivies par git - un run
+  en salit une dizaine par bruit de DPI. Question posee a Jarvis, non tranchee ici ; aucune capture
+  n'est donc commitee dans 4a.
+- NON MESURE : WebView2 ; le mode SOMBRE de la vitrine ; la largeur 2560 et 1024 ; la recette live
+  de Matteo, qui reste le seul regard visuel.
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
