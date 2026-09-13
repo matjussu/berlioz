@@ -213,6 +213,32 @@ const SABOTAGES_UI = {
     "les assets reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09",
   "assets-recherche-inerte":
     "le filtre de la barre de recherche rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - le defaut le plus probable d'un champ cable a la va-vite, et celui qu'aucun typecheck ne voit",
+  // --- tiroir fichiers (refonte V7, lot 4c, 13/09) ---
+  //
+  // L'ARBITRAGE DE MATTEO EST « RECHERCHE UNIQUE DANS LE TIROIR » : la fiche
+  // garde un apercu NON filtrable, la frappe ne vit que dans le tiroir. C'est
+  // une garantie de NON-COEXISTENCE, et elle se perd par AJOUT - le geste le
+  // plus naturel du monde etant de remettre un champ dans la fiche « puisqu'il
+  // y en avait un avant ». Ce levier remet exactement ce second etat de requete
+  // : le vecteur qui exige un seul champ de recherche sur toute la surface
+  // projet, et un apercu insensible a la frappe, doit alors ROUGIR.
+  "assets-recherche-double":
+    "un second etat de requete reapparait dans la fiche : deux champs de recherche coexistent sur la surface projet et l'apercu se remet a filtrer sous la frappe, l'etat exact que l'arbitrage du 13/09 a ecarte",
+  // LE COMPTE PAR FAMILLE DU PIED DU TIROIR. Ce levier ne fabrique pas un
+  // defaut : il remet CELUI DE LA MAQUETTE (berlioz-projets.html l.905-906),
+  // qui compte sur un echantillon et l'extrapole par k = total / echantillon,
+  // puis donne la troisieme famille par soustraction - de sorte que toute
+  // nature inconnue y devient du « code » sans que rien ne le dise.
+  //
+  // ATTENTION AU VECTEUR QUI LE SURVEILLE : sous ce levier la SOMME des
+  // familles vaut toujours le total, parce que la soustraction la force. Un
+  // controle qui ne verifierait que la somme resterait donc VERT. C'est la
+  // comparaison famille par famille contre le tally reel qui mord.
+  //
+  // Injecte dans le module pur assets-vue.mjs par ProjectDashboard ;
+  // assets-vue.test.mjs injecte le meme depuis ROSTER_SABOTAGE.
+  "assets-compte-extrapole":
+    "le compte par famille du pied du tiroir est extrapole depuis un echantillon au lieu d'etre compte document par document : les effectifs affiches ne sont plus ceux du dossier, et une nature inconnue disparait dans « code » par soustraction",
   // --- ouverture d'un asset dans l'application du systeme (ordre 2026-09-10-1435) ---
   //
   // Le defaut MESURE le 10/09 : le clic d'ouverture etait enveloppe dans un

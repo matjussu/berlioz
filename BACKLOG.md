@@ -1717,6 +1717,88 @@ deux cotes ne mesure rien - et je l'ai rejoue le lot suivant, sur du code parti 
 n'est pas "ajouter un temoin de couleur", c'est : **quand j'ecris une sonde, demander ce qui la
 ferait ROUGIR, pas ce qui la ferait passer.**
 
+**Lot 4c, les assets en feuillets et le tiroir fichiers** (ordre `2026-09-13-1225`, quatrieme
+sous-PR du lot 4). Base main `ae3d9ba`, branche `feature/berlioz-v7-lot4c`. 547 lignes de surface
+(`TiroirFichiers` 168 neuf, `ProjectDashboard` +216, `AssetCard` 91 remaniees, `index.css` +185
+dont 7 classes de tiroir et 4 de feuillet) et 379 lignes de vecteur neuf.
+
+**Ce que 4c porte.**
+- **Le feuillet B** (V7 `.sheet`, ratio 3:4) remplace un apercu de hauteur fixe a 104 px. Le type
+  et la date passent DANS le bandeau du feuillet, ce qui libere la ligne du nom. Les trois apercus
+  DECORATIFS de la maquette (`pv--img`, `pv--doc`, `pv--code`) ne sont PAS portes : l'app a le
+  contenu reel (`project.asset.preview`), et trois classes de decor par-dessus une mesure auraient
+  ete dites par `verify:jetons` - definies, sans porteur.
+- **La recherche est UNIQUE** (arbitrage Matteo du 13/09). La fiche garde un apercu NON filtrable
+  de six feuillets plus la porte « Tout voir · N » ; le champ vit dans le tiroir, et lui seul.
+- **Le tiroir** (V7 `.fdrawer`, 480 px a gauche, Ctrl/Cmd+K, Echap) ne se monte QU'A L'OUVERTURE :
+  `AssetCard` demande son apercu au moteur a chaque montage, donc une grille montee en permanence
+  ferait un appel par document a chaque ouverture de projet. Ce que cette decision coute est nomme
+  et non tu : l'animation de SORTIE.
+
+**LE COMPTE PAR FAMILLE EST REEL, ET LA MAQUETTE MONTRE EXACTEMENT CE QU'IL NE FAUT PAS FAIRE.**
+`berlioz-projets.html` l.905-906 calcule `k = total / list.length` puis `Math.round(n.images * k)`,
+et donne la troisieme famille par SOUSTRACTION - toute nature inconnue y devient du « code » sans
+que rien ne le dise. Elle le fait parce qu'elle n'a que 20 items pour 84 ; nous avons la liste
+entiere, donc `k` vaudrait 1 et l'extrapolation est SANS OBJET. Les 13 extensions des familles sont
+celles de la table `FAMILLES` retiree le 10/09 (commit `9fbfdd1`) et forment EXACTEMENT la liste
+blanche du scan (`TYPES_DOCUMENTS`, scan.mjs l.64-78) - un vecteur exige cette egalite dans les deux
+sens, sinon une extension ajoutee au scan tomberait en silence dans « autres ». Le `N · X Mo` se
+derive de `bytes` ; le moteur n'a aucun total independant a lui opposer (`counts.assets` sort de la
+meme liste, aggregate.mjs l.881), et c'est `assets_scan.tronque` qui porte ce que la liste ignore.
+
+**QUATRE DEFAUTS DE MA MAIN, TOUS TROUVES PAR UN INSTRUMENT ET AUCUN PAR RELECTURE.**
+1. **Un levier inerte par la faute de son decor.** `assets-compte-extrapole` rendait VERT :
+   mon decor etait trie par chemin et sa premiere moitie (1 image, 1 document, 2 code) avait la
+   PROPORTION EXACTE du tout, donc `k=2` rendait le compte vrai. Des familles inegales ne
+   suffisaient pas - c'est l'inegalite ENTRE LA MOITIE ET LE TOUT qui fait mordre. Noms prefixes
+   `a-h`, les quatre premiers tous du code : le levier rend alors `{code: 8}` contre `{2, 2, 4}`.
+2. **Un levier d'UI qui tuait le moteur.** Le vecteur passait `{...process.env}` au pont, donc
+   `ROSTER_SABOTAGE=assets-recherche-double` atteignait `dev-bridge.mjs`, dont
+   `validateSabotageNames` refuse - a raison - un nom qu'il ne connait pas. Le pont ne demarrait
+   jamais : « dev-bridge timeout », zero assertion rendue. Ce n'etait PAS un rouge, c'etait une
+   absence de mesure, et le garde de `makeCheck` l'annoncait en toutes lettres (« VERDICT
+   INCOMPLET ») pendant que mon propre filtre de sortie ne gardait que les lignes contenant
+   « VERIF ». **Deuxieme fois de la journee que je filtre ma propre verification.** Corrige par
+   `delete env.ROSTER_SABOTAGE`, le geste deja present a `mobile-planning-agents.verif.mjs` l.266.
+3. **Un controle vert pour une raison fausse.** T6 lisait le `textContent` du bouton entier, donc
+   l'apercu du fichier colle a son nom : une assertion de recherche y aurait passe sur le CONTENU
+   d'un document en croyant juger son nom. Porte nommee `asset-nom`, egalite exacte.
+4. **Une orpheline ecrite en passant** (`const PNG_REEL_PLACEHOLDER = null`, avec un commentaire
+   annoncant un remplacement inexistant), retiree. `node --check` ne l'aurait jamais vue.
+
+**UN VECTEUR A DEMENAGE, ET CE N'EST PAS UN ASSOUPLISSEMENT.** `capture-vignettes` pose un fichier
+par famille - sept - pour photographier ce que rend chaque vignette. L'apercu borne a six aurait
+coupe le septieme, et la mesure dit lequel : `note.md`, ecrit en premier donc dernier en tri par
+date, et l'un des trois noms que son temoin exige. Monter la borne a sept pour loger ce decor aurait
+ete un seuil taille sur un cas, c'est-a-dire une tolerance. Il lit desormais le tiroir, qui porte la
+liste complete - ce qu'il mesurait depuis le debut. Contrainte tenue au passage : le tiroir ne porte
+pas `data-assets-grille`, car `projets-ui` P2bis exige EXACTEMENT une grille dans la surface assets.
+
+**Preuves.** `verify:tiroir` 15/15 vert. Falsification, mesuree et non supposee :
+`assets-recherche-double` fait tomber T2 (1 champ au lieu de 0) et T4 (2 au lieu de 1), et ELLES
+SEULES - T7 « l'apercu ne bouge pas » reste vert des deux cotes, ce qui etablit que le temoin de
+cette garantie est le COMPTE des champs et non l'insensibilite de l'apercu ; `assets-compte-extrapole`
+fait tomber T8 seul, T8bis restant vert a 8/8 parce que la soustraction force la somme - un controle
+qui ne verifierait que la somme resterait vert sur des effectifs tous faux. `test:unit` 368/368,
+`test:assets-vue:falsify` rouge sur ses trois leviers aux tests attendus (C2 seul sous le troisieme),
+`tsc` 0, `verify:jetons` 0 (254 classes definies, 49 jetons, 11 classes neuves toutes portees),
+`capture-vignettes` vert sur le tiroir avec ses sept familles, `projets-ui` vert (P2bis : 1 grille),
+`verify:apercu` vert, `verify:vitrine` vert, `verify:berlioz` **28 OK / 4 FAIL, MEMES noms que la
+reference** (`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`, `25-backlog-chantier`, section
+1 de ce fichier l.126-128).
+
+**Dette dite, pas masquee.** Comme ses deux freres `assets-tri-par-chemin` et
+`assets-recherche-inerte`, le levier `assets-compte-extrapole` n'a pas d'entree `CASES` dans
+`test-falsification.mjs` et rejoint leur liste « DETTE a traiter » journalisee - meme statut que
+l'existant, pas une categorie nouvelle. `assets-recherche-double` reste UI-seule et n'est pas au
+catalogue moteur : les sept leviers purement interface du depot en sont absents, l'y declarer serait
+du decor dans un catalogue qui ne le lit jamais.
+
+**Ce que ce lot NE prouve pas.** La colonne laterale n'est pas dans 4c (sous-PR dediee, apres). Le
+rendu a 1024 du tiroir (480 px sur 1024) n'a pas ete eprouve. La recette live de Matteo reste le
+seul regard visuel : aucune capture n'est versionnee dans ce lot (les 16 PNG reecrits par mes runs
+ne sont pas indexes, comme aux lots 4a a 4d qui en commitent zero).
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo

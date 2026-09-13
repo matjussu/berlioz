@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "bridge": "node sidecar/src/dev-bridge.mjs",
     "test:unit": "node --test src/lib/chat-outbound.test.mjs sidecar/bus.test.mjs sidecar/supervisor.test.mjs sidecar/providers.test.mjs sidecar/graphe.test.mjs src/lib/chat-inbound.test.mjs src/lib/chat-consigne.test.mjs src/lib/accueil-file.test.mjs src/lib/contexte-detail.test.mjs src/lib/etat-agent.test.mjs src/lib/fil-enrichi.test.mjs src/lib/trafic-fil.test.mjs src/lib/palette-commandes.test.mjs src/lib/colonnes-planning.test.mjs src/lib/graphe-layout.test.mjs src/lib/groupes-provider.test.mjs src/lib/pulse-graphe.test.mjs src/lib/frontmatter.test.mjs src/lib/commentaire-contexte.test.mjs src/lib/message-review.test.mjs src/lib/aplatir-texte.test.mjs src/lib/tableau-de-bord.test.mjs src/lib/wsl-wake.test.mjs src/lib/transport-ws.test.mjs src/lib/assets-vue.test.mjs src/lib/liens-projet.test.mjs sidecar/test-bind-family.mjs sidecar/test-watchdog-close.mjs sidecar/test-quota-rejeu.mjs src/lib/rideau.test.mjs src/lib/ciel.test.mjs src/lib/accord.test.mjs src/lib/flotte.test.mjs src/lib/dock-agents.test.mjs src/lib/cycle-agent.test.mjs src/lib/barre-etat.test.mjs src/lib/fiche-ordre.test.mjs",
-    "test:assets-vue:falsify": "for L in assets-tri-par-chemin assets-recherche-inerte; do ROSTER_SABOTAGE=$L node --test src/lib/assets-vue.test.mjs; done",
+    "test:assets-vue:falsify": "for L in assets-tri-par-chemin assets-recherche-inerte assets-compte-extrapole; do ROSTER_SABOTAGE=$L node --test src/lib/assets-vue.test.mjs; done",
     "test:consigne-fil": "node sidecar/test-consigne-fil.mjs",
     "test:consigne-fil:falsify": "for L in consigne-sans-bulle consigne-aussi-sur-saisie; do ROSTER_SABOTAGE=$L node sidecar/test-consigne-fil.mjs; done",
     "test:consigne:falsify": "ROSTER_SABOTAGE=consigne-sans-provenance node --test src/lib/chat-consigne.test.mjs",
@@ -194,6 +194,8 @@
     "verify:liens": "node verify/liens-projet-geste.verif.mjs",
     "verify:doc": "node verify/doc-view.verif.mjs",
     "verify:apercu": "node verify/apercu-ouverture-assets.verif.mjs",
+    "verify:tiroir": "node verify/tiroir-fichiers.verif.mjs",
+    "verify:tiroir:falsify": "for L in assets-recherche-double assets-compte-extrapole; do ROSTER_SABOTAGE=$L node verify/tiroir-fichiers.verif.mjs; done",
     "verify:jetons": "node verify/jetons-css.verif.mjs"
   },
   "dependencies": {

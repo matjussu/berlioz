@@ -1065,6 +1065,18 @@ export const SABOTAGES = {
     "les assets du tableau de bord reprennent l'ordre par chemin du scan et les familles leur ordre fixe : le document modifie il y a deux minutes se retrouve en bas de page, exactement le defaut corrige le 10/09.",
   "assets-recherche-inerte":
     "le filtre de la barre de recherche d'assets rend TOUT quoi qu'on tape : le champ est peint, il ne cherche pas - et aucun typecheck ne voit un champ qui ne filtre rien.",
+  // Le troisieme (lot 4c, 13/09) ne fabrique pas davantage un defaut : il REMET
+  // celui de la maquette (berlioz-projets.html l.905-906), qui compte sur un
+  // echantillon, l'extrapole par k = total / echantillon, puis donne la
+  // troisieme famille par SOUSTRACTION - de sorte que toute nature inconnue y
+  // devient du « code » sans que rien ne le dise.
+  //
+  // Sous ce levier la SOMME des familles vaut toujours le total, parce que la
+  // soustraction la force : un controle qui ne verifierait que la somme
+  // resterait vert. C'est la comparaison famille par famille contre le tally
+  // reel qui mord.
+  "assets-compte-extrapole":
+    "le compte par famille du pied du tiroir fichiers est extrapole depuis un echantillon au lieu d'etre compte document par document : les effectifs affiches ne sont plus ceux du dossier, et une nature inconnue disparait dans « code » par soustraction.",
 
   // ---- Chantier LIENS UTILES DU PROJET (10/09, ordre 2026-09-10-0045). Quatre
   // leviers, un par propriete, dont le comportement vit dans

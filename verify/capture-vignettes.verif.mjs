@@ -24,7 +24,7 @@ import {
   settle,
   freePort,
 } from "../../.claude/verify-kit/harness.mjs";
-import { ongletHaut } from "./portes.mjs";
+import { ongletHaut, ouvrirTiroirFichiers } from "./portes.mjs";
 
 const SORTIE = process.argv[2] ?? "vignettes";
 const { check, done } = makeCheck();
@@ -123,6 +123,20 @@ try {
   await ongletHaut(s.page, "Projets");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("vignettes"), { timeout: 30_000 });
   await s.page.click("[data-surface='projets'] button:has-text('Vignettes')");
+  // CE VECTEUR REGARDE LE TIROIR DEPUIS LE LOT 4c, ET C'EST UN DEMENAGEMENT,
+  // PAS UN ASSOUPLISSEMENT.
+  //
+  // Il pose UN FICHIER PAR FAMILLE - sept - et c'est tout son objet : montrer ce
+  // que rend la vignette de chacune. La fiche projet ne porte plus qu'un APERCU
+  // de six feuillets (l'arbitrage du 13/09), et son septieme document tomberait
+  // hors du cadre. Mesure : `note.md` est ecrit EN PREMIER par le decor, donc
+  // dernier en tri par date decroissante - c'est precisement lui que la borne
+  // couperait, et c'est l'un des trois noms que le temoin ci-dessous exige.
+  //
+  // L'autre issue aurait ete de monter la borne de l'apercu a sept pour loger ce
+  // decor. Un seuil taille sur un cas reste une tolerance, et la liste COMPLETE
+  // vit desormais dans le tiroir : on lit ce vecteur la ou sa donnee est.
+  await ouvrirTiroirFichiers(s.page);
   const rendus = await s.page
     .waitForFunction(
       () => {
@@ -140,7 +154,7 @@ try {
   // texte, ou seulement une pastille de type. C'est ce tableau qui distingue une
   // vignette PERDUE d'une vignette qui n'a jamais existe.
   const parType = await s.page.evaluate(() => {
-    const surface = document.querySelector('[data-surface="assets"]');
+    const surface = document.querySelector('[data-surface="tiroir-fichiers"]');
     if (!surface) return null;
     const out = {};
     for (const carte of surface.querySelectorAll("button, [data-asset]")) {
@@ -163,7 +177,7 @@ try {
     console.log(`  ${nom.padEnd(14)} -> ${String(v.rendu).padEnd(14)} zone ${v.largeurZoneVignette}px / carte ${v.largeurCarte}px`);
   }
 
-  const surface = await s.page.$('[data-surface="assets"]');
+  const surface = await s.page.$('[data-surface="tiroir-fichiers"]');
   if (surface) await surface.screenshot({ path: path.join(CAPTURES, `${SORTIE}.png`) });
   console.log(`capture : ${path.join(CAPTURES, `${SORTIE}.png`)}`);
   check(s.consoleErrors.length === 0, `${SORTIE}: 0 erreur console`);
