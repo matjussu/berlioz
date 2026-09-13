@@ -101,49 +101,72 @@ export function AssetCard({
   };
 
   return (
-    <div className="rk-fade flex flex-col overflow-hidden border border-rk-line bg-rk-header transition-colors focus-within:border-rk-accent hover:border-rk-accent">
+    <div className="rk-asset rk-fade flex min-w-0 flex-col">
       <button
         type="button"
         data-testid="asset-apercu"
         onClick={() => onOpen?.(asset)}
         disabled={!onOpen}
         title={onOpen ? `Ouvrir ${label} dans Berlioz` : label}
-        className="flex flex-col text-left disabled:cursor-default"
+        className="flex min-w-0 flex-col text-left disabled:cursor-default"
       >
-        <div className="flex h-[104px] items-center justify-center overflow-hidden bg-rk-field">
-          {preview === null ? (
-            <span className="rk-pulse-slow text-[11px] text-rk-ghost">chargement…</span>
-          ) : preview.mode === "image" ? (
-            <img
-              src={preview.data_url}
-              alt={label}
-              className="max-h-full max-w-full object-contain"
-            />
-          ) : preview.mode === "text" ? (
-            <pre className="h-full w-full overflow-hidden px-4 py-3 text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
-              {preview.text}
-            </pre>
-          ) : (
-            <div className="flex flex-col items-center gap-1.5">
-              <span className=" border border-rk-mute px-2 py-1 text-[9.5px] text-rk-faint uppercase">
-                {asset.kind || "fichier"}
-              </span>
-              {(preview.missing || preview.reason) && (
-                <span className="px-3 text-center text-[10px] text-rk-accent-txt">
-                  {preview.missing ? "fichier introuvable" : preview.reason}
+        {/* LE FEUILLET (V7 option B) : un rectangle 3:4 qui se lit comme une
+            page. Le TYPE ET LA DATE vivent maintenant DANS son bandeau, et
+            non plus sous le nom : c'est ce qui permet de les lire sans
+            quitter la vignette, et c'est ce qui libere la ligne du nom. */}
+        <div className="rk-feuillet">
+          <div className="rk-feuillet-pv">
+            {preview === null ? (
+              <span className="rk-pulse-slow text-[11px] text-rk-ghost">chargement…</span>
+            ) : preview.mode === "image" ? (
+              <img
+                src={preview.data_url}
+                alt={label}
+                className="max-h-full max-w-full object-contain"
+              />
+            ) : preview.mode === "text" ? (
+              <pre className="h-full w-full overflow-hidden px-3 py-2.5 text-[9.5px] leading-[1.5] whitespace-pre-wrap text-rk-faint">
+                {preview.text}
+              </pre>
+            ) : (
+              // CE QUI NE PEUT PAS ETRE MONTRE EST DIT. La pastille de type
+              // reste le repli - c'est elle que V7 remplace par un dessin
+              // decoratif, et le dessin ne saurait pas dire « introuvable ».
+              <div className="flex flex-col items-center gap-1.5 px-2">
+                <span className="border border-rk-mute px-2 py-1 text-[9.5px] text-rk-faint uppercase">
+                  {asset.kind || "fichier"}
                 </span>
-              )}
-            </div>
-          )}
+                {(preview.missing || preview.reason) && (
+                  <span className="text-center text-[10px] leading-snug text-rk-accent-txt">
+                    {preview.missing ? "fichier introuvable" : preview.reason}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+          <div className="rk-feuillet-ext">
+            <span className="min-w-0 truncate">{asset.kind || "fichier"}</span>
+            <span className="flex-none">{formatRelative(asset.mtime)}</span>
+          </div>
         </div>
-        <div className="flex w-full flex-col gap-[5px] border-t border-rk-line px-3 py-2.5">
-          <span className="truncate text-[12.5px] font-medium text-rk-strong">{label}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-rk-faint">
-            <span className="size-[5px] flex-none bg-rk-dim" />
-            <span className="truncate uppercase">{asset.kind}</span>
-            <span className="truncate normal-case">· {formatRelative(asset.mtime)}</span>
-          </span>
-        </div>
+        {/* LE NOM SOUS LE FEUILLET, sur une seule ligne. La maquette le pose
+            a 9 px ; il monte ici a 11,5 px parce que c'est le seul endroit
+            ou le document se NOMME - le reste de la vignette ne porte qu'un
+            type et une date, et un nom illisible rendrait la grille muette. */}
+        {/* PORTE NOMMEE (lot 4c) : le nom a son propre `data-testid`. Sans lui,
+            un vecteur qui veut lire « quel document est rendu » lit le
+            `textContent` du bouton ENTIER - donc l'apercu du fichier, son type
+            et sa date melanges au nom. Une assertion de recherche passerait
+            alors sur le CONTENU d'un document quand elle croit juger son nom,
+            et `filtrerAssets` filtre sur le nom (assets-vue.mjs). Mesure du
+            13/09 : c'est exactement ce que faisait le premier jet du vecteur du
+            tiroir, vert pour une raison fausse. */}
+        <span
+          data-testid="asset-nom"
+          className="mt-[7px] block min-w-0 truncate text-[11.5px] text-rk-mid"
+        >
+          {label}
+        </span>
       </button>
 
       {/* Le geste "application du systeme" est un BOUTON A LUI, pas un clic

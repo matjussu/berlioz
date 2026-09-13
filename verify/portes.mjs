@@ -52,6 +52,28 @@ export async function ouvrirAgent(page, nom) {
   );
 }
 
+/**
+ * Ouvre le TIROIR FICHIERS d'un projet depuis sa fiche.
+ *
+ * UNE PORTE NEUVE, apparue le 13/09 avec le lot 4c. Elle vit ici et pas dans
+ * chaque vecteur pour la raison qui a fait ce fichier : la recherche d'assets a
+ * DEMENAGE de la fiche vers le tiroir, et le jour ou elle rebougera, un seul
+ * endroit devra suivre.
+ *
+ * Le raccourci Ctrl+K ouvre le meme tiroir, mais ce n'est PAS lui qu'on
+ * emprunte ici : un vecteur qui passerait par le raccourci mesurerait
+ * l'accelerateur et laisserait la porte visible sans surveillance - or c'est la
+ * porte qui porte l'invariant (« tout geste a une porte visible », §2).
+ */
+export async function ouvrirTiroirFichiers(page) {
+  await page.click("[data-surface='tableau-bord-projet'] [data-testid='assets-tout-voir']");
+  await page.waitForFunction(
+    () => document.querySelector('[data-surface="tiroir-fichiers"]') !== null,
+    null,
+    { timeout: 10_000 },
+  );
+}
+
 /** Ferme ce qui est ouvert par-dessus, quel que soit le libelle du bouton. */
 export async function fermer(page, surface) {
   if (!(await page.$(`[data-surface="${surface}"]`))) return;

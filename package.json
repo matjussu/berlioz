@@ -194,6 +194,8 @@
     "verify:liens": "node verify/liens-projet-geste.verif.mjs",
     "verify:doc": "node verify/doc-view.verif.mjs",
     "verify:apercu": "node verify/apercu-ouverture-assets.verif.mjs",
+    "verify:tiroir": "node verify/tiroir-fichiers.verif.mjs",
+    "verify:tiroir:falsify": "for L in assets-recherche-double assets-compte-extrapole; do ROSTER_SABOTAGE=$L node verify/tiroir-fichiers.verif.mjs; done",
     "verify:jetons": "node verify/jetons-css.verif.mjs"
   },
   "dependencies": {

@@ -8,7 +8,7 @@
 // invente serait le pire cas. Ils reviendront avec le niveau 2 de la spec
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type {
   AgentStatus,
   AssetEntry,
@@ -27,10 +27,14 @@ import { agentHost } from "@/lib/agentHost";
 import { illustrationProjet } from "@/lib/agentAvatar";
 import { formatClock, formatRelative } from "@/lib/format";
 import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
-// Filtre / tri / groupement des assets : selecteur PUR sorti du composant le
-// 10/09 pour etre mesurable (src/lib/assets-vue.test.mjs). On ne peut pas
-// demander a un composant React, sous node, dans quel ORDRE il a rendu ses
-// vignettes.
+// Tri des assets : selecteur PUR sorti du composant le 10/09 pour etre mesurable
+// (src/lib/assets-vue.test.mjs). On ne peut pas demander a un composant React,
+// sous node, dans quel ORDRE il a rendu ses vignettes.
+//
+// LE FILTRE N'EST PLUS APPELE ICI EN USAGE NORMAL (lot 4c) : la recherche a
+// demenage dans le tiroir. Il reste importe pour la seule branche du levier
+// `assets-recherche-double`, qui REMET un champ dans cette fiche - un levier
+// doit vivre la ou le defaut se commettrait.
 import { filtrerAssets, listerAssets } from "@/lib/assets-vue.mjs";
 import {
   GENRE_DEPOT,
@@ -42,6 +46,11 @@ import type { DepotResolu, LienProjet } from "@/lib/liens-projet.mjs";
 import { IconeProvider } from "../icones-provider";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AssetCard } from "./AssetCard";
+// Le tiroir fichiers (lot 4c) : la planche de gauche qui porte la liste
+// COMPLETE et l'unique recherche. Import direct et non `lazy` : il ne tire
+// aucune dependance lourde (il reutilise `AssetCard`, deja dans ce bundle), et
+// son contenu ne se monte de toute facon qu'a l'ouverture.
+import { TiroirFichiers } from "./TiroirFichiers";
 // Charge a la demande : Plate (l'editeur/lecteur Markdown) ne pese sur le bundle
 // que lorsqu'on ouvre reellement un document.
 const DocumentView = lazy(() =>
@@ -610,13 +619,49 @@ export function ProjectDashboard({
   // tableau de bord. L'etat se reinitialise en changeant de projet, car
   // ProjectDashboard est monte avec key={selected} (Projets.tsx).
   const [openDoc, setOpenDoc] = useState<AssetEntry | null>(null);
-  // RECHERCHE D'ASSETS (10/09) : filtre LIVE, cote client, sur le nom de
-  // fichier. Il n'y a rien a demander au moteur - la liste des documents est
-  // deja entiere dans le digest, un aller-retour ne ferait qu'ajouter une
-  // latence a une frappe. Comme `openDoc`, cet etat se reinitialise en changeant
-  // de projet (ProjectDashboard est monte avec key={selected}, Projets.tsx) :
-  // une recherche ne suit pas d'un projet a l'autre.
-  const [rechercheAsset, setRechercheAsset] = useState("");
+  // LE TIROIR FICHIERS (lot 4c). La RECHERCHE n'est plus ici : elle vit dans le
+  // tiroir, et elle y vit SEULE (arbitrage Matteo du 13/09). Cette fiche ne
+  // garde qu'un apercu non filtrable et la porte qui ouvre le tiroir. Comme
+  // `openDoc`, cet etat se reinitialise en changeant de projet (le composant est
+  // monte avec key={selected}, Projets.tsx).
+  const [tiroirOuvert, setTiroirOuvert] = useState(false);
+
+  // LEVIER `assets-recherche-double` : le SECOND etat de requete que l'arbitrage
+  // a ecarte. Il n'existe que sous le levier - en production cette valeur ne
+  // bouge jamais de "" et l'apercu ne filtre rien. C'est exactement le defaut
+  // qu'on veut pouvoir commettre a la demande : remettre un champ dans la fiche
+  // « puisqu'il y en avait un avant ».
+  const rechercheDouble = uiSabotaged("assets-recherche-double");
+  const [rechercheFiche, setRechercheFiche] = useState("");
+
+  // CTRL+K OUVRE LE TIROIR, ECHAP LE FERME.
+  //
+  // L'effet est declare AVANT les retours anticipes de ce composant (digest
+  // absent, document ouvert) : un hook pose apres un `return` conditionnel
+  // changerait l'ordre des hooks d'un rendu a l'autre. La garde est donc a
+  // l'INTERIEUR - quand un document occupe la surface, le tiroir n'est pas
+  // monte et son raccourci n'a rien a ouvrir.
+  //
+  // MESURE DU 13/09 : Ctrl/Cmd+K n'etait pris par personne dans `src/` - la
+  // palette du composeur s'ouvre sur « / » tape (Composer.tsx l.48), le theme
+  // prend Alt+T (mode.ts l.137), l'editeur Ctrl+S (DocumentEditor.tsx l.178).
+  // Aucun geste existant n'est ecrase.
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (openDoc) return;
+        e.preventDefault();
+        setTiroirOuvert(true);
+        return;
+      }
+      // `defaultPrevented` respecte ce qu'une surface posee par-dessus a deja
+      // traite (meme patron que PanneauAgent l.308) : Echap appartient au plus
+      // proche, pas au plus ancien.
+      if (e.key === "Escape" && !e.defaultPrevented) setTiroirOuvert(false);
+    };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [openDoc]);
 
   if (!digest) {
     return (
@@ -736,9 +781,16 @@ export function ProjectDashboard({
   const leviersAssets = {
     triSuitLeChemin: uiSabotaged("assets-tri-par-chemin"),
     rechercheInerte: uiSabotaged("assets-recherche-inerte"),
+    compteExtrapole: uiSabotaged("assets-compte-extrapole"),
   };
-  const rechercheNormalisee = rechercheAsset.trim();
-  const assetsVisibles = filtrerAssets(digest.assets, rechercheAsset, leviersAssets);
+  // L'APERCU DE LA FICHE NE FILTRE PAS. En production `rechercheDouble` est
+  // faux, donc cette ligne rend `digest.assets` tel quel et la frappe n'a aucun
+  // effet ici - il n'y a d'ailleurs aucun champ ou taper. Sous le levier, le
+  // second champ reapparait et l'apercu se remet a filtrer : c'est l'etat
+  // exact que l'arbitrage du 13/09 a ecarte, et le vecteur doit le voir.
+  const assetsApercu = rechercheDouble
+    ? filtrerAssets(digest.assets, rechercheFiche, leviersAssets)
+    : digest.assets;
 
   return (
     <main data-surface="tableau-bord-projet" className="flex min-w-0 flex-1 flex-col">
@@ -1208,34 +1260,63 @@ export function ProjectDashboard({
               desormais dans une colonne de 380 px, et quatre vignettes y
               seraient larges de 80 px. La liste, son tri et sa recherche sont
               inchanges - seule la largeur du contenant a change. */}
-          <Section title="Assets" count={assetsVisibles.length}>
+          {/* LE COMPTE N'EST PLUS UN BADGE DE SECTION : il est porte par « Tout
+              voir · N », comme dans la maquette (berlioz-projets.html l.390).
+              Garder les deux aurait affiche le meme nombre deux fois a 20 px
+              d'ecart. */}
+          <Section
+            title="Assets"
+            action={
+              digest.assets.length > 0 ? (
+                <button
+                  type="button"
+                  data-testid="assets-tout-voir"
+                  onClick={() => setTiroirOuvert(true)}
+                  className="text-[10px] font-bold tracking-[0.12em] text-rk-accent-txt uppercase transition-colors hover:text-rk-bright"
+                >
+                  Tout voir · {digest.assets.length}
+                </button>
+              ) : null
+            }
+          >
             <div data-surface="assets" className="flex flex-col gap-4">
-              {/* Barre : rechercher + etat du scan + rafraichir. */}
-              <div className="flex flex-col gap-2 text-[11.5px] text-rk-ghost">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="search"
-                    className={`${CHAMP} min-w-0 flex-1`}
-                    value={rechercheAsset}
-                    placeholder="rechercher un document"
-                    aria-label="Rechercher un document par nom"
-                    onChange={(e) => setRechercheAsset(e.target.value)}
-                  />
-                  <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
-                    Rafraîchir
-                  </button>
-                </div>
-                <span className="min-w-0 truncate">
-                  {/* Le filtre DIT ce qu'il cache : sans ce "sur N", la section
-                      afficherait un compte plus petit que le dossier sans que
-                      rien n'explique la difference. */}
-                  {rechercheNormalisee ? `${assetsVisibles.length} sur ${digest.assets.length}` : ""}
+              {/* LA BARRE N'A PLUS DE CHAMP DE RECHERCHE (lot 4c) : la frappe
+                  vit dans le tiroir, et elle y vit seule. Ce qui RESTE ici est
+                  l'etat du scan, et ce n'est pas un oubli de l'avoir garde :
+                  la borne MAX_FICHIERS (scan.mjs l.84) tronque a 2000
+                  documents et la regle de ce moteur est qu'un plafond se DIT.
+                  Les deux mentions ne s'affichent qu'au-dessus de zero.
+
+                  Le « N sur M » est parti AVEC la recherche : il disait ce que
+                  le filtre cachait, et il n'y a plus de filtre a cet endroit. */}
+              <div className="flex items-center gap-2 text-[11.5px] text-rk-ghost">
+                <span className="min-w-0 flex-1 truncate">
                   {digest.assets_scan?.ignores
-                    ? `${rechercheNormalisee ? " · " : ""}${digest.assets_scan.ignores} fichier(s) ignoré(s)`
+                    ? `${digest.assets_scan.ignores} fichier(s) ignoré(s)`
                     : ""}
-                  {digest.assets_scan?.tronque ? " · liste tronquée" : ""}
+                  {digest.assets_scan?.tronque
+                    ? `${digest.assets_scan?.ignores ? " · " : ""}liste tronquée`
+                    : ""}
                 </span>
+                <button type="button" className="rk-btn-3 flex-none" onClick={onRefresh}>
+                  Rafraîchir
+                </button>
               </div>
+
+              {/* LE CHAMP DU LEVIER. Il n'existe QUE sous `assets-recherche-double`
+                  et c'est tout son objet : sous lui, deux champs de recherche
+                  coexistent sur la surface projet et l'apercu se remet a filtrer.
+                  En production, ce bloc n'est jamais rendu. */}
+              {rechercheDouble && (
+                <input
+                  type="search"
+                  className={`${CHAMP} min-w-0`}
+                  value={rechercheFiche}
+                  placeholder="rechercher un document"
+                  aria-label="Rechercher un document par nom"
+                  onChange={(e) => setRechercheFiche(e.target.value)}
+                />
+              )}
 
               {digest.assets_scan?.disponible === false ? (
                 <p className="text-[13px] text-rk-faint">
@@ -1243,23 +1324,31 @@ export function ProjectDashboard({
                 </p>
               ) : digest.assets.length === 0 ? (
                 <p className="text-[13px] text-rk-faint">Aucun document dans le dossier.</p>
-              ) : assetsVisibles.length === 0 ? (
-                // Une recherche sans resultat n'est PAS un dossier vide : le dire
-                // autrement eviterait de croire que les documents ont disparu.
+              ) : assetsApercu.length === 0 ? (
                 <p className="text-[13px] text-rk-faint">
-                  Aucun document dont le nom contient « {rechercheNormalisee} ».
+                  Aucun document dont le nom contient « {rechercheFiche.trim()} ».
                 </p>
               ) : (
-                // UNE SEULE GRILLE, du plus recent au plus ancien (recette
-                // Matteo du 10/09). Les en-tetes de familles coupaient la page
-                // en cinq listes ; la question qu'on se pose devant elle est
-                // "qu'est-ce qui a bouge", et elle se lit maintenant d'un coup
-                // d'oeil, en haut a gauche.
-                <div data-assets-grille className="grid grid-cols-2 gap-4">
-                  {listerAssets(assetsVisibles, leviersAssets).map((a: AssetEntry) => (
-                    <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
-                  ))}
-                </div>
+                <>
+                  {/* UN APERCU, PAS LA LISTE. Six feuillets, le compte de la
+                      maquette, dans la colonne de 380 px du lot 4b - donc deux
+                      colonnes de trois. Le dossier entier se lit dans le
+                      tiroir, et « Tout voir · N » dit combien il en reste.
+
+                      LA BORNE EST A SIX ET PAS PLUS HAUT, alors qu'un decor de
+                      vecteur en porte sept (capture-vignettes, un fichier par
+                      famille) : monter la borne pour loger ce decor serait un
+                      seuil taille sur un cas, c'est-a-dire une tolerance. Ce
+                      vecteur regarde desormais le tiroir, qui porte la liste
+                      complete - c'est ce qu'il mesurait depuis le debut. */}
+                  <div data-assets-grille className="grid grid-cols-2 gap-4">
+                    {listerAssets(assetsApercu, leviersAssets)
+                      .slice(0, 6)
+                      .map((a: AssetEntry) => (
+                        <AssetCard key={a.path} projectSlug={slug} asset={a} onOpen={setOpenDoc} />
+                      ))}
+                  </div>
+                </>
               )}
             </div>
           </Section>
@@ -1319,6 +1408,31 @@ export function ProjectDashboard({
           </Section>
         </div>
       </div>
+
+      {/* LE TIROIR, hors des deux colonnes : il est `fixed` et couvre le bord
+          gauche de la fenetre, pas une colonne. Il est rendu DANS `<main>` pour
+          rester sous la meme surface `tableau-bord-projet` - un vecteur qui
+          part de la fiche le trouve sans changer de racine.
+
+          Il n'est PAS dans `[data-surface="assets"]`, et c'est une contrainte
+          mesuree : projets-ui P2bis exige EXACTEMENT une grille
+          `[data-assets-grille]` dans cette surface, et la grille du tiroir n'en
+          porte pas. */}
+      <TiroirFichiers
+        ouvert={tiroirOuvert}
+        onFermer={() => setTiroirOuvert(false)}
+        projectSlug={slug}
+        assets={digest.assets}
+        scanTronque={digest.assets_scan?.tronque === true}
+        leviers={leviersAssets}
+        onOpen={(a) => {
+          // Ouvrir un document FERME le tiroir : la vue Document prend toute la
+          // surface, et un tiroir laisse ouvert derriere elle se retrouverait
+          // par-dessus au retour, sans que personne ne l'ait rouvert.
+          setTiroirOuvert(false);
+          setOpenDoc(a);
+        }}
+      />
     </main>
   );
 }

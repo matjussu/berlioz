@@ -1112,6 +1112,191 @@
   .rk-diff-ctx { color: var(--rk-faint); }
 
   /* ------------------------------------------------------------------ *
+   * LE FEUILLET D'ASSET - lot 4c (option B « feuillets », tranchee en
+   * section 3 de la conception ; maquette berlioz-projets.html, CSS
+   * l.111-127).
+   *
+   * LE RATIO 3:4 EST LA FORME, pas une decoration : une vignette de
+   * document se lit comme une page, et c'est ce qui distingue d'un coup
+   * d'oeil une grille de documents d'une grille de cartes. Il remplace une
+   * hauteur d'apercu fixe de 104 px qui ne disait rien - elle ne suivait
+   * que la place disponible.
+   *
+   * CE QUI N'EST PAS PORTE DE LA MAQUETTE, ET POURQUOI. V7 dessine trois
+   * apercus DECORATIFS (.pv--img, .pv--doc, .pv--code : un cadre, des
+   * traits, des hachures) parce qu'elle n'a aucun fichier a montrer.
+   * L'application a le CONTENU REEL - `project.asset.preview` rend les
+   * octets d'une image ou le texte d'un md. Poser les trois placeholders a
+   * cote du vrai apercu aurait mis du decor par-dessus une mesure, et
+   * `verify:jetons` l'aurait dit : trois classes definies sans porteur. Le
+   * repli reste ce qu'il etait, la pastille de type.
+   * ------------------------------------------------------------------ */
+  .rk-feuillet {
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 3 / 4;
+    overflow: hidden;
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+  }
+  /* L'apercu prend ce que le bandeau laisse. `min-height: 0` est ce qui
+     permet a une image de RETRECIR au lieu de pousser le bandeau hors du
+     feuillet : sans lui, un element flex refuse de passer sous la taille
+     de son contenu et le ratio serait faux des la premiere image haute. */
+  .rk-feuillet-pv {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: var(--rk-field);
+    border-bottom: 1px solid var(--rk-line);
+  }
+  /* LE BANDEAU DU FEUILLET : le type a gauche, la date a droite. La date
+     est attenuee et garde sa casse - on cherche un type d'un coup d'oeil,
+     on lit une date quand on la cherche (V7 `.sheet .ext span:last-child`,
+     opacite .55, rendue ici par un jeton du systeme plutot que par une
+     opacite qui depend du fond). */
+  .rk-feuillet-ext {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 7px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+  }
+  .rk-feuillet-ext > :last-child {
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--rk-ghost);
+  }
+  /* L'OMBRE DURE AU SURVOL dit ce qu'elle dit partout ailleurs dans ce
+     systeme : cet element se clique. Elle est posee sur le FEUILLET mais
+     declenchee par la carte entiere, pour que le survol du nom ou du
+     bouton la leve aussi - la cible du geste est la carte, pas l'image.
+     `focus-within` la donne au clavier, qui autrement n'aurait aucun
+     retour de survol. */
+  .rk-asset:hover .rk-feuillet,
+  .rk-asset:focus-within .rk-feuillet {
+    box-shadow: 4px 4px 0 var(--rk-ombre);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * LE TIROIR FICHIERS - option B « planche » (maquette
+   * berlioz-projets.html, CSS l.133-148).
+   *
+   * IL ENTRE PAR LA GAUCHE, et c'est le miroir du dock des agents qui vit
+   * a droite : deux planches, deux bords, jamais la meme. Sa largeur est
+   * FIXE (480 px) et bornee a 96vw - a 1024, un tiroir qui prendrait la
+   * moitie de la fenetre ne laisserait plus voir ce qu'on a quitte.
+   *
+   * L'ANIMATION N'EST QU'A L'ENTREE. Le composant ne se monte qu'a
+   * l'ouverture (il demande un apercu par document, cf TiroirFichiers.tsx)
+   * : il n'y a donc plus de noeud a faire glisser dehors. La sortie est
+   * nette. C'est un retrait nomme, pas un oubli.
+   *
+   * L'ombre est TRANSLUCIDE ici, contrairement aux ombres dures du reste
+   * du systeme : elle tombe sur du contenu qu'on doit continuer de lire,
+   * pas sur du fond. C'est la seule raison, et c'est celle que V7 donne en
+   * reservant `--shadow-rgb` aux « tiroirs, panneaux » (tokens.css l.15).
+   * ------------------------------------------------------------------ */
+  .rk-fdrawer {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    width: 480px;
+    max-width: 96vw;
+    background: var(--rk-panel);
+    border-right: 1px solid var(--rk-rule);
+    box-shadow: 12px 0 0 rgba(var(--rk-ink-rgb), .22);
+    animation: rk-tiroir-entre .3s ease-out;
+  }
+  @keyframes rk-tiroir-entre {
+    from { transform: translateX(calc(-100% - 16px)); }
+    to { transform: none; }
+  }
+  /* SOUS `prefers-reduced-motion`, LE TIROIR ARRIVE SANS GLISSER. L'invariant
+     de fluidite (§2) demande que toute animation s'arrete sous ce reglage ;
+     une planche de 480 px qui traverse l'ecran est exactement le mouvement
+     que ce reglage existe pour retirer. */
+  @media (prefers-reduced-motion: reduce) {
+    .rk-fdrawer { animation: none; }
+  }
+  .rk-fd-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-fd-search {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  /* LE RAPPEL DU RACCOURCI, dans sa propre cellule a filet - la barre de
+     recherche est une barre d'instruments, comme `.rk-dbar`. */
+  .rk-fd-raccourci {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 14px 16px;
+    border-left: 1px solid var(--rk-rule);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-ghost);
+  }
+  /* QUATRE COLONNES, contre deux dans la fiche : ici la planche fait 480 px
+     et non 380, et c'est la vue ou l'on BALAIE le dossier. `align-content:
+     start` empeche les feuillets de s'etirer quand il n'y en a qu'une
+     rangee. */
+  .rk-fd-grille {
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-content: start;
+    gap: 14px;
+    padding: 18px;
+  }
+  .rk-fd-vide {
+    grid-column: 1 / -1;
+    padding: 24px 0;
+    text-align: center;
+    font-size: 12px;
+    color: var(--rk-faint);
+  }
+  .rk-fd-pied {
+    display: flex;
+    flex: none;
+    gap: 18px;
+    padding: 10px 18px;
+    border-top: 1px solid var(--rk-rule);
+    background: var(--rk-bg);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-ghost);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ------------------------------------------------------------------ *
    * RIDEAU DE CHARGEMENT - la piste 05 de la maquette (berlioz-home.html
    * l.720-743), pilotee par les faits du moteur (lib/rideau.mjs,
    * RideauChargement.tsx).
