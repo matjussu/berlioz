@@ -799,6 +799,137 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * LA FICHE PROJET - lot 4b (maquette berlioz-projets.html, #v-berlioz
+   * l.357-405 et son CSS l.66-110).
+   *
+   * LE HERO porte la couverture generee du projet, la meme que la vitrine
+   * (`illustrationProjet`), en grand. La PLAQUE mord d'un pixel sur le bas
+   * du hero (`bottom:-1px`) : c'est le filet du hero qu'elle recouvre, et
+   * c'est ce qui la pose SUR l'image au lieu de la poser en dessous.
+   *
+   * Sa box-shadow n'est PAS ici : `@layer base` pose
+   * `*:not(.rk-ombre-dure){box-shadow:none!important}`, donc une ombre
+   * declaree dans cette couche serait annulee. La plaque porte
+   * `.rk-ombre-dure` dans le JSX, comme les cartes de la vitrine au 4a.
+   * ------------------------------------------------------------------ */
+  .rk-hero {
+    position: relative;
+    height: 210px;
+    flex: none;
+    overflow: hidden;
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-hero-couverture { position: absolute; inset: 0; }
+  .rk-hero-couverture svg { display: block; width: 100%; height: 100%; }
+  .rk-plaque {
+    position: absolute;
+    left: 24px;
+    bottom: -1px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 14px 22px;
+    background: var(--rk-papier);
+    border: 1px solid var(--rk-rule);
+  }
+
+  /* LA BARRE DE SPECS. Chaque cellule est separee par un filet ESTOMPE et
+     non par le filet plein : ce sont des champs d'une meme ligne, pas des
+     zones de sens differentes (la regle du filet fort, plus haut). */
+  .rk-specbar {
+    display: flex;
+    flex-wrap: wrap;
+    flex: none;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-spec {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 22px;
+    border-right: 1px solid var(--rk-line);
+  }
+  .rk-spec--lang { border-right: 0; margin-left: auto; }
+
+  /* LA BARRE DE LANGAGES, forme V7 : cerclee d'un filet, 10 px, et des
+     pastilles CARREES cerclees a la place des points ronds.
+     ARBITRAGE ASSUME : V7 peint ses quatre segments avec des remplissages du
+     SYSTEME (encre, orange, hachure, pointille). On garde les couleurs
+     linguist de GitHub, parce que le lot 0a a decide noir sur blanc de ne pas
+     resorber ces 25 hex - "les visuels generes sont des images, pas du
+     chrome" - et que les remapper "rendrait les segments de langage
+     indiscernables". V7 donne donc la FORME, la decision du lot 0a garde les
+     COULEURS. */
+  .rk-langbar { display: flex; flex-direction: column; gap: 7px; min-width: 320px; }
+  .rk-langbar-barre {
+    display: flex;
+    height: 10px;
+    overflow: hidden;
+    border: 1px solid var(--rk-rule);
+  }
+  .rk-langbar-barre > i { display: block; height: 100%; border-right: 1px solid var(--rk-rule); }
+  .rk-langbar-barre > i:last-child { border-right: 0; }
+  .rk-langbar-cle { display: flex; align-items: center; gap: 6px; }
+  .rk-langbar-cle > i {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border: 1px solid var(--rk-rule);
+  }
+
+  /* LE CORPS EN DEUX COLONNES (V7 .main) : le recit a gauche, les objets du
+     projet a droite. La colonne droite est FIXE a 380 px - c'est une colonne
+     de vignettes et de commits, elle n'a pas a s'etirer avec la fenetre. */
+  .rk-fiche-corps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    min-height: 0;
+    flex: 1;
+  }
+  .rk-fiche-colonne { border-right: 1px solid var(--rk-rule); }
+
+  /* L'EN-TETE DE SECTION (V7 .sec-head) : un bandeau plein largeur sur fond
+     de feuille, et non plus un titre flottant au-dessus de son contenu. */
+  .rk-sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 22px;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  /* LA LIGNE DE BACKLOG (V7 .bl-row) : un rang, un titre.
+     PAS DE GOUTTIERE HORIZONTALE ICI, et c'est un choix contre la maquette.
+     V7 pose `padding:12px 22px` parce que ses lignes sont a fleur de colonne ;
+     dans l'app elles vivent dans le corps d'une `Section`, qui porte deja ses
+     22 px. Les cumuler decalerait chaque ligne de 44 px. Le filet devient donc
+     interne au bandeau, ce qui est deja l'idiome des listes de cette app.
+
+     V7 pose aussi un HORODATAGE a droite de chaque ligne (.bl-when). Il n'est
+     pas porte : `RegistreItem.at` est, de l'aveu du type lui-meme, "la date du
+     fini (fait seulement)", et cette surface rend la face A FAIRE. Le moteur le
+     confirme - `aggregate.mjs:387` construit les chantiers ouverts sans `at`.
+     Pas de mesure, pas d'affichage (D7, arbitrage B du 13/09). */
+  .rk-bl-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--rk-line);
+  }
+  .rk-bl-row:last-child { border-bottom: 0; }
+  /* Le rang : discret, chiffres a chasse fixe pour que la colonne s'aligne. */
+  .rk-bl-n {
+    flex: none;
+    font-size: 10px;
+    letter-spacing: .08em;
+    opacity: .45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ------------------------------------------------------------------ *
    * RIDEAU DE CHARGEMENT - la piste 05 de la maquette (berlioz-home.html
    * l.720-743), pilotee par les faits du moteur (lib/rideau.mjs,
    * RideauChargement.tsx).
