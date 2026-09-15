@@ -3144,13 +3144,11 @@
     border-right: 1px solid var(--rk-line);
   }
   .rk-cellule--modele { flex: 1 1 auto; }
-  .rk-cellule--tour { margin-left: auto; border-right: 0; border-left: 1px solid var(--rk-line); }
   .rk-cellule-k { color: var(--rk-dim); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
   .rk-cellule-v { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--rk-text); font-size: 10px; font-weight: 700; white-space: nowrap; }
   .rk-tronque { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .rk-cellule-attenue { color: var(--rk-dim); font-weight: 400; }
   .rk-cellule-alerte { color: var(--rk-accent-txt); }
-  .rk-cellule-direct { color: var(--rk-accent-txt); }
   button.rk-cellule--bouton { border-top: 0; border-bottom: 0; border-left: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   button.rk-cellule--bouton:hover,
   button.rk-cellule--bouton[aria-expanded="true"] { background: var(--rk-bg); }

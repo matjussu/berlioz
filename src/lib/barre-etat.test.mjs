@@ -1,10 +1,17 @@
-// Vecteur de la barre d'etat 1n et du detail du contexte 1q + 1r (lot 2c) :
-// l'etat de chaque cellule, les compteurs separes, le damier, le chronometre ;
-// et les deux garanties nouvelles sous leur levier, qui doivent rougir.
+// Vecteur de la barre d'etat 1n et du detail du contexte 1q + 1r (lot 2c, puis
+// l'ordre 2026-09-15-2053 sous-lot B) : l'etat de chaque cellule, ce que la barre
+// tait, les compteurs separes, le damier ; et les garanties sous leur levier, qui
+// doivent rougir.
+//
+// RETRAITS DU SOUS-LOT B, ET DITS (regle 13). La cellule Tour est retiree de la
+// barre (sa duree en direct vit dans le fil) : les assertions du tour, et le test
+// D2 du chronometre qui n'avait plus d'appelant, partent avec elle. "Zero
+// sous-agent s'ecrit 0" et "arrete sans canal : en veille" etaient des garanties
+// d'AFFICHAGE : zero se tait desormais, et le canal absent aussi.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES_DAMIER, cellulesBarre, chronometre, compteursSession, damierContexte } from "./barre-etat.mjs";
+import { CASES_DAMIER, cellulesBarre, compteursSession, damierContexte } from "./barre-etat.mjs";
 
 const OBSERVE = {
   busy: true,
@@ -14,60 +21,51 @@ const OBSERVE = {
   plan: { total: 7, faits: 2, etape: 3, en_cours: "Câblage du connecteur", sous_agent_masque: false },
   context: { source: "mesure", percent: 62.4, total_tokens: 124000, window: 200000, usage_detail: {} },
 };
+const CANAL = { connector: "tg:jarvis_bot", down: true };
 const par = (cellules) => Object.fromEntries(cellules.map((c) => [c.cle, c]));
+const cles = (cellules) => cellules.map((c) => c.cle).join(",");
 
-test("B1 rien de mesure : cinq creux, et le tour sans objet (au repos, il n'y a pas de tour)", () => {
-  const c = par(cellulesBarre({ observed: null }));
-  assert.deepEqual(Object.keys(c), ["contexte", "modele", "plan", "sous-agents", "canal", "tour"]);
-  for (const k of ["contexte", "modele", "plan", "sous-agents", "canal"]) {
-    assert.equal(c[k].etat, "non-mesure", k);
-    assert.equal(c[k].valeur, null, `${k} : pas de valeur, surtout pas 0`);
+test("B1 rien de mesure : contexte et modele restent, en creux ; plan, sous-agents et canal se taisent ; plus de tour", () => {
+  const cellules = cellulesBarre({ observed: null });
+  assert.equal(cles(cellules), "contexte,modele");
+  for (const c of cellules) {
+    assert.equal(c.etat, "non-mesure", c.cle);
+    assert.equal(c.valeur, null, `${c.cle} : pas de valeur, surtout pas 0`);
   }
-  assert.deepEqual([c.tour.etat, c.tour.valeur], ["sans-objet", "aucun"]);
 });
 
-test("B2 tout mesure : pourcentage, modele REEL, plan en pas / total, sous-agents, canal, tour en direct", () => {
-  const debut = "2026-09-11T10:00:00.000Z";
-  const c = par(
-    cellulesBarre({
-      enCours: true,
-      observed: OBSERVE,
-      canal: { connector: "tg:jarvis_bot", down: true },
-      tourDebut: debut,
-      maintenant: Date.parse(debut) + 161_000,
-    }),
-  );
+test("B2 tout mesure : pourcentage, modele REEL, plan en pas / total, sous-agents, canal coupe ; jamais de tour", () => {
+  const cellules = cellulesBarre({ observed: OBSERVE, canal: CANAL });
+  assert.equal(cles(cellules), "contexte,modele,plan,sous-agents,canal", "l'ordre de la maquette, sans tour");
+  const c = par(cellules);
   assert.deepEqual([c.contexte.etat, c.contexte.valeur, c.contexte.ratio], ["mesure", 62, 0.624]);
   assert.equal(c.modele.valeur, "claude-monte-reel", "le modele reellement monte, pas l'echo");
   assert.deepEqual([c.plan.valeur, c.plan.enCours], ["3/7", "Câblage du connecteur"]);
   assert.equal(c["sous-agents"].valeur, 2);
   assert.deepEqual([c.canal.valeur, c.canal.coupe], ["@jarvis_bot", true]);
-  assert.deepEqual([c.tour.etat, c.tour.valeur, chronometre(c.tour.valeur)], ["mesure", 161_000, "02:41"]);
   assert.equal(par(cellulesBarre({ observed: OBSERVE }, { modeleEcho: true })).modele.valeur, "claude-demande-echo", "levier existant barre-modele-echo");
 });
 
-test("B3 le tour suit le STATUT du moteur, pas `busy` ; zero sous-agent est une mesure ; un arrete conserve son contexte", () => {
-  // `busy` vrai (salve d'outils sans result) mais agent au repos : pas de tour.
-  assert.equal(par(cellulesBarre({ enCours: false, observed: OBSERVE, tourDebut: null })).tour.etat, "sans-objet");
-  const zero = par(cellulesBarre({ observed: { ...OBSERVE, subagents: { running: [], finished: 3 } } }));
-  assert.deepEqual([zero["sous-agents"].etat, zero["sous-agents"].valeur], ["mesure", 0]);
-  const sansDebut = par(cellulesBarre({ enCours: true, observed: OBSERVE, tourDebut: null }));
-  assert.equal(sansDebut.tour.etat, "non-mesure", "en cours sans debut datable : pas de duree perimee");
-  const arrete = par(cellulesBarre({ arrete: true, observed: { ...OBSERVE, busy: false } }));
-  assert.deepEqual([arrete.contexte.etat, arrete.contexte.valeur], ["conserve", 124000]);
-  assert.deepEqual([arrete.canal.etat, arrete.canal.valeur], ["sans-objet", "en veille"]);
-  const planVide = par(cellulesBarre({ observed: { ...OBSERVE, plan: { total: 7, faits: null, etape: null } } }));
-  assert.equal(planVide.plan.etat, "non-mesure", "un plan sans pas mesure ne s'invente pas 0/7");
+test("B3 ce qui se tait : zero sous-agent, plan sans pas, plan absent, pas de canal (vivant ou arrete) ; un canal non coupe reste", () => {
+  assert.equal(cles(cellulesBarre({ observed: { ...OBSERVE, subagents: { running: [], finished: 3 } } })), "contexte,modele,plan", "zero sous-agent se tait");
+  assert.equal(cles(cellulesBarre({ observed: { ...OBSERVE, subagents: undefined } })), "contexte,modele,plan", "sous-agents non mesures : se taisent aussi");
+  assert.equal(cles(cellulesBarre({ observed: { ...OBSERVE, plan: { total: 7, faits: null, etape: null } } })), "contexte,modele,sous-agents", "un plan sans pas mesure ne s'invente pas 0/7, il se tait");
+  assert.equal(cles(cellulesBarre({ observed: { ...OBSERVE, plan: null } })), "contexte,modele,sous-agents");
+  const arrete = cellulesBarre({ arrete: true, observed: { ...OBSERVE, busy: false, subagents: { running: [] } } });
+  assert.equal(cles(arrete), "contexte,modele,plan", "arrete sans canal : plus de 'en veille'");
+  assert.deepEqual([par(arrete).contexte.etat, par(arrete).contexte.valeur], ["conserve", 124000]);
+  const vivantCanal = par(cellulesBarre({ observed: OBSERVE, canal: { connector: "tg:jarvis_bot" } }));
+  assert.deepEqual([vivantCanal.canal.valeur, vivantCanal.canal.coupe], ["@jarvis_bot", false], "un canal non coupe reste affiche");
 });
 
-test("B4 FALSIFICATION barre-non-mesure-comme-zero : sous levier, le non mesure se rend 0 comme une mesure", () => {
+test("B4 FALSIFICATION barre-non-mesure-comme-zero : sous levier, le non mesure se rend 0 ; il porte sur contexte et modele", () => {
   const propre = par(cellulesBarre({ observed: null }));
-  const sabote = par(cellulesBarre({ observed: null }, { sabote: true }));
+  const sabote = cellulesBarre({ observed: null }, { sabote: true });
   assert.equal(propre.modele.etat, "non-mesure");
-  assert.deepEqual([sabote.modele.etat, sabote.modele.valeur], ["mesure", 0], "le levier remet le defaut : un zero qui se fait passer pour une mesure");
-  // Il ne touche qu'au non mesure : chaque cellule mesuree reste intacte, chaque
-  // cellule non mesuree (ici le canal, OBSERVE n'en a pas) devient un 0 mesure.
-  const e = { enCours: true, observed: OBSERVE, tourDebut: "2026-09-11T10:00:00.000Z", maintenant: Date.parse("2026-09-11T10:00:05.000Z") };
+  assert.deepEqual([par(sabote).modele.etat, par(sabote).modele.valeur], ["mesure", 0], "le levier remet le defaut : un zero qui se fait passer pour une mesure");
+  assert.equal(cles(sabote), "contexte,modele", "le masquage precede le levier : il ne fait pas reapparaitre de cellule");
+  // Il ne touche qu'au non mesure : chaque cellule mesuree reste intacte.
+  const e = { observed: { ...OBSERVE, context: null } };
   const propreTout = cellulesBarre(e);
   const saboteTout = cellulesBarre(e, { sabote: true });
   assert.ok(propreTout.some((c) => c.etat === "non-mesure"), "le decor porte au moins une cellule non mesuree");
@@ -75,6 +73,14 @@ test("B4 FALSIFICATION barre-non-mesure-comme-zero : sous levier, le non mesure 
     if (c.etat === "non-mesure") assert.deepEqual([saboteTout[i].etat, saboteTout[i].valeur], ["mesure", 0], c.cle);
     else assert.deepEqual(saboteTout[i], c, `${c.cle} : intacte sous le levier`);
   });
+});
+
+test("B5 FALSIFICATION barre-masque-le-rempli : sous levier, plan, sous-agents et canal disparaissent MEME remplis", () => {
+  const propre = cellulesBarre({ observed: OBSERVE, canal: CANAL });
+  const sabote = cellulesBarre({ observed: OBSERVE, canal: CANAL }, { masqueRempli: true });
+  assert.equal(cles(propre), "contexte,modele,plan,sous-agents,canal", "precondition : le decor remplit les trois cellules");
+  assert.equal(cles(sabote), "contexte,modele", "le levier remet le defaut : une donnee presente tue");
+  assert.deepEqual(sabote, propre.slice(0, 2), "contexte et modele intacts sous le levier");
 });
 
 const USAGE = {
@@ -140,10 +146,4 @@ test("D1 damier : 50 cases, une case = fenetre / 50, les quatre plus grosses cat
   assert.equal(damierContexte({ repartition: null, fenetre: 200000 }), null, "pas de repartition mesuree : pas de damier");
   assert.equal(damierContexte({ repartition, fenetre: null }), null);
   assert.equal(damierContexte({ repartition, fenetre: 1_000_000 }).unite, 20000, "une fenetre d'un million : 20K par case");
-});
-
-test("D2 chronometre", () => {
-  assert.equal(chronometre(0), "00:00");
-  assert.equal(chronometre(161_000), "02:41");
-  assert.equal(chronometre(3_761_000), "1:02:41");
 });
