@@ -148,8 +148,8 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
               className="flex flex-none items-center gap-2 border-l border-rk-line px-3 first:border-l-0"
             >
               <span className="rk-libelle-fin flex-none whitespace-nowrap">
-                <span className={siLarge("hidden @[380px]:inline")}>{LIBELLE[f.horizon]}</span>
-                <span className={cacheSiEtroit("@[380px]:hidden") || "hidden"}>
+                <span className={siLarge("hidden @[400px]:inline")}>{LIBELLE[f.horizon]}</span>
+                <span className={cacheSiEtroit("@[400px]:hidden") || "hidden"}>
                   {COURT[f.horizon]}
                 </span>
               </span>
@@ -190,12 +190,29 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
           >
             <span className="rk-libelle-fin flex-none whitespace-nowrap">
               {/* CARRE COMPACT (spec lot 0, "a 1024 : jauges en carre compact,
-                  pourcentage seul"). Sous 300 px de cellule, le libelle passe a
+                  pourcentage seul"). Sous 400 px de cellule, le libelle passe a
                   sa forme courte et la barre disparait : il ne reste que la
                   donnee. C'est ce qui ferme le "Quota semaine" coupe mesure le
-                  10/09 - un libelle raccourci se lit, un libelle tronque non. */}
-              <span className={siLarge("hidden @[380px]:inline")}>{LIBELLE[f.horizon]}</span>
-              <span className={cacheSiEtroit("@[380px]:hidden") || "hidden"}>
+                  10/09 - un libelle raccourci se lit, un libelle tronque non.
+
+                  LES DEUX SEUILS SE DEDUISENT DE CE QU'ILS OUVRENT (15/09, ordre
+                  2026-09-15-2106). Un seuil de conteneur doit valoir AU MOINS la
+                  largeur que requiert la forme qu'il ouvre, plus la marge de 24 px
+                  que tient verify:barre : entre le seuil et cette largeur, la
+                  cellule rendrait une forme qu'elle ne peut pas porter. Ils
+                  valaient 380 et 560 (ce commentaire disait 300, deja faux). Mesure
+                  du 15/09 par sonde de balayage, de 1024 a 2560 par pas de 8 : la
+                  forme pleine requiert 366 px, la forme avec l'heure 582 px. Sur la
+                  base 974de4f, 1496 et 1504 de large ECRETAIENT la cellule (16 et
+                  8 px) et cinq autres largeurs passaient sous 24 px de marge ; le
+                  retrait du total du compte d'agents (meme ordre) avait fait glisser
+                  la plage ecretee vers 1464-1480. Seuils portes a 400 (366 + 24) et
+                  610 (582 + 24), arrondis a la dizaine. Un pourcentage a trois
+                  chiffres ajoute un chiffre par jauge (estime a 7 px en chasse fixe,
+                  NON mesure) : a 100 % sur les deux jauges, la marge tomberait vers
+                  20 px, sans ecreter. Le balayage vit desormais dans verify:barre. */}
+              <span className={siLarge("hidden @[400px]:inline")}>{LIBELLE[f.horizon]}</span>
+              <span className={cacheSiEtroit("@[400px]:hidden") || "hidden"}>
                 {COURT[f.horizon]}
               </span>
             </span>
@@ -214,7 +231,7 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
             <span
               aria-hidden="true"
               className={`relative h-[10px] w-[74px] flex-none overflow-hidden border border-rk-rule bg-rk-bg ${siLarge(
-                "hidden @[380px]:block",
+                "hidden @[400px]:block",
               )}`}
             >
               <span
@@ -238,7 +255,7 @@ export function JaugeQuota({ quota }: { quota: QuotaView | null }) {
                 l'infobulle ci-dessus, mot pour mot. */}
             <span
               className={`rk-libelle-fin flex-none whitespace-nowrap text-rk-ghost tabular-nums ${siLarge(
-                "hidden @[560px]:inline",
+                "hidden @[610px]:inline",
               )}`}
             >
               reset {formatHeureReset(f.reinitialise_a)}

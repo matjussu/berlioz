@@ -232,6 +232,18 @@ const LIGNES = () =>
     check(cols[0] === "260px" && cols[cols.length - 1] === "130px", `1 la grille de la maquette, 260 / 1fr / 130 (${L.ouvrier?.colonnes})`);
     const porte = await s.page.evaluate(() => document.querySelector('[data-surface="accueil"] button [class*="uppercase"]')?.closest("button")?.getAttribute("data-agent") ?? null);
     check(porte !== null, `1 la porte des vecteurs du ciel et du tableau de bord mene a une ligne de la flotte (${porte})`);
+    // LE COMPTE DE LA BARRE HAUTE, AU PLURIEL (ordre 2026-09-15-2106, sous-lot 1) : le
+    // chiffre seul, sans total, accorde. Ce decor est le seul des vecteurs de l'accueil a
+    // faire tourner PLUSIEURS agents (ouvrier en cours, veilleur au repos) ; le singulier
+    // est juge par verify:barre, dont le decor n'en fait tourner aucun.
+    const compte = await s.page.evaluate(() => {
+      const c = document.querySelector('[data-surface="barre-haute"] [data-chiffre="agents"]');
+      return c ? { chiffre: c.textContent.trim(), libelle: c.nextElementSibling?.textContent.trim() ?? null } : null;
+    });
+    check(
+      compte?.chiffre === "2" && compte?.libelle === "actifs",
+      `1bis la barre haute compte les deux agents vivants, sans total et au pluriel (${JSON.stringify(compte)})`,
+    );
 
     const attendu = { ouvrier: "en-cours", veilleur: "repos", demandeur: "attente", dormeur: "endormi", eteint: "arrete", inconnu: "arrete" };
     check(

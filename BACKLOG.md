@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; ORDRE ACCUEIL 2026-09-15-2106 EN COURS (PR-A compte, ciel et reglette ; PR-B ligne d'agent en pause) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -2710,6 +2710,110 @@ FAIL**, memes noms que le plancher (`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-o
 - WebView2 : survol, carre du coin et contour de focus dans la fenetre native. Recette live.
 - Le pixel (D8, lot 7).
 - Les surfaces derriere les tuiles : inchangees ici, restylees de 6b a 6e.
+
+**Ordre `2026-09-15-2106`, accueil (Claudette 2), PR-A = sous-lots 1 et 2.** Base `main` `974de4f`, branche
+`feature/berlioz-accueil-design`, worktree `berlioz-wt-accueil-design`. Commits `9db6050` (correctif des seuils du
+quota, defaut anterieur), `15c1c2f` (sous-lot 1, compte d'agents), `e1fbed5` (sous-lot 2, ciel et reglette). Le
+sous-lot 3 (ligne d'agent en pause) suit en PR-B, apres le merge du sous-lot A de l'onglet agent (Claudette 1), dont il
+consomme `statutAffiche(agent, { sante })` et `heureEtat(...)`.
+
+**Ce que PR-A porte.** Barre haute : « 3 actifs » au lieu de « 3/5 actifs », accorde, le total declare garde dans
+l'infobulle (decision de Matteo du 15/09). Accueil : rangee du ciel a 56 / 52 de padding vertical (36 / 32 et flancs 30
+sous 800 px) ; reglette de liens (`RegletteLiens.tsx`, porte `data-surface="reglette-liens"`) juste au-dessus de la
+flotte, 44 px (40 sous 800 px), six liens de `src/lib/liens-utiles.mjs` (URL de l'ENT provisoire), clic ->
+`ouvrirDehors` ; flotte sans marge ni filet haut. Logos `claude` et `googledrive` ajoutes a `icones-provider.tsx`,
+glyphe neutre `ent-dauphine`.
+
+**Reference prise sur la base, AVANT toute edition** (15/09, 21h38-21h48, controle de fuite en 4 points, instrument
+valide par un temoin positif : un faux espace `/tmp/roster-temoin-accueil` compte 1, puis 0) : `test:unit` **392 /
+392** ; `verify:barre` **38 / 38** ; `verify:ciel` **42 / 42** ; `verify:flotte` **31 / 31** ; `verify:accord` **27 /
+27** ; `accueil-tableau-de-bord` **16 / 16** ; `accord-surfaces` **3 / 1** (A6, erreur 501 cote telephone, anterieur) ;
+`verify:berlioz:avant` **27 OK / 4 FAIL**, memes noms que le plancher. Geometrie a 1024 x 700 : ciel 290 px, premier
+agent jusqu'a 540 px sur 700, soit **160 px de marge** ; le « 177 px » ecrit dans `index.css` datait d'avant le 12/09.
+
+**Trouve et corrige en cours de lot.**
+- **Seuils de la jauge de quota sous la largeur qu'ils ouvrent : defaut ANTERIEUR.** `verify:barre` a rougi apres le
+  sous-lot 1 (**39 / 3**) : a 1024, retirer « /2 » elargit la cellule du quota de 27 px (362 -> 389) et franchit le
+  seuil de 380 px ; la forme pleine (366 px requis) s'affiche a 23 px de marge pour 24 exiges. Sonde de balayage de
+  1024 a 2560 par pas de 8 : sur la base `974de4f` (BarreHaute de la base remise en place le temps de la sonde, puis
+  restauree, `cmp` identique), **1496 et 1504 px ecretaient la cellule** (16 et 8 px) et 1048, 1208, 1312, 1512, 1520,
+  1528 passaient sous 24 px de marge ; dans le lot avant correctif, ecretage de 1464 a 1480 (22, 14, 6 px). Le vecteur
+  ne mesurait que 1024, 1440 et 2560. Seuils portes a **400** (366 + 24) et **610** (582 + 24) ; sonde apres
+  correctif : **0 largeur fautive sur 193**. Effet visible : l'heure de reinitialisation apparait vers 1520 px de large
+  (1496 sur la base), toujours dans l'infobulle. Balayage ajoute a `verify:barre`, temoin sous
+  `barre-jauges-jamais-compactes` (58 largeurs coupees). Non mesure : un pourcentage a trois chiffres ajoute un chiffre
+  par jauge, estime a 7 px ; a 100 % sur les deux jauges, la marge tomberait vers 20 px, sans ecreter.
+- **Commentaires faux corriges au passage** (regle 13) : « cellule < 300 px » dans `BarreHaute.tsx`, `JaugeQuota.tsx` et
+  `uiSabotage.ts` (le seuil valait 380) ; « de l'air avant la flotte » dans `index.css` (la marge est retiree) ; « 177 px
+  de marge » (mesure d'avant le 12/09).
+
+**Preuves de PR-A.**
+- `verify/reglette-liens.verif.mjs` (neuf, `pnpm verify:reglette`, script autorise par Jarvis) : **31 / 31**. Porte et
+  place (entre la charniere et la flotte dans le DOM, collee a la flotte au pixel, touche le ciel quand la charniere est
+  vide), liste lue dans le module, logos de 14 px et leurs couleurs, clic -> `ouvrirDehors` avec l'URL exacte (repli
+  `window.open` mesure), aucune surface interne ouverte, 44 / 40 px, fond `--rk-panel` et filet `--rk-rule` en clair et
+  en sombre, contraste des noms, 1024 x 700 sans lien coupe, 0 erreur console. Releve sans seuil a 1536 x 793 (cinq
+  agents, sans agenda) : ciel 276, reglette 40, flotte 406, sans defilement (repere maquette 351 / 40 / 330).
+- **Falsification** : `ROSTER_SABOTAGE=reglette-lien-inerte` **30 / 1**, seul rouge le geste D, comme predit.
+- `verify:barre` **44 / 44** (+4 compte, +2 balayage) ; `verify:theme` **22 / 22** ; `verify:ciel` **42 / 42**, a
+  1024 x 700 ciel 316 et premier agent jusqu'a **564 px sur 700 (136 px de marge)**, a 1440 x 900 412 / 714, a
+  2560 x 1440 412 / 984, pile sur la prediction ; `verify:flotte` **32 / 32** (+1bis, « 2 actifs ») ; `verify:accord`
+  **27 / 27** ; `accueil-tableau-de-bord` **16 / 16** ; `accord-surfaces` **3 / 1**, meme A6 ; `verify:berlioz`
+  **27 OK / 4 FAIL**, memes noms que la reference ; `test:unit` **392 / 392** ; `tsc --noEmit` exit 0 ; `vite build`
+  exit 0 (sortie hors du depot) ; `verify:jetons` **8 / 8**.
+- **Predictions** (ecrites avant chaque run) : tenues, sauf mon compte de checks du vecteur reglette (32 predit, 31
+  reels : le bloc E en porte 5). Le rouge de `verify:barre` n'etait pas predit, et c'est lui qui a trouve le defaut.
+- **Controle de fuite en 4 points** avant et apres chaque run : PID de prod identiques a chaque releve (pont 217108,
+  superviseur 217133, 9800 217141, 9810 217145). Les espaces de test vus vivants a partir de 22h appartenaient a un AUTRE
+  worktree (`berlioz-wt-onglet-agent-a`, Claudette 1 : ponts `fil-1a` et `panneau-dock`, et un `claude-peers` lance
+  avec `ROSTER_WORKSPACE=/tmp/berlioz-panneau-dock`), jamais a ces runs.
+- **COLLISION DE DEUX AGENTS QUI VERIFIENT EN MEME TEMPS** (15/09, 22h20). Mes captures « apres » ont perdu leur pont
+  (« watchdog : client desktop parti », puis expiration) pendant que Claudette 1 lancait `fil-1a` puis `panneau-dock`.
+  Les deux cotes choisissent leurs ports « libres au moment du test » (`freePort` depuis 18790 pour le pont de test,
+  `freePort` de `startPreview` pour Vite) : deux runs concurrents peuvent se croiser. Le chemin exact de cet incident
+  n'est PAS etabli (course entre le test du port et le bind : supposee). Lecture du mecanisme : aucun des deux ports
+  n'est surchargeable par l'environnement ; `demarrerPontDeTest` prend `portForce ?? freePort(18790)`, `startPreview`
+  prend `port || freePort(4321)` du harnais, et `freePort` ecoute, ferme, puis rend le port. 26 vecteurs appellent
+  `startPreview({ command: pont.viteCommand() })` sans port. `verify:berlioz` (22:15:59-22:19:40) n'a croise aucun pont
+  etranger (releves avant et apres).
+  **Protocole adopte le 15/09 a 22h24 par les deux Jarvis** : tout run a port passe par
+  `flock /tmp/berlioz-vecteurs.lock <commande>` (`test:unit` reste libre). Temoin : pendant un run de l'autre worktree,
+  `flock -n` sur le verrou echouait, et un `flock` bloquant a attendu **47,5 s** qu'il soit relache. Fix durable (ports
+  distincts par worktree) : a decider apres PR-A.
+  Un instrument faux au passage : `pgrep -f "sidecar/src/dev-bridge.mjs"`, cense trouver les ponts etrangers, a trouve le
+  shell qui l'executait (sa ligne de commande contient le motif, et son dossier est ce worktree). Le releve de fuite du
+  meme instant comptait 0 espace de test ; aucun run n'est parti sur ce faux positif.
+- Captures pour lecture, non versionnees : `verify/captures/reglette/*.png` ; accueil avant (`974de4f`) et apres, clair
+  et sombre, a 1024x700, 1440x900, 1536x793 et 2560x1440 (script hors depot). Les captures « apres » ont ete reprises
+  SOUS LE VERROU : 8 images, 0 erreur console, fuite 2/2. Releve du meme decor (cinq agents, agenda et emails) : a
+  1536 x 793, ciel 316, reglette 40, flotte 365, sans defilement (sur la base : ciel 290, flotte 415) ; a 1024 x 700,
+  ciel 316, reglette 40, flotte 272, et **la flotte defile avec cinq agents** (322 px sans defilement sur la base). Le
+  premier agent y reste entier a l'ecran (428 a 492 px).
+
+**Ce que PR-A ne prouve pas.**
+- Le chemin Tauri `openUrl` des liens de la reglette : le repli `window.open` est mesure, pas la webview. Recette live.
+- WebView2 : survol des liens, rendu des logos, fenetre native.
+- La provenance des traces `claude` et `googledrive` contre simple-icons 16.30.0 (recopies de `gen-reglette.mjs`).
+- Le pixel (D8, lot 7).
+
+**Mesures prises au cadrage, pour PR-B (ligne d'agent en pause), lues dans le code sur `974de4f`.**
+- `status: error` : pose seulement par `supervisor.mjs` l.3015-3017 a la reception de l'IPC `{type:"error"}`, emis par
+  `agent-child.mjs` l.1271-1273 dans le catch de `runSession`, suivi immediatement de `process.exit(1)`. Aucun
+  `agent.status` n'est emis au passage : le front ne voit `error` que si un `agent.list` tombe dans cette fenetre. Le cas
+  « Erreur a » + creux ne sera donc couvert qu'en unitaire.
+- **GAP 1 - un SIGKILL ou un OOM se lit comme une pause.** `child.on("exit")` (l.3021-3037) classe `health.state` en
+  `"dead"` pour un code non nul, en `"stopped"` pour 0 ou `null` (l.3032). Un process tue par un signal sort avec
+  `code === null` : il se lira « En pause », jamais « Erreur ».
+- **GAP 2 - un crash s'oublie au redemarrage du moteur.** `health.state` vit en memoire seulement (Map `observed`,
+  l.804 ; valeur initiale `"unknown"`, `observability/state.mjs` l.192), comme `stopped_at` (registre neuf). Crash puis
+  redemarrage du moteur : `stopped`, `stopped_at` null, `"unknown"`, donc « En pause a » + creux.
+- `health.state = "error"` existe aussi en fin de tour `result.is_error` (`state.mjs` l.376), sur un agent VIVANT : ce
+  n'est pas un crash.
+- Reveil : `maybeDemarrerParPair` (l.1101-1125) demarre a froid un agent arrete sur message d'un pair ou d'un
+  connecteur. Aucun libelle de PR-B ne reposera sur « arrete = pas de reveil ».
+- La doublure `sidecar/test/berlioz-child.mjs` n'a aucun moyen de sortir en echec (variables lues : `COMMIT`,
+  `OUTILS_APRES`, `TOUR_MS`, `TOUR_LONG_SI/MS`, `MESURES`) : levier de test `BERLIOZ_CHILD_CRASH_SI` valide par Jarvis
+  pour PR-B.
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 

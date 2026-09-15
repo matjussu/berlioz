@@ -1803,25 +1803,31 @@
   @keyframes rk-ciel-derive-2 { to { transform: translateX(-288px); } }
   /* Personne ne regarde : les nuages s'arretent (spec §2, fluidite). */
   .rk-ciel[data-cache] .rk-ciel-couche { animation-play-state: paused; }
-  /* LA RANGEE RESPIRE DAVANTAGE depuis le 12/09 (retouches d'accueil, point 2 :
-     "trop resserree, plus de place pour agenda / emails / notes, et de l'air EN
-     DESSOUS avant la flotte").
+  /* LA RANGEE RESPIRE DAVANTAGE, et elle a ete agrandie deux fois.
+     Le 12/09 (retouches d'accueil, point 2 : "trop resserree, plus de place pour
+     agenda / emails / notes, et de l'air EN DESSOUS avant la flotte") : padding
+     vertical de 30 a 40 en haut et 36 en bas, gap de 24 a 28.
+     Le 15/09 (decision de Matteo sur la maquette « accueil retenu », ordre
+     2026-09-15-2106, sous-lot 2) : 56 en haut et 52 en bas. La reglette de liens
+     s'intercale sous le ciel, et la flotte perd sa marge (plus bas).
      CE QUI BORNE LE DOSAGE, et ce n'est pas un gout : `verify:ciel` exige que le
      premier agent de la flotte reste ATTEINT sous le ciel aux trois tailles. La
-     taille contraignante est 1024 x 700, ou la mesure d'avant donnait un ciel de
-     272 px et un premier agent jusqu'a 523 px sur 700 - 177 px de marge, et
-     c'est tout ce qu'il y a a depenser. A 1440 la marge etait de 242 px, a 2560
-     de 512 px : c'est donc le petit ecran qui decide, comme toujours.
-     Le padding vertical passe de 30 a 40 en haut et 36 en bas, le gap de 24 a
-     28. Sous 800 px de haut, la media query plus bas rend cette place au
-     registre : le petit ecran ne paie pas l'aisance du grand. */
+     taille contraignante est 1024 x 700. Mesure du 15/09 sur 974de4f, AVANT le
+     second agrandissement : ciel 290 px, premier agent jusqu'a 540 px sur 700,
+     soit 160 px de marge. Le chiffre de 177 px ecrit ici jusque-la datait d'AVANT
+     le premier agrandissement : il ne decrivait plus l'ecran depuis le 12/09. Ce
+     que le second consomme est mesure par verify:ciel et ecrit au BACKLOG (ordre
+     2026-09-15-2106). A 1440 et 2560 la marge est plus large : c'est le petit
+     ecran qui decide, comme toujours.
+     Sous 800 px de haut, la media query plus bas rend une partie de cette place
+     au registre : le petit ecran ne paie pas l'aisance du grand. */
   .rk-ciel-rangee {
     position: relative;
     z-index: 1;
     display: grid;
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr);
     gap: 28px;
-    padding: 40px 30px 36px;
+    padding: 56px 30px 52px;
     align-items: start;
   }
   /* --- l'horloge, posee sur le ciel --- */
@@ -2016,20 +2022,22 @@
   .rk-ciel-fermer:hover { color: var(--rk-text); }
   /* --- ce qui se comprime en premier : la hauteur. Sous 800 px, le ciel
      rend de la place au registre des agents, qui est ce qu'on vient lire. --- */
-  /* LE PETIT ECRAN NE PAIE PAS L'AISANCE DU GRAND. L'agrandissement du 12/09
-     porte sur les valeurs de BASE ; ici on rend la place au registre, qui est ce
-     qu'on vient lire. Les valeurs montent un peu quand meme (la gene de Matteo
-     existe aussi a 1366 x 768), mais de quelques pixels, pas de quarante : la
-     mesure d'avant ne laissait que 177 px de marge a 1024 x 700 avant que le
-     premier agent ne sorte de la fenetre, et c'est `verify:ciel` qui le tient.
-     La marge de la flotte est ramenee de 16 a 8 pour la meme raison. */
+  /* LE PETIT ECRAN NE PAIE PAS L'AISANCE DU GRAND. Les agrandissements du 12/09
+     et du 15/09 portent sur les valeurs de BASE ; ici on rend une partie de la
+     place au registre, qui est ce qu'on vient lire. Les valeurs montent quand
+     meme, parce que la gene de Matteo existe sous 800 px de haut : 22 / 20 le
+     12/09 (elle existait a 1366 x 768), puis 36 / 32 et des flancs de 26 a 30 le
+     15/09 (sa fenetre agrandie fait 1536 x 793, taille calculee dans l'ordre
+     2026-09-15-2106). C'est `verify:ciel` qui tient le premier agent dans la
+     fenetre a 1024 x 700 ; la mesure est au BACKLOG du meme ordre.
+     LA MARGE DE LA FLOTTE, ramenee ici de 16 a 8 le 12/09, a disparu le 15/09 :
+     la flotte colle a la reglette de liens a toutes les hauteurs (plus bas). */
   @media (max-height: 800px) {
-    .rk-ciel-rangee { padding: 22px 26px 20px; }
+    .rk-ciel-rangee { padding: 36px 30px 32px; }
     .rk-ciel-creneaux { max-height: 110px; }
     .rk-ciel-mails { max-height: 104px; }
     .rk-ciel-notes { max-height: 132px; }
     .rk-ciel-date { margin-top: 12px; }
-    .rk-flotte { margin-top: 8px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .rk-ciel-couche { animation: none; }
@@ -2185,20 +2193,61 @@
    *    `background-position` ;
    *  - une ligne arretee passe a l'attenue du systeme, pas a .5 d'opacite.
    * ------------------------------------------------------------------ */
-  /* DE L'AIR AVANT LA FLOTTE (12/09, point 2 : "de l'air EN DESSOUS avant la
-     flotte"). En MARGE et non en padding, et la nuance se voit : la marge tombe
-     AU-DESSUS du filet, donc l'air est entre le ciel et la separation ; un
-     padding l'aurait mis sous le filet, c'est-a-dire dans la flotte, et aurait
-     eloigne le trait de ce qu'il separe. Quand la charniere est vide - le cas
-     ordinaire, rien n'attend - cette marge est exactement l'espace entre le bas
-     du ciel et la flotte, ce que Matteo demande. */
+  /* LA REGLETTE DE LIENS (ordre 2026-09-15-2106, sous-lot 2 ; RegletteLiens.tsx).
+     Posee juste au-dessus de la flotte, qui colle a elle : son filet bas est la
+     seule separation. Valeurs de la maquette « accueil retenu » (gen-reglette.mjs,
+     15/09) : 44 px de haut, 40 sous 800 px ; cellule d'etiquette a 30 px de flanc,
+     liens a 22 px, logo de 14 px a 10 px du nom, nom a 11 px gras, .14em, capitales.
+     ECART NOMME : la maquette est une image statique et ne dessine aucun survol ; un
+     lien cliquable en a un ici, le fond de selection des onglets de la barre haute. */
+  .rk-reglette {
+    display: flex;
+    flex: none;
+    height: 44px;
+    align-items: stretch;
+    overflow: hidden;
+    background: var(--rk-panel);
+    border-bottom: 1px solid var(--rk-rule);
+  }
+  .rk-reglette-etiquette {
+    display: flex;
+    flex: none;
+    align-items: center;
+    padding: 0 30px;
+    border-right: 1px solid var(--rk-line);
+  }
+  .rk-reglette-lien {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    padding: 0 22px;
+    border-right: 1px solid var(--rk-line);
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-text);
+    cursor: pointer;
+    transition: background-color 100ms;
+  }
+  .rk-reglette-lien:hover { background: var(--rk-sel); }
+  @media (max-height: 800px) {
+    .rk-reglette { height: 40px; }
+  }
+  /* LA FLOTTE COLLE A LA REGLETTE depuis le 15/09 (decision de Matteo, ordre
+     2026-09-15-2106) : ni marge ni filet haut, le filet bas de la reglette separe.
+     CE COMMENTAIRE DEFENDAIT L'INVERSE jusque-la : « de l'air avant la flotte »
+     (retouches du 12/09, point 2), une marge de 16 px posee au-dessus d'un filet.
+     L'air que Matteo demandait alors sous le ciel est desormais porte par le
+     padding du ciel lui-meme (56 / 52, rangee du ciel plus haut) ; la reglette
+     s'intercale, et la marge n'a plus rien a separer. */
   .rk-flotte {
     display: flex;
     min-height: 150px;
     flex: 1.1 1 0%;
     flex-direction: column;
-    margin-top: 16px;
-    border-top: 1px solid var(--rk-rule);
   }
   /* LA LEGENDE DE TETE A ETE RETIREE le 12/09/2026 (retouches d'accueil, point
      3) : elle portait "Agents · N", "activite des 10 dernieres minutes" et
