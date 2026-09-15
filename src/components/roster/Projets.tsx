@@ -17,8 +17,13 @@
 //
 // AUCUN PROJET est un etat legitime, pas une erreur : la vitrine le dit et garde
 // sa porte de creation (AccueilProjets).
+//
+// LES PROPS `unclassified` ET `rejets` SONT RETIREES le 15/09 avec les blocs
+// « Non classé » et « Non rattaché » de la fiche, leur seul lecteur au bureau
+// (recette de Matteo, ordre 2026-09-15-1108). Voir le commentaire laisse a leur
+// place dans ProjectDashboard.
 
-import type { AgentStatus, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
+import type { AgentStatus, ProjectDigest } from "@/lib/agentHost";
 import type { Project } from "@/hooks/useRoster";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { uiSabotaged } from "@/lib/uiSabotage";
@@ -29,8 +34,6 @@ export function Projets({
   projects,
   selected,
   digest,
-  unclassified,
-  rejets,
   agents,
   onSelect,
   onNouveauProjet,
@@ -42,8 +45,6 @@ export function Projets({
   projects: Project[];
   selected: string | null;
   digest: ProjectDigest | null;
-  unclassified: Unclassified | null;
-  rejets: Rejets | null;
   agents: Record<string, AgentStatus>;
   onSelect: (slug: string) => void;
   onNouveauProjet: () => void;
@@ -92,8 +93,6 @@ export function Projets({
           key={selected}
           slug={selected}
           digest={digest}
-          unclassified={unclassified}
-          rejets={rejets}
           agents={agents}
           onDecide={onDecide}
           onOpenAgent={onOpenAgent}

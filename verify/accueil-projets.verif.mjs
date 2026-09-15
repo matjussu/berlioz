@@ -343,6 +343,79 @@ try {
   await s.page.screenshot({ path: path.join(OUT, "accueil-projets-vitrine.png") });
 
   // -------------------------------------------------------------------
+  // 4ter. L'OMBRE AU SURVOL, DANS LES DEUX MODES
+  //
+  // Recette de Matteo du 15/09 (ordre 2026-09-15-1108). En sombre, l'ombre de
+  // la carte etait NOIRE sur un fond presque noir, donc invisible - sonde du
+  // 15/09 : `rgb(0, 0, 0) 6px 6px 0` sur `rgb(12, 11, 10)`. Elle est
+  // desormais l'encre du mode, en miroir du clair. Ce qui est juge est l'ombre
+  // CALCULEE de la vraie carte, au repos et au survol, comparee a l'encre LUE
+  // dans la page - jamais une valeur recopiee ici, qui deriverait a la premiere
+  // repalettisation.
+  //
+  // O1 EST LE TEMOIN : le clair rendait deja rien au repos et l'encre au
+  // survol. Si O1 rougit, c'est l'instrument ou le clair qui a bouge, et O2 ne
+  // se lit pas.
+  //
+  // FALSIFICATION par rejeu sur le CSS de main (un levier ne peut pas vivre
+  // dans une feuille de style) :
+  //   git show 3a51027:src/index.css > src/index.css
+  //   node verify/accueil-projets.verif.mjs   -> O2 ROUGIT (ombre noire), O1 reste vert
+  //   git show HEAD:src/index.css > src/index.css
+  // -------------------------------------------------------------------
+  {
+    const INTERRUPTEUR = '[data-surface="barre-haute"] button[data-action="basculer-theme"]';
+    const CARTE = '[data-surface="accueil-projets"] [data-projet="cartographie"]';
+    const lireOmbre = async () => {
+      await s.page.mouse.move(2, 2);
+      await settle(s.page, { extraMs: 150 });
+      const repos = await s.page.$eval(CARTE, (c) => getComputedStyle(c).boxShadow);
+      await s.page.hover(CARTE);
+      await settle(s.page, { extraMs: 150 });
+      const mesure = await s.page.$eval(CARTE, (c) => {
+        const sonde = document.createElement("span");
+        sonde.style.color = "var(--v7-encre)";
+        document.body.appendChild(sonde);
+        const encre = getComputedStyle(sonde).color;
+        sonde.remove();
+        return {
+          sombre: document.documentElement.classList.contains("dark"),
+          survol: getComputedStyle(c).boxShadow,
+          encre,
+          fond: getComputedStyle(document.body).backgroundColor,
+        };
+      });
+      await s.page.mouse.move(2, 2);
+      return { repos, ...mesure };
+    };
+
+    const clair = await lireOmbre();
+    check(
+      !clair.sombre && clair.repos === "none" && clair.survol === `${clair.encre} 6px 6px 0px 0px`,
+      `O1 (temoin): en CLAIR, rien au repos et l'encre du mode au survol (repos=${clair.repos}, survol=${clair.survol}, encre=${clair.encre})`,
+    );
+
+    await s.page.click(INTERRUPTEUR);
+    await s.page
+      .waitForFunction(() => document.documentElement.classList.contains("dark"), null, { timeout: 5_000 })
+      .catch(() => {});
+    const sombre = await lireOmbre();
+    check(
+      sombre.sombre &&
+        sombre.repos === "none" &&
+        sombre.survol === `${sombre.encre} 6px 6px 0px 0px` &&
+        sombre.encre !== sombre.fond,
+      `O2: en SOMBRE, rien au repos et l'encre du mode au survol, distincte du fond (sombre=${sombre.sombre}, repos=${sombre.repos}, survol=${sombre.survol}, encre=${sombre.encre}, fond=${sombre.fond})`,
+    );
+
+    // Retour au clair : la suite du vecteur a ete ecrite et mesuree en clair.
+    await s.page.click(INTERRUPTEUR);
+    await s.page
+      .waitForFunction(() => !document.documentElement.classList.contains("dark"), null, { timeout: 5_000 })
+      .catch(() => {});
+  }
+
+  // -------------------------------------------------------------------
   // 5. LA CARTE OUVRE LE PROJET, ET ON PEUT REVENIR
   //
   // Une page d'accueil sans porte de retour n'est atteignable qu'au
