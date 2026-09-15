@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) en PR ; B (barre) et C (contexte) a venir ; UN SEUL deploy apres C
+## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`) ; B (barre) EN COURS ; micro-fix avatar de l'ecran de pause et C (contexte) a venir ; UN SEUL deploy pour B, le micro-fix et C
 
 > Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le
 > 15/09 au soir. Front-only. Trois sous-PR SEQUENTIELLES (A, B, C), chacune depuis `main` apres le
@@ -57,8 +57,9 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 > (Claudette 2, worktree `berlioz-wt-accueil-design`). La flotte (`Flotte.tsx`, `lib/flotte.mjs`)
 > est chez elle, et se branche sur le helper de A apres son merge.
 
-**Sous-lot A - cycle de vie de l'agent. EN COURS (branche `feature/berlioz-onglet-agent-a`, worktree
-`berlioz-wt-onglet-agent-a`, base `974de4f`).**
+**Sous-lot A - cycle de vie de l'agent. MERGE (PR #211, `main` `7775eef`) ; regression ciblee sur `main` VERTE le
+15/09 (voir « Regression ciblee de A sur main » en fin de sous-lot). Branche `feature/berlioz-onglet-agent-a`, worktree
+`berlioz-wt-onglet-agent-a`, base `974de4f`.**
 
 Decision (Matteo, 15/09 a 21h10 puis 21h22, figee avec Jarvis) : endormi et arrete fusionnent a
 l'ecran en « En pause » ; « Erreur » reste distinct. Libelles figes : puce « En pause » (hachure,
@@ -119,6 +120,17 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   (voulu : plus de doublon), et « Réglages » prend sa place sous le curseur. Mesure : capture
   `verify/captures/panneau/entete-endormi.png` du 15/09, prise juste apres le clic, ou « Réglages »
   est rendu survole. Un double-clic ouvrirait les Reglages. Hors cadrage : a juger a la recette.
+- **OUVERT - l'avatar de l'ecran de pause dit encore « arrete ».** Remonte par la revue de #213 (accueil), relaye
+  par Jarvis le 15/09 a 23:49, non bloquant. Mesure, code lu sur la tete `e722369` (B + `main` `7361161`) :
+  `states.tsx` l.174 rend `AgentAvatar etat="arrete"` (tirets, gris .45) sous le titre « {nom} est en pause », alors
+  que la flotte rend `etat="pause"` (filet plein, gris .7 ; `AgentAvatar.tsx` sur `7361161`, `Flotte.tsx` l.208). Deux
+  signes pour un meme etat. Le commentaire de l'etat « pause » le dit lui-meme : « "arrete" reste pour les ecrans qui
+  n'ont pas encore ce libelle (fiche, ecran d'etat) » ; depuis A, les deux l'ont. Memes candidats a trancher dans le
+  meme geste : l'avatar d'en-tete de la fiche (`PanneauAgent.tsx` l.96, `arrete`) et celui d'`AgentPane.tsx` (l.122,
+  via `etatLigne` de `flotte.mjs`, ou l'erreur reste volontairement dans les etats coupes). **Decide avec Jarvis le
+  15/09** : micro-fix A PART (cycle de vie, pas plie dans C), avec son levier et son check, apres B, dans le deploy
+  unique. La capture non versionnee `verify/captures/panneau/ecran-pause-non-mesure.png` (ecrite par la page D de
+  `panneau-dock` le 15/09 a 22:53, hors du commit de A) sera regeneree et versionnee avec lui.
 
 - **OUVERT, GRAVE - un moteur de TEST enregistre des pairs sur le VRAI reseau claude-peers.** Mesure du 15/09 a
   22:21, echantillonnage a la seconde PENDANT `verify:panneau` (69/0) : le processus node du moteur de test (pid
@@ -217,6 +229,76 @@ Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/
 - **Captures relues a l'oeil** : puce hachuree et creux bien separes dans la fiche ; ecran de pause avec
   approbation en attente (surface 14) ; creux sans mesure (Frontia, jamais demarre).
 - **Non rejoues, hors filet** : `verify:ui` (exclu, voir plus haut), les specs visuelles (hors scripts npm).
+
+**Regression ciblee de A sur main** (demande de Jarvis avant le deploy A + flotte ; `main` `7775eef` dans un worktree
+temporaire DETACHE, car le worktree de A portait B non commite ; 15/09, 23:42-23:46). Liste arretee avec Jarvis sur les
+surfaces que A change fonctionnellement, pas sur tout ce que grep touche. Chaque run est sous `flock`, en avant-plan,
+avec la garde memoire ; le verrou est pris PAR RUN, heure de prise dans chaque journal. Espace de test lu dans le code
+de chaque vecteur, jamais `~/AgentDesk`.
+- `graphe` 34/0 (23:42:07) ; `verify:flotte` 32/0 (23:42:38) ; `verify:reglages` 48/0 (23:43:03) ; `reglages-hub`
+  33/0 (23:45:16) ; `verify:jetons` 8/0 (23:45:34) ; onglet Moteur, ou vit le bloc Arret : `faux-verts-modele-quota`
+  7/0 (23:45:45), `selecteur-modeles-ui` 8/0 (23:45:59) ; en plus : `verify:mcp` 22/0, `verify:pairs` 9/0.
+- Non rejoues, sur decision : `droits-agent`, `connecteurs-agent-ui`, `plugins-skills-agent-ui` (autres onglets).
+  Exclus : `verify:effort`, `verify:ui` (espace reel).
+- Fuite : releve elargi `/tmp/*` 10 s apres chaque run, 0 porteur d'espace de test ; 0 processus dans le worktree
+  temporaire, retire sans --force (5 captures non suivies ecrites par les runs DEPLACEES dans le scratchpad de la
+  session). `selecteur-modeles-ui` declenche la sonde des modeles : dette « faux pairs » ci-dessus.
+- Prod : pont 8790 absent a tous les releves de 23:42 a 23:46 ; cause donnee par Jarvis, Matteo a ferme l'app apres sa
+  recette de l'accueil.
+
+**Sous-lot B - barre d'etat. EN COURS (branche `feature/berlioz-onglet-agent-b`, dans le worktree
+`berlioz-wt-onglet-agent-a` - le nom du dossier est celui de A -, base `main` `7775eef`, puis `main` `7361161` fusionne
+dans la branche en `e722369`).**
+
+Cadrage valide par Jarvis le 15/09 a 21h16 : plan, sous-agents et canal ne s'affichent que s'ils ont quelque chose a
+dire (un plan mesure, au moins un sous-agent en cours, un canal, coupe compris) ; contexte et modele restent TOUJOURS,
+creux compris, et gardent l'invariant « null n'est pas 0 » ; la cellule Tour est retiree, sa duree en direct vit dans
+le fil (`ActiviteEnCours.tsx`, non touche). Source unique : `cellulesBarre` (`src/lib/barre-etat.mjs`), qui masque
+d'abord puis applique `barre-non-mesure-comme-zero` : le levier ne fait reapparaitre aucune cellule.
+
+Retraits, dits (regle 13) : `StatusBar` perd la prop `messages`, `useMaintenant` et le chronometre ; le test D2 du
+chronometre part avec lui (plus d'appelant) ; « zero sous-agent s'ecrit 0 » et « arrete sans canal : en veille »
+etaient des garanties d'AFFICHAGE, zero et l'absence se taisent desormais ; `.rk-cellule--tour` et
+`.rk-cellule-direct` quittent `index.css` (plus de porteur).
+
+Ce que la mesure a change avant le code : ma premiere prediction (« avant tout tour, la barre ne montre que contexte et
+modele ») etait FAUSSE. La doublure (`sidecar/test/berlioz-child.mjs` l.79-142) emet sur tout `start` une salve puis
+deux TodoWrite : le plan est MESURE des le demarrage. Le vecteur attend donc la cellule plan avant de lire les cles.
+
+Leviers : `barre-masque-le-rempli` (NEUF) masque plan, sous-agents et canal meme remplis (unitaire B5, page temoin du
+vecteur avec sa precondition positive dans le meme decor). `barre-non-mesure-comme-zero` : son temoin navigateur lisait
+la cellule canal de Vigie, qui se tait desormais ; il est DEPLACE sur le modele, non mesure avant tout tour et toujours
+affiche (un temoin laisse sur une cellule absente serait devenu aveugle).
+
+Preuves du sous-lot B :
+- **Reference sur la base, avant tout code** (`7775eef`, sous `flock`, 15/09 23:28-23:32) : `verify:barre-agent` 30/0,
+  `verify:jetons` 8/0, `verify:berlioz:avant` 27 OK / 4 FAIL (plancher : DEFAUT-1 planning et fiche, surfaces 24 et 25).
+- **Apres, sur la tete fusionnee `e722369`** (runs a port apres la fin du hold du deploy A + flotte, signalee par
+  Jarvis a 23:55 ; un run a la fois, `flock`, avant-plan, garde memoire ; heure de PRISE du verrou) : tsc 0 ;
+  `barre-etat.test.mjs` 8/8 (B1 a B5, C1, C2, D1) ; `verify:barre-agent` **33/0** (23:58:39, apres un rouge
+  d'instrument, ci-dessous) ; `verify:jetons` 8/0 (23:59:21) ; `test:unit` **397/397** (23:59:55) ; `verify:berlioz`
+  27 OK / 4 FAIL (00:00:41-00:03:56), memes rouges mot pour mot que la reference, 0 erreur console ; build 0
+  (00:04:28). Toutes les predictions ecrites avant sont tenues (addendum pour la tete fusionnee compris).
+- **Premier run de `verify:barre-agent` : 32 OK / 1 FAIL, ROUGE D'INSTRUMENT** (23:56:31). Le temoin
+  `barre-non-mesure-comme-zero`, deplace sur le modele, jouait APRES les tours de la page A, sur le meme moteur et le
+  meme agent : il lisait un modele deja MESURE (« claude-opus-4-1-20250805 »). La doublure ne rend son `result` porteur
+  de `modelUsage` que sur un `send` (`berlioz-child.mjs` l.146 puis l.249-260) et `model_usage` n'est pose que la
+  (`state.mjs` l.403-407) : « non mesure avant tout tour » valait pour la page A, pas pour la page temoin. Correctif
+  (vecteur seul, `fe64412`) : la page temoin joue AVANT la page A ; sa precondition positive est le check « decor » de
+  la page A, joue juste apres sans tour entre les deux.
+- **Temoins, au rejeu** : `barre-non-mesure-comme-zero` rend le modele « 0 » sans creux ; `barre-masque-le-rempli`
+  rend « contexte,modele » apres un tour, contexte mesure ; `cache-lu-cree-confondus` rend « 5,2 M » / « 5,2 M ».
+  Chacun rougit sur SA garantie. 0 cellule tour sur 7 echantillons pendant un tour, la duree avance dans le fil.
+- **Fuite** : releve elargi `/tmp/*` avant et 10 s apres chaque run, 12 releves. 0 porteur d'espace de test ; les
+  processus comptes (3, ou 6 autour du build) sont tous identifies, mes shells d'outil, le lanceur, le releve et le tube
+  `ugrep | tail` de mon propre appel. PID de prod identiques sur les 12 : pont 427052, 9800 427077, 9810 427081.
+- **Capture relue a l'oeil** (`verify/captures/berlioz/apres/02-conversation-agent.png`) : Contexte et Modele en creux,
+  puis Plan 5/9 ; ni tour, ni sous-agents, ni canal.
+- Captures ecrites par les runs (`berlioz/avant` de la reference, `berlioz/apres`) : non versionnees dans B.
+
+Dettes de B :
+- **Le levier « voile » du check FOND 1w n'est PAS porte en B** : il demande une branche de sabotage dans le dock, hors
+  de la barre. Reste en carry-over (voir la dette de A ci-dessus).
 
 ---
 
