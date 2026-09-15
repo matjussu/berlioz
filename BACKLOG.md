@@ -1998,6 +1998,127 @@ decision).
 couverte par la regle, mais aucun controle ne la mesure. WebView2 : le reglage de mouvement reduit
 de Windows et la fenetre native reduite ou masquee n'ont pas ete eprouves. Recette live.
 
+**Lot 4, retouches de recette R1 : vitrine en sombre, liens dans le hero, backlog, decisions, fiche
+sans « Non classé »** (ordre `2026-09-15-1108`, premiere des deux sous-PR). Base main `3a51027`,
+worktree `berlioz-wt-retouches`, branche `feature/berlioz-v7-lot4-retouches-r1`. Code et vecteurs :
+12 fichiers, 784 insertions, 338 suppressions (commit `71f5fff`), plus cette section.
+
+**La demande.** Recette live de Matteo du 15/09 (11h03), cadrage tranche a 11h07, relayee par Jarvis.
+Cinq des sept points sont ici (1, 3, 4, 5, 6) ; la barre de specs et le nombre de commits (point 2)
+touchent le moteur et partent en R2. Decoupe acceptee par Jarvis a 11h15.
+
+**Mesure avant de coder (15/09).**
+- Ombre de la carte de vitrine, sonde sur le vrai composant, deux temoins dans le meme run (classe
+  `dark` posee, plaque de la fiche ombree dans les deux modes) : en CLAIR, `none` au repos et
+  `rgb(23, 22, 20) 6px 6px 0` au survol ; en SOMBRE, `none` au repos et `rgb(0, 0, 0) 6px 6px 0` au
+  survol sur un fond `rgb(12, 11, 10)`. L'ombre sombre existait, elle etait invisible.
+- « Non classé » et « Non rattaché », lecture seule sur `~/AgentDesk` par les fonctions du moteur
+  (chemins de lecture relus : aucune ecriture) : 67 ordres, 50 sans projet, TOUS clos (49 done+clos,
+  1 acked+clos) ; 2 enveloppes rejetees, motif sans-identifiant.
+- Inventaire complet des porteurs, envoye a Jarvis avant tout retrait : (a) les deux blocs de la
+  fiche projet, la meme liste globale sur chaque fiche ; (b) libelle « non rattaché » des cartes du
+  planning (colonnes vivantes filtrees `!clos` : 0 carte sans projet visible ce jour) ; (c) libelle de
+  la fiche d'ordre ; (d) accueil au repos (`!clos`, sans libelle) ; telephone (D5). ARBITRAGE Jarvis
+  11h15 : seul (a) est retire ; b, c, d et le telephone restent, ce sont des libelles portes par des
+  ordres reels.
+- Ouverture d'un lien : `openUrl` (`@tauri-apps/plugin-opener` 2.5.4) appelle
+  `window.__TAURI_INTERNALS__.invoke("plugin:opener|open_url", { url, with })` (lu dans `dist-js` et
+  dans `@tauri-apps/api` 2.11.1). La permission `opener:default` est deja dans
+  `src-tauri/capabilities/default.json`. La cause du bug (« l'ancre `target="_blank"` ne s'ouvre
+  pas dans la webview ») reste une LECTURE : aucun headless ne reproduit la webview.
+
+**Ce qui est livre, et ce qui est retire au titre de D7.**
+1. VITRINE, mode sombre : `.dark .rk-carte-projet:hover` prend l'encre du mode (`--v7-encre`,
+   #EDEBE4), au survol seulement, comme le clair. CE N'EST PAS UN #FFF PUR. Portee : la carte de la
+   vitrine seule ; `--rk-ombre` reste #000 pour la plaque, le planning et le dock.
+2. LIENS : le bloc entier (liste, modifier, ajouter, retirer, enregistrer, annuler, refus nomme)
+   passe dans un bouton « Liens » en bas a droite du hero (V7 `.liens`). Un lien s'ouvre par
+   `ouvrirDehors` (plugin opener au bureau, repli `window.open` ailleurs), sortie de
+   `TableauDeBord.tsx` dans `src/lib/ouvrir-dehors.ts` : deux appelants, une ecriture. L'ancre garde son
+   `href`. ECART NOMME A LA MAQUETTE : le panneau s'ouvre vers le BAS (le hero fait 210 px en
+   `overflow: hidden` et le panneau porte aussi l'edition) ; il vit dans `.rk-hero-cadre`, hors du hero.
+   Mesure : 635 px de large en edition, bord gauche a 365 px dans une fenetre de 1024. Une edition en
+   cours ne se referme ni au clic dehors, ni sur Echap, ni par le bouton (desactive). RETIRES : le
+   bandeau de section « Liens utiles » et sa pastille de compte.
+3. BACKLOG : le titre « À faire » est retire ; le total qu'il portait passe en pastille du bandeau
+   « Backlog » (sous 1 elle se tait, « Rien. » dit le vide).
+4. DECISIONS : la case « importée (avant Berlioz) » est retiree du formulaire, « Consigner » devient
+   « Ajouter ». GARDE, non vise par la demande : le badge « importée · avant Berlioz » des decisions
+   deja importees ; le verbe `project.decision` accepte toujours `provenance`.
+5. FICHE PROJET : les blocs « Non classé » et « Non rattaché » sont retires, avec les props
+   `unclassified` et `rejets` de `Projets` et de `ProjectDashboard`, la table `LIBELLE_MOTIF` et le
+   parametre de taille de `Puce`, qui n'avaient pas d'autre appelant. Rien n'est efface cote moteur.
+
+**POUR LE SWEEP (option 1 de Jarvis, 11h15).** `useRoster` (l.761-770) charge toujours
+`project.unclassified` et `order.rejets` a chaque ouverture de fiche, et le reducteur garde
+`unclassified` et `rejets` : ils n'ont plus AUCUN consommateur au bureau (grep du 15/09). Garde parce
+que le reducteur est un invariant de la refonte (conception §2, « 24 champs »). Commente a l'endroit du
+retrait, dans `RosterWindow.tsx`.
+
+**Contrat (point 7).** `data-surface` : 33 valeurs litterales dans `src/`, inchangees (grep
+`3a51027` contre le worktree). `data-testid` : 56 -> 57, un ajout, `fiche-liens`. La conception §2 cite
+51 et 36 au 10/09 : c'etait le compte de ce jour-la, pas celui-ci. `verify/portes.mjs` : une porte
+ajoutee, `ouvrirLiens`, idempotente (le bouton bascule). Lecteurs mis a jour : `liens-projet-geste`
+(ouvre le panneau), `projets-ui` (P3), `berlioz-surfaces` (REJET x3 retires), `accueil-projets`
+(O1/O2 ajoutes). Commentaires qui justifiaient un element retire, mis a jour : en-tete et `repo` de
+`ProjectDashboard`, doc du registre, du formulaire de decision et du bloc des liens, en-tete de
+`Projets`.
+
+**Preuves.**
+- `tsc` exit 0 ; `test:unit` **368/368** ; `verify:jetons` **8/8** (259 classes, 49 jetons ; 5 classes
+  neuves, toutes celles du bouton Liens).
+- `verify:vitrine` **21/21** (19 + O1 temoin clair + O2 sombre). Falsification par REJEU de
+  l'`index.css` de main `3a51027` : **20 OK / 1 FAIL, O2 seul** (`rgb(0, 0, 0) 6px 6px 0` sur
+  `rgb(12, 11, 10)`), O1 vert ; temoin du rejeu : la regle sombre absente du fichier rejoue, puis le
+  fichier restaure identique a HEAD.
+- `verify:liens` **13/13** (9 + G0 panneau a 1440 et 1024, G5 opener, G5b aucun onglet, G6 repli).
+  Falsification par levier `liens-ancre-seule` : **10 OK / 3 FAIL, G5, G5b et G6 et eux seuls** (un
+  vrai onglet s'ouvre, l'opener n'est jamais appele). Controle negatif de la validation des leviers :
+  `ROSTER_SABOTAGE=liens-ancre-seul` (faute de frappe) arrete le run avant tout pont, exit 1. Les deux
+  chiffres viennent du fichier FINAL du vecteur, rejoue apres sa derniere modification.
+- `verify:projets` **20/20** (17 - 1 + 4 : P3 decor, case absente, « Ajouter », decision ajoutee sans
+  provenance).
+- `verify:ciel` **42/42** (`TableauDeBord.tsx` touche : « Boîte → » juge par son repli).
+- `verify:berlioz` **27 OK / 4 FAIL, memes noms que le plancher** (`DEFAUT-1 planning`, `DEFAUT-1
+  fiche`, `24-ordre-clos`, `25-backlog-chantier`). Le total passe de 32 a 31 controles : les trois
+  REJET retires, les deux RETRAIT-NC ajoutes (temoin moteur, puis fiche muette).
+- Aucune capture commitee ; regression complete non jouee (decision Matteo du 15/09).
+
+**TROIS DEFAUTS D'INSTRUMENT trouves en route, aucun du produit.**
+1. LE LEVIER DE PAGE MOURAIT A L'IMPORT. `sabotage.mjs` valide les noms a son chargement et leve sur
+   un nom inconnu ; le vecteur des liens l'importait avec `liens-ancre-seule` dans l'environnement :
+   0 verdict, exit 1. Premier correctif, FILTRER en silence les noms inconnus du moteur, rouvrait le
+   trou que cette validation ferme (incident du 20/07 : une faute de frappe rend un run vert). Le
+   correctif retenu valide contre les DEUX catalogues (moteur, et page lue dans `uiSabotage.ts` avec un
+   temoin), et arrete le run sur un nom inconnu des deux.
+2. UN APPEL POSE PENDANT QUE LA PAGE ECOUTE. `projets-ui` posait la decision importee par un `rpc`
+   sur une seconde socket, page ouverte : ALERTE mono-client du dev-bridge, et 18 OK / 2 FAIL (les deux
+   verdicts de visibilite) alors que le disque portait les deux decisions. Avec rechargement de la page
+   apres l'appel : 20/20. Meme patron que `poser()` dans le vecteur des liens.
+3. LE MEME PIEGE DANS `berlioz-surfaces`. Le temoin moteur du retrait appelait `rpc` en plein run : un
+   premier run a rendu **26 OK / 5 FAIL**, le cinquieme etant `26-accueil-file-vide` (timeout) ; avec
+   l'appel deplace au decor, avant la page, **27 OK / 4 FAIL** et `26-accueil-file-vide` vert. A/B sur
+   la seule position de l'appel.
+
+**FUITE 9800/9810 : DEUX SOURCES MESUREES, correctif en R2.**
+- `test:unit` (`supervisor.test.mjs`, defaut connu) : avant, 0 ecoute ; apres, 3 processus du 15/09
+  11:32:56, parent `/init`, `ROSTER_WORKSPACE=/tmp/roster-sup-unit-*`, cwd du worktree (qmd 9800,
+  mcp-proxy *:9810, mcpvault --read-only), 0 connexion etablie.
+- `projets-ui.verif.mjs`, SANS `test:unit` dans la chaine : 3 processus du 15/09 11:40:46, soit le
+  demarrage de ce run, `ROSTER_WORKSPACE=/tmp/roster-projets-ui-*`, `ROSTER_BRIDGE_PORT=18790`. Cause
+  lue : le vecteur lance `dev-bridge.mjs` lui-meme, sans le `BINAIRE_ABSENT` de `pont-de-test.mjs`.
+  Inventaire par grep : 4 vecteurs lancent le pont hors de `pont-de-test` (`apercu-ouverture-assets`,
+  `capture-vignettes`, `projets-ui`, `tiroir-fichiers`), aucun ne neutralise `ROSTER_QMD_BIN`.
+- Signales sans les tuer ; arretes par Jarvis par PID exact. Temoin apres les runs du vecteur des liens
+  (par `pont-de-test`) : 0 ecoute, 0 processus sur un espace de test.
+- DECISION Jarvis : les 5 sources sont RETIREES DU SWEEP et corrigees en R2, par un utilitaire de pont
+  partage plutot que cinq copies, avec un garde statique contre la recidive si son cout est faible.
+
+**Ce que R1 ne prouve pas.** Que la webview du bureau ouvre le navigateur : G5 prouve que le clic
+atteint l'ouverture du systeme, la meme qui ouvre deja « Boîte → » au bureau ; le reste est a la
+recette live. Le rendu du bouton et du panneau en mode sombre n'est pas mesure (jetons inverses par
+lecture). Captures : aucune, regard de Matteo a la recette.
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
