@@ -26,7 +26,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   autoLayout,
-  routerArete,
+  routerEntreCartes,
+  routerGraphe,
   styleArete,
   pointSurTrajet,
   fusionnerPositions,
@@ -111,58 +112,162 @@ test("grille carree centree : 4 agents -> 2x2 autour du centre", () => {
 });
 
 // ---------------------------------------------------------------------------
-// LOT 2 : ROUTAGE ORTHOGONAL DES ARETES + FRAICHEUR (plein / pointille).
+// ROUTAGE ORTHOGONAL BORD A BORD (lot 2 du 08/09, refait au lot 5 V7) + FRAICHEUR.
 //
-// Les aretes du graphe de communication se routent a angle droit (jamais en
-// biais - c'est le langage brutaliste de Berlioz). Une arete diagonale prend une
-// route en Z (horizontal-vertical-horizontal au milieu) ; les COUDES sont des
-// jonctions, marquees d'un carre vermillon. Deux noeuds alignes -> segment droit,
-// aucune jonction. La fonction est PURE et testee ici ; le pixel (regression +
-// oracle) juge le rendu.
+// Le fil part du bord de la carte (un PORT a chaque bout), sort par l'axe
+// dominant et coude au milieu. La fonction est PURE et testee ici ; le rendu
+// (ports, fil plein au passage d'un echange) est juge par verify/graphe.verif.mjs.
 // ---------------------------------------------------------------------------
 
-test("routage : aretes alignees (meme y) -> segment droit, aucune jonction", () => {
-  const r = routerArete({ x: 100, y: 200 }, { x: 400, y: 200 });
-  assert.deepEqual(r.points, [{ x: 100, y: 200 }, { x: 400, y: 200 }]);
-  assert.equal(r.jonctions.length, 0);
+const CARTE = { l: 222, h: 78 };
+
+test("routage : cartes alignees (meme y) -> segment droit de flanc a flanc", () => {
+  const r = routerEntreCartes({ x: 100, y: 200 }, { x: 500, y: 200 }, CARTE);
+  assert.deepEqual(r.points, [{ x: 211, y: 200 }, { x: 389, y: 200 }]);
+  assert.deepEqual(r.ports, [{ x: 211, y: 200 }, { x: 389, y: 200 }]);
 });
 
-test("routage : aretes alignees (meme x) -> segment droit vertical, aucune jonction", () => {
-  const r = routerArete({ x: 100, y: 50 }, { x: 100, y: 300 });
-  assert.deepEqual(r.points, [{ x: 100, y: 50 }, { x: 100, y: 300 }]);
-  assert.equal(r.jonctions.length, 0);
+test("routage : cartes alignees (meme x) -> segment droit du bas de l'une au haut de l'autre", () => {
+  const r = routerEntreCartes({ x: 100, y: 50 }, { x: 100, y: 400 }, CARTE);
+  assert.deepEqual(r.points, [{ x: 100, y: 89 }, { x: 100, y: 361 }]);
 });
 
-test("routage : arete diagonale -> route en Z (H-V-H) avec 2 jonctions au milieu", () => {
-  const r = routerArete({ x: 100, y: 100 }, { x: 500, y: 300 });
-  // coude au milieu en X (300) : (100,100)->(300,100)->(300,300)->(500,300).
+test("routage : ecart surtout horizontal -> sortie par les flancs, coude vertical au milieu", () => {
+  const r = routerEntreCartes({ x: 100, y: 100 }, { x: 600, y: 300 }, CARTE);
+  // ports (211,100) et (489,300), milieu en X 350.
   assert.deepEqual(r.points, [
-    { x: 100, y: 100 },
-    { x: 300, y: 100 },
-    { x: 300, y: 300 },
-    { x: 500, y: 300 },
+    { x: 211, y: 100 },
+    { x: 350, y: 100 },
+    { x: 350, y: 300 },
+    { x: 489, y: 300 },
   ]);
-  assert.deepEqual(r.jonctions, [{ x: 300, y: 100 }, { x: 300, y: 300 }]);
 });
 
-test("STRUCTUREL : chaque segment du routage est orthogonal (horizontal OU vertical)", () => {
-  const cas = [
-    [{ x: 0, y: 0 }, { x: 100, y: 0 }],
-    [{ x: 0, y: 0 }, { x: 0, y: 100 }],
-    [{ x: 0, y: 0 }, { x: 120, y: 80 }],
-    [{ x: 50, y: 200 }, { x: 10, y: 20 }],
-    [{ x: 640, y: 260 }, { x: 340, y: 460 }],
-  ];
-  for (const [a, b] of cas) {
-    const { points } = routerArete(a, b);
-    assert.deepEqual(points[0], a, "la route part de a");
-    assert.deepEqual(points[points.length - 1], b, "la route arrive en b");
+test("routage : ecart surtout vertical -> sortie par le bas, coude horizontal au milieu", () => {
+  const r = routerEntreCartes({ x: 100, y: 100 }, { x: 200, y: 500 }, CARTE);
+  // ports (100,139) et (200,461), milieu en Y 300.
+  assert.deepEqual(r.points, [
+    { x: 100, y: 139 },
+    { x: 100, y: 300 },
+    { x: 200, y: 300 },
+    { x: 200, y: 461 },
+  ]);
+});
+
+const CAS_ROUTAGE = [
+  [{ x: 0, y: 0 }, { x: 400, y: 0 }],
+  [{ x: 0, y: 0 }, { x: 0, y: 400 }],
+  [{ x: 0, y: 0 }, { x: 420, y: 180 }],
+  [{ x: 50, y: 600 }, { x: 10, y: 20 }],
+  [{ x: 640, y: 260 }, { x: 320, y: 460 }],
+  [{ x: 900, y: 100 }, { x: 100, y: 180 }],
+];
+
+/** Le point est-il sur le bord de la carte centree en c ? */
+const surLeBord = (p, c) =>
+  (Math.abs(p.x - c.x) === CARTE.l / 2 && Math.abs(p.y - c.y) <= CARTE.h / 2) ||
+  (Math.abs(p.y - c.y) === CARTE.h / 2 && Math.abs(p.x - c.x) <= CARTE.l / 2);
+
+test("STRUCTUREL : chaque segment est orthogonal, et le fil va du bord de a au bord de b", () => {
+  for (const [a, b] of CAS_ROUTAGE) {
+    const { points, ports } = routerEntreCartes(a, b, CARTE);
+    assert.deepEqual(points[0], ports[0], "la route part du port de a");
+    assert.deepEqual(points[points.length - 1], ports[1], "la route arrive au port de b");
+    assert.ok(surLeBord(ports[0], a), `port de depart hors du bord de a : ${JSON.stringify(ports[0])}`);
+    assert.ok(surLeBord(ports[1], b), `port d'arrivee hors du bord de b : ${JSON.stringify(ports[1])}`);
     for (let i = 1; i < points.length; i++) {
       const p = points[i - 1];
       const q = points[i];
       assert.ok(p.x === q.x || p.y === q.y, `segment non orthogonal : ${JSON.stringify(p)} -> ${JSON.stringify(q)}`);
     }
   }
+});
+
+test("SENS : la route de b vers a est la route de a vers b parcourue a rebours", () => {
+  // Graph.tsx route toujours la paire canonique et inverse la progression du
+  // paquet quand l'echange va dans l'autre sens. Le paquet ne part de l'emetteur
+  // que si les deux routes sont le meme trace.
+  for (const [a, b] of CAS_ROUTAGE) {
+    assert.deepEqual(routerEntreCartes(b, a, CARTE).points, [...routerEntreCartes(a, b, CARTE).points].reverse());
+    // Avec des ports decales, a condition d'echanger les decalages avec les bouts.
+    assert.deepEqual(
+      routerEntreCartes(b, a, CARTE, { decalageA: 7, decalageB: -13 }).points,
+      [...routerEntreCartes(a, b, CARTE, { decalageA: -13, decalageB: 7 }).points].reverse(),
+    );
+  }
+});
+
+// --- plusieurs fils sur un meme cote (lot 5, routerGraphe) ---
+// L'etoile de verify/graphe.verif.mjs telle que l'auto-layout la pose a 1440 x 900.
+const ETOILE = new Map([
+  ["claudette", { x: 560, y: 385 }],
+  ["cm", { x: 880, y: 385 }],
+  ["jarvis", { x: 560, y: 585 }],
+  ["vera", { x: 880, y: 585 }],
+]);
+const ARETES_ETOILE = [
+  ["claudette", "jarvis"],
+  ["cm", "jarvis"],
+  ["jarvis", "vera"],
+];
+
+test("routerGraphe : un seul fil par cote -> port au milieu, la route de routerEntreCartes", () => {
+  const r = routerGraphe([["claudette", "jarvis"]], ETOILE, CARTE);
+  assert.deepEqual(r.get("claudette\tjarvis"), routerEntreCartes(ETOILE.get("claudette"), ETOILE.get("jarvis"), CARTE));
+});
+
+test("routerGraphe : deux fils sur le meme flanc ne partagent pas leur port et ne se croisent pas en sortant", () => {
+  // Le cas vu sur la premiere capture du lot 5 : jarvis vers cm (au-dessus) et vers vera (a sa hauteur),
+  // tous deux par son flanc droit.
+  const r = routerGraphe(ARETES_ETOILE, ETOILE, CARTE);
+  const versCm = r.get("cm\tjarvis").ports[1]; // bout jarvis
+  const versVera = r.get("jarvis\tvera").ports[0]; // bout jarvis
+  assert.equal(versCm.x, versVera.x, "meme flanc de jarvis");
+  assert.ok(versCm.y < versVera.y, `le fil qui monte vers cm prend le port du haut (${versCm.y} / ${versVera.y})`);
+  assert.equal(versVera.y - versCm.y, CARTE.h / 3, "deux ports repartis au tiers de la hauteur");
+});
+
+test("STRUCTUREL routerGraphe : ports sur le bord, segments orthogonaux, jamais deux fils sur un meme port", () => {
+  const positions = new Map([
+    ["a", { x: 0, y: 0 }],
+    ["b", { x: 320, y: 0 }],
+    ["c", { x: 320, y: 200 }],
+    ["d", { x: 320, y: -200 }],
+    ["e", { x: 0, y: 400 }],
+    ["f", { x: -320, y: 40 }],
+  ]);
+  // a sort par son flanc droit vers b, c et d : trois fils sur un meme cote.
+  const aretes = [["a", "b"], ["a", "c"], ["a", "d"], ["a", "e"], ["a", "f"], ["b", "c"], ["c", "e"]];
+  const r = routerGraphe(aretes, positions, CARTE);
+  assert.equal(r.size, aretes.length);
+  const pris = new Set();
+  for (const [cle, { points, ports }] of r) {
+    const [x, y] = cle.split("\t");
+    assert.ok(surLeBord(ports[0], positions.get(x)), `${cle} : port de depart hors du bord`);
+    assert.ok(surLeBord(ports[1], positions.get(y)), `${cle} : port d'arrivee hors du bord`);
+    for (let i = 1; i < points.length; i++) {
+      assert.ok(points[i - 1].x === points[i].x || points[i - 1].y === points[i].y, `${cle} : segment non orthogonal`);
+    }
+    for (const p of ports) {
+      const k = `${p.x},${p.y}`;
+      assert.ok(!pris.has(k), `${cle} : le port ${k} est deja celui d'un autre fil`);
+      pris.add(k);
+    }
+  }
+});
+
+test("routerGraphe : l'ordre des aretes ne change aucune route", () => {
+  const r1 = routerGraphe(ARETES_ETOILE, ETOILE, CARTE);
+  const r2 = routerGraphe([...ARETES_ETOILE].reverse(), ETOILE, CARTE);
+  assert.deepEqual([...r2.entries()].sort(), [...r1.entries()].sort());
+});
+
+test("routerGraphe : une arete dont un bout n'a pas de position n'est pas routee (rien d'invente)", () => {
+  const r = routerGraphe([["claudette", "fantome"], ...ARETES_ETOILE], ETOILE, CARTE);
+  assert.equal(r.has("claudette\tfantome"), false);
+  assert.equal(r.size, ARETES_ETOILE.length);
+  // et le bout fantome ne decale pas les ports de claudette
+  assert.deepEqual(r.get("claudette\tjarvis"), routerGraphe(ARETES_ETOILE, ETOILE, CARTE).get("claudette\tjarvis"));
 });
 
 test("fraicheur : trafic RECENT -> plein ; ancien ou absent -> pointille", () => {

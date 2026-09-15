@@ -2317,6 +2317,107 @@
   }
 
   /* ------------------------------------------------------------------ *
+   * LE GRAPHE (refonte V7, lot 5) - Graph.tsx, maquette berlioz-graph.html
+   * l.49-77. Le pourquoi des ecarts est en tete de Graph.tsx ; ici, la forme.
+   *
+   * Que des classes de COMPOSANT, et le clignotement a ses propres
+   * @keyframes : une regle de @layer components qui viserait un @utility anime
+   * (rk-blink...) perdrait contre lui quelle que soit sa specificite, sans
+   * erreur (defaut mesure au lot 4e).
+   * ------------------------------------------------------------------ */
+  /* La grille a 8 % d'encre, pas de 40 px, en unites MONDE : elle suit le zoom. */
+  .rk-graphe-grille { fill: none; stroke: rgba(var(--rk-ink-rgb), .08); stroke-width: 1; }
+  /* Le fil : encre pleine de 2 px quand un echange vient de passer, pointille a
+     45 % quand le lien existe et se tait. Les ports suivent le meme rang. */
+  .rk-graphe-fil { fill: none; stroke: var(--rk-rule); stroke-width: 2; shape-rendering: crispEdges; }
+  .rk-graphe-fil--silencieux { stroke: rgba(var(--rk-ink-rgb), .45); stroke-dasharray: 5 6; }
+  .rk-graphe-port { fill: var(--rk-rule); shape-rendering: crispEdges; }
+  .rk-graphe-port--silencieux { fill: rgba(var(--rk-ink-rgb), .45); }
+  .rk-graphe-paquet { fill: var(--rk-accent); shape-rendering: crispEdges; }
+
+  .rk-graphe-carte {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    /* Hauteur FIXE (Graph.tsx) : ce qui depasserait est coupe, et
+       graphe.verif.mjs exige qu'aucune carte n'ait a couper quoi que ce soit. */
+    overflow: hidden;
+    text-align: left;
+    background: var(--rk-canvas);
+    border: 1px solid var(--rk-rule);
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    transition: background-color .1s linear;
+  }
+  .rk-graphe-carte:hover { background: var(--rk-panel); }
+  /* PENDANT LE GLISSER la carte s'enfonce, comme `.node.dragging` : l'ombre
+     passe de 6 a 3 px et la carte avance de 3 px, son ombre ne bouge pas. */
+  .rk-graphe-carte[data-glisse] {
+    cursor: grabbing;
+    box-shadow: 3px 3px 0 var(--rk-ombre);
+    translate: 3px 3px;
+  }
+  .rk-graphe-nom,
+  .rk-graphe-role,
+  .rk-graphe-kpi {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    line-height: 1.4;
+  }
+  .rk-graphe-nom,
+  .rk-graphe-role { text-overflow: ellipsis; }
+  .rk-graphe-nom {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--rk-bright);
+  }
+  /* Le role a l'attenue du systeme, pas a .55 d'opacite (3,85:1, sous AA). */
+  .rk-graphe-role {
+    margin-top: 1px;
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-graphe-role--attente { color: var(--rk-accent-txt); }
+  .rk-graphe-kpi {
+    margin-top: 3px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--rk-text);
+  }
+  .rk-graphe-kpi b { font-size: 12px; font-weight: 700; }
+  .rk-graphe-duree {
+    font-size: 10px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+  }
+  .rk-graphe-carte--arrete .rk-graphe-nom,
+  .rk-graphe-carte--arrete .rk-graphe-kpi { color: var(--rk-dim); }
+
+  /* Le pip d'etat. Orange = attend une decision, et lui seul ; encre = vit ;
+     creux = arrete. */
+  .rk-graphe-pip { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; }
+  .rk-graphe-pip--actif { background: var(--rk-rule); }
+  .rk-graphe-pip--attente { background: var(--rk-accent); }
+  .rk-graphe-pip--arrete { border: 1px solid rgba(var(--rk-ink-rgb), .5); }
+  /* LE CLIGNOTEMENT n'existe que sous `data-anime`, que Graph.tsx pose quand la
+     fenetre est visible ET que le poste ne demande pas moins de mouvement. Pas de
+     @media ici : une seule verite pour les paquets et le pip (en-tete de
+     Graph.tsx). `steps(2, jump-none)` : allume ou eteint, jamais un fondu. */
+  [data-surface="graphe"][data-anime] .rk-graphe-pip--attente {
+    animation: rk-graphe-clignote 1.1s steps(2, jump-none) infinite;
+  }
+  @keyframes rk-graphe-clignote { 50% { opacity: 0; } }
+
+  /* ------------------------------------------------------------------ *
    * LE DOCK DES FICHES D'AGENT (refonte V7, lot 2a) - PanneauAgent.tsx.
    *
    * Valeurs de la maquette (berlioz-panneaux.js l.432) : le dock glisse en

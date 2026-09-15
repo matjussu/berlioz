@@ -61,37 +61,124 @@ export function autoLayout(slugs, { largeur = 1000, hauteur = 700, pasX = 320, p
 }
 
 // ---------------------------------------------------------------------------
-// ROUTAGE ORTHOGONAL DES ARETES (Lot 2, 08/09).
+// ROUTAGE ORTHOGONAL DES FILS, BORD A BORD (lot 2 du 08/09, refait au lot 5 V7).
 //
 // Le graphe de communication se dessine a angle droit, jamais en biais : c'est
-// le langage brutaliste de Berlioz (rayon zero, segments francs). Une arete
-// diagonale prend une route en Z - horizontal jusqu'au MILIEU en X, vertical,
-// puis horizontal - et ses deux COUDES sont des JONCTIONS, que l'ecran marque
-// d'un carre vermillon. Deux noeuds alignes (meme x ou meme y) donnent un
-// segment droit sans jonction. Le milieu en X (pas en Y) est un choix : la
-// grille d'auto-layout aligne les noeuds par lignes, donc un coude vertical au
-// milieu croise le moins de cartes.
+// le langage brutaliste de Berlioz (rayon zero, segments francs). Depuis le lot 5
+// de la refonte V7, le fil part du BORD de la carte et non de son centre, comme la
+// maquette (`berlioz-graph.html` l.152-168) : ses deux bouts sont des PORTS, que
+// l'ecran marque d'un carre d'encre. Avant, la route allait de centre a centre,
+// passait sous les cartes opaques, et ses COUDES portaient un carre vermillon ;
+// le lot 5 les retire (un orange sans action a faire contredit la regle de
+// l'orange).
 //
-// PUR. On route entre deux CENTRES ; l'ecran pose les aretes DERRIERE les cartes
-// (opaques), donc la partie visible part du bord de chaque carte. La fonction ne
-// connait pas les cartes : elle ne fait que de la geometrie.
+// L'AXE DOMINANT choisit la sortie. Plus d'ecart horizontal que vertical : le fil
+// sort par les flancs et coude verticalement au milieu en X. Sinon il sort par le
+// haut ou le bas et coude horizontalement au milieu en Y. A egalite, les flancs.
+// Deux ports alignes sur l'axe de sortie donnent un segment droit.
+//
+// PLUSIEURS FILS SUR UN MEME COTE NE PARTAGENT PAS LEUR PORT (routerGraphe). Vu sur
+// la premiere capture du lot 5 (15/09, etoile depuis jarvis) : jarvis->cm et
+// jarvis->vera sortaient du meme port et se confondaient jusqu'au coude, si bien
+// qu'on ne pouvait plus lire LEQUEL des deux portait un echange. Les ports d'un
+// cote sont donc repartis le long de ce cote, dans l'ordre de la position de
+// l'autre bout (le fil qui monte prend le port du haut) : ils ne se croisent pas
+// en sortant. Reste possible, et non traite : deux coudes de fils DIFFERENTS qui
+// tombent sur la meme verticale ou la meme horizontale.
+//
+// PUR. Ces fonctions ne connaissent des cartes que leurs centres et leur taille.
 
 /**
- * Route orthogonale entre deux points (centres de noeuds).
- * @param {{x:number,y:number}} a
- * @param {{x:number,y:number}} b
- * @returns {{points:{x:number,y:number}[], jonctions:{x:number,y:number}[]}}
- *   `points` : la polyligne (a ... b), tous segments horizontaux ou verticaux.
- *   `jonctions` : les coudes (a marquer). Vide si l'arete est droite.
+ * Route orthogonale bord a bord entre deux cartes.
+ * @param {{x:number,y:number}} a  centre de la carte de depart
+ * @param {{x:number,y:number}} b  centre de la carte d'arrivee
+ * @param {{l:number,h:number}} carte  largeur et hauteur d'une carte
+ * @param {{decalageA?:number,decalageB?:number}} [decalages]  deplacement de chaque
+ *   port le long de son cote, depuis le milieu du cote (0 = milieu)
+ * @returns {{points:{x:number,y:number}[], ports:{x:number,y:number}[]}}
+ *   `points` : la polyligne du port de a au port de b, segments horizontaux ou verticaux.
+ *   `ports` : les deux bouts [depart, arrivee], chacun sur le bord de sa carte.
  */
-export function routerArete(a, b) {
-  // Alignes : un seul segment droit, aucun coude.
-  if (a.x === b.x || a.y === b.y) return { points: [a, b], jonctions: [] };
-  // Diagonale : coude vertical au milieu en X. Deux jonctions.
-  const midX = (a.x + b.x) / 2;
-  const j1 = { x: midX, y: a.y };
-  const j2 = { x: midX, y: b.y };
-  return { points: [a, j1, j2, b], jonctions: [j1, j2] };
+export function routerEntreCartes(a, b, { l, h }, { decalageA = 0, decalageB = 0 } = {}) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const p1 = { x: a.x + (dx >= 0 ? l / 2 : -l / 2), y: a.y + decalageA };
+    const p2 = { x: b.x + (dx >= 0 ? -l / 2 : l / 2), y: b.y + decalageB };
+    if (p1.y === p2.y) return { points: [p1, p2], ports: [p1, p2] };
+    const mx = (p1.x + p2.x) / 2;
+    return { points: [p1, { x: mx, y: p1.y }, { x: mx, y: p2.y }, p2], ports: [p1, p2] };
+  }
+  const p1 = { x: a.x + decalageA, y: a.y + (dy >= 0 ? h / 2 : -h / 2) };
+  const p2 = { x: b.x + decalageB, y: b.y + (dy >= 0 ? -h / 2 : h / 2) };
+  if (p1.x === p2.x) return { points: [p1, p2], ports: [p1, p2] };
+  const my = (p1.y + p2.y) / 2;
+  return { points: [p1, { x: p1.x, y: my }, { x: p2.x, y: my }, p2], ports: [p1, p2] };
+}
+
+/** Cote par lequel un fil quitte la carte centree en `depuis` pour aller vers `vers`. */
+function coteDeSortie(depuis, vers) {
+  const dx = vers.x - depuis.x;
+  const dy = vers.y - depuis.y;
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "droite" : "gauche";
+  return dy >= 0 ? "bas" : "haut";
+}
+
+/**
+ * Route TOUS les fils du graphe, les ports d'un meme cote d'une carte repartis le
+ * long de ce cote. Deterministe : l'ordre des aretes en entree ne change rien.
+ * @param {[string,string][]} aretes  paires canoniques (a<b), comme graphe.lire
+ * @param {Map<string,{x:number,y:number}>} positions  centres des cartes
+ * @param {{l:number,h:number}} carte
+ * @returns {Map<string,{points:{x:number,y:number}[], ports:{x:number,y:number}[]}>}
+ *   cle "a\tb" -> route de a vers b. Une arete dont un bout n'a pas de position
+ *   n'est pas routee : on n'invente pas de point d'accroche.
+ */
+export function routerGraphe(aretes, positions, carte) {
+  const paires = [];
+  const cotes = new Map(); // "slug\tcote" -> les bouts de fil qui y sortent
+  for (const [a, b] of aretes ?? []) {
+    const pa = positions?.get(a);
+    const pb = positions?.get(b);
+    if (!pa || !pb) continue;
+    const cle = `${a}\t${b}`;
+    paires.push({ cle, pa, pb });
+    for (const [slug, ici, autre, bout] of [
+      [a, pa, pb, 0],
+      [b, pb, pa, 1],
+    ]) {
+      const cote = coteDeSortie(ici, autre);
+      const k = `${slug}\t${cote}`;
+      if (!cotes.has(k)) cotes.set(k, []);
+      cotes.get(k).push({ cle, bout, autre, flanc: cote === "droite" || cote === "gauche" });
+    }
+  }
+  const decalages = new Map(); // "cle\tbout" -> decalage le long du cote
+  for (const groupe of cotes.values()) {
+    const flanc = groupe[0].flanc;
+    groupe.sort((u, v) => {
+      const d = flanc
+        ? u.autre.y - v.autre.y || u.autre.x - v.autre.x
+        : u.autre.x - v.autre.x || u.autre.y - v.autre.y;
+      if (d) return d;
+      return u.cle < v.cle ? -1 : u.cle > v.cle ? 1 : u.bout - v.bout;
+    });
+    const longueur = flanc ? carte.h : carte.l;
+    groupe.forEach((u, i) => {
+      decalages.set(`${u.cle}\t${u.bout}`, ((i + 1) / (groupe.length + 1) - 0.5) * longueur);
+    });
+  }
+  const routes = new Map();
+  for (const { cle, pa, pb } of paires) {
+    routes.set(
+      cle,
+      routerEntreCartes(pa, pb, carte, {
+        decalageA: decalages.get(`${cle}\t0`),
+        decalageB: decalages.get(`${cle}\t1`),
+      }),
+    );
+  }
+  return routes;
 }
 
 /**
@@ -114,14 +201,14 @@ export function styleArete(cleArete, dernierTrafic, now, fenetreMs) {
 
 /**
  * Point a la fraction `t` (0..1) de la LONGUEUR de la polyligne routee. Sert au
- * point vermillon qui circule le long d'une arete pendant un echange (Lot 3).
+ * paquet qui longe un fil pendant un echange (lot 3 du 08/09, paquet V7 au lot 5).
  *
  * PAR LONGUEUR, pas par index de segment : sur une route en Z, deux segments de
  * tailles differentes ne doivent pas se parcourir a la meme vitesse - le point
  * avancerait par a-coups aux coudes. On interpole donc sur la distance reelle.
  * `t` est borne a [0,1] (un point qui deborde la fin n'existe pas sur l'arete).
  *
- * @param {{x:number,y:number}[]} points  la polyligne (sortie de routerArete)
+ * @param {{x:number,y:number}[]} points  la polyligne (sortie de routerEntreCartes)
  * @param {number} t                      fraction du parcours, 0 = depart, 1 = arrivee
  * @returns {{x:number,y:number}}
  */
