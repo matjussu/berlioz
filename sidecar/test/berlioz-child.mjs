@@ -145,6 +145,16 @@ process.on("message", async (msg) => {
   }
   if (msg.type !== "send") return;
 
+  // LEVIER DE CRASH (ordre 2026-09-15-2106, sous-lot 3, valide par Jarvis le 15/09).
+  // Un message qui porte ce marqueur fait sortir la doublure en ECHEC (code 1). Le
+  // superviseur stampe alors stopped_at et pose health.state "dead" (supervisor.mjs,
+  // child.on("exit")) : c'est le chemin FRONT d'un crash qu'on rend capturable -
+  // « Erreur a HH:MM » sur la flotte, ecran d'erreur de la fiche. GARDE-FOU NOMME :
+  // il ne prouve rien de la semantique reelle d'un crash d'agent-child. Inerte sans
+  // la variable.
+  const crashSi = process.env.BERLIOZ_CHILD_CRASH_SI;
+  if (crashSi && String(msg.text ?? "").includes(crashSi)) process.exit(1);
+
   // DES IDENTIFIANTS UNIQUES PAR TOUR, comme le vrai flux : le SDK ne reutilise
   // jamais l'identifiant d'un bloc tool_use. Ils valaient "tu_1" et "tu_2" a
   // chaque tour, et le Bash laisse ouvert s'accumulait sous le meme

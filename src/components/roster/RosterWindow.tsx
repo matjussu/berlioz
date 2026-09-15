@@ -358,6 +358,7 @@ export function RosterWindow() {
               onDecide={r.decideApproval}
               onOuvrirAgent={ouvrirAgent}
               onOuvrirOrdre={ouvrirOrdre}
+              onReprendre={r.start}
             />
           )}
           {onglet === "planning" && (

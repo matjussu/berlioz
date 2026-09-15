@@ -220,7 +220,7 @@ Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; ORDRE ACCUEIL 2026-09-15-2106 EN COURS (PR-A compte, ciel et reglette ; PR-B ligne d'agent en pause) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; ORDRE ACCUEIL 2026-09-15-2106 : PR-A (compte, ciel, reglette) EN PROD 8d5b9c5, PR-B (ligne d'agent en pause, protocole allege decide par Matteo) EN REVUE ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -2966,7 +2966,10 @@ agent jusqu'a 540 px sur 700, soit **160 px de marge** ; le « 177 px » ecrit d
 **Ce que PR-A ne prouve pas.**
 - Le chemin Tauri `openUrl` des liens de la reglette : le repli `window.open` est mesure, pas la webview. Recette live.
 - WebView2 : survol des liens, rendu des logos, fenetre native.
-- La provenance des traces `claude` et `googledrive` contre simple-icons 16.30.0 (recopies de `gen-reglette.mjs`).
+- La provenance des traces `claude` et `googledrive` contre simple-icons 16.30.0 (recopies de `gen-reglette.mjs`) :
+  FERME le 15/09 au soir, apres le merge. Attribut d compare lettre a lettre a `claude.svg` et `googledrive.svg` de
+  simple-icons@16.30.0 (jsdelivr) : identique, 1811 et 483 caracteres ; couleurs lues dans `data/simple-icons.json` de
+  la meme version. Meme comparaison faite independamment par Jarvis. Commentaire corrige dans PR-B.
 - Le pixel (D8, lot 7).
 
 **Mesures prises au cadrage, pour PR-B (ligne d'agent en pause), lues dans le code sur `974de4f`.**
@@ -2987,6 +2990,89 @@ agent jusqu'a 540 px sur 700, soit **160 px de marge** ; le « 177 px » ecrit d
 - La doublure `sidecar/test/berlioz-child.mjs` n'a aucun moyen de sortir en echec (variables lues : `COMMIT`,
   `OUTILS_APRES`, `TOUR_MS`, `TOUR_LONG_SI/MS`, `MESURES`) : levier de test `BERLIOZ_CHILD_CRASH_SI` valide par Jarvis
   pour PR-B.
+
+**Rattrapage cible apres le deploy de PR-A** (15/09, 23:00-23:18, sur `8d5b9c5` = arbre du worktree ; prod relancee en
+pont 356652, superviseur 356669, 9800 356677, 9810 356681). Jarvis avait valide le deploy sans la regression complete
+que l'ordre placait avant ; il l'a reduite a un rattrapage cible (la complete reste due au prochain passage) : 24
+entrees choisies par grep sur ce que PR-A peut toucher, sous `flock`, garde memoire et fuite en 4 points. **Aucun rouge
+nouveau cause par #212.**
+- Verts : `test:unit` 392 ; `verify:budget` 8 ; `verify:rideau` 46 ; `verify:contraste` 9 ; `bascule-agents` 10 ;
+  `verify:barre-agent` 30 ; `connecteurs-agent-ui` 14 ; `verify:defilement` 18 ; `droits-agent` 12 ; `verify:endormir`
+  8 ; `faux-verts-modele-quota` 7 ; `verify:mcp` 22 ; `plugins-skills-agent-ui` 16 ; `verify:reglages` 48 ;
+  `verify:pairs` 9 ; `selecteur-modeles-ui` 8 ; `graphe` 34 ; `reglages-hub` 33 ; `verify:liens` 13.
+- `reglette-lien-inerte` : **30 / 1**, attendu (seul le geste rougit), cette fois sur l'arbre final.
+- `verify:panneau` **62 / 1** : « FOND 1w », anterieur (sonde fixe tombee sur la reglette) ; le geste protege, « le fond
+  reste cliquable », est vert. Correctif de la sonde livre dans #211.
+- `verify:fil` **21 / 3** au premier passage (decor Telegram), **24 / 24** rejoue seul : instable.
+- `verify:effort` et `verify:ui` : **0 assertion**, environnement. Voir le piege durable 1.
+
+**Pieges durables nommes ce soir.**
+1. **Deux vecteurs visent l'espace de travail REEL de Matteo.** `effort-ui.verif.mjs` (l.34) et `roster-ui.verif.mjs`
+   (l.28) appellent `demarrerPontDeTest({ workspace: ${HOME}/AgentDesk })`. Prod en marche, son superviseur tient le
+   verrou (`~/AgentDesk/supervisor.lock`, pid 356669 le 15/09) et le leur sort en `exit 2` (`supervisor.mjs` l.5574,
+   « instance deja lancee ») : 0 assertion, rouge d'environnement. **Prod arretee, ils demarreraient un superviseur sur
+   le vrai workspace.** Pour le sweep des vecteurs.
+2. **`:has-text()` non strict contre les libelles de la reglette.** La reglette (« GitHub », « Claude », « Drive »...)
+   precede la flotte dans `[data-surface="accueil"]`, et `:has-text()` accepte une sous-chaine sans casse : un agent
+   nomme « Claude » ou « Drive » ferait cliquer un lien au lieu de sa ligne. Mesure du 15/09 : 146 textes cherches par
+   les vecteurs, **0 collision** aujourd'hui.
+3. **La garde memoire du harnais tue les taches de fond.** Le lanceur du rattrapage a ete arrete a 23:05 « because the
+   system is running low on memory » (aucun OOM noyau, `journalctl -k` vide) ; reprise sans perte par tranches au
+   premier plan (lanceur reprenable, fenetre d'environ 390 s par appel). Des traineees de hooks (`session-start.sh` et
+   `qmd update`, lances par le binaire `claude` que demarrent certains vecteurs) ont ete vues pendant les runs ;
+   leur poids sur la memoire est une hypothese, pas une mesure.
+
+**PR-B = sous-lot 3, la ligne d'agent en pause.** Base `main` `7775eef` (merge de #211), branche
+`feature/berlioz-accueil-pause`, creee dans le worktree `berlioz-wt-accueil-design` (annonce relayee par Jarvis).
+
+**PROTOCOLE ALLEGE, DECIDE PAR MATTEO LE 15/09 A 23H28**, relaye par Jarvis, mot pour mot : « on code, on analyse le
+screen et si tout est bon on merge et on deploy », « je ne veux pas qu'on fasse les tests ». Pour PR-B et pour elle
+seule : ni vecteur, ni regression complete, ni falsification, ni reference avant ; la preuve est l'image, lue par
+Jarvis et Matteo. Ce qui a tourne quand meme parce que le code l'imposait : `tsc --noEmit` exit 0, `vite build` exit 0,
+et `test:unit` **397 / 397** (le changement de `lib/flotte.mjs` cassait par construction F1 et F3 ; `flotte.test.mjs`
+reecrit, 7 / 7, et sous `flotte-arret-muet` seul F1 rougit).
+
+**Ce que PR-B porte.**
+- `lib/flotte.mjs` : l'etat de ligne se branche sur `statutAffiche(agent, { sante })` (etat-agent.mjs), zero regle
+  recopiee ; `error` sort de « arrete » et devient « erreur » (statut error vivant, ou sortie en echec `health.state
+  "dead"`) ; « erreur » RESTE dans le groupe des etats coupes, parce que `AgentPane.tsx` reutilise `etatLigne` et
+  `transitionLigne` pour l'avatar de son en-tete (un crash y debranche toujours). Nouveau `porteLigne` (Reprendre /
+  Relancer) ; `droiteLigne` ne porte plus l'heure d'arret ; `TRACEURS` perd « coupe » et « veille ».
+- `Flotte.tsx` : « En pause a HH:MM » ou « Erreur a HH:MM » (heure de `heureEtat`, creux NonMesure sans instant
+  mesure), puce de 8 px (carre creux / plein orange), geste Reprendre ou Relancer (`agent.start`). La ligne devient un
+  CONTENEUR a deux boutons freres (identite etendue a toute la ligne, geste pose au-dessus) : plus de bouton dans un
+  bouton. Le geste porte `data-geste-ligne`, pas `data-action="reprendre"` (deja porte par l'ecran d'etat de la fiche).
+- `AgentAvatar.tsx` : etat « pause » (filet plein, gris, .7). `index.css` : regles de la ligne en pause, retrait du
+  silence, de la prise, des traits attenues et du nom attenue, revelation du libelle d'etat en quatre crans.
+- `sidecar/test/berlioz-child.mjs` : levier de test `BERLIOZ_CHILD_CRASH_SI` (sortie en code 1). Garde-fou : il prouve le
+  chemin FRONT d'un crash, pas la semantique reelle d'un crash d'agent-child.
+- `uiSabotage.ts` : `flotte-arret-muet` redefini sur la garantie qui reste. `icones-provider.tsx` : provenance fermee.
+
+**Retraits decides par Matteo en validant la maquette (D7), sur une ligne en pause** : les traits des dix dernieres
+minutes (gardes expres depuis le 11/09) ; la ligne de silence et la prise ; la colonne « arret HH:MM » et les jetons ;
+l'attenuation du nom. **Transition « debranche »** : son support a disparu ; equivalent, la revelation du libelle d'etat
+en quatre crans (520 ms), coupee sous mouvement reduit et fenetre cachee ; coupe franche en repli si Matteo la refuse.
+
+**Vecteurs rendus obsoletes par PR-B, A RE-VISER au prochain passage de regression** (non fait, protocole allege) :
+`verify/flotte.verif.mjs` l.174 (ligne-bouton), l.178 (tirets et prise), « garde ses traits recents », l.299-300
+(« arret » en colonne de droite), l.308 (creux des jetons des lignes arretees) ; `ciel.verif.mjs` l.313 et
+`accueil-tableau-de-bord.verif.mjs` l.95 prennent `closest("button")` depuis le nom, desormais le bouton de l'identite
+(hauteur de ligne a re-mesurer).
+
+**Captures, la preuve du protocole allege** (15/09, 23:42, sous `flock` et garde memoire, fenetre 1536 x 793, clair et
+sombre, pont de test isole et doublure). Decor : jarvis en cours ; main arrete (heure mesuree) ; intendance endormi
+(heure mesuree) ; vigie jamais demarre ; dev en crash reel par le levier (code 1, `health "dead"`). Releve DOM, le meme
+en clair et en sombre, 0 erreur console : dev « ERREUR A 23:42 » + Relancer ; intendance et main « EN PAUSE A 23:42 » +
+Reprendre ; vigie « EN PAUSE A » + creux + Reprendre ; jarvis sismographe ; 0 bouton imbrique ; fiche de main « En pause
+a 23:42 » / « Reprendre Main » ; fiche de dev « Erreur a 23:42 » / « Relancer Dev ». Images non versionnees (scratchpad
+de la session), chemins dans la PR.
+Au meme releve, fait nomme et non diagnostique : **aucun ecouteur de prod** sur 8790, 8792, 9800, 9810 de 23:42:43 a
+23:43:21 (deja vides AVANT la capture), et des ponts de test de l'autre chantier vivants autour d'elle
+(`/tmp/berlioz-flotte-*`, `/tmp/berlioz-reglages-agent`). Signale a Jarvis.
+
+**Ce que PR-B ne prouve pas.** Aucun vecteur n'a tourne (decision) ; WebView2 (survol du geste, focus de la ligne
+entiere, clic sur le geste dans la fenetre native) ; « Erreur a » + creux d'un statut error vivant (unitaire seulement) ;
+les gaps 1 et 2 ci-dessus (SIGKILL/OOM, crash oublie au redemarrage du moteur).
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
