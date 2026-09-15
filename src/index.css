@@ -3161,8 +3161,6 @@
   /* LE DETAIL : dans la fiche, au-dessus de la barre. */
   .rk-detail { flex: none; max-height: 55%; overflow-y: auto; border-top: 1px solid var(--rk-rule); background: var(--rk-footer); padding: 14px 16px; }
   .rk-detail-titre { margin-bottom: 12px; color: var(--rk-dim); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-  .rk-detail-ligne { display: flex; align-items: flex-start; gap: 18px; }
-  .rk-detail-plus { margin-top: 10px; }
   /* 1q : le damier, 10 x 5 cases, une case = la fenetre divisee par 50. */
   /* LA VUE FACON /context (ordre 2026-09-15-2053, sous-lot C) : elle remplace le damier 1q et sa
      legende. Une barre segmentee dont chaque segment a une largeur PROPORTIONNELLE a ses tokens
