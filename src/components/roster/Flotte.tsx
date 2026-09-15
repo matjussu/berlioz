@@ -77,6 +77,7 @@ import type { ActiviteView, AgentStatus, ObservedState } from "@/lib/agentHost";
 import { heureEtat } from "@/lib/etat-agent.mjs";
 import { FENETRE_MIN, droiteLigne, etatLigne, porteLigne, traceur, traitsSismo, transitionLigne } from "@/lib/flotte.mjs";
 import type { EtatLigne } from "@/lib/flotte.mjs";
+import { etatAvatar } from "@/lib/etat-avatar.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
@@ -87,6 +88,9 @@ import { Progression } from "./Progression";
 import { useHeureMinute } from "./Horloge";
 
 const SABOTE = uiSabotaged("flotte-arret-muet");
+
+/** Levier regle 9 (micro-fix avatar, 16/09) : un agent en pause dessine comme disponible. */
+const SABOTE_AVATAR = uiSabotaged("avatar-pause-dessine-disponible");
 /** Une transition d'etat : quatre crans, le temps de la voir. */
 const DUREE_TRANSITION_MS = 520;
 
@@ -205,7 +209,7 @@ function Ligne({
   return (
     <div data-agent={slug} data-etat-ligne={etat ?? undefined} data-transition={transition} className={classes}>
       <button type="button" onClick={onOuvrir} className="rk-flotte-id rk-flotte-ouvrir">
-        <AgentAvatar slug={slug} taille={40} etat={etat === "attente" ? "attente" : d.pause ? "pause" : "actif"} />
+        <AgentAvatar slug={slug} taille={40} etat={etatAvatar(etat, { sabote: SABOTE_AVATAR })} />
         <span className="min-w-0">
           <span className="rk-flotte-nom-ligne">
             <span className="rk-flotte-nom uppercase">{agent.name}</span>

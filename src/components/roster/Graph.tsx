@@ -73,6 +73,8 @@ import {
 } from "@/lib/graphe-layout.mjs";
 import { traficDepuisPulses, pulsesActifs, prochainReveil, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { heureEtat, statutAffiche } from "@/lib/etat-agent.mjs";
+import { etatAvatar } from "@/lib/etat-avatar.mjs";
+import { etatLigne } from "@/lib/flotte.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
@@ -115,6 +117,8 @@ const SANS_ECHANGE = uiSabotaged("graphe-paquets-sans-echange");
 const SANS_VEILLE = uiSabotaged("graphe-animations-sans-veille");
 const REDUIT_IGNORE = uiSabotaged("graphe-mouvement-reduit-ignore");
 const NON_MESURE_MUET = uiSabotaged("graphe-non-mesure-muet");
+/** Levier regle 9 (micro-fix avatar, 16/09) : un agent en pause dessine comme disponible. */
+const SABOTE_AVATAR = uiSabotaged("avatar-pause-dessine-disponible");
 
 type Vue = { x: number; y: number; k: number };
 const VUE_INITIALE: Vue = { x: 0, y: 0, k: 1 };
@@ -390,7 +394,13 @@ function Noeud({
         className={`rk-graphe-carte rk-ombre-dure${arrete ? " rk-graphe-carte--arrete" : ""}`}
       >
         <span aria-hidden="true" data-etat={etat} className={CLASSE_PIP[etat]} />
-        <AgentAvatar slug={slug} taille={40} etat={etat} />
+        {/* Le PIP garde son vocabulaire (attente, actif, arrete : graphe.verif B3) ; l'AVATAR
+            est celui de l'agent sur toutes ses surfaces (etat-avatar.mjs), en pause compris. */}
+        <AgentAvatar
+          slug={slug}
+          taille={40}
+          etat={etatAvatar(etatLigne(agent, { demandes: attente ? 1 : 0, sante }), { sabote: SABOTE_AVATAR })}
+        />
         <span className="min-w-0 flex-1">
           <span className="rk-graphe-nom">{agent.name}</span>
           <span className={attente ? "rk-graphe-role rk-graphe-role--attente" : "rk-graphe-role"}>{role}</span>

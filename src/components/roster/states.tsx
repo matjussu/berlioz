@@ -23,6 +23,8 @@
 import type { AgentStatus } from "@/lib/agentHost";
 import { formatClock } from "@/lib/format";
 import { heureEtat, statutAffiche } from "@/lib/etat-agent.mjs";
+import { etatAvatar } from "@/lib/etat-avatar.mjs";
+import { etatLigne } from "@/lib/flotte.mjs";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AgentAvatar } from "./AgentAvatar";
@@ -30,6 +32,9 @@ import { NonMesure } from "./NonMesure";
 
 /** Levier regle 9 (ordre 2053) : sans instant d'arret mesure, l'heure du rendu. */
 const SABOTE_HEURE = uiSabotaged("pause-heure-de-rendu");
+
+/** Levier regle 9 (micro-fix avatar, 16/09) : un agent en pause dessine comme disponible. */
+const SABOTE_AVATAR = uiSabotaged("avatar-pause-dessine-disponible");
 
 /** Battement d'attente : un carre plein qui clignote, idiome du curseur. */
 function Battement({ className = "" }: { className?: string }) {
@@ -171,7 +176,13 @@ export function StoppedState({
     >
       <div className="flex max-w-[70ch] flex-col items-start">
         <div className="mb-5 flex items-center gap-3.5">
-          <AgentAvatar slug={agent.slug} taille={44} etat="arrete" />
+          {/* L'avatar d'un agent en pause est le MEME que sur la flotte (etat-avatar.mjs) :
+              filet plein et gris, plus les tirets « debranche ». En file : actif, comme elle. */}
+          <AgentAvatar
+            slug={agent.slug}
+            taille={44}
+            etat={etatAvatar(etatLigne(agent, { demandes: approbationEnAttente ? 1 : 0, sante }), { sabote: SABOTE_AVATAR })}
+          />
           <div>
             <div className="rk-libelle-fort">{titre}</div>
             {/* PATRON UNIQUE "X à [HH:MM | non mesuré]" (decision du 15/09, 21h35) :

@@ -19,6 +19,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appliquerLifecycle, heureEtat, statutAffiche } from "./etat-agent.mjs";
 import { STATUS } from "./status-agent.mjs";
+// L'etat d'avatar (micro-fix de l'ecran de pause, 16/09) se teste ici, avec l'etat affiche
+// dont il est la figure : pas de fichier neuf a inscrire dans test:unit.
+import { etatAvatar } from "./etat-avatar.mjs";
+import { ETATS_PAUSE, etatLigne } from "./flotte.mjs";
 
 const base = { slug: "main", status: STATUS.STOPPED };
 
@@ -105,4 +109,27 @@ test("FALSIFICATION pause-heure-de-rendu : sous levier, l'heure manquante devien
   assert.equal(sabote.iso, new Date(maintenant).toISOString(), "le levier remet le défaut : une heure fabriquée au rendu");
   // Il ne touche qu'à l'heure MANQUANTE : une heure mesurée reste la sienne.
   assert.deepEqual(heureEtat({ ...base, stopped_at: SORTIE }, { sabote: true, maintenant }), { prefixe: "En pause", iso: SORTIE });
+});
+
+test("AVATAR : une demande passe devant tout ; arrete, endormi et erreur se dessinent en pause ; tout le reste, en file compris, actif", () => {
+  assert.equal(etatAvatar("attente"), "attente");
+  assert.deepEqual([...ETATS_PAUSE].sort(), ["arrete", "endormi", "erreur"], "decor : la table de pause de la flotte, que la regle suit");
+  for (const e of ETATS_PAUSE) assert.equal(etatAvatar(e), "pause", e);
+  for (const e of ["repos", "en-cours", "demarrage", "en-file", null]) assert.equal(etatAvatar(e), "actif", String(e));
+});
+
+test("AVATAR depuis l'agent : endormi, arrete et crash en pause ; en file actif, comme la flotte ; une demande attend", () => {
+  const arrete = { status: STATUS.STOPPED, stopped_at: "2026-09-16T00:00:00Z" };
+  assert.equal(etatAvatar(etatLigne({ ...arrete, suspendu: { raison: "idle" } })), "pause", "endormi");
+  assert.equal(etatAvatar(etatLigne(arrete)), "pause", "arrete");
+  assert.equal(etatAvatar(etatLigne(arrete, { sante: "dead" })), "pause", "sortie en echec : Erreur au libelle, pause a l'avatar");
+  assert.equal(etatAvatar(etatLigne({ status: STATUS.STOPPED, enFile: { position: 1 } })), "actif", "en file");
+  assert.equal(etatAvatar(etatLigne(arrete, { demandes: 1 })), "attente", "une demande passe devant la pause");
+  assert.equal(etatAvatar(etatLigne({ status: STATUS.IDLE })), "actif", "au repos");
+});
+
+test("FALSIFICATION avatar-pause-dessine-disponible : sous levier, un agent en pause se dessine actif", () => {
+  for (const e of ETATS_PAUSE) assert.equal(etatAvatar(e, { sabote: true }), "actif", e);
+  assert.equal(etatAvatar("attente", { sabote: true }), "attente", "le levier ne touche que la pause");
+  assert.notEqual(etatAvatar("endormi", { sabote: true }), etatAvatar("endormi"), "le levier change le rendu que le test AVATAR exige : il le fait rougir");
 });
