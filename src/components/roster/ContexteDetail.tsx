@@ -4,22 +4,23 @@
 // barre.
 //
 // Il ne MESURE rien : il PROJETTE ce que Lot 3 a déjà mesuré. La répartition
-// façon /context vient de getContextUsage (context.usage_detail), les compteurs
-// de st.usage. Toute la logique de sélection - et ses garanties "mesuré, jamais
-// fabriqué", "cache lu et créé séparés" - vit dans les sélecteurs purs
-// contexte-detail.mjs et barre-etat.mjs, testés sans visuel. Ici, l'affichage.
+// vient de getContextUsage (context.usage_detail), les compteurs de st.usage.
+// Toute la décision - et ses garanties « mesuré, jamais fabriqué », « les
+// différées hors du total », « une catégorie inconnue s'écrit », « cache lu et
+// créé séparés » - vit dans les sélecteurs purs contexte-detail.mjs et
+// barre-etat.mjs, testés sans visuel. Ici, l'affichage.
 //
-// FORME 1q + 1r (refonte V7, lot 2c ; maquette `detailHTML`) : le damier (une
-// case = la fenêtre divisée par 50) et sa légende, puis les compteurs en cadrans
-// ; le coût seul a droit à l'orange. Il s'ouvre DANS la fiche, au-dessus de la
-// barre (maquette `.ap-detail`), et non plus en surimpression : à 480 px de
-// large, une surimpression de 320 px masquait le fil qu'elle décrivait.
-// Rien de l'ancien détail ne se perd : toutes les catégories, les outils MCP et
-// les fichiers de mémoire restent dépliables sous le damier.
+// FORME /context (ordre 2026-09-15-2053, sous-lot C). Le damier 1q est retiré :
+// la vue reprend celle du CLI - titre « Fenêtre de contexte » avec l'occupé, la
+// fenêtre et le pourcentage mesurés ; une barre segmentée (les petites catégories
+// groupées sous « Autres ») ; une ligne par catégorie, TOUTES, les différées à part
+// et « non compté » ; puis les outils MCP, les agents personnalisés et les
+// fichiers mémoire, dépliables. Les compteurs 1r ne changent pas. Il s'ouvre DANS
+// la fiche, au-dessus de la barre, et défile au besoin (borné à 55 %).
 
-import type { RefObject } from "react";
-import { repartitionContexte } from "@/lib/contexte-detail.mjs";
-import { compteursSession, damierContexte } from "@/lib/barre-etat.mjs";
+import type { ReactNode, RefObject } from "react";
+import { vueContexte, type LigneContexte, type SectionContexte } from "@/lib/contexte-detail.mjs";
+import { compteursSession } from "@/lib/barre-etat.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatTokens, formatCout, formatDuree } from "@/lib/format";
 import { NonMesure } from "./NonMesure";
@@ -28,7 +29,31 @@ import type { ObservedState } from "@/lib/agentHost";
 /** Levier regle 9 (lot 2c) : cache lu et cache cree confondus en une somme. */
 const SABOTE_CACHE = uiSabotaged("cache-lu-cree-confondus");
 
-function Ligne({ nom, tokens, sous }: { nom: string; tokens: number; sous?: string }) {
+/** Leviers regle 9 de la vue (Lot 4, puis sous-lot C), injectes dans vueContexte. */
+const LEVIERS_VUE = {
+  inventee: uiSabotaged("contexte-detail-invente"),
+  differesComptes: uiSabotaged("contexte-differes-comptes"),
+  inconnueAvalee: uiSabotaged("contexte-categorie-inconnue-avalee"),
+};
+
+/** Une decimale, comme le CLI (« 45,9 % »). */
+const PCT = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function LigneCategorie({ l }: { l: LigneContexte }) {
+  return (
+    <div data-ligne-ctx={l.nom} className={l.differee ? "rk-ctx-ligne rk-ctx-ligne--differee" : "rk-ctx-ligne"}>
+      <span className="rk-pastille" data-pastille={l.texture} aria-hidden="true" />
+      <span className="rk-ctx-nom">{l.nom}</span>
+      <span className="rk-ctx-tokens tabular-nums">{formatTokens(l.tokens)}</span>
+      <span className="rk-ctx-pct tabular-nums">
+        {/* Une differee est HORS du total (le SDK l'exclut) : elle n'a pas de part. */}
+        {l.differee ? "non compté" : l.pct == null ? <NonMesure quoi="Part de la fenêtre" /> : `${PCT.format(l.pct)} %`}
+      </span>
+    </div>
+  );
+}
+
+function Element({ nom, sous, tokens }: { nom: string; sous?: string; tokens: number }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-[3px]">
       <span className="min-w-0 truncate text-rk-text">
@@ -37,6 +62,23 @@ function Ligne({ nom, tokens, sous }: { nom: string; tokens: number; sous?: stri
       </span>
       <span className="flex-none tabular-nums text-rk-strong">{formatTokens(tokens)}</span>
     </div>
+  );
+}
+
+function Depliable<T>({ cle, titre, section, children }: { cle: string; titre: string; section: SectionContexte<T> | null; children: ReactNode }) {
+  // Un champ que getContextUsage n'a pas rendu (ou vide) n'a pas de section : jamais « 0 ».
+  if (!section) return null;
+  return (
+    <details data-depliable={cle} className="rk-ctx-depliable">
+      <summary className="rk-ctx-resume">
+        <span className="rk-ctx-nom">{titre}</span>
+        <span className="rk-ctx-tokens tabular-nums">{formatTokens(section.tokens)}</span>
+        <span data-nombre className="rk-ctx-pct tabular-nums">
+          {section.nombre}
+        </span>
+      </summary>
+      <div className="rk-ctx-elements">{children}</div>
+    </details>
   );
 }
 
@@ -60,77 +102,70 @@ export function ContexteDetail({
 }) {
   // Les leviers sont INJECTÉS (uiSabotage est localStorage-only) : les sélecteurs
   // purs restent testables en node, les garanties vivent dans leurs vecteurs.
-  const rep = repartitionContexte(context, { sabote: uiSabotaged("contexte-detail-invente") });
-  const damier = damierContexte({ repartition: rep, fenetre: context?.window ?? null });
+  const vue = vueContexte(context, LEVIERS_VUE);
   const compteurs = compteursSession(usage, { sabote: SABOTE_CACHE });
-  const titre = [
-    "Contexte",
-    context?.total_tokens != null && context?.window != null
-      ? `${formatTokens(context.total_tokens)} / ${formatTokens(context.window)}`
-      : null,
-    damier ? `1 carré = ${formatTokens(damier.unite)}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const autres = vue?.segments.find((s) => s.membres);
+  const occupe =
+    vue?.total != null && vue.fenetre != null
+      ? `${formatTokens(vue.total)} / ${formatTokens(vue.fenetre)}${vue.percent != null ? ` (${Math.round(vue.percent)} %)` : ""}`
+      : null;
+  const titre = ["Fenêtre de contexte", occupe].filter(Boolean).join(" · ");
 
   return (
     <div ref={refBloc} role="region" aria-label="Détail du contexte" data-surface="contexte-detail" className="rk-detail">
       <div className="rk-detail-titre">{titre}</div>
-      {damier ? (
-        <div className="rk-detail-ligne">
-          <div data-damier aria-hidden="true" className="rk-damier">
-            {damier.cases.map((p, i) => (
-              <i key={i} data-case={p} />
-            ))}
-          </div>
-          <div className="rk-legende">
-            {damier.legende.map((l) => (
-              <div key={l.nom} data-legende={l.nom} className="rk-legende-ligne" title={l.detail?.join(", ")}>
-                <span className="rk-pastille" data-pastille={l.pastille} />
-                <span className="min-w-0 truncate">{l.nom}</span>
-                <span className="rk-legende-tokens tabular-nums">{formatTokens(l.tokens)}</span>
-                <span className="rk-legende-pct tabular-nums">{l.pct} %</span>
+      {vue ? (
+        <>
+          {vue.segments.length > 0 && (
+            <>
+              <div data-barre-ctx aria-hidden="true" className="rk-ctx-barre">
+                {vue.segments.map((s) => (
+                  <i
+                    key={s.nom}
+                    data-segment={s.nom}
+                    data-texture={s.texture}
+                    title={`${s.nom} · ${formatTokens(s.tokens)}`}
+                    // Largeur PROPORTIONNELLE aux tokens (flex-basis 0, aucune bordure
+                    // par segment) : la barre est une mesure, pas une decoration.
+                    style={{ flexGrow: s.tokens }}
+                  />
+                ))}
               </div>
+              {autres && (
+                <div data-autres className="rk-ctx-autres">
+                  Autres : {autres.membres?.join(", ")}
+                </div>
+              )}
+            </>
+          )}
+          <div data-liste-ctx className="rk-ctx-liste">
+            {vue.lignes.map((l) => (
+              <LigneCategorie key={`${l.nom}${l.differee ? "-d" : ""}`} l={l} />
             ))}
-            <div data-legende="libre" className="rk-legende-ligne rk-legende-ligne--libre">
-              <span className="rk-pastille" data-pastille="libre" />
-              <span>Libre</span>
-              <span className="rk-legende-tokens tabular-nums">{formatTokens(damier.libre.tokens)}</span>
-              <span className="rk-legende-pct tabular-nums">{damier.libre.pct} %</span>
-            </div>
           </div>
-        </div>
+          <Depliable cle="outils-mcp" titre="Outils MCP" section={vue.outilsMcp}>
+            {vue.outilsMcp?.elements.map((t) => (
+              <Element
+                key={`${t.serverName}/${t.name}`}
+                nom={t.name}
+                sous={t.isLoaded === false ? `${t.serverName} · non chargé` : t.serverName}
+                tokens={t.tokens}
+              />
+            ))}
+          </Depliable>
+          <Depliable cle="agents" titre="Agents personnalisés" section={vue.agents}>
+            {vue.agents?.elements.map((a) => (
+              <Element key={`${a.source}/${a.agentType}`} nom={a.agentType} sous={a.source} tokens={a.tokens} />
+            ))}
+          </Depliable>
+          <Depliable cle="memoire" titre="Fichiers mémoire" section={vue.memoire}>
+            {vue.memoire?.elements.map((f) => (
+              <Element key={f.path} nom={f.path} sous={f.type} tokens={f.tokens} />
+            ))}
+          </Depliable>
+        </>
       ) : (
         <NonMesure quoi="Répartition du contexte" />
-      )}
-
-      {rep && (
-        <details className="rk-detail-plus">
-          <summary className="rk-libelle-fin cursor-pointer">Toutes les catégories, outils MCP et mémoire</summary>
-          <div className="mt-2 flex flex-col divide-y divide-rk-line text-[12px] text-rk-mid">
-            <div className="pb-1.5">
-              {rep.categories.map((c) => (
-                <Ligne key={c.name} nom={c.name} tokens={c.tokens} />
-              ))}
-            </div>
-            {rep.mcpTools.length > 0 ? (
-              <div className="py-1.5">
-                <div className="rk-libelle-fin mb-1">Outils MCP</div>
-                {rep.mcpTools.map((t) => (
-                  <Ligne key={`${t.serverName}/${t.name}`} nom={t.name} sous={t.serverName} tokens={t.tokens} />
-                ))}
-              </div>
-            ) : null}
-            {rep.memoryFiles.length > 0 ? (
-              <div className="py-1.5">
-                <div className="rk-libelle-fin mb-1">Mémoire</div>
-                {rep.memoryFiles.map((f) => (
-                  <Ligne key={f.path} nom={f.path} sous={f.type} tokens={f.tokens} />
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </details>
       )}
 
       {compteurs ? (

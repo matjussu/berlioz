@@ -175,6 +175,15 @@ const SABOTAGES_UI = {
     "une cellule non mesuree de la barre d'etat se rend 0, comme une mesure : l'invariant 'null n'est pas 0' est perdu",
   "cache-lu-cree-confondus":
     "le cache lu et le cache cree se rendent comme une seule somme dans les deux compteurs du detail : 1r ne les distingue plus",
+  // VUE FACON /context (ordre 2026-09-15-2053, sous-lot C, 16/09). Le SDK exclut les
+  // categories differees (isDeferred) du total et de la grille, et une categorie qu'on
+  // ne connait pas doit s'ecrire sous son nom brut. Deux leviers, injectes dans le
+  // selecteur pur vueContexte (contexte-detail.mjs) par ContexteDetail.tsx. Vecteurs :
+  // contexte-detail.test.mjs et verify/barre-etat.verif.mjs (pages temoins).
+  "contexte-differes-comptes":
+    "la vue du contexte compte les categories differees comme occupees : la barre deborde la fenetre, contrairement au SDK",
+  "contexte-categorie-inconnue-avalee":
+    "une categorie de contexte hors de la liste connue disparait de la vue au lieu de s'ecrire sous son nom brut",
   // BARRE D'ETAT : CE QUI SE TAIT (ordre 2026-09-15-2053, sous-lot B, 15/09). Plan,
   // sous-agents et canal ne s'affichent que s'ils ont quelque chose a dire. Le defaut
   // que ce masquage rend possible est de taire une donnee PRESENTE : sous ce levier,

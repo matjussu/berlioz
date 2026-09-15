@@ -86,6 +86,8 @@ export interface ContexteUsageDetail {
   categories: { name: string; tokens: number; color: string; isDeferred?: boolean }[];
   mcpTools: { name: string; serverName: string; tokens: number; isLoaded?: boolean }[];
   memoryFiles: { path: string; type: string; tokens: number }[];
+  /** Agents personnalises (sous-lot C). Obligatoire cote SDK 0.3.215 ; `?` ici, un payload plus ancien peut ne pas le porter. */
+  agents?: { agentType: string; source: string; tokens: number }[];
   gridRows?: unknown[][];
   systemPromptSections?: { name: string; tokens: number }[];
   systemTools?: { name: string; tokens: number }[];

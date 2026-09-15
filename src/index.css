@@ -866,8 +866,9 @@
    * LE HUB DES REGLAGES - lot 6a (maquette berlioz-reglages.html, .sgrid
    * et .tile l.43-53).
    *
-   * LE NOM EST « REGLAGES-DAMIER », PAS « DAMIER ». `.rk-damier` existe deja :
-   * c'est la grille 10 x 12 px du detail de contexte (ContexteDetail.tsx).
+   * LE NOM EST « REGLAGES-DAMIER », PAS « DAMIER ». `.rk-damier` existait alors :
+   * c'etait la grille 10 x 12 px du detail de contexte (ContexteDetail.tsx), retiree
+   * au sous-lot C de l'ordre 2026-09-15-2053 avec le damier.
    * Premier jet du 15/09 : meme nom, et la regle du contexte, plus loin dans
    * le fichier, l'emportait - les sept tuiles s'empilaient dans des colonnes
    * de 12 px. Aucun instrument statique ne l'a vu (verify:jetons cherche les
@@ -3163,23 +3164,43 @@
   .rk-detail-ligne { display: flex; align-items: flex-start; gap: 18px; }
   .rk-detail-plus { margin-top: 10px; }
   /* 1q : le damier, 10 x 5 cases, une case = la fenetre divisee par 50. */
-  .rk-damier { display: grid; flex: none; grid-template-columns: repeat(10, 12px); grid-auto-rows: 12px; gap: 2px; }
-  .rk-damier i { border: 1px solid rgba(var(--rk-ink-rgb), .14); }
-  .rk-damier [data-case="encre"], .rk-pastille[data-pastille="encre"] { background: var(--rk-text); border-color: var(--rk-text); }
-  .rk-damier [data-case="hachure"], .rk-pastille[data-pastille="hachure"] { background-image: var(--rk-hachure); border-color: rgba(var(--rk-ink-rgb), .4); }
-  .rk-damier [data-case="hachure-orange"], .rk-pastille[data-pastille="hachure-orange"] { background-image: var(--rk-hachure-orange); border-color: color-mix(in srgb, var(--rk-accent) 50%, transparent); }
-  .rk-damier [data-case="orange"], .rk-pastille[data-pastille="orange"] { background: var(--rk-accent); border-color: var(--rk-accent); }
-  /* "Autres" : des rayures horizontales, une texture qu'aucune autre ne porte. */
-  .rk-damier [data-case="cadre"], .rk-pastille[data-pastille="cadre"] {
+  /* LA VUE FACON /context (ordre 2026-09-15-2053, sous-lot C) : elle remplace le damier 1q et sa
+     legende. Une barre segmentee dont chaque segment a une largeur PROPORTIONNELLE a ses tokens
+     (flex-grow pose en ligne, base 0, aucune bordure de segment qui fausserait la proportion) ; une
+     ligne par categorie ; trois depliables. Les remplissages sont ceux de la charte, communs a la barre
+     et aux pastilles ; la table categorie -> texture vit dans contexte-detail.mjs. */
+  .rk-ctx-barre { display: flex; height: 12px; margin-bottom: 6px; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
+  .rk-ctx-barre i { flex-basis: 0; min-width: 0; }
+  .rk-ctx-autres { margin-bottom: 10px; color: var(--rk-dim); font-size: 9px; letter-spacing: .06em; }
+  .rk-ctx-liste { display: flex; flex-direction: column; margin-bottom: 6px; }
+  .rk-ctx-ligne,
+  .rk-ctx-resume { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 10px; }
+  .rk-ctx-ligne--differee { color: var(--rk-dim); }
+  .rk-ctx-nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-ctx-tokens { color: var(--rk-dim); }
+  .rk-ctx-pct { width: 72px; flex: none; text-align: right; font-weight: 700; }
+  .rk-ctx-ligne--differee .rk-ctx-pct { font-weight: 400; }
+  .rk-ctx-depliable { border-top: 1px solid var(--rk-line); }
+  .rk-ctx-resume { cursor: pointer; list-style: none; }
+  .rk-ctx-resume::-webkit-details-marker { display: none; }
+  .rk-ctx-resume::before { content: "›"; width: 10px; flex: none; color: var(--rk-dim); }
+  .rk-ctx-depliable[open] > .rk-ctx-resume::before { transform: rotate(90deg); }
+  .rk-ctx-elements { padding: 2px 0 6px 18px; font-size: 11px; color: var(--rk-mid); }
+  .rk-pastille { width: 10px; height: 10px; flex: none; border: 1px solid var(--rk-rule); }
+  .rk-ctx-barre [data-texture="encre"], .rk-pastille[data-pastille="encre"] { background: var(--rk-text); border-color: var(--rk-text); }
+  .rk-ctx-barre [data-texture="hachure"], .rk-pastille[data-pastille="hachure"] { background-image: var(--rk-hachure); border-color: rgba(var(--rk-ink-rgb), .4); }
+  .rk-ctx-barre [data-texture="hachure-orange"], .rk-pastille[data-pastille="hachure-orange"] { background-image: var(--rk-hachure-orange); border-color: color-mix(in srgb, var(--rk-accent) 50%, transparent); }
+  .rk-ctx-barre [data-texture="orange"], .rk-pastille[data-pastille="orange"] { background: var(--rk-accent); border-color: var(--rk-accent); }
+  /* "Autres" et toute categorie sans texture propre : des rayures horizontales, qu'aucune autre ne porte. */
+  .rk-ctx-barre [data-texture="cadre"], .rk-pastille[data-pastille="cadre"] {
     border-color: var(--rk-rule);
     background-image: repeating-linear-gradient(0deg, transparent 0 3px, rgba(var(--rk-ink-rgb), .45) 3px 4px);
   }
-  .rk-legende { flex: 1; min-width: 0; }
-  .rk-legende-ligne { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
-  .rk-legende-ligne--libre { color: var(--rk-dim); }
-  .rk-pastille { width: 10px; height: 10px; flex: none; border: 1px solid var(--rk-rule); }
-  .rk-legende-tokens { margin-left: auto; color: var(--rk-dim); }
-  .rk-legende-pct { width: 36px; text-align: right; font-weight: 700; }
+  /* Le TAMPON d'autocompactage est reserve, pas occupe : un contour en tirets (le signe du
+     reserve dans la charte, .rk-carre--tiret), trace en outline pour ne pas elargir le segment. */
+  .rk-ctx-barre [data-texture="tiret"] { outline: 1px dashed var(--rk-rule); outline-offset: -2px; }
+  .rk-pastille[data-pastille="tiret"] { border-style: dashed; }
+  .rk-ctx-barre [data-texture="libre"], .rk-pastille[data-pastille="libre"] { background: transparent; }
   /* 1r : les compteurs en cadrans ; le cout seul a droit a l'orange. */
   .rk-compteurs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin-top: 14px; border: 1px solid var(--rk-rule); background: var(--rk-line); }
   .rk-compteur { display: flex; flex-direction: column; gap: 2px; background: var(--rk-bg); padding: 8px 10px; }
