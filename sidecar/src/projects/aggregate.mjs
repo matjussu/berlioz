@@ -456,6 +456,31 @@ export function gitActivity(repoPath) {
         const [sha, author, at, ...rest] = l.split("|");
         return { sha, author, at, subject: rest.join("|") };
       });
+    // LE NOMBRE TOTAL DE COMMITS (retouches R2 du lot 4, ordre 2026-09-15-1108).
+    // `commits` ci-dessus est une liste TRONQUEE a 10 : sa longueur n'est pas un
+    // total, et l'afficher comme tel serait le chiffre extrapole que la recette
+    // interdit. `git rev-list --count HEAD` compte tout ce qui est joignable
+    // depuis HEAD, en local, sans reseau.
+    //
+    // UN DEPOT SUPERFICIEL (clone --depth) N'A PAS SON HISTOIRE : son compte
+    // serait vrai pour la copie et faux pour le projet. Il rend donc `null`,
+    // c'est-a-dire « non mesure », jamais un nombre. Meme chose si git echoue :
+    // le reste de l'activite reste lisible.
+    //
+    // sabotage commits-total-extrapole : rend la longueur de la liste tronquee.
+    let commits_total = null;
+    if (sabotaged("commits-total-extrapole")) {
+      commits_total = commits.length;
+    } else {
+      try {
+        if (git(["rev-parse", "--is-shallow-repository"]) !== "true") {
+          const n = Number(git(["rev-list", "--count", "HEAD"]));
+          commits_total = Number.isInteger(n) ? n : null;
+        }
+      } catch {
+        commits_total = null;
+      }
+    }
     // URL du remote : lecture LOCALE de la config git, aucun appel reseau et
     // aucun token. Sert a proposer le lien du depot. Un depot sans remote
     // renvoie null - l'UI n'affiche alors pas de lien plutot qu'un lien mort.
@@ -474,6 +499,7 @@ export function gitActivity(repoPath) {
       clean: status.length === 0,
       dirty_files: status ? status.split("\n").length : 0,
       commits,
+      commits_total,
     };
   } catch (e) {
     // degradation propre : un depot illisible ne casse pas la vue
@@ -719,6 +745,19 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
     project?.archived,
     now
   );
+  //  - commits_total : la SOMME des totaux de TOUS les depots du projet, ou null.
+  //    Un seul depot illisible ou superficiel, et le total vaut null en entier :
+  //    une somme partielle presentee comme un total serait fausse sans le dire
+  //    (arbitrage du 15/09, ordre 2026-09-15-1108). Sans aucun depot : null
+  //    aussi ; l'ecran distingue les deux cas par `repos`, qu'il lit deja.
+  //    sabotage commits-total-somme-partielle : les depots non mesures sont
+  //    ignores et la somme des autres est rendue comme un total.
+  const sommePartielle = sabotaged("commits-total-somme-partielle");
+  const reposMesures = repos.filter((r) => r.available && Number.isInteger(r.commits_total));
+  const commitsTotal =
+    repos.length === 0 || (!sommePartielle && reposMesures.length !== repos.length)
+      ? null
+      : reposMesures.reduce((n, r) => n + r.commits_total, 0);
 
   // Decisions de PROJET (decisions.jsonl) : a distinguer des decisions
   // d'approbation du hub (approvals.recent) - deux natures, jamais fondues
@@ -841,12 +880,14 @@ export function buildDigest(workspaceDir, slug, { withGit = true, withGh = false
       tronque: scan.tronque,
     },
     // METADONNEES DERIVEES DE L'EN-TETE : langages (bytes), statut d'activite
-    // (actif/inactif/archive) et date du dernier commit. Toutes DEDUITES, jamais
-    // saisies - elles remplacent type/tags/source (differes : pas de champ vide).
+    // (actif/inactif/archive), date du dernier commit et nombre total de commits.
+    // Toutes DEDUITES, jamais saisies - elles remplacent type/tags/source
+    // (differes : pas de champ vide).
     metadonnees: {
       langages,
       statut,
       derniere_activite: derniereActivite,
+      commits_total: commitsTotal,
     },
     decisions,
     // LES ARBITRAGES EN ATTENTE DE CE PROJET. Filtres sur l'ATTRIBUT, jamais

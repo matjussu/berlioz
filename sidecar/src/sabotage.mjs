@@ -1129,6 +1129,17 @@ export const SABOTAGES = {
     "la bulle ignore le resume court et rend la consigne verbatim : le pave de vingt lignes revient en tete de fil (option A, ecartee le 10/09).",
   "consigne-repli-absent":
     "la consigne integrale n'est plus portee : le fil montre un resume sans aucun moyen de verifier ce qui a ete dit a l'agent.",
+
+  // --- nombre de commits d'un projet (retouches R2 du lot 4, 15/09) ---
+  //
+  // Deux visages du meme mensonge, un levier chacun. Le premier compte la liste
+  // tronquee a 10 (`git log -10`) comme si c'etait l'histoire. Le second rend la
+  // somme des seuls depots mesures comme le total d'un projet dont un depot
+  // n'est pas lisible ou superficiel.
+  "commits-total-extrapole":
+    "gitActivity rend la longueur de la liste de commits (tronquee a 10) comme nombre total : un depot de 12 commits en affiche 10.",
+  "commits-total-somme-partielle":
+    "le total d'un projet ignore ses depots non mesures et rend la somme des autres comme un total : un depot superficiel disparait du compte sans que rien ne le dise.",
 };
 
 /**

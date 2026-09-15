@@ -314,6 +314,41 @@ try {
     "P1c: l'activite git d'AVANT Roster est lisible au tableau de bord sans autre geste"
   );
 
+  // ---------- P1d : LA BARRE DE SPECS (retouches R2 du 15/09) ----------
+  // Recette de Matteo (ordre 2026-09-15-1108) : garder Statut, Cree et Derniere
+  // activite ; retirer Agents, Ouvertes, Livrees cette sem., Clos et Branche ;
+  // ajouter le nombre de commits. Le compte ATTENDU vient du DEPOT (git
+  // rev-list), ni de l'ecran ni du digest : un ecran qui recopie un digest faux
+  // s'accorderait avec lui. Ce depot a moins de 10 commits, donc ce verdict tient
+  // le RENDU ; le discriminant total / liste tronquee est tenu par test-projet
+  // (D18, 12 commits). Temoin : la specbar est lue (Statut y est), donc les
+  // absences mesurees sont des absences.
+  const specbar = await s.page.evaluate(() => {
+    const surface = document.querySelector('[data-surface="tableau-bord-projet"]');
+    const bar = surface?.querySelector(".rk-specbar");
+    return {
+      libelles: [...(bar?.querySelectorAll(".rk-spec .rk-libelle") ?? [])].map((e) => e.textContent.trim()),
+      commits: bar?.querySelector('[data-spec="commits"] b')?.textContent.trim() ?? null,
+      compteurs: surface?.querySelectorAll("[data-compteur]").length ?? -1,
+    };
+  });
+  const attenduCommits = Number(execSync(`git -C "${REPO}" rev-list --count HEAD`, { encoding: "utf8" }).trim());
+  check(
+    specbar.libelles.includes("Statut") && specbar.libelles.includes("Commits"),
+    `P1d (temoin): la specbar est lue, Statut et Commits y sont (${specbar.libelles.join(", ")})`
+  );
+  const specsRetirees = ["Agents", "Ouvertes", "Livrées cette sem.", "Clos", "Branche"].filter((l) =>
+    specbar.libelles.includes(l)
+  );
+  check(
+    specsRetirees.length === 0 && specbar.compteurs === 0,
+    `P1d: Agents, Ouvertes, Livrées cette sem., Clos et Branche ont quitte la specbar (restantes : ${specsRetirees.join(", ") || "aucune"}, compteurs=${specbar.compteurs})`
+  );
+  check(
+    specbar.commits === String(attenduCommits),
+    `P1d: la spec Commits porte le total du DEPOT (ecran=${specbar.commits}, git rev-list=${attenduCommits})`
+  );
+
   // ---------- P2 : les documents du dossier, et ce que l'ECRAN en fait ----------
   //
   // CE QUE CE BLOC MESURAIT AVANT, ET POURQUOI IL NE LE MESURE PLUS. Il jugeait

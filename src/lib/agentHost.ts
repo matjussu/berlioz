@@ -295,6 +295,10 @@ export interface RepoActivity {
   // (%ar) a ete RETIRE le 23/07 : un temps relatif n'a pas sa place dans un
   // cache pur (il derivait -> flaky D4). Cf aggregate.mjs.
   commits?: { sha: string; author: string; at: string; subject: string }[];
+  // Nombre TOTAL de commits joignables depuis HEAD (git rev-list --count), et non
+  // la longueur de `commits`, tronquee a 10. `null` = non mesure : depot
+  // superficiel, ou git en echec (aggregate.mjs, gitActivity).
+  commits_total?: number | null;
 }
 
 // Un asset = un DOCUMENT DECOUVERT en scannant le dossier du projet (chantier
@@ -391,6 +395,10 @@ export interface Metadonnees {
   statut: "actif" | "inactif" | "archive";
   // Date du dernier commit (le plus recent sur tous les depots), ou null.
   derniere_activite: string | null;
+  // Nombre total de commits du projet : la SOMME sur tous ses depots, ou null des
+  // qu'un seul depot n'est pas mesure (jamais une somme partielle), ou quand le
+  // projet n'a aucun depot.
+  commits_total: number | null;
 }
 
 export interface ProjectDigest {
