@@ -758,12 +758,82 @@ await s.rpc("project.create", { slug: "orientai", name: "OrientAI" });
   fs.rmSync(REPO_REMOTE, { recursive: true, force: true });
 }
 
+// ---------- D18 NOMBRE TOTAL DE COMMITS (retouches R2 du lot 4, 15/09) ----------
+// La liste `commits` est tronquee a 10 : un depot de 12 commits est le cas qui
+// DISCRIMINE un total d'une longueur de liste. Un clone superficiel n'a pas son
+// histoire : il rend null (non mesure). Un projet dont un depot n'est pas mesure
+// n'a pas de total : jamais une somme partielle presentee comme un total.
+// Falsification : ROSTER_SABOTAGE=commits-total-extrapole et
+// ROSTER_SABOTAGE=commits-total-somme-partielle doivent chacun faire rougir ce
+// bloc (BACKLOG, retouches R2, pour les verdicts exacts).
+{
+  const DOUZE = fs.mkdtempSync(path.join(os.tmpdir(), "roster-douze-"));
+  execFileSync("git", ["init", "-q", DOUZE]);
+  execFileSync("git", ["-C", DOUZE, "config", "user.email", "t@t.t"]);
+  execFileSync("git", ["-C", DOUZE, "config", "user.name", "Test"]);
+  for (let i = 1; i <= 12; i++) {
+    fs.writeFileSync(path.join(DOUZE, "f.txt"), `${i}\n`);
+    execFileSync("git", ["-C", DOUZE, "add", "."]);
+    execFileSync("git", ["-C", DOUZE, "commit", "-q", "-m", `commit ${i}`]);
+  }
+  const SUPERFICIEL = path.join(os.tmpdir(), `roster-superficiel-${process.pid}`);
+  fs.rmSync(SUPERFICIEL, { recursive: true, force: true });
+  execFileSync("git", ["clone", "-q", "--depth", "1", `file://${DOUZE}`, SUPERFICIEL]);
+
+  await s.rpc("project.create", { slug: "douze", name: "Douze", repos: [DOUZE] });
+  await s.rpc("project.create", { slug: "superficiel", name: "Superficiel", repos: [SUPERFICIEL] });
+  await s.rpc("project.create", { slug: "deux-complets", name: "Deux complets", repos: [DOUZE, REPO] });
+  await s.rpc("project.create", { slug: "mixte", name: "Mixte", repos: [DOUZE, SUPERFICIEL] });
+
+  const dz = await s.rpc("project.digest", { slug: "douze" });
+  check(
+    dz.repos[0]?.commits?.length === 10,
+    `D18 (temoin): la liste de commits est bien tronquee a 10 (${dz.repos[0]?.commits?.length})`
+  );
+  check(
+    dz.repos[0]?.commits_total === 12 && dz.metadonnees.commits_total === 12,
+    `D18a: le total est l'histoire du depot, pas la liste : 12 au depot et au projet (${dz.repos[0]?.commits_total}, ${dz.metadonnees.commits_total})`
+  );
+
+  const ds = await s.rpc("project.digest", { slug: "superficiel" });
+  check(
+    ds.repos[0]?.available === true && ds.repos[0]?.commits?.length === 1,
+    `D18b (temoin): le clone superficiel est lisible, 1 commit dans sa liste (${ds.repos[0]?.commits?.length})`
+  );
+  check(
+    ds.repos[0]?.commits_total === null && ds.metadonnees.commits_total === null,
+    `D18b: un depot superficiel n'a pas de total, il est non mesure et pas « 1 » (${ds.repos[0]?.commits_total}, ${ds.metadonnees.commits_total})`
+  );
+
+  const d2 = await s.rpc("project.digest", { slug: "deux-complets" });
+  const attenduDeux =
+    12 + Number(execFileSync("git", ["-C", REPO, "rev-list", "--count", "HEAD"], { encoding: "utf8" }).trim());
+  check(
+    d2.metadonnees.commits_total === attenduDeux,
+    `D18c (temoin): deux depots complets, le total est leur somme (${d2.metadonnees.commits_total}, attendu ${attenduDeux})`
+  );
+  const dm = await s.rpc("project.digest", { slug: "mixte" });
+  check(
+    dm.metadonnees.commits_total === null,
+    `D18c: un depot superficiel parmi deux, le projet n'a PAS de total, jamais une somme partielle (${dm.metadonnees.commits_total})`
+  );
+
+  const dv = await s.rpc("project.digest", { slug: "orientai" });
+  check(
+    dv.repos.length === 0 && dv.metadonnees.commits_total === null,
+    `D18d: sans depot, pas de total (${dv.metadonnees.commits_total})`
+  );
+
+  fs.rmSync(DOUZE, { recursive: true, force: true });
+  fs.rmSync(SUPERFICIEL, { recursive: true, force: true });
+}
+
 await s.stop();
 fs.rmSync(WS, { recursive: true, force: true });
 fs.rmSync(REPO, { recursive: true, force: true });
 console.log(
   failures === 0
-    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet (scan/racine) + registre (D14) + metadonnees (D15) + D11-D13 = PASS"
+    ? "\nTABLEAU DE BORD PROJET : D1-D9 + etancheite + reflet (scan/racine) + registre (D14) + metadonnees (D15) + D11-D13 + commits (D18) = PASS"
     : `\nTABLEAU DE BORD PROJET : ${failures} echec(s)`
 );
 process.exit(failures === 0 ? 0 : 1);

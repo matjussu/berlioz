@@ -24,7 +24,6 @@ import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 // dehors ou de dedans - on lirait deux projets la ou il n'y en a qu'un.
 import { illustrationProjet } from "@/lib/agentAvatar";
 import { formatClock, formatRelative } from "@/lib/format";
-import { estClos, estOuvert } from "@/lib/etat-ordre.mjs";
 // Tri des assets : selecteur PUR sorti du composant le 10/09 pour etre mesurable
 // (src/lib/assets-vue.test.mjs). On ne peut pas demander a un composant React,
 // sous node, dans quel ORDRE il a rendu ses vignettes.
@@ -42,6 +41,7 @@ import {
 } from "@/lib/liens-projet.mjs";
 import type { DepotResolu, LienProjet } from "@/lib/liens-projet.mjs";
 import { IconeProvider } from "../icones-provider";
+import { NonMesure } from "../NonMesure";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AssetCard } from "./AssetCard";
 // Le tiroir fichiers (lot 4c) : la planche de gauche qui porte la liste
@@ -191,8 +191,6 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
     </div>
   );
 }
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * LE VOCABULAIRE DES LIENS ET LA DERIVATION DU DEPOT ONT QUITTE CE FICHIER
@@ -803,25 +801,13 @@ export function ProjectDashboard({
     );
   }
 
-  const now = Date.now();
-  // LE PREDICAT EST REUTILISE, PAS REDIT (src/lib/etat-ordre.mjs).
-  //
-  // Cette ligne faisait `o.status !== "done"` et ignorait `clos` : le bureau
-  // affichait « 2 ouvertes » quand le telephone affichait « 1 ouverte », sur
-  // les memes donnees, pendant douze heures. Le telephone avait ete corrige a
-  // la PR 11, pas cette surface - parce que chaque endroit redisait le
-  // predicat au lieu de l'appeler, et que corriger l'un ne signale pas les
-  // autres.
-  const open = digest.orders.filter(estOuvert).length;
-  const clos = digest.orders.filter(estClos).length;
-  const doneThisWeek = digest.orders.filter(
-    (o) => o.done_at && now - new Date(o.done_at).getTime() < WEEK_MS,
-  ).length;
-  const involved = new Set(digest.orders.map((o) => o.to)).size;
-  // `repo` sert encore a la BRANCHE affichee dans la specbar. Le lien du depot,
-  // lui, n'est plus derive ici : le moteur le resout (digest.depot) et le
-  // bouton « Liens » du hero le porte, avec les autres.
-  const repo = digest.repos.find((r) => r.available);
+  // LES COMPTEURS D'ORDRES, LES AGENTS ET LA BRANCHE ONT QUITTE LA SPECBAR le
+  // 15/09 (recette de Matteo, ordre 2026-09-15-1108, R2), retires au titre de
+  // D7, et leurs calculs avec eux : un compte que personne n'affiche attend
+  // d'etre recable par erreur. Le predicat qu'ils appelaient reste la seule
+  // ecriture de la regle (src/lib/etat-ordre.mjs), et le telephone l'importe
+  // toujours pour son pouls (mobile/public/index.html l.22 et l.482, lu le
+  // 15/09) : c'est la que vit desormais le compte des ordres ouverts.
 
   // Activite recente : commits git locaux + decisions d'approbation reelles.
   const commits = digest.repos
@@ -951,42 +937,24 @@ export function ProjectDashboard({
           </div>
         )}
 
-        <div className="rk-spec">
-          <span className="rk-libelle">Agents</span>
-          <b className="text-[12px] text-rk-strong">
-            {involved > 0
-              ? `${involved} impliqué${involved > 1 ? "s" : ""}`
-              : "aucun impliqué"}
-          </b>
-        </div>
+        {/* LE NOMBRE DE COMMITS DU PROJET (recette du 15/09, R2) : la SOMME des
+            totaux de ses depots, calculee par le moteur (metadonnees.commits_total)
+            - JAMAIS la longueur de la liste de commits, tronquee a 10. `null` se
+            rend « non mesuré » : un depot superficiel ou illisible suffit, et
+            aucune somme partielle n'est presentee comme un total. Sans aucun
+            depot, la spec n'est pas rendue du tout, comme la branche avant elle.
 
-        {/* LES COMPTEURS PORTENT UNE MARQUE, et elle traverse le restyle
-            inchangee. Sans elle, l'accord entre cette surface et le telephone
-            n'est pas MESURABLE : on ne pourrait comparer que deux lectures du
-            meme digest, c'est-a-dire la donnee avec elle-meme - et ca resterait
-            vert le jour ou une des deux surfaces la lit de travers, qui est
-            exactement le defaut du 01/08. */}
-        <div className="rk-spec" data-compteur="ouvertes">
-          <span className="rk-libelle">Ouvertes</span>
-          <b className="text-[12px] tabular-nums text-rk-strong">{open}</b>
-        </div>
-        <div className="rk-spec" data-compteur="livrees">
-          <span className="rk-libelle">Livrées cette sem.</span>
-          <b className="text-[12px] tabular-nums text-rk-strong">{doneThisWeek}</b>
-        </div>
-        <div className="rk-spec" data-compteur="clos">
-          <span className="rk-libelle">Clos</span>
-          <b className="text-[12px] tabular-nums text-rk-strong">{clos}</b>
-        </div>
-
-        {repo?.branch && (
-          <div className="rk-spec">
-            <span className="rk-libelle">Branche</span>
-            <b className="text-[12px] text-rk-strong">{repo.branch}</b>
-            {repo.clean === false && (
-              <span className="text-[11.5px] text-rk-accent-txt">
-                {repo.dirty_files} modifié(s)
-              </span>
+            ONT QUITTE LA SPECBAR le meme jour, au titre de D7 : Agents, Ouvertes,
+            Livrées cette sem., Clos, et Branche avec son indicateur « N modifié(s) ».
+            La branche et l'etat de proprete ne se lisent plus au bureau ; le
+            telephone les affiche toujours dans son pouls (index.html l.810-812). */}
+        {digest.repos.length > 0 && (
+          <div className="rk-spec" data-spec="commits">
+            <span className="rk-libelle">Commits</span>
+            {typeof digest.metadonnees?.commits_total === "number" ? (
+              <b className="text-[12px] tabular-nums text-rk-strong">{digest.metadonnees.commits_total}</b>
+            ) : (
+              <NonMesure quoi="Nombre de commits" />
             )}
           </div>
         )}
@@ -1353,10 +1321,12 @@ export function ProjectDashboard({
           </Section>
 
           {/* LE DEPOT (V7 .sec-head "Dépôt" + liste de commits). Il porte les
-              COMMITS, et rien d'autre : la branche et l'etat de proprete vivent
-              dans la specbar, en haut, ou ils sont lus d'un coup d'oeil avec le
-              reste de l'identite du projet. Les redire ici en ferait deux
-              exemplaires a tenir d'accord.
+              COMMITS RECENTS, et rien d'autre. La branche et l'etat de proprete
+              ont quitte le bureau le 15/09 avec la specbar qui les portait
+              (recette de Matteo, R2) : ils ne sont PAS repris ici, ou ils
+              reviendraient sans que personne ne l'ait demande. Le NOMBRE total
+              de commits est dans la specbar ; la pastille de ce bandeau compte la
+              liste lue (au plus 10), pas l'histoire du depot.
 
               Ces commits sont LOCAUX (git de la racine, aggregate.mjs) et c'est
               tout ce qu'on affirme. Pas d'etat de CI, pas de derniere mise en
