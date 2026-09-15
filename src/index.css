@@ -814,6 +814,19 @@
   }
   .rk-carte-projet { box-shadow: none; }
   .rk-carte-projet:hover { box-shadow: var(--rk-ombre-dure) var(--rk-ombre); }
+  /* EN SOMBRE, L'OMBRE DE LA CARTE EST L'ENCRE DU MODE, pas le noir (recette de
+     Matteo du 15/09, ordre 2026-09-15-1108). `--rk-ombre` vaut #000 en sombre,
+     et la sonde du 15/09 a mesure ce que ca rendait au survol : `rgb(0, 0, 0)
+     6px 6px 0` sur un fond `rgb(12, 11, 10)`, une ombre invisible. Le clair,
+     mesure par la meme sonde, rend `rgb(23, 22, 20) 6px 6px 0` - l'encre de SON
+     mode - au survol seulement, rien au repos. Le miroir exact est donc l'encre
+     du mode sombre (#EDEBE4), au survol seulement : pas un #FFF pur.
+     PORTEE : la carte de la vitrine, et elle seule. `--rk-ombre` reste #000 pour
+     la plaque, le planning et le dock, ou l'arbitrage du lot 0b tient toujours
+     (« une ombre en encre claire serait un halo ») : Matteo l'a renverse pour
+     cette carte. `accueil-projets.verif.mjs` juge l'ombre CALCULEE dans les deux
+     modes. */
+  .dark .rk-carte-projet:hover { box-shadow: var(--rk-ombre-dure) var(--v7-encre); }
   /* LA PORTE DE CREATION est une carte de la grille, en pointille tant
      qu'on ne la survole pas (V7 .pcard--new) : le pointille dit qu'elle
      n'est pas un projet mais un emplacement. Elle ne prend JAMAIS l'ombre -
@@ -876,6 +889,80 @@
     background: var(--rk-bg);
     border: 1px solid var(--rk-rule);
   }
+
+  /* LE BOUTON « LIENS » DU HERO (V7 .liens, berlioz-projets.html l.74-82 et
+     l.361-368) : recette de Matteo du 15/09, ordre 2026-09-15-1108.
+
+     IL VIT DANS UN CADRE, PAS DANS LE HERO. `.rk-hero` coupe ce qui deborde
+     (comme la maquette), et le panneau des liens porte aussi l'edition, plus
+     haute que ce que le hero laisse de place : il descend donc HORS du hero,
+     sur la specbar. Le cadre ne fait rien d'autre que donner un repere au
+     bouton.
+
+     LES METRIQUES SONT CELLES DE LA MAQUETTE (bouton `.ext` : 10 px, gras,
+     .14em, 7 px sur 14 px ; lignes `.liens-list a` : 8 px sur 14 px, filet
+     d'encre a 25 %), plein d'encre au survol et tant qu'il est ouvert, chevron
+     qui se retourne. Les couleurs passent par les jetons (--rk-act et
+     --rk-act-fg sont l'encre pleine et son texte, comme `.rk-btn`), donc elles
+     s'inversent avec le theme. Le chevron ne s'anime pas : la maquette lui
+     donne une transition de .15 s, et un demi-tour d'un trait de 6 px ne porte
+     aucune information que l'etat plein du bouton ne dise deja. */
+  .rk-hero-cadre { position: relative; flex: none; }
+  .rk-liens { position: absolute; right: 24px; bottom: 16px; z-index: 30; }
+  .rk-liens-bouton {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--rk-text);
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+    cursor: pointer;
+  }
+  .rk-liens-bouton i {
+    display: block;
+    width: 6px;
+    height: 6px;
+    border-right: 1px solid currentColor;
+    border-bottom: 1px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .rk-liens-bouton:hover:not(:disabled),
+  .rk-liens[data-liens-ouvert="oui"] .rk-liens-bouton {
+    color: var(--rk-act-fg);
+    background: var(--rk-act);
+    border-color: var(--rk-act);
+  }
+  .rk-liens[data-liens-ouvert="oui"] .rk-liens-bouton i { transform: translateY(1px) rotate(-135deg); }
+  .rk-liens-bouton:disabled { cursor: default; }
+  .rk-liens-panneau {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    min-width: 100%;
+    width: max-content;
+    background: var(--rk-bg);
+    border: 1px solid var(--rk-rule);
+    border-top: 0;
+  }
+  .rk-liens-lien {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--rk-text);
+    border-bottom: 1px solid rgba(var(--rk-ink-rgb), .25);
+  }
+  a.rk-liens-lien:hover { color: var(--rk-act-fg); background: var(--rk-act); }
 
   /* LA BARRE DE SPECS. Chaque cellule est separee par un filet ESTOMPE et
      non par le filet plein : ce sont des champs d'une meme ligne, pas des

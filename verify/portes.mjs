@@ -75,6 +75,29 @@ export async function ouvrirTiroirFichiers(page) {
 }
 
 /**
+ * Ouvre le panneau des LIENS d'un projet depuis sa fiche.
+ *
+ * UNE PORTE NEUVE, 15/09 (recette de Matteo, ordre 2026-09-15-1108) : le bloc
+ * « Liens utiles » a quitte le corps de la fiche pour un bouton deroulant du
+ * hero. Ses portes internes (`data-bloc="liens-utiles"`, `data-liens-*`) n'ont
+ * pas change, mais elles n'existent dans le DOM qu'une fois le panneau ouvert :
+ * c'est ce geste-ci qui les rend atteignables.
+ *
+ * IDEMPOTENTE : le bouton BASCULE. Un vecteur qui l'appellerait sur un panneau
+ * deja ouvert le refermerait, et chercherait ensuite des portes disparues.
+ */
+export async function ouvrirLiens(page) {
+  const bouton = "[data-surface='tableau-bord-projet'] [data-testid='fiche-liens']";
+  await page.waitForSelector(bouton, { timeout: 15_000 });
+  if ((await page.getAttribute(bouton, "aria-expanded")) !== "true") await page.click(bouton);
+  await page.waitForFunction(
+    () => document.querySelector('[data-bloc="liens-utiles"]') !== null,
+    null,
+    { timeout: 10_000 },
+  );
+}
+
+/**
  * Ouvre la fiche d'un projet depuis la VITRINE, par sa carte.
  *
  * UNE PORTE NEUVE, apparue le 15/09 avec le retrait de la colonne laterale.

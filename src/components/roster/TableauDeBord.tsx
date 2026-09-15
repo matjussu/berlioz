@@ -27,6 +27,7 @@ import {
   plageCreneau,
   statutCreneau,
 } from "@/lib/tableau-de-bord.mjs";
+import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useHeureMinute } from "./Horloge";
@@ -53,16 +54,9 @@ const BOITE_GMAIL = "https://mail.google.com/mail/u/0/#inbox";
  */
 const AGENDA_GOOGLE = "https://calendar.google.com/calendar/u/0/r";
 
-/** Ouvre une adresse dans le navigateur du systeme (bureau) ; hors bureau
- *  (navigateur de dev, verification), un nouvel onglet. */
-async function ouvrirDehors(url: string) {
-  try {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(url);
-  } catch {
-    window.open(url, "_blank", "noopener");
-  }
-}
+// `ouvrirDehors` vivait ici jusqu'au 15/09. Elle est sortie dans
+// `@/lib/ouvrir-dehors` (importee en tete) quand les liens du projet en ont eu
+// besoin : deux appelants, une seule ecriture.
 
 // --- Agenda Google (lot 3 du 08/09) : etat de connexion + events reels. -----
 

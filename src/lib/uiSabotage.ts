@@ -464,6 +464,15 @@ const SABOTAGES_UI = {
   // d'avant le lot 3c : une alerte affirmee pour rien.
   "bloquee-alerte-a-vide":
     "la colonne Bloquee garde son aplat orange alors qu'elle ne contient aucune carte : l'ecran signale une alerte pour zero element",
+  // LES LIENS DU PROJET S'OUVRENT DEHORS (recette de Matteo du 15/09, ordre
+  // 2026-09-15-1108). Sous ce levier un lien redevient ce qu'il etait avant :
+  // une ancre `target="_blank"` sans geste, qui ne s'ouvrait pas au bureau
+  // (cause lue, pas mesuree : aucun navigateur headless ne reproduit la webview).
+  // liens-projet-geste.verif.mjs exige que le clic atteigne l'ouverture du
+  // systeme ; sous le levier il ne l'atteint plus, et un onglet s'ouvre a la
+  // place.
+  "liens-ancre-seule":
+    "un lien du projet redevient une ancre target=_blank sans geste : le clic ne passe plus par l'ouverture du systeme, la seule qui sorte de la webview du bureau",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

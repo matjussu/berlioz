@@ -486,6 +486,16 @@ poserEnveloppe(WS, env("order-blocked", {
     reason: "la cle d'API du fournisseur a expire, je ne peux pas continuer",
   }, "archiviste", "jarvis"));
 
+// LE TEMOIN MOTEUR DU RETRAIT « NON CLASSE / NON RATTACHE » (15/09), lu ICI,
+// avant que la page ne se connecte, et juge plus bas sur la fiche. Le pont est
+// mono-client : un appel pose par une seconde socket pendant que la page ecoute
+// lui fait perdre ses reponses (le dev-bridge le dit, ALERTE mono-client), et la
+// suite de ce vecteur en depend.
+const moteurNonClasse = {
+  orphelins: await rpc("project.unclassified").catch(() => null),
+  rejetes: await rpc("order.rejets").catch(() => null),
+};
+
 await rpc("ritual.create", {
   slug: "brief-matin",
   libelle: "Brief du matin",
@@ -681,22 +691,34 @@ try {
   });
 
   // -------------------------------------------------------------------------
-  // REJET SILENCIEUX - ce qui est jete doit se voir, et porter son motif.
+  // « NON CLASSE » ET « NON RATTACHE » : RETIRES DE LA FICHE, GARDES AU MOTEUR.
   //
-  // Ecrites AVANT le correctif et rouges sur le code qui portait le defaut. La
-  // troisieme est celle qui compte : sans la RAISON, on saurait qu'on a perdu
-  // quelque chose sans savoir quoi, ce qui ne vaut guere mieux que le silence.
+  // Les trois verdicts REJET qui vivaient ici (le tableau de bord montre ce que
+  // l'agregation a jete, son motif, sa raison) sont RETIRES le 15/09 avec les
+  // blocs qu'ils lisaient : recette de Matteo, ordre 2026-09-15-1108, nommes au
+  // titre de D7. Ils avaient ete ecrits rouges avant le correctif du 01/08, et
+  // la garantie qu'ils portaient n'est pas abandonnee : le telephone rend
+  // toujours le bloc « Non rattaché » avec sa raison (surfaces-filtrantes B7),
+  // et le moteur compte toujours ce qu'il jette (test:rejets).
+  //
+  // Ce qui les remplace dit la decision elle-meme, dans ses deux moities : la
+  // fiche ne montre plus ces listes, ET le moteur les expose toujours. Le
+  // premier verdict est le temoin du second - sans lui, une fiche muette sur un
+  // decor sans orphelin passerait pour un retrait reussi.
   // -------------------------------------------------------------------------
   {
     const tb = (await s.page.textContent("[data-surface='tableau-bord-projet']").catch(() => null)) ?? "";
-    check(/Non rattaché/i.test(tb), "REJET : le tableau de bord montre ce que l'agregation a jete");
+    const { orphelins, rejetes } = moteurNonClasse;
     check(
-      /ordre inconnu/i.test(tb),
-      "REJET : le motif est dit en clair, et distingue des deux autres natures"
+      (orphelins?.count ?? 0) > 0 && (rejetes?.count ?? 0) > 0,
+      `RETRAIT-NC temoin : le moteur expose toujours les ordres sans projet (${orphelins?.count}) et les enveloppes rejetees (${rejetes?.count})`
     );
     check(
-      /la cle d'API du fournisseur a expire/i.test(tb),
-      "REJET : la RAISON du blocage survit au rejet et s'affiche"
+      tb.length > 0 &&
+        !/Non classé/i.test(tb) &&
+        !/Non rattaché/i.test(tb) &&
+        !/la cle d'API du fournisseur a expire/i.test(tb),
+      "RETRAIT-NC : la fiche projet ne rend plus les listes « Non classé » et « Non rattaché »"
     );
   }
 

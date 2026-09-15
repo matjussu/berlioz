@@ -1,14 +1,13 @@
-// TABLEAU DE BORD PROJET (design 4a). Tout vient de project.digest /
-// project.unclassified : ordres du bus, approbations du hub, activite git
-// LOCALE, assets attaches. Rien n'est saisi a la main, rien n'est deduit d'un
-// chiffre qu'on n'a pas.
+// TABLEAU DE BORD PROJET (design 4a). Tout vient de project.digest : ordres du
+// bus, approbations du hub, activite git LOCALE, assets attaches. Rien n'est
+// saisi a la main, rien n'est deduit d'un chiffre qu'on n'a pas.
 //
 // Volontairement ABSENTS parce que le moteur ne les expose pas (arbitrage
 // Jarvis 21/07) : etat de CI et derniere mise en production. Un feu vert
 // invente serait le pire cas. Ils reviendront avec le niveau 2 de la spec
 // (jeton optionnel) - en attendant, pas d'emplacement vide qui reclame.
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type {
   AgentStatus,
   AssetEntry,
@@ -16,10 +15,9 @@ import type {
   Metadonnees,
   ProjectDigest,
   RegistreGroupe,
-  Unclassified,
-  Rejets,
 } from "@/lib/agentHost";
 import { agentHost } from "@/lib/agentHost";
+import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 // La couverture generee du hero (lot 4b) : LA MEME fonction que la vitrine, et
 // la meme graine prefixee `projet:`. Deux generateurs, ou deux graines, et le
 // meme projet porterait deux images differentes selon qu'on le regarde de
@@ -125,15 +123,25 @@ function segmentsLangages(meta: Metadonnees | undefined) {
   return segs;
 }
 
-/** Geste "consigner une decision" - meme discipline de provenance. */
+/**
+ * Geste "ajouter une decision".
+ *
+ * LA CASE « importée (avant Berlioz) » EST RETIREE DU FORMULAIRE le 15/09
+ * (recette de Matteo, ordre 2026-09-15-1108), et « Consigner » devient
+ * « Ajouter ». Ce qui part, c'est la SAISIE de l'etiquette depuis cet ecran, pas
+ * l'etiquette : les decisions deja importees gardent leur badge plus bas, et le
+ * verbe `project.decision` accepte toujours `provenance`
+ * (sidecar/src/projects/provenance.mjs, lu le 15/09). Une decision ajoutee ici
+ * part donc sans provenance, c'est-a-dire native - ce que
+ * `projets-ui.verif.mjs` (P3) lit sur le disque.
+ */
 function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
   const [titre, setTitre] = useState("");
   const [raison, setRaison] = useState("");
-  const [importe, setImporte] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
 
-  const consigner = async () => {
+  const ajouter = async () => {
     setOccupe(true);
     setErreur(null);
     try {
@@ -142,11 +150,9 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
         title: titre.trim(),
         rationale: raison.trim() || undefined,
         by: "ui",
-        provenance: importe ? "importee" : undefined,
       });
       setTitre("");
       setRaison("");
-      setImporte(false);
       onDone();
     } catch (e) {
       setErreur(String((e as Error)?.message ?? e));
@@ -172,22 +178,13 @@ function DecisionForm({ slug, onDone }: { slug: string; onDone: () => void }) {
           aria-label="Justification de la décision"
           onChange={(e) => setRaison(e.target.value)}
         />
-        <label className="flex items-center gap-1.5 text-[12px] text-rk-dim">
-          <input
-            type="checkbox"
-            checked={importe}
-            aria-label="Décision importée d'avant Berlioz"
-            onChange={(e) => setImporte(e.target.checked)}
-          />
-          importée (avant Berlioz)
-        </label>
         <button
           type="button"
           className="rk-btn-3"
           disabled={!titre.trim() || occupe}
-          onClick={consigner}
+          onClick={ajouter}
         >
-          {occupe ? "…" : "Consigner"}
+          {occupe ? "…" : "Ajouter"}
         </button>
       </div>
       {erreur && <div className="text-[12px] text-rk-accent-txt">{erreur}</div>}
@@ -229,8 +226,10 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
  * compte vraiment, par son avatar - reconnaissable sans convention. Partout
  * ailleurs le point redevient ce qu'il est : une puce de liste.
  */
-function Puce({ size = 7 }: { size?: number }) {
-  return <span className="flex-none bg-rk-dim" style={{ width: size, height: size }} />;
+function Puce() {
+  // La taille 6 n'etait demandee que par les blocs « Non classé » et « Non
+  // rattaché », retires le 15/09 : le prop est parti avec eux.
+  return <span className="flex-none bg-rk-dim" style={{ width: 7, height: 7 }} />;
 }
 
 function Section({
@@ -275,24 +274,49 @@ function Section({
 }
 
 /**
- * LE BLOC « LIENS UTILES » : tous les liens du projet au meme endroit, le depot
- * compris, et le seul endroit du produit ou ils se saisissent.
+ * LES LIENS DU PROJET, DANS LE BOUTON « LIENS » DU HERO (V7 .liens,
+ * berlioz-projets.html l.74-82 et l.361-368).
  *
- * CE QU'IL REPARE (chantier C3, 10/09). Il y avait deux moities qui ne se
- * parlaient pas : une section « Liens du projet » qui affichait des adresses que
- * PERSONNE ne pouvait saisir - aucun appel a `project.create` n'existait dans
- * tout `src/`, et le telephone disait pourtant a Matteo « se saisit sur le
- * bureau » - et un bouton « Dépôt » dans le pouls, derive du remote git, donc
- * absent des que le dossier n'etait pas un depot git. Les deux defauts avaient la
- * meme cause : un lien n'etait pas une chose qu'on pouvait POSSEDER.
+ * ILS ONT QUITTE LE CORPS DE LA FICHE le 15/09 (recette de Matteo, ordre
+ * 2026-09-15-1108) : le bloc « Liens utiles » ENTIER - la liste et le geste de
+ * saisie - passe dans un bouton deroulant en bas a droite du hero. Rien du geste
+ * n'est perdu (D7) : lister, modifier, ajouter, retirer, enregistrer, annuler et
+ * le refus nomme d'une adresse vivent dans le panneau, sous les memes portes
+ * `data-bloc="liens-utiles"` et `data-liens-*`. Deux elements sont retires et
+ * nommes : le bandeau de section « Liens utiles » et sa pastille de compte - le
+ * panneau ouvert montre les liens eux-memes.
  *
- * LA SECTION S'AFFICHE MEME VIDE, et c'est un renversement assume. Elle se
- * cachait a vide parce qu'« une section vide serait une invitation sans porte » -
- * l'argument etait juste tant qu'il n'y avait pas de porte. Il y en a une
- * maintenant, et c'est precisement quand un projet n'a aucun lien qu'il faut
+ * CE QUE LE BLOC AVAIT REPARE (chantier C3, 10/09), et qui tient toujours. Il y
+ * avait deux moities qui ne se parlaient pas : une section « Liens du projet »
+ * qui affichait des adresses que PERSONNE ne pouvait saisir - aucun appel a
+ * `project.create` n'existait dans tout `src/`, et le telephone disait pourtant
+ * a Matteo « se saisit sur le bureau » - et un bouton « Dépôt » dans le pouls,
+ * derive du remote git, donc absent des que le dossier n'etait pas un depot git.
+ * Les deux defauts avaient la meme cause : un lien n'etait pas une chose qu'on
+ * pouvait POSSEDER.
+ *
+ * LE BOUTON EXISTE MEME SANS LIEN, pour la raison qui faisait deja afficher la
+ * section vide : c'est precisement quand un projet n'a aucun lien qu'il faut
  * pouvoir en ajouter un.
+ *
+ * UN LIEN S'OUVRE DEHORS, par `ouvrirDehors` (plugin opener au bureau, repli
+ * `window.open` ailleurs), et plus par une ancre `target="_blank"`, qui ne
+ * s'ouvrait pas au bureau (recette du 15/09). L'ancre garde son `href` : un
+ * lecteur d'ecran lit toujours un lien, et son adresse reste lisible.
+ *
+ * LE PANNEAU S'OUVRE VERS LE BAS, ecart nomme a la maquette qui l'ouvre vers le
+ * haut sur une liste de trois liens. Le hero fait 210 px et coupe ce qui deborde
+ * (`overflow: hidden`, comme la maquette), et ce panneau porte aussi l'EDITION,
+ * dont chaque ligne ajoute un rang de champs : vers le haut, il serait rogne par
+ * le hero ou recouvrirait la barre haute. Il vit donc HORS du hero, dans
+ * `.rk-hero-cadre`, et descend sur la specbar. `liens-projet-geste.verif.mjs`
+ * (G0) exige que ses quatre coins soient les siens.
+ *
+ * UNE EDITION EN COURS NE SE FERME PAS EN SILENCE : ni le clic dehors, ni Echap,
+ * ni le bouton ne referment le panneau tant qu'on n'a pas enregistre ou annule.
+ * Refermer effacerait les lignes tapees sans rien dire.
  */
-function LiensUtiles({
+function LiensHero({
   slug,
   affichee,
   depot,
@@ -306,10 +330,12 @@ function LiensUtiles({
   depot: DepotResolu | null;
   onEcrit: () => void;
 }) {
+  const [ouvert, setOuvert] = useState(false);
   const [edition, setEdition] = useState(false);
   const [lignes, setLignes] = useState<{ label: string; url: string; genre?: string }[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState(false);
+  const cadre = useRef<HTMLDivElement>(null);
 
   // LEVIERS regle 9, lus ICI et injectes : `uiSabotaged` est localStorage-only,
   // donc inerte sous node - le module pur ne peut pas les lire lui-meme sans
@@ -319,6 +345,26 @@ function LiensUtiles({
     urlBrute: uiSabotaged("liens-url-brute"),
     schemaNonFiltre: uiSabotaged("liens-schema-non-filtre"),
   };
+  // LEVIER `liens-ancre-seule` : le lien redevient l'ancre d'avant le 15/09,
+  // sans geste. Il vit ICI parce que c'est ici que le defaut se commettrait.
+  const ancreSeule = uiSabotaged("liens-ancre-seule");
+
+  // Clic dehors et Echap referment le panneau - hors edition seulement.
+  useEffect(() => {
+    if (!ouvert || edition) return;
+    const dehors = (e: MouseEvent) => {
+      if (cadre.current && !cadre.current.contains(e.target as Node)) setOuvert(false);
+    };
+    const echap = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setOuvert(false);
+    };
+    document.addEventListener("mousedown", dehors);
+    window.addEventListener("keydown", echap);
+    return () => {
+      document.removeEventListener("mousedown", dehors);
+      window.removeEventListener("keydown", echap);
+    };
+  }, [ouvert, edition]);
 
   /**
    * L'ICONE, SEULEMENT QUAND ELLE DIT QUELQUE CHOSE.
@@ -338,7 +384,7 @@ function LiensUtiles({
     return id === "non-attribue" ? null : id;
   };
 
-  const ouvrir = () => {
+  const modifier = () => {
     // Les lignes partent de la liste AFFICHEE, donc avec le depot deja
     // pre-rempli - derivation comprise. C'est ce pre-remplissage qui rend le
     // geste « corriger le depot » possible sans le retaper, et `liensAEcrire`
@@ -382,123 +428,145 @@ function LiensUtiles({
   };
 
   return (
-    <Section
-      title="Liens utiles"
-      count={affichee.length}
-      action={
-        edition ? (
-          <span className="flex items-center gap-2">
-            <button type="button" data-liens-annuler className="rk-btn-3" disabled={occupe} onClick={() => setEdition(false)}>
-              Annuler
-            </button>
-            <button type="button" data-liens-enregistrer className="rk-btn-3" disabled={occupe} onClick={enregistrer}>
-              {occupe ? "…" : "Enregistrer"}
-            </button>
-          </span>
-        ) : (
-          <button type="button" data-liens-modifier className="rk-btn-3" onClick={ouvrir}>
-            Modifier
-          </button>
-        )
-      }
-    >
-      <div data-bloc="liens-utiles" className="flex flex-col gap-2">
-        {edition ? (
-          <>
-            {lignes.map((l, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="flex size-[15px] flex-none items-center justify-center">
-                  {iconeOuRien(l.url) && (
-                    <IconeProvider provider={iconeOuRien(l.url) as string} taille={15} className="text-rk-dim" />
-                  )}
-                </span>
-                <input
-                  className={`${CHAMP} w-[220px]`}
-                  data-lien-label={i}
-                  value={l.label}
-                  placeholder="libellé"
-                  aria-label={`Libellé du lien ${i + 1}`}
-                  onChange={(e) => majLigne(i, "label", e.target.value)}
-                />
-                <input
-                  className={`${CHAMP} flex-1`}
-                  data-lien-url={i}
-                  value={l.url}
-                  placeholder="adresse"
-                  aria-label={`Adresse du lien ${i + 1}`}
-                  onChange={(e) => majLigne(i, "url", e.target.value)}
-                />
-                {/* D'OU VIENT L'ADRESSE, dit seulement en edition. Sans cette
-                    phrase, un depot pre-rempli par la derivation se lirait comme
-                    une saisie deja faite, et Matteo croirait avoir donne une
-                    adresse qu'il n'a jamais donnee. */}
-                {l.genre === GENRE_DEPOT && depot?.source === "derive" && (
-                  <span className="whitespace-nowrap text-[11px] text-rk-faint">
-                    pré-rempli du dépôt git
+    <div ref={cadre} className="rk-liens" data-liens-ouvert={ouvert ? "oui" : "non"}>
+      <button
+        type="button"
+        data-testid="fiche-liens"
+        className="rk-liens-bouton"
+        aria-expanded={ouvert}
+        aria-controls={`liens-${slug}`}
+        disabled={edition}
+        title={edition ? "Enregistrez ou annulez la modification d'abord" : undefined}
+        onClick={() => setOuvert((o) => !o)}
+      >
+        Liens <i aria-hidden="true" />
+      </button>
+      {ouvert && (
+        <div id={`liens-${slug}`} data-bloc="liens-utiles" className="rk-liens-panneau">
+          {edition ? (
+            <div className="flex flex-col gap-2 p-3.5">
+              {lignes.map((l, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <span className="flex size-[15px] flex-none items-center justify-center">
+                    {iconeOuRien(l.url) && (
+                      <IconeProvider provider={iconeOuRien(l.url) as string} taille={15} className="text-rk-dim" />
+                    )}
                   </span>
-                )}
+                  <input
+                    className={`${CHAMP} w-[180px]`}
+                    data-lien-label={i}
+                    value={l.label}
+                    placeholder="libellé"
+                    aria-label={`Libellé du lien ${i + 1}`}
+                    onChange={(e) => majLigne(i, "label", e.target.value)}
+                  />
+                  <input
+                    className={`${CHAMP} w-[280px]`}
+                    data-lien-url={i}
+                    value={l.url}
+                    placeholder="adresse"
+                    aria-label={`Adresse du lien ${i + 1}`}
+                    onChange={(e) => majLigne(i, "url", e.target.value)}
+                  />
+                  {/* D'OU VIENT L'ADRESSE, dit seulement en edition. Sans cette
+                      phrase, un depot pre-rempli par la derivation se lirait comme
+                      une saisie deja faite, et Matteo croirait avoir donne une
+                      adresse qu'il n'a jamais donnee. */}
+                  {l.genre === GENRE_DEPOT && depot?.source === "derive" && (
+                    <span className="whitespace-nowrap text-[11px] text-rk-faint">
+                      pré-rempli du dépôt git
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="rk-btn-3"
+                    data-lien-retirer={i}
+                    aria-label={`Retirer le lien ${i + 1}`}
+                    onClick={() => setLignes((ls) => ls.filter((_, k) => k !== i))}
+                  >
+                    Retirer
+                  </button>
+                </div>
+              ))}
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   className="rk-btn-3"
-                  data-lien-retirer={i}
-                  aria-label={`Retirer le lien ${i + 1}`}
-                  onClick={() => setLignes((ls) => ls.filter((_, k) => k !== i))}
+                  data-liens-ajouter
+                  onClick={() => setLignes((ls) => [...ls, { label: "", url: "" }])}
                 >
-                  Retirer
+                  Ajouter un lien
+                </button>
+                <span className="flex items-center gap-2">
+                  <button type="button" data-liens-annuler className="rk-btn-3" disabled={occupe} onClick={() => setEdition(false)}>
+                    Annuler
+                  </button>
+                  <button type="button" data-liens-enregistrer className="rk-btn-3" disabled={occupe} onClick={enregistrer}>
+                    {occupe ? "…" : "Enregistrer"}
+                  </button>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              {affichee.length === 0 ? (
+                <div className="whitespace-nowrap px-3.5 py-3 text-[13px] text-rk-faint">
+                  Aucun lien. « Modifier » pour en ajouter un.
+                </div>
+              ) : (
+                affichee.map((l, i) =>
+                  l.url ? (
+                    <a
+                      key={`${l.label}-${i}`}
+                      href={l.url}
+                      {...(ancreSeule
+                        ? { target: "_blank", rel: "noreferrer" }
+                        : {
+                            onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+                              e.preventDefault();
+                              void ouvrirDehors(l.url);
+                            },
+                          })}
+                      className="rk-liens-lien"
+                    >
+                      {iconeOuRien(l.url) && (
+                        <IconeProvider provider={iconeOuRien(l.url) as string} taille={14} />
+                      )}
+                      {l.label} ↗
+                    </a>
+                  ) : (
+                    // Une ligne sans adresse ne produit PAS de lien : elle menerait
+                    // nulle part, et un lien mort se lit comme un defaut du produit.
+                    // On la garde visible, sans ancre, et on DIT ce qui manque -
+                    // « refusée » et « sans adresse » ne sont pas le meme manque.
+                    <span key={`${l.label}-${i}`} className="rk-liens-lien text-rk-faint">
+                      {l.label} · {l.refus === "schema" ? "adresse refusée" : "sans adresse"}
+                    </span>
+                  ),
+                )
+              )}
+              <div className="flex justify-end px-3.5 py-2.5">
+                <button type="button" data-liens-modifier className="rk-btn-3" onClick={modifier}>
+                  Modifier
                 </button>
               </div>
-            ))}
-            <div>
-              <button
-                type="button"
-                className="rk-btn-3"
-                data-liens-ajouter
-                onClick={() => setLignes((ls) => [...ls, { label: "", url: "" }])}
-              >
-                Ajouter un lien
-              </button>
+            </>
+          )}
+          {erreur && (
+            <div data-liens-erreur className="px-3.5 pb-3 text-[12px] text-rk-accent-txt">
+              {erreur}
             </div>
-          </>
-        ) : affichee.length === 0 ? (
-          <div className="text-[13px] text-rk-faint">
-            Aucun lien. « Modifier » pour en ajouter un.
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {affichee.map((l, i) =>
-              l.url ? (
-                <a
-                  key={`${l.label}-${i}`}
-                  href={l.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-1.5 text-[13px] text-rk-mid transition-colors hover:text-rk-accent-txt"
-                >
-                  {iconeOuRien(l.url) && (
-                    <IconeProvider provider={iconeOuRien(l.url) as string} taille={14} />
-                  )}
-                  {l.label} ↗
-                </a>
-              ) : (
-                // Une ligne sans adresse ne produit PAS de lien : elle menerait
-                // nulle part, et un lien mort se lit comme un defaut du produit.
-                // On la garde visible, sans ancre, et on DIT ce qui manque -
-                // « refusée » et « sans adresse » ne sont pas le meme manque.
-                <span key={`${l.label}-${i}`} className="text-[13px] text-rk-faint">
-                  {l.label} · {l.refus === "schema" ? "adresse refusée" : "sans adresse"}
-                </span>
-              ),
-            )}
-          </div>
-        )}
-        {erreur && (
-          <div data-liens-erreur className="text-[12px] text-rk-accent-txt">
-            {erreur}
-          </div>
-        )}
-      </div>
-    </Section>
+          )}
+        </div>
+      )}
+    </div>
   );
+}
+
+/** Le nombre d'items de la face A FAIRE, tous groupes confondus. Une seule
+ *  ecriture : le bandeau « Backlog » en fait sa pastille, la colonne son vide. */
+function totalRegistre(groupes: RegistreGroupe[]) {
+  return groupes.reduce((n, g) => n + g.items.length, 0);
 }
 
 /**
@@ -511,23 +579,23 @@ function LiensUtiles({
  * appelant, sans date. Le prop est retire avec la colonne plutot que garde
  * "au cas ou" - un prop sans appelant est du code mort qui pretend etre une
  * option.
+ *
+ * SON TITRE « À faire » EST RETIRE le 15/09 (recette de Matteo, ordre
+ * 2026-09-15-1108) : pose sous le bandeau « Backlog », il redisait la section.
+ * Le total qu'il portait a cote n'est pas perdu (D7) : il passe en pastille du
+ * bandeau, comme celui des « Décisions de projet ». Sous 1 la pastille se tait,
+ * et « Rien. » dit le vide a sa place.
  */
 function RegistreColonne({
-  titre,
   groupes,
   nameOf,
 }: {
-  titre: string;
   groupes: RegistreGroupe[];
   nameOf: (a?: string) => string;
 }) {
-  const total = groupes.reduce((n, g) => n + g.items.length, 0);
+  const total = totalRegistre(groupes);
   return (
     <div>
-      <div className="mb-3 flex items-baseline gap-2 text-[12.5px] font-semibold text-rk-dim">
-        {titre}
-        <span className="text-[11px] font-normal text-rk-faint">{total}</span>
-      </div>
       {total === 0 ? (
         <p className="text-[12px] text-rk-faint">Rien.</p>
       ) : (
@@ -564,22 +632,9 @@ function RegistreColonne({
   );
 }
 
-/**
- * Les trois motifs, dits en francais et distingues a l'ecran. Le dernier accuse
- * le MOTEUR et non le producteur : le retour etait rattachable, il a ete perdu
- * a la lecture. Le fondre avec les deux autres effacerait cette difference.
- */
-const LIBELLE_MOTIF: Record<string, string> = {
-  "sans-identifiant": "sans identifiant",
-  "retour-orphelin": "ordre inconnu",
-  "retour-hors-ordre": "lu avant son ordre",
-};
-
 export function ProjectDashboard({
   slug,
   digest,
-  unclassified,
-  rejets,
   agents,
   onDecide,
   onOpenAgent,
@@ -588,8 +643,6 @@ export function ProjectDashboard({
 }: {
   slug: string;
   digest: ProjectDigest | null;
-  unclassified: Unclassified | null;
-  rejets: Rejets | null;
   agents: Record<string, AgentStatus>;
   onDecide: (approvalId: string, decision: "approved" | "denied") => void;
   onOpenAgent: (slug: string) => void;
@@ -765,9 +818,9 @@ export function ProjectDashboard({
     (o) => o.done_at && now - new Date(o.done_at).getTime() < WEEK_MS,
   ).length;
   const involved = new Set(digest.orders.map((o) => o.to)).size;
-  // `repo` sert encore a la BRANCHE affichee dans le pouls. Le lien du depot,
-  // lui, n'est plus derive ici : le moteur le resout (digest.depot) et le bloc
-  // « Liens utiles » le porte, avec les autres.
+  // `repo` sert encore a la BRANCHE affichee dans la specbar. Le lien du depot,
+  // lui, n'est plus derive ici : le moteur le resout (digest.depot) et le
+  // bouton « Liens » du hero le porte, avec les autres.
   const repo = digest.repos.find((r) => r.available);
 
   // Activite recente : commits git locaux + decisions d'approbation reelles.
@@ -810,36 +863,47 @@ export function ProjectDashboard({
           qui ne vit que dans le type `Project` de la liste (useRoster.ts l.92-102).
           Le hero n'a donc que la couverture generee. Le porter demanderait un
           champ de plus sur le digest, cote moteur : hors de ce lot de front. */}
-      <div className="rk-hero">
-        <div
-          className="rk-hero-couverture"
-          aria-hidden="true"
-          dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${slug}`) }}
-        />
-        {/* LA PLAQUE mord d'un pixel sur le filet du hero : elle est POSEE sur
-            l'image, pas rangee dessous. Son ombre dure vient de `.rk-ombre-dure`
-            et non du CSS de `.rk-plaque` : @layer base annule toute box-shadow
-            qui ne porte pas cette classe. */}
-        <div className="rk-plaque rk-ombre-dure">
-          {/* LE LIBELLE CANONIQUE DU RETOUR, et la seule porte qui le porte sur
-              la surface (voir `onRetour` plus haut, et R1/R2 dans
-              accueil-projets.verif.mjs). */}
-          <button
-            type="button"
-            onClick={onRetour}
-            data-testid="fiche-retour"
-            aria-label="Revenir à tous les projets"
-            className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
-          >
-            ← Projets
-          </button>
-          <span
-            className="font-display text-[26px] leading-none tracking-[0.02em] text-rk-strong"
-            style={{ fontWeight: 400 }}
-          >
-            {digest.project?.name ?? slug}
-          </span>
+      {/* LE CADRE DU HERO. Il ne porte rien d'autre que le bouton « Liens »
+          (voir `LiensHero`) : le hero coupe ce qui deborde, et le panneau des
+          liens doit descendre au-dela. */}
+      <div className="rk-hero-cadre">
+        <div className="rk-hero">
+          <div
+            className="rk-hero-couverture"
+            aria-hidden="true"
+            dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${slug}`) }}
+          />
+          {/* LA PLAQUE mord d'un pixel sur le filet du hero : elle est POSEE sur
+              l'image, pas rangee dessous. Son ombre dure vient de `.rk-ombre-dure`
+              et non du CSS de `.rk-plaque` : @layer base annule toute box-shadow
+              qui ne porte pas cette classe. */}
+          <div className="rk-plaque rk-ombre-dure">
+            {/* LE LIBELLE CANONIQUE DU RETOUR, et la seule porte qui le porte sur
+                la surface (voir `onRetour` plus haut, et R1/R2 dans
+                accueil-projets.verif.mjs). */}
+            <button
+              type="button"
+              onClick={onRetour}
+              data-testid="fiche-retour"
+              aria-label="Revenir à tous les projets"
+              className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
+            >
+              ← Projets
+            </button>
+            <span
+              className="font-display text-[26px] leading-none tracking-[0.02em] text-rk-strong"
+              style={{ fontWeight: 400 }}
+            >
+              {digest.project?.name ?? slug}
+            </span>
+          </div>
         </div>
+        <LiensHero
+          slug={slug}
+          affichee={digest.liens_affiches ?? []}
+          depot={digest.depot ?? null}
+          onEcrit={onRefresh}
+        />
       </div>
 
       {/* LA BARRE DE SPECS (V7 .specbar).
@@ -985,17 +1049,10 @@ export function ProjectDashboard({
           peu garni. */}
       <div className="rk-fiche-corps">
         <div className="rk-fiche-colonne min-h-0 overflow-y-auto">
-          {/* LIENS UTILES, EN TETE. Le bouton « Dépôt » etait dans le pouls, donc
-              dans le premier ecran ; le bloc qui le remplace se pose ici, juste
-              en dessous, pour que le geste « ouvrir le dépôt » reste a la meme
-              hauteur d'oeil. Fusionner les liens sans garder cet acces aurait
-              rendu la page plus propre et le produit moins pratique. */}
-          <LiensUtiles
-            slug={slug}
-            affichee={digest.liens_affiches ?? []}
-            depot={digest.depot ?? null}
-            onEcrit={onRefresh}
-          />
+          {/* LES LIENS ONT QUITTE CETTE COLONNE le 15/09 pour le bouton « Liens »
+              du hero (voir `LiensHero`). La raison qui les posait ici en tete -
+              garder le geste « ouvrir le dépôt » dans le premier ecran - tient
+              toujours, et mieux : le hero est au-dessus de la specbar. */}
 
           {/* En attente de vous */}
           {digest.blockers.length > 0 && (
@@ -1074,8 +1131,8 @@ export function ProjectDashboard({
               (sidecar/src/mobile/public/index.html:550, rendu :663-671), qui
               n'est pas dans le perimetre de cet ordre. Retirer le calcul aurait
               donc casse le telephone, pas nettoye du code mort. */}
-          <Section title="Backlog">
-            <RegistreColonne titre="À faire" groupes={digest.backlog.a_faire} nameOf={nameOf} />
+          <Section title="Backlog" count={totalRegistre(digest.backlog.a_faire)}>
+            <RegistreColonne groupes={digest.backlog.a_faire} nameOf={nameOf} />
           </Section>
 
           {/* LES ARBITRAGES DE CE PROJET - les questions qui attendent encore,
@@ -1149,80 +1206,20 @@ export function ProjectDashboard({
             </div>
           </Section>
 
-          {/* Non classe : des ORDRES orphelins (ce que le moteur expose),
-              visibles et jamais absorbes dans un projet par devinette. */}
-          {unclassified && unclassified.count > 0 && (
-            <div className="pb-6">
-              <div className="mb-3 flex items-baseline gap-2.5">
-                <span className="text-[13px] font-semibold text-rk-dim">Non classé</span>
-                <span className="text-[12px] text-rk-ghost">sans projet rattaché</span>
-              </div>
-              <div className="flex flex-col">
-                {unclassified.orders.map((o) => (
-                  <div
-                    key={o.order_id}
-                    className="flex items-center gap-3 border-t border-rk-line-faint py-2.5"
-                  >
-                    <Puce size={6} />
-                    <span className="flex-1 truncate text-[13px] text-rk-mid">
-                      {o.title} · {nameOf(o.to)} · {formatRelative(o.dispatched_at)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              {unclassified.hint && (
-                <p className="mt-3 text-[11.5px] leading-relaxed text-rk-ghost">
-                  {unclassified.hint}
-                </p>
-              )}
-            </div>
-          )}
+          {/* LES BLOCS « NON CLASSÉ » ET « NON RATTACHÉ » ONT QUITTE LA FICHE le
+              15/09 (recette de Matteo, ordre 2026-09-15-1108, nommes au titre de
+              D7). Ils ne dependaient pas du projet ouvert : c'etait la MEME liste
+              globale, rendue sur chaque fiche - mesure en production le 15/09,
+              50 ordres sans projet, tous clos, et 2 enveloppes sans identifiant.
 
-          {/* CE QUE L'AGREGATION A JETE. Bloc SEPARE de « Non classe », et pas
-              une ligne de plus dedans : au-dessus ce sont des ordres mal ranges,
-              ici des enveloppes qui n'ont pas d'ordre du tout. Les fondre dirait
-              que c'est le meme probleme.
-
-              Jusqu'au 01/08 ces enveloppes disparaissaient en silence sur deux
-              `continue`. Le cas grave est un order-blocked orphelin : une raison
-              de blocage qui n'existait pour personne. */}
-          {rejets && rejets.count > 0 && (
-            <div className="pb-6">
-              <div className="mb-3 flex items-baseline gap-2.5">
-                <span className="text-[13px] font-semibold text-rk-dim">Non rattaché</span>
-                <span className="text-[12px] text-rk-ghost">
-                  {rejets.count} enveloppe{rejets.count > 1 ? "s" : ""} qu'aucun ordre ne réclame
-                </span>
-              </div>
-              <div className="flex flex-col">
-                {rejets.rejets.map((r) => (
-                  <div
-                    key={r.at + r.type + (r.order_id ?? "")}
-                    className="flex items-start gap-3 border-t border-rk-line-faint py-2.5"
-                  >
-                    <Puce size={6} />
-                    <span className="flex-1 text-[13px] text-rk-mid">
-                      <span className="rk-libelle-fin">{LIBELLE_MOTIF[r.motif] ?? r.motif}</span>{" "}
-                      {r.type}
-                      {r.order_id ? ` · ${r.order_id}` : ""} · {nameOf(r.from)} ·{" "}
-                      {formatRelative(r.at)}
-                      {/* LA RAISON SURVIT AU REJET. Sans elle on saurait qu'on a
-                          perdu quelque chose sans savoir quoi, ce qui ne vaut
-                          guere mieux que le silence. */}
-                      {r.raison && (
-                        <span className="mt-1 block text-[11.5px] leading-relaxed text-rk-ghost">
-                          {r.raison}
-                        </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              {rejets.hint && (
-                <p className="mt-3 text-[11.5px] leading-relaxed text-rk-ghost">{rejets.hint}</p>
-              )}
-            </div>
-          )}
+              CE QUI EST RETIRE, C'EST L'AFFICHAGE, rien d'autre (decision de
+              Matteo : « on les garde »). Les ordres restent au bus ; les verbes
+              `project.unclassified` et `order.rejets` repondent toujours ; un
+              ordre sans projet reste dit « non rattaché » sur les cartes du
+              planning et dans la fiche d'ordre ; le telephone garde sa section
+              « Non rattaché » (D5, surfaces-filtrantes B7). Ce que le bureau ne
+              montre plus : la liste de ces ordres, et la RAISON d'un blocage
+              orphelin, qui ne se lit plus qu'au telephone. */}
         </div>
 
         {/* LA COLONNE DROITE : les OBJETS du projet - ses documents, son depot,

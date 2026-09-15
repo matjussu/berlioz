@@ -385,8 +385,12 @@ export function RosterWindow() {
               projects={state.projects}
               selected={state.selectedProject}
               digest={state.digest}
-              unclassified={state.unclassified}
-              rejets={state.rejets}
+              /* `state.unclassified` et `state.rejets` ne sont plus passes : leur
+                 seul lecteur au bureau, les blocs « Non classé » et « Non
+                 rattaché » de la fiche, est retire le 15/09 (ordre
+                 2026-09-15-1108). useRoster les charge TOUJOURS, sans
+                 consommateur - le reducteur est un invariant de la refonte
+                 (conception §2), et ce reste est nomme au BACKLOG pour le sweep. */
               agents={state.agents}
               onSelect={r.selectProject}
               onNouveauProjet={() => setNouveauProjet(true)}

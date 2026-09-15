@@ -395,29 +395,77 @@ try {
   const surfaceAssets = await s.page.$('[data-surface="assets"]');
   if (surfaceAssets) await surfaceAssets.screenshot({ path: path.join(CAPTURES, "assets-liste-plate.png") });
 
-  // ---------- P3 : decisions consignees, LISIBLES, jamais fondues ----------
-  await s.page.fill("input[aria-label='Titre de la décision']", "framework choisi avant Roster");
-  await s.page.check('input[aria-label="Décision importée d\'avant Berlioz"]');
-  await s.page.click("button:text-is('Consigner')");
-  const t3 = Date.now();
-  while (lireDecisions().length < 1 && Date.now() - t3 < 15_000) {
-    await s.page.waitForTimeout(200);
-  }
+  // ---------- P3 : decisions, LISIBLES, jamais fondues ----------
+  //
+  // LA DECISION IMPORTEE EST POSEE PAR LE VERBE depuis le 15/09. Ce vecteur
+  // cochait la case « importée (avant Berlioz) » du formulaire ; la case est
+  // retiree (recette de Matteo, ordre 2026-09-15-1108) et le formulaire n'ecrit
+  // plus de provenance. Le verbe l'accepte toujours : c'est par lui que
+  // l'etiquette entre dans ce decor, et ce qui reste juge ICI est son RENDU.
+  await rpc("project.decision", {
+    slug: SLUG,
+    title: "framework choisi avant Roster",
+    by: "import",
+    provenance: "importee",
+  });
   check(
     lireDecisions()[0]?.provenance === "importee",
-    "P3: la decision importee porte l'etiquette sur le DISQUE"
+    "P3 (decor): la decision importee porte l'etiquette sur le DISQUE"
   );
-  await s.page.waitForFunction(
-    () => document.body.innerText.toLowerCase().includes("framework choisi avant roster"),
-    { timeout: 15_000 }
+  // LA PAGE EST RECHARGEE APRES L'APPEL. Le pont est mono-client : un appel pose
+  // par une seconde socket pendant que la page ecoute fait de celle-ci la
+  // derniere connectee, et le dev-bridge previent lui-meme que les autres
+  // « perdent les reponses » (ALERTE mono-client). Mesure du 15/09 : sans ce
+  // rechargement, les deux verdicts de visibilite plus bas ont rougi alors que le
+  // disque portait bien les deux decisions. Meme patron que `poser()` dans
+  // liens-projet-geste.verif.mjs.
+  await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+  await ongletHaut(s.page, "Projets");
+  await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("mon projet"), null, {
+    timeout: 30_000,
+  });
+  await ouvrirProjet(s.page, SLUG);
+  await s.page
+    .waitForFunction(() => document.body.innerText.toLowerCase().includes("framework choisi avant roster"), null, {
+      timeout: 30_000,
+    })
+    .catch(() => {});
+  // LE FORMULAIRE N'OFFRE PLUS LA CASE, ET SON BOUTON S'APPELLE « AJOUTER ».
+  // Chaque absence a son temoin dans le meme lecteur : le champ de titre est la
+  // (la case manque a un formulaire present), et « Ajouter » est la (« Consigner »
+  // manque a une rangee de boutons presente).
+  const formDecision = await s.page.evaluate(() => {
+    const libelles = [...document.querySelectorAll('[data-surface="tableau-bord-projet"] button')].map(
+      (b) => b.textContent?.trim()
+    );
+    return {
+      titre: document.querySelector("input[aria-label='Titre de la décision']") !== null,
+      caseImportee:
+        document.querySelector('input[aria-label="Décision importée d\'avant Berlioz"]') !== null ||
+        document.querySelector('[data-surface="tableau-bord-projet"] input[type="checkbox"]') !== null,
+      ajouter: libelles.includes("Ajouter"),
+      consigner: libelles.includes("Consigner"),
+    };
+  });
+  check(
+    formDecision.titre && !formDecision.caseImportee,
+    `P3: le formulaire de decision n'offre plus la case « importée » (titre=${formDecision.titre}, case=${formDecision.caseImportee})`
+  );
+  check(
+    formDecision.ajouter && !formDecision.consigner,
+    `P3: son bouton s'appelle « Ajouter » (ajouter=${formDecision.ajouter}, consigner=${formDecision.consigner})`
   );
   await s.page.fill("input[aria-label='Titre de la décision']", "decision native du jour");
   await s.page.fill("input[aria-label='Justification de la décision']", "parce que mesure");
-  await s.page.click("button:text-is('Consigner')");
+  await s.page.click("button:text-is('Ajouter')");
   const t4 = Date.now();
   while (lireDecisions().length < 2 && Date.now() - t4 < 15_000) {
     await s.page.waitForTimeout(200);
   }
+  check(
+    lireDecisions().length === 2 && (lireDecisions()[1]?.provenance ?? null) === null,
+    `P3: la decision AJOUTEE a l'ecran part SANS provenance, donc native (${JSON.stringify(lireDecisions()[1] ?? null)})`
+  );
   await settle(s.page, { extraMs: 400 });
   const ecranDecisions = await s.page.evaluate(() => document.body.innerText.toLowerCase());
   check(
