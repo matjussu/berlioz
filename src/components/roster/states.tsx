@@ -21,9 +21,15 @@
 //    devient illisible exactement au moment ou il compte le plus.
 
 import type { AgentStatus } from "@/lib/agentHost";
-import { formatClock, formatRelative } from "@/lib/format";
-import { statutAffiche } from "@/lib/etat-agent.mjs";
+import { formatClock } from "@/lib/format";
+import { heureEtat, statutAffiche } from "@/lib/etat-agent.mjs";
+import { STATUS } from "@/lib/status-agent.mjs";
+import { uiSabotaged } from "@/lib/uiSabotage";
 import { AgentAvatar } from "./AgentAvatar";
+import { NonMesure } from "./NonMesure";
+
+/** Levier regle 9 (ordre 2053) : sans instant d'arret mesure, l'heure du rendu. */
+const SABOTE_HEURE = uiSabotaged("pause-heure-de-rendu");
 
 /** Battement d'attente : un carre plein qui clignote, idiome du curseur. */
 function Battement({ className = "" }: { className?: string }) {
@@ -130,43 +136,63 @@ export function StartingState({ agent }: { agent: AgentStatus }) {
 
 export function StoppedState({
   agent,
+  sante = null,
   onRestart,
   approbationEnAttente = false,
 }: {
   agent: AgentStatus;
+  /** `observed.health.state` : une sortie en echec est une erreur, pas une pause. */
+  sante?: string | null;
   onRestart: () => void;
   approbationEnAttente?: boolean;
 }) {
-  // ÉTAT FIN (Lot 5) : endormi et en file d'attente sont des arrêts D'UNE AUTRE
-  // NATURE (réveil auto / créneau à venir), on le dit au lieu d'un "arrêté" plat.
-  const etat = statutAffiche(agent);
-  const endormi = etat.cle === "endormi";
+  // LA PAUSE (ordre 2026-09-15-2053, decision de Matteo). Trois ecrans, un seul
+  // geste chacun, et c'est le SEUL geste de reprise de la fiche : l'en-tete n'en
+  // offre plus (cycle-agent.mjs).
+  //  - EN PAUSE (arrete ou endormi) : "Reprendre".
+  //  - EN ERREUR (statut error, ou sortie en echec, health.state "dead") : "Relancer".
+  //  - EN FILE : son texte propre, inchange, bouton compris (exception nommee au BACKLOG).
+  // Le sous-titre "Démarré {relative}" est remplace : sur un agent qui ne tourne
+  // pas, il datait le demarrage et se lisait comme l'heure de l'arret. La ligne
+  // d'heure lit stopped_at, et rien d'autre (heureEtat, etat-agent.mjs).
+  const etat = statutAffiche(agent, { sante });
   const enFile = etat.cle === "en-file";
-  const titre = endormi
-    ? `${agent.name} est endormi`
-    : enFile
-      ? `${agent.name} est en file d'attente`
-      : `${agent.name} est arrêté`;
+  const erreur = etat.cle === STATUS.ERROR;
+  const heure = heureEtat(agent, { sante, sabote: SABOTE_HEURE });
+  const titre = enFile
+    ? `${agent.name} est en file d'attente`
+    : erreur
+      ? `${agent.name} est en erreur`
+      : `${agent.name} est en pause`;
   return (
-    <div className="rk-fade flex flex-1 items-center justify-center px-12">
+    <div
+      data-ecran-etat={enFile ? "en-file" : erreur ? "erreur" : "pause"}
+      className="rk-fade flex flex-1 items-center justify-center px-12"
+    >
       <div className="flex max-w-[70ch] flex-col items-start">
         <div className="mb-5 flex items-center gap-3.5">
           <AgentAvatar slug={agent.slug} taille={44} etat="arrete" />
           <div>
             <div className="rk-libelle-fort">{titre}</div>
-            <div className="rk-libelle mt-1">
-              {agent.started_at
-                ? `Démarré ${formatRelative(agent.started_at)}`
-                : "Aucune session en cours"}
-            </div>
+            {/* PATRON UNIQUE "X à [HH:MM | non mesuré]" (decision du 15/09, 21h35) :
+                le meme agent se lit pareil ici et sur la flotte. Sans instant
+                mesure, le creux du systeme ; jamais l'heure du rendu. */}
+            {heure && (
+              <div data-heure-etat className="rk-libelle mt-1 flex items-center gap-1.5">
+                <span>{heure.prefixe} à</span>
+                {heure.iso ? (
+                  <span className="tabular-nums">{formatClock(heure.iso)}</span>
+                ) : (
+                  <NonMesure quoi={erreur ? "Heure de l'erreur" : "Heure de la mise en pause"} />
+                )}
+              </div>
+            )}
           </div>
         </div>
         <div className="rk-prose mb-5">
-          {endormi
-            ? "Il a rendu sa RAM pour laisser la place. Sa mémoire et cette conversation sont conservées : il se réveille tout seul au premier message."
-            : enFile
-              ? `Le plafond d'agents éveillés est atteint${etat.position != null ? ` (${etat.position} en attente)` : ""}. Il démarrera dès qu'un créneau se libère.`
-              : "Son processus ne tourne pas sur cette machine. Sa mémoire et cette conversation sont conservées, tout reprendra exactement où vous en étiez."}
+          {enFile
+            ? `Le plafond d'agents éveillés est atteint${etat.position != null ? ` (${etat.position} en attente)` : ""}. Il démarrera dès qu'un créneau se libère.`
+            : "Mémoire et conversation conservées."}
         </div>
         {/* Choix assume V1 (arbitrage Matteo 22/07) : une demande en attente
             sur un agent arrete n'offre AUCUN geste de decision ici - on
@@ -178,12 +204,18 @@ export function StoppedState({
           <div className="mb-5 border border-rk-line border-l-[3px] border-l-rk-accent px-4 py-3">
             <span className="rk-prose block">
               Une approbation est en attente pour cet agent. Elle ne peut pas être décidée tant
-              qu’il est arrêté : démarrez-le pour voir la demande et trancher.
+              qu’il est {enFile ? "en file d’attente : relancez" : erreur ? "en erreur : relancez" : "en pause : reprenez"}-le
+              pour voir la demande et trancher.
             </span>
           </div>
         )}
-        <button type="button" onClick={onRestart} className="rk-btn">
-          Relancer {agent.name}
+        <button
+          type="button"
+          onClick={onRestart}
+          className="rk-btn"
+          data-action={enFile || erreur ? "relancer" : "reprendre"}
+        >
+          {enFile || erreur ? "Relancer" : "Reprendre"} {agent.name}
         </button>
       </div>
     </div>

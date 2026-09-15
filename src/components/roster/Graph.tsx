@@ -72,7 +72,7 @@ import {
   zoomAutourDe,
 } from "@/lib/graphe-layout.mjs";
 import { traficDepuisPulses, pulsesActifs, prochainReveil, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { statutAffiche } from "@/lib/etat-agent.mjs";
+import { heureEtat, statutAffiche } from "@/lib/etat-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { formatClock, formatRelative, formatTokens } from "@/lib/format";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
@@ -335,24 +335,37 @@ function Noeud({
 }) {
   const arrete = estArrete(agent);
   const etat = attente ? "attente" : arrete ? "arrete" : "actif";
-  // Etat fin (meme lecture que l'Accueil) : Endormi / En file expliquent
-  // POURQUOI l'agent est arrete, a la place d'un "Arrete" muet.
-  const fin = statutAffiche(agent);
+  // Etat fin, meme lecture que la fiche (etat-agent.mjs). Depuis la pause (ordre
+  // 2026-09-15-2053), endormi et arrete se lisent "en pause" sur la ligne d'heure ;
+  // le role ne nomme plus que ce qui s'explique autrement : la file, et l'erreur
+  // (un crash n'est pas une pause, la sante le dit).
+  const sante = obs?.health?.state ?? null;
+  const fin = statutAffiche(agent, { sante });
+  const enErreur = fin.cle === "error";
   const role = attente
     ? "Attend votre accord"
-    : (fin.libelle ?? agent.description ?? (arrete ? "Arrêté" : "Prêt"));
+    : fin.cle === "en-file"
+      ? (fin.libelle ?? "En file")
+      : enErreur
+        ? "Erreur"
+        : (agent.description ?? (arrete ? "En pause" : "Prêt"));
   // Jetons MESURES (usage.input+output), sinon rien a ecrire ici : le rendu du
   // non-mesure est decide plus bas, selon que l'agent vit ou non.
   const jetons = obs?.usage ? formatTokens(obs.usage.input_tokens + obs.usage.output_tokens) : null;
-  // Depuis quand la session tourne, ou "arret". Pour un agent arrete, l'heure
-  // d'arret n'est ecrite que si le moteur l'a MESUREE (stopped_at, stampe a la
-  // sortie du process) : jamais une heure derivee du rendu, qui mentirait apres
-  // un rechargement (regle 13). Sans started_at, pas de duree du tout : un tiret
+  // Depuis quand la session tourne, ou "en pause" / "erreur". L'heure n'est ecrite
+  // que si le moteur l'a MESUREE (stopped_at, stampe a la sortie du process, lu par
+  // heureEtat) : jamais une heure derivee du rendu, qui mentirait apres un
+  // rechargement (regle 13). Sans heure, le mot seul : la carte est trop serree pour
+  // le creux (arbitrage du 15/09, la fiche et la flotte le portent). En file, pas de
+  // ligne : le role le dit deja. Sans started_at, pas de duree du tout : un tiret
   // se lirait comme une valeur.
+  const heure = arrete ? heureEtat(agent, { sante }) : null;
   const duree = arrete
-    ? agent.stopped_at
-      ? `arrêt ${formatClock(agent.stopped_at)}`
-      : "arrêt"
+    ? heure
+      ? heure.iso
+        ? `${heure.prefixe.toLowerCase()} ${formatClock(heure.iso)}`
+        : heure.prefixe.toLowerCase()
+      : null
     : agent.started_at
       ? formatRelative(agent.started_at).replace(/^il\s*y\s*a\s*/u, "")
       : null;

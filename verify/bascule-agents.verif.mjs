@@ -218,7 +218,7 @@ try {
   // ce qui a ete dit redevient inaccessible, sauf qu'on peut y retourner a la
   // main, donc personne ne le signalera jamais.
   // -------------------------------------------------------------------
-  await s.page.click("button:has-text('Relancer Claudette')");
+  await s.page.click("button:has-text('Reprendre Claudette')");
   await s.page.waitForFunction(
     (sel) => {
       const t = document.querySelector(sel);

@@ -1,34 +1,37 @@
-// États fins d'un agent (Lot 5) : distinguer à l'écran Endormi d'Arrêté, et
-// rendre l'état cold-start / file d'attente. Le moteur émet déjà les events
-// (agent.suspendu / reveille / start-differe) ; ici on teste la LOGIQUE
-// d'affichage, pure et node-testable, câblée ensuite au reducer et aux vues.
+// États fins d'un agent (Lot 5), puis LA PAUSE (ordre 2026-09-15-2053) : la clé
+// d'état, le libellé commun "En pause" de l'endormi et de l'arrêté, l'erreur par
+// sortie en échec, et la ligne d'heure. Logique pure et node-testable, câblée
+// ensuite au reducer et aux vues.
 //
-// LA GARANTIE : un agent ENDORMI (suspendu, réveil auto au prochain message) ne
-// s'affiche PAS comme ARRÊTÉ (arrêt sans réveil). La distinction est TOUTE la
-// valeur du bouton Endormir (C4). Le levier endormi-comme-arrete (injecté, car
-// uiSabotage est localStorage-only) confond les deux -> le vecteur rougit.
+// GARANTIE RETIRÉE, ET DITE (règle 13). Jusqu'au 15/09, ce vecteur protégeait
+// "un endormi ne s'affiche pas comme un arrêté", sous le levier
+// endormi-comme-arrete. Matteo a fusionné les deux à l'écran (ordre 2053) : le
+// test de falsification de cette distinction est retiré avec elle. La CLÉ reste
+// distincte - le sommeil persiste, et Arrêter n'a pas de sens sur un endormi -,
+// c'est ce que les tests ci-dessous gardent. Le levier a changé de sens et vit
+// dans verify/endormir-ui.verif.mjs.
 //
-// `statutAffiche` rend une `cle` (endormi / en-file / <statut ordinaire>) et un
-// `libelle` UNIQUEMENT pour les états fins ; pour un statut ordinaire c'est
-// STATUS_LABEL[cle] côté appelant. On assert donc surtout sur `cle`.
+// GARANTIES NEUVES : un crash (health.state "dead") ne se lit pas "En pause" ; la
+// ligne d'heure ne lit que stopped_at, jamais l'heure du rendu (levier
+// pause-heure-de-rendu, qui doit rougir).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appliquerLifecycle, statutAffiche } from "./etat-agent.mjs";
+import { appliquerLifecycle, heureEtat, statutAffiche } from "./etat-agent.mjs";
 import { STATUS } from "./status-agent.mjs";
 
 const base = { slug: "main", status: STATUS.STOPPED };
 
-test("agent.suspendu -> Endormi, DISTINCT du statut ordinaire arrêté", () => {
+test("agent.suspendu -> clé endormi, libellé En pause ; la clé reste distincte d'un arrêt", () => {
   const a = appliquerLifecycle(base, { event: "agent.suspendu", params: { raison: "idle" } });
   const s = statutAffiche(a);
   assert.equal(s.cle, "endormi");
-  assert.equal(s.libelle, "Endormi");
+  assert.equal(s.libelle, "En pause");
   assert.equal(s.raison, "idle");
-  assert.notEqual(s.cle, STATUS.STOPPED); // pas rendu comme un stopped ordinaire
+  assert.notEqual(s.cle, STATUS.STOPPED, "la donnée reste distincte : seul le libellé est commun");
 });
 
-test("stopped SANS suspendu -> cle stopped, aucun libellé fin (l'appelant met Arrêté)", () => {
+test("stopped SANS suspendu -> clé stopped, aucun libellé dérivé (la puce met En pause)", () => {
   const s = statutAffiche({ slug: "x", status: STATUS.STOPPED });
   assert.equal(s.cle, STATUS.STOPPED);
   assert.equal(s.libelle, undefined);
@@ -56,23 +59,50 @@ test("start-differe efface un endormi (l'agent est requis, plus au repos)", () =
   assert.ok(a.enFile);
 });
 
-test("reveil-differe : pas d'effet sur l'état fin (l'agent reste Endormi)", () => {
+test("reveil-differe : pas d'effet sur l'état fin (l'agent reste endormi)", () => {
   let a = appliquerLifecycle(base, { event: "agent.suspendu", params: { raison: "idle" } });
   a = appliquerLifecycle(a, { event: "agent.reveil-differe", params: { raison: "RAM" } });
   assert.equal(statutAffiche(a).cle, "endormi");
 });
 
-test("FALSIFICATION endormi-comme-arrete : sous levier, l'endormi retombe sur stopped ordinaire", () => {
-  const a = appliquerLifecycle(base, { event: "agent.suspendu", params: { raison: "idle" } });
-  const honnete = statutAffiche(a);
-  const sabote = statutAffiche(a, { sabote: true });
-  assert.notDeepEqual(honnete, sabote, "le levier doit changer la sortie");
-  assert.equal(honnete.cle, "endormi");
-  assert.equal(sabote.cle, STATUS.STOPPED); // rendu comme un arrêt ordinaire : la distinction est perdue
-  assert.equal(sabote.libelle, undefined);
+test("SORTIE EN ÉCHEC : stopped et health dead -> erreur, jamais En pause", () => {
+  assert.deepEqual(statutAffiche(base, { sante: "dead" }), { cle: STATUS.ERROR, libelle: "Erreur", sortie: true });
+  assert.equal(statutAffiche(base, { sante: "stopped" }).cle, STATUS.STOPPED, "sortie 0 ou par signal : une pause");
+  assert.equal(statutAffiche(base).cle, STATUS.STOPPED, "santé inconnue : le statut, rien d'inventé");
+  // Les états dérivés passent devant : un endormi ou un agent en file n'est pas un crash.
+  assert.equal(statutAffiche({ ...base, suspendu: { raison: "idle" } }, { sante: "dead" }).cle, "endormi");
+  assert.equal(statutAffiche({ ...base, enFile: { position: 1 } }, { sante: "dead" }).cle, "en-file");
+  // Un vivant ne devient pas une erreur sur une santé périmée.
+  assert.equal(statutAffiche({ slug: "x", status: STATUS.IDLE }, { sante: "dead" }).cle, STATUS.IDLE);
 });
 
 test("drapeau périmé sur agent vivant : ignoré (la garde === STOPPED)", () => {
   const a = { slug: "x", status: STATUS.WORKING, suspendu: { raison: "idle" } };
   assert.equal(statutAffiche(a).cle, STATUS.WORKING);
+});
+
+const SORTIE = "2026-09-15T19:40:00.000Z";
+
+test("HEURE : stopped_at mesuré -> l'instant ; sans mesure -> iso null ; en file et vivant -> pas de ligne", () => {
+  assert.deepEqual(heureEtat({ ...base, stopped_at: SORTIE }), { prefixe: "En pause", iso: SORTIE });
+  assert.deepEqual(heureEtat(base), { prefixe: "En pause", iso: null }, "jamais démarré : le creux, pas une heure");
+  assert.deepEqual(heureEtat({ ...base, suspendu: { raison: null } }), { prefixe: "En pause", iso: null }, "endormi restauré du disque");
+  assert.deepEqual(heureEtat({ ...base, stopped_at: SORTIE }, { sante: "dead" }), { prefixe: "Erreur", iso: SORTIE });
+  assert.deepEqual(
+    heureEtat({ slug: "x", status: STATUS.ERROR, stopped_at: SORTIE }),
+    { prefixe: "Erreur", iso: null },
+    "statut error vivant : aucune heure mesurée, même si un stopped_at traîne",
+  );
+  assert.equal(heureEtat({ ...base, enFile: { position: 2 } }), null);
+  assert.equal(heureEtat({ slug: "x", status: STATUS.IDLE }), null);
+});
+
+test("FALSIFICATION pause-heure-de-rendu : sous levier, l'heure manquante devient celle du rendu", () => {
+  const maintenant = Date.parse("2026-09-15T21:00:00.000Z");
+  const honnete = heureEtat(base, { maintenant });
+  const sabote = heureEtat(base, { sabote: true, maintenant });
+  assert.equal(honnete.iso, null);
+  assert.equal(sabote.iso, new Date(maintenant).toISOString(), "le levier remet le défaut : une heure fabriquée au rendu");
+  // Il ne touche qu'à l'heure MANQUANTE : une heure mesurée reste la sienne.
+  assert.deepEqual(heureEtat({ ...base, stopped_at: SORTIE }, { sabote: true, maintenant }), { prefixe: "En pause", iso: SORTIE });
 });

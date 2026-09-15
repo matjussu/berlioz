@@ -82,7 +82,7 @@ test("medias sortants : document envoye, et envoi refuse (echec visible)", async
   await page.goto("/");
   await page.waitForFunction(appMontee, { timeout: 30_000 });
   await ouvrirAgent(page, "Jarvis");
-  await page.click("button:has-text('Relancer Jarvis')");
+  await page.click("button:has-text('Reprendre Jarvis')");
   await page.waitForFunction(
     () => {
       const t = document.querySelector("main textarea");

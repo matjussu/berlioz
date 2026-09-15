@@ -114,7 +114,7 @@ try {
   await s.page.setViewportSize({ width: 1440, height: 900 });
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await ouvrirAgent(s.page, "Jarvis");
-  await s.page.click("button:has-text('Relancer Jarvis')");
+  await s.page.click("button:has-text('Reprendre Jarvis')");
   await s.page.waitForFunction(
     (f) => {
       const t = document.querySelector(`${f} textarea`);
@@ -329,8 +329,12 @@ try {
   );
   await s.page.screenshot({ path: path.join(OUT, "composeur-480.png"), clip: await s.page.$eval(FICHE, (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.bottom - 220, width: r.width, height: 220 }; }) });
 
-  // Le texte d'attente d'un agent arrete tient dans la saisie.
-  await s.page.click(`${FICHE} [data-action="arreter"]`);
+  // Le texte d'attente d'un agent en pause tient dans la saisie. Arreter vit dans
+  // Reglages > Moteur depuis l'ordre 2053 : on y va, on arrete, on referme.
+  await s.page.click(`${FICHE} [data-action="reglages"]`);
+  await s.page.click(`${FICHE} button[role="tab"][data-onglet="moteur"]`);
+  await s.page.click(`${FICHE} [data-surface="reglages-agent"] [data-action="arreter"]`);
+  await s.page.click(`${FICHE} [data-action="reglages"]`);
   await s.page.waitForFunction((f) => document.querySelector(`${f} textarea`)?.disabled === true, FICHE, { timeout: 12_000 });
   const attente = await s.page.evaluate((f) => {
     const t = document.querySelector(`${f} textarea`);

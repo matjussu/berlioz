@@ -64,8 +64,8 @@ try {
   await settle(s.page, { extraMs: 400 });
   await s.page.screenshot({ path: "verify/captures/fenetre-agent-arrete.png" });
 
-  // Relancer Main (vrai agent.start). Le panneau est deja ouvert.
-  await s.page.click("button:has-text('Relancer Main')");
+  // Reprendre Main (vrai agent.start). Le panneau est deja ouvert.
+  await s.page.click("button:has-text('Reprendre Main')");
   await s.page.waitForFunction(
     () => {
       const t = document.querySelector("main textarea");

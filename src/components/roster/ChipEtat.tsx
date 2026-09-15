@@ -24,6 +24,13 @@
 // 16 px). Chaque etat se distingue aussi au TRAIT (plein / tirets), a la
 // TEXTURE (unie / hachuree) et a la PUCE (carre plein / carre creux) - les
 // classes vivent dans `@layer components` de index.css, pas ici.
+//
+// LA PAUSE (ordre 2026-09-15-2053, decision de Matteo). Le canva distinguait
+// "endormi (≠ arrete)". Les deux se lisent desormais "En pause", sous UNE forme :
+// la hachure, l'entre-deux, qui etait celle de l'endormi. Garder deux textures
+// sous un meme mot aurait conserve une distinction que plus rien n'explique. Les
+// CLES restent separees (la donnee l'est). Et un crash ne se lit pas "En pause" :
+// une sortie en echec prend la forme de l'erreur (ChipEtatAgent, `sante`).
 
 import { STATUS } from "@/lib/status-agent.mjs";
 import type { AgentStatus } from "@/lib/agentHost";
@@ -60,16 +67,16 @@ const ETATS: Record<CleEtat, Forme> = {
   // EN COURS : le seul plein d'encre. C'est ce qui doit sauter aux yeux dans
   // une colonne de huit agents.
   [STATUS.WORKING]: { libelle: "En cours", variante: "rk-chip-etat--plein", puce: "plein" },
-  // ARRETE : cadre en TIRETS. La prise est debranchee, et le trait le dit sans
-  // qu'on ait a lire.
-  [STATUS.STOPPED]: { libelle: "Arrêté", variante: "rk-chip-etat--coupe", puce: "creux" },
+  // EN PAUSE (un arret ordinaire) : meme forme que l'endormi, ci-dessous. Il
+  // portait le cadre en TIRETS de la prise debranchee jusqu'a la fusion.
+  [STATUS.STOPPED]: { libelle: "En pause", variante: "rk-chip-etat--dodo", puce: "aucune" },
   // ERREUR : plein d'orange. L'orange marque ce sur quoi on peut agir, et une
   // erreur appelle un geste - c'est le seul etat d'agent qui y a droit.
   [STATUS.ERROR]: { libelle: "Erreur", variante: "rk-chip-etat--alerte", puce: "plein" },
-  // ENDORMI : hachure. Il a rendu sa RAM, il se reveille tout seul au premier
-  // message - ce n'est ni un arret ni une activite, et la texture dit cet
-  // entre-deux mieux qu'un troisieme gris.
-  endormi: { libelle: "Endormi", variante: "rk-chip-etat--dodo", puce: "aucune" },
+  // EN PAUSE (un endormi) : hachure. Il a rendu sa RAM et se reveille au premier
+  // message - ni un arret franc ni une activite, et la texture dit cet entre-deux
+  // mieux qu'un troisieme gris.
+  endormi: { libelle: "En pause", variante: "rk-chip-etat--dodo", puce: "aucune" },
   // EN FILE : vivant en intention, arrete en fait. Cadre ordinaire, puce
   // creuse ; la position est ajoutee par l'appelant au libelle.
   "en-file": { libelle: "En file", variante: "", puce: "creux" },
@@ -110,12 +117,21 @@ export function ChipEtat({
 
 /**
  * L'etat d'un agent, derive de la MEME source que partout ailleurs :
- * `statutAffiche` (etat-agent.mjs, module pur deja teste et deja falsifiable
- * par le levier `endormi-comme-arrete`). Ce composant ne re-derive rien - il
- * ne fait que choisir la forme du badge.
+ * `statutAffiche` (etat-agent.mjs, module pur et teste). Ce composant ne
+ * re-derive rien - il ne fait que choisir la forme du badge. `sante` est
+ * `observed.health.state` : sans elle, un crash se lirait "En pause".
  */
-export function ChipEtatAgent({ agent, className = "" }: { agent: AgentStatus; className?: string }) {
-  const e = statutAffiche(agent);
+export function ChipEtatAgent({
+  agent,
+  sante = null,
+  className = "",
+}: {
+  agent: AgentStatus;
+  sante?: string | null;
+  className?: string;
+}) {
+  const e = statutAffiche(agent, { sante });
+  if (e.sortie) return <ChipEtat etat={STATUS.ERROR} className={className} />;
   if (e.cle === "en-file") {
     return (
       <ChipEtat

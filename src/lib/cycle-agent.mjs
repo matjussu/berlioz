@@ -1,83 +1,85 @@
-// LES GESTES DE CYCLE DE VIE D'UNE FICHE : endormir, reveiller, relancer,
-// arreter - lequel est offert, et lequel a un sens dans l'etat reel de l'agent.
+// LES GESTES DE CYCLE DE VIE D'UNE FICHE : mettre en pause, arreter - lequel est
+// offert, et lequel a un sens dans l'etat reel de l'agent.
 //
-// Refonte V7, lot 2a (ordre du 11/09, 14h20) : "Endormir / reveiller / arreter
-// depuis l'en-tete, etats Endormi et Arrete distincts (etat-agent.mjs), bouton
-// desactive quand le geste n'a pas de sens". Module PUR, patron etat-agent.mjs.
+// Refonte V7, lot 2a (ordre du 11/09, 14h20), puis LA PAUSE (ordre 2026-09-15-2053,
+// decision de Matteo). Module PUR, patron etat-agent.mjs.
 //
-// DEUX EMPLACEMENTS, pas trois boutons. Le premier porte le verbe qui a un sens
-// dans l'etat : on endort un agent vivant, on REVEILLE un endormi, on RELANCE
-// un arrete. Le verbe differe entre endormi et arrete, et c'est voulu : la
-// difference entre les deux etats se lit alors aussi dans le geste, pas
-// seulement dans la puce. Le second est Arreter.
+// UN SEUL VERBE EN EN-TETE, et seulement sur un agent vivant ou qui demarre :
+// "Mettre en pause" (agent.suspend). Sur un agent en pause, en erreur ou en file,
+// l'ecran d'etat (states.tsx) porte l'UNIQUE geste de reprise : `principal` vaut
+// alors null et l'en-tete n'offre plus rien. Avant, l'en-tete ET le corps offraient
+// chacun leur bouton de reprise : c'etait le doublon.
 //
-// CE QUE LE MOTEUR SAIT FAIRE, lu dans le code le 11/09 (sidecar/src/supervisor.mjs) :
-//   - `agent.suspend` (l.4660) endort un agent vivant, et REFUSE un agent deja
-//     arrete (`suspendu: false`).
-//   - `agent.start` -> `startAgent` (l.2104) reveille un endormi : il le retire
-//     de `suspendus` et efface son etat persiste (`marquerReveille`).
-//   - `agent.stop` -> `stopAgent` (l.3350) n'agit QUE sur un enfant vivant
-//     (`entry?.child && entry.status !== STOPPED`). Sur un endormi, il ne fait
-//     rien : l'agent reste dans `suspendus` et se reveillera au premier message.
-//     Sur un agent en file, il ne le retire pas de `startQueue`. Offrir "Arreter"
-//     dans ces deux etats serait peindre une porte qui ne s'ouvre pas : le
-//     bouton est desactive, et sa raison le dit. Le moteur ne bouge pas pendant
-//     la refonte (spec §2) : c'est un manque nomme au BACKLOG, pas corrige ici.
+// ARRETER descend dans les Reglages (onglet Moteur), conserve en action
+// secondaire. Un geste sans objet reste desactive et dit pourquoi (ordre du 11/09).
 //
-// FALSIFICATION regle 9 - `endormi-comme-arrete` (levier existant, uiSabotage.ts) :
-// injecte ici par l'appelant, il fait retomber un endormi sur son statut
-// ordinaire. L'en-tete offre alors "Relancer" a un endormi : la distinction
-// Endormi / Arrete est perdue dans le geste, et le vecteur doit rougir.
+// CE QUE LE MOTEUR SAIT FAIRE, lu dans le code le 11/09 et relu le 15/09
+// (sidecar/src/supervisor.mjs) :
+//   - `agent.suspend` endort un agent vivant, et REFUSE un agent deja arrete
+//     (`suspendu: false`).
+//   - `agent.start` -> `startAgent` reveille un endormi : il le retire de
+//     `suspendus` et efface son etat persiste (`marquerReveille`).
+//   - `agent.stop` -> `stopAgent` n'agit QUE sur un enfant vivant
+//     (`entry?.child && entry.status !== STOPPED`). Sur un endormi il ne fait rien :
+//     l'agent reste dans `suspendus` et se reveillera au premier message (mesure
+//     moteur de verify/panneau-dock.verif.mjs). Sur un agent en file, il ne le
+//     retire pas de `startQueue`. D'ou Arreter desactive dans ces deux etats.
+//   - Depuis le 22/08, un agent ARRETE est lui aussi redemarre a froid par un
+//     message d'un pair ou de son canal (`maybeDemarrerParPair`, l.1101-1125) :
+//     aucun libelle d'Arreter ne promet donc l'absence de reveil.
+//
+// LE LEVIER `endormi-comme-arrete` NE VIT PLUS ICI. Il faisait retomber un endormi
+// sur son statut ordinaire pour prouver que l'en-tete distinguait Reveiller de
+// Relancer. Cette distinction a ete retiree par decision (ordre 2053), et l'option
+// `sabote` qui la testait avec elle. Son nouveau sens vit dans le cablage du bouton
+// de pause (AgentPane.tsx, uiSabotage.ts).
 
 import { statutAffiche } from "./etat-agent.mjs";
 import { STATUS } from "./status-agent.mjs";
 
-const offert = (action, libelle) => ({ action, libelle, actif: true, raison: null });
-const refuse = (action, libelle, raison) => ({ action, libelle, actif: false, raison });
+const PAUSE = "Mettre en pause";
+const pause = (actif, raison = null) => ({ action: "endormir", libelle: PAUSE, actif, raison });
 const ARRET_OK = { actif: true, raison: null };
+const arretRefuse = (raison) => ({ actif: false, raison });
 
 /**
  * @param {object | null | undefined} agent  `AgentStatus`
- * @param {{ sabote?: boolean }} [o]  `sabote` : levier `endormi-comme-arrete`, INJECTE
+ * @param {{ sante?: string | null }} [o]  `sante` : `observed.health.state` (un crash est une erreur)
  * @returns {{
- *   principal: { action: "endormir" | "reveiller" | "relancer", libelle: string, actif: boolean, raison: string | null },
+ *   principal: { action: "endormir", libelle: string, actif: boolean, raison: string | null } | null,
  *   arreter: { actif: boolean, raison: string | null },
  * }}
  */
-export function gestesCycle(agent, { sabote = false } = {}) {
-  const fin = statutAffiche(agent, { sabote }).cle;
-  if (fin === "endormi") {
-    return {
-      principal: offert("reveiller", "Réveiller"),
-      arreter: {
-        actif: false,
-        raison: "Endormi : il se réveillera au premier message. Réveillez-le pour pouvoir l'arrêter.",
-      },
-    };
-  }
-  if (fin === "en-file") {
-    const raison = "En file : il démarrera dès qu'un créneau se libère.";
-    return { principal: refuse("reveiller", "Réveiller", raison), arreter: { actif: false, raison } };
-  }
-  switch (agent?.status) {
+export function gestesCycle(agent, { sante = null } = {}) {
+  const fin = statutAffiche(agent, { sante }).cle;
+  switch (fin) {
     case STATUS.IDLE:
     case STATUS.WORKING:
-      return { principal: offert("endormir", "Endormir"), arreter: ARRET_OK };
+      return { principal: pause(true), arreter: ARRET_OK };
     case STATUS.STARTING:
+      return { principal: pause(false, "Il démarre : il pourra être mis en pause une fois démarré."), arreter: ARRET_OK };
+    case "endormi":
       return {
-        principal: refuse("endormir", "Endormir", "Il démarre : il pourra être endormi une fois démarré."),
-        arreter: ARRET_OK,
+        principal: null,
+        arreter: arretRefuse("En pause : il se réveille au premier message. Reprenez-le pour pouvoir l'arrêter."),
       };
+    case "en-file":
+      return { principal: null, arreter: arretRefuse("En file : il démarrera dès qu'un créneau se libère.") };
     case STATUS.STOPPED:
+      return { principal: null, arreter: arretRefuse("En pause : son processus est déjà coupé.") };
     case STATUS.ERROR:
       return {
-        principal: offert("relancer", "Relancer"),
-        arreter: { actif: false, raison: "Il est déjà arrêté." },
+        principal: null,
+        arreter: arretRefuse(
+          agent?.status === STATUS.STOPPED
+            ? "En erreur : son processus est déjà coupé."
+            : "En erreur : relancez-le pour pouvoir l'arrêter.",
+        ),
       };
     default: {
       // Statut absent : on ne sait rien de lui, aucun geste n'est offert.
       const raison = "État inconnu : aucun geste n'est offert.";
-      return { principal: refuse("endormir", "Endormir", raison), arreter: { actif: false, raison } };
+      return { principal: pause(false, raison), arreter: arretRefuse(raison) };
     }
   }
 }

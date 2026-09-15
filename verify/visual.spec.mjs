@@ -366,16 +366,19 @@ test("panneau role + pairs, agent neuf", async ({ page }) => {
 });
 
 // ---------------------------------------------------------------------------
-// L'ENTETE D'ACTIONS AVEC LE BOUTON ENDORMIR (C4, 21/08).
+// L'ENTETE D'ACTIONS AVEC LE BOUTON "METTRE EN PAUSE" (C4 le 21/08, pause de
+// l'ordre 2053 le 15/09).
 //
 // POURQUOI UNE BASELINE ICI. Le vecteur d'interactions (endormir-ui.verif.mjs)
 // prouve la logique present/absent + le comportement. Il ne voit pas la MISE EN
-// PAGE de la rangee de boutons - un bouton Endormir mal aligne, qui deborde, ou
+// PAGE de la rangee de boutons - un bouton de pause mal aligne, qui deborde, ou
 // coupe. On capture l'ELEMENT de l'entete (le statut "Au repos" est deterministe
 // quand l'agent est idle, aucune horloge dans cette rangee). L'agent tourne sur
 // l'enfant doublure (a sec), sinon le bouton, visible-si-tournant, ne serait pas la.
+// BASELINE PERIMEE PAR CONSTRUCTION depuis l'ordre 2053 : la rangee a perdu
+// Arreter et renomme le geste. A regenerer sur CETTE cible seulement.
 // ---------------------------------------------------------------------------
-test("entete d'actions agent, bouton Endormir", async ({ page }) => {
+test("entete d'actions agent, bouton Mettre en pause", async ({ page }) => {
   await rpc("agent.create", { slug: "vigie", name: "Vigie" });
   await rpc("agent.start", { agent: "vigie" });
 
