@@ -47,6 +47,112 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) en PR ; B (barre) et C (contexte) a venir ; UN SEUL deploy apres C
+
+> Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le
+> 15/09 au soir. Front-only. Trois sous-PR SEQUENTIELLES (A, B, C), chacune depuis `main` apres le
+> merge de la precedente : B et C partagent `src/lib/barre-etat.mjs`, son test et son vecteur.
+> Regression complete une fois, avant le deploy unique apres C (decision de batching de Matteo,
+> relayee par Jarvis le 15/09 a 21h20). Chantier voisin en parallele : le design de l'accueil
+> (Claudette 2, worktree `berlioz-wt-accueil-design`). La flotte (`Flotte.tsx`, `lib/flotte.mjs`)
+> est chez elle, et se branche sur le helper de A apres son merge.
+
+**Sous-lot A - cycle de vie de l'agent. EN COURS (branche `feature/berlioz-onglet-agent-a`, worktree
+`berlioz-wt-onglet-agent-a`, base `974de4f`).**
+
+Decision (Matteo, 15/09 a 21h10 puis 21h22, figee avec Jarvis) : endormi et arrete fusionnent a
+l'ecran en « En pause » ; « Erreur » reste distinct. Libelles figes : puce « En pause » (hachure,
+une seule forme) ou « Erreur » ; ecran « {nom} est en pause » / « {nom} est en erreur », ligne
+« En pause à [HH:MM | non mesuré] » / « Erreur à [...] », « Mémoire et conversation conservées. »,
+bouton « Reprendre {nom} » / « Relancer {nom} » ; en-tete « Mettre en pause » sur un vivant et
+rien sur l'ecran d'etat (le doublon de reprise est retire) ; « Arrêter » dans Reglages > Moteur ;
+carte du graphe « en pause HH:MM » / « en pause », sans creux (carte trop serree). Source unique
+partagee : `statutAffiche(agent, { sante })` et `heureEtat(...)` dans `src/lib/etat-agent.mjs`.
+
+Ce que la mesure a change au cadrage (code lu sur `974de4f` le 15/09) :
+- **« Arreter = pas de reveil automatique » etait FAUX depuis le 22/08.** `maybeDemarrerParPair`
+  (`supervisor.mjs` l.1101-1125, appele pour tout publish) redemarre a froid un agent ARRETE sur un
+  message d'un pair ou de son canal ; seuls hub et poste ne le font pas. Aucun libelle d'Arreter ne
+  promet donc l'absence de reveil (test C4 de `cycle-agent.test.mjs`).
+- **Un crash n'est pas en statut error.** `child.on("exit")` remet `stopped` sans condition (l.3025 ;
+  `test:crash` le verifie : SIGKILL -> stopped). Seul `health.state === "dead"` (code de sortie non
+  nul, l.3032) le distingue ; il etait dans publicView, il est ajoute au type front. C'est le
+  declencheur de « Erreur à HH:MM » (recoupe par Claudette 2). `health.state "error"` sur un agent
+  vivant (`result.is_error`, `observability/state.mjs` l.376) n'est PAS un etat d'erreur : l'agent
+  reste « Au repos ».
+- **Le statut error est quasi inobservable.** `agent-child.mjs` l.1271-1273 envoie `{type:"error"}`
+  puis `process.exit(1)` ; le superviseur (l.3016) n'emet qu'`agent.error`. La branche reste cablee a
+  « Erreur » sans heure (la table de la puce est un contrat exhaustif) ; le declencheur observable
+  reste « dead ».
+
+Levier `endormi-comme-arrete` : REDEFINI, pas retire (regle 13). Retire avec la decision : la
+distinction d'affichage qu'il testait (option `sabote` de `statutAffiche` et `gestesCycle`, test
+« FALSIFICATION » d'`etat-agent.test.mjs`, test C3 de `cycle-agent.test.mjs`, page D de
+`panneau-dock.verif.mjs`). Nouveau sens : « Mettre en pause » appelle `agent.stop` au lieu
+d'`agent.suspend`, invisible a l'ecran depuis la fusion ; pose dans `PanneauAgent.tsx`, seul endroit
+ou les deux verbes existent ; temoin dans `verify/endormir-ui.verif.mjs`. Levier neuf
+`pause-heure-de-rendu` (unitaire `heureEtat` + page D de `panneau-dock.verif.mjs`).
+
+Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
+- **OUVERT - un kill par signal se lit « En pause ».** SIGKILL ou OOM sortent avec un code null, donc
+  `health.state "stopped"` (l.3032). Fermeture : detecter le signal a la sortie.
+- **OUVERT - un crash suivi d'un redemarrage du moteur se lit « En pause à [non mesuré] ».**
+  `health.state` vit en memoire (obsState, « unknown » au demarrage) et `stopped_at` dans l'entree de
+  registre : les deux sont perdus. Partage avec l'accueil.
+- **OUVERT - aucun instant d'erreur n'est mesure** (`agent.error` sans heure, pas de champ dans
+  AgentStatus) : un statut error se lit « Erreur à » et le creux.
+- **OUVERT - le check REVEIL de `verify:endormir` ne discrimine pas la pause de l'arret.** Le
+  `bus.publish` RPC n'applique pas le graphe (l.4701-4740) et `maybeDemarrerParPair` redemarre aussi
+  un arrete ; seul SOMMEIL (`services/sommeil.json`) les distingue. Mesure sous le levier : voir
+  « Preuves » ci-dessous.
+- **OUVERT - « En file » garde « Relancer {nom} »**, verbe partage avec l'erreur (exception assumee
+  le 15/09), et son bouton est ACTIF alors que l'ancien geste d'en-tete « Reveiller » etait desactive
+  (« il démarrera dès qu'un créneau se libère »). Non tranche, hors cadrage.
+- **OUVERT - Arreter est desactive sur un statut error vivant**, alors que `stopAgent` agirait
+  (enfant vivant) : lu dans le code, non mesure ; le statut etant quasi inobservable, sans effet
+  pratique mesure.
+- **OUVERT - la baseline visuelle `agent-entete-endormir.png` est perimee par construction**
+  (`verify/visual.spec.mjs`, spec hors scripts npm, non relancee) : a regenerer sur cette seule cible.
+- **Changement de lecture assume, dit** : sur la carte du graphe, un endormi affiche desormais sa
+  description (comme un arrete) au lieu du mot « Endormi » ; l'etat est porte par la ligne d'heure.
+- **OUVERT - l'en-tete se decale sous le pointeur apres « Mettre en pause ».** Le geste disparait
+  (voulu : plus de doublon), et « Réglages » prend sa place sous le curseur. Mesure : capture
+  `verify/captures/panneau/entete-endormi.png` du 15/09, prise juste apres le clic, ou « Réglages »
+  est rendu survole. Un double-clic ouvrirait les Reglages. Hors cadrage : a juger a la recette.
+
+- **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
+  est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
+  erreur dans le filet de A le 15/09 a 21:54 : son superviseur est sorti en code 2 au demarrage, sur
+  le verrou d'instance unique de la prod (`supervisor.mjs` l.5560-5574), 0 assertion ; 0 fichier
+  modifie dans `~/AgentDesk` (find, temoin positif sur le dossier du run) ; PID de prod inchanges.
+  C'est le verrou qui a protege l'etat reel, pas le vecteur. 6.22 reste ouvert.
+
+Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/09 de 21:05 a 22:07) :
+- **Reference sur la base, avant tout code** : `verify:panneau` 63/0, `verify:endormir` 8/8, `test:unit`
+  392/392, `verify:berlioz` 27 OK / 4 FAIL (plancher), `verify:barre-agent` 30/0, `verify:jetons` 8/0.
+- **Apres** : tsc 0 ; build 0 ; `test:unit` 395/395 (+3 nets : crash lu en erreur, ligne d'heure, falsification
+  `pause-heure-de-rendu` ; la falsification d'affichage retiree avec sa garantie) ; `verify:panneau` 69/0 au
+  troisieme run ; `verify:endormir` 14/14 ; `verify:fil` 24/24 ; `verify:defilement` 18/18 ; `bascule-agents`
+  10/10 ; `verify:berlioz` 27 OK / 4 FAIL, memes noms que le plancher, avec les surfaces 14, 02b et 02 atteintes
+  par le nouveau vocabulaire et 0 erreur console.
+- **Les deux premiers runs de `verify:panneau` ont trouve trois defauts de L'INSTRUMENT, aucun de l'interface**,
+  chacun corrige et nomme dans le vecteur : un plancher de gestes a 4 (le compte exact est 3) ; `innerText` qui
+  rend les capitales CSS ; le watchdog du pont (10 s sans client desktop) qui tuait le moteur entre la page B et
+  la page D, corrige par `ROSTER_WATCHDOG_GRACE_MS` 60000 comme `graphe.verif` et `reglages-hub.verif`.
+- **Leviers, prediction ecrite avant le code et tenue** : `endormi-comme-arrete`, page temoin de
+  `verify:endormir` : SOMMEIL rougit (rien dans `services/sommeil.json`), REVEIL reste vert, donc non
+  discriminant, mesure. `pause-heure-de-rendu` : l'unitaire rougit, la page D rougit (« En pause à22:06 » au lieu
+  du creux).
+- **Fuite (controle en 4 points)** : PID de prod identiques avant et apres chaque run (pont 217108, superviseur
+  217133, 9800 = 217141, 9810 = 217145), tous enfants du superviseur, aucun `/tmp/roster-*`. Chaque processus
+  « cwd dans le worktree » des releves est identifie : mes shells d'outil, mes boucles d'attente, et deux serveurs
+  claude-peers de ma propre session (`CLAUDE_PID=3935`).
+- **Captures relues a l'oeil** : puce hachuree et creux bien separes dans la fiche ; ecran de pause avec
+  approbation en attente (surface 14) ; creux sans mesure (Frontia, jamais demarre).
+- **Non rejoues, hors filet** : `verify:ui` (exclu, voir plus haut), les specs visuelles (hors scripts npm).
+
+---
+
 ## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
