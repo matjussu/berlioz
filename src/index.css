@@ -367,6 +367,17 @@
     --rk-ombre: var(--v7-encre);
     --rk-ombre-dure: 6px 6px 0;
 
+    /* LE DAMIER DES REGLAGES (lot 6a). Ses deux teintes sont des tokens et non
+       --rk-bg / --rk-text : en sombre, la tuile d'encre ne s'inverse PAS en pave
+       clair (design system 2.3), elle prend une seconde valeur sombre
+       (maquette berlioz-theme.js l.41-43). Mesures du 15/09 (calcul WCAG) :
+       encre sur papier 15,27:1 et --rk-dim sur papier 4,63:1 ; papier sur encre
+       15,27:1, ligne attenuee #A3A29E sur encre 7,08:1. */
+    --rk-tuile-papier: var(--v7-papier);
+    --rk-tuile-encre: var(--v7-encre);
+    --rk-tuile-encre-texte: var(--v7-papier);
+    --rk-tuile-encre-dim: #A3A29E;
+
     /* RIDEAU DE CHARGEMENT (lot 0b-2). Une GRANDE surface d'encre, que le
        design system ramene a une valeur sombre dans les deux modes (2.3, "on
        ne peint pas un pave blanc dans une console de nuit") la ou un plein
@@ -444,6 +455,15 @@
     --rk-accent-hi: var(--v7-orange);
     --rk-accent-txt: var(--v7-orange);
     --rk-accent-fg: #171614;
+
+    /* Le damier en sombre : deux valeurs sombres (maquette berlioz-theme.js
+       l.41-43). Mesures du 15/09 : encre claire sur #1C1B18 14,44:1 ; --rk-dim
+       (#82817C) y tomberait a 4,41:1, sous AA, d'ou #96958F a 5,73:1. Sur le
+       papier sombre, --rk-dim tient a 5,04:1. */
+    --rk-tuile-papier: var(--v7-papier);
+    --rk-tuile-encre: #1C1B18;
+    --rk-tuile-encre-texte: var(--v7-encre);
+    --rk-tuile-encre-dim: #96958F;
     --rk-voile: rgb(0 0 0 / .72);
     --rk-act: var(--v7-encre);
     --rk-act-fg: var(--v7-papier);
@@ -841,6 +861,108 @@
     border-style: solid;
     background: var(--rk-panel);
   }
+
+  /* ------------------------------------------------------------------ *
+   * LE HUB DES REGLAGES - lot 6a (maquette berlioz-reglages.html, .sgrid
+   * et .tile l.43-53).
+   *
+   * LE NOM EST « REGLAGES-DAMIER », PAS « DAMIER ». `.rk-damier` existe deja :
+   * c'est la grille 10 x 12 px du detail de contexte (ContexteDetail.tsx).
+   * Premier jet du 15/09 : meme nom, et la regle du contexte, plus loin dans
+   * le fichier, l'emportait - les sept tuiles s'empilaient dans des colonnes
+   * de 12 px. Aucun instrument statique ne l'a vu (verify:jetons cherche les
+   * classes sans porteur, pas les classes definies deux fois) ; le vecteur
+   * du hub l'a vu par son temoin de voisinage.
+   *
+   * LE FILET EST LA GOUTTIERE. La grille a 1 px d'ecart sur un fond
+   * --rk-rule : chaque tuile peint son fond et l'ecart dessine le filet.
+   * La maquette posait ses bordures par :nth-child, ce qui casse des qu'on
+   * ajoute une tuile ; ici aucune tuile n'a a savoir ou elle est placee.
+   *
+   * PAS D'OMBRE : la maquette n'en met aucune sur ses tuiles, et le carre
+   * orange du coin suffit a dire qu'on survole une porte.
+   *
+   * L'ORANGE DU NOM AU SURVOL passe par --rk-accent-txt sur papier (4,64:1
+   * en clair, mesure du 15/09) et par --rk-accent sur encre (5,37:1 en
+   * clair, 5,11:1 sur l'encre sombre).
+   * ------------------------------------------------------------------ */
+  .rk-reglages-damier {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(230px, 1fr));
+    gap: 1px;
+    background: var(--rk-rule);
+  }
+  .rk-tuile {
+    --rk-tuile-fond: var(--rk-tuile-papier);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    min-width: 0;
+    padding: 28px 20px;
+    background: var(--rk-tuile-fond);
+    color: var(--rk-text);
+    text-align: center;
+  }
+  .rk-tuile--encre {
+    --rk-tuile-fond: var(--rk-tuile-encre);
+    color: var(--rk-tuile-encre-texte);
+  }
+  .rk-tuile--grande { grid-row: span 2; }
+  .rk-tuile-picto { flex: none; width: 88px; height: 88px; margin-bottom: 10px; }
+  .rk-tuile--grande .rk-tuile-picto { width: 132px; height: 132px; }
+  .rk-tuile-nom {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    transition: color .1s;
+  }
+  /* LA LIGNE RESERVE QUATRE LIGNES. Le bloc est centre verticalement dans sa
+     tuile : une ligne plus longue que ses voisines remontait son nom (8,3 px
+     pour l'Intendance au run du 15/09, verdict « noms d'une meme rangee a la
+     meme hauteur »). Quatre lignes couvrent la plus longue a 1024 de large. */
+  .rk-tuile-quoi {
+    max-width: 34ch;
+    min-height: calc(4 * 1.5em);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--rk-dim);
+  }
+  .rk-tuile--encre .rk-tuile-quoi { color: var(--rk-tuile-encre-dim); }
+  /* LE CARRE DU COIN (maquette .tile::after). Il apparait au survol ET au
+     focus clavier : le clavier voit la meme porte que la souris. */
+  .rk-tuile::after {
+    content: "";
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 12px;
+    height: 12px;
+    background: var(--rk-accent);
+    opacity: 0;
+  }
+  .rk-tuile:hover::after,
+  .rk-tuile:focus-visible::after { opacity: 1; }
+  .rk-tuile:hover .rk-tuile-nom { color: var(--rk-accent-txt); }
+  .rk-tuile--encre:hover .rk-tuile-nom { color: var(--rk-accent); }
+  /* Le focus global (outline-offset 1px) sortirait de la tuile et serait
+     recouvert par ses voisines : on le rentre. */
+  .rk-tuile:focus-visible { outline-offset: -4px; }
+  .rk-picto-accent { fill: var(--rk-accent); }
+  .rk-picto-fond { fill: var(--rk-tuile-fond); }
+  /* Le telephone de la Vue mobile montre un ciel : hors systeme, comme le
+     ciel de l'accueil (design system 2.4), en bandes dures. Valeurs de la
+     maquette (berlioz-reglages.html l.122-126). */
+  .rk-picto-ciel-1 { fill: #0A1F7A; }
+  .rk-picto-ciel-2 { fill: #1355D6; }
+  .rk-picto-ciel-3 { fill: #5B95FF; }
+  .rk-picto-ciel-4 { fill: #FF8F1F; }
+  .rk-picto-ciel-5 { fill: #F24405; }
 
   /* ------------------------------------------------------------------ *
    * LA FICHE PROJET - lot 4b (maquette berlioz-projets.html, #v-berlioz

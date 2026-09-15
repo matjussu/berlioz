@@ -25,7 +25,11 @@ export async function ongletHaut(page, libelle) {
 
 /**
  * Ouvre une surface rare depuis l'onglet Reglages.
- * @param id  canaux | rituels | mobile | agent
+ *
+ * Sept tuiles depuis le lot 6a (15/09) : agent | canaux | intendance | rituels |
+ * mobile | poste | regie. La regie n'ouvre aucune surface, elle bascule le theme.
+ * L'intendance a une seconde porte, la vitrine (`ouvrirCreationProjet`).
+ * @param id  identifiant `data-porte` de la tuile
  */
 export async function ouvrirReglage(page, id) {
   await ongletHaut(page, "Réglages");
