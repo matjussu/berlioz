@@ -13,6 +13,7 @@
 import { spawn } from "node:child_process";
 import http from "node:http";
 import path from "node:path";
+import { resoudreNodeMoteur } from "./node-moteur.mjs";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { readJsonLines } from "./protocol.mjs";
@@ -41,10 +42,42 @@ const HOST = process.env.ROSTER_BRIDGE_HOST || PONT_LOOPBACK_HOST;
 // deja fourni reste PRIORITAIRE. L'existence est reverifiee cote superviseur
 // -> un chemin absent (modele non telecharge) desactive le STT proprement.
 const sttDir = path.join(__dirname, "..", "..", "src-tauri", "stt-resources");
-const sup = spawn("node", [path.join(__dirname, "supervisor.mjs")], {
+// LE NODE DU SUPERVISEUR (ordre 2026-09-15-1243). Ce pont tourne sur le node
+// de l'app, /usr/bin/node v20 en prod (mesure du 15/09 : un `bash -lc` ne charge
+// pas nvm). Il lance le superviseur avec un node >= 22 en chemin ABSOLU et met
+// son dossier bin EN TETE du PATH transmis, pour que tout ce que le moteur lance
+// par `node` ou `#!/usr/bin/env node` (qmd, mcp-proxy, mcpvault, serveurs MCP
+// stdio des agents) suive. Decision et messages : node-moteur.mjs.
+//
+// OU SE VOIT LA DECISION, et c'est une limite nommee : sur le stderr de ce pont
+// (l'app le route vers la console de la webview, `[wsl-engine err]`,
+// agentHost.ts) et dans l'evenement `moteur.node`, renvoye a CHAQUE connexion
+// comme `supervisor.ready`. Aucun ecran ne l'affiche : sans outillage, elle ne se
+// voit nulle part. La mesure de reference reste /proc/<pid>/exe du superviseur.
+const nodeMoteur = resoudreNodeMoteur();
+const ligneNodeMoteur = JSON.stringify({
+  event: "moteur.node",
+  params: {
+    mode: nodeMoteur.mode,
+    source: nodeMoteur.source,
+    bin: nodeMoteur.bin,
+    version: nodeMoteur.version,
+    pont: { bin: process.execPath, version: process.version },
+    messages: nodeMoteur.messages,
+  },
+});
+console.error(
+  `[dev-bridge] node du superviseur : ${nodeMoteur.mode} (${nodeMoteur.source}) ` +
+    `${nodeMoteur.bin ?? "node du PATH"}${nodeMoteur.version ? ` ${nodeMoteur.version}` : ""}` +
+    (nodeMoteur.messages.length ? ` - ${nodeMoteur.messages.join(" ; ")}` : "")
+);
+const sup = spawn(nodeMoteur.bin ?? "node", [path.join(__dirname, "supervisor.mjs")], {
   stdio: ["pipe", "pipe", "inherit"],
   env: {
     ...process.env,
+    ...(nodeMoteur.dossierBin
+      ? { PATH: `${nodeMoteur.dossierBin}${path.delimiter}${process.env.PATH ?? ""}` }
+      : {}),
     BERLIOZ_STT_BIN: process.env.BERLIOZ_STT_BIN || path.join(sttDir, "berlioz-stt"),
     BERLIOZ_STT_MODEL: process.env.BERLIOZ_STT_MODEL || path.join(sttDir, "ggml-distil-fr.bin"),
   },
@@ -206,6 +239,8 @@ wss.on("connection", (ws) => {
   // Lot 0b : la DERNIERE vue de quota connue, a chaque connexion. Meme garde de
   // double envoi que ci-dessus (le backlog la porte deja a la 1re connexion).
   if (dernierQuota && !lignes.includes(dernierQuota)) ws.send(dernierQuota);
+  // Le node du superviseur, a chaque connexion (voir `nodeMoteur` plus haut).
+  ws.send(ligneNodeMoteur);
   for (const line of lignes) ws.send(line);
   ws.on("message", (data) => {
     sup.stdin.write(String(data).trim() + "\n");

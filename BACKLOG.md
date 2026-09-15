@@ -2277,6 +2277,160 @@ corrige). Le comportement en prod : les demons n'y demarrent pas tant que le lot
 pour qmd, chemin de mcp-proxy) n'est pas fait ; au deploy de R3, on doit donc voir 0 demon ET 0 URL donnee,
 plus aucune URL morte. Le garde statique contre la recidive reste nomme, non code.
 
+**Environnement node du moteur : le superviseur en node >= 22, choisi par le pont** (ordre
+`2026-09-15-1243`). Base main `a10cead` (R3 deployee), worktree `berlioz-wt-env-moteur`, branche
+`feature/berlioz-moteur-node-env`. Code : commit `dc0ae9a`, 8 fichiers, +664 / -2 (`git show --stat`, fichiers neufs compris) ; ce BACKLOG dans un second commit. Au deploy : MOTEUR SEUL (ni front, ni exe, ni capabilities).
+
+**Le defaut, mesure le 15/09.** L'app lance le moteur par `wsl.exe -e bash -lc "cd ~/projets/berlioz && exec node
+sidecar/src/dev-bridge.mjs"`. Un `bash -lc` lit `~/.profile`, qui ne charge pas nvm : `node` y est `/usr/bin/node`
+v20.20.2 (`env -i HOME bash -lc`, et `/proc/<pid>/exe` du pont et du superviseur de prod). qmd plante sous v20
+(`better_sqlite3.node` compile pour l'ABI 127), en http comme en stdio ; `mcp-proxy` n'existe que dans le bin de nvm.
+Donc aucun demon partage en prod, et l'agent jarvis sans qmd.
+
+**Phase 0, options mesurees avant tout code** (rapport a Jarvis, validation d'A2 a 12h54) :
+- qui choisit quel node : le pont `spawn("node")` (PATH) ; les agents par `fork` (le node du superviseur) ; le backend
+  navigateur par `process.execPath` ; qmd par un script sh qui `exec node` du PATH ; mcp-proxy et mcpvault par
+  `#!/usr/bin/env node` ;
+- la CLI Claude des agents est le binaire NATIF du SDK (`@anthropic-ai/claude-agent-sdk-linux-x64`, installe) : elle ne
+  depend pas de node ;
+- 0 module natif dans `sidecar/node_modules` ; 0 `import ... assert {` ; seule detection = `globalThis.fetch` ; engines
+  du SDK, de `@playwright/mcp` et de `ws` tous compatibles v22 ;
+- sonde SANS CODE dans les conditions de la prod (pont sur `/usr/bin/node`, bin nvm v22 en tete de PATH, ports libres) :
+  superviseur, qmd, mcp-proxy, mcpvault et agent en v22 ; qmd ecoute en 805-873 ms et vault en 906-1023 ms ; ready
+  « mesuree » ; qmd et vault repondent au MCP initialize ; 0 orphelin apres SIGTERM.
+Options ecartees : A1 (commande de l'app, regex et rebuild de l'exe : plus lourd pour le meme effet), B (moteur en
+v20, demons seuls en v22 : laisse le qmd stdio de jarvis casse), C (globales : `~/.profile`, node systeme, recompiler
+qmd, mcp-proxy systeme).
+
+**Ce qui est livre.**
+1. `sidecar/src/node-moteur.mjs` (pur, entrees injectees) : interrupteur, surcharge `BERLIOZ_NODE_BIN` refusee et dite
+   si invalide, plus haute version nvm dont `--version` rend >= 22, sinon le node du PATH et c'est dit.
+2. `sidecar/src/dev-bridge.mjs` : lance le superviseur avec ce node en chemin ABSOLU et son dossier bin EN TETE du PATH
+   transmis. Le pont reste sur le node de l'app.
+3. INTERRUPTEUR `<espace>/moteur-node.conf` (`~/AgentDesk/moteur-node.conf` en prod) : `systeme` ramene le node du
+   PATH ; `v22` ou l'absence de fichier laissent la resolution normale ; un contenu INCONNU ou un fichier ILLISIBLE
+   ramenent aussi le node du PATH, et le message le dit. Tranche ainsi parce que ce fichier n'existe que pour revenir
+   en arriere et que le node du PATH est le dernier etat connu de la prod.
+4. Levier `node-moteur-sans-verification`, declare et inscrit au registre de `test:falsify`
+   (`NODE-MOTEUR-RESOLUTION`).
+5. `sidecar/test-demons-partages.mjs` et `sidecar/node-moteur.test.mjs` BRANCHES dans `test:unit` (decision Jarvis :
+   la suite que chaque sous-PR rejoue).
+6. `sidecar/recette-moteur-node.mjs` (script de poste, comme `recette-tailnet.mjs`) et son enfant
+   `sidecar/test/qmd-stdio-child.mjs`.
+
+**OU SE VOIT LA DECISION, limite nommee.** Sur le stderr du pont, que l'app route vers la console de la webview
+(`[wsl-engine err]`, `agentHost.ts`), et dans l'evenement WebSocket `moteur.node`, renvoye a chaque connexion. Aucun
+ecran ne l'affiche : SANS OUTILLAGE, ELLE NE SE VOIT NULLE PART. Mesure de reference : `/proc/<pid>/exe` du superviseur.
+
+**Preuves.**
+- `node-moteur.test.mjs` **12/12**. Falsification `node-moteur-sans-verification` : **9 OK / 3 FAIL**, exactement
+  « aucune version >= 22 », « --version qui echoue ou rend n'importe quoi » et « repertoire v22 dont le binaire rend
+  v20 ».
+- `test:unit` **381/381** (368 + 12 + 1). DUREE MESUREE : 18,3 s avant, 19,3 s apres (+1,0 s). L'estimation annoncee a
+  Jarvis (+7 s, +38 %) additionnait les durees en serie ; `node --test` lance ses fichiers en parallele, et elle ne
+  s'est pas verifiee.
+- `sidecar/recette-moteur-node.mjs`, CONDITIONS DE LA PROD REPRODUITES (pont lance par `/usr/bin/node`, `env -i HOME`
+  et le PATH d'un `bash -lc`, ports libres, espace jetable) : **9/9**.
+  - R0 (temoin) : le pont tourne sur `/usr/bin/node`, et le PATH de prod mene a v20.20.2 < 22 ;
+  - R1 : le superviseur tourne sur `/home/matteo_linux/.nvm/versions/node/v22.22.1/bin/node` (`/proc/<pid>/exe`), et
+    `moteur.node` le dit (mode v22, source nvm) ;
+  - R2 : qmd et vault partages prets, propriete « mesuree » ;
+  - R3 : l'agent forke (en v22) recoit les deux URL ;
+  - R4 : un agent qui declare qmd en STDIO, comme jarvis, obtient un qmd qui repond au MCP initialize, et ce qmd tourne
+    sur le node v22 ;
+  - R5 : SIGTERM sur le pont, 0 processus marque, 0 ecoute ;
+  - I1 : interrupteur `systeme`, le superviseur tourne sur `/usr/bin/node`, et l'evenement le dit ;
+  - I2 : sous l'interrupteur, aucun demon partage pret, c'est l'etat de la prod le 15/09 rendu a l'identique ;
+  - I3 : SIGTERM sur le pont, 0 processus marque, 0 ecoute.
+- Les commandes temoins du PLAN DE DEPLOY, JOUEES telles quelles sur un pont jetable lance comme en prod (resultats
+  entre crochets dans le plan) ; la premiere version de la sonde etait fausse, la seconde tient. Controle de fuite apres
+  chacune : 0 processus marque, 0 ecoute ; prod intacte (8790 et 8792 ecoutent, 9800/9810 vides).
+- Cas `NODE-MOTEUR-RESOLUTION` rejoue comme le registre le lance (`node <script>`, levier par `ROSTER_SABOTAGE`) :
+  normal exit 0, sabote exit 1 (9 / 3). Les deux conditions du controle statique du registre tiennent (levier declare
+  dans `sabotage.mjs`, script present). Suite `test:falsify` globale non lancee.
+- `verify:berlioz` **27 OK / 4 FAIL, memes noms que le plancher** (DEFAUT-1 planning, DEFAUT-1 fiche,
+  24-ordre-clos, 25-backlog-chantier ; 31 controles) : `pont-de-test` y lance un vrai `dev-bridge`, donc le pont modifie.
+  `tsc` et `verify:jetons` non rejoues : aucun fichier TS ni CSS touche (`git show --stat dc0ae9a`).
+- Controle de fuite apres chaque run qui lance un pont : 0 ecoute sur 9800/9810, 0 processus `/tmp/roster-*`, temoin
+  8790.
+
+**CHEMINS DE PROD NON MESURES EN V22, a surveiller a la recette** : connecteur Telegram, callback OAuth Google, STT
+(binaire natif, lance par le superviseur), relais `wsl.exe` du poste, Playwright MCP en vrai navigateur, serveur mobile.
+Aucun test ne les exerce ; le risque est juge faible (0 module natif, engines compatibles) mais n'est pas mesure.
+
+**PLAN DE DEPLOY (Jarvis deploie, moteur seul, aucun build).** Chaque commande temoin ci-dessous a ete JOUEE le 15/09
+sur un pont jetable lance comme en prod (`/usr/bin/node`, `env -i HOME`, PATH de `bash -lc`, ports libres) ; ce qu'elle a
+rendu est entre crochets. La premiere version de cette sonde cherchait le superviseur par l'ecoute du port mobile : sans
+conf mobile, ce port n'ecoute pas (64 s sans ecoute ; `demarrerMobile` ne part que de la conf persistee ou d'un
+`mobile.start`), et chaque temoin qui en dependait rendait du vide. Le superviseur s'identifie donc comme L'ENFANT DU
+PONT. Lu en prod le 15/09 apres la sonde, en lecture seule : l'espace est `~/AgentDesk` (`ROSTER_WORKSPACE` absent de
+l'environnement du pont, defaut de `supervisor.mjs` l.189), `moteur-node.conf` n'y existe pas, pont 58791 et superviseur
+58807 sur `/usr/bin/node`, 0 ecoute sur 9800/9810.
+
+Avant :
+1. `git -C ~/projets/berlioz log --oneline -1` : le commit de merge de la PR ; `git -C ~/projets/berlioz status
+   --porcelain` : le seul zip non suivi.
+2. `ls -la ~/AgentDesk/moteur-node.conf` : absent attendu. S'il existe, le lire avant tout : c'est lui qui decide du node.
+3. ETAT DE REFERENCE, releve avant de toucher a quoi que ce soit (C4 se juge contre lui) :
+   - `PONT=$(ss -ltnpH 'sport = :8790' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)`, puis
+     `SUP=$(ps -o pid= --ppid $PONT | tr -d ' ')`, puis `readlink /proc/$PONT/exe /proc/$SUP/exe` : `/usr/bin/node` deux
+     fois [lu en prod : 58791 et 58807] ;
+   - `ss -ltnH '( sport = :9800 or sport = :9810 )' | wc -l` : 0 ;
+   - `curl -s -m 10 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8792/` : noter le code ;
+   - un message Telegram de test a l'agent qui repond sur ce canal : noter qu'il repond et en combien de temps ; la vue
+     mobile sur le telephone : noter qu'elle se charge.
+   Ce qui ne marche pas deja ici se note, et ne peut plus servir de critere de rollback.
+
+Deploy :
+4. Arreter le moteur. Fermer l'app suffit : le pont s'arrete seul 10 s apres la perte de son client (watchdog,
+   `WATCHDOG_GRACE_MS` = 10 000, `dev-bridge.mjs` l.141), en envoyant SIGTERM au superviseur. Ou `kill -TERM $PONT`, le
+   geste du deploy de R3. Temoin : `ps -o pid= -p $PONT,$SUP` vide, et
+   `ss -ltnH '( sport = :8790 or sport = :8792 )' | wc -l` = 0.
+5. Relancer l'app (meme exe). Noter l'heure T0.
+
+CRITERES DE ROLLBACK, numerotes. Pour chacun : ce qui se mesure, avec quoi, et le seuil.
+- **C1, PONT PAS A L'ECOUTE A 60 S.** Mesure : la commande `PONT=...` de l'etape 3, rejouee jusqu'a T0 + 60 s ;
+  `readlink /proc/$PONT/exe` = `/usr/bin/node` (le pont garde le node de l'app). [sonde : ecoute a 0,1 s du lancement du
+  pont, `/usr/bin/node`]. ROLLBACK si 8790 n'ecoute pas a T0 + 60 s.
+- **C2, SUPERVISEUR MORT OU EN BOUCLE DANS LES 2 PREMIERES MINUTES.** Mesure : `SUP=$(ps -o pid= --ppid $PONT | tr -d ' ')` ;
+  `ps -o args= -p $SUP` contient `sidecar/src/supervisor.mjs` ; `readlink /proc/$SUP/exe` =
+  `/home/matteo_linux/.nvm/versions/node/v22.22.1/bin/node`. Puis a T0 + 30 s, + 60 s et + 120 s : `PONT` et `SUP`
+  recalcules rendent les MEMES pid. Un superviseur qui sort fait sortir le pont (`sup.on("exit")`, `dev-bridge.mjs`
+  l.250) : un moteur relance se lit en deux pid neufs. Juger sur les PID, pas sur `ps -o lstart` : la sonde a lu 13:13:16
+  puis 13:13:15 pour le meme processus, a 10 s d'intervalle. [sonde : enfant du pont en v22, meme pid a + 10 s].
+  ROLLBACK si l'un des deux pid disparait ou change avant T0 + 120 s. Superviseur vivant mais sur `/usr/bin/node` : pas
+  une panne (c'est l'etat d'avant), mais le correctif n'agit pas : GESTE 2, et le lot me revient.
+- **C3, QMD OU VAULT PAS PRETS A 30 S.** Mesure, pour 9800 puis 9810 :
+  `P=$(ss -ltnpH 'sport = :9800' | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2)` non vide au plus tard 30 s apres
+  l'apparition de `SUP` ; `ps -o ppid= -p $P` = `$SUP` ; `readlink /proc/$P/exe` = le node v22 ; `ps -o args= -p $P`
+  contient `qmd.js mcp --http --port 9800`, ou `mcp-proxy --port 9810` ; puis
+  `curl -s -m 10 -X POST http://127.0.0.1:9800/mcp -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"deploy","version":"0"}}}'`
+  rend `"serverInfo":{"name":"qmd"` ; la meme requete sur 9810 rend `"name":"mcpvault"`. [sonde : qmd a l'ecoute a 0,8 s
+  et vault a 1,0 s du lancement du pont, parent direct = le superviseur, exe v22, `qmd 2.1.0` et `mcpvault 0.16.0`
+  repondent]. ROLLBACK si l'un n'ecoute pas a 30 s, n'a pas le superviseur pour parent, ou ne rend pas son `serverInfo`.
+- **C4, ERREUR NOUVELLE AU DEMARRAGE DES CANAUX, lisible sans outillage, jugee contre l'etape 3.** Telegram : le meme
+  message de test recoit sa reponse en moins de 2 min. Mobile : la vue se charge sur le telephone ; avec outillage, le
+  `curl` de l'etape 3 rend le meme code, et `ss -ltnpH 'sport = :8792'` porte `pid=$SUP`. ROLLBACK si Telegram ne repond
+  plus a 2 min, ou si la vue mobile ne se charge plus, alors que les deux marchaient a l'etape 3. [sonde : non jouable, un
+  espace vide n'a ni connecteur ni conf mobile]. C'est ce critere qui couvre les chemins non mesures en v22 (liste plus
+  haut).
+- **A SURVEILLER, pas un critere de rollback : l'agent jarvis.** `ps -o pid,args --ppid $SUP` liste les agents a cote de
+  `qmd.js` et `mcp-proxy` [sonde : liste lue]. Lance apres l'ecoute mesuree des demons (environ 1 s apres le pont,
+  sonde), son environnement porte l'URL : `tr '\0' '\n' < /proc/<pid agent>/environ | grep ROSTER_QMD_HTTP_URL`. Lance
+  avant, il ne l'a pas et garde son qmd stdio, qui repond desormais en v22 (recette R4). Dans les deux cas, jarvis a qmd.
+
+**INTERDIT PENDANT LE DEPLOY : se connecter au pont 8790 pour lire `moteur.node`.** Il est mono-client : une seconde
+connexion detourne les reponses de l'app. Tout se mesure par `ss`, `ps`, `/proc`, et `curl` sur 9800, 9810 et 8792.
+
+**GESTES DE ROLLBACK.**
+- **GESTE 1, rapide, sans git** : `printf 'systeme\n' > ~/AgentDesk/moteur-node.conf`, puis etapes 4 et 5. Temoin :
+  `readlink /proc/$SUP/exe` = `/usr/bin/node`, 9800 et 9810 vides : l'etat d'avant le deploy, a l'identique (recette I1
+  et I2).
+- **GESTE 2, code** : `git -C ~/projets/berlioz switch --detach a10cead` (geste .git : annonce avant, regle 14), puis
+  etapes 4 et 5. Temoin : le meme qu'au geste 1.
+- **Retirer l'interrupteur** (`rm ~/AgentDesk/moteur-node.conf`) seulement quand le correctif repart : `a10cead`
+  l'ignore, mais tant qu'il est pose, le correctif redeploye le lit et reste sur le node du PATH.
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
