@@ -120,6 +120,19 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   `verify/captures/panneau/entete-endormi.png` du 15/09, prise juste apres le clic, ou « Réglages »
   est rendu survole. Un double-clic ouvrirait les Reglages. Hors cadrage : a juger a la recette.
 
+- **OUVERT, GRAVE - un moteur de TEST enregistre des pairs sur le VRAI reseau claude-peers.** Mesure du 15/09 a
+  22:21, echantillonnage a la seconde PENDANT `verify:panneau` (69/0) : le processus node du moteur de test (pid
+  313621) a lance 5 binaires `claude` du SDK portant `ROSTER_WORKSPACE=/tmp/berlioz-panneau-dock` ; deux d'entre eux
+  (317914, 317916) ont demarre chacun un `bun claude-peers-mcp/server.ts` (319388, 319380), vu une seconde. Au run 2,
+  le moteur tue net par le watchdog a laisse l'un d'eux orphelin (280752), visible dans `list_peers` comme un pair
+  fantome (`rrr3iyyj`, cwd = le worktree). Cause probable, lue dans le code et non isolee par la mesure : les
+  requetes SDK du moteur ne restreignent pas les serveurs MCP de l'utilisateur (`sidecar/src/capabilities.mjs` l.67,
+  sonde des modeles declenchee a l'ouverture des Reglages ; meme patron dans `mcp/statut-connecteurs.mjs` l.56 et
+  `rituals/interpret.mjs` l.69). Lequel des modules lance chacun des 5 binaires : non etabli (ligne de commande du
+  parent tronquee). **La pollution precede ce lot** : tout vecteur qui ouvre les Reglages declenche la sonde. **Le
+  meme code sert en prod** : probable, non mesure, que la vraie app monte aussi un pair fantome a chaque ouverture des
+  Reglages. Correctif = code MOTEUR, hors front-only : remonte a Jarvis le 15/09 pour un micro-ordre avec go.
+
 - **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
   est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
   erreur dans le filet de A le 15/09 a 21:54 : son superviseur est sorti en code 2 au demarrage, sur
@@ -143,10 +156,21 @@ Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/
   `verify:endormir` : SOMMEIL rougit (rien dans `services/sommeil.json`), REVEIL reste vert, donc non
   discriminant, mesure. `pause-heure-de-rendu` : l'unitaire rougit, la page D rougit (« En pause à22:06 » au lieu
   du creux).
-- **Fuite (controle en 4 points)** : PID de prod identiques avant et apres chaque run (pont 217108, superviseur
-  217133, 9800 = 217141, 9810 = 217145), tous enfants du superviseur, aucun `/tmp/roster-*`. Chaque processus
-  « cwd dans le worktree » des releves est identifie : mes shells d'outil, mes boucles d'attente, et deux serveurs
-  claude-peers de ma propre session (`CLAUDE_PID=3935`).
+- **Fuite (controle en 4 points) - LIGNE CORRIGEE le 15/09 a 22h25 : sa premiere version n'etait pas etablie.**
+  Les releves des runs 1 a 3 cherchaient `ROSTER_WORKSPACE=/tmp/roster-*` seul. Ils etaient AVEUGLES aux espaces
+  `/tmp/berlioz-*` des ponts de test, et un orphelin leur a echappe : pid 280752, `bun claude-peers-mcp/server.ts`,
+  parent /init, `ROSTER_WORKSPACE=/tmp/berlioz-panneau-dock` (marque lue par Claudette 2). Je ne l'ai vu que par
+  son cwd, et je l'ai attribue a tort a ma session sur la foi de `CLAUDE_PID=3935`, qui s'herite jusqu'au moteur de
+  test (`OLDPWD=/` et `PWD` recopiaient la sequence `cd` de mon script de run). Apparu pendant le run 2, dont le moteur
+  a ete tue net par le watchdog, il a enregistre un FAUX PAIR (`rrr3iyyj`) sur le vrai reseau claude-peers, vu par
+  Jarvis, puis a disparu seul.
+  **Remesure au run 4**, motif elargi a `/tmp/*` et temoin pose expres (vu) : `verify:panneau` 69/0 et `verify:fil`
+  24/24 ; 20 s apres chaque run, 0 processus portant un espace de test ; aucun serveur claude-peers portant un espace
+  de test, ni avant ni apres ; PID de prod identiques (pont 217108, superviseur 217133, 9800 = 217141,
+  9810 = 217145). Processus listes, tous identifies : les runs de Claudette 2 (cwd `berlioz-wt-accueil-design`,
+  espace `/tmp/berlioz-captures/garni`), mes shells d'outil et boucles d'attente, et une fausse correspondance de mon
+  propre script de recherche, dont le texte contient la chaine cherchee. Les « fuite 0 » des lots 5 et 6a ont pu etre
+  mesures avec le motif etroit : NON ETABLI, carry-over porte par Jarvis.
 - **Captures relues a l'oeil** : puce hachuree et creux bien separes dans la fiche ; ecran de pause avec
   approbation en attente (surface 14) ; creux sans mesure (Frontia, jamais demarre).
 - **Non rejoues, hors filet** : `verify:ui` (exclu, voir plus haut), les specs visuelles (hors scripts npm).
