@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 3 EN PRODUCTION, LOT 4 (PROJETS) OUVERT LE 13/09
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 3 EN PRODUCTION, LOT 4 CLOS : RETOUCHES R1-R3 ET ENVIRONNEMENT MOTEUR LIVRES ET DEPLOYES LE 15/09 ; LOTS 5 A 7 A VENIR (bilan en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -1687,6 +1687,9 @@ seul type de feuille Slate, ces etats n'existaient pas dans le code.
   `verify/`, `sidecar/src/`, `index.html`) et noms composes pris en compte :
   `rk-cellule--modele`, `rk-cellule--tour`, `rk-filet-fort`. En production, hors perimetre :
   signalees pour le sweep des vecteurs morts, pas corrigees dans un lot de restyle.
+  **Mise a jour du 15/09 soir** : deux des trois etaient fausses. `rk-cellule--modele` et `rk-cellule--tour`
+  sont portees par la racine composee `rk-cellule--${c.cle}` (`StatusBar.tsx` l.162) ; seule `rk-filet-fort`
+  est orpheline (`verify/jetons-css.verif.mjs` l.117-126, git grep sur `acb31d3`).
 - `.rk-rem` et `.rk-pop` ne sont PAS couverts par la sonde : ils demandent une selection de texte et
   une remarque saisie. Les classes de diff non plus : elles demandent un envoi a un agent puis une
   reecriture du fichier. Ces chemins sont tenus par `verify:doc` et les tests d'envoi ; les rejouer
@@ -2154,7 +2157,8 @@ qui ne servaient que le bureau ; A4 et A5 jugent le telephone contre le decor.
 
 **SIGNALE, hors demande.** La pastille du bandeau « Dépôt » compte la liste lue (au plus 10), pas
 l'histoire : a cote d'une spec « Commits 787 », un « 10 » peut se lire comme un total. Le commentaire
-le dit ; son sort est a trancher a la recette.
+le dit ; son sort est a trancher a la recette. **TRANCHE le 15/09** : recette de Matteo « tout est bon »,
+sans suite (Jarvis).
 
 **Preuves.** Runs avec `ROSTER_QMD_BIN` et `ROSTER_MCP_PROXY_BIN` pointes vers un binaire absent
 (decision Jarvis, en attendant R3) ; 0 ecoute sur 9800/9810 apres chaque run, temoin 8790.
@@ -2280,6 +2284,7 @@ plus aucune URL morte. Le garde statique contre la recidive reste nomme, non cod
 **Environnement node du moteur : le superviseur en node >= 22, choisi par le pont** (ordre
 `2026-09-15-1243`). Base main `a10cead` (R3 deployee), worktree `berlioz-wt-env-moteur`, branche
 `feature/berlioz-moteur-node-env`. Code : commit `dc0ae9a`, 8 fichiers, +664 / -2 (`git show --stat`, fichiers neufs compris) ; ce BACKLOG dans un second commit. Au deploy : MOTEUR SEUL (ni front, ni exe, ni capabilities).
+**MERGE (#207, `acb31d3`, 13:23) ET DEPLOYE le 15/09 a 13:25 par Jarvis : C1 a C4 PASS, aucun rollback.**
 
 **Le defaut, mesure le 15/09.** L'app lance le moteur par `wsl.exe -e bash -lc "cd ~/projets/berlioz && exec node
 sidecar/src/dev-bridge.mjs"`. Un `bash -lc` lit `~/.profile`, qui ne charge pas nvm : `node` y est `/usr/bin/node`
@@ -2357,6 +2362,9 @@ ecran ne l'affiche : SANS OUTILLAGE, ELLE NE SE VOIT NULLE PART. Mesure de refer
 **CHEMINS DE PROD NON MESURES EN V22, a surveiller a la recette** : connecteur Telegram, callback OAuth Google, STT
 (binaire natif, lance par le superviseur), relais `wsl.exe` du poste, Playwright MCP en vrai navigateur, serveur mobile.
 Aucun test ne les exerce ; le risque est juge faible (0 module natif, engines compatibles) mais n'est pas mesure.
+**Etat apres le deploy du 15/09 (13:25)** : Telegram verifie en live par Matteo ; mobile 8792 = HTTP 200, porte par le
+superviseur (releve de Jarvis). Restent non mesures : callback OAuth Google, STT, relais `wsl.exe` du poste,
+Playwright MCP en vrai navigateur.
 
 **PLAN DE DEPLOY (Jarvis deploie, moteur seul, aucun build).** Chaque commande temoin ci-dessous a ete JOUEE le 15/09
 sur un pont jetable lance comme en prod (`/usr/bin/node`, `env -i HOME`, PATH de `bash -lc`, ports libres) ; ce qu'elle a
@@ -2430,6 +2438,66 @@ connexion detourne les reponses de l'app. Tout se mesure par `ss`, `ps`, `/proc`
   etapes 4 et 5. Temoin : le meme qu'au geste 1.
 - **Retirer l'interrupteur** (`rm ~/AgentDesk/moteur-node.conf`) seulement quand le correctif repart : `a10cead`
   l'ignore, mais tant qu'il est pose, le correctif redeploye le lit et reste sur le node du PATH.
+
+**BILAN DU 15/09 AU SOIR : LOT 4 CLOS, ET CE QUI RESTE OUVERT** (demande de Matteo relayee par Jarvis a 14h00,
+verifie contre `main` `acb31d3`). Chaque point porte sa source ; une citation entre guillemets se retrouve par recherche
+dans ce fichier. Ce qui n'a pas ete revérifié le dit.
+
+**Etat des sous-PR du 15/09** (merges lus par `git log --merges` sur `acb31d3`) : R1 #204, merge `31fb67a` a 12:03 ;
+R2 #205, `aec7c41` a 12:20 ; R3 #206, `a10cead` a 12:40, deployee a 12:41 ; environnement du moteur #207, `acb31d3` a
+13:23, deploye a 13:25, C1 a C4 PASS. Recette live de Matteo sur l'ensemble : « tout est bon », Telegram compris, aucun
+rollback (Jarvis). Heures de deploy de R1 et R2 : non revérifiées. Le resume de pair de Jarvis portait « tout en prod
+sauf 4e (pas de build, decision Matteo) » : non revérifié ici.
+
+Ouvert :
+1. **Sweep des vecteurs morts.** `verify:filtres` C1, C2 et C3 (C2 et C3 rouges, C1 vert pour la mauvaise raison :
+   « ET C1 EST VERT POUR LA MAUVAISE RAISON ») ; `verify:berlioz` `DEFAUT-1 planning`, `DEFAUT-1 fiche`,
+   `24-ordre-clos`, `25-backlog-chantier` (plancher inchange au 15/09 : 27 OK / 4 FAIL, memes noms) ; `plan-sur-planning`
+   B2 (« porte `data-groupe-agent` disparue »). Et DETACHER les captures avant/apres du suivi git : un run en salit une
+   dizaine (8 PNG dans le worktree de l'environnement moteur le 15/09). Question laissee ouverte au lot 4a, mise au
+   sweep par Jarvis le 15/09.
+2. **A6 d'`accord-surfaces`, rouge sur main** : le decor du vecteur ne branche pas `listerRejets`, la prod le fait. Geste
+   nomme, non fait (« A6 D'ACCORD-SURFACES : ROUGE SUR MAIN, PARQUE », R2).
+3. **Regles de coupure inertes du fil** : le bloc reduced-motion du fil (`index.css` l.2833 sur `acb31d3`) et la pause
+   fenetre cachee du dock (l.2806) sont dans `@layer components` et visent des `@utility` animes : sans effet. Deux
+   selecteurs mesures inertes, deux inertes par la cascade et non mesures au rendu (« DEFAUT HORS LOT 4 », 4e, ou ces
+   lignes etaient l.2744 et l.2719). Pour le sweep ou le lot 7.
+4. **`rk-filet-fort`, seule classe orpheline reelle** (mise a jour dans la section 4d, ci-dessus).
+5. **Utilitaires d'animation globaux renvoyes au lot 7** (arbitrage Jarvis du 15/09, « Utilitaires globaux, renvoyes au
+   lot 7 ») : `rk-fade` 14 porteurs, `rk-rise` 4, `rk-scale-in` 6 au compte de 4e. Recompte sur `acb31d3` (lignes `.tsx`
+   de `src/` qui portent la classe) : `rk-fade` 14, `rk-rise` 4, `rk-scale-in` 6.
+6. **`project.unclassified` et `order.rejets` charges sans consommateur au bureau** : `useRoster` les charge a chaque
+   ouverture de fiche, le reducteur les garde (invariant « 24 champs »). Option 1 de Jarvis : au sweep (« POUR LE SWEEP
+   (option 1 de Jarvis, 11h15) », R1).
+7. **Garde statique contre la recidive d'un pont lance hors utilitaire** : nomme, non code (decision Jarvis, R3).
+8. **Limite SIGKILL du superviseur** : un SIGKILL ne passe par aucun handler, ses demons partages lui survivent (« LIMITE
+   NOMMEE », R3). Non corrige.
+9. **Chemins de prod en v22** : Telegram VERIFIE par Matteo en live apres le deploy de #207 ; serveur mobile 8792 = HTTP
+   200 au deploy, porte par le superviseur (releve de Jarvis). RESTENT NON MESURES : callback OAuth Google, STT, relais
+   `wsl.exe` du poste, Playwright MCP en vrai navigateur.
+10. **Controle de fuite en 4 points, adopte le 15/09 a 13:29.** Depuis le deploy de #207, la prod TIENT 9800 et 9810
+    (qmd et mcp-proxy, enfants du superviseur). « 0 ecoute sur 9800/9810 », ecrit dans les preuves de ce chapitre,
+    rougirait sur une prod saine. Le controle devient : (1) chaque ecouteur de 9800/9810 a pour parent le superviseur de
+    prod, enfant du pont qui tient 8790 ; (2) aucun ne porte `ROSTER_WORKSPACE=/tmp/roster-*` ni un autre espace de test ;
+    (3) les PID des demons de prod sont les memes avant et apres le run, et un PID change se remonte tout de suite ;
+    (4) temoin dans le meme releve : le pont 8790 et son superviseur. A MESURER au prochain run : `test:unit` et les 4
+    vecteurs qui lancent de vrais demons sur les ports par defaut (`apercu-ouverture-assets`, `capture-vignettes`,
+    `projets-ui`, `tiroir-fichiers`) trouvent maintenant ces ports pris. Attendu, non mesure : leur demon sort sur
+    EADDRINUSE et ne donne pas d'URL. Un test qui change de resultat se NOMME ; on ne le « corrige » pas en tolerant.
+11. **Non mesures du lot 4, toujours ouverts** : la coquille de chargement de la fiche (`ProjectDashboard`, `rk-fade`),
+    couverte par la regle de 4e mais non mesuree (« Ce que 4e NE prouve pas ») ; le bouton et le panneau LIENS en mode
+    sombre (R1).
+12. **TRANCHE : la pastille du bandeau « Depot »** (au plus 10, a cote de « Commits ») : recette de Matteo « tout est
+    bon », sans suite.
+13. **A ARBITRER.**
+    - Le worktree `berlioz-fix-ouverture` (branche `docs/berlioz-residu-mnt-c`, `1a04361` du 10/09 21:11), monte et
+      oublie. Releve du 15/09 soir : 0 fichier modifie ou non suivi, 0 commit non pousse, commit contenu dans
+      `origin/main`, PR #178 mergee. Son retrait ne perdrait rien de ce que git suit ; les fichiers ignores n'ont pas ete
+      releves.
+    - Le fichier non suivi `Berlioz Console Setup-handoff.zip` a la racine de l'arbre principal (834 345 octets, date du
+      10/09 21:26), et son flux `:Zone.Identifier` (21:28, `ZoneId=3`). Contenu du zip non lu ; origine non etablie.
+14. **Suite du chantier V7** : lot 5 (Graph), lot 6 (Reglages) et lot 7 (Familles et filet), `docs/CONCEPTION-refonte-front-v7.md`
+    l.213-224 ; la regeneration des baselines D8 part au lot 7 (« AUCUNE baseline regeneree (D8, lot 7) »).
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
