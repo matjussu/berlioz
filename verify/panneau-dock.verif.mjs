@@ -661,6 +661,82 @@ async function scenarioRepli(page) {
   }
 }
 
+// ==========================================================================
+// PAGE E - L'AVATAR D'UN AGENT EN PAUSE, le meme sur toutes ses surfaces (micro-fix de
+// l'ordre 2053, 16/09). Frontia n'a jamais demarre : elle est en pause. Son avatar doit
+// porter filet PLEIN, opacite .7 et gris sur l'ecran d'etat, l'en-tete de fiche, la ligne
+// de flotte et la bande du dock - lu dans le style CALCULE du cadre (`data-avatar-cadre`),
+// jamais dans l'etat demande. Avant le fix (main 7361161) : tirets et .45 sur les trois
+// premieres, pause sur la flotte seule.
+// Controle positif, meme page : l'en-tete de Claudette, vivante, se lit a opacite 1.
+// TEMOIN apres rechargement sous `avatar-pause-dessine-disponible` : chaque surface de
+// Frontia doit passer a opacite 1. Le levier est injecte PAR SURFACE (etat-avatar.mjs) :
+// une surface qui ne passerait pas par la regle resterait en pause, et rougirait ici.
+// Page a part : la page D replie et recharge pour son propre temoin (heure).
+// ==========================================================================
+{
+  const { s, page, erreurs } = await nouvellePage();
+  const FRONTIA = {
+    "ecran d'etat": '[data-fiche="frontia"] [data-ecran-etat] [data-avatar-cadre]',
+    "en-tete de fiche": '[data-fiche="frontia"] [data-fiche-tete] [data-avatar-cadre]',
+    "ligne de flotte": '[data-flotte] [data-agent="frontia"] [data-avatar-cadre]',
+  };
+  const BANDE = '[data-fiche="frontia"] [data-bande] [data-avatar-cadre]';
+  const cadre = (sel) =>
+    page.evaluate((q) => {
+      const e = document.querySelector(q);
+      if (!e) return null;
+      const c = getComputedStyle(e);
+      return { bord: c.borderTopStyle, opacite: c.opacity, filtre: c.filter };
+    }, sel);
+  const enPause = (c) => !!c && c.bord === "solid" && c.opacite === "0.7" && /grayscale\(1\)/.test(c.filtre);
+  const dit = (c) => (c ? `${c.bord} / ${c.opacite} / ${c.filtre}` : "absent");
+  /** Frontia DEPLIEE : ses trois surfaces, puis repliee sous Claudette : sa bande. */
+  const lireFrontia = async () => {
+    if (await page.$(BANDE)) {
+      await page.click('[data-surface="panneau-agent"] button[aria-label="Frontia"]');
+      await settle(page, { extraMs: 300 });
+    }
+    if (!(await page.$('[data-fiche="frontia"] [data-ecran-etat]'))) await ouvrirAgent(page, "Frontia");
+    await page.waitForSelector(FRONTIA["ecran d'etat"], { timeout: 12_000 }).catch(() => null);
+    await settle(page, { extraMs: 200 });
+    const lu = {};
+    for (const [nom, sel] of Object.entries(FRONTIA)) lu[nom] = await cadre(sel);
+    await ouvrirParLeFond(page, "Claudette");
+    await page.waitForSelector(BANDE, { timeout: 8_000 }).catch(() => null);
+    lu["bande du dock"] = await cadre(BANDE);
+    lu.controle = await cadre('[data-fiche="claudette"] [data-fiche-tete] [data-avatar-cadre]');
+    return lu;
+  };
+  try {
+    const honnete = await lireFrontia();
+    check(
+      !!honnete.controle && honnete.controle.opacite === "1" && honnete.controle.bord === "solid",
+      `AVATAR, controle positif : l'en-tete de Claudette vivante se lit plein, a opacite 1 (${dit(honnete.controle)})`,
+    );
+    for (const nom of [...Object.keys(FRONTIA), "bande du dock"]) {
+      check(enPause(honnete[nom]), `AVATAR EN PAUSE, ${nom} : filet plein, opacite .7, gris (${dit(honnete[nom])})`);
+    }
+
+    await page.evaluate(() => localStorage.setItem("roster:ui-sabotage", "avatar-pause-dessine-disponible"));
+    await gotoWithRetry(page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+    await settle(page, { extraMs: 300 });
+    const sabote = await lireFrontia();
+    const actif = await page.evaluate(() => localStorage.getItem("roster:ui-sabotage"));
+    for (const nom of [...Object.keys(FRONTIA), "bande du dock"]) {
+      const c = sabote[nom];
+      check(
+        actif === "avatar-pause-dessine-disponible" && !!c && c.opacite === "1" && !enPause(c),
+        `TEMOIN : sous avatar-pause-dessine-disponible, ${nom} de Frontia se dessine disponible (${dit(c)}) - son check rougit`,
+      );
+    }
+    check(erreurs.length === 0, `page E : 0 erreur console (${erreurs.length})`);
+    if (erreurs.length) console.error(erreurs);
+  } finally {
+    await s.close();
+  }
+}
+
 await srv.stop?.();
 pont.arreter();
 done();
