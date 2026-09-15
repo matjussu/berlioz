@@ -160,6 +160,11 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   du dock se lit dans le dock. Mesure sous flock sur la tete fusionnee : `verify:panneau` 70/0 (22:52:19-22:53:04),
   point [14, 471], haut/bas ciel 72-388, reglette 388-432, 1re ligne 432-510 (l'ancien point (160, 420) tombait bien
   dans la reglette), temoin {dansDock: true, dansAccueil: false}.
+- **OUVERT - le check « FOND 1w : dans l'accueil » n'a pas de levier qui remet un voile.** Le temoin ci-dessus prouve
+  que l'instrument sait lire un point du dock ; il ne prouve pas que ce check rougirait si un voile recouvrait a
+  nouveau le fond. Un tel levier demande du code PRODUIT (une branche de sabotage dans le dock), hors du correctif de
+  vecteur de A ; le check voisin « plus de voile qui ferme au clic » existe deja. Ecart nomme par Claudette 2, choix
+  valide par Jarvis le 15/09 : a porter en B ou en carry-over.
 
 - **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
   est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
