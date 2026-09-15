@@ -160,6 +160,32 @@ const cadreDetail = (page) =>
   }, FICHE);
 
 // ==========================================================================
+// TEMOIN barre-non-mesure-comme-zero : JOUE AVANT LA PAGE A, sur un moteur ou aucun tour n'a eu lieu
+// ==========================================================================
+{
+  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "barre-non-mesure-comme-zero" } });
+  try {
+    // TEMOIN DEPLACE (sous-lot B) : il lisait la cellule canal de Vigie, qui n'a pas de canal. Cette cellule se tait
+    // desormais : le temoin serait devenu aveugle. Il lit le MODELE, non mesure tant qu'aucun tour n'a eu lieu : la
+    // doublure ne rend son `result` porteur de `modelUsage` que sur un `send` (berlioz-child.mjs l.146 puis l.249-260 ;
+    // la salve du `start` rend la main a l.144), et `model_usage` n'est pose que sur ce result (state.mjs l.403-407).
+    // PREMIER RUN DU 15/09 (23:56) : ce temoin jouait APRES les tours de la page A, sur le meme moteur et le meme agent,
+    // et lisait donc un modele MESURE ("claude-opus-4-1-20250805") - rouge d'instrument, pas d'interface. Il joue
+    // maintenant en premier ; sa precondition positive est le check "decor" de la page A, joue juste apres sans aucun
+    // tour entre les deux (cette page n'envoie rien). On attend le plan : la page a bien recu l'observe du moteur.
+    await page
+      .waitForFunction((f) => !!document.querySelector(`${f} [data-cellule="plan"]`), FICHE, { timeout: 10_000 })
+      .catch(() => {});
+    const b = await lireBarre(page);
+    const modele = b?.cellules.modele;
+    check(!!modele && !modele.creux && modele.texte === "0", `TEMOIN : sous barre-non-mesure-comme-zero, le modele non mesure se rend "${modele?.texte}" sans creux - la garantie rougit`);
+    check(erreurs.length === 0, `page temoin barre : 0 erreur console (${erreurs.length})`);
+  } finally {
+    await s.close();
+  }
+}
+
+// ==========================================================================
 // PAGE A
 // ==========================================================================
 {
@@ -343,22 +369,8 @@ const cadreDetail = (page) =>
 }
 
 // ==========================================================================
-// TEMOINS : chaque levier doit faire rougir SA garantie
+// TEMOINS (suite) : chaque levier doit faire rougir SA garantie ; barre-non-mesure-comme-zero joue avant la page A
 // ==========================================================================
-{
-  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "barre-non-mesure-comme-zero" } });
-  try {
-    // TEMOIN DEPLACE (sous-lot B) : il lisait la cellule canal de Vigie, qui n'a pas de canal. Cette cellule se tait
-    // desormais : le temoin serait devenu aveugle. Le modele, lui, est non mesure avant tout tour ET toujours affiche
-    // (page A, check "decor").
-    const b = await lireBarre(page);
-    const modele = b.cellules.modele;
-    check(!!modele && !modele.creux && modele.texte === "0", `TEMOIN : sous barre-non-mesure-comme-zero, le modele non mesure se rend "${modele?.texte}" sans creux - la garantie rougit`);
-    check(erreurs.length === 0, `page temoin barre : 0 erreur console (${erreurs.length})`);
-  } finally {
-    await s.close();
-  }
-}
 {
   const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "barre-masque-le-rempli" } });
   try {
