@@ -35,6 +35,7 @@ import {
   settle,
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
+import { ouvrirCreationProjet } from "./portes.mjs";
 import { consigneImport } from "../sidecar/src/projects/intendance.mjs";
 
 const { check, done } = makeCheck();
@@ -138,7 +139,7 @@ try {
   // ---------------------------------------------------------------------
   await s.page.click(`[data-surface="barre-haute"] button:text-is('Projets')`);
   await s.page.waitForTimeout(200);
-  await s.page.click("button:has-text('Nouveau projet')");
+  await ouvrirCreationProjet(s.page);
   // On attend, PUIS on mesure. Le garde d'absence de verdict du harnais rend
   // desormais visible un vecteur qui meurt sur une attente ; ici on va plus
   // loin et on le fait ROUGIR, parce que c'est la premiere porte du lot et

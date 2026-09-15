@@ -49,7 +49,7 @@ import {
   settle,
   freePort,
 } from "../../.claude/verify-kit/harness.mjs";
-import { ongletHaut, ouvrirTiroirFichiers } from "./portes.mjs";
+import { ongletHaut, ouvrirProjet, ouvrirTiroirFichiers } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const UI_SABOTAGE = process.env.ROSTER_SABOTAGE ?? "";
@@ -237,7 +237,7 @@ try {
     () => document.body.innerText.toLowerCase().includes("chantier tiroir"),
     { timeout: 30_000 },
   );
-  await s.page.click("[data-surface='projets'] button:has-text('Chantier Tiroir')");
+  await ouvrirProjet(s.page, SLUG);
   const fichePrete = await s.page
     .waitForFunction(() => document.querySelector('[data-surface="assets"]') !== null, {
       timeout: 30_000,

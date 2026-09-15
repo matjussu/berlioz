@@ -74,6 +74,38 @@ export async function ouvrirTiroirFichiers(page) {
   );
 }
 
+/**
+ * Ouvre la fiche d'un projet depuis la VITRINE, par sa carte.
+ *
+ * UNE PORTE NEUVE, apparue le 15/09 avec le retrait de la colonne laterale.
+ * Avant, sept clics de cinq vecteurs visaient
+ * `[data-surface='projets'] button:has-text('<nom>')`. Sur la vitrine ce
+ * selecteur trouvait DEUX boutons - l'entree de colonne et la carte - et le
+ * harnais non strict cliquait le premier du DOM, c'est-a-dire la COLONNE (sonde
+ * DOM du 15/09, deux controles positifs dans le meme run ; mesure sur la forme
+ * du selecteur, pas rejouee vecteur par vecteur). Ces vecteurs mesuraient donc
+ * l'ouverture par une porte qui n'existe plus, et les repointer sur la carte
+ * CHANGE ce qu'ils mesurent : ce n'est pas un renommage.
+ *
+ * La porte est le `data-projet` de la carte, pas son texte : un nom se lit, un
+ * slug designe. Le clic seulement - chaque vecteur attend deja ce qu'il juge, et
+ * une attente ici changerait en levee un rouge qu'il a choisi de nommer.
+ */
+export async function ouvrirProjet(page, slug) {
+  await page.click(`[data-surface="accueil-projets"] [data-projet="${slug}"]`);
+}
+
+/**
+ * Ouvre l'intendance de projet (importer ou creer) depuis la vitrine.
+ *
+ * UNE PORTE NEUVE, 15/09. `projets-ui` et `intendance-partielle` cliquaient
+ * « + Nouveau projet », qui vivait dans la colonne laterale ; la seule porte de
+ * creation de la surface est desormais la carte de la grille.
+ */
+export async function ouvrirCreationProjet(page) {
+  await page.click('[data-surface="accueil-projets"] button:has-text("Importer ou créer")');
+}
+
 /** Ferme ce qui est ouvert par-dessus, quel que soit le libelle du bouton. */
 export async function fermer(page, surface) {
   if (!(await page.$(`[data-surface="${surface}"]`))) return;

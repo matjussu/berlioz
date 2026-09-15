@@ -15,6 +15,16 @@
 // que les assertions negatives sont ici les plus importantes.
 //
 // ZERO QUOTA : dev-bridge sur espace jetable + doublure.
+//
+// LA PORTE DE RETOUR EST UNIQUE (15/09, retrait de la colonne laterale). La
+// fiche porte « Revenir à tous les projets » sur sa plaque, la vitrine n'en
+// porte aucun. Garantie d'unicite, tenue par R1 (vitrine) et R2 (fiche) ; R2 est
+// aussi le temoin de R1 - un selecteur qui compte 1 sur la fiche n'est pas
+// aveugle quand il rend 0 sur la vitrine.
+//
+// FALSIFICATION :
+//   ROSTER_SABOTAGE=projets-retour-double node verify/accueil-projets.verif.mjs
+//     -> R1 et R2 ROUGISSENT
 
 import fs from "node:fs";
 import os from "node:os";
@@ -30,7 +40,22 @@ import { demarrerPontDeTest } from "./pont-de-test.mjs";
 
 const { check, done } = makeCheck();
 const ENFANT = path.resolve("sidecar/test/berlioz-child.mjs");
-const OUT = "verify/captures";
+
+// LE LEVIER D'INTERFACE NE DOIT PAS ATTEINDRE LE MOTEUR. `demarrerPontDeTest`
+// recopie `process.env` dans l'environnement du pont, et `dev-bridge.mjs` refuse
+// au demarrage un nom de sabotage qu'il ne connait pas (mesure du 13/09 sur
+// tiroir-fichiers : pont jamais demarre, zero assertion rendue). On le lit, puis
+// on le retire AVANT de demarrer le pont : il n'atteint la page que par
+// `localStorage`.
+const UI_SABOTAGE = process.env.ROSTER_SABOTAGE ?? "";
+delete process.env.ROSTER_SABOTAGE;
+if (UI_SABOTAGE) console.log(`[SABOTAGE UI] roster:ui-sabotage=${UI_SABOTAGE}`);
+
+// Captures d'un run sabote : HORS depot, jamais a la place des nominales - une
+// capture ne dit pas d'elle-meme dans quel mode elle a ete prise.
+const OUT = UI_SABOTAGE
+  ? fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-vitrine-captures-sabotage-"))
+  : "verify/captures";
 fs.mkdirSync(OUT, { recursive: true });
 
 const WS = path.join(os.tmpdir(), "berlioz-vitrine");
@@ -111,7 +136,11 @@ await rpc("project.decision", {
 const srv = await startPreview({
   command: pont.viteCommand(),
 });
-const s = await launchPage({ device: "desktop", reducedMotion: "reduce" });
+const s = await launchPage({
+  device: "desktop",
+  reducedMotion: "reduce",
+  initStorage: UI_SABOTAGE ? { "roster:ui-sabotage": UI_SABOTAGE } : undefined,
+});
 const erreursConsole = [];
 s.page.on("console", (m) => m.type() === "error" && erreursConsole.push(m.text()));
 s.page.on("pageerror", (e) => erreursConsole.push(String(e)));
@@ -319,6 +348,16 @@ try {
   // Une page d'accueil sans porte de retour n'est atteignable qu'au
   // demarrage, c'est-a-dire presque jamais.
   // -------------------------------------------------------------------
+  // R1 : LA VITRINE NE PORTE AUCUN RETOUR. Jusqu'au 15/09 elle en portait un,
+  // dans la colonne laterale, et il ramenait la ou l'on etait deja.
+  const retoursVitrine = await s.page
+    .locator('button[aria-label="Revenir à tous les projets"]')
+    .count();
+  check(
+    retoursVitrine === 0,
+    `R1: la vitrine ne porte aucun bouton de retour (${retoursVitrine} trouve(s))`,
+  );
+
   await s.page.click('[data-surface="accueil-projets"] [data-projet="cartographie"]');
   await s.page
     .waitForFunction(
@@ -332,7 +371,27 @@ try {
   );
   check(surTableau, "cliquer une carte ouvre le tableau de bord du projet");
 
-  await s.page.click('button[aria-label="Revenir à tous les projets"]');
+  // R2 : LA FICHE EN PORTE UN, ET C'EST LA PLAQUE. On compte le libelle ET on
+  // exige que son porteur soit `fiche-retour` : un compte a 1 porte par un autre
+  // bouton passerait sinon.
+  await s.page
+    .waitForFunction(() => document.querySelector("[data-testid='fiche-retour']") !== null, null, {
+      timeout: 10_000,
+    })
+    .catch(() => {});
+  const retoursFiche = await s.page.evaluate(() =>
+    [...document.querySelectorAll('button[aria-label="Revenir à tous les projets"]')].map((b) =>
+      b.getAttribute("data-testid"),
+    ),
+  );
+  check(
+    retoursFiche.length === 1 && retoursFiche[0] === "fiche-retour",
+    `R2: la fiche porte UN bouton de retour, celui de la plaque (${JSON.stringify(retoursFiche)})`,
+  );
+
+  // La porte est designee par son identifiant, pas par un libelle qu'on espere
+  // unique : R2 vient d'etablir que les deux coincident.
+  await s.page.click("[data-testid='fiche-retour']");
   await s.page
     .waitForFunction(
       () => document.querySelector('[data-surface="accueil-projets"]') !== null,
