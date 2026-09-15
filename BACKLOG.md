@@ -145,6 +145,22 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   (Jarvis, les deux chantiers) : chaque run a port sous `flock /tmp/berlioz-vecteurs.lock`. Correctif durable (ports
   par worktree) : carry-over porte par Jarvis.
 
+- **OUVERT - `verify:panneau` rougit sur `main` depuis la PR #212 (accueil) : « FOND 1w : a gauche du dock, le
+  pointeur tombe sur l'accueil ».** Mesure du 15/09. Sur la tete fusionnee 5d60ae4 (A + main 8d5b9c5), sous flock :
+  68 OK / 1 FAIL, la surface lue sous le point (160, 420) est `reglette-liens`. A/B : version `main` des 24 fichiers
+  de A remise dans le worktree, meme vecteur sous flock : 62 OK / 1 FAIL, MEME check, MEME surface. Le rouge est donc
+  ANTERIEUR a A, apporte par la reglette de liens (`RegletteLiens.tsx` l.39, `data-surface="reglette-liens"` rendue a
+  l'interieur de `data-surface="accueil"`, `Accueil.tsx` l.516 et l.607). Le check lit la surface la PLUS PROCHE
+  (`closest("[data-surface]")`, `panneau-dock.verif.mjs` l.239) ; que le fond reste cliquable a cet endroit n'est pas
+  mesure par ce run ; il l'est par les checks suivants du meme run (ouvertures par les lignes de la flotte, vertes
+  dans les deux cas).
+  **CORRIGE DANS A (vecteur seul, decision de Jarvis le 15/09 a 22:52)** : le point n'est plus code en dur, il est
+  CALCULE au milieu de la partie visible de la 1re ligne de la flotte, a gauche du dock, et le check exige
+  l'intention - le point est DANS l'accueil et HORS du dock - au lieu de la surface la plus proche ; temoin : le centre
+  du dock se lit dans le dock. Mesure sous flock sur la tete fusionnee : `verify:panneau` 70/0 (22:52:19-22:53:04),
+  point [14, 471], haut/bas ciel 72-388, reglette 388-432, 1re ligne 432-510 (l'ancien point (160, 420) tombait bien
+  dans la reglette), temoin {dansDock: true, dansAccueil: false}.
+
 - **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
   est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
   erreur dans le filet de A le 15/09 a 21:54 : son superviseur est sorti en code 2 au demarrage, sur

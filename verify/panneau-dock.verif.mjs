@@ -227,22 +227,57 @@ async function scenarioRepli(page) {
     check(Math.abs((d?.fiches[0]?.largeur ?? 0) - 480) <= 1, `une fiche seule fait 480 px par defaut (${d?.fiches[0]?.largeur})`);
 
     // --- le fond 1w ---
+    // LE POINT SONDE EST CALCULE, PLUS CODE EN DUR (15/09, ordre 2053). Il etait (160, 420) : dans la 1re
+    // ligne de la flotte a 974de4f, il a glisse dans la reglette de liens quand #212 a rehausse le ciel.
+    // Mesure : meme rouge sur main seul (A/B sous flock, 62/1), et les ouvertures par le fond restaient
+    // vertes. On vise le milieu de la partie VISIBLE de la 1re ligne de la flotte, a gauche du dock, et on
+    // exige que ce point soit DANS l'accueil et HORS du dock : c'est l'intention (pas de voile). Lire la
+    // surface la plus proche recasserait au prochain sous-bloc de l'accueil ; elle reste lue pour le message.
     const fond = await page.evaluate(() => {
       const f = document.querySelector("[data-fond]");
       const dock = document.querySelector('[data-surface="panneau-agent"]');
-      const sous = document.elementFromPoint(160, 420);
+      const ligne = document.querySelector("[data-flotte] [data-agent]")?.getBoundingClientRect();
+      const bordDock = dock ? dock.getBoundingClientRect().left : window.innerWidth;
+      const x = ligne ? Math.round(ligne.left + Math.min(40, (Math.min(ligne.right, bordDock) - ligne.left) / 2)) : null;
+      const y = ligne ? Math.round(ligne.top + ligne.height / 2) : null;
+      const sous = x != null ? document.elementFromPoint(x, y) : null;
+      const haut = (sel) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        return r ? [Math.round(r.top), Math.round(r.bottom)] : null;
+      };
+      // TEMOIN, dans la meme page : le centre du dock doit se lire DANS le dock. Sans lui, « hors du dock »
+      // pourrait etre vrai partout (un selecteur de dock faux rendrait toujours faux).
+      const temoinDock = (() => {
+        if (!dock) return null;
+        const r = dock.getBoundingClientRect();
+        const s = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { dansDock: !!s?.closest('[data-surface="panneau-agent"]'), dansAccueil: !!s?.closest('[data-surface="accueil"]') };
+      })();
       return {
         decale: f?.hasAttribute("data-decale") ?? false,
         left: f ? getComputedStyle(f).left : null,
         ombre: dock ? getComputedStyle(dock).boxShadow : null,
         voile: !!document.querySelector('[data-surface="panneau-agent"] button[aria-label="Fermer le panneau"]'),
+        point: x != null ? [x, y] : null,
+        gaucheDuDock: x != null && x < bordDock,
+        dansAccueil: !!sous?.closest('[data-surface="accueil"]'),
+        dansDock: !!sous?.closest('[data-surface="panneau-agent"]'),
         sousLePointeur: sous?.closest("[data-surface]")?.getAttribute("data-surface") ?? null,
+        mise: { ciel: haut(".rk-ciel"), reglette: haut('[data-surface="reglette-liens"]'), ligne: ligne ? [Math.round(ligne.top), Math.round(ligne.bottom)] : null },
+        temoinDock,
       };
     });
     check(fond.decale && fond.left === "-26px", `FOND 1w : le fond glisse de 26 px (${fond.left})`);
     check(!!fond.ombre && fond.ombre !== "none", `FOND 1w : le dock porte l'ombre dure (${fond.ombre})`);
     check(!fond.voile, "FOND 1w : plus de voile qui ferme au clic");
-    check(fond.sousLePointeur === "accueil", `FOND 1w : a gauche du dock, le pointeur tombe sur l'accueil (${fond.sousLePointeur})`);
+    check(
+      !!fond.point && fond.gaucheDuDock && fond.dansAccueil && !fond.dansDock,
+      `FOND 1w : a gauche du dock, le pointeur tombe dans l'accueil (point ${JSON.stringify(fond.point)}, surface la plus proche ${fond.sousLePointeur}, haut/bas ciel-reglette-1re ligne ${JSON.stringify(fond.mise)})`,
+    );
+    check(
+      !!fond.temoinDock && fond.temoinDock.dansDock,
+      `TEMOIN FOND 1w : le centre du dock se lit dans le dock (${JSON.stringify(fond.temoinDock)}) - sans lui, "hors du dock" pourrait etre vrai partout`,
+    );
 
     // --- une deuxieme fiche PAR LE FOND ---
     await ouvrirParLeFond(page, "Claudette");
