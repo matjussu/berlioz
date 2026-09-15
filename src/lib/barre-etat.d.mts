@@ -1,9 +1,10 @@
-// Types de la barre d'etat 1n et du detail du contexte 1q + 1r (lot 2c).
+// Types de la barre d'etat 1n et du detail du contexte 1q + 1r (lot 2c ; cellules
+// conditionnelles et retrait du tour : ordre 2026-09-15-2053, sous-lot B).
 
-export type EtatCellule = "mesure" | "non-mesure" | "conserve" | "sans-objet";
+export type EtatCellule = "mesure" | "non-mesure" | "conserve";
 
 export interface Cellule {
-  cle: "contexte" | "modele" | "plan" | "sous-agents" | "canal" | "tour";
+  cle: "contexte" | "modele" | "plan" | "sous-agents" | "canal";
   libelle: string;
   etat: EtatCellule;
   valeur: string | number | null;
@@ -13,7 +14,6 @@ export interface Cellule {
   enCours?: string | null;
   sousAgentMasque?: boolean;
   coupe?: boolean;
-  direct?: boolean;
 }
 
 export interface CompteursSession {
@@ -43,17 +43,15 @@ export interface Damier {
 
 export declare const CASES_DAMIER: number;
 
+/** Contexte et modele toujours ; plan, sous-agents et canal quand ils ont quelque
+ *  chose a dire. `masqueRempli` : levier `barre-masque-le-rempli`. */
 export declare function cellulesBarre(
   e?: {
     arrete?: boolean;
-    /** Le tour est en cours selon le statut du moteur (`working`), pas `observed.busy`. */
-    enCours?: boolean;
     observed?: unknown;
     canal?: { connector: string; down?: boolean } | null;
-    tourDebut?: string | null;
-    maintenant?: number;
   },
-  o?: { sabote?: boolean; modeleEcho?: boolean },
+  o?: { sabote?: boolean; modeleEcho?: boolean; masqueRempli?: boolean },
 ): Cellule[];
 
 export declare function compteursSession(
@@ -76,5 +74,3 @@ export declare function damierContexte(
   e: { repartition: { categories: { name: string; tokens: number }[] } | null; fenetre: number | null },
   o?: { cases?: number },
 ): Damier | null;
-
-export declare function chronometre(ms: number): string;
