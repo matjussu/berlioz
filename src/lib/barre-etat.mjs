@@ -7,34 +7,46 @@
 // ContexteDetail.tsx mettent en forme.
 //
 // L'INVARIANT DE LA BARRE (spec §2) : `null` se rend autrement que `0` et que
-// vide. Chaque cellule porte donc un ETAT - "mesure", "non-mesure", "conserve"
-// (la derniere valeur d'un agent arrete, dite comme telle), "sans-objet" (rien a
-// mesurer : aucun tour en cours) - et c'est l'etat, pas la valeur, qui choisit
-// le rendu. Zero sous-agent EST une mesure et s'ecrit 0.
+// vide. Chaque cellule AFFICHEE porte donc un ETAT - "mesure", "non-mesure",
+// "conserve" (la derniere valeur d'un agent arrete, dite comme telle) - et c'est
+// l'etat, pas la valeur, qui choisit le rendu.
+//
+// CE QUE LA BARRE TAIT (ordre 2026-09-15-2053, sous-lot B ; cadrage valide par
+// Jarvis le 15/09 a 21h16). Plan, sous-agents et canal ne s'affichent que s'ils
+// ont quelque chose a dire : un plan mesure, au moins un sous-agent en cours, un
+// canal (coupe compris). Contexte et modele restent TOUJOURS, creux compris :
+// l'invariant garde ses porteurs. Masquer n'est pas rendre 0 : une cellule
+// absente ne pretend rien, un 0 pretend une mesure. La cellule TOUR est retiree :
+// la duree du tour en direct vit dans le fil (ActiviteEnCours.tsx), non touche.
 //
 // FALSIFICATION regle 9, leviers INJECTES par l'appelant (uiSabotage est
 // localStorage-only, donc inerte en node) :
 //   - `barre-non-mesure-comme-zero` : une cellule non mesuree se rend 0, comme
-//     une mesure. C'est exactement ce que l'invariant interdit.
+//     une mesure. Applique APRES le masquage, il porte sur contexte et modele.
+//   - `barre-masque-le-rempli` : plan, sous-agents et canal disparaissent MEME
+//     remplis. C'est le defaut que le masquage rend possible : taire une donnee.
 //   - `cache-lu-cree-confondus` : le cache lu et le cache cree se rendent comme
 //     une seule somme dans les deux compteurs. C'est ce que fait resumeUsage
 //     (contexte-detail.mjs, champ `cache`), que 1r separe.
 
 const nonMesure = (cle, libelle) => ({ cle, libelle, etat: "non-mesure", valeur: null });
 const borne01 = (x) => Math.max(0, Math.min(1, x));
+const TOUJOURS = new Set(["contexte", "modele"]);
 
 /**
- * Les six cellules de la barre, dans l'ordre de la maquette : contexte (le seul
- * cliquable, vers le detail), modele, plan, sous-agents, canal, tour.
+ * Les cellules de la barre, dans l'ordre de la maquette : contexte (le seul
+ * cliquable, vers le detail) et modele toujours ; puis plan, sous-agents et canal
+ * quand ils ont quelque chose a dire.
  *
- * @param {{ arrete?: boolean, observed?: object | null, canal?: object | null, tourDebut?: string | null, maintenant?: number }} e
- * @param {{ sabote?: boolean, modeleEcho?: boolean }} [o]  `modeleEcho` : levier
- *   existant `barre-modele-echo` (StatusBar.tsx, 31/07) - l'echo de la requete a
- *   la place du modele reellement monte.
+ * @param {{ arrete?: boolean, observed?: object | null, canal?: object | null }} e
+ * @param {{ sabote?: boolean, modeleEcho?: boolean, masqueRempli?: boolean }} [o]
+ *   `modeleEcho` : levier existant `barre-modele-echo` (31/07) - l'echo de la
+ *   requete a la place du modele reellement monte. `masqueRempli` : levier
+ *   `barre-masque-le-rempli`.
  */
 export function cellulesBarre(
-  { arrete = false, enCours = false, observed = null, canal = null, tourDebut = null, maintenant = Date.now() } = {},
-  { sabote = false, modeleEcho = false } = {},
+  { arrete = false, observed = null, canal = null } = {},
+  { sabote = false, modeleEcho = false, masqueRempli = false } = {},
 ) {
   const cellules = [];
   const ctx = observed?.context;
@@ -66,31 +78,29 @@ export function cellulesBarre(
   const modele = modeleEcho ? (observed?.model ?? null) : (observed?.model_usage?.primary ?? null);
   cellules.push(modele ? { cle: "modele", libelle: "Modèle", etat: "mesure", valeur: modele } : nonMesure("modele", "Modèle"));
 
-  // PLAN : lu dans les appels TodoWrite. Absent n'est pas "0 sur 0".
+  // PLAN : lu dans les appels TodoWrite. Absent n'est pas "0 sur 0" ; non mesure,
+  // la cellule se tait.
   const p = observed?.plan;
   const pas = p ? (p.etape ?? p.faits) : null;
-  cellules.push(
-    p && p.total != null && pas != null
-      ? {
-          cle: "plan",
-          libelle: "Plan",
-          etat: "mesure",
-          valeur: `${pas}/${p.total}`,
-          enCours: p.en_cours ?? null,
-          sousAgentMasque: !!p.sous_agent_masque,
-        }
-      : { ...nonMesure("plan", "Plan"), sousAgentMasque: !!p?.sous_agent_masque },
-  );
+  if (p && p.total != null && pas != null) {
+    cellules.push({
+      cle: "plan",
+      libelle: "Plan",
+      etat: "mesure",
+      valeur: `${pas}/${p.total}`,
+      enCours: p.en_cours ?? null,
+      sousAgentMasque: !!p.sous_agent_masque,
+    });
+  }
 
-  // SOUS-AGENTS : zero EST une mesure, et s'ecrit 0.
-  cellules.push(
-    observed?.subagents
-      ? { cle: "sous-agents", libelle: "Sous-agents", etat: "mesure", valeur: observed.subagents.running?.length ?? 0 }
-      : nonMesure("sous-agents", "Sous-agents"),
-  );
+  // SOUS-AGENTS : seulement ceux qui tournent. Zero se tait, comme le non mesure.
+  const sousAgents = observed?.subagents?.running?.length ?? 0;
+  if (sousAgents > 0) {
+    cellules.push({ cle: "sous-agents", libelle: "Sous-agents", etat: "mesure", valeur: sousAgents });
+  }
 
-  // CANAL : son nom, et s'il est coupe. Arrete sans canal : "en veille"
-  // (semantique de la barre de juillet, gardee).
+  // CANAL : son nom, et s'il est coupe. Sans canal, la cellule se tait, agent vivant
+  // comme arrete (le "en veille" de juillet est retire avec elle).
   if (canal) {
     cellules.push({
       cle: "canal",
@@ -99,31 +109,13 @@ export function cellulesBarre(
       valeur: String(canal.connector ?? "").replace(/^tg:/, "@"),
       coupe: !!canal.down,
     });
-  } else if (arrete) {
-    cellules.push({ cle: "canal", libelle: "Canal", etat: "sans-objet", valeur: "en veille" });
-  } else {
-    cellules.push(nonMesure("canal", "Canal"));
   }
 
-  // TOUR : la duree du tour EN COURS, en direct. "En cours" est le statut du
-  // moteur (`working`, celui de la puce d'en-tete), pas `observed.busy`, qui
-  // reste vrai apres une salve d'outils sans `result`. Au repos, il n'y a pas de
-  // tour, et ce n'est pas une absence de mesure. En cours sans debut datable
-  // (garde anti faux-vert de debutTourValide) : non mesure, jamais une duree
-  // perimee.
-  if (enCours) {
-    cellules.push(
-      tourDebut
-        ? { cle: "tour", libelle: "Tour", etat: "mesure", valeur: Math.max(0, maintenant - Date.parse(tourDebut)), direct: true }
-        : nonMesure("tour", "Tour"),
-    );
-  } else {
-    cellules.push({ cle: "tour", libelle: "Tour", etat: "sans-objet", valeur: "aucun" });
-  }
-
+  // FORME INTERDITE, sous levier : les cellules conditionnelles disparaissent MEME remplies.
+  const visibles = masqueRempli ? cellules.filter((c) => TOUJOURS.has(c.cle)) : cellules;
   // FORME INTERDITE, sous levier : le non mesure devient un zero mesure.
-  if (sabote) return cellules.map((c) => (c.etat === "non-mesure" ? { ...c, etat: "mesure", valeur: 0 } : c));
-  return cellules;
+  if (sabote) return visibles.map((c) => (c.etat === "non-mesure" ? { ...c, etat: "mesure", valeur: 0 } : c));
+  return visibles;
 }
 
 /**
@@ -193,14 +185,4 @@ export function damierContexte({ repartition, fenetre }, { cases = CASES_DAMIER 
     legende: legende.map((l) => ({ ...l, pct: pct(l.tokens) })),
     libre: { tokens: libreTokens, pct: pct(libreTokens) },
   };
-}
-
-/** Un chronometre de tour : "02:41", "1:02:41" au-dela d'une heure. */
-export function chronometre(ms) {
-  const s = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  const deux = (n) => String(n).padStart(2, "0");
-  return h ? `${h}:${deux(m)}:${deux(r)}` : `${deux(m)}:${deux(r)}`;
 }

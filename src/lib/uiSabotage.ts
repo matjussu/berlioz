@@ -175,6 +175,13 @@ const SABOTAGES_UI = {
     "une cellule non mesuree de la barre d'etat se rend 0, comme une mesure : l'invariant 'null n'est pas 0' est perdu",
   "cache-lu-cree-confondus":
     "le cache lu et le cache cree se rendent comme une seule somme dans les deux compteurs du detail : 1r ne les distingue plus",
+  // BARRE D'ETAT : CE QUI SE TAIT (ordre 2026-09-15-2053, sous-lot B, 15/09). Plan,
+  // sous-agents et canal ne s'affichent que s'ils ont quelque chose a dire. Le defaut
+  // que ce masquage rend possible est de taire une donnee PRESENTE : sous ce levier,
+  // les trois cellules disparaissent meme remplies. Vecteurs : barre-etat.test.mjs
+  // (B5) et verify/barre-etat.verif.mjs (page temoin).
+  "barre-masque-le-rempli":
+    "la barre d'etat masque le plan, les sous-agents et le canal meme quand ils sont mesures : une donnee presente disparait de l'ecran",
   // FIL ENRICHI : "REFLECHIT" AFFICHE A TORT (Lot 6, 25/08). L'indicateur
   // "réfléchit" ne doit apparaitre QUE si l'agent travaille vraiment sans outil
   // en cours (busy && current_tool===null). Ce levier le montre a tort - meme au
