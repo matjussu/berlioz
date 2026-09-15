@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 3 EN PRODUCTION, LOT 4 CLOS : RETOUCHES R1-R3 ET ENVIRONNEMENT MOTEUR LIVRES ET DEPLOYES LE 15/09 ; LOTS 5 A 7 A VENIR (bilan en fin de chapitre)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE LIVRE LE 15/09, EN REVUE ; LOTS 6 ET 7 A VENIR (bilan du 15/09 et lot 5 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -2498,6 +2498,128 @@ Ouvert :
       10/09 21:26), et son flux `:Zone.Identifier` (21:28, `ZoneId=3`). Contenu du zip non lu ; origine non etablie.
 14. **Suite du chantier V7** : lot 5 (Graph), lot 6 (Reglages) et lot 7 (Familles et filet), `docs/CONCEPTION-refonte-front-v7.md`
     l.213-224 ; la regeneration des baselines D8 part au lot 7 (« AUCUNE baseline regeneree (D8, lot 7) »).
+    **Lot 5 LIVRE le 15/09, en revue** (section suivante).
+
+**Lot 5, la page Graphe V7** (ordre `2026-09-15-1528`, decision de Matteo du 15/09 15h27 contre le sweep des
+vecteurs morts). Base main `eb5e438`, branche `feature/berlioz-v7-lot5-graphe`, worktree
+`berlioz-wt-lot5-graphe`. UNE seule PR (cadrage accepte par Jarvis a 15h39 : une surface, la decouper
+aurait double la regression complete sans rien isoler). Code : commit `2632704` (10 fichiers, 1321 insertions, 415 suppressions), plus cette section.
+
+**Ce que le lot porte.** La carte, le pip d'etat, la grille, les fils orthogonaux bord a bord et les paquets de
+la maquette (`berlioz-graph.html`), poses sur le moteur du graphe du 08/09 (`Graph.tsx`, `graphe-layout.mjs`,
+`pulse-graphe.mjs`, bloc CSS du graphe dans `index.css`). Tous les gestes de l'app sont gardes la ou la
+maquette est en retrait (conception l.75-76) : clic et Entree vers la fiche, drag, pan, zoom [0,35 ; 2,5],
+recentrer, positions et vue memorisees par workspace, canvas non borne.
+
+**Ecarts nommes a la maquette** (en tete de `Graph.tsx`, acceptes par Jarvis le 15/09 a 15h39) :
+1. pip orange SEULEMENT pour un agent qui attend une decision, et c'est lui qui clignote ; encre pour un agent
+   vivant, creux pour un arrete (regle de l'orange du lot 0 et d'AgentAvatar) ;
+2. UN paquet par vrai `bus.message`, de l'emetteur vers le destinataire, 2,8 s de course (duree de la
+   maquette) ; la boucle continue de la maquette n'est adossee a aucun message ;
+3. les carres vermillon aux coudes disparaissent, les bouts portent des ports d'encre ;
+4. agent arrete a `--rk-dim` et avatar eteint, pas 0,5 d'opacite (arbitrage AA du lot 1c) ;
+5. agent arrete sans jetons mesures : « arret » seul, sans le creux (retouche d'accueil de Matteo du 12/09,
+   point 7, appliquee a la flotte) ; un agent VIVANT garde son creux ;
+6. AJOUT : les liaisons non mesurees (`state.graphe` a `null`) se disent par le creux du systeme ; avant, elles
+   se rendaient comme le deny-by-default `[]`, un ecran sans fil (invariant §2).
+
+**Trouve et corrige en cours de lot : deux fils sur un meme port.** Vu sur la premiere capture du vecteur
+(15/09, etoile depuis jarvis) : jarvis->cm et jarvis->vera sortaient par le meme port du flanc droit et se
+confondaient jusqu'au coude ; on ne lisait plus LEQUEL portait un echange. `routerGraphe` repartit les ports d'un
+meme cote dans l'ordre de l'autre bout (le fil qui monte prend le port du haut). Test STRUCTUREL « jamais deux
+fils sur un meme port » ; falsifie par REJEU sur une copie de `graphe-layout.mjs` aux decalages forces a 0 (la
+copie dans le scratchpad, le code du lot intact) : **27 / 2**, exactement « deux fils sur le meme flanc » et le
+test structurel ; la meme copie non sabotee **29 / 29**. Reste possible, nomme en tete de la fonction : deux coudes
+de fils DIFFERENTS sur la meme verticale.
+
+**Trouve au passage, HORS LOT, non corrige : une lecture sans reponse bloque tout le demarrage de la fenetre.**
+Mesure du 15/09 (premier run de `graphe.verif`, page P3) : quand `graphe.lire` ne recoit JAMAIS de reponse, la
+barre haute n'apparait pas en 90 s. Cause lue : `loadLists` (`useRoster.ts` l.1103) attend `loadGraphe` en serie
+avant `loadArbitrages` et avant de poser la liste des agents, et une requete du transport n'a pas de delai (0
+occurrence de timeout sur les requetes dans `agentHost.ts`). Le meme motif vaut pour chaque `await` de la chaine.
+En prod le moteur repond ou la connexion tombe : NON MESURE en prod, le cas n'a ete produit qu'en harnais. Le
+vecteur detourne donc le verbe (le vrai moteur repond « methode inconnue ») au lieu de le retenir. Pour le
+sweep ou le lot 7 (famille des etats degrades) ; `useRoster.ts` est un invariant de la refonte, pas touche ici.
+
+**L'horloge du graphe.** Elle tournait image par image pendant toute la fenetre de fraicheur (8 s) apres chaque
+echange, pour 700 ms de course (lecture de `useHorlogeAnimee` sur `eb5e438`). `prochainReveil` (pur, 4 tests) :
+images seulement pendant la course d'un paquet, un minuteur pour la fin de fraicheur, rien au repos ni en
+fenetre cachee, et l'heure relue au retour au premier plan.
+
+**Reference prise sur la base, AVANT toute edition** (15/09 15h40-15h44, controle de fuite en 4 points autour de
+chaque run, instrument valide par un temoin positif : un faux espace `/tmp/roster-temoin` compte 1, 0 apres sa
+fin) : `graphe.verif` **10 / 10** ; `verify:berlioz:avant` **27 OK / 4 FAIL**, memes noms que le plancher ;
+`test:unit` **381 / 381** en 19,3 s. PID de prod de 9800 et 9810 (72877, 72880) identiques aux quatre releves.
+
+**Preuves du lot.**
+- `verify/graphe.verif.mjs` refait, **34 verdicts** fixes avant le run, trois pages sur un pont mono-client
+  (decor par rpc avant la page, requetes par la socket de la page) : les 10 controles d'avant a la lettre, et 24
+  neufs. **34 / 34** en 19 s.
+- **LE PREMIER VRAI `bus.message` MONTRE EN HARNAIS** (le point « NON VERIFIE EN HARNAIS » du 08/09, 4.7) :
+  publie par la socket de la page, temoin de la trame du moteur a l'id de l'enveloppe, fil plein, UN paquet qui
+  porte cet id, et qui va de jarvis vers claudette (distance a jarvis 41 -> 68 px en 600 ms au run v2).
+- Animations : pip et paquets arretes sous reduced-motion (le fil plein reste, et redevient pointille apres la
+  fenetre) et en fenetre cachee ; controle positif du clignotement en mouvement permis ; 0 paquet au repos sur 6
+  releves ; carte dans son cadre avec temoin d'instrument ; ports distincts ; persistance au rechargement ;
+  Entree au clavier ; liaisons non mesurees dites, 0 fil invente.
+- **Falsification, predictions ecrites avant les runs** (scratchpad `predictions-leviers-v3.txt`), toutes tenues
+  a l'identique :
+  `graphe-paquets-sans-echange` **31 / 3** (repos, id du paquet, sens) ; `graphe-animations-sans-veille`
+  **33 / 1** (fenetre cachee) ; `graphe-mouvement-reduit-ignore` **32 / 2** (pip et paquet sous reduced-motion) ;
+  `graphe-non-mesure-muet` **33 / 1** (creux des liaisons). Chaque levier casse sa garantie et rien d'autre.
+- Captures pour lecture, non versionnees : `verify/captures/graphe/graphe-clair.png`, `graphe-sombre.png`,
+  `graphe-echange.png` (fil plein et paquet en course).
+- Tests purs : `graphe-layout` et `pulse-graphe` **40 / 40** ; `tsc --noEmit` exit 0 ; `vite build` exit 0 en 5 s (sortie hors du depot).
+- `verify:berlioz` **27 OK / 4 FAIL, memes noms que la reference**, deux fois (chaine v3 et regression) ; 3 « ALERTE mono-client » (4 sur la base). `test:unit` **392 / 392** en 20 s (381 + 11 neufs : 5 `routerGraphe`, 4 `prochainReveil`, 2 de routage net).
+- **REGRESSION COMPLETE DU LOT** (derniere et seule PR) : 15/09 16h14-16h34, 78 scripts sur 82 (tous les `verify:*` et `*falsify*` de `package.json`), sur
+  l'arbre du lot AVANT le correctif des classes ci-dessous ; apres le correctif, rejoues : `verify:jetons` 8 / 8,
+  `graphe.verif` 34 / 34, tests purs 40 / 40, `tsc` exit 0.
+  - VERTS : pairs 9, endormir 8, cablage 15, arbitrages 25, version 12, reponse 20, identite 16, droits 20,
+    contraste 9, theme 22, barre 38, rideau 46, ciel 42, accord 27, flotte 31, panneau 63, defilement 18, fil
+    24, barre-agent 30, reglages 48, budget 8, import 10, mcp 22, tailnet 16, fiche 30, fiche-bureau 8,
+    cas-laids 23, vitrine 21, projets 23, liens 13, doc 13, apercu 12, tiroir 15.
+  - ROUGE DU LOT, CORRIGE : `verify:jetons` 7 / 1, « CLASSES DEFINIES SANS PORTEUR : rk-graphe-fil--silencieux,
+    rk-graphe-port--silencieux ». `Graph.tsx` composait ces noms a l'execution (`rk-graphe-fil${rang}`) : aucune
+    recherche ne les trouvait. Noms ecrits en entier (pips compris), 8 / 8.
+  - ROUGES ANTERIEURS, noms identiques a leur reference : `verify:berlioz` 4 (plancher) ; `verify:filtres` C2,
+    C3 (lot 1) ; `verify:planning` D7 (2d) ; `verify:canaux` C4 (2d) ; `verify:horloge` 0 / 2 (vecteur mort, 2d) ;
+    `verify:refonte` arrete avant de conclure (lot 1).
+  - NON MESURE, cause etablie, hors lot : `verify:effort`, 0 verdict. Le vecteur monte un vrai superviseur sur
+    `~/AgentDesk` (`effort-ui.verif.mjs` l.34), dont le verrou est tenu par le superviseur de PRODUCTION
+    (`~/AgentDesk/supervisor.lock` : pid 72869, `since` 11:25:05Z, le demarrage du deploy de #207) : le
+    superviseur du vecteur sort en 2 (`supervisor.locked`, `supervisor.mjs` l.5574) avant tout chargement de
+    page, donc avant tout fichier du lot. Vert au 2d le 11/09 ; ce que tenait alors ce verrou n'est pas
+    revérifié. A NOTER POUR LE SWEEP : ce vecteur pointe un vrai superviseur sur l'espace de la prod, et seul le
+    verrou l'arrete.
+  - FALSIFICATIONS : toutes sortent en rouge sous leur levier. Comptes lisibles : assets-vue 8, consigne 3,
+    consigne-fil 10, liens-projet 7, providers 2, stopped-at 1, rideau 13, ciel 1, flotte 1, accord 2, quota 2,
+    notes 9 et 7, agenda 2 et 1, gmail 4 et 4, oauth 2, fenetre-garde 6, apercu 7, tiroir 3 (T2, T4, T8). Les
+    falsifications du moteur sans compte lisible (document-sortant, pont, connexion, verrou-destination,
+    media-sortant-fil, photo-sortante, poste, carte, geste, nav x2, recettes x4) sortent sur une `AssertionError` ;
+    0 signature de plantage dans les 78 journaux (`ERR_MODULE_NOT_FOUND`, `SyntaxError`, `ReferenceError`).
+    `test:falsify:fp` 18 / 18.
+  - EXCLUS, nommes : `verify:fenetre` (coupe la production quelques secondes, en-tete du vecteur) ; `verify:ui`
+    (vrai tour de modele, rouge anterieur 6.20) ; `verify:berlioz:avant` (ecraserait le jeu de reference, joue
+    une fois sur la base) ; `test:falsify` (harnais moteur entier, 0 fichier `sidecar` touche). Les
+    `visual-*.spec.mjs` (D8).
+- Controle de fuite : PID de prod de 9800 / 9810 (72877, 72880) inchanges a chaque releve, 0 processus sur un
+  espace de test, 0 pont de test a l'ecoute. Aucun des 78 scripts n'a change un PID ni laisse un processus ou un pont
+  (releve avant ET apres chacun). Carry-over du 15/09 (point 10) : `test:unit`, `verify:projets`,
+  `verify:tiroir` et `verify:apercu` sont VERTS, sans fuite, et leurs journaux portent 0 « EADDRINUSE ». L'echec de
+  liaison attendu n'est donc pas observe ; pourquoi, non revérifié. Fait releve au passage (grep du 15/09) : les
+  quatre lancent encore `dev-bridge.mjs` par leur propre `spawn` (`projets-ui` l.121, `tiroir-fichiers` l.144,
+  `apercu-ouverture-assets` l.77, `capture-vignettes` l.71, ce dernier sans script), sans `demarrerPontDeTest` ni
+  `ROSTER_QMD_BIN`.
+
+**Ce que le lot ne prouve pas.**
+- WebView2 : le clignotement et les paquets dans la fenetre native, le reglage de mouvement reduit de Windows,
+  la fenetre native reduite. Recette live.
+- Le pixel (D8, lot 7) : `verify/visual-graphe.spec.mjs` et ses deux references sont PERIMES par construction
+  (son commentaire l.59 decrit encore les jonctions) ; non lance.
+- Le mode sombre n'a qu'une capture pour lecture (`graphe-sombre.png`), aucun verdict ; l'ombre dure y est
+  `#000` sur fond sombre, comme la maquette, et comme partout sauf la vitrine (R1) : a regarder a la recette.
+- Un agent en file ou endormi sur le graphe : couvert par `statutAffiche` (inchange), non exerce par le vecteur.
+- Deux coudes de fils differents sur la meme verticale (ci-dessus).
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
