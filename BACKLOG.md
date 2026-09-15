@@ -47,6 +47,179 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) en PR ; B (barre) et C (contexte) a venir ; UN SEUL deploy apres C
+
+> Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le
+> 15/09 au soir. Front-only. Trois sous-PR SEQUENTIELLES (A, B, C), chacune depuis `main` apres le
+> merge de la precedente : B et C partagent `src/lib/barre-etat.mjs`, son test et son vecteur.
+> Regression complete une fois, avant le deploy unique apres C (decision de batching de Matteo,
+> relayee par Jarvis le 15/09 a 21h20). Chantier voisin en parallele : le design de l'accueil
+> (Claudette 2, worktree `berlioz-wt-accueil-design`). La flotte (`Flotte.tsx`, `lib/flotte.mjs`)
+> est chez elle, et se branche sur le helper de A apres son merge.
+
+**Sous-lot A - cycle de vie de l'agent. EN COURS (branche `feature/berlioz-onglet-agent-a`, worktree
+`berlioz-wt-onglet-agent-a`, base `974de4f`).**
+
+Decision (Matteo, 15/09 a 21h10 puis 21h22, figee avec Jarvis) : endormi et arrete fusionnent a
+l'ecran en « En pause » ; « Erreur » reste distinct. Libelles figes : puce « En pause » (hachure,
+une seule forme) ou « Erreur » ; ecran « {nom} est en pause » / « {nom} est en erreur », ligne
+« En pause à [HH:MM | non mesuré] » / « Erreur à [...] », « Mémoire et conversation conservées. »,
+bouton « Reprendre {nom} » / « Relancer {nom} » ; en-tete « Mettre en pause » sur un vivant et
+rien sur l'ecran d'etat (le doublon de reprise est retire) ; « Arrêter » dans Reglages > Moteur ;
+carte du graphe « en pause HH:MM » / « en pause », sans creux (carte trop serree). Source unique
+partagee : `statutAffiche(agent, { sante })` et `heureEtat(...)` dans `src/lib/etat-agent.mjs`.
+
+Ce que la mesure a change au cadrage (code lu sur `974de4f` le 15/09) :
+- **« Arreter = pas de reveil automatique » etait FAUX depuis le 22/08.** `maybeDemarrerParPair`
+  (`supervisor.mjs` l.1101-1125, appele pour tout publish) redemarre a froid un agent ARRETE sur un
+  message d'un pair ou de son canal ; seuls hub et poste ne le font pas. Aucun libelle d'Arreter ne
+  promet donc l'absence de reveil (test C4 de `cycle-agent.test.mjs`).
+- **Un crash n'est pas en statut error.** `child.on("exit")` remet `stopped` sans condition (l.3025 ;
+  `test:crash` le verifie : SIGKILL -> stopped). Seul `health.state === "dead"` (code de sortie non
+  nul, l.3032) le distingue ; il etait dans publicView, il est ajoute au type front. C'est le
+  declencheur de « Erreur à HH:MM » (recoupe par Claudette 2). `health.state "error"` sur un agent
+  vivant (`result.is_error`, `observability/state.mjs` l.376) n'est PAS un etat d'erreur : l'agent
+  reste « Au repos ».
+- **Le statut error est quasi inobservable.** `agent-child.mjs` l.1271-1273 envoie `{type:"error"}`
+  puis `process.exit(1)` ; le superviseur (l.3016) n'emet qu'`agent.error`. La branche reste cablee a
+  « Erreur » sans heure (la table de la puce est un contrat exhaustif) ; le declencheur observable
+  reste « dead ».
+
+Levier `endormi-comme-arrete` : REDEFINI, pas retire (regle 13). Retire avec la decision : la
+distinction d'affichage qu'il testait (option `sabote` de `statutAffiche` et `gestesCycle`, test
+« FALSIFICATION » d'`etat-agent.test.mjs`, test C3 de `cycle-agent.test.mjs`, page D de
+`panneau-dock.verif.mjs`). Nouveau sens : « Mettre en pause » appelle `agent.stop` au lieu
+d'`agent.suspend`, invisible a l'ecran depuis la fusion ; pose dans `PanneauAgent.tsx`, seul endroit
+ou les deux verbes existent ; temoin dans `verify/endormir-ui.verif.mjs`. Levier neuf
+`pause-heure-de-rendu` (unitaire `heureEtat` + page D de `panneau-dock.verif.mjs`).
+
+Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
+- **OUVERT - un kill par signal se lit « En pause ».** SIGKILL ou OOM sortent avec un code null, donc
+  `health.state "stopped"` (l.3032). Fermeture : detecter le signal a la sortie.
+- **OUVERT - un crash suivi d'un redemarrage du moteur se lit « En pause à [non mesuré] ».**
+  `health.state` vit en memoire (obsState, « unknown » au demarrage) et `stopped_at` dans l'entree de
+  registre : les deux sont perdus. Partage avec l'accueil.
+- **OUVERT - aucun instant d'erreur n'est mesure** (`agent.error` sans heure, pas de champ dans
+  AgentStatus) : un statut error se lit « Erreur à » et le creux.
+- **OUVERT - le check REVEIL de `verify:endormir` ne discrimine pas la pause de l'arret.** Le
+  `bus.publish` RPC n'applique pas le graphe (l.4701-4740) et `maybeDemarrerParPair` redemarre aussi
+  un arrete ; seul SOMMEIL (`services/sommeil.json`) les distingue. Mesure sous le levier : voir
+  « Preuves » ci-dessous.
+- **OUVERT - « En file » garde « Relancer {nom} »**, verbe partage avec l'erreur (exception assumee
+  le 15/09), et son bouton est ACTIF alors que l'ancien geste d'en-tete « Reveiller » etait desactive
+  (« il démarrera dès qu'un créneau se libère »). Non tranche, hors cadrage.
+- **OUVERT - Arreter est desactive sur un statut error vivant**, alors que `stopAgent` agirait
+  (enfant vivant) : lu dans le code, non mesure ; le statut etant quasi inobservable, sans effet
+  pratique mesure.
+- **OUVERT - la baseline visuelle `agent-entete-endormir.png` est perimee par construction**
+  (`verify/visual.spec.mjs`, spec hors scripts npm, non relancee) : a regenerer sur cette seule cible.
+- **Changement de lecture assume, dit** : sur la carte du graphe, un endormi affiche desormais sa
+  description (comme un arrete) au lieu du mot « Endormi » ; l'etat est porte par la ligne d'heure.
+- **OUVERT - l'en-tete se decale sous le pointeur apres « Mettre en pause ».** Le geste disparait
+  (voulu : plus de doublon), et « Réglages » prend sa place sous le curseur. Mesure : capture
+  `verify/captures/panneau/entete-endormi.png` du 15/09, prise juste apres le clic, ou « Réglages »
+  est rendu survole. Un double-clic ouvrirait les Reglages. Hors cadrage : a juger a la recette.
+
+- **OUVERT, GRAVE - un moteur de TEST enregistre des pairs sur le VRAI reseau claude-peers.** Mesure du 15/09 a
+  22:21, echantillonnage a la seconde PENDANT `verify:panneau` (69/0) : le processus node du moteur de test (pid
+  313621) a lance 5 binaires `claude` du SDK portant `ROSTER_WORKSPACE=/tmp/berlioz-panneau-dock` ; deux d'entre eux
+  (317914, 317916) ont demarre chacun un `bun claude-peers-mcp/server.ts` (319388, 319380), vu une seconde. Au run 2,
+  le moteur tue net par le watchdog a laisse l'un d'eux orphelin (280752), visible dans `list_peers` comme un pair
+  fantome (`rrr3iyyj`, cwd = le worktree). Cause probable, lue dans le code et non isolee par la mesure : les
+  requetes SDK du moteur ne restreignent pas les serveurs MCP de l'utilisateur (`sidecar/src/capabilities.mjs` l.67,
+  sonde des modeles declenchee a l'ouverture des Reglages ; meme patron dans `mcp/statut-connecteurs.mjs` l.56 et
+  `rituals/interpret.mjs` l.69). Lequel des modules lance chacun des 5 binaires : non etabli (ligne de commande du
+  parent tronquee). **La pollution precede ce lot** : tout vecteur qui ouvre les Reglages declenche la sonde. **Le
+  meme code sert en prod** : probable, non mesure, que la vraie app monte aussi un pair fantome a chaque ouverture des
+  Reglages. Correctif = code MOTEUR, hors front-only : remonte a Jarvis le 15/09 pour un micro-ordre avec go.
+
+- **OUVERT, GRAVE - deux worktrees qui lancent des vecteurs en meme temps partagent leurs ports, et le harnais peut
+  mesurer le serveur de l'AUTRE.** Constat de Claudette 2 le 15/09 entre 22:20 et 22:21 : ses captures (worktree
+  `berlioz-wt-accueil-design`) et mes vecteurs `fil-1a` et `panneau-dock` ont tourne ensemble, et son pont a perdu
+  son client. Mecanisme, lu dans le code : `freePort` (`.claude/verify-kit/harness.mjs` l.18-28) juge un port libre
+  en y ouvrant puis refermant une ecoute, donc deux runs simultanes peuvent recevoir le meme port ; Vite demarre en
+  `--strictPort` (`verify/pont-de-test.mjs` l.268), le second echoue, mais `startPreview` n'attend qu'une reponse HTTP
+  sur ce port (harness l.75-80) et peut la recevoir du Vite de l'autre worktree ; le pont est choisi pareil
+  (`pont-de-test` l.150) ; et le nettoyage tue PAR PORT (`fuser -k`, harness l.30-34, et « tout port de preview
+  ouvert » a la sortie, l.37-49), donc peut tuer le processus de l'autre chantier. Parade immediate adoptee le 15/09
+  (Jarvis, les deux chantiers) : chaque run a port sous `flock /tmp/berlioz-vecteurs.lock`. Correctif durable (ports
+  par worktree) : carry-over porte par Jarvis.
+
+- **OUVERT - `verify:panneau` rougit sur `main` depuis la PR #212 (accueil) : « FOND 1w : a gauche du dock, le
+  pointeur tombe sur l'accueil ».** Mesure du 15/09. Sur la tete fusionnee 5d60ae4 (A + main 8d5b9c5), sous flock :
+  68 OK / 1 FAIL, la surface lue sous le point (160, 420) est `reglette-liens`. A/B : version `main` des 24 fichiers
+  de A remise dans le worktree, meme vecteur sous flock : 62 OK / 1 FAIL, MEME check, MEME surface. Le rouge est donc
+  ANTERIEUR a A, apporte par la reglette de liens (`RegletteLiens.tsx` l.39, `data-surface="reglette-liens"` rendue a
+  l'interieur de `data-surface="accueil"`, `Accueil.tsx` l.516 et l.607). Le check lit la surface la PLUS PROCHE
+  (`closest("[data-surface]")`, `panneau-dock.verif.mjs` l.239) ; que le fond reste cliquable a cet endroit n'est pas
+  mesure par ce run ; il l'est par les checks suivants du meme run (ouvertures par les lignes de la flotte, vertes
+  dans les deux cas).
+  **CORRIGE DANS A (vecteur seul, decision de Jarvis le 15/09 a 22:52)** : le point n'est plus code en dur, il est
+  CALCULE au milieu de la partie visible de la 1re ligne de la flotte, a gauche du dock, et le check exige
+  l'intention - le point est DANS l'accueil et HORS du dock - au lieu de la surface la plus proche ; temoin : le centre
+  du dock se lit dans le dock. Mesure sous flock sur la tete fusionnee : `verify:panneau` 70/0 (22:52:19-22:53:04),
+  point [14, 471], haut/bas ciel 72-388, reglette 388-432, 1re ligne 432-510 (l'ancien point (160, 420) tombait bien
+  dans la reglette), temoin {dansDock: true, dansAccueil: false}.
+- **OUVERT - le check « FOND 1w : dans l'accueil » n'a pas de levier qui remet un voile.** Le temoin ci-dessus prouve
+  que l'instrument sait lire un point du dock ; il ne prouve pas que ce check rougirait si un voile recouvrait a
+  nouveau le fond. Un tel levier demande du code PRODUIT (une branche de sabotage dans le dock), hors du correctif de
+  vecteur de A ; le check voisin « plus de voile qui ferme au clic » existe deja. Ecart nomme par Claudette 2, choix
+  valide par Jarvis le 15/09 : a porter en B ou en carry-over.
+
+- **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
+  est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
+  erreur dans le filet de A le 15/09 a 21:54 : son superviseur est sorti en code 2 au demarrage, sur
+  le verrou d'instance unique de la prod (`supervisor.mjs` l.5560-5574), 0 assertion ; 0 fichier
+  modifie dans `~/AgentDesk` (find, temoin positif sur le dossier du run) ; PID de prod inchanges.
+  C'est le verrou qui a protege l'etat reel, pas le vecteur. 6.22 reste ouvert.
+
+Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/09 de 21:05 a 22:38) :
+- **CE QUI FAIT FOI : le filet a ports REJOUE SOUS VERROU** (`flock /tmp/berlioz-vecteurs.lock`, exclusion mutuelle
+  avec le chantier de l'accueil adoptee le 15/09 a 22:22), releve de fuite elargi a +20 s apres chaque run :
+  `verify:panneau` 69/0 (22:25:26-22:26:37), `verify:endormir` 14/14 (22:27:06-22:27:17), `verify:fil` 24/24
+  (22:28:49-22:29:00), `verify:defilement` 18/18 (22:29:20-22:29:49), `bascule-agents` 10/10 (22:30:10-22:30:20),
+  `verify:berlioz` 27 OK / 4 FAIL memes noms que le plancher, surfaces 14, 02b et 02 atteintes, 0 erreur console
+  (22:34:14-22:37:37, en avant-plan). A chaque releve : 0 processus portant un espace de test, PID de prod identiques.
+  Deux taches de fond ont ete tuees par le harnais faute de memoire (22:27 pendant `fil`, 22:33 pendant `berlioz`) :
+  a chaque fois, verrou libre, aucun processus survivant ; les deux runs interrompus ont ete rejoues et seuls les
+  runs complets sont comptes. Les verdicts des runs 1 a 4 ci-dessous ne sont PAS etablis : releve aveugle, et
+  fenetre de collision de ports avec l'accueil (22:20-22:21) ou une page a pu etre servie par l'autre worktree.
+- **Reference sur la base, avant tout code** : `verify:panneau` 63/0, `verify:endormir` 8/8, `test:unit`
+  392/392, `verify:berlioz` 27 OK / 4 FAIL (plancher), `verify:barre-agent` 30/0, `verify:jetons` 8/0.
+- **Apres** : tsc 0 ; build 0 ; `test:unit` 395/395 (+3 nets : crash lu en erreur, ligne d'heure, falsification
+  `pause-heure-de-rendu` ; la falsification d'affichage retiree avec sa garantie) ; `verify:panneau` 69/0 au
+  troisieme run ; `verify:endormir` 14/14 ; `verify:fil` 24/24 ; `verify:defilement` 18/18 ; `bascule-agents`
+  10/10 ; `verify:berlioz` 27 OK / 4 FAIL, memes noms que le plancher, avec les surfaces 14, 02b et 02 atteintes
+  par le nouveau vocabulaire et 0 erreur console.
+- **Les deux premiers runs de `verify:panneau` ont trouve trois defauts de L'INSTRUMENT, aucun de l'interface**,
+  chacun corrige et nomme dans le vecteur : un plancher de gestes a 4 (le compte exact est 3) ; `innerText` qui
+  rend les capitales CSS ; le watchdog du pont (10 s sans client desktop) qui tuait le moteur entre la page B et
+  la page D, corrige par `ROSTER_WATCHDOG_GRACE_MS` 60000 comme `graphe.verif` et `reglages-hub.verif`.
+- **Leviers, prediction ecrite avant le code et tenue** : `endormi-comme-arrete`, page temoin de
+  `verify:endormir` : SOMMEIL rougit (rien dans `services/sommeil.json`), REVEIL reste vert, donc non
+  discriminant, mesure. `pause-heure-de-rendu` : l'unitaire rougit, la page D rougit (« En pause à22:06 » au lieu
+  du creux).
+- **Fuite (controle en 4 points) - LIGNE CORRIGEE le 15/09 a 22h25 : sa premiere version n'etait pas etablie.**
+  Les releves des runs 1 a 3 cherchaient `ROSTER_WORKSPACE=/tmp/roster-*` seul. Ils etaient AVEUGLES aux espaces
+  `/tmp/berlioz-*` des ponts de test, et un orphelin leur a echappe : pid 280752, `bun claude-peers-mcp/server.ts`,
+  parent /init, `ROSTER_WORKSPACE=/tmp/berlioz-panneau-dock` (marque lue par Claudette 2). Je ne l'ai vu que par
+  son cwd, et je l'ai attribue a tort a ma session sur la foi de `CLAUDE_PID=3935`, qui s'herite jusqu'au moteur de
+  test (`OLDPWD=/` et `PWD` recopiaient la sequence `cd` de mon script de run). Apparu pendant le run 2, dont le moteur
+  a ete tue net par le watchdog, il a enregistre un FAUX PAIR (`rrr3iyyj`) sur le vrai reseau claude-peers, vu par
+  Jarvis, puis a disparu seul.
+  **Remesure au run 4**, motif elargi a `/tmp/*` et temoin pose expres (vu) : `verify:panneau` 69/0 et `verify:fil`
+  24/24 ; 20 s apres chaque run, 0 processus portant un espace de test ; aucun serveur claude-peers portant un espace
+  de test, ni avant ni apres ; PID de prod identiques (pont 217108, superviseur 217133, 9800 = 217141,
+  9810 = 217145). Processus listes, tous identifies : les runs de Claudette 2 (cwd `berlioz-wt-accueil-design`,
+  espace `/tmp/berlioz-captures/garni`), mes shells d'outil et boucles d'attente, et une fausse correspondance de mon
+  propre script de recherche, dont le texte contient la chaine cherchee. Les « fuite 0 » des lots 5 et 6a ont pu etre
+  mesures avec le motif etroit : NON ETABLI, carry-over porte par Jarvis.
+- **Captures relues a l'oeil** : puce hachuree et creux bien separes dans la fiche ; ecran de pause avec
+  approbation en attente (surface 14) ; creux sans mesure (Frontia, jamais demarre).
+- **Non rejoues, hors filet** : `verify:ui` (exclu, voir plus haut), les specs visuelles (hors scripts npm).
+
+---
+
 ## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; ORDRE ACCUEIL 2026-09-15-2106 EN COURS (PR-A compte, ciel et reglette ; PR-B ligne d'agent en pause) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /

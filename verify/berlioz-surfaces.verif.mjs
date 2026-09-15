@@ -623,13 +623,13 @@ try {
   // possible au lieu de la taire (arbitrage du 22/07).
   await surface(s.page, "14-agent-arrete-approbation", {
     ouvrir: () => ouvrirAgent(s.page, "Claudette"),
-    attendre: contient("est arrêté"),
+    attendre: contient("est en pause"),
     avant: 300,
   });
 
-  // Relance : la carte de decision devient atteignable.
+  // Reprise : la carte de decision devient atteignable.
   await surface(s.page, "02b-carte-decision", {
-    ouvrir: () => s.page.click("button:has-text('Relancer Claudette')"),
+    ouvrir: () => s.page.click("button:has-text('Reprendre Claudette')"),
     attendre: contient("git push origin main"),
   });
 
@@ -637,7 +637,7 @@ try {
   await surface(s.page, "02-conversation-agent", {
     ouvrir: async () => {
       await ouvrirAgent(s.page, "Vigie");
-      await s.page.click("button:has-text('Relancer Vigie')");
+      await s.page.click("button:has-text('Reprendre Vigie')");
       await s.page.waitForFunction(
         () => {
           const t = document.querySelector("main textarea");

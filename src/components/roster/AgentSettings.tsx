@@ -60,6 +60,7 @@ import {
 import type { ChannelView } from "@/hooks/useRoster";
 import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
+import { gestesCycle } from "@/lib/cycle-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { DroitsAgent } from "./DroitsAgent";
 import { RolePairsAgent } from "./RolePairsAgent";
@@ -146,6 +147,7 @@ export function AgentSettings({
   channel,
   onClose,
   onChanged,
+  onArreter,
   surface = true,
 }: {
   agent: AgentStatus;
@@ -154,6 +156,9 @@ export function AgentSettings({
   channel: ChannelView | undefined;
   onClose: () => void;
   onChanged: () => void;
+  /** Arrete l'agent (`agent.stop`), descendu de l'en-tete de la fiche (ordre
+   *  2053). Absent : le geste n'est pas offert. */
+  onArreter?: () => void;
   /** Faux quand la fiche est repliee sous sa bande : les reglages restent
    *  montes (leurs brouillons aussi), mais leur porte ne se declare pas. */
   surface?: boolean;
@@ -363,6 +368,9 @@ export function AgentSettings({
   // avertissement.
   const sessionVivante = agent.status !== STATUS.STOPPED && agent.status !== STATUS.ERROR;
   const noteVisible = NOTE_TOUJOURS || (sessionVivante && ecritures.differees > 0);
+
+  // Le geste d'arret et sa raison : la meme decision que partout (cycle-agent.mjs).
+  const arret = gestesCycle(agent, { sante: observed?.health?.state ?? null }).arreter;
 
   const panneau = (id: IdOnglet, contenu: React.ReactNode) => (
     <div
@@ -713,6 +721,38 @@ export function AgentSettings({
                 );
               })()}
             </Cellule>
+
+            {/* ARRETER (ordre 2026-09-15-2053) : descendu de l'en-tete de la fiche,
+                conserve en action secondaire, et range sous MOTEUR parce que c'est
+                son processus qu'il coupe. Aucune promesse sur le reveil : depuis le
+                22/08, un pair ou le canal redemarre a froid un agent arrete
+                (supervisor.mjs, maybeDemarrerParPair). Desactive, la raison est
+                ECRITE et pas seulement en infobulle : un bouton grise ne se survole
+                pas au clavier. */}
+            {onArreter && (
+              <Cellule>
+                <Bloc titre="Arrêt">
+                  <p className="text-[12px] leading-relaxed text-rk-dim">
+                    Arrêter : coupe son processus sur cette machine.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onArreter}
+                    disabled={!arret.actif}
+                    aria-label={`Arrêter ${agent.name}`}
+                    data-action="arreter"
+                    className="rk-btn-2 rk-btn-mini mt-2"
+                  >
+                    Arrêter
+                  </button>
+                  {arret.raison && (
+                    <span data-raison-arret className="mt-1.5 block text-[11px] text-rk-ghost">
+                      {arret.raison}
+                    </span>
+                  )}
+                </Bloc>
+              </Cellule>
+            )}
 
             {/* ---------- VU EN DERNIERE SESSION ----------
                 CE BLOC N'EST PAS DE LA CONFIGURATION, et son ancien titre le

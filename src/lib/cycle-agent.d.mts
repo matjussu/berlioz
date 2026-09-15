@@ -1,9 +1,9 @@
-// Types des gestes de cycle de vie d'une fiche (lot 2a).
+// Types des gestes de cycle de vie d'une fiche (lot 2a, puis la pause de l'ordre 2053).
 
 import type { AgentStatus } from "./agentHost";
 
 export interface GestePrincipal {
-  action: "endormir" | "reveiller" | "relancer";
+  action: "endormir";
   libelle: string;
   actif: boolean;
   /** Pourquoi le geste est desactive ; null quand il est offert. */
@@ -11,13 +11,14 @@ export interface GestePrincipal {
 }
 
 export interface GestesCycle {
-  principal: GestePrincipal;
+  /** null sur l'ecran d'etat (pause, erreur, en file) : la reprise est portee par
+   *  le corps de la fiche, l'en-tete n'en offre pas. */
+  principal: GestePrincipal | null;
   arreter: { actif: boolean; raison: string | null };
 }
 
-/** `sabote` (injecte depuis uiSabotaged("endormi-comme-arrete")) fait retomber
- *  un endormi sur son statut ordinaire. */
+/** `sante` : `observed.health.state` (une sortie en echec est une erreur). */
 export declare function gestesCycle(
   agent: AgentStatus | null | undefined,
-  opts?: { sabote?: boolean },
+  opts?: { sante?: string | null },
 ): GestesCycle;

@@ -12,10 +12,14 @@
 //     `repli-demonte-la-fiche`, et le temoin EXIGE qu'il rougisse ;
 //   - Echap et Fermer, la persistance `berlioz.apanel` par espace de travail, la
 //     poignee (souris et clavier), 1024 x 700 et 2560, le changement d'onglet ;
-//   - L'EN-TETE : endormir, reveiller, arreter, relancer ; Endormi et Arrete
-//     distincts dans la puce ET dans le geste ; un geste sans objet desactive
-//     avec sa raison ; les transitions de la flotte, coupees sous mouvement
-//     reduit. Levier `endormi-comme-arrete` (existant), temoin rouge exige.
+//   - LE CYCLE DE VIE (ordre 2026-09-15-2053) : "Mettre en pause" en en-tete sur
+//     un vivant ; sur l'ecran d'etat, l'en-tete ne garde que Reglages et Fermer,
+//     et le corps porte le seul geste de reprise ; "En pause" dans la puce pour un
+//     endormi comme pour un arrete (cles distinctes gardees) ; la ligne d'heure
+//     mesuree (stopped_at) ou le creux ; Arreter dans Reglages > Moteur, desactive
+//     avec sa raison ; les transitions de la flotte, coupees sous mouvement reduit.
+//     Le levier `endormi-comme-arrete` a change de sens et vit dans
+//     endormir-ui.verif.mjs ; ici, le temoin de `pause-heure-de-rendu`, rouge exige.
 //   - LE MANQUE MOTEUR qui desactive "Arreter" sur un endormi, mesure et non
 //     suppose : un `agent.stop` sur un endormi ne l'empeche pas de se reveiller.
 //
@@ -38,7 +42,13 @@ const WS = path.join(os.tmpdir(), "berlioz-panneau-dock");
 fs.rmSync(WS, { recursive: true, force: true });
 fs.mkdirSync(WS, { recursive: true });
 
-const pont = await demarrerPontDeTest({ workspace: WS, env: { ROSTER_CHILD_PATH: ENFANT } });
+// GRACE DU WATCHDOG A 60 s (patron de graphe.verif.mjs et reglages-hub.verif.mjs). Le pont
+// auto-termine le moteur 10 s apres le depart du dernier client desktop (dev-bridge.mjs
+// l.122-165). Entre la page B et la page D, la mesure moteur ne passe que par des rpc :
+// deux runs du 15/09 ont depasse les 10 s et la page suivante n'a plus trouve de moteur
+// (VERDICT INCOMPLET, ligne watchdog dans le log). L'ecart est a la limite : fragile par
+// nature, d'ou la grace plutot qu'un reordonnancement.
+const pont = await demarrerPontDeTest({ workspace: WS, env: { ROSTER_CHILD_PATH: ENFANT, ROSTER_WATCHDOG_GRACE_MS: "60000" } });
 
 async function rpc(method, params) {
   const ws = new WebSocket(`ws://localhost:${pont.port}`);
@@ -217,22 +227,57 @@ async function scenarioRepli(page) {
     check(Math.abs((d?.fiches[0]?.largeur ?? 0) - 480) <= 1, `une fiche seule fait 480 px par defaut (${d?.fiches[0]?.largeur})`);
 
     // --- le fond 1w ---
+    // LE POINT SONDE EST CALCULE, PLUS CODE EN DUR (15/09, ordre 2053). Il etait (160, 420) : dans la 1re
+    // ligne de la flotte a 974de4f, il a glisse dans la reglette de liens quand #212 a rehausse le ciel.
+    // Mesure : meme rouge sur main seul (A/B sous flock, 62/1), et les ouvertures par le fond restaient
+    // vertes. On vise le milieu de la partie VISIBLE de la 1re ligne de la flotte, a gauche du dock, et on
+    // exige que ce point soit DANS l'accueil et HORS du dock : c'est l'intention (pas de voile). Lire la
+    // surface la plus proche recasserait au prochain sous-bloc de l'accueil ; elle reste lue pour le message.
     const fond = await page.evaluate(() => {
       const f = document.querySelector("[data-fond]");
       const dock = document.querySelector('[data-surface="panneau-agent"]');
-      const sous = document.elementFromPoint(160, 420);
+      const ligne = document.querySelector("[data-flotte] [data-agent]")?.getBoundingClientRect();
+      const bordDock = dock ? dock.getBoundingClientRect().left : window.innerWidth;
+      const x = ligne ? Math.round(ligne.left + Math.min(40, (Math.min(ligne.right, bordDock) - ligne.left) / 2)) : null;
+      const y = ligne ? Math.round(ligne.top + ligne.height / 2) : null;
+      const sous = x != null ? document.elementFromPoint(x, y) : null;
+      const haut = (sel) => {
+        const r = document.querySelector(sel)?.getBoundingClientRect();
+        return r ? [Math.round(r.top), Math.round(r.bottom)] : null;
+      };
+      // TEMOIN, dans la meme page : le centre du dock doit se lire DANS le dock. Sans lui, « hors du dock »
+      // pourrait etre vrai partout (un selecteur de dock faux rendrait toujours faux).
+      const temoinDock = (() => {
+        if (!dock) return null;
+        const r = dock.getBoundingClientRect();
+        const s = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { dansDock: !!s?.closest('[data-surface="panneau-agent"]'), dansAccueil: !!s?.closest('[data-surface="accueil"]') };
+      })();
       return {
         decale: f?.hasAttribute("data-decale") ?? false,
         left: f ? getComputedStyle(f).left : null,
         ombre: dock ? getComputedStyle(dock).boxShadow : null,
         voile: !!document.querySelector('[data-surface="panneau-agent"] button[aria-label="Fermer le panneau"]'),
+        point: x != null ? [x, y] : null,
+        gaucheDuDock: x != null && x < bordDock,
+        dansAccueil: !!sous?.closest('[data-surface="accueil"]'),
+        dansDock: !!sous?.closest('[data-surface="panneau-agent"]'),
         sousLePointeur: sous?.closest("[data-surface]")?.getAttribute("data-surface") ?? null,
+        mise: { ciel: haut(".rk-ciel"), reglette: haut('[data-surface="reglette-liens"]'), ligne: ligne ? [Math.round(ligne.top), Math.round(ligne.bottom)] : null },
+        temoinDock,
       };
     });
     check(fond.decale && fond.left === "-26px", `FOND 1w : le fond glisse de 26 px (${fond.left})`);
     check(!!fond.ombre && fond.ombre !== "none", `FOND 1w : le dock porte l'ombre dure (${fond.ombre})`);
     check(!fond.voile, "FOND 1w : plus de voile qui ferme au clic");
-    check(fond.sousLePointeur === "accueil", `FOND 1w : a gauche du dock, le pointeur tombe sur l'accueil (${fond.sousLePointeur})`);
+    check(
+      !!fond.point && fond.gaucheDuDock && fond.dansAccueil && !fond.dansDock,
+      `FOND 1w : a gauche du dock, le pointeur tombe dans l'accueil (point ${JSON.stringify(fond.point)}, surface la plus proche ${fond.sousLePointeur}, haut/bas ciel-reglette-1re ligne ${JSON.stringify(fond.mise)})`,
+    );
+    check(
+      !!fond.temoinDock && fond.temoinDock.dansDock,
+      `TEMOIN FOND 1w : le centre du dock se lit dans le dock (${JSON.stringify(fond.temoinDock)}) - sans lui, "hors du dock" pourrait etre vrai partout`,
+    );
 
     // --- une deuxieme fiche PAR LE FOND ---
     await ouvrirParLeFond(page, "Claudette");
@@ -361,7 +406,11 @@ async function scenarioRepli(page) {
     check(d?.fiches.length === 4 && d.fiches.filter((f) => !f.lue).every((f) => f.bande === "compacte"), `1024 : les bandes perdent leur message d'abord (${d?.fiches.map((f) => f.bande ?? "lue").join(",")})`);
     check((d?.fiches.find((f) => f.lue)?.largeur ?? 0) >= 380 && (d?.largeur ?? 9999) <= 1024 - 260, `1024 : la fiche lue garde au moins 380 px et 260 px de fond restent vus (dock ${d?.largeur})`);
     check(etroit.page <= 1024, `1024 : la page ne deborde pas (${etroit.page} px)`);
-    check(etroit.actions.length >= 4 && etroit.actions.every((a) => a.dedans), `1024 : chaque geste de l'en-tete reste dans sa fiche (${etroit.actions.map((a) => `${a.txt}${a.dedans ? "" : " HORS"}`).join(", ")})`);
+    // TROIS gestes sur un vivant depuis l'ordre 2053 (Mettre en pause, Reglages, Fermer) :
+    // Arreter est descendu dans les Reglages. Le compte est exact, pas un plancher -
+    // un plancher a 4 rougissait a tort au premier run du 15/09, un plancher plus bas
+    // laisserait passer un geste disparu.
+    check(etroit.actions.length === 3 && etroit.actions.every((a) => a.dedans), `1024 : chaque geste de l'en-tete reste dans sa fiche (${etroit.actions.map((a) => `${a.txt}${a.dedans ? "" : " HORS"}`).join(", ")})`);
     check(etroit.debords.length === 0, `1024 : aucun bloc de la fiche ne deborde (${JSON.stringify(etroit.debords)})`);
     await page.screenshot({ path: path.join(OUT, "dock-1024x700-quatre.png") });
 
@@ -412,7 +461,7 @@ async function scenarioRepli(page) {
 }
 
 // ==========================================================================
-// PAGE B - l'en-tete : cycle de vie et transitions, mouvement NON reduit
+// PAGE B - l'en-tete et l'ecran d'etat : cycle de vie et transitions, mouvement NON reduit
 // ==========================================================================
 {
   const { s, page, erreurs } = await nouvellePage({ reducedMotion: "no-preference" });
@@ -445,35 +494,106 @@ async function scenarioRepli(page) {
         .then(() => true)
         .catch(() => false);
 
-    check((await geste("endormir"))?.actif && (await geste("arreter"))?.actif, "VIVANT : Endormir et Arreter sont offerts");
+    /** Les boutons de l'en-tete, dans l'ordre : leur verbe, ou "fermer". */
+    const entete = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-fiche="vigie"] [data-surface="agent-entete-actions"] button')].map(
+          (b) => b.getAttribute("data-action") ?? (b.hasAttribute("data-fermer") ? "fermer" : b.textContent.trim()),
+        ),
+      );
+    /** L'ecran d'etat du corps : son etat, son texte, sa ligne d'heure, son geste. */
+    const ecran = () =>
+      page.evaluate(() => {
+        const e = document.querySelector('[data-fiche="vigie"] [data-ecran-etat]');
+        if (!e) return null;
+        const h = e.querySelector("[data-heure-etat]");
+        const b = e.querySelector("button[data-action]");
+        return {
+          etat: e.getAttribute("data-ecran-etat"),
+          // textContent et non innerText : innerText rend le `text-transform` (le titre
+          // sort en capitales), et le check du titre rougissait a tort au premier run.
+          texte: e.textContent.replace(/\s+/g, " "),
+          heure: h?.textContent.trim() ?? null,
+          creux: !!h?.querySelector(".rk-nm-creux"),
+          geste: b?.getAttribute("data-action") ?? null,
+          libelle: b?.textContent.trim() ?? null,
+        };
+      });
+    const attendreEcran = (etat) =>
+      page
+        .waitForFunction((x) => document.querySelector('[data-fiche="vigie"] [data-ecran-etat]')?.getAttribute("data-ecran-etat") === x, etat, { timeout: 12_000 })
+        .then(() => true)
+        .catch(() => false);
+    const texteDePuce = () => page.evaluate(() => document.querySelector('[data-fiche="vigie"] [data-fiche-tete] [data-etat]')?.textContent.trim() ?? null);
+    /** Reglages > Moteur : le bouton Arreter et sa raison ecrite. */
+    const ouvrirMoteur = async () => {
+      await page.click('[data-fiche="vigie"] [data-action="reglages"]');
+      await page.click('[data-fiche="vigie"] button[role="tab"][data-onglet="moteur"]');
+      await page.waitForSelector('[data-fiche="vigie"] [data-surface="reglages-agent"] [data-action="arreter"]', { timeout: 10_000 });
+      return page.evaluate(() => {
+        const b = document.querySelector('[data-fiche="vigie"] [data-surface="reglages-agent"] [data-action="arreter"]');
+        return { actif: !b.disabled, raison: document.querySelector('[data-fiche="vigie"] [data-raison-arret]')?.textContent.trim() ?? null };
+      });
+    };
+    const fermerReglages = () => page.click('[data-fiche="vigie"] [data-action="reglages"]');
+    const HEURE = /^En pause à\s*\d\d:\d\d$/;
+    // La page B tourne mouvement NON reduit : l'ecran d'etat entre en fondu (`rk-fade`).
+    // Premier run du 15/09 : la photo prise sitot l'ecran atteint montrait le texte et le
+    // bouton a moitie estompes. Une capture prise en plein fondu peut cacher un vrai
+    // defaut : on attend que le rendu soit pose.
+    const photoFiche = async (nom) => {
+      await settle(page, { extraMs: 400 });
+      await page.screenshot({ path: path.join(OUT, nom), clip: await page.$eval('[data-fiche="vigie"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; }) });
+    };
+
+    // --- VIVANT : un seul geste de cycle, "Mettre en pause" ---
+    const pause = await geste("endormir");
+    const libellePause = await page.$eval('[data-fiche="vigie"] [data-action="endormir"]', (b) => b.textContent.trim());
+    check(pause?.actif && libellePause === "Mettre en pause" && /^Mettre en pause/.test(pause.titre), `VIVANT : "Mettre en pause" est offert ("${libellePause}", "${pause?.titre}")`);
+    const enteteVivant = await entete();
+    check(enteteVivant.join(",") === "endormir,reglages,fermer", `VIVANT : l'en-tete porte Mettre en pause, Reglages, Fermer, et plus Arreter (${enteteVivant.join(",")})`);
     check((await puce()) === "idle", `VIVANT : la puce dit au repos (${await puce()})`);
 
+    // --- PAUSE PAR ENDORMISSEMENT ---
     await page.click('[data-fiche="vigie"] [data-action="endormir"]');
-    check(await attendreGeste("reveiller"), "ENDORMI : l'en-tete offre Reveiller");
-    const arretEndormi = await geste("arreter");
-    check((await puce()) === "endormi", `ENDORMI : la puce dit endormi, pas arrete (${await puce()})`);
-    check(arretEndormi && !arretEndormi.actif && /Réveillez-le/.test(arretEndormi.titre), `ENDORMI : Arreter est desactive et dit pourquoi ("${arretEndormi?.titre}")`);
-    await page.screenshot({ path: path.join(OUT, "entete-endormi.png"), clip: await page.$eval('[data-fiche="vigie"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: 160 }; }) });
+    check(await attendreEcran("pause"), "PAUSE : l'ecran d'etat dit la pause");
+    let e = await ecran();
+    const entetePause = await entete();
+    check(entetePause.join(",") === "reglages,fermer", `PAUSE : l'en-tete ne garde que Reglages et Fermer, aucun geste de reprise en double (${entetePause.join(",")})`);
+    check(/Vigie est en pause/.test(e.texte) && /Mémoire et conversation conservées\./.test(e.texte) && !/Démarré/.test(e.texte), `PAUSE : titre et ligne de memoire, plus de "Démarré" ("${e.texte}")`);
+    check(e.geste === "reprendre" && e.libelle === "Reprendre Vigie", `PAUSE : le seul geste est "Reprendre Vigie" (${e.geste} / ${e.libelle})`);
+    check(HEURE.test(e.heure ?? "") && !e.creux, `PAUSE : heure MESUREE, stopped_at stampe a la sortie ("${e.heure}")`);
+    check((await puce()) === "endormi" && (await texteDePuce()) === "En pause", `PAUSE : la puce dit "${await texteDePuce()}", sa cle reste endormi (${await puce()})`);
+    await photoFiche("entete-endormi.png");
 
-    await page.click('[data-fiche="vigie"] [data-action="reveiller"]');
-    check(await attendreGeste("endormir"), "REVEIL : Reveiller relance l'agent, Endormir revient");
+    // --- ARRETER DANS REGLAGES > MOTEUR : desactive sur un endormi, raison ecrite ---
+    const arretEndormi = await ouvrirMoteur();
+    check(!arretEndormi.actif && /Reprenez-le/.test(arretEndormi.raison ?? ""), `REGLAGES > MOTEUR : Arreter desactive sur un agent en pause, raison ecrite ("${arretEndormi.raison}")`);
+    await fermerReglages();
 
-    await page.click('[data-fiche="vigie"] [data-action="arreter"]');
-    check(await attendreGeste("relancer"), "ARRET : l'en-tete offre Relancer");
-    const arretArrete = await geste("arreter");
-    check((await puce()) === "stopped", `ARRETE : la puce dit arrete (${await puce()})`);
-    check(arretArrete && !arretArrete.actif && /déjà arrêté/.test(arretArrete.titre), `ARRETE : Arreter est desactive ("${arretArrete?.titre}")`);
-    await page.screenshot({ path: path.join(OUT, "entete-arrete.png"), clip: await page.$eval('[data-fiche="vigie"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: 160 }; }) });
+    // --- REPRENDRE, par le seul geste du corps ---
+    await page.click('[data-fiche="vigie"] [data-ecran-etat] [data-action="reprendre"]');
+    check(await attendreGeste("endormir"), "REPRENDRE : le gros bouton reveille l'agent, Mettre en pause revient");
 
-    await page.click('[data-fiche="vigie"] [data-action="relancer"]');
-    check(await attendreGeste("endormir"), "RELANCE depuis l'en-tete : l'agent repart");
+    // --- ARRETER DEPUIS LES REGLAGES : un arret se lit aussi en pause ---
+    const arretVivant = await ouvrirMoteur();
+    check(arretVivant.actif && arretVivant.raison === null, `REGLAGES > MOTEUR : Arreter est offert sur un vivant, sans raison (${JSON.stringify(arretVivant)})`);
+    await page.click('[data-fiche="vigie"] [data-surface="reglages-agent"] [data-action="arreter"]');
+    await fermerReglages();
+    check(await attendreEcran("pause"), "ARRET : l'agent coupe se lit en pause");
+    e = await ecran();
+    check((await puce()) === "stopped" && (await texteDePuce()) === "En pause" && e.libelle === "Reprendre Vigie" && HEURE.test(e.heure ?? ""), `ARRET : puce "${await texteDePuce()}" (cle ${await puce()}), "${e.libelle}", "${e.heure}"`);
+    await photoFiche("entete-arrete.png");
+
+    await page.click('[data-fiche="vigie"] [data-ecran-etat] [data-action="reprendre"]');
+    check(await attendreGeste("endormir"), "REPRENDRE apres un arret : l'agent repart");
 
     const vues = await page.evaluate(() => window.__transitions);
-    check(vues.filter((v) => v === "debranche").length >= 2 && vues.filter((v) => v === "rebranche").length >= 2, `TRANSITIONS de la flotte : debranche a l'endormi et a l'arret, rebranche au reveil et a la relance (${vues.join(",")})`);
+    check(vues.filter((v) => v === "debranche").length >= 2 && vues.filter((v) => v === "rebranche").length >= 2, `TRANSITIONS de la flotte : debranche a la pause et a l'arret, rebranche aux deux reprises (${vues.join(",")})`);
 
-    // On le rendort pour la mesure moteur ci-dessous, faite page fermee.
+    // On le remet en pause (endormi) pour la mesure moteur ci-dessous, faite page fermee.
     await page.click('[data-fiche="vigie"] [data-action="endormir"]');
-    check(await attendreGeste("reveiller"), "Vigie rendormie pour la mesure moteur");
+    check(await attendreEcran("pause"), "Vigie remise en pause pour la mesure moteur");
     check(erreurs.length === 0, `page B : 0 erreur console (${erreurs.length})`);
     if (erreurs.length) console.error(erreurs);
   } finally {
@@ -497,19 +617,44 @@ async function scenarioRepli(page) {
 }
 
 // ==========================================================================
-// PAGE D - TEMOIN de l'en-tete : sous `endormi-comme-arrete`, l'endormi se voit offrir Relancer
+// PAGE D - L'HEURE SANS MESURE (ordre 2053). Frontia n'a jamais demarre : aucun
+// stopped_at. Honnete, "En pause à" et le creux ; sous `pause-heure-de-rendu`, une
+// heure de rendu apparait, et le temoin EXIGE qu'elle apparaisse.
+//
+// (L'ancienne page D, temoin de `endormi-comme-arrete` "l'en-tete offre Relancer a
+// un endormi", est retiree avec la distinction qu'elle testait : l'en-tete n'offre
+// plus de geste de reprise. Le levier a change de sens, voir endormir-ui.verif.mjs.)
 // ==========================================================================
 {
-  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "endormi-comme-arrete" } });
-  try {
-    await ouvrirAgent(page, "Vigie");
-    await page.click('[data-fiche="vigie"] [data-action="endormir"]');
-    const vu = await page
-      .waitForFunction(() => document.querySelector('[data-fiche="vigie"] [data-action="relancer"], [data-fiche="vigie"] [data-action="reveiller"]')?.getAttribute("data-action"), null, { timeout: 12_000 })
+  const { s, page, erreurs } = await nouvellePage();
+  const lireHeure = () =>
+    page
+      .waitForFunction(() => {
+        const h = document.querySelector('[data-fiche="frontia"] [data-heure-etat]');
+        return h ? { texte: h.textContent.trim(), creux: !!h.querySelector(".rk-nm-creux") } : null;
+      }, null, { timeout: 12_000 })
       .then((h) => h.jsonValue())
       .catch(() => null);
-    check(vu === "relancer", `TEMOIN : sous endormi-comme-arrete, l'en-tete offre "${vu}" a un endormi - le check ENDORMI rougit`);
-    check(erreurs.length === 0, `page temoin en-tete : 0 erreur console (${erreurs.length})`);
+  try {
+    await ouvrirAgent(page, "Frontia");
+    const honnete = await lireHeure();
+    check(!!honnete && honnete.creux && honnete.texte === "En pause à", `SANS MESURE : "En pause à" et le creux, jamais une heure (${JSON.stringify(honnete)})`);
+    await page.screenshot({ path: path.join(OUT, "ecran-pause-non-mesure.png"), clip: await page.$eval('[data-fiche="frontia"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, width: r.width, height: r.height }; }) });
+
+    // Le levier est lu au CHARGEMENT du module (uiSabotage.ts) : on le pose, puis on
+    // recharge la MEME page. Deux pages successives (premier run du 15/09) laissaient
+    // le pont sans client plus de 10 s, et son watchdog arretait le moteur : la page
+    // temoin n'a alors rien mesure (VERDICT INCOMPLET).
+    await page.evaluate(() => localStorage.setItem("roster:ui-sabotage", "pause-heure-de-rendu"));
+    await gotoWithRetry(page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+    if (!(await page.$('[data-fiche="frontia"]'))) await ouvrirAgent(page, "Frontia");
+    const sabote = await lireHeure();
+    const actif = await page.evaluate(() => localStorage.getItem("roster:ui-sabotage"));
+    check(
+      actif === "pause-heure-de-rendu" && !!sabote && !sabote.creux && /\d\d:\d\d/.test(sabote.texte),
+      `TEMOIN : sous pause-heure-de-rendu (${actif}), une heure de rendu apparait ("${sabote?.texte}") - le check SANS MESURE rougit`,
+    );
+    check(erreurs.length === 0, `page D : 0 erreur console (${erreurs.length})`);
     if (erreurs.length) console.error(erreurs);
   } finally {
     await s.close();

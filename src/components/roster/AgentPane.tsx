@@ -6,8 +6,10 @@
 // Depuis le lot 2a (refonte V7), c'est une FICHE du dock (PanneauAgent.tsx).
 // L'en-tete prend la forme de la maquette (`berlioz-panneaux.js`, `panelHTML` :
 // avatar, nom, description et puce d'etat, puis la rangee de gestes en
-// dessous) et porte le cycle de vie entier : endormir, reveiller, relancer,
-// arreter.
+// dessous). Depuis la pause (ordre 2026-09-15-2053), elle ne porte plus qu'UN
+// geste de cycle : "Mettre en pause" sur un agent vivant. La reprise est portee
+// par l'ecran d'etat du corps (states.tsx), Arreter par les Reglages (onglet
+// Moteur).
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
@@ -22,6 +24,7 @@ import { STATUS } from "@/lib/status-agent.mjs";
 import { ChipEtatAgent } from "./ChipEtat";
 import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
 import { gestesCycle } from "@/lib/cycle-agent.mjs";
+import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { etatLigne, transitionLigne } from "@/lib/flotte.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
@@ -43,19 +46,12 @@ import { useMouvementReduit } from "@/hooks/useMouvementReduit";
  *  `DUREE_TRANSITION_MS`), quatre crans, le temps de les voir. */
 const DUREE_TRANSITION_MS = 520;
 
-/** Levier regle 9 existant (uiSabotage.ts), injecte dans les gestes du cycle. */
-const SABOTE_ENDORMI = uiSabotaged("endormi-comme-arrete");
-
 /** Levier regle 9 (lot 2d) : ouvrir les reglages demonte le fil, le defaut que la fiche evite. */
 const DEMONTE_FIL = uiSabotaged("reglages-demonte-le-fil");
 
-/** Ce que fait chaque geste offert, dit au survol. Un geste desactive dit a la
- *  place POURQUOI il l'est (cycle-agent.mjs). */
-const TITRES = {
-  endormir: "Endormir : libère la RAM, se réveille au premier message",
-  reveiller: "Réveiller : le redémarre maintenant, sans attendre un message",
-  relancer: "Relancer : démarre son processus sur cette machine",
-} as const;
+/** Ce que fait le geste de pause, dit au survol. Desactive, il dit a la place
+ *  POURQUOI il l'est (cycle-agent.mjs). */
+const TITRE_PAUSE = "Mettre en pause : libère la RAM, se réveille au premier message";
 
 export function AgentPane({
   agent,
@@ -67,7 +63,6 @@ export function AgentPane({
   onSend,
   onRestart,
   onEndormir,
-  onArreter,
   onReconnect,
   onDecide,
   onReglages,
@@ -82,11 +77,11 @@ export function AgentPane({
   approvals: ApprovalEntry[];
   toolTrace: { id: string; name: string; done: boolean }[];
   onSend: (text: string) => void;
-  /** Demarre l'agent : RELANCER un arrete, REVEILLER un endormi (`agent.start`). */
+  /** Demarre l'agent (`agent.start`) : REPREND un agent en pause (reveille un
+   *  endormi, redemarre un arrete), RELANCE un agent en erreur. */
   onRestart: () => void;
+  /** Met l'agent en pause (`agent.suspend`). */
   onEndormir: () => void;
-  /** Arrete l'agent (`agent.stop`). Absent : le geste n'est pas offert. */
-  onArreter?: () => void;
   onReconnect?: () => void;
   onDecide: (id: string, decision: "approved" | "denied") => void;
   onReglages: () => void;
@@ -108,14 +103,15 @@ export function AgentPane({
   // est suspendu, le message partirait dans le vide.
   const composerDisabled = stopped || starting || Boolean(pending);
 
-  // LE CYCLE DE VIE (lot 2a). Deux emplacements : le verbe qui a un sens dans
-  // l'etat (endormir un vivant, reveiller un endormi, relancer un arrete), puis
-  // Arreter. Un geste sans objet reste a sa place, DESACTIVE, et dit pourquoi
-  // (ordre du 11/09 : "bouton desactive quand le geste n'a pas de sens") ; C4
-  // le masquait. La decision, et ce que le moteur sait faire, sont dans
-  // cycle-agent.mjs.
-  const gestes = gestesCycle(agent, { sabote: SABOTE_ENDORMI });
-  const principal = gestes.principal;
+  // LE CYCLE DE VIE (lot 2a, puis la pause de l'ordre 2053). UN emplacement en
+  // en-tete : "Mettre en pause", offert sur un agent vivant, DESACTIVE avec sa
+  // raison pendant le demarrage. Sur l'ecran d'etat (pause, erreur, en file), il
+  // n'y a plus rien : la reprise est le gros bouton du corps, et un second bouton
+  // la doublait. La decision, et ce que le moteur sait faire, sont dans
+  // cycle-agent.mjs ; la sante distingue un crash d'une pause (etat-agent.mjs).
+  const sante = observed?.health?.state ?? null;
+  const principal = gestesCycle(agent, { sante }).principal;
+  const fin = statutAffiche(agent, { sante });
 
   // LES TRANSITIONS D'ETAT, celles de la flotte : un agent vivant qui s'endort
   // ou s'arrete voit son avatar se debrancher en quatre crans, un agent qui
@@ -200,11 +196,11 @@ export function AgentPane({
                     <i />
                   </span>
                 )}
-                {/* ÉTAT FIN (Lot 5) : Endormi / En file quand l'état le dit,
+                {/* ÉTAT FIN : En pause / En file / Erreur quand l'état le dit,
                     sinon le statut ordinaire, dans le langage 1l (lot 0b).
                     `ChipEtatAgent` lit la MÊME source (`statutAffiche`) : la
                     dérivation n'est pas refaite ici, seulement rendue. */}
-                <ChipEtatAgent agent={agent} />
+                <ChipEtatAgent agent={agent} sante={sante} />
               </>
             )}
           </span>
@@ -213,32 +209,20 @@ export function AgentPane({
           data-surface={surface ? "agent-entete-actions" : undefined}
           className="rk-fiche-actions"
         >
-          {/* ENDORMIR (C4), REVEILLER, RELANCER : un seul emplacement, le verbe
-              qui a un sens. Endormir est distinct d'un arret : l'agent endormi
-              rend sa RAM et SE REVEILLE au premier message. Pas de confirmation :
-              c'est reversible. */}
-          <button
-            type="button"
-            onClick={principal.action === "endormir" ? onEndormir : onRestart}
-            disabled={!principal.actif}
-            aria-label={`${principal.libelle} ${agent.name}`}
-            title={principal.raison ?? TITRES[principal.action]}
-            className="rk-btn-2 rk-btn-mini"
-            data-action={principal.action}
-          >
-            {principal.libelle}
-          </button>
-          {onArreter && (
+          {/* METTRE EN PAUSE : l'agent rend sa RAM et SE REVEILLE au premier
+              message (agent.suspend). Pas de confirmation : c'est reversible.
+              `data-action` garde le nom du verbe moteur, que les vecteurs lisent. */}
+          {principal && (
             <button
               type="button"
-              onClick={onArreter}
-              disabled={!gestes.arreter.actif}
-              aria-label={`Arrêter ${agent.name}`}
-              title={gestes.arreter.raison ?? "Arrêter : coupe son processus sur cette machine"}
+              onClick={onEndormir}
+              disabled={!principal.actif}
+              aria-label={`${principal.libelle} ${agent.name}`}
+              title={principal.raison ?? TITRE_PAUSE}
               className="rk-btn-2 rk-btn-mini"
-              data-action="arreter"
+              data-action={principal.action}
             >
-              Arrêter
+              {principal.libelle}
             </button>
           )}
           {/* REGLAGES, EN BASCULE (lot 2d, maquette `ap-setbtn`) : ils s'ouvrent
@@ -302,7 +286,7 @@ export function AgentPane({
             {starting ? (
               <StartingState agent={agent} />
             ) : stopped ? (
-              <StoppedState agent={agent} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
+              <StoppedState agent={agent} sante={sante} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
             ) : (
               <Conversation
                 agentSlug={agent.slug}
@@ -328,7 +312,9 @@ export function AgentPane({
               disabled={composerDisabled}
               placeholder={
                 stopped
-                  ? `Relancez ${agent.name} pour lui écrire`
+                  ? fin.cle === STATUS.ERROR || fin.cle === "en-file"
+                    ? `Relancez ${agent.name} pour lui écrire`
+                    : `Reprenez ${agent.name} pour lui écrire`
                   : starting
                     ? `${agent.name} démarre…`
                     : pending

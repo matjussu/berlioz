@@ -125,15 +125,27 @@ const SABOTAGES_UI = {
   // module de sabotage est localStorage-only donc inerte en node).
   "contexte-detail-invente":
     "le panneau de detail du contexte fabrique une repartition alors que getContextUsage n'a rien mesure (usage_detail null), au lieu de rendre NonMesure",
-  // ETATS FINS : ENDORMI CONFONDU AVEC ARRETE (Lot 5, 25/08). Un agent endormi
-  // (suspendu, reveil auto au prochain message) doit s'afficher DISTINCT d'un
-  // agent arrete (arret sans reveil) - c'est toute la valeur du bouton Endormir.
-  // Ce levier fait rendre "Arrete" pour un endormi : la distinction est perdue.
-  // La garantie vit dans le selecteur pur statutAffiche (etat-agent.mjs), verifiee
-  // par le vecteur unitaire etat-agent.test.mjs (levier injecte, uiSabotage etant
-  // localStorage-only donc inerte en node).
+  // LA PAUSE ENDORT, ELLE NE COUPE PAS (Lot 5 le 25/08, REDEFINI le 15/09, ordre
+  // 2026-09-15-2053). Sens d'origine : un endormi s'affichait "Arrete", et la
+  // distinction endormi / arrete disparaissait a l'ecran. Cette distinction a ete
+  // RETIREE par decision de Matteo : endormi et arrete se lisent "En pause". Le
+  // levier n'est pas laisse orphelin, il porte ce qui reste vrai et que la fusion
+  // rend invisible : "Mettre en pause" doit ENDORMIR (agent.suspend, sommeil
+  // persiste dans services/sommeil.json, reveil sur tout message), jamais COUPER
+  // (agent.stop). Sous ce levier, le bouton de l'en-tete appelle l'arret : l'ecran
+  // dit "En pause" dans les deux cas, seul le disque dit la difference.
+  // Vecteur : verify/endormir-ui.verif.mjs, page temoin. SOMMEIL y rougit ; REVEIL
+  // reste vert et ne discrimine pas (un pair redemarre aussi un arrete, 22/08).
   "endormi-comme-arrete":
-    "un agent endormi (suspendu) est affiche comme Arrete au lieu d'Endormi : la distinction endormi/arrete disparait",
+    "le bouton Mettre en pause appelle agent.stop au lieu d'agent.suspend : l'agent s'affiche en pause mais son sommeil n'est pas persiste",
+  // LA LIGNE D'HEURE DE L'ECRAN D'ETAT (15/09, ordre 2053). "En pause a HH:MM" et
+  // "Erreur a HH:MM" ne lisent que stopped_at, stampe a la sortie reelle du
+  // process ; sans lui, le creux NonMesure. Sous ce levier, l'heure manquante
+  // devient celle du rendu, ce que stopped_at a ete cree pour eviter (elle
+  // mentirait apres un rechargement). Vecteurs : etat-agent.test.mjs (heureEtat)
+  // et verify/panneau-dock.verif.mjs (agent jamais demarre).
+  "pause-heure-de-rendu":
+    "sans instant d'arret mesure, l'ecran d'etat affiche l'heure du rendu au lieu du creux non mesure",
   // DOCK DES FICHES D'AGENT (refonte V7, lot 2a, 11/09). Une fiche repliee en
   // bande reste MONTEE sous sa bande : c'est ce qui garde son fil (meme noeud,
   // meme brouillon dans la saisie, meme position de lecture). Ce levier remet le

@@ -191,7 +191,11 @@ export interface ObservedState {
     slash_commands_names: { name: string; description: string | null }[];
     measured_at: string | null;
   };
-  health: { repeated_tool: { tool: string; times: number; at: string } | null };
+  // SANTE (observability/state.mjs, publicView). `state` vaut "dead" quand le
+  // process est sorti avec un code non nul (supervisor.mjs l.3032), "stopped" pour
+  // une sortie 0 ou par signal. C'est la seule donnee qui distingue un crash d'une
+  // pause : le statut, lui, retombe a "stopped" dans les deux cas (l.3025).
+  health: { state?: string; repeated_tool: { tool: string; times: number; at: string } | null };
 }
 
 // ---------- Tableau de bord projet ----------

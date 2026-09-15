@@ -1,18 +1,26 @@
-// États fins d'un agent (Lot 5). Le vocabulaire de STATUT (status-agent.mjs)
-// reste la source unique sous contrat d'exhaustivité (test-status-enum) : on n'y
-// ajoute AUCUNE valeur. Un agent endormi ou en file d'attente a le statut STOPPED
-// comme un agent arrêté ; l'état fin est DÉRIVÉ de drapeaux d'affichage posés par
-// le reducer à partir des events que le moteur émet déjà (agent.suspendu /
-// reveille / start-differe, supervisor.mjs). Module pur, partagé front/vecteurs
-// (patron contexte-detail.mjs / chat-inbound.mjs).
+// États fins d'un agent (Lot 5), puis LA PAUSE (ordre 2026-09-15-2053). Le
+// vocabulaire de STATUT (status-agent.mjs) reste la source unique sous contrat
+// d'exhaustivité (test-status-enum) : on n'y ajoute AUCUNE valeur. Un agent
+// endormi ou en file d'attente a le statut STOPPED comme un agent arrêté ; l'état
+// fin est DÉRIVÉ de drapeaux d'affichage posés par le reducer à partir des events
+// que le moteur émet déjà (agent.suspendu / reveille / start-differe,
+// supervisor.mjs). Module pur, partagé front/vecteurs (patron contexte-detail.mjs
+// / chat-inbound.mjs).
 //
-// PARTAGE DES RESPONSABILITÉS AVEC LES LIBELLÉS DE STATUT. Les libellés des
-// statuts ORDINAIRES (Arrêté/Démarrage/...) restent dans AgentPane, typés
-// `Record<AgentState, string>` : ce type FORCE tsc à couvrir les cinq valeurs,
-// c'est le verrou d'exhaustivité du bureau (le mobile a son vecteur runtime). On
-// ne le déplace pas ici, où un objet .mjs le perdrait. `statutAffiche` ne porte
-// donc que les DEUX libellés des états fins (Endormi / En file) ; pour un statut
-// ordinaire il rend seulement la `cle`, et l'appelant retombe sur STATUS_LABEL.
+// LES LIBELLÉS. Ceux des statuts ordinaires vivent dans la table typée de
+// ChipEtat.tsx (`Record<CleEtat, Forme>`), verrou d'exhaustivité du bureau.
+// `statutAffiche` ne porte un `libelle` que pour les états DÉRIVÉS (en file, en
+// pause par endormissement, erreur par sortie en échec) ; pour un statut
+// ordinaire il rend seulement la `cle`.
+//
+// LA PAUSE (décision de Matteo, 15/09, ordre 2053). Endormi et arrêté se lisent
+// d'un seul mot, "En pause". La CLÉ reste distincte ("endormi" / "stopped") parce
+// que la donnée l'est : le sommeil persiste dans services/sommeil.json et se
+// réveille sur tout message, et Arrêter n'a pas de sens sur un endormi
+// (cycle-agent.mjs). Seul le libellé est commun. La justification de l'ancienne
+// distinction à l'écran, "un arrêté ne se réveille pas", est fausse depuis le
+// 22/08 : maybeDemarrerParPair (supervisor.mjs l.1101-1125, lu le 15/09) démarre
+// à froid un agent arrêté sur un message d'un pair ou de son canal.
 
 import { STATUS } from "./status-agent.mjs";
 
@@ -42,31 +50,66 @@ export function appliquerLifecycle(agent, event) {
 }
 
 /**
- * État fin dérivé. Ordre : en file, puis endormi, puis le statut ordinaire. Les
- * drapeaux ne coexistent qu'avec STOPPED (le reducer les efface dès que l'agent
- * redevient vivant), donc la garde `=== STOPPED` évite qu'un drapeau périmé
- * masque un agent qui tourne.
+ * État fin dérivé. Ordre : en file, puis endormi, puis sortie en échec, puis le
+ * statut ordinaire. Les drapeaux ne coexistent qu'avec STOPPED (le reducer les
+ * efface dès que l'agent redevient vivant), donc la garde `=== STOPPED` évite
+ * qu'un drapeau périmé masque un agent qui tourne.
  *
- * Rend `libelle` UNIQUEMENT pour les états fins (Endormi / En file) ; pour un
- * statut ordinaire, `libelle` est absent et l'appelant lit STATUS_LABEL[cle].
+ * LA SORTIE EN ÉCHEC. `child.on("exit")` remet le statut à STOPPED quelle que
+ * soit la cause (supervisor.mjs l.3025, et test:crash le vérifie : SIGKILL ->
+ * stopped). Seule l'observabilité dit l'échec : `health.state === "dead"` quand
+ * le code de sortie est non nul (l.3032). Sans cette lecture, un crash
+ * s'afficherait "En pause" : un état calme sur un échec. LIMITE, nommée au
+ * BACKLOG : un kill par signal (SIGKILL, OOM) sort avec un code null, donc
+ * "stopped", et se lit "En pause".
  *
- * FALSIFICATION règle 9 - endormi-comme-arrete : sous ce levier (injecté depuis
- * uiSabotaged, localStorage-only), un endormi retombe sur son statut ordinaire
- * (STOPPED -> "Arrêté" au rendu) : la distinction Endormi/Arrêté - toute la
- * valeur du bouton Endormir - est perdue.
- *
- * @returns {{cle: string|null, libelle?: string, raison?: string, position?: number|null}}
+ * @param {object | null | undefined} agent  `AgentStatus`
+ * @param {{ sante?: string | null }} [o]  `sante` : `observed.health.state`
+ * @returns {{cle: string|null, libelle?: string, raison?: string, position?: number|null, sortie?: boolean}}
  */
-export function statutAffiche(agent, { sabote = false } = {}) {
+export function statutAffiche(agent, { sante = null } = {}) {
   const s = agent?.status ?? null;
 
   if (agent?.enFile && s === STATUS.STOPPED) {
     return { cle: "en-file", libelle: "En file", position: agent.enFile.position ?? null };
   }
   if (agent?.suspendu && s === STATUS.STOPPED) {
-    // FORME INTERDITE : retomber sur le statut ordinaire, donc "Arrêté" au rendu.
-    if (sabote) return { cle: s };
-    return { cle: "endormi", libelle: "Endormi", raison: agent.suspendu.raison };
+    return { cle: "endormi", libelle: "En pause", raison: agent.suspendu.raison };
+  }
+  if (s === STATUS.STOPPED && sante === "dead") {
+    return { cle: STATUS.ERROR, libelle: "Erreur", sortie: true };
   }
   return { cle: s };
+}
+
+/**
+ * La ligne d'heure de l'écran d'état, au patron unique "X à [HH:MM | non mesuré]"
+ * (décision de Matteo relayée le 15/09 à 21h35 : le même agent se lit pareil sur
+ * la flotte et dans sa fiche). Rend le préfixe et l'instant ISO ; la mise en
+ * forme (formatClock, NonMesure) est celle de l'appelant.
+ *
+ * LA SEULE HEURE HONNÊTE est `stopped_at`, stampée par le moteur à la SORTIE
+ * réelle du process (supervisor.mjs l.3028, vecteur test:stopped-at). Un statut
+ * error VIVANT n'a aucune heure mesurée (agent.error ne porte pas d'heure,
+ * AgentStatus pas de champ) : `iso` null, et l'écran rend le creux. Un endormi
+ * restauré après un redémarrage de Berlioz non plus (entrée de registre neuve).
+ *
+ * FALSIFICATION règle 9 - `pause-heure-de-rendu` (injecté, uiSabotage étant
+ * localStorage-only) : sous ce levier, l'heure manquante devient celle du rendu.
+ * C'est exactement ce que stopped_at a été créé pour éviter : elle mentirait
+ * après un rechargement.
+ *
+ * @param {object | null | undefined} agent  `AgentStatus`
+ * @param {{ sante?: string | null, sabote?: boolean, maintenant?: number }} [o]
+ * @returns {{ prefixe: "En pause" | "Erreur", iso: string | null } | null}  null hors pause et erreur
+ */
+export function heureEtat(agent, { sante = null, sabote = false, maintenant = Date.now() } = {}) {
+  const cle = statutAffiche(agent, { sante }).cle;
+  const prefixe =
+    cle === "endormi" || cle === STATUS.STOPPED ? "En pause" : cle === STATUS.ERROR ? "Erreur" : null;
+  if (!prefixe) return null;
+  // stopped_at n'a de sens qu'apres une sortie : un statut error vivant n'en a pas.
+  const mesure = agent?.status === STATUS.STOPPED ? (agent?.stopped_at ?? null) : null;
+  // FORME INTERDITE, sous levier : une heure fabriquee a l'instant du rendu.
+  return { prefixe, iso: mesure ?? (sabote ? new Date(maintenant).toISOString() : null) };
 }

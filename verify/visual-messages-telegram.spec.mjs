@@ -123,7 +123,7 @@ test("messages entrants Telegram : texte, vocal, photo", async ({ page }) => {
 
   // On demarre l'agent (enfant espion) pour monter la vue Conversation. Sans
   // ca, AgentPane montre l'ecran "arrete" et le fil n'existe pas dans le DOM.
-  await page.click("button:has-text('Relancer Jarvis')");
+  await page.click("button:has-text('Reprendre Jarvis')");
   await page.waitForFunction(
     () => {
       const t = document.querySelector("main textarea");

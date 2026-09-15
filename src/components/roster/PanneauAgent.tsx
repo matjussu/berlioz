@@ -49,6 +49,12 @@ import { ChipEtatAgent } from "./ChipEtat";
 /** Levier regle 9 : une fiche repliee est demontee (le defaut que le dock evite). */
 const DEMONTE = uiSabotaged("repli-demonte-la-fiche");
 
+/** Levier regle 9, REDEFINI le 15/09 (ordre 2053) : "Mettre en pause" appelle
+ *  l'arret (agent.stop) au lieu de l'endormissement (agent.suspend). Pose ICI,
+ *  seul endroit ou les deux verbes existent. Depuis la fusion, les deux
+ *  s'affichent "En pause" : seul le disque les distingue (uiSabotage.ts). */
+const PAUSE_COUPE = uiSabotaged("endormi-comme-arrete");
+
 /** Le temps de la sortie d'une fiche, celui de la maquette (`closeAgent`, 320 / 380 ms). */
 const SORTIE_MS = 380;
 /** Pas de la poignee au clavier. */
@@ -57,12 +63,15 @@ const PAS_CLAVIER = 16;
 /** Bande : une fiche repliee, qui se deplie au clic. */
 function Bande({
   agent,
+  sante,
   messages,
   attente,
   compacte,
   onDeplier,
 }: {
   agent: AgentStatus;
+  /** `observed.health.state` : une sortie en echec se lit Erreur, pas En pause. */
+  sante: string | null;
   messages: ChatMessage[];
   attente: boolean;
   compacte: boolean;
@@ -90,7 +99,7 @@ function Bande({
       {attente ? (
         <span className="rk-bande-attente">{compacte ? "!" : "Attend votre accord"}</span>
       ) : (
-        <ChipEtatAgent agent={agent} />
+        <ChipEtatAgent agent={agent} sante={sante} />
       )}
       {!compacte && (
         // Le fil du bureau ne porte que ce qui est arrive depuis l'ouverture de
@@ -444,8 +453,7 @@ export function PanneauAgent({
                   onReglages={() => onReglages(slug)}
                   onSend={(text) => onSend(slug, text)}
                   onRestart={() => onRestart(slug)}
-                  onEndormir={() => onEndormir(slug)}
-                  onArreter={() => onArreter(slug)}
+                  onEndormir={() => (PAUSE_COUPE ? onArreter(slug) : onEndormir(slug))}
                   onReconnect={() => onReconnect(slug)}
                   onFermer={() => onFermer(slug)}
                   // Les reglages de CETTE fiche, dans la fiche (lot 2d). Une fiche
@@ -461,6 +469,7 @@ export function PanneauAgent({
                         channel={canalDe(slug)}
                         onClose={onFermerReglages}
                         onChanged={onReglagesChanges}
+                        onArreter={() => onArreter(slug)}
                       />
                     ) : undefined
                   }
@@ -470,6 +479,7 @@ export function PanneauAgent({
             {!estLue && !partante && (
               <Bande
                 agent={a}
+                sante={observed[slug]?.health?.state ?? null}
                 messages={messages[slug] ?? []}
                 attente={demandes.length > 0}
                 compacte={L.compacte}

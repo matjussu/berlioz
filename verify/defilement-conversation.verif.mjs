@@ -150,7 +150,7 @@ try {
     () => document.querySelector('[data-surface="barre-haute"]') !== null,
   );
   await ouvrirAgent(s.page, "Vigie");
-  await s.page.click("button:has-text('Relancer Vigie')");
+  await s.page.click("button:has-text('Reprendre Vigie')");
   await s.page.waitForFunction(
     () => {
       const t = document.querySelector("main textarea");
