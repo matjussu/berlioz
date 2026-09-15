@@ -41,7 +41,7 @@
 import { useMemo } from "react";
 import { avatarAgent } from "@/lib/agentAvatar";
 
-export type EtatAvatar = "attente" | "actif" | "arrete";
+export type EtatAvatar = "attente" | "actif" | "arrete" | "pause";
 
 export function AgentAvatar({
   slug,
@@ -65,7 +65,14 @@ export function AgentAvatar({
           // "debranche", et c'est le meme signe que sur le chip d'etat - un
           // seul vocabulaire pour une seule situation.
           "border border-dashed border-rk-line opacity-45 grayscale"
-        : "border border-rk-rule";
+        : etat === "pause"
+          ? // EN PAUSE, sur la ligne de flotte (ordre 2026-09-15-2106, sous-lot 3,
+            // maquette « agents arretes retenu ») : filet PLEIN et image grise a .7.
+            // Plus de tirets : la ligne dit l'etat en toutes lettres, l'avatar n'a
+            // plus a porter le « debranche ». "arrete" reste pour les ecrans qui
+            // n'ont pas encore ce libelle (fiche, ecran d'etat).
+            "border border-rk-line opacity-70 grayscale"
+          : "border border-rk-rule";
 
   return (
     <span
