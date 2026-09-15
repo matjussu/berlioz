@@ -133,6 +133,18 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   meme code sert en prod** : probable, non mesure, que la vraie app monte aussi un pair fantome a chaque ouverture des
   Reglages. Correctif = code MOTEUR, hors front-only : remonte a Jarvis le 15/09 pour un micro-ordre avec go.
 
+- **OUVERT, GRAVE - deux worktrees qui lancent des vecteurs en meme temps partagent leurs ports, et le harnais peut
+  mesurer le serveur de l'AUTRE.** Constat de Claudette 2 le 15/09 entre 22:20 et 22:21 : ses captures (worktree
+  `berlioz-wt-accueil-design`) et mes vecteurs `fil-1a` et `panneau-dock` ont tourne ensemble, et son pont a perdu
+  son client. Mecanisme, lu dans le code : `freePort` (`.claude/verify-kit/harness.mjs` l.18-28) juge un port libre
+  en y ouvrant puis refermant une ecoute, donc deux runs simultanes peuvent recevoir le meme port ; Vite demarre en
+  `--strictPort` (`verify/pont-de-test.mjs` l.268), le second echoue, mais `startPreview` n'attend qu'une reponse HTTP
+  sur ce port (harness l.75-80) et peut la recevoir du Vite de l'autre worktree ; le pont est choisi pareil
+  (`pont-de-test` l.150) ; et le nettoyage tue PAR PORT (`fuser -k`, harness l.30-34, et « tout port de preview
+  ouvert » a la sortie, l.37-49), donc peut tuer le processus de l'autre chantier. Parade immediate adoptee le 15/09
+  (Jarvis, les deux chantiers) : chaque run a port sous `flock /tmp/berlioz-vecteurs.lock`. Correctif durable (ports
+  par worktree) : carry-over porte par Jarvis.
+
 - **NON MESURE - `verify/roster-ui.verif.mjs` (« Relancer Main » devenu « Reprendre Main »)** : ce vecteur
   est EXCLU des regressions (6.20 vrai tour de modele, 6.22 vrai `~/AgentDesk`). Il a ete lance par
   erreur dans le filet de A le 15/09 a 21:54 : son superviseur est sorti en code 2 au demarrage, sur
@@ -140,7 +152,17 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   modifie dans `~/AgentDesk` (find, temoin positif sur le dossier du run) ; PID de prod inchanges.
   C'est le verrou qui a protege l'etat reel, pas le vecteur. 6.22 reste ouvert.
 
-Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/09 de 21:05 a 22:07) :
+Preuves du sous-lot A (base `974de4f`, worktree `berlioz-wt-onglet-agent-a`, 15/09 de 21:05 a 22:38) :
+- **CE QUI FAIT FOI : le filet a ports REJOUE SOUS VERROU** (`flock /tmp/berlioz-vecteurs.lock`, exclusion mutuelle
+  avec le chantier de l'accueil adoptee le 15/09 a 22:22), releve de fuite elargi a +20 s apres chaque run :
+  `verify:panneau` 69/0 (22:25:26-22:26:37), `verify:endormir` 14/14 (22:27:06-22:27:17), `verify:fil` 24/24
+  (22:28:49-22:29:00), `verify:defilement` 18/18 (22:29:20-22:29:49), `bascule-agents` 10/10 (22:30:10-22:30:20),
+  `verify:berlioz` 27 OK / 4 FAIL memes noms que le plancher, surfaces 14, 02b et 02 atteintes, 0 erreur console
+  (22:34:14-22:37:37, en avant-plan). A chaque releve : 0 processus portant un espace de test, PID de prod identiques.
+  Deux taches de fond ont ete tuees par le harnais faute de memoire (22:27 pendant `fil`, 22:33 pendant `berlioz`) :
+  a chaque fois, verrou libre, aucun processus survivant ; les deux runs interrompus ont ete rejoues et seuls les
+  runs complets sont comptes. Les verdicts des runs 1 a 4 ci-dessous ne sont PAS etablis : releve aveugle, et
+  fenetre de collision de ports avec l'accueil (22:20-22:21) ou une page a pu etre servie par l'autre worktree.
 - **Reference sur la base, avant tout code** : `verify:panneau` 63/0, `verify:endormir` 8/8, `test:unit`
   392/392, `verify:berlioz` 27 OK / 4 FAIL (plancher), `verify:barre-agent` 30/0, `verify:jetons` 8/0.
 - **Apres** : tsc 0 ; build 0 ; `test:unit` 395/395 (+3 nets : crash lu en erreur, ligne d'heure, falsification
