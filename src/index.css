@@ -2817,3 +2817,27 @@
   .rk-compteur--cout { grid-column: 1 / -1; }
   .rk-compteur--cout .rk-compteur-v { color: var(--rk-accent-txt); }
 }
+
+/* -------------------------------------------------------------------- *
+ * SURFACE PROJETS : reduced-motion et fenetre cachee (lot 4e, §2).
+ *
+ * CE BLOC EST HORS DE TOUTE COUCHE, ET C'EST UNE MESURE, PAS UN GOUT.
+ * Les classes visees (`rk-pulse-slow`, `rk-rise`, `rk-fade`) sont des
+ * @utility : Tailwind v4 les range dans la couche `utilities`, declaree
+ * APRES `components` (`@layer theme, base, components, utilities` : doc
+ * Tailwind « theme », relue via context7 le 15/09, et ordre lu dans la page
+ * le meme jour). Une regle posee dans `@layer components` perd donc contre
+ * elles, quelle que soit sa specificite. Sonde du 15/09 sous reduce :
+ * `[data-fil] .rk-rise` garde « rk-rise », pendant qu'une classe de
+ * composant sans utilitaire concurrent (`.rk-ciel-couche`) passe bien a
+ * « none ». Hors couche, une declaration l'emporte sur toutes les couches.
+ *
+ * Juge par verify/animations-projets.verif.mjs sur l'animation CALCULEE des
+ * vrais porteurs, jamais sur la presence de cette regle.
+ * -------------------------------------------------------------------- */
+[data-surface="projets"][data-cache] .rk-pulse-slow { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  [data-surface="projets"] .rk-pulse-slow,
+  [data-surface="projets"] .rk-rise,
+  [data-surface="projets"] .rk-fade { animation: none; }
+}
