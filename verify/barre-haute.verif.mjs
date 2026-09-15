@@ -216,6 +216,14 @@ const sonde = () => {
       texte: j.innerText.replace(/\s+/g, " ").trim(),
     })),
     texteBarre: h.innerText.replace(/\s+/g, " ").trim(),
+    // LE COMPTE D'AGENTS (ordre 2026-09-15-2106, sous-lot 1) : le chiffre, le libelle
+    // qui le suit, et l'infobulle qui garde le total declare.
+    compte: (() => {
+      const c = h.querySelector('[data-chiffre="agents"]');
+      return c
+        ? { chiffre: c.textContent.trim(), libelle: c.nextElementSibling?.textContent.trim() ?? null, infobulle: c.parentElement?.getAttribute("title") ?? "" }
+        : null;
+    })(),
     cellules: [...h.children].map((c) => `${(c.getAttribute("data-cellule") ?? c.tagName).toLowerCase()}=${Math.round(c.getBoundingClientRect().width)}`),
   };
 };
@@ -399,6 +407,22 @@ for (const w of LARGEURS) {
     `a ${w} l'infobulle de chaque jauge porte le libelle du moteur MOT POUR MOT : ${JSON.stringify(bulles)}`,
   );
 }
+
+// LE COMPTE D'AGENTS, SANS TOTAL (ordre 2026-09-15-2106, sous-lot 1, decision de
+// Matteo du 15/09 : « le but est de voir le nombre qui tourne »). Le chiffre seul et
+// le libelle accorde, aux trois largeurs ; le total declare reste dans l'infobulle
+// (D7). Decor : deux agents, aucun demarre, donc « 0 actif » au singulier. Le pluriel
+// est juge par verify:flotte (1bis), dont le decor fait tourner deux agents.
+// PAS DE LEVIER : c'est une decision de FORME, pas une garantie de securite,
+// d'integrite, de livraison ou de persistance (regle 9). Nomme dans la PR.
+for (const w of LARGEURS) {
+  const c = v.par[w]?.compte;
+  check(c?.chiffre === "0" && c?.libelle === "actif", `a ${w} le compte d'agents est le chiffre seul, accorde (${JSON.stringify(c)})`);
+}
+check(
+  /sur 2 déclarés\./.test(v.par[1440]?.compte?.infobulle ?? ""),
+  `l'infobulle du compte garde le total declare (${v.par[1440]?.compte?.infobulle})`,
+);
 // LES DEUX POURCENTAGES SURVIVENT A LA COMPRESSION : c'est la donnee, la barre
 // n'en est que l'image. Valeurs de la fixture, donc deterministes.
 for (const w of LARGEURS) {

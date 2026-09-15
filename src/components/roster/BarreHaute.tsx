@@ -167,22 +167,26 @@ export function BarreHaute({
           n'agit pas dessus. Sur un ecran ou six choses sont orange, l'orange ne
           designe plus rien.
 
-          Le DENOMINATEUR reste, lui aussi contre la maquette : "2" seul ne dit
-          pas la meme chose selon qu'il y a quatre agents ou douze, et
-          l'application affichait deja les deux nombres. D7 - un geste ou une
-          information qui disparait est une decision, pas un effet de bord. */}
+          LE DENOMINATEUR A ETE RETIRE LE 15/09, par decision de Matteo (ordre
+          2026-09-15-2106, sous-lot 1) : « pas besoin du nombre total, le but est
+          de voir le nombre qui tourne ». Ce commentaire le defendait jusque-la,
+          contre la maquette ("2" seul ne dirait pas la meme chose selon qu'il y
+          a quatre agents ou douze) ; la justification part avec le chiffre
+          plutot que de rester derriere un code qui ne l'applique plus. D7 : le
+          total declare n'est pas perdu, il reste dans l'infobulle du compte.
+          Accord : "0 actif", "1 actif", "2 actifs". */}
       <div className="flex flex-none items-center gap-5 border-l border-rk-line px-4 min-[1280px]:gap-6 min-[1280px]:px-5">
         <span
           className="flex items-baseline gap-2 whitespace-nowrap"
-          title={`${agentsActifs} agent(s) dont le processus tourne, sur ${agentsTotal} déclaré(s). Un agent arrêté ou tombé en erreur n'est pas compté.`}
+          title={`${agentsActifs} agent${agentsActifs > 1 ? "s" : ""} dont le processus tourne, sur ${agentsTotal} déclaré${agentsTotal > 1 ? "s" : ""}. Un agent arrêté ou tombé en erreur n'est pas compté.`}
         >
           <span
             data-chiffre="agents"
             className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright tabular-nums"
           >
-            {agentsActifs}/{agentsTotal}
+            {agentsActifs}
           </span>
-          <span className="rk-libelle-fin">actifs</span>
+          <span className="rk-libelle-fin">{agentsActifs > 1 ? "actifs" : "actif"}</span>
         </span>
         {/* L'HORLOGE A ETE RETIREE DE LA BARRE le 12/09 (finitions d'accueil,
             point 1, decision de Matteo : doublon avec la grande horloge du ciel).
