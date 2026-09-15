@@ -70,6 +70,7 @@
     "test:ciel:falsify": "ROSTER_SABOTAGE=ciel-toujours-jour node --test src/lib/ciel.test.mjs",
     "verify:accord": "node verify/accord.verif.mjs",
     "verify:flotte": "node verify/flotte.verif.mjs",
+    "verify:reglette": "node verify/reglette-liens.verif.mjs",
     "verify:panneau": "node verify/panneau-dock.verif.mjs",
     "verify:defilement": "node verify/defilement-conversation.verif.mjs",
     "verify:fil": "node verify/fil-1a.verif.mjs",

@@ -42,6 +42,7 @@ import { useState } from "react";
 import { AgentAvatar } from "./AgentAvatar";
 import { Flotte } from "./Flotte";
 import { NonMesure } from "./NonMesure";
+import { RegletteLiens } from "./RegletteLiens";
 import { TableauDeBord } from "./TableauDeBord";
 
 const RISQUE: Record<string, string> = {
@@ -599,6 +600,11 @@ export function Accueil({
           une porte : un ordre livre s'ouvre depuis l'onglet Planning, un agent
           silencieux depuis sa ligne de flotte, juste dessous. */}
       </div>
+
+      {/* LA REGLETTE DE LIENS (ordre 2026-09-15-2106, sous-lot 2) : juste au-dessus
+          de la flotte, sous la charniere. Quand rien n'attend, elle touche le ciel ;
+          la flotte colle a elle (RegletteLiens.tsx). */}
+      <RegletteLiens />
 
       {/* LA FLOTTE (refonte V7, lot 1c) : une ligne par agent, le sismographe
           au milieu. Elle remplace le registre, portes comprises (Flotte.tsx). */}
