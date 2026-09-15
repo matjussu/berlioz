@@ -1893,6 +1893,111 @@ bruit connu du 13/09, pas un effet de cette sous-PR.
 **Ce que cette sous-PR NE prouve pas.** La recette live de Matteo. WebView2. Aucune capture n'est
 versionnee (les PNG reecrits par les runs ne sont pas indexes, comme aux lots 4a a 4d).
 
+**Lot 4e, les animations de la surface projets alignees sur reduced-motion et la fenetre cachee**
+(ordre `2026-09-13-1225`, derniere sous-PR du lot 4). Base main `38d2756`, branche
+`feature/berlioz-v7-lot4e`. Code et vecteur : 4 fichiers, 329 insertions, 1 suppression (commit
+`d03c27d`), plus cette section.
+
+**Inventaire mesure avant de coder (lecture du 15/09).**
+
+| Animation | Porteurs sur la surface projets | Nature | Avant 4e |
+|---|---|---|---|
+| `rk-pulse-slow` (`rk-pulse` 1,8 s infinie) | AssetCard l.120 (fiche et tiroir), DocumentView l.387, ApercuView l.199 : les trois « chargement… » | continue | ni pause fenetre cachee, ni coupure reduced-motion |
+| `rk-rise` (0,34 s) | cartes de la vitrine (AccueilProjets l.149) | entree | pas coupee |
+| `rk-fade` (0,3 s) | feuillet (AssetCard l.104), coquille de chargement de la fiche (ProjectDashboard l.714) | entree | pas coupee |
+| `rk-tiroir-entre` (0,3 s) | tiroir | entree | deja coupee sous reduced-motion (lot 4c, l.1232) |
+
+Rien d'autre d'anime dans le lot : le `rk-blink` de `states.tsx` (`Battement`) n'est importe par aucun
+fichier du lot 4 (grep, temoin : AgentPane et RosterWindow l'importent) ; `rk-pulse` sans « slow »
+vit dans AgentSetup (lot 6) ; le decalage de cadre « fso » de 26 px de la maquette n'existe pas pour
+le tiroir.
+
+**Le correctif : une racine, un attribut, un bloc CSS.** `Projets.tsx` pose `data-cache` quand la
+fenetre est cachee (`useFenetreVisible`) ; tous les porteurs sont montes sous cette racine et `src`
+n'a aucun `createPortal`. `index.css` met en pause les `rk-pulse-slow` sous `[data-cache]` et coupe
+`rk-pulse-slow`, `rk-rise` et `rk-fade` sous reduced-motion, CIBLE sur `[data-surface="projets"]`.
+Arbitrages de Jarvis du 15/09 : les entrees ponctuelles sont coupees sous reduced-motion comme le
+fait deja le depot (tiroir, accord, fil), sans pause en fenetre cachee ; les utilitaires globaux ne
+sont pas touches.
+
+**LE PIEGE EVITE : LA COUCHE.** Les trois classes visees sont des `@utility`, que Tailwind v4 range
+dans la couche `utilities`, declaree apres `components` (`@layer theme, base, components, utilities` :
+doc Tailwind relue via context7, et ordre lu dans la page le 15/09). Une regle posee dans
+`@layer components`, la ou vivent tous les blocs reduced-motion du fichier, aurait perdu contre elles
+quelle que soit sa specificite - et sans aucune erreur. Le bloc 4e est donc HORS couche, en fin de
+fichier. Ce n'est pas le commentaire qui l'etablit, c'est le vecteur : il juge l'animation CALCULEE
+des vrais porteurs, donc un (d) vert sur une regle inerte est impossible.
+
+**La preuve, sans doublure** (`verify/animations-projets.verif.mjs`, neuf). « chargement… » est
+transitoire et aucun levier ne le retient : le vecteur sous-classe `WebSocket` dans la page et ne
+transmet pas `project.asset.preview`, `.read`, `.apercu` et `.bytes`. Les vrais composants restent en
+chargement, avec leur vraie classe et leurs vrais ancetres, et chaque retenue a son temoin (le verbe
+retenu est lu). Controles : (a) la pulsation tourne en fenetre visible (controle positif), (b) elle
+est en pause en fenetre cachee, (c) elle repart, (d) sous reduced-motion `animation-name` vaut `none`
+sur la carte, le feuillet et les trois pulsations, (e) un `rk-fade` HORS de la surface projets (le
+premier lancement) garde son animation - la regle n'a pas glisse en global.
+- **Compte fixe AVANT le premier run** : 28 verdicts.
+- **Rouge sur le code d'avant le correctif**, dont les sources etaient celles de main `38d2756` - ce
+  run EST donc aussi le rejeu A/B sur main : **20 OK / 8 FAIL**, exactement (b) x3 (`running` en
+  fenetre cachee) et (d) x5 (`rk-rise`, `rk-fade`, `rk-pulse` x3). Restent verts, et c'est attendu :
+  (a) x3, (e), les temoins de retenue et d'emulation, 0 erreur console - et (c) x3, qui est VRAI DES
+  DEUX COTES sans veille (l'animation ne s'arrete jamais), ce que l'en-tete du vecteur dit.
+- **Vert apres le correctif : 28/28** ; en fenetre cachee `animationPlayState` et `getAnimations()`
+  rendent tous deux `paused` sur les trois porteurs, et sous reduced-motion `animation-name` vaut
+  `none` sur les cinq.
+- **Falsification par levier** (`projets-animations-sans-veille`, la racine oublie `data-cache`) :
+  **25 OK / 3 FAIL**, les trois (b) ET EUX SEULS. Les (d) restent verts : le levier casse la veille
+  et rien d'autre, ce qui etablit que les deux garanties sont portees par deux mecanismes distincts.
+- `tsc` exit 0 ; `test:unit` **368/368** ; `verify:jetons` **8/8** (254 classes, 49 jetons : aucune
+  classe neuve, le bloc ne fait que viser des classes existantes).
+- Vecteurs de la surface projets touches par le correctif, logs lus en entier : `verify:vitrine`
+  **19/19**, `verify:projets` **17/17**, `verify:tiroir` **15/15**, `verify:apercu` **12/12** (les
+  quatre identiques a la sous-PR colonne) ; `verify:doc` **13/13**.
+- `verify:berlioz` **28 OK / 4 FAIL, MEMES noms que la reference** (`DEFAUT-1 planning`, `DEFAUT-1
+  fiche`, `24-ordre-clos`, `25-backlog-chantier`), 0 erreur console. « ALERTE mono-client » : 4 dans
+  berlioz, 3 dans la vitrine, 1 dans projets - le bruit classe par A/B sur main a la sous-PR colonne.
+
+**DEFAUT HORS LOT 4, nomme pour le sweep ou le lot 7 : des regles de coupure INERTES par la cascade.**
+Mesure (sonde de mecanisme du 15/09, sous reduced-motion, sur des elements INJECTES : c'est une
+doublure qui mesure la cascade, pas le vrai fil) : ordre des couches lu dans la page « theme, base,
+components, utilities » ; `span.rk-rise` nu anime `rk-rise` (temoin : l'utilitaire est genere) ;
+`div[data-fil] > .rk-rise` anime ENCORE `rk-rise`, et `.rk-fade` ENCORE `rk-fade` ; controle :
+`.rk-ciel-couche`, classe de composant sans utilitaire concurrent, passe bien a `none`.
+
+Inventaire complet des selecteurs qui visent un `@utility` anime depuis `@layer components` (les 7
+`@utility` du fichier sont tous animes : `rk-pulse`, `rk-pulse-slow`, `rk-blink`, `rk-spin`,
+`rk-rise`, `rk-fade`, `rk-scale-in`) :
+
+| Ligne | Bloc | Selecteur | Statut |
+|---|---|---|---|
+| l.2744 | reduced-motion du fil | `[data-fil] .rk-rise` | INERTE, mesure par la sonde |
+| l.2744 | reduced-motion du fil | `[data-fil] .rk-fade` | INERTE, mesure par la sonde |
+| l.2744 | reduced-motion du fil | `[data-fil] .rk-blink` | inerte par la cascade, non mesure au rendu |
+| l.2719 | pause fenetre cachee du dock | `.rk-dock[data-cache] [data-fil] .rk-blink` | inerte par la cascade, non mesure au rendu : le raccourci `animation:` de l'utilitaire remet `animation-play-state` a `running`, et la couche `utilities` l'emporte |
+
+Les six autres blocs reduced-motion (l.1232 tiroir, l.1447 rideau, l.1825 ciel, l.1957 accord,
+l.2222 flotte, l.2430 dock) ne visent que des classes de composant : non concernes. La ligne l.2719
+n'est pas un bloc reduced-motion ; elle est ajoutee a l'inventaire parce qu'elle tombe sous le meme
+mecanisme. Geste correctif : sortir ces selecteurs de `@layer components`, comme le bloc 4e. Preuve a
+faire : `animation-name` et `animation-play-state` calcules sur une VRAIE bulle du fil, sous
+reduced-motion et en fenetre cachee.
+
+**Utilitaires globaux, renvoyes au lot 7 (arbitrage Jarvis du 15/09).** `rk-fade` 14 porteurs,
+`rk-rise` 4, `rk-scale-in` 6 (lignes tsx) : non touches hors de la surface projets.
+
+**REGRESSION COMPLETE DU LOT 4 : NON JOUEE, decision Matteo du 15/09 (09h56, relayee par Jarvis) :**
+« pas besoin de la régression complète du lot, on peut sauter l'étape, on passe au merge direct, et
+pas besoin de build ». Ce qui a tourne a la place est le regime de preuve de la sous-PR, liste plus
+haut. Ce que ce choix laisse sans mesure, dit : les suites des autres surfaces (accueil, planning,
+panneau, reglages, fil...) n'ont pas ete rejouees apres les cinq sous-PR du lot. Les lots 4a a 4d et
+la colonne ont chacun rejoue `verify:berlioz` a plancher constant, ce qui couvre l'atteignabilite des
+surfaces et l'absence d'erreur console, pas leurs verdicts propres. 4e n'est PAS deployee (meme
+decision).
+
+**Ce que 4e NE prouve pas.** La coquille de chargement de la fiche (ProjectDashboard l.714) est
+couverte par la regle, mais aucun controle ne la mesure. WebView2 : le reglage de mouvement reduit
+de Windows et la fenetre native reduite ou masquee n'ont pas ete eprouves. Recette live.
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo

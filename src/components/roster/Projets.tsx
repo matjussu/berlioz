@@ -20,6 +20,7 @@
 
 import type { AgentStatus, ProjectDigest, Unclassified, Rejets } from "@/lib/agentHost";
 import type { Project } from "@/hooks/useRoster";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { ProjectDashboard } from "./dashboard/ProjectDashboard";
 import { AccueilProjets } from "./AccueilProjets";
@@ -57,8 +58,24 @@ export function Projets({
   // colonne qui la portait - un retour au libelle canonique pose HORS de la
   // fiche, donc present sur les deux surfaces. Jamais rendu hors levier.
   const retourDouble = uiSabotaged("projets-retour-double");
+
+  // LA VEILLE DES ANIMATIONS CONTINUES (lot 4e, conception §2). Une pulsation que
+  // personne ne voit est un cout sans information : quand la fenetre est cachee,
+  // la racine porte `data-cache`, et index.css met en pause les `rk-pulse-slow`
+  // de la surface. Une seule racine suffit : AssetCard, DocumentView, ApercuView
+  // et le tiroir sont tous montes sous elle, et `src` n'a aucun portail (mesure
+  // du 15/09). Meme patron que le rideau, le ciel, la flotte et le dock.
+  //
+  // LEVIER `projets-animations-sans-veille` : la racine oublie `data-cache`,
+  // l'oubli le plus probable le jour ou cette racine sera reecrite.
+  const visible = useFenetreVisible();
+  const sansVeille = uiSabotaged("projets-animations-sans-veille");
   return (
-    <div data-surface="projets" className="flex min-w-0 flex-1 overflow-hidden">
+    <div
+      data-surface="projets"
+      data-cache={visible || sansVeille ? undefined : ""}
+      className="flex min-w-0 flex-1 overflow-hidden"
+    >
       {retourDouble && (
         <button
           type="button"

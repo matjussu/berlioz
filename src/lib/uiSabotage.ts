@@ -249,6 +249,12 @@ const SABOTAGES_UI = {
   // accueil-projets.verif.mjs doit alors rougir sur ses deux comptes (R1, R2).
   "projets-retour-double":
     "un second bouton « Revenir à tous les projets » vit hors de la fiche : sur la vitrine il ramene la ou l'on est deja, sur la fiche il double la plaque, et un selecteur par libelle se departage en silence par l'ordre du DOM",
+  // LA VEILLE DE LA SURFACE PROJETS (lot 4e, 15/09). La pause des pulsations de
+  // chargement depend d'UN attribut pose par UNE racine : c'est une garantie qui
+  // se perd par OUBLI, pas par ajout. Le levier rejoue cet oubli, et
+  // verify/animations-projets.verif.mjs doit rougir sur ses controles (b).
+  "projets-animations-sans-veille":
+    "la surface projets ne pose plus data-cache quand la fenetre est cachee : les pulsations de chargement tournent pour personne",
   // --- ouverture d'un asset dans l'application du systeme (ordre 2026-09-10-1435) ---
   //
   // Le defaut MESURE le 10/09 : le clic d'ouverture etait enveloppe dans un
