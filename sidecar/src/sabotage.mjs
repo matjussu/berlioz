@@ -1149,6 +1149,9 @@ export const SABOTAGES = {
     "l'URL d'un demon partage est donnee et ready emis des le spawn, et une erreur ne la retire pas : un binaire introuvable laisse l'URL posee sur un port mort, et un agent la recoit.",
   "demons-ecoute-sans-proprietaire":
     "l'ecoute d'un demon partage est acceptee des que son port est ouvert, sans verifier qu'il le tient : un ecouteur etranger recoit les agents du superviseur.",
+  // --- node du moteur (ordre 2026-09-15-1243) ---
+  "node-moteur-sans-verification":
+    "la resolution du node du moteur prend le premier candidat nvm sans lire sa version : un node < 22 ou muet lance le superviseur comme s'il etait >= 22.",
   "demons-survivent-a-la-fermeture-stdin":
     "la fin de stdin et le handler exit n'arretent plus les demons partages, seuls les signaux le font : un superviseur arrete par fin de stdin laisse ses demons ecouter.",
 };

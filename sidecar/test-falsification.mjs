@@ -1560,6 +1560,14 @@ const CASES = [
     breaks: "l'URL et ready partent au spawn et survivent a l'erreur : l'agent recoit une URL sur un port mort (l'etat de la prod le 15/09)",
   },
   {
+    id: "NODE-MOTEUR-RESOLUTION",
+    guarantee:
+      "le superviseur n'est lance avec un node nvm que si sa version, lue par --version, est >= 22 ; sinon il est ecarte et c'est dit (ordre 2026-09-15-1243)",
+    script: "node-moteur.test.mjs",
+    sabotage: "node-moteur-sans-verification",
+    breaks: "le premier candidat nvm est pris sans lecture de version : un node < 22 ou muet lance le moteur",
+  },
+  {
     id: "DEMONS-ARRET-STDIN",
     guarantee:
       "un superviseur arrete par fin de stdin arrete ses demons partages : 0 processus marque et 0 ecoute apres la sortie, temoin positif avant",
