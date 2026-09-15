@@ -26,6 +26,7 @@ import { fusionnerCommandes } from "@/lib/palette-commandes.mjs";
 import { gestesCycle } from "@/lib/cycle-agent.mjs";
 import { statutAffiche } from "@/lib/etat-agent.mjs";
 import { etatLigne, transitionLigne } from "@/lib/flotte.mjs";
+import { etatAvatar } from "@/lib/etat-avatar.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useMouvementReduit } from "@/hooks/useMouvementReduit";
@@ -48,6 +49,9 @@ const DUREE_TRANSITION_MS = 520;
 
 /** Levier regle 9 (lot 2d) : ouvrir les reglages demonte le fil, le defaut que la fiche evite. */
 const DEMONTE_FIL = uiSabotaged("reglages-demonte-le-fil");
+
+/** Levier regle 9 (micro-fix avatar, 16/09) : un agent en pause dessine comme disponible. */
+const SABOTE_AVATAR = uiSabotaged("avatar-pause-dessine-disponible");
 
 /** Ce que fait le geste de pause, dit au survol. Desactive, il dit a la place
  *  POURQUOI il l'est (cycle-agent.mjs). */
@@ -170,7 +174,7 @@ export function AgentPane({
             <AgentAvatar
               slug={agent.slug}
               taille={40}
-              etat={pending ? "attente" : stopped ? "arrete" : "actif"}
+              etat={etatAvatar(etatLigne(agent, { demandes: approvals.length, sante }), { sabote: SABOTE_AVATAR })}
             />
           </span>
           <div className="min-w-0 flex-1">

@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`) ; B (barre) EN COURS ; micro-fix avatar de l'ecran de pause et C (contexte) a venir ; UN SEUL deploy pour B, le micro-fix et C
+## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`)  ; B (barre) MERGE (#214, `587d6d4`) ; micro-fix de l'avatar en pause EN PR ; C (contexte) a venir ; UN SEUL deploy pour B, le micro-fix et C
 
 > Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le
 > 15/09 au soir. Front-only. Trois sous-PR SEQUENTIELLES (A, B, C), chacune depuis `main` apres le
@@ -120,7 +120,7 @@ Dettes nommees par A, hors lot, toutes fermables cote moteur ou par decision :
   (voulu : plus de doublon), et « Réglages » prend sa place sous le curseur. Mesure : capture
   `verify/captures/panneau/entete-endormi.png` du 15/09, prise juste apres le clic, ou « Réglages »
   est rendu survole. Un double-clic ouvrirait les Reglages. Hors cadrage : a juger a la recette.
-- **OUVERT - l'avatar de l'ecran de pause dit encore « arrete ».** Remonte par la revue de #213 (accueil), relaye
+- **EN PR, voir « Micro-fix avatar » apres le sous-lot B - l'avatar de l'ecran de pause dit encore « arrete ».** Remonte par la revue de #213 (accueil), relaye
   par Jarvis le 15/09 a 23:49, non bloquant. Mesure, code lu sur la tete `e722369` (B + `main` `7361161`) :
   `states.tsx` l.174 rend `AgentAvatar etat="arrete"` (tirets, gris .45) sous le titre « {nom} est en pause », alors
   que la flotte rend `etat="pause"` (filet plein, gris .7 ; `AgentAvatar.tsx` sur `7361161`, `Flotte.tsx` l.208). Deux
@@ -246,7 +246,7 @@ de chaque vecteur, jamais `~/AgentDesk`.
 - Prod : pont 8790 absent a tous les releves de 23:42 a 23:46 ; cause donnee par Jarvis, Matteo a ferme l'app apres sa
   recette de l'accueil.
 
-**Sous-lot B - barre d'etat. EN COURS (branche `feature/berlioz-onglet-agent-b`, dans le worktree
+**Sous-lot B - barre d'etat. MERGE (PR #214, `main` `587d6d4`, go de Matteo le 16/09), non deploye. (Branche `feature/berlioz-onglet-agent-b`, dans le worktree
 `berlioz-wt-onglet-agent-a` - le nom du dossier est celui de A -, base `main` `7775eef`, puis `main` `7361161` fusionne
 dans la branche en `e722369`).**
 
@@ -299,6 +299,59 @@ Preuves du sous-lot B :
 Dettes de B :
 - **Le levier « voile » du check FOND 1w n'est PAS porte en B** : il demande une branche de sabotage dans le dock, hors
   de la barre. Reste en carry-over (voir la dette de A ci-dessus).
+
+**Micro-fix avatar - un agent en pause porte le meme avatar sur toutes ses surfaces. EN PR (branche
+`fix/berlioz-avatar-ecran-pause`, worktree `berlioz-wt-onglet-agent-avatar`, base `main` `7361161`, puis `main`
+`587d6d4` fusionne dans la branche en `cd2ebe2`).**
+
+Perimetre tranche avec Jarvis le 16/09 entre 00:11 et 00:23, sur des faits corriges : ma premiere description situait
+l'en-tete de fiche a `PanneauAgent.tsx` l.96, qui est la BANDE du dock ; l'en-tete est `AgentPane.tsx` l.170-173, et
+`AgentPane.tsx` l.122 (`etatLigne`) ne porte que la transition. Corrige aupres de lui avant tout code (regle 13).
+
+Le defaut, mesure (code lu sur `7361161`) : un endormi et un agent en file ont le statut brut STOPPED. Pour le MEME agent
+en pause, la flotte dessinait l'avatar `pause` (filet plein, gris .7 ; `Flotte.tsx` l.208, `ETATS_PAUSE` de `flotte.mjs`
+l.53) ; l'ecran d'etat (`states.tsx` l.174), l'en-tete de fiche (`AgentPane.tsx` l.170-173), la bande du dock
+(`PanneauAgent.tsx` l.96) et la carte du graphe (`Graph.tsx` l.337 et l.393, cinquieme site trouve au code) dessinaient
+`arrete` (tirets, gris .45). L'agent en file divergeait aussi (actif sur la flotte, tirets ailleurs).
+
+Ce qui change : une regle, `src/lib/etat-avatar.mjs` (`etatAvatar(etatLigne)` : attente > `ETATS_PAUSE` -> pause >
+actif), qui LIT `flotte.mjs` sans le modifier ; les cinq surfaces s'y branchent (la ligne de `Flotte.tsx` sur l'OK de
+l'autre Jarvis, resultat identique). Dans le graphe, seul l'avatar change : le pip garde `data-etat="arrete"` (`graphe.verif`
+B3) et la classe `rk-graphe-carte--arrete`. La transition d'`AgentPane` n'est pas touchee. L'etat `arrete` et ses tirets
+quittent `AgentAvatar` (plus de porteur) ; `data-avatar-cadre` sert de porte aux vecteurs. Decisions de Jarvis, dites :
+en file = actif (alignement strict sur la flotte deployee ; un traitement propre serait un choix design separe) ; erreur
+= pause a l'avatar statique, distinguee par son libelle et sa puce.
+
+Levier `avatar-pause-dessine-disponible` (un agent en pause se dessine actif), injecte PAR SURFACE : une surface qui ne
+passerait pas par la regle resterait en pause sous le levier, et son temoin la verrait. Le nom annonce d'abord
+(`avatar-pause-en-tirets`) a change avec le retrait des tirets, qui ne laissait plus de forme a remettre (valide par Jarvis).
+
+Preuves du micro-fix :
+- **Reference sur `7361161`, avant tout code** (sous `flock`, 16/09) : `verify:panneau` 70/0 (00:13:15), `verify:flotte`
+  25 OK / 7 FAIL (00:14:39 ; les 7 vecteurs que l'accueil a declares a re-viser apres sa PR-B, plancher), `bascule-agents`
+  10/0 (00:15:57), `test:unit` 397/397 (00:16:17), `verify:jetons` 8/0 (00:16:47), `graphe` 34/0 (00:20:50, avant
+  l'edition du graphe).
+- **Apres, sur `cd2ebe2`** (un run a la fois sous `flock`, avant-plan, garde memoire ; heure de PRISE du verrou) : tsc 0 ;
+  `test:unit` **400/400** (00:30:27 ; +3 : table, lecture depuis l'agent, FALSIFICATION) ; `verify:panneau` **80/0**
+  (00:26:33 ; +10, page E) ; `graphe` **36/0** (00:28:37 ; +2, B3b et son controle, pips inchanges) ; `verify:flotte` 25 OK
+  / 7 FAIL (00:29:07), les MEMES 7 rouges mot pour mot que la reference ; `bascule-agents` 10/0 (00:29:43) ;
+  `verify:jetons` 8/0 (00:30:57) ; `verify:barre-agent` 33/0 (00:31:09, B est dans la tete) ; build 0 (00:31:33).
+- **Leviers vus rougir** : page E de `verify:panneau`, apres rechargement sous `avatar-pause-dessine-disponible`, l'ecran
+  d'etat, l'en-tete de fiche, la ligne de flotte et la bande du dock de Frontia se lisent `solid / 1 / none` (honnete :
+  `solid / 0.7 / grayscale(1)` sur les quatre ; controle positif, en-tete de Claudette vivante, `solid / 1 / none`).
+  `graphe` sous `ROSTER_SABOTAGE=avatar-pause-dessine-disponible` (00:28:06, joue AVANT le run honnete pour ne pas
+  laisser ses captures) : 35 OK / 1 FAIL, B3b seul (cm et vera `solid 1 none`), controle jarvis vert. Unitaire : la
+  FALSIFICATION exige que le levier change le rendu que le test AVATAR attend.
+- **Fuite** : 30 releves (`/tmp/*`, avant et +10 s de chaque run) ; 0 ligne de processus portant un espace de test
+  (compte pris sur les lignes `pid=`, pas sur l'en-tete du releve, qui contient lui-meme le motif ; temoin : le motif
+  trouve une ligne porteuse fabriquee) ; processus listes tous a moi (shells d'outil, lanceur, releve, tube du build).
+  PID de prod identiques sur les 30 : pont 427052, 9800 427077, 9810 427081.
+- **Captures relues a l'oeil** : ecran de pause de Frontia (`verify/captures/panneau/ecran-pause-non-mesure.png`,
+  versionnee avec ce fix comme annonce en A) : avatar gris sous filet plein dans l'ecran et l'en-tete. Graphe clair :
+  cm et vera ont l'avatar gris sous filet plein, le pip en carre creux et « EN PAUSE » ; le pip garde son nom interne
+  `arrete` sans contradiction visible, pas de suite a donner.
+- Ce que ce fix ne prouve pas : l'agent EN FILE (actif) n'est lu par aucun vecteur navigateur, unitaire seulement ; le
+  rendu WebView2.
 
 ---
 

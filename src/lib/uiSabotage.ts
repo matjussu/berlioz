@@ -452,6 +452,17 @@ const SABOTAGES_UI = {
   // src/lib/flotte.test.mjs injecte le meme depuis ROSTER_SABOTAGE.
   "flotte-arret-muet":
     "la flotte dessine un agent en pause ou en erreur comme un agent au repos : axe plein, aucun libelle d'etat, on le croirait pret",
+  // --- avatar d'un agent en pause, sur toutes ses surfaces (micro-fix de l'ordre 2053, 16/09) ---
+  //
+  // La garantie : un agent en pause (arrete, endormi, en erreur) porte le MEME avatar
+  // partout ou il est dessine - flotte, bande du dock, en-tete de fiche, ecran d'etat,
+  // carte du graphe -, filet plein et image grise a .7, jamais celui d'un agent
+  // disponible. Une seule regle (lib/etat-avatar.mjs), que chaque surface injecte. Ce
+  // levier remet le defaut qui reste possible depuis le retrait des tirets : un agent
+  // en pause dessine "actif". Vecteurs : etat-agent.test.mjs (FALSIFICATION) et
+  // verify/panneau-dock.verif.mjs (temoin sur le style CALCULE du cadre).
+  "avatar-pause-dessine-disponible":
+    "l'avatar d'un agent en pause se dessine comme celui d'un agent disponible (filet d'encre, pleine couleur) : on le croirait pret",
   // --- reglages d'un agent dans la fiche (refonte V7, lot 2d, 11/09) ---
   //
   // Trois garanties neuves, un levier chacune, lues dans le rendu par

@@ -27,13 +27,13 @@
 //
 // Le generateur reste donc INTOUCHE. Ce que ce lot apporte a l'avatar, c'est
 // son CADRE - design system 5.2 : "Taille 40-44px, bordure ink" - et le
-// vocabulaire d'etat du canva (figure des avatars d'etat), aligne sur celui des
-// chips : plein = ca vit, TIRETS = la prise est debranchee.
+// vocabulaire d'etat du canva (figure des avatars d'etat). Ses TIRETS d'agent
+// arrete sont retires le 16/09 (etat "pause" ci-dessous, lib/etat-avatar.mjs).
 // ------------------------------------------------------------------------
 //
 // Le CADRE porte l'etat, et il suit la regle de l'orange : orange quand
 // l'agent ATTEND une decision de l'utilisateur (il y a quelque chose a faire),
-// encre quand il tourne, tirets et matiere eteinte quand il est arrete.
+// encre quand il tourne, matiere eteinte sous un filet plein quand il est en pause.
 // "Silencieux depuis 3 minutes" et "en pause" ne prennent PAS l'orange, meme
 // si les planches le font : ce sont des etats passifs, et la regle tranchee le
 // 25/07 au soir prime sur le rendu des planches (ANALYSE 9.3).
@@ -41,7 +41,7 @@
 import { useMemo } from "react";
 import { avatarAgent } from "@/lib/agentAvatar";
 
-export type EtatAvatar = "attente" | "actif" | "arrete" | "pause";
+export type EtatAvatar = "attente" | "actif" | "pause";
 
 export function AgentAvatar({
   slug,
@@ -58,25 +58,22 @@ export function AgentAvatar({
   const cadre =
     etat === "attente"
       ? "border-2 border-rk-accent"
-      : etat === "arrete"
-        ? // ARRETE : le filet passe en TIRETS et l'image en gris (canva V7,
-          // `.av--stop{filter:grayscale(1);opacity:.4;border-style:dashed}`).
-          // L'estompe seule disait "moins important" ; les tirets disent
-          // "debranche", et c'est le meme signe que sur le chip d'etat - un
-          // seul vocabulaire pour une seule situation.
-          "border border-dashed border-rk-line opacity-45 grayscale"
-        : etat === "pause"
-          ? // EN PAUSE, sur la ligne de flotte (ordre 2026-09-15-2106, sous-lot 3,
-            // maquette « agents arretes retenu ») : filet PLEIN et image grise a .7.
-            // Plus de tirets : la ligne dit l'etat en toutes lettres, l'avatar n'a
-            // plus a porter le « debranche ». "arrete" reste pour les ecrans qui
-            // n'ont pas encore ce libelle (fiche, ecran d'etat).
-            "border border-rk-line opacity-70 grayscale"
-          : "border border-rk-rule";
+      : etat === "pause"
+        ? // EN PAUSE - arrete, endormi ou en erreur (ordre 2026-09-15-2106, sous-lot 3,
+          // maquette « agents arretes retenu ») : filet PLEIN et image grise a .7.
+          // C'est l'avatar d'un agent en pause sur TOUTES ses surfaces depuis le
+          // 16/09, par une seule regle (lib/etat-avatar.mjs). L'ancien etat
+          // "arrete" (TIRETS, gris .45) est retire avec lui : l'ecran d'etat,
+          // l'en-tete de fiche, la bande du dock et la carte du graphe disaient
+          // « debranche » pour un agent que la flotte disait « en pause ».
+          "border border-rk-line opacity-70 grayscale"
+        : "border border-rk-rule";
 
   return (
     <span
       aria-hidden="true"
+      // Porte des vecteurs : ils y lisent le style CALCULE du cadre, pas l'etat demande.
+      data-avatar-cadre
       className={`block flex-none overflow-hidden ${cadre} ${className}`}
       style={{ width: taille, height: taille }}
       // Le SVG est genere localement et deterministiquement a partir du slug

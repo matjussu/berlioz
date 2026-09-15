@@ -38,6 +38,7 @@
 //   ROSTER_SABOTAGE=graphe-animations-sans-veille  -> P2 "fenetre cachee" ROUGIT
 //   ROSTER_SABOTAGE=graphe-mouvement-reduit-ignore -> P1 "reduced-motion" ROUGIT (pip et paquet)
 //   ROSTER_SABOTAGE=graphe-non-mesure-muet         -> P3 "liaisons non mesurees" ROUGIT
+//   ROSTER_SABOTAGE=avatar-pause-dessine-disponible -> B3b "avatar des cartes en pause" ROUGIT
 //
 // ZERO QUOTA : le superviseur tourne sur un workspace jetable avec la doublure
 // d'enfant (sidecar/test/berlioz-child.mjs). Aucune session Agent SDK ouverte.
@@ -386,6 +387,22 @@ const NB_PAQUETS = () => document.querySelectorAll("[data-pulse]").length;
       etats.claudette === "attente" && etats.jarvis === "actif" && etats.cm === "arrete" && etats.vera === "arrete",
       `pips d'etat : ${JSON.stringify(etats)}`,
     );
+
+    // B3b. L'AVATAR DE LA CARTE (micro-fix de l'ordre 2053, 16/09) : celui de l'agent sur
+    //      toutes ses surfaces (etat-avatar.mjs). cm et vera, jamais demarres, sont en
+    //      pause : filet plein, opacite .7, gris - lu dans le style CALCULE du cadre. Le pip
+    //      garde son vocabulaire (B3). jarvis, vivant, est le controle positif (opacite 1).
+    const avatars = await s.page.$$eval("[data-noeud] [data-avatar-cadre]", (els) =>
+      Object.fromEntries(
+        els.map((e) => {
+          const c = getComputedStyle(e);
+          return [e.closest("[data-noeud]").getAttribute("data-noeud"), `${c.borderTopStyle} ${c.opacity} ${c.filter}`];
+        }),
+      ),
+    );
+    const enPause = (v) => /^solid 0\.7 grayscale\(1\)$/.test(v ?? "");
+    check(/^solid 1 none$/.test(avatars.jarvis ?? ""), `avatar de la carte, controle positif : jarvis vivant a opacite 1 (${avatars.jarvis})`);
+    check(enPause(avatars.cm) && enPause(avatars.vera), `B3b avatar des cartes en pause : cm et vera en filet plein, .7, gris (${JSON.stringify(avatars)})`);
 
     // B4. REDUCED-MOTION : le pip d'attente ne clignote pas.
     const pipReduit = await s.page.evaluate(PIP, "claudette");

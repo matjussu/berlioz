@@ -37,8 +37,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost";
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
-import { STATUS } from "@/lib/status-agent.mjs";
 import { LARGEUR_MIN, LARGEUR_REGLAGES, dernierMessage, disposition, type Disposition, type Dock } from "@/lib/dock-agents.mjs";
+import { etatAvatar } from "@/lib/etat-avatar.mjs";
+import { etatLigne } from "@/lib/flotte.mjs";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { AgentAvatar } from "./AgentAvatar";
@@ -54,6 +55,9 @@ const DEMONTE = uiSabotaged("repli-demonte-la-fiche");
  *  seul endroit ou les deux verbes existent. Depuis la fusion, les deux
  *  s'affichent "En pause" : seul le disque les distingue (uiSabotage.ts). */
 const PAUSE_COUPE = uiSabotaged("endormi-comme-arrete");
+
+/** Levier regle 9 (micro-fix avatar, 16/09) : un agent en pause dessine comme disponible. */
+const SABOTE_AVATAR = uiSabotaged("avatar-pause-dessine-disponible");
 
 /** Le temps de la sortie d'une fiche, celui de la maquette (`closeAgent`, 320 / 380 ms). */
 const SORTIE_MS = 380;
@@ -78,7 +82,6 @@ function Bande({
   onDeplier: () => void;
 }) {
   const m = dernierMessage(messages);
-  const arrete = agent.status === STATUS.STOPPED || agent.status === STATUS.ERROR;
   const qui = m?.qui === "toi" ? "Toi" : m?.qui === "pair" ? "Échange" : agent.name;
   return (
     // Le nom est le NOM ACCESSIBLE du bouton, comme l'etait celui de la colonne
@@ -93,7 +96,11 @@ function Bande({
       className={compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
     >
       <span data-avatar className="flex-none">
-        <AgentAvatar slug={agent.slug} taille={compacte ? 32 : 40} etat={attente ? "attente" : arrete ? "arrete" : "actif"} />
+        <AgentAvatar
+          slug={agent.slug}
+          taille={compacte ? 32 : 40}
+          etat={etatAvatar(etatLigne(agent, { demandes: attente ? 1 : 0, sante }), { sabote: SABOTE_AVATAR })}
+        />
       </span>
       {!compacte && <span className="rk-bande-nom">{agent.name}</span>}
       {attente ? (
