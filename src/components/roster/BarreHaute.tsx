@@ -23,8 +23,10 @@
 // L'ORDRE DE SACRIFICE, DECLARE. L'invariant de fenetre demande que chaque
 // surface dise ce qui se comprime et ce qui disparait en premier. Ici, de la
 // premiere perte a la derniere :
-//   1. l'heure de reinitialisation du quota  (cellule < 560 px) - deja dans l'infobulle
-//   2. les barres de jauge et les libelles longs (cellule < 300 px) - le carre compact
+//   1. l'heure de reinitialisation du quota  (cellule < 610 px) - deja dans l'infobulle
+//   2. les barres de jauge et les libelles longs (cellule < 400 px) - le carre compact
+//   (seuils portes le 15/09 depuis 560 et 380 - cette liste disait 300 - a la
+//   largeur que requiert la forme ouverte plus 24 px ; mesure dans JaugeQuota.tsx)
 //   3. le calage des onglets, 22 px -> 12 px  (fenetre < 1280 px)
 //   4. le logotype BERLIOZ, la plaque reste   (fenetre < 1180 px)
 //   5. le libelle du theme, le carre reste    (fenetre < 1200 px)

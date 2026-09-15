@@ -258,7 +258,27 @@ async function jouer(sabotage = null) {
       await s.page.waitForTimeout(250);
       par[w] = await s.page.evaluate(sonde);
     }
-    return { par, erreursConsole };
+    // LE BALAYAGE (15/09, ordre 2026-09-15-2106). Les trois largeurs ci-dessus ne voient
+    // pas ce qui se passe ENTRE elles, et c'est la que vivait un ecretage : les seuils de
+    // la requete de conteneur valaient 380 et 560 px, sous la largeur que requierent les
+    // formes qu'ils ouvrent (366 et 582 px). Mesure par sonde de balayage : sur la base
+    // 974de4f, 1496 et 1504 de large ecretaient la cellule du quota (16 et 8 px) et cinq
+    // autres largeurs passaient sous 24 px de marge ; avec le compte d'agents sans total,
+    // la plage ecretee glissait vers 1464-1480. Ce vecteur etait vert aux trois largeurs
+    // pendant tout ce temps. On balaie donc la plage entiere, par pas de 8.
+    const balayage = [];
+    for (let w = 1024; w <= 2560; w += 8) {
+      await s.page.setViewportSize({ width: w, height: 700 });
+      await s.page.waitForTimeout(60);
+      const m = await s.page.evaluate(() => {
+        const h = document.querySelector('[data-surface="barre-haute"]');
+        const cell = h?.querySelector('[data-cellule="quota"]');
+        if (!cell) return { dispo: 0, requis: 0, coupe: 0 };
+        return { dispo: cell.clientWidth, requis: h.querySelector("[data-jauges]")?.scrollWidth ?? 0, coupe: cell.scrollWidth - cell.clientWidth };
+      });
+      balayage.push({ w, ...m });
+    }
+    return { par, balayage, erreursConsole };
   } finally {
     await s.close();
   }
@@ -414,6 +434,28 @@ check(
   (f.par[2560]?.coupeQuota ?? 0) === 0,
   `SOUS LEVIER rien n'est encore cache a 2560 (${f.par[2560]?.coupeQuota} px) : le levier casse la forme COMPACTE la ou la place manque, il ne casse pas la barre partout`,
 );
+
+// ------------------------------------------------------------- LE BALAYAGE
+//
+// A AUCUNE largeur de 1024 a 2560 (pas de 8) la cellule du quota n'ecrete, et la forme
+// rendue garde ses 24 px de marge. Voir `jouer()` pour la mesure qui l'a fait ajouter
+// (15/09). Une preuve sur zero largeur, ou sur une jauge jamais rendue (requis a 0,
+// donc une marge qui vaudrait toute la place), rougit au lieu de passer.
+{
+  const b = v.balayage ?? [];
+  const fautives = b.filter((x) => x.coupe > 0 || x.dispo - x.requis < 24);
+  check(
+    b.length === 193 && b.every((x) => x.requis > 0) && fautives.length === 0,
+    `balayage de ${b.length} largeurs (1024 a 2560, pas de 8) : aucune n'ecrete la cellule du quota ni ne passe sous 24 px de marge (fautives : ${fautives.map((x) => `${x.w}:${x.dispo}/${x.requis}${x.coupe > 0 ? ` coupe ${x.coupe}` : ""}`).join(" ") || "aucune"})`,
+  );
+  // TEMOIN : sous le levier, la forme pleine avec l'heure est imposee partout ; la ou la
+  // place manque, le balayage DOIT voir l'ecretage.
+  const coupees = (f.balayage ?? []).filter((x) => x.coupe > 0);
+  check(
+    coupees.length > 0,
+    `SOUS LEVIER le balayage voit l'ecretage : ${coupees.length} largeur(s) coupee(s), de ${coupees[0]?.w} a ${coupees.at(-1)?.w} - le balayage sait rougir`,
+  );
+}
 
 srv.stop();
 await pont.arreter();

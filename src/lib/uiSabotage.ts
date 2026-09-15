@@ -355,7 +355,8 @@ const SABOTAGES_UI = {
   // vert des deux cotes - il aurait mesure sa propre presence, pas la propriete.
   //
   // Ce qui PORTE reellement "la barre ne deborde pas a 1024" est la FORME
-  // COMPACTE elle-meme : sous 300 px de cellule, les jauges perdent leur barre
+  // COMPACTE elle-meme : sous 400 px de cellule (380 jusqu'au 15/09, et ce
+  // commentaire disait 300), les jauges perdent leur barre
   // et leur libelle long. Ce levier la desactive - les jauges gardent leur forme
   // pleine quelle que soit la place - et c'est alors le libelle "Quota semaine"
   // coupe du 10/09 qui revient, avec le debord derriere lui.
