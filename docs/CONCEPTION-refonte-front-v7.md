@@ -90,6 +90,13 @@ reglages agent 2a "onglets". Dock 4 fiches (D4). Rideau : piste 05 (D6).
 - Reglages hub : 4 tuiles inertes dans la maquette ; l'app a 7 sujets (nouvel agent, canaux,
   rituels et automatisations, vue mobile, intendance / import, actions machine, regles). 7 tuiles
   dans le meme style.
+  CORRECTION DU 15/09 (cadrage du lot 6). Cette liste etait deja fausse le 10/09. Mesure sur `7b02b98`
+  (dernier commit de `main` avant le 10/09 21h) et sur `3d07ce3` : le hub avait CINQ portes (agent,
+  canaux, rituels, mobile, poste). "regles" n'existait plus : surface retiree le 04/09 par decision de
+  Matteo (option B, `7b89008`, puis le moteur des regles durables en `4388e58`) ; elle n'a pas de tuile.
+  "intendance / import" avait sa porte dans l'onglet Projets, pas dans le hub. Les 7 tuiles retenues
+  (cadrage accepte par Jarvis le 15/09 a 17h32) : nouvel agent, canaux, automatisations, intendance
+  (seconde porte, celle de Projets reste), actions machine, vue mobile, regie.
 
 **Ecarts nommes au lot 0 (mesures Claudette 11/09 01h)** :
 - Avatars : le generateur de `berlioz-avatars.js` est DEJA celui de l'app (porte le 26/07, meme FNV-1a,
@@ -220,6 +227,17 @@ Rediger / Relire avec l'intendant), canaux (creation, appairage, assistant, appr
 rituels et automatisations, intendance / import de projet (journal en direct), actions machine
 (poste-journal), regles permanentes ; reglages de regie (theme, version servie). Vue mobile :
 surface conservee telle quelle sous les tokens (D5).
+
+CORRECTION DU 15/09 (cadrage du lot). Trois elements de cette liste ne correspondent pas au code :
+- "regles permanentes" : surface retiree le 04/09 (§3), pas de tuile ;
+- "assistant" (canaux) : l'assistant separe a ete fondu dans la surface Canaux le 28/08 (0 occurrence
+  dans `ChannelsPanel.tsx` le 15/09) ;
+- "version servie" : le bureau ne la recoit par aucun verbe ni evenement (`supervisor.ready` porte
+  `{workspace, pid}`, `agentHost.ts` l.716 ; seul le serveur mobile la recoit, `supervisor.mjs`
+  l.1609). Matteo a tranche le 15/09 a 17h40 : pas de micro-lot moteur. La tuile Regie porte le theme
+  seul, et la version servie est un manque moteur nomme au BACKLOG.
+Decoupe en 5 sous-PR, un deploiement chacune : 6a hub, 6b creation d'agent, 6c canaux, 6d
+automatisations et actions machine, 6e intendance, vue mobile et regression complete.
 
 ### Lot 7 - Familles et filet
 Famille des etats degrades (moteur non demarre, connexion, agent arrete avec decision en attente,

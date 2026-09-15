@@ -497,6 +497,16 @@ const SABOTAGES_UI = {
   // disparait, et l'ecran redit « aucune liaison » quand il ne sait pas.
   "graphe-non-mesure-muet":
     "les liaisons non mesurees ne se disent plus : un graphe jamais lu se rend comme un graphe sans liaison",
+  // --- le hub des REGLAGES (refonte V7, lot 6a, 15/09) ---
+  //
+  // UNE PORTE PEINTE QUI NE S'OUVRE PAS : l'incident du 22/07, rejoue sur la
+  // tuile la plus exposee. L'intendance a DEUX portes (le hub et la vitrine des
+  // projets), et une surface laissee ouverte par l'autre ferait passer une tuile
+  // muette pour une tuile qui marche. verify/reglages-hub.verif.mjs exige la
+  // surface absente AVANT le clic ; sous ce levier, la porte intendance rougit,
+  // et elle seule.
+  "reglages-porte-muette":
+    "la tuile Intendance du hub des reglages ne fait plus rien au clic : la porte est peinte, elle ne s'ouvre pas",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;

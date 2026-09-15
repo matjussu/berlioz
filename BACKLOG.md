@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE LIVRE LE 15/09, EN REVUE ; LOTS 6 ET 7 A VENIR (bilan du 15/09 et lot 5 en fin de chapitre)
+## 0-trigies. REFONTE DU FRONT SUR LA MAQUETTE V7 (2026-09-10) - CHANTIER OUVERT, LOTS 0 A 4 EN PRODUCTION (LOT 4 CLOS LE 15/09) ; LOT 5 GRAPHE EN PROD (recette validee 15/09, prod 3d07ce3) ; LOT 6 REGLAGES EN COURS (5 sous-PR, 6a hub) ; LOT 7 A VENIR (bilan du 15/09, lots 5 et 6 en fin de chapitre)
 
 > Spec de reference : `docs/CONCEPTION-refonte-front-v7.md` (decisions D1-D8, cadrage Matteo /
 > Jarvis du 10/09 entre 21h05 et 21h15, amendement "mode nuit" a 21h22). Maquette epuree :
@@ -2498,7 +2498,8 @@ Ouvert :
       10/09 21:26), et son flux `:Zone.Identifier` (21:28, `ZoneId=3`). Contenu du zip non lu ; origine non etablie.
 14. **Suite du chantier V7** : lot 5 (Graph), lot 6 (Reglages) et lot 7 (Familles et filet), `docs/CONCEPTION-refonte-front-v7.md`
     l.213-224 ; la regeneration des baselines D8 part au lot 7 (« AUCUNE baseline regeneree (D8, lot 7) »).
-    **Lot 5 LIVRE le 15/09, en revue** (section suivante).
+    **Lot 5 EN PROD (recette validee 15/09, prod 3d07ce3)** (section suivante). **Lot 6 en cours**, 5 sous-PR
+    (section du lot 6, apres celle du lot 5).
 
 **Lot 5, la page Graphe V7** (ordre `2026-09-15-1528`, decision de Matteo du 15/09 15h27 contre le sweep des
 vecteurs morts). Base main `eb5e438`, branche `feature/berlioz-v7-lot5-graphe`, worktree
@@ -2620,6 +2621,95 @@ fin) : `graphe.verif` **10 / 10** ; `verify:berlioz:avant` **27 OK / 4 FAIL**, m
   `#000` sur fond sombre, comme la maquette, et comme partout sauf la vitrine (R1) : a regarder a la recette.
 - Un agent en file ou endormi sur le graphe : couvert par `statutAffiche` (inchange), non exerce par le vecteur.
 - Deux coudes de fils differents sur la meme verticale (ci-dessus).
+
+**Lot 6, les Reglages V7** (ordre `2026-09-15-1723`, apres le lot 5 en prod). Decoupe en 5 sous-PR, cadrage accepte
+par Jarvis le 15/09 a 17h32 : **6a** hub, **6b** creation d'agent, **6c** canaux, **6d** automatisations et actions
+machine, **6e** intendance de projet, vue mobile sous les tokens et regression complete du lot. Une branche, une PR, un
+deploiement par sous-lot.
+
+**Ecarts entre l'ordre et le code, mesures au cadrage** (conception §3 et §4 corrigees dans 6a) :
+1. le hub avait **5 portes, pas 7** : agent, canaux, rituels, mobile, poste (`Reglages.tsx` l.35-68 sur `3d07ce3` ;
+   deja 5 sur `7b02b98`, dernier commit avant le 10/09 21h, soir d'ecriture de la spec) ;
+2. **« regles permanentes »** : surface retiree le 04/09 (decision de Matteo, option B, `7b89008` a `1b46747`, moteur
+   des regles durables retire en `4388e58`). Pas de tuile ;
+3. **« assistant »** (canaux) : fondu dans la surface Canaux le 28/08 (0 occurrence dans `ChannelsPanel.tsx` le 15/09) ;
+4. **« version servie » : MANQUE MOTEUR NOMME, NON IMPLEMENTE.** Le bureau ne la recoit par aucun verbe ni evenement
+   (`supervisor.ready` porte `{workspace, pid}`, `agentHost.ts` l.716 ; seul le serveur mobile la recoit,
+   `supervisor.mjs` l.1609). Matteo, relaye par Jarvis le 15/09 a 17h40 : « non on s'en fout, passe ». Pas de
+   micro-lot moteur ; la tuile Regie porte le theme seul.
+
+**Sous-lot 6a, le hub.** Base `main` `3d07ce3`, branche `feature/berlioz-v7-lot6a-hub`, worktree `berlioz-wt-lot6a-hub`.
+Code : commit `5b3ae61` (6 fichiers, 807 insertions, 35 suppressions), plus cette section et la correction de la
+conception.
+
+**Ce que 6a porte.** Le damier de la maquette (`berlioz-reglages.html`) : 4 colonnes sur 2 rangees, la creation
+d'agent sur les deux rangees, papier et encre alternes dans la grille 3 x 2, un pictogramme pixel et une ligne par
+tuile. Sept tuiles, dans l'ordre de lecture et du clavier : Nouvel agent, Canaux, Intendance, Automatisations, Vue
+mobile, Actions machine, Regie. Les quatre sujets de la maquette gardent sa teinte. Deux portes neuves : **Intendance**
+(seconde porte ; la carte « Importer ou creer » de la vitrine reste) et **Regie** (bascule le theme par
+`basculerMode`, le mecanisme de l'interrupteur de la barre haute). En sombre, deux valeurs sombres (`#0C0B0A` /
+`#1C1B18`, maquette `berlioz-theme.js` l.41-43). Un damier strict est impossible avec une tuile sur deux rangees : le
+filet (gouttiere de 1 px) separe toujours deux tuiles. Inventaire des gestes avant / apres dans la PR.
+
+**Trouve et corrige en cours de lot.**
+- **Collision de nom de classe.** `.rk-damier` existait deja : la grille 10 x 12 px du detail de contexte
+  (`ContexteDetail.tsx`). La regle du contexte, plus loin dans `index.css`, l'emportait, et les sept tuiles
+  s'empilaient dans des colonnes de 12 px. `tsc`, `vite build` et `verify:jetons` etaient verts (ce dernier cherche
+  les classes SANS porteur, pas les classes definies deux fois) ; le vecteur du hub l'a vu par son temoin de
+  voisinage (4 paires au lieu de 7 au moins). Classe renommee `.rk-reglages-damier`, jetons `--rk-tuile-*` (0
+  occurrence de `--rk-damier`, `--rk-tuile`, `rk-tuile`, `rk-picto` sur `origin/main`, mesure du 15/09). **Angle mort
+  de `verify:jetons` nomme, non corrige** : une classe definie deux fois par deux composants sans rapport ne rougit
+  nulle part. Pour le sweep.
+- **Deux angles morts du vecteur au premier jet.** Le verdict du filet ecartait en silence les tuiles qui se
+  recouvrent (il ne gardait que les ecarts de -1 a 4 px) ; un clic intercepte arretait tout le run. Recouvrement
+  devenu un verdict, clic borne par porte. Rejeu sur l'arbre encore en collision : **20 / 11**, recouvrement rouge en
+  clair et en sombre, run alle au bout.
+- **Noms desalignes de 8,3 px** dans la rangee du haut (la ligne de l'Intendance tenait sur quatre lignes et le
+  centrage remontait son nom). Vu sur la capture d'un run vert, aucun verdict ne le disait. Verdict ajoute, controle
+  positif sur le CSS fautif **31 / 2** (les deux alignements), corrige par une ligne qui reserve quatre lignes.
+
+**Couverture.** Avant 6a, la porte « poste » (Actions machine) n'etait parcourue par AUCUN vecteur (grep du 15/09 :
+`poste-journal.verif` passe par une page isolee). `verify/reglages-hub.verif.mjs` ouvre les sept portes.
+
+**Reference prise sur la base, AVANT toute edition** (15/09, controle de fuite en 4 points, instrument valide par un
+temoin positif : un faux espace `/tmp/roster-temoin-lot6a` compte 1, puis 0) : `verify:berlioz:avant` **27 OK / 4
+FAIL**, memes noms que le plancher (`DEFAUT-1 planning`, `DEFAUT-1 fiche`, `24-ordre-clos`, `25-backlog-chantier`),
+196 s.
+
+**Preuves de 6a.**
+- `verify/reglages-hub.verif.mjs` (neuf ; lance a la main comme `graphe.verif`, sans script `package.json`, dont la
+  modification demande confirmation) : **33 / 33** en 6 s. Predictions ecrites avant chaque run (scratchpad
+  `predictions-6a.txt`), toutes tenues. Sept portes (surface absente avant le clic, ouverte par la tuile, refermee sur
+  le hub ; la regie bascule le theme par le mecanisme de la barre haute et annonce le mode vise) ; Tab dans l'ordre de
+  lecture, contour visible sur les sept ; damier en clair et en sombre (aucun recouvrement, filet entre voisines,
+  alternance 3 x 2, un fond par teinte, teintes de la maquette, aucun pave clair en sombre) ; noms alignes par
+  rangee ; nom et ligne a 4,5:1 au moins (plus faible 4,63) ; 1024 x 700 sans defilement ni debordement ; 0 erreur
+  console.
+- **Falsification** : `ROSTER_SABOTAGE=reglages-porte-muette` **32 / 1**, seul rouge « porte intendance », comme
+  predit. Controles positifs par rejeu sur l'arbre fautif : collision **20 / 11**, alignement **31 / 2**.
+- Vecteurs par les portes du hub : `verify:canaux` **13 / 1** (C4, rouge anterieur du 2d, identique a la
+  reference) ; `mobile-droit-permanent-ui` **14 / 14** ; `mobile-octroi-agir-ui` **11 / 11** ; `verify:contraste`
+  **9 / 9** ; `verify:theme` **22 / 22** ; `verify:barre` **38 / 38**.
+- **`rituels-ui` : VERDICT INCOMPLET, ROUGE ANTERIEUR, ATTRIBUE PAR A/B.** Il attend l.115 le texte « Rituels
+  existants », qui vit dans `RitualsPanel` ; depuis le 30/08 (`5dda158`, Automatisations R4), ce panneau ne s'ouvre
+  que par le lien « Rapports de projet (brief / digest) » en pied de `AutomationsPanel`. Le vecteur date du 19/08 et
+  clique la porte, pas le lien. A/B : les 5 fichiers du lot remplaces par ceux de `origin/main`, meme arret a la meme
+  ligne ; fichiers restaures depuis HEAD, identiques. Hors lot, non corrige : a reprendre au 6d, qui restyle les
+  automatisations. Au passage, l.115 passe `{ timeout }` en ARGUMENT de `waitForFunction`, et non en option : le delai
+  voulu de 10 s est ignore (30 s par defaut).
+- `verify:berlioz` **27 OK / 4 FAIL, memes noms que la reference** (192 s) ; `test:unit` **392 / 392** en 20 s ;
+  `tsc --noEmit` exit 0 ; `vite build` exit 0 en 5 s (sortie hors du depot) ; `verify:jetons` **8 / 8**.
+- **Controle de fuite en 4 points** avant et apres chaque run : PID de prod identiques a chaque releve (pont 192636,
+  superviseur 192653, 9800 192661, 9810 192665). Un releve « a examiner » apres `mobile-droit-permanent-ui` : un
+  superviseur de test et son `tailscale status --json` encore en arret au moment du releve, disparus a la lecture
+  suivante et absents du releve « avant » du vecteur suivant. Mesure prematuree, pas de fuite ; nommee.
+- Captures pour lecture, non versionnees : `verify/captures/reglages/hub-clair.png`, `hub-sombre.png`,
+  `hub-1024.png`. Les captures `verify/captures/berlioz/*` reecrites par les runs sont laissees non commitees.
+
+**Ce que 6a ne prouve pas.**
+- WebView2 : survol, carre du coin et contour de focus dans la fenetre native. Recette live.
+- Le pixel (D8, lot 7).
+- Les surfaces derriere les tuiles : inchangees ici, restylees de 6b a 6e.
 
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 

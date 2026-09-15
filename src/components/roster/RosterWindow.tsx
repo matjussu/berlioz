@@ -25,14 +25,18 @@
 //   graphe                 onglet GRAPHE (canvas d'agents, Lot 1 du 08/09 ; sa
 //                          porte est aussi parcourue par verify/graphe.verif.mjs)
 //   tableau de bord projet onglet PROJETS, puis un projet
-//   creation de projet     onglet PROJETS, bouton
+//   creation de projet     onglet PROJETS, carte « Importer ou creer » ; ou
+//                          REGLAGES > Intendance (seconde porte, lot 6a)
 //   reglages (hub)         onglet REGLAGES
 //   creation d'agent       REGLAGES > Nouvel agent
 //   import                 REGLAGES > Nouvel agent > importer un dossier
-//   canaux                 REGLAGES > Canaux
-//   assistant de canal     REGLAGES > Canaux > Assistant pas a pas
-//   rituels                REGLAGES > Rituels
+//   canaux                 REGLAGES > Canaux (l'assistant separe a ete fondu
+//                          dans la surface le 28/08)
+//   rituels                REGLAGES > Automatisations
 //   vue mobile             REGLAGES > Vue mobile
+//   actions machine        REGLAGES > Actions machine
+//   theme                  barre haute, ou REGLAGES > Regie (meme mecanisme)
+//   (les sept portes du hub sont parcourues par verify/reglages-hub.verif.mjs)
 //   conversation agent     ACCUEIL > un agent du registre (dock des fiches,
 //                          lot 2a ; aussi depuis le graphe et un projet)
 //   reglages d'un agent    fiche d'agent > Reglages
@@ -404,6 +408,7 @@ export function RosterWindow() {
             <Reglages
               onNouvelAgent={() => setSetup(true)}
               onCanaux={() => setCanaux(true)}
+              onIntendance={() => setNouveauProjet(true)}
               onRituels={() => setRituels(true)}
               onMobile={() => setMobile(true)}
               onActionsMachine={() => setPoste(true)}
