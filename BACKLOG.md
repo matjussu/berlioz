@@ -2446,8 +2446,8 @@ dans ce fichier. Ce qui n'a pas ete revérifié le dit.
 **Etat des sous-PR du 15/09** (merges lus par `git log --merges` sur `acb31d3`) : R1 #204, merge `31fb67a` a 12:03 ;
 R2 #205, `aec7c41` a 12:20 ; R3 #206, `a10cead` a 12:40, deployee a 12:41 ; environnement du moteur #207, `acb31d3` a
 13:23, deploye a 13:25, C1 a C4 PASS. Recette live de Matteo sur l'ensemble : « tout est bon », Telegram compris, aucun
-rollback (Jarvis). Heures de deploy de R1 et R2 : non revérifiées. Le resume de pair de Jarvis portait « tout en prod
-sauf 4e (pas de build, decision Matteo) » : non revérifié ici.
+rollback (Jarvis). R1 et R2 deployees ensemble le 15/09 a 12:27, moteur redemarre (Jarvis). 4e (#203) deployee le
+15/09 a 10:44 (Jarvis).
 
 Ouvert :
 1. **Sweep des vecteurs morts.** `verify:filtres` C1, C2 et C3 (C2 et C3 rouges, C1 vert pour la mauvaise raison :
