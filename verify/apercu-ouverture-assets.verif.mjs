@@ -39,7 +39,7 @@ import {
   settle,
   freePort,
 } from "../../.claude/verify-kit/harness.mjs";
-import { ongletHaut } from "./portes.mjs";
+import { ongletHaut, ouvrirProjet } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const UI_SABOTAGE = process.env.ROSTER_SABOTAGE ?? "";
@@ -146,7 +146,7 @@ try {
     () => document.body.innerText.toLowerCase().includes("chantier apercu"),
     { timeout: 30_000 },
   );
-  await s.page.click("[data-surface='projets'] button:has-text('Chantier Apercu')");
+  await ouvrirProjet(s.page, SLUG);
 
   const rendus = await s.page
     .waitForFunction(
@@ -280,7 +280,7 @@ try {
     () => document.body.innerText.toLowerCase().includes("chantier apercu"),
     { timeout: 30_000 },
   );
-  await s.page.click("[data-surface='projets'] button:has-text('Chantier Apercu')");
+  await ouvrirProjet(s.page, SLUG);
   const mdVisible = await s.page
     .waitForFunction(() => document.body.innerText.includes("journal.md"), { timeout: 30_000 })
     .then(() => true)

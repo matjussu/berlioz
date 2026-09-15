@@ -67,7 +67,7 @@ import {
   settle,
   freePort,
 } from "../../.claude/verify-kit/harness.mjs";
-import { ongletHaut } from "./portes.mjs";
+import { ongletHaut, ouvrirProjet, ouvrirCreationProjet } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-projets-ui-"));
@@ -184,17 +184,21 @@ try {
   // ---------- P0 : la porte existe SANS aucun projet ----------
   // La liste des projets et sa porte de creation vivent dans l'onglet PROJETS
   // depuis la refonte du 26/07 : elles etaient dans la colonne laterale, au
-  // milieu des agents, avec lesquels elles n'avaient aucun rapport.
+  // milieu des agents, avec lesquels elles n'avaient aucun rapport. Depuis le
+  // 15/09 (retrait de la colonne laterale de Projets.tsx), la seule porte de
+  // creation est la carte « + Importer ou créer » de la vitrine : P0 l'exige
+  // DANS sa surface, et plus dans le texte de toute la page.
   await ongletHaut(s.page, "Projets");
   await s.page.waitForFunction(
     () => document.querySelector('[data-surface="projets"]') !== null,
     { timeout: 30_000 },
   );
-  const vide = await s.page.evaluate(() => document.body.innerText.toLowerCase());
-  check(
-    vide.includes("+ nouveau projet"),
-    "P0: la porte de creation existe avec ZERO projet (la ligne du registre)"
+  const porteVide = await s.page.evaluate(() =>
+    [...document.querySelectorAll('[data-surface="accueil-projets"] button')].some((b) =>
+      b.innerText.toLowerCase().includes("importer ou créer"),
+    ),
   );
+  check(porteVide, "P0: la porte de creation existe avec ZERO projet (la ligne du registre)");
 
   // ---------- P1a : la porte ouvre le formulaire REEL ----------
   //
@@ -203,10 +207,14 @@ try {
   // `4408b51` a supprime `ProjectSetup.tsx`, le vecteur est devenu rouge en
   // accusant l'application, alors que c'est lui qui decrivait un ecran mort.
   // Un `fill` sur un selecteur absent leve, et une levee n'attribue rien.
-  await s.page.click("button:has-text('+ Nouveau projet')");
+  await ouvrirCreationProjet(s.page);
+  // On attend la SURFACE, pas un texte. L'attente d'avant (« la page contient
+  // "nouveau projet" ») etait deja vraie AVANT le clic : c'etait le libelle du
+  // bouton de la colonne qu'on venait de cliquer, celui-la meme que P0 lisait.
   await s.page.waitForFunction(
-    () => document.body.innerText.toLowerCase().includes("nouveau projet"),
-    { timeout: 10_000 }
+    () => document.querySelector('[data-surface="intendance"]') !== null,
+    null,
+    { timeout: 10_000 },
   );
   // L'intendance ouvre sur DEUX gestes - importer un dossier, ou creer. Les
   // champs de creation ne sont rendus que dans la seconde branche : mesurer
@@ -292,7 +300,7 @@ try {
     () => document.body.innerText.toLowerCase().includes("mon projet"),
     { timeout: 30_000 }
   );
-  await s.page.click("[data-surface='projets'] button:has-text('Mon Projet')");
+  await ouvrirProjet(s.page, SLUG);
   // Attente TRANSFORMEE en verdict : un timeout doit rougir CE controle,
   // pas crasher le vecteur (remarque de review du 22/07).
   const gitVisible = await s.page
@@ -460,7 +468,7 @@ try {
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("mon projet"), {
     timeout: 30_000,
   });
-  await s.page.click("[data-surface='projets'] button:has-text('Mon Projet')");
+  await ouvrirProjet(s.page, SLUG);
   await s.page.waitForFunction(
     () => document.body.innerText.toLowerCase().includes("décisions de projet"),
     { timeout: 30_000 }

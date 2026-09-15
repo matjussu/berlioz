@@ -597,18 +597,20 @@ export function ProjectDashboard({
   /**
    * Revenir a la vitrine, porte par la plaque du hero (lot 4b).
    *
-   * LE LIBELLE EST DISTINCT DE CELUI DE LA COLONNE LATERALE, et ce n'est pas
-   * un detail de redaction. `accueil-projets.verif.mjs` l.335 atteint le
-   * retour par `button[aria-label="Revenir à tous les projets"]`, et le
-   * harnais n'active pas `strictSelectors` (verify-kit/harness.mjs
-   * l.175-181) : deux elements portant ce libelle seraient departages en
-   * silence par l'ordre du DOM, et le vecteur resterait vert en cliquant
-   * l'autre. Le geste est donc double - c'est voulu, V7 pose le retour dans
-   * la plaque - mais la PORTE ne l'est pas.
+   * C'EST LA SEULE PORTE DE RETOUR DE LA SURFACE PROJETS depuis le retrait de la
+   * colonne laterale (15/09, arbitrage D1). Son libelle, « Revenir à tous les
+   * projets », est donc le canonique : c'etait celui de la colonne, et
+   * « vitrine » est notre mot, pas celui de la personne qui lit l'ecran - un
+   * lecteur d'ecran lit l'aria-label, pas le « ← Projets » peint.
    *
-   * La colonne laterale reste hors du perimetre de ce lot (rappel de Jarvis :
-   * elle se traite comme une surface a part). Quand elle y passera, c'est la
-   * qu'il faudra trancher lequel des deux libelles reste le canonique.
+   * UNE SEULE PORTE, ET UN VECTEUR LE COMPTE. Le harnais n'active pas
+   * `strictSelectors` (verify-kit/harness.mjs l.175-181) : deux boutons portant
+   * ce libelle seraient departages en silence par l'ordre du DOM. Ce n'est pas
+   * theorique : la sonde DOM du 15/09 a mesure qu'un selecteur de nom de projet
+   * qui trouvait deux boutons sur la vitrine cliquait celui de la colonne, et
+   * sept clics de cinq vecteurs l'employaient. `accueil-projets.verif.mjs` exige
+   * donc 0 retour sur la vitrine (R1) et 1 sur la fiche, qui soit la plaque
+   * (R2) ; le levier `projets-retour-double` fait rougir les deux.
    */
   onRetour: () => void;
 }) {
@@ -689,12 +691,14 @@ export function ProjectDashboard({
                 digest n'etait pas la, on ne pouvait sortir de la fiche que par
                 la colonne laterale : le seul ecran de cette surface a n'avoir
                 aucune porte etait celui ou l'on pouvait rester le plus
-                longtemps. */}
+                longtemps. Depuis le retrait de cette colonne (15/09), la plaque
+                est la seule sortie de la surface hors des onglets : elle ne peut
+                donc pas attendre le digest. */}
             <button
               type="button"
               onClick={onRetour}
               data-testid="fiche-retour"
-              aria-label="Revenir à la vitrine des projets"
+              aria-label="Revenir à tous les projets"
               className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
             >
               ← Projets
@@ -817,16 +821,14 @@ export function ProjectDashboard({
             et non du CSS de `.rk-plaque` : @layer base annule toute box-shadow
             qui ne porte pas cette classe. */}
         <div className="rk-plaque rk-ombre-dure">
-          {/* LE LIBELLE EST DISTINCT de celui de la colonne laterale, et c'est
-              deliberé : le harnais n'active pas `strictSelectors`, donc deux
-              boutons "Revenir à tous les projets" seraient departages en silence
-              par l'ordre du DOM et un vecteur resterait vert en cliquant
-              l'autre. Le geste est double, la porte ne l'est pas. */}
+          {/* LE LIBELLE CANONIQUE DU RETOUR, et la seule porte qui le porte sur
+              la surface (voir `onRetour` plus haut, et R1/R2 dans
+              accueil-projets.verif.mjs). */}
           <button
             type="button"
             onClick={onRetour}
             data-testid="fiche-retour"
-            aria-label="Revenir à la vitrine des projets"
+            aria-label="Revenir à tous les projets"
             className="flex-none text-[11px] font-bold tracking-[0.14em] text-rk-dim uppercase transition-colors hover:text-rk-bright"
           >
             ← Projets

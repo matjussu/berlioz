@@ -194,7 +194,16 @@ export function AccueilProjets({
             leverait donc pas : il prendrait silencieusement le premier du
             DOM, et un vecteur resterait VERT en cliquant l'autre bouton que
             celui qu'il croit viser. Un seul exemplaire est ce qui rend
-            l'assertion honnete. */}
+            l'assertion honnete.
+
+            « ELLE N'EXISTE QU'ICI » N'EST VRAI QUE DEPUIS LE 15/09. Avant, la
+            phrase etait fausse pour le GESTE et vraie pour le seul libelle : la
+            colonne laterale de Projets.tsx portait « + Nouveau projet », meme
+            fonction `onNouveauProjet`, visible en meme temps que cette carte.
+            C'est le retrait de la colonne (arbitrage D1) qui l'a rendue vraie, et
+            les deux vecteurs qui cliquaient la porte de la colonne (`projets-ui`,
+            `intendance-partielle`) passent desormais par `ouvrirCreationProjet`
+            (verify/portes.mjs). */}
         <button
           type="button"
           onClick={onNouveau}

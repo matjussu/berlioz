@@ -239,6 +239,16 @@ const SABOTAGES_UI = {
   // assets-vue.test.mjs injecte le meme depuis ROSTER_SABOTAGE.
   "assets-compte-extrapole":
     "le compte par famille du pied du tiroir est extrapole depuis un echantillon au lieu d'etre compte document par document : les effectifs affiches ne sont plus ceux du dossier, et une nature inconnue disparait dans « code » par soustraction",
+  // --- surface projets, retrait de la colonne laterale (lot 4, 15/09) ---
+  //
+  // La fiche porte LA porte de retour (sa plaque, `fiche-retour`) et la vitrine
+  // n'en porte aucune. C'est une garantie d'UNICITE, et elle se perd par AJOUT :
+  // un retour « en plus », hors de la fiche. Ce levier remet exactement la forme
+  // retiree le 15/09, sans la colonne qui la portait : un bouton au libelle
+  // canonique au-dessus du ternaire de Projets.tsx, donc sur les deux surfaces.
+  // accueil-projets.verif.mjs doit alors rougir sur ses deux comptes (R1, R2).
+  "projets-retour-double":
+    "un second bouton « Revenir à tous les projets » vit hors de la fiche : sur la vitrine il ramene la ou l'on est deja, sur la fiche il double la plaque, et un selecteur par libelle se departage en silence par l'ordre du DOM",
   // --- ouverture d'un asset dans l'application du systeme (ordre 2026-09-10-1435) ---
   //
   // Le defaut MESURE le 10/09 : le clic d'ouverture etait enveloppe dans un

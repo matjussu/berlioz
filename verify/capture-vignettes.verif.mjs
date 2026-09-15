@@ -24,7 +24,7 @@ import {
   settle,
   freePort,
 } from "../../.claude/verify-kit/harness.mjs";
-import { ongletHaut, ouvrirTiroirFichiers } from "./portes.mjs";
+import { ongletHaut, ouvrirProjet, ouvrirTiroirFichiers } from "./portes.mjs";
 
 const SORTIE = process.argv[2] ?? "vignettes";
 const { check, done } = makeCheck();
@@ -122,7 +122,7 @@ try {
   await gotoWithRetry(s.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
   await ongletHaut(s.page, "Projets");
   await s.page.waitForFunction(() => document.body.innerText.toLowerCase().includes("vignettes"), { timeout: 30_000 });
-  await s.page.click("[data-surface='projets'] button:has-text('Vignettes')");
+  await ouvrirProjet(s.page, "vign");
   // CE VECTEUR REGARDE LE TIROIR DEPUIS LE LOT 4c, ET C'EST UN DEMENAGEMENT,
   // PAS UN ASSOUPLISSEMENT.
   //

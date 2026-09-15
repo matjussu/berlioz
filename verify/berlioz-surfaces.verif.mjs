@@ -29,7 +29,7 @@ import {
 } from "../../.claude/verify-kit/harness.mjs";
 import { demarrerPontDeTest } from "./pont-de-test.mjs";
 import { poserEnveloppe, enveloppe } from "./decor-ordres.mjs";
-import { ouvrirReglage, ongletHaut, appMontee, ouvrirAgent } from "./portes.mjs";
+import { ouvrirReglage, ongletHaut, appMontee, ouvrirAgent, ouvrirProjet } from "./portes.mjs";
 
 const { check, done } = makeCheck();
 const JEU = process.env.BERLIOZ_JEU ?? "apres";
@@ -674,7 +674,7 @@ try {
   await surface(s.page, "06-tableau-bord-projet", {
     ouvrir: async () => {
       await ongletHaut(s.page, "Projets");
-      await s.page.click("[data-surface='projets'] button:has-text('Berlioz')");
+      await ouvrirProjet(s.page, "berlioz");
     },
     attendre: surfaceVisible("tableau-bord-projet"),
     avant: 900,
