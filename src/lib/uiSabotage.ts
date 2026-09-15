@@ -440,15 +440,18 @@ const SABOTAGES_UI = {
   // reste vraie ailleurs : la flotte la tient avec `.rk-sismo-nm` (hachure du
   // non-mesure) et son propre levier `flotte-arret-muet`.
   //
-  // --- flotte de l'accueil (refonte V7, lot 1c, 11/09) ---
+  // --- flotte de l'accueil (refonte V7, lot 1c, 11/09 ; REDEFINI le 15/09) ---
   //
-  // La garantie de la ligne d'agent : elle dit l'etat REEL, et un agent arrete
-  // n'a jamais l'air disponible. Ce levier remet le defaut - un arrete dessine
-  // au repos, axe plein, prise branchee. Injecte dans le module pur
-  // lib/flotte.mjs par Flotte.tsx ; src/lib/flotte.test.mjs injecte le meme
-  // depuis ROSTER_SABOTAGE.
+  // La garantie de la ligne d'agent : elle dit l'etat REEL, et un agent en pause
+  // (arrete, endormi ou en erreur) n'a jamais l'air disponible. Depuis la ligne
+  // en pause (ordre 2026-09-15-2106, sous-lot 3), la prise et la ligne de silence
+  // que ce texte citait n'existent plus ; ce qui reste vrai, c'est qu'une ligne en
+  // pause porte un libelle d'etat et un geste, jamais l'axe d'un agent disponible.
+  // Ce levier remet le defaut - un agent en pause dessine au repos, axe plein,
+  // aucun libelle. Injecte dans le module pur lib/flotte.mjs par Flotte.tsx ;
+  // src/lib/flotte.test.mjs injecte le meme depuis ROSTER_SABOTAGE.
   "flotte-arret-muet":
-    "la flotte dessine un agent arrete comme un agent au repos : axe plein, prise branchee, on le croirait pret",
+    "la flotte dessine un agent en pause ou en erreur comme un agent au repos : axe plein, aucun libelle d'etat, on le croirait pret",
   // --- reglages d'un agent dans la fiche (refonte V7, lot 2d, 11/09) ---
   //
   // Trois garanties neuves, un levier chacune, lues dans le rendu par

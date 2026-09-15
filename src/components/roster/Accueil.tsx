@@ -464,6 +464,7 @@ export function Accueil({
   onDecide,
   onOuvrirAgent,
   onOuvrirOrdre,
+  onReprendre,
 }: {
   order: string[];
   agents: Record<string, AgentStatus>;
@@ -484,6 +485,8 @@ export function Accueil({
   onDecide: (id: string, d: "approved" | "denied") => void;
   onOuvrirAgent: (slug: string) => void;
   onOuvrirOrdre: (o: OrderView) => void;
+  /** Reprend ou relance un agent depuis sa ligne de flotte (agent.start). */
+  onReprendre: (slug: string) => void;
 }) {
   const file = fileDApprobation(approvals);
   const depliee = selection ? file.find((d) => d.approval_id === selection) : null;
@@ -615,6 +618,7 @@ export function Accueil({
         activite={activite}
         approvals={approvals}
         onOuvrirAgent={onOuvrirAgent}
+        onReprendre={onReprendre}
       />
     </main>
   );
