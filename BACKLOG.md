@@ -2240,6 +2240,10 @@ Second temoin : le superviseur tient 8792. Port sans ecoute : aucun inode.
    `demons-survivent-a-la-fermeture-stdin`, declares dans `SABOTAGES` et au registre de `test:falsify`
    (cas `DEMONS-ECOUTE-PROPRE`, `DEMONS-READY-MESURE`, `DEMONS-ARRET-STDIN`). La suite globale n'a PAS ete
    lancee (regression complete non jouee) : les leviers ont ete joues un par un, ci-dessous.
+5. `sidecar/test-demons-partages.mjs` est NON BRANCHE dans un script npm : il est joue par `test:falsify` a
+   travers ses 3 cas (run nominal puis run sous levier). Son lancement nominal ira dans `test:unit` ou
+   `test:sec` au lot d'environnement du moteur, apres mesure de sa duree (decision Jarvis du 15/09).
+   `package.json` n'est pas touche par R3.
 
 **LIMITE NOMMEE.** Un SIGKILL du superviseur ne passe par aucun handler : ses demons lui survivent.
 `verify/pont-de-test.mjs` garde donc sa neutralisation (`BINAIRE_ABSENT`).
