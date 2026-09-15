@@ -1,11 +1,13 @@
 // VECTEUR DE LA BARRE D'ETAT 1n ET DU DETAIL DU CONTEXTE 1q + 1r (refonte V7, lot 2c).
 //
 // Ce qu'il protege, dans l'ordre de l'ordre du 11/09 et du go du 2c :
-//   - LA BARRE 1n : six cellules (contexte, modele, plan, sous-agents, canal,
-//     tour), chacune MESUREE ou NON MESUREE - le non mesure est le creux du
-//     systeme, jamais 0 ni vide ; et zero sous-agent, lui, EST une mesure ;
+//   - LA BARRE 1n : contexte et modele TOUJOURS, chacun MESURE ou NON MESURE - le
+//     non mesure est le creux du systeme, jamais 0 ni vide ; plan, sous-agents et
+//     canal SEULEMENT quand ils ont quelque chose a dire (ordre 2026-09-15-2053,
+//     sous-lot B : zero sous-agent et canal absent se taisent) ;
 //   - LE MODELE REEL, identifiant complet dans le texte ;
-//   - LE TOUR EN DIRECT pendant un tour, "aucun" au repos ;
+//   - PLUS DE CELLULE TOUR, meme pendant un tour : sa duree en direct est dans le
+//     fil (ActiviteEnCours.tsx), et elle y avance ;
 //   - UNE LIGNE A 480 PX (l'interim du 2a en faisait deux ou trois) ;
 //   - LE DETAIL 1q + 1r : damier de 50 cases (une case = fenetre / 50), legende,
 //     compteurs avec cache lu et cache cree SEPARES, cout cumule ; il s'ouvre
@@ -13,8 +15,9 @@
 //   - L'OUTIL EN ATTENTE D'ACCORD, que la cellule Outil de juillet disait et
 //     que la barre 1n n'a plus : la ligne "Attend votre accord" du fil le nomme,
 //     la cellule contexte dit la pause, et la barre tient encore sur une ligne ;
-//   - LES DEUX GARANTIES NEUVES sous leur levier, dans le meme run :
-//     `barre-non-mesure-comme-zero` et `cache-lu-cree-confondus` doivent rougir.
+//   - LES GARANTIES sous leur levier, dans le meme run : `barre-non-mesure-comme-zero`
+//     (temoin deplace sur le modele au sous-lot B), `barre-masque-le-rempli` (neuf)
+//     et `cache-lu-cree-confondus` doivent rougir.
 //
 // DECOR : la doublure rend, sur demande (BERLIOZ_CHILD_MESURES), un `result`
 // porteur de compteurs et le contexte mesure (message `contexte-usage`), aux
@@ -162,17 +165,24 @@ const cadreDetail = (page) =>
 {
   const { s, page, erreurs, trames } = await nouvellePage();
   try {
-    // --- 1. AVANT TOUT TOUR : le non mesure est un creux, zero sous-agent est 0 ---
+    // --- 1. AVANT TOUT TOUR : ce qui se tait, et le non mesure en creux ---
+    // DECOR MESURE (sidecar/test/berlioz-child.mjs l.79-142, lu le 15/09) : sur tout `start`, sans condition, la
+    // doublure emet une salve d'outils (un Task, termine) puis deux TodoWrite. Avant tout tour : plan MESURE, zero
+    // sous-agent en cours, pas de canal. On ATTEND la cellule plan : un etat asynchrone lu trop tot se lirait absent.
+    const planVu = await page
+      .waitForFunction((f) => !!document.querySelector(`${f} [data-cellule="plan"]`), FICHE, { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
     let b = await lireBarre(page);
-    check(Object.keys(b?.cellules ?? {}).join(",") === "contexte,modele,plan,sous-agents,canal,tour", `1n : les six cellules dans l'ordre (${Object.keys(b?.cellules ?? {}).join(",")})`);
+    const clesAvant = Object.keys(b?.cellules ?? {}).join(",");
+    check(planVu && clesAvant === "contexte,modele,plan", `CE QUI SE TAIT : avant tout tour, contexte, modele et le plan mesure ; ni sous-agents a zero, ni canal absent, ni tour (${clesAvant})`);
     const nonMesurees = Object.entries(b.cellules).filter(([, c]) => c.etat === "non-mesure");
-    check(nonMesurees.length >= 2, `decor : des cellules non mesurees avant tout tour (${nonMesurees.map(([k]) => k).join(",")})`);
+    check(nonMesurees.map(([k]) => k).join(",") === "contexte,modele", `decor : contexte et modele non mesures avant tout tour, et affiches quand meme (${nonMesurees.map(([k]) => k).join(",")})`);
     check(
       nonMesurees.every(([, c]) => c.creux && !/\d/.test(c.texte)),
       `NON MESURE : chaque cellule non mesuree porte le creux du systeme, jamais un chiffre (${nonMesurees.map(([k, c]) => `${k}:${c.creux ? "creux" : c.texte}`).join(", ")})`,
     );
-    check(b.cellules["sous-agents"].etat === "mesure" && b.cellules["sous-agents"].texte === "0", `ZERO EST UNE MESURE : sous-agents "0" (${JSON.stringify(b.cellules["sous-agents"])})`);
-    check(b.cellules.tour.etat === "sans-objet" && b.cellules.tour.texte === "aucun", `au repos, pas de tour : "aucun" (${b.cellules.tour.texte})`);
+    check(b.cellules.plan?.etat === "mesure" && /^\d+\/\d+/.test(b.cellules.plan?.texte ?? ""), `PLAN MESURE : il s'affiche ("${b.cellules.plan?.texte}")`);
 
     // --- 2. APRES UN TOUR : contexte, modele reel ---
     await envoyer(page, "Un tour pour mesurer.");
@@ -180,6 +190,8 @@ const cadreDetail = (page) =>
     b = await lireBarre(page);
     check(mesure && b.cellules.contexte.texte.startsWith("62 %"), `CONTEXTE mesure : "${b.cellules.contexte.texte}"`);
     check(b.cellules.modele.texte === "claude-opus-4-1-20250805", `MODELE REEL, identifiant entier dans le texte ("${b.cellules.modele.texte}")`);
+    const clesApres = Object.keys(b.cellules).join(",");
+    check(clesApres === "contexte,modele,plan", `apres un tour : toujours contexte, modele et plan, rien d'autre (${clesApres})`);
 
     // --- 3. LE DETAIL 1q + 1r ---
     await page.click(`${FICHE} [data-action="contexte-detail"]`);
@@ -227,46 +239,52 @@ const cadreDetail = (page) =>
     const apresClic = await page.evaluate((f) => !!document.querySelector(`${f} [data-surface="contexte-detail"]`), FICHE);
     check(!apresClic, "un clic ailleurs dans la fiche ferme le detail");
 
-    // --- 5. LE TOUR EN DIRECT ---
-    // Le chronometre suit l'horloge MURALE : debut = `at` ISO du reducteur (fige
-    // pendant la refonte), fin = Date.now() du tick. Or celle de WSL saute
-    // (mesure du 11/09, 16:48 : Date.now() de la page a recule de 2,1 s entre
-    // deux echantillons pris a 400 ms, et le chronometre, borne a 0, a dit
-    // "00:00" sept fois). Chaque echantillon porte donc aussi l'horloge MONOTONE
-    // de la page : si les deux divergent de plus de 300 ms, l'echantillonnage ne
-    // mesure rien, et le tour est rejoue une fois. Deux sauts : rouge, dit tel
-    // quel - jamais vert sur un tour qu'on n'a pas pu mesurer.
+    // --- 5. LE TOUR EN DIRECT, HORS DE LA BARRE ---
+    // La cellule Tour est retiree (ordre 2026-09-15-2053, sous-lot B). La duree du tour en direct reste dans le fil,
+    // sur la ligne d'activite (ActiviteEnCours.tsx, formatDuree : "2,4 s"). Pendant un tour long, on echantillonne les
+    // deux : aucune cellule tour, et une duree qui avance dans le fil.
+    // La duree suit l'horloge MURALE (debut = `at` ISO, fin = Date.now()). Or celle de WSL saute (mesure du 11/09,
+    // 16:48 : Date.now() de la page a recule de 2,1 s entre deux echantillons pris a 400 ms). Chaque echantillon porte
+    // donc aussi l'horloge MONOTONE : si les deux divergent de plus de 300 ms, l'echantillonnage ne mesure rien et le
+    // tour est rejoue une fois. Deux sauts : rouge, dit tel quel - jamais vert sur un tour qu'on n'a pas pu mesurer.
+    const DUREE = '[data-surface="activite-en-cours"] .rk-reflechit .tabular-nums';
     const echantillonnerTour = async () => {
       const e0 = await page.evaluate(() => ({ mur: Date.now(), mono: performance.now() }));
       await envoyer(page, `${TOUR_LONG} Un tour qui dure.`);
       const direct = await page
-        .waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "mesure", FICHE, { timeout: 10_000 })
+        .waitForFunction(({ f, d }) => !!document.querySelector(`${f} ${d}`), { f: FICHE, d: DUREE }, { timeout: 10_000 })
         .then(() => true)
         .catch(() => false);
       const echantillons = [];
       const valeurs = [];
       let saut = 0;
+      let celluleTour = 0;
       for (let i = 0; i < 7; i++) {
-        const e = await page.evaluate((f) => {
-          const c = document.querySelector(`${f} [data-cellule="tour"]`);
-          return { etat: c?.getAttribute("data-etat"), texte: c?.querySelector(".rk-cellule-v")?.textContent.trim() ?? "", mur: Date.now(), mono: performance.now(), vis: document.visibilityState };
-        }, FICHE);
+        const e = await page.evaluate(({ f, d }) => ({
+          duree: document.querySelector(`${f} ${d}`)?.textContent.trim() ?? null,
+          tour: !!document.querySelector(`${f} [data-cellule="tour"]`),
+          mur: Date.now(),
+          mono: performance.now(),
+          vis: document.visibilityState,
+        }), { f: FICHE, d: DUREE });
         const derive = e.mur - e0.mur - (e.mono - e0.mono);
         saut = Math.max(saut, Math.abs(derive));
+        if (e.tour) celluleTour += 1;
         const note = `${Math.abs(derive) > 300 ? ` (horloge murale ${derive > 0 ? "+" : ""}${(derive / 1000).toFixed(1)} s)` : ""}${e.vis === "visible" ? "" : ` (${e.vis})`}`;
-        echantillons.push(`+${((e.mono - e0.mono) / 1000).toFixed(1)} s ${e.etat}:${e.texte}${note}`);
-        if (e.etat === "mesure") valeurs.push(e.texte);
+        echantillons.push(`+${((e.mono - e0.mono) / 1000).toFixed(1)} s ${e.duree ?? "aucune"}${e.tour ? " [CELLULE TOUR]" : ""}${note}`);
+        if (e.duree) valeurs.push(e.duree);
         await page.waitForTimeout(400);
       }
-      await page.waitForFunction((f) => document.querySelector(`${f} [data-cellule="tour"]`)?.getAttribute("data-etat") === "sans-objet", FICHE, { timeout: 10_000 });
-      return { direct, echantillons, valeurs, saut };
+      await page.waitForFunction((f) => !document.querySelector(`${f} [data-surface="activite-en-cours"] .rk-reflechit`), FICHE, { timeout: 10_000 });
+      return { direct, echantillons, valeurs, saut, celluleTour };
     };
     let tour = await echantillonnerTour();
     const premier = tour.saut > 300 ? ` [1er essai rejoue, horloge murale : ${tour.echantillons.join(" | ")}]` : "";
     if (tour.saut > 300) tour = await echantillonnerTour();
+    check(tour.direct && tour.celluleTour === 0, `PLUS DE CELLULE TOUR, meme pendant un tour (${tour.celluleTour} echantillon(s) sur 7 la montraient ; ligne d'activite vue : ${tour.direct})`);
     check(
-      tour.saut <= 300 && tour.direct && tour.valeurs.length >= 2 && tour.valeurs.every((v) => /^\d\d:\d\d$/.test(v)) && new Set(tour.valeurs).size >= 2,
-      `TOUR EN DIRECT : le chronometre avance (${tour.echantillons.join(" | ")})${tour.saut > 300 ? " - HORLOGE MURALE INSTABLE DEUX FOIS, rien de mesure" : ""}${premier}`,
+      tour.saut <= 300 && tour.direct && tour.valeurs.length >= 2 && new Set(tour.valeurs).size >= 2,
+      `DUREE DU TOUR, DANS LE FIL : elle avance (${tour.echantillons.join(" | ")})${tour.saut > 300 ? " - HORLOGE MURALE INSTABLE DEUX FOIS, rien de mesure" : ""}${premier}`,
     );
 
     // --- 5b. UNE DEMANDE D'ACCORD : la ligne d'attente du fil NOMME L'OUTIL ---
@@ -330,11 +348,29 @@ const cadreDetail = (page) =>
 {
   const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "barre-non-mesure-comme-zero" } });
   try {
-    // Vigie n'a pas de canal : sa cellule reste non mesuree quel que soit le tour.
+    // TEMOIN DEPLACE (sous-lot B) : il lisait la cellule canal de Vigie, qui n'a pas de canal. Cette cellule se tait
+    // desormais : le temoin serait devenu aveugle. Le modele, lui, est non mesure avant tout tour ET toujours affiche
+    // (page A, check "decor").
     const b = await lireBarre(page);
-    const canal = b.cellules.canal;
-    check(!canal.creux && canal.texte === "0", `TEMOIN : sous barre-non-mesure-comme-zero, le canal non mesure se rend "${canal.texte}" sans creux - la garantie rougit`);
+    const modele = b.cellules.modele;
+    check(!!modele && !modele.creux && modele.texte === "0", `TEMOIN : sous barre-non-mesure-comme-zero, le modele non mesure se rend "${modele?.texte}" sans creux - la garantie rougit`);
     check(erreurs.length === 0, `page temoin barre : 0 erreur console (${erreurs.length})`);
+  } finally {
+    await s.close();
+  }
+}
+{
+  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "barre-masque-le-rempli" } });
+  try {
+    // TEMOIN NEUF (sous-lot B). Precondition positive, meme decor et meme doublure : en page A, le plan mesure au
+    // demarrage s'affiche avant ET apres un tour (checks "CE QUI SE TAIT" et "apres un tour"). Ici on attend le meme
+    // point de mesure - un tour termine, le contexte mesure - pour que "absent" ne soit pas un "pas encore arrive".
+    await envoyer(page, "Un tour pour le temoin.");
+    const mesure = await attendreMesure(page);
+    const b = await lireBarre(page);
+    const cles = Object.keys(b?.cellules ?? {}).join(",");
+    check(mesure && cles === "contexte,modele", `TEMOIN : sous barre-masque-le-rempli, le plan mesure disparait de la barre (${cles}, contexte mesure : ${mesure}) - le check "apres un tour" rougit`);
+    check(erreurs.length === 0, `page temoin masque : 0 erreur console (${erreurs.length})`);
   } finally {
     await s.close();
   }
