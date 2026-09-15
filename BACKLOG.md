@@ -1799,6 +1799,100 @@ rendu a 1024 du tiroir (480 px sur 1024) n'a pas ete eprouve. La recette live de
 seul regard visuel : aucune capture n'est versionnee dans ce lot (les 16 PNG reecrits par mes runs
 ne sont pas indexes, comme aux lots 4a a 4d qui en commitent zero).
 
+**Lot 4, retrait de la colonne laterale** (ordre `2026-09-13-1225`, cinquieme sous-PR du lot 4).
+Arbitrage D1 de Matteo, 15/09 09h09, relaye par Jarvis : « Oui go 1 on retire la colonne ». Base main
+`e786b4e`, branche `feature/berlioz-v7-lot4-colonne`. Code et vecteurs : 12 fichiers, 196 insertions,
+100 suppressions (commit `f327b02`), plus cette section.
+
+**Ce que la sous-PR porte.**
+- **La colonne laterale de `Projets.tsx` est RETIREE** (240 px : retour, compte, liste, « + Nouveau
+  projet »). La maquette V7 desktop n'en a pas : INVENTAIRE A.4, liste en grille, fiche qui revient a
+  la liste par sa plaque. La restyler n'avait donc aucune source ; la garder aurait ete un ecart.
+- **Le libelle de retour canonique est « Revenir à tous les projets »**, porte par la plaque
+  (`fiche-retour`, dans les deux coquilles de la fiche). « Revenir a la vitrine des projets »
+  disparait : « vitrine » est notre mot, et un lecteur d'ecran lit l'aria-label.
+- **Deux portes neuves dans `verify/portes.mjs`** : `ouvrirProjet(page, slug)` (la carte, par son
+  `data-projet`) et `ouvrirCreationProjet(page)` (la carte « + Importer ou créer »).
+
+**MESURE PRISE AVANT DE CODER** (sonde DOM jetable hors depot, arbre `e786b4e` non modifie, 0
+erreur console).
+- Vitrine : retour de colonne 1, retour de plaque 0. Fiche : « Revenir à tous les projets » 1 (la
+  colonne), « Revenir a la vitrine des projets » 1 (la plaque). Sur la vitrine, le retour de colonne
+  appelait `selectProject(null)` alors que `selected` etait deja nul (`RosterWindow.tsx` l.396) :
+  une porte sans effet sur une des deux surfaces.
+- Depuis une fiche : 0 carte de vitrine, et 1 seul bouton portant le nom d'un autre projet, celui de
+  la colonne. Changer de projet en un clic n'existait que par elle.
+- **LES SEPT CLICS PAR NOM PASSAIENT PAR LA COLONNE.** `[data-surface='projets']
+  button:has-text('<nom>')` (projets-ui x2, capture-vignettes, berlioz-surfaces,
+  apercu-ouverture-assets x2, tiroir-fichiers) trouvait DEUX boutons sur la vitrine, et le harnais
+  non strict cliquait l'entree de colonne. Instrument valide par deux controles positifs dans le
+  meme run : un clic explicite sur la carte est lu « carte », un clic explicite sur la colonne est
+  lu « colonne ». **Limite** : mesure sur la forme du selecteur avec un decor de sonde, pas rejouee
+  vecteur par vecteur. **Consequence** : le repointage sur `data-projet` CHANGE ce que ces vecteurs
+  mesurent. Ils ouvraient par la colonne ; ils ouvrent par la carte, qui n'etait jusque-la atteinte
+  explicitement que par `accueil-projets` (clic sur `data-projet="cartographie"`).
+- A 1024 x 700, fiche ouverte : 784 px avec la colonne (corps « 404px 380px », 1 element tronque),
+  1024 px sans (« 644px 380px », 0). Mesure prise en masquant la colonne par style, puis REFAITE sur
+  le code final : fiche 1024 px, corps « 644px 380px », 0 element tronque, et la surface projets n'a
+  plus qu'un enfant (temoin de la sonde).
+- **Contradiction non resolue, dite.** Le 13/09 (lot 4a), ma prediction d'ambiguite sur
+  `projets-ui:295` avait ete notee « refutee, 18/18 en strict ». La mesure du jour dit que ce
+  selecteur trouvait bien deux boutons. Je ne sais pas ce que l'essai du 13/09 mesurait, et je ne le
+  reinterprete pas apres coup.
+
+**DEUX LECTEURS DE LA COLONNE QUE MON INVENTAIRE ANNONCE AVAIT RATES**, trouves par grep avant le
+retrait et non par relecture. `projets-ui` P0/P1a lisait et cliquait « + Nouveau projet », et
+`intendance-partielle` cliquait `button:has-text('Nouveau projet')`. L'inventaire envoye a Jarvis
+citait les sept clics et le retour de `accueil-projets`, pas eux. Au passage, l'attente de P1a
+(« la page contient "nouveau projet" ») etait deja vraie AVANT le clic : c'etait le libelle du bouton
+qu'on venait de cliquer, celui-la meme que P0 lisait. Elle attend desormais la surface `intendance`.
+
+**D7 - les gestes de la colonne.** Retrouves : le retour (plaque `fiche-retour`), le compte (barre
+de la vitrine), « + Nouveau projet » (carte « + Importer ou créer », meme `onNouveauProjet`), l'etat
+vide (message de la vitrine). Retires par l'arbitrage D1 : changer de projet depuis une fiche (deux
+clics desormais, plaque puis carte), creer un projet depuis une fiche (idem), et le lisere du projet
+selectionne, sans objet sans liste.
+
+**Garantie neuve, et sa falsification.** R1 : aucun bouton « Revenir à tous les projets » sur la
+vitrine. R2 : exactement un sur la fiche, et son porteur est `fiche-retour` - R2 est aussi le temoin
+de R1. Levier UI `projets-retour-double` : le retour retire, rejoue hors de la fiche et sans colonne,
+au-dessus du ternaire de `Projets.tsx`. Il reste UI seul, retire de `process.env` avant le demarrage
+du pont (lecon du 13/09 sur tiroir-fichiers). **Mesure** : sous le levier, R1 rougit (1 bouton sur la
+vitrine) et R2 rougit (`[null,"fiche-retour"]`), ET EUX SEULS - les 17 autres controles du vecteur
+restent verts, dont « on peut revenir », puisque la plaque marche toujours : le levier ne casse pas
+le geste, il le double.
+
+**Commentaire corrige (une affirmation porteuse cite sa mesure).** `AccueilProjets.tsx` disait de la
+carte de creation « elle n'existe QU'ICI ». C'etait faux pour le geste jusqu'au 15/09 (la colonne
+portait la meme fonction sous un autre libelle) ; le retrait l'a rendu vrai, et le commentaire le dit
+maintenant avec sa date.
+
+**Preuves.** Baseline : les chiffres du lot 4c, pris sur un arbre IDENTIQUE (tree `606f2a7` pour
+`f4e0e56` et pour `e786b4e`, mesure du 15/09) - pas de nouvelle baseline. Apres : `tsc` exit 0 ;
+`test:unit` **368/368** (= 4c) ; `verify:jetons` **8/8**, 49 jetons definis et consommes, 254 classes
+(= 4c : le retrait n'a laisse aucune classe sans porteur) ; `verify:vitrine` **19/19** (les 17 d'avant
+plus R1 et R2) ; `verify:projets` **17/17** ; `verify:apercu` **12/12** ; `verify:tiroir` **15/15**
+(= 4c) ; `capture-vignettes` **2/2** ; `intendance-partielle` **21/21** ; `verify:contraste` **9/9** ;
+`verify:berlioz` **28 OK / 4 FAIL, MEMES noms que la reference** (`DEFAUT-1 planning`, `DEFAUT-1
+fiche`, `24-ordre-clos`, `25-backlog-chantier`), `06-tableau-bord-projet` atteint par la nouvelle
+porte.
+
+**Un compte qui ne se reproduit pas, dit.** `verify:projets` rend 17 verdicts, et j'avais ecrit 18/18
+aux lots 4a et 4b. La source en porte 17 : le dix-huitieme `check(` d'un grep est `s.page.check(...)`
+(l.400), qui coche une case. Meme compte sur 4b (`4fac42c`) et sur main. Le 18/18 d'alors ne se
+retrouve pas dans la source, et je ne sais pas comment il avait ete compte.
+
+**Bruit classe.** « ALERTE mono-client : 2 connexions simultanees » du pont : 1 pendant la sonde, sur
+l'arbre de main AVANT toute modification ; 3 dans `verify:vitrine`, 4 sous levier, 1 dans
+`verify:projets`, 6 dans `intendance-partielle`, 1 dans `verify:contraste`, 2 dans `verify:berlioz`.
+Aucun verdict n'en depend. **A/B** : `verify:vitrine` rejoue avec les douze fichiers de main poses en
+place (temoin : 12 fichiers differents de HEAD) rend 17/17 et 2 alertes ; fichiers restaures depuis
+HEAD ensuite (temoin : 0 difference). L'alerte existe donc sur main, dans un vecteur du lot : c'est le
+bruit connu du 13/09, pas un effet de cette sous-PR.
+
+**Ce que cette sous-PR NE prouve pas.** La recette live de Matteo. WebView2. Aucune capture n'est
+versionnee (les PNG reecrits par les runs ne sont pas indexes, comme aux lots 4a a 4d).
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
