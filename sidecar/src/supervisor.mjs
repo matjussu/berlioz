@@ -5612,20 +5612,16 @@ async function acquireWorkspaceLock() {
 function sortieOrdonnee(signal) {
   sortieDemandee = true; // C3 : plus aucun drain de file pendant l'arret
   const arretes = sabotaged("flotte-sans-arret-ordonne") ? [] : stopAllAgents();
-  // LEVIER C : le daemon qmd http partage est notre enfant -> on le tue avec la
-  // flotte pour ne pas laisser d'orphelin qui tiendrait le port.
-  qmdRelances = 99; // coupe la relance auto pendant l'arret
-  try { qmdDaemon?.kill("SIGTERM"); } catch {}
-  // LEVIER D : le pont mcp-proxy du vault partage est notre enfant -> on le tue
-  // avec la flotte (il tue son propre enfant mcpvault) pour ne pas orpheliner le
-  // port. mcp-proxy propage SIGTERM a l'upstream qu'il a spawne.
-  vaultRelances = 99;
-  try { vaultDaemon?.kill("SIGTERM"); } catch {}
+  // LEVIERS C ET D : le qmd http partage et le pont mcp-proxy du vault sont nos
+  // enfants. UNE seule fonction les arrete, sur les trois voies de sortie : ici,
+  // a la fin de stdin, et dans le handler exit (retouches R3 du lot 4, 15/09).
+  // mcp-proxy propage SIGTERM au mcpvault qu'il a lance.
+  const demonsArretes = arreterDemonsPartages(signal);
   // Lot 3 : le Playwright MCP du navigateur est notre enfant -> on le tue avec la
   // flotte pour ne pas laisser d'orphelin qui tiendrait le port (arreter() coupe
   // aussi la relance auto).
   try { backendNav.arreter(); } catch {}
-  write({ event: "supervisor.stopping", params: { signal, agents: arretes } });
+  write({ event: "supervisor.stopping", params: { signal, agents: arretes, demons: demonsArretes } });
   // Laisse aux SIGTERM le temps de partir avant que le process ne s'en aille.
   setTimeout(() => process.exit(0), 200);
 }
@@ -5635,6 +5631,10 @@ for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) {
 // Une sortie par n'importe quelle autre voie ne doit pas non plus laisser la
 // flotte derriere elle. Synchrone : c'est tout ce qu'un handler exit permet.
 process.on("exit", () => {
+  // Synchrone, comme tout ce qu'un handler exit permet : kill() envoie le signal
+  // sans rien attendre. Idempotent : sortieOrdonnee ou la fin de stdin l'ont
+  // peut-etre deja appelee, et un PID deja signale ne l'est jamais deux fois.
+  arreterDemonsPartages("exit");
   for (const [, e] of registry) {
     if (e.child && e.status !== STATUS.STOPPED) {
       try {
@@ -5646,13 +5646,222 @@ process.on("exit", () => {
   }
 });
 
+// ---- CYCLE DE VIE DES DEMONS PARTAGES (retouches R3 du lot 4, ordre 2026-09-15-1108) ----
+//
+// DEUX DEFAUTS MESURES LE 15/09, un seul cycle de vie pour les corriger.
+//  1. L'URL etait donnee AU SPAWN, avant toute liaison. Sur un port deja tenu
+//     (qmd sort en 680 ms, mcp-proxy en 878 ms : sonde sur ports libres), un
+//     agent forke dans cette fenetre recevait l'URL du demon d'un AUTRE. Et un
+//     binaire introuvable (ENOENT) emet `error` puis `close`, jamais `exit`
+//     (mesure sous node v20) : l'URL du vault restait posee pour toujours sur un
+//     port mort, et `vault.http-ready` partait quand meme. C'est l'etat de la
+//     prod le 15/09.
+//  2. La fin de stdin ne tuait pas ces demons (voir le handler plus bas).
+//
+// L'URL n'est donc donnee qu'une fois le demon MESURE en ecoute : enfant vivant
+// ET socket LISTEN du port tenue par cet enfant ou l'un de ses descendants
+// (inode lu dans /proc/net/tcp[6], retrouve dans /proc/<pid>/fd). Instrument
+// eprouve le 15/09 avant d'etre ecrit ici : le pont de prod tient bien 8790, le
+// superviseur non, et un port sans ecoute ne rend aucun inode. Sans /proc, la
+// propriete n'est pas mesurable : l'enfant vivant et le port ouvert suffisent
+// alors, et l'evenement ready le dit (`propriete: "non-mesurable"`).
+//
+// LIMITE NOMMEE : un SIGKILL du superviseur ne passe par aucun handler, ses
+// demons lui survivent. Les ponts de test gardent donc leur neutralisation
+// (verify/pont-de-test.mjs, BINAIRE_ABSENT).
+
+/** Inodes des sockets LISTEN sur `port`, ou null si /proc/net n'est pas lisible. */
+function inodesEnEcoute(port) {
+  let lu = false;
+  const inodes = new Set();
+  for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    let txt;
+    try {
+      txt = fs.readFileSync(f, "utf8");
+      lu = true;
+    } catch {
+      continue;
+    }
+    for (const ligne of txt.split("\n").slice(1)) {
+      const c = ligne.trim().split(/\s+/);
+      if (c.length >= 10 && c[3] === "0A" && parseInt(c[1].split(":").pop(), 16) === port) inodes.add(c[9]);
+    }
+  }
+  return lu ? inodes : null;
+}
+
+/** Le PID et tous ses descendants, lus dans /proc/<pid>/stat. */
+function pidsDescendants(racine) {
+  let entrees;
+  try {
+    entrees = fs.readdirSync("/proc").filter((e) => /^\d+$/.test(e));
+  } catch {
+    return [String(racine)];
+  }
+  const parents = [];
+  for (const e of entrees) {
+    try {
+      const st = fs.readFileSync(`/proc/${e}/stat`, "utf8");
+      parents.push([e, st.slice(st.lastIndexOf(")") + 2).split(" ")[1]]);
+    } catch {
+      /* processus disparu entre deux lectures */
+    }
+  }
+  const out = [String(racine)];
+  for (let i = 0; i < out.length; i++) for (const [pid, ppid] of parents) if (ppid === out[i]) out.push(pid);
+  return out;
+}
+
+/** true : `pid` (ou un descendant) tient l'ecoute de `port` ; false : non ; null : non mesurable. */
+function portTenuPar(port, pid) {
+  const inodes = inodesEnEcoute(port);
+  if (inodes === null) return null;
+  if (inodes.size === 0) return false;
+  for (const p of pidsDescendants(pid)) {
+    let fds;
+    try {
+      fds = fs.readdirSync(`/proc/${p}/fd`);
+    } catch {
+      continue;
+    }
+    for (const fd of fds) {
+      let cible;
+      try {
+        cible = fs.readlinkSync(`/proc/${p}/fd/${fd}`);
+      } catch {
+        continue;
+      }
+      const m = cible.match(/^socket:\[(\d+)\]$/);
+      if (m && inodes.has(m[1])) return true;
+    }
+  }
+  return false;
+}
+
+/** Le port accepte-t-il une connexion locale ? (repli quand la propriete n'est pas mesurable) */
+function portOuvert(port) {
+  return new Promise((resolve) => {
+    const sock = net.connect({ host: "127.0.0.1", port });
+    const fin = (ok) => {
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.once("connect", () => fin(true));
+    sock.once("error", () => fin(false));
+    sock.setTimeout(500, () => fin(false));
+  });
+}
+
+/** Borne de l'attente d'ecoute d'un demon partage (ms). Supposee : aucune mesure de liaison du vrai qmd. */
+const DEMON_ECOUTE_MAX_MS = Number(process.env.ROSTER_DEMON_ECOUTE_MS) || 30_000;
+
+/**
+ * Appelle `onPret(propriete)` une fois que `d` ecoute SON port. Rien si l'enfant
+ * meurt, si l'arret commence, ou si la borne passe (un echec est alors emis).
+ * sabotage demons-ecoute-sans-proprietaire : un port ouvert suffit, qui qu'il soit.
+ */
+function attendreEcoutePropre(d, port, nom, onPret) {
+  const debut = Date.now();
+  const vivant = () => Boolean(d.pid) && d.exitCode === null && d.signalCode === null;
+  const essayer = async () => {
+    if (!vivant() || demonsEnArret) return;
+    let propriete = null;
+    if (sabotaged("demons-ecoute-sans-proprietaire")) {
+      if (await portOuvert(port)) propriete = "non-verifiee";
+    } else {
+      const tenu = portTenuPar(port, d.pid);
+      if (tenu === true) propriete = "mesuree";
+      else if (tenu === null && (await portOuvert(port))) propriete = "non-mesurable";
+    }
+    if (!vivant() || demonsEnArret) return;
+    if (propriete) return onPret(propriete);
+    if (Date.now() - debut > DEMON_ECOUTE_MAX_MS) {
+      write({
+        event: `${nom}.http-echec`,
+        params: { message: `aucune ecoute propre sur ${port} apres ${DEMON_ECOUTE_MAX_MS} ms`, pid: d.pid },
+      });
+      return;
+    }
+    setTimeout(essayer, 150).unref?.();
+  };
+  essayer();
+}
+
+/**
+ * Suit la FIN d'un demon partage, par toutes ses voies. `terminer` ne court
+ * qu'une fois : `exit` puis `close` sur une sortie ordinaire, `error` puis
+ * `close` sur un binaire introuvable (pas de `exit` du tout, mesure du 15/09).
+ * Pas de relance sur ENOENT : le binaire ne reapparaitra pas en une seconde.
+ * `garderUrlSurErreur` rejoue l'etat d'avant le 15/09 (levier demons-ready-au-spawn).
+ */
+function suivreFinDeDemon(d, { nom, garderUrlSurErreur, liberer, relancer, relances }) {
+  let fini = false;
+  const terminer = (evenement, params, relancable) => {
+    if (fini) return;
+    fini = true;
+    write({ event: `${nom}.${evenement}`, params });
+    liberer();
+    relancer(relancable);
+  };
+  d.on("error", (e) => {
+    if (garderUrlSurErreur) {
+      write({ event: `${nom}.http-echec`, params: { message: String(e?.message || e) } });
+      return;
+    }
+    terminer("http-echec", { message: String(e?.message || e), code: e?.code ?? null }, e?.code !== "ENOENT");
+  });
+  d.on("exit", (code, signal) => terminer("http-exit", { code, signal, relances: relances() }, true));
+  if (!garderUrlSurErreur) {
+    d.on("close", (code, signal) => terminer("http-exit", { code, signal, relances: relances() }, false));
+  }
+}
+
+/** Vrai des que l'arret a commence : plus aucune relance, plus aucune URL donnee. */
+let demonsEnArret = false;
+/** PID effectivement signales : la trace de ce qui a ete tue, et la garde contre un second signal. */
+const demonsSignales = new Set();
+
+/**
+ * ARRETE LES DEMONS PARTAGES, par n'importe laquelle des trois voies de sortie
+ * (signal, fin de stdin, exit). Relances coupees AVANT le kill ; idempotente ;
+ * jamais de signal a un enfant deja mort, dont le PID pourrait avoir ete
+ * reattribue ; rend la liste de ce qui a ete signale. Entierement synchrone.
+ * sabotage demons-survivent-a-la-fermeture-stdin : la fin de stdin et le handler
+ * exit n'arretent plus rien, seuls les signaux le font (l'etat d'avant le 15/09).
+ */
+function arreterDemonsPartages(voie) {
+  try {
+    if (sabotaged("demons-survivent-a-la-fermeture-stdin") && (voie === "stdin" || voie === "exit")) return [];
+    demonsEnArret = true;
+    qmdRelances = 99;
+    vaultRelances = 99;
+    const signales = [];
+    for (const [nom, d] of [["qmd", qmdDaemon], ["vault", vaultDaemon]]) {
+      if (!d?.pid || demonsSignales.has(d.pid)) continue;
+      if (d.exitCode !== null || d.signalCode !== null) continue;
+      if (d.kill("SIGTERM")) {
+        demonsSignales.add(d.pid);
+        signales.push({ nom, pid: d.pid, voie });
+      }
+    }
+    qmdHttpUrl = null;
+    vaultHttpUrl = null;
+    return signales;
+  } catch {
+    // Handler exit appele avant la declaration des demons (sortie tres precoce) :
+    // il n'y a alors rien a arreter.
+    return [];
+  }
+}
+
 // LEVIER C (mutualisation MCP, mesure 20/08) : UN seul serveur qmd en HTTP,
 // partage par tous les agents, au lieu d'un qmd stdio par agent (~98 Mo/agent
 // economises). qmd est READ-ONLY (recherche) -> multi-clients HTTP sans souci
 // de concurrence ni d'isolation (tous lisent le meme index, deja le cas). Le
 // daemon reste chaud -> supprime aussi le cold-start qmd de ~70s. Lance APRES
 // le verrou (donc par la seule instance vivante), avant supervisor.ready.
-// `qmdHttpUrl` reste null si le daemon n'a pas pu demarrer -> les agents
+// `qmdHttpUrl` reste null si le daemon n'a pas pu demarrer, ET tant que son
+// ecoute n'est pas mesuree (retouches R3, 15/09) -> les agents forkes avant
 // gardent leur qmd stdio (degradation gracieuse).
 const QMD_HTTP_PORT = Number(process.env.ROSTER_QMD_HTTP_PORT) || 9800;
 const QMD_BIN = process.env.ROSTER_QMD_BIN || "qmd";
@@ -5662,6 +5871,7 @@ let qmdRelances = 0;
 function demarrerQmdPartage() {
   // Levier de falsif : pas de daemon -> chaque agent respawne son qmd stdio.
   if (sabotaged("qmd-http-partage-absent")) return;
+  if (demonsEnArret) return;
   let d;
   try {
     d = spawn(QMD_BIN, ["mcp", "--http", "--port", String(QMD_HTTP_PORT)], {
@@ -5674,20 +5884,39 @@ function demarrerQmdPartage() {
     return;
   }
   qmdDaemon = d;
-  qmdHttpUrl = `http://127.0.0.1:${QMD_HTTP_PORT}/mcp`;
+  const url = `http://127.0.0.1:${QMD_HTTP_PORT}/mcp`;
   d.stderr?.on("data", () => {}); // draine, ne bloque pas le pipe
-  d.on("error", (e) => write({ event: "qmd.http-echec", params: { message: String(e?.message || e) } }));
-  d.on("exit", (code) => {
-    write({ event: "qmd.http-exit", params: { code, relances: qmdRelances } });
-    qmdHttpUrl = null;
-    qmdDaemon = null;
+  // sabotage demons-ready-au-spawn : l'URL et ready des le spawn (etat d'avant le 15/09).
+  const auSpawn = sabotaged("demons-ready-au-spawn");
+  if (auSpawn) {
+    qmdHttpUrl = url;
+    write({ event: "qmd.http-ready", params: { url, port: QMD_HTTP_PORT } });
+  }
+  suivreFinDeDemon(d, {
+    nom: "qmd",
+    garderUrlSurErreur: auSpawn,
+    liberer: () => {
+      if (qmdDaemon === d) {
+        qmdDaemon = null;
+        qmdHttpUrl = null;
+      }
+    },
     // Relance bornee : au-dela, on renonce et les agents retombent en stdio.
-    if (qmdRelances < 5 && !sabotaged("qmd-http-partage-absent")) {
-      qmdRelances++;
-      setTimeout(() => demarrerQmdPartage(), 1000).unref?.();
-    }
+    relancer: (relancable) => {
+      if (relancable && !demonsEnArret && qmdRelances < 5 && !sabotaged("qmd-http-partage-absent")) {
+        qmdRelances++;
+        setTimeout(() => demarrerQmdPartage(), 1000).unref?.();
+      }
+    },
+    relances: () => qmdRelances,
   });
-  write({ event: "qmd.http-ready", params: { url: qmdHttpUrl, port: QMD_HTTP_PORT } });
+  if (!auSpawn) {
+    attendreEcoutePropre(d, QMD_HTTP_PORT, "qmd", (propriete) => {
+      if (qmdDaemon !== d) return;
+      qmdHttpUrl = url;
+      write({ event: "qmd.http-ready", params: { url, port: QMD_HTTP_PORT, pid: d.pid, propriete } });
+    });
+  }
 }
 
 // LEVIER D (mutualisation vault) : UN seul mcpvault READ-ONLY partage derriere
@@ -5698,7 +5927,8 @@ function demarrerQmdPartage() {
 // est --read-only (outils de mutation absents ET mutations rejetees, prouve le
 // 20/08 : 11 outils vs 18, write_note "disabled in read-only mode", 0 effet
 // disque, controle positif inclus). `vaultHttpUrl` reste null si le pont n'a pas
-// demarre -> les lecteurs gardent leur mcpvault stdio (degradation gracieuse).
+// demarre, ET tant que son ecoute n'est pas mesuree (retouches R3, 15/09) -> les
+// lecteurs forkes avant gardent leur mcpvault stdio (degradation gracieuse).
 const VAULT_HTTP_PORT = Number(process.env.ROSTER_VAULT_HTTP_PORT) || 9810;
 const MCP_PROXY_BIN = process.env.ROSTER_MCP_PROXY_BIN || "mcp-proxy";
 const MCPVAULT_BIN =
@@ -5711,6 +5941,7 @@ let vaultRelances = 0;
 function demarrerVaultPartage() {
   // Levier de falsif : pas de daemon -> chaque lecteur respawne son mcpvault stdio.
   if (sabotaged("vault-partage-absent")) return;
+  if (demonsEnArret) return;
   // Levier de falsif du PILIER : sans --read-only, le serveur partage accepte
   // les ecritures -> un LECTEUR pourrait ecrire -> l'ecrivain unique s'effondre.
   const readOnly = !sabotaged("vault-partage-ecriture-ouverte");
@@ -5727,20 +5958,39 @@ function demarrerVaultPartage() {
     return;
   }
   vaultDaemon = d;
-  vaultHttpUrl = `http://127.0.0.1:${VAULT_HTTP_PORT}/mcp`;
+  const url = `http://127.0.0.1:${VAULT_HTTP_PORT}/mcp`;
   d.stderr?.on("data", () => {}); // draine, ne bloque pas le pipe
-  d.on("error", (e) => write({ event: "vault.http-echec", params: { message: String(e?.message || e) } }));
-  d.on("exit", (code) => {
-    write({ event: "vault.http-exit", params: { code, relances: vaultRelances } });
-    vaultHttpUrl = null;
-    vaultDaemon = null;
+  // sabotage demons-ready-au-spawn : l'URL et ready des le spawn (etat d'avant le 15/09).
+  const auSpawn = sabotaged("demons-ready-au-spawn");
+  if (auSpawn) {
+    vaultHttpUrl = url;
+    write({ event: "vault.http-ready", params: { url, port: VAULT_HTTP_PORT, readOnly } });
+  }
+  suivreFinDeDemon(d, {
+    nom: "vault",
+    garderUrlSurErreur: auSpawn,
+    liberer: () => {
+      if (vaultDaemon === d) {
+        vaultDaemon = null;
+        vaultHttpUrl = null;
+      }
+    },
     // Relance bornee : au-dela, on renonce et les lecteurs retombent en stdio.
-    if (vaultRelances < 5 && !sabotaged("vault-partage-absent")) {
-      vaultRelances++;
-      setTimeout(() => demarrerVaultPartage(), 1000).unref?.();
-    }
+    relancer: (relancable) => {
+      if (relancable && !demonsEnArret && vaultRelances < 5 && !sabotaged("vault-partage-absent")) {
+        vaultRelances++;
+        setTimeout(() => demarrerVaultPartage(), 1000).unref?.();
+      }
+    },
+    relances: () => vaultRelances,
   });
-  write({ event: "vault.http-ready", params: { url: vaultHttpUrl, port: VAULT_HTTP_PORT, readOnly } });
+  if (!auSpawn) {
+    attendreEcoutePropre(d, VAULT_HTTP_PORT, "vault", (propriete) => {
+      if (vaultDaemon !== d) return;
+      vaultHttpUrl = url;
+      write({ event: "vault.http-ready", params: { url, port: VAULT_HTTP_PORT, readOnly, pid: d.pid, propriete } });
+    });
+  }
 }
 
 ensureWorkspace();
@@ -5872,5 +6122,10 @@ process.stdin.on("end", () => {
   for (const conn of connectors.values()) conn.stop();
   for (const slug of registry.keys()) stopAgent(slug);
   assetWatcher.disarm();
+  // LA VOIE PAR LAQUELLE TOUS LES TESTS ARRETENT LEUR SUPERVISEUR, et elle ne
+  // tuait pas les demons partages : sonde du 15/09 sur ports libres, les memes
+  // PID vivaient et ecoutaient 4 s apres la sortie. Environ 75 lanceurs de
+  // test fuyaient ainsi sur 9800/9810.
+  arreterDemonsPartages("stdin");
   process.exit(0);
 });

@@ -1140,6 +1140,17 @@ export const SABOTAGES = {
     "gitActivity rend la longueur de la liste de commits (tronquee a 10) comme nombre total : un depot de 12 commits en affiche 10.",
   "commits-total-somme-partielle":
     "le total d'un projet ignore ses depots non mesures et rend la somme des autres comme un total : un depot superficiel disparait du compte sans que rien ne le dise.",
+
+  // --- cycle de vie des demons partages (retouches R3 du lot 4, 15/09) ---
+  //
+  // Un levier par garantie, chacun remet l'etat d'avant le 15/09 sur SA moitie
+  // seulement. Juges par sidecar/test-demons-partages.mjs.
+  "demons-ready-au-spawn":
+    "l'URL d'un demon partage est donnee et ready emis des le spawn, et une erreur ne la retire pas : un binaire introuvable laisse l'URL posee sur un port mort, et un agent la recoit.",
+  "demons-ecoute-sans-proprietaire":
+    "l'ecoute d'un demon partage est acceptee des que son port est ouvert, sans verifier qu'il le tient : un ecouteur etranger recoit les agents du superviseur.",
+  "demons-survivent-a-la-fermeture-stdin":
+    "la fin de stdin et le handler exit n'arretent plus les demons partages, seuls les signaux le font : un superviseur arrete par fin de stdin laisse ses demons ecouter.",
 };
 
 /**

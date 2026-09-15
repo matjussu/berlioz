@@ -1540,6 +1540,33 @@ const CASES = [
     sabotage: "oauth-callback-muet",
     breaks: "le pont n'ecrit plus le retour /oauth-callback sur stdin du superviseur : le code n'arrive jamais, aucune connexion",
   },
+  // ---- Cycle de vie des demons partages (retouches R3 du lot 4, 15/09) ----
+  // Un levier par garantie, juges par sidecar/test-demons-partages.mjs sur des
+  // ports libres, avec une doublure de demon et un temoin par scenario.
+  {
+    id: "DEMONS-ECOUTE-PROPRE",
+    guarantee:
+      "une URL de demon partage n'est donnee aux agents qu'une fois l'ecoute tenue par CE demon (inode LISTEN retrouve dans les fd de l'enfant) : un port tenu par un etranger ne donne ni ready ni URL",
+    script: "test-demons-partages.mjs",
+    sabotage: "demons-ecoute-sans-proprietaire",
+    breaks: "un port ouvert suffit, qui qu'il soit : l'agent forke recoit l'URL d'un ecouteur etranger",
+  },
+  {
+    id: "DEMONS-READY-MESURE",
+    guarantee:
+      "ni ready ni URL au spawn : un binaire introuvable (ENOENT, qui n'emet jamais 'exit') ne laisse aucune URL posee, et l'URL tombe sur 'error' comme sur 'exit'",
+    script: "test-demons-partages.mjs",
+    sabotage: "demons-ready-au-spawn",
+    breaks: "l'URL et ready partent au spawn et survivent a l'erreur : l'agent recoit une URL sur un port mort (l'etat de la prod le 15/09)",
+  },
+  {
+    id: "DEMONS-ARRET-STDIN",
+    guarantee:
+      "un superviseur arrete par fin de stdin arrete ses demons partages : 0 processus marque et 0 ecoute apres la sortie, temoin positif avant",
+    script: "test-demons-partages.mjs",
+    sabotage: "demons-survivent-a-la-fermeture-stdin",
+    breaks: "seuls les signaux arretent les demons : chaque test qui ferme stdin laisse ses demons ecouter (la fuite 9800/9810 du 15/09)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");
