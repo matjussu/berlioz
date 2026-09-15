@@ -2119,6 +2119,93 @@ atteint l'ouverture du systeme, la meme qui ouvre deja « Boîte → » au burea
 recette live. Le rendu du bouton et du panneau en mode sombre n'est pas mesure (jetons inverses par
 lecture). Captures : aucune, regard de Matteo a la recette.
 
+**Lot 4, retouches de recette R2 : nombre de commits et barre de specs allegee** (ordre
+`2026-09-15-1108`, deuxieme sous-PR). Base `fdc4cad` (R1, mergee en #204 dans main `31fb67a`), branche
+`feature/berlioz-v7-lot4-retouches-r2`. Code et vecteurs : 7 fichiers, 221 insertions, 136 suppressions
+(commit `1c52678`), plus cette section. Au deploy : MOTEUR ET FRONT.
+
+**La demande.** Point 2 de la recette du 15/09 : garder Statut, Créé et Dernière activité ; retirer
+Agents, Ouvertes, Livrées cette sem., Clos et Branche ; ajouter le nombre de commits (total du depot) ;
+la barre des langages a droite. Decoupe revue par Jarvis (15/09, 12h11) : R2 = la recette seule ; le
+cycle de vie des demons partages part en R3.
+
+**Mesure avant de coder.**
+- Le digest n'exposait qu'une liste : `gitActivity` fait `git log -10`. Sa longueur n'est pas un total :
+  TOUCHE MOTEUR NECESSAIRE.
+- Sonde sur ce depot : liste de 10, `commits_total` 787 ; temoin `git rev-list --count HEAD` : 787.
+- Un projet peut avoir plusieurs depots. Tranche avec Jarvis : somme sur tous, `null` en entier si un seul
+  n'est pas mesure (jamais une somme partielle presentee comme un total).
+
+**Ce qui est livre.**
+1. `gitActivity.commits_total` : `git rev-list --count HEAD`, `null` sur un depot superficiel
+   (`git rev-parse --is-shallow-repository`) ou si git echoue.
+2. `metadonnees.commits_total` : la somme, `null` des qu'un depot n'est pas mesure, `null` sans depot
+   (l'ecran distingue les deux par `repos`). Types `RepoActivity` et `Metadonnees` completes.
+3. Specbar : Statut, Créé, Dernière activité, Commits (`data-spec="commits"`, `NonMesure` sur `null`,
+   absente sans depot), puis la barre des langages a droite (`.rk-spec--lang`, deja en `margin-left: auto`).
+4. Leviers moteur `commits-total-extrapole` et `commits-total-somme-partielle`.
+
+**Retire au titre de D7.** Les specs Agents, Ouvertes, Livrées cette sem., Clos, et Branche avec son
+indicateur « N modifié(s) », leurs calculs (`open`, `clos`, `doneThisWeek`, `involved`, `repo`),
+`WEEK_MS` et l'import `estOuvert` / `estClos` de la fiche. La marque `data-compteur` disparait du bureau.
+La branche et l'etat de proprete ne se lisent plus au bureau ; le telephone les affiche toujours
+(`mobile/public/index.html` l.810-812). `accord-surfaces` : A0, A2 et A3 retires, avec le pont et Vite
+qui ne servaient que le bureau ; A4 et A5 jugent le telephone contre le decor.
+
+**SIGNALE, hors demande.** La pastille du bandeau « Dépôt » compte la liste lue (au plus 10), pas
+l'histoire : a cote d'une spec « Commits 787 », un « 10 » peut se lire comme un total. Le commentaire
+le dit ; son sort est a trancher a la recette.
+
+**Preuves.** Runs avec `ROSTER_QMD_BIN` et `ROSTER_MCP_PROXY_BIN` pointes vers un binaire absent
+(decision Jarvis, en attendant R3) ; 0 ecoute sur 9800/9810 apres chaque run, temoin 8790.
+- `tsc` 0 ; `test:unit` **368/368** ; `verify:jetons` **8/8**.
+- `test-projet` 84 -> **91/91** (+7, D18 : temoin liste a 10 ; 12 au depot et au projet ; temoin clone
+  lisible ; superficiel = `null` ; temoin deux depots = 14 ; mixte = `null` ; sans depot = `null`).
+  Falsifications : `commits-total-extrapole` **87 OK / 4 FAIL** (D18a rend 10, D18b rend 1, le temoin
+  D18c rend 12 pour 14, D18c rend 11) ; `commits-total-somme-partielle` **89 OK / 2 FAIL** (D18b : le
+  projet rend 0 ; D18c : 12).
+- `verify:projets` 20 -> **23/23** (+3, P1d : temoin specbar lue ; specs retirees absentes et 0
+  `data-compteur` ; Commits egal a `git rev-list` du depot).
+- `accord-surfaces` 7 -> 4 verdicts : **3 OK / 1 FAIL**, A6, rouge sur main (ci-dessous).
+- `verify:berlioz` **27 OK / 4 FAIL, memes noms que le plancher** (31 controles, inchange depuis R1).
+
+**A6 D'ACCORD-SURFACES : ROUGE SUR MAIN, PARQUE.** Un ecouteur de reponses sur le decor du vecteur ne
+voit qu'un 501, `/api/rejets`, demande a l'ouverture de l'ecran projet du telephone (0 avant). Le decor
+ne branche pas `listerRejets` (la prod le fait, `supervisor.mjs` l.1585) ; l'ecran le lit depuis
+`451385c` (02/08) et le vecteur n'a pas change depuis le 19/08. A/B sur les fichiers de main `31fb67a`
+(fiche et vecteur restaures, temoin : 3 `data-compteur` presents) : A0 a A5 verts, **A6 rouge, meme
+501**. Un premier A/B (vecteur de main lance contre le front de R2) est mort a l'attente des compteurs :
+inconcluant, non compte. GESTE A FAIRE, non fait : brancher `listerRejets: () => retoursRejetes(WS)`
+dans le decor, comme `surfaces-filtrantes`.
+
+**FUITE 9800/9810 : CAUSE RACINE MESUREE, correctif en R3.** Sonde sur ports libres (19800, 19810,
+19792), marque = un espace propre : superviseur lance, qmd, mcp-proxy et mcpvault ecoutent (temoin
+positif) ; `stdin.end()` ; sortie en code 0 ; 4 s apres, les MEMES PID vivent et ecoutent toujours.
+Lecture : le handler `process.stdin.on("end")` (`supervisor.mjs` l.5867-5876) sort sans tuer
+`qmdDaemon` ni `vaultDaemon` ; seule `sortieOrdonnee` (SIGTERM, SIGINT, SIGHUP) les tue. Inventaire par
+grep, sans suivre les imports : environ 75 fichiers lancent le superviseur ou le pont, aucun ne neutralise
+`ROSTER_QMD_BIN` hors `pont-de-test`. Verification demandee par Jarvis AVANT correctif : aucun chemin ne
+compte sur la survie des demons par conception, mais une ADOPTION ACCIDENTELLE existe - l'URL est posee
+au spawn, avant liaison, et qmd sort en 680 ms, mcp-proxy en 878 ms sur un port deja pris. D'ou R3, dans
+l'ordre : (a) une URL seulement apres ecoute mesuree de SON demon, (b) une fonction d'arret unique.
+Garde statique contre la recidive : nomme ici, non code (decision Jarvis). Mon premier nettoyage de sonde
+(`grep -qs` sur `/proc/*/environ`) n'a rien trouve alors que `ss` voyait deux ecoutes : c'est le compte
+d'apres qui l'a dit.
+
+**ANOMALIE DE PROD, mesuree en lecture seule, hors R2 et R3** (lot d'environnement pose a Matteo par
+Jarvis). Le superviseur de prod n'a aucun demon partage. Avec son HOME, son PATH et son node
+(`/usr/bin/node` v20.20.2), sur ports libres : `qmd mcp --http` sort en code 1 en 795 ms
+(`better_sqlite3.node` compile pour l'ABI 127, Node 22, alors que ce Node exige 115) ; `mcp-proxy` rend
+`ENOENT` en 143 ms, `error` puis `close` et AUCUN `exit`. Le handler qui remet `vaultHttpUrl` a `null`
+ne court donc jamais : l'URL reste posee sur 9810 mort, et `vault.http-ready` est emis quand meme.
+Stderr des demons draine puis jete, evenements relayes au front, qui ne les lit pas : silence total.
+Impact aujourd'hui : seul l'agent `jarvis` declare `qmd` et `obsidian-vault` ; il est l'ecrivain du
+vault et garde son stdio ; il perd `qmd` aussi en stdio sous cet environnement (mesure de Jarvis). Ce que
+le SDK fait d'un serveur MCP mort : non mesure.
+
+**Ce que R2 ne prouve pas.** Le rendu au bureau (recette live). La spec « Commits » sur un projet reel a
+plusieurs depots (teste en node seulement). Regression complete non jouee (decision Matteo du 15/09).
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
