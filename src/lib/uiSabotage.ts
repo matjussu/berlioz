@@ -508,6 +508,15 @@ const SABOTAGES_UI = {
   // et elle seule.
   "reglages-porte-muette":
     "la tuile Intendance du hub des reglages ne fait plus rien au clic : la porte est peinte, elle ne s'ouvre pas",
+  // --- la reglette de liens de l'accueil (ordre 2026-09-15-2106, sous-lot 2, 15/09) ---
+  //
+  // UNE PORTE PEINTE QUI NE S'OUVRE PAS, encore : c'est le defaut le plus probable
+  // d'une rangee de liens, et aucun typecheck ne le voit. Sous ce levier les liens
+  // restent dessines, logos et noms compris, et le clic ne va plus jusqu'a
+  // ouvrirDehors. verify/reglette-liens.verif.mjs doit rougir sur son geste (D), et
+  // sur lui seul.
+  "reglette-lien-inerte":
+    "les liens de la reglette de l'accueil sont dessines et ne font rien au clic : aucun service ne s'ouvre, et rien ne le dit",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
