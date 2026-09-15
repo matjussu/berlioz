@@ -243,6 +243,10 @@ process.on("message", async (msg) => {
   // getContextUsage, agent-child.mjs). Formats exacts du SDK. Nul par defaut :
   // les autres vecteurs gardent leur `result` vide.
   if (process.env.BERLIOZ_CHILD_MESURES === "1") {
+    // Une categorie que le SDK 0.3.215 ne rend pas (sous-lot C, 16/09), sur demande du vecteur :
+    // le chemin « nom brut » de la vue /context doit etre charge par un vecteur, pas seulement teste
+    // en unitaire. Ses 2 000 tokens sont pris sur le libre : les sommes du decor tiennent.
+    const inconnue = process.env.BERLIOZ_CHILD_CATEGORIE_INCONNUE;
     process.send?.({
       type: "stream",
       payload: {
@@ -268,14 +272,37 @@ process.on("message", async (msg) => {
         rawMaxTokens: 200000,
         percentage: 62,
         model: "claude-opus-4-1-20250805",
+        // FORME REELLE (sous-lot C, 16/09), relevee dans la source de getContextUsage du
+        // binaire claude du SDK 0.3.215 : ordre des categories du SDK, `color` = cle de
+        // theme du CLI (jamais un hex), differees `isDeferred` HORS du total, agents,
+        // tampon d'autocompactage. Occupe hors differees = 124 000 = totalTokens (62 %) ;
+        // occupe + tampon + libre = 200 000. `agents[].source` et `memoryFiles[].type` :
+        // valeurs non relevees dans la source, gardees plausibles.
         categories: [
-          { name: "System prompt", tokens: 16000, color: "#999999" },
-          { name: "System tools", tokens: 28000, color: "#999999" },
-          { name: "Memory files", tokens: 18000, color: "#999999" },
-          { name: "Messages", tokens: 62000, color: "#999999" },
-          { name: "Free space", tokens: 76000, color: "#999999" },
+          { name: "System prompt", tokens: 3000, color: "promptBorder" },
+          { name: "System tools", tokens: 28000, color: "inactive" },
+          { name: "MCP tools", tokens: 4000, color: "cyan_FOR_SUBAGENTS_ONLY" },
+          { name: "MCP tools (deferred)", tokens: 9000, color: "inactive", isDeferred: true },
+          { name: "System tools (deferred)", tokens: 17600, color: "inactive", isDeferred: true },
+          { name: "Custom agents", tokens: 1000, color: "permission" },
+          { name: "Memory files", tokens: 18000, color: "claude" },
+          { name: "Skills", tokens: 8000, color: "warning" },
+          { name: "Messages", tokens: 62000, color: "purple_FOR_SUBAGENTS_ONLY" },
+          { name: "Autocompact buffer", tokens: 33000, color: "inactive" },
+          ...(inconnue ? [{ name: inconnue, tokens: 2000, color: "inactive" }] : []),
+          { name: "Free space", tokens: inconnue ? 41000 : 43000, color: "promptBorder" },
         ],
-        mcpTools: [{ name: "send_message", serverName: "claude-peers", tokens: 500 }],
+        mcpTools: [
+          { name: "send_message", serverName: "claude-peers", tokens: 1500, isLoaded: true },
+          { name: "list_peers", serverName: "claude-peers", tokens: 2500, isLoaded: true },
+          { name: "query-docs", serverName: "context7", tokens: 3000, isLoaded: false },
+          { name: "resolve-library-id", serverName: "context7", tokens: 3000, isLoaded: false },
+          { name: "read_pdf", serverName: "pdf-reader", tokens: 3000, isLoaded: false },
+        ],
+        agents: [
+          { agentType: "code-reviewer-dev", source: "projectSettings", tokens: 600 },
+          { agentType: "test-writer", source: "projectSettings", tokens: 400 },
+        ],
         memoryFiles: [{ path: "CLAUDE.md", type: "project", tokens: 18000 }],
       },
     });
