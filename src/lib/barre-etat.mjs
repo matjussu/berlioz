@@ -1,5 +1,6 @@
-// LA BARRE D'ETAT 1n ET LE DETAIL DU CONTEXTE 1q + 1r : ce que chaque cellule
-// dit, et ce qu'elle ne sait pas.
+// LA BARRE D'ETAT 1n ET LES COMPTEURS DU DETAIL 1r : ce que chaque cellule
+// dit, et ce qu'elle ne sait pas. (Le damier 1q est retire au sous-lot C de
+// l'ordre 2026-09-15-2053 : la vue facon /context vit dans contexte-detail.mjs.)
 //
 // Refonte V7, lot 2c (ordre du 11/09 14h20, go du 2c a 16h09). Maquette
 // berlioz-panneaux.js `sbarHTML` et `detailHTML` ; canva 1n, 1q et 1r. Module
@@ -139,50 +140,5 @@ export function compteursSession(usage, { sabote = false } = {}) {
     tours: usage.turns ?? 0,
     duree_ms: usage.duration_ms ?? 0,
     cout_usd: usage.cost_usd ?? 0,
-  };
-}
-
-export const CASES_DAMIER = 50;
-const PASTILLES = ["encre", "hachure", "hachure-orange", "orange"];
-const LIBRE = /free|libre/i;
-
-/**
- * Le damier du contexte (1q) : une case = la fenetre divisee par 50 (4K pour
- * 200K, comme la maquette ; 20K pour une fenetre d'un million). Les quatre plus
- * grosses categories ont chacune leur texture, les suivantes sont regroupees
- * sous "Autres" (texture a part, rien de fondu en silence). L'espace libre est
- * la categorie "Free space" de getContextUsage si elle est rendue, sinon la
- * fenetre moins l'occupe.
- *
- * @param {{ repartition: { categories: { name: string, tokens: number }[] } | null, fenetre: number | null }} e
- * @returns null quand la repartition n'est pas mesuree : pas de damier fabrique.
- */
-export function damierContexte({ repartition, fenetre }, { cases = CASES_DAMIER } = {}) {
-  if (!repartition || !(fenetre > 0)) return null;
-  const unite = fenetre / cases;
-  const occupees = (repartition.categories ?? [])
-    .filter((c) => !LIBRE.test(c.name) && (c.tokens ?? 0) > 0)
-    .sort((a, b) => b.tokens - a.tokens);
-  const tetes = occupees.slice(0, PASTILLES.length);
-  const reste = occupees.slice(PASTILLES.length);
-  const legende = tetes.map((c, i) => ({ nom: c.name, tokens: c.tokens, pastille: PASTILLES[i] }));
-  if (reste.length) {
-    legende.push({ nom: "Autres", tokens: reste.reduce((t, c) => t + c.tokens, 0), pastille: "cadre", detail: reste.map((c) => c.name) });
-  }
-  const casesRemplies = [];
-  for (const l of legende) {
-    const n = Math.round(l.tokens / unite);
-    for (let i = 0; i < n && casesRemplies.length < cases; i++) casesRemplies.push(l.pastille);
-  }
-  const occupe = legende.reduce((t, l) => t + l.tokens, 0);
-  const libreRendu = (repartition.categories ?? []).find((c) => LIBRE.test(c.name));
-  const libreTokens = libreRendu ? libreRendu.tokens : Math.max(0, fenetre - occupe);
-  while (casesRemplies.length < cases) casesRemplies.push("libre");
-  const pct = (t) => Math.round((t / fenetre) * 100);
-  return {
-    unite,
-    cases: casesRemplies,
-    legende: legende.map((l) => ({ ...l, pct: pct(l.tokens) })),
-    libre: { tokens: libreTokens, pct: pct(libreTokens) },
   };
 }

@@ -8,10 +8,13 @@
 // D2 du chronometre qui n'avait plus d'appelant, partent avec elle. "Zero
 // sous-agent s'ecrit 0" et "arrete sans canal : en veille" etaient des garanties
 // d'AFFICHAGE : zero se tait desormais, et le canal absent aussi.
+//
+// RETRAIT DU SOUS-LOT C, DIT : le damier 1q part avec son test D1. La vue facon
+// /context qui le remplace se teste dans contexte-detail.test.mjs.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CASES_DAMIER, cellulesBarre, compteursSession, damierContexte } from "./barre-etat.mjs";
+import { cellulesBarre, compteursSession } from "./barre-etat.mjs";
 
 const OBSERVE = {
   busy: true,
@@ -113,37 +116,4 @@ test("C2 FALSIFICATION cache-lu-cree-confondus : sous levier, les deux compteurs
   assert.notEqual(propre.cache_lu, propre.cache_cree);
   assert.equal(sabote.cache_lu, 1296000);
   assert.equal(sabote.cache_cree, 1296000, "le levier remet la somme de resumeUsage dans les deux cases");
-});
-
-test("D1 damier : 50 cases, une case = fenetre / 50, les quatre plus grosses categories puis Autres, le libre rendu", () => {
-  const repartition = {
-    categories: [
-      { name: "System prompt", tokens: 16000 },
-      { name: "System tools", tokens: 28000 },
-      { name: "Memory files", tokens: 18000 },
-      { name: "Messages", tokens: 62000 },
-      { name: "MCP tools", tokens: 4000 },
-      { name: "Free space", tokens: 72000 },
-    ],
-  };
-  const d = damierContexte({ repartition, fenetre: 200000 });
-  assert.equal(d.unite, 4000, "1 carre = 4K pour une fenetre de 200K, comme la maquette");
-  assert.equal(d.cases.length, CASES_DAMIER);
-  assert.deepEqual(
-    d.legende.map((l) => [l.nom, l.pastille, l.pct]),
-    [
-      ["Messages", "encre", 31],
-      ["System tools", "hachure", 14],
-      ["Memory files", "hachure-orange", 9],
-      ["System prompt", "orange", 8],
-      ["Autres", "cadre", 2],
-    ],
-  );
-  assert.deepEqual(d.legende.at(-1).detail, ["MCP tools"], "rien n'est fondu en silence : Autres dit ce qu'il contient");
-  assert.equal(d.cases.filter((c) => c === "encre").length, Math.round(62000 / 4000));
-  assert.deepEqual(d.libre, { tokens: 72000, pct: 36 });
-  assert.equal(d.cases.filter((c) => c === "libre").length, CASES_DAMIER - d.cases.filter((c) => c !== "libre").length);
-  assert.equal(damierContexte({ repartition: null, fenetre: 200000 }), null, "pas de repartition mesuree : pas de damier");
-  assert.equal(damierContexte({ repartition, fenetre: null }), null);
-  assert.equal(damierContexte({ repartition, fenetre: 1_000_000 }).unite, 20000, "une fenetre d'un million : 20K par case");
 });

@@ -26,23 +26,6 @@ export interface CompteursSession {
   cout_usd: number;
 }
 
-export interface EntreeLegende {
-  nom: string;
-  tokens: number;
-  pct: number;
-  pastille: "encre" | "hachure" | "hachure-orange" | "orange" | "cadre";
-  detail?: string[];
-}
-
-export interface Damier {
-  unite: number;
-  cases: string[];
-  legende: EntreeLegende[];
-  libre: { tokens: number; pct: number };
-}
-
-export declare const CASES_DAMIER: number;
-
 /** Contexte et modele toujours ; plan, sous-agents et canal quand ils ont quelque
  *  chose a dire. `masqueRempli` : levier `barre-masque-le-rempli`. */
 export declare function cellulesBarre(
@@ -69,8 +52,3 @@ export declare function compteursSession(
     | undefined,
   o?: { sabote?: boolean },
 ): CompteursSession | null;
-
-export declare function damierContexte(
-  e: { repartition: { categories: { name: string; tokens: number }[] } | null; fenetre: number | null },
-  o?: { cases?: number },
-): Damier | null;

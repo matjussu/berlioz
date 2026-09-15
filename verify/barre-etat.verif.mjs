@@ -9,19 +9,24 @@
 //   - PLUS DE CELLULE TOUR, meme pendant un tour : sa duree en direct est dans le
 //     fil (ActiviteEnCours.tsx), et elle y avance ;
 //   - UNE LIGNE A 480 PX (l'interim du 2a en faisait deux ou trois) ;
-//   - LE DETAIL 1q + 1r : damier de 50 cases (une case = fenetre / 50), legende,
-//     compteurs avec cache lu et cache cree SEPARES, cout cumule ; il s'ouvre
+//   - LE DETAIL : la vue facon /context (ordre 2026-09-15-2053, sous-lot C : titre mesure,
+//     barre segmentee proportionnelle, toutes les categories, differees hors du total,
+//     categorie inconnue ecrite sous son nom, depliables ; le damier est retire), puis les
+//     compteurs 1r avec cache lu et cache cree SEPARES et le cout cumule ; il s'ouvre
 //     et se ferme au meme geste, a Echap (sans fermer la fiche), au clic ailleurs ;
 //   - L'OUTIL EN ATTENTE D'ACCORD, que la cellule Outil de juillet disait et
 //     que la barre 1n n'a plus : la ligne "Attend votre accord" du fil le nomme,
 //     la cellule contexte dit la pause, et la barre tient encore sur une ligne ;
 //   - LES GARANTIES sous leur levier, dans le meme run : `barre-non-mesure-comme-zero`
 //     (temoin deplace sur le modele au sous-lot B), `barre-masque-le-rempli` (neuf)
-//     et `cache-lu-cree-confondus` doivent rougir.
+//     `cache-lu-cree-confondus`, `contexte-differes-comptes` et
+//     `contexte-categorie-inconnue-avalee` (sous-lot C) doivent rougir.
 //
 // DECOR : la doublure rend, sur demande (BERLIOZ_CHILD_MESURES), un `result`
 // porteur de compteurs et le contexte mesure (message `contexte-usage`), aux
-// formats exacts du SDK ; et un tour long sur marqueur pour le tour en direct.
+// formats exacts du SDK ; et un tour long sur marqueur pour le tour en direct. Au
+// sous-lot C, le contexte a la FORME REELLE du SDK 0.3.215 (ordre des categories,
+// differees, agents, tampon), plus une categorie inconnue (BERLIOZ_CHILD_CATEGORIE_INCONNUE).
 // ZERO QUOTA.
 
 import fs from "node:fs";
@@ -45,6 +50,7 @@ const pont = await demarrerPontDeTest({
   env: {
     ROSTER_CHILD_PATH: path.resolve("sidecar/test/berlioz-child.mjs"),
     BERLIOZ_CHILD_MESURES: "1",
+    BERLIOZ_CHILD_CATEGORIE_INCONNUE: "Nouvelle chose",
     BERLIOZ_CHILD_TOUR_LONG_SI: TOUR_LONG,
     BERLIOZ_CHILD_TOUR_LONG_MS: "3000",
   },
@@ -219,31 +225,88 @@ const cadreDetail = (page) =>
     const clesApres = Object.keys(b.cellules).join(",");
     check(clesApres === "contexte,modele,plan", `apres un tour : toujours contexte, modele et plan, rien d'autre (${clesApres})`);
 
-    // --- 3. LE DETAIL 1q + 1r ---
+    // --- 3. LE DETAIL : LA VUE FACON /context (ordre 2026-09-15-2053, sous-lot C), puis les compteurs 1r ---
+    // DECOR (doublure) : forme REELLE du SDK 0.3.215 - fenetre 200 000, occupe 124 000 (62 %) ; Messages 62 000,
+    // System tools 28 000, Memory files 18 000, Skills 8 000, MCP tools 4 000, System prompt 3 000, Custom agents
+    // 1 000, la categorie INCONNUE "Nouvelle chose" 2 000 ; tampon 33 000 ; libre 41 000 ; differees 9 000 et
+    // 17 600, hors du total ; 5 outils MCP, 2 agents, 1 fichier memoire.
     await page.click(`${FICHE} [data-action="contexte-detail"]`);
     await page.waitForFunction((f) => !!document.querySelector(`${f} [data-surface="contexte-detail"]`), FICHE, { timeout: 5000 });
     const detail = await page.evaluate((f) => {
       const d = document.querySelector(`${f} [data-surface="contexte-detail"]`);
-      const cases = [...d.querySelectorAll("[data-damier] [data-case]")].map((c) => c.getAttribute("data-case"));
-      const compte = (k) => cases.filter((c) => c === k).length;
       const cpt = (k) => d.querySelector(`[data-compteur="${k}"] .rk-compteur-v`)?.textContent.trim() ?? null;
       return {
         titre: d.querySelector(".rk-detail-titre")?.textContent ?? "",
-        cases: cases.length,
-        encre: compte("encre"),
-        libre: compte("libre"),
-        legende: [...d.querySelectorAll("[data-legende]")].map((l) => l.getAttribute("data-legende")),
-        pctLibre: d.querySelector('[data-legende="libre"] .rk-legende-pct')?.textContent.trim() ?? null,
+        segments: [...d.querySelectorAll("[data-barre-ctx] [data-segment]")].map((x) => ({
+          nom: x.getAttribute("data-segment"),
+          texture: x.getAttribute("data-texture"),
+          largeur: x.getBoundingClientRect().width,
+        })),
+        // La largeur INTERIEURE de la barre (sans sa bordure) : c'est elle que les segments se partagent.
+        interieur: d.querySelector("[data-barre-ctx]")?.clientWidth ?? 0,
+        autres: d.querySelector("[data-autres]")?.textContent.trim() ?? null,
+        lignes: [...d.querySelectorAll("[data-ligne-ctx]")].map((l) => ({
+          nom: l.getAttribute("data-ligne-ctx"),
+          pastille: l.querySelector("[data-pastille]")?.getAttribute("data-pastille") ?? null,
+          pct: l.querySelector(".rk-ctx-pct")?.textContent.trim() ?? null,
+        })),
+        depliables: Object.fromEntries(
+          [...d.querySelectorAll("[data-depliable]")].map((x) => [x.getAttribute("data-depliable"), x.querySelector("[data-nombre]")?.textContent.trim() ?? null]),
+        ),
+        damier: d.querySelectorAll("[data-damier], [data-case]").length,
         cacheLu: cpt("cache-lu"),
         cacheCree: cpt("cache-cree"),
         cout: cpt("cout"),
         expanded: document.querySelector(`${f} [data-action="contexte-detail"]`)?.getAttribute("aria-expanded"),
       };
     }, FICHE);
+    const FENETRE = 200000;
+    const SEGMENTS = [
+      ["Messages", 62000, "encre"],
+      ["System tools", 28000, "hachure"],
+      ["Memory files", 18000, "hachure-orange"],
+      ["MCP tools", 4000, "orange"],
+      ["Autres", 14000, "cadre"],
+      ["Autocompact buffer", 33000, "tiret"],
+      ["Free space", 41000, "libre"],
+    ];
+    const LIGNES = [
+      "Messages", "System tools", "Memory files", "Skills", "MCP tools", "System prompt", "Nouvelle chose", "Custom agents",
+      "Autocompact buffer", "Free space", "MCP tools (deferred)", "System tools (deferred)",
+    ];
+    const dits = (liste) => liste.map((x) => `${x.nom}:${x.texture}`).join(",");
+    const ligne = (n) => detail.lignes.find((l) => l.nom === n);
+    const differees = detail.lignes.filter((l) => /deferred/.test(l.nom));
     check(detail.expanded === "true", "le detail s'ouvre, et la cellule le dit (aria-expanded)");
-    check(detail.cases === 50 && /1 carré = 4/i.test(detail.titre), `1q : 50 cases, une case = 4K pour 200K ("${detail.titre}")`);
-    check(detail.encre === 16 && detail.libre === 50 - 32, `1q : Messages 62K = 16 cases d'encre, 18 cases libres (${detail.encre}, ${detail.libre})`);
-    check(detail.legende.join(",") === "Messages,System tools,Memory files,System prompt,libre" && detail.pctLibre === "38 %", `1q : legende et libre (${detail.legende.join(",")}, libre ${detail.pctLibre})`);
+    check(/^Fenêtre de contexte · 124\s?k \/ 200\s?k \(62 %\)$/.test(detail.titre), `/context : le titre dit l'occupe, la fenetre et le pourcentage mesures ("${detail.titre}")`);
+    check(detail.damier === 0, `/context : plus aucun damier (${detail.damier} case(s))`);
+    check(
+      dits(detail.segments) === SEGMENTS.map(([nom, , texture]) => `${nom}:${texture}`).join(","),
+      `/context, BARRE : les segments et leurs textures fixes, dans l'ordre (${dits(detail.segments)})`,
+    );
+    const ecarts = detail.segments.map((x, i) => Math.abs(x.largeur - ((SEGMENTS[i]?.[1] ?? 0) / FENETRE) * detail.interieur));
+    check(
+      detail.interieur > 0 && ecarts.length === SEGMENTS.length && Math.max(...ecarts) <= 1.5,
+      `/context, BARRE : chaque largeur proportionnelle a ses tokens, a 1,5 px pres (ecart max ${Math.max(...ecarts).toFixed(2)} px sur ${detail.interieur} px)`,
+    );
+    check(detail.autres === "Autres : Skills, System prompt, Nouvelle chose, Custom agents", `/context : les membres d'Autres sont ecrits ("${detail.autres}")`);
+    check(
+      detail.lignes.map((l) => l.nom).join(",") === LIGNES.join(","),
+      `/context, LISTE : toutes les categories - occupees par taille, tampon, libre, differees (${detail.lignes.map((l) => l.nom).join(",")})`,
+    );
+    check(ligne("Messages")?.pct === "31,0 %" && ligne("Free space")?.pct === "20,5 %", `/context, LISTE : parts a une decimale ("${ligne("Messages")?.pct}", "${ligne("Free space")?.pct}")`);
+    check(
+      differees.length === 2 && differees.every((l) => l.pct === "non compté"),
+      `/context : les differees sont hors du total, "non compte" (${differees.map((l) => l.pct).join(" / ")})`,
+    );
+    check(
+      ligne("Nouvelle chose")?.pastille === "cadre" && ligne("Nouvelle chose")?.pct === "1,0 %",
+      `/context : une categorie INCONNUE s'ecrit sous son nom brut, en cadre (${JSON.stringify(ligne("Nouvelle chose"))})`,
+    );
+    check(
+      detail.depliables["outils-mcp"] === "5" && detail.depliables.agents === "2" && detail.depliables.memoire === "1",
+      `/context : depliables Outils MCP, Agents personnalises, Fichiers memoire (${JSON.stringify(detail.depliables)})`,
+    );
     check(!!detail.cacheLu && !!detail.cacheCree && detail.cacheLu !== detail.cacheCree, `1r : cache lu et cache cree SEPARES ("${detail.cacheLu}" / "${detail.cacheCree}")`);
     check(/4,82/.test(detail.cout ?? "") && /\$/.test(detail.cout ?? ""), `1r : cout cumule ("${detail.cout}")`);
     // Le detail en entier dans la fiche, son titre visible. La capture prend le
@@ -400,6 +463,56 @@ const cadreDetail = (page) =>
     }, FICHE);
     check(!!c.lu && c.lu === c.cree, `TEMOIN : sous cache-lu-cree-confondus, les deux compteurs rendent "${c.lu}" / "${c.cree}" - la garantie rougit`);
     check(erreurs.length === 0, `page temoin cache : 0 erreur console (${erreurs.length})`);
+  } finally {
+    await s.close();
+  }
+}
+
+// ==========================================================================
+// TEMOINS DE LA VUE /context (sous-lot C) : chaque levier doit faire rougir SA garantie
+// ==========================================================================
+/** Ouvre le detail apres un tour mesure, et rend ses lignes et la legende d'Autres. */
+async function lireVue(page) {
+  await envoyer(page, "Un tour pour le temoin.");
+  const mesure = await attendreMesure(page);
+  await page.click(`${FICHE} [data-action="contexte-detail"]`);
+  await page.waitForFunction((f) => !!document.querySelector(`${f} [data-surface="contexte-detail"]`), FICHE, { timeout: 5000 });
+  const vue = await page.evaluate((f) => {
+    const d = document.querySelector(`${f} [data-surface="contexte-detail"]`);
+    return {
+      autres: d.querySelector("[data-autres]")?.textContent.trim() ?? "",
+      lignes: [...d.querySelectorAll("[data-ligne-ctx]")].map((l) => ({
+        nom: l.getAttribute("data-ligne-ctx"),
+        pct: l.querySelector(".rk-ctx-pct")?.textContent.trim() ?? null,
+      })),
+    };
+  }, FICHE);
+  return { mesure, ...vue };
+}
+{
+  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "contexte-differes-comptes" } });
+  try {
+    const v = await lireVue(page);
+    const differees = v.lignes.filter((l) => /deferred/.test(l.nom));
+    check(
+      v.mesure && /MCP tools \(deferred\)/.test(v.autres) && differees.length === 2 && differees.every((l) => l.pct !== "non compté"),
+      `TEMOIN : sous contexte-differes-comptes, les differees entrent dans la barre ("${v.autres}") et prennent une part (${differees.map((l) => l.pct).join(" / ")}) - les checks BARRE et "hors du total" rougissent`,
+    );
+    check(erreurs.length === 0, `page temoin differees : 0 erreur console (${erreurs.length})`);
+  } finally {
+    await s.close();
+  }
+}
+{
+  const { s, page, erreurs } = await nouvellePage({ initStorage: { "roster:ui-sabotage": "contexte-categorie-inconnue-avalee" } });
+  try {
+    const v = await lireVue(page);
+    const noms = v.lignes.map((l) => l.nom);
+    check(
+      v.mesure && noms.length > 0 && !noms.includes("Nouvelle chose"),
+      `TEMOIN : sous contexte-categorie-inconnue-avalee, la categorie inconnue disparait (${noms.length} lignes, "Nouvelle chose" absente) - le check INCONNUE rougit`,
+    );
+    check(erreurs.length === 0, `page temoin inconnue : 0 erreur console (${erreurs.length})`);
   } finally {
     await s.close();
   }

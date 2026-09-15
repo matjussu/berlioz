@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`)  ; B (barre) MERGE (#214, `587d6d4`) ; micro-fix de l'avatar en pause EN PR ; C (contexte) a venir ; UN SEUL deploy pour B, le micro-fix et C
+## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`)  ; B (barre) MERGE (#214, `587d6d4`) ; micro-fix de l'avatar en pause MERGE (#215, `5560ef1`) ; B et le micro-fix DEPLOYES le 16/09 a 00:48 ; C (contexte) EN PR, deploy demain
 
 > Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le
 > 15/09 au soir. Front-only. Trois sous-PR SEQUENTIELLES (A, B, C), chacune depuis `main` apres le
@@ -300,7 +300,7 @@ Dettes de B :
 - **Le levier « voile » du check FOND 1w n'est PAS porte en B** : il demande une branche de sabotage dans le dock, hors
   de la barre. Reste en carry-over (voir la dette de A ci-dessus).
 
-**Micro-fix avatar - un agent en pause porte le meme avatar sur toutes ses surfaces. EN PR (branche
+**Micro-fix avatar - un agent en pause porte le meme avatar sur toutes ses surfaces. MERGE (PR #215, `main` `5560ef1`), deploye le 16/09 a 00:48 avec B. (Branche
 `fix/berlioz-avatar-ecran-pause`, worktree `berlioz-wt-onglet-agent-avatar`, base `main` `7361161`, puis `main`
 `587d6d4` fusionne dans la branche en `cd2ebe2`).**
 
@@ -352,6 +352,61 @@ Preuves du micro-fix :
   `arrete` sans contradiction visible, pas de suite a donner.
 - Ce que ce fix ne prouve pas : l'agent EN FILE (actif) n'est lu par aucun vecteur navigateur, unitaire seulement ; le
   rendu WebView2.
+
+**Sous-lot C - contexte developpe, la vue facon /context. EN PR (branche `feature/berlioz-onglet-agent-c`, worktree
+`berlioz-wt-onglet-agent-c`, base `main` `5560ef1` : la branche en part, donc aucun merge a faire).**
+
+Cahier (ordre 2053, precise par Jarvis le 15/09 a 21h16, point 6) : le damier est remplace par la vue du CLI - barre
+segmentee, une ligne par categorie, differees a part, depliables « Outils MCP », « Agents personnalises », « Fichiers
+memoire » ; texture FIXE par categorie dans les remplissages de la charte, libelle toujours ecrit ; dans la BARRE les
+petites categories sous « Autres », dans la LISTE toutes les lignes ; mesures reelles seulement.
+
+**La forme du payload est MESUREE, pas supposee** : source de `getContextUsage` lue dans le binaire `claude` du SDK
+0.3.215 (16/09). Les categories arrivent dans cet ordre, chacune si elle pese - System prompt, System tools, MCP tools,
+MCP tools (deferred), System tools (deferred), Custom agents, Memory files, Skills, Messages, puis Autocompact buffer ou
+Compact buffer, puis Free space ; les `isDeferred` sont exclues du total ET de la grille PAR LE SDK ; `color` est une cle
+de theme du CLI (« promptBorder », « inactive »...), jamais une couleur affichable. NON mesure, et dit : les valeurs de
+`agents[].source` et de `memoryFiles[].type`. La doublure passe a cette forme (elle inventait `#999999`, sans differees,
+sans agents, sans tampon) et pose une categorie INCONNUE sur demande (`BERLIOZ_CHILD_CATEGORIE_INCONNUE`), pour qu'un
+vecteur CHARGE le chemin du nom brut au lieu de le laisser a l'unitaire.
+
+Table texture <-> categorie (fixe) : Messages encre ; System tools hachure ; Memory files hachure-orange ; MCP tools
+orange ; Autocompact buffer et Compact buffer tiret (reserve, pas occupe) ; Free space libre ; toute autre, inconnue
+comprise, cadre. **Seuil** `SEUIL_AUTRES` = 1 % de la fenetre : une categorie garde son segment si elle a une texture
+propre ET pese au moins 1 % (a 440 px de barre, 4,4 px, le plus petit segment qui se lit ; 0,2 % ferait moins d'un
+pixel) ; sa ligne garde sa texture dans la liste. Table et seuil a trancher par Matteo a la recette.
+
+Leviers : `contexte-differes-comptes` et `contexte-categorie-inconnue-avalee` (neufs, injectes dans le selecteur pur
+`vueContexte`) ; `contexte-detail-invente` et `cache-lu-cree-confondus` gardes. Retraits dits : `damierContexte`,
+`CASES_DAMIER` et le test D1 quittent `barre-etat.mjs` ; les regles `.rk-damier` et `.rk-legende*` quittent `index.css`,
+et le commentaire du hub des Reglages qui affirmait « `.rk-damier` existe deja » est corrige (regle 13).
+
+Preuves du sous-lot C :
+- **Reference : celle du micro-fix avatar, SANS re-run, parce que l'arbre le permet.** `git diff cd2ebe2 5560ef1` ne rend
+  que `BACKLOG.md` et une capture : le code de la base de C est celui sur lequel la preuve de l'avatar a tourne, sous
+  flock, le 16/09 - `verify:barre-agent` 33/0, `verify:jetons` 8/0, `test:unit` 400/400, build 0. Sur la base de C :
+  unitaires purs du contexte et de la barre 14/14.
+- **Apres, sur `7b6aba8`** (un run a la fois sous `flock`, avant-plan, garde memoire ; heure de PRISE du verrou) : tsc 0 ;
+  `test:unit` **408/408** (00:53:03 ; 400 - 1 test D1 retire + 9 neufs) ; `verify:barre-agent` **44/0** (00:52:04, puis
+  **44/0** a 00:58:46 sur l'arbre final) ; `verify:jetons` **8/0** (00:58:13) ; `verify:berlioz` 27 OK / 4 FAIL (00:53:34),
+  memes rouges mot pour mot que le plancher ; build exit 0 (00:59:34).
+- **UN ROUGE ATTRAPE PAR LE FILET, ET C'ETAIT LE MIEN** : `verify:jetons` 7 OK / 1 FAIL au premier passage (00:52:52) -
+  « classes definies sans porteur : rk-detail-ligne, rk-detail-plus ». Ces deux regles portaient la rangee du damier et
+  l'ancien bloc depliant ; ma reecriture ne les emploie plus. Retirees, rejeu 8/0, et les runs sensibles rejoues sur
+  l'arbre final.
+- **La barre est une mesure** : ecart maximal de 0,01 px sur 446 px entre la largeur de chaque segment et sa part de la
+  fenetre.
+- **Leviers vus rougir** (pages temoins du vecteur) : sous `contexte-differes-comptes`, « Autres » avale les differees
+  (« Autres : System tools (deferred), MCP tools (deferred), Skills, System prompt, Nouvelle chose, Custom agents ») et
+  elles prennent une part au lieu de « non compte » ; sous `contexte-categorie-inconnue-avalee`, la liste tombe a 11
+  lignes et « Nouvelle chose » disparait. Les trois leviers d'avant rougissent toujours.
+- **Fuite** : 18 releves (`/tmp/*`, avant et +10 s de chaque run), 0 ligne de processus portant un espace de test, temoin
+  du motif pose ; PID de prod identiques sur les 18 (pont 468495, 9800 468520, 9810 468524). **Ecart dit** : le critere
+  « cwd dans le worktree » du script pointait EN DUR sur le worktree du sous-lot A, donc il n'a pas couvert celui de C.
+  Controle direct a 01:00:59 : un seul processus, mon propre shell d'outil (temoin positif : le filet le voit). Script
+  corrige (`RELEVE_WORKTREE`).
+- **Ce que C ne prouve pas** : le rendu WebView2 ; les valeurs de `agents[].source` et `memoryFiles[].type` ; le visuel
+  lui-meme (table des textures et seuil), qui attend la recette de Matteo.
 
 ---
 
