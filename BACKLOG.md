@@ -2206,6 +2206,73 @@ le SDK fait d'un serveur MCP mort : non mesure.
 **Ce que R2 ne prouve pas.** Le rendu au bureau (recette live). La spec « Commits » sur un projet reel a
 plusieurs depots (teste en node seulement). Regression complete non jouee (decision Matteo du 15/09).
 
+**Lot 4, retouches R3 : cycle de vie des demons partages, URL apres ecoute mesuree et arret sur toutes
+les sorties** (ordre `2026-09-15-1108`, troisieme sous-PR, isolee de R2 par decision de Jarvis). Base main
+`aec7c41` (R1 et R2 mergees et deployees), branche `feature/berlioz-v7-lot4-retouches-r3`. Moteur et tests :
+5 fichiers, 660 insertions, 34 suppressions (commit `d2e78a5`), plus cette section. Au deploy : MOTEUR
+seul, aucun changement de front.
+
+**Pourquoi ce lot existe.** Deux defauts mesures le 15/09 pendant R1 et R2 (voir leurs sections) :
+- la sortie du superviseur par fin de stdin ne tuait pas ses demons partages : environ 75 lanceurs de test
+  fuyaient sur 9800/9810 ;
+- l'URL d'un demon etait donnee aux agents AU SPAWN, avant toute liaison : un port tenu par un autre la
+  donnait (adoption accidentelle), et un binaire introuvable la laissait posee pour toujours, parce qu'un
+  `spawn` en ENOENT emet `error` puis `close` et jamais `exit`. C'est l'etat de la prod ce jour-la.
+Verification demandee par Jarvis avant de coder : aucun chemin ne compte PAR CONCEPTION sur la survie des
+demons ; l'adoption accidentelle existe. D'ou l'ordre impose : (a) l'URL apres l'ecoute, puis (b) l'arret.
+
+**Mesure avant de coder.** L'instrument « port tenu par CE pid » a ete eprouve en lecture seule sur la prod
+avant d'etre ecrit dans le moteur : inode de la socket LISTEN lu dans `/proc/net/tcp[6]`, retrouve dans
+`/proc/<pid>/fd`. Temoin positif : le pont tient 8790. Controle negatif : le superviseur ne tient pas 8790.
+Second temoin : le superviseur tient 8792. Port sans ecoute : aucun inode.
+
+**Ce qui est livre (`supervisor.mjs`).**
+1. `attendreEcoutePropre` : l'URL n'est posee qu'une fois l'ecoute tenue par l'enfant ou l'un de ses
+   descendants (`propriete: "mesuree"`). Sans `/proc`, repli sur « enfant vivant et port ouvert »
+   (`propriete: "non-mesurable"`, dit dans l'evenement). Borne : `ROSTER_DEMON_ECOUTE_MS`, 30 s par defaut,
+   SUPPOSEE (aucune mesure du temps de liaison du vrai qmd).
+2. `suivreFinDeDemon` : l'URL tombe sur `error`, `exit` et `close`, une seule fois. Pas de relance sur
+   ENOENT. `qmd.http-ready` et `vault.http-ready` ne partent plus sur un echec.
+3. `arreterDemonsPartages(voie)` : relances coupees AVANT le SIGTERM, idempotente (un PID deja signale ou
+   un enfant deja mort n'est jamais resignale), trace des PID signales, entierement synchrone. Appelee par
+   `sortieOrdonnee` (et portee dans `supervisor.stopping`), par la fin de stdin et par le handler `exit`.
+4. Leviers `demons-ecoute-sans-proprietaire`, `demons-ready-au-spawn`,
+   `demons-survivent-a-la-fermeture-stdin`, declares dans `SABOTAGES` et au registre de `test:falsify`
+   (cas `DEMONS-ECOUTE-PROPRE`, `DEMONS-READY-MESURE`, `DEMONS-ARRET-STDIN`). La suite globale n'a PAS ete
+   lancee (regression complete non jouee) : les leviers ont ete joues un par un, ci-dessous.
+
+**LIMITE NOMMEE.** Un SIGKILL du superviseur ne passe par aucun handler : ses demons lui survivent.
+`verify/pont-de-test.mjs` garde donc sa neutralisation (`BINAIRE_ABSENT`).
+
+**Preuves.**
+- `sidecar/test-demons-partages.mjs` (neuf, ports LIBRES, doublure `sidecar/test/demon-partage-doublure.mjs`
+  a deux modes, agent = enfant espion) : **12/12**. Chaque garantie a son temoin dans le meme run :
+  - T1/T2 (temoins) : deux demons sains prets, propriete « mesuree », et l'agent forke recoit les deux URL ;
+  - S0 (temoin) : 2 demons vivants et 2 ecoutes avant l'arret ; S1, S1b, S2 : apres la fin de stdin, 0
+    demon, 0 processus marque (agent compris), 0 ecoute ;
+  - P0 (temoin) : ports tenus par un etranger, doublures VIVANTES sans liaison ; P1, P2 : aucun ready,
+    aucune URL a l'agent ;
+  - E0 (temoin) : deux ENOENT vus ; E1, E2 : aucun ready, aucune URL a l'agent.
+- Falsifications, une par garantie :
+  - `demons-ecoute-sans-proprietaire` : **9 OK / 3 FAIL** (P1, P2, et T1, dont la propriete devient
+    « non-verifiee ») ;
+  - `demons-ready-au-spawn` : **7 OK / 5 FAIL** (E1, E2 ; P1, P2, l'URL au spawn ne regarde aucun port ; T1,
+    sans propriete) ;
+  - `demons-survivent-a-la-fermeture-stdin` : **9 OK / 3 FAIL** (S1, S1b, S2).
+  Apres chaque run sous levier : 0 ecoute sur 9800/9810, 0 processus sur un espace de test.
+- PORTS REELS, sans neutralisation : `test:unit` **368/368**, puis 0 ecoute sur 9800/9810 et 0 processus
+  `/tmp/roster-*` (temoin 8790) ; `verify:projets` **23/23**, meme controle. Le matin du 15/09, ces deux
+  memes runs laissaient chacun 3 orphelins.
+- TEMOIN POSITIF de ce « 0 » : `test:unit` rejoue sous `demons-survivent-a-la-fermeture-stdin`, avec les
+  VRAIS binaires sur ports libres (19800/19810) : 3 orphelins (qmd, mcp-proxy, mcpvault) et 2 ecoutes. Le
+  scenario reel est donc bien exerce. Restes nettoyes par PID exact, marque relue : 0.
+- `tsc` exit 0 ; `verify:berlioz` **27 OK / 4 FAIL, memes noms que le plancher** (31 controles, inchange) : il passe par `pont-de-test`, qui neutralise les binaires, donc il exerce la voie ENOENT neuve dans un vrai pont.
+
+**Ce que R3 ne prouve pas.** Le temps de liaison du vrai qmd (borne de 30 s supposee). Le cas SIGKILL (non
+corrige). Le comportement en prod : les demons n'y demarrent pas tant que le lot d'environnement (node v22
+pour qmd, chemin de mcp-proxy) n'est pas fait ; au deploy de R3, on doit donc voir 0 demon ET 0 URL donnee,
+plus aucune URL morte. Le garde statique contre la recidive reste nomme, non code.
+
 ## 0-undevicies. Medias SORTANTS dans la vue conversation (2026-09-09) - MERGE (PR #168, 18:27Z), DEPLOYE (front + moteur) ET VALIDE LIVE - CLOS
 
 > Ordre `2026-09-09-1956`. Le fil ne montrait qu'une moitie de conversation : une photo que Matteo
