@@ -22,5 +22,12 @@ export declare function capterPulse(
 /** { clefArete -> dernier at } pour styleArete. */
 export declare function traficDepuisPulses(pulses: Pulse[]): Record<string, number>;
 
-/** Les pulses dont le point circule encore (age < duree). */
+/** Les pulses dont le paquet circule encore (age < duree). */
 export declare function pulsesActifs(pulses: Pulse[], now: number, dureeMs: number): Pulse[];
+
+/** Echeances de redessin : un paquet en course (images) et la prochaine fin de fraicheur (minuteur). */
+export declare function prochainReveil(
+  pulses: Pulse[],
+  now: number,
+  opts: { dureeMs: number; fenetreMs: number },
+): { enCourse: boolean; dansMs: number | null };

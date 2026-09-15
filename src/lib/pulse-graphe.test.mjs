@@ -8,15 +8,18 @@
 // (interpolation le long du trace) est du rendu.
 //
 // PAS UNE GARANTIE regle 9 (securite / integrite / livraison / persistance) : le
-// pulse est un ORNEMENT vivant, pas une frontiere. On le teste donc directement
-// (borne, dedup, filtre agent-agent), sans levier de sabotage - en fabriquer un
-// prouverait autre chose.
+// buffer est teste directement (borne, dedup, filtre agent-agent, echeances de
+// redessin), sans levier de sabotage - en fabriquer un prouverait autre chose.
+// Les garanties de RENDU du lot 5 V7 (un paquet adosse a un vrai bus.message,
+// aucun paquet au repos, arret en fenetre cachee et sous reduced-motion) sont
+// jugees dans le navigateur par verify/graphe.verif.mjs, avec leurs leviers.
 //
 // Usage : node --test src/lib/pulse-graphe.test.mjs
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { capterPulse, traficDepuisPulses, pulsesActifs } from "./pulse-graphe.mjs";
+import { capterPulse, traficDepuisPulses, pulsesActifs, prochainReveil } from "./pulse-graphe.mjs";
+import { styleArete } from "./graphe-layout.mjs";
 
 const agents = { jarvis: {}, claudette: {}, cm: {} };
 const env = (o) => ({
@@ -79,4 +82,34 @@ test("pulsesActifs : recents (age < duree) inclus, vieux exclus", () => {
   const actifs = pulsesActifs(pulses, 1000, 200); // fenetre 200ms
   assert.equal(actifs.length, 1);
   assert.equal(actifs[0].id, "a");
+});
+
+// --- echeances de redessin (lot 5 V7) ---
+const REGLAGES = { dureeMs: 2800, fenetreMs: 8000 };
+
+test("prochainReveil : au repos, rien a animer et aucune echeance", () => {
+  assert.deepEqual(prochainReveil([], 5000, REGLAGES), { enCourse: false, dansMs: null });
+});
+
+test("prochainReveil : un paquet en course anime ; course finie, le fil plein ne demande qu'un minuteur", () => {
+  const p = [{ id: "a", from: "jarvis", to: "cm", at: 1000 }];
+  assert.deepEqual(prochainReveil(p, 1100, REGLAGES), { enCourse: true, dansMs: 7901 });
+  assert.deepEqual(prochainReveil(p, 4000, REGLAGES), { enCourse: false, dansMs: 5001 });
+});
+
+test("prochainReveil : l'echeance tombe exactement ou styleArete bascule de plein a pointille", () => {
+  const p = [{ id: "a", from: "jarvis", to: "cm", at: 1000 }];
+  const trafic = traficDepuisPulses(p);
+  const { dansMs } = prochainReveil(p, 2000, REGLAGES);
+  assert.equal(styleArete("cm\tjarvis", trafic, 2000 + dansMs - 1, REGLAGES.fenetreMs), "plein");
+  assert.equal(styleArete("cm\tjarvis", trafic, 2000 + dansMs, REGLAGES.fenetreMs), "pointille");
+  assert.deepEqual(prochainReveil(p, 2000 + dansMs, REGLAGES), { enCourse: false, dansMs: null });
+});
+
+test("prochainReveil : plusieurs fils pleins -> l'echeance la plus proche", () => {
+  const p = [
+    { id: "a", from: "jarvis", to: "cm", at: 1000 },
+    { id: "b", from: "jarvis", to: "claudette", at: 3000 },
+  ];
+  assert.equal(prochainReveil(p, 5000, REGLAGES).dansMs, 4001);
 });

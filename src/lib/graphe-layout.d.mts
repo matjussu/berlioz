@@ -25,11 +25,26 @@ export declare function autoLayout(
   opts?: OptionsLayout,
 ): Map<string, Position>;
 
-/** Route orthogonale (a ... b) : segments horizontaux/verticaux, coudes = jonctions. */
-export declare function routerArete(
+/** Une route de fil : la polyligne et ses deux ports [depart, arrivee]. */
+export interface Route {
+  points: Position[];
+  ports: Position[];
+}
+
+/** Route orthogonale bord a bord entre deux cartes : segments horizontaux/verticaux, un port a chaque bout. */
+export declare function routerEntreCartes(
   a: Position,
   b: Position,
-): { points: Position[]; jonctions: Position[] };
+  carte: { l: number; h: number },
+  decalages?: { decalageA?: number; decalageB?: number },
+): Route;
+
+/** Toutes les routes du graphe (cle "a\tb"), ports d'un meme cote repartis. */
+export declare function routerGraphe(
+  aretes: [string, string][],
+  positions: Map<string, Position>,
+  carte: { l: number; h: number },
+): Map<string, Route>;
 
 /** Trait plein si un echange a circule dans la fenetre, pointille sinon. */
 export declare function styleArete(

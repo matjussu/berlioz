@@ -1,7 +1,8 @@
 // PULSE LIVE DES ECHANGES (Lot 3, 08/09) - le buffer des bus.message bruts.
 //
-// La page GRAPHE fait circuler un point vermillon le long de l'arete from->to a
-// chaque echange, et garde l'arete "pleine" pendant la fenetre de fraicheur. La
+// La page GRAPHE fait courir un paquet le long du fil from->to a chaque echange
+// (un carre orange depuis le lot 5 V7), et garde le fil "plein" pendant la
+// fenetre de fraicheur. La
 // SOURCE est un buffer d'enveloppes bus.message brutes, DISTINCT du fil de
 // conversation (capterTrafic, trafic-fil.mjs) qu'on ne touche pas : deux lectures
 // de la meme source, jamais une qui derive l'autre.
@@ -55,11 +56,41 @@ export function traficDepuisPulses(pulses) {
 }
 
 /**
- * Les pulses encore ACTIFS (age < duree) : ceux dont le point vermillon circule
- * encore le long de l'arete. Au-dela, l'echange est passe - l'arete peut rester
- * pleine plus longtemps (traficDepuisPulses + fenetre), mais le point a fini sa
- * course.
+ * Les pulses encore ACTIFS (age < duree) : ceux dont le paquet longe encore le
+ * fil. Au-dela, l'echange est passe - le fil peut rester plein plus longtemps
+ * (traficDepuisPulses + fenetre), mais le paquet a fini sa course.
  */
 export function pulsesActifs(pulses, now, dureeMs) {
   return (pulses ?? []).filter((p) => now - p.at < dureeMs);
+}
+
+/**
+ * QUAND LE GRAPHE DOIT-IL SE REDESSINER ? (lot 5 V7, 15/09)
+ *
+ * Deux echeances, et au repos aucune :
+ *  - `enCourse` : un paquet longe encore un fil (age < dureeMs). L'ecran anime
+ *    image par image tant que c'est vrai ;
+ *  - `dansMs` : dans combien de millisecondes le prochain fil PLEIN redevient
+ *    pointille. Meme borne que styleArete (plein tant que `now - at <= fenetreMs`),
+ *    donc la bascule tombe a `at + fenetreMs + 1`. `null` si aucun fil n'est plein.
+ *
+ * Avant ce lot, l'horloge tournait image par image pendant TOUTE la fenetre de
+ * fraicheur apres chaque echange (lecture de `useHorlogeAnimee`, Graph.tsx sur
+ * main eb5e438 : boucle tant que `t - p.at < 8000`), alors que le point n'avait
+ * que 700 ms de course. Un minuteur pose sur l'echeance suffit.
+ *
+ * @param {{from:string,to:string,at:number}[]} pulses
+ * @param {number} now
+ * @param {{dureeMs:number, fenetreMs:number}} opts
+ * @returns {{enCourse:boolean, dansMs:number|null}}
+ */
+export function prochainReveil(pulses, now, { dureeMs, fenetreMs }) {
+  const liste = pulses ?? [];
+  const enCourse = liste.some((p) => now - p.at < dureeMs);
+  let dansMs = null;
+  for (const at of Object.values(traficDepuisPulses(liste))) {
+    const reste = at + fenetreMs + 1 - now;
+    if (reste > 0 && (dansMs == null || reste < dansMs)) dansMs = reste;
+  }
+  return { enCourse, dansMs };
 }

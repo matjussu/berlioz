@@ -473,6 +473,30 @@ const SABOTAGES_UI = {
   // place.
   "liens-ancre-seule":
     "un lien du projet redevient une ancre target=_blank sans geste : le clic ne passe plus par l'ouverture du systeme, la seule qui sorte de la webview du bureau",
+  // --- la page GRAPHE (refonte V7, lot 5, 15/09) ---
+  //
+  // Quatre garanties neuves du lot, jugees par verify/graphe.verif.mjs. Chacune
+  // se perd par un geste ordinaire, et son levier rejoue ce geste.
+  //
+  // LE PAQUET EST ADOSSE A UN VRAI ECHANGE. La maquette boucle deux paquets en
+  // continu sur tout lien actif : la reprendre telle quelle serait le geste le
+  // plus naturel du portage. Sous ce levier chaque fil declare fait courir un
+  // paquet en boucle, qu'un message soit passe ou non.
+  "graphe-paquets-sans-echange":
+    "chaque fil du graphe fait courir un paquet en boucle, comme la maquette : l'animation ne dit plus qu'un message est passe",
+  // LA VEILLE : paquets et clignotement du pip s'arretent quand la fenetre est
+  // cachee. Une garantie qui se perd par OUBLI ; le levier ignore la visibilite.
+  "graphe-animations-sans-veille":
+    "le graphe ignore que la fenetre est cachee : le pip clignote et les paquets courent pour personne",
+  // LE MOUVEMENT REDUIT : l'autre moitie de la meme verite (`data-anime`,
+  // Graph.tsx). Le levier ignore le reglage du poste.
+  "graphe-mouvement-reduit-ignore":
+    "le graphe ignore prefers-reduced-motion : le pip clignote et les paquets courent chez qui a demande moins de mouvement",
+  // LE NON-MESURE. Des liaisons que graphe.lire n'a pas rendues et un
+  // deny-by-default se rendaient pareil, sans aucun fil. Sous ce levier le creux
+  // disparait, et l'ecran redit « aucune liaison » quand il ne sait pas.
+  "graphe-non-mesure-muet":
+    "les liaisons non mesurees ne se disent plus : un graphe jamais lu se rend comme un graphe sans liaison",
 } as const;
 
 export type UiSabotage = keyof typeof SABOTAGES_UI;
