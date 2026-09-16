@@ -173,7 +173,7 @@ export function StoppedState({
   const titre = enFile
     ? `${agent.name} est en file d'attente`
     : refus
-      ? `Mémoire insuffisante pour lancer ${agent.name}`
+      ? `${agent.name} n'a pas pu démarrer`
       : erreur
         ? `${agent.name} est en erreur`
         : `${agent.name} est en pause`;
