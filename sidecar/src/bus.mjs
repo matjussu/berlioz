@@ -22,6 +22,11 @@ const TYPES = [
   "pong",
   "resume",
   "info",
+  // CONTRACT v0.5 - verdict de detclau sur une livraison. Ni HUB_ONLY ni
+  // DISPATCH_ONLY : il nait d'une publication normale (comme un retour), il
+  // n'est ni une decision du hub ni un ordre. Son payload transite VERBATIM
+  // par bus.publish, sans liste blanche (precedent head_sha sur order-done).
+  "verdict",
   // CONTRACT v0.1 - types canal (connecteurs)
   "channel-in",
   "channel-out",
@@ -66,7 +71,11 @@ export function validateEnvelope(env) {
   for (const k of keys) {
     if (!ENVELOPE_KEYS.includes(k)) return `champ hors enveloppe interdit: ${k}`;
   }
-  if (!TYPES.includes(env.type)) return `type inconnu: ${env.type}`;
+  // sabotage verdict-type-absent : "verdict" quitte les types acceptes ->
+  // validateEnvelope, que bus.publish appelle, le REFUSE (levier VERDICT-TYPE :
+  // "refus au publish").
+  const typesAcceptes = sabotaged("verdict-type-absent") ? TYPES.filter((t) => t !== "verdict") : TYPES;
+  if (!typesAcceptes.includes(env.type)) return `type inconnu: ${env.type}`;
   if (env.type === "order" && env.to === "*") return `to:"*" interdit pour order`;
   if (typeof env.payload !== "object" || env.payload === null)
     return "payload doit etre un objet";
