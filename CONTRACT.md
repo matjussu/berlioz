@@ -124,8 +124,8 @@ est compte en `retour-orphelin`, jamais jete en silence (il se comporte comme un
 retour : il reference un ordre sans le creer).
 
 **Vecteurs** (section "Vecteurs de test") : `VERDICT-TYPE`, `PROJECTION-TROIS`,
-`VERDICT-ORPHELIN`, `VERDICT-PERIME`, `PARTITION-CLOSE`, `RETROCOMPAT`,
-`WHITELIST-ORDRE`.
+`PROJECTION-PREUVE-LIVREE`, `VERDICT-ORPHELIN`, `VERDICT-PERIME`,
+`VERDICT-SANS-CIBLE`, `PARTITION-CLOSE`, `RETROCOMPAT`, `WHITELIST-ORDRE`.
 
 ### Types canal (v0.1)
 
