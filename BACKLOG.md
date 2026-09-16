@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) MERGEE (#217, `b140c2c`) ; PR 2 (echec de lancement) EN REVUE ; deploy UNIQUE a la fin des 4 PR (decision Matteo 16/09)
+## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) MERGEE (#217, `b140c2c`) ; PR 2 (echec de lancement) MERGEE (#218, `b7bb507`) ; PR 4 (retrait des demons 98xx) EN REVUE ; PR 3 (garde memoire, front compris, decision Matteo) A SUIVRE ; deploy UNIQUE a la fin des 4 PR (moteur + rebuild du .exe)
 
 > Ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste` (Jarvis, decision Matteo du 16/09 : lot porte
 > par Claudette en terminal, pas par un agent heberge, puisque c'est le moteur qu'on repare). Origine :
@@ -56,8 +56,61 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 > `01-Projets/Actifs/Berlioz-Analyse-Plantages-Moteur-2026-09-16`. Quatre PR sequentielles, worktree
 > `berlioz-wt-moteur-robuste`, deploy moteur seul sur go de Matteo.
 
-**PR 2 - un agent qui ne peut pas etre lance ne tue plus le moteur. EN REVUE (branche
-`feature/berlioz-moteur-spawn-agent`, depuis `b140c2c`).**
+**PR 4 - retrait des demons partages qmd (9800) et vault (9810). EN REVUE (branche
+`feature/berlioz-moteur-retrait-qmd`, depuis `b7bb507`). Faite AVANT la PR 3 (ordre convenu avec Jarvis).**
+
+- **Ce que la lettre de l'ordre disait, et ce qui a ete mesure** : l'ordre visait « le demon qmd partage
+  et son mcp-proxy ». Le mcp-proxy de 9810 n'est pas celui de qmd : c'est le levier D, qui sert
+  `mcpvault --read-only` aux agents LECTEURS. Option (ii) validee par Jarvis le 16/09 : retirer les deux,
+  et garder l'ecrivain unique du vault par construction sur le stdio du lecteur.
+- Mesures qui motivent (prod, 16/09) : qmd 9800 = 102 552 Ko, mcp-proxy 9810 = 114 232 Ko, son mcpvault =
+  81 032 Ko (le chiffre de 215 Mo de l'ordre ne comptait pas ce dernier) ; **0 connexion etablie** vers
+  9800/9810 ; `serveursAMonter` sur les 10 dossiers de `~/AgentDesk/agents` : **un seul agent** declare
+  obsidian-vault et qmd, `jarvis`, qui est l'ecrivain designe et garde son stdio. Le 9810 ne servait
+  aucun agent, le 9800 seulement `jarvis` heberge quand il tourne.
+- Code : `supervisor.mjs` perd `demarrerQmdPartage`, `demarrerVaultPartage` et tout le cycle de vie des
+  demons (347 lignes) ; l'agent ne recoit plus d'URL. `agent-child.mjs` : un agent qui n'est pas
+  l'ecrivain (`ROSTER_VAULT_WRITER`, defaut `jarvis`) et declare obsidian-vault recoit A LA PLACE le
+  mcpvault stdio `--read-only` canonique (`sidecar/src/mcp/vault-lecteur.mjs`) : REMPLACE, pas complete
+  d'un drapeau (un `--read-only` ajoute a une commande inconnue ne garantirait rien). Le qmd d'un agent
+  reste tel que declare. Leviers retires : `qmd-http-partage-absent`, `vault-partage-absent`,
+  `vault-partage-ecriture-ouverte`, les trois `demons-*` ; ajoute : `vault-lecteur-ecriture-ouverte`.
+- Au passage, un gain a dire : l'ancienne garantie ne tenait que si le demon etait pret ; sans lui, le
+  lecteur retombait sur sa declaration ECRIVABLE. La nouvelle ne depend d'aucun demon.
+- Preuves (sur `ef8cfb2`) :
+  - `test-vault-readonly.mjs` reecrit, de bout en bout : il LANCE la config que `buildSessionOptions` rend
+    pour l'ecrivain et pour un lecteur, depuis la meme declaration ecrivable (celle de jarvis). **4 / 0** :
+    E temoin positif (jarvis cherche et ecrit, fichier sur disque), L1 le lecteur cherche (`search_notes`
+    trouve la note), L2 aucun outil de mutation, L3 ecriture forcee refusee, 0 effet disque. Levier :
+    **L2 et L3 rouges seuls**.
+  - `test-mcp-branchement.mjs` **15 / 0** (C1 qmd intact, D1-D5 cablage lecteur/ecrivain) ; levier : D1,
+    D3, D4 rouges. B2 change de temoin (`obsidian-vault` -> `autre`) : l'agent `test` est un lecteur.
+  - `sidecar/recette-moteur-node.mjs` (conditions de prod : pont sur `/usr/bin/node` v20, `env -i`) :
+    **PASS 9 / 9**. R2 « aucune ecoute des processus du moteur hors du port du pont », mesuree par inode
+    LISTEN pendant qu'un agent tourne ; R3 l'agent ne recoit aucune URL ; R4 un agent a qmd en stdio obtient
+    un qmd qui repond sous node 22. **Temoin sur l'ancien moteur** : la meme recette rejouee sur `b7bb507`
+    (worktree jetable annonce, ports libres forces, retire) rougit R2 (`[33225, 40233, 46381]` = qmd,
+    vault, pont) et R3 (les deux URL recues).
+  - Registre de falsification : gardes passees (copie tronquee avant les mesures, supprimee) ;
+    `VAULT-READONLY-LECTEUR` remplace `VAULT-READONLY` et `MCP-VAULT-PARTAGE` ; `MCP-QMD-PARTAGE` et
+    `DEMONS-*` retirees sans successeur ; entrees dans `docs/SUCCESSIONS.md` avec ce qu'on perd.
+    `sidecar/test-demons-partages.mjs` et sa doublure SUPPRIMES (decision Jarvis), dernier commit `d2e78a5`.
+  - Non-regression : `test:unit` **407 / 407** (408 avant : le fichier supprime y comptait pour un) ;
+    `test-mcp-declares` 16 / 0, `test-isolation-mcp` 19 / 0, `test-pont-instrument-mcp` 43 / 0,
+    `test-asset-write-watch` 27 / 0, `test-journal-moteur` 12 / 0, `test-lancement-agent` 23 / 0 ;
+    `verify:lancement-agent` 13 / 0, `verify:barre-agent` 44 / 0 ; `verify:berlioz` 27 OK / 4 FAIL, memes
+    noms que le plancher. 0 fuite, PID de prod inchanges.
+- Harnais : `verify/pont-de-test.mjs` et quatre tests n'eteignent plus de demons (plus de `BINAIRE_ABSENT`,
+  plus de leviers de demons).
+- **Cout, dit** : un mcpvault par lecteur VIVANT (81 Mo mesures), 0 lecteur aujourd'hui ; pour `jarvis`
+  heberge, un qmd stdio par session et son cold-start (~98 Mo et ~70 s, chiffres du levier C du 20/08,
+  NON re-mesures).
+- **Apres le deploy** : 9800 et 9810 ne doivent plus ecouter (a relever par Jarvis) ; la memoire
+  `feedback_berlioz_test_unit_fuit_demons_ports_prod` (controle « 9800/9810 tenus par la prod ») sera
+  perimee ce jour-la.
+
+**PR 2 - un agent qui ne peut pas etre lance ne tue plus le moteur. MERGEE (#218, merge `b7bb507`, go
+Matteo relaye par Jarvis a 14:58) ; pas encore deployee.**
 
 - **Le defaut, mesure avant correctif** : un superviseur de test sous `prlimit --nproc=1:` recoit un vrai
   EAGAIN au fork d'un agent et **meurt 26 ms apres `agent.start`**, sans reponse au RPC ni evenement
