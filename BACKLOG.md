@@ -77,11 +77,12 @@ comporte exactement comme avant.
 - `sidecar/test-preuve-verdict.mjs` (neuf) + 6 leviers dans `sabotage.mjs`.
 
 **Preuve mesuree (gate vert, regle 9 : chaque vert + son levier rouge) :**
-- `node sidecar/test-preuve-verdict.mjs` : **7 vecteurs verts, 6 leviers rouges** (VERDICT-TYPE +
+- `node sidecar/test-preuve-verdict.mjs` : **8 vecteurs verts, 6 leviers rouges** (VERDICT-TYPE +
   `verdict-type-absent` ; PROJECTION-TROIS + `verdict-non-projete` ; VERDICT-ORPHELIN + `verdict-hors-retour` ;
-  VERDICT-PERIME + `verdict-ignore-cible` ; PARTITION-CLOSE + `partition-oublie-verdict` ; RETROCOMPAT baseline
-  sans levier ; WHITELIST-ORDRE + `dispatch-preuve-attendue-ignoree`). WHITELIST-ORDRE passe par le VRAI verbe
-  de dispatch d'un superviseur reel (workspace temporaire).
+  VERDICT-PERIME + `verdict-ignore-cible` ; VERDICT-SANS-CIBLE (verdict sans `reply_to` = non-courant/perime) +
+  `verdict-ignore-cible` ; PARTITION-CLOSE + `partition-oublie-verdict` ; RETROCOMPAT baseline sans levier ;
+  WHITELIST-ORDRE + `dispatch-preuve-attendue-ignoree`). WHITELIST-ORDRE passe par le VRAI verbe de dispatch
+  d'un superviseur reel (workspace temporaire).
 - Non-regression : `test:unit` **408 / 408** ; `test-projection-mobile` PASS (les 4 cles neuves sont parmi
   les 12 ecartees, C12 confirme qu'aucune n'atteint le telephone) ; `test-bus` 4/4 ; `test-dependances` vert.
 - **Faux rouge ecarte, mesure** : en environnement HEBERGE, `test-demons-partages` (P2/E2) rougit parce que
