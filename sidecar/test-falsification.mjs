@@ -413,29 +413,38 @@ const CASES = [
     sabotage: "mcp-strict-desactive",
     breaks: "le reglage n'est plus pose : les deux chemins d'execution mesures le 24/07 se rouvrent",
   },
-  {
-    id: "MCP-QMD-PARTAGE",
-    guarantee:
-      "quand le supervisor lance un qmd http partage (ROSTER_QMD_HTTP_URL), l'agent pointe qmd dessus au lieu de spawner son propre qmd stdio (levier C, ~98 Mo/agent, mesure 20/08)",
-    script: "test-mcp-branchement.mjs",
-    sabotage: "qmd-http-partage-absent",
-    breaks: "le swap n'a plus lieu : chaque agent respawne son qmd stdio (la mutualisation tombe)",
-  },
+  // MCP-QMD-PARTAGE (levier C, qmd HTTP partage) RETIREE le 16/09 SANS successeur :
+  // le demon qmd partage est supprime (ordre 2026-09-16-1350, PR 4), le qmd d'un
+  // agent reste tel que declare. Trace : docs/SUCCESSIONS.md.
   {
     id: "MCP-VAULT-PARTAGE",
     guarantee:
-      "quand le supervisor lance un mcpvault read-only partage (ROSTER_VAULT_HTTP_URL), un agent LECTEUR pointe obsidian-vault dessus au lieu de spawner son propre mcpvault stdio (levier D, ~83 Mo/agent, mesure 20/08). L'ECRIVAIN designe garde son stdio direct (teste par D2, hors levier)",
-    script: "test-mcp-branchement.mjs",
-    sabotage: "vault-partage-absent",
-    breaks: "le swap n'a plus lieu : chaque lecteur respawne son mcpvault stdio (la mutualisation tombe)",
+      "quand le supervisor lance un mcpvault read-only partage (ROSTER_VAULT_HTTP_URL), un agent LECTEUR pointe obsidian-vault dessus au lieu de spawner son propre mcpvault stdio (levier D, ~83 Mo/agent, mesure 20/08)",
+    // REMPLACEE le 2026-09-16 (PR 4) : plus de mcpvault partage ; le lecteur recoit
+    // son propre mcpvault stdio --read-only. Trace : docs/SUCCESSIONS.md.
+    script: null,
+    sabotage: null,
+    remplaceePar: "VAULT-READONLY-LECTEUR",
+    remplaceeLe: "2026-09-16",
+    breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
   },
   {
     id: "VAULT-READONLY",
     guarantee:
       "le mcpvault partage est --read-only : un agent LECTEUR ne peut PAS ecrire le vault (ecrivain unique par construction). Outils de mutation absents ET ecriture forcee rejetee ET 0 effet disque, controle positif inclus (mesure 20/08)",
+    script: null,
+    sabotage: null,
+    remplaceePar: "VAULT-READONLY-LECTEUR",
+    remplaceeLe: "2026-09-16",
+    breaks: "(garantie remplacee - voir docs/SUCCESSIONS.md)",
+  },
+  {
+    id: "VAULT-READONLY-LECTEUR",
+    guarantee:
+      "un agent qui n'est pas l'ecrivain designe et declare obsidian-vault recoit, A LA PLACE de sa declaration, un mcpvault stdio --read-only : lance tel que buildSessionOptions le rend, il cherche (search_notes) mais n'expose aucun outil de mutation et refuse une ecriture forcee, 0 effet disque ; temoin positif : l'ecrivain (jarvis) ecrit avec la meme declaration",
     script: "test-vault-readonly.mjs",
-    sabotage: "vault-partage-ecriture-ouverte",
-    breaks: "le serveur partage est lance SANS --read-only : un lecteur peut ecrire le vault, l'ecrivain unique s'effondre",
+    sabotage: "vault-lecteur-ecriture-ouverte",
+    breaks: "le lecteur garde sa declaration ecrivable : il peut ecrire le vault, l'ecrivain unique s'effondre",
   },
   {
     id: "PONT-MCP-SOURCE",
@@ -1540,25 +1549,10 @@ const CASES = [
     sabotage: "oauth-callback-muet",
     breaks: "le pont n'ecrit plus le retour /oauth-callback sur stdin du superviseur : le code n'arrive jamais, aucune connexion",
   },
-  // ---- Cycle de vie des demons partages (retouches R3 du lot 4, 15/09) ----
-  // Un levier par garantie, juges par sidecar/test-demons-partages.mjs sur des
-  // ports libres, avec une doublure de demon et un temoin par scenario.
-  {
-    id: "DEMONS-ECOUTE-PROPRE",
-    guarantee:
-      "une URL de demon partage n'est donnee aux agents qu'une fois l'ecoute tenue par CE demon (inode LISTEN retrouve dans les fd de l'enfant) : un port tenu par un etranger ne donne ni ready ni URL",
-    script: "test-demons-partages.mjs",
-    sabotage: "demons-ecoute-sans-proprietaire",
-    breaks: "un port ouvert suffit, qui qu'il soit : l'agent forke recoit l'URL d'un ecouteur etranger",
-  },
-  {
-    id: "DEMONS-READY-MESURE",
-    guarantee:
-      "ni ready ni URL au spawn : un binaire introuvable (ENOENT, qui n'emet jamais 'exit') ne laisse aucune URL posee, et l'URL tombe sur 'error' comme sur 'exit'",
-    script: "test-demons-partages.mjs",
-    sabotage: "demons-ready-au-spawn",
-    breaks: "l'URL et ready partent au spawn et survivent a l'erreur : l'agent recoit une URL sur un port mort (l'etat de la prod le 15/09)",
-  },
+  // DEMONS-ECOUTE-PROPRE, DEMONS-READY-MESURE et DEMONS-ARRET-STDIN (cycle de vie
+  // des demons partages, retouches R3 du lot 4, 15/09) RETIREES le 16/09 SANS
+  // successeur : les demons qu'elles protegeaient n'existent plus (PR 4), leur script
+  // test-demons-partages.mjs est supprime. Trace : docs/SUCCESSIONS.md.
   {
     id: "NODE-MOTEUR-RESOLUTION",
     guarantee:
@@ -1566,14 +1560,6 @@ const CASES = [
     script: "node-moteur.test.mjs",
     sabotage: "node-moteur-sans-verification",
     breaks: "le premier candidat nvm est pris sans lecture de version : un node < 22 ou muet lance le moteur",
-  },
-  {
-    id: "DEMONS-ARRET-STDIN",
-    guarantee:
-      "un superviseur arrete par fin de stdin arrete ses demons partages : 0 processus marque et 0 ecoute apres la sortie, temoin positif avant",
-    script: "test-demons-partages.mjs",
-    sabotage: "demons-survivent-a-la-fermeture-stdin",
-    breaks: "seuls les signaux arretent les demons : chaque test qui ferme stdin laisse ses demons ecouter (la fuite 9800/9810 du 15/09)",
   },
   // ---- Journal du moteur sur disque (ordre 2026-09-16-1350, PR 1) ----
   // Juges par sidecar/test-journal-moteur.mjs : vrai pont + vrai superviseur,

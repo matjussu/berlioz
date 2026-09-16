@@ -18,7 +18,7 @@
 //      vrai d'un agent qui ne demarre jamais pour une autre raison.
 //
 // Superviseur seul (pas de pont), espace temporaire, doublure d'enfant sans
-// session SDK (sidecar/test/dodo-child.mjs), demons partages vers un binaire absent.
+// session SDK (sidecar/test/dodo-child.mjs).
 //
 // FALSIFICATION : ROSTER_SABOTAGE=lancement-agent-sans-ecouteur-error retire
 // l'ecouteur ; E1 et A1 (superviseur vivant) rougissent, comme le 16/09.
@@ -54,8 +54,6 @@ function lancerSuperviseur(envEnPlus = {}) {
       ...process.env,
       ROSTER_WORKSPACE: ws,
       ROSTER_CHILD_PATH: ENFANT,
-      ROSTER_QMD_BIN: ABSENT,
-      ROSTER_MCP_PROXY_BIN: ABSENT,
       ROSTER_MAX_AWAKE: "50",
       ...envEnPlus,
     },

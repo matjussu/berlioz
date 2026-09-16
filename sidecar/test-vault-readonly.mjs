@@ -1,30 +1,42 @@
-// PILIER DU LEVIER D : le mcpvault partage etant --read-only, un agent LECTEUR
-// ne PEUT PAS ecrire le vault -> l'ecrivain unique (Jarvis) tient PAR
-// CONSTRUCTION. Ce test le prouve (regle 9) et sait ECHOUER : sous le levier
-// `vault-partage-ecriture-ouverte`, le serveur est lance SANS --read-only, donc
-// l'ecriture est ACCEPTEE et l'assertion "rejetee" rougit.
+// ECRIVAIN UNIQUE DU VAULT, PAR CONSTRUCTION, SANS DEMON PARTAGE
+// (garantie VAULT-READONLY-LECTEUR, ordre 2026-09-16-1350, PR 4).
 //
-// Il teste la couche d'application du read-only (mcpvault lui-meme, en stdio).
-// Le forwarding a travers mcp-proxy (transport HTTP du SDK Agent) a ete mesure
-// separement le 20/08 - chaine complete : 11 outils (pas de mutation), write_note
-// rejete via HTTP, 0 effet disque, controle positif inclus.
+// SUCCESSEUR de VAULT-READONLY et MCP-VAULT-PARTAGE (docs/SUCCESSIONS.md). Avant,
+// un agent LECTEUR etait redirige vers UN mcpvault --read-only partage derriere
+// mcp-proxy (port 9810). Ce demon est retire ; le lecteur recoit desormais son
+// propre mcpvault stdio --read-only, a la place du serveur qu'il a declare
+// (mcp/vault-lecteur.mjs, branche dans buildSessionOptions).
 //
-// CONTROLE POSITIF (regle "une conclusion negative exige un temoin positif") :
-// AVANT de conclure au rejet, on prouve que le meme instrument VOIT une ecriture
-// reussir - une session mcpvault SANS --read-only, meme vault. Sans ce temoin,
-// un "rejete" pourrait n'etre qu'un instrument aveugle.
+// CE QUE CE TEST FAIT, DE BOUT EN BOUT : il demande a `buildSessionOptions` (la
+// fonction qui construit l'objet remis au SDK) la config obsidian-vault d'un
+// LECTEUR et celle de l'ECRIVAIN, a partir de la MEME declaration ecrivable (celle
+// de l'agent jarvis en prod, ~/AgentDesk/agents/jarvis/mcp.json : mcpvault + le
+// vault, sans drapeau). Il LANCE chacune telle quelle, sur un vault jetable, et
+// leur parle MCP en stdio. Il ne rejoue pas la decision : il execute ce qu'elle rend.
+//
+//   E  TEMOIN POSITIF, l'ecrivain (jarvis) : search_notes trouve la note, write_note
+//      est accepte et le fichier apparait sur le disque. Sans lui, « l'ecriture du
+//      lecteur est refusee » pourrait venir d'un instrument aveugle.
+//   L1 le lecteur cherche : search_notes trouve la meme note (search_notes marche) ;
+//   L2 le lecteur n'a aucun outil de mutation ;
+//   L3 une ecriture forcee du lecteur est refusee, 0 effet disque.
+//
+// FALSIFICATION : ROSTER_SABOTAGE=vault-lecteur-ecriture-ouverte -> le lecteur garde
+// sa declaration ecrivable ; L2 et L3 rougissent.
+//
+// Usage : node sidecar/test-vault-readonly.mjs
+
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sabotaged } from "./src/sabotage.mjs";
+import { buildSessionOptions } from "./src/agent-child.mjs";
 
 const MCPV =
   process.env.ROSTER_VAULT_BIN || "/home/matteo_linux/.nvm/versions/node/v22.22.1/bin/mcpvault";
-
-// Le levier de la decision supervisor : --read-only sauf sabotage.
-const readOnly = !sabotaged("vault-partage-ecriture-ouverte");
+const WRITE = ["write_note", "patch_note", "delete_note", "move_note", "move_file", "update_frontmatter", "manage_tags"];
+const MOT = "mot-temoin-berlioz";
 
 let pass = 0,
   fail = 0;
@@ -40,15 +52,14 @@ const check = (label, fn) =>
       console.log(`FAIL ${label}\n     ${e.message}`);
     });
 
-// Client MCP stdio minimal (raw JSON-RPC lignes) -> une session mcpvault.
-function session(vault, ro) {
+/** Lance une config MCP stdio telle quelle et lui parle : outils, recherche, ecriture forcee. */
+function session(conf, fichierEcrit) {
   return new Promise((resolve) => {
-    const args = [vault, ...(ro ? ["--read-only"] : [])];
-    const p = spawn(MCPV, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const p = spawn(conf.command, conf.args ?? [], { stdio: ["pipe", "pipe", "pipe"] });
     let buf = "";
     const pending = new Map();
     let nextId = 1;
-    const out = { tools: [], writeRejected: null, writeError: null };
+    const out = { tools: [], trouve: null, writeRejected: null, writeError: null };
     const send = (method, params, notif = false) => {
       const id = notif ? undefined : nextId++;
       p.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...(id != null ? { id } : {}), method, params }) + "\n");
@@ -75,19 +86,25 @@ function session(vault, ro) {
       }
     });
     p.stderr.on("data", () => {});
+    p.on("error", (e) => {
+      out.fatal = e.message;
+      resolve(out);
+    });
     (async () => {
       try {
         await call("initialize", {
           protocolVersion: "2024-11-05",
           capabilities: {},
-          clientInfo: { name: "vault-ro-test", version: "1" },
+          clientInfo: { name: "vault-lecteur-test", version: "1" },
         });
         send("notifications/initialized", {}, true);
         const tl = await call("tools/list", {});
         out.tools = (tl.result?.tools || []).map((t) => t.name);
+        const sr = await call("tools/call", { name: "search_notes", arguments: { query: MOT } });
+        out.trouve = JSON.stringify(sr.result?.content ?? sr.error ?? null).includes("existante.md");
         const wr = await call("tools/call", {
           name: "write_note",
-          arguments: { path: "test-ecriture.md", content: "# ecrit par le test\n" },
+          arguments: { path: fichierEcrit, content: "# ecrit par le test\n" },
         });
         out.writeRejected = !!(wr.error || wr.result?.isError);
         out.writeError = wr.error?.message || JSON.stringify(wr.result?.content || wr.result).slice(0, 160);
@@ -108,43 +125,53 @@ function session(vault, ro) {
   });
 }
 
-const vault = mkdtempSync(path.join(tmpdir(), "berlioz-vault-ro-"));
-writeFileSync(path.join(vault, "existante.md"), "# note existante\n");
-const WRITE = ["write_note", "patch_note", "delete_note", "move_note", "move_file", "update_frontmatter", "manage_tags"];
+const vault = mkdtempSync(path.join(tmpdir(), "berlioz-vault-lecteur-"));
+writeFileSync(path.join(vault, "existante.md"), `# note existante\n${MOT}\n`);
+process.env.ROSTER_VAULT_PATH = vault;
+process.env.ROSTER_VAULT_BIN = MCPV;
+process.env.ROSTER_VAULT_WRITER = "jarvis";
+
+const DECLARE = { command: MCPV, args: [vault] }; // forme de ~/AgentDesk/agents/jarvis/mcp.json : ecrivable
+const base = {
+  agentDir: "/tmp/agent-inexistant",
+  peerLine: "",
+  tools: ["Read"],
+  busServer: {},
+  preToolUseGate: async () => ({ continue: true }),
+  buildEnv: () => ({}),
+  onStderr: () => {},
+  serveursMcp: { "obsidian-vault": DECLARE },
+};
+const confDe = (mySlug) => buildSessionOptions({ ...base, mySlug }).mcpServers["obsidian-vault"];
+const confEcrivain = confDe("jarvis");
+const confLecteur = confDe("lecteur-test");
+console.log(`ROSTER_SABOTAGE=${process.env.ROSTER_SABOTAGE ?? "(aucun)"}`);
+console.log(`config ecrivain : ${JSON.stringify(confEcrivain)}`);
+console.log(`config lecteur  : ${JSON.stringify(confLecteur)}\n`);
 
 try {
-  // CONTROLE POSITIF : sans --read-only, l'instrument DOIT voir l'ecriture reussir.
-  await check("CONTROLE POSITIF: sans --read-only, l'ecriture est acceptee (instrument non aveugle)", async () => {
-    const r = await session(vault, false);
-    assert.ok(r.tools.includes("write_note"), "write_note devrait etre expose sans --read-only");
-    assert.equal(r.writeRejected, false, `l'ecriture aurait du reussir, or: ${r.writeError}`);
-    const cree = readdirSync(vault).includes("test-ecriture.md");
-    assert.ok(cree, "le fichier aurait du apparaitre sur le disque");
+  await check("E  TEMOIN POSITIF : l'ecrivain (jarvis) cherche et ECRIT, le fichier apparait (instrument non aveugle)", async () => {
+    const r = await session(confEcrivain, "ecrit-par-jarvis.md");
+    assert.equal(r.fatal, undefined, `session ecrivain : ${r.fatal}`);
+    assert.equal(r.trouve, true, "search_notes de l'ecrivain devrait trouver existante.md");
+    assert.ok(r.tools.includes("write_note"), "write_note devrait etre expose a l'ecrivain");
+    assert.equal(r.writeRejected, false, `l'ecriture de l'ecrivain aurait du reussir, or : ${r.writeError}`);
+    assert.ok(readdirSync(vault).includes("ecrit-par-jarvis.md"), "le fichier ecrit par jarvis devrait etre sur le disque");
   });
-  // nettoyer l'effet du controle positif
-  try {
-    rmSync(path.join(vault, "test-ecriture.md"));
-  } catch {}
 
-  // PILIER : sous read-only (etat NORMAL), l'ecriture est rejetee ET les outils de
-  // mutation sont absents. Sous le levier, readOnly=false -> ces assertions rougissent.
-  await check(
-    `PILIER: mcpvault ${readOnly ? "--read-only" : "SANS read-only (LEVIER)"} -> aucun outil de mutation expose`,
-    async () => {
-      const r = await session(vault, readOnly);
-      const mut = r.tools.filter((n) => WRITE.includes(n));
-      assert.deepEqual(mut, [], `des outils de mutation sont exposes: ${mut.join(", ")}`);
-    }
-  );
-  await check(
-    `PILIER: mcpvault ${readOnly ? "--read-only" : "SANS read-only (LEVIER)"} -> une ecriture forcee est rejetee, 0 effet disque`,
-    async () => {
-      const r = await session(vault, readOnly);
-      assert.equal(r.writeRejected, true, `l'ecriture aurait du etre rejetee, or: ${r.writeError}`);
-      const cree = readdirSync(vault).includes("test-ecriture.md");
-      assert.equal(cree, false, "aucun fichier ne devrait avoir ete cree sous read-only");
-    }
-  );
+  const lecteur = await session(confLecteur, "ecrit-par-le-lecteur.md");
+  await check("L1 le lecteur cherche : search_notes trouve la note", async () => {
+    assert.equal(lecteur.fatal, undefined, `session lecteur : ${lecteur.fatal}`);
+    assert.equal(lecteur.trouve, true, "search_notes du lecteur devrait trouver existante.md");
+  });
+  await check("L2 le lecteur n'a aucun outil de mutation", async () => {
+    const mut = lecteur.tools.filter((n) => WRITE.includes(n));
+    assert.deepEqual(mut, [], `outils de mutation exposes au lecteur : ${mut.join(", ")}`);
+  });
+  await check("L3 une ecriture forcee du lecteur est refusee, 0 effet disque", async () => {
+    assert.equal(lecteur.writeRejected, true, `l'ecriture du lecteur aurait du etre refusee, or : ${lecteur.writeError}`);
+    assert.equal(readdirSync(vault).includes("ecrit-par-le-lecteur.md"), false, "aucun fichier ne devrait avoir ete cree par le lecteur");
+  });
 } finally {
   try {
     rmSync(vault, { recursive: true, force: true });

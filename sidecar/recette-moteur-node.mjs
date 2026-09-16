@@ -12,15 +12,16 @@
 //      mene pas a un node >= 22 (sinon la recette ne prouverait rien) ;
 //   R1 le superviseur tourne sur le node >= 22 resolu (/proc/<pid>/exe), et
 //      l'evenement moteur.node le dit ;
-//   R2 qmd et vault partages : http-ready avec propriete « mesuree » ;
-//   R3 un agent forke recoit les deux URL ;
+//   R2 aucun demon partage (PR 4 du 16/09) : les processus du moteur n'ecoutent
+//      sur AUCUN port hors de celui du pont, 9800 et 9810 compris, mesure pendant
+//      que l'agent tourne ; temoin : le port du pont est bien vu par l'instrument ;
+//   R3 un agent forke ne recoit AUCUNE URL de demon partage ;
 //   R4 un agent qui declare qmd en STDIO (config de type jarvis) obtient un qmd
 //      qui repond au MCP initialize, et ce qmd tourne sur le node >= 22 ;
 //   R5 SIGTERM sur le pont : 0 processus marque, 0 ecoute.
 // SCENARIO INTERRUPTEUR (`systeme` dans moteur-node.conf) :
 //   I1 le superviseur tourne sur le node du PATH de prod, et l'evenement le dit ;
-//   I2 les demons partages ne sont pas prets (l'etat de la prod le 15/09, que
-//      l'interrupteur doit rendre a l'identique) ;
+//   I2 aucun demon partage non plus, meme mesure que R2 ;
 //   I3 SIGTERM sur le pont : 0 processus marque, 0 ecoute.
 //
 // Usage : node sidecar/recette-moteur-node.mjs   (exit 0 vert, 1 rouge, 2 non mesurable)
@@ -68,6 +69,40 @@ async function portLibre() {
   await new Promise((r) => s.close(r));
   return port;
 }
+/** Ports en ecoute tenus par l'un des `pids` : inode LISTEN de /proc/net/tcp[6] retrouve dans /proc/<pid>/fd. */
+function portsTenusPar(pids) {
+  const portDInode = new Map();
+  for (const f of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+    let txt = "";
+    try {
+      txt = fs.readFileSync(f, "utf8");
+    } catch {
+      continue;
+    }
+    for (const l of txt.split("\n").slice(1)) {
+      const c = l.trim().split(/\s+/);
+      if (c.length >= 10 && c[3] === "0A") portDInode.set(c[9], parseInt(c[1].split(":").pop(), 16));
+    }
+  }
+  const ports = new Set();
+  for (const pid of pids) {
+    let fds = [];
+    try {
+      fds = fs.readdirSync(`/proc/${pid}/fd`);
+    } catch {
+      continue;
+    }
+    for (const fd of fds) {
+      try {
+        const m = fs.readlinkSync(`/proc/${pid}/fd/${fd}`).match(/^socket:\[(\d+)\]$/);
+        if (m && portDInode.has(m[1])) ports.add(portDInode.get(m[1]));
+      } catch {
+        /* fd ferme entre deux lectures */
+      }
+    }
+  }
+  return [...ports].sort((a, b) => a - b);
+}
 /** Nombre de sockets LISTEN sur `port`, lu dans /proc/net/tcp et tcp6. */
 function ecoutes(port) {
   let n = 0;
@@ -99,7 +134,7 @@ if (attendu.mode !== "v22") {
 async function scenario(nom, { interrupteur = null } = {}) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), `roster-recette-node-${nom}-`));
   if (interrupteur !== null) fs.writeFileSync(path.join(ws, "moteur-node.conf"), interrupteur);
-  const ports = { pont: await portLibre(), mobile: await portLibre(), qmd: await portLibre(), vault: await portLibre() };
+  const ports = { pont: await portLibre(), mobile: await portLibre() };
   const journal = path.join(ws, "enfant.jsonl");
   const pont = spawn(NODE_APP, ["sidecar/src/dev-bridge.mjs"], {
     cwd: RACINE,
@@ -110,8 +145,6 @@ async function scenario(nom, { interrupteur = null } = {}) {
       ROSTER_WORKSPACE: ws,
       ROSTER_BRIDGE_PORT: String(ports.pont),
       ROSTER_MOBILE_PORT: String(ports.mobile),
-      ROSTER_QMD_HTTP_PORT: String(ports.qmd),
-      ROSTER_VAULT_HTTP_PORT: String(ports.vault),
       ROSTER_CHILD_PATH: ENFANT,
       ROSTER_SPY_LOG: journal,
     },
@@ -158,15 +191,12 @@ async function scenario(nom, { interrupteur = null } = {}) {
         socket.send(JSON.stringify({ id: i, method, params }) + "\n");
       });
     const finPret = Date.now() + 20_000;
-    const pret = (n) => r.events.find((e) => e.event === `${n}.http-ready`);
-    while (Date.now() < finPret && !(pret("qmd") && pret("vault")) && interrupteur === null) await dodo(200);
-    if (interrupteur !== null) await dodo(4000); // laisse aux demons le temps d'echouer
+    while (Date.now() < finPret && !r.events.some((e) => e.event === "supervisor.ready")) await dodo(200);
+    await dodo(2000); // laisse a tout demon eventuel le temps d'ecouter : l'absence doit se mesurer apres
     r.pontExe = exeDe(pont.pid);
     r.supPid = marques(ws).find((p) => (lire(p, "cmdline") ?? "").includes("supervisor.mjs"));
     r.supExe = r.supPid ? exeDe(r.supPid) : null;
     r.nodeMoteur = r.events.find((e) => e.event === "moteur.node")?.params ?? null;
-    r.qmdPret = pret("qmd")?.params ?? null;
-    r.vaultPret = pret("vault")?.params ?? null;
     if (interrupteur === null) {
       await r.rpc("agent.create", { slug: "jarvis-recette", name: "jarvis-recette" });
       r.start = await r.rpc("agent.start", { agent: "jarvis-recette" });
@@ -179,6 +209,8 @@ async function scenario(nom, { interrupteur = null } = {}) {
         await dodo(250);
       }
     }
+    // Mesure d'ecoute PENDANT la vie du moteur (et de l'agent, s'il a demarre).
+    r.portsMoteur = portsTenusPar(marques(ws));
   } catch (e) {
     r.erreur = String(e?.message || e);
   } finally {
@@ -186,7 +218,7 @@ async function scenario(nom, { interrupteur = null } = {}) {
     pont.kill("SIGTERM");
     await new Promise((res) => (pont.exitCode !== null ? res() : pont.on("exit", res)));
     await dodo(2500);
-    r.apres = { marques: marques(ws), ecoutes: ecoutes(ports.qmd) + ecoutes(ports.vault) + ecoutes(ports.pont) };
+    r.apres = { marques: marques(ws), ecoutes: ecoutes(ports.pont) };
     for (const p of r.apres.marques) {
       try {
         process.kill(Number(p), "SIGKILL");
@@ -213,12 +245,12 @@ async function scenario(nom, { interrupteur = null } = {}) {
     `R1: le superviseur tourne sur ${attendu.bin} ${attendu.version} (exe=${r.supExe}), et moteur.node le dit (${JSON.stringify(r.nodeMoteur && { mode: r.nodeMoteur.mode, source: r.nodeMoteur.source, bin: r.nodeMoteur.bin })})`
   );
   check(
-    r.qmdPret?.propriete === "mesuree" && r.vaultPret?.propriete === "mesuree",
-    `R2: qmd et vault partages prets, propriete mesuree (qmd=${JSON.stringify(r.qmdPret)}, vault=${JSON.stringify(r.vaultPret)})`
+    JSON.stringify(r.portsMoteur) === JSON.stringify([r.ports.pont]),
+    `R2: aucun demon partage : les processus du moteur n'ecoutent que sur le port du pont ${r.ports.pont} (ecoutes tenues=${JSON.stringify(r.portsMoteur)} ; temoin : le pont y est)`
   );
   check(
-    Boolean(r.agent?.urls?.ROSTER_QMD_HTTP_URL) && Boolean(r.agent?.urls?.ROSTER_VAULT_HTTP_URL),
-    `R3: l'agent forke recoit les deux URL (${JSON.stringify(r.agent?.urls ?? null)}, agent sur ${r.agent?.agentNode} ${r.agent?.agentVersion})`
+    r.agent !== null && r.agent !== undefined && Object.keys(r.agent.urls ?? {}).length === 0,
+    `R3: l'agent forke ne recoit aucune URL de demon partage (${JSON.stringify(r.agent?.urls ?? null)}, agent sur ${r.agent?.agentNode} ${r.agent?.agentVersion})`
   );
   check(
     r.qmdStdio?.ok === true && r.qmdStdio?.qmdExe === fs.realpathSync(attendu.bin),
@@ -239,8 +271,8 @@ async function scenario(nom, { interrupteur = null } = {}) {
     `I1: interrupteur systeme : le superviseur tourne sur le node du PATH de prod (exe=${r.supExe}), et moteur.node le dit (${JSON.stringify(r.nodeMoteur && { mode: r.nodeMoteur.mode, source: r.nodeMoteur.source, messages: r.nodeMoteur.messages })})`
   );
   check(
-    r.qmdPret === null && r.vaultPret === null,
-    `I2: l'interrupteur rend l'etat d'avant : aucun demon partage pret (qmd=${JSON.stringify(r.qmdPret)}, vault=${JSON.stringify(r.vaultPret)})`
+    JSON.stringify(r.portsMoteur) === JSON.stringify([r.ports.pont]),
+    `I2: aucun demon partage : les processus du moteur n'ecoutent que sur le port du pont ${r.ports.pont} (ecoutes tenues=${JSON.stringify(r.portsMoteur)})`
   );
   check(
     r.apres.marques.length === 0 && r.apres.ecoutes === 0,

@@ -6,8 +6,7 @@
 // morts qu'on veut lire et exige de les trouver dans
 // <WORKSPACE>/logs/moteur-<date>.log.
 //
-// Trois scenarios, vrai pont + vrai superviseur, workspace temporaire, port libre,
-// demons partages pointes vers un binaire absent (comme verify/pont-de-test.mjs) :
+// Trois scenarios, vrai pont + vrai superviseur, workspace temporaire, port libre :
 //   A. rejet non gere dans le SUPERVISEUR (ROSTER_TEST_PROVOQUER=rejet-superviseur)
 //      A1 filet : la ligne FATAL unhandledRejection du superviseur, avec sa pile ;
 //      A2 tee : la pile imprimee par Node sur le stderr du superviseur, recopiee
@@ -44,7 +43,6 @@ import { WebSocket } from "ws";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEVBRIDGE = path.join(__dirname, "src/dev-bridge.mjs");
-const BINAIRE_ABSENT = "/nonexistent/berlioz-test-journal-aucun-daemon";
 const PORTS_PROD = new Set([8790, 8792, 9800, 9810]);
 
 let rouges = 0;
@@ -94,8 +92,6 @@ async function lancerPont({ provoquer = null, nom, env: envEnPlus = {} }) {
     ROSTER_WORKSPACE: ws,
     ROSTER_BRIDGE_PORT: String(port),
     ROSTER_BRIDGE_HOST: "127.0.0.1",
-    ROSTER_QMD_BIN: BINAIRE_ABSENT,
-    ROSTER_MCP_PROXY_BIN: BINAIRE_ABSENT,
     ...envEnPlus,
   };
   delete env.ROSTER_TEST_PROVOQUER;

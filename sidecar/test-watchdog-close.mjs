@@ -10,8 +10,7 @@
 // desarme -> le moteur SURVIT au depart du client -> l'assertion "exit dans la
 // grace" ROUGIT. Gardes : reload (reconnexion dans la grace -> survit) + cold-start
 // (jamais de client -> ne se suicide pas). Vrai spawn (dev-bridge + superviseur),
-// port de test + workspace temp + grace courte ; daemons qmd/vault desarmes pour un
-// superviseur lean.
+// port de test + workspace temp + grace courte.
 //
 // Usage : node --test sidecar/test-watchdog-close.mjs
 
@@ -29,7 +28,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEVBRIDGE = path.join(__dirname, "src/dev-bridge.mjs");
 const GRACE = 700; // ms - court pour le test (defaut prod = 10s)
 const MARGE = 1200; // au-dela de la grace, laisse le teardown superviseur + exit se faire
-const BASE_SABOTAGE = "qmd-http-partage-absent,vault-partage-absent"; // superviseur lean
 
 let portSeq = 8821;
 const nextPort = () => portSeq++;
@@ -62,7 +60,9 @@ function lancerPont({ port, sabotage }) {
       ROSTER_BRIDGE_HOST: "127.0.0.1",
       ROSTER_WORKSPACE: ws,
       ROSTER_WATCHDOG_GRACE_MS: String(GRACE),
-      ROSTER_SABOTAGE: sabotage ? `${BASE_SABOTAGE},${sabotage}` : BASE_SABOTAGE,
+      // Explicite, meme vide : un ROSTER_SABOTAGE herite du lanceur ne doit pas passer.
+      // (Les leviers qui eteignaient qmd et le vault partages sont partis avec eux, PR 4.)
+      ROSTER_SABOTAGE: sabotage || "",
     },
   });
   const etat = { proc, exited: false, code: null };
