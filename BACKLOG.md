@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) MERGEE (#217, `b140c2c`) ; PR 2 (echec de lancement) MERGEE (#218, `b7bb507`) ; PR 4 (retrait des demons 98xx) EN REVUE ; PR 3 (garde memoire, front compris, decision Matteo) A SUIVRE ; deploy UNIQUE a la fin des 4 PR (moteur + rebuild du .exe)
+## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - LES 4 PR LIVREES : PR 1 MERGEE (#217, `b140c2c`) ; PR 2 MERGEE (#218, `b7bb507`) ; PR 4 MERGEE (#219, `e5b7149`) ; PR 3 (garde memoire, front compris) EN REVUE ; deploy UNIQUE apres la PR 3 (moteur + rebuild du .exe), prod sur `c6401c8` d'ici la
 
 > Ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste` (Jarvis, decision Matteo du 16/09 : lot porte
 > par Claudette en terminal, pas par un agent heberge, puisque c'est le moteur qu'on repare). Origine :
@@ -56,8 +56,60 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 > `01-Projets/Actifs/Berlioz-Analyse-Plantages-Moteur-2026-09-16`. Quatre PR sequentielles, worktree
 > `berlioz-wt-moteur-robuste`, deploy moteur seul sur go de Matteo.
 
-**PR 4 - retrait des demons partages qmd (9800) et vault (9810). EN REVUE (branche
-`feature/berlioz-moteur-retrait-qmd`, depuis `b7bb507`). Faite AVANT la PR 3 (ordre convenu avec Jarvis).**
+**PR 3 - la garde memoire se voit et attend la memoire rendue. EN REVUE (branche
+`feature/berlioz-moteur-garde-memoire`, commencee sur `b7bb507`, rebasee sur `e5b7149` apres le merge de #219,
+annonce faite).**
+
+- **Constat mesure AVANT code** (rendu a Jarvis, perimetre valide) : la garde demandee par l'ordre EXISTAIT
+  (`libererRamSiNecessaire`, plancher `ROSTER_RAM_FLOOR_MB` 800 Mo, 400 Mo estimes par agent). Elle avait deux
+  defauts : (C2) son refus ne se voyait nulle part - sonde page sous plancher force : la page recevait l'erreur
+  RPC « memoire pleine : 2764 Mo libres < plancher 999999 Mo » et la fiche restait « Vigie est en pause »,
+  parce que `agent.error` va dans un `state.fatal` qu'AUCUN composant ne rend (grep : zero `.tsx`) ; (C3) apres
+  avoir endormi un idle, elle laissait lancer DANS LA FOULEE - sonde : suspendu +5 ms, nouveau forke +10 ms,
+  ancien sorti +12 ms. (C4, limite structurelle, dite) : la garde mesure AVANT un lancement et ne voit pas ce
+  qu'il declenche ; le 16/09 la penurie est venue apres (agents + reindexations du hook). Qu'elle ait ete franchie
+  sous le plancher ce jour-la est NON ETABLI.
+- Decisions (Jarvis et Matteo, 16/09) : P1 plancher GARDE a 800 (l'ordre disait 700 sans mesure) ; P2 evenement
+  de refus sur tous les chemins ; P3 file au lieu du lancement dans la foulee ; P4 option (b), petit diff front,
+  rebuild du .exe accepte par Matteo.
+- Moteur : une suspension par la garde rend `attente` -> l'agent passe en file (`agent.start-differe`
+  `{raison: "memoire", dispo, plancher, suspendus}`, reponse RPC `queued`) et part au drain qui suit la SORTIE
+  effective de l'endormi, ou la garde relit MemAvailable ; `drainerFile` s'arrete sur une remise en file (pas
+  d'endormissement en cascade dans un meme tour). Un refus emet `agent.start-refuse`
+  `{raison: "memoire", dispo, plancher, actifs, idle_dispo}` AVANT l'exception. `ROSTER_TEST_MEMINFO` (vecteurs
+  seulement) remplace `/proc/meminfo` par un fichier, meme analyse. Leviers `garde-memoire-refus-muet`,
+  `garde-memoire-lance-sans-attendre`.
+- Front : le refus est un MOTIF pose sur l'etat, pas un etat neuf (`statutAffiche` rend `refus` ; puces, flotte et
+  gestes d'en-tete inchanges). La fiche dit « Vigie n'a pas pu demarrer » puis « Memoire insuffisante pour lancer
+  Vigie : 300 Mo libres, plancher 800 Mo. Mettez un agent en pause pour liberer de la memoire, puis reessayez. »,
+  bouton « Reessayer Vigie ». L'ecran « en file » dit sa raison : plafond (texte d'avant) ou memoire (« Un agent
+  inactif a ete mis en pause pour lui faire de la place ; Novice demarrera des que cette memoire sera rendue »).
+  Premiere capture relue : le titre repetait la phrase, corrige.
+- Preuves (arbre rebase `f0574d4`, puis le reglage de capture du vecteur) :
+  - `test:garde-memoire` **15 / 0** : R refus emis AVANT la reponse RPC, aucun fork ; R' temoin 4096 Mo -> demarre ;
+    V refus aussi sur le chemin REVEIL d'un endormi ; F le nouveau n'est forke qu'APRES `agent.exit` de l'endormi
+    (doublure `test/sortie-lente-child.mjs`, 1,5 s de sortie) puis idle ; B memoire restee basse -> refus au drain,
+    un seul endormi, pas de fork. Leviers : `refus-muet` rougit R1, V1, B1 ; `lance-sans-attendre` rougit F1-F3
+    (fork du nouveau avant la sortie) et B en cascade.
+  - `verify:garde-memoire` **12 / 0** : refus a l'ecran puis Reessayer qui demarre quand la memoire revient ; file
+    qui dit la memoire puis demarrage apres la sortie de l'endormi. Leviers : `refus-muet` -> 4 rouges, la fiche reste
+    « Vigie est en pause » (capture `fiche-refus-memoire.garde-memoire-refus-muet.png`) ; `lance-sans-attendre` ->
+    2 rouges, jamais de file a l'ecran.
+  - `src/lib/etat-agent.test.mjs` +4 cas ; inscrits au registre : `GARDE-MEMOIRE-REFUS`, `GARDE-MEMOIRE-FILE` (gardes
+    du registre passees, aucun de mes leviers dans la dette).
+  - Non-regression : `pnpm build` 0 ; `test:unit` **411 / 411** (407 apres #219 + 4) ; `test-lancement-agent` 23/0,
+    `test-journal-moteur` 12/0, `test-vault-readonly` 4/0, `test-mcp-branchement` 15/0, `test-stopped-at` 8/0 et son
+    levier rouge, `test-sommeil` 6/0, `test-endormir` 10/0, `test-arret-flotte` 7/0, `test-dodo` 10/0,
+    `recette-moteur-node` PASS ; `verify:lancement-agent` 13/0, `verify:panneau` 80/0, `verify:endormir` 14/0,
+    `verify:barre-agent` 44/0, `verify:flotte` 25/7 **memes 7 rouges nom pour nom que les fichiers de main** (A/B :
+    fichiers de `b7bb507` remis dans l'arbre, rejoue, restaure depuis HEAD) ; `verify:berlioz` 27 OK / 4 FAIL, memes
+    noms que le plancher. 0 processus de test survivant, PID de prod inchanges.
+- **Non couvert, dit** : le motif de refus n'est pas relu apres un rechargement de la page (il vit de l'evenement,
+  pas d'`agent.status`) ; la fiche redevient « en pause ». La porte `ROSTER_E_TEST_FORCE_SUSPEND` suit la meme
+  semantique de file, et n'a toujours aucun appelant (grep du 16/09).
+
+**PR 4 - retrait des demons partages qmd (9800) et vault (9810). MERGEE (#219, merge `e5b7149`, go Matteo relaye
+par Jarvis a 18:58) ; pas encore deployee.**
 
 - **Ce que la lettre de l'ordre disait, et ce qui a ete mesure** : l'ordre visait « le demon qmd partage
   et son mcp-proxy ». Le mcp-proxy de 9810 n'est pas celui de qmd : c'est le levier D, qui sert
