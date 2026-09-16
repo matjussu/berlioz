@@ -180,8 +180,8 @@ function cloturesDepuisDisque(workspaceDir) {
  * `order_id`. Les compter comme "jetes" ferait un compteur qui compte tout,
  * c'est-a-dire un compteur qui n'apprend rien.
  */
-const TYPES_ORDRE = new Set(["order", "order-ack", "order-blocked", "order-unblock", "order-done", "merge-done"]);
-const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "order-done", "merge-done"]);
+const TYPES_ORDRE = new Set(["order", "order-ack", "order-blocked", "order-unblock", "order-done", "merge-done", "verdict"]);
+const TYPES_RETOUR = new Set(["order-ack", "order-blocked", "order-unblock", "order-done", "merge-done", "verdict"]);
 
 /**
  * @param {object[]} envelopes
@@ -198,6 +198,12 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
   // dossiers sur le disque. Trancher pendant la boucle classerait orphelin un
   // retour dont l'ordre arrive une ligne plus loin.
   const enAttente = [];
+  // CONTRACT v0.5 : verdicts accumules PAR ordre, HORS des objets ordre. Une cle
+  // temporaire posee sur `cur` ferait rougir la partition mobile
+  // (verifierProjectionOrdre exige que toute cle produite soit declaree). L'etat
+  // courant se calcule apres la boucle, quand le done_id final de chaque ordre
+  // est connu.
+  const verdictsParOrdre = new Map();
   for (const env of envelopes) {
     const oid = env.payload?.order_id;
     if (!oid) {
@@ -247,6 +253,15 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
         merge_done_at: null,
         head_sha: null,
         sur_main: false,
+        // ---- CONTRACT v0.5 : preuve et verdict. Optionnels, additifs, verbatim.
+        // preuve_attendue vient de l'ordre (repris sans filtre, comme depends_on) ;
+        // preuve_livree se pose a la livraison ; verdict se derive apres la boucle ;
+        // done_id = id de la DERNIERE livraison, sert au calcul du verdict perime.
+        // Les quatre cles sont declarees dans la partition mobile (ecartees).
+        preuve_attendue: Array.isArray(env.payload.preuve_attendue) ? env.payload.preuve_attendue : [],
+        preuve_livree: [],
+        verdict: null,
+        done_id: null,
       });
       continue;
     }
@@ -256,7 +271,13 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
       // pas - c'est la regle et elle est bonne - mais on cesse de la jeter en
       // SILENCE. Le cas grave est un `order-blocked` : une raison de blocage
       // qui disparait sans que personne ne sache qu'elle a existe.
-      if (rejets && TYPES_RETOUR.has(env.type)) enAttente.push(env);
+      // sabotage verdict-hors-retour : "verdict" quitte TYPES_RETOUR -> un
+      // verdict pour un ordre inconnu n'est plus mis en attente donc DISPARAIT
+      // en silence au lieu d'etre compte en retour-orphelin (levier VERDICT-ORPHELIN).
+      const typesRetour = sabotaged("verdict-hors-retour")
+        ? new Set([...TYPES_RETOUR].filter((t) => t !== "verdict"))
+        : TYPES_RETOUR;
+      if (rejets && typesRetour.has(env.type)) enAttente.push(env);
       continue;
     }
     if (env.type === "order-ack") {
@@ -281,6 +302,31 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
       // la carte NE S'ARCHIVE PAS (elle reste VISIBLE en Livree, pas de disparition
       // a tort : echec vers "survit"). C'est le cas 2 du G falsifiable qui le garde.
       cur.head_sha = env.payload.head_sha ?? null;
+      // CONTRACT v0.5. La preuve livree accompagne la livraison. done_id =
+      // identite de CETTE livraison : une re-livraison (order-done posterieur)
+      // l'ecrase, et c'est ce qui permet de dire qu'un verdict anterieur ne juge
+      // plus la derniere livraison.
+      cur.preuve_livree = Array.isArray(env.payload.preuve_livree) ? env.payload.preuve_livree : [];
+      cur.done_id = env.id;
+    } else if (env.type === "verdict") {
+      // CONTRACT v0.5. Accumule hors de `cur` (cf verdictsParOrdre). cible =
+      // reply_to = l'order-done juge : c'est ce lien qui distingue un verdict
+      // courant d'un verdict depasse par une re-livraison. `by` = env.from,
+      // impose par le canal (le verdict porte l'identite reelle de son emetteur).
+      // sabotage verdict-non-projete : la branche est un no-op -> le verdict
+      // manque sur l'ordre projete (levier PROJECTION-TROIS).
+      if (!sabotaged("verdict-non-projete")) {
+        const liste = verdictsParOrdre.get(oid) ?? [];
+        liste.push({
+          statut: env.payload.statut ?? null,
+          preuves: Array.isArray(env.payload.preuves) ? env.payload.preuves : [],
+          note: env.payload.note ?? null,
+          at: env.ts,
+          by: env.from,
+          cible: env.reply_to ?? null,
+        });
+        verdictsParOrdre.set(oid, liste);
+      }
     } else if (env.type === "merge-done") {
       // Le livrable de l'ordre a ete merge. On POSE le sha du merge et l'instant
       // (lecture pure). Le badge "sur main" (verification git merge-base) est
@@ -289,6 +335,31 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
       // on ne bloque pas la progression sur un merge groupe).
       cur.merge_sha = env.payload.merge_sha ?? null;
       cur.merge_done_at = env.ts;
+    }
+  }
+  // CONTRACT v0.5 - LE VERDICT COURANT ET LE PERIME. Le done_id final de chaque
+  // ordre est maintenant connu. Un verdict est COURANT s'il vise la DERNIERE
+  // livraison (cible === done_id) ; le dernier par `ts` parmi ceux-la fait foi
+  // (meme semantique de projection que order-ack/blocked/unblock). Un verdict qui
+  // ne vise pas la derniere livraison EXISTE encore mais ne la juge plus : il est
+  // retenu MARQUE perime, jamais affiche comme un vert sur une livraison qui a
+  // change. Un verdict sans cible (reply_to absent) n'est jamais courant.
+  for (const [oid, liste] of verdictsParOrdre) {
+    const cur = orders.get(oid);
+    if (!cur || liste.length === 0) continue;
+    const parTs = [...liste].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+    // sabotage verdict-ignore-cible : le calcul ignore reply_to (tous les
+    // verdicts sont "courants", le dernier par ts gagne sans verifier la cible)
+    // -> faux vert sur une re-livraison non jugee (levier VERDICT-PERIME).
+    const courants = sabotaged("verdict-ignore-cible")
+      ? parTs
+      : cur.done_id
+        ? parTs.filter((v) => v.cible === cur.done_id)
+        : [];
+    if (courants.length) {
+      cur.verdict = { ...courants[courants.length - 1], perime: false };
+    } else {
+      cur.verdict = { ...parTs[parTs.length - 1], perime: true };
     }
   }
   // LE SORT DES RETOURS EN ATTENTE, tranche une fois la chronologie epuisee.
