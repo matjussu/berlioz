@@ -171,6 +171,31 @@ export const ECARTES = {
     "dev-only (null pour un projet sans depot). Ecarte tant que le telephone ne " +
     "porte pas ce badge. A rouvrir avec la surface mobile du planning."
   ),
+  // ---- CONTRACT v0.5 (16/09) : PREUVE ET VERDICT. Quatre cles que le moteur pose
+  // desormais sur chaque ordre. Ce lot livre la DONNEE de bout en bout, PAS l'UI :
+  // l'affichage de la preuve et du verdict (bureau et telephone) est un 2e ordre.
+  // Ecartees ici pour l'instant, a ROUVRIR - deplacer en SERVIS - avec la surface
+  // mobile qui portera la preuve/le verdict. Les taire sans les declarer serait le
+  // defaut du 01/08 (clos perdu en silence).
+  preuve_attendue: (
+    "LA PREUVE ATTENDUE de chaque critere de done, portee par l'ordre. Donnee du " +
+    "planning de verification, sans surface mobile aujourd'hui. Ecarte tant que le " +
+    "telephone n'affiche pas l'etat de verification d'un ordre."
+  ),
+  preuve_livree: (
+    "LA PREUVE LIVREE, portee par l'order-done. Meme sort que preuve_attendue : " +
+    "donnee de verification, ecarte tant que la surface mobile ne la montre pas."
+  ),
+  verdict: (
+    "LE VERDICT de detclau (statut + preuves + perime), derive de la chronologie. " +
+    "Donnee consultative posee a cote de l'ordre ; elle ne change pas son etat " +
+    "d'ouverture. Ecarte tant que le telephone n'affiche pas le verdict."
+  ),
+  done_id: (
+    "ID TECHNIQUE de la DERNIERE livraison. Sert au calcul du verdict perime " +
+    "(un verdict qui ne vise pas cette livraison ne la juge plus), sans aucun " +
+    "usage a l'ecran. Ecarte."
+  ),
 };
 
 /** L'ordre tel que le telephone le recoit. Derive de la partition, jamais reecrit a cote. */
@@ -195,6 +220,12 @@ export function projeterOrdre(o) {
 export function verifierProjectionOrdre(clesProduites) {
   const manques = [];
   const produites = [...new Set(clesProduites ?? [])];
+  // sabotage partition-oublie-verdict : "verdict" quitte la partition declaree
+  // -> une cle bien produite par le moteur n'est NI servie NI ecartee, et la
+  // cloture doit la NOMMER (levier PARTITION-CLOSE).
+  const ecartesDeclares = sabotaged("partition-oublie-verdict")
+    ? Object.fromEntries(Object.entries(ECARTES).filter(([k]) => k !== "verdict"))
+    : ECARTES;
 
   // UNE PREUVE PORTANT SUR ZERO ELEMENT DOIT ECHOUER.
   //
@@ -213,7 +244,7 @@ export function verifierProjectionOrdre(clesProduites) {
 
   for (const cle of produites) {
     const servie = Object.hasOwn(SERVIS, cle);
-    const ecartee = Object.hasOwn(ECARTES, cle);
+    const ecartee = Object.hasOwn(ecartesDeclares, cle);
     if (servie && ecartee) {
       manques.push(
         `"${cle}" est declaree SERVIE et ECARTEE a la fois : la partition ` +
