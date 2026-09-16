@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) EN REVUE
+## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) MERGEE (#217, `b140c2c`) ; PR 2 (echec de lancement) EN REVUE ; deploy UNIQUE a la fin des 4 PR (decision Matteo 16/09)
 
 > Ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste` (Jarvis, decision Matteo du 16/09 : lot porte
 > par Claudette en terminal, pas par un agent heberge, puisque c'est le moteur qu'on repare). Origine :
@@ -56,7 +56,50 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 > `01-Projets/Actifs/Berlioz-Analyse-Plantages-Moteur-2026-09-16`. Quatre PR sequentielles, worktree
 > `berlioz-wt-moteur-robuste`, deploy moteur seul sur go de Matteo.
 
-**PR 1 - journal du moteur sur disque. EN REVUE (branche `feature/berlioz-moteur-journal`).**
+**PR 2 - un agent qui ne peut pas etre lance ne tue plus le moteur. EN REVUE (branche
+`feature/berlioz-moteur-spawn-agent`, depuis `b140c2c`).**
+
+- **Le defaut, mesure avant correctif** : un superviseur de test sous `prlimit --nproc=1:` recoit un vrai
+  EAGAIN au fork d'un agent et **meurt 26 ms apres `agent.start`**, sans reponse au RPC ni evenement
+  d'agent ; le journal de la PR 1 a ecrit « FATAL uncaughtException : Error: spawn .../node EAGAIN ».
+  Cause : aucun ecouteur `error` sur l'enfant dans `startAgent`. C'est le maillon logiciel que l'analyse
+  du 16/09 donnait « probable » ; que la mort de prod du 16/09 soit CE EAGAIN reste NON ETABLI (aucun
+  journal ce jour-la).
+- Correctif (`supervisor.mjs`, `startAgent`) : une fin de vie unique par enfant, par `exit` OU par
+  l'echec du lancement. Enfant jamais ne (`pid` undefined) : `agent.exit` avec `motif`
+  (« lancement impossible : EAGAIN : ... »), sante `dead`, statut stopped, drain de la file. Erreur sur
+  un enfant deja traite : `agent.log` flux `superviseur`, sans seconde mort. Mesure du premier run :
+  apres un ENOENT, l'envoi IPC du `start` echoue a son tour en EPIPE, second `error` sur le meme enfant,
+  qui sans ecouteur tuait aussi. Aucun message perdu par construction : l'accuse est pose a la fin du
+  tour (`injectInbound`). `ROSTER_AGENT_EXEC_PATH` (test seulement) force un node introuvable.
+- Preuve moteur (`pnpm test:lancement-agent`, 23 / 0) : ENOENT deux fois de suite (le second est le
+  geste Relancer), EAGAIN reel par `prlimit`, superviseur vivant et repondant a `agent.list` apres chaque
+  echec, un seul `agent.exit` par lancement ; **temoin positif** : limite rendue, le meme agent passe
+  idle avec un pid.
+- Preuve a l'ecran (`pnpm verify:lancement-agent`, 13 / 0) : Reprendre puis Relancer menent a « Vigie est
+  en erreur », « Erreur a HH:MM », bouton « Relancer Vigie », jamais « moteur injoignable » ; deux
+  tentatives comptees au journal du pont de test (ce qui rend Relancer discriminant) ; pont non sorti,
+  RPC repondue. Capture `verify/captures/lancement-agent/fiche-en-erreur.png`. **Le motif n'est pas
+  affiche** : il vit dans `agent.exit.motif` et le journal ; l'afficher toucherait le front.
+- Falsification : levier `lancement-agent-sans-ecouteur-error` (inscrit) : moteur 15 rouges, E1 et A1
+  (superviseur mort, code 1) en tete ; page 9 rouges, pont sorti en 1, et la capture suffixee
+  `fiche-en-erreur.lancement-agent-sans-ecouteur-error.png` montre l'ecran du 16/09 : « Le moteur s'est
+  arrete, transport ferme ».
+- Non-regression sur `519f9a1` : `test:unit` 408 / 408 ; `test:stopped-at` 8 / 0 et son levier
+  `stopped-at-muet` toujours rouge (le handler de sortie a ete factorise) ; `test:sommeil` 6 / 0,
+  `test:endormir` 10 / 0, `test:flotte` 7 / 0, `test:dodo` 10 / 0, `test:journal-moteur` 12 / 0 ;
+  `verify:barre-agent` 44 / 0, `verify:panneau` 80 / 0 ; `verify:berlioz` 27 OK / 4 FAIL, memes noms que
+  le plancher. Fuite : 0 processus marque `/tmp`, PID de prod inchanges.
+- **Non joue** : `test:crash` (lance le superviseur SANS `ROSTER_WORKSPACE`, donc sur `~/AgentDesk`
+  de la prod : il ne doit pas tourner a cote de la prod). Branche non exercee : une erreur `error` sur un
+  enfant qui a EXISTE (pid defini) avant sa fin de vie ; elle ne fait qu'ecrire un `agent.log`.
+- Limite nommee : un echec SYNCHRONE du fork (Node leve pour les codes hors EAGAIN/ENOENT/EACCES/EMFILE,
+  d'apres sa source, non mesure ici) remonte en exception de `startAgent`. Ses sept appelants, lus le
+  16/09, la rattrapent tous (RPC `agent.start`, reveil par message, demarrage par pair, drain de file,
+  automatisations, intendance via RPC, rallumer mobile) ; l'etat endormi de l'agent est alors deja efface.
+
+**PR 1 - journal du moteur sur disque. MERGEE (#217, merge `b140c2c`, sur go de Matteo relaye par
+Jarvis le 16/09 a 14:20) ; pas encore deployee.**
 
 - `<WORKSPACE>/logs/moteur-AAAA-MM-JJ.log`, un fichier par jour (date locale), ecrit par le pont ET
   le superviseur (`sidecar/src/journal-moteur.mjs`). Un pont de test ecrit dans son espace temporaire,
