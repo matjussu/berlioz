@@ -152,37 +152,15 @@ export async function demarrerPontDeTest({
     ? garderPortProd(await freePort(typeof mobile === "number" ? mobile : port + 2), "mobile")
     : null;
 
-  // PAS DE SERVEURS MCP PARTAGES DANS UN PONT DE TEST.
-  //
-  // Mesure du 2026-09-11 (lot V7 0a) : CHAQUE pont de test laissait derriere lui
-  // un `qmd mcp --http`, un `mcp-proxy` et le `mcpvault` que le proxy lance, et
-  // aucun des trois ne mourait avec lui. Compte releve apres dix montages
-  // successifs : 31 processus orphelins, dont une dizaine de `mcpvault` qui
-  // relisent chacun le vault Obsidian entier. Le poste finissait par ne plus
-  // suivre, et le pont suivant mourait a son demarrage sur un `EPIPE` non
-  // gere (protocol.mjs, `write`) - d'ou le fameux `dev-bridge injoignable`.
-  //
-  // Le chiffre qui a rendu la cause visible : la meme sequence rejouee dix fois
-  // donne 7 echecs sur 10, sur main comme sur la branche du lot, avec un
-  // premier tour toujours vert. Ce n'est donc pas une course au demarrage
-  // (mesure : le port est rendu immediatement) : c'est une accumulation.
-  //
-  // On coupe a la source. Le superviseur DEGRADE GRACIEUSEMENT quand ces
-  // binaires manquent - c'est sa conception, ecrite sur place : `qmdHttpUrl`
-  // reste null, `vaultHttpUrl` reste null, les agents retombent en stdio. Or un
-  // pont de test fait tourner une DOUBLURE d'enfant (ROSTER_CHILD_PATH), qui
-  // n'ouvre aucune session SDK et n'appelle aucun serveur MCP : ces daemons ne
-  // servaient rien ici, ils ne faisaient que fuir.
-  //
-  // Un vecteur qui aurait besoin des vrais daemons passe son propre
-  // ROSTER_QMD_BIN / ROSTER_MCP_PROXY_BIN dans `env` : le `...env` plus bas
-  // ecrase ces deux lignes.
-  const BINAIRE_ABSENT = "/nonexistent/berlioz-pont-de-test-aucun-daemon";
-
+  // PLUS DE SERVEURS MCP PARTAGES A NEUTRALISER. Du 11/09 au 16/09, ce harnais
+  // pointait ROSTER_QMD_BIN et ROSTER_MCP_PROXY_BIN vers un binaire absent : chaque
+  // pont de test laissait sinon un `qmd mcp --http`, un `mcp-proxy` et son
+  // `mcpvault` orphelins (31 processus apres dix montages, mesure du 11/09). Le
+  // superviseur ne lance plus ces demons (ordre 2026-09-16-1350, PR 4) : il n'y a
+  // plus rien a neutraliser ici, et le jour ou un demon revient, cette fuite est
+  // le premier controle a rejouer (docs/SUCCESSIONS.md).
   const envPont = {
     ...process.env,
-    ROSTER_QMD_BIN: BINAIRE_ABSENT,
-    ROSTER_MCP_PROXY_BIN: BINAIRE_ABSENT,
     ROSTER_WORKSPACE: workspace,
     ROSTER_BRIDGE_PORT: String(port),
     ...(portMobile ? { ROSTER_MOBILE_PORT: String(portMobile) } : {}),

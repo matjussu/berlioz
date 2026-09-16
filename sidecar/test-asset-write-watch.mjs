@@ -1,9 +1,8 @@
 // LOT 2a - verbe d'ecriture + evenement fichier-modifie + souscription. Suite
 // FALSIF (regle 9) + RECETTE (4 vecteurs partages de l'ordre Phase 0). Tourne A
 // SEC dans un harness moteur : on spawn le supervisor et on lui parle en JSON-lines
-// sur stdio - AUCUN bind du pont 8790, aucune session SDK. Les daemons qmd/vault
-// sont eteints par leviers (qmd-http-partage-absent, vault-partage-absent) pour ne
-// PAS entrer en conflit avec le moteur vivant sur 9800/9810.
+// sur stdio - AUCUN bind du pont 8790, aucune session SDK. Le superviseur ne lance
+// plus de demon partage (PR 4 du 16/09) : plus rien a eteindre pour eviter 9800/9810.
 //
 // Usage : node sidecar/test-asset-write-watch.mjs
 import { spawn } from "node:child_process";
@@ -20,7 +19,6 @@ const sha = (p) => createHash("sha256").update(fs.readFileSync(p)).digest("hex")
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(__dirname, "src/supervisor.mjs");
-const DAEMONS_OFF = "qmd-http-partage-absent,vault-partage-absent";
 const HEX64 = /^[0-9a-f]{64}$/;
 
 let failures = 0;
@@ -43,7 +41,7 @@ function freshWorkspace(docContent = "contenu initial\n") {
 class Sup {
   constructor(WS, sabotages = []) {
     this.WS = WS;
-    this.sab = [DAEMONS_OFF, ...sabotages].filter(Boolean).join(",");
+    this.sab = sabotages.filter(Boolean).join(",");
     this.nextId = 1;
     this.pending = new Map();
     this.events = [];

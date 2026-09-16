@@ -55,8 +55,6 @@ import { WebSocket } from "ws";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEVBRIDGE = path.join(__dirname, "src/dev-bridge.mjs");
 const ENFANT = path.join(__dirname, "test/berlioz-child.mjs");
-// Superviseur lean : pas de daemon qmd ni de vault partage, ils n'ont rien a faire ici.
-const BASE_SABOTAGE = "qmd-http-partage-absent,vault-partage-absent";
 
 let portSeq = 8841;
 const nextPort = () => portSeq++;
@@ -105,7 +103,8 @@ function lancerPont({ port, sabotage }) {
       // volontairement sa premiere socket : sans une grace large, il se tirerait
       // dessus entre les deux connexions.
       ROSTER_WATCHDOG_GRACE_MS: "60000",
-      ROSTER_SABOTAGE: sabotage ? `${BASE_SABOTAGE},${sabotage}` : BASE_SABOTAGE,
+      // Explicite, meme vide : un ROSTER_SABOTAGE herite du lanceur ne doit pas passer.
+      ROSTER_SABOTAGE: sabotage || "",
     },
   });
   const etat = { proc, exited: false };
