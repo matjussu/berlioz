@@ -60,6 +60,7 @@ export const SABOTAGES = {
   // un levier par garantie du lot, chacun nomme le vecteur qu'il fait rougir.
   "verdict-type-absent": "\"verdict\" quitte les TYPES acceptes du bus -> validateEnvelope le refuse au publish (levier VERDICT-TYPE)",
   "verdict-non-projete": "la branche verdict d'ordersFromBus est un no-op -> le verdict manque sur l'ordre projete (levier PROJECTION-TROIS)",
+  "preuve-livree-non-projetee": "ordersFromBus ne lit pas preuve_livree sur order-done -> la preuve livree manque sur l'ordre projete (levier PROJECTION-PREUVE-LIVREE, reserve detclau R2)",
   "verdict-hors-retour": "\"verdict\" quitte TYPES_RETOUR -> un verdict pour un ordre inconnu disparait en silence au lieu d'etre compte en retour-orphelin (levier VERDICT-ORPHELIN)",
   "verdict-ignore-cible": "le calcul du verdict courant ignore reply_to (dernier par ts sans verifier la cible) -> faux vert sur une re-livraison non jugee (levier VERDICT-PERIME)",
   "dispatch-preuve-attendue-ignoree": "dispatcherOrdre ne pose pas preuve_attendue sur l'ordre -> le champ est absent de l'enveloppe publiee (levier WHITELIST-ORDRE)",

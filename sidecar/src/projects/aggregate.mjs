@@ -306,7 +306,15 @@ export function ordersFromBus(envelopes, knownProjects, clotures = new Map(), re
       // identite de CETTE livraison : une re-livraison (order-done posterieur)
       // l'ecrase, et c'est ce qui permet de dire qu'un verdict anterieur ne juge
       // plus la derniere livraison.
-      cur.preuve_livree = Array.isArray(env.payload.preuve_livree) ? env.payload.preuve_livree : [];
+      // sabotage preuve-livree-non-projetee : la preuve livree n'est PAS lue ->
+      // elle manque sur l'ordre projete (levier PROJECTION-PREUVE-LIVREE ; sans
+      // lui, preuve_livree n'avait aucun levier isole, sa projection n'etait
+      // co-testee que dans PROJECTION-TROIS - reserve detclau R2, regle 9).
+      cur.preuve_livree = sabotaged("preuve-livree-non-projetee")
+        ? []
+        : Array.isArray(env.payload.preuve_livree)
+          ? env.payload.preuve_livree
+          : [];
       cur.done_id = env.id;
     } else if (env.type === "verdict") {
       // CONTRACT v0.5. Accumule hors de `cur` (cf verdictsParOrdre). cible =

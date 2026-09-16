@@ -11,9 +11,10 @@
 // ou l'honnete vaut deja le mensonge. Un test vert sans son levier rouge ne
 // prouve rien (regle 9).
 //
-// HUIT VECTEURS (spec section 4 + edge verdict-sans-cible exige par telead). Sept
-// sont PURS (ordersFromBus / validateEnvelope / verifierProjectionOrdre, aucun bus,
-// aucun disque) ; WHITELIST-ORDRE passe par
+// NEUF VECTEURS (spec section 4 + edge verdict-sans-cible et garantie isolee
+// preuve-livree, reserves telead/detclau). Huit sont PURS (ordersFromBus /
+// validateEnvelope / verifierProjectionOrdre, aucun bus, aucun disque) ;
+// WHITELIST-ORDRE passe par
 // le VRAI verbe de dispatch d'un superviseur reel, parce que dispatcherOrdre n'est
 // pas exporte et que la forme reelle d'un ordre est celle que le producteur
 // produit, pas celle qu'on croit qu'il produit.
@@ -210,12 +211,16 @@ function dispatchAvec(levier) {
   return JSON.parse(m[1]);
 }
 
-console.log("--- A. Les huit vecteurs, cote honnete ---");
+console.log("--- A. Les neuf vecteurs, cote honnete ---");
 const h = purAvec(null);
 
 check(
   h.p3.pa?.length === 1 && h.p3.pl?.length === 1 && h.p3.verdict?.statut === "vert" && h.p3.verdict?.perime === false,
   "PROJECTION-TROIS : preuve_attendue, preuve_livree ET verdict apparaissent sur l'ordre projete",
+);
+check(
+  h.p3.pl?.length === 1,
+  "PROJECTION-PREUVE-LIVREE : la preuve livree apparait sur l'ordre projete (garantie isolee, reserve R2)",
 );
 check(
   h.orph.some((r) => r.motif === "retour-orphelin" && r.type === "verdict"),
@@ -257,6 +262,12 @@ check(
   "[verdict-non-projete] le verdict MANQUE sur l'ordre projete (PROJECTION-TROIS rouge)",
 );
 
+s = purAvec("preuve-livree-non-projetee");
+check(
+  diff(s.p3.pl, h.p3.pl) && (s.p3.pl?.length ?? 0) === 0,
+  "[preuve-livree-non-projetee] la preuve livree MANQUE sur l'ordre projete (PROJECTION-PREUVE-LIVREE rouge)",
+);
+
 s = purAvec("verdict-hors-retour");
 check(
   diff(s.orph, h.orph) && !s.orph.some((r) => r.type === "verdict"),
@@ -293,7 +304,7 @@ check(
 
 console.log(
   echecs === 0
-    ? "\nPREUVE-VERDICT : PASS (8 vecteurs verts, 6 leviers rouges)"
+    ? "\nPREUVE-VERDICT : PASS (9 vecteurs verts, 7 leviers rouges)"
     : `\nPREUVE-VERDICT : ${echecs} echec(s)`,
 );
 process.exit(echecs === 0 ? 0 : 1);
