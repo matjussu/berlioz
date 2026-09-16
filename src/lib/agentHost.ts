@@ -52,9 +52,14 @@ export interface AgentStatus {
   //  - suspendu : endormi (agent.suspendu), réveil auto au prochain message. Depuis
   //    le lot 1d, le moteur le porte AUSSI dans agent.status / agent.list, relu par
   //    une fenêtre ouverte après coup ; raison null = endormi restauré du disque.
-  //  - enFile   : cold-start bloqué au plafond MAX_AWAKE (agent.start-differe)
+  //  - enFile   : démarrage différé (agent.start-differe), au plafond MAX_AWAKE
+  //    (raison "plafond") ou faute de mémoire (raison "memoire", PR 3 du 16/09 : un
+  //    agent inactif a été mis en pause pour lui, il part à la sortie de celui-ci)
+  //  - refusMemoire : démarrage refusé faute de mémoire (agent.start-refuse). Un
+  //    MOTIF, pas un état : l'agent reste en pause, endormi ou en erreur.
   suspendu?: { raison: string | null } | null;
-  enFile?: { position: number | null } | null;
+  enFile?: { position: number | null; raison?: string; dispo?: number | null; plancher?: number | null } | null;
+  refusMemoire?: { dispo: number | null; plancher: number | null } | null;
 }
 
 // Capacites d'effort MESUREES aupres du SDK (`supportedModels()`), jamais
@@ -851,7 +856,8 @@ export type HostEvent =
   | { event: "agent.suspendu"; params: { agent: string; raison: string } }
   | { event: "agent.reveille"; params: { agent: string } }
   | { event: "agent.reveil-differe"; params: { agent: string; raison: string } }
-  | { event: "agent.start-differe"; params: { agent: string; raison: string; file: number } }
+  | { event: "agent.start-differe"; params: { agent: string; raison: string; file: number; dispo?: number | null; plancher?: number | null } }
+  | { event: "agent.start-refuse"; params: { agent: string; raison: string; dispo: number | null; plancher: number | null } }
   // Quota d'abonnement. GLOBAL : l'evenement ne porte aucun agent, parce que
   // la valeur n'appartient a aucun.
   | { event: "quota.observed"; params: QuotaView }

@@ -11,9 +11,15 @@ import type { AgentStatus } from "./agentHost";
 export interface StatutAffiche {
   cle: string | null;
   libelle?: string;
-  raison?: string;
+  /** Endormi : la raison du sommeil. En file : "plafond" ou "memoire" (PR 3 du 16/09). */
+  raison?: string | null;
   position?: number | null;
   sortie?: boolean;
+  /** En file faute de mémoire : ce que la garde a mesuré (Mo), null si non mesuré. */
+  dispo?: number | null;
+  plancher?: number | null;
+  /** Motif de refus mémoire posé sur l'état d'un agent arrêté (PR 3). */
+  refus?: { dispo: number | null; plancher: number | null };
 }
 
 /** Applique un event de cycle de vie aux drapeaux d'affichage de l'agent. */
