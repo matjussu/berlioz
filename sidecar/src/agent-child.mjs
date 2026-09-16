@@ -20,6 +20,7 @@
 import { query, createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import { sabotaged } from "./sabotage.mjs";
+import { ecrivainVault, serveurVaultLecteur } from "./mcp/vault-lecteur.mjs";
 import { formaterAnnuaire } from "./graphe.mjs";
 import { envelopesToUserContent } from "./agent-input.mjs";
 import { blocMemoire } from "./memory/injection.mjs";
@@ -731,28 +732,17 @@ export function buildSessionOptions({
   outilsProjet = false,
   disallowedTools = [],
 }) {
-  // LEVIER C (mutualisation) : si le supervisor a lance un qmd HTTP partage
-  // (ROSTER_QMD_HTTP_URL pose dans l'env du fork), on remplace le qmd STDIO de
-  // cet agent par l'URL partagee -> aucun qmd spawne par agent. Sinon (URL
-  // absente, ou levier de falsif, ou l'agent n'a pas de qmd) on garde tel quel.
-  // LEVIER D (mutualisation vault) : idem pour obsidian-vault, mais les agents
-  // LECTEURS pointent sur le mcpvault READ-ONLY partage tandis que l'ECRIVAIN
-  // designe (ROSTER_VAULT_WRITER, defaut "jarvis") garde son mcpvault stdio
-  // DIRECT write-capable. Ecrivain unique par construction : le serveur partage
-  // etant --read-only, un lecteur ne PEUT PAS ecrire (outils de mutation absents
-  // + mutation rejetee, prouve le 20/08 chaine complete HTTP).
+  // LE VAULT D'UN LECTEUR (ordre 2026-09-16-1350, PR 4, successeur du levier D).
+  // Tout agent qui n'est pas l'ecrivain designe (ROSTER_VAULT_WRITER, defaut
+  // "jarvis") et qui declare obsidian-vault recoit A LA PLACE le mcpvault stdio
+  // --read-only canonique : l'ecrivain unique tient par construction, sans demon
+  // partage. Le qmd d'un agent n'est plus touche : il reste tel que declare.
+  // Levier regle 9 `vault-lecteur-ecriture-ouverte` : le lecteur garde son
+  // serveur declare, ecrivable, et test-vault-readonly.mjs rougit.
   const serveursMcp = (() => {
-    let s = serveursMcpArg;
-    const qUrl = process.env.ROSTER_QMD_HTTP_URL;
-    if (qUrl && !sabotaged("qmd-http-partage-absent") && s?.qmd) {
-      const { qmd, ...reste } = s;
-      s = { ...reste, qmd: { type: "http", url: qUrl } };
-    }
-    const vUrl = process.env.ROSTER_VAULT_HTTP_URL;
-    const writer = process.env.ROSTER_VAULT_WRITER || "jarvis";
-    if (vUrl && !sabotaged("vault-partage-absent") && s?.["obsidian-vault"] && mySlug !== writer) {
-      const { ["obsidian-vault"]: _v, ...reste } = s;
-      s = { ...reste, "obsidian-vault": { type: "http", url: vUrl } };
+    const s = serveursMcpArg;
+    if (s?.["obsidian-vault"] && mySlug !== ecrivainVault() && !sabotaged("vault-lecteur-ecriture-ouverte")) {
+      return { ...s, "obsidian-vault": serveurVaultLecteur() };
     }
     return s;
   })();

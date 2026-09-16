@@ -73,8 +73,8 @@ const sttDir = path.join(__dirname, "..", "..", "src-tauri", "stt-resources");
 // de l'app, /usr/bin/node v20 en prod (mesure du 15/09 : un `bash -lc` ne charge
 // pas nvm). Il lance le superviseur avec un node >= 22 en chemin ABSOLU et met
 // son dossier bin EN TETE du PATH transmis, pour que tout ce que le moteur lance
-// par `node` ou `#!/usr/bin/env node` (qmd, mcp-proxy, mcpvault, serveurs MCP
-// stdio des agents) suive. Decision et messages : node-moteur.mjs.
+// par `node` ou `#!/usr/bin/env node` (les serveurs MCP stdio des agents : qmd,
+// mcpvault) suive. Decision et messages : node-moteur.mjs.
 //
 // OU SE VOIT LA DECISION, et c'est une limite nommee : sur le stderr de ce pont
 // (l'app le route vers la console de la webview, `[wsl-engine err]`,

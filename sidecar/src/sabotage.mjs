@@ -20,11 +20,10 @@ const active = new Set(
 
 /** Sabotages connus. Documente ce que chacun casse, donc ce qu'on teste. */
 export const SABOTAGES = {
-  "qmd-http-partage-absent": "le daemon qmd http partage n'est pas lance -> chaque agent respawne son qmd stdio (levier C off)",
   "suspension-ne-libere-rien": "suspendAgent marque l'agent suspendu mais ne le stoppe pas -> la RAM n'est PAS rendue (levier E off)",
   "reveil-ne-reprend-pas": "un message pour un agent suspendu ne le respawn pas -> il reste bloque en inbox (reveil autonome E off)",
-  "vault-partage-absent": "le mcpvault read-only partage n'est pas lance -> chaque lecteur respawne son mcpvault stdio (levier D off)",
-  "vault-partage-ecriture-ouverte": "le mcpvault partage est lance SANS --read-only -> un agent LECTEUR pourrait ecrire le vault (l'ecrivain unique de D s'effondre)",
+  // Successeur de vault-partage-ecriture-ouverte (ordre 2026-09-16-1350, PR 4 : plus de mcpvault partage).
+  "vault-lecteur-ecriture-ouverte": "un agent LECTEUR garde le serveur obsidian-vault qu'il a declare au lieu du mcpvault stdio --read-only canonique -> il peut ecrire le vault (l'ecrivain unique s'effondre)",
   "c1-no-force": "le supervisor lit le champ from fourni par l'enfant au lieu de l'imposer",
   "t1-offset-first": "l'offset Telegram avance AVANT la publication (at-most-once)",
   "t3bis-no-trace": "aucune trace d'envoi outbound n'est persistee",
@@ -1141,19 +1140,9 @@ export const SABOTAGES = {
   "commits-total-somme-partielle":
     "le total d'un projet ignore ses depots non mesures et rend la somme des autres comme un total : un depot superficiel disparait du compte sans que rien ne le dise.",
 
-  // --- cycle de vie des demons partages (retouches R3 du lot 4, 15/09) ---
-  //
-  // Un levier par garantie, chacun remet l'etat d'avant le 15/09 sur SA moitie
-  // seulement. Juges par sidecar/test-demons-partages.mjs.
-  "demons-ready-au-spawn":
-    "l'URL d'un demon partage est donnee et ready emis des le spawn, et une erreur ne la retire pas : un binaire introuvable laisse l'URL posee sur un port mort, et un agent la recoit.",
-  "demons-ecoute-sans-proprietaire":
-    "l'ecoute d'un demon partage est acceptee des que son port est ouvert, sans verifier qu'il le tient : un ecouteur etranger recoit les agents du superviseur.",
   // --- node du moteur (ordre 2026-09-15-1243) ---
   "node-moteur-sans-verification":
     "la resolution du node du moteur prend le premier candidat nvm sans lire sa version : un node < 22 ou muet lance le superviseur comme s'il etait >= 22.",
-  "demons-survivent-a-la-fermeture-stdin":
-    "la fin de stdin et le handler exit n'arretent plus les demons partages, seuls les signaux le font : un superviseur arrete par fin de stdin laisse ses demons ecouter.",
   // --- journal du moteur (ordre 2026-09-16-1350, PR 1) ---
   "journal-moteur-sans-filet":
     "le moniteur uncaughtExceptionMonitor n'est pas pose (pont ni superviseur) : une exception ou un rejet non gere tue le processus sans ecrire sa pile datee dans le journal disque.",
