@@ -14,6 +14,7 @@ import { fork, spawn } from "node:child_process";
 import { randomUUID, createHash } from "node:crypto";
 import net from "node:net";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
+import { creerJournal, installerFiletFatal, provoquerSiDemande } from "./journal-moteur.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
 import { autoriseEnvoiConnecteur, chatIdEstAutorise } from "./verrou-destination.mjs";
@@ -187,6 +188,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CHILD_PATH =
   process.env.ROSTER_CHILD_PATH || path.join(__dirname, "agent-child.mjs");
 const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+
+// JOURNAL DISQUE (ordre 2026-09-16-1350, PR 1), le plus tot possible : une
+// exception ou un rejet non gere ecrit sa pile datee dans
+// <WORKSPACE>/logs/moteur-<date>.log avant la mort par defaut de Node, qui ne
+// change pas. Pourquoi un moniteur et pas des ecouteurs : journal-moteur.mjs.
+// La ligne de sortie dit PAR OU le processus est parti : 0 = arret ordonne ou fin
+// de stdin, 1 = exception, 2 = verrou d'instance deja pris.
+const journal = creerJournal({ workspace: WORKSPACE, source: "superviseur" });
+installerFiletFatal(journal);
+journal.ligne(`demarrage du superviseur : node ${process.version}, parent ${process.ppid}`);
+process.on("exit", (code) => journal.ligne(`sortie du superviseur, code ${code}`));
 
 // QUELLE VERSION CE PROCESSUS SERT, relevee UNE FOIS a son demarrage.
 //
@@ -6074,6 +6086,7 @@ reprendreConnecteurs();
 // (~/AgentDesk/manager/token). Tolerant : pas de token -> pas de poller.
 await demarrerManager();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
+provoquerSiDemande("superviseur"); // vecteur test-journal-moteur seulement, inerte sinon
 // Lot 3bis (correctif recette Matteo 07/09) : l'ecran = le disque DES LE DEMARRAGE,
 // pas seulement apres le premier geste. On emet le journal du poste tout de suite ;
 // le dev-bridge le RETIENT (comme supervisor.ready) et le re-envoie a chaque
