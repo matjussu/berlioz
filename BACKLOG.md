@@ -47,6 +47,68 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - EN COURS : PR 1 (journal) EN REVUE
+
+> Ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste` (Jarvis, decision Matteo du 16/09 : lot porte
+> par Claudette en terminal, pas par un agent heberge, puisque c'est le moteur qu'on repare). Origine :
+> deux morts du moteur le 16/09 au lancement d'un agent, sous penurie memoire (93 Mo libres, 79 s de
+> blocage total dans /proc/pressure/memory, oom_kill 0), sans aucune trace. Analyse : vault
+> `01-Projets/Actifs/Berlioz-Analyse-Plantages-Moteur-2026-09-16`. Quatre PR sequentielles, worktree
+> `berlioz-wt-moteur-robuste`, deploy moteur seul sur go de Matteo.
+
+**PR 1 - journal du moteur sur disque. EN REVUE (branche `feature/berlioz-moteur-journal`).**
+
+- `<WORKSPACE>/logs/moteur-AAAA-MM-JJ.log`, un fichier par jour (date locale), ecrit par le pont ET
+  le superviseur (`sidecar/src/journal-moteur.mjs`). Un pont de test ecrit dans son espace temporaire,
+  jamais dans `~/AgentDesk`.
+- **Filet fatal par `uncaughtExceptionMonitor`, pas par des ecouteurs `uncaughtException` /
+  `unhandledRejection`** : ecart assume avec la lettre de l'ordre. Doc Node lue le 16/09 (context7,
+  `/nodejs/node`) : un ecouteur `uncaughtException` remplace la mort par defaut (sortie en 0), un
+  ecouteur `unhandledRejection` empeche le rejet de devenir une exception. Le moniteur voit les deux
+  origines sans rien changer a la suite : ce lot journalise la mort, il ne la change pas.
+- **Tee du superviseur** : stderr passe de `inherit` a `pipe`, recopie a l'octet pres sur le stderr du
+  pont (l'app le lit toujours) et ligne a ligne dans le journal. stdout (le protocole) est journalise
+  RESUME, pas brut, sur mesure : `chat.stream` reduit a type et taille (il recopie les transcripts du
+  SDK, 27,1 Mo modifies le 16/09 pour 13 sessions hebergees) ; `agent.observed` reduit a statut, outil,
+  sante (80 % du journal a lui seul : 165 598 octets sur 206 597 sur un run de `verify:barre-agent`) ;
+  reponses RPC reduites a id, issue, taille ; requetes du client a id et methode. Meme vecteur apres
+  resume : **52 489 octets pour 481 lignes** (-75 %). Une ligne non-JSON sur stdout, jetee sans trace
+  jusqu'ici, est journalisee.
+- Le pont ecrit la sortie du superviseur **avec son signal** (un SIGKILL rendait `code null`, lu comme
+  1) et attend la fin de stderr, une seconde au plus, avant de sortir : `exit` peut preceder les
+  dernieres lignes, qui sont celles de la pile. Un `error` sur le stdin du superviseur (EPIPE apres sa
+  mort) est journalise au lieu de tuer le pont par-dessus la vraie cause.
+- Preuve (`pnpm test:journal-moteur`, vrai pont + vrai superviseur, morts provoquees par
+  `ROSTER_TEST_PROVOQUER`) : A rejet dans le superviseur (ligne FATAL avec pile, pile de Node recopiee
+  par le tee, sortie en 1 ecrite par le pont), B rejet dans le pont (ligne FATAL avec pile, superviseur
+  mort ensuite), C temoin negatif : arret propre par le watchdog, pont sorti en 0, AUCUNE ligne FATAL.
+  **VERT 5 fois sur 5** sous node v22, **VERT** sous `/usr/bin/node` v20.20.2 (le node du pont en prod).
+- Falsification (`pnpm test:journal-moteur:falsify`, inscrits dans `test-falsification.mjs`) :
+  `journal-moteur-sans-filet` rougit A1 et B1 SEULS ; `journal-moteur-sans-tee` rougit A2 SEUL ; memes
+  resultats sous v22 et v20. Premier run du levier sans-tee : le temoin C0 rougissait aussi, parce qu'il
+  lisait le ready dans le journal ; il le lit desormais par une WebSocket, comme l'app.
+- Non-regression : `test:unit` **408 / 408** ; `verify:berlioz` **27 OK / 4 FAIL, memes noms que le
+  plancher** (DEFAUT-1 planning, DEFAUT-1 fiche, 24-ordre-clos, 25-backlog-chantier), 3 min 35 ;
+  `verify:barre-agent` **44 / 0** (deux fois). Captures reecrites par les runs restaurees. Controle de
+  fuite apres chaque run : 0 processus node marque `ROSTER_WORKSPACE=/tmp/` (instrument temoin : un
+  `sleep` marque expres, vu), PID de prod identiques avant et apres (pont 533702, mobile 533719,
+  9800 = 533727, 9810 = 533730).
+
+Constats de la PR 1, hors de son perimetre :
+
+- **OUVERT - un superviseur prive de son pont meurt sur un EPIPE non gere** (`protocol.mjs` l.26,
+  `write` sur stdout), mesure dans le scenario B : ligne `FATAL uncaughtException : Error: write EPIPE`.
+  Sans consequence tant que le pont est deja mort (le handler `exit` arrete encore la flotte), mais un
+  arret du pont par SIGTERM seul se lit comme un crash du superviseur. Non corrige ici.
+- **Limite nommee** : un echec au chargement statique des imports (le cas `node_modules` absent du
+  05/09) tue le pont avant que le journal existe. Pour le superviseur, le tee de stderr le capte.
+- **Limite nommee** : un test qui lance le superviseur sans `ROSTER_WORKSPACE` (ex. `test-crash.mjs`)
+  ecrit sa ligne de demarrage et sa sortie en 2 (verrou pris par la prod) dans le journal de la prod.
+- **NON MESURE** : le volume d'un jour de prod. Chiffre a relever le lendemain du deploy (taille du
+  fichier du jour) ; aucune rotation ni purge n'est posee.
+
+---
+
 ## 0-untrigies. ONGLET AGENT : cycle de vie, barre d'etat, contexte developpe (2026-09-15) - EN COURS : sous-lot A (cycle de vie) MERGE (#211, `7775eef`), part en prod avec la flotte de l'accueil (`7361161`)  ; B (barre) MERGE (#214, `587d6d4`) ; micro-fix de l'avatar en pause MERGE (#215, `5560ef1`) ; B et le micro-fix DEPLOYES le 16/09 a 00:48 ; C (contexte) EN PR, deploy demain
 
 > Ordre `2026-09-15-2053-claudette-berlioz-retouches-onglet-agent`, cadrage valide par Matteo le

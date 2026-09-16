@@ -1154,6 +1154,11 @@ export const SABOTAGES = {
     "la resolution du node du moteur prend le premier candidat nvm sans lire sa version : un node < 22 ou muet lance le superviseur comme s'il etait >= 22.",
   "demons-survivent-a-la-fermeture-stdin":
     "la fin de stdin et le handler exit n'arretent plus les demons partages, seuls les signaux le font : un superviseur arrete par fin de stdin laisse ses demons ecouter.",
+  // --- journal du moteur (ordre 2026-09-16-1350, PR 1) ---
+  "journal-moteur-sans-filet":
+    "le moniteur uncaughtExceptionMonitor n'est pas pose (pont ni superviseur) : une exception ou un rejet non gere tue le processus sans ecrire sa pile datee dans le journal disque.",
+  "journal-moteur-sans-tee":
+    "le pont n'ecrit plus dans le journal ce que le superviseur sort sur stderr et stdout : la pile imprimee par Node a la mort du superviseur ne part que vers la console de l'app.",
 };
 
 /**

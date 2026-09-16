@@ -1575,6 +1575,25 @@ const CASES = [
     sabotage: "demons-survivent-a-la-fermeture-stdin",
     breaks: "seuls les signaux arretent les demons : chaque test qui ferme stdin laisse ses demons ecouter (la fuite 9800/9810 du 15/09)",
   },
+  // ---- Journal du moteur sur disque (ordre 2026-09-16-1350, PR 1) ----
+  // Juges par sidecar/test-journal-moteur.mjs : vrai pont + vrai superviseur,
+  // morts provoquees par ROSTER_TEST_PROVOQUER, temoin negatif d'arret propre.
+  {
+    id: "JOURNAL-MOTEUR-FILET",
+    guarantee:
+      "une exception ou un rejet non gere dans le pont OU le superviseur ecrit sa pile datee dans <WORKSPACE>/logs/moteur-<date>.log avant la mort, et un arret propre n'en ecrit aucune",
+    script: "test-journal-moteur.mjs",
+    sabotage: "journal-moteur-sans-filet",
+    breaks: "le moniteur n'est pas pose : la mort ne laisse sa pile que sur stderr, la prochaine panne est muette (l'etat du 16/09)",
+  },
+  {
+    id: "JOURNAL-MOTEUR-TEE",
+    guarantee:
+      "ce que le superviseur imprime sur stderr (la pile de Node a sa mort comprise) est recopie ligne a ligne dans le journal du jour par le pont",
+    script: "test-journal-moteur.mjs",
+    sabotage: "journal-moteur-sans-tee",
+    breaks: "stderr du superviseur ne part que vers la console de l'app : la pile imprimee par Node a la mort du superviseur n'est ecrite nulle part, ni ce qu'aucun moniteur JS ne voit (une sortie fatale hors exception JS, supposee, non provoquee ici)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

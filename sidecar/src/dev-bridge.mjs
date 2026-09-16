@@ -12,7 +12,9 @@
 
 import { spawn } from "node:child_process";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 import { resoudreNodeMoteur } from "./node-moteur.mjs";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
@@ -20,9 +22,34 @@ import { readJsonLines } from "./protocol.mjs";
 import { sabotaged } from "./sabotage.mjs";
 import { evenementRetenuPourConnexion } from "./dev-bridge-retention.mjs";
 import { PONT_LOOPBACK_HOST } from "../../src/lib/transport-ws.mjs";
+import {
+  creerJournal,
+  installerFiletFatal,
+  resumerSortie,
+  resumerRequete,
+  provoquerSiDemande,
+  tronquer,
+} from "./journal-moteur.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.ROSTER_BRIDGE_PORT || 8790);
+
+// JOURNAL DISQUE (ordre 2026-09-16-1350, PR 1) : pourquoi et comment dans
+// journal-moteur.mjs. Meme WORKSPACE que le superviseur (supervisor.mjs, meme
+// variable, meme defaut), donc le meme fichier du jour pour les deux etages.
+// Le filet est pose ici, avant toute autre action du pont.
+const WORKSPACE = process.env.ROSTER_WORKSPACE || path.join(os.homedir(), "AgentDesk");
+const journal = creerJournal({ workspace: WORKSPACE, source: "pont" });
+installerFiletFatal(journal);
+const teeSuperviseur = !sabotaged("journal-moteur-sans-tee");
+// Ce que le pont dit lui-meme (decision du node, watchdog, sortie du
+// superviseur) part sur son stderr, comme avant, ET dans le journal : c'est
+// precisement ce qui explique un « transport ferme ».
+function direPont(message) {
+  console.error(message);
+  journal.ligne(message);
+}
+journal.ligne(`demarrage du pont : node ${process.version}, port ${PORT}, workspace ${WORKSPACE}`);
 // INTERFACE D'ECOUTE (Lot 3.2, accord de famille). Defaut = LOOPBACK IPv4
 // (`PONT_LOOPBACK_HOST`, source unique partagee avec l'app cote agentHost). Le
 // gate historique "on ne bind loopback QU'APRES avoir mesure que le forwarding
@@ -66,13 +93,17 @@ const ligneNodeMoteur = JSON.stringify({
     messages: nodeMoteur.messages,
   },
 });
-console.error(
+direPont(
   `[dev-bridge] node du superviseur : ${nodeMoteur.mode} (${nodeMoteur.source}) ` +
     `${nodeMoteur.bin ?? "node du PATH"}${nodeMoteur.version ? ` ${nodeMoteur.version}` : ""}` +
     (nodeMoteur.messages.length ? ` - ${nodeMoteur.messages.join(" ; ")}` : "")
 );
+// stderr en `pipe` et non plus `inherit` : le pont le recopie sur son propre
+// stderr a l'octet pres (l'app le lit toujours, `[wsl-engine err]`) ET ligne a
+// ligne dans le journal. En `inherit`, la pile imprimee par Node a la mort du
+// superviseur ne passait jamais par le pont.
 const sup = spawn(nodeMoteur.bin ?? "node", [path.join(__dirname, "supervisor.mjs")], {
-  stdio: ["pipe", "pipe", "inherit"],
+  stdio: ["pipe", "pipe", "pipe"],
   env: {
     ...process.env,
     ...(nodeMoteur.dossierBin
@@ -82,6 +113,21 @@ const sup = spawn(nodeMoteur.bin ?? "node", [path.join(__dirname, "supervisor.mj
     BERLIOZ_STT_MODEL: process.env.BERLIOZ_STT_MODEL || path.join(sttDir, "ggml-distil-fr.bin"),
   },
 });
+
+sup.stderr.on("data", (morceau) => process.stderr.write(morceau));
+// La fin de stderr est attendue avant de sortir (voir sup.on("exit") plus bas) :
+// 'exit' peut arriver avant les dernieres lignes, et ce sont celles de la pile.
+const stderrSuperviseurLu = new Promise((resolve) => {
+  const rl = readline.createInterface({ input: sup.stderr, crlfDelay: Infinity });
+  rl.on("line", (l) => {
+    if (teeSuperviseur) journal.ligne(`sup stderr: ${tronquer(l)}`);
+  });
+  rl.on("close", resolve);
+});
+// Un superviseur mort ferme son stdin : l'ecriture suivante (message WS, retour
+// OAuth) leve EPIPE sur ce flux, et un 'error' sans ecouteur tuerait le pont par
+// dessus la vraie cause. On l'ecrit et on laisse sup.on("exit") conclure.
+sup.stdin.on("error", (e) => journal.ligne(`stdin du superviseur : ${e?.code ?? ""} ${e?.message ?? e}`));
 
 let client = null;
 const backlog = []; // events emis avant la connexion du client (dont supervisor.ready)
@@ -105,11 +151,16 @@ let dernierQuota = null;
 
 readJsonLines(sup.stdout, (msg) => {
   const line = JSON.stringify(msg);
+  if (teeSuperviseur) journal.ligne(resumerSortie(msg, Buffer.byteLength(line)));
   if (msg.event === "supervisor.ready") readyLine = line;
   if (msg.event === "poste.journal" && evenementRetenuPourConnexion("poste.journal")) dernierPoste = line;
   if (msg.event === "quota.observed" && evenementRetenuPourConnexion("quota.observed")) dernierQuota = line;
   if (client?.readyState === 1) client.send(line);
   else backlog.push(line);
+}, (err) => {
+  // Une ligne non-JSON sur stdout (un console.log egare dans le superviseur ou
+  // une dependance) etait jetee sans trace : readJsonLines n'avait pas d'onError ici.
+  if (teeSuperviseur) journal.ligne(`sup stdout ${err.message}`);
 });
 
 // GARDE-FOU PASSIF (Lot 3.1c). Le pont est mono-client par conception (push -> la
@@ -158,7 +209,7 @@ function armerWatchdog() {
   graceTimer = setTimeout(() => {
     graceTimer = null;
     if (clients.size > 0) return; // un client est revenu pile a l'echeance
-    console.error(
+    direPont(
       `[dev-bridge] watchdog : client desktop parti depuis ${WATCHDOG_GRACE_MS}ms, aucun retour -> auto-terminaison du moteur`
     );
     sup.kill("SIGTERM"); // teardown propre du superviseur ; sup.on('exit') fait exit le pont
@@ -209,7 +260,7 @@ wss.on("connection", (ws) => {
   clientDejaVu = true; // arme la garde cold-start
   annulerGrace(); // un client (re)connecte -> on annule une eventuelle grace en cours (reload)
   if (clients.size > 1) {
-    console.error(
+    direPont(
       `[dev-bridge] ALERTE mono-client : ${clients.size} connexions simultanees - ` +
         `le push ne va qu'a la derniere, les autres perdent les reponses (fuite client ?)`
     );
@@ -243,14 +294,23 @@ wss.on("connection", (ws) => {
   ws.send(ligneNodeMoteur);
   for (const line of lignes) ws.send(line);
   ws.on("message", (data) => {
-    sup.stdin.write(String(data).trim() + "\n");
+    const texte = String(data).trim();
+    journal.ligne(resumerRequete(texte));
+    sup.stdin.write(texte + "\n");
   });
 });
 
-sup.on("exit", (code) => {
-  console.error(`[dev-bridge] supervisor exit ${code}`);
-  process.exit(code ?? 1);
+sup.on("exit", (code, signal) => {
+  // Le SIGNAL est ecrit : un superviseur tue (SIGKILL, SIGTERM du watchdog)
+  // rend code null, que l'ancienne ligne ne distinguait pas d'une sortie en 1.
+  direPont(`[dev-bridge] supervisor exit ${code}${signal ? ` (signal ${signal})` : ""}`);
+  // On laisse arriver la fin de stderr (la pile), une seconde au plus : un
+  // petit-enfant qui aurait herite du tube ne doit pas retenir le pont.
+  const plafond = new Promise((resolve) => setTimeout(resolve, 1000));
+  Promise.race([stderrSuperviseurLu, plafond]).then(() => process.exit(code ?? 1));
 });
 console.log(
   `[dev-bridge] ws://localhost:${PORT} (bind ${HOST ?? "*"}) -> supervisor pid ${sup.pid}`
 );
+journal.ligne(`pont lance : ecoute demandee sur ${HOST ?? "*"}:${PORT}, superviseur pid ${sup.pid}`);
+provoquerSiDemande("pont");
