@@ -34,6 +34,9 @@ const ENFANT = path.resolve("sidecar/test/sortie-lente-child.mjs");
 const OUT = "verify/captures/garde-memoire";
 fs.mkdirSync(OUT, { recursive: true });
 const SUFFIXE = process.env.ROSTER_SABOTAGE ? `.${process.env.ROSTER_SABOTAGE}` : "";
+// Sous un levier, seul le scenario qu'il casse est photographie : la capture de l'autre
+// serait identique a l'honnete et ne dirait rien (constat du 16/09, deux fichiers inutiles).
+const photographier = (levierVise) => !process.env.ROSTER_SABOTAGE || process.env.ROSTER_SABOTAGE === levierVise;
 
 const WS = path.join(os.tmpdir(), "berlioz-garde-memoire-ui");
 fs.rmSync(WS, { recursive: true, force: true });
@@ -159,7 +162,7 @@ try {
   );
   check(/300 Mo libres, plancher 800 Mo/.test(e1?.texte ?? ""), `REFUS : la mesure est ecrite ("${e1?.texte?.match(/\d+ Mo libres[^.]*/)?.[0]}")`);
   check(e1?.geste === "reessayer" && e1?.libelle === "Réessayer Vigie", `REFUS : le geste est Reessayer ("${e1?.libelle}")`);
-  await photo("vigie", "fiche-refus-memoire");
+  if (photographier("garde-memoire-refus-muet")) await photo("vigie", "fiche-refus-memoire");
   if (refus) {
     poserMemoire(4096);
     await s.page.click('[data-fiche="vigie"] [data-ecran-etat] [data-action="reessayer"]');
@@ -178,7 +181,7 @@ try {
     /Mémoire insuffisante pour lancer Novice : 600 Mo libres, plancher 800 Mo/.test(e2?.texte ?? "") && !/plafond/.test(e2?.texte ?? ""),
     `FILE : l'ecran dit la memoire, pas le plafond ("${e2?.texte?.slice(0, 90)}")`,
   );
-  await photo("novice", "fiche-en-file-memoire");
+  if (photographier("garde-memoire-lance-sans-attendre")) await photo("novice", "fiche-en-file-memoire");
   poserMemoire(4096); // rendue pendant la sortie lente de l'agent endormi
   check(await attendreVivant("novice", 15_000), "FILE : apres la sortie de l'endormi, Novice tourne");
 
