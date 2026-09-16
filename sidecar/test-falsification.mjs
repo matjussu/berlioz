@@ -1589,6 +1589,25 @@ const CASES = [
     sabotage: "lancement-agent-sans-ecouteur-error",
     breaks: "l'evenement 'error' du fork n'a pas d'ecouteur : exception non rattrapee, le superviseur meurt 26 ms apres agent.start et emporte le pont (l'etat du 16/09)",
   },
+  // ---- Garde memoire (ordre 2026-09-16-1350, PR 3) ----
+  // Jugees par sidecar/test-garde-memoire.mjs : faux /proc/meminfo, doublure qui
+  // met 1,5 s a sortir. L'ecran est juge par verify/garde-memoire.verif.mjs (memes leviers).
+  {
+    id: "GARDE-MEMOIRE-REFUS",
+    guarantee:
+      "un demarrage refuse faute de memoire emet agent.start-refuse {raison memoire, dispo, plancher} avant la reponse RPC, sur le chemin RPC comme sur le reveil d'un endormi et au drain de la file, sans fork ; temoin : la memoire revenue, le meme agent demarre",
+    script: "test-garde-memoire.mjs",
+    sabotage: "garde-memoire-refus-muet",
+    breaks: "seule l'exception part : l'ecran reste « en pause » et le reveil refuse ne laisse aucun evenement (l'etat mesure le 16/09)",
+  },
+  {
+    id: "GARDE-MEMOIRE-FILE",
+    guarantee:
+      "quand la garde endort un agent inactif pour faire de la place, l'agent demande passe en file (agent.start-differe raison memoire) et n'est forke qu'apres la SORTIE effective de l'endormi ; memoire restee basse au drain -> refus, un seul endormi, pas de boucle",
+    script: "test-garde-memoire.mjs",
+    sabotage: "garde-memoire-lance-sans-attendre",
+    breaks: "le nouvel agent est forke dans la foulee de la suspension, avant que la memoire soit rendue (mesure du 16/09 : fork +10 ms, sortie de l'endormi +12 ms)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

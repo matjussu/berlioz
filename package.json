@@ -202,7 +202,10 @@
     "test:journal-moteur:falsify": "for L in journal-moteur-sans-filet journal-moteur-sans-tee; do ROSTER_SABOTAGE=$L node sidecar/test-journal-moteur.mjs; done",
     "test:lancement-agent": "node sidecar/test-lancement-agent.mjs",
     "test:lancement-agent:falsify": "ROSTER_SABOTAGE=lancement-agent-sans-ecouteur-error node sidecar/test-lancement-agent.mjs",
-    "verify:lancement-agent": "node verify/lancement-agent.verif.mjs"
+    "verify:lancement-agent": "node verify/lancement-agent.verif.mjs",
+    "test:garde-memoire": "node sidecar/test-garde-memoire.mjs",
+    "test:garde-memoire:falsify": "for L in garde-memoire-refus-muet garde-memoire-lance-sans-attendre; do ROSTER_SABOTAGE=$L node sidecar/test-garde-memoire.mjs; done",
+    "verify:garde-memoire": "node verify/garde-memoire.verif.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
