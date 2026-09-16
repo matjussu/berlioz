@@ -1159,6 +1159,9 @@ export const SABOTAGES = {
     "le moniteur uncaughtExceptionMonitor n'est pas pose (pont ni superviseur) : une exception ou un rejet non gere tue le processus sans ecrire sa pile datee dans le journal disque.",
   "journal-moteur-sans-tee":
     "le pont n'ecrit plus dans le journal ce que le superviseur sort sur stderr et stdout : la pile imprimee par Node a la mort du superviseur ne part que vers la console de l'app.",
+  // --- echec de lancement d'un agent (ordre 2026-09-16-1350, PR 2) ---
+  "lancement-agent-sans-ecouteur-error":
+    "startAgent ne pose pas d'ecouteur 'error' sur l'enfant : un fork qui echoue (EAGAIN, ENOENT) leve une exception non rattrapee et tue le superviseur, donc le pont (l'etat du 16/09).",
 };
 
 /**
