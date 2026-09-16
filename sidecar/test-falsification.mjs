@@ -1594,6 +1594,15 @@ const CASES = [
     sabotage: "journal-moteur-sans-tee",
     breaks: "stderr du superviseur ne part que vers la console de l'app : la pile imprimee par Node a la mort du superviseur n'est ecrite nulle part, ni ce qu'aucun moniteur JS ne voit (une sortie fatale hors exception JS, supposee, non provoquee ici)",
   },
+  // ---- Echec de lancement d'un agent (ordre 2026-09-16-1350, PR 2) ----
+  {
+    id: "LANCEMENT-AGENT-ECHEC",
+    guarantee:
+      "un fork d'agent qui echoue (ENOENT force, EAGAIN reel par prlimit) rend l'agent mort avec son motif (agent.exit.motif, sante dead, stopped) sans tuer le superviseur, qui repond encore ; temoin positif : limite rendue, le meme agent passe idle",
+    script: "test-lancement-agent.mjs",
+    sabotage: "lancement-agent-sans-ecouteur-error",
+    breaks: "l'evenement 'error' du fork n'a pas d'ecouteur : exception non rattrapee, le superviseur meurt 26 ms apres agent.start et emporte le pont (l'etat du 16/09)",
+  },
 ];
 
 console.log("SUITE DE FALSIFICATION - chaque garantie doit savoir echouer\n");

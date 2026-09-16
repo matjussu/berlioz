@@ -2180,6 +2180,9 @@ function startAgent(slug) {
   // donc a compter les deux etages.
   const child = fork(CHILD_PATH, [], {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
+    // ROSTER_AGENT_EXEC_PATH : reserve au vecteur test-lancement-agent, qui force
+    // un node introuvable (ENOENT au lancement). Absent, le node du superviseur.
+    execPath: process.env.ROSTER_AGENT_EXEC_PATH || process.execPath,
     env: {
       ...process.env,
       ROSTER_MARQUE: MARQUE,
@@ -3030,7 +3033,12 @@ function startAgent(slug) {
     }
   });
 
-  child.on("exit", (code) => {
+  // FIN DE VIE DE L'ENFANT, une seule fois, par la sortie OU par l'echec de son
+  // lancement. `motif` n'est pose que dans le second cas.
+  let finDeVieTraitee = false;
+  const finDeVie = ({ code, motif = null }) => {
+    if (finDeVieTraitee) return;
+    finDeVieTraitee = true;
     entry.status = STATUS.STOPPED;
     // INSTANT D'ARRET REEL : stampe ICI, au moment ou le process sort, pas a
     // l'appel d'agentStatus (qui rendrait "maintenant" et mentirait). Un restart
@@ -3041,16 +3049,54 @@ function startAgent(slug) {
     const ost = obsState(slug);
     ost.status = STATUS.STOPPED;
     ost.current_tool = null;
-    ost.health.state = code === 0 || code === null ? "stopped" : "dead";
+    // Un lancement impossible est un echec, comme une sortie en code non nul :
+    // l'ecran dit "en erreur" et offre "Relancer" (statutAffiche, etat-agent.mjs).
+    ost.health.state = motif || !(code === 0 || code === null) ? "dead" : "stopped";
     write({ event: "agent.observed", params: { agent: slug, changed: ["health"], state: publicView(ost) } });
-    write({ event: "agent.exit", params: { agent: slug, code } });
+    write({ event: "agent.exit", params: { agent: slug, code, ...(motif ? { motif } : {}) } });
     // l'UI suit le statut via agent.status : refleter le crash/arret aussi la
     write({ event: "agent.status", params: agentStatus(slug) });
     // C3 : un slot vient de se liberer definitivement -> demarrer un agent en
     // file s'il y en a un. C'est le SEUL point de drain (post-sortie reelle),
     // pour eviter toute reentrance pendant un startAgent en cours.
     drainerFile();
-  });
+  };
+  child.on("exit", (code) => finDeVie({ code }));
+
+  // ECHEC DE LANCEMENT ET ERREURS DU PROCESSUS ENFANT (ordre 2026-09-16-1350, PR 2).
+  //
+  // Sans cet ecouteur, l'evenement 'error' d'un ChildProcess est une exception
+  // non rattrapee : elle tuait le SUPERVISEUR, donc le pont, donc tout le poste.
+  // Mesure du 16/09 : un superviseur de test sous `prlimit --nproc=1:1` recoit
+  // EAGAIN au fork d'un agent et meurt 26 ms apres agent.start, sans reponse au
+  // RPC ni evenement d'agent (pile ecrite par le journal de la PR 1 :
+  // « FATAL uncaughtException : Error: spawn .../node EAGAIN »).
+  //
+  // Deux familles, distinguees par le PID :
+  //  - le processus n'a JAMAIS existe (pid undefined ; EAGAIN et ENOENT mesures) :
+  //    Node emet 'error' puis 'close' et JAMAIS 'exit' (mesure du 15/09
+  //    sur ENOENT, memoire reference_node_spawn_enoent_sans_exit ; meme chemin
+  //    onErrorNT pour EAGAIN, pile du 16/09). C'est donc ICI que l'agent meurt,
+  //    avec son motif ;
+  //  - le processus a existe : un envoi IPC apres sa fin, un kill rate. Ce n'est
+  //    pas une mort ('exit' la dira s'il y en a une), on l'ecrit et on continue.
+  // Aucun message n'est perdu : l'accuse n'est pose qu'a la fin du tour (voir
+  // injectInbound), un message pousse vers un enfant qui n'a jamais existe
+  // est relivre au demarrage suivant.
+  // Levier regle 9 `lancement-agent-sans-ecouteur-error` : pas d'ecouteur, le
+  // superviseur meurt comme le 16/09 et le vecteur test-lancement-agent rougit.
+  if (!sabotaged("lancement-agent-sans-ecouteur-error")) {
+    child.on("error", (err) => {
+      const detail = `${err?.code ? `${err.code} : ` : ""}${err?.message ?? String(err)}`;
+      if (child.pid === undefined && !finDeVieTraitee) {
+        const motif = `lancement impossible : ${detail}`;
+        write({ event: "agent.log", params: { agent: slug, stream: "superviseur", data: motif } });
+        finDeVie({ code: null, motif });
+      } else {
+        write({ event: "agent.log", params: { agent: slug, stream: "superviseur", data: `erreur du processus enfant : ${detail}` } });
+      }
+    });
+  }
 
   // ANNUAIRE SCOPE (C2, 21/08) : l'agent ne connait que SES pairs autorises
   // (voisins du graphe), avec le role de chacun (= description, depuis agent.json)
