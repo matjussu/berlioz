@@ -626,7 +626,7 @@ function genererOrderId(to, titre) {
  * @param {string} canal    "rpc" | "agent", pour la trace
  */
 function dispatcherOrdre(emetteur, champs, canal) {
-  const { to, title, project, priority, deadline, depends_on, ...reste } = champs ?? {};
+  const { to, title, project, priority, deadline, depends_on, preuve_attendue, ...reste } = champs ?? {};
 
   // REFUS EXPLICITE, jamais une ignorance silencieuse. Ignorer un `order_id`
   // fourni laisserait l'appelant croire qu'il a ete pris en compte, et c'est
@@ -679,6 +679,19 @@ function dispatcherOrdre(emetteur, champs, canal) {
       priority: priority ?? "normal",
       deadline: deadline ?? null,
       ...(Array.isArray(depends_on) && depends_on.length ? { depends_on } : {}),
+      // CONTRACT v0.5. Meme modele que depends_on : pose seulement si tableau
+      // non vide, jamais devine. C'est le POINT PORTEUR - `order` est le seul
+      // type filtre par liste blanche, donc sans cet ajout preuve_attendue
+      // serait ecarte par le destructure et jamais pose. order-done et verdict
+      // n'ont PAS cette porte : ils passent verbatim par bus.publish.
+      // sabotage dispatch-preuve-attendue-ignoree : preuve_attendue n'est PAS
+      // posee -> le champ est absent de l'enveloppe publiee (levier
+      // WHITELIST-ORDRE, le defaut que ce point porteur ferme).
+      ...(!sabotaged("dispatch-preuve-attendue-ignoree") &&
+      Array.isArray(preuve_attendue) &&
+      preuve_attendue.length
+        ? { preuve_attendue }
+        : {}),
     },
   });
   const id = bus.publish(envelope);
