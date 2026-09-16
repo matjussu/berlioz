@@ -129,6 +129,7 @@ const busServer = createSdkMcpServer({
             "pong",
             "resume",
             "info",
+            "verdict",
           ])
           .describe("type de message CONTRACT"),
         // LE CONTRAT PAR TYPE EST ECRIT ICI, la ou l'appelant le lit.
@@ -145,9 +146,16 @@ const busServer = createSdkMcpServer({
             "payload conforme au type. " +
               'info / order-ack / order-blocked / order-unblock / order-done / ping / pong / resume : { text }. ' +
               'order : { title } est REQUIS (il porte l\'identifiant de l\'ordre) ; ' +
-              "optionnels { project, priority: low|normal|high, deadline, depends_on: [order_id] }. " +
+              "optionnels { project, priority: low|normal|high, deadline, depends_on: [order_id], " +
+              "preuve_attendue: [string] (une ligne par critere de done avec sa preuve attendue) }. " +
               "N'envoie PAS order_id / id / ts sur un order : ils sont generes et une valeur fournie est REFUSEE " +
               "(la choisir permettrait d'ecraser l'ordre d'un autre). " +
+              "order-done : optionnel { preuve_livree: [string] } (la preuve produite, une ligne par critere) " +
+              "et { head_sha } comme aujourd'hui. " +
+              "verdict (rendu par detclau au tech lead sur une livraison) : " +
+              "{ order_id, statut: vert|rouge|non-concluant, preuves: [string], note? } avec " +
+              "reply_to = id de l'order-done juge (le verdict NOMME la livraison qu'il juge ; " +
+              "non-concluant = pas de temoin positif obtenu, jamais un rouge par defaut, regle 9). " +
               "Le destinataire vient du champ `to` de l'appel, jamais du payload. " +
               'Pour joindre une image en RENDU PHOTO : { image: { ref: "img:..." } } avec une ref de ' +
               "magasin (celle que rend poste_capture, ou celle d'une image recue). " +
