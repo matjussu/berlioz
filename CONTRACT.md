@@ -110,8 +110,11 @@ devient invalide. Meme regle et meme precedent que `depends_on` (v0.4) et
 **Le verdict NOMME la livraison qu'il juge.** Il porte `reply_to` = id d'enveloppe
 de l'`order-done` juge (`reply_to` existe deja sur toute enveloppe, donc aucune
 surface neuve). Sans ce lien, une re-livraison posterieure au verdict ferait
-afficher un vert sur une livraison qui a change. Le `from` du verdict reste impose
-par le canal (anti-usurpation) : il porte toujours l'identite reelle de detclau.
+afficher un vert sur une livraison qui a change. **Un verdict SANS `reply_to`
+(cible absente) ne se rattache a aucune livraison : il n'est JAMAIS courant, il
+est retenu marque `perime`, jamais un vert courant** (regle 9 : on ne devine pas
+la cible d'un verdict qui ne la nomme pas). Le `from` du verdict reste impose par
+le canal (anti-usurpation) : il porte toujours l'identite reelle de detclau.
 
 **Ce que le bus en projette** (`ordersFromBus`) : les trois champs poses sur
 l'ordre. Le verdict COURANT est le dernier par `ts` PARMI ceux dont la cible

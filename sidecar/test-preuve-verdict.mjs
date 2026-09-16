@@ -11,8 +11,9 @@
 // ou l'honnete vaut deja le mensonge. Un test vert sans son levier rouge ne
 // prouve rien (regle 9).
 //
-// SEPT VECTEURS (spec section 4). Six sont PURS (ordersFromBus / validateEnvelope
-// / verifierProjectionOrdre, aucun bus, aucun disque) ; WHITELIST-ORDRE passe par
+// HUIT VECTEURS (spec section 4 + edge verdict-sans-cible exige par telead). Sept
+// sont PURS (ordersFromBus / validateEnvelope / verifierProjectionOrdre, aucun bus,
+// aucun disque) ; WHITELIST-ORDRE passe par
 // le VRAI verbe de dispatch d'un superviseur reel, parce que dispatcherOrdre n'est
 // pas exporte et que la forme reelle d'un ordre est celle que le producteur
 // produit, pas celle qu'on croit qu'il produit.
@@ -71,6 +72,19 @@ const ENV_PER = [
     payload: { order_id: "O2", summary: "re-livraison B" } }),
 ];
 
+// VERDICT-SANS-CIBLE : un verdict SANS reply_to (detclau ne nomme pas sa cible).
+// Il ne se rattache a AUCUNE livraison -> jamais courant, retenu marque perime,
+// jamais un vert courant (edge exige par telead, regle 9). reply_to est omis :
+// env() le met a null, donc cible = null.
+const ENV_NOCIBLE = [
+  env({ id: "o5", ts: "2026-09-16T10:00:00Z", from: "telead", to: "dev", type: "order",
+    payload: { order_id: "O5", title: "Verdict sans cible" } }),
+  env({ id: "done-5", ts: "2026-09-16T11:00:00Z", from: "dev", to: "telead", type: "order-done",
+    payload: { order_id: "O5", summary: "livre" } }),
+  env({ id: "v-sc", ts: "2026-09-16T12:00:00Z", from: "detclau", to: "telead", type: "verdict",
+    payload: { order_id: "O5", statut: "vert", preuves: ["juge mais ne nomme pas la livraison"] } }),
+];
+
 // RETROCOMPAT : un ordre et sa livraison SANS les nouveaux champs.
 const ENV_RC = [
   env({ id: "o3", ts: "2026-09-16T10:00:00Z", from: "telead", to: "dev", type: "order",
@@ -94,6 +108,7 @@ function pur() {
   const rejets = [];
   ordersFromBus(ENV_ORPH, [], new Map(), rejets);
   const per = parId(ordersFromBus(ENV_PER, []), "O2");
+  const nc = parId(ordersFromBus(ENV_NOCIBLE, []), "O5");
   const rc = parId(ordersFromBus(ENV_RC, []), "O3");
   const manques = verifierProjectionOrdre(Object.keys(p3 ?? {}));
   const vt = validateEnvelope(VERDICT_ENV);
@@ -101,6 +116,7 @@ function pur() {
     p3: { pa: p3?.preuve_attendue ?? null, pl: p3?.preuve_livree ?? null, verdict: p3?.verdict ?? null },
     orph: rejets.map((r) => ({ motif: r.motif, type: r.type })),
     per: { perime: per?.verdict?.perime ?? null, statut: per?.verdict?.statut ?? null, done_id: per?.done_id ?? null },
+    noCible: { perime: nc?.verdict?.perime ?? null, statut: nc?.verdict?.statut ?? null },
     rc: { pa: rc?.preuve_attendue ?? null, pl: rc?.preuve_livree ?? null, verdict: rc?.verdict ?? null },
     manques,
     vt,
@@ -194,7 +210,7 @@ function dispatchAvec(levier) {
   return JSON.parse(m[1]);
 }
 
-console.log("--- A. Les sept vecteurs, cote honnete ---");
+console.log("--- A. Les huit vecteurs, cote honnete ---");
 const h = purAvec(null);
 
 check(
@@ -208,6 +224,10 @@ check(
 check(
   h.per.perime === true && h.per.statut === "vert",
   "VERDICT-PERIME : un verdict depasse par une re-livraison est marque perime (statut conserve)",
+);
+check(
+  h.noCible.perime === true && h.noCible.statut === "vert",
+  "VERDICT-SANS-CIBLE : un verdict sans reply_to n'est JAMAIS courant (perime, jamais un vert courant)",
 );
 check(
   Array.isArray(h.rc.pa) && h.rc.pa.length === 0 && Array.isArray(h.rc.pl) && h.rc.pl.length === 0 && h.rc.verdict === null,
@@ -248,6 +268,10 @@ check(
   diff(s.per.perime, h.per.perime) && s.per.perime === false,
   "[verdict-ignore-cible] FAUX VERT : la re-livraison n'est plus marquee perime (VERDICT-PERIME rouge)",
 );
+check(
+  diff(s.noCible.perime, h.noCible.perime) && s.noCible.perime === false,
+  "[verdict-ignore-cible] FAUX VERT : le verdict sans cible devient courant (VERDICT-SANS-CIBLE rouge)",
+);
 
 s = purAvec("verdict-type-absent");
 check(
@@ -269,7 +293,7 @@ check(
 
 console.log(
   echecs === 0
-    ? "\nPREUVE-VERDICT : PASS (7 vecteurs verts, 6 leviers rouges)"
+    ? "\nPREUVE-VERDICT : PASS (8 vecteurs verts, 6 leviers rouges)"
     : `\nPREUVE-VERDICT : ${echecs} echec(s)`,
 );
 process.exit(echecs === 0 ? 0 : 1);
