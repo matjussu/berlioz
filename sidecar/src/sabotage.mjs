@@ -56,6 +56,15 @@ export const SABOTAGES = {
   "providers-defaut-maison": "providerDeMcp range un serveur MCP inconnu sous \"Maison\" au lieu de \"Non attribue\" -> un import tiers passe pour du code de Matteo (la distinction tranchee le 09/09 tombe, et elle tombe en silence)",
   "providers-coherence-muette": "verifierCoherence rend toujours [] -> un provider mal orthographie dans un catalogue n'est plus signale et l'item perd son groupe sans que rien ne rougisse",
 
+  // ---- Preuve et verdict sur l'ordre natif (CONTRACT v0.5, 16/09). Regle 9 :
+  // un levier par garantie du lot, chacun nomme le vecteur qu'il fait rougir.
+  "verdict-type-absent": "\"verdict\" quitte les TYPES acceptes du bus -> validateEnvelope le refuse au publish (levier VERDICT-TYPE)",
+  "verdict-non-projete": "la branche verdict d'ordersFromBus est un no-op -> le verdict manque sur l'ordre projete (levier PROJECTION-TROIS)",
+  "verdict-hors-retour": "\"verdict\" quitte TYPES_RETOUR -> un verdict pour un ordre inconnu disparait en silence au lieu d'etre compte en retour-orphelin (levier VERDICT-ORPHELIN)",
+  "verdict-ignore-cible": "le calcul du verdict courant ignore reply_to (dernier par ts sans verifier la cible) -> faux vert sur une re-livraison non jugee (levier VERDICT-PERIME)",
+  "dispatch-preuve-attendue-ignoree": "dispatcherOrdre ne pose pas preuve_attendue sur l'ordre -> le champ est absent de l'enveloppe publiee (levier WHITELIST-ORDRE)",
+  "partition-oublie-verdict": "\"verdict\" quitte la partition mobile declaree -> une cle produite n'est ni servie ni ecartee, verifierProjectionOrdre doit la nommer (levier PARTITION-CLOSE)",
+
   // ---- Retour OAuth via le pont 8790 (fix loopback, 08/09). Regle 9.
   "oauth-callback-muet": "le pont avale le retour /oauth-callback au lieu de le transmettre au superviseur -> le capteur ne resout jamais -> reste non-connecte (jamais un faux 'connecte')",
 

@@ -205,7 +205,8 @@
     "verify:lancement-agent": "node verify/lancement-agent.verif.mjs",
     "test:garde-memoire": "node sidecar/test-garde-memoire.mjs",
     "test:garde-memoire:falsify": "for L in garde-memoire-refus-muet garde-memoire-lance-sans-attendre; do ROSTER_SABOTAGE=$L node sidecar/test-garde-memoire.mjs; done",
-    "verify:garde-memoire": "node verify/garde-memoire.verif.mjs"
+    "verify:garde-memoire": "node verify/garde-memoire.verif.mjs",
+    "test:preuve-verdict": "node sidecar/test-preuve-verdict.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
