@@ -47,6 +47,55 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-tertrigies. PREUVE ET VERDICT SUR L'ORDRE NATIF (CONTRACT v0.5, 2026-09-16) - EN COURS : donnee de bout en bout LIVREE, gate vert, EN REVUE
+
+> Ordre `2026-09-16-1210-preuve-verdict` (telead, decision Matteo 16/09). Worktree
+> `berlioz-wt-preuve-verdict`, branche `feature/berlioz-preuve-verdict` (base b140c2c = #217 merge).
+> Spec approuvee (Jarvis, 12 ancrages) : `docs/CONCEPTION-preuve-verdict-ordre.md`. Portee par
+> Claudette hebergee (telead dev). Ce lot livre la DONNEE ; l'affichage (fiche/planning/mobile) est
+> un 2e ordre.
+
+La preuve attendue d'un ordre, la preuve livree et le verdict de detclau vivaient hors du bus (notes
+de depot). Ce lot les rend natifs. Modele Matteo : trois evenements figes, trois auteurs, chacun ecrit
+UNE fois, aucune mise a jour ; l'etat courant se derive de la chronologie. Champs OPTIONNELS et
+ADDITIFS (meme regle que `depends_on` v0.4 et `project` v0.2) : un ordre qui ne les porte pas se
+comporte exactement comme avant.
+
+**Donnee de bout en bout LIVREE (7 surfaces, 1 commit etroit par surface, ancre citee) :**
+- `CONTRACT.md` : `preuve_attendue?` sur `order`, `preuve_livree?` sur `order-done`, type `verdict`
+  `{order_id, statut: vert|rouge|non-concluant, preuves[], note?}` avec `reply_to` = id de l'order-done
+  juge ; sous-section additive v0.5.
+- `bus.mjs` : `"verdict"` dans `TYPES` (ni HUB_ONLY ni DISPATCH_ONLY ; il nait d'une publication normale).
+- `agent-child.mjs` : `"verdict"` dans l'enum du tool `bus_publish` + description etendue.
+- `supervisor.mjs` `dispatcherOrdre` (l.605 sur cette base, ~l.593 avant le decalage #217) : POINT
+  PORTEUR, `preuve_attendue` ajoute au destructure + pose conditionnel (modele `depends_on`). order-done
+  et verdict passent VERBATIM par `bus.publish` (precedent `head_sha`), aucune surface a modifier.
+- `aggregate.mjs` `ordersFromBus` : projette les 3 champs + `done_id` ; branche `verdict` (cible =
+  `reply_to`) ; PERIME = dernier verdict par `ts` PARMI ceux dont `cible === done_id`, le reste marque
+  `perime` ; `"verdict"` dans `TYPES_ORDRE` et `TYPES_RETOUR` (sinon un verdict orphelin disparait en silence).
+- `projection-ordre.mjs` : les 4 cles neuves declarees dans `ECARTES` avec motif (donnee d'abord, UI ensuite).
+- `sidecar/test-preuve-verdict.mjs` (neuf) + 6 leviers dans `sabotage.mjs`.
+
+**Preuve mesuree (gate vert, regle 9 : chaque vert + son levier rouge) :**
+- `node sidecar/test-preuve-verdict.mjs` : **9 vecteurs verts, 7 leviers rouges** (VERDICT-TYPE +
+  `verdict-type-absent` ; PROJECTION-TROIS + `verdict-non-projete` ; PROJECTION-PREUVE-LIVREE +
+  `preuve-livree-non-projetee` (garantie isolee de preuve_livree, reserve detclau R2) ; VERDICT-ORPHELIN +
+  `verdict-hors-retour` ; VERDICT-PERIME + `verdict-ignore-cible` ; VERDICT-SANS-CIBLE (verdict sans `reply_to` =
+  non-courant/perime) + `verdict-ignore-cible` ; PARTITION-CLOSE + `partition-oublie-verdict` ; RETROCOMPAT
+  baseline sans levier ; WHITELIST-ORDRE + `dispatch-preuve-attendue-ignoree`). WHITELIST-ORDRE passe par le
+  VRAI verbe de dispatch d'un superviseur reel (workspace temporaire).
+- Non-regression : `test:unit` **408 / 408** ; `test-projection-mobile` PASS (les 4 cles neuves sont parmi
+  les 12 ecartees, C12 confirme qu'aucune n'atteint le telephone) ; `test-bus` 4/4 ; `test-dependances` vert.
+- **Faux rouge ecarte, mesure** : en environnement HEBERGE, `test-demons-partages` (P2/E2) rougit parce que
+  l'agent forke herite `ROSTER_QMD_HTTP_URL=...9800` / `ROSTER_VAULT_HTTP_URL=...9810` du moteur hote. Sans ces
+  variables (environnement terminal, cible du lot) : 408/408. Le lot ne touche AUCUN demon ; le rouge etait
+  l'environnement d'execution, pas le code.
+
+**Gate STOP respecte** : aucune UI ni build front touche (l'affichage est le 2e ordre). Reste : verdict detclau
+avant merge, puis rebase sur main (op .git annoncee) avant merge.
+
+---
+
 ## 0-duotrigies. MOTEUR ROBUSTE : journal disque, echec de lancement d'agent, garde memoire, retrait du qmd partage (2026-09-16) - LES 4 PR LIVREES : PR 1 MERGEE (#217, `b140c2c`) ; PR 2 MERGEE (#218, `b7bb507`) ; PR 4 MERGEE (#219, `e5b7149`) ; PR 3 (garde memoire, front compris) EN REVUE ; deploy UNIQUE apres la PR 3 (moteur + rebuild du .exe), prod sur `c6401c8` d'ici la
 
 > Ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste` (Jarvis, decision Matteo du 16/09 : lot porte
