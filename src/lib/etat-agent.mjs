@@ -31,7 +31,10 @@ import { STATUS } from "./status-agent.mjs";
  * les drapeaux ailleurs (l'agent est alors vivant, ou franchement arrêté).
  *  - agent.suspendu   -> endormi (réveil auto au prochain message)
  *  - agent.reveille   -> plus endormi
- *  - agent.start-differe -> en file (cold-start bloqué au plafond MAX_AWAKE)
+ *  - agent.start-differe -> en file, avec sa RAISON : "plafond" (MAX_AWAKE) ou
+ *    "memoire" (PR 3 du 16/09 : un agent inactif a été mis en pause pour lui)
+ *  - agent.start-refuse -> motif de refus mémoire (N Mo libres, plancher) : l'agent
+ *    reste ce qu'il était, la fiche dit pourquoi il n'a pas démarré
  *  - agent.reveil-differe -> aucun effet (l'agent reste endormi, réveil reporté)
  */
 export function appliquerLifecycle(agent, event) {
@@ -42,7 +45,19 @@ export function appliquerLifecycle(agent, event) {
     case "agent.reveille":
       return { ...agent, suspendu: null };
     case "agent.start-differe":
-      return { ...agent, enFile: { position: params.file ?? null }, suspendu: null };
+      return {
+        ...agent,
+        enFile: {
+          position: params.file ?? null,
+          raison: params.raison ?? "plafond",
+          dispo: params.dispo ?? null,
+          plancher: params.plancher ?? null,
+        },
+        suspendu: null,
+        refusMemoire: null,
+      };
+    case "agent.start-refuse":
+      return { ...agent, refusMemoire: { dispo: params.dispo ?? null, plancher: params.plancher ?? null }, enFile: null };
     default:
       // reveil-differe et tout autre : pas d'effet sur l'état fin.
       return agent;
@@ -69,17 +84,29 @@ export function appliquerLifecycle(agent, event) {
  */
 export function statutAffiche(agent, { sante = null } = {}) {
   const s = agent?.status ?? null;
+  // LE REFUS MÉMOIRE (PR 3 du 16/09) est un MOTIF posé sur l'état, pas un état :
+  // la clé reste celle de l'agent (puces, flotte et gestes n'ont rien à changer),
+  // seule la fiche lit `refus` pour dire pourquoi le démarrage n'a pas eu lieu.
+  const refus = s === STATUS.STOPPED && agent?.refusMemoire ? agent.refusMemoire : null;
+  const motif = (e) => (refus ? { ...e, refus } : e);
 
   if (agent?.enFile && s === STATUS.STOPPED) {
-    return { cle: "en-file", libelle: "En file", position: agent.enFile.position ?? null };
+    return {
+      cle: "en-file",
+      libelle: "En file",
+      position: agent.enFile.position ?? null,
+      raison: agent.enFile.raison ?? "plafond",
+      dispo: agent.enFile.dispo ?? null,
+      plancher: agent.enFile.plancher ?? null,
+    };
   }
   if (agent?.suspendu && s === STATUS.STOPPED) {
-    return { cle: "endormi", libelle: "En pause", raison: agent.suspendu.raison };
+    return motif({ cle: "endormi", libelle: "En pause", raison: agent.suspendu.raison });
   }
   if (s === STATUS.STOPPED && sante === "dead") {
-    return { cle: STATUS.ERROR, libelle: "Erreur", sortie: true };
+    return motif({ cle: STATUS.ERROR, libelle: "Erreur", sortie: true });
   }
-  return { cle: s };
+  return motif({ cle: s });
 }
 
 /**

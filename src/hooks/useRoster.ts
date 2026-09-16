@@ -250,8 +250,12 @@ function upsertAgent(state: RosterState, s: AgentStatus): RosterState {
   const prev = state.agents[s.slug];
   const vivant = s.status !== STATUS.STOPPED && s.status !== STATUS.ERROR;
   const flags = vivant
-    ? { suspendu: null, enFile: null }
-    : { suspendu: s.suspendu !== undefined ? s.suspendu : (prev?.suspendu ?? null), enFile: prev?.enFile ?? null };
+    ? { suspendu: null, enFile: null, refusMemoire: null }
+    : {
+        suspendu: s.suspendu !== undefined ? s.suspendu : (prev?.suspendu ?? null),
+        enFile: prev?.enFile ?? null,
+        refusMemoire: prev?.refusMemoire ?? null,
+      };
   return {
     ...state,
     agents: { ...state.agents, [s.slug]: { ...s, ...flags } },
@@ -371,7 +375,8 @@ function reducer(state: RosterState, action: Action): RosterState {
         case "agent.suspendu":
         case "agent.reveille":
         case "agent.reveil-differe":
-        case "agent.start-differe": {
+        case "agent.start-differe":
+        case "agent.start-refuse": {
           const slug = ev.params.agent;
           const agent = state.agents[slug];
           if (!agent) return state;
@@ -601,6 +606,7 @@ function reducer(state: RosterState, action: Action): RosterState {
               // mort mentirait - c'est l'écran de secours C6 qui prend la main.
               suspendu: null,
               enFile: null,
+              refusMemoire: null,
             };
           }
           const channels: Record<string, ChannelView> = {};

@@ -156,22 +156,30 @@ export function StoppedState({
   // offre plus (cycle-agent.mjs).
   //  - EN PAUSE (arrete ou endormi) : "Reprendre".
   //  - EN ERREUR (statut error, ou sortie en echec, health.state "dead") : "Relancer".
-  //  - EN FILE : son texte propre, inchange, bouton compris (exception nommee au BACKLOG).
+  //  - EN FILE : son texte propre, bouton compris (exception nommee au BACKLOG). Depuis
+  //    la PR 3 du 16/09 il dit SA RAISON : le plafond d'agents, ou la memoire.
+  //  - REFUS MEMOIRE (PR 3, decision Matteo du 16/09) : un motif pose sur l'etat, pas un
+  //    etat. La fiche dit « Memoire insuffisante pour lancer X : N Mo libres, plancher
+  //    P Mo » et offre « Reessayer ». Avant, le refus ne se voyait nulle part.
   // Le sous-titre "Démarré {relative}" est remplace : sur un agent qui ne tourne
   // pas, il datait le demarrage et se lisait comme l'heure de l'arret. La ligne
   // d'heure lit stopped_at, et rien d'autre (heureEtat, etat-agent.mjs).
   const etat = statutAffiche(agent, { sante });
   const enFile = etat.cle === "en-file";
   const erreur = etat.cle === STATUS.ERROR;
+  const refus = enFile ? null : (etat.refus ?? null);
+  const mo = (n: number | null | undefined) => (n == null ? "non mesuré" : `${n} Mo`);
   const heure = heureEtat(agent, { sante, sabote: SABOTE_HEURE });
   const titre = enFile
     ? `${agent.name} est en file d'attente`
-    : erreur
-      ? `${agent.name} est en erreur`
-      : `${agent.name} est en pause`;
+    : refus
+      ? `${agent.name} n'a pas pu démarrer`
+      : erreur
+        ? `${agent.name} est en erreur`
+        : `${agent.name} est en pause`;
   return (
     <div
-      data-ecran-etat={enFile ? "en-file" : erreur ? "erreur" : "pause"}
+      data-ecran-etat={enFile ? "en-file" : refus ? "refus-memoire" : erreur ? "erreur" : "pause"}
       className="rk-fade flex flex-1 items-center justify-center px-12"
     >
       <div className="flex max-w-[70ch] flex-col items-start">
@@ -202,8 +210,12 @@ export function StoppedState({
         </div>
         <div className="rk-prose mb-5">
           {enFile
-            ? `Le plafond d'agents éveillés est atteint${etat.position != null ? ` (${etat.position} en attente)` : ""}. Il démarrera dès qu'un créneau se libère.`
-            : "Mémoire et conversation conservées."}
+            ? etat.raison === "memoire"
+              ? `Mémoire insuffisante pour lancer ${agent.name} : ${mo(etat.dispo)} libres, plancher ${mo(etat.plancher)}. Un agent inactif a été mis en pause pour lui faire de la place ; ${agent.name} démarrera dès que cette mémoire sera rendue.`
+              : `Le plafond d'agents éveillés est atteint${etat.position != null ? ` (${etat.position} en attente)` : ""}. Il démarrera dès qu'un créneau se libère.`
+            : refus
+              ? `Mémoire insuffisante pour lancer ${agent.name} : ${mo(refus.dispo)} libres, plancher ${mo(refus.plancher)}. Mettez un agent en pause pour libérer de la mémoire, puis réessayez.`
+              : "Mémoire et conversation conservées."}
         </div>
         {/* Choix assume V1 (arbitrage Matteo 22/07) : une demande en attente
             sur un agent arrete n'offre AUCUN geste de decision ici - on
@@ -224,9 +236,9 @@ export function StoppedState({
           type="button"
           onClick={onRestart}
           className="rk-btn"
-          data-action={enFile || erreur ? "relancer" : "reprendre"}
+          data-action={refus ? "reessayer" : enFile || erreur ? "relancer" : "reprendre"}
         >
-          {enFile || erreur ? "Relancer" : "Reprendre"} {agent.name}
+          {refus ? "Réessayer" : enFile || erreur ? "Relancer" : "Reprendre"} {agent.name}
         </button>
       </div>
     </div>

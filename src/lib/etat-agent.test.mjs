@@ -133,3 +133,53 @@ test("FALSIFICATION avatar-pause-dessine-disponible : sous levier, un agent en p
   assert.equal(etatAvatar("attente", { sabote: true }), "attente", "le levier ne touche que la pause");
   assert.notEqual(etatAvatar("endormi", { sabote: true }), etatAvatar("endormi"), "le levier change le rendu que le test AVATAR exige : il le fait rougir");
 });
+
+// ---- GARDE MÉMOIRE (ordre 2026-09-16-1350, PR 3, décision Matteo du 16/09) ----
+// Avant, un refus mémoire ne se voyait nulle part (mesure du 16/09 : l'écran restait
+// « en pause ») et la file ne disait pas pourquoi l'agent attendait.
+
+test("start-differe raison memoire -> en file, avec la raison et la mesure ; plafond par défaut", () => {
+  const m = statutAffiche(appliquerLifecycle(base, { event: "agent.start-differe", params: { raison: "memoire", file: 1, dispo: 600, plancher: 800 } }));
+  assert.equal(m.cle, "en-file");
+  assert.equal(m.raison, "memoire");
+  assert.equal(m.dispo, 600);
+  assert.equal(m.plancher, 800);
+  const p = statutAffiche(appliquerLifecycle(base, { event: "agent.start-differe", params: { file: 2 } }));
+  assert.equal(p.raison, "plafond", "un event sans raison (moteur plus ancien) reste le plafond");
+  assert.equal(p.dispo, null);
+});
+
+test("start-refuse -> motif de refus posé sur l'état, la CLÉ ne change pas (puces, flotte, gestes intacts)", () => {
+  const a = appliquerLifecycle(base, { event: "agent.start-refuse", params: { raison: "memoire", dispo: 300, plancher: 800 } });
+  const s = statutAffiche(a);
+  assert.equal(s.cle, STATUS.STOPPED);
+  assert.deepEqual(s.refus, { dispo: 300, plancher: 800 });
+  assert.equal(etatLigne(a), "arrete", "la flotte lit toujours un agent en pause");
+  // Sur un endormi dont le réveil est refusé, et sur une sortie en échec relancée : le motif suit.
+  const e = statutAffiche({ ...a, suspendu: { raison: "idle" } });
+  assert.equal(e.cle, "endormi");
+  assert.deepEqual(e.refus, { dispo: 300, plancher: 800 });
+  const d = statutAffiche(a, { sante: "dead" });
+  assert.equal(d.cle, STATUS.ERROR);
+  assert.deepEqual(d.refus, { dispo: 300, plancher: 800 });
+});
+
+test("le refus s'efface : mise en file ensuite, et jamais lu sur un agent vivant", () => {
+  let a = appliquerLifecycle(base, { event: "agent.start-refuse", params: { dispo: 300, plancher: 800 } });
+  a = appliquerLifecycle(a, { event: "agent.start-differe", params: { raison: "memoire", file: 1, dispo: 500, plancher: 800 } });
+  assert.equal(a.refusMemoire, null);
+  assert.equal(statutAffiche(a).refus, undefined);
+  const vivant = statutAffiche({ slug: "x", status: STATUS.IDLE, refusMemoire: { dispo: 300, plancher: 800 } });
+  assert.equal(vivant.cle, STATUS.IDLE);
+  assert.equal(vivant.refus, undefined, "drapeau périmé sur un vivant : ignoré");
+  // Sans refus, la forme d'avant reste exacte (aucun champ ajouté).
+  assert.deepEqual(statutAffiche(base, { sante: "dead" }), { cle: STATUS.ERROR, libelle: "Erreur", sortie: true });
+});
+
+test("start-refuse remplace une mise en file (le moteur a refusé au drain)", () => {
+  let a = appliquerLifecycle(base, { event: "agent.start-differe", params: { raison: "memoire", file: 1, dispo: 600, plancher: 800 } });
+  a = appliquerLifecycle(a, { event: "agent.start-refuse", params: { dispo: 600, plancher: 800 } });
+  assert.equal(a.enFile, null);
+  assert.equal(statutAffiche(a).cle, STATUS.STOPPED);
+  assert.deepEqual(statutAffiche(a).refus, { dispo: 600, plancher: 800 });
+});
