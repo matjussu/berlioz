@@ -26,11 +26,12 @@ curseur acked_ids par agent, redelivery au subscribe). Vecteurs V1-V4 :
 
 | type | payload |
 |---|---|
-| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline, project?, depends_on?: [order_id]}` |
+| `order` | `{order_id, title, context, deliverables[], constraints[], priority: low\|normal\|high\|urgent, deadline, project?, depends_on?: [order_id], preuve_attendue?: [string]}` |
 | `order-ack` | `{order_id}` |
 | `order-blocked` | `{order_id, reason}` |
 | `order-unblock` | `{order_id, resolution}` |
-| `order-done` | `{order_id, summary, artifacts[]}` |
+| `order-done` | `{order_id, summary, artifacts[], preuve_livree?: [string]}` |
+| `verdict` | `{order_id, statut: vert\|rouge\|non-concluant, preuves[], note?}` (de detclau vers telead ; `reply_to` = id de l'order-done juge) |
 | `ping` / `pong` | `{}` (pong sous 30s, `reply_to` = id du ping) |
 | `resume` | `{orders_active[], last_interactions[]}` |
 | `info` | `{text}` |
@@ -83,6 +84,45 @@ declare que personne ne remonte ne sert a rien.
 **Ce que le bus expose en retour**, pour que l'interface n'ait rien a
 recalculer : `depends_on` verbatim, le compte d'ordres a l'arret en aval, le
 cycle s'il y en a un, et la liste des amonts inconnus.
+
+### Preuve et verdict (v0.5)
+
+Trois evenements figes, trois auteurs, chacun ecrit UNE fois. Aucun mecanisme de
+mise a jour : un evenement du bus est immuable, et l'etat courant se DERIVE de la
+chronologie - exactement comme `order-ack`/`order-blocked`/`order-unblock`.
+
+- **`preuve_attendue?: [string]` sur `order`** : la preuve attendue de chaque
+  critere de done, ecrite par l'emetteur a la creation. Chaque entree = un critere
+  et sa preuve attendue.
+- **`preuve_livree?: [string]` sur `order-done`** : la preuve effectivement
+  produite, ecrite par le destinataire a la livraison.
+- **Type `verdict`** : `{order_id, statut, preuves[], note?}`, emis par detclau
+  vers telead. `statut` = `vert` (critere prouve) \| `rouge` (critere refute) \|
+  `non-concluant` (detclau n'a pas obtenu de temoin positif - regle 9 : une
+  conclusion negative exige un temoin positif, l'absence de preuve n'est pas un
+  rouge). `preuves` = ce que detclau a mesure, une ligne par point.
+
+**Absents par defaut, additifs.** Un `order` ou un `order-done` qui ne les porte
+pas se comporte EXACTEMENT comme avant, et rien de ce qui est deja sur le bus ne
+devient invalide. Meme regle et meme precedent que `depends_on` (v0.4) et
+`project` (v0.2) : optionnel, jamais devine, jamais rendu obligatoire.
+
+**Le verdict NOMME la livraison qu'il juge.** Il porte `reply_to` = id d'enveloppe
+de l'`order-done` juge (`reply_to` existe deja sur toute enveloppe, donc aucune
+surface neuve). Sans ce lien, une re-livraison posterieure au verdict ferait
+afficher un vert sur une livraison qui a change. Le `from` du verdict reste impose
+par le canal (anti-usurpation) : il porte toujours l'identite reelle de detclau.
+
+**Ce que le bus en projette** (`ordersFromBus`) : les trois champs poses sur
+l'ordre. Le verdict COURANT est le dernier par `ts` PARMI ceux dont la cible
+(`reply_to`) est la DERNIERE livraison (`done_id`) ; un verdict depasse par une
+re-livraison est marque `perime`. Un `verdict` pour un `order_id` inconnu du bus
+est compte en `retour-orphelin`, jamais jete en silence (il se comporte comme un
+retour : il reference un ordre sans le creer).
+
+**Vecteurs** (section "Vecteurs de test") : `VERDICT-TYPE`, `PROJECTION-TROIS`,
+`VERDICT-ORPHELIN`, `VERDICT-PERIME`, `PARTITION-CLOSE`, `RETROCOMPAT`,
+`WHITELIST-ORDRE`.
 
 ### Types canal (v0.1)
 
