@@ -69,5 +69,7 @@ porter preuve et verdict, et de faire maigrir la note d'ordre.
 - Champs OPTIONNELS : ne jamais les rendre obligatoires (casse la retrocompat).
 - Ne rien deviner : verdict et preuve viennent de l'evenement qui les porte, jamais
   d'une heuristique.
-- Ton edit de supervisor.mjs est en l.593 ; le lot moteur-journal touche l.3021 et
-  l.5871. Rester sur ta zone.
+- Ton edit de supervisor.mjs est en l.593. Le lot moteur-journal (merge AVANT ce
+  lot) touchait supervisor.mjs a ~l.15 (import), ~l.189 (CHILD_PATH) et ~l.6086
+  (mesure claudette 16/09, mes chiffres l.3021/5871 etaient faux) - loin de ta
+  zone. Rester sur ta zone.
