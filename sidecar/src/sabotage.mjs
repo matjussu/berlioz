@@ -1151,6 +1151,11 @@ export const SABOTAGES = {
   // --- echec de lancement d'un agent (ordre 2026-09-16-1350, PR 2) ---
   "lancement-agent-sans-ecouteur-error":
     "startAgent ne pose pas d'ecouteur 'error' sur l'enfant : un fork qui echoue (EAGAIN, ENOENT) leve une exception non rattrapee et tue le superviseur, donc le pont (l'etat du 16/09).",
+  // --- garde memoire (ordre 2026-09-16-1350, PR 3) ---
+  "garde-memoire-refus-muet":
+    "un demarrage refuse faute de memoire n'emet pas agent.start-refuse : seule l'exception part, et l'ecran reste « en pause » (l'etat mesure le 16/09).",
+  "garde-memoire-lance-sans-attendre":
+    "apres avoir endormi des agents pour faire de la place, la garde laisse lancer dans la foulee au lieu de mettre en file : le nouvel agent est forke avant que la memoire soit rendue.",
 };
 
 /**

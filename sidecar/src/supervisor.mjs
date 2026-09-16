@@ -260,7 +260,12 @@ let sortieDemandee = false; // vrai des qu'un arret ordonne commence -> on ne dr
 
 function memAvailableMB() {
   try {
-    const m = fs.readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)\s+kB/);
+    // ROSTER_TEST_MEMINFO : reserve aux vecteurs de la garde memoire (ordre
+    // 2026-09-16-1350, PR 3), qui posent un faux /proc/meminfo pour conduire la
+    // garde sans manquer de RAM. Meme lecture, meme analyse que la prod.
+    const m = fs
+      .readFileSync(process.env.ROSTER_TEST_MEMINFO || "/proc/meminfo", "utf8")
+      .match(/MemAvailable:\s+(\d+)\s+kB/);
     return m ? Math.round(Number(m[1]) / 1024) : Infinity; // pas de mesure -> ne pas suspendre
   } catch {
     return Infinity;
@@ -344,7 +349,12 @@ function drainerFile() {
     const e = registry.get(slug);
     if (e && e.child && e.status !== STATUS.STOPPED && !suspendus.has(slug)) continue; // deja lance
     try {
-      startAgent(slug);
+      const res = startAgent(slug);
+      // REMIS EN FILE FAUTE DE MEMOIRE (PR 3) : la garde vient d'endormir un autre
+      // agent pour lui. On s'arrete la : la sortie de celui-ci redrainera. Continuer
+      // dans ce tour relirait la meme MemAvailable (le kill est asynchrone) et
+      // endormirait les idle un par un pour rien.
+      if (res?.queued) break;
     } catch {
       // RAM pleine ou autre : l'agent n'a pas demarre. Il n'est pas remis en
       // file (le prochain message/redemarrage le relancera) - on ne boucle pas.
@@ -364,14 +374,26 @@ function dodoScan() {
 // asynchrone, on raisonne sur une estimation prudente (PER_AGENT_MB_EST) que le
 // coussin RAM_FLOOR absorbe.
 function libererRamSiNecessaire() {
+  // ATTENDRE LA MEMOIRE RENDUE (ordre 2026-09-16-1350, PR 3, decision P3). Avant,
+  // la garde suspendait des idle puis laissait lancer DANS LA FOULEE : mesure du
+  // 16/09, le nouvel agent etait forke a +10 ms et l'agent suspendu sortait a
+  // +12 ms. La memoire « a liberer » etait comptee comme deja libre. Desormais une
+  // suspension rend `attente` : startAgent met l'agent en file, et la SORTIE
+  // effective de l'agent suspendu redraine (drainerFile), ou la garde relit
+  // MemAvailable. Levier `garde-memoire-lance-sans-attendre` : l'ancien comportement.
+  const apresSuspension = (slugs, mesure) =>
+    sabotaged("garde-memoire-lance-sans-attendre")
+      ? { ok: true, suspendus: slugs }
+      : { ok: false, attente: true, suspendus: slugs, ...mesure };
   // TEST-ONLY (env-gate, defaut OFF) : force le chemin de suspension de facon
   // deterministe sans avoir a manquer reellement de RAM. Suspend le plus vieux
   // idle s'il y en a, sinon laisse passer (le 1er start ne doit PAS etre bloque).
   // N'existe QUE sous ROSTER_E_TEST_FORCE_SUSPEND=1, pour la falsif d'integration.
   if (process.env.ROSTER_E_TEST_FORCE_SUSPEND === "1") {
     const c = agentsIdleSuspendables();
-    if (c.length) suspendAgent(c[0].slug); // suspendAgent gere le sabotage
-    return { ok: true, suspendus: c.length ? [c[0].slug] : [] };
+    if (!c.length) return { ok: true, suspendus: [] };
+    suspendAgent(c[0].slug); // suspendAgent gere le sabotage
+    return apresSuspension([c[0].slug], { dispo: null, plancher: RAM_FLOOR_MB });
   }
   const dispo = memAvailableMB();
   if (dispo >= RAM_FLOOR_MB) return { ok: true, suspendus: [] }; // marge -> personne
@@ -385,7 +407,7 @@ function libererRamSiNecessaire() {
     return { ok: false, dispo, plancher: RAM_FLOOR_MB, actifs, idle_dispo: candidats.length };
   }
   for (const c of aSuspendre) suspendAgent(c.slug);
-  return { ok: true, suspendus: aSuspendre.map((c) => c.slug) };
+  return apresSuspension(aSuspendre.map((c) => c.slug), { dispo, plancher: RAM_FLOOR_MB });
 }
 
 // L'OPERATION D'INTENDANCE OUVERTE, s'il y en a une. Une seule a la fois :
@@ -2140,7 +2162,29 @@ function startAgent(slug) {
   // liberer assez sans forcer -> REFUS PROPRE (jamais d'OOM). L'agent qu'on
   // demarre n'est pas encore IDLE au registre, il ne peut pas s'auto-suspendre.
   const ram = libererRamSiNecessaire();
+  if (ram.attente) {
+    // En file jusqu'a la sortie de l'agent endormi pour lui (drainerFile). Meme
+    // evenement que le plafond, avec sa raison : l'ecran dit pourquoi il attend.
+    if (!startQueue.includes(slug)) startQueue.push(slug);
+    write({
+      event: "agent.start-differe",
+      params: { agent: slug, raison: "memoire", file: startQueue.length, dispo: ram.dispo, plancher: ram.plancher, suspendus: ram.suspendus },
+    });
+    return { queued: true, agent: slug, file: startQueue.length, raison: "memoire" };
+  }
   if (!ram.ok) {
+    // LE REFUS SE DIT, sur tous les chemins (PR 3, decision P2). Avant, seule
+    // l'exception partait : le RPC la rendait en erreur, que le front V7 range dans
+    // un `fatal` rendu nulle part (mesure du 16/09 : ecran reste « en pause »),
+    // et les chemins reveil/pair ne la surfacaient pas. L'evenement part AVANT
+    // l'exception : il est dans le journal et sur l'ecran quel que soit l'appelant.
+    // Levier `garde-memoire-refus-muet` : pas d'evenement, l'etat du 16/09.
+    if (!sabotaged("garde-memoire-refus-muet")) {
+      write({
+        event: "agent.start-refuse",
+        params: { agent: slug, raison: "memoire", dispo: ram.dispo, plancher: ram.plancher, actifs: ram.actifs, idle_dispo: ram.idle_dispo },
+      });
+    }
     throw new Error(
       `memoire pleine : ${ram.dispo} Mo libres < plancher ${ram.plancher} Mo, ` +
         `${ram.actifs} agent(s) actif(s), ${ram.idle_dispo} idle suspendable(s). ` +
