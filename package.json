@@ -199,7 +199,10 @@
     "verify:tiroir:falsify": "for L in assets-recherche-double assets-compte-extrapole; do ROSTER_SABOTAGE=$L node verify/tiroir-fichiers.verif.mjs; done",
     "verify:jetons": "node verify/jetons-css.verif.mjs",
     "test:journal-moteur": "node sidecar/test-journal-moteur.mjs",
-    "test:journal-moteur:falsify": "for L in journal-moteur-sans-filet journal-moteur-sans-tee; do ROSTER_SABOTAGE=$L node sidecar/test-journal-moteur.mjs; done"
+    "test:journal-moteur:falsify": "for L in journal-moteur-sans-filet journal-moteur-sans-tee; do ROSTER_SABOTAGE=$L node sidecar/test-journal-moteur.mjs; done",
+    "test:lancement-agent": "node sidecar/test-lancement-agent.mjs",
+    "test:lancement-agent:falsify": "ROSTER_SABOTAGE=lancement-agent-sans-ecouteur-error node sidecar/test-lancement-agent.mjs",
+    "verify:lancement-agent": "node verify/lancement-agent.verif.mjs"
   },
   "dependencies": {
     "@fontsource/archivo-black": "^5.3.0",
