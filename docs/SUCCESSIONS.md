@@ -186,3 +186,121 @@ gate rend allow au lieu de defer). Il n'a plus de garantie exposee -> il apparai
 DETTE des "sabotages sans CASE" du preflight, comme une cinquantaine d'autres. Pas
 "supprime pour faire taire l'avertissement" (le pire des trois choix, cf MOB-LECTURE) :
 la garantie est remplacee, le levier reste visible comme dette.
+
+---
+
+## MCP-VAULT-PARTAGE -> VAULT-READONLY-LECTEUR
+
+- **Date** : 2026-09-16 (ordre `2026-09-16-1350-claudette-berlioz-moteur-robuste`, PR 4)
+- **Remplacee** : `MCP-VAULT-PARTAGE` - "un agent LECTEUR pointe obsidian-vault sur le
+  mcpvault read-only partage (mcp-proxy, port 9810) au lieu de lancer le sien"
+- **Remplacante** : `VAULT-READONLY-LECTEUR` - "un lecteur qui declare obsidian-vault
+  recoit A LA PLACE un mcpvault stdio --read-only : il cherche, il n'ecrit pas"
+- **Test** : `sidecar/test-mcp-branchement.mjs` (section D, cablage) et
+  `sidecar/test-vault-readonly.mjs` (de bout en bout, porte le CASE)
+- **Sabotages** : `vault-partage-absent` (retire) -> `vault-lecteur-ecriture-ouverte`
+
+### Pourquoi
+
+Mesures du 16/09 sur la prod : le mcp-proxy de 9810 tenait 114 232 Ko et son mcpvault
+81 032 Ko, en permanence, avec 0 connexion etablie. Un seul agent des dix dossiers de
+`~/AgentDesk/agents` declare obsidian-vault (et qmd) : `jarvis`, qui est l'ecrivain designe
+et garde son stdio. Le serveur partage ne servait donc AUCUN lecteur. Le demon est retire.
+
+### CE QU'ON PERD
+
+La mutualisation : un lecteur vivant porte son propre mcpvault (81 Mo mesures sur celui de
+la prod), au lieu de partager un serveur. Aucun lecteur n'existe aujourd'hui.
+
+Ce qu'on GAGNE au passage, et il faut le dire : l'ancienne garantie ne tenait que si le
+demon etait pret. Sans lui (binaire absent, port pris, demon mort), le lecteur retombait
+sur sa declaration ECRIVABLE (degradation dite « gracieuse » dans le code d'alors). La
+remplacante ne depend d'aucun demon.
+
+---
+
+## VAULT-READONLY -> VAULT-READONLY-LECTEUR
+
+- **Date** : 2026-09-16 (meme PR 4)
+- **Remplacee** : `VAULT-READONLY` - "le mcpvault partage est --read-only : un lecteur ne
+  peut pas ecrire le vault"
+- **Remplacante** : `VAULT-READONLY-LECTEUR` (voir ci-dessus)
+- **Test** : `sidecar/test-vault-readonly.mjs`, reecrit : il ne rejoue plus la decision
+  (l'ancien fichier recalculait lui-meme `--read-only sauf sabotage`), il lance la config que
+  `buildSessionOptions` rend pour un lecteur et pour l'ecrivain, a partir de la meme
+  declaration ecrivable (celle de `~/AgentDesk/agents/jarvis/mcp.json`).
+- **Sabotages** : `vault-partage-ecriture-ouverte` (retire) -> `vault-lecteur-ecriture-ouverte`
+
+### Pourquoi
+
+Le serveur partage qu'elle protegeait n'existe plus (voir l'entree precedente). La propriete,
+elle, est gardee : l'ecrivain unique tient par construction, sur le stdio du lecteur.
+
+### CE QU'ON PERD
+
+La preuve de la chaine HTTP (mcp-proxy -> mcpvault, mesuree le 20/08) : sans objet, plus
+aucun agent ne passe par HTTP pour le vault. Le temoin positif est garde, et renforce :
+c'est l'ecrivain reel (config de jarvis) qui ecrit, plus une session montee a la main.
+
+---
+
+## MCP-QMD-PARTAGE (retiree sans successeur)
+
+- **Date** : 2026-09-16 (meme PR 4)
+- **Retiree** : `MCP-QMD-PARTAGE` - "quand un qmd HTTP partage tourne (port 9800), l'agent
+  pointe qmd dessus au lieu de lancer son qmd stdio" (levier C)
+- **Successeur** : AUCUN (voir Pourquoi)
+- **Sabotage** : `qmd-http-partage-absent` (retire)
+
+### Pourquoi
+
+Le demon qmd partage est supprime : 102 552 Ko permanents mesures le 16/09, 0 connexion
+etablie, un seul agent declarant qmd (jarvis, arrete la plupart du temps d'apres l'analyse
+du 16/09). Il n'y a plus de reecriture a proteger : le qmd d'un agent reste tel que declare
+(controle C1 de `test-mcp-branchement.mjs`, sans levier : il n'y a plus de code a saboter).
+
+### CE QU'ON PERD
+
+Pour un agent qui declare qmd (jarvis seulement) : un qmd stdio par session vivante
+(~98 Mo, chiffre du levier C mesure le 20/08, non re-mesure) et le cold-start de qmd
+(~70 s, meme source, non re-mesure) a chaque demarrage de l'agent.
+
+### Note format
+
+En-tete sans `->` a dessein, comme `DC-ROUTE` : le garde-fou n'accepte un `## X -> Y` que si
+les deux membres restent des CASES.
+
+---
+
+## DEMONS-ECOUTE-PROPRE, DEMONS-READY-MESURE, DEMONS-ARRET-STDIN (retirees sans successeur)
+
+- **Date** : 2026-09-16 (meme PR 4)
+- **Retirees** :
+  - `DEMONS-ECOUTE-PROPRE` - "une URL de demon partage n'est donnee qu'une fois l'ecoute tenue
+    par CE demon (inode LISTEN retrouve dans ses fd)" ;
+  - `DEMONS-READY-MESURE` - "ni ready ni URL au spawn ; l'URL tombe sur 'error' comme sur 'exit'" ;
+  - `DEMONS-ARRET-STDIN` - "un superviseur arrete par fin de stdin arrete ses demons partages".
+- **Successeur** : AUCUN
+- **Sabotages** : `demons-ecoute-sans-proprietaire`, `demons-ready-au-spawn`,
+  `demons-survivent-a-la-fermeture-stdin` (retires)
+- **Script** : `sidecar/test-demons-partages.mjs` SUPPRIME (decision Jarvis du 16/09 : un
+  vecteur sans sujet deplace dans un dossier que personne n'execute serait un faux vert de
+  plus). Sa doublure `sidecar/test/demon-partage-doublure.mjs`, qui ne servait qu'a lui, part
+  avec. Dernier commit qui les portait : `d2e78a5`
+  (fix(moteur): cycle de vie des demons partages, 15/09).
+
+### Pourquoi
+
+Les trois garanties protegeaient le cycle de vie des demons qmd et vault partages (retouches
+R3 du lot 4). Ces demons n'existent plus : le superviseur ne lance plus de demon partage
+(preuve de la PR 4 : `sidecar/recette-moteur-node.mjs` en conditions de prod, les processus du
+moteur, agent demarre compris, n'ecoutent sur aucun port hors de celui du pont ; rejouee sur
+l'ancien moteur `b7bb507`, la meme mesure voit les deux ecoutes des demons et rougit).
+
+### CE QU'ON PERD
+
+Rien de vivant. Mais un savoir-faire : l'instrument de propriete d'ecoute (inode LISTEN de
+`/proc/net/tcp[6]` retrouve dans `/proc/<pid>/fd` des descendants) et les trois defauts
+mesures le 15/09 (URL donnee au spawn, ENOENT sans 'exit' qui laissait l'URL sur un port mort,
+fin de stdin qui ne tuait pas les demons, ~75 lanceurs de test qui fuyaient sur 9800/9810).
+**Si un demon partage revient un jour, repartir de `d2e78a5`**, pas d'une page blanche.
