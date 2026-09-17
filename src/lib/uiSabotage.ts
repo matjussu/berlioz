@@ -96,6 +96,15 @@ const SABOTAGES_UI = {
   // falsification node-testable vivent dans trafic-fil.mjs (capterTrafic).
   "trafic-non-capte":
     "le reducer ignore les evenements bus.message : aucune bulle agent->agent n'apparait dans le fil meme quand des agents s'ecrivent",
+  // TRAFIC AGENT->AGENT, LE CORPS (refonte chat, lot A, 2026-09-17). La bulle
+  // "peer" porte desormais le corps du payload (texte + indicateur image ; le
+  // payload transite verbatim, mesure au gate du 17/09). Sans levier, le fil
+  // MONTRE ce corps ; sous levier, la bulle est projetee SANS corps malgre un
+  // payload reel -> le vecteur "l'inter-agent affiche son contenu" doit ROUGIR.
+  // Logique + falsification node-testable dans trafic-fil.mjs (opt saboteCorps) ;
+  // ici injecte par le reducer useRoster, et vu au rendu par le vecteur navigateur.
+  "trafic-corps-vide":
+    "la bulle d'echange agent->agent est projetee sans corps malgre un payload reel : le texte et l'indicateur d'image du message inter-agent disparaissent du fil",
   // MORT DU MOTEUR EN COURS DE SESSION (C6, 22/08). La garde d'affichage de
   // l'ecran de secours (RosterWindow) est elargie a `hostDown` pour rattraper
   // le cas ou le moteur tombe APRES que la fenetre a atteint "ready" : sans ca,

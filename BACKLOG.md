@@ -1264,7 +1264,7 @@ C3 rouge sous levier. Gate `verify-web` : typecheck et build VERTS (lint et test
 Jarvis du 11/09 15h27 sur mesure : "mon ordre a nomme des gestes sans les mesurer, ta mesure prime").
 Base main `e1f99bd` (2a merge). Le fil prend la forme 1a de la maquette (`render`,
 berlioz-panneaux.js) : vous a droite en encre pleine, l'agent a gauche sur feuille bordee, l'echange
-entre agents a droite en double cadre et SANS corps (le bus n'en porte pas, la bulle le dit), les
+entre agents a droite en double cadre et SANS corps (le bus n'en porte pas, la bulle le dit) [PERIME au lot A refonte chat, 17/09 : mesure au gate - le bus PORTE le corps, la bulle le rend ; V2 = cadre simple + barre relais orange], les
 outils en marge filetee, "reflechit" et "attend votre accord" en ligne, les commandes en bloc
 d'encre. Chaque bulle porte son heure et son canal : "bureau", "via Telegram", ou le libelle du
 moteur quand c'est lui qui l'a composee (cadre en tirets : l'encre vous l'attribuerait). Le corps
@@ -5707,6 +5707,57 @@ supervisor réel) ; pipeline `test-messages-telegram-pipeline` (photo data URI +
 boucle d'écoute réelle) ; régression visuelle `verify/__baselines__/messages-telegram.png` (3
 bulles, pipeline réel, stable sur 2 runs, 0 erreur console) ; oracle vision : pass. Régression
 connecteur T1-T6 + défilement conversation verts (Conversation.tsx touché).
+
+## 0-sexies. Refonte du chat des agents (2026-09-17, ordre Jarvis 2026-09-17-1027) - EN COURS
+
+> Objectif (cadrage Matteo + Jarvis, FRONT-ONLY) : le fil melange 3 flux et les
+> hierarchise a l'envers - monologue + outils au premier plan, echanges
+> inter-agents reduits a une puce sans corps, silos par agent. Refonte en 4
+> sous-lots (A -> C -> B -> D), une PR chacun, verify-kit + falsif regle 9 +
+> BACKLOG par lot. GO GLOBAL Matteo (17/09) : Jarvis verifie chaque lot, un seul
+> deploy front a la fin.
+
+### Lot A - Inter-agent AVEC contenu (livre, PR a ouvrir)
+
+Branche `feature/berlioz-chat-inter-agent-contenu`, base main `b498df5`.
+
+FERME "puce info sans corps" (dette du Lot 7, 26/08 : la bulle d'echange
+agent->agent n'affichait aucun corps). GATE de refalsification en repo (17/09,
+read-only) : `bus.mjs:14` ENVELOPE_KEYS inclut `payload`, `validateEnvelope`
+l'exige non-null ; `supervisor.mjs:438` ecrit l'envelope COMPLET sur
+`bus.message` ; `useRoster.ts:398` la passe entiere a `capterTrafic` ; c'est
+`bulleTrafic` (trafic-fil.mjs) qui jetait le corps (`text:""`, `peer` sans
+payload). Le corps ATTEIGNAIT le front, la projection le droppait.
+
+Livre :
+- `trafic-fil.mjs` : `bulleTrafic` porte le corps dans `peer.texte` (prose) et
+  `peer.image` (indicateur par ref, ou rejet d'entree nomme - les octets ne
+  traversent jamais le bus, cf agent-input.mjs). Diffusion `to:"*"` : une bulle
+  emission chez l'emetteur seul, toNom "tous", pas de fan-out (decision Jarvis).
+- `Conversation.tsx` + `index.css` : forme V2 - cadre simple + barre relais
+  orange 4px a gauche, en-tete `from -> to · type · heure`, corps en prose,
+  indicateur image. Remplace le double cadre ; retire l'usage `NonMesure`
+  "Contenu du message" (le composant reste, utilise ailleurs).
+
+FERME "commentaires faux" (regle 13, corriges DANS le meme changement) :
+`trafic-fil.mjs`, `useRoster.ts` (type ChatMessage.peer) et `trafic-fil.d.mts`
+affirmaient "le bus ne porte que from/to/type/ts, PAS de corps". Faux depuis le
+Lot 7, mesure au gate du 17/09.
+
+Falsification (regle 9) : levier `trafic-corps-vide` (uiSabotage.ts, injecte par
+useRoster) - la bulle est projetee SANS corps malgre un payload reel, donc
+"l'inter-agent affiche son contenu" rougit. Prouve au niveau LOGIQUE
+(`trafic-fil.test.mjs`, opt `saboteCorps`) ET au RENDU (temoin dans
+`fil-1a.verif.mjs`).
+
+Dette OUVERTE avec sa mesure :
+- Payload STRUCTURE sans `text` ni `image` (order/verdict portent order_id,
+  head_sha, project ; agent-input.mjs contractualise `{text, image:{ref}}`) : la
+  bulle ne rend que l'en-tete (type + heure), pas les champs structures. Non
+  mesure que Matteo veuille les voir - a rouvrir si la vue equipe en a besoin.
+- Diffusion `to:"*"` : couverte au niveau LOGIQUE (node) + rendu emetteur, PAS
+  par un vecteur navigateur (il faudrait une page ouverte sur le fil de
+  l'emetteur). Le vrai foyer reste la vue equipe (option 2, differee).
 
 ## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) - EN COURS (C1 livré)
 

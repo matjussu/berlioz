@@ -74,11 +74,13 @@ export interface ChatMessage {
   // PHOTO : l'image arrive en data URI apres telechargement (jamais persistee).
   // "pending" = cadre de chargement, "ready" = image, "error" = indisponible.
   media?: { state: "pending" | "ready" | "error" | "sent"; dataUri?: string; nom?: string; taille?: number; mime?: string; erreur?: string };
-  // TRAFIC AGENT->AGENT (Lot 7) : une bulle "peer" projette un event bus.message
-  // dans le fil des deux agents concernes. Elle NE porte PAS de texte -
-  // l'enveloppe bus ne transporte que from/to/type/ts, on n'invente aucun corps.
-  // Les noms sont denormalises a la capture (verite historique : le nom au
-  // moment de l'echange). `key` = env.id sert la deduplication (bus at-least-once).
+  // TRAFIC AGENT->AGENT (Lot 7 ; corps ajoute lot A refonte chat 2026-09-17) :
+  // une bulle "peer" projette un event bus.message dans le fil des deux agents
+  // concernes. Le CORPS vient du payload de l'enveloppe (qui transite verbatim,
+  // mesure au gate du 17/09) : `texte` (prose) + `image` (indicateur par ref,
+  // ou rejet nomme). Les noms sont denormalises a la capture (verite
+  // historique : le nom au moment de l'echange). `key` = env.id sert la
+  // deduplication (bus at-least-once).
   peer?: {
     from: string;
     to: string;
@@ -86,6 +88,8 @@ export interface ChatMessage {
     toNom: string;
     direction: "emission" | "reception";
     type: string;
+    texte: string;
+    image?: { ref: string } | { error: string; detail?: string };
   };
 }
 
@@ -392,11 +396,15 @@ function reducer(state: RosterState, action: Action): RosterState {
         // env.id (bus at-least-once). La logique + sa falsification (regle 9)
         // vivent dans trafic-fil.mjs, node-testables.
         //
-        // FALSIFICATION : sous "trafic-non-capte", capterTrafic ne capte plus
-        // rien -> aucune bulle malgre un echange. Sans levier, aucun effet (prod).
+        // FALSIFICATION (regle 9), deux leviers : sous "trafic-non-capte",
+        // capterTrafic ne capte plus rien -> aucune bulle malgre un echange ;
+        // sous "trafic-corps-vide", la bulle est projetee SANS corps malgre un
+        // payload reel -> le vecteur "l'inter-agent affiche son contenu" rougit.
+        // Sans levier, aucun effet (prod).
         case "bus.message": {
           const messages = capterTrafic(state.messages, state.agents, ev.params.envelope, {
             sabote: uiSabotaged("trafic-non-capte"),
+            saboteCorps: uiSabotaged("trafic-corps-vide"),
           });
           // LOT 3 : on expose AUSSI l'enveloppe brute dans le buffer de pulses de
           // la page GRAPHE. Lecture INDEPENDANTE de capterTrafic - le fil de
