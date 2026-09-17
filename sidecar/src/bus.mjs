@@ -194,9 +194,27 @@ export class Bus {
       fs.appendFileSync(path.join(this.busDir(envelope.from), "outbox.jsonl"), line);
     }
     fs.appendFileSync(path.join(this.busDir(envelope.to), "inbox.jsonl"), line);
+    // Etat d'abonnement CAPTURE AVANT onPublish. onPublish a un EFFET DE BORD :
+    // le supervisor y demarre a froid un destinataire ARRETE (maybeDemarrerParPair
+    // -> startAgent -> bus.subscribe), et ce subscribe redelivre deja l'enveloppe
+    // fraiche via deliverPending (c'est la livraison du cold-start). Si on relisait
+    // subscribers.has APRES onPublish, ce destinataire tout juste abonne serait
+    // AUSSI notifie ici -> l'agent recevrait le message DEUX fois (mesure 17/09 :
+    // cold-start jarvis/gemimi injectes 2x, 1:1 avec les demarre-par-pair). On ne
+    // pousse donc qu'aux abonnes DEJA vivants a l'entree du publish ; un nouvel
+    // abonne est servi par son propre subscribe. Un arrete non demarre (plafond)
+    // reste en inbox (persist-then-notify) et part a son prochain start : zero perte.
+    const dejaAbonne = this.subscribers.has(envelope.to);
     this.onPublish(envelope);
-    // 2. notification (uniquement si le destinataire est abonne)
-    if (this.subscribers.has(envelope.to)) {
+    // sabotage cold-start-double-livraison : on relit l'etat APRES onPublish (le
+    // bug d'avant le fix) -> un cold-start abonne le destinataire pendant onPublish,
+    // il est donc notifie ICI en plus de sa redelivrance -> livraison en double, et
+    // le test "livraison unique au cold-start" doit alors ROUGIR (regle 9).
+    const notifiable = sabotaged("cold-start-double-livraison")
+      ? this.subscribers.has(envelope.to)
+      : dejaAbonne;
+    // 2. notification (uniquement si le destinataire etait DEJA abonne a l'entree)
+    if (notifiable) {
       this.notify(envelope.to, envelope);
     }
     return envelope.id;

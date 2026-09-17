@@ -442,11 +442,19 @@ const bus = new Bus(
     notifyProjectChange(envelope);
     // COLD-START PAR MESSAGE (22/08) : onPublish fire pour TOUT publish, meme vers
     // un non-abonne. C'est le SEUL point qui voit un message adresse a un agent
-    // jamais demarre (ou arrete apres restart) : ceux-la ne sont PAS abonnes
-    // (on ne s'abonne qu'en demarrant, boot ne re-abonne que les suspendus),
-    // donc `notify`/deliverToAgent ne les atteint pas. La branche "reveil" de
-    // deliverToAgent ne couvre donc QUE les suspendus (abonnes) ; le cold-start
-    // d'un arrete se fait ICI.
+    // jamais demarre (ou arrete apres restart) : A L'ENTREE du publish, ceux-la ne
+    // sont PAS abonnes (on ne s'abonne qu'en demarrant, boot ne re-abonne que les
+    // suspendus), donc la branche "reveil" de deliverToAgent ne couvre QUE les
+    // suspendus (abonnes) ; le cold-start d'un ARRETE se fait ICI.
+    //
+    // CORRIGE (mesure 17/09) : la version precedente de ce commentaire concluait
+    // "ceux-la ne sont pas abonnes DONC notify ne les atteint pas" - FAUX, et c'est
+    // ce qui a masque un double envoi. maybeDemarrerParPair -> startAgent ->
+    // bus.subscribe ABONNE le destinataire pendant CE onPublish ; au retour dans
+    // bus.publish il EST abonne, et son subscribe l'a deja servi via deliverPending.
+    // C'est pourquoi bus.publish capture l'etat d'abonnement AVANT d'appeler
+    // onPublish et ne notifie que sur cet etat-la - sinon le message partirait deux
+    // fois (le cold-start le livrait 2x, 1:1 avec les demarre-par-pair).
     maybeDemarrerParPair(envelope);
     // MARQUEUR = ORDER-DONE (automatisations) : un order-done qui solde une
     // occurrence en vol fait avancer son marqueur (rituals/automations.mjs). Un

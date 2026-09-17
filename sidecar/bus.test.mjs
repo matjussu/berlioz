@@ -199,3 +199,35 @@ test("notify appele seulement si abonne", () => {
   assert.equal(redelivered, 1, "livre au subscribe");
   fs.rmSync(ws, { recursive: true, force: true });
 });
+
+// COLD-START PAR MESSAGE : livraison UNIQUE (pas de double). Reproduit la course
+// reelle du supervisor (mesure 17/09, cold-start jarvis/gemimi injectes 2x) : dans
+// onPublish (maybeDemarrerParPair -> startAgent), un destinataire ARRETE est
+// ABONNE ; son bus.subscribe -> deliverPending lui redelivre l'enveloppe fraiche
+// (livraison #1). Le notify de publish ne doit PAS la renvoyer (livraison #2). Le
+// mock d'onPublish DOIT donc abonner comme le vrai startAgent - sinon il ne
+// reproduit pas la course et reste vert sur un bug shippe (le faux-vert chasse).
+test("cold-start: un onPublish qui abonne le destinataire ne livre PAS en double", () => {
+  const ws = makeWs("a", "b");
+  const delivered = [];
+  let bus;
+  bus = new Bus(
+    ws,
+    (slug, env) => delivered.push(env.id),
+    (env) => {
+      // "b" est arrete (pas encore abonne) -> le cold-start l'abonne, comme startAgent.
+      if (env.to === "b" && !bus.subscribers.has("b")) bus.subscribe("b");
+    }
+  );
+  for (const slug of ws_slugs.get(ws)) {
+    bus.register(slug, { kind: "agent", dir: path.join(ws, "agents", slug) });
+  }
+  const env = validEnv({ from: "a", to: "b" });
+  bus.publish(env);
+  assert.deepEqual(
+    delivered,
+    [env.id],
+    "livre EXACTEMENT une fois au cold-start (deliverPending), pas deux"
+  );
+  fs.rmSync(ws, { recursive: true, force: true });
+});
