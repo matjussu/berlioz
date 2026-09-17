@@ -3046,28 +3046,23 @@
   .rk-bulle-moi .rk-meq i { background: var(--rk-act-fg); }
   .rk-bulle-moi .rk-meq i:nth-child(5) { background: var(--rk-accent); }
   .rk-meq--fixe i { animation: none; }
-  /* LES OUTILS, EN MARGE FILETEE */
-  .rk-fil-outils {
-    align-self: flex-start;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 60%;
-    max-width: 92%;
-    padding-left: 10px;
-    border-left: 2px solid var(--rk-line);
-  }
+  /* LES OUTILS DU TOUR (dans la zone d'activite dockee depuis le lot C ; la marge
+     filetee `.rk-fil-outils` du fil a disparu avec eux). La liste porte son propre
+     filet (.rk-act-outils-liste) ; ici, la ligne d'un outil. */
   .rk-outil { display: flex; align-items: center; gap: 8px; color: var(--rk-mid); font-size: 11px; }
   .rk-outil-duree { margin-left: auto; padding-left: 12px; color: var(--rk-dim); font-size: 10px; white-space: nowrap; }
   .rk-carre-ok { width: 8px; height: 8px; flex: none; background: var(--rk-text); }
+  /* OUTIL EN COURS : carre ORANGE PLEIN qui bat doucement. La hachure orange
+     d'avant (retour Matteo, refonte chat lot C) evoquait une erreur ; l'orange
+     plein dit "ca vit et ca agit". L'outil TERMINE garde le carre d'encre plein. */
   .rk-carre-cours {
     width: 8px;
     height: 8px;
     flex: none;
-    border: 1px solid var(--rk-rule);
-    background-image: var(--rk-hachure-orange);
-    animation: rk-blink 1s step-start infinite;
+    background: var(--rk-accent);
+    animation: rk-carre-bat 1.1s ease-in-out infinite;
   }
+  @keyframes rk-carre-bat { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
   /* UNE COMMANDE QUI TOURNE : bloc d'encre, son texte et sa duree en direct. */
   .rk-bash {
     display: flex;
@@ -3083,36 +3078,85 @@
      commande, elle disparaissait (capture 02 du 11/09). On l'inverse la, et
      seulement la : c'est la meme texture, lue sur l'autre fond. */
   .rk-bash .rk-nm-creux { filter: invert(1); }
-  /* REFLECHIT / ATTEND VOTRE ACCORD : une ligne, un trait qui passe (en
-     `transform`, jamais en `background-position` : lot 1c). */
-  .rk-reflechit {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--rk-text);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-  }
-  .rk-reflechit-trait { position: relative; flex: 1; height: 3px; overflow: hidden; }
-  .rk-reflechit-trait::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 34%;
-    background: linear-gradient(90deg, transparent, rgba(var(--rk-ink-rgb), .35) 50%, transparent);
-    animation: rk-trait 2.6s ease-in-out infinite;
-  }
-  .rk-reflechit--attente { color: var(--rk-accent-txt); }
-  .rk-reflechit--attente .rk-reflechit-trait::after { background: linear-gradient(90deg, transparent, var(--rk-accent) 50%, transparent); }
-  @keyframes rk-trait { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-  /* Personne ne regarde : le fil s'arrete aussi (spec §2). */
+  /* Personne ne regarde : le fil s'arrete aussi (spec §2). La ligne "reflechit"
+     a trait glissant (lot 2b) et sa variante d'attente ont ete RETIREES au lot C :
+     la zone d'activite dit l'etat par une icone + un verbe + un compteur, et
+     "attend votre accord" y vit en orange (rk-act-attente), plus par un trait. */
   .rk-dock[data-cache] [data-fil] .rk-blink,
   .rk-dock[data-cache] .rk-carre-cours,
-  .rk-dock[data-cache] .rk-reflechit-trait::after { animation-play-state: paused; }
+  .rk-dock[data-cache] .rk-act-gutter { animation-play-state: paused; }
+
+  /* ---------------------------------------------------------------------
+     ZONE D'ACTIVITE (refonte chat, lot C). Ce que fait l'agent MAINTENANT,
+     SORTI du fil et docke en pied de panneau, entre le fil et la barre d'etat.
+     Le fil ne porte plus que des messages ; ici vivent l'etat courant (reflechit
+     / commande / ecrit / outil), l'historique repliable des outils du tour,
+     l'appel a decision (attend votre accord) et la file d'approbations. Maquette :
+     Main.dc.html (.act) et EtatsRetenu.dc.html. Tokens V7, aucune couleur neuve.
+     --------------------------------------------------------------------- */
+  .rk-zone-activite {
+    flex: none;
+    display: flex;
+    gap: 15px;
+    padding: 13px 16px;
+    background: var(--rk-raised);
+    border-top: 2px solid var(--rk-rule);
+  }
+  /* GUTTER : marqueur d'instrument lateral. Encre au repos, qui RESPIRE ; ORANGE
+     PLEIN et fixe des qu'une commande tourne. */
+  .rk-act-gutter {
+    width: 3px;
+    flex: none;
+    align-self: stretch;
+    background: var(--rk-rule);
+    animation: rk-respire 2.4s ease-in-out infinite;
+  }
+  .rk-act-gutter[data-commande] { background: var(--rk-accent); animation: none; }
+  /* Au repos (la zone ne montre que l'historique ou une decision en attente,
+     rien ne tourne) : l'encre ne respire pas, elle se pose. */
+  .rk-act-gutter[data-repos] { animation: none; opacity: .4; }
+  @keyframes rk-respire { 0%, 100% { opacity: .32; } 50% { opacity: 1; } }
+  .rk-act-corps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 11px; }
+  /* ETAT COURANT : une ligne, icone orange + verbe + gros compteur de duree. */
+  .rk-act-etat { display: flex; align-items: center; gap: 10px; }
+  .rk-act-ico { width: 15px; height: 15px; flex: none; stroke: var(--rk-accent); fill: none; stroke-width: 2; }
+  .rk-act-ico .rk-act-eq { fill: var(--rk-accent); stroke: none; }
+  .rk-act-verbe { font-size: 9px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--rk-text); }
+  /* Le compteur est en Archivo Black (maquette) : le seul chiffre de la zone
+     qu'on lit d'un coup d'oeil. Duree du tour, m:ss. Orange quand une commande
+     tourne, encre sinon. Non datable -> le creux du non mesure, jamais 0:00. */
+  .rk-act-compteur { margin-left: auto; font-family: var(--rk-display); font-size: 18px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--rk-text); }
+  .rk-act-compteur[data-commande] { color: var(--rk-accent-txt); }
+  .rk-act-compteur .rk-nm-creux { vertical-align: middle; }
+  /* HISTORIQUE DES OUTILS DU TOUR, repliable (<details> natif : ni etat ni JS,
+     ouvrable au clavier). Ferme par defaut. */
+  .rk-act-outils-tete {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--rk-dim);
+    cursor: pointer;
+    list-style: none;
+  }
+  .rk-act-outils-tete::-webkit-details-marker { display: none; }
+  .rk-act-outils-tete::after { content: "\25B8"; margin-left: 2px; }
+  .rk-act-outils[open] .rk-act-outils-tete::after { content: "\25BE"; }
+  .rk-act-outils-liste {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+    padding-left: 13px;
+    border-left: 2px solid var(--rk-line);
+  }
+  /* ATTEND VOTRE ACCORD : orange, c'est ici que Matteo clique (l'ApprovalCard
+     suit juste dessous). EN FILE : les autres demandes derriere, comptees. */
+  .rk-act-attente { display: flex; align-items: center; gap: 9px; font-size: 9px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--rk-accent-txt); }
+  .rk-act-file { display: flex; align-items: center; gap: 9px; font-size: 11px; color: var(--rk-dim); }
+  .rk-act-file-point { width: 7px; height: 7px; flex: none; background: var(--rk-accent); }
 
   /* LE COMPOSEUR (maquette `.ap-comp`) : un filet haut, une saisie soulignee
      qui passe a l'orange au focus, Envoyer en plein. */
@@ -3140,7 +3184,7 @@
     [data-fil] .rk-rise,
     [data-fil] .rk-fade,
     .rk-carre-cours,
-    .rk-reflechit-trait::after { animation: none; }
+    .rk-act-gutter { animation: none; }
   }
 
   /* ------------------------------------------------------------------ *

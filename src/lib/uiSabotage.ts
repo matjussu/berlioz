@@ -162,14 +162,28 @@ const SABOTAGES_UI = {
   // Vecteur navigateur : verify/panneau-dock.verif.mjs (page temoin).
   "repli-demonte-la-fiche":
     "une fiche repliee en bande est demontee : a son depli, le fil est un noeud neuf et le brouillon de la saisie est perdu",
-  // FIL : L'ANCRAGE SUIT LE BLOC D'ACTIVITE (refonte V7, lot 2b, 11/09). Colle en
-  // bas, le fil doit suivre ce qui le pousse sans etre un message : la commande
-  // en cours, la trace d'outils, "reflechit". Ce levier retire l'observation de
-  // la hauteur du contenu : l'ancrage ne suit plus que les messages, c'est le
-  // defaut mesure sur main (181 px sous le bord). Vecteur :
-  // verify/defilement-conversation.verif.mjs (page temoin).
-  "ancrage-ignore-activite":
-    "le fil ne suit plus la croissance du bloc d'activite (commande en cours, trace d'outils) : colle en bas, la derniere ligne passe sous le bord",
+  // FIL : L'ACTIVITE EST HORS DU FIL (refonte chat, lot C, 17/09). Le levier
+  // `ancrage-ignore-activite` (lot 2b) est RETIRE, pas laisse orphelin : il gardait
+  // "le fil suit la trace d'outils qui grandit en plein tour", mais la trace
+  // d'outils a QUITTE le fil pour la zone d'activite dockee - sa premisse ne peut
+  // plus se produire, et un temoin dont le decor n'existe plus est un temoin qui ne
+  // sait plus rougir. Ce qui reste vrai, et que CE levier garde : le fil ne porte
+  // QUE des messages. Sous le levier, AgentPane injecte la zone d'activite DANS le
+  // fil (Conversation.zoneEnFil) au lieu de la docker : le vecteur qui exige
+  // [data-fil] SANS surface d'activite, et la zone dockee AVEC, doit alors ROUGIR.
+  // L'observation de la hauteur du fil reste (media qui charge, fenetre qui
+  // retrecit) mais devient un garde structurel : l'ancrage sur `messages` couvre le
+  // flux du texte. Vecteur : verify/defilement-conversation.verif.mjs (page temoin).
+  "activite-dans-le-fil":
+    "l'activite (trace d'outils, etat courant, attente d'accord) est rendue DANS le fil defilant au lieu de la zone dockee : le fil ne porte plus seulement des messages, et sa croissance en plein tour rejoue le defaut du 26/07",
+  // FIL ENRICHI : "ECRIT" LU COMME "REFLECHIT" (refonte chat, lot C, 17/09). La zone
+  // d'activite distingue un agent qui REDIGE (dernier message en flux, !done) d'un
+  // agent qui REFLECHIT (busy sans outil, sans flux) : la maquette leur donne deux
+  // icones. Sous ce levier, l'ecriture retombe dans "reflechit", la distinction
+  // s'efface. Logique dans le selecteur pur etatActivite (fil-enrichi.mjs), verifiee
+  // par fil-enrichi.test.mjs (levier injecte via saboteEcrit / ROSTER_SABOTAGE).
+  "ecrit-lu-comme-reflechit":
+    "un agent qui redige (dernier message de l'agent en flux) se lit 'reflechit' au lieu de 'ecrit' : la distinction que la zone d'activite porte s'efface",
   // Le second mecanisme de l'ancrage, et la vraie cause du rouge de main (sonde
   // du 11/09) : l'evenement de defilement arrive une image apres le defilement,
   // quand le fil a deja grandi. Lu a la DISTANCE, notre propre descente se lit

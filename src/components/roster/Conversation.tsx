@@ -21,19 +21,19 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import type { ChatMessage } from "@/hooks/useRoster";
-import type { ObservedState } from "@/lib/agentHost";
-import { formatClock, formatDuree, formatRelative } from "@/lib/format";
-import { debutTourValide } from "@/lib/fil-enrichi.mjs";
+import { formatClock, formatRelative } from "@/lib/format";
 import { tailleLisible } from "@/lib/chat-outbound.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
-import { useMaintenant } from "@/hooks/useMaintenant";
-import { ActiviteEnCours } from "./ActiviteEnCours";
-import { NonMesure } from "./NonMesure";
 
-/** Leviers regle 9 de l'ancrage (lot 2b), un par mecanisme : sans l'observation
- *  de la hauteur, le fil ne suit plus que les messages ; sans l'intention lue au
- *  mouvement, notre propre defilement tardif coupe l'ancrage (le defaut de main). */
-const SABOTE_ANCRAGE = uiSabotaged("ancrage-ignore-activite");
+/** Levier regle 9 de l'ancrage : sans l'intention lue au MOUVEMENT, notre propre
+ *  defilement tardif se lit "il est remonte" et coupe l'ancrage (le defaut de
+ *  main). L'observation de la hauteur (ResizeObserver plus bas) n'a plus de levier
+ *  propre depuis le lot C : ce qu'elle gardait dans le fil - la trace d'outils qui
+ *  grandissait sans message - a quitte le fil pour la zone d'activite dockee ; ce
+ *  qui reste (un media qui finit de charger, la fenetre du fil qui retrecit sous le
+ *  detail de contexte) est un garde structurel, l'ancrage sur `messages` couvrant
+ *  le flux du texte. Le NOUVEL invariant du lot C - l'activite est HORS du fil - a
+ *  son propre levier, `activite-dans-le-fil`, cable dans AgentPane. */
 const SABOTE_INTENTION = uiSabotaged("ancrage-intention-par-distance");
 
 // POSITIONS DE LECTURE, PAR AGENT ET HORS DU COMPOSANT.
@@ -291,75 +291,23 @@ function BulleTrafic({ m }: { m: ChatMessage }) {
   );
 }
 
-// LES OUTILS DU TOUR, EN MARGE (maquette `.fa-tools`). Ce qui est MESURE : le
-// nom, l'etat (carre plein termine, carre hachure en cours), et la duree EN
-// DIRECT de l'outil courant (`observed.current_tool.started_at`). Ce qui ne
-// l'est pas, et s'ecrit comme tel : l'argument de chaque outil et la duree d'un
-// outil termine - le reducteur ne garde que {id, nom, termine} (useRoster.ts,
-// arbitrage du 11/09 : le reducteur ne bouge pas pendant la refonte). Le texte
-// d'une commande bash, lui, est mesure : il s'affiche dans son bloc d'encre
-// (ActiviteEnCours). Composant a part pour que l'horloge d'une seconde ne
-// redessine que lui, pas tout le fil.
-function TraceOutils({
-  toolTrace,
-  courant,
-}: {
-  toolTrace: { id: string; name: string; done: boolean }[];
-  courant: { id: string; name: string; started_at: string } | null | undefined;
-}) {
-  const now = useMaintenant(1000);
-  if (toolTrace.length === 0) return null;
-  return (
-    <div className="rk-fil-outils">
-      {toolTrace.map((t) => {
-        const direct =
-          !t.done && courant && courant.id === t.id
-            ? formatDuree(Math.max(0, now - Date.parse(courant.started_at)))
-            : null;
-        return (
-          <div key={t.id} data-trace-outil data-etat={t.done ? "termine" : "en-cours"} className="rk-fade rk-outil">
-            <span aria-hidden="true" className={t.done ? "rk-carre-ok" : "rk-carre-cours"} />
-            <span className="text-rk-text">{t.name}</span>
-            <NonMesure quoi="Argument de l'outil" />
-            <span className="rk-outil-duree">
-              {direct ? (
-                <span className="tabular-nums">{direct}</span>
-              ) : t.done ? (
-                <NonMesure quoi="Durée de l'outil" />
-              ) : (
-                "en cours"
-              )}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function Conversation({
   agentSlug,
   agentName,
   messages,
-  observed,
-  toolTrace = [],
-  approvalCard = null,
-  attenteOutil = null,
+  zoneEnFil = null,
 }: {
   /** Identite STABLE du fil. `agentName` est un libelle, il peut changer sans
    *  que le fil change - la position se range donc par slug. */
   agentSlug: string;
   agentName: string;
   messages: ChatMessage[];
-  /** Observabilite mesuree de l'agent (Lot 6) : alimente l'activite en cours
-   *  (reflechit / outil / commandes bash) en bas du fil. */
-  observed?: ObservedState;
-  toolTrace?: { id: string; name: string; done: boolean }[];
-  approvalCard?: ReactNode;
-  /** L'outil de la demande d'accord en attente, lu dans la demande elle-meme
-   *  (`ApprovalEntry.tool`). La cellule Outil de la barre de juillet le disait ;
-   *  la barre 1n ne l'a plus (lot 2c), et la carte ne le nomme pas. */
-  attenteOutil?: string | null;
+  /** SEAM DE FALSIFICATION (levier `activite-dans-le-fil`, lot C). En prod c'est
+   *  toujours `null` : l'activite vit dans la zone dockee, hors du fil. Sous le
+   *  levier, AgentPane injecte ICI la zone d'activite pour rejouer le defaut que
+   *  le lot C retire - l'activite qui grandit dans la colonne defilante - et le
+   *  vecteur qui exige "le fil ne porte que des messages" doit alors rougir. */
+  zoneEnFil?: ReactNode;
 }) {
   const filRef = useRef<HTMLDivElement>(null);
   // La colonne des messages, dont on observe la HAUTEUR (ancrage, lot 2b).
@@ -417,21 +365,25 @@ export function Conversation({
     // page change. Ici la cible est nommee.
     fil.scrollTo({ top: fil.scrollHeight, behavior: doux ? "smooth" : "auto" });
     positionsLecture.set(agentSlug, { top: fil.scrollHeight, enBas: true });
-  }, [messages, approvalCard, agentSlug]);
+  }, [messages, agentSlug]);
 
-  // L'ANCRAGE SUIT AUSSI CE QUI POUSSE LE FIL SANS ETRE UN MESSAGE (lot 2b).
-  // L'effet ci-dessus ne redescend qu'aux changements de `messages` et de la
-  // carte de decision. Or la trace d'outils et la commande en cours
-  // (`ActiviteEnCours`) grandissent pendant le tour sans qu'aucun message ne
-  // change : sans cette observation, 104 px sous le bord en plein tour (vecteur
-  // de defilement, temoin `ancrage-ignore-activite`, 11/09). On observe donc la
-  // HAUTEUR du contenu : s'il grandit alors qu'on etait en bas, on suit.
-  // L'ancrage reste conditionnel : si on lisait plus haut, rien ne bouge.
-  const vide = messages.length === 0 && !approvalCard;
+  // L'ANCRAGE SUIT AUSSI UN REDIMENSIONNEMENT QUI N'EST PAS UN MESSAGE (lot 2b,
+  // simplifie au lot C). L'effet ci-dessus redescend aux changements de
+  // `messages`, ce qui couvre desormais le FLUX du texte : la reponse arrive en
+  // dizaines de deltas, chacun re-rend la liste. Ce que cet effet-la ne voit pas :
+  //  - la FENETRE du fil qui retrecit (lot 2c) quand le detail du contexte s'ouvre
+  //    au-dessus de la barre ; colle en bas, on doit y rester ;
+  //  - un contenu qui grandit APRES le rendu sans changer `messages` - un media
+  //    qui finit de charger.
+  // La trace d'outils, elle, ne grandit PLUS le fil : elle a quitte la colonne
+  // pour la zone d'activite dockee (lot C). L'observation de la hauteur reste donc
+  // un garde structurel de ces deux cas ; l'invariant de placement du lot C a son
+  // propre levier (`activite-dans-le-fil`, AgentPane). L'ancrage reste conditionnel.
+  const vide = messages.length === 0;
   useEffect(() => {
     const fil = filRef.current;
     const colonne = colonneRef.current;
-    if (!fil || !colonne || SABOTE_ANCRAGE) return;
+    if (!fil || !colonne) return;
     const ro = new ResizeObserver(() => {
       if (!colleEnBas.current) return;
       const doux = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -554,22 +506,11 @@ export function Conversation({
             </div>
           ),
         )}
-        <TraceOutils toolTrace={toolTrace} courant={observed?.current_tool} />
-        {/* ACTIVITÉ EN COURS (Lot 6) : réfléchit / outil + durée du tour en
-            direct, et les commandes bash le temps qu'elles tournent. La durée du
-            tour est gardée contre le faux-vert (debutTourValide). */}
-        <ActiviteEnCours observed={observed} tourDebut={debutTourValide(messages)} agentName={agentName} />
-        {approvalCard && (
-          // ATTEND VOTRE ACCORD (maquette `wait`) : le tour est suspendu sur la
-          // carte qui suit, et le fil le dit avant elle. Il NOMME l'outil (lot
-          // 2c) : une demande que le hub ne classe pas ("other") n'a sur la carte
-          // ni nature ni commande, et rien d'autre ne dirait lequel attend.
-          <div className="rk-reflechit rk-reflechit--attente" data-etat="attente" data-outil={attenteOutil ?? undefined}>
-            <span>Attend votre accord{attenteOutil ? ` · ${attenteOutil}` : ""}</span>
-            <span aria-hidden="true" className="rk-reflechit-trait" />
-          </div>
-        )}
-        {approvalCard}
+        {/* L'activite (outils, reflechit/ecrit/commande, attente d'accord) a
+            QUITTE le fil pour la zone dockee (lot C) : le fil ne porte plus que
+            des messages. `zoneEnFil` est null en prod ; il n'est rempli que sous
+            le levier `activite-dans-le-fil`, pour rejouer le defaut retire. */}
+        {zoneEnFil}
       </div>
     </div>
   );

@@ -5759,6 +5759,71 @@ Dette OUVERTE avec sa mesure :
   par un vecteur navigateur (il faudrait une page ouverte sur le fil de
   l'emetteur). Le vrai foyer reste la vue equipe (option 2, differee).
 
+### Lot C - Sortir outils + activite du fil, etats courants (livre, PR a ouvrir)
+
+Branche `feature/berlioz-chat-activite-etats`, base main `687796d` (lot A dedans).
+
+SORT du fil defilant tout ce qui n'est pas un message. `TraceOutils` +
+`ActiviteEnCours` + "attend votre accord" + l'`ApprovalCard` quittent la colonne
+pour une ZONE D'ACTIVITE dockee (`ZoneActivite.tsx`), entre le fil et la barre
+d'etat (AgentPane : Conversation -> ZoneActivite -> StatusBar -> Composer). Le fil
+ne porte plus QUE des messages. Q1 (Matteo, via Jarvis) : la carte de decision
+descend dans la zone, orange + boutons, la ou l'on clique.
+
+Livre :
+- `ZoneActivite.tsx` (neuf) : gutter lateral d'encre qui RESPIRE, ORANGE PLEIN
+  quand une commande tourne ; icone d'etat orange (barres=reflechit,
+  terminal=commande/outil, crayon=ecrit) ; compteur en Archivo Black = duree du
+  tour en m:ss (`formatDureeHorloge` ; garde anti faux-vert : non datable ->
+  NonMesure, jamais 0:00) ; historique des outils repliable (ouvert par defaut,
+  maquette) - carre ORANGE PLEIN en cours / ENCRE PLEIN termine ; "attend votre
+  accord [. outil]" + ApprovalCard ; "en file . N autre(s) demande(s)" quand
+  `approvals.length>1` (Q2 : queue d'APPROBATIONS, pas l'en-file plafond-agents,
+  qui reste le StoppedState).
+- `Conversation.tsx` : slim messages-only ; ancrage simplifie (voir plus bas) ;
+  seam de falsification `zoneEnFil` (null en prod).
+- `AgentPane.tsx` : cable ZoneActivite ; deplace l'ApprovalCard dans la zone.
+- `fil-enrichi.mjs` : `etatActivite` separe reflechit / ECRIT (ecrit = dernier
+  message agent en flux, `!done` - le meme signal que le curseur du fil ; nouvelle
+  distinction honnete, la maquette leur donne deux icones).
+- `format.ts` : `formatDureeHorloge` (m:ss), distinct de `formatDuree` (durees fines).
+- `index.css` : `.rk-carre-cours` passe de la hachure orange (evoquait une erreur,
+  retour Matteo) a l'ORANGE PLEIN (`rk-carre-bat`) ; classes de la zone ; RETRAIT
+  des classes mortes `.rk-reflechit*` et `.rk-fil-outils` (verify:jetons vert).
+  RETRAIT des usages NonMesure "Argument de l'outil" / "Duree de l'outil" (le
+  composant NonMesure reste ; le texte d'une commande garde son "non mesuré").
+
+Ancrage (heads-up Jarvis) : la trace d'outils grandissait le FIL en plein tour
+(lot 2b) ; dockee, cette premisse n'existe plus. Le ResizeObserver reste (il
+re-ancre sur un media qui charge et sur la fenetre du fil qui retrecit quand le
+detail de contexte s'ouvre) ; l'ancrage sur `messages` couvre le flux du texte. Le
+temoin `ancrage-ignore-activite` (dont le decor - outils dans le fil - ne peut plus
+se produire) est RETIRE, pas laisse orphelin, et REMPLACE par `activite-dans-le-fil`
+: sous ce levier AgentPane injecte la zone DANS le fil (zoneEnFil), le vecteur exige
+[data-fil] sans trace d'outils et la zone dockee avec -> rouge. Le levier
+`ancrage-intention-par-distance` reste.
+
+Falsification (regle 9), mesuree verte + rouge sous levier :
+- `activite-dans-le-fil` (placement) : `defilement-conversation.verif.mjs`,
+  assertion 4b + temoin (vert : 6 outils dockes / 0 dans le fil ; rouge sous levier
+  : 6 dans le fil).
+- `ecrit-lu-comme-reflechit` (distinction ecrit/reflechit) : `fil-enrichi.test.mjs`
+  (etatActivite, injection saboteEcrit).
+
+Vecteurs suivis (l'activite a change de place, les vecteurs qui la mesurent la
+suivent) : `barre-etat.verif.mjs` (duree du tour et "attend votre accord" lues dans
+la zone : `.rk-act-compteur`, `.rk-act-attente`) ; `fil-1a.verif.mjs` (la trace
+n'affiche plus les creux Argument/Duree ; le carre en cours bat en `rk-carre-bat`).
+
+Dette OUVERTE avec sa mesure :
+- L'historique des outils PERSISTE quand l'agent redevient idle (parite avec
+  l'ancien TraceOutils : rendu des que `toolTrace.length>0`). Non mesure que ce soit
+  genant ; a rouvrir si Matteo veut qu'il se masque hors tour.
+- Le ResizeObserver du fil (media qui charge, fenetre qui retrecit) est un garde
+  STRUCTUREL sans levier navigateur propre depuis le lot C - il n'en avait pas non
+  plus avant (l'assertion 4b testait la trace d'outils, pas ces deux cas). A doter
+  d'un temoin `ancrage-ignore-redimension` si on veut fermer ce cas.
+
 ## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) - EN COURS (C1 livré)
 
 > Objectif (design brainstormé + validé Matteo 2026-08-21, ordre Jarvis

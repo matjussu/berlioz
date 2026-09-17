@@ -16,6 +16,7 @@ import type { AgentStatus, ApprovalEntry, ObservedState } from "@/lib/agentHost"
 import type { ChatMessage, ChannelView } from "@/hooks/useRoster";
 import { AgentAvatar } from "./AgentAvatar";
 import { Conversation } from "./Conversation";
+import { ZoneActivite } from "./ZoneActivite";
 import { StatusBar } from "./StatusBar";
 import { Composer } from "./Composer";
 import { ApprovalCard } from "./ApprovalCard";
@@ -106,6 +107,23 @@ export function AgentPane({
   // On ne laisse pas ecrire pendant qu'une decision est attendue : le tour
   // est suspendu, le message partirait dans le vide.
   const composerDisabled = stopped || starting || Boolean(pending);
+
+  // ZONE D'ACTIVITE (lot C) : ce que fait l'agent MAINTENANT, dockee entre le fil
+  // et la barre d'etat. C'est ici que vit "attend votre accord" et la carte de
+  // decision (sortie du fil, Q1 de l'ordre). Sous le levier `activite-dans-le-fil`,
+  // elle est injectee DANS le fil au lieu d'ici, pour rejouer le defaut retire.
+  const activiteDansLeFil = uiSabotaged("activite-dans-le-fil");
+  const zoneActivite = (
+    <ZoneActivite
+      observed={observed}
+      messages={messages}
+      toolTrace={toolTrace}
+      pending={pending}
+      approvals={approvals}
+      attenteOutil={pending?.tool ?? null}
+      approvalCard={pending && <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />}
+    />
+  );
 
   // LE CYCLE DE VIE (lot 2a, puis la pause de l'ordre 2053). UN emplacement en
   // en-tete : "Mettre en pause", offert sur un agent vivant, DESACTIVE avec sa
@@ -292,19 +310,17 @@ export function AgentPane({
             ) : stopped ? (
               <StoppedState agent={agent} sante={sante} onRestart={onRestart} approbationEnAttente={Boolean(pending)} />
             ) : (
-              <Conversation
-                agentSlug={agent.slug}
-                agentName={agent.name}
-                messages={messages}
-                observed={observed}
-                toolTrace={toolTrace}
-                approvalCard={
-                  pending && (
-                    <ApprovalCard approval={pending} channel={channel} onDecide={onDecide} />
-                  )
-                }
-                attenteOutil={pending?.tool ?? null}
-              />
+              <>
+                <Conversation
+                  agentSlug={agent.slug}
+                  agentName={agent.name}
+                  messages={messages}
+                  zoneEnFil={activiteDansLeFil ? zoneActivite : null}
+                />
+                {/* Zone d'activite dockee, entre le fil et la barre d'etat. Sous
+                    le levier, elle passe DANS le fil (zoneEnFil) au lieu d'ici. */}
+                {!activiteDansLeFil && zoneActivite}
+              </>
             )}
 
             {/* Bandeau d'etat mesure */}

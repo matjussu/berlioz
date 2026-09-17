@@ -13,7 +13,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activiteEnCours, debutTourValide } from "./fil-enrichi.mjs";
+import { activiteEnCours, etatActivite, debutTourValide } from "./fil-enrichi.mjs";
 
 const OUTIL = { name: "Bash", id: "t1", started_at: "2026-08-25T20:00:00.000Z" };
 const SHELL = { id: "s1", command: "pnpm test", started_at: "2026-08-25T20:00:01.000Z" };
@@ -88,4 +88,50 @@ test("GARDE : un assistant TERMINÉ après le user msg -> tour fini, busy couran
 test("aucun message user -> null (pas de tour mesurable, on ne fabrique pas)", () => {
   assert.equal(debutTourValide([A("2026-08-25T20:00:05.000Z", false)]), null);
   assert.equal(debutTourValide([]), null);
+});
+
+// ---- etatActivite : la séparation réfléchit / écrit (refonte chat, lot C) ----
+
+const T0 = "2026-08-25T20:00:00.000Z";
+const T5 = "2026-08-25T20:00:05.000Z";
+const OBS_BUSY = { busy: true, current_tool: null, shells: { running: [] } };
+
+test("busy, sans outil, dernier message agent EN FLUX -> écrit (pas réfléchit)", () => {
+  const e = etatActivite(OBS_BUSY, [U(T0), A(T5, false)]);
+  assert.equal(e.ecrit, true);
+  assert.equal(e.reflechit, false);
+});
+
+test("busy, sans outil, dernier message = user (pas de flux) -> réfléchit (pas écrit)", () => {
+  const e = etatActivite(OBS_BUSY, [U(T0)]);
+  assert.equal(e.reflechit, true);
+  assert.equal(e.ecrit, false);
+});
+
+test("busy, sans outil, dernier message agent TERMINÉ -> réfléchit (le flux est clos)", () => {
+  const e = etatActivite(OBS_BUSY, [U(T0), A(T5, true)]);
+  assert.equal(e.reflechit, true);
+  assert.equal(e.ecrit, false);
+});
+
+test("busy AVEC un outil -> ni réfléchit ni écrit (il utilise un outil, même en flux)", () => {
+  const e = etatActivite({ busy: true, current_tool: OUTIL, shells: { running: [] } }, [U(T0), A(T5, false)]);
+  assert.equal(e.reflechit, false);
+  assert.equal(e.ecrit, false);
+  assert.deepEqual(e.outil, OUTIL);
+});
+
+test("FALSIFICATION ecrit-lu-comme-reflechit : sous levier, un agent qui rédige se lit réfléchit", () => {
+  const msgs = [U(T0), A(T5, false)];
+  const honnete = etatActivite(OBS_BUSY, msgs);
+  const sabote = etatActivite(OBS_BUSY, msgs, { saboteEcrit: true });
+  assert.equal(honnete.ecrit, true); // honnête : il rédige
+  assert.equal(sabote.ecrit, false); // la distinction s'efface
+  assert.equal(sabote.reflechit, true); // il retombe dans "réfléchit"
+});
+
+test("reflechit-ment prime sur écrit : sous ce levier, un flux ne se lit pas écrit (réfléchit forcé)", () => {
+  const e = etatActivite(OBS_BUSY, [U(T0), A(T5, false)], { sabote: true });
+  assert.equal(e.reflechit, true);
+  assert.equal(e.ecrit, false);
 });
