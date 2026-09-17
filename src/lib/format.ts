@@ -46,6 +46,21 @@ export function formatDuree(ms: number | null | undefined): string {
   return `${min}${NBSP}min${reste ? ` ${reste}${NBSP}s` : ""}`;
 }
 
+/** Duree en HORLOGE "m:ss" pour le gros compteur de la zone d'activite (refonte
+ *  chat, lot C) : la maquette (EtatsRetenu.dc.html) veut "0:07", pas "7,0 s".
+ *  Distincte de formatDuree, qui reste le format des durees fines (outils, cout).
+ *  Au-dela de l'heure, "h:mm:ss". null -> "—" (mais l'appelant rend NonMesure
+ *  quand le tour n'est pas datable, il ne passe jamais null ici). */
+export function formatDureeHorloge(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  const total = Math.floor(Math.max(0, ms) / 1000);
+  const s = total % 60;
+  const min = Math.floor(total / 60);
+  if (min < 60) return `${min}:${String(s).padStart(2, "0")}`;
+  const h = Math.floor(min / 60);
+  return `${h}:${String(min % 60).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
 // contextRatio (used/window) RETIRE avec la source unique (Lot 3, 25/08) : la
 // jauge lit desormais getContextUsage().percentage (calcul cote CLI) directement,
 // plus aucun ratio derive cote ecran. formatContext ci-dessus reste : il rend le

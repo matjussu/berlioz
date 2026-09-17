@@ -31,6 +31,37 @@ export function activiteEnCours(observed, { sabote = false } = {}) {
 }
 
 /**
+ * État courant AFFICHÉ par la zone d'activité (refonte chat, lot C). Raffine
+ * `activiteEnCours` en séparant "réfléchit" de "écrit" : sans outil, un agent
+ * qui TRAVAILLE peut penser OU rédiger, et la maquette (EtatsRetenu.dc.html) les
+ * distingue (barres vs crayon). Le signal existe déjà : le dernier message de
+ * l'agent est EN FLUX (`role === "assistant" && done === false`), le même !done
+ * qui allume le curseur de flux dans le fil. On ne mesure rien de neuf, on lit un
+ * état déjà porté.
+ *
+ * FALSIFICATION règle 9 - ecrit-lu-comme-reflechit : sous ce levier, un agent qui
+ * rédige se lit "réfléchit" (la distinction s'efface). Le vecteur qui exige
+ * "l'agent en flux dit Écrit" doit alors rougir.
+ *
+ * @returns {{busy, reflechit, ecrit, outil, shells}}
+ */
+export function etatActivite(observed, messages, { sabote = false, saboteEcrit = false } = {}) {
+  const a = activiteEnCours(observed, { sabote });
+  const liste = Array.isArray(messages) ? messages : [];
+  const dernier = liste[liste.length - 1];
+  const enFlux = !!(dernier && dernier.role === "assistant" && dernier.done === false);
+  // "reflechit-ment" (sabote) force déjà reflechit=true : écrit reste éteint sous lui.
+  let ecrit = a.busy && !a.outil && enFlux && !sabote;
+  let reflechit = a.reflechit && !ecrit;
+  if (saboteEcrit) {
+    // Le flux ne se lit plus "écrit" : il retombe dans "réfléchit".
+    ecrit = false;
+    reflechit = a.busy && !a.outil;
+  }
+  return { ...a, reflechit, ecrit };
+}
+
+/**
  * Début du tour COURANT, ou null si on ne peut pas le mesurer honnêtement.
  *
  * GARDE ANTI FAUX-VERT (demande Jarvis) : la durée du tour ne doit jamais être
