@@ -2336,6 +2336,25 @@
     letter-spacing: .08em;
     color: var(--rk-bright);
   }
+  /* LE BADGE D'ETAT COLLE AU NOM (ordre 2026-09-17-1700, sous-lot 2). Un agent en pause
+     ou arrete se lit d'un coup d'oeil a cote de son nom, sans heure : « en pause » porte
+     deux barres orange (le signe de la pause), « arrete » un carre plein gris. L'erreur
+     garde, elle, son libelle dans la colonne du milieu (.rk-flotte-etat). Le badge ne se
+     comprime pas (flex: none) ; le nom, lui, s'ellipse avant lui (min-width: 0 sur le nom). */
+  .rk-flotte-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--rk-text);
+  }
+  .rk-flotte-pause-bars { display: inline-flex; flex: none; gap: 2px; }
+  .rk-flotte-pause-bars i { display: block; width: 2.5px; height: 9px; border-radius: 1px; background: var(--rk-accent); }
   /* `.rk-flotte-chip` est RETIREE le 12/09 (finitions, point 3) : le chip d'etat
      ne vit plus dans la flotte. Il reste dans la fiche d'agent, qui a ses
      propres regles - la classe n'avait qu'un seul consommateur, ici. */
@@ -2360,10 +2379,11 @@
      par le geste. REMPLACE deux regles du 12/09 : le nom attenue d'une ligne
      arretee (le nom reste a l'encre, l'avatar passe en gris) et la colonne
      « arret » a 14 px (retiree par Matteo en validant la maquette).
-     Puces du langage 1l : carre creux = en pause, plein orange = erreur. Decision
-     de Matteo du 15/09 (21h39) : pas la hachure de la chip, qui voisinerait avec le
-     creux NonMesure d'une heure inconnue - deux marques grises cote a cote se
-     lisent comme une seule tache. */
+     Puces du langage 1l (re-distinguees le 17/09, ordre 2026-09-17-1700) : carre plein
+     gris = arrete, carre plein orange = erreur ; l'endormi n'a pas de carre mais deux
+     barres orange (rk-flotte-pause-bars, plus haut). Decision de Matteo du 15/09 (21h39) :
+     pas la hachure de la chip, qui voisinerait avec le creux NonMesure d'une heure
+     inconnue - deux marques grises cote a cote se lisent comme une seule tache. */
   .rk-flotte-etat {
     display: flex;
     min-width: 0;
@@ -2379,7 +2399,7 @@
   .rk-flotte-etat--erreur { color: var(--rk-accent-txt); }
   .rk-flotte-etat .rk-nm-creux { letter-spacing: 0; }
   .rk-flotte-puce { display: block; flex: none; width: 8px; height: 8px; }
-  .rk-flotte-puce--pause { border: 1px solid var(--rk-dim); }
+  .rk-flotte-puce--arrete { background: var(--rk-dim); }
   .rk-flotte-puce--erreur { background: var(--rk-accent); }
   .rk-flotte-cout--porte { display: flex; justify-content: flex-end; }
   .rk-flotte-porte {
@@ -2523,7 +2543,8 @@
      revele de gauche a droite, dans les memes quatre crans et la meme duree.
      Propose et valide par Jarvis le 15/09 ; coupe franche en repli si Matteo le
      refuse a la recette. */
-  .rk-flotte-ligne--debranche .rk-flotte-etat { animation: rk-flotte-revele .52s steps(4, end) both; }
+  .rk-flotte-ligne--debranche .rk-flotte-etat,
+  .rk-flotte-ligne--debranche .rk-flotte-badge { animation: rk-flotte-revele .52s steps(4, end) both; }
   .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: rk-sismo-rebranche .52s steps(4, end) both; }
   @keyframes rk-flotte-revele { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
   @keyframes rk-sismo-rebranche { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
@@ -2534,6 +2555,7 @@
     .rk-sismo-onde i,
     .rk-sismo-pouls::after,
     .rk-flotte-ligne--debranche .rk-flotte-etat,
+    .rk-flotte-ligne--debranche .rk-flotte-badge,
     .rk-flotte-ligne--rebranche .rk-sismo-axe { animation: none; }
     /* le pouls fige, pose a droite comme la maquette (88 %) */
     .rk-sismo-pouls::after { transform: translateX(160%); opacity: .9; }

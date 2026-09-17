@@ -6,10 +6,10 @@
 //     le panneau de l'agent.
 //  2. L'ETAT REEL DE CHAQUE LIGNE, un agent de chaque etat dans le decor : en
 //     cours (onde), au repos (axe seul), en attente (pouls, "Attend votre
-//     accord"), endormi / arrete / erreur (EtatPause a la place du sismographe :
-//     "En pause"/"Erreur" + geste, redesign 15/09). Temoin : sous
-//     `flotte-arret-muet`, un agent en pause est dessine au repos, et le check
-//     doit ROUGIR.
+//     accord"), endormi / arrete / erreur, RE-DISTINGUES le 17/09 (data-etat-pause
+//     porte l'etat reel, plus le « pause » unifie du 15/09). Temoin : sous
+//     `flotte-arret-muet`, l'arrete ET l'endormi sont dessines au repos, et le
+//     check doit ROUGIR.
 //  3. LE SISMOGRAPHE : les quatre sens du journal a l'ecran, dont le commit en
 //     barre orange de 7 x 30 centree sur l'axe (lot 1d) ; la hachure pour une
 //     activite non mesuree, jamais une bande vide. Temoin : sous
@@ -23,14 +23,14 @@
 //     qui rend la mesure possible : `getBoundingClientRect().right` est alors un
 //     bord REELLEMENT peint, la ou un masque laisse la boite pleine largeur et
 //     ne cache que la peinture - on aurait mesure le CSS au lieu du rendu.
-//  4. L'ETAT DE PAUSE / ERREUR ET SON GESTE (redesign 15/09, reconcilie au lot D
-//     le 17/09 : l'ancienne colonne "arret HH:MM" a ete retiree le 15/09, le
-//     vecteur l'assertait encore). Un arret MESURE dit "En pause a HH:MM" + geste
-//     Reprendre ; jamais demarre : "En pause a" sans heure (NonMesure) + Reprendre ;
-//     un CRASH : "Erreur a HH:MM", data-etat-pause="erreur", geste Relancer, JAMAIS
-//     "En pause" (crash != pause). Pas le mot "actif", jamais "continu" (sans source).
-//     Un agent VIVANT sans usage mesure garde, lui, le creux des jetons (un blanc
-//     s'y lirait "zero").
+//  4. LES ETATS PAUSE / ARRETE / ERREUR ET LEUR GESTE, RE-DISTINGUES le 17/09 (ordre
+//     2026-09-17-1700). Sur la flotte, plus d'heure pour la pause ni l'arret : endormi
+//     dit « en pause » (badge colle au nom, barres orange) + Reprendre ; arrete (mesure
+//     ou jamais demarre, meme rendu) dit « arrete » (carre plein gris) + Reprendre ; un
+//     CRASH garde "Erreur a HH:MM" (hors perimetre, carre plein orange) + Relancer, et
+//     JAMAIS « en pause » (crash != pause). Chaque check exige le marqueur de son etat
+//     ET l'absence de celui du voisin (controle croise). Pas le mot "actif", jamais
+//     "continu" (sans source). Un agent VIVANT sans usage mesure garde le creux des jetons.
 //  5. L'ONDE ET LE POULS : animes en mouvement permis, en pause fenetre cachee,
 //     coupes sous mouvement reduit.
 //  6. LES TRANSITIONS : un agent qu'on arrete se debranche, un agent qu'on
@@ -201,13 +201,38 @@ const LIGNES = () =>
         etat: b.getAttribute("data-etat-ligne"),
         onde: !!b.querySelector(".rk-sismo-onde"),
         pouls: !!b.querySelector(".rk-sismo-pouls"),
-        // ETAT DE PAUSE / ERREUR (15/09) : un agent en pause rend EtatPause A LA
-        // PLACE du sismographe - "En pause a HH:MM" / "Erreur a HH:MM", data-etat-pause,
-        // et un geste (Reprendre / Relancer). Le sismographe (onde/silence/prise) ne
-        // vit plus que pour un agent VIVANT.
+        // ETAT D'UN AGENT QUI NE TOURNE PAS (15/09, re-distingue le 17/09). data-etat-pause
+        // porte l'etat REEL : "endormi" et "arrete" sur un badge COLLE AU NOM, "erreur"
+        // dans la colonne du milieu (avec son heure). Un geste (Reprendre / Relancer).
+        // Le sismographe (onde/silence/prise) ne vit plus que pour un agent VIVANT.
         etatPause: b.querySelector("[data-etat-pause]")?.getAttribute("data-etat-pause") ?? null,
-        etatPauseTexte: b.querySelector(".rk-flotte-etat")?.innerText.replace(/\s+/g, " ").trim() ?? "",
+        // Le libelle vit soit dans la colonne (.rk-flotte-etat, erreur), soit dans le badge
+        // (endormi / arrete) : on le lit sur le porteur stable [data-etat-pause].
+        etatPauseTexte: b.querySelector("[data-etat-pause]")?.innerText.replace(/\s+/g, " ").trim() ?? "",
         geste: b.querySelector("[data-geste-ligne]")?.getAttribute("data-geste-ligne") ?? null,
+        // LE MARQUEUR DE L'ETAT (re-distinction du 17/09), couleur PEINTE lue via une sonde
+        // --rk-accent posee dans le porteur (comme l'orange du commit) : barres orange =
+        // pause, carre plein gris = arrete, carre plein orange = erreur.
+        marqueur: (() => {
+          const e = b.querySelector("[data-etat-pause]");
+          if (!e) return null;
+          const barre = e.querySelector(".rk-flotte-pause-bars i");
+          const carre = e.querySelector(".rk-flotte-puce");
+          const sonde = document.createElement("i");
+          sonde.style.background = "var(--rk-accent)";
+          e.append(sonde);
+          const orange = getComputedStyle(sonde).backgroundColor;
+          sonde.remove();
+          const fond = (el) => (el ? getComputedStyle(el).backgroundColor : null);
+          const opaque = (c) => !!c && c !== "rgba(0, 0, 0, 0)" && c !== "transparent";
+          return {
+            barres: !!barre,
+            barresOrange: barre ? getComputedStyle(barre).backgroundColor === orange : false,
+            carre: !!carre,
+            carrePlein: opaque(fond(carre)),
+            carreOrange: carre ? fond(carre) === orange : false,
+          };
+        })(),
         hachure: !!b.querySelector(".rk-sismo-nm"),
         sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
         // LE CHIP D'ETAT A QUITTE LA FLOTTE le 12/09 (finitions, point 3). On
@@ -286,17 +311,14 @@ const LIGNES = () =>
     );
     check(L.ouvrier.onde && !L.ouvrier.pouls && !L.veilleur.onde && !L.veilleur.pouls, "2 seul l'agent en cours ondule ; l'agent au repos n'a que son axe");
     check(L.demandeur.pouls && L.demandeur.role === "Attend votre accord", `2 l'agent en attente a son pouls et "Attend votre accord" (${L.demandeur.role})`);
-    // Un agent en pause (arrete, endormi) rend EtatPause A LA PLACE du sismographe
-    // (redesign 15/09) : data-etat-pause="pause", pas d'onde. Le sismographe (onde,
-    // silence, prise) et ses traits recents ne vivent plus que pour un agent VIVANT.
-    // L'ancien check "arrete/endormi : tirets et prise" et le check D7 "garde ses
-    // traits recents" testaient un comportement RETIRE le 15/09 (le sismographe des
-    // lignes en pause) : retires ici, pas laisses orphelins (regle 13). La distinction
-    // arrete/endormi/erreur reste portee par l'etat de ligne (attendu ci-dessus) et
-    // par EtatPause ci-dessous.
+    // Un agent qui ne tourne pas rend son etat A LA PLACE du sismographe (pas d'onde).
+    // RE-DISTINCTION du 17/09 (ordre 2026-09-17-1700) : data-etat-pause porte l'etat REEL
+    // (arrete / endormi / erreur), plus le « pause » unifie du 15/09. L'endormi et l'arrete
+    // sont donc DISTINCTS ici. Le sismographe (onde, silence, prise) et ses traits ne
+    // vivent que pour un agent VIVANT.
     check(
-      L.eteint.etatPause === "pause" && L.inconnu.etatPause === "pause" && L.dormeur.etatPause === "pause" && !L.eteint.onde && !L.dormeur.onde,
-      `2 arrete et endormi rendent EtatPause "En pause" (pas de sismographe) : eteint ${L.eteint.etatPause}, inconnu ${L.inconnu.etatPause}, dormeur ${L.dormeur.etatPause}`,
+      L.eteint.etatPause === "arrete" && L.inconnu.etatPause === "arrete" && L.dormeur.etatPause === "endormi" && !L.eteint.onde && !L.dormeur.onde,
+      `2 arrete et endormi sont re-distingues (pas de sismographe) : eteint ${L.eteint.etatPause}, inconnu ${L.inconnu.etatPause}, dormeur ${L.dormeur.etatPause}`,
     );
 
     check(
@@ -338,24 +360,44 @@ const LIGNES = () =>
     );
     check(L.demandeur.hachure, "3 un agent sans journal garde la hachure du non-mesure, pas une bande vide");
 
-    // 4. L'ETAT DE PAUSE / ERREUR ET SON GESTE (redesign 15/09 : "le meme agent se
-    // lit pareil sur la flotte et dans sa fiche"). REMPLACE l'ancienne colonne
-    // "arret HH:MM", retiree le 15/09 (le vecteur l'assertait encore, mort depuis).
-    // Un arret MESURE (stopped_at) dit "En pause a HH:MM" + geste Reprendre ; un
-    // agent jamais demarre dit "En pause a" sans heure (creux NonMesure) + Reprendre ;
-    // un CRASH dit "Erreur a HH:MM", data-etat-pause="erreur", geste Relancer, et
-    // JAMAIS "En pause" (crash != pause, lecon #217/#218).
+    // 4. LES TROIS ETATS QUI NE TOURNENT PAS, RE-DISTINGUES le 17/09 (ordre 2026-09-17-1700).
+    // Sur la flotte, plus d'heure pour la pause ni pour l'arret ; l'erreur, hors perimetre,
+    // garde la sienne. Chaque check exige le marqueur de SON etat ET l'absence de celui du
+    // voisin : c'est ce qui empeche de re-unifier les deux sans faire rougir (controle croise).
+    //  - endormi (dormeur) : « en pause », barres ORANGE, PAS de carre, pas d'heure, Reprendre.
+    //  - arrete  (eteint, inconnu) : « arrete », carre PLEIN GRIS (ni orange ni barres), pas
+    //    d'heure, Reprendre. Arret mesure ou jamais demarre : meme rendu (l'heure a disparu).
+    //  - erreur  (planteur) : INCHANGE, "Erreur a HH:MM", carre plein ORANGE, Relancer, jamais « en pause ».
     check(
-      /en pause à \d\d:\d\d/i.test(L.eteint.etatPauseTexte) && L.eteint.geste === "reprendre",
-      `4 arret mesure : "En pause a HH:MM" + geste Reprendre (${JSON.stringify(L.eteint.etatPauseTexte)}, geste ${L.eteint.geste})`,
+      /^en pause$/i.test(L.dormeur.etatPauseTexte) &&
+        !/\d\d:\d\d/.test(L.dormeur.etatPauseTexte) &&
+        L.dormeur.marqueur?.barres &&
+        L.dormeur.marqueur?.barresOrange &&
+        !L.dormeur.marqueur?.carre &&
+        L.dormeur.geste === "reprendre",
+      `4 endormi : « en pause » barres orange, sans carre ni heure, geste Reprendre (texte ${JSON.stringify(L.dormeur.etatPauseTexte)}, marqueur ${JSON.stringify(L.dormeur.marqueur)}, geste ${L.dormeur.geste})`,
     );
+    for (const slug of ["eteint", "inconnu"]) {
+      const l = L[slug];
+      check(
+        /arrêté/i.test(l.etatPauseTexte) &&
+          !/\d\d:\d\d/.test(l.etatPauseTexte) &&
+          l.marqueur?.carre &&
+          l.marqueur?.carrePlein &&
+          !l.marqueur?.carreOrange &&
+          !l.marqueur?.barres &&
+          l.geste === "reprendre",
+        `4 arrete (${slug}) : « arrete » carre plein gris, sans barres ni heure, geste Reprendre (texte ${JSON.stringify(l.etatPauseTexte)}, marqueur ${JSON.stringify(l.marqueur)}, geste ${l.geste})`,
+      );
+    }
     check(
-      /^en pause à/i.test(L.inconnu.etatPauseTexte) && !/\d\d:\d\d/.test(L.inconnu.etatPauseTexte) && L.inconnu.geste === "reprendre",
-      `4 arret jamais mesure : "En pause a" sans heure (NonMesure) + geste Reprendre (${JSON.stringify(L.inconnu.etatPauseTexte)}, geste ${L.inconnu.geste})`,
-    );
-    check(
-      L.planteur.etatPause === "erreur" && /^erreur à/i.test(L.planteur.etatPauseTexte) && !/en pause/i.test(L.planteur.etatPauseTexte) && L.planteur.geste === "relancer",
-      `4 crash : "Erreur a ...", data-etat-pause=erreur + geste Relancer, JAMAIS "En pause" (${JSON.stringify(L.planteur.etatPauseTexte)}, pause=${L.planteur.etatPause}, geste ${L.planteur.geste})`,
+      L.planteur.etatPause === "erreur" &&
+        /^erreur à/i.test(L.planteur.etatPauseTexte) &&
+        !/en pause/i.test(L.planteur.etatPauseTexte) &&
+        L.planteur.marqueur?.carre &&
+        L.planteur.marqueur?.carreOrange &&
+        L.planteur.geste === "relancer",
+      `4 crash : "Erreur a ...", carre plein orange, data-etat-pause=erreur, geste Relancer, JAMAIS « en pause » (${JSON.stringify(L.planteur.etatPauseTexte)}, marqueur ${JSON.stringify(L.planteur.marqueur)}, geste ${L.planteur.geste})`,
     );
     const couts = Object.values(L).map((x) => `${x.etatPauseTexte} ${x.cout}`).join(" | ");
     check(!/actif|continu/i.test(couts), `4 ni "actif" ni "continu" dans les metriques (${couts})`);
@@ -398,8 +440,8 @@ const LIGNES = () =>
   try {
     const L = await s.page.evaluate(LIGNES);
     check(
-      L.inconnu?.etat === "repos" && !L.inconnu.etatPause,
-      `SOUS LEVIER flotte-arret-muet, l'agent arrete est dessine au repos (${L.inconnu?.etat}, etatPause ${L.inconnu?.etatPause}) : les checks de 2 et 4 (EtatPause) SAVENT ROUGIR`,
+      L.inconnu?.etat === "repos" && !L.inconnu.etatPause && L.dormeur?.etat === "repos" && !L.dormeur.etatPause,
+      `SOUS LEVIER flotte-arret-muet, l'arrete ET l'endormi sont dessines au repos (inconnu ${L.inconnu?.etat}/${L.inconnu?.etatPause}, dormeur ${L.dormeur?.etat}/${L.dormeur?.etatPause}) : les checks de 2 et 4 SAVENT ROUGIR`,
     );
   } finally {
     await s.close();
