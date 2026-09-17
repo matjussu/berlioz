@@ -124,6 +124,19 @@ const check = (label, fn) => {
     assert.ok(busin, "bus-in d'alice recu");
     assert.equal(busin.text, "reveille-toi");
   });
+  // FAUX-VERT ferme (17/09). Le check "a CONSOMME" ci-dessus ne teste que la
+  // PRESENCE d'un bus-in, jamais son UNICITE : c'est exactement ce qui laissait
+  // passer le double du cold-start (onPublish abonne l'agent -> deliverPending
+  // livre #1, puis le notify de publish renvoyait #2). On attend une eventuelle
+  // 2e livraison (fin de tour -> flushPending) PUIS on exige une injection UNIQUE.
+  // Sous le levier cold-start-double-livraison, deux bus-in -> ce check rougit.
+  await settle(1500);
+  check("COLD-START pair - le message d'alice est injecte EXACTEMENT une fois (anti-double)", () => {
+    const n = journal(WS, "claudette").filter(
+      (e) => e.type === "bus-in" && e.from === "alice" && e.text === "reveille-toi"
+    ).length;
+    assert.equal(n, 1, `attendu 1 injection du message d'alice, recu ${n}`);
+  });
   await s.stop();
 }
 

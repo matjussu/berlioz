@@ -33,6 +33,7 @@
     "test:consomme": "node sidecar/test-bus-consomme.mjs",
     "test:vision": "node --test sidecar/vision.test.mjs sidecar/image-store.test.mjs sidecar/agent-input.test.mjs sidecar/test-vision-connecteur.mjs && node sidecar/test-vision-e2e.mjs",
     "test:cold-start": "node sidecar/test-cold-start.mjs",
+    "test:cold-start:falsify": "ROSTER_SABOTAGE=cold-start-double-livraison node --test --test-name-pattern='cold-start' sidecar/bus.test.mjs",
     "verify:pairs": "node verify/role-pairs.verif.mjs",
     "verify:endormir": "node verify/endormir-ui.verif.mjs",
     "test:porte-dispatch": "node sidecar/test-porte-dispatch.mjs",

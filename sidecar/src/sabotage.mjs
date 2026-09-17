@@ -32,6 +32,7 @@ export const SABOTAGES = {
   "v2-no-cursor": "le curseur d'ack n'est jamais persiste",
   "gate-always-allow": "le gate PreToolUse autorise tout sans demander",
   "wake-no-inject": "une enveloppe entrante ne declenche aucun tour",
+  "cold-start-double-livraison": "publish relit l'abonnement APRES onPublish au lieu de l'avoir capture AVANT -> un destinataire arrete que le cold-start (onPublish -> startAgent -> subscribe) vient d'abonner est notifie EN PLUS de sa redelivrance : le message est livre 2x (le double du cold-start, mesure 17/09)",
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
