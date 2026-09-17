@@ -5824,6 +5824,76 @@ Dette OUVERTE avec sa mesure :
   plus avant (l'assertion 4b testait la trace d'outils, pas ces deux cas). A doter
   d'un temoin `ancrage-ignore-redimension` si on veut fermer ce cas.
 
+### Lot B - Reponse d'agent en MARKDOWN (livre, PR a ouvrir)
+
+Branche `feature/berlioz-chat-markdown`, base main `f6158b4` (lots A + C dedans).
+
+La bulle agent entrante (`Conversation.tsx`) rendait `m.text` brut en
+`whitespace-pre-wrap` : le Markdown que tous les modeles emettent (titres, listes,
+gras, italique, code inline, blocs de code, liens) s'affichait cru. Elle rend
+desormais le Markdown. Titres en MONO GRAS + filet de separation (jamais Archivo
+Black, reserve au chrome) ; puces de liste en ORANGE ; liens en orange-encre.
+
+PARSEUR MAISON, pas de dependance. `src/lib/markdown-agent.mjs` rend un ARBRE de
+noeuds simples (data), jamais du HTML ; `MessageMarkdown.tsx` le mappe sur des
+elements React, qui echappent le texte par construction. Choix trace (arbitrage
+Jarvis, ordre 2026-09-17-1027) : react-markdown+sanitize couterait son poids pour
+ce sous-ensemble ; escalade SEULEMENT si un output d'agent REEL casse le maison.
+Mesure : `remark-gfm` est deja au manifest (via Plate, editeur d'ordres), mais
+inutilisable pour un rendu React sans react-markdown (non installe) - le parseur
+maison reste le bon choix pour le fil.
+
+Livre :
+- `markdown-agent.mjs` + `.d.mts` + `.test.mjs` (10 tests) : parseur pur, tolerant
+  au flux (jamais d'exception sur du Markdown partiel), sanitize des schemas de lien.
+- `MessageMarkdown.tsx` (neuf) : rendu React ; `Conversation.tsx` l'appelle a la
+  place du texte brut (curseur de flux conserve).
+- `index.css` : classes `.rk-md*` (titre gras + filet, puces orange via ::marker,
+  code chip, bloc de code, lien orange). Additives, scopees, aucun selecteur existant
+  touche.
+- `sidecar/test/berlioz-child.mjs` : seam `BERLIOZ_CHILD_MARKDOWN_SI` (reponse
+  Markdown + charges d'injection, pour le vecteur).
+
+Falsification (regle 9), TROIS garanties, mesurees vertes ET rouges sous levier :
+- "le Markdown est rendu" : levier `markdown-non-rendu` (retour au texte brut) ->
+  `messages-markdown.verif.mjs` A1 rougit (0 titre/liste, dieses bruts a l'ecran).
+- "aucune injection HTML" : levier `markdown-echappement-desarme` (rendu via
+  dangerouslySetInnerHTML) -> A6 rougit (script/img[onerror]/onclick materialises,
+  `window.__xss=1`). Garantie STRUCTURELLE (React echappe) rendue falsifiable.
+- "schema de lien filtre" : levier `markdown-lien-schema-non-filtre` -> `javascript:`
+  survit. Prouve au niveau LOGIQUE (`markdown-agent.test.mjs` C9, rouge sous levier)
+  ET au RENDU (A6 : 1 lien javascript: cliquable). Meme lecon que
+  `liens-schema-non-filtre`.
+
+Verifie : gate statique (tsc + build) vert ; `test:unit` 434/434 ; parseur 10/10 +
+C9 rouge sous levier ; vecteur `verify:markdown` A1-A6 verts + 3 temoins rouges sur
+commande ; oracle vision sur la capture (rendu conforme a la planche Messages).
+
+Decisions tracees (choix assumes) :
+- Italique via `*...*` UNIQUEMENT ; `_`/`__` restent LITTERAUX. Sinon `total_cost_usd`
+  serait coupe en plein mot - defaut classique du Markdown intra-mot. `**` (gras) et
+  `*` (italique, borne non blanche) suffisent au corpus des modeles.
+- Sauts de ligne simples gardes (`white-space: pre-line`), style "gfm breaks" attendu
+  en chat, plutot que le collapse CommonMark.
+- Titres rendus `role="heading" aria-level` et non `<h1-6>` natifs : ne pas polluer le
+  plan de la page (le fil est `role="log"`).
+
+Dette OUVERTE avec sa mesure :
+- Un lien inline s'ouvre en `target="_blank"`. Dans la webview du bureau (Tauri), une
+  ancre `_blank` ne passe pas par l'ouverture systeme (cause LUE, pas mesuree : meme
+  famille que `liens-ancre-seule`, liens de projet, 15/09). A cabler sur `ouvrirDehors`
+  si Matteo veut que les liens de reponse s'ouvrent hors surface - hors perimetre lot B.
+- CONSTAT ENVIRONNEMENTAL (17/09, MESURE, NON causé par le lot B) : la regression
+  visuelle (`visual.config.mjs`) est ROUGE sur CE poste pour TOUTES les baselines, y
+  compris des ecrans que le lot B ne touche pas (`premier-lancement`, `creation-agent`,
+  `tableau-de-bord`, `role-pairs`... ratios 0,07 a 0,65). Le diff est un decalage de
+  glyphes GLOBAL : les polices ne rendent plus comme quand les baselines ont ete
+  committees. AUCUNE baseline ne rend la bulle Markdown agent (`messages-telegram` =
+  bulles entrantes utilisateur ; `media-sortant` = agent sortant, autre chemin), donc
+  le lot B n'en perime aucune. Je n'ai PAS regenere les baselines (hors perimetre, et
+  ca masquerait la derive). A traiter separement : soit regen sous l'env courant + revue
+  oracle, soit diagnostiquer la derive de rendu des polices sous WSL2.
+
 ## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) - EN COURS (C1 livré)
 
 > Objectif (design brainstormé + validé Matteo 2026-08-21, ordre Jarvis

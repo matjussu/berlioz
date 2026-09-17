@@ -33,6 +33,25 @@ const REPONSE = [
   "qui ne plantait pas.",
 ];
 
+// REPONSE MARKDOWN, pour le vecteur du lot B (verify/messages-markdown.verif.mjs).
+// Elle porte le sous-ensemble a rendre (titres, gras, italique, code inline, bloc
+// de code, listes, lien) ET des charges d'injection : elles DOIVENT rester du
+// texte a l'ecran, jamais un element executable. `window.__xss` ne vaut 1 que si
+// l'echappement a cede. Emise en deltas, comme le vrai flux, sur marqueur.
+const MARKDOWN = [
+  "# Rapport de lot\n\n",
+  "Voici le **resume** avec du *penché* et du `total_cost_usd` en code.\n\n",
+  "## Etapes\n\n",
+  "- premiere puce\n- deuxieme puce avec `git add`\n- troisieme puce\n\n",
+  "1. un\n2. deux\n\n",
+  "```js\nconst a = 1;\nconsole.log(a);\n```\n\n",
+  "Doc : [le site](https://exemple.fr/page).\n\n",
+  "Injection : <script>window.__xss=1</script> ",
+  '<img src=x onerror="window.__xss=1"> ',
+  '<a href="#" onclick="window.__xss=1">clic</a> ',
+  "et un lien piege [danger](javascript:window.__xss=1).\n",
+];
+
 /** Tours de conversation recus : ils numerotent les identifiants d'outil. */
 let tours = 0;
 /** Le Bash laisse ouvert par le tour en cours, ferme au tour suivant. */
@@ -154,6 +173,27 @@ process.on("message", async (msg) => {
   // la variable.
   const crashSi = process.env.BERLIOZ_CHILD_CRASH_SI;
   if (crashSi && String(msg.text ?? "").includes(crashSi)) process.exit(1);
+
+  // REPONSE MARKDOWN, sur demande du vecteur (lot B, 17/09). Un message qui porte
+  // ce marqueur fait repondre la doublure en Markdown avec charges d'injection,
+  // sur le VRAI chemin (texte agent en deltas -> reducteur -> bulle). Inerte sans
+  // la variable ; ne touche a aucun autre vecteur.
+  const markdownSi = process.env.BERLIOZ_CHILD_MARKDOWN_SI;
+  if (markdownSi && String(msg.text ?? "").includes(markdownSi)) {
+    for (const morceau of MARKDOWN) {
+      process.send?.({
+        type: "stream",
+        payload: {
+          type: "stream_event",
+          event: { type: "content_block_delta", delta: { type: "text_delta", text: morceau } },
+        },
+      });
+      await dodo(10);
+    }
+    process.send?.({ type: "stream", payload: { type: "result" } });
+    process.send?.({ type: "idle" });
+    return;
+  }
 
   // DES IDENTIFIANTS UNIQUES PAR TOUR, comme le vrai flux : le SDK ne reutilise
   // jamais l'identifiant d'un bloc tool_use. Ils valaient "tu_1" et "tu_2" a

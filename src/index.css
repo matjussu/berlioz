@@ -3015,6 +3015,55 @@
      l'attribuerait. */
   .rk-bulle-moteur { background: var(--rk-bg); border: 1px dashed var(--rk-rule); color: var(--rk-text); padding: 10px 12px; text-align: left; }
   .rk-bulle-agent { background: var(--rk-panel); border: 1px solid var(--rk-rule); padding: 10px 12px; }
+  /* RENDU MARKDOWN DE LA REPONSE D'AGENT (refonte chat, lot B, 17/09). Le corps
+     agent n'est plus du texte brut : titres, listes, gras, code, liens. Tout est
+     deja en mono (font-mono partout) ; un titre se distingue par le GRAS et un
+     filet de separation, jamais par Archivo Black (reserve au chrome). Les puces
+     de liste sont en ORANGE (designation), les liens en orange-encre (contraste).
+     Rayon zero, filet 1 px : la charte V7. */
+  .rk-md > * { margin: 0; }
+  .rk-md > * + * { margin-top: 8px; }
+  /* Les sauts de ligne SIMPLES de la reponse sont gardes (pre-line), les espaces
+     multiples collapses comme en Markdown. */
+  .rk-md-p { white-space: pre-line; }
+  .rk-md-titre {
+    font-weight: 700;
+    color: var(--rk-bright);
+    letter-spacing: .01em;
+    border-bottom: 1px solid var(--rk-line);
+    padding-bottom: 4px;
+    margin-top: 12px;
+  }
+  .rk-md > .rk-md-titre:first-child { margin-top: 0; }
+  .rk-md-titre-1 { font-size: 15px; }
+  .rk-md-titre-2 { font-size: 14px; }
+  .rk-md-titre-3 { font-size: 13.5px; }
+  .rk-md-liste { padding-left: 1.5em; }
+  .rk-md-liste li { white-space: pre-line; }
+  .rk-md-liste li + li { margin-top: 3px; }
+  .rk-md-liste { list-style: disc; }
+  .rk-md-liste-num { list-style: decimal; }
+  /* La PUCE en orange : c'est le seul point de couleur de la liste. */
+  .rk-md-liste li::marker { color: var(--rk-accent); }
+  .rk-md-code {
+    background: var(--rk-chip);
+    padding: 1px 5px;
+    font-size: 12.5px;
+    border: 1px solid var(--rk-line);
+  }
+  .rk-md-bloc {
+    background: var(--rk-chip);
+    border: 1px solid var(--rk-line);
+    padding: 9px 11px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.55;
+    white-space: pre;
+  }
+  .rk-md-bloc code { font-size: inherit; background: none; border: 0; padding: 0; }
+  .rk-md-lien { color: var(--rk-accent-txt); text-decoration: underline; text-underline-offset: 2px; }
+  .rk-md-lien:hover { color: var(--rk-accent); }
+  .rk-md-filet { border: 0; border-top: 1px solid var(--rk-line); }
   /* Le corps de l'echange V2 : cadre simple (plus de double cadre), prose au
      confort de lecture du fil (13,5 px, comme .rk-prose). */
   .rk-bulle-a2a {
