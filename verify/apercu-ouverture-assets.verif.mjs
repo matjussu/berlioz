@@ -12,6 +12,12 @@
 //   1. qu'un type SANS apercu jusqu'ici s'ouvre maintenant DANS Berlioz ;
 //   2. qu'un echec d'ouverture systeme se DIT, au lieu de ne rien faire.
 //
+// MISE A JOUR DU 17/09 (ordre 2026-09-17-1700, sous-lot 3). Matteo retire le bouton
+// « ouvrir dans l'app » de la VIGNETTE : la carte ne porte plus qu'UN geste (le clic
+// pleine-carte ouvre l'apercu), et l'ouverture systeme vit desormais UNIQUEMENT dans
+// l'apercu (apercu-ouvrir-systeme), joignable meme pour un fichier sans apercu (mode
+// none). A1 mesure ce retrait ; O1, deja pose sur le bouton de l'apercu, ne bouge pas.
+//
 // CE QU'IL NE COUVRE PAS, ET POURQUOI IL NE DOIT PAS. Depuis l'ordre 1908,
 // c'est LE MOTEUR qui ouvre - donc un clic qui aboutit ouvrirait une VRAIE
 // fenetre sur le bureau de Matteo, meme lance depuis un navigateur de test. Un
@@ -161,20 +167,22 @@ try {
   check(rendus, "A0: les documents ajoutes par cet ordre sont rendus dans la section Assets");
   await settle(s.page, { extraMs: 400 });
 
-  // ---------- A1 : DEUX gestes distincts par carte ----------
-  // Avant, un seul clic pleine-carte faisait l'un OU l'autre selon le type : on
-  // ne pouvait pas choisir sa destination, et rien ne disait laquelle on aurait.
+  // ---------- A1 : UN SEUL geste sur la carte (17/09, sous-lot 3) ----------
+  // La carte ne porte plus qu'UN geste : le clic pleine-carte (asset-apercu) ouvre
+  // l'apercu. Le bouton « ouvrir dans l'app » a QUITTE la carte ; il vit dans l'apercu.
+  // On exige donc SA PRESENCE (l'apercu) ET SON ABSENCE (la carte) : un retrait qui aurait
+  // aussi emporte l'ouverture de l'apercu rougirait a O1.
   const gestes = await s.page.evaluate(() => {
     const surface = document.querySelector('[data-surface="assets"]');
     if (!surface) return null;
     return {
       apercus: surface.querySelectorAll("[data-testid='asset-apercu']").length,
-      ouvrir: surface.querySelectorAll("[data-testid='asset-ouvrir-systeme']").length,
+      ouvrirCarte: surface.querySelectorAll("[data-testid='asset-ouvrir-systeme']").length,
     };
   });
   check(
-    gestes !== null && gestes.apercus >= 3 && gestes.apercus === gestes.ouvrir,
-    `A1: chaque carte porte SES DEUX gestes, apercu et ouverture (${JSON.stringify(gestes)})`,
+    gestes !== null && gestes.apercus >= 3 && gestes.ouvrirCarte === 0,
+    `A1: chaque carte ne porte QUE le geste d'apercu ; plus aucun bouton d'ouverture systeme sur la carte (${JSON.stringify(gestes)})`,
   );
 
   // CAPTURE DE LA GRILLE REELLE, et elle a une raison precise d'exister ici.
@@ -200,6 +208,10 @@ try {
     .then(() => true)
     .catch(() => false);
   check(docxOuvert, "A2: un .docx s'ouvre DANS Berlioz (il n'avait aucun apercu avant cet ordre)");
+  check(
+    await s.page.evaluate(() => document.querySelector("[data-testid='apercu-ouvrir-systeme']") !== null),
+    "A1b: l'ouverture dans l'application vit dans l'apercu (apercu-ouvrir-systeme), seul chemin depuis le retrait du bouton de la carte (17/09)",
+  );
   const texteDocx = await s.page.evaluate(
     () => document.querySelector("[data-testid='apercu-texte']")?.textContent ?? "",
   );

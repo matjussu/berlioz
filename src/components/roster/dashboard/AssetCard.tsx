@@ -6,24 +6,23 @@
 // DOSSIER reference en place : son libelle est son nom de fichier, sa date est
 // sa derniere modification, il n'a plus d'agent ni de provenance.
 //
-// DEUX GESTES DISTINCTS depuis l'ordre 2026-09-10-1435, et c'est le point : le
-// clic pleine-carte OUVRE DANS BERLIOZ (apercu leger, tous types), un BOUTON
-// DEDIE ouvre dans l'application du systeme. Avant, un seul clic faisait l'un ou
-// l'autre selon le type - on ne pouvait donc pas choisir, et rien ne disait
-// lequel des deux allait se produire.
+// UN SEUL GESTE depuis l'ordre 2026-09-17-1700, sous-lot 3 : le clic pleine-carte OUVRE
+// L'APERCU dans Berlioz (ApercuView, apercu leger tous types). L'ouverture dans
+// l'application du systeme n'est PLUS un bouton de la vignette ; elle vit dans l'apercu
+// (ApercuView, data-testid="apercu-ouvrir-systeme"), disponible meme pour un fichier sans
+// apercu (mode none) - rien ne se perd. Avant (ordre 2026-09-10-1435), la vignette portait
+// DEUX gestes : clic pleine-carte pour l'apercu, bouton dedie pour le systeme. Matteo a
+// retire le second (recette du 17/09) : on passe toujours par l'apercu, et l'echec
+// d'ouverture se DIT donc dans l'apercu, plus ici.
 //
 // Ce qui ne peut pas etre montre est DIT, jamais remplace par un joli faux :
 // fichier disparu -> "introuvable" ; image trop lourde -> on l'annonce ;
-// type sans apercu -> pastille de type ; ouverture qui echoue -> on le DIT
-// (cf. lib/ouverture-asset.mjs : l'echec muet est le defaut qu'on repare).
+// type sans apercu -> pastille de type.
 
 import { useEffect, useState } from "react";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { formatRelative } from "@/lib/format";
 import { nomAsset } from "@/lib/assets-vue.mjs";
-import { ouvrirAsset } from "@/lib/ouverture-asset.mjs";
-import type { ReponseOuverture } from "@/lib/ouverture-asset.mjs";
-import { uiSabotaged } from "@/lib/uiSabotage";
 
 interface Preview {
   mode: "image" | "text" | "none";
@@ -51,8 +50,6 @@ export function AssetCard({
   onOpen?: (asset: AssetEntry) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
-  // Message d'echec d'ouverture. null = rien a dire (jamais "rien ne s'est passe").
-  const [echecOuverture, setEchecOuverture] = useState<string | null>(null);
   const label = nomAsset(asset.path);
 
   useEffect(() => {
@@ -73,32 +70,6 @@ export function AssetCard({
       alive = false;
     };
   }, [projectSlug, asset.path, asset.missing]);
-
-  // OUVRIR DANS L'APPLICATION DU SYSTEME. La decision est prise par
-  // lib/ouverture-asset.mjs (module pur, mesure sous node) ; ici on ne fait que
-  // lui fournir son acces au moteur et AFFICHER ce qu'il rend.
-  //
-  // En mode NAVIGATEUR, le moteur repond quand meme : il ouvrira le fichier sur
-  // le poste ou il tourne. Ce qui reste vrai partout, c'est que l'echec se DIT -
-  // c'est le defaut d'origine, un `catch {}` vide qui rendait deux pannes
-  // simultanees indistinguables d'un succes.
-  const ouvrirDansSysteme = async () => {
-    setEchecOuverture(null);
-    const r = await ouvrirAsset(
-      {
-        // C'EST LE MOTEUR QUI OUVRE depuis le 10/09 : plus aucun appel a
-        // `openPath` ici. Le scope du plugin Tauri refusait les chemins UNC de
-        // WSL, et il ne sait pas exprimer « les racines de projets ».
-        demanderOuverture: () =>
-          agentHost.request<ReponseOuverture>("project.asset.open", {
-            slug: projectSlug,
-            path: asset.path,
-          }),
-      },
-      { echecSilencieux: uiSabotaged("open-echec-silencieux") },
-    );
-    if (!r.ouvert) setEchecOuverture(r.message);
-  };
 
   return (
     <div className="rk-asset rk-fade flex min-w-0 flex-col">
@@ -168,36 +139,6 @@ export function AssetCard({
           {label}
         </span>
       </button>
-
-      {/* Le geste "application du systeme" est un BOUTON A LUI, pas un clic
-          pleine-carte ambigu : deux destinations differentes demandent deux
-          cibles differentes. Un asset disparu n'est pas ouvrable. */}
-      <div className="flex flex-none items-center justify-end border-t border-rk-line px-2 py-1.5">
-        <button
-          type="button"
-          data-testid="asset-ouvrir-systeme"
-          onClick={ouvrirDansSysteme}
-          disabled={asset.missing === true}
-          title={`Ouvrir ${label} dans l'application du systeme`}
-          className="rk-btn-3 text-[11px] disabled:opacity-40"
-        >
-          {/* Le libelle nomme la DESTINATION, pas le geste. « Ouvrir » seul
-              serait ambigu : le corps de la carte ouvre aussi, mais dans
-              Berlioz - et c'est exactement l'ambiguite que ce lot retire. */}
-          Ouvrir dans l'app
-        </button>
-      </div>
-
-      {/* UN ECHEC D'OUVERTURE SE DIT. C'est tout le sujet de l'ordre : avant, un
-          catch vide rendait cette panne indistinguable d'un succes. */}
-      {echecOuverture && (
-        <p
-          data-testid="asset-ouverture-echec"
-          className="flex-none border-t border-rk-accent bg-rk-field px-3 py-1.5 text-[10.5px] leading-snug text-rk-accent-txt"
-        >
-          {echecOuverture}
-        </p>
-      )}
     </div>
   );
 }
