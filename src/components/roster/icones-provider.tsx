@@ -41,8 +41,11 @@
 // Les ids de PROVIDER sont ceux de sidecar/src/mcp/providers.mjs, qui fait autorité.
 // Le dictionnaire porte aussi des icônes de LIENS, qui ne sont pas des providers
 // (grep du 15/09 : aucun id `github` dans providers.mjs) : `github` (liens du
-// projet, 10/09), puis `claude`, `googledrive` et `ent-dauphine` (réglette de
-// liens de l'accueil, 15/09, ordre 2026-09-15-2106).
+// projet, 10/09), puis `claude` et `googledrive` (réglette de liens de l'accueil,
+// 15/09, ordre 2026-09-15-2106), puis `whatsapp`, `moodle` et `monportail` (liste
+// de liens de Matteo donnée à la recette du 17/09, ordre 2026-09-17-1700 ;
+// `telegram` existait déjà). `ent-dauphine` a été retiré au même moment : l'ENT
+// sort de la liste de Matteo et son glyphe n'avait plus aucun usage (grep du 17/09).
 
 /** Traits communs aux glyphes DESSINÉS (jamais aux logos de marque). */
 const NEUTRE = {
@@ -91,18 +94,29 @@ const GLYPHES: Record<string, React.ReactNode> = {
   // Google Drive - googledrive.svg ; couleur officielle #4285F4
   googledrive: <path fill="#4285F4" d="M12.01 1.485c-2.082 0-3.754.02-3.743.047.01.02 1.708 3.001 3.774 6.62l3.76 6.574h3.76c2.081 0 3.753-.02 3.742-.047-.005-.02-1.708-3.001-3.775-6.62l-3.76-6.574zm-4.76 1.73a789.828 789.861 0 0 0-3.63 6.319L0 15.868l1.89 3.298 1.885 3.297 3.62-6.335 3.618-6.33-1.88-3.287C8.1 4.704 7.255 3.22 7.25 3.214zm2.259 12.653-.203.348c-.114.198-.96 1.672-1.88 3.287a423.93 423.948 0 0 1-1.698 2.97c-.01.026 3.24.042 7.222.042h7.244l1.796-3.157c.992-1.734 1.85-3.23 1.906-3.323l.104-.167h-7.249z" />,
 
+  // AJOUTÉS LE 17/09 pour la liste de liens de Matteo (ordre 2026-09-17-1700, sous-lot 1),
+  // même règle de couleur que les marques ci-dessus. PROVENANCE (règle 13) : tracés recopiés
+  // depuis simple-icons 16.30.0 (jsdelivr, icons/whatsapp.svg = 1104 car., icons/moodle.svg
+  // = 992 car.) ; couleurs officielles lues dans data/simple-icons.json de la même version
+  // (WhatsApp #25D366, Moodle #F98012). `telegram`, déjà présent plus haut, sert le lien
+  // Telegram de la même liste.
+  // WhatsApp - whatsapp.svg ; couleur officielle #25D366 (chromatique, gardée dans les deux thèmes).
+  whatsapp: <path fill="#25D366" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z" />,
+  // Moodle - moodle.svg ; couleur officielle #F98012 (chromatique, gardée dans les deux thèmes).
+  moodle: <path fill="#F98012" d="M12 0C5.3726 0 0 5.3726 0 12s5.3726 12 12 12 12-5.3726 12-12S18.6274 0 12 0Zm1.1348 5.7402.0351.123-2.7363 1.9903c.3694.2606.7968.609 1.0078.8438l.0762.1035c-1.2878 2.2571-3.737 3.0557-6.3164 2.1816l.0195-.1601h-.002c-.0784-.5679-.0962-1.0524-.0585-1.463-.7507-.003-1.5298-.0402-2.2832-.0663l-.5157.0175c-.0994.8449-.0351 2.135-.0254 2.3223.3492 1.2819.2977 2.2907.295 3.5293-.4134-1.0028-.8995-2.097-.416-3.4668l-.0098-.3183c-.0007-.0143-.0683-1.1532.037-2.0625l-.4081.0136-.0371-.1191C5.7922 6.8402 8.5032 6.218 13.1348 5.7402Zm1.623 2.5137c1.2202 0 2.1885.2691 2.9043.8066.8138.601 1.2207 1.4866 1.2207 2.6582v5.6856h-2.7344v-5.3691c0-1.1225-.4634-1.6836-1.3906-1.6836-.9278 0-1.3906.561-1.3906 1.6836v5.3691h-2.7344v-5.3691c0-.5183-.0986-.9144-.293-1.1934.6172-.435 1.1534-1.0124 1.5723-1.7246.0297.029.0597.0574.0879.0879.5044-.6349 1.4233-.9512 2.7578-.9512zm-9.6094 3.2344c.932.3 1.8614.393 2.7364.287a3.5455 3.5455 0 0 0-.0098.2599v5.3691H5.1426v-5.6855c0-.0787.0022-.1544.0058-.2305z" />,
+
   // ---------- GLYPHES NEUTRES : providers sans logo de marque ----------
   // Dessinés ici, et assumés comme tels. Chacun dit ce que l'outil FAIT, ce qui
   // est la seule chose honnête à montrer quand il n'y a pas de marque.
 
-  // Un bâtiment à colonnes : l'ENT de l'université Paris Dauphine, qui n'a pas de logo
-  // dans la source. Tracé de la maquette « accueil retenu » (gen-reglette.mjs, 15/09),
-  // aux traits NEUTRE comme les autres glyphes dessinés (ordre 2026-09-15-2106).
-  "ent-dauphine": (
+  // Un haltère : Sports PSL, le portail sports de l'université (monportail.psl.eu), qui
+  // n'a pas de logo dans la source. Glyphe dessiné aux traits NEUTRE comme les autres
+  // sans marque : il nomme l'activité (le sport) plutôt que d'inventer une identité de
+  // marque (décision du 09/09). Ajouté le 17/09 (ordre 2026-09-17-1700, sous-lot 1), il
+  // remplace `ent-dauphine`, retiré en même temps que le lien ENT.
+  monportail: (
     <g {...NEUTRE}>
-      <path d="M3 9.5 12 4l9 5.5" />
-      <path d="M5.5 11v7M10 11v7M14 11v7M18.5 11v7" />
-      <path d="M3 20.5h18" />
+      <path d="M6.5 12h11M6.5 8.5v7M17.5 8.5v7M4 10v4M20 10v4" />
     </g>
   ),
 

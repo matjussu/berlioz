@@ -26,9 +26,16 @@
 //     fenetre ; fond --rk-panel, filet bas de 1 px --rk-rule ; la rangee du ciel porte
 //     56 / 52 px de padding vertical, 36 / 32 sous 800 px. Nom et etiquette a 4,5:1 au
 //     moins sur le fond, en clair et en sombre.
-//  F. LA FENETRE MINIMALE 1024 x 700 : aucun lien coupe ni sorti de la reglette, la page
-//     ne deborde pas, le premier agent reste atteint (meme exigence que verify:ciel).
+//  F. LA FENETRE MINIMALE 1024 x 700, DEBORDEMENT (ordre 2026-09-17-1700). A huit liens la
+//     liste deborde : INVARIANT ORDRE DE SACRIFICE, rien ne se comprime (F1) ; la piste
+//     absorbe le debord, la page ne deborde pas et le premier agent reste atteint (F2) ; la
+//     liste deborde bien de la piste (F3) ; au repos le chevron « suivant » est offert et le
+//     « precedent » masque, des liens sont hors-champ a droite (F4) ; un clic a droite revele
+//     un lien cache et fait apparaitre le « precedent » (F5) ; en pageant jusqu'au bout, le
+//     dernier lien est atteint et le « suivant » se retire (F6). Le geste (D) revele chaque
+//     lien avant de le cliquer, comme un usager par les chevrons.
 //  G. 0 erreur console.
+//  H. 1600 x 900 : les huit liens tiennent, aucun chevron ne s'affiche (l'etat symetrique de F).
 //  RELEVE SANS SEUIL a 1536 x 793, la fenetre agrandie de Matteo : hauteurs du ciel, de
 //  la reglette et de la flotte, et si la flotte defile avec cinq agents. Repere de la
 //  maquette : ciel 351, reglette 40, flotte 330, cinq lignes de 66 sans defilement. Le
@@ -161,6 +168,17 @@ const RELEVE = () => {
   const fond = rs ? rgba(rs.backgroundColor) : [0, 0, 0, 0];
   const etiquette = reglette?.querySelector("[data-etiquette]") ?? null;
   const lignes = document.querySelector(".rk-flotte-lignes");
+  // La PISTE est le cadre visible qui defile ; un lien est « dedans » quand il tient
+  // entierement dans elle, pas sous les chevrons. Un chevron est « visible » quand il
+  // n'est pas masque (attribut hidden -> display:none, largeur nulle).
+  const piste = reglette?.querySelector("[data-reglette-piste]") ?? null;
+  const pisteRect = piste ? piste.getBoundingClientRect() : null;
+  const chevron = (sel) => {
+    const b = reglette?.querySelector(sel) ?? null;
+    if (!b) return { present: false, visible: false };
+    const r = b.getBoundingClientRect();
+    return { present: true, visible: !b.hidden && r.width > 0 && r.height > 0 };
+  };
   return {
     present: !!reglette,
     dansAccueil: !!reglette?.closest('[data-surface="accueil"]'),
@@ -193,9 +211,14 @@ const RELEVE = () => {
         texte: rgba(getComputedStyle(b).color).join(","),
         ratio: nom ? ratio(rgba(getComputedStyle(nom).color), fond) : 0,
         coupe: b.scrollWidth > b.clientWidth + 1,
-        dedans: !!reglette && r.left >= reglette.getBoundingClientRect().left - 0.5 && r.right <= reglette.getBoundingClientRect().right + 0.5,
+        dedans: !!pisteRect && r.left >= pisteRect.left - 0.5 && r.right <= pisteRect.right + 0.5,
       };
     }),
+    piste: boite(piste),
+    // La piste deborde quand son contenu est plus large que son cadre visible.
+    deborde: piste ? piste.scrollWidth - piste.clientWidth > 1 : null,
+    chevronSuivant: chevron("[data-reglette-suivant]"),
+    chevronPrecedent: chevron("[data-reglette-precedent]"),
     debordPage: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     flotteDefile: lignes ? lignes.scrollHeight > lignes.clientHeight + 1 : null,
     vh: innerHeight,
@@ -210,7 +233,16 @@ const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(
 // du texte (null). Un lien dont l'icone n'est pas dans cette table n'est pas juge sur sa
 // couleur, et le check le dit en clair : la liste de Matteo peut grandir sans faire
 // rougir ce vecteur sur une decision.
-const COULEUR_OFFICIELLE = { github: null, vercel: null, notion: null, claude: "#D97757", googledrive: "#4285F4", "ent-dauphine": null };
+const COULEUR_OFFICIELLE = {
+  github: null,
+  vercel: null,
+  claude: "#D97757",
+  googledrive: "#4285F4",
+  whatsapp: "#25D366",
+  telegram: "#26A5E4",
+  moodle: "#F98012",
+  monportail: null,
+};
 
 // ---------------------------------------------------------------------------
 // 1440 x 900, clair : A, B, C, D, E
@@ -284,6 +316,12 @@ const COULEUR_OFFICIELLE = { github: null, vercel: null, notion: null, claude: "
       };
     });
     for (const id of ATTENDUS) {
+      // Un lien peut deborder : on l'amene dans la piste avant de cliquer, comme un usager
+      // le ferait par les chevrons. Le geste teste reste le VRAI clic, pas un appel direct.
+      await s.page.evaluate((id) => {
+        document.querySelector(`[data-surface="reglette-liens"] button[data-lien="${id}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
+      }, id);
+      await s.page.waitForTimeout(60);
       await s.page.click(`[data-surface="reglette-liens"] button[data-lien="${id}"]`);
       await s.page.waitForTimeout(120);
     }
@@ -335,23 +373,89 @@ const COULEUR_OFFICIELLE = { github: null, vercel: null, notion: null, claude: "
 }
 
 // ---------------------------------------------------------------------------
-// 1024 x 700 : E sous 800 px, F
+// 1024 x 700 : E sous 800 px, F (debordement et defilement par chevrons)
 // ---------------------------------------------------------------------------
 {
   const s = await ouvrir({ taille: { width: 1024, height: 700 } });
   try {
-    const m = await s.page.evaluate(RELEVE);
-    check(Math.round(m.reglette?.haut ?? 0) === 40, `E 40 px de haut sous 800 px de fenetre (${m.reglette?.haut})`);
-    check(m.rangeePadding === "36px 32px", `E sous 800 px, la rangee du ciel : padding vertical ${m.rangeePadding} (attendu 36px 32px)`);
-    const fautifs = m.liens.filter((l) => l.coupe || !l.dedans).map((l) => `${l.id}${l.coupe ? " coupe" : ""}${l.dedans ? "" : " dehors"}`);
-    check(m.liens.length > 0 && fautifs.length === 0, `F 1024 x 700 : aucun lien coupe ni sorti de la reglette (${fautifs.join(" ") || "aucun"})`);
-    check(m.debordPage <= 0, `F 1024 x 700 : la page ne deborde pas (${m.debordPage} px)`);
+    const m0 = await s.page.evaluate(RELEVE);
+    check(Math.round(m0.reglette?.haut ?? 0) === 40, `E 40 px de haut sous 800 px de fenetre (${m0.reglette?.haut})`);
+    check(m0.rangeePadding === "36px 32px", `E sous 800 px, la rangee du ciel : padding vertical ${m0.rangeePadding} (attendu 36px 32px)`);
+
+    // F1 - INVARIANT ORDRE DE SACRIFICE (spec V7 §2) : rien ne se comprime, jamais. Un lien
+    //      « coupe » (scrollWidth > clientWidth) serait un lien ecrase. Le debordement se
+    //      resout en cachant des liens entiers, pas en les retrecissant.
+    const comprimes = m0.liens.filter((l) => l.coupe).map((l) => l.id);
+    check(m0.liens.length > 0 && comprimes.length === 0, `F1 aucun lien n'est comprime a 1024 x 700 (ecrases : ${comprimes.join(" ") || "aucun"})`);
+    // F2 - le debordement est absorbe par la piste, pas par la page.
+    check(m0.debordPage <= 0, `F2 1024 x 700 : la page ne deborde pas horizontalement (${m0.debordPage} px)`);
     check(
-      !!m.premiereLigne && m.premiereLigne.bas <= m.vh,
-      `F 1024 x 700 : le premier agent reste atteint (ciel ${Math.round(m.ciel?.haut ?? 0)} px, reglette ${m.reglette?.haut} px, premiere ligne de ${Math.round(m.premiereLigne?.top ?? 0)} a ${Math.round(m.premiereLigne?.bas ?? 0)} sur ${m.vh})`,
+      !!m0.premiereLigne && m0.premiereLigne.bas <= m0.vh,
+      `F2 1024 x 700 : le premier agent reste atteint (ciel ${Math.round(m0.ciel?.haut ?? 0)} px, reglette ${m0.reglette?.haut} px, premiere ligne de ${Math.round(m0.premiereLigne?.top ?? 0)} a ${Math.round(m0.premiereLigne?.bas ?? 0)} sur ${m0.vh})`,
     );
+    // F3 - a huit liens, la liste deborde de la piste a 1024 (c'est le cas que le controle sert).
+    check(m0.deborde === true, `F3 1024 x 700 : la liste deborde de la piste (deborde ${m0.deborde})`);
+    // F4 - au repos : le chevron « suivant » est offert, le « precedent » masque ; des liens sont hors-champ a droite.
+    check(
+      m0.chevronSuivant.present && m0.chevronSuivant.visible && m0.chevronPrecedent.present && !m0.chevronPrecedent.visible,
+      `F4 au repos : chevron suivant visible (${m0.chevronSuivant.visible}) et precedent masque (${!m0.chevronPrecedent.visible})`,
+    );
+    const cachesAvant = m0.liens.filter((l) => !l.dedans).map((l) => l.id);
+    check(cachesAvant.length > 0, `F4 au repos, des liens sont hors-champ a droite (${cachesAvant.join(" ") || "aucun"})`);
+    await s.page.mouse.move(1, 1);
     await s.page.screenshot({ path: path.join(OUT, "reglette-clair-1024x700.png") });
+
+    // F5 - un clic a droite REVELE un lien qui etait hors-champ ; le chevron « precedent » apparait alors.
+    await s.page.click('[data-surface="reglette-liens"] [data-reglette-suivant]');
+    await settle(s.page, { extraMs: 250 });
+    const m1 = await s.page.evaluate(RELEVE);
+    const reveles = cachesAvant.filter((id) => m1.liens.find((l) => l.id === id)?.dedans);
+    check(reveles.length > 0, `F5 un clic a droite revele un lien qui etait hors-champ (reveles : ${reveles.join(" ") || "aucun"})`);
+    check(m1.chevronPrecedent.present && m1.chevronPrecedent.visible, `F5 apres avoir page, le chevron precedent apparait (${m1.chevronPrecedent.visible})`);
+    check(m1.liens.every((l) => !l.coupe), `F5 apres avoir page, toujours aucun lien comprime`);
+    check(m1.debordPage <= 0, `F5 apres avoir page, la page ne deborde toujours pas (${m1.debordPage} px)`);
+
+    // F6 - en pageant jusqu'au bout : le dernier lien est atteint et le chevron « suivant » se retire.
+    let mEnd = m1;
+    for (let i = 0; i < 12 && mEnd.chevronSuivant.visible; i++) {
+      await s.page.click('[data-surface="reglette-liens"] [data-reglette-suivant]');
+      await settle(s.page, { extraMs: 200 });
+      mEnd = await s.page.evaluate(RELEVE);
+    }
+    const dernier = ATTENDUS[ATTENDUS.length - 1];
+    const dernierDedans = !!mEnd.liens.find((l) => l.id === dernier)?.dedans;
+    check(
+      !mEnd.chevronSuivant.visible && dernierDedans,
+      `F6 au bout : le dernier lien « ${dernier} » est atteint (dedans ${dernierDedans}) et le chevron suivant se retire (${!mEnd.chevronSuivant.visible})`,
+    );
+
     check(s.consoleErrors.length === 0, `G 1024 : aucune erreur console ${s.consoleErrors.join(" | ")}`);
+  } finally {
+    await s.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 1600 x 900 : tout tient, aucun chevron (l'autre etat, symetrique de F)
+// ---------------------------------------------------------------------------
+{
+  const s = await ouvrir({ taille: { width: 1600, height: 900 } });
+  try {
+    const m = await s.page.evaluate(RELEVE);
+    const dehors = m.liens.filter((l) => !l.dedans).map((l) => l.id);
+    check(
+      m.deborde === false && dehors.length === 0,
+      `H 1600 x 900 : les huit liens tiennent sans deborder (deborde ${m.deborde} ; hors-champ : ${dehors.join(" ") || "aucun"})`,
+    );
+    check(
+      !m.chevronSuivant.visible && !m.chevronPrecedent.visible,
+      `H 1600 x 900 : aucun chevron quand tout tient (suivant ${m.chevronSuivant.visible}, precedent ${m.chevronPrecedent.visible})`,
+    );
+    check(m.liens.filter((l) => l.coupe).length === 0, `H 1600 x 900 : aucun lien comprime`);
+    check(m.debordPage <= 0, `H 1600 x 900 : la page ne deborde pas (${m.debordPage} px)`);
+    await s.page.mouse.move(1, 1);
+    await s.page.screenshot({ path: path.join(OUT, "reglette-clair-1600x900.png") });
+    check(s.consoleErrors.length === 0, `G 1600 : aucune erreur console ${s.consoleErrors.join(" | ")}`);
   } finally {
     await s.close();
   }

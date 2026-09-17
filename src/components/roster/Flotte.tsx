@@ -71,6 +71,16 @@
 //  - l'attenuation du nom : il reste a l'encre, c'est l'avatar qui passe en gris.
 // Aucun texte gris sur la ligne d'etat : ni derniere activite, ni jetons, ni
 // « reveil au premier message ».
+//
+// RE-DISTINCTION PAUSE / ARRETE (ordre 2026-09-17-1700, sous-lot 2, recette du 17/09).
+// Le 15/09 unifiait volontairement endormi et arrete en « En pause a HH:MM ». Matteo
+// revient dessus : sur la FLOTTE (pas la fiche, states.tsx reste intouche), un agent
+// endormi et un agent arrete se relisent d'un coup d'oeil, et l'heure quitte les deux.
+// Endormi et arrete portent desormais un BADGE colle au nom (BadgeVeille) : barres orange
+// « en pause » pour l'endormi, carre plein gris « arrete » pour l'arret. L'erreur, elle,
+// est hors perimetre et garde « Erreur a HH:MM » dans la colonne du milieu (EtatErreur) :
+// c'est le seul etat qui appelle encore `heureEtat` sur la flotte (les autres n'ont plus
+// d'heure a montrer). Vecteur : verify/flotte.verif.mjs, checks 2 et 4.
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActiviteView, AgentStatus, ObservedState } from "@/lib/agentHost";
@@ -151,29 +161,52 @@ function Sismographe({ activite, etat, t }: { activite: ActiviteView | undefined
 }
 
 /**
- * L'etat d'une ligne en pause ou en erreur, au patron de la fiche :
- * « X à [HH:MM | non mesuré] » (decision de Matteo du 15/09, 21h35 : le meme agent
- * se lit pareil sur la flotte et dans sa fiche).
+ * L'ETAT D'UN AGENT QUI NE TOURNE PAS, RE-DISTINGUE le 17/09 (ordre 2026-09-17-1700,
+ * sous-lot 2) apres l'avoir unifie le 15/09. Matteo veut de nouveau lire d'un coup d'oeil
+ * la difference entre un agent EN PAUSE (endormi, suspendu, se reveille au message) et un
+ * agent ARRETE (stopped), et sans l'heure sur la flotte :
+ *   - endormi -> badge « en pause » COLLE AU NOM (BadgeVeille), deux barres orange (le
+ *     signe de la pause), pas de carre, pas d'heure ;
+ *   - arrete  -> badge « arrete » colle au nom, carre plein gris, pas d'heure ;
+ *   - erreur  -> INCHANGE (hors perimetre) : « Erreur a HH:MM » a la place du sismographe,
+ *     carre plein orange, dans sa colonne. C'est le seul etat qui garde l'heure sur la
+ *     flotte, donc le seul qui appelle encore `heureEtat` ICI. La fiche (states.tsx)
+ *     appelle `heureEtat` de son cote, hors perimetre : on n'y touche pas.
  *
- * L'HEURE VIENT DE `heureEtat` (etat-agent.mjs) : `stopped_at`, stampe par le
- * moteur a la sortie reelle du process, et rien d'autre. Sans instant mesure -
- * moteur redemarre depuis, agent jamais demarre, statut error vivant - le creux du
- * systeme prend la place de l'heure. Jamais l'heure du rendu.
+ * L'HEURE de l'erreur vient de `heureEtat` (etat-agent.mjs) : `stopped_at`, stampe par le
+ * moteur a la sortie reelle du process. Sans instant mesure, le creux du systeme prend sa
+ * place. Jamais l'heure du rendu.
  */
-function EtatPause({ agent, sante, erreur }: { agent: AgentStatus; sante: string | null; erreur: boolean }) {
+function EtatErreur({ agent, sante }: { agent: AgentStatus; sante: string | null }) {
   const h = heureEtat(agent, { sante });
   if (!h) return null;
   return (
-    <span data-etat-pause={erreur ? "erreur" : "pause"} className={`rk-flotte-etat${erreur ? " rk-flotte-etat--erreur" : ""}`}>
-      <span aria-hidden className={`rk-flotte-puce rk-flotte-puce--${erreur ? "erreur" : "pause"}`} />
+    <span data-etat-pause="erreur" className="rk-flotte-etat rk-flotte-etat--erreur">
+      <span aria-hidden className="rk-flotte-puce rk-flotte-puce--erreur" />
       <span>
         {h.prefixe} à{" "}
-        {h.iso ? (
-          <span className="tabular-nums">{formatClock(h.iso)}</span>
-        ) : (
-          <NonMesure quoi={erreur ? "Heure de l'erreur" : "Heure de la mise en pause"} />
-        )}
+        {h.iso ? <span className="tabular-nums">{formatClock(h.iso)}</span> : <NonMesure quoi="Heure de l'erreur" />}
       </span>
+    </span>
+  );
+}
+
+/** Le badge d'un agent en pause ou arrete, pose CONTRE le nom (« colle plus pres du nom »,
+ *  Matteo, 17/09). Deux barres orange pour « en pause », un carre plein gris pour « arrete ».
+ *  Pas d'heure : sur la flotte, ces deux etats ne la portent plus. */
+function BadgeVeille({ etat }: { etat: "endormi" | "arrete" }) {
+  const endormi = etat === "endormi";
+  return (
+    <span data-etat-pause={etat} className={`rk-flotte-badge rk-flotte-badge--${etat}`}>
+      {endormi ? (
+        <span aria-hidden className="rk-flotte-pause-bars">
+          <i />
+          <i />
+        </span>
+      ) : (
+        <span aria-hidden className="rk-flotte-puce rk-flotte-puce--arrete" />
+      )}
+      <span>{endormi ? "en pause" : "arrêté"}</span>
     </span>
   );
 }
@@ -213,6 +246,7 @@ function Ligne({
         <span className="min-w-0">
           <span className="rk-flotte-nom-ligne">
             <span className="rk-flotte-nom uppercase">{agent.name}</span>
+            {(etat === "endormi" || etat === "arrete") && <BadgeVeille etat={etat} />}
           </span>
           <span className={`rk-flotte-role${etat === "attente" ? " rk-flotte-role--alerte" : ""}`}>
             {etat === "attente" ? (
@@ -225,7 +259,15 @@ function Ligne({
           </span>
         </span>
       </button>
-      {d.pause ? <EtatPause agent={agent} sante={sante} erreur={erreur} /> : <Sismographe activite={activite} etat={etat} t={t} />}
+      {etat === "erreur" ? (
+        <EtatErreur agent={agent} sante={sante} />
+      ) : d.pause ? (
+        // Endormi / arrete : l'etat est dit CONTRE le nom (BadgeVeille) ; la colonne du
+        // milieu reste vide (l'agent ne produit rien) mais garde sa cellule de grille.
+        <span aria-hidden className="rk-flotte-milieu-veille" />
+      ) : (
+        <Sismographe activite={activite} etat={etat} t={t} />
+      )}
       {/* EN PAUSE : le geste, et rien de mesure (retrait du 15/09, en tete).
           VIVANT : les jetons d'abord, "depuis" dessous, inchanges ; des jetons non
           mesures y gardent leur creux, parce qu'un blanc s'y lirait "zero". */}
