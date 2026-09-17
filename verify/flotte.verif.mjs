@@ -6,8 +6,9 @@
 //     le panneau de l'agent.
 //  2. L'ETAT REEL DE CHAQUE LIGNE, un agent de chaque etat dans le decor : en
 //     cours (onde), au repos (axe seul), en attente (pouls, "Attend votre
-//     accord"), endormi et arrete (tirets, prise). Temoin : sous
-//     `flotte-arret-muet`, un agent arrete est dessine au repos, et le check
+//     accord"), endormi / arrete / erreur (EtatPause a la place du sismographe :
+//     "En pause"/"Erreur" + geste, redesign 15/09). Temoin : sous
+//     `flotte-arret-muet`, un agent en pause est dessine au repos, et le check
 //     doit ROUGIR.
 //  3. LE SISMOGRAPHE : les quatre sens du journal a l'ecran, dont le commit en
 //     barre orange de 7 x 30 centree sur l'axe (lot 1d) ; la hachure pour une
@@ -22,13 +23,14 @@
 //     qui rend la mesure possible : `getBoundingClientRect().right` est alors un
 //     bord REELLEMENT peint, la ou un masque laisse la boite pleine largeur et
 //     ne cache que la peinture - on aurait mesure le CSS au lieu du rendu.
-//  4. LA COLONNE DE DROITE. "arret HH:MM" quand l'arret est mesure, "arret" sans
-//     heure sinon ; pas le mot "actif" ; jamais "continu" (sans source). Depuis
-//     le 12/09 (point 7), un agent ARRETE n'y porte plus le creux hachure des
-//     jetons non mesures : "arret" prend la ligne de tete et porte l'etat. Le
-//     creux reste sur un agent VIVANT, ou la place n'a aucun autre sens et ou un
-//     blanc se lirait "zero" - c'est ce contraste que le check mesure, sur les
-//     deux lignes a la fois, pour qu'un retrait trop large soit vu.
+//  4. L'ETAT DE PAUSE / ERREUR ET SON GESTE (redesign 15/09, reconcilie au lot D
+//     le 17/09 : l'ancienne colonne "arret HH:MM" a ete retiree le 15/09, le
+//     vecteur l'assertait encore). Un arret MESURE dit "En pause a HH:MM" + geste
+//     Reprendre ; jamais demarre : "En pause a" sans heure (NonMesure) + Reprendre ;
+//     un CRASH : "Erreur a HH:MM", data-etat-pause="erreur", geste Relancer, JAMAIS
+//     "En pause" (crash != pause). Pas le mot "actif", jamais "continu" (sans source).
+//     Un agent VIVANT sans usage mesure garde, lui, le creux des jetons (un blanc
+//     s'y lirait "zero").
 //  5. L'ONDE ET LE POULS : animes en mouvement permis, en pause fenetre cachee,
 //     coupes sous mouvement reduit.
 //  6. LES TRANSITIONS : un agent qu'on arrete se debranche, un agent qu'on
@@ -74,7 +76,20 @@ fs.writeFileSync(
 );
 const pont = await demarrerPontDeTest({
   workspace: WS,
-  env: { ROSTER_CHILD_PATH: ENFANT, BERLIOZ_USAGE_FIXTURE: USAGE, BERLIOZ_CHILD_TOUR_MS: "180000", BERLIOZ_CHILD_COMMIT: "1" },
+  env: {
+    ROSTER_CHILD_PATH: ENFANT,
+    BERLIOZ_USAGE_FIXTURE: USAGE,
+    BERLIOZ_CHILD_TOUR_MS: "180000",
+    BERLIOZ_CHILD_COMMIT: "1",
+    // Un agent qui CRASHE (sortie en echec -> health "dead" -> "Erreur", distinct
+    // de "En pause") : le marqueur fait sortir la doublure en code 1 (lot D,
+    // crash != pause sur la flotte).
+    BERLIOZ_CHILD_CRASH_SI: "[plante]",
+    // Grace du watchdog du pont : sur un worktree a cache vite froid, la premiere
+    // compile depasse les 10 s par defaut et le moteur serait tue avant l'ouverture
+    // (meme raison que fil-1a / graphe / reglages-hub).
+    ROSTER_WATCHDOG_GRACE_MS: "60000",
+  },
 });
 
 // ---------------------------------------------------------------------------
@@ -87,6 +102,7 @@ const AGENTS = [
   ["dormeur", "Dormeur", "endormi"],
   ["eteint", "Eteint", "arrete a heure mesuree"],
   ["inconnu", "Inconnu", "jamais demarre"],
+  ["planteur", "Planteur", "en erreur (crash)"],
 ];
 for (const [slug, name, description] of AGENTS) {
   await pont.rpc("agent.create", { slug, name, description, allowed_tools: ["Read"], claude_md: `# ${name}\n` });
@@ -113,9 +129,17 @@ await attendreStatut("eteint", (s) => s === "stopped");
 // Endormi AVANT l'ouverture : la fenetre ne le connaitra que par agent.list.
 await pont.rpc("agent.suspend", { agent: "dormeur" });
 const dort = await attendreStatut("dormeur", (s) => s === "stopped");
+// Le planteur CRASHE : on le demarre, un message porteur du marqueur le fait
+// sortir en echec (code 1). Le superviseur pose alors health "dead" et le rendu
+// dit "Erreur", jamais "En pause" (crash != pause, lecon #217/#218).
+await pont.rpc("agent.start", { agent: "planteur" });
+await attendreStatut("planteur", (s) => s === "idle");
+await pont.rpc("chat.send", { agent: "planteur", text: "[plante] tombe" });
+const plante = await attendreStatut("planteur", (s) => s === "stopped");
 await pont.rpc("approval.seed", { agent: "demandeur", tool: "Bash", target: "git push", title: "pousser", risk: "medium", context: null });
 check(enCours === "working", `D0 le decor tient un agent EN COURS (statut ${enCours}) : sans BERLIOZ_CHILD_TOUR_MS, son tour finirait en 105 ms`);
 check(dort === "stopped", `D1 le dormeur est endormi avant l'ouverture de la page (statut ${dort})`);
+check(plante === "stopped", `D2 le planteur a crashe (statut ${plante} apres sortie en echec)`);
 
 const srv = await startPreview({ command: pont.viteCommand() });
 
@@ -171,11 +195,19 @@ const LIGNES = () =>
     [...document.querySelectorAll("[data-flotte] [data-agent]")].map((b) => [
       b.getAttribute("data-agent"),
       {
-        bouton: b.tagName === "BUTTON",
+        // La ligne n'est plus un <button> (15/09) : c'est un <div> qui porte SA
+        // porte d'ouverture (button.rk-flotte-ouvrir).
+        ouvrable: !!b.querySelector("button.rk-flotte-ouvrir"),
         etat: b.getAttribute("data-etat-ligne"),
         onde: !!b.querySelector(".rk-sismo-onde"),
         pouls: !!b.querySelector(".rk-sismo-pouls"),
-        coupe: !!b.querySelector(".rk-sismo-silence") && !!b.querySelector(".rk-sismo-prise"),
+        // ETAT DE PAUSE / ERREUR (15/09) : un agent en pause rend EtatPause A LA
+        // PLACE du sismographe - "En pause a HH:MM" / "Erreur a HH:MM", data-etat-pause,
+        // et un geste (Reprendre / Relancer). Le sismographe (onde/silence/prise) ne
+        // vit plus que pour un agent VIVANT.
+        etatPause: b.querySelector("[data-etat-pause]")?.getAttribute("data-etat-pause") ?? null,
+        etatPauseTexte: b.querySelector(".rk-flotte-etat")?.innerText.replace(/\s+/g, " ").trim() ?? "",
+        geste: b.querySelector("[data-geste-ligne]")?.getAttribute("data-geste-ligne") ?? null,
         hachure: !!b.querySelector(".rk-sismo-nm"),
         sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
         // LE CHIP D'ETAT A QUITTE LA FLOTTE le 12/09 (finitions, point 3). On
@@ -218,7 +250,7 @@ const LIGNES = () =>
     // Le journal arrive apres la liste (useRoster, agent.activite) : on attend ses traits.
     await attendre(s, () => document.querySelectorAll('[data-flotte] [data-agent="ouvrier"] [data-sens]').length > 0);
     const L = await s.page.evaluate(LIGNES);
-    check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.bouton), `1 une ligne-bouton par agent (${Object.keys(L).length})`);
+    check(Object.keys(L).length === AGENTS.length && Object.values(L).every((x) => x.ouvrable), `1 une ligne par agent, chacune avec sa porte d'ouverture (${Object.keys(L).length})`);
     // LE CHIP D'ETAT N'EST PLUS DANS LA FLOTTE (12/09, point 3), et on l'exige.
     // Ce check disait l'inverse jusqu'a ce matin : "chacune avec sa puce d'etat".
     // Le retourner plutot que le supprimer, c'est ce qui empeche le chip de
@@ -230,7 +262,9 @@ const LIGNES = () =>
     );
     const cols = L.ouvrier?.colonnes.split(" ") ?? [];
     check(cols[0] === "260px" && cols[cols.length - 1] === "130px", `1 la grille de la maquette, 260 / 1fr / 130 (${L.ouvrier?.colonnes})`);
-    const porte = await s.page.evaluate(() => document.querySelector('[data-surface="accueil"] button [class*="uppercase"]')?.closest("button")?.getAttribute("data-agent") ?? null);
+    // La ligne = <div data-agent> contenant un button.rk-flotte-ouvrir (le nom en
+    // capitales dedans) : la porte se lit sur le data-agent ANCETRE du bouton.
+    const porte = await s.page.evaluate(() => document.querySelector('[data-flotte] button.rk-flotte-ouvrir .rk-flotte-nom')?.closest("[data-agent]")?.getAttribute("data-agent") ?? null);
     check(porte !== null, `1 la porte des vecteurs du ciel et du tableau de bord mene a une ligne de la flotte (${porte})`);
     // LE COMPTE DE LA BARRE HAUTE, AU PLURIEL (ordre 2026-09-15-2106, sous-lot 1) : le
     // chiffre seul, sans total, accorde. Ce decor est le seul des vecteurs de l'accueil a
@@ -245,17 +279,25 @@ const LIGNES = () =>
       `1bis la barre haute compte les deux agents vivants, sans total et au pluriel (${JSON.stringify(compte)})`,
     );
 
-    const attendu = { ouvrier: "en-cours", veilleur: "repos", demandeur: "attente", dormeur: "endormi", eteint: "arrete", inconnu: "arrete" };
+    const attendu = { ouvrier: "en-cours", veilleur: "repos", demandeur: "attente", dormeur: "endormi", eteint: "arrete", inconnu: "arrete", planteur: "erreur" };
     check(
       Object.entries(attendu).every(([a, e]) => L[a]?.etat === e),
       `2 chaque ligne dit l'etat reel : ${Object.entries(attendu).map(([a]) => `${a}=${L[a]?.etat}`).join(", ")}`,
     );
     check(L.ouvrier.onde && !L.ouvrier.pouls && !L.veilleur.onde && !L.veilleur.pouls, "2 seul l'agent en cours ondule ; l'agent au repos n'a que son axe");
     check(L.demandeur.pouls && L.demandeur.role === "Attend votre accord", `2 l'agent en attente a son pouls et "Attend votre accord" (${L.demandeur.role})`);
-    check(L.eteint.coupe && L.inconnu.coupe && L.dormeur.coupe && !L.eteint.onde, "2 arrete et endormi : tirets et prise, pas d'onde");
-    // D7 : le registre d'avant montrait l'activite recente d'un agent arrete ;
-    // la flotte la garde, attenuee, par-dessus les tirets (ecart nomme).
-    check(L.eteint.sens.length > 0 && L.dormeur.sens.length > 0, `2 un agent arrete ou endormi garde ses traits recents (eteint ${L.eteint.sens.join(", ")} ; dormeur ${L.dormeur.sens.join(", ")})`);
+    // Un agent en pause (arrete, endormi) rend EtatPause A LA PLACE du sismographe
+    // (redesign 15/09) : data-etat-pause="pause", pas d'onde. Le sismographe (onde,
+    // silence, prise) et ses traits recents ne vivent plus que pour un agent VIVANT.
+    // L'ancien check "arrete/endormi : tirets et prise" et le check D7 "garde ses
+    // traits recents" testaient un comportement RETIRE le 15/09 (le sismographe des
+    // lignes en pause) : retires ici, pas laisses orphelins (regle 13). La distinction
+    // arrete/endormi/erreur reste portee par l'etat de ligne (attendu ci-dessus) et
+    // par EtatPause ci-dessous.
+    check(
+      L.eteint.etatPause === "pause" && L.inconnu.etatPause === "pause" && L.dormeur.etatPause === "pause" && !L.eteint.onde && !L.dormeur.onde,
+      `2 arrete et endormi rendent EtatPause "En pause" (pas de sismographe) : eteint ${L.eteint.etatPause}, inconnu ${L.inconnu.etatPause}, dormeur ${L.dormeur.etatPause}`,
+    );
 
     check(
       ["commit", "delegation", "ecriture", "lecture"].every((x) => L.ouvrier.sens.includes(x)),
@@ -296,9 +338,26 @@ const LIGNES = () =>
     );
     check(L.demandeur.hachure, "3 un agent sans journal garde la hachure du non-mesure, pas une bande vide");
 
-    check(/^arrêt \d\d:\d\d$/m.test(L.eteint.cout), `4 un arret mesure se dit a l'heure (${JSON.stringify(L.eteint.cout)})`);
-    check(/(^|\n)arrêt$/m.test(L.inconnu.cout), `4 un arret jamais mesure se dit sans heure (${JSON.stringify(L.inconnu.cout)})`);
-    const couts = Object.values(L).map((x) => x.cout).join(" | ");
+    // 4. L'ETAT DE PAUSE / ERREUR ET SON GESTE (redesign 15/09 : "le meme agent se
+    // lit pareil sur la flotte et dans sa fiche"). REMPLACE l'ancienne colonne
+    // "arret HH:MM", retiree le 15/09 (le vecteur l'assertait encore, mort depuis).
+    // Un arret MESURE (stopped_at) dit "En pause a HH:MM" + geste Reprendre ; un
+    // agent jamais demarre dit "En pause a" sans heure (creux NonMesure) + Reprendre ;
+    // un CRASH dit "Erreur a HH:MM", data-etat-pause="erreur", geste Relancer, et
+    // JAMAIS "En pause" (crash != pause, lecon #217/#218).
+    check(
+      /en pause à \d\d:\d\d/i.test(L.eteint.etatPauseTexte) && L.eteint.geste === "reprendre",
+      `4 arret mesure : "En pause a HH:MM" + geste Reprendre (${JSON.stringify(L.eteint.etatPauseTexte)}, geste ${L.eteint.geste})`,
+    );
+    check(
+      /^en pause à/i.test(L.inconnu.etatPauseTexte) && !/\d\d:\d\d/.test(L.inconnu.etatPauseTexte) && L.inconnu.geste === "reprendre",
+      `4 arret jamais mesure : "En pause a" sans heure (NonMesure) + geste Reprendre (${JSON.stringify(L.inconnu.etatPauseTexte)}, geste ${L.inconnu.geste})`,
+    );
+    check(
+      L.planteur.etatPause === "erreur" && /^erreur à/i.test(L.planteur.etatPauseTexte) && !/en pause/i.test(L.planteur.etatPauseTexte) && L.planteur.geste === "relancer",
+      `4 crash : "Erreur a ...", data-etat-pause=erreur + geste Relancer, JAMAIS "En pause" (${JSON.stringify(L.planteur.etatPauseTexte)}, pause=${L.planteur.etatPause}, geste ${L.planteur.geste})`,
+    );
+    const couts = Object.values(L).map((x) => `${x.etatPauseTexte} ${x.cout}`).join(" | ");
     check(!/actif|continu/i.test(couts), `4 ni "actif" ni "continu" dans les metriques (${couts})`);
     // POINT 7 DU 12/09, LES DEUX MOITIES DANS LE MEME CHECK. Le creux quitte les
     // lignes ARRETEES et RESTE sur un agent vivant sans usage mesure. Si on ne
@@ -323,7 +382,9 @@ const LIGNES = () =>
     );
 
     await s.page.screenshot({ path: path.join(OUT, "flotte-1440.png") });
-    await s.page.locator('[data-flotte] [data-agent="veilleur"]').click();
+    // Le clic vise la PORTE d'ouverture interne (button.rk-flotte-ouvrir), le
+    // handler n'est plus sur la ligne (devenue un div, 15/09).
+    await s.page.locator('[data-flotte] [data-agent="veilleur"] button.rk-flotte-ouvrir').click();
     check(await attendre(s, () => !!document.querySelector('[data-surface="panneau-agent"]')), "1 un clic sur une ligne ouvre le panneau de l'agent");
     check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
   } finally {
@@ -337,8 +398,8 @@ const LIGNES = () =>
   try {
     const L = await s.page.evaluate(LIGNES);
     check(
-      L.inconnu?.etat === "repos" && !L.inconnu.coupe,
-      `SOUS LEVIER flotte-arret-muet, l'agent arrete est dessine au repos (${L.inconnu?.etat}) : le check de 2 SAIT ROUGIR`,
+      L.inconnu?.etat === "repos" && !L.inconnu.etatPause,
+      `SOUS LEVIER flotte-arret-muet, l'agent arrete est dessine au repos (${L.inconnu?.etat}, etatPause ${L.inconnu?.etatPause}) : les checks de 2 et 4 (EtatPause) SAVENT ROUGIR`,
     );
   } finally {
     await s.close();

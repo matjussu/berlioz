@@ -75,6 +75,7 @@
     "verify:defilement": "node verify/defilement-conversation.verif.mjs",
     "verify:markdown": "node verify/messages-markdown.verif.mjs",
     "verify:fil": "node verify/fil-1a.verif.mjs",
+    "verify:cas": "node verify/chat-cas-cycle.verif.mjs",
     "verify:barre-agent": "node verify/barre-etat.verif.mjs",
     "verify:reglages": "node verify/reglages-agent.verif.mjs",
     "verify:budget": "node verify/budget.verif.mjs",
