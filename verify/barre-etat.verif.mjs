@@ -6,8 +6,8 @@
 //     canal SEULEMENT quand ils ont quelque chose a dire (ordre 2026-09-15-2053,
 //     sous-lot B : zero sous-agent et canal absent se taisent) ;
 //   - LE MODELE REEL, identifiant complet dans le texte ;
-//   - PLUS DE CELLULE TOUR, meme pendant un tour : sa duree en direct est dans le
-//     fil (ActiviteEnCours.tsx), et elle y avance ;
+//   - PLUS DE CELLULE TOUR, meme pendant un tour : sa duree en direct est dans la
+//     zone d'activite dockee (ZoneActivite.tsx, refonte chat lot C), et elle y avance ;
 //   - UNE LIGNE A 480 PX (l'interim du 2a en faisait deux ou trois) ;
 //   - LE DETAIL : la vue facon /context (ordre 2026-09-15-2053, sous-lot C : titre mesure,
 //     barre segmentee proportionnelle, toutes les categories, differees hors du total,
@@ -329,14 +329,14 @@ const cadreDetail = (page) =>
     check(!apresClic, "un clic ailleurs dans la fiche ferme le detail");
 
     // --- 5. LE TOUR EN DIRECT, HORS DE LA BARRE ---
-    // La cellule Tour est retiree (ordre 2026-09-15-2053, sous-lot B). La duree du tour en direct reste dans le fil,
-    // sur la ligne d'activite (ActiviteEnCours.tsx, formatDuree : "2,4 s"). Pendant un tour long, on echantillonne les
-    // deux : aucune cellule tour, et une duree qui avance dans le fil.
+    // La cellule Tour est retiree (ordre 2026-09-15-2053, sous-lot B). La duree du tour en direct vit dans la ZONE
+    // D'ACTIVITE dockee (refonte chat, lot C) : le gros compteur en Archivo Black (formatDureeHorloge, "0:07"), sortie
+    // du fil. Pendant un tour long, on echantillonne les deux : aucune cellule tour, et une duree qui avance dans la zone.
     // La duree suit l'horloge MURALE (debut = `at` ISO, fin = Date.now()). Or celle de WSL saute (mesure du 11/09,
     // 16:48 : Date.now() de la page a recule de 2,1 s entre deux echantillons pris a 400 ms). Chaque echantillon porte
     // donc aussi l'horloge MONOTONE : si les deux divergent de plus de 300 ms, l'echantillonnage ne mesure rien et le
     // tour est rejoue une fois. Deux sauts : rouge, dit tel quel - jamais vert sur un tour qu'on n'a pas pu mesurer.
-    const DUREE = '[data-surface="activite-en-cours"] .rk-reflechit .tabular-nums';
+    const DUREE = '[data-surface="activite-en-cours"] .rk-act-compteur .tabular-nums';
     const echantillonnerTour = async () => {
       const e0 = await page.evaluate(() => ({ mur: Date.now(), mono: performance.now() }));
       await envoyer(page, `${TOUR_LONG} Un tour qui dure.`);
@@ -364,7 +364,11 @@ const cadreDetail = (page) =>
         if (e.duree) valeurs.push(e.duree);
         await page.waitForTimeout(400);
       }
-      await page.waitForFunction((f) => !document.querySelector(`${f} [data-surface="activite-en-cours"] .rk-reflechit`), FICHE, { timeout: 10_000 });
+      // Le tour est fini quand l'agent repasse idle. On ne guette PAS la ligne
+      // d'etat de la zone : la doublure laisse un Bash ouvert jusqu'au tour suivant
+      // (berlioz-child.mjs), donc la zone montre encore "Commande" (shells running)
+      // apres le `result`. Le signal juste est l'etat de la fiche.
+      await page.waitForFunction((f) => document.querySelector(`${f} [data-fiche-tete] [data-etat="idle"]`) !== null, FICHE, { timeout: 10_000 });
       return { direct, echantillons, valeurs, saut, celluleTour };
     };
     let tour = await echantillonnerTour();
@@ -373,10 +377,10 @@ const cadreDetail = (page) =>
     check(tour.direct && tour.celluleTour === 0, `PLUS DE CELLULE TOUR, meme pendant un tour (${tour.celluleTour} echantillon(s) sur 7 la montraient ; ligne d'activite vue : ${tour.direct})`);
     check(
       tour.saut <= 300 && tour.direct && tour.valeurs.length >= 2 && new Set(tour.valeurs).size >= 2,
-      `DUREE DU TOUR, DANS LE FIL : elle avance (${tour.echantillons.join(" | ")})${tour.saut > 300 ? " - HORLOGE MURALE INSTABLE DEUX FOIS, rien de mesure" : ""}${premier}`,
+      `DUREE DU TOUR, DANS LA ZONE D'ACTIVITE : elle avance (${tour.echantillons.join(" | ")})${tour.saut > 300 ? " - HORLOGE MURALE INSTABLE DEUX FOIS, rien de mesure" : ""}${premier}`,
     );
 
-    // --- 5b. UNE DEMANDE D'ACCORD : la ligne d'attente du fil NOMME L'OUTIL ---
+    // --- 5b. UNE DEMANDE D'ACCORD : la ligne d'attente de la zone NOMME L'OUTIL ---
     // La cellule Outil a quitte la barre (elle disait "outil · en attente"), et la
     // carte ne nomme pas l'outil : une demande que le hub ne classe pas ("other",
     // cas de toute demande semee) n'y a ni nature ni commande.
@@ -389,10 +393,10 @@ const cadreDetail = (page) =>
       context: "vecteur de la barre",
     });
     const attente = await page
-      .waitForFunction((f) => document.querySelector(`${f} .rk-reflechit--attente`)?.textContent ?? null, FICHE, { timeout: 10_000 })
+      .waitForFunction((f) => document.querySelector(`${f} .rk-act-attente`)?.textContent ?? null, FICHE, { timeout: 10_000 })
       .then((h) => h.jsonValue())
       .catch(() => null);
-    check(/attend votre accord/i.test(attente ?? "") && /Write/.test(attente ?? ""), `ACCORD : la ligne d'attente du fil nomme l'outil ("${attente}")`);
+    check(/attend votre accord/i.test(attente ?? "") && /Write/.test(attente ?? ""), `ACCORD : la ligne d'attente de la zone nomme l'outil ("${attente}")`);
     b = await lireBarre(page);
     check(/pause/.test(b.cellules.contexte.texte), `ACCORD : la cellule contexte dit la pause ("${b.cellules.contexte.texte}")`);
     check(
@@ -401,7 +405,7 @@ const cadreDetail = (page) =>
     );
     await page.click(`${FICHE} button:has-text("Refuser")`);
     const levee = await page
-      .waitForFunction((f) => !document.querySelector(`${f} .rk-reflechit--attente`), FICHE, { timeout: 10_000 })
+      .waitForFunction((f) => !document.querySelector(`${f} .rk-act-attente`), FICHE, { timeout: 10_000 })
       .then(() => true)
       .catch(() => false);
     check(levee, `ACCORD : refusee, la ligne d'attente disparait (${accord})`);

@@ -178,16 +178,21 @@ try {
   const termines = trace.lignes.filter((l) => l.etat === "termine");
   const enCours = trace.lignes.filter((l) => l.etat === "en-cours");
   check(trace.lignes.length >= 2 && termines.length >= 1, `decor : la trace a un outil termine et un en cours (${trace.lignes.map((l) => l.etat).join(",")})`);
+  // LOT C (retrait demande par Matteo) : l'argument d'un outil, et la duree d'un
+  // outil TERMINE, ne sont pas mesures (le reducteur ne garde que {id, nom,
+  // termine}) et ne s'affichent plus EN "non mesure" partout - on les RETIRE. Une
+  // ligne d'outil ne porte donc plus aucun creux : elle dit le nom, et pour
+  // l'outil COURANT seulement, sa duree en direct (ou "en cours").
   check(
-    trace.lignes.every((l) => l.nm.includes("Argument de l'outil : non mesuré")),
-    "NON MESURE : l'argument de chaque outil est dit non mesure, jamais invente",
+    trace.lignes.every((l) => l.nm.length === 0),
+    `TRACE : plus de creux "non mesuré" sur les outils (Argument/Durée retires au lot C) : ${trace.lignes.map((l) => l.nm.join("+") || "aucun").join(" | ")}`,
   );
   check(
-    termines.every((l) => l.nm.includes("Durée de l'outil : non mesuré")),
-    "NON MESURE : la duree d'un outil termine est dite non mesuree",
+    termines.every((l) => l.texte.length > 0),
+    `un outil termine dit son nom (${termines.map((l) => l.texte).join(" | ")})`,
   );
   check(
-    enCours.every((l) => !l.nm.includes("Durée de l'outil : non mesuré") && (/en cours/i.test(l.texte) || /\d/.test(l.texte))),
+    enCours.every((l) => /en cours/i.test(l.texte) || /\d/.test(l.texte)),
     `un outil en cours dit son etat ou sa duree en direct (${enCours.map((l) => l.texte).join(" | ")})`,
   );
   check(trace.shell.includes("Texte de la commande : non mesuré"), "NON MESURE : une commande dont le texte n'est pas connu le dit");
@@ -326,7 +331,7 @@ try {
   await s.page.waitForTimeout(150);
   const reduit = await anim();
   await s.page.emulateMedia({ reducedMotion: "no-preference" });
-  check(avant?.nom === "rk-blink" && avant.jeu === "running", `decor : le carre d'un outil en cours bat (${JSON.stringify(avant)})`);
+  check(avant?.nom === "rk-carre-bat" && avant.jeu === "running", `decor : le carre ORANGE d'un outil en cours bat (${JSON.stringify(avant)})`);
   check(cachee?.jeu === "paused", `FENETRE CACHEE : l'animation du fil est en pause (${JSON.stringify(cachee)})`);
   check(reduit?.nom === "none", `MOUVEMENT REDUIT : l'animation du fil est coupee (${JSON.stringify(reduit)})`);
 
