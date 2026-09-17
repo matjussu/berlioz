@@ -53,6 +53,13 @@ const pont = await demarrerPontDeTest({
     BERLIOZ_STT_BIN: path.join(RACINE, "sidecar/test/berlioz-stt-stub.mjs"),
     BERLIOZ_STT_MODEL: path.join(RACINE, "sidecar/test/fixtures/photo.jpg"),
     ROSTER_POLL_INTERVAL_MS: "200",
+    // Watchdog de fin de vie du pont : defaut 10 s apres le depart du dernier
+    // client desktop. Sur un worktree a cache vite FROID, la premiere compile
+    // vite dev depasse ces 10 s -> le moteur est tue avant que la page atteigne
+    // barre-haute, puis "chargement suspendu, reload" + timeout gotoWithRetry
+    // (mesure du 17/09, ce worktree). On etend la grace, comme graphe.verif.mjs
+    // et reglages-hub.verif.mjs (pont-de-test.mjs ne la regle pas).
+    ROSTER_WATCHDOG_GRACE_MS: "60000",
   },
 });
 
