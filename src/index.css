@@ -2218,6 +2218,23 @@
     padding: 0 30px;
     border-right: 1px solid var(--rk-line);
   }
+  /* LA PISTE porte les liens et DEFILE quand ils debordent (ordre 2026-09-17-1700,
+     sous-lot 1). `min-width: 0` la laisse retrecir SOUS la largeur de son contenu, donc
+     clipper au lieu de pousser la page (le vecteur mesure que la page ne deborde pas). La
+     barre de defilement est masquee (la molette et les chevrons suffisent) ; les liens ne
+     se compriment jamais (invariant ordre de sacrifice). */
+  .rk-reglette-piste {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .rk-reglette-piste::-webkit-scrollbar { display: none; }
   .rk-reglette-lien {
     display: flex;
     flex: none;
@@ -2235,6 +2252,26 @@
     transition: background-color 100ms;
   }
   .rk-reglette-lien:hover { background: var(--rk-sel); }
+  /* LES CHEVRONS A DROITE revelent ce qui deborde. Chacun se masque (attribut hidden ->
+     display: none) quand il n'y a rien a reveler de son cote : au repos seul « suivant »
+     s'affiche, et quand tout tient, aucun. Leur filet gauche separe le cluster de la piste. */
+  .rk-reglette-controles {
+    display: flex;
+    flex: none;
+    align-items: stretch;
+  }
+  .rk-reglette-chevron {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    border-left: 1px solid var(--rk-line);
+    color: var(--rk-text);
+    cursor: pointer;
+    transition: background-color 100ms;
+  }
+  .rk-reglette-chevron:hover { background: var(--rk-sel); }
   @media (max-height: 800px) {
     .rk-reglette { height: 40px; }
   }
