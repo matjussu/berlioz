@@ -47,6 +47,46 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-quattuortrigies. ACCUEIL + ASSETS : reglette a 8 liens avec debordement, re-distinction pause/arrete sur la flotte, ouverture des assets par l'apercu seul (2026-09-17) - LIVRE, EN PR
+
+> Ordre `2026-09-17-1700-claudette-accueil-flotte-assets` (Jarvis, recette vocale de Matteo
+> du 17/09). Front-only, trois sous-lots. Branche `feature/berlioz-accueil-flotte-assets`,
+> base `main` `ba7b7e3`. Retouche l'accueil retenu du 15/09 (ordre `2026-09-15-2106`) et la
+> page projet. Verifie par les vecteurs du projet (harnais partage `.claude/verify-kit/`),
+> chacun falsifie.
+
+- **FAIT (en PR) - Sous-lot 1 : la reglette porte les 8 liens de Matteo et gere le debordement.**
+  `lib/liens-utiles.mjs` passe a 8 liens (GitHub `/matjussu`, Vercel, Claude `/new`, Drive,
+  WhatsApp, Telegram, Moodle PSL, Sports PSL) ; Notion et l'ENT Dauphine sortent. Trois glyphes
+  ajoutes dans `icones-provider.tsx` : `whatsapp` et `moodle` (simple-icons 16.30.0, traces et
+  couleurs #25D366 / #F98012 verifies a la source jsdelivr, regle 13) et `monportail` (haltere,
+  glyphe neutre) ; `ent-dauphine` retire (orphelin). `RegletteLiens.tsx` + `index.css` : piste
+  defilante `.rk-reglette-piste` (overflow-x auto, barre masquee) et deux chevrons a droite ;
+  rien ne se comprime (invariant ordre de sacrifice), un clic a droite revele les liens
+  hors-champ. **Mesure** : `verify:reglette` VERT (F1-F6 debordement a 1024, H a 1600 tout tient) ;
+  falsifie, `reglette-lien-inerte` -> seul D rougit, les chevrons restent verts.
+- **FAIT (en PR) - Sous-lot 2 : pause et arrete re-distingues sur la flotte, sans heure.** Revient
+  sur l'unification du 15/09, sur la FLOTTE uniquement (la fiche, `states.tsx`, reste intouchee).
+  `Flotte.tsx` : endormi et arrete portent un badge colle au nom (`BadgeVeille`) au lieu du libelle
+  « En pause a HH:MM » du milieu - endormi = deux barres orange « en pause », arrete = carre plein
+  gris « arrete », plus d'heure. L'erreur reste inchangee (« Erreur a HH:MM », colonne du milieu) :
+  seul etat a garder l'heure sur la flotte, donc seul appel restant a `heureEtat` ici (orphelin
+  nettoye, regle 10). `index.css` : `rk-flotte-badge`, `rk-flotte-pause-bars`, `rk-flotte-puce--arrete` ;
+  `rk-flotte-puce--pause` retiree. **Mapping confirme** : « en pause » de Matteo = `endormi`
+  (`agent.suspend`, reveil au message), « arrete » = `stopped`. **Mesure** : `verify:flotte` VERT
+  (checks 2 et 4 re-distinguent, controle croise : chaque etat exige son marqueur ET l'absence de
+  celui du voisin ; couleur peinte lue par sonde) ; temoin `flotte-arret-muet` etendu a l'endormi ;
+  unit `flotte.test.mjs` 7/0, falsify rouge.
+- **FAIT (en PR) - Sous-lot 3 : un asset s'ouvre par l'apercu, plus par un bouton de la vignette.**
+  `AssetCard.tsx` : le bouton direct `asset-ouvrir-systeme`, `ouvrirDansSysteme`, l'etat
+  `echecOuverture` et le bandeau `asset-ouverture-echec` retires (tous morts avec le bouton,
+  regle 10). La carte ne porte plus qu'UN geste (clic pleine-carte -> apercu). L'ouverture systeme
+  vit uniquement dans `ApercuView` (`apercu-ouvrir-systeme`), deja presente meme pour un fichier
+  sans apercu (mode none) : rien ne se perd. `ApercuView` inchange. **Mesure** :
+  `verify:apercu` VERT (A1 : 0 bouton sur la carte ; A1b : present dans l'apercu ; O1 : echec dit
+  via l'apercu) ; falsifie, `open-echec-silencieux` -> O1 rougit ; `verify:tiroir` VERT (aucune
+  regression).
+
 ## 0-tertrigies. PREUVE ET VERDICT SUR L'ORDRE NATIF (CONTRACT v0.5, 2026-09-16) - EN COURS : donnee de bout en bout LIVREE, gate vert, EN REVUE
 
 > Ordre `2026-09-16-1210-preuve-verdict` (telead, decision Matteo 16/09). Worktree
