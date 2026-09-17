@@ -39,6 +39,19 @@ test("l'issue 'sent' rejoint SA bulle par cle, et joint la vignette", () => {
   assert.equal(apres[0].media.state, "pending", "la bulle voisine n'est pas touchee");
 });
 
+test("APERCU ABSENT : une photo 'sent' SANS dataUri reste 'sent' sans vignette (lot D)", () => {
+  // Envoi CONFIRME mais vignette absente (le magasin n'a pas garde d'apercu) : le
+  // modele porte state "sent" et AUCUN dataUri. Le composant (corpsMediaSortant)
+  // rend alors "image envoyée (aperçu indisponible)" plutot qu'un cadre vide qu'on
+  // prendrait pour un chargement. Ce cas n'avait AUCUNE couverture (audit lot D) ;
+  // le rendu, lui, est garde au unit ici et LISTE au BACKLOG cote navigateur (son
+  // injection par le vrai chemin sortant n'est pas triviale).
+  const list = [outboundBubble({ ...base, key: "env-1", kind: "photo" })];
+  const apres = mergeOutboundUpdate(list, { key: "env-1", state: "sent" });
+  assert.equal(apres[0].media.state, "sent", "l'envoi est confirme");
+  assert.equal(apres[0].media.dataUri, undefined, "mais AUCUNE vignette : l'ecran dira 'apercu indisponible', pas un cadre vide");
+});
+
 test("l'issue 'error' porte la RAISON : un refus visible, jamais un vide", () => {
   const list = [outboundBubble({ ...base, kind: "document", nom: "secret.pdf" })];
   const apres = mergeOutboundUpdate(list, {

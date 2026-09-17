@@ -5708,7 +5708,7 @@ boucle d'écoute réelle) ; régression visuelle `verify/__baselines__/messages-
 bulles, pipeline réel, stable sur 2 runs, 0 erreur console) ; oracle vision : pass. Régression
 connecteur T1-T6 + défilement conversation verts (Conversation.tsx touché).
 
-## 0-sexies. Refonte du chat des agents (2026-09-17, ordre Jarvis 2026-09-17-1027) - EN COURS
+## 0-sexies. Refonte du chat des agents (2026-09-17, ordre Jarvis 2026-09-17-1027) - CHANTIER COMPLET : LOTS A + C + B MERGÉS (#... , eb93cec), LOT D LIVRÉ (PR a ouvrir)
 
 > Objectif (cadrage Matteo + Jarvis, FRONT-ONLY) : le fil melange 3 flux et les
 > hierarchise a l'envers - monologue + outils au premier plan, echanges
@@ -5893,6 +5893,61 @@ Dette OUVERTE avec sa mesure :
   le lot B n'en perime aucune. Je n'ai PAS regenere les baselines (hors perimetre, et
   ca masquerait la derive). A traiter separement : soit regen sous l'env courant + revue
   oracle, soit diagnostiquer la derive de rendu des polices sous WSL2.
+
+### Lot D - Cycle de vie agent + sweep des cas (livre, PR a ouvrir) - CHANTIER CHAT CLOS
+
+Branche `feature/berlioz-chat-cas-cycle`, base main `eb93cec` (lots A + C + B dedans).
+
+DERNIER lot : passe de COHERENCE. Constat mesure (audit read-only du 17/09) : les
+composants du chat redesigne rendent DEJA juste le cycle de vie et les cas de message ;
+les trous etaient dans la couche VERIF (vecteurs perimes ou manquants). Confirme au
+runtime (oracle) : aucun vrai bug de rendu, uniquement des gardes a reconcilier ou ajouter.
+Zero code d'app change (seuls des doubles de test + vecteurs).
+
+P1 - flotte.verif ENTIEREMENT reconcilie.
+- FINDING : le vecteur etait ROUGE sur 6 checks, pas 2. Il n'avait pas suivi le redesign
+  Flotte du 15/09 (pause fusion + EtatPause a la place du sismographe + ligne = div, plus
+  un <button>). Un garde ROUGE ne garde RIEN : le redesign Flotte du 15/09 a vecu ~2 jours
+  SANS filet. LECON (Matteo/Jarvis) : un merge sans re-vert de son garde laisse un filet
+  mort - c'est exactement le trou que ce chantier corrige (regle 13, faux vert qui attend
+  d'etre cite). Reconcilie au rendu ACTUEL : ligne div + button.rk-flotte-ouvrir, EtatPause
+  "En pause a HH:MM"/"Erreur a HH:MM" + geste reprendre/relancer, clic sur le button interne,
+  selecteur de la porte ciel/tableau a jour. AJOUT d'un agent crashe (crash != pause sur la
+  flotte). Checks du comportement RETIRE le 15/09 (sismographe/traits des lignes en pause)
+  retires avec commentaire, pas orphelins. Falsif conservee : levier flotte-arret-muet
+  (l'agent en pause dessine au repos -> EtatPause absent -> checks 2 et 4 rougissent).
+P2 - chip de cycle de vie du panneau chat (AUCUN garde avant). Nouveau vecteur
+  `chat-cas-cycle.verif.mjs` : chip "En cours" + egaliseur (working), "Au repos" sans
+  egaliseur (idle), "En pause" (arret). Discriminant dans le meme run.
+P3 - graphe crash != pause. `graphe.verif.mjs` : cm crashe rend role "Erreur" + ligne
+  "erreur HH:MM", vera en pause rend "en pause" ; le PIP vaut "arrete" pour les DEUX (il
+  ne distingue pas - d'ou le besoin du role/heure). Falsif = comparaison croisee (un crash
+  rendu "en pause", defaut #217/#218, ferait rougir).
+P4 - erreurs VISIBLES (regle 9), toutes dans `chat-cas-cycle.verif.mjs`, chacune avec son
+  CONTROLE POSITIF : photo dont le telechargement echoue -> "image indisponible" ; vocal
+  dont la transcription echoue -> "transcription impossible" (l'egaliseur reste : un vocal
+  en erreur est toujours un vocal) ; image inter-agent rejetee -> "image non transmise :
+  trop_lourde". Doubles de test etendus : `telegram-file-mock` echoue sur un file_id "-echec",
+  `berlioz-stt-stub` sort en code 5 sur BERLIOZ_STT_STUB_FAIL_UPDATE.
+
+GERE AU RENDU + UNIT, PAS DE GARDE NAVIGATEUR (pas de drop silencieux, arbitrage Jarvis) :
+- APERCU ABSENT sortant (photo "sent" sans dataUri -> "image envoyée (aperçu indisponible)") :
+  son injection par le vrai chemin sortant n'est pas triviale ; modele garde au UNIT
+  (chat-outbound.test.mjs, cas "APERCU ABSENT").
+- VOIX pending / PHOTO loading : etats TRANSITOIRES (bascule vers done/error en ~ms) ;
+  couverts au unit (chat-inbound.test.mjs), un garde navigateur exigerait de figer l'etat.
+- ZoneActivite "En file . N autres" (queue d'approbations) et VALEUR m:ss de la duree du
+  tour : viennent du lot C ; presence gardee par barre-etat.verif / defilement, la VALEUR/la
+  ligne queue non assertee. A couvrir avec les vecteurs du lot C, hors lifecycle du lot D.
+
+OBSERVATION HORS PERIMETRE (a verifier separement, lot C) : sur la capture oracle de
+`chat-cas-cycle`, la duree du tour de la ZoneActivite s'affiche "5457:33:30" - vraisemblablement
+un artefact de decor mocke (tour long sans horloge epinglee dans ce vecteur), a regarder cote
+ZoneActivite si ca se reproduit hors test.
+
+Verifie : `verify:flotte`, `verify:graphe`, `verify:cas` verts + falsif (flotte-arret-muet
+rouge, crash!=pause discriminant) ; `test:unit` complet ; gate tsc+build. Baselines visuelles
+NON regenerees (derive polices = env, hors chantier, cf lot B).
 
 ## 0-quinquies. Communication inter-agents : graphe scopé + réveil/message direct natif (2026-08-21) - EN COURS (C1 livré)
 

@@ -105,7 +105,9 @@ fs.mkdirSync(OUT, { recursive: true });
 const pont = await demarrerPontDeTest({
   workspace: WS,
   sabotage: SABOTAGE_PONT || null,
-  env: { ROSTER_CHILD_PATH: ENFANT, ROSTER_WATCHDOG_GRACE_MS: "60000" },
+  // BERLIOZ_CHILD_CRASH_SI : cm sera crashe (lot D, crash != pause sur le GRAPHE) -
+  // un message porteur du marqueur fait sortir la doublure en echec (health "dead").
+  env: { ROSTER_CHILD_PATH: ENFANT, ROSTER_WATCHDOG_GRACE_MS: "60000", BERLIOZ_CHILD_CRASH_SI: "[plante]" },
 });
 
 const AGENTS = [
@@ -146,6 +148,14 @@ for (const slug of ["jarvis", "claudette"]) {
   await pont.rpc("agent.start", { agent: slug });
   await attendreStatut(slug, (s) => s === "idle");
 }
+// cm CRASHE (lot D) : demarre puis sorti en echec -> health "dead" -> role "Erreur"
+// et ligne d'heure "erreur HH:MM", JAMAIS "En pause" (crash != pause, lecon #217/#218).
+// vera reste "En pause" (jamais demarre). Le PIP des DEUX vaut "arrete" (il ne
+// distingue pas) : c'est le role/heure qui porte la difference.
+await pont.rpc("agent.start", { agent: "cm" });
+await attendreStatut("cm", (s) => s === "idle");
+await pont.rpc("chat.send", { agent: "cm", text: "[plante] tombe" });
+await attendreStatut("cm", (s) => s === "stopped");
 
 const srv = await startPreview({ command: pont.viteCommand() });
 
@@ -379,7 +389,9 @@ const NB_PAQUETS = () => document.querySelectorAll("[data-pulse]").length;
     check(/6px 6px 0px/.test(ombre), `la carte porte l'ombre dure de 6 px (${ombre})`);
 
     // B3. Les etats des pips : attente (claudette, une decision semee), vivant
-    //     (jarvis, demarre), arrete (cm et vera, jamais demarres).
+    //     (jarvis, demarre), arrete (cm CRASHE et vera jamais demarre). Le PIP vaut
+    //     "arrete" pour les deux : il NE distingue PAS un crash d'une pause - c'est
+    //     precisement pourquoi le role/heure doit le faire (P3, lot D, plus bas).
     const etats = await s.page.$$eval("[data-noeud] [data-etat]", (els) =>
       Object.fromEntries(els.map((e) => [e.closest("[data-noeud]").getAttribute("data-noeud"), e.getAttribute("data-etat")])),
     );
@@ -389,9 +401,10 @@ const NB_PAQUETS = () => document.querySelectorAll("[data-pulse]").length;
     );
 
     // B3b. L'AVATAR DE LA CARTE (micro-fix de l'ordre 2053, 16/09) : celui de l'agent sur
-    //      toutes ses surfaces (etat-avatar.mjs). cm et vera, jamais demarres, sont en
-    //      pause : filet plein, opacite .7, gris - lu dans le style CALCULE du cadre. Le pip
-    //      garde son vocabulaire (B3). jarvis, vivant, est le controle positif (opacite 1).
+    //      toutes ses surfaces (etat-avatar.mjs). cm (crashe) et vera (jamais demarre) sont
+    //      en pause a l'avatar - erreur ET arrete se dessinent "pause" (ETATS_PAUSE) : filet
+    //      plein, opacite .7, gris - lu dans le style CALCULE du cadre. Le pip garde son
+    //      vocabulaire (B3). jarvis, vivant, est le controle positif (opacite 1).
     const avatars = await s.page.$$eval("[data-noeud] [data-avatar-cadre]", (els) =>
       Object.fromEntries(
         els.map((e) => {
@@ -403,6 +416,36 @@ const NB_PAQUETS = () => document.querySelectorAll("[data-pulse]").length;
     const enPause = (v) => /^solid 0\.7 grayscale\(1\)$/.test(v ?? "");
     check(/^solid 1 none$/.test(avatars.jarvis ?? ""), `avatar de la carte, controle positif : jarvis vivant a opacite 1 (${avatars.jarvis})`);
     check(enPause(avatars.cm) && enPause(avatars.vera), `B3b avatar des cartes en pause : cm et vera en filet plein, .7, gris (${JSON.stringify(avatars)})`);
+
+    // B3c. CRASH != PAUSE SUR LE GRAPHE (P3, lot D ; lecon #217/#218). Le PIP est
+    //      "arrete" pour cm (crashe) COMME pour vera (en pause) : il ne les distingue
+    //      pas. C'est le ROLE ("Erreur" vs description/"En pause") et la ligne d'heure
+    //      (.rk-graphe-kpi : "erreur HH:MM" vs "en pause ...") qui portent la difference.
+    //      La falsification est la comparaison croisee dans le meme run : un crash rendu
+    //      "en pause" (le defaut #217/#218) ferait rougir "cm ne dit jamais En pause".
+    const distinct = await s.page.evaluate(() => {
+      const lire = (slug) => {
+        const n = document.querySelector(`[data-noeud="${slug}"]`);
+        return {
+          pip: n?.querySelector("[data-etat]")?.getAttribute("data-etat") ?? null,
+          role: n?.querySelector(".rk-graphe-role")?.textContent?.trim() ?? null,
+          kpi: n?.querySelector(".rk-graphe-kpi")?.innerText?.replace(/\s+/g, " ").trim() ?? null,
+        };
+      };
+      return { cm: lire("cm"), vera: lire("vera") };
+    });
+    check(
+      distinct.cm.pip === "arrete" && distinct.vera.pip === "arrete",
+      `B3c le PIP ne distingue pas crash de pause (cm ${distinct.cm.pip}, vera ${distinct.vera.pip}) : c'est le role/heure qui doit`,
+    );
+    check(
+      /erreur/i.test(distinct.cm.role ?? "") && /erreur/i.test(distinct.cm.kpi ?? "") && !/en pause/i.test(`${distinct.cm.role} ${distinct.cm.kpi}`),
+      `B3c crash : cm dit "Erreur" et "erreur HH:MM", JAMAIS "En pause" (role ${JSON.stringify(distinct.cm.role)}, kpi ${JSON.stringify(distinct.cm.kpi)})`,
+    );
+    check(
+      /en pause/i.test(distinct.vera.kpi ?? "") && !/erreur/i.test(distinct.vera.kpi ?? ""),
+      `B3c pause : vera dit "en pause" dans sa ligne d'heure, pas "erreur" (kpi ${JSON.stringify(distinct.vera.kpi)})`,
+    );
 
     // B4. REDUCED-MOTION : le pip d'attente ne clignote pas.
     const pipReduit = await s.page.evaluate(PIP, "claudette");
