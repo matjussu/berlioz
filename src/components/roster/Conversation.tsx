@@ -24,6 +24,7 @@ import type { ChatMessage } from "@/hooks/useRoster";
 import { formatClock, formatRelative } from "@/lib/format";
 import { tailleLisible } from "@/lib/chat-outbound.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
+import { MessageMarkdown } from "./MessageMarkdown";
 
 /** Levier regle 9 de l'ancrage : sans l'intention lue au MOUVEMENT, notre propre
  *  defilement tardif se lit "il est remonte" et coupe l'ancrage (le defaut de
@@ -493,15 +494,11 @@ export function Conversation({
               {m.sortant ? (
                 corpsMediaSortant(m)
               ) : (
-                <div className="rk-bulle-agent rk-prose rk-prose-fort whitespace-pre-wrap">
-                  {m.text}
-                  {!m.done && (
-                    // Curseur de flux : un carre plein qui bat, idiome du
-                    // monospace. En encre : un agent qui ecrit n'attend rien de
-                    // moi, donc pas d'orange.
-                    <span className="rk-blink ml-1 inline-block size-[9px] translate-y-[1px] bg-rk-rule" />
-                  )}
-                </div>
+                // Le corps agent est rendu en MARKDOWN (lot B) : titres, listes,
+                // gras, code inline et blocs, liens. Parseur maison sanitize-strict
+                // (markdown-agent.mjs) mappe sur des elements React qui echappent
+                // le texte. Le curseur de flux bat tant que la reponse n'est pas close.
+                <MessageMarkdown texte={m.text} enCours={!m.done} />
               )}
             </div>
           ),

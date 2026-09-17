@@ -184,6 +184,31 @@ const SABOTAGES_UI = {
   // par fil-enrichi.test.mjs (levier injecte via saboteEcrit / ROSTER_SABOTAGE).
   "ecrit-lu-comme-reflechit":
     "un agent qui redige (dernier message de l'agent en flux) se lit 'reflechit' au lieu de 'ecrit' : la distinction que la zone d'activite porte s'efface",
+  // REPONSE D'AGENT EN MARKDOWN (refonte chat, lot B, 17/09). La bulle agent rend
+  // desormais le Markdown (titres, listes, gras, code, liens) au lieu du texte
+  // brut. Trois garanties, trois leviers, cables dans MessageMarkdown.tsx ; le
+  // vecteur verify/messages-markdown.verif.mjs doit rougir sous chacun.
+  //
+  // (1) LE MARKDOWN EST RENDU. Sous ce levier on retombe sur le texte BRUT
+  // (whitespace-pre-wrap, l'etat d'avant le lot B) : les titres et les listes ne
+  // sont plus des elements structures, et le vecteur qui les exige rougit. Sans
+  // lui, "le Markdown est rendu" ne serait garde par rien.
+  "markdown-non-rendu":
+    "la bulle agent retombe sur le texte brut (whitespace-pre-wrap) au lieu du Markdown rendu : titres et listes redeviennent des dieses et des tirets crus a l'ecran",
+  // (2) AUCUNE INJECTION HTML. Le rendu passe par des enfants JSX, donc React
+  // echappe le texte : un `<script>` / `<img onerror>` de la reponse d'agent reste
+  // du texte. Garantie STRUCTURELLE ; ce levier lui retire son caractere structurel
+  // en rendant le texte via dangerouslySetInnerHTML (le mode de regression le plus
+  // probable : adopter un rendu HTML sans nettoyage). Sous lui, l'injection devient
+  // un vrai element executable et le vecteur d'injection rougit.
+  "markdown-echappement-desarme":
+    "la bulle agent rend le texte via dangerouslySetInnerHTML au lieu des enfants JSX : une injection HTML de la reponse d'agent (script, img onerror, onclick) devient un vrai element au lieu d'etre echappee",
+  // (3) LE SCHEMA D'UN LIEN EST FILTRE. Passe au parseur (markdown-agent.mjs) :
+  // sous ce levier `[x](javascript:...)` redevient une ancre cliquable au lieu de
+  // degrader en texte. Meme lecon que `liens-schema-non-filtre`, autre surface.
+  // La falsification node-testable vit dans markdown-agent.test.mjs (C9).
+  "markdown-lien-schema-non-filtre":
+    "le schema d'un lien de la reponse d'agent n'est plus filtre : un `[clic](javascript:alert(1))` redevient une ancre executable dans le fil",
   // Le second mecanisme de l'ancrage, et la vraie cause du rouge de main (sonde
   // du 11/09) : l'evenement de defilement arrive une image apres le defilement,
   // quand le fil a deja grandi. Lu a la DISTANCE, notre propre descente se lit
