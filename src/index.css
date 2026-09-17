@@ -2325,7 +2325,12 @@
   .rk-flotte-ouvrir::after { content: ""; position: absolute; inset: 0; }
   .rk-flotte-ouvrir:focus-visible { outline: none; }
   .rk-flotte-ouvrir:focus-visible::after { outline: 2px solid var(--rk-accent); outline-offset: -2px; }
-  .rk-flotte-nom-ligne { display: flex; min-width: 0; align-items: center; gap: 8px; }
+  /* L'ECART NOM <-> BADGE porte a 14px (ordre 2026-09-17-1930, recette de Matteo :
+     depuis le badge colle au nom du 17/09, l'etat pause/arrete etait trop serre contre
+     le nom, il demandait un peu de respiration). Ce gap ne joue QUE quand la ligne du nom
+     porte un badge (endormi / arrete) : sur un agent sans badge, le nom est seul dans la
+     ligne et le gap n'a aucun effet. Valeur a valider en recette. */
+  .rk-flotte-nom-ligne { display: flex; min-width: 0; align-items: center; gap: 14px; }
   .rk-flotte-nom {
     min-width: 0;
     overflow: hidden;

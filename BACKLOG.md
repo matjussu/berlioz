@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-quattuortrigies. ACCUEIL + ASSETS : reglette a 8 liens avec debordement, re-distinction pause/arrete sur la flotte, ouverture des assets par l'apercu seul (2026-09-17) - LIVRE, EN PR
+## 0-quattuortrigies. ACCUEIL + ASSETS : reglette a 8 liens avec debordement, re-distinction pause/arrete sur la flotte, ouverture des assets par l'apercu seul (2026-09-17) - MERGE (#227, `ae24e58`) + DEPLOYE le 17/09 (rebuild .exe), VALIDE par Matteo (« tres bien ») ; RETOUCHE RECETTE d'ecart nom/badge EN PR (ordre 1930)
 
 > Ordre `2026-09-17-1700-claudette-accueil-flotte-assets` (Jarvis, recette vocale de Matteo
 > du 17/09). Front-only, trois sous-lots. Branche `feature/berlioz-accueil-flotte-assets`,
@@ -86,6 +86,13 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   `verify:apercu` VERT (A1 : 0 bouton sur la carte ; A1b : present dans l'apercu ; O1 : echec dit
   via l'apercu) ; falsifie, `open-echec-silencieux` -> O1 rougit ; `verify:tiroir` VERT (aucune
   regression).
+- **RETOUCHE RECETTE (ordre `2026-09-17-1930-claudette-flotte-ecart-nom-etat`) - EN PR.** Unique
+  retour de Matteo sur le lot ci-dessus : depuis le badge colle au nom (sous-lot 2), l'etat
+  pause/arrete etait trop serre contre le nom. Ecart nom<->badge porte de 8px a **14px**
+  (`.rk-flotte-nom-ligne` gap dans `index.css` ; ne joue que quand la ligne du nom porte un badge,
+  donc endormi/arrete seulement). Front-only, branche `feature/berlioz-flotte-ecart-nom-etat` off
+  `ae24e58`. **Mesure** : `verify:flotte` VERT, nouveau check `4bis` (ecart nom<->badge >= 12px sur
+  endormi ET arrete, lu sur les boites : 14px mesures) ; valeur a valider en recette.
 
 ## 0-tertrigies. PREUVE ET VERDICT SUR L'ORDRE NATIF (CONTRACT v0.5, 2026-09-16) - EN COURS : donnee de bout en bout LIVREE, gate vert, EN REVUE
 

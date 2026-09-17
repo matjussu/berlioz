@@ -233,6 +233,16 @@ const LIGNES = () =>
             carreOrange: carre ? fond(carre) === orange : false,
           };
         })(),
+        // L'ECART REEL nom <-> badge, en pixels peints (ordre 2026-09-17-1930). Distance
+        // entre le bord droit du nom et le bord gauche du badge colle au nom : c'est la
+        // respiration que Matteo a demandee. Mesure sur les boites, pas sur la regle CSS.
+        // null quand la ligne ne porte pas de badge (agent vivant / erreur).
+        ecartNomBadge: (() => {
+          const nom = b.querySelector(".rk-flotte-nom");
+          const badge = b.querySelector(".rk-flotte-badge");
+          if (!nom || !badge) return null;
+          return Math.round(badge.getBoundingClientRect().left - nom.getBoundingClientRect().right);
+        })(),
         hachure: !!b.querySelector(".rk-sismo-nm"),
         sens: [...new Set([...b.querySelectorAll("[data-sens]")].map((t) => t.getAttribute("data-sens")))].sort(),
         // LE CHIP D'ETAT A QUITTE LA FLOTTE le 12/09 (finitions, point 3). On
@@ -398,6 +408,16 @@ const LIGNES = () =>
         L.planteur.marqueur?.carreOrange &&
         L.planteur.geste === "relancer",
       `4 crash : "Erreur a ...", carre plein orange, data-etat-pause=erreur, geste Relancer, JAMAIS « en pause » (${JSON.stringify(L.planteur.etatPauseTexte)}, marqueur ${JSON.stringify(L.planteur.marqueur)}, geste ${L.planteur.geste})`,
+    );
+    // 4bis - LA RESPIRATION nom <-> badge (ordre 2026-09-17-1930, recette de Matteo). Le
+    // badge etait trop colle au nom depuis le 17/09 ; l'ecart passe a 14px. On exige un
+    // ecart >= 12px sur endormi ET arrete (seuil sous 14 pour absorber l'arrondi, mais bien
+    // au-dessus des 8px d'avant : un retour a 8 rougirait). Erreur n'a pas de badge dans la
+    // ligne du nom, donc pas d'ecart a mesurer la (son etat vit dans la colonne du milieu).
+    const ecarts = ["dormeur", "eteint", "inconnu"].map((s) => [s, L[s]?.ecartNomBadge]);
+    check(
+      ecarts.every(([, e]) => typeof e === "number" && e >= 12),
+      `4bis respiration nom<->badge >= 12px sur endormi et arrete (${ecarts.map(([s, e]) => `${s}=${e}`).join(", ")})`,
     );
     const couts = Object.values(L).map((x) => `${x.etatPauseTexte} ${x.cout}`).join(" | ");
     check(!/actif|continu/i.test(couts), `4 ni "actif" ni "continu" dans les metriques (${couts})`);
