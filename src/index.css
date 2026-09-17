@@ -3002,7 +3002,10 @@
   .rk-fil-tag { border: 1px solid currentColor; padding: 1px 5px; font-size: 8px; letter-spacing: .1em; }
   .rk-fil-moi { align-self: flex-end; max-width: 84%; display: flex; flex-direction: column; align-items: flex-end; }
   .rk-fil-agent { align-self: flex-start; max-width: 88%; display: flex; flex-direction: column; }
-  .rk-fil-a2a { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; }
+  /* ECHANGE AGENT->AGENT V2 (refonte chat, lot A) : ni "moi" (encre, droite) ni
+     "agent" (feuille, gauche) - un RELAIS. La barre orange 4px a gauche est sa
+     signature ; l'en-tete from->to · type · heure, puis le corps sous elle. */
+  .rk-fil-a2a { align-self: flex-start; max-width: 88%; display: flex; flex-direction: column; gap: 4px; padding-left: 12px; border-left: 4px solid var(--rk-accent); }
   /* VOUS : l'encre pleine est la seule bulle que l'on reconnait comme sienne. */
   .rk-bulle-moi { background: var(--rk-act); color: var(--rk-act-fg); padding: 10px 12px; text-align: left; }
   .rk-bulle-moi.rk-prose, .rk-bulle-moi .rk-prose { color: var(--rk-act-fg); }
@@ -3012,17 +3015,34 @@
      l'attribuerait. */
   .rk-bulle-moteur { background: var(--rk-bg); border: 1px dashed var(--rk-rule); color: var(--rk-text); padding: 10px 12px; text-align: left; }
   .rk-bulle-agent { background: var(--rk-panel); border: 1px solid var(--rk-rule); padding: 10px 12px; }
+  /* Le corps de l'echange V2 : cadre simple (plus de double cadre), prose au
+     confort de lecture du fil (13,5 px, comme .rk-prose). */
   .rk-bulle-a2a {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--rk-bg);
-    border: 1px solid var(--rk-rule);
-    outline: 1px solid var(--rk-rule);
-    outline-offset: 3px;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--rk-panel);
+    border: 1px solid var(--rk-line);
     padding: 9px 12px;
-    font-size: 11px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--rk-text);
   }
+  .rk-a2a-meta { flex-wrap: wrap; margin-bottom: 0; }
+  .rk-a2a-fleche { color: var(--rk-accent-txt); }
+  .rk-a2a-sep { color: var(--rk-line); }
+  /* Indicateur d'image : une ref transmissible (les octets ne traversent pas le
+     bus), ou un rejet d'entree nomme qui reste VISIBLE (regle 9), jamais l'image. */
+  .rk-a2a-image {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 11px;
+    letter-spacing: .04em;
+    color: var(--rk-dim);
+  }
+  .rk-a2a-image[data-etat="error"] { color: var(--rk-accent-txt); }
+  .rk-a2a-image-ref { font-family: var(--font-mono); }
   .rk-bulle-moi .rk-meq i { background: var(--rk-act-fg); }
   .rk-bulle-moi .rk-meq i:nth-child(5) { background: var(--rk-accent); }
   .rk-meq--fixe i { animation: none; }

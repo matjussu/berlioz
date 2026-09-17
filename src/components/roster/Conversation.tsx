@@ -236,28 +236,57 @@ function corpsMediaSortant(m: ChatMessage) {
   );
 }
 
-// BULLE D'ECHANGE ENTRE AGENTS (Lot 7, forme 1a au lot 2b). Un event
-// bus.message, projete dans le fil des deux agents concernes : qui a ecrit a
-// qui, quel type, quand, en double cadre (maquette `.fa-a2a`). SANS CORPS :
-// l'enveloppe du bus n'en porte pas, et la bulle le dit (non mesure) au lieu de
-// laisser un cadre vide qu'on prendrait pour un message perdu. Les noms sont
-// ceux resolus a la capture. `data-role` / `data-direction` rendent la nature
-// et le sens ciblables par un instrument sans lire le rendu.
+// BULLE D'ECHANGE ENTRE AGENTS (Lot 7 ; V2 corps au lot A, refonte chat
+// 2026-09-17). Un event bus.message projete dans le fil des deux agents
+// concernes : qui a ecrit a qui, quel type, quand, ET LE CORPS de l'echange.
+// Le bus PORTE un payload (transite verbatim, mesure au gate du 17/09) : on rend
+// `peer.texte` en prose et `peer.image` en indicateur par ref (les octets ne
+// traversent jamais le bus, cf agent-input.mjs). Forme V2 : cadre simple + barre
+// relais orange a gauche, qui remplace le double cadre "non mesure" d'avant -
+// dont le commentaire "le bus ne le transporte pas" etait FAUX, corrige au meme
+// changement (regle 13). Un payload sans texte ni image (type structure, ping)
+// ne rend que l'en-tete : on n'invente aucun corps. Une image REJETEE a l'entree
+// reste VISIBLE (regle 9). Les noms sont resolus a la capture. `data-role` /
+// `data-direction` rendent la nature et le sens ciblables par un instrument.
+function BulleTraficImage({ img }: { img: { ref: string } | { error: string; detail?: string } }) {
+  if ("error" in img) {
+    return (
+      <span className="rk-a2a-image" data-etat="error">
+        image non transmise : {img.error}
+        {img.detail ? ` (${img.detail})` : ""}
+      </span>
+    );
+  }
+  return (
+    <span className="rk-a2a-image" data-etat="ref">
+      image transmise <span className="rk-a2a-image-ref">{img.ref}</span>
+    </span>
+  );
+}
+
 function BulleTrafic({ m }: { m: ChatMessage }) {
   const p = m.peer;
   if (!p) return null;
+  const texte = p.texte ?? "";
+  const img = p.image;
+  const aCorps = texte.length > 0 || !!img;
   return (
     <div data-role="peer" data-direction={p.direction} className="rk-fade rk-fil-a2a">
-      <div className="rk-fil-meta">
+      <div className="rk-fil-meta rk-a2a-meta">
         <span>
-          {p.fromNom} → {p.toNom}
+          {p.fromNom} <span aria-hidden="true" className="rk-a2a-fleche">→</span> {p.toNom}
         </span>
+        <span aria-hidden="true" className="rk-a2a-sep">·</span>
+        <span className="rk-libelle-fin">{p.type}</span>
+        <span aria-hidden="true" className="rk-a2a-sep">·</span>
         <span title={formatRelative(m.at)}>{formatClock(m.at)}</span>
       </div>
-      <div className="rk-bulle-a2a">
-        <span className="rk-libelle-fin">{p.type}</span>
-        <NonMesure quoi="Contenu du message (le bus ne le transporte pas)" />
-      </div>
+      {aCorps && (
+        <div className="rk-bulle-a2a" data-a2a-corps="1">
+          {texte && <span className="whitespace-pre-wrap">{texte}</span>}
+          {img && <BulleTraficImage img={img} />}
+        </div>
+      )}
     </div>
   );
 }

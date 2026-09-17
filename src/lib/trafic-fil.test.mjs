@@ -24,13 +24,16 @@ const ENV = {
 
 // ---- bulleTrafic : forme de la bulle ----
 
-test("bulleTrafic : role peer, aucun texte fabriqué, nom dénormalisé, key = env.id", () => {
-  const b = bulleTrafic(ENV, "emission", "Claudette", "Jarvis");
+test("bulleTrafic : role peer, sans payload le corps reste vide (aucune fabrication), key = env.id", () => {
+  const b = bulleTrafic(ENV, "emission", "Claudette", "Jarvis"); // ENV n'a pas de payload
   assert.equal(b.role, "peer");
-  assert.equal(b.text, ""); // l'enveloppe ne porte pas de corps : on n'invente rien
+  // `text` (champ ChatMessage) reste vide : le corps de l'échange peer vit dans
+  // peer.texte / peer.image, pas parce que le bus n'en porterait pas.
+  assert.equal(b.text, "");
   assert.equal(b.done, true);
   assert.equal(b.at, ENV.ts);
   assert.equal(b.key, ENV.id); // dédup at-least-once
+  // Sans payload : texte vide, et AUCUNE clé image (on n'invente aucun corps).
   assert.deepEqual(b.peer, {
     from: "claudette",
     to: "jarvis",
@@ -38,6 +41,7 @@ test("bulleTrafic : role peer, aucun texte fabriqué, nom dénormalisé, key = e
     toNom: "Jarvis",
     direction: "emission",
     type: "order-ack",
+    texte: "",
   });
 });
 
@@ -142,4 +146,78 @@ test("FALSIFICATION trafic-non-capte : sous levier, AUCUNE bulle malgré un vrai
   // garantie "le fil ne montre QUE du trafic réellement capté" ne prouverait
   // rien.
   assert.equal(sabote, vide);
+});
+
+// ---- CORPS DU PAYLOAD (refonte chat, lot A) : la bulle porte le contenu ----
+//
+// Mesure du 2026-09-17 (gate refalsification, order 2026-09-17-1027) : bus.mjs
+// ENVELOPE_KEYS inclut `payload` (transite verbatim, supervisor.mjs:438 écrit
+// l'envelope complet, useRoster.ts:398 la passe entière). La forme réelle à la
+// source (agent-input.mjs:80) : payload = { text, image?: { ref } }. La bulle
+// projette donc ce corps ; les OCTETS d'image ne transitent jamais par le
+// payload (voie __vision serveur), côté front une image = un indicateur par ref.
+
+test("bulleTrafic : payload.text est porté dans peer.texte (prose de l'échange)", () => {
+  const env = { ...ENV, payload: { text: "coucou pair" } };
+  const b = bulleTrafic(env, "emission", "Claudette", "Jarvis");
+  assert.equal(b.peer.texte, "coucou pair");
+});
+
+test("bulleTrafic : payload.image {ref} porté dans peer.image (indicateur par ref, pas d'octets)", () => {
+  const env = { ...ENV, payload: { text: "regarde", image: { ref: "img:abc" } } };
+  const b = bulleTrafic(env, "emission", "Claudette", "Jarvis");
+  assert.equal(b.peer.texte, "regarde");
+  assert.deepEqual(b.peer.image, { ref: "img:abc" });
+});
+
+test("bulleTrafic : image rejetée à l'entrée -> peer.image {error}, jamais muet (règle 9)", () => {
+  const env = { ...ENV, payload: { image: { error: "trop lourde", detail: "12 Mo" } } };
+  const b = bulleTrafic(env, "emission", "Claudette", "Jarvis");
+  assert.equal(b.peer.texte, ""); // pas de texte dans ce payload
+  assert.deepEqual(b.peer.image, { error: "trop lourde", detail: "12 Mo" });
+});
+
+test("bulleTrafic : payload sans text ni image utilisables -> texte vide, aucune clé image", () => {
+  const env = { ...ENV, payload: { order_id: "o-42" } }; // payload structuré, pas de prose
+  const b = bulleTrafic(env, "emission", "Claudette", "Jarvis");
+  assert.equal(b.peer.texte, "");
+  assert.equal(b.peer.image, undefined);
+});
+
+// ---- DIFFUSION to:"*" : bulle émission chez l'émetteur seul (décision Jarvis) ----
+
+test("diffusion to:'*' : bulle émission chez l'émetteur seul, toNom 'tous', pas de fan-out", () => {
+  const env = { id: "b1", ts: "2026-08-26T06:02:00.000Z", from: "claudette", to: "*", type: "info", payload: { text: "à tous" } };
+  const next = capterTrafic({}, AGENTS, env);
+  assert.equal(next.claudette.length, 1);
+  assert.equal(next.claudette[0].peer.direction, "emission");
+  assert.equal(next.claudette[0].peer.toNom, "tous"); // "*" n'est pas un agent résolvable
+  assert.equal(next.claudette[0].peer.to, "*");
+  assert.equal(next.claudette[0].peer.texte, "à tous");
+  // PAS de fan-out : aucun autre fil n'est touché.
+  assert.equal(next.jarvis, undefined);
+});
+
+test("garde : to connecteur (tg:*) toujours droppé, jamais confondu avec la diffusion '*'", () => {
+  const vide = {};
+  const next = capterTrafic(vide, AGENTS, { ...ENV, to: "tg:telegram" });
+  assert.equal(next, vide); // to non-agent et non-"*" -> aucune bulle
+});
+
+// ---- FALSIFICATION règle 9 : le levier trafic-corps-vide ----
+
+test("FALSIFICATION trafic-corps-vide : sous levier, la bulle perd son corps malgré un payload réel", () => {
+  const env = { ...ENV, payload: { text: "message réel", image: { ref: "img:x" } } };
+  const honnete = capterTrafic({}, AGENTS, env);
+  const sabote = capterTrafic({}, AGENTS, env, { saboteCorps: true });
+
+  // Honnête : le corps est projeté dans la bulle.
+  assert.equal(honnete.claudette[0].peer.texte, "message réel");
+  assert.deepEqual(honnete.claudette[0].peer.image, { ref: "img:x" });
+
+  // Saboté : corps vidé malgré un vrai payload -> c'est le faux-vert que le
+  // vecteur "l'inter-agent affiche son contenu" doit voir. Sans ce levier,
+  // "la bulle porte le corps du payload" ne serait gardé par rien.
+  assert.equal(sabote.claudette[0].peer.texte, "");
+  assert.equal(sabote.claudette[0].peer.image, undefined);
 });

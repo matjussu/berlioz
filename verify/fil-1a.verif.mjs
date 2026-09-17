@@ -231,28 +231,65 @@ try {
   check(tg.egaliseur, "1a : le vocal porte l'egaliseur fige");
 
   // ------------------------------------------------------------------------
-  // 4. L'ECHANGE ENTRE AGENTS, SANS CORPS INVENTE
+  // 4. L'ECHANGE ENTRE AGENTS, AVEC SON CORPS (refonte chat, lot A)
+  //
+  // Le bus PORTE un payload (mesure au gate du 17/09) : la bulle projette le
+  // texte en prose et l'image en indicateur par ref (les octets ne traversent
+  // pas le bus, cf agent-input.mjs). Forme V2 : cadre simple + barre relais
+  // orange a gauche, plus de double cadre "non mesure". La falsification "corps
+  // cache sous levier" est le temoin trafic-corps-vide, en bas de ce fichier.
   // ------------------------------------------------------------------------
+  const CORPS_A2A = "le correctif est pousse, tu peux relire";
   await parLaPage(s.page, trames, "bus.publish", {
-    envelope: { from: "envoyeur", to: "jarvis", type: "info", payload: { text: "note" } },
+    envelope: { from: "envoyeur", to: "jarvis", type: "info", payload: { text: CORPS_A2A } },
   });
   const pairVu = await s.page
-    .waitForFunction((f) => !!document.querySelector(`${f} [data-role="peer"]`), FICHE, { timeout: 15_000 })
+    .waitForFunction(
+      (arg) => {
+        const n = document.querySelector(`${arg.f} [data-role="peer"]`);
+        return !!n && n.innerText.includes(arg.corps);
+      },
+      { f: FICHE, corps: CORPS_A2A },
+      { timeout: 15_000 },
+    )
     .then(() => true)
     .catch(() => false);
   const pair = await s.page.evaluate((f) => {
     const n = document.querySelector(`${f} [data-role="peer"]`);
     const b = n?.querySelector(".rk-bulle-a2a");
+    const cs = n ? getComputedStyle(n) : null;
     return {
       meta: n?.querySelector(".rk-fil-meta")?.innerText.replace(/\s+/g, " ").trim() ?? null,
-      nm: [...(n?.querySelectorAll(".rk-nm-creux") ?? [])].map((x) => x.getAttribute("aria-label")),
+      corps: b?.innerText.replace(/\s+/g, " ").trim() ?? null,
+      barreW: cs ? Math.round(parseFloat(cs.borderLeftWidth)) : null,
+      barreCouleur: cs ? cs.borderLeftColor : null,
       double: b ? getComputedStyle(b).outlineStyle : null,
+      creuxCorps: [...(n?.querySelectorAll(".rk-nm-creux") ?? [])]
+        .map((x) => x.getAttribute("aria-label"))
+        .filter((x) => /Contenu du message/.test(x ?? "")).length,
     };
   }, FICHE);
-  // `innerText` rend les capitales du CSS : la comparaison ignore la casse.
-  check(pairVu && /^Envoyeur → Jarvis \d\d:\d\d$/i.test(pair.meta ?? ""), `A2A : qui ecrit a qui, et quand ("${pair.meta}")`);
-  check(pair.nm.some((x) => /Contenu du message/.test(x ?? "")), "NON MESURE : l'echange n'a pas de corps (le bus n'en porte pas), et la bulle le dit");
-  check(pair.double === "solid", `1a : double cadre (${pair.double})`);
+  // `innerText` rend les capitales du CSS : les comparaisons ignorent la casse.
+  check(pairVu, `A2A : le corps de l'echange est AFFICHE dans la bulle ("${pair.corps}")`);
+  check(
+    /envoyeur/i.test(pair.meta ?? "") && /jarvis/i.test(pair.meta ?? "") && /\binfo\b/i.test(pair.meta ?? "") && /\d\d:\d\d/.test(pair.meta ?? ""),
+    `A2A : en-tete from->to · type · heure ("${pair.meta}")`,
+  );
+  check(pair.barreW === 4 && pair.barreCouleur && pair.barreCouleur !== "rgba(0, 0, 0, 0)", `1a V2 : barre relais 4 px coloree a gauche (${pair.barreW} px, ${pair.barreCouleur})`);
+  check(pair.creuxCorps === 0, "1a V2 : plus de creux 'Contenu du message' (le bus porte le corps, il est affiche)");
+  check(pair.double === "none", `1a V2 : cadre simple, plus de double cadre (outline ${pair.double})`);
+
+  // L'INDICATEUR D'IMAGE : une image transmise par REF (les octets ne traversent
+  // pas le bus). Un rejet d'entree resterait visible (regle 9) - meme surface.
+  await parLaPage(s.page, trames, "bus.publish", {
+    envelope: { from: "envoyeur", to: "jarvis", type: "info", payload: { image: { ref: "img:temoin-42" } } },
+  });
+  const refTexte = await s.page
+    .waitForFunction((f) => document.querySelector(`${f} .rk-a2a-image[data-etat="ref"] .rk-a2a-image-ref`)?.textContent ?? null, FICHE, { timeout: 10_000 })
+    .then((h) => h.jsonValue())
+    .catch(() => null);
+  check(/img:temoin-42/.test(refTexte ?? ""), `A2A : image transmise rendue en indicateur par ref ("${refTexte}")`);
+
   // La bulle d'echange entre en fondu (.3 s) : la capture attend qu'il soit fini.
   await settle(s.page, { extraMs: 400 });
   await s.page.screenshot({ path: path.join(OUT, "fil-1440.png") });
@@ -356,9 +393,63 @@ try {
 
   check(erreurs.length === 0, `0 erreur console (${erreurs.length})`);
   if (erreurs.length) console.error(erreurs);
+
+  // TEMOIN trafic-corps-vide (regle 9), dans le meme run. Appele ICI, dans le
+  // try, pour que le nettoyage srv/pont ci-dessous s'execute MEME si le scenario
+  // principal jette (sinon srv + pont fuient sur un rouge du main).
+  const tc = await temoinCorps();
+  check(
+    tc.vu && !tc.corpsPresent,
+    tc.vu
+      ? "TEMOIN trafic-corps-vide : la bulle d'echange apparait mais SANS son corps - l'assertion 4 'le corps est affiche' rougirait sous le levier"
+      : "TEMOIN NON MESURABLE : aucune bulle peer sous le levier, le controle positif manque",
+  );
 } finally {
   await s.close();
   await srv.stop?.();
   pont.arreter();
 }
+
+// ------------------------------------------------------------------------
+// TEMOIN trafic-corps-vide (regle 9). La garantie du lot A est "l'echange
+// inter-agent AFFICHE son contenu". Sous ce levier, capterTrafic projette la
+// bulle SANS corps malgre un payload reel (le defaut d'avant, ou le bus etait
+// cru sans corps). Dans une seconde page : la bulle doit apparaitre (controle
+// positif, l'event est bien recu) MAIS son corps doit etre ABSENT - l'assertion
+// 4 "le corps est affiche" rougirait alors. Sans ce temoin, un vert ne
+// distinguerait pas "la bulle montre le corps" de "il n'y a pas de corps".
+// Jarvis est arrete a la fin du scenario (section 6) : on n'attend donc pas la
+// saisie, on ouvre la fiche et on projette dans son fil.
+// ------------------------------------------------------------------------
+async function temoinCorps() {
+  const t = await launchPage({ device: "desktop", initStorage: { "roster:ui-sabotage": "trafic-corps-vide" } });
+  await t.page.addInitScript(CAPTURE_SOCKET);
+  const tr = suivreTrames(t.page);
+  try {
+    await t.page.setViewportSize({ width: 1440, height: 900 });
+    await gotoWithRetry(t.page, srv.baseUrl, () => document.querySelector('[data-surface="barre-haute"]') !== null);
+    await ouvrirAgent(t.page, "Jarvis");
+    await t.page.waitForSelector(FICHE, { timeout: 30_000 });
+    const CORPS = "corps-a-cacher-sous-levier";
+    await parLaPage(t.page, tr, "bus.publish", {
+      envelope: { from: "envoyeur", to: "jarvis", type: "info", payload: { text: CORPS } },
+    });
+    const vu = await t.page
+      .waitForFunction((f) => !!document.querySelector(`${f} [data-role="peer"]`), FICHE, { timeout: 15_000 })
+      .then(() => true)
+      .catch(() => false);
+    await settle(t.page, { extraMs: 300 });
+    const corpsPresent = await t.page.evaluate(
+      (arg) => {
+        const n = document.querySelector(`${arg.f} [data-role="peer"]`);
+        return !!n && n.innerText.includes(arg.corps);
+      },
+      { f: FICHE, corps: CORPS },
+    );
+    return { vu, corpsPresent };
+  } finally {
+    await t.close();
+  }
+}
+
 done();
