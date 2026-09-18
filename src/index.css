@@ -2886,7 +2886,12 @@
    * ------------------------------------------------------------------ */
   .rk-reglages { container-type: inline-size; display: flex; flex: 1; flex-direction: column; min-height: 0; background: var(--rk-bg); }
   .rk-reglages-tete { display: flex; flex: none; align-items: stretch; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
-  .rk-reglages-onglets { display: flex; min-width: 0; overflow-x: auto; }
+  /* LA BARRE D'ONGLETS PREND TOUTE LA LARGEUR (ordre reglages-uiux) : `flex: 1`
+     pour que les deux onglets (chacun `flex: 1`) se partagent la tete de bord a
+     bord et que leur libelle centre se VOIE. Avant, la barre epousait la largeur
+     du contenu et les deux onglets se serraient a gauche : le centrage etait
+     invisible (carryover du 18/09). La fermeture (croix) reste calee a droite. */
+  .rk-reglages-onglets { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
   .rk-reglages-onglet {
     display: flex;
     /* Deux onglets (ordre 2onglets) : chacun prend la moitie de la largeur et son
@@ -2958,6 +2963,33 @@
   @container (min-width: 720px) {
     .rk-reglages-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .rk-reglages-cellule--large { grid-column: 1 / -1; }
+  }
+  /* ZONES DU MOTEUR (ordre reglages-uiux) : deux groupes nommes, MOTEUR (modele,
+     reflexion) et CAPACITES (MCP, connecteurs, plugins, skills). Le titre de zone
+     est d'un cran AU-DESSUS des libelles de bloc - `rk-libelle-fort` (bright, 700)
+     contre `rk-libelle` (dim, 400) : la hierarchie se fait par le poids, pas par
+     une famille de plus. Bande pleine largeur, fond d'en-tete pour la detacher des
+     cellules de contenu (fond --rk-bg), comme la barre du CLAUDE.md. */
+  .rk-reglages-zone {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 13px 18px;
+    background: var(--rk-header);
+  }
+  /* CYCLE DE VIE (ordre reglages-uiux) : l'arret quitte le flot des capacites, ou
+     il etait enterre apres les skills, pour une zone demarquee en pied de Moteur -
+     c'est un geste sur le PROCESSUS, pas un reglage. Fond d'en-tete + filet epais
+     au-dessus pour le detacher franchement de la config. */
+  .rk-reglages-cycle {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 18px 18px;
+    background: var(--rk-header);
+    border-top: 2px solid var(--rk-rule);
   }
   .rk-reglages-chemin { min-width: 0; margin-left: auto; overflow: hidden; color: var(--rk-dim); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
   /* LE CLAUDE.md EN ENCRE, replie sur huit lignes (2a), depliable a trente. */

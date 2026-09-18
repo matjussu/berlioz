@@ -47,6 +47,61 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-sextrigies. REGLAGES D'UN AGENT : passe UI/UX des 2 onglets (P1 + P2 + carryover centrage) (2026-09-18) - EN PR, revue demandee a Matteo avant merge
+
+> Ordre `2026-09-18-1623-claudette-reglages-agents-uiux-p1p2` (Jarvis, suite du lot 2onglets #229
+> merge + deploye, main `245035f`). Objectif : organisation, hierarchie et densite des 2 onglets,
+> SANS casser aucune fonctionnalite. Branche `refactor/reglages-agents-uiux-p1p2`, base `main`
+> `245035f`, worktree isole `berlioz-wt-reglages-uiux` (le dev-bridge de prod sert le tree principal
+> sur :8790 - jamais d'edition dedans). Touche UNIQUEMENT le front : `src/components/roster/
+> AgentSettings.tsx` + `src/index.css`. frontend-specialist (stack anti-slop) sur le polish P2.
+> Verifie par `verify:reglages` (harnais partage `.claude/verify-kit/`, chromium headless, workspace
+> temp - jamais le bureau reel), 3 temoins rouges.
+
+- **FAIT (en PR) - P1 Identite : Signe + Canal sur une ligne compacte.** L'avatar « Signe » occupait
+  une demi-cellule avec un grand vide a droite ; fusionne avec « Canal » dans une SEULE cellule pleine
+  largeur (signe a gauche, canal en flex-1). Le vide disparait, Role/Pairs remontent. Les deux restent
+  en lecture seule. **Mesure** : `verify:reglages` page D VERT (le canal se lit toujours « signe canal
+  telegram @cedre » dans sa `.rk-reglages-cellule`).
+- **FAIT (en PR) - P1 Moteur : deux zones nommees.** Bandes pleine largeur `.rk-reglages-zone` (fond
+  d'en-tete) : « MOTEUR » (Modele, Niveau de reflexion) et « CAPACITES » (MCP, connecteurs, plugins,
+  skills). Fin du mur uniforme de six libelles au meme poids. La grille du tabpanel garde ses deux
+  tracks (invariant `gridTemplateColumns` du vecteur).
+- **FAIT (en PR) - P1 Arret : zone « Cycle de vie » demarquee.** Sorti du flot des capacites (il etait
+  enterre apres les skills) dans une zone `.rk-reglages-cycle` (fond d'en-tete, filet epais au-dessus,
+  libelle « Cycle de vie / zone sensible »). Bouton conserve UNIQUEMENT dans les reglages. Le mot
+  « arreter » porte toujours l'onglet Moteur (garde du vecteur).
+- **FAIT (en PR) - P2 hierarchie.** Titres de zone `rk-libelle-fort` (bright, 700) contre libelles de
+  bloc `rk-libelle` (dim, 400) : hierarchie par le poids, dans l'esthetique brutaliste.
+- **FAIT (en PR) - P2 vide sous « Niveau de reflexion ».** Modele et Reflexion, deux demi-cellules de
+  hauteurs tres inegales (liste de 4 modeles contre une ligne d'invite), laissaient ~150 px de vide a
+  droite. EMPILES en pleine largeur (`Cellule large`) : le vide disparait, l'ordre vertical dit la
+  dependance (on choisit le modele PUIS son niveau). Pas de remplissage invente (une barre placeholder
+  serait interdite par la doctrine `supportedModels` du code). Lignes de modeles compactees (`py-2.5`
+  -> `py-2`). **Mesure** : hauteur de contenu moteur a 900 px 1488 -> 1562 (+74, cout assume de
+  l'empilement, debord 0).
+- **FAIT (en PR) - Carryover : centrage des libelles d'onglets rendu VISIBLE.** `.rk-reglages-onglets`
+  passe `flex: 1` : les deux onglets se partagent la tete 50/50, libelles centres qui se voient. Avant,
+  la barre epousait le texte, les onglets se serraient a gauche, le centrage etait invisible. Croix de
+  fermeture calee a droite. Decision remontee et validee par Matteo (via Jarvis).
+- **DECISION (P2 fermetures redondantes) : on garde les 3.** REGLAGES (bascule), croix (ferme les
+  reglages), FERMER (ferme la fiche) sont fonctionnellement distinctes. La croix
+  (`aria-label="Fermer les réglages"`) est REQUISE par `verify:reglages` (clic sections 7 + temoin) ;
+  l'oracle du 11/09 les avait deja differenciees (glyphe vs mot). Barre d'onglets pleine largeur -> la
+  croix est desormais clairement rattachee a la tete des reglages. Tranche par Matteo (via Jarvis) :
+  on garde les 3, ne pas toucher AgentPane ni le vecteur.
+- **Mesure globale** : `verify:reglages` VERT (50 checks, 0 echec ; colonnes 2 a 900, 1 a 480/380,
+  debord 0 partout - 900/480/380/1024x700, 0 erreur console, 3 temoins rouges). Captures avant/apres :
+  `docs/conception/rendus/reglages-uiux-{identite,moteur-zones,moteur-reflexion}-{avant,apres}.png`.
+- **HORS PERIMETRE respecte** : libelles/descriptions des modeles (P3 non retenu) intacts ; aucune
+  fonctionnalite retiree ; sidecar/, verify/, AgentPane.tsx non touches.
+- **Recette bureau restante** : `verify:ui` (roster-ui) tourne contre le workspace REEL `~/AgentDesk`
+  de Matteo (mesure du 18/09, memoire `reference_berlioz_verify_agentdesk_vs_temp`) - NON joue headless
+  en session (il ecrirait l'etat de son agent reel). Mes changements ne touchent pas les surfaces
+  roster-ui ; a passer sur le vrai bureau si Matteo le veut.
+
+---
+
 ## 0-quintrigies. REGLAGES D'UN AGENT : de 4 onglets a 2, quatre correctifs (modele a chaud, reflexion, canal, arreter) et une serie de textes retires (2026-09-18) - EN PR, revue demandee a Matteo avant merge
 
 > Ordre `2026-09-18-1429-claudette-reglages-agents-2onglets` (Jarvis, design cadre et valide avec
