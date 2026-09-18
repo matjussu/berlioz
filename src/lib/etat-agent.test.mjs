@@ -48,6 +48,19 @@ test("agent.reveille efface l'endormi", () => {
   assert.equal(statutAffiche(a).cle, STATUS.STOPPED);
 });
 
+test("agent.arrete efface l'endormi ET la file (arrêt explicite, ordre 2onglets)", () => {
+  // Depuis un endormi : la fiche doit lire « arrêté », pas « En pause ».
+  let a = appliquerLifecycle(base, { event: "agent.suspendu", params: { raison: "idle" } });
+  a = appliquerLifecycle(a, { event: "agent.arrete", params: {} });
+  assert.equal(a.suspendu, null);
+  assert.equal(statutAffiche(a).cle, STATUS.STOPPED);
+  // Depuis une file : idem, l'agent n'est plus en file.
+  let b = appliquerLifecycle(base, { event: "agent.start-differe", params: { file: 2 } });
+  b = appliquerLifecycle(b, { event: "agent.arrete", params: {} });
+  assert.equal(b.enFile, null);
+  assert.equal(statutAffiche(b).cle, STATUS.STOPPED);
+});
+
 test("agent.start-differe -> En file (cold-start au plafond), avec la position", () => {
   const a = appliquerLifecycle(base, { event: "agent.start-differe", params: { raison: "plafond", file: 3 } });
   const s = statutAffiche(a);

@@ -1754,7 +1754,7 @@ function demarrerMobile({ port, host, persister = true } = {}) {
     // l'action fait le contraire du bouton. C'est le danger nomme le 22/07
     // ("eteindreAgent -> startAgent") - inerte en prod, load-bearing sous test.
     eteindreAgent: (slug) =>
-      sabotaged("geste-eteindre-rallumer-croises") ? startAgent(slug) : stopAgent(slug),
+      sabotaged("geste-eteindre-rallumer-croises") ? startAgent(slug) : stopAgent(slug, { purge: true }),
     rallumerAgent: (slug) =>
       sabotaged("geste-eteindre-rallumer-croises") ? stopAgent(slug) : startAgent(slug),
     // NO-OP (sabotage geste-confort-noop) : la route repond succes sans ecrire.
@@ -3465,7 +3465,7 @@ async function lancerIntendance(genre, cible, consigne, image) {
   };
 }
 
-function stopAgent(slug) {
+function stopAgent(slug, { purge = false } = {}) {
   const entry = registry.get(slug);
   if (entry?.child && entry.status !== STATUS.STOPPED) {
     entry.child.kill("SIGTERM");
@@ -3479,6 +3479,31 @@ function stopAgent(slug) {
         /* deja mort */
       }
     }, 5000).unref();
+  }
+  // ARRET EXPLICITE (bouton Arreter des reglages, geste "eteindre" du telephone,
+  // ordre 2026-09-18-1429). `purge` n'est passe QUE par ces entrees-la : le stop
+  // interne de suspendAgent (l.303) et l'arret de flotte a la sortie NE purgent
+  // pas - eux ne veulent que couper l'enfant. Ici, on veut en plus que l'agent ne
+  // se reveille pas de sa pause et ne reste pas en file : on le retire des deux,
+  // SANS l'avoir reveille d'abord. Aucune promesse de non-reveil pour autant : un
+  // pair peut toujours le redemarrer a froid (maybeDemarrerParPair, 22/08).
+  if (purge) {
+    const etaitEndormi = suspendus.delete(slug);
+    const iFile = startQueue.indexOf(slug);
+    const etaitEnFile = iFile >= 0;
+    if (etaitEnFile) startQueue.splice(iFile, 1);
+    if (etaitEndormi || etaitEnFile) {
+      // Le sommeil d'un endormi est PERSISTE (sommeil.json) : sans l'effacer, un
+      // redemarrage du superviseur le remettrait en pause. On l'efface - l'agent
+      // reste arrete, il n'est simplement plus "en pause".
+      if (etaitEndormi) marquerReveille(WORKSPACE, slug);
+      // On le DIT au front. Aucun enfant n'est sorti (un endormi / un en-file n'en
+      // a pas), donc aucun agent.status STOPPED ne serait emis autrement, et la
+      // fiche continuerait d'afficher "En pause" / "En file" sur un agent arrete.
+      // agent.arrete efface les drapeaux d'etat fin (etat-agent.mjs).
+      write({ event: "agent.arrete", params: { agent: slug } });
+      write({ event: "agent.status", params: agentStatus(slug) });
+    }
   }
   return agentStatus(slug);
 }
@@ -4516,8 +4541,24 @@ const METHODS = {
       else (classeDuChamp(k) === "confort" ? confort : droits)[k] = v;
     }
     const refuses = [];
-    if (Object.keys(confort).length)
-      refuses.push(...majAgent(agent, confort, "confort", origine ?? "bureau").refuses);
+    if (Object.keys(confort).length) {
+      const r = majAgent(agent, confort, "confort", origine ?? "bureau");
+      refuses.push(...r.refuses);
+      // MODELE A CHAUD (ordre 2026-09-18-1429) : si le modele change ET qu'une
+      // session tourne, on l'applique EN DIRECT (comme /model, via setModel du
+      // SDK) EN PLUS de l'ecrire au disque. L'ecriture sert le PROCHAIN demarrage,
+      // le message sert le TOUR EN COURS. On n'envoie que si le champ n'a pas ete
+      // refuse. Sur un agent arrete, il n'y a rien a basculer : le disque suffit.
+      // On ne PROMET rien ici (fire-and-forget) : la verite reste model_usage.primary,
+      // remesure au fil des tours - si le SDK refuse le geste, l'ecran garde le
+      // vrai modele monte au lieu de mentir (l'enfant journalise le refus).
+      if (Object.hasOwn(confort, "model") && !r.refuses.some((x) => x.champ === "model")) {
+        const entry = registry.get(agent);
+        if (entry?.child && entry.status !== STATUS.STOPPED) {
+          entry.child.send({ type: "set-model", model: confort.model ?? null });
+        }
+      }
+    }
     if (Object.keys(droits).length)
       refuses.push(...majAgent(agent, droits, "droits", origine ?? "bureau").refuses);
     // Un champ inconnu n'est ecrit par aucun des deux verbes ; on le REND a
@@ -4769,7 +4810,7 @@ const METHODS = {
     };
   },
   "agent.start": ({ agent }) => startAgent(agent),
-  "agent.stop": ({ agent }) => stopAgent(agent),
+  "agent.stop": ({ agent }) => stopAgent(agent, { purge: true }),
   // ENDORMIR MAINTENANT (C4). Distinct d'agent.stop : un agent ENDORMI se
   // reveille sur un message entrant (il entre dans `suspendus`, son etat est
   // persiste) ; un agent ARRETE reste arrete. C'est toute la difference, et

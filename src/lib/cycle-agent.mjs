@@ -59,23 +59,21 @@ export function gestesCycle(agent, { sante = null } = {}) {
     case STATUS.STARTING:
       return { principal: pause(false, "Il démarre : il pourra être mis en pause une fois démarré."), arreter: ARRET_OK };
     case "endormi":
-      return {
-        principal: null,
-        arreter: arretRefuse("En pause : il se réveille au premier message. Reprenez-le pour pouvoir l'arrêter."),
-      };
+      // ORDRE 2onglets (18/09) : Arreter est OFFERT sur un endormi. Le couper ne
+      // demande plus de le reveiller d'abord - stopAgent(purge) le retire de
+      // suspendus et efface son sommeil persiste, sans reveil. Aucune promesse de
+      // non-reveil : un pair peut toujours le redemarrer a froid (22/08).
+      return { principal: null, arreter: ARRET_OK };
     case "en-file":
-      return { principal: null, arreter: arretRefuse("En file : il démarrera dès qu'un créneau se libère.") };
+      // Idem : Arreter le retire de la file (startQueue) au lieu de l'y laisser.
+      return { principal: null, arreter: ARRET_OK };
     case STATUS.STOPPED:
       return { principal: null, arreter: arretRefuse("En pause : son processus est déjà coupé.") };
     case STATUS.ERROR:
-      return {
-        principal: null,
-        arreter: arretRefuse(
-          agent?.status === STATUS.STOPPED
-            ? "En erreur : son processus est déjà coupé."
-            : "En erreur : relancez-le pour pouvoir l'arrêter.",
-        ),
-      };
+      // Sortie en echec : le processus est deja coupe (child.on("exit") -> STOPPED,
+      // quelle que soit la cause). Rien a couper, et surtout : on n'instruit PLUS
+      // de le relancer avant de l'arreter (ordre 2onglets, "sans reveil prealable").
+      return { principal: null, arreter: arretRefuse("En erreur : son processus est déjà coupé.") };
     default: {
       // Statut absent : on ne sait rien de lui, aucun geste n'est offert.
       const raison = "État inconnu : aucun geste n'est offert.";

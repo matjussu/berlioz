@@ -82,14 +82,6 @@ interface VueMcp {
   providers?: Record<string, string>;
 }
 
-const dateCourte = (iso: string | null) => {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? null
-    : d.toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
-};
-
 export function McpAgent({
   agent,
   providers,
@@ -224,22 +216,6 @@ export function McpAgent({
             ? "aucun déclaré"
             : `${noms.length} déclaré${noms.length > 1 ? "s" : ""} · ${vue.monte.length} démarrera${vue.monte.length > 1 ? "ient" : ""}`
         }
-        enTete={
-          /* LA PHRASE QUI EMPECHE LE MALENTENDU, repliee mais atteignable. Le
-             libelle du depliant porte deja l'essentiel : qui n'ouvre jamais ce
-             detail lit quand meme la seule chose qui pouvait le tromper. */
-          <details className="rk-prose">
-            <summary className="cursor-pointer text-rk-dim transition-colors hover:text-rk-bright">
-              Valider, c’est dire que vous les avez vus - pas qu’ils sont sûrs
-            </summary>
-            <p className="mt-2">
-              Roster compare une empreinte de ce qui est déclaré. Il ne regarde pas ce que la
-              commande fait, ne résout pas le binaire, ne contrôle aucune signature. Tant que
-              l’empreinte concorde, ces serveurs démarrent avec l’agent ; dès que la déclaration
-              change, plus rien ne démarre tant que vous ne l’avez pas revue.
-            </p>
-          </details>
-        }
       >
         {vue.etat === ETAT.ILLISIBLE && (
           <p className="rk-prose rk-prose-fort">
@@ -336,13 +312,6 @@ export function McpAgent({
             </p>
           ))}
 
-        {vue.etat === ETAT.VALIDE && (
-          <p className="rk-prose">
-            Vus et validés le {dateCourte(vue.valide_le) ?? "—"}. Ils démarreront au prochain
-            lancement de {agent.name}.
-          </p>
-        )}
-
         {/* CE QU'UNE PEREMPTION NE FAIT PAS, et c'est la phrase la plus
             importante de l'ecran : une session vivante garde la surface avec
             laquelle elle a demarre. Sans elle, le rouge ci-dessus se lit
@@ -353,12 +322,6 @@ export function McpAgent({
             les serveurs lancés avec sa session en cours continuent de s’exécuter jusqu’à son
             arrêt.
           </p>
-        )}
-
-        {vue.empreinte && (
-          <div className="font-mono text-[11px] break-all text-rk-ghost">
-            empreinte montrée : {vue.empreinte.slice(0, 19)}…
-          </div>
         )}
 
         {gestePossible && (

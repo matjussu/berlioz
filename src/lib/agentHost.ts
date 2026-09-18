@@ -855,6 +855,9 @@ export type HostEvent =
   // sans effet d'affichage (l'agent reste Endormi, réveil reporté).
   | { event: "agent.suspendu"; params: { agent: string; raison: string } }
   | { event: "agent.reveille"; params: { agent: string } }
+  // Arrêt EXPLICITE d'un endormi / en-file (bouton Arrêter des réglages) : efface
+  // les drapeaux d'état fin. Émis par stopAgent(purge) (ordre 2onglets, 18/09).
+  | { event: "agent.arrete"; params: { agent: string } }
   | { event: "agent.reveil-differe"; params: { agent: string; raison: string } }
   | { event: "agent.start-differe"; params: { agent: string; raison: string; file: number; dispo?: number | null; plancher?: number | null } }
   | { event: "agent.start-refuse"; params: { agent: string; raison: string; dispo: number | null; plancher: number | null } }

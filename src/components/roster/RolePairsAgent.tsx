@@ -130,9 +130,6 @@ export function RolePairsAgent({
           aria-label="Rôle de l'agent"
           onChange={(e) => setRole(e.target.value)}
         />
-        <p className="rk-prose text-rk-dim">
-          Texte libre. C'est ce que les autres agents voient de lui dans leur annuaire, pour savoir à qui confier quoi.
-        </p>
         <div className="flex items-center gap-3">
           <button type="button" className="rk-btn" disabled={!roleModifie} onClick={enregistrerRole}>
             Enregistrer le rôle
@@ -149,11 +146,6 @@ export function RolePairsAgent({
             {(brouillon ?? []).length} pair{(brouillon ?? []).length > 1 ? "s" : ""}
           </span>
         </div>
-        <p className="rk-prose text-rk-dim">
-          Qui cet agent peut écrire ET réveiller. Le lien est <strong className="text-rk-bright">bidirectionnel</strong> :
-          cocher un pair ici ouvre le canal des deux côtés, il apparaîtra chez lui aussi - pas besoin de refaire la manip.
-        </p>
-
         {!brouillon ? (
           <p className="rk-prose">{erreur ? `Lecture impossible : ${erreur}` : "Lecture des pairs…"}</p>
         ) : candidats.length === 0 ? (

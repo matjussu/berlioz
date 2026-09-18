@@ -36,7 +36,7 @@ try {
 
   await ouvrirAgent(s.page, SLUG);
   await s.page.click(`button[aria-label='Réglages de ${SLUG}']`);
-  await ongletReglagesAgent(s.page, "capacites");
+  await ongletReglagesAgent(s.page, "moteur"); // capacites fusionne dans Moteur (ordre 2onglets)
   await s.page.waitForFunction(() => document.querySelector('[data-surface="plugins-skills-agent"]') !== null, { timeout: 20_000 });
 
   // ---------- P1 : la section liste les plugins du catalogue ----------
@@ -82,9 +82,10 @@ try {
     "P2bis: la carte porte le nom de la marque et le nom lisible du plugin"
   );
 
-  // ---------- P3 : le sens "ne charge QUE ses plugins" est dit ----------
-  const texte = (await s.page.innerText('[data-surface="plugins-skills-agent"]')).toLowerCase();
-  check(/ne charge que|contexte/.test(texte), "P3: l'ecran explique que l'agent ne charge que ses plugins (separation de contexte)");
+  // P3 RETIRE (ordre 2026-09-18-1429) : la phrase d'en-tete « ne charge que ses
+  // plugins cochés. Le contexte des plugins non cochés ne se charge pas... » est
+  // supprimee par decision de Matteo. Les CASES restent (testees par P4/P5) ; seul
+  // le texte explicatif part.
 
   // ---------- P4 : retirer un plugin -> effet differe annonce ----------
   check(attrVercel === "oui", "P4 (pre): vercel attribue avant retrait");

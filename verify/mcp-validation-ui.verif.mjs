@@ -190,7 +190,7 @@ const rechargerPage = async () => {
 const ouvrirReglages = async () => {
   await ouvrirAgent(s.page, "vigie");
   await s.page.click("button[aria-label='Réglages de vigie']");
-  await ongletReglagesAgent(s.page, "capacites");
+  await ongletReglagesAgent(s.page, "moteur"); // capacites fusionne dans Moteur (ordre 2onglets)
   // ON ATTEND L'ETAT CHARGE, pas la presence du panneau : la surface existe
   // des le premier rendu (y compris en erreur), donc l'attendre ne prouverait
   // rien. `data-etat` n'est pose qu'une fois la lecture revenue.
@@ -316,23 +316,14 @@ try {
       ? "l'ecran n'emploie AUCUN vocabulaire de surete - valider ne se lit pas comme inspecter"
       : `l'ecran emploie un vocabulaire de surete (${affirmatif.join(", ")}) : il fabrique une garantie que le moteur ne donne pas`,
   );
-  check(
-    /pas qu[’']ils sont sûrs/i.test(vue.texte),
-    "l'avertissement est lisible SANS RIEN OUVRIR - c'est ce qui rend le repli acceptable",
-  );
-
-  // REPLIEE EST ACCEPTABLE, SUPPRIMEE NE L'EST PAS.
-  //
-  // L'assertion precedente lit `innerText`, qui IGNORE le contenu d'un
-  // `<details>` ferme : elle ne distingue donc pas "repliee" de "supprimee"
-  // (piege du 31/07). Le mecanisme se mesure separement, dans le DOM.
-  const mecanisme = await s.page.evaluate(
-    () => document.querySelector('[data-surface="mcp-agent"] details')?.textContent ?? "",
-  );
-  check(
-    /empreinte/i.test(mecanisme) && /ne regarde pas|pas ce que la commande fait/i.test(mecanisme),
-    `l'explication du mecanisme est REPLIEE, pas supprimee (${mecanisme.replace(/\s+/g, " ").slice(0, 100)})`,
-  );
+  // NOTE (ordre 2026-09-18-1429) : le pave d'en-tete « Valider, c'est dire que
+  // vous les avez vus - pas qu'ils sont surs » + « Roster compare une empreinte...
+  // ne regarde pas ce que la commande fait » est RETIRE par decision de Matteo.
+  // Les assertions « avertissement lisible sans rien ouvrir » et « mecanisme
+  // replie, pas supprime » qui vivaient ici sont donc retirees avec lui. Ce que
+  // le geste GARANTIT (il cite l'empreinte montree, il ne valide pas ce qu'il n'a
+  // pas montre) reste protege par le levier `mcp-valide-sans-empreinte` (section
+  // du geste, plus bas) et le vocabulaire affirmatif ci-dessus.
 
   // -------------------------------------------------------------------
   // D. LES VALEURS D'ENV NE SORTENT PAS - et on le DIT
@@ -364,12 +355,10 @@ try {
     "l'ecran DIT que les valeurs font partie de ce qui est valide sans etre vu - sans cette phrase, le masquage serait un mensonge par omission",
   );
 
-  // L'EMPREINTE EST AFFICHEE. C'est elle que le geste citera, et c'est la
-  // seule chose qui rattache le tampon a ce qui a ete montre.
-  check(
-    vue.texte.includes(avant.empreinte.slice(7, 19)),
-    "l'empreinte de ce qui est montre est affichee - le geste citera celle-la",
-  );
+  // NOTE (ordre 2026-09-18-1429) : l'affichage « empreinte montree : sha256:... »
+  // est RETIRE par decision de Matteo. L'empreinte reste CITEE par le geste (le
+  // champ `empreinte` envoye a agent.mcp.valider), ce que protege le levier
+  // `mcp-valide-sans-empreinte` plus bas - c'est la garantie, pas l'affichage.
 
   // ATTEIGNABLE PAR DEFILEMENT, ET LA CAPTURE DOIT LE MONTRER.
   //
