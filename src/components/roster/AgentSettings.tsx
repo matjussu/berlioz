@@ -58,11 +58,9 @@ import {
   type ObservedState,
 } from "@/lib/agentHost";
 import type { ChannelView } from "@/hooks/useRoster";
-import { formatRelative } from "@/lib/format";
 import { STATUS } from "@/lib/status-agent.mjs";
 import { gestesCycle } from "@/lib/cycle-agent.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
-import { DroitsAgent } from "./DroitsAgent";
 import { RolePairsAgent } from "./RolePairsAgent";
 import { McpAgent } from "./McpAgent";
 import { ConnecteursAgent } from "./ConnecteursAgent";
@@ -102,12 +100,15 @@ const LIBELLES_EFFORT: Record<string, string> = {
   max: "Maximal",
 };
 
-/** Les quatre onglets, et les brouillons qui allument le point orange de chacun. */
+/** Les deux onglets, et les brouillons qui allument le point orange de chacun.
+ *  Refonte 4 -> 2 onglets (ordre 2026-09-18-1429, design validé avec Matteo) :
+ *  Identité absorbe le Réseau (rôle + pairs), Moteur absorbe les Capacités
+ *  (connecteurs, plugins/skills, validation MCP). Le brouillon "droits" a disparu
+ *  avec le panneau "Sans approbation" (DroitsAgent retiré). "role-pairs" allume
+ *  donc désormais le point de l'onglet Identité. */
 const ONGLETS = [
-  { id: "identite", libelle: "Identité", brouillons: ["claude-md"] },
+  { id: "identite", libelle: "Identité", brouillons: ["claude-md", "role-pairs"] },
   { id: "moteur", libelle: "Moteur", brouillons: [] },
-  { id: "capacites", libelle: "Capacités", brouillons: ["droits"] },
-  { id: "reseau", libelle: "Réseau", brouillons: ["role-pairs"] },
 ] as const;
 type IdOnglet = (typeof ONGLETS)[number]["id"];
 
@@ -198,7 +199,6 @@ export function AgentSettings({
       setBrouillons((b) => (Boolean(b[cle]) === modifie ? b : { ...b, [cle]: modifie })),
     [],
   );
-  const signalerDroits = useCallback((m: boolean) => signaler("droits", m), [signaler]);
   const signalerRolePairs = useCallback((m: boolean) => signaler("role-pairs", m), [signaler]);
   // UNE ECRITURE REUSSIE, et si son effet attend le prochain demarrage de CET
   // agent. Le role, lui, n'attend rien de lui : il entre dans l'annuaire de ses
@@ -336,26 +336,12 @@ export function AgentSettings({
     refsOnglets.current[id]?.focus();
   };
 
-  const t = observed?.tooling;
   // MODELE REELLEMENT MONTE (D5) : cle primaire de result.modelUsage, jamais
   // l'echo system/init (observed.model). Turn-requiring (null tant qu'aucun
   // tour). Le levier "barre-modele-echo" fait retomber sur l'echo (falsif).
   const modeleReel = uiSabotaged("barre-modele-echo")
     ? observed?.model
     : observed?.model_usage?.primary;
-  const utilises = new Map((t?.tools_used ?? []).map((u) => [u.name, u.count]));
-  const disponibles = t?.tools_available_names ?? [];
-  const mcp = t?.mcp_servers ?? [];
-  const skillsUtilises = new Set(t?.skills_used ?? []);
-  const skillsDispo = t?.skills_available_names ?? [];
-
-  // Une seule liste : outils, skills et MCP, chacun marque utilise ou non.
-  const lignes = [
-    ...disponibles.map((n) => ({ nom: n, type: "outil", fois: utilises.get(n) ?? 0 })),
-    ...skillsDispo.map((n) => ({ nom: n, type: "skill", fois: skillsUtilises.has(n) ? 1 : 0 })),
-    ...mcp.map((m) => ({ nom: m.name, type: "mcp", fois: m.called ? 1 : 0 })),
-  ];
-  const nbUtilises = lignes.filter((l) => l.fois > 0).length;
 
   const dossier = fichier ? fichier.path.replace(/\/CLAUDE\.md$/, "") : null;
   const nomFichier = fichier ? (fichier.path.split("/").pop() ?? "CLAUDE.md") : "CLAUDE.md";
@@ -493,9 +479,12 @@ export function AgentSettings({
                   </span>
                 </button>
               </div>
-              <span className="text-[11.5px] text-rk-ghost">
-                {etat ?? (fichier ? `Enregistré automatiquement dans ${nomFichier}` : "Lecture…")}
-              </span>
+              {/* On n'affiche que l'état de sauvegarde (« modifié… » / « Enregistré »)
+                  et la lecture initiale. Le texte de repos « Enregistré
+                  automatiquement dans … » est retiré (ordre 2onglets). */}
+              {(etat || !fichier) && (
+                <span className="text-[11.5px] text-rk-ghost">{etat ?? "Lecture…"}</span>
+              )}
             </Cellule>
 
             {/* Canal : LECTURE SEULE. Rattacher un canal exige un jeton, donc
@@ -519,9 +508,6 @@ export function AgentSettings({
                     <span className="flex-1 text-[13px] text-rk-mid">Aucun canal rattaché</span>
                   )}
                 </div>
-                <span className="mt-1.5 block text-[11px] text-rk-ghost">
-                  Le rattachement se fait à la création du canal (jeton requis).
-                </span>
               </Bloc>
             </Cellule>
 
@@ -534,12 +520,22 @@ export function AgentSettings({
               <Bloc titre="Signe">
                 <div className="flex items-center gap-3.5">
                   <AgentAvatar slug={agent.slug} taille={44} etat="actif" />
-                  <span className="rk-prose text-[12px]">
-                    Dérivé du nom technique de l'agent. Il est le même partout, et il ne change
-                    jamais.
-                  </span>
                 </div>
               </Bloc>
+            </Cellule>
+
+            {/* ===== RÉSEAU, fusionné dans Identité (ordre 2onglets) =====
+                Le rôle et les pairs : qui il est pour les autres, et avec qui il
+                parle. `agents` sert au picker : on ne relie qu'à des agents
+                EXISTANTS, jamais une référence tapée à la main. */}
+            <Cellule large>
+              <RolePairsAgent
+                agent={agent}
+                agents={agents}
+                onChanged={onChanged}
+                onBrouillon={signalerRolePairs}
+                onEcrit={compter}
+              />
             </Cellule>
           </>,
         )}
@@ -573,18 +569,23 @@ export function AgentSettings({
                     {listeModeles.modeles.map((m) => {
                       const libelle = LIBELLES_MODELES[m.id];
                       const nom = libelle?.nom ?? m.display_name ?? m.id;
+                      // La case cochée suit le modèle DÉCLARÉ (choix instantané au
+                      // clic, et ce qui tournera). Le modèle RÉELLEMENT monté
+                      // (modeleReel) est dit à part sous la liste quand il diffère
+                      // encore - le temps que le changement à chaud soit pris.
                       const actif = (agent.model ?? null) === m.id;
                       return (
                         <button
                           key={m.id}
                           type="button"
                           onClick={() => {
+                            // majFiche écrit le modèle au disque ET, si l'agent
+                            // tourne, le moteur l'applique à CHAUD (setModel, comme
+                            // /model) : plus de « prochain démarrage ». La case
+                            // suivra le modèle vivant dès le prochain tour ; le
+                            // message donne le retour immédiat.
                             majFiche({ model: m.id });
-                            setEtatModele(
-                              agent.status === STATUS.STOPPED
-                                ? `Modèle : ${nom}`
-                                : `Modèle : ${nom} · prendra effet au prochain démarrage`,
-                            );
+                            setEtatModele(`Modèle : ${nom}`);
                           }}
                           className={[
                             "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 text-left transition-colors first:border-t-0",
@@ -661,28 +662,31 @@ export function AgentSettings({
                 else note = "";
 
                 const choisissable = Boolean(cap?.connu && cap.supporte && cap.niveaux.length);
+                // LE DÉFAUT PRÉSÉLECTIONNÉ (ordre 2026-09-18-1429) : le pseudo-choix
+                // « Défaut du SDK » est retiré. Quand aucun effort n'est enregistré
+                // (agent.effort null), on coche le défaut du SDK, qui est medium
+                // (décision de Matteo). On ne le coche QUE s'il est dans les niveaux
+                // MESURÉS pour ce modèle - sinon rien n'est coché plutôt que
+                // d'inventer une case que le modèle ne gère pas.
+                const niveauDefaut = cap?.niveaux.includes("medium") ? "medium" : null;
+                const niveauCoche = agent.effort ?? niveauDefaut;
 
                 return (
                   <Bloc titre="Niveau de réflexion">
                     {choisissable && (
                       <div role="radiogroup" aria-label="Niveau de réflexion" className="rk-segments">
-                        {/* "Défaut du SDK" est un choix a part entiere : il rend
-                            la main plutot que d'imposer une valeur devinee. */}
-                        {[null, ...cap!.niveaux].map((niveau) => {
-                          const actif = (agent.effort ?? null) === niveau;
-                          const libelle =
-                            niveau === null
-                              ? "Défaut du SDK"
-                              : (LIBELLES_EFFORT[niveau] ?? niveau);
+                        {cap!.niveaux.map((niveau) => {
+                          const actif = niveauCoche === niveau;
+                          const libelle = LIBELLES_EFFORT[niveau] ?? niveau;
                           return (
                             <button
-                              key={niveau ?? "defaut"}
+                              key={niveau}
                               type="button"
                               role="radio"
                               aria-checked={actif}
-                              aria-label={niveau === null ? libelle : `${libelle} (${niveau})`}
+                              aria-label={`${libelle} (${niveau})`}
                               title={libelle}
-                              data-niveau={niveau ?? "defaut"}
+                              data-niveau={niveau}
                               onClick={() => {
                                 majFiche({ effort: niveau });
                                 setEtatEffort(
@@ -693,7 +697,7 @@ export function AgentSettings({
                               }}
                               className="rk-segment"
                             >
-                              {niveau ?? "défaut"}
+                              {niveau}
                             </button>
                           );
                         })}
@@ -712,14 +716,27 @@ export function AgentSettings({
                         non appliqué avec ce modèle.
                       </span>
                     )}
-                    {capacites?.mesure && capacites.mesure_a && choisissable && (
-                      <span className="mt-1 block text-[11px] text-rk-ghost">
-                        Capacités mesurées auprès du SDK {formatRelative(capacites.mesure_a)}.
-                      </span>
-                    )}
                   </Bloc>
                 );
               })()}
+            </Cellule>
+
+            {/* ===== CAPACITÉS, fusionnées dans Moteur (ordre 2onglets) =====
+                Serveurs MCP, connecteurs et plugins/skills : ce que l'agent peut
+                exécuter, voir et charger. L'ordre descend par ce que le réglage
+                engage (un MCP EXÉCUTE une commande, un connecteur décide de ce qu'il
+                PEUT VOIR, un plugin de ce qu'il CHARGE). Le panneau « Sans
+                approbation » (DroitsAgent) est RETIRÉ : auto-mode partout. Le
+                registre `providers` est chargé une fois par le panneau et descendu
+                aux trois sections. */}
+            <Cellule>
+              <McpAgent agent={agent} providers={providers} onEcrit={compter} />
+            </Cellule>
+            <Cellule>
+              <ConnecteursAgent agent={agent} providers={providers} onEcrit={compter} />
+            </Cellule>
+            <Cellule large>
+              <PluginsSkillsAgent agent={agent} providers={providers} onEcrit={compter} />
             </Cellule>
 
             {/* ARRETER (ordre 2026-09-15-2053) : descendu de l'en-tete de la fiche,
@@ -754,114 +771,7 @@ export function AgentSettings({
               </Cellule>
             )}
 
-            {/* ---------- VU EN DERNIERE SESSION ----------
-                CE BLOC N'EST PAS DE LA CONFIGURATION, et son ancien titre le
-                laissait croire. C'est une MESURE DE SESSION (system/init du
-                SDK) : pour un agent arrete, il decrit la DERNIERE session, pas
-                l'etat courant. Il DIT ce qu'il est dans son titre, et il est
-                REPLIE par defaut (09/09) : un temoin n'a pas a occuper l'ecran.
-
-                Il reste a plat, sans cartes par marque : les noms qu'il porte
-                viennent de mcpServerStatus et ne sont PAS les ids des
-                catalogues - les grouper demanderait un second mapping, sur des
-                noms qu'aucun catalogue ne gouverne. */}
-            <Cellule large>
-              <details data-bloc="vu-derniere-session" className="group">
-                <summary className="mb-2.5 flex cursor-pointer items-baseline justify-between list-none">
-                  <span className="rk-libelle">Vu en dernière session</span>
-                  <span className="text-[11px] text-rk-faint">
-                    {lignes.length > 0 ? `${nbUtilises} utilisés / ${lignes.length}` : "rien mesuré"}
-                  </span>
-                </summary>
-                <div className="flex flex-col gap-2.5">
-                  {lignes.length === 0 ? (
-                    // Rien de MESURE : on le dit, on n'affiche pas une liste vide
-                    // comme si l'agent n'avait aucun outil.
-                    <p className="text-[12px] leading-relaxed text-rk-faint">
-                      Rien de mesuré pour l'instant. La liste des outils disponibles est fournie par
-                      la session elle-même : elle apparaîtra au premier démarrage de {agent.name}.
-                    </p>
-                  ) : (
-                    <>
-                      <div className="flex max-h-56 flex-col overflow-y-auto border border-rk-line">
-                        {lignes.map((l) => (
-                          <div
-                            key={`${l.type}-${l.nom}`}
-                            className="flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 first:border-t-0"
-                          >
-                            <span className="flex-1 truncate text-[12px] text-rk-strong">
-                              {l.nom}
-                            </span>
-                            {l.fois > 0 ? (
-                              <span className="flex-none text-[11px] text-rk-mid">
-                                {l.type === "outil" ? `utilisé · ${l.fois} fois` : "utilisé"}
-                              </span>
-                            ) : (
-                              <span className="flex-none text-[11px] text-rk-ghost">disponible</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                      {/* PROVENANCE : c'est une mesure de session, pas la config. */}
-                      <span className="mt-1.5 block text-[11px] text-rk-ghost">
-                        Mesuré lors de la dernière session
-                        {t?.measured_at ? ` · ${formatRelative(t.measured_at)}` : ""}
-                      </span>
-                    </>
-                  )}
-                </div>
-              </details>
-            </Cellule>
           </>,
-        )}
-
-        {/* ================= CAPACITES =================
-            LES DROITS EN TETE : c'est le seul reglage de cet ecran qui touche
-            a ce qu'un agent peut faire sans qu'on le lui demande. Le ranger
-            avec le modele et l'effort - qui sont du confort - l'aurait fait
-            lire comme une preference de plus.
-
-            PUIS LES QUATRE SECTIONS PAR TYPE (#162), DANS LEUR ORDRE, qui
-            n'est pas alphabetique : il descend par ce que le reglage engage.
-            Un serveur MCP EXECUTE une commande, un connecteur decide de ce que
-            l'agent PEUT VOIR, un plugin de ce qu'il CHARGE, un skill de ce
-            qu'il sait faire. Le registre `providers` descend d'ici : une seule
-            requete pour les trois sections. */}
-        {panneau(
-          "capacites",
-          <>
-            <Cellule large>
-              <DroitsAgent agent={agent} onBrouillon={signalerDroits} onEcrit={compter} />
-            </Cellule>
-            <Cellule>
-              <McpAgent agent={agent} providers={providers} onEcrit={compter} />
-            </Cellule>
-            <Cellule>
-              <ConnecteursAgent agent={agent} providers={providers} onEcrit={compter} />
-            </Cellule>
-            <Cellule large>
-              <PluginsSkillsAgent agent={agent} providers={providers} onEcrit={compter} />
-            </Cellule>
-          </>,
-        )}
-
-        {/* ================= RESEAU =================
-            Le role et les pairs : qui il est pour les autres, et avec qui il
-            parle. Les pairs sont une PERMISSION (communiquer ET reveiller) ;
-            le role vit avec eux parce que c'est ce que les pairs voient de
-            l'agent. `agents` sert au picker : on ne relie qu'a des agents
-            EXISTANTS, jamais une reference tapee a la main. */}
-        {panneau(
-          "reseau",
-          <Cellule large>
-            <RolePairsAgent
-              agent={agent}
-              agents={agents}
-              onChanged={onChanged}
-              onBrouillon={signalerRolePairs}
-              onEcrit={compter}
-            />
-          </Cellule>,
         )}
       </div>
 

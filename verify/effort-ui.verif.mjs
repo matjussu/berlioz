@@ -73,7 +73,11 @@ async function lireBlocEffort(page) {
     const texte = bloc?.innerText ?? "";
     // Un "curseur" = un bouton de niveau reellement cliquable dans ce bloc.
     const boutons = bloc ? [...bloc.querySelectorAll("button")].length : 0;
-    return { texte, boutons };
+    // Le niveau PRESELECTIONNE (aria-checked). Depuis l'ordre 2onglets, plus de
+    // pseudo-choix « defaut » : quand aucun effort n'est enregistre, on coche le
+    // defaut reel du SDK (medium).
+    const coche = bloc?.querySelector('[role="radio"][aria-checked="true"]')?.getAttribute("data-niveau") ?? null;
+    return { texte, boutons, coche };
   });
 }
 
@@ -97,17 +101,22 @@ try {
   await settle(s.page, { extraMs: 400 });
   const opus = await lireBlocEffort(s.page);
 
+  // Ordre 2onglets : le pseudo-choix « defaut » est retire. Opus gere les 5
+  // niveaux mesures (low, medium, high, xhigh, max), donc 5 boutons - plus le 6e
+  // « defaut » d'avant.
   check(
-    opus.boutons >= 6,
-    `Opus : les niveaux mesures sont proposes (${opus.boutons} choix, defaut SDK inclus)`
+    opus.boutons === 5,
+    `Opus : les 5 niveaux mesures sont proposes, sans pseudo-choix « defaut » (${opus.boutons} choix)`
   );
   check(
     opus.texte.includes("xhigh"),
     "Opus : le niveau xhigh mesure est bien offert"
   );
+  // Le defaut REEL (medium) est PRESELECTIONNE quand l'agent n'a pas d'effort
+  // enregistre (ordre 2onglets), au lieu de ne rien cocher ou d'un bouton « defaut ».
   check(
-    opus.texte.includes("mesurées auprès du SDK"),
-    "Opus : l'ecran dit que la capacite est MESUREE (pas supposee)"
+    opus.coche === "medium",
+    `Opus : le defaut reel (medium) est preselectionne (coche : ${opus.coche})`
   );
   await s.page.screenshot({ path: "verify/captures/effort-5a-supporte.png" });
 

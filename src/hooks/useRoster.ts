@@ -380,7 +380,8 @@ function reducer(state: RosterState, action: Action): RosterState {
         case "agent.reveille":
         case "agent.reveil-differe":
         case "agent.start-differe":
-        case "agent.start-refuse": {
+        case "agent.start-refuse":
+        case "agent.arrete": {
           const slug = ev.params.agent;
           const agent = state.agents[slug];
           if (!agent) return state;
@@ -1119,15 +1120,45 @@ async function loadLists(dispatch: Dispatch<Action>) {
   // donc un ecran qui affirme qu'aucun arbitrage n'attend alors qu'il n'a rien
   // pu lire. `loadArbitrages` distingue les deux.
   await loadArbitrages(dispatch);
-  // channel.status exige un connector connu ; sans liste de canaux exposee, on
-  // s'appuie sur les evenements channel.* emis a l'execution. Vide au demarrage
-  // = "aucun canal connu", ce qui est la verite tant qu'aucun n'a signale.
+  // LES CANAUX AU DEMARRAGE (ordre 2026-09-18-1429, correctif « Aucun canal
+  // rattaché »). Avant, cette liste etait VIDE au boot et ne se remplissait qu'au
+  // premier evenement channel.down / channel.status - or channel.status n'est
+  // JAMAIS emis en evenement (mesure : seul channel.heartbeat/down/error le sont),
+  // donc un canal SAIN n'apparaissait jamais et la fiche affichait « Aucun canal
+  // rattache » alors qu'il existait. On lit donc la liste des canaux (channel.list
+  // = verite du disque : slug + agent + started) puis, pour chaque canal DEMARRE,
+  // son etat mesure (channel.status -> etatCanal, meme forme que ChannelStatus).
+  // Un canal non demarre est synthetise « coupe » sans appeler channel.status,
+  // qui leverait (getConnector exige un connecteur en memoire). Les evenements
+  // channel.* raffinent ensuite l'etat a l'execution.
+  // Forme de channel.list (verite du disque) : slug du connecteur, agent lie,
+  // et s'il est demarre. `unreadable` marque un connector.json illisible.
+  const canaux = await safe<{ slug: string; agent: string | null; started?: boolean; unreadable?: boolean }[]>(
+    "channel.list",
+    undefined,
+    [],
+  );
+  const channels = await Promise.all(
+    (canaux ?? []).map((c) => {
+      const coupe: ChannelStatus = {
+        slug: c.slug,
+        agent: c.agent ?? "",
+        channel_id: "",
+        running: false,
+        last_heartbeat: null,
+        consecutive_errors: 0,
+      };
+      return c.started
+        ? safe<ChannelStatus>("channel.status", { connector: c.slug }, coupe)
+        : Promise.resolve(coupe);
+    }),
+  );
   dispatch({
     type: "lists",
     agents: agents ?? [],
     projects: projects ?? [],
     approvals: approvals ?? [],
     observed: observed ?? [],
-    channels: [],
+    channels,
   });
 }

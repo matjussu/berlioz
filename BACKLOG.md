@@ -47,6 +47,68 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-quintrigies. REGLAGES D'UN AGENT : de 4 onglets a 2, quatre correctifs (modele a chaud, reflexion, canal, arreter) et une serie de textes retires (2026-09-18) - EN PR, revue demandee a Matteo avant merge
+
+> Ordre `2026-09-18-1429-claudette-reglages-agents-2onglets` (Jarvis, design cadre et valide avec
+> Matteo). Branche `refactor/reglages-agent-2onglets`, base `main` `35cf988`. Touche
+> `src/components/roster/` et le moteur (`supervisor.mjs`, `agent-child.mjs`, `cycle-agent.mjs`,
+> `etat-agent.mjs`) pour le modele a chaud et l'arret d'un endormi. Verifie par les vecteurs du
+> projet (harnais partage `.claude/verify-kit/`), chacun falsifie ; chromium headless.
+
+- **FAIT (en PR) - Structure : 2 onglets au lieu de 4.** Identite absorbe le Reseau (role + pairs,
+  `RolePairsAgent`) ; Moteur absorbe les Capacites (`McpAgent`, `ConnecteursAgent`,
+  `PluginsSkillsAgent`). Le panneau « Sans approbation » (composant `DroitsAgent` + son montage + le
+  vecteur mort `droits-agent.verif.mjs`) est SUPPRIME - auto-mode partout (decision Matteo). Points
+  orange recables : `claude-md` et `role-pairs` allument Identite, le brouillon `droits` disparait.
+  Libelles d'onglets centres (`.rk-reglages-onglet` flex:1 + justify-center). Bloc « Vu en derniere
+  session » retire. **Mesure** : `verify:reglages` VERT (2 onglets, sections dans le bon onglet,
+  capacites sous Moteur sans droits, layout 900/480/380 a 2 onglets, pied, points pairs+claude-md,
+  replie/deplie, bascule/echap ; 3 temoins rouges).
+- **FAIT (en PR) - Fix modele A CHAUD, comme /model.** Mesure prealable (rule 13, remontee a Jarvis
+  AVANT de construire) : `@anthropic-ai/claude-agent-sdk@0.3.215` expose `Query.setModel(model?)` en
+  streaming input mode (sdk.d.ts:2294), et Berlioz monte deja la session ainsi
+  (`query({ prompt: messageGenerator() })`, agent-child.mjs). Cablage : `agent.update` route le
+  changement de modele vers l'enfant vivant (`set-model` IPC) EN PLUS de l'ecrire au disque ;
+  l'enfant appelle `stream.setModel` ; le front retire « prendra effet au prochain demarrage » et
+  note « Session en cours sur <modele reel> » (model_usage.primary) tant que la bascule n'a pas
+  pris. **Anti-faux-vert (dit tel quel)** : le vrai bout-en-bout - le prochain tour d'un vrai agent
+  tourne sur le nouveau modele - EXIGE une session Claude reelle (quota) et n'est PAS verifiable en
+  headless. Le cablage est couvert (vecteur `pont-child-modele-croise`/D1), l'affichage sur le
+  bureau ; le swap live sur un tour vivant reste a la recette bureau.
+- **FAIT (en PR) - Fix reflexion : pseudo-choix « defaut » retire, defaut reel presel.** La barre
+  n'a plus que les niveaux MESURES (`cap.niveaux`) ; sans effort enregistre, on coche medium (defaut
+  du SDK, decision Matteo ; seulement s'il est dans les niveaux mesures). **Mesure** : `test:effort`
+  (unit) VERT (E3/E4/E5) ; le vecteur `verify:effort` est mis a jour (Opus : 5 niveaux sans
+  « defaut » + medium presel ; Haiku : aucun curseur) MAIS **non joue en headless ici** : il tourne
+  contre `~/AgentDesk` (workspace REEL de Matteo, verrouille par son Berlioz vivant, et cliquer les
+  modeles y ecrirait son agent) - a JOUER en recette bureau, quand AgentDesk est libre. Dit tel quel,
+  pas de faux vert.
+- **FAIT (en PR) - Fix canal : « Aucun canal rattache » corrige.** Cause mesuree : le boot
+  dispatchait `channels: []` et ne se remplissait qu'au premier evenement `channel.*` - or
+  `channel.status` n'est JAMAIS emis en evenement (seuls heartbeat/down/error le sont), donc un canal
+  SAIN n'apparaissait jamais. Le boot lit desormais `channel.list` puis `channel.status` par canal
+  demarre (meme forme `ChannelStatus`, reducer existant). Zero changement moteur. **Mesure** :
+  `verify:reglages` page D VERT (un canal mock pour Cedre s'affiche « Telegram @cedre »).
+- **FAIT (en PR) - Fix Arreter sur un endormi (et en-file), sans reveil prealable.** TDD :
+  `cycle-agent.test.mjs` mis a jour (endormi/en-file -> arreter:oui, comptes de couverture ajustes
+  honnetement). Le geste effectif vit dans `stopAgent(slug, { purge })` (retire de
+  `suspendus`/`startQueue`, efface le sommeil persiste, emet le nouvel event `agent.arrete` qui
+  efface les drapeaux d'etat fin cote front) ; `purge` n'est passe QUE par les entrees humaines
+  (`agent.stop` RPC, geste « eteindre » du telephone), pas par le stop interne de `suspendAgent`.
+  Bouton garde UNIQUEMENT dans les reglages (pas sur la carte flotte). **Mesure** :
+  `cycle-agent.test.mjs` + `etat-agent.test.mjs` verts ; `verify:reglages` page D VERT (sur un agent
+  endormi le bouton Arreter est ACTIF, le clic l'arrete et le bouton se desactive - falsifie le gate
+  ET le purge).
+- **FAIT (en PR) - Suppressions de textes (decision Matteo).** Identite : « Enregistre
+  automatiquement dans … », « Le rattachement se fait a la creation du canal… », « Derive du nom
+  technique… ». Reseau : les deux phrases role/pairs. Moteur : « Capacites mesurees aupres du SDK… »
+  + bloc « Vu en derniere session ». Connecteurs : « … ne voit que les connecteurs coches… » +
+  « Statut mesure… ». Plugins/Skills : « … ne charge que ses plugins coches… » + « Les skills
+  viennent surtout des plugins… ». MCP : empreinte affichee, pave « Valider, c'est dire… », « Vus et
+  valides le… ». Cases/controles GARDES. Vecteurs recales : `verify:mcp`, `verify:effort`,
+  `plugins-skills-agent-ui` (assertions de textes retirees, avec note ; garanties portees par les
+  leviers conservees).
+
 ## 0-quattuortrigies. ACCUEIL + ASSETS : reglette a 8 liens avec debordement, re-distinction pause/arrete sur la flotte, ouverture des assets par l'apercu seul (2026-09-17) - MERGE (#227, `ae24e58`) + DEPLOYE le 17/09 (rebuild .exe), VALIDE par Matteo (« tres bien ») ; RETOUCHE RECETTE d'ecart nom/badge EN PR (ordre 1930)
 
 > Ordre `2026-09-17-1700-claudette-accueil-flotte-assets` (Jarvis, recette vocale de Matteo

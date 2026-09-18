@@ -208,14 +208,6 @@ export function PluginsSkillsAgent({
             ? "aucun plugin connu"
             : `${attribues.size} attribué${attribues.size > 1 ? "s" : ""} · ${chargeables} chargeable${chargeables > 1 ? "s" : ""}`
         }
-        enTete={
-          /* LE COEUR, dit en une phrase : ce n'est pas une separation d'usage,
-             c'est une separation de CONTEXTE. */
-          <p className="rk-prose">
-            {agent.name} ne charge que ses plugins cochés. Le contexte des plugins non cochés ne
-            se charge pas du tout au démarrage de ses conversations.
-          </p>
-        }
       >
         {items.length === 0 ? (
           <p className="rk-prose">
@@ -294,12 +286,6 @@ export function PluginsSkillsAgent({
       <SectionReglage
         titre="Skills"
         compte={vue.disableBundled ? "bundled désactivés" : "bundled actifs"}
-        enTete={
-          <p className="rk-prose">
-            Les skills viennent surtout des plugins ci-dessus : chaque plugin apporte les siens.
-            Ce réglage ne touche que les skills fournis d’origine avec Claude Code.
-          </p>
-        }
       >
         <div className="flex flex-col overflow-hidden border border-rk-line">
           <button

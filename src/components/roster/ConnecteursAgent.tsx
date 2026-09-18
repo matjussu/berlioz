@@ -30,7 +30,6 @@
 
 import { useEffect, useState } from "react";
 import { agentHost, type AgentStatus } from "@/lib/agentHost";
-import { formatRelative } from "@/lib/format";
 import { grouperParProvider } from "@/lib/groupes-provider.mjs";
 import { uiSabotaged } from "@/lib/uiSabotage";
 import { CarteProvider, SectionReglage } from "./CarteProvider";
@@ -214,15 +213,6 @@ export function ConnecteursAgent({
       <SectionReglage
         titre="Connecteurs claude.ai"
         compte={compte}
-        enTete={
-          /* LE SENS DU MOINDRE PRIVILEGE, dit en une phrase. Qui ne lit rien
-             d'autre lit au moins la seule chose qui pouvait le surprendre : la
-             liste n'est pas ce qui existe, c'est ce que CET agent voit. */
-          <p className="rk-prose">
-            {agent.name} ne voit que les connecteurs cochés. Décocher en retire l’accès à cet
-            agent, sans toucher aux autres.
-          </p>
-        }
       >
         {items.length === 0 ? (
           <p className="rk-prose">
@@ -288,12 +278,6 @@ export function ConnecteursAgent({
               })}
             </CarteProvider>
           ))
-        )}
-
-        {statut && !statut.chargement && statut.mesure_a && (
-          <span className="text-[11px] text-rk-ghost">
-            Statut mesuré {formatRelative(statut.mesure_a)}.
-          </span>
         )}
 
         {message && <span className="rk-libelle-fin">{message}</span>}

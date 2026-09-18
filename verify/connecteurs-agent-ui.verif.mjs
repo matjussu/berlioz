@@ -50,7 +50,7 @@ try {
   // Ouvrir les reglages de l'agent.
   await ouvrirAgent(s.page, SLUG);
   await s.page.click(`button[aria-label='Réglages de ${SLUG}']`);
-  await ongletReglagesAgent(s.page, "capacites");
+  await ongletReglagesAgent(s.page, "moteur"); // capacites fusionne dans Moteur (ordre 2onglets)
   await s.page.waitForFunction(
     () => document.querySelector('[data-surface="connecteurs-agent"]') !== null,
     { timeout: 20_000 }

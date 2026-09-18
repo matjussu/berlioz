@@ -58,6 +58,14 @@ export function appliquerLifecycle(agent, event) {
       };
     case "agent.start-refuse":
       return { ...agent, refusMemoire: { dispo: params.dispo ?? null, plancher: params.plancher ?? null }, enFile: null };
+    case "agent.arrete":
+      // Arrêt EXPLICITE (bouton Arrêter des réglages, geste « éteindre » du
+      // téléphone ; ordre 2026-09-18-1429). L'agent n'est plus ni en pause ni en
+      // file : on efface TOUS les drapeaux d'état fin pour que la fiche le lise
+      // « arrêté », pas « En pause » / « En file ». Émis par stopAgent(purge) sur
+      // un endormi ou un en-file — les seuls cas où aucun agent.status STOPPED ne
+      // suivrait la sortie d'un enfant (il n'y en avait pas).
+      return { ...agent, suspendu: null, enFile: null, refusMemoire: null };
     default:
       // reveil-differe et tout autre : pas d'effet sur l'état fin.
       return agent;

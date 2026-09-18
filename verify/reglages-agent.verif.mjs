@@ -47,9 +47,20 @@ const WS = path.join(os.tmpdir(), "berlioz-reglages-agent");
 fs.rmSync(WS, { recursive: true, force: true });
 fs.mkdirSync(WS, { recursive: true });
 
+// Transport Telegram SIMULE (mock) : la page D cree un canal pour prouver le
+// correctif « Aucun canal rattache » (ordre 2onglets). Sans le mock, channel.create
+// tenterait un vrai getMe Telegram. Meme montage que test-channel-list.
+const MOCK_STATE = path.join(WS, "tg-mock-state.json");
+fs.writeFileSync(MOCK_STATE, JSON.stringify({ updates: [], calls: [] }, null, 2) + "\n");
+const JETON_FACTICE = "1234567890:AAaaFACTICEfacticeFACTICEfactice0000000";
+
 const pont = await demarrerPontDeTest({
   workspace: WS,
-  env: { ROSTER_CHILD_PATH: path.resolve("sidecar/test/berlioz-child.mjs") },
+  env: {
+    ROSTER_CHILD_PATH: path.resolve("sidecar/test/berlioz-child.mjs"),
+    ROSTER_TG_TRANSPORT: path.resolve("sidecar/test/telegram-mock.mjs"),
+    ROSTER_TG_MOCK_STATE: MOCK_STATE,
+  },
 });
 
 async function rpc(method, params) {
@@ -91,12 +102,23 @@ const attendreStatut = async (slug, cible, ms = 8000) => {
 };
 
 // Des noms qu'aucun autre bouton de l'accueil ne porte (`has-text` prend le premier).
-for (const [slug, name] of [["vigie", "Vigie"], ["atlas", "Atlas"], ["cedre", "Cedre"], ["delta", "Delta"]]) {
+for (const [slug, name] of [["vigie", "Vigie"], ["atlas", "Atlas"], ["cedre", "Cedre"], ["delta", "Delta"], ["somno", "Somno"]]) {
   await rpc("agent.create", { slug, name, allowed_tools: ["Read"], claude_md: `# ${name}\n` });
 }
+// Un canal Telegram (mock) pour Cedre, cree AVANT le boot des pages : la page D
+// verifie que l'onglet Identite l'affiche (correctif « Aucun canal rattache »).
+await rpc("channel.create", { name: "cedre", agent: "cedre", token: JETON_FACTICE });
 await rpc("agent.start", { agent: "vigie" });
 check(await attendreStatut("vigie", "idle"), "decor : Vigie tourne (au repos)");
 check((await rpc("agent.status", { agent: "atlas" })).status === "stopped", "decor : Atlas est arrete");
+// Somno : ENDORMI AVANT l'ouverture des pages (endormi = start puis suspend). La
+// fenetre l'apprendra au boot par le rejeu des events retenus du pont - JAMAIS par
+// un rpc apres coup, qui volerait le canal de push au front (pont mono-client). Il
+// sert le test « Arreter marche sur un endormi » (page D).
+await rpc("agent.start", { agent: "somno" });
+check(await attendreStatut("somno", "idle"), "decor : Somno demarre");
+await rpc("agent.suspend", { agent: "somno" });
+check(await attendreStatut("somno", "stopped"), "decor : Somno est endormi");
 
 const srv = await startPreview({ command: pont.viteCommand() });
 const FICHE = (slug) => `[data-fiche="${slug}"]`;
@@ -136,11 +158,13 @@ const pied = (page, slug) =>
   }, FICHE(slug));
 const points = (page, slug) =>
   page.$$eval(`${FICHE(slug)} ${REGLAGES} [role="tab"][data-brouillon]`, (ts) => ts.map((t) => t.getAttribute("data-onglet")));
-/** Le brouillon des droits est ETABLI (le bouton Annuler n'existe que si le
- *  brouillon differe de l'enregistre), puis le parent a eu le temps de rendre le
- *  point. Meme attente pour le cas nominal et pour le temoin. */
-const attendreBrouillonDroits = async (page, slug) => {
-  await page.waitForSelector(`${FICHE(slug)} [data-surface="droits-agent"] button:has-text("Annuler")`, { timeout: 5000 });
+/** Un brouillon PERSISTANT est ETABLI. Depuis l'ordre 2onglets, le panneau
+ *  « Sans approbation » (droits) est retire ; on etablit le brouillon par les
+ *  PAIRS (RolePairsAgent, onglet Identite), dont le bouton Annuler n'existe que
+ *  si le brouillon differe de l'enregistre. Puis le parent a eu le temps de
+ *  rendre le point. Meme attente pour le cas nominal et pour le temoin. */
+const attendreBrouillonPairs = async (page, slug) => {
+  await page.waitForSelector(`${FICHE(slug)} [data-surface="role-pairs-agent"] button:has-text("Annuler")`, { timeout: 5000 });
   await page.waitForTimeout(400);
 };
 const attendreEcritures = (page, slug, n) =>
@@ -181,15 +205,19 @@ const dire = (m) =>
   `${m.largeur} px, ${m.colonnes} colonne(s), ${m.hauteur} px de contenu pour ${m.visible} visibles, debord ${m.debord}, ${m.tronques.length} texte(s) coupe(s) sur ${m.candidats} candidat(s)${m.tronques.length ? ` : ${m.tronques.join(" | ")}` : ""}`;
 
 // Ce que chaque onglet porte : ses sections a l'ecran, ses mots (en minuscules,
-// `innerText` rend les capitales du CSS).
+// `innerText` rend les capitales du CSS). Refonte 4 -> 2 onglets (ordre 2onglets) :
+// IDENTITE absorbe le reseau (role + pairs), MOTEUR absorbe les capacites (MCP,
+// connecteurs, plugins/skills). Le panneau « Sans approbation » (droits) et le
+// bloc « Vu en derniere session » sont retires.
 const PORTE = {
-  identite: { sels: ["[data-claude-md]"], mots: ["personnalité", "canal", "signe"] },
-  moteur: { sels: ['[data-bloc="vu-derniere-session"]'], mots: ["modèle", "niveau de réflexion"] },
-  capacites: {
-    sels: ['[data-surface="droits-agent"]', '[data-surface="mcp-agent"]', '[data-surface="connecteurs-agent"]', '[data-surface="plugins-skills-agent"]'],
-    mots: ["sans approbation", "serveurs mcp", "connecteurs", "plugins", "skills"],
+  identite: {
+    sels: ["[data-claude-md]", '[data-surface="role-pairs-agent"]'],
+    mots: ["personnalité", "canal", "signe", "rôle", "pairs"],
   },
-  reseau: { sels: ['[data-surface="role-pairs-agent"]'], mots: ["rôle", "pairs"] },
+  moteur: {
+    sels: ['[data-surface="mcp-agent"]', '[data-surface="connecteurs-agent"]', '[data-surface="plugins-skills-agent"]'],
+    mots: ["modèle", "niveau de réflexion", "serveurs mcp", "connecteurs", "plugins", "skills", "arrêt"],
+  },
 };
 const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
 
@@ -232,11 +260,11 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     const L900 = await largeurFiche(page, "vigie");
     check(L900 === 900, `LARGEUR : a 1440, la fiche prend la largeur des reglages, 900 (${L900})`);
 
-    // --- 2. LES QUATRE ONGLETS ---
+    // --- 2. LES DEUX ONGLETS (ordre 2onglets) ---
     const onglets = await page.$$eval(`${REGLAGES} [role="tab"]`, (ts) => ts.map((t) => ({ id: t.getAttribute("data-onglet"), choisi: t.getAttribute("aria-selected") })));
     check(
-      onglets.map((o) => o.id).join(",") === "identite,moteur,capacites,reseau" && onglets[0].choisi === "true",
-      `ONGLETS : quatre, IDENTITE a l'ouverture (${onglets.map((o) => `${o.id}:${o.choisi}`).join(" ")})`,
+      onglets.map((o) => o.id).join(",") === "identite,moteur" && onglets[0].choisi === "true",
+      `ONGLETS : deux, IDENTITE a l'ouverture (${onglets.map((o) => `${o.id}:${o.choisi}`).join(" ")})`,
     );
     for (const [onglet, p] of Object.entries(PORTE)) {
       await ongletReglagesAgent(page, onglet);
@@ -259,33 +287,36 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
       await page.screenshot({ path: path.join(OUT, `onglet-${onglet}-900.png`), clip: await cadre(page, "vigie") });
     }
 
-    // --- 3. #162 : LES QUATRE SECTIONS GROUPEES, DANS LEUR ORDRE, LES DROITS EN TETE ---
-    await ongletReglagesAgent(page, "capacites");
+    // --- 3. LES SECTIONS DE CAPACITES, SOUS MOTEUR, DANS LEUR ORDRE (ordre 2onglets) ---
+    // Le panneau « Sans approbation » (droits-agent) est RETIRE ; l'ordre restant
+    // descend par ce que le reglage engage : MCP execute, connecteurs voient,
+    // plugins chargent, skills.
+    await ongletReglagesAgent(page, "moteur");
     const ordre = await page.evaluate((f) => {
-      const p = document.querySelector(`${f} [role="tabpanel"][data-onglet="capacites"]`);
+      const p = document.querySelector(`${f} [role="tabpanel"][data-onglet="moteur"]`);
       const surfaces = [...p.querySelectorAll("[data-surface]")].map((e) => e.getAttribute("data-surface"));
       const titres = [...p.querySelectorAll('[data-surface="plugins-skills-agent"] .rk-libelle')].map((e) => e.textContent.trim());
       return { surfaces, titres };
     }, FICHE("vigie"));
     const rang = (nom) => ordre.surfaces.indexOf(nom);
     check(
-      rang("droits-agent") === 0 &&
-        rang("droits-agent") < rang("mcp-agent") &&
+      rang("droits-agent") === -1 &&
+        rang("mcp-agent") >= 0 &&
         rang("mcp-agent") < rang("connecteurs-agent") &&
         rang("connecteurs-agent") < rang("plugins-skills-agent") &&
         ordre.titres.indexOf("Plugins") >= 0 &&
         ordre.titres.indexOf("Plugins") < ordre.titres.indexOf("Skills"),
-      `#162 : les droits en tete, puis MCP, connecteurs, plugins, skills (${ordre.surfaces.join(" > ")} ; ${ordre.titres.join(" > ")})`,
+      `capacites sous MOTEUR : pas de droits, puis MCP, connecteurs, plugins, skills (${ordre.surfaces.join(" > ")} ; ${ordre.titres.join(" > ")})`,
     );
 
     // --- 4. MESURE : 900, 480 ET 380, LES CARTES DEPLIEES ---
     await deplierCartesProvider(page, "connecteurs-agent");
     await deplierCartesProvider(page, "plugins-skills-agent");
     await settle(page, { extraMs: 200 });
-    const m900 = await mesurerOnglet(page, "vigie", "capacites");
-    console.log(`MESURE capacites a 900 : ${dire(m900)}`);
+    const m900 = await mesurerOnglet(page, "vigie", "moteur");
+    console.log(`MESURE moteur a 900 : ${dire(m900)}`);
     check(m900.colonnes === 2 && m900.debord <= 1, `900 : deux colonnes, rien ne deborde (${m900.colonnes} colonnes, debord ${m900.debord})`);
-    await page.screenshot({ path: path.join(OUT, "capacites-900-deplie.png"), clip: await cadre(page, "vigie") });
+    await page.screenshot({ path: path.join(OUT, "moteur-900-deplie.png"), clip: await cadre(page, "vigie") });
     // La poignee, pendant les reglages, regle LEUR largeur : 900 - 420 = 480.
     const glisser = async (dx) => {
       const g = await page.$eval("[data-poignee]", (e) => {
@@ -305,26 +336,26 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
       page.$eval(`${FICHE("vigie")} .rk-reglages-onglets`, (e) => e.scrollWidth - e.clientWidth);
     await glisser(420);
     const L480 = await largeurFiche(page, "vigie");
-    const m480 = await mesurerOnglet(page, "vigie", "capacites");
+    const m480 = await mesurerOnglet(page, "vigie", "moteur");
     const o480 = await debordOnglets();
-    console.log(`MESURE capacites a 480 : ${dire(m480)}, onglets debord ${o480}`);
+    console.log(`MESURE moteur a 480 : ${dire(m480)}, onglets debord ${o480}`);
     check(
       L480 === 480 && m480.colonnes === 1 && m480.debord <= 1 && o480 <= 1,
-      `480 : la poignee regle les reglages (fiche ${L480}), une colonne, rien ne deborde, les quatre onglets tiennent (${m480.colonnes}, ${m480.debord}, onglets ${o480})`,
+      `480 : la poignee regle les reglages (fiche ${L480}), une colonne, rien ne deborde, les deux onglets tiennent (${m480.colonnes}, ${m480.debord}, onglets ${o480})`,
     );
-    await page.screenshot({ path: path.join(OUT, "capacites-480-deplie.png"), clip: await cadre(page, "vigie") });
+    await page.screenshot({ path: path.join(OUT, "moteur-480-deplie.png"), clip: await cadre(page, "vigie") });
     // La borne basse de la poignee (Debut au clavier) : ce que 380 px coutent.
     await page.focus("[data-poignee]");
     await page.keyboard.press("Home");
     await settle(page, { extraMs: 200 });
-    const m380 = await mesurerOnglet(page, "vigie", "capacites");
+    const m380 = await mesurerOnglet(page, "vigie", "moteur");
     const o380 = await debordOnglets();
-    console.log(`MESURE capacites a 380 : ${dire(m380)}, onglets debord ${o380}`);
+    console.log(`MESURE moteur a 380 : ${dire(m380)}, onglets debord ${o380}`);
     check(
       m380.largeur === 380 && m380.debord <= 1 && o380 <= 1,
-      `380 (borne de la poignee) : rien ne deborde, les quatre onglets tiennent (${m380.largeur}, ${m380.debord}, onglets ${o380})`,
+      `380 (borne de la poignee) : rien ne deborde, les deux onglets tiennent (${m380.largeur}, ${m380.debord}, onglets ${o380})`,
     );
-    await page.screenshot({ path: path.join(OUT, "capacites-380.png"), clip: await cadre(page, "vigie") });
+    await page.screenshot({ path: path.join(OUT, "moteur-380.png"), clip: await cadre(page, "vigie") });
     await page.keyboard.press("End");
     await settle(page, { extraMs: 200 });
     await glisser(0);
@@ -336,19 +367,32 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     const p0 = await pied(page, "vigie");
     check(p0.ecritures === 0 && !p0.note, `PIED : avant toute ecriture, aucun compte et pas de note (${JSON.stringify(p0)})`);
     check((await points(page, "vigie")).length === 0, "POINT : aucun onglet ne porte de brouillon a l'ouverture");
-    await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Bash"]`);
-    await attendreBrouillonDroits(page, "vigie");
-    const pDroits = await points(page, "vigie");
-    check(JSON.stringify(pDroits) === '["capacites"]', `POINT : le brouillon des droits allume CAPACITES, et lui seul (${JSON.stringify(pDroits)})`);
-    await ongletReglagesAgent(page, "reseau");
-    await ongletReglagesAgent(page, "capacites");
-    const bash = await page.$eval(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Bash"]`, (b) => b.getAttribute("data-actif"));
-    check(bash === "oui" && JSON.stringify(await points(page, "vigie")) === '["capacites"]', `ONGLET CACHE, PAS DEMONTE : le brouillon des droits survit a un changement d'onglet (Bash ${bash})`);
-    await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button:has-text("Enregistrer les droits")`);
+    // Le brouillon PERSISTANT vient des PAIRS (onglet Identite ; le panneau
+    // « Sans approbation » est retire). Cocher un pair allume le point d'IDENTITE.
+    await ongletReglagesAgent(page, "identite");
+    await page.click(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="atlas"]`);
+    await attendreBrouillonPairs(page, "vigie");
+    const pPairs = await points(page, "vigie");
+    check(JSON.stringify(pPairs) === '["identite"]', `POINT : le brouillon des pairs allume IDENTITE, et lui seul (${JSON.stringify(pPairs)})`);
+    await ongletReglagesAgent(page, "moteur");
+    await ongletReglagesAgent(page, "identite");
+    const coche = await page.$eval(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="atlas"]`, (b) => b.getAttribute("data-actif"));
+    check(coche === "oui" && JSON.stringify(await points(page, "vigie")) === '["identite"]', `ONGLET CACHE, PAS DEMONTE : le brouillon des pairs survit a un changement d'onglet (atlas ${coche})`);
+    await page.click(`${FICHE("vigie")} [data-surface="role-pairs-agent"] button:has-text("Enregistrer les pairs")`);
     const une = await attendreEcritures(page, "vigie", 1);
     const p1 = await pied(page, "vigie");
     check(une && p1.ecritures === 1 && p1.note, `PIED : une ecriture sur un agent VIVANT, le compte dit 1 et la note apparait (${JSON.stringify(p1)})`);
-    check((await points(page, "vigie")).length === 0, `POINT : enregistre, le brouillon s'eteint (${JSON.stringify(await points(page, "vigie"))})`);
+    // Le point des pairs s'eteint APRES le rechargement (chargerPairs, un RPC de
+    // plus que le compte d'ecritures) : on attend qu'il tombe, sans le lire trop tot.
+    const eteintPairs = await page
+      .waitForFunction(
+        (f) => document.querySelectorAll(`${f} [data-surface="reglages-agent"] [role="tab"][data-brouillon]`).length === 0,
+        FICHE("vigie"),
+        { timeout: 5000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(eteintPairs, "POINT : enregistre, le brouillon des pairs s'eteint");
     await page.screenshot({ path: path.join(OUT, "pied-une-ecriture.png"), clip: await cadre(page, "vigie") });
     await ongletReglagesAgent(page, "identite");
     await page.fill(`${FICHE("vigie")} [data-claude-md]`, "# Vigie\nUne regle de plus.\n");
@@ -370,8 +414,12 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     check(deux && (await points(page, "vigie")).length === 0, "POINT : l'autosave du CLAUDE.md a abouti, le point s'eteint et le compte dit 2");
 
     // --- 6. UNE FICHE REPLIEE GARDE SES REGLAGES, SANS DECLARER LEUR PORTE ---
-    await ongletReglagesAgent(page, "capacites");
-    await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Glob"]`);
+    // Un brouillon frais (pairs, sur Identite) et un onglet NON par defaut (Moteur)
+    // a preserver a travers le repli.
+    await ongletReglagesAgent(page, "identite");
+    await page.click(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="cedre"]`);
+    await attendreBrouillonPairs(page, "vigie");
+    await ongletReglagesAgent(page, "moteur");
     await ouvrirParLeFond(page, "Atlas");
     await page.waitForFunction(() => document.querySelector('[data-fiche="atlas"]')?.getAttribute("data-lue") === "oui", null, { timeout: 10_000 });
     await settle(page, { extraMs: 200 });
@@ -386,12 +434,12 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     await settle(page, { extraMs: 200 });
     const redeplie = await page.evaluate((f) => ({
       porte: !!document.querySelector(`${f} [data-surface="reglages-agent"]`),
-      glob: document.querySelector(`${f} [data-surface="droits-agent"] button[data-outil="Glob"]`)?.getAttribute("data-actif"),
+      brouillon: [...document.querySelectorAll(`${f} [data-surface="reglages-agent"] [role="tab"][data-brouillon]`)].map((e) => e.getAttribute("data-onglet")),
       onglet: document.querySelector(`${f} [data-surface="reglages-agent"]`)?.getAttribute("data-onglet-actif"),
       largeur: Math.round(document.querySelector(f).getBoundingClientRect().width),
     }), FICHE("vigie"));
     check(
-      redeplie.porte && redeplie.glob === "oui" && redeplie.onglet === "capacites" && redeplie.largeur === 900,
+      redeplie.porte && JSON.stringify(redeplie.brouillon) === '["identite"]' && redeplie.onglet === "moteur" && redeplie.largeur === 900,
       `DEPLIEE : les reglages reviennent tels quels, onglet, brouillon et largeur compris (${JSON.stringify(redeplie)})`,
     );
 
@@ -440,10 +488,11 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
   try {
     await ouvrirAgent(page, "Atlas");
     await ouvrirReglages(page, "Atlas", "atlas");
-    await ongletReglagesAgent(page, "capacites");
-    await page.waitForSelector(`${FICHE("atlas")} [data-surface="droits-agent"] button[data-outil="Bash"]`, { timeout: 15_000 });
-    await page.click(`${FICHE("atlas")} [data-surface="droits-agent"] button[data-outil="Bash"]`);
-    await page.click(`${FICHE("atlas")} [data-surface="droits-agent"] button:has-text("Enregistrer les droits")`);
+    // Une ecriture sur un agent ARRETE : l'autosave du CLAUDE.md (onglet Identite,
+    // par defaut). Le panneau « Sans approbation » est retire, on ne passe plus
+    // par lui.
+    await page.waitForSelector(`${FICHE("atlas")} [data-claude-md]`, { timeout: 15_000 });
+    await page.fill(`${FICHE("atlas")} [data-claude-md]`, "# Atlas\nune regle de plus.\n");
     const ok = await attendreEcritures(page, "atlas", 1);
     const p = await pied(page, "atlas");
     check(ok && p.ecritures === 1 && !p.note, `PIED : sur un agent ARRETE, l'ecriture est comptee et la note se tait - aucune session ne l'attend (${JSON.stringify(p)})`);
@@ -469,19 +518,19 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
       await ongletReglagesAgent(page, o);
       debords[o] = (await mesurerOnglet(page, "vigie", o))?.debord;
     }
-    await ongletReglagesAgent(page, "capacites");
-    const mCap = await mesurerOnglet(page, "vigie", "capacites");
+    await ongletReglagesAgent(page, "moteur");
+    const mCap = await mesurerOnglet(page, "vigie", "moteur");
     const piedVu = await page.evaluate((f) => {
       const fi = document.querySelector(f).getBoundingClientRect();
       const p = document.querySelector(`${f} [data-pied-reglages]`).getBoundingClientRect();
       return p.top >= fi.top && p.bottom <= fi.bottom + 1;
     }, FICHE("vigie"));
-    console.log(`MESURE 1024 x 700, une fiche : capacites ${dire(mCap)}`);
+    console.log(`MESURE 1024 x 700, une fiche : moteur ${dire(mCap)}`);
     check(
       seule === 900 && mCap.colonnes === 2 && Object.values(debords).every((d) => d <= 1) && piedVu,
       `1024 x 700, une fiche : les reglages gardent 900 et deux colonnes, rien ne deborde (${JSON.stringify(debords)}), le pied reste dans la fiche`,
     );
-    await page.screenshot({ path: path.join(OUT, "capacites-1024x700.png"), clip: await cadre(page, "vigie") });
+    await page.screenshot({ path: path.join(OUT, "moteur-1024x700.png"), clip: await cadre(page, "vigie") });
     await page.click("button[aria-label='Réglages de Vigie']");
     await attendreAbsents(page, "vigie");
     for (const nom of ["Atlas", "Cedre", "Delta"]) await ouvrirParLeFond(page, nom);
@@ -490,16 +539,82 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
     await settle(page, { extraMs: 300 });
     const w = await largeurFiche(page, "delta");
     const bandes = await page.$$eval("[data-bande]", (bs) => bs.map((b) => b.getAttribute("data-bande")));
-    await ongletReglagesAgent(page, "capacites");
-    const m4 = await mesurerOnglet(page, "delta", "capacites");
+    await ongletReglagesAgent(page, "moteur");
+    const m4 = await mesurerOnglet(page, "delta", "moteur");
     const tete = await page.$eval(`${FICHE("delta")} .rk-reglages-onglets`, (e) => e.scrollWidth - e.clientWidth);
-    console.log(`MESURE 1024 x 700, quatre fiches : reglages ${w} px, bandes ${bandes.join(",")}, capacites ${dire(m4)}, onglets debord ${tete}`);
+    console.log(`MESURE 1024 x 700, quatre fiches : reglages ${w} px, bandes ${bandes.join(",")}, moteur ${dire(m4)}, onglets debord ${tete}`);
     check(
       w < 900 && w >= 380 && bandes.length === 3 && bandes.every((b) => b === "compacte") && m4.colonnes === 1 && m4.debord <= 1 && tete <= 1,
-      `1024 x 700, quatre fiches : les bandes cedent d'abord (compactes), puis les reglages (${w} px, une colonne), rien ne deborde, les quatre onglets tiennent (${tete})`,
+      `1024 x 700, quatre fiches : les bandes cedent d'abord (compactes), puis les reglages (${w} px, une colonne), rien ne deborde, les deux onglets tiennent (${tete})`,
     );
     await page.screenshot({ path: path.join(OUT, "quatre-fiches-1024x700.png") });
     check(erreurs.length === 0, `page C : 0 erreur console (${erreurs.length})`);
+    if (erreurs.length) console.error(erreurs);
+  } finally {
+    await s.close();
+  }
+}
+
+// ==========================================================================
+// PAGE D - LE CANAL S'AFFICHE, ET ARRETER MARCHE SUR UN ENDORMI (ordre 2onglets)
+// ==========================================================================
+{
+  const { s, page, erreurs } = await nouvellePage();
+  try {
+    // (a) LE CANAL S'AFFICHE (correctif « Aucun canal rattache »). Un canal a ete
+    // cree pour Cedre dans le decor, AVANT le boot ; l'onglet Identite le montre.
+    await ouvrirAgent(page, "Cedre");
+    await ouvrirReglages(page, "Cedre", "cedre");
+    await ongletReglagesAgent(page, "identite");
+    const canal = await page.evaluate((f) => {
+      const bloc = [...document.querySelectorAll(`${f} .rk-libelle`)]
+        .find((e) => e.textContent.trim() === "Canal")
+        ?.closest(".rk-reglages-cellule");
+      const txt = (bloc?.innerText ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+      return { txt: txt.slice(0, 90), rattache: !txt.includes("aucun canal") };
+    }, FICHE("cedre"));
+    check(
+      canal.rattache && canal.txt.includes("telegram") && canal.txt.includes("@cedre"),
+      `CANAL : l'onglet Identite affiche le canal rattache (Telegram @cedre), pas « Aucun canal rattache » ("${canal.txt}")`,
+    );
+    await page.screenshot({ path: path.join(OUT, "canal-rattache.png"), clip: await cadre(page, "cedre") });
+
+    // (b) ARRETER MARCHE SUR UN ENDORMI, SANS REVEIL PREALABLE. Somno est ENDORMI
+    // (decor, appris au boot). Sur l'onglet Moteur, le bouton Arreter est ACTIF ;
+    // le clic - PAR LA PAGE, jamais par rpc (pont mono-client) - l'arrete sans le
+    // reveiller. Il n'est alors plus endormi : le bouton se desactive (deja coupe).
+    await ouvrirParLeFond(page, "Somno");
+    await page.waitForFunction(() => document.querySelector('[data-fiche="somno"]')?.getAttribute("data-lue") === "oui", null, { timeout: 10_000 });
+    await ouvrirReglages(page, "Somno", "somno");
+    await ongletReglagesAgent(page, "moteur");
+    const actif = await page
+      .waitForFunction(
+        (f) => {
+          const b = document.querySelector(`${f} button[data-action="arreter"]`);
+          return b && !b.disabled ? true : null;
+        },
+        FICHE("somno"),
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(actif, "ARRETER/endormi : sur un agent endormi, le bouton Arreter est ACTIF (pas de reveil prealable)");
+    await page.screenshot({ path: path.join(OUT, "arreter-endormi-actif.png"), clip: await cadre(page, "somno") });
+    await page.click(`${FICHE("somno")} button[data-action="arreter"]`);
+    const desactive = await page
+      .waitForFunction(
+        (f) => {
+          const b = document.querySelector(`${f} button[data-action="arreter"]`);
+          return b && b.disabled ? true : null;
+        },
+        FICHE("somno"),
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(desactive, "ARRETER/endormi : apres le clic, l'agent est arrete SANS reveil - le bouton se desactive (deja coupe)");
+
+    check(erreurs.length === 0, `page D : 0 erreur console (${erreurs.length})`);
     if (erreurs.length) console.error(erreurs);
   } finally {
     await s.close();
@@ -542,15 +657,18 @@ const TOUS = Object.values(PORTE).flatMap((p) => p.sels);
   try {
     await ouvrirAgent(page, "Vigie");
     await ouvrirReglages(page, "Vigie", "vigie");
-    await ongletReglagesAgent(page, "capacites");
-    await page.waitForSelector(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`, { timeout: 15_000 });
-    await page.click(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`);
+    await ongletReglagesAgent(page, "identite");
+    // Delta : un pair JAMAIS enregistre pour Vigie (le workspace est partage entre
+    // les pages ; atlas l'a ete en page A). Le cocher l'active (data-actif "oui")
+    // et etablit un brouillon franc.
+    await page.waitForSelector(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="delta"]`, { timeout: 15_000 });
+    await page.click(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="delta"]`);
     // La MEME attente que le cas nominal : un temoin qui lirait plus tot serait
     // vert d'avoir lu trop tot, pas d'avoir vu le levier.
-    await attendreBrouillonDroits(page, "vigie");
-    const modifie = await page.$eval(`${FICHE("vigie")} [data-surface="droits-agent"] button[data-outil="Write"]`, (b) => b.getAttribute("data-actif"));
+    await attendreBrouillonPairs(page, "vigie");
+    const modifie = await page.$eval(`${FICHE("vigie")} [data-surface="role-pairs-agent"] [data-pair="delta"]`, (b) => b.getAttribute("data-actif"));
     const p = await points(page, "vigie");
-    check(modifie === "oui" && p.length === 0, `TEMOIN : sous reglages-point-muet, un brouillon de droits ETABLI (Write ${modifie}, Annuler present) n'allume aucun onglet (${JSON.stringify(p)}) - la garantie rougit`);
+    check(modifie === "oui" && p.length === 0, `TEMOIN : sous reglages-point-muet, un brouillon de pairs ETABLI (delta ${modifie}, Annuler present) n'allume aucun onglet (${JSON.stringify(p)}) - la garantie rougit`);
     check(erreurs.length === 0, `page temoin point : 0 erreur console (${erreurs.length})`);
   } finally {
     await s.close();

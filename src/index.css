@@ -2889,8 +2889,11 @@
   .rk-reglages-onglets { display: flex; min-width: 0; overflow-x: auto; }
   .rk-reglages-onglet {
     display: flex;
-    flex: none;
+    /* Deux onglets (ordre 2onglets) : chacun prend la moitie de la largeur et son
+       libelle est centre (avant : flex none, largeur du contenu, aligne a gauche). */
+    flex: 1;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     padding: 11px 18px;
     border-right: 1px solid var(--rk-rule);

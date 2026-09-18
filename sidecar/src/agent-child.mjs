@@ -5,6 +5,7 @@
 // Messages recus (process.on("message")) :
 //   {type:"start", agentDir, workspaceDir, resumeSessionId?, peers?}
 //   {type:"send", text}
+//   {type:"set-model", model}       <- change de modele A CHAUD (comme /model)
 //   {type:"bus-in", envelope}       <- injection inbound (bus -> session)
 //   {type:"bus-result", callId, ok, error?, id?}
 // Messages emis (process.send) :
@@ -42,6 +43,12 @@ let sessionId = null;
 let mySlug = null;
 const queue = [];
 let wake = null;
+// LA SESSION VIVANTE (objet Query du SDK), retenue pour les gestes A CHAUD :
+// setModel (changement de modèle en direct, comme /model). Reste null tant
+// qu'aucune session ne tourne. Seule source depuis laquelle setModel est
+// joignable - l'objet query vit dans runSession, on l'expose ici pour le
+// handler de messages (ordre 2026-09-18-1429).
+let sessionCourante = null;
 
 // Appels bus en vol : callId -> {resolve, reject}
 let nextCallId = 1;
@@ -1205,6 +1212,8 @@ async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [],
   });
 
   const stream = query({ prompt: messageGenerator(), options: sessionOptions });
+  // Exposée au handler de messages pour setModel à chaud (ordre 2onglets).
+  sessionCourante = stream;
 
   for await (const msg of stream) {
     if (msg.type === "system" && msg.subtype === "init" && msg.session_id) {
@@ -1229,6 +1238,8 @@ async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [],
       mesurerContexte(stream, sessionId);
     }
   }
+  // La session est terminée : plus de geste à chaud possible.
+  if (sessionCourante === stream) sessionCourante = null;
 }
 
 /**
@@ -1282,6 +1293,34 @@ process.on("message", (msg) => {
       ]);
     } else {
       enqueueUserText(msg.text);
+    }
+  } else if (msg.type === "set-model") {
+    // CHANGEMENT DE MODELE A CHAUD (ordre 2026-09-18-1429), comme /model. Le SDK
+    // n'accepte setModel qu'en streaming input mode - c'est notre cas
+    // (messageGenerator, agent-child). Sans session vivante, ou si le SDK
+    // n'expose pas setModel (version differente), on le DIT plutot que de faire
+    // semblant : le modele REEL (model_usage.primary, mesure au fil des tours)
+    // continuera de refleter le vrai modele monte, donc l'ecran ne mentira pas.
+    const s = sessionCourante;
+    if (!s || typeof s.setModel !== "function") {
+      process.send?.({
+        type: "stderr",
+        data: "changement de modele a chaud impossible : aucune session vivante ne l'accepte\n",
+      });
+    } else {
+      Promise.resolve(s.setModel(msg.model ?? undefined))
+        .then(() =>
+          process.send?.({
+            type: "stderr",
+            data: `modele bascule a chaud vers ${msg.model ?? "defaut du SDK"} (effet des le prochain tour)\n`,
+          }),
+        )
+        .catch((e) =>
+          process.send?.({
+            type: "stderr",
+            data: `changement de modele a chaud refuse par le SDK : ${String(e?.message || e)}\n`,
+          }),
+        );
     }
   } else if (msg.type === "bus-in") {
     injectEnvelopes(msg.envelopes ?? msg.envelope);
