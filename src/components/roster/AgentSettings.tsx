@@ -487,41 +487,41 @@ export function AgentSettings({
               )}
             </Cellule>
 
-            {/* Canal : LECTURE SEULE. Rattacher un canal exige un jeton, donc
-                une liste cliquable promettrait ce qu'elle ne peut pas faire. */}
-            <Cellule>
-              <Bloc titre="Canal">
-                <div className="flex items-center gap-2.5 border border-rk-line px-3.5 py-2.5">
-                  <span
-                    aria-hidden="true"
-                    className={`rk-carre ${!channel ? "rk-carre--tiret" : channel.down ? "rk-carre--orange" : ""}`}
-                  />
-                  {channel ? (
-                    <>
-                      <span className="flex-1 text-[13px] text-rk-bright">Telegram</span>
-                      <span className="text-[11px] text-rk-dim">
-                        {channel.connector.replace(/^tg:/, "@")}
-                      </span>
-                      {channel.down && <span className="text-[11px] text-rk-accent-txt">coupé</span>}
-                    </>
-                  ) : (
-                    <span className="flex-1 text-[13px] text-rk-mid">Aucun canal rattaché</span>
-                  )}
+            {/* IDENTITE COMPACTE (ordre reglages-uiux) : le SIGNE et le CANAL sur
+                UNE ligne pleine largeur, au lieu de deux demi-cellules dont celle du
+                signe laissait un grand vide a droite (avatar seul dans une colonne).
+                Les deux restent en LECTURE SEULE - le signe est l'avatar derive du
+                slug (le choix de teinte a ete retire, plus aucune pastille au bureau),
+                le canal se rattache par un jeton, pas par une liste cliquable. Une
+                SEULE cellule : le vecteur lit le canal par le `.rk-libelle` « Canal »
+                et sa `.rk-reglages-cellule` englobante, signe compris. */}
+            <Cellule large>
+              <div className="flex flex-wrap items-start gap-x-8 gap-y-4">
+                <Bloc titre="Signe">
+                  <AgentAvatar slug={agent.slug} taille={40} etat="actif" />
+                </Bloc>
+                <div className="min-w-0 flex-1">
+                  <Bloc titre="Canal">
+                    <div className="flex items-center gap-2.5 border border-rk-line px-3.5 py-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={`rk-carre ${!channel ? "rk-carre--tiret" : channel.down ? "rk-carre--orange" : ""}`}
+                      />
+                      {channel ? (
+                        <>
+                          <span className="flex-1 text-[13px] text-rk-bright">Telegram</span>
+                          <span className="text-[11px] text-rk-dim">
+                            {channel.connector.replace(/^tg:/, "@")}
+                          </span>
+                          {channel.down && <span className="text-[11px] text-rk-accent-txt">coupé</span>}
+                        </>
+                      ) : (
+                        <span className="flex-1 text-[13px] text-rk-mid">Aucun canal rattaché</span>
+                      )}
+                    </div>
+                  </Bloc>
                 </div>
-              </Bloc>
-            </Cellule>
-
-            {/* SIGNE DE L'AGENT, en lecture seule. Le choix de teinte a ete
-                retire : le bureau n'affiche plus aucune pastille de couleur,
-                donc ce controle agissait sur une valeur que plus rien ne
-                rendait. L'avatar, lui, est derive du slug et ne peut pas
-                changer - c'est ce qui en fait une identite. */}
-            <Cellule>
-              <Bloc titre="Signe">
-                <div className="flex items-center gap-3.5">
-                  <AgentAvatar slug={agent.slug} taille={44} etat="actif" />
-                </div>
-              </Bloc>
+              </div>
             </Cellule>
 
             {/* ===== RÉSEAU, fusionné dans Identité (ordre 2onglets) =====
@@ -544,12 +544,28 @@ export function AgentSettings({
         {panneau(
           "moteur",
           <>
+            {/* ZONE MOTEUR (ordre reglages-uiux) : le confort de reflexion de
+                l'agent - quel modele monte, a quel niveau il pense. Titre de zone
+                (rk-libelle-fort) d'un cran au-dessus des libelles de bloc pour
+                casser le mur uniforme d'avant (six libelles au meme poids). */}
+            <div className="rk-reglages-zone">
+              <span className="rk-libelle-fort">Moteur</span>
+            </div>
             {/* MODELE. Cable jusqu'aux options de session (vecteur M1) : le
                 choix a un effet reel. Comme il est lu AU DEMARRAGE de la
                 session, changer de modele sur un agent qui tourne ne prend
                 effet qu'au prochain demarrage - on le dit, exactement comme
-                pour la personnalite. */}
-            <Cellule>
+                pour la personnalite.
+                PLEINE LARGEUR (polish P2, mesure du 18/09) : Modele et Niveau de
+                reflexion etaient deux demi-cellules de hauteurs tres inegales (liste
+                de 4 modeles contre une ligne d'invite), d'ou un grand vide sous la
+                colonne de droite quand aucun modele n'est choisi. On les EMPILE en
+                pleine largeur, comme le fait deja l'onglet Identite et comme le fait
+                deja la vue a 480 px (une colonne) : le vide disparait, et l'ordre
+                vertical dit la dependance reelle - on choisit le modele PUIS son
+                niveau. La grille du tabpanel garde ses deux tracks (le vecteur lit
+                `gridTemplateColumns`), seules ces cellules s'etendent. */}
+            <Cellule large>
               <Bloc titre="Modèle">
                 {listeModeles === undefined ? (
                   <div className=" border border-rk-line px-3.5 py-3 text-[12px] text-rk-ghost">
@@ -588,7 +604,7 @@ export function AgentSettings({
                             setEtatModele(`Modèle : ${nom}`);
                           }}
                           className={[
-                            "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2.5 text-left transition-colors first:border-t-0",
+                            "flex items-center gap-2.5 border-t border-rk-line px-3.5 py-2 text-left transition-colors first:border-t-0",
                             actif ? "bg-rk-user" : "hover:bg-rk-sel",
                           ].join(" ")}
                         >
@@ -642,8 +658,11 @@ export function AgentSettings({
                 capacite a ete MESUREE (supportedModels du SDK), et on nomme
                 explicitement les trois autres situations - mesure en cours,
                 mesure impossible, modele sans effort. La barre n'a que les
-                crans MESURES : celle de la maquette en a six, en dur. */}
-            <Cellule>
+                crans MESURES : celle de la maquette en a six, en dur.
+                PLEINE LARGEUR (polish P2) : empilee sous Modele, cf. la note de la
+                cellule Modele. La barre segmentee, quand elle s'affiche, respire mieux
+                sur toute la largeur. */}
+            <Cellule large>
               {(() => {
                 const modeleCourant = agent.model ?? null;
                 const cap = modeleCourant ? capacites?.modeles[modeleCourant] : undefined;
@@ -729,6 +748,13 @@ export function AgentSettings({
                 approbation » (DroitsAgent) est RETIRÉ : auto-mode partout. Le
                 registre `providers` est chargé une fois par le panneau et descendu
                 aux trois sections. */}
+            {/* ZONE CAPACITES (ordre reglages-uiux) : ce que l'agent peut executer,
+                voir et charger. Deuxieme titre de zone : il separe visuellement les
+                capacites du confort au-dessus, sans casser l'ordre des sections
+                (MCP execute > connecteurs voient > plugins/skills chargent). */}
+            <div className="rk-reglages-zone">
+              <span className="rk-libelle-fort">Capacités</span>
+            </div>
             <Cellule>
               <McpAgent agent={agent} providers={providers} onEcrit={compter} />
             </Cellule>
@@ -739,36 +765,40 @@ export function AgentSettings({
               <PluginsSkillsAgent agent={agent} providers={providers} onEcrit={compter} />
             </Cellule>
 
-            {/* ARRETER (ordre 2026-09-15-2053) : descendu de l'en-tete de la fiche,
-                conserve en action secondaire, et range sous MOTEUR parce que c'est
-                son processus qu'il coupe. Aucune promesse sur le reveil : depuis le
-                22/08, un pair ou le canal redemarre a froid un agent arrete
-                (supervisor.mjs, maybeDemarrerParPair). Desactive, la raison est
-                ECRITE et pas seulement en infobulle : un bouton grise ne se survole
-                pas au clavier. */}
+            {/* CYCLE DE VIE / ARRET (ordre reglages-uiux, ex-2026-09-15-2053) :
+                l'arret etait enterre tout en bas apres les skills, au meme niveau que
+                la config. Il sort dans une zone DEMARQUEE (fond d'en-tete, filet epais
+                au-dessus) libellee « Cycle de vie » : c'est un geste sur le PROCESSUS,
+                pas un reglage. Le bouton reste UNIQUEMENT ici. Aucune promesse sur le
+                reveil : depuis le 22/08, un pair ou le canal redemarre a froid un agent
+                arrete (supervisor.mjs, maybeDemarrerParPair). Desactive, la raison est
+                ECRITE et pas seulement en infobulle : un bouton grise ne se survole pas
+                au clavier. Le mot « arreter » porte l'onglet Moteur (garde du vecteur). */}
             {onArreter && (
-              <Cellule>
-                <Bloc titre="Arrêt">
-                  <p className="text-[12px] leading-relaxed text-rk-dim">
-                    Arrêter : coupe son processus sur cette machine.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onArreter}
-                    disabled={!arret.actif}
-                    aria-label={`Arrêter ${agent.name}`}
-                    data-action="arreter"
-                    className="rk-btn-2 rk-btn-mini mt-2"
-                  >
-                    Arrêter
-                  </button>
-                  {arret.raison && (
-                    <span data-raison-arret className="mt-1.5 block text-[11px] text-rk-ghost">
-                      {arret.raison}
-                    </span>
-                  )}
-                </Bloc>
-              </Cellule>
+              <div className="rk-reglages-cycle">
+                <div className="flex items-baseline gap-3">
+                  <span className="rk-libelle-fort">Cycle de vie</span>
+                  <span className="rk-libelle-fin text-rk-ghost">zone sensible</span>
+                </div>
+                <p className="text-[12px] leading-relaxed text-rk-dim">
+                  Arrêter : coupe son processus sur cette machine.
+                </p>
+                <button
+                  type="button"
+                  onClick={onArreter}
+                  disabled={!arret.actif}
+                  aria-label={`Arrêter ${agent.name}`}
+                  data-action="arreter"
+                  className="rk-btn-2 rk-btn-mini self-start"
+                >
+                  Arrêter
+                </button>
+                {arret.raison && (
+                  <span data-raison-arret className="block text-[11px] text-rk-ghost">
+                    {arret.raison}
+                  </span>
+                )}
+              </div>
             )}
 
           </>,
