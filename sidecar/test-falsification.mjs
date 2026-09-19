@@ -157,6 +157,17 @@ const CASES = [
     breaks: "peutCommander ignore le champ coordinateur : n'importe quel pair relie commande n'importe lequel",
   },
   {
+    id: "CAPTURE-TOUR-BUILTIN",
+    guarantee: "la sortie d'une commande built-in (/context, /model) revient : capturerTour lit le message assistant COMPLET quand le tour n'a produit aucun delta",
+    // capture-tour.test.mjs asserte la GARANTIE (assistant complet seul -> texte
+    // NON VIDE). Sous le levier, texteDuTour ignore le texte assistant complet ->
+    // les built-in reviennent vides, l'assertion rougit. Les deltas restent lus
+    // (le levier ne touche que le repli), donc le controle "vrai tour" reste vert.
+    script: "capture-tour.test.mjs",
+    sabotage: "built-in-assistant-ignore",
+    breaks: "texteDuTour ignore le texte des messages assistant complets (built-in synthetiques a 0 delta)",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le

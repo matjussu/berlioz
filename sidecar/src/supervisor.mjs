@@ -19,6 +19,7 @@ import { ecrivainVault } from "./mcp/vault-lecteur.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
 import { validerCible } from "./coordination.mjs";
+import { texteDuTour } from "./capture-tour.mjs";
 import { autoriseEnvoiConnecteur, chatIdEstAutorise } from "./verrou-destination.mjs";
 import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
@@ -3749,20 +3750,24 @@ async function executerCommandeTelegram(slug, texte) {
   return capturerTour(entry, texte);
 }
 
-// Capture la sortie d'UN tour : envoie `texte` en BRUT a l'enfant, accumule le
-// texte streame, resout au result. Patron askBilan generalise a un texte
-// arbitraire. Timeout dur -> on rend ce qu'on a plutot que de pendre.
+// Capture la sortie d'UN tour : envoie `texte` en BRUT a l'enfant, accumule les
+// payloads du flux, resout au result via texteDuTour. Patron askBilan generalise
+// a un texte arbitraire. Timeout dur -> on rend ce qu'on a plutot que de pendre.
+//
+// DELTAS PRIORITAIRES + repli sur le message assistant COMPLET (capture-tour.mjs) :
+// les built-in synthetiques (/context, /model, "Unknown command") rendent leur
+// sortie en assistant complet SANS text_delta (mesure Phase 0, sonde 2). Sans ce
+// repli, /context et /model reviendraient VIDES par le dispatch brut inter-agents.
 function capturerTour(entry, texte) {
   return new Promise((resolve) => {
-    let out = "";
+    const payloads = [];
+    const sortie = () =>
+      texteDuTour(payloads, { sabote: sabotaged("built-in-assistant-ignore") });
     const onMsg = (msg) => {
-      if (msg.type === "stream" && msg.payload?.type === "stream_event") {
-        const d = msg.payload.event?.delta;
-        if (d?.type === "text_delta" && d.text) out += d.text;
-      }
+      if (msg.type === "stream" && msg.payload) payloads.push(msg.payload);
       if (msg.type === "stream" && msg.payload?.type === "result") {
         entry.child.off("message", onMsg);
-        resolve(out.trim() || "(aucune sortie)");
+        resolve(sortie() || "(aucune sortie)");
       }
     };
     entry.child.on("message", onMsg);
@@ -3770,7 +3775,7 @@ function capturerTour(entry, texte) {
     entry.child.send({ type: "send", text: texte });
     setTimeout(() => {
       entry.child.off("message", onMsg);
-      resolve(out.trim() || "(pas de reponse dans le delai)");
+      resolve(sortie() || "(pas de reponse dans le delai)");
     }, Number(process.env.ROSTER_CMD_TIMEOUT_MS ?? 120_000)).unref?.();
   });
 }

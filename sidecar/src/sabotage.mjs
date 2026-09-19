@@ -44,6 +44,9 @@ export const SABOTAGES = {
   // refuser le mauvais sens.
   "commande-hierarchie-ouverte": "peutCommander ignore le champ coordinateur : la direction tombe, n'importe quel pair relie par une arete commande n'importe lequel -> (b) un non-coordinateur ET (c) le sens inverse subordonne->coordinateur passent au lieu de rougir. Le levier ne touche QUE la direction ; l'arete de communication (C1) reste exigee.",
 
+  // ---- Commandes CC inter-agents (ordre 2026-09-19-1927, Lot B). Regle 9.
+  "built-in-assistant-ignore": "texteDuTour ignore le texte des messages assistant COMPLETS : la sortie des built-in synthetiques (/context, /model, Unknown command), qui n'arrive QUE la (0 text_delta, mesure Phase 0 sonde 2), est perdue -> le dispatch brut inter-agents rend VIDE et la garantie 'la sortie de /context revient' rougit.",
+
   // ---- Notes de l'accueil (lot 2, tableau de bord). Regle 9 : deux leviers,
   // l'un casse l'ecriture du store, l'autre la lecture.
   "notes-write-noop": "ecrireNotes ne persiste rien -> add/toggle/remove sans effet sur disque : la garantie 'une note ajoutee survit au redemarrage' tombe",
