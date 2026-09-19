@@ -46,6 +46,7 @@ export const SABOTAGES = {
 
   // ---- Commandes CC inter-agents (ordre 2026-09-19-1927, Lot B). Regle 9.
   "built-in-assistant-ignore": "texteDuTour ignore le texte des messages assistant COMPLETS : la sortie des built-in synthetiques (/context, /model, Unknown command), qui n'arrive QUE la (0 text_delta, mesure Phase 0 sonde 2), est perdue -> le dispatch brut inter-agents rend VIDE et la garantie 'la sortie de /context revient' rougit.",
+  "allowlist-inter-ouverte": "l'allowlist inter-agents devient permissive : commandeInterAgent accepte une commande HORS COMMANDES_INTER_AGENTS -> elle est interceptee et dispatchee au lieu d'etre laissee passer en [BUS], le defaut-deny inter-agents tombe.",
 
   // ---- Notes de l'accueil (lot 2, tableau de bord). Regle 9 : deux leviers,
   // l'un casse l'ecriture du store, l'autre la lecture.
