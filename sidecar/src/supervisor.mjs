@@ -18,13 +18,14 @@ import { creerJournal, installerFiletFatal, provoquerSiDemande } from "./journal
 import { ecrivainVault } from "./mcp/vault-lecteur.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
-import { validerCible } from "./coordination.mjs";
+import { validerCible, peutCommander } from "./coordination.mjs";
+import { texteDuTour } from "./capture-tour.mjs";
 import { autoriseEnvoiConnecteur, chatIdEstAutorise } from "./verrou-destination.mjs";
 import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
 import { TelegramApi, tokenHash } from "./telegram/api.mjs";
 import { TelegramConnector } from "./telegram/connector.mjs";
-import { nomCommande } from "./telegram/commandes-allowlist.mjs";
+import { nomCommande, commandeInterAgent } from "./telegram/commandes-allowlist.mjs";
 import { creerMagasinImages } from "./image-store.mjs";
 import { ApprovalHub, HUB_SLUG } from "./approval/hub.mjs";
 import { MagasinArbitrages } from "./decisions/magasin.mjs";
@@ -2816,6 +2817,43 @@ function startAgent(slug) {
           return;
         }
       }
+      // COMMANDES CC INTER-AGENTS (Lot B, ordre 2026-09-19-1927). Un message de
+      // peer dont le contenu ENTIER est une commande de l'allowlist inter-agents,
+      // adresse a un AGENT dont l'expediteur est le coordinateur DIRECT, est
+      // DISPATCHE nativement (chemin brut type L2, comme depuis Telegram) au lieu
+      // d'etre enrobe [BUS] ; sa sortie revient a l'EXPEDITEUR. Le `from` (slug)
+      // est deja impose par le canal IPC ici, et le graphe (C1, ci-dessus) a deja
+      // exige l'arete : on ajoute la DIRECTION (peutCommander). Defaut-deny : hors
+      // allowlist ou non-bare -> commandeInterAgent rend null -> [BUS] inchange.
+      const toEstAgent = bus.participants.get(msg.to)?.kind === "agent";
+      const cmdInter = toEstAgent ? commandeInterAgent(msg.payload?.text) : null;
+      if (cmdInter) {
+        const coordDeTo = readAgentJson(msg.to)?.coordinateur ?? null;
+        const v = peutCommander({
+          from: slug,
+          to: msg.to,
+          coordinateurDeTo: coordDeTo,
+          graphe: lireGraphe(WORKSPACE),
+        });
+        if (!v.ok) {
+          // COMMANDE mais NON AUTORISEE (hierarchie) : refus court a l'expediteur,
+          // rien n'est dispatche ni publie.
+          write({ event: "commande-inter.refus", params: { agent: slug, to: msg.to, commande: cmdInter.nom, raison: v.raison } });
+          hub.audit?.({ event: "commande-inter-refusee", agent: slug, to: msg.to, commande: cmdInter.nom });
+          child.send({ type: "bus-result", callId: msg.callId, ok: false, error: v.raison });
+          return;
+        }
+        // AUTORISEE : on acke le publish tout de suite (le dispatch est asynchrone,
+        // comme le chemin L2 Telegram), puis on dispatche BRUT sur la cible et on
+        // livre la sortie a l'EXPEDITEUR (nouveau message bus, vu en [BUS]).
+        write({ event: "commande-inter.dispatch", params: { agent: slug, to: msg.to, commande: cmdInter.nom } });
+        child.send({ type: "bus-result", callId: msg.callId, ok: true, dispatched: cmdInter.nom });
+        Promise.resolve()
+          .then(() => executerCommandeTelegram(msg.to, cmdInter.texte))
+          .then((sortie) => livrerResultatCommande(msg.to, slug, cmdInter.nom, sortie))
+          .catch((e) => livrerResultatCommande(msg.to, slug, cmdInter.nom, `Erreur commande : ${String(e?.message || e)}`));
+        return;
+      }
       // FORWARD D'IMAGE (Lot 2, D2) : si l'agent transmet une image par sa ref,
       // elle doit encore vivre au magasin. Une ref inconnue/expiree est refusee
       // ICI, visiblement (regle 9), plutot que de publier une enveloppe dont la
@@ -3749,20 +3787,24 @@ async function executerCommandeTelegram(slug, texte) {
   return capturerTour(entry, texte);
 }
 
-// Capture la sortie d'UN tour : envoie `texte` en BRUT a l'enfant, accumule le
-// texte streame, resout au result. Patron askBilan generalise a un texte
-// arbitraire. Timeout dur -> on rend ce qu'on a plutot que de pendre.
+// Capture la sortie d'UN tour : envoie `texte` en BRUT a l'enfant, accumule les
+// payloads du flux, resout au result via texteDuTour. Patron askBilan generalise
+// a un texte arbitraire. Timeout dur -> on rend ce qu'on a plutot que de pendre.
+//
+// DELTAS PRIORITAIRES + repli sur le message assistant COMPLET (capture-tour.mjs) :
+// les built-in synthetiques (/context, /model, "Unknown command") rendent leur
+// sortie en assistant complet SANS text_delta (mesure Phase 0, sonde 2). Sans ce
+// repli, /context et /model reviendraient VIDES par le dispatch brut inter-agents.
 function capturerTour(entry, texte) {
   return new Promise((resolve) => {
-    let out = "";
+    const payloads = [];
+    const sortie = () =>
+      texteDuTour(payloads, { sabote: sabotaged("built-in-assistant-ignore") });
     const onMsg = (msg) => {
-      if (msg.type === "stream" && msg.payload?.type === "stream_event") {
-        const d = msg.payload.event?.delta;
-        if (d?.type === "text_delta" && d.text) out += d.text;
-      }
+      if (msg.type === "stream" && msg.payload) payloads.push(msg.payload);
       if (msg.type === "stream" && msg.payload?.type === "result") {
         entry.child.off("message", onMsg);
-        resolve(out.trim() || "(aucune sortie)");
+        resolve(sortie() || "(aucune sortie)");
       }
     };
     entry.child.on("message", onMsg);
@@ -3770,9 +3812,28 @@ function capturerTour(entry, texte) {
     entry.child.send({ type: "send", text: texte });
     setTimeout(() => {
       entry.child.off("message", onMsg);
-      resolve(out.trim() || "(pas de reponse dans le delai)");
+      resolve(sortie() || "(pas de reponse dans le delai)");
     }, Number(process.env.ROSTER_CMD_TIMEOUT_MS ?? 120_000)).unref?.();
   });
+}
+
+// Livre la SORTIE d'une commande inter-agents a l'EXPEDITEUR (capture-et-livraison,
+// flag D). from = la cible (c'est elle qui a repondu), to = l'expediteur : il la
+// verra en [BUS]. L'arete cible<->expediteur existe deja (peutCommander l'a exigee,
+// et le graphe est non-oriente), donc cette livraison est autorisee de fait.
+function livrerResultatCommande(cible, expediteur, nom, sortie) {
+  try {
+    const envelope = makeEnvelope({
+      from: cible,
+      to: expediteur,
+      type: "info",
+      payload: { text: `[commande ${nom}] ${sortie}` },
+    });
+    bus.publish(envelope);
+    write({ event: "commande-inter.resultat", params: { de: cible, a: expediteur, commande: nom } });
+  } catch (e) {
+    write({ event: "commande-inter.resultat-echec", params: { de: cible, a: expediteur, commande: nom, raison: String(e?.message || e) } });
+  }
 }
 
 function relayDecision(approvalId, decision, reason) {

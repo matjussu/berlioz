@@ -157,6 +157,29 @@ const CASES = [
     breaks: "peutCommander ignore le champ coordinateur : n'importe quel pair relie commande n'importe lequel",
   },
   {
+    id: "CAPTURE-TOUR-BUILTIN",
+    guarantee: "la sortie d'une commande built-in (/context, /model) revient : capturerTour lit le message assistant COMPLET quand le tour n'a produit aucun delta",
+    // capture-tour.test.mjs asserte la GARANTIE (assistant complet seul -> texte
+    // NON VIDE). Sous le levier, texteDuTour ignore le texte assistant complet ->
+    // les built-in reviennent vides, l'assertion rougit. Les deltas restent lus
+    // (le levier ne touche que le repli), donc le controle "vrai tour" reste vert.
+    script: "capture-tour.test.mjs",
+    sabotage: "built-in-assistant-ignore",
+    breaks: "texteDuTour ignore le texte des messages assistant complets (built-in synthetiques a 0 delta)",
+  },
+  {
+    id: "COMMANDE-INTER-DENY",
+    guarantee: "defaut-deny inter-agents : une commande HORS allowlist n'est jamais dispatchee, elle passe en [BUS]",
+    // test-commande-inter (chemin IPC reel) : point 3 - un /deploy hors-liste d'un
+    // coordinateur atterrit dans l'inbox de la cible ([BUS]), pas de dispatch. Sous
+    // le levier, commandeInterAgent accepte le hors-liste -> /deploy est dispatche
+    // au lieu d'atterrir en [BUS], DENY-2 rougit. Les points POSITIF et REFUS
+    // restent verts (le levier ne touche que l'allowlist).
+    script: "test-commande-inter.mjs",
+    sabotage: "allowlist-inter-ouverte",
+    breaks: "commandeInterAgent accepte une commande hors COMMANDES_INTER_AGENTS",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le

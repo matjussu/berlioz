@@ -34,6 +34,7 @@ import { capterTrafic } from "@/lib/trafic-fil.mjs";
 import { capterPulse, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { appliquerLifecycle } from "@/lib/etat-agent.mjs";
 import { estCommandeClear } from "@/lib/palette-commandes.mjs";
+import { materialiserTexteAssistant } from "@/lib/chat-stream-assistant.mjs";
 
 export interface ChatMessage {
   role: "user" | "assistant" | "peer";
@@ -571,6 +572,15 @@ function reducer(state: RosterState, action: Action): RosterState {
               }
               return { ...state, toolTrace: { ...state.toolTrace, [agent]: next } };
             }
+            // Texte d'un message assistant COMPLET (built-in synthetique : /context,
+            // /model -> 0 text_delta, mesure Phase 0 sonde 2). Materialise dans le
+            // fil SEULEMENT si le tour n'a produit aucun delta (anti-double-comptage :
+            // un vrai tour a deja rempli sa bulle par les deltas). Sans ca, /context
+            // et /model n'affichent RIEN dans le chat.
+            const majTexte = materialiserTexteAssistant(list, payload, {
+              sabote: uiSabotaged("assistant-complet-ignore"),
+            });
+            if (majTexte) return { ...state, messages: { ...state.messages, [agent]: majTexte } };
           }
           if (payload.type === "user") {
             const results = (payload.message?.content ?? []).filter(
