@@ -666,6 +666,9 @@ export interface StreamPayload {
       name?: string;
       id?: string;
       tool_use_id?: string;
+      // Texte d'un message assistant COMPLET (built-in synthetiques /context,
+      // /model : leur sortie arrive ici, PAS en text_delta ; mesure Phase 0).
+      text?: string;
     }[];
   };
 }

@@ -28,6 +28,9 @@ const SABOTAGES_UI = {
   // production. Le vecteur doit alors rougir.
   "horloge-epinglee-en-production":
     "l'horloge de test cesse d'exiger la cle du harnais : un ecran qui doit afficher l'heure reelle sert l'heure du test",
+  // --- commandes CC built-in dans le chat (Lot B, 2026-09-19) ---
+  "assistant-complet-ignore":
+    "le rendu du fil (useRoster) ignore le texte des messages assistant COMPLETS : la sortie des built-in synthetiques (/context, /model), qui arrive SANS text_delta (mesure Phase 0 sonde 2), n'affiche AUCUNE bulle -> la garantie 'la sortie s'affiche dans le chat' rougit.",
   // --- validation MCP (31/07) ---
   //
   // Le premier est le levier ordinaire de la porte : sans lui, "l'ecran appelle
