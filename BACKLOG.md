@@ -7314,6 +7314,65 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     un evenement externe est IGNORE - la vue ne se rafraichit pas d'elle-meme. Acceptable aujourd'hui ; piste = proposer
     un rechargement par bandeau ("le fichier a change, recharger ?").
 
+## Chantier - commandes CC inter-agents (ordre 2026-09-19-1927) - Lot A LIVRE, Lots B/C OUVERTS
+
+Suite du chantier "commandes CC natives" du 26/08 (PRs #83/#84/#85, baseline 62193a4) qui avait
+EXPLICITEMENT differe le ciblage d'un agent PAR un autre. But : qu'un coordinateur commande ses
+subordonnes directs (/clear, /model, /context, skills curees) sur le canal inter-agents.
+
+**Phase 0 (analyse-d'abord, 2026-09-19, aucun code) - mesures qui portent la conception :**
+- **/context et /model se dispatchent par injection de chaine dans la session SDK streaming**
+  (comme /clear le 26/08). Mesure : sonde jetable, SDK @anthropic-ai/claude-agent-sdk 0.3.215,
+  modele haiku, cwd temp. /context rend sa table complete ; /model sonnet bascule reellement la
+  session au tour suivant ; commande inconnue -> "Unknown command" (jamais traitee comme texte).
+- **FAUX-VERT capturerTour (mesure sonde 2, includePartialMessages:true = config reelle
+  agent-child.mjs:915) :** la sortie des built-in arrive UNIQUEMENT en message assistant COMPLET,
+  ZERO text_delta. capturerTour (supervisor.mjs:3754) n'accumule QUE les text_delta -> il rend
+  VIDE pour /context et /model. Les skills du 26/08 marchaient car ce sont de VRAIS tours modele.
+  -> capturerTour A ETENDRE (Lot B). Meme risque a mesurer cote rendu du CHAT UI (Lot B/sous-lot UI).
+- **Le graphe (graphe.mjs) est NON-ORIENTE** (aretes bidirectionnelles, autoriseEnvoiPeer
+  symetrique) et "role" = le champ description en texte libre (supervisor.mjs:2143). Il ne peut PAS
+  exprimer la direction coordinateur->subordonne. -> relation orientee AJOUTEE (Lot A).
+
+**Lot A - autorisation dirigee (donnees + predicat, ZERO cablage commande) - LIVRE :**
+- `sidecar/src/coordination.mjs` (NOUVEAU, PUR) : `peutCommander({from,to,coordinateurDeTo,graphe})`
+  = ok ssi from est le coordinateur DIRECT de to (direction, une seule verite portee par le champ
+  `coordinateur` de l'enfant) ET l'arete C1 existe (defense en profondeur). Transitivite HORS SCOPE
+  v1 (decision Matteo). Plus `validerCible` (integrite : existante | null, jamais soi-meme, jamais
+  reference morte) et `subordonnesDe` (les subordonnes se DERIVENT du scan, jamais stockes).
+- `sidecar/src/supervisor.mjs` : verbe `agent.coordinateur` (pose le champ, audit
+  `agent.coordinateur-modifie`). VERBE DISTINCT et NON agent.update : une modif de hierarchie est un
+  DROIT, visible seule dans le log. Suit le precedent `agent.pairs` (relation = verbe dedie).
+  DECISION prise (deviation assumee vs "classer dans champs-agent" de l'ordre) : coordinateur n'est
+  PAS dans CHAMPS_AGENT, car une entree droits y ouvrirait un 2e chemin d'ecriture NON VALIDE via le
+  bucket droits d'agent.update. Meme resultat securite (droit, refuse au telephone, gate), plus fort
+  (un seul ecrivain valide). Pas d'exposition mobile (verbe absent du projeteur telephone).
+- **Falsif (regle 9) :** lever `commande-hierarchie-ouverte` (sabotage.mjs) ouvre la direction ->
+  (b) un non-coordinateur ET (c) le sens inverse subordonne->coordinateur passent au lieu de rougir.
+  `sidecar/coordination.test.mjs` : controle POSITIF (coordinateur commande subordonne = ok) dans le
+  MEME run que les negatifs -> mesure : 13/13 vert normal ; sous le lever 3 rouges (b, c, defaut-deny),
+  positif vert. CASE COORDINATION-DIRECTION dans test-falsification.mjs. Scripts `test:coordination`
+  + `test:coordination:falsify` ; coordination.test.mjs ajoute a `test:sec`.
+
+**Lot B - OUVERT (capturerTour etendu + interception inter-agents) :**
+- Etendre capturerTour pour lire aussi le texte des messages assistant COMPLETS (mesure : sinon
+  /context et /model reviennent vides, sonde 2 Phase 0).
+- Interception dans le handler bus-publish (supervisor.mjs ~2774-2817, ou `from` est authentifie par
+  l'IPC) : si payload.text est une commande de l'allowlist inter-agents ET peutCommander(from,to) ok
+  -> dispatch brut type L2 + capture + livraison du resultat a l'expediteur (message bus). Sinon
+  refus court ou [BUS] inchange. Defaut-deny.
+- Allowlist inter-agents SEPAREE `COMMANDES_INTER_AGENTS` (ajoute model, context ; Telegram inchange).
+- Falsif : (a) defaut-deny, (d) /clear vide vraiment (session_id neuf, lever clear-reboot-sans-clear),
+  (e) /context revient NON VIDE (prouve l'extension capturerTour).
+
+**Sous-lot UI (scope ajoute Matteo 2026-09-19) - OUVERT :** /model + /context doivent AUSSI marcher
+depuis le CHAT UI Berlioz (Matteo->agent). A MESURER : y sont-ils deja listes (built-in SDK, palette)
+et leur SORTIE s'affiche-t-elle dans le rendu conversation (meme risque no-delta que capturerTour) ?
+Si non -> fix cote rendu UI, frere du fix capturerTour.
+
+**Lot C - OUVERT/DIFFERE :** UI reglages pour editer la relation coordinateur. Pour la preuve live,
+la relation est SEEDEE A LA MAIN (decision Matteo). UI apres.
+
 ## 1. EN COURS ET CHANTIERS DE FOND
 
 > La pause du 09/08 est LEVEE : le projet est actif (le chantier "Nouvel agent" vient d'etre livre en 5 briques, ci-dessus). L'encadre "PROJET EN PAUSE" du 09/08 a ete retire car il ne decrit plus l'etat courant. Les notes ci-dessous sont des chantiers de fond encore ouverts, conservees comme etat de reference.

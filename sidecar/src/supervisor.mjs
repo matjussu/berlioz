@@ -18,6 +18,7 @@ import { creerJournal, installerFiletFatal, provoquerSiDemande } from "./journal
 import { ecrivainVault } from "./mcp/vault-lecteur.mjs";
 import { Bus, makeEnvelope, HUB_ONLY_TYPES, DISPATCH_ONLY_TYPES } from "./bus.mjs";
 import { lireGraphe, autoriseEnvoiPeer, voisins, definirPairs, formaterAnnuaire, signatureAnnuaire } from "./graphe.mjs";
+import { validerCible } from "./coordination.mjs";
 import { autoriseEnvoiConnecteur, chatIdEstAutorise } from "./verrou-destination.mjs";
 import { lireEndormis, marquerEndormi, marquerReveille, lireSignatureSommeil } from "./sommeil.mjs";
 import { NON_CLASSE as UNCLASSIFIED } from "../../src/lib/non-classe.mjs";
@@ -4525,6 +4526,40 @@ const METHODS = {
       hub.audit?.({ event: "graphe-modifie", agent, pairs: apres, origine });
     }
     return { agent, pairs: apres };
+  },
+
+  // RELATION ORIENTEE coordinateur -> subordonne (ordre 2026-09-19-1927, Lot A).
+  // Definit qui peut COMMANDER cet agent (envoi de commande CC native par un
+  // pair). C'est un DROIT, pas un confort : un VERBE DISTINCT (jamais agent.update)
+  // pour que toute modification de la hierarchie soit visible SEULE dans le log -
+  // meme raison que la scission confort/droits (champs-agent.mjs). Le graphe reste
+  // la frontiere de communication ; ceci ajoute la DIRECTION que le graphe
+  // non-oriente ne peut pas porter (mesure Phase 0). L'enforcement (consulter
+  // peutCommander au point d'envoi) est le Lot B ; ici, on ne fait QUE poser la
+  // donnee. Pas d'exposition mobile (verbe absent du projeteur telephone, comme
+  // agent.pairs) : reglage de droits = bureau.
+  "agent.coordinateur": ({ agent, coordinateur, origine = "bureau" }) => {
+    const dir = path.join(WORKSPACE, "agents", agent ?? "");
+    if (!agent || !fs.existsSync(dir)) throw new Error(`agent inconnu: ${agent}`);
+    // validerCible garde l'integrite : cible EXISTANTE, ou null/"" pour RETIRER
+    // le lien (un agent racine n'a pas de parent) ; jamais soi-meme, jamais une
+    // reference morte. Refus MOTIVE (throw), jamais silencieux.
+    const v = validerCible({
+      agent,
+      coordinateur,
+      existe: (s) => fs.existsSync(path.join(WORKSPACE, "agents", s)),
+    });
+    if (!v.ok) throw new Error(v.raison);
+    // UNE SEULE VERITE : le PARENT est stocke sur l'enfant. L'ensemble "mes
+    // subordonnes" se DERIVE (coordination.subordonnesDe), jamais stocke a cote.
+    const meta = readAgentJson(agent);
+    meta.coordinateur = v.val;
+    writeAgentJson(agent, meta);
+    // AUDIT : evenement DISTINCT (droit). Repond plus tard a "qui a change la
+    // hierarchie, quand". Un evenement qu'on ne peut pas compter ne se surveille pas.
+    write({ event: "agent.coordinateur-modifie", params: { agent, coordinateur: v.val, origine } });
+    hub.audit?.({ event: "coordinateur-modifie", agent, coordinateur: v.val, origine });
+    return { agent, coordinateur: v.val };
   },
 
   "agent.update": ({ agent, slug, origine, ...champs }) => {

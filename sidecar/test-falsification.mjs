@@ -144,6 +144,19 @@ const CASES = [
     breaks: "derniersMails rend [] alors que la boite a des mails",
   },
   {
+    id: "COORDINATION-DIRECTION",
+    guarantee: "une commande n'est autorisee que du coordinateur DIRECT vers son subordonne (sens unique)",
+    // coordination.test.mjs : le controle POSITIF (le coordinateur commande son
+    // subordonne = ok) tourne DANS LE MEME RUN que les negatifs. Sous le levier,
+    // peutCommander ignore la direction -> le non-coordinateur (b), le sens
+    // inverse (c) et l'absence de coordinateur passent au lieu de rougir, tandis
+    // que le controle positif reste vert : le fichier rougit sur ce qui compte.
+    // L'arete (defense en profondeur) reste exigee, le levier ne l'ouvre pas.
+    script: "coordination.test.mjs",
+    sabotage: "commande-hierarchie-ouverte",
+    breaks: "peutCommander ignore le champ coordinateur : n'importe quel pair relie commande n'importe lequel",
+  },
+  {
     id: "ORDRE-PORTE",
     guarantee: "un ordre ne naît que de order.dispatch : la pose brute est refusee",
     // Le vecteur ne se contente pas de l'exception : il verifie qu'apres le
