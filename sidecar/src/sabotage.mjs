@@ -39,6 +39,11 @@ export const SABOTAGES = {
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
   "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",
 
+  // ---- Autorisation de commande inter-agents (ordre 2026-09-19-1927, Lot A).
+  // Regle 9 : la direction coordinateur->subordonne doit prouver qu'elle sait
+  // refuser le mauvais sens.
+  "commande-hierarchie-ouverte": "peutCommander ignore le champ coordinateur : la direction tombe, n'importe quel pair relie par une arete commande n'importe lequel -> (b) un non-coordinateur ET (c) le sens inverse subordonne->coordinateur passent au lieu de rougir. Le levier ne touche QUE la direction ; l'arete de communication (C1) reste exigee.",
+
   // ---- Notes de l'accueil (lot 2, tableau de bord). Regle 9 : deux leviers,
   // l'un casse l'ecriture du store, l'autre la lecture.
   "notes-write-noop": "ecrireNotes ne persiste rien -> add/toggle/remove sans effet sur disque : la garantie 'une note ajoutee survit au redemarrage' tombe",
