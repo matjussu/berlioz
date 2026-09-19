@@ -7314,7 +7314,7 @@ Etat a la cloture : les 5 briques EN PROD. Le batch deploy (briques 3+4+5, un se
     un evenement externe est IGNORE - la vue ne se rafraichit pas d'elle-meme. Acceptable aujourd'hui ; piste = proposer
     un rechargement par bandeau ("le fichier a change, recharger ?").
 
-## Chantier - commandes CC inter-agents (ordre 2026-09-19-1927) - Lot A LIVRE, Lots B/C OUVERTS
+## Chantier - commandes CC inter-agents (ordre 2026-09-19-1927) - Lots A + B LIVRES, Lot C DIFFERE
 
 Suite du chantier "commandes CC natives" du 26/08 (PRs #83/#84/#85, baseline 62193a4) qui avait
 EXPLICITEMENT differe le ciblage d'un agent PAR un autre. But : qu'un coordinateur commande ses
@@ -7354,21 +7354,31 @@ subordonnes directs (/clear, /model, /context, skills curees) sur le canal inter
   positif vert. CASE COORDINATION-DIRECTION dans test-falsification.mjs. Scripts `test:coordination`
   + `test:coordination:falsify` ; coordination.test.mjs ajoute a `test:sec`.
 
-**Lot B - OUVERT (capturerTour etendu + interception inter-agents) :**
-- Etendre capturerTour pour lire aussi le texte des messages assistant COMPLETS (mesure : sinon
-  /context et /model reviennent vides, sonde 2 Phase 0).
-- Interception dans le handler bus-publish (supervisor.mjs ~2774-2817, ou `from` est authentifie par
-  l'IPC) : si payload.text est une commande de l'allowlist inter-agents ET peutCommander(from,to) ok
-  -> dispatch brut type L2 + capture + livraison du resultat a l'expediteur (message bus). Sinon
-  refus court ou [BUS] inchange. Defaut-deny.
-- Allowlist inter-agents SEPAREE `COMMANDES_INTER_AGENTS` (ajoute model, context ; Telegram inchange).
-- Falsif : (a) defaut-deny, (d) /clear vide vraiment (session_id neuf, lever clear-reboot-sans-clear),
-  (e) /context revient NON VIDE (prouve l'extension capturerTour).
+**Lot B - LIVRE (capturerTour etendu + interception inter-agents + allowlist + UI). PR (1 seule, commits separes).**
+- capturerTour etendu (capture-tour.mjs : texteDuTour, deltas prioritaires, repli sur l'assistant
+  complet si 0 delta). Mesure : capture-tour.test.mjs 5/5 ; falsif built-in-assistant-ignore rougit
+  (CASE CAPTURE-TOUR-BUILTIN). Sans ca /context et /model reviennent vides (sonde 2 Phase 0).
+- Interception dans le handler bus-out (supervisor.mjs, apres la garde graphe C1, ou `from` est
+  impose par l'IPC) : commandeInterAgent(payload.text) STRICT -> peutCommander(from,to,coordinateurDeTo
+  depuis meta.coordinateur, graphe) -> dispatch brut (executerCommandeTelegram : /clear->clearAndReboot,
+  sinon capturerTour) + livrerResultatCommande (message bus a l'expediteur). Non autorise -> refus court.
+  Pas une commande -> [BUS] inchange. Defaut-deny. Mesure : test-commande-inter.mjs (VRAI chemin IPC)
+  9/9 (dispatch + sortie revient ; non-coordinateur refuse ; hors-liste -> [BUS]) ; falsif
+  allowlist-inter-ouverte rougit (CASE COMMANDE-INTER-DENY).
+- Allowlist SEPAREE `COMMANDES_INTER_AGENTS` (clear, model, context + skills coord/memoire). Telegram
+  INCHANGE (pas de model/context). commandeInterAgent : parseur STRICT (message entier = commande
+  exacte ; /model exige un arg). Mesure : allowlist-inter.test.mjs 6/6.
+- Falsif (a) defaut-deny = COMMANDE-INTER-DENY ; (d) /clear vide vraiment = INHERITE de clearAndReboot
+  (lever clear-reboot-sans-clear, test-clear-reboot ; l'interception route /clear vers executerCommandeTelegram) ;
+  (e) /context revient NON VIDE = capture-tour.test + POSITIF-3 de test-commande-inter.
 
-**Sous-lot UI (scope ajoute Matteo 2026-09-19) - OUVERT :** /model + /context doivent AUSSI marcher
-depuis le CHAT UI Berlioz (Matteo->agent). A MESURER : y sont-ils deja listes (built-in SDK, palette)
-et leur SORTIE s'affiche-t-elle dans le rendu conversation (meme risque no-delta que capturerTour) ?
-Si non -> fix cote rendu UI, frere du fix capturerTour.
+**Sous-lot UI (scope Matteo 2026-09-19) - LIVRE.** Constat mesure : le rendu du fil (useRoster.ts:538-556)
+ne grossit la bulle que des text_delta ; la branche assistant (560-574) ne lit que tool_use. /context et
+/model (assistant complet, 0 delta) n'affichaient RIEN. Fix : chat-stream-assistant.mjs
+(materialiserTexteAssistant, materialise le texte assistant complet si 0 delta, anti-double-comptage) +
+useRoster (branche assistant) + StreamPayload.message.content.text (agentHost.ts) + levier
+assistant-complet-ignore (uiSabotage.ts). Mesure : chat-stream-assistant.test.mjs 4/4 ; falsify rougit.
+PAS de nouveau visuel (reutilise le rendu de bulle assistant existant) -> pas de gate visuel.
 
 **Lot C - OUVERT/DIFFERE :** UI reglages pour editer la relation coordinateur. Pour la preuve live,
 la relation est SEEDEE A LA MAIN (decision Matteo). UI apres.
