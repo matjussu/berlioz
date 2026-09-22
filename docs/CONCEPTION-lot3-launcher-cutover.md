@@ -170,3 +170,30 @@ Le Lot 3 se code en sous-etapes verifiables, PAS d'un bloc (Matteo cadence) :
   reveille au prochain lancement de l'app, mais un moteur deja up ne survit pas a
   un arret de WSL - c'est le wake au demarrage suivant qui le rerdemarre, pas une
   persistance). A clarifier a la recette cutover.
+
+---
+
+## Hote macOS (portage v1, lot 1 - spec Jarvis portage Mac v1 du 22/09/2026)
+
+Le chemin B (transport WS vers le moteur dev-bridge) est identique sur macOS ;
+seul le LANCEUR change, parce qu'il n'y a pas de WSL. Le contrat de lancement est
+selectionne au build par `import.meta.env.VITE_BERLIOZ_HOTE` (`windows-wsl` par
+defaut, `macos` sinon ; valeur inconnue = erreur au chargement) dans
+`src/lib/lanceur-moteur.mjs` (ex-`wsl-wake.mjs`).
+
+- **Commande macOS** : `/bin/zsh -lc "cd ~/projets/berlioz && exec node sidecar/src/dev-bridge.mjs"`.
+  Le `<script>` (`cd <repo> && exec node ...`) est IDENTIQUE aux deux hotes
+  (`VITE_BERLIOZ_REPO`, defaut `~/projets/berlioz`) ; seul le shell change
+  (`wsl.exe -e bash -lc` -> `/bin/zsh -lc`).
+- **Motif du `-lc`** : shell de LOGIN. Une app GUI macOS lancee par le Finder
+  N'HERITE PAS du PATH d'un terminal ; le `-lc` charge le profil (nvm / Homebrew)
+  pour que `node` soit resolu. Risque documente, NON mesure ici faute de Mac
+  (assume par la spec ; a prouver a la recette sur le Mac).
+- **Capacite Tauri** : `src-tauri/capabilities/default.json` porte une entree
+  `macos-engine` (`cmd: "/bin/zsh"`, validator = match litteral exact du script,
+  meme regle anti-`.*` que `wsl-engine`) A COTE de `wsl-engine`. Les deux
+  coexistent dans un meme bundle : Tauri n'autorise que ce qui matche l'hote
+  reel, l'entree de l'autre OS est inerte.
+- **Aucun changement du build Windows** : sous `windows-wsl`, les 5 exports du
+  module valent OCTET POUR OCTET les valeurs d'avant ce lot. Temoin de
+  non-regression : `src/lib/lanceur-moteur.test.mjs` cas (a).

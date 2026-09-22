@@ -12,7 +12,7 @@
 //   2. l'ancien onclose relancait #reconnecter sur `!arretVoulu` seul, SANS
 //      regarder si la socket s'etait ouverte -> une boucle de reconnexion
 //      demarrait ;
-//   3. EN MEME TEMPS le reject caught lancait #lancerMoteurWSL + #connecterAvecBackoff.
+//   3. EN MEME TEMPS le reject caught lancait #lancerMoteur + #connecterAvecBackoff.
 //   -> DEUX mecanismes de reconnexion concurrents -> DEUX connexions WS (mesure
 //      ss : 2 ESTABLISHED [::1] de l'app). Or le pont dev-bridge est mono-client
 //      (push -> derniere socket) : la reponse `agent.list` qui debloque
