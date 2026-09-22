@@ -80,7 +80,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   changement du build Windows (temoin (a) fige). Temoins : `test:wake` (renomme ; cas a windows-wsl
   fige / b macos / c validator=default.json aux 2 hotes / d hote inconnu + injections prefixe-valides
   + repo cable). Doc : section "Hote macOS" dans `docs/CONCEPTION-lot3-launcher-cutover.md`. PR #238 (`feat/mac-lot1-lanceur-multiplateforme`).
-- **FAIT (en PR) - Lots 3 et 4 : moteur macOS (open + node + prompt poste).** Ordre
+- **FAIT (merge) - Lots 3 et 4 : moteur macOS (open + node + prompt poste).** Ordre
   `2026-09-22-1523-claudette-berlioz-mac-lot3-open-et-node-macos` (lots 3 et 4 groupes). Quatre
   points, tous disjoints des lots 1/2 :
   (3a) `projects/apercu.mjs` : ouverture non-Windows = `process.platform === "darwin" ? "open" : "xdg-open"`
@@ -96,9 +96,24 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   (+) `identites/agents-externes.mjs` : commentaire sur `fs.statfsSync` (dispo Node 18.15/19.6,
   mesure present sur 22.22.1, aucun garde). Aucun changement observable Linux/WSL. Temoins :
   `test:apercu` (O1b darwin / O1c linux), `sidecar/node-moteur.test.mjs` (a/b/c/d + volta/fnm/ordre),
-  `test-poste-wiring` (0 palier sans "Windows" / navigateur nomme / web nomme). PR #239 (`feat/mac-lot3-4-moteur-macos`).
-- **OUVERT - Lot 6 : installeur Mac + skill de deploiement.** Empaquetage macOS et skill deploy
-  dedie.
+  `test-poste-wiring` (0 palier sans "Windows" / navigateur nomme / web nomme). PR #239 MERGEE (SHA 2b7c634).
+- **FAIT (en PR) - Lot 6 : installeur Mac + skill.** Ordre
+  `2026-09-22-1547-claudette-berlioz-mac-lot6-installeur-skill`. `src-tauri/tauri.macos.conf.json`
+  (surcharge `--config` : `bundle.resources: []`, `bundle.targets: ["app","dmg"]`, `productName: "Berlioz"`,
+  titre fenetre "Berlioz" ; Windows strictement inchange). `scripts/mac/installer.sh` (bash
+  `set -euo pipefail`, idempotent : prerequis avec arret clair -> outils de build brew -> clone/pull ->
+  `pnpm install` + `sidecar` `--ignore-workspace` -> build aarch64 hote=macos transport=ws -> copie
+  `/Applications` + de-quarantaine -> temoin de fin ; journal tee). `scripts/mac/verifier.sh` (temoin
+  rejouable : port 8790 + `supervisor.ready` dans `~/AgentDesk/logs/`). Skill
+  `.claude/skills/installer-berlioz-mac/` (procedure + recette + captures + rapport pour la session Mac).
+  `docs/INSTALL-MACOS.md`. Auth = `claude auth status` (loggedIn + authMethod claude.ai, mesure WSL 22/09).
+  Lint `bash -n` + `shellcheck` 0.10.0 VERTS. PR #240 (`feat/mac-lot6-installeur`).
+- **OUVERT - Recette Mac (v1).** A executer par une session Claude Code SUR LE MAC (skill
+  `installer-berlioz-mac`), captures a Matteo -> Jarvis. NON MESURE depuis WSL, a confirmer sur le
+  Mac : `brew install`, `pnpm tauri build --target aarch64-apple-darwin`, `open`,
+  `xattr -dr com.apple.quarantine`, `screencapture`, `lsof` cote macOS, le format de `claude auth status`
+  sous macOS, et la recette d'ouverture (FirstLaunch + creation d'un agent de test + reponse a "bonjour"
+  dans le chat).
 
 ---
 
