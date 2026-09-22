@@ -47,7 +47,50 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-septentrigies. REGLAGES : menage du hub 7 -> 4 tuiles, retrait de la surface Actions machine, retouches Canaux (2026-09-22) - EN PR, merge apres validation Matteo
+## 0-octotrigies. CANAUX : appairage simplifie (2A) + nettoyage ecran poste orphelin (2B) - paquet 2, MOTEUR (2026-09-22) - 2B EN PR, 2A A VENIR
+
+> Ordre `2026-09-22-0955-claudette-canaux-appairage-poste-moteur` (Jarvis, paquet 2 du chantier
+> Reglages). MOTEUR (deploy = rebuild .exe + REDEMARRAGE moteur, pas un swap ; pilote par Jarvis via
+> /deploy-berlioz apres recette). Deux lots INDEPENDANTS, PR separees, meme fenetre de deploy. Base
+> `main` `45aaf50` (apres merge du paquet 1).
+
+### Lot 2B - nettoyage de l'ecran poste orphelin (MOTEUR)
+
+- **FAIT (en PR) - retrait de la chaine de projection ecran, orpheline depuis le retrait de la
+  surface desktop « Actions machine » (paquet 1).** Le telephone ne consomme pas `poste.journal`
+  (verifie par Jarvis) : la tuyauterie qui n'alimentait que le viewer desktop est morte. Retire :
+  l'emission `poste.journal` (supervisor.mjs, fonction `emettreJournalPoste` + ses 6 appels) ; la
+  projection ecran `lireJournalPourEcran` + ses helpers `fusionnerLignesEcran` / `projeterLigneEcran`
+  (poste/journal.mjs) ; la retention dev-bridge lot 3bis (`dernierPoste`, dev-bridge.mjs + l'entree
+  poste.journal de dev-bridge-retention.mjs) ; les TROIS leviers d'ecran (`poste-journal-ecran-vide`,
+  `poste-journal-connexion-coupee`, `poste-fusion-perd-en-cours`) ; les 2 tests dedies
+  (test-poste-surface.mjs, test-poste-connexion.mjs) + leurs 3 entrees dans test-falsification.mjs +
+  le script package.json `test:connexion:falsify`.
+- **GARDE (garde-fou, NON touche)** : `journaliserPoste`, `journalAvantGeste` (G2, « journal avant le
+  geste »), le levier `poste-journal-coupe`, `lireJournalPoste` (recettes + tests), le service poste
+  (poste/geste.mjs, poste/serveur.mjs, POSTE_SLUG, bus.register), le disque poste-journal.ndjson.
+- **PERIMETRE precise et confirme par Jarvis** : la chaine de projection tirait `fusionnerLignesEcran`
+  / `projeterLigneEcran` + le levier `poste-fusion-perd-en-cours`, non listes nommement dans l'ordre
+  mais screen-only (seul consommateur hors journal.mjs = test-poste-surface.mjs, retire). Retire aussi
+  ce levier : un levier de falsification orphelin sans son code est pire (regle 13). Confirme par
+  Jarvis (consequence directe du perimetre acte, pas une decision nouvelle).
+- **Mesure (2B)** : `node --check` OK sur les 6 fichiers moteur touches ; `test-geste.mjs` (G2) TOUT
+  VERT + falsification `ROSTER_SABOTAGE=poste-journal-coupe` ROUGIT (G2 intacte) ; `test-poste.mjs`
+  (journalisation disque + service) TOUT VERT ; `test-poste-wiring.mjs` TOUT VERT ; 0 reference
+  residuelle aux noms retires. Le full `test:falsify` (lance detache, ~50 scripts) : **152 garanties
+  FALSIFIABLE, 0 sabotage non detecte**. Seul echec : `test-routage-reponse` (7 rouges) qui echoue
+  DEJA SANS sabotage - dette pre-existante documentee (0-quinquiesvicies, « CASSE sur main »), sans
+  rapport avec 2B (aucun fichier de routage touche par ce lot).
+
+### Lot 2A - appairage Canaux simplifie (moteur + front) - A VENIR
+
+- Auto-approbation du proprietaire a la creation par tap (instance-agnostique), inconnus hors circuit,
+  retrait de la section Approbateurs + verbes associes, levier de falsification (un inconnu N'EST PAS
+  auto-approuve/servi). PR separee.
+
+---
+
+## 0-septentrigies. REGLAGES : menage du hub 7 -> 4 tuiles, retrait de la surface Actions machine, retouches Canaux (2026-09-22) - MERGE (#233, `45aaf50`) le 22/09, en prod au prochain deploy
 
 > Ordre `2026-09-22-0945-claudette-reglages-p1-menage` (Jarvis, paquet 1 du chantier Reglages
 > simplifie, cadre le 22/09). FRONT-ONLY (moteur/sidecar inchange : deploy = rebuild .exe + swap,

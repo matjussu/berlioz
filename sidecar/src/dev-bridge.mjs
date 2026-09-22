@@ -138,10 +138,6 @@ const backlog = []; // events emis avant la connexion du client (dont supervisor
 // pour toujours - loadLists n'est declenche que par lui (defaut du 22/07,
 // trouve par le vecteur regles-ui).
 let readyLine = null;
-// Lot 3bis : poste.journal RETENU comme supervisor.ready -> re-envoye a CHAQUE
-// connexion, sinon la surface Actions machine est vide au demarrage (le backlog est
-// a usage unique). Le superviseur l'emet des le ready ; on garde le DERNIER.
-let dernierPoste = null;
 // Lot 0b (V7) : `quota.observed` RETENU pour la meme raison, et pour une de plus -
 // le superviseur ne l'emet qu'au CHANGEMENT de la vue (usage-oauth.mjs, `aChange`),
 // donc un client arrive apres coup n'en verra pas un seul tant que le pourcentage
@@ -153,7 +149,6 @@ readJsonLines(sup.stdout, (msg) => {
   const line = JSON.stringify(msg);
   if (teeSuperviseur) journal.ligne(resumerSortie(msg, Buffer.byteLength(line)));
   if (msg.event === "supervisor.ready") readyLine = line;
-  if (msg.event === "poste.journal" && evenementRetenuPourConnexion("poste.journal")) dernierPoste = line;
   if (msg.event === "quota.observed" && evenementRetenuPourConnexion("quota.observed")) dernierQuota = line;
   if (client?.readyState === 1) client.send(line);
   else backlog.push(line);
@@ -283,10 +278,6 @@ wss.on("connection", (ws) => {
   if (readyLine && !lignes.includes(readyLine) && !sabotaged("pont-sans-rejeu-ready")) {
     ws.send(readyLine); // avant le backlog : il le precede chronologiquement
   }
-  // Lot 3bis : re-envoyer le DERNIER poste.journal a CETTE connexion (l'ecran = le
-  // disque des le demarrage, pas seulement apres un geste). Le guard evite le double
-  // envoi si le backlog le portait deja (1re connexion).
-  if (dernierPoste && !lignes.includes(dernierPoste)) ws.send(dernierPoste);
   // Lot 0b : la DERNIERE vue de quota connue, a chaque connexion. Meme garde de
   // double envoi que ci-dessus (le backlog la porte deja a la 1re connexion).
   if (dernierQuota && !lignes.includes(dernierQuota)) ws.send(dernierQuota);
