@@ -47,7 +47,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
-## 0-quinquagies. PORTAGE macOS v1 (2026-09-22) - EN COURS
+## 0-quinquagies. PORTAGE macOS v1 (2026-09-22) - FAIT (recette Matteo 22/09 17h17)
 
 > Chantier decide par Matteo le 22/09/2026 (spec Jarvis, portage Mac v1). Objectif : une
 > instance Berlioz qui demarre sur macOS. v1 volontairement SIMPLE : instance vierge, sans
@@ -108,12 +108,15 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   `.claude/skills/installer-berlioz-mac/` (procedure + recette + captures + rapport pour la session Mac).
   `docs/INSTALL-MACOS.md`. Auth = `claude auth status` (loggedIn + authMethod claude.ai, mesure WSL 22/09).
   Lint `bash -n` + `shellcheck` 0.10.0 VERTS. PR #240 (`feat/mac-lot6-installeur`).
-- **OUVERT - Recette Mac (v1).** A executer par une session Claude Code SUR LE MAC (skill
-  `installer-berlioz-mac`), captures a Matteo -> Jarvis. NON MESURE depuis WSL, a confirmer sur le
-  Mac : `brew install`, `pnpm tauri build --target aarch64-apple-darwin`, `open`,
-  `xattr -dr com.apple.quarantine`, `screencapture`, `lsof` cote macOS, le format de `claude auth status`
-  sous macOS, et la recette d'ouverture (FirstLaunch + creation d'un agent de test + reponse a "bonjour"
-  dans le chat).
+- **FAIT - Recette Mac (v1).** Validee par Matteo le 22/09 a 17h17 (verdict PROPRIETAIRE "tout est
+  bon" sur Telegram, meme forme que la recette Reglages de la veille), sur son Mac, via le skill
+  `installer-berlioz-mac`. CE QUE MATTEO A EXPLICITEMENT DECRIT (donc tenu) : premier build macOS du
+  projet reussi DU PREMIER COUP, app installee, moteur demarre, creation d'un agent par l'intendance.
+  CE QUI N'A PAS ETE TRANSMIS (regle 13, ne pas affirmer plus precis) : la sortie de `verifier.sh`
+  (port 8790 + `supervisor.ready`) et les captures. Consequence : les points auparavant "non mesures
+  depuis WSL" (build tauri aarch64, `open`/`xattr`/quarantaine, `claude auth status` macOS, temoin de
+  demarrage) sont VALIDES PAR LA RECETTE PROPRIETAIRE de Matteo, et non "mesures" par un instrument
+  transmis. Chantier portage macOS v1 : CLOS.
 - **FAIT - Passe complete post-portage (2026-09-22).** Ordre
   `2026-09-22-1612-claudette-berlioz-mac-passe-complete-main`. Sur main merge `542ec77` (les 5 lots),
   test:unit + test:sec + test:full executes PAR COMPOSANT (les chaines `&&` s'arretent au 1er echec ;
