@@ -47,6 +47,63 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-septentrigies. REGLAGES : menage du hub 7 -> 4 tuiles, retrait de la surface Actions machine, retouches Canaux (2026-09-22) - EN PR, merge apres validation Matteo
+
+> Ordre `2026-09-22-0945-claudette-reglages-p1-menage` (Jarvis, paquet 1 du chantier Reglages
+> simplifie, cadre le 22/09). FRONT-ONLY (moteur/sidecar inchange : deploy = rebuild .exe + swap,
+> pas de redemarrage moteur). Base `main` `48b2687`. Les paquets 2 (appairage Canaux + nettoyage
+> emission poste, MOTEUR) et 3 (redesign Nouvel agent) suivent en PR separees.
+
+- **FAIT (en PR) - hub 7 -> 4 tuiles (retour a la maquette 2 x 2).** `Reglages.tsx` : retrait des
+  tuiles Intendance, Actions machine (`poste`) et Regie. Restent les QUATRE sujets de la maquette v7
+  (`docs/conception/maquette-v7/berlioz-reglages.html`) : Nouvel agent, Canaux, Automatisations, Vue
+  mobile. La grille repasse de 4 x 2 (agent grande sur deux rangees, forme dictee par les 7 sujets) a
+  la **2 x 2 egale** de la maquette (`index.css` : `grid-template-columns` repeat(4)->repeat(2),
+  regles `.rk-tuile--grande` retirees). Props/handlers nettoyes (`onIntendance`, `onActionsMachine`)
+  + cablage `RosterWindow.tsx`. Le theme reste bascule par la barre haute (Alt+T, `basculerMode`) : la
+  tuile Regie n'en etait qu'une seconde porte, un seul mecanisme conserve. **Mesure** :
+  `verify/reglages-hub.verif.mjs` reecrit pour 4 tuiles, 30 checks VERTS (damier 2 x 2 clair+sombre,
+  teintes alternees, contraste >= 4.63 clair / 5.04 sombre, Tab 4/4, 1024x700 sans debord, 0 erreur
+  console). Captures : `verify/captures/reglages/hub-{clair,sombre,1024}.png`.
+- **FAIT (en PR) - falsification re-pointee (regle 9).** Le levier `reglages-porte-muette` visait la
+  tuile Intendance (2 portes) ; re-pointe sur **Canaux** (2 portes aussi : accueil + hub), nom du
+  levier et catalogue `uiSabotage.ts` inchanges. **Mesure** : `ROSTER_SABOTAGE=reglages-porte-muette
+  node verify/reglages-hub.verif.mjs` -> SEULE la porte canaux rougit (ouverte=false), les 3 autres
+  restent vertes.
+- **FAIT (en PR) - surface Actions machine retiree ENTIEREMENT (front).** `PosteJournal.tsx` supprime
+  + tout son cablage front : porte `onActionsMachine` + rendu dans `RosterWindow.tsx`, et le pipeline
+  `state.posteJournal` (champ + init + `case "poste.journal"`) dans `useRoster.ts`. Le type
+  `LignePosteEcran` + le membre d'union `poste.journal` sont GARDES dans `agentHost.ts` (commentes) :
+  le moteur emet encore l'evenement jusqu'au paquet 2, le retirer mentirait sur le fil - le reducer
+  l'ignore (`default`). Vecteur `poste-journal.verif.mjs` + son preview (`.html`/`.tsx`) supprimes avec
+  la surface (le temoin part avec elle). **Signale a Jarvis pour le paquet 2 (MOTEUR, hors mon
+  perimetre)** : l'emission `poste.journal` + `lireJournalPourEcran` (supervisor.mjs) + la retention
+  dev-bridge (lot 3bis) deviennent orphelines cote bureau (le telephone ne les consomme pas, verifie
+  par Jarvis). Le service `poste` (agents qui agissent sur la machine) et le journal DISQUE
+  (garde-fou G2) NE SONT PAS touches.
+- **FAIT (en PR) - Canaux, 3 retouches front-only (`ChannelsPanel.tsx`).** (1) Retire la clause du
+  `<p>` de creation par tap (" : le bot est cree sans que vous ayez a coller de jeton...") ; (2) retire
+  le `<p>` "Les canaux ecoutent en permanence... rien a demarrer a la main." ; (3) FILTRE 1 bot/agent :
+  les deux `<select>` (tap + manuel) ne proposent que les agents SANS canal. Regle pure dans
+  `src/lib/canaux-agents.mjs` (+ `.d.mts` + test), sources `canaux[].agent` (vivant) U
+  `duDisque[].agent` (disque, echec/illisible compris), "tous pris" -> menu masque + message clair.
+  **Mesure** : `src/lib/canaux-agents.test.mjs` 8/8 VERTS (temoin positif : sans canal tous offerts) ;
+  `verify/canaux-ui.verif.mjs` complete d'un 2e agent + check C2b (l'agent pourvu quitte le menu,
+  l'agent libre reste) VERT ; oracle sur `canaux-cree.png` (select « Agent Libre », phrase retiree).
+- **Gate statique** : `tsc --noEmit` 0 erreur (declaration `.d.mts` ajoutee), `vite build` OK,
+  `pnpm test:unit` 445/445.
+- **DETTE ENVIRONNEMENT (non bloquante, ANTERIEURE a ce lot)** : (a) `verify/canaux-ui.verif.mjs`
+  check C4 (« aucune liste vide rassurante ») rouge - REPRODUIT A L'IDENTIQUE sur `origin/main`
+  (controle positif par stash) : le jeton factice devient « vivant » via le transport mock du pont
+  sous WSL, le detail d'appairage se charge. Hors perimetre p1 (le paquet 2A reecrit cette surface :
+  auto-approbation + retrait Approbateurs). (b) Regression visuelle `canaux.png` : la baseline est
+  legitimement perimee (retrait d'une phrase dans l'etat vide), MAIS ce poste est en font-drift - le
+  temoin `rituels-vide` (NON touche par ce lot) rougit aussi a 0.54 de ratio. Non regeneree ici
+  (bakerait le drift, cf memoire `reference_berlioz_visual_baselines_font_drift` + dette 0-vicies) ; a
+  regenerer sur la machine de reference, couverte en attendant par l'oracle vision.
+
+---
+
 ## 0-sextrigies. REGLAGES D'UN AGENT : passe UI/UX des 2 onglets (P1 + P2 + carryover centrage) (2026-09-18) - EN PR, revue demandee a Matteo avant merge
 
 > Ordre `2026-09-18-1623-claudette-reglages-agents-uiux-p1p2` (Jarvis, suite du lot 2onglets #229

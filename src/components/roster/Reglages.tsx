@@ -1,4 +1,5 @@
-// REGLAGES - la porte des surfaces rares, au style V7 (lot 6a, 15/09).
+// REGLAGES - la porte des surfaces rares, au style V7 (lot 6a 15/09 ; menage
+// 7 -> 4 tuiles le 22/09, ordre 2026-09-22-0945).
 //
 // Elles vivaient au bas de la colonne laterale, sous la liste des agents, avec
 // laquelle elles n'avaient aucun rapport. L'arbitrage du 25/07 les regroupe
@@ -10,50 +11,35 @@
 // repondait, personne ne pouvait lui parler. Une refonte de navigation est
 // exactement le moment ou ca se reproduit, et le danger n'est pas de supprimer
 // une surface mais de DEPLACER SA PORTE sans s'en apercevoir. Chaque porte
-// d'origine a donc sa tuile ici, et verify/reglages-hub.verif.mjs les ouvre
+// vivante a donc sa tuile ici, et verify/reglages-hub.verif.mjs les ouvre
 // toutes : surface absente avant le clic, presente apres.
 //
 // ------------------------------------------------------------------------
 // LE DAMIER (maquette docs/conception/maquette-v7/berlioz-reglages.html)
 //
-// La maquette pose quatre tuiles INERTES en 2 x 2, papier et encre alternes,
-// un pictogramme pixel et un nom. L'app a SEPT sujets reels (mesure du 15/09
-// sur main 3d07ce3, cadrage accepte par Jarvis a 17h32) : les cinq portes
-// d'origine, l'intendance de projet et la regie. Ils tiennent en 4 colonnes
-// sur 2 rangees, la creation d'agent - premiere tuile de la maquette - sur les
-// deux rangees. Les quatre sujets de la maquette gardent leur teinte : Nouvel
-// agent et Vue mobile sur papier, Canaux (ses « Messages ») et Automatisations
-// (ses « Rituels ») a l'encre.
+// La maquette pose QUATRE tuiles en 2 x 2, papier et encre alternes, un
+// pictogramme pixel et un nom : Nouvel agent (papier) et Canaux (« Messages »,
+// encre) en haut, Automatisations (« Rituels », encre) et Vue mobile (papier)
+// en bas. C'est exactement ce que le hub montre depuis le menage du 22/09.
 //
-// UN DAMIER STRICT EST IMPOSSIBLE avec une tuile sur deux rangees : elle borde
-// deux tuiles de teintes opposees. L'alternance vaut donc dans la grille 3 x 2,
-// et c'est le FILET (la gouttiere de 1 px, `.rk-reglages-damier` dans index.css) qui
-// separe toujours deux tuiles, y compris la grande et la Vue mobile, toutes deux
-// sur papier.
+// CE QUE LE MENAGE DU 22/09 RETIRE, et pourquoi (decision Matteo) :
+// - INTENDANCE : sa premiere porte, la carte « Importer ou créer » de la
+//   vitrine des projets, reste ; sa seconde porte ici est retiree.
+// - ACTIONS MACHINE : la surface de LECTURE du journal du poste est retiree
+//   ENTIEREMENT (front). La capacite poste du moteur - les agents qui agissent
+//   sur la machine et journalisent - n'est pas touchee (paquet moteur separe).
+// - REGIE : le theme reste bascule par la barre haute (Alt+T, `basculerMode`),
+//   sa tuile ici est retiree. Un seul mecanisme, comme avant.
 //
-// UNE LIGNE SOUS CHAQUE NOM. La maquette n'avait que des noms, pour quatre
-// sujets evidents ; « Actions machine » ou « Intendance » ne se devinent pas. La
-// ligne dit ce que fait la surface, et elle est donnee a l'accessibilite comme
-// DESCRIPTION de la porte, pas comme partie de son nom.
+// Avec quatre tuiles egales, le damier 2 x 2 alterne les teintes de lui-meme :
+// le FILET (`.rk-reglages-damier` dans index.css, gouttiere de 1 px) separe
+// toujours deux tuiles voisines, jamais de meme teinte.
 //
-// ------------------------------------------------------------------------
-// CE QUI N'A PAS DE TUILE (inventaire D7)
-//
-// - REGLES : surface retiree le 04/09 par decision de Matteo (option B, commit
-//   7b89008, puis le moteur des regles durables en 4388e58).
-// - VERSION SERVIE : elle ne vit que dans la coquille du telephone ; le bureau
-//   ne la recoit par aucun verbe ni evenement (`supervisor.ready` porte
-//   `{workspace, pid}`, agentHost.ts). Matteo a tranche le 15/09 a 17h40 : pas
-//   de chantier moteur pour elle. La Regie porte le theme seul.
-//
-// LA REGIE N'OUVRE RIEN, ELLE BASCULE. C'est la seconde porte du theme, sur le
-// meme mecanisme que l'interrupteur de la barre haute (`basculerMode`) : deux
-// mecanismes finiraient par se contredire. Comme lui, elle annonce le mode VISE,
-// et `aria-pressed` porte l'etat reel.
+// UNE LIGNE SOUS CHAQUE NOM. La maquette n'avait que des noms ; la ligne dit ce
+// que fait la surface, et elle est donnee a l'accessibilite comme DESCRIPTION
+// de la porte (`aria-describedby`), pas comme partie de son nom.
 
 import type { ReactNode } from "react";
-import { basculerMode } from "@/lib/mode";
-import { useMode } from "@/hooks/useMode";
 import { uiSabotaged } from "@/lib/uiSabotage";
 
 interface Tuile {
@@ -61,7 +47,6 @@ interface Tuile {
   titre: string;
   quoi: string;
   encre: boolean;
-  grande?: boolean;
   picto: ReactNode;
   onOuvrir: () => void;
 }
@@ -69,51 +54,39 @@ interface Tuile {
 export function Reglages({
   onNouvelAgent,
   onCanaux,
-  onIntendance,
   onRituels,
   onMobile,
-  onActionsMachine,
 }: {
   onNouvelAgent: () => void;
   onCanaux: () => void;
-  onIntendance: () => void;
   onRituels: () => void;
   onMobile: () => void;
-  onActionsMachine: () => void;
 }) {
-  const mode = useMode();
-  const sombre = mode === "sombre";
-
-  // L'ORDRE DU TABLEAU EST L'ORDRE DE LECTURE ET CELUI DU CLAVIER. La grille
-  // place la grande tuile en colonne 1 sur deux rangees, puis remplit la
-  // premiere rangee, puis la seconde : le DOM et l'ecran disent la meme suite.
+  // L'ORDRE DU TABLEAU EST L'ORDRE DE LECTURE ET CELUI DU CLAVIER, et l'ordre
+  // exact de la maquette (agent, canaux, rituels, mobile) : le DOM, l'ecran et
+  // le Tab disent la meme suite.
   const tuiles: Tuile[] = [
     {
       id: "agent",
       titre: "Nouvel agent",
       quoi: "Créer un agent avec l'intendant, ou importer un dossier Claude Code.",
       encre: false,
-      grande: true,
       picto: <PictoNouvelAgent />,
       onOuvrir: onNouvelAgent,
     },
     {
+      // PORTE MUETTE DU HUB (levier `reglages-porte-muette`). Canaux a DEUX
+      // portes (l'accueil et ce hub) : une surface laissee ouverte par l'autre
+      // ferait passer une tuile muette pour une tuile qui marche. Le levier
+      // coupe l'ouverture ICI pour que verify/reglages-hub.verif.mjs le voie
+      // rougir - et lui seul. (Il portait la tuile Intendance jusqu'au 22/09,
+      // re-pointe sur Canaux avec le retrait d'Intendance.)
       id: "canaux",
       titre: "Canaux",
       quoi: "Telegram : créer un canal, appairer une conversation, désigner un approbateur.",
       encre: true,
       picto: <PictoCanaux />,
-      onOuvrir: onCanaux,
-    },
-    {
-      // SECONDE PORTE de l'intendance de projet. La premiere, la carte
-      // « Importer ou créer » de la vitrine, reste ou elle est.
-      id: "intendance",
-      titre: "Intendance",
-      quoi: "Importer ou créer un projet : l'intendant lit le dossier, son journal suit en direct.",
-      encre: false,
-      picto: <PictoIntendance />,
-      onOuvrir: uiSabotaged("reglages-porte-muette") ? () => {} : onIntendance,
+      onOuvrir: uiSabotaged("reglages-porte-muette") ? () => {} : onCanaux,
     },
     {
       // id interne conserve (« rituels ») : la navigation et les vecteurs s'y
@@ -133,24 +106,6 @@ export function Reglages({
       picto: <PictoVueMobile />,
       onOuvrir: onMobile,
     },
-    {
-      id: "poste",
-      titre: "Actions machine",
-      quoi: "Le journal des actions des agents sur le poste : web, fenêtres, saisie, shell.",
-      encre: true,
-      picto: <PictoActionsMachine />,
-      onOuvrir: onActionsMachine,
-    },
-    {
-      id: "regie",
-      titre: "Régie",
-      quoi: sombre
-        ? "Thème : repasser en clair. Aussi dans la barre haute, Alt+T."
-        : "Thème : passer en sombre. Aussi dans la barre haute, Alt+T.",
-      encre: false,
-      picto: <PictoRegie />,
-      onOuvrir: () => basculerMode(),
-    },
   ];
 
   return (
@@ -158,7 +113,6 @@ export function Reglages({
       <div className="rk-reglages-damier">
         {tuiles.map((t) => {
           const idQuoi = `reglages-quoi-${t.id}`;
-          const regie = t.id === "regie";
           return (
             <button
               key={t.id}
@@ -167,10 +121,7 @@ export function Reglages({
               data-porte={t.id}
               data-teinte={t.encre ? "encre" : "papier"}
               aria-describedby={idQuoi}
-              {...(regie ? { "data-action": "basculer-theme", "data-mode": mode, "aria-pressed": sombre } : {})}
-              className={["rk-tuile", t.encre && "rk-tuile--encre", t.grande && "rk-tuile--grande"]
-                .filter(Boolean)
-                .join(" ")}
+              className={["rk-tuile", t.encre && "rk-tuile--encre"].filter(Boolean).join(" ")}
             >
               <svg className="rk-tuile-picto" viewBox="0 0 96 96" shapeRendering="crispEdges" aria-hidden="true">
                 {t.picto}
@@ -191,8 +142,8 @@ export function Reglages({
 // LES PICTOGRAMMES. Grille de 96, pixels francs (`crispEdges`), la grammaire de
 // la maquette : un contour de 2, des carres pleins, des carres a 35 %, un seul
 // accent orange. `currentColor` suit la teinte de la tuile ; `.rk-picto-fond`
-// reprend son fond pour les decoupes. Les quatre premiers sont ceux de la
-// maquette (l.80-130) ; Intendance, Actions machine et Regie sont derives.
+// reprend son fond pour les decoupes. Les quatre sont ceux de la maquette
+// (berlioz-reglages.html l.80-130).
 // ------------------------------------------------------------------------
 
 function PictoNouvelAgent() {
@@ -220,21 +171,6 @@ function PictoCanaux() {
       <rect x="44" y="60" width="32" height="5" className="rk-picto-fond" />
       <rect x="44" y="70" width="18" height="5" className="rk-picto-fond" />
       <rect x="68" y="70" width="6" height="5" className="rk-picto-accent" />
-    </>
-  );
-}
-
-/** Un dossier et le journal de l'intendant, dont la derniere ligne s'ecrit. */
-function PictoIntendance() {
-  return (
-    <>
-      <rect x="8" y="14" width="32" height="12" fill="currentColor" />
-      <rect x="8" y="24" width="80" height="62" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="18" y="36" width="46" height="5" fill="currentColor" />
-      <rect x="18" y="48" width="58" height="5" fill="currentColor" opacity={0.35} />
-      <rect x="18" y="60" width="36" height="5" fill="currentColor" />
-      <rect x="58" y="60" width="8" height="5" className="rk-picto-accent" />
-      <rect x="18" y="72" width="24" height="5" fill="currentColor" opacity={0.35} />
     </>
   );
 }
@@ -268,35 +204,6 @@ function PictoVueMobile() {
       <rect x="36" y="48" width="24" height="4" fill="currentColor" />
       <rect x="36" y="56" width="16" height="4" fill="currentColor" />
       <rect x="42" y="78" width="12" height="3" fill="currentColor" />
-    </>
-  );
-}
-
-/** Une fenetre du poste, une invite de shell, le curseur qui attend. */
-function PictoActionsMachine() {
-  return (
-    <>
-      <rect x="8" y="12" width="80" height="68" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="8" y="12" width="80" height="10" fill="currentColor" />
-      <rect x="76" y="15" width="6" height="4" className="rk-picto-fond" />
-      <rect x="16" y="32" width="6" height="6" fill="currentColor" />
-      <rect x="22" y="38" width="6" height="6" fill="currentColor" />
-      <rect x="16" y="44" width="6" height="6" fill="currentColor" />
-      <rect x="34" y="44" width="34" height="6" fill="currentColor" opacity={0.35} />
-      <rect x="16" y="60" width="12" height="8" className="rk-picto-accent" />
-    </>
-  );
-}
-
-/** Le theme : une moitie d'encre, une moitie de papier, la bascule sur la couture. */
-function PictoRegie() {
-  return (
-    <>
-      <rect x="12" y="12" width="72" height="72" fill="none" stroke="currentColor" strokeWidth="2" />
-      <rect x="12" y="12" width="36" height="72" fill="currentColor" />
-      <rect x="20" y="42" width="12" height="12" className="rk-picto-fond" />
-      <rect x="64" y="42" width="12" height="12" fill="currentColor" />
-      <rect x="42" y="42" width="12" height="12" className="rk-picto-accent" />
     </>
   );
 }
