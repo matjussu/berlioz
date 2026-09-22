@@ -114,6 +114,25 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   `xattr -dr com.apple.quarantine`, `screencapture`, `lsof` cote macOS, le format de `claude auth status`
   sous macOS, et la recette d'ouverture (FirstLaunch + creation d'un agent de test + reponse a "bonjour"
   dans le chat).
+- **FAIT - Passe complete post-portage (2026-09-22).** Ordre
+  `2026-09-22-1612-claudette-berlioz-mac-passe-complete-main`. Sur main merge `542ec77` (les 5 lots),
+  test:unit + test:sec + test:full executes PAR COMPOSANT (les chaines `&&` s'arretent au 1er echec ;
+  liste extraite de package.json), env prod OFF + `ROSTER_WORKSPACE` temporaire (moteur prod absent et
+  port 8790 libre, mesures). Chiffre : **91 executions, test:unit 458/458, 8 non-PASS, 0 regression.**
+  Les 8 non-PASS classes (a) pre-existant / env / flaky par MESURE sur `c880cf6` (main AVANT portage),
+  pas au juge :
+  - `test-routage-reponse` (7 echecs) : identique c880cf6 = pre-existant connu (journal 22/09).
+  - `test-channel-list` ("pont injoignable") : identique c880cf6 = env (pont live 8790 requis, prod off).
+  - `test:pont:e2e` / `test:iso:e2e` ("obtenu 2 connecteurs ambiants") / `test:mcp:e2e` (poste+arbitrage
+    montes) / `test:instrument:e2e` : identiques c880cf6 = env (sessions reelles heritant des connecteurs
+    ambiants de la session claude ; montages pre-existants, PAS la modif surface poste du lot 4).
+  - `test:falsify` : TIMEOUT 240s des DEUX cotes = lent / non concluant (meme timeout).
+  - `test:rappel:e2e` : 1 FAIL en passe, mais **3/3 PASS sur 542ec77 ET c880cf6** au rejeu = bruit LLM
+    (flaky). Temoin deterministe : le diff du prompt rendu (buildSessionOptions) entre c880cf6 et 542ec77
+    ne montre QUE la ligne poste ; le hook d'injection du rappel est intact.
+  Dettes (a) a garder : `test-channel-list` + les 4 e2e exigent un environnement LIVE (pont 8790 /
+  sessions sans connecteurs ambiants) ; `test-falsify` est lent (>240s). Hors perimetre de cette passe :
+  les `verify:*` (dont `berlioz-surfaces`, 4 echecs planning/backlog connus) ne sont pas dans test:sec/full.
 
 ---
 
