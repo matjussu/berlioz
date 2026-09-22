@@ -68,7 +68,7 @@ import { buildDigest, unclassified, retoursRejetes, tousLesOrdres, toutesLesAppr
 import { provenanceEntry } from "./projects/provenance.mjs";
 import { lireWeb, etatBackendWeb } from "./poste/backend-web.mjs";
 import { capacitesPoste } from "./poste/capacites.mjs";
-import { journaliserPoste, journalAvantGeste, lireJournalPourEcran, lireJournalPoste } from "./poste/journal.mjs";
+import { journaliserPoste, journalAvantGeste, lireJournalPoste } from "./poste/journal.mjs";
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
 import { lireRecettes, ecrireRecettes, consignerRecette, recettesPourCarte, formaterSectionRecettes, resumeRecette, rejouerRecette, refroidirRecettes } from "./poste/recettes.mjs";
 import { OUTILS_POSTE_COURTS } from "./poste/serveur.mjs";
@@ -101,20 +101,10 @@ const backendNav = creerBackendNavigateur({
       } catch (e) {
         process.stderr.write(`poste: echec journal menage systeme (${String(e?.message ?? e)})\n`);
       }
-      emettreJournalPoste();
     },
   },
 });
 
-// SURFACE ACTIONS MACHINE (Lot 4) : reemet la vue ECRAN du journal du poste,
-// derivee du DISQUE (poste-journal.ndjson) a chaque action. Comme
-// intendance.operation : une seule regle de derivation, l'ecran = le disque, pas
-// un delta accumule cote front qui divergerait au premier evenement perdu.
-function emettreJournalPoste() {
-  try {
-    write({ event: "poste.journal", params: { lignes: lireJournalPourEcran(WORKSPACE) } });
-  } catch { /* best-effort : ne jamais casser un geste pour l'affichage */ }
-}
 import { scanAssets } from "./projects/scan.mjs";
 import { previewAsset, readAsset } from "./projects/preview.mjs";
 // Alias explicite : la surface mobile expose deja une propriete `apercuAsset`
@@ -2985,7 +2975,6 @@ function startAgent(slug) {
           } catch (e) {
             process.stderr.write(`poste: echec journal (${String(e?.message ?? e)})\n`);
           }
-          emettreJournalPoste();
           if (r.ok) {
             child.send({ type: "bus-result", callId: msg.callId, ok: true, data: { titre: r.titre, markdown: r.markdown } });
           } else {
@@ -3047,9 +3036,6 @@ function startAgent(slug) {
               data: r.ok ? r : undefined, error: r.ok ? undefined : (r.raison || "echec du pont Windows"),
             });
           }
-          // Refus comme execution : l'intention (journalAvant) et le resultat sont
-          // sur le disque -> on reemet la vue ecran ENTIERE (l'ecran = le disque).
-          emettreJournalPoste();
         } else if (VERBES_NAV.has(verbe)) {
           // PALIERS 2-3 navigateur (Lot 3). G2 : journal AVANT le geste (attribution
           // slug IMPOSEE), refus si le journal echoue - MEME regle que Windows, tous
@@ -3082,7 +3068,6 @@ function startAgent(slug) {
               data: r.ok ? r : undefined, error: r.ok ? undefined : (r.raison || "echec du navigateur"),
             });
           }
-          emettreJournalPoste();
         } else if (verbe === "recette_consigner") {
           // Lot 5 : NAISSANCE d'une recette, geste EXPLICITE de l'agent. Le
           // superviseur lit le journal de CET agent, extrait la sequence contigue de
@@ -5982,12 +5967,6 @@ reprendreConnecteurs();
 await demarrerManager();
 write({ event: "supervisor.ready", params: { workspace: WORKSPACE, pid: process.pid } });
 provoquerSiDemande("superviseur"); // vecteur test-journal-moteur seulement, inerte sinon
-// Lot 3bis (correctif recette Matteo 07/09) : l'ecran = le disque DES LE DEMARRAGE,
-// pas seulement apres le premier geste. On emet le journal du poste tout de suite ;
-// le dev-bridge le RETIENT (comme supervisor.ready) et le re-envoie a chaque
-// connexion, sinon la surface Actions machine ment ("aucune action") tant qu'aucun
-// agent n'a bouge alors que poste-journal.ndjson a des lignes.
-emettreJournalPoste();
 // C3 (2c) : APRES ready, reconstruire les ENDORMIS depuis le disque et les
 // RE-ABONNER au bus. Sans l'abonnement, apres un restart une publication vers un
 // endormi ne notifierait PERSONNE (les abonnes vivent en memoire, vides au boot)
