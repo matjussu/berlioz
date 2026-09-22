@@ -5,11 +5,8 @@
 // connexion, pas seulement le premier : c'est le motif de `supervisor.ready`, retenu
 // et re-envoye a chaque connexion.
 //
-// `poste.journal` (journal des actions machine, lot 4) en fait partie : sinon la
-// surface "Actions machine" affiche "aucune action" AU DEMARRAGE alors que le disque
-// (poste-journal.ndjson) a des lignes - trou trouve par la recette de Matteo le 07/09
-// (l'ecran n'etait le disque qu'APRES un geste). Le superviseur emet poste.journal
-// des le ready ; ce module dit qu'il faut le RETENIR pour chaque connexion.
+// (`poste.journal` etait retenu ici pour la surface « Actions machine » ; retire le
+// 22/09 avec cette surface et son emission, paquet 2B.)
 //
 // `quota.observed` (refonte V7, lot 0b, 11/09) EST LE MEME MOTIF, et il portait le
 // defaut le plus couteux des trois parce qu'il se rattrape le plus tard.
@@ -38,16 +35,15 @@
 // jamais rejoue, donc invisible pour qui arrive apres.
 //
 // PUR (isolable du serveur WS) pour etre falsifiable a sec. Le levier
-// `poste-journal-connexion-coupee` coupe la retention -> une connexion sans geste ne
-// recoit plus le journal -> le vecteur qui exige "l'ecran = le disque a la connexion"
-// ROUGIT.
+// `quota-non-rejoue` coupe la retention de `quota.observed` -> une connexion arrivee
+// apres la mesure ne la recoit plus -> le vecteur qui exige "le quota est rejoue a la
+// connexion" ROUGIT.
 
 import { sabotaged } from "./sabotage.mjs";
 
 /** Un evenement doit-il etre RETENU pour re-envoi a chaque connexion de client ? */
 export function evenementRetenuPourConnexion(eventName) {
   if (eventName === "supervisor.ready") return true; // motif historique (loadLists)
-  if (eventName === "poste.journal") return !sabotaged("poste-journal-connexion-coupee");
   if (eventName === "quota.observed") return !sabotaged("quota-non-rejoue");
   return false;
 }

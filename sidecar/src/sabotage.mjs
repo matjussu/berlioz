@@ -937,22 +937,9 @@ export const SABOTAGES = {
   "poste-pont-succes-fantome":
     "un appel au pont Windows mort rend ok:true au lieu d'un echec explicite : l'agent croit son geste fait alors que rien n'a eu lieu (G3b tombe).",
 
-  // ---- Lot 4 SURFACE ACTIONS MACHINE (07/09). G : ce que l'ecran affiche EST ce
-  // qui est sur le disque. Ce levier fait rendre une liste VIDE a la derivation
-  // d'ecran alors que le fichier de journal a des lignes -> la surface afficherait
-  // un journal vide sur un disque plein. Le vecteur qui exige "ecran = disque"
-  // ROUGIT.
-  "poste-journal-ecran-vide":
-    "la derivation du journal pour l'ecran rend une liste vide alors que le fichier poste-journal.ndjson a des lignes : la surface ment (journal vide sur disque plein).",
-
-  // G14 (lot6 Point 4, 07/09) : la fusion A L'AFFICHAGE groupe intention+resultat en une
-  // ligne par geste, mais un geste SANS resultat (intention orpheline : le geste a plante
-  // avant d'ecrire son resultat) reste VISIBLE, statut "en-cours" - jamais efface, c'est
-  // la trace que G2 garantit. Ce levier EFFACE les lignes en-cours de l'affichage -> un
-  // geste qui a plante disparait de l'ecran. Le vecteur qui exige "un geste sans resultat
-  // reste visible" ROUGIT.
-  "poste-fusion-perd-en-cours":
-    "la fusion d'affichage efface les gestes sans resultat (statut en-cours) au lieu de les laisser visibles : un geste qui a plante avant son resultat disparait de l'ecran (G14 tombe).",
+  // (Les leviers `poste-journal-ecran-vide` et `poste-fusion-perd-en-cours` gardaient
+  // la surface ecran « Actions machine » ; retires le 22/09 avec cette surface et sa
+  // chaine de projection, paquet 2B. Le journal disque et G2 restent, cf. ci-dessus.)
 
   // ---- Lot 2b LIRE LE CORPS D'UN DOCUMENT (07/09). G5 : le texte rendu par
   // poste_fenetre_texte est celui du controle, jamais fabrique ni vide sur un
@@ -1050,15 +1037,6 @@ export const SABOTAGES = {
   // recette a compter -> le vecteur qui exige "la section montre l'id" ROUGIT.
   "recette-section-sans-id":
     "formaterSectionRecettes n'affiche plus l'id des recettes : l'agent ne peut plus appeler poste_recette_rejouee {id}, le rejeu n'est jamais compte et une recette utilisee refroidit (correctif lot 5c tombe).",
-
-  // ---- Lot 3bis CORRECTIF SURFACE ACTIONS MACHINE (07/09, recette Matteo). Le
-  // dev-bridge doit RETENIR poste.journal (comme supervisor.ready) et le re-envoyer
-  // a CHAQUE connexion, sinon l'ecran Actions machine est vide au demarrage alors que
-  // poste-journal.ndjson a des lignes (le backlog est a usage unique). Ce levier coupe
-  // la retention -> une connexion sans geste ne recoit plus le journal du disque -> le
-  // vecteur qui exige "l'ecran = le disque A LA CONNEXION" ROUGIT.
-  "poste-journal-connexion-coupee":
-    "le dev-bridge ne retient plus poste.journal pour re-envoi a chaque connexion : une connexion sans aucun geste ne recoit plus le journal du disque, la surface Actions machine reste vide au demarrage (correctif lot 3bis tombe).",
 
   // ---- REFONTE V7, LOT 0b (11/09) : MEME MOTIF, EVENEMENT DIFFERENT.
   // `quota.observed` n'est emis QU'AU CHANGEMENT de la vue publique

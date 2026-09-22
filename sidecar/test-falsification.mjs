@@ -1440,38 +1440,6 @@ const CASES = [
     breaks: "un appel sur un pont mort rend ok:true : l'agent croit son geste fait alors que rien n'a eu lieu",
   },
   {
-    id: "POSTE-SURFACE",
-    guarantee: "la surface Actions machine affiche EXACTEMENT le journal du disque (l'ecran = le disque)",
-    script: "test-poste-surface.mjs",
-    sabotage: "poste-journal-ecran-vide",
-    breaks: "la derivation d'ecran rend une liste vide alors que le fichier a des lignes : la surface afficherait un journal vide sur un disque plein",
-  },
-  {
-    id: "POSTE-SURFACE-FUSION-G14",
-    guarantee: "la fusion d'affichage (Point 4) groupe intention+resultat en une ligne par geste, mais un geste SANS resultat reste VISIBLE (en-cours) - jamais efface, c'est la trace que G2 garantit",
-    // Le vecteur asserte qu'une intention orpheline devient une ligne "en-cours" visible
-    // (+ temoins : 2 gestes identiques -> 2 lignes, resultat orphelin visible, ligne
-    // systeme fusionnee). Sous le levier, les lignes en-cours sont effacees -> un geste
-    // qui a plante disparait de la surface qui sert de seul garde-fou -> l'assertion ROUGIT.
-    script: "test-poste-surface.mjs",
-    sabotage: "poste-fusion-perd-en-cours",
-    breaks: "la fusion efface les gestes sans resultat (en-cours) : un geste qui a plante avant son resultat disparait de l'ecran",
-  },
-  {
-    id: "POSTE-SURFACE-CONNEXION",
-    guarantee: "la surface Actions machine = le disque DES LA CONNEXION du client, pas seulement apres le premier geste (correctif lot 3bis, recette Matteo 07/09)",
-    // Jumeau TEMPOREL de POSTE-SURFACE : celui-la garantit que l'ecran = le disque,
-    // celui-ci que c'est vrai DES LA CONNEXION. Le superviseur emet poste.journal au
-    // demarrage ; le dev-bridge le RETIENT (evenementRetenuPourConnexion, motif de
-    // supervisor.ready) et le re-envoie a chaque connexion. Le vecteur asserte a sec la
-    // retention (+ temoin : le disque a des lignes sans aucun geste dans la session).
-    // Sous le levier, la retention tombe -> une connexion sans geste ne recoit plus le
-    // journal -> la surface reste vide au demarrage -> l'assertion ROUGIT.
-    script: "test-poste-connexion.mjs",
-    sabotage: "poste-journal-connexion-coupee",
-    breaks: "le dev-bridge ne retient plus poste.journal pour re-envoi a chaque connexion : la surface Actions machine reste vide au demarrage alors que le disque a des lignes",
-  },
-  {
     id: "POSTE-G5",
     guarantee: "poste_fenetre_texte rend le texte du controle, jamais fabrique ni vide sur un controle plein",
     script: "test-poste-fenetre-texte.mjs",
