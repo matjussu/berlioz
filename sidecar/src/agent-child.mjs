@@ -38,6 +38,7 @@ import { creerServeurPoste, OUTILS_POSTE, OUTILS_POSTE_COURTS } from "./poste/se
 import { carteDesChemins, formaterCarte } from "./poste/carte.mjs";
 import { lireRecettes, recettesPourCarte, formaterSectionRecettes } from "./poste/recettes.mjs";
 import { etatBackendWeb } from "./poste/backend-web.mjs";
+import { capacitesPoste } from "./poste/capacites.mjs";
 
 let sessionId = null;
 let mySlug = null;
@@ -682,6 +683,35 @@ async function preToolUseGate(input) {
 // du prompt. `levierFalsif` (optionnel) nomme le levier de sabotage qui RETIRE la
 // ligne : une capacite dont le surfacage porte une garantie declare par la meme
 // comment on la casse (regle 9). Sans levier, la ligne est inconditionnelle.
+//
+// Le `surface` d'une entree est une CHAINE, ou une FONCTION calculee au montage
+// (elle recoit le contexte utile). Cf l'entree `poste`, dont la liste des paliers
+// depend de la machine (portage macOS v1, lot 3).
+
+/**
+ * Surface du POSTE, calculee depuis capacitesPoste (portage macOS v1, lot 3 -
+ * spec Jarvis du 22/09/2026) : plus de "bureau Windows" en dur. On nomme chaque
+ * palier par son nom reel + disponible/indisponible avec la raison courte. Si
+ * AUCUN palier n'est disponible, on ne liste rien (la phrase le dit) : c'est ce
+ * qui garantit qu'une machine sans palier (un Mac v1) ne lit pas "Windows".
+ */
+export function surfacePoste(caps = []) {
+  const base =
+    "Tu disposes d'un POSTE DE TRAVAIL (outils poste_*). poste_capacites te dit, " +
+    "par palier, ce qui est disponible ET pourquoi : appelle-le avant un geste dont tu " +
+    "doutes qu'il soit branche, plutot que d'attendre un outil absent. poste_web_lire lit " +
+    "UNE url publique connue en markdown ; pour chercher, prefere WebSearch, pour un resume " +
+    "dirige WebFetch. Chaque action du poste est journalisee.";
+  const dispo = caps.filter((c) => c.disponible);
+  if (dispo.length === 0) {
+    return base + " Sur cette machine, le poste est present mais aucun palier n'est actif.";
+  }
+  const liste = caps
+    .map((c) => `${c.palier} : ${c.disponible ? "disponible" : "indisponible"} (${c.raison})`)
+    .join(" ; ");
+  return base + " Paliers sur cette machine : " + liste + ".";
+}
+
 export const CAPACITES_NATIVES_BERLIOZ = [
   {
     cle: "bus_publish",
@@ -715,8 +745,10 @@ export const CAPACITES_NATIVES_BERLIOZ = [
     // POSTE DE TRAVAIL (Lot 1a). Surface l'existence des outils poste_* et le
     // reflexe de verifier la disponibilite AVANT de tenter un geste. La "carte
     // des chemins" (quel outil pour quelle tache) vient au Lot 1b, calculee.
-    surface:
-      "Tu disposes d'un POSTE DE TRAVAIL (outils poste_*). poste_capacites te dit, par palier (web public, bureau Windows, Chrome connecte), ce qui est disponible ET pourquoi : appelle-le avant un geste dont tu doutes qu'il soit branche, plutot que d'attendre un outil absent. poste_web_lire lit UNE url publique connue en markdown ; pour chercher, prefere WebSearch, pour un resume dirige WebFetch. Chaque action du poste est journalisee.",
+    // `surface` est une FONCTION (portage macOS v1, lot 3) : la liste des paliers
+    // est calculee depuis capacitesPoste au montage, plus de "bureau Windows" en
+    // dur (un Mac n'en a pas). Voir surfacePoste().
+    surface: (caps) => surfacePoste(caps),
     levierFalsif: "poste-non-surface",
   },
 ];
@@ -746,6 +778,11 @@ export function buildSessionOptions({
   strictMcp = false,
   outilsProjet = false,
   disallowedTools = [],
+  // Capacites du poste (portage macOS v1, lot 3) : calculees par le caller
+  // (capacitesPoste avec l'etat reel des backends), consommees par surfacePoste
+  // pour l'entree `poste` de CAPACITES_NATIVES_BERLIOZ. Defaut [] = aucun palier
+  // -> la surface dit "poste present, aucun palier actif" (jamais "bureau Windows").
+  posteCaps = [],
 }) {
   // LE VAULT D'UN LECTEUR (ordre 2026-09-16-1350, PR 4, successeur du levier D).
   // Tout agent qui n'est pas l'ecrivain designe (ROSTER_VAULT_WRITER, defaut
@@ -773,7 +810,7 @@ export function buildSessionOptions({
   // ligne des pairs restent en tete ; la memoire, quand il y en a, en queue.
   const surfacesNatives = CAPACITES_NATIVES_BERLIOZ
     .filter((c) => !(c.levierFalsif && sabotaged(c.levierFalsif)))
-    .map((c) => c.surface);
+    .map((c) => (typeof c.surface === "function" ? c.surface(posteCaps) : c.surface));
   return {
     cwd: agentDir,
     // Preset claude_code + settingSources project => le CLAUDE.md du dossier
@@ -1182,6 +1219,11 @@ async function runSession({ agentDir, workspaceDir, resumeSessionId, peers = [],
     mySlug,
     peerLine,
     carteChemins,
+    // Etat REEL des paliers pour la surface poste (portage macOS v1, lot 3) : web
+    // via etatBackendWeb() ; windows/navigateur restent indisponibles tant que les
+    // Lots 2/3 du poste ne sont pas faits. Sur un Mac, "bureau Windows" n'est plus
+    // promis - il apparait indisponible ou pas du tout (surfacePoste).
+    posteCaps: capacitesPoste({ web: etatBackendWeb() }),
     tools,
     busServer,
     preToolUseGate,

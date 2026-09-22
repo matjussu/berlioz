@@ -16,17 +16,24 @@ import { resoudreNodeMoteur, parserVersion } from "./src/node-moteur.mjs";
 const HOME = "/maison";
 const NVM = path.join(HOME, ".nvm", "versions", "node");
 const binNvm = (v) => path.join(NVM, v, "bin", "node");
+// Emplacements fixes (portage macOS v1, lot 3).
+const HOMEBREW = "/opt/homebrew/bin/node";
+const USRLOCAL = "/usr/local/bin/node";
+const VOLTA = path.join(HOME, ".volta", "bin", "node");
+const FNM = path.join(HOME, ".local", "share", "fnm", "node-versions");
+const binFnm = (v) => path.join(FNM, v, "installation", "bin", "node");
 
-/** Un decor : versions nvm presentes, versions rendues par --version, fichiers. */
-function decor({ nvm = [], versions = {}, fichiers = {}, illisibles = [], env = {} } = {}) {
-  const presents = new Set([...nvm.map(binNvm), ...Object.keys(fichiers), ...illisibles, ...Object.keys(versions)]);
+/** Un decor : versions nvm/fnm presentes, versions rendues par --version, fichiers. */
+function decor({ nvm = [], fnm = [], versions = {}, fichiers = {}, illisibles = [], env = {} } = {}) {
+  const presents = new Set([...nvm.map(binNvm), ...fnm.map(binFnm), ...Object.keys(fichiers), ...illisibles, ...Object.keys(versions)]);
   return {
     env: { ROSTER_WORKSPACE: "/espace", ...env },
     home: HOME,
     existe: (p) => presents.has(p),
     listerDossier: (p) => {
-      if (p !== NVM) throw Object.assign(new Error("absent"), { code: "ENOENT" });
-      return nvm;
+      if (p === NVM) return nvm;
+      if (p === FNM) return fnm;
+      throw Object.assign(new Error("absent"), { code: "ENOENT" });
     },
     lireFichier: (p) => {
       if (illisibles.includes(p)) throw Object.assign(new Error("interdit"), { code: "EACCES" });
@@ -141,4 +148,62 @@ test("interrupteur absent : v22 si present", () => {
   const r = resoudreNodeMoteur(decor({ nvm, versions: { [binNvm("v22.22.1")]: "v22.22.1" } }));
   assert.equal(r.mode, "v22");
   assert.equal(r.messages.length, 0);
+});
+
+// ---- EMPLACEMENTS FIXES (portage macOS v1, lot 3 - spec Jarvis du 22/09/2026).
+// nvm reste prioritaire ; ces emplacements viennent APRES nvm, AVANT le repli PATH.
+
+test("(a) Homebrew >= 22 choisi quand nvm n'a rien", () => {
+  const r = resoudreNodeMoteur(decor({ versions: { [HOMEBREW]: "v22.5.0" } }));
+  assert.equal(r.mode, "v22");
+  assert.equal(r.source, "homebrew");
+  assert.equal(r.bin, HOMEBREW);
+  assert.equal(r.version, "v22.5.0");
+});
+
+test("(b) Homebrew present mais < 22 : ecarte AVEC message, repli PATH", () => {
+  const r = resoudreNodeMoteur(decor({ versions: { [HOMEBREW]: "v20.1.0" } }));
+  assert.equal(r.mode, "systeme");
+  assert.equal(r.source, "aucun-node-22");
+  assert.ok(
+    r.messages.some((m) => m.includes(HOMEBREW) && /v20\.1\.0 < 22/.test(m)),
+    r.messages.join(" | ")
+  );
+});
+
+test("(c) rien de tout ca : repli PATH inchange (aucune origine fixe ne fuite)", () => {
+  const r = resoudreNodeMoteur(decor({}));
+  assert.equal(r.mode, "systeme");
+  assert.equal(r.source, "aucun-node-22");
+  assert.equal(r.bin, null);
+});
+
+test("(d) nvm PRIORITAIRE sur Homebrew quand les deux existent (meme si Homebrew est plus haut)", () => {
+  const nvm = ["v22.22.1"];
+  const r = resoudreNodeMoteur(
+    decor({ nvm, versions: { [binNvm("v22.22.1")]: "v22.22.1", [HOMEBREW]: "v24.0.0" } })
+  );
+  assert.equal(r.source, "nvm");
+  assert.equal(r.bin, binNvm("v22.22.1"));
+});
+
+test("volta et fnm couverts ; ordre homebrew > usr-local > volta > fnm ; fnm trie par version", () => {
+  const rv = resoudreNodeMoteur(decor({ versions: { [VOLTA]: "v22.3.0" } }));
+  assert.equal(rv.source, "volta");
+  assert.equal(rv.bin, VOLTA);
+
+  const ru = resoudreNodeMoteur(decor({ versions: { [USRLOCAL]: "v22.2.0" } }));
+  assert.equal(ru.source, "fixe");
+  assert.equal(ru.bin, USRLOCAL);
+
+  // fnm : la plus haute version installee
+  const rf = resoudreNodeMoteur(
+    decor({ fnm: ["v22.5.0", "v22.10.0"], versions: { [binFnm("v22.5.0")]: "v22.5.0", [binFnm("v22.10.0")]: "v22.10.0" } })
+  );
+  assert.equal(rf.source, "fnm");
+  assert.equal(rf.bin, binFnm("v22.10.0"));
+
+  // ordre : Homebrew gagne sur Volta quand les deux sont >= 22
+  const ro = resoudreNodeMoteur(decor({ versions: { [HOMEBREW]: "v22.1.0", [VOLTA]: "v24.0.0" } }));
+  assert.equal(ro.source, "homebrew");
 });

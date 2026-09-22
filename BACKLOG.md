@@ -68,7 +68,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   (orphelin/interface), `test:verrou:noyau` (double lancement + reprise orphelin + retrait a la
   sortie, chacun avec temoin positif), `test:verrou:chemin` (unit du calcul de chemin + repli),
   `test:verrou:noyau:falsify` (2 leviers regle 9). PR #237 MERGEE (SHA 4a51020).
-- **FAIT (en PR) - Lot 1 : lanceur moteur multi-plateforme.** Ordre
+- **FAIT (merge) - Lot 1 : lanceur moteur multi-plateforme.** Ordre
   `2026-09-22-1457-claudette-berlioz-mac-lot1-lanceur-multiplateforme`. `src/lib/wsl-wake.mjs`
   renomme en `src/lib/lanceur-moteur.mjs` (+ `.d.mts` + test) : le contrat de lancement
   (`ENGINE_SCRIPT`/`REF`/`CMD`/`ARGS`/`VALIDATOR`) est selectionne au build par `VITE_BERLIOZ_HOTE`
@@ -80,10 +80,23 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   changement du build Windows (temoin (a) fige). Temoins : `test:wake` (renomme ; cas a windows-wsl
   fige / b macos / c validator=default.json aux 2 hotes / d hote inconnu + injections prefixe-valides
   + repo cable). Doc : section "Hote macOS" dans `docs/CONCEPTION-lot3-launcher-cutover.md`. PR #238 (`feat/mac-lot1-lanceur-multiplateforme`).
-- **OUVERT - Lot 3 : ouverture (`open`) + chemins node macOS.** Les verbes d'ouverture systeme et
-  la resolution de chemins doivent viser macOS.
-- **OUVERT - Lot 4 : prompt "poste" conditionnel.** La v1 est sans poste : l'invite liee au poste
-  ne doit apparaitre que quand un poste existe.
+- **FAIT (en PR) - Lots 3 et 4 : moteur macOS (open + node + prompt poste).** Ordre
+  `2026-09-22-1523-claudette-berlioz-mac-lot3-open-et-node-macos` (lots 3 et 4 groupes). Quatre
+  points, tous disjoints des lots 1/2 :
+  (3a) `projects/apercu.mjs` : ouverture non-Windows = `process.platform === "darwin" ? "open" : "xdg-open"`
+  (premiere utilisation de `process.platform` dans le moteur), chemin toujours en ARGUMENT ;
+  `plateforme` injectable pour le temoin.
+  (3b) `node-moteur.mjs` : etape "emplacements fixes" APRES nvm, AVANT le repli PATH -
+  `/opt/homebrew/bin/node` (homebrew), `/usr/local/bin/node` (fixe), `~/.volta/bin/node` (volta),
+  puis fnm (`~/.local/share/fnm/node-versions/*/installation/bin/node`, tri version) ; meme filtre
+  MAJEURE_MIN, memes messages, meme forme de retour, origine nommee. nvm reste prioritaire.
+  (4) `agent-child.mjs` surface `poste` : liste des paliers calculee depuis `capacitesPoste(...)`
+  (plus de "bureau Windows" en dur) ; 0 palier dispo -> "poste present, aucun palier actif" ; levier
+  `poste-non-surface` conserve.
+  (+) `identites/agents-externes.mjs` : commentaire sur `fs.statfsSync` (dispo Node 18.15/19.6,
+  mesure present sur 22.22.1, aucun garde). Aucun changement observable Linux/WSL. Temoins :
+  `test:apercu` (O1b darwin / O1c linux), `sidecar/node-moteur.test.mjs` (a/b/c/d + volta/fnm/ordre),
+  `test-poste-wiring` (0 palier sans "Windows" / navigateur nomme / web nomme). PR #239 (`feat/mac-lot3-4-moteur-macos`).
 - **OUVERT - Lot 6 : installeur Mac + skill de deploiement.** Empaquetage macOS et skill deploy
   dedie.
 
