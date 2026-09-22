@@ -145,7 +145,55 @@ export function resoudreNodeMoteur({
     return v22("nvm", bin, version.texte);
   }
 
+  // 3bis. EMPLACEMENTS FIXES (portage macOS v1, lot 3 - spec Jarvis du 22/09/2026).
+  // nvm reste PRIORITAIRE (etape 3) ; ici les gestionnaires/emplacements que macOS
+  // utilise et que nvm ne couvre pas. Meme filtre MAJEURE_MIN, memes messages, meme
+  // forme de retour (v22), avec une origine nommee. Sur le PC de prod, nvm resout
+  // (v22.22.1, mesure) et cette etape n'est JAMAIS atteinte -> aucun changement
+  // observable Linux/WSL.
+  const essayerFixe = (bin, origine) => {
+    if (!existe(bin)) {
+      messages.push(`${bin} absent : ecarte`);
+      return null;
+    }
+    const version = versionDe(bin);
+    if (!version) {
+      messages.push(`${bin} : --version illisible, ecarte`);
+      return null;
+    }
+    if (version.majeure < MAJEURE_MIN) {
+      messages.push(`${bin} : ${version.texte} < ${MAJEURE_MIN}, ecarte`);
+      return null;
+    }
+    return v22(origine, bin, version.texte);
+  };
+  for (const [bin, origine] of [
+    ["/opt/homebrew/bin/node", "homebrew"], // Homebrew, Apple Silicon
+    ["/usr/local/bin/node", "fixe"], // Homebrew Intel ou install manuelle
+    [path.join(home, ".volta", "bin", "node"), "volta"],
+  ]) {
+    const r = essayerFixe(bin, origine);
+    if (r) return r;
+  }
+  // fnm : ~/.local/share/fnm/node-versions/<version>/installation/bin/node, meme
+  // tri par version (de la plus haute a la plus basse) que nvm.
+  const racineFnm = path.join(home, ".local", "share", "fnm", "node-versions");
+  let entreesFnm = [];
+  try {
+    entreesFnm = listerDossier(racineFnm);
+  } catch {
+    entreesFnm = [];
+  }
+  const candidatsFnm = entreesFnm
+    .map((e) => ({ e, v: parserVersion(e) }))
+    .filter((c) => c.v)
+    .sort((a, b) => b.v.majeure - a.v.majeure || b.v.mineure - a.v.mineure || b.v.correctif - a.v.correctif);
+  for (const { e } of candidatsFnm) {
+    const r = essayerFixe(path.join(racineFnm, e, "installation", "bin", "node"), "fnm");
+    if (r) return r;
+  }
+
   // 4. Rien : le node du PATH, comme avant.
-  messages.push(`aucun node >= ${MAJEURE_MIN} trouve (surcharge, ${racine}) : node du PATH`);
+  messages.push(`aucun node >= ${MAJEURE_MIN} trouve (surcharge, nvm ${racine}, emplacements fixes homebrew/volta/fnm) : node du PATH`);
   return systeme("aucun-node-22");
 }

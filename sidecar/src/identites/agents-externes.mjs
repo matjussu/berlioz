@@ -85,6 +85,9 @@ export function replique(chemin) {
   let d = path.dirname(chemin);
   while (!fs.existsSync(d) && d !== path.dirname(d)) d = path.dirname(d);
   try {
+    // fs.statfsSync : disponible depuis Node 18.15 / 19.6, mesure present sur
+    // 22.22.1 le 22/09/2026 (typeof fs.statfsSync === "function") ; aucun garde
+    // de version necessaire (le node du moteur est >= 22, cf node-moteur.mjs).
     return Number(fs.statfsSync(d).type) === MAGIC_9P;
   } catch {
     // LA SEULE chose que ce catch a le droit d'attraper est un chemin

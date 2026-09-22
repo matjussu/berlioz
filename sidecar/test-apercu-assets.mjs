@@ -284,6 +284,24 @@ await s.rpc("project.create", { slug: "chantier", name: "Chantier", repos: [REPO
     );
   }
 
+  // O1b/O1c (portage macOS v1, lot 3) : la commande non-Windows depend de la
+  // plateforme, INJECTABLE (pas de monkey-patch de process.platform). Chemin en
+  // ARGUMENT dans les deux cas. ROSTER_HOTE_WINDOWS reste "0" (hors Windows).
+  {
+    const eMac = espion(0);
+    const rMac = await ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: eMac.fn, plateforme: "darwin" });
+    check(
+      rMac.ok === true && eMac.vus[0].cmd === "open" && eMac.vus[0].args[0] === PDF,
+      `O1b: sur macOS (darwin), l'ouverture part par 'open' avec le chemin en ARGUMENT (recu ${JSON.stringify(eMac.vus[0])})`,
+    );
+    const eLin = espion(0);
+    await ouvrirAssetNatif(WS, "chantier", PDF, { spawnFn: eLin.fn, plateforme: "linux" });
+    check(
+      eLin.vus[0].cmd === "xdg-open" && eLin.vus[0].args[0] === PDF,
+      `O1c: sur linux (plateforme injectee), l'ouverture reste xdg-open avec le chemin en ARGUMENT (recu ${JSON.stringify(eLin.vus[0])})`,
+    );
+  }
+
   process.env.ROSTER_HOTE_WINDOWS = "1";
   {
     const e = espion(0);

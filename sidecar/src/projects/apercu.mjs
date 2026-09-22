@@ -259,7 +259,7 @@ export function bytesAsset(workspaceDir, slug, target) {
  * `open-chemin-concatene` (le chemin repasse par une ligne de commande),
  * `open-resultat-non-lu` (le verbe reaffirme un succes sans lire l'issue).
  */
-export async function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } = {}) {
+export async function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn, plateforme = process.platform } = {}) {
   const g = garde(workspaceDir, slug, target, "asset-open-unguarded");
   if (g.manquant) return { ok: false, raison: "fichier introuvable" };
   if (g.refus) throw new Error(`ouverture refusee : ${g.refus}`);
@@ -284,7 +284,7 @@ export async function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } =
     }
   }
 
-  return lancerOuverture(cible, surWindows, spawnFn);
+  return lancerOuverture(cible, surWindows, spawnFn, plateforme);
 }
 
 /**
@@ -296,16 +296,22 @@ export async function ouvrirAssetNatif(workspaceDir, slug, target, { spawnFn } =
  * (argv) et a simuler une issue. Ce qu'elle ne peut pas prouver, c'est qu'une
  * fenetre apparaisse : cela n'appartient qu'a la recette.
  */
-function lancerOuverture(cible, surWindows, spawnFn) {
+function lancerOuverture(cible, surWindows, spawnFn, plateforme = process.platform) {
   const lancer = spawnFn ?? spawn;
   let enfant;
   let args;
 
   try {
     if (!surWindows) {
-      // Bureau Linux : xdg-open, meme discipline (chemin en ARGUMENT).
+      // Bureau non-Windows : PREMIERE utilisation de process.platform dans le
+      // moteur (portage macOS v1 - spec Jarvis du 22/09/2026). macOS n'a pas
+      // `xdg-open`, c'est `open` ; Linux garde `xdg-open`. Le chemin reste
+      // TOUJOURS un ARGUMENT (meme discipline que le levier open-chemin-concatene :
+      // jamais colle dans la ligne de commande). `plateforme` est injectable pour
+      // le temoin, sans monkey-patch de process.platform.
+      const cmdOuvre = plateforme === "darwin" ? "open" : "xdg-open";
       args = [cible];
-      enfant = lancer("xdg-open", args, { stdio: ["ignore", "ignore", "pipe"] });
+      enfant = lancer(cmdOuvre, args, { stdio: ["ignore", "ignore", "pipe"] });
     } else if (sabotaged("open-chemin-concatene")) {
       // LE DEFAUT QU'ON REFUSE : le chemin entre dans la LIGNE DE COMMANDE. Un
       // nom de fichier portant une apostrophe cesse d'etre une donnee.
