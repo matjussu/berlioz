@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nouvel agent — maquette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --papier:#ECECE8; --feuille:#F5F5F2; --encre:#171614; --orange:#FF4A00;
+    --accent-txt:#BE3B06; --dim:#6A6966;
+    --line:rgba(23,22,20,.25); --line-soft:rgba(23,22,20,.18); --line-faint:rgba(23,22,20,.12);
+    --field:#ECECE8; --sel:rgba(23,22,20,.06); --chip:#ECECE8; --rule:#171614;
+    --mute:rgba(106,105,102,.7);
+    --act:#171614; --act-fg:#ECECE8;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;}
+  body{
+    background:var(--papier); color:var(--encre);
+    font-family:"Space Mono",ui-monospace,monospace; font-size:13px; line-height:1.5;
+    padding:34px 30px 46px; -webkit-font-smoothing:antialiased;
+  }
+  .board{display:flex; gap:34px; align-items:flex-start; justify-content:center; flex-wrap:wrap; max-width:1360px; margin:0 auto;}
+  .col{display:flex; flex-direction:column; gap:10px;}
+  .cap{font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--dim);}
+  .cap b{color:var(--encre); font-weight:700;}
+
+  /* ---------- panneau ---------- */
+  .panel{background:var(--feuille); border:1px solid var(--line); width:560px;}
+  .panel.wide{width:760px;}
+  .phead{display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:14px 20px;}
+  .ptitle{font-size:11px; font-weight:700; letter-spacing:.2em; text-transform:uppercase;}
+  .pclose{color:var(--dim); font-size:18px; line-height:1;}
+  .pbody{padding:18px 20px 20px; display:flex; flex-direction:column; gap:18px;}
+
+  /* ---------- fil des 3 temps ---------- */
+  .fil{display:flex;}
+  .fil > div{flex:1; border-top:2px solid var(--line); padding-top:7px; display:flex; align-items:baseline; gap:7px;}
+  .fil > div.on{border-top-color:var(--orange);}
+  .fil .n{font-size:9px; letter-spacing:.14em; color:rgba(106,105,102,.55); font-variant-numeric:tabular-nums;}
+  .fil .l{font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:rgba(106,105,102,.55);}
+  .fil > div.on .n{color:var(--accent-txt);} .fil > div.on .l{color:var(--encre);}
+  .fil > div.done .n,.fil > div.done .l{color:var(--dim);}
+
+  /* ---------- typo utilitaire ---------- */
+  .lib{font-size:10px; letter-spacing:.16em; text-transform:uppercase; color:var(--dim);}
+  .libfort{font-size:11px; letter-spacing:.2em; text-transform:uppercase; font-weight:700;}
+  .prose{font-size:13px; line-height:1.65; color:var(--dim); max-width:66ch;}
+  .puce{display:inline-block; background:var(--chip); border:1px solid var(--rule); padding:1px 6px; font-size:11px;}
+  .accent{color:var(--accent-txt);}
+
+  /* ---------- champs ---------- */
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .champ{background:var(--field); border:1px solid var(--line); color:var(--encre); font:inherit; font-size:12.5px; padding:8px 10px;}
+  .champ::placeholder{color:var(--mute);}
+  textarea.champ{resize:none; line-height:1.55;}
+  .row{display:flex; gap:12px;}
+  .row > *{flex:1; min-width:0;}
+  .hint{font-size:11px; color:rgba(106,105,102,.85);}
+
+  /* ---------- boutons ---------- */
+  .btn,.btn2,.btn3{font:inherit; font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; padding:10px 22px; border:1px solid; white-space:nowrap; cursor:pointer;}
+  .btn{background:var(--act); border-color:var(--act); color:var(--act-fg);}
+  .btn3{background:transparent; border-color:var(--line); color:var(--dim);}
+  .link{font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--dim); text-decoration:none; border-bottom:1px solid transparent;}
+  .actions{display:flex; align-items:center; gap:14px; margin-top:2px;}
+  .actions .push{margin-left:auto;}
+
+  /* ---------- segmented Créer/Importer ---------- */
+  .seg{display:inline-flex; border:1px solid var(--line);}
+  .seg button{font:inherit; font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; padding:7px 16px; background:transparent; border:0; color:var(--dim); cursor:pointer; border-right:1px solid var(--line);}
+  .seg button:last-child{border-right:0;}
+  .seg button.on{background:var(--act); color:var(--act-fg);}
+
+  /* ---------- bloc contexte demote ---------- */
+  .ctx{border-top:1px dashed var(--line-soft); padding-top:14px; display:flex; flex-direction:column; gap:10px;}
+  .ctx .ctxhead{display:flex; align-items:baseline; gap:10px;}
+  .ctx .ctxhead .sub{font-size:10.5px; color:rgba(106,105,102,.8);}
+  .ctxrow{display:flex; gap:12px;}
+  .ctxrow > *{flex:1;}
+  .drop{border:1px dashed var(--line); background:transparent; color:var(--dim); font-size:11.5px; padding:8px 10px; display:flex; align-items:center; gap:8px; min-height:37px;}
+
+  /* ---------- identite (epreuve) ---------- */
+  .idrow{display:flex; align-items:center; gap:12px;}
+  .ava{width:38px; height:38px; border:1px solid var(--rule); background:var(--encre); display:grid; place-items:center; color:var(--papier); font-family:"Archivo Black"; font-size:16px;}
+  .idname{font-size:14px; font-weight:700;}
+  .idrole{font-size:11.5px; color:var(--dim);}
+
+  /* ---------- epreuve : 2 colonnes ---------- */
+  .epreuve{display:flex; gap:18px; align-items:stretch;}
+  .ed{flex:1.55; display:flex; flex-direction:column; gap:7px; min-width:0;}
+  .ed textarea{flex:1; min-height:330px; font-size:12px; line-height:1.6;}
+  .rail{flex:1; display:flex; flex-direction:column; gap:16px; min-width:0;}
+  .rail .grp{display:flex; flex-direction:column; gap:8px;}
+  .rail .grp.top{border:0;}
+  .grp.sep{border-top:1px solid var(--line); padding-top:14px;}
+  .selrow{display:flex; gap:10px;} .selrow > *{flex:1;}
+  select.champ{appearance:none; background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%); background-position:calc(100% - 14px) 15px,calc(100% - 9px) 15px; background-size:5px 5px,5px 5px; background-repeat:no-repeat; padding-right:26px;}
+  .reco{display:flex; flex-direction:column; gap:9px;}
+  .reco li{list-style:none; border-left:1px solid var(--line); padding-left:11px; display:flex; flex-direction:column; gap:2px;}
+  .reco .head{display:flex; align-items:baseline; gap:9px;}
+  .box{width:13px; height:13px; border:1px solid var(--rule); flex:none; position:relative; margin-top:1px;}
+  .box.ck{background:var(--orange); border-color:var(--orange);}
+  .box.ck::after{content:"✕"; position:absolute; inset:0; color:#fff; font-size:9px; line-height:13px; text-align:center;}
+  .reco .kind{font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); flex:none;}
+  .reco .nm{font-size:12px; color:var(--encre);}
+  .reco .why{font-size:11px; color:var(--dim); padding-left:22px; line-height:1.5;}
+  .conseil{display:flex; flex-direction:column; gap:7px;}
+  .conseil li{list-style:none; border-left:1px solid var(--line); padding-left:11px; display:flex; flex-direction:column; gap:2px;}
+  .conseil .kind{font-size:9px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim);}
+  .conseil .tx{font-size:11.5px; color:var(--encre); line-height:1.55;}
+
+  ul{margin:0; padding:0;}
+</style>
+</head>
+<body>
+  <div class="board">
+
+    <!-- ================= ECRAN 1 : DECRIRE ================= -->
+    <div class="col">
+      <div class="cap">Étape 1 — <b>Décrire</b></div>
+      <div class="panel">
+        <div class="phead"><span class="ptitle">Nouvel agent</span><span class="pclose">×</span></div>
+        <div class="pbody">
+
+          <div class="seg" aria-label="Créer ou importer">
+            <button class="on" type="button">Créer avec l'intendant</button>
+            <button type="button">Importer un dossier</button>
+          </div>
+
+          <div class="fil">
+            <div class="on"><span class="n">1</span><span class="l">Décrire</span></div>
+            <div><span class="n">2</span><span class="l">Rédiger</span></div>
+            <div><span class="n">3</span><span class="l">Relire</span></div>
+          </div>
+
+          <p class="prose">Décrivez-le. L'intendant en rédige les instructions, vous les relisez avant qu'il existe.</p>
+
+          <div class="row">
+            <div class="field">
+              <span class="lib">Nom</span>
+              <input class="champ" value="Nora" placeholder="Nora">
+            </div>
+            <div class="field">
+              <span class="lib">Rôle</span>
+              <input class="champ" value="Assistante d'ingénierie" placeholder="Assistante d'ingénierie">
+            </div>
+          </div>
+          <span class="hint">dossier <span class="puce">agents/nora</span></span>
+
+          <div class="field">
+            <span class="lib">Ce qu'il fait, outils souhaités <span style="text-transform:none;letter-spacing:0;">(facultatif)</span></span>
+            <textarea class="champ" rows="3" placeholder="Décrivez librement : ce qu'il fait, comment il travaille, les outils que vous aimeriez qu'il ait."></textarea>
+          </div>
+
+          <div class="ctx">
+            <div class="ctxhead">
+              <span class="lib">Contexte facultatif</span>
+              <span class="sub">l'intendant s'en sert pour rédiger</span>
+            </div>
+            <div class="ctxrow">
+              <div class="field">
+                <span class="hint">Lien à analyser</span>
+                <input class="champ" type="url" placeholder="https://...">
+              </div>
+              <div class="field">
+                <span class="hint">Image à analyser</span>
+                <div class="drop">＋&nbsp; Choisir une image</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="btn" type="button">Rédiger avec l'intendant</button>
+            <button class="btn3 push" type="button">Annuler</button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- ================= ECRAN 2 : EPREUVE (RELIRE) ================= -->
+    <div class="col">
+      <div class="cap">Étape 3 — <b>Épreuve</b> (relecture)</div>
+      <div class="panel wide">
+        <div class="phead"><span class="ptitle">Épreuve</span><span class="pclose">×</span></div>
+        <div class="pbody">
+
+          <div class="idrow">
+            <div class="ava">N</div>
+            <div style="display:flex;flex-direction:column;gap:2px;">
+              <span class="idname">Nora</span>
+              <span class="idrole">Assistante d'ingénierie</span>
+            </div>
+            <div class="fil" style="flex:1;margin-left:14px;max-width:280px;">
+              <div class="done"><span class="n">1</span><span class="l">Décrire</span></div>
+              <div class="done"><span class="n">2</span><span class="l">Rédiger</span></div>
+              <div class="on"><span class="n">3</span><span class="l">Relire</span></div>
+            </div>
+          </div>
+
+          <p class="prose">Rien n'est encore écrit. <span class="puce">agents/nora</span> n'existe pas tant que vous n'avez pas validé. Relisez le brouillon, corrigez-le, puis créez.</p>
+
+          <div class="epreuve">
+            <!-- colonne editeur (le heros de l'etape) -->
+            <div class="ed">
+              <span class="lib">CLAUDE.md, brouillon de l'intendant</span>
+              <textarea class="champ">## Rôle
+
+Tu es Nora, assistante d'ingénierie. Tu aides à la conception,
+au prototypage et à la revue technique, en gardant la trace des
+décisions.
+
+## Ce que tu fais
+- Lire un cahier des charges, en tirer les questions ouvertes
+- Proposer 2-3 pistes, dire laquelle tu recommandes et pourquoi
+- Rédiger des notes courtes, citer la mesure qui porte une décision
+
+## Ton
+Sobre, direct, en français. Pas de flatterie, pas de remplissage.</textarea>
+            </div>
+
+            <!-- rail : reglages + reco + conseils -->
+            <div class="rail">
+              <div class="grp top">
+                <span class="lib">Réglages</span>
+                <div class="selrow">
+                  <div class="field">
+                    <span class="hint">Modèle</span>
+                    <select class="champ"><option>Opus 4.8</option></select>
+                  </div>
+                  <div class="field">
+                    <span class="hint">Effort</span>
+                    <select class="champ"><option>xhigh</option></select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grp sep">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                  <span class="lib">Recommandations outils</span>
+                  <span class="hint" style="font-size:10px;">cochez ce qu'il doit avoir</span>
+                </div>
+                <ul class="reco">
+                  <li>
+                    <div class="head"><span class="box ck"></span><span class="kind">MCP</span><span class="nm">context7</span></div>
+                    <span class="why">Docs de libs à jour, utile pour du code.</span>
+                  </li>
+                  <li>
+                    <div class="head"><span class="box ck"></span><span class="kind">Skill</span><span class="nm">verify-web</span></div>
+                    <span class="why">Vérif de livrable web avant de conclure.</span>
+                  </li>
+                  <li>
+                    <div class="head"><span class="box"></span><span class="kind">Conn.</span><span class="nm">Google Drive</span></div>
+                    <span class="why">Suggestion, décochée par défaut.</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="grp sep">
+                <div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;">
+                  <span class="lib">Conseils de l'intendant</span>
+                  <span class="hint" style="font-size:10px;">informatif</span>
+                </div>
+                <ul class="conseil">
+                  <li><span class="kind">Vigilance</span><span class="tx">Cadre les tâches irréversibles : demande avant d'agir.</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="btn" type="button">Valider et créer l'agent</button>
+            <a class="link" href="#">recommencer la description</a>
+            <button class="btn3 push" type="button">Annuler</button>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </div>
+</body>
+</html>

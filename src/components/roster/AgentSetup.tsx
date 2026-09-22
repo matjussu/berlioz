@@ -11,6 +11,15 @@
 // colonne laterale : l'entree existe sur toutes les planches du design, et le
 // moteur recreant toujours un agent par defaut, l'ecran 2d ne peut pas etre
 // la seule porte (voir docs/NON-VERIFIE.md).
+//
+// PRESENTATION REFONDUE (paquet 3, maquette V7 validee, 22/09 - reference
+// docs/conception/maquette-v7/berlioz-nouvel-agent.html). "Decrire" pose nom et
+// role sur une ligne et demote les pieces jointes (lien, image) sous un filet ;
+// "Epreuve" met le manuscrit a gauche (le heros) et les reglages, recommandations
+// et conseils dans un rail a droite ; le choix Creer/Importer passe en selecteur
+// segmente. AUCUN champ ni verbe retire : agent.brouiller, agent.create,
+// models.list, import.scan et import.setup sont inchanges - seule la mise en
+// page bouge.
 
 import { useEffect, useState } from "react";
 import { agentHost, type Recommandation, type Conseil } from "@/lib/agentHost";
@@ -156,6 +165,47 @@ function FilCreation({ phase }: { phase: "saisie" | "generation" | "relecture" }
           </div>
         );
       })}
+    </div>
+  );
+}
+
+// BASCULE CREER / IMPORTER : le meme choix qu'avant (le lien "importer un
+// dossier existant" de juillet), mais rendu en selecteur segmente pose en tete,
+// pour qu'il se lise comme un choix de mode et non comme une porte de sortie.
+// Reutilise .rk-segments/.rk-segment (deja la charte, cf AgentSettings). Absent
+// de l'ecran d'import : la relecture d'un brouillon en cours ne doit pas etre
+// jetee par un clic de mode, et l'import garde sa propre sortie (Annuler).
+function BasculeMode({
+  vue,
+  onChange,
+  disabled,
+}: {
+  vue: "creer" | "importer";
+  onChange: (v: "creer" | "importer") => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div role="radiogroup" aria-label="Créer ou importer un agent" className="rk-segments">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={vue === "creer"}
+        disabled={disabled}
+        onClick={() => onChange("creer")}
+        className="rk-segment whitespace-nowrap uppercase tracking-[0.12em]"
+      >
+        Créer avec l'intendant
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={vue === "importer"}
+        disabled={disabled}
+        onClick={() => onChange("importer")}
+        className="rk-segment whitespace-nowrap uppercase tracking-[0.12em]"
+      >
+        Importer un dossier
+      </button>
     </div>
   );
 }
@@ -388,21 +438,25 @@ export function AgentSetup({
     // encore. On relit (et on corrige) le CLAUDE.md redige par l'intendant, on
     // regle modele et effort, PUIS on valide. C'est la validation qui ecrit, pas
     // la generation - et l'ecran le DIT, il ne le sous-entend pas.
+    //
+    // DEUX COLONNES (maquette V7) : le manuscrit tient toute la hauteur a gauche,
+    // c'est le heros de l'etape ; le rail de droite porte les reglages, les
+    // recommandations et les conseils, qui ne disputent pas la vedette au texte.
     if (phase === "relecture") {
       return (
-        <div data-surface="creation-agent-relecture" className="rk-scale-in flex w-[580px] flex-col gap-5">
-          <div className="flex flex-col gap-3.5">
-            <span className="rk-libelle-fort">Épreuve</span>
-            <div className="flex items-center gap-3">
-              <AgentAvatar slug={slug} taille={36} etat="actif" />
-              <div className="flex flex-col gap-0.5">
-                <span className="text-[14px] font-semibold text-rk-bright">{nom.trim() || slug}</span>
-                <span className="text-[11.5px] text-rk-dim">
-                  {role.trim() || "Rôle à préciser dans le CLAUDE.md"}
-                </span>
-              </div>
+        <div data-surface="creation-agent-relecture" className="rk-scale-in flex w-[760px] max-w-full flex-col gap-5">
+          <span className="rk-libelle-fort">Épreuve</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <AgentAvatar slug={slug} taille={36} etat="actif" />
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[14px] font-semibold text-rk-bright">{nom.trim() || slug}</span>
+              <span className="text-[11.5px] text-rk-dim">
+                {role.trim() || "Rôle à préciser dans le CLAUDE.md"}
+              </span>
             </div>
-            <FilCreation phase="relecture" />
+            <div className="ml-auto min-w-[220px] max-w-[300px] flex-1">
+              <FilCreation phase="relecture" />
+            </div>
           </div>
 
           {/* LA VERITE, DITE. La promesse de ce geste est qu'on relit AVANT que
@@ -414,120 +468,129 @@ export function AgentSetup({
             tant que vous n'avez pas validé. Relisez le brouillon, corrigez-le, puis créez.
           </p>
 
-          <label className="flex flex-col gap-2">
-            <span className="rk-libelle">CLAUDE.md, brouillon de l'intendant</span>
-            <textarea
-              className={`${champ} min-h-[300px] resize-y font-mono text-[12px] leading-relaxed`}
-              value={brouillon}
-              onChange={(e) => setBrouillon(e.target.value)}
-            />
-          </label>
+          <div className="flex flex-wrap items-stretch gap-4">
+            {/* COLONNE MANUSCRIT : le heros de l'etape, pleine hauteur. */}
+            <label className="flex min-w-[300px] flex-[1.55] flex-col gap-2">
+              <span className="rk-libelle">CLAUDE.md, brouillon de l'intendant</span>
+              <textarea
+                className={`${champ} min-h-[330px] flex-1 resize-y font-mono text-[12px] leading-relaxed`}
+                value={brouillon}
+                onChange={(e) => setBrouillon(e.target.value)}
+              />
+            </label>
 
-          {/* Reglages poses a la creation. Sobres, sous un filet : ils ne
-              disputent pas la vedette au manuscrit. */}
-          <div className="flex flex-wrap gap-4 border-t border-rk-line pt-4">
-            <label className="flex min-w-[220px] flex-1 flex-col gap-1.5">
-              <span className="rk-libelle">Modèle</span>
-              <select
-                className={champ}
-                value={model ?? ""}
-                onChange={(e) => setModel(e.target.value || null)}
-              >
-                <option value="">Par défaut du moteur</option>
-                {listeModeles?.modeles.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.display_name ?? m.alias ?? m.id}
-                  </option>
-                ))}
-              </select>
-              {listeModeles && !listeModeles.mesure && (
-                <span className="text-[11px] text-rk-accent-txt">
-                  Modèles non mesurés{listeModeles.erreur ? ` (${listeModeles.erreur})` : ""}, le défaut s'applique.
-                </span>
+            {/* RAIL : reglages poses a la creation, puis recommandations et
+                conseils. Sobres, tenus a droite : ils accompagnent le manuscrit,
+                ils ne le disputent pas. */}
+            <div className="flex min-w-[240px] flex-1 flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <span className="rk-libelle">Réglages</span>
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex min-w-[110px] flex-1 flex-col gap-1.5">
+                    <span className="text-[11px] text-rk-dim">Modèle</span>
+                    <select
+                      className={champ}
+                      value={model ?? ""}
+                      onChange={(e) => setModel(e.target.value || null)}
+                    >
+                      <option value="">Par défaut du moteur</option>
+                      {listeModeles?.modeles.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name ?? m.alias ?? m.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="flex min-w-[100px] flex-1 flex-col gap-1.5">
+                    <span className="text-[11px] text-rk-dim">Effort</span>
+                    <select
+                      className={champ}
+                      value={effort ?? ""}
+                      onChange={(e) => setEffort(e.target.value || null)}
+                    >
+                      <option value="">Par défaut du moteur</option>
+                      {EFFORTS.map((niv) => (
+                        <option key={niv} value={niv}>
+                          {niv}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {listeModeles && !listeModeles.mesure && (
+                  <span className="text-[11px] text-rk-accent-txt">
+                    Modèles non mesurés{listeModeles.erreur ? ` (${listeModeles.erreur})` : ""}, le défaut s'applique.
+                  </span>
+                )}
+              </div>
+
+              {/* RECOMMANDATIONS ACTIONNABLES (brique 3). L'intendant les tire du
+                  catalogue d'apres le role ; l'utilisateur COCHE ce qu'il veut.
+                  Rien n'est branche sans une case cochee - decoche par defaut, et
+                  l'ecran le DIT, comme il dit que l'agent n'existe pas encore. */}
+              {recommandations.length > 0 && (
+                <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="rk-libelle">Recommandations outils</span>
+                    <span className="text-[10px] text-rk-ghost">
+                      cochez ce que l'agent doit avoir ; décoché = simple suggestion
+                    </span>
+                  </div>
+                  <ul className="flex flex-col gap-2.5">
+                    {recommandations.map((r, i) => {
+                      const cle = `${r.type}:${r.id}`;
+                      return (
+                        <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
+                          <label className="flex cursor-pointer items-baseline gap-2.5">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 size-3.5 flex-none cursor-pointer"
+                              style={{ accentColor: "var(--rk-accent)" }}
+                              checked={aBrancher.has(cle)}
+                              onChange={(e) => {
+                                setABrancher((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(cle);
+                                  else next.delete(cle);
+                                  return next;
+                                });
+                              }}
+                            />
+                            <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_RECO[r.type] ?? r.type}</span>
+                            <span className="text-[12.5px] text-rk-bright">{r.nom || r.id}</span>
+                          </label>
+                          {r.pourquoi && (
+                            <span className="pl-[26px] text-[11.5px] leading-relaxed text-rk-dim">{r.pourquoi}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
               )}
-            </label>
 
-            <label className="flex min-w-[150px] flex-1 flex-col gap-1.5">
-              <span className="rk-libelle">Effort</span>
-              <select
-                className={champ}
-                value={effort ?? ""}
-                onChange={(e) => setEffort(e.target.value || null)}
-              >
-                <option value="">Par défaut du moteur</option>
-                {EFFORTS.map((niv) => (
-                  <option key={niv} value={niv}>
-                    {niv}
-                  </option>
-                ))}
-              </select>
-            </label>
+              {/* CONSEILS DE L'INTENDANT (brique 5), LECTURE SEULE. Conception,
+                  amelioration, vigilance, melanges au jugement. Informatif :
+                  l'ecran les montre, rien n'en est fait. */}
+              {conseils.length > 0 && (
+                <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="rk-libelle">Conseils de l'intendant</span>
+                    <span className="text-[10px] text-rk-ghost">informatif, à vous de juger</span>
+                  </div>
+                  <ul className="flex flex-col gap-2.5">
+                    {conseils.map((c, i) => (
+                      <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
+                        <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_CONSEIL[c.type] ?? c.type}</span>
+                        <span className="text-[12px] leading-relaxed text-rk-text">{c.texte}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
           </div>
-
-          {/* RECOMMANDATIONS ACTIONNABLES (brique 3). L'intendant les tire du
-              catalogue d'apres le role ; l'utilisateur COCHE ce qu'il veut. Rien
-              n'est branche sans une case cochee - decoche par defaut, et l'ecran
-              le DIT, comme il dit que l'agent n'existe pas encore. */}
-          {recommandations.length > 0 && (
-            <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="rk-libelle">Recommandations outils</span>
-                <span className="text-[11px] text-rk-ghost">
-                  cochez ce que l'agent doit avoir ; décoché = simple suggestion
-                </span>
-              </div>
-              <ul className="flex flex-col gap-2">
-                {recommandations.map((r, i) => {
-                  const cle = `${r.type}:${r.id}`;
-                  return (
-                    <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
-                      <label className="flex cursor-pointer items-baseline gap-2.5">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 size-3.5 flex-none cursor-pointer"
-                          style={{ accentColor: "var(--rk-accent)" }}
-                          checked={aBrancher.has(cle)}
-                          onChange={(e) => {
-                            setABrancher((prev) => {
-                              const next = new Set(prev);
-                              if (e.target.checked) next.add(cle);
-                              else next.delete(cle);
-                              return next;
-                            });
-                          }}
-                        />
-                        <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_RECO[r.type] ?? r.type}</span>
-                        <span className="text-[12.5px] text-rk-bright">{r.nom || r.id}</span>
-                      </label>
-                      {r.pourquoi && (
-                        <span className="pl-[26px] text-[11.5px] leading-relaxed text-rk-dim">{r.pourquoi}</span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {/* CONSEILS DE L'INTENDANT (brique 5), LECTURE SEULE. Conception,
-              amelioration, vigilance, melanges au jugement. Informatif : l'ecran
-              les montre, rien n'en est fait. */}
-          {conseils.length > 0 && (
-            <div className="flex flex-col gap-2.5 border-t border-rk-line pt-4">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="rk-libelle">Conseils de l'intendant</span>
-                <span className="text-[11px] text-rk-ghost">informatif, à vous de juger</span>
-              </div>
-              <ul className="flex flex-col gap-2">
-                {conseils.map((c, i) => (
-                  <li key={i} className="flex flex-col gap-0.5 border-l border-rk-line pl-3">
-                    <span className="rk-libelle-fin flex-none text-rk-dim">{TYPE_CONSEIL[c.type] ?? c.type}</span>
-                    <span className="text-[12px] leading-relaxed text-rk-text">{c.texte}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
 
           {erreur && <div className="text-[12.5px] text-rk-accent-txt">{erreur}</div>}
 
@@ -562,57 +625,65 @@ export function AgentSetup({
       );
     }
 
-    // ETAPES 1 et 2 : DECRIRE, puis laisser l'intendant REDIGER. Pendant la
+    // ETAPES 1 et 2 : DECRIRE, puis laisser l'intendant REDIGER. Nom et role sur
+    // une ligne, description libre, pieces jointes demotees. Pendant la
     // redaction, l'intendant travaille (son propre fil d'agent le montre) ; on
     // attend l'evenement intendance.brouillon pour passer en relecture.
     const enGeneration = phase === "generation";
     return (
-      <div data-surface="creation-agent" className="rk-scale-in flex w-[480px] flex-col gap-5">
+      <div data-surface="creation-agent" className="rk-scale-in flex w-[560px] max-w-full flex-col gap-5">
+        <span className="rk-libelle-fort">Nouvel agent</span>
+
+        <BasculeMode vue="creer" onChange={setVue} disabled={enGeneration} />
+
         <div className="flex flex-col gap-3.5">
-          <span className="rk-libelle-fort">Nouvel agent</span>
+          <FilCreation phase={phase} />
           <p className="rk-prose">
             Décrivez-le. L'intendant en rédige les instructions, vous les relisez avant qu'il
             existe.
           </p>
-          <FilCreation phase={phase} />
         </div>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="rk-libelle">Nom</span>
-          <input
-            className={champ}
-            value={nom}
-            autoFocus
-            placeholder="Nora"
-            disabled={enGeneration}
-            onChange={(e) => setNom(e.target.value)}
-          />
-          {/* Le slug est DERIVE et cite comme le fragment de machine qu'il est :
-              c'est le nom du dossier cree, pas un detail cache. */}
+        {/* Nom + Role sur une ligne (2 colonnes) ; le slug DERIVE cite dessous,
+            comme le fragment de machine qu'il est : c'est le nom du dossier cree,
+            pas un detail cache. */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+              <span className="rk-libelle">Nom</span>
+              <input
+                className={champ}
+                value={nom}
+                autoFocus
+                placeholder="Nora"
+                disabled={enGeneration}
+                onChange={(e) => setNom(e.target.value)}
+              />
+            </label>
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+              <span className="rk-libelle">Rôle</span>
+              <input
+                className={champ}
+                value={role}
+                placeholder="Assistante d'ingénierie"
+                disabled={enGeneration}
+                onChange={(e) => setRole(e.target.value)}
+              />
+            </label>
+          </div>
           {slug && (
             <span className="text-[11px] text-rk-ghost">
               dossier <span className="rk-puce">agents/{slug}</span>
             </span>
           )}
-        </label>
-
-        <label className="flex flex-col gap-1.5">
-          <span className="rk-libelle">Rôle</span>
-          <input
-            className={champ}
-            value={role}
-            placeholder="Assistante d'ingénierie"
-            disabled={enGeneration}
-            onChange={(e) => setRole(e.target.value)}
-          />
-        </label>
+        </div>
 
         {/* Description libre : elle NOURRIT la redaction de l'intendant. Les
             outils souhaites sont du contexte, pas une installation (brique 1). */}
         <label className="flex flex-col gap-1.5">
           <span className="rk-libelle">Ce qu'il fait, outils souhaités (facultatif)</span>
           <textarea
-            className={`${champ} min-h-[84px] resize-y text-[12.5px] leading-relaxed`}
+            className={`${champ} min-h-[92px] resize-y text-[12.5px] leading-relaxed`}
             value={outils}
             placeholder="Décrivez librement : ce qu'il fait, comment il travaille, les outils que vous aimeriez qu'il ait."
             disabled={enGeneration}
@@ -620,72 +691,83 @@ export function AgentSetup({
           />
         </label>
 
-        {/* Lien depose (brique 4) : contexte que l'intendant WebFetch pendant
-            qu'il redige. Facultatif ; reutilise WebFetch (deja pre-approuve). */}
-        <label className="flex flex-col gap-1.5">
-          <span className="rk-libelle">Lien à analyser (facultatif)</span>
-          <input
-            className={champ}
-            type="url"
-            value={lien}
-            placeholder="https://..."
-            disabled={enGeneration}
-            onChange={(e) => setLien(e.target.value)}
-          />
-          <span className="text-[11px] text-rk-ghost">
-            L'intendant l'ouvre et s'en sert comme contexte pour le CLAUDE.md et ses recommandations.
-          </span>
-        </label>
-
-        {/* Image deposee (brique 4) : l'intendant la REGARDE (bloc vision) comme
-            contexte. La base64 voyage hors du texte -> pas de fuite (D2). */}
-        <div className="flex flex-col gap-1.5">
-          <span className="rk-libelle">Image à analyser (facultatif)</span>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className={`rk-btn-3 ${enGeneration ? "cursor-not-allowed" : "cursor-pointer"}`}>
-              {image ? "Changer l'image" : "Choisir une image"}
+        {/* CONTEXTE FACULTATIF : les deux pieces jointes (lien, image) demotees
+            sous un filet, cote a cote. Elles nourrissent la redaction mais ne
+            sont pas le geste principal ; le lien reutilise WebFetch (deja
+            pre-approuve) et l'image voyage en base64 hors du texte -> pas de
+            fuite (D2). */}
+        <div className="flex flex-col gap-2.5 border-t border-dashed border-rk-line-soft pt-3.5">
+          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <span className="rk-libelle">Contexte facultatif</span>
+            <span className="text-[10.5px] text-rk-ghost">l'intendant s'en sert pour rédiger</span>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <label className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+              <span className="text-[11px] text-rk-dim">Lien à analyser</span>
               <input
-                type="file"
-                accept="image/*"
-                className="hidden"
+                className={champ}
+                type="url"
+                value={lien}
+                placeholder="https://..."
                 disabled={enGeneration}
-                onChange={surImage}
+                onChange={(e) => setLien(e.target.value)}
               />
             </label>
-            {image && (
-              <span className="flex items-center gap-2 text-[12px] text-rk-dim">
-                <span className="max-w-[220px] truncate">{imageNom || "image"}</span>
-                <button
-                  type="button"
-                  disabled={enGeneration}
-                  onClick={() => {
-                    setImage(null);
-                    setImageNom("");
-                  }}
-                  className="text-[11px] tracking-[0.1em] text-rk-ghost uppercase transition-colors hover:text-rk-accent-txt disabled:text-rk-mute"
+            <div className="flex min-w-[180px] flex-1 flex-col gap-1.5">
+              <span className="text-[11px] text-rk-dim">Image à analyser</span>
+              {!image ? (
+                <label
+                  className={`flex min-h-[37px] items-center gap-2 border border-dashed border-rk-line px-2.5 text-[11.5px] text-rk-dim transition-colors ${
+                    enGeneration
+                      ? "pointer-events-none opacity-60"
+                      : "cursor-pointer hover:border-rk-rule hover:text-rk-text"
+                  }`}
                 >
-                  retirer
-                </button>
-              </span>
-            )}
+                  <span aria-hidden>＋</span>
+                  Choisir une image
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={enGeneration}
+                    onChange={surImage}
+                  />
+                </label>
+              ) : (
+                <div className="flex min-h-[37px] items-center gap-2 border border-rk-line px-2.5 text-[12px] text-rk-dim">
+                  <span className="min-w-0 flex-1 truncate">{imageNom || "image"}</span>
+                  <label
+                    className={`text-[10px] tracking-[0.1em] uppercase transition-colors ${
+                      enGeneration
+                        ? "pointer-events-none text-rk-mute"
+                        : "cursor-pointer text-rk-ghost hover:text-rk-text"
+                    }`}
+                  >
+                    changer
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={enGeneration}
+                      onChange={surImage}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    disabled={enGeneration}
+                    onClick={() => {
+                      setImage(null);
+                      setImageNom("");
+                    }}
+                    className="text-[10px] tracking-[0.1em] text-rk-ghost uppercase transition-colors hover:text-rk-accent-txt disabled:text-rk-mute"
+                  >
+                    retirer
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-          <span className="text-[11px] text-rk-ghost">
-            L'intendant la regarde et s'en sert comme contexte. Image seule, 5 Mo maximum.
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3.5 border border-rk-line px-3.5 py-3">
-          {slug ? (
-            <AgentAvatar slug={slug} taille={44} etat="actif" />
-          ) : (
-            <span className="size-[44px] flex-none border border-rk-line bg-rk-field" />
-          )}
-          <div className="flex flex-col gap-1">
-            <span className="rk-libelle">Signe de l'agent</span>
-            <span className="text-[11.5px] text-rk-dim">
-              {slug ? "Dérivé du nom, il ne changera plus." : "Apparaît dès que le nom est saisi."}
-            </span>
-          </div>
+          <span className="text-[11px] text-rk-ghost">Lien ouvert et image regardée comme contexte. Image seule, 5 Mo maximum.</span>
         </div>
 
         {enGeneration && (
@@ -706,17 +788,8 @@ export function AgentSetup({
             onClick={generer}
             className="rk-btn"
           >
-            {enGeneration ? "Rédaction…" : "Générer le brouillon"}
+            {enGeneration ? "Rédaction…" : "Rédiger avec l'intendant"}
           </button>
-          {!enGeneration && (
-            <button
-              type="button"
-              onClick={() => setVue("importer")}
-              className="text-[11px] tracking-[0.1em] text-rk-dim uppercase underline-offset-4 transition-colors hover:text-rk-bright hover:underline"
-            >
-              importer un dossier existant
-            </button>
-          )}
           <button type="button" onClick={onCancel} className="rk-btn-3 ml-auto">
             Annuler
           </button>
@@ -726,19 +799,18 @@ export function AgentSetup({
   }
 
   return (
-    <div data-surface="import" className="rk-scale-in flex w-[520px] flex-col gap-4">
-      <div className="text-[13px] font-bold tracking-[0.18em] uppercase text-rk-bright">
-        Importer un dossier d'agent existant
-      </div>
+    <div data-surface="import" className="rk-scale-in flex w-[560px] max-w-full flex-col gap-4">
+      <span className="rk-libelle-fort">Importer un dossier d'agent existant</span>
+
       <p className="rk-prose">
         Indiquez un dossier contenant un setup Claude Code (un{" "}
-        <span className="">CLAUDE.md</span> ou un dossier{" "}
-        <span className="">.claude/</span>). Il est d'abord analysé, sans rien écrire, et
+        <span className="rk-puce">CLAUDE.md</span> ou un dossier{" "}
+        <span className="rk-puce">.claude/</span>). Il est d'abord analysé, sans rien écrire, et
         le dossier source n'est jamais modifié.
       </p>
 
-      <div className="flex items-end gap-2.5">
-        <label className="flex flex-1 flex-col gap-1.5">
+      <div className="flex flex-wrap items-end gap-2.5">
+        <label className="flex min-w-[200px] flex-1 flex-col gap-1.5">
           <span className="text-[12px] text-rk-dim">Chemin du dossier</span>
           <input
             className={`${champ} text-[12.5px]`}

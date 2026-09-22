@@ -47,6 +47,57 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-quadragies. NOUVEL AGENT : refonte de la presentation (Decrire 2 colonnes + contexte demote, Epreuve 2 colonnes editeur/rail), maquette V7 (2026-09-22) - EN PR
+
+> Ordre `2026-09-22-0957-claudette-nouvel-agent-redesign` (Jarvis, paquet 3 du chantier Reglages).
+> FRONT-ONLY (deploy = rebuild .exe + swap, groupe a la fin du chantier avec p1/p2). Base `main`
+> `6e3ac3f` (apres merge du paquet 2). Presentation SEULE : aucun champ ni verbe retire. Reference :
+> maquette validee Matteo, commitee dans `docs/conception/maquette-v7/berlioz-nouvel-agent.html`.
+
+- **FAIT (en PR) - Decrire (phase saisie) refondue.** `src/components/roster/AgentSetup.tsx` : selecteur
+  segmente Creer/Importer en tete (reutilise `.rk-segments`/`.rk-segment`, deja la charte), Nom + Role
+  sur une ligne (2 colonnes, meme rangee mesuree dy=0), puce slug `agents/<slug>` derivee citee dessous,
+  description libre aeree, et les deux pieces jointes (lien + image) DEMOTEES dans un bloc "Contexte
+  facultatif" sous filet pointille, cote a cote, en registre secondaire. Panneau elargi 480 -> 560 px.
+  Le lien "importer un dossier existant" de juillet est remplace par le segment. L'encart "Signe de
+  l'agent" est retire (hors maquette et hors spec ; l'avatar reste derive et affiche a l'Epreuve, la
+  puce slug porte l'info dossier).
+- **FAIT (en PR) - Epreuve (relecture) : du mur empile a DEUX colonnes.** Manuscrit CLAUDE.md a gauche,
+  pleine hauteur (le heros, mesure 452 px de large) ; rail a droite (mesure ~140 px, x=728 > bord droit
+  de l'editeur 712) portant Reglages (Modele/Effort), Recommandations outils (cases, decochees par
+  defaut), Conseils. Panneau elargi 580 -> 760 px. Actions : Valider et creer l'agent (primaire) +
+  recommencer la description + Annuler.
+- **FAIT (en PR) - Import : meme langage, presentation nettoyee.** Titre en libelle fort, largeur
+  520 -> 560, inventaire deux listes (repris / pas repris) inchange. Le selecteur segmente n'y figure
+  PAS a dessein : le vecteur `import-copie-ui` interroge `button:has-text('Importer')` sans `.last()`
+  -> un segment "Importer un dossier" y ferait une collision (deux boutons matcheraient). L'ordre scope
+  d'ailleurs le segment a l'ecran Decrire.
+- **FAIT (en PR) - logique 100 % preservee.** agent.brouiller, agent.create (CLAUDE.md relu + outils
+  coches), models.list (mesure), recommandations/conseils lecture seule, import.scan/import.setup,
+  FilCreation, derivation du slug, garde G1 ("rien n'est ecrit tant que non valide"), G3 (rien branche
+  sans case cochee). Aucun champ retire.
+- **Verification (verify-kit v2).** Gate statique VERT (tsc + build ; lint/test hors scope, depot en
+  `node --test`). Harness : `verify/nouvel-agent-redesign.verif.mjs` (NOUVEAU) monte la vraie AgentSetup
+  dans le harness de rendu (`verify/doc-render`, agentHost stubbe, zero moteur, zero 8790, zero quota) et
+  prouve le parcours bout-en-bout Decrire -> Rediger (agent.brouiller) -> Relire (injection du brouillon
+  transient `window.__emitBrouillon`) -> Valider (agent.create recoit le CLAUDE.md relu + le SEUL outil
+  coche) + le mode Importer, avec captures des trois ecrans ; VERT, 0 erreur console. Non-regression :
+  `import-copie-ui` VERT (import bout-en-bout vs vrai moteur), `reglages-hub` VERT (creation-agent
+  ouvre/ferme + hub), `berlioz-surfaces` 0 erreur console phase B, surfaces 03-creation-agent et
+  12-import atteintes et capturees.
+- **Oracle vision.** Trois captures (`verify/captures/nouvel-agent-{decrire,epreuve,import}.png`) vs
+  maquette : verdict PASS (score 0.97). Deux ecarts mineurs et DELIBERES : pas de barre de titre avec
+  x (le cadre du panneau vient du wrapper RosterWindow, ordre scope a AgentSetup.tsx) ; encart "Signe de
+  l'agent" retire (conforme maquette + spec).
+- **Regression visuelle : baselines NON regenerees sur ce poste (derive de polices mesuree).** Le tour
+  `berlioz-surfaces` repeint les 44 captures, ecrans non touches compris -> derive d'environnement, pas
+  ce lot. A regenerer sur la machine de reference, couvert par l'oracle (meme pratique que la baseline
+  canaux notee par Jarvis au paquet 2).
+- **Dette pre-existante MESUREE (non introduite par ce lot).** `berlioz-surfaces` : 4 echecs en phase
+  planning/backlog (`DEFAUT-1 non rattache` planning + fiche, `24-ordre-clos` timeout, `25-backlog-chantier`
+  timeout sur `input[aria-label='Titre du chantier']`). Attribution : re-run avec `AgentSetup.tsx` ramene
+  a `origin/main` -> LES MEMES 4 echecs (pre-existants, aucun fichier planning touche par ce lot).
+
 ## 0-nonatrigies. CANAUX : appairage simplifie - auto-approbation du proprietaire (lot 2A, paquet 2) - MOTEUR + FRONT (2026-09-22) - EN PR
 
 > Ordre `2026-09-22-0955-claudette-canaux-appairage-poste-moteur` (lot 2A). MOTEUR + FRONT (deploy =
