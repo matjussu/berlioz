@@ -8,6 +8,7 @@ import { MarkdownPlugin } from "@platejs/markdown";
 import "./harness.css";
 import { agentHost, type AssetEntry } from "@/lib/agentHost";
 import { DocumentView } from "@/components/roster/dashboard/DocumentView";
+import { AgentSetup } from "@/components/roster/AgentSetup";
 import { Spike } from "./spike";
 
 const MD_RICHE = `---
@@ -183,6 +184,21 @@ const w = window as unknown as {
   __watchFails?: boolean;
   __writeDelayMs?: number;
   __emitAssetChanged?: (params: { slug: string; path: string; hash: string | null; origine: string }) => void;
+  // Redesign Nouvel agent (p3) : injecter le brouillon transient de l'intendant
+  // pour atteindre la phase de relecture sans moteur (zero quota), et observer
+  // ce que l'ecran envoie a la creation.
+  __emitBrouillon?: (params: {
+    operation: string;
+    slug: string;
+    nom: string;
+    role: string;
+    claude_md: string;
+    recommandations: unknown[];
+    conseils: unknown[];
+  }) => void;
+  __created?: unknown;
+  __done?: string;
+  __cancelled?: boolean;
 };
 if (cas === "md" || cas === "spike") w.__docContent = MD_RICHE;
 if (cas === "long") w.__docContent = LONG_MD;
@@ -268,6 +284,51 @@ w.__readConcMax = 0;
     w.__calls!.push({ m: "chat.send", agent: p.agent });
     return { ok: true };
   }
+  // --- Redesign Nouvel agent (p3). Stubs deterministes, aucun moteur. ---
+  if (method === "models.list") {
+    // Meme contrat que models.list du SDK (mesure), deux modeles dedoublonnes.
+    return {
+      mesure: true,
+      modeles: [
+        { id: "claude-opus-4-8", alias: "opus", display_name: "Opus 4.8", description: null },
+        { id: "claude-sonnet-4-5", alias: "sonnet", display_name: "Sonnet 4.5", description: null },
+      ],
+    };
+  }
+  if (method === "agent.brouiller") {
+    // Rend la main tout de suite : le brouillon arrive par l'evenement transient
+    // intendance.brouillon, injecte par le test via window.__emitBrouillon.
+    const p = params as { slug: string };
+    w.__calls!.push({ m: "agent.brouiller", agent: p.slug });
+    return {};
+  }
+  if (method === "agent.create") {
+    // On memorise ce que l'ecran envoie a la creation (falsif : CLAUDE.md relu +
+    // outils coches), et on laisse onDone se declencher.
+    w.__created = params;
+    return { ok: true };
+  }
+  if (method === "import.scan") {
+    // Inventaire realiste : ce qui SERA repris et ce qui ne le sera PAS, pour que
+    // l'ecran d'import rende ses deux listes (oracle vision).
+    return {
+      inventory: {
+        root: (params as { source: string }).source,
+        is_claude_setup: true,
+        skills: ["revue", "deploiement"],
+        agents: ["testeur"],
+        commands: ["build"],
+        mcp: { context7: {} },
+        unsupported: ["permissions (.claude/settings.json) : refus de securite"],
+        ignored: ["hooks/ : non repris"],
+        claude_md: {},
+      },
+      report: "Rapport de scan (stub harness).\nCLAUDE.md detecte, 2 skills, 1 sous-agent, 1 commande.",
+    };
+  }
+  if (method === "import.setup") {
+    return { imported: true };
+  }
   return {};
 };
 
@@ -280,6 +341,9 @@ const origOnEvent = agentHost.onEvent.bind(agentHost);
   return origOnEvent(fn as never);
 };
 w.__emitAssetChanged = (p) => evHandlers.forEach((h) => h({ event: "project.asset.changed", params: p }));
+// p3 : injecter le brouillon transient (l'ecran de creation ecoute cet event en
+// phase generation et bascule alors en relecture). Aucun moteur, aucun 8790.
+w.__emitBrouillon = (p) => evHandlers.forEach((h) => h({ event: "intendance.brouillon", params: p }));
 
 // Helper de test (lot 2b) : injecter du markdown dans l'editeur d'edition pour
 // eprouver la garde de fidelite (ex. faire apparaitre un fence-in-list qui perd du
@@ -296,6 +360,26 @@ const root = createRoot(document.getElementById("root")!);
 if (cas === "spike") {
   // Spike lot 1b : decorations Slate sur l'editeur readOnly reel (pas de fixture moteur).
   root.render(<Spike />);
+} else if (cas.startsWith("agent")) {
+  // Redesign Nouvel agent (p3) : la VRAIE AgentSetup dans le MEME cadre modal que
+  // RosterWindow (voile + panneau + p-6), pour que la capture reflete ce que
+  // l'utilisateur voit. ?case=agent-decrire (creer) ou ?case=agent-import.
+  const depart = cas === "agent-import" ? "importer" : "creer";
+  root.render(
+    <div className="flex min-h-screen w-screen items-center justify-center bg-rk-voile p-8">
+      <div className="rk-scale-in border border-rk-rule bg-rk-panel p-6">
+        <AgentSetup
+          depart={depart}
+          onDone={(s) => {
+            w.__done = s;
+          }}
+          onCancel={() => {
+            w.__cancelled = true;
+          }}
+        />
+      </div>
+    </div>,
+  );
 } else {
   root.render(
     <div className="flex h-screen w-screen">
