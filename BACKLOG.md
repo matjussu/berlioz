@@ -47,6 +47,38 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-quinquagies. PORTAGE macOS v1 (2026-09-22) - EN COURS
+
+> Chantier decide par Matteo le 22/09/2026 (spec Jarvis, portage Mac v1). Objectif : une
+> instance Berlioz qui demarre sur macOS. v1 volontairement SIMPLE : instance vierge, sans
+> poste, sans STT, zero agent au depart. Un ordre par lot, dispatches par Jarvis. Inventaire
+> du code (HEAD `c880cf6`) : le seul point dur mesure du portage est le verrou single-instance
+> du superviseur (lot 2). Les temoins de chaque lot tournent sous Linux/WSL et prouvent la
+> SEMANTIQUE ; ils ne prouvent pas macOS (assume par la spec, recette a faire sur le Mac).
+
+- **FAIT (en PR) - Lot 2 : verrou single-instance PORTABLE.** Ordre
+  `2026-09-22-1428-claudette-berlioz-mac-lot2-verrou-portable`. Le verrou etait un socket de
+  domaine Unix dans l'espace ABSTRAIT (`\0roster-workspace-<sha>`), Linux-only : `listen` sur un
+  nom a NUL de tete echoue sur macOS. Remplace par un socket de FICHIER portable,
+  `<workspace>/supervisor.sock` (chemin calcule par `sidecar/src/verrou-chemin.mjs`, avec repli
+  `os.tmpdir()/roster-<sha16>.sock` si le chemin depasse `sun_path` = 104 octets, borne macOS).
+  Reprise de l'orphelin (socket present sans detenteur apres crash) par interrogation + `unlink`,
+  retrait du socket a la sortie ordonnee. Aucun changement de comportement sur Linux/WSL (chemin
+  de prod `~/AgentDesk/supervisor.sock` = 44 octets, bien sous la borne). Temoins : `test:verrou`
+  (orphelin/interface), `test:verrou:noyau` (double lancement + reprise orphelin + retrait a la
+  sortie, chacun avec temoin positif), `test:verrou:chemin` (unit du calcul de chemin + repli),
+  `test:verrou:noyau:falsify` (2 leviers regle 9). PR #237 (`feat/mac-lot2-verrou-portable`).
+- **OUVERT - Lot 1 : lanceur moteur multi-plateforme.** Le demarrage du moteur ne doit plus
+  supposer WSL/Windows.
+- **OUVERT - Lot 3 : ouverture (`open`) + chemins node macOS.** Les verbes d'ouverture systeme et
+  la resolution de chemins doivent viser macOS.
+- **OUVERT - Lot 4 : prompt "poste" conditionnel.** La v1 est sans poste : l'invite liee au poste
+  ne doit apparaitre que quand un poste existe.
+- **OUVERT - Lot 6 : installeur Mac + skill de deploiement.** Empaquetage macOS et skill deploy
+  dedie.
+
+---
+
 ## 0-quadragies. NOUVEL AGENT : refonte de la presentation (Decrire 2 colonnes + contexte demote, Epreuve 2 colonnes editeur/rail), maquette V7 (2026-09-22) - EN PR
 
 > Ordre `2026-09-22-0957-claudette-nouvel-agent-redesign` (Jarvis, paquet 3 du chantier Reglages).

@@ -35,6 +35,13 @@ export const SABOTAGES = {
   "cold-start-double-livraison": "publish relit l'abonnement APRES onPublish au lieu de l'avoir capture AVANT -> un destinataire arrete que le cold-start (onPublish -> startAgent -> subscribe) vient d'abonner est notifie EN PLUS de sa redelivrance : le message est livre 2x (le double du cold-start, mesure 17/09)",
   "t2-no-token-lock": "le verrou 1 token = 1 poller est desactive",
   "lock-no-single-instance": "le lock single-instance est desactive",
+  // ---- Verrou single-instance PORTABLE (portage macOS v1, lot 2, spec Jarvis
+  // 22/09/2026). Le socket abstrait (Linux-only) devient un socket de fichier ;
+  // un fichier survit a un crash, d'ou deux garanties neuves a falsifier (regle 9).
+  "verrou-orphelin-sans-reprise":
+    "acquireWorkspaceLock ne reprend plus un socket ORPHELIN : sur EADDRINUSE, meme sans detenteur qui reponde, il refuse au lieu d'unlink+re-listen. Un socket laisse par un crash bloque alors tout demarrage ulterieur (le vecteur 'un orphelin est repris' rougit).",
+  "verrou-sortie-sans-retrait":
+    "la sortie ordonnee ne retire plus le socket de fichier (release saute l'unlink) : apres un arret propre, le socket reste sur disque. La garantie 'apres une sortie propre, plus de socket' tombe (le vecteur qui l'exige rougit).",
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
   "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",

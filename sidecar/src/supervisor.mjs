@@ -11,8 +11,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fork } from "node:child_process";
-import { randomUUID, createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import net from "node:net";
+import { cheminVerrou } from "./verrou-chemin.mjs";
 import { readJsonLines, makeWriter } from "./protocol.mjs";
 import { creerJournal, installerFiletFatal, provoquerSiDemande } from "./journal-moteur.mjs";
 import { ecrivainVault } from "./mcp/vault-lecteur.mjs";
@@ -5722,23 +5723,10 @@ const METHODS = {
 
 // LOCK SINGLE-INSTANCE : deux supervisors sur le meme workspace = deux
 // pollers possibles sur le meme token, donc du double-polling interne. On le
-// rend impossible ici (spec v0.1, section Sante).
-/**
- * Nom du verrou dans l'espace ABSTRAIT des sockets Unix (Linux) : le NUL de
- * tete le distingue d'un chemin de fichier. Derive du chemin reel de
- * l'espace de travail, donc deux chemins menant au meme dossier partagent
- * bien le meme verrou.
- */
-function nomVerrou(dossier) {
-  let reel = dossier;
-  try {
-    reel = fs.realpathSync(dossier);
-  } catch {
-    /* pas encore cree : le chemin resolu suffit */
-  }
-  const h = createHash("sha256").update(reel).digest("hex").slice(0, 16);
-  return `\0roster-workspace-${h}`;
-}
+// rend impossible ici (spec v0.1, section Sante). Le CHEMIN du socket de verrou
+// (socket de fichier portable, macOS compris) est calcule par cheminVerrou()
+// dans verrou-chemin.mjs - voir la-bas pour le repli sun_path et le role de
+// realpath.
 
 /** Demande au detenteur qui il est. Sa reponse est la mesure. */
 function interrogerDetenteur(nom, timeoutMs = 1500) {
@@ -5767,57 +5755,128 @@ function interrogerDetenteur(nom, timeoutMs = 1500) {
 }
 
 /**
- * VERROU SINGLE-INSTANCE, TENU PAR LE NOYAU.
+ * VERROU SINGLE-INSTANCE, PAR SOCKET DE FICHIER (portable, macOS compris -
+ * spec Jarvis portage Mac v1 du 22/09/2026, lot 2).
  *
  * Deux superviseurs sur un meme espace de travail, c'est deux pollers sur le
  * meme jeton, donc du double-polling interne. On le rend impossible.
  *
  * POURQUOI PLUS UN FICHIER DE PID (mesure du 22/07, deux occurrences en deux
- * jours) : un fichier survit a son proprietaire. Il restait en place avec un
- * pid mort a chaque fermeture non ordonnee, et la reprise reposait alors sur
- * un test de vivacite du pid - lequel ment des qu'un pid est reutilise par
- * un process quelconque, auquel cas Roster refuse de demarrer en accusant un
- * detenteur qui n'a jamais existe.
+ * jours) : un fichier de pid survit a son proprietaire, restait en place avec
+ * un pid mort a chaque fermeture non ordonnee, et la reprise reposait sur un
+ * test de vivacite du pid - lequel ment des qu'un pid est reutilise. On ne
+ * decide donc jamais sur le contenu d'un fichier.
  *
- * Un nom de socket ABSTRAIT n'a pas ce defaut : il n'existe que tant que le
- * process qui l'a lie existe, et le noyau le libere a sa mort quelle qu'en
- * soit la cause - y compris SIGKILL, panne de courant du process, tout. Il
- * n'y a plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a
- * l'evenement qu'il decrit. Et le detenteur repond lui-meme son pid : on
- * n'affiche plus un pid lu dans un fichier, on affiche celui que le
- * detenteur vivant vient de donner.
+ * POURQUOI PLUS UN SOCKET ABSTRAIT (mecanisme d'avant ce lot) : un nom de
+ * socket abstrait (`\0...`) etait libere par le noyau a la mort du detenteur,
+ * sans etat a nettoyer - elegant, mais Linux-only : `listen` sur un nom a NUL
+ * de tete echoue sur macOS et le superviseur n'y demarrait pas. Le portage
+ * impose un socket de FICHIER (chemin calcule par cheminVerrou, cf.
+ * verrou-chemin.mjs), portable partout.
  *
- * Le fichier `supervisor.lock` demeure, mais UNIQUEMENT comme trace lisible
- * par un humain. Il n'est plus jamais consulte pour decider.
+ * LE PRIX, ET COMMENT ON LE PAYE : un socket de fichier, lui, SURVIT a un crash
+ * (SIGKILL, panne). L'acquisition doit donc distinguer, sur EADDRINUSE, un
+ * detenteur VIVANT d'un socket ORPHELIN :
+ *   - le detenteur vivant repond son pid quand on l'interroge -> on refuse
+ *     (code 2, message inchange), comme avant ;
+ *   - un orphelin ne repond pas (personne n'ecoute) -> on l'unlink et on reprend
+ *     le verrou. C'est ce qui remplace la liberation automatique que le noyau
+ *     offrait au socket abstrait.
+ * A la sortie ORDONNEE, on retire le socket (release, via l'exit handler). Le
+ * detenteur repond toujours lui-meme son pid : on n'affiche jamais un pid lu
+ * dans un fichier.
+ *
+ * Le fichier `supervisor.lock` demeure, mais UNIQUEMENT comme trace lisible par
+ * un humain. Il n'est jamais consulte pour decider (comportement conserve).
  */
 async function acquireWorkspaceLock() {
-  const nom = nomVerrou(WORKSPACE);
+  const { chemin: nom, replie, raison } = cheminVerrou(WORKSPACE);
   const lockFile = path.join(WORKSPACE, "supervisor.lock");
   const depuis = new Date().toISOString();
+
+  if (replie) {
+    // Chemin de workspace trop long pour sun_path : le verrou vit dans tmpdir.
+    // On le journalise pour qu'un verrou "hors du workspace" ne surprenne pas.
+    write({
+      event: "supervisor.lock-repli",
+      params: {
+        chemin: nom,
+        raison,
+        message:
+          "Chemin de workspace trop long pour un socket Unix : verrou replie dans tmpdir.",
+      },
+    });
+  }
 
   const serveur = net.createServer((c) => {
     c.end(JSON.stringify({ pid: process.pid, since: depuis }) + "\n");
   });
 
-  const pris = await new Promise((resolve) => {
-    serveur.once("error", (e) => resolve(e.code !== "EADDRINUSE" ? e.code : false));
-    serveur.listen(nom, () => resolve(true));
-  });
-
-  if (pris !== true && !sabotaged("lock-no-single-instance")) {
-    const detenteur = await interrogerDetenteur(nom);
-    const pid = detenteur?.pid ?? null;
-    write({
-      event: "supervisor.locked",
-      params: {
-        message: pid
-          ? `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`
-          : `Une instance Roster tourne deja sur ce workspace.`,
-        pid,
-      },
+  // 'ok' | 'occupe' (EADDRINUSE) | <code>. Un serveur qui a rate son listen
+  // n'est pas lie : on peut rappeler listen() apres coup (ex. apres unlink d'un
+  // orphelin). Le .once("error") laisse en place apres un succes est un handler
+  // latent inoffensif - il evite qu'une erreur runtime devienne un throw non
+  // capture sur le serveur.
+  const essayerEcoute = () =>
+    new Promise((resolve) => {
+      serveur.once("error", (e) =>
+        resolve(e.code === "EADDRINUSE" ? "occupe" : e.code || "erreur")
+      );
+      serveur.listen(nom, () => resolve("ok"));
     });
-    process.exit(2);
+
+  let etat = await essayerEcoute();
+
+  if (!sabotaged("lock-no-single-instance")) {
+    if (etat === "occupe") {
+      let detenteur = await interrogerDetenteur(nom);
+      if (!detenteur && !sabotaged("verrou-orphelin-sans-reprise")) {
+        // Socket present mais personne au bout : orphelin d'un crash. On le
+        // retire et on reprend, UNE fois. (Levier verrou-orphelin-sans-reprise :
+        // sabote cette reprise pour prouver qu'elle porte - sous lui, un
+        // orphelin fait echouer le demarrage suivant.)
+        try {
+          fs.unlinkSync(nom);
+        } catch {
+          /* deja parti */
+        }
+        write({
+          event: "supervisor.lock-reprise",
+          params: {
+            chemin: nom,
+            message: "Verrou orphelin (socket sans detenteur) retire, reprise.",
+          },
+        });
+        etat = await essayerEcoute();
+        // Course : quelqu'un a pu reprendre entre l'unlink et notre listen.
+        if (etat === "occupe") detenteur = await interrogerDetenteur(nom);
+      }
+      if (etat === "occupe") {
+        const pid = detenteur?.pid ?? null;
+        write({
+          event: "supervisor.locked",
+          params: {
+            message: pid
+              ? `Une instance Roster tourne deja sur ce workspace (pid ${pid}).`
+              : `Une instance Roster tourne deja sur ce workspace.`,
+            pid,
+          },
+        });
+        process.exit(2);
+      }
+    }
+    if (etat !== "ok") {
+      // Erreur de listen autre qu'EADDRINUSE (permission, chemin invalide...).
+      // On ne demarre pas sans verrou : refus generique, comme avant.
+      write({
+        event: "supervisor.locked",
+        params: { message: `Une instance Roster tourne deja sur ce workspace.`, pid: null },
+      });
+      process.exit(2);
+    }
   }
+
+  const possede = etat === "ok";
   // Le verrou ne doit pas maintenir le process en vie a lui seul.
   serveur.unref?.();
 
@@ -5828,13 +5887,25 @@ async function acquireWorkspaceLock() {
       JSON.stringify({
         pid: process.pid,
         since: depuis,
-        note: "trace lisible ; le verrou reel est un socket abstrait tenu par le noyau",
+        note: "trace lisible ; le verrou reel est un socket de fichier (supervisor.sock)",
       }) + "\n"
     );
   } catch {
     /* la trace est un confort, jamais une condition */
   }
   const release = () => {
+    // Sortie ORDONNEE : on retire le socket de fichier (ce que le noyau faisait
+    // seul pour un socket abstrait). Uniquement si on le POSSEDE - un process
+    // qui a perdu la course ne doit pas effacer le socket du detenteur. (Levier
+    // verrou-sortie-sans-retrait : saute ce retrait pour prouver que c'est bien
+    // lui qui garantit "apres une sortie propre, plus de socket".)
+    if (possede && !sabotaged("verrou-sortie-sans-retrait")) {
+      try {
+        fs.unlinkSync(nom);
+      } catch {
+        /* deja parti */
+      }
+    }
     try {
       const cur = JSON.parse(fs.readFileSync(lockFile, "utf8"));
       if (cur.pid === process.pid) fs.unlinkSync(lockFile);

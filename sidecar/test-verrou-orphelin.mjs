@@ -143,7 +143,11 @@ try {
   );
   check(
     !fs.existsSync(path.join(WS, "supervisor.lock")),
-    "V6: en s'arretant proprement, il RELACHE le verrou"
+    "V6: en s'arretant proprement, il RELACHE la trace lisible"
+  );
+  check(
+    !fs.existsSync(path.join(WS, "supervisor.sock")),
+    "V6: et il retire le socket de fichier (verrou portable) - plus rien ne subsiste apres une sortie propre"
   );
 } finally {
   // Les superviseurs que CE test a demarres, tues par leur HANDLE direct -
