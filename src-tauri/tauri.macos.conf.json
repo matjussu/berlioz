@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "productName": "Berlioz",
+  "app": {
+    "windows": [
+      {
+        "title": "Berlioz",
+        "width": 1100,
+        "height": 750
+      }
+    ]
+  },
+  "bundle": {
+    "resources": [],
+    "targets": ["app", "dmg"]
+  }
+}
