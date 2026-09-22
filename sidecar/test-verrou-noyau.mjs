@@ -1,17 +1,28 @@
-// Vecteur VERROU TENU PAR LE NOYAU.
+// Vecteur VERROU SINGLE-INSTANCE, PAR SOCKET DE FICHIER (portable).
 //
-// Ce que l'ancien verrou par fichier de pid ne savait pas faire, et qui a
-// coute deux incidents en deux jours :
-//   - il SURVIVAIT a son proprietaire. Une fermeture non ordonnee laissait
-//     le fichier en place avec un pid mort (constate les 21 et 22/07) ;
-//   - la reprise reposait alors sur un test de vivacite du pid, qui MENT des
-//     qu'un pid a ete reutilise par un process quelconque du systeme. Roster
-//     refusait alors de demarrer en accusant un detenteur inexistant.
+// (Nom de fichier conserve pour continuite - il s'appelait "noyau" du temps ou
+// le verrou etait un socket ABSTRAIT libere par le noyau. Ce mecanisme etait
+// Linux-only : `listen` sur un nom a NUL de tete echoue sur macOS. Portage
+// macOS v1, lot 2, spec Jarvis du 22/09/2026 : le verrou est desormais un
+// socket de FICHIER, `<workspace>/supervisor.sock`, portable partout.)
 //
-// Un nom de socket abstrait n'existe que tant que le process qui l'a lie
-// existe. Le noyau le libere a sa mort, quelle qu'en soit la cause. Il n'y a
-// plus d'etat a nettoyer, donc plus d'etat qui puisse survivre a l'evenement
-// qu'il decrit.
+// Ce que le fichier de pid ne savait pas faire (deux incidents les 21-22/07) :
+// il survivait a son proprietaire avec un pid mort, et la reprise reposait sur
+// un test de vivacite du pid, qui MENT des qu'un pid est reutilise. On ne decide
+// donc jamais sur le contenu d'un fichier - le detenteur repond lui-meme son pid
+// par le socket.
+//
+// Un socket de fichier, LUI AUSSI, survit a un crash (le fichier reste). C'est
+// le prix du portage, et on le paie a l'acquisition : sur EADDRINUSE, on
+// distingue un detenteur VIVANT (il repond -> on refuse) d'un ORPHELIN (personne
+// ne repond -> on unlink et on reprend). A la sortie ordonnee, on retire le
+// socket. Ce vecteur prouve les trois temoins de l'ordre, chacun avec son temoin
+// positif sur le meme run :
+//   (a) double lancement sur le meme workspace -> le second sort en 2 avec le
+//       pid du premier ;
+//   (b) socket orphelin (present, personne n'ecoute) -> le lancement suivant
+//       reussit et remplace le fichier ;
+//   (c) apres un arret propre, le socket n'existe plus.
 //
 // Usage : node test-verrou-noyau.mjs
 import { spawn } from "node:child_process";
@@ -24,6 +35,7 @@ const ICI = path.dirname(fileURLToPath(import.meta.url));
 const SUP = path.join(ICI, "src/supervisor.mjs");
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-verrou-"));
 const LOCK = path.join(WS, "supervisor.lock");
+const SOCK = path.join(WS, "supervisor.sock");
 
 let echecs = 0;
 const check = (ok, label) => {
@@ -41,7 +53,15 @@ function demarrer() {
   p.stdout.on("data", (d) => lignes.push(...String(d).split("\n").filter(Boolean)));
   return { p, lignes };
 }
-const fin = (p) => new Promise((r) => p.on("exit", (code) => r(code)));
+// Resout IMMEDIATEMENT si le process est deja sorti : sinon, sous sabotage, un
+// enfant qui sort tot (refuse en 2) ferait attendre un evenement 'exit' deja
+// passe -> await suspendu, top-level await non tenu (Node sort en 13), et le
+// finally de nettoyage saute. Un test doit rougir vite et nettoyer, jamais rester en l'air.
+const fin = (p) =>
+  new Promise((r) => {
+    if (p.exitCode !== null || p.signalCode !== null) return r(p.exitCode);
+    p.on("exit", (code) => r(code));
+  });
 /**
  * Attendre une sortie qui doit ARRIVER. Sans borne, un vecteur sabote se
  * SUSPEND au lieu de rougir : on lit alors un timeout d'outil, pas un
@@ -52,50 +72,58 @@ const finBornee = (p, ms = 8000) =>
 
 const vivants = [];
 try {
-  // ---------- N1 : le verrou fonctionne toujours ----------
+  // ---------- (a) DOUBLE LANCEMENT : le second est refuse en 2, pid du premier -
   const a = demarrer();
   vivants.push(a.p);
   await attendre(2000);
-  check(a.p.exitCode === null, "N1: le premier superviseur tient le verrou");
+  check(a.p.exitCode === null, "a: le premier superviseur tient le verrou");
+  // Temoin positif : le verrou EST un socket de fichier, present tant qu'il tient.
+  check(fs.existsSync(SOCK), "a (temoin): le socket de fichier est bien pose pendant qu'il tient");
 
   const b = demarrer();
   vivants.push(b.p);
   const codeB = await finBornee(b.p);
-  check(codeB === 2, `N1: un second est refuse (code ${codeB})`);
+  check(codeB === 2, `a: un second lancement est refuse (code ${codeB})`);
   const annonce = b.lignes.find((l) => l.includes("supervisor.locked"));
-  check(Boolean(annonce), "N1: le refus est ANNONCE");
+  check(Boolean(annonce), "a: le refus est ANNONCE (supervisor.locked)");
   check(
     annonce?.includes(String(a.p.pid)),
-    `N1: le pid annonce est celui du detenteur VIVANT, qui vient de le dire lui-meme (${a.p.pid})`
+    `a: le pid annonce est celui du detenteur VIVANT, qui vient de le dire lui-meme (${a.p.pid})`
   );
 
-  // ---------- N2 : SIGKILL du detenteur, verrou repris immediatement ----------
+  // ---------- (b) SOCKET ORPHELIN : SIGKILL du detenteur, reprise au lancement -
   a.p.kill("SIGKILL");
   await fin(a.p);
-  // Aucune attente de nettoyage : c'est tout l'interet. On mesure d'ailleurs
-  // que la TRACE, elle, est bien restee derriere - preuve qu'elle n'est plus
-  // ce qui decide.
-  check(
-    fs.existsSync(LOCK),
-    "N2: la trace sur disque SURVIT au SIGKILL (elle n'est donc plus autoritaire)"
-  );
+  // Temoin positif de (b) : il y a bien un ORPHELIN a reprendre. Le fichier
+  // socket ET la trace survivent au SIGKILL (le noyau ne nettoie plus rien pour
+  // nous - c'est tout le prix du portage). La trace, elle, n'est de toute facon
+  // jamais autoritaire.
+  check(fs.existsSync(SOCK), "b (temoin): le socket ORPHELIN survit au SIGKILL - il y a bien qqch a reprendre");
+  check(fs.existsSync(LOCK), "b (temoin): la trace sur disque survit aussi (elle n'est donc pas autoritaire)");
   const trace = JSON.parse(fs.readFileSync(LOCK, "utf8"));
-  check(trace.pid === a.p.pid, "N2: cette trace porte bien le pid du process mort");
+  check(trace.pid === a.p.pid, "b (temoin): cette trace porte bien le pid du process mort");
 
   const c = demarrer();
   vivants.push(c.p);
   await attendre(2500);
   check(
     c.p.exitCode === null,
-    `N2: un nouveau superviseur demarre IMMEDIATEMENT malgre la trace perimee (code ${c.p.exitCode})`
+    `b: un nouveau superviseur REPREND le socket orphelin et demarre (code ${c.p.exitCode})`
   );
+
+  // ---------- (c) ARRET PROPRE : le socket de fichier disparait ----------
+  // Temoin positif : pendant que C tient le verrou, le socket est present.
+  check(fs.existsSync(SOCK), "c (temoin): pendant que C tient le verrou, le socket est present");
   c.p.kill("SIGTERM");
   await fin(c.p);
+  check(!fs.existsSync(SOCK), "c: apres une sortie propre (SIGTERM), le socket de fichier a disparu");
+  check(!fs.existsSync(LOCK), "c: la trace lisible est relachee elle aussi a la sortie propre");
 
-  // ---------- N3 : le pid reutilise ne bloque plus rien ----------
-  // On fabrique exactement le piege de l'ancien code : une trace portant le
-  // pid d'un process VIVANT qui n'a jamais ete Roster (pid 1, toujours la).
-  // L'ancien verrou concluait "detenteur vivant" et refusait de demarrer.
+  // ---------- (d) La TRACE n'est jamais consultee pour decider ----------
+  // On fabrique exactement le piege de l'ancien code par fichier de pid : une
+  // trace portant le pid d'un process VIVANT qui n'a jamais ete Roster (pid 1,
+  // toujours la). L'ancien verrou concluait "detenteur vivant" et refusait de
+  // demarrer. Le verrou par socket, lui, ne lit pas ce fichier.
   fs.writeFileSync(
     LOCK,
     JSON.stringify({ pid: 1, since: new Date().toISOString() }) + "\n"
@@ -105,21 +133,21 @@ try {
   await attendre(2500);
   check(
     d.p.exitCode === null,
-    `N3: une trace portant un pid vivant ETRANGER n'empeche plus le demarrage (code ${d.p.exitCode})`
+    `d: une trace portant un pid vivant ETRANGER n'empeche pas le demarrage (code ${d.p.exitCode})`
   );
   d.p.kill("SIGTERM");
   await fin(d.p);
 
-  // ---------- N4 : le compteur sait dire non ----------
-  // Sans ce controle, N2 et N3 passeraient au vert meme si le verrou
-  // n'existait plus du tout. On verifie qu'il refuse encore quand il doit.
+  // ---------- (e) TEMOIN POSITIF GLOBAL : le verrou refuse encore un doublon -
+  // Sans ce controle, (b) et (d) passeraient au vert meme si le verrou avait
+  // disparu (n'importe quel demarrage reussirait). On verifie qu'il mord encore.
   const e = demarrer();
   vivants.push(e.p);
   await attendre(2000);
   const f = demarrer();
   vivants.push(f.p);
   const codeF = await finBornee(f.p);
-  check(codeF === 2, `N4: le verrou refuse toujours un doublon (code ${codeF})`);
+  check(codeF === 2, `e (temoin): le verrou refuse toujours un doublon (code ${codeF})`);
   e.p.kill("SIGTERM");
   await fin(e.p);
 } finally {
