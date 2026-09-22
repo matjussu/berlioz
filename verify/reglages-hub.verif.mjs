@@ -3,33 +3,33 @@
 //   node verify/reglages-hub.verif.mjs
 //   ROSTER_SABOTAGE=reglages-porte-muette node verify/reglages-hub.verif.mjs
 //
-// CE QU'IL JUGE (ordre 2026-09-15-1723, cadrage accepte par Jarvis le 15/09 a 17h32).
-//  A. LES PORTES. Sept tuiles, dans l'ordre de lecture, et chacune fait son effet :
-//     la surface est ABSENTE avant le clic, PRESENTE apres, ABSENTE apres sa
-//     fermeture, le hub toujours la. Le « absente avant » n'est pas une politesse :
-//     l'intendance a deux portes (le hub et la vitrine des projets), et une surface
-//     restee ouverte ferait passer une tuile muette pour une tuile qui marche.
-//     La Regie n'ouvre rien, elle BASCULE le theme : la classe `dark` change, et
-//     l'interrupteur de la barre haute le dit aussi (un seul mecanisme).
-//     Aucune tuile « regles » : surface retiree le 04/09 (D7).
-//     Mesure du 15/09 avant ce lot : la porte « poste » (Actions machine) n'etait
-//     parcourue par AUCUN vecteur (poste-journal.verif passe par une page isolee).
-//  B. LE CLAVIER : Tab parcourt les sept tuiles dans l'ordre de lecture, et la
+// CE QU'IL JUGE (ordre 2026-09-15-1723 ; menage 7 -> 4 tuiles le 22/09, ordre
+// 2026-09-22-0945).
+//  A. LES PORTES. Quatre tuiles, dans l'ordre de lecture, et chacune fait son
+//     effet : la surface est ABSENTE avant le clic, PRESENTE apres, ABSENTE
+//     apres sa fermeture, le hub toujours la. Le « absente avant » n'est pas une
+//     politesse : Canaux a deux portes (l'accueil et ce hub), et une surface
+//     restee ouverte par l'autre ferait passer une tuile muette pour une tuile
+//     qui marche. Le theme se bascule desormais par la barre haute seule (la
+//     tuile Regie est retiree) : on l'y actionne pour juger le damier en sombre.
+//     Aucune tuile « regles » (retiree le 04/09, D7), ni « poste » (Actions
+//     machine) / « intendance » (retirees le 22/09).
+//  B. LE CLAVIER : Tab parcourt les quatre tuiles dans l'ordre de lecture, et la
 //     tuile qui a le focus porte un contour visible.
 //  C. LE DAMIER, en clair puis en sombre, juge sur les boites RENDUES : chaque
-//     paire de tuiles voisines est separee par le filet ; dans la grille 3 x 2,
+//     paire de tuiles voisines est separee par le filet ; dans la grille 2 x 2,
 //     deux voisines n'ont jamais la meme teinte ; chaque teinte peint un seul fond,
 //     et les deux fonds different ; les quatre sujets de la maquette gardent sa
 //     teinte ; en sombre, aucune tuile n'est un pave clair (design system 2.3).
 //  D. LA LECTURE : le nom et la ligne de chaque tuile a 4,5:1 au moins contre le
 //     fond de SA tuile, en clair et en sombre.
-//  E. LA FENETRE MINIMALE 1024 x 700 : les sept tuiles tiennent sans defilement,
+//  E. LA FENETRE MINIMALE 1024 x 700 : les quatre tuiles tiennent sans defilement,
 //     aucun texte ne sort de sa tuile, rien ne deborde en largeur.
 //  F. 0 erreur console.
 //  Il ne juge pas le pixel (D8, lot 7). Captures pour lecture : verify/captures/reglages/.
 //
 // FALSIFICATION (levier de src/lib/uiSabotage.ts) :
-//   ROSTER_SABOTAGE=reglages-porte-muette -> A « porte intendance » ROUGIT, et elle seule.
+//   ROSTER_SABOTAGE=reglages-porte-muette -> A « porte canaux » ROUGIT, et elle seule.
 //
 // ZERO QUOTA : pont de test isole, doublure d'enfant, un agent cree par le verbe du
 // produit (la barre haute ne se rend qu'avec au moins un agent).
@@ -100,15 +100,14 @@ await pont.rpc("agent.create", {
 });
 const srv = await startPreview({ command: pont.viteCommand() });
 
-/** L'ordre de lecture attendu, et la surface que chaque porte doit ouvrir. */
+/** L'ordre de lecture attendu, et la surface que chaque porte doit ouvrir. Les
+ *  quatre sujets de la maquette 2 x 2 (menage du 22/09 : intendance, poste et
+ *  regie retires du hub). */
 const PORTES = [
   { id: "agent", surface: "creation-agent" },
   { id: "canaux", surface: "canaux" },
-  { id: "intendance", surface: "intendance" },
   { id: "rituels", surface: "rituels" },
   { id: "mobile", surface: "vue-mobile" },
-  { id: "poste", surface: "poste-journal" },
-  { id: "regie", surface: null },
 ];
 const ORDRE = PORTES.map((p) => p.id);
 /** Teinte de la maquette pour ses quatre sujets (berlioz-reglages.html l.79-119). */
@@ -217,7 +216,7 @@ function jugerDamier(tuiles, mode) {
   const touchees = new Set(paires.flatMap((p) => [p.a.id, p.b.id]));
   // Une preuve sur zero paire doit echouer : chaque tuile a au moins une voisine.
   check(
-    paires.length >= 7 && touchees.size === tuiles.length,
+    paires.length >= 4 && touchees.size === tuiles.length,
     `${mode} : le releve voit les voisinages (${paires.length} paires, ${touchees.size}/${tuiles.length} tuiles)`
   );
   const collees = paires.filter((p) => p.ecart < 0.9).map((p) => `${p.a.id}|${p.b.id}:${p.ecart.toFixed(2)}`);
@@ -229,14 +228,14 @@ function jugerDamier(tuiles, mode) {
     .filter((p) => !grandes.includes(p.a.id) && !grandes.includes(p.b.id) && p.a.teinte === p.b.teinte)
     .map((p) => `${p.a.id}|${p.b.id}`);
   check(
-    grandes.length === 1 && grandes[0] === "agent" && memeTeinte.length === 0,
-    `${mode} : la creation d'agent seule est grande, et dans la grille 3 x 2 deux voisines n'ont jamais la meme teinte (grandes=${grandes.join(",")}, meme teinte : ${memeTeinte.join(" ") || "aucune"})`
+    grandes.length === 0 && memeTeinte.length === 0,
+    `${mode} : aucune tuile n'est grande (damier 2 x 2 egal), et deux voisines n'ont jamais la meme teinte (grandes=${grandes.join(",") || "aucune"}, meme teinte : ${memeTeinte.join(" ") || "aucune"})`
   );
 
   // LES NOMS D'UNE MEME RANGEE SONT A LA MEME HAUTEUR. Vu sur la capture du run v2
-  // (15/09), aucun verdict ne le disait : la ligne de l'Intendance tenait sur quatre
-  // lignes et le centrage vertical remontait son nom de 8 px par rapport a ses
-  // voisines. La grande tuile est hors rangee.
+  // (15/09), aucun verdict ne le disait : une ligne plus longue que ses voisines
+  // (quatre lignes de texte) remontait son nom de 8 px par le centrage vertical.
+  // Les quatre tuiles forment deux rangees de deux.
   const rangees = new Map();
   for (const t of tuiles.filter((x) => !grandes.includes(x.id))) {
     const cle = Math.round(t.y);
@@ -299,7 +298,7 @@ try {
   const ids = await s.page.$$eval('[data-surface="reglages"] button[data-porte]', (els) => els.map((e) => e.dataset.porte));
   check(
     JSON.stringify(ids) === JSON.stringify(ORDRE),
-    `sept tuiles dans l'ordre de lecture (${ids.join(",")})`
+    `quatre tuiles dans l'ordre de lecture (${ids.join(",")})`
   );
   check(!ids.includes("regles"), `aucune tuile « regles » : surface retiree le 04/09 (${ids.includes("regles")})`);
 
@@ -328,7 +327,7 @@ try {
       if (f.contour) contours += 1;
     } else if (parcours.length) break;
   }
-  check(JSON.stringify(parcours) === JSON.stringify(ORDRE), `Tab parcourt les sept tuiles dans l'ordre de lecture (${parcours.join(",")})`);
+  check(JSON.stringify(parcours) === JSON.stringify(ORDRE), `Tab parcourt les quatre tuiles dans l'ordre de lecture (${parcours.join(",")})`);
   check(contours === ORDRE.length, `chaque tuile qui a le focus clavier porte un contour visible (${contours}/${ORDRE.length})`);
   await s.page.evaluate(() => document.activeElement?.blur());
 
@@ -365,20 +364,18 @@ try {
     );
   }
 
-  // ---------------------------------------------------------------- A la regie
+  // ---------------------------------------------------------------- le theme
+  // La Regie a ete retiree du hub le 22/09 ; le theme se bascule par la barre
+  // haute (Alt+T, meme mecanisme). On l'actionne ici pour juger le damier en
+  // sombre, et on verifie que la classe `dark` suit son data-mode.
   const sombre = () => s.page.evaluate(() => document.documentElement.classList.contains("dark"));
-  const avantR = { sombre: await sombre(), barre: await s.page.getAttribute(INTERRUPTEUR, "data-mode") };
-  await s.page.click(TUILE("regie"));
+  const avantSombre = { sombre: await sombre(), barre: await s.page.getAttribute(INTERRUPTEUR, "data-mode") };
+  await s.page.click(INTERRUPTEUR);
   await s.page.waitForTimeout(200);
-  const apresR = {
-    sombre: await sombre(),
-    barre: await s.page.getAttribute(INTERRUPTEUR, "data-mode"),
-    pressee: await s.page.getAttribute(TUILE("regie"), "aria-pressed"),
-    ligne: (await s.page.textContent(`${TUILE("regie")} .rk-tuile-quoi`))?.trim() ?? null,
-  };
+  const apresSombre = { sombre: await sombre(), barre: await s.page.getAttribute(INTERRUPTEUR, "data-mode") };
   check(
-    avantR.sombre === false && avantR.barre === "clair" && apresR.sombre === true && apresR.barre === "sombre" && apresR.pressee === "true" && /clair/i.test(apresR.ligne ?? ""),
-    `porte regie : la tuile bascule le theme par le mecanisme de la barre haute, et annonce le mode vise (${JSON.stringify({ avantR, apresR })})`
+    avantSombre.sombre === false && avantSombre.barre === "clair" && apresSombre.sombre === true && apresSombre.barre === "sombre",
+    `barre haute : la bascule passe en sombre et la classe suit le data-mode (${JSON.stringify({ avantSombre, apresSombre })})`
   );
 
   // ---------------------------------------------------------------- C, D en sombre
@@ -388,9 +385,9 @@ try {
   await s.page.waitForTimeout(80);
   await s.page.screenshot({ path: path.join(OUT, "hub-sombre.png") });
 
-  await s.page.click(TUILE("regie"));
+  await s.page.click(INTERRUPTEUR);
   await s.page.waitForTimeout(200);
-  check((await sombre()) === false, `porte regie : un second clic repasse en clair`);
+  check((await sombre()) === false, `barre haute : un second clic repasse en clair`);
 
   // ---------------------------------------------------------------- E 1024 x 700
   await s.page.setViewportSize({ width: 1024, height: 700 });
@@ -408,7 +405,7 @@ try {
   const dehors = petit.filter((t) => t.x < -0.5 || t.x + t.w > fenetre.w + 0.5 || t.y + t.h > fenetre.h + 0.5).map((t) => t.id);
   check(
     petit.length === ORDRE.length && dehors.length === 0 && fenetre.defileY === false && fenetre.largeurDoc <= fenetre.w,
-    `1024 x 700 : les sept tuiles tiennent sans defilement (dehors : ${dehors.join(",") || "aucune"}, defile=${fenetre.defileY}, largeur ${fenetre.largeurDoc}/${fenetre.w})`
+    `1024 x 700 : les quatre tuiles tiennent sans defilement (dehors : ${dehors.join(",") || "aucune"}, defile=${fenetre.defileY}, largeur ${fenetre.largeurDoc}/${fenetre.w})`
   );
   const debordent = petit.filter((t) => !t.nom?.dedans || !t.quoi?.dedans).map((t) => t.id);
   check(debordent.length === 0, `1024 x 700 : aucun texte ne sort de sa tuile (${debordent.join(",") || "aucun"})`);

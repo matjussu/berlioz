@@ -689,9 +689,11 @@ export interface Conseil {
   texte: string;
 }
 
-// SURFACE ACTIONS MACHINE (Lot 4) : une ligne du journal du poste projetee pour
-// l'ecran (lecture seule). Le moteur reemet la vue ENTIERE (derivee du disque)
-// a chaque action ; l'ecran = le disque.
+// JOURNAL DU POSTE DE TRAVAIL (Lot 4) : une ligne du journal du poste projetee
+// pour l'ecran. Le moteur reemet la vue ENTIERE (derivee du disque) a chaque
+// action. Le VIEWER desktop qui l'affichait (surface « Actions machine ») a ete
+// retire le 22/09 (menage du hub) ; le moteur emet encore `poste.journal` (son
+// retrait est le paquet 2, lot 2B). Ce type garde la forme du fil jusque-la.
 export type LignePosteEcran = {
   ts: string | null;
   agent: string;
@@ -734,7 +736,9 @@ export type HostEvent =
   // perdu.
   | { event: "intendance.operation"; params: OperationIntendance }
   // JOURNAL DU POSTE DE TRAVAIL (Lot 4) : la vue ecran ENTIERE, reemise a chaque
-  // action machine. Meme regle que intendance.operation : l'ecran = le disque.
+  // action machine. Plus aucun consommateur au bureau depuis le retrait du viewer
+  // « Actions machine » (22/09) ; l'evenement reste emis par le moteur jusqu'au
+  // paquet 2 (lot 2B), d'ou sa presence ici. Le reducer l'ignore (default).
   | { event: "poste.journal"; params: { lignes: LignePosteEcran[] } }
   // NOTES DE L'ACCUEIL (lot 2) : la liste ENTIERE, reemise a chaque mutation.
   // Meme regle que poste.journal / intendance.operation : l'ecran = le disque.

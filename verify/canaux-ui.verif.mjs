@@ -36,6 +36,12 @@ import { ouvrirReglage, ongletHaut } from "./portes.mjs";
 const { check, done } = makeCheck();
 const WS = fs.mkdtempSync(path.join(os.tmpdir(), "roster-canaux-"));
 const SLUG_AGENT = "agent-canal";
+// UN SECOND AGENT, sans canal (menage 22/09) : apres que agent-canal prend un
+// canal, la regle « 1 bot/agent » le retire du menu de creation. Sans ce second
+// agent le formulaire disparaitrait entierement (menu vide), et C3 - qui lit le
+// champ jeton APRES l'envoi - n'aurait plus de champ a lire. Il garde donc le
+// formulaire ouvert ET sert de temoin positif au filtre (C2b).
+const SLUG_AGENT2 = "agent-libre";
 const NOM_CANAL = "canal-test";
 // Jeton FACTICE, jamais un vrai. Il a la forme d'un jeton Telegram pour que
 // le moteur ne le refuse pas sur la forme, et il n'ouvre rien.
@@ -47,6 +53,12 @@ fs.writeFileSync(
   JSON.stringify({ slug: SLUG_AGENT, name: "Agent Canal", allowed_tools: ["Read"] }, null, 2) + "\n"
 );
 fs.writeFileSync(path.join(WS, "agents", SLUG_AGENT, "CLAUDE.md"), "# agent de test\n");
+fs.mkdirSync(path.join(WS, "agents", SLUG_AGENT2), { recursive: true });
+fs.writeFileSync(
+  path.join(WS, "agents", SLUG_AGENT2, "agent.json"),
+  JSON.stringify({ slug: SLUG_AGENT2, name: "Agent Libre", allowed_tools: ["Read"] }, null, 2) + "\n"
+);
+fs.writeFileSync(path.join(WS, "agents", SLUG_AGENT2, "CLAUDE.md"), "# agent de test 2\n");
 fs.mkdirSync("verify/captures", { recursive: true });
 
 // Pont de test ISOLE sur un port libre, jamais 8790 (BACKLOG 6.17).
@@ -115,6 +127,20 @@ try {
   check(
     typeof cfg.token_hash === "string" && !JSON.stringify(cfg).includes(JETON_FACTICE),
     "C2: la configuration garde une EMPREINTE du jeton, jamais le jeton"
+  );
+
+  // ---------- C2b : 1 bot/agent - l'agent pourvu quitte le menu ----------
+  // agent-canal a maintenant un canal : il ne doit plus etre proposable a la
+  // creation ; agent-libre, sans canal, reste offert. La regle pure est testee
+  // cote node (src/lib/canaux-agents.test.mjs) ; ici on la voit dans le vrai select.
+  await settle(s.page, { extraMs: 300 });
+  const optionsAgents = await s.page.$$eval(
+    "select[aria-label='Agent joint par ce canal'] option",
+    (opts) => opts.map((o) => o.value)
+  );
+  check(
+    !optionsAgents.includes(SLUG_AGENT) && optionsAgents.includes(SLUG_AGENT2),
+    `C2b: l'agent deja pourvu quitte le menu de creation, l'agent libre reste (${optionsAgents.join(",") || "vide"})`
   );
 
   // ---------- C3 : le jeton ne fuit pas dans l'interface ----------

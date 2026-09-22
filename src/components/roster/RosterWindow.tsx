@@ -25,8 +25,9 @@
 //   graphe                 onglet GRAPHE (canvas d'agents, Lot 1 du 08/09 ; sa
 //                          porte est aussi parcourue par verify/graphe.verif.mjs)
 //   tableau de bord projet onglet PROJETS, puis un projet
-//   creation de projet     onglet PROJETS, carte « Importer ou creer » ; ou
-//                          REGLAGES > Intendance (seconde porte, lot 6a)
+//   creation de projet     onglet PROJETS, carte « Importer ou creer »
+//                          (la seconde porte, REGLAGES > Intendance, retiree
+//                          le 22/09, menage du hub)
 //   reglages (hub)         onglet REGLAGES
 //   creation d'agent       REGLAGES > Nouvel agent
 //   import                 REGLAGES > Nouvel agent > importer un dossier
@@ -34,9 +35,11 @@
 //                          dans la surface le 28/08)
 //   rituels                REGLAGES > Automatisations
 //   vue mobile             REGLAGES > Vue mobile
-//   actions machine        REGLAGES > Actions machine
-//   theme                  barre haute, ou REGLAGES > Regie (meme mecanisme)
-//   (les sept portes du hub sont parcourues par verify/reglages-hub.verif.mjs)
+//   theme                  barre haute (Alt+T ; la tuile REGLAGES > Regie
+//                          retiree le 22/09, le mecanisme reste)
+//   (la surface Actions machine, viewer du journal du poste, a ete retiree le
+//    22/09 - la capacite poste du moteur, elle, reste : voir agentHost.ts)
+//   (les quatre portes du hub sont parcourues par verify/reglages-hub.verif.mjs)
 //   conversation agent     ACCUEIL > un agent du registre (dock des fiches,
 //                          lot 2a ; aussi depuis le graphe et un projet)
 //   reglages d'un agent    fiche d'agent > Reglages
@@ -73,7 +76,6 @@ import { FirstLaunch } from "./FirstLaunch";
 import { MobilePanel } from "./MobilePanel";
 import { ChannelsPanel } from "./ChannelsPanel";
 import { Intendance } from "./Intendance";
-import { PosteJournal } from "./PosteJournal";
 import { AutomationsPanel } from "./AutomationsPanel";
 import { AgentSetup } from "./AgentSetup";
 import { ConnectingState } from "./states";
@@ -131,7 +133,6 @@ export function RosterWindow() {
   const [canaux, setCanaux] = useState(false);
   const [rituels, setRituels] = useState(false);
   const [nouveauProjet, setNouveauProjet] = useState(false);
-  const [poste, setPoste] = useState(false);
 
   const file = Object.values(state.approvals).flat();
 
@@ -409,10 +410,8 @@ export function RosterWindow() {
             <Reglages
               onNouvelAgent={() => setSetup(true)}
               onCanaux={() => setCanaux(true)}
-              onIntendance={() => setNouveauProjet(true)}
               onRituels={() => setRituels(true)}
               onMobile={() => setMobile(true)}
-              onActionsMachine={() => setPoste(true)}
             />
           )}
         </div>
@@ -468,7 +467,6 @@ export function RosterWindow() {
         />
       )}
       {mobile && <MobilePanel onClose={() => setMobile(false)} />}
-      {poste && <PosteJournal lignes={state.posteJournal} onClose={() => setPoste(false)} />}
       {rituels && (
         <AutomationsPanel
           agents={Object.values(state.agents)}

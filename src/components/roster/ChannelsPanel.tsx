@@ -26,8 +26,9 @@
 //  2. Ce qui n'a pas ete mesure n'est pas affiche : tant qu'on n'a pas relu
 //     l'etat du moteur, ni liste vide rassurante ni compteur a zero.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
+import { agentsSansCanal } from "@/lib/canaux-agents.mjs";
 
 // La forme REELLE de channel.pairing.list (allowlist du connecteur Telegram :
 // chats + pending en OBJETS indexes par chat_id), verifiee contre
@@ -115,6 +116,26 @@ export function ChannelsPanel({
   const [nouvelApprobateur, setNouvelApprobateur] = useState("");
   const [identite, setIdentite] = useState<Identite | "echec" | null>(null);
   const [editionNom, setEditionNom] = useState<string | null>(null); // null = pas en edition
+
+  // UN BOT PAR AGENT : a la creation, on ne propose que les agents SANS canal
+  // (vivant ou sur le disque, echec/illisible compris). Verite : canaux-agents.mjs.
+  const agentsLibres = useMemo(
+    () => agentsSansCanal(agents, canaux, duDisque ?? []),
+    [agents, canaux, duDisque],
+  );
+  // L'agent choisi qui vient de prendre un canal quitte la liste libre : on se
+  // rabat sur le premier encore libre, sinon le select porterait une valeur
+  // absente de ses options.
+  useEffect(() => {
+    if (agentsLibres.length && !agentsLibres.some((a) => a.slug === agentTap)) {
+      setAgentTap(agentsLibres[0].slug);
+    }
+  }, [agentsLibres, agentTap]);
+  useEffect(() => {
+    if (agentsLibres.length && !agentsLibres.some((a) => a.slug === agentManuel)) {
+      setAgentManuel(agentsLibres[0].slug);
+    }
+  }, [agentsLibres, agentManuel]);
 
   const relireListe = useCallback(async (): Promise<CanalDisque[] | null> => {
     try {
@@ -301,12 +322,16 @@ export function ChannelsPanel({
 
             {agents.length === 0 ? (
               <p className="rk-prose">Créez d’abord un agent : un canal joint toujours un agent.</p>
+            ) : agentsLibres.length === 0 ? (
+              <p className="rk-prose">
+                Chaque agent a déjà son canal : un bot par agent. Pour en joindre un
+                autre, créez d’abord un nouvel agent.
+              </p>
             ) : manager?.configured ? (
               <>
                 {/* Creation par TAP (Managed Bots) - le chemin nominal. */}
                 <p className="rk-prose">
-                  Choisissez l’agent à joindre, ouvrez le lien dans Telegram et confirmez : le bot est
-                  créé sans que vous ayez à coller de jeton, et le canal apparaît ici tout seul.
+                  Choisissez l’agent à joindre, ouvrez le lien dans Telegram et confirmez.
                 </p>
                 <div className="flex gap-2">
                   <select
@@ -315,7 +340,7 @@ export function ChannelsPanel({
                     aria-label="Agent joint par ce canal"
                     onChange={(e) => setAgentTap(e.target.value)}
                   >
-                    {agents.map((a) => (
+                    {agentsLibres.map((a) => (
                       <option key={a.slug} value={a.slug}>
                         {a.name ?? a.slug}
                       </option>
@@ -389,7 +414,7 @@ export function ChannelsPanel({
             )}
 
             {/* Collage manuel : secours (manager absent) ou repli avance. */}
-            {agents.length > 0 && (!manager?.configured || manuelOuvert) && (
+            {agentsLibres.length > 0 && (!manager?.configured || manuelOuvert) && (
               <div className="flex flex-col gap-2.5 border-t border-rk-line-soft pt-3">
                 <p className="rk-prose">
                   Le jeton du bot est envoyé au moteur puis oublié : jamais réaffiché, seule son
@@ -409,7 +434,7 @@ export function ChannelsPanel({
                     aria-label="Agent joint par ce canal"
                     onChange={(e) => setAgentManuel(e.target.value)}
                   >
-                    {agents.map((a) => (
+                    {agentsLibres.map((a) => (
                       <option key={a.slug} value={a.slug}>
                         {a.name ?? a.slug}
                       </option>
@@ -472,10 +497,6 @@ export function ChannelsPanel({
                 })}
               </div>
             )}
-            <p className="rk-prose">
-              Les canaux écoutent en permanence : dès leur création et à chaque démarrage du moteur.
-              Il n’y a rien à démarrer à la main.
-            </p>
           </div>
 
           {entree?.unreadable && (

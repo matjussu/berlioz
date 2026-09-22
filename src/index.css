@@ -890,7 +890,7 @@
   .rk-reglages-damier {
     flex: 1 1 auto;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: repeat(2, minmax(230px, 1fr));
     gap: 1px;
     background: var(--rk-rule);
@@ -913,9 +913,7 @@
     --rk-tuile-fond: var(--rk-tuile-encre);
     color: var(--rk-tuile-encre-texte);
   }
-  .rk-tuile--grande { grid-row: span 2; }
   .rk-tuile-picto { flex: none; width: 88px; height: 88px; margin-bottom: 10px; }
-  .rk-tuile--grande .rk-tuile-picto { width: 132px; height: 132px; }
   .rk-tuile-nom {
     font-size: 11px;
     font-weight: 700;
