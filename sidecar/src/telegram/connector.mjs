@@ -194,6 +194,11 @@ export class TelegramConnector {
   }
 
   isPaired(chatId) {
+    // Levier `canal-sert-inconnu` (lot 2A, regle 9) : le default-deny du pairing
+    // tombe, un chat NON appaire est traite comme appaire -> son message est SERVI
+    // a l'agent au lieu de partir en pending. Le vecteur qui exige "un inconnu
+    // n'est pas servi" ROUGIT. Sans levier, aucun effet (prod).
+    if (sabotaged("canal-sert-inconnu")) return true;
     return Boolean(this.allowlist.chats[String(chatId)]);
   }
 
@@ -218,6 +223,30 @@ export class TelegramConnector {
   }
 
   /**
+   * AUTO-APPROBATION DU PROPRIETAIRE (lot 2A, 22/09, ordre 2026-09-22-0955). Le
+   * proprietaire d'un canal cree par tap est le compte humain qui a CONFIRME le
+   * deep link sur le bot manager : Telegram le donne AUTHENTIFIE dans l'update
+   * `managed_bot.user`. On l'appaire DIRECTEMENT (son chat prive : chat_id ==
+   * user_id) et on en fait l'approbateur de ses actions d'agent, sans etape
+   * manuelle. Instance-agnostique : c'est le compte qui confirme, jamais un id
+   * code en dur. Un chat qui n'est PAS le proprietaire reste soumis au
+   * default-deny (isPaired -> pending) - c'est la garantie que le levier
+   * `canal-sert-inconnu` falsifie.
+   */
+  autoApprouverProprietaire(user) {
+    if (!user || user.id == null) return null;
+    const list = this.allowlist;
+    const key = String(user.id);
+    const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username || null;
+    list.chats[key] = { name, paired_at: new Date().toISOString(), proprietaire: true };
+    delete list.pending[key];
+    list.approvers = list.approvers ?? [];
+    if (!list.approvers.includes(user.id)) list.approvers.push(user.id);
+    this.#writeJson("allowlist.json", list);
+    return list.chats[key];
+  }
+
+  /**
    * LIRE n'est pas DECIDER. Un chat apparie peut etre un GROUPE : sans
    * cette distinction, n'importe quel membre pourrait approuver une action
    * sensible a la place du proprietaire. Une decision exige donc que le
@@ -232,14 +261,6 @@ export class TelegramConnector {
     // distance. On refuse plutot que d'ouvrir par defaut.
     if (approvers.length === 0) return false;
     return approvers.includes(userId);
-  }
-
-  addApprover(userId) {
-    const list = this.allowlist;
-    list.approvers = list.approvers ?? [];
-    if (!list.approvers.includes(userId)) list.approvers.push(userId);
-    this.#writeJson("allowlist.json", list);
-    return list.approvers;
   }
 
   #addPending(chatId, name, userId = null) {

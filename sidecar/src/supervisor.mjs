@@ -4264,6 +4264,17 @@ async function handleManagedBot(managed) {
   }
   try {
     creerCanalEtDemarrer({ name: intent.slug, agent: intent.agent, token: childToken });
+    // AUTO-APPROBATION DU PROPRIETAIRE (lot 2A) : le compte qui a confirme le deep
+    // link (managed.user, authentifie par Telegram) est appaire d'office sur le
+    // canal cree - servi sans etape manuelle, et approbateur de ses actions
+    // d'agent. Les inconnus restent en default-deny.
+    if (managed?.user?.id != null) {
+      try {
+        getConnector(intent.slug).autoApprouverProprietaire(managed.user);
+      } catch (e) {
+        write({ event: "manager.log", params: { level: "warn", message: `auto-approbation proprietaire echouee : ${String(e?.message || e)}` } });
+      }
+    }
     if (intent.displayName) {
       try {
         await getConnector(intent.slug).api.setMyName({ name: intent.displayName });
@@ -5718,12 +5729,6 @@ const METHODS = {
   "channel.pairing.list": ({ connector }) => getConnector(connector).allowlist,
   "channel.pairing.approve": ({ connector, chat_id, user_id }) =>
     getConnector(connector).approvePairing(chat_id, { userId: user_id }),
-  "channel.approver.add": ({ connector, user_id }) => ({
-    approvers: getConnector(connector).addApprover(user_id),
-  }),
-  "channel.approver.list": ({ connector }) => ({
-    approvers: getConnector(connector).allowlist.approvers ?? [],
-  }),
   "channel.status": ({ connector }) => etatCanal(getConnector(connector)),
   "bus.subscribe": ({ agent }) => bus.subscribe(agent),
   "bus.unsubscribe": ({ agent }) => bus.unsubscribe(agent),

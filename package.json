@@ -148,6 +148,8 @@
     "verify:effort": "node verify/effort-ui.verif.mjs",
     "test:verrou": "node sidecar/test-verrou-orphelin.mjs",
     "test:appairage": "node sidecar/test-appairage-verbe.mjs",
+    "test:canal-auto": "node sidecar/test-canal-auto-approbation.mjs",
+    "test:canal-auto:falsify": "ROSTER_SABOTAGE=canal-sert-inconnu node sidecar/test-canal-auto-approbation.mjs",
     "test:nommage": "node sidecar/test-canal-nommage.mjs",
     "test:allume": "node sidecar/test-canal-toujours-allume.mjs",
     "test:managed": "node sidecar/test-canal-managed.mjs",
