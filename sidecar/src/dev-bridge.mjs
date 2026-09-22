@@ -6,7 +6,7 @@
 // c'etait faux) : (1) mode dev navigateur, `node src/dev-bridge.mjs` puis
 // `pnpm dev` cote front ; (2) LANCEUR FOREGROUND DE PROD en chemin B, spawn par
 // l'app Tauri via `wsl.exe -e bash -lc "cd ~/projets/berlioz && exec node
-// sidecar/src/dev-bridge.mjs"` (ENGINE_SCRIPT dans wsl-wake.mjs, valide littero
+// sidecar/src/dev-bridge.mjs"` (ENGINE_SCRIPT dans lanceur-moteur.mjs, valide littero
 // par src-tauri/capabilities/default.json). Ce fichier pose aussi les chemins STT
 // WSL-side (plus bas). Ce n'est donc PAS un outil de dev seul.
 

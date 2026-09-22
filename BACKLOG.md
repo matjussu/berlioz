@@ -56,7 +56,7 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 > du superviseur (lot 2). Les temoins de chaque lot tournent sous Linux/WSL et prouvent la
 > SEMANTIQUE ; ils ne prouvent pas macOS (assume par la spec, recette a faire sur le Mac).
 
-- **FAIT (en PR) - Lot 2 : verrou single-instance PORTABLE.** Ordre
+- **FAIT (merge) - Lot 2 : verrou single-instance PORTABLE.** Ordre
   `2026-09-22-1428-claudette-berlioz-mac-lot2-verrou-portable`. Le verrou etait un socket de
   domaine Unix dans l'espace ABSTRAIT (`\0roster-workspace-<sha>`), Linux-only : `listen` sur un
   nom a NUL de tete echoue sur macOS. Remplace par un socket de FICHIER portable,
@@ -67,9 +67,19 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   de prod `~/AgentDesk/supervisor.sock` = 44 octets, bien sous la borne). Temoins : `test:verrou`
   (orphelin/interface), `test:verrou:noyau` (double lancement + reprise orphelin + retrait a la
   sortie, chacun avec temoin positif), `test:verrou:chemin` (unit du calcul de chemin + repli),
-  `test:verrou:noyau:falsify` (2 leviers regle 9). PR #237 (`feat/mac-lot2-verrou-portable`).
-- **OUVERT - Lot 1 : lanceur moteur multi-plateforme.** Le demarrage du moteur ne doit plus
-  supposer WSL/Windows.
+  `test:verrou:noyau:falsify` (2 leviers regle 9). PR #237 MERGEE (SHA 4a51020).
+- **FAIT (en PR) - Lot 1 : lanceur moteur multi-plateforme.** Ordre
+  `2026-09-22-1457-claudette-berlioz-mac-lot1-lanceur-multiplateforme`. `src/lib/wsl-wake.mjs`
+  renomme en `src/lib/lanceur-moteur.mjs` (+ `.d.mts` + test) : le contrat de lancement
+  (`ENGINE_SCRIPT`/`REF`/`CMD`/`ARGS`/`VALIDATOR`) est selectionne au build par `VITE_BERLIOZ_HOTE`
+  (`windows-wsl` defaut = valeurs OCTET POUR OCTET identiques a aujourd'hui ; `macos` = `/bin/zsh -lc`,
+  ref `macos-engine` ; valeur inconnue = erreur au chargement, pas de repli). `VITE_BERLIOZ_REPO`
+  (defaut `~/projets/berlioz`) remplace le chemin en dur. `default.json` porte une entree
+  `macos-engine` a cote de `wsl-engine` (validator = match litteral exact, pas de `.*`), inertes hors
+  de leur OS. `agentHost.ts` : `#lancerMoteurWSL()` -> `#lancerMoteur()`, journaux neutralises. Aucun
+  changement du build Windows (temoin (a) fige). Temoins : `test:wake` (renomme ; cas a windows-wsl
+  fige / b macos / c validator=default.json aux 2 hotes / d hote inconnu + injections prefixe-valides
+  + repo cable). Doc : section "Hote macOS" dans `docs/CONCEPTION-lot3-launcher-cutover.md`. PR #238 (`feat/mac-lot1-lanceur-multiplateforme`).
 - **OUVERT - Lot 3 : ouverture (`open`) + chemins node macOS.** Les verbes d'ouverture systeme et
   la resolution de chemins doivent viser macOS.
 - **OUVERT - Lot 4 : prompt "poste" conditionnel.** La v1 est sans poste : l'invite liee au poste

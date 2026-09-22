@@ -40,7 +40,7 @@ inventer une donnee, et sans jamais avoir deux fronts.
 
 **Technique (mesure du 10/09, rapport de cartographie).**
 - Ne bougent pas : le transport double stdio / WebSocket (`src/lib/transport-ws.mjs`,
-  `wsl-wake.mjs` et leurs vecteurs), les 74 verbes RPC et les 32 evenements types dans
+  `lanceur-moteur.mjs` (ex-`wsl-wake.mjs`) et leurs vecteurs), les 74 verbes RPC et les 32 evenements types dans
   `src/lib/agentHost.ts`, le reducteur `useRoster.ts` (24 champs, remise a zero sur `host.down`),
   les 30 selecteurs purs `src/lib/*.mjs` et leurs 24 tests.
 - Les 36 valeurs `data-surface`, les 51 `data-testid` et la carte des portes `verify/portes.mjs`

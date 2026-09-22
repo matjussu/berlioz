@@ -32,6 +32,16 @@
               "validator": "^cd ~/projets/berlioz && exec node sidecar/src/dev-bridge\\.mjs$"
             }
           ]
+        },
+        {
+          "name": "macos-engine",
+          "cmd": "/bin/zsh",
+          "args": [
+            "-lc",
+            {
+              "validator": "^cd ~/projets/berlioz && exec node sidecar/src/dev-bridge\\.mjs$"
+            }
+          ]
         }
       ]
     },

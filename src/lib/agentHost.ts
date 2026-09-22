@@ -8,7 +8,7 @@ import type { DepotResolu, LienProjet } from "./liens-projet.mjs";
 import { Command, type Child } from "@tauri-apps/plugin-shell";
 import { resolveResource } from "@tauri-apps/api/path";
 import { lireBlocage, raisonFermeture } from "./hostReason.mjs";
-import { ENGINE_REF, ENGINE_ARGS } from "./wsl-wake.mjs";
+import { ENGINE_REF, ENGINE_CMD, ENGINE_ARGS } from "./lanceur-moteur.mjs";
 import { doitReconnecter, choisirCanalEnvoi, PONT_LOOPBACK_HOST } from "./transport-ws.mjs";
 
 declare const __SIDECAR_PATH__: string;
@@ -1147,15 +1147,16 @@ export class AgentHost {
       try {
         await this.#connecterWs();
       } catch (e) {
-        // 1re connexion echouee. En chemin B (app Windows, transport WS), le
-        // moteur n'est peut-etre pas encore up : on le LANCE en WSL comme ENFANT
-        // MANAGE (avant-plan, tenu par l'app -> cycle de vie = celui de l'app,
-        // fix du reap : voir wsl-wake.mjs), puis on retente. Hors Tauri (dev
+        // 1re connexion echouee. En chemin B (app native, transport WS), le
+        // moteur n'est peut-etre pas encore up : on le LANCE selon l'hote (WSL
+        // sous Windows, /bin/zsh sous macOS - contrat dans lanceur-moteur.mjs)
+        // comme ENFANT MANAGE (avant-plan, tenu par l'app -> cycle de vie = celui
+        // de l'app, fix du reap cote WSL), puis on retente. Hors Tauri (dev
         // navigateur), ou si le levier de falsif coupe le lancement : on propage
         // l'echec (le dev lance le dev-bridge a la main ; sous levier, l'ecran
         // reste "moteur n'a pas demarre" = G-wake).
         if (isTauri() && TRANSPORT_WS && !SAUTE_WAKE) {
-          await this.#lancerMoteurWSL();
+          await this.#lancerMoteur();
           await this.#connecterAvecBackoff();
         } else {
           throw e;
@@ -1165,31 +1166,32 @@ export class AgentHost {
   }
 
   /**
-   * LANCEMENT DU MOTEUR EN WSL comme ENFANT MANAGE (avant-plan).
+   * LANCEMENT DU MOTEUR comme ENFANT MANAGE (avant-plan), selon l'hote.
    *
-   * `wsl.exe -e bash -lc "cd <repo> && exec node dev-bridge.mjs"` (voir
-   * wsl-wake.mjs) : la commande ne RETOURNE pas (foreground), donc WSL ne la
-   * reap pas ; le moteur vit tant que l'app tient ce handle, et MEURT quand
-   * l'app le tue - meme cycle de vie que le sidecar stdio du chemin A. Le
+   * ENGINE_CMD ENGINE_ARGS = `wsl.exe -e bash -lc "cd <repo> && exec node
+   * dev-bridge.mjs"` sous Windows, `/bin/zsh -lc "..."` sous macOS (contrat dans
+   * lanceur-moteur.mjs) : la commande ne RETOURNE pas (foreground), donc cote
+   * WSL rien n'est reape ; le moteur vit tant que l'app tient ce handle, et MEURT
+   * quand l'app le tue - meme cycle de vie que le sidecar stdio du chemin A. Le
    * protocole reste WS ; ce child ne sert qu'au CYCLE DE VIE, donc sa sortie va
    * au log, PAS a onData (sinon on injecterait "[dev-bridge]..." + le stderr du
    * superviseur dans le parseur JSON-lines). On tue le child a la fermeture de
-   * l'app -> pas d'orphelin cote WSL (temoin live : fermer l'app => pgrep
+   * l'app -> pas d'orphelin (temoin live cote WSL : fermer l'app => pgrep
    * supervisor vide). Un echec de spawn est trace mais n'empeche pas le retry.
    */
-  async #lancerMoteurWSL(): Promise<void> {
+  async #lancerMoteur(): Promise<void> {
     try {
       const cmd = Command.create(ENGINE_REF, ENGINE_ARGS);
-      cmd.stdout.on("data", (chunk: string) => console.warn("[wsl-engine]", chunk));
-      cmd.stderr.on("data", (chunk: string) => console.warn("[wsl-engine err]", chunk));
+      cmd.stdout.on("data", (chunk: string) => console.warn(`[${ENGINE_REF}]`, chunk));
+      cmd.stderr.on("data", (chunk: string) => console.warn(`[${ENGINE_REF} err]`, chunk));
       cmd.on("close", () => {
         this.child = null;
         this.starting = null;
-        this.failPending("moteur (wsl) ferme");
+        this.failPending("moteur ferme");
       });
       this.child = await cmd.spawn();
       // FERMETURE DU CONTEXTE : le moteur est un ENFANT de l'app (comme le
-      // stdio). On le tue au rechargement/fermeture -> pas d'orphelin WSL
+      // stdio). On le tue au rechargement/fermeture -> pas d'orphelin
       // (parite chemin A). Portee honnete : couvre reload/navigation, pas un
       // crash de la webview (meme reserve que la branche stdio).
       if (typeof window !== "undefined") {
@@ -1204,7 +1206,7 @@ export class AgentHost {
         };
       }
     } catch (e) {
-      console.warn("[agent-host] lancement moteur wsl.exe echoue:", e);
+      console.warn(`[agent-host] lancement moteur (${ENGINE_CMD}) echoue:`, e);
     }
   }
 
