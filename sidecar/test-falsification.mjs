@@ -777,6 +777,13 @@ const CASES = [
     breaks: "la verification d'approbateur est retiree",
   },
   {
+    id: "CANAL-AUTO-APPROBATION",
+    guarantee: "l'auto-approbation du proprietaire (managed_bot.user, lot 2A) sert CE compte sans ouvrir a un inconnu : un chat non appaire reste en default-deny du pairing",
+    script: "test-canal-auto-approbation.mjs",
+    sabotage: "canal-sert-inconnu",
+    breaks: "le default-deny du pairing tombe : un inconnu (ni proprietaire, ni approuve) est servi a l'agent au lieu de partir en pending",
+  },
+  {
     id: "V2",
     guarantee: "redelivery bornee par le curseur d'ack",
     script: "test-bus.mjs",

@@ -30,19 +30,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { agentHost } from "@/lib/agentHost";
 import { agentsSansCanal } from "@/lib/canaux-agents.mjs";
 
-// La forme REELLE de channel.pairing.list (allowlist du connecteur Telegram :
-// chats + pending en OBJETS indexes par chat_id), verifiee contre
-// sidecar/src/telegram/connector.mjs. Un seul endroit desormais (avant :
-// declaree a l'identique dans CanalWizard ET ici).
-interface Allowlist {
-  chats?: Record<string, { name?: string | null; paired_at?: string }>;
-  pending?: Record<
-    string,
-    { name?: string | null; user_id?: number | string | null; first_seen?: string }
-  >;
-  approvers?: Array<number | string>;
-}
-
 /** La forme que l'ETAT porte (ChannelView), pas une copie approchante. */
 interface Canal {
   connector: string;
@@ -110,10 +97,7 @@ export function ChannelsPanel({
   const refJeton = useRef<HTMLInputElement>(null);
   const [jetonSaisi, setJetonSaisi] = useState(false);
 
-  // ---- detail d'un canal selectionne ----
-  const [allow, setAllow] = useState<Allowlist | null>(null);
-  const [approbateurs, setApprobateurs] = useState<Array<number | string> | null>(null);
-  const [nouvelApprobateur, setNouvelApprobateur] = useState("");
+  // ---- detail d'un canal selectionne (identite du bot) ----
   const [identite, setIdentite] = useState<Identite | "echec" | null>(null);
   const [editionNom, setEditionNom] = useState<string | null>(null); // null = pas en edition
 
@@ -177,33 +161,21 @@ export function ChannelsPanel({
   const entree = duDisque?.find((c) => c.slug === selection) ?? null;
   const selectionVivante = entree?.started === true;
 
-  // Un canal demarre a des listes a lire ; un canal non demarre (echec
-  // d'autostart : jeton invalide, reseau) n'a rien a en dire. On relit son
-  // identite (nom d'affichage / @username) ET ses listes seulement s'il vit.
+  // Un canal demarre a une IDENTITE a lire (nom d'affichage / @username). Depuis le
+  // lot 2A (22/09), le proprietaire est appaire d'office a la creation et
+  // l'approbation manuelle de pairing a ete retiree : plus de liste de pairing ni
+  // d'approbateurs a lire ici. Le gate isApprover (approbation des actions d'agent
+  // depuis Telegram) reste cote moteur.
   const relireDetail = useCallback(async (slug: string | null) => {
     if (!slug) {
-      setAllow(null);
-      setApprobateurs(null);
       setIdentite(null);
       return;
-    }
-    try {
-      const [a, ap] = await Promise.all([
-        agentHost.request<Allowlist>("channel.pairing.list", { connector: slug }),
-        agentHost.request<{ approvers: Array<number | string> }>("channel.approver.list", { connector: slug }),
-      ]);
-      setAllow(a ?? {});
-      setApprobateurs(ap?.approvers ?? []);
-      setErreur(null);
-    } catch (e) {
-      setAllow(null);
-      setApprobateurs(null);
-      setErreur(nettoyerErreur(e));
     }
     // Identite : une MESURE (channel.info -> getMe en direct), jamais un cache.
     try {
       const info = await agentHost.request<Identite>("channel.info", { connector: slug });
       setIdentite(info);
+      setErreur(null);
     } catch {
       setIdentite("echec");
     }
@@ -212,8 +184,6 @@ export function ChannelsPanel({
   useEffect(() => {
     setEditionNom(null);
     if (!selectionVivante) {
-      setAllow(null);
-      setApprobateurs(null);
       setIdentite(null);
       return;
     }
@@ -230,8 +200,6 @@ export function ChannelsPanel({
       if (liste?.find((c) => c.slug === selection)?.started === true) {
         await relireDetail(selection);
       } else {
-        setAllow(null);
-        setApprobateurs(null);
         setIdentite(null);
       }
     } catch (e) {
@@ -273,17 +241,6 @@ export function ChannelsPanel({
       setSelection(r.slug);
     });
 
-  const approuver = (chatId: number | string, userId?: number | string) =>
-    agir(() =>
-      agentHost.request("channel.pairing.approve", { connector: selection, chat_id: chatId, user_id: userId })
-    );
-
-  const ajouterApprobateur = () =>
-    agir(async () => {
-      await agentHost.request("channel.approver.add", { connector: selection, user_id: nouvelApprobateur.trim() });
-      setNouvelApprobateur("");
-    });
-
   const enregistrerNom = () =>
     agir(async () => {
       const info = await agentHost.request<Identite>("channel.setName", {
@@ -293,12 +250,6 @@ export function ChannelsPanel({
       setIdentite(info); // la MESURE getMe qui suit, pas le nom demande
       setEditionNom(null);
     });
-
-  const enAttente = Object.entries(allow?.pending ?? {}).map(([chatId, v]) => ({
-    chat_id: chatId,
-    user_id: v?.user_id ?? undefined,
-  }));
-  const nbApprouves = Object.keys(allow?.chats ?? {}).length;
 
   return (
     <div data-surface="canaux" className="absolute inset-0 z-20 flex items-center justify-center bg-rk-voile p-8">
@@ -589,69 +540,13 @@ export function ChannelsPanel({
                 )}
               </div>
 
-              {/* ---------- appairage ---------- */}
-              <div className="flex flex-col gap-2">
-                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">
-                  Conversations en attente
-                </span>
-                {allow === null ? (
-                  <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
-                ) : enAttente.length === 0 ? (
-                  <div className="text-[12.5px] text-rk-ghost">
-                    Aucune conversation en attente. Écrivez au bot depuis Telegram pour qu’elle
-                    apparaisse ici.
-                  </div>
-                ) : (
-                  enAttente.map((d) => (
-                    <div
-                      key={String(d.chat_id)}
-                      className="flex items-center justify-between border border-rk-line-soft px-3 py-2"
-                    >
-                      <span className=" text-[12.5px] text-rk-mid">chat {String(d.chat_id)}</span>
-                      <button
-                        type="button"
-                        className={bouton}
-                        disabled={occupe}
-                        onClick={() => approuver(d.chat_id, d.user_id)}
-                      >
-                        Approuver
-                      </button>
-                    </div>
-                  ))
-                )}
-                {nbApprouves > 0 && (
-                  <div className="text-[12px] text-rk-ghost">{nbApprouves} conversation(s) déjà approuvée(s).</div>
-                )}
-              </div>
-
-              {/* ---------- approbateurs ---------- */}
-              <div className="flex flex-col gap-2">
-                <span className="text-[11px] font-bold tracking-[0.14em] uppercase text-rk-strong">Approbateurs</span>
-                {approbateurs === null ? (
-                  <div className="text-[12.5px] text-rk-ghost">État non lu.</div>
-                ) : approbateurs.length === 0 ? (
-                  <div className="text-[12.5px] text-rk-ghost">Personne ne peut approuver depuis ce canal.</div>
-                ) : (
-                  <div className=" text-[12.5px] text-rk-mid">{approbateurs.map(String).join(", ")}</div>
-                )}
-                <div className="flex gap-2">
-                  <input
-                    className={`${champ} flex-1`}
-                    value={nouvelApprobateur}
-                    placeholder="identifiant utilisateur Telegram"
-                    aria-label="Identifiant de l'approbateur"
-                    onChange={(e) => setNouvelApprobateur(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className={bouton}
-                    disabled={!nouvelApprobateur.trim() || occupe}
-                    onClick={ajouterApprobateur}
-                  >
-                    Ajouter
-                  </button>
-                </div>
-              </div>
+              {/* APPAIRAGE ET APPROBATEURS : l'UI de pairing manuelle (« Conversations
+                  en attente / Approuver ») et la gestion manuelle des approbateurs ont
+                  ete retirees le 22/09 (lot 2A). Le proprietaire - le compte authentifie
+                  qui a confirme le tap - est appaire d'office a la creation et devient
+                  approbateur ; les inconnus restent hors circuit (default-deny moteur).
+                  L'approbation des ACTIONS d'agent depuis Telegram (gate isApprover)
+                  reste vivante cote moteur, sans gestion manuelle des approbateurs ici. */}
             </>
           )}
 

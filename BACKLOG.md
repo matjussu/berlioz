@@ -47,6 +47,46 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
 
 ---
 
+## 0-nonatrigies. CANAUX : appairage simplifie - auto-approbation du proprietaire (lot 2A, paquet 2) - MOTEUR + FRONT (2026-09-22) - EN PR
+
+> Ordre `2026-09-22-0955-claudette-canaux-appairage-poste-moteur` (lot 2A). MOTEUR + FRONT (deploy =
+> rebuild .exe + REDEMARRAGE moteur, pilote par Jarvis). Base `main` `45aaf50`. PR SEPAREE de 2B
+> (#234), batch-merge du paquet 2 par Jarvis. NB : 2A et 2B touchent tous deux BACKLOG.md au sommet ->
+> conflit trivial d'insertion au batch-merge (garder les deux entrees).
+
+- **FAIT (en PR) - auto-approbation du proprietaire a la creation par tap.** Hook `handleManagedBot`
+  (supervisor.mjs) : l'update `managed_bot` porte `user` = le compte humain AUTHENTIFIE qui a confirme
+  le deep link sur le bot manager (Telegram le garantit). Nouvelle methode connecteur
+  `autoApprouverProprietaire(user)` : appaire ce compte d'office (chat prive : chat_id == user_id ->
+  allowlist.chats) et en fait l'approbateur (allowlist.approvers). Instance-agnostique (le compte qui
+  confirme, jamais un id code en dur). Les inconnus restent en default-deny (isPaired -> pending, non
+  servis).
+- **DECISION MATTEO (a) + TRACE approvers/isApprover (demande Jarvis).** Deux approbations DISTINCTES :
+  (1) approbation de PAIRING d'une conversation (simplifiee : auto pour le proprietaire) ; (2)
+  `isApprover`/`approvers` qui gate l'approbation des ACTIONS d'agent depuis Telegram (connector.mjs:932
+  tap sur un arbitrage, :1532 mot-cle « oui/non ») - feature de securite VIVANTE (approval-relay).
+  Matteo tranche (a) : on GARDE le gate isApprover ; le proprietaire auto-approuve devient approbateur
+  d'office ; on retire SEULEMENT la gestion MANUELLE. Ajouter le proprietaire a approvers n'est donc
+  PAS une resurrection : c'est l'autorisation naturelle d'une feature gardee.
+- **FAIT (en PR) - retraits.** Moteur : RPC `channel.approver.add` + `channel.approver.list`, methode
+  connecteur `addApprover`. Front (ChannelsPanel.tsx) : section Approbateurs (gestion manuelle) + UI
+  pairing « Conversations en attente / Approuver » (reco RETRAIT : inconnus hors circuit = liste non
+  actionnable) + etat/fonctions/interface associes (allow, approbateurs, nouvelApprobateur, approuver,
+  ajouterApprobateur, enAttente, nbApprouves, interface Allowlist). `relireDetail` ne lit plus que
+  l'identite du bot (channel.info). `channel.pairing.list`/`approve` gardes (dormants, non nommes au
+  retrait par l'ordre).
+- **FALSIFICATION (regle 9).** Levier `canal-sert-inconnu` : le default-deny du pairing (isPaired)
+  tombe, un chat non appaire est servi -> `test-canal-auto-approbation.mjs` T2 « un inconnu n'est pas
+  servi » ROUGIT, et elle seule (les assertions DATA de scope + isApprover restent vertes). Entree
+  `CANAL-AUTO-APPROBATION` ajoutee a test-falsification.mjs.
+- **Mesure** : `node --check` OK ; `test-canal-auto-approbation.mjs` TOUT VERT + falsify (1 rouge, le
+  bon) ; `test-relay.mjs` (isApprover / approbation d'actions GARDEE : P1-P7 + membre non approbateur
+  refuse, proprietaire OK) PASS ; `tsc` 0 erreur ; `vite build` OK ; verify-kit v2
+  `canaux-ui.verif.mjs` TOUT VERT - et le C4 « aucune liste vide rassurante » (rouge pre-existant
+  reproduit sur main en p1/2B) est desormais VERT : 2A retire la surface pairing qui le declenchait.
+
+---
+
 ## 0-octotrigies. CANAUX : appairage simplifie (2A) + nettoyage ecran poste orphelin (2B) - paquet 2, MOTEUR (2026-09-22) - 2B EN PR, 2A A VENIR
 
 > Ordre `2026-09-22-0955-claudette-canaux-appairage-poste-moteur` (Jarvis, paquet 2 du chantier
@@ -82,11 +122,9 @@ contraire veut dire « en vigueur ». Un chantier mergé APRÈS le 09/09 ne l'es
   DEJA SANS sabotage - dette pre-existante documentee (0-quinquiesvicies, « CASSE sur main »), sans
   rapport avec 2B (aucun fichier de routage touche par ce lot).
 
-### Lot 2A - appairage Canaux simplifie (moteur + front) - A VENIR
+### Lot 2A - appairage Canaux simplifie (moteur + front) - LIVRE
 
-- Auto-approbation du proprietaire a la creation par tap (instance-agnostique), inconnus hors circuit,
-  retrait de la section Approbateurs + verbes associes, levier de falsification (un inconnu N'EST PAS
-  auto-approuve/servi). PR separee.
+- Livre le 22/09, PR separee (#235). Detail complet dans l'entree `0-nonatrigies` ci-dessus.
 
 ---
 

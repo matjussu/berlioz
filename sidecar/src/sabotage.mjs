@@ -38,6 +38,13 @@ export const SABOTAGES = {
   "project-guess": "un ordre sans projet est rattache au projet unique (devinette interdite)",
   "clear-reboot-sans-clear": "clearAndReboot injecte le reboot SANS envoyer /clear ni attendre la reinitialisation : l'agent est relance sans que son fil ait ete vide (la garantie d'ordre clear-avant-reboot tombe)",
   "allowlist-telegram-ouverte": "l'allowlist Telegram devient permissive : une commande HORS liste est dispatchee au lieu d'etre refusee (le defaut-deny tombe)",
+  // ---- Appairage Canaux : auto-approbation du proprietaire (lot 2A, 22/09).
+  // Le default-deny du pairing (isPaired) garantit qu'un chat inconnu n'est PAS
+  // servi a l'agent. L'auto-approbation du proprietaire (le compte authentifie qui
+  // a confirme le tap) ne doit rien ouvrir de plus. Ce levier fait tomber le
+  // default-deny : isPaired rend true pour n'importe quel chat -> un inconnu est
+  // servi. Le vecteur qui exige "un inconnu n'est pas servi/auto-approuve" ROUGIT.
+  "canal-sert-inconnu": "le default-deny du pairing tombe : un chat non appaire (ni proprietaire, ni approuve) est servi a l'agent au lieu de partir en pending - un inconnu franchit le rempart d'appairage.",
 
   // ---- Autorisation de commande inter-agents (ordre 2026-09-19-1927, Lot A).
   // Regle 9 : la direction coordinateur->subordonne doit prouver qu'elle sait
