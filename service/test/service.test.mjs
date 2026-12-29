@@ -342,6 +342,21 @@ test("persistant : un nom et un dossier a lui, ni mission, ni place pour deux", 
   assert.equal("avertissement" in lireJson(l.agent("site").fiche), false);
 });
 
+test("examiner un dossier : qui s'en sert, et si un persistant peut s'y ouvrir ; rien n'est lance", () => {
+  const { l, h, agents } = monter();
+  const veille = path.join(l.dossier, "veille");
+  fs.mkdirSync(path.join(veille, "sous"), { recursive: true });
+  fs.symlinkSync(veille, path.join(l.dossier, "lien"));
+  assert.deepEqual(agents.examiner(path.join(l.dossier, "lien")), { dossier: veille, refus: null, agents: [], sessions: [] });
+  assert.equal(h.lances.length, 0);
+  agents.ouvrir({ type: "persistant", nom_affiche: "Vera", dossier: veille });
+  const r = agents.examiner(veille);
+  assert.match(r.refus, /^Vera already works in this folder/);
+  assert.deepEqual(r.agents, [{ nom: "vera", nom_affiche: "Vera", type: "persistant", etat: "demarre" }]);
+  assert.deepEqual([agents.examiner(path.join(veille, "sous")).refus, agents.examiner(path.join(veille, "sous")).agents], [null, []]);
+  for (const c of ["/absent", "veille", path.join(l.dossier, "berlioz.json")]) assert.throws(() => agents.examiner(c), /can't find this folder/, c);
+});
+
 test("persistant : allume, il revient au demarrage ; eteint par l'utilisateur, il le reste, le principal aussi", async () => {
   const { l, agents, dire, h } = monter();
   const ouvrir = (p) => { const f = agents.ouvrir(p); dire("allume", { source: "startup", session: `S-${f.nom}` }); return f.nom; };

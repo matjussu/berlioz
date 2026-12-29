@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ecrireJson, heure, lireJson } from "../fichiers.mjs";
 import { lireConversation } from "./conversation.mjs";
+import { contenuDe, reglesDe, sessionsDans } from "./dossier.mjs";
 import { ErreurRequete } from "../protocole.mjs";
 import { sensOutil } from "./sens-outil.mjs";
 
@@ -202,7 +203,8 @@ export function saisieFinitPar(ecran, texte) {
 // La question « te fies-tu a ce dossier ? », ou null si l'ecran ne la montre pas. `exacte` : l'ecran ne dit
 // rien d'autre, et pour ce dossier. Une ligne de plus (des permissions accordees d'avance, un choix inconnu)
 // est une question que l'utilisateur n'a pas deja lue. Textes des versions 2.1.358 et 2.1.232.
-const TITRES = ["Trust this folder?", "Accessing workspace:"];
+// « repository » : posee dans un sous-dossier d'un depot, pour le depot entier. Jamais exacte, l'accord serait plus large.
+const TITRES = ["Trust this folder?", "Trust this repository?", "Accessing workspace:"];
 const MENTIONS = [
   "Files here can run code without asking. Learn more",
   "Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
@@ -279,6 +281,8 @@ export class ClaudeCode {
     this.#ouvrirTerminal = ouvrirTerminal;
     this.env = env;
     this.config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+    // Son fichier general : a cote de son dossier, ou dedans quand l'utilisateur l'a deplace.
+    this.general = path.join(env.CLAUDE_CONFIG_DIR || os.homedir(), ".claude.json");
     // Arguments ajoutes a chaque lancement, pour les essais : une liste JSON.
     this.argsEnPlus = env.BERLIOZ_CLAUDE_ARGS ? JSON.parse(env.BERLIOZ_CLAUDE_ARGS) : [];
   }
@@ -458,7 +462,7 @@ export class ClaudeCode {
     const lancement = lireJson(l.lancement, null);
     // Une session sans aucun CLAUDE.md n'ecrit pas de ligne `instructions` : le reste dit qu'elle a charge.
     const constate = !!(charge.fichiers || charge.skills || charge.mcp);
-    const fichiers = charge.fichiers ?? (constate ? [] : this.#instructionsPresentes(agent.dossier));
+    const fichiers = charge.fichiers ?? (constate ? [] : reglesDe(agent.dossier));
     return {
       constate,
       harnais: { nom: this.nom, version: (await this.exigence()).version },
@@ -472,14 +476,10 @@ export class ClaudeCode {
     };
   }
 
-  #instructionsPresentes(dossier) {
-    const vus = [];
-    for (let d = dossier; ; d = path.dirname(d)) {
-      for (const n of ["CLAUDE.local.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.md"]) {
-        if (fs.existsSync(path.join(d, n))) vus.unshift({ chemin: path.join(d, n), type: n === "CLAUDE.local.md" ? "Local" : "Project" });
-      }
-      if (d === path.dirname(d)) return vus;
-    }
+  // Avant d'y lancer un agent : ce que Claude Code chargera dans ce dossier reel, et s'il y est deja ouvert ailleurs.
+  examiner(dossier) {
+    const siens = [...this.#agents.values()].filter((a) => a.terminal?.vivant).map((a) => a.terminal.pid);
+    return { ...contenuDe(dossier, { config: this.config, general: this.general }), sessions: sessionsDans(dossier, { config: this.config, siens }) };
   }
 
   // Deux Ctrl+C d'abord : le premier interrompt le tour ou ferme une question ouverte, le second

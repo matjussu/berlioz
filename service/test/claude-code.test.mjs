@@ -190,6 +190,13 @@ test("question de confiance : reconnue seulement seche, et pour ce dossier-la", 
   assert.equal(lue({ lignes: ["● Yes, I trust this folder", F, "❯ ", F], curseur: { x: 2, y: 2 }, dossier: "/a" }), null);
 });
 
+test("question de confiance pour un depot entier : vue, jamais tenue pour l'accord du dossier", () => {
+  // Ecran releve le 29/12/2026 sur 2.1.358, dans un sous-dossier d'un depot.
+  const lignes = ["─".repeat(80), " Trust this repository?", " /tmp/depot", " Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
+    " ❯ No, exit", "   Yes, I trust this repository", " enter to confirm · esc to cancel"].map((t) => ({ texte: t, vif: t }));
+  for (const d of ["/tmp/depot", "/tmp/depot/sous"]) assert.deepEqual(questionConfiance({ lignes }, d), { exacte: false });
+});
+
 // Un faux Claude Code : il pose la question, rend compte de la touche recue, puis se tait.
 async function devantLaQuestion({ session = "s", dossier, accepte = dossier, ecran }) {
   const l = neuf();

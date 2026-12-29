@@ -22,6 +22,11 @@ const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
 const reel = (d) => { try { return fs.realpathSync(d); } catch { return null; } };
+function dossierReel(chemin) {
+  const vrai = path.isAbsolute(chemin) ? reel(chemin) : null;
+  if (!vrai || !fs.statSync(vrai).isDirectory()) throw new ErreurRequete("Berlioz can't find this folder. Choose another one.");
+  return vrai;
+}
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const eteint = (a) => `${a.fiche.nom_affiche} is off. Turn it on first.`;
@@ -135,6 +140,16 @@ export class Agents {
       throw e;
     }
     return { ...a.fiche, avertissement: this.#partage(fiche) };
+  }
+
+  // Ce qu'il faut savoir d'un dossier avant d'y ouvrir un agent persistant. Rien n'est lance ni ecrit.
+  examiner(chemin) {
+    const dossier = dossierReel(chemin);
+    let refus = null;
+    try { this.#dossierLibre(dossier); } catch (e) { refus = e.message; }
+    const agents = this.fiches().filter((f) => f.type !== "equipier" && (estPersistant(f) || estAllume(f.etat)) && reel(f.dossier) === dossier)
+      .map(({ nom, nom_affiche, type, etat }) => ({ nom, nom_affiche, type, etat }));
+    return { dossier, refus, agents, ...this.harnais["claude-code"].examiner(dossier) };
   }
 
   // L'agent quitte Berlioz. Son dossier de travail n'est pas touche. Sa fiche reste dans `agents/`, marquee : son
@@ -557,8 +572,7 @@ export class Agents {
 
   // Deux agents permanents dans un meme dossier ecriraient la meme memoire. Le dossier reel compte, pas son chemin.
   #dossierLibre(dossier) {
-    const vrai = reel(dossier);
-    if (!vrai || !path.isAbsolute(dossier) || !fs.statSync(vrai).isDirectory()) throw new ErreurRequete("Berlioz can't find this folder. Choose another one.");
+    const vrai = dossierReel(dossier);
     const deja = this.fiches().find((f) => estPersistant(f) && reel(f.dossier) === vrai);
     if (deja) throw new ErreurRequete(`${deja.nom_affiche} already works in this folder. Choose another folder, or use that agent.`);
     return dossier;

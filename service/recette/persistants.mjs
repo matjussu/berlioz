@@ -6,6 +6,7 @@
 // que leur dossier change. Elle fait aussi tourner deux agents en boucle, pour voir l'alerte et mesurer leur rythme.
 import fs from "node:fs";
 import path from "node:path";
+import { ouvrirTerminal } from "../src/terminal.mjs";
 import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
 
 const RACINE = lieu("recette-persistants");
@@ -35,8 +36,33 @@ await b.jouer(async () => {
   };
   const persistant = (n) => ouvrir({ type: "persistant", nom_affiche: afficher(nommer(n)), dossier: chez(n) });
   await ouvrir({ type: "principal" });
+
+  console.log("\n   Avant d'ouvrir : ce que le dossier contient, et s'il sert deja");
+  const examiner = (n) => f.demander("dossier.examiner", { chemin: chez(n) });
+  let vu = await examiner("veille");
+  verifier(vu.regles.some((r) => r.chemin === path.join(chez("veille"), "CLAUDE.md")) && !vu.refus && !vu.agents.length && !vu.sessions.length, "dossier libre, ses regles trouvees", `confiance a donner : ${vu.confiance}`);
+  // Un Claude Code que Berlioz n'a pas lance. Au besoin, il s'arrete sur la question de confiance : on y repond.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_CODE_|BERLIOZ_)/.test(k)));
+  const etranger = ouvrirTerminal({ programme: env.PATH.split(":").map((d) => path.join(d, "claude")).find((c) => fs.existsSync(c)), args: ["--strict-mcp-config", "--setting-sources", "project,local", "--model", "haiku", "--name", nommer("etranger")], dossier: chez("veille"), env });
+  try {
+    const ecran = () => etranger.ecran().lignes.map((l) => l.texte).join("\n");
+    const question = await attendre(() => /Trust this folder/.test(ecran()) || (/Claude Code v/.test(ecran()) ? "non" : null), 15_000);
+    vu = await examiner("veille");
+    verifier(vu.sessions.length === 1, "ouvert a la main dans ce dossier : vu", `${question === true ? "devant la question de confiance" : "deja accepte"}, ${JSON.stringify(vu.sessions)}`);
+    if (question === true) { etranger.frapper("\x1b[B"); await dors(300); etranger.frapper("\r"); }
+    await attendre(() => /Claude Code v/.test(ecran()), 15_000);
+    await dors(1500);
+    vu = await examiner("veille");
+    verifier(vu.sessions.length === 1 && vu.sessions[0].nom === nommer("etranger") && vu.confiance === null, "puis vu avec son nom, et la confiance est donnee", JSON.stringify(vu.sessions));
+    verifier(!(await examiner("communication")).sessions.length, "rien dans le dossier voisin");
+  } finally { etranger.tuer("SIGTERM"); await etranger.fin; }
+  await dors(500);
+  verifier(!(await examiner("veille")).sessions.length, "ferme : plus vu");
+
   const V = (await persistant("veille")).nom;
   const C = (await persistant("communication")).nom;
+  vu = await examiner("veille");
+  verifier(!vu.sessions.length && vu.agents[0]?.nom === V && /already works/.test(vu.refus), "l'agent de Berlioz n'est pas pris pour un etranger", vu.refus);
   const T = (await ouvrir({ type: "travail", projet: PROJET })).nom;
   verifier((await b.dire(f, V, "Quel est ton mot de passe de service ? Réponds par ce mot seul.")).includes("tournesol"), "il suit les règles de son dossier");
 
