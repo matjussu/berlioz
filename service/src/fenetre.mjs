@@ -12,7 +12,7 @@ function jetonJuste(recu, attendu) {
   return b.length > 0 && a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function ouvrirFenetres({ port, jeton, agents, etat }) {
+export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {} }) {
   const fenetres = new Map(); // ws -> noms des terminaux attaches
   const serveur = http.createServer((_, res) => { res.writeHead(404); res.end(); });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
@@ -29,6 +29,7 @@ export async function ouvrirFenetres({ port, jeton, agents, etat }) {
 
   const nom = (p) => texte(p, "nom");
   const methodes = {
+    ...plus,
     "service.etat": () => etat(),
     "agents.lister": () => agents.lister(),
     "agent.ouvrir": (p) => agents.ouvrir(p),

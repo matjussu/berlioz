@@ -1,0 +1,53 @@
+// `berlioz.json` : les reglages de l'utilisateur. `reglages.ecrire` ne change que les cles recues.
+import fs from "node:fs";
+import path from "node:path";
+import { ecrireJson, lireJson } from "./fichiers.mjs";
+import { ErreurRequete } from "./protocole.mjs";
+
+const DEFAUTS = { dossier_projets: null, principal: null, liens: [] };
+const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const refuser = (m) => { throw new ErreurRequete(m); };
+
+function dossier(v, cle) {
+  if (typeof v !== "string" || !path.isAbsolute(v) || !fs.statSync(v, { throwIfNoEntry: false })?.isDirectory()) {
+    refuser(`${cle} : chemin complet d'un dossier existant attendu`);
+  }
+}
+
+const CONTROLES = {
+  dossier_projets: (v) => { if (v !== null) dossier(v, "dossier_projets"); },
+  principal: (v) => {
+    if (v === null) return;
+    if (!objet(v)) refuser("principal : { nom, dossier } attendu");
+    // Le nom est aussi un nom de dossier, et le point separe un equipier de son agent.
+    if (v.nom != null && !/^[a-z0-9][a-z0-9_-]*$/.test(v.nom)) refuser("principal.nom : minuscules, chiffres et tirets attendus");
+    if (v.dossier != null) dossier(v.dossier, "principal.dossier");
+  },
+  liens: (v) => {
+    if (!Array.isArray(v)) refuser("liens : liste attendue");
+    for (const l of v) {
+      if (!objet(l) || typeof l.nom !== "string" || !l.nom.trim()) refuser("liens : chaque lien a un nom");
+      let url = null;
+      try { url = new URL(l.url); } catch { /* refuse juste apres */ }
+      if (!["http:", "https:"].includes(url?.protocol)) refuser(`liens : adresse web attendue pour ${l.nom}`);
+    }
+  },
+};
+
+// Le fichier s'edite aussi a la main : ce qui est lu est controle comme ce qui arrive.
+export function lireReglages(lieux) {
+  const r = lireJson(lieux.reglages, {});
+  for (const [cle, controler] of Object.entries(CONTROLES)) if (cle in r) controler(r[cle]);
+  return { ...DEFAUTS, ...r };
+}
+
+export function gestesReglages(lieux) {
+  return {
+    "reglages.lire": () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) }),
+    "reglages.ecrire": (p) => {
+      for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
+      ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });
+      return { ...DEFAUTS, ...lireJson(lieux.reglages, {}) };
+    },
+  };
+}

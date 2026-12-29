@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ecrireJson, lireJson } from "../fichiers.mjs";
+import { sensOutil } from "./sens-outil.mjs";
 
 const PROGRAMME_SIGNAL = fileURLToPath(new URL("../../bin/berlioz-signal.cjs", import.meta.url));
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,6 +78,7 @@ export function traduire(c) {
     case "PreToolUse":
       return {
         signal: "outil", outil: c.tool_name, ...sousAgent,
+        sens: sensOutil(c.tool_name, c.tool_input, { sousAgent: !!c.agent_id }),
         ...(c.tool_name === "SendMessage" ? { vers: String(c.tool_input?.to ?? ""), debut: debut(c.tool_input?.message) } : {}),
       };
     case "PostToolUse":
