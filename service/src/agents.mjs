@@ -1,0 +1,335 @@
+// Les agents : leur fiche, leur etat, leur terminal. Ne connait d'un harnais que ses gestes.
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { estAllume, suivant, vieNeuve } from "./etats.mjs";
+import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
+import { ErreurRequete } from "./protocole.mjs";
+
+const TYPES = ["principal", "travail", "equipier"];
+const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
+const PRET_MS = 15_000;
+const JOURNAL_TERMINAL_MS = 5000;
+const JOURNAL_TERMINAL_MAX = 200_000;
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export const enNom = (t) =>
+  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+
+export class Agents {
+  #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
+  #gele = false;
+
+  // `sabotage` : leviers de falsification de la recette (reprise-neuve, mort-muette).
+  constructor({ lieux, harnais, emettre, noter = () => {}, sabotage = "" }) {
+    Object.assign(this, { lieux, harnais, emettre, noter, sabotage });
+    for (const nom of fs.readdirSync(lieux.agents)) {
+      let fiche = null;
+      try { fiche = lireJson(lieux.agent(nom).fiche); } catch (e) { noter(e.message); }
+      if (!fiche) continue;
+      this.#ajouter(fiche);
+    }
+  }
+
+  #ajouter(fiche) {
+    const a = {
+      fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
+      dernier: 0, taille: {}, extinction: null, demandee: false,
+    };
+    this.#agents.set(fiche.nom, a);
+    a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s));
+    return a;
+  }
+
+  #trouver(nom) {
+    const a = this.#agents.get(nom);
+    if (!a) throw new ErreurRequete(`agent inconnu : ${nom}`);
+    return a;
+  }
+
+  #harnais(a) {
+    const h = this.harnais[a.fiche.harnais];
+    if (!h) throw new ErreurRequete(`harnais inconnu : ${a.fiche.harnais}`);
+    return h;
+  }
+
+  // ---- lecture ----
+
+  fiche(nom) { return { ...this.#trouver(nom).fiche }; }
+
+  lister() {
+    return [...this.#agents.values()].map((a) => ({ ...a.fiche, jauge: this.harnais[a.fiche.harnais]?.jauge(a.fiche) ?? null }));
+  }
+
+  // ---- vie d'un agent ----
+
+  ouvrir({ type, projet = null, parent = null, role = null }) {
+    if (!TYPES.includes(type)) throw new ErreurRequete(`type : ${TYPES.join(", ")} attendu`);
+    let place;
+    if (type === "principal") {
+      if (this.#agents.has("principal")) throw new ErreurRequete("l'agent principal existe déjà");
+      place = { nom: "principal", dossier: this.lieux.dossier, projet: null, parent: null };
+    } else if (type === "equipier") {
+      if (!parent) throw new ErreurRequete("parent : l'agent de travail de l'équipier est attendu");
+      const p = this.#trouver(parent).fiche;
+      if (p.type !== "travail") throw new ErreurRequete(`${parent} n'est pas un agent de travail`);
+      const r = enNom(role || "equipier");
+      if (!r) throw new ErreurRequete("role : nom illisible");
+      place = { nom: this.#numeroter(`${p.nom}.${r}`), dossier: p.dossier, projet: p.projet, parent: p.nom };
+    } else {
+      const dossier = projet ? this.#dossierProjet(projet) : this.lieux.missions;
+      place = { nom: this.#numeroter((projet && enNom(projet)) || "travail"), dossier, projet: projet || null, parent: null };
+    }
+    const maintenant = heure();
+    const fiche = {
+      nom: place.nom, type, harnais: "claude-code", dossier: place.dossier, projet: place.projet,
+      mission: null, parent: place.parent, session: null, cree: maintenant, etat: "eteint", depuis: maintenant,
+      question: null, origine: "berlioz",
+    };
+    fs.mkdirSync(this.lieux.agent(fiche.nom).dossier, { mode: 0o700, recursive: true });
+    const a = this.#ajouter(fiche);
+    try {
+      this.#demarrer(a, false);
+    } catch (e) {
+      a.desabonner?.();
+      this.#agents.delete(fiche.nom);
+      fs.rmSync(this.lieux.agent(fiche.nom).dossier, { recursive: true, force: true });
+      throw e;
+    }
+    return { ...a.fiche };
+  }
+
+  async rallumer(nom) {
+    const a = this.#trouver(nom);
+    await a.extinction;
+    if (a.terminal?.vivant) return { ...a.fiche };
+    a.reprise ??= this.#finirAncien(a)
+      .then(() => this.#demarrer(a, this.sabotage !== "reprise-neuve"))
+      .finally(() => { a.reprise = null; });
+    await a.reprise;
+    return { ...a.fiche };
+  }
+
+  async eteindre(nom) {
+    const a = this.#trouver(nom);
+    if (a.terminal?.vivant) {
+      a.demandee = true;
+      a.extinction ??= this.#harnais(a).eteindre(a.fiche).then(() => a.constat).finally(() => { a.extinction = null; });
+      await a.extinction;
+    }
+    return { ...a.fiche };
+  }
+
+  // Au demarrage du service : chaque agent qui etait allume reprend sa conversation, l'un apres
+  // l'autre pour ne pas tous les lancer dans la meme seconde.
+  async reprendreTous() {
+    for (const a of this.#agents.values()) {
+      if (!estAllume(a.fiche.etat) || a.fiche.origine !== "berlioz" || a.terminal) continue;
+      try {
+        await this.rallumer(a.fiche.nom);
+        this.noter(`${a.fiche.nom} : repris`);
+        await Promise.race([this.#attendrePret(a, 5000).catch(() => {}), a.terminal.fin]);
+      } catch (e) {
+        this.noter(`${a.fiche.nom} : reprise impossible (${e.message})`);
+        this.#constater(a);
+      }
+    }
+  }
+
+  // Arret du service : les fiches gardent leur dernier etat, pour que la reprise les retrouve
+  // allumes. Sans ce gel, la fermeture que chacun signale en partant les noterait eteints.
+  async arreter() {
+    this.#gele = true;
+    const vivants = [...this.#agents.values()].filter((a) => a.terminal?.vivant);
+    for (const a of vivants) a.terminal.tuer("SIGHUP");
+    await Promise.race([Promise.all(vivants.map((a) => a.terminal.fin)), dors(4000)]);
+    for (const a of vivants) a.terminal.tuer("SIGKILL");
+  }
+
+  // ---- terminal ----
+
+  async ecrire(nom, texte, entree = true) {
+    const a = this.#trouver(nom);
+    if (!a.terminal?.vivant) throw new ErreurRequete(`${nom} n'est pas allumé`);
+    // Tant qu'une question est ouverte a l'ecran (dossier de confiance, permission), un texte suivi
+    // d'Entree y repondrait a la place de l'utilisateur.
+    await this.#attendrePret(a, PRET_MS);
+    await this.#harnais(a).ecrire(a.fiche, texte, { entree });
+  }
+
+  async #attendrePret(a, ms) {
+    const limite = Date.now() + ms;
+    while (!a.vie.pret || a.vie.demandes.length) {
+      if (!a.terminal?.vivant) throw new ErreurRequete(`${a.fiche.nom} n'est pas allumé`);
+      if (Date.now() > limite) {
+        throw new ErreurRequete(a.vie.pret
+          ? `${a.fiche.nom} attend une réponse dans son terminal : ${a.vie.question}`
+          : `${a.fiche.nom} n'a pas fini de démarrer : une question attend peut-être dans son terminal`);
+      }
+      await dors(100);
+    }
+  }
+
+  frapper(nom, donnees) {
+    const a = this.#trouver(nom);
+    if (!a.terminal?.vivant) throw new ErreurRequete(`${nom} n'est pas allumé`);
+    a.terminal.frapper(donnees);
+    this.#harnais(a).observerFrappe?.(nom, donnees);
+  }
+
+  tailler(nom, colonnes, lignes) {
+    const a = this.#trouver(nom);
+    if (a.taille.colonnes === colonnes && a.taille.lignes === lignes) return;
+    a.taille = { colonnes, lignes };
+    a.terminal?.tailler(colonnes, lignes);
+  }
+
+  tampon(nom) {
+    const a = this.#trouver(nom);
+    if (a.terminal) return a.terminal.tampon();
+    try { return fs.readFileSync(this.lieux.agent(nom).journalTerminal, "utf8"); } catch { return ""; }
+  }
+
+  // ---- signaux ----
+
+  // Une enveloppe de `berlioz-signal`. `retard` : elle vient de la file d'attente.
+  recevoir({ agent, lancement, heure: quand, genre, charge }, { retard = false } = {}) {
+    const a = this.#agents.get(agent);
+    if (!a || !charge || typeof charge !== "object") return null;
+    // Un programme precedent peut encore parler apres une reprise : il ne dit plus rien de celui-ci.
+    a.perime = lancement !== a.lancement || (retard && quand < a.dernier);
+    a.retard = retard;
+    a.quand = quand;
+    try {
+      return this.#harnais(a).recevoir(agent, genre, charge);
+    } finally {
+      a.perime = a.retard = false;
+      a.quand = null;
+    }
+  }
+
+  #signal(a, s) {
+    const { nom } = a.fiche;
+    if (s.signal === "jauge") {
+      const { signal, ...jauge } = s;
+      this.emettre("agent.jauge", { nom, ...jauge });
+      return;
+    }
+    const applique = !a.perime && !this.#gele;
+    const vie = applique ? suivant(a.vie, s) : a.vie;
+    const change = vie !== a.vie;
+    if (DERIVES.includes(s.signal) && !change) return;
+    const { cle, continue: _, ...contenu } = s;
+    this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(a.retard ? { retard: true } : {}) });
+    if (!applique) return;
+    a.dernier = a.quand ?? Date.now();
+    this.#poser(a, vie, s.session ? { session: s.session } : {});
+  }
+
+  #journal(ligne) {
+    fs.appendFileSync(path.join(this.lieux.signaux, `${jour()}.jsonl`), JSON.stringify(ligne) + "\n", { mode: 0o600 });
+  }
+
+  // La fiche ne s'ecrit et ne s'annonce que si elle change.
+  #poser(a, vie, plus = {}) {
+    a.vie = vie;
+    const f = a.fiche;
+    const neuf = { ...f, ...plus, etat: vie.etat, question: vie.question };
+    if (neuf.etat !== f.etat) neuf.depuis = heure();
+    if (Object.keys(neuf).every((k) => neuf[k] === f[k])) return;
+    Object.assign(f, neuf);
+    ecrireJson(this.lieux.agent(f.nom).fiche, f);
+    this.emettre("agent.change", { agent: { ...f } });
+  }
+
+  // ---- le programme ----
+
+  #demarrer(a, reprise) {
+    const l = this.lieux.agent(a.fiche.nom);
+    if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`dossier absent : ${a.fiche.dossier}`);
+    a.lancement = randomUUID();
+    const pour = { ...a.fiche, lancement: a.lancement };
+    const h = this.#harnais(a);
+    const t = reprise ? h.reprendre(pour, null, a.taille) : h.lancer(pour, null, a.taille);
+    a.terminal = t;
+    a.demandee = false;
+    a.dernier = Date.now();
+    ecrireJson(l.programme, { pid: t.pid, debut: debutProgramme(t.pid) });
+    // Les fenetres deja attachees repartent d'un ecran vide.
+    this.emettre("terminal.sortie", { nom: a.fiche.nom, donnees: "\x1bc" });
+    let minuterie = null;
+    const garder = () => {
+      minuterie = null;
+      try { ecrireFichier(l.journalTerminal, t.tampon().slice(-JOURNAL_TERMINAL_MAX)); } catch (e) { this.noter(e.message); }
+    };
+    t.surSortie((donnees) => {
+      this.emettre("terminal.sortie", { nom: a.fiche.nom, donnees });
+      minuterie ??= setTimeout(garder, JOURNAL_TERMINAL_MS);
+    });
+    a.constat = t.fin.then(async (fin) => {
+      clearTimeout(minuterie);
+      garder();
+      if (this.#gele) return;
+      // Le dernier signal peut etre encore en chemin quand le programme a deja disparu.
+      if (!a.demandee) await dors(300);
+      if (a.terminal !== t || this.#gele) return;
+      fs.rmSync(l.programme, { force: true });
+      this.#constater(a, fin);
+    });
+    this.#poser(a, suivant(a.vie, { signal: "lance" }));
+  }
+
+  #constater(a, fin = {}) {
+    a.terminal = null;
+    if (this.sabotage === "mort-muette") return;
+    const vie = suivant(a.vie, { signal: "fin-programme", demandee: a.demandee });
+    this.#journal({ heure: heure(), agent: a.fiche.nom, signal: "fin-programme", etat: vie.etat, code: fin.code ?? null, tue: fin.signal ?? null });
+    this.#poser(a, vie);
+    if (vie.etat === "interrompu") this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
+  }
+
+  // Le programme d'avant un arret brutal du service peut mettre un instant a mourir. Deux
+  // programmes sur une meme conversation la melangeraient : on attend sa fin, puis on l'exige.
+  async #finirAncien(a) {
+    const f = this.lieux.agent(a.fiche.nom).programme;
+    let ancien = null;
+    try { ancien = lireJson(f); } catch { /* illisible : rien a en tirer */ }
+    if (!ancien?.pid) return;
+    // La date de naissance distingue notre programme d'un autre qui aurait repris son numero.
+    const vit = () => ancien.debut && debutProgramme(ancien.pid) === ancien.debut;
+    for (const [signal, ms] of [[null, 5000], ["SIGTERM", 3000], ["SIGKILL", 2000]]) {
+      if (!vit()) return;
+      if (signal) { try { process.kill(ancien.pid, signal); } catch { return; } }
+      for (const limite = Date.now() + ms; Date.now() < limite && vit(); ) await dors(200);
+    }
+    if (vit()) throw new Error(`l'ancien programme (${ancien.pid}) ne s'arrête pas`);
+  }
+
+  // ---- noms et dossiers ----
+
+  #numeroter(racine) {
+    let n = 1;
+    while (this.#agents.has(`${racine}-${n}`) || fs.existsSync(this.lieux.agent(`${racine}-${n}`).dossier)) n++;
+    return `${racine}-${n}`;
+  }
+
+  #dossierProjet(projet) {
+    if (typeof projet !== "string" || path.basename(projet) !== projet || projet.startsWith(".")) {
+      throw new ErreurRequete("projet : nom d'un dossier attendu, sans chemin");
+    }
+    const racine = lireJson(this.lieux.reglages, {}).dossier_projets;
+    if (!racine) throw new ErreurRequete("le dossier des projets n'est pas réglé (berlioz.json, dossier_projets)");
+    const dossier = path.join(racine, projet);
+    if (!fs.existsSync(dossier)) throw new ErreurRequete(`projet inconnu : ${dossier}`);
+    return dossier;
+  }
+}
+
+function debutProgramme(pid) {
+  try {
+    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, stdio: ["ignore", "pipe", "ignore"] }).trim() || null;
+  } catch {
+    return null;
+  }
+}

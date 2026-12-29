@@ -1,0 +1,22 @@
+{
+  "name": "berlioz-service",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Le service de Berlioz : garde les agents allumes, lit leurs signaux, sert la fenetre.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "berlioz-service": "bin/berlioz-service.mjs"
+  },
+  "scripts": {
+    "start": "node bin/berlioz-service.mjs",
+    "test": "node --test test/*.test.mjs",
+    "recette": "node recette/socle.mjs"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.19",
+    "ws": "8.23.4"
+  }
+}
