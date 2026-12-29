@@ -10,7 +10,8 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 | Mot | Sens |
 |---|---|
-| Agent principal | Unique, toujours allumé, tient l'intendance et la mémoire partagée |
+| Agent persistant | Un agent que l'utilisateur garde : un nom, un dossier à lui, ni mission ni compte rendu |
+| Agent principal | Le seul persistant obligatoire. Unique, tient l'intendance et la mémoire partagée, reçoit les annonces de Berlioz |
 | Agent de travail | Ouvert pour une mission, sur un projet ou sans projet |
 | Équipier | Allumé par un agent de travail, ne parle qu'à lui |
 | Mission | Ce qu'un agent de travail est venu faire, de son ouverture à son compte rendu |
@@ -109,13 +110,12 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   "ouverte_par": "utilisateur",
   "dossier": "/home/.../projets/berlioz",
   "etat": "ouverte",
-  "sans_fin": false,
   "equipiers": [{ "nom": "berlioz-1.claudette-1", "role": "prototype du terminal", "etat": "rendu" }],
   "close": null
 }
 ```
 
-`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (une veille quotidienne, par exemple) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
+`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît.
 
 ### Le contrôle de fin de tour
 
@@ -151,9 +151,10 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
 - `attend` : le nom de l'agent qu'il attend, seulement quand son tour est fini (il reste `travaille`) et que cet agent est connu et allumé ; sinon `null`. Pendant un tour, la ligne Attente ne compte pas. `null` aussi quand il attend un de ses sous-agents.
 
-- `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
+- `type` : `principal`, `persistant`, `travail`, `equipier`. « Les persistants » désigne partout les deux premiers. `mission` est `null` pour eux. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
 - `nom` : l'identifiant, unique, fabriqué par Berlioz, jamais changé ensuite. Il sert aux dossiers, aux verbes, au harnais (`--name`) et aux messages entre agents ; la règle du courrier repose sur lui. Travail : tiré du nom affiché s'il y en a un, sinon `<projet>-<n>`, ou `work-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : tiré du nom de `berlioz.json` (`principal: { nom, dossier }`), sinon `main-agent`, affiché `main` ; par défaut dans le dossier de Berlioz.
 - `nom_affiche` : le nom à montrer, écrit librement par l'utilisateur (majuscules, espaces, accents, 40 caractères au plus) ; égal à `nom` quand il n'en a pas donné. Se donne à l'ouverture (`agent.ouvrir`) ou après (`agent.nommer`). Les phrases d'erreur citent ce nom-là.
+- Un persistant garde son nom et sa place dans la liste même éteint. Un agent de travail ou un équipier éteint reste dans `agents.lister` (la page d'un projet s'en sert) : c'est la fenêtre qui ne le montre plus à l'accueil. Un `interrompu` se montre toujours.
 - De l'un à l'autre : accents retirés, minuscules, tout le reste devient un tiret, 40 caractères au plus (« Community Manager » donne `community-manager`). Identifiant déjà pris, même par un agent éteint : `community-manager-2`. `main` n'est jamais un identifiant : pour Claude Code, c'est l'adresse de la conversation qui parle, et un message envoyé là ne part pas (mesuré le 29/12, 2.1.358). Un principal nommé « Main » a donc l'identifiant `main-agent` ; un agent de travail nommé « Main », `main-2`. Rien à en tirer (« 日本 ») : le nom fabriqué habituel.
 - Doublon : un nom affiché déjà porté par un autre agent, ou égal à son identifiant, est refusé sans tenir compte des majuscules. Un agent de travail ou un équipier éteint ne garde pas le sien.
 - `interruption` : pourquoi l'agent est `interrompu`, `null` dans tout autre état. Seulement ce que le service sait ; chaque champ vaut `null` quand il ne sait pas, et la fenêtre n'en dit alors rien :
@@ -211,17 +212,19 @@ Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claud
 
 | Qui écrit | À qui |
 |---|---|
-| Agent principal | tout agent de travail |
-| Agent de travail | le principal, ses équipiers |
-| Équipier | son agent de travail, personne d'autre |
+| Un persistant (le principal compris) | tout persistant, tout agent de travail |
+| Un agent de travail | tout persistant, ses équipiers |
+| Un équipier | son agent de travail, personne d'autre |
 | L'utilisateur | tout le monde, dans le terminal de chacun |
 | Berlioz | écrit dans le terminal du destinataire, préfixe `[Berlioz]` |
 
 - Quand l'utilisateur écrit à un équipier, Berlioz en informe son agent de travail : `[Berlioz] L'utilisateur a écrit à <équipier> : « début »`. **À essayer** (chantier 2).
+- La consigne donnée à l'allumage nomme les persistants du moment. Un agent arrivé depuis n'y est pas : le refus de Berlioz donne la liste à jour, et l'adresse exacte quand l'agent a employé un nom affiché (« Community Manager » n'est pas une adresse, `community-manager` en est une). **Prouvé** le 29/12 (`recette/persistants.mjs`).
+- **Deux agents qui se répondent sans fin** : l'alerte `boucle` part après 12 réponses de suite entre les deux mêmes agents, puis à 24, 48... Rien n'est bloqué. Une réponse est un message remis dans l'autre sens que le précédent : plusieurs nouvelles de suite dans le même sens comptent pour une. La suite repart de zéro quand l'utilisateur écrit à l'un des deux, après dix minutes de silence, ou au redémarrage du service. Seuil réglé sur peu de mesures, le 29/12 : 2 réponses au plus dans les recettes de mission ; deux agents haiku mis en boucle exprès arrivent à 12 en 46 et 51 secondes. À revoir à l'usage, dans `courrier.jsonl`.
 - `courrier.jsonl`, une ligne par message, écrite une fois le résultat de l'envoi connu : `{ "heure", "de", "vers", "debut", "refuse", "remis" }`. `remis: true` : arrivé dans la boîte du destinataire, pas forcément lu. Refusé par la règle : `refuse: true, remis: false`. Accepté mais pas parti : `refuse: false, remis: false`. Le graphe y lit ses carrés (messages remis seulement), l'onglet Courrier sa liste.
 - La règle porte sur les envois vers une autre session. Un agent écrit librement à ses propres sous-agents (ceux qu'il a lancés lui-même, reconnus par la trace que le harnais en garde dans le dossier de sa session) ; ces envois ne vont pas au registre. **Prouvé** (ordre 03).
 - Tout destinataire inconnu de Berlioz est refusé. L'envoi par un autre canal (`mcp__claude-peers__send_message`) est refusé dans un agent de Berlioz, avec un motif qui renvoie à SendMessage. **Prouvé** (ordre 03).
-- Un agent de travail allume lui-même un équipier par la commande `berlioz teammate "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée au principal, à un équipier et pendant une clôture. **Prouvé** (ordre 03). Il le rend par `berlioz teammate dismiss "<nom>"`, pour ses propres équipiers seulement. **Prouvé** (ordre 04).
+- Un agent de travail allume lui-même un équipier par la commande `berlioz teammate "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée à un persistant, à un équipier et pendant une clôture. **Prouvé** (ordre 03). Il le rend par `berlioz teammate dismiss "<nom>"`, pour ses propres équipiers seulement. **Prouvé** (ordre 04).
 
 ### Les messages de Berlioz au principal
 
@@ -247,7 +250,7 @@ Les règles à retenir, l'agent de travail les envoie lui-même au principal, r�
 
 Le service est un programme Node toujours allumé (unité systemd de l'utilisateur sous Linux, launchd sous Mac), indépendant de la fenêtre.
 
-Au démarrage il rallume : le principal, les agents `sans_fin`, et les agents de travail qui étaient allumés, chacun par reprise de sa conversation (**prouvé** pour un agent).
+Au démarrage il rallume chaque agent qui était allumé, par reprise de sa conversation. Un agent que l'utilisateur avait éteint, par le bouton ou en quittant Claude Code dans le terminal, le reste, le principal compris. **Prouvé** le 29/12 (`recette/persistants.mjs`).
 
 Les cinq gestes qu'un harnais doit offrir :
 
@@ -401,7 +404,8 @@ L'enveloppe des messages :
 |---|---|---|
 | `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
-| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche? }` | la fiche du nouvel agent | 1 |
+| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` et `dossier` obligatoires. `principal` : à défaut, ceux de `berlioz.json`. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
+| `agent.retirer { nom }` | rien. Éteint un `persistant` et le retire de Berlioz, puis `agent.retire`. Son dossier n'est pas touché ; sa fiche reste dans `agents/<nom>/` avec `retire: <heure>`, et son identifiant ne ressert pas. Le même dossier peut être repris ensuite, avec une conversation neuve. Une automatisation qui visait cet agent échoue en le disant. Refusé pour le principal, un agent de travail, un équipier | 1 |
 | `agent.nommer { nom, nom_affiche }` | la fiche à jour. Change le nom affiché seulement (section 4) ; `null` ou vide : il redevient égal à `nom` | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
@@ -412,7 +416,7 @@ L'enveloppe des messages :
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
 | `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl` | 2 |
 | `projets.lister` | `[{ nom, dossier, missions_ouvertes, derniere_activite }]`, le plus récent d'abord. `missions_ouvertes` compte tout ce qui n'est pas `close`. `derniere_activite` : dernière écriture d'une fiche de mission, ou `null` | 5 |
-| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, sans_fin, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt), `ou_en_est_on: { texte, heure } \| null`, `decisions: [{ date, texte }]` (`date` en AAAA-MM-JJ ou `null`), `artefacts: [{ nom, chemin, type }]` le plus récent d'abord (`type` : `image`, `page`, `texte`, `document`, `video`, `dossier`, `autre`). Un document clé situé hors du dossier du projet n'est pas rendu | 5 |
+| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt), `ou_en_est_on: { texte, heure } \| null`, `decisions: [{ date, texte }]` (`date` en AAAA-MM-JJ ou `null`), `artefacts: [{ nom, chemin, type }]` le plus récent d'abord (`type` : `image`, `page`, `texte`, `document`, `video`, `dossier`, `autre`). Un document clé situé hors du dossier du projet n'est pas rendu | 5 |
 | `projet.creer { dossier }` | crée `.berlioz/` (avec un `projet.json` de départ) dans un dossier existant et rend sa ligne de `projets.lister`. Seule écriture hors de `.berlioz/` : la ligne `.berlioz/` dans `.git/info/exclude`. Un dossier hors de `dossier_projets` est ajouté à `projets: [chemins]` de `berlioz.json`, et `reglages.change` part. Refusés : le dossier personnel et ses parents, un dossier caché, un nom déjà pris | 5 |
 | `fichier.lire { chemin }` | `{ chemin, nom, taille, texte, tronque }`, lecture seule, texte coupé à 512 Ko. Fermé par défaut : ne s'ouvrent que les documents clés d'un projet, les fiches de mission, les fichiers posés directement dans `artefacts/` et les fichiers rendus par `capot.lire` (appelé depuis le dernier démarrage du service). Même désignés, restent refusés : fichiers cachés, réglages, clés, lien qui sort du projet, binaire (une image ne s'ouvre pas par ce verbe) | 5 |
 | `dossiers.lister { chemin? }` | `{ chemin, parent, dossiers: [noms] }` : les sous-dossiers visibles, sous le dossier personnel seulement (sans `chemin` : le dossier personnel, `parent: null`). Ni fichiers, ni dossiers cachés, ni liens | 5 |
@@ -437,6 +441,7 @@ L'enveloppe des messages :
 | Événement | Quand |
 |---|---|
 | `agent.change { agent }` | la fiche d'un agent change (état, session, création, extinction) |
+| `agent.retire { nom }` | un persistant a quitté Berlioz : l'enlever partout |
 | `agent.jauge { nom, contexte_pct, modele, effort, quota }` | la ligne d'état a parlé. `quota` : `{ cinq_heures_pct, semaine_pct }` ou `null` ; il vaut pour le compte entier, la fenêtre affiche le plus récent |
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
 | `mission.change { agent }` | `mission.md` ou `faits.json` a changé (dont chaque changement de `faits.etat`). `agent` est le nom |
@@ -448,10 +453,11 @@ L'enveloppe des messages :
 | `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
 | `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été branchés, débranchés, ou relus avec un contenu différent (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
-| `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Quatre types, liste entière |
+| `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Cinq types, liste entière |
 | … `type: "bloque-au-depart"` | repris par le service, l'agent n'a pas démarré : une question l'arrête dans son terminal (`agent.question` dit laquelle, si Berlioz la reconnaît) |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
 | … `type: "compte-rendu-incomplet"`, `manque` | clôture abandonnée, mission rouverte. `manque` : les titres restés vides, tels qu'écrits dans la fiche ; peut être vide si l'agent a été arrêté avant la fin de son tour |
+| … `type: "boucle"`, `avec`, `reponses` | `agent` et `avec` (deux fiches) se répondent sans que l'utilisateur s'en mêle, `reponses` fois de suite (section 7) |
 | … `type: "message-non-remis"`, `texte` | `agent` est le destinataire, `texte` le message entier (préfixe `[Berlioz]` compris). Part après 10 minutes sans saisie libre |
 
 ## 13. Dans le dépôt

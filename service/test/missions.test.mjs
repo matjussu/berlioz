@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { refusCourrier } from "../src/courrier.mjs";
+import { BOUCLE, refusCourrier, veilleurDeBoucles } from "../src/courrier.mjs";
 import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
@@ -89,11 +89,67 @@ test("« Rien » n'est pas une chose a faire", () => {
 
 test("regle du courrier, tout le tableau du contrat", () => {
   const p = { nom: "p", type: "principal" };
+  const [v, c] = ["v", "c"].map((nom) => ({ nom, type: "persistant", nom_affiche: `Agent ${nom}` }));
   const [a, b] = ["a", "b"].map((nom) => ({ nom, type: "travail" }));
   const [ea, eb] = [a, b].map((t) => ({ nom: `${t.nom}.e`, type: "equipier", parent: t.nom }));
-  const tous = [p, a, b, ea, eb, null];
-  const permis = tous.slice(0, 5).map((de) => [de.nom, tous.filter((v) => !refusCourrier(de, v, { nomVers: v?.nom ?? "Autre session" })).map((v) => v.nom)]);
-  assert.deepEqual(permis, [["p", ["a", "b"]], ["a", ["p", "a.e"]], ["b", ["p", "b.e"]], ["a.e", ["a"]], ["b.e", ["b"]]]);
+  const tous = [p, v, c, a, b, ea, eb, null];
+  const persistants = [p, v, c];
+  const permis = tous.slice(0, -1).map((de) => [de.nom, tous.filter((x) => !refusCourrier(de, x, { nomVers: x?.nom ?? "Autre session", persistants })).map((x) => x.nom).join(" ")]);
+  assert.deepEqual(permis, [["p", "v c a b"], ["v", "p c a b"], ["c", "p v a b"], ["a", "p v c a.e"], ["b", "p v c b.e"], ["a.e", "a"], ["b.e", "b"]]);
+  // Le refus donne la liste du moment, sans celui qui ecrit, avec les noms que l'utilisateur emploie.
+  assert.match(refusCourrier(v, null, { nomVers: "Agent c", persistants }), /permis : les agents permanents p, c \(« Agent c »\) et les agents de travail\./);
+  assert.match(refusCourrier(a, b, { nomVers: "b", persistants: [] }), /permis : tes équipiers\./);
+});
+
+test("courrier : le nom affiche d'un agent permis est refuse avec la bonne adresse, celui d'un autre sans", () => {
+  const m = monterRegles();
+  const dossier = path.join(m.l.dossier, "cm");
+  fs.mkdirSync(dossier);
+  m.ouvrir({ type: "persistant", nom_affiche: "Community Manager", dossier });
+  const a = m.ouvrir({ type: "travail", nom_affiche: "Rapport A" });
+  const b = m.ouvrir({ type: "travail", nom_affiche: "Rapport B" });
+  const refus = (de, vers) => m.dire("outil", { outil: "SendMessage", vers, debut: "x", appel: "t1", adresse_vers: "uds:/x/1.sock" }, de.t);
+  assert.match(refus(a, "community manager"), /est le nom affiché de l'agent « community-manager »\. Renvoie-lui ton message avec to = "community-manager"/);
+  assert.equal(refus(a, "community-manager"), null);
+  assert.match(refus(a, "Rapport B"), /tu ne peux pas écrire à « Rapport B »\. Destinataires permis : les agents permanents community-manager \(« Community Manager »\) et tes équipiers/);
+  assert.ok(b.t.consigne.includes("community-manager (« Community Manager »)"));
+});
+
+test("boucle : douze reponses de suite entre deux agents alertent, une fois, sans rien bloquer", () => {
+  const m = monterRegles();
+  const p = m.ouvrir({ type: "principal" });
+  const dossier = path.join(m.l.dossier, "vera");
+  fs.mkdirSync(dossier);
+  const v = m.ouvrir({ type: "persistant", nom_affiche: "Vera", dossier });
+  const boucles = () => m.evenements.filter(([e, x]) => e === "alerte" && x.type === "boucle").map(([, x]) => [x.agent.nom, x.avec.nom, x.reponses]);
+  let n = 0;
+  const ecrire = (de, vers, remis = true) => {
+    const appel = `t${n++}`;
+    assert.equal(m.dire("outil", { outil: "SendMessage", vers: vers.nom, debut: "x", appel, adresse_vers: "uds:/x/1.sock" }, de.t), null);
+    m.dire("outil-fini", { appel, remis }, de.t);
+  };
+  const reponses = (k) => { for (let i = 0; i < k; i++) ecrire(...(i % 2 ? [v, p] : [p, v])); };
+  // Des nouvelles dans un seul sens, ou des envois qui ne partent pas : pas une boucle.
+  for (let i = 0; i < 40; i++) ecrire(p, v);
+  for (let i = 0; i < 40; i++) ecrire(...(i % 2 ? [v, p] : [p, v]), false);
+  assert.deepEqual(boucles(), []);
+  reponses(BOUCLE - 2);
+  // L'utilisateur parle a l'un des deux : c'est lui qui mene, la suite repart de zero.
+  m.dire("message", { auteur: "utilisateur" }, v.t);
+  reponses(BOUCLE - 1);
+  assert.deepEqual(boucles(), []);
+  ecrire(v, p);
+  assert.deepEqual(boucles(), [["vera", "main-agent", BOUCLE]]);
+  reponses(BOUCLE - 1);
+  assert.equal(boucles().length, 1);
+  ecrire(v, p);
+  assert.deepEqual(boucles()[1], ["vera", "main-agent", 2 * BOUCLE]);
+});
+
+test("boucle : dix minutes de silence rompent la suite", () => {
+  const suite = (ecart) => { const b = veilleurDeBoucles({ seuil: 4 }); let t = 1e12; return [0, 1, 2, 3].map((i) => b.message(...(i % 2 ? ["a", "b"] : ["b", "a"]), t += ecart)); };
+  assert.deepEqual(suite(11 * 60_000), [null, null, null, null]);
+  assert.deepEqual(suite(9 * 60_000), [null, null, null, 4]);
 });
 
 function monterRegles({ projet = false, l, patience = 200 } = {}) {
@@ -120,11 +176,11 @@ function monterRegles({ projet = false, l, patience = 200 } = {}) {
 
 test("ouverture : fiche au gabarit, faits, exclusion de git une seule fois", () => {
   const m = monterRegles({ projet: true });
-  const a = m.ouvrir({ type: "travail", projet: "essai", sans_fin: true });
+  const a = m.ouvrir({ type: "travail", projet: "essai" });
   assert.match(a.f.mission, /essai\/\.berlioz\/missions\/\d{4}-\d\d-\d\d-essai-1$/);
   assert.equal(fs.readFileSync(a.md, "utf8"), GABARIT);
   const faits = lireJson(path.join(a.f.mission, "faits.json"));
-  assert.deepEqual([faits.titre, faits.etat, faits.sans_fin, faits.agent], [null, "ouverte", true, "essai-1"]);
+  assert.deepEqual([faits.titre, faits.etat, faits.agent], [null, "ouverte", "essai-1"]);
   assert.ok(a.t.consigne.includes(a.md));
   const exclusion = path.join(m.projet, ".git/info/exclude");
   assert.match(fs.readFileSync(exclusion, "utf8"), /^\.berlioz\/$/m);
@@ -326,16 +382,6 @@ test("cloture sans compte rendu : la mission reste ouverte, l'utilisateur est al
   assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
 });
 
-test("un agent sans fin se termine sans compte rendu, et revient seul tant qu'il n'est pas clos", async () => {
-  const m = monterRegles();
-  const a = m.ouvrir({ type: "travail", sans_fin: true });
-  await m.agents.eteindre(a.nom);
-  assert.equal(m.regles.estPermanent(a.etat()), true);
-  await m.regles.terminer(a.nom);
-  assert.equal(a.t.tape, "");
-  assert.equal(m.regles.estPermanent(a.etat()), false);
-});
-
 test("mort d'un agent : mission interrompue, principal prevenu, rouverte s'il est rallume", async () => {
   const m = monterRegles();
   const p = m.ouvrir({ type: "principal" });
@@ -482,9 +528,10 @@ test("projets : creer, lister, lire", async () => {
   assert.ok(!fs.existsSync(path.join(homonyme, ".berlioz")));
 
   fs.writeFileSync(path.join(m.projet, "README.md"), "x");
-  const a = m.ouvrir({ type: "travail", projet: "essai", sans_fin: true });
+  const a = m.ouvrir({ type: "travail", projet: "essai" });
   assert.equal(a.f.dossier, m.projet);
   fs.writeFileSync(a.md, FICHE);
+  fs.writeFileSync(path.join(m.projet, ".berlioz", "ou-en-est-on.md"), "- 2026-12-29 : fini (essai-1)\n");
   await m.regles.terminer(a.nom);
   m.ouvrir({ type: "travail", projet: "essai" });
   assert.deepEqual(m.evenements.filter(([e]) => e === "projets.change").map(([, x]) => x.projets.find((y) => y.nom === "essai").missions_ouvertes), [1, 0, 1]);

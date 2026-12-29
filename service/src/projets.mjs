@@ -108,8 +108,8 @@ function missions(dossier) {
     try { f = lireJson(faits); } catch { /* illisible : absente de la page */ }
     if (!f) return [];
     const vue = Math.max(...[fiche, faits].map((x) => fs.statSync(x, { throwIfNoEntry: false })?.mtimeMs ?? 0));
-    const { titre, agent, etat, ouverte, close, sans_fin } = f;
-    return [{ titre, agent, etat, ouverte, close, sans_fin, fiche, vue }];
+    const { titre, agent, etat, ouverte, close } = f;
+    return [{ titre, agent, etat, ouverte, close, fiche, vue }];
   }).sort((a, b) => Date.parse(b.ouverte) - Date.parse(a.ouverte));
 }
 

@@ -310,6 +310,87 @@ test("noms : un dossier d'avant garde son agent principal « principal », sans 
   gestesReglages(l, () => {}, () => agents.fiche("principal"))["reglages.ecrire"]({ principal: { nom: null, dossier: null }, liens: [] });
 });
 
+test("persistant : un nom et un dossier a lui, ni mission, ni place pour deux", async () => {
+  const { l, h, agents } = monter();
+  const dossier = (n) => { const d = path.join(l.dossier, n); fs.mkdirSync(d, { recursive: true }); return d; };
+  const ouvrir = (nom_affiche, d, plus = {}) => agents.ouvrir({ type: "persistant", nom_affiche, dossier: d, ...plus });
+  const veille = dossier("veille");
+  fs.writeFileSync(path.join(veille, "CLAUDE.md"), "mes regles");
+  const f = ouvrir("Community Manager", veille);
+  assert.deepEqual([f.nom, f.type, f.dossier, f.mission, f.avertissement], ["community-manager", "persistant", veille, null, null]);
+  assert.deepEqual([h.lances[0].mode, h.lances[0].agent.dossier], ["lancer", veille]);
+  assert.throws(() => ouvrir(null, dossier("b")), /Give this agent a name first/);
+  assert.throws(() => ouvrir("B", null), /Choose the folder/);
+  for (const d of ["/absent/nulle/part", "relatif", path.join(veille, "CLAUDE.md")]) assert.throws(() => ouvrir("B", d), /can't find this folder/, d);
+  // Le meme dossier par un lien, et pour l'agent principal aussi ; eteint, il garde son nom et son dossier.
+  const lien = path.join(l.dossier, "lien");
+  fs.symlinkSync(veille, lien);
+  await agents.eteindre(f.nom);
+  for (const d of [veille, lien]) assert.throws(() => ouvrir("B", d), /^Error: Community Manager already works in this folder/);
+  assert.throws(() => agents.ouvrir({ type: "principal", dossier: lien }), /already works in this folder/);
+  assert.throws(() => ouvrir("community manager", dossier("b")), /already called/);
+  assert.equal(agents.ouvrir({ type: "principal", nom_affiche: "Chef", dossier: dossier("chef") }).dossier, path.join(l.dossier, "chef"));
+  assert.equal(agents.fiches().length, 2);
+  // Un agent de travail peut partager le dossier, dans les deux ordres : l'utilisateur est prevenu.
+  dossier("projets/essai");
+  ecrireJson(l.reglages, { dossier_projets: path.join(l.dossier, "projets") });
+  const t = agents.ouvrir({ type: "travail", projet: "essai" });
+  assert.equal(t.avertissement, null);
+  assert.equal(agents.ouvrir({ type: "travail", projet: "essai" }).avertissement, null);
+  assert.match(ouvrir("Site", path.join(l.dossier, "projets", "essai")).avertissement, /^essai-1 works in this folder too/);
+  assert.match(agents.ouvrir({ type: "travail", projet: "essai" }).avertissement, /^Site works in this folder too/);
+  assert.equal("avertissement" in lireJson(l.agent("site").fiche), false);
+});
+
+test("persistant : allume, il revient au demarrage ; eteint par l'utilisateur, il le reste, le principal aussi", async () => {
+  const { l, agents, dire, h } = monter();
+  const ouvrir = (p) => { const f = agents.ouvrir(p); dire("allume", { source: "startup", session: `S-${f.nom}` }); return f.nom; };
+  for (const n of ["a", "b"]) fs.mkdirSync(path.join(l.dossier, n));
+  ouvrir({ type: "principal" });
+  ouvrir({ type: "persistant", nom_affiche: "A", dossier: path.join(l.dossier, "a") });
+  ouvrir({ type: "persistant", nom_affiche: "B", dossier: path.join(l.dossier, "b") });
+  await agents.eteindre("b");
+  await agents.eteindre("main-agent");
+  await agents.arreter();
+  const r = monter(l);
+  const reprise = r.agents.reprendreTous();
+  await attendre(() => r.h.lances.length === 1);
+  r.dire("allume", { source: "resume" });
+  await reprise;
+  assert.deepEqual(r.h.lances.map((t) => [t.agent.nom, t.mode]), [["a", "reprendre"]]);
+  assert.deepEqual(r.agents.lister().map((a) => [a.nom, a.etat]).sort(), [["a", "libre"], ["b", "eteint"], ["main-agent", "eteint"]]);
+  await r.agents.rallumer("b");
+  assert.equal(r.h.lances.at(-1).agent.nom, "b");
+  assert.ok(h.lances.length === 3);
+});
+
+test("retirer : l'agent quitte Berlioz, son dossier reste entier, son identifiant ne ressert pas", async () => {
+  const { l, h, agents, dire, evenements } = monter();
+  const dossier = path.join(l.dossier, "veille");
+  fs.mkdirSync(path.join(dossier, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(dossier, "CLAUDE.md"), "mes regles");
+  fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), "{}");
+  const avant = fs.readdirSync(dossier, { recursive: true }).sort();
+  const p = { type: "persistant", nom_affiche: "Vera", dossier };
+  agents.ouvrir(p);
+  dire("allume", { source: "startup" });
+  await agents.retirer("vera");
+  assert.equal(h.lances[0].vivant, false);
+  assert.deepEqual(evenements.at(-1), ["agent.retire", { nom: "vera" }]);
+  assert.deepEqual([agents.lister(), monter(l).agents.lister()], [[], []]);
+  assert.throws(() => agents.fiche("vera"), /no agent called/);
+  assert.equal(dire("fin-de-tour"), null);
+  assert.deepEqual(fs.readdirSync(dossier, { recursive: true }).sort(), avant);
+  assert.equal(fs.readFileSync(path.join(dossier, "CLAUDE.md"), "utf8"), "mes regles");
+  const neuve = agents.ouvrir(p);
+  assert.deepEqual([neuve.nom, neuve.nom_affiche, h.lances.at(-1).mode], ["vera-2", "Vera", "lancer"]);
+  agents.ouvrir({ type: "principal" });
+  agents.ouvrir({ type: "travail" });
+  await assert.rejects(agents.retirer("main-agent"), /main is the main agent/);
+  await assert.rejects(agents.retirer("work-1"), /works on a mission/);
+  assert.equal(agents.fiches().length, 3);
+});
+
 test("interruption : la raison que le service connait, et rien quand l'agent va bien", async () => {
   const { l, agents, h, dire, evenements } = monter();
   const { nom } = agents.ouvrir({ type: "travail" });

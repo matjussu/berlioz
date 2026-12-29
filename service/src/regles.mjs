@@ -1,13 +1,14 @@
 // Les regles de Berlioz autour des agents : missions, controle de fin de tour, courrier, cloture.
 import fs from "node:fs";
 import path from "node:path";
-import { refusCourrier, registreCourrier } from "./courrier.mjs";
+import { estPersistant, refusCourrier, registreCourrier, veilleurDeBoucles } from "./courrier.mjs";
 import { estAllume } from "./etats.mjs";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import {
   GABARIT, OU_EN_EST_ON, consigne, demandeCompteRendu, lireMission, rappelCompteRendu, rappelFiche, resteAFaire, titresManquants,
 } from "./mission.mjs";
 import { fichiersProjet, lireOuEnEstOn, listerProjets, preparerProjet } from "./projets.mjs";
+import { memeNom } from "./noms.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 
 const VEILLE_MS = 1500;
@@ -25,6 +26,7 @@ export class Regles {
   constructor({ lieux, agents, emettre, noter = () => {}, sabotage = "", patience = PATIENCE_MS }) {
     Object.assign(this, { lieux, agents, emettre, noter, sabotage, patience });
     this.courrier = registreCourrier(lieux.courrier);
+    this.boucles = veilleurDeBoucles();
     this.minuterie = setInterval(() => this.veiller(), VEILLE_MS);
     this.minuterie.unref();
   }
@@ -32,11 +34,12 @@ export class Regles {
   arreter() { clearInterval(this.minuterie); }
 
   principal() { return this.agents.fiches().find((f) => f.type === "principal") ?? null; }
+  persistants() { return this.agents.fiches().filter(estPersistant); }
   equipiers(nom) { return this.agents.fiches().filter((f) => f.parent === nom); }
 
   // ---- la fiche de mission ----
 
-  ouvrirMission(fiche, { sansFin = false } = {}) {
+  ouvrirMission(fiche) {
     if (fiche.projet) preparerProjet(fiche.dossier);
     const missions = fiche.projet ? path.join(fiche.dossier, ".berlioz", "missions") : this.lieux.missions;
     const dossier = path.join(missions, `${jour()}-${fiche.nom}`);
@@ -44,7 +47,7 @@ export class Regles {
     fs.writeFileSync(path.join(dossier, "mission.md"), GABARIT, { flag: "wx" });
     ecrireJson(path.join(dossier, "faits.json"), {
       titre: null, projet: fiche.projet, agent: fiche.nom, ouverte: fiche.cree, ouverte_par: "utilisateur",
-      dossier: fiche.dossier, etat: "ouverte", sans_fin: !!sansFin, equipiers: [], close: null,
+      dossier: fiche.dossier, etat: "ouverte", equipiers: [], close: null,
     });
     this.#annoncerProjets(fiche);
     return dossier;
@@ -99,7 +102,7 @@ export class Regles {
     const role = fiche.parent
       ? this.faits(this.agents.fiche(fiche.parent))?.equipiers.find((e) => e.nom === fiche.nom)?.role
       : null;
-    return consigne(fiche, { principal: this.principal()?.nom, role, chemin: fiche.mission && this.#md(fiche), projet: this.#duProjet(fiche) });
+    return consigne(fiche, { persistants: this.persistants(), role, chemin: fiche.mission && this.#md(fiche), projet: this.#duProjet(fiche) });
   }
 
   // Ce que Berlioz met a la portee de l'agent, sans permission a demander : sa fiche, et pour un
@@ -156,11 +159,6 @@ export class Regles {
 
   estClose(fiche) { return this.faits(fiche)?.etat === "close"; }
 
-  // Rallumes a chaque demarrage du service, meme eteints ; jamais apres une interruption.
-  estPermanent(fiche) {
-    return fiche.type === "principal" || (this.faits(fiche)?.sans_fin === true && !this.estClose(fiche));
-  }
-
   // Ce que la ligne Attente dit d'un agent au repos. Un agent eteint ou inconnu ne repondra pas :
   // l'attendre n'est pas travailler. Un sous-agent, ou « mon équipier » sans son nom, compte quand meme.
   repos(fiche) {
@@ -192,7 +190,13 @@ export class Regles {
     // Ses propres sous-agents ne sont pas une autre session : la regle ne les concerne pas.
     if (s.a_lui) return null;
     const vers = this.agents.fiches().find((f) => f.nom === s.vers) ?? null;
-    let refus = refusCourrier(fiche, vers, { nomVers: s.vers, principal: this.principal()?.nom });
+    let refus = refusCourrier(fiche, vers, { nomVers: s.vers, persistants: this.persistants() });
+    // Le nom que l'utilisateur voit n'est pas une adresse : le refus donne la bonne, sinon l'agent renonce (vu le 29/12/2026).
+    if (refus && !vers) {
+      const memes = this.agents.fiches().filter((f) => memeNom(f.nom_affiche, s.vers) && !refusCourrier(fiche, f, { nomVers: f.nom }));
+      const vise = memes.find((f) => estAllume(f.etat)) ?? memes[0];
+      if (vise) refus = `Règle Berlioz : « ${s.vers} » est le nom affiché de l'agent « ${vise.nom} ». Renvoie-lui ton message avec to = "${vise.nom}".`;
+    }
     // Un agent eteint ne lit rien, et une session etrangere pourrait porter son nom.
     if (!refus && !estAllume(vers.etat)) refus = `Règle Berlioz : « ${vers.nom} » est éteint, il ne lira pas ce message.`;
     // Absente, l'agent n'est pas encore dans la liste de Claude Code : un homonyme etranger y serait seul.
@@ -244,6 +248,7 @@ export class Regles {
       const cloture = this.#clotures.get(fiche.nom);
       if (s.auteur === "berlioz" && cloture) cloture.vue = true;
       if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut);
+      if (s.auteur === "utilisateur") this.boucles.utilisateur(fiche.nom);
       if (s.auteur === "utilisateur" && fiche.type === "equipier") {
         this.prevenir(fiche.parent, `[Berlioz] L'utilisateur a écrit à ${fiche.nom} : « ${court(uneLigne(s.debut), 150)} »`);
       }
@@ -320,8 +325,8 @@ export class Regles {
     if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission to finish.`);
     if (this.estClose(fiche)) throw new ErreurRequete(`The mission of ${fiche.nom_affiche} is already closed.`);
     if (this.#clotures.has(nom)) return;
-    // Un agent sans fin ne doit pas de compte rendu ; un compte rendu deja complet ne se redemande pas.
-    if (this.faits(fiche).sans_fin || (fiche.etat !== "travaille" && !this.#manquePourClore(fiche).length)) {
+    // Un compte rendu deja complet ne se redemande pas.
+    if (fiche.etat !== "travaille" && !this.#manquePourClore(fiche).length) {
       this.#clore(fiche);
       return;
     }
@@ -377,6 +382,10 @@ export class Regles {
     const ligne = { heure: heure(), de, vers, debut: court(uneLigne(debut), 200), refuse, remis };
     this.courrier.inscrire(ligne);
     this.emettre("courrier.nouveau", { ligne });
+    if (!remis || de === "berlioz") return;
+    const reponses = this.boucles.message(de, vers);
+    const [agent, avec] = [de, vers].map((nom) => this.agents.fiches().find((f) => f.nom === nom));
+    if (reponses && agent && avec) this.emettre("alerte", { type: "boucle", agent: { ...agent }, avec: { ...avec }, reponses });
   }
 
   #direAuPrincipal(texte) {
