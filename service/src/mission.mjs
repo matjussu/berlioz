@@ -1,0 +1,136 @@
+// La fiche de mission (contrat, section 3) : gabarit, lecture, controles, consignes. Module pur.
+
+export const TITRES_COMPTE_RENDU = [
+  "Ce que tu voulais", "Ce qui est fait", "Ce qui reste", "Les difficultés", "Les règles à revoir",
+];
+
+// Le gabarit dit lui-meme comment le remplir : apres un resume de contexte, c'est lui que l'agent relit.
+export const GABARIT = `# Mission
+
+## Objectif
+<!-- Une phrase, d'après le premier message de l'utilisateur. -->
+
+## Tâches
+<!-- Une par ligne : - [ ] à faire, - [~] en cours, - [?] attend l'utilisateur, - [x] faite. -->
+
+## Attente
+<!-- Une seule ligne, à jour à chaque fin de tour :
+Attente : un ordre
+ou
+Attente : une réponse de l'utilisateur : « ta question » -->
+
+## Journal
+<!-- - JJ/MM HHhMM : décision, fait marquant ou difficulté, une ligne. -->
+
+## Compte rendu
+<!-- Vide tant que la mission est ouverte. -->
+`;
+
+const simple = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'").toLowerCase().trim();
+const SECTIONS = { objectif: "objectif", taches: "taches", attente: "attente", journal: "journal", "compte rendu": "compte_rendu" };
+const TITRES = new Map(TITRES_COMPTE_RENDU.map((t) => [simple(t), t]));
+const MARQUES = { x: "fait", "~": "en-cours", "?": "t-attend", " ": "a-faire" };
+
+// Un titre du compte rendu, sous les formes qu'un agent lui donne : « ### T », « **T** », « T : suite ».
+function titreCompteRendu(ligne) {
+  const nu = ligne.replace(/^[\s#>*_-]+/, "");
+  const [, tete, suite = ""] = /^([^:*_]+?)\s*(?:[:*_]+\s*(.*))?$/.exec(nu) ?? [];
+  const titre = tete && TITRES.get(simple(tete));
+  return titre ? { titre, suite } : null;
+}
+
+function lireAttente(texte) {
+  const trouvees = [...texte.matchAll(/^[\s>*_-]*Attente[\s*_]*:[\s*_]*(.+)$/gim)];
+  if (!trouvees.length) return null;
+  const dit = trouvees.at(-1)[1].replace(/[*_]+$/, "").trim();
+  if (!/^(?:une |la |ta )?r[ée]ponse/i.test(dit)) return { type: "ordre", question: null };
+  const citee = /«\s*(.+?)\s*»/.exec(dit)?.[1] ?? /:\s*(.+)$/.exec(dit)?.[1];
+  return { type: "reponse", question: citee || dit };
+}
+
+export function lireMission(texte) {
+  const corps = { objectif: "", taches: "", attente: "", journal: "", compte_rendu: "" };
+  let ici = null;
+  for (const ligne of texte.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/)) {
+    const titre = /^#{1,3}\s+(.+?)\s*:?\s*$/.exec(ligne)?.[1];
+    const section = titre && SECTIONS[simple(titre)];
+    if (section) ici = section;
+    else if (ici) corps[ici] += `${ligne}\n`;
+  }
+  const compteRendu = {};
+  let titre = null;
+  for (const ligne of corps.compte_rendu.split("\n")) {
+    const t = titreCompteRendu(ligne);
+    if (t) { titre = t.titre; compteRendu[titre] = t.suite ? `${t.suite}\n` : ""; }
+    else if (titre) compteRendu[titre] += `${ligne}\n`;
+  }
+  for (const t of Object.keys(compteRendu)) compteRendu[t] = compteRendu[t].trim();
+  return {
+    objectif: corps.objectif.replace(/\s+/g, " ").trim(),
+    taches: [...corps.taches.matchAll(/^\s*[-*]\s*\[([ xX~?])\]\s*(.+?)\s*$/gm)]
+      .map(([, m, t]) => ({ etat: MARQUES[m.toLowerCase()], texte: t })),
+    // La ligne Attente vaut ou qu'elle soit : un agent la range parfois au journal.
+    attente: lireAttente(corps.attente) ?? lireAttente(corps.journal),
+    journal: corps.journal.split("\n").map((l) => l.replace(/^\s*[-*]\s*/, "").trim()).filter(Boolean),
+    compte_rendu: compteRendu,
+  };
+}
+
+export const titresManquants = (m) => TITRES_COMPTE_RENDU.filter((t) => !m.compte_rendu[t]);
+
+// « Ce qui reste », une ligne par chose. « Rien » n'est pas une chose a faire.
+export const resteAFaire = (m) =>
+  (m.compte_rendu["Ce qui reste"] ?? "").split("\n")
+    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s*(?:\[.\]\s*)?/, "").trim())
+    .filter((l) => l && !/^(?:rien|aucun|aucune|néant)\b[^,;:]{0,30}$/i.test(l));
+
+// ---- Ce que Berlioz dit a l'agent a la fin d'un tour ------------------------------------------
+
+const ATTENTE = "« Attente : un ordre », ou « Attente : une réponse de l'utilisateur : « ta question » »";
+
+export function rappelFiche(m, chemin) {
+  const manque = [
+    ...(m.objectif ? [] : ["sous « ## Objectif », l'objectif en une phrase, d'après ce que l'utilisateur t'a demandé"]),
+    ...(m.attente ? [] : [`sous « ## Attente », ce que tu attends maintenant : ${ATTENTE}`]),
+  ];
+  return manque.length ? `Règle Berlioz : ta fiche de mission (${chemin}) est incomplète. Écris ${manque.join(" ; et ")}. Puis termine ton tour.` : null;
+}
+
+const titres = (liste) => liste.map((t) => `« ### ${t} »`).join(", ");
+
+export const demandeCompteRendu = (chemin) =>
+  `[Berlioz] L'utilisateur termine cette mission. Écris maintenant le compte rendu dans ta fiche (${chemin}), sous « ## Compte rendu », ` +
+  `avec ces cinq titres, chacun suivi d'au moins une ligne : ${titres(TITRES_COMPTE_RENDU)}. ` +
+  "Sous « Ce qui reste », une ligne par chose à faire, compréhensible sans avoir suivi la mission, ou « Rien ». " +
+  "Mets aussi tes tâches et ta ligne Attente à jour, puis termine ton tour : Berlioz t'éteindra.";
+
+export const rappelCompteRendu = (manque, chemin) =>
+  `Règle Berlioz : l'utilisateur termine cette mission et le compte rendu est incomplet. Dans ${chemin}, sous « ## Compte rendu », ` +
+  `écris ce qui manque, avec au moins une ligne sous chaque titre : ${titres(manque)}. Puis termine ton tour.`;
+
+// ---- Consignes de demarrage -------------------------------------------------------------------
+
+const BERLIOZ = "Les messages qui commencent par [Berlioz] viennent du programme qui te fait tourner, pas de l'utilisateur. " +
+  "Si SendMessage répond que plusieurs sessions portent le nom de ton destinataire, renvoie avec n'importe laquelle des références : " +
+  "rien ne partira, et Berlioz te donnera l'adresse exacte à utiliser. " +
+  "Un message [Berlioz] qui t'informe n'appelle aucune réponse ni aucun travail : prends-en note en une phrase.";
+
+export function consigne(fiche, { principal = null, role = null, chemin = null } = {}) {
+  const projet = fiche.projet ? ` sur le projet ${fiche.projet}` : "";
+  if (fiche.type === "principal") {
+    return `Tu es « ${fiche.nom} », l'agent principal de Berlioz : tu tiens l'intendance et la mémoire partagée. ` +
+      "Berlioz t'annonce l'ouverture, la clôture et l'interruption des missions des agents de travail : tu en prends note, " +
+      "sans faire leur travail, ni répondre à leurs questions, ni ouvrir leur fiche tant qu'on ne te le demande pas. " +
+      `Avec SendMessage, tu peux écrire aux agents de travail, à personne d'autre. ${BERLIOZ}`;
+  }
+  if (fiche.type === "equipier") {
+    return `Tu es « ${fiche.nom} », un équipier de Berlioz${projet}. Ton rôle : ${role || "aider ton agent de travail"}. ` +
+      `Tu travailles pour l'agent « ${fiche.parent} » : tu lui rends compte avec SendMessage, à lui et à personne d'autre. ${BERLIOZ}`;
+  }
+  return `Tu es « ${fiche.nom} », un agent de travail de Berlioz${projet}. Ta mission est ce que l'utilisateur te demande dans son premier message. ` +
+    `Tu tiens ta fiche de mission, ${chemin}, dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, ` +
+    "les tâches (- [ ] à faire, - [~] en cours, - [?] attend l'utilisateur, - [x] faite), le journal, une ligne par décision ou difficulté. " +
+    `Sous « ## Attente », une seule ligne dit ce que tu attends : ${ATTENTE}. ` +
+    "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
+    `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers, à personne d'autre. ${BERLIOZ}`;
+}

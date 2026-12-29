@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
-import { estInterruption, lignesNeuves, lireJauge, reglagesAgent, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
+import { adresseDe, estInterruption, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
   const r = reglagesAgent({ node: "/n/node", signal: "/un dossier/l'app/s.cjs", ligneEtat: { type: "command", command: "bash a.sh", padding: 2 } });
@@ -19,8 +19,9 @@ test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle 
 });
 
 test("message d'un autre agent : auteur et debut sans l'enveloppe", () => {
-  const s = traduire({ hook_event_name: "UserPromptSubmit", prompt: '<cross-session-message from="uds:/x.sock" from-name="essai-d" from-mode="prompting">\nAjoute aussi abricots' });
-  assert.deepEqual(s, { signal: "message", auteur: "essai-d", debut: "Ajoute aussi abricots" });
+  const s = traduire({ hook_event_name: "UserPromptSubmit", prompt: '<cross-session-message from="uds:/x.sock" from-name="essai-d" from-mode="prompting">\nAjoute aussi abricots\n</cross-session-message>' });
+  assert.deepEqual(s, { signal: "message", auteur: "essai-d", adresse: "uds:/x.sock", debut: "Ajoute aussi abricots" });
+  assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "[Berlioz] Bonjour" }).auteur, "berlioz");
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "Bonjour" }).auteur, "utilisateur");
 });
 
@@ -68,4 +69,45 @@ test("sens d'un geste : lecture, ecriture dans le doute, delegation, commit", ()
   for (const c of ["ls > a", "git push", "npm test", "", "ls\nrm a"]) assert.equal(bash(c), "ecriture", c);
   for (const c of ["git add a\ngit commit -m 'x > y'", "git -C /x commit", "gh pr merge 3"]) assert.equal(bash(c), "commit", c);
   assert.equal(bash('echo "git commit"'), "lecture");
+});
+
+test("adresse d'une session locale, fichiers tenus", () => {
+  assert.equal(programmeDe("uds:/run/user/1000/cc-socks/320361.sock"), 320361);
+  for (const a of ["essai", "", undefined, "bridge:session_1"]) assert.equal(programmeDe(a), null);
+  assert.equal(adresseDe(1, "/nulle-part"), null);
+  assert.deepEqual(reglagesAgent({ tenus: ["/a/mission.md"] }).permissions.allow, ["Read(//a/mission.md)", "Edit(//a/mission.md)"]);
+});
+
+// Ecrans releves le 29/12/2026 sur Claude Code 2.1.358. `~` marque un texte estompe.
+function ecran(lignes, x, y) {
+  return { curseur: { x, y }, lignes: lignes.map((l) => {
+    const [vif, gris = ""] = l.split("~");
+    return { texte: vif + gris, vif };
+  }) };
+}
+const F = "─".repeat(40);
+
+test("saisie : libre, suggestion grisee, message en file ; prise par un brouillon ou une question", () => {
+  const boite = (l, x = 2) => ecran(["● OK", `${F} sonde ─`, l, F, "  ⏸ manual mode on"], x, 2);
+  assert.ok(saisieLibre(boite("❯ ")));
+  assert.ok(saisieLibre(boite('❯ ~Try "fix typecheck errors"')));
+  assert.ok(saisieLibre(boite("❯ ~Press up to edit queued messages")));
+  assert.equal(saisieLibre(boite("❯ brouillon", 11)), false);
+  assert.equal(saisieLibre(boite("❯ brouillon", 2)), false);
+  assert.equal(saisieLibre(boite("! ls", 2)), false);
+  const permission = ecran([F, " Bash command", " touch z.txt", " Do you want to proceed?", " ❯ 1. Yes", "   4. No", `${F} sonde ─`], 1, 4);
+  const confiance = ecran([F, " Trust this folder?", " ❯ No, exit", "   Yes, I trust this folder"], 1, 2);
+  for (const e of [permission, confiance, ecran([""], 0, 0)]) {
+    assert.equal(saisieLibre(e), false);
+    assert.equal(saisieFinitPar(e, "Yes"), false);
+  }
+  const long = ecran([`${F} sonde ─`, "❯ [Berlioz] Mission ouverte : essai-1 sur", "  essai.", F], 8, 2);
+  assert.ok(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai."));
+  assert.equal(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai. Suite"), false);
+});
+
+test("envoi : le nom, et la reference qui choisit entre deux homonymes", () => {
+  const vers = (to) => { const { vers: v, reference } = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to } }); return [v, reference]; };
+  assert.deepEqual(vers("essai-1"), ["essai-1", undefined]);
+  assert.deepEqual(vers("essai-1 [39d208]"), ["essai-1", true]);
 });

@@ -41,13 +41,16 @@ export function lireReglages(lieux) {
   return { ...DEFAUTS, ...r };
 }
 
-export function gestesReglages(lieux) {
+export function gestesReglages(lieux, emettre) {
+  const lire = () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) });
   return {
-    "reglages.lire": () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) }),
+    "reglages.lire": lire,
     "reglages.ecrire": (p) => {
       for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
       ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });
-      return { ...DEFAUTS, ...lireJson(lieux.reglages, {}) };
+      const reglages = lire();
+      emettre("reglages.change", { reglages });
+      return reglages;
     },
   };
 }

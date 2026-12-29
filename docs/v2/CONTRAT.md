@@ -111,7 +111,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 }
 ```
 
-`etat` : `ouverte`, `close`, `interrompue`. `sans_fin: true` pour un agent permanent (Vera, la CM) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
+`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (Vera, la CM) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
 
 ### Le contrôle de fin de tour
 
@@ -281,7 +281,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
 | `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
 | `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
-| `mission.lire { agent }` | `faits`, le texte de `mission.md`, et ses sections lues (objectif, tâches, attente, journal, compte rendu) | 2 |
+| `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse", question }` | 2 |
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
 | `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl` | 2 |
 | `projets.lister`, `projet.lire { nom }`, `projet.creer { dossier }` | section 2 | 5 |
@@ -300,11 +300,15 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `agent.change { agent }` | la fiche d'un agent change (état, session, création, extinction) |
 | `agent.jauge { nom, contexte_pct, modele, effort, quota }` | la ligne d'état a parlé. `quota` : `{ cinq_heures_pct, semaine_pct }` ou `null` ; il vaut pour le compte entier, la fenêtre affiche le plus récent |
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
-| `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
+| `mission.change { agent }` | `mission.md` ou `faits.json` a changé (dont chaque changement de `faits.etat`). `agent` est le nom |
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `notes.change { notes }` | les notes ont changé |
-| `alerte { type, agent }` | mission interrompue |
+| `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
+| `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |
+| … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
+| … `type: "compte-rendu-incomplet"`, `manque` | clôture abandonnée, mission rouverte. `manque` : les titres restés vides, tels qu'écrits dans la fiche ; peut être vide si l'agent a été arrêté avant la fin de son tour |
+| … `type: "message-non-remis"`, `texte` | `agent` est le destinataire, `texte` le message entier (préfixe `[Berlioz]` compris). Part après 10 minutes sans saisie libre |
 
 ## 13. Dans le dépôt
 
