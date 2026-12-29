@@ -618,3 +618,14 @@ p.v2-terminer { justify-content: flex-start; }
 .dark .v2-projet-bandeau { background: var(--rk-header); }
 .dark .v2-projet-bandeau > svg { opacity: .42; }
 
+/* 10. Les onglets des Réglages commencent où commencent les champs. */
+.v2-ecran-tete:has(.v2-sous-pages) { justify-content: flex-start; }
+.v2-ecran-tete:has(.v2-sous-pages) h1 { flex: 0 0 338px; }
+.v2-sous-pages .v2-page:last-child { border-right: 1px solid var(--rk-line); }
+@container (max-width: 860px) {
+  .v2-ecran-tete:has(.v2-sous-pages) h1 { flex-basis: auto; }
+}
+@container (max-width: 520px) {
+  .v2-ecran-tete:has(.v2-sous-pages) h1 { flex: 1 0 100%; }
+  .v2-sous-pages .v2-page:last-child { border-right: 0; }
+}
