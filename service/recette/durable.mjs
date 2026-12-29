@@ -5,23 +5,20 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { uniteSystemd } from "../src/session.mjs";
-import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
+import { PORT, attendre, banc, dors, lieu, nommer, poserLanceur, preparerDossier } from "./outils.mjs";
 
 const RACINE = lieu("recette-durable");
 const DOSSIER = path.join(RACINE, "berlioz");
-const GESTE = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.meta.url));
 const UNITE = `berlioz-essai-${process.pid}`;
 const MOT = `cerise-${process.pid % 1000}`;
 const CLAUDE = ["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", "auto"];
 
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier, signaux } = b;
-const env = { ...process.env, BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: String(PORT) };
 const systemctl = (...a) => spawnSync("systemctl", ["--user", ...a], { encoding: "utf8" }).stdout.trim();
 const etatUnite = () => systemctl("show", `${UNITE}.service`, "-p", "ActiveState", "--value");
-const geste = (...a) => { const r = spawnSync(process.execPath, [GESTE, ...a], { env, encoding: "utf8" }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
+const geste = (...a) => { const r = spawnSync(path.join(RACINE, "pose", "app", "berlioz"), a, { encoding: "utf8" }); return { code: r.status, dit: (r.stdout + r.stderr).trim() }; };
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pidDe = (nom) => JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8")).pid;
 const pidService = () => JSON.parse(fs.readFileSync(path.join(DOSSIER, "service.json"), "utf8")).pid;
@@ -30,10 +27,10 @@ const programmes = (nom) => execFileSync("ps", ["-eo", "pid=,args="], { encoding
 
 // Les reglages memes de l'unite que Berlioz poserait, moins son nom et son installation.
 function lancerUnite() {
-  const unite = uniteSystemd({ dossier: DOSSIER, port: PORT, env: process.env });
+  const commande = poserLanceur(path.join(RACINE, "pose"), { BERLIOZ_DOSSIER: DOSSIER, BERLIOZ_PORT: PORT, BERLIOZ_CLAUDE_ARGS: JSON.stringify(CLAUDE) });
+  const unite = uniteSystemd({ commande });
   const props = unite.split("\n").filter((l) => /^(StartLimit|Restart|KillMode|TimeoutStop)/.test(l)).flatMap((l) => ["-p", l]);
-  const variables = [...unite.matchAll(/^Environment="(.*)"$/gm)].map(([, v]) => `--setenv=${v.replaceAll("%%", "%")}`);
-  execFileSync("systemd-run", ["--user", `--unit=${UNITE}`, "--collect", ...props, ...variables, `--setenv=BERLIOZ_CLAUDE_ARGS=${JSON.stringify(CLAUDE)}`, process.execPath, GESTE], { stdio: "pipe" });
+  execFileSync("systemd-run", ["--user", `--unit=${UNITE}`, "--collect", ...props, commande, "service"], { stdio: "pipe" });
 }
 
 async function jouer() {
@@ -69,12 +66,17 @@ async function jouer() {
   verifier(avant[Q].etat === "t-attend" && /rouge/i.test(avant[Q].question), "le deuxième attend une réponse", avant[Q].question);
   verifier(await attendre(async () => (await f.demander("agents.lister")).find((a) => a.nom === P).etat === "t-attend", 20_000), "le quatrième attend une permission");
 
+  // Echue depuis hier : elle part au retour du service, vers l'agent dont le tour aura ete coupe.
+  const { slug } = await f.demander("automatisations.creer", { nom: "echue", horaire: { type: "interval", minutes: 1440 }, cible: { agent: T }, texte: "Ceci est une automatisation. Réponds seulement « passage reçu »." });
+
   console.log("\n2. Tout est tué d'un coup, puis systemd relance le service");
   const anciens = [pidService(), ...[R, Q, T, P].map(pidDe)];
   const n = signaux().length;
   const t = Date.now();
   systemctl("kill", "--kill-whom=all", "--signal=KILL", `${UNITE}.service`);
   verifier(await attendre(() => !anciens.some(vit), 3000), "service et agents morts", anciens.join(" "));
+  const fiche = path.join(DOSSIER, "automatisations", `${slug}.json`);
+  fs.writeFileSync(fiche, JSON.stringify({ ...JSON.parse(fs.readFileSync(fiche, "utf8")), depuis: new Date(Date.now() - 86_460_000).toISOString() }));
   const s = await attendre(() => { try { return pidService() !== anciens[0] && vit(pidService()) && pidService(); } catch { return null; } }, 20_000);
   verifier(s, "service relancé par systemd", `${Date.now() - t} ms, programme ${s}`);
   f.ws.close();
@@ -92,6 +94,17 @@ async function jouer() {
   }
   verifier(apres[Q].etat === "t-attend" && apres[Q].question === avant[Q].question, "la question attend toujours", `${apres[Q].etat}, ${apres[Q].question}`);
   verifier(apres[R].etat === "libre", "l'agent au repos est libre", apres[R].etat);
+  const depuis = (x) => signaux().slice(n).filter((y) => y.agent === x);
+  // Tout ce que la fenetre a recu pour les deux agents coupes, du retour du service a la relance.
+  for (const x of [T, P]) {
+    verifier(await attendre(() => depuis(x).some((y) => y.signal === "message"), 30_000), `${x} : relancé`);
+    const relance = Date.parse(depuis(x).find((y) => y.signal === "message").heure);
+    const vus = f.evenements.filter((e) => e.event === "agent.change" && e.params.agent.nom === x).map((e) => e.params.agent);
+    const jusque = vus.filter((a) => Date.parse(a.depuis) <= relance + 1000).map((a) => a.etat);
+    verifier(jusque.includes("travaille") && !jusque.includes("libre"), `${x} : jamais libre avant sa relance`, jusque.join(", "));
+  }
+  const messages = () => depuis(T).filter((y) => y.signal === "message").map((y) => `${y.auteur} : ${y.debut.slice(0, 40)}`);
+  verifier(await attendre(() => messages().length >= 2, 60_000) && /^berlioz : \[Berlioz\] Le service a redémarré/.test(messages()[0]) && /automatisation/.test(messages()[1]), "l'automatisation échue arrive après la relance", messages().join(" / "));
   const deBerlioz = (x) => signaux(x).filter((y) => y.signal === "message" && y.auteur === "berlioz").length;
   await Promise.all([R, Q, T, P].map((x) => f.attacher(x)));
   verifier(await attendre(() => deBerlioz(T) && signaux(T).at(-1).signal === "fin-de-tour", 90_000), "le troisième, coupé en plein travail, est prévenu et finit son tour", signaux(T).at(-1).reponse?.slice(0, 200));

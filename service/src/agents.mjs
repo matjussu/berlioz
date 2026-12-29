@@ -159,6 +159,7 @@ export class Agents {
         if (a.coupe) this.#reprendreTour(a);
       } catch (e) {
         this.noter(`${a.fiche.nom} : reprise impossible (${e.message})`);
+        a.coupe = false;
         this.#constater(a);
       }
     }
@@ -180,10 +181,12 @@ export class Agents {
   // est dans la saisie, un texte suivi d'Entree y repondrait ou l'enverrait a la place de
   // l'utilisateur : on attend, puis on renonce. `attendreAllume` : attendre aussi un agent eteint.
   // `sansQuestion` : ne pas parler par-dessus une question que l'agent a posee a l'utilisateur.
-  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false, si = () => true } = {}) {
+  // Un agent coupe en plein tour attend sa relance : rien ne passe devant elle, un autre message ferait
+  // croire que quelqu'un lui a dit la suite. `devant` : la relance elle-meme, ou l'utilisateur.
+  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false, devant = false, si = () => true } = {}) {
     const a = this.#trouver(nom);
     if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(`${nom} n'est pas allumé`);
-    await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe && !(sansQuestion && a.vie.question)
+    await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe && (devant || !a.coupe) && !(sansQuestion && a.vie.question)
       && (this.sabotage.includes("saisie-aveugle") || this.#harnais(a).pretAEcrire(a.fiche)), attendreAllume);
     if (!si()) return false;
     a.occupe = true;
@@ -231,10 +234,12 @@ export class Agents {
 
   async #reprendreTour(a) {
     // Si quelqu'un lui a ecrit entre-temps, c'est lui qui dit la suite.
-    if (!(await this.regles?.direCoupure(a.fiche, () => a.coupe))) return;
+    const remise = await this.regles?.direCoupure(a.fiche, () => a.coupe);
+    if (remise) a.relance = heure();
+    // Remise, l'agent travaille : son signal va le dire. Sinon, l'etat vrai se montre.
+    if (remise && a.coupe) a.vie = { ...a.vie, etat: "travaille" };
     a.coupe = false;
-    a.relance = heure();
-    this.#noterProgramme(a);
+    this.#poser(a, a.vie);
   }
 
   // Le programme de l'agent, et ce qu'il faudra savoir de son tour si le service meurt.
@@ -343,12 +348,13 @@ export class Agents {
     fs.appendFileSync(path.join(this.lieux.signaux, `${jour()}.jsonl`), JSON.stringify(ligne) + "\n", { mode: 0o600 });
   }
 
-  // La fiche ne s'ecrit et ne s'annonce que si elle change.
+  // La fiche ne s'ecrit et ne s'annonce que si elle change. Tant qu'une relance est due, l'agent n'est pas
+  // libre : il va reprendre le tour ou il a ete coupe.
   #poser(a, vie, plus = {}) {
     a.vie = vie;
     this.#noterProgramme(a);
     const f = a.fiche;
-    const neuf = { ...f, ...plus, etat: vie.etat, question: vie.question, attend: vie.attend };
+    const neuf = { ...f, ...plus, etat: a.coupe && vie.etat === "libre" ? "travaille" : vie.etat, question: vie.question, attend: vie.attend };
     if (neuf.etat !== f.etat) neuf.depuis = heure();
     if (Object.keys(neuf).every((k) => neuf[k] === f[k])) return;
     Object.assign(f, neuf);

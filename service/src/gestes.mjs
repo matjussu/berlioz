@@ -29,7 +29,9 @@ export async function demarrer({ dossier, port }) {
   const deja = await enMarche(l);
   if (deja) return { deja: true, port: deja.port, texte: `Berlioz tourne déjà sur ${l.dossier} (programme ${deja.pid}).` };
   if (!(await new ClaudeCode({ lieux: l }).version())) {
-    throw new Error("Claude Code est introuvable ou ne répond pas. Installe-le (https://claude.com/claude-code), puis recommence.");
+    const f = process.env.BERLIOZ_LANCEUR;
+    throw new Error("Claude Code est introuvable ou ne répond pas. S'il n'est pas installé : https://claude.com/claude-code. " +
+      (f ? `S'il a bougé depuis l'installation de Berlioz, relance-la, ou corrige PATH dans ${f}.` : "Puis recommence."));
   }
   const journal = path.join(l.dossier, "service.log");
   const sortie = fs.openSync(journal, "w", 0o600);

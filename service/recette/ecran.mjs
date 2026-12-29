@@ -1,0 +1,69 @@
+// Un ecran virtuel et ce qui s'y voit : rien ne s'ouvre sur le bureau de l'utilisateur.
+//
+// RECETTE_X : la racine ou sont Xvfb, xdotool et openbox. Sans les installer : `apt-get download xvfb xdotool
+// libxdo3 libxfont2 openbox libobrender32 libobt2 libimlib2t64 libid3tag0`, puis `dpkg-deb -x` de chacun.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import path from "node:path";
+import { PORT, attendre, dors } from "./outils.mjs";
+
+const X = process.env.RECETTE_X || "/";
+const PYTHON = process.env.RECETTE_PYTHON || "python3"; // avec Pillow, pour les captures
+const ECRAN = ":97";
+
+// Ce qu'il faut a une fenetre pour s'afficher la, et seulement cela.
+export const AFFICHAGE = { DISPLAY: ECRAN, GDK_BACKEND: "x11", LIBGL_ALWAYS_SOFTWARE: "1", WEBKIT_DISABLE_DMABUF_RENDERER: "1" };
+export const envX = { ...process.env, ...AFFICHAGE };
+for (const n of ["WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"]) delete envX[n];
+const outil = (nom) => path.join(X, "usr", "bin", nom);
+const envOutils = { ...envX, LD_LIBRARY_PATH: path.join(X, "usr", "lib", "x86_64-linux-gnu"), XDG_DATA_DIRS: `${path.join(X, "usr", "share")}:/usr/share` };
+
+export const lances = [];
+export function lancer(programme, args, env, marque) {
+  const p = spawn(programme, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  p.dit = "";
+  for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.dit += d; });
+  p.marque = marque;
+  p.sorti = new Promise((ok) => p.on("exit", ok));
+  lances.push(p);
+  return p;
+}
+
+export const xdo = (...a) => spawnSync(outil("xdotool"), a, { env: envOutils, encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
+export const vues = (titre) => xdo("search", "--onlyvisible", "--name", `^${titre}$`);
+export const cliquer = (id, x, y) => xdo("mousemove", "--window", id, String(x), String(y), "click", "1");
+// Les liaisons ouvertes entre une page et le service, vues par le systeme et non par la page.
+export const branchees = () => execFileSync("ss", ["-Htnp", "state", "established", `dport = :${PORT}`], { encoding: "utf8" }).split("\n").filter((l) => l.includes("WebKitNetwork")).length;
+
+export function capturer(dossier, nom) {
+  const f = path.join(dossier, `${nom}.png`);
+  execFileSync(PYTHON, ["-c", "import sys; from PIL import ImageGrab; ImageGrab.grab(xdisplay=sys.argv[1]).save(sys.argv[2])", ECRAN, f]);
+  return f;
+}
+
+// L'ecran, et la preuve qu'on y voit une fenetre ouverte et l'absence d'une fenetre fermee.
+export async function ouvrirEcran(verifier) {
+  lancer(outil("Xvfb"), [ECRAN, "-screen", "0", "1400x900x24", "-nolisten", "tcp"], envOutils, "Xvfb");
+  await dors(1000);
+  lancer(outil("openbox"), ["--config-file", path.join(X, "etc", "xdg", "openbox", "rc.xml")], envOutils, "openbox");
+  await dors(1000);
+  verifier(!vues("temoin").length, "aucun témoin au départ");
+  const temoin = lancer("zenity", ["--info", "--title", "temoin", "--text", "x"], envX, "temoin");
+  verifier(await attendre(() => vues("temoin").length, 8000), "témoin ouvert : vu");
+  temoin.kill();
+  verifier(await attendre(() => !vues("temoin").length, 5000), "témoin fermé : plus vu");
+  verifier(!vues("Berlioz").length, "pas encore de fenêtre Berlioz");
+}
+
+// Par le gestionnaire de fenetres, comme l'utilisateur : toutes les fenetres Berlioz, une par une.
+export async function fermer() {
+  for (const id of vues("Berlioz")) {
+    xdo("windowactivate", "--sync", id);
+    xdo("key", "alt+F4");
+    await attendre(() => !vues("Berlioz").includes(id), 5000);
+  }
+  return !vues("Berlioz").length;
+}
+
+export async function toutArreter() {
+  for (const p of lances.reverse()) if (p.exitCode === null) { p.kill(); await Promise.race([p.sorti, dors(3000)]); }
+}

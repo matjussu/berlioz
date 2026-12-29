@@ -25,11 +25,25 @@ export async function attendre(f, ms = 30_000) {
   return null;
 }
 
-// Un agent d'essai n'a pas a apparaitre sur le telephone de l'utilisateur.
 // Sans ce reglage, l'agent d'essai s'affiche dans l'application Claude de l'utilisateur, qui recoit ses permissions.
 export function preparerDossier(dossier, reglages = {}) {
   fs.mkdirSync(path.join(dossier, ".claude"), { recursive: true });
   fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ remoteControlAtStartup: false, ...reglages }));
+}
+
+let montrees = false;
+// La commande `berlioz` telle qu'une installation la pose, sur le service de ce depot. Rend son chemin.
+export function poserLanceur(base, valeurs) {
+  const commande = path.join(base, "app", "berlioz");
+  fs.mkdirSync(path.dirname(commande), { recursive: true });
+  fs.copyFileSync(new URL("../../paquet/berlioz", import.meta.url), commande);
+  fs.chmodSync(commande, 0o755);
+  // Les trois qui decident du compte Claude Code des agents : montrees avant chaque essai.
+  const v = { HOME: process.env.HOME, PATH: process.env.PATH, ...(process.env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR } : {}), BERLIOZ_NODE: process.execPath, BERLIOZ_SERVICE: PROGRAMME, ...valeurs };
+  fs.writeFileSync(path.join(base, "lanceur.conf"), Object.entries(v).map(([n, x]) => `${n}=${x}\n`).join(""));
+  if (!montrees) console.log(`     lanceur : HOME=${v.HOME} CLAUDE_CONFIG_DIR=${v.CLAUDE_CONFIG_DIR ?? "(absent)"} PATH=${v.PATH}`);
+  montrees = true;
+  return commande;
 }
 
 // Le terminal deplace le curseur au lieu d'ecrire des espaces : on compare sans blancs.

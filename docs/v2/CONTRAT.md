@@ -158,7 +158,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 | `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte (la confiance dans un dossier, par exemple) |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
-| `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
+| `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
 
@@ -314,15 +314,47 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 
 **La fenêtre native** (`coque/`, Tauri) est un cadre autour de cette page. Elle joint le service par sa porte locale (`service.sock`, dans un dossier que l'utilisateur seul peut écrire : un programme qui aurait repris le port ne reçoit pas le jeton), le lance par le geste `demarrer` s'il est absent, et dit en une phrase ce qui manque sinon. La page n'y a aucun droit : ni plugin, ni commande, ni capacité. Un lien `http` ou `https` vers une autre adresse est intercepté par la coque et confié au navigateur de l'utilisateur ; toute autre adresse est ignorée. Fermer la fenêtre n'arrête qu'elle. **Prouvé** le 29/12 sous Linux, sur un écran virtuel (`recette/fenetre.mjs`). **À essayer** : Mac.
 
-**Le service qui dure** : `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_DOSSIER` et `BERLIOZ_PORT`.
+**Le service qui dure** : `berlioz <geste>` une fois installé ; dans le dépôt, `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_DOSSIER` et `BERLIOZ_PORT`.
 
 - sans geste : au premier plan. Sort en 2 si un service tourne déjà sur ce dossier ou si le port est pris.
 - `demarrer` : détaché de qui le lance, journal dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
 - `arreter` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
 - `etat [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
-- Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et note la coupure au journal de sa fiche. Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. **Prouvé** le 29/12 (`recette/durable.mjs`).
+- Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et note la coupure au journal de sa fiche. Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. Un message de Berlioz ou une automatisation qui lui est destiné attend que cette relance soit remise ou abandonnée ; l'utilisateur, lui, passe devant. **Prouvé** le 29/12 (`recette/durable.mjs`).
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358.
-- `session [poser|retirer|voir]` : démarrer avec la session de l'utilisateur. Linux : `~/.config/systemd/user/berlioz.service`. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. Y sont gardés `HOME`, `PATH` et `CLAUDE_CONFIG_DIR` du moment de la pose : la session du bureau peut en avoir d'autres, donc un autre compte Claude Code. **Prouvé** le 29/12 par une unité passagère aux mêmes réglages (`recette/durable.mjs`) : service et agents tués d'un coup, tout revient sans doublon. La pose réelle, le vrai redémarrage du PC et le Mac : **à essayer**.
+- `session [poser|retirer|voir]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `lanceur.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Le vrai redémarrage du PC et le Mac : **à essayer**.
+- `diagnostic` : les valeurs figées, puis ce que Berlioz trouve vraiment avec elles (Node, Claude Code et sa version, compte connecté ou non, service, page, bibliothèques de la fenêtre, démarrage avec la session, trousseau). Code 1 s'il y a quelque chose à corriger. Ni jeton, ni adresse de compte, ni valeur ajoutée à la main : seuls les noms de celles-ci.
+
+**L'installation** (Linux, `paquet/`). Tout est sous `~/.local/share/berlioz/` :
+
+```
+lanceur.conf          les valeurs figées ; se corrige à la main
+pose                  ce qui est posé hors de ce dossier, pour le retirer
+berlioz.service       seulement après `berlioz session poser`
+app/                  remplacé entier à chaque mise à jour
+  berlioz             la commande, `~/.local/bin/berlioz` est un lien vers elle
+  berlioz-fenetre     la fenêtre native ; fenetre/ : la page
+  service/            le service et ses dépendances d'exécution
+  node/               Node, dans l'archive « avec-node »
+  version             version, commit, système, minimum de Node et de Claude Code
+```
+
+Et deux choses dehors : `~/.local/bin/berlioz` et `~/.local/share/applications/eu.berlioz.fenetre.desktop`.
+
+- `lanceur.conf` : une ligne `NOM=valeur` par valeur, prise à la lettre, sans guillemets. `HOME`, `PATH`, `CLAUDE_CONFIG_DIR` s'il existait, `BERLIOZ_DOSSIER`, `BERLIOZ_PORT`, `BERLIOZ_NODE`, `BERLIOZ_SERVICE`, `BERLIOZ_FENETRE`. Toute autre ligne en majuscules est passée au service. C'est la seule source : la fenêtre native, les gestes et la session passent par la commande `berlioz`, qui la lit. Le bureau peut avoir un autre `HOME` et un autre `PATH`, donc un autre compte Claude Code : ils ne comptent pas.
+- La fenêtre native garde, elle, l'environnement du bureau, pour ouvrir les liens dans le bon navigateur.
+- `berlioz` seul ouvre la fenêtre ; `berlioz <geste>` : les gestes ci-dessus ; `berlioz service` : le service au premier plan ; `berlioz retirer`.
+- Node, Claude Code ou le service déplacés : le geste et la fenêtre disent lequel, où il était, et de relancer l'installation ou de corriger `lanceur.conf`.
+- `sh installer.sh ARCHIVE` : un fichier, une adresse `https`, ou l'adresse d'une version publiée (`…/releases/latest/download`, l'archive « avec-node » du système y est prise). Une archive téléchargée est comparée à son `.sha256`. Tout ce qui manque est dit d'un coup, et rien n'est posé. Jamais de `sudo`.
+- Une deuxième installation est une mise à jour : service arrêté, `app/` remplacé, service relancé s'il tournait. Agents, réglages et corrections de `lanceur.conf` restent ; seule une valeur qui ne marche plus est refaite. Si la nouvelle version ne démarre pas, l'ancienne revient.
+- `berlioz retirer` enlève ce qui est listé plus haut et dit ce qui reste : le dossier de Berlioz, les `.berlioz/` des projets, la mémoire de la fenêtre (`eu.berlioz.fenetre` dans les données et le cache de l'utilisateur), les accès du trousseau.
+- L'installation n'écrit ni dans `~/.claude`, ni dans le dossier de Berlioz. **Prouvé** le 29/12 (`recette/installation.mjs`). Mac : l'archive se fabriquerait, l'installation n'est pas écrite.
+
+**L'accès à distance de Claude Code**. Berlioz ne change pas ce réglage. S'il est actif pour toutes les sessions (`/config`, ou `remoteControlAtStartup` dans les réglages de l'utilisateur), chaque agent de Berlioz apparaît dans l'application Claude de l'utilisateur, sous son nom Berlioz (celui de `--name`), et seulement pour son compte. Un `false` dans les réglages d'un projet l'en retire. C'est ce que dit la documentation de Claude Code, lue le 29/12.
+
+- Une permission acceptée dans l'application est suivie comme une réponse au terminal : l'agent reprend, la question disparaît (mesuré le 29/12, une fois).
+- Un message écrit dans l'application devrait arriver comme un message de l'utilisateur, donc prévenir le principal (section 7). **À essayer**.
+- Le renommer là-bas change le titre de la session, pas le nom de l'agent dans Berlioz. Ce que devient alors `SendMessage` vers son ancien nom : **à essayer**.
 
 L'enveloppe des messages :
 
@@ -383,7 +415,8 @@ L'enveloppe des messages :
 - `src/v2/` et `v2.html` : la nouvelle fenêtre, servie par `pnpm dev` à `http://localhost:1420/v2.html`. Voie écrans. Les écrans actuels (`src/components/roster/`) servent de carrière : on y prend, on ne les modifie pas.
 - `docs/v2/` : ce contrat et le cadrage.
 - `coque/` : la fenêtre native. `pnpm build:fenetre` construit la page et la coque. `src-tauri/` reste celle de l'ancienne version jusqu'à la bascule.
-- Les recettes (`service/recette/*.mjs`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
+- `paquet/` : la commande `berlioz`, l'installation, le retrait, et `node paquet/construire.mjs [--avec-node]`, qui fabrique l'archive du système où il tourne dans `paquet/sortie/` et refuse celle qui garde une trace de la machine. `.github/workflows/paquets.yml` ferait de même pour Linux et Mac, à la main, sans rien publier ; jamais exécuté.
+- Les recettes (`service/recette/`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
 - Le dossier de Berlioz se déplace par la variable `BERLIOZ_DOSSIER`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
 
 ## 14. Ce que le contrat ne fixe pas

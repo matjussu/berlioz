@@ -63,36 +63,92 @@ test("demarrer : ce qui manque est dit en une phrase", async () => {
   assert.deepEqual([r.code, new RegExp(`le port ${m.env.BERLIOZ_PORT} est déjà pris`).test(r.dit)], [1, true], r.dit);
 });
 
-const PIEGE = { dossier: "/tmp/a b/100%/$HOME \"x\"&<y>", port: 8791, env: { PATH: "/opt/n o/bin:/usr/bin", HOME: "/home/a b" } };
+// La commande posee par l'installation, avec un faux service qui dit ce qu'il recoit.
+function installer(valeurs) {
+  const base = path.join(neuf(), "a b $HOME \"x\"");
+  const app = path.join(base, "app");
+  fs.mkdirSync(app, { recursive: true });
+  fs.copyFileSync(new URL("../../paquet/berlioz", import.meta.url), path.join(app, "berlioz"));
+  fs.writeFileSync(path.join(app, "service.mjs"), "console.log(JSON.stringify({ args: process.argv.slice(2), env: process.env }))");
+  fs.writeFileSync(path.join(app, "berlioz-fenetre"), "#!/bin/sh\nprintf '%s|' \"$HOME\" \"$BERLIOZ_DOSSIER\" \"$BERLIOZ_COMMANDE\" \"${BERLIOZ_NODE-absent}\"\n", { mode: 0o755 });
+  const v = { HOME: "/tmp/ma maison", PATH: "/opt/n o/bin:/usr/bin:/bin", BERLIOZ_DOSSIER: "/tmp/$(id) `id` \\ \"é\"  ", BERLIOZ_NODE: process.execPath, BERLIOZ_SERVICE: path.join(app, "service.mjs"), ...valeurs };
+  fs.writeFileSync(path.join(base, "lanceur.conf"), `# commentaire\n\n${Object.entries(v).map(([n, x]) => `${n}=${x}`).join("\n")}`);
+  const lien = path.join(neuf(), "berlioz");
+  fs.symlinkSync(path.join(app, "berlioz"), lien);
+  const env = { HOME: "/tmp/bureau", PATH: "/usr/bin:/bin", CLAUDE_CONFIG_DIR: "/tmp/autre", BERLIOZ_DOSSIER: "/tmp/autre", LANG: "C.UTF-8" };
+  return { v, base, app, lancer: (...a) => spawnSync(lien, a, { env, encoding: "utf8" }) };
+}
+
+test("commande berlioz : les valeurs figees l'emportent, prises a la lettre", () => {
+  const { v, app, lancer } = installer();
+  const r = JSON.parse(lancer("etat", "--json").stdout);
+  assert.deepEqual(r.args, ["etat", "--json"]);
+  for (const [n, x] of Object.entries(v)) assert.equal(r.env[n], x, n);
+  // Celle du bureau, que le fichier ne donne pas, ne passe pas.
+  assert.equal(r.env.CLAUDE_CONFIG_DIR, undefined);
+  assert.deepEqual(JSON.parse(lancer("service").stdout).args, []);
+  // La fenetre garde l'environnement du bureau ; elle ne recoit que de quoi joindre et lancer le service.
+  assert.equal(lancer().stdout, `/tmp/bureau|${v.BERLIOZ_DOSSIER}|${app}/berlioz|absent|`);
+});
+
+test("commande berlioz : ce qui a bouge est dit, avec quoi faire", () => {
+  const sansNode = installer({ BERLIOZ_NODE: "/absent/node" });
+  const r = sansNode.lancer("demarrer");
+  assert.deepEqual([r.status, r.stderr.includes("/absent/node") && r.stderr.includes("Relance l'installation")], [1, true], r.stderr);
+  assert.match(sansNode.lancer("diagnostic").stdout, /HOME=\/tmp\/ma maison/);
+  assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("etat").stderr, /service est introuvable \(\/absent\/x\.mjs\)/);
+  const { base, lancer } = installer();
+  fs.rmSync(path.join(base, "lanceur.conf"));
+  assert.match(lancer("etat").stderr, /lanceur\.conf est introuvable/);
+  assert.equal(lancer().stdout.split("|")[1], "");
+});
+
+test("diagnostic : dit ce qui ne va pas, sans secret ni valeur ajoutee", async () => {
+  const m = await monter();
+  const conf = path.join(m.racine, "lanceur.conf");
+  fs.writeFileSync(conf, "HOME=x\nBERLIOZ_CLAUDE_ARGS=valeur-cachee\nCLE_API=valeur-cachee\n");
+  // `claude auth status` repond avec l'adresse du compte.
+  const claude = (dit) => fs.writeFileSync(path.join(m.racine, "bin", "claude"), `#!/bin/sh\n[ "$1" = --version ] && echo ${dit} || echo '{"loggedIn":false,"email":"a@b.test"}'\n`);
+  claude("2.1.100");
+  Object.assign(m.env, { BERLIOZ_LANCEUR: conf, DBUS_SESSION_BUS_ADDRESS: "unix:path=/absent", BERLIOZ_FENETRE: "/absent" });
+  const r = m.geste("diagnostic");
+  assert.equal(r.code, 1);
+  for (const x of [/Claude Code : +À CORRIGER, 2\.1\.100/, /son compte : +À CORRIGER, pas connecté/, /page de la fenêtre : +À CORRIGER/, /ajoutées à la main : BERLIOZ_CLAUDE_ARGS, CLE_API/, /trousseau : +ne répond pas/, /3 point\(s\) à corriger/]) assert.match(r.dit, x);
+  assert.doesNotMatch(r.dit, /valeur-cachee|a@b\.test/);
+});
+
+const PIEGE = { dossier: "/tmp/a b/100%/$HOME \"x\"&<y>", commande: "/tmp/a b/100%/$HOME \"x\"&<y>/app/berlioz" };
 
 test("session : l'unite systemd est acceptee, chemins difficiles compris", (t) => {
-  const f = path.join(neuf(), "berlioz.service");
-  fs.writeFileSync(f, uniteSystemd(PIEGE));
   if (spawnSync("systemd-analyze", ["--version"]).error) return t.skip("systemd absent");
-  const verifier = (x) => spawnSync("systemd-analyze", ["--user", "verify", x], { encoding: "utf8" });
-  const r = verifier(f);
+  // systemd verifie que le programme existe : on le pose sous un nom aussi difficile.
+  const commande = path.join(neuf(), "a b 100% $HOME \"x\"&", "berlioz");
+  fs.mkdirSync(path.dirname(commande));
+  fs.writeFileSync(commande, "#!/bin/sh\n", { mode: 0o755 });
+  const verifier = (texte) => {
+    const f = path.join(neuf(), "berlioz.service");
+    fs.writeFileSync(f, texte);
+    return spawnSync("systemd-analyze", ["--user", "verify", f], { encoding: "utf8" });
+  };
+  const r = verifier(uniteSystemd({ commande }));
   // Seules les lignes sur ce fichier comptent : les unites de la machine ont leurs propres defauts.
   assert.deepEqual([r.status, r.stderr.split("\n").filter((x) => x.includes("berlioz"))], [0, []]);
   // Le controle sait refuser.
-  const faux = path.join(neuf(), "berlioz.service");
-  fs.writeFileSync(faux, uniteSystemd(PIEGE).replace(/^ExecStart=.*$/m, "ExecStart=/absent/node x"));
-  assert.notEqual(verifier(faux).status, 0);
-  assert.ok(uniteSystemd(PIEGE).includes('Environment="HOME=/home/a b"'));
-  assert.ok(uniteSystemd(PIEGE).includes('Environment="BERLIOZ_DOSSIER=/tmp/a b/100%%/$HOME \\"x\\"&<y>"'));
+  assert.notEqual(verifier(uniteSystemd({ commande }).replace("/bin/sh", "/absent/sh")).status, 0);
 });
 
 test("session : l'agent launchd se relit tel quel", () => {
   const lu = JSON.parse(execFileSync("python3", ["-I", "-c", "import plistlib,sys,json; print(json.dumps(plistlib.loads(sys.stdin.buffer.read())))"], { input: agentLaunchd(PIEGE), encoding: "utf8" }));
-  assert.deepEqual(lu.ProgramArguments, [process.execPath, PROGRAMME]);
-  assert.deepEqual(lu.EnvironmentVariables, { HOME: PIEGE.env.HOME, PATH: PIEGE.env.PATH, BERLIOZ_DOSSIER: PIEGE.dossier, BERLIOZ_PORT: "8791" });
+  assert.deepEqual(lu.ProgramArguments, [PIEGE.commande, "service"]);
   assert.deepEqual([lu.RunAtLoad, lu.KeepAlive], [true, { SuccessfulExit: false }]);
 });
 
 test("session : poser puis retirer ne laisse rien", () => {
   for (const systeme of ["linux", "darwin"]) {
     const personnel = neuf();
+    const commande = path.join(personnel, "berlioz", "app", "berlioz");
     const lances = [];
-    const g = gestesSession({ dossier: "/tmp/b", port: 8791, env: { PATH: "/usr/bin" }, systeme, personnel, lancer: (c, a) => lances.push([c, ...a].join(" ")) });
+    const g = gestesSession({ dossier: "/tmp/b", commande, systeme, personnel, lancer: (c, a) => lances.push([c, ...a].join(" ")) });
     assert.ok(g.fichier.startsWith(personnel));
     assert.equal(g.posee(), false);
     g.poser();
@@ -100,7 +156,12 @@ test("session : poser puis retirer ne laisse rien", () => {
     g.retirer();
     g.retirer();
     assert.equal(g.posee(), false);
-    assert.deepEqual(lances, systeme === "darwin" ? [] : ["systemctl --user daemon-reload", "systemctl --user enable berlioz.service", "systemctl --user disable berlioz.service", "systemctl --user daemon-reload"]);
+    assert.deepEqual(lances, systeme === "darwin" ? [] : [`systemctl --user enable ${personnel}/berlioz/berlioz.service`, "systemctl --user disable berlioz.service"]);
   }
-  assert.throws(() => gestesSession({ dossier: "/tmp/b", port: 1, systeme: "win32" }), /Linux et sur Mac/);
+  // systemd refuse : rien ne fait croire que c'est pose.
+  const g = gestesSession({ dossier: "/tmp/b", commande: path.join(neuf(), "app", "berlioz"), systeme: "linux", lancer: () => { throw new Error("non"); } });
+  assert.throws(() => g.poser(), /pas accepté/);
+  assert.equal(g.posee(), false);
+  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "/x", systeme: "win32" }), /Linux et sur Mac/);
+  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "", systeme: "linux" }), /une fois Berlioz installé/);
 });
