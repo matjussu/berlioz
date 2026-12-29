@@ -7,7 +7,7 @@
     "dev": "vite",
     "dev:v2": "vite --port 1421",
     "test:v2": "node --test src/v2/*.test.mjs",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && vite build --mode v2",
     "preview": "vite preview",
     "tauri": "tauri",
     "bridge": "node sidecar/src/dev-bridge.mjs",

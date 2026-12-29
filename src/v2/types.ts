@@ -56,7 +56,8 @@ export type Faits = {
 export type Sections = {
   objectif: string;
   taches: Tache[];
-  attente: { type: "ordre" | "reponse"; question: string | null } | null;
+  /** `agent` : celui qu'il attend, tel que l'agent l'a écrit ; null s'il ne l'a pas nommé. */
+  attente: { type: "ordre" | "reponse" | "agent"; question: string | null; agent?: string | null } | null;
   journal: string[];
   /** Le texte sous chacun des cinq titres, ceux qui manquent sont absents. */
   compte_rendu: Record<string, string>;
@@ -105,6 +106,9 @@ export type Compris = { nom: string; phrase: string; horaire: Horaire | null; ci
 /** `fichier.lire`. */
 export type Fichier = { chemin: string; nom: string; taille: number; texte: string; tronque: boolean };
 
+/** `dossiers.lister` : les sous-dossiers visibles, sous le dossier personnel. */
+export type Dossiers = { chemin: string; parent: string | null; dossiers: string[] };
+
 /** Une ligne de `projets.lister`. */
 export type ResumeProjet = { nom: string; dossier: string; missions_ouvertes: number; derniere_activite: string | null };
 export type MissionProjet = Pick<Faits, "titre" | "agent" | "etat" | "ouverte" | "close" | "sans_fin"> & { fiche: string };
@@ -114,10 +118,9 @@ export type Projet = ResumeProjet & {
   liens: Lien[];
   documents: { nom: string; chemin: string }[];
   missions: MissionProjet[];
-  /** Les trois suivants arrivent avec l'ordre 04 du moteur : absents avant. */
-  ou_en_est_on?: { texte: string; heure: string } | null;
-  decisions?: { date: string | null; texte: string }[];
-  artefacts?: { nom: string; chemin: string; type: string }[];
+  ou_en_est_on: { texte: string; heure: string } | null;
+  decisions: { date: string | null; texte: string }[];
+  artefacts: { nom: string; chemin: string; type: string }[];
   /** Ce que la dernière mission close a laissé. */
   reste: { agent: string; lignes: string[] } | null;
   git: { commits: { sha: string; heure: string; auteur: string; sujet: string }[]; langages: { nom: string; pct: number }[] } | null;

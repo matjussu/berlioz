@@ -1,5 +1,6 @@
 // Ce que la fenêtre lit d'une fiche de mission (contrat, section 3). Fonctions pures.
 
+import { estAllume } from "./agents.ts";
 import type { EtatTache, FicheAgent, LigneCourrier, Mission, Tache } from "./types.ts";
 
 export const LIBELLE_TACHE: Record<EtatTache, string> = {
@@ -33,6 +34,16 @@ export function bande(m: Mission): { enCours: string | null; autres: number; ens
     autres: Math.max(0, actives.length - 1),
     ensuite: parEtat(m, "a-faire")[0]?.texte ?? null,
   };
+}
+
+/** L'agent qu'un autre attend, ou null. La ligne « Attente » reste écrite pendant que l'agent
+ *  travaille : on ne la croit que si celui qu'elle nomme est connu et allumé (vu le 29/12/2026,
+ *  « un agent : relecteur (pas encore allumé) » en plein tour). Le nom s'écrit entier ou court. */
+export function attendu(agent: FicheAgent, mission: Mission | undefined, agents: FicheAgent[]): FicheAgent | null {
+  const a = mission?.sections.attente;
+  if (agent.etat !== "travaille" || a?.type !== "agent" || !a.agent) return null;
+  const fiche = agents.find((x) => x.nom === a.agent) ?? agents.find((x) => x.nom === `${agent.nom}.${a.agent}`);
+  return fiche && estAllume(fiche) ? fiche : null;
 }
 
 export type MissionOuverte = { agent: FicheAgent; mission: Mission };
