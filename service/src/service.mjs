@@ -1,0 +1,49 @@
+// L'assemblage : la porte des signaux, les agents, les fenetres.
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+import { Agents } from "./agents.mjs";
+import { ouvrirFenetres } from "./fenetre.mjs";
+import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
+import { ClaudeCode } from "./harnais/claude-code.mjs";
+import { ouvrirPorte, porteOccupee, viderAttente } from "./porte.mjs";
+import { ouvrirTerminal } from "./terminal.mjs";
+
+const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
+
+export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "" }) {
+  const l = lieux(path.resolve(dossier));
+  preparerLieux(l);
+  if (await porteOccupee(l.porte)) throw new Error(`un service tourne déjà sur ${l.dossier}`);
+
+  const cc = new ClaudeCode({ lieux: l, ouvrirTerminal });
+  const harnais = { [cc.nom]: cc };
+  let fenetres = null;
+  const agents = new Agents({ lieux: l, harnais, noter, sabotage, emettre: (e, p) => fenetres?.emettre(e, p) });
+
+  // Le jeton survit a un redemarrage : les fenetres ouvertes se rebranchent seules.
+  let jeton = null;
+  try { jeton = lireJson(l.service)?.jeton; } catch { /* illisible : on en refait un */ }
+  if (typeof jeton !== "string" || jeton.length < 32) jeton = randomBytes(24).toString("hex");
+
+  const versions = Promise.all(Object.values(harnais).map(async (h) => ({ nom: h.nom, version: await h.version() })));
+  const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
+
+  // Le port d'abord : s'il est pris, rien n'a encore ete lance.
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat });
+  const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
+  vider();
+  const porte = await ouvrirPorte(l.porte, (e) => agents.recevoir(e), noter);
+  ecrireJson(l.service, { port: fenetres.port, jeton });
+  const minuterie = setInterval(vider, 5000);
+
+  const reprise = agents.reprendreTous();
+  return {
+    port: fenetres.port, jeton, agents, reprise,
+    async arreter() {
+      clearInterval(minuterie);
+      await agents.arreter();
+      porte.fermer();
+      fenetres.fermer();
+    },
+  };
+}

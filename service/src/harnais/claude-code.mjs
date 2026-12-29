@@ -1,0 +1,366 @@
+// Le harnais Claude Code : seul endroit du service qui connait ce programme.
+// Il offre les gestes du contrat (section 9) : lancer, reprendre, ecrire, signaux, eteindre, jauge.
+//
+// Comportements mesures le 29/12/2026 sur Claude Code 2.1.358 (haiku, dossier de test) :
+// - une session sans aucun message n'a pas de conversation sur disque : --resume sort en 1 ;
+// - une interruption (Echap) et un refus de permission n'emettent AUCUN signal, pas meme
+//   Notification apres 64 s ; la conversation porte alors « [Request interrupted by user » ;
+// - une permission accordee ne se signale qu'a la fin de l'outil (PostToolUse) ;
+// - Ctrl+C interrompt le tour, un deuxieme vide la ligne ou quitte ; SIGHUP et SIGTERM emettent
+//   SessionEnd (raison « other »), SIGKILL n'emet rien ; /clear emet SessionEnd (« clear ») puis
+//   SessionStart avec une nouvelle session.
+import { execFile } from "node:child_process";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ecrireJson, lireJson } from "../fichiers.mjs";
+
+const PROGRAMME_SIGNAL = fileURLToPath(new URL("../../bin/berlioz-signal.cjs", import.meta.url));
+const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+const debut = (t, n = 200) => String(t ?? "").slice(0, n);
+
+// ---- Parties pures ----------------------------------------------------------------------------
+
+const cite = (t) => `'${String(t).replaceAll("'", `'\\''`)}'`;
+
+export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null } = {}) {
+  const appel = (plus = {}, matcher) => [
+    { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: node, args: [signal], timeout: 5, ...plus }] },
+  ];
+  return {
+    hooks: {
+      SessionStart: appel(),
+      UserPromptSubmit: appel(),
+      PreToolUse: appel(),
+      // Ne servent qu'a clore une permission : l'agent n'attend pas leur reponse.
+      PostToolUse: appel({ async: true }),
+      PostToolUseFailure: appel({ async: true }),
+      PermissionRequest: appel(),
+      Stop: appel(),
+      StopFailure: appel(),
+      Notification: appel({}, "idle_prompt"),
+      SessionEnd: appel(),
+    },
+    // Memes marges et meme cadence que la ligne d'etat de l'utilisateur.
+    statusLine: { ...(ligneEtat ?? {}), type: "command", command: `${cite(node)} ${cite(signal)} ligne-etat` },
+  };
+}
+
+// Une permission et la fin de son outil se reconnaissent a leur contenu : le signal de permission
+// ne porte pas l'identifiant de l'outil. Les reponses a un questionnaire s'ajoutent a son entree.
+const cleOutil = (c) =>
+  JSON.stringify([c.tool_name, c.tool_name === "AskUserQuestion" ? c.tool_input?.questions : c.tool_input]);
+
+function questionPermission(c) {
+  const e = c.tool_input ?? {};
+  if (c.tool_name === "AskUserQuestion") return debut(e.questions?.[0]?.question || "Une question", 300);
+  const objet = e.command ?? e.file_path ?? e.url ?? e.query ?? e.description ?? "";
+  return debut(`Permission demandée : ${c.tool_name}${objet ? ` (${String(objet).split("\n")[0]})` : ""}`, 300);
+}
+
+// Du signal de Claude Code au signal de Berlioz (contrat, section 6). null : rien a en dire.
+export function traduire(c) {
+  const sousAgent = c.agent_id ? { sous_agent: true } : {};
+  switch (c.hook_event_name) {
+    case "SessionStart":
+      return { signal: "allume", session: c.session_id, modele: c.model ?? null, source: c.source };
+    case "UserPromptSubmit": {
+      const pair = /^\s*<cross-session-message\b[^>]*?\bfrom-name="([^"]*)"[^>]*>\s*/.exec(c.prompt ?? "");
+      return {
+        signal: "message",
+        auteur: pair ? pair[1] : "utilisateur",
+        debut: debut(pair ? c.prompt.slice(pair[0].length) : c.prompt),
+      };
+    }
+    case "PreToolUse":
+      return {
+        signal: "outil", outil: c.tool_name, ...sousAgent,
+        ...(c.tool_name === "SendMessage" ? { vers: String(c.tool_input?.to ?? ""), debut: debut(c.tool_input?.message) } : {}),
+      };
+    case "PostToolUse":
+    case "PostToolUseFailure":
+      return { signal: "outil-fini", outil: c.tool_name, cle: cleOutil(c), ...sousAgent };
+    case "PermissionRequest":
+      return { signal: "demande", outil: c.tool_name, cle: cleOutil(c), question: questionPermission(c),
+        // Un questionnaire peut compter plusieurs questions : une touche Entree ne le clot pas.
+        ...(c.tool_name === "AskUserQuestion" ? { questionnaire: true } : {}), ...sousAgent };
+    case "Stop":
+      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, reponse: debut(c.last_assistant_message, 500) };
+    case "StopFailure":
+      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "erreur") };
+    case "Notification":
+      return c.notification_type === "idle_prompt" ? { signal: "attend" } : null;
+    case "SessionEnd":
+      return { signal: "eteint", raison: c.reason ?? null, ...(["clear", "resume"].includes(c.reason) ? { continue: true } : {}) };
+    default:
+      return null;
+  }
+}
+
+const pct = (v) => (typeof v === "number" ? v : null);
+
+export function lireJauge(c) {
+  const q = c.rate_limits;
+  return {
+    contexte_pct: pct(c.context_window?.used_percentage),
+    modele: c.model?.display_name ?? c.model?.id ?? null,
+    effort: c.effort?.level ?? null,
+    quota: q ? { cinq_heures_pct: pct(q.five_hour?.used_percentage), semaine_pct: pct(q.seven_day?.used_percentage) } : null,
+  };
+}
+
+// Le texte tape chez l'agent ne porte aucune touche de commande : un message ne doit pouvoir ni
+// interrompre l'agent ni valider autre chose que lui-meme. « \n » reste un saut de ligne dans la
+// saisie ; seul « \r » envoie.
+export const texteTapable = (t) =>
+  t.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, "");
+
+// L'environnement d'une session Claude Code ne doit pas passer a celles que le service lance :
+// elles se prendraient pour ses filles. Noms releves le 29/12/2026 dans une session 2.1.358.
+const HERITAGE = [
+  "CLAUDECODE", "AI_AGENT", "CLAUDE_PID", "CLAUDE_EFFORT", "NoDefaultCurrentDirectoryInExePath",
+  "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_MESSAGING_SOCKET",
+  "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_BRIDGE_SESSION_ID", "CLAUDE_CODE_PERSONS_COREDUMP_FILTER",
+  "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+  "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH", "TMUX", "TMUX_PANE",
+];
+
+// ---- Le harnais -------------------------------------------------------------------------------
+
+const ECHAP = new Set(["\x1b", "\x1b[27u", "\x03", "\x1b[99;5u"]);
+const VALIDATION = /^(?:\r|\x1b\[13u|[1-9])$/;
+
+export class ClaudeCode {
+  nom = "claude-code";
+  #lieux;
+  #ouvrirTerminal;
+  #emetteur = new EventEmitter();
+  #agents = new Map(); // nom -> { terminal, jauge, tour, file }
+
+  constructor({ lieux, ouvrirTerminal, env = process.env }) {
+    this.#lieux = lieux;
+    this.#ouvrirTerminal = ouvrirTerminal;
+    this.env = env;
+    this.config = env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+    // Arguments ajoutes a chaque lancement, pour les essais : une liste JSON.
+    this.argsEnPlus = env.BERLIOZ_CLAUDE_ARGS ? JSON.parse(env.BERLIOZ_CLAUDE_ARGS) : [];
+  }
+
+  #programme() {
+    const env = this.env;
+    const candidats = [
+      env.BERLIOZ_CLAUDE,
+      ...(env.PATH ?? "").split(path.delimiter).filter(Boolean).map((d) => path.join(d, "claude")),
+      // Un service systeme n'a pas le PATH du terminal de l'utilisateur.
+      path.join(path.dirname(process.execPath), "claude"),
+      path.join(os.homedir(), ".local", "bin", "claude"),
+      "/opt/homebrew/bin/claude", "/usr/local/bin/claude",
+    ].filter(Boolean);
+    for (const c of candidats) {
+      try { fs.accessSync(c, fs.constants.X_OK); return c; } catch { /* suivant */ }
+    }
+    throw new Error("Claude Code est introuvable sur cette machine");
+  }
+
+  version() {
+    return new Promise((ok) => {
+      let programme;
+      try { programme = this.#programme(); } catch { return ok(null); }
+      execFile(programme, ["--version"], { timeout: 10_000 }, (e, sortie) => ok(e ? null : sortie.trim().split(" ")[0]));
+    });
+  }
+
+  // ---- les gestes ----
+
+  lancer(agent, consigne = null, tailleTerminal = {}) {
+    return this.#demarrer(agent, consigne, [], tailleTerminal);
+  }
+
+  reprendre(agent, consigne = null, tailleTerminal = {}) {
+    // Un agent ouvert sans qu'on lui ait jamais parle n'a rien a reprendre : il repart neuf.
+    const args = agent.session && this.#conversation(agent.session) ? ["--resume", agent.session] : [];
+    return this.#demarrer(agent, consigne, args, tailleTerminal);
+  }
+
+  // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
+  ecrire(agent, texte, { entree = true } = {}) {
+    const a = this.#agents.get(agent.nom);
+    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} n'est pas allumé`));
+    const propre = texteTapable(texte);
+    a.file = a.file.catch(() => {}).then(async () => {
+      // Par petits morceaux : une longue arrivee d'un seul tenant serait prise pour un collage.
+      for (let i = 0; i < propre.length; i += 100) {
+        a.terminal.frapper(propre.slice(i, i + 100));
+        await dors(10);
+      }
+      if (entree) {
+        await dors(200);
+        a.terminal.frapper("\r");
+      }
+    });
+    return a.file;
+  }
+
+  signaux(agent, ecouteur) {
+    this.#emetteur.on(agent.nom, ecouteur);
+    return () => this.#emetteur.off(agent.nom, ecouteur);
+  }
+
+  jauge(agent) {
+    return this.#agents.get(agent.nom)?.jauge ?? null;
+  }
+
+  // Deux Ctrl+C d'abord : le premier interrompt le tour ou ferme une question ouverte, le second
+  // vide la ligne de saisie. Sans eux, « /exit » s'ajouterait a un brouillon et partirait comme
+  // un message (mesure du 29/12/2026), et son Entree validerait une permission en attente.
+  async eteindre(agent) {
+    const t = this.#agents.get(agent.nom)?.terminal;
+    if (!t?.vivant) return;
+    const parti = (ms) => Promise.race([t.fin.then(() => true), dors(ms).then(() => false)]);
+    for (const touche of ["\x03", "\x03"]) {
+      t.frapper(touche);
+      if (await parti(400)) return;
+    }
+    t.frapper("/exit");
+    await dors(200);
+    t.frapper("\r");
+    if (await parti(5000)) return;
+    t.tuer("SIGTERM");
+    if (await parti(4000)) return;
+    t.tuer("SIGKILL");
+    await t.fin;
+  }
+
+  // ---- ce que le programme signale ----
+
+  // Appele par le service pour chaque enveloppe de `berlioz-signal`. Rend la reponse a l'agent.
+  recevoir(nom, genre, charge) {
+    const a = this.#agents.get(nom);
+    if (genre === "ligne-etat") {
+      const jauge = lireJauge(charge);
+      if (a && JSON.stringify(jauge) !== JSON.stringify(a.jauge)) {
+        a.jauge = jauge;
+        this.#emetteur.emit(nom, { signal: "jauge", ...jauge });
+      }
+      return null;
+    }
+    const s = traduire(charge);
+    if (!s) return null;
+    if (a && s.signal === "message") this.#ouvrirTour(nom, a, charge.transcript_path);
+    if (a && (s.signal === "fin-de-tour" || s.signal === "eteint")) this.#finirTour(a);
+    this.#emetteur.emit(nom, s);
+    return null;
+  }
+
+  // Ce que l'utilisateur tape dit deux choses qu'aucun signal ne dit : il interrompt, ou il repond
+  // a une permission. Une erreur ici se corrige d'elle-meme au signal suivant.
+  observerFrappe(nom, donnees) {
+    if (ECHAP.has(donnees)) this.#emetteur.emit(nom, { signal: "interruption", vu: "frappe" });
+    else if (VALIDATION.test(donnees)) this.#emetteur.emit(nom, { signal: "reponse" });
+  }
+
+  // ---- interne ----
+
+  #demarrer(agent, consigne, args, { colonnes, lignes } = {}) {
+    const programme = this.#programme();
+    const l = this.#lieux.agent(agent.nom);
+    const ligneEtat = this.#ligneEtatUtilisateur(agent.dossier);
+    ecrireJson(l.reglages, reglagesAgent({ ligneEtat }));
+    const env = { ...this.env };
+    for (const nom of Object.keys(env)) if (HERITAGE.includes(nom) || nom.startsWith("BERLIOZ_")) delete env[nom];
+    Object.assign(env, {
+      COLORTERM: "truecolor",
+      BERLIOZ_PORTE: this.#lieux.porte,
+      BERLIOZ_ATTENTE: this.#lieux.attente,
+      BERLIOZ_AGENT: agent.nom,
+      BERLIOZ_LANCEMENT: agent.lancement,
+      ...(ligneEtat ? { BERLIOZ_LIGNE_ETAT: ligneEtat.command } : {}),
+    });
+    const terminal = this.#ouvrirTerminal({
+      programme, env, colonnes, lignes, dossier: agent.dossier,
+      args: [
+        ...args, "--name", agent.nom, "--settings", l.reglages,
+        ...(consigne ? ["--append-system-prompt", consigne] : []),
+        ...this.argsEnPlus,
+      ],
+    });
+    const a = { terminal, jauge: null, tour: null, file: Promise.resolve() };
+    this.#agents.set(agent.nom, a);
+    terminal.fin.then(() => this.#finirTour(a));
+    return terminal;
+  }
+
+  #conversation(session) {
+    const projets = path.join(this.config, "projects");
+    if (!fs.existsSync(projets)) return null;
+    return fs.readdirSync(projets).map((d) => path.join(projets, d, `${session}.jsonl`)).find((f) => fs.existsSync(f)) ?? null;
+  }
+
+  // Lecture seule, dans l'ordre de priorite de Claude Code : dossier local, dossier, utilisateur.
+  #ligneEtatUtilisateur(dossier) {
+    for (const f of [
+      path.join(dossier, ".claude", "settings.local.json"),
+      path.join(dossier, ".claude", "settings.json"),
+      path.join(this.config, "settings.json"),
+    ]) {
+      let ligne = null;
+      try { ligne = lireJson(f)?.statusLine; } catch { /* reglages illisibles : Claude Code le dira */ }
+      if (ligne?.command) return ligne;
+    }
+    return null;
+  }
+
+  // Pendant un tour, on surveille la conversation : c'est la seule trace d'une interruption faite
+  // ailleurs que dans la fenetre (depuis le telephone) ou d'un refus choisi dans la liste.
+  #ouvrirTour(nom, a, conversation) {
+    this.#finirTour(a);
+    if (!conversation) return;
+    let lu = 0;
+    try { lu = fs.statSync(conversation).size; } catch { /* premier message : pas encore de fichier */ }
+    a.tour = setInterval(() => {
+      const [textes, ou] = lignesNeuves(conversation, lu);
+      lu = ou;
+      if (!textes.some(estInterruption)) return;
+      this.#finirTour(a);
+      this.#emetteur.emit(nom, { signal: "interruption", vu: "conversation" });
+    }, 2000);
+    a.tour.unref();
+  }
+
+  #finirTour(a) {
+    clearInterval(a.tour);
+    a.tour = null;
+  }
+}
+
+// Les lignes entieres ajoutees a un fichier depuis la position `depuis`.
+export function lignesNeuves(fichier, depuis) {
+  let fd;
+  try { fd = fs.openSync(fichier, "r"); } catch { return [[], depuis]; }
+  try {
+    const taille = fs.fstatSync(fd).size;
+    if (taille <= depuis) return [[], depuis];
+    const octets = Buffer.alloc(taille - depuis);
+    fs.readSync(fd, octets, 0, octets.length, depuis);
+    const fin = octets.lastIndexOf(10);
+    if (fin < 0) return [[], depuis];
+    return [octets.subarray(0, fin).toString("utf8").split("\n"), depuis + fin + 1];
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Le texte doit ouvrir un message de l'utilisateur : le meme texte cite dans un fichier lu par
+// l'agent n'est pas une interruption.
+export function estInterruption(ligne) {
+  if (!ligne.includes("[Request interrupted by user")) return false;
+  try {
+    const e = JSON.parse(ligne);
+    return e.type === "user" && !e.isSidechain && Array.isArray(e.message?.content) &&
+      e.message.content.some((b) => b.type === "text" && b.text.startsWith("[Request interrupted by user"));
+  } catch {
+    return false;
+  }
+}

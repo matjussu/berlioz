@@ -1,0 +1,81 @@
+// Les etats d'un agent (contrat, section 5), calcules a partir de ses signaux. Module pur.
+//
+// `vie` :
+//   etat, question : ce que montre la fiche ;
+//   pret     : le programme a signale son demarrage depuis son lancement ;
+//   fermee   : il a signale une vraie fermeture (pas un /clear, qui ferme la session sans quitter) ;
+//   demandes : les permissions en attente d'une reponse, la plus ancienne d'abord.
+
+export const ALLUMES = ["travaille", "t-attend", "libre"];
+export const estAllume = (etat) => ALLUMES.includes(etat);
+
+export const vieNeuve = (etat = "eteint", question = null) =>
+  ({ etat, question, pret: false, fermee: false, demandes: [] });
+
+const travaille = (v) => ({ ...v, etat: "travaille", question: null, demandes: [] });
+const libre = (v) => ({ ...v, etat: "libre", question: null, demandes: [] });
+
+function sansDemande(v, demandes) {
+  if (demandes.length === v.demandes.length) return v;
+  return demandes.length ? { ...v, demandes, question: demandes[0].question } : travaille(v);
+}
+
+export function suivant(v, s) {
+  switch (s.signal) {
+    // Pose par le service quand il lance ou reprend le programme : un tour coupe ou une permission
+    // en attente ne survivent pas a l'arret. (Chantier 2 : la ligne Attente se relira ici.)
+    case "lance":
+      return vieNeuve("libre");
+
+    case "allume":
+      // Un resume de contexte rouvre la session en plein tour : l'agent travaille toujours.
+      if (s.source === "compact") return { ...v, pret: true };
+      return { ...(v.etat === "travaille" || v.demandes.length ? libre(v) : v), pret: true };
+
+    case "message":
+      return travaille(v);
+
+    // Un sous-agent peut finir apres le tour de son agent : il ne le remet pas au travail.
+    // Une permission en attente le reste tant que rien ne dit qu'on y a repondu.
+    case "outil":
+      return s.sous_agent || v.demandes.length ? v : travaille(v);
+
+    case "demande":
+      return {
+        ...v,
+        etat: "t-attend",
+        demandes: [...v.demandes, { cle: s.cle, question: s.question, questionnaire: !!s.questionnaire }],
+        question: v.demandes[0]?.question ?? s.question,
+      };
+
+    case "outil-fini":
+      return sansDemande(v, v.demandes.filter((d) => d.cle !== s.cle));
+
+    // L'utilisateur a valide un choix dans le terminal. Sans attendre la fin de l'outil, qui peut
+    // durer, la permission est tenue pour donnee ; si elle est refusee, une interruption suit.
+    case "reponse":
+      return v.demandes[0]?.questionnaire ? v : sansDemande(v, v.demandes.slice(1));
+
+    case "interruption":
+      return v.etat === "travaille" || v.demandes.length ? libre(v) : v;
+
+    // Sans fiche de mission (chantier 2), une fin de tour rend l'agent libre.
+    case "fin-de-tour":
+      return libre(v);
+
+    case "attend":
+      return v.etat === "travaille" ? libre(v) : v;
+
+    case "eteint":
+      return s.continue ? v : { ...v, fermee: true };
+
+    // Pose par le service quand le programme a disparu. Une fermeture signalee par un programme
+    // qui n'a jamais demarre est un echec de lancement (mesure du 29/12/2026 : une reprise
+    // impossible emet SessionEnd et sort en 1).
+    case "fin-programme":
+      return { ...vieNeuve(s.demandee || (v.pret && v.fermee) ? "eteint" : "interrompu") };
+
+    default:
+      return v;
+  }
+}
