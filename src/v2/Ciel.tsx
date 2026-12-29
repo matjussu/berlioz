@@ -15,6 +15,9 @@ import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
 const AGENDA = "https://calendar.google.com/calendar/u/0/r";
 const BOITE = "https://mail.google.com/mail/u/0/#inbox";
 
+/** Rend l'agent à qui la demande est partie, ou la raison d'un refus. */
+export type DemanderEvenement = (texte: string) => Promise<{ agent: string } | { refus: string }>;
+
 export type GestesNotes = {
   ajouter: (texte: string) => Promise<boolean>;
   cocher: (id: string) => void;
@@ -120,6 +123,102 @@ function Boite({ emails, t }: { emails: Emails; t: number }) {
 
 const nonLus = (n: number) => (n === 0 ? "all read" : `${n} unread`);
 
+/** Une ligne à écrire sous l'en-tête d'une carte. */
+function Composeur({ texte, onTexte, exemple, libelle, geste, enCours, onEnvoyer, onFermer }: {
+  texte: string;
+  onTexte: (t: string) => void;
+  exemple: string;
+  libelle: string;
+  geste: string;
+  enCours?: boolean;
+  onEnvoyer: () => Promise<void>;
+  onFermer: () => void;
+}) {
+  return (
+    <form
+      className="v2-composeur"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void onEnvoyer();
+      }}
+      onKeyDown={(e) => e.key === "Escape" && onFermer()}
+    >
+      <input autoFocus className="rk-champ min-w-0 flex-1" placeholder={exemple} aria-label={libelle} readOnly={enCours} value={texte} onChange={(e) => onTexte(e.target.value)} />
+      <button type="submit" disabled={enCours || !texte.trim()} className="rk-btn rk-btn-mini flex-none">
+        {geste}
+      </button>
+      <button type="button" onClick={onFermer} aria-label="Close" className="rk-note-suppr">
+        ×
+      </button>
+    </form>
+  );
+}
+
+/** Le « + » d'Aujourd'hui. Berlioz ne sait pas écrire dans l'agenda : la demande part à l'agent
+ *  principal. On dit qu'elle est partie, jamais que l'événement existe. */
+function useDemande({ onDemander, nomme, onOuvrir }: { onDemander: DemanderEvenement; nomme: (nom: string) => string; onOuvrir: (nom: string) => void }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [texte, setTexte] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const [rendu, setRendu] = useState<Awaited<ReturnType<DemanderEvenement>> | null>(null);
+  const plus = useRetour<HTMLButtonElement>(ouvert);
+  const envoyer = async () => {
+    if (enCours || !texte.trim()) return;
+    setEnCours(true);
+    setRendu(null);
+    const r = await onDemander(texte.trim());
+    setEnCours(false);
+    setRendu(r);
+    if ("refus" in r) return;
+    setTexte("");
+    setOuvert(false);
+  };
+  const fermer = () => {
+    setOuvert(false);
+    setTexte("");
+    setRendu(null);
+  };
+  return {
+    bouton: (
+      <button
+        ref={plus}
+        type="button"
+        data-action="nouvel-evenement"
+        aria-label="New event"
+        title="Ask the main agent for a new event"
+        disabled={ouvert}
+        onClick={() => {
+          setRendu(null);
+          setOuvert(true);
+        }}
+        className="v2-plus"
+      >
+        +
+      </button>
+    ),
+    ligne: (
+      <>
+        {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Dentist, Friday at 15:00" libelle="The event, with its day and time" geste={enCours ? "Asking…" : "Ask"} enCours={enCours} onEnvoyer={envoyer} onFermer={fermer} />}
+        {rendu && "refus" in rendu && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{rendu.refus}</p>}
+        {rendu && "agent" in rendu && (
+          <p role="status" data-demande="" className="v2-composeur v2-demandee">
+            <span>
+              Asked{" "}
+              <button type="button" onClick={() => onOuvrir(rendu.agent)} className="v2-lien">
+                {nomme(rendu.agent)}
+              </button>{" "}
+              to add it.
+            </span>
+            <button type="button" onClick={() => setRendu(null)} aria-label="Close" className="rk-note-suppr">
+              ×
+            </button>
+          </p>
+        )}
+      </>
+    ),
+  };
+}
+
 function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
@@ -148,31 +247,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
           </button>
         )}
       </Entete>
-      {ouvert && (
-        <form
-          className="v2-composeur"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void ajouter();
-          }}
-          onKeyDown={(e) => e.key === "Escape" && fermer()}
-        >
-          <input
-            autoFocus
-            className="rk-champ min-w-0 flex-1"
-            placeholder="Your note…"
-            aria-label="Text of the note"
-            value={texte}
-            onChange={(e) => setTexte(e.target.value)}
-          />
-          <button type="submit" disabled={!texte.trim()} className="rk-btn rk-btn-mini flex-none">
-            Add
-          </button>
-          <button type="button" onClick={fermer} aria-label="Close" className="rk-note-suppr">
-            ×
-          </button>
-        </form>
-      )}
+      {ouvert && <Composeur texte={texte} onTexte={setTexte} exemple="Your note…" libelle="Text of the note" geste="Add" onEnvoyer={ajouter} onFermer={fermer} />}
       {!notes?.length ? (
         <p className="rk-ciel-vide">{notes ? "No notes" : "Notes aren't available."}</p>
       ) : (
@@ -201,7 +276,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
   );
 }
 
-export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }: {
+export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter, ...pourDemander }: {
   /** Le grand ciel, ou le bandeau quand la liste des agents a besoin de la place. */
   grand: boolean;
   hh: string;
@@ -214,7 +289,12 @@ export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConn
   notes: Note[] | null;
   gestes: GestesNotes;
   onConnecter: () => void;
+  onDemander: DemanderEvenement;
+  /** Le nom à montrer pour un identifiant d'agent. */
+  nomme: (nom: string) => string;
+  onOuvrir: (nom: string) => void;
 }) {
+  const demande = useDemande(pourDemander);
   const { agenda, emails } = aujourdhui ?? {};
   const visible = useFenetreVisible();
   const etat = etatCiel(new Date(t).getHours());
@@ -243,13 +323,9 @@ export function Ciel({ grand, hh, mm, t, aujourdhui, avis, notes, gestes, onConn
         <div className="rk-ciel-carte rk-ombre-dure v2-jour">
           <section aria-label="Today">
             <Entete titre="Today" lien="Calendar →" url={AGENDA}>
-              {agenda?.connecte && (
-                // Il demandera l'événement à l'agent principal : le service n'a pas encore de verbe pour ça.
-                <button type="button" data-action="nouvel-evenement" aria-label="New event" title="Adding an event isn't possible yet" disabled className="v2-plus">
-                  +
-                </button>
-              )}
+              {demande.bouton}
             </Entete>
+            {demande.ligne}
             {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
             <Source etat={agenda} absent="Calendar not connected." avis={avis} t={t} onConnecter={onConnecter}>
               {agenda && <Creneaux agenda={agenda} t={t} />}

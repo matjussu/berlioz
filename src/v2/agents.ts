@@ -1,6 +1,7 @@
 // Ce que l'accueil et la fiche lisent d'une liste d'agents. Fonctions pures.
 
-import type { EtatAgent, FicheAgent, Geste, Jauge, Mission, TypeAgent } from "./types.ts";
+import { rendezVous } from "./horaire.ts";
+import type { EtatAgent, FicheAgent, Geste, Interruption, Jauge, Mission, TypeAgent } from "./types.ts";
 
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
  *  travaille, ce qui est prêt. */
@@ -36,6 +37,31 @@ const EFFORTS: Record<string, string> = {
   max: "maximum",
 };
 
+/** Le nom à montrer. L'identifiant sert aux verbes, aux places et aux icônes. */
+export const nomDe = (a: Pick<FicheAgent, "nom" | "nom_affiche">): string => a.nom_affiche || a.nom;
+
+/** Le nom à montrer pour un identifiant lu dans un message, une mission ou une automatisation. */
+export const nomParmi = (agents: FicheAgent[], nom: string): string => {
+  const a = agents.find((x) => x.nom === nom);
+  return a ? nomDe(a) : nom;
+};
+
+/** Depuis quand il est dans cet état. Un agent interrompu : l'heure de l'arrêt, si elle est connue. */
+export const depuisQuand = (a: FicheAgent): string | null => (a.etat === "interrompu" ? (a.interruption?.quand ?? null) : a.depuis);
+
+/** Ce que Berlioz sait de l'arrêt d'un agent, en phrases ; null quand il ne sait rien. */
+export function phraseInterruption(i: Interruption | null | undefined, maintenant: number): string | null {
+  if (!i) return null;
+  const moment = [i.quand && rendezVous(i.quand, maintenant), i.cause === "jamais-pret" ? "before it was ready" : i.en_tour && "halfway through"].filter(Boolean).join(", ");
+  // L'erreur d'abord : elle dit quoi faire, et la ligne de l'accueil peut couper la fin.
+  const phrases = [
+    i.erreur,
+    moment && `Stopped ${moment}.`,
+    i.ordinateur_redemarre && (i.quand ? "The computer has restarted since." : "The computer has restarted."),
+  ].filter(Boolean);
+  return phrases.join(" ") || null;
+}
+
 export const estAllume = (a: FicheAgent): boolean =>
   a.etat !== "eteint" && a.etat !== "interrompu";
 
@@ -68,7 +94,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
       (a, b) =>
         a.groupe - b.groupe ||
         Number(b.agent.type === "principal") - Number(a.agent.type === "principal") ||
-        Date.parse(a.agent.depuis) - Date.parse(b.agent.depuis) ||
+        Date.parse(depuisQuand(a.agent) ?? a.agent.depuis) - Date.parse(depuisQuand(b.agent) ?? b.agent.depuis) ||
         a.agent.nom.localeCompare(b.agent.nom),
     );
 }
@@ -84,16 +110,18 @@ export function tenirOrdre(avant: LigneAccueil[], lignes: LigneAccueil[]): Ligne
 }
 
 /** Sous le nom : ce que fait l'agent. Sa mission finie, ce qu'il a fait en dernier. null : rien à en dire. */
-export function phraseAgent(agent: FicheAgent, mission: Mission | null | undefined): string | null {
-  if (agent.type === "equipier") return agent.parent && `Teammate of ${agent.parent}`;
+export function phraseAgent(agent: FicheAgent, mission: Mission | null | undefined, agents: FicheAgent[] = []): string | null {
+  if (agent.type === "equipier") return agent.parent && `Teammate of ${nomParmi(agents, agent.parent)}`;
   const titre = mission?.faits?.titre;
   if (!titre) return null;
   return mission.faits?.etat === "close" ? `Last job: ${titre}` : titre;
 }
 
-/** « shop-5.designer-1 » se lit « designer-1 » sous shop-5. */
-export const nomCourt = (a: Pick<FicheAgent, "nom" | "parent">): string =>
-  a.parent && a.nom.startsWith(`${a.parent}.`) ? a.nom.slice(a.parent.length + 1) : a.nom;
+/** « shop-5.designer-1 » se lit « designer-1 » sous shop-5, sauf si l'utilisateur l'a nommé. */
+export const nomCourt = (a: Pick<FicheAgent, "nom" | "parent"> & { nom_affiche?: string }): string => {
+  const nom = a.nom_affiche || a.nom;
+  return a.parent && nom === a.nom && nom.startsWith(`${a.parent}.`) ? nom.slice(a.parent.length + 1) : nom;
+};
 
 const FENETRE_MS = 10 * 60_000;
 

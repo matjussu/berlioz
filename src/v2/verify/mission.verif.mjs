@@ -60,16 +60,16 @@ try {
   check((await page.locator('[data-agent^="shop-5"]').count()) === 0, "terminée : l'agent et ses équipiers quittent l'accueil");
   check(/What is left[\s\S]*Payment/.test(await lu(".v2-rendu")), "le compte rendu reste lisible dans la fiche");
 
-  await ouvrir("main");
+  await ouvrir("main-agent");
   check((await page.locator("[data-ouverte]").count()) === 3, "missions ouvertes du principal : trois lignes d'abord");
   await page.getByRole("button", { name: "1 more" }).click();
   const ouvertes = await page.locator("[data-ouverte]").evaluateAll((l) => l.map((e) => e.dataset.ouverte));
   check(ouvertes.join() === "website-2,app-1,report-1,work-3", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
-  const basculer = page.locator('[data-fiche="main"] [data-action="basculer"]');
+  const basculer = page.locator('[data-fiche="main-agent"] [data-action="basculer"]');
   await basculer.click();
-  check(await page.locator('[data-agent="main"][data-etat="libre"]').isVisible(), "éteindre le principal demande une confirmation");
+  check(await page.locator('[data-agent="main-agent"][data-etat="libre"]').isVisible(), "éteindre le principal demande une confirmation");
   await basculer.click();
-  await page.locator('[data-agent="main"][data-etat="eteint"]').waitFor();
+  await page.locator('[data-agent="main-agent"][data-etat="eteint"]').waitFor();
   check(true, "confirmé, il s'éteint et reste en tête");
   await page.goto("http://localhost:1421/v2.html?exemple");
   await page.locator('[data-agent="shop-5"] button').first().click();

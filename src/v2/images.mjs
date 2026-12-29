@@ -7,9 +7,8 @@ const sortie = path.join(racine, "docs/v2/images");
 const AVEC_FICHE = 934;
 
 const IMAGES = [
-  // Plus haut que les autres : les agents au travail sont en bas de la liste.
-  { nom: "1-accueil", hauteur: 1160 },
-  { nom: "1-accueil-sombre", hauteur: 1160, sombre: true },
+  { nom: "1-accueil" },
+  { nom: "1-accueil-sombre", sombre: true },
   { nom: "2-fiche-terminal", hauteur: AVEC_FICHE, poser: (p) => ouvrir(p, "shop-5") },
   {
     nom: "3-mission",

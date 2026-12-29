@@ -2,6 +2,7 @@
 // recopie les fiches de mission : rien ne s'y déplace à la main.
 
 import { useHeureMinute } from "@/components/roster/Horloge";
+import { nomDe } from "./agents";
 import { neSeRelitPlus, type Missions } from "./mission";
 import { Nom } from "./Nom";
 import { enLecture, lignesPlanning } from "./planning-lignes";
@@ -57,7 +58,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
                   <Avatar nom={agent.nom} taille={32} etat={agent.etat} />
                   <span className="min-w-0">
-                    <span className="v2-planning-nom"><Nom>{agent.nom}</Nom></span>
+                    <span className="v2-planning-nom"><Nom>{nomDe(agent)}</Nom></span>
                     {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat etat={agent.etat} />}
                     {perimee && <span className="v2-refus block">{neSeRelitPlus(perimee, t)}</span>}
                   </span>

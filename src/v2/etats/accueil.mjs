@@ -21,19 +21,24 @@ const creer = async (page, nom) => {
 };
 
 export const titre = "Accueil";
+const demander = async (p) => {
+  await p.locator("[data-email]").first().waitFor();
+  await p.locator('[data-action="nouvel-evenement"]').click();
+  await p.keyboard.type("Dentist, Friday at 15:00");
+};
 export const etats = [
   { famille: "Premier lancement" },
   { nom: "premier-lancement", cas: "neuf", voir: "[data-sans-principal]", montre: "Aucun agent, pas d'agent principal, rien de branché, aucune note.", vrai: "Berlioz s'ouvre pour la première fois." },
   { nom: "creer-principal-vide", cas: "neuf", poser: (p) => creer(p), voir: "[data-creer-principal]", montre: "Le formulaire de l'agent principal, vide.", vrai: "« Create the main agent »." },
   { nom: "creer-principal-rempli", cas: "neuf", poser: (p) => creer(p, "assistant"), voir: "[data-creer-principal]", montre: "Le même, nom et dossier remplis.", vrai: "On tape un nom et un dossier." },
-  { nom: "creer-principal-refus", cas: "neuf", poser: async (p) => { await creer(p, "My Assistant"); await p.locator('[data-creer-principal] button[type="submit"]').click(); }, voir: ".v2-refus", montre: "Le même, refusé.", vrai: "Un nom avec une majuscule ou une espace." },
+  { nom: "creer-principal-refus", cas: "neuf", poser: async (p) => { await creer(p, "The one who follows all of my missions for me"); await p.locator('[data-creer-principal] button[type="submit"]').click(); }, voir: ".v2-refus", montre: "Le même, refusé.", vrai: "Un nom de plus de quarante caractères." },
 
   { famille: "L'agent principal seul" },
-  { nom: "principal-seul", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal") }), voir: '[data-agent="main"]', montre: "L'agent principal, au repos, et personne d'autre.", vrai: "Le matin, avant d'ouvrir un agent." },
+  { nom: "principal-seul", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal") }), voir: '[data-agent="main-agent"]', montre: "L'agent principal, au repos, et personne d'autre.", vrai: "Le matin, avant d'ouvrir un agent." },
 
   { famille: "Accueil rempli" },
-  { nom: "trois-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main", "website-2", "app-1"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Trois agents, un par groupe : le ciel garde sa grande taille.", vrai: "Jusqu'à trois lignes dans la liste, équipiers compris, et une fenêtre d'au moins 780 px de haut." },
-  { nom: "quatre-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main", "website-2", "app-1", "work-3"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Quatre lignes : le ciel garde la taille qu'il avait, ici la grande.", vrai: "Entre trois et cinq lignes, il ne change pas : un équipier qui s'allume et s'éteint ne fait pas battre l'écran." },
+  { nom: "trois-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main-agent", "website-2", "app-1"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Trois agents, un par groupe : le ciel garde sa grande taille.", vrai: "Jusqu'à trois lignes dans la liste, équipiers compris, et une fenêtre d'au moins 780 px de haut." },
+  { nom: "quatre-agents", depart: () => ({ agents: (l) => l.filter((a) => ["main-agent", "website-2", "app-1", "work-3"].includes(a.nom)) }), voir: '[data-agent="website-2"]', montre: "Quatre lignes : le ciel garde la taille qu'il avait, ici la grande.", vrai: "Entre trois et cinq lignes, il ne change pas : un équipier qui s'allume et s'éteint ne fait pas battre l'écran." },
   { nom: "rempli", voir: '[data-agent="website-2"]', montre: "Une journée de travail : ce qui attend un geste, ce qui travaille, ce qui est prêt. Sept agents allumés, le ciel est un bandeau.", vrai: "Six agents et deux équipiers ouverts, agenda et emails branchés." },
   { nom: "rempli-bas-de-liste", hauteur: 720, poser: descendre, voir: '[data-agent="shop-5.reviewer-1"]', montre: "Le même, dans une fenêtre de 720 px de haut, la liste descendue.", vrai: "La molette sur la liste." },
   { nom: "ciel-aube", heure: new Date("2026-12-29T07:20:00+01:00"), voir: '[data-ciel="aube"]', montre: "Le ciel de l'aube.", vrai: "De 6 h à 9 h." },
@@ -48,9 +53,12 @@ export const etats = [
   { nom: "agent-t-attend-question", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "website-2") }), voir: '[data-agent="website-2"] .v2-ligne-question', montre: "« Waiting for you », avec sa question.", vrai: "Il finit son tour sur une question." },
   { nom: "agent-t-attend-permission", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "website-2").map((a) => (a.nom === "website-2" ? { ...a, question: "Permission needed: Bash (npm install --save-dev vitest @testing-library/react @testing-library/user-event jsdom eslint prettier typescript)" } : a)) }), voir: '[data-agent="website-2"] .v2-ligne-question', montre: "« Waiting for you » pour une permission, texte trop long pour la ligne : coupé, entier au survol.", vrai: "Claude Code demande s'il peut lancer une commande." },
   { nom: "agent-attend-un-autre", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || (a.nom.startsWith("shop-5") && !/designer/.test(a.nom))) }), voir: '[data-agent="shop-5"][data-etat="travaille"]', montre: "shop-5 attend son équipier reviewer-1. La ligne dit seulement « Working ».", vrai: "Il finit son tour en écrivant qu'il attend un autre agent." },
-  { nom: "agent-interrompu", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "report-1") }), voir: '[data-agent="report-1"] [data-action="rallumer"]', montre: "« Interrupted », avec « Turn on ».", vrai: "Son programme a disparu sans se fermer." },
+  { nom: "agent-interrompu", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "report-1") }), voir: '[data-agent="report-1"] [data-action="rallumer"]', montre: "« Interrupted », avec « Turn on » et ce que le service sait de l'arrêt.", vrai: "Son programme s'est arrêté seul, au milieu de son travail." },
+  { nom: "agent-interrompu-hier", depart: () => ({ agents: (l, _, g) => l.filter((a) => a.type === "principal" || a.nom === "report-1").map((a) => (a.nom === "report-1" ? { ...a, interruption: { ...a.interruption, cause: "pas-repris", quand: g.il_y_a(940), ordinateur_redemarre: true, erreur: "The folder /home/example/projects/report is gone. Put it back, then try again." } } : a)) }), voir: '[data-agent="report-1"] .v2-ligne-raison', montre: "Arrêté hier, l'ordinateur a redémarré depuis, et le service n'a pas pu le reprendre : il dit pourquoi.", vrai: "Le service redémarre et le dossier du projet a disparu." },
+  { nom: "agent-interrompu-sans-raison", depart: () => ({ agents: (l, _, g) => l.filter((a) => a.type === "principal" || a.nom === "report-1").map((a) => (a.nom === "report-1" ? { ...a, interruption: { ...a.interruption, cause: "pas-repris", quand: null, en_tour: null, ordinateur_redemarre: null } } : a)) }), voir: '[data-agent="report-1"] [data-action="rallumer"]', montre: "Le service ne sait rien de l'arrêt : ni phrase, ni durée.", vrai: "Le service a été tué sans pouvoir noter l'heure." },
   { nom: "agent-rallumage", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "report-1"), muets: ["agent.rallumer"] }), poser: (p) => p.locator('[data-action="rallumer"]').click(), voir: '[data-action="rallumer"]:disabled', montre: "« Turning on… » : le bouton attend la réponse.", vrai: "Juste après « Turn on »." },
-  { nom: "principal-eteint", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "work-3").map((a) => (a.type === "principal" ? { ...a, etat: "eteint" } : a)) }), voir: '[data-agent="main"][data-etat="eteint"]', montre: "L'agent principal éteint. C'est le seul qui reste affiché éteint, et sa ligne n'a pas de « Turn on ».", vrai: "« Turn off » dans sa fiche." },
+  { nom: "principal-eteint", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "work-3").map((a) => (a.type === "principal" ? { ...a, etat: "eteint" } : a)) }), voir: '[data-agent="main-agent"][data-etat="eteint"]', montre: "L'agent principal éteint. C'est le seul qui reste affiché éteint, et sa ligne n'a pas de « Turn on ».", vrai: "« Turn off » dans sa fiche." },
+  { nom: "nom-libre", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom === "work-3").map((a) => (a.nom === "work-3" ? { ...a, nom: "community-manager", nom_affiche: "Community Manager" } : a)) }), voir: '[data-agent="community-manager"]', montre: "Un nom écrit par l'utilisateur, avec une majuscule et une espace.", vrai: "Le service l'accepte ; aucun bouton ne le propose encore." },
 
   { famille: "Un agent et ses équipiers" },
   { nom: "equipiers", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.nom.startsWith("shop-5")) }), voir: '[data-agent="shop-5.reviewer-1"]', montre: "shop-5 et ses deux équipiers, rangés sous lui.", vrai: "Il en allume, ou tu en allumes depuis sa fiche." },
@@ -82,6 +90,9 @@ export const etats = [
   { nom: "jour-lecture-en-cours", depart: () => ({ jour: () => ({ agenda: { connecte: true, lu: null, erreur: null, evenements: [] }, emails: { connecte: true, lu: null, erreur: null, compte: null, non_lus: null, derniers: [] } }) }), voir: "text=Reading…", montre: "Branchés, pas encore lus.", vrai: "Les premières secondes après le démarrage du service." },
   { nom: "jour-erreur-apres-lecture", depart: () => ({ jour: (j) => ({ ...j, agenda: { ...j.agenda, lu: new Date(Date.now() - 95 * 60000).toISOString(), erreur: "The calendar isn't answering right now (it took too long). Try again in a few minutes." } }) }), voir: ".v2-jour-erreur", montre: "L'agenda ne se relit plus : l'erreur, et la dernière lecture en dessous.", vrai: "Une coupure d'internet après une première lecture." },
   { nom: "jour-erreur-jamais-lu", depart: () => ({ jour: (j) => ({ ...j, emails: { connecte: true, lu: null, erreur: "The user name or the password was refused. Use an app password, not your usual one.", compte: null, non_lus: null, derniers: [] } }) }), voir: ".v2-jour-erreur", montre: "La boîte refuse le mot de passe : l'erreur seule.", vrai: "Le mot de passe a été changé, et le service a redémarré." },
+  { nom: "evenement-saisie", poser: (p) => demander(p), voir: '[aria-label="Today"] .v2-composeur', montre: "L'événement s'écrit en une phrase.", vrai: "Le « + » d'Aujourd'hui." },
+  { nom: "evenement-demande", poser: async (p) => { await demander(p); await p.keyboard.press("Enter"); }, voir: "[data-demande]", montre: "La demande est partie à l'agent principal. La fenêtre dit « Asked », pas « added » : Berlioz ne vérifie pas que l'événement existe.", vrai: "« Ask »." },
+  { nom: "evenement-refuse", depart: () => ({ refus: { "agenda.demander": "main is off. Turn it on first." } }), poser: async (p) => { await demander(p); await p.keyboard.press("Enter"); }, voir: '[aria-label="Today"] [role="alert"]', montre: "La demande n'est pas partie : la raison se lit, et le texte reste.", vrai: "L'agent principal est éteint, pas encore prêt, ou n'existe pas." },
 
   { famille: "Notes", renvoi: "trois notes : « rempli »" },
   { nom: "notes-aucune", depart: () => ({ notes: [] }), voir: "text=No notes", montre: "Aucune note.", vrai: "Toutes retirées, ou jamais une seule écrite." },
@@ -96,7 +107,7 @@ export const etats = [
 
   { famille: "Jauges d'usage", renvoi: "remplies : « rempli »" },
   { nom: "jauges-presque-pleines", depart: () => ({ agents: (l) => l.map((a) => (a.jauge ? { ...a, jauge: { ...a.jauge, quota: { cinq_heures_pct: 97, semaine_pct: 88 } } } : a)) }), voir: "header .v2-jauge", montre: "97 % et 88 % : le dessin ne change pas à l'approche de la limite.", vrai: "Une grosse journée." },
-  { nom: "jauges-indisponibles", depart: () => ({ agents: (l) => l.map((a) => ({ ...a, jauge: null })) }), voir: '[data-agent="main"]', montre: "Aucune jauge : elles disparaissent de la barre.", vrai: "Aucun agent n'a encore parlé, ou l'abonnement ne donne pas de quota." },
+  { nom: "jauges-indisponibles", depart: () => ({ agents: (l) => l.map((a) => ({ ...a, jauge: null })) }), voir: '[data-agent="main-agent"]', montre: "Aucune jauge : elles disparaissent de la barre.", vrai: "Aucun agent n'a encore parlé, ou l'abonnement ne donne pas de quota." },
 
   { famille: "Ouvrir un agent" },
   { nom: "ouvrir-en-cours", depart: () => ({ muets: ["agent.ouvrir"] }), poser: (p) => p.locator('[data-action="ouvrir-agent"]').click(), voir: '[data-action="ouvrir-agent"]:disabled', montre: "« Launching… ». Il n'y a pas de formulaire : un clic ouvre tout de suite un agent sans projet.", vrai: "Juste après « Launch an agent »." },
@@ -109,7 +120,7 @@ export const etats = [
   { nom: "claude-trop-ancien", cas: "claude-ancien", voir: '[data-harnais="ancien"]', montre: "Claude Code est trop ancien : les deux numéros de version.", vrai: "Une version d'avant la 2.1.232." },
   { nom: "alerte-compte-rendu", poser: jouer("alerter", "app-1", "compte-rendu-incomplet", { manque: ["Ce qui reste", "Les difficultés"] }), voir: '.v2-bandeau[role="alert"]', montre: "Un agent n'a pas fini son compte rendu : sa mission reste ouverte.", vrai: "« Finish the mission », et l'agent rend un compte rendu incomplet." },
   { nom: "alerte-bloque-au-depart", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "app-1" ? { ...a, etat: "t-attend", question: "Claude Code asks if you trust this folder. Answer in the terminal", activite: [] } : a)) }), poser: jouer("alerter", "app-1", "bloque-au-depart"), voir: '.v2-bandeau[role="alert"]', montre: "Un agent repris reste bloqué au démarrage : le bandeau donne sa question.", vrai: "Le service a redémarré, et Claude Code pose une question avant de reprendre." },
-  { nom: "alerte-message-non-remis", poser: jouer("alerter", "main", "message-non-remis", { texte: "[Berlioz] Mission opened" }), voir: '.v2-bandeau[role="alert"]', montre: "Un message de Berlioz n'est pas arrivé.", vrai: "Dix minutes sans pouvoir écrire dans le terminal de l'agent." },
+  { nom: "alerte-message-non-remis", poser: jouer("alerter", "main-agent", "message-non-remis", { texte: "[Berlioz] Mission opened" }), voir: '.v2-bandeau[role="alert"]', montre: "Un message de Berlioz n'est pas arrivé.", vrai: "Dix minutes sans pouvoir écrire dans le terminal de l'agent." },
   { nom: "branchement", souris: EN_BAS, depart: () => ({ muets: ["agents.lister"] }), voir: ".v2-tardif", montre: "La fenêtre s'ouvre et attend le service.", vrai: "Le service met plus d'une seconde à répondre." },
   { nom: "injoignable-absent", souris: EN_BAS, depart: () => ({ coupe: true }), avant: service("absent"), voir: '[data-motif="absent"]', montre: "La fenêtre s'ouvre sans service : l'accueil est remplacé par cette carte.", vrai: "Le service n'est pas lancé." },
   { nom: "injoignable-refuse", souris: EN_BAS, depart: () => ({ coupe: true }), avant: service("refuse"), voir: '[data-motif="refuse"]', montre: "Le service répond, mais refuse le jeton.", vrai: "Une vieille adresse gardée en favori." },
@@ -127,6 +138,7 @@ export const etats = [
 ];
 
 export const manques = [
+  "Donner un nom à un agent, ou le changer : le service sait le faire (`agent.nommer`), la fenêtre n'a pas de geste pour ça.",
   "Formulaire « Launch an agent » (vide, rempli) : il n'existe pas. Le bouton ouvre tout de suite un agent sans projet ; pour un projet, on part de la page du projet.",
   "Équipiers repliés : ils sont toujours dépliés.",
   "Agent en train de s'éteindre : ni le contrat ni la fenêtre n'ont cet état. La ligne reste telle quelle, puis disparaît.",

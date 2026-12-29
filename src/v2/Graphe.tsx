@@ -6,7 +6,7 @@ import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { LIBELLE_TYPE, nomCourt } from "./agents";
+import { LIBELLE_TYPE, nomCourt, nomDe } from "./agents";
 import { Nom } from "./Nom";
 import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { Avatar } from "./Avatar";
@@ -218,7 +218,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
               type="button"
               data-carte={a.nom}
               data-glisse={enMain?.nom === a.nom ? "" : undefined}
-              title={a.nom}
+              title={nomDe(a)}
               onPointerDown={saisir(a.nom, p)}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
               onKeyDown={(e) => {

@@ -18,9 +18,13 @@ const ilYA = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 const L = "lecture", E = "ecriture", C = "commit", D = "delegation";
 const gestes = (...l: [number, Geste["sens"]][]): Geste[] => l.map(([min, sens]) => ({ heure: ilYA(min), sens }));
 
+/** « main » est réservé entre agents : le principal s'affiche ainsi, et s'appelle autrement (contrat, section 4). */
+const PRINCIPAL = "main-agent";
+
 function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
   return {
     nom,
+    nom_affiche: nom,
     type: "travail",
     dossier: "/home/example",
     projet: null,
@@ -30,6 +34,7 @@ function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
     depuis: ilYA(3),
     question: null,
     attend: null,
+    interruption: null,
     jauge: JAUGE,
     activite: [],
     ...plus,
@@ -42,13 +47,13 @@ const QUESTION = "Shall I put the new home page online, or do you want to read i
 const FICHES = (): FicheAgent[] => [
   fiche("app-1", { projet: "app", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 }, activite: gestes([9.4, L], [9.2, L], [8.9, L], [7.6, E], [7.1, E], [6.8, C], [5, L], [4.6, L], [3.1, E], [2.2, E], [1.4, L], [0.6, C]) }),
   fiche("shop-5", { projet: "shop", etat: "travaille", attend: "shop-5.reviewer-1", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 }, activite: gestes([4, L], [3.8, L], [3.5, L], [2.9, D], [1.6, E], [1.2, E], [0.8, E]) }),
-  fiche("main", { type: "principal", depuis: ilYA(26) }),
+  fiche(PRINCIPAL, { nom_affiche: "main", type: "principal", depuis: ilYA(26) }),
   fiche("shop-5.designer-1", { type: "equipier", parent: "shop-5", projet: "shop", depuis: ilYA(8), activite: gestes([9.8, L], [9.1, E], [8.7, E], [8.2, C]) }),
   fiche("shop-5.reviewer-1", { type: "equipier", parent: "shop-5", projet: "shop", etat: "travaille", depuis: ilYA(2), activite: gestes([1.9, L], [1.7, L], [1.3, L], [0.9, L], [0.4, L]) }),
   fiche("website-2", { projet: "website", etat: "t-attend", depuis: ilYA(41), activite: [], question: QUESTION }),
   fiche("work-3", { depuis: ilYA(95) }),
   fiche("shop-4", { projet: "shop", etat: "eteint", depuis: ilYA(3180), jauge: null }),
-  fiche("report-1", { projet: "report", etat: "interrompu", depuis: ilYA(18) }),
+  fiche("report-1", { interruption: { cause: "programme-arrete", quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null, erreur: null }, projet: "report", etat: "interrompu", depuis: ilYA(18) }),
 ];
 
 const heureLocale = (min: number) => {
@@ -182,9 +187,9 @@ const dans = (jours: number, h: number, m: number) => {
   return d.toISOString();
 };
 const SEMAINE = ["lun", "mar", "mer", "jeu", "ven"];
-const enClair = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, ${"agent" in a.cible ? `write to ${a.cible.agent}` : `open ${aQui(a.cible)} and write to it`}: “${a.texte}”`;
+const enClair = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, ${"agent" in a.cible ? `write to ${a.cible.agent === PRINCIPAL ? "main" : a.cible.agent}` : `open ${aQui(a.cible)} and write to it`}: “${a.texte}”`;
 const AUTOMATISATIONS = (): Automatisation[] => ([
-  { slug: "morning-summary", phrase: "every weekday at 08:30, ask the main agent for a summary of the day before", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "main" }, texte: "Give me a summary of the day before.", active: true, prochain: dans(1, 8, 30), passages: [-1, 0].map((j) => ({ heure: dans(j, 8, 30), prevu: dans(j, 8, 30), reussi: true, pourquoi: null, agent: "main" })), en_cours: false },
+  { slug: "morning-summary", phrase: "every weekday at 08:30, ask the main agent for a summary of the day before", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: PRINCIPAL }, texte: "Give me a summary of the day before.", active: true, prochain: dans(1, 8, 30), passages: [-1, 0].map((j) => ({ heure: dans(j, 8, 30), prevu: dans(j, 8, 30), reussi: true, pourquoi: null, agent: PRINCIPAL })), en_cours: false },
   { slug: "dependencies", phrase: "every Monday at 09:00, launch an agent on app to check the dependencies", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "app" } }, texte: "Check the dependencies of the project and tell me which ones are behind.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), prevu: dans(-1, 9, 0), reussi: false, pourquoi: "The text was not delivered. The agent was asking a question.", agent: null }], en_cours: false },
   { slug: "backup", phrase: "every 2 hours, ask report-1 to save its work", horaire: { type: "interval", minutes: 120 }, cible: { agent: "report-1" }, texte: "Save the work in progress.", active: false, prochain: null, passages: [], en_cours: false },
 ] as Omit<Automatisation, "en_clair">[]).map((a) => ({ ...a, en_clair: enClair(a) }));
@@ -194,7 +199,7 @@ const comprendre = (phrase: string): Compris => {
   const horaire = heure ? { heure: `${heure[1].padStart(2, "0")}:${heure[2]}` } : null;
   const lu = {
     horaire: horaire && ((/weekday/.test(phrase) ? { type: "weekly", jours: SEMAINE, ...horaire } : { type: "daily", ...horaire }) as Horaire),
-    cible: /main/.test(phrase) ? { agent: "main" } : null,
+    cible: /main/.test(phrase) ? { agent: PRINCIPAL } : null,
     texte: "Give me a summary of the day before.",
   };
   return {
@@ -231,12 +236,12 @@ const AUJOURDHUI = (): Aujourdhui => ({
 const IMAGE = "R0lGODdhAQABAIAAAP9KAAAAACwAAAAAAQABAAACAkQBADs=";
 
 const COURRIER = (): LigneCourrier[] => [
-  { heure: ilYA(318), de: "berlioz", vers: "main", debut: "Mission opened: shop-5 on shop. Goal: rebuild the checkout.", refuse: false, remis: true },
+  { heure: ilYA(318), de: "berlioz", vers: PRINCIPAL, debut: "Mission opened: shop-5 on shop. Goal: rebuild the checkout.", refuse: false, remis: true },
   { heure: ilYA(130), de: "shop-5", vers: "shop-5.designer-1", debut: "Draw two cart mockups, side by side. Send me a screenshot of each.", refuse: false, remis: true },
   { heure: ilYA(96), de: "shop-5.designer-1", vers: "shop-5", debut: "Both mockups are ready, screenshots in artefacts/. The second one takes one more click.", refuse: false, remis: true },
-  { heure: ilYA(90), de: "shop-5.designer-1", vers: "main", debut: "The cart mockups are ready.", refuse: true, remis: false },
+  { heure: ilYA(90), de: "shop-5.designer-1", vers: PRINCIPAL, debut: "The cart mockups are ready.", refuse: true, remis: false },
   { heure: ilYA(34), de: "berlioz", vers: "shop-5.designer-1", debut: "Your agent changed its goal. Read its mission file again before you go on.", refuse: false, remis: false },
-  { heure: ilYA(12), de: "shop-5", vers: "main", debut: "Rule to file: a price always shows with its delivery costs.", refuse: false, remis: true },
+  { heure: ilYA(12), de: "shop-5", vers: PRINCIPAL, debut: "Rule to file: a price always shows with its delivery costs.", refuse: false, remis: true },
 ];
 
 const G = "\x1b[38;5;246m";
@@ -477,7 +482,9 @@ export function priseExemple(): Prise {
           return neuf;
         }
         if (p.type === "principal") {
-          const neuf = fiche(reglages.principal?.nom || "principal", { type: "principal", dossier: reglages.principal?.dossier || "/home/example/Berlioz", etat: "demarre", depuis: ilYA(0), jauge: null });
+          const nom_affiche = reglages.principal?.nom || "main";
+          const id = nom_affiche.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+          const neuf = fiche(id === "main" ? PRINCIPAL : id, { nom_affiche, type: "principal", dossier: reglages.principal?.dossier || "/home/example/Berlioz", etat: "demarre", depuis: ilYA(0), jauge: null });
           agents = [neuf, ...agents];
           return neuf;
         }
@@ -494,7 +501,7 @@ export function priseExemple(): Prise {
         // Interrompu, il reprend son tour : il démarre puis travaille, sans passer par « libre ».
         const suite = agents.find((a) => a.nom === p.nom)?.etat === "interrompu" ? "travaille" : "libre";
         setTimeout(() => poserAgent(String(p.nom), { etat: suite }), 1500);
-        return poser(p.nom, { etat: "demarre" });
+        return poser(p.nom, { etat: "demarre", interruption: null });
       }
       case "notes.lister":
         return notes;
@@ -508,7 +515,7 @@ export function priseExemple(): Prise {
         return reglages;
       case "reglages.ecrire":
         if (p.dossier_projets && !String(p.dossier_projets).startsWith("/")) return refuser(`Berlioz can't find the folder ${p.dossier_projets}. Choose one that exists, with its full path.`);
-        if (/[^a-z0-9_-]/.test((p.principal as Reglages["principal"])?.nom ?? "")) return refuser("The main agent's name can only have lowercase letters, digits, - and _, and starts with a letter or a digit.");
+        if (((p.principal as Reglages["principal"])?.nom ?? "").length > 40) return refuser("This name is too long. Keep it under 41 characters.");
         reglages = { ...reglages, ...p };
         dire({ event: "reglages.change", params: { reglages } });
         return reglages;
@@ -528,6 +535,13 @@ export function priseExemple(): Prise {
         return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), prevu: null, reussi: true, pourquoi: null, agent: "agent" in a.cible ? a.cible.agent : "app-2" }] } : a)));
       case "aujourdhui.lire":
         return aujourdhui;
+      case "agenda.demander": {
+        const chef = agents.find((a) => a.type === "principal");
+        if (!chef) return refuser("There is no main agent yet. Create it first: it adds events to your calendar with its own access.");
+        if (chef.etat === "eteint") return refuser(`${chef.nom_affiche} is off. Turn it on first.`);
+        poserAgent(chef.nom, { etat: "travaille" });
+        return { agent: chef.nom };
+      }
       case "agenda.connecter":
         if (!/^https:/.test(String(p.adresse))) return refuser("The calendar address must start with https://, because whoever reads it can read your calendar.");
         return poserJour({ agenda: AUJOURDHUI().agenda });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, phraseAgent, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
+import { dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
 
 const fiche = (nom, etat, plus = {}) => ({
   nom, etat, type: "travail", dossier: "/x", projet: null, mission: null, parent: null,
@@ -112,4 +112,26 @@ test("un geste s'ajoute au bon agent, ceux de plus de dix minutes sortent", () =
   assert.equal(l[1].activite, undefined);
   assert.equal(dernierGeste(l), Date.parse(neuf.heure));
   assert.deepEqual(poserFiche(l, fiche("a", "libre"))[0].activite, [garde, neuf]);
+});
+
+test("le nom affiché se montre, l'identifiant reste ; un équipier nommé garde son nom entier", () => {
+  const cm = fiche("community-manager", "libre", { nom_affiche: "Community Manager" });
+  assert.equal(nomDe(cm), "Community Manager");
+  assert.equal(nomParmi([cm], "community-manager"), "Community Manager");
+  assert.equal(nomParmi([cm], "parti-1"), "parti-1");
+  assert.equal(nomCourt({ nom: "shop-5.designer-1", nom_affiche: "shop-5.designer-1", parent: "shop-5" }), "designer-1");
+  assert.equal(nomCourt({ nom: "shop-5.designer-1", nom_affiche: "Lea", parent: "shop-5" }), "Lea");
+});
+
+test("la raison d'un arrêt ne dit que ce que le service sait", () => {
+  const t = new Date(2026, 11, 29, 14, 50).getTime();
+  const rien = { cause: null, quand: null, en_tour: null, ordinateur_redemarre: null, code: null, signal: null, erreur: null };
+  const hier = new Date(2026, 11, 28, 23, 10).toISOString();
+  const dit = (plus) => phraseInterruption({ ...rien, ...plus }, t);
+  assert.equal(phraseInterruption(null, t), null);
+  assert.equal(dit({ cause: "pas-repris" }), null);
+  assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: true, ordinateur_redemarre: true }), "Stopped yesterday at 23:10, halfway through. The computer has restarted since.");
+  assert.equal(dit({ cause: "programme-arrete", quand: hier, en_tour: false, ordinateur_redemarre: false }), "Stopped yesterday at 23:10.");
+  assert.equal(dit({ cause: "jamais-pret" }), "Stopped before it was ready.");
+  assert.equal(dit({ cause: "pas-repris", ordinateur_redemarre: true, erreur: "The folder is gone." }), "The folder is gone. The computer has restarted.");
 });

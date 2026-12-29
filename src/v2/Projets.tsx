@@ -11,6 +11,7 @@ import { court } from "./chemin";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
+import { nomDe, nomParmi } from "./agents";
 import { Avatar } from "./Avatar";
 import { PuceEtat } from "./PuceEtat";
 import { IMAGE, Lecture } from "./Lecture";
@@ -161,12 +162,13 @@ function Document({ nom, chemin, image, onLire }: { nom: string; chemin: string;
 const SANS_TITRE = <span className="v2-rien">No goal yet</span>;
 
 function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: FicheAgent | undefined; onOuvrir: (nom: string) => void }) {
+  const nom = agent ? nomDe(agent) : mission.agent;
   return (
     <li>
       <button type="button" data-mission={mission.agent} disabled={!agent} onClick={() => agent && onOuvrir(agent.nom)} className="v2-mission-ouverte">
         <Avatar nom={mission.agent} taille={24} etat={agent?.etat ?? "eteint"} />
         <span className="v2-mission-titre">
-          <strong title={mission.agent}>{mission.agent}</strong>
+          <strong title={nom}>{nom}</strong>
           <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>
         </span>
         {agent && <PuceEtat etat={agent.etat} />}
@@ -248,7 +250,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
           <div className="v2-projet-colonnes">
             <div>
               <Bloc
-                titre={projet.reste ? `Still to do, from ${projet.reste.agent}` : "Still to do"}
+                titre={projet.reste ? `Still to do, from ${nomParmi(agents, projet.reste.agent)}` : "Still to do"}
                 lignes={projet.reste?.lignes ?? []}
                 vide={projet.reste ? "The last mission left nothing." : "Fills up when a mission finishes."}
                 liste="v2-restes"
@@ -285,7 +287,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                         <span className="min-w-0">
                           <span className="v2-passee-titre" title={m.titre ?? undefined}>{m.titre ? <EnLigne>{m.titre}</EnLigne> : <span className="v2-rien">No goal written</span>}</span>
                           <span className="v2-passee-detail">
-                            {m.agent} · {dureeMission(m.ouverte, fin)}
+                            {agent ? nomDe(agent) : m.agent} · {dureeMission(m.ouverte, fin)}
                           </span>
                         </span>
                       </button>

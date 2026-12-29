@@ -39,10 +39,10 @@ try {
   const cartes = await page.locator("[data-carte]").evaluateAll((l) => l.map((e) => e.dataset.carte));
   check(cartes.length === 7 && !cartes.includes("report-1"), `les sept agents allumés, pas l'interrompu : ${cartes.join(", ")}`);
   const traits = await page.locator("[data-trait]").evaluateAll((l) => l.map((e) => e.dataset.trait).sort());
-  check(traits.join() === "main>app-1,main>shop-5,main>website-2,main>work-3,shop-5>shop-5.designer-1,shop-5>shop-5.reviewer-1", `traits : ${traits.join(", ")}`);
+  check(traits.join() === "main-agent>app-1,main-agent>shop-5,main-agent>website-2,main-agent>work-3,shop-5>shop-5.designer-1,shop-5>shop-5.reviewer-1", `traits : ${traits.join(", ")}`);
   await page.waitForTimeout(800);
   check((await page.locator("[data-carre]").count()) === 0, "sans message, aucun carré");
-  await message("shop-5.designer-1", "main", true);
+  await message("shop-5.designer-1", "main-agent", true);
   await page.waitForTimeout(300);
   check((await page.locator("[data-carre], [data-plein]").count()) === 0, "un message refusé ne fait rien passer");
   await message("shop-5.designer-1", "shop-5");
@@ -55,7 +55,7 @@ try {
   await page.locator("[data-carre]").waitFor({ state: "detached" });
   check((await page.locator("[data-plein]").getAttribute("data-trait")) === "shop-5>shop-5.designer-1", "puis le trait reste plein, lui seul");
 
-  const avant = { u: await boite(carte("app-1")), j: await boite(carte("main")), b: await boite(carte("shop-5")), c: await boite(carte("shop-5.designer-1")) };
+  const avant = { u: await boite(carte("app-1")), j: await boite(carte("main-agent")), b: await boite(carte("shop-5")), c: await boite(carte("shop-5.designer-1")) };
   await page.mouse.move(avant.b.x + 20, avant.b.y + 10);
   await page.mouse.down();
   await page.mouse.move(avant.b.x + 90, avant.b.y + 60, { steps: 6 });
@@ -69,7 +69,7 @@ try {
   await allerA("accueil");
   await allerA("graphe");
   await page.waitForSelector(carte("shop-5"));
-  const revenu = { b: await boite(carte("shop-5")), j: await boite(carte("main")) };
+  const revenu = { b: await boite(carte("shop-5")), j: await boite(carte("main-agent")) };
   check(Math.abs(revenu.b.x - revenu.j.x - (apres.b.x - avant.j.x)) < 2, "elle garde sa place quand on change de page");
 
   // Une vue réglée à la main d'abord : elle ne doit pas cacher la carte lue, fiche ouverte.

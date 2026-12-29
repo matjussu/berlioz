@@ -28,8 +28,12 @@ export function quand(h: Horaire): string {
   return `Every ${dits} ${a}`;
 }
 
-export const aQui = (c: Cible): string =>
-  "agent" in c ? c.agent : c.nouvel_agent.projet ? `a new agent on ${c.nouvel_agent.projet}` : "a new agent, without a project";
+/** `dire` rend le nom à montrer pour un identifiant d'agent. */
+type Dire = (nom: string) => string;
+const telQuel: Dire = (nom) => nom;
+
+export const aQui = (c: Cible, dire = telQuel): string =>
+  "agent" in c ? dire(c.agent) : c.nouvel_agent.projet ? `a new agent on ${c.nouvel_agent.projet}` : "a new agent, without a project";
 
 /** Les champs du formulaire : tous présents, pour changer d'avis sans rien perdre. */
 export type Champs = { type: Horaire["type"] | null; minutes: string; heure: string; jours: string[]; agent: string | null; projet: string; texte: string };
@@ -67,7 +71,7 @@ export function lireChamps(c: Champs): { horaire: Horaire; cible: Cible; texte: 
 }
 
 /** Une fois corrigée, l'automatisation ne dit plus ce que disait la phrase : on la réécrit. */
-export const phraseDe = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, to ${aQui(a.cible)}: ${a.texte}`;
+export const phraseDe = (a: { horaire: Horaire; cible: Cible; texte: string }, dire = telQuel) => `${quand(a.horaire)}, to ${aQui(a.cible, dire)}: ${a.texte}`;
 
 /** « today at 08:30 », « tomorrow at 08:30 », « Wed 31 Dec at 08:30 ». */
 export function rendezVous(iso: string, maintenant: number): string {
@@ -83,9 +87,9 @@ export function rendezVous(iso: string, maintenant: number): string {
 }
 
 /** Le dernier passage en mots. Un texte remis n'est pas un travail fait : on ne dit pas « réussi ». */
-export function dernierPassage(p: Passage | undefined, maintenant: number): string {
+export function dernierPassage(p: Passage | undefined, maintenant: number, dire = telQuel): string {
   if (!p) return "not run yet";
   if (p.reussi === null) return "running";
-  const fait = p.reussi ? `text delivered${p.agent ? ` to ${p.agent}` : ""}` : "failed";
+  const fait = p.reussi ? `text delivered${p.agent ? ` to ${dire(p.agent)}` : ""}` : "failed";
   return `${fait}, ${rendezVous(p.heure, maintenant)}${p.prevu ? "" : ", started by hand"}`;
 }

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { dernierGeste, estAllume, lignesAccueil, nomCourt, phraseAgent, tenirOrdre, type LigneAccueil } from "./agents";
+import { depuisQuand, dernierGeste, estAllume, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, tenirOrdre, type LigneAccueil } from "./agents";
 import { Avatar } from "./Avatar";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
@@ -55,6 +55,8 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
   onRallumer: (nom: string) => Promise<unknown>;
   children?: ReactNode;
 }) {
+  const depuis = depuisQuand(agent);
+  const arret = phraseInterruption(agent.interruption, t);
   return (
     <>
       <li
@@ -67,8 +69,8 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
         <button type="button" aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
           <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} etat={agent.etat} />
           <span className="min-w-0">
-            <span className="rk-flotte-nom block uppercase" title={agent.nom}>
-              {sous ? nomCourt(agent) : <Nom>{agent.nom}</Nom>}
+            <span className="rk-flotte-nom block uppercase" title={nomDe(agent)}>
+              {sous ? nomCourt(agent) : <Nom>{nomDe(agent)}</Nom>}
             </span>
             {phrase && (
               <span className="v2-ligne-phrase" title={agent.projet ? `${agent.projet}: ${phrase}` : phrase}>
@@ -83,7 +85,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
         <span className="v2-ligne-trace">
           {agent.etat === "t-attend" ? (
             <>
-              <button type="button" data-action="repondre" aria-label={`Reply to ${agent.nom}`} onClick={() => onRepondre(agent.nom)} className="rk-btn-2 v2-ligne-geste">
+              <button type="button" data-action="repondre" aria-label={`Reply to ${nomDe(agent)}`} onClick={() => onRepondre(agent.nom)} className="rk-btn-2 v2-ligne-geste">
                 Reply
               </button>
               <span className="v2-ligne-question" title={agent.question ?? undefined}>
@@ -91,12 +93,15 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
               </span>
             </>
           ) : agent.etat === "interrompu" ? (
-            <Rallumer nom={agent.nom} onRallumer={onRallumer} />
+            <>
+              <Rallumer nom={agent.nom} onRallumer={onRallumer} />
+              {arret && <span className="v2-ligne-question v2-ligne-raison" title={arret}>{arret}</span>}
+            </>
           ) : (
             estAllume(agent) && <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} />
           )}
         </span>
-        <span className="v2-ligne-duree">{duree(agent.depuis, t)}</span>
+        <span className="v2-ligne-duree">{depuis && duree(depuis, t)}</span>
       </li>
       {children}
     </>
@@ -204,7 +209,7 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <h1 className="sr-only">Home</h1>
-      <Ciel grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
+      <Ciel grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} onDemander={service.demanderEvenement} nomme={(nom) => nomParmi(agents, nom)} onOuvrir={onOuvrir} />
       <Liens liens={reglages && (reglages.liens ?? [])} onAjouter={onLien}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
           {ouverture ? "Launching…" : "+ Launch an agent"}
@@ -219,7 +224,7 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
             {lignes.map(({ agent, equipiers, groupe }, i) => {
               const communs = { fin, t: tAgents, onOuvrir, onRepondre, onRallumer };
               return (
-                <Ligne key={agent.nom} {...communs} agent={agent} tete={i > 0 && groupe !== lignes[i - 1].groupe} phrase={phraseAgent(agent, service.missions[agent.nom])}>
+                <Ligne key={agent.nom} {...communs} agent={agent} tete={i > 0 && groupe !== lignes[i - 1].groupe} phrase={phraseAgent(agent, service.missions[agent.nom], agents)}>
                   {equipiers.map((e) => (
                     <Ligne key={e.nom} {...communs} sous agent={e} />
                   ))}

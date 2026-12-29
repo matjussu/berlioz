@@ -19,7 +19,7 @@ try {
   check(/or do you want to read it first/.test(await texte("[data-surface=planning]")), "la question qui t'attend reste lisible");
 
   await page.locator('[data-page="accueil"]').click();
-  await page.locator('[data-agent="main"] button').first().click();
+  await page.locator('[data-agent="main-agent"] button').first().click();
   check(/open missions · 6/i.test(await texte(".v2-ouvertes")) && /Unreadable file/.test(await texte(".v2-ouvertes")), `chez le principal : ${(await texte(".v2-ouvertes")).replace(/\s+/g, " ").slice(0, 80)}`);
   await page.locator("[data-fermer]").click();
 
@@ -36,7 +36,7 @@ try {
   const fiche = await deux.locator("[data-fiche]").innerText();
   check(/Cart page/.test(fiche) && /Messages aren't available/.test(fiche) && !/No messages/.test(fiche), "le courrier illisible ne se dit pas vide dans l'onglet Mission");
   // Un message reçu après une lecture ratée ne passe pas pour tout le courrier.
-  await deux.evaluate(() => window.berliozExemple.message("shop-5", "main"));
+  await deux.evaluate(() => window.berliozExemple.message("shop-5", "main-agent"));
   await deux.getByRole("tab", { name: "Messages" }).click();
   await deux.waitForTimeout(200);
   check(/Messages aren't available/.test(await deux.locator("[data-fiche]").innerText()), "un message seul ne remplace pas le courrier illisible");
@@ -86,7 +86,7 @@ try {
   const de5 = { agent: "shop-5" };
   await relire("planning", attendre('[data-planning="shop-5"]'), "mission.lire", "mission.change", de5, '[data-planning="shop-5"]', /Cart page/);
   await relire("accueil", fiche5("Mission"), "mission.lire", "mission.change", de5, "[data-fiche] .v2-panneau", /Rebuild the shop checkout/);
-  await relire("accueil", async (p) => p.locator('[data-agent="main"] button').first().click(), "mission.lire", "mission.change", { agent: "website-2" }, ".v2-ouvertes", /Put the new home page online/);
+  await relire("accueil", async (p) => p.locator('[data-agent="main-agent"] button').first().click(), "mission.lire", "mission.change", { agent: "website-2" }, ".v2-ouvertes", /Put the new home page online/);
   await relire("accueil", fiche5("Under the hood"), "capot.lire", "mission.change", de5, "[data-fiche] .v2-panneau", /Instructions from Berlioz/);
   await relire("accueil", attendre("[data-email]"), "aujourdhui.lire", "aujourdhui.change", {}, '[aria-label="Today"]', /Weekly meeting/);
   await relire("projets", attendre("button[data-projet]"), "projets.lister", "projets.change", {}, "[data-surface=projets]", /shop/);

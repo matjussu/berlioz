@@ -12,11 +12,11 @@ try {
   await page.waitForSelector("[data-agent]");
   const lignes = await page.locator("[data-agent]").evaluateAll((l) => l.map((e) => e.dataset.agent));
   check(
-    lignes.join() === "website-2,report-1,app-1,shop-5,shop-5.designer-1,shop-5.reviewer-1,main,work-3",
+    lignes.join() === "website-2,report-1,app-1,shop-5,shop-5.designer-1,shop-5.reviewer-1,main-agent,work-3",
     `ce qui attend un geste, ce qui travaille, ce qui est prêt, équipiers sous leur agent : ${lignes.join(", ")}`,
   );
   const traits = () => page.locator("[data-tete]").evaluateAll((l) => l.map((e) => e.dataset.agent).join());
-  check((await traits()) === "app-1,main", `un trait plein avant le deuxième et le troisième groupe : ${await traits()}`);
+  check((await traits()) === "app-1,main-agent", `un trait plein avant le deuxième et le troisième groupe : ${await traits()}`);
   await page.locator(".v2-ligne-phrase").first().waitFor();
   const phrase = (nom) => page.locator(`[data-agent="${nom}"] .v2-ligne-phrase`).allInnerTexts();
   check((await phrase("website-2")).join() === "Put the new home page online." && (await phrase("work-3")).length === 0, "sous le nom, la mission de l'agent, ou rien");
@@ -48,19 +48,23 @@ try {
   if (process.env.BERLIOZ_SABOTAGE !== "souris") await page.locator('[data-agent="app-1"]').hover();
   await page.evaluate(() => window.berliozExemple.poserAgent("work-3", { etat: "t-attend", question: "Which one?" }));
   await page.locator('[data-agent="work-3"][data-etat="t-attend"]').waitFor();
-  check((await ordre()) === "website-2,report-1,app-1,shop-5,main,work-3", `souris sur la liste, un agent qui se met à attendre garde sa place : ${await ordre()}`);
+  check((await ordre()) === "website-2,report-1,app-1,shop-5,main-agent,work-3", `souris sur la liste, un agent qui se met à attendre garde sa place : ${await ordre()}`);
   await page.mouse.move(700, 5);
   await page.waitForTimeout(100);
-  check((await ordre()) === "website-2,report-1,work-3,app-1,shop-5,main", `souris sortie, il monte : ${await ordre()}`);
+  check((await ordre()) === "website-2,report-1,work-3,app-1,shop-5,main-agent", `souris sortie, il monte : ${await ordre()}`);
   await page.locator('[data-agent="app-1"]').hover();
   await page.evaluate(() => window.berliozExemple.poserAgent("work-3", { etat: "libre", question: null }));
   await page.waitForTimeout(5400);
-  check((await ordre()) === "website-2,report-1,app-1,shop-5,main,work-3", `souris immobile cinq secondes, la liste se remet en ordre : ${await ordre()}`);
+  check((await ordre()) === "website-2,report-1,app-1,shop-5,main-agent,work-3", `souris immobile cinq secondes, la liste se remet en ordre : ${await ordre()}`);
   await page.locator('[data-agent="work-3"] button').first().focus();
   await page.mouse.move(700, 5);
   await page.evaluate(() => window.berliozExemple.poserAgent("work-3", { etat: "travaille" }));
   await page.waitForTimeout(200);
-  check((await ordre()) === "website-2,report-1,app-1,shop-5,work-3,main" && (await page.evaluate(() => document.activeElement.closest("[data-agent]")?.dataset.agent)) === "work-3", "une ligne qui change de place garde le focus");
+  check((await ordre()) === "website-2,report-1,app-1,shop-5,work-3,main-agent" && (await page.evaluate(() => document.activeElement.closest("[data-agent]")?.dataset.agent)) === "work-3", "une ligne qui change de place garde le focus");
+
+  const raison = await page.locator('[data-agent="report-1"] .v2-ligne-raison').innerText();
+  check(/^Stopped (today|yesterday) at \d\d:\d\d, halfway through\.$/.test(raison), `l'agent interrompu dit ce que le service sait de l'arrêt : ${raison}`);
+  check((await page.locator('[data-agent="main-agent"] .rk-flotte-nom').textContent()) === "main", "le nom affiché se lit, pas l'identifiant");
 
   await page.locator('[data-agent="website-2"] [data-action="repondre"]').click();
   await page.locator('[data-fiche="website-2"] .xterm-rows').waitFor();
