@@ -188,7 +188,7 @@ export const fichiersDesProjets = (lieux) => connus(lieux).flatMap((dossier) => 
   return [
     ...cles.map((d) => ({ fichier: d.chemin, dossier })),
     ...missions(dossier).map((m) => ({ fichier: m.fiche, dossier: path.dirname(m.fiche) })),
-    ...artefacts(dossier).map((a) => ({ fichier: a.chemin, dossier: fichiersProjet(dossier).artefacts })),
+    ...artefacts(dossier).map((a) => ({ fichier: a.chemin, dossier: fichiersProjet(dossier).artefacts, artefact: true })),
   ];
 });
 

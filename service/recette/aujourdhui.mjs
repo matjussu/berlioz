@@ -4,7 +4,7 @@
 //
 //   node service/recette/aujourdhui.mjs
 //
-// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-aujourdhui, sur le port 8792.
+// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-aujourdhui, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
@@ -12,9 +12,9 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { AsyncEntry } from "@napi-rs/keyring";
-import { attendre, banc } from "./outils.mjs";
+import { PORT, attendre, banc, lieu } from "./outils.mjs";
 
-const RACINE = "/tmp/berlioz-essais-moteur/recette-aujourdhui";
+const RACINE = lieu("recette-aujourdhui");
 const DOSSIER = path.join(RACINE, "berlioz");
 
 if (process.env.RECETTE_A_PART !== "1") {
@@ -31,7 +31,7 @@ if (process.env.RECETTE_A_PART !== "1") {
 const JETON = "jeton-prive-du-calendrier-7f3a";
 const MOT_DE_PASSE = "motdepasse-application-9c2e";
 const COMPTE = "essai@exemple.invalid";
-const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto" });
+const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
 
 const deux = (n) => String(n).padStart(2, "0");

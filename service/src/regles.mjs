@@ -213,7 +213,7 @@ export class Regles {
       if (cloture.vue) this.#renoncer(fiche, "compte-rendu-incomplet", { manque });
       return null;
     }
-    return s.relance ? null : rappelFiche(m, this.#md(fiche));
+    return s.relance ? null : rappelFiche(m, this.#md(fiche), s);
   }
 
   // Un envoi accepte s'inscrit quand on sait s'il est parti. Sans resultat a la fin du tour

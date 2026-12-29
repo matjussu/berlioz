@@ -3,20 +3,20 @@
 //
 //   node service/recette/automatisations.mjs
 //
-// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-automatisations, sur le port 8792.
+// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-automatisations, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT).
 // Levier de falsification : BERLIOZ_SABOTAGE=echeance-gardee (une echeance partie reste due) ; la
 // recette doit alors echouer sur le rattrapage unique.
 import fs from "node:fs";
 import path from "node:path";
 import { JOURS } from "../src/horaires.mjs";
-import { attendre, banc, dors, preparerDossier } from "./outils.mjs";
+import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
 
-const RACINE = "/tmp/berlioz-essais-moteur/recette-automatisations";
+const RACINE = lieu("recette-automatisations");
 const DOSSIER = path.join(RACINE, "berlioz");
 const AUTOS = path.join(DOSSIER, "automatisations");
-const PROJETS = ["moteur-allume", "moteur-eteint", "moteur-neuf"];
+const PROJETS = [nommer("allume"), nommer("eteint"), nommer("neuf")];
 const MOT = `ornithorynque${Math.floor(Math.random() * 900 + 100)}`;
-const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto" });
+const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
 
 await b.jouer(async () => {
@@ -35,7 +35,7 @@ await b.jouer(async () => {
     verifier(await b.attendrePret(f, nom), "prêt", nom);
     return nom;
   };
-  const [A, B] = await Promise.all([ouvrir("moteur-allume"), ouvrir("moteur-eteint")]);
+  const [A, B] = await Promise.all([ouvrir(nommer("allume")), ouvrir(nommer("eteint"))]);
   await b.dire(f, B, `Retiens ce mot : ${MOT}. Réponds « noté », puis attends un ordre.`);
   await f.demander("agent.eteindre", { nom: B });
   verifier(f.etats(B).at(-1) === "eteint", "éteint", B);
@@ -49,7 +49,7 @@ await b.jouer(async () => {
   const phrases = [
     `tous les jours à ${H}, demande à ${A} la veille du jour, en une phrase et sans rien chercher`,
     `chaque ${jour} à ${H}, demande à ${B} quel mot il devait retenir`,
-    `tous les jours à ${H}, ouvre un agent neuf sur moteur-neuf et demande-lui combien font 6 fois 7`,
+    `tous les jours à ${H}, ouvre un agent neuf sur ${nommer("neuf")} et demande-lui combien font 6 fois 7`,
     "de temps en temps, fais un point avec l'équipe",
   ];
   const lus = await Promise.all(phrases.map((phrase) => f.demander("automatisations.interpreter", { phrase })));
@@ -58,7 +58,7 @@ await b.jouer(async () => {
   const [l1, l2, l3, flou] = lus;
   verifier(l1.horaire?.type === "daily" && l1.horaire.heure === H && l1.cible?.agent === A && /veille du jour/i.test(l1.texte), "vers un agent allumé, « la veille du jour » gardée");
   verifier(l2.horaire?.type === "weekly" && l2.horaire.jours.join() === JOURS[quand.getDay()] && l2.horaire.heure === H && l2.cible?.agent === B, "un jour de la semaine, vers un agent éteint");
-  verifier(l3.horaire?.heure === H && l3.cible?.nouvel_agent?.projet === "moteur-neuf" && !/^demande/i.test(l3.texte), "vers un agent neuf, à qui la question est posée", l3.texte);
+  verifier(l3.horaire?.heure === H && l3.cible?.nouvel_agent?.projet === nommer("neuf") && !/^demande/i.test(l3.texte), "vers un agent neuf, à qui la question est posée", l3.texte);
   verifier([l1, l2, l3].every((l) => !l.problemes.length), "aucun doute inutile sur les trois phrases claires");
   verifier(flou.problemes.length, "une phrase floue dit ce qui manque");
   verifier(!(await f.demander("automatisations.lister")).length && !fs.readdirSync(AUTOS).length, "rien n'est créé");
@@ -71,7 +71,7 @@ await b.jouer(async () => {
   const passages = () => Object.fromEntries((f.evenements.findLast((e) => e.event === "automatisations.change")?.params.automatisations ?? []).map((a) => [a.slug, a.passages]));
   await attendre(() => Date.now() >= quand, 90_000);
   // Un dossier jamais ouvert demande la confiance de l'utilisateur : la recette repond a sa place.
-  const neuf = await attendre(() => f.evenements.find((e) => e.event === "agent.change" && e.params.agent.projet === "moteur-neuf")?.params.agent.nom, 20_000);
+  const neuf = await attendre(() => f.evenements.find((e) => e.event === "agent.change" && e.params.agent.projet === nommer("neuf"))?.params.agent.nom, 20_000);
   if (neuf) { await f.attacher(neuf); await b.attendrePret(f, neuf); }
   verifier(await attendre(() => [s1, s2, s3].every((s) => passages()[s]?.[0]?.reussi), 40_000), "trois passages réussis", JSON.stringify([s1, s2, s3].map((s) => passages()[s]?.[0])));
   const premiers = [s1, s2, s3].map((s) => passages()[s][0]);
