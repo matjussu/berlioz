@@ -46,6 +46,11 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 **Écrire et relire.** Un fichier JSON de Berlioz est écrit à côté, forcé sur le disque, puis mis à la place de l'ancien, et le dossier est forcé à son tour : un arrêt brutal laisse l'ancien ou le nouveau, jamais un morceau. Une fiche d'agent, un `faits.json` ou une automatisation illisible n'arrête ni le service ni les autres : Berlioz n'écrit pas par-dessus, et l'annonce (`fichier.abime`, section 12). **Prouvé** par les tests ; une vraie coupure de courant : pas essayée.
 
+**Le ménage.** Au démarrage du service, puis une fois par jour : `signaux/` au-delà de 30 jours, `courrier.jsonl` au-delà de 90 jours, `service.log` au-delà de 5 Mo (le précédent reste dans `service.log.1`), les images collées au-delà de 7 jours.
+- Gardé quel que soit son âge : tout signal et tout message d'un agent dont la mission est ouverte, même éteint, et de ses équipiers ; ceux d'un agent dont la fiche ou les faits sont illisibles ; une ligne de courrier sans date lisible ; `signaux/attente.jsonl`.
+- La fenêtre ne relit que les signaux des dix dernières minutes (sismographe) et le courrier. Le courrier d'un agent permanent s'arrête donc à 90 jours.
+- Un fichier qui résiste est dit au journal du service, et le reste est fait. Rien n'est touché hors du dossier de Berlioz, ni dans les missions, ni dans les conversations de Claude Code.
+
 Berlioz n'écrit jamais dans `~/.claude/`. Seule exception, sur demande dans les Réglages : voir aussi les agents ouverts hors de Berlioz (section 9).
 
 ### Le dossier d'un projet : `<projet>/.berlioz/`
@@ -123,7 +128,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - `cause` : `service` (le service s'est arrêté), `limite-usage` ou `fournisseur` (Claude a coupé le tour, section 5). Absente d'une ligne écrite avant ce champ : c'est `service`.
 - `heure` : celle de l'arrêt. `null` quand le service a été tué sans pouvoir la noter (coupure de courant, `kill -9`) : la fenêtre ne l'invente pas.
 - `reprise` : quand Berlioz lui a dit de reprendre. `null` s'il ne l'a pas fait : quelqu'un lui avait déjà écrit, une relance datait de moins de dix minutes, elle n'a pas pu être remise, ou l'agent n'a pas pu être rallumé.
-- Pour `service`, la ligne apparaît quand la reprise est jouée ou abandonnée, et les deux heures peuvent être `null` ensemble. Pour les deux autres, elle apparaît dès la coupure, et `reprise` se remplit quand Berlioz relance l'agent, seul ou par `agent.rallumer`. Elle reste `null` si l'utilisateur lui a écrit lui-même. `mission.change` à chaque fois.
+- Pour `service`, la ligne apparaît quand la reprise est jouée ou abandonnée, et les deux heures peuvent être `null` ensemble. Pour les deux autres, elle apparaît dès la coupure, et `reprise` se remplit quand Berlioz relance l'agent, seul ou par `agent.rallumer` ; après une panne (`fournisseur`), seulement quand Claude a répondu : un essai raté n'ajoute rien. Elle reste `null` si l'utilisateur lui a écrit lui-même. `mission.change` à chaque fois.
 
 `etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît.
 
@@ -176,7 +181,8 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   - `erreur` : la phrase à montrer, pour `pas-repris` (« The folder … is gone. Put it back, then try again. »), `memoire`, `limite-usage` et `fournisseur` ;
   - `detail` : ce que Claude Code a écrit lui-même (« API Error: Connection refused … »), pour `limite-usage` et `fournisseur` ;
   - `retour` : l'heure où la limite d'usage revient, telle que Claude Code l'enregistre. `null` s'il ne la donne pas ;
-  - `reprise_prevue` : **l'heure à laquelle Berlioz relancera l'agent**, à montrer pendant l'attente. `null` : il ne repartira pas seul. Elle se remplit une à trois secondes après le passage en `interrompu`, par un second `agent.change`.
+  - `reprise_prevue` : **l'heure à laquelle Berlioz relancera l'agent**, à montrer pendant l'attente. `null` : il ne repartira pas seul. Elle se remplit une à trois secondes après le passage en `interrompu`, par un second `agent.change` ;
+  - `essai`, `essais` : après une panne de Claude, le numéro de l'essai prévu et leur nombre (« essai 2 sur 3 »). `null` tous les deux si aucun essai n'est prévu, et toujours pour une limite d'usage. Pendant une panne, `quand` reste l'heure de la coupure, pas celle du dernier essai raté.
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
 ## 5. Les états
@@ -190,15 +196,18 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture, ou Claude a coupé le tour (limite d'usage, panne) : le programme vit alors encore |
 
-Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul, sauf après une limite d'usage (ci-dessous) : c'est l'utilisateur qui le rallume.
+Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul, sauf après une limite d'usage ou une panne de Claude (ci-dessous) : c'est l'utilisateur qui le rallume.
 
 Un arrêt du service ou de l'ordinateur n'interrompt pas un agent : il est repris au retour du service. Il ne devient `interrompu` que si cette reprise échoue. `interruption` (section 4) dit ce que le service en sait.
 
 **Un tour coupé par Claude** n'est pas une fin de tour : l'agent passe `interrompu`, jamais `libre`, avec sa raison, l'alerte `interrompu`, et la coupure aux faits de sa mission. L'agent principal n'est pas prévenu par un message : la même limite l'arrêterait. Tant qu'il est coupé, les messages de Berlioz attendent et les automatisations passent leur tour (section 10) ; l'utilisateur, lui, peut lui écrire, et l'agent repart. `agent.rallumer` le relance avec « [Berlioz] … avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire. »
 - **Limite d'usage** : Berlioz le relance seul, de la même façon, une minute après l'heure de retour. Seulement si Claude Code donne cette heure sous une forme exacte (`resetsAt`, dans la conversation) ; l'heure écrite dans sa phrase ne se lit pas. Un agent toutes les vingt secondes, une seule relance par coupure, et jamais deux du même agent en dix minutes. Un agent éteint entre-temps n'est pas relancé. Ordinateur éteint à l'heure dite : au retour du service. `"reprise_limite": false` dans `berlioz.json` coupe ces relances, tout de suite. `berlioz.json` illisible : pas de relance, Berlioz ne sait plus ce que l'utilisateur a choisi.
 - Claude Code (2.1.234 et suivantes) sait reprendre seul, chaque session de son côté. Berlioz le lui retire pour ses agents (`autoContinueAtUsageLimit: false`, dans leurs réglages seulement) : sinon le réglage ci-dessus ne couperait rien.
-- **Autre erreur** : pas de reprise seule. Claude Code a déjà réessayé dix fois, environ trois minutes, avant de rendre la main.
-- **Prouvé** le 29/12 (`recette/panne.mjs`, 2.1.358) avec un faux fournisseur local. La forme d'une vraie limite (cinq heures, semaine, un modèle) a été lue dans des conversations réelles ; une vraie limite tombée sur un agent de Berlioz : **à essayer**.
+- **Panne de Claude** (`server_error` : injoignable, surchargé) : Claude Code a déjà réessayé dix fois, environ trois minutes, avant de rendre la main. Berlioz relance alors l'agent 5, 15 et 45 minutes après la coupure, puis renonce : `erreur` le dit, et l'agent attend l'utilisateur. Même réglage `reprise_limite` (il couvre les deux, malgré son nom), même écart entre agents, jamais deux relances en dix minutes, ni moins de cinq minutes après un essai coupé, jamais un agent éteint entre-temps.
+  - Une alerte à la coupure, une au renoncement, aucune pour un essai raté. Un essai où Claude a répondu avant d'être coupé de nouveau est une autre coupure, avec son alerte, mais le compte continue.
+  - Le compte repart de zéro quand un tour finit normalement, quand l'utilisateur écrit à l'agent ou l'interrompt, et à `agent.rallumer`. Il survit à un redémarrage du service.
+- **Toute autre erreur** (compte à reconnecter, facturation, modèle introuvable, réponse trop longue, refus passager qui n'est pas la limite du compte...) : pas de relance seule, l'utilisateur doit agir.
+- **Prouvé** le 29/12 (`recette/panne.mjs`, 2.1.358) avec un faux fournisseur local ; les essais après une panne y sont joués à 10, 30 et 90 secondes, les vraies durées ne sont que dans les tests. La forme d'une vraie limite (cinq heures, semaine, un modèle) a été lue dans des conversations réelles ; une vraie limite tombée sur un agent de Berlioz : **à essayer**.
 
 Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
 
@@ -212,7 +221,7 @@ Berlioz passe au harnais, pour cette session seulement, un fichier de réglages 
 | UserPromptSubmit | `message` | début du texte ; auteur (utilisateur, ou agent nommé si le texte commence par `<cross-session-message … from-name="…">`) |
 | PreToolUse | `outil` | nom de l'outil ; pour SendMessage : destinataire et début du texte |
 | Stop | `fin-de-tour` | modèle, effort, dernière réponse ; réponse possible : refuser l'arrêt |
-| StopFailure | `tour-coupe` | erreur, cause (`limite-usage` ou `fournisseur`), raison, phrase de Claude Code |
+| StopFailure | `tour-coupe` | erreur, cause (`limite-usage` ou `fournisseur`), `passagere` (vrai pour `server_error` seulement), raison, phrase de Claude Code |
 | Notification | `attend` | sans réponse depuis une minute |
 | PermissionRequest | `demande` | l'agent demande une permission |
 | SessionEnd | `eteint` | raison |
@@ -322,7 +331,7 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 - Le départ se fait dans les dix secondes qui suivent l'heure.
 - Agent en « T'attend » ou saisie occupée : le texte attend, dix minutes au plus, puis le passage est abandonné avec sa trace (`reussi: false`, `pourquoi`). Jamais de texte écrit par-dessus une question.
 - Après une absence, un seul rattrapage par automatisation, jamais de rafale.
-- Un agent `interrompu` n'est pas rallumé par une automatisation (section 5). Le passage échoue avec sa trace, et `pourquoi` dit s'il attend la fin d'une limite d'usage.
+- Un agent `interrompu` n'est pas rallumé par une automatisation (section 5). Le passage échoue avec sa trace, et `pourquoi` dit s'il attend la fin d'une limite d'usage ou d'une panne.
 
 **Prouvé** le 29/12 par `recette/automatisations.mjs` (trois phrases claires et une floue, trois départs à l'heure à quatre secondes près, agent éteint rallumé avec sa conversation, agent neuf, trois jours d'absence et un seul rattrapage, « T'attend » respecté). L'abandon après dix minutes n'est essayé qu'avec un délai raccourci.
 
@@ -357,7 +366,7 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 **Le service qui dure** : `berlioz <geste>` une fois installé ; dans le dépôt, `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_DOSSIER` et `BERLIOZ_PORT`.
 
 - sans geste : au premier plan. Sort en 2 si un service tourne déjà sur ce dossier ou si le port est pris.
-- `start` : détaché de qui le lance, journal dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
+- `start` : détaché de qui le lance, journal à la suite dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
 - `stop` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
 - `status [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
 - Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et on lui demande de noter la coupure au journal de sa fiche. Berlioz, lui, l'inscrit dans `coupures` (section 3). Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. Un message de Berlioz ou une automatisation qui lui est destiné attend que cette relance soit remise ou abandonnée ; l'utilisateur, lui, passe devant. **Limite connue**, pas traitée en V1 : un `SendMessage` direct d'un agent à un autre peut aussi arriver avant la relance. **Prouvé** le 29/12 (`recette/durable.mjs`), sous Linux par systemd et sur un Mac par launchd.

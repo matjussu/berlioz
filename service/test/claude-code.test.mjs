@@ -297,6 +297,9 @@ test("tour coupe par Claude : la raison du signal, l'heure de retour de la conve
   assert.deepEqual([coupe("rate_limit").signal, coupe("rate_limit").cause, coupe("server_error").cause, coupe("tout_neuf").cause], ["tour-coupe", "limite-usage", "fournisseur", "fournisseur"]);
   assert.match(coupe("authentication_failed").raison, /sign in/);
   assert.ok(coupe("tout_neuf").raison);
+  // Revenir plus tard ne repare ni un compte, ni une facture, ni un modele, ni une reponse trop longue.
+  const types = ["server_error", "rate_limit", "authentication_failed", "oauth_org_not_allowed", "account_on_hold", "billing_error", "invalid_request", "model_not_found", "max_output_tokens", "cloud_credential_error", "unknown", "tout_neuf"];
+  assert.deepEqual(types.filter((e) => coupe(e).passagere), ["server_error"]);
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "Your claude.ai usage limit has reset. Continue the task" }).auteur, "harnais");
 
   // Forme relevee le 29/12/2026 sur la 2.1.358, vraies limites comprises.

@@ -17,10 +17,14 @@ const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils c
 const PRET_MS = 15_000;
 const DEMARRAGE_MS = 5000;
 const COLLAGE_MS = 5000;
-const RELANCE_MS = 10 * 60_000;
+const ENTRE_RELANCES_MIN = 10;
+const RELANCE_MS = ENTRE_RELANCES_MIN * 60_000;
 // Apres une limite d'usage : une marge apres l'heure de retour, puis un agent a la fois.
 const MARGE_MS = 60_000;
 const ECART_MS = 20_000;
+// Apres une panne de Claude : trois essais, comptes en minutes depuis la coupure, puis Berlioz renonce.
+const ESSAIS_MIN = [5, 15, 45];
+const SANS_REPRISE = { reprise_prevue: null, essai: null, essais: null };
 const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
@@ -49,9 +53,10 @@ export class Agents {
   // Posees par le service (regles.mjs) ; sans elles, un agent n'a ni mission ni courrier controle.
   regles = null;
 
-  // `sabotage` : leviers de falsification de la recette (reprise-neuve, mort-muette).
+  // `sabotage` : leviers de falsification de la recette (reprise-neuve, mort-muette). `minute-breve` n'en est pas un :
+  // la recette ne peut pas attendre trois quarts d'heure.
   constructor({ lieux, harnais, emettre, noter = () => {}, abimes = null, sabotage = "" }) {
-    Object.assign(this, { lieux, harnais, emettre, noter, sabotage });
+    Object.assign(this, { lieux, harnais, emettre, noter, sabotage, minute: sabotage === "minute-breve" ? 2000 : 60_000 });
     for (const nom of fs.readdirSync(lieux.agents)) {
       let fiche = null;
       try {
@@ -73,8 +78,11 @@ export class Agents {
     const a = {
       fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
       programme: null, coupe: false, relance: null, dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
+      // La panne de Claude en cours : { depuis, faites, prevue, passagere, relance, prise, renonce }, ou null.
+      panne: null,
     };
     this.#agents.set(fiche.nom, a);
+    if (estSuspendu(fiche)) this.#relireRelances(a);
     a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s)) ?? null;
     return a;
   }
@@ -206,8 +214,13 @@ export class Agents {
     const a = this.#trouver(nom);
     await a.extinction;
     if (estSuspendu(a.fiche)) {
-      if (relance) await this.#relancer(a);
+      if (relance) {
+        // L'utilisateur s'en occupe : le compte des essais repart, et il saura si cela rate encore.
+        if (a.panne) a.panne = { ...a.panne, depuis: null, faites: 0, prevue: null, renonce: false };
+        await this.#relancer(a);
+      }
       else if (a.terminal?.vivant) {
+        a.panne = null;
         await this.#harnais(a).fermerLimite(a.fiche);
         this.#poser(a, suivant(a.vie, { signal: "fin-de-tour" }));
       }
@@ -229,6 +242,7 @@ export class Agents {
       await a.extinction;
     } else if (estSuspendu(a.fiche)) {
       // Coupe par Claude avant un redemarrage du service : plus de programme, mais une reprise peut etre prevue.
+      a.panne = null;
       this.#poser(a, vieNeuve("eteint"));
       this.regles?.fin(a.fiche);
     }
@@ -348,10 +362,16 @@ export class Agents {
   // Le service s'est arrete pendant un tour de cet agent : ce tour ne repart pas seul, il faut le lui dire.
   // Pas deux fois en dix minutes : si c'est ce travail qui fait tomber le service, le relancer sans fin
   // le ferait tomber sans fin.
-  #relireCoupure(a) {
+  #relireRelances(a) {
     let p = null;
     try { p = lireJson(this.lieux.agent(a.fiche.nom).programme); } catch { /* illisible : rien a en tirer */ }
     a.relance = p?.relance ?? null;
+    a.panne = p?.panne ?? null;
+    return p;
+  }
+
+  #relireCoupure(a) {
+    const p = this.#relireRelances(a);
     // Ce que l'on sait de l'arret : l'heure seulement si le service a eu le temps de la noter, et si l'ordinateur
     // a demarre apres ce programme. Un arret du service juste avant celui de l'ordinateur ne s'en distingue pas.
     const debut = Date.parse(p?.debut);
@@ -384,19 +404,58 @@ export class Agents {
   // ---- un tour coupe par Claude ----
 
   // Le signal dit pourquoi. Si c'est la limite d'usage, et quand elle revient, seule la conversation le dit.
-  async #chercherRetour(a, interruption) {
-    const vu = await this.#harnais(a).limite?.(a.fiche, Date.parse(interruption.quand) - 5000).catch(() => null);
-    if (this.#gele) return;
-    const cause = vu && !vu.usage ? "fournisseur" : interruption.cause;
-    this.regles?.noterCoupure(a.fiche, { heure: interruption.quand, reprise: null, cause });
+  async #expliquer(a, interruption, passagere) {
+    let { cause, erreur, quand } = interruption;
+    let retour = null;
+    if (cause === "limite-usage") {
+      const vu = await this.#harnais(a).limite?.(a.fiche, Date.parse(quand) - 5000).catch(() => null);
+      if (this.#gele) return;
+      if (vu && !vu.usage) {
+        cause = "fournisseur";
+        erreur = "Claude is refusing requests for now.";
+      } else if (vu?.retour) retour = heure(new Date(vu.retour));
+      else erreur = "Usage limit reached. Claude Code doesn't say when it resets, so this agent won't start again by itself.";
+    }
+    // Un essai qui rate sans que Claude ait rien repondu : c'est toujours la meme coupure.
+    const avant = cause === "fournisseur" ? a.panne : null;
+    const neuve = !avant || avant.prise;
+    if (neuve) this.regles?.noterCoupure(a.fiche, { heure: quand, reprise: null, cause });
     // Deja repris : l'utilisateur a ete plus rapide.
     if (a.fiche.interruption !== interruption) return;
-    const retour = vu?.retour ? heure(new Date(vu.retour)) : null;
-    let { erreur } = interruption;
-    if (cause !== interruption.cause) erreur = "Claude is refusing requests for now.";
-    else if (cause === "limite-usage" && !retour) erreur = "Usage limit reached. Claude Code doesn't say when it resets, so this agent won't start again by itself.";
-    this.#poser(a, a.vie, { interruption: { ...interruption, cause, erreur, retour, reprise_prevue: retour && this.#repriseVoulue() ? this.#prevoir(a, retour) : null } });
-    this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
+    const depuis = avant?.depuis ?? quand;
+    const renonce = passagere && avant?.faites >= ESSAIS_MIN.length;
+    if (renonce) erreur = `Claude still can't be reached after ${ESSAIS_MIN.length} tries, so Berlioz stopped trying. Turn this agent on again once Claude is back.`;
+    a.panne = cause !== "fournisseur" ? null
+      : { depuis, faites: avant?.faites ?? 0, prevue: avant?.prevue ?? null, passagere, relance: null, prise: false, renonce };
+    this.#poser(a, a.vie, { interruption: { ...interruption, quand: neuve ? quand : depuis, cause, erreur, retour, ...this.#planifier(a, cause, retour) } });
+    // Une a la coupure, une au renoncement : pas a chaque essai rate.
+    if (neuve || !avant.depuis || !passagere || (renonce && !avant.renonce)) this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
+  }
+
+  // Quand Berlioz le relancera, d'apres le reglage, la cause et les essais deja faits.
+  #planifier(a, cause, retour) {
+    const p = a.panne;
+    if (!this.#repriseVoulue()) {
+      if (p) p.prevue = null;
+      return SANS_REPRISE;
+    }
+    if (cause === "limite-usage") return { ...SANS_REPRISE, reprise_prevue: retour && this.#prevoir(a, Date.parse(retour) + MARGE_MS) };
+    if (!p?.passagere || p.faites >= ESSAIS_MIN.length) return SANS_REPRISE;
+    // Un essai a pu travailler longtemps avant d'etre coupe : jamais moins de cinq minutes apres.
+    p.prevue ??= this.#prevoir(a, Math.max(Date.parse(p.depuis) + ESSAIS_MIN[p.faites] * this.minute, p.faites ? Date.now() + ESSAIS_MIN[0] * this.minute : 0));
+    return { reprise_prevue: p.prevue, essai: p.faites + 1, essais: ESSAIS_MIN.length };
+  }
+
+  // Ce que ce signal dit de la panne en cours. Des que Claude repond, l'essai a pris ; le compte ne repart de zero
+  // qu'a la fin d'un tour : une panne qui laisse passer une reponse sur deux ne relance pas sans fin.
+  #suivrePanne(a, s) {
+    const p = a.panne;
+    if (!p) return;
+    if (["outil", "fin-de-tour", "fin-refusee"].includes(s.signal) && !p.prise) {
+      p.prise = true;
+      if (p.relance) this.regles?.noterReprise(a.fiche, p.relance);
+    }
+    if (["fin-de-tour", "interruption"].includes(s.signal) || (s.signal === "message" && s.auteur === "utilisateur")) a.panne = null;
   }
 
   // `reprise_limite` de `berlioz.json`. Fichier abime : on ne sait plus si l'utilisateur l'a coupee, on ne relance pas.
@@ -405,15 +464,16 @@ export class Agents {
   }
 
   // Une place a chacun, et jamais deux relances du meme agent en dix minutes.
-  #prevoir(a, retour) {
+  #prevoir(a, voulu) {
     const prises = this.fiches().filter((f) => f !== a.fiche).map((f) => Date.parse(f.interruption?.reprise_prevue)).filter(Number.isFinite);
-    let t = Math.max(Date.parse(retour) + MARGE_MS, Date.now(), (Date.parse(a.relance) || 0) + RELANCE_MS);
+    let t = Math.max(voulu, Date.now(), (Date.parse(a.relance) || 0) + ENTRE_RELANCES_MIN * this.minute);
     while (prises.some((p) => Math.abs(p - t) < ECART_MS)) t += ECART_MS;
     return heure(new Date(t));
   }
 
   #deprogrammer(a, plus = {}) {
-    this.#poser(a, a.vie, { interruption: { ...a.fiche.interruption, reprise_prevue: null, ...plus } });
+    if (a.panne) a.panne.prevue = null;
+    this.#poser(a, a.vie, { interruption: { ...a.fiche.interruption, ...SANS_REPRISE, ...plus } });
   }
 
   // Le reglage vient de changer.
@@ -421,9 +481,8 @@ export class Agents {
     const voulue = this.#repriseVoulue();
     for (const a of this.#agents.values()) {
       const { interruption: i } = a.fiche;
-      if (!estSuspendu(a.fiche) || !i.retour) continue;
-      if (!voulue) this.#deprogrammer(a);
-      else if (!i.reprise_prevue) this.#poser(a, a.vie, { interruption: { ...i, reprise_prevue: this.#prevoir(a, i.retour) } });
+      if (!estSuspendu(a.fiche) || voulue === !!i.reprise_prevue) continue;
+      this.#poser(a, a.vie, { interruption: { ...i, ...this.#planifier(a, i.cause, i.retour) } });
     }
   }
 
@@ -436,7 +495,8 @@ export class Agents {
     if (!a) return;
     if (!this.#repriseVoulue()) return this.#deprogrammer(a);
     this.#derniereReprise = maintenant;
-    this.noter(`${a.fiche.nom}: usage limit reset, resuming`);
+    if (a.panne) a.panne = { ...a.panne, faites: a.panne.faites + 1, prevue: null };
+    this.noter(`${a.fiche.nom}: ${a.panne ? `try ${a.panne.faites} of ${ESSAIS_MIN.length} after an outage` : "usage limit reset, resuming"}`);
     try {
       await this.#relancer(a);
     } catch (e) {
@@ -462,14 +522,17 @@ export class Agents {
   }
 
   async #direReprise(a, interruption) {
+    const { panne } = a;
     const remise = await this.regles?.direCoupure(a.fiche, () => a.coupe, interruption.cause);
     if (remise) {
       a.relance = heure();
-      this.regles?.noterReprise(a.fiche, a.relance);
+      // Apres une panne, rien ne dit encore que Claude repond : `#suivrePanne` le notera.
+      if (panne && !panne.prise) panne.relance = a.relance;
+      else this.regles?.noterReprise(a.fiche, a.relance);
     } else if (a.coupe && a.terminal?.vivant) {
       // Rien n'est parti (un brouillon dans la saisie) : son travail est toujours au milieu.
       a.coupe = false;
-      return this.#poser(a, suivant(a.vie, { signal: "tour-coupe" }), { interruption: { ...interruption, reprise_prevue: null } });
+      return this.#poser(a, suivant(a.vie, { signal: "tour-coupe" }), { interruption: { ...interruption, ...SANS_REPRISE } });
     }
     this.#finirReprise(a, remise);
   }
@@ -478,13 +541,13 @@ export class Agents {
   #noterProgramme(a) {
     if (!a.programme) return;
     const p = this.#duProgramme(a);
-    const vu = `${p.pid} ${p.tour} ${p.relance}`;
+    const vu = JSON.stringify(p);
     if (vu === a.programmeVu) return;
     a.programmeVu = vu;
     ecrireJson(this.lieux.agent(a.fiche.nom).programme, p);
   }
 
-  #duProgramme(a) { return { ...a.programme, tour: a.coupe || enTour(a.vie), relance: a.relance }; }
+  #duProgramme(a) { return { ...a.programme, tour: a.coupe || enTour(a.vie), relance: a.relance, panne: a.panne }; }
 
   // Le harnais ne parle qu'une fois son dossier accepte par l'utilisateur : le premier signal d'un programme vaut
   // accord, pour le dossier reel ou il a ete lance. Note a part de la fiche : la changer ne donne aucun accord.
@@ -559,15 +622,16 @@ export class Agents {
     this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(refus ? { refus: true } : {}), ...(a.retard ? { retard: true } : {}) });
     if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;
+    this.#suivrePanne(a, s);
     a.dernier = a.quand ?? Date.now();
     if (s.signal === "allume") this.#noterAccord(a);
     const interruption = s.signal !== "tour-coupe" ? null : {
       cause: s.cause, quand: heure(new Date(a.dernier)), en_tour: true, ordinateur_redemarre: false, code: null, signal: null,
-      erreur: s.raison, detail: s.detail, retour: null, reprise_prevue: null,
+      erreur: s.raison, detail: s.detail, retour: null, ...SANS_REPRISE,
     };
     this.#poser(a, vie, { ...(s.session ? { session: s.session } : {}), ...(interruption ? { interruption } : {}) });
     this.regles?.suite(a.fiche, s);
-    if (interruption) this.#chercherRetour(a, interruption);
+    if (interruption) this.#expliquer(a, interruption, s.passagere === true);
     return refus;
   }
 
@@ -675,11 +739,12 @@ export class Agents {
   // `pourquoi` : ce que le service sait de plus que la mort du programme, qu'il a vue lui-meme.
   #constater(a, fin = {}, pourquoi = null) {
     a.terminal = null;
+    a.panne = null;
     if (this.sabotage === "mort-muette") return;
     const interruption = {
       cause: a.vie.pret ? "programme-arrete" : "jamais-pret", quand: heure(), en_tour: a.coupe || enTour(a.vie),
       ordinateur_redemarre: false, code: fin.code ?? null, signal: fin.signal || null, erreur: null,
-      detail: null, retour: null, reprise_prevue: null, ...pourquoi,
+      detail: null, retour: null, ...SANS_REPRISE, ...pourquoi,
     };
     if (!pourquoi && fin.signal === 9 && tuesFauteDeMemoire() > (this.#memoire.avant ?? this.#memoire.vu)) {
       Object.assign(interruption, { cause: "memoire", erreur: "The computer ran out of memory and stopped this agent. Close something, then turn it on again." });
