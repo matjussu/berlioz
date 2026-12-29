@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import test from "node:test";
-import { adresseCalendrier, evenementsDuJour } from "../src/agenda.mjs";
+import { adresseCalendrier, evenementsDuJour, telechargerCalendrier } from "../src/agenda.mjs";
 import { Aujourdhui } from "../src/aujourdhui.mjs";
 import { ErreurRequete } from "../src/protocole.mjs";
 import { attendre, neuf } from "./faux.mjs";
@@ -133,4 +134,19 @@ test("aujourd'hui : relecture, erreur dite sans perdre ce qui etait lu, arret su
   } finally {
     m.a.arreter();
   }
+});
+
+test("agenda : une adresse refusee et un calendrier en panne ne se disent pas pareil", async () => {
+  let code = 200;
+  const serveur = http.createServer((_, r) => r.writeHead(code).end("x")).listen(0, "127.0.0.1");
+  await new Promise((ok) => serveur.once("listening", ok));
+  const adresse = `http://127.0.0.1:${serveur.address().port}/a.ics`;
+  try {
+    for (const c of [401, 403, 404]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /a refusé l'adresse/, String(c)); }
+    for (const c of [500, 503, 429]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /ne répond pas pour l'instant/, String(c)); }
+  } finally {
+    serveur.close();
+    serveur.closeAllConnections();
+  }
+  await assert.rejects(telechargerCalendrier(adresse), /ne répond pas pour l'instant/);
 });

@@ -1,25 +1,61 @@
 #!/usr/bin/env node
-// Le service de Berlioz, au premier plan. BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE
-// designe la fenetre construite, `dist-v2` du depot par defaut.
+// Le service de Berlioz.
+//   berlioz-service                      au premier plan (c'est ce que lancent les gestes ci-dessous)
+//   berlioz-service demarrer             detache ; ne lance rien s'il tourne deja
+//   berlioz-service arreter
+//   berlioz-service etat [--json]        code 0 s'il tourne, 3 sinon
+//   berlioz-service session [poser|retirer|voir]   demarrer avec la session de l'utilisateur
+// BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE designe la fenetre construite, `dist-v2`
+// du depot par defaut.
 import os from "node:os";
 import path from "node:path";
-import { demarrerService } from "../src/service.mjs";
+import { fileURLToPath } from "node:url";
 
 const dossier = process.env.BERLIOZ_DOSSIER || path.join(os.homedir(), "Berlioz");
 const port = Number(process.env.BERLIOZ_PORT || 8791);
+const [geste, option] = process.argv.slice(2);
 
 // Le service tient les terminaux de tous les agents : une erreur isolee (disque plein, fenetre
 // disparue) s'ecrit, elle ne les emporte pas.
 const survivre = (e) => console.error(`Berlioz : ${e?.stack ?? e}`);
 
-try {
+async function premierPlan() {
+  const { demarrerService } = await import("../src/service.mjs");
   const service = await demarrerService({ dossier, port });
   console.log(`Berlioz : ws://127.0.0.1:${service.port}, dossier ${dossier}`);
   process.on("uncaughtException", survivre).on("unhandledRejection", survivre);
   let arret = null;
   const arreter = () => { arret ??= service.arreter().then(() => process.exit(0)); };
   process.on("SIGTERM", arreter).on("SIGINT", arreter).on("SIGHUP", arreter);
+}
+
+const session = async () => (await import("../src/session.mjs")).gestesSession({ dossier, port });
+const dire = (r) => console.log(option === "--json" ? JSON.stringify({ ...r, texte: undefined }) : r.texte);
+
+const gestes = {
+  demarrer: async () => dire(await (await import("../src/gestes.mjs")).demarrer({ dossier, port })),
+  arreter: async () => dire(await (await import("../src/gestes.mjs")).arreter({ dossier })),
+  async etat() {
+    const r = await (await import("../src/gestes.mjs")).etat({ dossier });
+    dire(r);
+    if (!r.marche) process.exitCode = 3;
+  },
+  async session() {
+    const s = await session();
+    if (option === "poser") return console.log(s.poser().texte);
+    if (option === "retirer") return console.log(s.retirer().texte);
+    if (option === "voir") return process.stdout.write(s.contenu);
+    if (option) throw new Error("session poser, session retirer ou session voir");
+    console.log(s.posee() ? `Berlioz démarre avec ta session (${s.fichier}).` : "Berlioz ne démarre pas avec ta session.");
+  },
+};
+
+try {
+  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`geste inconnu : ${geste} (demarrer, arreter, etat, session)`);
+  await (geste ? gestes[geste]() : premierPlan());
 } catch (e) {
-  console.error(e.code === "EADDRINUSE" ? `Berlioz : le port ${port} est déjà pris` : `Berlioz : ${e.message}`);
-  process.exit(1);
+  const service = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+  console.error(`Berlioz : ${e.code === "EADDRINUSE" ? `le port ${port} est déjà pris par un autre programme`
+    : e.code === "ERR_MODULE_NOT_FOUND" ? `ses bibliothèques manquent, lance « npm install » dans ${service}` : e.message}`);
+  process.exit(["EADDRINUSE", "DEJA"].includes(e.code) ? 2 : 1);
 }

@@ -134,7 +134,7 @@ test("garde-fous : desactivee, chevauchement, question a l'utilisateur, agent in
   await attendre(() => x.agents.fiche(nom).etat === "interrompu");
   x.g["automatisations.lancer"]({ slug });
   await x.repos(slug);
-  assert.match(x.lire(slug).passages[2].pourquoi, /interrompu/);
+  assert.match(x.lire(slug).passages[2].pourquoi, /interrompu : rallume-le/);
   assert.equal(x.h.lances.length, 1);
 });
 
@@ -167,5 +167,13 @@ test("interpreter : rend ce qui est compris, dit ce qui manque, ne cree rien", a
   assert.equal(x.creer(r).slug, "veille-du-matin");
   rendre = { ...base, horaire: { type: "interval", minutes: 5 }, cible: { type: "agent", agent: "absent" }, doute: "Quelle heure ?" };
   const flou = await x.g["automatisations.interpreter"]({ phrase: "souvent" });
-  assert.deepEqual([flou.horaire, flou.cible, flou.en_clair, flou.problemes.length], [null, null, null, 3]);
+  assert.deepEqual([flou.horaire, flou.cible, flou.en_clair], [null, null, null]);
+  assert.deepEqual(flou.problemes, ["Quelle heure ?", "Toutes les 5 minutes, c'est trop souvent : 15 minutes au moins.", "Berlioz ne connaît pas « absent » : choisis l'agent ou le projet."]);
+  // Ce qui manque n'est pas redit quand le doute le dit deja ; il l'est sinon. Jamais un nom de champ.
+  const vide = { ...base, horaire: { type: "interval", minutes: null }, cible: { type: "agent", agent: null } };
+  rendre = { ...vide, doute: "À quel moment, et à qui ?" };
+  assert.deepEqual((await x.g["automatisations.interpreter"]({ phrase: "la veille" })).problemes, ["À quel moment, et à qui ?"]);
+  rendre = vide;
+  const sans = (await x.g["automatisations.interpreter"]({ phrase: "la veille" })).problemes;
+  assert.deepEqual([sans.length, sans.some((p) => /horaire :|cible :/.test(p))], [2, false]);
 });

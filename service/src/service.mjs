@@ -23,7 +23,7 @@ const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
 export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_FENETRE || undefined }) {
   const l = lieux(path.resolve(dossier));
   preparerLieux(l);
-  if (await porteOccupee(l.porte)) throw new Error(`un service tourne déjà sur ${l.dossier}`);
+  if (await porteOccupee(l.porte)) throw Object.assign(new Error(`un service tourne déjà sur ${l.dossier}`), { code: "DEJA" });
 
   const cc = new ClaudeCode({ lieux: l, ouvrirTerminal });
   const harnais = { [cc.nom]: cc };
@@ -53,8 +53,9 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
+  // Avant la porte : qui la trouve ouverte lit ici l'adresse de ce service, jamais celle du precedent.
+  ecrireJson(l.service, { port: fenetres.port, jeton, pid: process.pid });
   const porte = await ouvrirPorte(l.porte, (e) => (e.genre === "demande" ? regles.demander(e) : agents.recevoir(e)), noter);
-  ecrireJson(l.service, { port: fenetres.port, jeton });
   const minuterie = setInterval(vider, 5000);
 
   regles.auDemarrage();

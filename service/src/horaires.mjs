@@ -7,13 +7,16 @@ export const JOURS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 const NOMS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 export const MINUTES_MIN = 15;
 const HEURE = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const refuser = (m) => { throw new ErreurRequete(`horaire : ${m}`); };
+// `lisible` : ce que lit l'utilisateur quand l'horaire vient de sa phrase et non d'un formulaire.
+const refuser = (m, lisible = null) => { throw Object.assign(new ErreurRequete(`horaire : ${m}`), { lisible }); };
 
 // Rend l'horaire reduit a ses champs utiles.
 export function controlerHoraire(h) {
   if (h?.type === "interval") {
     if (!Number.isInteger(h.minutes)) refuser("un nombre entier de minutes est attendu");
-    if (h.minutes < MINUTES_MIN) refuser(`${h.minutes} minutes, c'est moins que le minimum de ${MINUTES_MIN} minutes`);
+    if (h.minutes < MINUTES_MIN) {
+      refuser(`${h.minutes} minutes, c'est moins que le minimum de ${MINUTES_MIN} minutes`, `Toutes les ${h.minutes} minutes, c'est trop souvent : ${MINUTES_MIN} minutes au moins.`);
+    }
     return { type: "interval", minutes: h.minutes };
   }
   if (!["daily", "weekly"].includes(h?.type)) refuser("interval, daily ou weekly attendu");
