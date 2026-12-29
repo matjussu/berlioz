@@ -6,6 +6,7 @@ import { useHeureMinute } from "@/components/roster/Horloge";
 import { libelleEffort } from "./agents";
 import { nomFichier, taille, motsDeCommande } from "./capot-lecture";
 import { court } from "./chemin";
+import { Lecture } from "./Lecture";
 import { moment } from "./mission";
 import type { Capot as Definition, FicheAgent } from "./types";
 import { useLecture } from "./useLecture";
@@ -65,6 +66,7 @@ function Pastilles({ noms }: { noms: string[] }) {
 
 export function Capot({ agent, service }: { agent: FicheAgent; service: Service }) {
   const { t } = useHeureMinute();
+  const [lu, setLu] = useState<string | null>(null);
   const { valeur: c, erreur } = useLecture<Definition>(service, "capot.lire", JSON.stringify({ agent: agent.nom }), "agent.change mission.change");
   if (!c) {
     return (
@@ -79,6 +81,7 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
   const effort = libelleEffort(agent.jauge);
   return (
     <div role="tabpanel" tabIndex={0} className="v2-panneau">
+      {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}
       {attendu && <p className="v2-capot-attente">Claude Code dit ce qu'il a chargé à son premier message. La liste sera complète à ce moment-là.</p>}
       <Bloc titre="Ce que cet agent lit au démarrage" note="dans cet ordre">
         <ol className="v2-lus">
@@ -92,11 +95,16 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
           {c.fichiers.map((f) => (
             <li key={f.chemin}>
               <div className="v2-lu">
-                <span className="v2-repli-titre">{nomFichier(f)}</span>
-                <span className="v2-repli-detail" title={f.chemin}>
-                  {court(f.chemin)}
-                  {f.taille !== null && ` · ${taille(f.taille)}`}
+                <span className="min-w-0">
+                  <span className="v2-repli-titre">{nomFichier(f)}</span>
+                  <span className="v2-repli-detail" title={f.chemin}>
+                    {court(f.chemin)}
+                    {f.taille !== null && ` · ${taille(f.taille)}`}
+                  </span>
                 </span>
+                <button type="button" aria-label={`Ouvrir ${nomFichier(f)}`} onClick={() => setLu(f.chemin)} className="v2-lien">
+                  ouvrir
+                </button>
               </div>
             </li>
           ))}

@@ -1,6 +1,6 @@
 // Vérifie l'accueil et la fiche sur les données d'exemple : le dessin et les gestes,
-// jamais le service. Lancer `pnpm dev:v2` d'abord, puis `node src/v2/verify/accueil.verif.mjs`.
-import { launchPage, makeCheck } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+// jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/accueil.verif.mjs`.
+import { launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });

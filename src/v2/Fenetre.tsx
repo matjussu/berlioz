@@ -14,6 +14,7 @@ import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
+import type { Principal } from "./CreerPrincipal";
 import { Reglages } from "./Reglages";
 import type { Quota } from "./types";
 import { useService } from "./useService";
@@ -79,7 +80,7 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
-        {exemple && <span className="v2-exemple">Données d'exemple</span>}
+        {exemple && <span title="Données d'exemple" className="v2-exemple">Exemple</span>}
         {quota && (
           <>
             <JaugeQuota libelle="5 H" pct={quota.cinq_heures_pct} />
@@ -185,6 +186,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     setOuverture(false);
     if (fiche) ouvrirLaFiche(fiche.nom);
   };
+  const creerPrincipal = async (p: Principal) => {
+    const r = await service.creerPrincipal(p);
+    if ("refus" in r) return r.refus ?? null;
+    ouvrirLaFiche(r.fiche.nom);
+    return null;
+  };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
@@ -241,11 +248,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               onNouveau={ouvrirUnAgent}
             />
           ) : page === "reglages" ? (
-            <Reglages reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} />
+            <Reglages onglet={detail} onOnglet={(o) => allerA("reglages", o)} service={service} reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
             agents={agents}
             notes={service.notes}
-            liens={service.reglages && (service.reglages.liens ?? [])}
+            reglages={service.reglages}
+            onCreerPrincipal={creerPrincipal}
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}

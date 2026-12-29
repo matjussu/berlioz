@@ -1,7 +1,7 @@
 // Vérifie « Sous le capot » et les réglages sur les données d'exemple : le dessin et les
 // gestes, jamais le service. Lancer `pnpm dev:v2` d'abord, puis
-// `node src/v2/verify/capot-reglages.verif.mjs`.
-import { launchPage, makeCheck } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+// `VERIFY_KIT=<dossier du harnais> node src/v2/verify/capot-reglages.verif.mjs`.
+import { launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -68,8 +68,32 @@ try {
       const jauge = document.querySelector("header .v2-jauge--hachure").parentElement.getBoundingClientRect().left;
       return { ecran: e.scrollWidth - e.clientWidth, barre: jauge - nav };
     });
-    check(d.ecran === 0 && d.barre >= 0, `à ${largeur} px, rien ne déborde, ni la barre haute`);
+    check(d.ecran === 0 && d.barre >= 0, `à ${largeur} px, rien ne déborde, ni la barre haute (${JSON.stringify(d)})`);
   }
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("http://localhost:1421/v2.html?exemple=sans-principal");
+  await page.waitForSelector("[data-agent]");
+  const bloc = page.locator("[data-sans-principal]");
+  const haut = async (l) => (await l.boundingBox()).y;
+  check(/Pas encore d'agent principal/.test(await bloc.innerText()) && (await haut(bloc)) < (await haut(page.locator("[data-agent]").first())), "sans agent principal, l'accueil le dit en première ligne");
+  await page.locator('[data-page="reglages"]').click();
+  check((await page.locator("[data-creer-principal]").count()) === 1, "et les réglages proposent de le créer");
+  await page.locator('[data-page="accueil"]').click();
+  await page.locator('[data-action="creer-principal"]').click();
+  const nom = bloc.locator('[data-champ="nom"] input');
+  const creer = bloc.getByRole("button", { name: "Créer l'agent principal" });
+  await nom.fill("Mon Chef");
+  await creer.click();
+  await bloc.getByRole("alert").waitFor();
+  check((await page.locator('[data-agent="Mon Chef"]').count()) === 0, "un nom refusé dit pourquoi, et ne crée rien");
+  await nom.fill("chef");
+  await creer.click();
+  await page.locator('[data-fiche="chef"]').waitFor();
+  check((await bloc.count()) === 0 && (await page.locator('[data-agent="chef"]').count()) === 1, "créé, il prend sa ligne et sa fiche s'ouvre");
+  await page.locator('[data-page="reglages"]').click();
+  check((await page.locator("[data-creer-principal]").count()) === 0, "et il ne se crée pas deux fois");
   check(s.consoleErrors.length === 0, "aucune erreur console");
 } finally {
   await s.close();

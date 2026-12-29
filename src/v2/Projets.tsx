@@ -9,10 +9,12 @@ import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
 import { court } from "./chemin";
 import { duree } from "./duree";
-import { agentDe, dureeMission, jour, ranger } from "./projets-lecture";
+import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
-import { EnLigne } from "./Texte";
+import { Lecture } from "./Lecture";
+import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, MissionProjet, Projet, ResumeProjet } from "./types";
+import { rendezVous } from "./horaire";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
 
@@ -139,6 +141,20 @@ function Bloc<T>({ titre, lignes, vide, liste, children }: {
   );
 }
 
+/** Ce que la fenêtre sait montrer d'un fichier : son texte. */
+const LISIBLE = /\.(?:md|txt|csv|json)$/i;
+
+function Document({ nom, chemin, onLire }: { nom: string; chemin: string; onLire: (chemin: string) => void }) {
+  return (
+    <li>
+      <button type="button" data-document={nom} title={chemin} disabled={!LISIBLE.test(nom)} onClick={() => onLire(chemin)}>
+        <span className="v2-extension">{/\.([^.]+)$/.exec(nom)?.[1] ?? "doc"}</span>
+        <span className="truncate">{nom.replace(/\.[^.]+$/, "")}</span>
+      </button>
+    </li>
+  );
+}
+
 const SANS_TITRE = <span className="v2-rien">Pas encore d'objectif</span>;
 
 function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: FicheAgent | undefined; onOuvrir: (nom: string) => void }) {
@@ -168,6 +184,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
   const { t } = useHeureMinute();
   const { valeur: projet, erreur } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
   const [ouverture, setOuverture] = useState(false);
+  const [lu, setLu] = useState<string | null>(null);
   const { ouvertes, passees } = ranger(projet?.missions ?? []);
   const liens = (projet?.liens ?? []).filter((l) => adresse(l.url));
   const ouvrir = async () => {
@@ -201,6 +218,16 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
       {erreur && <p role="alert" className="v2-vide">{erreur}</p>}
       {projet && (
         <>
+          {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}
+          {projet.ou_en_est_on && (
+            <section className="v2-bloc v2-ou-en-est-on" aria-label="Où en est-on">
+              <header>
+                <h3>Où en est-on</h3>
+                <span className="v2-auteur">écrit {rendezVous(projet.ou_en_est_on.heure, t)}</span>
+              </header>
+              <Lignes>{projet.ou_en_est_on.texte}</Lignes>
+            </section>
+          )}
           <section className="v2-bloc" aria-label="Missions ouvertes">
             <header>
               <h3>Missions ouvertes{ouvertes.length > 0 && ` · ${ouvertes.length}`}</h3>
@@ -232,6 +259,18 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                   </li>
                 )}
               </Bloc>
+              {!!projet.decisions?.length && (
+                <Bloc titre="Décisions" lignes={projet.decisions} liste="v2-datees">
+                  {(d, i) => (
+                    <li key={i}>
+                      <span className="v2-quand">{jourEcrit(d.date)}</span>
+                      <span className="min-w-0 break-words">
+                        <EnLigne>{d.texte}</EnLigne>
+                      </span>
+                    </li>
+                  )}
+                </Bloc>
+              )}
               <Bloc titre="Missions passées" lignes={passees} vide="Aucune." liste="v2-datees v2-passees">
                 {(m) => {
                   const agent = agentDe(agents, m);
@@ -241,7 +280,7 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                       <button type="button" data-passee={m.agent} disabled={!agent} onClick={() => agent && onMission(agent.nom)}>
                         <span className="v2-quand">{jour(fin, t)}</span>
                         <span className="min-w-0">
-                          <span className="v2-passee-titre">{m.titre ? <EnLigne>{m.titre}</EnLigne> : <span className="v2-rien">Sans objectif écrit</span>}</span>
+                          <span className="v2-passee-titre" title={m.titre ?? undefined}>{m.titre ? <EnLigne>{m.titre}</EnLigne> : <span className="v2-rien">Sans objectif écrit</span>}</span>
                           <span className="v2-passee-detail">
                             {m.agent} · {dureeMission(m.ouverte, fin)}
                           </span>
@@ -266,13 +305,13 @@ function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }:
                 </Bloc>
               )}
               <Bloc titre="Documents clés" lignes={projet.documents} vide="Ni README ni CLAUDE.md dans ce dossier." liste="v2-documents">
-                {(d) => (
-                  <li key={d.chemin} title={d.chemin}>
-                    <span className="v2-extension">{/\.([^.]+)$/.exec(d.nom)?.[1] ?? "doc"}</span>
-                    <span className="truncate">{d.nom.replace(/\.[^.]+$/, "")}</span>
-                  </li>
-                )}
+                {(d) => <Document key={d.chemin} {...d} onLire={setLu} />}
               </Bloc>
+              {!!projet.artefacts?.length && (
+                <Bloc titre="Artefacts" lignes={projet.artefacts} liste="v2-documents">
+                  {(d) => <Document key={d.chemin} nom={d.nom} chemin={d.chemin} onLire={setLu} />}
+                </Bloc>
+              )}
               {projet.git && (
                 <div className="v2-projet-git">
                   <Bloc titre="Derniers commits" lignes={projet.git.commits} vide="Aucun commit." liste="v2-datees">

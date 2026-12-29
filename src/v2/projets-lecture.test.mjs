@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentDe, dureeMission, jour, ranger } from "./projets-lecture.ts";
+import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture.ts";
 
 const m = (agent, etat, ouverte, close = null) => ({ titre: agent, agent, etat, ouverte, close, sans_fin: false, fiche: `/p/.berlioz/missions/${agent}/mission.md` });
 
@@ -35,4 +35,9 @@ test("l'heure aujourd'hui, la date les autres jours", () => {
   const t = new Date(2026, 11, 29, 15, 0).getTime();
   assert.equal(jour(new Date(2026, 11, 29, 9, 5).toISOString(), t), "09h05");
   assert.equal(jour(new Date(2026, 11, 28, 9, 5).toISOString(), t), "28/12");
+});
+
+test("la date d'une décision, ou rien", () => {
+  assert.equal(jourEcrit("2026-12-28"), "28/12");
+  assert.equal(jourEcrit(null), "");
 });
