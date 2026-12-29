@@ -7,6 +7,10 @@ import type { EtatAgent, FicheAgent, Geste, Interruption, Jauge, Mission, TypeAg
 export const attendReprise = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
   a.etat === "interrompu" && !!a.interruption && (!!a.interruption.reprise_prevue || a.interruption.expliquee === false);
 
+/** Coupé par Claude : son programme vit encore, il peut s'éteindre comme se relancer. */
+export const coupeParClaude = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
+  a.etat === "interrompu" && ["limite-usage", "fournisseur"].includes(a.interruption?.cause ?? "");
+
 /** La seconde fiche n'est pas venue (service arrêté entre les deux) : la première vaut pour complète, si elle est toujours là. */
 export const conclure = (agents: FicheAgent[], nom: string, i: Interruption): FicheAgent[] =>
   agents.map((a) => (a.nom === nom && a.interruption === i ? { ...a, interruption: { ...i, expliquee: true } } : a));

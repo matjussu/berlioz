@@ -3,7 +3,7 @@
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { NonMesure } from "./NonMesure";
-import { LIBELLE_TYPE, attendReprise, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
+import { LIBELLE_TYPE, attendReprise, coupeParClaude, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
 import { Capot } from "./Capot";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
@@ -280,6 +280,7 @@ export function FicheAgent({
   const [aConfirmer, setAConfirmer] = useState(false);
   const [retrait, setRetrait] = useState<{ enCours?: boolean; refus?: string } | null>(null);
   const boutonRetrait = useRetour<HTMLButtonElement>(!!retrait);
+  const extinction = useRetour<HTMLButtonElement>(aConfirmer);
   const bascule = useRetour<HTMLButtonElement>(geste || aConfirmer);
   const boutonEquipiers = useRetour<HTMLButtonElement>(voirEquipiers);
   const refOnglets = useRef<HTMLDivElement>(null);
@@ -328,14 +329,14 @@ export function FicheAgent({
     refOnglets.current?.querySelector<HTMLElement>(`#onglet-${o.id}`)?.focus();
   };
 
-  const basculer = async () => {
-    // Le principal tient la mémoire des autres : on ne l'éteint pas d'un clic perdu.
-    if (agent.type === "principal" && !arrete && !aConfirmer) return setAConfirmer(true);
+  const agir = async (action: Service["rallumer"]) => {
     setAConfirmer(false);
     setGeste(true);
-    await (arrete ? service.rallumer(agent.nom) : service.eteindre(agent.nom));
+    await action(agent.nom);
     setGeste(false);
   };
+  // Le principal tient la mémoire des autres : on ne l'éteint pas d'un clic perdu.
+  const eteindre = () => (agent.type === "principal" && !aConfirmer ? setAConfirmer(true) : void agir(service.eteindre));
 
   const commander = async (commande: string) => {
     setAvis(null);
@@ -366,17 +367,32 @@ export function FicheAgent({
         </div>
         <div className="rk-fiche-actions v2-gestes" onKeyDown={aConfirmer ? surEchap(() => setAConfirmer(false)) : undefined}>
           {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
-          {!(arrete && mission?.faits?.etat === "close") && <button
-            ref={bascule}
-            type="button"
-            data-action="basculer"
-            disabled={geste}
-            title={aConfirmer ? "Turn off the main agent?" : undefined}
-            onClick={() => void basculer()}
-            className={aConfirmer || (agent.etat === "interrompu" && !pause) ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
-          >
-            {arrete ? "Turn on" : aConfirmer ? "Turn off?" : "Turn off"}
-          </button>}
+          {arrete && mission?.faits?.etat !== "close" && (
+            <button
+              ref={bascule}
+              type="button"
+              data-action="basculer"
+              disabled={geste}
+              onClick={() => void agir(service.rallumer)}
+              className={agent.etat === "interrompu" && !pause && !aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
+            >
+              Turn on
+            </button>
+          )}
+          {/* Coupé par Claude, il s'éteint aussi : c'est ce qui annule sa relance. */}
+          {(!arrete || coupeParClaude(agent)) && (
+            <button
+              ref={arrete ? extinction : bascule}
+              type="button"
+              data-action={arrete ? "eteindre" : "basculer"}
+              disabled={geste}
+              title={aConfirmer ? "Turn off the main agent?" : agent.interruption?.reprise_prevue ? "It won't start again by itself" : undefined}
+              onClick={eteindre}
+              className={aConfirmer ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
+            >
+              {aConfirmer ? "Turn off?" : "Turn off"}
+            </button>
+          )}
           {aConfirmer && (
             <button type="button" autoFocus aria-label="Cancel, leave the main agent on" onClick={() => setAConfirmer(false)} className="rk-btn-2">
               Cancel
