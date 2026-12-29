@@ -30,6 +30,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
     terminal.log          dernières lignes du terminal, pour le réafficher
+    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation
   missions/               missions sans projet
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
@@ -142,19 +143,21 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
 
 - `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
-- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`. Équipier : `<parent>.<role>-<n>`. La règle du courrier repose sur ce nom.
+- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`, ou `travail-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : nom et dossier pris dans `berlioz.json` (`principal: { nom, dossier }`), par défaut le dossier de Berlioz. La règle du courrier repose sur ce nom.
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
 ## 5. Les états
 
 | État | Affiché | Vient de |
 |---|---|---|
-| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session (une question du harnais peut être ouverte dans le terminal, par exemple la confiance dans un dossier) |
+| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte (la confiance dans un dossier, par exemple) |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse », ou demande de permission |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
+
+Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul : c'est l'utilisateur qui le rallume.
 
 Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
 
@@ -173,7 +176,13 @@ Berlioz passe au harnais, pour cette session seulement, un fichier de réglages 
 | SessionEnd | `eteint` | raison |
 | ligne d'état | `jauge` | contexte en %, coût, quota |
 
+Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption` et `fin-programme`. Un tour arrêté par une erreur du fournisseur compte comme `fin-de-tour`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
+
 Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
+
+### Le sens d'un geste
+
+Chaque outil utilisé est classé : `lecture` (il rapporte, il ne change rien), `ecriture` (il change quelque chose ; dans le doute, c'est une écriture), `delegation` (il lance un sous-agent dont on ne voit pas le détail), `commit` (un commit ou une fusion : le travail devient une trace). La règle est celle du Berlioz actuel (`sidecar/src/observability/sens-outil.mjs`), recopiée dans `service/`. Le sismographe trace l'écriture vers le haut, la lecture vers le bas, le commit en barre orange, sur dix minutes.
 
 ## 7. Le courrier
 
@@ -249,6 +258,8 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 
 ## 11. Aujourd'hui
 
+L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actuel : Aujourd'hui (agenda), Emails, Notes, et dessous la barre de liens.
+
 - Agenda : une adresse privée de calendrier (format ICS), lue par le service.
 - Emails : une boîte en lecture seule (IMAP) avec un mot de passe d'application ; Berlioz montre le nombre de non lus et les derniers objets.
 - Les secrets vont dans le trousseau du système, jamais dans un fichier du projet. **À essayer** (chantier 3).
@@ -264,7 +275,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | Requête | Rend | Chantier |
 |---|---|---|
 | `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
-| `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null` | 1 |
+| `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
@@ -277,7 +288,9 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `capot.lire { agent }` | fichiers lus au démarrage, MCP, skills, harnais | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions | 4 |
-| `reglages.lire`, `reglages.ecrire` | `berlioz.json` | 6 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil) | 1 |
+| `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
+| `aujourdhui.lire` | l'agenda du jour et les derniers emails (section 11), ou pour chacun `{ connecte: false }` | 3 |
 
 - `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
 - Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.
@@ -289,6 +302,8 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
 | `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
+| `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
+| `notes.change { notes }` | les notes ont changé |
 | `alerte { type, agent }` | mission interrompue |
 
 ## 13. Dans le dépôt
