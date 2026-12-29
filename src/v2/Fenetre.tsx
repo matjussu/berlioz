@@ -260,6 +260,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             onOuvrir={ouvrirLaFiche}
             onRallumer={service.rallumer}
             onNouveau={() => void ouvrirUnAgent()}
+            onConnecter={() => allerA("reglages", "comptes")}
           />}
           <Dock
             dock={dock}

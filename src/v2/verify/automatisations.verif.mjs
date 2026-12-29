@@ -18,20 +18,28 @@ try {
   await page.goto("http://localhost:1421/v2.html?exemple#reglages/automatisations");
   await une("resume-du-matin").waitFor();
   check((await compte()) === 3, "l'adresse mène droit aux trois automatisations");
-  check(/demain à 8h30/.test(await une("resume-du-matin").innerText()) && /réussi, aujourd'hui/.test(await une("resume-du-matin").innerText()), "prochain et dernier passage se lisent");
-  check((await une("dependances").locator('[data-dernier="rate"]').count()) === 1 && /posait une question/.test(await une("dependances").innerText()), "un passage raté dit pourquoi");
+  check(/demain à 8h30/.test(await une("resume-du-matin").innerText()) && /texte remis à jarvis, aujourd'hui/.test(await une("resume-du-matin").innerText()), "prochain et dernier passage se lisent");
+  check((await une("dependances").locator('[data-dernier="abandonne"]').count()) === 1 && /posait une question/.test(await une("dependances").innerText()), "un passage abandonné dit pourquoi");
   check(/en pause/i.test(await une("sauvegarde").innerText()) && /pas encore passé/.test(await une("sauvegarde").innerText()), "une automatisation en pause le dit");
 
   await phrase.fill("tous les jours à 18h, demande à jarvis le résumé");
   await continuer.click();
   await proposition.waitFor();
-  check(/Tous les jours à 18h/.test(await proposition.innerText()) && (await compte()) === 3, "Berlioz montre ce qu'il a compris, et n'a rien créé");
+  check(/Tous les jours à 18h, écrire à jarvis/.test(await proposition.innerText()) && (await compte()) === 3, "Berlioz montre ce qu'il a compris, et n'a rien créé");
   await proposition.getByRole("button", { name: "Annuler" }).click();
   check((await proposition.count()) === 0 && (await compte()) === 3, "annuler ne crée rien");
   await continuer.click();
   await page.locator('[data-action="confirmer"]').click();
   await page.waitForFunction(() => document.querySelectorAll("[data-automatisation]").length === 4);
   check((await phrase.inputValue()) === "", "confirmer la crée, et la phrase s'efface");
+
+  await phrase.fill("tous les jours à 18h, le résumé");
+  await continuer.click();
+  await proposition.waitFor();
+  check((await page.locator('[data-action="confirmer"]').count()) === 0 && /pas à qui/.test(await proposition.innerText()), "sans destinataire, rien à confirmer");
+  await proposition.getByRole("button", { name: "Créer" }).click();
+  check(/Choisis à qui/.test(await proposition.getByRole("alert").innerText()) && (await compte()) === 4, "et aucun destinataire n'est choisi à ma place");
+  await proposition.getByRole("button", { name: "Annuler" }).click();
 
   await phrase.fill("demande le résumé à jarvis");
   await continuer.click();
@@ -59,7 +67,7 @@ try {
   await une("sauvegarde").getByRole("button", { name: "Enregistrer" }).click();
   await une("sauvegarde").getByText("Toutes les 45 minutes", { exact: false }).first().waitFor();
   await une("sauvegarde").locator('[data-action="lancer"]').click();
-  await une("sauvegarde").locator('[data-dernier="reussi"]').waitFor();
+  await une("sauvegarde").locator('[data-dernier="remis"]').waitFor();
   check(true, "modifier et lancer maintenant");
   await une("sauvegarde").locator('[data-action="supprimer"]').click();
   await une("sauvegarde").getByRole("button", { name: "non", exact: true }).click();
@@ -91,7 +99,7 @@ try {
   await page.locator('[data-projet="berlioz"]').click();
   await page.getByRole("region", { name: "Où en est-on" }).waitFor();
   check((await blocs("Décisions")) === 1 && (await blocs("Artefacts")) === 1, "où en est-on, décisions et artefacts sont à leur place");
-  check(await page.locator('[data-document="accueil.png"]').isDisabled(), "un fichier qui n'est pas du texte ne s'ouvre pas");
+  check(await page.locator('[data-document="prototype-terminal.html"]').isDisabled(), "ni texte ni image : ça ne s'ouvre pas");
   await page.locator('[data-document="README.md"]').click();
   const panneau = page.locator("[data-lecture]");
   await panneau.getByText("montre le texte tel quel", { exact: false }).waitFor();
@@ -99,6 +107,10 @@ try {
   await panneau.waitFor({ state: "detached" });
   await page.locator('[data-document="CLAUDE.md"]').click();
   await panneau.getByRole("button", { name: "Fermer" }).click();
+  await panneau.waitFor({ state: "detached" });
+  await page.locator('[data-document="accueil.png"]').click();
+  check(await panneau.locator("img").evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), "une image d'artefact se montre");
+  await page.keyboard.press("Escape");
   await panneau.waitFor({ state: "detached" });
   check(true, "un document s'ouvre dans le panneau, et se ferme par Échap ou par le bouton");
   check(s.consoleErrors.length === 0, "aucune erreur console");

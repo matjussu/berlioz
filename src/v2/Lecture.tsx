@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 import { taille } from "./capot-lecture";
 import { court } from "./chemin";
-import type { Fichier } from "./types";
+import type { Fichier, ImageArtefact } from "./types";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
 
+/** Ce que `artefact.image` sait rendre ; le reste se lit en texte. */
+export const IMAGE = /\.(?:png|jpe?g|gif|webp)$/i;
+
 export function Lecture({ chemin, service, onFermer }: { chemin: string; service: Service; onFermer: () => void }) {
-  const { valeur: f, erreur } = useLecture<Fichier>(service, "fichier.lire", JSON.stringify({ chemin }));
+  const { valeur: f, erreur } = useLecture<Fichier | ImageArtefact>(service, IMAGE.test(chemin) ? "artefact.image" : "fichier.lire", JSON.stringify({ chemin }));
   const cadre = useRef<HTMLDialogElement>(null);
   useEffect(() => cadre.current?.showModal(), []);
   return (
@@ -33,8 +36,14 @@ export function Lecture({ chemin, service, onFermer }: { chemin: string; service
             Fermer
           </button>
         </header>
-        {erreur ? <p role="alert" className="v2-vide">{erreur}</p> : <pre tabIndex={0}>{f?.texte}</pre>}
-        {f?.tronque && <p className="v2-lecture-fin">Le fichier est trop long : seul son début est montré.</p>}
+        {erreur ? <p role="alert" className="v2-vide">{erreur}</p> : f && "base64" in f ? (
+          <div className="v2-lecture-image">
+            <img src={`data:${f.type};base64,${f.base64}`} alt={f.nom} />
+          </div>
+        ) : (
+          <pre tabIndex={0}>{f?.texte}</pre>
+        )}
+        {f && "tronque" in f && f.tronque && <p className="v2-lecture-fin">Le fichier est trop long : seul son début est montré.</p>}
       </div>
     </dialog>
   );

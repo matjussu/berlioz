@@ -30,6 +30,8 @@ export type FicheAgent = {
   depuis: string;
   /** Ce que l'agent attend de l'utilisateur quand il est `t-attend`. */
   question: string | null;
+  /** L'agent qu'il attend, son tour fini ; il reste `travaille`. */
+  attend: string | null;
   jauge?: Jauge | null;
   /** Les gestes des dix dernières minutes ; absent tant que le service ne les donne pas. */
   activite?: Geste[] | null;
@@ -87,8 +89,9 @@ export type Capot = {
 
 export type Horaire = { type: "interval"; minutes: number } | { type: "daily"; heure: string } | { type: "weekly"; jours: string[]; heure: string };
 export type Cible = { agent: string } | { nouvel_agent: { projet: string | null } };
-/** Un passage : `reussi` à null tant qu'il est en cours. */
-export type Passage = { heure: string; reussi: boolean | null; pourquoi: string | null };
+/** Un passage. `reussi` : null en cours, true texte remis (pas travail fait), false abandonné.
+ *  `prevu` : null pour un lancement à la main. `agent` : celui qui a reçu le texte. */
+export type Passage = { heure: string; prevu: string | null; reussi: boolean | null; pourquoi: string | null; agent: string | null };
 /** Une ligne de `automatisations.lister`. */
 export type Automatisation = {
   slug: string;
@@ -96,15 +99,29 @@ export type Automatisation = {
   horaire: Horaire;
   cible: Cible;
   texte: string;
+  /** Toute l'automatisation, relue par Berlioz en une phrase. */
+  en_clair: string;
   active: boolean;
   prochain: string | null;
   passages: Passage[];
   en_cours: boolean;
 };
 /** `automatisations.interpreter` : ce que Berlioz a compris d'une phrase. null : pas compris. */
-export type Compris = { nom: string; phrase: string; horaire: Horaire | null; cible: Cible | null; texte: string; problemes: string[] };
+export type Compris = { nom: string; phrase: string; horaire: Horaire | null; cible: Cible | null; texte: string; en_clair: string | null; problemes: string[] };
+
+/** Une source de l'accueil. `erreur` vient avec la dernière lecture, elle ne l'efface pas. */
+type Branchee = { connecte: true; lu: string | null; erreur: string | null };
+export type EvenementDuJour = { debut: string; fin: string; titre: string; lieu: string | null; journee: boolean };
+export type Email = { de: string; objet: string; heure: string | null; lu: boolean };
+export type Agenda = { connecte: false } | (Branchee & { evenements: EvenementDuJour[] });
+export type Emails = { connecte: false } | (Branchee & { compte: string | null; non_lus: number | null; derniers: Email[] });
+export type SourceDuJour = { connecte: false } | Branchee;
+/** `aujourdhui.lire`. */
+export type Aujourdhui = { agenda: Agenda; emails: Emails };
 /** `fichier.lire`. */
 export type Fichier = { chemin: string; nom: string; taille: number; texte: string; tronque: boolean };
+/** `artefact.image`. */
+export type ImageArtefact = { chemin: string; nom: string; taille: number; type: string; base64: string };
 
 /** `dossiers.lister` : les sous-dossiers visibles, sous le dossier personnel. */
 export type Dossiers = { chemin: string; parent: string | null; dossiers: string[] };

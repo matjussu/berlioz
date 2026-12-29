@@ -8,6 +8,17 @@
   .xterm .xterm-cursor-bar { box-shadow: 1px 0 0 #FF4A00 inset !important; }
 }
 
+/* Sans cette déclaration, ce que le navigateur dessine seul (l'horloge d'un champ d'heure,
+ * les listes, les barres de défilement) reste en version claire sur le fond sombre. */
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+/* La phrase indicative dit comment écrire : elle se lit, donc 4,5 de contraste au moins.
+ * Un geste inactif peut s'effacer davantage, pas sous 3. */
+:root { --v2-inactif: color-mix(in oklab, var(--rk-dim) 86%, var(--v7-papier)); }
+.rk-champ::placeholder { color: var(--rk-dim); opacity: 1; }
+.rk-btn:disabled, .rk-btn-2:disabled, .rk-champ:disabled { color: var(--v2-inactif); }
+
 /* ---------- accueil ---------- */
 .v2-ouvrir {
   padding: 0 24px;
@@ -26,6 +37,9 @@
 .v2-vide { padding: 28px 30px; font-size: 13.5px; color: var(--rk-dim); }
 
 .v2-jour-vide { min-height: 62px; }
+.v2-jour-vide .v2-lien:hover { color: var(--rk-text); }
+.v2-jour-erreur { border-bottom: 1px solid var(--rk-line-faint); color: var(--rk-accent-txt); }
+.v2-creneau-lieu { color: var(--rk-dim); }
 .v2-composeur { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; background: var(--rk-panel); }
 
 /* Une seule grille pour la liste, les lignes en sous-grille : les colonnes, et
@@ -33,6 +47,9 @@
 .v2-lignes {
   display: grid;
   grid-template-columns: 232px minmax(0, 120px) 166px minmax(0, 1fr) 64px;
+  /* La hauteur minimale d'une ligne sert de plancher à sa rangée : dans une liste plus haute
+   * que son cadre, une rangée « auto » retombe dessus et le contenu déborde sur la suivante. */
+  grid-auto-rows: max-content;
   align-content: start;
   column-gap: 18px;
 }
@@ -230,7 +247,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-lien { flex: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .v2-lien:hover:not(:disabled) { color: var(--rk-accent-txt); }
 .v2-avis .v2-lien:hover, .v2-bandeau .v2-lien:hover { color: inherit; }
-.v2-lien:disabled { color: var(--rk-mute); cursor: not-allowed; }
+.v2-lien:disabled { color: var(--rk-dim); text-decoration: none; cursor: not-allowed; }
 .v2-jauge { position: relative; display: inline-block; flex: none; width: 74px; height: 10px; overflow: hidden; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
 .v2-jauge > i { position: absolute; inset: 0; transform-origin: left; background: var(--v7-encre); transition: transform .3s ease-out; }
 .v2-jauge--hachure > i { background: var(--rk-hachure); }
@@ -442,7 +459,14 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-choix button:hover { background: var(--rk-sel); }
 .v2-choix button[aria-pressed="true"] { background: var(--rk-act); color: var(--rk-act-fg); }
 .v2-choix button[aria-pressed="true"] + button[aria-pressed="true"] { border-left-color: var(--rk-act-fg); }
-.v2-branchements { margin-bottom: 6px; }
+.v2-branchement + .v2-branchement { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--rk-line); }
+.v2-branchement-tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; }
+.v2-branchement-tete h3 { font-weight: 700; }
+.v2-branchement-tete > p { min-width: 0; color: var(--rk-dim); overflow-wrap: anywhere; }
+.v2-branchement-tete .v2-automatisation-gestes { margin: 0 0 0 auto; }
+.v2-branchement form { margin-top: 10px; }
+.v2-champs > [data-champ="port"] { flex: 0 1 90px; }
+.v2-aide { flex-basis: 100%; font-size: 12.5px; color: var(--rk-dim); }
 .v2-reperes--colonne { grid-template-columns: minmax(0, 1fr); }
 @container (max-width: 860px) {
   .v2-groupe { grid-template-columns: minmax(0, 1fr); padding: 18px; }
@@ -470,9 +494,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-proposition { margin-top: 16px; padding: 14px 18px 18px; border: 1px solid var(--rk-rule); background: var(--rk-bg); }
 .v2-proposition h3 { margin-bottom: 10px; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
 .v2-proposition > .v2-refus { margin-bottom: 10px; }
-.v2-compris { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; margin-bottom: 16px; }
-.v2-compris dt { color: var(--rk-dim); }
-.v2-compris dd { overflow-wrap: anywhere; }
+.v2-compris { margin-bottom: 16px; overflow-wrap: anywhere; }
 .v2-correction { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .v2-correction .v2-etiquette { margin-bottom: 5px; }
 .v2-correction .v2-reglage .v2-etiquette { margin-bottom: 0; }
@@ -492,7 +514,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-passages { display: flex; flex-wrap: wrap; gap: 2px 32px; }
 .v2-passages > div { display: flex; gap: 10px; }
 .v2-passages dt { color: var(--rk-dim); }
-.v2-passages [data-dernier="rate"] dd { font-weight: 700; color: var(--rk-accent-txt); }
+.v2-passages [data-dernier="abandonne"] dd { font-weight: 700; color: var(--rk-accent-txt); }
 .v2-automatisation-fait { margin-top: 6px; font-size: 12.5px; color: var(--rk-dim); overflow-wrap: anywhere; }
 .v2-automatisation-gestes { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: 12px; }
 .v2-automatisation-gestes .v2-lien:hover:not(:disabled) { color: var(--rk-accent-txt); }
@@ -506,6 +528,8 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-lecture header p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rk-dim); }
 .v2-lecture header button { flex: none; }
 .v2-lecture pre { min-height: 0; flex: 1; overflow-y: auto; padding: 18px 24px; font: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.v2-lecture-image { min-height: 0; overflow: auto; padding: 18px 24px; }
+.v2-lecture-image img { display: block; max-width: 100%; margin: auto; }
 .v2-lecture-fin { padding: 10px 24px; border-top: 1px solid var(--rk-line); font-size: 12.5px; color: var(--rk-dim); }
 
 /* ---------- cadre ---------- */
@@ -523,10 +547,12 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-page:focus-visible { outline-offset: -4px; }
 .v2-page[aria-current] { background: var(--rk-act); color: var(--rk-act-fg); }
 .v2-exemple { display: flex; align-items: center; padding: 0 14px; color: var(--rk-accent-txt); font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
-@media (max-width: 1279px) { .v2-page { padding-inline: 12px; } }
+@media (max-width: 1279px) {
+  .v2-page { padding-inline: 12px; }
+  .v2-exemple { display: none; }
+}
 @media (max-width: 1099px) {
   .v2-page { padding-inline: 9px; }
-  .v2-exemple { display: none; }
 }
 .v2-dock.rk-dock { position: relative; flex: none; box-shadow: none; }
 .v2-bandeau {

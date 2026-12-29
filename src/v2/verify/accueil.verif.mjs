@@ -37,6 +37,27 @@ try {
   await page.waitForTimeout(600);
   check(await page.locator(".xterm-rows").evaluate((e) => e.textContent.includes("/model")), "le bouton Modèle écrit /model dans le terminal");
 
+  // Du haut d'une ligne au haut de la suivante : tout ce qu'elle porte doit y tenir.
+  const chevauchent = () =>
+    page.locator("[data-agent]").evaluateAll((l) => ({
+      lignes: l.length,
+      fautives: l.filter((e) => [...e.querySelectorAll("*")].some((x) => x.getBoundingClientRect().height > 0 && x.getBoundingClientRect().bottom > e.getBoundingClientRect().bottom + 1)).map((e) => e.dataset.agent),
+    }));
+  for (const ouverte of [true, false]) {
+    if (!ouverte) await page.locator("[data-fermer]").first().click();
+    const fautes = [];
+    let vues = 0;
+    for (let largeur = 1024; largeur <= 1400; largeur += 47) {
+      await page.setViewportSize({ width: largeur, height: 900 });
+      await page.waitForTimeout(150);
+      const r = await chevauchent();
+      vues += r.lignes;
+      if (r.fautives.length) fautes.push(`${largeur} : ${r.fautives.join(", ")}`);
+    }
+    check(vues === 72 && fautes.length === 0, `fiche ${ouverte ? "ouverte" : "fermée"}, de 1024 à 1400 px, aucune ligne ne déborde sur la suivante (${vues} lignes vues) ${fautes.join(" | ")}`);
+  }
+  await page.locator('[data-agent="berlioz-1"] button').first().click();
+  await page.locator('[data-fiche="berlioz-1"]').waitFor();
   for (const largeur of [1440, 1180, 1024]) {
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.waitForTimeout(400);
