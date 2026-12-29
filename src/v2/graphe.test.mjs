@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CARTE, cadrer, liensDe, placer, tracer } from "./graphe.ts";
+
+const a = (nom, type = "travail", plus = {}) => ({ nom, type, etat: "libre", parent: null, ...plus });
+const eq = (nom, parent) => a(nom, "equipier", { parent });
+const P = a("p", "principal");
+const touche = (u, v) => Math.abs(u.x - v.x) < CARTE.l && Math.abs(u.y - v.y) < CARTE.h;
+const sansChevauchement = (positions) => {
+  const l = [...positions.entries()];
+  assert.ok(l.length > 1, "au moins deux cartes");
+  for (const [i, [n, u]] of l.entries()) for (const [m, v] of l.slice(i + 1)) assert.ok(!touche(u, v), `${n} sur ${m}`);
+};
+
+test("les traits suivent qui a allumé qui ; un éteint n'en a pas", () => {
+  const l = liensDe([P, a("t"), eq("t.e", "t"), eq("t.mort", "t", {}), a("u", "travail", { etat: "eteint" }), eq("u.e", "u")].map((x) => (x.nom === "t.mort" ? { ...x, etat: "eteint" } : x)));
+  assert.deepEqual(l, [{ parent: "p", enfant: "t" }, { parent: "t", enfant: "t.e" }]);
+});
+
+test("aucune carte sur une autre, à sept agents", () => {
+  const { positions } = placer([P, a("t"), a("u"), a("v"), eq("t.1", "t"), eq("t.2", "t"), eq("u.1", "u")], {}, new Map());
+  assert.equal(positions.size, 7);
+  sansChevauchement(positions);
+});
+
+test("un agent qui s'éteint ne déplace personne, et un nouveau reprend une case libre", () => {
+  const avant = placer([P, a("t"), a("u"), a("v")], {}, new Map());
+  const apres = placer([P, a("u"), a("v"), a("w")], {}, avant.cases);
+  assert.deepEqual(apres.positions.get("u"), avant.positions.get("u"));
+  assert.deepEqual(apres.positions.get("v"), avant.positions.get("v"));
+  assert.deepEqual(apres.positions.get("w"), avant.positions.get("t"));
+});
+
+test("une carte posée à la main reste où elle est, ses équipiers la suivent", () => {
+  const debut = placer([P, a("t"), eq("t.1", "t")], {}, new Map());
+  const u = debut.positions.get("t");
+  const v = debut.positions.get("t.1");
+  const { positions } = placer([P, a("t"), eq("t.1", "t")], { t: { x: 900, y: 40 } }, debut.cases);
+  assert.deepEqual(positions.get("t"), { x: 900, y: 40 });
+  assert.deepEqual(positions.get("t.1"), { x: 900 + v.x - u.x, y: 40 + v.y - u.y });
+});
+
+test("un nouveau ne se pose pas sur une carte posée à la main", () => {
+  const { positions } = placer([P, a("t"), a("u")], { t: { x: 10, y: 190 } }, new Map());
+  sansChevauchement(positions);
+});
+
+test("un trait est à angles droits et relie les bords des deux cartes", () => {
+  const surBord = (q, c) => Math.abs(q.x - c.x) === CARTE.l / 2 || Math.abs(q.y - c.y) === CARTE.h / 2;
+  for (const e of [{ x: 44, y: 156 }, { x: 0, y: 200 }, { x: 350, y: 196 }, { x: -350, y: -300 }, { x: 500, y: 20 }, { x: -500, y: 0 }]) {
+    const t = tracer({ x: 0, y: 0 }, e);
+    assert.ok(surBord(t[0], { x: 0, y: 0 }) && surBord(t.at(-1), e), JSON.stringify(t));
+    for (let i = 1; i < t.length; i++) assert.ok(t[i].x === t[i - 1].x || t[i].y === t[i - 1].y, JSON.stringify(t));
+  }
+});
+
+test("la vue contient toutes les cartes, sans les grossir", () => {
+  const l = [{ x: 0, y: 0 }, { x: 700, y: 400 }, { x: -700, y: 400 }];
+  const v = cadrer(l, 1000, 700);
+  assert.ok(v.k < 1);
+  for (const p of l) {
+    assert.ok(v.x + (p.x - CARTE.l / 2) * v.k >= 0 && v.x + (p.x + CARTE.l / 2) * v.k <= 1000);
+    assert.ok(v.y + (p.y - CARTE.h / 2) * v.k >= 0 && v.y + (p.y + CARTE.h / 2) * v.k <= 700);
+  }
+  assert.equal(cadrer([{ x: 0, y: 0 }], 1000, 700).k, 1);
+});

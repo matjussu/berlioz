@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
-import { FicheAgent } from "./FicheAgent";
+import { FicheAgent, type Demande } from "./FicheAgent";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import type { Service } from "./useService";
 import type { FicheAgent as Agent } from "./types";
@@ -17,6 +17,7 @@ export function Dock({
   largeur,
   agents,
   service,
+  demande,
   onOuvrir,
   onFermer,
   onLargeur,
@@ -25,6 +26,7 @@ export function Dock({
   largeur: number;
   agents: Agent[];
   service: Service;
+  demande: Demande | null;
   onOuvrir: (nom: string) => void;
   onFermer: (nom: string) => void;
   onLargeur: (l: number) => void;
@@ -112,6 +114,7 @@ export function Dock({
                 agent={a}
                 agents={agents}
                 service={service}
+                demande={demande}
                 onOuvrir={onOuvrir}
                 onFermer={() => onFermer(a.nom)}
               />

@@ -1,6 +1,6 @@
 // La fiche d'un agent : qui il est, où il en est, et son terminal.
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "@/components/roster/NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
@@ -13,7 +13,11 @@ import { EnLigne } from "./Texte";
 import { useCourrier, type Service } from "./useService";
 import type { FicheAgent as Agent, Jauge, Mission } from "./types";
 
-type Onglet = "terminal" | "mission" | "courrier" | "capot";
+export type Onglet = "terminal" | "mission" | "courrier" | "capot";
+
+/** Ce qu'un autre écran demande à la fiche : un onglet, ou l'échange avec un agent.
+ *  Un objet neuf à chaque demande, pour que la redemander la rejoue. */
+export type Demande = { nom: string; onglet: Onglet; avec?: string };
 
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "terminal", libelle: "Terminal" },
@@ -97,14 +101,19 @@ function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | unde
   );
 }
 
-/** À la place de la bande, chez l'agent principal : tout ce qui est ouvert. */
+const MONTREES = 3;
+
+/** À la place de la bande, chez l'agent principal : tout ce qui est ouvert. Trois
+ *  lignes, puis le reste à la demande : le terminal garde sa place. */
 function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; onOuvrir: (nom: string) => void }) {
+  const [toutes, setToutes] = useState(false);
+  const caches = missions.length - MONTREES;
   return (
     <section className="v2-ouvertes" aria-label="Missions ouvertes">
       <h3 className="v2-etiquette">Missions ouvertes · {missions.length}</h3>
       {missions.length > 0 && (
         <ul>
-          {missions.map(({ agent, mission }) => (
+          {(toutes ? missions : missions.slice(0, MONTREES)).map(({ agent, mission }) => (
             <li key={agent.nom}>
               <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
                 <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
@@ -117,6 +126,11 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
             </li>
           ))}
         </ul>
+      )}
+      {caches > 0 && (
+        <button type="button" aria-expanded={toutes} onClick={() => setToutes((v) => !v)} className="v2-lien v2-replier">
+          {toutes ? "Replier" : `${caches} de plus`}
+        </button>
       )}
     </section>
   );
@@ -172,16 +186,24 @@ export function FicheAgent({
   agent,
   agents,
   service,
+  demande,
   onOuvrir,
   onFermer,
 }: {
   agent: Agent;
+  demande: Demande | null;
   agents: Agent[];
   service: Service;
   onOuvrir: (nom: string) => void;
   onFermer: () => void;
 }) {
   const [onglet, setOnglet] = useState<Onglet>("terminal");
+  const [avec, setAvec] = useState<string | null>(null);
+  useEffect(() => {
+    if (demande?.nom !== agent.nom) return;
+    setOnglet(demande.onglet);
+    setAvec(demande.avec ?? null);
+  }, [demande, agent.nom]);
   const [voirEquipiers, setVoirEquipiers] = useState(false);
   const [geste, setGeste] = useState(false);
   const [avis, setAvis] = useState<string | null>(null);
@@ -286,7 +308,10 @@ export function FicheAgent({
             type="button"
             role="tab"
             aria-selected={o.id === onglet}
-            onClick={() => setOnglet(o.id)}
+            onClick={() => {
+              setOnglet(o.id);
+              setAvec(null);
+            }}
           >
             {o.libelle}
           </button>
@@ -317,7 +342,7 @@ export function FicheAgent({
           ouvrables={agents}
         />
       ) : onglet === "courrier" ? (
-        <Courrier lignes={courrier} />
+        <Courrier agent={agent.nom} lignes={courrier} avec={avec} onTous={() => setAvec(null)} />
       ) : (
         <div role="tabpanel" className="v2-bientot">
           Ce qui définit cet agent arrive.

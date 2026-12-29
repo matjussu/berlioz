@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService } from "./connexion";
+import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
+import type { Pos } from "./graphe";
 import type { Missions } from "./mission";
 import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quota, TypeAgent } from "./types";
 
@@ -28,6 +30,11 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [missions, setMissions] = useState<Missions>({});
   /** Les agents à qui on a demandé leur compte rendu de fin, et qui ne l'ont pas rendu. */
   const [clotures, setClotures] = useState<string[]>([]);
+  /** Les cartes du graphe posées à la main. */
+  const [posees, setPosees] = useState<Record<string, Pos>>({});
+  /** Les derniers messages passés, pour les carrés et les traits pleins du graphe. */
+  const [passages, setPassages] = useState<Pulse[]>([]);
+  const refPassage = useRef(0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [alerte, setAlerte] = useState<string | null>(null);
 
@@ -72,6 +79,7 @@ export function useService(creer?: (adresse: string) => Prise) {
       if (l !== "branche") return;
       void lister();
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
+      client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
       client.demander<{ liens?: Lien[] }>("reglages.lire").then((r) => setLiens(r?.liens ?? []), () => setLiens(null));
     });
     const finEvenements = client.ecouter(({ event, params }) => {
@@ -82,6 +90,13 @@ export function useService(creer?: (adresse: string) => Prise) {
         if (fiche.etat === "interrompu") finCloture(fiche.nom);
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
+      } else if (event === "courrier.nouveau") {
+        const { de, vers, refuse } = params.ligne as LigneCourrier;
+        // Un message refusé n'est pas passé : pas de carré.
+        if (!refuse) {
+          const id = String((refPassage.current += 1));
+          setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
+        }
       } else if (event === "alerte") {
         const agent = params.agent as FicheAgent | string;
         const nom = typeof agent === "string" ? agent : agent.nom;
@@ -136,6 +151,14 @@ export function useService(creer?: (adresse: string) => Prise) {
     [client],
   );
 
+  const poserCarte = useCallback(
+    (nom: string, { x, y }: Pos) => {
+      setPosees((l) => ({ ...l, [nom]: { x, y } }));
+      client.demander("graphe.placer", { nom, x, y }).catch((e: Error) => setErreur(e.message));
+    },
+    [client],
+  );
+
   /** Un geste sur les notes : la liste revient par `notes.change`. */
   const gesteNote = useCallback(
     (methode: string, params: Record<string, unknown>) =>
@@ -165,6 +188,9 @@ export function useService(creer?: (adresse: string) => Prise) {
     notes,
     liens,
     gestesNotes,
+    posees,
+    poserCarte,
+    passages,
     missions,
     clotures,
     terminer,

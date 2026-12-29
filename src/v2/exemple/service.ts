@@ -156,6 +156,14 @@ export function priseExemple(): Prise {
   let agents = AGENTS();
   const missions = MISSIONS();
   const courrier = COURRIER();
+  const posees: Record<string, { x: number; y: number }> = {};
+  // Un faux message, pour voir passer un carré : `berliozExemple.message(de, vers)`.
+  const message = (de: string, vers: string, refuse = false) => {
+    const ligne = { heure: ilYA(0), de, vers, debut: "Un message d'exemple.", refuse };
+    courrier.push(ligne);
+    dire({ event: "courrier.nouveau", params: { ligne } });
+  };
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message };
   let notes: Note[] = [
     { id: "1", texte: "Relire le contrat de Berlioz", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Changer la batterie du portable", fait: false, creee: ilYA(200) },
@@ -202,6 +210,11 @@ export function priseExemple(): Prise {
         }, 1500);
         return null;
       }
+      case "graphe.lire":
+        return posees;
+      case "graphe.placer":
+        posees[String(p.nom)] = { x: Number(p.x), y: Number(p.y) };
+        return null;
       case "courrier.lister":
         return courrier.filter((l) => !p.agent || l.de === p.agent || l.vers === p.agent);
       case "agent.ouvrir": {

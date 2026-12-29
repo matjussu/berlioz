@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
-import { moment, nomCourrier } from "./mission";
+import { entre, moment, nomCourrier } from "./mission";
 import type { LigneCourrier } from "./types";
 
 export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
@@ -25,7 +25,14 @@ export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
   );
 }
 
-export function Courrier({ lignes }: { lignes: LigneCourrier[] | null }) {
+export function Courrier({ agent, lignes: toutes, avec, onTous }: {
+  agent: string;
+  lignes: LigneCourrier[] | null;
+  /** Ne montrer que l'échange avec cet agent. */
+  avec: string | null;
+  onTous: () => void;
+}) {
+  const lignes = avec && toutes ? toutes.filter((l) => entre(l, agent, avec)) : toutes;
   const ref = useRef<HTMLDivElement>(null);
   const n = lignes?.length ?? 0;
   // Le dernier message est en bas, comme dans une conversation : on s'y tient, sauf
@@ -34,14 +41,27 @@ export function Courrier({ lignes }: { lignes: LigneCourrier[] | null }) {
   useLayoutEffect(() => {
     if (ref.current && colle.current) ref.current.scrollTop = ref.current.scrollHeight;
   }, [n]);
+  const filtre = avec && (
+    <p className="v2-filtre">
+      <span>Entre {agent} et {avec}</span>
+      <button type="button" onClick={onTous} className="v2-lien">
+        tout le courrier
+      </button>
+    </p>
+  );
   if (!lignes || n === 0) {
     return (
-      <div role="tabpanel" className="v2-bientot">
-        {lignes ? "Aucun message pour l'instant." : "Le courrier n'est pas disponible."}
-      </div>
+      <>
+        {filtre}
+        <div role="tabpanel" className="v2-bientot">
+          {lignes ? "Aucun message pour l'instant." : "Le courrier n'est pas disponible."}
+        </div>
+      </>
     );
   }
   return (
+    <>
+    {filtre}
     <div
       ref={ref}
       role="tabpanel"
@@ -54,5 +74,6 @@ export function Courrier({ lignes }: { lignes: LigneCourrier[] | null }) {
     >
       <ListeCourrier lignes={lignes} />
     </div>
+    </>
   );
 }
