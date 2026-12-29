@@ -13,8 +13,17 @@ const CORPS = 12.5;
 const DELAI_TAILLE = 120;
 const DELAI_ECHO = 400;
 const MAC = /^Mac/.test(navigator.platform);
-/** Ctrl+V tel qu'un terminal l'envoie : Claude Code va alors chercher l'image lui-même. */
-const COLLER_IMAGE = "\x16";
+/** La taille que le service accepte (contrat, section 12) : au-delà de 16 Mio, la liaison se coupe sans réponse. */
+const IMAGE_MAX = 10 << 20;
+const TROP_GROSSE = "This image is too big: Berlioz takes up to 10 MB. Make it smaller, then paste it again.";
+
+const enBase64 = (fichier: File) =>
+  new Promise<string>((resoudre, rejeter) => {
+    const lecteur = new FileReader();
+    lecteur.onload = () => resoudre(String(lecteur.result).replace(/^[^,]*,/, ""));
+    lecteur.onerror = () => rejeter(new Error("This image can't be read. Copy it again, then paste it."));
+    lecteur.readAsDataURL(fichier);
+  });
 
 /** Le texte d'une copie OSC 52 (« c;<base64> »). Rien pour une lecture (« ? »), un vide ou un base64 invalide. */
 function texteCopie(donnees: string): string {
@@ -42,8 +51,10 @@ export const Terminal = forwardRef<
     liaison: Liaison;
     /** Faux : l'utilisateur parcourt les onglets aux flèches, le terminal ne prend pas le focus en arrivant. */
     prendre: () => boolean;
+    /** Ce qu'il faut dire sous le terminal ; null quand il n'y a plus rien à dire. */
+    onAvis: (avis: string | null) => void;
   }
->(function Terminal({ nom, client, liaison, prendre }, ref) {
+>(function Terminal({ nom, client, liaison, prendre, onAvis }, ref) {
   const refBoite = useRef<HTMLDivElement>(null);
   const refTerm = useRef<Xterm | null>(null);
   const refFit = useRef<FitAddon | null>(null);
@@ -51,6 +62,8 @@ export const Terminal = forwardRef<
   /** Le terminal déjà attaché une fois : le retour de la liaison ne lui rend pas la main d'office. */
   const refVu = useRef<Xterm | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [colle, setColle] = useState(false);
+  const refColle = useRef(false);
   const refPrendre = useRef(prendre);
   refPrendre.current = prendre;
 
@@ -144,6 +157,8 @@ export const Terminal = forwardRef<
       }
     });
     const frappe = term.onData((donnees) => {
+      // Entrée ferait partir le message sans l'image qui arrive.
+      if (refColle.current && donnees === "\r") return;
       if (ecoute) client.demander("terminal.frappe", { nom, donnees }).catch(() => {});
     });
 
@@ -233,17 +248,29 @@ export const Terminal = forwardRef<
     [client, nom],
   );
 
-  /** Une image n'a pas de texte à coller : la touche va à Claude Code, qui la lit dans le presse-papiers. */
-  const collerImage = (e: ClipboardEvent) => {
-    const { files } = e.clipboardData;
-    if (e.clipboardData.getData("text/plain") || ![...files].some((f) => f.type.startsWith("image/"))) return;
+  /** Une image n'a pas de texte à coller : le service la range et la pose dans la saisie de l'agent. */
+  const collerImage = async (e: ClipboardEvent) => {
+    const image = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+    if (e.clipboardData.getData("text/plain") || !image) return;
     e.preventDefault();
     e.stopPropagation();
-    refTerm.current?.input(COLLER_IMAGE);
+    if (refColle.current) return;
+    if (image.size > IMAGE_MAX) return onAvis(TROP_GROSSE);
+    onAvis(null);
+    refColle.current = true;
+    setColle(true);
+    try {
+      await client.demander("image.coller", { nom, base64: await enBase64(image) });
+    } catch (e) {
+      onAvis((e as Error).message);
+    }
+    refColle.current = false;
+    setColle(false);
   };
 
   return (
     <div className="v2-terminal" data-surface="terminal" onPasteCapture={collerImage}>
+      {colle && <p role="status" className="v2-terminal-colle">Pasting the image…</p>}
       {erreur && <p className="v2-terminal-erreur">The terminal isn't available. {erreur}</p>}
       <div ref={refBoite} className="v2-terminal-boite" />
     </div>
