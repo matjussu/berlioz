@@ -213,10 +213,11 @@ Les règles à retenir, l'agent de travail les envoie lui-même au principal, r�
 
 1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `faits.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
 2. **Annonce.** Dès que l'objectif est écrit, Berlioz prévient le principal.
-3. **Travail.** L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, chantier 2 : la forme de cette demande).
+3. **Travail.** L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, ordre 03 du moteur : la forme de cette demande).
 4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu, le contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
 5. **Après.** La mission sort du graphe et de l'accueil. Sa fiche reste dans `missions/` du projet.
-6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet.
+6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet. Une mission close ne se rallume pas.
+7. **Équipiers quand l'agent s'arrête.** Si l'agent de travail est éteint, ses équipiers s'éteignent avec lui. S'il meurt (mission interrompue), ils restent allumés : il les retrouve quand on le rallume.
 
 ## 9. Le service et le harnais
 
