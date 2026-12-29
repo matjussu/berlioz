@@ -1,6 +1,6 @@
 # Berlioz V1 : le contrat
 
-État : VALIDÉ par Matteo le 29/12/2026. Toute modification passe par Jarvis (session « Projet Berlioz »), jamais par un changement direct dans le code.
+État : VALIDÉ le 29/12/2026. Toute modification passe par Jarvis (session « Projet Berlioz »), jamais par un changement direct dans le code.
 Ce document fixe ce sur quoi le moteur et les écrans s'accordent. Tout le reste est libre.
 Contexte et décisions : `CADRAGE.md`.
 
@@ -113,7 +113,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 }
 ```
 
-`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (Vera, la CM) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
+`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (une veille quotidienne, par exemple) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
 
 ### Le contrôle de fin de tour
 
@@ -155,7 +155,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 
 | État | Affiché | Vient de |
 |---|---|---|
-| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte (la confiance dans un dossier, par exemple) |
+| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Answer in the terminal » : une question du harnais y est sans doute ouverte. Si c'est celle de la confiance dans le dossier, la question le dit. À une reprise, où personne ne regarde ce terminal, l'alerte `bloque-au-depart` part aussi |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
@@ -181,7 +181,7 @@ Berlioz passe au harnais, pour cette session seulement, un fichier de réglages 
 | SessionEnd | `eteint` | raison |
 | ligne d'état | `jauge` | contexte en %, coût, quota |
 
-Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption` et `fin-programme`. Un tour arrêté par une erreur du fournisseur compte comme `fin-de-tour`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
+Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption`, `fin-programme` et `confiance-rendue`. Un tour arrêté par une erreur du fournisseur compte comme `fin-de-tour`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
 
 Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
 
@@ -245,16 +245,16 @@ Les cinq gestes qu'un harnais doit offrir :
 
 Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent)` (contexte, modèle) et `decrire(agent)` (fichiers lus au démarrage, MCP, skills, pour Sous le capot).
 
-**Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de Matteo.
+**Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de l'utilisateur.
 
 ## 10. Une automatisation : `automatisations/<slug>.json`
 
 ```json
 {
   "slug": "veille-du-matin",
-  "phrase": "tous les matins de semaine à 8h30, demande à Vera la veille du jour",
+  "phrase": "tous les matins de semaine à 8h30, demande à actus la veille du jour",
   "horaire": { "type": "weekly", "jours": ["lun","mar","mer","jeu","ven"], "heure": "08:30" },
-  "cible": { "agent": "vera" },
+  "cible": { "agent": "actus" },
   "texte": "Fais-moi la veille du jour.",
   "active": true,
   "creee": "2026-12-29T11:38:00+01:00",
@@ -321,6 +321,7 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 - `arreter` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
 - `etat [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
 - Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et note la coupure au journal de sa fiche. Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. Un message de Berlioz ou une automatisation qui lui est destiné attend que cette relance soit remise ou abandonnée ; l'utilisateur, lui, passe devant. **Limite connue**, pas traitée en V1 : un `SendMessage` direct d'un agent à un autre peut aussi arriver avant la relance. **Prouvé** le 29/12 (`recette/durable.mjs`), sous Linux par systemd et sur un Mac par launchd.
+- **La confiance dans un dossier** se donne à Claude Code, dans le terminal de l'agent, et Berlioz n'y répond jamais à la première ouverture. Mais Claude Code perd parfois un accord quand plusieurs lui sont donnés au même instant (mesuré le 29/12 à quatre agents : 2 fois sur 11, jamais en 6 essais l'un après l'autre), et repose sa question à la reprise. Berlioz y répond alors, à deux conditions : cet agent a déjà ouvert une session dans ce dossier, donc l'utilisateur l'a accepté ; et l'écran est exactement la question simple, pour ce dossier. Une ligne de plus, comme des permissions accordées d'avance, et il laisse la question à l'utilisateur. **Prouvé** le 29/12 (`recette/confiance.mjs`).
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358. La forme de réponse du signal Stop (`hookSpecificOutput.additionalContext`) date de la 2.1.163 d'après le même journal, et le programme de la 2.1.232 la porte ; aucun tour n'y a été joué.
 - `session [poser|retirer|voir]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `lanceur.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Sur un Mac, même suite dans `recette/installation-mac.mjs`, le fichier chargé dans launchd sous une étiquette d'essai. Le vrai redémarrage du PC et l'ouverture d'une vraie session de Mac : **à essayer**.
 - `diagnostic` : les valeurs figées, puis ce que Berlioz trouve vraiment avec elles (Node, Claude Code et sa version, compte connecté ou non, service, page, bibliothèques de la fenêtre, démarrage avec la session, trousseau). Code 1 s'il y a quelque chose à corriger. Ni jeton, ni adresse de compte, ni valeur ajoutée à la main : seuls les noms de celles-ci.
@@ -368,6 +369,7 @@ L'enveloppe des messages :
 
 - requête : `{ "id", "method", "params" }`
 - réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
+- `error`, et tout texte que Berlioz affiche (`question` quand il la pose lui-même, `pourquoi`, `problemes`, `en_clair`, `erreur`, les sorties de la commande `berlioz` et de l'installation), est une phrase entière en anglais simple : ce qui ne va pas, puis quoi faire. Ni nom de champ, ni mot interne. La fenêtre l'affiche telle quelle et ne lit rien dedans.
 - événement poussé : `{ "event", "params" }`
 
 | Requête | Rend | Chantier |
@@ -412,7 +414,8 @@ L'enveloppe des messages :
 | `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
 | `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été branchés, débranchés, ou relus avec un contenu différent (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
-| `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |
+| `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Quatre types, liste entière |
+| … `type: "bloque-au-depart"` | repris par le service, l'agent n'a pas démarré : une question l'arrête dans son terminal (`agent.question` dit laquelle, si Berlioz la reconnaît) |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
 | … `type: "compte-rendu-incomplet"`, `manque` | clôture abandonnée, mission rouverte. `manque` : les titres restés vides, tels qu'écrits dans la fiche ; peut être vide si l'agent a été arrêté avant la fin de son tour |
 | … `type: "message-non-remis"`, `texte` | `agent` est le destinataire, `texte` le message entier (préfixe `[Berlioz]` compris). Part après 10 minutes sans saisie libre |
@@ -430,4 +433,4 @@ L'enveloppe des messages :
 
 ## 14. Ce que le contrat ne fixe pas
 
-Le dessin des écrans (revu avec Matteo, écran par écran), le découpage interne du service, le choix des bibliothèques.
+Le dessin des écrans (revu écran par écran), le découpage interne du service, le choix des bibliothèques.

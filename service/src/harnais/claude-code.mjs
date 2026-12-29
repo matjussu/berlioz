@@ -61,9 +61,9 @@ const cleOutil = (c) =>
 
 function questionPermission(c) {
   const e = c.tool_input ?? {};
-  if (c.tool_name === "AskUserQuestion") return debut(e.questions?.[0]?.question || "Une question", 300);
+  if (c.tool_name === "AskUserQuestion") return debut(e.questions?.[0]?.question || "A question", 300);
   const objet = e.command ?? e.file_path ?? e.url ?? e.query ?? e.description ?? "";
-  return debut(`Permission demandée : ${c.tool_name}${objet ? ` (${String(objet).split("\n")[0]})` : ""}`, 300);
+  return debut(`Permission needed: ${c.tool_name}${objet ? ` (${String(objet).split("\n")[0]})` : ""}`, 300);
 }
 
 // Du signal de Claude Code au signal de Berlioz (contrat, section 6). null : rien a en dire.
@@ -83,7 +83,7 @@ export function traduire(c) {
       }
       const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
       return {
-        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "inconnu", adresse: champ("from"),
+        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "unknown", adresse: champ("from"),
         debut: debut(texte.slice(pair[0].length).replace(/\s*<\/cross-session-message>\s*$/, "")),
       };
     }
@@ -188,6 +188,29 @@ export function saisieFinitPar(ecran, texte) {
   return !!s && serre(s.vif).endsWith(serre(texte).slice(-20));
 }
 
+// La question « te fies-tu a ce dossier ? », ou null si l'ecran ne la montre pas. `exacte` : l'ecran ne dit
+// rien d'autre, et pour ce dossier. Une ligne de plus (des permissions accordees d'avance, un choix inconnu)
+// est une question que l'utilisateur n'a pas deja lue. Textes des versions 2.1.358 et 2.1.232.
+const TITRES = ["Trust this folder?", "Accessing workspace:"];
+const MENTIONS = [
+  "Files here can run code without asking. Learn more",
+  "Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions",
+  "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this folder first. Claude Code'll be able to read, edit, and execute files here. Security guide",
+].map(serre);
+const CHOIX = /^ (❯| ) (?:\d\. )?(Yes, I trust this folder|No, exit)$/;
+export function questionConfiance({ lignes }, dossier) {
+  const textes = lignes.slice(lignes.findLastIndex((l) => FILET.test(l.texte)) + 1).map((l) => l.texte).filter(Boolean);
+  if (!TITRES.includes(textes[0]?.trim())) return null;
+  const [choix, pied] = [textes.slice(-3, -1).map((t) => CHOIX.exec(t)), textes.at(-1)];
+  // Un chemin trop long est coupe sur plusieurs lignes, parfois derriere un trait.
+  const corps = serre(textes.slice(1, -3).map((t) => t.replace(/^ │ /, " ")).join(""));
+  const exacte = /^ enter to confirm · esc to cancel$/i.test(pied) && choix.every(Boolean) && choix[0][2] !== choix[1][2]
+    && choix.filter((c) => c[1] === "❯").length === 1 && MENTIONS.some((m) => corps === serre(dossier) + m);
+  if (!exacte) return { exacte };
+  const ouiEnBas = choix[1][2].startsWith("Yes");
+  return { exacte, oui: choix[ouiEnBas ? 1 : 0][1] === "❯", touche: ouiEnBas ? "\x1b[B" : "\x1b[A" };
+}
+
 // Une configuration passee en clair (--mcp-config '{…}') peut porter un jeton.
 const sansSecret = (arg) => (arg.trimStart().startsWith("{") ? "{…}" : arg);
 
@@ -222,6 +245,9 @@ const HERITAGE = [
 // ---- Le harnais -------------------------------------------------------------------------------
 
 const ECHAP = new Set(["\x1b", "\x1b[27u", "\x03", "\x1b[99;5u"]);
+const CONFIANCE_MS = 60_000;
+// Claude Code montre le chemin sans ses liens.
+const dossierReel = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
 const VALIDATION = /^(?:\r|\x1b\[13u|[1-9])$/;
 
 export class ClaudeCode {
@@ -254,7 +280,7 @@ export class ClaudeCode {
     for (const c of candidats) {
       try { fs.accessSync(c, fs.constants.X_OK); return c; } catch { /* suivant */ }
     }
-    throw new Error("Claude Code est introuvable sur cette machine");
+    throw new Error("Claude Code is missing on this computer. Install it from https://claude.com/claude-code, then try again.");
   }
 
   chemin() { try { return this.#programme(); } catch { return null; } }
@@ -287,7 +313,7 @@ export class ClaudeCode {
         let r = null;
         try { r = JSON.parse(sortie); } catch { /* dit juste apres */ }
         if (r?.structured_output && !r.is_error) return ok(r.structured_output);
-        non(new ErreurRequete(e?.killed ? "Claude Code n'a pas répondu à temps" : `Claude Code n'a pas su traduire la phrase${typeof r?.result === "string" ? ` (${r.result.slice(0, 200)})` : ""}`));
+        non(new ErreurRequete(e?.killed ? "Claude Code took too long to answer. Try again." : `Claude Code couldn't read this sentence${typeof r?.result === "string" ? ` (${r.result.slice(0, 200)})` : ""}. Write it another way, then try again.`));
       });
       p.stdin.on("error", () => {});
       p.stdin.end(consigne);
@@ -309,7 +335,35 @@ export class ClaudeCode {
   reprendre(agent, consigne = null, options = {}) {
     // Un agent ouvert sans qu'on lui ait jamais parle n'a rien a reprendre : il repart neuf.
     const args = agent.session && this.#conversation(agent.session) ? ["--resume", agent.session] : [];
-    return this.#demarrer(agent, consigne, args, options);
+    const terminal = this.#demarrer(agent, consigne, args, options);
+    // Une session s'est deja ouverte dans ce dossier : l'utilisateur l'a donc accepte.
+    if (agent.session && !this.env.BERLIOZ_SABOTAGE?.includes("confiance-muette")) this.#rendreConfiance(agent, terminal);
+    return terminal;
+  }
+
+  // Quatre accords donnes au meme instant : Claude Code en perd parfois un (2 essais sur 11 le 29/12/2026, 0 sur 6
+  // donnes l'un apres l'autre), et repose sa question a la reprise, ou personne n'est la pour repondre.
+  async #rendreConfiance(agent, terminal) {
+    const a = this.#agents.get(agent.nom);
+    let essais = 0;
+    for (const limite = Date.now() + CONFIANCE_MS; Date.now() < limite && terminal.vivant && !a.parle; await dors(200)) {
+      const q = questionConfiance(terminal.ecran(), dossierReel(agent.dossier));
+      if (!q) continue;
+      if (!q.exacte) return;
+      if (q.oui) {
+        terminal.frapper("\r");
+        this.#dire(agent.nom, { signal: "confiance-rendue" });
+        return;
+      }
+      if (++essais > 5) return;
+      terminal.frapper(q.touche);
+    }
+  }
+
+  // Ce qui arrete un agent avant son premier signal, quand on le reconnait.
+  questionOuverte(agent) {
+    const t = this.#agents.get(agent.nom)?.terminal;
+    return t?.vivant && questionConfiance(t.ecran(), dossierReel(agent.dossier)) ? "Claude Code asks if you trust this folder. Answer in the terminal" : null;
   }
 
   // La saisie est-elle vide et ouverte ? Une question peut s'ouvrir a l'ecran sans aucun signal.
@@ -321,7 +375,7 @@ export class ClaudeCode {
   // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
   ecrire(agent, texte, { entree = true } = {}) {
     const a = this.#agents.get(agent.nom);
-    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} n'est pas allumé`));
+    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} is off. Turn it on first.`));
     const propre = texteTapable(texte);
     a.file = a.file.catch(() => {}).then(async () => {
       // Par petits morceaux : une longue arrivee d'un seul tenant serait prise pour un collage.
@@ -333,7 +387,7 @@ export class ClaudeCode {
       // Entree seulement quand le texte est visible dans la saisie : si une question s'est ouverte
       // entre-temps, elle ne doit pas recevoir de reponse.
       for (const limite = Date.now() + 3000; !saisieFinitPar(a.terminal.ecran(), propre); await dors(50)) {
-        if (Date.now() > limite) throw new Error(`texte tapé chez ${agent.nom} mais pas envoyé : la saisie n'est plus visible`);
+        if (Date.now() > limite) throw new Error(`The text is typed in the terminal of ${agent.nom} but not sent. Look at its terminal, then press Enter there.`);
       }
       await dors(100);
       a.terminal.frapper("\r");
@@ -426,6 +480,7 @@ export class ClaudeCode {
     }
     const s = traduire(charge);
     if (!s) return null;
+    if (a) a.parle = true;
     if (a && s.signal === "message") this.#ouvrirTour(nom, a, charge.transcript_path);
     if (s.vers !== undefined) {
       s.vers = this.#agentA(s.vers) ?? s.vers;

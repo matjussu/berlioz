@@ -39,12 +39,12 @@ pub fn joindre(dossier: &Path) -> Option<Connexion> {
 /// Par la commande `berlioz`, qui connait seule Node, le service et leur environnement.
 fn lancer(commande: &Path) -> Result<(), Panne> {
     match Command::new(commande).arg("demarrer").stdin(Stdio::null()).output() {
-        Err(e) => panne("La commande de Berlioz ne se lance pas.", format!("{} : {e}. Relance l'installation de Berlioz.", commande.display())),
+        Err(e) => panne("The Berlioz command doesn't run.", format!("{}: {e}. Run the Berlioz installer again.", commande.display())),
         Ok(s) if s.status.success() => Ok(()),
         Ok(s) => {
             let dit = String::from_utf8_lossy(&s.stderr);
-            let phrase = dit.lines().rev().find_map(|l| l.strip_prefix("Berlioz : "));
-            panne("Le service de Berlioz ne démarre pas.", phrase.or(dit.lines().last()).unwrap_or("Il n'a rien dit."))
+            let phrase = dit.lines().rev().find_map(|l| l.strip_prefix("Berlioz: "));
+            panne("Berlioz can't start.", phrase.or(dit.lines().last()).unwrap_or("It gave no reason. Run berlioz diagnostic in a terminal."))
         }
     }
 }
@@ -63,7 +63,7 @@ fn page_servie(port: u16) -> bool {
 
 pub fn rejoindre() -> Result<Connexion, Panne> {
     let (Some(commande), Some(dossier)) = (variable("BERLIOZ_COMMANDE"), variable("BERLIOZ_DOSSIER")) else {
-        return panne("Berlioz ne trouve pas ses réglages de lancement.", "Ouvre-le par la commande « berlioz » ou par son entrée dans le menu. S'il ne s'ouvre toujours pas, relance son installation.");
+        return panne("Berlioz can't find its launch settings.", "Open it from your applications menu, or with the berlioz command. If it still doesn't open, run its installer again.");
     };
     let connexion = match joindre(&dossier) {
         Some(c) => c,
@@ -71,12 +71,12 @@ pub fn rejoindre() -> Result<Connexion, Panne> {
             lancer(&commande)?;
             match joindre(&dossier) {
                 Some(c) => c,
-                None => return panne("Le service de Berlioz ne répond pas.", format!("Détail : {}", dossier.join("service.log").display())),
+                None => return panne("Berlioz isn't answering.", format!("Details: {}", dossier.join("service.log").display())),
             }
         }
     };
     if !page_servie(connexion.port) {
-        return panne("La page de Berlioz est introuvable.", "Relance l'installation de Berlioz, puis réessaie.");
+        return panne("The Berlioz page is missing.", "Run the Berlioz installer again, then try again.");
     }
     Ok(connexion)
 }

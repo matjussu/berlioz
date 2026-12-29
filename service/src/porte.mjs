@@ -16,7 +16,7 @@ export function porteOccupee(chemin) {
 // `recevoir(enveloppe)` rend ce que l'agent doit lire en reponse, ou null.
 export async function ouvrirPorte(chemin, recevoir, noter = () => {}) {
   if (Buffer.byteLength(chemin) > 100) {
-    throw new Error(`chemin trop long pour une porte locale (100 octets au plus) : ${chemin}`);
+    throw new Error(`The path of the Berlioz folder is too long: ${chemin} must fit in 100 characters. Choose a shorter folder with BERLIOZ_DOSSIER.`);
   }
   fs.rmSync(chemin, { force: true });
   const serveur = net.createServer((prise) => {
@@ -33,10 +33,10 @@ export async function ouvrirPorte(chemin, recevoir, noter = () => {}) {
         try {
           sortie = recevoir(JSON.parse(ligne)) ?? null;
         } catch (e) {
-          noter(`signal ignore : ${e.message}`);
+          noter(`ignored a signal: ${e.message}`);
         }
         // Une demande d'agent (allumer un equipier) prend quelques secondes ; un signal repond de suite.
-        Promise.resolve(sortie).catch((e) => { noter(`demande ignoree : ${e.message}`); return null; })
+        Promise.resolve(sortie).catch((e) => { noter(`ignored a request: ${e.message}`); return null; })
           .then((s) => { if (!prise.destroyed) prise.write(JSON.stringify({ sortie: s ?? null }) + "\n"); });
       }
     });

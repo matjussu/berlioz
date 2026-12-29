@@ -113,7 +113,7 @@ async function jouer() {
   verifier(spawnSync("plutil", ["-lint", path.join(APPLICATION, "Contents", "Info.plist")]).status === 0, "description de l'application valide");
 
   console.log("\n3. Démarrer avec la session");
-  verifier(berlioz("session").dit === "Berlioz ne démarre pas avec ta session.", "rien n'est réglé d'office");
+  verifier(berlioz("session").dit === "Berlioz doesn't start when you log in.", "rien n'est réglé d'office");
   indenter(berlioz("session", "poser").dit);
   verifier(fs.existsSync(PLIST) && spawnSync("plutil", ["-lint", PLIST]).status === 0 && lire(PLIST) === spawnSync(COMMANDE, ["session", "voir"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }).stdout, "posé, valide, et « voir » le montre", PLIST.slice(MAISON.length));
   // L'ouverture de la session, jouee : launchd lit ce fichier, sous une etiquette d'essai.
@@ -133,7 +133,7 @@ async function jouer() {
   execFileSync("tar", ["-cJf", path.join(RACINE, "casse.tar.xz"), "-C", casse, "app"]);
   const r3 = installer(path.join(RACINE, "casse.tar.xz"));
   indenter(r3.dit);
-  verifier(r3.code === 1 && /l'ancienne est remise en place/.test(r3.dit) && await attendre(() => berlioz("etat").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
+  verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && await attendre(() => berlioz("etat").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
   const r4 = berlioz("retirer");
   indenter(r4.dit);
   verifier(r4.code === 0 && etatTache() === "absente" && !fs.existsSync(PLIST), "retiré : plus de tâche, plus de fichier");

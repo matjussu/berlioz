@@ -32,7 +32,7 @@ test("fichier.lire : ce que Berlioz a designe, et rien d'autre", async () => {
     poser(path.join(m.l.missions, "m2", "mission.md")), poser(path.join(b, "artefacts", "page.html")),
   ];
   for (const f of ouverts) assert.deepEqual(m.lire(f), { chemin: f, nom: path.basename(f), taille: 7, texte: "bonjour", tronque: false });
-  assert.throws(() => m.lire(claude), /désignés/);
+  assert.throws(() => m.lire(claude), /lists itself/);
   m.capot.fichiers = [{ chemin: claude }];
   await m.g["capot.lire"]({ agent: "a" });
   assert.equal(m.lire(claude).texte, "bonjour");
@@ -43,8 +43,8 @@ test("fichier.lire : ce que Berlioz a designe, et rien d'autre", async () => {
     path.join(m.mission, "faits.json"), m.l.reglages, poser(m.l.service), poser(path.join(b, "artefacts", "sous", "a.txt")),
     "/etc/passwd", `${projet}/x/../README.md`, projet, "README.md",
   ];
-  for (const f of interdits) assert.throws(() => m.lire(f), /désignés/, f);
-  assert.throws(() => m.g["fichier.lire"]({}), /chemin/);
+  for (const f of interdits) assert.throws(() => m.lire(f), /lists itself/, f);
+  assert.throws(() => m.g["fichier.lire"]({}), /understand/);
 });
 
 test("fichier.lire : etre designe ne suffit pas pour un secret, un lien qui sort, un binaire", async () => {
@@ -58,10 +58,10 @@ test("fichier.lire : etre designe ne suffit pas pour un secret, un lien qui sort
   m.capot.fichiers = [{ chemin: env }, { chemin: m.l.service }];
   await m.g["capot.lire"]({ agent: "a" });
   m.poser(m.l.service, "{}");
-  for (const f of [env, path.join(m.projet, "README.md"), path.join(m.projet, "notes.md"), m.l.service]) assert.throws(() => m.lire(f), /n'ouvre pas ce fichier/, f);
-  assert.throws(() => m.lire(dehors), /désignés/);
-  assert.throws(() => m.lire(m.poser(artefact("a.png"), Buffer.from([0x89, 0x50, 0, 1]))), /pas du texte/);
-  assert.throws(() => m.lire(artefact("sous")), /pas un fichier/);
+  for (const f of [env, path.join(m.projet, "README.md"), path.join(m.projet, "notes.md"), m.l.service]) assert.throws(() => m.lire(f), /doesn't open this file/, f);
+  assert.throws(() => m.lire(dehors), /lists itself/);
+  assert.throws(() => m.lire(m.poser(artefact("a.png"), Buffer.from([0x89, 0x50, 0, 1]))), /isn't text/);
+  assert.throws(() => m.lire(artefact("sous")), /not a file/);
   // Un gros fichier est coupe, meme au milieu d'un caractere.
   const gros = m.lire(m.poser(artefact("gros.txt"), `a${"é".repeat(TAILLE_MAX)}`));
   assert.deepEqual([gros.tronque, gros.taille, gros.texte.length], [true, 2 * TAILLE_MAX + 1, TAILLE_MAX / 2]);
@@ -74,13 +74,13 @@ test("artefact.image : une vraie image posee dans artefacts/, et rien d'autre", 
   const dans = (n, t) => m.poser(path.join(m.b, "artefacts", n), t);
   const ecran = dans("ecran.png", PNG);
   assert.deepEqual(voir(ecran), { chemin: ecran, nom: "ecran.png", taille: PNG.length, type: "image/png", base64: PNG.toString("base64") });
-  for (const f of [dans("faux.png", "JETON=x"), dans("dessin.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")]) assert.throws(() => voir(f), /pas une image/, f);
-  assert.throws(() => voir(dans("lourde.png", Buffer.concat([PNG, Buffer.alloc(IMAGE_MAX)]))), /trop lourde/);
+  for (const f of [dans("faux.png", "JETON=x"), dans("dessin.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")]) assert.throws(() => voir(f), /only shows PNG/, f);
+  assert.throws(() => voir(dans("lourde.png", Buffer.concat([PNG, Buffer.alloc(IMAGE_MAX)]))), /too big/);
   // La meme image, ailleurs que dans artefacts/, meme designee ; ou derriere un lien.
   const cle = m.poser(path.join(m.projet, "logo.png"), PNG);
   ecrireJson(path.join(m.b, "projet.json"), { documents: ["logo.png"] });
   fs.symlinkSync(cle, path.join(m.b, "artefacts", "lien.png"));
-  for (const f of [cle, path.join(m.b, "artefacts", "lien.png"), dans("sous/a.png", PNG), "/etc/passwd"]) assert.throws(() => voir(f), /désignés/, f);
+  for (const f of [cle, path.join(m.b, "artefacts", "lien.png"), dans("sous/a.png", PNG), "/etc/passwd"]) assert.throws(() => voir(f), /lists itself/, f);
 });
 
 test("dossiers.lister : les dossiers visibles, chez l'utilisateur seulement", () => {
@@ -111,7 +111,7 @@ test("reglages : un principal deja cree ne change pas de nom", () => {
   ecrire({ principal: { nom: "vera" } });
   deja = { nom: "vera", dossier: l.dossier };
   ecrire({ principal: { nom: "vera", dossier: l.dossier }, liens: [] });
-  assert.throws(() => ecrire({ principal: { nom: "vera", dossier: l.agents } }), /travaille dans/);
-  for (const principal of [{ nom: "autre" }, { dossier: l.dossier }, null]) assert.throws(() => ecrire({ principal, liens: [{ nom: "a", url: "https://a.fr" }] }), /s'appelle vera/);
+  assert.throws(() => ecrire({ principal: { nom: "vera", dossier: l.agents } }), /works in/);
+  for (const principal of [{ nom: "autre" }, { dossier: l.dossier }, null]) assert.throws(() => ecrire({ principal, liens: [{ nom: "a", url: "https://a.fr" }] }), /is called vera/);
   assert.deepEqual(JSON.parse(fs.readFileSync(l.reglages, "utf8")), { principal: { nom: "vera", dossier: l.dossier }, liens: [] });
 });

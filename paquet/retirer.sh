@@ -3,17 +3,17 @@
 set -eu
 
 dire() { printf '%s\n' "$*"; }
-arreter() { dire "Berlioz : $*" >&2; exit 1; }
+arreter() { dire "Berlioz: $*" >&2; exit 1; }
 
 # Le tout dans une fonction : ce fichier s'efface lui-meme.
 principal() {
   app=$(dirname "$(readlink -f "$0")")
   base=${app%/app}
-  [ "$base/app" = "$app" ] && [ "${base##*/}" = berlioz ] && [ -r "$base/pose" ] && [ -r "$app/version" ] || arreter "$app n'est pas une installation de Berlioz, rien n'est retiré"
+  [ "$base/app" = "$app" ] && [ "${base##*/}" = berlioz ] && [ -r "$base/pose" ] && [ -r "$app/version" ] || arreter "$app isn't a Berlioz installation. Nothing was removed."
   dossier=$(sed -n 's/^BERLIOZ_DOSSIER=//p' "$base/lanceur.conf" | tail -n 1)
   lien=$(sed -n 's/^lien=//p' "$base/pose") entree=$(sed -n 's/^entree=//p' "$base/pose")
 
-  "$app/berlioz" arreter || arreter "le service ne s'est pas laissé arrêter, rien n'est retiré. Vois « berlioz diagnostic »."
+  "$app/berlioz" arreter || arreter "The service won't stop, so nothing was removed. Run berlioz diagnostic to see why."
   mac= unite=$base/berlioz.service
   if [ "$(uname -s)" = Darwin ]; then
     mac=oui
@@ -23,22 +23,22 @@ principal() {
     # Celui que la session serait en train de lancer.
     if [ -n "$mac" ]; then launchctl bootout "gui/$(id -u)/$(sed -n 's/.*<key>Label<\/key><string>\(.*\)<\/string>.*/\1/p' "$unite")" 2> /dev/null || true
     else systemctl --user stop berlioz.service 2> /dev/null || true; fi
-    "$app/berlioz" session retirer || arreter "le démarrage avec la session ne se retire pas, le reste est en place"
+    "$app/berlioz" session retirer || arreter "Berlioz still starts at login and that can't be undone, so nothing else was removed. Try again."
   fi
   [ "$(readlink "$lien" || true)" != "$app/berlioz" ] || rm -f "$lien"
   if [ -z "$mac" ]; then rm -f "$entree"
   elif [ "$(cat "$entree/Contents/Resources/commande" 2> /dev/null || true)" = "$app/berlioz" ]; then rm -rf "$entree"; fi
   rm -rf "$app" "$base/depot"
   rm -f "$base/lanceur.conf" "$base/pose"
-  rmdir "$base" 2> /dev/null || dire "Il reste dans $base des fichiers que Berlioz n'y a pas mis."
+  rmdir "$base" 2> /dev/null || dire "$base still holds files that Berlioz didn't put there."
 
-  dire "Berlioz est retiré. Il reste, et c'est voulu :"
-  [ ! -d "$dossier" ] || dire "  $dossier : tes agents, leurs réglages, tes automatisations et tes notes"
-  dire "  .berlioz/ dans chacun de tes projets : leurs missions"
+  dire "Berlioz is removed. These stay, on purpose:"
+  [ ! -d "$dossier" ] || dire "  $dossier: your agents, their settings, your automations and your notes"
+  dire "  .berlioz/ in each of your projects: their missions"
   for d in "$HOME/Library/WebKit/eu.berlioz.fenetre" "$HOME/Library/Caches/eu.berlioz.fenetre" "${XDG_DATA_HOME:-$HOME/.local/share}/eu.berlioz.fenetre" "${XDG_CACHE_HOME:-$HOME/.cache}/eu.berlioz.fenetre"; do
-    [ ! -d "$d" ] || dire "  $d : la mémoire de la fenêtre (thème, disposition)"
+    [ ! -d "$d" ] || dire "  $d: what the window remembers (theme, layout)"
   done
-  dire "  dans le trousseau du système, « Berlioz » : l'accès à ton agenda et à tes emails, si tu les as branchés"
+  dire "  'Berlioz' in the system keychain: access to your calendar and emails, if you connected them"
 }
 
 principal

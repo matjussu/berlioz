@@ -19,10 +19,10 @@ export class Trousseau {
       // Un trousseau verrouille peut ouvrir une demande sur le bureau, ou personne ne repond.
       return await Promise.race([
         geste(entree),
-        new Promise((_, non) => { minuterie = setTimeout(() => non(new Error("délai dépassé")), DELAI); }),
+        new Promise((_, non) => { minuterie = setTimeout(() => non(new Error("it took too long")), DELAI); }),
       ]);
     } catch (e) {
-      throw new ErreurRequete(`Le trousseau du système ne répond pas ou reste verrouillé (${e.message}). Rien n'est gardé ailleurs.`);
+      throw new ErreurRequete(`The system keychain doesn't answer, or is locked (${e.message}). Unlock it, then try again. Berlioz keeps your passwords nowhere else.`);
     } finally {
       clearTimeout(minuterie);
     }
@@ -33,6 +33,6 @@ export class Trousseau {
 
   async ecrire(nom, valeur) {
     await this.#faire(nom, (e) => e.setPassword(valeur));
-    if (await this.lire(nom) !== valeur) throw new ErreurRequete("Le trousseau du système n'a pas gardé le secret.");
+    if (await this.lire(nom) !== valeur) throw new ErreurRequete("The system keychain didn't keep the password. Unlock it, then try again.");
   }
 }

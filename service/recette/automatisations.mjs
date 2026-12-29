@@ -60,7 +60,7 @@ await b.jouer(async () => {
   verifier(l2.horaire?.type === "weekly" && l2.horaire.jours.join() === JOURS[quand.getDay()] && l2.horaire.heure === H && l2.cible?.agent === B, "un jour de la semaine, vers un agent éteint");
   verifier(l3.horaire?.heure === H && l3.cible?.nouvel_agent?.projet === nommer("neuf") && !/^demande/i.test(l3.texte), "vers un agent neuf, à qui la question est posée", l3.texte);
   verifier([l1, l2, l3].every((l) => !l.problemes.length), "aucun doute inutile sur les trois phrases claires");
-  verifier(flou.problemes.length, "une phrase floue dit ce qui manque");
+  verifier(flou.problemes.length && flou.problemes.every((p) => /\b(?:the|which|what|when|who|how|should)\b/i.test(p)), "une phrase floue dit ce qui manque, en anglais", flou.problemes.join(" / "));
   verifier(!(await f.demander("automatisations.lister")).length && !fs.readdirSync(AUTOS).length, "rien n'est créé");
 
   console.log("\n3. Confirmées, elles partent à l'heure");
@@ -104,7 +104,7 @@ await b.jouer(async () => {
   verifier(f.etats(B).at(-1) === "t-attend", "il attend l'utilisateur", f.fiches(B).at(-1)?.question);
   const avant = messages(B, /mot/i).length;
   await f.demander("automatisations.lancer", { slug: s2 });
-  verifier(await f.demander("automatisations.lancer", { slug: s2 }).then(() => false, (e) => /déjà en cours/.test(e.message)), "un deuxième passage en même temps est refusé");
+  verifier(await f.demander("automatisations.lancer", { slug: s2 }).then(() => false, (e) => /already running/.test(e.message)), "un deuxième passage en même temps est refusé");
   await dors(6000);
   verifier(messages(B, /mot/i).length === avant && (await lire(s2)).en_cours, "six secondes plus tard : rien d'écrit, le passage attend");
   await f.demander("agent.ecrire", { nom: B, texte: "Oui, on le garde. Attends un ordre.", entree: true });

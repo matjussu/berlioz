@@ -11,14 +11,14 @@ export function gestesNotes(lieux, emettre) {
     return notes;
   };
   const trouver = (notes, id) => {
-    if (!notes.some((n) => n.id === id)) throw new ErreurRequete(`note inconnue : ${id}`);
+    if (!notes.some((n) => n.id === id)) throw new ErreurRequete("This note no longer exists.");
     return notes;
   };
   return {
     "notes.lister": lire,
     "notes.ajouter": (p) => {
       const t = texte(p, "texte").trim();
-      if (!t) throw new ErreurRequete("texte : la note est vide");
+      if (!t) throw new ErreurRequete("Write something in the note first.");
       return garder([...lire(), { id: randomUUID(), texte: t, fait: false, creee: heure() }]);
     },
     // Cocher une note deja faite la decoche.

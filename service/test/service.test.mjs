@@ -120,18 +120,18 @@ test("ecrire attend que l'agent soit pret et que sa permission soit repondue", a
 
 test("noms, equipiers et projets", () => {
   const { l, agents } = monter();
-  assert.throws(() => agents.ouvrir({ type: "travail", projet: "mon Projet" }), /dossier_projets/);
+  assert.throws(() => agents.ouvrir({ type: "travail", projet: "mon Projet" }), /Choose your projects folder/);
   fs.mkdirSync(path.join(l.dossier, "p", "mon Projet"), { recursive: true });
   ecrireJson(l.reglages, { dossier_projets: path.join(l.dossier, "p") });
   assert.equal(agents.ouvrir({ type: "travail", projet: "mon Projet" }).nom, "mon-projet-1");
   const e = agents.ouvrir({ type: "equipier", parent: "mon-projet-1", role: "Vérif" });
   assert.deepEqual([e.nom, e.parent, e.projet], ["mon-projet-1.verif-1", "mon-projet-1", "mon Projet"]);
-  for (const projet of ["../x", "/etc", "..", ".git"]) assert.throws(() => agents.ouvrir({ type: "travail", projet }), /sans chemin/);
-  assert.throws(() => agents.ouvrir({ type: "equipier", parent: e.nom, role: "x" }), /n'est pas un agent de travail/);
+  for (const projet of ["../x", "/etc", "..", ".git"]) assert.throws(() => agents.ouvrir({ type: "travail", projet }), /without a path/);
+  assert.throws(() => agents.ouvrir({ type: "equipier", parent: e.nom, role: "x" }), /can't have teammates/);
   ecrireJson(l.reglages, { principal: { nom: "essai-principal", dossier: path.join(l.dossier, "p") } });
   const p = agents.ouvrir({ type: "principal" });
   assert.deepEqual([p.nom, p.dossier], ["essai-principal", path.join(l.dossier, "p")]);
-  assert.throws(() => agents.ouvrir({ type: "principal" }), /existe déjà/);
+  assert.throws(() => agents.ouvrir({ type: "principal" }), /already a main agent/);
 });
 
 test("fenetres : jeton exige, sorties aux seules fenetres attachees", async () => {
@@ -179,12 +179,12 @@ test("notes : ajoutees, cochees, retirees, gardees sur disque", () => {
   const evenements = [];
   const g = gestesNotes(l, (e, p) => evenements.push([e, p.notes.length]));
   assert.deepEqual(g["notes.lister"](), []);
-  const [n] = g["notes.ajouter"]({ texte: " Rappeler Ella " });
-  assert.deepEqual([n.texte, n.fait], ["Rappeler Ella", false]);
+  const [n] = g["notes.ajouter"]({ texte: " Rappeler Alix " });
+  assert.deepEqual([n.texte, n.fait], ["Rappeler Alix", false]);
   assert.equal(g["notes.cocher"]({ id: n.id })[0].fait, true);
   assert.equal(gestesNotes(l)["notes.lister"]()[0].fait, true);
-  assert.throws(() => g["notes.retirer"]({ id: "x" }), /inconnue/);
-  assert.throws(() => g["notes.ajouter"]({ texte: "  " }), /vide/);
+  assert.throws(() => g["notes.retirer"]({ id: "x" }), /no longer exists/);
+  assert.throws(() => g["notes.ajouter"]({ texte: "  " }), /Write something/);
   assert.deepEqual(g["notes.retirer"]({ id: n.id }), []);
   assert.deepEqual(evenements, [["notes.change", 1], ["notes.change", 1], ["notes.change", 0]]);
 });

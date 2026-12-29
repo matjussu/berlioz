@@ -42,7 +42,7 @@ avant=$(ls "$unites")
 
 e sh "$installer" "$archive" > "$lieu/dit" || cat "$lieu/dit"
 ouvrir
-verifier "$(e "$b" session)" "Berlioz ne démarre pas avec ta session." "après l'installation, rien n'est réglé"
+verifier "$(e "$b" session)" "Berlioz doesn't start when you log in." "après l'installation, rien n'est réglé"
 e "$b" session poser
 fermer; ouvrir
 verifier "$(tourne)" oui "la session s'ouvre : Berlioz démarre seul"
@@ -57,7 +57,7 @@ mkdir "$lieu/casse" && tar -xf "$archive" -C "$lieu/casse"
 echo "throw new Error('cassé exprès');" > "$lieu/casse/app/service/src/service.mjs"
 tar -cJf "$lieu/casse.tar.xz" -C "$lieu/casse" app
 e sh "$installer" "$lieu/casse.tar.xz" > "$lieu/dit" 2>&1
-verifier "$? $(grep -c "l'ancienne est remise en place" "$lieu/dit") $(tourne)" "1 1 oui" "une version cassée est refusée, l'ancienne repart"
+verifier "$? $(grep -c "previous one is back in place" "$lieu/dit") $(tourne)" "1 1 oui" "une version cassée est refusée, l'ancienne repart"
 
 dernier=$(programme)
 e "$b" retirer | sed 's/^/      | /'

@@ -48,10 +48,10 @@ export const servir = (dossier) => (req, res) => {
   const f = fichierDemande(dossier, req.url);
   if (!f) {
     const construite = fs.existsSync(path.join(dossier, PAGE));
-    return rendre(404, construite ? "Introuvable.\n" : "La fenêtre de Berlioz n'est pas construite (pnpm build).\n");
+    return rendre(404, construite ? "Not found.\n" : "The Berlioz window is missing. Run the Berlioz installer again. From the sources: pnpm build.\n");
   }
   fs.readFile(f.fichier, (e, corps) => {
-    if (e) return rendre(404, "Introuvable.\n");
+    if (e) return rendre(404, "Not found.\n");
     // Les noms de `assets/` portent leur empreinte ; la page, elle, change a chaque construction.
     rendre(200, corps, { "content-type": f.type, ...(f.page ? {} : { "cache-control": "max-age=31536000, immutable" }) });
   });

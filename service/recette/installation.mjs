@@ -74,16 +74,16 @@ async function jouer() {
   const bonClaude = faux("claude-bon", { claude: "echo 2.1.400" });
   const dit = (r, ...motifs) => r.code === 1 && motifs.every((m) => m.test(r.dit)) && !nouveaux(avant, etatDuDisque()).length;
   for (const [cas, a, plus, ...motifs] of [
-    ["Claude Code absent", avecNode, { PATH: systeme }, /Claude Code est introuvable \(il faut au moins la 2\.1\.\d+\)/],
-    ["Claude Code trop ancien", avecNode, { PATH: `${faux("claude-vieux", { claude: "echo 2.1.99" })}:${systeme}` }, /2\.1\.99 est trop ancien.*claude update/],
-    ["Node trop ancien, archive sans Node", sansNode, { PATH: `${bonClaude}:${faux("node-vieux", { node: "echo 20.1.0" })}:${systeme}` }, /Node 20\.1\.0 est trop ancien.*avec-node/],
+    ["Claude Code absent", avecNode, { PATH: systeme }, /Claude Code is missing\. Berlioz needs 2\.1\.\d+ or later/],
+    ["Claude Code trop ancien", avecNode, { PATH: `${faux("claude-vieux", { claude: "echo 2.1.99" })}:${systeme}` }, /2\.1\.99 is too old.*claude update/],
+    ["Node trop ancien, archive sans Node", sansNode, { PATH: `${bonClaude}:${faux("node-vieux", { node: "echo 20.1.0" })}:${systeme}` }, /Node 20\.1\.0 is too old.*avec-node/],
     ["bibliothèque de la fenêtre absente", avecNode, { PATH: `${bonClaude}:${faux("ldd", { ldd: "echo '	libwebkit2gtk-4.1.so.0 => not found'" })}:${systeme}` }, /libwebkit2gtk-4\.1\.so\.0/, /sudo apt install libwebkit2gtk-4\.1-0/],
-    ["système trop ancien", avecNode, { PATH: `${bonClaude}:${faux("glibc", { ldd: "echo \"x: version 'GLIBC_2.39' not found (required by x)\"" })}:${systeme}` }, /trop ancien pour cette archive : GLIBC_2\.39/],
-    ["archive d'un autre système", avecNode, { PATH: `${bonClaude}:${faux("uname", { uname: "[ \"$1\" = -s ] && echo Darwin || echo arm64" })}:${systeme}` }, /faite pour linux-x64, et cette machine est darwin-arm64/],
+    ["système trop ancien", avecNode, { PATH: `${bonClaude}:${faux("glibc", { ldd: "echo \"x: version 'GLIBC_2.39' not found (required by x)\"" })}:${systeme}` }, /too old for this archive, which needs GLIBC_2\.39/],
+    ["archive d'un autre système", avecNode, { PATH: `${bonClaude}:${faux("uname", { uname: "[ \"$1\" = -s ] && echo Darwin || echo arm64" })}:${systeme}` }, /made for linux-x64, and this computer is darwin-arm64/],
     ["tout à la fois", sansNode, { PATH: `${faux("rien", { ldd: "echo '	libsoup-3.0.so.0 => not found'", node: "echo 18.0.0" })}:${systeme}` }, /Claude Code/, /Node 18/, /libsoup/],
   ]) {
     const r = installer(a, plus);
-    verifier(dit(r, ...motifs), cas, r.dit.split("\n").filter((l) => /^ +-|Berlioz :/.test(l)).join(" ; ").slice(0, 230));
+    verifier(dit(r, ...motifs), cas, r.dit.split("\n").filter((l) => /^ +-|Berlioz:/.test(l)).join(" ; ").slice(0, 230));
   }
   // Une version publiee, imitee sur cette machine : la bonne archive y est prise, et une archive abimee refusee.
   const publiee = path.join(RACINE, "publiee");
@@ -94,12 +94,12 @@ async function jouer() {
   copier();
   await dors(800);
   fs.appendFileSync(path.join(publiee, path.basename(avecNode)), "x");
-  verifier(dit(installer(adresse), /téléchargement est abîmé/), "archive téléchargée abîmée");
-  verifier(dit(installer(`${adresse}/autre.tar.xz`), /autre\.tar\.xz ne se télécharge pas/), "adresse sans archive");
+  verifier(dit(installer(adresse), /download is damaged/), "archive téléchargée abîmée");
+  verifier(dit(installer(`${adresse}/autre.tar.xz`), /Can't download .*autre\.tar\.xz/), "adresse sans archive");
   copier();
   fs.writeFileSync(COMMANDE, "la mienne");
   const r0 = installer(avecNode);
-  verifier(r0.code === 1 && /existe déjà/.test(r0.dit) && lire(COMMANDE) === "la mienne", "une commande « berlioz » étrangère n'est pas écrasée");
+  verifier(r0.code === 1 && /already exists/.test(r0.dit) && lire(COMMANDE) === "la mienne", "une commande « berlioz » étrangère n'est pas écrasée");
   fs.rmSync(COMMANDE);
 
   console.log("\n2. Installer depuis une adresse de version, avec Node dans l'archive");
@@ -180,7 +180,7 @@ async function jouer() {
   f.ws.close();
   const r3 = installer(path.join(RACINE, "casse.tar.xz"));
   indenter(r3.dit);
-  verifier(r3.code === 1 && /l'ancienne est remise en place/.test(r3.dit) && vit(service().pid) && lire(CONF) === confAvant && !fs.existsSync(path.join(BASE, "depot")), "l'ancienne tourne de nouveau", `programme ${service().pid}`);
+  verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && vit(service().pid) && lire(CONF) === confAvant && !fs.existsSync(path.join(BASE, "depot")), "l'ancienne tourne de nouveau", `programme ${service().pid}`);
 
   console.log("\n6. Ce qui bouge après l'installation est dit");
   berlioz("arreter");
@@ -190,7 +190,7 @@ async function jouer() {
     const r = berlioz("demarrer");
     verifier(r.code === 1 && motif.test(r.dit), nomCas, r.dit.slice(0, 260));
   };
-  await essaiConf("Node a bougé", /^BERLIOZ_NODE=.*$/m, "BERLIOZ_NODE=/absent/v22/bin/node", /Node n'est plus.*\/absent\/v22\/bin\/node.*Relance l'installation/);
+  await essaiConf("Node a bougé", /^BERLIOZ_NODE=.*$/m, "BERLIOZ_NODE=/absent/v22/bin/node", /Node is no longer.*\/absent\/v22\/bin\/node.*Run the Berlioz installer again/);
   bureau.kill();
   ouvrir();
   await attendre(() => vues("Berlioz").length === 1, 10_000);

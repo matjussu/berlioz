@@ -24,51 +24,51 @@ export async function diagnostic({ dossier, port, env = process.env }) {
   const lignes = [];
   let defauts = 0;
   const titre = (t) => lignes.push("", t);
-  const dire = (nom, valeur) => lignes.push(`  ${`${nom} :`.padEnd(20)} ${valeur}`);
-  const juger = (nom, bon, valeur) => { if (!bon) defauts++; dire(nom, `${bon ? "" : "À CORRIGER, "}${valeur}`); };
+  const dire = (nom, valeur) => lignes.push(`  ${`${nom}:`.padEnd(20)} ${valeur}`);
+  const juger = (nom, bon, valeur) => { if (!bon) defauts++; dire(nom, `${bon ? "" : "TO FIX, "}${valeur}`); };
 
   const app = env.BERLIOZ_COMMANDE && path.dirname(env.BERLIOZ_COMMANDE);
   const version = app && premiere(path.join(app, "version"), /^version=(.*)$/m);
   const commit = app && premiere(path.join(app, "version"), /^commit=(.*)$/m);
-  lignes.push(`Diagnostic de Berlioz ${version ? `${version} (${commit})` : "(pas installé : lancé depuis son dépôt)"}`);
-  dire("système", `${premiere("/etc/os-release", /^PRETTY_NAME="?([^"\n]*)/m) ?? (process.platform === "darwin" ? `macOS ${(await executer("sw_vers", ["-productVersion"])).dit}` : os.type())}, ${process.platform}-${process.arch}, noyau ${os.release()}`);
+  lignes.push(`Berlioz check-up ${version ? `${version} (${commit})` : "(not installed: run from its sources)"}`);
+  dire("system", `${premiere("/etc/os-release", /^PRETTY_NAME="?([^"\n]*)/m) ?? (process.platform === "darwin" ? `macOS ${(await executer("sw_vers", ["-productVersion"])).dit}` : os.type())}, ${process.platform}-${process.arch}, kernel ${os.release()}`);
 
-  titre(env.BERLIOZ_LANCEUR ? `Valeurs figées dans ${env.BERLIOZ_LANCEUR}` : "Valeurs de ce terminal");
-  for (const n of FIGEES) dire(n, env[n] || "(absent)");
+  titre(env.BERLIOZ_LANCEUR ? `Values set in ${env.BERLIOZ_LANCEUR}` : "Values of this terminal");
+  for (const n of FIGEES) dire(n, env[n] || "(not set)");
   let ajoutees = [];
   try { ajoutees = fs.readFileSync(env.BERLIOZ_LANCEUR, "utf8").split("\n").map((x) => /^([A-Z0-9_]+)=/.exec(x)?.[1]).filter((n) => n && !FIGEES.includes(n)); } catch { /* deja dit par la commande */ }
-  if (ajoutees.length) dire("ajoutées à la main", `${ajoutees.join(", ")} (valeurs non montrées)`);
+  if (ajoutees.length) dire("added by hand", `${ajoutees.join(", ")} (values not shown)`);
 
-  titre("Ce que Berlioz trouve avec ces valeurs");
-  juger("Node", parseInt(process.versions.node, 10) >= NODE_MIN, `${process.versions.node}, ${process.execPath} (il faut au moins ${NODE_MIN})`);
+  titre("What Berlioz finds with these values");
+  juger("Node", parseInt(process.versions.node, 10) >= NODE_MIN, `${process.versions.node}, ${process.execPath} (needs ${NODE_MIN} or later)`);
   const cc = new ClaudeCode({ lieux: l, env });
   const { version: vue, minimum, convient } = await cc.exigence();
-  juger("Claude Code", convient, vue ? `${vue}, ${cc.chemin()} (il faut au moins ${minimum})` : "introuvable dans le PATH ci-dessus, ou il ne répond pas");
+  juger("Claude Code", convient, vue ? `${vue}, ${cc.chemin()} (needs ${minimum} or later)` : "missing from the PATH above, or it doesn't answer");
   if (vue) {
     // La reponse porte aussi l'adresse du compte : on n'en garde que oui ou non.
     const { dit } = await executer(cc.chemin(), ["auth", "status"]);
     let connecte = null;
     try { connecte = JSON.parse(dit).loggedIn; } catch { /* forme inconnue */ }
-    juger("son compte", connecte !== false, `${connecte === null ? "état inconnu" : connecte ? "connecté" : "pas connecté"}, réglages dans ${cc.config}`);
+    juger("its account", connecte !== false, `${connecte === null ? "unknown" : connecte ? "logged in" : "not logged in"}, settings in ${cc.config}`);
   }
   const s = await enMarche(l);
-  dire("service", s ? `en marche (programme ${s.pid}, port ${s.port})` : `arrêté ; il écoutera sur le port ${port}`);
-  dire("dossier de Berlioz", fs.existsSync(l.dossier) ? "présent" : "pas encore créé");
+  dire("service", s ? `running (process ${s.pid}, port ${s.port})` : `stopped, will use port ${port}`);
+  dire("Berlioz folder", fs.existsSync(l.dossier) ? "there" : "not created yet");
   const page = env.BERLIOZ_FENETRE || FENETRE;
-  juger("page de la fenêtre", fs.existsSync(path.join(page, "v2.html")), page);
+  juger("window page", fs.existsSync(path.join(page, "v2.html")), page);
   if (app) {
     const coque = path.join(app, process.platform === "darwin" ? "Berlioz.app/Contents/MacOS/berlioz-fenetre" : "berlioz-fenetre");
     const { code, dit } = process.platform === "linux" ? await executer("ldd", [coque]) : { code: 0, dit: "" };
     const manque = [...new Set(dit.split("\n").filter((x) => x.includes("not found")).map((x) => x.trim()))];
-    juger("fenêtre native", fs.existsSync(coque) && !manque.length, manque.length ? `il lui manque ${manque.join(" ; ")}`
-      : !fs.existsSync(coque) ? `introuvable (${coque})` : process.platform !== "linux" ? "présente" : code === 0 ? "toutes ses bibliothèques sont là" : "bibliothèques non vérifiées (ldd ne répond pas)");
-    dire("avec la session", gestesSession({ dossier, commande: env.BERLIOZ_COMMANDE }).posee() ? "Berlioz démarre à l'ouverture de la session" : "non");
+    juger("window program", fs.existsSync(coque) && !manque.length, manque.length ? `it lacks ${manque.join("; ")}`
+      : !fs.existsSync(coque) ? `missing (${coque})` : process.platform !== "linux" ? "there" : code === 0 ? "all its libraries are there" : "libraries not checked (ldd doesn't answer)");
+    dire("at login", gestesSession({ dossier, commande: env.BERLIOZ_COMMANDE }).posee() ? "Berlioz starts" : "Berlioz doesn't start");
   }
   // Lire une entree qui n'existe pas : rien n'est ecrit. Le trousseau ne sert qu'a l'agenda et aux emails.
-  const trousseau = await new Trousseau(l.dossier).lire("diagnostic").then(() => "répond", (e) => `ne répond pas (l'agenda et les emails en ont besoin) : ${e.message}`);
-  dire("trousseau", trousseau);
+  const trousseau = await new Trousseau(l.dossier).lire("diagnostic").then(() => "answers", (e) => `needed for the calendar and emails only. ${e.message}`);
+  dire("system keychain", trousseau);
 
-  lignes.push("", defauts ? `${defauts} point(s) à corriger.${env.BERLIOZ_LANCEUR ? ` Si un programme a bougé, relance l'installation de Berlioz : elle garde ce qui marche et refait le reste.` : ""}` : "Rien à corriger.",
-    "Ce texte ne contient aucun secret, seulement des chemins de ton disque.");
+  lignes.push("", defauts ? `Things to fix: ${defauts}.${env.BERLIOZ_LANCEUR ? " If a program moved, run the Berlioz installer again: it keeps what works and redoes the rest." : ""}` : "Nothing to fix.",
+    "This text holds no secret, only paths on your disk.");
   return { defauts, texte: lignes.join("\n") };
 }

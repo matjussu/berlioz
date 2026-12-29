@@ -28,22 +28,22 @@ test("demarrer, etat, arreter : un seul service par dossier", async () => {
   try {
     assert.deepEqual([m.geste("etat").code, m.geste("arreter").code], [3, 0]);
     const un = m.geste("demarrer");
-    assert.match(un.dit, /est démarré/, un.dit);
+    assert.match(un.dit, /has started/, un.dit);
     const { pid, jeton } = m.service();
     const deux = m.geste("demarrer");
-    assert.deepEqual([deux.code, /tourne déjà/.test(deux.dit), m.service().pid], [0, true, pid]);
+    assert.deepEqual([deux.code, /already running/.test(deux.dit), m.service().pid], [0, true, pid]);
     // Meme sur un autre port, et meme au premier plan.
     const force = spawnSync(process.execPath, [PROGRAMME], { env: { ...m.env, BERLIOZ_PORT: String(await portLibre()) }, encoding: "utf8", timeout: 20_000 });
-    assert.deepEqual([force.status, /tourne déjà/.test(force.stderr)], [2, true]);
+    assert.deepEqual([force.status, /already running/.test(force.stderr)], [2, true]);
     const etat = JSON.parse(m.geste("etat", "--json").dit);
     assert.deepEqual([etat.marche, etat.pid, etat.agents, etat.harnais[0].version], [true, pid, [], "9.9.9"]);
     assert.ok(!(un.dit + deux.dit + m.geste("etat").dit + fs.readFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.log"), "utf8")).includes(jeton), "jeton jamais dit");
-    assert.match(m.geste("arreter").dit, /est arrêté/);
+    assert.match(m.geste("arreter").dit, /has stopped/);
     assert.throws(() => process.kill(pid, 0));
     // service.json reste, avec un numero de programme mort ou repris : il ne trompe pas.
     fs.writeFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.json"), JSON.stringify({ ...m.service?.(), pid: process.pid }));
     assert.equal(m.geste("etat").code, 3);
-    assert.match(m.geste("arreter").dit, /ne tourne pas/);
+    assert.match(m.geste("arreter").dit, /isn't running/);
   } finally {
     m.geste("arreter");
   }
@@ -53,14 +53,14 @@ test("demarrer : ce qui manque est dit en une phrase", async () => {
   const sans = await monter({ claude: false });
   const refus = sans.geste("demarrer");
   sans.geste("arreter");
-  assert.deepEqual([refus.code, /Claude Code est introuvable/.test(refus.dit)], [1, true]);
+  assert.deepEqual([refus.code, /Claude Code is missing/.test(refus.dit)], [1, true]);
   const m = await monter();
   const intrus = net.createServer().listen(Number(m.env.BERLIOZ_PORT), "127.0.0.1");
   await new Promise((ok) => intrus.once("listening", ok));
   // `spawnSync` bloque ce programme, mais le port reste tenu par le systeme.
   const r = m.geste("demarrer");
   intrus.close();
-  assert.deepEqual([r.code, new RegExp(`le port ${m.env.BERLIOZ_PORT} est déjà pris`).test(r.dit)], [1, true], r.dit);
+  assert.deepEqual([r.code, new RegExp(`Port ${m.env.BERLIOZ_PORT} is already used`).test(r.dit)], [1, true], r.dit);
 });
 
 // La commande posee par l'installation, avec un faux service qui dit ce qu'il recoit.
@@ -94,12 +94,12 @@ test("commande berlioz : les valeurs figees l'emportent, prises a la lettre", ()
 test("commande berlioz : ce qui a bouge est dit, avec quoi faire", () => {
   const sansNode = installer({ BERLIOZ_NODE: "/absent/node" });
   const r = sansNode.lancer("demarrer");
-  assert.deepEqual([r.status, r.stderr.includes("/absent/node") && r.stderr.includes("Relance l'installation")], [1, true], r.stderr);
+  assert.deepEqual([r.status, r.stderr.includes("/absent/node") && r.stderr.includes("Run the Berlioz installer again")], [1, true], r.stderr);
   assert.match(sansNode.lancer("diagnostic").stdout, /HOME=\/tmp\/ma maison/);
-  assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("etat").stderr, /service est introuvable \(\/absent\/x\.mjs\)/);
+  assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("etat").stderr, /service is missing \(\/absent\/x\.mjs\)/);
   const { base, lancer } = installer();
   fs.rmSync(path.join(base, "lanceur.conf"));
-  assert.match(lancer("etat").stderr, /lanceur\.conf est introuvable/);
+  assert.match(lancer("etat").stderr, /lanceur\.conf is missing/);
   assert.equal(lancer().stdout.split("|")[1], "");
 });
 
@@ -113,7 +113,7 @@ test("diagnostic : dit ce qui ne va pas, sans secret ni valeur ajoutee", async (
   Object.assign(m.env, { BERLIOZ_LANCEUR: conf, DBUS_SESSION_BUS_ADDRESS: "unix:path=/absent", BERLIOZ_FENETRE: "/absent" });
   const r = m.geste("diagnostic");
   assert.equal(r.code, 1);
-  for (const x of [/Claude Code : +À CORRIGER, 2\.1\.100/, /son compte : +À CORRIGER, pas connecté/, /page de la fenêtre : +À CORRIGER/, /ajoutées à la main : BERLIOZ_CLAUDE_ARGS, CLE_API/, /trousseau : +ne répond pas/, /3 point\(s\) à corriger/]) assert.match(r.dit, x);
+  for (const x of [/Claude Code: +TO FIX, 2\.1\.100/, /its account: +TO FIX, not logged in/, /window page: +TO FIX/, /added by hand: +BERLIOZ_CLAUDE_ARGS, CLE_API/, /system keychain: .*doesn't answer/, /Things to fix: 3/]) assert.match(r.dit, x);
   assert.doesNotMatch(r.dit, /valeur-cachee|a@b\.test/);
 });
 
@@ -160,8 +160,8 @@ test("session : poser puis retirer ne laisse rien", () => {
   }
   // systemd refuse : rien ne fait croire que c'est pose.
   const g = gestesSession({ dossier: "/tmp/b", commande: path.join(neuf(), "app", "berlioz"), systeme: "linux", lancer: () => { throw new Error("non"); } });
-  assert.throws(() => g.poser(), /pas accepté/);
+  assert.throws(() => g.poser(), /refused/);
   assert.equal(g.posee(), false);
-  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "/x", systeme: "win32" }), /Linux et sur Mac/);
-  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "", systeme: "linux" }), /une fois Berlioz installé/);
+  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "/x", systeme: "win32" }), /Linux and on a Mac/);
+  assert.throws(() => gestesSession({ dossier: "/tmp/b", commande: "", systeme: "linux" }), /Install Berlioz first/);
 });

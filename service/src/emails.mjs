@@ -9,13 +9,13 @@ const DELAI = 30_000;
 const DERNIERS = 10;
 
 function enClair(e) {
-  if (e.authenticationFailed) return Object.assign(new ErreurRequete("identifiant ou mot de passe refusé (il faut un mot de passe d'application)"), { refuse: true });
+  if (e.authenticationFailed) return Object.assign(new ErreurRequete("The user name or the password was refused. Use an app password, not your usual one."), { refuse: true });
   const code = e.code ?? e.cause?.code;
-  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return new ErreurRequete("serveur introuvable : vérifier son nom");
-  if (["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET"].includes(code)) return new ErreurRequete("le serveur refuse la connexion : vérifier son nom et le port");
-  if (/CERT|SSL|TLS|SELF_SIGNED/i.test(code ?? "")) return new ErreurRequete(`la connexion chiffrée a échoué (${code})`);
-  if (/TIMEOUT/i.test(code ?? "") || e.message === "delai") return new ErreurRequete("le serveur n'a pas répondu à temps");
-  return new ErreurRequete(`la boîte ne se lit pas (${code ?? "réponse inattendue du serveur"})`);
+  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return new ErreurRequete("Berlioz can't find this mail server. Check its name.");
+  if (["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET"].includes(code)) return new ErreurRequete("The mail server refuses the connection. Check its name and its port.");
+  if (/CERT|SSL|TLS|SELF_SIGNED/i.test(code ?? "")) return new ErreurRequete(`The secure connection to the mail server failed (${code}). Check its name and its port.`);
+  if (/TIMEOUT/i.test(code ?? "") || e.message === "delai") return new ErreurRequete("The mail server took too long to answer. Try again in a few minutes.");
+  return new ErreurRequete(`Berlioz can't read this mailbox (${code ?? "unexpected answer from the server"}). Try again in a few minutes.`);
 }
 
 export async function lireBoite({ hote, port, identifiant, mot_de_passe }) {
@@ -36,7 +36,7 @@ export async function lireBoite({ hote, port, identifiant, mot_de_passe }) {
       for await (const m of client.fetch(`${Math.max(1, exists - DERNIERS + 1)}:*`, { envelope: true, flags: true })) {
         const de = m.envelope.from?.[0];
         derniers.unshift({
-          de: de?.name || de?.address || "(inconnu)", objet: m.envelope.subject || "(sans objet)",
+          de: de?.name || de?.address || "(unknown)", objet: m.envelope.subject || "(no subject)",
           heure: m.envelope.date ? heure(new Date(m.envelope.date)) : null, lu: m.flags.has("\\Seen"),
         });
       }

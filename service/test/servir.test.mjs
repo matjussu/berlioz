@@ -95,7 +95,7 @@ test("le port n'ecoute que sur cette machine ; fenetre pas construite : dit", as
   const { f, demander } = await ouvrir("/absent/dist-v2");
   try {
     const r = await demander("/");
-    assert.deepEqual([r.code, /pas construite/.test(r.corps)], [404, true]);
+    assert.deepEqual([r.code, /window is missing/.test(r.corps)], [404, true]);
     const autres = Object.values(os.networkInterfaces()).flat().filter((i) => i.family === "IPv4" && !i.internal).map((i) => i.address);
     for (const host of autres) {
       const ouvert = await new Promise((ok) => {

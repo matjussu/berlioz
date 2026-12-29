@@ -10,17 +10,17 @@ BERLIOZ_COMMANDE=$ici/berlioz
 BERLIOZ_LANCEUR=${ici%/*}/lanceur.conf
 export BERLIOZ_COMMANDE BERLIOZ_LANCEUR
 
-dire() { echo "Berlioz : $*" >&2; }
-reparer="Relance l'installation de Berlioz, ou corrige-le dans $BERLIOZ_LANCEUR."
+dire() { echo "Berlioz: $*" >&2; }
+reparer="Run the Berlioz installer again, or fix it in $BERLIOZ_LANCEUR."
 
 # Une ligne « NOM=valeur » vaut telle quelle jusqu'a sa fin : ni guillemets, ni $, rien n'est execute.
 lire() {
   unset CLAUDE_CONFIG_DIR BERLIOZ_DOSSIER BERLIOZ_PORT BERLIOZ_NODE BERLIOZ_SERVICE BERLIOZ_FENETRE
-  if [ ! -r "$BERLIOZ_LANCEUR" ]; then dire "$BERLIOZ_LANCEUR est introuvable. Relance l'installation de Berlioz."; return 1; fi
+  if [ ! -r "$BERLIOZ_LANCEUR" ]; then dire "$BERLIOZ_LANCEUR is missing. Run the Berlioz installer again."; return 1; fi
   while IFS= read -r ligne || [ -n "$ligne" ]; do
     case $ligne in '' | '#'*) continue ;; esac
     nom=${ligne%%=*}
-    case $nom in "$ligne" | '' | [0-9]* | *[!A-Z0-9_]*) dire "ligne ignorée dans $BERLIOZ_LANCEUR : $nom"; continue ;; esac
+    case $nom in "$ligne" | '' | [0-9]* | *[!A-Z0-9_]*) dire "Skipped a line in $BERLIOZ_LANCEUR: $nom"; continue ;; esac
     export "$nom=${ligne#*=}"
   done < "$BERLIOZ_LANCEUR"
 }
@@ -41,10 +41,10 @@ esac
 
 lire || exit 1
 if [ ! -x "${BERLIOZ_NODE:-}" ]; then
-  dire "Node n'est plus là où l'installation l'a trouvé (${BERLIOZ_NODE:-rien}). $reparer"
+  dire "Node is no longer where the installer found it (${BERLIOZ_NODE:-not set}). $reparer"
   [ "$1" != diagnostic ] || sed 's/^/  /' "$BERLIOZ_LANCEUR"
   exit 1
 fi
-if [ ! -r "${BERLIOZ_SERVICE:-}" ]; then dire "le service est introuvable (${BERLIOZ_SERVICE:-rien}). $reparer"; exit 1; fi
+if [ ! -r "${BERLIOZ_SERVICE:-}" ]; then dire "The service is missing (${BERLIOZ_SERVICE:-not set}). $reparer"; exit 1; fi
 [ "$1" != service ] || shift
 exec "$BERLIOZ_NODE" "$BERLIOZ_SERVICE" "$@"

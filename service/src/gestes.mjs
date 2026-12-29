@@ -12,6 +12,8 @@ import { ClaudeCode } from "./harnais/claude-code.mjs";
 import { porteOccupee } from "./porte.mjs";
 
 export const PROGRAMME = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.meta.url));
+// Les etats du contrat, dits a l'utilisateur.
+const ETATS = { demarre: "starting", travaille: "working", "t-attend": "waiting for you", libre: "idle", eteint: "off", interrompu: "interrupted" };
 const DEMARRAGE_MS = 20_000;
 const ARRET_MS = 15_000;
 const dors = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -27,11 +29,11 @@ export async function demarrer({ dossier, port }) {
   const l = lieux(path.resolve(dossier));
   preparerLieux(l);
   const deja = await enMarche(l);
-  if (deja) return { deja: true, port: deja.port, texte: `Berlioz tourne déjà sur ${l.dossier} (programme ${deja.pid}).` };
+  if (deja) return { deja: true, port: deja.port, texte: `Berlioz is already running on ${l.dossier} (process ${deja.pid}).` };
   if (!(await new ClaudeCode({ lieux: l }).version())) {
     const f = process.env.BERLIOZ_LANCEUR;
-    throw new Error("Claude Code est introuvable ou ne répond pas. S'il n'est pas installé : https://claude.com/claude-code. " +
-      (f ? `S'il a bougé depuis l'installation de Berlioz, relance-la, ou corrige PATH dans ${f}.` : "Puis recommence."));
+    throw new Error("Claude Code is missing or doesn't answer. If it isn't installed, get it from https://claude.com/claude-code. " +
+      (f ? `If it moved since Berlioz was installed, run the Berlioz installer again, or fix PATH in ${f}.` : "Then try again."));
   }
   const journal = path.join(l.dossier, "service.log");
   const sortie = fs.openSync(journal, "w", 0o600);
@@ -44,42 +46,42 @@ export async function demarrer({ dossier, port }) {
   enfant.unref();
   for (const limite = Date.now() + DEMARRAGE_MS; Date.now() < limite && !fini; await dors(100)) {
     const s = await enMarche(l);
-    if (s?.pid === enfant.pid) return { deja: false, port: s.port, texte: `Berlioz est démarré sur ${l.dossier} (programme ${s.pid}, port ${s.port}).` };
+    if (s?.pid === enfant.pid) return { deja: false, port: s.port, texte: `Berlioz has started on ${l.dossier} (process ${s.pid}, port ${s.port}).` };
   }
   // Un autre demarrage, au meme instant, a pu gagner.
   const autre = await enMarche(l);
-  if (autre) return { deja: true, port: autre.port, texte: `Berlioz tourne déjà sur ${l.dossier} (programme ${autre.pid}).` };
+  if (autre) return { deja: true, port: autre.port, texte: `Berlioz is already running on ${l.dossier} (process ${autre.pid}).` };
   if (!fini) enfant.kill("SIGTERM");
-  const dit = fs.readFileSync(journal, "utf8").trim().split("\n").findLast((x) => x.startsWith("Berlioz : "))?.slice(10);
-  throw new Error(`${dit ?? "le service ne répond pas"}. Détail : ${journal}`);
+  const dit = fs.readFileSync(journal, "utf8").trim().split("\n").findLast((x) => x.startsWith("Berlioz: "))?.slice(9);
+  throw new Error(`${(dit ?? "The service doesn't answer").replace(/\.$/, "")}. Details: ${journal}`);
 }
 
 export async function arreter({ dossier }) {
   const l = lieux(path.resolve(dossier));
   const s = await enMarche(l);
-  if (!s) return { texte: `Berlioz ne tourne pas sur ${l.dossier}.` };
+  if (!s) return { texte: `Berlioz isn't running on ${l.dossier}.` };
   const allumes = (await demander(s, "agents.lister")).filter((f) => estAllume(f.etat));
   process.kill(s.pid, "SIGTERM");
   for (const limite = Date.now() + ARRET_MS; vit(s.pid); await dors(100)) {
-    if (Date.now() > limite) throw new Error(`le service (programme ${s.pid}) ne s'arrête pas`);
+    if (Date.now() > limite) throw new Error(`The service (process ${s.pid}) won't stop. Try again, or stop it yourself.`);
   }
   const coupes = allumes.filter((f) => f.etat === "travaille" && !f.attend);
-  return { texte: ["Berlioz est arrêté.",
-    ...(allumes.length ? [`Fermés avec lui, ils reprendront leur conversation au prochain démarrage : ${nommes(allumes)}.`] : []),
-    ...(coupes.length ? [`Coupés en plein travail, il faudra leur dire de continuer : ${nommes(coupes)}.`] : [])].join("\n") };
+  return { texte: ["Berlioz has stopped.",
+    ...(allumes.length ? [`Closed with it, they will pick up their conversation at the next start: ${nommes(allumes)}.`] : []),
+    ...(coupes.length ? [`These were cut short, and Berlioz will tell them to carry on: ${nommes(coupes)}.`] : [])].join("\n") };
 }
 
 export async function etat({ dossier }) {
   const l = lieux(path.resolve(dossier));
   const s = await enMarche(l);
-  if (!s) return { marche: false, dossier: l.dossier, texte: `Berlioz ne tourne pas sur ${l.dossier}.` };
+  if (!s) return { marche: false, dossier: l.dossier, texte: `Berlioz isn't running on ${l.dossier}.` };
   const [service, agents] = [await demander(s, "service.etat"), await demander(s, "agents.lister")];
   const fiches = agents.map(({ nom, type, etat, question }) => ({ nom, type, etat, question }));
   return {
     marche: true, dossier: l.dossier, pid: s.pid, port: s.port, version: service.version, harnais: service.harnais, agents: fiches,
-    texte: [`Berlioz tourne sur ${l.dossier} (programme ${s.pid}, port ${s.port}).`,
-      ...service.harnais.map((h) => `Harnais : ${h.nom} ${h.version ?? "introuvable"}${h.version && !h.convient ? `, trop ancien : il faut au moins la ${h.minimum}` : ""}.`),
-      ...fiches.map((f) => `  ${f.nom} : ${f.etat}${f.question ? `, « ${f.question} »` : ""}`)].join("\n"),
+    texte: [`Berlioz is running on ${l.dossier} (process ${s.pid}, port ${s.port}).`,
+      ...service.harnais.map((h) => `${h.nom === "claude-code" ? "Claude Code" : h.nom}: ${h.version ?? "missing"}${h.version && !h.convient ? `, too old: update it to ${h.minimum} or later` : ""}.`),
+      ...fiches.map((f) => `  ${f.nom}: ${ETATS[f.etat] ?? f.etat}${f.question ? `, “${f.question}”` : ""}`)].join("\n"),
   };
 }
 
@@ -95,7 +97,7 @@ function demander({ port, jeton }, method) {
       ws.close();
     });
     // Le message d'erreur de la bibliotheque peut citer l'adresse, donc le jeton.
-    ws.on("error", () => non(new Error("le service ne répond pas")));
-    ws.on("close", () => { clearTimeout(minuterie); non(new Error("le service ne répond pas")); });
+    ws.on("error", () => non(new Error("The service doesn't answer.")));
+    ws.on("close", () => { clearTimeout(minuterie); non(new Error("The service doesn't answer.")); });
   });
 }

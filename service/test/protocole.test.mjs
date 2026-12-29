@@ -11,11 +11,11 @@ test("enveloppe : requete, reponses, evenement", () => {
 });
 
 test("requetes refusees, avec leur id quand il est lisible", () => {
-  for (const t of ["", "pas du json", "[]", "null"]) assert.throws(() => lireRequete(t), /illisible/);
+  for (const t of ["", "pas du json", "[]", "null"]) assert.throws(() => lireRequete(t), /understand this window/);
   assert.throws(() => lireRequete('{"id":7}'), (e) => e.id === 7);
   assert.throws(() => lireRequete('{"id":7,"method":"x","params":[]}'), (e) => e.id === 7);
-  assert.throws(() => texte({ nom: "" }, "nom"), /nom/);
-  for (const v of [0, 1.5, "80", 5000, undefined]) assert.throws(() => taille({ colonnes: v }, "colonnes"), /colonnes/);
+  assert.throws(() => texte({ nom: "" }, "nom"), /Choose an agent/);
+  for (const v of [0, 1.5, "80", 5000, undefined]) assert.throws(() => taille({ colonnes: v }, "colonnes"), /terminal/);
 });
 
 test("tampon : borne, coupe a une ligne, modes retenus, questions retirees", () => {

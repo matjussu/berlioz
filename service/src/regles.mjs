@@ -88,7 +88,7 @@ export class Regles {
 
   lireFiche(nom) {
     const fiche = this.agents.fiche(nom);
-    if (!fiche.mission) throw new ErreurRequete(`${nom} n'a pas de fiche de mission`);
+    if (!fiche.mission) throw new ErreurRequete(`${nom} has no mission.`);
     const { texte, ...sections } = this.#lire(fiche);
     return { faits: this.faits(fiche), texte, sections };
   }
@@ -284,7 +284,7 @@ export class Regles {
   veiller() {
     for (const f of this.agents.fiches()) {
       if (!f.mission || !estAllume(f.etat)) continue;
-      try { this.#relire(f); } catch (e) { this.noter(`${f.nom} : fiche illisible (${e.message})`); }
+      try { this.#relire(f); } catch (e) { this.noter(`${f.nom}: unreadable mission file (${e.message})`); }
     }
   }
 
@@ -306,8 +306,8 @@ export class Regles {
 
   async terminer(nom) {
     let fiche = this.agents.fiche(nom);
-    if (!fiche.mission) throw new ErreurRequete(`${nom} n'a pas de mission à terminer`);
-    if (this.estClose(fiche)) throw new ErreurRequete(`la mission de ${nom} est déjà close`);
+    if (!fiche.mission) throw new ErreurRequete(`${nom} has no mission to finish.`);
+    if (this.estClose(fiche)) throw new ErreurRequete(`The mission of ${nom} is already closed.`);
     if (this.#clotures.has(nom)) return;
     // Un agent sans fin ne doit pas de compte rendu ; un compte rendu deja complet ne se redemande pas.
     if (this.faits(fiche).sans_fin || (fiche.etat !== "travaille" && !this.#manquePourClore(fiche).length)) {
@@ -356,7 +356,7 @@ export class Regles {
     this.#annoncerProjets(fiche);
     this.#direAuPrincipal(`Mission close : ${fiche.nom} ${sur(fiche)}. Compte rendu : ${this.#md(fiche)}`);
     // Une fois la reponse au signal de fin de tour rendue a l'agent.
-    setTimeout(() => this.agents.eteindre(fiche.nom).catch((e) => this.noter(`${fiche.nom} : ${e.message}`)), 500);
+    setTimeout(() => this.agents.eteindre(fiche.nom).catch((e) => this.noter(`${fiche.nom}: ${e.message}`)), 500);
   }
 
   // ---- les messages ----
@@ -371,7 +371,7 @@ export class Regles {
   #direAuPrincipal(texte) {
     const p = this.principal();
     if (p) this.prevenir(p.nom, `[Berlioz] ${texte}`);
-    else this.noter(`pas d'agent principal pour lire : ${texte}`);
+    else this.noter(`no main agent to read: ${texte}`);
   }
 
   // Ecrit dans le terminal d'un agent des que sa saisie est libre. Rend false s'il a fallu renoncer.
@@ -389,7 +389,7 @@ export class Regles {
       return true;
     } catch (e) {
       this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""), { remis: false });
-      this.noter(`message non remis à ${nom} : ${e.message}`);
+      this.noter(`message not delivered to ${nom}: ${e.message}`);
       this.emettre("alerte", { type: "message-non-remis", agent: this.agents.fiche(nom), texte });
       return false;
     }

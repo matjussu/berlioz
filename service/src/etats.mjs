@@ -39,7 +39,7 @@ export function suivant(v, s) {
 
     // Pose par le service 5 secondes apres le lancement, si le programme n'a encore rien signale.
     case "sans-nouvelles":
-      return v.etat === "demarre" ? { ...v, etat: "t-attend", question: "Répondre dans le terminal" } : v;
+      return v.etat === "demarre" ? { ...v, etat: "t-attend", question: s.question ?? "Answer in the terminal" } : v;
 
     case "allume":
       // Un resume de contexte rouvre la session en plein tour : l'agent travaille toujours.

@@ -15,12 +15,12 @@ const berliozDe = (dossier) => path.join(dossier, ".berlioz");
 // Le dossier d'un projet par son nom : un sous-dossier de `dossier_projets`, ou un projet ajoute a la main.
 export function dossierProjet(lieux, nom) {
   if (typeof nom !== "string" || !nom || path.basename(nom) !== nom || nom.startsWith(".")) {
-    throw new ErreurRequete("projet : nom d'un dossier attendu, sans chemin");
+    throw new ErreurRequete("Choose a project by its name, without a path.");
   }
   const { dossier_projets, projets } = lireReglages(lieux);
   const candidats = [...(dossier_projets ? [path.join(dossier_projets, nom)] : []), ...projets.filter((d) => path.basename(d) === nom)];
   const dossier = candidats.find(estDossier);
-  if (!dossier) throw new ErreurRequete(`projet inconnu : ${nom}${dossier_projets ? "" : " (berlioz.json, dossier_projets n'est pas réglé)"}`);
+  if (!dossier) throw new ErreurRequete(`Berlioz has no project called ${nom}. ${dossier_projets ? "Add its folder first." : "Choose your projects folder in the settings, or add this one."}`);
   return dossier;
 }
 
@@ -200,7 +200,7 @@ export function gestesProjets(lieux, emettre) {
     "projets.lister": () => listerProjets(lieux),
     "projet.lire": async (p) => {
       const dossier = dossierProjet(lieux, texte(p, "nom"));
-      if (!estDossier(berliozDe(dossier))) throw new ErreurRequete(`${p.nom} n'est pas encore un projet de Berlioz (projet.creer)`);
+      if (!estDossier(berliozDe(dossier))) throw new ErreurRequete(`${p.nom} isn't a Berlioz project yet. Add it first.`);
       const toutes = missions(dossier);
       const derniere = toutes.filter((m) => m.close).sort((a, b) => Date.parse(b.close) - Date.parse(a.close))[0];
       let reste = null;
@@ -215,17 +215,17 @@ export function gestesProjets(lieux, emettre) {
     },
     "projet.creer": (p) => {
       let dossier = path.resolve(texte(p, "dossier"));
-      if (!path.isAbsolute(p.dossier) || !estDossier(dossier)) throw new ErreurRequete("dossier : chemin complet d'un dossier existant attendu");
+      if (!path.isAbsolute(p.dossier) || !estDossier(dossier)) throw new ErreurRequete("Berlioz can't find this folder. Choose one that exists, with its full path.");
       const nom = path.basename(dossier);
       // Par le chemin reel : un lien vers le dossier personnel est le dossier personnel.
       const vrai = fs.realpathSync(dossier);
       if (`${fs.realpathSync(os.homedir())}${path.sep}`.startsWith(vrai.endsWith(path.sep) ? vrai : vrai + path.sep) || nom.startsWith(".")) {
-        throw new ErreurRequete(`${dossier} ne peut pas être un projet`);
+        throw new ErreurRequete(`${dossier} can't be a project: it is hidden, or it holds your whole home folder. Choose another folder.`);
       }
       const { dossier_projets, projets } = lireReglages(lieux);
       let deja = null;
       try { deja = dossierProjet(lieux, nom); } catch { /* nom libre */ }
-      if (deja && fs.realpathSync(deja) !== vrai) throw new ErreurRequete(`un autre projet s'appelle déjà ${nom} : ${deja}`);
+      if (deja && fs.realpathSync(deja) !== vrai) throw new ErreurRequete(`Another project is already called ${nom}: ${deja}. Rename one of the two folders.`);
       // Le meme dossier, vu par un lien : il garde le chemin sous lequel Berlioz le connait.
       dossier = deja ?? dossier;
       preparerProjet(dossier);
