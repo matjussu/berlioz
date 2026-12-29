@@ -118,6 +118,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 
 - Au démarrage, Berlioz glisse à l'agent quatre phrases de consigne (son rôle, où est sa fiche, les marques, la ligne Attente). **Prouvé** : avec la consigne, la fiche est remplie dès le premier tour.
 - À chaque fin de tour, Berlioz relit `mission.md`. Objectif vide ou ligne Attente absente : l'arrêt est refusé une fois, avec un rappel. **Prouvé**, sur un agent sans consigne.
+- Une réponse qui finit par une question que la ligne Attente ne dit pas (l'agent a laissé « un ordre ») : l'arrêt est refusé une fois. Sans cela l'agent s'affiche `libre` et une automatisation écrit par-dessus sa question. **Prouvé** (vu le 29/12 pendant la recette des automatisations).
 - À la clôture, même contrôle sur les cinq titres du compte rendu. **À essayer** (chantier 2).
 - La tenue de la fiche après plusieurs heures et un résumé de contexte : **à essayer** (chantier 2).
 
@@ -217,7 +218,7 @@ Les règles à retenir, l'agent de travail les envoie lui-même au principal, r�
 
 1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `faits.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
 2. **Annonce.** Dès que l'objectif est écrit, Berlioz prévient le principal.
-3. **Travail.** Avant de commencer, l'agent relit `ou-en-est-on.md`, `decisions.md` et `reste-a-faire.md` du projet (sa consigne le lui dit) ; il inscrit dans `decisions.md` chaque décision de l'utilisateur, et reste dans le dossier du projet. L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, ordre 03 du moteur : la forme de cette demande).
+3. **Travail.** Avant de commencer, l'agent relit `ou-en-est-on.md`, `decisions.md` et `reste-a-faire.md` du projet (sa consigne le lui dit) ; il inscrit dans `decisions.md` chaque décision de l'utilisateur, et reste dans le dossier du projet. L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**prouvé** : la commande `berlioz equipier`, section 7).
 4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu et, dans un projet, `ou-en-est-on.md` réécrit pendant la mission et signé du nom de l'agent (sinon même traitement qu'un compte rendu incomplet, avec « Où en est-on » dans `manque`), les contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
 5. **Après.** La mission sort du graphe et de l'accueil. Sa fiche reste dans `missions/` du projet.
 6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet. Une mission close ne se rallume pas.
@@ -253,21 +254,54 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
   "cible": { "agent": "vera" },
   "texte": "Fais-moi la veille du jour.",
   "active": true,
-  "dernier_succes": null
+  "creee": "2026-12-29T11:38:00+01:00",
+  "depuis": "2026-12-29T11:38:00+01:00",
+  "dernier_succes": null,
+  "passages": []
 }
 ```
 
-- `cible` : `{ "agent": "<nom>" }` (le texte est écrit dans son terminal ; s'il est éteint, il est rallumé d'abord) ou `{ "nouvel_agent": { "projet": "<nom>" } }` (un agent de travail est ouvert, le texte est son premier message).
-- L'utilisateur écrit la phrase ; Berlioz la fait traduire par le harnais (**prouvé**, 8 secondes), montre ce qu'il a compris, et ne crée rien sans confirmation.
-- Horaires : `interval` (15 minutes au moins), `daily`, `weekly`. Planificateur existant conservé (`schedule.mjs`) : un seul rattrapage après une absence, jamais de rafale.
+- `horaire` : `{ type: "interval", minutes }` (15 au moins), `{ type: "daily", heure }` ou `{ type: "weekly", jours, heure }`.
+- `cible` : `{ "agent": "<nom>" }` (le texte est écrit dans son terminal ; s'il est éteint, il est rallumé d'abord avec sa conversation) ou `{ "nouvel_agent": { "projet": "<nom>" | null } }` (un agent de travail est ouvert, le texte est son premier message). Un équipier est refusé comme cible.
+- `passages` : les vingt derniers, `{ heure, prevu, reussi, pourquoi, agent }`. `prevu` est `null` pour un lancement à la main, `reussi` est `null` pendant le passage. `reussi: true` veut dire texte remis, pas travail fait.
+- `depuis` est interne (les échéances se comptent à partir de là) : il ne sort pas par les verbes.
+
+**Les verbes**
+
+- `automatisations.lister` → un tableau : le fichier sans `depuis`, plus `en_clair` (la phrase relue par Berlioz), `prochain` (heure ou `null`) et `en_cours`.
+- `automatisations.interpreter { phrase }` → `{ nom, phrase, horaire, cible, texte, en_clair, problemes: [texte] }`. `horaire`, `cible` et `en_clair` sont `null` s'ils ne sont pas exploitables ; `problemes` dit ce qui manque. Ne crée rien. C'est le harnais qui traduit la phrase.
+- `automatisations.creer { nom?, phrase?, horaire, cible, texte }` accepte tel quel le résultat d'`interpreter` ; `automatisations.modifier { slug, … }` prend `phrase`, `horaire`, `cible`, `texte` ou `active`. Les deux rendent la ligne de `lister`.
+- `automatisations.supprimer { slug }` et `automatisations.lancer { slug }` rendent `null`. `lancer` est refusé si un passage est en cours.
+- Événement `automatisations.change { automatisations }` : la liste entière, à chaque création, changement, suppression ou passage.
+
+**Les garde-fous**
+
+- Rien n'est créé sans confirmation de l'utilisateur : la fenêtre montre `en_clair`, il confirme.
+- Le départ se fait dans les dix secondes qui suivent l'heure.
+- Agent en « T'attend » ou saisie occupée : le texte attend, dix minutes au plus, puis le passage est abandonné avec sa trace (`reussi: false`, `pourquoi`). Jamais de texte écrit par-dessus une question.
+- Après une absence, un seul rattrapage par automatisation, jamais de rafale.
+- Un agent `interrompu` n'est pas rallumé par une automatisation (section 5).
+
+**Prouvé** le 29/12 par `recette/automatisations.mjs` (trois phrases claires et une floue, trois départs à l'heure à quatre secondes près, agent éteint rallumé avec sa conversation, agent neuf, trois jours d'absence et un seul rattrapage, « T'attend » respecté). L'abandon après dix minutes n'est essayé qu'avec un délai raccourci.
 
 ## 11. Aujourd'hui
 
 L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actuel : Aujourd'hui (agenda), Emails, Notes, et dessous la barre de liens.
 
-- Agenda : une adresse privée de calendrier (format ICS), lue par le service.
-- Emails : une boîte en lecture seule (IMAP) avec un mot de passe d'application ; Berlioz montre le nombre de non lus et les derniers objets.
-- Les secrets vont dans le trousseau du système, jamais dans un fichier du projet. **À essayer** (chantier 3).
+- Agenda : une adresse privée de calendrier (format ICS), lue par le service toutes les dix minutes.
+- Emails : une boîte en lecture seule (IMAP, TLS direct, port 993 par défaut) avec un mot de passe d'application, relue toutes les cinq minutes. Berlioz montre le nombre de non lus et les derniers objets, jamais le corps d'un message, et ne marque rien comme lu. Une boîte qui n'accepte que STARTTLS (port 143) n'est pas gérée.
+- Les secrets (adresse du calendrier, mot de passe) vont dans le trousseau du système, jamais dans un fichier. `berlioz.json` ne garde que `connexions: { agenda, emails }`, deux booléens. Sans trousseau, la connexion est refusée avec un message clair : aucun repli.
+- Après un mot de passe refusé, le service n'insiste plus jusqu'à une nouvelle connexion ou un redémarrage.
+
+**Les verbes**
+
+- `aujourdhui.lire` → `{ agenda, emails }`, chacun `{ connecte: false }` ou :
+  - agenda : `{ connecte: true, lu, erreur, evenements: [{ debut, fin, titre, lieu, journee }] }` ;
+  - emails : `{ connecte: true, lu, erreur, compte, non_lus, derniers: [{ de, objet, heure, lu }] }`.
+- `agenda.connecter { adresse }` et `emails.connecter { hote, port?, identifiant, mot_de_passe }` essaient d'abord : en cas d'échec l'erreur est lisible et rien n'est gardé. Ils rendent la partie concernée, comme `agenda.deconnecter` et `emails.deconnecter` (qui retirent le secret du trousseau).
+- Événement `aujourdhui.change` : la même forme que `aujourdhui.lire`.
+
+**Prouvé** le 29/12 par `recette/aujourdhui.mjs` sur un calendrier et un serveur IMAP d'essai, avec un vrai trousseau dans une session à part : aucune commande d'écriture reçue par le serveur, rien marqué lu, aucun secret dans le dossier de Berlioz, les réponses ou le journal. **À essayer** (chantier 8) : un vrai agenda, une vraie boîte, le trousseau de la session de l'utilisateur, Mac.
 
 ## 12. La fenêtre et le service
 
@@ -296,10 +330,11 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `dossiers.lister { chemin? }` | `{ chemin, parent, dossiers: [noms] }` : les sous-dossiers visibles, sous le dossier personnel seulement (sans `chemin` : le dossier personnel, `parent: null`). Ni fichiers, ni dossiers cachés, ni liens | 5 |
 | `capot.lire { agent }` | lecture seule, aucun secret : `{ constate, harnais: { nom, version }, lance, commande: [mots], consigne, reglages: { fichier, signaux, permissions }, fichiers: [{ chemin, type, taille }], mcp: [{ nom, etat: "branche" \| "en-echec", outils }] \| null, skills: [noms] \| null }`. Fichiers, serveurs et skills sont ceux que la session a vraiment chargés, connus après son premier message (`constate: true` dès que la session les a rendus, même sans aucun fichier) ; avant, `constate: false`, `mcp` et `skills` à `null`, `fichiers` = les CLAUDE.md trouvés sur le disque. Dans `commande`, un argument qui commence par `{` est masqué | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
+| `artefact.image { chemin }` | `{ chemin, nom, taille, type, base64 }` : une image posée directement dans `artefacts/` d'un projet, PNG, JPEG, GIF ou WebP reconnus à leur contenu, 4 Mo au plus. Un SVG est refusé ici : `fichier.lire` le rend en texte | 5 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
-| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Changer le nom d'un principal déjà créé est refusé, avec son nom actuel dans l'erreur | 1 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Tant que la clé `liens` est absente, trois liens neutres (GitHub, Vercel, Claude) ; une liste vide enregistrée reste vide. Changer le nom ou le dossier d'un principal déjà créé est refusé, avec la valeur actuelle dans l'erreur | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
-| `aujourdhui.lire` | l'agenda du jour et les derniers emails (section 11), ou pour chacun `{ connecte: false }` | 3 |
+| `aujourdhui.lire`, `agenda.connecter / deconnecter`, `emails.connecter / deconnecter` | section 11 | 3 |
 
 - `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
 - Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.
@@ -315,6 +350,8 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `notes.change { notes }` | les notes ont changé |
 | `projets.change { projets }` | un projet a été créé, une mission s'est ouverte ou close (la liste de `projets.lister`) |
 | `graphe.change { positions }` | une carte du graphe a été placée |
+| `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
+| `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été relus, branchés ou débranchés (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
@@ -326,6 +363,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 - `service/` : le service (Node, son propre `package.json`). Voie moteur. Rien de `sidecar/` n'y est importé sans être recopié : `sidecar/` sera retiré à la bascule.
 - `src/v2/` et `v2.html` : la nouvelle fenêtre, servie par `pnpm dev` à `http://localhost:1420/v2.html`. Voie écrans. Les écrans actuels (`src/components/roster/`) servent de carrière : on y prend, on ne les modifie pas.
 - `docs/v2/` : ce contrat et le cadrage.
+- Les recettes (`service/recette/*.mjs`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
 - Le dossier de Berlioz se déplace par la variable `BERLIOZ_DOSSIER`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
 
 ## 14. Ce que le contrat ne fixe pas
