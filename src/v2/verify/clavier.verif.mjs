@@ -114,7 +114,7 @@ try {
   await appuyer("Enter");
   await focus('[data-agent="rapport-1"] [data-action="rallumer"]');
   await appuyer("Enter");
-  await page.locator('[data-agent="rapport-1"][data-etat="libre"]').waitFor();
+  await page.locator('[data-agent="rapport-1"][data-etat="travaille"]').waitFor();
   await page.waitForTimeout(150);
   await verifier('[data-agent="rapport-1"]', "rallumé, l'agent garde le focus sur sa ligne");
   await page.getByRole("button", { name: "+ Nouvelle tâche" }).focus();

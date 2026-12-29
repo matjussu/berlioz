@@ -136,6 +136,8 @@ export const Terminal = forwardRef<
         term.reset();
         attache = true;
         term.write(tampon, () => {
+          // xterm écrit plus tard : la fiche a pu se fermer entre-temps, et son terminal avec.
+          if (!vivant) return;
           ecoute = true;
           term.scrollToBottom();
           if (refVu.current !== term && refPrendre.current()) term.focus();
