@@ -245,7 +245,7 @@ Les cinq gestes qu'un harnais doit offrir :
 
 Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent)` (contexte, modèle) et `decrire(agent)` (fichiers lus au démarrage, MCP, skills, pour Sous le capot).
 
-**Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de Matteo.
+**Agents ouverts hors de Berlioz** (depuis le téléphone) : s'il l'active dans les Réglages, Berlioz installe son signal au niveau de l'utilisateur ; ces agents apparaissent alors avec leur état, leur mission et leur courrier, sans terminal. `origine: "externe"`. **À essayer** (chantier 2), sur une machine de test avant celle de l'utilisateur.
 
 ## 10. Une automatisation : `automatisations/<slug>.json`
 
