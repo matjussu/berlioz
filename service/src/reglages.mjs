@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ecrireJson, lireJson } from "./fichiers.mjs";
+import { identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
 
 const DEFAUTS = {
@@ -22,8 +23,7 @@ const CONTROLES = {
   principal: (v) => {
     if (v === null) return;
     if (!objet(v)) refuser(PERDU);
-    // Le nom est aussi un nom de dossier, et le point separe un equipier de son agent.
-    if (v.nom != null && !/^[a-z0-9][a-z0-9_-]*$/.test(v.nom)) refuser("The main agent's name can only have lowercase letters, digits, - and _, and starts with a letter or a digit.");
+    lireNomAffiche(v.nom);
     if (v.dossier != null) dossier(v.dossier);
   },
   // Les projets ajoutes a la main. Un dossier disparu depuis n'empeche pas de lire le reste.
@@ -58,7 +58,9 @@ export function gestesReglages(lieux, emettre, principal = () => null) {
       for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
       const deja = principal();
       if (deja && "principal" in p) {
-        if ((p.principal?.nom || "principal") !== deja.nom) refuser(`The main agent already exists and is called ${deja.nom}. Its name can't change.`);
+        // Sans nom, rien n'est demande : un agent principal d'avant peut en porter un autre que celui d'aujourd'hui.
+        const nom = lireNomAffiche(p.principal?.nom);
+        if (nom && !memeNom(nom, deja.nom_affiche) && identifiant(nom) !== deja.nom) refuser(`The main agent already exists and is called ${deja.nom_affiche}. Its name can't change here.`);
         if (path.resolve(p.principal?.dossier || lieux.dossier) !== path.resolve(deja.dossier)) {
           refuser(`The main agent already exists and works in ${deja.dossier}. Its folder can't change.`);
         }

@@ -91,16 +91,16 @@ test("ligne d'etat : celle de l'utilisateur s'affiche, service present ou non", 
 test("mort sans signal : interrompu et alerte ; fermeture demandee : eteint sans alerte", async () => {
   const { l, h, agents, evenements, dire } = monter();
   const f = agents.ouvrir({ type: "travail" });
-  assert.deepEqual([f.nom, f.etat, f.dossier], ["travail-1", "demarre", l.missions]);
+  assert.deepEqual([f.nom, f.etat, f.dossier], ["work-1", "demarre", l.missions]);
   dire("allume", { source: "startup", session: "S1" });
   dire("message");
-  assert.deepEqual([lireJson(l.agent("travail-1").fiche).etat, agents.fiche("travail-1").session], ["travaille", "S1"]);
+  assert.deepEqual([lireJson(l.agent("work-1").fiche).etat, agents.fiche("work-1").session], ["travaille", "S1"]);
   h.lances.at(-1).tuer();
-  await attendre(() => agents.fiche("travail-1").etat === "interrompu");
+  await attendre(() => agents.fiche("work-1").etat === "interrompu");
   assert.equal(evenements.filter(([e]) => e === "alerte").length, 1);
-  assert.equal((await agents.rallumer("travail-1")).etat, "demarre");
+  assert.equal((await agents.rallumer("work-1")).etat, "demarre");
   assert.equal(h.lances.at(-1).mode, "reprendre");
-  assert.equal((await agents.eteindre("travail-1")).etat, "eteint");
+  assert.equal((await agents.eteindre("work-1")).etat, "eteint");
   assert.equal(evenements.filter(([e]) => e === "alerte").length, 1);
 });
 
@@ -108,7 +108,7 @@ test("arret puis relance du service : l'agent allume revient, l'eteint reste ete
   const { l, h, agents, dire } = monter();
   agents.ouvrir({ type: "travail" });
   agents.ouvrir({ type: "travail" });
-  await agents.eteindre("travail-2");
+  await agents.eteindre("work-2");
   dire("allume", { source: "startup", session: "S1" }, h.lances[0]);
   const arret = agents.arreter();
   dire("eteint", {}, h.lances[0]); // chacun signale sa fermeture en partant
@@ -120,16 +120,16 @@ test("arret puis relance du service : l'agent allume revient, l'eteint reste ete
   b.dire("allume", { source: "resume", session: "S1" });
   await reprise;
   b.dire("eteint", {}, h.lances[0]);
-  assert.deepEqual(b.agents.lister().map((a) => [a.nom, a.etat, a.session]), [["travail-1", "libre", "S1"], ["travail-2", "eteint", null]]);
+  assert.deepEqual(b.agents.lister().map((a) => [a.nom, a.etat, a.session]), [["work-1", "libre", "S1"], ["work-2", "eteint", null]]);
   assert.deepEqual(b.h.lances.map((t) => [t.mode, t.agent.session]), [["reprendre", "S1"]]);
   b.h.lances[0].tuer();
-  await attendre(() => b.agents.fiche("travail-1").etat === "interrompu");
+  await attendre(() => b.agents.fiche("work-1").etat === "interrompu");
 });
 
 test("ecrire attend que l'agent soit pret et que sa permission soit repondue", async () => {
   const { h, agents, dire } = monter();
   agents.ouvrir({ type: "travail" });
-  const envoi = agents.ecrire("travail-1", "salut");
+  const envoi = agents.ecrire("work-1", "salut");
   await new Promise((r) => setTimeout(r, 250));
   assert.equal(h.lances[0].tape, "");
   dire("allume", { source: "startup" });
@@ -170,14 +170,14 @@ test("fenetres : jeton exige, sorties aux seules fenetres attachees", async () =
   for (const s of ["", "?jeton=", `?jeton=${"k".repeat(48)}`, "?jeton=j"]) assert.match(await brancher(s), /401/, s);
   const [a, b] = [await brancher(`?jeton=${jeton}`), await brancher(`?jeton=${jeton}`)];
   agents.ouvrir({ type: "travail" });
-  a.send(JSON.stringify({ id: 1, method: "terminal.attacher", params: { nom: "travail-1", colonnes: 80, lignes: 24 } }));
+  a.send(JSON.stringify({ id: 1, method: "terminal.attacher", params: { nom: "work-1", colonnes: 80, lignes: 24 } }));
   a.send(JSON.stringify({ id: 2, method: "constructor" }));
   a.send("pas du json");
   await attendre(() => a.recus.length === 3);
   assert.deepEqual(a.recus[0], { id: 1, ok: true, result: { tampon: "TAMPON" } });
   assert.deepEqual([a.recus[1].ok, a.recus[2].ok, a.recus[2].id], [false, false, null]);
   h.lances[0].dire("sortie");
-  f.emettre("terminal.sortie", { nom: "travail-1", donnees: "x" });
+  f.emettre("terminal.sortie", { nom: "work-1", donnees: "x" });
   f.emettre("agent.change", {});
   await attendre(() => a.recus.length === 5 && b.recus.length === 1);
   assert.deepEqual([a.recus[3].params.donnees, b.recus[0].event], ["x", "agent.change"]);
@@ -188,10 +188,10 @@ test("activite : annoncee, rendue sur dix minutes, relue apres un redemarrage", 
   const { l, agents, evenements, dire } = monter();
   agents.ouvrir({ type: "travail" });
   const il_y_a = (min) => new Date(Date.now() - min * 60_000);
-  fs.appendFileSync(path.join(l.signaux, `${jour()}.jsonl`), JSON.stringify({ heure: heure(il_y_a(11)), agent: "travail-1", signal: "outil", sens: "ecriture" }) + "\n");
+  fs.appendFileSync(path.join(l.signaux, `${jour()}.jsonl`), JSON.stringify({ heure: heure(il_y_a(11)), agent: "work-1", signal: "outil", sens: "ecriture" }) + "\n");
   dire("outil", { outil: "Read", sens: "lecture" });
   const [, geste] = evenements.find(([e]) => e === "agent.activite");
-  assert.deepEqual([geste.nom, geste.sens], ["travail-1", "lecture"]);
+  assert.deepEqual([geste.nom, geste.sens], ["work-1", "lecture"]);
   const attendu = [{ heure: geste.heure, sens: "lecture" }];
   assert.deepEqual(agents.lister()[0].activite, attendu);
   assert.deepEqual(monter(l).agents.lister()[0].activite, attendu);
@@ -224,7 +224,7 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
-    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } }, { plein_ecran: "false" },
+    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "x".repeat(41) } }, { principal: { nom: 3 } }, { plein_ecran: "false" },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
   assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
@@ -255,15 +255,133 @@ test("plein ecran : d'office, coupe par berlioz.json, et jamais bloque par un fi
   assert.match(notes.join(), /damaged/);
 });
 
+test("noms : l'identifiant est fabrique, le nom affiche est celui de l'utilisateur", async () => {
+  const { l, agents, evenements } = monter();
+  const ouvrir = (nom_affiche, plus = {}) => { const f = agents.ouvrir({ type: "travail", nom_affiche, ...plus }); return [f.nom, f.nom_affiche]; };
+  assert.deepEqual(ouvrir(undefined), ["work-1", "work-1"]);
+  assert.deepEqual(ouvrir("  Community   Manager é "), ["community-manager-e", "Community Manager é"]);
+  assert.deepEqual(ouvrir("../../etc"), ["etc", "../../etc"]);
+  assert.deepEqual(ouvrir("日本"), ["work-2", "日本"]);
+  assert.deepEqual(ouvrir("a.b"), ["a-b", "a.b"]);
+  assert.deepEqual(ouvrir("A b"), ["a-b-2", "A b"]);
+  // Ceux de l'agent principal lui restent gardes, et personne ne s'appelle « main » entre agents.
+  assert.deepEqual(ouvrir("Main"), ["main-2", "Main"]);
+  await agents.eteindre("main-2");
+  for (const nom of ["community manager é", "WORK-1", "a.B"]) assert.throws(() => ouvrir(nom), /already called/, nom);
+  for (const nom of ["x".repeat(41), 3]) assert.throws(() => ouvrir(nom));
+  assert.equal(fs.readdirSync(l.agents).length, 7);
+
+  assert.deepEqual(ouvrir("main agent"), ["main-agent-2", "main agent"]);
+  for (const [nom, attendu] of [[null, ["main-agent", "main"]], ["Main", ["main-agent", "Main"]], ["日本", ["main-agent", "日本"]]]) {
+    const x = monter();
+    ecrireJson(x.l.reglages, { principal: { nom } });
+    const f = x.agents.ouvrir({ type: "principal" });
+    assert.deepEqual([f.nom, f.nom_affiche], attendu);
+  }
+  ecrireJson(l.reglages, { principal: { nom: "Mon Chef" } });
+  const p = agents.ouvrir({ type: "principal" });
+  assert.deepEqual([p.nom, p.nom_affiche], ["mon-chef", "Mon Chef"]);
+
+  evenements.length = 0;
+  assert.equal(agents.nommer("work-1", "Rapport annuel").nom_affiche, "Rapport annuel");
+  assert.deepEqual(evenements.map(([e, x]) => [e, x.agent.nom, x.agent.nom_affiche]), [["agent.change", "work-1", "Rapport annuel"]]);
+  assert.equal(lireJson(l.agent("work-1").fiche).nom_affiche, "Rapport annuel");
+  // Renomme, il garde son identifiant : un autre ne peut pas s'afficher sous celui-la.
+  assert.throws(() => ouvrir("Work-1"), /already called Rapport annuel/);
+  assert.throws(() => agents.nommer("work-1", "mon chef"), /already called Mon Chef/);
+  assert.equal(agents.nommer("work-1", "rapport ANNUEL").nom_affiche, "rapport ANNUEL");
+  agents.nommer("a-b", "Nom\u202e cache\n suite");
+  assert.equal(agents.fiche("a-b").nom_affiche, "Nom cache suite");
+  await agents.eteindre("work-1");
+  assert.throws(() => agents.frapper("work-1", "x"), /^Error: rapport ANNUEL is off/);
+  // Eteint, un agent de travail ne garde pas son nom.
+  assert.deepEqual(ouvrir("Rapport annuel"), ["rapport-annuel", "Rapport annuel"]);
+  assert.equal(agents.nommer("work-1", null).nom_affiche, "work-1");
+});
+
+test("noms : un dossier d'avant garde son agent principal « principal », sans nom affiche ni raison", () => {
+  const l = neuf();
+  const vieille = { nom: "principal", type: "principal", harnais: "claude-code", dossier: l.dossier, projet: null, mission: null, parent: null, session: "S", etat: "eteint", question: null, attend: null, origine: "berlioz" };
+  fs.mkdirSync(l.agent("principal").dossier, { recursive: true });
+  ecrireJson(l.agent("principal").fiche, vieille);
+  const { agents } = monter(l);
+  assert.deepEqual(agents.lister().map((a) => [a.nom, a.nom_affiche, a.interruption]), [["principal", "principal", null]]);
+  assert.throws(() => agents.ouvrir({ type: "principal" }), /already a main agent/);
+  gestesReglages(l, () => {}, () => agents.fiche("principal"))["reglages.ecrire"]({ principal: { nom: null, dossier: null }, liens: [] });
+});
+
+test("interruption : la raison que le service connait, et rien quand l'agent va bien", async () => {
+  const { l, agents, h, dire, evenements } = monter();
+  const { nom } = agents.ouvrir({ type: "travail" });
+  const lu = () => agents.fiche(nom).interruption;
+  const mourir = async () => { h.lances.at(-1).tuer(); await attendre(() => agents.fiche(nom).etat === "interrompu"); const { quand, ...reste } = lu(); assert.ok(Date.now() - Date.parse(quand) < 5000); return reste; };
+  assert.equal(lu(), null);
+  assert.deepEqual(await mourir(), { cause: "jamais-pret", en_tour: false, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null });
+  assert.equal(lireJson(l.agent(nom).fiche).interruption.cause, "jamais-pret");
+  assert.equal(evenements.findLast(([e]) => e === "alerte")[1].agent.interruption.cause, "jamais-pret");
+  await agents.rallumer(nom);
+  assert.equal(lu(), null);
+  dire("allume", { source: "resume" });
+  dire("message", { auteur: "utilisateur" });
+  assert.deepEqual(await mourir(), { cause: "programme-arrete", en_tour: true, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null });
+  await agents.rallumer(nom);
+  await agents.eteindre(nom);
+  assert.deepEqual([agents.fiche(nom).etat, lu()], ["eteint", null]);
+});
+
+test("interruption : un agent que le service n'a pas pu rallumer dit depuis quand, s'il le sait", async () => {
+  // `naissance` : celle du programme. Avant le demarrage de l'ordinateur, c'est qu'il a redemarre depuis.
+  const essai = async (programme) => {
+    const l = neuf();
+    const dossier = path.join(l.dossier, "parti");
+    fs.mkdirSync(l.agent("a").dossier, { recursive: true });
+    ecrireJson(l.agent("a").fiche, { nom: "a", type: "travail", harnais: "claude-code", dossier, projet: null, mission: null, parent: null, session: "S", etat: "travaille", question: null, attend: null, origine: "berlioz" });
+    if (programme) ecrireJson(l.agent("a").programme, { pid: 999_999_999, ...programme });
+    const { agents } = monter(l);
+    await agents.reprendreTous();
+    assert.equal(agents.fiche("a").etat, "interrompu");
+    const { cause, code, signal, erreur, ...su } = agents.fiche("a").interruption;
+    assert.deepEqual([cause, code, signal, erreur], ["pas-repris", null, null, `The folder ${dossier} is gone. Put it back, then try again.`]);
+    return su;
+  };
+  const arret = "2026-12-28T23:10:00+01:00";
+  assert.deepEqual(await essai({ debut: "Mon Jan  1 10:00:00 2001", tour: true, arret }), { quand: arret, en_tour: true, ordinateur_redemarre: true });
+  assert.deepEqual(await essai({ debut: new Date().toString(), tour: false, arret }), { quand: arret, en_tour: false, ordinateur_redemarre: false });
+  // Tue sans avoir pu noter l'heure, puis rien du tout : il ne l'invente pas.
+  assert.deepEqual(await essai({ debut: "Mon Jan  1 10:00:00 2001", tour: true }), { quand: null, en_tour: true, ordinateur_redemarre: true });
+  assert.deepEqual(await essai(null), { quand: null, en_tour: null, ordinateur_redemarre: null });
+});
+
+test("interruption : l'arret du service note l'heure, et la relance l'efface", async () => {
+  const { l, agents, dire } = monter();
+  const { nom } = agents.ouvrir({ type: "travail" });
+  dire("allume", { source: "startup", session: "S" });
+  dire("message", { auteur: "utilisateur" });
+  await agents.arreter();
+  const { arret, tour } = lireJson(l.agent(nom).programme);
+  assert.ok(Date.now() - Date.parse(arret) < 5000);
+  assert.equal(tour, true);
+  ecrireJson(l.agent(nom).fiche, { ...lireJson(l.agent(nom).fiche), dossier: path.join(l.dossier, "parti") });
+  const b = monter(l);
+  await b.agents.reprendreTous();
+  const { cause, quand, en_tour } = b.agents.fiche(nom).interruption;
+  assert.deepEqual([cause, quand, en_tour], ["pas-repris", arret, true]);
+  // Revenu, puis mort avec le service sans qu'il ait pu rien noter : l'ancienne heure ne doit pas resservir.
+  fs.mkdirSync(path.join(l.dossier, "parti"));
+  await b.agents.rallumer(nom);
+  b.dire("allume", { source: "resume", session: "S" });
+  assert.equal(lireJson(l.agent(nom).programme).arret, undefined);
+});
+
 test("graphe : une place par agent, gardee sur disque", () => {
   const { l } = monter();
   const pousses = [];
   assert.deepEqual(gestesGraphe(l)["graphe.lire"](), {});
   const placer = gestesGraphe(l, (e, p) => pousses.push([e, Object.keys(p.positions).length]))["graphe.placer"];
   placer({ nom: "essai-1", x: 10, y: -4.5 });
-  placer({ nom: "travail-1", x: 0, y: 0 });
+  placer({ nom: "work-1", x: 0, y: 0 });
   placer({ nom: "essai-1", x: 12, y: 3 });
-  assert.deepEqual(gestesGraphe(l)["graphe.lire"](), { "essai-1": { x: 12, y: 3 }, "travail-1": { x: 0, y: 0 } });
+  assert.deepEqual(gestesGraphe(l)["graphe.lire"](), { "essai-1": { x: 12, y: 3 }, "work-1": { x: 0, y: 0 } });
   for (const p of [{ nom: "a", x: "1", y: 2 }, { nom: "a", x: 1 }, { x: 1, y: 2 }]) assert.throws(() => placer(p));
   assert.deepEqual(pousses, [["graphe.change", 1], ["graphe.change", 2], ["graphe.change", 2]]);
 });

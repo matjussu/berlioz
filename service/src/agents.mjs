@@ -2,9 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { enTour, estAllume, suivant, vieNeuve } from "./etats.mjs";
 import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
+import { PRINCIPAL, RESERVES, enNom, identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
 import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
 import { lireReglages } from "./reglages.mjs";
@@ -19,10 +21,7 @@ const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export const enNom = (t) =>
-  t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
-
-const eteint = (nom) => `${nom} is off. Turn it on first.`;
+const eteint = (a) => `${a.fiche.nom_affiche} is off. Turn it on first.`;
 
 export class Agents {
   #agents = new Map(); // nom -> { fiche, vie, terminal, lancement, dernier, ... }
@@ -43,6 +42,8 @@ export class Agents {
   }
 
   #ajouter(fiche) {
+    fiche.nom_affiche ??= fiche.nom;
+    fiche.interruption ??= null;
     const a = {
       fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
       programme: null, coupe: false, relance: null, dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
@@ -60,7 +61,7 @@ export class Agents {
 
   #harnais(a) {
     const h = this.harnais[a.fiche.harnais];
-    if (!h) throw new ErreurRequete(`Berlioz can't run ${a.fiche.nom}: this version doesn't know ${a.fiche.harnais}. Update Berlioz.`);
+    if (!h) throw new ErreurRequete(`Berlioz can't run ${a.fiche.nom_affiche}: this version doesn't know ${a.fiche.harnais}. Update Berlioz.`);
     return h;
   }
 
@@ -80,32 +81,37 @@ export class Agents {
 
   // ---- vie d'un agent ----
 
-  ouvrir({ type, projet = null, parent = null, role = null, sans_fin = false }) {
+  ouvrir({ type, projet = null, parent = null, role = null, sans_fin = false, nom_affiche = null }) {
     if (!TYPES.includes(type)) throw new ErreurRequete(PERDU);
+    let affiche = lireNomAffiche(nom_affiche);
     let place;
     if (type === "principal") {
       if ([...this.#agents.values()].some((a) => a.fiche.type === "principal")) {
         throw new ErreurRequete("There is already a main agent, and Berlioz has only one. Use that one.");
       }
       const { nom, dossier } = lireReglages(this.lieux).principal ?? {};
-      place = { nom: nom || "principal", dossier: dossier || this.lieux.dossier, projet: null, parent: null };
+      affiche ??= lireNomAffiche(nom) ?? PRINCIPAL.nom_affiche;
+      const choisi = identifiant(affiche);
+      place = { nom: !choisi || RESERVES.includes(choisi) ? PRINCIPAL.nom : choisi, dossier: dossier || this.lieux.dossier, projet: null, parent: null };
       if (this.#agents.has(place.nom)) throw new ErreurRequete(`Another agent is already called ${place.nom}. Choose another name for the main agent in the settings.`);
     } else if (type === "equipier") {
       if (!parent) throw new ErreurRequete("Choose the agent this teammate will help.");
       const p = this.#trouver(parent).fiche;
-      if (p.type !== "travail") throw new ErreurRequete(`${parent} can't have teammates. Choose an agent that works on a mission.`);
-      const r = enNom(role || "equipier");
+      if (p.type !== "travail") throw new ErreurRequete(`${p.nom_affiche} can't have teammates. Choose an agent that works on a mission.`);
+      const r = enNom(role || "teammate");
       if (!r) throw new ErreurRequete("Berlioz can't make a name from this role. Use one or two words, with letters or digits.");
       place = { nom: this.#numeroter(`${p.nom}.${r}`), dossier: p.dossier, projet: p.projet, parent: p.nom };
     } else {
       const dossier = projet ? dossierProjet(this.lieux, projet) : this.lieux.missions;
-      place = { nom: this.#numeroter((projet && enNom(projet)) || "travail"), dossier, projet: projet || null, parent: null };
+      const choisi = identifiant(affiche);
+      place = { nom: choisi ? this.#identifier(choisi) : this.#numeroter((projet && enNom(projet)) || "work"), dossier, projet: projet || null, parent: null };
     }
+    if (affiche) this.#refuserDoublon(affiche);
     const maintenant = heure();
     const fiche = {
-      nom: place.nom, type, harnais: "claude-code", dossier: place.dossier, projet: place.projet,
+      nom: place.nom, nom_affiche: affiche ?? place.nom, type, harnais: "claude-code", dossier: place.dossier, projet: place.projet,
       mission: null, parent: place.parent, session: null, cree: maintenant, etat: "eteint", depuis: maintenant,
-      question: null, attend: null, origine: "berlioz",
+      question: null, attend: null, interruption: null, origine: "berlioz",
     };
     fs.mkdirSync(this.lieux.agent(fiche.nom).dossier, { mode: 0o700, recursive: true });
     const a = this.#ajouter(fiche);
@@ -123,11 +129,20 @@ export class Agents {
     return { ...a.fiche };
   }
 
+  // Seul le nom affiche change : dossiers, commandes et messages gardent l'identifiant. Vide : il y revient.
+  nommer(nom, voulu) {
+    const a = this.#trouver(nom);
+    const nom_affiche = lireNomAffiche(voulu) ?? nom;
+    if (nom_affiche !== nom) this.#refuserDoublon(nom_affiche, a);
+    this.#poser(a, a.vie, { nom_affiche });
+    return { ...a.fiche };
+  }
+
   async rallumer(nom) {
     const a = this.#trouver(nom);
     await a.extinction;
     if (a.terminal?.vivant) return { ...a.fiche };
-    if (this.regles?.estClose(a.fiche)) throw new ErreurRequete(`The mission of ${nom} is closed. Open a new agent.`);
+    if (this.regles?.estClose(a.fiche)) throw new ErreurRequete(`The mission of ${a.fiche.nom_affiche} is closed. Open a new agent.`);
     a.reprise ??= this.#finirAncien(a)
       .then(() => this.#demarrer(a, this.sabotage !== "reprise-neuve"))
       .finally(() => { a.reprise = null; });
@@ -162,7 +177,7 @@ export class Agents {
       } catch (e) {
         this.noter(`${a.fiche.nom}: could not be resumed (${e.message})`);
         a.coupe = false;
-        this.#constater(a);
+        this.#constater(a, {}, { cause: "pas-repris", ...a.arret, erreur: e.message });
       }
     }
   }
@@ -172,6 +187,8 @@ export class Agents {
   async arreter() {
     this.#gele = true;
     const vivants = [...this.#agents.values()].filter((a) => a.terminal?.vivant);
+    // Si l'un d'eux ne peut pas revenir, voila depuis quand il est arrete.
+    for (const a of vivants) if (a.programme) ecrireJson(this.lieux.agent(a.fiche.nom).programme, { ...this.#duProgramme(a), arret: heure() });
     for (const a of vivants) a.terminal.tuer("SIGHUP");
     await Promise.race([Promise.all(vivants.map((a) => a.terminal.fin)), dors(4000)]);
     for (const a of vivants) a.terminal.tuer("SIGKILL");
@@ -187,7 +204,7 @@ export class Agents {
   // croire que quelqu'un lui a dit la suite. `devant` : la relance elle-meme, ou l'utilisateur.
   async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false, devant = false, si = () => true } = {}) {
     const a = this.#trouver(nom);
-    if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(eteint(nom));
+    if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(eteint(a));
     await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe && (devant || !a.coupe) && !(sansQuestion && a.vie.question)
       && (this.sabotage.includes("saisie-aveugle") || this.#harnais(a).pretAEcrire(a.fiche)), attendreAllume);
     if (!si()) return false;
@@ -203,10 +220,10 @@ export class Agents {
   async #attendrePret(a, ms, libre = () => true, attendreAllume = false) {
     const limite = Date.now() + ms;
     while (!a.terminal?.vivant || !a.vie.pret || a.vie.demandes.length || !libre()) {
-      if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(eteint(a.fiche.nom));
+      if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(eteint(a));
       if (Date.now() > limite) {
-        const { nom } = a.fiche;
-        throw new ErreurRequete(!a.terminal?.vivant ? eteint(nom)
+        const nom = a.fiche.nom_affiche;
+        throw new ErreurRequete(!a.terminal?.vivant ? eteint(a)
           : !a.vie.pret ? `${nom} hasn't finished starting. Look at its terminal: a question may be waiting there.`
           : a.vie.question ? `${nom} is waiting for your answer in its terminal: ${a.vie.question}`
           : `There is a draft or a question in the terminal of ${nom}. Send it, clear it or answer it, then try again.`);
@@ -230,6 +247,10 @@ export class Agents {
     let p = null;
     try { p = lireJson(this.lieux.agent(a.fiche.nom).programme); } catch { /* illisible : rien a en tirer */ }
     a.relance = p?.relance ?? null;
+    // Ce que l'on sait de l'arret : l'heure seulement si le service a eu le temps de la noter, et si l'ordinateur
+    // a demarre apres ce programme. Un arret du service juste avant celui de l'ordinateur ne s'en distingue pas.
+    const debut = Date.parse(p?.debut);
+    a.arret = { quand: p?.arret ?? null, en_tour: p ? p.tour === true : null, ordinateur_redemarre: debut ? debut < Date.now() - os.uptime() * 1000 : null };
     a.coupe = p?.tour === true && !(Date.now() - Date.parse(a.relance) < RELANCE_MS);
     if (p?.tour && !a.coupe) this.noter(`${a.fiche.nom}: cut short again right after it resumed, not restarted`);
   }
@@ -247,12 +268,14 @@ export class Agents {
   // Le programme de l'agent, et ce qu'il faudra savoir de son tour si le service meurt.
   #noterProgramme(a) {
     if (!a.programme) return;
-    const tour = a.coupe || enTour(a.vie);
-    const vu = `${a.programme.pid} ${tour} ${a.relance}`;
+    const p = this.#duProgramme(a);
+    const vu = `${p.pid} ${p.tour} ${p.relance}`;
     if (vu === a.programmeVu) return;
     a.programmeVu = vu;
-    ecrireJson(this.lieux.agent(a.fiche.nom).programme, { ...a.programme, tour, relance: a.relance });
+    ecrireJson(this.lieux.agent(a.fiche.nom).programme, p);
   }
+
+  #duProgramme(a) { return { ...a.programme, tour: a.coupe || enTour(a.vie), relance: a.relance }; }
 
   // Le harnais ne parle qu'une fois son dossier accepte par l'utilisateur : le premier signal d'un programme vaut
   // accord, pour le dossier reel ou il a ete lance. Note a part de la fiche : la changer ne donne aucun accord.
@@ -270,7 +293,7 @@ export class Agents {
 
   frapper(nom, donnees) {
     const a = this.#trouver(nom);
-    if (!a.terminal?.vivant) throw new ErreurRequete(eteint(nom));
+    if (!a.terminal?.vivant) throw new ErreurRequete(eteint(a));
     a.terminal.frapper(donnees);
     this.#harnais(a).observerFrappe?.(nom, donnees);
   }
@@ -366,6 +389,7 @@ export class Agents {
     this.#noterProgramme(a);
     const f = a.fiche;
     const neuf = { ...f, ...plus, etat: a.coupe && vie.etat === "libre" ? "travaille" : vie.etat, question: vie.question, attend: vie.attend };
+    if (neuf.etat !== "interrompu") neuf.interruption = null;
     if (neuf.etat !== f.etat) neuf.depuis = heure();
     if (Object.keys(neuf).every((k) => neuf[k] === f[k])) return;
     Object.assign(f, neuf);
@@ -434,12 +458,17 @@ export class Agents {
     }, DEMARRAGE_MS).unref();
   }
 
-  #constater(a, fin = {}) {
+  // `pourquoi` : ce que le service sait de plus que la mort du programme, qu'il a vue lui-meme.
+  #constater(a, fin = {}, pourquoi = null) {
     a.terminal = null;
     if (this.sabotage === "mort-muette") return;
+    const interruption = {
+      cause: a.vie.pret ? "programme-arrete" : "jamais-pret", quand: heure(), en_tour: a.coupe || enTour(a.vie),
+      ordinateur_redemarre: false, code: fin.code ?? null, signal: fin.signal || null, erreur: null, ...pourquoi,
+    };
     const vie = suivant(a.vie, { signal: "fin-programme", demandee: a.demandee });
     this.#journal({ heure: heure(), agent: a.fiche.nom, signal: "fin-programme", etat: vie.etat, code: fin.code ?? null, tue: fin.signal ?? null });
-    this.#poser(a, vie);
+    this.#poser(a, vie, { interruption });
     this.regles?.fin(a.fiche);
     // Ceux qui attendaient cet agent n'attendent plus personne.
     for (const autre of this.#agents.values()) {
@@ -467,10 +496,26 @@ export class Agents {
 
   // ---- noms et dossiers ----
 
-  #numeroter(racine) {
-    let n = 1;
-    while (this.#agents.has(`${racine}-${n}`) || fs.existsSync(this.lieux.agent(`${racine}-${n}`).dossier)) n++;
+  #pris(nom) { return this.#agents.has(nom) || fs.existsSync(this.lieux.agent(nom).dossier); }
+
+  #numeroter(racine, n = 1) {
+    while (this.#pris(`${racine}-${n}`)) n++;
     return `${racine}-${n}`;
+  }
+
+  // Un nom choisi sert tel quel s'il est libre, sinon avec un numero. Ceux de l'agent principal lui sont gardes.
+  #identifier(racine) {
+    return RESERVES.includes(racine) || this.#pris(racine) ? this.#numeroter(racine, 2) : racine;
+  }
+
+  // Deux agents que l'utilisateur voit en meme temps ne portent pas le meme nom. Un agent de travail eteint, lui, ne
+  // garde pas le sien.
+  #refuserDoublon(affiche, sauf = null) {
+    for (const a of this.#agents.values()) {
+      const { nom, nom_affiche, type, etat } = a.fiche;
+      if (a === sauf || (etat === "eteint" && type !== "principal")) continue;
+      if (memeNom(affiche, nom) || memeNom(affiche, nom_affiche)) throw new ErreurRequete(`Another agent is already called ${nom_affiche}. Choose another name.`);
+    }
   }
 }
 

@@ -68,14 +68,14 @@ test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
   assert.deepEqual(lire("- Attente : la réponse de l’utilisateur"), { type: "reponse", question: "la réponse de l’utilisateur" });
   assert.equal(lire("Attente : une réponse : « a »\nAttente : un ordre").type, "ordre");
   // Un autre agent, sous toutes les formes ; la premiere a ete ecrite par un vrai agent le 29/12/2026.
-  for (const t of ["une réponse de travail-3.relecteur-1", "un agent : travail-3.relecteur-1", "la réponse de l'équipier travail-3.relecteur-1 : « ma fiche est-elle claire ? »", "**travail-3.relecteur-1**"]) {
-    assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "travail-3.relecteur-1" }, t);
+  for (const t of ["une réponse de work-3.relecteur-1", "un agent : work-3.relecteur-1", "la réponse de l'équipier work-3.relecteur-1 : « ma fiche est-elle claire ? »", "**work-3.relecteur-1**"]) {
+    assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "work-3.relecteur-1" }, t);
   }
   assert.deepEqual(lire("Attente : le retour de mon sous-agent"), { type: "agent", question: null, agent: null, sous_agent: true });
   assert.equal(lire("Attente : un agent : vera").agent, "vera");
   assert.equal(lire("Attente : un agent : relecteur (pas encore allumé)").agent, "relecteur");
   // La question a l'utilisateur peut parler d'un agent : c'est toujours lui qu'on attend.
-  for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier travail-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur travail-3.relecteur-1"]) {
+  for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier work-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur work-3.relecteur-1"]) {
     assert.equal(lire(`Attente : ${t}`).type, "reponse", t);
   }
   assert.equal(lireMission("## Journal\nAttente : un ordre\n").attente.type, "ordre");
@@ -147,7 +147,7 @@ test("fin de tour : refusee une fois, puis l'etat vient de la ligne Attente", as
   assert.equal(a.dire("fin-de-tour", { relance: false }), null);
   assert.deepEqual([a.etat().etat, a.etat().question], ["t-attend", "Quel nom ?"]);
   await attendre(() => p.t.tape);
-  assert.equal(p.t.tape, `[Berlioz] Mission ouverte : travail-1 sans projet. Objectif : Fusionner a.txt et b.txt. Fiche : ${a.md}`);
+  assert.equal(p.t.tape, `[Berlioz] Mission ouverte : work-1 sans projet. Objectif : Fusionner a.txt et b.txt. Fiche : ${a.md}`);
   m.regles.veiller();
   a.dire("fin-de-tour", { relance: false });
   await new Promise((r) => setTimeout(r, 150));
@@ -341,7 +341,7 @@ test("mort d'un agent : mission interrompue, principal prevenu, rouverte s'il es
   const p = m.ouvrir({ type: "principal" });
   const a = m.ouvrir({ type: "travail" });
   a.t.tuer();
-  await attendre(() => p.t.tape.includes("[Berlioz] Mission interrompue : travail-1 sans projet."));
+  await attendre(() => p.t.tape.includes("[Berlioz] Mission interrompue : work-1 sans projet."));
   assert.equal(m.regles.faits(a.etat()).etat, "interrompue");
   await m.agents.rallumer(a.nom);
   m.dire("allume", { source: "resume" });
@@ -417,14 +417,14 @@ test("un agent de travail demande un equipier, lui seul", async () => {
   m.dire("allume", { source: "startup" }, m.h.lances.at(-1));
   const r = await attente;
   assert.equal(r.ok, true);
-  assert.match(r.texte, /Équipier allumé : travail-1\.relecteur-1\. .*to = "travail-1\.relecteur-1"/);
+  assert.match(r.texte, /Équipier allumé : work-1\.relecteur-1\. .*to = "work-1\.relecteur-1"/);
   const e = m.h.lances.at(-1);
-  assert.equal(m.agents.fiche("travail-1.relecteur-1").parent, a.nom);
+  assert.equal(m.agents.fiche("work-1.relecteur-1").parent, a.nom);
   // Il attend cet equipier : il travaille encore, jusqu'a ce que l'equipier s'eteigne.
-  fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de travail-1.relecteur-1"));
+  fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de work-1.relecteur-1"));
   a.dire("message", { auteur: "utilisateur", debut: "x" });
   a.dire("fin-de-tour", { reponse: "ok" });
-  assert.deepEqual([a.etat().etat, a.etat().question, a.etat().attend], ["travaille", null, "travail-1.relecteur-1"]);
+  assert.deepEqual([a.etat().etat, a.etat().question, a.etat().attend], ["travaille", null, "work-1.relecteur-1"]);
   // `attend` ne vaut qu'une fois le tour fini, et pour un agent connu et allume.
   const finir = (attente) => {
     a.dire("message", { auteur: "utilisateur", debut: "x" });
@@ -433,19 +433,19 @@ test("un agent de travail demande un equipier, lui seul", async () => {
     a.dire("fin-de-tour", { reponse: "ok" });
     return [pendant, a.etat().etat, a.etat().attend];
   };
-  const NOM = "travail-1.relecteur-1";
-  assert.deepEqual(["un agent : relecteur-1", "un agent : relecteur (déjà allumé)", "un agent : correcteur (pas encore allumé)", "un agent : travail-9", "un agent : travail-1", "le retour de mon sous-agent", "mon équipier", "un ordre", `un agent : ${NOM}`].map(finir), [
+  const NOM = "work-1.relecteur-1";
+  assert.deepEqual(["un agent : relecteur-1", "un agent : relecteur (déjà allumé)", "un agent : correcteur (pas encore allumé)", "un agent : work-9", "un agent : work-1", "le retour de mon sous-agent", "mon équipier", "un ordre", `un agent : ${NOM}`].map(finir), [
     [null, "travaille", NOM], [null, "travaille", NOM], [null, "libre", null], [null, "libre", null], [null, "libre", null],
     [null, "travaille", null], [null, "travaille", null], [null, "libre", null], [null, "travaille", NOM],
   ]);
   assert.equal(lireJson(m.l.agent(a.nom).fiche).attend, NOM);
   const autre = m.ouvrir({ type: "travail" });
   const rendre = (qui, nom) => demander(qui, { charge: { verbe: "rendre", nom } });
-  assert.match((await rendre(autre, "travail-1.relecteur-1")).texte, /pas un de tes équipiers.*aucun/);
+  assert.match((await rendre(autre, "work-1.relecteur-1")).texte, /pas un de tes équipiers.*aucun/);
   assert.equal((await rendre(a, autre.nom)).ok, false);
-  assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "libre");
-  assert.deepEqual(await rendre(a, "travail-1.relecteur-1"), { ok: true, texte: "Équipier éteint : travail-1.relecteur-1." });
-  assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "eteint");
+  assert.equal(m.agents.fiche("work-1.relecteur-1").etat, "libre");
+  assert.deepEqual(await rendre(a, "work-1.relecteur-1"), { ok: true, texte: "Équipier éteint : work-1.relecteur-1." });
+  assert.equal(m.agents.fiche("work-1.relecteur-1").etat, "eteint");
   assert.deepEqual([a.etat().etat, a.etat().attend], ["libre", null]);
   const ouverts = () => m.agents.fiches().length;
   const avant = ouverts();
@@ -561,4 +561,22 @@ test("langages d'un depot, en parts d'octets", () => {
     "160000 commit abc       -\tsous-module.js"].join("\0");
   assert.deepEqual(langages(liste), [{ nom: "JavaScript", pct: 75 }, { nom: "CSS", pct: 25 }]);
   assert.deepEqual(langages(""), []);
+});
+
+test("agenda : la demande part a l'agent principal, avec les garde-fous d'un message de l'utilisateur", async () => {
+  const m = monterRegles();
+  const demander = (t, options) => m.regles.demanderEvenement(t, options);
+  await assert.rejects(demander("Dentiste"), /There is no main agent yet/);
+  const p = m.ouvrir({ type: "principal" });
+  await assert.rejects(demander("  \n"), /Write the event first/);
+  assert.deepEqual(await demander(" Dentiste jeudi à 9 h\n12 rue X "), { agent: "main-agent" });
+  assert.equal(p.t.tape, "Ajoute cet événement à mon agenda, avec tes propres accès : Dentiste jeudi à 9 h\n12 rue X");
+  // Un brouillon ou une question dans sa saisie : rien n'est tape, et l'erreur le dit.
+  m.h.libre = false;
+  p.t.tape = "";
+  await assert.rejects(demander("Dentiste", { patience: 50 }), /There is a draft or a question in the terminal of main/);
+  assert.equal(p.t.tape, "");
+  m.h.libre = true;
+  await m.agents.eteindre("main-agent");
+  await assert.rejects(demander("Dentiste"), /^Error: main is off\. Turn it on first\.$/);
 });

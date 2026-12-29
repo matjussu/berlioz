@@ -2,7 +2,7 @@
 // par automatisation, `automatisations/<slug>.json`.
 import fs from "node:fs";
 import path from "node:path";
-import { enNom } from "./agents.mjs";
+import { enNom } from "./noms.mjs";
 import { ecrireJson, heure, lireJson } from "./fichiers.mjs";
 import { JOURS, controlerHoraire, echeancePassee, horaireEnClair, prochaineEcheance } from "./horaires.mjs";
 import { dossierProjet, nomsProjets } from "./projets.mjs";
@@ -115,7 +115,7 @@ export class Automatisations {
     let nom = cible.agent;
     if (nom) {
       const f = this.agents.fiche(nom);
-      if (f.etat === "interrompu") throw new ErreurRequete(`${nom} was interrupted. Turn it on again, and this automation will start again.`);
+      if (f.etat === "interrompu") throw new ErreurRequete(`${f.nom_affiche} was interrupted. Turn it on again, and this automation will start again.`);
       await this.agents.rallumer(nom);
     } else {
       ({ nom } = this.agents.ouvrir({ type: "travail", projet: cible.nouvel_agent.projet }));
