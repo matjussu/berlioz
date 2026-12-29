@@ -79,7 +79,8 @@ export class Agents {
     const a = {
       fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
       programme: null, coupe: false, relance: null, dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
-      // La panne de Claude en cours : { depuis, faites, prevue, passagere, relance, prise, renonce }, ou null.
+      // La panne de Claude en cours. `quand` : la coupure ; `depuis` : d'ou se comptent les essais, « Turn on » le remet
+      // a zero. { quand, depuis, faites, prevue, passagere, relance, prise, renonce }, ou null.
       panne: null,
     };
     this.#agents.set(fiche.nom, a);
@@ -426,12 +427,13 @@ export class Agents {
     if (neuve) this.regles?.noterCoupure(a.fiche, { heure: quand, reprise: null, cause });
     // Deja repris : l'utilisateur a ete plus rapide.
     if (a.fiche.interruption !== interruption) return;
+    const coupure = neuve ? quand : avant.quand;
     const depuis = avant?.depuis ?? quand;
     const renonce = passagere && avant?.faites >= ESSAIS_MIN.length;
     if (renonce) erreur = `Claude still can't be reached after ${ESSAIS_MIN.length} tries, so Berlioz stopped trying. Turn this agent on again once Claude is back.`;
     a.panne = cause !== "fournisseur" ? null
-      : { depuis, faites: avant?.faites ?? 0, prevue: avant?.prevue ?? null, passagere, relance: null, prise: false, renonce };
-    this.#poser(a, a.vie, { interruption: { ...interruption, quand: neuve ? quand : depuis, cause, erreur, retour, ...this.#planifier(a, cause, retour), expliquee: true } });
+      : { quand: coupure, depuis, faites: avant?.faites ?? 0, prevue: avant?.prevue ?? null, passagere, relance: null, prise: false, renonce };
+    this.#poser(a, a.vie, { interruption: { ...interruption, quand: coupure, cause, erreur, retour, ...this.#planifier(a, cause, retour), expliquee: true } });
     // Une a la coupure, une au renoncement : pas a chaque essai rate.
     if (neuve || !avant.depuis || !passagere || (renonce && !avant.renonce)) this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
   }
