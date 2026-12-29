@@ -4,7 +4,7 @@ import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ecrireJson, heure, lireJson } from "./fichiers.mjs";
+import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import { lireMission, resteAFaire } from "./mission.mjs";
 import { ErreurRequete, texte } from "./protocole.mjs";
 import { lireReglages } from "./reglages.mjs";
@@ -22,6 +22,52 @@ export function dossierProjet(lieux, nom) {
   const dossier = candidats.find(estDossier);
   if (!dossier) throw new ErreurRequete(`projet inconnu : ${nom}${dossier_projets ? "" : " (berlioz.json, dossier_projets n'est pas réglé)"}`);
   return dossier;
+}
+
+// Ce que les agents tiennent pour le projet, d'une mission a l'autre.
+export const fichiersProjet = (dossier) => ({
+  ouEnEstOn: path.join(berliozDe(dossier), "ou-en-est-on.md"),
+  decisions: path.join(berliozDe(dossier), "decisions.md"),
+  reste: path.join(berliozDe(dossier), "reste-a-faire.md"),
+  artefacts: path.join(berliozDe(dossier), "artefacts"),
+});
+
+const lireTexte = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
+
+export function lireOuEnEstOn(dossier) {
+  const f = fichiersProjet(dossier).ouEnEstOn;
+  const contenu = lireTexte(f).replace(/<!--[\s\S]*?-->/g, "").replace(/^#.*$/gm, "").trim();
+  return contenu ? { texte: contenu, heure: heure(fs.statSync(f).mtime) } : null;
+}
+
+// Une ligne par decision, sous les dates qu'un agent ecrit : AAAA-MM-JJ, JJ/MM/AAAA ou JJ/MM. La plus
+// recente d'abord ; le meme jour, la derniere ecrite.
+export function lireDecisions(contenu, maintenant = new Date()) {
+  return contenu.replace(/<!--[\s\S]*?-->/g, "").split("\n").flatMap((ligne) => {
+    const [, dit] = /^\s*[-*]\s+(.+?)\s*$/.exec(ligne) ?? [];
+    if (!dit) return [];
+    const [tete, a, m, j, jj, mm, aa] = /^[*_]*(?:(\d{4})-(\d\d)-(\d\d)|(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?)(?:[ T,àa]*\d{1,2}[h:]\d{2})?[*_]*\s*[:,-]?[*_]*\s*/.exec(dit) ?? [];
+    if (!tete) return [{ date: null, texte: dit }];
+    const mois = (m ?? mm).padStart(2, "0");
+    const quantieme = (j ?? jj).padStart(2, "0");
+    let annee = Number(a ?? aa ?? maintenant.getFullYear());
+    if (!a && !aa && `${annee}-${mois}-${quantieme}` > jour(maintenant)) annee--;
+    return [{ date: `${annee}-${mois}-${quantieme}`, texte: dit.slice(tete.length) }];
+  }).reverse().sort((x, y) => (y.date ?? "").localeCompare(x.date ?? ""));
+}
+
+const TYPES = { image: "png jpg jpeg gif webp svg avif", page: "html htm", texte: "md txt csv json", document: "pdf docx pptx xlsx", video: "mp4 webm mov" };
+const typeDe = (nom) => Object.entries(TYPES).find(([, e]) => e.split(" ").includes(path.extname(nom).slice(1).toLowerCase()))?.[0] ?? "autre";
+
+// Ce qui est pose dans `artefacts/`, le plus recent d'abord. Un sous-dossier compte pour un artefact.
+function artefacts(dossier) {
+  const racine = fichiersProjet(dossier).artefacts;
+  let entrees = [];
+  try { entrees = fs.readdirSync(racine, { withFileTypes: true }); } catch { return []; }
+  return entrees.filter((e) => !e.name.startsWith(".") && (e.isFile() || e.isDirectory())).map((e) => {
+    const chemin = path.join(racine, e.name);
+    return { nom: e.name, chemin, type: e.isDirectory() ? "dossier" : typeDe(e.name), vu: fs.statSync(chemin, { throwIfNoEntry: false })?.mtimeMs ?? 0 };
+  }).sort((a, b) => b.vu - a.vu).map(({ vu, ...x }) => x);
 }
 
 // Le seul endroit qui cree `.berlioz/`. Sans effet s'il existe deja.
@@ -76,12 +122,16 @@ function resume(dossier) {
   };
 }
 
-function connus(lieux) {
+// Tous les dossiers ou un agent peut s'ouvrir, projet de Berlioz ou pas encore.
+function candidats(lieux) {
   const { dossier_projets, projets } = lireReglages(lieux);
   let freres = [];
   try { freres = fs.readdirSync(dossier_projets).filter((n) => !n.startsWith(".")).map((n) => path.join(dossier_projets, n)); } catch { /* non regle */ }
-  return [...new Set([...freres, ...projets])].filter((d) => estDossier(berliozDe(d)));
+  return [...new Set([...freres, ...projets])].filter(estDossier);
 }
+
+export const nomsProjets = (lieux) => candidats(lieux).map((d) => path.basename(d));
+const connus = (lieux) => candidats(lieux).filter((d) => estDossier(berliozDe(d)));
 
 const git = (dossier, args) => new Promise((ok) => {
   execFile("git", args, { cwd: dossier, maxBuffer: 64 << 20, timeout: 10_000 }, (e, sortie) => ok(e ? null : sortie));
@@ -123,17 +173,34 @@ async function lireGit(dossier) {
 function documents(dossier, designes) {
   const chemins = designes.length ? designes : ["README.md", "CLAUDE.md"];
   return chemins.filter((d) => typeof d === "string").map((d) => ({ nom: path.basename(d), chemin: path.resolve(dossier, d) }))
-    .filter((d) => fs.existsSync(d.chemin));
+    .filter((d) => d.chemin.startsWith(dossier + path.sep) && fs.existsSync(d.chemin));
 }
+
+const lireProjet = (dossier) => {
+  const { description = null, etat = "actif", liens = [], documents: d = [] } = lireJson(path.join(berliozDe(dossier), "projet.json"), {}) ?? {};
+  return { description, etat, liens, documents: documents(dossier, Array.isArray(d) ? d : []) };
+};
+
+// Les fichiers que la page d'un projet montre, chacun avec le dossier dont il ne sort pas.
+export const fichiersDesProjets = (lieux) => connus(lieux).flatMap((dossier) => {
+  let cles = [];
+  try { cles = lireProjet(dossier).documents; } catch { /* projet.json illisible */ }
+  return [
+    ...cles.map((d) => ({ fichier: d.chemin, dossier })),
+    ...missions(dossier).map((m) => ({ fichier: m.fiche, dossier: path.dirname(m.fiche) })),
+    ...artefacts(dossier).map((a) => ({ fichier: a.chemin, dossier: fichiersProjet(dossier).artefacts })),
+  ];
+});
+
+export const listerProjets = (lieux) => connus(lieux).map(resume)
+  .sort((a, b) => (Date.parse(b.derniere_activite) || 0) - (Date.parse(a.derniere_activite) || 0) || a.nom.localeCompare(b.nom));
 
 export function gestesProjets(lieux, emettre) {
   return {
-    "projets.lister": () => connus(lieux).map(resume)
-      .sort((a, b) => (Date.parse(b.derniere_activite) || 0) - (Date.parse(a.derniere_activite) || 0) || a.nom.localeCompare(b.nom)),
+    "projets.lister": () => listerProjets(lieux),
     "projet.lire": async (p) => {
       const dossier = dossierProjet(lieux, texte(p, "nom"));
       if (!estDossier(berliozDe(dossier))) throw new ErreurRequete(`${p.nom} n'est pas encore un projet de Berlioz (projet.creer)`);
-      const { description = null, etat = "actif", liens = [], documents: designes = [] } = lireJson(path.join(berliozDe(dossier), "projet.json"), {});
       const toutes = missions(dossier);
       const derniere = toutes.filter((m) => m.close).sort((a, b) => Date.parse(b.close) - Date.parse(a.close))[0];
       let reste = null;
@@ -141,7 +208,8 @@ export function gestesProjets(lieux, emettre) {
         try { reste = { agent: derniere.agent, lignes: resteAFaire(lireMission(fs.readFileSync(derniere.fiche, "utf8"))) }; } catch { /* fiche effacee */ }
       }
       return {
-        ...resume(dossier), description, etat, liens, documents: documents(dossier, Array.isArray(designes) ? designes : []),
+        ...resume(dossier), ...lireProjet(dossier),
+        ou_en_est_on: lireOuEnEstOn(dossier), decisions: lireDecisions(lireTexte(fichiersProjet(dossier).decisions)), artefacts: artefacts(dossier),
         missions: toutes.map(({ vue, ...m }) => m), reste, git: await lireGit(dossier),
       };
     },
@@ -161,6 +229,7 @@ export function gestesProjets(lieux, emettre) {
         ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), projets: [...projets, dossier] });
         emettre("reglages.change", { reglages: lireReglages(lieux) });
       }
+      emettre("projets.change", { projets: listerProjets(lieux) });
       return resume(dossier);
     },
   };

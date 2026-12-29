@@ -1,0 +1,155 @@
+// Recette d'Aujourd'hui : un calendrier et une boite servis sur cette machine, et un vrai trousseau
+// (gnome-keyring), dans une session a part. Ni les comptes ni le trousseau de l'utilisateur ne sont
+// touches, aucun agent n'est lance. Environ dix secondes.
+//
+//   node service/recette/aujourdhui.mjs
+//
+// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-aujourdhui, sur le port 8792.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { AsyncEntry } from "@napi-rs/keyring";
+import { attendre, banc } from "./outils.mjs";
+
+const RACINE = "/tmp/berlioz-essais-moteur/recette-aujourdhui";
+const DOSSIER = path.join(RACINE, "berlioz");
+
+if (process.env.RECETTE_A_PART !== "1") {
+  fs.rmSync(RACINE, { recursive: true, force: true });
+  for (const d of ["run", "maison"]) fs.mkdirSync(path.join(RACINE, d), { recursive: true, mode: 0o700 });
+  const env = { ...process.env, RECETTE_A_PART: "1", XDG_RUNTIME_DIR: path.join(RACINE, "run"), HOME: path.join(RACINE, "maison"), XDG_DATA_HOME: path.join(RACINE, "maison") };
+  // Sans ecran : rien ne peut s'ouvrir sur le bureau de l'utilisateur.
+  for (const n of ["DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"]) delete env[n];
+  const r = spawnSync("dbus-run-session", ["--", "sh", "-c",
+    'printf essai | gnome-keyring-daemon --unlock --components=secrets >/dev/null 2>&1; exec "$0" "$1"', process.execPath, fileURLToPath(import.meta.url)], { env, stdio: "inherit" });
+  process.exit(r.status ?? 1);
+}
+
+const JETON = "jeton-prive-du-calendrier-7f3a";
+const MOT_DE_PASSE = "motdepasse-application-9c2e";
+const COMPTE = "essai@exemple.invalid";
+const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto" });
+const { verifier } = b;
+
+const deux = (n) => String(n).padStart(2, "0");
+const enIcs = (d) => `${d.getFullYear()}${deux(d.getMonth() + 1)}${deux(d.getDate())}`;
+const cejour = new Date();
+const ilYA = (j) => new Date(cejour.getFullYear(), cejour.getMonth(), cejour.getDate() - j);
+const ev = (titre, ...l) => ["BEGIN:VEVENT", `UID:${titre}`, `SUMMARY:${titre}`, ...l, "END:VEVENT"];
+const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//essai",
+  ...ev("Point hebdomadaire", `DTSTART:${enIcs(ilYA(21))}T140000`, `DTEND:${enIcs(ilYA(21))}T150000`, "RRULE:FREQ=WEEKLY"),
+  ...ev("Dentiste", `DTSTART:${enIcs(cejour)}T093000`, `DTEND:${enIcs(cejour)}T100000`, "LOCATION:12 rue des Lilas"),
+  ...ev("Hier", `DTSTART:${enIcs(ilYA(1))}T093000`, `DTEND:${enIcs(ilYA(1))}T100000`),
+  "END:VCALENDAR", ""].join("\r\n");
+
+const ecouter = (s) => new Promise((ok) => s.listen(0, "127.0.0.1", () => ok(s.address().port)));
+
+function serveurImap() {
+  const messages = Array.from({ length: 12 }, (_, i) => ({
+    raw: `From: Expediteur ${i + 1} <e${i + 1}@exemple.invalid>\r\nTo: ${COMPTE}\r\nSubject: =?UTF-8?Q?Objet_num=C3=A9ro_${i + 1}?=\r\nDate: Tue, 29 Dec 2026 ${deux(8 + (i % 10))}:00:00 +0100\r\n\r\nCORPS-CONFIDENTIEL-${i + 1}\r\n`,
+    flags: i < 7 ? ["\\Seen"] : [],
+  }));
+  const s = createRequire(import.meta.url)("hoodiecrow-imap")({ users: { [COMPTE]: { password: MOT_DE_PASSE } }, storage: { INBOX: { messages } } });
+  s.recus = [];
+  const chercher = s.getCommandHandler.bind(s);
+  s.getCommandHandler = (c) => { s.recus.push(c.toUpperCase()); return chercher(c); };
+  s.lus = () => messages.filter((m) => m.flags.includes("\\Seen")).length;
+  return s;
+}
+
+function fichiersAvec(texte, racine) {
+  const oui = [];
+  for (const e of fs.readdirSync(racine, { recursive: true, withFileTypes: true })) {
+    const f = path.join(e.parentPath, e.name);
+    if (e.isFile() && fs.readFileSync(f).includes(texte)) oui.push(f);
+  }
+  return oui;
+}
+
+await b.jouer(async () => {
+  fs.mkdirSync(DOSSIER, { recursive: true });
+  const calendrier = http.createServer((q, r) => {
+    if (q.url !== `/${JETON}/agenda.ics`) { r.writeHead(404).end(); return; }
+    calendrier.lectures = (calendrier.lectures ?? 0) + 1;
+    r.writeHead(200, { "content-type": "text/calendar" }).end(ICS);
+  });
+  const boite = serveurImap();
+  const [portIcs, portImap] = [await ecouter(calendrier), await ecouter(boite)];
+  const adresse = `http://127.0.0.1:${portIcs}/${JETON}/agenda.ics`;
+  const connexion = { hote: "127.0.0.1", port: portImap, identifiant: COMPTE, mot_de_passe: MOT_DE_PASSE };
+  const refus = (f, verbe, p) => f.demander(verbe, p).then(() => null, (e) => e.message);
+  const auTrousseau = (nom) => new AsyncEntry("Berlioz", `${nom} (${DOSSIER})`, { linux: { store: "secret-service" } }).getPassword();
+  const deconnecte = (x) => JSON.stringify(x) === '{"connecte":false}';
+
+  console.log("\n1. Rien n'est branché, et un essai raté ne laisse rien");
+  b.lancerService();
+  let f = await b.ouvrirFenetre();
+  let lu = await f.demander("aujourdhui.lire");
+  verifier(deconnecte(lu.agenda) && deconnecte(lu.emails), "{ connecte: false } des deux côtés");
+  const rates = [
+    await refus(f, "agenda.connecter", { adresse: `http://127.0.0.1:${portIcs}/faux-${JETON}` }),
+    await refus(f, "agenda.connecter", { adresse: "http://exemple.fr/agenda.ics" }),
+    await refus(f, "emails.connecter", { ...connexion, mot_de_passe: `faux-${MOT_DE_PASSE}` }),
+    await refus(f, "emails.connecter", { ...connexion, port: 1 }),
+    await refus(f, "emails.connecter", { ...connexion, hote: "absent.invalid" }),
+  ];
+  verifier(rates.every(Boolean), "cinq erreurs lisibles", `\n${rates.map((r) => `             ${r}`).join("\n")}`);
+  lu = await f.demander("aujourdhui.lire");
+  verifier(deconnecte(lu.agenda) && deconnecte(lu.emails) && !await auTrousseau("agenda") && !await auTrousseau("emails"), "toujours rien de branché, rien au trousseau");
+
+  console.log("\n2. L'agenda");
+  const agenda = await f.demander("agenda.connecter", { adresse });
+  console.log(JSON.stringify(agenda, null, 1));
+  verifier(agenda.evenements.map((e) => e.titre).join() === "Dentiste,Point hebdomadaire", "les événements du jour, le récurrent compris");
+  verifier(new Date(agenda.evenements[0].debut).getHours() === 9 && agenda.evenements[0].lieu, "heure et lieu");
+
+  console.log("\n3. Les emails");
+  const emails = await f.demander("emails.connecter", connexion);
+  console.log(JSON.stringify({ ...emails, derniers: emails.derniers.slice(0, 2) }, null, 1));
+  verifier(emails.non_lus === 5 && emails.derniers.length === 10 && emails.derniers[0].objet === "Objet numéro 12", "cinq non lus, les dix derniers, le plus récent d'abord");
+  verifier(boite.recus.includes("EXAMINE") && !boite.recus.some((c) => ["SELECT", "STORE", "UID STORE", "MOVE", "COPY", "EXPUNGE"].includes(c)), "le serveur n'a reçu aucune commande d'écriture", [...new Set(boite.recus)].join(" "));
+  verifier(boite.lus() === 7, "rien n'est marqué lu", `${boite.lus()} lus, comme au départ`);
+  verifier(f.evenements.filter((e) => e.event === "aujourdhui.change").length === 2, "chaque branchement est annoncé aux fenêtres");
+
+  console.log("\n4. Le redémarrage relit les secrets au trousseau");
+  verifier((await auTrousseau("agenda"))?.includes(JETON) && (await auTrousseau("emails"))?.includes(MOT_DE_PASSE), "les deux secrets sont au trousseau");
+  b.service.kill("SIGTERM");
+  await b.service.sorti;
+  const lectures = calendrier.lectures;
+  b.lancerService();
+  const f2 = await b.ouvrirFenetre();
+  verifier(await attendre(() => calendrier.lectures > lectures, 10_000), "le service a relu seul");
+  await attendre(() => f2.evenements.length >= 2, 3000);
+  lu = await f2.demander("aujourdhui.lire");
+  verifier(lu.agenda.evenements.length === 2 && lu.emails.derniers.length === 10 && !lu.agenda.erreur && !lu.emails.erreur, "agenda et emails de retour");
+
+  console.log("\n5. Aucun secret en clair");
+  const temoin = path.join(DOSSIER, "temoin.txt");
+  fs.writeFileSync(temoin, `${JETON} ${MOT_DE_PASSE}`);
+  verifier([JETON, MOT_DE_PASSE].every((s) => fichiersAvec(s, RACINE).join() === temoin), "témoin : la recherche trouve un secret posé exprès, et lui seul");
+  fs.rmSync(temoin);
+  verifier([JETON, MOT_DE_PASSE].every((s) => !fichiersAvec(s, RACINE).length), "aucun fichier de Berlioz ni du trousseau ne porte un secret", `${fs.readdirSync(DOSSIER, { recursive: true }).length} entrées dans le dossier de Berlioz`);
+  const dit = f.recu + f2.recu + b.sortie;
+  verifier(dit.includes(COMPTE) && ![JETON, MOT_DE_PASSE, "CORPS-CONFIDENTIEL"].some((s) => dit.includes(s)), "ni dans les réponses, ni dans le journal du service ; aucun corps de message", `${dit.length} caractères relus`);
+
+  console.log("\n6. Déconnecter");
+  verifier(deconnecte(await f2.demander("agenda.deconnecter")) && deconnecte(await f2.demander("emails.deconnecter")), "{ connecte: false }");
+  verifier(!await auTrousseau("agenda") && !await auTrousseau("emails"), "les secrets ont quitté le trousseau");
+
+  console.log("\n7. Sans trousseau");
+  b.service.kill("SIGTERM");
+  await b.service.sorti;
+  const vide = path.join(RACINE, "vide");
+  fs.mkdirSync(vide, { mode: 0o700 });
+  b.lancerService({ DBUS_SESSION_BUS_ADDRESS: `unix:path=${vide}/absent`, XDG_RUNTIME_DIR: vide });
+  f = await b.ouvrirFenetre();
+  const sans = await refus(f, "agenda.connecter", { adresse });
+  verifier(/trousseau/i.test(sans ?? "") && deconnecte((await f.demander("aujourdhui.lire")).agenda), "refus clair, rien de branché", sans);
+  const noyau = await new AsyncEntry("Berlioz", `agenda (${DOSSIER})`, { linux: { store: "keyutils" } }).getPassword().catch(() => null);
+  verifier(!noyau && !fichiersAvec(JETON, RACINE).length, "aucun repli : ni fichier, ni mémoire du noyau");
+  calendrier.close();
+  boite.close();
+});

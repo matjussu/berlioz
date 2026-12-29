@@ -17,9 +17,9 @@ import { attendre, banc, dors, preparerDossier } from "./outils.mjs";
 
 const RACINE = "/tmp/berlioz-essais-moteur/recette-missions";
 const DOSSIER = path.join(RACINE, "berlioz");
-const PROJET = path.join(RACINE, "projets", "essai-missions");
-const PRINCIPAL = "essai-principal";
-const INCONNUE = "essai-session-inconnue";
+const PROJET = path.join(RACINE, "projets", "moteur-missions");
+const PRINCIPAL = "moteur-principal";
+const INCONNUE = "moteur-session-inconnue";
 const TRACE_PEERS = path.join(RACINE, "peers.txt");
 const PEERS = path.join(RACINE, "mcp.json");
 const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto", args: ["--mcp-config", PEERS] });
@@ -27,7 +27,7 @@ const { verifier } = b;
 
 await b.jouer(async () => {
   fs.rmSync(RACINE, { recursive: true, force: true });
-  for (const d of [PROJET, path.join(RACINE, "principal")]) preparerDossier(d);
+  for (const d of [PROJET, path.join(RACINE, "principal"), ...["moteur-messages", "moteur-sans-fin"].map((p) => path.join(RACINE, "projets", p))]) preparerDossier(d);
   fs.mkdirSync(DOSSIER, { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: PROJET });
   fs.writeFileSync(path.join(PROJET, "a.txt"), "un\ndeux\ntrois\n");
@@ -50,9 +50,9 @@ await b.jouer(async () => {
     return fiche;
   };
   await ouvrir({ type: "principal" });
-  const travail = await ouvrir({ type: "travail", projet: "essai-missions" });
+  const travail = await ouvrir({ type: "travail", projet: "moteur-missions" });
   const equipier = await ouvrir({ type: "equipier", parent: travail.nom, role: "vérificateur" });
-  const B = (await ouvrir({ type: "travail" })).nom;
+  const B = (await ouvrir({ type: "travail", projet: "moteur-messages" })).nom;
   const [A, E] = [travail.nom, equipier.nom];
   const md = path.join(travail.mission, "mission.md");
   const lire = () => f.demander("mission.lire", { agent: A });
@@ -70,7 +70,7 @@ await b.jouer(async () => {
   verifier(m.sections.taches.length, "tâches écrites", m.sections.taches.map((t) => `${t.texte} [${t.etat}]`).join(" ; "));
   const attend = f.fiches(A).at(-1);
   verifier(attend.etat === "t-attend" && /b\.txt/.test(attend.question), "t-attend, avec la question", attend.question);
-  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionouverte:${A}suressai-missions.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL).find((t) => t.includes(A)));
+  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionouverte:${A}surmoteur-missions.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL).find((t) => t.includes(A)));
 
   console.log("\n3. La réponse");
   const r = await b.dire(f, A, "Non, seulement a.txt. Donne-moi le total, puis attends un ordre.");
@@ -137,7 +137,7 @@ await b.jouer(async () => {
   verifier(fs.existsSync(md), "la fiche reste dans missions/", md);
 
   console.log("\n8. Le service redémarre : un agent sans fin revient, même éteint");
-  const S = (await ouvrir({ type: "travail", sans_fin: true })).nom;
+  const S = (await ouvrir({ type: "travail", projet: "moteur-sans-fin", sans_fin: true })).nom;
   await f.demander("agent.eteindre", { nom: S });
   const allumages = (nom) => b.signaux(nom).filter((s) => s.signal === "allume").length;
   const avantArret = Object.fromEntries([S, PRINCIPAL, A].map((nom) => [nom, allumages(nom)]));
@@ -168,6 +168,7 @@ async function secondeMission(f, B) {
   voir(!registre.some((l) => l.vers === aLui?.vers), "le sous-agent n'est pas dans le registre");
   await attendre(() => signaux("fin-de-tour").length && f.etats(B).at(-1) !== "travaille", 45_000);
 
+  const depart = f.fiches(B).length;
   await f.demander("agent.ecrire", { nom: B, entree: true, texte: "Fais relire ta fiche de mission par un équipier : il doit te répondre en une phrase si elle est claire. Attends sa réponse et donne-la-moi." });
   const relecteur = await attendre(() => f.evenements.find((e) => e.event === "agent.change" && e.params.agent.parent === B)?.params.agent, 45_000);
   voir(relecteur, "a allumé lui-même un équipier", relecteur?.nom);
@@ -177,6 +178,10 @@ async function secondeMission(f, B) {
   await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
   await dors(1000);
   await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
+  const pendant = f.fiches(B).slice(depart);
+  voir(pendant.length && !pendant.some((x) => x.etat === "t-attend"), "jamais « T'attend » pendant qu'il attendait son équipier", pendant.map((x) => x.etat).join(" "));
+  await b.dire(f, B, "Merci. Tu n'as plus besoin de ton équipier : éteins-le.");
+  voir(await f.attendreEtat(relecteur?.nom, "eteint", 10_000), "a éteint lui-même son équipier", relecteur?.nom);
 
   // La recette vide « Ce qui reste » des que l'agent l'ecrit : son compte rendu reste incomplet.
   const fiche = (await f.demander("agents.lister")).find((x) => x.nom === B);

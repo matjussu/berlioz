@@ -5,9 +5,9 @@ import { refusCourrier, registreCourrier } from "./courrier.mjs";
 import { estAllume } from "./etats.mjs";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import {
-  GABARIT, consigne, demandeCompteRendu, lireMission, rappelCompteRendu, rappelFiche, resteAFaire, titresManquants,
+  GABARIT, OU_EN_EST_ON, consigne, demandeCompteRendu, lireMission, rappelCompteRendu, rappelFiche, resteAFaire, titresManquants,
 } from "./mission.mjs";
-import { preparerProjet } from "./projets.mjs";
+import { fichiersProjet, lireOuEnEstOn, listerProjets, preparerProjet } from "./projets.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 
 const VEILLE_MS = 1500;
@@ -46,7 +46,12 @@ export class Regles {
       titre: null, projet: fiche.projet, agent: fiche.nom, ouverte: fiche.cree, ouverte_par: "utilisateur",
       dossier: fiche.dossier, etat: "ouverte", sans_fin: !!sansFin, equipiers: [], close: null,
     });
+    this.#annoncerProjets(fiche);
     return dossier;
+  }
+
+  #annoncerProjets(fiche) {
+    if (fiche.projet) this.emettre("projets.change", { projets: listerProjets(this.lieux) });
   }
 
   #md(fiche) { return path.join(fiche.mission, "mission.md"); }
@@ -55,6 +60,23 @@ export class Regles {
     try { texte = fs.readFileSync(this.#md(fiche), "utf8"); } catch { /* effacee par l'agent : vide */ }
     return { texte, ...lireMission(texte) };
   }
+  #duProjet(fiche) { return fiche.mission && fiche.projet ? fichiersProjet(fiche.dossier) : null; }
+
+  // Ce qui manque pour clore : des titres du compte rendu, et « ou en est-on » s'il n'a pas ete reecrit
+  // et signe pendant cette mission.
+  #manquePourClore(fiche, m = this.#lire(fiche)) {
+    const manque = titresManquants(m);
+    if (!this.#duProjet(fiche)) return manque;
+    const dit = lireOuEnEstOn(fiche.dossier);
+    const fait = dit && Date.parse(dit.heure) >= Date.parse(this.faits(fiche).ouverte) && dit.texte.includes(fiche.nom);
+    return fait ? manque : [...manque, OU_EN_EST_ON];
+  }
+
+  #reclamer(fiche, manque = null) {
+    const suite = [this.#md(fiche), this.#duProjet(fiche)?.ouEnEstOn, fiche.nom];
+    return manque ? rappelCompteRendu(manque, ...suite) : demandeCompteRendu(...suite);
+  }
+
   faits(fiche) { return fiche.mission ? lireJson(path.join(fiche.mission, "faits.json")) : null; }
 
   #changerFaits(fiche, changement) {
@@ -77,21 +99,33 @@ export class Regles {
     const role = fiche.parent
       ? this.faits(this.agents.fiche(fiche.parent))?.equipiers.find((e) => e.nom === fiche.nom)?.role
       : null;
-    return consigne(fiche, { principal: this.principal()?.nom, role, chemin: fiche.mission && this.#md(fiche) });
+    return consigne(fiche, { principal: this.principal()?.nom, role, chemin: fiche.mission && this.#md(fiche), projet: this.#duProjet(fiche) });
   }
 
   // Ce que Berlioz met a la portee de l'agent, sans permission a demander : sa fiche, et pour un
   // agent de travail la commande qui allume un equipier.
   moyens(fiche) {
-    return fiche.type === "travail" ? { tenus: [this.#md(fiche)], commandes: ["berlioz equipier *"] } : {};
+    const p = this.#duProjet(fiche);
+    return fiche.type === "travail" ? { tenus: [this.#md(fiche), ...(p ? [p.ouEnEstOn, p.decisions] : [])], commandes: ["berlioz equipier *"] } : {};
   }
 
-  // La commande « berlioz equipier <role> » d'un agent de travail, pour lui-meme.
+  // La commande « berlioz equipier » d'un agent de travail, pour lui-meme : en allumer un, ou rendre
+  // l'un des siens.
   async demander({ agent, lancement, charge }) {
     const non = (texte) => ({ ok: false, texte });
     if (!this.agents.estCourant(agent, lancement)) return non("Berlioz ne reconnaît pas cet agent.");
     const fiche = this.agents.fiche(agent);
     if (fiche.type !== "travail") return non("Règle Berlioz : seul un agent de travail peut demander un équipier.");
+    if (charge?.verbe === "rendre") {
+      const { nom } = charge;
+      const f = this.agents.fiches().find((x) => x.nom === nom);
+      if (f?.parent !== agent) {
+        const siens = this.equipiers(agent).filter((x) => estAllume(x.etat)).map((x) => x.nom);
+        return non(`Règle Berlioz : « ${nom} » n'est pas un de tes équipiers. Les tiens, allumés : ${siens.join(", ") || "aucun"}.`);
+      }
+      await this.agents.eteindre(nom);
+      return { ok: true, texte: `Équipier éteint : ${nom}.` };
+    }
     if (this.faits(fiche)?.etat !== "ouverte") return non("Règle Berlioz : la mission se termine, aucun équipier ne s'ouvre.");
     let nom;
     try {
@@ -127,8 +161,13 @@ export class Regles {
     return fiche.type === "principal" || (this.faits(fiche)?.sans_fin === true && !this.estClose(fiche));
   }
 
-  // La question de la ligne Attente, ou null.
-  question(fiche) { return fiche.mission ? this.#lire(fiche).attente?.question ?? null : null; }
+  // Ce que la ligne Attente dit d'un agent au repos. Un agent eteint ne repondra pas : l'attendre
+  // n'est pas travailler.
+  repos(fiche) {
+    const attente = fiche.mission ? this.#lire(fiche).attente : null;
+    const autre = attente?.type === "agent" && this.agents.fiches().find((f) => f.nom === attente.agent);
+    return { question: attente?.question ?? null, ailleurs: attente?.type === "agent" && !(autre && !estAllume(autre.etat)) };
+  }
 
   // Avant qu'un signal ne compte. Rend la raison d'un refus, ou null.
   juger(fiche, s) {
@@ -167,9 +206,9 @@ export class Regles {
     const m = this.#lire(fiche);
     const cloture = this.#clotures.get(fiche.nom);
     if (cloture) {
-      const manque = titresManquants(m);
+      const manque = this.#manquePourClore(fiche, m);
       if (!manque.length) return null;
-      if (!s.relance) return rappelCompteRendu(manque, this.#md(fiche));
+      if (!s.relance) return this.#reclamer(fiche, manque);
       // Un refus, pas deux. Un tour fini avant d'avoir lu la demande ne compte pas.
       if (cloture.vue) this.#renoncer(fiche, "compte-rendu-incomplet", { manque });
       return null;
@@ -209,7 +248,7 @@ export class Regles {
     }
     if (s.signal === "fin-de-tour" && fiche.mission) {
       this.#relire(fiche);
-      if (this.#clotures.has(fiche.nom) && !titresManquants(this.#lire(fiche)).length) this.#clore(fiche);
+      if (this.#clotures.has(fiche.nom) && !this.#manquePourClore(fiche).length) this.#clore(fiche);
     }
   }
 
@@ -218,7 +257,7 @@ export class Regles {
     this.#solderEnvois(fiche, { signal: "eteint" });
     if (fiche.type === "equipier") this.#noterEquipier(fiche, fiche.etat === "interrompu" ? "interrompu" : "rendu");
     if (fiche.etat === "eteint" && this.#clotures.has(fiche.nom)) {
-      this.#renoncer(fiche, "compte-rendu-incomplet", { manque: titresManquants(this.#lire(fiche)) });
+      this.#renoncer(fiche, "compte-rendu-incomplet", { manque: this.#manquePourClore(fiche) });
     }
     if (fiche.etat !== "interrompu" || !fiche.mission || this.estClose(fiche)) return;
     this.#oublierCloture(fiche.nom);
@@ -245,7 +284,7 @@ export class Regles {
     // Le titre pose dit que la mission a deja ete annoncee.
     const { objectif } = this.#lire(fiche);
     if (!objectif || this.faits(fiche)?.titre !== null) return;
-    this.#changerFaits(fiche, () => ({ titre: court(objectif, 80) }));
+    this.#changerFaits(fiche, () => ({ titre: objectif }));
     this.#direAuPrincipal(`Mission ouverte : ${fiche.nom} ${sur(fiche)}. Objectif : ${court(objectif, 300)} Fiche : ${this.#md(fiche)}`);
   }
 
@@ -257,11 +296,11 @@ export class Regles {
     if (this.estClose(fiche)) throw new ErreurRequete(`la mission de ${nom} est déjà close`);
     if (this.#clotures.has(nom)) return;
     // Un agent sans fin ne doit pas de compte rendu ; un compte rendu deja complet ne se redemande pas.
-    if (this.faits(fiche).sans_fin || (fiche.etat !== "travaille" && !titresManquants(this.#lire(fiche)).length)) {
+    if (this.faits(fiche).sans_fin || (fiche.etat !== "travaille" && !this.#manquePourClore(fiche).length)) {
       this.#clore(fiche);
       return;
     }
-    const minuterie = setTimeout(() => this.#renoncer(fiche, "compte-rendu-incomplet", { manque: titresManquants(this.#lire(fiche)) }), CLOTURE_MS);
+    const minuterie = setTimeout(() => this.#renoncer(fiche, "compte-rendu-incomplet", { manque: this.#manquePourClore(fiche) }), CLOTURE_MS);
     minuterie.unref();
     this.#clotures.set(nom, { vue: false, minuterie });
     this.#changerFaits(fiche, () => ({ etat: "en-cloture" }));
@@ -271,7 +310,7 @@ export class Regles {
       this.#rouvrir(fiche);
       throw e;
     }
-    this.prevenir(nom, demandeCompteRendu(this.#md(fiche))).then((remis) => { if (!remis && this.#clotures.has(nom)) this.#rouvrir(fiche); });
+    this.prevenir(nom, this.#reclamer(fiche)).then((remis) => { if (!remis && this.#clotures.has(nom)) this.#rouvrir(fiche); });
   }
 
   #oublierCloture(nom) {
@@ -300,6 +339,7 @@ export class Regles {
     const reste = resteAFaire(this.#lire(fiche));
     if (fiche.projet && reste.length) ajouterReste(path.join(fiche.dossier, ".berlioz", "reste-a-faire.md"), reste);
     this.#changerFaits(fiche, () => ({ etat: "close", close: heure() }));
+    this.#annoncerProjets(fiche);
     this.#direAuPrincipal(`Mission close : ${fiche.nom} ${sur(fiche)}. Compte rendu : ${this.#md(fiche)}`);
     // Une fois la reponse au signal de fin de tour rendue a l'agent.
     setTimeout(() => this.agents.eteindre(fiche.nom).catch((e) => this.noter(`${fiche.nom} : ${e.message}`)), 500);

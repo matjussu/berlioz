@@ -176,10 +176,11 @@ export class Agents {
   // Tant qu'une question est ouverte a l'ecran (dossier de confiance, permission) ou qu'un brouillon
   // est dans la saisie, un texte suivi d'Entree y repondrait ou l'enverrait a la place de
   // l'utilisateur : on attend, puis on renonce. `attendreAllume` : attendre aussi un agent eteint.
-  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false } = {}) {
+  // `sansQuestion` : ne pas parler par-dessus une question que l'agent a posee a l'utilisateur.
+  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false } = {}) {
     const a = this.#trouver(nom);
     if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(`${nom} n'est pas allumé`);
-    await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe
+    await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe && !(sansQuestion && a.vie.question)
       && (this.sabotage.includes("saisie-aveugle") || this.#harnais(a).pretAEcrire(a.fiche)), attendreAllume);
     a.occupe = true;
     try {
@@ -197,7 +198,7 @@ export class Agents {
         const { nom } = a.fiche;
         throw new ErreurRequete(!a.terminal?.vivant ? `${nom} n'est pas allumé`
           : !a.vie.pret ? `${nom} n'a pas fini de démarrer : une question attend peut-être dans son terminal`
-          : a.vie.demandes.length ? `${nom} attend une réponse dans son terminal : ${a.vie.question}`
+          : a.vie.question ? `${nom} attend une réponse dans son terminal : ${a.vie.question}`
           : `la saisie de ${nom} n'est pas libre : un brouillon ou une question y est ouvert`);
       }
       await dors(100);
@@ -267,7 +268,7 @@ export class Agents {
     const refus = applique && !a.retard ? this.regles?.juger(a.fiche, s) ?? null : null;
     if (refus && s.signal === "fin-de-tour") s = { ...s, signal: "fin-refusee" };
     if (s.signal === "fin-de-tour" || (s.signal === "allume" && s.source === "resume" && a.relire)) {
-      s = { ...s, question: this.regles?.question(a.fiche) ?? null };
+      s = { ...s, ...this.regles?.repos(a.fiche) };
     }
     const vie = applique ? suivant(a.vie, s) : a.vie;
     const change = vie !== a.vie;
@@ -370,6 +371,10 @@ export class Agents {
     this.#journal({ heure: heure(), agent: a.fiche.nom, signal: "fin-programme", etat: vie.etat, code: fin.code ?? null, tue: fin.signal ?? null });
     this.#poser(a, vie);
     this.regles?.fin(a.fiche);
+    // Ceux qui attendaient cet agent n'attendent plus personne.
+    for (const autre of this.#agents.values()) {
+      if (autre.vie.ailleurs) this.#poser(autre, suivant(autre.vie, { signal: "fin-de-tour", ...this.regles?.repos(autre.fiche) }));
+    }
     if (vie.etat === "interrompu") this.emettre("alerte", { type: "interrompu", agent: { ...a.fiche } });
   }
 

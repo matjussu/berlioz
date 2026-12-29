@@ -2,9 +2,12 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { Agents } from "./agents.mjs";
+import { Aujourdhui } from "./aujourdhui.mjs";
+import { Automatisations } from "./automatisations.mjs";
 import { ouvrirFenetres } from "./fenetre.mjs";
 import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
+import { gestesLecture } from "./lecture.mjs";
 import { gestesNotes } from "./notes.mjs";
 import { gestesGraphe } from "./graphe.mjs";
 import { gestesProjets } from "./projets.mjs";
@@ -13,6 +16,7 @@ import { gestesReglages } from "./reglages.mjs";
 import { ouvrirPorte, porteOccupee, viderAttente } from "./porte.mjs";
 import { texte } from "./protocole.mjs";
 import { ouvrirTerminal } from "./terminal.mjs";
+import { Trousseau } from "./trousseau.mjs";
 
 const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
 
@@ -29,10 +33,11 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
 
   const regles = new Regles({ lieux: l, agents, emettre, noter, sabotage });
   agents.regles = regles;
+  const aujourdhui = new Aujourdhui({ lieux: l, trousseau: new Trousseau(l.dossier), emettre, noter });
+  const automatisations = new Automatisations({ lieux: l, agents, emettre, noter, sabotage, demander: (c, s) => cc.demander(c, s) });
   const gestesMission = {
     "mission.lire": (p) => regles.lireFiche(texte(p, "agent")),
     "mission.terminer": (p) => regles.terminer(texte(p, "agent")),
-    "capot.lire": (p) => agents.decrire(texte(p, "agent")),
     "courrier.lister": (p) => regles.courrier.lister(p),
   };
 
@@ -45,7 +50,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()?.nom), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   const porte = await ouvrirPorte(l.porte, (e) => (e.genre === "demande" ? regles.demander(e) : agents.recevoir(e)), noter);
@@ -54,11 +59,16 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
 
   regles.auDemarrage();
   const reprise = agents.reprendreTous();
+  aujourdhui.demarrer();
+  // Les agents d'abord : un rattrapage ne doit pas en rallumer un que la reprise allait rallumer.
+  reprise.then(() => automatisations.demarrer());
   return {
     port: fenetres.port, jeton, agents, reprise,
     async arreter() {
       clearInterval(minuterie);
       regles.arreter();
+      aujourdhui.arreter();
+      automatisations.arreter();
       await agents.arreter();
       porte.fermer();
       fenetres.fermer();
