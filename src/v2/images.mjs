@@ -1,5 +1,5 @@
 // Les images du README, sur les données d'exemple : `VERIFY_KIT=<dossier du harnais> pnpm images:v2`.
-// L'heure est fixée et les animations arrêtées : deux passages sur le même dessin se valent.
+// Le jour et l'heure sont fixés, les animations arrêtées : deux passages sur le même dessin se valent.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,9 @@ import { launchPage } from "./verify/kit.mjs";
 
 const racine = fileURLToPath(new URL("../..", import.meta.url));
 const sortie = path.join(racine, "docs/v2/images");
-const HEURE = new Date(2026, 11, 29, 14, 50);
+const HEURE = new Date("2026-12-29T14:50:00+01:00");
+// À côté d'une fiche, la liste des agents tient entière : aucune ligne coupée.
+const AVEC_FICHE = 934;
 
 const ouvrir = async (page, nom) => {
   await page.locator(`[data-agent="${nom}"] button`).first().click();
@@ -18,9 +20,10 @@ const IMAGES = [
   // Plus haut que les autres : les agents au travail sont en bas de la liste.
   { nom: "1-accueil", hauteur: 1160 },
   { nom: "1-accueil-sombre", hauteur: 1160, sombre: true },
-  { nom: "2-fiche-terminal", poser: (p) => ouvrir(p, "boutique-5") },
+  { nom: "2-fiche-terminal", hauteur: AVEC_FICHE, poser: (p) => ouvrir(p, "boutique-5") },
   {
     nom: "3-mission",
+    hauteur: AVEC_FICHE,
     poser: async (p) => {
       await ouvrir(p, "boutique-5");
       await p.getByRole("tab", { name: "Mission" }).click();
@@ -70,6 +73,7 @@ try {
     await page.addStyleTag({ content: ".v2-exemple { display: none !important; }" });
     await page.mouse.move(720, hauteur - 1);
     await page.waitForTimeout(700);
+    if (await page.evaluate(() => [...document.querySelectorAll(".v2-lignes")].some((l) => l.scrollHeight > l.clientHeight + 1))) throw new Error(`${nom} : la liste des agents est coupée, change la hauteur`);
     const fichier = path.join(sortie, `${nom}.png`);
     await page.screenshot({ path: fichier, caret: "hide" });
     if (erreurs.length) throw new Error(`${nom} : ${erreurs.join(" | ")}`);

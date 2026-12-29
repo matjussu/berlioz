@@ -75,6 +75,10 @@ try {
   await verifier(".v2-terminal", "et Échap");
   await appuyer("F6");
   await verifier('[role="tab"][aria-selected="true"]', "F6 en sort, sur l'onglet lu");
+  await appuyer("Tab");
+  await verifier('[aria-label="détail du contexte"]', "Tab saute le terminal, vers le détail du contexte");
+  await appuyer("Shift+Tab");
+  await verifier('[role="tab"][aria-selected="true"]', "Maj+Tab revient à l'onglet");
   await appuyer("ArrowRight");
   check((await page.getByRole("tab", { selected: true }).innerText()).toLowerCase() === "mission", "la flèche passe à l'onglet Mission");
   await verifier('[role="tab"][aria-selected="true"]', "et le focus le suit");

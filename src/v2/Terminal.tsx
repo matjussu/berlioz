@@ -85,7 +85,11 @@ export const Terminal = forwardRef<
     ]).finally(() => {
       if (!vivant || !refBoite.current) return;
       term.open(refBoite.current);
-      term.textarea?.setAttribute("aria-label", `Terminal de ${nom}. F6 pour en sortir.`);
+      if (term.textarea) {
+        term.textarea.setAttribute("aria-label", `Terminal de ${nom}. F6 pour en sortir.`);
+        // Hors du parcours de Tab, qu'il ne rendrait pas : on y entre par F6, par son onglet ou d'un clic.
+        term.textarea.tabIndex = -1;
+      }
       fit.fit();
       refTerm.current = term;
       refFit.current = fit;
