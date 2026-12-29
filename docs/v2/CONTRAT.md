@@ -25,11 +25,11 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 ```
 ~/Berlioz/
-  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions
+  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`
   agents/<nom>/
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
-    terminal.log          dernières lignes du terminal, pour le réafficher
+    terminal.log          dernières lignes du terminal, ou sa dernière page en plein écran, pour le réafficher
     programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation ;
                           `tour` : un tour est commencé et pas fini ; `relance` : heure du dernier « Reprends »
     accord.json           le dossier réel où l'utilisateur a accepté cet agent (section 12)
@@ -326,6 +326,14 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358. La forme de réponse du signal Stop (`hookSpecificOutput.additionalContext`) date de la 2.1.163 d'après le même journal, et le programme de la 2.1.232 la porte ; aucun tour n'y a été joué.
 - `session [install|remove|show]` : démarrer avec la session de l'utilisateur, une fois Berlioz installé. Linux : `berlioz.service` est écrit dans le dossier d'installation, et `systemctl --user enable` pose lui-même ses liens. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. L'unité ne lance que `berlioz service` et ne garde aucune valeur : elles sont dans `lanceur.conf`. **Prouvé** le 29/12 dans un gestionnaire systemd à part (`recette/session.sh`) : poser, rouvrir la session, mettre à jour, refuser une version cassée, retirer. Tout tué d'un coup puis revenu sans doublon : `recette/durable.mjs`. Sur un Mac, même suite dans `recette/installation-mac.mjs`, le fichier chargé dans launchd sous une étiquette d'essai. Le vrai redémarrage du PC et l'ouverture d'une vraie session de Mac : **à essayer**.
 - `diagnostic` : les valeurs figées, puis ce que Berlioz trouve vraiment avec elles (Node, Claude Code et sa version, compte connecté ou non, service, page, bibliothèques de la fenêtre, démarrage avec la session, trousseau). Code 1 s'il y a quelque chose à corriger. Ni jeton, ni adresse de compte, ni valeur ajoutée à la main : seuls les noms de celles-ci.
+
+**L'affichage des agents**. Berlioz lance Claude Code en plein écran (`CLAUDE_CODE_NO_FLICKER=1`, dans l'environnement de l'agent seulement) : un clic place le curseur dans la saisie, sans rien avoir à taper. Rien n'est écrit chez l'utilisateur, ses autres sessions ne changent pas.
+
+- `"plein_ecran": false` dans `berlioz.json` rend l'affichage classique, au prochain allumage de chaque agent. Pas d'écran pour ce réglage.
+- S'il a déjà choisi, Berlioz ne pose rien : `tui` dans ses réglages Claude Code ou ceux du projet, `CLAUDE_CODE_NO_FLICKER` ou `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN` dans son environnement ou dans la clé `env` de ces réglages.
+- La souris est alors à Claude Code : un clic sur un choix de permission vaut réponse, aussitôt (mesuré le 29/12). Maj+glisser garde la sélection du terminal.
+- En plein écran, un programme ne redessine que ce qui change, et efface tout en sortant. Le service rejoue donc une photo de l'écran : à une fenêtre qui s'attache quand le début de son tampon a été jeté, et pour un agent éteint, qui montre sa dernière page, sans l'historique au-dessus.
+- Affichage en préversion chez Anthropic, déjà d'office pour qui a commencé Claude Code à partir du 6 mai 2026, d'après sa documentation lue le 29/12. Mac : pas essayé.
 
 **L'installation** (`paquet/`). Tout est sous `~/.local/share/berlioz/` :
 

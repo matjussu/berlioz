@@ -168,13 +168,19 @@ export const programmeDe = (adresse) => Number(/^uds:.*\/(\d+)\.sock$/.exec(adre
 // La saisie de Claude Code : une ligne « ❯ » en premiere colonne entre deux filets. Dans une question
 // ouverte, le « ❯ » d'un choix est decale et aucun filet ne le suit (ecrans releves le 29/12/2026).
 const FILET = /^─{10,}/;
+// En plein ecran, une saisie trop haute defile : son filet devient « ─── ↑ 13 more ─── », et le « ❯ » est au-dessus.
+const BORD = /^─+(?: [↑↓] \d+ more ─+)?/;
+const largeur = (l) => BORD.exec(l.texte)?.[0].length ?? 0;
+const estBord = (l) => largeur(l) >= 10;
 function saisie({ lignes, curseur }) {
   let bas = -1;
-  for (let y = lignes.length - 1; y > curseur.y; y--) if (FILET.test(lignes[y].texte)) bas = y;
+  for (let y = lignes.length - 1; y > curseur.y; y--) if (estBord(lignes[y])) bas = y;
   let haut = curseur.y;
-  while (haut >= 0 && !FILET.test(lignes[haut].texte)) haut--;
-  if (bas < 0 || haut < 0 || !lignes[haut + 1].texte.startsWith("❯")) return null;
-  return { vif: lignes.slice(haut + 1, bas).map((l) => l.vif).join("").slice(1), curseur };
+  while (haut >= 0 && !estBord(lignes[haut])) haut--;
+  if (bas < 0 || haut < 0 || !(lignes[haut + 1].texte.startsWith("❯") || /^─+ ↑/.test(lignes[haut].texte))) return null;
+  // En plein ecran, Claude Code dessine sa mascotte a droite de la saisie : elle s'arrete ou s'arrete son filet.
+  const large = largeur(lignes[bas]);
+  return { vif: lignes.slice(haut + 1, bas).map((l) => l.vif.slice(0, l.colonnes?.[large] ?? large)).join("").slice(1), curseur };
 }
 
 export function saisieLibre(ecran) {
@@ -231,6 +237,9 @@ export function lireJauge(c) {
 // saisie ; seul « \r » envoie.
 export const texteTapable = (t) =>
   t.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, "");
+
+// Les deux variables par lesquelles un utilisateur choisit son affichage (le reglage `tui` est la troisieme facon).
+const AFFICHAGE = ["CLAUDE_CODE_NO_FLICKER", "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"];
 
 // L'environnement d'une session Claude Code ne doit pas passer a celles que le service lance :
 // elles se prendraient pour ses filles. Noms releves le 29/12/2026 dans une session 2.1.358.
@@ -514,14 +523,19 @@ export class ClaudeCode {
 
   // ---- interne ----
 
-  #demarrer(agent, consigne, args, { colonnes, lignes, tenus = [], commandes = [] } = {}) {
+  #demarrer(agent, consigne, args, { colonnes, lignes, tenus = [], commandes = [], pleinEcran = true } = {}) {
     const programme = this.#programme();
     const l = this.#lieux.agent(agent.nom);
-    const ligneEtat = this.#ligneEtatUtilisateur(agent.dossier);
+    const reglages = this.#reglagesUtilisateur(agent.dossier);
+    const ligneEtat = reglages.map((r) => r.statusLine).find((s) => s?.command) ?? null;
     ecrireJson(l.reglages, reglagesAgent({ ligneEtat, tenus, commandes }));
     const env = this.#envPropre();
+    // Le plein ecran donne la souris a Claude Code : un clic place le curseur dans la saisie. Par une variable,
+    // rien n'est ecrit chez l'utilisateur, et ses autres sessions ne changent pas. S'il a choisi, on n'y touche pas.
+    const choisi = [env, ...reglages.map((r) => r.env)].some((e) => AFFICHAGE.some((n) => e?.[n])) || reglages.some((r) => r.tui);
     Object.assign(env, {
       COLORTERM: "truecolor",
+      ...(choisi ? {} : { CLAUDE_CODE_NO_FLICKER: pleinEcran ? "1" : "0" }),
       BERLIOZ_PORTE: this.#lieux.porte,
       BERLIOZ_ATTENTE: this.#lieux.attente,
       BERLIOZ_AGENT: agent.nom,
@@ -552,17 +566,14 @@ export class ClaudeCode {
   }
 
   // Lecture seule, dans l'ordre de priorite de Claude Code : dossier local, dossier, utilisateur.
-  #ligneEtatUtilisateur(dossier) {
-    for (const f of [
+  #reglagesUtilisateur(dossier) {
+    return [
       path.join(dossier, ".claude", "settings.local.json"),
       path.join(dossier, ".claude", "settings.json"),
       path.join(this.config, "settings.json"),
-    ]) {
-      let ligne = null;
-      try { ligne = lireJson(f)?.statusLine; } catch { /* reglages illisibles : Claude Code le dira */ }
-      if (ligne?.command) return ligne;
-    }
-    return null;
+    ].flatMap((f) => {
+      try { return lireJson(f) ?? []; } catch { return []; /* reglages illisibles : Claude Code le dira */ }
+    });
   }
 
   // Pendant un tour, on surveille la conversation : c'est la seule trace d'une interruption faite

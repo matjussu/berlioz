@@ -217,19 +217,42 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const pousses = [];
   const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
   const { liens: departs, ...reste } = g["reglages.lire"]();
-  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [] });
+  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true });
   assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
-  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], apparence: { theme: "nuit" } });
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
-    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } },
+    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } }, { plein_ecran: "false" },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
   assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
   assert.ok(pousses.length && pousses.every(([e]) => e === "reglages.change"));
   assert.equal(pousses.at(-1)[1], g["reglages.lire"]().liens.length);
+});
+
+test("plein ecran : a l'extinction, les fenetres attachees retrouvent la derniere page", async () => {
+  const { agents, h, l, evenements } = monter();
+  const { nom } = agents.ouvrir({ type: "travail" });
+  h.lances.at(-1).page = () => "SA PAGE";
+  evenements.length = 0;
+  await agents.eteindre(nom);
+  await attendre(() => evenements.some(([e, p]) => e === "terminal.sortie" && p.nom === nom && p.donnees === "\x1bcSA PAGE"));
+  assert.equal(fs.readFileSync(l.agent(nom).journalTerminal, "utf8"), "SA PAGE");
+});
+
+test("plein ecran : d'office, coupe par berlioz.json, et jamais bloque par un fichier abime", () => {
+  const { l, agents, h } = monter();
+  const vu = () => { agents.ouvrir({ type: "travail" }); return h.lances.at(-1).options.pleinEcran; };
+  assert.equal(vu(), true);
+  ecrireJson(l.reglages, { plein_ecran: false });
+  assert.equal(vu(), false);
+  const notes = [];
+  agents.noter = (m) => notes.push(m);
+  fs.writeFileSync(l.reglages, "{");
+  assert.equal(vu(), true);
+  assert.match(notes.join(), /damaged/);
 });
 
 test("graphe : une place par agent, gardee sur disque", () => {

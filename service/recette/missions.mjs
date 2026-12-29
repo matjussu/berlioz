@@ -1,7 +1,7 @@
 // Recette des missions, sur de vrais Claude Code (cinq au plus a la fois, environ deux minutes,
 // modele haiku). Deux missions avancent en meme temps, pour ne pas doubler la duree.
 //
-//   node service/recette/missions.mjs
+//   node service/recette/missions.mjs     (RECETTE_AFFICHAGE=classique : hors du plein ecran)
 //
 // Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-missions, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT). Leviers de
 // falsification : BERLIOZ_SABOTAGE=controle-muet (aucun controle de fin de tour) ou courrier-ouvert

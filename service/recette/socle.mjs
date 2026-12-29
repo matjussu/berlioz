@@ -1,6 +1,6 @@
 // Recette du socle, sur de vrais Claude Code (environ une minute, modele haiku).
 //
-//   node service/recette/socle.mjs
+//   node service/recette/socle.mjs        (RECETTE_AFFICHAGE=classique : hors du plein ecran)
 //
 // Elle vide et reutilise /tmp/berlioz-essais-moteur/recette, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT), sans les serveurs MCP
 // ni les reglages de l'utilisateur. Leviers de falsification : BERLIOZ_SABOTAGE=reprise-neuve
@@ -95,6 +95,8 @@ async function jouer() {
   verifier(eteint.etat === "eteint" && !f.evenements.some((e) => e.event === "alerte"), "éteint, sans alerte", eteint.etat);
   const raison = signaux().findLast((s) => s.signal === "eteint")?.raison;
   verifier(raison === "prompt_input_exit", "fermeture propre, sans forcer", raison);
+  const { tampon } = await f.demander("terminal.attacher", { nom, colonnes: 100, lignes: 30 });
+  verifier(lisible(tampon).includes(MOT) && !/\x1b\[\?100[0-3]h(?![^]*\x1b\[\?100[0-3]l)/.test(tampon), "éteint, sa dernière page reste lisible et ne prend pas la souris", `${tampon.length} caractères`);
 }
 
 await b.jouer(jouer);

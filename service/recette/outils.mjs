@@ -13,6 +13,9 @@ const PROGRAMME = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.met
 export const PORT = Number(process.env.RECETTE_PORT || 8792);
 const NOM = process.env.RECETTE_NOM || "moteur";
 const LIEU = path.resolve(process.env.RECETTE_DOSSIER || "/tmp/berlioz-essais-moteur");
+// L'affichage de Claude Code chez les agents d'essai : « plein » (celui de Berlioz) ou « classique ».
+export const AFFICHAGE = process.env.RECETTE_AFFICHAGE || "plein";
+if (!["plein", "classique"].includes(AFFICHAGE)) throw new Error("RECETTE_AFFICHAGE : plein ou classique");
 if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("RECETTE_PORT : un port est attendu");
 if (!/^[a-z][a-z0-9-]*$/.test(NOM)) throw new Error("RECETTE_NOM : minuscules, chiffres et tirets attendus");
 // Un agent lance sous le dossier personnel chargerait les reglages et les serveurs de l'utilisateur.
@@ -51,7 +54,7 @@ export const lisible = (t) => t.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").
 
 export function banc({ dossier, port, permission, args = [] }) {
   const t0 = Date.now();
-  const b = { service: null, echecs: 0, sortie: "" };
+  const b = { service: null, echecs: 0, sortie: "", affichages: new Set() };
 
   b.verifier = (vrai, quoi, detail = "") => {
     if (!vrai) b.echecs++;
@@ -60,6 +63,11 @@ export function banc({ dossier, port, permission, args = [] }) {
   };
 
   b.lancerService = (env = {}) => {
+    if (AFFICHAGE === "classique") {
+      const reglages = path.join(dossier, "berlioz.json");
+      fs.mkdirSync(dossier, { recursive: true });
+      fs.writeFileSync(reglages, JSON.stringify({ ...(fs.existsSync(reglages) ? JSON.parse(fs.readFileSync(reglages, "utf8")) : {}), plein_ecran: false }));
+    }
     b.service = spawn(process.execPath, [PROGRAMME], {
       stdio: ["ignore", "pipe", "pipe"],
       env: {
@@ -136,7 +144,12 @@ export function banc({ dossier, port, permission, args = [] }) {
       await dors(300);
       await f.demander("terminal.frappe", { nom, donnees: "\r" });
     }
-    return attendre(allume, 15_000);
+    const signal = await attendre(allume, 15_000);
+    // Sans ce controle, une recette « en plein ecran » pourrait etre jouee en classique sans que rien le dise.
+    const vu = await attendre(() => f.ecrans[nom]?.includes("\x1b[?1049h"), AFFICHAGE === "plein" ? 10_000 : 1) ? "plein" : "classique";
+    if (signal && vu !== AFFICHAGE) b.verifier(false, `affichage ${AFFICHAGE}`, `${nom} : ${vu}`);
+    b.affichages.add(vu);
+    return signal;
   };
 
   b.jouer = async (recette, limite = 230_000) => {
@@ -149,7 +162,7 @@ export function banc({ dossier, port, permission, args = [] }) {
     clearTimeout(garde);
     b.service?.kill("SIGTERM");
     await b.service?.sorti;
-    console.log(`\n${b.echecs ? `${b.echecs} échec(s)` : "Tout est vert"}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    console.log(`\n${b.echecs ? `${b.echecs} échec(s)` : "Tout est vert"}, ${((Date.now() - t0) / 1000).toFixed(0)} s, affichage ${[...b.affichages].join(" et ") || "non regardé"}`);
     process.exit(b.echecs ? 1 : 0);
   };
   return b;
