@@ -17,8 +17,8 @@ test("t'attend, puis libre, puis démarre, puis travaille", () => {
 
 test("le principal est premier même quand un autre attend, et même éteint", () => {
   for (const etat of ["travaille", "eteint"]) {
-    const l = [fiche("a", "t-attend"), fiche("jarvis", etat, { type: "principal" })];
-    assert.deepEqual(tetes(l), ["jarvis", "a"]);
+    const l = [fiche("a", "t-attend"), fiche("principal", etat, { type: "principal" })];
+    assert.deepEqual(tetes(l), ["principal", "a"]);
   }
 });
 
@@ -80,8 +80,8 @@ test("un équipier dont l'agent n'est plus à l'écran garde sa ligne", () => {
 });
 
 test("un équipier se nomme sans répéter son agent", () => {
-  assert.equal(nomCourt(equipier("berlioz-1.claudette-1", "berlioz-1", "libre")), "claudette-1");
-  assert.equal(nomCourt(fiche("berlioz-1", "libre")), "berlioz-1");
+  assert.equal(nomCourt(equipier("boutique-5.maquettiste-1", "boutique-5", "libre")), "maquettiste-1");
+  assert.equal(nomCourt(fiche("boutique-5", "libre")), "boutique-5");
 });
 
 test("un geste s'ajoute au bon agent, ceux de plus de dix minutes sortent", () => {

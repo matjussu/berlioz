@@ -72,7 +72,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
     }));
 }
 
-/** « berlioz-1.claudette-1 » se lit « claudette-1 » sous berlioz-1. */
+/** « boutique-5.maquettiste-1 » se lit « maquettiste-1 » sous boutique-5. */
 export const nomCourt = (a: Pick<FicheAgent, "nom" | "parent">): string =>
   a.parent && a.nom.startsWith(`${a.parent}.`) ? a.nom.slice(a.parent.length + 1) : a.nom;
 

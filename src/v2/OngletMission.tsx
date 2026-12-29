@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { LIBELLE_ETAT, nomCourt } from "./agents";
 import { court } from "./chemin";
+import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
 import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, ligneJournal, moment } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
@@ -35,6 +36,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   onTerminer: () => void;
 }) {
   const [demande, setDemande] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(demande);
   const { t } = useHeureMinute();
   const faits = mission.faits;
   if (faits?.etat === "close") {
@@ -50,15 +52,15 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   if (!demande) {
     return (
       <div className="v2-terminer">
-        <button type="button" data-action="terminer" onClick={() => setDemande(true)} className="rk-btn-2">
+        <button ref={bouton} type="button" data-action="terminer" onClick={() => setDemande(true)} className="rk-btn-2">
           Terminer la mission
         </button>
       </div>
     );
   }
   return (
-    <div className="v2-terminer" role="group" aria-label="Terminer la mission">
-      <p>
+    <div className="v2-terminer" role="group" aria-label="Terminer la mission" onKeyDown={surEchap(() => setDemande(false))}>
+      <p id="terminer-dit">
         {faits?.sans_fin
           ? "L'agent et ses équipiers s'éteignent."
           : "L'agent écrit son compte rendu, puis s'éteint avec ses équipiers."}
@@ -67,14 +69,14 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
         type="button"
         data-action="confirmer-fin"
         onClick={() => {
-          setDemande(false);
           onTerminer();
+          setDemande(false);
         }}
         className="rk-btn-2 v2-btn-plein"
       >
         Terminer
       </button>
-      <button type="button" autoFocus onClick={() => setDemande(false)} className="rk-btn-2">
+      <button type="button" autoFocus aria-describedby="terminer-dit" onClick={() => setDemande(false)} className="rk-btn-2">
         Annuler
       </button>
     </div>
@@ -95,7 +97,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
   const { t } = useHeureMinute();
   if (!mission) {
     return (
-      <div role="tabpanel" className="v2-bientot">
+      <div className="v2-bientot">
         Cet agent n'a pas de fiche de mission.
       </div>
     );
@@ -105,7 +107,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
   const equipiers = faits?.equipiers ?? [];
   return (
     <>
-      <div role="tabpanel" tabIndex={0} className="v2-panneau">
+      <div role="region" aria-label="Fiche de mission" tabIndex={0} className="v2-panneau">
         {agent.etat === "t-attend" && agent.question && (
           <p className="v2-question">
             <strong>T'attend</strong>

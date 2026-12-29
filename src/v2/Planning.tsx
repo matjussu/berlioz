@@ -3,6 +3,7 @@
 
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import type { Missions } from "./mission";
+import { Nom } from "./Nom";
 import { lignesPlanning } from "./planning-lignes";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { EnLigne } from "./Texte";
@@ -36,6 +37,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
   const lignes = lignesPlanning(agents, missions);
   return (
     <main data-surface="planning" className="v2-planning">
+      <h1 className="sr-only">Planning</h1>
       {lignes.length === 0 ? (
         <p className="v2-vide">Aucune mission ouverte. Ouvre un agent depuis l'accueil et donne-lui un travail : ses tâches se rangeront ici.</p>
       ) : (
@@ -53,7 +55,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
                   <AgentAvatar slug={agent.nom} taille={32} etat={cadreAvatar(agent.etat)} />
                   <span className="min-w-0">
-                    <span className="v2-planning-nom">{agent.nom}</span>
+                    <span className="v2-planning-nom"><Nom>{agent.nom}</Nom></span>
                     {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat etat={agent.etat} />}
                   </span>
                 </button>

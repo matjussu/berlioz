@@ -70,7 +70,7 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
   const { valeur: c, erreur } = useLecture<Definition>(service, "capot.lire", JSON.stringify({ agent: agent.nom }), "agent.change mission.change");
   if (!c) {
     return (
-      <div role="tabpanel" className="v2-bientot">
+      <div className="v2-bientot">
         {erreur ?? ""}
       </div>
     );
@@ -80,7 +80,7 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
   const attendu = !c.constate && c.mcp === null;
   const effort = libelleEffort(agent.jauge);
   return (
-    <div role="tabpanel" tabIndex={0} className="v2-panneau">
+    <div role="region" aria-label="Sous le capot" tabIndex={0} className="v2-panneau">
       {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}
       {attendu && <p className="v2-capot-attente">Claude Code dit ce qu'il a chargé à son premier message. La liste sera complète à ce moment-là.</p>}
       <Bloc titre="Ce que cet agent lit au démarrage" note="dans cet ordre">

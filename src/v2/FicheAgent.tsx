@@ -1,12 +1,14 @@
 // La fiche d'un agent : qui il est, où il en est, et son terminal.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "@/components/roster/NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
 import { Capot } from "./Capot";
+import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
 import { bande, missionsOuvertes, type MissionOuverte } from "./mission";
+import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
@@ -35,6 +37,7 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
 }) {
   const [role, setRole] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const champ = useRetour<HTMLInputElement>(enCours);
   const allumer = async (e: FormEvent) => {
     e.preventDefault();
     if (!role.trim() || enCours) return;
@@ -44,13 +47,13 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
     if (fiche) setRole("");
   };
   return (
-    <div className="v2-equipiers">
+    <>
       <ul>
         {equipiers.map((e) => (
           <li key={e.nom}>
             <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-equipier">
               <AgentAvatar slug={e.nom} taille={24} etat={cadreAvatar(e.etat)} />
-              <span className="v2-equipier-nom">{nomCourt(e)}</span>
+              <span className="v2-equipier-nom" title={e.nom}>{nomCourt(e)}</span>
               <PuceEtat etat={e.etat} />
             </button>
           </li>
@@ -58,6 +61,7 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
       </ul>
       <form onSubmit={(e) => void allumer(e)} className="v2-allumer">
         <input
+          ref={champ}
           value={role}
           onChange={(e) => setRole(e.target.value)}
           disabled={!allumable || enCours}
@@ -69,7 +73,7 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
           {enCours ? "Allumage…" : "Allumer un équipier"}
         </button>
       </form>
-    </div>
+    </>
   );
 }
 
@@ -118,7 +122,7 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
             <li key={agent.nom}>
               <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
                 <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
-                <span className="v2-ouverte-nom">{agent.nom}</span>
+                <span className="v2-ouverte-nom"><Nom>{agent.nom}</Nom></span>
                 <span className="v2-equipier-nom" title={mission.sections.objectif}>
                   {mission.sections.objectif || <span className="v2-rien">Pas encore d'objectif</span>}
                 </span>
@@ -163,7 +167,7 @@ function Pied({
               <span data-chiffre="contexte">{Math.round(pct)} %</span>
             </>
           )}
-          <button type="button" disabled={!actif} onClick={() => onCommande("/context")} className="v2-lien">
+          <button type="button" disabled={!actif} aria-label="détail du contexte" onClick={() => onCommande("/context")} className="v2-lien">
             détail
           </button>
         </span>
@@ -174,7 +178,7 @@ function Pied({
           <span data-chiffre="modele" className="truncate">
             {modele ?? <NonMesure quoi="Modèle" />}
           </span>
-          <button type="button" disabled={!actif} onClick={() => onCommande("/model")} className="v2-lien">
+          <button type="button" disabled={!actif} aria-label="changer de modèle" onClick={() => onCommande("/model")} className="v2-lien">
             changer
           </button>
         </span>
@@ -211,6 +215,28 @@ export function FicheAgent({
   const refTerminal = useRef<PriseTerminal>(null);
 
   const [aConfirmer, setAConfirmer] = useState(false);
+  const bascule = useRetour<HTMLButtonElement>(geste || aConfirmer);
+  const boutonEquipiers = useRetour<HTMLButtonElement>(voirEquipiers);
+  const refOnglets = useRef<HTMLDivElement>(null);
+  const auClavier = useRef(false);
+  const ongletLu = () => refOnglets.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+
+  // Ouverte sur le courrier ou la mission, la fiche n'a pas de terminal pour prendre le focus.
+  useEffect(() => {
+    if (demande?.nom === agent.nom && demande.onglet !== "terminal") refOnglets.current?.querySelector<HTMLElement>(`#onglet-${demande.onglet}`)?.focus();
+  }, [demande, agent.nom]);
+
+  // F6 passe du terminal aux onglets, et y ramène d'où que l'on soit dans la fenêtre.
+  useEffect(() => {
+    const touche = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "F6" || document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      if (onglet !== "terminal" || document.activeElement?.closest(".v2-terminal")) ongletLu()?.focus();
+      else refTerminal.current?.prendreLaMain();
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [onglet]);
 
   const equipiers = equipiersDe(agents, agent.nom);
   const mission = service.missions[agent.nom];
@@ -220,6 +246,21 @@ export function FicheAgent({
   // Seul un agent de travail a une fiche de mission (contrat, section 3).
   const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
   const arrete = agent.etat === "eteint" || agent.etat === "interrompu";
+
+  const lire = (o: Onglet) => {
+    setOnglet(o);
+    setAvec(null);
+  };
+  const auxFleches = (e: KeyboardEvent) => {
+    const i = onglets.findIndex((o) => o.id === onglet);
+    const vers = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: onglets.length - 1 }[e.key];
+    if (vers === undefined) return;
+    e.preventDefault();
+    auClavier.current = true;
+    const o = onglets[(vers + onglets.length) % onglets.length];
+    lire(o.id);
+    refOnglets.current?.querySelector<HTMLElement>(`#onglet-${o.id}`)?.focus();
+  };
 
   const basculer = async () => {
     // Le principal tient la mémoire des autres : on ne l'éteint pas d'un clic perdu.
@@ -242,8 +283,8 @@ export function FicheAgent({
         <div className="rk-fiche-ligne v2-tete-ligne">
           <AgentAvatar slug={agent.nom} taille={40} etat={cadreAvatar(agent.etat)} />
           <div className="min-w-0 flex-1">
-            <h2 className="rk-fiche-nom v2-nom">{agent.nom}</h2>
-            <div className="rk-fiche-desc v2-type">
+            <h2 className="rk-fiche-nom v2-nom"><Nom>{agent.nom}</Nom></h2>
+            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Équipier de ${agent.parent}` : undefined}>
               {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
             </div>
             {attend && (
@@ -257,9 +298,10 @@ export function FicheAgent({
           </div>
           <PuceEtat etat={agent.etat} />
         </div>
-        <div className="rk-fiche-actions v2-gestes">
+        <div className="rk-fiche-actions v2-gestes" onKeyDown={aConfirmer ? surEchap(() => setAConfirmer(false)) : undefined}>
           {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
           {!(arrete && mission?.faits?.etat === "close") && <button
+            ref={bascule}
             type="button"
             data-action="basculer"
             disabled={geste}
@@ -270,12 +312,13 @@ export function FicheAgent({
             {arrete ? "Rallumer" : aConfirmer ? "Éteindre ?" : "Éteindre"}
           </button>}
           {aConfirmer && (
-            <button type="button" autoFocus onClick={() => setAConfirmer(false)} className="rk-btn-2">
+            <button type="button" autoFocus aria-label="Annuler, laisser l'agent principal allumé" onClick={() => setAConfirmer(false)} className="rk-btn-2">
               Annuler
             </button>
           )}
           {agent.type === "travail" && mission?.faits?.etat !== "close" && (
             <button
+              ref={boutonEquipiers}
               type="button"
               aria-expanded={voirEquipiers}
               onClick={() => setVoirEquipiers((v) => !v)}
@@ -289,12 +332,14 @@ export function FicheAgent({
           </button>
         </div>
         {voirEquipiers && (
-          <Equipiers
-            equipiers={equipiers}
-            allumable={!arrete && service.liaison === "branche"}
-            onOuvrir={onOuvrir}
-            onAllumer={(r) => service.allumerEquipier(agent.nom, r)}
-          />
+          <div className="v2-equipiers" onKeyDown={surEchap(() => setVoirEquipiers(false))}>
+            <Equipiers
+              equipiers={equipiers}
+              allumable={!arrete && service.liaison === "branche"}
+              onOuvrir={onOuvrir}
+              onAllumer={(r) => service.allumerEquipier(agent.nom, r)}
+            />
+          </div>
         )}
       </header>
       {agent.etat === "interrompu" && (
@@ -312,16 +357,22 @@ export function FicheAgent({
         <Bande agent={agent} mission={mission} role={role} />
       )}
 
-      <div role="tablist" aria-label={`Fiche de ${agent.nom}`} className="v2-onglets">
+      <div ref={refOnglets} role="tablist" aria-label={`Fiche de ${agent.nom}`} onKeyDown={auxFleches} className="v2-onglets">
         {onglets.map((o) => (
           <button
             key={o.id}
+            id={`onglet-${o.id}`}
             type="button"
             role="tab"
             aria-selected={o.id === onglet}
+            aria-controls="panneau-fiche"
+            tabIndex={o.id === onglet ? 0 : -1}
+            title={o.id === "terminal" ? "F6 : entrer dans le terminal, et en sortir" : undefined}
             onClick={() => {
-              setOnglet(o.id);
-              setAvec(null);
+              auClavier.current = false;
+              lire(o.id);
+              // Déjà là : le presser y fait entrer.
+              if (o.id === "terminal") refTerminal.current?.prendreLaMain();
             }}
           >
             {o.libelle}
@@ -329,13 +380,14 @@ export function FicheAgent({
         ))}
       </div>
 
+      <div role="tabpanel" id="panneau-fiche" aria-labelledby={`onglet-${onglet}`} className="v2-panneau-fiche">
       {onglet === "terminal" ? (
         <>
-          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} />
+          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} prendre={() => !auClavier.current} />
           {avis && (
             <p role="status" className="v2-avis">
               {avis}
-              <button type="button" onClick={() => setAvis(null)} className="v2-lien">
+              <button type="button" onClick={() => { refTerminal.current?.prendreLaMain(); setAvis(null); }} className="v2-lien">
                 fermer
               </button>
             </p>
@@ -347,7 +399,10 @@ export function FicheAgent({
           mission={mission}
           courrier={courrier}
           enCloture={service.clotures.includes(agent.nom)}
-          onTerminer={() => void service.terminer(agent.nom)}
+          onTerminer={() => {
+            ongletLu()?.focus();
+            void service.terminer(agent.nom);
+          }}
           onCourrier={() => setOnglet("courrier")}
           onOuvrir={onOuvrir}
           ouvrables={agents}
@@ -357,6 +412,7 @@ export function FicheAgent({
       ) : (
         <Capot key={agent.nom} agent={agent} service={service} />
       )}
+      </div>
 
       <Pied
         jauge={agent.jauge}
