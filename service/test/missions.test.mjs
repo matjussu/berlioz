@@ -811,18 +811,22 @@ function monterPanne() {
   return { ...m, ...n, m, ouvrir };
 }
 
-test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce ; une coupure, deux alertes", async () => {
+test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce ; une coupure, deux alertes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const m = monterPanne();
   const a = m.ouvrir();
   const debut = a.couper().quand;
   assert.deepEqual([a.essai(), m.alertes()], [[1, 3, 5], 1]);
   for (const suite of [[2, 3, 15], [3, 3, 45]]) {
     await a.relancer();
+    t.mock.timers.tick(3 * MIN); // un essai rate prend du temps : l'heure de la coupure, elle, ne bouge pas
     assert.equal(a.couper().quand, debut);
     assert.deepEqual([a.essai(), m.alertes()], [suite, 1]);
   }
   await a.relancer();
-  assert.match(a.couper().erreur, /after 3 tries, so Berlioz stopped trying\. Turn this agent on again/);
+  t.mock.timers.tick(3 * MIN);
+  assert.equal(a.couper().quand, debut);
+  assert.match(a.etat().interruption.erreur, /after 3 tries, so Berlioz stopped trying\. Turn this agent on again/);
   assert.deepEqual([a.essai(), m.alertes()], [[null, null, null], 2]);
   assert.deepEqual(a.coupures(), [{ heure: debut, reprise: null, cause: "fournisseur" }]);
   // Un collegue lui ecrit pendant la panne : ni essai de plus, ni alerte de plus.
@@ -836,8 +840,14 @@ test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce
   await m.agents.rallumer(a.nom);
   await attendre(() => a.t.tape.split("Une erreur de Claude").length === 5);
   a.dire("message", { auteur: "berlioz" });
-  a.couper();
+  t.mock.timers.tick(3 * MIN);
+  assert.equal(a.couper().quand, debut);
+  assert.ok(Date.parse(a.etat().interruption.reprise_prevue) >= Date.now() + 5 * MIN - 1000);
   assert.deepEqual([a.essai()[0], m.alertes(), a.coupures().length], [1, 3, 1]);
+  // L'utilisateur lui ecrit : c'est un autre tour, donc une autre coupure.
+  a.dire("message", { auteur: "utilisateur" });
+  assert.notEqual(a.couper().quand, debut);
+  assert.equal(a.coupures().length, 2);
 });
 
 test("panne de Claude : la reprise se note quand il repond, le compte repart a la fin d'un tour", async () => {
