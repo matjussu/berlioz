@@ -10,7 +10,7 @@ export type Lien = { parent: string; enfant: string };
 
 export const CARTE = { l: 244, h: 92 };
 /** D'un agent de travail au suivant : la carte, le retrait de ses équipiers, et de l'air. */
-const PAS_X = 350;
+const PAS_X = 300;
 const RANG_TRAVAIL = 196;
 const RETRAIT = 44;
 const PREMIER_EQUIPIER = 156;
@@ -110,7 +110,7 @@ export function tracer(p: Pos, e: Pos): Pos[] {
 }
 
 export type Vue = { x: number; y: number; k: number };
-const MARGE = 48;
+const MARGE = 28;
 
 /** En dessous, une carte ne se lit plus. */
 const LISIBLE = 0.62;
