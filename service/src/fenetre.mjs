@@ -5,6 +5,8 @@ import { WebSocketServer } from "ws";
 import { PERDU, echec, evenement, lireRequete, reussite, taille, texte } from "./protocole.mjs";
 import { FENETRE, servir } from "./servir.mjs";
 
+// Une image collee de 10 Mo, en base64, et son enveloppe.
+const RECU_MAX = 16 * 1024 * 1024;
 const RETARD_MAX = 16 * 1024 * 1024;
 
 function jetonJuste(recu, attendu) {
@@ -16,7 +18,7 @@ function jetonJuste(recu, attendu) {
 export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fenetre = FENETRE }) {
   const fenetres = new Map(); // ws -> noms des terminaux attaches
   const serveur = http.createServer(servir(fenetre));
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: RECU_MAX });
 
   serveur.on("upgrade", (req, prise, tete) => {
     let recu = null;

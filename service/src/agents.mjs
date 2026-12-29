@@ -15,6 +15,7 @@ const TYPES = ["principal", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
 const PRET_MS = 15_000;
 const DEMARRAGE_MS = 5000;
+const COLLAGE_MS = 5000;
 const RELANCE_MS = 10 * 60_000;
 const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
@@ -212,6 +213,31 @@ export class Agents {
     try {
       await this.#harnais(a).ecrire(a.fiche, texte, { entree });
       return true;
+    } finally {
+      a.occupe = false;
+    }
+  }
+
+  // Une image de l'utilisateur, posee dans sa saisie comme il l'aurait fait : un brouillon y a le droit, une question
+  // non. `ranger` ecrit le fichier et rend son chemin, une fois tout refus ecarte.
+  async collerImage(nom, ranger) {
+    const a = this.#trouver(nom);
+    // Berlioz y tape peut-etre un message : l'image ne doit pas partir avec lui.
+    for (const limite = Date.now() + COLLAGE_MS; a.occupe && Date.now() < limite; ) await dors(50);
+    const affiche = a.fiche.nom_affiche;
+    if (!a.terminal?.vivant) throw new ErreurRequete(eteint(a));
+    if (!a.vie.pret) throw new ErreurRequete(`${affiche} hasn't finished starting. Wait a moment, then paste the image again.`);
+    if (a.occupe) throw new ErreurRequete(`${affiche} is receiving a message right now. Wait a moment, then paste the image again.`);
+    if (a.vie.demandes.length || !this.#harnais(a).saisieOuverte(a.fiche)) {
+      throw new ErreurRequete(`A question or a menu is open in the terminal of ${affiche}. Answer it or close it, then paste the image again.`);
+    }
+    a.occupe = true;
+    try {
+      const chemin = ranger();
+      if (!(await this.#harnais(a).coller(a.fiche, chemin))) {
+        throw new ErreurRequete(`${affiche} couldn't read this image. If its path shows in the terminal, clear it, then try another image.`);
+      }
+      return { chemin };
     } finally {
       a.occupe = false;
     }

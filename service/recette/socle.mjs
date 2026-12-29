@@ -8,6 +8,7 @@
 // la recette doit alors echouer.
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { PORT, attendre, banc, dors, lieu, lisible, nommer, preparerDossier } from "./outils.mjs";
 
 const DOSSIER = lieu("recette");
@@ -15,6 +16,20 @@ const MOT = `ornithorynque${Math.floor(Math.random() * 900 + 100)}`;
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "manual" });
 const { verifier, signaux, attendrePret } = b;
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+// Une image PNG d'une seule couleur.
+function image([r, v, b], cote = 64) {
+  const bloc = (type, d) => {
+    const corps = Buffer.concat([Buffer.from(type), d]);
+    const [avant, apres] = [Buffer.alloc(4), Buffer.alloc(4)];
+    avant.writeUInt32BE(d.length);
+    apres.writeUInt32BE(zlib.crc32(corps));
+    return Buffer.concat([avant, corps, apres]);
+  };
+  const tete = Buffer.from([0, 0, 0, cote, 0, 0, 0, cote, 8, 2, 0, 0, 0]);
+  const ligne = Buffer.concat([Buffer.alloc(1), Buffer.alloc(cote * 3, Buffer.from([r, v, b]))]);
+  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), bloc("IHDR", tete), bloc("IDAT", zlib.deflateSync(Buffer.concat(Array(cote).fill(ligne)))), bloc("IEND", Buffer.alloc(0))]);
+}
 
 async function jouer() {
   fs.rmSync(DOSSIER, { recursive: true, force: true });
@@ -48,6 +63,8 @@ async function jouer() {
   await f.attendreEtat(nom, "t-attend");
   const question = f.evenements.findLast((e) => e.event === "agent.change")?.params.agent.question;
   verifier(question?.includes("touch essai.txt"), "état t-attend avec sa question", question);
+  const refus = await f.demander("image.coller", { nom, base64: image([255, 0, 0]).toString("base64") }).then(() => null, (e) => e.message);
+  verifier(/A question or a menu is open/.test(refus) && !fs.existsSync(path.join(DOSSIER, "agents", nom, "images")), "une image est refusée pendant la question", refus);
   await dors(700);
   const accord = Date.now();
   await f.demander("terminal.frappe", { nom, donnees: "\r" });
@@ -61,7 +78,20 @@ async function jouer() {
   await dors(4000);
   await f.demander("terminal.frappe", { nom, donnees: "\x1b" });
   verifier(await f.attendreEtat(nom, "libre", 4000), "Échap en plein tour : libre");
+  await dors(1000); // colle a Echap, Ctrl+C ferait une autre touche, et le tour continuerait
   await f.demander("terminal.frappe", { nom, donnees: "\x03" }); // vide la saisie, que Claude Code peut avoir remplie
+
+  console.log("\n3 bis. Une image collée");
+  await dors(500);
+  const [couleur, rvb] = [["rouge", [255, 0, 0]], ["vert", [0, 160, 0]], ["bleu", [0, 0, 255]], ["jaune", [255, 230, 0]]][Math.floor(Math.random() * 4)];
+  const i = signaux().length;
+  const { chemin } = await f.demander("image.coller", { nom, base64: image(rvb).toString("base64") });
+  verifier(fs.existsSync(chemin), "image posée dans la saisie", chemin);
+  await f.demander("terminal.frappe", { nom, donnees: " De quelle couleur est cette image ? Réponds par ce mot seul." });
+  await dors(300);
+  await f.demander("terminal.frappe", { nom, donnees: "\r" });
+  const vue = await attendre(() => signaux().slice(i).find((s) => ["fin-de-tour", "demande"].includes(s.signal)), 45_000);
+  verifier(vue?.signal === "fin-de-tour" && vue.reponse.toLowerCase().includes(couleur), "l'agent la voit, sans demander la permission", `attendu ${couleur}, reçu ${vue?.reponse ?? vue?.question}`);
 
   console.log("\n4. Le service meurt (kill -9), puis revient");
   const avant = (await f.demander("agents.lister"))[0];
