@@ -147,7 +147,8 @@ export function convient(version) {
 
 // La reponse a un signal que Berlioz refuse.
 export function refuser(evenement, raison) {
-  if (evenement === "Stop") return { decision: "block", reason: raison };
+  // Pas `decision: "block"` : l'agent continue aussi, mais son terminal affiche « stop hook problem ».
+  if (evenement === "Stop") return { hookSpecificOutput: { hookEventName: "Stop", additionalContext: raison } };
   if (evenement === "PreToolUse") {
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: raison } };
   }
@@ -253,6 +254,8 @@ export class ClaudeCode {
     }
     throw new Error("Claude Code est introuvable sur cette machine");
   }
+
+  chemin() { try { return this.#programme(); } catch { return null; } }
 
   version() {
     return new Promise((ok) => {

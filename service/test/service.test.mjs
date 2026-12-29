@@ -14,7 +14,7 @@ import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
 import { gestesGraphe } from "../src/graphe.mjs";
 import { gestesNotes } from "../src/notes.mjs";
 import { ouvrirPorte, viderAttente } from "../src/porte.mjs";
-import { ClaudeCode, VERSION_MIN, convient } from "../src/harnais/claude-code.mjs";
+import { ClaudeCode, VERSION_MIN, convient, refuser } from "../src/harnais/claude-code.mjs";
 import { gestesReglages } from "../src/reglages.mjs";
 
 const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
@@ -240,4 +240,9 @@ test("claude-code : version exigee, relue tant qu'elle ne convient pas", async (
   const n = lus();
   await cc.exigence();
   assert.equal(lus(), n);
+});
+
+test("claude-code : un refus de fin de tour n'est pas une erreur de hook", () => {
+  // `decision: "block"` laisse « stop hook problem » dans le terminal (mesure du 29/12/2026).
+  assert.deepEqual(refuser("Stop", "r"), { hookSpecificOutput: { hookEventName: "Stop", additionalContext: "r" } });
 });
