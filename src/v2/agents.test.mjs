@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attendSaLimite, libelleEtat, dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
+import { attendReprise, conclure, libelleEtat, dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
 
 const fiche = (nom, etat, plus = {}) => ({
   nom, etat, type: "travail", dossier: "/x", projet: null, mission: null, parent: null,
@@ -163,17 +163,25 @@ test("un agent que Berlioz relancera reste avec ceux qui travaillent ; les autre
   assert.equal(groupe(coupe({ cause: "memoire" })), 0);
 });
 
-test("entre l'arrêt et l'heure du retour, la ligne ne monte pas pour redescendre", () => {
-  const avant = [{ ...coupe({}), etat: "travaille", interruption: null }];
-  const un = poserFiche(avant, coupe({}));
+test("tant que le service n'a pas tout dit, la ligne ne monte pas pour redescendre", () => {
+  const premiere = { ...coupe({ expliquee: false }), nom: "x" };
+  const un = poserFiche([{ ...premiere, etat: "travaille", interruption: null }], premiere);
   assert.equal(lignesAccueil(un)[0].groupe, 1);
-  assert.equal(attendSaLimite(un[0]), true);
-  // Le service n'a pas trouvé d'heure : la deuxième fiche le dit, et l'agent attend un geste.
-  const sans = poserFiche(un, coupe({ erreur: "Usage limit reached. It won't start again by itself." }));
-  assert.equal(attendSaLimite(sans[0]), false);
+  const sans = poserFiche(un, coupe({ expliquee: true, erreur: "Usage limit reached. It won't start again by itself." }));
   assert.equal(lignesAccueil(sans)[0].groupe, 0);
-  // Relu entier (fenêtre rouverte) : rien ne dit que le service cherche encore.
-  assert.equal(attendSaLimite(coupe({})), false);
-  // Une panne n'attend pas d'heure.
-  assert.equal(poserFiche(avant, coupe({ cause: "fournisseur" }))[0].interruption.cherche, undefined);
+  // La seconde ne vient pas : la première vaut pour complète. Venue entre-temps, elle n'est pas touchée.
+  assert.equal(attendReprise(conclure(un, "x", premiere.interruption)[0]), false);
+  assert.deepEqual(conclure(sans, "x", premiere.interruption), sans);
+  // Un service qui ne connaît pas le champ : la fiche est complète.
+  assert.equal(attendReprise(coupe({})), false);
+});
+
+test("une panne dit son prochain essai, puis le renoncement tel quel", () => {
+  const t = new Date(2026, 11, 29, 14, 32).getTime();
+  const panne = { cause: "fournisseur", erreur: "Claude can't be reached, or is having problems.", reprise_prevue: new Date(2026, 11, 29, 14, 35).toISOString(), essai: 2, essais: 3, expliquee: true };
+  assert.equal(phraseInterruption({ ...LIMITE, ...panne }, t), "Claude can't be reached, or is having problems. Try 2 of 3 at 14:35.");
+  assert.equal(lignesAccueil([coupe(panne)])[0].groupe, 1);
+  const fini = { cause: "fournisseur", erreur: "Claude still can't be reached after 3 tries, so Berlioz stopped trying.", essai: null, essais: null, expliquee: true };
+  assert.equal(phraseInterruption({ ...LIMITE, ...fini }, t), fini.erreur);
+  assert.equal(lignesAccueil([coupe(fini)])[0].groupe, 0);
 });

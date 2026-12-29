@@ -1,6 +1,6 @@
 // Vérifie un tour coupé par Claude (ligne, fiche, alerte, réglage) et les fichiers abîmés, sur les
 // données d'exemple. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/limite.verif.mjs`.
-// Falsifications : BERLIOZ_SABOTAGE=saut (la première fiche passe pour la seconde), heure (le service ne
+// Falsifications : BERLIOZ_SABOTAGE=saut (la première fiche se dit complète), heure (le service ne
 // donne pas la reprise), reglage (il ne renvoie pas les fiches), abime (il n'annonce pas le fichier).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
@@ -31,8 +31,7 @@ try {
   const parmiCeuxQuiTravaillent = "website-2,report-1,shop-5,app-1,main-agent,work-3";
   const orangeAvant = await orange(".v2-puce");
 
-  if (sabotage === "saut") await couper("limite-usage");
-  await couper("limite-usage");
+  await couper("limite-usage", { expliquee: sabotage === "saut" });
   await ligne.locator('[data-etat="interrompu"]').first().waitFor();
   check((await ligne.innerText()).toLowerCase().includes("usage limit") && (await ordre()) === parmiCeuxQuiTravaillent && (await orange('[data-agent="app-1"] .v2-puce')) === 0, `entre l'arrêt et l'heure du retour, la ligne ne monte pas et ne passe pas à l'orange : ${await ordre()}`);
   const heure = await heureLocale(90);
@@ -85,6 +84,24 @@ try {
   await avis.waitFor();
   check(/can't be reached/.test(await avis.innerText()) && /529 Overloaded/.test(await avis.innerText()) && (await orange('[data-fiche="app-1"] .v2-avis')) === 1, "une panne de Claude : sa phrase, son détail, et l'avis appelle");
   check((await ligne.innerText()).toLowerCase().includes("claude error") && (await ordre()).startsWith("website-2,report-1,app-1"), "sa ligne ne se lit pas comme un programme mort, et monte");
+  await reprend();
+  // Les essais après une panne, puis le renoncement.
+  await couper("fournisseur", { essai: 2, essais: 3 }, 3);
+  await avis.waitFor();
+  const essai = `Claude can't be reached, or is having problems. Try 2 of 3 at ${await heureLocale(3)}.`;
+  check((await avis.innerText()).startsWith(essai) && (await orange('[data-fiche="app-1"] .v2-avis')) === 0 && (await ordre()) === parmiCeuxQuiTravaillent && (await ligne.locator(".v2-ligne-reprise").innerText()).startsWith("Try 2 of 3 at"), `panne avec un essai prévu : le numéro et l'heure, sans orange, avec ceux qui travaillent : ${await ordre()}`);
+  const renonce = "Claude still can't be reached after 3 tries, so Berlioz stopped trying. Turn this agent on again once Claude is back.";
+  await reprend();
+  await couper("fournisseur", { erreur: renonce });
+  await avis.waitFor();
+  check((await avis.innerText()).startsWith(renonce) && (await orange('[data-fiche="app-1"] .v2-avis')) === 1 && (await ordre()).startsWith("website-2,report-1,app-1"), "après le renoncement, sa phrase, et il attend un geste");
+  // La seconde fiche ne vient jamais : cinq secondes, puis la première vaut pour complète.
+  await reprend();
+  await couper("fournisseur", { expliquee: false });
+  await avis.waitFor();
+  const calme = await orange('[data-agent="app-1"] .v2-puce');
+  await page.waitForTimeout(5300);
+  check(calme === 0 && (await orange('[data-agent="app-1"] .v2-puce')) === 1, "sans la seconde fiche, la ligne attend cinq secondes puis appelle");
   await reprend();
   await couper("memoire");
   await avis.waitFor();

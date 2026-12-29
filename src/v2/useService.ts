@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService, motifCoupure, type Motif } from "./connexion";
 import { cleArete, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
+import { conclure, nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import { libelleTitre, type Missions } from "./mission";
 import type { Abime, EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
@@ -13,6 +13,9 @@ export type Service = ReturnType<typeof useService>;
 
 /** Claude Code absent ou trop ancien : on redemande, il peut être installé pendant ce temps. */
 const DELAI_HARNAIS = 10_000;
+
+/** Au-delà, la seconde fiche d'un arrêt ne viendra plus. */
+const DELAI_EXPLICATION = 5000;
 
 /** Une alerte, et l'échange qu'elle propose de lire. `arret` : l'agent qui s'est arrêté ; sa phrase se
  *  lit dans sa fiche, où l'heure de reprise peut encore changer. */
@@ -103,11 +106,17 @@ export function useService(creer?: (adresse: string) => Prise) {
         () => illisible(nom),
       );
     };
+    const minuteries = new Set<number>();
+    const attendreSuite = ({ nom, interruption: i }: FicheAgent) => {
+      if (i?.expliquee !== false) return;
+      minuteries.add(window.setTimeout(() => setAgents((l) => l && conclure(l, nom, i)), DELAI_EXPLICATION));
+    };
     const lister = () =>
       client
         .demander<FicheAgent[]>("agents.lister")
         .then((l) => {
           setAgents(l);
+          l.forEach(attendreSuite);
           l.filter((a) => a.mission).forEach((a) => lireMission(a.nom));
           setErreur(null);
           const q = l.find((a) => a.jauge?.quota)?.jauge?.quota;
@@ -133,6 +142,7 @@ export function useService(creer?: (adresse: string) => Prise) {
       if (event === "agent.change") {
         const fiche = params.agent as FicheAgent;
         setAgents((l) => (l ? poserFiche(l, fiche) : l));
+        attendreSuite(fiche);
         if (fiche.mission && !suivies.has(fiche.nom)) lireMission(fiche.nom);
         if (fiche.etat === "interrompu") finCloture(fiche.nom);
         else setAlerte((a) => (a?.arret === fiche.nom ? null : a));
@@ -185,6 +195,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     return () => {
       finLiaison();
       finEvenements();
+      minuteries.forEach((id) => window.clearTimeout(id));
       client.arreter();
     };
   }, [client]);

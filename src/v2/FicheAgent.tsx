@@ -3,7 +3,7 @@
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { NonMesure } from "./NonMesure";
-import { LIBELLE_TYPE, attendSaLimite, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
+import { LIBELLE_TYPE, attendReprise, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
 import { Capot } from "./Capot";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
@@ -310,7 +310,7 @@ export function FicheAgent({
   const role = service.missions[agent.parent ?? ""]?.faits?.equipiers.find((e) => e.nom === agent.nom)?.role ?? null;
   // Seul un agent de travail a une fiche de mission (contrat, section 3).
   const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
-  const pause = attendSaLimite(agent);
+  const pause = attendReprise(agent);
   const arrete = agent.etat === "eteint" || agent.etat === "interrompu";
 
   const lire = (o: Onglet) => {

@@ -38,8 +38,11 @@ export type Interruption = {
   retour?: string | null;
   /** Quand Berlioz relancera l'agent ; null : il ne repartira pas seul. */
   reprise_prevue?: string | null;
-  /** Posé par la fenêtre : le service cherche encore l'heure du retour (voir `poserFiche`). */
-  cherche?: true;
+  /** Essai après une panne : « try 2 of 3 ». Remplis seulement quand il est prévu. */
+  essai?: number | null;
+  essais?: number | null;
+  /** Faux sur la première des deux fiches d'un arrêt : la raison et la reprise suivent. Absent : complète. */
+  expliquee?: boolean;
 };
 
 /** Ce que `dossier.examiner` dit d'un dossier avant d'y ouvrir un agent : des noms et des chemins. */
@@ -122,7 +125,7 @@ export type Reglages = {
   principal: { nom?: string | null; dossier?: string | null } | null;
   liens: Lien[];
   projets: string[];
-  /** Relancer un agent au retour de sa limite d'usage. Absent : oui. */
+  /** Relancer seul un agent coupé par sa limite d'usage ou par une panne de Claude. Absent : oui. */
   reprise_limite?: boolean;
 };
 

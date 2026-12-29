@@ -1,4 +1,4 @@
-import { attendSaLimite, libelleEtat } from "./agents";
+import { attendReprise, libelleEtat } from "./agents";
 import type { EtatAgent, FicheAgent } from "./types";
 
 const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | null }> = {
@@ -11,7 +11,7 @@ const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | nul
 };
 
 export function PuceEtat({ agent }: { agent: Pick<FicheAgent, "etat" | "interruption"> }) {
-  const pause = attendSaLimite(agent);
+  const pause = attendReprise(agent);
   const { variante, puce } = pause ? { variante: "", puce: null } : FORME[agent.etat];
   return (
     <span data-etat={agent.etat} data-pause={pause ? "" : undefined} className={`rk-chip-etat v2-puce ${variante}`}>

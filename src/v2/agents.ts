@@ -3,9 +3,13 @@
 import { rendezVous } from "./horaire.ts";
 import type { EtatAgent, FicheAgent, Geste, Interruption, Jauge, Mission, TypeAgent } from "./types.ts";
 
-/** Coupé par sa limite d'usage, et il n'y a rien à faire : Berlioz le relancera, ou cherche encore à quelle heure. */
-export const attendSaLimite = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
-  a.etat === "interrompu" && a.interruption?.cause === "limite-usage" && !!(a.interruption.reprise_prevue || a.interruption.cherche);
+/** Coupé par Claude, et il n'y a rien à faire : Berlioz le relancera, ou n'a pas encore dit s'il le fera. */
+export const attendReprise = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
+  a.etat === "interrompu" && !!a.interruption && (!!a.interruption.reprise_prevue || a.interruption.expliquee === false);
+
+/** La seconde fiche n'est pas venue (service arrêté entre les deux) : la première vaut pour complète, si elle est toujours là. */
+export const conclure = (agents: FicheAgent[], nom: string, i: Interruption): FicheAgent[] =>
+  agents.map((a) => (a.nom === nom && a.interruption === i ? { ...a, interruption: { ...i, expliquee: true } } : a));
 
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
  *  travaille, ce qui est prêt. */
@@ -18,8 +22,8 @@ const GROUPE: Record<EtatAgent, number> = {
   eteint: 2,
 };
 
-/** Celui qui attend sa limite reste avec ceux qui travaillent : son tour est en cours et repartira seul. */
-const groupeDe = (a: FicheAgent): number => (attendSaLimite(a) ? GROUPE.travaille : GROUPE[a.etat]);
+/** Celui que Berlioz relancera reste avec ceux qui travaillent : son tour est en cours et repartira seul. */
+const groupeDe = (a: FicheAgent): number => (attendReprise(a) ? GROUPE.travaille : GROUPE[a.etat]);
 
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   demarre: "Starting",
@@ -63,10 +67,10 @@ export const nomParmi = (agents: FicheAgent[], nom: string): string => {
 /** Depuis quand il est dans cet état. Un agent interrompu : l'heure de l'arrêt, si elle est connue. */
 export const depuisQuand = (a: FicheAgent): string | null => (a.etat === "interrompu" ? (a.interruption?.quand ?? null) : a.depuis);
 
-/** « Resumes at 21:42 », « Resumes tomorrow at 09:00 » : l'heure donnée par le service, ou null. */
+/** « Resumes at 21:42 », « Resumes tomorrow at 09:00 », « Try 2 of 3 at 14:35 » : l'heure donnée par le service, ou null. */
 export function phraseReprise(i: Interruption | null | undefined, maintenant: number): string | null {
   const moment = i?.reprise_prevue && rendezVous(i.reprise_prevue, maintenant).replace(/^today /, "");
-  return moment ? `Resumes ${moment}` : null;
+  return moment ? `${i.essai && i.essais ? `Try ${i.essai} of ${i.essais}` : "Resumes"} ${moment}` : null;
 }
 
 /** Ces arrêts ont leur phrase entière dans `erreur` : l'heure et le tour coupé n'y ajoutent rien. */
@@ -169,18 +173,12 @@ export const dernierGeste = (agents: FicheAgent[]): number =>
   Math.max(0, ...agents.flatMap((a) => (a.activite ?? []).map((g) => Date.parse(g.heure) || 0)));
 
 /** Pose une fiche reçue. La jauge et l'activité vivent dans leurs propres
- *  événements : une fiche qui arrive sans elles n'efface pas les dernières connues.
- *
- *  Une limite d'usage arrive en deux fiches : l'arrêt, puis l'heure du retour une à trois
- *  secondes après. `cherche` marque la première, pour ne pas dire « il ne repartira pas »
- *  puis se corriger. */
+ *  événements : une fiche qui arrive sans elles n'efface pas les dernières connues. */
 export function poserFiche(agents: FicheAgent[], fiche: FicheAgent): FicheAgent[] {
   const i = agents.findIndex((a) => a.nom === fiche.nom);
   if (i < 0) return [...agents, { ...fiche, activite: fiche.activite ?? [] }];
   const suite = agents.slice();
-  const arret = fiche.interruption;
-  const neuf = arret?.cause === "limite-usage" && !arret.retour && !arret.reprise_prevue && agents[i].interruption?.quand !== arret.quand;
-  suite[i] = { ...fiche, interruption: neuf ? { ...arret, cherche: true } : arret, jauge: fiche.jauge ?? agents[i].jauge ?? null, activite: fiche.activite ?? agents[i].activite };
+  suite[i] = { ...fiche, jauge: fiche.jauge ?? agents[i].jauge ?? null, activite: fiche.activite ?? agents[i].activite };
   return suite;
 }
 

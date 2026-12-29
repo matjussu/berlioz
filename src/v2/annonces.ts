@@ -13,10 +13,12 @@ export function nouvelles(avant: Vu[] | null, apres: Vu[], maintenant: number): 
   return apres.flatMap((a) => {
     const b = avant.find((x) => x.nom === a.nom);
     if (a.etat === "t-attend" && (b?.etat !== "t-attend" || b.question !== a.question)) return [`${nomDe(a)} is waiting for you.${a.question ? ` ${a.question}` : ""}`];
-    if (a.etat !== "interrompu") return [];
+    if (a.etat !== "interrompu" || a.interruption?.expliquee === false) return [];
     const reprise = phraseReprise(a.interruption, maintenant);
-    if (b?.etat !== "interrompu") return [[`${nomDe(a)} stopped.`, a.interruption?.erreur, reprise && `${reprise}.`].filter(Boolean).join(" ")];
-    // L'heure du retour arrive après l'arrêt.
+    if (b?.etat !== "interrompu" || b.interruption?.expliquee === false)
+      // Un essai raté n'est pas un arrêt neuf : le premier a été dit, le renoncement le sera.
+      return (a.interruption?.essai ?? 0) > 1 ? [] : [[`${nomDe(a)} stopped.`, a.interruption?.erreur, reprise && `${reprise}.`].filter(Boolean).join(" ")];
+    // Le réglage remis en marche.
     if (reprise && !b.interruption?.reprise_prevue) return [`${nomDe(a)}: ${reprise}.`];
     return [];
   });

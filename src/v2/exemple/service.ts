@@ -359,7 +359,7 @@ const PHRASES = {
 } as const;
 const arret = (cause: keyof typeof PHRASES, plus: Partial<Interruption> = {}): Interruption => ({
   cause, quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null,
-  erreur: PHRASES[cause][0], detail: PHRASES[cause][1], retour: null, reprise_prevue: null, ...plus,
+  erreur: PHRASES[cause][0], detail: PHRASES[cause][1], retour: null, reprise_prevue: null, essai: null, essais: null, expliquee: true, ...plus,
 });
 const GESTES = { arret, lire: L, ecrire: E, commit: C, deleguer: D, il_y_a: ilYA, suite: gestes } as const;
 
@@ -411,6 +411,8 @@ export function priseExemple(): Prise {
     projets: [],
     reprise_limite: true,
   };
+  /** Les reprises prévues, pour les rendre quand le réglage est remis. */
+  const prevues = new Map<string, Interruption>();
   if (depart.liens) reglages.liens = typeof depart.liens === "function" ? depart.liens(reglages.liens) : depart.liens;
   if (depart.reglages) reglages = depart.reglages(reglages);
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
@@ -593,9 +595,11 @@ export function priseExemple(): Prise {
         // Comme le vrai : les heures de reprise partent ou reviennent, une fiche à la fois.
         if ("reprise_limite" in p)
           agents = agents.map((a) => {
-            if (a.interruption?.cause !== "limite-usage" || !a.interruption.retour) return a;
-            const prevue = reglages.reprise_limite ? new Date(Date.parse(a.interruption.retour) + 60_000).toISOString() : null;
-            const suite = { ...a, interruption: { ...a.interruption, reprise_prevue: prevue } };
+            const i = a.interruption;
+            if (!i || !(i.reprise_prevue || prevues.has(a.nom))) return a;
+            if (i.reprise_prevue) prevues.set(a.nom, i);
+            const { reprise_prevue, essai, essais } = prevues.get(a.nom)!;
+            const suite = { ...a, interruption: { ...i, ...(reglages.reprise_limite ? { reprise_prevue, essai, essais } : { reprise_prevue: null, essai: null, essais: null }) } };
             dire({ event: "agent.change", params: { agent: suite } });
             return suite;
           });
