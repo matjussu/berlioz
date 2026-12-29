@@ -1,0 +1,125 @@
+// Ce que les recettes ont en commun : lancer le service, ouvrir une fenetre, attendre, constater.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import WebSocket from "ws";
+
+const PROGRAMME = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.meta.url));
+export const dors = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function attendre(f, ms = 30_000) {
+  for (const t = Date.now(); Date.now() - t < ms; await dors(50)) { const v = f(); if (v) return v; }
+  return null;
+}
+
+// Un agent d'essai n'a pas a apparaitre sur le telephone de l'utilisateur.
+export function preparerDossier(dossier) {
+  fs.mkdirSync(path.join(dossier, ".claude"), { recursive: true });
+  fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ remoteControlAtStartup: false }));
+}
+
+// Le terminal deplace le curseur au lieu d'ecrire des espaces : on compare sans blancs.
+export const lisible = (t) => t.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]/g, "").replace(/\s+/g, "");
+
+export function banc({ dossier, port, permission }) {
+  const t0 = Date.now();
+  const b = { service: null, echecs: 0 };
+
+  b.verifier = (vrai, quoi, detail = "") => {
+    if (!vrai) b.echecs++;
+    console.log(`${vrai ? "OK " : "KO "} ${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${quoi}${detail ? ` : ${detail}` : ""}`);
+    return vrai;
+  };
+
+  b.lancerService = () => {
+    b.service = spawn(process.execPath, [PROGRAMME], {
+      stdio: ["ignore", "inherit", "inherit"],
+      env: {
+        ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(port),
+        BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", permission]),
+      },
+    });
+    b.service.sorti = new Promise((ok) => b.service.on("exit", ok));
+  };
+
+  // Une fenetre : requetes, evenements recus, texte de chaque terminal attache.
+  b.ouvrirFenetre = async () => {
+    const f = { evenements: [], ecrans: {}, attentes: new Map(), n: 0 };
+    f.ws = await attendre(() => {
+      f.essai ??= (() => {
+        let jeton;
+        try { jeton = JSON.parse(fs.readFileSync(path.join(dossier, "service.json"), "utf8")).jeton; } catch { return null; }
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/?jeton=${jeton}`);
+        ws.on("open", () => { ws.pret = true; }).on("error", () => { f.essai = null; });
+        return ws;
+      })();
+      return f.essai?.pret && f.essai;
+    }, 10_000);
+    if (!f.ws) throw new Error("le service ne répond pas");
+    f.ws.on("message", (m) => {
+      const o = JSON.parse(m);
+      if (o.event === "terminal.sortie") f.ecrans[o.params.nom] = (f.ecrans[o.params.nom] ?? "") + o.params.donnees;
+      else if (o.event) f.evenements.push(o);
+      else { f.attentes.get(o.id)?.(o); f.attentes.delete(o.id); }
+    });
+    f.demander = (method, params = {}) => new Promise((ok, non) => {
+      const id = ++f.n;
+      f.attentes.set(id, (r) => (r.ok ? ok(r.result) : non(new Error(`${method} : ${r.error}`))));
+      f.ws.send(JSON.stringify({ id, method, params }));
+    });
+    f.attacher = async (nom) => { f.ecrans[nom] = (await f.demander("terminal.attacher", { nom, colonnes: 100, lignes: 30 })).tampon; };
+    f.ecran = (nom) => lisible(f.ecrans[nom] ?? "");
+    f.fiches = (nom) => f.evenements.filter((e) => e.event === "agent.change" && e.params.agent.nom === nom).map((e) => e.params.agent);
+    f.etats = (nom) => f.fiches(nom).map((a) => a.etat);
+    f.attendreEtat = (nom, etat, ms) => attendre(() => f.etats(nom).at(-1) === etat, ms);
+    return f;
+  };
+
+  b.signaux = (nom) => {
+    const d = path.join(dossier, "signaux");
+    return fs.readdirSync(d).filter((n) => /^\d/.test(n)).sort()
+      .flatMap((n) => fs.readFileSync(path.join(d, n), "utf8").trim().split("\n").map((l) => JSON.parse(l)))
+      .filter((s) => !nom || s.agent === nom);
+  };
+
+  // La reponse d'un tour : le premier `fin-de-tour` accepte apres l'envoi.
+  b.dire = async (f, nom, texte, ms = 45_000) => {
+    const avant = b.signaux(nom).length;
+    await f.demander("agent.ecrire", { nom, texte, entree: true });
+    const fin = await attendre(() => {
+      const s = b.signaux(nom).slice(avant);
+      const i = s.findIndex((x) => x.signal === "message" && x.auteur === "utilisateur");
+      return i >= 0 && s.slice(i).find((x) => x.signal === "fin-de-tour");
+    }, ms);
+    await dors(100);
+    return fin?.reponse ?? "";
+  };
+
+  // Un dossier jamais ouvert demande la confiance de l'utilisateur ; la recette repond a sa place.
+  b.attendrePret = async (f, nom, avant = 0) => {
+    const allume = () => b.signaux(nom).slice(avant).find((s) => s.signal === "allume");
+    await attendre(() => allume() || f.ecran(nom).includes("Trustthisfolder"), 15_000);
+    if (!allume()) {
+      await dors(500);
+      await f.demander("terminal.frappe", { nom, donnees: "\x1b[B" });
+      await dors(300);
+      await f.demander("terminal.frappe", { nom, donnees: "\r" });
+    }
+    return attendre(allume, 15_000);
+  };
+
+  b.jouer = async (recette) => {
+    const garde = setTimeout(() => { console.log("KO  recette trop longue"); b.service?.kill("SIGTERM"); process.exit(1); }, 230_000);
+    try {
+      await recette();
+    } catch (e) {
+      b.verifier(false, "recette interrompue", e.stack);
+    }
+    clearTimeout(garde);
+    b.service?.kill("SIGTERM");
+    await b.service?.sorti;
+    console.log(`\n${b.echecs ? `${b.echecs} échec(s)` : "Tout est vert"}, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    process.exit(b.echecs ? 1 : 0);
+  };
+  return b;
+}

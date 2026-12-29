@@ -6,8 +6,11 @@ import { ouvrirFenetres } from "./fenetre.mjs";
 import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
 import { gestesNotes } from "./notes.mjs";
+import { gestesGraphe } from "./graphe.mjs";
+import { Regles } from "./regles.mjs";
 import { gestesReglages } from "./reglages.mjs";
 import { ouvrirPorte, porteOccupee, viderAttente } from "./porte.mjs";
+import { texte } from "./protocole.mjs";
 import { ouvrirTerminal } from "./terminal.mjs";
 
 const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
@@ -23,6 +26,14 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const emettre = (e, p) => fenetres?.emettre(e, p);
   const agents = new Agents({ lieux: l, harnais, noter, sabotage, emettre });
 
+  const regles = new Regles({ lieux: l, agents, emettre, noter, sabotage });
+  agents.regles = regles;
+  const gestesMission = {
+    "mission.lire": (p) => regles.lireFiche(texte(p, "agent")),
+    "mission.terminer": (p) => regles.terminer(texte(p, "agent")),
+    "courrier.lister": (p) => regles.courrier.lister(p),
+  };
+
   // Le jeton survit a un redemarrage : les fenetres ouvertes se rebranchent seules.
   let jeton = null;
   try { jeton = lireJson(l.service)?.jeton; } catch { /* illisible : on en refait un */ }
@@ -32,7 +43,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l) } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre), ...gestesGraphe(l), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   const porte = await ouvrirPorte(l.porte, (e) => agents.recevoir(e), noter);
@@ -44,6 +55,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
     port: fenetres.port, jeton, agents, reprise,
     async arreter() {
       clearInterval(minuterie);
+      regles.arreter();
       await agents.arreter();
       porte.fermer();
       fenetres.fermer();

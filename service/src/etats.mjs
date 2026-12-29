@@ -15,6 +15,9 @@ export const vieNeuve = (etat = "eteint", question = null) =>
 const travaille = (v) => ({ ...v, etat: "travaille", question: null, demandes: [] });
 const libre = (v) => ({ ...v, etat: "libre", question: null, demandes: [] });
 
+// `question` : celle que la ligne Attente de sa fiche pose a l'utilisateur.
+const repose = (v, s) => (s.question ? { ...libre(v), etat: "t-attend", question: s.question } : libre(v));
+
 function sansDemande(v, demandes) {
   if (demandes.length === v.demandes.length) return v;
   return demandes.length ? { ...v, demandes, question: demandes[0].question } : travaille(v);
@@ -34,7 +37,7 @@ export function suivant(v, s) {
     case "allume":
       // Un resume de contexte rouvre la session en plein tour : l'agent travaille toujours.
       if (s.source === "compact") return { ...v, pret: true };
-      return { ...libre(v), pret: true };
+      return { ...repose(v, s), pret: true };
 
     case "message":
       return travaille(v);
@@ -63,9 +66,8 @@ export function suivant(v, s) {
     case "interruption":
       return v.etat === "travaille" || v.demandes.length ? libre(v) : v;
 
-    // Sans fiche de mission (chantier 2), une fin de tour rend l'agent libre.
     case "fin-de-tour":
-      return libre(v);
+      return repose(v, s);
 
     case "attend":
       return v.etat === "travaille" ? libre(v) : v;
