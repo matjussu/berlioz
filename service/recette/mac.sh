@@ -19,7 +19,7 @@ set -u
 lieu=$HOME/berlioz-essai
 etiquette=eu.berlioz.essai.recette.$$
 domaine=gui/$(id -u)
-mkdir -p "$lieu/taches"
+mkdir -p "$lieu/taches" "$lieu/tmp"
 sortie=$lieu/taches/$$.txt script=$lieu/taches/$$.sh plist=$lieu/taches/$$.plist
 etat() {
   libre=$(df -k / | awk 'NR==2 { print int($4 / 1048576) }')
@@ -29,6 +29,9 @@ etat() {
 }
 etat avant || { echo "Prism ou le disque : rien n'est lancé"; exit 1; }
 cat > "$script" <<SCRIPT
+# pnpm, cargo et les fichiers temporaires ecrivent sinon dans ~/Library/Caches, ~/.local/state et ~/.cargo.
+export pnpm_config_store_dir="$lieu/pnpm-store" pnpm_config_cache_dir="$lieu/pnpm-cache" pnpm_config_state_dir="$lieu/pnpm-etat"
+export CARGO_HOME="$lieu/cargo" CARGO_BUILD_JOBS=2 TMPDIR="$lieu/tmp"
 export RECETTE_PORT=8794 RECETTE_NOM=moteur-mac RECETTE_DOSSIER=/private/tmp/berlioz-essais-moteur $PLUS
 cd "$lieu/source" || exit 1
 echo "     HOME=\$HOME CLAUDE_CONFIG_DIR=\${CLAUDE_CONFIG_DIR-(absent)} node \$(node -v) claude \$(command -v claude)"

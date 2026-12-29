@@ -63,7 +63,23 @@ fn rejoindre(app: AppHandle, port: Arc<AtomicU16>) {
     });
 }
 
+/// Ouverte depuis le Finder, l'application d'un Mac n'a aucun des reglages de Berlioz : elle passe la main a
+/// la commande `berlioz`, dont l'installation a ecrit le chemin dans l'application, et qui la relance avec eux.
+#[cfg(target_os = "macos")]
+fn par_la_commande() {
+    use std::os::unix::process::CommandExt;
+    if std::env::var_os("BERLIOZ_COMMANDE").is_some() {
+        return;
+    }
+    let Ok(moi) = std::env::current_exe() else { return };
+    let Some(commande) = moi.ancestors().nth(2).and_then(|c| std::fs::read_to_string(c.join("Resources/commande")).ok()) else { return };
+    // Ne revient qu'en cas d'echec : la fenetre dit alors ce qui manque.
+    let _ = Command::new(commande.trim_end_matches('\n')).env("BERLIOZ_COQUE", moi).exec();
+}
+
 fn main() {
+    #[cfg(target_os = "macos")]
+    par_la_commande();
     tauri::Builder::default()
         .setup(|app| {
             let port = Arc::new(AtomicU16::new(0));

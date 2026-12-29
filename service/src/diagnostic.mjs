@@ -31,7 +31,7 @@ export async function diagnostic({ dossier, port, env = process.env }) {
   const version = app && premiere(path.join(app, "version"), /^version=(.*)$/m);
   const commit = app && premiere(path.join(app, "version"), /^commit=(.*)$/m);
   lignes.push(`Diagnostic de Berlioz ${version ? `${version} (${commit})` : "(pas installé : lancé depuis son dépôt)"}`);
-  dire("système", `${premiere("/etc/os-release", /^PRETTY_NAME="?([^"\n]*)/m) ?? os.type()}, ${process.platform}-${process.arch}, noyau ${os.release()}`);
+  dire("système", `${premiere("/etc/os-release", /^PRETTY_NAME="?([^"\n]*)/m) ?? (process.platform === "darwin" ? `macOS ${(await executer("sw_vers", ["-productVersion"])).dit}` : os.type())}, ${process.platform}-${process.arch}, noyau ${os.release()}`);
 
   titre(env.BERLIOZ_LANCEUR ? `Valeurs figées dans ${env.BERLIOZ_LANCEUR}` : "Valeurs de ce terminal");
   for (const n of FIGEES) dire(n, env[n] || "(absent)");
@@ -57,11 +57,11 @@ export async function diagnostic({ dossier, port, env = process.env }) {
   const page = env.BERLIOZ_FENETRE || FENETRE;
   juger("page de la fenêtre", fs.existsSync(path.join(page, "v2.html")), page);
   if (app) {
-    const coque = path.join(app, "berlioz-fenetre");
+    const coque = path.join(app, process.platform === "darwin" ? "Berlioz.app/Contents/MacOS/berlioz-fenetre" : "berlioz-fenetre");
     const { code, dit } = process.platform === "linux" ? await executer("ldd", [coque]) : { code: 0, dit: "" };
     const manque = [...new Set(dit.split("\n").filter((x) => x.includes("not found")).map((x) => x.trim()))];
     juger("fenêtre native", fs.existsSync(coque) && !manque.length, manque.length ? `il lui manque ${manque.join(" ; ")}`
-      : !fs.existsSync(coque) ? `introuvable (${coque})` : code === 0 ? "toutes ses bibliothèques sont là" : "bibliothèques non vérifiées (ldd ne répond pas)");
+      : !fs.existsSync(coque) ? `introuvable (${coque})` : process.platform !== "linux" ? "présente" : code === 0 ? "toutes ses bibliothèques sont là" : "bibliothèques non vérifiées (ldd ne répond pas)");
     dire("avec la session", gestesSession({ dossier, commande: env.BERLIOZ_COMMANDE }).posee() ? "Berlioz démarre à l'ouverture de la session" : "non");
   }
   // Lire une entree qui n'existe pas : rien n'est ecrit. Le trousseau ne sert qu'a l'agenda et aux emails.
