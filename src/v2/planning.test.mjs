@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lignesPlanning } from "./planning-lignes.ts";
+import { enLecture, lignesPlanning } from "./planning-lignes.ts";
 
 const depuis = "2026-12-29T00:00:00Z";
 const agent = (nom, etat, plus = {}) => ({ nom, type: "travail", etat, depuis, parent: null, question: null, ...plus });
@@ -29,4 +29,13 @@ test("ni équipier, ni principal, ni mission close ; celui qui attend passe deva
   ];
   const m = { a: mission([]), b: mission([]), c: mission([], "close"), "a.e": mission([]), p: mission([]) };
   assert.deepEqual(lignesPlanning(agents, m).map((l) => l.agent.nom), ["b", "a"]);
+});
+
+test("une fiche illisible garde sa ligne et sa question ; une fiche pas encore lue se dit en lecture", () => {
+  const agents = [agent("a", "travaille", { mission: "/m/a" }), agent("b", "t-attend", { mission: "/m/b", question: "Quel prix ?" }), agent("c", "libre", { mission: "/m/c" })];
+  const lignes = lignesPlanning(agents, { a: null, b: null });
+  assert.deepEqual(lignes.map((l) => [l.agent.nom, l.illisible, l.attend]), [["b", true, ["Quel prix ?"]], ["a", true, []]]);
+  assert.equal(enLecture(agents, { a: null, b: null }), true);
+  assert.equal(enLecture(agents, { a: null, b: null, c: mission([]) }), false);
+  assert.equal(enLecture([agent("p", "libre", { type: "principal", mission: null })], {}), false);
 });

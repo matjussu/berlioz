@@ -17,7 +17,8 @@ export const TITRES_COMPTE_RENDU = [
   "Les règles à revoir",
 ];
 
-export type Missions = Record<string, Mission>;
+/** Les fiches lues, par nom d'agent. null : elle ne se lit pas. Absente : pas encore lue. */
+export type Missions = Record<string, Mission | null>;
 
 const parEtat = (m: Mission, etat: EtatTache): Tache[] => m.sections.taches.filter((t) => t.etat === etat);
 
@@ -35,14 +36,15 @@ export function bande(m: Mission): { enCours: string | null; autres: number; ens
   };
 }
 
-export type MissionOuverte = { agent: FicheAgent; mission: Mission };
+export type MissionOuverte = { agent: FicheAgent; mission: Mission | null };
 
 /** Les missions que personne n'a terminées, même si leur agent est éteint : dans
- *  l'ordre des agents, que l'appelant a trié. */
+ *  l'ordre des agents, que l'appelant a trié. Une fiche illisible compte : rien ne
+ *  dit que sa mission est finie. */
 export const missionsOuvertes = (agents: FicheAgent[], missions: Missions): MissionOuverte[] =>
   agents.flatMap((agent) => {
     const mission = agent.type === "travail" ? missions[agent.nom] : undefined;
-    return mission && mission.faits?.etat !== "close" ? [{ agent, mission }] : [];
+    return mission !== undefined && mission?.faits?.etat !== "close" ? [{ agent, mission }] : [];
   });
 
 const deux = (n: number) => String(n).padStart(2, "0");

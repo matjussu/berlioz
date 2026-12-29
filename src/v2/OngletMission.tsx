@@ -85,7 +85,8 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
 
 export function OngletMission({ agent, mission, courrier, enCloture, onTerminer, onCourrier, onOuvrir, ouvrables }: {
   agent: FicheAgent;
-  mission: Mission | undefined;
+  /** null : elle ne se lit pas. undefined : pas encore lue, ou l'agent n'en a pas. */
+  mission: Mission | null | undefined;
   courrier: LigneCourrier[] | null;
   enCloture: boolean;
   onTerminer: () => void;
@@ -98,7 +99,9 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
   if (!mission) {
     return (
       <div className="v2-bientot">
-        Cet agent n'a pas de fiche de mission.
+        {mission === null ? (
+          <p role="alert" className="v2-refus text-center">La fiche de mission ne se lit pas.</p>
+        ) : agent.mission ? "Lecture en cours…" : "Cet agent n'a pas de fiche de mission."}
       </div>
     );
   }
@@ -224,7 +227,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
               )}
             </>
           ) : (
-            <Rien>Aucun message.</Rien>
+            <Rien>{courrier ? "Aucun message." : "Le courrier n'est pas disponible."}</Rien>
           )}
         </Bloc>
         <Bloc titre="Compte rendu de fin" auteur="agent">

@@ -87,7 +87,7 @@ function Case({ titre, texte, children }: { titre: string; texte?: string | null
 }
 
 /** Projet, en cours, ensuite. Un équipier n'a pas de mission à lui : son rôle suffit. */
-function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | undefined; role: string | null }) {
+function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | null | undefined; role: string | null }) {
   const b = mission && bande(mission);
   return (
     <dl className="v2-bande" data-cases={agent.type === "equipier" ? 2 : undefined}>
@@ -98,7 +98,9 @@ function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | unde
         <Case titre="Rôle" texte={role} />
       ) : (
         <>
-          <Case titre={b?.autres ? `En cours · ${b.autres + 1}` : "En cours"} texte={b?.enCours} />
+          <Case titre={b?.autres ? `En cours · ${b.autres + 1}` : "En cours"} texte={b?.enCours}>
+            {mission === null && <span className="v2-refus">Fiche illisible</span>}
+          </Case>
           <Case titre="Ensuite" texte={b?.ensuite} />
         </>
       )}
@@ -123,8 +125,12 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
               <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
                 <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
                 <span className="v2-ouverte-nom"><Nom>{agent.nom}</Nom></span>
-                <span className="v2-equipier-nom" title={mission.sections.objectif}>
-                  {mission.sections.objectif || <span className="v2-rien">Pas encore d'objectif</span>}
+                <span className="v2-equipier-nom" title={mission?.sections.objectif}>
+                  {!mission ? (
+                    <span className="v2-refus">Fiche illisible</span>
+                  ) : (
+                    mission.sections.objectif || <span className="v2-rien">Pas encore d'objectif</span>
+                  )}
                 </span>
                 <PuceEtat etat={agent.etat} />
               </button>
