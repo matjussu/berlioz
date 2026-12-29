@@ -63,6 +63,27 @@ export type Sections = {
 };
 export type Mission = { faits: Faits | null; texte: string; sections: Sections };
 
+/** `berlioz.json`. */
+export type Reglages = {
+  dossier_projets: string | null;
+  principal: { nom?: string | null; dossier?: string | null } | null;
+  liens: Lien[];
+  projets: string[];
+};
+
+/** `capot.lire` : ce que la session d'un agent a chargé. null : pas encore connu. */
+export type Capot = {
+  constate: boolean;
+  harnais: { nom: string; version: string | null };
+  lance: string | null;
+  commande: string[] | null;
+  consigne: string | null;
+  reglages: { fichier: string; signaux: string[]; permissions: string[] } | null;
+  fichiers: { chemin: string; type: string | null; taille: number | null }[];
+  mcp: { nom: string; etat: "branche" | "en-echec"; outils: number }[] | null;
+  skills: string[] | null;
+};
+
 /** Une ligne de `projets.lister`. */
 export type ResumeProjet = { nom: string; dossier: string; missions_ouvertes: number; derniere_activite: string | null };
 export type MissionProjet = Pick<Faits, "titre" | "agent" | "etat" | "ouverte" | "close" | "sans_fin"> & { fiche: string };

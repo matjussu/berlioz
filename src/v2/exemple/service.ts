@@ -4,7 +4,7 @@
 
 import type { Prise } from "../client";
 import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
-import type { FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Sections } from "../types";
+import type { Capot, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 9,
@@ -200,6 +200,27 @@ const ecran = (colonnes: number) =>
     `  \x1b[33m⏵⏵ auto mode on${N} ${G}(shift+tab to cycle)${N}`,
   ].join("\r\n") + "\x1b[2A\r\x1b[2C";
 
+/** sans-projet-3 n'a encore rien reçu : sa liste n'est pas complète. */
+const capot = (nom: string): Capot => {
+  const consigne = `Tu es « ${nom} », un agent de travail de Berlioz. Ta mission est ce que l'utilisateur te demande dans son premier message. Tu tiens ta fiche de mission dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, les tâches, le journal, une ligne par décision ou difficulté.`;
+  const neuf = nom === "sans-projet-3";
+  return {
+    constate: !neuf,
+    harnais: { nom: "claude-code", version: "2.1.358" },
+    lance: ilYA(320),
+    commande: ["/usr/local/bin/claude", "--name", nom, "--settings", `/home/exemple/Berlioz/agents/${nom}/reglages.json`, "--append-system-prompt", consigne],
+    consigne,
+    reglages: { fichier: `/home/exemple/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz equipier *)"] },
+    fichiers: [
+      { chemin: "/home/exemple/.claude/CLAUDE.md", type: "User", taille: 4300 },
+      { chemin: "/home/exemple/projets/berlioz/CLAUDE.md", type: "Project", taille: 31000 },
+      ...(neuf ? [] : [{ chemin: "/home/exemple/.claude/projects/berlioz/memory/MEMORY.md", type: "AutoMem", taille: 18200 }]),
+    ],
+    mcp: neuf ? null : [["vault-obsidian", 14], ["gmail", 22], ["agenda", 9], ["lecteur-pdf", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "whisper", etat: "en-echec" as never, outils: 0 }]),
+    skills: neuf ? null : ["decision", "deploy-berlioz", "docx", "impeccable", "journal", "order", "planning", "prism", "verify-web", "vocal"],
+  };
+};
+
 const refuser = (m: string): never => {
   throw new Error(m);
 };
@@ -209,6 +230,12 @@ export function priseExemple(): Prise {
   const missions = MISSIONS();
   const courrier = COURRIER();
   let projets = PROJETS();
+  let reglages: Reglages = {
+    dossier_projets: "/home/exemple/projets",
+    principal: { nom: "jarvis", dossier: "/home/exemple" },
+    liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })),
+    projets: [],
+  };
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
   const projet = (nom: unknown): Projet | undefined => {
     const p = projets.find((x) => x.nom === nom);
@@ -325,7 +352,14 @@ export function priseExemple(): Prise {
       case "notes.retirer":
         return poserNotes(notes.filter((n) => n.id !== p.id));
       case "reglages.lire":
-        return { liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })) };
+        return reglages;
+      case "reglages.ecrire":
+        if (p.dossier_projets && !String(p.dossier_projets).startsWith("/")) return refuser("dossier_projets : chemin complet d'un dossier existant attendu");
+        reglages = { ...reglages, ...p };
+        dire({ event: "reglages.change", params: { reglages } });
+        return reglages;
+      case "capot.lire":
+        return capot(String(p.agent));
       case "terminal.attacher":
         return { tampon: ecran(Number(p.colonnes)) };
       case "terminal.frappe":

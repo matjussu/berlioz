@@ -72,6 +72,13 @@ try {
   const revenu = { b: await boite(carte("berlioz-1")), j: await boite(carte("jarvis")) };
   check(Math.abs(revenu.b.x - revenu.j.x - (apres.b.x - avant.j.x)) < 2, "elle garde sa place quand on change de page");
 
+  // Une vue réglée à la main d'abord : elle ne doit pas cacher la carte lue, fiche ouverte.
+  const fond = await boite("[data-surface=graphe]");
+  await page.mouse.move(fond.x + 20, fond.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(fond.x + 120, fond.y + 60, { steps: 5 });
+  await page.mouse.up();
+  await page.locator('[data-action="recentrer"]').waitFor();
   const claudette = await boite(carte("berlioz-1.claudette-1"));
   await page.mouse.click(claudette.x - 12, (claudette.y + claudette.b) / 2);
   await page.getByText("Entre berlioz-1.claudette-1 et berlioz-1").waitFor();

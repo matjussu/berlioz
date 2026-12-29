@@ -14,6 +14,7 @@ import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
+import { Reglages } from "./Reglages";
 import type { Quota } from "./types";
 import { useService } from "./useService";
 
@@ -26,6 +27,7 @@ const PAGES = [
   { id: "planning", libelle: "Planning" },
   { id: "graphe", libelle: "Graphe" },
   { id: "projets", libelle: "Projets" },
+  { id: "reglages", libelle: "Réglages" },
 ] as const;
 type Page = (typeof PAGES)[number]["id"];
 
@@ -238,10 +240,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               onMission={(nom) => ouvrirSur(nom, { nom, onglet: "mission" })}
               onNouveau={ouvrirUnAgent}
             />
+          ) : page === "reglages" ? (
+            <Reglages reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} />
           ) : <Accueil
             agents={agents}
             notes={service.notes}
-            liens={service.liens}
+            liens={service.reglages && (service.reglages.liens ?? [])}
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}
