@@ -8,6 +8,7 @@ import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
 import { dossierProjet, gestesProjets, langages, lireDecisions } from "../src/projets.mjs";
+import { traduire } from "../src/harnais/claude-code.mjs";
 import { attendre, monter } from "./faux.mjs";
 
 const FICHE = `# Mission
@@ -150,6 +151,22 @@ test("fin de tour : refusee une fois, puis l'etat vient de la ligne Attente", as
   await new Promise((r) => setTimeout(r, 150));
   assert.equal(p.t.tape.match(/Mission ouverte/g).length, 1);
   assert.equal(p.dire("fin-de-tour", { relance: false }), null);
+});
+
+test("fin de tour : une question que la ligne Attente ne dit pas est reclamee une fois", () => {
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  const attente = (t) => fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, `Attente : ${t}`));
+  const finir = (reponse, relance = false) => a.dire("fin-de-tour", traduire({ hook_event_name: "Stop", last_assistant_message: reponse, stop_hook_active: relance }));
+  attente("un ordre");
+  assert.equal(finir("C'est fait."), null);
+  assert.equal(finir("Que faire ? J'ai choisi b."), null);
+  for (const q of ["On garde ce mot ?", "Fait.\n\n**On garde « ce mot ? »**\n"]) assert.match(finir(q), /finit par une question/, q);
+  assert.equal(finir("On garde ce mot ?", true), null);
+  assert.equal(a.etat().etat, "libre");
+  attente("une réponse de l'utilisateur : « On garde ce mot ? »");
+  assert.equal(finir("On garde ce mot ?"), null);
+  assert.deepEqual([a.etat().etat, a.etat().question], ["t-attend", "On garde ce mot ?"]);
 });
 
 test("cloture : compte rendu reclame, controle, recopie ; agent et equipier eteints", async () => {

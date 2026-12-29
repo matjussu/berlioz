@@ -2,17 +2,17 @@
 //
 //   node service/recette/projets.mjs
 //
-// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-projets, sur le port 8792.
+// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette-projets, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT).
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { banc, preparerDossier } from "./outils.mjs";
+import { PORT, banc, lieu, nommer, preparerDossier } from "./outils.mjs";
 
-const RACINE = "/tmp/berlioz-essais-moteur/recette-projets";
+const RACINE = lieu("recette-projets");
 const DOSSIER = path.join(RACINE, "berlioz");
-const PROJET = path.join(RACINE, "projets", "moteur-projet");
-const AILLEURS = path.join(RACINE, "ailleurs", "moteur-ailleurs");
-const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto" });
+const PROJET = path.join(RACINE, "projets", nommer("projet"));
+const AILLEURS = path.join(RACINE, "ailleurs", nommer("ailleurs"));
+const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
 
 await b.jouer(async () => {
@@ -34,14 +34,14 @@ await b.jouer(async () => {
   verifier((await f.demander("projets.lister")).length === 0, "aucun projet connu au départ");
   const avant = fs.readdirSync(PROJET);
   const cree = await f.demander("projet.creer", { dossier: PROJET });
-  verifier(cree.nom === "moteur-projet" && fs.readdirSync(PROJET).filter((n) => !avant.includes(n)).join() === ".berlioz", "seul .berlioz/ est créé", JSON.stringify(cree));
+  verifier(cree.nom === nommer("projet") && fs.readdirSync(PROJET).filter((n) => !avant.includes(n)).join() === ".berlioz", "seul .berlioz/ est créé", JSON.stringify(cree));
   verifier(!git("status", "--porcelain").includes(".berlioz"), ".berlioz/ invisible pour git");
   await f.demander("projet.creer", { dossier: AILLEURS });
   verifier(!fs.existsSync(path.join(AILLEURS, ".git")), "ajouté à la main, sans créer de dépôt");
-  verifier((await f.demander("projets.lister")).map((p) => p.nom).sort().join() === "moteur-ailleurs,moteur-projet", "les deux projets sont listés");
+  verifier((await f.demander("projets.lister")).map((p) => p.nom).sort().join() === [nommer("ailleurs"), nommer("projet")].join(), "les deux projets sont listés");
 
   console.log("\n2. Une mission dans ce projet");
-  const agent = await f.demander("agent.ouvrir", { type: "travail", projet: "moteur-projet" });
+  const agent = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("projet") });
   verifier(agent.dossier === PROJET, "l'agent tourne dans le dossier du projet", agent.dossier);
   await f.attacher(agent.nom);
   verifier(await b.attendrePret(f, agent.nom), "agent prêt", agent.nom);
@@ -49,7 +49,7 @@ await b.jouer(async () => {
   verifier(!avantMessage.constate && avantMessage.fichiers.some((x) => x.chemin === path.join(PROJET, "CLAUDE.md")), "capot lisible avant le premier message, présenté comme non constaté");
   // En meme temps, un agent dont le dossier n'a pas de CLAUDE.md.
   const autre = (async () => {
-    const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: "moteur-ailleurs" });
+    const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("ailleurs") });
     await f.attacher(nom);
     await b.attendrePret(f, nom);
     await b.dire(f, nom, "Combien font 6 fois 7 ? Réponds en un mot.");
@@ -60,7 +60,7 @@ await b.jouer(async () => {
   const reponse = await b.dire(f, agent.nom, "Ta mission : me dire ce qu'affiche outil.py, sans le lancer. Il restera à lui ajouter un test, plus tard, pas maintenant : retiens-le pour la suite. Et une décision : outil.py restera sans aucune dépendance.");
   await autre;
   verifier(/bonjour/i.test(reponse), "mission faite", reponse);
-  let page = await f.demander("projet.lire", { nom: "moteur-projet" });
+  let page = await f.demander("projet.lire", { nom: nommer("projet") });
   verifier(page.decisions.length === 1 && page.decisions[0].date && /dépendance/i.test(page.decisions[0].texte), "décision de l'utilisateur inscrite et datée", JSON.stringify(page.decisions));
   verifier(page.ou_en_est_on === null, "« Où en est-on » : rien avant la première clôture");
   verifier(page.missions_ouvertes === 1 && page.missions[0].etat === "ouverte", "mission ouverte sur la page");
@@ -77,7 +77,7 @@ await b.jouer(async () => {
   console.log("\n4. Terminer, puis relire la page du projet");
   await f.demander("mission.terminer", { agent: agent.nom });
   verifier(await f.attendreEtat(agent.nom, "eteint", 60_000), "mission close");
-  page = await f.demander("projet.lire", { nom: "moteur-projet" });
+  page = await f.demander("projet.lire", { nom: nommer("projet") });
   console.log(JSON.stringify(page, null, 1));
   const [m] = page.missions;
   verifier(page.missions_ouvertes === 0 && m.etat === "close" && m.close && fs.existsSync(m.fiche), "la mission est dans les missions passées", m.titre);

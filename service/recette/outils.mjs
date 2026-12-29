@@ -1,11 +1,24 @@
 // Ce que les recettes ont en commun : lancer le service, ouvrir une fenetre, attendre, constater.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 
 const PROGRAMME = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.meta.url));
+// Deux recettes peuvent tourner en meme temps : a chacune son port, son dossier et le debut des noms de
+// ses agents (deux sessions du meme nom brouilleraient SendMessage).
+//   RECETTE_PORT=8795 RECETTE_DOSSIER=/tmp/relecture RECETTE_NOM=relecture node service/recette/missions.mjs
+export const PORT = Number(process.env.RECETTE_PORT || 8792);
+const NOM = process.env.RECETTE_NOM || "moteur";
+const LIEU = path.resolve(process.env.RECETTE_DOSSIER || "/tmp/berlioz-essais-moteur");
+if (!Number.isInteger(PORT) || PORT < 1024 || PORT > 65535) throw new Error("RECETTE_PORT : un port est attendu");
+if (!/^[a-z][a-z0-9-]*$/.test(NOM)) throw new Error("RECETTE_NOM : minuscules, chiffres et tirets attendus");
+// Un agent lance sous le dossier personnel chargerait les reglages et les serveurs de l'utilisateur.
+if (`${LIEU}/`.startsWith(`${os.userInfo().homedir}/`)) throw new Error("RECETTE_DOSSIER : hors du dossier personnel, par exemple sous /tmp");
+export const nommer = (x) => `${NOM}-${x}`;
+export const lieu = (recette) => path.join(LIEU, recette);
 export const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function attendre(f, ms = 30_000) {
   for (const t = Date.now(); Date.now() - t < ms; await dors(50)) { const v = f(); if (v) return v; }

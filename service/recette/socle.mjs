@@ -2,23 +2,23 @@
 //
 //   node service/recette/socle.mjs
 //
-// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette, sur le port 8792, sans les serveurs MCP
+// Elle vide et reutilise /tmp/berlioz-essais-moteur/recette, sur le port 8792 (RECETTE_DOSSIER, RECETTE_PORT), sans les serveurs MCP
 // ni les reglages de l'utilisateur. Leviers de falsification : BERLIOZ_SABOTAGE=reprise-neuve
 // (la relance oublie la conversation) ou mort-muette (la mort d'un agent n'est pas constatee) ;
 // la recette doit alors echouer.
 import fs from "node:fs";
 import path from "node:path";
-import { attendre, banc, dors, lisible, preparerDossier } from "./outils.mjs";
+import { PORT, attendre, banc, dors, lieu, lisible, nommer, preparerDossier } from "./outils.mjs";
 
-const DOSSIER = "/tmp/berlioz-essais-moteur/recette";
+const DOSSIER = lieu("recette");
 const MOT = `ornithorynque${Math.floor(Math.random() * 900 + 100)}`;
-const b = banc({ dossier: DOSSIER, port: 8792, permission: "manual" });
+const b = banc({ dossier: DOSSIER, port: PORT, permission: "manual" });
 const { verifier, signaux, attendrePret } = b;
 const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 async function jouer() {
   fs.rmSync(DOSSIER, { recursive: true, force: true });
-  preparerDossier(path.join(DOSSIER, "projets", "moteur-socle"));
+  preparerDossier(path.join(DOSSIER, "projets", nommer("socle")));
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(DOSSIER, "projets") }));
 
   console.log("\n1. Ouvrir un agent et lire son terminal");
@@ -26,7 +26,7 @@ async function jouer() {
   let f = await b.ouvrirFenetre();
   const etat = await f.demander("service.etat");
   verifier(etat.harnais[0]?.version, "service.etat", JSON.stringify(etat));
-  const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: "moteur-socle" });
+  const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("socle") });
   await f.attacher(nom);
   verifier(await attendrePret(f, nom), "agent ouvert, démarrage signalé", nom);
   verifier(await attendre(() => f.ecran(nom).includes("❯"), 5000), "invite lue dans le terminal");

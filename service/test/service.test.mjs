@@ -192,7 +192,9 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const l = neuf();
   const pousses = [];
   const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
-  assert.deepEqual(g["reglages.lire"](), { dossier_projets: null, principal: null, liens: [], projets: [] });
+  const { liens: departs, ...reste } = g["reglages.lire"]();
+  assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [] });
+  assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
   assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], apparence: { theme: "nuit" } });
@@ -201,6 +203,7 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
     { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } },
   ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
   assert.deepEqual(g["reglages.lire"]().liens, liens);
+  assert.deepEqual(g["reglages.ecrire"]({ liens: [] }).liens, []);
   assert.ok(pousses.length && pousses.every(([e]) => e === "reglages.change"));
   assert.equal(pousses.at(-1)[1], g["reglages.lire"]().liens.length);
 });

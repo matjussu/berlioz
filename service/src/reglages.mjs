@@ -4,7 +4,10 @@ import path from "node:path";
 import { ecrireJson, lireJson } from "./fichiers.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 
-const DEFAUTS = { dossier_projets: null, principal: null, liens: [], projets: [] };
+const DEFAUTS = {
+  dossier_projets: null, principal: null, projets: [],
+  liens: [{ nom: "GitHub", url: "https://github.com" }, { nom: "Vercel", url: "https://vercel.com" }, { nom: "Claude", url: "https://claude.ai" }],
+};
 const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuser = (m) => { throw new ErreurRequete(m); };
 
@@ -45,16 +48,19 @@ export function lireReglages(lieux) {
   return { ...DEFAUTS, ...r };
 }
 
-// `principal` : rend le nom de l'agent principal s'il existe deja.
+// `principal` : rend la fiche de l'agent principal s'il existe deja.
 export function gestesReglages(lieux, emettre, principal = () => null) {
   const lire = () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) });
   return {
     "reglages.lire": lire,
     "reglages.ecrire": (p) => {
       for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
-      const nom = principal();
-      if (nom && "principal" in p && (p.principal?.nom || "principal") !== nom) {
-        refuser(`principal.nom : l'agent principal existe déjà et s'appelle ${nom} ; il ne change pas de nom`);
+      const deja = principal();
+      if (deja && "principal" in p) {
+        if ((p.principal?.nom || "principal") !== deja.nom) refuser(`principal.nom : l'agent principal existe déjà et s'appelle ${deja.nom} ; il ne change pas de nom`);
+        if (path.resolve(p.principal?.dossier || lieux.dossier) !== path.resolve(deja.dossier)) {
+          refuser(`principal.dossier : l'agent principal existe déjà et travaille dans ${deja.dossier} ; il ne change pas de dossier`);
+        }
       }
       ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });
       const reglages = lire();

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { ecrireJson } from "../src/fichiers.mjs";
-import { TAILLE_MAX, gestesLecture } from "../src/lecture.mjs";
+import { IMAGE_MAX, TAILLE_MAX, gestesLecture } from "../src/lecture.mjs";
 import { gestesReglages } from "../src/reglages.mjs";
 import { neuf } from "./faux.mjs";
 
@@ -67,6 +67,22 @@ test("fichier.lire : etre designe ne suffit pas pour un secret, un lien qui sort
   assert.deepEqual([gros.tronque, gros.taille, gros.texte.length], [true, 2 * TAILLE_MAX + 1, TAILLE_MAX / 2]);
 });
 
+test("artefact.image : une vraie image posee dans artefacts/, et rien d'autre", () => {
+  const m = monterLecture();
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const voir = (chemin) => m.g["artefact.image"]({ chemin });
+  const dans = (n, t) => m.poser(path.join(m.b, "artefacts", n), t);
+  const ecran = dans("ecran.png", PNG);
+  assert.deepEqual(voir(ecran), { chemin: ecran, nom: "ecran.png", taille: PNG.length, type: "image/png", base64: PNG.toString("base64") });
+  for (const f of [dans("faux.png", "JETON=x"), dans("dessin.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>")]) assert.throws(() => voir(f), /pas une image/, f);
+  assert.throws(() => voir(dans("lourde.png", Buffer.concat([PNG, Buffer.alloc(IMAGE_MAX)]))), /trop lourde/);
+  // La meme image, ailleurs que dans artefacts/, meme designee ; ou derriere un lien.
+  const cle = m.poser(path.join(m.projet, "logo.png"), PNG);
+  ecrireJson(path.join(m.b, "projet.json"), { documents: ["logo.png"] });
+  fs.symlinkSync(cle, path.join(m.b, "artefacts", "lien.png"));
+  for (const f of [cle, path.join(m.b, "artefacts", "lien.png"), dans("sous/a.png", PNG), "/etc/passwd"]) assert.throws(() => voir(f), /désignés/, f);
+});
+
 test("dossiers.lister : les dossiers visibles, chez l'utilisateur seulement", () => {
   const m = monterLecture();
   const avant = process.env.HOME;
@@ -90,11 +106,12 @@ test("dossiers.lister : les dossiers visibles, chez l'utilisateur seulement", ()
 
 test("reglages : un principal deja cree ne change pas de nom", () => {
   const l = neuf();
-  let nom = null;
-  const { "reglages.ecrire": ecrire } = gestesReglages(l, () => {}, () => nom);
+  let deja = null;
+  const { "reglages.ecrire": ecrire } = gestesReglages(l, () => {}, () => deja);
   ecrire({ principal: { nom: "vera" } });
-  nom = "vera";
+  deja = { nom: "vera", dossier: l.dossier };
   ecrire({ principal: { nom: "vera", dossier: l.dossier }, liens: [] });
+  assert.throws(() => ecrire({ principal: { nom: "vera", dossier: l.agents } }), /travaille dans/);
   for (const principal of [{ nom: "autre" }, { dossier: l.dossier }, null]) assert.throws(() => ecrire({ principal, liens: [{ nom: "a", url: "https://a.fr" }] }), /s'appelle vera/);
   assert.deepEqual(JSON.parse(fs.readFileSync(l.reglages, "utf8")), { principal: { nom: "vera", dossier: l.dossier }, liens: [] });
 });

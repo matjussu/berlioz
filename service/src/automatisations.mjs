@@ -36,7 +36,7 @@ const consigne = (phrase, agents, projets) => `Traduis une phrase de l'utilisate
 
 - horaire : « interval » avec minutes, « daily » avec heure, ou « weekly » avec heure et jours. « De semaine » veut dire du lundi au vendredi.
 - cible : « agent » avec son nom exact s'il est dans la liste (« le principal » est celui de type principal), ou « nouvel_agent » si l'utilisateur veut un agent neuf, avec projet s'il en nomme un.
-- texte : le message que l'agent recevra, à l'impératif, adressé à lui, sans l'horaire. Garde les mots de l'utilisateur, surtout les mots à double sens : « la veille » peut être une veille d'actualité et non le jour d'avant, « la veille du jour » s'écrit « la veille du jour ».
+- texte : le message que l'agent recevra, à l'impératif, adressé à lui, sans l'horaire. C'est l'agent qui fait et qui répond : « demande-lui combien il y en a » devient « Dis-moi combien il y en a », « demande à X de ranger » devient « Range » ; le texte ne commence jamais par « Demande ». Garde les mots de l'utilisateur, surtout les mots à double sens : « la veille » peut être une veille d'actualité et non le jour d'avant, « la veille du jour » s'écrit « la veille du jour ».
 - doute : null, sauf si le moment ou le destinataire manque, n'est pas dans les listes, ou se comprend de deux façons ; dis alors lequel, en une phrase courte adressée à l'utilisateur. N'invente ni heure ni destinataire sans le dire ici. L'heure est toujours celle de la machine, et l'agent comprendra seul le reste du message : n'en dis rien.
 
 Agents : ${agents.map((f) => `${f.nom} (${f.type}${f.projet ? `, projet ${f.projet}` : ""})`).join(" ; ") || "aucun"}

@@ -100,11 +100,17 @@ export const resteAFaire = (m) =>
 const ATTENTE = "« Attente : un ordre », ou « Attente : une réponse de l'utilisateur : « ta question » », " +
   "ou, si c'est un équipier ou un autre agent que tu attends, « Attente : un agent : <son nom> »";
 
-export function rappelFiche(m, chemin) {
+// `interroge` : sa reponse finit par une question. Mesure du 29/12/2026 (haiku) : deux fois sur quatre,
+// l'agent interroge l'utilisateur et laisse « Attente : un ordre » ; il s'afficherait alors libre.
+export function rappelFiche(m, chemin, { interroge = false } = {}) {
   const manque = [
     ...(m.objectif ? [] : ["sous « ## Objectif », l'objectif en une phrase, d'après ce que l'utilisateur t'a demandé"]),
     ...(m.attente ? [] : [`sous « ## Attente », ce que tu attends maintenant : ${ATTENTE}`]),
   ];
+  if (!manque.length && interroge && m.attente.type !== "reponse") {
+    return `Règle Berlioz : ta réponse finit par une question, et la ligne Attente de ta fiche (${chemin}) ne le dit pas. ` +
+      "Si tu attends la réponse de l'utilisateur, écris-y « Attente : une réponse de l'utilisateur : « ta question » » ; sinon, laisse-la. Puis termine ton tour en reposant ta question, sans rien d'autre.";
+  }
   return manque.length ? `Règle Berlioz : ta fiche de mission (${chemin}) est incomplète. Écris ${manque.join(" ; et ")}. Puis termine ton tour.` : null;
 }
 

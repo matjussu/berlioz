@@ -103,7 +103,8 @@ export function traduire(c) {
         // Un questionnaire peut compter plusieurs questions : une touche Entree ne le clot pas.
         ...(c.tool_name === "AskUserQuestion" ? { questionnaire: true } : {}), ...sousAgent };
     case "Stop":
-      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, relance: !!c.stop_hook_active, reponse: debut(c.last_assistant_message, 500) };
+      return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, relance: !!c.stop_hook_active, reponse: debut(c.last_assistant_message, 500),
+        ...(finitParQuestion(c.last_assistant_message) ? { interroge: true } : {}) };
     case "StopFailure":
       return { signal: "fin-de-tour", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "erreur") };
     case "Notification":
@@ -128,6 +129,8 @@ export function estSousAgent(conversation, id) {
   return !!conversation && /^a[A-Za-z0-9_-]{8,}$/.test(id) &&
     fs.existsSync(path.join(conversation.replace(/\.jsonl$/, ""), "subagents", `agent-${id}.jsonl`));
 }
+
+export const finitParQuestion = (t) => /\?[\s*_»"”)`]*$/.test(String(t ?? ""));
 
 // La reponse a un signal que Berlioz refuse.
 export function refuser(evenement, raison) {
