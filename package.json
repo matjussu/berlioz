@@ -8,6 +8,7 @@
     "dev:v2": "vite --port 1421",
     "test:v2": "node --test src/v2/*.test.mjs",
     "images:v2": "node src/v2/images.mjs",
+    "etats:v2": "node src/v2/etats.mjs",
     "build": "tsc && vite build && vite build --mode v2",
     "build:fenetre": "tsc && vite build --mode v2 && cargo build --release --manifest-path coque/Cargo.toml",
     "preview": "vite preview",
