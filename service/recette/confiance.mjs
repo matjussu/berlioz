@@ -1,7 +1,7 @@
-// Quatre agents ouverts et acceptes au meme instant, tous tues, tous repris : Claude Code perd parfois un des
+// Des agents ouverts et acceptes au meme instant, tous tues, tous repris : Claude Code perd parfois un des
 // accords, et repose alors sa question a la reprise. Tout le monde doit repartir quand meme.
 //
-//   node service/recette/confiance.mjs [tours]     (defaut 1 ; RECETTE_PORT, RECETTE_DOSSIER, RECETTE_NOM : voir outils.mjs)
+//   node service/recette/confiance.mjs [tours] [agents]     (defaut 1 et 4 ; RECETTE_PORT, RECETTE_DOSSIER, RECETTE_NOM : voir outils.mjs)
 //   BERLIOZ_SABOTAGE=confiance-muette : Berlioz ne repond plus a la question. L'agent reste bloque, et doit se voir.
 //
 // La perte est un hasard (2 fois sur 11 le 29/12/2026). Chaque tour en porte donc une certaine : un agent deplace
@@ -13,6 +13,7 @@ import path from "node:path";
 import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
 
 const TOURS = Number(process.argv[2] || 1);
+const N = Number(process.argv[3] || 4);
 const RACINE = lieu("recette-confiance");
 const DOSSIER = path.join(RACINE, "berlioz");
 const MUETTE = (process.env.BERLIOZ_SABOTAGE ?? "").includes("confiance-muette");
@@ -37,21 +38,21 @@ await b.jouer(async () => {
     fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
     // Des dossiers neufs a chaque tour : Claude Code se souvient des anciens.
     const marque = Date.now().toString(36);
-    const projets = [0, 1, 2, 3].map((i) => nommer(`c${marque}-${i}`));
+    const projets = Array.from({ length: N }, (_, i) => nommer(`c${marque}-${i}`));
     const dossiers = projets.map((p) => path.join(RACINE, "projets", p));
     for (const d of dossiers) preparerDossier(d);
     b.lancerService();
     let f = await b.ouvrirFenetre();
     const noms = await Promise.all(projets.map(async (projet) => { const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet }); await f.attacher(nom); return nom; }));
-    verifier(await attendre(() => noms.every((n) => f.ecran(n).includes("Trustthisfolder")), 20_000), "quatre questions à l'écran");
+    verifier(await attendre(() => noms.every((n) => f.ecran(n).includes("Trustthisfolder")), 20_000), `${N} questions à l'écran`);
     await dors(500);
     verifier(noms.every((n) => !b.signaux(n).some((s) => s.signal === "confiance-rendue")), "à l'ouverture, Berlioz n'y répond pas");
     for (const touche of ["\x1b[B", "\r"]) { await Promise.all(noms.map((nom) => f.demander("terminal.frappe", { nom, donnees: touche }))); await dors(300); }
-    verifier(await attendre(() => noms.every((n) => b.signaux(n).some((s) => s.signal === "allume")), 15_000), "quatre accords au même instant, quatre agents prêts");
+    verifier(await attendre(() => noms.every((n) => b.signaux(n).some((s) => s.signal === "allume")), 15_000), `${N} accords au même instant, ${N} agents prêts`);
     await dors(4000);
     const gardes = acceptes(dossiers);
-    perdus += 4 - gardes.length;
-    console.log(`     accords gardés par Claude Code : ${gardes.length} sur 4`);
+    perdus += N - gardes.length;
+    console.log(`     accords gardés par Claude Code : ${gardes.length} sur ${N}`);
     await tuer(noms);
 
     // Un accord perdu a coup sur : meme agent, dossier jamais vu, conversation oubliee.
@@ -69,11 +70,11 @@ await b.jouer(async () => {
       verifier(!tous && a.etat === "t-attend" && /confiance/.test(a.question), "sabotage : l'agent bloqué se voit", `${a.etat} : ${a.question}`);
       verifier(f.evenements.some((e) => e.event === "alerte" && e.params.type === "bloque-au-depart" && e.params.agent.nom === noms[0]), "et son alerte part aux fenêtres");
     }
-    verifier(tous, "les quatre sont repartis", noms.filter((n) => !repris(n)).join(" ") || "tous");
+    verifier(tous, "tous sont repartis", noms.filter((n) => !repris(n)).join(" ") || "tous");
     const rendues = b.signaux().filter((s) => s.signal === "confiance-rendue").length;
     verifier(rendues === attendus, "Berlioz a répondu une fois par accord perdu, et pas plus", `${rendues} pour ${attendus}`);
     b.service.kill("SIGTERM");
     await b.service.sorti;
   }
-  console.log(`\naccords perdus par Claude Code lui-même : ${perdus} sur ${4 * TOURS}`);
+  console.log(`\naccords perdus par Claude Code lui-même : ${perdus} sur ${N * TOURS}`);
 }, 60_000 + 75_000 * TOURS);
