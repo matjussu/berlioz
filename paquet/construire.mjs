@@ -148,7 +148,10 @@ try {
 
   fs.mkdirSync(sortie, { recursive: true });
   const archive = path.join(sortie, `${nom}.tar.xz`);
-  comprimer(tar, archive);
+  // A cote, puis a sa place : une fabrication coupee ne laisse pas une archive tronquee.
+  fs.rmSync(archive, { force: true });
+  comprimer(tar, `${archive}.partiel`);
+  fs.renameSync(`${archive}.partiel`, archive);
   const empreinte = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
   fs.writeFileSync(`${archive}.sha256`, `${empreinte}  ${nom}.tar.xz\n`);
   fs.copyFileSync(path.join(DEPOT, "paquet", "installer.sh"), path.join(sortie, "installer.sh"));

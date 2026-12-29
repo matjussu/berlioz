@@ -225,9 +225,9 @@ principal() {
       systemctl --user reset-failed berlioz.service 2> /dev/null || true
       systemctl --user start berlioz.service || return 1
     fi
-    # Ils rendent la main avant que le service reponde.
+    # Ils rendent la main avant que le service reponde. launchd laisse 30 s entre deux demarrages.
     n=0
-    until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || return 1; sleep 0.25; done
+    until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt "$([ -n "$mac" ] && echo 160 || echo 40)" ] || return 1; sleep 0.25; done
   }
   if [ -n "$marchait" ] && ! repartir; then
     [ -z "$par_session" ] || [ -n "$mac" ] || systemctl --user stop berlioz.service || true
