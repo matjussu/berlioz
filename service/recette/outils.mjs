@@ -23,7 +23,7 @@ export const lisible = (t) => t.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").
 
 export function banc({ dossier, port, permission, args = [] }) {
   const t0 = Date.now();
-  const b = { service: null, echecs: 0 };
+  const b = { service: null, echecs: 0, sortie: "" };
 
   b.verifier = (vrai, quoi, detail = "") => {
     if (!vrai) b.echecs++;
@@ -31,20 +31,22 @@ export function banc({ dossier, port, permission, args = [] }) {
     return vrai;
   };
 
-  b.lancerService = () => {
+  b.lancerService = (env = {}) => {
     b.service = spawn(process.execPath, [PROGRAMME], {
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", "pipe", "pipe"],
       env: {
         ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(port),
         BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", permission, ...args]),
+        ...env,
       },
     });
+    for (const flux of [b.service.stdout, b.service.stderr]) flux.on("data", (d) => { b.sortie += d; process.stdout.write(d); });
     b.service.sorti = new Promise((ok) => b.service.on("exit", ok));
   };
 
   // Une fenetre : requetes, evenements recus, texte de chaque terminal attache.
   b.ouvrirFenetre = async () => {
-    const f = { evenements: [], ecrans: {}, attentes: new Map(), n: 0 };
+    const f = { evenements: [], ecrans: {}, attentes: new Map(), n: 0, recu: "" };
     f.ws = await attendre(() => {
       f.essai ??= (() => {
         let jeton;
@@ -58,6 +60,7 @@ export function banc({ dossier, port, permission, args = [] }) {
     if (!f.ws) throw new Error("le service ne répond pas");
     f.ws.on("message", (m) => {
       const o = JSON.parse(m);
+      if (o.event !== "terminal.sortie") f.recu += m;
       if (o.event === "terminal.sortie") f.ecrans[o.params.nom] = (f.ecrans[o.params.nom] ?? "") + o.params.donnees;
       else if (o.event) f.evenements.push(o);
       else { f.attentes.get(o.id)?.(o); f.attentes.delete(o.id); }

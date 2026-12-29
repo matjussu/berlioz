@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { neuf } from "./faux.mjs";
 import { lireCharge } from "../src/harnais/conversation.mjs";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
-import { adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
+import { ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
   const r = reglagesAgent({ node: "/n/node", signal: "/un dossier/l'app/s.cjs", ligneEtat: { type: "command", command: "bash a.sh", padding: 2 } });
@@ -125,6 +126,24 @@ test("envoi : parti ou non, et sous-agent reconnu a sa trace dans la session", (
   assert.equal(estSousAgent(path.join(d, "s2.jsonl"), "a170a39312687bd6e"), false);
   for (const id of ["a170a39312687bd6f", "Agent d'Ella", "../subagents/agent-a170a39312687bd6e", ""]) assert.equal(estSousAgent(path.join(d, "s1.jsonl"), id), false, id);
   assert.equal(estSousAgent(undefined, "a170a39312687bd6e"), false);
+});
+
+test("sous le capot : constate dit que la session a charge, avec ou sans CLAUDE.md", async () => {
+  const l = neuf();
+  const config = path.join(l.dossier, "config");
+  const conversation = path.join(config, "projects", "p", "s.jsonl");
+  fs.mkdirSync(path.dirname(conversation), { recursive: true });
+  const cc = new ClaudeCode({ lieux: l, ouvrirTerminal: () => {}, env: { CLAUDE_CONFIG_DIR: config } });
+  cc.version = async () => "essai";
+  fs.mkdirSync(l.agent("a").dossier);
+  const agent = { nom: "a", dossier: l.dossier, session: "s" };
+  fs.writeFileSync(path.join(l.dossier, "CLAUDE.md"), "x");
+  fs.writeFileSync(conversation, "{}\n");
+  const avant = await cc.decrire(agent);
+  assert.deepEqual([avant.constate, avant.fichiers.map((f) => f.chemin).includes(path.join(l.dossier, "CLAUDE.md"))], [false, true]);
+  fs.writeFileSync(conversation, `${JSON.stringify({ type: "attachment", attachment: { type: "skill_listing", isInitial: true, names: ["x"] } })}\n`);
+  const apres = await cc.decrire(agent);
+  assert.deepEqual([apres.constate, apres.fichiers, apres.skills], [true, [], ["x"]]);
 });
 
 test("sous le capot : ce que la conversation dit avoir charge", () => {

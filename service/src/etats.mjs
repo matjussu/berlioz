@@ -4,19 +4,22 @@
 //   etat, question : ce que montre la fiche ;
 //   pret     : le programme a signale son demarrage depuis son lancement ;
 //   fermee   : il a signale une vraie fermeture (pas un /clear, qui ferme la session sans quitter) ;
+//   ailleurs : son tour est fini, mais il attend un autre agent : pour l'utilisateur, il travaille ;
 //   demandes : les permissions en attente d'une reponse, la plus ancienne d'abord.
 
 export const ALLUMES = ["demarre", "travaille", "t-attend", "libre"];
 export const estAllume = (etat) => ALLUMES.includes(etat);
 
 export const vieNeuve = (etat = "eteint", question = null) =>
-  ({ etat, question, pret: false, fermee: false, demandes: [] });
+  ({ etat, question, pret: false, fermee: false, ailleurs: false, demandes: [] });
 
-const travaille = (v) => ({ ...v, etat: "travaille", question: null, demandes: [] });
-const libre = (v) => ({ ...v, etat: "libre", question: null, demandes: [] });
+const travaille = (v) => ({ ...v, etat: "travaille", question: null, ailleurs: false, demandes: [] });
+const libre = (v) => ({ ...v, etat: "libre", question: null, ailleurs: false, demandes: [] });
 
 // `question` : celle que la ligne Attente de sa fiche pose a l'utilisateur.
-const repose = (v, s) => (s.question ? { ...libre(v), etat: "t-attend", question: s.question } : libre(v));
+// `ailleurs` : elle dit qu'il attend un autre agent.
+const repose = (v, s) => (s.question ? { ...libre(v), etat: "t-attend", question: s.question }
+  : s.ailleurs ? { ...travaille(v), ailleurs: true } : libre(v));
 
 function sansDemande(v, demandes) {
   if (demandes.length === v.demandes.length) return v;
@@ -64,13 +67,13 @@ export function suivant(v, s) {
       return v.demandes[0]?.questionnaire ? v : sansDemande(v, v.demandes.slice(1));
 
     case "interruption":
-      return v.etat === "travaille" || v.demandes.length ? libre(v) : v;
+      return (v.etat === "travaille" && !v.ailleurs) || v.demandes.length ? libre(v) : v;
 
     case "fin-de-tour":
       return repose(v, s);
 
     case "attend":
-      return v.etat === "travaille" ? libre(v) : v;
+      return v.etat === "travaille" && !v.ailleurs ? libre(v) : v;
 
     case "eteint":
       return s.continue ? v : { ...v, fermee: true };

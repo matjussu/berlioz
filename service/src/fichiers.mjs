@@ -48,6 +48,7 @@ export function lieux(dossier) {
     reglages: dans("berlioz.json"),
     courrier: dans("courrier.jsonl"),
     graphe: dans("graphe.json"),
+    automatisations: dans("automatisations"),
     notes: dans("notes.json"),
     service: dans("service.json"),
     porte: dans("service.sock"),

@@ -18,14 +18,15 @@ const vit = (pid) => { try { process.kill(pid, 0); return true; } catch { return
 
 async function jouer() {
   fs.rmSync(DOSSIER, { recursive: true, force: true });
-  preparerDossier(path.join(DOSSIER, "missions"));
+  preparerDossier(path.join(DOSSIER, "projets", "moteur-socle"));
+  fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(DOSSIER, "projets") }));
 
   console.log("\n1. Ouvrir un agent et lire son terminal");
   b.lancerService();
   let f = await b.ouvrirFenetre();
   const etat = await f.demander("service.etat");
   verifier(etat.harnais[0]?.version, "service.etat", JSON.stringify(etat));
-  const { nom } = await f.demander("agent.ouvrir", { type: "travail" });
+  const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: "moteur-socle" });
   await f.attacher(nom);
   verifier(await attendrePret(f, nom), "agent ouvert, démarrage signalé", nom);
   verifier(await attendre(() => f.ecran(nom).includes("❯"), 5000), "invite lue dans le terminal");

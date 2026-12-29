@@ -7,7 +7,7 @@ import { refusCourrier } from "../src/courrier.mjs";
 import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
-import { dossierProjet, gestesProjets, langages } from "../src/projets.mjs";
+import { dossierProjet, gestesProjets, langages, lireDecisions } from "../src/projets.mjs";
 import { attendre, monter } from "./faux.mjs";
 
 const FICHE = `# Mission
@@ -66,6 +66,15 @@ test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
   assert.deepEqual(lire("**Attente :** une réponse de l'utilisateur : on garde ?"), { type: "reponse", question: "on garde ?" });
   assert.deepEqual(lire("- Attente : la réponse de l’utilisateur"), { type: "reponse", question: "la réponse de l’utilisateur" });
   assert.equal(lire("Attente : une réponse : « a »\nAttente : un ordre").type, "ordre");
+  // Un autre agent, sous toutes les formes ; la premiere a ete ecrite par un vrai agent le 29/12/2026.
+  for (const t of ["une réponse de travail-3.relecteur-1", "un agent : travail-3.relecteur-1", "la réponse de l'équipier travail-3.relecteur-1 : « ma fiche est-elle claire ? »", "**travail-3.relecteur-1**"]) {
+    assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "travail-3.relecteur-1" }, t);
+  }
+  assert.equal(lire("Attente : le retour de mon sous-agent").type, "agent");
+  // La question a l'utilisateur peut parler d'un agent : c'est toujours lui qu'on attend.
+  for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier travail-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur travail-3.relecteur-1"]) {
+    assert.equal(lire(`Attente : ${t}`).type, "reponse", t);
+  }
   assert.equal(lireMission("## Journal\nAttente : un ordre\n").attente.type, "ordre");
 });
 
@@ -155,6 +164,18 @@ test("cloture : compte rendu reclame, controle, recopie ; agent et equipier etei
   a.dire("message", { auteur: "berlioz" });
   assert.match(a.dire("fin-de-tour", { relance: false }), /Ce que tu voulais.*Les règles à revoir/);
   fs.writeFileSync(a.md, FICHE);
+  const etat = path.join(m.projet, ".berlioz", "ou-en-est-on.md");
+  assert.ok(a.t.tape.includes(etat));
+  // Ni absent, ni laisse par une mission passee, ni ecrit par une autre mission en cours.
+  const manque = () => a.dire("fin-de-tour", { relance: false }) ?? "";
+  assert.match(manque(), /Pour le projet, réécris .*ou-en-est-on\.md.*, essai-1 »/);
+  assert.doesNotMatch(manque(), /Ce que tu voulais/);
+  fs.writeFileSync(etat, "Tout reste à faire.\n2026-12-01, essai-1\n");
+  fs.utimesSync(etat, 1e9, 1e9);
+  assert.match(manque(), /ou-en-est-on/);
+  fs.writeFileSync(etat, "Rien.\n2026-12-29, essai-7\n");
+  assert.match(manque(), /ou-en-est-on/);
+  fs.writeFileSync(etat, "Fusion faite, à relire.\n2026-12-29, essai-1\n");
   assert.equal(a.dire("fin-de-tour", { relance: true }), null);
   await attendre(() => a.etat().etat === "eteint" && e.etat().etat === "eteint");
   const faits = lireJson(path.join(a.f.mission, "faits.json"));
@@ -289,6 +310,19 @@ test("un agent de travail demande un equipier, lui seul", async () => {
   assert.match(r.texte, /Équipier allumé : travail-1\.relecteur-1\. .*to = "travail-1\.relecteur-1"/);
   const e = m.h.lances.at(-1);
   assert.equal(m.agents.fiche("travail-1.relecteur-1").parent, a.nom);
+  // Il attend cet equipier : il travaille encore, jusqu'a ce que l'equipier s'eteigne.
+  fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de travail-1.relecteur-1"));
+  a.dire("message", { auteur: "utilisateur", debut: "x" });
+  a.dire("fin-de-tour", { reponse: "ok" });
+  assert.deepEqual([a.etat().etat, a.etat().question], ["travaille", null]);
+  const autre = m.ouvrir({ type: "travail" });
+  const rendre = (qui, nom) => demander(qui, { charge: { verbe: "rendre", nom } });
+  assert.match((await rendre(autre, "travail-1.relecteur-1")).texte, /pas un de tes équipiers.*aucun/);
+  assert.equal((await rendre(a, autre.nom)).ok, false);
+  assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "libre");
+  assert.deepEqual(await rendre(a, "travail-1.relecteur-1"), { ok: true, texte: "Équipier éteint : travail-1.relecteur-1." });
+  assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "eteint");
+  assert.equal(a.etat().etat, "libre");
   const ouverts = () => m.agents.fiches().length;
   const avant = ouverts();
   for (const refus of [demander(p), demander({ nom: e.agent.nom, t: e }), demander(a, { lancement: "autre" }), demander(a, { agent: "inconnu" })]) {
@@ -302,20 +336,20 @@ test("un agent de travail demande un equipier, lui seul", async () => {
 test("projets : creer, lister, lire", async () => {
   const m = monterRegles({ projet: true });
   const pousses = [];
-  const g = gestesProjets(m.l, (e, p) => pousses.push([e, p.reglages.projets.length]));
+  const g = gestesProjets(m.l, (e, p) => pousses.push([e, (p.projets ?? p.reglages.projets).length]));
   assert.deepEqual(g["projets.lister"](), []);
   await assert.rejects(g["projet.lire"]({ nom: "essai" }), /pas encore un projet/);
   const avant = fs.readdirSync(m.projet);
   assert.deepEqual(g["projet.creer"]({ dossier: m.projet }), { nom: "essai", dossier: m.projet, missions_ouvertes: 0, derniere_activite: null });
   assert.deepEqual(fs.readdirSync(m.projet).filter((n) => !avant.includes(n)), [".berlioz"]);
-  assert.deepEqual(pousses, []);
+  assert.deepEqual(pousses.splice(0), [["projets.change", 1]]);
   // Hors du dossier des projets : ajoute a la main. Deux projets n'ont pas le meme nom.
   const ailleurs = path.join(m.l.dossier, "ailleurs", "memoire");
   const homonyme = path.join(m.l.dossier, "ailleurs", "essai");
   for (const d of [ailleurs, homonyme]) fs.mkdirSync(d, { recursive: true });
   g["projet.creer"]({ dossier: `${ailleurs}/` });
   g["projet.creer"]({ dossier: ailleurs });
-  assert.deepEqual(pousses, [["reglages.change", 1]]);
+  assert.deepEqual(pousses, [["reglages.change", 1], ["projets.change", 2], ["projets.change", 2]]);
   assert.equal(dossierProjet(m.l, "memoire"), ailleurs);
   assert.ok(!fs.existsSync(path.join(ailleurs, ".git")));
   for (const d of [homonyme, "essai", "/absent/nulle/part", "/", process.env.HOME, path.dirname(process.env.HOME)]) {
@@ -329,6 +363,7 @@ test("projets : creer, lister, lire", async () => {
   fs.writeFileSync(a.md, FICHE);
   await m.regles.terminer(a.nom);
   m.ouvrir({ type: "travail", projet: "essai" });
+  assert.deepEqual(m.evenements.filter(([e]) => e === "projets.change").map(([, x]) => x.projets.find((y) => y.nom === "essai").missions_ouvertes), [1, 0, 1]);
   const p = await g["projet.lire"]({ nom: "essai" });
   assert.deepEqual(p.missions.map((x) => [x.agent, x.etat]).sort(), [["essai-1", "close"], ["essai-2", "ouverte"]]);
   assert.equal(p.missions.find((x) => x.agent === "essai-1").fiche, a.md);
@@ -337,6 +372,39 @@ test("projets : creer, lister, lire", async () => {
   assert.deepEqual(p.git, { commits: [], langages: [] });
   assert.equal((await g["projet.lire"]({ nom: "memoire" })).git, null);
   assert.deepEqual(g["projets.lister"]().map((x) => [x.nom, x.missions_ouvertes]), [["essai", 1], ["memoire", 0]]);
+});
+
+test("projet : decisions, artefacts, ou en est-on ; un document hors du projet n'y est pas", async () => {
+  assert.deepEqual(lireDecisions("# Décisions\n<!-- - 2026-01-01 : exemple -->\n- 2026-12-01 : a\n- 03/12/2026 14h20 : b\n- **2026-12-03** : c : d\n- 30/12 : e\n- sans date\ntexte\n", new Date(2026, 11, 29)), [
+    { date: "2026-12-03", texte: "c : d" }, { date: "2026-12-03", texte: "b" }, { date: "2026-12-01", texte: "a" },
+    { date: "2025-12-30", texte: "e" }, { date: null, texte: "sans date" },
+  ]);
+  const m = monterRegles({ projet: true });
+  const g = gestesProjets(m.l, () => {});
+  g["projet.creer"]({ dossier: m.projet });
+  const vide = await g["projet.lire"]({ nom: "essai" });
+  assert.deepEqual([vide.ou_en_est_on, vide.decisions, vide.artefacts], [null, [], []]);
+  const b = path.join(m.projet, ".berlioz");
+  fs.mkdirSync(path.join(b, "artefacts", "maquette"), { recursive: true });
+  fs.writeFileSync(path.join(b, "artefacts", "ecran.PNG"), "x");
+  fs.utimesSync(path.join(b, "artefacts", "ecran.PNG"), 1e9, 1e9);
+  fs.writeFileSync(path.join(b, "ou-en-est-on.md"), "# Où en est-on\n\nÇa avance.\n");
+  fs.writeFileSync(path.join(m.l.dossier, "secret.md"), "x");
+  ecrireJson(path.join(b, "projet.json"), { documents: ["../../secret.md", "/etc/passwd", ".berlioz/ou-en-est-on.md"] });
+  const p = await g["projet.lire"]({ nom: "essai" });
+  assert.equal(p.ou_en_est_on.texte, "Ça avance.");
+  assert.ok(Date.parse(p.ou_en_est_on.heure));
+  assert.deepEqual(p.artefacts.map((x) => [x.nom, x.type]), [["maquette", "dossier"], ["ecran.PNG", "image"]]);
+  assert.deepEqual(p.documents.map((d) => d.nom), ["ou-en-est-on.md"]);
+});
+
+test("titre d'une mission : l'objectif entier", () => {
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  const objectif = "Compter les lignes ".repeat(20).trim();
+  fs.writeFileSync(a.md, `# Mission\n\n## Objectif\n${objectif}\n`);
+  m.regles.veiller();
+  assert.equal(m.regles.faits(a.f).titre, objectif);
 });
 
 test("langages d'un depot, en parts d'octets", () => {

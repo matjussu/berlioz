@@ -16,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ecrireJson, heure, lireJson } from "../fichiers.mjs";
 import { lireConversation } from "./conversation.mjs";
+import { ErreurRequete } from "../protocole.mjs";
 import { sensOutil } from "./sens-outil.mjs";
 
 const OUTILS_AGENT = fileURLToPath(new URL("../../bin/agent", import.meta.url));
@@ -247,6 +248,30 @@ export class ClaudeCode {
 
   // ---- les gestes ----
 
+  // Une question sans outil, sans memoire et sans les reglages de l'utilisateur ; rend un objet au
+  // schema demande (mesure du 29/12/2026 : 3,5 s en haiku).
+  demander(consigne, schema) {
+    return new Promise((ok, non) => {
+      const p = execFile(this.#programme(), [
+        "-p", "--output-format", "json", "--json-schema", JSON.stringify(schema), "--model", "haiku",
+        "--safe-mode", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
+      ], { cwd: this.#lieux.dossier, env: this.#envPropre(), timeout: 60_000, maxBuffer: 16 << 20 }, (e, sortie) => {
+        let r = null;
+        try { r = JSON.parse(sortie); } catch { /* dit juste apres */ }
+        if (r?.structured_output && !r.is_error) return ok(r.structured_output);
+        non(new ErreurRequete(e?.killed ? "Claude Code n'a pas répondu à temps" : `Claude Code n'a pas su traduire la phrase${typeof r?.result === "string" ? ` (${r.result.slice(0, 200)})` : ""}`));
+      });
+      p.stdin.on("error", () => {});
+      p.stdin.end(consigne);
+    });
+  }
+
+  #envPropre() {
+    const env = { ...this.env };
+    for (const nom of Object.keys(env)) if (HERITAGE.includes(nom) || nom.startsWith("BERLIOZ_")) delete env[nom];
+    return env;
+  }
+
   // `options` : la taille du terminal, et ce que l'agent fait sans demander, tenir des fichiers
   // (`tenus`) et lancer des commandes de Berlioz (`commandes`).
   lancer(agent, consigne = null, options = {}) {
@@ -311,9 +336,11 @@ export class ClaudeCode {
     const charge = conversation ? await lireConversation(conversation) : { fichiers: null, skills: null, mcp: null };
     const reglages = lireJson(l.reglages, null);
     const lancement = lireJson(l.lancement, null);
-    const fichiers = charge.fichiers ?? this.#instructionsPresentes(agent.dossier);
+    // Une session sans aucun CLAUDE.md n'ecrit pas de ligne `instructions` : le reste dit qu'elle a charge.
+    const constate = !!(charge.fichiers || charge.skills || charge.mcp);
+    const fichiers = charge.fichiers ?? (constate ? [] : this.#instructionsPresentes(agent.dossier));
     return {
-      constate: !!charge.fichiers,
+      constate,
       harnais: { nom: this.nom, version: await (this.#version ??= this.version()) },
       lance: lancement?.heure ?? null,
       commande: lancement?.commande ?? null,
@@ -409,8 +436,7 @@ export class ClaudeCode {
     const l = this.#lieux.agent(agent.nom);
     const ligneEtat = this.#ligneEtatUtilisateur(agent.dossier);
     ecrireJson(l.reglages, reglagesAgent({ ligneEtat, tenus, commandes }));
-    const env = { ...this.env };
-    for (const nom of Object.keys(env)) if (HERITAGE.includes(nom) || nom.startsWith("BERLIOZ_")) delete env[nom];
+    const env = this.#envPropre();
     Object.assign(env, {
       COLORTERM: "truecolor",
       BERLIOZ_PORTE: this.#lieux.porte,

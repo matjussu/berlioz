@@ -45,12 +45,17 @@ export function lireReglages(lieux) {
   return { ...DEFAUTS, ...r };
 }
 
-export function gestesReglages(lieux, emettre) {
+// `principal` : rend le nom de l'agent principal s'il existe deja.
+export function gestesReglages(lieux, emettre, principal = () => null) {
   const lire = () => ({ ...DEFAUTS, ...lireJson(lieux.reglages, {}) });
   return {
     "reglages.lire": lire,
     "reglages.ecrire": (p) => {
       for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
+      const nom = principal();
+      if (nom && "principal" in p && (p.principal?.nom || "principal") !== nom) {
+        refuser(`principal.nom : l'agent principal existe déjà et s'appelle ${nom} ; il ne change pas de nom`);
+      }
       ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });
       const reglages = lire();
       emettre("reglages.change", { reglages });

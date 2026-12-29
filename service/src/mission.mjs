@@ -17,7 +17,9 @@ export const GABARIT = `# Mission
 <!-- Une seule ligne, à jour à chaque fin de tour :
 Attente : un ordre
 ou
-Attente : une réponse de l'utilisateur : « ta question » -->
+Attente : une réponse de l'utilisateur : « ta question »
+ou, si tu attends un équipier ou un autre agent
+Attente : un agent : <son nom> -->
 
 ## Journal
 <!-- - JJ/MM HHhMM : décision, fait marquant ou difficulté, une ligne. -->
@@ -43,6 +45,12 @@ function lireAttente(texte) {
   const trouvees = [...texte.matchAll(/^[\s>*_-]*Attente[\s*_]*:[\s*_]*(.+)$/gim)];
   if (!trouvees.length) return null;
   const dit = trouvees.at(-1)[1].replace(/[*_]+$/, "").trim();
+  // Avant les deux-points ou la citation : ce qui est attendu. Dans le doute, c'est l'utilisateur.
+  const quoi = /^[^:«]*/.exec(dit)[0];
+  const nom = /(?:^|[\s'’])([a-z0-9_]+(?:[.-][a-z0-9_-]+)*-\d+)(?=$|[\s,;.:)])/.exec(dit)?.[1] ?? null;
+  if (!/utilisateur/i.test(quoi) && (/\b(?:sous-)?agents?\b|équipiers?|equipiers?/i.test(quoi) || (nom && quoi.includes(nom)))) {
+    return { type: "agent", question: null, agent: nom };
+  }
   if (!/^(?:une |la |ta )?r[ée]ponse/i.test(dit)) return { type: "ordre", question: null };
   const citee = /«\s*(.+?)\s*»/.exec(dit)?.[1] ?? /:\s*(.+)$/.exec(dit)?.[1];
   return { type: "reponse", question: citee || dit };
@@ -76,6 +84,9 @@ export function lireMission(texte) {
   };
 }
 
+// Ce que la cloture reclame en plus du compte rendu, dans le dossier du projet.
+export const OU_EN_EST_ON = "Où en est-on";
+
 export const titresManquants = (m) => TITRES_COMPTE_RENDU.filter((t) => !m.compte_rendu[t]);
 
 // « Ce qui reste », une ligne par chose. « Rien » n'est pas une chose a faire.
@@ -86,7 +97,8 @@ export const resteAFaire = (m) =>
 
 // ---- Ce que Berlioz dit a l'agent a la fin d'un tour ------------------------------------------
 
-const ATTENTE = "« Attente : un ordre », ou « Attente : une réponse de l'utilisateur : « ta question » »";
+const ATTENTE = "« Attente : un ordre », ou « Attente : une réponse de l'utilisateur : « ta question » », " +
+  "ou, si c'est un équipier ou un autre agent que tu attends, « Attente : un agent : <son nom> »";
 
 export function rappelFiche(m, chemin) {
   const manque = [
@@ -98,15 +110,24 @@ export function rappelFiche(m, chemin) {
 
 const titres = (liste) => liste.map((t) => `« ### ${t} »`).join(", ");
 
-export const demandeCompteRendu = (chemin) =>
+// Signee : dans un projet ou deux missions avancent, le texte de l'une ne vaut pas pour l'autre.
+const demandeOuEnEstOn = (fichier, nom) =>
+  `réécris ${fichier} : trois lignes au plus qui disent où en est le projet à quelqu'un qui n'a rien suivi, la dernière signée « AAAA-MM-JJ, ${nom} »`;
+
+export const demandeCompteRendu = (chemin, ouEnEstOn = null, nom = null) =>
   `[Berlioz] L'utilisateur termine cette mission. Écris maintenant le compte rendu dans ta fiche (${chemin}), sous « ## Compte rendu », ` +
   `avec ces cinq titres, chacun suivi d'au moins une ligne : ${titres(TITRES_COMPTE_RENDU)}. ` +
   "Sous « Ce qui reste », une ligne par chose à faire, compréhensible sans avoir suivi la mission, ou « Rien ». " +
+  (ouEnEstOn ? `Puis ${demandeOuEnEstOn(ouEnEstOn, nom)}. ` : "") +
   "Mets aussi tes tâches et ta ligne Attente à jour, puis termine ton tour : Berlioz t'éteindra.";
 
-export const rappelCompteRendu = (manque, chemin) =>
-  `Règle Berlioz : l'utilisateur termine cette mission et le compte rendu est incomplet. Dans ${chemin}, sous « ## Compte rendu », ` +
-  `écris ce qui manque, avec au moins une ligne sous chaque titre : ${titres(manque)}. Puis termine ton tour.`;
+export function rappelCompteRendu(manque, chemin, ouEnEstOn = null, nom = null) {
+  const absents = manque.filter((t) => t !== OU_EN_EST_ON);
+  return "Règle Berlioz : l'utilisateur termine cette mission et le compte rendu est incomplet. " +
+    (absents.length ? `Dans ${chemin}, sous « ## Compte rendu », écris ce qui manque, avec au moins une ligne sous chaque titre : ${titres(absents)}. ` : "") +
+    (manque.includes(OU_EN_EST_ON) ? `Pour le projet, ${demandeOuEnEstOn(ouEnEstOn, nom)}. ` : "") +
+    "Puis termine ton tour.";
+}
 
 // ---- Consignes de demarrage -------------------------------------------------------------------
 
@@ -115,7 +136,9 @@ const BERLIOZ = "Les messages qui commencent par [Berlioz] viennent du programme
   "rien ne partira, et Berlioz te donnera l'adresse exacte à utiliser. " +
   "Un message [Berlioz] qui t'informe n'appelle aucune réponse ni aucun travail : prends-en note en une phrase.";
 
-export function consigne(fiche, { principal = null, role = null, chemin = null } = {}) {
+const chezLui = (fiche) => `Travaille dans ton dossier, ${fiche.dossier} : ne fouille pas le reste du disque. Ce que tu n'y trouves pas,`;
+
+export function consigne(fiche, { principal = null, role = null, chemin = null, projet: tenus = null } = {}) {
   const projet = fiche.projet ? ` sur le projet ${fiche.projet}` : "";
   if (fiche.type === "principal") {
     return `Tu es « ${fiche.nom} », l'agent principal de Berlioz : tu tiens l'intendance et la mémoire partagée. ` +
@@ -125,14 +148,20 @@ export function consigne(fiche, { principal = null, role = null, chemin = null }
   }
   if (fiche.type === "equipier") {
     return `Tu es « ${fiche.nom} », un équipier de Berlioz${projet}. Ton rôle : ${role || "aider ton agent de travail"}. ` +
+      `${chezLui(fiche)} demande-le à ton agent de travail. ` +
       `Tu travailles pour l'agent « ${fiche.parent} » : tu lui rends compte avec SendMessage, à lui et à personne d'autre. ${BERLIOZ}`;
   }
   return `Tu es « ${fiche.nom} », un agent de travail de Berlioz${projet}. Ta mission est ce que l'utilisateur te demande dans son premier message. ` +
+    `${chezLui(fiche)} demande-le à l'utilisateur. ` +
     `Tu tiens ta fiche de mission, ${chemin}, dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, ` +
     "les tâches (- [ ] à faire, - [~] en cours, - [?] attend l'utilisateur, - [x] faite), le journal, une ligne par décision ou difficulté. " +
     `Sous « ## Attente », une seule ligne dit ce que tu attends : ${ATTENTE}. ` +
+    (tenus ? `Avant de commencer, relis ce que les missions passées ont laissé, si ces fichiers existent : ${tenus.ouEnEstOn}, ${tenus.decisions} et ${tenus.reste}. ` +
+      `Chaque décision de l'utilisateur sur le projet s'ajoute aussitôt à la fin de ${tenus.decisions}, une ligne : « - AAAA-MM-JJ : la décision ». ` +
+      `Les maquettes, captures et prototypes vont dans ${tenus.artefacts}/. ` : "") +
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
     `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers et à tes propres sous-agents, à personne d'autre. ` +
     'Un équipier est un autre agent, dans ton dossier, que l\'utilisateur voit et à qui il peut parler : pour en allumer un, lance la commande ' +
-    `berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. ${BERLIOZ}`;
+    'berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. Quand tu n\'as plus besoin de lui, éteins-le : ' +
+    `berlioz equipier rendre "<son nom>". ${BERLIOZ}`;
 }
