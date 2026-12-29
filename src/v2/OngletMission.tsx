@@ -126,7 +126,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         {faits && (
           <Bloc titre="Repères" auteur="berlioz">
             <dl className="v2-reperes">
-              <div>
+              <div data-redit="">
                 <dt>Projet</dt>
                 <dd>{faits.projet ?? "Sans projet"}</dd>
               </div>
@@ -141,7 +141,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
                 <dt>Dossier</dt>
                 <dd title={faits.dossier}>{court(faits.dossier)}</dd>
               </div>
-              <div>
+              <div data-redit="">
                 <dt>État</dt>
                 <dd>{faits.etat === "close" ? "terminée" : LIBELLE_ETAT[agent.etat].toLowerCase()}</dd>
               </div>
