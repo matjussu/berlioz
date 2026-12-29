@@ -2,7 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { WebSocketServer } from "ws";
-import { echec, evenement, lireRequete, reussite, taille, texte } from "./protocole.mjs";
+import { PERDU, echec, evenement, lireRequete, reussite, taille, texte } from "./protocole.mjs";
 import { FENETRE, servir } from "./servir.mjs";
 
 const RETARD_MAX = 16 * 1024 * 1024;
@@ -59,7 +59,7 @@ export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fen
       try {
         requete = lireRequete(brut.toString());
         const { id, method, params } = requete;
-        if (!Object.hasOwn(methodes, method)) throw new Error(`requête inconnue : ${method}`);
+        if (!Object.hasOwn(methodes, method)) throw new Error(PERDU);
         const r = methodes[method](params, attaches);
         // Une reponse immediate part avant tout evenement qui la suit.
         if (r instanceof Promise) r.then((v) => ws.send(reussite(id, v)), (e) => ws.send(echec(id, e)));

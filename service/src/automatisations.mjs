@@ -6,7 +6,7 @@ import { enNom } from "./agents.mjs";
 import { ecrireJson, heure, lireJson } from "./fichiers.mjs";
 import { JOURS, controlerHoraire, echeancePassee, horaireEnClair, prochaineEcheance } from "./horaires.mjs";
 import { dossierProjet, nomsProjets } from "./projets.mjs";
-import { ErreurRequete, texte } from "./protocole.mjs";
+import { ErreurRequete, PERDU, texte } from "./protocole.mjs";
 
 const CADENCE_MS = 10_000;
 const PATIENCE_MS = 10 * 60_000;
@@ -37,7 +37,7 @@ const consigne = (phrase, agents, projets) => `Traduis une phrase de l'utilisate
 - horaire : « interval » avec minutes, « daily » avec heure, ou « weekly » avec heure et jours. « De semaine » veut dire du lundi au vendredi.
 - cible : « agent » avec son nom exact s'il est dans la liste (« le principal » est celui de type principal), ou « nouvel_agent » si l'utilisateur veut un agent neuf, avec projet s'il en nomme un.
 - texte : le message que l'agent recevra, à l'impératif, adressé à lui, sans l'horaire. C'est l'agent qui fait et qui répond : « demande-lui combien il y en a » devient « Dis-moi combien il y en a », « demande à X de ranger » devient « Range » ; le texte ne commence jamais par « Demande ». Garde les mots de l'utilisateur, surtout les mots à double sens : « la veille » peut être une veille d'actualité et non le jour d'avant, « la veille du jour » s'écrit « la veille du jour ».
-- doute : null, sauf si le moment ou le destinataire manque, n'est pas dans les listes, ou se comprend de deux façons ; dis alors lequel, en une phrase courte adressée à l'utilisateur. N'invente ni heure ni destinataire sans le dire ici. L'heure est toujours celle de la machine, et l'agent comprendra seul le reste du message : n'en dis rien.
+- doute : null, sauf si le moment ou le destinataire manque, n'est pas dans les listes, ou se comprend de deux façons ; pose alors la question à l'utilisateur, en anglais simple, quinze mots au plus, sans dire ce que tu as rempli ou laissé vide. N'invente ni heure ni destinataire sans le dire ici. L'heure est toujours celle de la machine, et l'agent comprendra seul le reste du message : n'en dis rien.
 
 Agents : ${agents.map((f) => `${f.nom} (${f.type}${f.projet ? `, projet ${f.projet}` : ""})`).join(" ; ") || "aucun"}
 Projets : ${projets.join(", ") || "aucun"}
@@ -61,9 +61,9 @@ export class Automatisations {
         this.#toutes.set(a.slug, a);
         const dernier = a.passages?.at(-1);
         // Le texte est peut-etre parti : on ne le renvoie pas, on le dit.
-        if (dernier && dernier.reussi === null) this.#finir(a, dernier, false, "le service s'est arrêté pendant ce passage");
+        if (dernier && dernier.reussi === null) this.#finir(a, dernier, false, "Berlioz stopped during this run. Check whether the agent got the text.");
       } catch (e) {
-        noter(`automatisation illisible, ${f} : ${e.message}`);
+        noter(`unreadable automation, ${f}: ${e.message}`);
       }
     }
   }
@@ -101,7 +101,7 @@ export class Automatisations {
     } catch (e) {
       this.#enCours.delete(a.slug);
       this.#finir(a, passage, false, e.message);
-      this.noter(`automatisation ${a.slug} : ${e.message}`);
+      this.noter(`automation ${a.slug}: ${e.message}`);
     }
   }
 
@@ -115,7 +115,7 @@ export class Automatisations {
     let nom = cible.agent;
     if (nom) {
       const f = this.agents.fiche(nom);
-      if (f.etat === "interrompu") throw new ErreurRequete(`${nom} est interrompu : rallume-le pour qu'elle reparte`);
+      if (f.etat === "interrompu") throw new ErreurRequete(`${nom} was interrupted. Turn it on again, and this automation will start again.`);
       await this.agents.rallumer(nom);
     } else {
       ({ nom } = this.agents.ouvrir({ type: "travail", projet: cible.nouvel_agent.projet }));
@@ -123,7 +123,7 @@ export class Automatisations {
     try {
       await this.agents.ecrire(nom, t, { patience: this.patience, sansQuestion: true });
     } catch (e) {
-      throw new ErreurRequete(`texte non remis : ${e.message}`);
+      throw new ErreurRequete(`The text was not delivered. ${e.message}`);
     }
     return nom;
   }
@@ -145,42 +145,42 @@ export class Automatisations {
 
   #trouver(slug) {
     const a = this.#toutes.get(slug);
-    if (!a) throw new ErreurRequete(`automatisation inconnue : ${slug}`);
+    if (!a) throw new ErreurRequete("This automation no longer exists.");
     return a;
   }
 
   #controlerCible(c) {
     if (typeof c?.agent === "string") {
-      if (!c.agent) throw new ErreurRequete("cible : le destinataire reste à choisir");
+      if (!c.agent) throw new ErreurRequete("Choose who gets the text.");
       if (this.agents.fiche(c.agent).type === "equipier") {
-        throw Object.assign(new ErreurRequete("cible : un équipier s'éteint avec son agent, choisir l'agent de travail"), { lisible: `${c.agent} est un équipier, il s'éteint avec son agent : choisis plutôt l'agent de travail.` });
+        throw Object.assign(new ErreurRequete(`${c.agent} is a teammate, and turns off with its agent. Choose that agent instead.`), { precis: true });
       }
       return { agent: c.agent };
     }
-    if (!c?.nouvel_agent) throw new ErreurRequete("cible : { agent } ou { nouvel_agent: { projet } } attendu");
+    if (!c?.nouvel_agent) throw new ErreurRequete(PERDU);
     const projet = c.nouvel_agent.projet || null;
     if (projet) dossierProjet(this.lieux, projet);
     return { nouvel_agent: { projet } };
   }
 
   async interpreter(phrase) {
-    if (!this.demander) throw new ErreurRequete("aucun harnais ne sait traduire une phrase");
+    if (!this.demander) throw new ErreurRequete("Berlioz can't read a sentence right now. Choose the time and the agent yourself.");
     const agents = this.agents.fiches().filter((f) => f.type !== "equipier");
     const r = await this.demander(consigne(phrase, agents, nomsProjets(this.lieux)), SCHEMA);
     const problemes = r.doute ? [r.doute] : [];
     // Des phrases pour l'utilisateur, sans nom de champ. Ce qui manque n'est dit que si le doute ne le dit pas deja.
     const essayer = (f, manque, inconnu = null) => {
       try { return f(); } catch (e) {
-        const dit = e.lisible ?? inconnu ?? (r.doute ? null : manque);
+        const dit = (e.precis ? e.message : null) ?? inconnu ?? (r.doute ? null : manque);
         if (dit) problemes.push(dit);
         return null;
       }
     };
-    const horaire = essayer(() => controlerHoraire(r.horaire), "Il manque le moment : quel jour, à quelle heure ?");
+    const horaire = essayer(() => controlerHoraire(r.horaire), "When should it run? Choose a day and a time.");
     const vers = r.cible.type === "agent" ? { agent: r.cible.agent ?? "" } : { nouvel_agent: { projet: r.cible.projet } };
     const demande = r.cible.type === "agent" ? r.cible.agent : r.cible.projet;
-    const cible = essayer(() => this.#controlerCible(vers), "Il manque le destinataire : quel agent, ou quel projet ?",
-      demande ? `Berlioz ne connaît pas « ${demande} » : choisis l'agent ou le projet.` : null);
+    const cible = essayer(() => this.#controlerCible(vers), "Who should get it? Choose an agent or a project.",
+      demande ? `Berlioz doesn't know “${demande}”. Choose the agent or the project.` : null);
     return { nom: r.nom, phrase, horaire, cible, texte: r.texte, en_clair: horaire && cible ? enClair({ horaire, cible, texte: r.texte }) : null, problemes };
   }
 
@@ -193,7 +193,7 @@ export class Automatisations {
       slug, phrase, horaire: controlerHoraire(p.horaire), cible: this.#controlerCible(p.cible), texte: texte(p, "texte").trim(),
       active: true, creee: heure(), depuis: heure(), dernier_succes: null, passages: [],
     };
-    if (!a.texte) throw new ErreurRequete("texte : il est vide");
+    if (!a.texte) throw new ErreurRequete("Write the text to send first.");
     this.#toutes.set(slug, a);
     this.#garder(a);
     return this.#montrer(a);
@@ -225,7 +225,7 @@ export class Automatisations {
   // Tout de suite, a la demande de l'utilisateur : l'echeance prevue reste due.
   lancer(slug) {
     const a = this.#trouver(slug);
-    if (this.#enCours.has(slug)) throw new ErreurRequete("un passage est déjà en cours");
+    if (this.#enCours.has(slug)) throw new ErreurRequete("This automation is already running. Wait for it to finish.");
     this.#passer(a, null);
   }
 
@@ -242,7 +242,7 @@ export class Automatisations {
 }
 
 function enClair({ horaire, cible, texte: t }) {
-  const qui = cible.agent ? `écrire à ${cible.agent}`
-    : `ouvrir un agent neuf${cible.nouvel_agent.projet ? ` sur ${cible.nouvel_agent.projet}` : " sans projet"} et lui écrire`;
-  return `${horaireEnClair(horaire)}, ${qui} : « ${t} »`;
+  const qui = cible.agent ? `write to ${cible.agent}`
+    : `open a new agent${cible.nouvel_agent.projet ? ` on ${cible.nouvel_agent.projet}` : " without a project"} and write to it`;
+  return `${horaireEnClair(horaire)}, ${qui}: “${t}”`;
 }

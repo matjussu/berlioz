@@ -168,7 +168,7 @@ test("confiance redemandee a la reprise : rendue pour un dossier deja accepte, j
   // Jamais ouvert, autre dossier, avertissements en plus : rien n'est tape, et la question se voit.
   for (const r of [await rendue(neuve, { session: null }), await rendue(neuve, { dossier: "/autre" }), await rendue(chargee)]) {
     assert.deepEqual([r.tape, r.signaux], [[], []]);
-    assert.match(r.question, /confiance/);
+    assert.match(r.question, /trust this folder/);
   }
 });
 
@@ -187,7 +187,7 @@ test("envoi : parti ou non, et sous-agent reconnu a sa trace dans la session", (
   fs.writeFileSync(path.join(d, "s1", "subagents", "agent-a170a39312687bd6e.jsonl"), "");
   assert.equal(estSousAgent(path.join(d, "s1.jsonl"), "a170a39312687bd6e"), true);
   assert.equal(estSousAgent(path.join(d, "s2.jsonl"), "a170a39312687bd6e"), false);
-  for (const id of ["a170a39312687bd6f", "Agent d'Ella", "../subagents/agent-a170a39312687bd6e", ""]) assert.equal(estSousAgent(path.join(d, "s1.jsonl"), id), false, id);
+  for (const id of ["a170a39312687bd6f", "Autre session", "../subagents/agent-a170a39312687bd6e", ""]) assert.equal(estSousAgent(path.join(d, "s1.jsonl"), id), false, id);
   assert.equal(estSousAgent(undefined, "a170a39312687bd6e"), false);
 });
 

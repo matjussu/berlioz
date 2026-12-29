@@ -36,7 +36,7 @@ Un fichier.
 Ce qui est fait tient en une ligne.
 **Ce qui reste**
 - [ ] ranger les vieux fichiers
-2. prévenir Ella
+2. prévenir Alix
 Les difficultés : aucune
 ## Les règles à revoir
 Rien.
@@ -50,7 +50,7 @@ test("lecture d'une fiche remplie", () => {
   assert.deepEqual(m.journal, ["29/12 20h00 : début"]);
   assert.deepEqual(titresManquants(m), []);
   assert.equal(m.compte_rendu["Ce qui est fait"], "Ce qui est fait tient en une ligne.");
-  assert.deepEqual(resteAFaire(m), ["ranger les vieux fichiers", "prévenir Ella"]);
+  assert.deepEqual(resteAFaire(m), ["ranger les vieux fichiers", "prévenir Alix"]);
 });
 
 test("le gabarit est vide, et ses exemples ne passent pas pour du contenu", () => {
@@ -92,7 +92,7 @@ test("regle du courrier, tout le tableau du contrat", () => {
   const [a, b] = ["a", "b"].map((nom) => ({ nom, type: "travail" }));
   const [ea, eb] = [a, b].map((t) => ({ nom: `${t.nom}.e`, type: "equipier", parent: t.nom }));
   const tous = [p, a, b, ea, eb, null];
-  const permis = tous.slice(0, 5).map((de) => [de.nom, tous.filter((v) => !refusCourrier(de, v, { nomVers: v?.nom ?? "Agent d'Ella" })).map((v) => v.nom)]);
+  const permis = tous.slice(0, 5).map((de) => [de.nom, tous.filter((v) => !refusCourrier(de, v, { nomVers: v?.nom ?? "Autre session" })).map((v) => v.nom)]);
   assert.deepEqual(permis, [["p", ["a", "b"]], ["a", ["p", "a.e"]], ["b", ["p", "b.e"]], ["a.e", ["a"]], ["b.e", ["b"]]]);
 });
 
@@ -292,9 +292,9 @@ test("cloture : compte rendu reclame, controle, recopie ; agent et equipier etei
   assert.equal(faits.etat, "close");
   assert.ok(faits.close);
   assert.deepEqual(faits.equipiers, [{ nom: "essai-1.relire-1", role: "relire", etat: "rendu" }]);
-  assert.equal(fs.readFileSync(path.join(m.projet, ".berlioz/reste-a-faire.md"), "utf8"), "# Reste à faire\n\n- ranger les vieux fichiers\n- prévenir Ella\n");
+  assert.equal(fs.readFileSync(path.join(m.projet, ".berlioz/reste-a-faire.md"), "utf8"), "# Reste à faire\n\n- ranger les vieux fichiers\n- prévenir Alix\n");
   await attendre(() => p.t.tape.includes(`[Berlioz] Mission close : essai-1 sur essai. Compte rendu : ${a.md}`));
-  await assert.rejects(m.agents.rallumer(a.nom), /close/);
+  await assert.rejects(m.agents.rallumer(a.nom), /closed/);
   assert.deepEqual(m.alertes(), []);
 });
 
@@ -363,7 +363,7 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   };
   assert.equal(envoyer(e, a.nom), null);
   assert.match(envoyer(e, p.nom), /Destinataires permis : ton agent de travail/);
-  assert.match(envoyer(e, "Agent d'Ella"), /ne peux pas écrire/);
+  assert.match(envoyer(e, "Autre session"), /ne peux pas écrire/);
   assert.equal(e.dire("outil", { outil: "SendMessage", vers: "main", debut: "x", sous_agent: true }), null);
   assert.equal(envoyer(a, e.nom), null);
   const envoi = { outil: "SendMessage", vers: e.nom, debut: "x" };
@@ -462,7 +462,7 @@ test("projets : creer, lister, lire", async () => {
   const pousses = [];
   const g = gestesProjets(m.l, (e, p) => pousses.push([e, (p.projets ?? p.reglages.projets).length]));
   assert.deepEqual(g["projets.lister"](), []);
-  await assert.rejects(g["projet.lire"]({ nom: "essai" }), /pas encore un projet/);
+  await assert.rejects(g["projet.lire"]({ nom: "essai" }), /isn't a Berlioz project yet/);
   const avant = fs.readdirSync(m.projet);
   assert.deepEqual(g["projet.creer"]({ dossier: m.projet }), { nom: "essai", dossier: m.projet, missions_ouvertes: 0, derniere_activite: null });
   assert.deepEqual(fs.readdirSync(m.projet).filter((n) => !avant.includes(n)), [".berlioz"]);
@@ -491,7 +491,7 @@ test("projets : creer, lister, lire", async () => {
   const p = await g["projet.lire"]({ nom: "essai" });
   assert.deepEqual(p.missions.map((x) => [x.agent, x.etat]).sort(), [["essai-1", "close"], ["essai-2", "ouverte"]]);
   assert.equal(p.missions.find((x) => x.agent === "essai-1").fiche, a.md);
-  assert.deepEqual(p.reste, { agent: "essai-1", lignes: ["ranger les vieux fichiers", "prévenir Ella"] });
+  assert.deepEqual(p.reste, { agent: "essai-1", lignes: ["ranger les vieux fichiers", "prévenir Alix"] });
   assert.deepEqual(p.documents, [{ nom: "README.md", chemin: path.join(m.projet, "README.md") }]);
   assert.deepEqual(p.git, { commits: [], langages: [] });
   assert.equal((await g["projet.lire"]({ nom: "memoire" })).git, null);
@@ -516,7 +516,7 @@ test("projets derriere un lien : le meme dossier est le meme projet", () => {
     for (const [i, vers] of [maison, path.dirname(maison)].entries()) {
       const d = path.join(m.l.dossier, `chez-moi-${i}`);
       fs.symlinkSync(vers, d);
-      assert.throws(() => g["projet.creer"]({ dossier: d }), /ne peut pas être un projet/);
+      assert.throws(() => g["projet.creer"]({ dossier: d }), /can't be a project/);
     }
   } finally {
     process.env.HOME = avant;

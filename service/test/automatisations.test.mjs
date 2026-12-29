@@ -5,6 +5,7 @@ import test from "node:test";
 import { Automatisations } from "../src/automatisations.mjs";
 import { heure, lireJson } from "../src/fichiers.mjs";
 import { controlerHoraire, echeancePassee, horaireEnClair, prochaineEcheance } from "../src/horaires.mjs";
+import { ErreurRequete } from "../src/protocole.mjs";
 import { attendre, monter } from "./faux.mjs";
 
 const le = (j, h, m = 0) => new Date(2026, 11, j, h, m).getTime(); // le 29 est un mardi
@@ -13,12 +14,12 @@ const QUOTIDIEN = { type: "daily", heure: "08:30" };
 test("horaires : trois formes, refus sous 15 minutes", () => {
   assert.deepEqual(controlerHoraire({ type: "weekly", jours: ["dim", "ven", "lun", "lun"], heure: "08:30", minutes: 3 }), { type: "weekly", jours: ["lun", "ven", "dim"], heure: "08:30" });
   for (const h of [null, {}, { type: "interval", minutes: 14 }, { type: "interval", minutes: 20.5 }, { type: "daily", heure: "8:30" }, { type: "daily", heure: "24:00" }, { type: "weekly", heure: "08:30", jours: [] }, { type: "weekly", heure: "08:30", jours: ["lundi"] }]) {
-    assert.throws(() => controlerHoraire(h), /horaire/, JSON.stringify(h));
+    assert.throws(() => controlerHoraire(h), ErreurRequete, JSON.stringify(h));
   }
-  assert.equal(horaireEnClair(QUOTIDIEN), "Tous les jours à 08 h 30");
-  assert.equal(horaireEnClair({ type: "weekly", jours: ["lun", "mar", "ven"], heure: "18:00" }), "Chaque lundi, mardi et vendredi à 18 h 00");
-  assert.equal(horaireEnClair({ type: "weekly", jours: ["lun", "mar", "mer", "jeu", "ven"], heure: "08:30" }), "Du lundi au vendredi à 08 h 30");
-  assert.deepEqual([15, 60, 120].map((minutes) => horaireEnClair({ type: "interval", minutes })), ["Toutes les 15 minutes", "Toutes les heures", "Toutes les 2 heures"]);
+  assert.equal(horaireEnClair(QUOTIDIEN), "Every day at 08:30");
+  assert.equal(horaireEnClair({ type: "weekly", jours: ["lun", "mar", "ven"], heure: "18:00" }), "Every Monday, Tuesday and Friday at 18:00");
+  assert.equal(horaireEnClair({ type: "weekly", jours: ["lun", "mar", "mer", "jeu", "ven"], heure: "08:30" }), "Monday to Friday at 08:30");
+  assert.deepEqual([15, 60, 120].map((minutes) => horaireEnClair({ type: "interval", minutes })), ["Every 15 minutes", "Every hour", "Every 2 hours"]);
 });
 
 test("echeances : la derniere manquee, une seule ; la prochaine", () => {
@@ -51,7 +52,7 @@ test("creer, modifier, supprimer : gardes sur disque, controles, annonces", () =
   const nom = x.ouvrir();
   const a = x.creer({ cible: { agent: nom } });
   assert.deepEqual([a.slug, a.active, a.dernier_succes, a.passages, a.en_cours], ["tous-les-matins", true, null, [], false]);
-  assert.equal(a.en_clair, `Tous les jours à 08 h 30, écrire à ${nom} : « Bonjour. »`);
+  assert.equal(a.en_clair, `Every day at 08:30, write to ${nom}: “Bonjour.”`);
   assert.ok(Date.parse(a.prochain) > Date.now());
   assert.equal(x.creer({ cible: { nouvel_agent: {} } }).slug, "tous-les-matins-2");
   for (const p of [{ cible: { agent: "inconnu" } }, { cible: { nouvel_agent: { projet: "inconnu" } } }, { cible: null }, { cible: { agent: nom }, horaire: { type: "interval", minutes: 1 } }, { cible: { agent: nom }, texte: " " }]) {
@@ -117,7 +118,7 @@ test("garde-fous : desactivee, chevauchement, question a l'utilisateur, agent in
   x.agents.regles = null;
   assert.equal(x.agents.fiche(nom).etat, "t-attend");
   x.g["automatisations.lancer"]({ slug });
-  assert.throws(() => x.g["automatisations.lancer"]({ slug }), /déjà en cours/);
+  assert.throws(() => x.g["automatisations.lancer"]({ slug }), /already running/);
   x.autos.verifier(x.DEMAIN);
   assert.equal(x.lire(slug).passages.length, 1);
   await x.repos(slug);
@@ -134,7 +135,7 @@ test("garde-fous : desactivee, chevauchement, question a l'utilisateur, agent in
   await attendre(() => x.agents.fiche(nom).etat === "interrompu");
   x.g["automatisations.lancer"]({ slug });
   await x.repos(slug);
-  assert.match(x.lire(slug).passages[2].pourquoi, /interrompu : rallume-le/);
+  assert.match(x.lire(slug).passages[2].pourquoi, /interrupted\. Turn it on again/);
   assert.equal(x.h.lances.length, 1);
 });
 
@@ -146,7 +147,7 @@ test("service arrete pendant un passage : trace, et le texte ne repart pas", () 
   x.autos.verifier(x.DEMAIN);
   assert.equal(x.lire(slug).passages[0].reussi, null);
   const y = monterAutos({}, x.m);
-  assert.match(y.lire(slug).passages[0].pourquoi, /service s'est arrêté/);
+  assert.match(y.lire(slug).passages[0].pourquoi, /stopped during this run/);
   y.autos.verifier();
   assert.equal(y.lire(slug).passages.length, 1);
   x.h.libre = true;
@@ -162,18 +163,18 @@ test("interpreter : rend ce qui est compris, dit ce qui manque, ne cree rien", a
   const r = await x.g["automatisations.interpreter"]({ phrase: `chaque lundi à 8h30, demande à ${nom} la veille du jour` });
   assert.ok(recu.includes(nom));
   assert.deepEqual([r.horaire, r.cible, r.problemes], [base.horaire, { agent: nom }, []]);
-  assert.equal(r.en_clair, `Chaque lundi à 08 h 30, écrire à ${nom} : « Fais la veille du jour. »`);
+  assert.equal(r.en_clair, `Every Monday at 08:30, write to ${nom}: “Fais la veille du jour.”`);
   assert.deepEqual(x.g["automatisations.lister"](), []);
   assert.equal(x.creer(r).slug, "veille-du-matin");
   rendre = { ...base, horaire: { type: "interval", minutes: 5 }, cible: { type: "agent", agent: "absent" }, doute: "Quelle heure ?" };
   const flou = await x.g["automatisations.interpreter"]({ phrase: "souvent" });
   assert.deepEqual([flou.horaire, flou.cible, flou.en_clair], [null, null, null]);
-  assert.deepEqual(flou.problemes, ["Quelle heure ?", "Toutes les 5 minutes, c'est trop souvent : 15 minutes au moins.", "Berlioz ne connaît pas « absent » : choisis l'agent ou le projet."]);
+  assert.deepEqual(flou.problemes, ["Quelle heure ?", "Every 5 minutes is too often. Choose at least 15 minutes.", "Berlioz doesn't know “absent”. Choose the agent or the project."]);
   // Ce qui manque n'est pas redit quand le doute le dit deja ; il l'est sinon. Jamais un nom de champ.
   const vide = { ...base, horaire: { type: "interval", minutes: null }, cible: { type: "agent", agent: null } };
   rendre = { ...vide, doute: "À quel moment, et à qui ?" };
   assert.deepEqual((await x.g["automatisations.interpreter"]({ phrase: "la veille" })).problemes, ["À quel moment, et à qui ?"]);
   rendre = vide;
   const sans = (await x.g["automatisations.interpreter"]({ phrase: "la veille" })).problemes;
-  assert.deepEqual([sans.length, sans.some((p) => /horaire :|cible :/.test(p))], [2, false]);
+  assert.deepEqual([sans.length, sans.some((p) => /interval|daily|agent:|horaire|cible/.test(p))], [2, false]);
 });

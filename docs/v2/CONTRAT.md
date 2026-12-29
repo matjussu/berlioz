@@ -1,6 +1,6 @@
 # Berlioz V1 : le contrat
 
-État : VALIDÉ par Matteo le 29/12/2026. Toute modification passe par Jarvis (session « Projet Berlioz »), jamais par un changement direct dans le code.
+État : VALIDÉ le 29/12/2026. Toute modification passe par Jarvis (session « Projet Berlioz »), jamais par un changement direct dans le code.
 Ce document fixe ce sur quoi le moteur et les écrans s'accordent. Tout le reste est libre.
 Contexte et décisions : `CADRAGE.md`.
 
@@ -155,7 +155,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 
 | État | Affiché | Vient de |
 |---|---|---|
-| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte. Si c'est celle de la confiance dans le dossier, la question le dit. À une reprise, où personne ne regarde ce terminal, l'alerte `bloque-au-depart` part aussi |
+| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Answer in the terminal » : une question du harnais y est sans doute ouverte. Si c'est celle de la confiance dans le dossier, la question le dit. À une reprise, où personne ne regarde ce terminal, l'alerte `bloque-au-depart` part aussi |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
@@ -252,7 +252,7 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 ```json
 {
   "slug": "veille-du-matin",
-  "phrase": "tous les matins de semaine à 8h30, demande à Vera la veille du jour",
+  "phrase": "tous les matins de semaine à 8h30, demande à veille la veille du jour",
   "horaire": { "type": "weekly", "jours": ["lun","mar","mer","jeu","ven"], "heure": "08:30" },
   "cible": { "agent": "vera" },
   "texte": "Fais-moi la veille du jour.",
@@ -369,6 +369,7 @@ L'enveloppe des messages :
 
 - requête : `{ "id", "method", "params" }`
 - réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
+- `error`, et tout texte que Berlioz affiche (`question` quand il la pose lui-même, `pourquoi`, `problemes`, `en_clair`, `erreur`, les sorties de la commande `berlioz` et de l'installation), est une phrase entière en anglais simple : ce qui ne va pas, puis quoi faire. Ni nom de champ, ni mot interne. La fenêtre l'affiche telle quelle et ne lit rien dedans.
 - événement poussé : `{ "event", "params" }`
 
 | Requête | Rend | Chantier |
@@ -432,4 +433,4 @@ L'enveloppe des messages :
 
 ## 14. Ce que le contrat ne fixe pas
 
-Le dessin des écrans (revu avec Matteo, écran par écran), le découpage interne du service, le choix des bibliothèques.
+Le dessin des écrans (revu écran par écran), le découpage interne du service, le choix des bibliothèques.

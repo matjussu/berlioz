@@ -133,7 +133,7 @@ async function jouer() {
   execFileSync("tar", ["-cJf", path.join(RACINE, "casse.tar.xz"), "-C", casse, "app"]);
   const r3 = installer(path.join(RACINE, "casse.tar.xz"));
   indenter(r3.dit);
-  verifier(r3.code === 1 && /l'ancienne est remise en place/.test(r3.dit) && await attendre(() => berlioz("etat").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
+  verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && await attendre(() => berlioz("etat").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
   const r4 = berlioz("retirer");
   indenter(r4.dit);
   verifier(r4.code === 0 && etatTache() === "absente" && !fs.existsSync(PLIST), "retiré : plus de tâche, plus de fichier");

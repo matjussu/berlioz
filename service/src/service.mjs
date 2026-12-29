@@ -23,7 +23,7 @@ const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
 export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_FENETRE || undefined }) {
   const l = lieux(path.resolve(dossier));
   preparerLieux(l);
-  if (await porteOccupee(l.porte)) throw Object.assign(new Error(`un service tourne déjà sur ${l.dossier}`), { code: "DEJA" });
+  if (await porteOccupee(l.porte)) throw Object.assign(new Error(`Berlioz is already running on ${l.dossier}`), { code: "DEJA" });
 
   const cc = new ClaudeCode({ lieux: l, ouvrirTerminal });
   const harnais = { [cc.nom]: cc };

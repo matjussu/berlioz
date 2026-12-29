@@ -4,25 +4,25 @@
 import { ErreurRequete } from "./protocole.mjs";
 
 export const JOURS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
-const NOMS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const NOMS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export const MINUTES_MIN = 15;
 const HEURE = /^([01]\d|2[0-3]):([0-5]\d)$/;
-// `lisible` : ce que lit l'utilisateur quand l'horaire vient de sa phrase et non d'un formulaire.
-const refuser = (m, lisible = null) => { throw Object.assign(new ErreurRequete(`horaire : ${m}`), { lisible }); };
+// `precis` : dit aussi ce qui ne va pas quand l'horaire vient d'une phrase et non d'un formulaire.
+const refuser = (m, precis = false) => { throw Object.assign(new ErreurRequete(m), { precis }); };
 
 // Rend l'horaire reduit a ses champs utiles.
 export function controlerHoraire(h) {
   if (h?.type === "interval") {
-    if (!Number.isInteger(h.minutes)) refuser("un nombre entier de minutes est attendu");
+    if (!Number.isInteger(h.minutes)) refuser("Choose how many minutes to wait between two runs, as a whole number.");
     if (h.minutes < MINUTES_MIN) {
-      refuser(`${h.minutes} minutes, c'est moins que le minimum de ${MINUTES_MIN} minutes`, `Toutes les ${h.minutes} minutes, c'est trop souvent : ${MINUTES_MIN} minutes au moins.`);
+      refuser(`Every ${h.minutes} minutes is too often. Choose at least ${MINUTES_MIN} minutes.`, true);
     }
     return { type: "interval", minutes: h.minutes };
   }
-  if (!["daily", "weekly"].includes(h?.type)) refuser("interval, daily ou weekly attendu");
-  if (!HEURE.test(h.heure ?? "")) refuser("une heure est attendue, par exemple 08:30");
+  if (!["daily", "weekly"].includes(h?.type)) refuser("Choose when it runs: at regular intervals, every day, or on some days of the week.");
+  if (!HEURE.test(h.heure ?? "")) refuser("Choose a time, for example 08:30.");
   if (h.type === "daily") return { type: "daily", heure: h.heure };
-  if (!Array.isArray(h.jours) || !h.jours.length || h.jours.some((j) => !JOURS.includes(j))) refuser(`des jours sont attendus parmi ${JOURS.join(", ")}`);
+  if (!Array.isArray(h.jours) || !h.jours.length || h.jours.some((j) => !JOURS.includes(j))) refuser("Choose at least one day of the week.");
   return { type: "weekly", jours: [...new Set(h.jours)].sort((a, b) => (JOURS.indexOf(a) + 6) % 7 - (JOURS.indexOf(b) + 6) % 7), heure: h.heure };
 }
 
@@ -56,13 +56,13 @@ export function prochaineEcheance(h, depuis, maintenant) {
   return null;
 }
 
-const enumerer = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} et ${l.at(-1)}` : l[0]);
+const enumerer = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l.at(-1)}` : l[0]);
 
 export function horaireEnClair(h) {
   if (h.type === "interval") {
-    return h.minutes % 60 ? `Toutes les ${h.minutes} minutes` : h.minutes === 60 ? "Toutes les heures" : `Toutes les ${h.minutes / 60} heures`;
+    return h.minutes % 60 ? `Every ${h.minutes} minutes` : h.minutes === 60 ? "Every hour" : `Every ${h.minutes / 60} hours`;
   }
-  const a = `à ${h.heure.replace(":", " h ")}`;
-  if (h.jours?.join() === "lun,mar,mer,jeu,ven") return `Du lundi au vendredi ${a}`;
-  return h.type === "daily" || h.jours.length === 7 ? `Tous les jours ${a}` : `Chaque ${enumerer(h.jours.map((j) => NOMS[JOURS.indexOf(j)]))} ${a}`;
+  const a = `at ${h.heure}`;
+  if (h.jours?.join() === "lun,mar,mer,jeu,ven") return `Monday to Friday ${a}`;
+  return h.type === "daily" || h.jours.length === 7 ? `Every day ${a}` : `Every ${enumerer(h.jours.map((j) => NOMS[JOURS.indexOf(j)]))} ${a}`;
 }

@@ -168,7 +168,7 @@ async function jouer() {
   b.lancerService({ DBUS_SESSION_BUS_ADDRESS: `unix:path=${vide}/absent`, XDG_RUNTIME_DIR: vide });
   f = await b.ouvrirFenetre();
   const sans = await refus(f, "agenda.connecter", { adresse });
-  verifier(/trousseau/i.test(sans ?? "") && deconnecte((await f.demander("aujourdhui.lire")).agenda), "refus clair, rien de branché", sans);
+  verifier(/keychain/i.test(sans ?? "") && deconnecte((await f.demander("aujourdhui.lire")).agenda), "refus clair, rien de branché", sans);
   const noyau = await entree("agenda", "keyutils").getPassword().catch(() => null);
   verifier(!noyau && !fichiersAvec(JETON, RACINE).length, "aucun repli : ni fichier, ni mémoire du noyau");
   calendrier.close();

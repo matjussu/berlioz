@@ -63,7 +63,7 @@ async function jouer() {
   let f = await b.ouvrirFenetre();
   verifier(etatUnite() === "active", "unité active", UNITE);
   const deux = geste("demarrer");
-  verifier(deux.code === 0 && /tourne déjà/.test(deux.dit), "un deuxième démarrage ne lance rien et le dit", deux.dit);
+  verifier(deux.code === 0 && /already running/.test(deux.dit), "un deuxième démarrage ne lance rien et le dit", deux.dit);
   // Tous au meme instant : Claude Code y perd parfois un accord de confiance (voir confiance.mjs).
   const noms = await Promise.all(projets.map(async (projet) => {
     const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet });

@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ecrireJson, lireJson } from "./fichiers.mjs";
-import { ErreurRequete } from "./protocole.mjs";
+import { ErreurRequete, PERDU } from "./protocole.mjs";
 
 const DEFAUTS = {
   dossier_projets: null, principal: null, projets: [],
@@ -11,32 +11,32 @@ const DEFAUTS = {
 const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuser = (m) => { throw new ErreurRequete(m); };
 
-function dossier(v, cle) {
+function dossier(v) {
   if (typeof v !== "string" || !path.isAbsolute(v) || !fs.statSync(v, { throwIfNoEntry: false })?.isDirectory()) {
-    refuser(`${cle} : chemin complet d'un dossier existant attendu`);
+    refuser(typeof v === "string" && v ? `Berlioz can't find the folder ${v}. Choose one that exists, with its full path.` : "Choose a folder first.");
   }
 }
 
 const CONTROLES = {
-  dossier_projets: (v) => { if (v !== null) dossier(v, "dossier_projets"); },
+  dossier_projets: (v) => { if (v !== null) dossier(v); },
   principal: (v) => {
     if (v === null) return;
-    if (!objet(v)) refuser("principal : { nom, dossier } attendu");
+    if (!objet(v)) refuser(PERDU);
     // Le nom est aussi un nom de dossier, et le point separe un equipier de son agent.
-    if (v.nom != null && !/^[a-z0-9][a-z0-9_-]*$/.test(v.nom)) refuser("principal.nom : minuscules, chiffres et tirets attendus");
-    if (v.dossier != null) dossier(v.dossier, "principal.dossier");
+    if (v.nom != null && !/^[a-z0-9][a-z0-9_-]*$/.test(v.nom)) refuser("The main agent's name can only have lowercase letters, digits, - and _, and starts with a letter or a digit.");
+    if (v.dossier != null) dossier(v.dossier);
   },
   // Les projets ajoutes a la main. Un dossier disparu depuis n'empeche pas de lire le reste.
   projets: (v) => {
-    if (!Array.isArray(v) || !v.every((d) => typeof d === "string" && path.isAbsolute(d))) refuser("projets : liste de chemins complets attendue");
+    if (!Array.isArray(v) || !v.every((d) => typeof d === "string" && path.isAbsolute(d))) refuser("Berlioz can't read your list of projects. In berlioz.json, each one must be the full path of a folder.");
   },
   liens: (v) => {
-    if (!Array.isArray(v)) refuser("liens : liste attendue");
+    if (!Array.isArray(v)) refuser("Berlioz can't read your list of links. Check them in the settings.");
     for (const l of v) {
-      if (!objet(l) || typeof l.nom !== "string" || !l.nom.trim()) refuser("liens : chaque lien a un nom");
+      if (!objet(l) || typeof l.nom !== "string" || !l.nom.trim()) refuser("Give each link a name.");
       let url = null;
       try { url = new URL(l.url); } catch { /* refuse juste apres */ }
-      if (!["http:", "https:"].includes(url?.protocol)) refuser(`liens : adresse web attendue pour ${l.nom}`);
+      if (!["http:", "https:"].includes(url?.protocol)) refuser(`The address of the link ${l.nom} must start with https:// or http://.`);
     }
   },
 };
@@ -57,9 +57,9 @@ export function gestesReglages(lieux, emettre, principal = () => null) {
       for (const [cle, v] of Object.entries(p)) if (Object.hasOwn(CONTROLES, cle)) CONTROLES[cle](v);
       const deja = principal();
       if (deja && "principal" in p) {
-        if ((p.principal?.nom || "principal") !== deja.nom) refuser(`principal.nom : l'agent principal existe déjà et s'appelle ${deja.nom} ; il ne change pas de nom`);
+        if ((p.principal?.nom || "principal") !== deja.nom) refuser(`The main agent already exists and is called ${deja.nom}. Its name can't change.`);
         if (path.resolve(p.principal?.dossier || lieux.dossier) !== path.resolve(deja.dossier)) {
-          refuser(`principal.dossier : l'agent principal existe déjà et travaille dans ${deja.dossier} ; il ne change pas de dossier`);
+          refuser(`The main agent already exists and works in ${deja.dossier}. Its folder can't change.`);
         }
       }
       ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), ...p });

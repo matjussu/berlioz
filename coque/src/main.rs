@@ -113,7 +113,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("la fenetre de Berlioz ne s'ouvre pas");
+        .expect("the Berlioz window can't open");
 }
 
 #[cfg(test)]

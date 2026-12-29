@@ -71,13 +71,13 @@ function monterAujourdhui({ l = neuf(), coffre = new Map(), cadences } = {}) {
   const pousses = [];
   const trousseau = {
     lire: async (n) => coffre.get(n) ?? null, effacer: async (n) => coffre.delete(n),
-    ecrire: async (n, v) => { if (coffre.ferme) throw new ErreurRequete("trousseau verrouillé"); coffre.set(n, v); },
+    ecrire: async (n, v) => { if (coffre.ferme) throw new ErreurRequete("keychain locked"); coffre.set(n, v); },
   };
   const a = new Aujourdhui({ lieux: l, trousseau, emettre: (e, p) => pousses.push([e, p]), cadences });
   const lus = { emails: 0, agenda: 0 };
   a.sources = {
     agenda: async () => { lus.agenda++; return cal(); },
-    emails: async (s) => { lus.emails++; if (a.panne) throw a.panne; return { non_lus: lus.emails, derniers: [{ de: "Ella", objet: "x", heure: null, lu: false }], s: s.hote }; },
+    emails: async (s) => { lus.emails++; if (a.panne) throw a.panne; return { non_lus: lus.emails, derniers: [{ de: "Alix", objet: "x", heure: null, lu: false }], s: s.hote }; },
   };
   return { l, a, coffre, pousses, lus, g: a.gestes() };
 }
@@ -86,12 +86,12 @@ const BOITE = { hote: "imap.exemple.fr", identifiant: "essai@exemple.invalid", m
 test("aujourd'hui : connecter essaie d'abord, garde au trousseau, ne rend jamais le secret", async () => {
   const m = monterAujourdhui();
   assert.deepEqual(m.g["aujourdhui.lire"](), { agenda: { connecte: false }, emails: { connecte: false } });
-  m.a.panne = new ErreurRequete("refusé");
-  await assert.rejects(m.g["emails.connecter"](BOITE), /refusé/);
+  m.a.panne = new ErreurRequete("refused");
+  await assert.rejects(m.g["emails.connecter"](BOITE), /refused/);
   assert.deepEqual([m.coffre.size, m.pousses.length, m.g["aujourdhui.lire"]().emails], [0, 0, { connecte: false }]);
   m.a.panne = null;
   m.coffre.ferme = true;
-  await assert.rejects(m.g["emails.connecter"](BOITE), /verrouillé/);
+  await assert.rejects(m.g["emails.connecter"](BOITE), /locked/);
   assert.deepEqual(m.g["aujourdhui.lire"]().emails, { connecte: false });
   m.coffre.ferme = false;
   const rendu = await m.g["emails.connecter"](BOITE);
@@ -123,8 +123,8 @@ test("aujourd'hui : relecture, erreur dite sans perdre ce qui etait lu, arret su
     const lus = m.lus.emails;
     await attendre(() => m.lus.emails > lus + 2);
     assert.equal(m.pousses.length, dits, "la meme erreur ne se repete pas");
-    m.a.panne = Object.assign(new ErreurRequete("mot de passe refusé"), { refuse: true });
-    await attendre(() => /refusé/.test(lire().erreur));
+    m.a.panne = Object.assign(new ErreurRequete("password refused"), { refuse: true });
+    await attendre(() => /refused/.test(lire().erreur));
     const essais = m.lus.emails;
     await new Promise((r) => setTimeout(r, 120));
     assert.equal(m.lus.emails, essais);
@@ -142,11 +142,11 @@ test("agenda : une adresse refusee et un calendrier en panne ne se disent pas pa
   await new Promise((ok) => serveur.once("listening", ok));
   const adresse = `http://127.0.0.1:${serveur.address().port}/a.ics`;
   try {
-    for (const c of [401, 403, 404]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /a refusé l'adresse/, String(c)); }
-    for (const c of [500, 503, 429]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /ne répond pas pour l'instant/, String(c)); }
+    for (const c of [401, 403, 404]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /refused this address/, String(c)); }
+    for (const c of [500, 503, 429]) { code = c; await assert.rejects(telechargerCalendrier(adresse), /isn't answering right now/, String(c)); }
   } finally {
     serveur.close();
     serveur.closeAllConnections();
   }
-  await assert.rejects(telechargerCalendrier(adresse), /ne répond pas pour l'instant/);
+  await assert.rejects(telechargerCalendrier(adresse), /isn't answering right now/);
 });

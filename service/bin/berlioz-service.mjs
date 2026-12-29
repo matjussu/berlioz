@@ -18,12 +18,12 @@ const [geste, option] = process.argv.slice(2);
 
 // Le service tient les terminaux de tous les agents : une erreur isolee (disque plein, fenetre
 // disparue) s'ecrit, elle ne les emporte pas.
-const survivre = (e) => console.error(`Berlioz : ${e?.stack ?? e}`);
+const survivre = (e) => console.error(`Berlioz: ${e?.stack ?? e}`);
 
 async function premierPlan() {
   const { demarrerService } = await import("../src/service.mjs");
   const service = await demarrerService({ dossier, port });
-  console.log(`Berlioz : ws://127.0.0.1:${service.port}, dossier ${dossier}`);
+  console.log(`Berlioz: ws://127.0.0.1:${service.port}, folder ${dossier}`);
   process.on("uncaughtException", survivre).on("unhandledRejection", survivre);
   let arret = null;
   const arreter = () => { arret ??= service.arreter().then(() => process.exit(0)); };
@@ -52,18 +52,18 @@ const gestes = {
     if (option === "poser") return console.log(s.poser().texte);
     if (option === "retirer") return console.log(s.retirer().texte);
     if (option === "voir") return process.stdout.write(s.contenu);
-    if (option) throw new Error("session poser, session retirer ou session voir");
-    console.log(s.posee() ? "Berlioz démarre avec ta session." : "Berlioz ne démarre pas avec ta session.");
+    if (option) throw new Error("Use session poser (start at login), session retirer (stop doing so) or session voir (show the file).");
+    console.log(s.posee() ? "Berlioz starts when you log in." : "Berlioz doesn't start when you log in.");
   },
 };
 
 try {
-  if (parseInt(process.versions.node, 10) < 22) throw new Error(`Node ${process.versions.node} est trop ancien (${process.execPath}) : il faut Node 22 ou plus récent`);
-  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`geste inconnu : ${geste} (demarrer, arreter, etat, session, diagnostic)`);
+  if (parseInt(process.versions.node, 10) < 22) throw new Error(`Node ${process.versions.node} is too old (${process.execPath}). Install Node 22 or later.`);
+  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`Unknown command: ${geste}. Use demarrer (start), arreter (stop), etat (status), session (start at login) or diagnostic (check-up).`);
   await (geste ? gestes[geste]() : premierPlan());
 } catch (e) {
   const service = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-  console.error(`Berlioz : ${e.code === "EADDRINUSE" ? `le port ${port} est déjà pris par un autre programme`
-    : e.code === "ERR_MODULE_NOT_FOUND" ? `ses bibliothèques manquent, lance « npm install » dans ${service}` : e.message}`);
+  console.error(`Berlioz: ${e.code === "EADDRINUSE" ? `Port ${port} is already used by another program. Stop it, or set another port in BERLIOZ_PORT.`
+    : e.code === "ERR_MODULE_NOT_FOUND" ? `Its libraries are missing. Run npm install in ${service}.` : e.message}`);
   process.exit(["EADDRINUSE", "DEJA"].includes(e.code) ? 2 : 1);
 }

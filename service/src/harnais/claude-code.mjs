@@ -61,9 +61,9 @@ const cleOutil = (c) =>
 
 function questionPermission(c) {
   const e = c.tool_input ?? {};
-  if (c.tool_name === "AskUserQuestion") return debut(e.questions?.[0]?.question || "Une question", 300);
+  if (c.tool_name === "AskUserQuestion") return debut(e.questions?.[0]?.question || "A question", 300);
   const objet = e.command ?? e.file_path ?? e.url ?? e.query ?? e.description ?? "";
-  return debut(`Permission demandée : ${c.tool_name}${objet ? ` (${String(objet).split("\n")[0]})` : ""}`, 300);
+  return debut(`Permission needed: ${c.tool_name}${objet ? ` (${String(objet).split("\n")[0]})` : ""}`, 300);
 }
 
 // Du signal de Claude Code au signal de Berlioz (contrat, section 6). null : rien a en dire.
@@ -83,7 +83,7 @@ export function traduire(c) {
       }
       const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
       return {
-        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "inconnu", adresse: champ("from"),
+        signal: "message", auteur: champ("from-name") ?? champ("from") ?? "unknown", adresse: champ("from"),
         debut: debut(texte.slice(pair[0].length).replace(/\s*<\/cross-session-message>\s*$/, "")),
       };
     }
@@ -280,7 +280,7 @@ export class ClaudeCode {
     for (const c of candidats) {
       try { fs.accessSync(c, fs.constants.X_OK); return c; } catch { /* suivant */ }
     }
-    throw new Error("Claude Code est introuvable sur cette machine");
+    throw new Error("Claude Code is missing on this computer. Install it from https://claude.com/claude-code, then try again.");
   }
 
   chemin() { try { return this.#programme(); } catch { return null; } }
@@ -313,7 +313,7 @@ export class ClaudeCode {
         let r = null;
         try { r = JSON.parse(sortie); } catch { /* dit juste apres */ }
         if (r?.structured_output && !r.is_error) return ok(r.structured_output);
-        non(new ErreurRequete(e?.killed ? "Claude Code n'a pas répondu à temps" : `Claude Code n'a pas su traduire la phrase${typeof r?.result === "string" ? ` (${r.result.slice(0, 200)})` : ""}`));
+        non(new ErreurRequete(e?.killed ? "Claude Code took too long to answer. Try again." : `Claude Code couldn't read this sentence${typeof r?.result === "string" ? ` (${r.result.slice(0, 200)})` : ""}. Write it another way, then try again.`));
       });
       p.stdin.on("error", () => {});
       p.stdin.end(consigne);
@@ -363,7 +363,7 @@ export class ClaudeCode {
   // Ce qui arrete un agent avant son premier signal, quand on le reconnait.
   questionOuverte(agent) {
     const t = this.#agents.get(agent.nom)?.terminal;
-    return t?.vivant && questionConfiance(t.ecran(), dossierReel(agent.dossier)) ? "Claude Code demande si tu fais confiance à ce dossier : réponds-lui dans le terminal" : null;
+    return t?.vivant && questionConfiance(t.ecran(), dossierReel(agent.dossier)) ? "Claude Code asks if you trust this folder. Answer in the terminal" : null;
   }
 
   // La saisie est-elle vide et ouverte ? Une question peut s'ouvrir a l'ecran sans aucun signal.
@@ -375,7 +375,7 @@ export class ClaudeCode {
   // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
   ecrire(agent, texte, { entree = true } = {}) {
     const a = this.#agents.get(agent.nom);
-    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} n'est pas allumé`));
+    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} is off. Turn it on first.`));
     const propre = texteTapable(texte);
     a.file = a.file.catch(() => {}).then(async () => {
       // Par petits morceaux : une longue arrivee d'un seul tenant serait prise pour un collage.
@@ -387,7 +387,7 @@ export class ClaudeCode {
       // Entree seulement quand le texte est visible dans la saisie : si une question s'est ouverte
       // entre-temps, elle ne doit pas recevoir de reponse.
       for (const limite = Date.now() + 3000; !saisieFinitPar(a.terminal.ecran(), propre); await dors(50)) {
-        if (Date.now() > limite) throw new Error(`texte tapé chez ${agent.nom} mais pas envoyé : la saisie n'est plus visible`);
+        if (Date.now() > limite) throw new Error(`The text is typed in the terminal of ${agent.nom} but not sent. Look at its terminal, then press Enter there.`);
       }
       await dors(100);
       a.terminal.frapper("\r");

@@ -68,14 +68,14 @@ export class Aujourdhui {
     e.enCours = true;
     try {
       const brut = await this.trousseau.lire(source);
-      if (!brut) throw new ErreurRequete("Le trousseau ne rend pas ce secret : il est verrouillé, ou l'entrée a été effacée.");
+      if (!brut) throw new ErreurRequete("The system keychain doesn't give the password back. Unlock it, or connect again.");
       const secret = JSON.parse(brut);
       const donnees = await this.sources[source](secret);
       if (this.#etats[source] === e) Object.assign(e, { donnees, compte: secret.identifiant, lu: heure(), erreur: null });
     } catch (x) {
-      e.erreur = x instanceof ErreurRequete ? x.message : "lecture impossible";
+      e.erreur = x instanceof ErreurRequete ? x.message : "Berlioz couldn't read this. It tries again in a few minutes.";
       e.arret = x.refuse === true;
-      this.noter(`${source} : ${e.erreur}`);
+      this.noter(`${source}: ${e.erreur}`);
     } finally {
       e.enCours = false;
     }
@@ -112,9 +112,9 @@ export class Aujourdhui {
       "agenda.deconnecter": () => this.deconnecter("agenda"),
       "emails.connecter": (p) => {
         const port = p.port ?? 993;
-        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ErreurRequete("port : nombre entre 1 et 65535 attendu");
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ErreurRequete("The port must be a number from 1 to 65535. It is usually 993.");
         const hote = texte(p, "hote").trim();
-        if (!/^[A-Za-z0-9.:-]+$/.test(hote)) throw new ErreurRequete("hote : nom de serveur attendu, par exemple imap.gmail.com");
+        if (!/^[A-Za-z0-9.:-]+$/.test(hote)) throw new ErreurRequete("This isn't the name of a mail server. It looks like imap.gmail.com.");
         // Google affiche ses mots de passe d'application en quatre groupes ; les espaces n'en font pas partie.
         const mdp = texte(p, "mot_de_passe");
         return this.connecter("emails", {

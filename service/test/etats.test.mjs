@@ -29,7 +29,7 @@ test("permission accordee puis refusee, signaux reels", () => {
 test("la question dit quelle permission, et disparait avec elle", () => {
   const [, , , demande, fini] = enregistres("permission");
   const v = jouer([...LANCE, { signal: "message" }, demande]);
-  assert.equal(v.question, "Permission demandée : Bash (touch p3.txt && sleep 5)");
+  assert.equal(v.question, "Permission needed: Bash (touch p3.txt && sleep 5)");
   assert.equal(suivant(v, fini).question, null);
   assert.equal(suivant(v, { signal: "reponse" }).etat, "travaille");
   assert.equal(suivant(v, { signal: "interruption" }).etat, "libre");
@@ -81,7 +81,7 @@ test("demarrage : demarre, puis la question au bout de 5 secondes, puis libre", 
   const v = suivant(vieNeuve(), { signal: "lance" });
   assert.deepEqual([v.etat, v.pret], ["demarre", false]);
   const q = suivant(v, { signal: "sans-nouvelles" });
-  assert.deepEqual([q.etat, q.question], ["t-attend", "Répondre dans le terminal"]);
+  assert.deepEqual([q.etat, q.question], ["t-attend", "Answer in the terminal"]);
   const l = suivant(q, { signal: "allume", source: "startup" });
   assert.deepEqual([l.etat, l.question, l.pret], ["libre", null, true]);
   assert.equal(suivant(l, { signal: "sans-nouvelles" }), l);

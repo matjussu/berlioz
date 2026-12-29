@@ -36,10 +36,10 @@ export function gestesLecture({ lieux, agents }) {
 
   // Le debut d'un fichier designe, `max` octets au plus, et sa taille.
   const lire = (chemin, dossier, max) => {
-    if (dossier === undefined) refuser("Berlioz n'ouvre que les fichiers qu'il a lui-même désignés.");
-    const vrai = reel(chemin) ?? refuser("ce fichier n'existe plus");
-    if (reserve(chemin) || reserve(vrai) || (dossier && !dansDossier(vrai, reel(dossier)))) refuser("Berlioz n'ouvre pas ce fichier.");
-    if (!fs.statSync(vrai).isFile()) refuser("ce n'est pas un fichier");
+    if (dossier === undefined) refuser("Berlioz only opens the files it lists itself. Open this one in another program.");
+    const vrai = reel(chemin) ?? refuser("This file no longer exists.");
+    if (reserve(chemin) || reserve(vrai) || (dossier && !dansDossier(vrai, reel(dossier)))) refuser("Berlioz doesn't open this file: it may hold secrets, or sit outside the project. Open it in another program.");
+    if (!fs.statSync(vrai).isFile()) refuser("This is a folder, not a file.");
     const fd = fs.openSync(vrai, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
     try {
       const taille = fs.fstatSync(fd).size;
@@ -58,7 +58,7 @@ export function gestesLecture({ lieux, agents }) {
       let contenu;
       // Coupe au milieu d'un caractere, la fin n'est pas une erreur.
       try { contenu = new TextDecoder("utf-8", { fatal: true }).decode(octets, { stream: tronque }); } catch { /* binaire */ }
-      if (contenu === undefined || contenu.includes("\0")) refuser("ce fichier n'est pas du texte");
+      if (contenu === undefined || contenu.includes("\0")) refuser("This file isn't text. Open it in another program.");
       return { chemin, nom: path.basename(chemin), taille, texte: contenu, tronque };
     },
 
@@ -66,8 +66,8 @@ export function gestesLecture({ lieux, agents }) {
     "artefact.image": (p) => {
       const chemin = texte(p, "chemin");
       const { taille, octets } = lire(chemin, fichiersDesProjets(lieux).find((f) => f.artefact && f.fichier === chemin)?.dossier, IMAGE_MAX);
-      const type = typeImage(octets) ?? refuser("ce fichier n'est pas une image PNG, JPEG, GIF ou WebP");
-      if (taille > IMAGE_MAX) refuser(`cette image est trop lourde (${IMAGE_MAX >> 20} Mo au plus)`);
+      const type = typeImage(octets) ?? refuser("Berlioz only shows PNG, JPEG, GIF and WebP images. Open this file in another program.");
+      if (taille > IMAGE_MAX) refuser(`This image is too big: Berlioz shows up to ${IMAGE_MAX >> 20} MB. Open it in another program.`);
       return { chemin, nom: path.basename(chemin), taille, type, base64: octets.toString("base64") };
     },
 
@@ -75,12 +75,12 @@ export function gestesLecture({ lieux, agents }) {
     "dossiers.lister": (p) => {
       const maison = reel(os.homedir());
       const vrai = p.chemin == null ? maison : reel(path.resolve(texte(p, "chemin")));
-      if (!vrai || (p.chemin != null && !path.isAbsolute(p.chemin)) || !fs.statSync(vrai).isDirectory()) refuser("chemin : dossier existant attendu");
+      if (!vrai || (p.chemin != null && !path.isAbsolute(p.chemin)) || !fs.statSync(vrai).isDirectory()) refuser("Berlioz can't find this folder. Choose another one.");
       if (vrai !== maison && (!dansDossier(vrai, maison) || path.relative(maison, vrai).split(path.sep).some((n) => n.startsWith(".")))) {
-        refuser("Berlioz ne montre que les dossiers visibles de ton dossier personnel.");
+        refuser("Berlioz only shows the visible folders inside your home folder. Choose one of them.");
       }
       let entrees;
-      try { entrees = fs.readdirSync(vrai, { withFileTypes: true }); } catch { refuser("ce dossier ne se laisse pas lire"); }
+      try { entrees = fs.readdirSync(vrai, { withFileTypes: true }); } catch { refuser("Berlioz isn't allowed to read this folder. Choose another one."); }
       return {
         chemin: vrai, parent: vrai === maison ? null : path.dirname(vrai),
         dossiers: entrees.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name).sort((a, b) => a.localeCompare(b, "fr")),

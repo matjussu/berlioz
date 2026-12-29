@@ -16,7 +16,7 @@ const xml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 // `.claude`, dont la connexion avait expire, et chaque agent s'ouvrait sur « Login expired ».
 export function uniteSystemd({ commande }) {
   return `[Unit]
-Description=Berlioz, le service des agents
+Description=Berlioz, the service that runs your agents
 StartLimitIntervalSec=120
 StartLimitBurst=5
 
@@ -59,8 +59,8 @@ export function agentLaunchd({ commande, dossier }) {
 // `lancer` et `systeme` se remplacent dans les tests : rien n'est pose sur la machine qui les joue.
 export function gestesSession({ dossier, commande = process.env.BERLIOZ_COMMANDE, systeme = process.platform, personnel = os.homedir(), lancer = (c, a) => execFileSync(c, a, { stdio: ["ignore", "ignore", "pipe"] }) }) {
   const mac = systeme === "darwin";
-  if (!mac && systeme !== "linux") throw new Error("le démarrage avec la session n'existe que sous Linux et sur Mac");
-  if (!commande) throw new Error("le démarrage avec la session se règle par la commande « berlioz », une fois Berlioz installé");
+  if (!mac && systeme !== "linux") throw new Error("Berlioz can only start at login on Linux and on a Mac.");
+  if (!commande) throw new Error("Install Berlioz first. Then the berlioz command can make it start at login.");
   // Sous Linux, l'unite reste dans le dossier de l'installation et systemd recoit son chemin : il pose
   // lui-meme le lien la ou il lit ses unites, qui n'est pas ici quand le bureau a un autre HOME.
   const fichier = mac ? path.join(personnel, "Library", "LaunchAgents", `${AGENT}.plist`)
@@ -78,16 +78,16 @@ export function gestesSession({ dossier, commande = process.env.BERLIOZ_COMMANDE
         systemctl("enable", fichier);
       } catch (e) {
         fs.rmSync(fichier);
-        throw new Error(`systemd n'a pas accepté le démarrage avec la session : ${String(e.stderr || e.message).trim()}`);
+        throw new Error(`systemd refused to start Berlioz at login: ${String(e.stderr || e.message).trim()}`);
       }
-      return { texte: "Berlioz démarrera avec ta session." };
+      return { texte: "Berlioz will start when you log in." };
     },
     // Le service qui tourne n'est pas arrete : c'est le geste « arreter ».
     retirer() {
-      if (!fs.existsSync(fichier)) return { texte: "Berlioz ne démarre pas avec ta session." };
+      if (!fs.existsSync(fichier)) return { texte: "Berlioz doesn't start when you log in." };
       systemctl("disable", UNITE);
       fs.rmSync(fichier);
-      return { texte: "Berlioz ne démarrera plus avec ta session." };
+      return { texte: "Berlioz will no longer start when you log in." };
     },
   };
 }

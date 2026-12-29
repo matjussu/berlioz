@@ -92,5 +92,5 @@ await b.jouer(async () => {
   const lus = await Promise.all([page.documents[0].chemin, m.fiche, capot.fichiers[0].chemin].map(lire));
   verifier(lus.every((x) => x.texte), "un document clé, la fiche de la mission, le CLAUDE.md du capot", lus.map((x) => `${x.nom} ${x.taille} octets`).join(", "));
   const refuses = await Promise.all([path.join(PROJET, ".env"), path.join(PROJET, "outil.py"), path.join(DOSSIER, "service.json"), path.join(DOSSIER, "berlioz.json"), "/etc/passwd"].map(lire));
-  verifier(refuses.every((x) => typeof x === "string" && /désignés/.test(x)), "un .env, un fichier du projet, le jeton du service, les réglages, /etc/passwd : refusés", refuses[0]);
+  verifier(refuses.every((x) => typeof x === "string" && /lists itself/.test(x)), "un .env, un fichier du projet, le jeton du service, les réglages, /etc/passwd : refusés", refuses[0]);
 });

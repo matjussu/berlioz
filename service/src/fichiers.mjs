@@ -13,7 +13,7 @@ export function lireJson(fichier, defaut = null) {
   try {
     return JSON.parse(texte);
   } catch (e) {
-    throw new Error(`${fichier} : JSON illisible (${e.message})`);
+    throw new Error(`${fichier} is damaged: it isn't valid JSON (${e.message}). Fix it, or put back a copy.`);
   }
 }
 

@@ -67,7 +67,7 @@ await b.jouer(async () => {
     const tous = await attendre(() => noms.every(repris), MUETTE ? 25_000 : 40_000);
     if (MUETTE) {
       const a = (await f.demander("agents.lister")).find((x) => x.nom === noms[0]);
-      verifier(!tous && a.etat === "t-attend" && /confiance/.test(a.question), "sabotage : l'agent bloqué se voit", `${a.etat} : ${a.question}`);
+      verifier(!tous && a.etat === "t-attend" && /trust this folder/.test(a.question), "sabotage : l'agent bloqué se voit", `${a.etat} : ${a.question}`);
       verifier(f.evenements.some((e) => e.event === "alerte" && e.params.type === "bloque-au-depart" && e.params.agent.nom === noms[0]), "et son alerte part aux fenêtres");
     }
     verifier(tous, "tous sont repartis", noms.filter((n) => !repris(n)).join(" ") || "tous");
