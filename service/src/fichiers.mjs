@@ -54,6 +54,7 @@ export function lieux(dossier) {
     porte: dans("service.sock"),
     agents: dans("agents"),
     missions: dans("missions"),
+    persistants: dans("persistants"),
     signaux: dans("signaux"),
     attente: dans("signaux", "attente.jsonl"),
     agent: (nom) => ({

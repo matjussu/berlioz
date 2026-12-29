@@ -80,6 +80,9 @@ await b.jouer(async () => {
   // Arrive apres les autres, il n'est pas dans leur consigne, et l'utilisateur l'appelle par le nom qu'il voit.
   const P = (await persistant("production")).nom;
   await envoyer(V, P, afficher(P));
+  const N = await ouvrir({ type: "persistant", nom_affiche: afficher(nommer("neuve")) });
+  verifier(N.dossier === path.join(DOSSIER, "persistants", N.nom) && fs.existsSync(N.dossier), "sans dossier choisi : un neuf chez Berlioz", N.dossier);
+  await f.demander("agent.retirer", { nom: N.nom });
   await dors(3000);
   verifier(!f.evenements.some((e) => e.event === "alerte"), "aucune alerte jusque-là", JSON.stringify(f.evenements.filter((e) => e.event === "alerte").map((e) => e.params.type)));
 

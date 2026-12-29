@@ -36,6 +36,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     accord.json           le dossier réel où l'utilisateur a accepté cet agent (section 12)
     images/               images collées par l'utilisateur, effacées après sept jours (section 12)
   missions/               missions sans projet
+  persistants/<nom>/      le dossier neuf d'un persistant ouvert sans en choisir un ; vide au départ, il est à l'agent
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
   automatisations/<slug>.json
@@ -405,7 +406,7 @@ L'enveloppe des messages :
 |---|---|---|
 | `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
-| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` et `dossier` obligatoires. `principal` : à défaut, ceux de `berlioz.json`. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
+| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` obligatoire ; sans `dossier`, Berlioz en crée un neuf dans `~/Berlioz/persistants/`, au nom de l'agent, et refuse si ce dossier existe déjà (en donnant son chemin, pour le reprendre). Ce dossier est sous `~/Berlioz/` : un CLAUDE.md ou un `.mcp.json` posé là, celui d'un principal qui y travaille par exemple, vaut aussi pour l'agent. `principal` : à défaut, ceux de `berlioz.json`. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
 | `dossier.examiner { chemin }` | avant d'ouvrir un persistant dans un dossier existant. Lecture seule : rien n'est lancé ni écrit, et rien ne sort du contenu des fichiers, que des noms et des chemins. `{ dossier, refus, agents, confiance, sessions, regles, reglages, mcp, greffons }`, détaillé sous ce tableau | 1 |
 | `agent.retirer { nom }` | rien. Éteint un `persistant` et le retire de Berlioz, puis `agent.retire`. Son dossier n'est pas touché ; sa fiche reste dans `agents/<nom>/` avec `retire: <heure>`, et son identifiant ne ressert pas. Le même dossier peut être repris ensuite, avec une conversation neuve. Une automatisation qui visait cet agent échoue en le disant. Refusé pour le principal, un agent de travail, un équipier | 1 |
 | `agent.nommer { nom, nom_affiche }` | la fiche à jour. Change le nom affiché seulement (section 4) ; `null` ou vide : il redevient égal à `nom` | 1 |
