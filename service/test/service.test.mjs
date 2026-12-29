@@ -463,14 +463,14 @@ test("interruption : la raison que le service connait, et rien quand l'agent va 
   const lu = () => agents.fiche(nom).interruption;
   const mourir = async () => { h.lances.at(-1).tuer(); await attendre(() => agents.fiche(nom).etat === "interrompu"); const { quand, ...reste } = lu(); assert.ok(Date.now() - Date.parse(quand) < 5000); return reste; };
   assert.equal(lu(), null);
-  assert.deepEqual(await mourir(), { cause: "jamais-pret", en_tour: false, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null, essai: null, essais: null });
+  assert.deepEqual(await mourir(), { cause: "jamais-pret", en_tour: false, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null, essai: null, essais: null, expliquee: true });
   assert.equal(lireJson(l.agent(nom).fiche).interruption.cause, "jamais-pret");
   assert.equal(evenements.findLast(([e]) => e === "alerte")[1].agent.interruption.cause, "jamais-pret");
   await agents.rallumer(nom);
   assert.equal(lu(), null);
   dire("allume", { source: "resume" });
   dire("message", { auteur: "utilisateur" });
-  assert.deepEqual(await mourir(), { cause: "programme-arrete", en_tour: true, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null, essai: null, essais: null });
+  assert.deepEqual(await mourir(), { cause: "programme-arrete", en_tour: true, ordinateur_redemarre: false, code: 0, signal: 9, erreur: null, detail: null, retour: null, reprise_prevue: null, essai: null, essais: null, expliquee: true });
   await agents.rallumer(nom);
   await agents.eteindre(nom);
   assert.deepEqual([agents.fiche(nom).etat, lu()], ["eteint", null]);
@@ -487,7 +487,7 @@ test("interruption : un agent que le service n'a pas pu rallumer dit depuis quan
     const { agents } = monter(l);
     await agents.reprendreTous();
     assert.equal(agents.fiche("a").etat, "interrompu");
-    const { cause, code, signal, erreur, detail, retour, reprise_prevue, essai, essais, ...su } = agents.fiche("a").interruption;
+    const { cause, code, signal, erreur, detail, retour, reprise_prevue, essai, essais, expliquee, ...su } = agents.fiche("a").interruption;
     assert.deepEqual([cause, code, signal, erreur], ["pas-repris", null, null, `The folder ${dossier} is gone. Put it back, then try again.`]);
     return su;
   };

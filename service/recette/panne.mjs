@@ -81,6 +81,9 @@ async function jouer() {
     verifier(await attendre(() => f.evenements.some((e) => e.event === "alerte" && e.params.type === "interrompu" && e.params.agent.nom === nom), 20_000), `${nom} : alerte`);
   }
   verifier(![un, deux, trois].some((nom) => f.etats(nom).includes("libre")), "jamais « Ready »", f.etats(un).join(", "));
+  // Les deux fiches d'un tour coupe, dans l'ordre ou la fenetre les recoit.
+  const deuxFiches = (nom) => JSON.stringify(f.fiches(nom).filter((x) => x.interruption).slice(0, 2).map((x) => x.interruption.expliquee)) === "[false,true]";
+  verifier([un, deux, trois].every(deuxFiches), "deux fiches chacun : provisoire, puis complète");
   const vues = await Promise.all([un, deux, trois].map(fiche));
   for (const { etat, interruption: i } of vues) verifier(etat === "interrompu" && i.cause === "limite-usage" && Date.parse(i.retour) === faux.retour * 1000, "la raison, et l'heure de retour exacte", JSON.stringify(i));
   const prevues = vues.map((v) => Date.parse(v.interruption.reprise_prevue)).sort();
@@ -125,6 +128,7 @@ async function jouer() {
   for (const nom of [quatre, deux]) verifier(await attendre(() => alertes(nom) === 1, 30_000), `${nom} : interrompu, une alerte`);
   const pannes = (await Promise.all([quatre, deux].map(fiche))).map((x) => x.interruption);
   for (const i of pannes) verifier(i.cause === "fournisseur" && i.erreur && i.retour === null && i.essai === 1 && i.essais === 3, "sa raison, essai 1 sur 3", JSON.stringify(i));
+  verifier([quatre, deux].every(deuxFiches), "deux fiches chacun : provisoire, puis complète");
   const [p1, p2] = pannes.map((i) => Date.parse(i.reprise_prevue));
   verifier(p1 - Date.parse(pannes[0].quand) >= 10_000 && p1 - Date.parse(pannes[0].quand) < 12_000 && Math.abs(p2 - p1) >= 20_000, "à l'heure dite, pas ensemble", `${(p2 - p1) / 1000} s d'écart`);
   const essai = (nom) => f.fiches(nom).at(-1)?.interruption?.essai;
