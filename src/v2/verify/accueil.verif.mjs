@@ -1,6 +1,6 @@
 // Vérifie l'accueil et la fiche sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/accueil.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -8,7 +8,7 @@ const { page } = s;
 page.setDefaultTimeout(5000);
 await page.setViewportSize({ width: 1440, height: 900 });
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
   const lignes = await page.locator("[data-agent]").evaluateAll((l) => l.map((e) => e.dataset.agent));
   check(

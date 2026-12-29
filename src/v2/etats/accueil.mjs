@@ -172,6 +172,7 @@ export const etats = [
 
   { famille: "Noms longs" },
   { nom: "projet-long", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "app-1" ? { ...a, nom_affiche: "Documentation and translations", projet: "technical-documentation-of-every-single-shop" } : a)) }), voir: '[data-agent="app-1"] [data-projet]', montre: "Un nom et un projet trop longs pour la place : le projet garde huit lettres, le nom cède le reste. Entiers au survol.", vrai: "Un dossier de projet au nom très long." },
+  { nom: "permanent-long", cas: "persistants", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "production" ? { ...a, nom_affiche: "Customer support and returns" } : a)) }), poser: descendre, voir: "text=/customer support/i", montre: "Un agent permanent au nom long : la mention passe entière sous le nom.", vrai: "Un nom choisi à la création." },
 ];
 
 export const manques = [

@@ -86,6 +86,9 @@ export type Faits = {
   dossier: string;
   etat: "ouverte" | "en-cloture" | "close" | "interrompue";
   equipiers: { nom: string; role: string | null; etat: string }[];
+  /** Les arrêts du service pendant un tour, le plus ancien d'abord. `heure` null : tué sans pouvoir la noter.
+   *  `reprise` null : Berlioz ne lui a pas dit de reprendre. */
+  coupures: { heure: string | null; reprise: string | null }[];
   close: string | null;
 };
 

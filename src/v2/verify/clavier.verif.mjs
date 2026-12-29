@@ -1,7 +1,7 @@
 // Tout au clavier, sur les données d'exemple : chaque écran se parcourt à Tab, le focus se
 // voit, revient où il était, Échap renonce, et on sort du terminal. Lancer `pnpm dev:v2`
 // d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/clavier.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -51,7 +51,7 @@ async function parcourir() {
 }
 try {
   for (const [ancre, attendu] of [["", 20], ["planning", 12], ["graphe", 10], ["projets", 8], ["projets/shop", 20], ["reglages", 15], ["reglages/automatisations", 15], ["reglages/comptes", 9]]) {
-    await page.goto(`http://localhost:1421/v2.html?exemple#${ancre}`);
+    await page.goto(`${BASE}/v2.html?exemple#${ancre}`);
     await page.reload();
     await page.locator("main").waitFor();
     await page.waitForTimeout(700);
@@ -59,7 +59,7 @@ try {
     check(vus >= attendu && fautes.length === 0, `${ancre || "accueil"} : ${vus} arrêts à Tab, tous nommés et visibles ${fautes.join(" ; ")}`);
   }
 
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.reload();
   await page.waitForSelector("[data-agent]");
   check((await annonce()) === "", "rien n'est annoncé à l'ouverture");
@@ -190,7 +190,7 @@ try {
   await page.waitForTimeout(150);
   await verifier('button[data-projet="shop"]', "revenir à la liste rend le focus au projet quitté");
 
-  await page.goto("http://localhost:1421/v2.html?exemple#reglages");
+  await page.goto(`${BASE}/v2.html?exemple#reglages`);
   await page.reload();
   await page.locator("[data-lien]").first().waitFor();
   const nom = await page.locator("[data-lien]").first().getAttribute("data-lien");
@@ -225,19 +225,19 @@ try {
   await appuyer("Enter", "Escape");
   await verifier('[data-branchement="agenda"] [data-action="deconnecter"]', "Échap renonce à déconnecter");
 
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.reload();
   await page.waitForSelector("[data-agent]");
   await page.evaluate(() => window.berliozExemple.poserAgent("app-1", { etat: "t-attend", question: "Shall I publish?" }));
   await page.waitForTimeout(150);
   check((await annonce()) === "app-1 is waiting for you. Shall I publish?", `un agent qui t'attend est annoncé (${await annonce()})`);
 
-  await page.goto("http://localhost:1421/v2.html?exemple=claude-ancien");
+  await page.goto(`${BASE}/v2.html?exemple=claude-ancien`);
   await page.locator('[data-harnais="ancien"]').waitFor();
   check(/2\.1\.198.*2\.1\.232/.test(await annonce()), "Claude Code trop ancien est annoncé, avec les deux numéros");
 
   // Un nom de vingt-sept caractères, dans une petite fenêtre.
-  await page.goto("http://localhost:1421/v2.html?exemple=noms-longs");
+  await page.goto(`${BASE}/v2.html?exemple=noms-longs`);
   await page.waitForSelector("[data-agent]");
   await page.setViewportSize({ width: 1024, height: 720 });
   for (const long of ["shop-edinburgh-1", "shop-edinburgh-1.reviewer-1"]) {

@@ -1,7 +1,7 @@
 // Vérifie l'agenda et les emails sur les données d'exemple, le branchement dans les réglages,
 // et la lisibilité des champs : le dessin et les gestes, jamais le service. Lancer `pnpm dev:v2`
 // d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/aujourdhui.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -28,7 +28,7 @@ const contraste = (l, pseudo) =>
     return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100;
   }, pseudo);
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.locator("[data-creneau]").first().waitFor();
   const statuts = await page.locator("[data-creneau]").evaluateAll((l) => l.map((e) => e.dataset.statut).join());
   check(statuts === "journee,passe,en-cours,a-venir", `les événements du jour : ${statuts}`);
@@ -52,7 +52,7 @@ try {
   await bloc.getByRole("alert").waitFor();
   check(/Not updated since \d\d:\d\d\. The calendar/.test(await bloc.getByRole("alert").innerText()) && (await page.locator('[data-creneau="Kept"]').count()) === 1, "une erreur se lit, et la dernière lecture reste");
 
-  await page.goto("http://localhost:1421/v2.html?exemple=sans-principal");
+  await page.goto(`${BASE}/v2.html?exemple=sans-principal`);
   await bloc.getByText("Calendar not connected.").waitFor();
   await bloc.locator('[data-action="connecter"]').first().click();
   await source("agenda").waitFor();

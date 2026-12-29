@@ -1,7 +1,7 @@
 // Vérifie les automatisations, le panneau de lecture et les blocs d'un projet sur les
 // données d'exemple : le dessin et les gestes, jamais le service. Lancer `pnpm dev:v2`
 // d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/automatisations.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -15,7 +15,7 @@ const continuer = page.getByRole("button", { name: "Continue" });
 const proposition = page.locator("[data-compris]");
 const deborde = () => page.locator(".v2-ecran").evaluate((e) => e.scrollWidth - e.clientWidth);
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple#reglages/automatisations");
+  await page.goto(`${BASE}/v2.html?exemple#reglages/automatisations`);
   await une("morning-summary").waitFor();
   check((await compte()) === 3, "l'adresse mène droit aux trois automatisations");
   check(/tomorrow at 08:30/.test(await une("morning-summary").innerText()) && /text delivered to main, today/.test(await une("morning-summary").innerText()), "prochain et dernier passage se lisent");

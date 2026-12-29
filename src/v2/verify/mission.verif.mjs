@@ -1,6 +1,6 @@
 // Vérifie la mission dans la fiche sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/mission.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -11,7 +11,7 @@ const ouvrir = (nom) => page.locator(`[data-agent="${nom}"] button`).first().cli
 const onglet = (nom) => page.getByRole("tab", { name: nom });
 const lu = (sel) => page.locator(sel).innerText();
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
 
   const chevauche = await page.locator('[data-agent="report-1"]').evaluate((e) => {
@@ -29,7 +29,7 @@ try {
   await onglet("Mission").click();
   const taches = await page.locator("[data-tache]").evaluateAll((l) => l.map((e) => e.dataset.tache));
   check(taches.join() === "fait,fait,en-cours,a-faire,a-faire,a-faire", `tâches : ${taches.join(", ")}`);
-  check((await page.locator(".v2-bloc").count()) === 7, "les sept blocs de la planche");
+  check((await page.locator(".v2-bloc").count()) === 7, "les sept blocs de la planche, et rien sur des coupures quand il n'y en a pas");
 
   const equipiers = page.getByRole("button", { name: /^Teammates ·/ });
   await equipiers.click();
@@ -71,8 +71,15 @@ try {
   await basculer.click();
   await page.locator('[data-agent="main-agent"][data-etat="eteint"]').waitFor();
   check(true, "confirmé, il s'éteint et reste en tête");
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.addInitScript(() => {
+    window.berliozDepart = { missions: (m, _, { il_y_a }) => { m["shop-5"].faits.coupures = [{ heure: il_y_a(9), reprise: il_y_a(6) }, { heure: null, reprise: null }]; return m; } };
+  });
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.locator('[data-agent="shop-5"] button').first().click();
+  await onglet("Mission").click();
+  const coupures = await page.locator(".v2-coupures li").allInnerTexts();
+  check(coupures.length === 2 && /^Service stopped .*\d\d:\d\d, resumed .*\d\d:\d\d\.$/.test(coupures[0]) && coupures[1] === "Service stopped at an unknown time.", `les coupures notées par Berlioz : ${coupures.join(" | ")}`);
+  check((await page.getByRole("region", { name: "Log" }).locator("li").count()) === 3, "le journal de l'agent reste tel quel");
   check((await page.locator("[data-fiche] [data-etat]").first().textContent()) === "Working", "un agent qui attend son équipier travaille");
   await page.locator('[data-attend="shop-5.reviewer-1"] button').click();
   await page.locator('[data-fiche="shop-5.reviewer-1"]').waitFor();

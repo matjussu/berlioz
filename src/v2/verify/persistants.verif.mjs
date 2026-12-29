@@ -2,9 +2,8 @@
 // retrait, les alertes. Données d'exemple : rien ici ne dit que le vrai service marche.
 // Sabotages : BERLIOZ_SABOTAGE=session (la session trouvée n'est pas dite), BERLIOZ_SABOTAGE=clavier (le
 // terminal prend le clavier pendant qu'on écrit un nom). Chacun doit faire échouer le scénario.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
-const BASE = process.env.BASE ?? "http://localhost:1421";
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
 const { page } = s;
@@ -30,7 +29,15 @@ try {
   const eteint = agent("personal");
   check((await page.locator("[data-agent]").last().getAttribute("data-agent")) === "personal", "un agent gardé, éteint, ferme la liste");
   check((await agent("shop-5").locator("[data-projet]").innerText()) === "shop", "le projet se lit à côté du nom");
-  check((await agent("main-agent").locator("[data-projet]").count()) === 0 && (await eteint.locator("[data-projet]").count()) === 0, "sans projet, rien à cet endroit");
+  check((await agent("work-3").locator("[data-projet], [data-permanent]").count()) === 0, "un agent de travail sans projet n'a rien à cet endroit");
+  const permanents = () => page.locator("[data-agent]:has([data-permanent])").evaluateAll((l) => l.map((e) => e.dataset.agent).sort().join());
+  check((await permanents()) === "communication,main-agent,personal,production", `« permanent » sur le principal et les agents gardés, même éteints, et sur eux seuls (${await permanents()})`);
+  /** La mention est entière, et à droite du nom ou dessous, jamais dessus. */
+  const entieres = () => page.locator("[data-permanent]").evaluateAll((l) => l.every((e) => {
+    const [m, n, t] = [e, e.previousElementSibling, e.parentElement].map((x) => x.getBoundingClientRect());
+    return m.width > 0 && e.scrollWidth <= e.clientWidth + 1 && m.right <= t.right + 1 && (m.left >= n.right || m.top >= n.bottom - 2);
+  }));
+  check(await entieres(), "la mention se lit entière");
   await eteint.locator('[data-action="rallumer"]').click();
   await page.locator('[data-agent="personal"]:not([data-etat="eteint"])').waitFor();
   check(true, "« Turn on » le rallume");
@@ -102,6 +109,12 @@ try {
   await fiche.waitFor({ state: "detached" });
   check((await agent("research").count()) === 0, "retiré : ni fiche, ni ligne");
   await agent("main-agent").locator("button").first().click();
+  for (const width of [1024, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300);
+    check(await entieres(), `et à ${width} px, une fiche ouverte`);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   check((await page.locator('[data-fiche="main-agent"] [data-action="retirer"]').count()) === 0, "l'agent principal ne se retire pas");
 
   // Les alertes.

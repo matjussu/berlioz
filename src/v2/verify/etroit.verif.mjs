@@ -1,7 +1,7 @@
 // Vérifie qu'aucun texte ne s'écrit à la verticale quand une fiche ouverte resserre une page, à
 // 1024 px, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/etroit.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -39,7 +39,7 @@ try {
     await page.setViewportSize({ width: 1024, height: 720 });
     // La fiche s'ouvre par l'accueil, et reste ouverte d'une page à l'autre.
     await page.addInitScript(() => localStorage.clear());
-    await page.goto("http://localhost:1421/v2.html?exemple#accueil");
+    await page.goto(`${BASE}/v2.html?exemple#accueil`);
     await page.locator('[data-agent="shop-5"] button').first().click();
     await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
     for (const c of clics) await page.locator(c).first().click();
