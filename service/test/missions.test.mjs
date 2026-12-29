@@ -96,8 +96,8 @@ test("regle du courrier, tout le tableau du contrat", () => {
   assert.deepEqual(permis, [["p", ["a", "b"]], ["a", ["p", "a.e"]], ["b", ["p", "b.e"]], ["a.e", ["a"]], ["b.e", ["b"]]]);
 });
 
-function monterRegles({ projet = false } = {}) {
-  const m = monter();
+function monterRegles({ projet = false, l, patience = 200 } = {}) {
+  const m = monter(l);
   if (projet) {
     const dossier = path.join(m.l.dossier, "projets", "essai");
     fs.mkdirSync(dossier, { recursive: true });
@@ -105,7 +105,7 @@ function monterRegles({ projet = false } = {}) {
     ecrireJson(m.l.reglages, { dossier_projets: path.join(m.l.dossier, "projets") });
     m.projet = dossier;
   }
-  m.regles = new Regles({ lieux: m.l, agents: m.agents, emettre: (e, p) => m.evenements.push([e, p]), patience: 200 });
+  m.regles = new Regles({ lieux: m.l, agents: m.agents, emettre: (e, p) => m.evenements.push([e, p]), patience });
   m.agents.regles = m.regles;
   m.ouvrir = (p) => {
     const f = m.agents.ouvrir(p);
@@ -169,6 +169,51 @@ test("fin de tour : une question que la ligne Attente ne dit pas est reclamee un
   attente("une réponse de l'utilisateur : « On garde ce mot ? »");
   assert.equal(finir("On garde ce mot ?"), null);
   assert.deepEqual([a.etat().etat, a.etat().question], ["t-attend", "On garde ce mot ?"]);
+});
+
+test("service coupe pendant un tour : l'agent est prevenu une fois, les autres ne recoivent rien", async () => {
+  const m = monterRegles();
+  const ouvrir = () => { const a = m.ouvrir({ type: "travail" }); fs.writeFileSync(a.md, FICHE); return a; };
+  const [travaille, libre, question, permission] = [ouvrir(), ouvrir(), ouvrir(), ouvrir()];
+  for (const a of [travaille, question, permission]) a.dire("message", { auteur: "utilisateur", debut: "x" });
+  fs.writeFileSync(question.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de l'utilisateur : « Rouge ? »"));
+  question.dire("fin-de-tour", { reponse: "Rouge ?" });
+  permission.dire("demande", { cle: "k", question: "Lancer make ?" });
+  assert.deepEqual([travaille, libre, question, permission].map((a) => a.etat().etat), ["travaille", "libre", "t-attend", "t-attend"]);
+
+  // Le service revient sur le meme dossier ; `avant` : ce qui arrive a l'agent avant que Berlioz ne lui ecrive.
+  const revenir = async (avant = () => {}) => {
+    const n = monterRegles({ l: m.l, patience: 10_000 });
+    n.h.libre = false;
+    const reprise = n.agents.reprendreTous();
+    for (let i = 1; i <= 4; i++) { await attendre(() => n.h.lances.length === i); n.dire("allume", { source: "resume" }); }
+    await reprise;
+    avant(n);
+    n.h.libre = true;
+    await new Promise((r) => setTimeout(r, 600));
+    return { n, tapes: n.h.lances.map((t) => t.tape) };
+  };
+  const un = await revenir();
+  assert.match(un.tapes[0], /^\[Berlioz\] Le service a redémarré pendant ton tour\. Reprends où tu en étais\..*vérifie.*journal/);
+  assert.equal(un.tapes[0].match(/\[Berlioz\]/g).length, 1);
+  assert.deepEqual([un.tapes[1], un.tapes[2]], ["", ""]);
+  assert.equal(un.n.agents.fiche(question.nom).question, "Rouge ?");
+  // Une permission jamais repondue est un tour coupe : sans cela, sa question disparaitrait.
+  assert.match(un.tapes[3], /Reprends/);
+
+  // Coupe de nouveau juste apres : pas de relance en boucle. Dix minutes plus tard, si.
+  un.n.dire("message", { auteur: "berlioz" }, un.n.h.lances[0]);
+  const programme = m.l.agent(travaille.nom).programme;
+  assert.equal(lireJson(programme).tour, true);
+  const deux = await revenir();
+  assert.equal(deux.tapes[0], "");
+  deux.n.dire("message", { auteur: "utilisateur" }, deux.n.h.lances[0]);
+  ecrireJson(programme, { ...lireJson(programme), relance: "2026-01-01T00:00:00+01:00" });
+  // L'utilisateur lui a ecrit le premier : c'est lui qui dit la suite.
+  const trois = await revenir((n) => n.dire("message", { auteur: "utilisateur" }, n.h.lances[0]));
+  assert.equal(trois.tapes[0], "");
+  ecrireJson(programme, { ...lireJson(programme), tour: true, relance: "2026-01-01T00:00:00+01:00" });
+  assert.match((await revenir()).tapes[0], /Reprends/);
 });
 
 test("cloture : compte rendu reclame, controle, recopie ; agent et equipier eteints", async () => {

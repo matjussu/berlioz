@@ -28,11 +28,19 @@ export function fichierDemande(dossier, adresse) {
   }
 }
 
+// Rien que ce service. Deux ouvertures, mesurees le 29/12/2026 sur tous les ecrans : le terminal (xterm)
+// ecrit ses styles dans la page ; les images d'artefact et les nuages du ciel sont en `data:`.
+const politique = (port) => [
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' data:",
+  `connect-src ws://127.0.0.1:${port}`, "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+].join("; ");
+
 export const servir = (dossier) => (req, res) => {
   const rendre = (code, corps = "", entetes = {}) => {
     res.writeHead(code, {
       "content-type": "text/plain; charset=utf-8", "content-length": Buffer.byteLength(corps), "cache-control": "no-store",
-      "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-frame-options": "DENY", ...entetes,
+      "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-frame-options": "DENY",
+      "content-security-policy": politique(req.socket.localPort), ...entetes,
     });
     res.end(req.method === "HEAD" ? undefined : corps);
   };

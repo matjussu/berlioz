@@ -26,9 +26,10 @@ export async function attendre(f, ms = 30_000) {
 }
 
 // Un agent d'essai n'a pas a apparaitre sur le telephone de l'utilisateur.
-export function preparerDossier(dossier) {
+// Sans ce reglage, l'agent d'essai s'affiche dans l'application Claude de l'utilisateur, qui recoit ses permissions.
+export function preparerDossier(dossier, reglages = {}) {
   fs.mkdirSync(path.join(dossier, ".claude"), { recursive: true });
-  fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ remoteControlAtStartup: false }));
+  fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), JSON.stringify({ remoteControlAtStartup: false, ...reglages }));
 }
 
 // Le terminal deplace le curseur au lieu d'ecrire des espaces : on compare sans blancs.
@@ -124,8 +125,8 @@ export function banc({ dossier, port, permission, args = [] }) {
     return attendre(allume, 15_000);
   };
 
-  b.jouer = async (recette) => {
-    const garde = setTimeout(() => { console.log("KO  recette trop longue"); b.service?.kill("SIGTERM"); process.exit(1); }, 230_000);
+  b.jouer = async (recette, limite = 230_000) => {
+    const garde = setTimeout(() => { console.log("KO  recette trop longue"); b.service?.kill("SIGTERM"); process.exit(1); }, limite);
     try {
       await recette();
     } catch (e) {

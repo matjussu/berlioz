@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { estAllume, suivant, vieNeuve } from "./etats.mjs";
+import { enTour, estAllume, suivant, vieNeuve } from "./etats.mjs";
 import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete } from "./protocole.mjs";
@@ -13,6 +13,7 @@ const TYPES = ["principal", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
 const PRET_MS = 15_000;
 const DEMARRAGE_MS = 5000;
+const RELANCE_MS = 10 * 60_000;
 const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
@@ -42,7 +43,7 @@ export class Agents {
   #ajouter(fiche) {
     const a = {
       fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
-      dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
+      programme: null, coupe: false, relance: null, dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
     };
     this.#agents.set(fiche.nom, a);
     a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s)) ?? null;
@@ -151,9 +152,11 @@ export class Agents {
       const permanent = a.fiche.etat === "eteint" && this.regles?.estPermanent(a.fiche);
       if (!(estAllume(a.fiche.etat) || permanent) || a.fiche.origine !== "berlioz" || a.terminal) continue;
       try {
+        this.#relireCoupure(a);
         await this.rallumer(a.fiche.nom);
-        this.noter(`${a.fiche.nom} : repris`);
+        this.noter(`${a.fiche.nom} : repris${a.coupe ? ", son tour avait été coupé" : ""}`);
         await Promise.race([this.#attendrePret(a, 5000).catch(() => {}), a.terminal.fin]);
+        if (a.coupe) this.#reprendreTour(a);
       } catch (e) {
         this.noter(`${a.fiche.nom} : reprise impossible (${e.message})`);
         this.#constater(a);
@@ -177,14 +180,16 @@ export class Agents {
   // est dans la saisie, un texte suivi d'Entree y repondrait ou l'enverrait a la place de
   // l'utilisateur : on attend, puis on renonce. `attendreAllume` : attendre aussi un agent eteint.
   // `sansQuestion` : ne pas parler par-dessus une question que l'agent a posee a l'utilisateur.
-  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false } = {}) {
+  async ecrire(nom, texte, { entree = true, patience = PRET_MS, attendreAllume = false, sansQuestion = false, si = () => true } = {}) {
     const a = this.#trouver(nom);
     if (!a.terminal?.vivant && !attendreAllume) throw new ErreurRequete(`${nom} n'est pas allumé`);
     await this.#attendrePret(a, patience, () => (attendreAllume || a.terminal?.vivant) && !a.occupe && !(sansQuestion && a.vie.question)
       && (this.sabotage.includes("saisie-aveugle") || this.#harnais(a).pretAEcrire(a.fiche)), attendreAllume);
+    if (!si()) return false;
     a.occupe = true;
     try {
       await this.#harnais(a).ecrire(a.fiche, texte, { entree });
+      return true;
     } finally {
       a.occupe = false;
     }
@@ -212,6 +217,35 @@ export class Agents {
   }
 
   attendrePret(nom, ms) { return this.#attendrePret(this.#trouver(nom), ms); }
+
+  // Le service s'est arrete pendant un tour de cet agent : ce tour ne repart pas seul, il faut le lui dire.
+  // Pas deux fois en dix minutes : si c'est ce travail qui fait tomber le service, le relancer sans fin
+  // le ferait tomber sans fin.
+  #relireCoupure(a) {
+    let p = null;
+    try { p = lireJson(this.lieux.agent(a.fiche.nom).programme); } catch { /* illisible : rien a en tirer */ }
+    a.relance = p?.relance ?? null;
+    a.coupe = p?.tour === true && !(Date.now() - Date.parse(a.relance) < RELANCE_MS);
+    if (p?.tour && !a.coupe) this.noter(`${a.fiche.nom} : coupé de nouveau juste après une reprise, pas relancé`);
+  }
+
+  async #reprendreTour(a) {
+    // Si quelqu'un lui a ecrit entre-temps, c'est lui qui dit la suite.
+    if (!(await this.regles?.direCoupure(a.fiche, () => a.coupe))) return;
+    a.coupe = false;
+    a.relance = heure();
+    this.#noterProgramme(a);
+  }
+
+  // Le programme de l'agent, et ce qu'il faudra savoir de son tour si le service meurt.
+  #noterProgramme(a) {
+    if (!a.programme) return;
+    const tour = a.coupe || enTour(a.vie);
+    const vu = `${a.programme.pid} ${tour} ${a.relance}`;
+    if (vu === a.programmeVu) return;
+    a.programmeVu = vu;
+    ecrireJson(this.lieux.agent(a.fiche.nom).programme, { ...a.programme, tour, relance: a.relance });
+  }
 
   // Sous le capot : ce qui definit cet agent, en lecture seule.
   decrire(nom) {
@@ -270,6 +304,7 @@ export class Agents {
     if (s.signal === "fin-de-tour" || (s.signal === "allume" && s.source === "resume" && a.relire)) {
       s = { ...s, ...this.regles?.repos(a.fiche) };
     }
+    if (applique && s.signal === "message") a.coupe = false;
     const vie = applique ? suivant(a.vie, s) : a.vie;
     const change = vie !== a.vie;
     if (DERIVES.includes(s.signal) && !change) return;
@@ -311,6 +346,7 @@ export class Agents {
   // La fiche ne s'ecrit et ne s'annonce que si elle change.
   #poser(a, vie, plus = {}) {
     a.vie = vie;
+    this.#noterProgramme(a);
     const f = a.fiche;
     const neuf = { ...f, ...plus, etat: vie.etat, question: vie.question, attend: vie.attend };
     if (neuf.etat !== f.etat) neuf.depuis = heure();
@@ -337,7 +373,8 @@ export class Agents {
     a.terminal = t;
     a.demandee = false;
     a.dernier = Date.now();
-    ecrireJson(l.programme, { pid: t.pid, debut: debutProgramme(t.pid) });
+    a.programme = { pid: t.pid, debut: debutProgramme(t.pid) };
+    a.programmeVu = null;
     // Les fenetres deja attachees repartent d'un ecran vide.
     this.emettre("terminal.sortie", { nom: a.fiche.nom, donnees: "\x1bc" });
     let minuterie = null;
@@ -356,6 +393,7 @@ export class Agents {
       // Le dernier signal peut etre encore en chemin quand le programme a deja disparu.
       if (!a.demandee) await dors(300);
       if (a.terminal !== t || this.#gele) return;
+      a.programme = null;
       fs.rmSync(l.programme, { force: true });
       this.#constater(a, fin);
     });

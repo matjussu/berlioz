@@ -132,6 +132,19 @@ export function estSousAgent(conversation, id) {
 
 export const finitParQuestion = (t) => /\?[\s*_»"”)`]*$/.test(String(t ?? ""));
 
+// Le plus recent de ce dont Berlioz se sert, d'apres le journal des versions de Claude Code : SendMessage
+// entre sessions (2.1.224), remis a un nom seul (2.1.232). Le reste est plus ancien : `--safe-mode` 2.1.169,
+// `rate_limits` 2.1.80, StopFailure 2.1.78, `--name` 2.1.76. Mesure du 29/12/2026 : la 2.1.232 accepte
+// toutes nos options de lancement ; les recettes, elles, n'ont tourne que sur la 2.1.358.
+export const VERSION_MIN = "2.1.232";
+export function convient(version) {
+  const n = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? "")?.slice(1).map(Number);
+  if (!n) return false;
+  const min = VERSION_MIN.split(".").map(Number);
+  const i = n.findIndex((x, k) => x !== min[k]);
+  return i < 0 || n[i] > min[i];
+}
+
 // La reponse a un signal que Berlioz refuse.
 export function refuser(evenement, raison) {
   if (evenement === "Stop") return { decision: "block", reason: raison };
@@ -249,6 +262,13 @@ export class ClaudeCode {
     });
   }
 
+  // La version trouvee et celle qu'il faut. Relue tant qu'elle ne convient pas : l'utilisateur peut
+  // installer ou mettre a jour Claude Code sans redemarrer le service.
+  async exigence() {
+    if (!this.#version || !convient(this.#version)) this.#version = await this.version();
+    return { version: this.#version, minimum: VERSION_MIN, convient: convient(this.#version) };
+  }
+
   // ---- les gestes ----
 
   // Une question sans outil, sans memoire et sans les reglages de l'utilisateur ; rend un objet au
@@ -344,7 +364,7 @@ export class ClaudeCode {
     const fichiers = charge.fichiers ?? (constate ? [] : this.#instructionsPresentes(agent.dossier));
     return {
       constate,
-      harnais: { nom: this.nom, version: await (this.#version ??= this.version()) },
+      harnais: { nom: this.nom, version: (await this.exigence()).version },
       lance: lancement?.heure ?? null,
       commande: lancement?.commande ?? null,
       consigne: lancement?.consigne ?? null,

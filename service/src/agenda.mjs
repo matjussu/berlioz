@@ -21,9 +21,13 @@ export async function telechargerCalendrier(adresse) {
   try {
     r = await fetch(adresse, { signal: AbortSignal.timeout(20_000), headers: { accept: "text/calendar" } });
   } catch (e) {
-    throw new ErreurRequete(e.name === "TimeoutError" ? "le serveur du calendrier n'a pas répondu à temps" : `le serveur du calendrier est injoignable (${e.cause?.code ?? "réseau"})`);
+    throw new ErreurRequete(e.name === "TimeoutError" ? "le calendrier ne répond pas pour l'instant (délai dépassé)" : `le calendrier ne répond pas pour l'instant (${e.cause?.code ?? "réseau"})`);
   }
-  if (!r.ok) throw new ErreurRequete(`le serveur a refusé l'adresse du calendrier (réponse ${r.status})`);
+  // Une panne du serveur ne dit rien de l'adresse : seul un refus demande de la reprendre.
+  if (!r.ok) {
+    throw new ErreurRequete([401, 403, 404, 410].includes(r.status) ? `le serveur a refusé l'adresse du calendrier (réponse ${r.status})`
+      : `le calendrier ne répond pas pour l'instant (réponse ${r.status})`);
+  }
   if (Number(r.headers.get("content-length")) > TAILLE_MAX) throw new ErreurRequete("ce calendrier est trop gros");
   let texte;
   try { texte = await r.text(); } catch { throw new ErreurRequete("la lecture du calendrier a été coupée"); }

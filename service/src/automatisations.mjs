@@ -115,7 +115,7 @@ export class Automatisations {
     let nom = cible.agent;
     if (nom) {
       const f = this.agents.fiche(nom);
-      if (f.etat === "interrompu") throw new ErreurRequete(`${nom} est interrompu : c'est à l'utilisateur de le rallumer`);
+      if (f.etat === "interrompu") throw new ErreurRequete(`${nom} est interrompu : rallume-le pour qu'elle reparte`);
       await this.agents.rallumer(nom);
     } else {
       ({ nom } = this.agents.ouvrir({ type: "travail", projet: cible.nouvel_agent.projet }));
@@ -152,7 +152,9 @@ export class Automatisations {
   #controlerCible(c) {
     if (typeof c?.agent === "string") {
       if (!c.agent) throw new ErreurRequete("cible : le destinataire reste à choisir");
-      if (this.agents.fiche(c.agent).type === "equipier") throw new ErreurRequete("cible : un équipier s'éteint avec son agent, choisir l'agent de travail");
+      if (this.agents.fiche(c.agent).type === "equipier") {
+        throw Object.assign(new ErreurRequete("cible : un équipier s'éteint avec son agent, choisir l'agent de travail"), { lisible: `${c.agent} est un équipier, il s'éteint avec son agent : choisis plutôt l'agent de travail.` });
+      }
       return { agent: c.agent };
     }
     if (!c?.nouvel_agent) throw new ErreurRequete("cible : { agent } ou { nouvel_agent: { projet } } attendu");
@@ -166,9 +168,19 @@ export class Automatisations {
     const agents = this.agents.fiches().filter((f) => f.type !== "equipier");
     const r = await this.demander(consigne(phrase, agents, nomsProjets(this.lieux)), SCHEMA);
     const problemes = r.doute ? [r.doute] : [];
-    const essayer = (f) => { try { return f(); } catch (e) { problemes.push(e.message); return null; } };
-    const horaire = essayer(() => controlerHoraire(r.horaire));
-    const cible = essayer(() => this.#controlerCible(r.cible.type === "agent" ? { agent: r.cible.agent ?? "" } : { nouvel_agent: { projet: r.cible.projet } }));
+    // Des phrases pour l'utilisateur, sans nom de champ. Ce qui manque n'est dit que si le doute ne le dit pas deja.
+    const essayer = (f, manque, inconnu = null) => {
+      try { return f(); } catch (e) {
+        const dit = e.lisible ?? inconnu ?? (r.doute ? null : manque);
+        if (dit) problemes.push(dit);
+        return null;
+      }
+    };
+    const horaire = essayer(() => controlerHoraire(r.horaire), "Il manque le moment : quel jour, à quelle heure ?");
+    const vers = r.cible.type === "agent" ? { agent: r.cible.agent ?? "" } : { nouvel_agent: { projet: r.cible.projet } };
+    const demande = r.cible.type === "agent" ? r.cible.agent : r.cible.projet;
+    const cible = essayer(() => this.#controlerCible(vers), "Il manque le destinataire : quel agent, ou quel projet ?",
+      demande ? `Berlioz ne connaît pas « ${demande} » : choisis l'agent ou le projet.` : null);
     return { nom: r.nom, phrase, horaire, cible, texte: r.texte, en_clair: horaire && cible ? enClair({ horaire, cible, texte: r.texte }) : null, problemes };
   }
 

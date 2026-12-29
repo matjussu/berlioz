@@ -14,6 +14,7 @@ import { ecrireJson, heure, jour, lireJson } from "../src/fichiers.mjs";
 import { gestesGraphe } from "../src/graphe.mjs";
 import { gestesNotes } from "../src/notes.mjs";
 import { ouvrirPorte, viderAttente } from "../src/porte.mjs";
+import { ClaudeCode, VERSION_MIN, convient } from "../src/harnais/claude-code.mjs";
 import { gestesReglages } from "../src/reglages.mjs";
 
 const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
@@ -219,4 +220,24 @@ test("graphe : une place par agent, gardee sur disque", () => {
   assert.deepEqual(gestesGraphe(l)["graphe.lire"](), { "essai-1": { x: 12, y: 3 }, "travail-1": { x: 0, y: 0 } });
   for (const p of [{ nom: "a", x: "1", y: 2 }, { nom: "a", x: 1 }, { x: 1, y: 2 }]) assert.throws(() => placer(p));
   assert.deepEqual(pousses, [["graphe.change", 1], ["graphe.change", 2], ["graphe.change", 2]]);
+});
+
+test("claude-code : version exigee, relue tant qu'elle ne convient pas", async () => {
+  for (const [v, ok] of [["2.1.232", true], ["2.1.358", true], ["2.2.0", true], ["3.0.0", true], ["2.1.231", false], ["2.0.999", false], ["1.9.999", false], [null, false], ["dev", false]]) {
+    assert.equal(convient(v), ok, String(v));
+  }
+  const l = neuf();
+  const faux = path.join(l.dossier, "claude");
+  const poser = (v) => fs.writeFileSync(faux, `#!/bin/sh\necho x >> '${faux}.lus'\necho "${v} (Claude Code)"\n`, { mode: 0o755 });
+  const cc = new ClaudeCode({ lieux: l, env: { ...process.env, BERLIOZ_CLAUDE: faux } });
+  fs.writeFileSync(faux, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  assert.deepEqual(await cc.exigence(), { version: null, minimum: VERSION_MIN, convient: false });
+  poser("2.1.100");
+  assert.deepEqual([(await cc.exigence()).version, (await cc.exigence()).convient], ["2.1.100", false]);
+  poser("2.1.400");
+  assert.deepEqual(await cc.exigence(), { version: "2.1.400", minimum: VERSION_MIN, convient: true });
+  const lus = () => fs.readFileSync(`${faux}.lus`, "utf8").length;
+  const n = lus();
+  await cc.exigence();
+  assert.equal(lus(), n);
 });

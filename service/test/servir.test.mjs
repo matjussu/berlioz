@@ -50,6 +50,8 @@ test("la fenetre est servie, en lecture seulement", async () => {
     const page = await demander(`/?jeton=${JETON}`);
     assert.deepEqual([page.code, page.corps, page.entetes["content-type"], page.entetes["cache-control"], page.entetes["referrer-policy"]],
       [200, "<title>Berlioz</title>", "text/html; charset=utf-8", "no-store", "no-referrer"]);
+    assert.equal(page.entetes["content-security-policy"], "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; " +
+      `img-src 'self' data:; connect-src ws://127.0.0.1:${f.port}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`);
     const js = await demander("/assets/a-1.js");
     assert.deepEqual([js.code, js.entetes["content-type"], js.entetes["cache-control"]], [200, "text/javascript; charset=utf-8", "max-age=31536000, immutable"]);
     const tete = await demander("/v2.html", "HEAD");

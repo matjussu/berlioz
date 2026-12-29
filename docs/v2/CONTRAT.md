@@ -30,7 +30,8 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
     terminal.log          dernières lignes du terminal, pour le réafficher
-    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation
+    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation ;
+                          `tour` : un tour est commencé et pas fini ; `relance` : heure du dernier « Reprends »
   missions/               missions sans projet
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
@@ -120,7 +121,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - À chaque fin de tour, Berlioz relit `mission.md`. Objectif vide ou ligne Attente absente : l'arrêt est refusé une fois, avec un rappel. **Prouvé**, sur un agent sans consigne.
 - Une réponse qui finit par une question que la ligne Attente ne dit pas (l'agent a laissé « un ordre ») : l'arrêt est refusé une fois. Sans cela l'agent s'affiche `libre` et une automatisation écrit par-dessus sa question. **Prouvé** (vu le 29/12 pendant la recette des automatisations).
 - À la clôture, même contrôle sur les cinq titres du compte rendu. **À essayer** (chantier 2).
-- La tenue de la fiche après plusieurs heures et un résumé de contexte : **à essayer** (chantier 2).
+- La tenue de la fiche après un résumé de contexte : **prouvé** le 29/12 (`recette/endurance.mjs`), `/compact` en pleine mission. Après plusieurs heures : **à essayer**, à la bascule.
 
 ## 4. La fiche d'agent : `agent.json`
 
@@ -307,9 +308,21 @@ L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actue
 
 ## 12. La fenêtre et le service
 
-La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "..." }`. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`), donnée plus bas.
+La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "...", "pid": 1234 }`. Ce fichier survit au service : seule sa porte locale dit qu'il tourne. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`), donnée plus bas.
 
-Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, déplacé par `BERLIOZ_FENETRE`) : `http://127.0.0.1:8791/?port=8791&jeton=<jeton>` ouvre `v2.html`. GET et HEAD seulement, extensions `html js css svg woff woff2`, aucun fichier caché, aucun lien symbolique ni chemin qui sort du dossier, écoute sur `127.0.0.1` seulement. Le service ne donne jamais le jeton par HTTP : qui ouvre la fenêtre le lit dans `service.json` et le met dans l'adresse. La page ne s'affiche pas dans un cadre (`X-Frame-Options: DENY`).
+Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, déplacé par `BERLIOZ_FENETRE`) : `http://127.0.0.1:8791/?port=8791&jeton=<jeton>` ouvre `v2.html`. GET et HEAD seulement, extensions `html js css svg woff woff2`, aucun fichier caché, aucun lien symbolique ni chemin qui sort du dossier, écoute sur `127.0.0.1` seulement. Le service ne donne jamais le jeton par HTTP : qui ouvre la fenêtre le lit dans `service.json` et le met dans l'adresse. La page ne s'affiche pas dans un cadre (`X-Frame-Options: DENY`). Politique de contenu envoyée avec chaque réponse : `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src ws://127.0.0.1:<port>; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Deux ouvertures, mesurées : les styles que xterm écrit dans la page, les images en `data:` (artefacts, nuages du ciel). Aucune pour les scripts.
+
+**La fenêtre native** (`coque/`, Tauri) est un cadre autour de cette page. Elle joint le service par sa porte locale (`service.sock`, dans un dossier que l'utilisateur seul peut écrire : un programme qui aurait repris le port ne reçoit pas le jeton), le lance par le geste `demarrer` s'il est absent, et dit en une phrase ce qui manque sinon. La page n'y a aucun droit : ni plugin, ni commande, ni capacité. Un lien `http` ou `https` vers une autre adresse est intercepté par la coque et confié au navigateur de l'utilisateur ; toute autre adresse est ignorée. Fermer la fenêtre n'arrête qu'elle. **Prouvé** le 29/12 sous Linux, sur un écran virtuel (`recette/fenetre.mjs`). **À essayer** : Mac.
+
+**Le service qui dure** : `node service/bin/berlioz-service.mjs <geste>`, avec `BERLIOZ_DOSSIER` et `BERLIOZ_PORT`.
+
+- sans geste : au premier plan. Sort en 2 si un service tourne déjà sur ce dossier ou si le port est pris.
+- `demarrer` : détaché de qui le lance, journal dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
+- `arreter` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
+- `etat [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
+- Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et note la coupure au journal de sa fiche. Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. **Prouvé** le 29/12 (`recette/durable.mjs`).
+- Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358.
+- `session [poser|retirer|voir]` : démarrer avec la session de l'utilisateur. Linux : `~/.config/systemd/user/berlioz.service`. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. Y sont gardés `HOME`, `PATH` et `CLAUDE_CONFIG_DIR` du moment de la pose : la session du bureau peut en avoir d'autres, donc un autre compte Claude Code. **Prouvé** le 29/12 par une unité passagère aux mêmes réglages (`recette/durable.mjs`) : service et agents tués d'un coup, tout revient sans doublon. La pose réelle, le vrai redémarrage du PC et le Mac : **à essayer**.
 
 L'enveloppe des messages :
 
@@ -319,7 +332,7 @@ L'enveloppe des messages :
 
 | Requête | Rend | Chantier |
 |---|---|---|
-| `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
+| `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
@@ -369,6 +382,7 @@ L'enveloppe des messages :
 - `service/` : le service (Node, son propre `package.json`). Voie moteur. Rien de `sidecar/` n'y est importé sans être recopié : `sidecar/` sera retiré à la bascule.
 - `src/v2/` et `v2.html` : la nouvelle fenêtre, servie par `pnpm dev` à `http://localhost:1420/v2.html`. Voie écrans. Les écrans actuels (`src/components/roster/`) servent de carrière : on y prend, on ne les modifie pas.
 - `docs/v2/` : ce contrat et le cadrage.
+- `coque/` : la fenêtre native. `pnpm build:fenetre` construit la page et la coque. `src-tauri/` reste celle de l'ancienne version jusqu'à la bascule.
 - Les recettes (`service/recette/*.mjs`) tournent sur de vrais agents. Deux recettes en même temps : à chacune `RECETTE_PORT`, `RECETTE_DOSSIER` (hors du dossier personnel) et `RECETTE_NOM` (début du nom de ses agents), changés ensemble.
 - Le dossier de Berlioz se déplace par la variable `BERLIOZ_DOSSIER`. Tout essai tourne sur un dossier de test, jamais sur `~/Berlioz` ni sur `~/AgentDesk`.
 
