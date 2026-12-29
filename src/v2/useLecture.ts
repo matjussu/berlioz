@@ -50,7 +50,7 @@ export function useLecture<T>(
     };
   }, [client, liaison, relire, evenements]);
   const jamaisLu = liaison === "coupe" && valeur === undefined;
-  const raison = jamaisLu ? "Pas encore lu : ce sera fait au retour du service." : erreur;
+  const raison = jamaisLu ? "Not read yet. It will be once Berlioz is back." : erreur;
   /** Ce qu'un écran dit de l'échec : s'il montre encore la dernière lecture, il dit aussi son heure. */
   const avis = raison && valeur !== undefined ? neSeRelitPlus(lu, Date.now(), raison) : raison;
   return { valeur, erreur: raison, avis, relire };

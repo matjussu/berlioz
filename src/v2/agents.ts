@@ -13,26 +13,26 @@ const RANG: Record<EtatAgent, number> = {
 };
 
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
-  demarre: "Démarre",
-  travaille: "Travaille",
-  "t-attend": "T'attend",
-  libre: "Attend un ordre",
-  eteint: "Éteint",
-  interrompu: "Mission interrompue",
+  demarre: "Starting",
+  travaille: "Working",
+  "t-attend": "Waiting for you",
+  libre: "Ready",
+  eteint: "Off",
+  interrompu: "Interrupted",
 };
 
 export const LIBELLE_TYPE: Record<TypeAgent, string> = {
-  principal: "Agent principal",
-  travail: "Agent de travail",
-  equipier: "Équipier",
+  principal: "Main agent",
+  travail: "Agent",
+  equipier: "Teammate",
 };
 
 const EFFORTS: Record<string, string> = {
-  low: "bas",
-  medium: "moyen",
-  high: "haut",
-  xhigh: "très haut",
-  max: "maximal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "very high",
+  max: "maximum",
 };
 
 export const estAllume = (a: FicheAgent): boolean =>
@@ -72,7 +72,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
     }));
 }
 
-/** « boutique-5.maquettiste-1 » se lit « maquettiste-1 » sous boutique-5. */
+/** « shop-5.designer-1 » se lit « designer-1 » sous shop-5. */
 export const nomCourt = (a: Pick<FicheAgent, "nom" | "parent">): string =>
   a.parent && a.nom.startsWith(`${a.parent}.`) ? a.nom.slice(a.parent.length + 1) : a.nom;
 

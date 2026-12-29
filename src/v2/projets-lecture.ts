@@ -1,32 +1,32 @@
 // Ce que la fenêtre lit d'un projet (contrat, section 12). Fonctions pures.
 
+import { heureDe, jourDe, jourMois } from "./dates.ts";
 import type { FicheAgent, MissionProjet } from "./types.ts";
 
-const deux = (n: number) => String(n).padStart(2, "0");
-
-/** « 20h02 » aujourd'hui, « 28/12 » un autre jour. */
+/** « 20:02 » aujourd'hui, « 28 Dec » un autre jour. */
 export function jour(iso: string, maintenant: number): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return d.toDateString() === new Date(maintenant).toDateString()
-    ? `${deux(d.getHours())}h${deux(d.getMinutes())}`
-    : `${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
+  return d.toDateString() === new Date(maintenant).toDateString() ? heureDe(d) : jourDe(d);
 }
 
-/** « 2026-12-28 », écrit par un agent, se lit « 28/12 ». */
-export const jourEcrit = (date: string | null): string => (date ? date.split("-").slice(1).reverse().join("/") : "");
+/** « 2026-12-28 », écrit par un agent, se lit « 28 Dec ». */
+export function jourEcrit(date: string | null): string {
+  const [, mois, jour] = (date ?? "").split("-").map(Number);
+  return jour ? jourMois(jour, mois) : "";
+}
 
-/** Combien de temps une mission a duré : « 12 min », « 3 h », « 5 jours », « 3 semaines ». */
+/** Combien de temps une mission a duré : « 12 min », « 3 h », « 5 days », « 3 weeks ». */
 export function dureeMission(ouverte: string, close: string): string {
   const min = Math.floor((Date.parse(close) - Date.parse(ouverte)) / 60_000);
   if (Number.isNaN(min) || min < 0) return "";
-  if (min < 1) return "moins d'une minute";
+  if (min < 1) return "less than a minute";
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   if (h < 24) return `${h} h`;
   const j = Math.floor(h / 24);
-  if (j < 14) return j > 1 ? `${j} jours` : "1 jour";
-  return `${Math.floor(j / 7)} semaines`;
+  if (j < 14) return j > 1 ? `${j} days` : "1 day";
+  return `${Math.floor(j / 7)} weeks`;
 }
 
 /** Les ouvertes dans l'ordre du service, les passées de la dernière close à la première. */

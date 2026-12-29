@@ -11,8 +11,8 @@ export function nouvelles(avant: Vu[] | null, apres: Vu[]): string[] {
   if (!avant) return [];
   return apres.flatMap((a) => {
     const b = avant.find((x) => x.nom === a.nom);
-    if (a.etat === "t-attend" && (b?.etat !== "t-attend" || b.question !== a.question)) return [`${a.nom} t'attend${a.question ? ` : ${a.question}` : "."}`];
-    if (a.etat === "interrompu" && b?.etat !== "interrompu") return [`${a.nom} s'est arrêté sans prévenir.`];
+    if (a.etat === "t-attend" && (b?.etat !== "t-attend" || b.question !== a.question)) return [`${a.nom} is waiting for you.${a.question ? ` ${a.question}` : ""}`];
+    if (a.etat === "interrompu" && b?.etat !== "interrompu") return [`${a.nom} stopped without warning.`];
     return [];
   });
 }

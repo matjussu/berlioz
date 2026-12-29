@@ -41,9 +41,9 @@ function DossierProjets({ actuel, service, onEcrire }: { actuel: string; service
   };
   return (
     <form onSubmit={(e) => void enregistrer(e)} className="v2-champs">
-      <ChampDossier service={service} libelle="Dossier des projets" valeur={dossier} onValeur={setDossier} exemple="/home/toi/projets">
+      <ChampDossier service={service} libelle="Projects folder" valeur={dossier} onValeur={setDossier} exemple="/home/you/projects">
         <button type="submit" disabled={!change} className="rk-btn-2">
-          Enregistrer
+          Save
         </button>
       </ChampDossier>
       <Refus>{refus}</Refus>
@@ -81,7 +81,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
     e.preventDefault();
     // « github.com » suffit : c'est ce qu'on tape.
     const complete = /^[a-z][a-z0-9+.-]*:/i.test(url.trim()) ? url.trim() : `https://${url.trim()}`;
-    if (!adresse(complete)) return setRefus("Cette adresse n'est pas une adresse web.");
+    if (!adresse(complete)) return setRefus("This isn't a web address. It starts with https:// or http://.");
     if (await poser([...liens, { nom: nom.trim(), url: complete }])) {
       setNom("");
       setUrl("");
@@ -89,7 +89,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
   };
   return (
     <>
-      {liens.length === 0 && <p className="v2-rien">Aucun lien.</p>}
+      {liens.length === 0 && <p className="v2-rien">No links.</p>}
       <ul ref={liste} className="v2-liens-regles">
         {liens.map((l, i) => (
           <li key={`${i} ${l.url}`} data-lien={l.nom}>
@@ -98,14 +98,14 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
               {l.url.replace(/^https?:\/\//, "")}
             </span>
             <span className="v2-lien-gestes">
-              <button type="button" aria-label={`Monter ${l.nom}`} disabled={i === 0} onClick={() => deplacer(i, -1)} className="rk-btn-2">
+              <button type="button" aria-label={`Move up ${l.nom}`} disabled={i === 0} onClick={() => deplacer(i, -1)} className="rk-btn-2">
                 ↑
               </button>
-              <button type="button" aria-label={`Descendre ${l.nom}`} disabled={i === liens.length - 1} onClick={() => deplacer(i, 1)} className="rk-btn-2">
+              <button type="button" aria-label={`Move down ${l.nom}`} disabled={i === liens.length - 1} onClick={() => deplacer(i, 1)} className="rk-btn-2">
                 ↓
               </button>
-              <button type="button" aria-label={`Retirer ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i), i)} className="rk-btn-2">
-                Retirer
+              <button type="button" aria-label={`Remove ${l.nom}`} onClick={() => void poser(liens.filter((_, j) => j !== i), i)} className="rk-btn-2">
+                Remove
               </button>
             </span>
           </li>
@@ -113,15 +113,15 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
       </ul>
       <form onSubmit={(e) => void ajouter(e)} className="v2-champs v2-champs--lien">
         <label className="v2-reglage">
-          <span className="v2-etiquette">Nom</span>
+          <span className="v2-etiquette">Name</span>
           <input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
         </label>
         <label className="v2-reglage">
-          <span className="v2-etiquette">Adresse</span>
+          <span className="v2-etiquette">Address</span>
           <input value={url} onChange={(e) => setUrl(e.target.value)} spellCheck={false} placeholder="github.com" className="rk-champ" />
         </label>
         <button type="submit" disabled={!nom.trim() || !url.trim()} className="rk-btn-2">
-          Ajouter
+          Add
         </button>
         <Refus>{refus}</Refus>
       </form>
@@ -130,8 +130,8 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
 }
 
 const MODES: { id: Mode; libelle: string }[] = [
-  { id: "clair", libelle: "Clair" },
-  { id: "sombre", libelle: "Sombre" },
+  { id: "clair", libelle: "Light" },
+  { id: "sombre", libelle: "Dark" },
 ];
 
 type PropsGeneral = {
@@ -144,9 +144,9 @@ type PropsGeneral = {
 };
 
 const ONGLETS = [
-  { id: null, libelle: "Général" },
-  { id: "automatisations", libelle: "Automatisations" },
-  { id: "comptes", libelle: "Comptes" },
+  { id: null, libelle: "General" },
+  { id: "automatisations", libelle: "Automations" },
+  { id: "comptes", libelle: "Accounts" },
 ];
 
 export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
@@ -157,8 +157,8 @@ export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
   return (
     <main data-surface="reglages" className="v2-ecran">
       <header className="v2-ecran-tete">
-        <h1 className="rk-libelle-fort">Réglages</h1>
-        <nav aria-label="Réglages" className="v2-sous-pages">
+        <h1 className="rk-libelle-fort">Settings</h1>
+        <nav aria-label="Settings" className="v2-sous-pages">
           {ONGLETS.map((o) => (
             <button key={o.libelle} type="button" data-onglet={o.id ?? "general"} aria-current={o.id === lu ? "page" : undefined} onClick={() => onOnglet(o.id)} className="v2-page">
               {o.libelle}
@@ -180,7 +180,7 @@ export function Reglages({ onglet, onOnglet, ...general }: PropsGeneral & {
 function Comptes({ service }: { service: Service }) {
   const { t } = useHeureMinute();
   return (
-    <Groupe titre="Agenda et emails" aide="Ce que l'accueil montre à côté de l'horloge, en lecture seule. Adresse et mot de passe vont dans le trousseau de l'ordinateur ; Berlioz ne les réaffiche jamais.">
+    <Groupe titre="Calendar and emails" aide="What the home page shows next to the clock, read only. The address and the password go to the system keychain. Berlioz never shows them again.">
       <Branchements service={service} t={t} />
     </Groupe>
   );
@@ -193,35 +193,35 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
     <>
       {reglages ? (
         <>
-          <Groupe titre="Projets" aide="Là où sont rangés tes projets. Un dossier devient un projet quand tu l'ajoutes depuis la page Projets, qu'il soit ici ou ailleurs.">
+          <Groupe titre="Projects" aide="Where your projects are kept. A folder becomes a project when you add it from the Projects page, whether it is here or elsewhere.">
             <DossierProjets key={reglages.dossier_projets ?? ""} actuel={reglages.dossier_projets ?? ""} service={service} onEcrire={onEcrire} />
           </Groupe>
           {principal ? (
-            <Groupe titre="Agent principal" aide="Son nom et son dossier se choisissent avant sa création : ils ne changent plus ensuite.">
+            <Groupe titre="Main agent" aide="Its name and its folder are chosen before it is created. They can't change after that.">
               <dl className="v2-reperes v2-reperes--colonne">
                 <div>
-                  <dt>Nom</dt>
+                  <dt>Name</dt>
                   <dd>{principal.nom}</dd>
                 </div>
                 <div>
-                  <dt>Dossier</dt>
+                  <dt>Folder</dt>
                   <dd title={principal.dossier}>{court(principal.dossier)}</dd>
                 </div>
               </dl>
             </Groupe>
           ) : (
-            <Groupe titre="Agent principal" aide="Celui qui tient la mémoire partagée et suit les missions des autres. Son nom et son dossier ne changent plus une fois créé.">
+            <Groupe titre="Main agent" aide="The one that keeps the shared memory and follows the missions of the others. Its name and its folder can't change once it is created.">
               <CreerPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}
-          <Groupe titre="Liens de l'accueil" aide="La barre sous l'horloge, dans cet ordre.">
+          <Groupe titre="Links on the home page" aide="The bar under the clock, in this order.">
             <LiensAccueil liens={reglages.liens} onEcrire={onEcrire} />
           </Groupe>
         </>
       ) : (
-        reglages === null && <p role="alert" className="v2-vide">Les réglages ne sont pas disponibles.</p>
+        reglages === null && <p role="alert" className="v2-vide">The settings aren't available.</p>
       )}
-      <Groupe titre="Apparence" aide="Pour cette fenêtre seulement.">
+      <Groupe titre="Appearance" aide="For this window only.">
         <div role="group" aria-label="Mode" className="v2-choix">
           {MODES.map((m) => (
             <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => poserMode(m.id)}>

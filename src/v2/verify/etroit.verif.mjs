@@ -28,9 +28,9 @@ try {
     ["planning", ['[data-page="planning"]'], "[data-planning]"],
     ["graphe", ['[data-page="graphe"]'], ".v2-carte"],
     ["projets", ['[data-page="projets"]'], "button[data-projet]"],
-    ["page d'un projet", ['[data-page="projets"]', 'button[data-projet="boutique"]'], "[data-mission]"],
+    ["page d'un projet", ['[data-page="projets"]', 'button[data-projet="shop"]'], "[data-mission]"],
     ["réglages", ['[data-page="reglages"]'], "[data-lien]"],
-    ["automatisations", ['[data-page="reglages"]', '[data-onglet="automatisations"]', '[data-automatisation="dependances"] [data-action="modifier"]'], "[data-correction]"],
+    ["automatisations", ['[data-page="reglages"]', '[data-onglet="automatisations"]', '[data-automatisation="dependencies"] [data-action="modifier"]'], "[data-correction]"],
     ["comptes", ['[data-page="reglages"]', '[data-onglet="comptes"]'], "[data-branchement]"],
   ];
   for (const [nom, clics, pret] of PAGES) {
@@ -40,8 +40,8 @@ try {
     // La fiche s'ouvre par l'accueil, et reste ouverte d'une page à l'autre.
     await page.addInitScript(() => localStorage.clear());
     await page.goto("http://localhost:1421/v2.html?exemple#accueil");
-    await page.locator('[data-agent="boutique-5"] button').first().click();
-    await page.locator('[data-fiche="boutique-5"] .xterm-rows').waitFor();
+    await page.locator('[data-agent="shop-5"] button').first().click();
+    await page.locator('[data-fiche="shop-5"] .xterm-rows').waitFor();
     for (const c of clics) await page.locator(c).first().click();
     await page.locator(pret).first().waitFor();
     await page.waitForTimeout(400);

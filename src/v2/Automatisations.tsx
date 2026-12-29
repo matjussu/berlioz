@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
-import { JOURS, MINUTES_MIN, dernierPassage, enChamps, lireChamps, phraseDe, rendezVous, soude, type Champs } from "./horaire";
+import { JOURS, MINUTES_MIN, dernierPassage, enChamps, lireChamps, phraseDe, rendezVous, type Champs } from "./horaire";
 import type { Automatisation, Cible, Compris, FicheAgent, Horaire, ResumeProjet } from "./types";
 import { useLecture } from "./useLecture";
 import type { Service } from "./useService";
@@ -16,9 +16,9 @@ type Prete = { horaire: Horaire; cible: Cible; texte: string };
 const A_CHOISIR = "?";
 
 const FORMES: { id: Horaire["type"]; libelle: string }[] = [
-  { id: "daily", libelle: "Tous les jours" },
-  { id: "weekly", libelle: "Certains jours" },
-  { id: "interval", libelle: "Régulièrement" },
+  { id: "daily", libelle: "Every day" },
+  { id: "weekly", libelle: "Some days" },
+  { id: "interval", libelle: "At intervals" },
 ];
 
 function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: {
@@ -47,7 +47,7 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
   return (
     <form ref={cadre} noValidate onSubmit={(e) => void valider(e)} onKeyDown={surEchap(onAnnuler)} data-correction="" className="v2-correction">
       <fieldset>
-        <legend className="v2-etiquette">Quand</legend>
+        <legend className="v2-etiquette">When</legend>
         <div className="v2-correction-ligne">
           <div className="v2-choix">
             {FORMES.map((f) => (
@@ -58,19 +58,19 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
           </div>
           {c.type === null ? null : c.type === "interval" ? (
             <label className="v2-correction-heure">
-              toutes les
+              every
               <input type="number" min={MINUTES_MIN} value={c.minutes} onChange={(e) => poser({ minutes: e.target.value })} className="rk-champ" />
               minutes
             </label>
           ) : (
             <label className="v2-correction-heure">
-              à
+              at
               <input type="time" value={c.heure} onChange={(e) => poser({ heure: e.target.value })} className="rk-champ" />
             </label>
           )}
         </div>
         {c.type === "weekly" && (
-          <div role="group" aria-label="Jours" className="v2-choix v2-jours">
+          <div role="group" aria-label="Days" className="v2-choix v2-jours">
             {JOURS.map((j) => (
               <button
                 key={j.id}
@@ -79,7 +79,7 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
                 aria-pressed={c.jours.includes(j.id)}
                 onClick={() => poser({ jours: c.jours.includes(j.id) ? c.jours.filter((x) => x !== j.id) : [...c.jours, j.id] })}
               >
-                {j.id}
+                {j.nom.slice(0, 3)}
               </button>
             ))}
           </div>
@@ -87,14 +87,14 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
       </fieldset>
       <div className="v2-champs">
         <label className="v2-reglage">
-          <span className="v2-etiquette">À qui</span>
+          <span className="v2-etiquette">Who gets it</span>
           <select data-champ="agent" value={c.agent ?? A_CHOISIR} onChange={(e) => poser({ agent: e.target.value })} className="rk-champ">
             {c.agent === null && (
               <option value={A_CHOISIR} disabled>
-                À choisir
+                Choose
               </option>
             )}
-            <option value="">Un agent neuf</option>
+            <option value="">A new agent</option>
             {[...new Set(c.agent ? [c.agent, ...noms] : noms)].map((n) => (
               <option key={n}>{n}</option>
             ))}
@@ -102,9 +102,9 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
         </label>
         {c.agent === "" && (
           <label className="v2-reglage">
-            <span className="v2-etiquette">Sur le projet</span>
+            <span className="v2-etiquette">On the project</span>
             <select data-champ="projet" value={c.projet} onChange={(e) => poser({ projet: e.target.value })} className="rk-champ">
-              <option value="">Sans projet</option>
+              <option value="">No project</option>
               {[...new Set(c.projet ? [c.projet, ...projets.map((p) => p.nom)] : projets.map((p) => p.nom))].map((n) => (
                 <option key={n}>{n}</option>
               ))}
@@ -113,14 +113,14 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
         )}
       </div>
       <label className="v2-reglage">
-        <span className="v2-etiquette">Texte envoyé</span>
+        <span className="v2-etiquette">Text to send</span>
         <textarea rows={3} value={c.texte} onChange={(e) => poser({ texte: e.target.value })} className="rk-champ" />
       </label>
       {refus && <p role="alert" className="v2-refus">{refus}</p>}
       <div className="v2-correction-ligne">
         <button type="submit" disabled={!!manque} className="rk-btn-2 v2-btn-plein">{libelle}</button>
         <button type="button" onClick={onAnnuler} className="rk-btn-2">
-          Annuler
+          Cancel
         </button>
         {manque && <span role="status" data-manque="" className="v2-rien">{manque}</span>}
       </div>
@@ -162,15 +162,15 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
     );
   const prete = compris?.horaire && compris.cible ? { horaire: compris.horaire, cible: compris.cible, texte: compris.texte } : null;
   return (
-    <section aria-label="Nouvelle automatisation" className="v2-groupe">
+    <section aria-label="New automation" className="v2-groupe">
       <div>
-        <h2>Nouvelle automatisation</h2>
-        <p>Dis quand, à qui et quoi. Berlioz te montre ce qu'il a compris avant de créer quoi que ce soit.</p>
+        <h2>New automation</h2>
+        <p>Say when, to whom and what. Berlioz shows you what it understood before it creates anything.</p>
       </div>
       <div className="min-w-0">
         <form onSubmit={(e) => void lire(e)} className="v2-champs">
           <label className="v2-reglage v2-phrase">
-            <span className="v2-etiquette">Ta phrase</span>
+            <span className="v2-etiquette">Your sentence</span>
             <textarea
               ref={champ}
               data-champ="phrase"
@@ -178,20 +178,20 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
               value={phrase}
               disabled={lecture || !!compris}
               onChange={(e) => setPhrase(e.target.value)}
-              placeholder="Tous les matins de semaine à 8h30, demande à l'agent principal le résumé de la veille"
+              placeholder="Every weekday at 08:30, ask the main agent for a summary of the day before"
               className="rk-champ"
             />
           </label>
           {!compris && (
             <button type="submit" disabled={lecture || !phrase.trim()} className="rk-btn-2">
-              {lecture ? "Berlioz lit…" : "Continuer"}
+              {lecture ? "Reading…" : "Continue"}
             </button>
           )}
         </form>
         {refus && <p role="alert" className="v2-refus">{refus}</p>}
         {compris && (
           <div data-compris="" role="group" aria-labelledby="compris-titre" onKeyDown={surEchap(() => setCompris(null))} className="v2-proposition">
-            <h3 id="compris-titre">Ce que Berlioz a compris</h3>
+            <h3 id="compris-titre">What Berlioz understood</h3>
             {compris.problemes.map((p) => (
               <p key={p} className="v2-refus">{p}</p>
             ))}
@@ -200,22 +200,22 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
                 depart={enChamps(compris.horaire, compris.cible, compris.texte)}
                 agents={agents}
                 projets={projets}
-                libelle="Créer"
+                libelle="Create"
                 onValider={(a) => creer(a, phraseDe(a))}
                 onAnnuler={() => setCompris(null)}
               />
             ) : (
               <>
-                <p id="compris-dit" className="v2-compris">{soude(compris.en_clair ?? "")}</p>
+                <p id="compris-dit" className="v2-compris">{compris.en_clair}</p>
                 <div className="v2-correction-ligne">
                   <button type="button" autoFocus aria-describedby="compris-dit" data-action="confirmer" onClick={() => void creer(prete, compris.phrase).then(setRefus)} className="rk-btn-2 v2-btn-plein">
-                    C'est ça, créer
+                    That's right, create
                   </button>
                   <button type="button" data-action="corriger" onClick={() => setCorrige(true)} className="rk-btn-2">
-                    Corriger
+                    Correct
                   </button>
                   <button type="button" onClick={() => setCompris(null)} className="rk-btn-2">
-                    Annuler
+                    Cancel
                   </button>
                 </div>
               </>
@@ -245,7 +245,7 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
       <div className="v2-automatisation-tete">
         <p id={id} className="v2-automatisation-phrase">{a.phrase || phraseDe(a)}</p>
         <button type="button" role="switch" aria-checked={a.active} aria-labelledby={id} onClick={() => faire("modifier", { active: !a.active })} className="v2-bascule">
-          {a.active ? "Active" : "En pause"}
+          {a.active ? "Active" : "Paused"}
         </button>
       </div>
       {geste === "modifier" ? (
@@ -253,7 +253,7 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
           depart={enChamps(a.horaire, a.cible, a.texte)}
           agents={agents}
           projets={projets}
-          libelle="Enregistrer"
+          libelle="Save"
           onAnnuler={() => setGeste(null)}
           onValider={async (neuf) => {
             const r = await demander("modifier", { ...neuf, phrase: phraseDe(neuf) });
@@ -265,37 +265,37 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
         <>
           <dl className="v2-passages">
             <div>
-              <dt>Prochain</dt>
-              <dd>{a.active && a.prochain ? rendezVous(a.prochain, t) : "aucun, en pause"}</dd>
+              <dt>Next</dt>
+              <dd>{a.active && a.prochain ? rendezVous(a.prochain, t) : "none, paused"}</dd>
             </div>
             <div data-dernier={!dernier ? "jamais" : dernier.reussi === null ? "en-cours" : dernier.reussi ? "remis" : "abandonne"}>
-              <dt>Dernier</dt>
+              <dt>Last</dt>
               <dd>{dernierPassage(dernier, t)}</dd>
             </div>
           </dl>
           {dernier?.reussi === false && dernier.pourquoi && <p className="v2-refus">{dernier.pourquoi}</p>}
-          <p className="v2-automatisation-fait">{soude(a.en_clair)}</p>
+          <p className="v2-automatisation-fait">{a.en_clair}</p>
           <div role="group" aria-labelledby={id} onKeyDown={geste ? surEchap(() => setGeste(null)) : undefined} className="v2-automatisation-gestes">
             {geste === "supprimer" ? (
               <>
-                <span id={`${id}-sur`}>Supprimer pour de bon ?</span>
+                <span id={`${id}-sur`}>Delete it for good?</span>
                 <button type="button" data-action="supprimer-oui" onClick={() => faire("supprimer")} className="v2-lien">
-                  oui, supprimer
+                  yes, delete
                 </button>
                 <button type="button" autoFocus aria-describedby={`${id}-sur`} onClick={() => setGeste(null)} className="v2-lien">
-                  non
+                  no
                 </button>
               </>
             ) : (
               <>
                 <button type="button" data-action="lancer" disabled={a.en_cours} onClick={() => faire("lancer")} className="v2-lien">
-                  lancer maintenant
+                  run now
                 </button>
                 <button ref={modifier} type="button" data-action="modifier" onClick={() => setGeste("modifier")} className="v2-lien">
-                  modifier
+                  edit
                 </button>
                 <button ref={supprimer} type="button" data-action="supprimer" onClick={() => setGeste("supprimer")} className="v2-lien">
-                  supprimer
+                  delete
                 </button>
               </>
             )}
@@ -322,15 +322,15 @@ export function Automatisations({ agents, service }: { agents: FicheAgent[]; ser
   return (
     <>
       {alerte}
-      {avisProjets && <p role="alert" className="v2-vide">Projets : {avisProjets}</p>}
+      {avisProjets && <p role="alert" className="v2-vide">The list of projects may be out of date. {avisProjets}</p>}
       <Nouvelle agents={agents} projets={projets} service={service} />
-      <section aria-label="Tes automatisations" className="v2-groupe">
+      <section aria-label="Your automations" className="v2-groupe">
         <div>
-          <h2>Tes automatisations{liste.length > 0 && ` · ${liste.length}`}</h2>
-          <p>Après une absence, un seul passage est rattrapé.</p>
+          <h2>Your automations{liste.length > 0 && ` · ${liste.length}`}</h2>
+          <p>After a break, only one missed run is made up.</p>
         </div>
         {liste.length === 0 ? (
-          <p className="v2-rien">Aucune pour l'instant.</p>
+          <p className="v2-rien">None yet.</p>
         ) : (
           <ul className="v2-automatisations">
             {liste.map((a) => (

@@ -12,7 +12,7 @@ page.on("pageerror", (e) => erreurs.push(e.stack ?? String(e)));
 
 try {
   await page.goto(`${BASE}/v2.html?exemple`);
-  await page.locator('[data-agent="boutique-5"]').waitFor();
+  await page.locator('[data-agent="shop-5"]').waitFor();
   const visees = await page.evaluate(async (fois) => {
     const vrai = window.setTimeout;
     const attendre = (ms) => new Promise((r) => vrai(r, ms));
@@ -37,11 +37,11 @@ try {
     for (let i = 0; i < fois; i++) {
       let parti = false;
       quitter = () => {
-        if (i % 2) ouvrir("vitrine-2");
+        if (i % 2) ouvrir("website-2");
         else fermer();
         parti = true;
       };
-      ouvrir("boutique-5");
+      ouvrir("shop-5");
       await jusqua(() => parti);
       await attendre(20);
       // Fermer une fiche rend celle qu'on lisait avant.
@@ -55,7 +55,7 @@ try {
   check(erreurs.length === 0, `aucune erreur dans la page : ${erreurs.length} sur ${FOIS}`);
   if (erreurs.length) console.log(erreurs[0]);
 
-  await page.locator('[data-agent="boutique-5"] button').first().click();
+  await page.locator('[data-agent="shop-5"] button').first().click();
   await page.locator(".xterm-helper-textarea:focus").waitFor({ state: "attached" });
   await page.keyboard.type("bonjour");
   await page.locator(".xterm-rows", { hasText: "bonjour" }).waitFor();

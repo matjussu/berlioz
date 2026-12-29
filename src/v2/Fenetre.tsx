@@ -1,10 +1,10 @@
 // La fenêtre : la barre haute, l'accueil, et les fiches ouvertes à droite.
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { InterrupteurTheme } from "@/components/roster/InterrupteurTheme";
 import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
 import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { Accueil } from "./Accueil";
+import { BasculeTheme } from "./BasculeTheme";
 import { estAllume } from "./agents";
 import { nouvelles } from "./annonces";
 import { focusPerdu } from "./clavier";
@@ -27,11 +27,11 @@ const CLE_DOCK = "berlioz.v2.dock";
 const LARGEUR_FICHE = 860;
 
 const PAGES = [
-  { id: "accueil", libelle: "Accueil" },
-  { id: "planning", libelle: "Planning" },
-  { id: "graphe", libelle: "Graphe" },
-  { id: "projets", libelle: "Projets" },
-  { id: "reglages", libelle: "Réglages" },
+  { id: "accueil", libelle: "Home" },
+  { id: "planning", libelle: "Schedule" },
+  { id: "graphe", libelle: "Graph" },
+  { id: "projets", libelle: "Projects" },
+  { id: "reglages", libelle: "Settings" },
 ] as const;
 type Page = (typeof PAGES)[number]["id"];
 
@@ -57,7 +57,7 @@ function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
       <span aria-hidden className="v2-jauge v2-jauge--hachure">
         <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }} />
       </span>
-      <span className="text-[12px] font-bold text-rk-bright">{Math.round(pct)} %</span>
+      <span className="text-[12px] font-bold text-rk-bright">{Math.round(pct)}%</span>
     </div>
   );
 }
@@ -68,7 +68,7 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
       <div className="flex flex-none items-center border-r border-rk-line px-4 min-[1180px]:px-6">
         <MarqueBerlioz taille={40} logotype="auto" />
       </div>
-      <nav className="flex flex-none items-stretch" aria-label="Navigation principale">
+      <nav className="flex flex-none items-stretch" aria-label="Main navigation">
         {PAGES.map((p) => (
           <button
             key={p.id}
@@ -83,20 +83,20 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
-        {exemple && <span title="Données d'exemple" className="v2-exemple">Exemple</span>}
+        {exemple && <span title="Example data" className="v2-exemple">Example</span>}
         {quota && (
           <>
             <JaugeQuota libelle="5 H" pct={quota.cinq_heures_pct} />
-            <JaugeQuota libelle="Semaine" pct={quota.semaine_pct} />
+            <JaugeQuota libelle="Week" pct={quota.semaine_pct} />
           </>
         )}
       </div>
-      <InterrupteurTheme />
+      <BasculeTheme />
       {allumes !== null && (
         <div className="flex flex-none items-center border-l border-rk-line px-4 min-[1280px]:px-5">
           <span className="flex items-baseline gap-2 whitespace-nowrap">
             <span className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright">{allumes}</span>
-            <span className="rk-libelle-fin">{allumes > 1 ? "allumés" : "allumé"}</span>
+            <span className="rk-libelle-fin">{"on"}</span>
           </span>
         </div>
       )}
@@ -106,16 +106,16 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
 
 const SANS_LIAISON: Record<Motif, { titre: string; phrase: string }> = {
   absent: {
-    titre: "Le service ne répond pas",
-    phrase: "Tes agents vivent dans le service, pas dans cette fenêtre. Elle se branchera seule dès qu'il répondra.",
+    titre: "Berlioz isn't answering",
+    phrase: "Your agents live in the Berlioz service, not in this window. The window will connect on its own as soon as the service answers.",
   },
   refuse: {
-    titre: "Le service refuse cette fenêtre",
-    phrase: "Il répond, mais le jeton de cette adresse n'est pas le sien. Ferme cette fenêtre et rouvre Berlioz, ou colle ici le jeton écrit dans service.json, dans le dossier de Berlioz.",
+    titre: "Berlioz refuses this window",
+    phrase: "The token in this address is not the right one. Close this window and open Berlioz again, or paste the token written in service.json, in the Berlioz folder.",
   },
   "sans-jeton": {
-    titre: "Il manque le jeton",
-    phrase: "Le service répond, mais cette adresse a été ouverte sans son jeton. Ferme cette fenêtre et rouvre Berlioz, ou colle ici le jeton écrit dans service.json, dans le dossier de Berlioz.",
+    titre: "The token is missing",
+    phrase: "This address was opened without its token. Close this window and open Berlioz again, or paste the token written in service.json, in the Berlioz folder.",
   },
 };
 
@@ -148,11 +148,11 @@ function Injoignable({ motif }: { motif: Motif }) {
             <input name="port" inputMode="numeric" defaultValue={page.port ?? ""} placeholder="8791" className="rk-champ" />
           </label>
           <label className="v2-reglage flex-1">
-            <span className="v2-etiquette">Jeton</span>
+            <span className="v2-etiquette">Token</span>
             <input name="jeton" type="password" autoComplete="off" defaultValue={page.jeton ?? ""} className="rk-champ" />
           </label>
           <button type="submit" className="rk-btn-2">
-            Essayer
+            Try
           </button>
         </div>
       </form>
@@ -163,8 +163,8 @@ function Injoignable({ motif }: { motif: Motif }) {
 /** Pourquoi aucun agent ne peut s'allumer. Le bandeau part seul, une fois Claude Code à jour. */
 const phraseHarnais = ({ version, minimum }: Harnais) =>
   version
-    ? `Claude Code ${version} est trop ancien pour Berlioz, qui demande au moins la ${minimum}. Mets-le à jour : ce message partira seul.`
-    : "Claude Code ne répond pas sur cet ordinateur, aucun agent ne peut s'allumer. Installe-le : ce message partira seul.";
+    ? `Claude Code ${version} is too old for Berlioz, which needs at least ${minimum}. Update it, and this message will go away.`
+    : "Claude Code isn't answering on this computer, so no agent can turn on. Install it, and this message will go away.";
 
 /** Lu par un lecteur d'écran, jamais affiché : l'écran le montre déjà. */
 function Annonces({ agents, coupee, harnais }: { agents: FicheAgent[] | null; coupee: boolean; harnais: Service["harnaisRefuse"] }) {
@@ -178,7 +178,7 @@ function Annonces({ agents, coupee, harnais }: { agents: FicheAgent[] | null; co
     if (l.length) setDit(l.join(" "));
   }, [agents]);
   useEffect(() => {
-    if (coupee !== etaitCoupee.current) setDit(coupee ? "Le service ne répond plus." : "Le service est revenu.");
+    if (coupee !== etaitCoupee.current) setDit(coupee ? "Berlioz stopped answering." : "Berlioz is back.");
     etaitCoupee.current = coupee;
   }, [coupee]);
   useEffect(() => {
@@ -276,8 +276,8 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
       {agents && coupure && (
         <p data-coupure={coupure.motif ?? "absent"} className="v2-bandeau">
           {coupure.motif === "refuse" || coupure.motif === "sans-jeton"
-            ? "Le service est revenu mais refuse cette fenêtre : ferme-la et rouvre Berlioz."
-            : `Le service ne répond plus : tout est figé à ${jour(new Date(coupure.depuis).toISOString(), coupure.depuis)}. La fenêtre se rebranchera seule.`}
+            ? "Berlioz is back but refuses this window. Close it and open Berlioz again."
+            : `Berlioz stopped answering. Everything here is frozen at ${jour(new Date(coupure.depuis).toISOString(), coupure.depuis)}. The window will reconnect on its own.`}
         </p>
       )}
       {service.harnaisRefuse && !coupure && (
@@ -289,7 +289,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
         <p role="alert" className="v2-bandeau">
           {erreur}
           <button type="button" onClick={service.oublierErreur} className="v2-lien">
-            fermer
+            close
           </button>
         </p>
       )}
@@ -297,7 +297,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
         <p role="alert" className="v2-bandeau">
           {service.alerte}
           <button type="button" onClick={service.oublierAlerte} className="v2-lien">
-            fermer
+            close
           </button>
         </p>
       )}
@@ -361,7 +361,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
         <Injoignable motif={coupure.motif} />
       ) : (
         <main className="flex-1">
-          <p className="v2-vide v2-tardif">Branchement au service…</p>
+          <p className="v2-vide v2-tardif">Connecting to Berlioz…</p>
         </main>
       )}
     </div>

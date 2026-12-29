@@ -36,7 +36,7 @@ function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) 
       }}
       className="rk-btn-2 v2-rallumer"
     >
-      {enCours ? "Rallumage…" : "Rallumer"}
+      {enCours ? "Turning on…" : "Turn on"}
     </button>
   );
 }
@@ -69,14 +69,14 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
             {!sous && (
               <span className="rk-flotte-role">
                 <span className="v2-role-type">
-                  {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
+                  {agent.type === "equipier" && agent.parent ? `Teammate of ${agent.parent}` : LIBELLE_TYPE[agent.type]}
                 </span>
-                <span className="v2-role-projet">{agent.type === "principal" ? LIBELLE_TYPE.principal : (agent.projet ?? "Sans projet")}</span>
+                <span className="v2-role-projet">{agent.type === "principal" ? LIBELLE_TYPE.principal : (agent.projet ?? "No project")}</span>
               </span>
             )}
           </span>
         </button>
-        <span className="v2-ligne-projet" title={agent.projet ?? undefined}>{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
+        <span className="v2-ligne-projet" title={agent.projet ?? undefined}>{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">No project</span>)}</span>
         <span id={`etat-${agent.nom}`} className="v2-ligne-etat">
           <PuceEtat etat={agent.etat} />
         </span>
@@ -101,13 +101,13 @@ function SansPrincipal({ service, principal, onCreer }: { service: Service; prin
   const [choix, setChoix] = useState(false);
   const bouton = useRetour<HTMLButtonElement>(choix);
   return (
-    <section aria-label="Agent principal" onKeyDown={choix ? surEchap(() => setChoix(false)) : undefined} data-sans-principal="" className="v2-sans-principal">
-      <p>Pas encore d'agent principal</p>
+    <section aria-label="Main agent" onKeyDown={choix ? surEchap(() => setChoix(false)) : undefined} data-sans-principal="" className="v2-sans-principal">
+      <p>No main agent yet</p>
       {choix ? (
         <CreerPrincipal service={service} principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
       ) : (
         <button ref={bouton} type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
-          Créer l'agent principal
+          Create the main agent
         </button>
       )}
     </section>
@@ -139,17 +139,17 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   const fin = Math.max(tAgents, dernierGeste(agents));
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
-      <h1 className="sr-only">Accueil</h1>
+      <h1 className="sr-only">Home</h1>
       <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
       <Liens liens={reglages && (reglages.liens ?? [])}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
-          {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}
+          {ouverture ? "Launching…" : "+ Launch an agent"}
         </button>
       </Liens>
       <div data-cache={visible ? undefined : ""} className="rk-flotte">
         {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />}
         {lignes.length === 0 ? (
-          <p className="v2-vide">Aucun agent allumé. « Ouvrir un agent » en lance un, prêt à recevoir un travail.</p>
+          <p className="v2-vide">No agent is on. “Launch an agent” starts one, ready for work.</p>
         ) : (
           <ul className="rk-flotte-lignes v2-lignes">
             {lignes.map(({ agent, equipiers }) => (

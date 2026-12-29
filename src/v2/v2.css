@@ -429,8 +429,8 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-repli-titre { display: block; }
 .v2-repli-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--rk-dim); }
 .v2-repli-geste { font-size: 12px; }
-.v2-repli-geste::after { content: "ouvrir"; }
-.v2-repli[open] .v2-repli-geste::after { content: "replier"; }
+.v2-repli-geste::after { content: "open"; }
+.v2-repli[open] .v2-repli-geste::after { content: "close"; }
 .v2-repli > summary:hover .v2-repli-geste { color: var(--rk-accent-txt); }
 .v2-capot-texte, .v2-commande { margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--rk-line); background: var(--rk-bg); font-size: 12.5px; overflow-wrap: anywhere; }
 .v2-capot-texte { max-height: 320px; overflow-y: auto; white-space: pre-line; }

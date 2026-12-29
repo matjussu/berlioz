@@ -14,8 +14,8 @@ export function Sismographe({ activite, etat, fin }: { activite: Geste[] | null 
   );
   const traceur = TRACEUR[etat];
   const recit = !traits
-    ? "activité non mesurée"
-    : `${traits.length} geste${traits.length > 1 ? "s" : ""} sur les ${FENETRE_MIN} dernières minutes`;
+    ? "activity not known"
+    : `${traits.length} action${traits.length === 1 ? "" : "s"} in the last ${FENETRE_MIN} minutes`;
   return (
     <span className={`rk-sismo v2-sismo${traceur ? ` rk-sismo--${traceur}` : ""}`} role="img" aria-label={recit} title={recit}>
       {!traits ? (

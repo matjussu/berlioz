@@ -34,7 +34,7 @@ function Formulaire({ nom, service, onFait, children }: { nom: Nom; service: Ser
     <form data-connecter={nom} autoComplete="off" onSubmit={(e) => void envoyer(e)} className="v2-champs">
       {children}
       <button type="submit" disabled={essai} className="rk-btn-2">
-        {essai ? "Essai en cours…" : "Connecter"}
+        {essai ? "Trying…" : "Connect"}
       </button>
       {refus && <p role="alert" className="v2-refus">{refus}</p>}
     </form>
@@ -73,29 +73,29 @@ function Branchement({ nom, titre, etat, detail, t, service, relire, children }:
       <div className="v2-branchement-tete">
         <h3>{titre}</h3>
         <p>
-          {!etat.connecte ? "non connecté" : ["connecté", detail, etat.lu && `lu à ${jour(etat.lu, t)}`].filter(Boolean).join(" · ")}
+          {!etat.connecte ? "not connected" : ["connected", detail, etat.lu && `read at ${jour(etat.lu, t)}`].filter(Boolean).join(" · ")}
         </p>
         {etat.connecte && (
           <div className="v2-automatisation-gestes">
             {geste === "deconnecter" ? (
               <>
-                <span id={`oublier-${nom}`}>Berlioz oubliera ce branchement.</span>
+                <span id={`oublier-${nom}`}>Berlioz will forget this connection.</span>
                 <button type="button" data-action="deconnecter-oui" onClick={() => void deconnecter()} className="v2-lien">
-                  oui, déconnecter
+                  yes, disconnect
                 </button>
                 <button type="button" autoFocus aria-describedby={`oublier-${nom}`} onClick={() => setGeste(null)} className="v2-lien">
-                  non
+                  no
                 </button>
               </>
             ) : (
               <>
                 {etat.erreur && (
                   <button type="button" data-action="reconnecter" onClick={() => setGeste("reconnecter")} className="v2-lien">
-                    reconnecter
+                    reconnect
                   </button>
                 )}
                 <button ref={debrancher} type="button" data-action="deconnecter" onClick={() => setGeste("deconnecter")} className="v2-lien">
-                  déconnecter
+                  disconnect
                 </button>
               </>
             )}
@@ -129,16 +129,16 @@ export function Branchements({ service, t }: { service: Service; t: number }) {
   return (
     <>
       {alerte}
-      <Branchement nom="agenda" titre="Agenda" etat={agenda} detail={null} {...commun}>
-        <Champ libelle="Adresse privée du calendrier" name="adresse" type="password" placeholder="https://… .ics" />
-        <p className="v2-aide">Dans Google Agenda : paramètres de l'agenda, « Adresse secrète au format iCal ».</p>
+      <Branchement nom="agenda" titre="Calendar" etat={agenda} detail={null} {...commun}>
+        <Champ libelle="Private address of the calendar" name="adresse" type="password" placeholder="https://… .ics" />
+        <p className="v2-aide">In Google Calendar: the calendar's settings, “Secret address in iCal format”.</p>
       </Branchement>
       <Branchement nom="emails" titre="Emails" etat={emails} detail={emails.connecte ? emails.compte : null} {...commun}>
-        <Champ libelle="Serveur IMAP" name="hote" placeholder="imap.gmail.com" />
+        <Champ libelle="IMAP server" name="hote" placeholder="imap.gmail.com" />
         <Champ libelle="Port" name="port" defaultValue="993" inputMode="numeric" />
-        <Champ libelle="Identifiant" name="identifiant" placeholder="toi@exemple.fr" />
-        <Champ libelle="Mot de passe d'application" name="mot_de_passe" type="password" />
-        <p className="v2-aide">Pas ton mot de passe habituel : un mot de passe d'application, créé dans les réglages de sécurité de ta boîte.</p>
+        <Champ libelle="User name" name="identifiant" placeholder="you@example.com" />
+        <Champ libelle="App password" name="mot_de_passe" type="password" />
+        <p className="v2-aide">Not your usual password: an app password, created in the security settings of your mailbox.</p>
       </Branchement>
     </>
   );

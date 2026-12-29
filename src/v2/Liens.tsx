@@ -30,10 +30,10 @@ export function Liens({ liens, children }: { /** null : ils ne se lisent pas. un
   const pager = (sens: 1 | -1) => piste.current?.scrollBy({ left: sens * piste.current.clientWidth * 0.85 });
 
   return (
-    <nav aria-label="Liens" className="rk-reglette">
-      {!!liens?.length && <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Liens</span>}
+    <nav aria-label="Links" className="rk-reglette">
+      {!!liens?.length && <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Links</span>}
       <div ref={piste} className="rk-reglette-piste">
-        {liens === null && <p role="alert" className="v2-refus self-center px-4">Liens indisponibles.</p>}
+        {liens === null && <p role="alert" className="v2-refus self-center px-4">Links aren't available.</p>}
         {(liens ?? []).map((l) => {
           if (!adresse(l.url)) return null;
           const logo = logoDe(l.url);
@@ -47,12 +47,12 @@ export function Liens({ liens, children }: { /** null : ils ne se lisent pas. un
       </div>
       <div className="rk-reglette-controles">
         {reste.avant && (
-          <button type="button" aria-label="Voir les liens précédents" className="rk-reglette-chevron" onClick={() => pager(-1)}>
+          <button type="button" aria-label="See the previous links" className="rk-reglette-chevron" onClick={() => pager(-1)}>
             ‹
           </button>
         )}
         {reste.apres && (
-          <button type="button" aria-label="Voir les autres liens" className="rk-reglette-chevron" onClick={() => pager(1)}>
+          <button type="button" aria-label="See the other links" className="rk-reglette-chevron" onClick={() => pager(1)}>
             ›
           </button>
         )}

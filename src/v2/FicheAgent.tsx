@@ -3,7 +3,7 @@
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
-import { NonMesure } from "@/components/roster/NonMesure";
+import { NonMesure } from "./NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
 import { Capot } from "./Capot";
 import { surEchap, useRetour } from "./clavier";
@@ -26,8 +26,8 @@ export type Demande = { nom: string; onglet: Onglet; avec?: string };
 const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "terminal", libelle: "Terminal" },
   { id: "mission", libelle: "Mission" },
-  { id: "courrier", libelle: "Courrier" },
-  { id: "capot", libelle: "Sous le capot" },
+  { id: "courrier", libelle: "Messages" },
+  { id: "capot", libelle: "Under the hood" },
 ];
 
 function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
@@ -66,12 +66,12 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
           value={role}
           onChange={(e) => setRole(e.target.value)}
           disabled={!allumable || enCours}
-          aria-label="Rôle de l'équipier"
-          placeholder="Son rôle : relecteur, testeur…"
+          aria-label="Role of the teammate"
+          placeholder="Its role: reviewer, tester…"
           className="rk-champ"
         />
         <button type="submit" disabled={!allumable || enCours || !role.trim()} className="rk-btn-2">
-          {enCours ? "Allumage…" : "Allumer un équipier"}
+          {enCours ? "Turning on…" : "Add a teammate"}
         </button>
       </form>
     </>
@@ -91,20 +91,20 @@ function Case({ titre, texte, children }: { titre: string; texte?: string | null
 function Bande({ agent, mission, role }: { agent: Agent; mission: MissionLue | null | undefined; role: string | null }) {
   const { t } = useHeureMinute();
   const b = mission && bande(mission);
-  const enCours = b?.autres ? `En cours · ${b.autres + 1}` : "En cours";
+  const enCours = b?.autres ? `In progress · ${b.autres + 1}` : "In progress";
   return (
     <dl className="v2-bande" data-cases={agent.type === "equipier" ? 2 : undefined}>
-      <Case titre="Projet" texte={agent.projet}>
-        <span className="v2-rien">Sans projet</span>
+      <Case titre="Project" texte={agent.projet}>
+        <span className="v2-rien">No project</span>
       </Case>
       {agent.type === "equipier" ? (
-        <Case titre="Rôle" texte={role} />
+        <Case titre="Role" texte={role} />
       ) : (
         <>
           <Case titre={mission?.perimee ? `${enCours} · ${luA(mission.lu, t)}` : enCours} texte={b?.enCours}>
-            {mission === null && <span className="v2-refus">Fiche illisible</span>}
+            {mission === null && <span className="v2-refus">Unreadable file</span>}
           </Case>
-          <Case titre="Ensuite" texte={b?.ensuite} />
+          <Case titre="Next" texte={b?.ensuite} />
         </>
       )}
     </dl>
@@ -120,8 +120,8 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
   const [toutes, setToutes] = useState(false);
   const caches = missions.length - MONTREES;
   return (
-    <section className="v2-ouvertes" aria-label="Missions ouvertes">
-      <h3 className="v2-etiquette">Missions ouvertes · {missions.length}</h3>
+    <section className="v2-ouvertes" aria-label="Open missions">
+      <h3 className="v2-etiquette">Open missions · {missions.length}</h3>
       {missions.length > 0 && (
         <ul>
           {(toutes ? missions : missions.slice(0, MONTREES)).map(({ agent, mission }) => (
@@ -132,9 +132,9 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
                 <span className="v2-equipier-nom" title={mission?.sections.objectif}>
                   {mission?.perimee && <span className="v2-refus">{neSeRelitPlus(mission.lu, t)} · </span>}
                   {!mission ? (
-                    <span className="v2-refus">Fiche illisible</span>
+                    <span className="v2-refus">Unreadable file</span>
                   ) : (
-                    mission.sections.objectif || <span className="v2-rien">Pas encore d'objectif</span>
+                    mission.sections.objectif || <span className="v2-rien">No goal yet</span>
                   )}
                 </span>
                 <PuceEtat etat={agent.etat} />
@@ -145,7 +145,7 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
       )}
       {caches > 0 && (
         <button type="button" aria-expanded={toutes} onClick={() => setToutes((v) => !v)} className="v2-lien v2-replier">
-          {toutes ? "Replier" : `${caches} de plus`}
+          {toutes ? "Show less" : `${caches} more`}
         </button>
       )}
     </section>
@@ -166,31 +166,31 @@ function Pied({
   return (
     <div className="v2-pied">
       <div>
-        <span className="v2-etiquette">Contexte</span>
+        <span className="v2-etiquette">Context</span>
         <span className="v2-pied-valeur">
           {pct == null ? (
-            <NonMesure quoi="Contexte" />
+            <NonMesure quoi="Context" />
           ) : (
             <>
               <span aria-hidden className="v2-jauge">
                 <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }} />
               </span>
-              <span data-chiffre="contexte">{Math.round(pct)} %</span>
+              <span data-chiffre="contexte">{Math.round(pct)}%</span>
             </>
           )}
-          <button type="button" disabled={!actif} aria-label="détail du contexte" onClick={() => onCommande("/context")} className="v2-lien">
-            détail
+          <button type="button" disabled={!actif} aria-label="context details" onClick={() => onCommande("/context")} className="v2-lien">
+            details
           </button>
         </span>
       </div>
       <div>
-        <span className="v2-etiquette">Modèle</span>
+        <span className="v2-etiquette">Model</span>
         <span className="v2-pied-valeur">
           <span data-chiffre="modele" className="truncate">
-            {modele ?? <NonMesure quoi="Modèle" />}
+            {modele ?? <NonMesure quoi="Model" />}
           </span>
-          <button type="button" disabled={!actif} aria-label="changer de modèle" onClick={() => onCommande("/model")} className="v2-lien">
-            changer
+          <button type="button" disabled={!actif} aria-label="change the model" onClick={() => onCommande("/model")} className="v2-lien">
+            change
           </button>
         </span>
       </div>
@@ -285,7 +285,7 @@ export function FicheAgent({
   const commander = async (commande: string) => {
     setAvis(null);
     const fait = await refTerminal.current?.commander(commande).catch(() => false);
-    if (!fait) setAvis(`${commande} n'est pas parti : le terminal attend autre chose, ou ta ligne n'est pas vide.`);
+    if (!fait) setAvis(`${commande} was not sent. The terminal is waiting for something else, or your line isn't empty.`);
   };
 
   return (
@@ -295,12 +295,12 @@ export function FicheAgent({
           <AgentAvatar slug={agent.nom} taille={40} etat={cadreAvatar(agent.etat)} />
           <div className="min-w-0 flex-1">
             <h2 className="rk-fiche-nom v2-nom"><Nom>{agent.nom}</Nom></h2>
-            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Équipier de ${agent.parent}` : undefined}>
-              {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
+            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${agent.parent}` : undefined}>
+              {agent.type === "equipier" && agent.parent ? `Teammate of ${agent.parent}` : LIBELLE_TYPE[agent.type]}
             </div>
             {attend && (
               <p className="v2-attend" data-attend={attend.nom}>
-                Attend{" "}
+                Waiting for{" "}
                 <button type="button" onClick={() => onOuvrir(attend.nom)} className="v2-lien">
                   {attend.parent === agent.nom ? nomCourt(attend) : attend.nom}
                 </button>
@@ -316,15 +316,15 @@ export function FicheAgent({
             type="button"
             data-action="basculer"
             disabled={geste}
-            title={aConfirmer ? "Éteindre l'agent principal ?" : undefined}
+            title={aConfirmer ? "Turn off the main agent?" : undefined}
             onClick={() => void basculer()}
             className={aConfirmer || agent.etat === "interrompu" ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
           >
-            {arrete ? "Rallumer" : aConfirmer ? "Éteindre ?" : "Éteindre"}
+            {arrete ? "Turn on" : aConfirmer ? "Turn off?" : "Turn off"}
           </button>}
           {aConfirmer && (
-            <button type="button" autoFocus aria-label="Annuler, laisser l'agent principal allumé" onClick={() => setAConfirmer(false)} className="rk-btn-2">
-              Annuler
+            <button type="button" autoFocus aria-label="Cancel, leave the main agent on" onClick={() => setAConfirmer(false)} className="rk-btn-2">
+              Cancel
             </button>
           )}
           {agent.type === "travail" && mission?.faits?.etat !== "close" && (
@@ -335,11 +335,11 @@ export function FicheAgent({
               onClick={() => setVoirEquipiers((v) => !v)}
               className="rk-btn-2"
             >
-              Équipiers · {equipiers.length}
+              Teammates · {equipiers.length}
             </button>
           )}
           <button type="button" data-fermer onClick={onFermer} className="rk-btn-2">
-            Fermer
+            Close
           </button>
         </div>
         {voirEquipiers && (
@@ -355,7 +355,7 @@ export function FicheAgent({
       </header>
       {agent.etat === "interrompu" && (
         <p role="alert" className="v2-avis">
-          Son programme s'est arrêté sans prévenir. Rallumé, il reprend sa conversation.
+          Its program stopped without warning. Turn it on, and it picks up its conversation.
         </p>
       )}
 
@@ -368,7 +368,7 @@ export function FicheAgent({
         <Bande agent={agent} mission={mission} role={role} />
       )}
 
-      <div ref={refOnglets} role="tablist" aria-label={`Fiche de ${agent.nom}`} onKeyDown={auxFleches} className="v2-onglets">
+      <div ref={refOnglets} role="tablist" aria-label={`Panel of ${agent.nom}`} onKeyDown={auxFleches} className="v2-onglets">
         {onglets.map((o) => (
           <button
             key={o.id}
@@ -378,7 +378,7 @@ export function FicheAgent({
             aria-selected={o.id === onglet}
             aria-controls="panneau-fiche"
             tabIndex={o.id === onglet ? 0 : -1}
-            title={o.id === "terminal" ? "F6 : entrer dans le terminal, et en sortir" : undefined}
+            title={o.id === "terminal" ? "F6: enter the terminal, and leave it" : undefined}
             onClick={() => {
               auClavier.current = false;
               lire(o.id);
@@ -399,7 +399,7 @@ export function FicheAgent({
             <p role="status" className="v2-avis">
               {avis}
               <button type="button" onClick={() => { refTerminal.current?.prendreLaMain(); setAvis(null); }} className="v2-lien">
-                fermer
+                close
               </button>
             </p>
           )}

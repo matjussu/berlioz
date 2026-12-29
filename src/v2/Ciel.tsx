@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { etatCiel, variablesCiel } from "@/lib/ciel.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
-import { formatDateLongue, libelleFuseau, plageCreneau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
+import { libelleFuseau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
 import { focusPerdu, useRetour } from "./clavier";
+import { jourNomme, plage } from "./dates";
 import { jour } from "./projets-lecture";
 import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
 
@@ -49,7 +50,7 @@ function Source({ etat, absent, avis, t, onConnecter, children }: {
       <p className="rk-ciel-vide v2-jour-vide">
         {absent}{" "}
         <button type="button" data-action="connecter" onClick={onConnecter} className="v2-lien">
-          connecter
+          connect
         </button>
       </p>
     );
@@ -57,17 +58,17 @@ function Source({ etat, absent, avis, t, onConnecter, children }: {
     <>
       {etat.erreur && (
         <p role="alert" className="rk-ciel-vide v2-jour-erreur">
-          {etat.lu ? `Pas relu depuis ${jour(etat.lu, t)}` : "Pas encore lu"} : {etat.erreur}
+          {etat.lu ? `Not updated since ${jour(etat.lu, t)}.` : "Not read yet."} {etat.erreur}
         </p>
       )}
-      {etat.lu ? children : !etat.erreur && <p className="rk-ciel-vide v2-jour-vide">Lecture en cours…</p>}
+      {etat.lu ? children : !etat.erreur && <p className="rk-ciel-vide v2-jour-vide">Reading…</p>}
     </>
   );
 }
 
 function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
   if (!agenda.connecte) return null;
-  if (agenda.evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Rien aujourd'hui.</p>;
+  if (agenda.evenements.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Nothing today.</p>;
   return (
     <ul className="rk-ciel-creneaux">
       {agenda.evenements.map((e) => {
@@ -75,12 +76,12 @@ function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
         const statut = statutCreneau(creneau, t);
         return (
           <li key={`${e.debut} ${e.titre}`} data-creneau={e.titre} data-statut={statut} className="rk-creneau">
-            <span className="rk-creneau-plage">{plageCreneau(creneau)}</span>
+            <span className="rk-creneau-plage">{plage(e)}</span>
             <span className="rk-creneau-titre" title={[e.titre, e.lieu].filter(Boolean).join(", ")}>
               {e.titre}
               {e.lieu && <span className="v2-creneau-lieu"> · {e.lieu}</span>}
             </span>
-            {statut === "en-cours" && <span className="rk-creneau-tag">En cours</span>}
+            {statut === "en-cours" && <span className="rk-creneau-tag">Now</span>}
           </li>
         );
       })}
@@ -90,13 +91,13 @@ function Creneaux({ agenda, t }: { agenda: Agenda; t: number }) {
 
 function Boite({ emails, t }: { emails: Emails; t: number }) {
   if (!emails.connecte) return null;
-  if (emails.derniers.length === 0) return <p className="rk-ciel-vide v2-jour-vide">Aucun email.</p>;
+  if (emails.derniers.length === 0) return <p className="rk-ciel-vide v2-jour-vide">No emails.</p>;
   return (
     <ul className="rk-ciel-mails">
       {emails.derniers.map((m, i) => (
         <li key={`${i} ${m.heure} ${m.objet}`} data-email={m.objet} data-lu={m.lu ? "" : undefined} className="rk-mail">
-          <span role="img" aria-label={m.lu ? "lu" : "non lu"} className={`rk-mail-point${m.lu ? " rk-mail-point--lu" : ""}`} />
-          <span className="min-w-0" title={`${m.de} : ${m.objet}`}>
+          <span role="img" aria-label={m.lu ? "read" : "unread"} className={`rk-mail-point${m.lu ? " rk-mail-point--lu" : ""}`} />
+          <span className="min-w-0" title={`${m.de}: ${m.objet}`}>
             <span className="rk-mail-de">{m.de}</span>
             <span className="rk-mail-sujet">{m.objet}</span>
           </span>
@@ -107,7 +108,7 @@ function Boite({ emails, t }: { emails: Emails; t: number }) {
   );
 }
 
-const nonLus = (n: number) => (n === 0 ? "tout est lu" : n === 1 ? "1 non lu" : `${n} non lus`);
+const nonLus = (n: number) => (n === 0 ? "all read" : `${n} unread`);
 
 function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes }) {
   const [ouvert, setOuvert] = useState(false);
@@ -132,7 +133,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
     <section aria-label="Notes" className="rk-ciel-carte rk-ombre-dure rk-ciel-carte--notes">
       <Entete titre={notes ? `Notes · ${notes.length}` : "Notes"} />
       {!notes?.length ? (
-        <p className="rk-ciel-vide">{notes ? "Aucune note" : "Notes indisponibles."}</p>
+        <p className="rk-ciel-vide">{notes ? "No notes" : "Notes aren't available."}</p>
       ) : (
         <ul className="rk-ciel-notes">
           {notes.map((n) => (
@@ -148,7 +149,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
               <span className="rk-note-texte" title={n.texte}>
                 {n.texte}
               </span>
-              <button type="button" aria-label={`Retirer : ${n.texte}`} onClick={() => gestes.retirer(n.id)} className="rk-note-suppr">
+              <button type="button" aria-label={`Remove: ${n.texte}`} onClick={() => gestes.retirer(n.id)} className="rk-note-suppr">
                 ×
               </button>
             </li>
@@ -159,7 +160,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
         <div className="rk-ciel-pied">
           {!ouvert ? (
             <button ref={nouvelle} type="button" onClick={() => setOuvert(true)} className="rk-ciel-fantome">
-              + Nouvelle tâche
+              + New note
             </button>
           ) : (
             <form
@@ -173,15 +174,15 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
               <input
                 autoFocus
                 className="rk-champ min-w-0 flex-1"
-                placeholder="Intitulé…"
-                aria-label="Intitulé de la note"
+                placeholder="Your note…"
+                aria-label="Text of the note"
                 value={texte}
                 onChange={(e) => setTexte(e.target.value)}
               />
               <button type="submit" disabled={!texte.trim()} className="rk-btn rk-btn-mini flex-none">
-                Ajouter
+                Add
               </button>
-              <button type="button" onClick={fermer} aria-label="Fermer" className="rk-note-suppr">
+              <button type="button" onClick={fermer} aria-label="Close" className="rk-note-suppr">
                 ×
               </button>
             </form>
@@ -209,7 +210,7 @@ export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }
   const etat = etatCiel(new Date(t).getHours());
   return (
     <section
-      aria-label="Tableau du jour"
+      aria-label="Your day"
       data-ciel={etat}
       data-cache={visible ? undefined : ""}
       className="rk-ciel"
@@ -225,13 +226,13 @@ export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }
             <span className="rk-ciel-deux-points">:</span>
             {mm}
           </div>
-          <div className="rk-ciel-puce rk-ciel-date">{formatDateLongue(t)}</div>
+          <div className="rk-ciel-puce rk-ciel-date">{jourNomme(new Date(t))} {new Date(t).getFullYear()}</div>
           <div className="rk-ciel-puce rk-ciel-fuseau">{libelleFuseau(t)}</div>
         </div>
-        <section aria-label="Aujourd'hui" className="rk-ciel-carte rk-ombre-dure">
-          <Entete titre="Aujourd'hui" lien="Planning →" url={AGENDA} />
+        <section aria-label="Today" className="rk-ciel-carte rk-ombre-dure">
+          <Entete titre="Today" lien="Calendar →" url={AGENDA} />
           {aujourdhui && avis && <p role="alert" className="rk-ciel-vide v2-jour-erreur">{avis}</p>}
-          <Source etat={agenda} absent="Agenda non connecté." avis={avis} t={t} onConnecter={onConnecter}>
+          <Source etat={agenda} absent="Calendar not connected." avis={avis} t={t} onConnecter={onConnecter}>
             {agenda && <Creneaux agenda={agenda} t={t} />}
           </Source>
           <Entete
@@ -242,9 +243,9 @@ export function Ciel({ hh, mm, t, aujourdhui, avis, notes, gestes, onConnecter }
                 {emails?.connecte && emails.non_lus !== null && <span data-non-lus={emails.non_lus}> · {nonLus(emails.non_lus)}</span>}
               </>
             }
-            lien="Boîte →" url={BOITE}
+            lien="Inbox →" url={BOITE}
           />
-          <Source etat={emails} absent="Non connecté." avis={avis} t={t} onConnecter={onConnecter}>
+          <Source etat={emails} absent="Not connected." avis={avis} t={t} onConnecter={onConnecter}>
             {emails && <Boite emails={emails} t={t} />}
           </Source>
         </section>
