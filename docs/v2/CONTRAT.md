@@ -197,7 +197,10 @@ Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claud
 | Berlioz | écrit dans le terminal du destinataire, préfixe `[Berlioz]` |
 
 - Quand l'utilisateur écrit à un équipier, Berlioz en informe son agent de travail : `[Berlioz] L'utilisateur a écrit à <équipier> : « début »`. **À essayer** (chantier 2).
-- `courrier.jsonl`, une ligne par message : `{ "heure", "de", "vers", "debut", "refuse" }`. Le graphe y lit ses carrés, l'onglet Courrier sa liste.
+- `courrier.jsonl`, une ligne par message, écrite une fois le résultat de l'envoi connu : `{ "heure", "de", "vers", "debut", "refuse", "remis" }`. `remis: true` : arrivé dans la boîte du destinataire, pas forcément lu. Refusé par la règle : `refuse: true, remis: false`. Accepté mais pas parti : `refuse: false, remis: false`. Le graphe y lit ses carrés (messages remis seulement), l'onglet Courrier sa liste.
+- La règle porte sur les envois vers une autre session. Un agent écrit librement à ses propres sous-agents (ceux qu'il a lancés lui-même, reconnus par la trace que le harnais en garde dans le dossier de sa session) ; ces envois ne vont pas au registre. **Prouvé** (ordre 03).
+- Tout destinataire inconnu de Berlioz est refusé. L'envoi par un autre canal (`mcp__claude-peers__send_message`) est refusé dans un agent de Berlioz, avec un motif qui renvoie à SendMessage. **Prouvé** (ordre 03).
+- Un agent de travail allume lui-même un équipier par la commande `berlioz equipier "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée au principal, à un équipier et pendant une clôture. **Prouvé** (ordre 03).
 
 ### Les messages de Berlioz au principal
 
@@ -285,10 +288,12 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse", question }` | 2 |
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
 | `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl` | 2 |
-| `projets.lister`, `projet.lire { nom }`, `projet.creer { dossier }` | section 2 | 5 |
-| `capot.lire { agent }` | fichiers lus au démarrage, MCP, skills, harnais | 6 |
+| `projets.lister` | `[{ nom, dossier, missions_ouvertes, derniere_activite }]`, le plus récent d'abord. `missions_ouvertes` compte tout ce qui n'est pas `close`. `derniere_activite` : dernière écriture d'une fiche de mission, ou `null` | 5 |
+| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, sans_fin, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt) | 5 |
+| `projet.creer { dossier }` | crée `.berlioz/` (avec un `projet.json` de départ) dans un dossier existant et rend sa ligne de `projets.lister`. Seule écriture hors de `.berlioz/` : la ligne `.berlioz/` dans `.git/info/exclude`. Un dossier hors de `dossier_projets` est ajouté à `projets: [chemins]` de `berlioz.json`, et `reglages.change` part. Refusés : le dossier personnel et ses parents, un dossier caché, un nom déjà pris | 5 |
+| `capot.lire { agent }` | lecture seule, aucun secret : `{ constate, harnais: { nom, version }, lance, commande: [mots], consigne, reglages: { fichier, signaux, permissions }, fichiers: [{ chemin, type, taille }], mcp: [{ nom, etat: "branche" \| "en-echec", outils }] \| null, skills: [noms] \| null }`. Fichiers, serveurs et skills sont ceux que la session a vraiment chargés, connus après son premier message ; avant, `constate: false`, `mcp` et `skills` à `null`, `fichiers` = les CLAUDE.md trouvés sur le disque. Dans `commande`, un argument qui commence par `{` est masqué | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
-| `graphe.lire`, `graphe.placer { nom, x, y }` | positions | 4 |
+| `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
 | `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil) | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
 | `aujourdhui.lire` | l'agenda du jour et les derniers emails (section 11), ou pour chacun `{ connecte: false }` | 3 |
@@ -305,6 +310,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `notes.change { notes }` | les notes ont changé |
+| `graphe.change { positions }` | une carte du graphe a été placée |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |
 | … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
