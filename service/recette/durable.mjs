@@ -64,15 +64,13 @@ async function jouer() {
   verifier(etatUnite() === "active", "unité active", UNITE);
   const deux = geste("demarrer");
   verifier(deux.code === 0 && /tourne déjà/.test(deux.dit), "un deuxième démarrage ne lance rien et le dit", deux.dit);
-  // L'un apres l'autre : ouverts ensemble sur un Mac, l'un des deux a redemande au retour s'il pouvait se fier
-  // au dossier (29/12/2026). Suppose : deux Claude Code ecrivent leur reponse au meme moment, une se perd.
-  const noms = [];
-  for (const projet of projets) {
+  // Tous au meme instant : Claude Code y perd parfois un accord de confiance (voir confiance.mjs).
+  const noms = await Promise.all(projets.map(async (projet) => {
     const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet });
     await f.attacher(nom);
     verifier(await b.attendrePret(f, nom), "ouvert", nom);
-    noms.push(nom);
-  }
+    return nom;
+  }));
   const [R, Q, T, P] = ["repos", "question", "travail", "permission"].map((x) => noms[projets.indexOf(nommer(x))]);
   await Promise.all([
     b.dire(f, R, `Retiens ce mot : ${MOT}. Réponds seulement « noté ».`),

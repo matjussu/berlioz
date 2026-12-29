@@ -3,10 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { lireJson } from "../src/fichiers.mjs";
 import { neuf } from "./faux.mjs";
 import { lireCharge } from "../src/harnais/conversation.mjs";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
-import { ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
+import { ClaudeCode, adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, questionConfiance, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
   const r = reglagesAgent({ node: "/n/node", signal: "/un dossier/l'app/s.cjs", ligneEtat: { type: "command", command: "bash a.sh", padding: 2 } });
@@ -115,6 +116,60 @@ test("saisie : libre, suggestion grisee, message en file ; prise par un brouillo
   const long = ecran([`${F} sonde ─`, "❯ [Berlioz] Mission ouverte : essai-1 sur", "  essai.", F], 8, 2);
   assert.ok(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai."));
   assert.equal(saisieFinitPar(long, "[Berlioz] Mission ouverte : essai-1 sur essai. Suite"), false);
+});
+
+// Ecrans releves le 29/12/2026 dans un faux dossier personnel : deux versions, trois dossiers, trois largeurs.
+test("question de confiance : reconnue seulement seche, et pour ce dossier-la", () => {
+  const ecrans = lireJson(new URL("donnees/confiance.json", import.meta.url));
+  const lue = (e, dossier = e.dossier, lignes = e.lignes) => questionConfiance({ lignes: lignes.map((t) => ({ texte: t, vif: t })), curseur: e.curseur }, dossier);
+  assert.equal(ecrans.filter((e) => e.simple).length, 7);
+  for (const e of ecrans) {
+    const quoi = `${e.version} ${e.dossier} ${e.colonnes}`;
+    // Le « oui » est deja choisi dans l'ancienne version, pas dans la neuve.
+    assert.deepEqual(lue(e), e.simple ? { exacte: true, oui: e.version === "2.1.232", touche: e.version === "2.1.232" ? "\x1b[A" : "\x1b[B" } : { exacte: false }, quoi);
+    if (!e.simple) continue;
+    assert.deepEqual(lue(e, `${e.dossier}-bis`), { exacte: false }, "un autre dossier");
+    assert.deepEqual(lue(e, path.dirname(e.dossier)), { exacte: false }, "son parent");
+    const i = e.lignes.findIndex((l) => /❯/.test(l));
+    assert.deepEqual(lue(e, e.dossier, [...e.lignes.slice(0, i), " This folder pre-approves 1 tool permission", ...e.lignes.slice(i)]), { exacte: false }, "un avertissement de plus");
+    assert.deepEqual(lue(e, e.dossier, [...e.lignes.slice(0, i), "   Always trust", ...e.lignes.slice(i)]), { exacte: false }, "un choix de plus");
+  }
+  assert.equal(lue({ lignes: ["● Yes, I trust this folder", F, "❯ ", F], curseur: { x: 2, y: 2 }, dossier: "/a" }), null);
+});
+
+// Un faux Claude Code : il pose la question, rend compte de la touche recue, puis se tait.
+async function devantLaQuestion({ session, dossier, ecran }) {
+  const l = neuf();
+  const tape = [];
+  const e = { ...ecran, lignes: ecran.lignes.map((t) => ({ texte: t, vif: t })) };
+  const cc = new ClaudeCode({ lieux: l, env: { BERLIOZ_CLAUDE: process.execPath }, ouvrirTerminal: () => ({
+    pid: 1, vivant: true, fin: new Promise(() => {}), ecran: () => e,
+    frapper: (d) => {
+      tape.push(d);
+      const de = d === "\x1b[B" ? "No, exit" : "Yes, I trust this folder";
+      if (d !== "\r") e.lignes = e.lignes.map(({ texte: t }) => { const x = /No, exit|Yes, I trust/.test(t) ? t.replace("❯", " ").replace(/^ {3}/, t.includes(de) ? "   " : " ❯ ") : t; return { texte: x, vif: x }; });
+      else e.lignes = [];
+    },
+  }) });
+  const signaux = [];
+  const agent = { nom: "essai-1", dossier, session, lancement: "x" };
+  fs.mkdirSync(l.agent(agent.nom).dossier, { recursive: true });
+  cc.signaux(agent, (s) => { signaux.push(s.signal); });
+  cc.reprendre(agent);
+  await new Promise((r) => setTimeout(r, 900));
+  return { tape, signaux, question: cc.questionOuverte(agent) };
+}
+
+test("confiance redemandee a la reprise : rendue pour un dossier deja accepte, jamais autrement", async () => {
+  const [neuve, ancienne, chargee] = ["2.1.358", "2.1.232", null].map((v) => lireJson(new URL("donnees/confiance.json", import.meta.url)).find((e) => (v ? e.version === v && e.simple && e.colonnes === 100 : !e.simple)));
+  const rendue = (e, plus = {}) => devantLaQuestion({ session: "s", dossier: e.dossier, ecran: e, ...plus });
+  assert.deepEqual(await rendue(neuve), { tape: ["\x1b[B", "\r"], signaux: ["confiance-rendue"], question: null });
+  assert.deepEqual(await rendue(ancienne), { tape: ["\r"], signaux: ["confiance-rendue"], question: null });
+  // Jamais ouvert, autre dossier, avertissements en plus : rien n'est tape, et la question se voit.
+  for (const r of [await rendue(neuve, { session: null }), await rendue(neuve, { dossier: "/autre" }), await rendue(chargee)]) {
+    assert.deepEqual([r.tape, r.signaux], [[], []]);
+    assert.match(r.question, /confiance/);
+  }
 });
 
 test("envoi : le nom, et la reference qui choisit entre deux homonymes", () => {

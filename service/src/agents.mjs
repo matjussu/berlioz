@@ -405,7 +405,12 @@ export class Agents {
     });
     this.#poser(a, suivant(a.vie, { signal: "lance" }));
     setTimeout(() => {
-      if (a.terminal === t && !this.#gele) this.#poser(a, suivant(a.vie, { signal: "sans-nouvelles" }));
+      if (a.terminal !== t || this.#gele) return;
+      const vie = suivant(a.vie, { signal: "sans-nouvelles", question: h.questionOuverte?.(a.fiche) });
+      if (vie === a.vie) return;
+      this.#poser(a, vie);
+      // A l'ouverture, l'utilisateur vient de cliquer. A la reprise, personne ne regarde ce terminal.
+      if (reprise) this.emettre("alerte", { type: "bloque-au-depart", agent: { ...a.fiche } });
     }, DEMARRAGE_MS).unref();
   }
 
