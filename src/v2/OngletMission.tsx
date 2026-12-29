@@ -1,0 +1,254 @@
+// La fiche de mission, d'après la planche validée : l'agent écrit le sens, Berlioz
+// écrit les faits, et chaque bloc dit lequel des deux.
+
+import { useState, type ReactNode } from "react";
+import { useHeureMinute } from "@/components/roster/Horloge";
+import { LIBELLE_ETAT, nomCourt } from "./agents";
+import { ListeCourrier } from "./Courrier";
+import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, ligneJournal, moment } from "./mission";
+import { EnLigne, Lignes } from "./Texte";
+import type { FicheAgent, LigneCourrier, Mission } from "./types";
+
+function Bloc({ titre, auteur, children }: { titre: string; auteur: "agent" | "berlioz"; children: ReactNode }) {
+  return (
+    <section className="v2-bloc" aria-label={titre}>
+      <header>
+        <h3>{titre}</h3>
+        <span className="v2-auteur" data-auteur={auteur}>
+          {auteur === "agent" ? "écrit par l'agent" : "écrit par Berlioz"}
+        </span>
+      </header>
+      {children}
+    </section>
+  );
+}
+
+const Rien = ({ children }: { children: ReactNode }) => <p className="v2-rien">{children}</p>;
+
+const ETAT_EQUIPIER: Record<string, string> = { allume: "allumé", rendu: "rendu", interrompu: "interrompu" };
+
+/** Le dossier personnel se lit « ~ ». */
+const court = (dossier: string) => dossier.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, "~");
+
+function Terminer({ agent, mission, enCloture, onTerminer }: {
+  agent: FicheAgent;
+  mission: Mission;
+  enCloture: boolean;
+  onTerminer: () => void;
+}) {
+  const [demande, setDemande] = useState(false);
+  const { t } = useHeureMinute();
+  const faits = mission.faits;
+  if (faits?.etat === "close") {
+    return <p className="v2-terminer">Mission terminée{faits.close ? `, ${moment(faits.close, t)}` : ""}.</p>;
+  }
+  if (enCloture) {
+    return (
+      <p role="status" className="v2-terminer">
+        {agent.nom} écrit son compte rendu. Berlioz l'éteindra ensuite.
+      </p>
+    );
+  }
+  if (!demande) {
+    return (
+      <div className="v2-terminer">
+        <button type="button" data-action="terminer" onClick={() => setDemande(true)} className="rk-btn-2">
+          Terminer la mission
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="v2-terminer" role="group" aria-label="Terminer la mission">
+      <p>
+        {faits?.sans_fin
+          ? "L'agent et ses équipiers s'éteignent."
+          : "L'agent écrit son compte rendu, puis s'éteint avec ses équipiers."}
+      </p>
+      <button
+        type="button"
+        data-action="confirmer-fin"
+        onClick={() => {
+          setDemande(false);
+          onTerminer();
+        }}
+        className="rk-btn-2 v2-btn-plein"
+      >
+        Terminer
+      </button>
+      <button type="button" autoFocus onClick={() => setDemande(false)} className="rk-btn-2">
+        Annuler
+      </button>
+    </div>
+  );
+}
+
+export function OngletMission({ agent, mission, courrier, enCloture, onTerminer, onCourrier, onOuvrir, ouvrables }: {
+  agent: FicheAgent;
+  mission: Mission | undefined;
+  courrier: LigneCourrier[] | null;
+  enCloture: boolean;
+  onTerminer: () => void;
+  onCourrier: () => void;
+  onOuvrir: (nom: string) => void;
+  /** Les équipiers dont la fiche peut encore s'ouvrir. */
+  ouvrables: FicheAgent[];
+}) {
+  const { t } = useHeureMinute();
+  if (!mission) {
+    return (
+      <div role="tabpanel" className="v2-bientot">
+        Cet agent n'a pas de fiche de mission.
+      </div>
+    );
+  }
+  const { faits, sections } = mission;
+  const rendus = TITRES_COMPTE_RENDU.filter((titre) => sections.compte_rendu[titre]);
+  const equipiers = faits?.equipiers ?? [];
+  return (
+    <>
+      <div role="tabpanel" tabIndex={0} className="v2-panneau">
+        {agent.etat === "t-attend" && agent.question && (
+          <p className="v2-question">
+            <strong>T'attend</strong>
+            <span>
+              <EnLigne>{agent.question}</EnLigne>
+            </span>
+          </p>
+        )}
+        <Bloc titre="Objectif" auteur="agent">
+          {sections.objectif ? (
+            <p>
+              <EnLigne>{sections.objectif}</EnLigne>
+            </p>
+          ) : (
+            <Rien>L'agent l'écrira d'après ton premier message.</Rien>
+          )}
+        </Bloc>
+        {faits && (
+          <Bloc titre="Repères" auteur="berlioz">
+            <dl className="v2-reperes">
+              <div>
+                <dt>Projet</dt>
+                <dd>{faits.projet ?? "Sans projet"}</dd>
+              </div>
+              <div>
+                <dt>Ouverte</dt>
+                <dd>
+                  {moment(faits.ouverte, t)}
+                  {faits.ouverte_par === "utilisateur" ? ", par toi" : `, par ${faits.ouverte_par}`}
+                </dd>
+              </div>
+              <div>
+                <dt>Dossier</dt>
+                <dd title={faits.dossier}>{court(faits.dossier)}</dd>
+              </div>
+              <div>
+                <dt>État</dt>
+                <dd>{faits.etat === "close" ? "terminée" : LIBELLE_ETAT[agent.etat].toLowerCase()}</dd>
+              </div>
+            </dl>
+          </Bloc>
+        )}
+        <Bloc titre="Tâches" auteur="agent">
+          {sections.taches.length === 0 ? (
+            <Rien>Aucune tâche écrite.</Rien>
+          ) : (
+            <ul className="v2-taches">
+              {sections.taches.map((tache, i) => (
+                <li key={i} data-tache={tache.etat}>
+                  <span aria-hidden className="v2-case" />
+                  <span className="min-w-0">
+                    <EnLigne>{tache.texte}</EnLigne>
+                  </span>
+                  <span className="v2-tache-etat">{LIBELLE_TACHE[tache.etat]}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Bloc>
+        <Bloc titre="Équipiers" auteur="berlioz">
+          {equipiers.length === 0 ? (
+            <Rien>Aucun.</Rien>
+          ) : (
+            <ul className="v2-datees">
+              {equipiers.map((e) => {
+                const fiche = ouvrables.find((a) => a.nom === e.nom);
+                const nom = nomCourt({ nom: e.nom, parent: agent.nom });
+                return (
+                  <li key={e.nom}>
+                    <span className="v2-quand">{ETAT_EQUIPIER[e.etat] ?? e.etat}</span>
+                    <span>
+                      {fiche ? (
+                        <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-lien font-bold">
+                          {nom}
+                        </button>
+                      ) : (
+                        <strong>{nom}</strong>
+                      )}
+                      {e.role && ` · ${e.role}`}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Bloc>
+        <Bloc titre="Journal" auteur="agent">
+          {sections.journal.length === 0 ? (
+            <Rien>Rien de noté.</Rien>
+          ) : (
+            <ul className="v2-datees">
+              {sections.journal.map((l, i) => {
+                const { quand, texte } = ligneJournal(l, t);
+                return (
+                  <li key={i}>
+                    <span className="v2-quand">{quand}</span>
+                    <span className="min-w-0">
+                      <EnLigne>{texte}</EnLigne>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Bloc>
+        <Bloc titre="Courrier" auteur="berlioz">
+          {courrier?.length ? (
+            <>
+              <ListeCourrier lignes={courrier.slice(-3)} />
+              {courrier.length > 3 && (
+                <button type="button" onClick={onCourrier} className="v2-lien v2-tout">
+                  Les {courrier.length} messages
+                </button>
+              )}
+            </>
+          ) : (
+            <Rien>Aucun message.</Rien>
+          )}
+        </Bloc>
+        <Bloc titre="Compte rendu de fin" auteur="agent">
+          {rendus.length === 0 ? (
+            <p className="v2-a-venir">
+              {faits?.sans_fin
+                ? "Cet agent est permanent : il n'en écrit pas."
+                : "Vide tant que la mission est ouverte."}
+            </p>
+          ) : (
+            <dl className="v2-rendu">
+              {rendus.map((titre) => (
+                <div key={titre}>
+                  <dt>{titre}</dt>
+                  <dd>
+                    <Lignes>{sections.compte_rendu[titre]}</Lignes>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </Bloc>
+      </div>
+      <Terminer agent={agent} mission={mission} enCloture={enCloture} onTerminer={onTerminer} />
+    </>
+  );
+}

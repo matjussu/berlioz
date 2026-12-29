@@ -156,6 +156,14 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           </button>
         </p>
       )}
+      {service.alerte && (
+        <p role="alert" className="v2-bandeau">
+          {service.alerte}
+          <button type="button" onClick={service.oublierAlerte} className="v2-lien">
+            fermer
+          </button>
+        </p>
+      )}
       {agents ? (
         <div className="relative flex min-h-0 flex-1">
           <Accueil
@@ -165,6 +173,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}
+            onRallumer={service.rallumer}
             onNouveau={() => void ouvrirUnAgent()}
           />
           <Dock

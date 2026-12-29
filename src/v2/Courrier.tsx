@@ -1,0 +1,58 @@
+// Les messages d'un agent : ce qu'il envoie, ce qu'il reçoit, et ce que Berlioz a refusé.
+
+import { useLayoutEffect, useRef } from "react";
+import { useHeureMinute } from "@/components/roster/Horloge";
+import { moment, nomCourrier } from "./mission";
+import type { LigneCourrier } from "./types";
+
+export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
+  const { t } = useHeureMinute();
+  return (
+    <ul className="v2-datees">
+      {lignes.map((l, i) => (
+        <li key={i} data-courrier data-refuse={l.refuse ? "" : undefined}>
+          <span className="v2-quand">{moment(l.heure, t)}</span>
+          <span className="min-w-0">
+            <span className="v2-courrier-tete">
+              {nomCourrier(l.de)} <span aria-label="vers">→</span> {nomCourrier(l.vers)}
+              {l.refuse && <span className="v2-refuse">Refusé par Berlioz</span>}
+            </span>
+            <span className="v2-courrier-texte">{l.debut}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Courrier({ lignes }: { lignes: LigneCourrier[] | null }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const n = lignes?.length ?? 0;
+  // Le dernier message est en bas, comme dans une conversation : on s'y tient, sauf
+  // si l'utilisateur est remonté lire.
+  const colle = useRef(true);
+  useLayoutEffect(() => {
+    if (ref.current && colle.current) ref.current.scrollTop = ref.current.scrollHeight;
+  }, [n]);
+  if (!lignes || n === 0) {
+    return (
+      <div role="tabpanel" className="v2-bientot">
+        {lignes ? "Aucun message pour l'instant." : "Le courrier n'est pas disponible."}
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={ref}
+      role="tabpanel"
+      tabIndex={0}
+      className="v2-panneau v2-courrier"
+      onScroll={(e) => {
+        const d = e.currentTarget;
+        colle.current = d.scrollHeight - d.scrollTop - d.clientHeight < 24;
+      }}
+    >
+      <ListeCourrier lignes={lignes} />
+    </div>
+  );
+}
