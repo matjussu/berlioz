@@ -4,7 +4,7 @@
 
 import type { Prise } from "../client";
 import { aQui, quand } from "../horaire";
-import type { Aujourdhui, Automatisation, Capot, Cible, Compris, FicheAgent, Geste, Horaire, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
+import type { Agenda, Aujourdhui, Automatisation, Capot, Cible, Compris, Emails, FicheAgent, Geste, Horaire, Jauge, Lien, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 17,
@@ -290,7 +290,24 @@ const refuser = (m: string): never => {
   throw new Error(m);
 };
 
+/** Ce que le faux service montre dès l'ouverture, au lieu de ses données : `window.berliozDepart`, posé
+ *  avant la page par etats.mjs. */
+type Depart = {
+  agents?: (l: FicheAgent[], neuve: typeof fiche, gestes: typeof GESTES) => FicheAgent[];
+  notes?: Note[] | ((l: Note[]) => Note[]);
+  liens?: Lien[] | ((l: Lien[]) => Lien[]);
+  jour?: (j: { agenda: Agenda; emails: Emails }) => Aujourdhui;
+  /** Les méthodes refusées, avec la phrase du refus. */
+  refus?: Record<string, string>;
+  /** Les méthodes laissées sans réponse. */
+  muets?: string[];
+  /** Vrai : la liaison ne se fait pas. */
+  coupe?: boolean;
+};
+const GESTES = { lire: L, ecrire: E, commit: C, deleguer: D, il_y_a: ilYA, suite: gestes } as const;
+
 export function priseExemple(): Prise {
+  const depart: Depart = ((window as unknown as { berliozDepart?: Depart }).berliozDepart ??= {});
   // `?exemple=neuf` : un premier lancement. `sans-claude`, `claude-ancien` : le même, sans harnais qui
   // convienne. `sans-principal` : des agents, mais pas encore de principal, et rien de connecté.
   // `noms-longs` : un agent de seize caractères, et donc un équipier de vingt-huit.
@@ -301,6 +318,7 @@ export function priseExemple(): Prise {
   let claude = cas === "sans-claude" ? null : cas === "claude-ancien" ? "2.1.198" : "2.1.358";
   const sansPrincipal = neuve || cas === "sans-principal";
   let agents = neuve ? [] : nommer(AGENTS()).filter((a) => !sansPrincipal || a.type !== "principal");
+  if (depart.agents) agents = depart.agents(agents, fiche, GESTES);
   const missions = nommer(MISSIONS());
   const courrier = nommer(COURRIER());
   let projets = neuve ? [] : nommer(PROJETS());
@@ -311,6 +329,7 @@ export function priseExemple(): Prise {
     return null;
   };
   let aujourdhui: Aujourdhui = sansPrincipal ? { agenda: { connecte: false }, emails: { connecte: false } } : AUJOURDHUI();
+  if (depart.jour) aujourdhui = depart.jour(aujourdhui);
   const poserJour = (plus: Partial<Aujourdhui>) => {
     aujourdhui = { ...aujourdhui, ...plus };
     dire({ event: "aujourdhui.change", params: aujourdhui });
@@ -327,6 +346,7 @@ export function priseExemple(): Prise {
     ],
     projets: [],
   };
+  if (depart.liens) reglages.liens = typeof depart.liens === "function" ? depart.liens(reglages.liens) : depart.liens;
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
   const projet = (nom: unknown): Projet | undefined => {
     const p = projets.find((x) => x.nom === nom);
@@ -348,12 +368,19 @@ export function priseExemple(): Prise {
     agents = agents.map((a) => (a.nom === nom ? { ...a, ...plus, depuis: ilYA(0) } : a));
     dire({ event: "agent.change", params: { agent: agents.find((a) => a.nom === nom) } });
   };
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent };
+  /** Le service s'arrête, et ne revient pas tant que `rendre` n'est pas appelé. */
+  const couper = () => {
+    depart.coupe = true;
+    prise.onclose?.();
+  };
+  const alerter = (nom: string, type: string, plus: object = {}) => dire({ event: "alerte", params: { type, agent: agents.find((a) => a.nom === nom), ...plus } });
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, rendre: () => (depart.coupe = false), alerter };
   let notes: Note[] = neuve ? [] : [
     { id: "1", texte: "Relire les textes de la page d'accueil", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Commander des cartons", fait: false, creee: ilYA(200) },
     { id: "3", texte: "Envoyer les factures du mois", fait: true, creee: ilYA(100) },
   ];
+  if (depart.notes) notes = typeof depart.notes === "function" ? depart.notes(notes) : depart.notes;
   const poserNotes = (l: Note[]) => {
     notes = l;
     dire({ event: "notes.change", params: { notes } });
@@ -368,6 +395,8 @@ export function priseExemple(): Prise {
   };
 
   function repondre(method: string, p: Record<string, unknown>): unknown {
+    const refus = depart.refus?.[method];
+    if (refus) return refuser(refus);
     const poser = (nom: unknown, plus: Partial<FicheAgent>) => {
       agents = agents.map((a) => (a.nom === nom ? { ...a, ...plus, depuis: ilYA(0) } : a));
       return agents.find((a) => a.nom === nom);
@@ -511,6 +540,7 @@ export function priseExemple(): Prise {
   }
   function send(texte: string) {
     const { id, method, params } = JSON.parse(texte);
+    if (depart.muets?.includes(method)) return;
     setTimeout(() => {
       try {
         dire({ id, ok: true, result: repondre(method, params) });
@@ -519,6 +549,6 @@ export function priseExemple(): Prise {
       }
     }, 60);
   }
-  setTimeout(() => prise.onopen?.(), 30);
+  setTimeout(() => (depart.coupe ? prise.onclose?.() : prise.onopen?.()), 30);
   return prise;
 }
