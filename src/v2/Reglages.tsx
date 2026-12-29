@@ -130,6 +130,24 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
   );
 }
 
+/** Le service renvoie les fiches des agents arrêtés : leurs heures de reprise partent ou reviennent. */
+function RepriseLimite({ active, onEcrire }: { active: boolean; onEcrire: Ecrire }) {
+  const [refus, setRefus] = useState<string | null>(null);
+  return (
+    <>
+      <p id="reprise-limite" className="v2-etiquette">Start again by itself</p>
+      <div role="group" aria-labelledby="reprise-limite" data-champ="reprise-limite" className="v2-choix">
+        {[true, false].map((oui) => (
+          <button key={String(oui)} type="button" aria-pressed={active === oui} onClick={async () => active !== oui && setRefus(await onEcrire({ reprise_limite: oui }))}>
+            {oui ? "On" : "Off"}
+          </button>
+        ))}
+      </div>
+      <Refus>{refus}</Refus>
+    </>
+  );
+}
+
 const MODES: { id: Mode; libelle: string }[] = [
   { id: "clair", libelle: "Light" },
   { id: "sombre", libelle: "Dark" },
@@ -215,6 +233,9 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
               <CreerAgent service={service} type="principal" depart={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}
+          <Groupe titre="Stopped by Claude" aide="When a usage limit or a Claude outage stops an agent, Berlioz starts it again: once the limit resets, or in up to three tries. Off, the agent waits for you.">
+            <RepriseLimite active={reglages.reprise_limite !== false} onEcrire={onEcrire} />
+          </Groupe>
           <Groupe titre="Links on the home page" aide="The bar under the clock, in this order.">
             <LiensAccueil liens={reglages.liens} onEcrire={onEcrire} />
           </Groupe>

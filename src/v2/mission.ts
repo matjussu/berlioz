@@ -70,11 +70,17 @@ const quand = (m: string): string => (m.includes(" ") ? `on ${m}` : `at ${m}`);
 /** « read at 14:50 », « read on 28 Dec 20:02 ». */
 export const luA = (iso: string, maintenant: number): string => `read ${quand(moment(iso, maintenant))}`;
 
-/** Une coupure, sans inventer l'heure que Berlioz n'a pas. Le jour de la reprise ne se redit que s'il change. */
-export function direCoupure({ heure, reprise }: Faits["coupures"][number], maintenant: number): string {
+const COUPURE = {
+  service: "Service stopped",
+  "limite-usage": "Usage limit reached",
+  fournisseur: "Stopped by a Claude error",
+};
+
+/** Une coupure et sa cause, sans inventer l'heure que Berlioz n'a pas. Le jour de la reprise ne se redit que s'il change. */
+export function direCoupure({ heure, reprise, cause }: Faits["coupures"][number], maintenant: number): string {
   const arret = moment(heure ?? "", maintenant);
   const retour = moment(reprise ?? "", arret ? Date.parse(heure!) : maintenant);
-  return `Service stopped ${arret ? quand(arret) : "at an unknown time"}${retour ? `, resumed ${quand(retour)}` : ""}.`;
+  return `${COUPURE[cause ?? "service"] ?? "Stopped"} ${arret ? quand(arret) : "at an unknown time"}${retour ? `, resumed ${quand(retour)}` : ""}.`;
 }
 
 /** Une donnée gardée quand sa relecture échoue ne passe jamais pour fraîche. */

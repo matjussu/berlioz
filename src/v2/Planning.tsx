@@ -56,10 +56,10 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
               <div role="rowheader">
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
-                  <Avatar nom={agent.nom} taille={32} etat={agent.etat} />
+                  <Avatar nom={agent.nom} taille={32} agent={agent} />
                   <span className="min-w-0">
                     <span className="v2-planning-nom"><Nom>{nomDe(agent)}</Nom></span>
-                    {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat etat={agent.etat} />}
+                    {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat agent={agent} />}
                     {perimee && <span className="v2-refus block">{neSeRelitPlus(perimee, t)}</span>}
                   </span>
                 </button>

@@ -4,7 +4,7 @@
 
 import type { Prise } from "../client";
 import { aQui, quand } from "../horaire";
-import type { Agenda, Aujourdhui, Automatisation, Capot, Cible, Compris, Emails, Examen, FicheAgent, Geste, Horaire, Jauge, Lien, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
+import type { Abime, Agenda, Aujourdhui, Automatisation, Capot, Cible, Compris, Emails, Examen, FicheAgent, Geste, Horaire, Interruption, Jauge, Lien, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 17,
@@ -53,7 +53,7 @@ const FICHES = (): FicheAgent[] => [
   fiche("website-2", { projet: "website", etat: "t-attend", depuis: ilYA(41), activite: [], question: QUESTION }),
   fiche("work-3", { depuis: ilYA(95) }),
   fiche("shop-4", { projet: "shop", etat: "eteint", depuis: ilYA(3180), jauge: null }),
-  fiche("report-1", { interruption: { cause: "programme-arrete", quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null, erreur: null }, projet: "report", etat: "interrompu", depuis: ilYA(18) }),
+  fiche("report-1", { interruption: { cause: "programme-arrete", quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null, erreur: null, detail: null, retour: null, reprise_prevue: null }, projet: "report", etat: "interrompu", depuis: ilYA(18) }),
 ];
 
 /** Le cas `persistants` : deux agents que l'utilisateur garde, l'un allumé, l'autre éteint. */
@@ -338,6 +338,8 @@ type Depart = {
   /** Pareil pour les images collées, en base64. */
   images?: string[];
   reglages?: (r: Reglages) => Reglages;
+  /** Les fichiers que le service dit abîmés. */
+  abimes?: Abime[];
   cartes?: Record<string, { x: number; y: number }>;
   notes?: Note[] | ((l: Note[]) => Note[]);
   liens?: Lien[] | ((l: Lien[]) => Lien[]);
@@ -349,7 +351,17 @@ type Depart = {
   /** Vrai : la liaison ne se fait pas. */
   coupe?: boolean;
 };
-const GESTES = { lire: L, ecrire: E, commit: C, deleguer: D, il_y_a: ilYA, suite: gestes } as const;
+/** Un tour coupé il y a dix-huit minutes, avec les phrases du vrai service (contrat, section 4). */
+const PHRASES = {
+  "limite-usage": ["Usage limit reached.", "You've hit your session limit"],
+  fournisseur: ["Claude can't be reached, or is having problems.", "API Error: 529 Overloaded. This is a server-side issue, usually temporary. Try again in a moment."],
+  memoire: ["The computer ran out of memory and stopped this agent. Close something, then turn it on again.", null],
+} as const;
+const arret = (cause: keyof typeof PHRASES, plus: Partial<Interruption> = {}): Interruption => ({
+  cause, quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null,
+  erreur: PHRASES[cause][0], detail: PHRASES[cause][1], retour: null, reprise_prevue: null, essai: null, essais: null, expliquee: true, ...plus,
+});
+const GESTES = { arret, lire: L, ecrire: E, commit: C, deleguer: D, il_y_a: ilYA, suite: gestes } as const;
 
 export function priseExemple(): Prise {
   const depart: Depart = ((window as unknown as { berliozDepart?: Depart }).berliozDepart ??= {});
@@ -397,7 +409,10 @@ export function priseExemple(): Prise {
       { nom: "Documentation", url: "https://example.invalid/an/address/long/enough/to/be/cut/on/the/screen?and=the&rest=too" },
     ],
     projets: [],
+    reprise_limite: true,
   };
+  /** Les reprises prévues, pour les rendre quand le réglage est remis. */
+  const prevues = new Map<string, Interruption>();
   if (depart.liens) reglages.liens = typeof depart.liens === "function" ? depart.liens(reglages.liens) : depart.liens;
   if (depart.reglages) reglages = depart.reglages(reglages);
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
@@ -431,7 +446,7 @@ export function priseExemple(): Prise {
   /** Un événement nu, pour faire relire l'écran : `annoncer("mission.change", { agent: "shop-5" })`. Avec
    *  `berliozDepart.refus = { "mission.lire": "…" }` posé juste avant, la relecture échoue. */
   const annoncer = (event: string, params: object = {}) => dire({ event, params });
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { annoncer, message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, boucler, rendre: () => (depart.coupe = false), alerter };
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { arret, il_y_a: ilYA, annoncer, message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, boucler, rendre: () => (depart.coupe = false), alerter };
   let notes: Note[] = neuve ? [] : [
     { id: "1", texte: "Read the copy of the home page", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Order boxes", fait: false, creee: ilYA(200) },
@@ -577,6 +592,17 @@ export function priseExemple(): Prise {
         if (p.dossier_projets && !String(p.dossier_projets).startsWith("/")) return refuser(`Berlioz can't find the folder ${p.dossier_projets}. Choose one that exists, with its full path.`);
         if (((p.principal as Reglages["principal"])?.nom ?? "").length > 40) return refuser("This name is too long. Keep it under 41 characters.");
         reglages = { ...reglages, ...p };
+        // Comme le vrai : les heures de reprise partent ou reviennent, une fiche à la fois.
+        if ("reprise_limite" in p)
+          agents = agents.map((a) => {
+            const i = a.interruption;
+            if (!i || !(i.reprise_prevue || prevues.has(a.nom))) return a;
+            if (i.reprise_prevue) prevues.set(a.nom, i);
+            const { reprise_prevue, essai, essais } = prevues.get(a.nom)!;
+            const suite = { ...a, interruption: { ...i, ...(reglages.reprise_limite ? { reprise_prevue, essai, essais } : { reprise_prevue: null, essai: null, essais: null }) } };
+            dire({ event: "agent.change", params: { agent: suite } });
+            return suite;
+          });
         dire({ event: "reglages.change", params: { reglages } });
         return reglages;
       case "automatisations.lister":
@@ -626,7 +652,7 @@ export function priseExemple(): Prise {
       case "capot.lire":
         return depart.capot ? depart.capot(capot(String(p.agent))) : capot(String(p.agent));
       case "service.etat":
-        return { version: "0", dossier: "/home/example/Berlioz", harnais: [{ nom: "claude-code", version: claude, minimum: "2.1.232", convient: claude === "2.1.358" }] };
+        return { version: "0", dossier: "/home/example/Berlioz", harnais: [{ nom: "claude-code", version: claude, minimum: "2.1.232", convient: claude === "2.1.358" }], abimes: depart.abimes ?? [] };
       case "terminal.attacher":
         return { tampon: (depart.terminal ?? ecran)(Number(p.colonnes)) };
       case "image.coller":

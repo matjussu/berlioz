@@ -22,14 +22,27 @@ export type Lien = { nom: string; url: string };
 
 /** Pourquoi un agent est `interrompu`. Un champ null : le service ne sait pas, la fenêtre n'en dit rien. */
 export type Interruption = {
-  cause: "programme-arrete" | "jamais-pret" | "pas-repris" | null;
+  /** `limite-usage` et `fournisseur` : Claude a coupé le tour, le programme vit encore. */
+  cause: "programme-arrete" | "jamais-pret" | "pas-repris" | "limite-usage" | "fournisseur" | "memoire" | null;
   quand: string | null;
   en_tour: boolean | null;
   /** Vrai ne dit pas que c'est lui qui a arrêté l'agent. */
   ordinateur_redemarre: boolean | null;
   code: number | null;
   signal: string | number | null;
+  /** La phrase à montrer. */
   erreur: string | null;
+  /** Ce que Claude Code a écrit lui-même. */
+  detail?: string | null;
+  /** Quand la limite revient. */
+  retour?: string | null;
+  /** Quand Berlioz relancera l'agent ; null : il ne repartira pas seul. */
+  reprise_prevue?: string | null;
+  /** Essai après une panne : « try 2 of 3 ». Remplis seulement quand il est prévu. */
+  essai?: number | null;
+  essais?: number | null;
+  /** Faux sur la première des deux fiches d'un arrêt : la raison et la reprise suivent. Absent : complète. */
+  expliquee?: boolean;
 };
 
 /** Ce que `dossier.examiner` dit d'un dossier avant d'y ouvrir un agent : des noms et des chemins. */
@@ -71,7 +84,9 @@ export type FicheAgent = {
 
 /** `version` null : le programme est absent. `convient` faux avec une version : trop ancien. */
 export type Harnais = { nom: string; version: string | null; minimum: string; convient: boolean };
-export type EtatService = { version: string; dossier: string; harnais: Harnais[] };
+/** Un fichier de Berlioz qu'il n'arrive plus à lire. `message` : la phrase à montrer. */
+export type Abime = { quoi: "agent" | "mission" | "automatisation"; nom: string; fichier: string; message: string };
+export type EtatService = { version: string; dossier: string; harnais: Harnais[]; abimes?: Abime[] };
 
 export type EtatTache = "a-faire" | "en-cours" | "t-attend" | "fait";
 export type Tache = { etat: EtatTache; texte: string };
@@ -88,7 +103,7 @@ export type Faits = {
   equipiers: { nom: string; role: string | null; etat: string }[];
   /** Les arrêts du service pendant un tour, le plus ancien d'abord. `heure` null : tué sans pouvoir la noter.
    *  `reprise` null : Berlioz ne lui a pas dit de reprendre. */
-  coupures: { heure: string | null; reprise: string | null }[];
+  coupures: { heure: string | null; reprise: string | null; cause?: "service" | "limite-usage" | "fournisseur" }[];
   close: string | null;
 };
 
@@ -110,6 +125,8 @@ export type Reglages = {
   principal: { nom?: string | null; dossier?: string | null } | null;
   liens: Lien[];
   projets: string[];
+  /** Relancer seul un agent coupé par sa limite d'usage ou par une panne de Claude. Absent : oui. */
+  reprise_limite?: boolean;
 };
 
 /** `capot.lire` : ce que la session d'un agent a chargé. null : pas encore connu. */

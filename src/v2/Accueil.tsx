@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { depuisQuand, dernierGeste, estAllume, estPersistant, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, tenirOrdre, type LigneAccueil } from "./agents";
+import { depuisQuand, dernierGeste, estAllume, estPersistant, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, phraseReprise, tenirOrdre, type LigneAccueil } from "./agents";
 import { Avatar } from "./Avatar";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { CreerAgent, type Neuf } from "./CreerAgent";
@@ -58,6 +58,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
 }) {
   const depuis = depuisQuand(agent);
   const arret = phraseInterruption(agent.interruption, t);
+  const reprise = phraseReprise(agent.interruption, t);
   return (
     <>
       <li
@@ -68,7 +69,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
         className={`rk-flotte-ligne v2-ligne${sous ? " v2-ligne--sous" : ""}`}
       >
         <button type="button" aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
-          <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} etat={agent.etat} />
+          <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} agent={agent} />
           <span className="min-w-0">
             <span className="v2-ligne-tete">
               <span className="rk-flotte-nom block uppercase" title={nomDe(agent)}>
@@ -93,7 +94,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
           </span>
         </button>
         <span id={`etat-${agent.nom}`} className="v2-ligne-etat">
-          <PuceEtat etat={agent.etat} />
+          <PuceEtat agent={agent} />
         </span>
         <span className="v2-ligne-trace">
           {agent.etat === "t-attend" ? (
@@ -109,6 +110,8 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
             <>
               <Rallumer nom={agent.nom} onRallumer={onRallumer} />
               {arret && <span className="v2-ligne-question v2-ligne-raison" title={arret}>{arret}</span>}
+              {/* À l'étroit, la phrase s'efface : l'heure reste. */}
+              {reprise && <span className="v2-ligne-reprise">{reprise}</span>}
             </>
           ) : (
             estAllume(agent) ? <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} /> : <Rallumer nom={agent.nom} onRallumer={onRallumer} />

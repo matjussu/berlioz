@@ -33,6 +33,7 @@ export const titre = "Réglages";
 export const etats = [
   { famille: "Général" },
   { nom: "general", variantes: [SOMBRE, PETIT], ancre, voir: "[data-lien]", montre: "Le dossier des projets, l'agent principal, les liens de l'accueil, l'apparence. Chaque réglage s'enregistre à part.", vrai: "Un clic sur « Settings »." },
+  { nom: "reprise-limite-coupee", variantes: [], ancre, poser: ensuite(clic('[data-champ="reprise-limite"] button:text-is("Off")'), attendre('[data-champ="reprise-limite"] button:text-is("Off")[aria-pressed="true"]')), voir: '[data-champ="reprise-limite"]', montre: "La relance après une limite d'usage ou une panne, coupée.", vrai: "Un clic sur l'interrupteur." },
   { nom: "sans-principal", cas: "sans-principal", ancre, voir: '[data-creer="principal"]', montre: "Pas d'agent principal : le formulaire de création est déjà là, sans clic.", vrai: "Premier lancement, ou agent principal jamais créé." },
   { nom: "principal-refuse", cas: "sans-principal", ancre, poser: ensuite(ecrire('[data-creer="principal"] [data-champ="nom"] input', "The one who follows all of my missions for me"), clic('[data-creer="principal"] button[type="submit"]')), voir: '[data-creer="principal"] .v2-refus', montre: "Création refusée : la raison sous les champs.", vrai: "Un nom de plus de quarante caractères." },
   { nom: "dossier-parcourir", ancre, poser: ensuite(clic('[data-action="parcourir"]'), attendre("[data-dossier]")), voir: "[data-dossier]", montre: "Choisir le dossier des projets en parcourant l'ordinateur.", vrai: "« Browse »." },

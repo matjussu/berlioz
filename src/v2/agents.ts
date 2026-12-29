@@ -3,6 +3,14 @@
 import { rendezVous } from "./horaire.ts";
 import type { EtatAgent, FicheAgent, Geste, Interruption, Jauge, Mission, TypeAgent } from "./types.ts";
 
+/** Coupé par Claude, et il n'y a rien à faire : Berlioz le relancera, ou n'a pas encore dit s'il le fera. */
+export const attendReprise = (a: Pick<FicheAgent, "etat" | "interruption">): boolean =>
+  a.etat === "interrompu" && !!a.interruption && (!!a.interruption.reprise_prevue || a.interruption.expliquee === false);
+
+/** La seconde fiche n'est pas venue (service arrêté entre les deux) : la première vaut pour complète, si elle est toujours là. */
+export const conclure = (agents: FicheAgent[], nom: string, i: Interruption): FicheAgent[] =>
+  agents.map((a) => (a.nom === nom && a.interruption === i ? { ...a, interruption: { ...i, expliquee: true } } : a));
+
 /** Les trois groupes de l'accueil : ce qui attend un geste de l'utilisateur, ce qui
  *  travaille, ce qui est prêt. */
 const GROUPE: Record<EtatAgent, number> = {
@@ -14,6 +22,9 @@ const GROUPE: Record<EtatAgent, number> = {
   eteint: 2,
 };
 
+/** Celui que Berlioz relancera reste avec ceux qui travaillent : son tour est en cours et repartira seul. */
+const groupeDe = (a: FicheAgent): number => (attendReprise(a) ? GROUPE.travaille : GROUPE[a.etat]);
+
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   demarre: "Starting",
   travaille: "Working",
@@ -22,6 +33,12 @@ export const LIBELLE_ETAT: Record<EtatAgent, string> = {
   eteint: "Off",
   interrompu: "Interrupted",
 };
+
+/** Le mot de la puce : coupé par Claude ne se lit pas comme un programme mort. */
+export function libelleEtat(a: Pick<FicheAgent, "etat" | "interruption">): string {
+  const cause = a.etat === "interrompu" ? a.interruption?.cause : null;
+  return cause === "limite-usage" ? "Usage limit" : cause === "fournisseur" ? "Claude error" : LIBELLE_ETAT[a.etat];
+}
 
 export const LIBELLE_TYPE: Record<TypeAgent, string> = {
   principal: "Main agent",
@@ -50,9 +67,20 @@ export const nomParmi = (agents: FicheAgent[], nom: string): string => {
 /** Depuis quand il est dans cet état. Un agent interrompu : l'heure de l'arrêt, si elle est connue. */
 export const depuisQuand = (a: FicheAgent): string | null => (a.etat === "interrompu" ? (a.interruption?.quand ?? null) : a.depuis);
 
+/** « Resumes at 21:42 », « Resumes tomorrow at 09:00 », « Try 2 of 3 at 14:35 » : l'heure donnée par le service, ou null. */
+export function phraseReprise(i: Interruption | null | undefined, maintenant: number): string | null {
+  const moment = i?.reprise_prevue && rendezVous(i.reprise_prevue, maintenant).replace(/^today /, "");
+  return moment ? `${i.essai && i.essais ? `Try ${i.essai} of ${i.essais}` : "Resumes"} ${moment}` : null;
+}
+
+/** Ces arrêts ont leur phrase entière dans `erreur` : l'heure et le tour coupé n'y ajoutent rien. */
+const DITS = ["limite-usage", "fournisseur", "memoire"];
+
 /** Ce que Berlioz sait de l'arrêt d'un agent, en phrases ; null quand il ne sait rien. */
 export function phraseInterruption(i: Interruption | null | undefined, maintenant: number): string | null {
   if (!i) return null;
+  const reprise = phraseReprise(i, maintenant);
+  if (i.erreur && DITS.includes(i.cause ?? "")) return reprise ? `${i.erreur} ${reprise}.` : i.erreur;
   const moment = [i.quand && rendezVous(i.quand, maintenant), i.cause === "jamais-pret" ? "before it was ready" : i.en_tour && "halfway through"].filter(Boolean).join(", ");
   // L'erreur d'abord : elle dit quoi faire, et la ligne de l'accueil peut couper la fin.
   const phrases = [
@@ -93,7 +121,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
       const equipiers = tetes.has(agent.nom)
         ? visibles.filter((a) => a.type === "equipier" && a.parent === agent.nom).sort((a, b) => a.nom.localeCompare(b.nom, "en", { numeric: true }))
         : [];
-      return { agent, equipiers, groupe: equipiers.some((e) => GROUPE[e.etat] === 0) ? 0 : GROUPE[agent.etat] };
+      return { agent, equipiers, groupe: equipiers.some((e) => groupeDe(e) === 0) ? 0 : groupeDe(agent) };
     })
     .sort(
       (a, b) =>

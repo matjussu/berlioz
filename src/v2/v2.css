@@ -153,12 +153,14 @@
 .v2-ligne--sous .rk-flotte-nom { font-size: 11.5px; }
 .v2-ligne--sous .v2-sismo { height: 32px; }
 .v2-ligne-etat { display: flex; }
-/* L'état est un mot. L'orange plein est pour ce qui attend une réponse, son contour pour un arrêt. */
+/* L'état est un mot. L'orange plein est pour ce qui attend une réponse, son contour pour un arrêt
+ * qui attend un geste. Une limite dont Berlioz relancera l'agent n'attend rien : trait neutre. */
 .v2-ligne .v2-puce { padding: 4px 0; border-color: transparent; background: none; color: var(--rk-dim); opacity: 1; }
 .v2-ligne .v2-puce > span:last-child { padding: 0; background: none; }
 .v2-ligne .v2-puce[data-etat="travaille"] { color: var(--rk-text); }
 .v2-ligne .v2-puce[data-etat="t-attend"] { padding: 4px 9px; background: var(--rk-accent); color: var(--rk-accent-fg); }
 .v2-ligne .v2-puce[data-etat="interrompu"] { padding: 4px 9px; border-color: var(--rk-accent); color: var(--rk-accent-txt); }
+.v2-ligne .v2-puce[data-pause] { border-color: var(--rk-rule); color: var(--rk-text); }
 /* L'onde a sa place à droite de l'axe, sur toutes les lignes : posée dessus, elle
  * cachait les gestes de la dernière minute. */
 .v2-sismo { margin-right: 40px; }
@@ -170,6 +172,7 @@
 .v2-ligne-geste { position: relative; z-index: 1; flex: none; padding: 7px 13px; }
 .v2-ligne-question { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; line-height: 1.35; }
 .v2-ligne-raison { font-size: 13.5px; font-weight: 400; color: var(--rk-dim); }
+.v2-ligne-reprise { display: none; font-size: 12.5px; white-space: nowrap; }
 .v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
 .v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 66px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--filet); font-size: 14px; }
@@ -236,6 +239,8 @@
   .v2-ligne, .v2-sans-principal, .v2-lancer > :is(p, form, .v2-regard), .v2-deux-choix > button { padding-inline: 18px; }
   .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
   .v2-ligne-question, .v2-ligne-duree { display: none; }
+  .v2-ligne-trace:has(.v2-ligne-reprise) { flex-wrap: wrap; gap: 4px 14px; }
+  .v2-ligne-reprise { display: block; }
 }
 @container (max-width: 520px) {
   .v2-lignes { grid-template-columns: minmax(0, 1fr) auto; }
@@ -402,6 +407,10 @@ p.v2-terminer { justify-content: flex-start; }
   color: var(--rk-accent-fg);
   font-size: 12.5px;
 }
+div.v2-avis { display: block; }
+.v2-avis > [data-detail] { display: -webkit-box; overflow: hidden; margin-top: 3px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+/* Rien à faire : pas d'orange. */
+.v2-avis--calme { border-bottom: 1px solid var(--rk-rule); background: var(--rk-panel); color: var(--rk-text); }
 
 .v2-pied { display: grid; flex: none; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--rk-rule); background: var(--rk-footer); }
 .v2-pied > div { min-width: 0; padding: 10px 18px; border-right: 1px solid var(--rk-rule); }
@@ -619,6 +628,7 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-lien-gestes { display: flex; flex: none; gap: 6px; }
 .v2-lien-gestes .rk-btn-2 { padding: 5px 10px; }
 .v2-choix { display: inline-flex; border: 1px solid var(--rk-rule); }
+#reprise-limite + .v2-choix { margin-top: 7px; }
 .v2-choix button { padding: 9px 22px; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
 .v2-choix button + button { border-left: 1px solid var(--rk-rule); }
 .v2-choix button:hover { background: var(--rk-sel); }
@@ -730,6 +740,12 @@ p.v2-terminer { justify-content: flex-start; }
   color: var(--rk-accent-fg);
   font-size: 13px;
 }
+/* Reste longtemps, ou redit une ligne de l'accueil : pas d'orange en plus. */
+.v2-bandeau--calme { justify-content: space-between; background: var(--rk-panel); color: var(--rk-text); }
+.v2-abime { overflow-wrap: anywhere; user-select: text; }
+div.v2-abime { display: block; }
+.v2-abime ul { overflow: auto; max-height: 22vh; margin-top: 8px; }
+.v2-abime li + li { margin-top: 6px; }
 /* Le branchement prend d'ordinaire quelques millisecondes : le dire tout de suite clignoterait. */
 .v2-tardif { animation: v2-tardif 0s .8s both; }
 @keyframes v2-tardif { from { visibility: hidden; } to { visibility: visible; } }

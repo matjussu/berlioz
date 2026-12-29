@@ -166,12 +166,12 @@ function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: 
   return (
     <li>
       <button type="button" data-mission={mission.agent} disabled={!agent} onClick={() => agent && onOuvrir(agent.nom)} className="v2-mission-ouverte">
-        <Avatar nom={mission.agent} taille={24} etat={agent?.etat ?? "eteint"} />
+        <Avatar nom={mission.agent} taille={24} agent={agent} />
         <span className="v2-mission-titre">
           <strong title={nom}>{nom}</strong>
           <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>
         </span>
-        {agent && <PuceEtat etat={agent.etat} />}
+        {agent && <PuceEtat agent={agent} />}
       </button>
     </li>
   );
