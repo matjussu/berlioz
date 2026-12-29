@@ -34,6 +34,7 @@ export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fen
     "service.etat": () => etat(),
     "agents.lister": () => agents.lister(),
     "agent.ouvrir": (p) => agents.ouvrir(p),
+    "agent.nommer": (p) => agents.nommer(nom(p), p.nom_affiche),
     "agent.eteindre": (p) => agents.eteindre(nom(p)),
     "agent.rallumer": (p) => agents.rallumer(nom(p)),
     "agent.ecrire": async (p) => { await agents.ecrire(nom(p), texte(p, "texte"), { entree: p.entree !== false, devant: true }); },

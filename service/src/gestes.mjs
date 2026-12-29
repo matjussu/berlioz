@@ -76,12 +76,12 @@ export async function etat({ dossier }) {
   const s = await enMarche(l);
   if (!s) return { marche: false, dossier: l.dossier, texte: `Berlioz isn't running on ${l.dossier}.` };
   const [service, agents] = [await demander(s, "service.etat"), await demander(s, "agents.lister")];
-  const fiches = agents.map(({ nom, type, etat, question }) => ({ nom, type, etat, question }));
+  const fiches = agents.map(({ nom, nom_affiche, type, etat, question }) => ({ nom, nom_affiche, type, etat, question }));
   return {
     marche: true, dossier: l.dossier, pid: s.pid, port: s.port, version: service.version, harnais: service.harnais, agents: fiches,
     texte: [`Berlioz is running on ${l.dossier} (process ${s.pid}, port ${s.port}).`,
       ...service.harnais.map((h) => `${h.nom === "claude-code" ? "Claude Code" : h.nom}: ${h.version ?? "missing"}${h.version && !h.convient ? `, too old: update it to ${h.minimum} or later` : ""}.`),
-      ...fiches.map((f) => `  ${f.nom}: ${ETATS[f.etat] ?? f.etat}${f.question ? `, “${f.question}”` : ""}`)].join("\n"),
+      ...fiches.map((f) => `  ${f.nom}${f.nom_affiche === f.nom ? "" : ` (${f.nom_affiche})`}: ${ETATS[f.etat] ?? f.etat}${f.question ? `, “${f.question}”` : ""}`)].join("\n"),
   };
 }
 

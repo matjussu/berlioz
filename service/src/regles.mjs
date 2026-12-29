@@ -88,7 +88,7 @@ export class Regles {
 
   lireFiche(nom) {
     const fiche = this.agents.fiche(nom);
-    if (!fiche.mission) throw new ErreurRequete(`${nom} has no mission.`);
+    if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission.`);
     const { texte, ...sections } = this.#lire(fiche);
     return { faits: this.faits(fiche), texte, sections };
   }
@@ -258,6 +258,17 @@ export class Regles {
     }
   }
 
+  // Le « + » d'Aujourd'hui. Berlioz lit l'agenda sans pouvoir y ecrire : l'agent principal ajoute l'evenement avec
+  // ses propres acces. Sans [Berlioz] devant : c'est la demande de l'utilisateur, il doit y donner suite.
+  async demanderEvenement(texte, options = {}) {
+    const t = texte.trim();
+    if (!t) throw new ErreurRequete("Write the event first, with its day and time.");
+    const p = this.principal();
+    if (!p) throw new ErreurRequete("There is no main agent yet. Create it first: it adds events to your calendar with its own access.");
+    await this.agents.ecrire(p.nom, `Ajoute cet événement à mon agenda, avec tes propres accès : ${t}`, { devant: true, ...options });
+    return { agent: p.nom };
+  }
+
   // Une commande a pu s'arreter au milieu : la relancer sans regarder pourrait la faire deux fois.
   direCoupure(fiche, si) {
     // Hors de la file : ce qui y est deja attend justement cette relance.
@@ -306,8 +317,8 @@ export class Regles {
 
   async terminer(nom) {
     let fiche = this.agents.fiche(nom);
-    if (!fiche.mission) throw new ErreurRequete(`${nom} has no mission to finish.`);
-    if (this.estClose(fiche)) throw new ErreurRequete(`The mission of ${nom} is already closed.`);
+    if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission to finish.`);
+    if (this.estClose(fiche)) throw new ErreurRequete(`The mission of ${fiche.nom_affiche} is already closed.`);
     if (this.#clotures.has(nom)) return;
     // Un agent sans fin ne doit pas de compte rendu ; un compte rendu deja complet ne se redemande pas.
     if (this.faits(fiche).sans_fin || (fiche.etat !== "travaille" && !this.#manquePourClore(fiche).length)) {

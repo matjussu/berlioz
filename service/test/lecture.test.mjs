@@ -109,9 +109,13 @@ test("reglages : un principal deja cree ne change pas de nom", () => {
   let deja = null;
   const { "reglages.ecrire": ecrire } = gestesReglages(l, () => {}, () => deja);
   ecrire({ principal: { nom: "vera" } });
-  deja = { nom: "vera", dossier: l.dossier };
+  deja = { nom: "vera", nom_affiche: "Vera la veille", dossier: l.dossier };
   ecrire({ principal: { nom: "vera", dossier: l.dossier }, liens: [] });
   assert.throws(() => ecrire({ principal: { nom: "vera", dossier: l.agents } }), /works in/);
-  for (const principal of [{ nom: "autre" }, { dossier: l.dossier }, null]) assert.throws(() => ecrire({ principal, liens: [{ nom: "a", url: "https://a.fr" }] }), /is called vera/);
+  for (const nom of ["autre", "Main"]) assert.throws(() => ecrire({ principal: { nom }, liens: [{ nom: "a", url: "https://a.fr" }] }), /is called Vera la veille/);
+  // Son nom affiche, ou aucun nom : rien n'est demande.
+  ecrire({ principal: { nom: "Vera la veille" } });
+  ecrire({ principal: { dossier: l.dossier } });
+  ecrire({ principal: { nom: "vera", dossier: l.dossier } });
   assert.deepEqual(JSON.parse(fs.readFileSync(l.reglages, "utf8")), { principal: { nom: "vera", dossier: l.dossier }, liens: [] });
 });
