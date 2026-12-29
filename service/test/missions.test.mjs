@@ -216,6 +216,52 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
   assert.match((await revenir()).tapes[0], /Reprends/);
 });
 
+test("agent coupe : jamais libre avant sa relance, et rien ne lui est remis avant elle", async () => {
+  const revenir = async ({ patience = 10_000, saisie = true, pendant = () => {} } = {}) => {
+    const m = monterRegles();
+    const { nom } = m.ouvrir({ type: "travail" });
+    m.dire("message", { auteur: "utilisateur", debut: "x" }, m.h.lances[0]);
+    const n = monterRegles({ l: m.l, patience });
+    n.h.libre = false;
+    const reprise = n.agents.reprendreTous();
+    await attendre(() => n.h.lances.length === 1);
+    const t = n.h.lances[0];
+    pendant(n, nom);
+    n.dire("allume", { source: "resume" });
+    n.dire("attend");
+    await reprise;
+    await new Promise((r) => setTimeout(r, 300));
+    n.h.libre = saisie;
+    const etats = () => n.evenements.filter(([e, p]) => e === "agent.change" && p.agent.nom === nom).map(([, p]) => p.agent.etat);
+    return { n, nom, t, etats };
+  };
+  // Un message de Berlioz deja en file, et une automatisation : tous deux attendent la relance.
+  const un = await revenir({ pendant: (n, nom) => { n.regles.prevenir(nom, "[Berlioz] Un courrier"); n.agents.ecrire(nom, "Une automatisation", { sansQuestion: true, patience: 10_000 }); } });
+  await attendre(() => /courrier/.test(un.t.tape) && /automatisation/.test(un.t.tape));
+  assert.match(un.t.tape, /^\[Berlioz\] Le service a redémarré/);
+  assert.equal(un.t.tape.match(/Le service a redémarré/g).length, 1);
+  un.n.dire("message", { auteur: "berlioz" }, un.t);
+  assert.deepEqual(un.etats(), ["demarre", "travaille"]);
+  un.n.dire("fin-de-tour", { relance: true }, un.t);
+  assert.equal(un.etats().at(-1), "libre");
+
+  // La relance ne passe pas (un brouillon tient la saisie) : l'etat vrai est dit, et la suite n'est pas bloquee.
+  const deux = await revenir({ patience: 200, saisie: false });
+  await attendre(() => deux.etats().at(-1) === "libre");
+  assert.deepEqual([deux.etats(), deux.n.alertes()], [["demarre", "travaille", "libre"], ["message-non-remis"]]);
+  deux.n.h.libre = true;
+  await deux.n.regles.prevenir(deux.nom, "[Berlioz] Un courrier");
+  assert.match(deux.t.tape, /^\[Berlioz\] Un courrier/);
+
+  // L'utilisateur, lui, n'attend pas, et son message remplace la relance.
+  const trois = await revenir({ saisie: false });
+  trois.n.h.libre = true;
+  await trois.n.agents.ecrire(trois.nom, "Laisse tomber", { devant: true });
+  trois.n.dire("message", { auteur: "utilisateur" }, trois.t);
+  trois.n.dire("fin-de-tour", { relance: true }, trois.t);
+  assert.equal(trois.etats().at(-1), "libre");
+});
+
 test("cloture : compte rendu reclame, controle, recopie ; agent et equipier eteints", async () => {
   const m = monterRegles({ projet: true });
   const p = m.ouvrir({ type: "principal" });

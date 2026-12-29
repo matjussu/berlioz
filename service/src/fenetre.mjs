@@ -36,7 +36,7 @@ export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fen
     "agent.ouvrir": (p) => agents.ouvrir(p),
     "agent.eteindre": (p) => agents.eteindre(nom(p)),
     "agent.rallumer": (p) => agents.rallumer(nom(p)),
-    "agent.ecrire": async (p) => { await agents.ecrire(nom(p), texte(p, "texte"), { entree: p.entree !== false }); },
+    "agent.ecrire": async (p) => { await agents.ecrire(nom(p), texte(p, "texte"), { entree: p.entree !== false, devant: true }); },
     // Le tampon et l'inscription se font dans le meme geste : ni trou, ni doublon.
     "terminal.attacher": (p, attaches) => {
       agents.tailler(nom(p), taille(p, "colonnes"), taille(p, "lignes"));

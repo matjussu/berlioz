@@ -260,9 +260,10 @@ export class Regles {
 
   // Une commande a pu s'arreter au milieu : la relancer sans regarder pourrait la faire deux fois.
   direCoupure(fiche, si) {
-    return this.prevenir(fiche.nom, "[Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
+    // Hors de la file : ce qui y est deja attend justement cette relance.
+    return this.#remettre(fiche.nom, "[Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
       "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer." +
-      (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), si);
+      (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), { si, devant: true });
   }
 
   // Le programme d'un agent a disparu.
@@ -376,20 +377,22 @@ export class Regles {
   // Ecrit dans le terminal d'un agent des que sa saisie est libre. Rend false s'il a fallu renoncer.
   // Rend true si l'agent l'a recu. `si` : renoncer sans bruit si ce n'est plus vrai au moment d'ecrire.
   prevenir(nom, texte, si = () => true) {
-    const file = (this.#files.get(nom) ?? Promise.resolve()).then(async () => {
-      try {
-        if (!(await this.agents.ecrire(nom, texte, { patience: this.patience, attendreAllume: true, si }))) return false;
-        this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""));
-        return true;
-      } catch (e) {
-        this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""), { remis: false });
-        this.noter(`message non remis à ${nom} : ${e.message}`);
-        this.emettre("alerte", { type: "message-non-remis", agent: this.agents.fiche(nom), texte });
-        return false;
-      }
-    });
+    const file = (this.#files.get(nom) ?? Promise.resolve()).then(() => this.#remettre(nom, texte, { si }));
     this.#files.set(nom, file);
     return file;
+  }
+
+  async #remettre(nom, texte, options) {
+    try {
+      if (!(await this.agents.ecrire(nom, texte, { patience: this.patience, attendreAllume: true, ...options }))) return false;
+      this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""));
+      return true;
+    } catch (e) {
+      this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""), { remis: false });
+      this.noter(`message non remis à ${nom} : ${e.message}`);
+      this.emettre("alerte", { type: "message-non-remis", agent: this.agents.fiche(nom), texte });
+      return false;
+    }
   }
 }
 
