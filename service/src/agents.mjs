@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { estPersistant } from "./courrier.mjs";
 import { enTour, estAllume, suivant, vieNeuve } from "./etats.mjs";
 import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import { PRINCIPAL, RESERVES, enNom, identifiant, lireNomAffiche, memeNom } from "./noms.mjs";
@@ -11,7 +12,7 @@ import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete, PERDU } from "./protocole.mjs";
 import { lireReglages } from "./reglages.mjs";
 
-const TYPES = ["principal", "travail", "equipier"];
+const TYPES = ["principal", "persistant", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
 const PRET_MS = 15_000;
 const DEMARRAGE_MS = 5000;
@@ -20,6 +21,7 @@ const RELANCE_MS = 10 * 60_000;
 const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
+const reel = (d) => { try { return fs.realpathSync(d); } catch { return null; } };
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const eteint = (a) => `${a.fiche.nom_affiche} is off. Turn it on first.`;
@@ -36,7 +38,7 @@ export class Agents {
     for (const nom of fs.readdirSync(lieux.agents)) {
       let fiche = null;
       try { fiche = lireJson(lieux.agent(nom).fiche); } catch (e) { noter(e.message); }
-      if (!fiche) continue;
+      if (!fiche || fiche.retire) continue;
       this.#ajouter(fiche);
     }
     this.#relireActivite();
@@ -82,7 +84,7 @@ export class Agents {
 
   // ---- vie d'un agent ----
 
-  ouvrir({ type, projet = null, parent = null, role = null, sans_fin = false, nom_affiche = null }) {
+  ouvrir({ type, projet = null, parent = null, role = null, nom_affiche = null, dossier: voulu = null }) {
     if (!TYPES.includes(type)) throw new ErreurRequete(PERDU);
     let affiche = lireNomAffiche(nom_affiche);
     let place;
@@ -93,8 +95,13 @@ export class Agents {
       const { nom, dossier } = lireReglages(this.lieux).principal ?? {};
       affiche ??= lireNomAffiche(nom) ?? PRINCIPAL.nom_affiche;
       const choisi = identifiant(affiche);
-      place = { nom: !choisi || RESERVES.includes(choisi) ? PRINCIPAL.nom : choisi, dossier: dossier || this.lieux.dossier, projet: null, parent: null };
-      if (this.#agents.has(place.nom)) throw new ErreurRequete(`Another agent is already called ${place.nom}. Choose another name for the main agent in the settings.`);
+      place = { nom: !choisi || RESERVES.includes(choisi) ? PRINCIPAL.nom : choisi, dossier: this.#dossierLibre(voulu || dossier || this.lieux.dossier), projet: null, parent: null };
+      if (this.#pris(place.nom)) throw new ErreurRequete(`Another agent is already called ${place.nom}. Choose another name for the main agent in the settings.`);
+    } else if (type === "persistant") {
+      if (!affiche) throw new ErreurRequete("Give this agent a name first.");
+      if (!voulu) throw new ErreurRequete("Choose the folder this agent will work in.");
+      const choisi = identifiant(affiche);
+      place = { nom: choisi ? this.#identifier(choisi) : this.#numeroter("agent"), dossier: this.#dossierLibre(voulu), projet: null, parent: null };
     } else if (type === "equipier") {
       if (!parent) throw new ErreurRequete("Choose the agent this teammate will help.");
       const p = this.#trouver(parent).fiche;
@@ -117,7 +124,7 @@ export class Agents {
     fs.mkdirSync(this.lieux.agent(fiche.nom).dossier, { mode: 0o700, recursive: true });
     const a = this.#ajouter(fiche);
     try {
-      if (type === "travail") fiche.mission = this.regles?.ouvrirMission(fiche, { sansFin: sans_fin }) ?? null;
+      if (type === "travail") fiche.mission = this.regles?.ouvrirMission(fiche) ?? null;
       if (type === "equipier") this.regles?.ajouterEquipier(fiche, role);
       this.#demarrer(a, false);
     } catch (e) {
@@ -127,7 +134,22 @@ export class Agents {
       if (fiche.mission) fs.rmSync(fiche.mission, { recursive: true, force: true });
       throw e;
     }
-    return { ...a.fiche };
+    return { ...a.fiche, avertissement: this.#partage(fiche) };
+  }
+
+  // L'agent quitte Berlioz. Son dossier de travail n'est pas touche. Sa fiche reste dans `agents/`, marquee : son
+  // identifiant ne servira pas a un autre, a qui l'on attribuerait ses messages.
+  async retirer(nom) {
+    const a = this.#trouver(nom);
+    const { type, nom_affiche } = a.fiche;
+    if (type === "principal") throw new ErreurRequete(`${nom_affiche} is the main agent, and Berlioz needs one. You can turn it off, not remove it.`);
+    if (type !== "persistant") throw new ErreurRequete(`${nom_affiche} works on a mission. Finish the mission or turn the agent off: it leaves the list by itself.`);
+    await a.reprise?.catch(() => {});
+    await this.eteindre(nom);
+    ecrireJson(this.lieux.agent(nom).fiche, { ...a.fiche, retire: heure() });
+    a.desabonner?.();
+    this.#agents.delete(nom);
+    this.emettre("agent.retire", { nom });
   }
 
   // Seul le nom affiche change : dossiers, commandes et messages gardent l'identifiant. Vide : il y revient.
@@ -163,12 +185,11 @@ export class Agents {
     return { ...a.fiche };
   }
 
-  // Au demarrage du service : l'agent principal, les agents sans fin, et chaque agent qui etait
-  // allume reprend sa conversation, l'un apres l'autre pour ne pas tous les lancer dans la meme seconde.
+  // Au demarrage du service : chaque agent qui etait allume reprend sa conversation. Celui que l'utilisateur avait
+  // eteint le reste, l'agent principal compris. L'un apres l'autre pour ne pas tous les lancer dans la meme seconde.
   async reprendreTous() {
     for (const a of this.#agents.values()) {
-      const permanent = a.fiche.etat === "eteint" && this.regles?.estPermanent(a.fiche);
-      if (!(estAllume(a.fiche.etat) || permanent) || a.fiche.origine !== "berlioz" || a.terminal) continue;
+      if (!estAllume(a.fiche.etat) || a.fiche.origine !== "berlioz" || a.terminal) continue;
       try {
         this.#relireCoupure(a);
         await this.rallumer(a.fiche.nom);
@@ -534,12 +555,30 @@ export class Agents {
     return RESERVES.includes(racine) || this.#pris(racine) ? this.#numeroter(racine, 2) : racine;
   }
 
+  // Deux agents permanents dans un meme dossier ecriraient la meme memoire. Le dossier reel compte, pas son chemin.
+  #dossierLibre(dossier) {
+    const vrai = reel(dossier);
+    if (!vrai || !path.isAbsolute(dossier) || !fs.statSync(vrai).isDirectory()) throw new ErreurRequete("Berlioz can't find this folder. Choose another one.");
+    const deja = this.fiches().find((f) => estPersistant(f) && reel(f.dossier) === vrai);
+    if (deja) throw new ErreurRequete(`${deja.nom_affiche} already works in this folder. Choose another folder, or use that agent.`);
+    return dossier;
+  }
+
+  // Un agent permanent et un agent de travail peuvent partager un dossier, mais l'utilisateur doit le savoir.
+  #partage(fiche) {
+    if (fiche.type === "equipier") return null;
+    const vrai = reel(fiche.dossier);
+    const autre = this.fiches().find((f) => f.nom !== fiche.nom && f.type !== "equipier" && estPersistant(f) !== estPersistant(fiche)
+      && (estPersistant(f) || estAllume(f.etat)) && reel(f.dossier) === vrai);
+    return autre ? `${autre.nom_affiche} works in this folder too. They share its files, and whatever its settings start, such as a messaging channel, runs once for each of them.` : null;
+  }
+
   // Deux agents que l'utilisateur voit en meme temps ne portent pas le meme nom. Un agent de travail eteint, lui, ne
   // garde pas le sien.
   #refuserDoublon(affiche, sauf = null) {
     for (const a of this.#agents.values()) {
       const { nom, nom_affiche, type, etat } = a.fiche;
-      if (a === sauf || (etat === "eteint" && type !== "principal")) continue;
+      if (a === sauf || (etat === "eteint" && !estPersistant({ type }))) continue;
       if (memeNom(affiche, nom) || memeNom(affiche, nom_affiche)) throw new ErreurRequete(`Another agent is already called ${nom_affiche}. Choose another name.`);
     }
   }

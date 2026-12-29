@@ -27,7 +27,7 @@ const { verifier } = b;
 
 await b.jouer(async () => {
   fs.rmSync(RACINE, { recursive: true, force: true });
-  for (const d of [PROJET, path.join(RACINE, "principal"), ...[nommer("messages"), nommer("sans-fin")].map((p) => path.join(RACINE, "projets", p))]) preparerDossier(d);
+  for (const d of [PROJET, path.join(RACINE, "principal"), ...[nommer("messages")].map((p) => path.join(RACINE, "projets", p))]) preparerDossier(d);
   fs.mkdirSync(DOSSIER, { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: PROJET });
   fs.writeFileSync(path.join(PROJET, "a.txt"), "un\ndeux\ntrois\n");
@@ -149,16 +149,13 @@ await b.jouer(async () => {
   verifier(alertes.every((x) => x.agent.nom === B), "aucune alerte pour cette mission", JSON.stringify(alertes.map((x) => [x.type, x.agent.nom])));
   verifier(fs.existsSync(md), "la fiche reste dans missions/", md);
 
-  console.log("\n8. Le service redémarre : un agent sans fin revient, même éteint");
-  const S = (await ouvrir({ type: "travail", projet: nommer("sans-fin"), sans_fin: true })).nom;
-  await f.demander("agent.eteindre", { nom: S });
+  console.log("\n8. Le service redémarre : le principal revient, la mission close non");
   const allumages = (nom) => b.signaux(nom).filter((s) => s.signal === "allume").length;
-  const avantArret = Object.fromEntries([S, PRINCIPAL, A].map((nom) => [nom, allumages(nom)]));
+  const avantArret = Object.fromEntries([PRINCIPAL, A].map((nom) => [nom, allumages(nom)]));
   b.service.kill("SIGTERM");
   await b.service.sorti;
   b.lancerService();
-  verifier(await attendre(() => allumages(S) > avantArret[S], 20_000), "l'agent sans fin est rallumé", S);
-  verifier(await attendre(() => allumages(PRINCIPAL) > avantArret[PRINCIPAL], 5000), "le principal aussi");
+  verifier(await attendre(() => allumages(PRINCIPAL) > avantArret[PRINCIPAL], 20_000), "le principal est rallumé");
   verifier(allumages(A) === avantArret[A], "la mission close reste éteinte", A);
 });
 

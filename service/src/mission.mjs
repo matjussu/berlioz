@@ -1,5 +1,7 @@
 // La fiche de mission (contrat, section 3) : gabarit, lecture, controles, consignes. Module pur.
 
+import { appeler } from "./courrier.mjs";
+
 export const TITRES_COMPTE_RENDU = [
   "Ce que tu voulais", "Ce qui est fait", "Ce qui reste", "Les difficultés", "Les règles à revoir",
 ];
@@ -142,15 +144,28 @@ const BERLIOZ = "Les messages qui commencent par [Berlioz] viennent du programme
   "rien ne partira, et Berlioz te donnera l'adresse exacte à utiliser. " +
   "Un message [Berlioz] qui t'informe n'appelle aucune réponse ni aucun travail : prends-en note en une phrase.";
 
+const nommes = (fiches) => fiches.map((f) => `${appeler(f)}${f.type === "principal" ? ", l'agent principal" : ""}`).join(" ; ");
+const COURRIER = "Écris à un autre agent quand tu as quelque chose à lui demander ou à lui apprendre, pas pour accuser réception ni remercier : sans cela, vous vous répondriez sans fin. ";
+// La liste date de l'allumage : le refus de Berlioz donne celle du moment.
+const equipe = (autres) => (autres.length ? `Les agents permanents de l'utilisateur : ${nommes(autres)}. ` : "") +
+  "D'autres ont pu arriver depuis : si l'utilisateur en nomme un que tu ne connais pas, écris à ce nom, et Berlioz te dira à qui tu peux écrire. ";
+
 const chezLui = (fiche) => `Travaille dans ton dossier, ${fiche.dossier} : ne fouille pas le reste du disque. Ce que tu n'y trouves pas,`;
 
-export function consigne(fiche, { principal = null, role = null, chemin = null, projet: tenus = null } = {}) {
+export function consigne(fiche, { persistants = [], role = null, chemin = null, projet: tenus = null } = {}) {
+  const autres = persistants.filter((f) => f.nom !== fiche.nom);
+  const libre = `Avec SendMessage, tu peux écrire aux agents permanents et aux agents de travail, à personne d'autre. ${equipe(autres)}${COURRIER}`;
   const projet = fiche.projet ? ` sur le projet ${fiche.projet}` : "";
   if (fiche.type === "principal") {
     return `Tu es « ${fiche.nom} », l'agent principal de Berlioz : tu tiens l'intendance et la mémoire partagée. ` +
       "Berlioz t'annonce l'ouverture, la clôture et l'interruption des missions des agents de travail : tu en prends note, " +
       "sans faire leur travail, ni répondre à leurs questions, ni ouvrir leur fiche tant qu'on ne te le demande pas. " +
-      `Avec SendMessage, tu peux écrire aux agents de travail, à personne d'autre. ${BERLIOZ}`;
+      `${libre}${BERLIOZ}`;
+  }
+  if (fiche.type === "persistant") {
+    return `Tu es « ${fiche.nom_affiche} », un agent permanent de Berlioz ; pour les autres agents, ton nom est « ${fiche.nom} ». ` +
+      "L'utilisateur te garde d'un jour à l'autre : ton rôle, tes règles et ta mémoire sont ceux de ton dossier. " +
+      `Tu n'as ni fiche de mission ni compte rendu à tenir pour Berlioz. ${libre}${BERLIOZ}`;
   }
   if (fiche.type === "equipier") {
     return `Tu es « ${fiche.nom} », un équipier de Berlioz${projet}. Ton rôle : ${role || "aider ton agent de travail"}. ` +
@@ -166,7 +181,7 @@ export function consigne(fiche, { principal = null, role = null, chemin = null, 
       `Chaque décision de l'utilisateur sur le projet s'ajoute aussitôt à la fin de ${tenus.decisions}, une ligne : « - AAAA-MM-JJ : la décision ». ` +
       `Les maquettes, captures et prototypes vont dans ${tenus.artefacts}/. ` : "") +
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
-    `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers et à tes propres sous-agents, à personne d'autre. ` +
+    `Avec SendMessage, tu peux écrire aux agents permanents, à tes équipiers et à tes propres sous-agents, à personne d'autre. ${equipe(autres)}${COURRIER}` +
     'Un équipier est un autre agent, dans ton dossier, que l\'utilisateur voit et à qui il peut parler : pour en allumer un, lance la commande ' +
     'berlioz teammate "<son rôle, en un ou deux mots>", qui te rend son nom. ' +
     "Pour attendre une réponse de lui, écris-le sous « ## Attente » et termine ton tour, sans commande qui patiente : sa réponse te réveille. " +
