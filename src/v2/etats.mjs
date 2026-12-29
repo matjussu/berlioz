@@ -16,10 +16,10 @@ if (!ecrans.includes(ecran)) {
   console.error(`Quel écran ? ${ecrans.join(", ")}`);
   process.exit(2);
 }
-const { etats, manques, titre, note } = await import(`./etats/${ecran}.mjs`);
+const { etats, manques, titre, note, partout = [] } = await import(`./etats/${ecran}.mjs`);
 const sortie = path.resolve(values.sortie ?? path.join(os.tmpdir(), "berlioz-etats", ecran));
 
-const VARIANTES = { sombre: { sombre: true }, "1024x720": { largeur: 1024, hauteur: 720 } };
+const VARIANTES = { sombre: { sombre: true }, "1024x720": { largeur: 1024, hauteur: 720 }, "1024x720-sombre": { largeur: 1024, hauteur: 720, sombre: true } };
 const texte = [`# ${titre} : tous les états`, "", "Données d'exemple, à une date et une heure fixes. 1440 x 900 en clair, sauf mention.", ...(note ? ["", note] : [])];
 const vues = new Map();
 const rates = [];
@@ -28,7 +28,7 @@ let n = 0, prises = 0;
 await atelier(async (photographier) => {
   if (values.seul) fs.mkdirSync(sortie, { recursive: true });
   else dossierNeuf(sortie);
-  for (const { famille, renvoi, nom, montre, vrai, voir, variantes = [], ...image } of etats) {
+  for (const { famille, renvoi, nom, montre, vrai, voir, variantes = partout, ...image } of etats) {
     if (famille) {
       texte.push("", `## ${famille}`, "");
       if (renvoi) texte.push(`- (${renvoi})`);

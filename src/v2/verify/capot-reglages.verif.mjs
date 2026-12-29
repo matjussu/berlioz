@@ -56,7 +56,7 @@ try {
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   check(await page.evaluate(() => document.documentElement.classList.contains("dark")), "le mode sombre se choisit ici aussi");
   await page.locator('[data-page="accueil"]').click();
-  const barre = (await page.locator(".rk-reglette-lien").allTextContents()).map((t) => t.trim());
+  const barre = (await page.locator(".rk-reglette-lien:not([data-action])").allTextContents()).map((t) => t.trim());
   check(barre.join() === voulu.join(), "la barre de l'accueil suit");
   for (const largeur of [1440, 1024]) {
     await page.setViewportSize({ width: largeur, height: 720 });
@@ -84,14 +84,14 @@ try {
   await page.locator('[data-action="creer-principal"]').click();
   const nom = bloc.locator('[data-champ="nom"] input');
   const creer = bloc.getByRole("button", { name: "Create the main agent" });
-  await nom.fill("My Chief");
+  await nom.fill("The one who follows all of my missions for me");
   await creer.click();
   await bloc.getByRole("alert").waitFor();
-  check((await page.locator('[data-agent="My Chief"]').count()) === 0, "un nom refusé dit pourquoi, et ne crée rien");
-  await nom.fill("chief");
+  check((await page.locator('[data-agent^="the-one"]').count()) === 0, "un nom refusé dit pourquoi, et ne crée rien");
+  await nom.fill("My Chief");
   await creer.click();
-  await page.locator('[data-fiche="chief"]').waitFor();
-  check((await bloc.count()) === 0 && (await page.locator('[data-agent="chief"]').count()) === 1, "créé, il prend sa ligne et sa fiche s'ouvre");
+  await page.locator('[data-fiche="my-chief"]').waitFor();
+  check((await bloc.count()) === 0 && (await page.locator('[data-agent="my-chief"] .rk-flotte-nom').textContent()) === "My Chief", "créé, il garde le nom écrit, prend sa ligne et sa fiche s'ouvre");
   await page.locator('[data-page="reglages"]').click();
   check((await page.locator("[data-creer-principal]").count()) === 0, "et il ne se crée pas deux fois");
   check(s.consoleErrors.length === 0, "aucune erreur console");

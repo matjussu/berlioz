@@ -19,8 +19,22 @@ export type Geste = { heure: string; sens: "lecture" | "ecriture" | "delegation"
 export type Note = { id: string; texte: string; fait: boolean; creee: string };
 export type Lien = { nom: string; url: string };
 
+/** Pourquoi un agent est `interrompu`. Un champ null : le service ne sait pas, la fenêtre n'en dit rien. */
+export type Interruption = {
+  cause: "programme-arrete" | "jamais-pret" | "pas-repris" | null;
+  quand: string | null;
+  en_tour: boolean | null;
+  /** Vrai ne dit pas que c'est lui qui a arrêté l'agent. */
+  ordinateur_redemarre: boolean | null;
+  code: number | null;
+  signal: string | number | null;
+  erreur: string | null;
+};
+
 export type FicheAgent = {
+  /** L'identifiant : il ne change jamais, et ne se montre pas (voir `nomDe`). */
   nom: string;
+  nom_affiche: string;
   type: TypeAgent;
   dossier: string;
   projet: string | null;
@@ -32,6 +46,7 @@ export type FicheAgent = {
   question: string | null;
   /** L'agent qu'il attend, son tour fini ; il reste `travaille`. */
   attend: string | null;
+  interruption: Interruption | null;
   jauge?: Jauge | null;
   /** Les gestes des dix dernières minutes ; absent tant que le service ne les donne pas. */
   activite?: Geste[] | null;

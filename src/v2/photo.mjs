@@ -42,12 +42,14 @@ export async function atelier(faire) {
   await vite.listen();
   const base = `http://localhost:${vite.httpServer.address().port}/v2.html?exemple`;
   const { page: premiere, close } = await launchPage({ device: "desktop" });
+  // Un navigateur piloté cache ses barres de défilement : on les veut, une liste qui défile se voit à sa barre.
+  const navigateur = await premiere.context().browser().browserType().launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
 
   /** `cas` : la valeur de `?exemple`. `depart` : une fonction jouée dans la page, ce que le faux service
    *  montre dès l'ouverture (`Depart`, exemple/service.ts). `poser` : les gestes avant l'image.
    *  `souris` : par défaut dans le coin du compte des agents, où rien ne réagit au survol. */
   async function photographier(fichier, { cas = "", ancre = "", largeur = 1440, hauteur = 900, sombre, anime, heure = HEURE, souris = [largeur - 1, 1], depart, avant, poser, controler }) {
-    const contexte = await premiere.context().browser().newContext({
+    const contexte = await navigateur.newContext({
       viewport: { width: largeur, height: hauteur },
       deviceScaleFactor: 2,
       colorScheme: sombre ? "dark" : "light",
@@ -85,6 +87,7 @@ export async function atelier(faire) {
   try {
     await faire(photographier);
   } finally {
+    await navigateur.close();
     await close();
     await vite.close();
   }

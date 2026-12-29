@@ -9,6 +9,14 @@ const sur = (nom, onglet, puis) => async (page) => {
 };
 /** Le terminal attaché : il a pris le clavier. */
 const auClavier = (page) => page.locator(".xterm-helper-textarea:focus").waitFor({ state: "attached" });
+const collerImage = (taille) => async (page) => {
+  await auClavier(page);
+  await page.evaluate((n) => {
+    const d = new DataTransfer();
+    d.items.add(new File([new Uint8Array(n)], "image.png", { type: "image/png" }));
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+  }, taille);
+};
 const clic = (selecteur) => (page) => page.locator(selecteur).first().click();
 const bouton = (nom) => (page) => page.getByRole("button", { name: nom }).first().click();
 const descendre = async (page) => {
@@ -41,10 +49,10 @@ export const etats = [
   { nom: "service-coupe", avant: service("absent"), poser: sur("shop-5", null, async (p) => { await auClavier(p); await jouer("couper")(p); }), voir: "[data-coupure]", montre: "Le service ne répond plus : tout passe en gris, le terminal garde son dernier écran.", vrai: "Le service s'arrête pendant que la fiche est ouverte." },
 
   { famille: "En-tête, selon l'agent" },
-  { nom: "principal", depart: () => ({ missions: (m, neuve) => ({ ...m, "work-3": neuve("work-3", null, 95, {}) }) }), poser: sur("main"), voir: "[data-ouverte]", montre: "L'agent principal : la bande laisse la place aux missions ouvertes, trois montrées. Pas d'onglet Mission, pas d'équipiers.", vrai: "Un clic sur l'agent principal." },
-  { nom: "principal-missions-depliees", poser: sur("main", null, bouton(/ more$/)), voir: '.v2-replier[aria-expanded="true"]', montre: "Toutes les missions : le terminal rétrécit.", vrai: "« 2 more »." },
-  { nom: "principal-sans-mission", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal"), missions: () => ({}) }), poser: sur("main"), voir: ".v2-ouvertes", montre: "Aucune mission ouverte.", vrai: "Aucun agent de travail." },
-  { nom: "principal-eteindre", poser: sur("main", null, clic('[data-action="basculer"]')), voir: "[aria-label^='Cancel, leave']", montre: "Éteindre l'agent principal demande confirmation. Les autres agents s'éteignent d'un clic.", vrai: "« Turn off » sur l'agent principal." },
+  { nom: "principal", depart: () => ({ missions: (m, neuve) => ({ ...m, "work-3": neuve("work-3", null, 95, {}) }) }), poser: sur("main-agent"), voir: "[data-ouverte]", montre: "L'agent principal : la bande laisse la place aux missions ouvertes, trois montrées. Pas d'onglet Mission, pas d'équipiers.", vrai: "Un clic sur l'agent principal." },
+  { nom: "principal-missions-depliees", poser: sur("main-agent", null, bouton(/ more$/)), voir: '.v2-replier[aria-expanded="true"]', montre: "Toutes les missions : le terminal rétrécit.", vrai: "« 2 more »." },
+  { nom: "principal-sans-mission", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal"), missions: () => ({}) }), poser: sur("main-agent"), voir: ".v2-ouvertes", montre: "Aucune mission ouverte.", vrai: "Aucun agent de travail." },
+  { nom: "principal-eteindre", poser: sur("main-agent", null, clic('[data-action="basculer"]')), voir: "[aria-label^='Cancel, leave']", montre: "Éteindre l'agent principal demande confirmation. Les autres agents s'éteignent d'un clic.", vrai: "« Turn off » sur l'agent principal." },
   { nom: "equipier", poser: sur("shop-5.reviewer-1"), voir: '[data-cases="2"]', montre: "Un équipier : son agent sous son nom, son rôle dans la bande. Trois onglets, pas de Mission.", vrai: "Un clic sur un équipier." },
   { nom: "equipier-nom-long", variantes: [PETIT], cas: "noms-longs", poser: sur("shop-edinburgh-1.designer-1"), voir: ".v2-nom", montre: "Un nom de vingt-sept caractères.", vrai: "Un projet au nom long." },
   { nom: "sans-projet", poser: sur("work-3"), voir: '[data-fiche="work-3"] .v2-bande', montre: "Un agent sans projet qui n'a encore rien reçu : la bande est vide.", vrai: "« Launch an agent » depuis l'accueil." },
@@ -60,6 +68,9 @@ export const etats = [
   { nom: "contexte-presque-plein", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "app-1" ? { ...a, jauge: { ...a.jauge, contexte_pct: 96 } } : a)) }), poser: sur("app-1"), voir: '[data-chiffre="contexte"]', montre: "96 % : le dessin ne change pas à l'approche de la limite.", vrai: "Une longue mission." },
   { nom: "modele-changer", poser: sur("shop-5", null, async (p) => { await p.getByRole("button", { name: "change the model" }).click(); await p.waitForTimeout(600); }), voir: ".v2-pied", montre: "« change » tape /model dans le terminal. Le vrai Claude Code y ouvre son sélecteur, pas le faux.", vrai: "« change »." },
   { nom: "modele-pas-parti", depart: () => ({ refus: { "terminal.frappe": "shop-5 is off. Turn it on first." } }), poser: sur("shop-5", null, async (p) => { await p.getByRole("button", { name: "change the model" }).click(); }), voir: ".v2-avis", montre: "La commande n'est pas partie : une phrase le dit sous le terminal.", vrai: "Une question est ouverte dans le terminal, ou une ligne y est déjà commencée." },
+  { nom: "image-en-cours", depart: () => ({ muets: ["image.coller"] }), poser: sur("shop-5", null, collerImage(10)), voir: ".v2-terminal-colle", montre: "Une image collée part vers le service. Entrée attend qu'elle soit posée.", vrai: "Ctrl+V sur une image lourde : quelques secondes." },
+  { nom: "image-refusee", depart: () => ({ refus: { "image.coller": "A question or a menu is open in the terminal of shop-5. Answer it or close it, then paste the image again." } }), poser: sur("shop-5", null, collerImage(10)), voir: ".v2-avis", montre: "Le service n'a pas pris l'image : sa phrase, telle quelle, sous le terminal.", vrai: "Une question est ouverte, l'agent est éteint, ou le format n'est pas pris." },
+  { nom: "image-trop-lourde", poser: sur("shop-5", null, collerImage(11 << 20)), voir: ".v2-avis", montre: "L'image dépasse 10 Mo : elle n'est pas envoyée.", vrai: "Une très grande capture." },
 
   { famille: "Mission" },
   { nom: "mission", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Mission"), voir: "[data-tache]", montre: "La fiche de mission. Chaque bloc dit qui l'écrit : l'agent ou Berlioz.", vrai: "L'onglet Mission." },
@@ -92,7 +103,7 @@ export const etats = [
   { famille: "Quand la fiche de mission ne se lit pas" },
   { nom: "mission-illisible", depart: () => ({ refus: { "mission.lire": "Berlioz can't read this right now. Try again in a few minutes." } }), poser: sur("shop-5", "Mission"), voir: "text=The mission file can't be read.", montre: "La bande et l'onglet le disent.", vrai: "Le service refuse de rendre la fiche." },
   { nom: "mission-pas-relue", poser: sur("shop-5", "Mission", nePlusRelire("mission.lire", "mission.change", { agent: "shop-5" })), voir: "text=No longer updating", montre: "La fiche était lue, sa relecture échoue : elle reste, et dit de quelle heure elle date. La bande le dit aussi.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
-  { nom: "principal-pas-relu", poser: sur("main", null, nePlusRelire("mission.lire", "mission.change", { agent: "website-2" })), voir: "text=No longer updating", montre: "La même panne chez l'agent principal, sur une seule mission.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
+  { nom: "principal-pas-relu", poser: sur("main-agent", null, nePlusRelire("mission.lire", "mission.change", { agent: "website-2" })), voir: "text=No longer updating", montre: "La même panne chez l'agent principal, sur une seule mission.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
   { nom: "capot-pas-relu", poser: sur("shop-5", "Under the hood", async (p) => { await p.locator("[data-serveur]").first().waitFor(); await nePlusRelire("capot.lire", "mission.change", { agent: "shop-5" })(p); }), voir: "text=No longer updating", montre: "La même panne, onglet Sous le capot.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
 ];
 

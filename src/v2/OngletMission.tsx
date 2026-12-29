@@ -3,7 +3,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
-import { LIBELLE_ETAT, nomCourt } from "./agents";
+import { LIBELLE_ETAT, nomCourt, nomDe } from "./agents";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
@@ -45,7 +45,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   if (enCloture || faits?.etat === "en-cloture") {
     return (
       <p role="status" className="v2-terminer">
-        {agent.nom} is writing its report. Berlioz will turn it off after that.
+        {nomDe(agent)} is writing its report. Berlioz will turn it off after that.
       </p>
     );
   }
@@ -178,7 +178,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
             <ul className="v2-datees">
               {equipiers.map((e) => {
                 const fiche = ouvrables.find((a) => a.nom === e.nom);
-                const nom = nomCourt({ nom: e.nom, parent: agent.nom });
+                const nom = nomCourt({ nom: e.nom, nom_affiche: fiche?.nom_affiche, parent: agent.nom });
                 return (
                   <li key={e.nom}>
                     <span className="v2-quand">{ETAT_EQUIPIER[e.etat] ?? e.etat}</span>
@@ -220,7 +220,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         <Bloc titre="Messages" auteur="berlioz">
           {courrier?.length ? (
             <>
-              <ListeCourrier lignes={courrier.slice(-3)} />
+              <ListeCourrier lignes={courrier.slice(-3)} agents={ouvrables} />
               {courrier.length > 3 && (
                 <button type="button" onClick={onCourrier} className="v2-lien v2-tout">
                   All {courrier.length} messages
