@@ -8,9 +8,9 @@ const fiche = (nom, etat, plus = {}) => ({
 });
 const noms = (l) => l.map((a) => a.nom);
 
-test("t'attend, puis libre, puis travaille", () => {
-  const l = [fiche("c", "travaille"), fiche("b", "libre"), fiche("a", "t-attend")];
-  assert.deepEqual(noms(lignesAccueil(l)), ["a", "b", "c"]);
+test("t'attend, puis libre, puis démarre, puis travaille", () => {
+  const l = [fiche("d", "travaille"), fiche("c", "demarre"), fiche("b", "libre"), fiche("a", "t-attend")];
+  assert.deepEqual(noms(lignesAccueil(l)), ["a", "b", "c", "d"]);
 });
 
 test("le principal est premier même quand un autre attend, et même éteint", () => {

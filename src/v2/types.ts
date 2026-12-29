@@ -1,6 +1,6 @@
 // Les formes du contrat (docs/v2/CONTRAT.md, sections 4, 5 et 12).
 
-export type EtatAgent = "travaille" | "t-attend" | "libre" | "eteint" | "interrompu";
+export type EtatAgent = "demarre" | "travaille" | "t-attend" | "libre" | "eteint" | "interrompu";
 export type TypeAgent = "principal" | "travail" | "equipier";
 
 /** Le quota vaut pour le compte entier : la fenêtre montre le plus récent reçu. */

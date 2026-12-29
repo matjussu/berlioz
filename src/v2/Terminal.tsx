@@ -53,6 +53,19 @@ export const Terminal = forwardRef<
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    // Deux touches qu'un terminal de bureau règle lui-même et pas xterm.js :
+    // Maj+Entrée (sinon confondue avec Entrée, donc le message part) et la copie.
+    term.attachCustomKeyEventHandler((e) => {
+      const nouvelleLigne = e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey;
+      const copie = e.code === "KeyC" && e.ctrlKey && e.shiftKey;
+      if (!nouvelleLigne && !copie) return true;
+      e.preventDefault();
+      if (e.type === "keydown" && nouvelleLigne) term.input("\x1b\r");
+      if (e.type === "keydown" && copie && term.hasSelection()) {
+        void navigator.clipboard.writeText(term.getSelection());
+      }
+      return false;
+    });
     void Promise.all([
       document.fonts.load(`400 ${CORPS}px "Space Mono"`),
       document.fonts.load(`700 ${CORPS}px "Space Mono"`),

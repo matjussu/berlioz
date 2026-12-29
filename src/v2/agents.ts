@@ -7,11 +7,13 @@ const RANG: Record<EtatAgent, number> = {
   interrompu: 0,
   "t-attend": 1,
   libre: 2,
-  travaille: 3,
-  eteint: 4,
+  demarre: 3,
+  travaille: 4,
+  eteint: 5,
 };
 
 export const LIBELLE_ETAT: Record<EtatAgent, string> = {
+  demarre: "Démarre",
   travaille: "Travaille",
   "t-attend": "T'attend",
   libre: "Attend un ordre",
@@ -34,7 +36,7 @@ const EFFORTS: Record<string, string> = {
 };
 
 export const estAllume = (a: FicheAgent): boolean =>
-  a.etat === "travaille" || a.etat === "t-attend" || a.etat === "libre";
+  a.etat !== "eteint" && a.etat !== "interrompu";
 
 /** Les lignes de l'accueil : le principal en tête quel que soit son état, puis
  *  les agents allumés et les missions interrompues, par attention. À état égal,

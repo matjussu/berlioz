@@ -2,6 +2,7 @@ import { LIBELLE_ETAT } from "./agents";
 import type { EtatAgent } from "./types";
 
 const FORME: Record<EtatAgent, { variante: string; puce: "plein" | "creux" | null }> = {
+  demarre: { variante: "", puce: "plein" },
   travaille: { variante: "rk-chip-etat--plein", puce: "plein" },
   "t-attend": { variante: "rk-chip-etat--alerte", puce: "plein" },
   libre: { variante: "", puce: "creux" },
