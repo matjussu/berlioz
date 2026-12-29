@@ -1,12 +1,13 @@
 // Le planning : une ligne par agent de travail, ses tâches rangées par état. Il
 // recopie les fiches de mission : rien ne s'y déplace à la main.
 
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
+import { nomDe } from "./agents";
 import { neSeRelitPlus, type Missions } from "./mission";
 import { Nom } from "./Nom";
 import { enLecture, lignesPlanning } from "./planning-lignes";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import { EnLigne } from "./Texte";
 import type { FicheAgent } from "./types";
 
@@ -55,9 +56,9 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
               <div role="rowheader">
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
-                  <AgentAvatar slug={agent.nom} taille={32} etat={cadreAvatar(agent.etat)} />
+                  <Avatar nom={agent.nom} taille={32} etat={agent.etat} />
                   <span className="min-w-0">
-                    <span className="v2-planning-nom"><Nom>{agent.nom}</Nom></span>
+                    <span className="v2-planning-nom"><Nom>{nomDe(agent)}</Nom></span>
                     {(agent.etat === "interrompu" || agent.etat === "eteint") && <PuceEtat etat={agent.etat} />}
                     {perimee && <span className="v2-refus block">{neSeRelitPlus(perimee, t)}</span>}
                   </span>

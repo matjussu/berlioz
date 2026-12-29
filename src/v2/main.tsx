@@ -7,6 +7,7 @@ import "@fontsource/space-mono/latin-400-italic.css";
 import "@fontsource/space-mono/latin-ext-400.css";
 import "@fontsource/space-mono/latin-ext-700.css";
 import "@fontsource/archivo-black/latin-400.css";
+import "@fontsource-variable/space-grotesk/wght.css";
 import "../index.css";
 import "./v2.css";
 import { appliquerMode, installerRaccourciMode } from "@/lib/mode";

@@ -1,5 +1,6 @@
 // Ce que la fenêtre lit d'une fiche de mission (contrat, section 3). Fonctions pures.
 
+import { nomParmi } from "./agents.ts";
 import { heureDe, jourDe, jourMois } from "./dates.ts";
 import type { EtatTache, FicheAgent, LigneCourrier, Mission, Tache } from "./types.ts";
 
@@ -86,8 +87,8 @@ export function ligneJournal(ligne: string, maintenant: number): { quand: string
 }
 
 /** Qui parle, tel que la fenêtre le nomme. */
-export const nomCourrier = (nom: string): string =>
-  nom === "berlioz" ? "Berlioz" : nom === "utilisateur" ? "You" : nom;
+export const nomCourrier = (nom: string, agents: FicheAgent[]): string =>
+  nom === "berlioz" ? "Berlioz" : nom === "utilisateur" ? "You" : nomParmi(agents, nom);
 
 export const entre = (l: LigneCourrier, a: string, b: string): boolean =>
   (l.de === a && l.vers === b) || (l.de === b && l.vers === a);

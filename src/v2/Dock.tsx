@@ -3,10 +3,11 @@
 // autres, elles retrouvent leur historique en se dépliant.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { FOND_VISIBLE, LARGEUR_MIN, disposition, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { FicheAgent, type Demande } from "./FicheAgent";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { nomDe } from "./agents";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import type { Service } from "./useService";
 import type { FicheAgent as Agent } from "./types";
 
@@ -108,7 +109,7 @@ export function Dock({
       />
       {fiches.map((a) =>
         a === lue ? (
-          <section key={a.nom} data-fiche={a.nom} aria-label={`Panel of ${a.nom}`} className="rk-fiche" style={{ width: L.lue }}>
+          <section key={a.nom} data-fiche={a.nom} aria-label={`Panel of ${nomDe(a)}`} className="rk-fiche" style={{ width: L.lue }}>
             <div className="rk-fiche-contenu" style={{ width: L.lue }}>
               <FicheAgent
                 agent={a}
@@ -124,12 +125,12 @@ export function Dock({
           <section key={a.nom} data-bande={a.nom} className="rk-fiche" style={{ width: L.bande }}>
             <button
               type="button"
-              title={`Expand ${a.nom}`}
+              title={`Expand ${nomDe(a)}`}
               onClick={() => onOuvrir(a.nom)}
               className={L.compacte ? "rk-bande rk-bande--compacte" : "rk-bande"}
             >
-              <AgentAvatar slug={a.nom} taille={L.compacte ? 32 : 40} etat={cadreAvatar(a.etat)} />
-              {!L.compacte && <span className="rk-bande-nom">{a.nom}</span>}
+              <Avatar nom={a.nom} taille={L.compacte ? 32 : 40} etat={a.etat} />
+              {!L.compacte && <span className="rk-bande-nom">{nomDe(a)}</span>}
               <PuceEtat etat={a.etat} />
             </button>
           </section>

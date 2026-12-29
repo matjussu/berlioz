@@ -19,12 +19,100 @@
 .rk-champ::placeholder { color: var(--rk-dim); opacity: 1; }
 .rk-btn:disabled, .rk-btn-2:disabled, .rk-champ:disabled { color: var(--v2-inactif); }
 
+/* Le sombre, adouci : un papier charbon plutôt que du noir, une encre moins blanche. */
+.dark { --v7-papier: #131211; --v7-feuille: #1A1917; --v7-encre: #E4E1D9; --rk-ink-rgb: 228, 225, 217; --rk-dim: #8E8D87; --rk-faint: #8E8D87; }
+
 /* ---------- accueil ---------- */
+/* Les phrases se lisent en Space Grotesk ; les libellés, les noms et les chiffres restent en Space Mono. */
+:root { --v2-lecture: "Space Grotesk Variable", system-ui, sans-serif; }
+.v2-accueil {
+  --filet: rgba(var(--rk-ink-rgb), .17);
+  --trait: var(--v7-encre);
+  container-type: inline-size;
+}
+.dark .v2-accueil { --filet: rgba(var(--rk-ink-rgb), .13); --trait: rgba(var(--rk-ink-rgb), .34); }
+.v2-vide, .v2-sans-principal > p, .v2-bandeau, .v2-accueil :is(.rk-ciel-vide, .rk-creneau-titre, .rk-mail-de, .rk-mail-sujet, .rk-note-texte, .v2-composeur input), .v2-ligne-phrase, .v2-ligne-question { font-family: var(--v2-lecture); letter-spacing: 0; }
+.v2-vide { padding: 28px 30px; font-size: 14px; color: var(--rk-dim); }
+
+/* --- le ciel : des bandes tramées, l'heure, deux cartes --- */
+.v2-accueil .rk-ciel { border-bottom-color: var(--trait); }
+.dark .v2-accueil .rk-ciel { background: var(--ciel-fond-sombre); }
+/* !important : ces deux-là sont posées en ligne, à la teinte du jour clair. */
+.dark .v2-accueil .rk-ciel[data-ciel="jour"] { --ombre-carte: 3, 8, 20; --ciel-encre: #F2EFE8 !important; --ciel-ombre-horloge: rgba(5, 10, 22, .85) !important; }
+.v2-accueil .rk-ciel-rangee { grid-template-columns: auto minmax(0, 2fr) minmax(0, 1fr); gap: 20px; padding: 24px 30px 30px; align-items: center; }
+.v2-accueil .rk-ciel-horloge { padding-right: clamp(6px, 1.8cqw, 26px); }
+.v2-accueil .rk-ciel-heure { font-size: clamp(60px, 7.2cqw, 104px); text-shadow: 4px 4px 0 var(--ciel-ombre-horloge); }
+.v2-accueil .rk-ciel-date { margin-top: 14px; padding: 5px 9px; font-size: 11px; white-space: nowrap; }
+.v2-accueil .rk-ciel-fuseau { display: none; }
+/* Peu d'agents et une fenêtre assez haute : le ciel reprend sa place. */
+@media (min-height: 780px) {
+  .v2-accueil .rk-ciel[data-grand] .rk-ciel-rangee { gap: 28px; padding-block: 72px 76px; }
+  .v2-accueil .rk-ciel[data-grand] .rk-ciel-heure { font-size: clamp(76px, 9.6cqw, 148px); text-shadow: 6px 6px 0 var(--ciel-ombre-horloge); }
+  .v2-accueil .rk-ciel[data-grand] .rk-ciel-date { margin-top: 18px; padding: 6px 10px; font-size: 12px; }
+  .v2-accueil .rk-ciel[data-grand] .rk-ciel-fuseau { display: block; }
+}
+/* L'heure reste sur du ciel nu : des nuages proches, seules les crêtes dépassent de l'horizon ;
+ * derrière elle ne passent que les lointains, à peine plus clairs que le ciel. */
+.v2-accueil .rk-ciel-nuages-1 { -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 186px calc(100% + 90px); mask-position: 186px calc(100% + 90px); }
+.v2-accueil .rk-ciel[data-grand] .rk-ciel-nuages-1 { -webkit-mask-position-y: calc(100% + 50px); mask-position: 186px calc(100% + 50px); }
+.v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .26); }
+.dark .v2-accueil [data-ciel="jour"] .rk-ciel-nuages-1 { background-color: #2E4F80; }
+.dark .v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .06); }
+
+/* Les cartes : des feuilles soulevées, une ombre douce à la teinte de l'heure. */
+.v2-accueil .rk-ciel-carte { align-self: center; border-color: var(--trait); box-shadow: 0 3px 0 rgba(var(--ombre-carte, 16, 40, 80), .35), 0 18px 30px -14px rgba(var(--ombre-carte, 16, 40, 80), .6); }
+.v2-accueil .rk-ciel:not([data-ciel="jour"]) { --ombre-carte: 10, 6, 20; }
+.v2-accueil .v2-jour { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.v2-jour > section { min-width: 0; }
+.v2-jour > section + section { border-left: 1px solid var(--filet); }
+.v2-accueil .rk-ciel-entete { height: 34px; padding: 0 14px; border-bottom-color: var(--filet); background: transparent; }
+.v2-accueil .rk-ciel-entete h2 { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-accueil .rk-ciel-lien { flex: none; }
+/* Trois lignes de 36 px, moins le filet de la dernière. Une phrase à la place d'une liste tient la même hauteur. */
+.v2-accueil :is(.rk-ciel-creneaux, .rk-ciel-mails, .rk-ciel-notes) { position: relative; flex: none; height: 107px; max-height: none; overflow-y: auto; }
+.v2-accueil :is(.v2-jour > section, .rk-ciel-creneaux, .rk-ciel-mails, .rk-ciel-notes)::-webkit-scrollbar { width: 5px; }
+.v2-accueil :is(.v2-jour > section, .rk-ciel-creneaux, .rk-ciel-mails, .rk-ciel-notes)::-webkit-scrollbar-thumb { border: 0; background: rgba(var(--rk-ink-rgb), .4); }
+.v2-accueil :is(.v2-jour > section, .rk-ciel-creneaux, .rk-ciel-mails, .rk-ciel-notes)::-webkit-scrollbar-track { background: rgba(var(--rk-ink-rgb), .07); }
+.v2-accueil :is(.rk-creneau, .rk-mail, .rk-note) { box-sizing: border-box; height: 36px; padding: 0 14px; align-items: center; border-bottom: 1px solid var(--filet); }
+/* Trois lignes pile ne défilent pas d'un pixel. */
+.v2-accueil :is(.rk-creneau, .rk-mail, .rk-note):nth-child(3):last-child { height: 35px; border-bottom: 0; }
+.v2-accueil .rk-ciel-vide { min-height: 107px; padding: 10px 14px; font-size: 13.5px; }
+.v2-accueil .rk-ciel-vide.v2-jour-erreur { min-height: 0; padding-block: 8px; border-bottom: 1px solid var(--filet); color: var(--rk-accent-txt); }
+/* Une erreur ne change pas la hauteur de la carte : elle défile avec la liste, sous l'en-tête. */
+.v2-accueil .v2-jour > section { height: 141px; overflow: hidden; }
+.v2-accueil .v2-jour > section:has(.v2-jour-erreur) { overflow-y: auto; background: inherit; }
+.v2-accueil .v2-jour > section:has(.v2-jour-erreur) .rk-ciel-entete { position: sticky; z-index: 1; top: 0; background: inherit; }
+.v2-accueil .v2-jour-erreur + :is(.rk-ciel-creneaux, .rk-ciel-mails) { height: auto; overflow: visible; }
+.v2-jour-vide .v2-lien:hover { color: var(--rk-text); }
+.v2-accueil :is(.rk-creneau-titre, .rk-note-texte, .rk-mail-de, .rk-mail-sujet) { font-size: 13.5px; }
+.v2-accueil .rk-creneau-plage { font-size: 11px; }
+.v2-creneau-lieu { color: var(--rk-dim); }
+/* Un email tient sur une ligne : qui, puis quoi. */
+.v2-accueil .rk-mail > .min-w-0 { display: flex; min-width: 0; flex: 1; align-items: baseline; gap: 8px; }
+.v2-accueil .rk-mail-de { max-width: 60%; flex: none; font-weight: 600; }
+.v2-accueil .rk-mail-sujet { min-width: 0; flex: 1; }
+.v2-composeur { display: flex; height: 36px; flex: none; align-items: center; gap: 8px; padding: 0 10px 0 6px; border-bottom: 1px solid var(--filet); }
+.v2-composeur .rk-champ { height: 26px; padding-block: 0; font-size: 13.5px; }
+.v2-composeur + .rk-ciel-notes { height: 71px; }
+.v2-composeur + .rk-ciel-notes > :nth-child(2):last-child { height: 35px; border-bottom: 0; }
+.v2-composeur + .rk-ciel-vide { min-height: 71px; }
+.v2-accueil .v2-composeur + .rk-ciel-creneaux { height: 71px; }
+.v2-demandee { justify-content: space-between; padding-left: 14px; font: 13.5px/1.3 var(--v2-lecture); }
+.v2-plus { display: inline-grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid rgba(var(--rk-ink-rgb), .45); font-size: 14px; font-weight: 700; line-height: 1; color: var(--rk-text); cursor: pointer; }
+.v2-plus:hover:not(:disabled), .v2-lien-ajout:hover .v2-plus { background: var(--rk-act); color: var(--rk-act-fg); }
+.v2-plus:disabled { border-color: var(--filet); color: var(--v2-inactif); cursor: default; }
+
+/* --- les liens : une barre fine, sans cases, et un vrai trait avant les agents --- */
+.v2-accueil .rk-reglette { height: 42px; border-bottom-color: var(--trait); }
+.v2-accueil .rk-reglette-etiquette { padding: 0 8px 0 30px; border-right: 0; color: var(--rk-dim); }
+.v2-accueil .rk-reglette-lien { padding: 0 14px; border-right: 0; font-size: 10.5px; letter-spacing: .12em; }
+.v2-accueil .v2-lien-ajout { gap: 8px; color: var(--rk-dim); }
+.v2-lien-ajout .v2-plus { width: 18px; height: 18px; font-size: 13px; }
 .v2-ouvrir {
   padding: 0 24px;
   background: var(--rk-act);
   color: var(--rk-act-fg);
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: .14em;
   text-transform: uppercase;
@@ -34,58 +122,77 @@
 .v2-ouvrir:hover:not(:disabled) { background: var(--rk-accent); color: var(--rk-accent-fg); }
 .v2-ouvrir:focus-visible { outline-offset: -4px; }
 .v2-ouvrir:disabled { background: var(--rk-dim); cursor: progress; }
-.v2-vide { padding: 28px 30px; font-size: 13.5px; color: var(--rk-dim); }
 
-.v2-jour-vide { min-height: 62px; }
-.v2-jour-vide .v2-lien:hover { color: var(--rk-text); }
-.v2-jour-erreur { border-bottom: 1px solid var(--rk-line-faint); color: var(--rk-accent-txt); }
-.v2-creneau-lieu { color: var(--rk-dim); }
-.v2-composeur { display: flex; align-items: center; gap: 8px; padding: 10px 16px 12px; background: var(--rk-panel); }
-
+/* --- les agents --- */
 /* Une seule grille pour la liste, les lignes en sous-grille : les colonnes, et
  * surtout l'axe du temps des sismographes, s'alignent d'un agent à l'autre. */
 .v2-lignes {
   display: grid;
   /* La dernière colonne contient aussi la marge de la ligne (30 px) : « à l'instant » en veut 77. */
-  grid-template-columns: 232px minmax(0, 120px) 166px minmax(0, 1fr) 110px;
+  grid-template-columns: clamp(250px, 27cqw, 440px) 166px minmax(0, 1fr) 108px;
   /* La hauteur minimale d'une ligne sert de plancher à sa rangée : dans une liste plus haute
    * que son cadre, une rangée « auto » retombe dessus et le contenu déborde sur la suivante. */
   grid-auto-rows: max-content;
   align-content: start;
-  column-gap: 18px;
+  column-gap: 20px;
 }
-.v2-ligne { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 72px; padding: 10px 30px; }
-.v2-ligne--sous { min-height: 44px; padding-block: 4px; background: var(--rk-panel); }
+.v2-ligne { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; min-height: 66px; padding: 9px 30px; border-bottom-color: var(--filet); }
+/* Un trait plein sépare les groupes : il recouvre le filet de la ligne d'avant. */
+.v2-ligne[data-tete] { margin-top: -1px; border-top: 1px solid var(--trait); }
+.v2-ligne .rk-flotte-nom { font-size: 13px; letter-spacing: .06em; }
+.v2-ligne-phrase { display: block; overflow: hidden; margin-top: 3px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rk-dim); }
+.v2-ligne--sous { min-height: 46px; padding-block: 4px; }
 .v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }
-.v2-ligne--sous .rk-flotte-nom { font-size: 11px; }
-.v2-ligne--sous .v2-puce { padding: 3px 8px; font-size: 9px; }
-.v2-ligne--sous .v2-sismo { height: 30px; }
-.v2-role-projet { display: none; }
+.v2-ligne--sous .rk-flotte-nom { font-size: 11.5px; }
+.v2-ligne--sous .v2-sismo { height: 32px; }
+.v2-ligne-etat { display: flex; }
+/* L'état est un mot. L'orange plein est pour ce qui attend une réponse, son contour pour un arrêt. */
+.v2-ligne .v2-puce { padding: 4px 0; border-color: transparent; background: none; color: var(--rk-dim); opacity: 1; }
+.v2-ligne .v2-puce > span:last-child { padding: 0; background: none; }
+.v2-ligne .v2-puce[data-etat="travaille"] { color: var(--rk-text); }
+.v2-ligne .v2-puce[data-etat="t-attend"] { padding: 4px 9px; background: var(--rk-accent); color: var(--rk-accent-fg); }
+.v2-ligne .v2-puce[data-etat="interrompu"] { padding: 4px 9px; border-color: var(--rk-accent); color: var(--rk-accent-txt); }
 /* L'onde a sa place à droite de l'axe, sur toutes les lignes : posée dessus, elle
  * cachait les gestes de la dernière minute. */
 .v2-sismo { margin-right: 40px; }
 .v2-sismo.rk-sismo--onde .rk-sismo-axe { right: 0; }
 .v2-sismo .rk-sismo-onde { right: -40px; }
 .v2-ligne-trace { display: block; min-width: 0; }
-.v2-ligne-projet, .v2-ligne-question { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.v2-ligne-trace:has(.v2-ligne-geste) { display: flex; align-items: center; gap: 20px; }
+/* Au-dessus de la zone de clic de la ligne, qui la couvre entière. */
+.v2-ligne-geste { position: relative; z-index: 1; flex: none; padding: 7px 13px; }
+.v2-ligne-question { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-size: 15px; font-weight: 500; line-height: 1.35; }
+.v2-ligne-raison { font-size: 13.5px; font-weight: 400; color: var(--rk-dim); }
 .v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
-.v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 72px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--rk-line); font-size: 14px; }
+.v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 66px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--filet); font-size: 14px; }
 .v2-sans-principal > form { flex: 1 1 100%; }
 
-/* L'accueil se resserre quand une fiche s'ouvre. Le ciel ne garde que l'heure, le
- * projet prend la place du rôle ; l'état et le sismographe restent. */
-.v2-accueil { container-type: inline-size; }
-.v2-accueil .rk-ciel-heure { font-size: clamp(60px, 9cqw, 148px); }
+.v2-accueil .v2-lien-ajout:only-child { padding-left: 30px; }
+
+/* Petite fenêtre : les cartes se serrent pour garder leurs titres entiers. */
+@container (max-width: 1180px) {
+  .v2-accueil .rk-ciel-rangee { gap: 16px; padding-right: 24px; }
+  .v2-accueil .rk-ciel-entete { gap: 8px; padding-inline: 10px; }
+  .v2-accueil .rk-ciel-entete h2 { letter-spacing: .08em; }
+  .v2-accueil .rk-ciel-lien { letter-spacing: .04em; }
+  .v2-accueil :is(.rk-creneau, .rk-mail, .rk-note) { gap: 8px; padding-inline: 10px; }
+  .v2-accueil .rk-creneau { grid-template-columns: 78px minmax(0, 1fr) auto; }
+  .v2-accueil .rk-creneau-plage { letter-spacing: 0; }
+  .v2-composeur { gap: 4px; padding-right: 6px; }
+  .v2-composeur .rk-champ { padding-inline: 7px; }
+  .v2-composeur .rk-btn { padding-inline: 8px; }
+}
+/* L'accueil se resserre quand une fiche s'ouvre. Le ciel ne garde que l'heure ; la question se
+ * lit dans la fiche, le geste reste. */
 @container (max-width: 860px) {
-  .rk-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
-  .rk-ciel-carte, .v2-liens-titre { display: none; }
-  .v2-accueil .rk-ciel-heure, .rk-ciel-heure { font-size: min(129px, 28cqw); }
+  .v2-accueil .rk-ciel .rk-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
+  .v2-accueil .rk-ciel-carte, .v2-liens-titre { display: none; }
+  .v2-accueil .rk-ciel .rk-ciel-heure { font-size: min(104px, 24cqw); }
   .v2-lignes { grid-template-columns: minmax(0, 1.2fr) 166px minmax(0, 1fr); column-gap: 14px; }
   .v2-ligne, .v2-sans-principal { padding-inline: 18px; }
   .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
-  .v2-ligne-projet, .v2-ligne-question, .v2-ligne-duree, .v2-role-type { display: none; }
-  .v2-role-projet { display: inline; }
+  .v2-ligne-question, .v2-ligne-duree { display: none; }
 }
 @container (max-width: 520px) {
   .v2-lignes { grid-template-columns: minmax(0, 1fr) auto; }
@@ -224,9 +331,6 @@
 .v2-terminer { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 12px; padding: 10px 18px; border-top: 1px solid var(--rk-rule); background: var(--rk-panel); font-size: 13px; }
 .v2-terminer > p { flex: 1; }
 p.v2-terminer { justify-content: flex-start; }
-/* Au-dessus de la zone de clic de la ligne, qui la couvre entière. */
-.v2-rallumer { position: relative; z-index: 1; padding: 6px 12px; }
-
 /* La marge est sur le cadre, jamais sur la boîte que xterm mesure : l'ajustement
  * compterait la marge comme des colonnes. Fond fixe, le même dans les deux modes. */
 .v2-terminal { position: relative; flex: 1; min-height: 0; padding: 14px 6px 8px 18px; background: #171614; }
@@ -584,17 +688,7 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-jauge > i { transition: none; }
 }
 
-/* ---------- lisibilité : heure, notes, sismographe, fiche basse, graphe, réglages ---------- */
-
-/* L'heure : les nuages blancs descendent sur l'horizon, sous les chiffres. Derrière eux ne
- * passent plus que les nuages lointains, à peine plus clairs que le ciel. */
-.v2-accueil .rk-ciel-nuages-1 { -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0 calc(100% + 50px); mask-position: 0 calc(100% + 50px); }
-.v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .22); }
-
-/* Une note prend deux lignes avant d'être coupée. */
-.v2-accueil .rk-note { align-items: start; }
-.v2-accueil .rk-note-case { margin-top: 2px; }
-.v2-accueil .rk-note-texte { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+/* ---------- lisibilité : sismographe, fiche basse, graphe, réglages ---------- */
 
 /* En sombre, les gestes prennent l'encre, comme en clair ; le commit reste orange. */
 .dark .v2-sismo .rk-sismo-axe::before, .dark .v2-sismo .rk-sismo-trait:not(.rk-sismo-trait--commit, .rk-sismo-trait--delegation) { background: var(--v7-encre); }

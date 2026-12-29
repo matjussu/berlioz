@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
+import { nomDe } from "./agents";
 import { adresse } from "./adresse";
 import { Automatisations } from "./Automatisations";
 import { Branchements } from "./Branchements";
@@ -114,7 +115,7 @@ function LiensAccueil({ liens, onEcrire }: { liens: Lien[]; onEcrire: Ecrire }) 
       <form onSubmit={(e) => void ajouter(e)} className="v2-champs v2-champs--lien">
         <label className="v2-reglage">
           <span className="v2-etiquette">Name</span>
-          <input ref={champNom} value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
+          <input ref={champNom} data-champ="nom-lien" value={nom} onChange={(e) => setNom(e.target.value)} className="rk-champ" />
         </label>
         <label className="v2-reglage">
           <span className="v2-etiquette">Address</span>
@@ -197,11 +198,11 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
             <DossierProjets key={reglages.dossier_projets ?? ""} actuel={reglages.dossier_projets ?? ""} service={service} onEcrire={onEcrire} />
           </Groupe>
           {principal ? (
-            <Groupe titre="Main agent" aide="Its name and its folder are chosen before it is created. They can't change after that.">
+            <Groupe titre="Main agent" aide="Its folder is chosen before it is created, and can't change after that.">
               <dl className="v2-reperes v2-reperes--colonne">
                 <div>
                   <dt>Name</dt>
-                  <dd>{principal.nom}</dd>
+                  <dd>{nomDe(principal)}</dd>
                 </div>
                 <div>
                   <dt>Folder</dt>
@@ -210,7 +211,7 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
               </dl>
             </Groupe>
           ) : (
-            <Groupe titre="Main agent" aide="The one that keeps the shared memory and follows the missions of the others. Its name and its folder can't change once it is created.">
+            <Groupe titre="Main agent" aide="The one that keeps the shared memory and follows the missions of the others. Its folder can't change once it is created.">
               <CreerPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}

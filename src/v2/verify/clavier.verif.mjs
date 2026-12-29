@@ -103,13 +103,13 @@ try {
   await appuyer("Enter");
   await verifier(ligne, "fermer la fiche rend le focus à la ligne qui l'a ouverte");
 
-  await focus('[data-agent="main"] button');
+  await focus('[data-agent="main-agent"] button');
   await appuyer("Enter");
   await page.waitForTimeout(400);
   await focus('[data-action="basculer"]');
   await appuyer("Enter", "Escape");
   await verifier('[data-action="basculer"]', "Échap renonce à éteindre l'agent principal");
-  check((await page.locator('[data-agent="main"][data-etat="libre"]').count()) === 1, "et il reste allumé");
+  check((await page.locator('[data-agent="main-agent"][data-etat="libre"]').count()) === 1, "et il reste allumé");
   await focus("[data-fermer]");
   await appuyer("Enter");
   await focus('[data-agent="report-1"] [data-action="rallumer"]');
@@ -117,13 +117,13 @@ try {
   await page.locator('[data-agent="report-1"][data-etat="travaille"]').waitFor();
   await page.waitForTimeout(150);
   await verifier('[data-agent="report-1"]', "rallumé, l'agent garde le focus sur sa ligne");
-  await page.getByRole("button", { name: "+ New note" }).focus();
+  await page.getByRole("button", { name: "New note" }).focus();
   await appuyer("Enter", "Escape");
-  await verifier(".rk-ciel-fantome", "Échap ferme la note en cours");
+  await verifier('[data-action="nouvelle-note"]', "Échap ferme la note en cours");
   await page.getByRole("button", { name: /^Remove: Order/ }).focus();
   await appuyer("Enter");
   await page.waitForTimeout(150);
-  await verifier(".rk-ciel-fantome", "retirer une note ne perd pas le focus");
+  await verifier('[data-action="nouvelle-note"]', "retirer une note ne perd pas le focus");
 
   await focus('[data-page="graphe"]');
   await appuyer("Enter");

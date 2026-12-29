@@ -8,7 +8,7 @@ import { adresse } from "./adresse";
 import { logoDe } from "./logos";
 import type { Lien } from "./types";
 
-export function Liens({ liens, children }: { /** null : ils ne se lisent pas. undefined : pas encore lus. */ liens: Lien[] | null | undefined; children: ReactNode }) {
+export function Liens({ liens, onAjouter, children }: { /** null : ils ne se lisent pas. undefined : pas encore lus. */ liens: Lien[] | null | undefined; onAjouter: () => void; children: ReactNode }) {
   const piste = useRef<HTMLDivElement>(null);
   const [reste, setReste] = useState({ avant: false, apres: false });
 
@@ -44,6 +44,12 @@ export function Liens({ liens, children }: { /** null : ils ne se lisent pas. un
             </button>
           );
         })}
+        {liens && (
+          <button type="button" data-action="ajouter-lien" aria-label="Add a link" onClick={onAjouter} className="rk-reglette-lien v2-lien-ajout">
+            <span aria-hidden className="v2-plus">+</span>
+            <span>Link</span>
+          </button>
+        )}
       </div>
       <div className="rk-reglette-controles">
         {reste.avant && (

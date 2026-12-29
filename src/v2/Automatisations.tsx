@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
+import { nomParmi } from "./agents";
 import { JOURS, MINUTES_MIN, dernierPassage, enChamps, lireChamps, phraseDe, rendezVous, type Champs } from "./horaire";
 import type { Automatisation, Cible, Compris, FicheAgent, Horaire, ResumeProjet } from "./types";
 import { useLecture } from "./useLecture";
@@ -96,7 +97,7 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
             )}
             <option value="">A new agent</option>
             {[...new Set(c.agent ? [c.agent, ...noms] : noms)].map((n) => (
-              <option key={n}>{n}</option>
+              <option key={n} value={n}>{nomParmi(agents, n)}</option>
             ))}
           </select>
         </label>
@@ -201,7 +202,7 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
                 agents={agents}
                 projets={projets}
                 libelle="Create"
-                onValider={(a) => creer(a, phraseDe(a))}
+                onValider={(a) => creer(a, phraseDe(a, (n) => nomParmi(agents, n)))}
                 onAnnuler={() => setCompris(null)}
               />
             ) : (
@@ -243,7 +244,7 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
   return (
     <li data-automatisation={a.slug} data-active={a.active} className="v2-automatisation">
       <div className="v2-automatisation-tete">
-        <p id={id} className="v2-automatisation-phrase">{a.phrase || phraseDe(a)}</p>
+        <p id={id} className="v2-automatisation-phrase">{a.phrase || phraseDe(a, (n) => nomParmi(agents, n))}</p>
         <button type="button" role="switch" aria-checked={a.active} aria-labelledby={id} onClick={() => faire("modifier", { active: !a.active })} className="v2-bascule">
           {a.active ? "Active" : "Paused"}
         </button>
@@ -256,7 +257,7 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
           libelle="Save"
           onAnnuler={() => setGeste(null)}
           onValider={async (neuf) => {
-            const r = await demander("modifier", { ...neuf, phrase: phraseDe(neuf) });
+            const r = await demander("modifier", { ...neuf, phrase: phraseDe(neuf, (n) => nomParmi(agents, n)) });
             if (!r) setGeste(null);
             return r;
           }}
@@ -270,7 +271,7 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
             </div>
             <div data-dernier={!dernier ? "jamais" : dernier.reussi === null ? "en-cours" : dernier.reussi ? "remis" : "abandonne"}>
               <dt>Last</dt>
-              <dd>{dernierPassage(dernier, t)}</dd>
+              <dd>{dernierPassage(dernier, t, (n) => nomParmi(agents, n))}</dd>
             </div>
           </dl>
           {dernier?.reussi === false && dernier.pourquoi && <p className="v2-refus">{dernier.pourquoi}</p>}

@@ -19,11 +19,3 @@ export function PuceEtat({ etat }: { etat: EtatAgent }) {
     </span>
   );
 }
-
-/** Le cadre de l'avatar dit la même chose que la puce. */
-export const cadreAvatar = (etat: EtatAgent) =>
-  etat === "t-attend" || etat === "interrompu"
-    ? ("attente" as const)
-    : etat === "eteint"
-      ? ("pause" as const)
-      : ("actif" as const);

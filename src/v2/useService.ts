@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService, motifCoupure, type Motif } from "./connexion";
 import type { Pulse } from "@/lib/pulse-graphe.mjs";
-import { poserFiche, poserGeste, poserJauge } from "./agents";
+import { nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import { libelleTitre, type Missions } from "./mission";
 import type { EtatService, FicheAgent, Geste, Harnais, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
@@ -15,7 +15,9 @@ export type Service = ReturnType<typeof useService>;
 const DELAI_HARNAIS = 10_000;
 
 /** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
-function phraseAlerte(type: string, { nom, question }: Pick<FicheAgent, "nom" | "question">, manque: string[]): string | null {
+function phraseAlerte(type: string, agent: Pick<FicheAgent, "nom" | "nom_affiche" | "question">, manque: string[]): string | null {
+  const { question } = agent;
+  const nom = nomDe(agent);
   if (type === "compte-rendu-incomplet") {
     const quoi = manque.length ? ` Still missing: ${manque.map(libelleTitre).join(", ")}.` : "";
     return `${nom} didn't finish its report, so its mission stays open.${quoi}`;
@@ -233,6 +235,15 @@ export function useService(creer?: (adresse: string) => Prise) {
       ),
     [client],
   );
+  /** Fait demander un événement à l'agent principal : il a été demandé, rien ne dit qu'il est créé. */
+  const demanderEvenement = useCallback(
+    (texte: string) =>
+      client.demander<{ agent: string }>("agenda.demander", { texte }).then(
+        ({ agent }) => ({ agent }),
+        (e: Error) => ({ refus: e.message }),
+      ),
+    [client],
+  );
   const gestesNotes = useMemo(
     () => ({
       ajouter: (texte: string) => gesteNote("notes.ajouter", { texte }),
@@ -254,6 +265,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     ecrireReglages,
     creerPrincipal,
     gestesNotes,
+    demanderEvenement,
     posees,
     poserCarte,
     passages,

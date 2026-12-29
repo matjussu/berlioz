@@ -2,16 +2,16 @@
 
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "./NonMesure";
-import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
+import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
 import { Capot } from "./Capot";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
 import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte } from "./mission";
 import { Nom } from "./Nom";
 import { OngletMission } from "./OngletMission";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
 import { EnLigne } from "./Texte";
 import { useCourrier, type Service } from "./useService";
@@ -53,8 +53,8 @@ function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
         {equipiers.map((e) => (
           <li key={e.nom}>
             <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-equipier">
-              <AgentAvatar slug={e.nom} taille={24} etat={cadreAvatar(e.etat)} />
-              <span className="v2-equipier-nom" title={e.nom}>{nomCourt(e)}</span>
+              <Avatar nom={e.nom} taille={24} etat={e.etat} />
+              <span className="v2-equipier-nom" title={nomDe(e)}>{nomCourt(e)}</span>
               <PuceEtat etat={e.etat} />
             </button>
           </li>
@@ -127,8 +127,8 @@ function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; 
           {(toutes ? missions : missions.slice(0, MONTREES)).map(({ agent, mission }) => (
             <li key={agent.nom}>
               <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
-                <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
-                <span className="v2-ouverte-nom"><Nom>{agent.nom}</Nom></span>
+                <Avatar nom={agent.nom} taille={24} etat={agent.etat} />
+                <span className="v2-ouverte-nom"><Nom>{nomDe(agent)}</Nom></span>
                 <span className="v2-equipier-nom" title={mission?.sections.objectif}>
                   {mission?.perimee && <span className="v2-refus">{neSeRelitPlus(mission.lu, t)} · </span>}
                   {!mission ? (
@@ -292,17 +292,17 @@ export function FicheAgent({
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="rk-fiche-tete">
         <div className="rk-fiche-ligne v2-tete-ligne">
-          <AgentAvatar slug={agent.nom} taille={40} etat={cadreAvatar(agent.etat)} />
+          <Avatar nom={agent.nom} taille={40} etat={agent.etat} />
           <div className="min-w-0 flex-1">
-            <h2 className="rk-fiche-nom v2-nom"><Nom>{agent.nom}</Nom></h2>
-            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${agent.parent}` : undefined}>
-              {agent.type === "equipier" && agent.parent ? `Teammate of ${agent.parent}` : LIBELLE_TYPE[agent.type]}
+            <h2 className="rk-fiche-nom v2-nom"><Nom>{nomDe(agent)}</Nom></h2>
+            <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : undefined}>
+              {agent.type === "equipier" && agent.parent ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : LIBELLE_TYPE[agent.type]}
             </div>
             {attend && (
               <p className="v2-attend" data-attend={attend.nom}>
                 Waiting for{" "}
                 <button type="button" onClick={() => onOuvrir(attend.nom)} className="v2-lien">
-                  {attend.parent === agent.nom ? nomCourt(attend) : attend.nom}
+                  {attend.parent === agent.nom ? nomCourt(attend) : nomDe(attend)}
                 </button>
               </p>
             )}
@@ -355,7 +355,7 @@ export function FicheAgent({
       </header>
       {agent.etat === "interrompu" && (
         <p role="alert" className="v2-avis">
-          Its program stopped without warning. Turn it on, and it picks up its conversation.
+          {phraseInterruption(agent.interruption, Date.now())} {!agent.interruption?.erreur && "Turn it on, and it picks up its conversation."}
         </p>
       )}
 
@@ -368,7 +368,7 @@ export function FicheAgent({
         <Bande agent={agent} mission={mission} role={role} />
       )}
 
-      <div ref={refOnglets} role="tablist" aria-label={`Panel of ${agent.nom}`} onKeyDown={auxFleches} className="v2-onglets">
+      <div ref={refOnglets} role="tablist" aria-label={`Panel of ${nomDe(agent)}`} onKeyDown={auxFleches} className="v2-onglets">
         {onglets.map((o) => (
           <button
             key={o.id}
@@ -419,7 +419,7 @@ export function FicheAgent({
           ouvrables={agents}
         />
       ) : onglet === "courrier" ? (
-        <Courrier agent={agent.nom} lignes={courrier} avec={avec} onTous={() => setAvec(null)} />
+        <Courrier agent={agent.nom} agents={agents} lignes={courrier} avec={avec} onTous={() => setAvec(null)} />
       ) : (
         <Capot key={agent.nom} agent={agent} service={service} />
       )}

@@ -2,15 +2,15 @@
 // message qui passe, jamais d'animation sans message. Les cartes se posent à la main.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
-import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { LIBELLE_TYPE, nomCourt } from "./agents";
+import { LIBELLE_TYPE, nomCourt, nomDe } from "./agents";
 import { Nom } from "./Nom";
 import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
-import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { Avatar } from "./Avatar";
+import { PuceEtat } from "./PuceEtat";
 import type { FicheAgent } from "./types";
 
 /** Le temps d'un carré pour longer son trait, et celui où le trait reste plein après. */
@@ -218,7 +218,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
               type="button"
               data-carte={a.nom}
               data-glisse={enMain?.nom === a.nom ? "" : undefined}
-              title={a.nom}
+              title={nomDe(a)}
               onPointerDown={saisir(a.nom, p)}
               aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
               onKeyDown={(e) => {
@@ -235,7 +235,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
               className="rk-graphe-carte rk-ombre-dure v2-carte"
               style={{ left: p.x - CARTE.l / 2, top: p.y - CARTE.h / 2, width: CARTE.l, height: CARTE.h }}
             >
-              <AgentAvatar slug={a.nom} taille={40} etat={cadreAvatar(a.etat)} />
+              <Avatar nom={a.nom} taille={40} etat={a.etat} />
               <span className="min-w-0 flex-1">
                 <span className="rk-graphe-nom"><Nom>{nomCourt(a)}</Nom></span>
                 <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "No project") : LIBELLE_TYPE[a.type]}</span>

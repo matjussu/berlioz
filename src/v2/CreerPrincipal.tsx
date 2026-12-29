@@ -1,5 +1,5 @@
-// Créer l'agent principal, tant qu'il n'existe pas. Son nom et son dossier ne changent
-// plus ensuite : c'est ici qu'ils se choisissent.
+// Créer l'agent principal, tant qu'il n'existe pas. Son nom est libre ; son dossier ne
+// change plus ensuite.
 
 import { useState, type FormEvent } from "react";
 import { ChampDossier } from "./ChampDossier";
@@ -31,7 +31,7 @@ export function CreerPrincipal({ service, principal, onCreer, onAnnuler }: {
     <form onSubmit={(e) => void creer(e)} data-creer-principal="" className="v2-champs">
       <label className="v2-reglage" data-champ="nom">
         <span className="v2-etiquette">Name</span>
-        <input autoFocus={!!onAnnuler} value={nom} onChange={(e) => setNom(e.target.value)} spellCheck={false} placeholder="principal" className="rk-champ" />
+        <input autoFocus={!!onAnnuler} value={nom} onChange={(e) => setNom(e.target.value)} spellCheck={false} placeholder="main" className="rk-champ" />
       </label>
       <ChampDossier service={service} libelle="Folder" valeur={dossier} onValeur={setDossier} exemple="The Berlioz folder">
         <button type="submit" disabled={enCours} className="rk-btn-2 v2-btn-plein">
