@@ -6,7 +6,8 @@ import path from "node:path";
 import { Agents } from "../src/agents.mjs";
 import { lieux, preparerLieux } from "../src/fichiers.mjs";
 
-export const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-"))); preparerLieux(l); return l; };
+// Sur Mac, le dossier temporaire est derriere un lien (/var), que le service resout.
+export const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "berlioz-"))); preparerLieux(l); return l; };
 
 // Un faux harnais : des terminaux qui ne font que retenir ce qu'on leur tape.
 function fauxHarnais() {
