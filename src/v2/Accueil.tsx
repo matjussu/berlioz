@@ -6,12 +6,13 @@ import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { LIBELLE_TYPE, dernierGeste, estAllume, lignesAccueil, nomCourt } from "./agents";
+import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import { Ciel, type GestesNotes } from "./Ciel";
 import { duree } from "./duree";
 import { Liens } from "./Liens";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Sismographe } from "./Sismographe";
-import type { FicheAgent, Lien, Note } from "./types";
+import type { FicheAgent, Note, Reglages } from "./types";
 
 function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) => Promise<unknown> }) {
   const [enCours, setEnCours] = useState(false);
@@ -86,15 +87,33 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
   );
 }
 
-export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau }: {
+/** À la place de sa ligne, tant que l'agent principal n'existe pas. */
+function SansPrincipal({ principal, onCreer }: { principal: Reglages["principal"]; onCreer: (p: Principal) => Promise<string | null> }) {
+  const [choix, setChoix] = useState(false);
+  return (
+    <section aria-label="Agent principal" data-sans-principal="" className="v2-sans-principal">
+      <p>Pas encore d'agent principal</p>
+      {choix ? (
+        <CreerPrincipal principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
+      ) : (
+        <button type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
+          Créer l'agent principal
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Accueil({ agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal }: {
   agents: FicheAgent[];
   notes: Note[] | null;
-  liens: Lien[] | null;
+  reglages: Reglages | null;
   gestesNotes: GestesNotes;
   ouverture: boolean;
   onOuvrir: (nom: string) => void;
   onRallumer: (nom: string) => Promise<unknown>;
   onNouveau: () => void;
+  onCreerPrincipal: (p: Principal) => Promise<string | null>;
 }) {
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
@@ -105,12 +124,13 @@ export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <Ciel hh={hh} mm={mm} t={t} notes={notes} gestes={gestesNotes} />
-      <Liens liens={liens}>
+      <Liens liens={reglages && (reglages.liens ?? [])}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
           {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}
         </button>
       </Liens>
       <div data-cache={visible ? undefined : ""} className="rk-flotte">
+        {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal principal={reglages.principal} onCreer={onCreerPrincipal} />}
         {lignes.length === 0 ? (
           <p className="v2-vide">Aucun agent allumé.</p>
         ) : (

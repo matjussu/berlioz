@@ -3,7 +3,6 @@
 // 28/12/2026, statut-essai-b.json), les fiches et le terminal sont écrits à la main.
 
 import type { Prise } from "../client";
-import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
 import type { Capot, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
@@ -226,14 +225,21 @@ const refuser = (m: string): never => {
 };
 
 export function priseExemple(): Prise {
-  let agents = AGENTS();
+  // `?exemple=sans-principal` : la fenêtre d'un premier lancement.
+  const sansPrincipal = new URLSearchParams(window.location.search).get("exemple") === "sans-principal";
+  let agents = AGENTS().filter((a) => !sansPrincipal || a.type !== "principal");
   const missions = MISSIONS();
   const courrier = COURRIER();
   let projets = PROJETS();
   let reglages: Reglages = {
     dossier_projets: "/home/exemple/projets",
-    principal: { nom: "jarvis", dossier: "/home/exemple" },
-    liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })),
+    principal: sansPrincipal ? null : { nom: "jarvis", dossier: "/home/exemple" },
+    liens: [
+      { nom: "GitHub", url: "https://github.com" },
+      { nom: "Vercel", url: "https://vercel.com" },
+      { nom: "Claude", url: "https://claude.ai" },
+      { nom: "Documentation", url: "https://exemple.invalid/une/adresse/assez/longue/pour/etre/coupee/a/l/affichage?et=la&suite=aussi" },
+    ],
     projets: [],
   };
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
@@ -332,6 +338,11 @@ export function priseExemple(): Prise {
           poserMission(parent.nom, { ...m, faits: { ...m.faits!, equipiers: [...m.faits!.equipiers, { nom: neuf.nom, role: String(p.role), etat: "allume" }] } });
           return neuf;
         }
+        if (p.type === "principal") {
+          const neuf = fiche(reglages.principal?.nom || "principal", { type: "principal", dossier: reglages.principal?.dossier || "/home/exemple/Berlioz", etat: "demarre", depuis: ilYA(0), jauge: null });
+          agents = [neuf, ...agents];
+          return neuf;
+        }
         const nomProjet = p.projet ? String(p.projet) : null;
         const nom = `${nomProjet ?? "travail"}-${agents.length}`;
         const neuf = fiche(nom, { projet: nomProjet, mission: dossierMission(nom), etat: "demarre", depuis: ilYA(0), jauge: null });
@@ -355,6 +366,7 @@ export function priseExemple(): Prise {
         return reglages;
       case "reglages.ecrire":
         if (p.dossier_projets && !String(p.dossier_projets).startsWith("/")) return refuser("dossier_projets : chemin complet d'un dossier existant attendu");
+        if (/[^a-z0-9_-]/.test((p.principal as Reglages["principal"])?.nom ?? "")) return refuser("principal.nom : minuscules, chiffres et tirets attendus");
         reglages = { ...reglages, ...p };
         dire({ event: "reglages.change", params: { reglages } });
         return reglages;

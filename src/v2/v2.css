@@ -52,6 +52,9 @@
 .v2-ligne-projet, .v2-ligne-question { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
+.v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 72px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--rk-line); font-size: 14px; }
+.v2-sans-principal > form { flex: 1 1 100%; }
+
 /* L'accueil se resserre quand une fiche s'ouvre. Le ciel ne garde que l'heure, le
  * projet prend la place du rôle ; l'état et le sismographe restent. */
 .v2-accueil { container-type: inline-size; }
@@ -61,7 +64,7 @@
   .rk-ciel-carte, .v2-liens-titre { display: none; }
   .v2-accueil .rk-ciel-heure, .rk-ciel-heure { font-size: min(129px, 28cqw); }
   .v2-lignes { grid-template-columns: minmax(0, 1.2fr) 166px minmax(0, 1fr); column-gap: 14px; }
-  .v2-ligne { padding-inline: 18px; }
+  .v2-ligne, .v2-sans-principal { padding-inline: 18px; }
   .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
   .v2-ligne-projet, .v2-ligne-question, .v2-ligne-duree, .v2-role-type { display: none; }
   .v2-role-projet { display: inline; }

@@ -14,6 +14,7 @@ import { Graphe } from "./Graphe";
 import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
+import type { Principal } from "./CreerPrincipal";
 import { Reglages } from "./Reglages";
 import type { Quota } from "./types";
 import { useService } from "./useService";
@@ -185,6 +186,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     setOuverture(false);
     if (fiche) ouvrirLaFiche(fiche.nom);
   };
+  const creerPrincipal = async (p: Principal) => {
+    const r = await service.creerPrincipal(p);
+    if ("refus" in r) return r.refus ?? null;
+    ouvrirLaFiche(r.fiche.nom);
+    return null;
+  };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
@@ -241,11 +248,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               onNouveau={ouvrirUnAgent}
             />
           ) : page === "reglages" ? (
-            <Reglages reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} />
+            <Reglages reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
             agents={agents}
             notes={service.notes}
-            liens={service.reglages && (service.reglages.liens ?? [])}
+            reglages={service.reglages}
+            onCreerPrincipal={creerPrincipal}
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}

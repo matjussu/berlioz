@@ -5,6 +5,7 @@ import { useMode } from "@/hooks/useMode";
 import { poserMode, type Mode } from "@/lib/mode";
 import { adresse } from "./adresse";
 import { court } from "./chemin";
+import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
 
 type Ecrire = (cles: Partial<Valeurs>) => Promise<string | null>;
@@ -123,7 +124,12 @@ const MODES: { id: Mode; libelle: string }[] = [
   { id: "sombre", libelle: "Sombre" },
 ];
 
-export function Reglages({ reglages, agents, onEcrire }: { reglages: Valeurs | null; agents: FicheAgent[]; onEcrire: Ecrire }) {
+export function Reglages({ reglages, agents, onEcrire, onCreerPrincipal }: {
+  reglages: Valeurs | null;
+  agents: FicheAgent[];
+  onEcrire: Ecrire;
+  onCreerPrincipal: (p: Principal) => Promise<string | null>;
+}) {
   const mode = useMode();
   const principal = agents.find((a) => a.type === "principal");
   return (
@@ -154,17 +160,8 @@ export function Reglages({ reglages, agents, onEcrire }: { reglages: Valeurs | n
               </dl>
             </Groupe>
           ) : (
-            <Groupe titre="Agent principal" aide="Celui qui tient la mémoire partagée et suit les missions des autres.">
-              <Champs
-                key={JSON.stringify(reglages.principal)}
-                champs={[
-                  { cle: "nom", libelle: "Nom", valeur: reglages.principal?.nom ?? "", exemple: "principal" },
-                  { cle: "dossier", libelle: "Dossier", valeur: reglages.principal?.dossier ?? "", exemple: "Le dossier de Berlioz" },
-                ]}
-                onEnregistrer={({ nom, dossier }) =>
-                  onEcrire({ principal: nom || dossier ? { ...(nom ? { nom } : {}), ...(dossier ? { dossier } : {}) } : null })
-                }
-              />
+            <Groupe titre="Agent principal" aide="Celui qui tient la mémoire partagée et suit les missions des autres. Son nom et son dossier ne changent plus une fois créé.">
+              <CreerPrincipal principal={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}
           <Groupe titre="Liens de l'accueil" aide="La barre sous l'horloge, dans cet ordre.">

@@ -1,15 +1,12 @@
 // La barre de liens sous le ciel, et le bouton qui ouvre un agent, toujours visible
-// à droite. Les liens viennent des réglages du service ; les logos, du dictionnaire
-// de l'app actuelle, reconnus à l'adresse.
+// à droite. Les liens viennent des réglages du service, et de rien d'autre.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconeProvider } from "@/components/roster/icones-provider";
-import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
+import { logoDe } from "./logos";
 import type { Lien } from "./types";
-
-const LOGOS = new Map(LIENS_UTILES.map((l) => [adresse(l.url)?.host, l.icone]));
 
 export function Liens({ liens, children }: { liens: Lien[] | null; children: ReactNode }) {
   const piste = useRef<HTMLDivElement>(null);
@@ -37,9 +34,8 @@ export function Liens({ liens, children }: { liens: Lien[] | null; children: Rea
       {!!liens?.length && <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Liens</span>}
       <div ref={piste} className="rk-reglette-piste">
         {(liens ?? []).map((l) => {
-          const u = adresse(l.url);
-          if (!u) return null;
-          const logo = LOGOS.get(u.host);
+          if (!adresse(l.url)) return null;
+          const logo = logoDe(l.url);
           return (
             <button key={l.url} type="button" title={l.url} onClick={() => void ouvrirDehors(l.url)} className="rk-reglette-lien">
               {logo && <IconeProvider provider={logo} taille={14} />}

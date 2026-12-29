@@ -178,6 +178,23 @@ export function useService(creer?: (adresse: string) => Prise) {
     [client],
   );
 
+  /** L'agent principal prend son nom et son dossier dans les réglages : on les écrit d'abord. */
+  const creerPrincipal = useCallback(
+    async ({ nom, dossier }: { nom: string; dossier: string }) => {
+      const voulu = nom || dossier ? { ...(nom ? { nom } : {}), ...(dossier ? { dossier } : {}) } : null;
+      const refus = await ecrireReglages({ principal: voulu });
+      if (refus) return { refus };
+      try {
+        const fiche = await client.demander<FicheAgent>("agent.ouvrir", { type: "principal" });
+        setAgents((l) => poserFiche(l ?? [], fiche));
+        return { fiche };
+      } catch (e) {
+        return { refus: (e as Error).message };
+      }
+    },
+    [client, ecrireReglages],
+  );
+
   /** Un geste sur les notes : la liste revient par `notes.change`. */
   const gesteNote = useCallback(
     (methode: string, params: Record<string, unknown>) =>
@@ -207,6 +224,7 @@ export function useService(creer?: (adresse: string) => Prise) {
     notes,
     reglages,
     ecrireReglages,
+    creerPrincipal,
     gestesNotes,
     posees,
     poserCarte,
