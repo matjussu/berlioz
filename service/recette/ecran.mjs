@@ -3,6 +3,7 @@
 // RECETTE_X : la racine ou sont Xvfb, xdotool et openbox. Sans les installer : `apt-get download xvfb xdotool
 // libxdo3 libxfont2 openbox libobrender32 libobt2 libimlib2t64 libid3tag0`, puis `dpkg-deb -x` de chacun.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { PORT, attendre, dors } from "./outils.mjs";
 
@@ -10,8 +11,9 @@ const X = process.env.RECETTE_X || "/";
 const PYTHON = process.env.RECETTE_PYTHON || "python3"; // avec Pillow, pour les captures
 const ECRAN = ":97";
 
-// Ce qu'il faut a une fenetre pour s'afficher la, et seulement cela.
-export const AFFICHAGE = { DISPLAY: ECRAN, GDK_BACKEND: "x11", LIBGL_ALWAYS_SOFTWARE: "1", WEBKIT_DISABLE_DMABUF_RENDERER: "1" };
+// Ce qu'il faut a une fenetre pour s'afficher la, et la marque de cette recette sur tout ce qui en descend.
+const MARQUE = `RECETTE_ECRAN=${process.pid}`;
+export const AFFICHAGE = { RECETTE_ECRAN: String(process.pid), DISPLAY: ECRAN, GDK_BACKEND: "x11", LIBGL_ALWAYS_SOFTWARE: "1", WEBKIT_DISABLE_DMABUF_RENDERER: "1" };
 export const envX = { ...process.env, ...AFFICHAGE };
 for (const n of ["WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"]) delete envX[n];
 const outil = (nom) => path.join(X, "usr", "bin", nom);
@@ -19,7 +21,9 @@ const envOutils = { ...envX, LD_LIBRARY_PATH: path.join(X, "usr", "lib", "x86_64
 
 export const lances = [];
 export function lancer(programme, args, env, marque) {
-  const p = spawn(programme, args, { env, stdio: ["ignore", "pipe", "pipe"] });
+  const p = spawn(programme, args, { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+  // Tout le groupe : `dbus-run-session` tue seul laisse son bus, et tout ce que ce bus a ouvert.
+  p.kill = (signal = "SIGTERM") => { try { return process.kill(-p.pid, signal); } catch { return false; } };
   p.dit = "";
   for (const s of [p.stdout, p.stderr]) s.on("data", (d) => { p.dit += d; });
   p.marque = marque;
@@ -64,6 +68,12 @@ export async function fermer() {
   return !vues("Berlioz").length;
 }
 
-export async function toutArreter() {
+const marques = () => fs.readdirSync("/proc").filter((p) => /^\d+$/.test(p)).filter((p) => { try { return fs.readFileSync(`/proc/${p}/environ`, "utf8").split("\0").includes(MARQUE); } catch { return false; } });
+
+export async function toutArreter(verifier) {
+  const avant = marques().length;
   for (const p of lances.reverse()) if (p.exitCode === null) { p.kill(); await Promise.race([p.sorti, dors(3000)]); }
+  await attendre(() => !marques().length, 5000);
+  const restes = marques().map((p) => { try { return fs.readFileSync(`/proc/${p}/comm`, "utf8").trim(); } catch { return p; } });
+  verifier(avant > 0 && !restes.length, "tout ce que l'écran virtuel a ouvert est fermé", `${avant} avant, ${restes.join(" ") || "aucun"} après`);
 }
