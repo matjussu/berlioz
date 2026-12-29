@@ -1,7 +1,7 @@
 // Le vrai terminal de l'agent, tel quel. Le service le garde : cette vue s'y
 // attache, reçoit son tampon, puis suit ce qu'il écrit. La fermer n'arrête rien.
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { type ClipboardEvent, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Terminal as Xterm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -12,6 +12,19 @@ const POLICE = '"Space Mono", monospace';
 const CORPS = 12.5;
 const DELAI_TAILLE = 120;
 const DELAI_ECHO = 400;
+const MAC = /^Mac/.test(navigator.platform);
+/** Ctrl+V tel qu'un terminal l'envoie : Claude Code va alors chercher l'image lui-même. */
+const COLLER_IMAGE = "\x16";
+
+/** Le texte d'une copie OSC 52 (« c;<base64> »). Rien pour une lecture (« ? »), un vide ou un base64 invalide. */
+function texteCopie(donnees: string): string {
+  try {
+    const octets = Uint8Array.from(atob(donnees.slice(donnees.indexOf(";") + 1)), (c) => c.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(octets);
+  } catch {
+    return "";
+  }
+}
 
 export type PriseTerminal = {
   prendreLaMain: () => void;
@@ -54,6 +67,8 @@ export const Terminal = forwardRef<
       cursorBlink: false,
       minimumContrastRatio: 4.5,
       scrollback: 10_000,
+      // Quand l'agent prend la souris, Maj force la sélection, sauf sur Mac où xterm attend Option, et ce réglage.
+      macOptionClickForcesSelection: true,
       theme: {
         background: "#171614",
         foreground: "#ECECE8",
@@ -64,19 +79,19 @@ export const Terminal = forwardRef<
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
-    // Deux touches qu'un terminal de bureau règle lui-même et pas xterm.js :
-    // Maj+Entrée (sinon confondue avec Entrée, donc le message part) et la copie.
+    // Trois touches qu'un terminal de bureau règle lui-même et pas xterm.js : Maj+Entrée
+    // (sinon confondue avec Entrée, donc le message part), la copie et le collage.
     // Et F6, qui en sort : Tab et Échap appartiennent à Claude Code.
     term.attachCustomKeyEventHandler((e) => {
       if (e.key === "F6") return false;
       const nouvelleLigne = e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey;
-      const copie = e.code === "KeyC" && e.ctrlKey && e.shiftKey;
+      const copie = e.code === "KeyC" && e.ctrlKey && e.shiftKey && term.hasSelection();
+      // Au navigateur de coller : xterm enverrait la touche à la place. Sur Mac on colle par Cmd+V.
+      if (!MAC && e.code === "KeyV" && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) return false;
       if (!nouvelleLigne && !copie) return true;
       e.preventDefault();
       if (e.type === "keydown" && nouvelleLigne) term.input("\x1b\r");
-      if (e.type === "keydown" && copie && term.hasSelection()) {
-        void navigator.clipboard.writeText(term.getSelection());
-      }
+      if (e.type === "keydown" && copie) void navigator.clipboard.writeText(term.getSelection());
       return false;
     });
     void Promise.all([
@@ -115,6 +130,14 @@ export const Terminal = forwardRef<
     let ecoute = false;
     let attache = false;
 
+    // Sans accès à l'écran, Claude Code confie sa copie au terminal (OSC 52). En écriture seulement : un
+    // agent ne lit pas le presse-papiers. Ni au rejeu du tampon, ni quand l'utilisateur est ailleurs.
+    const copie = term.parser.registerOscHandler(52, (donnees) => {
+      const texte = ecoute && document.hasFocus() ? texteCopie(donnees) : "";
+      if (texte) navigator.clipboard.writeText(texte).catch(() => {});
+      return true;
+    });
+
     const finSortie = client.ecouter(({ event, params }) => {
       if (attache && event === "terminal.sortie" && params.nom === nom) {
         term.write(String(params.donnees));
@@ -149,6 +172,7 @@ export const Terminal = forwardRef<
     return () => {
       vivant = false;
       frappe.dispose();
+      copie.dispose();
       finSortie();
       client.demander("terminal.detacher", { nom }).catch(() => {});
     };
@@ -209,8 +233,17 @@ export const Terminal = forwardRef<
     [client, nom],
   );
 
+  /** Une image n'a pas de texte à coller : la touche va à Claude Code, qui la lit dans le presse-papiers. */
+  const collerImage = (e: ClipboardEvent) => {
+    const { files } = e.clipboardData;
+    if (e.clipboardData.getData("text/plain") || ![...files].some((f) => f.type.startsWith("image/"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    refTerm.current?.input(COLLER_IMAGE);
+  };
+
   return (
-    <div className="v2-terminal" data-surface="terminal">
+    <div className="v2-terminal" data-surface="terminal" onPasteCapture={collerImage}>
       {erreur && <p className="v2-terminal-erreur">The terminal isn't available. {erreur}</p>}
       <div ref={refBoite} className="v2-terminal-boite" />
     </div>

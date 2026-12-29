@@ -275,7 +275,7 @@ const capot = (nom: string): Capot => {
     lance: ilYA(320),
     commande: ["/usr/local/bin/claude", "--name", nom, "--settings", `/home/example/Berlioz/agents/${nom}/reglages.json`, "--append-system-prompt", consigne],
     consigne,
-    reglages: { fichier: `/home/example/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz equipier *)"] },
+    reglages: { fichier: `/home/example/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz teammate *)"] },
     fichiers: [
       { chemin: "/home/example/.claude/CLAUDE.md", type: "User", taille: 4300 },
       { chemin: "/home/example/projects/shop/CLAUDE.md", type: "Project", taille: 31000 },
@@ -302,6 +302,8 @@ type Depart = {
   capot?: (c: Capot) => Capot;
   /** L'écran du terminal, à la place de celui d'exemple. */
   terminal?: (colonnes: number) => string;
+  /** Posé par un scénario : reçoit ce que le terminal envoie à l'agent. */
+  frappes?: string[];
   reglages?: (r: Reglages) => Reglages;
   cartes?: Record<string, { x: number; y: number }>;
   notes?: Note[] | ((l: Note[]) => Note[]);
@@ -554,6 +556,7 @@ export function priseExemple(): Prise {
       case "terminal.attacher":
         return { tampon: (depart.terminal ?? ecran)(Number(p.colonnes)) };
       case "terminal.frappe":
+        depart.frappes?.push(String(p.donnees));
         dire({ event: "terminal.sortie", params: { nom: p.nom, donnees: p.donnees === "\x7f" ? "\b \b" : p.donnees } });
         return null;
       default:
