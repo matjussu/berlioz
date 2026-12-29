@@ -252,9 +252,9 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 ```json
 {
   "slug": "veille-du-matin",
-  "phrase": "tous les matins de semaine à 8h30, demande à veille la veille du jour",
+  "phrase": "tous les matins de semaine à 8h30, demande à actus la veille du jour",
   "horaire": { "type": "weekly", "jours": ["lun","mar","mer","jeu","ven"], "heure": "08:30" },
-  "cible": { "agent": "vera" },
+  "cible": { "agent": "actus" },
   "texte": "Fais-moi la veille du jour.",
   "active": true,
   "creee": "2026-12-29T11:38:00+01:00",
