@@ -12,7 +12,7 @@ import { AFFICHAGE, branchees, capturer, cliquer, fermer, lancer, ouvrirEcran, t
 
 const RACINE = lieu("recette-installation");
 const MAISON = path.join(RACINE, "ma maison");   // ou Berlioz s'installe
-const BUREAU = path.join(RACINE, "bureau");      // le HOME du bureau, different, comme sur le PC de Matteo
+const BUREAU = path.join(RACINE, "bureau");      // le HOME du bureau, different de celui du terminal : le cas existe
 const DOSSIER = path.join(MAISON, "Berlioz");
 const BASE = path.join(MAISON, ".local", "share", "berlioz");
 const CONF = path.join(BASE, "lanceur.conf");
