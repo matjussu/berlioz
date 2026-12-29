@@ -53,7 +53,8 @@ n=0
 until [ -e "$sortie.code" ]; do
   n=$((n + 1)); sleep 1
   [ $n -lt "$PATIENCE" ] || { echo "code=trop long" > "$sortie.code"; }
-  [ $((n % 15)) -ne 0 ] || [ "$(df -k / | awk 'NR==2 { print int($4 / 1048576) }')" -ge 4 ] || echo "code=disque" > "$sortie.code"
+  # Sous 4 Gio, ou si Prism ne repond plus deux fois de suite, tout s'arrete.
+  [ $((n % 15)) -ne 0 ] || etat "$n s, $(memory_pressure -Q | tail -n 1)" || { sleep 5; etat "deuxième relevé" || echo "code=Prism ou disque" > "$sortie.code"; }
 done
 cat "$sortie"
 launchctl bootout "$domaine/$etiquette" 2> /dev/null

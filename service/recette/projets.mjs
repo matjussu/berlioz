@@ -46,7 +46,7 @@ await b.jouer(async () => {
   await f.attacher(agent.nom);
   verifier(await b.attendrePret(f, agent.nom), "agent prêt", agent.nom);
   const avantMessage = await f.demander("capot.lire", { agent: agent.nom });
-  verifier(!avantMessage.constate && avantMessage.fichiers.some((x) => x.chemin === path.join(PROJET, "CLAUDE.md")), "capot lisible avant le premier message, présenté comme non constaté");
+  verifier(!avantMessage.constate && avantMessage.fichiers.some((x) => x.chemin === fs.realpathSync(path.join(PROJET, "CLAUDE.md"))), "capot lisible avant le premier message, présenté comme non constaté");
   // En meme temps, un agent dont le dossier n'a pas de CLAUDE.md.
   const autre = (async () => {
     const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("ailleurs") });
@@ -68,7 +68,7 @@ await b.jouer(async () => {
   console.log("\n3. Sous le capot");
   const capot = await f.demander("capot.lire", { agent: agent.nom });
   console.log(JSON.stringify(capot, null, 1));
-  verifier(capot.constate && capot.fichiers.some((x) => x.chemin === path.join(PROJET, "CLAUDE.md") && x.taille > 0), "fichiers lus au démarrage, constatés");
+  verifier(capot.constate && capot.fichiers.some((x) => x.chemin === fs.realpathSync(path.join(PROJET, "CLAUDE.md")) && x.taille > 0), "fichiers lus au démarrage, constatés");
   verifier(capot.harnais.version && capot.commande.includes("--append-system-prompt") && capot.consigne.includes(agent.nom), "harnais, commande, consigne");
   verifier(capot.mcp && capot.skills?.length, "serveurs MCP et skills", `${capot.mcp?.length} serveurs, ${capot.skills?.length} skills`);
   const { jeton } = JSON.parse(fs.readFileSync(path.join(DOSSIER, "service.json"), "utf8"));
