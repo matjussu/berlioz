@@ -578,3 +578,11 @@ p.v2-terminer { justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) {
   .v2-jauge > i { transition: none; }
 }
+
+/* ---------- propositions, points 4 à 10 de la relecture ---------- */
+
+/* 4. L'heure : les nuages blancs descendent sur l'horizon, sous les chiffres. Derrière eux ne
+ * passent plus que les nuages lointains, à peine plus clairs que le ciel. */
+.v2-accueil .rk-ciel-nuages-1 { -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0 calc(100% + 50px); mask-position: 0 calc(100% + 50px); }
+.v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .22); }
+
