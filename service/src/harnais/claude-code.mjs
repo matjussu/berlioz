@@ -189,6 +189,11 @@ export function saisieLibre(ecran) {
 }
 
 const serre = (t) => t.replace(/\s+/g, "");
+// Les images deja posees dans la saisie (« [Image #2] »), ou null si elle n'est pas a l'ecran.
+export function imagesPosees(ecran) {
+  const s = saisie(ecran);
+  return s && new Set(serre(s.vif).match(/\[Image#\d+\]/g));
+}
 export function saisieFinitPar(ecran, texte) {
   const s = saisie(ecran);
   return !!s && serre(s.vif).endsWith(serre(texte).slice(-20));
@@ -255,6 +260,8 @@ const HERITAGE = [
 
 const ECHAP = new Set(["\x1b", "\x1b[27u", "\x03", "\x1b[99;5u"]);
 const CONFIANCE_MS = 60_000;
+// Une image de 7 Mo a pris 3,7 s (29/12/2026).
+const IMAGE_MS = 15_000;
 // Claude Code montre le chemin sans ses liens.
 const dossierReel = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
 const VALIDATION = /^(?:\r|\x1b\[13u|[1-9])$/;
@@ -402,6 +409,28 @@ export class ClaudeCode {
       a.terminal.frapper("\r");
     });
     return a.file;
+  }
+
+  // La saisie est a l'ecran, meme avec un brouillon : ni question, ni menu a sa place.
+  saisieOuverte(agent) {
+    const t = this.#agents.get(agent.nom)?.terminal;
+    return !!t?.vivant && imagesPosees(t.ecran()) !== null;
+  }
+
+  // Rend vrai une fois l'image prise. En collage : Claude Code reconnait le chemin et lit l'image aussitot. Tape comme
+  // un texte, le chemin reste un chemin, et l'agent doit demander la permission de l'ouvrir (mesure le 29/12/2026).
+  coller(agent, chemin) {
+    const a = this.#agents.get(agent.nom);
+    const pose = a.file.catch(() => {}).then(async () => {
+      const avant = imagesPosees(a.terminal.ecran()) ?? new Set();
+      a.terminal.frapper(`\x1b[200~${chemin}\x1b[201~`);
+      for (const limite = Date.now() + IMAGE_MS; Date.now() < limite && a.terminal.vivant; await dors(50)) {
+        if ([...(imagesPosees(a.terminal.ecran()) ?? [])].some((i) => !avant.has(i))) return true;
+      }
+      return false;
+    });
+    a.file = pose;
+    return pose;
   }
 
   // `ecouteur(signal)` rend la raison d'un refus, ou rien.

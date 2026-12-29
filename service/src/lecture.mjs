@@ -16,7 +16,7 @@ export const dansDossier = (f, dossier) => f.startsWith(dossier + path.sep);
 // un CLAUDE.md : etre designe ne suffit pas pour ces noms-la.
 const reserve = (f) => /^\.|^(?:settings|reglages|service|credentials)[^/]*\.json$|\.(?:pem|key|env)$/i.test(path.basename(f));
 
-function typeImage(o) {
+export function typeImage(o) {
   const tete = o.toString("latin1", 0, 12);
   if (tete.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
   if (tete.startsWith("\xff\xd8\xff")) return "image/jpeg";

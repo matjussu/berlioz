@@ -7,6 +7,7 @@ import { Automatisations } from "./automatisations.mjs";
 import { ouvrirFenetres } from "./fenetre.mjs";
 import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
+import { effacerVieilles, gestesImages } from "./images.mjs";
 import { gestesLecture } from "./lecture.mjs";
 import { gestesNotes } from "./notes.mjs";
 import { gestesGraphe } from "./graphe.mjs";
@@ -53,7 +54,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...gestesImages({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   // Avant la porte : qui la trouve ouverte lit ici l'adresse de ce service, jamais celle du precedent.
@@ -62,6 +63,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const minuterie = setInterval(vider, 5000);
 
   regles.auDemarrage();
+  effacerVieilles(l);
   const reprise = agents.reprendreTous();
   aujourdhui.demarrer();
   // Les agents d'abord : un rattrapage ne doit pas en rallumer un que la reprise allait rallumer.
