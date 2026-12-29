@@ -30,6 +30,8 @@ function fauxHarnais() {
   h.recevoir = (nom, _, charge) => h.ecouteurs.get(nom)(charge) ?? null;
   h.pretAEcrire = () => h.libre ?? true;
   h.ecrire = async (a, t) => { h.lances.findLast((l) => l.agent.nom === a.nom).frapper(t); };
+  h.limite = async () => h.vu ?? null;
+  h.fermerLimite = async () => {};
   h.eteindre = async (a) => { h.lances.findLast((l) => l.agent.nom === a.nom).tuer(); };
   return h;
 }

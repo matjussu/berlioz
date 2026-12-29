@@ -17,15 +17,29 @@ export function lireJson(fichier, defaut = null) {
   }
 }
 
-// Ecriture par renommage : un arret brutal laisse l'ancien fichier entier, jamais un fichier coupe.
-export function ecrireFichier(fichier, texte) {
+// Ecriture par renommage : un arret du service laisse l'ancien fichier entier, jamais un fichier coupe. `force` : le
+// contenu est sur le disque avant de prendre la place de l'ancien, et le renommage aussi ; sans cela, une coupure de
+// courant peut laisser un fichier vide. Cout mesure le 29/12/2026 : 6 ms au lieu de 0,1.
+export function ecrireFichier(fichier, texte, { force = false } = {}) {
   const brouillon = `${fichier}.${process.pid}.tmp`;
-  fs.writeFileSync(brouillon, texte, { mode: 0o600 });
-  fs.renameSync(brouillon, fichier);
+  try {
+    fs.writeFileSync(brouillon, texte, { mode: 0o600 });
+    if (force) forcer(brouillon);
+    fs.renameSync(brouillon, fichier);
+  } catch (e) {
+    fs.rmSync(brouillon, { force: true });
+    throw e;
+  }
+  if (force) forcer(path.dirname(fichier));
+}
+
+function forcer(chemin) {
+  const d = fs.openSync(chemin, "r");
+  try { fs.fsyncSync(d); } finally { fs.closeSync(d); }
 }
 
 export const ecrireJson = (fichier, valeur) =>
-  ecrireFichier(fichier, JSON.stringify(valeur, null, 2) + "\n");
+  ecrireFichier(fichier, JSON.stringify(valeur, null, 2) + "\n", { force: true });
 
 const deux = (n) => String(n).padStart(2, "0");
 

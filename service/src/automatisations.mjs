@@ -51,7 +51,7 @@ export class Automatisations {
 
   // `demander(consigne, schema)` : une question au harnais, qui rend un objet.
   // `sabotage` : levier de falsification `echeance-gardee` (une echeance partie reste due).
-  constructor({ lieux, agents, emettre, noter = () => {}, demander = null, patience = PATIENCE_MS, sabotage = "" }) {
+  constructor({ lieux, agents, emettre, noter = () => {}, abimes = null, demander = null, patience = PATIENCE_MS, sabotage = "" }) {
     Object.assign(this, { lieux, agents, emettre, noter, demander, patience, sabotage });
     fs.mkdirSync(lieux.automatisations, { recursive: true, mode: 0o700 });
     for (const f of fs.readdirSync(lieux.automatisations).filter((n) => n.endsWith(".json"))) {
@@ -63,7 +63,7 @@ export class Automatisations {
         // Le texte est peut-etre parti : on ne le renvoie pas, on le dit.
         if (dernier && dernier.reussi === null) this.#finir(a, dernier, false, "Berlioz stopped during this run. Check whether the agent got the text.");
       } catch (e) {
-        noter(`unreadable automation, ${f}: ${e.message}`);
+        abimes?.signaler("automatisation", f.replace(/\.json$/, ""), path.join(lieux.automatisations, f), e.message);
       }
     }
   }
@@ -115,6 +115,7 @@ export class Automatisations {
     let nom = cible.agent;
     if (nom) {
       const f = this.agents.fiche(nom);
+      if (f.interruption?.reprise_prevue) throw new ErreurRequete(`${f.nom_affiche} is waiting for its usage limit to reset. Its next run will go through once it is back.`);
       if (f.etat === "interrompu") throw new ErreurRequete(`${f.nom_affiche} was interrupted. Turn it on again, and this automation will start again.`);
       await this.agents.rallumer(nom);
     } else {

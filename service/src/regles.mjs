@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { estPersistant, refusCourrier, registreCourrier, veilleurDeBoucles } from "./courrier.mjs";
-import { estAllume } from "./etats.mjs";
+import { estLa } from "./etats.mjs";
 import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import {
   GABARIT, OU_EN_EST_ON, consigne, demandeCompteRendu, lireMission, rappelCompteRendu, rappelFiche, resteAFaire, titresManquants,
@@ -23,8 +23,8 @@ export class Regles {
   #files = new Map(); // agent -> promesse : les messages de Berlioz partent dans l'ordre
 
   // `sabotage` : courrier-ouvert (aucun refus d'envoi), controle-muet (aucun controle de fin de tour).
-  constructor({ lieux, agents, emettre, noter = () => {}, sabotage = "", patience = PATIENCE_MS }) {
-    Object.assign(this, { lieux, agents, emettre, noter, sabotage, patience });
+  constructor({ lieux, agents, emettre, noter = () => {}, abimes = null, sabotage = "", patience = PATIENCE_MS }) {
+    Object.assign(this, { lieux, agents, emettre, noter, abimes, sabotage, patience });
     this.courrier = registreCourrier(lieux.courrier);
     this.boucles = veilleurDeBoucles();
     this.minuterie = setInterval(() => this.veiller(), VEILLE_MS);
@@ -80,9 +80,18 @@ export class Regles {
     return manque ? rappelCompteRendu(manque, ...suite) : demandeCompteRendu(...suite);
   }
 
+  // null aussi quand le fichier est abime : l'agent continue, l'utilisateur est prevenu, et rien n'est ecrit par-dessus.
   faits(fiche) {
-    const faits = fiche.mission ? lireJson(path.join(fiche.mission, "faits.json")) : null;
-    return faits && { coupures: [], ...faits };
+    if (!fiche.mission) return null;
+    const fichier = path.join(fiche.mission, "faits.json");
+    try {
+      const faits = lireJson(fichier);
+      if (faits && !Array.isArray(faits.equipiers)) throw new Error("it isn't a mission");
+      return faits && { coupures: [], ...faits };
+    } catch (e) {
+      this.abimes?.signaler("mission", fiche.nom, fichier, e.message);
+      return null;
+    }
   }
 
   #changerFaits(fiche, changement) {
@@ -96,7 +105,9 @@ export class Regles {
     const fiche = this.agents.fiche(nom);
     if (!fiche.mission) throw new ErreurRequete(`${fiche.nom_affiche} has no mission.`);
     const { texte, ...sections } = this.#lire(fiche);
-    return { faits: this.faits(fiche), texte, sections };
+    const faits = this.faits(fiche);
+    if (!faits) throw new ErreurRequete(`Berlioz can't read this mission: ${path.join(fiche.mission, "faits.json")} is missing or damaged. Ask an agent to repair it, then restart Berlioz.`);
+    return { faits, texte, sections };
   }
 
   // ---- ce que les agents demandent aux regles ----
@@ -128,7 +139,7 @@ export class Regles {
       const { nom } = charge;
       const f = this.agents.fiches().find((x) => x.nom === nom);
       if (f?.parent !== agent) {
-        const siens = this.equipiers(agent).filter((x) => estAllume(x.etat)).map((x) => x.nom);
+        const siens = this.equipiers(agent).filter(estLa).map((x) => x.nom);
         return non(`Règle Berlioz : « ${nom} » n'est pas un de tes équipiers. Les tiens, allumés : ${siens.join(", ") || "aucun"}.`);
       }
       await this.agents.eteindre(nom);
@@ -169,12 +180,12 @@ export class Regles {
   repos(fiche) {
     const attente = fiche.mission ? this.#lire(fiche).attente : null;
     if (attente?.type !== "agent") return { question: attente?.question ?? null, ailleurs: false, attend: null };
-    const allumes = this.equipiers(fiche.nom).filter((e) => estAllume(e.etat));
+    const allumes = this.equipiers(fiche.nom).filter(estLa);
     const { agent } = attente;
     // Un agent ecrit parfois « relecteur-1 », ou « relecteur », pour « essai-1.relecteur-1 ».
     const court = allumes.filter((e) => e.nom === `${fiche.nom}.${agent}` || e.nom.startsWith(`${fiche.nom}.${agent}-`));
     const autre = agent && (this.agents.fiches().find((f) => f.nom === agent && f.nom !== fiche.nom) ?? (court.length === 1 ? court[0] : null));
-    const attend = autre && estAllume(autre.etat) ? autre.nom : null;
+    const attend = autre && estLa(autre) ? autre.nom : null;
     return { question: null, attend, ailleurs: !!attend || (!agent && (!!attente.sous_agent || allumes.length > 0)) };
   }
 
@@ -199,11 +210,11 @@ export class Regles {
     // Le nom que l'utilisateur voit n'est pas une adresse : le refus donne la bonne, sinon l'agent renonce (vu le 29/12/2026).
     if (refus && !vers) {
       const memes = this.agents.fiches().filter((f) => memeNom(f.nom_affiche, s.vers) && !refusCourrier(fiche, f, { nomVers: f.nom }));
-      const vise = memes.find((f) => estAllume(f.etat)) ?? memes[0];
+      const vise = memes.find(estLa) ?? memes[0];
       if (vise) refus = `Règle Berlioz : « ${s.vers} » est le nom affiché de l'agent « ${vise.nom} ». Renvoie-lui ton message avec to = "${vise.nom}".`;
     }
     // Un agent eteint ne lit rien, et une session etrangere pourrait porter son nom.
-    if (!refus && !estAllume(vers.etat)) refus = `Règle Berlioz : « ${vers.nom} » est éteint, il ne lira pas ce message.`;
+    if (!refus && !estLa(vers)) refus = `Règle Berlioz : « ${vers.nom} » est éteint, il ne lira pas ce message.`;
     // Absente, l'agent n'est pas encore dans la liste de Claude Code : un homonyme etranger y serait seul.
     if (!refus && s.adresse_vers === null) refus = `Règle Berlioz : « ${vers.nom} » n'est pas encore joignable. Réessaie une fois, dans un moment.`;
     // Une session etrangere peut porter le meme nom (vu le 29/12/2026 avec deux « essai-1 »). Claude Code
@@ -235,7 +246,7 @@ export class Regles {
   // (permission refusee, tour interrompu), il n'est pas parti.
   #solderEnvois(fiche, s) {
     if (s.signal === "outil-fini" && this.#envois.has(s.appel)) this.#solder(s.appel, s.remis === true);
-    const fini = ["fin-de-tour", "interruption"].includes(s.signal);
+    const fini = ["fin-de-tour", "tour-coupe", "interruption"].includes(s.signal);
     if (!fini && s.signal !== "eteint") return;
     for (const [appel, e] of this.#envois) if (e.de === fiche.nom && !(fini && e.sous_agent)) this.#solder(appel, false);
   }
@@ -258,8 +269,9 @@ export class Regles {
         this.prevenir(fiche.parent, `[Berlioz] L'utilisateur a écrit à ${fiche.nom} : « ${court(uneLigne(s.debut), 150)} »`);
       }
     }
+    if (s.signal === "tour-coupe") this.#noterTourCoupe(fiche);
+    if (s.signal === "message" || s.signal === "allume") this.#noterRetour(fiche);
     if (s.signal === "allume") {
-      if (fiche.mission && this.faits(fiche)?.etat === "interrompue") this.#changerFaits(fiche, () => ({ etat: "ouverte" }));
       if (fiche.type === "equipier" && s.source !== "compact") this.#noterEquipier(fiche, "allume");
     }
     if (s.signal === "fin-de-tour" && fiche.mission) {
@@ -279,11 +291,31 @@ export class Regles {
     return { agent: p.nom };
   }
 
+  // Claude a coupe son tour. L'agent principal n'en est pas prevenu : la meme limite l'arreterait a son tour.
+  #noterTourCoupe(fiche) {
+    if (fiche.type === "equipier") return this.#noterEquipier(fiche, "interrompu");
+    if (!fiche.mission || this.estClose(fiche)) return;
+    this.#oublierCloture(fiche.nom);
+    this.#changerFaits(fiche, () => ({ etat: "interrompue" }));
+  }
+
+  #noterRetour(fiche) {
+    if (fiche.mission && this.faits(fiche)?.etat === "interrompue") this.#changerFaits(fiche, () => ({ etat: "ouverte" }));
+    if (fiche.type !== "equipier") return;
+    const { etat } = this.faits(this.agents.fiche(fiche.parent))?.equipiers.find((e) => e.nom === fiche.nom) ?? {};
+    if (etat === "interrompu") this.#noterEquipier(fiche, "allume");
+  }
+
   // Une commande a pu s'arreter au milieu : la relancer sans regarder pourrait la faire deux fois.
-  direCoupure(fiche, si) {
+  direCoupure(fiche, si, cause = "service") {
+    const quoi = {
+      service: "Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
+        "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer.",
+      "limite-usage": "La limite d'usage avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire.",
+      fournisseur: "Une erreur de Claude avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire.",
+    }[cause];
     // Hors de la file : ce qui y est deja attend justement cette relance.
-    return this.#remettre(fiche.nom, "[Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
-      "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer." +
+    return this.#remettre(fiche.nom, `[Berlioz] ${quoi}` +
       (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), { si, devant: true });
   }
 
@@ -296,6 +328,17 @@ export class Regles {
     }
   }
 
+  // La relance d'un tour que Claude avait coupe : la ligne existe deja, il lui manque sa reprise.
+  noterReprise(fiche, reprise) {
+    try {
+      this.#changerFaits(fiche, ({ coupures }) => ({
+        coupures: coupures.map((c, i) => (i === coupures.length - 1 && !c.reprise && c.cause !== "service" ? { ...c, reprise } : c)),
+      }));
+    } catch (e) {
+      this.noter(`${fiche.nom}: could not record that it resumed (${e.message})`);
+    }
+  }
+
   // Le programme d'un agent a disparu.
   fin(fiche) {
     this.#solderEnvois(fiche, { signal: "eteint" });
@@ -303,6 +346,8 @@ export class Regles {
     if (fiche.etat === "eteint" && this.#clotures.has(fiche.nom)) {
       this.#renoncer(fiche, "compte-rendu-incomplet", { manque: this.#manquePourClore(fiche) });
     }
+    // Eteint pendant qu'il attendait la fin d'une limite : la mission n'est plus interrompue, son agent est eteint.
+    if (fiche.etat === "eteint") this.#noterRetour(fiche);
     if (fiche.etat !== "interrompu" || !fiche.mission || this.estClose(fiche)) return;
     this.#oublierCloture(fiche.nom);
     this.#changerFaits(fiche, () => ({ etat: "interrompue" }));
@@ -313,7 +358,7 @@ export class Regles {
 
   veiller() {
     for (const f of this.agents.fiches()) {
-      if (!f.mission || !estAllume(f.etat)) continue;
+      if (!f.mission || !estLa(f)) continue;
       try { this.#relire(f); } catch (e) { this.noter(`${f.nom}: unreadable mission file (${e.message})`); }
     }
   }
@@ -349,7 +394,7 @@ export class Regles {
     this.#clotures.set(nom, { vue: false, minuterie });
     this.#changerFaits(fiche, () => ({ etat: "en-cloture" }));
     try {
-      fiche = await this.agents.rallumer(nom);
+      fiche = await this.agents.rallumer(nom, { relance: false });
     } catch (e) {
       this.#rouvrir(fiche);
       throw e;

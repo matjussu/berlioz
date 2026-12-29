@@ -26,7 +26,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 ```
 ~/Berlioz/
-  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`
+  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions, `plein_ecran`, `reprise_limite`
   agents/<nom>/
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
@@ -43,6 +43,8 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
   graphe.json             positions des cartes, posées à la main
   service.sock            porte d'entrée locale du service
 ```
+
+**Écrire et relire.** Un fichier JSON de Berlioz est écrit à côté, forcé sur le disque, puis mis à la place de l'ancien, et le dossier est forcé à son tour : un arrêt brutal laisse l'ancien ou le nouveau, jamais un morceau. Une fiche d'agent, un `faits.json` ou une automatisation illisible n'arrête ni le service ni les autres : Berlioz n'écrit pas par-dessus, et l'annonce (`fichier.abime`, section 12). **Prouvé** par les tests ; une vraie coupure de courant : pas essayée.
 
 Berlioz n'écrit jamais dans `~/.claude/`. Seule exception, sur demande dans les Réglages : voir aussi les agents ouverts hors de Berlioz (section 9).
 
@@ -112,15 +114,16 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   "dossier": "/home/.../projets/berlioz",
   "etat": "ouverte",
   "equipiers": [{ "nom": "berlioz-1.designer-1", "role": "prototype du terminal", "etat": "rendu" }],
-  "coupures": [{ "heure": "2026-12-28T16:02:11+01:00", "reprise": "2026-12-28T16:02:40+01:00" }],
+  "coupures": [{ "heure": "2026-12-28T16:02:11+01:00", "reprise": "2026-12-28T16:02:40+01:00", "cause": "service" }],
   "close": null
 }
 ```
 
-`coupures` : les arrêts du service tombés pendant un tour de l'agent de cette mission, du plus ancien au plus récent ; toujours une liste, vide pour une mission d'avant ce champ. Berlioz les note lui-même : l'agent est aussi invité à en dire un mot dans son journal, et rien ne s'appuie sur ce qu'il y écrit.
+`coupures` : ce qui a coupé un tour de l'agent de cette mission, du plus ancien au plus récent ; toujours une liste, vide pour une mission d'avant ce champ. Berlioz les note lui-même : l'agent est aussi invité à en dire un mot dans son journal, et rien ne s'appuie sur ce qu'il y écrit.
+- `cause` : `service` (le service s'est arrêté), `limite-usage` ou `fournisseur` (Claude a coupé le tour, section 5). Absente d'une ligne écrite avant ce champ : c'est `service`.
 - `heure` : celle de l'arrêt. `null` quand le service a été tué sans pouvoir la noter (coupure de courant, `kill -9`) : la fenêtre ne l'invente pas.
 - `reprise` : quand Berlioz lui a dit de reprendre. `null` s'il ne l'a pas fait : quelqu'un lui avait déjà écrit, une relance datait de moins de dix minutes, elle n'a pas pu être remise, ou l'agent n'a pas pu être rallumé.
-- La ligne apparaît quand la reprise est jouée ou abandonnée, avec `mission.change`. Les deux champs peuvent être `null` ensemble.
+- Pour `service`, la ligne apparaît quand la reprise est jouée ou abandonnée, et les deux heures peuvent être `null` ensemble. Pour les deux autres, elle apparaît dès la coupure, et `reprise` se remplit quand Berlioz relance l'agent, seul ou par `agent.rallumer`. Elle reste `null` si l'utilisateur lui a écrit lui-même. `mission.change` à chaque fois.
 
 `etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît.
 
@@ -165,12 +168,15 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - De l'un à l'autre : accents retirés, minuscules, tout le reste devient un tiret, 40 caractères au plus (« Community Manager » donne `community-manager`). Identifiant déjà pris, même par un agent éteint : `community-manager-2`. `main` n'est jamais un identifiant : pour Claude Code, c'est l'adresse de la conversation qui parle, et un message envoyé là ne part pas (mesuré le 29/12, 2.1.358). Un principal nommé « Main » a donc l'identifiant `main-agent` ; un agent de travail nommé « Main », `main-2`. Rien à en tirer (« 日本 ») : le nom fabriqué habituel.
 - Doublon : un nom affiché déjà porté par un autre agent, ou égal à son identifiant, est refusé sans tenir compte des majuscules. Un agent de travail ou un équipier éteint ne garde pas le sien.
 - `interruption` : pourquoi l'agent est `interrompu`, `null` dans tout autre état. Seulement ce que le service sait ; chaque champ vaut `null` quand il ne sait pas, et la fenêtre n'en dit alors rien :
-  - `cause` : `programme-arrete` (le programme de l'agent s'est arrêté seul, le service l'a vu), `jamais-pret` (arrêté avant d'être prêt), `pas-repris` (le service redémarrait et n'a pas pu le rallumer) ;
+  - `cause` : `programme-arrete` (le programme de l'agent s'est arrêté seul, le service l'a vu), `jamais-pret` (arrêté avant d'être prêt), `pas-repris` (le service redémarrait et n'a pas pu le rallumer), `memoire` (le système l'a tué faute de mémoire ; Linux seulement), `limite-usage` (la limite d'usage a coupé son tour), `fournisseur` (toute autre erreur de Claude a coupé son tour : injoignable, surchargé, compte à reconnecter...) ;
   - `quand` : l'heure de l'arrêt. Pour `pas-repris`, celle où le service s'est arrêté, `null` s'il a été tué sans pouvoir la noter. À montrer à la place de `depuis`, qui donne alors l'heure du redémarrage ;
   - `en_tour` : il travaillait encore à ce moment ;
   - `ordinateur_redemarre` : l'ordinateur a redémarré depuis que ce programme tournait. Vrai ne dit pas que c'est lui qui a arrêté l'agent : le service a pu s'arrêter avant ;
   - `code`, `signal` : ceux du programme, pour `programme-arrete` et `jamais-pret`. Un `signal` ne dit pas qui l'a envoyé ;
-  - `erreur` : pour `pas-repris`, la phrase à montrer (« The folder … is gone. Put it back, then try again. »).
+  - `erreur` : la phrase à montrer, pour `pas-repris` (« The folder … is gone. Put it back, then try again. »), `memoire`, `limite-usage` et `fournisseur` ;
+  - `detail` : ce que Claude Code a écrit lui-même (« API Error: Connection refused … »), pour `limite-usage` et `fournisseur` ;
+  - `retour` : l'heure où la limite d'usage revient, telle que Claude Code l'enregistre. `null` s'il ne la donne pas ;
+  - `reprise_prevue` : **l'heure à laquelle Berlioz relancera l'agent**, à montrer pendant l'attente. `null` : il ne repartira pas seul. Elle se remplit une à trois secondes après le passage en `interrompu`, par un second `agent.change`.
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
 ## 5. Les états
@@ -182,11 +188,17 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre ». Jamais pour un agent coupé en plein tour tant que sa relance est due : il se montre `demarre`, puis `travaille` ; si la relance n'est pas remise, son état vrai se montre à ce moment (section 12) |
 | `eteint` | Éteint | session fermée proprement |
-| `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
+| `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture, ou Claude a coupé le tour (limite d'usage, panne) : le programme vit alors encore |
 
-Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul : c'est l'utilisateur qui le rallume.
+Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul, sauf après une limite d'usage (ci-dessous) : c'est l'utilisateur qui le rallume.
 
 Un arrêt du service ou de l'ordinateur n'interrompt pas un agent : il est repris au retour du service. Il ne devient `interrompu` que si cette reprise échoue. `interruption` (section 4) dit ce que le service en sait.
+
+**Un tour coupé par Claude** n'est pas une fin de tour : l'agent passe `interrompu`, jamais `libre`, avec sa raison, l'alerte `interrompu`, et la coupure aux faits de sa mission. L'agent principal n'est pas prévenu par un message : la même limite l'arrêterait. Tant qu'il est coupé, les messages de Berlioz attendent et les automatisations passent leur tour (section 10) ; l'utilisateur, lui, peut lui écrire, et l'agent repart. `agent.rallumer` le relance avec « [Berlioz] … avait coupé ton tour. Reprends où tu en étais, et vérifie ce qui est déjà fait avant de le refaire. »
+- **Limite d'usage** : Berlioz le relance seul, de la même façon, une minute après l'heure de retour. Seulement si Claude Code donne cette heure sous une forme exacte (`resetsAt`, dans la conversation) ; l'heure écrite dans sa phrase ne se lit pas. Un agent toutes les vingt secondes, une seule relance par coupure, et jamais deux du même agent en dix minutes. Un agent éteint entre-temps n'est pas relancé. Ordinateur éteint à l'heure dite : au retour du service. `"reprise_limite": false` dans `berlioz.json` coupe ces relances, tout de suite. `berlioz.json` illisible : pas de relance, Berlioz ne sait plus ce que l'utilisateur a choisi.
+- Claude Code (2.1.234 et suivantes) sait reprendre seul, chaque session de son côté. Berlioz le lui retire pour ses agents (`autoContinueAtUsageLimit: false`, dans leurs réglages seulement) : sinon le réglage ci-dessus ne couperait rien.
+- **Autre erreur** : pas de reprise seule. Claude Code a déjà réessayé dix fois, environ trois minutes, avant de rendre la main.
+- **Prouvé** le 29/12 (`recette/panne.mjs`, 2.1.358) avec un faux fournisseur local. La forme d'une vraie limite (cinq heures, semaine, un modèle) a été lue dans des conversations réelles ; une vraie limite tombée sur un agent de Berlioz : **à essayer**.
 
 Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
 
@@ -200,12 +212,13 @@ Berlioz passe au harnais, pour cette session seulement, un fichier de réglages 
 | UserPromptSubmit | `message` | début du texte ; auteur (utilisateur, ou agent nommé si le texte commence par `<cross-session-message … from-name="…">`) |
 | PreToolUse | `outil` | nom de l'outil ; pour SendMessage : destinataire et début du texte |
 | Stop | `fin-de-tour` | modèle, effort, dernière réponse ; réponse possible : refuser l'arrêt |
+| StopFailure | `tour-coupe` | erreur, cause (`limite-usage` ou `fournisseur`), raison, phrase de Claude Code |
 | Notification | `attend` | sans réponse depuis une minute |
 | PermissionRequest | `demande` | l'agent demande une permission |
 | SessionEnd | `eteint` | raison |
 | ligne d'état | `jauge` | contexte en %, coût, quota |
 
-Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption`, `fin-programme` et `confiance-rendue`. Un tour arrêté par une erreur du fournisseur compte comme `fin-de-tour`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
+Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption`, `fin-programme` et `confiance-rendue`. La jauge n'est pas journalisée. `eteindre` vide d'abord la saisie en cours avant de demander la sortie.
 
 Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
 
@@ -309,7 +322,7 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 - Le départ se fait dans les dix secondes qui suivent l'heure.
 - Agent en « T'attend » ou saisie occupée : le texte attend, dix minutes au plus, puis le passage est abandonné avec sa trace (`reussi: false`, `pourquoi`). Jamais de texte écrit par-dessus une question.
 - Après une absence, un seul rattrapage par automatisation, jamais de rafale.
-- Un agent `interrompu` n'est pas rallumé par une automatisation (section 5).
+- Un agent `interrompu` n'est pas rallumé par une automatisation (section 5). Le passage échoue avec sa trace, et `pourquoi` dit s'il attend la fin d'une limite d'usage.
 
 **Prouvé** le 29/12 par `recette/automatisations.mjs` (trois phrases claires et une floue, trois départs à l'heure à quatre secondes près, agent éteint rallumé avec sa conversation, agent neuf, trois jours d'absence et un seul rattrapage, « T'attend » respecté). L'abandon après dix minutes n'est essayé qu'avec un délai raccourci.
 
@@ -348,6 +361,7 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 - `stop` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
 - `status [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
 - Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et on lui demande de noter la coupure au journal de sa fiche. Berlioz, lui, l'inscrit dans `coupures` (section 3). Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. Un message de Berlioz ou une automatisation qui lui est destiné attend que cette relance soit remise ou abandonnée ; l'utilisateur, lui, passe devant. **Limite connue**, pas traitée en V1 : un `SendMessage` direct d'un agent à un autre peut aussi arriver avant la relance. **Prouvé** le 29/12 (`recette/durable.mjs`), sous Linux par systemd et sur un Mac par launchd.
+- **Mémoire épuisée** (Linux) : l'unité porte `OOMPolicy=continue`. Le système ne tue que le programme trop gros ; le service et les autres agents continuent, l'agent tué est `interrompu` avec la cause `memoire`. Avec le réglage par défaut de systemd (`stop`), tout s'arrêtait. **Prouvé** le 29/12 (`recette/memoire.mjs`) dans une unité bornée à 700 Mo, avec un programme d'essai. Une unité posée avant ce réglage le prend à la prochaine installation. Ce qu'il n'empêche pas : `systemd-oomd`, présent sous Ubuntu, peut tuer l'unité entière quand toute la machine manque de mémoire ; systemd relancerait alors le service, et les agents avec lui (**pas essayé**).
 - **La confiance d'un dépôt git** : ouvert dans un sous-dossier d'un dépôt, Claude Code demande « Trust this repository? », pour le dépôt entier. Berlioz montre cette question et n'y répond jamais, même à la reprise : l'accord serait plus large que le dossier de l'agent.
 - **La confiance dans un dossier** se donne à Claude Code, dans le terminal de l'agent, et Berlioz n'y répond jamais à la première ouverture. Mais Claude Code perd parfois un accord quand plusieurs lui sont donnés au même instant (mesuré le 29/12 à quatre agents : 2 fois sur 11, jamais en 6 essais l'un après l'autre), et repose sa question à la reprise. Berlioz y répond alors, seulement si le dossier réel de l'agent est exactement celui où cet agent a déjà donné un premier signal, donc après l'accord de l'utilisateur ; et si l'écran est exactement la question simple, pour ce dossier. Il note ce dossier lui-même dans `accord.json`, à côté de la fiche : changer la fiche, ou le lien qu'elle suit, ne donne aucun accord. Une ligne de plus, comme des permissions accordées d'avance, et il laisse la question à l'utilisateur. **Prouvé** le 29/12 (`recette/confiance.mjs`).
 - Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358. La forme de réponse du signal Stop (`hookSpecificOutput.additionalContext`) date de la 2.1.163 d'après le même journal, et le programme de la 2.1.232 la porte ; aucun tour n'y a été joué.
@@ -410,7 +424,7 @@ L'enveloppe des messages :
 
 | Requête | Rend | Chantier |
 |---|---|---|
-| `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
+| `service.etat` | version, dossier, `abimes` (les fichiers illisibles, même forme que `fichier.abime`), `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role?, nom_affiche?, dossier? }` | la fiche du nouvel agent, plus `avertissement` : une phrase à montrer quand un persistant et un agent de travail partagent un dossier, sinon `null` (dans cette réponse seulement). `dossier` ne vaut que pour un persistant ; Berlioz y lance l'agent tel quel, sans rien y écrire ni copier. `persistant` : `nom_affiche` obligatoire ; sans `dossier`, Berlioz en crée un neuf dans `~/Berlioz/persistants/`, au nom de l'agent, et refuse si ce dossier existe déjà (en donnant son chemin, pour le reprendre). Aucun agent neuf ne travaille à la racine de `~/Berlioz/` : Claude Code lit aussi les CLAUDE.md et les `.mcp.json` des dossiers plus hauts, et ceux de cet agent vaudraient pour tous les autres. C'est encore le cas là où le principal date d'avant. `principal` : `nom_affiche` et `dossier` à défaut ceux de `berlioz.json` ; sans dossier là non plus, un neuf comme les autres. Un principal créé avant le 29/12 garde le sien, la racine de `~/Berlioz/`. Le principal lit sans demander `missions/` et `courrier.jsonl`, où il ne travaille plus. Refusé : deux persistants dans un même dossier réel, liens suivis | 1 |
 | `dossier.examiner { chemin }` | avant d'ouvrir un persistant dans un dossier existant. Lecture seule : rien n'est lancé ni écrit, et rien ne sort du contenu des fichiers, que des noms et des chemins. `{ dossier, refus, agents, confiance, sessions, regles, reglages, mcp, greffons }`, détaillé sous ce tableau | 1 |
@@ -470,9 +484,10 @@ L'enveloppe des messages :
 | `automatisations.change { automatisations }` | une automatisation a été créée, changée, supprimée, ou un passage a commencé ou fini (section 10) |
 | `aujourdhui.change { agenda, emails }` | l'agenda ou les emails ont été branchés, débranchés, ou relus avec un contenu différent (section 11) |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
+| `fichier.abime { quoi, nom, fichier, message }` | Berlioz n'arrive pas à lire ce fichier. `quoi` : `agent` (il manque dans la liste), `mission` ou `automatisation` ; `message` : la phrase à montrer, avec le fichier et quoi faire. Envoyé aussi à chaque fenêtre qui s'ouvre, tant que le service n'a pas redémarré |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Cinq types, liste entière |
 | … `type: "bloque-au-depart"` | repris par le service, l'agent n'a pas démarré : une question l'arrête dans son terminal (`agent.question` dit laquelle, si Berlioz la reconnaît) |
-| … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture |
+| … `type: "interrompu"` | le programme de l'agent a disparu sans signal de fermeture, ou Claude a coupé son tour. `agent.interruption` dit pourquoi |
 | … `type: "compte-rendu-incomplet"`, `manque` | clôture abandonnée, mission rouverte. `manque` : les titres restés vides, tels qu'écrits dans la fiche ; peut être vide si l'agent a été arrêté avant la fin de son tour |
 | … `type: "boucle"`, `avec`, `reponses` | `agent` et `avec` (deux fiches) se répondent sans que l'utilisateur s'en mêle, `reponses` fois de suite (section 7) |
 | … `type: "message-non-remis"`, `texte` | `agent` est le destinataire, `texte` le message entier (préfixe `[Berlioz]` compris). Part après 10 minutes sans saisie libre |

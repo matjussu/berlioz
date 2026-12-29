@@ -271,13 +271,13 @@ test("service coupe pendant un tour : l'agent est prevenu une fois, les autres n
   assert.equal(lireJson(programme).tour, true);
   const deux = await revenir();
   assert.equal(deux.tapes[0], "");
-  assert.deepEqual([coupures(travaille).length, coupures(travaille)[1]], [2, { heure: null, reprise: null }]);
+  assert.deepEqual([coupures(travaille).length, coupures(travaille)[1]], [2, { heure: null, reprise: null, cause: "service" }]);
   deux.n.dire("message", { auteur: "utilisateur" }, deux.n.h.lances[0]);
   ecrireJson(programme, { ...lireJson(programme), relance: "2026-01-01T00:00:00+01:00" });
   // L'utilisateur lui a ecrit le premier : c'est lui qui dit la suite.
   const trois = await revenir((n) => n.dire("message", { auteur: "utilisateur" }, n.h.lances[0]));
   assert.equal(trois.tapes[0], "");
-  assert.deepEqual([coupures(travaille).length, coupures(travaille)[2]], [3, { heure: null, reprise: null }]);
+  assert.deepEqual([coupures(travaille).length, coupures(travaille)[2]], [3, { heure: null, reprise: null, cause: "service" }]);
   ecrireJson(programme, { ...lireJson(programme), tour: true, relance: "2026-01-01T00:00:00+01:00" });
   assert.match((await revenir()).tapes[0], /Reprends/);
 });
@@ -299,7 +299,7 @@ test("coupure : l'heure de l'arret quand le service l'a notee, meme si l'agent n
   const n = monterRegles({ l: m.l });
   await n.agents.reprendreTous();
   assert.equal(n.agents.fiche(a.nom).etat, "interrompu");
-  assert.deepEqual(n.regles.lireFiche(a.nom).faits.coupures, [{ heure: arret, reprise: null }]);
+  assert.deepEqual(n.regles.lireFiche(a.nom).faits.coupures, [{ heure: arret, reprise: null, cause: "service" }]);
 });
 
 test("agent coupe : jamais libre avant sa relance, et rien ne lui est remis avant elle", async () => {
@@ -663,4 +663,120 @@ test("moyens : le principal lit les missions sans projet et le courrier, sans dr
   const p = m.ouvrir({ type: "principal" });
   const { permissions } = reglagesAgent(p.t.options);
   assert.deepEqual(permissions.allow, [`Read(/${m.l.missions}/**)`, `Read(/${m.l.courrier})`]);
+});
+
+test("limite d'usage : jamais libre, reprise prevue, une relance a la fois, notee aux faits", async () => {
+  const m = monterRegles();
+  const ouvrir = () => { const a = m.ouvrir({ type: "travail" }); fs.writeFileSync(a.md, FICHE); a.dire("message", { auteur: "utilisateur", debut: "x" }); return a; };
+  const [un, deux, trois, panne] = [ouvrir(), ouvrir(), ouvrir(), ouvrir()];
+  const retour = Math.floor(Date.now() / 1000) * 1000 + 3_600_000;
+  const couper = (a, vu, plus = {}) => {
+    m.h.vu = vu;
+    a.dire("tour-coupe", { erreur: "rate_limit", cause: "limite-usage", raison: "Usage limit reached.", detail: "x", ...plus });
+    // Tout de suite, avant meme de savoir quand elle revient.
+    assert.equal(a.etat().etat, "interrompu");
+  };
+  const faits = (a) => m.regles.lireFiche(a.nom).faits;
+  for (const a of [un, deux, trois]) { couper(a, { usage: true, retour }); await attendre(() => faits(a).coupures.length === 1 && a.etat().interruption.retour); }
+  couper(panne, null, { erreur: "server_error", cause: "fournisseur", raison: "Claude can't be reached, or is having problems." });
+  await attendre(() => faits(panne).coupures.length === 1);
+
+  const prevue = (a) => Date.parse(a.etat().interruption.reprise_prevue);
+  assert.equal(Date.parse(un.etat().interruption.retour), retour);
+  assert.deepEqual([un, deux, trois].map((a) => prevue(a) - retour), [60_000, 80_000, 100_000]);
+  assert.deepEqual([panne.etat().interruption.cause, panne.etat().interruption.reprise_prevue], ["fournisseur", null]);
+  assert.deepEqual(m.alertes(), Array(4).fill("interrompu"));
+  assert.deepEqual([faits(un).etat, faits(un).coupures[0].cause, faits(un).coupures[0].reprise], ["interrompue", "limite-usage", null]);
+  // Un message de Berlioz attend la reprise ; l'agent encore la peut toujours recevoir un courrier.
+  m.regles.prevenir(un.nom, "[Berlioz] Un courrier");
+  // L'utilisateur eteint le deuxieme : il ne repart pas.
+  await m.agents.eteindre(deux.nom);
+  await attendre(() => deux.etat().etat === "eteint");
+  assert.equal(faits(deux).etat, "ouverte");
+
+  await m.agents.reprendreLimites(retour + 59_000);
+  assert.equal(un.etat().etat, "interrompu");
+  // L'ordinateur etait eteint a l'heure dite : tous sont dus, un seul part.
+  await m.agents.reprendreLimites(retour + 3_600_000);
+  assert.deepEqual([un.etat().etat, trois.etat().etat], ["travaille", "interrompu"]);
+  await attendre(() => /courrier/.test(un.t.tape));
+  assert.match(un.t.tape, /^\[Berlioz\] La limite d'usage avait coupé ton tour\. Reprends.*\[Berlioz\] Un courrier/);
+  un.dire("message", { auteur: "berlioz" });
+  assert.deepEqual([faits(un).etat, un.etat().interruption], ["ouverte", null]);
+  assert.ok(Date.now() - Date.parse(faits(un).coupures[0].reprise) < 5000);
+  await m.agents.reprendreLimites(retour + 3_601_000);
+  assert.equal(trois.etat().etat, "interrompu");
+  await m.agents.reprendreLimites(retour + 3_620_000);
+  assert.equal(trois.etat().etat, "travaille");
+  for (let i = 1; i < 5; i++) await m.agents.reprendreLimites(retour + 3_700_000 + i * 60_000);
+  assert.equal(un.t.tape.match(/Reprends/g).length, 1);
+  assert.equal(panne.etat().etat, "interrompu");
+  // A la main, la panne aussi se reprend.
+  await m.agents.rallumer(panne.nom);
+  await attendre(() => /Une erreur de Claude avait coupé ton tour/.test(panne.t.tape));
+
+  // Coupe de nouveau juste apres : pas de relance avant dix minutes.
+  couper(un, { usage: true, retour: Date.now() + 5000 });
+  await attendre(() => prevue(un));
+  assert.ok(prevue(un) - Date.now() > 9 * 60_000);
+});
+
+test("limite d'usage : sans heure de retour ou reglage coupe, rien ne repart seul ; la prevision survit au service", async () => {
+  const m = monterRegles();
+  const a = m.ouvrir({ type: "travail" });
+  const retour = Math.floor(Date.now() / 1000) * 1000 + 3_600_000;
+  const couper = async (vu) => {
+    m.h.vu = vu;
+    a.dire("message", { auteur: "utilisateur", debut: "x" });
+    const n = m.alertes().length;
+    a.dire("tour-coupe", { erreur: "rate_limit", cause: "limite-usage", raison: "Usage limit reached.", detail: null });
+    await attendre(() => m.alertes().length === n + 1);
+    return a.etat().interruption;
+  };
+  const muette = await couper({ usage: true, retour: null });
+  assert.deepEqual([muette.reprise_prevue, muette.retour], [null, null]);
+  assert.match(muette.erreur, /doesn't say when/);
+  // Un refus passager n'est pas la limite du compte.
+  assert.equal((await couper({ usage: false, retour: null })).cause, "fournisseur");
+  ecrireJson(m.l.reglages, { reprise_limite: false });
+  const coupee = await couper({ usage: true, retour });
+  assert.deepEqual([Date.parse(coupee.retour), coupee.reprise_prevue], [retour, null]);
+  ecrireJson(m.l.reglages, {});
+  m.agents.replanifier();
+  assert.equal(Date.parse(a.etat().interruption.reprise_prevue), retour + 60_000);
+  // Coupe a la main dans le fichier, sans que personne ne previenne le service.
+  ecrireJson(m.l.reglages, { reprise_limite: false });
+  await m.agents.reprendreLimites(retour + 70_000);
+  assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
+  ecrireJson(m.l.reglages, {});
+  m.agents.replanifier();
+  // Illisible : ce que l'utilisateur a choisi n'est plus connu.
+  fs.writeFileSync(m.l.reglages, '{"reprise_lim');
+  await m.agents.reprendreLimites(retour + 100_000);
+  assert.deepEqual([a.etat().etat, a.etat().interruption.reprise_prevue, a.t.tape], ["interrompu", null, ""]);
+  ecrireJson(m.l.reglages, {});
+  m.agents.replanifier();
+
+  await m.agents.arreter();
+  const n = monterRegles({ l: m.l });
+  await n.agents.reprendreTous();
+  assert.equal(n.h.lances.length, 0);
+  assert.equal(n.agents.fiche(a.nom).etat, "interrompu");
+  await n.agents.reprendreLimites(retour + 70_000);
+  assert.equal(n.h.lances[0].mode, "reprendre");
+  n.dire("allume", { source: "resume" });
+  assert.equal(n.agents.fiche(a.nom).etat, "travaille");
+  await attendre(() => /La limite d'usage avait coupé ton tour/.test(n.h.lances[0].tape));
+
+  // Eteint alors que son programme n'est deja plus la : il ne repart pas non plus.
+  const b = n.ouvrir({ type: "travail" });
+  n.h.vu = { usage: true, retour };
+  b.dire("message", { auteur: "utilisateur", debut: "x" });
+  b.dire("tour-coupe", { cause: "limite-usage", raison: "x" });
+  await attendre(() => b.etat().interruption?.reprise_prevue);
+  const o = monterRegles({ l: m.l });
+  await o.agents.eteindre(b.nom);
+  assert.equal(o.agents.fiche(b.nom).etat, "eteint");
+  await o.agents.reprendreLimites(retour + 7_200_000);
+  assert.equal(o.h.lances.filter((t) => t.agent.nom === b.nom).length, 0);
 });

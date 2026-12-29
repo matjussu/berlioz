@@ -15,7 +15,7 @@ function jetonJuste(recu, attendu) {
   return b.length > 0 && a.length === b.length && timingSafeEqual(a, b);
 }
 
-export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fenetre = FENETRE }) {
+export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fenetre = FENETRE, accueil = () => [] }) {
   const fenetres = new Map(); // ws -> noms des terminaux attaches
   const serveur = http.createServer(servir(fenetre));
   const wss = new WebSocketServer({ noServer: true, maxPayload: RECU_MAX });
@@ -58,6 +58,8 @@ export async function ouvrirFenetres({ port, jeton, agents, etat, plus = {}, fen
     const attaches = new Set();
     fenetres.set(ws, attaches);
     ws.on("close", () => fenetres.delete(ws));
+    // Ce qui a ete dit avant qu'elle s'ouvre, et qui vaut toujours.
+    for (const [event, params] of accueil()) ws.send(evenement(event, params));
     ws.on("error", () => ws.terminate());
     ws.on("message", (brut) => {
       let requete;

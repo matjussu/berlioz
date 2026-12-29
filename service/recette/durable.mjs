@@ -44,7 +44,7 @@ function lancerUnite() {
     return;
   }
   const unite = uniteSystemd({ commande });
-  const props = unite.split("\n").filter((l) => /^(StartLimit|Restart|KillMode|TimeoutStop)/.test(l)).flatMap((l) => ["-p", l]);
+  const props = unite.split("\n").filter((l) => /^(StartLimit|Restart|KillMode|TimeoutStop|OOMPolicy)/.test(l)).flatMap((l) => ["-p", l]);
   execFileSync("systemd-run", ["--user", `--unit=${UNITE}`, "--collect", ...props, commande, "service"], { stdio: "pipe" });
 }
 
