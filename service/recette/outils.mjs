@@ -124,8 +124,8 @@ export function banc({ dossier, port, permission, args = [] }) {
     return attendre(allume, 15_000);
   };
 
-  b.jouer = async (recette) => {
-    const garde = setTimeout(() => { console.log("KO  recette trop longue"); b.service?.kill("SIGTERM"); process.exit(1); }, 230_000);
+  b.jouer = async (recette, limite = 230_000) => {
+    const garde = setTimeout(() => { console.log("KO  recette trop longue"); b.service?.kill("SIGTERM"); process.exit(1); }, limite);
     try {
       await recette();
     } catch (e) {
