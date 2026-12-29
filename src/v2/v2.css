@@ -596,3 +596,16 @@ p.v2-terminer { justify-content: flex-start; }
 .dark .v2-sismo .rk-sismo-onde i:not(:last-child) { background: var(--v7-encre); }
 .dark .v2-sismo .rk-sismo-trait--delegation { border-color: var(--v7-encre); }
 
+/* 7. Fenêtre basse : le nom et les gestes sur une ligne, et les repères sans ce que l'en-tête
+ * et la bande disent déjà. La place va aux tâches. */
+@media (max-height: 800px) {
+  .rk-fiche-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+  .rk-fiche-tete > .v2-tete-ligne { min-width: 0; flex: 1 1 auto; padding-bottom: 14px; }
+  .rk-fiche-tete > .v2-gestes { flex: none; padding: 14px 18px 14px 0; }
+  .rk-fiche-tete > .v2-equipiers { flex: 1 0 100%; }
+  .v2-panneau .v2-bloc { padding-block: 10px 11px; }
+  .v2-panneau .v2-bloc > header { margin-bottom: 5px; }
+  .v2-reperes > [data-redit] { display: none; }
+  .v2-terminer { padding-block: 6px; }
+}
+
