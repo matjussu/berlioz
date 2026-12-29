@@ -39,17 +39,20 @@ function lancerUnite() {
 async function jouer() {
   fs.rmSync(RACINE, { recursive: true, force: true });
   fs.mkdirSync(DOSSIER, { recursive: true });
-  const projets = ["repos", "question", "travail"].map(nommer);
-  for (const p of projets) preparerDossier(path.join(RACINE, "projets", p));
+  const projets = ["repos", "question", "travail", "permission"].map(nommer);
+  for (const p of projets) preparerDossier(path.join(RACINE, "projets", p), p === nommer("permission") ? { permissions: { ask: ["Bash(touch:*)"] } } : {});
+  // Une commande coupee au milieu laisse « debut » sans « fin ».
+  const [, , travail] = projets.map((p) => path.join(RACINE, "projets", p));
+  fs.writeFileSync(path.join(travail, "etape.sh"), "echo debut >> trace.txt\nsleep 25\necho fin >> trace.txt\n");
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
 
-  console.log("\n1. Le service dans une unité passagère, trois agents");
+  console.log("\n1. Le service dans une unité passagère, quatre agents");
   lancerUnite();
   let f = await b.ouvrirFenetre();
   verifier(etatUnite() === "active", "unité active", UNITE);
   const deux = geste("demarrer");
   verifier(deux.code === 0 && /tourne déjà/.test(deux.dit), "un deuxième démarrage ne lance rien et le dit", deux.dit);
-  const [R, Q, T] = await Promise.all(projets.map(async (projet) => {
+  const [R, Q, T, P] = await Promise.all(projets.map(async (projet) => {
     const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet });
     await f.attacher(nom);
     verifier(await b.attendrePret(f, nom), "ouvert", nom);
@@ -58,14 +61,16 @@ async function jouer() {
   await Promise.all([
     b.dire(f, R, `Retiens ce mot : ${MOT}. Réponds seulement « noté ».`),
     b.dire(f, Q, "Pose-moi exactement cette question et attends ma réponse : « Rouge ou bleu ? »"),
-    f.demander("agent.ecrire", { nom: T, texte: "Lance la commande bash « sleep 90 », en avant-plan, puis dis « fini ».", entree: true }),
+    f.demander("agent.ecrire", { nom: T, texte: "Lance la commande bash « sh etape.sh », en avant-plan (elle dure 25 secondes), puis dis-moi combien de lignes contient trace.txt.", entree: true }),
+    f.demander("agent.ecrire", { nom: P, texte: "Lance la commande bash « touch permis.txt », puis dis « fini ».", entree: true }),
   ]);
   verifier(await attendre(() => signaux(T).some((s) => s.signal === "outil" && s.outil === "Bash"), 30_000), "le troisième est en plein travail");
   const avant = Object.fromEntries((await f.demander("agents.lister")).map((a) => [a.nom, a]));
   verifier(avant[Q].etat === "t-attend" && /rouge/i.test(avant[Q].question), "le deuxième attend une réponse", avant[Q].question);
+  verifier(await attendre(async () => (await f.demander("agents.lister")).find((a) => a.nom === P).etat === "t-attend", 20_000), "le quatrième attend une permission");
 
   console.log("\n2. Tout est tué d'un coup, puis systemd relance le service");
-  const anciens = [pidService(), ...[R, Q, T].map(pidDe)];
+  const anciens = [pidService(), ...[R, Q, T, P].map(pidDe)];
   const n = signaux().length;
   const t = Date.now();
   systemctl("kill", "--kill-whom=all", "--signal=KILL", `${UNITE}.service`);
@@ -74,32 +79,38 @@ async function jouer() {
   verifier(s, "service relancé par systemd", `${Date.now() - t} ms, programme ${s}`);
   f.ws.close();
   f = await b.ouvrirFenetre();
-  verifier(await attendre(() => [R, Q, T].every((x) => signaux(x).some((y, i, tous) => y.signal === "allume" && y.source === "resume")), 45_000), "les trois ont repris leur conversation", `${Date.now() - t} ms`);
+  verifier(await attendre(() => [R, Q, T, P].every((x) => signaux(x).some((y) => y.signal === "allume" && y.source === "resume")), 45_000), "les quatre ont repris leur conversation", `${Date.now() - t} ms`);
   await dors(1500);
 
   console.log("\n3. Chacun où il en était, sans doublon");
   const liste = await f.demander("agents.lister");
   const apres = Object.fromEntries(liste.map((a) => [a.nom, a]));
-  verifier(liste.length === 3 && [R, Q, T].every((x) => apres[x].session === avant[x].session && apres[x].mission === avant[x].mission), "mêmes agents, mêmes conversations, mêmes missions");
-  for (const x of [R, Q, T]) {
+  verifier(liste.length === 4 && [R, Q, T, P].every((x) => apres[x].session === avant[x].session && apres[x].mission === avant[x].mission), "mêmes agents, mêmes conversations, mêmes missions");
+  for (const x of [R, Q, T, P]) {
     const p = programmes(x);
     verifier(p.length === 1 && p[0] === pidDe(x), `${x} : un seul programme`, p.join(" "));
   }
   verifier(apres[Q].etat === "t-attend" && apres[Q].question === avant[Q].question, "la question attend toujours", `${apres[Q].etat}, ${apres[Q].question}`);
   verifier(apres[R].etat === "libre", "l'agent au repos est libre", apres[R].etat);
-  console.log(`     l'agent coupé en plein travail : ${apres[T].etat}${apres[T].question ? `, « ${apres[T].question} »` : ""}`);
-  verifier(["libre", "t-attend"].includes(apres[T].etat), "l'agent coupé en plein travail ne se dit pas au travail");
-  await Promise.all([R, Q, T].map((x) => f.attacher(x)));
-  const [mot, couleur, reste] = await Promise.all([b.dire(f, R, "Quel mot devais-tu retenir ? Réponds par ce mot seul."), b.dire(f, Q, "Bleu. Réponds seulement : bleu, bien reçu."), b.dire(f, T, "Quelle commande t'avais-je demandé de lancer ? Cite-la, ne la relance pas.")]);
+  const deBerlioz = (x) => signaux(x).filter((y) => y.signal === "message" && y.auteur === "berlioz").length;
+  await Promise.all([R, Q, T, P].map((x) => f.attacher(x)));
+  verifier(await attendre(() => deBerlioz(T) && signaux(T).at(-1).signal === "fin-de-tour", 90_000), "le troisième, coupé en plein travail, est prévenu et finit son tour", signaux(T).at(-1).reponse?.slice(0, 200));
+  console.log(`     ses commandes après la coupure : ${signaux(T).slice(signaux(T).findLastIndex((y) => y.signal === "allume")).filter((y) => y.signal === "outil").map((y) => y.sens ?? y.outil).join(" ; ")}`);
+  console.log(`     trace.txt : ${fs.readFileSync(path.join(travail, "trace.txt"), "utf8").trim().split("\n").join(", ")}`);
+  const lu = (await f.demander("mission.lire", { agent: T })).sections.journal;
+  verifier(/coup|redémarr|interromp|arrêt/i.test(JSON.stringify(lu)), "la coupure est au journal de sa mission", JSON.stringify(lu).slice(0, 300));
+  verifier(await attendre(() => deBerlioz(P) && signaux(P).findLastIndex((y) => y.signal === "demande") > signaux(P).findLastIndex((y) => y.signal === "message"), 60_000), "le quatrième, prévenu, redemande sa permission", signaux(P).findLast((y) => y.signal === "demande").question);
+  const comptes = [R, Q, T, P].map(deBerlioz);
+  verifier(comptes.join() === "0,0,1,1", "prévenus une seule fois, les deux autres jamais", comptes.join(", "));
+  const [mot, couleur] = await Promise.all([b.dire(f, R, "Quel mot devais-tu retenir ? Réponds par ce mot seul."), b.dire(f, Q, "Bleu. Réponds seulement : bleu, bien reçu.")]);
   verifier(mot.includes(MOT), "le premier se souvient", mot);
   verifier(/bleu/i.test(couleur), "le deuxième reçoit la réponse à sa question", couleur);
-  verifier(/sleep 90/.test(reste), "le troisième sait ce qu'il faisait", reste);
-  verifier(signaux().slice(n).filter((x) => x.signal === "allume").length === 3, "chacun rallumé une seule fois");
+  verifier(signaux().slice(n).filter((x) => x.signal === "allume").length === 4, "chacun rallumé une seule fois");
 
   console.log("\n4. Arrêter : dit, et pas relancé");
-  const agents = [R, Q, T].map(pidDe);
+  const agents = [R, Q, T, P].map(pidDe);
   const arret = geste("arreter");
-  verifier(arret.code === 0 && [R, Q, T].every((x) => arret.dit.includes(x)), "arrêté, avec les agents fermés", arret.dit.replaceAll("\n", " / "));
+  verifier(arret.code === 0 && [R, Q, T, P].every((x) => arret.dit.includes(x)), "arrêté, avec les agents fermés", arret.dit.replaceAll("\n", " / "));
   await dors(7000);
   verifier(etatUnite() !== "active" && geste("etat").code === 3 && !agents.some(vit), "sept secondes plus tard, toujours arrêté", etatUnite());
 }

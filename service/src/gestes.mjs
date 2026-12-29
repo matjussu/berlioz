@@ -76,7 +76,7 @@ export async function etat({ dossier }) {
   return {
     marche: true, dossier: l.dossier, pid: s.pid, port: s.port, version: service.version, harnais: service.harnais, agents: fiches,
     texte: [`Berlioz tourne sur ${l.dossier} (programme ${s.pid}, port ${s.port}).`,
-      ...service.harnais.map((h) => `Harnais : ${h.nom} ${h.version ?? "introuvable"}.`),
+      ...service.harnais.map((h) => `Harnais : ${h.nom} ${h.version ?? "introuvable"}${h.version && !h.convient ? `, trop ancien : il faut au moins la ${h.minimum}` : ""}.`),
       ...fiches.map((f) => `  ${f.nom} : ${f.etat}${f.question ? `, « ${f.question} »` : ""}`)].join("\n"),
   };
 }

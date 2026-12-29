@@ -11,6 +11,9 @@
 export const ALLUMES = ["demarre", "travaille", "t-attend", "libre"];
 export const estAllume = (etat) => ALLUMES.includes(etat);
 
+// Un tour est commence et pas fini. Une permission en attente en fait partie.
+export const enTour = (v) => (v.etat === "travaille" && !v.ailleurs) || v.demandes.length > 0;
+
 export const vieNeuve = (etat = "eteint", question = null) =>
   ({ etat, question, pret: false, fermee: false, ailleurs: false, attend: null, demandes: [] });
 

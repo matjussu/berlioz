@@ -46,8 +46,10 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   try { jeton = lireJson(l.service)?.jeton; } catch { /* illisible : on en refait un */ }
   if (typeof jeton !== "string" || jeton.length < 32) jeton = randomBytes(24).toString("hex");
 
-  const versions = Promise.all(Object.values(harnais).map(async (h) => ({ nom: h.nom, version: await h.version() })));
-  const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
+  const etat = async () => ({
+    version: VERSION, dossier: l.dossier,
+    harnais: await Promise.all(Object.values(harnais).map(async (h) => ({ nom: h.nom, ...(await h.exigence()) }))),
+  });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
   fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });

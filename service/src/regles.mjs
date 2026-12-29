@@ -258,6 +258,13 @@ export class Regles {
     }
   }
 
+  // Une commande a pu s'arreter au milieu : la relancer sans regarder pourrait la faire deux fois.
+  direCoupure(fiche, si) {
+    return this.prevenir(fiche.nom, "[Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. " +
+      "Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer." +
+      (fiche.mission ? " Note cette coupure en une ligne au journal de ta fiche." : ""), si);
+  }
+
   // Le programme d'un agent a disparu.
   fin(fiche) {
     this.#solderEnvois(fiche, { signal: "eteint" });
@@ -367,10 +374,11 @@ export class Regles {
   }
 
   // Ecrit dans le terminal d'un agent des que sa saisie est libre. Rend false s'il a fallu renoncer.
-  prevenir(nom, texte) {
+  // Rend true si l'agent l'a recu. `si` : renoncer sans bruit si ce n'est plus vrai au moment d'ecrire.
+  prevenir(nom, texte, si = () => true) {
     const file = (this.#files.get(nom) ?? Promise.resolve()).then(async () => {
       try {
-        await this.agents.ecrire(nom, texte, { patience: this.patience, attendreAllume: true });
+        if (!(await this.agents.ecrire(nom, texte, { patience: this.patience, attendreAllume: true, si }))) return false;
         this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""));
         return true;
       } catch (e) {

@@ -30,7 +30,8 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
     terminal.log          dernières lignes du terminal, pour le réafficher
-    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation
+    programme.json        numéro du programme en cours : jamais deux programmes sur une même conversation ;
+                          `tour` : un tour est commencé et pas fini ; `relance` : heure du dernier « Reprends »
   missions/               missions sans projet
   courrier.jsonl          une ligne par message vu
   signaux/AAAA-MM-JJ.jsonl
@@ -319,6 +320,8 @@ Le même port sert la fenêtre construite (`pnpm build`, dossier `dist-v2/`, dé
 - `demarrer` : détaché de qui le lance, journal dans `service.log` du dossier de Berlioz. S'il tourne déjà, ne lance rien et le dit (code 0).
 - `arreter` : ferme aussi les agents, que le service tient. Leurs fiches gardent leur état : ils reprennent leur conversation au prochain démarrage. L'utilisateur lit leurs noms, et à part ceux qui sont coupés en plein travail.
 - `etat [--json]` : `{ marche, dossier, pid, port, version, harnais, agents: [{ nom, type, etat, question }] }`, code 0 s'il tourne, 3 sinon.
+- Au retour du service, un agent dont le tour était commencé reçoit une fois : « [Berlioz] Le service a redémarré pendant ton tour. Reprends où tu en étais. Ta dernière commande a pu s'arrêter au milieu : vérifie ce qu'elle a vraiment fait avant de la relancer. », et note la coupure au journal de sa fiche. Une permission restée sans réponse compte comme un tour commencé : sa question ne survit pas au programme, l'agent la repose. Un agent `libre`, ou qui a fini son tour sur une question, ne reçoit rien. Rien non plus si quelqu'un lui a écrit avant, ni si une relance date de moins de dix minutes : un travail qui fait tomber le service ne doit pas être relancé sans fin. **Prouvé** le 29/12 (`recette/durable.mjs`).
+- Version minimale de Claude Code : 2.1.232, la première où `SendMessage` remet à un nom seul, d'après son journal des versions. Elle accepte nos options de lancement (mesuré le 29/12). Les recettes n'ont tourné que sur la 2.1.358.
 - `session [poser|retirer|voir]` : démarrer avec la session de l'utilisateur. Linux : `~/.config/systemd/user/berlioz.service`. Mac : `~/Library/LaunchAgents/eu.berlioz.service.plist`. Y sont gardés `HOME`, `PATH` et `CLAUDE_CONFIG_DIR` du moment de la pose : la session du bureau peut en avoir d'autres, donc un autre compte Claude Code. **Prouvé** le 29/12 par une unité passagère aux mêmes réglages (`recette/durable.mjs`) : service et agents tués d'un coup, tout revient sans doublon. La pose réelle, le vrai redémarrage du PC et le Mac : **à essayer**.
 
 L'enveloppe des messages :
@@ -329,7 +332,7 @@ L'enveloppe des messages :
 
 | Requête | Rend | Chantier |
 |---|---|---|
-| `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
+| `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
