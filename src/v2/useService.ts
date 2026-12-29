@@ -61,17 +61,20 @@ export function useService(creer?: (adresse: string) => Prise) {
 
   useEffect(() => {
     const finCloture = (nom: string) => setClotures((l) => l.filter((n) => n !== nom));
-    // Sans réponse, la fiche dit qu'elle n'a pas de mission à montrer : pas d'erreur en plus.
     const suivies = new Set<string>();
+    // Une fiche déjà lue reste. Une coupure n'est pas une fiche illisible : elle se relira au retour.
+    const illisible = (nom: string) => {
+      if (client.liaison === "branche") setMissions((l) => (l[nom] ? l : { ...l, [nom]: null }));
+    };
     const lireMission = (nom: string) => {
       suivies.add(nom);
       client.demander<Mission>("mission.lire", { agent: nom }).then(
         (m) => {
-          if (!m?.sections) return;
+          if (!m?.sections) return illisible(nom);
           setMissions((l) => ({ ...l, [nom]: m }));
           if (m.faits?.etat !== "ouverte") finCloture(nom);
         },
-        () => {},
+        () => illisible(nom),
       );
     };
     const lister = () =>

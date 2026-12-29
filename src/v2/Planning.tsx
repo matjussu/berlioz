@@ -4,7 +4,7 @@
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import type { Missions } from "./mission";
 import { Nom } from "./Nom";
-import { lignesPlanning } from "./planning-lignes";
+import { enLecture, lignesPlanning } from "./planning-lignes";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { EnLigne } from "./Texte";
 import type { FicheAgent } from "./types";
@@ -39,7 +39,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
     <main data-surface="planning" className="v2-planning">
       <h1 className="sr-only">Planning</h1>
       {lignes.length === 0 ? (
-        <p className="v2-vide">Aucune mission ouverte. Ouvre un agent depuis l'accueil et donne-lui un travail : ses tâches se rangeront ici.</p>
+        <p className="v2-vide">{enLecture(agents, missions) ? "Lecture en cours…" : "Aucune mission ouverte. Ouvre un agent depuis l'accueil et donne-lui un travail : ses tâches se rangeront ici."}</p>
       ) : (
         <div role="table" aria-label="Planning" className="v2-planning-table">
           <div role="row" className="v2-planning-tete">
@@ -49,7 +49,7 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
             <span role="columnheader">T'attend</span>
             <span role="columnheader">Fait</span>
           </div>
-          {lignes.map(({ agent, aFaire, enCours, attend, faites }) => (
+          {lignes.map(({ agent, illisible, aFaire, enCours, attend, faites }) => (
             <div key={agent.nom} role="row" data-planning={agent.nom} className="v2-planning-ligne">
               <div role="rowheader">
                 <button type="button" onClick={() => onOuvrir(agent.nom)} className="v2-planning-agent">
@@ -60,7 +60,11 @@ export function Planning({ agents, missions, onOuvrir, onMission }: {
                   </span>
                 </button>
               </div>
-              {aFaire.length + enCours.length + attend.length + faites === 0 ? (
+              {illisible ? (
+                <div role="cell" data-colonne="a-faire" data-titre="À faire">
+                  <span className="v2-refus">Fiche illisible</span>
+                </div>
+              ) : aFaire.length + enCours.length + attend.length + faites === 0 ? (
                 <div role="cell" data-colonne="a-faire" data-titre="À faire">
                   <span className="v2-rien">Pas encore de tâche</span>
                 </div>

@@ -6,6 +6,7 @@ import type { FicheAgent } from "./types.ts";
 
 export type LignePlanning = {
   agent: FicheAgent;
+  illisible: boolean;
   aFaire: string[];
   enCours: string[];
   attend: string[];
@@ -17,9 +18,13 @@ export type LignePlanning = {
 export function lignesPlanning(agents: FicheAgent[], missions: Missions): LignePlanning[] {
   const ordre = lignesAccueil(agents, true).map((l) => l.agent);
   return missionsOuvertes(ordre, missions).map(({ agent, mission }) => {
-    const de = (etat: string) => mission.sections.taches.filter((t) => t.etat === etat).map((t) => t.texte);
+    const de = (etat: string) => (mission?.sections.taches ?? []).filter((t) => t.etat === etat).map((t) => t.texte);
     const attend = de("t-attend");
     if (!attend.length && agent.etat === "t-attend" && agent.question) attend.push(agent.question);
-    return { agent, aFaire: de("a-faire"), enCours: de("en-cours"), attend, faites: de("fait").length };
+    return { agent, illisible: !mission, aFaire: de("a-faire"), enCours: de("en-cours"), attend, faites: de("fait").length };
   });
 }
+
+/** Vrai tant qu'une fiche de mission n'a pas été lue : le planning n'est pas encore vide. */
+export const enLecture = (agents: FicheAgent[], missions: Missions): boolean =>
+  agents.some((a) => a.type === "travail" && !!a.mission && missions[a.nom] === undefined);

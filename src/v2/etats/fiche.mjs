@@ -88,6 +88,9 @@ export const etats = [
   { nom: "capot-rien", depart: () => ({ capot: (c) => ({ ...c, fichiers: [], mcp: [], skills: [] }) }), poser: sur("boutique-5", "Sous le capot"), voir: "text=Aucun fichier de règles.", montre: "Ni règles, ni branchement, ni savoir-faire.", vrai: "Un Claude Code tout neuf, dans un dossier sans CLAUDE.md." },
   { nom: "capot-consigne", poser: sur("boutique-5", "Sous le capot", clic(".v2-repli summary")), voir: ".v2-capot-texte", montre: "La consigne de Berlioz, dépliée.", vrai: "« ouvrir »." },
   { nom: "capot-fichier", poser: sur("boutique-5", "Sous le capot", ensuite(clic('[aria-label^="Ouvrir "]'), (p) => p.locator("[data-lecture] pre:not(:empty)").waitFor())), voir: "[data-lecture]", montre: "Un fichier de règles, ouvert en lecture.", vrai: "« ouvrir »." },
+
+  { famille: "Quand la fiche de mission ne se lit pas" },
+  { nom: "mission-illisible", depart: () => ({ refus: { "mission.lire": "fiche absente" } }), poser: sur("boutique-5", "Mission"), voir: "text=La fiche de mission ne se lit pas.", montre: "La bande et l'onglet le disent.", vrai: "Le service refuse de rendre la fiche." },
 ];
 
 export const manques = [
