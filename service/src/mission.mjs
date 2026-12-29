@@ -168,6 +168,8 @@ export function consigne(fiche, { principal = null, role = null, chemin = null, 
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
     `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers et à tes propres sous-agents, à personne d'autre. ` +
     'Un équipier est un autre agent, dans ton dossier, que l\'utilisateur voit et à qui il peut parler : pour en allumer un, lance la commande ' +
-    'berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. Quand tu n\'as plus besoin de lui, éteins-le : ' +
+    'berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. ' +
+    "Pour attendre une réponse de lui, écris-le sous « ## Attente » et termine ton tour, sans commande qui patiente : sa réponse te réveille. " +
+    'Quand tu n\'as plus besoin de lui, éteins-le : ' +
     `berlioz equipier rendre "<son nom>". ${BERLIOZ}`;
 }
