@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { attendReprise, conclure, libelleEtat, dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
+import { attendReprise, conclure, coupeParClaude, libelleEtat, dernierGeste, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, poserFiche, poserGeste, poserJauge, tenirOrdre } from "./agents.ts";
 
 const fiche = (nom, etat, plus = {}) => ({
   nom, etat, type: "travail", dossier: "/x", projet: null, mission: null, parent: null,
@@ -161,6 +161,11 @@ test("un agent que Berlioz relancera reste avec ceux qui travaillent ; les autre
   assert.equal(groupe(coupe({ retour: "2026-12-29T20:41:00.000Z" })), 0);
   assert.equal(groupe(coupe({ cause: "fournisseur" })), 0);
   assert.equal(groupe(coupe({ cause: "memoire" })), 0);
+});
+
+test("seul un agent coupé par Claude s'éteint encore : les autres n'ont plus de programme", () => {
+  assert.deepEqual(["limite-usage", "fournisseur", "memoire", "programme-arrete"].map((cause) => coupeParClaude(coupe({ cause }))), [true, true, false, false]);
+  assert.equal(coupeParClaude({ etat: "eteint", interruption: null }), false);
 });
 
 test("tant que le service n'a pas tout dit, la ligne ne monte pas pour redescendre", () => {

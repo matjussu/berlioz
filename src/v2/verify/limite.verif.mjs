@@ -1,7 +1,8 @@
 // Vérifie un tour coupé par Claude (ligne, fiche, alerte, réglage) et les fichiers abîmés, sur les
 // données d'exemple. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/limite.verif.mjs`.
 // Falsifications : BERLIOZ_SABOTAGE=saut (la première fiche se dit complète), heure (le service ne
-// donne pas la reprise), reglage (il ne renvoie pas les fiches), abime (il n'annonce pas le fichier).
+// donne pas la reprise), reglage (il ne renvoie pas les fiches), abime (il n'annonce pas le fichier),
+// eteindre (il ne répond pas à l'extinction).
 import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
@@ -90,11 +91,22 @@ try {
   await avis.waitFor();
   const essai = `Claude can't be reached, or is having problems. Try 2 of 3 at ${await heureLocale(3)}.`;
   check((await avis.innerText()).startsWith(essai) && (await orange('[data-fiche="app-1"] .v2-avis')) === 0 && (await ordre()) === parmiCeuxQuiTravaillent && (await ligne.locator(".v2-ligne-reprise").innerText()).startsWith("Try 2 of 3 at"), `panne avec un essai prévu : le numéro et l'heure, sans orange, avec ceux qui travaillent : ${await ordre()}`);
+  // Éteint depuis la fiche : c'est ce qui annule sa relance.
+  const gestes = () => page.locator('[data-fiche="app-1"] .v2-gestes button').allInnerTexts().then((l) => l.slice(0, 2).join().toLowerCase());
+  const eteindre = page.locator('[data-fiche="app-1"] [data-action="eteindre"]');
+  check((await gestes()) === "turn on,turn off" && (await orange('[data-fiche="app-1"] .v2-gestes button')) === 0, `« Turn off » suit « Turn on », sans appeler : ${await gestes()}`);
+  check((await ligne.locator('[data-action="eteindre"]').count()) === 0, "et ne se met pas sur la ligne");
+  if (sabotage === "eteindre") await page.evaluate(() => (window.berliozDepart.muets = ["agent.eteindre"]));
+  await eteindre.click();
+  await page.waitForTimeout(300);
+  check((await avis.count()) === 0 && (await gestes()).startsWith("turn on,teammates") && (await page.locator('[data-fiche="app-1"] [data-etat="eteint"]').count()) === 1, `éteint, plus rien n'est prévu : ${await gestes()}`);
+  check((await page.evaluate(() => document.activeElement.dataset.action)) === "basculer", "le focus passe à « Turn on »");
   const renonce = "Claude still can't be reached after 3 tries, so Berlioz stopped trying. Turn this agent on again once Claude is back.";
   await reprend();
   await couper("fournisseur", { erreur: renonce });
   await avis.waitFor();
   check((await avis.innerText()).startsWith(renonce) && (await orange('[data-fiche="app-1"] .v2-avis')) === 1 && (await ordre()).startsWith("website-2,report-1,app-1"), "après le renoncement, sa phrase, et il attend un geste");
+  check((await eteindre.count()) === 1 && (await orange('[data-fiche="app-1"] .v2-gestes button')) === 1, "il s'éteint aussi, et seul « Turn on » appelle");
   // La seconde fiche ne vient jamais : cinq secondes, puis la première vaut pour complète.
   await reprend();
   await couper("fournisseur", { expliquee: false });
@@ -105,7 +117,7 @@ try {
   await reprend();
   await couper("memoire");
   await avis.waitFor();
-  check(/ran out of memory/.test(await avis.innerText()) && (await page.locator("[data-detail]").count()) === 0, "mémoire épuisée : la phrase du service, sans détail");
+  check(/ran out of memory/.test(await avis.innerText()) && (await page.locator("[data-detail]").count()) === 0 && (await eteindre.count()) === 0, "mémoire épuisée : la phrase du service, sans détail, et rien à éteindre");
   await page.locator('[data-fiche="app-1"] [data-fermer]').click();
   await page.evaluate(() => window.berliozExemple.alerter("app-1", "interrompu"));
   await page.locator('[data-page="planning"]').click();

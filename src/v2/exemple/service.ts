@@ -571,7 +571,8 @@ export function priseExemple(): Prise {
         dire({ event: "agent.retire", params: { nom: p.nom } });
         return null;
       case "agent.eteindre":
-        return poser(p.nom, { etat: "eteint" });
+        prevues.delete(String(p.nom));
+        return poser(p.nom, { etat: "eteint", interruption: null });
       case "agent.rallumer": {
         // Interrompu, il reprend son tour : il démarre puis travaille, sans passer par « libre ».
         const suite = agents.find((a) => a.nom === p.nom)?.etat === "interrompu" ? "travaille" : "libre";
