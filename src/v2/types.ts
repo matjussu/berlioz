@@ -1,7 +1,8 @@
 // Les formes du contrat (docs/v2/CONTRAT.md, sections 4, 5 et 12).
 
 export type EtatAgent = "demarre" | "travaille" | "t-attend" | "libre" | "eteint" | "interrompu";
-export type TypeAgent = "principal" | "travail" | "equipier";
+/** `persistant` : un agent que l'utilisateur garde, sans mission. Le principal en est un, le seul obligatoire. */
+export type TypeAgent = "principal" | "persistant" | "travail" | "equipier";
 
 /** Le quota vaut pour le compte entier : la fenêtre montre le plus récent reçu. */
 export type Quota = { cinq_heures_pct: number | null; semaine_pct: number | null };
@@ -29,6 +30,22 @@ export type Interruption = {
   code: number | null;
   signal: string | number | null;
   erreur: string | null;
+};
+
+/** Ce que `dossier.examiner` dit d'un dossier avant d'y ouvrir un agent : des noms et des chemins. */
+export type Examen = {
+  dossier: string;
+  /** Pourquoi `agent.ouvrir` refuserait, ou null. */
+  refus: string | null;
+  agents: Pick<FicheAgent, "nom" | "nom_affiche" | "type" | "etat">[];
+  /** Le dossier pour lequel Claude Code demandera la confiance, ou null. */
+  confiance: string | null;
+  /** Ouvertes hors de Berlioz. Vide ne prouve pas qu'il n'y en a pas. */
+  sessions: { nom: string | null; depuis: string | null }[];
+  regles: { chemin: string; type: string }[];
+  reglages: string[];
+  mcp: { nom: string; origine: "utilisateur" | "dossier" }[];
+  greffons: string[];
 };
 
 export type FicheAgent = {
@@ -68,7 +85,6 @@ export type Faits = {
   ouverte_par: string;
   dossier: string;
   etat: "ouverte" | "en-cloture" | "close" | "interrompue";
-  sans_fin: boolean;
   equipiers: { nom: string; role: string | null; etat: string }[];
   close: string | null;
 };
@@ -147,7 +163,7 @@ export type Dossiers = { chemin: string; parent: string | null; dossiers: string
 
 /** Une ligne de `projets.lister`. */
 export type ResumeProjet = { nom: string; dossier: string; missions_ouvertes: number; derniere_activite: string | null };
-export type MissionProjet = Pick<Faits, "titre" | "agent" | "etat" | "ouverte" | "close" | "sans_fin"> & { fiche: string };
+export type MissionProjet = Pick<Faits, "titre" | "agent" | "etat" | "ouverte" | "close"> & { fiche: string };
 export type Projet = ResumeProjet & {
   description: string | null;
   etat: string;

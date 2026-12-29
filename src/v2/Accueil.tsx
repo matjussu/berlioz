@@ -7,7 +7,8 @@ import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { depuisQuand, dernierGeste, estAllume, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, tenirOrdre, type LigneAccueil } from "./agents";
 import { Avatar } from "./Avatar";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
-import { CreerPrincipal, type Principal } from "./CreerPrincipal";
+import { CreerAgent, type Neuf } from "./CreerAgent";
+import { Lancer } from "./Lancer";
 import type { Service } from "./useService";
 import { Ciel, type GestesNotes } from "./Ciel";
 import { duree } from "./duree";
@@ -69,11 +70,19 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
         <button type="button" aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
           <Avatar nu nom={agent.nom} taille={sous ? 24 : 40} etat={agent.etat} />
           <span className="min-w-0">
-            <span className="rk-flotte-nom block uppercase" title={nomDe(agent)}>
-              {sous ? nomCourt(agent) : <Nom>{nomDe(agent)}</Nom>}
+            <span className="v2-ligne-tete">
+              <span className="rk-flotte-nom block uppercase" title={nomDe(agent)}>
+                {sous ? nomCourt(agent) : <Nom>{nomDe(agent)}</Nom>}
+              </span>
+              {/* Un équipier sous son agent travaille au même projet : il ne le répète pas. */}
+              {agent.projet && !sous && (
+                <span data-projet="" title={`Project: ${agent.projet}`} className="v2-ligne-projet">
+                  {agent.projet}
+                </span>
+              )}
             </span>
             {phrase && (
-              <span className="v2-ligne-phrase" title={agent.projet ? `${agent.projet}: ${phrase}` : phrase}>
+              <span className="v2-ligne-phrase" title={phrase}>
                 {phrase}
               </span>
             )}
@@ -98,7 +107,7 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
               {arret && <span className="v2-ligne-question v2-ligne-raison" title={arret}>{arret}</span>}
             </>
           ) : (
-            estAllume(agent) && <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} />
+            estAllume(agent) ? <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} /> : <Rallumer nom={agent.nom} onRallumer={onRallumer} />
           )}
         </span>
         <span className="v2-ligne-duree">{depuis && duree(depuis, t)}</span>
@@ -109,14 +118,14 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
 }
 
 /** À la place de sa ligne, tant que l'agent principal n'existe pas. */
-function SansPrincipal({ service, principal, onCreer }: { service: Service; principal: Reglages["principal"]; onCreer: (p: Principal) => Promise<string | null> }) {
+function SansPrincipal({ service, principal, onCreer }: { service: Service; principal: Reglages["principal"]; onCreer: (p: Neuf) => Promise<string | null> }) {
   const [choix, setChoix] = useState(false);
   const bouton = useRetour<HTMLButtonElement>(choix);
   return (
     <section aria-label="Main agent" onKeyDown={choix ? surEchap(() => setChoix(false)) : undefined} data-sans-principal="" className="v2-sans-principal">
-      <p>No main agent yet</p>
+      <p>{choix ? "The main agent" : "No main agent yet. It keeps the shared memory and follows the missions of the others."}</p>
       {choix ? (
-        <CreerPrincipal service={service} principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
+        <CreerAgent service={service} type="principal" depart={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
       ) : (
         <button ref={bouton} type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
           Create the main agent
@@ -178,7 +187,7 @@ function useGrandCiel(n: number): boolean {
   return grand.current;
 }
 
-export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onNouveau, onCreerPrincipal, onConnecter, onLien }: {
+export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRepondre, onRallumer, onMission, onCreer, onCreerPrincipal, onConnecter, onLien }: {
   agents: FicheAgent[];
   notes: Note[] | null;
   reglages: Reglages | null | undefined;
@@ -189,13 +198,18 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   /** Ouvre la fiche sur le terminal, où l'agent attend. */
   onRepondre: (nom: string) => void;
   onRallumer: (nom: string) => Promise<unknown>;
-  onNouveau: () => void;
-  onCreerPrincipal: (p: Principal) => Promise<string | null>;
+  /** Ouvre un agent pour une mission. */
+  onMission: () => void;
+  /** Crée un agent que l'utilisateur garde ; rend la raison d'un refus, ou null. */
+  onCreer: (a: Neuf) => Promise<string | null>;
+  onCreerPrincipal: (p: Neuf) => Promise<string | null>;
   /** Mène là où l'agenda et la boîte se branchent. */
   onConnecter: () => void;
   /** Mène là où un lien s'ajoute. */
   onLien: () => void;
 }) {
+  const [lancer, setLancer] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(lancer);
   const { hh, mm, t } = useHeureMinute();
   const visible = useFenetreVisible();
   const { valeur: aujourdhui, avis } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
@@ -211,11 +225,26 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
       <h1 className="sr-only">Home</h1>
       <Ciel grand={grand} hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} avis={avis} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} onDemander={service.demanderEvenement} nomme={(nom) => nomParmi(agents, nom)} onOuvrir={onOuvrir} />
       <Liens liens={reglages && (reglages.liens ?? [])} onAjouter={onLien}>
-        <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">
+        <button ref={bouton} type="button" data-action="ouvrir-agent" aria-expanded={lancer} disabled={ouverture} onClick={() => setLancer((v) => !v)} className="v2-ouvrir">
           {ouverture ? "Launching…" : "+ Launch an agent"}
         </button>
       </Liens>
       <div data-cache={visible ? undefined : ""} className="rk-flotte">
+        {lancer && (
+          <Lancer
+            service={service}
+            onFermer={() => setLancer(false)}
+            onMission={() => {
+              setLancer(false);
+              onMission();
+            }}
+            onCreer={async (a) => {
+              const refus = await onCreer(a);
+              if (!refus) setLancer(false);
+              return refus;
+            }}
+          />
+        )}
         {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />}
         {lignes.length === 0 ? (
           <p className="v2-vide">No agent is on. “Launch an agent” starts one, ready for work.</p>

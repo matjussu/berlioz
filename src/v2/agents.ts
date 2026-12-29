@@ -25,6 +25,7 @@ export const LIBELLE_ETAT: Record<EtatAgent, string> = {
 
 export const LIBELLE_TYPE: Record<TypeAgent, string> = {
   principal: "Main agent",
+  persistant: "Permanent agent",
   travail: "Agent",
   equipier: "Teammate",
 };
@@ -62,15 +63,19 @@ export function phraseInterruption(i: Interruption | null | undefined, maintenan
   return phrases.join(" ") || null;
 }
 
+/** Un agent que l'utilisateur garde : éteint, il reste dans la liste. */
+export const estPersistant = (a: Pick<FicheAgent, "type">): boolean => a.type === "principal" || a.type === "persistant";
+
 export const estAllume = (a: FicheAgent): boolean =>
   a.etat !== "eteint" && a.etat !== "interrompu";
 
 export type LigneAccueil = { agent: FicheAgent; equipiers: FicheAgent[]; groupe: number };
 
-/** Les lignes de l'accueil : le principal quel que soit son état, les agents allumés et
+/** Les lignes de l'accueil : les persistants quel que soit leur état, les agents allumés et
  *  les missions interrompues, par groupe. Dans un groupe, le principal d'abord, puis
  *  celui qui y est depuis le plus longtemps : un nouveau venu se pose à la fin, et
- *  personne ne change de place tant qu'il ne change pas de groupe.
+ *  personne ne change de place tant qu'il ne change pas de groupe. Un éteint n'attend rien
+ *  et sert d'un clic : il ferme le groupe de ceux qui sont prêts.
  *
  *  Un équipier se range sous son agent, à une place fixe. S'il attend l'utilisateur, il
  *  fait monter la ligne de son agent ; s'il attend un ordre, c'est l'affaire de son
@@ -79,7 +84,7 @@ export type LigneAccueil = { agent: FicheAgent; equipiers: FicheAgent[]; groupe:
  *  `eteintsAussi` : le même ordre pour ce qui suit les missions, pas les programmes. */
 export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): LigneAccueil[] {
   const visibles = agents.filter(
-    (a) => eteintsAussi || a.type === "principal" || estAllume(a) || a.etat === "interrompu",
+    (a) => eteintsAussi || estPersistant(a) || estAllume(a) || a.etat === "interrompu",
   );
   const tetes = new Set(visibles.filter((a) => a.type !== "equipier").map((a) => a.nom));
   return visibles
@@ -94,6 +99,7 @@ export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): Ligne
       (a, b) =>
         a.groupe - b.groupe ||
         Number(b.agent.type === "principal") - Number(a.agent.type === "principal") ||
+        Number(a.agent.etat === "eteint") - Number(b.agent.etat === "eteint") ||
         Date.parse(depuisQuand(a.agent) ?? a.agent.depuis) - Date.parse(depuisQuand(b.agent) ?? b.agent.depuis) ||
         a.agent.nom.localeCompare(b.agent.nom),
     );

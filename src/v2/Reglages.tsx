@@ -11,7 +11,7 @@ import { Branchements } from "./Branchements";
 import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
 import { focusPerdu } from "./clavier";
-import { CreerPrincipal, type Principal } from "./CreerPrincipal";
+import { CreerAgent, type Neuf } from "./CreerAgent";
 import type { FicheAgent, Lien, Reglages as Valeurs } from "./types";
 import type { Service } from "./useService";
 
@@ -141,7 +141,7 @@ type PropsGeneral = {
   reglages: Valeurs | null | undefined;
   agents: FicheAgent[];
   onEcrire: Ecrire;
-  onCreerPrincipal: (p: Principal) => Promise<string | null>;
+  onCreerPrincipal: (p: Neuf) => Promise<string | null>;
 };
 
 const ONGLETS = [
@@ -198,7 +198,7 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
             <DossierProjets key={reglages.dossier_projets ?? ""} actuel={reglages.dossier_projets ?? ""} service={service} onEcrire={onEcrire} />
           </Groupe>
           {principal ? (
-            <Groupe titre="Main agent" aide="Its folder is chosen before it is created, and can't change after that.">
+            <Groupe titre="Main agent" aide="Rename it from its panel. Its folder can't change once it is created.">
               <dl className="v2-reperes v2-reperes--colonne">
                 <div>
                   <dt>Name</dt>
@@ -212,7 +212,7 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
             </Groupe>
           ) : (
             <Groupe titre="Main agent" aide="The one that keeps the shared memory and follows the missions of the others. Its folder can't change once it is created.">
-              <CreerPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />
+              <CreerAgent service={service} type="principal" depart={reglages.principal} onCreer={onCreerPrincipal} />
             </Groupe>
           )}
           <Groupe titre="Links on the home page" aide="The bar under the clock, in this order.">

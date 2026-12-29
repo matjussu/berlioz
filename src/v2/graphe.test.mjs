@@ -17,6 +17,27 @@ test("les traits suivent qui a allumé qui ; un éteint n'en a pas", () => {
   assert.deepEqual(l, [{ parent: "p", enfant: "t" }, { parent: "t", enfant: "t.e" }]);
 });
 
+test("deux agents hors de la hiérarchie n'ont un trait que s'ils se sont écrit, et un seul", () => {
+  const l = [P, a("com", "persistant"), a("prod", "persistant"), a("t"), a("off", "persistant", { etat: "eteint" })];
+  const base = [{ parent: "p", enfant: "t" }];
+  assert.deepEqual(liensDe(l), base);
+  const e = (de, vers) => ({ de, vers });
+  const voulu = [...base, { parent: "com", enfant: "prod", libre: true }, { parent: "com", enfant: "t", libre: true }];
+  assert.deepEqual(liensDe(l, [e("prod", "com"), e("t", "com"), e("com", "prod"), e("t", "p"), e("com", "off"), e("berlioz", "com")]), voulu);
+});
+
+test("les persistants se rangent à côté du principal, sans se chevaucher", () => {
+  const { positions } = placer([P, a("t"), a("com", "persistant"), a("prod", "persistant"), a("x", "persistant")], {}, new Map());
+  for (const n of ["com", "prod", "x"]) assert.equal(positions.get(n).y, positions.get("p").y);
+  sansChevauchement(positions);
+});
+
+test("un trait entre deux persistants passe au-dessus de la carte qui les sépare", () => {
+  const [g, d] = [{ x: -CARTE.l * 1.3, y: 0 }, { x: CARTE.l * 1.3, y: 0 }];
+  const t = tracer(g, d, true);
+  assert.ok(t.length >= 4 && t.slice(1, -1).every((q) => q.y < -CARTE.h / 2), JSON.stringify(t));
+});
+
 test("aucune carte sur une autre, à sept agents", () => {
   const { positions } = placer([P, a("t"), a("u"), a("v"), eq("t.1", "t"), eq("t.2", "t"), eq("u.1", "u")], {}, new Map());
   assert.equal(positions.size, 7);

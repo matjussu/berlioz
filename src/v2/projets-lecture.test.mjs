@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture.ts";
 
-const m = (agent, etat, ouverte, close = null) => ({ titre: agent, agent, etat, ouverte, close, sans_fin: false, fiche: `/p/.berlioz/missions/${agent}/mission.md` });
+const m = (agent, etat, ouverte, close = null) => ({ titre: agent, agent, etat, ouverte, close, fiche: `/p/.berlioz/missions/${agent}/mission.md` });
 
 test("les passées se rangent par clôture, les ouvertes gardent l'ordre du service", () => {
   const l = [

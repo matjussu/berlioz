@@ -3,8 +3,9 @@
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { NonMesure } from "./NonMesure";
-import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
+import { LIBELLE_TYPE, estPersistant, equipiersDe, libelleModele, lignesAccueil, nomCourt, nomDe, nomParmi, phraseInterruption } from "./agents";
 import { Capot } from "./Capot";
+import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { Courrier } from "./Courrier";
 import { bande, luA, missionsOuvertes, neSeRelitPlus, type MissionLue, type MissionOuverte } from "./mission";
@@ -87,9 +88,60 @@ function Case({ titre, texte, children }: { titre: string; texte?: string | null
   );
 }
 
-/** Projet, en cours, ensuite. Un équipier n'a pas de mission à lui : son rôle suffit. */
+/** Le nom, et de quoi le changer. Vide : il redevient celui que Berlioz a donné. */
+function NomModifiable({ agent, onNommer }: { agent: Agent; onNommer: (nom: string) => Promise<string | null> }) {
+  /** null : on ne le change pas. */
+  const [ecrit, setEcrit] = useState<string | null>(null);
+  const [refus, setRefus] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(ecrit !== null);
+  const renoncer = () => {
+    setEcrit(null);
+    setRefus(null);
+  };
+  if (ecrit === null) {
+    return (
+      <div className="v2-nom-ligne">
+        <h2 className="rk-fiche-nom v2-nom"><Nom>{nomDe(agent)}</Nom></h2>
+        <button ref={bouton} type="button" data-action="renommer" aria-label={`Rename ${nomDe(agent)}`} onClick={() => setEcrit(nomDe(agent))} className="v2-lien">
+          rename
+        </button>
+      </div>
+    );
+  }
+  const enregistrer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (enCours) return;
+    setEnCours(true);
+    const non = await onNommer(ecrit.trim());
+    setEnCours(false);
+    if (non) setRefus(non);
+    else renoncer();
+  };
+  return (
+    <form onSubmit={(e) => void enregistrer(e)} onKeyDown={surEchap(renoncer)} data-renommer="" className="v2-renommer">
+      <h2 className="sr-only">{nomDe(agent)}</h2>
+      <input autoFocus onFocus={(e) => e.currentTarget.select()} value={ecrit} onChange={(e) => setEcrit(e.target.value)} aria-label="Name" spellCheck={false} placeholder={agent.nom} className="rk-champ" />
+      <button type="submit" disabled={enCours} className="v2-lien">{enCours ? "saving…" : "save"}</button>
+      <button type="button" onClick={renoncer} className="v2-lien">cancel</button>
+      {refus && <p role="alert" className="v2-refus">{refus}</p>}
+    </form>
+  );
+}
+
+/** Projet, en cours, ensuite. Un équipier n'a pas de mission à lui : son rôle suffit. Un persistant a un dossier. */
 function Bande({ agent, mission, role }: { agent: Agent; mission: MissionLue | null | undefined; role: string | null }) {
   const { t } = useHeureMinute();
+  if (estPersistant(agent)) {
+    return (
+      <dl className="v2-bande" data-cases="1">
+        <div>
+          <dt className="v2-etiquette">Folder</dt>
+          <dd title={agent.dossier}>{court(agent.dossier)}</dd>
+        </div>
+      </dl>
+    );
+  }
   const b = mission && bande(mission);
   const enCours = b?.autres ? `In progress · ${b.autres + 1}` : "In progress";
   return (
@@ -226,6 +278,8 @@ export function FicheAgent({
   const refTerminal = useRef<PriseTerminal>(null);
 
   const [aConfirmer, setAConfirmer] = useState(false);
+  const [retrait, setRetrait] = useState<{ enCours?: boolean; refus?: string } | null>(null);
+  const boutonRetrait = useRetour<HTMLButtonElement>(!!retrait);
   const bascule = useRetour<HTMLButtonElement>(geste || aConfirmer);
   const boutonEquipiers = useRetour<HTMLButtonElement>(voirEquipiers);
   const refOnglets = useRef<HTMLDivElement>(null);
@@ -294,7 +348,7 @@ export function FicheAgent({
         <div className="rk-fiche-ligne v2-tete-ligne">
           <Avatar nom={agent.nom} taille={40} etat={agent.etat} />
           <div className="min-w-0 flex-1">
-            <h2 className="rk-fiche-nom v2-nom"><Nom>{nomDe(agent)}</Nom></h2>
+            <NomModifiable key={agent.nom} agent={agent} onNommer={(nom) => service.nommer(agent.nom, nom)} />
             <div className="rk-fiche-desc v2-type" title={agent.type === "equipier" ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : undefined}>
               {agent.type === "equipier" && agent.parent ? `Teammate of ${nomParmi(agents, agent.parent ?? "")}` : LIBELLE_TYPE[agent.type]}
             </div>
@@ -338,6 +392,11 @@ export function FicheAgent({
               Teammates · {equipiers.length}
             </button>
           )}
+          {agent.type === "persistant" && (
+            <button ref={boutonRetrait} type="button" data-action="retirer" aria-expanded={!!retrait} onClick={() => setRetrait((r) => (r ? null : {}))} className="rk-btn-2">
+              Remove
+            </button>
+          )}
           <button type="button" data-fermer onClick={onFermer} className="rk-btn-2">
             Close
           </button>
@@ -350,6 +409,32 @@ export function FicheAgent({
               onOuvrir={onOuvrir}
               onAllumer={(r) => service.allumerEquipier(agent.nom, r)}
             />
+          </div>
+        )}
+        {retrait && (
+          <div role="group" aria-label="Remove from Berlioz" onKeyDown={surEchap(() => setRetrait(null))} className="v2-retrait">
+            <p>
+              <strong>Remove {nomDe(agent)} from Berlioz?</strong> It turns off and leaves every list. Its folder is not touched: <span title={agent.dossier}>{court(agent.dossier)}</span>
+            </p>
+            {retrait.refus && <p role="alert" className="v2-refus">{retrait.refus}</p>}
+            <div>
+              <button
+                type="button"
+                data-action="confirmer-retrait"
+                disabled={retrait.enCours}
+                onClick={async () => {
+                  setRetrait({ enCours: true });
+                  const refus = await service.retirer(agent.nom);
+                  if (refus) setRetrait({ refus });
+                }}
+                className="rk-btn-2 v2-btn-plein"
+              >
+                {retrait.enCours ? "Removing…" : "Remove from Berlioz"}
+              </button>
+              <button type="button" autoFocus onClick={() => setRetrait(null)} className="rk-btn-2">
+                Cancel
+              </button>
+            </div>
           </div>
         )}
       </header>
@@ -394,7 +479,8 @@ export function FicheAgent({
       <div role="tabpanel" id="panneau-fiche" aria-labelledby={`onglet-${onglet}`} className="v2-panneau-fiche">
       {onglet === "terminal" ? (
         <>
-          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} prendre={() => !auClavier.current} onAvis={setAvis} />
+          {/* Le terminal s'attache un peu après la fiche : un nom qu'on est en train d'écrire garde le clavier. */}
+          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} prendre={() => !auClavier.current && document.activeElement?.tagName !== "INPUT"} onAvis={setAvis} />
           {avis && (
             <p role="status" className="v2-avis">
               {avis}

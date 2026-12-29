@@ -25,6 +25,12 @@ const enBase64 = (fichier: File) =>
     lecteur.readAsDataURL(fichier);
   });
 
+/** Dans la fenêtre native seulement : le PNG du presse-papiers en base64, null s'il n'y en a pas, ou une phrase en refus. */
+const lireImage = () => {
+  const coque = (window as { __TAURI_INTERNALS__?: { invoke: (commande: string) => Promise<string | null> } }).__TAURI_INTERNALS__;
+  return coque && !MAC ? () => coque.invoke("lire_image") : null;
+};
+
 /** Le texte d'une copie OSC 52 (« c;<base64> »). Rien pour une lecture (« ? »), un vide ou un base64 invalide. */
 function texteCopie(donnees: string): string {
   try {
@@ -251,18 +257,21 @@ export const Terminal = forwardRef<
   /** Une image n'a pas de texte à coller : le service la range et la pose dans la saisie de l'agent. */
   const collerImage = async (e: ClipboardEvent) => {
     const image = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
-    if (e.clipboardData.getData("text/plain") || !image) return;
+    // Sous Linux, la fenêtre native colle une image sans rien en dire, pas même un type : elle se demande à la coque.
+    const lire = image ? () => enBase64(image) : e.clipboardData.types.length ? null : lireImage();
+    if (e.clipboardData.getData("text/plain") || !lire) return;
     e.preventDefault();
     e.stopPropagation();
     if (refColle.current) return;
-    if (image.size > IMAGE_MAX) return onAvis(TROP_GROSSE);
+    if (image && image.size > IMAGE_MAX) return onAvis(TROP_GROSSE);
     onAvis(null);
     refColle.current = true;
     setColle(true);
     try {
-      await client.demander("image.coller", { nom, base64: await enBase64(image) });
+      const base64 = await lire();
+      if (base64) await client.demander("image.coller", { nom, base64 });
     } catch (e) {
-      onAvis((e as Error).message);
+      onAvis(e instanceof Error ? e.message : String(e));
     }
     refColle.current = false;
     setColle(false);

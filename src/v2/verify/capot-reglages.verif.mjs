@@ -79,7 +79,7 @@ try {
   const haut = async (l) => (await l.boundingBox()).y;
   check(/No main agent yet/.test(await bloc.innerText()) && (await haut(bloc)) < (await haut(page.locator("[data-agent]").first())), "sans agent principal, l'accueil le dit en première ligne");
   await page.locator('[data-page="reglages"]').click();
-  check((await page.locator("[data-creer-principal]").count()) === 1, "et les réglages proposent de le créer");
+  check((await page.locator('[data-creer="principal"]').count()) === 1, "et les réglages proposent de le créer");
   await page.locator('[data-page="accueil"]').click();
   await page.locator('[data-action="creer-principal"]').click();
   const nom = bloc.locator('[data-champ="nom"] input');
@@ -93,7 +93,7 @@ try {
   await page.locator('[data-fiche="my-chief"]').waitFor();
   check((await bloc.count()) === 0 && (await page.locator('[data-agent="my-chief"] .rk-flotte-nom').textContent()) === "My Chief", "créé, il garde le nom écrit, prend sa ligne et sa fiche s'ouvre");
   await page.locator('[data-page="reglages"]').click();
-  check((await page.locator("[data-creer-principal]").count()) === 0, "et il ne se crée pas deux fois");
+  check((await page.locator('[data-creer="principal"]').count()) === 0, "et il ne se crée pas deux fois");
   check(s.consoleErrors.length === 0, "aucune erreur console");
 } finally {
   await s.close();

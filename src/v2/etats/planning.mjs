@@ -49,5 +49,4 @@ export const manques = [
   "Ce que fait l'agent (travaille, attend un ordre, attend un autre agent) : seuls « Interrupted » et « Off » sont écrits.",
   "Les tâches faites : un compte, sur lequel on ne peut pas cliquer.",
   "L'agent dont la fiche est ouverte à côté : rien ne marque sa ligne.",
-  "Agent permanent (`sans_fin`) : rien ne le distingue.",
 ];

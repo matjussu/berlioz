@@ -1,4 +1,5 @@
-// Le graphe : les agents allumés, reliés d'après qui a allumé qui. Un carré par vrai
+// Le graphe : les agents allumés, reliés d'après qui a allumé qui, et d'après qui s'est écrit
+// dans la journée. Un carré par vrai
 // message qui passe, jamais d'animation sans message. Les cartes se posent à la main.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
@@ -6,12 +7,13 @@ import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
-import { LIBELLE_TYPE, nomCourt, nomDe } from "./agents";
+import { LIBELLE_TYPE, nomCourt, nomDe, nomParmi } from "./agents";
 import { Nom } from "./Nom";
 import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { Avatar } from "./Avatar";
 import { PuceEtat } from "./PuceEtat";
 import type { FicheAgent } from "./types";
+import { JOUR_MS, type Echange } from "./useService";
 
 /** Le temps d'un carré pour longer son trait, et celui où le trait reste plein après. */
 const COURSE_MS = 2400;
@@ -47,11 +49,12 @@ function useHorloge(passages: Pulse[], anime: boolean, visible: boolean): number
 
 type Prise = { nom: string | null; x: number; y: number; origine: Pos; bouge: boolean };
 
-export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir, onCourrier }: {
+export function Graphe({ agents, lue, passages, echanges, posees, cases, onPoser, onOuvrir, onCourrier }: {
   agents: FicheAgent[];
   /** L'agent dont la fiche est ouverte à côté. */
   lue: string | null;
   passages: Pulse[];
+  echanges: Echange[];
   posees: Record<string, Pos>;
   /** Les cases reçues par les cartes que personne n'a posées ; survit au changement de page. */
   cases: { current: Map<string, Pos> };
@@ -87,7 +90,6 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
     cases.current = place.cases;
   }, [place, cases]);
   const { positions } = place;
-  const liens = useMemo(() => liensDe(agents), [agents]);
 
   const cadree = cadrer(positions.values(), taille.l, taille.h, positions.get(lue ?? ""));
   // Pendant qu'on tient une carte, la vue ne se recadre pas sous la main.
@@ -100,7 +102,8 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
   const visible = useFenetreVisible();
   const anime = !useMouvementReduit() && visible;
   const now = useHorloge(passages, anime, visible);
-  const trafic = traficDepuisPulses(passages);
+  const trafic = traficDepuisPulses([...echanges.map(({ de, vers, at }) => ({ id: "", from: de, to: vers, at })), ...passages]);
+  const liens = liensDe(agents, echanges.filter((x) => now - x.at < JOUR_MS));
 
   // React écoute la molette en passif : il faut l'écoute native pour garder la page en place.
   useEffect(() => {
@@ -149,11 +152,11 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
   };
 
   const traits = liens
-    .map(({ parent, enfant }) => {
+    .map(({ parent, enfant, libre }) => {
       const p = positions.get(parent);
       const e = positions.get(enfant);
       const cle = cleArete(parent, enfant);
-      return p && e ? { cle, parent, enfant, points: tracer(p, e), plein: now - (trafic[cle] ?? 0) <= PLEIN_MS } : null;
+      return p && e ? { cle, parent, enfant, libre, points: tracer(p, e, libre), plein: now - (trafic[cle] ?? 0) <= PLEIN_MS } : null;
     })
     .filter((t) => t !== null)
     // Les traits partagent un tronc : ceux où un message vient de passer se dessinent dessus.
@@ -174,7 +177,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
       {positions.size === 0 && <p className="v2-vide">No agent is on. Launch one from the home page, and its card will show up here.</p>}
       <div className="v2-graphe-monde" style={{ transform: `translate(${vue.x}px, ${vue.y}px) scale(${vue.k})` }}>
         <svg className="v2-graphe-traits" width="1" height="1">
-          {traits.map(({ cle, parent, enfant, points, plein }) => {
+          {traits.map(({ cle, parent, enfant, libre, points, plein }) => {
             const trace = points.map((q) => `${q.x},${q.y}`).join(" ");
             const bout = points[points.length - 1];
             const ouvrir = () => onCourrier(enfant, parent);
@@ -183,9 +186,10 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
                 key={cle}
                 data-trait={`${parent}>${enfant}`}
                 data-plein={plein ? "" : undefined}
+                data-libre={libre ? "" : undefined}
                 role="button"
                 tabIndex={0}
-                aria-label={`Messages between ${parent} and ${enfant}`}
+                aria-label={`Messages between ${nomParmi(agents, parent)} and ${nomParmi(agents, enfant)}`}
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={ouvrir}
                 onKeyDown={(e) => {
