@@ -46,7 +46,8 @@
  * surtout l'axe du temps des sismographes, s'alignent d'un agent à l'autre. */
 .v2-lignes {
   display: grid;
-  grid-template-columns: 232px minmax(0, 120px) 166px minmax(0, 1fr) 64px;
+  /* La dernière colonne contient aussi la marge de la ligne (30 px) : « à l'instant » en veut 77. */
+  grid-template-columns: 232px minmax(0, 120px) 166px minmax(0, 1fr) 110px;
   /* La hauteur minimale d'une ligne sert de plancher à sa rangée : dans une liste plus haute
    * que son cadre, une rangée « auto » retombe dessus et le contenu déborde sur la suivante. */
   grid-auto-rows: max-content;
@@ -607,6 +608,12 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-panneau .v2-bloc > header { margin-bottom: 5px; }
   .v2-reperes > [data-redit] { display: none; }
   .v2-terminer { padding-block: 6px; }
+}
+/* Fenêtre basse et étroite : nom, état et trois boutons tiennent encore sur la ligne. */
+@media (max-height: 800px) and (max-width: 1100px) {
+  .rk-fiche-tete > .v2-tete-ligne { padding-right: 12px; }
+  .v2-tete-ligne .v2-nom { font-size: 19px; }
+  .v2-gestes .rk-btn-2 { padding-inline: 9px; letter-spacing: .1em; }
 }
 
 /* Les cartes du graphe se resserrent, leurs textes grandissent. */
