@@ -169,6 +169,9 @@ export const etats = [
   { famille: "Quand une lecture échoue" },
   { nom: "journee-illisible", depart: () => ({ refus: { "aujourdhui.lire": "Berlioz can't read this right now. Try again in a few minutes.", "reglages.lire": "Berlioz can't read this right now. Try again in a few minutes." } }), voir: "text=Links aren't available.", montre: "Ni la journée ni les liens ne se lisent : chaque place le dit, au lieu de rester vide.", vrai: "Le service refuse de les rendre." },
   { nom: "journee-pas-relue", poser: async (p) => { await p.locator("[data-email]").first().waitFor(); await nePlusRelire("aujourdhui.lire", "aujourdhui.change")(p); }, voir: "text=No longer updating", montre: "La journée était lue, sa relecture échoue : elle reste, et dit de quelle heure elle date.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
+
+  { famille: "Noms longs" },
+  { nom: "projet-long", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "app-1" ? { ...a, nom_affiche: "Documentation and translations", projet: "technical-documentation-of-every-single-shop" } : a)) }), voir: '[data-agent="app-1"] [data-projet]', montre: "Un nom et un projet trop longs pour la place : le projet garde huit lettres, le nom cède le reste. Entiers au survol.", vrai: "Un dossier de projet au nom très long." },
 ];
 
 export const manques = [

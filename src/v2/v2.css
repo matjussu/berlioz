@@ -141,9 +141,9 @@
 .v2-ligne[data-tete] { margin-top: -1px; border-top: 1px solid var(--trait); }
 .v2-ligne .rk-flotte-nom { font-size: 13px; letter-spacing: .06em; }
 .v2-ligne-tete { display: flex; min-width: 0; align-items: baseline; gap: 10px; }
-/* À l'étroit, le projet cède d'abord, puis le nom : aucun ne disparaît. */
+/* À l'étroit, le projet cède d'abord, jusqu'à huit lettres, puis le nom. */
 .v2-ligne-tete > .rk-flotte-nom { flex: 0 1 auto; }
-.v2-ligne-projet { min-width: 4ch; flex: 0 99 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--rk-dim); }
+.v2-ligne-projet { min-width: 8ch; flex: 0 99 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--rk-dim); }
 .v2-ligne-phrase { display: block; overflow: hidden; margin-top: 3px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rk-dim); }
 .v2-ligne--sous { min-height: 46px; padding-block: 4px; }
 .v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }

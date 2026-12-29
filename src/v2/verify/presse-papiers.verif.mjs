@@ -17,6 +17,8 @@ const SABOTAGES = {
   coller: ["if (!MAC &&", "if (false &&"],
   mac: ["if (!MAC &&", "if ("],
   image: ['startsWith("image/")', 'startsWith("rien/")'],
+  coque: ['invoke("lire_image")', 'invoke("rien")'],
+  types: ["e.clipboardData.types.length ? null", "true ? null"],
   taille: ["image.size > IMAGE_MAX", "false"],
   entree: ["refColle.current && donnees", "false && donnees"],
   selection: [" && term.hasSelection()", ""],
@@ -29,7 +31,7 @@ const { check, done } = makeCheck();
 const osc = (charge) => `\x1b]52;c;${charge}\x07`;
 const base64 = (texte) => Buffer.from(texte).toString("base64");
 
-async function ouvrir({ mac = false } = {}) {
+async function ouvrir({ mac = false, coque = false } = {}) {
   const s = await launchPage({ device: "desktop" });
   const { page } = s;
   page.setDefaultTimeout(5000);
@@ -44,10 +46,12 @@ async function ouvrir({ mac = false } = {}) {
     retire = apres !== avant;
     await route.fulfill({ response: reponse, body: apres });
   });
-  await page.addInitScript(({ mac, rejoue }) => {
+  await page.addInitScript(({ mac, coque, rejoue }) => {
     if (mac) Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+    // La coque ne connaît qu'une commande, sans argument (contrat, « Coller une image »).
+    if (coque) window.__TAURI_INTERNALS__ = { invoke: async (...a) => { window.demandes = [...(window.demandes ?? []), a]; if (a[0] !== "lire_image") throw "command not found"; return window.lue(); } };
     window.berliozDepart = { frappes: [], images: [], terminal: () => `une ligne\r\n${rejoue}tampon rejoué\r\n` };
-  }, { mac, rejoue: osc(base64("vieille copie")) });
+  }, { mac, coque, rejoue: osc(base64("vieille copie")) });
   await page.goto(`${BASE}/v2.html?exemple`);
   await page.evaluate(() => navigator.clipboard.writeText("avant"));
   await page.locator('[data-agent="shop-5"] button').first().click();
@@ -77,6 +81,18 @@ async function ouvrir({ mac = false } = {}) {
         document.querySelector(".xterm-helper-textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
       }, { taille, texte });
       await page.waitForTimeout(200);
+    },
+    /** Ce que WebKitGTK donne pour une image : un collage vide, sans type. */
+    async collerVide(texte) {
+      await page.evaluate((texte) => {
+        const d = new DataTransfer();
+        if (texte) d.setData("text/plain", texte);
+        window.demandes = [];
+        window.berliozDepart.images.length = window.berliozDepart.frappes.length = 0;
+        document.querySelector(".xterm-helper-textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+      }, texte);
+      await page.waitForTimeout(200);
+      return page.evaluate(() => ({ demandes: window.demandes, images: [...window.berliozDepart.images], frappes: window.berliozDepart.frappes.join("") }));
     },
     copie: () => page.evaluate(() => navigator.clipboard.readText()),
     poser: (texte) => page.evaluate((t) => navigator.clipboard.writeText(t), texte),
@@ -180,10 +196,36 @@ try {
   await a.close();
 }
 
-const m = await ouvrir({ mac: true });
+// La fenêtre native, avec une fausse coque.
+const c = await ouvrir({ coque: true });
+try {
+  await c.page.evaluate(() => (window.lue = async () => "aW1hZ2U="));
+  let r = await c.collerVide();
+  check(JSON.stringify(r) === JSON.stringify({ demandes: [["lire_image"]], images: ["aW1hZ2U="], frappes: "" }), `fenêtre native : un collage vide demande l'image à la coque et l'envoie telle quelle (${JSON.stringify(r)})`);
+  r = await c.collerVide("du texte");
+  check(r.demandes.length === 0 && r.images.length === 0 && r.frappes === "du texte", `fenêtre native : un texte se colle sans rien demander à la coque (${JSON.stringify(r)})`);
+  await c.page.evaluate(() => (window.lue = async () => null));
+  r = await c.collerVide();
+  check(r.demandes.length === 1 && r.images.length === 0 && (await c.avis()) === "" && (await c.page.locator(".v2-terminal-colle").count()) === 0, "fenêtre native : pas d'image, rien ne part et rien ne se dit");
+  await c.page.evaluate(() => (window.lue = () => Promise.reject("Berlioz can't read this image. Copy it again, then paste it.")));
+  await c.collerVide();
+  check(/^Berlioz can't read this image\. Copy it again/.test(await c.avis()), `fenêtre native : le refus de la coque se lit tel quel (${await c.avis()})`);
+  await c.page.evaluate(() => (window.lue = () => new Promise((ok) => (window.finir = ok))));
+  await c.collerVide();
+  await c.page.locator(".v2-terminal-colle").waitFor();
+  const entree = await c.frappes("Enter");
+  await c.page.evaluate(() => window.finir(null));
+  await c.page.locator(".v2-terminal-colle").waitFor({ state: "detached" });
+  check(entree === "" && (await c.frappes("Enter")) === "\r", "fenêtre native : l'attente se voit pendant la lecture, et Entrée revient après");
+} finally {
+  await c.close();
+}
+
+const m = await ouvrir({ mac: true, coque: true });
 try {
   await m.ecrire("\x1b[?1002h\x1b[?1006h");
   check((await m.glisser("Alt")) > 0, "Mac, souris prise par l'agent : Option et glisser sélectionnent");
+  check((await m.collerVide()).demandes.length === 0, "Mac : la coque ne lit pas d'image, on ne lui demande rien");
   const touche = await m.frappes("Control+v");
   check(touche === "\x16", `Mac : Ctrl+V reste à Claude Code (${JSON.stringify(touche)})`);
 } finally {
