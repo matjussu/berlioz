@@ -1,21 +1,11 @@
 // Les états de l'accueil, dans l'ordre où on les montre. `montre` : ce qu'on voit. `vrai` : comment
 // l'état se produit avec le vrai service. `voir` : ce qui doit être à l'écran, sinon l'image est refusée.
 // `depart` est joué dans la page : il ne peut rien citer d'autre que ses arguments (exemple/service.ts).
-import { ouvrir } from "../photo.mjs";
+import { jouer, ouvrir, service } from "../photo.mjs";
 
 const SOMBRE = "sombre", PETIT = "1024x720";
 // Sans agents, le bouton de thème occupe le coin où la souris attend d'habitude.
 const EN_BAS = [720, 899];
-const service = (reponse) => async (page) => {
-  // Le jeton que la page irait lire, et ce que répond le port du service.
-  await page.route("**/__berlioz/service.json", (r) => r.fulfill({ json: { port: 8791, jeton: reponse === "refuse" ? "x" : "" } }));
-  await page.route((u) => u.hostname === "127.0.0.1", (r) => (reponse === "absent" ? r.abort() : r.fulfill({ status: 200, body: "" })));
-};
-// Une fois la journée à l'écran : une coupure plus tôt montrerait une carte vide.
-const jouer = (geste, ...arguments_) => async (page) => {
-  await page.locator("[data-email]").first().waitFor();
-  await page.evaluate(([g, a]) => window.berliozExemple[g](...a), [geste, arguments_]);
-};
 const descendre = async (page) => {
   await page.locator(".v2-lignes").hover();
   await page.mouse.wheel(0, 5000);
@@ -29,6 +19,7 @@ const creer = async (page, nom) => {
   }
 };
 
+export const titre = "Accueil";
 export const etats = [
   { famille: "Premier lancement" },
   { nom: "premier-lancement", cas: "neuf", voir: "[data-sans-principal]", montre: "Aucun agent, pas d'agent principal, rien de branché, aucune note.", vrai: "Berlioz s'ouvre pour la première fois." },

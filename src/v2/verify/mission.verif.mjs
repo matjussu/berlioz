@@ -20,8 +20,9 @@ try {
   });
   check(chevauche >= 8, `mission interrompue : Rallumer à ${Math.round(chevauche)} px de l'état`);
   await page.locator('[data-agent="rapport-1"] [data-action="rallumer"]').click();
-  await page.locator('[data-agent="rapport-1"][data-etat="libre"]').waitFor();
-  check(true, "Rallumer depuis l'accueil relance l'agent");
+  await page.locator('[data-agent="rapport-1"][data-etat="demarre"]').waitFor();
+  await page.locator('[data-agent="rapport-1"][data-etat="travaille"]').waitFor();
+  check(true, "Rallumer depuis l'accueil relance l'agent, qui reprend son tour");
 
   await ouvrir("boutique-5");
   check(/Page du panier[\s\S]*Adresse et livraison/.test(await lu(".v2-bande")), "la bande dit la tâche en cours et la suivante");
@@ -63,7 +64,7 @@ try {
   check((await page.locator("[data-ouverte]").count()) === 3, "missions ouvertes du principal : trois lignes d'abord");
   await page.getByRole("button", { name: "1 de plus" }).click();
   const ouvertes = await page.locator("[data-ouverte]").evaluateAll((l) => l.map((e) => e.dataset.ouverte));
-  check(ouvertes.join() === "vitrine-2,travail-3,rapport-1,application-1", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
+  check(ouvertes.join() === "vitrine-2,travail-3,application-1,rapport-1", `missions ouvertes chez le principal : ${ouvertes.join(", ")}`);
   const basculer = page.locator('[data-fiche="principal"] [data-action="basculer"]');
   await basculer.click();
   check(await page.locator('[data-agent="principal"][data-etat="libre"]').isVisible(), "éteindre le principal demande une confirmation");
