@@ -96,6 +96,7 @@ const MISSIONS = (): Record<string, Mission> => ({
       `${heureLocale(120)} : décision, le terminal reste tel quel pour la V1.`,
       `${heureLocale(115)} : décision, l'agent rédige la règle, le principal la range.`,
     ],
+    attente: { type: "agent", question: null, agent: "relecteur-1" },
   }, [["berlioz-1.claudette-1", "prototype du terminal", "allume"], ["berlioz-1.relecteur-1", "relire le contrat", "allume"], ["berlioz-1.sonde-1", "mesurer la ligne d'état", "rendu"]]),
   "ridkod-1": mission("ridkod-1", "ridkod", 75, {
     objectif: "Corriger la reprise de leçon après une coupure du réseau.",
@@ -141,7 +142,7 @@ const J = 1440;
 const PROJETS = (): Projet[] => {
   const p = (nom: string, plus: Partial<Projet>): Projet => ({
     nom, dossier: `/home/exemple/projets/${nom}`, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif",
-    liens: [], documents: [{ nom: "README.md", chemin: `/home/exemple/projets/${nom}/README.md` }], missions: [], reste: null, git: null, ...plus,
+    liens: [], documents: [{ nom: "README.md", chemin: `/home/exemple/projets/${nom}/README.md` }], missions: [], ou_en_est_on: null, decisions: [], artefacts: [], reste: null, git: null, ...plus,
   });
   return [
     p("berlioz", {
@@ -156,7 +157,7 @@ const PROJETS = (): Projet[] => {
       artefacts: [["Schéma du moteur.md", "texte"], ["prototype-terminal.html", "page"], ["accueil.png", "image"], ["captures de la revue", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/exemple/projets/berlioz/.berlioz/artefacts/${nom}` })),
       description: "Application de bureau pour piloter une équipe d'agents.",
       liens: [{ nom: "Dépôt GitHub", url: "https://github.com" }, { nom: "Maquette de référence", url: "https://claude.ai" }],
-      documents: ["README.md", "CLAUDE.md", "docs/v2/CONTRAT.md", "docs/v2/CADRAGE.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/berlioz/${d}` })),
+      documents: ["README.md", "CLAUDE.md", "docs/v2/CONTRAT.md", "docs/v2/.brouillon.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/berlioz/${d}` })),
       missions: [
         passee("berlioz-mac", "Livrer la version Mac", 40 * J, 19 * J),
         passee("berlioz-refonte", "Refondre les écrans d'après la charte", 110 * J, 105 * J),
@@ -358,7 +359,7 @@ export function priseExemple(): Prise {
       case "projet.creer": {
         const dossier = String(p.dossier);
         if (!dossier.startsWith("/")) return refuser("dossier : chemin complet d'un dossier existant attendu");
-        const neuf: Projet = { nom: dossier.split("/").pop()!, dossier, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif", liens: [], documents: [], missions: [], reste: null, git: null };
+        const neuf: Projet = { nom: dossier.split("/").pop()!, dossier, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif", liens: [], documents: [], missions: [], ou_en_est_on: null, decisions: [], artefacts: [], reste: null, git: null };
         projets = [neuf, ...projets];
         return neuf;
       }
@@ -425,7 +426,14 @@ export function priseExemple(): Prise {
         return poserAutomatisations(automatisations.filter((a) => a.slug !== p.slug));
       case "automatisations.lancer":
         return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), reussi: true, pourquoi: null }] } : a)));
+      case "dossiers.lister": {
+        const chemin = String(p.chemin ?? "/home/exemple");
+        const sous: Record<string, string[]> = { "/home/exemple": ["Documents", "Images", "projets"], "/home/exemple/projets": ["berlioz", "carnet", "clairiere", "memoire", "ridkod"] };
+        if (!chemin.startsWith("/home/exemple")) return refuser("chemin : dossier existant attendu");
+        return { chemin, parent: chemin === "/home/exemple" ? null : chemin.slice(0, chemin.lastIndexOf("/")), dossiers: sous[chemin] ?? [] };
+      }
       case "fichier.lire":
+        if (/\/\.[^/]+$/.test(String(p.chemin))) return refuser("Berlioz n'ouvre pas ce fichier.");
         return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 1240, tronque: false, texte: "# Un document d'exemple\n\nBerlioz montre le texte tel quel, sans rien y changer.\n\n- Une première ligne\n- Une deuxième\n" };
       case "capot.lire":
         return capot(String(p.agent));

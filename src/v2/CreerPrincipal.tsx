@@ -2,11 +2,14 @@
 // plus ensuite : c'est ici qu'ils se choisissent.
 
 import { useState, type FormEvent } from "react";
+import { ChampDossier } from "./ChampDossier";
 import type { Reglages } from "./types";
+import type { Service } from "./useService";
 
 export type Principal = { nom: string; dossier: string };
 
-export function CreerPrincipal({ principal, onCreer, onAnnuler }: {
+export function CreerPrincipal({ service, principal, onCreer, onAnnuler }: {
+  service: Pick<Service, "client" | "liaison">;
   /** Ce que disent les réglages. */
   principal: Reglages["principal"];
   /** Rend la raison d'un refus, ou null. */
@@ -30,18 +33,16 @@ export function CreerPrincipal({ principal, onCreer, onAnnuler }: {
         <span className="v2-etiquette">Nom</span>
         <input autoFocus={!!onAnnuler} value={nom} onChange={(e) => setNom(e.target.value)} spellCheck={false} placeholder="principal" className="rk-champ" />
       </label>
-      <label className="v2-reglage" data-champ="dossier">
-        <span className="v2-etiquette">Dossier</span>
-        <input value={dossier} onChange={(e) => setDossier(e.target.value)} spellCheck={false} placeholder="Le dossier de Berlioz" className="rk-champ" />
-      </label>
-      <button type="submit" disabled={enCours} className="rk-btn-2 v2-btn-plein">
-        {enCours ? "Création…" : "Créer l'agent principal"}
-      </button>
-      {onAnnuler && (
-        <button type="button" onClick={onAnnuler} className="rk-btn-2">
-          Annuler
+      <ChampDossier service={service} libelle="Dossier" valeur={dossier} onValeur={setDossier} exemple="Le dossier de Berlioz">
+        <button type="submit" disabled={enCours} className="rk-btn-2 v2-btn-plein">
+          {enCours ? "Création…" : "Créer l'agent principal"}
         </button>
-      )}
+        {onAnnuler && (
+          <button type="button" onClick={onAnnuler} className="rk-btn-2">
+            Annuler
+          </button>
+        )}
+      </ChampDossier>
       {refus && <p role="alert" className="v2-refus">{refus}</p>}
     </form>
   );

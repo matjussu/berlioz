@@ -250,6 +250,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           ) : page === "reglages" ? (
             <Reglages onglet={detail} onOnglet={(o) => allerA("reglages", o)} service={service} reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
+            service={service}
             agents={agents}
             notes={service.notes}
             reglages={service.reglages}

@@ -7,6 +7,7 @@ import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { LIBELLE_TYPE, dernierGeste, estAllume, lignesAccueil, nomCourt } from "./agents";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
+import type { Service } from "./useService";
 import { Ciel, type GestesNotes } from "./Ciel";
 import { duree } from "./duree";
 import { Liens } from "./Liens";
@@ -88,13 +89,13 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
 }
 
 /** À la place de sa ligne, tant que l'agent principal n'existe pas. */
-function SansPrincipal({ principal, onCreer }: { principal: Reglages["principal"]; onCreer: (p: Principal) => Promise<string | null> }) {
+function SansPrincipal({ service, principal, onCreer }: { service: Service; principal: Reglages["principal"]; onCreer: (p: Principal) => Promise<string | null> }) {
   const [choix, setChoix] = useState(false);
   return (
     <section aria-label="Agent principal" data-sans-principal="" className="v2-sans-principal">
       <p>Pas encore d'agent principal</p>
       {choix ? (
-        <CreerPrincipal principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
+        <CreerPrincipal service={service} principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
       ) : (
         <button type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
           Créer l'agent principal
@@ -104,10 +105,11 @@ function SansPrincipal({ principal, onCreer }: { principal: Reglages["principal"
   );
 }
 
-export function Accueil({ agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal }: {
+export function Accueil({ service, agents, notes, reglages, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau, onCreerPrincipal }: {
   agents: FicheAgent[];
   notes: Note[] | null;
   reglages: Reglages | null;
+  service: Service;
   gestesNotes: GestesNotes;
   ouverture: boolean;
   onOuvrir: (nom: string) => void;
@@ -130,7 +132,7 @@ export function Accueil({ agents, notes, reglages, gestesNotes, ouverture, onOuv
         </button>
       </Liens>
       <div data-cache={visible ? undefined : ""} className="rk-flotte">
-        {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal principal={reglages.principal} onCreer={onCreerPrincipal} />}
+        {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />}
         {lignes.length === 0 ? (
           <p className="v2-vide">Aucun agent allumé.</p>
         ) : (
