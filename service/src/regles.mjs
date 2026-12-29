@@ -109,6 +109,8 @@ export class Regles {
   // agent de travail la commande qui allume un equipier.
   moyens(fiche) {
     const p = this.#duProjet(fiche);
+    // L'agent principal tient l'intendance : il lit les missions sans projet et le registre du courrier, il n'y ecrit pas.
+    if (fiche.type === "principal") return { lus: [`${this.lieux.missions}/**`, this.lieux.courrier] };
     return fiche.type === "travail" ? { tenus: [this.#md(fiche), ...(p ? [p.ouEnEstOn, p.decisions] : [])], commandes: ["berlioz teammate *"] } : {};
   }
 

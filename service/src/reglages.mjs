@@ -61,7 +61,10 @@ export function gestesReglages(lieux, emettre, principal = () => null) {
         // Sans nom, rien n'est demande : un agent principal d'avant peut en porter un autre que celui d'aujourd'hui.
         const nom = lireNomAffiche(p.principal?.nom);
         if (nom && !memeNom(nom, deja.nom_affiche) && identifiant(nom) !== deja.nom) refuser(`The main agent already exists and is called ${deja.nom_affiche}. Its name can't change here.`);
-        if (path.resolve(p.principal?.dossier || lieux.dossier) !== path.resolve(deja.dossier)) {
+        // Sans dossier : celui que Berlioz lui a donne, ou la racine de son dossier avant le 29/12/2026.
+        const donnes = [path.join(lieux.persistants, deja.nom), lieux.dossier];
+        const voulus = p.principal?.dossier ? [p.principal.dossier] : donnes;
+        if (!voulus.some((d) => path.resolve(d) === path.resolve(deja.dossier))) {
           refuser(`The main agent already exists and works in ${deja.dossier}. Its folder can't change.`);
         }
       }
