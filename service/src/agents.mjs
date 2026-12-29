@@ -254,6 +254,14 @@ export class Agents {
     ecrireJson(this.lieux.agent(a.fiche.nom).programme, { ...a.programme, tour, relance: a.relance });
   }
 
+  // Le harnais ne parle qu'une fois son dossier accepte par l'utilisateur : le premier signal d'un programme vaut
+  // accord, pour le dossier reel ou il a ete lance. Note a part de la fiche : la changer ne donne aucun accord.
+  #accord(a) { try { return lireJson(this.lieux.agent(a.fiche.nom).accord)?.dossier ?? null; } catch { return null; } }
+
+  #noterAccord(a) {
+    if (this.#accord(a) !== a.ici) ecrireJson(this.lieux.agent(a.fiche.nom).accord, { dossier: a.ici, depuis: heure() });
+  }
+
   // Sous le capot : ce qui definit cet agent, en lecture seule.
   decrire(nom) {
     const a = this.#trouver(nom);
@@ -320,6 +328,7 @@ export class Agents {
     if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;
     a.dernier = a.quand ?? Date.now();
+    if (s.signal === "allume") this.#noterAccord(a);
     this.#poser(a, vie, s.session ? { session: s.session } : {});
     this.regles?.suite(a.fiche, s);
     return refus;
@@ -370,12 +379,13 @@ export class Agents {
     const l = this.lieux.agent(a.fiche.nom);
     if (!fs.existsSync(a.fiche.dossier)) throw new ErreurRequete(`The folder ${a.fiche.dossier} is gone. Put it back, then try again.`);
     a.lancement = randomUUID();
+    a.ici = fs.realpathSync(a.fiche.dossier);
     const pour = { ...a.fiche, lancement: a.lancement };
     // Sa question tient toujours s'il etait au repos ; s'il a ete coupe en plein tour, elle est perimee.
     // `attend` ne se pose qu'a la fin d'un tour : lui aussi etait au repos.
     a.relire = reprise && (!!a.fiche.attend || !["travaille", "interrompu", "demarre"].includes(a.vie.etat));
     const consigne = this.regles?.consigne(a.fiche) ?? null;
-    const options = { ...a.taille, ...this.regles?.moyens(a.fiche) };
+    const options = { ...a.taille, ...this.regles?.moyens(a.fiche), accepte: this.#accord(a) === a.ici ? a.ici : null };
     const h = this.#harnais(a);
     const t = reprise ? h.reprendre(pour, consigne, options) : h.lancer(pour, consigne, options);
     a.terminal = t;

@@ -138,7 +138,7 @@ test("question de confiance : reconnue seulement seche, et pour ce dossier-la", 
 });
 
 // Un faux Claude Code : il pose la question, rend compte de la touche recue, puis se tait.
-async function devantLaQuestion({ session, dossier, ecran }) {
+async function devantLaQuestion({ session = "s", dossier, accepte = dossier, ecran }) {
   const l = neuf();
   const tape = [];
   const e = { ...ecran, lignes: ecran.lignes.map((t) => ({ texte: t, vif: t })) };
@@ -155,18 +155,19 @@ async function devantLaQuestion({ session, dossier, ecran }) {
   const agent = { nom: "essai-1", dossier, session, lancement: "x" };
   fs.mkdirSync(l.agent(agent.nom).dossier, { recursive: true });
   cc.signaux(agent, (s) => { signaux.push(s.signal); });
-  cc.reprendre(agent);
+  cc.reprendre(agent, null, { accepte });
   await new Promise((r) => setTimeout(r, 900));
   return { tape, signaux, question: cc.questionOuverte(agent) };
 }
 
 test("confiance redemandee a la reprise : rendue pour un dossier deja accepte, jamais autrement", async () => {
   const [neuve, ancienne, chargee] = ["2.1.358", "2.1.232", null].map((v) => lireJson(new URL("donnees/confiance.json", import.meta.url)).find((e) => (v ? e.version === v && e.simple && e.colonnes === 100 : !e.simple)));
-  const rendue = (e, plus = {}) => devantLaQuestion({ session: "s", dossier: e.dossier, ecran: e, ...plus });
+  const rendue = (e, plus = {}) => devantLaQuestion({ dossier: e.dossier, ecran: e, ...plus });
   assert.deepEqual(await rendue(neuve), { tape: ["\x1b[B", "\r"], signaux: ["confiance-rendue"], question: null });
   assert.deepEqual(await rendue(ancienne), { tape: ["\r"], signaux: ["confiance-rendue"], question: null });
-  // Jamais ouvert, autre dossier, avertissements en plus : rien n'est tape, et la question se voit.
-  for (const r of [await rendue(neuve, { session: null }), await rendue(neuve, { dossier: "/autre" }), await rendue(chargee)]) {
+  // Aucun accord note (une session dans la fiche n'en est pas un), accord pour un autre dossier que celui de l'ecran,
+  // avertissements en plus : rien n'est tape, et la question se voit.
+  for (const r of [await rendue(neuve, { accepte: null }), await rendue(neuve, { accepte: "/autre" }), await rendue(chargee)]) {
     assert.deepEqual([r.tape, r.signaux], [[], []]);
     assert.match(r.question, /trust this folder/);
   }

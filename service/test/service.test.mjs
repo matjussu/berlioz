@@ -32,6 +32,29 @@ function signaler(l, charge, { args = [], env = {} } = {}) {
   });
 }
 
+test("accord de confiance : celui du dossier reel ou l'agent a parle, jamais celui que dit sa fiche", async () => {
+  const m = monter();
+  const [ici, la, lien] = ["ici", "la", "lien"].map((n) => path.join(m.l.dossier, n));
+  for (const d of [ici, la]) fs.mkdirSync(d);
+  fs.symlinkSync(ici, lien);
+  const { nom } = m.agents.ouvrir({ type: "travail" });
+  const accepte = async (dossier) => {
+    ecrireJson(m.l.agent(nom).fiche, { ...lireJson(m.l.agent(nom).fiche), dossier, session: "s", etat: "libre" });
+    const r = monter(m.l);
+    await r.agents.rallumer(nom);
+    return { ...r, dit: r.h.lances[0].options.accepte };
+  };
+  assert.equal((await accepte(ici)).dit, null, "aucun signal encore : pas d'accord, meme avec une session dans la fiche");
+  (await accepte(lien)).dire("allume");
+  assert.deepEqual([(await accepte(lien)).dit, (await accepte(ici)).dit], [ici, ici], "le dossier reel, par son lien ou non");
+  assert.equal((await accepte(la)).dit, null, "fiche changee");
+  fs.rmSync(lien);
+  fs.symlinkSync(la, lien);
+  assert.equal((await accepte(lien)).dit, null, "lien change");
+  (await accepte(la)).dire("allume");
+  assert.deepEqual([(await accepte(la)).dit, (await accepte(ici)).dit], [la, null], "l'utilisateur y a repondu lui-meme : l'accord suit");
+});
+
 test("berlioz-signal : transmet et rend la reponse du service", async () => {
   const l = neuf();
   const recus = [];

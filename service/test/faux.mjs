@@ -12,10 +12,10 @@ export const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(fs.realpath
 // Un faux harnais : des terminaux qui ne font que retenir ce qu'on leur tape.
 function fauxHarnais() {
   const h = { lances: [], ecouteurs: new Map(), jauge: () => null };
-  const ouvrir = (mode) => (agent, consigne) => {
+  const ouvrir = (mode) => (agent, consigne, options) => {
     let finir;
     const t = {
-      consigne, pid: 999_999_999, vivant: true, tape: "", agent, mode,
+      consigne, options, pid: 999_999_999, vivant: true, tape: "", agent, mode,
       fin: new Promise((ok) => { finir = ok; }),
       surSortie: (f) => { t.dire = f; }, tampon: () => "TAMPON", tailler: () => {},
       frapper: (d) => { t.tape += d; },
