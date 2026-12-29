@@ -586,3 +586,8 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-accueil .rk-ciel-nuages-1 { -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0 calc(100% + 50px); mask-position: 0 calc(100% + 50px); }
 .v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .22); }
 
+/* 5. Une note prend deux lignes avant d'être coupée. */
+.v2-accueil .rk-note { align-items: start; }
+.v2-accueil .rk-note-case { margin-top: 2px; }
+.v2-accueil .rk-note-texte { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+
