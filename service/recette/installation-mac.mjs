@@ -83,7 +83,7 @@ const noter = (o) => new Promise((ok) => {
   const borne = (p) => Promise.race([p, dors(3000).then(() => { throw "sans reponse"; })]);
   const essais = await Promise.all(["plugin:app|version", "plugin:path|resolve_directory", "plugin:shell|execute", "plugin:window|get_all_windows"]
     .map((c) => borne(window.__TAURI_INTERNALS__.invoke(c, {})).then(() => "REUSSI " + c, () => null)));
-  await noter({ agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), terminal: (lignes ?? "").trim().slice(0, 400), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
+  await noter({ agent: carte?.getAttribute("aria-describedby"), accueil, police: document.fonts.check('12px "Space Mono"'), lu: /figue-41/.test(lignes ?? ""), terminal: (lignes ?? "").trim().slice(-120), essais: essais.filter(Boolean), interne: !!window.__TAURI_INTERNALS__ });
   document.querySelector('button[title^="https://github.com"]')?.click();
   await dors(1500);
   location.href = "https://exemple.invalid/navigation";
@@ -179,7 +179,7 @@ async function jouer() {
   for (const fin = Date.now() + 40_000; !lu && Date.now() < fin; await dors(400)) lu = (await f.demander("notes.lister")).find((n) => n.texte.startsWith("pilote "));
   const p = lu && JSON.parse(lu.texte.slice(7));
   console.log(`     ${JSON.stringify(p)}`);
-  verifier(p?.agent === `etat-${nom}` && /figue-41/.test(p.terminal), "la fenêtre montre l'agent et son terminal");
+  verifier(p?.agent === `etat-${nom}` && p.lu, "la fenêtre montre l'agent et son terminal");
   verifier(p?.interne && !p.essais.length, "la page ne peut rien demander à la machine");
   await attendre(() => fs.existsSync(DEHORS) && /navigation/.test(lire(DEHORS)), 8000);
   const parties = fs.existsSync(DEHORS) ? lire(DEHORS).trim().split("\n") : [];
