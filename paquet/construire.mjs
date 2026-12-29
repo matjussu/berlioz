@@ -114,8 +114,8 @@ function comprimer(tar, archive) {
 
 // Tout dossier personnel, sauf les exemples de la page et ceux de tiers dans leurs propres fichiers, vus le
 // 29/12/2026 : `runner` (la fabrique de @napi-rs/keyring), `chalker` (la notice de safer-buffer),
-// `iojs` (la fabrique de Node).
-const PERSONNES = new Set(["toi", "exemple", "runner", "chalker", "iojs"]);
+// `iojs` et `admin` (les fabriques de Node, pour Linux et pour Mac).
+const PERSONNES = new Set(["toi", "exemple", "runner", "chalker", "iojs", "admin"]);
 // Ce qui trahirait la machine ou la personne, cherche dans les octets de l'archive : noms, entetes et contenus.
 const TRACES = [...new Set([atelier, DEPOT, os.homedir(), os.userInfo().homedir, os.userInfo().username, os.hostname(),
   lire("git", ["config", "user.email"]), lire("git", ["config", "user.name"]), ...(process.env.PAQUET_TRACES ?? "").split(",")].filter((t) => t.length > 2 && !PERSONNES.has(path.basename(t))))];
