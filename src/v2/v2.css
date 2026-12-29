@@ -363,6 +363,8 @@ p.v2-terminer { justify-content: flex-start; }
 .v2-projet-description { margin-top: 6px; font-size: 14px; color: var(--rk-dim); }
 .v2-ecran .v2-bloc { padding: 18px 30px 20px; background: var(--rk-header); font-size: 14px; line-height: 1.5; }
 .v2-ecran .v2-bloc > header .v2-lien { font-size: 12px; color: var(--rk-dim); }
+/* À l'étroit, l'heure passe sous le titre : à côté, elle l'écrivait lettre par lettre. */
+.v2-ou-en-est-on > header { flex-wrap: wrap; gap: 2px 16px; }
 .v2-missions-ouvertes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .v2-mission-ouverte { display: flex; width: 100%; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--rk-rule); background: var(--rk-bg); text-align: left; }
 .v2-mission-ouverte:hover:not(:disabled) { background: var(--rk-sel); }
