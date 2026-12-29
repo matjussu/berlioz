@@ -22,6 +22,12 @@ test("le principal passe devant dans son groupe, pas devant celui qui attend", (
   }
 });
 
+test("un persistant éteint reste, au bout de ceux qui sont prêts ; un agent de travail éteint s'en va", () => {
+  const garde = (nom, etat, plus) => fiche(nom, etat, { type: "persistant", ...plus });
+  const l = [garde("vieux", "eteint", { depuis: "2026-12-01T10:00:00+01:00" }), fiche("pret", "libre"), fiche("fini", "eteint"), garde("la", "travaille")];
+  assert.deepEqual(lignesAccueil(l).map((x) => [x.agent.nom, x.groupe]), [["la", 1], ["pret", 2], ["vieux", 2]]);
+});
+
 test("un nouveau venu se pose à la fin de son groupe : personne d'autre ne bouge", () => {
   const l = [fiche("b", "travaille"), fiche("c", "travaille", { depuis: "2026-12-29T10:05:00+01:00" })];
   assert.deepEqual(tetes([fiche("a", "travaille", { depuis: "2026-12-29T10:30:00+01:00" }), ...l]), ["b", "c", "a"]);

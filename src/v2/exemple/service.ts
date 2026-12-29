@@ -4,7 +4,7 @@
 
 import type { Prise } from "../client";
 import { aQui, quand } from "../horaire";
-import type { Agenda, Aujourdhui, Automatisation, Capot, Cible, Compris, Emails, FicheAgent, Geste, Horaire, Jauge, Lien, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
+import type { Agenda, Aujourdhui, Automatisation, Capot, Cible, Compris, Emails, Examen, FicheAgent, Geste, Horaire, Jauge, Lien, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 17,
@@ -56,6 +56,30 @@ const FICHES = (): FicheAgent[] => [
   fiche("report-1", { interruption: { cause: "programme-arrete", quand: ilYA(18), en_tour: true, ordinateur_redemarre: false, code: null, signal: null, erreur: null }, projet: "report", etat: "interrompu", depuis: ilYA(18) }),
 ];
 
+/** Le cas `persistants` : deux agents que l'utilisateur garde, l'un allumé, l'autre éteint. */
+const PERSISTANTS = (): FicheAgent[] => [
+  fiche("communication", { nom_affiche: "Communication", type: "persistant", dossier: "/home/example/agents/communication", etat: "travaille", depuis: ilYA(6), activite: gestes([5.8, L], [5.1, L], [4.2, E], [2.4, L], [1.1, E]) }),
+  fiche("production", { nom_affiche: "Production", type: "persistant", dossier: "/home/example/agents/production", depuis: ilYA(52), activite: [] }),
+  fiche("personal", { nom_affiche: "Personal", type: "persistant", dossier: "/home/example/Berlioz/persistants/personal", etat: "eteint", depuis: ilYA(1500), jauge: null }),
+];
+const COURRIER_PERSISTANTS = (): LigneCourrier[] => [
+  { heure: ilYA(55), de: "communication", vers: "production", debut: "Is the new home page live? I'd like to announce it this afternoon.", refuse: false, remis: true },
+  { heure: ilYA(53), de: "production", vers: "communication", debut: "Not yet, website-2 is waiting for an answer. I'll write to you as soon as it is.", refuse: false, remis: true },
+  { heure: ilYA(6), de: "shop-5", vers: "communication", debut: "The checkout now takes three steps. Screenshots are in the project.", refuse: false, remis: true },
+];
+
+const EXAMEN = (dossier: string): Examen => ({
+  dossier,
+  refus: null,
+  agents: [],
+  confiance: null,
+  sessions: [],
+  regles: [{ chemin: "/home/example/.claude/CLAUDE.md", type: "User" }, { chemin: `${dossier}/CLAUDE.md`, type: "Project" }],
+  reglages: ["/home/example/.claude/settings.json", `${dossier}/.claude/settings.json`],
+  mcp: ["calendar", "documents", "messages"].map((nom, i) => ({ nom, origine: i < 2 ? "utilisateur" : "dossier" })),
+  greffons: ["design-tools@example", "writing-helper@example"],
+});
+
 const heureLocale = (min: number) => {
   const d = new Date(Date.now() - min * 60_000);
   const n = (x: number) => String(x).padStart(2, "0");
@@ -73,7 +97,6 @@ function mission(agent: string, projet: string | null, min: number, s: Partial<S
       ouverte_par: "utilisateur",
       dossier: projet ? `/home/example/projects/${projet}` : "/home/example/Berlioz/missions",
       etat: "ouverte",
-      sans_fin: false,
       equipiers: equipiers.map(([nom, role, etat]) => ({ nom, role, etat })),
       close: null,
     },
@@ -138,7 +161,7 @@ const MISSIONS = (): Record<string, Mission> => ({
 });
 
 const passee = (agent: string, titre: string, ouverte: number, close: number): MissionProjet => ({
-  titre, agent, etat: "close", ouverte: ilYA(ouverte), close: ilYA(close), sans_fin: false, fiche: `${dossierMission(agent)}/mission.md`,
+  titre, agent, etat: "close", ouverte: ilYA(ouverte), close: ilYA(close), fiche: `${dossierMission(agent)}/mission.md`,
 });
 const J = 1440;
 const jourDate = (jours: number) => ilYA(jours * J).slice(0, 10);
@@ -304,6 +327,8 @@ type Depart = {
   projets?: (l: Projet[], gestes: typeof GESTES) => Projet[];
   automatisations?: (l: Automatisation[], gestes: typeof GESTES) => Automatisation[];
   compris?: (c: Compris) => Compris;
+  examen?: (e: Examen, gestes: typeof GESTES) => Examen;
+  avertissement?: string;
   capot?: (c: Capot) => Capot;
   /** L'écran du terminal, à la place de celui d'exemple. */
   terminal?: (colonnes: number) => string;
@@ -329,6 +354,7 @@ export function priseExemple(): Prise {
   const depart: Depart = ((window as unknown as { berliozDepart?: Depart }).berliozDepart ??= {});
   // `?exemple=neuf` : un premier lancement. `sans-claude`, `claude-ancien` : le même, sans harnais qui
   // convienne. `sans-principal` : des agents, mais pas encore de principal, et rien de connecté.
+  // `persistants` : trois agents que l'utilisateur garde, à côté des autres.
   // `noms-longs` : un agent de seize caractères, et donc un équipier de vingt-sept.
   const cas = new URLSearchParams(window.location.search).get("exemple");
   const neuve = cas === "neuf" || cas === "sans-claude" || cas === "claude-ancien";
@@ -337,10 +363,12 @@ export function priseExemple(): Prise {
   let claude = cas === "sans-claude" ? null : cas === "claude-ancien" ? "2.1.198" : "2.1.358";
   const sansPrincipal = neuve || cas === "sans-principal";
   let agents = neuve ? [] : nommer(AGENTS()).filter((a) => !sansPrincipal || a.type !== "principal");
+  if (cas === "persistants") agents = [...agents, ...PERSISTANTS()];
   if (depart.agents) agents = depart.agents(agents, fiche, GESTES);
   let missions = nommer(MISSIONS());
   if (depart.missions) missions = depart.missions(missions, mission, GESTES);
   let courrier = nommer(COURRIER());
+  if (cas === "persistants") courrier = [...courrier, ...COURRIER_PERSISTANTS()].sort((a, b) => a.heure.localeCompare(b.heure));
   if (depart.courrier) courrier = depart.courrier(courrier, GESTES);
   let projets = neuve ? [] : nommer(PROJETS());
   if (depart.projets) projets = depart.projets(projets, GESTES);
@@ -376,7 +404,7 @@ export function priseExemple(): Prise {
     const p = projets.find((x) => x.nom === nom);
     if (!p) return undefined;
     const vivantes = Object.values(missions).flatMap(({ faits: f, sections }): MissionProjet[] =>
-      f && f.projet === nom ? [{ titre: sections.objectif || null, agent: f.agent, etat: f.etat, ouverte: f.ouverte, close: f.close, sans_fin: f.sans_fin, fiche: `${dossierMission(f.agent)}/mission.md` }] : [],
+      f && f.projet === nom ? [{ titre: sections.objectif || null, agent: f.agent, etat: f.etat, ouverte: f.ouverte, close: f.close, fiche: `${dossierMission(f.agent)}/mission.md` }] : [],
     );
     const toutes = [...vivantes, ...p.missions];
     return { ...p, missions: toutes, missions_ouvertes: toutes.filter((m) => m.etat !== "close").length };
@@ -398,10 +426,11 @@ export function priseExemple(): Prise {
     prise.onclose?.();
   };
   const alerter = (nom: string, type: string, plus: object = {}) => dire({ event: "alerte", params: { type, agent: agents.find((a) => a.nom === nom), ...plus } });
+  const boucler = (nom: string, avec: string, reponses: number) => alerter(nom, "boucle", { avec: agents.find((a) => a.nom === avec), reponses });
   /** Un événement nu, pour faire relire l'écran : `annoncer("mission.change", { agent: "shop-5" })`. Avec
    *  `berliozDepart.refus = { "mission.lire": "…" }` posé juste avant, la relecture échoue. */
   const annoncer = (event: string, params: object = {}) => dire({ event, params });
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { annoncer, message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, rendre: () => (depart.coupe = false), alerter };
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { annoncer, message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, boucler, rendre: () => (depart.coupe = false), alerter };
   let notes: Note[] = neuve ? [] : [
     { id: "1", texte: "Read the copy of the home page", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Order boxes", fait: false, creee: ilYA(200) },
@@ -486,9 +515,18 @@ export function priseExemple(): Prise {
         if (p.type === "principal") {
           const nom_affiche = reglages.principal?.nom || "main";
           const id = nom_affiche.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
-          const neuf = fiche(id === "main" ? PRINCIPAL : id, { nom_affiche, type: "principal", dossier: reglages.principal?.dossier || "/home/example/Berlioz", etat: "demarre", depuis: ilYA(0), jauge: null });
+          const neuf = fiche(id === "main" ? PRINCIPAL : id, { nom_affiche, type: "principal", dossier: reglages.principal?.dossier || `/home/example/Berlioz/persistants/${id}`, etat: "demarre", depuis: ilYA(0), jauge: null });
           agents = [neuf, ...agents];
           return neuf;
+        }
+        if (p.type === "persistant") {
+          const nom_affiche = String(p.nom_affiche);
+          if (nom_affiche.length > 40) return refuser("This name is too long. Keep it under 41 characters.");
+          if (agents.some((a) => a.nom_affiche.toLowerCase() === nom_affiche.toLowerCase())) return refuser(`Another agent is already called ${nom_affiche}. Choose another name.`);
+          const id = nom_affiche.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+          const neuf = fiche(id, { nom_affiche, type: "persistant", dossier: String(p.dossier ?? `/home/example/Berlioz/persistants/${id}`), etat: "demarre", depuis: ilYA(0), jauge: null });
+          agents = [...agents, neuf];
+          return { ...neuf, avertissement: depart.avertissement ?? null };
         }
         const nomProjet = p.projet ? String(p.projet) : null;
         const nom = `${nomProjet ?? "work"}-${agents.length}`;
@@ -497,6 +535,25 @@ export function priseExemple(): Prise {
         poserMission(nom, mission(nom, nomProjet, 0, {}));
         return neuf;
       }
+      case "dossier.examiner": {
+        const chemin = String(p.chemin);
+        if (!chemin.startsWith("/home/example")) return refuser("Berlioz can't find this folder. Choose another one.");
+        const la = agents.filter((a) => a.dossier === chemin);
+        const garde = la.find((a) => a.type === "persistant" || a.type === "principal");
+        const examen = { ...EXAMEN(chemin), agents: la, refus: garde ? `${garde.nom_affiche} already works in this folder. Choose another folder, or use that agent.` : null };
+        return depart.examen ? depart.examen(examen, GESTES) : examen;
+      }
+      case "agent.nommer": {
+        const voulu = String(p.nom_affiche ?? p.nom);
+        if (voulu.length > 40) return refuser("This name is too long. Keep it under 41 characters.");
+        if (agents.some((a) => a.nom !== p.nom && a.nom_affiche.toLowerCase() === voulu.toLowerCase())) return refuser(`Another agent is already called ${voulu}. Choose another name.`);
+        agents = agents.map((a) => (a.nom === p.nom ? { ...a, nom_affiche: voulu } : a));
+        return agents.find((a) => a.nom === p.nom);
+      }
+      case "agent.retirer":
+        agents = agents.filter((a) => a.nom !== p.nom);
+        dire({ event: "agent.retire", params: { nom: p.nom } });
+        return null;
       case "agent.eteindre":
         return poser(p.nom, { etat: "eteint" });
       case "agent.rallumer": {

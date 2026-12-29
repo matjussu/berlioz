@@ -77,7 +77,14 @@ export const etats = [
   { nom: "mission-bas", poser: sur("shop-5", "Mission", descendre), voir: ".v2-a-venir", montre: "La même, descendue : équipiers, journal, courrier, compte rendu à venir.", vrai: "La molette." },
   { nom: "mission-vide", poser: sur("work-3", "Mission"), voir: "text=The agent will write it from your first message.", montre: "Rien d'écrit encore.", vrai: "Un agent neuf, avant son premier message." },
   { nom: "mission-question", poser: sur("website-2", "Mission"), voir: ".v2-question", montre: "La question qui t'attend, en tête. On la lit ici ; on y répond dans le terminal.", vrai: "Il finit son tour sur une question." },
-  { nom: "mission-permanent", depart: () => ({ missions: (m) => { m["work-3"].faits.sans_fin = true; m["work-3"].sections.objectif = "Watch customer reviews and suggest an answer."; return m; } }), poser: sur("work-3", "Mission", descendre), voir: "text=This agent is permanent", montre: "Un agent permanent : pas de compte rendu de fin.", vrai: "Un agent déclaré sans fin." },
+
+  { famille: "Un agent que l'on garde" },
+  { nom: "persistant", cas: "persistants", variantes: [SOMBRE, PETIT], poser: sur("communication"), voir: '[data-action="retirer"]', montre: "Ni mission, ni onglet Mission : son dossier à la place.", vrai: "Un clic sur un agent permanent." },
+  { nom: "persistant-eteint", cas: "persistants", poser: sur("personal"), voir: '[data-fiche="personal"] [data-etat="eteint"]', montre: "Le même, éteint : le terminal garde son dernier écran.", vrai: "Un clic sur un agent permanent éteint." },
+  { nom: "persistant-messages", cas: "persistants", poser: sur("communication", "Messages"), voir: ".v2-courrier", montre: "Ses échanges avec un autre agent permanent et avec un agent de travail.", vrai: "L'onglet Messages." },
+  { nom: "retirer-demande", cas: "persistants", variantes: [SOMBRE, PETIT], poser: sur("communication", null, clic('[data-action="retirer"]')), voir: '[data-action="confirmer-retrait"]', montre: "La confirmation : son dossier n'est pas touché.", vrai: "« Remove »." },
+  { nom: "renommer", variantes: [SOMBRE, PETIT], poser: sur("shop-5", null, clic('[data-action="renommer"]')), voir: "[data-renommer]", montre: "Changer le nom, à sa place.", vrai: "« rename », à côté du nom." },
+  { nom: "renommer-refuse", poser: sur("shop-5", null, async (p) => { await clic('[data-action="renommer"]')(p); await p.keyboard.type("app-1"); await p.keyboard.press("Enter"); }), voir: "[data-renommer] .v2-refus", montre: "Un nom déjà pris.", vrai: "Le nom d'un autre agent." },
 
   { famille: "Terminer la mission" },
   { nom: "terminer-demande", poser: sur("shop-5", "Mission", clic('[data-action="terminer"]')), voir: '[data-action="confirmer-fin"]', montre: "La demande de confirmation, en bas de la fiche.", vrai: "« Finish the mission »." },
@@ -114,5 +121,4 @@ export const manques = [
   "Agent en train de s'éteindre : pas d'état, seul le bouton grisé.",
   "Contexte presque plein : aucun signal.",
   "Agent ouvert hors de Berlioz (`origine: externe`, sans terminal au contrat) : la fiche ne le prévoit pas.",
-  "Agent permanent (`sans_fin`) : seul le bloc du compte rendu le dit, tout en bas de l'onglet Mission.",
 ];

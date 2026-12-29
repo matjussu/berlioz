@@ -16,8 +16,26 @@ const creer = async (page, nom) => {
   await page.locator('[data-champ="nom"] input').waitFor();
   if (nom) {
     await page.locator('[data-champ="nom"] input').fill(nom);
-    await page.locator('[data-champ="dossier"] input').fill("/home/example/Documents");
+    await page.locator('[data-action="dossier-existant"]').click();
+    await page.locator('[data-champ="dossier"] input').fill("/home/example/agents/assistant");
   }
+};
+const lancer = async (page) => {
+  await page.locator('[data-agent="shop-5"]').waitFor();
+  await page.locator('[data-action="ouvrir-agent"]').click();
+};
+const garder = async (page) => {
+  await lancer(page);
+  await page.locator('[data-action="lancer-persistant"]').click();
+  await page.locator('[data-champ="nom"] input').fill("Research");
+};
+/** « Check this folder » sur un dossier qui existe. */
+const examiner = async (page, dossier = "/home/example/agents/research") => {
+  await garder(page);
+  await page.locator('[data-action="dossier-existant"]').click();
+  await page.locator('[data-champ="dossier"] input').fill(dossier);
+  await page.locator('[data-creer] button[type="submit"]').click();
+  await page.locator("[data-examen]").waitFor();
 };
 
 export const titre = "Accueil";
@@ -29,9 +47,10 @@ const demander = async (p) => {
 export const etats = [
   { famille: "Premier lancement" },
   { nom: "premier-lancement", cas: "neuf", voir: "[data-sans-principal]", montre: "Aucun agent, pas d'agent principal, rien de branché, aucune note.", vrai: "Berlioz s'ouvre pour la première fois." },
-  { nom: "creer-principal-vide", cas: "neuf", poser: (p) => creer(p), voir: "[data-creer-principal]", montre: "Le formulaire de l'agent principal, vide.", vrai: "« Create the main agent »." },
-  { nom: "creer-principal-rempli", cas: "neuf", poser: (p) => creer(p, "assistant"), voir: "[data-creer-principal]", montre: "Le même, nom et dossier remplis.", vrai: "On tape un nom et un dossier." },
-  { nom: "creer-principal-refus", cas: "neuf", poser: async (p) => { await creer(p, "The one who follows all of my missions for me"); await p.locator('[data-creer-principal] button[type="submit"]').click(); }, voir: ".v2-refus", montre: "Le même, refusé.", vrai: "Un nom de plus de quarante caractères." },
+  { nom: "creer-principal-vide", cas: "neuf", poser: (p) => creer(p), voir: '[data-creer="principal"]', montre: "Le formulaire de l'agent principal, vide.", vrai: "« Create the main agent »." },
+  { nom: "creer-principal-rempli", cas: "neuf", poser: (p) => creer(p, "assistant"), voir: '[data-creer="principal"]', montre: "Le même, pour reprendre un agent sur son dossier.", vrai: "« Existing folder »." },
+  { nom: "creer-principal-examen", cas: "neuf", poser: async (p) => { await creer(p, "assistant"); await p.locator('[data-creer] button[type="submit"]').click(); }, voir: '[data-examen="libre"]', montre: "Ce que l'agent repris va charger, avant de l'ouvrir.", vrai: "« Check this folder »." },
+  { nom: "creer-principal-refus", cas: "neuf", poser: async (p) => { await creer(p); await p.locator('[data-champ="nom"] input').fill("The one who follows all of my missions for me"); await p.locator('[data-creer="principal"] button[type="submit"]').click(); }, voir: ".v2-refus", montre: "Le même, refusé.", vrai: "Un nom de plus de quarante caractères." },
 
   { famille: "L'agent principal seul" },
   { nom: "principal-seul", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal") }), voir: '[data-agent="main-agent"]', montre: "L'agent principal, au repos, et personne d'autre.", vrai: "Le matin, avant d'ouvrir un agent." },
@@ -110,8 +129,23 @@ export const etats = [
   { nom: "jauges-indisponibles", depart: () => ({ agents: (l) => l.map((a) => ({ ...a, jauge: null })) }), voir: '[data-agent="main-agent"]', montre: "Aucune jauge : elles disparaissent de la barre.", vrai: "Aucun agent n'a encore parlé, ou l'abonnement ne donne pas de quota." },
 
   { famille: "Ouvrir un agent" },
-  { nom: "ouvrir-en-cours", depart: () => ({ muets: ["agent.ouvrir"] }), poser: (p) => p.locator('[data-action="ouvrir-agent"]').click(), voir: '[data-action="ouvrir-agent"]:disabled', montre: "« Launching… ». Il n'y a pas de formulaire : un clic ouvre tout de suite un agent sans projet.", vrai: "Juste après « Launch an agent »." },
-  { nom: "ouvrir-refus", depart: () => ({ refus: { "agent.ouvrir": "The folder /home/example/Berlioz/missions is gone. Put it back, then try again." } }), poser: (p) => p.locator('[data-action="ouvrir-agent"]').click(), voir: '.v2-bandeau[role="alert"]', montre: "Le refus, dans un bandeau en haut de la fenêtre.", vrai: "Le dossier où l'agent devait s'ouvrir a disparu." },
+  { nom: "lancer-choix", poser: lancer, voir: '[data-lancer="choix"]', montre: "Deux choix, au-dessus de la liste : pour une mission, ou un agent que l'on garde.", vrai: "« Launch an agent »." },
+  { nom: "lancer-persistant", poser: garder, voir: '[data-creer="persistant"]', montre: "Un agent que l'on garde : son nom, et un dossier neuf.", vrai: "« A permanent agent », puis un nom." },
+  { nom: "dossier-libre", poser: examiner, voir: '[data-examen="libre"]', montre: "Un dossier existant, avant d'ouvrir : ce que l'agent va charger, et une case à cocher, parce que Berlioz ne voit pas tout.", vrai: "« Existing folder », puis « Check this folder »." },
+  { nom: "dossier-session-ouverte", depart: () => ({ examen: (e, g) => ({ ...e, sessions: [{ nom: "research", depuis: g.il_y_a(95) }] }) }), poser: examiner, voir: '[data-examen="ouverte"]', montre: "Claude Code tourne déjà dans ce dossier : pas de bouton pour ouvrir, seulement « Check again ».", vrai: "L'agent est encore ouvert dans un terminal." },
+  { nom: "dossier-charge", variantes: ["1024x720"], depart: () => ({ examen: (e) => ({ ...e, confiance: "/home/example/agents", agents: [{ nom: "app-1", nom_affiche: "app-1", type: "travail", etat: "libre" }], mcp: Array.from({ length: 14 }, (_, i) => ({ nom: `server-${i + 1}`, origine: "utilisateur" })), greffons: Array.from({ length: 12 }, (_, i) => `plugin-number-${i + 1}`) }) }), poser: examiner, voir: '[data-examen="libre"]', montre: "Un dossier qui charge beaucoup, dans un dépôt git, où un agent de travail est déjà.", vrai: "Un ordinateur très équipé." },
+  { nom: "dossier-charge-bas", hauteur: 640, variantes: ["1024x720"], depart: () => ({ examen: (e) => ({ ...e, mcp: Array.from({ length: 14 }, (_, i) => ({ nom: `server-${i + 1}`, origine: "utilisateur" })), greffons: Array.from({ length: 40 }, (_, i) => `plugin-number-${i + 1}`) }) }), poser: async (p) => { await examiner(p); await p.locator(".v2-lancer").hover(); await p.mouse.wheel(0, 5000); await p.locator(".v2-coche input").click(); }, voir: '[data-action="ouvrir-persistant"]:enabled', montre: "Le même, descendu dans une fenêtre basse, la case cochée.", vrai: "La molette, puis un clic." },
+  { nom: "dossier-pris", variantes: ["1024x720"], cas: "persistants", poser: (p) => examiner(p, "/home/example/agents/production"), voir: '[data-examen="refus"]', montre: "Un agent que l'on garde s'en sert déjà.", vrai: "Le même dossier choisi deux fois." },
+  { nom: "dossier-refuse", variantes: ["1024x720"], depart: () => ({ refus: { "agent.ouvrir": "There is already something in /home/example/Berlioz/persistants/research. Choose it as an existing folder, or give this agent another name." } }), poser: async (p) => { await garder(p); await p.locator('[data-creer] button[type="submit"]').click(); }, voir: "[data-creer] .v2-refus", montre: "Le dossier neuf existe déjà.", vrai: "Un agent retiré, puis recréé sous le même nom." },
+  { nom: "ouvrir-en-cours", depart: () => ({ muets: ["agent.ouvrir"] }), poser: async (p) => { await lancer(p); await p.locator('[data-action="lancer-mission"]').click(); }, voir: '[data-action="ouvrir-agent"]:disabled', montre: "« Launching… ». Il n'y a pas de formulaire : l'agent s'ouvre tout de suite, sans projet.", vrai: "« For a mission »." },
+  { nom: "ouvrir-refus", depart: () => ({ refus: { "agent.ouvrir": "The folder /home/example/Berlioz/missions is gone. Put it back, then try again." } }), poser: async (p) => { await lancer(p); await p.locator('[data-action="lancer-mission"]').click(); }, voir: '.v2-bandeau[role="alert"]', montre: "Le refus, dans un bandeau en haut de la fenêtre.", vrai: "Le dossier où l'agent devait s'ouvrir a disparu." },
+
+  { famille: "Des agents que l'on garde" },
+  { nom: "persistants", cas: "persistants", voir: '[data-agent="communication"]', montre: "Trois agents que l'on garde parmi les autres. Personal est éteint : il reste, pâli, en bas du groupe de ceux qui sont prêts, avec « Turn on ».", vrai: "Des agents permanents, dont un éteint." },
+  { nom: "persistants-bas", cas: "persistants", hauteur: 720, poser: descendre, voir: '[data-agent="personal"] [data-action="rallumer"]', montre: "Le même, la liste descendue.", vrai: "La molette sur la liste." },
+  { nom: "persistants-peu", cas: "persistants", depart: () => ({ agents: (l) => l.filter((a) => a.type === "principal" || a.type === "persistant") }), voir: '[data-agent="personal"]', montre: "Aucune mission : seulement les agents que l'on garde.", vrai: "Un matin, avant la première mission." },
+  { nom: "alerte-boucle", cas: "persistants", poser: (p) => jouer("boucler", "communication", "production", 12)(p), voir: '[data-action="lire-echange"]', montre: "Deux agents se répondent sans s'arrêter : le bandeau dit quoi faire et mène à leurs messages.", vrai: "Douze réponses de suite, sans un mot de l'utilisateur." },
+  { nom: "alerte-dossier-partage", variantes: ["1024x720"], depart: () => ({ avertissement: "app-1 works in this folder too. They share its files, and whatever its settings start, such as a messaging channel, runs once for each of them." }), poser: async (p) => { await garder(p); await p.locator('[data-creer] button[type="submit"]').click(); await p.locator('[data-fiche="research"]').waitFor(); }, voir: '.v2-bandeau[role="alert"]', montre: "L'agent est ouvert, et partage son dossier avec un autre.", vrai: "Un agent de travail est déjà dans ce dossier." },
 
   { famille: "Bandeaux et coupures", renvoi: "service revenu : le bandeau part et l'écran redevient « rempli », sans un mot" },
   { nom: "service-coupe", avant: service("absent"), poser: jouer("couper"), voir: "[data-coupure]", montre: "Le service ne répond plus : tout passe en gris, figé à l'heure de la coupure.", vrai: "Le service s'arrête pendant que la fenêtre est ouverte." },
@@ -138,11 +172,10 @@ export const etats = [
 ];
 
 export const manques = [
-  "Donner un nom à un agent, ou le changer : le service sait le faire (`agent.nommer`), la fenêtre n'a pas de geste pour ça.",
-  "Formulaire « Launch an agent » (vide, rempli) : il n'existe pas. Le bouton ouvre tout de suite un agent sans projet ; pour un projet, on part de la page du projet.",
+  "Choisir un projet dans « Launch an agent » : pour un projet, on part de la page du projet.",
   "Équipiers repliés : ils sont toujours dépliés.",
   "Agent en train de s'éteindre : ni le contrat ni la fenêtre n'ont cet état. La ligne reste telle quelle, puis disparaît.",
-  "Agent éteint : seul l'agent principal reste à l'écran, sans « Turn on » sur sa ligne.",
+  "Agent de travail éteint : il quitte l'accueil. Sa mission reste dans la page du projet.",
   "Attend un autre agent : le contrat donne son nom, la ligne ne le dit pas. Il se lit dans la fiche et dans le graphe.",
   "Mission en clôture : le contrat a cet état, seul l'onglet Mission le montre.",
   "Agent ouvert hors de Berlioz (`origine: externe`) : le contrat le prévoit, rien ne le montre.",

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService, motifCoupure, type Motif } from "./connexion";
-import type { Pulse } from "@/lib/pulse-graphe.mjs";
+import { cleArete, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { nomDe, poserFiche, poserGeste, poserJauge } from "./agents";
 import type { Pos } from "./graphe-calcul";
 import { libelleTitre, type Missions } from "./mission";
@@ -13,6 +13,14 @@ export type Service = ReturnType<typeof useService>;
 
 /** Claude Code absent ou trop ancien : on redemande, il peut être installé pendant ce temps. */
 const DELAI_HARNAIS = 10_000;
+
+/** Une alerte, et l'échange qu'elle propose de lire. */
+export type Alerte = { phrase: string; echange?: { nom: string; avec: string } };
+/** La fiche rendue par `agent.ouvrir`, avec ce qu'il faut savoir d'un dossier partagé. */
+type Ouvert = FicheAgent & { avertissement?: string | null };
+/** Un message remis, pour relier au graphe deux agents qui se parlent. */
+export type Echange = { de: string; vers: string; at: number };
+export const JOUR_MS = 86_400_000;
 
 /** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
 function phraseAlerte(type: string, agent: Pick<FicheAgent, "nom" | "nom_affiche" | "question">, manque: string[]): string | null {
@@ -50,7 +58,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [passages, setPassages] = useState<Pulse[]>([]);
   const refPassage = useRef(0);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [alerte, setAlerte] = useState<string | null>(null);
+  const [alerte, setAlerte] = useState<Alerte | null>(null);
+  const [echanges, setEchanges] = useState<Echange[]>([]);
 
   const refCreer = useRef(creer);
   const client = useMemo(
@@ -62,6 +71,15 @@ export function useService(creer?: (adresse: string) => Prise) {
       }),
     [],
   );
+
+  const noterEchange = (neufs: Echange[]) =>
+    setEchanges((l) => [...l.filter((x) => !neufs.some((n) => cleArete(n.de, n.vers) === cleArete(x.de, x.vers))), ...neufs]);
+  /** Pose la fiche d'un agent qui vient de s'ouvrir, et dit s'il partage son dossier. */
+  const accueillir = useCallback(({ avertissement, ...fiche }: Ouvert): FicheAgent => {
+    setAgents((l) => poserFiche(l ?? [], fiche));
+    if (avertissement) setAlerte({ phrase: `${nomDe(fiche)}: ${avertissement} If you don't want that, turn one of them off.` });
+    return fiche;
+  }, []);
 
   useEffect(() => {
     const finCloture = (nom: string) => setClotures((l) => l.filter((n) => n !== nom));
@@ -101,6 +119,10 @@ export function useService(creer?: (adresse: string) => Prise) {
       void lister();
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
       client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
+      client.demander<LigneCourrier[]>("courrier.lister", { depuis: new Date(Date.now() - JOUR_MS).toISOString() }).then(
+        (l) => noterEchange([...new Map((l ?? []).filter((x) => x.remis).map((x) => [cleArete(x.de, x.vers), { de: x.de, vers: x.vers, at: Date.parse(x.heure) }])).values()]),
+        () => {},
+      );
       client.demander<Reglages>("reglages.lire").then(setReglages, () => setReglages(null));
     });
     const finEvenements = client.ecouter(({ event, params }) => {
@@ -109,6 +131,10 @@ export function useService(creer?: (adresse: string) => Prise) {
         setAgents((l) => (l ? poserFiche(l, fiche) : l));
         if (fiche.mission && !suivies.has(fiche.nom)) lireMission(fiche.nom);
         if (fiche.etat === "interrompu") finCloture(fiche.nom);
+      } else if (event === "agent.retire") {
+        const nom = params.nom as string;
+        setAgents((l) => l && l.filter((a) => a.nom !== nom));
+        setAlerte((a) => (a?.echange && [a.echange.nom, a.echange.avec].includes(nom) ? null : a));
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
       } else if (event === "courrier.nouveau") {
@@ -117,12 +143,19 @@ export function useService(creer?: (adresse: string) => Prise) {
         if (remis) {
           const id = String((refPassage.current += 1));
           setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
+          noterEchange([{ de, vers, at: Date.now() }]);
         }
       } else if (event === "alerte") {
         const agent = params.agent as FicheAgent;
         if (params.type === "compte-rendu-incomplet") finCloture(agent.nom);
+        if (params.type === "boucle") {
+          const avec = params.avec as FicheAgent;
+          const phrase = `${nomDe(agent)} and ${nomDe(avec)} have answered each other ${params.reponses} times in a row without you. If they are going in circles, write to one of them or turn it off.`;
+          setAlerte({ phrase, echange: { nom: agent.nom, avec: avec.nom } });
+          return;
+        }
         const phrase = phraseAlerte(String(params.type), agent, (params.manque as string[] | undefined) ?? []);
-        if (phrase) setAlerte(phrase);
+        if (phrase) setAlerte({ phrase });
       } else if (event === "agent.jauge") {
         const { nom, ...jauge } = params as unknown as Jauge & { nom: string };
         setAgents((l) => (l ? poserJauge(l, nom, jauge) : l));
@@ -160,8 +193,7 @@ export function useService(creer?: (adresse: string) => Prise) {
   const geste = useCallback(
     async (methode: string, params: Record<string, unknown>) => {
       try {
-        const fiche = await client.demander<FicheAgent>(methode, params);
-        setAgents((l) => poserFiche(l ?? [], fiche));
+        const fiche = accueillir(await client.demander<Ouvert>(methode, params));
         setErreur(null);
         return fiche;
       } catch (e) {
@@ -169,6 +201,29 @@ export function useService(creer?: (adresse: string) => Prise) {
         return null;
       }
     },
+    [client, accueillir],
+  );
+
+  /** Ouvre un agent que l'utilisateur garde, ou dit pourquoi non. Sans dossier, Berlioz lui en crée un. */
+  const ouvrirPersistant = useCallback(
+    (type: "principal" | "persistant", nom: string, dossier: string) =>
+      client.demander<Ouvert>("agent.ouvrir", { type, ...(nom ? { nom_affiche: nom } : {}), ...(dossier ? { dossier } : {}) }).then(
+        (o) => ({ fiche: accueillir(o) }),
+        (e: Error) => ({ refus: e.message }),
+      ),
+    [client, accueillir],
+  );
+
+  /** Un geste dont le refus se lit là où il est fait ; null quand il est passé. */
+  const essayer = useCallback(
+    (methode: string, params: Record<string, unknown>) =>
+      client.demander<FicheAgent | null>(methode, params).then(
+        (fiche) => {
+          if (fiche) setAgents((l) => poserFiche(l ?? [], fiche));
+          return null;
+        },
+        (e: Error) => e.message,
+      ),
     [client],
   );
 
@@ -212,15 +267,9 @@ export function useService(creer?: (adresse: string) => Prise) {
       const voulu = nom || dossier ? { ...(nom ? { nom } : {}), ...(dossier ? { dossier } : {}) } : null;
       const refus = await ecrireReglages({ principal: voulu });
       if (refus) return { refus };
-      try {
-        const fiche = await client.demander<FicheAgent>("agent.ouvrir", { type: "principal" });
-        setAgents((l) => poserFiche(l ?? [], fiche));
-        return { fiche };
-      } catch (e) {
-        return { refus: (e as Error).message };
-      }
+      return ouvrirPersistant("principal", "", "");
     },
-    [client, ecrireReglages],
+    [ouvrirPersistant, ecrireReglages],
   );
 
   /** Un geste sur les notes : la liste revient par `notes.change`. */
@@ -264,6 +313,10 @@ export function useService(creer?: (adresse: string) => Prise) {
     reglages,
     ecrireReglages,
     creerPrincipal,
+    ouvrirPersistant,
+    nommer: useCallback((nom: string, nom_affiche: string) => essayer("agent.nommer", { nom, nom_affiche: nom_affiche || null }), [essayer]),
+    retirer: useCallback((nom: string) => essayer("agent.retirer", { nom }), [essayer]),
+    echanges,
     gestesNotes,
     demanderEvenement,
     posees,

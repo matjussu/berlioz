@@ -140,6 +140,10 @@
 /* Un trait plein sépare les groupes : il recouvre le filet de la ligne d'avant. */
 .v2-ligne[data-tete] { margin-top: -1px; border-top: 1px solid var(--trait); }
 .v2-ligne .rk-flotte-nom { font-size: 13px; letter-spacing: .06em; }
+.v2-ligne-tete { display: flex; min-width: 0; align-items: baseline; gap: 10px; }
+/* À l'étroit, le projet cède d'abord, puis le nom : aucun ne disparaît. */
+.v2-ligne-tete > .rk-flotte-nom { flex: 0 1 auto; }
+.v2-ligne-projet { min-width: 4ch; flex: 0 99 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--rk-dim); }
 .v2-ligne-phrase { display: block; overflow: hidden; margin-top: 3px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rk-dim); }
 .v2-ligne--sous { min-height: 46px; padding-block: 4px; }
 .v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }
@@ -166,7 +170,43 @@
 .v2-ligne-duree { justify-self: end; font-size: 11px; color: var(--rk-dim); white-space: nowrap; }
 
 .v2-sans-principal { display: flex; flex-wrap: wrap; min-height: 66px; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 14px 30px; border-bottom: 1px solid var(--filet); font-size: 14px; }
-.v2-sans-principal > form { flex: 1 1 100%; }
+.v2-sans-principal > :is(form, .v2-regard) { flex: 1 1 100%; }
+
+/* --- lancer un agent : deux choix, puis le formulaire, au-dessus de la liste --- */
+/* Plus haut que la place : il défile, ses boutons restent à portée. */
+.v2-lancer, .v2-sans-principal { overflow-y: auto; }
+.v2-lancer { min-height: 0; border-bottom: 1px solid var(--trait); background: var(--v7-feuille); font-size: 14px; }
+.v2-lancer > p { padding: 16px 30px 0; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.v2-lancer > :is(form, .v2-regard) { padding: 14px 30px 20px; }
+.v2-deux-choix { display: grid; grid-template-columns: 1fr 1fr; }
+.v2-deux-choix > button { display: flex; flex-direction: column; gap: 6px; padding: 18px 30px 20px; text-align: left; cursor: pointer; }
+.v2-deux-choix > button + button { border-left: 1px solid var(--filet); }
+.v2-deux-choix > button:hover { background: var(--rk-sel); }
+.v2-deux-choix > button:focus-visible { outline-offset: -4px; }
+.v2-deux-choix strong { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+.v2-deux-choix span { max-width: 52ch; font-family: var(--v2-lecture); line-height: 1.4; color: var(--rk-dim); }
+
+/* Un agent éteint que l'on garde : là, mais en retrait. */
+.v2-ligne[data-etat="eteint"] .rk-flotte-nom { color: var(--rk-dim); }
+
+/* --- créer un agent que l'on garde --- */
+.v2-creer .v2-choix button { padding: 8px 16px; }
+.v2-creer > .v2-reglage:not(label) { flex: none; }
+.v2-creer :is(.v2-aide, .v2-refus), .v2-regard { font-family: var(--v2-lecture); }
+.v2-creer .v2-aide { font-size: 13.5px; }
+.v2-regard { display: grid; gap: 14px; font-size: 14px; line-height: 1.45; }
+.v2-regard h3 { font-family: var(--font-mono); font-size: 13px; font-weight: 700; outline: none; overflow-wrap: anywhere; }
+.v2-regard-alerte { padding: 10px 14px; background: var(--rk-accent); color: var(--rk-accent-fg); }
+.v2-charge { display: grid; gap: 4px; }
+.v2-charge > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 12px; }
+.v2-charge dt { color: var(--rk-dim); }
+.v2-charge dd { margin: 0; overflow-wrap: anywhere; }
+.v2-regard-notes { display: grid; gap: 4px; max-width: 86ch; }
+.v2-regard-notes li { padding-left: 16px; text-indent: -16px; }
+.v2-regard-notes li::before { content: "-"; display: inline-block; width: 16px; text-indent: 0; }
+.v2-coche { display: flex; max-width: 86ch; align-items: flex-start; gap: 12px; cursor: pointer; }
+.v2-coche input { width: 16px; height: 16px; flex: none; margin-top: 2px; accent-color: var(--rk-accent); }
+.v2-regard-gestes { display: flex; flex-wrap: wrap; gap: 12px; }
 
 .v2-accueil .v2-lien-ajout:only-child { padding-left: 30px; }
 
@@ -189,8 +229,8 @@
   .v2-accueil .rk-ciel .rk-ciel-rangee { grid-template-columns: minmax(0, 1fr); }
   .v2-accueil .rk-ciel-carte, .v2-liens-titre { display: none; }
   .v2-accueil .rk-ciel .rk-ciel-heure { font-size: min(104px, 24cqw); }
-  .v2-lignes { grid-template-columns: minmax(0, 1.2fr) 166px minmax(0, 1fr); column-gap: 14px; }
-  .v2-ligne, .v2-sans-principal { padding-inline: 18px; }
+  .v2-lignes { grid-template-columns: minmax(0, 1.5fr) 150px minmax(0, 1fr); column-gap: 14px; }
+  .v2-ligne, .v2-sans-principal, .v2-lancer > :is(p, form, .v2-regard), .v2-deux-choix > button { padding-inline: 18px; }
   .v2-ligne--sous .rk-flotte-id { padding-left: 26px; }
   .v2-ligne-question, .v2-ligne-duree { display: none; }
 }
@@ -222,6 +262,13 @@
 }
 .v2-tete-ligne { gap: 14px; padding: 16px 18px 12px; }
 .v2-nom { margin: 0; font-size: 22px; font-weight: 400; }
+.v2-nom-ligne { display: flex; min-width: 0; align-items: baseline; gap: 14px; }
+.v2-nom-ligne > h2 { min-width: 0; }
+.v2-nom-ligne > .v2-lien { font-size: 12px; color: var(--rk-dim); }
+.v2-renommer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; }
+.v2-renommer .rk-champ { min-width: 0; max-width: 340px; flex: 1 1 160px; padding-block: 4px; font-size: 15px; }
+.v2-retrait { display: grid; gap: 12px; padding: 14px 18px 16px; border-top: 1px solid var(--rk-line); font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.v2-retrait > div { display: flex; flex-wrap: wrap; gap: 10px; }
 .v2-type { overflow: hidden; margin-top: 6px; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: .2em; }
 .v2-attend { margin-top: 6px; font-size: 13px; }
 .v2-gestes { padding: 0 18px 14px; }
@@ -259,6 +306,7 @@
 }
 .v2-bande > div:first-child { min-width: 96px; }
 .v2-bande[data-cases="2"] { grid-template-columns: fit-content(260px) minmax(0, 1fr); }
+.v2-bande[data-cases="1"] { grid-template-columns: minmax(0, 1fr); }
 .v2-ouvertes { flex: none; max-height: 45%; overflow-y: auto; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
 .v2-ouvertes h3 { padding: 10px 18px 6px; }
 .v2-ouvertes li { border-top: 1px solid var(--rk-line); }
@@ -704,7 +752,7 @@ p.v2-terminer { justify-content: flex-start; }
   .rk-fiche-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
   .rk-fiche-tete > .v2-tete-ligne { min-width: 0; flex: 1 1 0; padding-bottom: 14px; }
   .rk-fiche-tete > .v2-gestes { flex: none; padding: 14px 18px 14px 0; }
-  .rk-fiche-tete > .v2-equipiers { flex: 1 0 100%; }
+  .rk-fiche-tete > :is(.v2-equipiers, .v2-retrait) { flex: 1 0 100%; }
   .v2-panneau .v2-bloc { padding-block: 10px 11px; }
   .v2-panneau .v2-bloc > header { margin-bottom: 5px; }
   .v2-reperes > [data-redit] { display: none; }

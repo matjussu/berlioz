@@ -61,9 +61,7 @@ function Terminer({ agent, mission, enCloture, onTerminer }: {
   return (
     <div className="v2-terminer" role="group" aria-label="Finish the mission" onKeyDown={surEchap(() => setDemande(false))}>
       <p id="terminer-dit">
-        {faits?.sans_fin
-          ? "The agent and its teammates turn off."
-          : "The agent writes its report, then turns off with its teammates."}
+        The agent writes its report, then turns off with its teammates.
       </p>
       <button
         type="button"
@@ -234,9 +232,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
         <Bloc titre="Final report" auteur="agent">
           {rendus.length === 0 ? (
             <p className="v2-a-venir">
-              {faits?.sans_fin
-                ? "This agent is permanent: it doesn't write one."
-                : "Empty while the mission is open."}
+              Empty while the mission is open.
             </p>
           ) : (
             <dl className="v2-rendu">

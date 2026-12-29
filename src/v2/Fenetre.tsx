@@ -17,7 +17,7 @@ import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
 import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
-import type { Principal } from "./CreerPrincipal";
+import type { Neuf } from "./CreerAgent";
 import { Reglages } from "./Reglages";
 import type { FicheAgent, Harnais, Quota } from "./types";
 import { useService, type Service } from "./useService";
@@ -223,6 +223,12 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     if (restaure) localStorage.setItem(CLE_DOCK, serialiserDock(dock, largeur));
   }, [restaure, dock, largeur]);
 
+  // Un agent retiré de Berlioz emporte sa fiche, et rend le focus.
+  const partis = restaure && agents ? dock.ouverts.filter((nom) => !agents.some((a) => a.nom === nom)).join() : "";
+  useEffect(() => {
+    if (partis) partis.split(",").forEach(fermerLaFiche);
+  }, [partis]);
+
   // Une demande ne vaut que pour l'ouverture qui la porte.
   const ouvrirSur = useCallback((nom: string, d: Demande | null, depuis: Element | null = document.activeElement) => {
     if (depuis && depuis !== document.body) origines.current.set(nom, depuis as HTMLElement);
@@ -264,12 +270,14 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     setOuverture(false);
     if (fiche) ouvrirSur(fiche.nom, null, bouton);
   };
-  const creerPrincipal = async (p: Principal) => {
-    const r = await service.creerPrincipal(p);
-    if ("refus" in r) return r.refus ?? null;
+  /** Pose un agent que l'utilisateur garde et ouvre sa fiche ; rend la raison d'un refus, ou null. */
+  const creer = async (naissance: ReturnType<Service["ouvrirPersistant"]>) => {
+    const r = await naissance;
+    if ("refus" in r) return r.refus;
     ouvrirLaFiche(r.fiche.nom);
     return null;
   };
+  const creerPrincipal = (a: Neuf) => creer(service.creerPrincipal(a));
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
@@ -297,7 +305,14 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
       )}
       {service.alerte && (
         <p role="alert" className="v2-bandeau">
-          {service.alerte}
+          <span>
+            {service.alerte.phrase}{" "}
+            {service.alerte.echange && (
+              <button type="button" data-action="lire-echange" onClick={() => ouvrirSur(service.alerte!.echange!.nom, { ...service.alerte!.echange!, onglet: "courrier" })} className="v2-lien">
+                See their messages
+              </button>
+            )}
+          </span>
           <button type="button" onClick={service.oublierAlerte} className="v2-lien">
             close
           </button>
@@ -317,6 +332,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               agents={agents}
               lue={dock.lue}
               passages={service.passages}
+              echanges={service.echanges}
               posees={service.posees}
               cases={cases}
               onPoser={service.poserCarte}
@@ -346,7 +362,8 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
             onOuvrir={ouvrirLaFiche}
             onRepondre={(nom) => ouvrirSur(nom, { nom, onglet: "terminal" })}
             onRallumer={service.rallumer}
-            onNouveau={() => void ouvrirUnAgent()}
+            onMission={() => void ouvrirUnAgent()}
+            onCreer={(a) => creer(service.ouvrirPersistant("persistant", a.nom, a.dossier))}
             onConnecter={() => allerA("reglages", "comptes")}
             onLien={() => allerA("reglages", null, '[data-champ="nom-lien"]')}
           />}
