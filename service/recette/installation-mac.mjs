@@ -113,7 +113,7 @@ async function jouer() {
   verifier(spawnSync("plutil", ["-lint", path.join(APPLICATION, "Contents", "Info.plist")]).status === 0, "description de l'application valide");
 
   console.log("\n3. Démarrer avec la session");
-  verifier(berlioz("session").dit === "Berlioz ne démarre pas avec ta session.", "rien n'est réglé d'office");
+  verifier(berlioz("session").dit === "Berlioz doesn't start when you log in.", "rien n'est réglé d'office");
   indenter(berlioz("session", "poser").dit);
   verifier(fs.existsSync(PLIST) && spawnSync("plutil", ["-lint", PLIST]).status === 0 && lire(PLIST) === spawnSync(COMMANDE, ["session", "voir"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }).stdout, "posé, valide, et « voir » le montre", PLIST.slice(MAISON.length));
   // L'ouverture de la session, jouee : launchd lit ce fichier, sous une etiquette d'essai.
