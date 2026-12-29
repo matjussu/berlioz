@@ -51,16 +51,18 @@ const coques = () => execFileSync("ps", ["-Axo", "pid=,comm="], { encoding: "utf
 const branchees = () => (spawnSync("lsof", ["+c", "0", "-nP", `-iTCP:${PORT}`, "-sTCP:ESTABLISHED"], { encoding: "utf8" }).stdout ?? "").split("\n").filter((l) => /WebKit/.test(l)).length;
 const etatTache = () => /^\tstate = (.*)$/m.exec(spawnSync("launchctl", ["print", `${domaine}/${TACHE}`], { encoding: "utf8" }).stdout ?? "")?.[1] ?? "absente";
 
-const envInstall = { HOME: MAISON, PATH: process.env.PATH, BERLIOZ_PORT: String(PORT), BERLIOZ_DOSSIER: DOSSIER, LANG: "fr_FR.UTF-8", TMPDIR: process.env.TMPDIR ?? "/tmp" };
+// USER : Claude Code cherche son compte au trousseau sous ce nom, et launchd le donne a tout programme.
+const USER = os.userInfo().username;
+const envInstall = { HOME: MAISON, USER, PATH: process.env.PATH, BERLIOZ_PORT: String(PORT), BERLIOZ_DOSSIER: DOSSIER, LANG: "fr_FR.UTF-8", TMPDIR: process.env.TMPDIR ?? "/tmp" };
 const installer = (a) => lancer("sh", [path.join(PAQUETS, "installer.sh"), a], envInstall);
-const berlioz = (...a) => lancer(COMMANDE, a, { HOME: MAISON, PATH: "/usr/bin:/bin" });
+const berlioz = (...a) => lancer(COMMANDE, a, { HOME: MAISON, USER, PATH: "/usr/bin:/bin" });
 const conf = (nom) => new RegExp(`^${nom}=(.*)$`, "m").exec(lire(CONF))?.[1];
 
 // Ce que le Finder donne a une application, plus deux detours : un faux `open`, et la bibliotheque de la
 // fenetre dans le dossier d'essai.
 const FAUX = path.join(RACINE, "faux");
 const DEHORS = path.join(RACINE, "dehors.txt");
-const envFinder = { HOME: os.homedir(), USER: os.userInfo().username, PATH: `${FAUX}:/usr/bin:/bin:/usr/sbin:/sbin`, CFFIXED_USER_HOME: MAISON };
+const envFinder = { HOME: os.homedir(), USER, PATH: `${FAUX}:/usr/bin:/bin:/usr/sbin:/sbin`, CFFIXED_USER_HOME: MAISON };
 const ouvrir = () => { const p = spawn(path.join(APPLICATION, "Contents", "MacOS", "berlioz-fenetre"), [], { env: envFinder, stdio: "ignore" }); p.on("exit", (c, s) => { p.fin = c ?? s; }); return p; };
 const quitter = async (pid) => { execFileSync(OUTIL, ["quitter", String(pid)]); return attendre(() => !vit(pid), 8000); };
 

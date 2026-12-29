@@ -219,15 +219,19 @@ principal() {
   if [ -z "$marchait" ] && [ -n "$avant" ] && "$app/berlioz" etat > /dev/null 2>&1; then marchait=oui; "$app/berlioz" arreter; fi
   repartir() {
     [ -n "$par_session" ] || { "$app/berlioz" demarrer; return; }
-    if [ -n "$mac" ]; then launchctl kickstart "gui/$(id -u)/$(par_launchd)" > /dev/null || return 1
+    if [ -n "$mac" ]; then
+      # Dechargee puis rechargee : relancee telle quelle, la tache attend jusqu'a 30 s entre deux demarrages.
+      launchctl bootout "gui/$(id -u)/$(par_launchd)" 2> /dev/null || true
+      n=0
+      until launchctl bootstrap "gui/$(id -u)" "$unite" 2> /dev/null; do n=$((n + 1)); [ $n -lt 20 ] || return 1; sleep 0.5; done
     else
       # Les essais de la version precedente comptent dans la limite de cinq demarrages en deux minutes.
       systemctl --user reset-failed berlioz.service 2> /dev/null || true
       systemctl --user start berlioz.service || return 1
     fi
-    # Ils rendent la main avant que le service reponde. launchd laisse 30 s entre deux demarrages.
+    # Ils rendent la main avant que le service reponde.
     n=0
-    until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt "$([ -n "$mac" ] && echo 160 || echo 40)" ] || return 1; sleep 0.25; done
+    until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || return 1; sleep 0.25; done
   }
   if [ -n "$marchait" ] && ! repartir; then
     [ -z "$par_session" ] || [ -n "$mac" ] || systemctl --user stop berlioz.service || true
