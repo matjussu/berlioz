@@ -169,7 +169,11 @@ test("cloture : compte rendu reclame, controle, recopie ; agent et equipier etei
 test("cloture sans compte rendu : la mission reste ouverte, l'utilisateur est alerte", async () => {
   const m = monterRegles();
   const a = m.ouvrir({ type: "travail" });
+  const changements = () => m.evenements.filter(([e, p]) => e === "mission.change" && p.agent === a.nom).length;
+  const avant = changements();
   await m.regles.terminer(a.nom);
+  assert.equal(m.regles.lireFiche(a.nom).faits.etat, "en-cloture");
+  assert.equal(changements(), avant + 1);
   // Un tour deja en cours finit avant que la demande soit lue : il ne compte pas.
   assert.match(a.dire("fin-de-tour", { relance: false }), /incomplet/);
   assert.equal(a.dire("fin-de-tour", { relance: true }), null);
@@ -178,6 +182,15 @@ test("cloture sans compte rendu : la mission reste ouverte, l'utilisateur est al
   assert.match(a.dire("fin-de-tour", { relance: false }), /incomplet/);
   assert.equal(a.dire("fin-de-tour", { relance: true }), null);
   assert.deepEqual(m.alertes(), ["compte-rendu-incomplet"]);
+  assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
+  // Eteint pendant une cloture, ou service relance au milieu : la mission redevient ouverte.
+  await m.regles.terminer(a.nom);
+  await m.agents.eteindre(a.nom);
+  assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
+  assert.equal(m.alertes().filter((t) => t === "compte-rendu-incomplet").length, 2);
+  const faits = path.join(a.f.mission, "faits.json");
+  ecrireJson(faits, { ...lireJson(faits), etat: "en-cloture" });
+  new Regles({ lieux: m.l, agents: m.agents, emettre: () => {} }).auDemarrage();
   assert.equal(m.regles.faits(a.etat()).etat, "ouverte");
 });
 

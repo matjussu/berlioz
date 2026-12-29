@@ -50,6 +50,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   ecrireJson(l.service, { port: fenetres.port, jeton });
   const minuterie = setInterval(vider, 5000);
 
+  regles.auDemarrage();
   const reprise = agents.reprendreTous();
   return {
     port: fenetres.port, jeton, agents, reprise,

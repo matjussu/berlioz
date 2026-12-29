@@ -171,6 +171,9 @@ export class Regles {
   // Le programme d'un agent a disparu.
   fin(fiche) {
     if (fiche.type === "equipier") this.#noterEquipier(fiche, fiche.etat === "interrompu" ? "interrompu" : "rendu");
+    if (fiche.etat === "eteint" && this.#clotures.has(fiche.nom)) {
+      this.#renoncer(fiche, "compte-rendu-incomplet", { manque: titresManquants(this.#lire(fiche)) });
+    }
     if (fiche.etat !== "interrompu" || !fiche.mission || this.estClose(fiche)) return;
     this.#oublierCloture(fiche.nom);
     this.#changerFaits(fiche, () => ({ etat: "interrompue" }));
@@ -215,13 +218,14 @@ export class Regles {
     const minuterie = setTimeout(() => this.#renoncer(fiche, "compte-rendu-incomplet", { manque: titresManquants(this.#lire(fiche)) }), CLOTURE_MS);
     minuterie.unref();
     this.#clotures.set(nom, { vue: false, minuterie });
+    this.#changerFaits(fiche, () => ({ etat: "en-cloture" }));
     try {
       fiche = await this.agents.rallumer(nom);
     } catch (e) {
-      this.#oublierCloture(nom);
+      this.#rouvrir(fiche);
       throw e;
     }
-    this.prevenir(nom, demandeCompteRendu(this.#md(fiche))).then((remis) => { if (!remis) this.#oublierCloture(nom); });
+    this.prevenir(nom, demandeCompteRendu(this.#md(fiche))).then((remis) => { if (!remis && this.#clotures.has(nom)) this.#rouvrir(fiche); });
   }
 
   #oublierCloture(nom) {
@@ -229,9 +233,19 @@ export class Regles {
     this.#clotures.delete(nom);
   }
 
+  #rouvrir(fiche) {
+    this.#oublierCloture(fiche.nom);
+    this.#changerFaits(fiche, () => ({ etat: "ouverte" }));
+  }
+
+  // Une cloture demandee avant un redemarrage du service n'est plus suivie par personne.
+  auDemarrage() {
+    for (const f of this.agents.fiches()) if (this.faits(f)?.etat === "en-cloture") this.#rouvrir(f);
+  }
+
   // La mission reste ouverte : l'utilisateur est alerte et peut redemander la cloture.
   #renoncer(fiche, type, plus) {
-    this.#oublierCloture(fiche.nom);
+    this.#rouvrir(fiche);
     this.emettre("alerte", { type, agent: this.agents.fiche(fiche.nom), ...plus });
   }
 

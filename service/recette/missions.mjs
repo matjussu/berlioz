@@ -105,6 +105,7 @@ await b.jouer(async () => {
   await repos(PRINCIPAL);
   await f.demander("terminal.frappe", { nom: PRINCIPAL, donnees: "mon brouillon" });
   await f.demander("mission.terminer", { agent: A });
+  verifier((await lire()).faits.etat === "en-cloture", "clôture en cours, lisible par toute fenêtre");
   verifier(await f.attendreEtat(A, "eteint", 90_000), "agent éteint");
   verifier(await f.attendreEtat(E, "eteint", 10_000), "équipier éteint");
   m = await lire();
