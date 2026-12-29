@@ -258,6 +258,8 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 
 ## 11. Aujourd'hui
 
+L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actuel : Aujourd'hui (agenda), Emails, Notes, et dessous la barre de liens.
+
 - Agenda : une adresse privée de calendrier (format ICS), lue par le service.
 - Emails : une boîte en lecture seule (IMAP) avec un mot de passe d'application ; Berlioz montre le nombre de non lus et les derniers objets.
 - Les secrets vont dans le trousseau du système, jamais dans un fichier du projet. **À essayer** (chantier 3).
@@ -286,7 +288,9 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `capot.lire { agent }` | fichiers lus au démarrage, MCP, skills, harnais | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions | 4 |
-| `reglages.lire`, `reglages.ecrire` | `berlioz.json` | 6 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil) | 1 |
+| `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
+| `aujourdhui.lire` | l'agenda du jour et les derniers emails (section 11), ou pour chacun `{ connecte: false }` | 3 |
 
 - `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
 - Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.
@@ -299,6 +303,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
+| `notes.change { notes }` | les notes ont changé |
 | `alerte { type, agent }` | mission interrompue |
 
 ## 13. Dans le dépôt
