@@ -304,6 +304,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `notes.change { notes }` | les notes ont changé |
+| `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
 | `alerte { type, agent }` | mission interrompue |
 
 ## 13. Dans le dépôt
