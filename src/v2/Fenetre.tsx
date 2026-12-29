@@ -1,0 +1,184 @@
+// La fenêtre : la barre haute, l'accueil, et les fiches ouvertes à droite.
+
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { InterrupteurTheme } from "@/components/roster/InterrupteurTheme";
+import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
+import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
+import { Accueil } from "./Accueil";
+import { estAllume } from "./agents";
+import type { Prise } from "./client";
+import { connexionDeLaPage } from "./connexion";
+import { Dock } from "./Dock";
+import type { Quota } from "./types";
+import { useService } from "./useService";
+
+const CLE_DOCK = "berlioz.v2.dock";
+/** Une fiche porte un terminal : à 860, il offre une centaine de colonnes. */
+const LARGEUR_FICHE = 860;
+
+function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
+  if (pct == null) return null;
+  return (
+    <div className="flex flex-none items-center gap-2.5 border-l border-rk-line px-3 first:border-l-0">
+      <span className="rk-libelle-fin whitespace-nowrap">{libelle}</span>
+      <span aria-hidden className="v2-jauge v2-jauge--hachure">
+        <i style={{ transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }} />
+      </span>
+      <span className="text-[12px] font-bold text-rk-bright">{Math.round(pct)} %</span>
+    </div>
+  );
+}
+
+function BarreHaute({ allumes, quota, exemple }: { allumes: number | null; quota: Quota | null; exemple: boolean }) {
+  return (
+    <header className="flex h-[72px] flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
+      <div className="flex flex-none items-center border-r border-rk-line px-4 min-[1180px]:px-6">
+        <MarqueBerlioz taille={40} logotype="auto" />
+      </div>
+      <nav className="flex flex-none items-stretch" aria-label="Navigation principale">
+        <button
+          type="button"
+          aria-current="page"
+          className="border-r border-rk-line bg-rk-act px-3 text-[11px] font-bold tracking-[0.14em] text-rk-act-fg uppercase min-[1280px]:px-[22px]"
+        >
+          Accueil
+        </button>
+      </nav>
+      <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
+        {exemple && <span className="v2-exemple">Données d'exemple</span>}
+        {quota && (
+          <>
+            <JaugeQuota libelle="5 H" pct={quota.cinq_heures_pct} />
+            <JaugeQuota libelle="Semaine" pct={quota.semaine_pct} />
+          </>
+        )}
+      </div>
+      <InterrupteurTheme />
+      {allumes !== null && (
+        <div className="flex flex-none items-center border-l border-rk-line px-4 min-[1280px]:px-5">
+          <span className="flex items-baseline gap-2 whitespace-nowrap">
+            <span className="text-[17px] font-bold tracking-[-0.03em] text-rk-bright">{allumes}</span>
+            <span className="rk-libelle-fin">{allumes > 1 ? "allumés" : "allumé"}</span>
+          </span>
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** Le service n'a jamais répondu : on le dit, et on laisse régler la prise. */
+function Injoignable() {
+  const page = connexionDeLaPage();
+  const regler = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const q = new URLSearchParams();
+    for (const cle of ["port", "jeton"]) {
+      const v = String(f.get(cle) ?? "").trim();
+      if (v) q.set(cle, v);
+    }
+    window.location.search = q.toString();
+  };
+  return (
+    <main data-surface="injoignable" className="rk-fade flex flex-1 items-center justify-center px-10">
+      <form onSubmit={regler} className="rk-carte rk-ombre-dure flex w-full max-w-[56ch] flex-col">
+        <div className="flex items-center gap-3 border-b border-rk-rule px-5 py-3">
+          <span aria-hidden className="size-[10px] flex-none bg-rk-accent" />
+          <h1 className="rk-libelle-fort">Le service ne répond pas</h1>
+        </div>
+        <p className="rk-prose rk-prose-fort px-5 pt-4">
+          Tes agents vivent dans le service, pas dans cette fenêtre. Elle se rebranche seule dès qu'il répond.
+        </p>
+        <div className="flex items-end gap-3 px-5 py-4">
+          <label className="v2-reglage w-[110px]">
+            <span className="v2-etiquette">Port</span>
+            <input name="port" inputMode="numeric" defaultValue={page.port ?? ""} placeholder="8791" className="rk-champ" />
+          </label>
+          <label className="v2-reglage flex-1">
+            <span className="v2-etiquette">Jeton</span>
+            <input name="jeton" type="password" autoComplete="off" defaultValue={page.jeton ?? ""} className="rk-champ" />
+          </label>
+          <button type="submit" className="rk-btn-2">
+            Essayer
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}
+
+export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
+  const service = useService(prise);
+  const { agents, liaison, quota, erreur } = service;
+  const [dock, setDock] = useState<EtatDock>(dockVide);
+  const [largeur, setLargeur] = useState(LARGEUR_FICHE);
+  const [restaure, setRestaure] = useState(false);
+  const [ouverture, setOuverture] = useState(false);
+
+  // Les fiches ouvertes reviennent avec la fenêtre, une fois les agents connus.
+  useEffect(() => {
+    if (restaure || !agents) return;
+    const brut = localStorage.getItem(CLE_DOCK);
+    if (brut) {
+      const lu = lireDock(brut, agents.filter((a) => a.etat !== "eteint").map((a) => a.nom));
+      setDock(lu.dock);
+      setLargeur(lu.largeur);
+    }
+    setRestaure(true);
+  }, [restaure, agents]);
+  useEffect(() => {
+    if (restaure) localStorage.setItem(CLE_DOCK, serialiserDock(dock, largeur));
+  }, [restaure, dock, largeur]);
+
+  const ouvrirLaFiche = useCallback((nom: string) => setDock((d) => ouvrirFiche(d, nom).dock), []);
+  const fermerLaFiche = useCallback((nom: string) => setDock((d) => fermerFiche(d, nom)), []);
+
+  const ouvrirUnAgent = async () => {
+    setOuverture(true);
+    const fiche = await service.ouvrir();
+    setOuverture(false);
+    if (fiche) ouvrirLaFiche(fiche.nom);
+  };
+
+  return (
+    <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
+      <BarreHaute allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
+      {agents && liaison === "coupe" && (
+        <p role="status" className="v2-bandeau">
+          Le service ne répond plus. Ce que tu vois date de la coupure.
+        </p>
+      )}
+      {erreur && liaison === "branche" && (
+        <p role="alert" className="v2-bandeau">
+          {erreur}
+          <button type="button" onClick={service.oublierErreur} className="v2-lien">
+            fermer
+          </button>
+        </p>
+      )}
+      {agents ? (
+        <div className="relative flex min-h-0 flex-1">
+          <Accueil
+            agents={agents}
+            ouverture={ouverture}
+            onOuvrir={ouvrirLaFiche}
+            onNouveau={() => void ouvrirUnAgent()}
+          />
+          <Dock
+            dock={dock}
+            largeur={largeur}
+            agents={agents}
+            service={service}
+            onOuvrir={ouvrirLaFiche}
+            onFermer={fermerLaFiche}
+            onLargeur={setLargeur}
+          />
+        </div>
+      ) : liaison === "coupe" ? (
+        <Injoignable />
+      ) : (
+        <main className="flex-1" />
+      )}
+    </div>
+  );
+}
