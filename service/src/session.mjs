@@ -12,10 +12,12 @@ const AGENT = "eu.berlioz.service";
 const cite = (t, commande = false) => `"${String(t).replace(/[\\"]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", commande ? "$$$$" : "$")}"`;
 const xml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-// La session du bureau ne connait ni le Node ni le Claude Code installes dans le dossier personnel : le
-// PATH du moment ou l'utilisateur pose le demarrage est garde.
+// Le PATH et le dossier personnel du moment ou l'utilisateur pose le demarrage sont gardes : la session du
+// bureau peut en avoir d'autres. Mesure du 29/12/2026 : son HOME menait a un autre `.claude`, dont la
+// connexion avait expire, et chaque agent s'ouvrait sur « Login expired ».
 const variables = ({ dossier, port, env }) => ({
-  PATH: env.PATH, BERLIOZ_DOSSIER: path.resolve(dossier), BERLIOZ_PORT: String(port),
+  HOME: env.HOME || os.homedir(), PATH: env.PATH, ...(env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR } : {}),
+  BERLIOZ_DOSSIER: path.resolve(dossier), BERLIOZ_PORT: String(port),
   ...(env.BERLIOZ_FENETRE ? { BERLIOZ_FENETRE: path.resolve(env.BERLIOZ_FENETRE) } : {}),
 });
 

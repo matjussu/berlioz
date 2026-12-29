@@ -63,7 +63,7 @@ test("demarrer : ce qui manque est dit en une phrase", async () => {
   assert.deepEqual([r.code, new RegExp(`le port ${m.env.BERLIOZ_PORT} est déjà pris`).test(r.dit)], [1, true], r.dit);
 });
 
-const PIEGE = { dossier: "/tmp/a b/100%/$HOME \"x\"&<y>", port: 8791, env: { PATH: "/opt/n o/bin:/usr/bin" } };
+const PIEGE = { dossier: "/tmp/a b/100%/$HOME \"x\"&<y>", port: 8791, env: { PATH: "/opt/n o/bin:/usr/bin", HOME: "/home/a b" } };
 
 test("session : l'unite systemd est acceptee, chemins difficiles compris", (t) => {
   const f = path.join(neuf(), "berlioz.service");
@@ -77,13 +77,14 @@ test("session : l'unite systemd est acceptee, chemins difficiles compris", (t) =
   const faux = path.join(neuf(), "berlioz.service");
   fs.writeFileSync(faux, uniteSystemd(PIEGE).replace(/^ExecStart=.*$/m, "ExecStart=/absent/node x"));
   assert.notEqual(verifier(faux).status, 0);
+  assert.ok(uniteSystemd(PIEGE).includes('Environment="HOME=/home/a b"'));
   assert.ok(uniteSystemd(PIEGE).includes('Environment="BERLIOZ_DOSSIER=/tmp/a b/100%%/$HOME \\"x\\"&<y>"'));
 });
 
 test("session : l'agent launchd se relit tel quel", () => {
   const lu = JSON.parse(execFileSync("python3", ["-I", "-c", "import plistlib,sys,json; print(json.dumps(plistlib.loads(sys.stdin.buffer.read())))"], { input: agentLaunchd(PIEGE), encoding: "utf8" }));
   assert.deepEqual(lu.ProgramArguments, [process.execPath, PROGRAMME]);
-  assert.deepEqual(lu.EnvironmentVariables, { PATH: PIEGE.env.PATH, BERLIOZ_DOSSIER: PIEGE.dossier, BERLIOZ_PORT: "8791" });
+  assert.deepEqual(lu.EnvironmentVariables, { HOME: PIEGE.env.HOME, PATH: PIEGE.env.PATH, BERLIOZ_DOSSIER: PIEGE.dossier, BERLIOZ_PORT: "8791" });
   assert.deepEqual([lu.RunAtLoad, lu.KeepAlive], [true, { SuccessfulExit: false }]);
 });
 
