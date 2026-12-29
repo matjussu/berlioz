@@ -309,6 +309,8 @@ type Depart = {
   terminal?: (colonnes: number) => string;
   /** Posé par un scénario : reçoit ce que le terminal envoie à l'agent. */
   frappes?: string[];
+  /** Pareil pour les images collées, en base64. */
+  images?: string[];
   reglages?: (r: Reglages) => Reglages;
   cartes?: Record<string, { x: number; y: number }>;
   notes?: Note[] | ((l: Note[]) => Note[]);
@@ -569,6 +571,10 @@ export function priseExemple(): Prise {
         return { version: "0", dossier: "/home/example/Berlioz", harnais: [{ nom: "claude-code", version: claude, minimum: "2.1.232", convient: claude === "2.1.358" }] };
       case "terminal.attacher":
         return { tampon: (depart.terminal ?? ecran)(Number(p.colonnes)) };
+      case "image.coller":
+        depart.images?.push(String(p.base64));
+        dire({ event: "terminal.sortie", params: { nom: p.nom, donnees: "[Image #1] " } });
+        return { chemin: `/home/example/Berlioz/agents/${p.nom}/images/example.png` };
       case "terminal.frappe":
         depart.frappes?.push(String(p.donnees));
         dire({ event: "terminal.sortie", params: { nom: p.nom, donnees: p.donnees === "\x7f" ? "\b \b" : p.donnees } });

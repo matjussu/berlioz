@@ -17,6 +17,8 @@ const SABOTAGES = {
   coller: ["if (!MAC &&", "if (false &&"],
   mac: ["if (!MAC &&", "if ("],
   image: ['startsWith("image/")', 'startsWith("rien/")'],
+  taille: ["image.size > IMAGE_MAX", "false"],
+  entree: ["refColle.current && donnees", "false && donnees"],
   selection: [" && term.hasSelection()", ""],
   option: ["macOptionClickForcesSelection: true", "macOptionClickForcesSelection: false"],
 };
@@ -44,7 +46,7 @@ async function ouvrir({ mac = false } = {}) {
   });
   await page.addInitScript(({ mac, rejoue }) => {
     if (mac) Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
-    window.berliozDepart = { frappes: [], terminal: () => `une ligne\r\n${rejoue}tampon rejoué\r\n` };
+    window.berliozDepart = { frappes: [], images: [], terminal: () => `une ligne\r\n${rejoue}tampon rejoué\r\n` };
   }, { mac, rejoue: osc(base64("vieille copie")) });
   await page.goto(`${BASE}/v2.html?exemple`);
   await page.evaluate(() => navigator.clipboard.writeText("avant"));
@@ -62,6 +64,19 @@ async function ouvrir({ mac = false } = {}) {
       await page.evaluate((d) => window.berliozExemple.annoncer("terminal.sortie", { nom: "shop-5", donnees: d }), `${donnees}${marque}\r\n`);
       await page.locator(".xterm-rows", { hasText: marque }).waitFor();
       await page.waitForTimeout(150);
+    },
+    images: () => page.evaluate(() => window.berliozDepart.images),
+    avis: async () => ((await page.locator(".v2-avis").count()) ? page.locator(".v2-avis").innerText() : ""),
+    /** Un collage fabriqué, pour choisir la taille du fichier. */
+    async coller(taille, texte) {
+      await page.evaluate(({ taille, texte }) => {
+        window.berliozDepart.images.length = 0;
+        const d = new DataTransfer();
+        d.items.add(new File([new Uint8Array(taille)], "image.png", { type: "image/png" }));
+        if (texte) d.setData("text/plain", texte);
+        document.querySelector(".xterm-helper-textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+      }, { taille, texte });
+      await page.waitForTimeout(200);
     },
     copie: () => page.evaluate(() => navigator.clipboard.readText()),
     poser: (texte) => page.evaluate((t) => navigator.clipboard.writeText(t), texte),
@@ -112,14 +127,30 @@ try {
   const colle = await t.frappes("Control+v");
   check(colle === "collé au clavier", `Ctrl+V colle le texte (${JSON.stringify(colle)})`);
 
-  await t.page.evaluate(async () => {
+  const envoyee = await t.page.evaluate(async () => {
     const toile = Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
     toile.getContext("2d").fillRect(0, 0, 4, 4);
     const image = await new Promise((r) => toile.toBlob(r, "image/png"));
     await navigator.clipboard.write([new ClipboardItem({ "image/png": image })]);
   });
-  const image = await t.frappes("Control+v");
-  check(image === "\x16", `Ctrl+V sur une image envoie la touche à Claude Code (${JSON.stringify(image)})`);
+  const touches = await t.frappes("Control+v");
+  // Le navigateur réencode l'image en la copiant : on vérifie que c'est un PNG entier, sans préfixe.
+  const images = await t.images();
+  const octets = Buffer.from(images[0] ?? "", "base64");
+  check(images.length === 1 && octets.subarray(1, 4).toString() === "PNG" && octets.subarray(-8, -4).toString() === "IEND" && touches === "", `Ctrl+V sur une image l'envoie au service, entière, et rien au terminal (${images.length} image, ${octets.length} octets, ${JSON.stringify(touches)})`);
+
+  await t.coller(10 * 1024 * 1024 + 1);
+  check(/too big: Berlioz takes up to 10 MB/.test(await t.avis()) && (await t.images()).length === 0, `une image trop lourde n'est pas envoyée, et la fenêtre le dit (${await t.avis()})`);
+  await t.coller(10 * 1024 * 1024);
+  await t.page.waitForFunction(() => window.berliozDepart.images.length === 1);
+  check((await t.avis()) === "", "à la limite exacte, elle part, et l'avis d'avant s'efface");
+  await t.coller(10, "du texte");
+  check((await t.images()).length === 0, "une copie qui porte aussi du texte colle le texte, pas l'image");
+  await t.page.evaluate(() => (window.berliozDepart.refus = { "image.coller": "A question or a menu is open in the terminal of shop-5. Answer it or close it, then paste the image again." }));
+  await t.coller(10);
+  await t.page.locator(".v2-avis").waitFor();
+  check(/^A question or a menu is open in the terminal of shop-5\./.test(await t.avis()), "le refus du service se lit tel quel");
+  await t.page.evaluate(() => (window.berliozDepart.refus = {}));
 
   await t.poser("avant");
   await t.page.evaluate(() => addEventListener("keydown", (e) => e.code === "KeyC" && (window.retenue = e.defaultPrevented)));
@@ -135,6 +166,18 @@ try {
   check(t.erreurs.length === 0, `aucune erreur dans la page (${t.erreurs[0] ?? 0})`);
 } finally {
   await t.close();
+}
+
+const a = await ouvrir();
+try {
+  await a.page.evaluate(() => (window.berliozDepart.muets = ["image.coller"]));
+  await a.coller(10);
+  await a.page.locator(".v2-terminal-colle").waitFor();
+  const entree = await a.frappes("Enter");
+  const lettre = await a.frappes("a");
+  check(entree === "" && lettre === "a", `pendant l'envoi, l'attente se voit, on écrit, et Entrée ne part pas sans l'image (${JSON.stringify([entree, lettre])})`);
+} finally {
+  await a.close();
 }
 
 const m = await ouvrir({ mac: true });

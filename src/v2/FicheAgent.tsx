@@ -394,7 +394,7 @@ export function FicheAgent({
       <div role="tabpanel" id="panneau-fiche" aria-labelledby={`onglet-${onglet}`} className="v2-panneau-fiche">
       {onglet === "terminal" ? (
         <>
-          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} prendre={() => !auClavier.current} />
+          <Terminal ref={refTerminal} nom={agent.nom} client={service.client} liaison={service.liaison} prendre={() => !auClavier.current} onAvis={setAvis} />
           {avis && (
             <p role="status" className="v2-avis">
               {avis}

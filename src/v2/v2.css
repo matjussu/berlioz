@@ -335,6 +335,9 @@ p.v2-terminer { justify-content: flex-start; }
  * compterait la marge comme des colonnes. Fond fixe, le même dans les deux modes. */
 .v2-terminal { position: relative; flex: 1; min-height: 0; padding: 14px 6px 8px 18px; background: #171614; }
 .v2-terminal-boite { height: 100%; }
+/* Par-dessus, pour ne pas changer la taille du terminal ; en retard, une petite image ne le montre pas. */
+.v2-terminal-colle { position: absolute; inset: 0 0 auto auto; z-index: 2; padding: 6px 14px; background: #ECECE8; font-size: 12.5px; color: #171614; animation: v2-paraitre 0s .3s both; }
+@keyframes v2-paraitre { from { visibility: hidden; } }
 .v2-terminal-erreur { position: absolute; inset: 14px 18px auto; z-index: 2; font-size: 12.5px; color: #ECECE8; }
 .v2-avis {
   display: flex;

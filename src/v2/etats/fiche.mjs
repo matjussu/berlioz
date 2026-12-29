@@ -9,6 +9,14 @@ const sur = (nom, onglet, puis) => async (page) => {
 };
 /** Le terminal attaché : il a pris le clavier. */
 const auClavier = (page) => page.locator(".xterm-helper-textarea:focus").waitFor({ state: "attached" });
+const collerImage = (taille) => async (page) => {
+  await auClavier(page);
+  await page.evaluate((n) => {
+    const d = new DataTransfer();
+    d.items.add(new File([new Uint8Array(n)], "image.png", { type: "image/png" }));
+    document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+  }, taille);
+};
 const clic = (selecteur) => (page) => page.locator(selecteur).first().click();
 const bouton = (nom) => (page) => page.getByRole("button", { name: nom }).first().click();
 const descendre = async (page) => {
@@ -60,6 +68,9 @@ export const etats = [
   { nom: "contexte-presque-plein", depart: () => ({ agents: (l) => l.map((a) => (a.nom === "app-1" ? { ...a, jauge: { ...a.jauge, contexte_pct: 96 } } : a)) }), poser: sur("app-1"), voir: '[data-chiffre="contexte"]', montre: "96 % : le dessin ne change pas à l'approche de la limite.", vrai: "Une longue mission." },
   { nom: "modele-changer", poser: sur("shop-5", null, async (p) => { await p.getByRole("button", { name: "change the model" }).click(); await p.waitForTimeout(600); }), voir: ".v2-pied", montre: "« change » tape /model dans le terminal. Le vrai Claude Code y ouvre son sélecteur, pas le faux.", vrai: "« change »." },
   { nom: "modele-pas-parti", depart: () => ({ refus: { "terminal.frappe": "shop-5 is off. Turn it on first." } }), poser: sur("shop-5", null, async (p) => { await p.getByRole("button", { name: "change the model" }).click(); }), voir: ".v2-avis", montre: "La commande n'est pas partie : une phrase le dit sous le terminal.", vrai: "Une question est ouverte dans le terminal, ou une ligne y est déjà commencée." },
+  { nom: "image-en-cours", depart: () => ({ muets: ["image.coller"] }), poser: sur("shop-5", null, collerImage(10)), voir: ".v2-terminal-colle", montre: "Une image collée part vers le service. Entrée attend qu'elle soit posée.", vrai: "Ctrl+V sur une image lourde : quelques secondes." },
+  { nom: "image-refusee", depart: () => ({ refus: { "image.coller": "A question or a menu is open in the terminal of shop-5. Answer it or close it, then paste the image again." } }), poser: sur("shop-5", null, collerImage(10)), voir: ".v2-avis", montre: "Le service n'a pas pris l'image : sa phrase, telle quelle, sous le terminal.", vrai: "Une question est ouverte, l'agent est éteint, ou le format n'est pas pris." },
+  { nom: "image-trop-lourde", poser: sur("shop-5", null, collerImage(11 << 20)), voir: ".v2-avis", montre: "L'image dépasse 10 Mo : elle n'est pas envoyée.", vrai: "Une très grande capture." },
 
   { famille: "Mission" },
   { nom: "mission", variantes: [SOMBRE, PETIT], poser: sur("shop-5", "Mission"), voir: "[data-tache]", montre: "La fiche de mission. Chaque bloc dit qui l'écrit : l'agent ou Berlioz.", vrai: "L'onglet Mission." },
