@@ -1,8 +1,9 @@
 // Les automatisations : j'écris une phrase, Berlioz montre ce qu'il a compris, je
 // confirme ou je corrige. Rien ne se crée avant.
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
+import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { DELAI_LONG } from "./client";
 import { JOURS, MINUTES_MIN, dernierPassage, enChamps, lireChamps, phraseDe, rendezVous, soude, type Champs } from "./horaire";
 import type { Automatisation, Cible, Compris, FicheAgent, Horaire, ResumeProjet } from "./types";
@@ -35,12 +36,16 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
   const noms = agents.filter((a) => a.type !== "equipier").map((a) => a.nom);
   const lu = lireChamps(c);
   const manque = "manque" in lu ? lu.manque : null;
+  const cadre = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (focusPerdu()) cadre.current?.querySelector<HTMLElement>("button")?.focus();
+  }, []);
   const valider = async (e: FormEvent) => {
     e.preventDefault();
     if (!("manque" in lu)) setRefus(await onValider(lu));
   };
   return (
-    <form noValidate onSubmit={(e) => void valider(e)} data-correction="" className="v2-correction">
+    <form ref={cadre} noValidate onSubmit={(e) => void valider(e)} onKeyDown={surEchap(onAnnuler)} data-correction="" className="v2-correction">
       <fieldset>
         <legend className="v2-etiquette">Quand</legend>
         <div className="v2-correction-ligne">
@@ -117,7 +122,7 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
         <button type="button" onClick={onAnnuler} className="rk-btn-2">
           Annuler
         </button>
-        {manque && <span data-manque="" className="v2-rien">{manque}</span>}
+        {manque && <span role="status" data-manque="" className="v2-rien">{manque}</span>}
       </div>
     </form>
   );
@@ -129,6 +134,7 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
   const [compris, setCompris] = useState<Compris | null>(null);
   const [corrige, setCorrige] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
+  const champ = useRetour<HTMLTextAreaElement>(lecture || !!compris);
   const lire = async (e: FormEvent) => {
     e.preventDefault();
     if (!phrase.trim() || lecture) return;
@@ -166,6 +172,8 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
           <label className="v2-reglage v2-phrase">
             <span className="v2-etiquette">Ta phrase</span>
             <textarea
+              ref={champ}
+              data-champ="phrase"
               rows={2}
               value={phrase}
               disabled={lecture || !!compris}
@@ -182,8 +190,8 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
         </form>
         {refus && <p role="alert" className="v2-refus">{refus}</p>}
         {compris && (
-          <div data-compris="" className="v2-proposition">
-            <h3>Ce que Berlioz a compris</h3>
+          <div data-compris="" role="group" aria-labelledby="compris-titre" onKeyDown={surEchap(() => setCompris(null))} className="v2-proposition">
+            <h3 id="compris-titre">Ce que Berlioz a compris</h3>
             {compris.problemes.map((p) => (
               <p key={p} className="v2-refus">{p}</p>
             ))}
@@ -198,9 +206,9 @@ function Nouvelle({ agents, projets, service }: { agents: FicheAgent[]; projets:
               />
             ) : (
               <>
-                <p className="v2-compris">{soude(compris.en_clair ?? "")}</p>
+                <p id="compris-dit" className="v2-compris">{soude(compris.en_clair ?? "")}</p>
                 <div className="v2-correction-ligne">
-                  <button type="button" data-action="confirmer" onClick={() => void creer(prete, compris.phrase).then(setRefus)} className="rk-btn-2 v2-btn-plein">
+                  <button type="button" autoFocus aria-describedby="compris-dit" data-action="confirmer" onClick={() => void creer(prete, compris.phrase).then(setRefus)} className="rk-btn-2 v2-btn-plein">
                     C'est ça, créer
                   </button>
                   <button type="button" data-action="corriger" onClick={() => setCorrige(true)} className="rk-btn-2">
@@ -227,13 +235,16 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
       () => null,
       (e: Error) => e.message,
     );
+  const modifier = useRetour<HTMLButtonElement>(geste === "modifier");
+  const supprimer = useRetour<HTMLButtonElement>(geste === "supprimer");
+  const id = useId();
   const faire = (verbe: string, plus?: object) => void demander(verbe, plus).then(setRefus);
   const dernier = a.passages[a.passages.length - 1];
   return (
     <li data-automatisation={a.slug} data-active={a.active} className="v2-automatisation">
       <div className="v2-automatisation-tete">
-        <p className="v2-automatisation-phrase">{a.phrase || phraseDe(a)}</p>
-        <button type="button" role="switch" aria-checked={a.active} aria-label={`Automatisation ${a.slug}`} onClick={() => faire("modifier", { active: !a.active })} className="v2-bascule">
+        <p id={id} className="v2-automatisation-phrase">{a.phrase || phraseDe(a)}</p>
+        <button type="button" role="switch" aria-checked={a.active} aria-labelledby={id} onClick={() => faire("modifier", { active: !a.active })} className="v2-bascule">
           {a.active ? "Active" : "En pause"}
         </button>
       </div>
@@ -264,14 +275,14 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
           </dl>
           {dernier?.reussi === false && dernier.pourquoi && <p className="v2-refus">{dernier.pourquoi}</p>}
           <p className="v2-automatisation-fait">{soude(a.en_clair)}</p>
-          <div className="v2-automatisation-gestes">
+          <div role="group" aria-labelledby={id} onKeyDown={geste ? surEchap(() => setGeste(null)) : undefined} className="v2-automatisation-gestes">
             {geste === "supprimer" ? (
               <>
-                <span>Supprimer pour de bon ?</span>
+                <span id={`${id}-sur`}>Supprimer pour de bon ?</span>
                 <button type="button" data-action="supprimer-oui" onClick={() => faire("supprimer")} className="v2-lien">
                   oui, supprimer
                 </button>
-                <button type="button" onClick={() => setGeste(null)} className="v2-lien">
+                <button type="button" autoFocus aria-describedby={`${id}-sur`} onClick={() => setGeste(null)} className="v2-lien">
                   non
                 </button>
               </>
@@ -280,10 +291,10 @@ function Une({ a, t, agents, projets, service }: { a: Automatisation; t: number;
                 <button type="button" data-action="lancer" disabled={a.en_cours} onClick={() => faire("lancer")} className="v2-lien">
                   lancer maintenant
                 </button>
-                <button type="button" data-action="modifier" onClick={() => setGeste("modifier")} className="v2-lien">
+                <button ref={modifier} type="button" data-action="modifier" onClick={() => setGeste("modifier")} className="v2-lien">
                   modifier
                 </button>
-                <button type="button" data-action="supprimer" onClick={() => setGeste("supprimer")} className="v2-lien">
+                <button ref={supprimer} type="button" data-action="supprimer" onClick={() => setGeste("supprimer")} className="v2-lien">
                   supprimer
                 </button>
               </>
@@ -300,6 +311,12 @@ export function Automatisations({ agents, service }: { agents: FicheAgent[]; ser
   const { t } = useHeureMinute();
   const { valeur: liste, erreur } = useLecture<Automatisation[]>(service, "automatisations.lister", "{}", "automatisations.change");
   const { valeur: projets = [] } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", "projets.change");
+  const n = liste?.length ?? 0;
+  const avant = useRef(n);
+  useEffect(() => {
+    if (n < avant.current && focusPerdu()) document.querySelector<HTMLElement>('[data-champ="phrase"]')?.focus();
+    avant.current = n;
+  }, [n]);
   if (erreur) return <p role="alert" className="v2-vide">{erreur}</p>;
   if (!liste) return null;
   return (

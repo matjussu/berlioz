@@ -1,11 +1,12 @@
 // Le ciel de l'accueil : l'heure, et les cartes Aujourd'hui, Emails et Notes, avec
 // les classes de l'app actuelle.
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { etatCiel, variablesCiel } from "@/lib/ciel.mjs";
 import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { formatDateLongue, libelleFuseau, plageCreneau, statutCreneau } from "@/lib/tableau-de-bord.mjs";
+import { focusPerdu, useRetour } from "./clavier";
 import { jour } from "./projets-lecture";
 import type { Agenda, Aujourdhui, Emails, Note, SourceDuJour } from "./types";
 
@@ -109,6 +110,14 @@ const nonLus = (n: number) => (n === 0 ? "tout est lu" : n === 1 ? "1 non lu" : 
 function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes }) {
   const [ouvert, setOuvert] = useState(false);
   const [texte, setTexte] = useState("");
+  const nouvelle = useRetour<HTMLButtonElement>(ouvert);
+  // Une note retirée emporte son bouton.
+  const n = notes?.length ?? 0;
+  const avant = useRef(n);
+  useEffect(() => {
+    if (n < avant.current && focusPerdu()) nouvelle.current?.focus();
+    avant.current = n;
+  }, [n, nouvelle]);
   const fermer = () => {
     setOuvert(false);
     setTexte("");
@@ -147,7 +156,7 @@ function Notes({ notes, gestes }: { notes: Note[] | null; gestes: GestesNotes })
       {notes && (
         <div className="rk-ciel-pied">
           {!ouvert ? (
-            <button type="button" onClick={() => setOuvert(true)} className="rk-ciel-fantome">
+            <button ref={nouvelle} type="button" onClick={() => setOuvert(true)} className="rk-ciel-fantome">
               + Nouvelle tâche
             </button>
           ) : (

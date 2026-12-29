@@ -1,16 +1,16 @@
-// DONNÉES D'EXEMPLE, pour dessiner la fenêtre sans le service (?exemple). Elles
-// ne prouvent rien : la jauge est relevée sur un vrai Claude Code (essai du
-// 28/12/2026, statut-essai-b.json), les fiches et le terminal sont écrits à la main.
+// DONNÉES D'EXEMPLE, pour dessiner la fenêtre sans le service (?exemple) et pour les images
+// du README (images.mjs). Tout est inventé et rien ne prouve rien. Un inconnu les lira : ni
+// nom de personne, ni adresse, ni chemin d'une vraie machine.
 
 import type { Prise } from "../client";
 import { aQui, quand } from "../horaire";
 import type { Aujourdhui, Automatisation, Capot, Cible, Compris, FicheAgent, Geste, Horaire, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
-  contexte_pct: 9,
+  contexte_pct: 17,
   modele: "Opus 5.6",
   effort: "high",
-  quota: { cinq_heures_pct: 0, semaine_pct: 90 },
+  quota: { cinq_heures_pct: 23, semaine_pct: 41 },
 };
 
 const ilYA = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
@@ -38,22 +38,17 @@ function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
 
 const dossierMission = (nom: string) => `/exemple/missions/${nom}`;
 const AGENTS = (): FicheAgent[] => FICHES().map((a) => ({ ...a, mission: a.type === "travail" ? dossierMission(a.nom) : null }));
+const QUESTION = "Je mets la nouvelle page d'accueil en ligne, ou tu veux la relire avant ?";
 const FICHES = (): FicheAgent[] => [
-  fiche("ridkod-1", { projet: "ridkod", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 }, activite: gestes([9.4, L], [9.2, L], [8.9, L], [7.6, E], [7.1, E], [6.8, C], [5, L], [4.6, L], [3.1, E], [2.2, E], [1.4, L], [0.6, C]) }),
-  fiche("berlioz-1", { projet: "berlioz", etat: "travaille", attend: "berlioz-1.relecteur-1", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 }, activite: gestes([4, L], [3.8, L], [3.5, L], [2.9, D], [1.6, E], [1.2, E], [0.8, E]) }),
-  fiche("jarvis", { type: "principal", depuis: ilYA(26) }),
-  fiche("berlioz-1.claudette-1", { type: "equipier", parent: "berlioz-1", projet: "berlioz", depuis: ilYA(8), activite: gestes([9.8, L], [9.1, E], [8.7, E], [8.2, C]) }),
-  fiche("berlioz-1.relecteur-1", { type: "equipier", parent: "berlioz-1", projet: "berlioz", etat: "travaille", depuis: ilYA(2), activite: gestes([1.9, L], [1.7, L], [1.3, L], [0.9, L], [0.4, L]) }),
-  fiche("clairiere-2", {
-    projet: "clairiere",
-    etat: "t-attend",
-    depuis: ilYA(41),
-    activite: [],
-    question: "Je fusionne la branche des prépas, ou tu veux la relire avant ?",
-  }),
-  fiche("sans-projet-3", { depuis: ilYA(95) }),
-  fiche("berlioz-0", { projet: "berlioz", etat: "eteint", depuis: ilYA(3180), jauge: null }),
-  fiche("memoire-1", { projet: "memoire", etat: "interrompu", depuis: ilYA(18) }),
+  fiche("application-1", { projet: "application", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 }, activite: gestes([9.4, L], [9.2, L], [8.9, L], [7.6, E], [7.1, E], [6.8, C], [5, L], [4.6, L], [3.1, E], [2.2, E], [1.4, L], [0.6, C]) }),
+  fiche("boutique-5", { projet: "boutique", etat: "travaille", attend: "boutique-5.relecteur-1", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 }, activite: gestes([4, L], [3.8, L], [3.5, L], [2.9, D], [1.6, E], [1.2, E], [0.8, E]) }),
+  fiche("principal", { type: "principal", depuis: ilYA(26) }),
+  fiche("boutique-5.maquettiste-1", { type: "equipier", parent: "boutique-5", projet: "boutique", depuis: ilYA(8), activite: gestes([9.8, L], [9.1, E], [8.7, E], [8.2, C]) }),
+  fiche("boutique-5.relecteur-1", { type: "equipier", parent: "boutique-5", projet: "boutique", etat: "travaille", depuis: ilYA(2), activite: gestes([1.9, L], [1.7, L], [1.3, L], [0.9, L], [0.4, L]) }),
+  fiche("vitrine-2", { projet: "vitrine", etat: "t-attend", depuis: ilYA(41), activite: [], question: QUESTION }),
+  fiche("travail-3", { depuis: ilYA(95) }),
+  fiche("boutique-4", { projet: "boutique", etat: "eteint", depuis: ilYA(3180), jauge: null }),
+  fiche("rapport-1", { projet: "rapport", etat: "interrompu", depuis: ilYA(18) }),
 ];
 
 const heureLocale = (min: number) => {
@@ -83,54 +78,54 @@ function mission(agent: string, projet: string | null, min: number, s: Partial<S
 
 const close = (m: Mission, min: number): Mission => ({ ...m, faits: { ...m.faits!, etat: "close", close: ilYA(min) } });
 const MISSIONS = (): Record<string, Mission> => ({
-  "berlioz-1": mission("berlioz-1", "berlioz", 320, {
-    objectif: "Reprendre Berlioz : revoir les écrans et le moteur, cadrer la V1 avant tout développement.",
+  "boutique-5": mission("boutique-5", "boutique", 320, {
+    objectif: "Refaire la commande de la boutique : trois étapes au lieu de six, et un prix clair dès le panier.",
     taches: [
-      { etat: "fait", texte: "Remettre Berlioz en marche" },
-      { etat: "fait", texte: "Accueil et flotte" },
-      { etat: "en-cours", texte: "Fiche d'agent" },
-      { etat: "a-faire", texte: "Graphe" },
-      { etat: "a-faire", texte: "Projets et planning" },
-      { etat: "a-faire", texte: "Cadrage écrit de la V1" },
+      { etat: "fait", texte: "Relever où les clients abandonnent" },
+      { etat: "fait", texte: "Maquette en trois étapes" },
+      { etat: "en-cours", texte: "Page du panier" },
+      { etat: "a-faire", texte: "Adresse et livraison" },
+      { etat: "a-faire", texte: "Paiement" },
+      { etat: "a-faire", texte: "Essais sur téléphone" },
     ],
     journal: [
-      `${heureLocale(140)} : prototype côte à côte montré.`,
-      `${heureLocale(120)} : décision, le terminal reste tel quel pour la V1.`,
-      `${heureLocale(115)} : décision, l'agent rédige la règle, le principal la range.`,
+      `${heureLocale(140)} : deux maquettes du panier montrées côte à côte.`,
+      `${heureLocale(120)} : décision, les frais de livraison s'affichent dès le panier.`,
+      `${heureLocale(115)} : décision, on achète sans créer de compte.`,
     ],
     attente: { type: "agent", question: null, agent: "relecteur-1" },
-  }, [["berlioz-1.claudette-1", "prototype du terminal", "allume"], ["berlioz-1.relecteur-1", "relire le contrat", "allume"], ["berlioz-1.sonde-1", "mesurer la ligne d'état", "rendu"]]),
-  "ridkod-1": mission("ridkod-1", "ridkod", 75, {
-    objectif: "Corriger la reprise de leçon après une coupure du réseau.",
+  }, [["boutique-5.maquettiste-1", "maquette du panier", "allume"], ["boutique-5.relecteur-1", "relire la page du panier", "allume"], ["boutique-5.mesure-1", "mesurer le temps d'affichage", "rendu"]]),
+  "application-1": mission("application-1", "application", 75, {
+    objectif: "Ne plus perdre une saisie quand le réseau coupe.",
     taches: [
-      { etat: "fait", texte: "Reproduire la perte de progression" },
-      { etat: "en-cours", texte: "Garder la progression en attente dans `offline-queue.ts`" },
+      { etat: "fait", texte: "Reproduire la perte" },
+      { etat: "en-cours", texte: "Garder la saisie en attente dans `file-attente.ts`" },
       { etat: "a-faire", texte: "Rejouer sur un téléphone lent" },
     ],
     journal: [`${heureLocale(40)} : la file est vidée avant la réponse du serveur.`],
   }),
-  "clairiere-2": mission("clairiere-2", "clairiere", 190, {
-    objectif: "Mettre en ligne les fiches des classes prépas.",
+  "vitrine-2": mission("vitrine-2", "vitrine", 190, {
+    objectif: "Mettre en ligne la nouvelle page d'accueil.",
     taches: [
-      { etat: "fait", texte: "Construire la base" },
-      { etat: "fait", texte: "Test d'accès sur les noms et les sigles" },
-      { etat: "t-attend", texte: "Fusionner la branche des prépas" },
+      { etat: "fait", texte: "Écrire les textes" },
+      { etat: "fait", texte: "Vérifier l'affichage sur petit écran" },
+      { etat: "t-attend", texte: "Relire la page d'accueil" },
       { etat: "a-faire", texte: "Mise en ligne" },
     ],
-    attente: { type: "reponse", question: "Je fusionne la branche des prépas, ou tu veux la relire avant ?" },
+    attente: { type: "reponse", question: QUESTION },
   }),
-  "memoire-1": mission("memoire-1", "memoire", 60, {
-    objectif: "Écrire le plan du chapitre 2.",
-    taches: [{ etat: "a-faire", texte: "Plan du chapitre 2" }],
+  "rapport-1": mission("rapport-1", "rapport", 60, {
+    objectif: "Écrire le plan du rapport annuel.",
+    taches: [{ etat: "a-faire", texte: "Plan du rapport" }],
   }),
-  "sans-projet-3": mission("sans-projet-3", null, 95, {}),
-  "berlioz-0": close(mission("berlioz-0", "berlioz", 4320, {
-    objectif: "Le graphe se trace seul et garde ses cartes.",
-    taches: [{ etat: "fait", texte: "Tracer les liens" }, { etat: "fait", texte: "Garder les cartes posées" }],
+  "travail-3": mission("travail-3", null, 95, {}),
+  "boutique-4": close(mission("boutique-4", "boutique", 4320, {
+    objectif: "Le catalogue se filtre par prix et par disponibilité.",
+    taches: [{ etat: "fait", texte: "Filtre par prix" }, { etat: "fait", texte: "Filtre par disponibilité" }],
     compte_rendu: {
-      "Ce que tu voulais": "Un graphe qui se dessine tout seul.",
-      "Ce qui est fait": "- Les liens se tracent\n- Une carte posée reste où on l'a mise",
-      "Ce qui reste": "- Écrire le cadrage de la V1\n- Installation en un clic",
+      "Ce que tu voulais": "Trouver un article sans parcourir tout le catalogue.",
+      "Ce qui est fait": "- Les deux filtres se combinent\n- Un filtre choisi reste après un retour en arrière",
+      "Ce qui reste": "- Refaire la commande\n- Trier par nouveauté",
       "Les difficultés": "Aucune.",
       "Les règles à revoir": "Rien.",
     },
@@ -141,40 +136,41 @@ const passee = (agent: string, titre: string, ouverte: number, close: number): M
   titre, agent, etat: "close", ouverte: ilYA(ouverte), close: ilYA(close), sans_fin: false, fiche: `${dossierMission(agent)}/mission.md`,
 });
 const J = 1440;
+const jourDate = (jours: number) => ilYA(jours * J).slice(0, 10);
 const PROJETS = (): Projet[] => {
   const p = (nom: string, plus: Partial<Projet>): Projet => ({
     nom, dossier: `/home/exemple/projets/${nom}`, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif",
     liens: [], documents: [{ nom: "README.md", chemin: `/home/exemple/projets/${nom}/README.md` }], missions: [], ou_en_est_on: null, decisions: [], artefacts: [], reste: null, git: null, ...plus,
   });
   return [
-    p("berlioz", {
+    p("boutique", {
       derniere_activite: ilYA(2),
-      ou_en_est_on: { texte: "Cadrage de la V1 en cours. Les écrans sont revus un par un.", heure: ilYA(130) },
+      ou_en_est_on: { texte: "La commande passe de six étapes à trois. Le panier est en cours, l'adresse et le paiement suivent.", heure: ilYA(130) },
       decisions: [
-        { date: "2026-12-28", texte: "La conversation est le vrai terminal Claude Code." },
-        { date: "2026-12-28", texte: "Un projet est un dossier, tout est dedans." },
-        { date: "2026-12-28", texte: "Le graphe se trace seul, on place les cartes à la main." },
-        { date: null, texte: "Une décision sans date reste lisible." },
+        { date: jourDate(0), texte: "Les frais de livraison s'affichent dès le panier." },
+        { date: jourDate(0), texte: "On achète sans créer de compte." },
+        { date: jourDate(3), texte: "Le catalogue se filtre, il ne se parcourt plus." },
+        { date: null, texte: "Tous les prix se lisent taxes comprises." },
       ],
-      artefacts: [["Schéma du moteur.md", "texte"], ["prototype-terminal.html", "page"], ["accueil.png", "image"], ["captures de la revue", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/exemple/projets/berlioz/.berlioz/artefacts/${nom}` })),
-      description: "Application de bureau pour piloter une équipe d'agents.",
-      liens: [{ nom: "Dépôt GitHub", url: "https://github.com" }, { nom: "Maquette de référence", url: "https://claude.ai" }],
-      documents: ["README.md", "CLAUDE.md", "docs/v2/CONTRAT.md", "docs/v2/.brouillon.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/berlioz/${d}` })),
+      artefacts: [["Parcours de commande.md", "texte"], ["maquette-panier.html", "page"], ["accueil.png", "image"], ["captures des essais", "dossier"]].map(([nom, type]) => ({ nom, type, chemin: `/home/exemple/projets/boutique/.berlioz/artefacts/${nom}` })),
+      description: "La boutique en ligne : catalogue, panier, paiement.",
+      liens: [{ nom: "Dépôt GitHub", url: "https://github.com" }, { nom: "Maquettes", url: "https://exemple.invalid/maquettes" }],
+      documents: ["README.md", "CLAUDE.md", "docs/LIVRAISON.md", "docs/.brouillon.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/boutique/${d}` })),
       missions: [
-        passee("berlioz-mac", "Livrer la version Mac", 40 * J, 19 * J),
-        passee("berlioz-refonte", "Refondre les écrans d'après la charte", 110 * J, 105 * J),
-        passee("berlioz-debut", "Créer le projet", 160 * J, 160 * J - 45),
+        passee("boutique-3", "Alléger les photos du catalogue", 40 * J, 19 * J),
+        passee("boutique-2", "Refaire la fiche d'un article", 110 * J, 105 * J),
+        passee("boutique-1", "Créer le projet", 160 * J, 160 * J - 45),
       ],
-      reste: { agent: "berlioz-0", lignes: ["Écrire le cadrage de la V1", "Remplacer le moteur par de vrais Claude Code", "Installation en un clic", "Relire la page d'accueil sur un petit écran"] },
+      reste: { agent: "boutique-4", lignes: ["Refaire la commande", "Trier le catalogue par nouveauté", "Prévenir quand un article revient", "Relire la page d'accueil sur un petit écran"] },
       git: {
-        commits: ["Contrat : registre du courrier, projets, capot", "Planning et graphe", "Mission dans la fiche", "Le cadre de la fenêtre"].map((sujet, i) => ({ sha: `c08ec4${i}`, heure: ilYA(200 + i * 900), auteur: "Exemple", sujet })),
-        langages: [{ nom: "JavaScript", pct: 58 }, { nom: "TypeScript", pct: 31 }, { nom: "CSS", pct: 9 }, { nom: "HTML", pct: 2 }],
+        commits: ["Panier : les frais de livraison, dès l'ouverture", "Commande : trois étapes au lieu de six", "Catalogue : filtres par prix et disponibilité", "Photos allégées"].map((sujet, i) => ({ sha: `c08ec4${i}`, heure: ilYA(200 + i * 900), auteur: "Exemple", sujet })),
+        langages: [{ nom: "TypeScript", pct: 68 }, { nom: "CSS", pct: 21 }, { nom: "HTML", pct: 9 }, { nom: "Shell", pct: 2 }],
       },
     }),
-    p("ridkod", { derniere_activite: ilYA(75) }),
-    p("clairiere", { derniere_activite: ilYA(41) }),
-    p("memoire", { derniere_activite: ilYA(1100) }),
-    p("un-projet-au-nom-vraiment-tres-long-pour-voir", {}),
+    p("application", { derniere_activite: ilYA(75) }),
+    p("vitrine", { derniere_activite: ilYA(41) }),
+    p("rapport", { derniere_activite: ilYA(1100) }),
+    p("documentation-technique-de-toutes-les-boutiques", {}),
   ];
 };
 
@@ -188,9 +184,9 @@ const dans = (jours: number, h: number, m: number) => {
 const SEMAINE = ["lun", "mar", "mer", "jeu", "ven"];
 const enClair = (a: { horaire: Horaire; cible: Cible; texte: string }) => `${quand(a.horaire)}, écrire à ${aQui(a.cible)} : « ${a.texte} »`;
 const AUTOMATISATIONS = (): Automatisation[] => ([
-  { slug: "resume-du-matin", phrase: "tous les matins de semaine à 8h30, demande à jarvis le résumé de la veille", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "jarvis" }, texte: "Fais-moi le résumé de la veille.", active: true, prochain: dans(1, 8, 30), passages: [-1, 0].map((j) => ({ heure: dans(j, 8, 30), prevu: dans(j, 8, 30), reussi: true, pourquoi: null, agent: "jarvis" })), en_cours: false },
-  { slug: "dependances", phrase: "chaque lundi à 9h, ouvre un agent sur ridkod pour vérifier les dépendances", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "ridkod" } }, texte: "Vérifie les dépendances du projet et dis-moi lesquelles sont en retard.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), prevu: dans(-1, 9, 0), reussi: false, pourquoi: "texte non remis : l'agent posait une question", agent: null }], en_cours: false },
-  { slug: "sauvegarde", phrase: "toutes les 2 heures, demande à memoire-1 de sauvegarder", horaire: { type: "interval", minutes: 120 }, cible: { agent: "memoire-1" }, texte: "Sauvegarde le travail en cours.", active: false, prochain: null, passages: [], en_cours: false },
+  { slug: "resume-du-matin", phrase: "tous les matins de semaine à 8h30, demande à l'agent principal le résumé de la veille", horaire: { type: "weekly", jours: SEMAINE, heure: "08:30" }, cible: { agent: "principal" }, texte: "Fais-moi le résumé de la veille.", active: true, prochain: dans(1, 8, 30), passages: [-1, 0].map((j) => ({ heure: dans(j, 8, 30), prevu: dans(j, 8, 30), reussi: true, pourquoi: null, agent: "principal" })), en_cours: false },
+  { slug: "dependances", phrase: "chaque lundi à 9h, ouvre un agent sur application pour vérifier les dépendances", horaire: { type: "weekly", jours: ["lun"], heure: "09:00" }, cible: { nouvel_agent: { projet: "application" } }, texte: "Vérifie les dépendances du projet et dis-moi lesquelles sont en retard.", active: true, prochain: dans(6, 9, 0), passages: [{ heure: dans(-1, 9, 0), prevu: dans(-1, 9, 0), reussi: false, pourquoi: "texte non remis : l'agent posait une question", agent: null }], en_cours: false },
+  { slug: "sauvegarde", phrase: "toutes les 2 heures, demande à rapport-1 de sauvegarder", horaire: { type: "interval", minutes: 120 }, cible: { agent: "rapport-1" }, texte: "Sauvegarde le travail en cours.", active: false, prochain: null, passages: [], en_cours: false },
 ] as Omit<Automatisation, "en_clair">[]).map((a) => ({ ...a, en_clair: enClair(a) }));
 /** Une lecture très grossière, pour dessiner : le vrai fait lire la phrase par Claude Code. */
 const comprendre = (phrase: string): Compris => {
@@ -198,7 +194,7 @@ const comprendre = (phrase: string): Compris => {
   const horaire = heure ? { heure: `${heure[1].padStart(2, "0")}:${heure[2] ?? "00"}` } : null;
   const lu = {
     horaire: horaire && ((/semaine/.test(phrase) ? { type: "weekly", jours: SEMAINE, ...horaire } : { type: "daily", ...horaire }) as Horaire),
-    cible: /jarvis/.test(phrase) ? { agent: "jarvis" } : null,
+    cible: /principal/.test(phrase) ? { agent: "principal" } : null,
     texte: "Fais-moi le résumé de la veille.",
   };
   return {
@@ -216,10 +212,10 @@ const AUJOURDHUI = (): Aujourdhui => ({
     lu: ilYA(4),
     erreur: null,
     evenements: [
-      { debut: dans(0, 0, 0), fin: dans(1, 0, 0), titre: "Semaine de révision", lieu: null, journee: true },
-      { debut: ilYA(200), fin: ilYA(140), titre: "Dentiste", lieu: "12 rue des Lilas", journee: false },
+      { debut: dans(0, 0, 0), fin: dans(1, 0, 0), titre: "Semaine des soldes", lieu: null, journee: true },
+      { debut: ilYA(110), fin: ilYA(50), titre: "Choix des photos", lieu: "Atelier", journee: false },
       { debut: ilYA(20), fin: ilYA(-40), titre: "Point hebdomadaire", lieu: null, journee: false },
-      { debut: ilYA(-120), fin: ilYA(-180), titre: "Relecture du plan du chapitre 2 avec toute l'équipe", lieu: "Salle B12", journee: false },
+      { debut: ilYA(-190), fin: ilYA(-250), titre: "Relecture du rapport annuel avec toute l'équipe", lieu: "Grande salle", journee: false },
     ],
   },
   emails: {
@@ -228,35 +224,38 @@ const AUJOURDHUI = (): Aujourdhui => ({
     erreur: null,
     compte: "toi@exemple.invalid",
     non_lus: 5,
-    derniers: ["Compte rendu de lundi", "Ta commande est partie", "Invitation : point hebdomadaire", "Votre facture de décembre est disponible dans votre espace"].map((objet, i) => ({ de: `Expéditeur ${i + 1}`, objet, heure: ilYA(25 + i * 400), lu: i > 1 })),
+    derniers: [["Transporteur", "Vingt colis enlevés ce matin"], ["Comptabilité", "Chiffres du mois, à relire"], ["Imprimeur", "Les cartons sont prêts"], ["Hébergeur", "Votre facture de décembre est disponible dans votre espace"]].map(([de, objet], i) => ({ de, objet, heure: ilYA(25 + i * 110), lu: i > 1 })),
   },
 });
 /** Un carré orange, pour voir une image s'ouvrir. */
 const IMAGE = "R0lGODdhAQABAIAAAP9KAAAAACwAAAAAAQABAAACAkQBADs=";
 
 const COURRIER = (): LigneCourrier[] => [
-  { heure: ilYA(318), de: "berlioz", vers: "jarvis", debut: "Mission ouverte : berlioz-1 sur berlioz. Objectif : reprendre Berlioz.", refuse: false, remis: true },
-  { heure: ilYA(130), de: "berlioz-1", vers: "berlioz-1.claudette-1", debut: "Monte un prototype du terminal, les deux versions côte à côte. Rends-moi une capture de chaque.", refuse: false, remis: true },
-  { heure: ilYA(96), de: "berlioz-1.claudette-1", vers: "berlioz-1", debut: "Les deux versions tournent. Captures dans artefacts/. La molette saccade dans la seconde.", refuse: false, remis: true },
-  { heure: ilYA(90), de: "berlioz-1.claudette-1", vers: "jarvis", debut: "Le prototype du terminal est prêt.", refuse: true, remis: false },
-  { heure: ilYA(34), de: "berlioz", vers: "berlioz-1.claudette-1", debut: "Ton agent a changé d'objectif : relis sa fiche avant de continuer.", refuse: false, remis: false },
-  { heure: ilYA(12), de: "berlioz-1", vers: "jarvis", debut: "Règle à ranger : dans le choix du modèle, on ferme par Échap, jamais par Entrée.", refuse: false, remis: true },
+  { heure: ilYA(318), de: "berlioz", vers: "principal", debut: "Mission ouverte : boutique-5 sur boutique. Objectif : refaire la commande.", refuse: false, remis: true },
+  { heure: ilYA(130), de: "boutique-5", vers: "boutique-5.maquettiste-1", debut: "Dessine deux maquettes du panier, côte à côte. Rends-moi une capture de chaque.", refuse: false, remis: true },
+  { heure: ilYA(96), de: "boutique-5.maquettiste-1", vers: "boutique-5", debut: "Les deux maquettes sont prêtes, captures dans artefacts/. La seconde demande un clic de plus.", refuse: false, remis: true },
+  { heure: ilYA(90), de: "boutique-5.maquettiste-1", vers: "principal", debut: "Les maquettes du panier sont prêtes.", refuse: true, remis: false },
+  { heure: ilYA(34), de: "berlioz", vers: "boutique-5.maquettiste-1", debut: "Ton agent a changé d'objectif : relis sa fiche avant de continuer.", refuse: false, remis: false },
+  { heure: ilYA(12), de: "boutique-5", vers: "principal", debut: "Règle à ranger : un prix s'affiche toujours avec ses frais de livraison.", refuse: false, remis: true },
 ];
 
 const G = "\x1b[38;5;246m";
 const N = "\x1b[0m";
+const DEMANDE = "❯ regarde les deux maquettes du panier et donne-moi ton avis";
 const ecran = (colonnes: number) =>
   [
-    `\x1b[48;5;237m❯ on passe à la fiche d'agent, donne-moi ton avis${" ".repeat(Math.max(0, colonnes - 50))}${N}`,
+    `\x1b[48;5;237m${DEMANDE}${" ".repeat(Math.max(0, colonnes - DEMANDE.length))}${N}`,
     "",
-    "● Je relis les captures de la fiche, puis je te réponds.",
+    "● Je relis les captures des deux maquettes, puis je te réponds.",
     `  ${G}Read 3 files (ctrl+o to expand)${N}`,
     "",
     "● Mon avis en trois points :",
     "",
-    "  1. \x1b[1mGarder l'en-tête\x1b[0m, il dit qui travaille et sur quoi.",
-    "  2. \x1b[1mRemplacer la conversation par le terminal\x1b[0m : rien à redessiner, rien à perdre.",
-    "  3. \x1b[1mAlléger les réglages\x1b[0m, ils se lisent dans Claude Code.",
+    "  1. \x1b[1mGarder la première\x1b[0m : le total se lit sans descendre.",
+    "  2. \x1b[1mMontrer la livraison dès le panier\x1b[0m : c'est là que les clients abandonnent.",
+    "  3. \x1b[1mRetirer le compte obligatoire\x1b[0m, une adresse suffit pour livrer.",
+    "",
+    "● Relecture demandée à relecteur-1. L'adresse de livraison vient ensuite.",
     "",
     `${G}✻ Worked for 41s${N}`,
     "",
@@ -266,10 +265,10 @@ const ecran = (colonnes: number) =>
     `  \x1b[33m⏵⏵ auto mode on${N} ${G}(shift+tab to cycle)${N}`,
   ].join("\r\n") + "\x1b[2A\r\x1b[2C";
 
-/** sans-projet-3 n'a encore rien reçu : sa liste n'est pas complète. */
+/** travail-3 n'a encore rien reçu : sa liste n'est pas complète. */
 const capot = (nom: string): Capot => {
   const consigne = `Tu es « ${nom} », un agent de travail de Berlioz. Ta mission est ce que l'utilisateur te demande dans son premier message. Tu tiens ta fiche de mission dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, les tâches, le journal, une ligne par décision ou difficulté.`;
-  const neuf = nom === "sans-projet-3";
+  const neuf = nom === "travail-3";
   return {
     constate: !neuf,
     harnais: { nom: "claude-code", version: "2.1.358" },
@@ -279,11 +278,11 @@ const capot = (nom: string): Capot => {
     reglages: { fichier: `/home/exemple/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz equipier *)"] },
     fichiers: [
       { chemin: "/home/exemple/.claude/CLAUDE.md", type: "User", taille: 4300 },
-      { chemin: "/home/exemple/projets/berlioz/CLAUDE.md", type: "Project", taille: 31000 },
-      ...(neuf ? [] : [{ chemin: "/home/exemple/.claude/projects/berlioz/memory/MEMORY.md", type: "AutoMem", taille: 18200 }]),
+      { chemin: "/home/exemple/projets/boutique/CLAUDE.md", type: "Project", taille: 31000 },
+      ...(neuf ? [] : [{ chemin: "/home/exemple/.claude/projects/boutique/memory/MEMORY.md", type: "AutoMem", taille: 18200 }]),
     ],
-    mcp: neuf ? null : [["vault-obsidian", 14], ["gmail", 22], ["agenda", 9], ["lecteur-pdf", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "whisper", etat: "en-echec" as never, outils: 0 }]),
-    skills: neuf ? null : ["decision", "deploy-berlioz", "docx", "impeccable", "journal", "order", "planning", "prism", "verify-web", "vocal"],
+    mcp: neuf ? null : [["documents", 14], ["courriels", 22], ["agenda", 9], ["lecteur-pdf", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "dictee", etat: "en-echec" as never, outils: 0 }]),
+    skills: neuf ? null : ["commit", "document-word", "feuille-de-calcul", "journal", "mise-en-ligne", "notes-de-version", "relecture", "revue-de-code", "tests", "traduction"],
   };
 };
 
@@ -292,15 +291,19 @@ const refuser = (m: string): never => {
 };
 
 export function priseExemple(): Prise {
-  // `?exemple=neuf` : un premier lancement. `sans-claude` : le même, sans le harnais. `sans-principal` : des
-  // agents, mais pas encore de principal, et rien de connecté.
+  // `?exemple=neuf` : un premier lancement. `sans-claude`, `claude-ancien` : le même, sans harnais qui
+  // convienne. `sans-principal` : des agents, mais pas encore de principal, et rien de connecté.
+  // `noms-longs` : un agent de seize caractères, et donc un équipier de vingt-huit.
   const cas = new URLSearchParams(window.location.search).get("exemple");
-  const neuve = cas === "neuf" || cas === "sans-claude";
+  const neuve = cas === "neuf" || cas === "sans-claude" || cas === "claude-ancien";
+  const nommer = <T,>(x: T): T =>
+    cas === "noms-longs" ? JSON.parse(JSON.stringify(x).replace(/boutique-5/g, "boutique-lyon-12").replace(/"boutique"/g, '"boutique-lyon"')) : x;
+  let claude = cas === "sans-claude" ? null : cas === "claude-ancien" ? "2.1.198" : "2.1.358";
   const sansPrincipal = neuve || cas === "sans-principal";
-  let agents = neuve ? [] : AGENTS().filter((a) => !sansPrincipal || a.type !== "principal");
-  const missions = MISSIONS();
-  const courrier = COURRIER();
-  let projets = neuve ? [] : PROJETS();
+  let agents = neuve ? [] : nommer(AGENTS()).filter((a) => !sansPrincipal || a.type !== "principal");
+  const missions = nommer(MISSIONS());
+  const courrier = nommer(COURRIER());
+  let projets = neuve ? [] : nommer(PROJETS());
   let automatisations = neuve ? [] : AUTOMATISATIONS();
   const poserAutomatisations = (l: Automatisation[]) => {
     automatisations = l;
@@ -315,7 +318,7 @@ export function priseExemple(): Prise {
   };
   let reglages: Reglages = {
     dossier_projets: "/home/exemple/projets",
-    principal: sansPrincipal ? null : { nom: "jarvis", dossier: "/home/exemple" },
+    principal: sansPrincipal ? null : { nom: "principal", dossier: "/home/exemple/Berlioz" },
     liens: [
       { nom: "GitHub", url: "https://github.com" },
       { nom: "Vercel", url: "https://vercel.com" },
@@ -341,11 +344,15 @@ export function priseExemple(): Prise {
     courrier.push(ligne);
     dire({ event: "courrier.nouveau", params: { ligne } });
   };
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour };
+  const poserAgent = (nom: string, plus: Partial<FicheAgent>) => {
+    agents = agents.map((a) => (a.nom === nom ? { ...a, ...plus, depuis: ilYA(0) } : a));
+    dire({ event: "agent.change", params: { agent: agents.find((a) => a.nom === nom) } });
+  };
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent };
   let notes: Note[] = neuve ? [] : [
-    { id: "1", texte: "Relire le contrat de Berlioz", fait: false, creee: ilYA(300) },
-    { id: "2", texte: "Changer la batterie du portable", fait: false, creee: ilYA(200) },
-    { id: "3", texte: "Rendre le dossier de stats", fait: true, creee: ilYA(100) },
+    { id: "1", texte: "Relire les textes de la page d'accueil", fait: false, creee: ilYA(300) },
+    { id: "2", texte: "Commander des cartons", fait: false, creee: ilYA(200) },
+    { id: "3", texte: "Envoyer les factures du mois", fait: true, creee: ilYA(100) },
   ];
   const poserNotes = (l: Note[]) => {
     notes = l;
@@ -377,9 +384,9 @@ export function priseExemple(): Prise {
         setTimeout(() => {
           const compte_rendu = {
             "Ce que tu voulais": m.sections.objectif,
-            "Ce qui est fait": "- L'accueil trié par attention\n- La fiche d'agent, avec son vrai terminal",
-            "Ce qui reste": "- Le graphe\n- Le planning",
-            "Les difficultés": "Le menu des commandes affiche un second curseur, qui trompait la lecture de l'écran.",
+            "Ce qui est fait": "- La maquette en trois étapes\n- La page du panier, frais de livraison compris",
+            "Ce qui reste": "- L'adresse et la livraison\n- Le paiement",
+            "Les difficultés": "Le total changeait après coup : les frais arrivaient trop tard.",
             "Les règles à revoir": "Rien.",
           };
           poserMission(nom, { ...m, faits: { ...m.faits!, etat: "close", close: ilYA(0) }, sections: { ...m.sections, compte_rendu } });
@@ -465,7 +472,7 @@ export function priseExemple(): Prise {
       case "automatisations.supprimer":
         return poserAutomatisations(automatisations.filter((a) => a.slug !== p.slug));
       case "automatisations.lancer":
-        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), prevu: null, reussi: true, pourquoi: null, agent: "agent" in a.cible ? a.cible.agent : "ridkod-2" }] } : a)));
+        return poserAutomatisations(automatisations.map((a) => (a.slug === p.slug ? { ...a, passages: [...a.passages, { heure: ilYA(0), prevu: null, reussi: true, pourquoi: null, agent: "agent" in a.cible ? a.cible.agent : "application-2" }] } : a)));
       case "aujourdhui.lire":
         return aujourdhui;
       case "agenda.connecter":
@@ -482,7 +489,7 @@ export function priseExemple(): Prise {
         return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 35, type: "image/gif", base64: IMAGE };
       case "dossiers.lister": {
         const chemin = String(p.chemin ?? "/home/exemple");
-        const sous: Record<string, string[]> = { "/home/exemple": ["Documents", "Images", "projets"], "/home/exemple/projets": ["berlioz", "carnet", "clairiere", "memoire", "ridkod"] };
+        const sous: Record<string, string[]> = { "/home/exemple": ["Documents", "Images", "projets"], "/home/exemple/projets": ["application", "boutique", "carnet", "rapport", "vitrine"] };
         if (!chemin.startsWith("/home/exemple")) return refuser("chemin : dossier existant attendu");
         return { chemin, parent: chemin === "/home/exemple" ? null : chemin.slice(0, chemin.lastIndexOf("/")), dossiers: sous[chemin] ?? [] };
       }
@@ -492,7 +499,7 @@ export function priseExemple(): Prise {
       case "capot.lire":
         return capot(String(p.agent));
       case "service.etat":
-        return { version: "0", dossier: "/home/exemple/Berlioz", harnais: [{ nom: "claude-code", version: cas === "sans-claude" ? null : "2.1.358" }] };
+        return { version: "0", dossier: "/home/exemple/Berlioz", harnais: [{ nom: "claude-code", version: claude, minimum: "2.1.232", convient: claude === "2.1.358" }] };
       case "terminal.attacher":
         return { tampon: ecran(Number(p.colonnes)) };
       case "terminal.frappe":

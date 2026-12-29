@@ -6,6 +6,8 @@ import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
 import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
 import { Accueil } from "./Accueil";
 import { estAllume } from "./agents";
+import { nouvelles } from "./annonces";
+import { focusPerdu } from "./clavier";
 import type { Prise } from "./client";
 import { connexionDeLaPage, type Motif } from "./connexion";
 import { Dock } from "./Dock";
@@ -17,8 +19,8 @@ import { Projets } from "./Projets";
 import { jour } from "./projets-lecture";
 import type { Principal } from "./CreerPrincipal";
 import { Reglages } from "./Reglages";
-import type { Quota } from "./types";
-import { useService } from "./useService";
+import type { FicheAgent, Harnais, Quota } from "./types";
+import { useService, type Service } from "./useService";
 
 const CLE_DOCK = "berlioz.v2.dock";
 /** Une fiche porte un terminal : à 860, il offre une centaine de colonnes. */
@@ -158,6 +160,37 @@ function Injoignable({ motif }: { motif: Motif }) {
   );
 }
 
+/** Pourquoi aucun agent ne peut s'allumer. Le bandeau part seul, une fois Claude Code à jour. */
+const phraseHarnais = ({ version, minimum }: Harnais) =>
+  version
+    ? `Claude Code ${version} est trop ancien pour Berlioz, qui demande au moins la ${minimum}. Mets-le à jour : ce message partira seul.`
+    : "Claude Code ne répond pas sur cet ordinateur, aucun agent ne peut s'allumer. Installe-le : ce message partira seul.";
+
+/** Lu par un lecteur d'écran, jamais affiché : l'écran le montre déjà. */
+function Annonces({ agents, coupee, harnais }: { agents: FicheAgent[] | null; coupee: boolean; harnais: Service["harnaisRefuse"] }) {
+  const [dit, setDit] = useState("");
+  const vus = useRef<FicheAgent[] | null>(null);
+  const etaitCoupee = useRef(false);
+  useEffect(() => {
+    if (!agents) return;
+    const l = nouvelles(vus.current, agents);
+    vus.current = agents;
+    if (l.length) setDit(l.join(" "));
+  }, [agents]);
+  useEffect(() => {
+    if (coupee !== etaitCoupee.current) setDit(coupee ? "Le service ne répond plus." : "Le service est revenu.");
+    etaitCoupee.current = coupee;
+  }, [coupee]);
+  useEffect(() => {
+    if (harnais) setDit(phraseHarnais(harnais));
+  }, [harnais?.version, !harnais]);
+  return (
+    <p role="status" data-annonce="" className="sr-only">
+      {dit}
+    </p>
+  );
+}
+
 export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const service = useService(prise);
   const { agents, liaison, coupure, quota, erreur } = service;
@@ -167,6 +200,10 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const [{ page, detail }, setLieu] = useState<Lieu>(lieuDeLAdresse);
   const [demande, setDemande] = useState<Demande | null>(null);
   const cases = useRef(new Map<string, Pos>());
+  /** Ce qui a ouvert chaque fiche, pour lui rendre le focus. */
+  const origines = useRef(new Map<string, HTMLElement>());
+  const fermee = useRef<string | null>(null);
+  const change = useRef(false);
   const [ouverture, setOuverture] = useState(false);
 
   // Les fiches ouvertes reviennent avec la fenêtre, une fois les agents connus.
@@ -185,22 +222,45 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   }, [restaure, dock, largeur]);
 
   // Une demande ne vaut que pour l'ouverture qui la porte.
-  const ouvrirSur = useCallback((nom: string, d: Demande | null) => {
+  const ouvrirSur = useCallback((nom: string, d: Demande | null, depuis: Element | null = document.activeElement) => {
+    if (depuis && depuis !== document.body) origines.current.set(nom, depuis as HTMLElement);
     setDemande(d);
     setDock((l) => ouvrirFiche(l, nom).dock);
   }, []);
   const ouvrirLaFiche = useCallback((nom: string) => ouvrirSur(nom, null), [ouvrirSur]);
-  const fermerLaFiche = useCallback((nom: string) => setDock((d) => fermerFiche(d, nom)), []);
+  const fermerLaFiche = useCallback((nom: string) => {
+    fermee.current = nom;
+    setDock((d) => fermerFiche(d, nom));
+  }, []);
+  // Une fiche fermée rend le focus à ce qui l'avait ouverte ; à défaut, à la ligne ou la carte de son agent.
+  useEffect(() => {
+    const nom = fermee.current;
+    fermee.current = null;
+    if (!nom || !focusPerdu()) return;
+    const origine = origines.current.get(nom);
+    origines.current.delete(nom);
+    const la = CSS.escape(nom);
+    const replis = [`[data-agent="${la}"] button`, `[data-planning="${la}"] button`, `[data-carte="${la}"]`, "[data-bande] button", 'nav [aria-current="page"]'];
+    const cible = origine?.isConnected ? origine : replis.map((q) => document.querySelector<HTMLElement>(q)).find(Boolean);
+    cible?.focus();
+  }, [dock]);
+  // Changer de page peut emporter le bouton qu'on vient de presser.
+  useEffect(() => {
+    if (focusPerdu() && change.current) document.querySelector<HTMLElement>('main [data-action="liste-projets"], main [aria-current="page"]')?.focus();
+    change.current = false;
+  }, [page, detail]);
 
   const allerA = (p: Page, d: string | null = null) => {
     window.history.replaceState(null, "", d ? `#${p}/${encodeURIComponent(d)}` : `#${p}`);
+    change.current = true;
     setLieu({ page: p, detail: d });
   };
   const ouvrirUnAgent = async (projet?: string) => {
+    const bouton = document.activeElement;
     setOuverture(true);
     const fiche = await service.ouvrir(projet);
     setOuverture(false);
-    if (fiche) ouvrirLaFiche(fiche.nom);
+    if (fiche) ouvrirSur(fiche.nom, null, bouton);
   };
   const creerPrincipal = async (p: Principal) => {
     const r = await service.creerPrincipal(p);
@@ -212,16 +272,17 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
       <BarreHaute page={page} onPage={(p) => allerA(p)} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
+      <Annonces agents={agents} coupee={!!agents && !!coupure} harnais={service.harnaisRefuse} />
       {agents && coupure && (
-        <p role="status" data-coupure={coupure.motif ?? "absent"} className="v2-bandeau">
+        <p data-coupure={coupure.motif ?? "absent"} className="v2-bandeau">
           {coupure.motif === "refuse" || coupure.motif === "sans-jeton"
             ? "Le service est revenu mais refuse cette fenêtre : ferme-la et rouvre Berlioz."
             : `Le service ne répond plus : tout est figé à ${jour(new Date(coupure.depuis).toISOString(), coupure.depuis)}. La fenêtre se rebranchera seule.`}
         </p>
       )}
-      {service.sansClaude && !coupure && (
-        <p role="status" data-sans-claude="" className="v2-bandeau">
-          Claude Code ne répond pas sur cet ordinateur, aucun agent ne peut s'allumer. Installe-le, puis redémarre le service de Berlioz.
+      {service.harnaisRefuse && !coupure && (
+        <p data-harnais={service.harnaisRefuse.version ? "ancien" : "absent"} className="v2-bandeau">
+          {phraseHarnais(service.harnaisRefuse)}
         </p>
       )}
       {erreur && liaison === "branche" && (

@@ -14,6 +14,7 @@ const DELAI_TAILLE = 120;
 const DELAI_ECHO = 400;
 
 export type PriseTerminal = {
+  prendreLaMain: () => void;
   /** Tape une commande et la valide si la ligne de saisie ne porte qu'elle. */
   commander: (commande: string) => Promise<boolean>;
 };
@@ -22,8 +23,14 @@ const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const Terminal = forwardRef<
   PriseTerminal,
-  { nom: string; client: ClientService; liaison: Liaison }
->(function Terminal({ nom, client, liaison }, ref) {
+  {
+    nom: string;
+    client: ClientService;
+    liaison: Liaison;
+    /** Faux : l'utilisateur parcourt les onglets aux flèches, le terminal ne prend pas le focus en arrivant. */
+    prendre: () => boolean;
+  }
+>(function Terminal({ nom, client, liaison, prendre }, ref) {
   const refBoite = useRef<HTMLDivElement>(null);
   const refTerm = useRef<Xterm | null>(null);
   const refFit = useRef<FitAddon | null>(null);
@@ -31,6 +38,8 @@ export const Terminal = forwardRef<
   /** Le terminal déjà attaché une fois : le retour de la liaison ne lui rend pas la main d'office. */
   const refVu = useRef<Xterm | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const refPrendre = useRef(prendre);
+  refPrendre.current = prendre;
 
   // Le terminal naît une fois les fontes là : xterm mesure sa cellule à
   // l'ouverture, une fonte arrivée après fausserait la grille.
@@ -57,7 +66,9 @@ export const Terminal = forwardRef<
     term.loadAddon(fit);
     // Deux touches qu'un terminal de bureau règle lui-même et pas xterm.js :
     // Maj+Entrée (sinon confondue avec Entrée, donc le message part) et la copie.
+    // Et F6, qui en sort : Tab et Échap appartiennent à Claude Code.
     term.attachCustomKeyEventHandler((e) => {
+      if (e.key === "F6") return false;
       const nouvelleLigne = e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey;
       const copie = e.code === "KeyC" && e.ctrlKey && e.shiftKey;
       if (!nouvelleLigne && !copie) return true;
@@ -74,6 +85,7 @@ export const Terminal = forwardRef<
     ]).finally(() => {
       if (!vivant || !refBoite.current) return;
       term.open(refBoite.current);
+      term.textarea?.setAttribute("aria-label", `Terminal de ${nom}. F6 pour en sortir.`);
       fit.fit();
       refTerm.current = term;
       refFit.current = fit;
@@ -122,7 +134,7 @@ export const Terminal = forwardRef<
         term.write(tampon, () => {
           ecoute = true;
           term.scrollToBottom();
-          if (refVu.current !== term) term.focus();
+          if (refVu.current !== term && refPrendre.current()) term.focus();
           refVu.current = term;
         });
       })
@@ -164,6 +176,7 @@ export const Terminal = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
+      prendreLaMain: () => refTerm.current?.focus(),
       async commander(commande) {
         const term = refTerm.current;
         if (!term) return false;

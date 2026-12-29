@@ -1,7 +1,7 @@
 // Les projets : la liste, puis la page de l'un d'eux, d'après la planche validée. Un
 // projet est un dossier. Rien ne s'y range à la main : tout vient des fiches de mission.
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { illustrationProjet } from "@/lib/agentAvatar";
@@ -9,6 +9,7 @@ import { ouvrirDehors } from "@/lib/ouvrir-dehors";
 import { adresse } from "./adresse";
 import { ChampDossier } from "./ChampDossier";
 import { court } from "./chemin";
+import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { duree } from "./duree";
 import { agentDe, dureeMission, jour, jourEcrit, ranger } from "./projets-lecture";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
@@ -44,7 +45,7 @@ function Ajouter({ service, onAjoute, onAnnuler }: { service: Service; onAjoute:
     }
   };
   return (
-    <form onSubmit={(e) => void ajouter(e)} className="v2-ajouter">
+    <form onSubmit={(e) => void ajouter(e)} onKeyDown={surEchap(onAnnuler)} className="v2-ajouter">
       <ChampDossier service={service} libelle="Dossier du projet" valeur={dossier} onValeur={setDossier} exemple="/home/toi/projets/mon-projet" autoFocus>
         <button type="submit" disabled={enCours || !dossier.trim()} className="rk-btn-2 v2-btn-plein">
           Ajouter
@@ -60,16 +61,27 @@ function Ajouter({ service, onAjoute, onAnnuler }: { service: Service; onAjoute:
   );
 }
 
-function Liste({ service, onProjet }: { service: Service; onProjet: (nom: string) => void }) {
+function Liste({ service, quitte, onProjet }: {
+  service: Service;
+  /** Le projet dont on revient : le focus lui revient. */
+  quitte: { current: string | null };
+  onProjet: (nom: string) => void;
+}) {
   const { t } = useHeureMinute();
   const { valeur: projets, erreur } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
   const [ajout, setAjout] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(ajout);
+  useEffect(() => {
+    if (!projets || !quitte.current) return;
+    if (focusPerdu()) document.querySelector<HTMLElement>(`button[data-projet="${CSS.escape(quitte.current)}"]`)?.focus();
+    quitte.current = null;
+  }, [projets, quitte]);
   return (
     <main data-surface="projets" className="v2-ecran">
       <header className="v2-ecran-tete">
         <h1 className="rk-libelle-fort">Projets{projets ? ` · ${projets.length}` : ""}</h1>
         {!ajout && (
-          <button type="button" data-action="ajouter-projet" onClick={() => setAjout(true)} className="v2-ouvrir">
+          <button ref={bouton} type="button" data-action="ajouter-projet" onClick={() => setAjout(true)} className="v2-ouvrir">
             + Ajouter un projet
           </button>
         )}
@@ -83,7 +95,7 @@ function Liste({ service, onProjet }: { service: Service; onProjet: (nom: string
             <button type="button" data-projet={p.nom} onClick={() => onProjet(p.nom)} className="v2-projet">
               <Illustration nom={p.nom} className="v2-projet-image" />
               <span className="min-w-0">
-                <span className="v2-projet-nom">{p.nom}</span>
+                <span className="v2-projet-nom" title={p.nom}>{p.nom}</span>
                 <span className="v2-projet-dossier" title={p.dossier}>
                   {court(p.dossier)}
                 </span>
@@ -118,7 +130,7 @@ function Bloc<T>({ titre, lignes, vide, liste, children }: {
       <header>
         <h3>{titre}</h3>
         {lignes.length > MONTREES && (
-          <button type="button" aria-expanded={toutes} onClick={() => setToutes((v) => !v)} className="v2-lien">
+          <button type="button" aria-expanded={toutes} aria-label={`${toutes ? "replier" : `les ${lignes.length}`}, ${titre}`} onClick={() => setToutes((v) => !v)} className="v2-lien">
             {toutes ? "replier" : `les ${lignes.length}`}
           </button>
         )}
@@ -154,7 +166,7 @@ function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: 
       <button type="button" data-mission={mission.agent} disabled={!agent} onClick={() => agent && onOuvrir(agent.nom)} className="v2-mission-ouverte">
         <AgentAvatar slug={mission.agent} taille={24} etat={agent ? cadreAvatar(agent.etat) : "pause"} />
         <span className="v2-mission-titre">
-          <strong>{mission.agent}</strong>
+          <strong title={mission.agent}>{mission.agent}</strong>
           <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>
         </span>
         {agent && <PuceEtat etat={agent.etat} />}
@@ -336,9 +348,18 @@ export function Projets({ projet, onProjet, ...reste }: {
   projet: string | null;
   onProjet: (nom: string | null) => void;
 } & Omit<Parameters<typeof Page>[0], "nom" | "onListe">) {
+  const quitte = useRef<string | null>(null);
   return projet ? (
-    <Page key={projet} nom={projet} onListe={() => onProjet(null)} {...reste} />
+    <Page
+      key={projet}
+      nom={projet}
+      onListe={() => {
+        quitte.current = projet;
+        onProjet(null);
+      }}
+      {...reste}
+    />
   ) : (
-    <Liste service={reste.service} onProjet={onProjet} />
+    <Liste service={reste.service} quitte={quitte} onProjet={onProjet} />
   );
 }

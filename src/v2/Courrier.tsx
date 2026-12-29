@@ -15,7 +15,7 @@ export function ListeCourrier({ lignes }: { lignes: LigneCourrier[] }) {
           <span className="v2-quand">{moment(l.heure, t)}</span>
           <span className="min-w-0">
             <span className="v2-courrier-tete">
-              {nomCourrier(l.de)} <span aria-label="vers">→</span> {nomCourrier(l.vers)}
+              {nomCourrier(l.de)} <span aria-hidden>→</span><span className="sr-only">vers</span> {nomCourrier(l.vers)}
               {l.refuse ? (
                 <span className="v2-refuse">Refusé par Berlioz</span>
               ) : (
@@ -58,7 +58,7 @@ export function Courrier({ agent, lignes: toutes, avec, onTous }: {
     return (
       <>
         {filtre}
-        <div role="tabpanel" className="v2-bientot">
+        <div className="v2-bientot">
           {lignes ? "Aucun message pour l'instant." : "Le courrier n'est pas disponible."}
         </div>
       </>
@@ -69,7 +69,8 @@ export function Courrier({ agent, lignes: toutes, avec, onTous }: {
     {filtre}
     <div
       ref={ref}
-      role="tabpanel"
+      role="region"
+      aria-label="Courrier"
       tabIndex={0}
       className="v2-panneau v2-courrier"
       onScroll={(e) => {

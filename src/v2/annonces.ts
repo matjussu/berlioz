@@ -1,0 +1,18 @@
+// Ce qu'un lecteur d'écran doit entendre sans aller le chercher : un agent qui t'attend ou
+// qui s'est arrêté, le service coupé puis revenu. Une seule zone, toujours là : une zone
+// posée avec son texte n'est pas lue partout.
+
+import type { FicheAgent } from "./types";
+
+type Vu = Pick<FicheAgent, "nom" | "etat" | "question">;
+
+/** Ce qui vient de changer d'important, en phrases. Rien au premier regard. */
+export function nouvelles(avant: Vu[] | null, apres: Vu[]): string[] {
+  if (!avant) return [];
+  return apres.flatMap((a) => {
+    const b = avant.find((x) => x.nom === a.nom);
+    if (a.etat === "t-attend" && (b?.etat !== "t-attend" || b.question !== a.question)) return [`${a.nom} t'attend${a.question ? ` : ${a.question}` : "."}`];
+    if (a.etat === "interrompu" && b?.etat !== "interrompu") return [`${a.nom} s'est arrêté sans prévenir.`];
+    return [];
+  });
+}

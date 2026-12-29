@@ -12,10 +12,10 @@ try {
   await page.waitForSelector("[data-agent]");
   const lignes = await page.locator("[data-agent]").evaluateAll((l) => l.map((e) => e.dataset.agent));
   check(
-    lignes.join() === "jarvis,memoire-1,clairiere-2,sans-projet-3,ridkod-1,berlioz-1,berlioz-1.claudette-1,berlioz-1.relecteur-1",
+    lignes.join() === "principal,rapport-1,vitrine-2,travail-3,application-1,boutique-5,boutique-5.maquettiste-1,boutique-5.relecteur-1",
     `ordre des lignes, équipiers sous leur agent : ${lignes.join(", ")}`,
   );
-  const sens = await page.locator('[data-agent="ridkod-1"] [data-sens]').evaluateAll((l) => l.map((e) => e.dataset.sens));
+  const sens = await page.locator('[data-agent="application-1"] [data-sens]').evaluateAll((l) => l.map((e) => e.dataset.sens));
   check(sens.length === 12 && sens.filter((x) => x === "commit").length === 2, `sismographe : ${sens.length} gestes, 2 commits`);
   const axes = await page.locator(".rk-sismo-axe").evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.left)}-${Math.round(r.right)}`; }));
   check(axes.length === 7 && new Set(axes).size === 1, `les 7 axes du temps sont alignés : ${[...new Set(axes)].join(", ")}`);
@@ -30,7 +30,7 @@ try {
   await page.locator("[data-note]", { hasText: "essai" }).waitFor({ state: "detached" });
   check((await notes.count()) === 3, "et se retire");
 
-  await page.locator('[data-agent="berlioz-1"] .v2-sismo').click({ force: true }); // au milieu de la ligne, sur la trace
+  await page.locator('[data-agent="boutique-5"] .v2-sismo').click({ force: true }); // au milieu de la ligne, sur la trace
   await page.waitForSelector(".xterm-rows");
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "changer" }).click();
@@ -56,8 +56,8 @@ try {
     }
     check(vues === 72 && fautes.length === 0, `fiche ${ouverte ? "ouverte" : "fermée"}, de 1024 à 1400 px, aucune ligne ne déborde sur la suivante (${vues} lignes vues) ${fautes.join(" | ")}`);
   }
-  await page.locator('[data-agent="berlioz-1"] button').first().click();
-  await page.locator('[data-fiche="berlioz-1"]').waitFor();
+  await page.locator('[data-agent="boutique-5"] button').first().click();
+  await page.locator('[data-fiche="boutique-5"]').waitFor();
   for (const largeur of [1440, 1180, 1024]) {
     await page.setViewportSize({ width: largeur, height: 900 });
     await page.waitForTimeout(400);

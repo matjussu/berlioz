@@ -6,11 +6,13 @@ import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
 import { LIBELLE_TYPE, dernierGeste, estAllume, lignesAccueil, nomCourt } from "./agents";
+import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { CreerPrincipal, type Principal } from "./CreerPrincipal";
 import type { Service } from "./useService";
 import { Ciel, type GestesNotes } from "./Ciel";
 import { duree } from "./duree";
 import { Liens } from "./Liens";
+import { Nom } from "./Nom";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Sismographe } from "./Sismographe";
 import type { Aujourdhui, FicheAgent, Note, Reglages } from "./types";
@@ -23,9 +25,14 @@ function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) 
       type="button"
       data-action="rallumer"
       disabled={enCours}
-      onClick={() => {
+      onClick={(e) => {
+        const ligne = e.currentTarget.closest("li");
         setEnCours(true);
-        void onRallumer(nom).finally(() => setEnCours(false));
+        void onRallumer(nom).finally(() => {
+          setEnCours(false);
+          // Rallumé, l'agent n'a plus ce bouton : le focus passe à son nom.
+          if (focusPerdu()) ligne?.querySelector("button")?.focus();
+        });
       }}
       className="rk-btn-2 v2-rallumer"
     >
@@ -53,11 +60,11 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
         data-sous={sous ? "" : undefined}
         className={`rk-flotte-ligne v2-ligne${sous ? " v2-ligne--sous" : ""}`}
       >
-        <button type="button" onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
+        <button type="button" aria-describedby={`etat-${agent.nom}`} onClick={() => onOuvrir(agent.nom)} className="rk-flotte-id rk-flotte-ouvrir">
           <AgentAvatar slug={agent.nom} taille={sous ? 24 : 40} etat={cadreAvatar(agent.etat)} />
           <span className="min-w-0">
             <span className="rk-flotte-nom block uppercase" title={agent.nom}>
-              {sous ? nomCourt(agent) : agent.nom}
+              {sous ? nomCourt(agent) : <Nom>{agent.nom}</Nom>}
             </span>
             {!sous && (
               <span className="rk-flotte-role">
@@ -69,8 +76,8 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
             )}
           </span>
         </button>
-        <span className="v2-ligne-projet">{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
-        <span className="v2-ligne-etat">
+        <span className="v2-ligne-projet" title={agent.projet ?? undefined}>{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
+        <span id={`etat-${agent.nom}`} className="v2-ligne-etat">
           <PuceEtat etat={agent.etat} />
         </span>
         <span className="v2-ligne-trace">
@@ -92,13 +99,14 @@ function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
 /** À la place de sa ligne, tant que l'agent principal n'existe pas. */
 function SansPrincipal({ service, principal, onCreer }: { service: Service; principal: Reglages["principal"]; onCreer: (p: Principal) => Promise<string | null> }) {
   const [choix, setChoix] = useState(false);
+  const bouton = useRetour<HTMLButtonElement>(choix);
   return (
-    <section aria-label="Agent principal" data-sans-principal="" className="v2-sans-principal">
+    <section aria-label="Agent principal" onKeyDown={choix ? surEchap(() => setChoix(false)) : undefined} data-sans-principal="" className="v2-sans-principal">
       <p>Pas encore d'agent principal</p>
       {choix ? (
         <CreerPrincipal service={service} principal={principal} onCreer={onCreer} onAnnuler={() => setChoix(false)} />
       ) : (
-        <button type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
+        <button ref={bouton} type="button" data-action="creer-principal" onClick={() => setChoix(true)} className="rk-btn-2">
           Créer l'agent principal
         </button>
       )}
@@ -131,6 +139,7 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   const fin = Math.max(tAgents, dernierGeste(agents));
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
+      <h1 className="sr-only">Accueil</h1>
       <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
       <Liens liens={reglages && (reglages.liens ?? [])}>
         <button type="button" data-action="ouvrir-agent" disabled={ouverture} onClick={onNouveau} className="v2-ouvrir">

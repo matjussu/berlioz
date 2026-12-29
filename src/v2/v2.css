@@ -115,7 +115,7 @@
 }
 .v2-tete-ligne { gap: 14px; padding: 16px 18px 12px; }
 .v2-nom { margin: 0; font-size: 22px; font-weight: 400; }
-.v2-type { margin-top: 6px; font-size: 11px; letter-spacing: .2em; }
+.v2-type { overflow: hidden; margin-top: 6px; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: .2em; }
 .v2-attend { margin-top: 6px; font-size: 13px; }
 .v2-gestes { padding: 0 18px 14px; }
 .v2-gestes .rk-btn-2 { padding: 7px 12px; letter-spacing: .16em; }
@@ -133,7 +133,8 @@
 .v2-bande {
   display: grid;
   flex: none;
-  grid-template-columns: minmax(auto, 1fr) 2fr 2fr;
+  /* Le projet prend la place de son nom, les tâches se partagent le reste. */
+  grid-template-columns: fit-content(190px) minmax(0, 1fr) minmax(0, 1fr);
   margin: 0;
   border-bottom: 1px solid var(--rk-rule);
   background: var(--rk-header);
@@ -149,7 +150,8 @@
   font-size: 14px;
   font-weight: 700;
 }
-.v2-bande[data-cases="2"] { grid-template-columns: minmax(auto, 1fr) 4fr; }
+.v2-bande > div:first-child { min-width: 96px; }
+.v2-bande[data-cases="2"] { grid-template-columns: fit-content(260px) minmax(0, 1fr); }
 .v2-ouvertes { flex: none; max-height: 45%; overflow-y: auto; border-bottom: 1px solid var(--rk-rule); background: var(--rk-header); }
 .v2-ouvertes h3 { padding: 10px 18px 6px; }
 .v2-ouvertes li { border-top: 1px solid var(--rk-line); }
@@ -601,7 +603,7 @@ p.v2-terminer { justify-content: flex-start; }
  * et la bande disent déjà. La place va aux tâches. */
 @media (max-height: 800px) {
   .rk-fiche-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
-  .rk-fiche-tete > .v2-tete-ligne { min-width: 0; flex: 1 1 auto; padding-bottom: 14px; }
+  .rk-fiche-tete > .v2-tete-ligne { min-width: 0; flex: 1 1 0; padding-bottom: 14px; }
   .rk-fiche-tete > .v2-gestes { flex: none; padding: 14px 18px 14px 0; }
   .rk-fiche-tete > .v2-equipiers { flex: 1 0 100%; }
   .v2-panneau .v2-bloc { padding-block: 10px 11px; }
@@ -632,3 +634,10 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-ecran-tete:has(.v2-sous-pages) h1 { flex: 1 0 100%; }
   .v2-sous-pages .v2-page:last-child { border-right: 0; }
 }
+
+/* Un nom coupé l'est au milieu : sa fin distingue deux agents d'un même projet. */
+.v2-nom-coupe { display: flex; min-width: 0; }
+.v2-nom-coupe > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v2-nom-coupe > :nth-child(2) { flex: none; }
+
+.v2-panneau-fiche { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
