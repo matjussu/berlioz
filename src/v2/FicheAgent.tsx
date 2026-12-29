@@ -263,10 +263,11 @@ export function FicheAgent({
             type="button"
             data-action="basculer"
             disabled={geste}
+            title={aConfirmer ? "Éteindre l'agent principal ?" : undefined}
             onClick={() => void basculer()}
             className={aConfirmer || agent.etat === "interrompu" ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
           >
-            {arrete ? "Rallumer" : aConfirmer ? "Éteindre l'agent principal ?" : "Éteindre"}
+            {arrete ? "Rallumer" : aConfirmer ? "Éteindre ?" : "Éteindre"}
           </button>}
           {aConfirmer && (
             <button type="button" autoFocus onClick={() => setAConfirmer(false)} className="rk-btn-2">

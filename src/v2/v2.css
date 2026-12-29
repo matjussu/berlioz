@@ -579,24 +579,24 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-jauge > i { transition: none; }
 }
 
-/* ---------- propositions, points 4 à 10 de la relecture ---------- */
+/* ---------- lisibilité : heure, notes, sismographe, fiche basse, graphe, réglages ---------- */
 
-/* 4. L'heure : les nuages blancs descendent sur l'horizon, sous les chiffres. Derrière eux ne
+/* L'heure : les nuages blancs descendent sur l'horizon, sous les chiffres. Derrière eux ne
  * passent plus que les nuages lointains, à peine plus clairs que le ciel. */
 .v2-accueil .rk-ciel-nuages-1 { -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; -webkit-mask-position: 0 calc(100% + 50px); mask-position: 0 calc(100% + 50px); }
 .v2-accueil [data-ciel="jour"] .rk-ciel-nuages-2 { background-color: rgb(255 255 255 / .22); }
 
-/* 5. Une note prend deux lignes avant d'être coupée. */
+/* Une note prend deux lignes avant d'être coupée. */
 .v2-accueil .rk-note { align-items: start; }
 .v2-accueil .rk-note-case { margin-top: 2px; }
 .v2-accueil .rk-note-texte { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 
-/* 6. En sombre, les gestes prennent l'encre, comme en clair ; le commit reste orange. */
+/* En sombre, les gestes prennent l'encre, comme en clair ; le commit reste orange. */
 .dark .v2-sismo .rk-sismo-axe::before, .dark .v2-sismo .rk-sismo-trait:not(.rk-sismo-trait--commit, .rk-sismo-trait--delegation) { background: var(--v7-encre); }
 .dark .v2-sismo .rk-sismo-onde i:not(:last-child) { background: var(--v7-encre); }
 .dark .v2-sismo .rk-sismo-trait--delegation { border-color: var(--v7-encre); }
 
-/* 7. Fenêtre basse : le nom et les gestes sur une ligne, et les repères sans ce que l'en-tête
+/* Fenêtre basse : le nom et les gestes sur une ligne, et les repères sans ce que l'en-tête
  * et la bande disent déjà. La place va aux tâches. */
 @media (max-height: 800px) {
   .rk-fiche-tete { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
@@ -609,12 +609,12 @@ p.v2-terminer { justify-content: flex-start; }
   .v2-terminer { padding-block: 6px; }
 }
 
-/* 8. Les cartes du graphe se resserrent, leurs textes grandissent. */
+/* Les cartes du graphe se resserrent, leurs textes grandissent. */
 .v2-carte .rk-graphe-nom { font-size: 13px; }
 .v2-carte .rk-graphe-role { font-size: 12px; letter-spacing: .06em; }
 .v2-carte .v2-puce { margin-top: 4px; font-size: 10px; }
 
-/* 10. Les onglets des Réglages commencent où commencent les champs. */
+/* Les onglets des Réglages commencent où commencent les champs. */
 .v2-ecran-tete:has(.v2-sous-pages) { justify-content: flex-start; }
 .v2-ecran-tete:has(.v2-sous-pages) h1 { flex: 0 0 338px; }
 .v2-sous-pages .v2-page:last-child { border-right: 1px solid var(--rk-line); }
