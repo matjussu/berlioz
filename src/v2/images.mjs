@@ -10,12 +10,12 @@ const IMAGES = [
   // Plus haut que les autres : les agents au travail sont en bas de la liste.
   { nom: "1-accueil", hauteur: 1160 },
   { nom: "1-accueil-sombre", hauteur: 1160, sombre: true },
-  { nom: "2-fiche-terminal", hauteur: AVEC_FICHE, poser: (p) => ouvrir(p, "boutique-5") },
+  { nom: "2-fiche-terminal", hauteur: AVEC_FICHE, poser: (p) => ouvrir(p, "shop-5") },
   {
     nom: "3-mission",
     hauteur: AVEC_FICHE,
     poser: async (p) => {
-      await ouvrir(p, "boutique-5");
+      await ouvrir(p, "shop-5");
       await p.getByRole("tab", { name: "Mission" }).click();
       await p.locator("[data-tache]").first().waitFor();
     },
@@ -27,12 +27,12 @@ const IMAGES = [
     anime: true,
     poser: async (p) => {
       await p.locator("[data-carte]").first().waitFor();
-      await p.evaluate(() => window.berliozExemple.message("boutique-5.maquettiste-1", "boutique-5"));
+      await p.evaluate(() => window.berliozExemple.message("shop-5.designer-1", "shop-5"));
       await p.clock.setFixedTime(HEURE.getTime() + 1100);
       await p.locator("[data-carre]").waitFor();
     },
   },
-  { nom: "5-projet", ancre: "projets/boutique", poser: (p) => p.locator("[data-document]").first().waitFor() },
+  { nom: "5-projet", ancre: "projets/shop", poser: (p) => p.locator("[data-document]").first().waitFor() },
   { nom: "6-automatisations", ancre: "reglages/automatisations", poser: (p) => p.locator("[data-automatisation]").first().waitFor() },
 ];
 
