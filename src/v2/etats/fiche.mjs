@@ -1,5 +1,5 @@
 // Les états de la fiche d'un agent, onglet par onglet (voir accueil.mjs pour la forme d'un état).
-import { jouer, ouvrir, service } from "../photo.mjs";
+import { jouer, nePlusRelire, ouvrir, service } from "../photo.mjs";
 
 const SOMBRE = "sombre", PETIT = "1024x720";
 const sur = (nom, onglet, puis) => async (page) => {
@@ -91,6 +91,9 @@ export const etats = [
 
   { famille: "Quand la fiche de mission ne se lit pas" },
   { nom: "mission-illisible", depart: () => ({ refus: { "mission.lire": "fiche absente" } }), poser: sur("boutique-5", "Mission"), voir: "text=La fiche de mission ne se lit pas.", montre: "La bande et l'onglet le disent.", vrai: "Le service refuse de rendre la fiche." },
+  { nom: "mission-pas-relue", poser: sur("boutique-5", "Mission", nePlusRelire("mission.lire", "mission.change", { agent: "boutique-5" })), voir: "text=Ne se relit plus", montre: "La fiche était lue, sa relecture échoue : elle reste, et dit de quelle heure elle date. La bande le dit aussi.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
+  { nom: "principal-pas-relu", poser: sur("principal", null, nePlusRelire("mission.lire", "mission.change", { agent: "vitrine-2" })), voir: "text=Ne se relit plus", montre: "La même panne chez l'agent principal, sur une seule mission.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
+  { nom: "capot-pas-relu", poser: sur("boutique-5", "Sous le capot", async (p) => { await p.locator("[data-serveur]").first().waitFor(); await nePlusRelire("capot.lire", "mission.change", { agent: "boutique-5" })(p); }), voir: "text=Ne se relit plus", montre: "La même panne, onglet Sous le capot.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
 ];
 
 export const manques = [

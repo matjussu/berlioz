@@ -1,7 +1,7 @@
 // Les états de l'accueil, dans l'ordre où on les montre. `montre` : ce qu'on voit. `vrai` : comment
 // l'état se produit avec le vrai service. `voir` : ce qui doit être à l'écran, sinon l'image est refusée.
 // `depart` est joué dans la page : il ne peut rien citer d'autre que ses arguments (exemple/service.ts).
-import { jouer, ouvrir, service } from "../photo.mjs";
+import { jouer, nePlusRelire, ouvrir, service } from "../photo.mjs";
 
 const SOMBRE = "sombre", PETIT = "1024x720";
 // Sans agents, le bouton de thème occupe le coin où la souris attend d'habitude.
@@ -116,6 +116,10 @@ export const etats = [
 
   { famille: "Fenêtre très large" },
   { nom: "tres-large", largeur: 1920, hauteur: 1080, voir: '[data-agent="vitrine-2"]', montre: "1920 x 1080.", vrai: "Un grand écran." },
+
+  { famille: "Quand une lecture échoue" },
+  { nom: "journee-illisible", depart: () => ({ refus: { "aujourdhui.lire": "lecture impossible", "reglages.lire": "lecture impossible" } }), voir: "text=Liens indisponibles.", montre: "Ni la journée ni les liens ne se lisent : chaque place le dit, au lieu de rester vide.", vrai: "Le service refuse de les rendre." },
+  { nom: "journee-pas-relue", poser: async (p) => { await p.locator("[data-email]").first().waitFor(); await nePlusRelire("aujourdhui.lire", "aujourdhui.change")(p); }, voir: "text=Ne se relit plus", montre: "La journée était lue, sa relecture échoue : elle reste, et dit de quelle heure elle date.", vrai: "Le service a rendu la première lecture, et refuse la suivante." },
 ];
 
 export const manques = [
