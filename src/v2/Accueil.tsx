@@ -124,9 +124,11 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
   const visible = useFenetreVisible();
   const { valeur: aujourdhui } = useLecture<Aujourdhui>(service, "aujourdhui.lire", "{}", "aujourdhui.change");
   const lignes = lignesAccueil(agents);
+  // Service coupé : l'horloge continue, ce qu'on sait des agents s'arrête là.
+  const tAgents = service.coupure?.depuis ?? t;
   // L'horloge avance toutes les 20 s : un geste plus récent qu'elle la devance, sinon
   // il n'apparaîtrait qu'au tour suivant. Une seule fin pour toutes les lignes.
-  const fin = Math.max(t, dernierGeste(agents));
+  const fin = Math.max(tAgents, dernierGeste(agents));
   return (
     <main data-surface="accueil" className="v2-accueil flex min-w-0 flex-1 flex-col overflow-hidden">
       <Ciel hh={hh} mm={mm} t={t} aujourdhui={aujourdhui} notes={notes} gestes={gestesNotes} onConnecter={onConnecter} />
@@ -138,13 +140,13 @@ export function Accueil({ service, agents, notes, reglages, gestesNotes, ouvertu
       <div data-cache={visible ? undefined : ""} className="rk-flotte">
         {reglages && !agents.some((a) => a.type === "principal") && <SansPrincipal service={service} principal={reglages.principal} onCreer={onCreerPrincipal} />}
         {lignes.length === 0 ? (
-          <p className="v2-vide">Aucun agent allumé.</p>
+          <p className="v2-vide">Aucun agent allumé. « Ouvrir un agent » en lance un, prêt à recevoir un travail.</p>
         ) : (
           <ul className="rk-flotte-lignes v2-lignes">
             {lignes.map(({ agent, equipiers }) => (
-              <Ligne key={agent.nom} agent={agent} fin={fin} t={t} onOuvrir={onOuvrir} onRallumer={onRallumer}>
+              <Ligne key={agent.nom} agent={agent} fin={fin} t={tAgents} onOuvrir={onOuvrir} onRallumer={onRallumer}>
                 {equipiers.map((e) => (
-                  <Ligne key={e.nom} sous agent={e} fin={fin} t={t} onOuvrir={onOuvrir} onRallumer={onRallumer} />
+                  <Ligne key={e.nom} sous agent={e} fin={fin} t={tAgents} onOuvrir={onOuvrir} onRallumer={onRallumer} />
                 ))}
               </Ligne>
             ))}

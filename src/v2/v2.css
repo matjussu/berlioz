@@ -124,6 +124,7 @@
 .v2-allumer .rk-champ { min-width: 0; flex: 1; padding-block: 6px; font-size: 13px; }
 .v2-allumer .rk-btn-2 { flex: none; }
 .v2-btn-plein { background: var(--rk-accent); color: var(--rk-accent-fg); }
+.v2-btn-plein:disabled { background: transparent; color: var(--v2-inactif); }
 .v2-equipier { display: flex; width: 100%; align-items: center; gap: 12px; padding: 8px 18px; text-align: left; cursor: pointer; }
 .v2-equipier:hover { background: var(--rk-sel); }
 .v2-equipier-nom { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
@@ -565,6 +566,12 @@ p.v2-terminer { justify-content: flex-start; }
   color: var(--rk-accent-fg);
   font-size: 13px;
 }
+/* Le branchement prend d'ordinaire quelques millisecondes : le dire tout de suite clignoterait. */
+.v2-tardif { animation: v2-tardif 0s .8s both; }
+@keyframes v2-tardif { from { visibility: hidden; } to { visibility: visible; } }
+/* Service coupé : plus d'orange, plus rien ne bouge. Le texte garde son contraste. */
+[data-fige] { filter: grayscale(1); }
+[data-fige] *, [data-fige] *::before, [data-fige] *::after { animation-play-state: paused !important; }
 .v2-reglage { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
 .v2-reglage input { min-width: 0; width: 100%; }
 

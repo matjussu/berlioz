@@ -33,10 +33,11 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
   const [refus, setRefus] = useState<string | null>(null);
   const poser = (plus: Partial<Champs>) => setC({ ...c, ...plus });
   const noms = agents.filter((a) => a.type !== "equipier").map((a) => a.nom);
+  const lu = lireChamps(c);
+  const manque = "manque" in lu ? lu.manque : null;
   const valider = async (e: FormEvent) => {
     e.preventDefault();
-    const lu = lireChamps(c);
-    setRefus("manque" in lu ? lu.manque : await onValider(lu));
+    if (!("manque" in lu)) setRefus(await onValider(lu));
   };
   return (
     <form noValidate onSubmit={(e) => void valider(e)} data-correction="" className="v2-correction">
@@ -50,7 +51,7 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
               </button>
             ))}
           </div>
-          {c.type === "interval" ? (
+          {c.type === null ? null : c.type === "interval" ? (
             <label className="v2-correction-heure">
               toutes les
               <input type="number" min={MINUTES_MIN} value={c.minutes} onChange={(e) => poser({ minutes: e.target.value })} className="rk-champ" />
@@ -112,10 +113,11 @@ function Correction({ depart, agents, projets, libelle, onValider, onAnnuler }: 
       </label>
       {refus && <p role="alert" className="v2-refus">{refus}</p>}
       <div className="v2-correction-ligne">
-        <button type="submit" className="rk-btn-2 v2-btn-plein">{libelle}</button>
+        <button type="submit" disabled={!!manque} className="rk-btn-2 v2-btn-plein">{libelle}</button>
         <button type="button" onClick={onAnnuler} className="rk-btn-2">
           Annuler
         </button>
+        {manque && <span data-manque="" className="v2-rien">{manque}</span>}
       </div>
     </form>
   );

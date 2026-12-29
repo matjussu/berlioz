@@ -169,7 +169,7 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
       onPointerUp={lacher}
       onPointerCancel={annuler}
     >
-      {positions.size === 0 && <p className="v2-vide">Aucun agent allumé.</p>}
+      {positions.size === 0 && <p className="v2-vide">Aucun agent allumé. Ouvre-en un depuis l'accueil : sa carte apparaîtra ici.</p>}
       <div className="v2-graphe-monde" style={{ transform: `translate(${vue.x}px, ${vue.y}px) scale(${vue.k})` }}>
         <svg className="v2-graphe-traits" width="1" height="1">
           {traits.map(({ cle, parent, enfant, points, plein }) => {
