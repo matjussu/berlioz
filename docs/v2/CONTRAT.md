@@ -25,7 +25,7 @@ Chaque mécanisme porte une mention : **prouvé** (essayé les 28 et 29/12 sur C
 
 ```
 ~/Berlioz/
-  berlioz.json            réglages (dossier des projets, liens, apparence, connexions)
+  berlioz.json            réglages : `dossier_projets`, liens, apparence, connexions
   agents/<nom>/
     agent.json            fiche d'agent, écrite par Berlioz
     reglages.json         réglages passés au harnais (signaux, ligne d'état), générés
@@ -149,6 +149,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 
 | État | Affiché | Vient de |
 |---|---|---|
+| `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session (une question du harnais peut être ouverte dans le terminal, par exemple la confiance dans un dossier) |
 | `travaille` | Travaille | message reçu, outil utilisé |
 | `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse », ou demande de permission |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
@@ -277,6 +278,9 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions | 4 |
 | `reglages.lire`, `reglages.ecrire` | `berlioz.json` | 6 |
+
+- `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
+- Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.
 
 | Événement | Quand |
 |---|---|
