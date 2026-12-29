@@ -16,6 +16,19 @@ export const ouvrir = async (page, nom) => {
   await page.locator(`[data-fiche="${nom}"] .xterm-rows`).waitFor();
 };
 
+/** Ce que répondrait le port du vrai service, qu'aucune image ne touche : absent, refuse, sans-jeton. */
+export const service = (reponse) => async (page) => {
+  // Le jeton que la page irait lire, et ce que répond le port du service.
+  await page.route("**/__berlioz/service.json", (r) => r.fulfill({ json: { port: 8791, jeton: reponse === "refuse" ? "x" : "" } }));
+  await page.route((u) => u.hostname === "127.0.0.1", (r) => (reponse === "absent" ? r.abort() : r.fulfill({ status: 200, body: "" })));
+};
+/** Un geste du faux service (exemple/service.ts, `berliozExemple`), une fois l'écran rempli : une coupure
+ *  plus tôt montrerait l'accueil sans sa journée. */
+export const jouer = (geste, ...arguments_) => async (page) => {
+  await page.locator('[data-surface]:not([data-surface="accueil"]), [data-email]').first().waitFor({ state: "attached" });
+  await page.evaluate(([g, a]) => window.berliozExemple[g](...a), [geste, arguments_]);
+};
+
 /** Donne à `faire` la fonction qui prend une image, et range tout après. */
 export async function atelier(faire) {
   const vite = await createServer({ root: racine, configFile: path.join(racine, "vite.config.ts"), server: { port: 1431, strictPort: false }, logLevel: "error" });

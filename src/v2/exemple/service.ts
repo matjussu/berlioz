@@ -294,6 +294,16 @@ const refuser = (m: string): never => {
  *  avant la page par etats.mjs. */
 type Depart = {
   agents?: (l: FicheAgent[], neuve: typeof fiche, gestes: typeof GESTES) => FicheAgent[];
+  missions?: (m: Record<string, Mission>, neuve: typeof mission, gestes: typeof GESTES) => Record<string, Mission>;
+  courrier?: (l: LigneCourrier[], gestes: typeof GESTES) => LigneCourrier[];
+  projets?: (l: Projet[], gestes: typeof GESTES) => Projet[];
+  automatisations?: (l: Automatisation[], gestes: typeof GESTES) => Automatisation[];
+  compris?: (c: Compris) => Compris;
+  capot?: (c: Capot) => Capot;
+  /** L'écran du terminal, à la place de celui d'exemple. */
+  terminal?: (colonnes: number) => string;
+  reglages?: (r: Reglages) => Reglages;
+  cartes?: Record<string, { x: number; y: number }>;
   notes?: Note[] | ((l: Note[]) => Note[]);
   liens?: Lien[] | ((l: Lien[]) => Lien[]);
   jour?: (j: { agenda: Agenda; emails: Emails }) => Aujourdhui;
@@ -319,10 +329,14 @@ export function priseExemple(): Prise {
   const sansPrincipal = neuve || cas === "sans-principal";
   let agents = neuve ? [] : nommer(AGENTS()).filter((a) => !sansPrincipal || a.type !== "principal");
   if (depart.agents) agents = depart.agents(agents, fiche, GESTES);
-  const missions = nommer(MISSIONS());
-  const courrier = nommer(COURRIER());
+  let missions = nommer(MISSIONS());
+  if (depart.missions) missions = depart.missions(missions, mission, GESTES);
+  let courrier = nommer(COURRIER());
+  if (depart.courrier) courrier = depart.courrier(courrier, GESTES);
   let projets = neuve ? [] : nommer(PROJETS());
+  if (depart.projets) projets = depart.projets(projets, GESTES);
   let automatisations = neuve ? [] : AUTOMATISATIONS();
+  if (depart.automatisations) automatisations = depart.automatisations(automatisations, GESTES);
   const poserAutomatisations = (l: Automatisation[]) => {
     automatisations = l;
     dire({ event: "automatisations.change", params: { automatisations } });
@@ -347,17 +361,18 @@ export function priseExemple(): Prise {
     projets: [],
   };
   if (depart.liens) reglages.liens = typeof depart.liens === "function" ? depart.liens(reglages.liens) : depart.liens;
+  if (depart.reglages) reglages = depart.reglages(reglages);
   /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
   const projet = (nom: unknown): Projet | undefined => {
     const p = projets.find((x) => x.nom === nom);
     if (!p) return undefined;
     const vivantes = Object.values(missions).flatMap(({ faits: f, sections }): MissionProjet[] =>
-      f && f.projet === nom ? [{ titre: sections.objectif || null, agent: f.agent, etat: f.etat, ouverte: f.ouverte, close: f.close, sans_fin: false, fiche: `${dossierMission(f.agent)}/mission.md` }] : [],
+      f && f.projet === nom ? [{ titre: sections.objectif || null, agent: f.agent, etat: f.etat, ouverte: f.ouverte, close: f.close, sans_fin: f.sans_fin, fiche: `${dossierMission(f.agent)}/mission.md` }] : [],
     );
     const toutes = [...vivantes, ...p.missions];
     return { ...p, missions: toutes, missions_ouvertes: toutes.filter((m) => m.etat !== "close").length };
   };
-  const posees: Record<string, { x: number; y: number }> = {};
+  const posees: Record<string, { x: number; y: number }> = { ...depart.cartes };
   // Un faux message, pour voir passer un carré : `berliozExemple.message(de, vers)`.
   const message = (de: string, vers: string, refuse = false, remis = !refuse) => {
     const ligne = { heure: ilYA(0), de, vers, debut: "Un message d'exemple.", refuse, remis };
@@ -470,8 +485,12 @@ export function priseExemple(): Prise {
       }
       case "agent.eteindre":
         return poser(p.nom, { etat: "eteint" });
-      case "agent.rallumer":
-        return poser(p.nom, { etat: "libre" });
+      case "agent.rallumer": {
+        // Interrompu, il reprend son tour : il démarre puis travaille, sans passer par « libre ».
+        const suite = agents.find((a) => a.nom === p.nom)?.etat === "interrompu" ? "travaille" : "libre";
+        setTimeout(() => poserAgent(String(p.nom), { etat: suite }), 1500);
+        return poser(p.nom, { etat: "demarre" });
+      }
       case "notes.lister":
         return notes;
       case "notes.ajouter":
@@ -491,7 +510,7 @@ export function priseExemple(): Prise {
       case "automatisations.lister":
         return automatisations;
       case "automatisations.interpreter":
-        return comprendre(String(p.phrase));
+        return depart.compris ? depart.compris(comprendre(String(p.phrase))) : comprendre(String(p.phrase));
       case "automatisations.creer": {
         const { nom, ...a } = p as unknown as Automatisation & { nom: string };
         return poserAutomatisations([...automatisations, { ...a, en_clair: enClair(a), slug: `${nom}-${automatisations.length}`, active: true, prochain: dans(1, 8, 30), passages: [], en_cours: false }]);
@@ -526,11 +545,11 @@ export function priseExemple(): Prise {
         if (/\/\.[^/]+$/.test(String(p.chemin))) return refuser("Berlioz n'ouvre pas ce fichier.");
         return { chemin: p.chemin, nom: String(p.chemin).split("/").pop(), taille: 1240, tronque: false, texte: "# Un document d'exemple\n\nBerlioz montre le texte tel quel, sans rien y changer.\n\n- Une première ligne\n- Une deuxième\n" };
       case "capot.lire":
-        return capot(String(p.agent));
+        return depart.capot ? depart.capot(capot(String(p.agent))) : capot(String(p.agent));
       case "service.etat":
         return { version: "0", dossier: "/home/exemple/Berlioz", harnais: [{ nom: "claude-code", version: claude, minimum: "2.1.232", convient: claude === "2.1.358" }] };
       case "terminal.attacher":
-        return { tampon: ecran(Number(p.colonnes)) };
+        return { tampon: (depart.terminal ?? ecran)(Number(p.colonnes)) };
       case "terminal.frappe":
         dire({ event: "terminal.sortie", params: { nom: p.nom, donnees: p.donnees === "\x7f" ? "\b \b" : p.donnees } });
         return null;

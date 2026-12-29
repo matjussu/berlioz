@@ -15,13 +15,13 @@ if (!ecrans.includes(ecran)) {
   console.error(`Quel écran ? ${ecrans.join(", ")}`);
   process.exit(2);
 }
-const { etats, manques } = await import(`./etats/${ecran}.mjs`);
+const { etats, manques, titre, note } = await import(`./etats/${ecran}.mjs`);
 const sortie = path.resolve(values.sortie ?? path.join(os.tmpdir(), "berlioz-etats", ecran));
 
 const VARIANTES = { sombre: { sombre: true }, "1024x720": { largeur: 1024, hauteur: 720 } };
-const titre = ecran[0].toUpperCase() + ecran.slice(1);
-const texte = [`# ${titre} : tous les états`, "", "Données d'exemple, à une date et une heure fixes. 1440 x 900 en clair, sauf mention."];
+const texte = [`# ${titre} : tous les états`, "", "Données d'exemple, à une date et une heure fixes. 1440 x 900 en clair, sauf mention.", ...(note ? ["", note] : [])];
 const vues = new Map();
+const rates = [];
 let n = 0, prises = 0;
 
 await atelier(async (photographier) => {
@@ -56,7 +56,9 @@ await atelier(async (photographier) => {
         if (vues.has(empreinte)) throw new Error(`même image que ${vues.get(empreinte)} : l'état ne se voit pas`);
         vues.set(empreinte, fichier);
       } catch (e) {
-        throw new Error(`${fichier} : ${e.message}`, { cause: e });
+        rates.push(`${fichier} : ${e.message.split("\n").slice(0, 3).join(" ")}`);
+        fs.rmSync(path.join(sortie, fichier), { force: true });
+        continue;
       }
       prises += 1;
       console.log(fichier);
@@ -67,3 +69,7 @@ await atelier(async (photographier) => {
 if (manques.length) texte.push("", "## Prévu ou demandé, absent de la fenêtre", "", ...manques.map((m) => `- ${m}`));
 if (!values.seul) fs.writeFileSync(path.join(sortie, "etats.md"), `${texte.join("\n")}\n`);
 console.log(`${prises} image(s), ${n} état(s) dans ${sortie}`);
+if (rates.length) {
+  console.error(`${rates.length} échec(s) :\n${rates.join("\n")}`);
+  process.exitCode = 1;
+}
