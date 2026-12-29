@@ -173,6 +173,15 @@ export class Regles {
     }));
   }
 
+  // Rien de ces agents ne se purge. Une fiche ou des faits illisibles comptent comme une mission ouverte.
+  tenusParMission() {
+    const fiches = this.agents.fiches();
+    const noms = new Set(fiches.filter((f) => f.mission && !this.estClose(f)).map((f) => f.nom));
+    for (const f of fiches) if (noms.has(f.parent)) noms.add(f.nom);
+    for (const x of this.abimes?.lister() ?? []) if (x.quoi === "agent") noms.add(x.nom);
+    return noms;
+  }
+
   estClose(fiche) { return this.faits(fiche)?.etat === "close"; }
 
   // Ce que la ligne Attente dit d'un agent au repos. Un agent eteint ou inconnu ne repondra pas :

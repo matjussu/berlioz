@@ -780,3 +780,191 @@ test("limite d'usage : sans heure de retour ou reglage coupe, rien ne repart seu
   await o.agents.reprendreLimites(retour + 7_200_000);
   assert.equal(o.h.lances.filter((t) => t.agent.nom === b.nom).length, 0);
 });
+
+const MIN = 60_000;
+function monterPanne() {
+  const m = monterRegles();
+  const n = { alertes: () => m.alertes().length };
+  const ouvrir = () => {
+    const a = m.ouvrir({ type: "travail" });
+    fs.writeFileSync(a.md, FICHE);
+    a.dire("message", { auteur: "utilisateur", debut: "x" });
+    a.couper = (plus = {}) => {
+      a.dire("tour-coupe", { erreur: "server_error", cause: "fournisseur", passagere: true, raison: "Claude can't be reached, or is having problems.", detail: "x", ...plus });
+      assert.equal(a.etat().etat, "interrompu");
+      return a.etat().interruption;
+    };
+    a.essai = () => { const i = a.etat().interruption; return [i.essai, i.essais, i.reprise_prevue && Math.round((Date.parse(i.reprise_prevue) - Date.parse(i.quand)) / MIN)]; };
+    a.coupures = () => m.regles.lireFiche(a.nom).faits.coupures;
+    // A l'heure prevue, Berlioz lui ecrit.
+    a.relancer = async () => {
+      const dits = a.t.tape.split("Une erreur de Claude").length;
+      await m.agents.reprendreLimites(Date.parse(a.etat().interruption.reprise_prevue) + n.decalage++ * 60 * MIN); // l'heure de l'essai avance toujours
+      assert.equal(a.etat().etat, "travaille");
+      await attendre(() => a.t.tape.split("Une erreur de Claude").length === dits + 1);
+      await new Promise((ok) => setTimeout(ok, 30)); // le temps que le service sache son message parti
+      a.dire("message", { auteur: "berlioz" });
+    };
+    return a;
+  };
+  n.decalage = 1;
+  return { ...m, ...n, m, ouvrir };
+}
+
+test("panne de Claude : trois essais a 5, 15 et 45 minutes, puis Berlioz renonce ; une coupure, deux alertes", async () => {
+  const m = monterPanne();
+  const a = m.ouvrir();
+  const debut = a.couper().quand;
+  assert.deepEqual([a.essai(), m.alertes()], [[1, 3, 5], 1]);
+  for (const suite of [[2, 3, 15], [3, 3, 45]]) {
+    await a.relancer();
+    assert.equal(a.couper().quand, debut);
+    assert.deepEqual([a.essai(), m.alertes()], [suite, 1]);
+  }
+  await a.relancer();
+  assert.match(a.couper().erreur, /after 3 tries, so Berlioz stopped trying\. Turn this agent on again/);
+  assert.deepEqual([a.essai(), m.alertes()], [[null, null, null], 2]);
+  assert.deepEqual(a.coupures(), [{ heure: debut, reprise: null, cause: "fournisseur" }]);
+  // Un collegue lui ecrit pendant la panne : ni essai de plus, ni alerte de plus.
+  a.dire("message", { auteur: "main-agent" });
+  a.couper();
+  assert.deepEqual([a.essai(), m.alertes(), a.coupures().length], [[null, null, null], 2, 1]);
+  await m.agents.reprendreLimites(Date.now() + 1000 * MIN);
+  assert.equal(a.etat().etat, "interrompu");
+
+  // « Turn on » : trois essais neufs, la meme coupure, et l'utilisateur sait que cela rate encore.
+  await m.agents.rallumer(a.nom);
+  await attendre(() => a.t.tape.split("Une erreur de Claude").length === 5);
+  a.dire("message", { auteur: "berlioz" });
+  a.couper();
+  assert.deepEqual([a.essai()[0], m.alertes(), a.coupures().length], [1, 3, 1]);
+});
+
+test("panne de Claude : la reprise se note quand il repond, le compte repart a la fin d'un tour", async () => {
+  const m = monterPanne();
+  const a = m.ouvrir();
+  a.couper();
+  await a.relancer();
+  // Parti n'est pas pris.
+  assert.equal(a.coupures()[0].reprise, null);
+  a.dire("outil", { outil: "Read" });
+  assert.ok(Date.now() - Date.parse(a.coupures()[0].reprise) < 5000, "note");
+  // Coupe de nouveau dans le meme tour : une autre coupure, mais le compte continue.
+  a.couper();
+  assert.deepEqual([a.coupures().map((c) => !!c.reprise), a.essai()[0], m.alertes()], [[true, false], 2, 2]);
+  await a.relancer();
+  a.dire("fin-de-tour", { reponse: "ok" });
+  assert.deepEqual([a.coupures().map((c) => !!c.reprise), a.etat().interruption], [[true, true], null]);
+  a.dire("message", { auteur: "main-agent" });
+  a.couper();
+  assert.deepEqual([a.essai()[0], a.coupures().length, m.alertes()], [1, 3, 3]);
+  // L'utilisateur ecrit lui-meme : plus rien n'est prevu, et tout repart de zero.
+  await a.relancer();
+  a.couper();
+  assert.equal(a.essai()[0], 2);
+  a.dire("message", { auteur: "utilisateur" });
+  assert.equal(a.etat().interruption, null);
+  a.couper();
+  assert.equal(a.essai()[0], 1);
+});
+
+test("panne de Claude : memes garde-fous que la limite d'usage", async () => {
+  const m = monterPanne();
+  const [un, deux, compte, limite] = [m.ouvrir(), m.ouvrir(), m.ouvrir(), m.ouvrir()];
+  const prevue = (a) => Date.parse(a.etat().interruption.reprise_prevue);
+  un.couper();
+  deux.couper();
+  assert.ok(Math.abs(prevue(deux) - prevue(un)) >= 20_000);
+  // Un compte a reconnecter ne se repare pas en attendant.
+  compte.couper({ erreur: "authentication_failed", passagere: false, raison: "Sign in." });
+  assert.deepEqual([compte.etat().interruption.erreur, compte.essai()], ["Sign in.", [null, null, null]]);
+  // La limite d'usage n'est pas un essai.
+  m.h.vu = { usage: true, retour: Date.now() + 60 * MIN };
+  limite.couper({ erreur: "rate_limit", cause: "limite-usage", passagere: false });
+  await attendre(() => limite.etat().interruption.reprise_prevue);
+  assert.deepEqual([limite.etat().interruption.essai, limite.etat().interruption.essais], [null, null]);
+  // Eteint entre-temps.
+  await m.agents.eteindre(deux.nom);
+  await attendre(() => deux.etat().etat === "eteint");
+  await m.agents.reprendreLimites(Date.now() + 20 * MIN);
+  assert.deepEqual([un, deux, compte].map((a) => a.etat().etat), ["travaille", "eteint", "interrompu"]);
+  await attendre(() => /Une erreur/.test(un.t.tape));
+  un.dire("message", { auteur: "berlioz" });
+  un.couper();
+  // Le reglage, coupe puis rendu.
+  ecrireJson(m.l.reglages, { reprise_limite: false });
+  m.agents.replanifier();
+  assert.deepEqual([un, limite].map((a) => a.essai()), [[null, null, null], [null, null, null]]);
+  ecrireJson(m.l.reglages, {});
+  m.agents.replanifier();
+  assert.deepEqual([un.essai()[0], !!limite.etat().interruption.reprise_prevue, compte.essai()[0]], [2, true, null]);
+
+  // Le service redemarre : ni le compte des essais ni leur heure ne se perdent.
+  const heurePrevue = prevue(un);
+  await m.agents.arreter();
+  const n = monterRegles({ l: m.l });
+  await n.agents.reprendreLimites(heurePrevue - 1000);
+  assert.equal(n.h.lances.length, 0);
+  await n.agents.reprendreLimites(heurePrevue + 1000);
+  assert.equal(n.h.lances.at(-1).agent.nom, un.nom);
+  n.dire("allume", { source: "resume" });
+  await attendre(() => /Une erreur/.test(n.h.lances.at(-1).tape));
+  n.dire("message", { auteur: "berlioz" });
+  n.dire("tour-coupe", { cause: "fournisseur", passagere: true, raison: "x" });
+  assert.equal(n.agents.fiche(un.nom).interruption.essai, 3);
+});
+
+test("panne de Claude : un essai qui a travaille longtemps n'est pas relance dans la foulee", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const m = monterPanne();
+  const a = m.ouvrir();
+  a.couper();
+  await a.relancer();
+  a.dire("outil", { outil: "Read" });
+  // Le deuxieme essai, a quinze minutes, serait deja passe.
+  t.mock.timers.tick(40 * MIN);
+  const i = a.couper();
+  assert.deepEqual([i.essai, Date.parse(i.reprise_prevue) - Math.floor(Date.now() / 1000) * 1000 >= 5 * MIN - 1000], [2, true]);
+});
+
+test("interruption expliquee : fausse au signal, vraie une fois expliquee, jamais fausse pour toujours", async () => {
+  const m = monterPanne();
+  const vues = (a) => m.evenements.filter(([e, p]) => e === "agent.change" && p.agent.nom === a.nom && p.agent.interruption).map(([, p]) => p.agent.interruption);
+  // Une autre erreur que la limite : les deux fiches partent dans le meme instant, avec ou sans essai possible.
+  for (const passagere of [true, false]) {
+    const a = m.ouvrir();
+    a.couper({ passagere });
+    assert.deepEqual(vues(a).map((i) => [i.expliquee, !!i.reprise_prevue]), [[false, false], [true, passagere]]);
+  }
+  // La limite : la conversation se lit entre les deux. Le reglage qui change pendant ce temps n'y touche pas.
+  const limite = { erreur: "rate_limit", cause: "limite-usage", passagere: false };
+  let dire;
+  m.h.limite = () => new Promise((ok) => { dire = ok; });
+  const b = m.ouvrir();
+  b.couper(limite);
+  m.agents.replanifier();
+  assert.deepEqual(vues(b).map((i) => i.expliquee), [false]);
+  const retour = Math.floor(Date.now() / 1000) * 1000 + 60 * MIN;
+  dire({ usage: true, retour });
+  await attendre(() => b.etat().interruption.expliquee);
+  assert.deepEqual([vues(b).length, !!b.etat().interruption.reprise_prevue], [2, true]);
+
+  // Le service s'arrete avant la seconde fiche.
+  const c = m.ouvrir();
+  c.couper(limite);
+  await m.agents.arreter();
+  dire({ usage: true, retour });
+  await new Promise((ok) => setTimeout(ok, 30));
+  assert.equal(lireJson(m.l.agent(c.nom).fiche).interruption.expliquee, false);
+  // Et une fiche d'avant ce champ.
+  const vieille = lireJson(m.l.agent(b.nom).fiche);
+  delete vieille.interruption.expliquee;
+  ecrireJson(m.l.agent(b.nom).fiche, vieille);
+  const n = monterRegles({ l: m.l });
+  n.h.vu = { usage: true, retour };
+  await n.agents.reprendreTous();
+  await attendre(() => n.agents.fiche(c.nom).interruption.expliquee);
+  assert.ok(n.agents.fiche(c.nom).interruption.reprise_prevue);
+  assert.equal(n.regles.faits(n.agents.fiche(c.nom)).coupures.length, 1);
+  assert.equal(n.agents.fiche(b.nom).interruption.expliquee, true);
+});

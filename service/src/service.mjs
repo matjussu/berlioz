@@ -8,7 +8,7 @@ import { Automatisations } from "./automatisations.mjs";
 import { ouvrirFenetres } from "./fenetre.mjs";
 import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
-import { effacerVieilles, gestesImages } from "./images.mjs";
+import { gestesImages } from "./images.mjs";
 import { gestesLecture } from "./lecture.mjs";
 import { gestesNotes } from "./notes.mjs";
 import { gestesGraphe } from "./graphe.mjs";
@@ -17,6 +17,7 @@ import { Regles } from "./regles.mjs";
 import { gestesReglages } from "./reglages.mjs";
 import { ouvrirPorte, porteOccupee, viderAttente } from "./porte.mjs";
 import { texte } from "./protocole.mjs";
+import { PURGE_MS, purger } from "./purge.mjs";
 import { ouvrirTerminal } from "./terminal.mjs";
 import { Trousseau } from "./trousseau.mjs";
 
@@ -65,7 +66,14 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const minuterie = setInterval(vider, 5000);
 
   regles.auDemarrage();
-  effacerVieilles(l);
+  const purge = () => {
+    try {
+      const tenus = regles.tenusParMission();
+      purger({ lieux: l, noter, tenu: (nom) => tenus.has(nom) });
+    } catch (e) { noter(`cleanup skipped: ${e.message}`); }
+  };
+  purge();
+  const menage = setInterval(purge, PURGE_MS);
   const reprise = agents.reprendreTous();
   aujourdhui.demarrer();
   // Les agents d'abord : un rattrapage ne doit pas en rallumer un que la reprise allait rallumer.
@@ -76,6 +84,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
     async arreter() {
       clearInterval(minuterie);
       clearInterval(limites);
+      clearInterval(menage);
       regles.arreter();
       aujourdhui.arreter();
       automatisations.arreter();

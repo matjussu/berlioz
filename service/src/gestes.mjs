@@ -35,8 +35,10 @@ export async function demarrer({ dossier, port }) {
     throw new Error("Claude Code is missing or doesn't answer. If it isn't installed, get it from https://claude.com/claude-code. " +
       (f ? `If it moved since Berlioz was installed, run the Berlioz installer again, or fix PATH in ${f}.` : "Then try again."));
   }
-  const journal = path.join(l.dossier, "service.log");
-  const sortie = fs.openSync(journal, "w", 0o600);
+  const { journal } = l;
+  // A la suite : la purge vide ce fichier pendant que le service y ecrit.
+  const sortie = fs.openSync(journal, "a", 0o600);
+  const avant = fs.fstatSync(sortie).size;
   const enfant = spawn(process.execPath, [PROGRAMME], {
     cwd: l.dossier, detached: true, stdio: ["ignore", sortie, sortie], env: { ...process.env, BERLIOZ_DOSSIER: l.dossier, BERLIOZ_PORT: String(port) },
   });
@@ -52,7 +54,7 @@ export async function demarrer({ dossier, port }) {
   const autre = await enMarche(l);
   if (autre) return { deja: true, port: autre.port, texte: `Berlioz is already running on ${l.dossier} (process ${autre.pid}).` };
   if (!fini) enfant.kill("SIGTERM");
-  const dit = fs.readFileSync(journal, "utf8").trim().split("\n").findLast((x) => x.startsWith("Berlioz: "))?.slice(9);
+  const dit = fs.readFileSync(journal).subarray(avant).toString().trim().split("\n").findLast((x) => x.startsWith("Berlioz: "))?.slice(9);
   throw new Error(`${(dit ?? "The service doesn't answer").replace(/\.$/, "")}. Details: ${journal}`);
 }
 
