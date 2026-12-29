@@ -1,7 +1,7 @@
 // Vérifie « Sous le capot » et les réglages sur les données d'exemple : le dessin et les
 // gestes, jamais le service. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/capot-reglages.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -15,7 +15,7 @@ const capot = async (nom) => {
 };
 const liens = () => page.locator("[data-lien]").evaluateAll((l) => l.map((e) => e.dataset.lien));
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
   await capot("work-3");
   check((await page.locator(".v2-capot-attente").count()) === 1 && (await page.locator("[data-serveur]").count()) === 0, "avant son premier message, la liste se dit incomplète");
@@ -73,7 +73,7 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(() => localStorage.clear());
-  await page.goto("http://localhost:1421/v2.html?exemple=sans-principal");
+  await page.goto(`${BASE}/v2.html?exemple=sans-principal`);
   await page.waitForSelector("[data-agent]");
   const bloc = page.locator("[data-sans-principal]");
   const haut = async (l) => (await l.boundingBox()).y;

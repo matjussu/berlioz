@@ -2,7 +2,7 @@
 
 import { nomParmi } from "./agents.ts";
 import { heureDe, jourDe, jourMois } from "./dates.ts";
-import type { EtatTache, FicheAgent, LigneCourrier, Mission, Tache } from "./types.ts";
+import type { EtatTache, Faits, FicheAgent, LigneCourrier, Mission, Tache } from "./types.ts";
 
 export const LIBELLE_TACHE: Record<EtatTache, string> = {
   fait: "Done",
@@ -64,10 +64,17 @@ export function moment(iso: string, maintenant: number): string {
   return d.toDateString() === new Date(maintenant).toDateString() ? heure : `${jourDe(d)} ${heure}`;
 }
 
+/** « at 14:50 », « on 28 Dec 20:02 ». */
+const quand = (m: string): string => (m.includes(" ") ? `on ${m}` : `at ${m}`);
+
 /** « read at 14:50 », « read on 28 Dec 20:02 ». */
-export function luA(iso: string, maintenant: number): string {
-  const m = moment(iso, maintenant);
-  return m.includes(" ") ? `read on ${m}` : `read at ${m}`;
+export const luA = (iso: string, maintenant: number): string => `read ${quand(moment(iso, maintenant))}`;
+
+/** Une coupure, sans inventer l'heure que Berlioz n'a pas. Le jour de la reprise ne se redit que s'il change. */
+export function direCoupure({ heure, reprise }: Faits["coupures"][number], maintenant: number): string {
+  const arret = moment(heure ?? "", maintenant);
+  const retour = moment(reprise ?? "", arret ? Date.parse(heure!) : maintenant);
+  return `Service stopped ${arret ? quand(arret) : "at an unknown time"}${retour ? `, resumed ${quand(retour)}` : ""}.`;
 }
 
 /** Une donnée gardée quand sa relecture échoue ne passe jamais pour fraîche. */

@@ -1,6 +1,6 @@
 // Vérifie les projets sur les données d'exemple : le dessin et les gestes, jamais le
 // service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/projets.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -10,7 +10,7 @@ await page.setViewportSize({ width: 1440, height: 900 });
 const bloc = (nom) => page.getByRole("region", { name: nom });
 const deborde = () => page.locator(".v2-ecran").evaluate((e) => e.scrollWidth - e.clientWidth);
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
   await page.locator('[data-page="projets"]').click();
   await page.locator("[data-projet]").first().waitFor();

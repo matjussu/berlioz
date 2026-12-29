@@ -1,6 +1,6 @@
 // Une lecture ratée se dit ratée : jamais « aucune mission », « pas de fiche » ou « aucun message ».
 // Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/illisible.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -10,7 +10,7 @@ await page.setViewportSize({ width: 1440, height: 900 });
 const texte = (sel) => page.locator(sel).first().innerText();
 try {
   await page.addInitScript(() => (window.berliozDepart = { refus: { "mission.lire": "The mission file is gone.", "courrier.lister": "The messages are gone." } }));
-  await page.goto("http://localhost:1421/v2.html?exemple#planning");
+  await page.goto(`${BASE}/v2.html?exemple#planning`);
   await page.locator("[data-surface=planning] > *").nth(1).waitFor();
   await page.waitForTimeout(300);
   check((await page.locator("[data-planning]").count()) === 6, `chaque agent garde sa ligne : ${await page.locator("[data-planning]").count()}`);
@@ -30,7 +30,7 @@ try {
 
   const deux = await page.context().newPage();
   await deux.addInitScript(() => (window.berliozDepart = { refus: { "courrier.lister": "The messages are gone." } }));
-  await deux.goto("http://localhost:1421/v2.html?exemple");
+  await deux.goto(`${BASE}/v2.html?exemple`);
   await deux.locator('[data-agent="shop-5"] button').first().click();
   await deux.getByRole("tab", { name: "Mission" }).click();
   const fiche = await deux.locator("[data-fiche]").innerText();
@@ -44,7 +44,7 @@ try {
   // Rien ne se lit dès l'ouverture : l'accueil le dit.
   const trois = await page.context().newPage();
   await trois.addInitScript(() => (window.berliozDepart = { refus: { "aujourdhui.lire": "The service is busy.", "reglages.lire": "The service is busy." } }));
-  await trois.goto("http://localhost:1421/v2.html?exemple");
+  await trois.goto(`${BASE}/v2.html?exemple`);
   await trois.locator("[data-agent]").first().waitFor();
   await trois.waitForTimeout(300);
   check(/The service is busy/.test(await trois.getByLabel("Today", { exact: true }).innerText()), "la journée illisible se dit");
@@ -57,7 +57,7 @@ try {
     await p.setViewportSize({ width: 1440, height: 900 });
     // Sans quoi la fiche ouverte à l'étape d'avant se rouvre, et cache la journée.
     await p.addInitScript(() => localStorage.clear());
-    await p.goto(`http://localhost:1421/v2.html?exemple#${ancre}`);
+    await p.goto(`${BASE}/v2.html?exemple#${ancre}`);
     await pret(p);
     await p.waitForTimeout(300);
     check(!DATE.test(await p.locator(zone).first().innerText()), `${methode} : rien ne date tant que tout se lit`);
@@ -73,7 +73,7 @@ try {
   // Le menu des projets d'une automatisation n'offrirait que « No project ».
   const quatre = await page.context().newPage();
   await quatre.addInitScript(() => (window.berliozDepart = { refus: { "projets.lister": "The service is busy." } }));
-  await quatre.goto("http://localhost:1421/v2.html?exemple#reglages/automatisations");
+  await quatre.goto(`${BASE}/v2.html?exemple#reglages/automatisations`);
   await quatre.locator("[data-automatisation]").first().waitFor();
   await quatre.waitForTimeout(300);
   check(/The list of projects may be out of date\. The service is busy\./.test(await quatre.locator("[data-surface=reglages]").innerText()), "les projets illisibles se disent chez les automatisations");

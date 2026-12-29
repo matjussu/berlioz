@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bande, entre, ligneJournal, missionsOuvertes, moment, neSeRelitPlus } from "./mission.ts";
+import { bande, direCoupure, entre, ligneJournal, missionsOuvertes, moment, neSeRelitPlus } from "./mission.ts";
 
 const mission = (taches, etat = "ouverte") => ({
   faits: { etat },
@@ -37,6 +37,17 @@ test("le journal sépare le moment du texte, sous les formes qu'un agent lui don
   assert.deepEqual(lire("28/12 20h00 : décision"), { quand: "28 Dec 20:00", texte: "décision" });
   assert.deepEqual(lire("**29/12 11:05** : décision"), { quand: "11:05", texte: "décision" });
   assert.deepEqual(lire("Décision sans heure"), { quand: "", texte: "Décision sans heure" });
+});
+
+test("une coupure dit ce que Berlioz sait, et n'invente pas le reste", () => {
+  const le = (j, h, m) => new Date(2026, 11, j, h, m).toISOString();
+  const dit = (heure, reprise) => direCoupure({ heure, reprise }, midi);
+  assert.equal(dit(le(29, 8, 32), le(29, 8, 35)), "Service stopped at 08:32, resumed at 08:35.");
+  assert.equal(dit(le(28, 14, 32), le(28, 14, 35)), "Service stopped on 28 Dec 14:32, resumed at 14:35.");
+  assert.equal(dit(le(28, 23, 58), le(29, 0, 3)), "Service stopped on 28 Dec 23:58, resumed on 29 Dec 00:03.");
+  assert.equal(dit(le(29, 8, 32), null), "Service stopped at 08:32.");
+  assert.equal(dit(null, le(28, 14, 35)), "Service stopped at an unknown time, resumed on 28 Dec 14:35.");
+  assert.equal(dit(null, null), "Service stopped at an unknown time.");
 });
 
 test("un moment ne porte sa date que s'il n'est pas d'aujourd'hui", () => {

@@ -7,7 +7,7 @@ import { LIBELLE_ETAT, nomCourt, nomDe } from "./agents";
 import { court } from "./chemin";
 import { surEchap, useRetour } from "./clavier";
 import { ListeCourrier } from "./Courrier";
-import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, libelleTitre, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
+import { LIBELLE_TACHE, TITRES_COMPTE_RENDU, direCoupure, libelleTitre, ligneJournal, moment, neSeRelitPlus, type MissionLue } from "./mission";
 import { EnLigne, Lignes } from "./Texte";
 import type { FicheAgent, LigneCourrier, Mission } from "./types";
 
@@ -106,6 +106,7 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
   const { faits, sections } = mission;
   const rendus = TITRES_COMPTE_RENDU.filter((titre) => sections.compte_rendu[titre]);
   const equipiers = faits?.equipiers ?? [];
+  const coupures = faits?.coupures ?? [];
   return (
     <>
       <div role="region" aria-label="Mission file" tabIndex={0} className="v2-panneau">
@@ -215,6 +216,15 @@ export function OngletMission({ agent, mission, courrier, enCloture, onTerminer,
             </ul>
           )}
         </Bloc>
+        {coupures.length > 0 && (
+          <Bloc titre="Interruptions" auteur="berlioz">
+            <ul className="v2-coupures">
+              {coupures.map((c, i) => (
+                <li key={i}>{direCoupure(c, t)}</li>
+              ))}
+            </ul>
+          </Bloc>
+        )}
         <Bloc titre="Messages" auteur="berlioz">
           {courrier?.length ? (
             <>

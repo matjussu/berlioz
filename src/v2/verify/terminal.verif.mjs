@@ -1,9 +1,8 @@
 // Une fiche quittée au pire moment : son terminal vient de recevoir son tampon et ne l'a pas encore
 // écrit. Cent fois, une fois sur deux en la fermant, l'autre en passant à un autre agent.
 // BASE=http://localhost:1421 node src/v2/verify/terminal.verif.mjs
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
-const BASE = process.env.BASE ?? "http://localhost:1421";
 const FOIS = 100;
 const { check, done } = makeCheck();
 const { page, close } = await launchPage({ device: "desktop" });

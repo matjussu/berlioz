@@ -98,6 +98,7 @@ function mission(agent: string, projet: string | null, min: number, s: Partial<S
       dossier: projet ? `/home/example/projects/${projet}` : "/home/example/Berlioz/missions",
       etat: "ouverte",
       equipiers: equipiers.map(([nom, role, etat]) => ({ nom, role, etat })),
+      coupures: [],
       close: null,
     },
     sections: { objectif: "", taches: [], attente: null, journal: [], compte_rendu: {}, ...s },

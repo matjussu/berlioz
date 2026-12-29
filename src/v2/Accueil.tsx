@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
-import { depuisQuand, dernierGeste, estAllume, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, tenirOrdre, type LigneAccueil } from "./agents";
+import { depuisQuand, dernierGeste, estAllume, estPersistant, lignesAccueil, nomCourt, nomDe, nomParmi, phraseAgent, phraseInterruption, tenirOrdre, type LigneAccueil } from "./agents";
 import { Avatar } from "./Avatar";
 import { focusPerdu, surEchap, useRetour } from "./clavier";
 import { CreerAgent, type Neuf } from "./CreerAgent";
@@ -75,7 +75,11 @@ function Ligne({ agent, sous, tete, phrase, fin, t, onOuvrir, onRepondre, onRall
                 {sous ? nomCourt(agent) : <Nom>{nomDe(agent)}</Nom>}
               </span>
               {/* Un équipier sous son agent travaille au même projet : il ne le répète pas. */}
-              {agent.projet && !sous && (
+              {estPersistant(agent) ? (
+                <span data-permanent="" title="Stays on this page, even when it is off" className="v2-ligne-projet v2-ligne-permanent">
+                  permanent
+                </span>
+              ) : agent.projet && !sous && (
                 <span data-projet="" title={`Project: ${agent.projet}`} className="v2-ligne-projet">
                   {agent.projet}
                 </span>

@@ -1,12 +1,12 @@
 // Le service absent, arrêté puis relancé, le jeton refusé, et un premier lancement. Contre le
 // vrai service, dans un dossier jetable, sans agent : `pnpm --dir service install` d'abord.
-// Demande la page sur 1421, comme les autres scénarios.
+// Demande la page à `BASE`, comme les autres scénarios.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const PORT = 8797;
@@ -33,7 +33,7 @@ const arreter = () =>
     service.once("exit", ok);
     service.kill("SIGTERM");
   });
-const adresse = (jeton) => `http://localhost:1421/v2.html?port=${PORT}${jeton ? `&jeton=${jeton}` : "&jeton="}`;
+const adresse = (jeton) => `${BASE}/v2.html?port=${PORT}${jeton ? `&jeton=${jeton}` : "&jeton="}`;
 
 const s = await launchPage({ device: "desktop" });
 const { page } = s;

@@ -1,7 +1,7 @@
 // Vérifie le planning et le graphe sur les données d'exemple : le dessin et les gestes,
 // jamais le service. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/planning-graphe.verif.mjs`.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -13,7 +13,7 @@ const boite = (sel) => page.locator(sel).evaluate((e) => { const r = e.getBoundi
 const carte = (nom) => `[data-carte="${nom}"]`;
 const message = (...a) => page.evaluate((x) => window.berliozExemple.message(...x), a);
 try {
-  await page.goto("http://localhost:1421/v2.html?exemple");
+  await page.goto(`${BASE}/v2.html?exemple`);
   await page.waitForSelector("[data-agent]");
 
   await allerA("planning");

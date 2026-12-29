@@ -1,13 +1,12 @@
 // Copier et coller dans le terminal, sur les données d'exemple. Lancer `pnpm dev:v2` d'abord, puis
 // `VERIFY_KIT=<dossier du harnais> node src/v2/verify/presse-papiers.verif.mjs`.
 // Falsification : `BERLIOZ_SABOTAGE=<nom>` retire un point du terminal servi, et le scénario doit rougir.
-import { launchPage, makeCheck } from "./kit.mjs";
+import { BASE, launchPage, makeCheck } from "./kit.mjs";
 
 // Sans écran, le navigateur a son presse-papiers à lui : celui de la machine n'est ni lu ni écrit.
 delete process.env.DISPLAY;
 delete process.env.WAYLAND_DISPLAY;
 
-const BASE = process.env.BASE ?? "http://localhost:1421";
 const SABOTAGES = {
   osc52: ["registerOscHandler(52", "registerOscHandler(9952"],
   rejeu: ["ecoute && document.hasFocus()", "document.hasFocus()"],

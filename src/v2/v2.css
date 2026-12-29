@@ -144,6 +144,9 @@
 /* À l'étroit, le projet cède d'abord, jusqu'à huit lettres, puis le nom. */
 .v2-ligne-tete > .rk-flotte-nom { flex: 0 1 auto; }
 .v2-ligne-projet { min-width: 8ch; flex: 0 99 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--rk-dim); }
+/* Un trait la distingue d'un nom de projet. Sans la place, elle passe entière sous le nom : un agent permanent n'a pas de phrase. */
+.v2-ligne-tete:has(> .v2-ligne-permanent) { flex-wrap: wrap; row-gap: 3px; }
+.v2-ligne-permanent { flex: none; border-left: 1px solid; padding-left: 7px; }
 .v2-ligne-phrase { display: block; overflow: hidden; margin-top: 3px; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--rk-dim); }
 .v2-ligne--sous { min-height: 46px; padding-block: 4px; }
 .v2-ligne--sous .rk-flotte-id { gap: 10px; padding-left: 52px; }
@@ -360,6 +363,7 @@
 [data-tache="fait"] .v2-tache-etat, [data-tache="a-faire"] .v2-tache-etat { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .v2-datees { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; }
 .v2-datees li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; padding: 4px 0; }
+.v2-coupures li { padding: 4px 0; }
 .v2-quand { color: var(--rk-dim); white-space: nowrap; }
 .v2-courrier { padding: 8px 18px; }
 .v2-courrier li { padding: 9px 0; border-bottom: 1px solid var(--rk-line); }
