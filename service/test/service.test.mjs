@@ -11,8 +11,10 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { Agents } from "../src/agents.mjs";
 import { ouvrirFenetres } from "../src/fenetre.mjs";
-import { ecrireJson, lieux, lireJson, preparerLieux } from "../src/fichiers.mjs";
+import { ecrireJson, heure, jour, lieux, lireJson, preparerLieux } from "../src/fichiers.mjs";
+import { gestesNotes } from "../src/notes.mjs";
 import { ouvrirPorte, viderAttente } from "../src/porte.mjs";
+import { gestesReglages } from "../src/reglages.mjs";
 
 const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
 const neuf = () => { const l = lieux(fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-"))); preparerLieux(l); return l; };
@@ -104,14 +106,14 @@ const attendre = async (f, ms = 3000) => {
 test("mort sans signal : interrompu et alerte ; fermeture demandee : eteint sans alerte", async () => {
   const { l, h, agents, evenements, dire } = monter();
   const f = agents.ouvrir({ type: "travail" });
-  assert.deepEqual([f.nom, f.etat, f.dossier], ["travail-1", "libre", l.missions]);
+  assert.deepEqual([f.nom, f.etat, f.dossier], ["travail-1", "demarre", l.missions]);
   dire("allume", { source: "startup", session: "S1" });
   dire("message");
   assert.deepEqual([lireJson(l.agent("travail-1").fiche).etat, agents.fiche("travail-1").session], ["travaille", "S1"]);
   h.lances.at(-1).tuer();
   await attendre(() => agents.fiche("travail-1").etat === "interrompu");
   assert.equal(evenements.filter(([e]) => e === "alerte").length, 1);
-  assert.equal((await agents.rallumer("travail-1")).etat, "libre");
+  assert.equal((await agents.rallumer("travail-1")).etat, "demarre");
   assert.equal(h.lances.at(-1).mode, "reprendre");
   assert.equal((await agents.eteindre("travail-1")).etat, "eteint");
   assert.equal(evenements.filter(([e]) => e === "alerte").length, 1);
@@ -164,7 +166,9 @@ test("noms, equipiers et projets", () => {
   assert.deepEqual([e.nom, e.parent, e.projet], ["mon-projet-1.verif-1", "mon-projet-1", "mon Projet"]);
   for (const projet of ["../x", "/etc", "..", ".git"]) assert.throws(() => agents.ouvrir({ type: "travail", projet }), /sans chemin/);
   assert.throws(() => agents.ouvrir({ type: "equipier", parent: e.nom, role: "x" }), /n'est pas un agent de travail/);
-  agents.ouvrir({ type: "principal" });
+  ecrireJson(l.reglages, { principal: { nom: "essai-principal", dossier: path.join(l.dossier, "p") } });
+  const p = agents.ouvrir({ type: "principal" });
+  assert.deepEqual([p.nom, p.dossier], ["essai-principal", path.join(l.dossier, "p")]);
   assert.throws(() => agents.ouvrir({ type: "principal" }), /existe déjà/);
 });
 
@@ -193,4 +197,46 @@ test("fenetres : jeton exige, sorties aux seules fenetres attachees", async () =
   await attendre(() => a.recus.length === 5 && b.recus.length === 1);
   assert.deepEqual([a.recus[3].params.donnees, b.recus[0].event], ["x", "agent.change"]);
   f.fermer();
+});
+
+test("activite : annoncee, rendue sur dix minutes, relue apres un redemarrage", () => {
+  const { l, agents, evenements, dire } = monter();
+  agents.ouvrir({ type: "travail" });
+  const il_y_a = (min) => new Date(Date.now() - min * 60_000);
+  fs.appendFileSync(path.join(l.signaux, `${jour()}.jsonl`), JSON.stringify({ heure: heure(il_y_a(11)), agent: "travail-1", signal: "outil", sens: "ecriture" }) + "\n");
+  dire("outil", { outil: "Read", sens: "lecture" });
+  const [, geste] = evenements.find(([e]) => e === "agent.activite");
+  assert.deepEqual([geste.nom, geste.sens], ["travail-1", "lecture"]);
+  const attendu = [{ heure: geste.heure, sens: "lecture" }];
+  assert.deepEqual(agents.lister()[0].activite, attendu);
+  assert.deepEqual(monter(l).agents.lister()[0].activite, attendu);
+});
+
+test("notes : ajoutees, cochees, retirees, gardees sur disque", () => {
+  const l = neuf();
+  const evenements = [];
+  const g = gestesNotes(l, (e, p) => evenements.push([e, p.notes.length]));
+  assert.deepEqual(g["notes.lister"](), []);
+  const [n] = g["notes.ajouter"]({ texte: " Rappeler Ella " });
+  assert.deepEqual([n.texte, n.fait], ["Rappeler Ella", false]);
+  assert.equal(g["notes.cocher"]({ id: n.id })[0].fait, true);
+  assert.equal(gestesNotes(l)["notes.lister"]()[0].fait, true);
+  assert.throws(() => g["notes.retirer"]({ id: "x" }), /inconnue/);
+  assert.throws(() => g["notes.ajouter"]({ texte: "  " }), /vide/);
+  assert.deepEqual(g["notes.retirer"]({ id: n.id }), []);
+  assert.deepEqual(evenements, [["notes.change", 1], ["notes.change", 1], ["notes.change", 0]]);
+});
+
+test("reglages : une cle a la fois, valeurs controlees", () => {
+  const l = neuf();
+  const g = gestesReglages(l);
+  assert.deepEqual(g["reglages.lire"](), { dossier_projets: null, principal: null, liens: [] });
+  g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
+  const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, apparence: { theme: "nuit" } });
+  for (const faux of [
+    { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
+    { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } },
+  ]) assert.throws(() => g["reglages.ecrire"](faux), undefined, JSON.stringify(faux));
+  assert.deepEqual(g["reglages.lire"]().liens, liens);
 });

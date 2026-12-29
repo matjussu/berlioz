@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { sensOutil } from "../src/harnais/sens-outil.mjs";
 import { estInterruption, lignesNeuves, lireJauge, reglagesAgent, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
@@ -25,7 +26,7 @@ test("message d'un autre agent : auteur et debut sans l'enveloppe", () => {
 
 test("SendMessage porte son destinataire ; signal inconnu ignore", () => {
   const s = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to: "essai-b", message: "Salut" } });
-  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", vers: "essai-b", debut: "Salut" });
+  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", sens: "ecriture", vers: "essai-b", debut: "Salut" });
   assert.equal(traduire({ hook_event_name: "PreCompact" }), null);
 });
 
@@ -57,4 +58,14 @@ test("lignes neuves : une ligne en cours d'ecriture attend sa fin", () => {
   assert.deepEqual(lignesNeuves(f, 0), [["un"], 3]);
   fs.appendFileSync(f, "ux\n");
   assert.deepEqual(lignesNeuves(f, 3), [["déux"], 9]);
+});
+
+test("sens d'un geste : lecture, ecriture dans le doute, delegation, commit", () => {
+  const bash = (command) => sensOutil("Bash", { command });
+  assert.deepEqual(["Read", "Edit", "Task", "mcp__x__y"].map((o) => sensOutil(o)), ["lecture", "ecriture", "delegation", "ecriture"]);
+  assert.equal(sensOutil("Read", {}, { sousAgent: true }), "delegation");
+  for (const c of ["ls -la", "cd /x && git -C /y status", "FOO=1 /usr/bin/cat a"]) assert.equal(bash(c), "lecture", c);
+  for (const c of ["ls > a", "git push", "npm test", "", "ls\nrm a"]) assert.equal(bash(c), "ecriture", c);
+  for (const c of ["git add a\ngit commit -m 'x > y'", "git -C /x commit", "gh pr merge 3"]) assert.equal(bash(c), "commit", c);
+  assert.equal(bash('echo "git commit"'), "lecture");
 });

@@ -6,10 +6,13 @@ import path from "node:path";
 import { estAllume, suivant, vieNeuve } from "./etats.mjs";
 import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import { ErreurRequete } from "./protocole.mjs";
+import { lireReglages } from "./reglages.mjs";
 
 const TYPES = ["principal", "travail", "equipier"];
 const DERIVES = ["reponse", "interruption"]; // devines, notes seulement s'ils changent quelque chose
 const PRET_MS = 15_000;
+const DEMARRAGE_MS = 5000;
+const ACTIVITE_MS = 10 * 60_000;
 const JOURNAL_TERMINAL_MS = 5000;
 const JOURNAL_TERMINAL_MAX = 200_000;
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,12 +33,13 @@ export class Agents {
       if (!fiche) continue;
       this.#ajouter(fiche);
     }
+    this.#relireActivite();
   }
 
   #ajouter(fiche) {
     const a = {
       fiche, vie: vieNeuve(fiche.etat, fiche.question ?? null), terminal: null, lancement: null,
-      dernier: 0, taille: {}, extinction: null, demandee: false,
+      dernier: 0, activite: [], taille: {}, extinction: null, demandee: false,
     };
     this.#agents.set(fiche.nom, a);
     a.desabonner = this.harnais[fiche.harnais]?.signaux(fiche, (s) => this.#signal(a, s));
@@ -59,7 +63,11 @@ export class Agents {
   fiche(nom) { return { ...this.#trouver(nom).fiche }; }
 
   lister() {
-    return [...this.#agents.values()].map((a) => ({ ...a.fiche, jauge: this.harnais[a.fiche.harnais]?.jauge(a.fiche) ?? null }));
+    return [...this.#agents.values()].map((a) => ({
+      ...a.fiche,
+      jauge: this.harnais[a.fiche.harnais]?.jauge(a.fiche) ?? null,
+      activite: recente(a),
+    }));
   }
 
   // ---- vie d'un agent ----
@@ -68,8 +76,12 @@ export class Agents {
     if (!TYPES.includes(type)) throw new ErreurRequete(`type : ${TYPES.join(", ")} attendu`);
     let place;
     if (type === "principal") {
-      if (this.#agents.has("principal")) throw new ErreurRequete("l'agent principal existe déjà");
-      place = { nom: "principal", dossier: this.lieux.dossier, projet: null, parent: null };
+      if ([...this.#agents.values()].some((a) => a.fiche.type === "principal")) {
+        throw new ErreurRequete("l'agent principal existe déjà");
+      }
+      const { nom, dossier } = lireReglages(this.lieux).principal ?? {};
+      place = { nom: nom || "principal", dossier: dossier || this.lieux.dossier, projet: null, parent: null };
+      if (this.#agents.has(place.nom)) throw new ErreurRequete(`le nom ${place.nom} est déjà pris`);
     } else if (type === "equipier") {
       if (!parent) throw new ErreurRequete("parent : l'agent de travail de l'équipier est attendu");
       const p = this.#trouver(parent).fiche;
@@ -222,9 +234,31 @@ export class Agents {
     if (DERIVES.includes(s.signal) && !change) return;
     const { cle, continue: _, ...contenu } = s;
     this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(a.retard ? { retard: true } : {}) });
+    if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;
     a.dernier = a.quand ?? Date.now();
     this.#poser(a, vie, s.session ? { session: s.session } : {});
+  }
+
+  #agir(a, geste) {
+    a.activite = [...recente(a), geste];
+    this.emettre("agent.activite", { nom: a.fiche.nom, ...geste });
+  }
+
+  // Apres un redemarrage du service, les gestes des dix dernieres minutes sont dans le journal.
+  #relireActivite() {
+    const depuis = new Date(Date.now() - ACTIVITE_MS);
+    for (const j of new Set([jour(depuis), jour()])) {
+      let lignes = [];
+      try { lignes = fs.readFileSync(path.join(this.lieux.signaux, `${j}.jsonl`), "utf8").split("\n"); } catch { continue; }
+      for (const ligne of lignes) {
+        if (!ligne.includes('"sens"')) continue;
+        try {
+          const { agent, heure, sens } = JSON.parse(ligne);
+          if (Date.parse(heure) >= depuis) this.#agents.get(agent)?.activite.push({ heure, sens });
+        } catch { /* ligne coupee par un arret brutal */ }
+      }
+    }
   }
 
   #journal(ligne) {
@@ -278,6 +312,9 @@ export class Agents {
       this.#constater(a, fin);
     });
     this.#poser(a, suivant(a.vie, { signal: "lance" }));
+    setTimeout(() => {
+      if (a.terminal === t && !this.#gele) this.#poser(a, suivant(a.vie, { signal: "sans-nouvelles" }));
+    }, DEMARRAGE_MS).unref();
   }
 
   #constater(a, fin = {}) {
@@ -318,13 +355,15 @@ export class Agents {
     if (typeof projet !== "string" || path.basename(projet) !== projet || projet.startsWith(".")) {
       throw new ErreurRequete("projet : nom d'un dossier attendu, sans chemin");
     }
-    const racine = lireJson(this.lieux.reglages, {}).dossier_projets;
+    const racine = lireReglages(this.lieux).dossier_projets;
     if (!racine) throw new ErreurRequete("le dossier des projets n'est pas réglé (berlioz.json, dossier_projets)");
     const dossier = path.join(racine, projet);
     if (!fs.existsSync(dossier)) throw new ErreurRequete(`projet inconnu : ${dossier}`);
     return dossier;
   }
 }
+
+const recente = (a) => a.activite.filter((g) => Date.parse(g.heure) >= Date.now() - ACTIVITE_MS);
 
 function debutProgramme(pid) {
   try {
