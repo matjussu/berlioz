@@ -57,7 +57,7 @@ telecharger() {
   archive=$base/depot/archive
 }
 
-# Le demarrage avec la session : le fichier que `berlioz session poser` a ecrit, et le service qu'il tient.
+# Le demarrage avec la session : le fichier que `berlioz session install` a ecrit, et le service qu'il tient.
 par_launchd() { sed -n 's/.*<key>Label<\/key><string>\(.*\)<\/string>.*/\1/p' "$unite"; }
 tenu_par_session() {
   [ -e "$unite" ] || return 1
@@ -189,10 +189,10 @@ principal() {
 
   # ---- arreter, remplacer, repartir ----
   marchait= par_session=
-  if [ -x "$app/berlioz" ] && "$app/berlioz" etat > /dev/null 2>&1; then
+  if [ -x "$app/berlioz" ] && "$app/berlioz" status > /dev/null 2>&1; then
     marchait=oui
     if tenu_par_session; then par_session=oui; fi
-    "$app/berlioz" arreter || arreter "Berlioz is running and won't stop. Nothing was changed."
+    "$app/berlioz" stop || arreter "Berlioz is running and won't stop. Nothing was changed."
   fi
   dossier=$(ancienne BERLIOZ_DOSSIER) port=$(ancienne BERLIOZ_PORT)
   dossier=${dossier:-${BERLIOZ_DOSSIER:-$maison/Berlioz}} port=${port:-${BERLIOZ_PORT:-8791}}
@@ -216,9 +216,9 @@ principal() {
   mv "$neuf" "$app"
   mv "$base/depot/lanceur.conf" "$conf"
   # Un service que l'ancienne commande ne savait plus voir, son Node ayant bouge.
-  if [ -z "$marchait" ] && [ -n "$avant" ] && "$app/berlioz" etat > /dev/null 2>&1; then marchait=oui; "$app/berlioz" arreter; fi
+  if [ -z "$marchait" ] && [ -n "$avant" ] && "$app/berlioz" status > /dev/null 2>&1; then marchait=oui; "$app/berlioz" stop; fi
   repartir() {
-    [ -n "$par_session" ] || { "$app/berlioz" demarrer; return; }
+    [ -n "$par_session" ] || { "$app/berlioz" start; return; }
     if [ -n "$mac" ]; then
       # Dechargee puis rechargee : relancee telle quelle, la tache attend jusqu'a 30 s entre deux demarrages.
       launchctl bootout "gui/$(id -u)/$(par_launchd)" 2> /dev/null || true
@@ -231,7 +231,7 @@ principal() {
     fi
     # Ils rendent la main avant que le service reponde.
     n=0
-    until "$app/berlioz" etat > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || return 1; sleep 0.25; done
+    until "$app/berlioz" status > /dev/null 2>&1; do n=$((n + 1)); [ $n -lt 40 ] || return 1; sleep 0.25; done
   }
   if [ -n "$marchait" ] && ! repartir; then
     [ -z "$par_session" ] || [ -n "$mac" ] || systemctl --user stop berlioz.service || true
@@ -272,8 +272,8 @@ principal() {
     dire "Your account has another home folder than this terminal ($du_compte), so your desktop may not show Berlioz in its menu."
     dire "If so, run this again with --bureau \"$du_compte/.local/share\"."
   fi
-  if [ ! -e "$unite" ]; then dire "To make it start when you log in (it doesn't by default): berlioz session poser"; fi
-  dire "To remove it: berlioz retirer"
+  if [ ! -e "$unite" ]; then dire "To make it start when you log in (it doesn't by default): berlioz session install"; fi
+  dire "To remove it: berlioz uninstall"
 }
 
 principal "$@"

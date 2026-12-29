@@ -2,9 +2,9 @@
 # La commande de Berlioz. Elle demarre pareil depuis un terminal, le bureau ou l'ouverture de la session :
 # tout ce qui peut changer de l'un a l'autre est fige a l'installation dans `lanceur.conf`, a cote de `app/`.
 #   berlioz              ouvre la fenetre
-#   berlioz <geste>      demarrer, arreter, etat, session, diagnostic
+#   berlioz <geste>      start, stop, status, session, diagnostic
 #   berlioz service      le service au premier plan : ce que lance l'ouverture de la session
-#   berlioz retirer      enleve ce que l'installation a pose
+#   berlioz uninstall    enleve ce que l'installation a pose
 ici=$(dirname "$(readlink -f "$0")")
 BERLIOZ_COMMANDE=$ici/berlioz
 BERLIOZ_LANCEUR=${ici%/*}/lanceur.conf
@@ -36,7 +36,7 @@ case ${1-} in
     [ -x "$coque" ] || coque=$ici/Berlioz.app/Contents/MacOS/berlioz-fenetre
     exec "${BERLIOZ_COQUE:-$coque}"
     ;;
-  retirer) exec sh "$ici/retirer.sh" ;;
+  uninstall) exec sh "$ici/retirer.sh" ;;
 esac
 
 lire || exit 1

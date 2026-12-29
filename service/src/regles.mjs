@@ -106,10 +106,10 @@ export class Regles {
   // agent de travail la commande qui allume un equipier.
   moyens(fiche) {
     const p = this.#duProjet(fiche);
-    return fiche.type === "travail" ? { tenus: [this.#md(fiche), ...(p ? [p.ouEnEstOn, p.decisions] : [])], commandes: ["berlioz equipier *"] } : {};
+    return fiche.type === "travail" ? { tenus: [this.#md(fiche), ...(p ? [p.ouEnEstOn, p.decisions] : [])], commandes: ["berlioz teammate *"] } : {};
   }
 
-  // La commande « berlioz equipier » d'un agent de travail, pour lui-meme : en allumer un, ou rendre
+  // La commande « berlioz teammate » d'un agent de travail, pour lui-meme : en allumer un, ou rendre
   // l'un des siens.
   async demander({ agent, lancement, charge }) {
     const non = (texte) => ({ ok: false, texte });

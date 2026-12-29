@@ -62,7 +62,7 @@ async function jouer() {
   lancerUnite();
   let f = await b.ouvrirFenetre();
   verifier(etatUnite() === "active", "unité active", UNITE);
-  const deux = geste("demarrer");
+  const deux = geste("start");
   verifier(deux.code === 0 && /already running/.test(deux.dit), "un deuxième démarrage ne lance rien et le dit", deux.dit);
   // Tous au meme instant : Claude Code y perd parfois un accord de confiance (voir confiance.mjs).
   const noms = await Promise.all(projets.map(async (projet) => {
@@ -140,10 +140,10 @@ async function jouer() {
 
   console.log("\n4. Arrêter : dit, et pas relancé");
   const agents = noms.map(pidDe);
-  const arret = geste("arreter");
+  const arret = geste("stop");
   verifier(arret.code === 0 && noms.every((x) => arret.dit.includes(x)), "arrêté, avec les agents fermés", arret.dit.replaceAll("\n", " / "));
   await dors(7000);
-  verifier(etatUnite() !== "active" && geste("etat").code === 3 && !agents.some(vit), "sept secondes plus tard, toujours arrêté", etatUnite());
+  verifier(etatUnite() !== "active" && geste("status").code === 3 && !agents.some(vit), "sept secondes plus tard, toujours arrêté", etatUnite());
 }
 
 await b.jouer(async () => {

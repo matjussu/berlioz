@@ -327,7 +327,8 @@ export class ClaudeCode {
   }
 
   // `options` : la taille du terminal, et ce que l'agent fait sans demander, tenir des fichiers
-  // (`tenus`) et lancer des commandes de Berlioz (`commandes`).
+  // (`tenus`) et lancer des commandes de Berlioz (`commandes`). `accepte` : le dossier reel que l'utilisateur
+  // a deja accepte pour cet agent, si c'est encore le sien.
   lancer(agent, consigne = null, options = {}) {
     return this.#demarrer(agent, consigne, [], options);
   }
@@ -336,18 +337,17 @@ export class ClaudeCode {
     // Un agent ouvert sans qu'on lui ait jamais parle n'a rien a reprendre : il repart neuf.
     const args = agent.session && this.#conversation(agent.session) ? ["--resume", agent.session] : [];
     const terminal = this.#demarrer(agent, consigne, args, options);
-    // Une session s'est deja ouverte dans ce dossier : l'utilisateur l'a donc accepte.
-    if (agent.session && !this.env.BERLIOZ_SABOTAGE?.includes("confiance-muette")) this.#rendreConfiance(agent, terminal);
+    if (options.accepte) this.#rendreConfiance(agent, terminal, options.accepte);
     return terminal;
   }
 
   // Quatre accords donnes au meme instant : Claude Code en perd parfois un (2 essais sur 11 le 29/12/2026, 0 sur 6
   // donnes l'un apres l'autre), et repose sa question a la reprise, ou personne n'est la pour repondre.
-  async #rendreConfiance(agent, terminal) {
+  async #rendreConfiance(agent, terminal, accepte) {
     const a = this.#agents.get(agent.nom);
     let essais = 0;
     for (const limite = Date.now() + CONFIANCE_MS; Date.now() < limite && terminal.vivant && !a.parle; await dors(200)) {
-      const q = questionConfiance(terminal.ecran(), dossierReel(agent.dossier));
+      const q = questionConfiance(terminal.ecran(), accepte);
       if (!q) continue;
       if (!q.exacte) return;
       if (q.oui) {

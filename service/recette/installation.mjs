@@ -114,7 +114,7 @@ async function jouer() {
   indenter(lire(CONF));
   verifier(conf("HOME") === MAISON && conf("BERLIOZ_DOSSIER") === DOSSIER && conf("PATH") === e.PATH, "valeurs figées");
   verifier(spawnSync("desktop-file-validate", [ENTREE], { encoding: "utf8" }).status === 0, "entrée de bureau valide");
-  verifier(berlioz("etat").code === 3, "aucun service lancé d'office");
+  verifier(berlioz("status").code === 3, "aucun service lancé d'office");
 
   console.log("\n3. Corriger à la main, puis ouvrir depuis le bureau");
   // Les agents d'essai ont besoin du vrai compte Claude Code : on corrige HOME, comme un utilisateur le ferait.
@@ -183,11 +183,11 @@ async function jouer() {
   verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && vit(service().pid) && lire(CONF) === confAvant && !fs.existsSync(path.join(BASE, "depot")), "l'ancienne tourne de nouveau", `programme ${service().pid}`);
 
   console.log("\n6. Ce qui bouge après l'installation est dit");
-  berlioz("arreter");
+  berlioz("stop");
   await fermer();
   const essaiConf = async (nomCas, de, vers, motif) => {
     fs.writeFileSync(CONF, confAvant.replace(de, vers));
-    const r = berlioz("demarrer");
+    const r = berlioz("start");
     verifier(r.code === 1 && motif.test(r.dit), nomCas, r.dit.slice(0, 260));
   };
   await essaiConf("Node a bougé", /^BERLIOZ_NODE=.*$/m, "BERLIOZ_NODE=/absent/v22/bin/node", /Node is no longer.*\/absent\/v22\/bin\/node.*Run the Berlioz installer again/);
@@ -200,11 +200,11 @@ async function jouer() {
   await fermer();
   // Reinstaller repare : le Node disparu est remplace, le reste garde.
   const r4 = installer(sansNode);
-  verifier(r4.code === 0 && lire(CONF) === confAvant && berlioz("demarrer").code === 0, "relancer l'installation répare");
+  verifier(r4.code === 0 && lire(CONF) === confAvant && berlioz("start").code === 0, "relancer l'installation répare");
 
   console.log("\n7. Retirer, service en marche");
   const dernier = service().pid;
-  const r5 = berlioz("retirer");
+  const r5 = berlioz("uninstall");
   indenter(r5.dit);
   await dors(500);
   const apres = etatDuDisque();
@@ -222,7 +222,7 @@ await b.jouer(async () => {
   try {
     await jouer();
   } finally {
-    if (fs.existsSync(COMMANDE)) console.log(berlioz("arreter").dit);
-    await toutArreter();
+    if (fs.existsSync(COMMANDE)) console.log(berlioz("stop").dit);
+    await toutArreter(b.verifier);
   }
 }, 420_000);

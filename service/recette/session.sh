@@ -23,7 +23,7 @@ ouvrir() {
   n=0; until [ "$(e systemctl --user is-system-running 2> /dev/null)" = running ]; do n=$((n + 1)); [ $n -lt 40 ] || break; sleep 0.25; done
 }
 fermer() { systemctl --user stop $gestion 2> /dev/null; }
-tourne() { n=0; until e "$b" etat > /dev/null; do n=$((n + 1)); [ $n -lt 24 ] || { echo non; return; }; sleep 0.25; done; echo oui; }
+tourne() { n=0; until e "$b" status > /dev/null; do n=$((n + 1)); [ $n -lt 24 ] || { echo non; return; }; sleep 0.25; done; echo oui; }
 programme() { sed -n 's/.*"pid": *\([0-9]*\).*/\1/p' "$maison/Berlioz/service.json"; }
 trap fermer EXIT
 
@@ -43,14 +43,14 @@ avant=$(ls "$unites")
 e sh "$installer" "$archive" > "$lieu/dit" || cat "$lieu/dit"
 ouvrir
 verifier "$(e "$b" session)" "Berlioz doesn't start when you log in." "après l'installation, rien n'est réglé"
-e "$b" session poser
+e "$b" session install
 fermer; ouvrir
 verifier "$(tourne)" oui "la session s'ouvre : Berlioz démarre seul"
 verifier "$(e systemctl --user is-active berlioz.service)" active "tenu par la session"
 
 ancien=$(programme)
 e sh "$installer" "$archive" > "$lieu/dit"
-verifier "$? $(e "$b" etat > /dev/null && echo oui)" "0 oui" "mise à jour : il répond dès la fin de l'installation"
+verifier "$? $(e "$b" status > /dev/null && echo oui)" "0 oui" "mise à jour : il répond dès la fin de l'installation"
 [ "$ancien" != "$(programme)" ]; verifier "$? $(e systemctl --user is-active berlioz.service)" "0 active" "un nouveau programme, toujours tenu par la session"
 
 mkdir "$lieu/casse" && tar -xf "$archive" -C "$lieu/casse"
@@ -60,7 +60,7 @@ e sh "$installer" "$lieu/casse.tar.xz" > "$lieu/dit" 2>&1
 verifier "$? $(grep -c "previous one is back in place" "$lieu/dit") $(tourne)" "1 1 oui" "une version cassée est refusée, l'ancienne repart"
 
 dernier=$(programme)
-e "$b" retirer | sed 's/^/      | /'
+e "$b" uninstall | sed 's/^/      | /'
 verifier "$(kill -0 "$dernier" 2> /dev/null && echo vit)" "" "retiré : le programme est arrêté"
 verifier "$(find "$unites" -type l | wc -l) $([ "$(ls "$unites" | grep -v '\.wants$')" = "$avant" ] && echo pareil)" "0 pareil" "plus aucune unité"
 echo "$rates échec(s)"

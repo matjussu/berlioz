@@ -13,7 +13,7 @@ import { porteOccupee } from "./porte.mjs";
 
 export const PROGRAMME = fileURLToPath(new URL("../bin/berlioz-service.mjs", import.meta.url));
 // Les etats du contrat, dits a l'utilisateur.
-const ETATS = { demarre: "starting", travaille: "working", "t-attend": "waiting for you", libre: "idle", eteint: "off", interrompu: "interrupted" };
+const ETATS = { demarre: "starting", travaille: "working", "t-attend": "waiting for you", libre: "ready", eteint: "off", interrompu: "interrupted" };
 const DEMARRAGE_MS = 20_000;
 const ARRET_MS = 15_000;
 const dors = (ms) => new Promise((ok) => setTimeout(ok, ms));

@@ -1,4 +1,4 @@
-//! Joindre le service de Berlioz, ou le lancer par son propre geste `demarrer`.
+//! Joindre le service de Berlioz, ou le lancer par son propre geste `start`.
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::net::UnixStream;
@@ -38,7 +38,7 @@ pub fn joindre(dossier: &Path) -> Option<Connexion> {
 
 /// Par la commande `berlioz`, qui connait seule Node, le service et leur environnement.
 fn lancer(commande: &Path) -> Result<(), Panne> {
-    match Command::new(commande).arg("demarrer").stdin(Stdio::null()).output() {
+    match Command::new(commande).arg("start").stdin(Stdio::null()).output() {
         Err(e) => panne("The Berlioz command doesn't run.", format!("{}: {e}. Run the Berlioz installer again.", commande.display())),
         Ok(s) if s.status.success() => Ok(()),
         Ok(s) => {
