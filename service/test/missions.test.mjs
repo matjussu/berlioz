@@ -926,3 +926,45 @@ test("panne de Claude : un essai qui a travaille longtemps n'est pas relance dan
   const i = a.couper();
   assert.deepEqual([i.essai, Date.parse(i.reprise_prevue) - Math.floor(Date.now() / 1000) * 1000 >= 5 * MIN - 1000], [2, true]);
 });
+
+test("interruption expliquee : fausse au signal, vraie une fois expliquee, jamais fausse pour toujours", async () => {
+  const m = monterPanne();
+  const vues = (a) => m.evenements.filter(([e, p]) => e === "agent.change" && p.agent.nom === a.nom && p.agent.interruption).map(([, p]) => p.agent.interruption);
+  // Une autre erreur que la limite : les deux fiches partent dans le meme instant, avec ou sans essai possible.
+  for (const passagere of [true, false]) {
+    const a = m.ouvrir();
+    a.couper({ passagere });
+    assert.deepEqual(vues(a).map((i) => [i.expliquee, !!i.reprise_prevue]), [[false, false], [true, passagere]]);
+  }
+  // La limite : la conversation se lit entre les deux. Le reglage qui change pendant ce temps n'y touche pas.
+  const limite = { erreur: "rate_limit", cause: "limite-usage", passagere: false };
+  let dire;
+  m.h.limite = () => new Promise((ok) => { dire = ok; });
+  const b = m.ouvrir();
+  b.couper(limite);
+  m.agents.replanifier();
+  assert.deepEqual(vues(b).map((i) => i.expliquee), [false]);
+  const retour = Math.floor(Date.now() / 1000) * 1000 + 60 * MIN;
+  dire({ usage: true, retour });
+  await attendre(() => b.etat().interruption.expliquee);
+  assert.deepEqual([vues(b).length, !!b.etat().interruption.reprise_prevue], [2, true]);
+
+  // Le service s'arrete avant la seconde fiche.
+  const c = m.ouvrir();
+  c.couper(limite);
+  await m.agents.arreter();
+  dire({ usage: true, retour });
+  await new Promise((ok) => setTimeout(ok, 30));
+  assert.equal(lireJson(m.l.agent(c.nom).fiche).interruption.expliquee, false);
+  // Et une fiche d'avant ce champ.
+  const vieille = lireJson(m.l.agent(b.nom).fiche);
+  delete vieille.interruption.expliquee;
+  ecrireJson(m.l.agent(b.nom).fiche, vieille);
+  const n = monterRegles({ l: m.l });
+  n.h.vu = { usage: true, retour };
+  await n.agents.reprendreTous();
+  await attendre(() => n.agents.fiche(c.nom).interruption.expliquee);
+  assert.ok(n.agents.fiche(c.nom).interruption.reprise_prevue);
+  assert.equal(n.regles.faits(n.agents.fiche(c.nom)).coupures.length, 1);
+  assert.equal(n.agents.fiche(b.nom).interruption.expliquee, true);
+});

@@ -180,8 +180,9 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   - `code`, `signal` : ceux du programme, pour `programme-arrete` et `jamais-pret`. Un `signal` ne dit pas qui l'a envoyé ;
   - `erreur` : la phrase à montrer, pour `pas-repris` (« The folder … is gone. Put it back, then try again. »), `memoire`, `limite-usage` et `fournisseur` ;
   - `detail` : ce que Claude Code a écrit lui-même (« API Error: Connection refused … »), pour `limite-usage` et `fournisseur` ;
+  - `expliquee` : l'explication est finie. Un tour coupé par Claude envoie deux `agent.change` : le premier au signal, `expliquee: false` (cause, raison), le second avec tout le reste, `expliquee: true`. **Tant qu'elle est fausse, « pas de reprise prévue » est provisoire.** De zéro à trois secondes pour une limite d'usage, le même instant pour une autre erreur. Vrai d'emblée pour les autres causes. Service arrêté entre les deux : il finit l'explication à son retour ; une limite retrouve son heure dans la conversation, une panne n'est alors pas relancée seule ;
   - `retour` : l'heure où la limite d'usage revient, telle que Claude Code l'enregistre. `null` s'il ne la donne pas ;
-  - `reprise_prevue` : **l'heure à laquelle Berlioz relancera l'agent**, à montrer pendant l'attente. `null` : il ne repartira pas seul. Elle se remplit une à trois secondes après le passage en `interrompu`, par un second `agent.change` ;
+  - `reprise_prevue` : **l'heure à laquelle Berlioz relancera l'agent**, à montrer pendant l'attente. `null` : il ne repartira pas seul. Définitive quand `expliquee` est vrai ;
   - `essai`, `essais` : après une panne de Claude, le numéro de l'essai prévu et leur nombre (« essai 2 sur 3 »). `null` tous les deux si aucun essai n'est prévu, et toujours pour une limite d'usage. Pendant une panne, `quand` reste l'heure de la coupure, pas celle du dernier essai raté.
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
