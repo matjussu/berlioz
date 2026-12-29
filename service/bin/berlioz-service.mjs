@@ -5,8 +5,9 @@
 //   berlioz-service arreter
 //   berlioz-service etat [--json]        code 0 s'il tourne, 3 sinon
 //   berlioz-service session [poser|retirer|voir]   demarrer avec la session de l'utilisateur
+//   berlioz-service diagnostic           ce qu'il lui faut et ce qu'il trouve ; code 1 si un point est a corriger
 // BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE designe la fenetre construite, `dist-v2`
-// du depot par defaut.
+// du depot par defaut. Installe, il se lance par la commande `berlioz` (paquet/berlioz), qui les fixe.
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,7 @@ async function premierPlan() {
   process.on("SIGTERM", arreter).on("SIGINT", arreter).on("SIGHUP", arreter);
 }
 
-const session = async () => (await import("../src/session.mjs")).gestesSession({ dossier, port });
+const session = async () => (await import("../src/session.mjs")).gestesSession({ dossier });
 const dire = (r) => console.log(option === "--json" ? JSON.stringify({ ...r, texte: undefined }) : r.texte);
 
 const gestes = {
@@ -40,18 +41,25 @@ const gestes = {
     dire(r);
     if (!r.marche) process.exitCode = 3;
   },
+  async diagnostic() {
+    const r = await (await import("../src/diagnostic.mjs")).diagnostic({ dossier, port });
+    console.log(r.texte);
+    // Un trousseau verrouille laisse une demande en suspens.
+    process.exit(r.defauts ? 1 : 0);
+  },
   async session() {
     const s = await session();
     if (option === "poser") return console.log(s.poser().texte);
     if (option === "retirer") return console.log(s.retirer().texte);
     if (option === "voir") return process.stdout.write(s.contenu);
     if (option) throw new Error("session poser, session retirer ou session voir");
-    console.log(s.posee() ? `Berlioz démarre avec ta session (${s.fichier}).` : "Berlioz ne démarre pas avec ta session.");
+    console.log(s.posee() ? "Berlioz démarre avec ta session." : "Berlioz ne démarre pas avec ta session.");
   },
 };
 
 try {
-  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`geste inconnu : ${geste} (demarrer, arreter, etat, session)`);
+  if (parseInt(process.versions.node, 10) < 22) throw new Error(`Node ${process.versions.node} est trop ancien (${process.execPath}) : il faut Node 22 ou plus récent`);
+  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`geste inconnu : ${geste} (demarrer, arreter, etat, session, diagnostic)`);
   await (geste ? gestes[geste]() : premierPlan());
 } catch (e) {
   const service = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

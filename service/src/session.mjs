@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { PROGRAMME } from "./gestes.mjs";
 
 const UNITE = "berlioz.service";
 const AGENT = "eu.berlioz.service";
@@ -12,24 +11,18 @@ const AGENT = "eu.berlioz.service";
 const cite = (t, commande = false) => `"${String(t).replace(/[\\"]/g, "\\$&").replaceAll("%", "%%").replaceAll("$", commande ? "$$$$" : "$")}"`;
 const xml = (t) => String(t).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-// Le PATH et le dossier personnel du moment ou l'utilisateur pose le demarrage sont gardes : la session du
-// bureau peut en avoir d'autres. Mesure du 29/12/2026 : son HOME menait a un autre `.claude`, dont la
-// connexion avait expire, et chaque agent s'ouvrait sur « Login expired ».
-const variables = ({ dossier, port, env }) => ({
-  HOME: env.HOME || os.homedir(), PATH: env.PATH, ...(env.CLAUDE_CONFIG_DIR ? { CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR } : {}),
-  BERLIOZ_DOSSIER: path.resolve(dossier), BERLIOZ_PORT: String(port),
-  ...(env.BERLIOZ_FENETRE ? { BERLIOZ_FENETRE: path.resolve(env.BERLIOZ_FENETRE) } : {}),
-});
-
-export function uniteSystemd(o) {
+// L'unite ne porte aucune valeur : la commande `berlioz` lit celles de `lanceur.conf`. La session du bureau
+// a souvent un autre PATH, et parfois un autre HOME. Mesure du 29/12/2026 : son HOME menait a un autre
+// `.claude`, dont la connexion avait expire, et chaque agent s'ouvrait sur « Login expired ».
+export function uniteSystemd({ commande }) {
   return `[Unit]
 Description=Berlioz, le service des agents
 StartLimitIntervalSec=120
 StartLimitBurst=5
 
 [Service]
-ExecStart=${cite(process.execPath, true)} ${cite(PROGRAMME, true)}
-${Object.entries(variables(o)).map(([k, v]) => `Environment=${cite(`${k}=${v}`)}`).join("\n")}
+# systemd refuse un programme dont le chemin a un guillemet ou un dollar ; en argument, il l'accepte.
+ExecStart=/bin/sh ${cite(commande, true)} service
 Restart=on-failure
 RestartSec=5
 # 2 : un service tourne deja sur ce dossier, ou le port est pris. Insister n'y changerait rien.
@@ -43,18 +36,15 @@ WantedBy=default.target
 `;
 }
 
-export function agentLaunchd(o) {
+export function agentLaunchd({ commande, dossier }) {
   const chaine = (t) => `<string>${xml(t)}</string>`;
-  const journal = chaine(path.join(path.resolve(o.dossier), "service.log"));
+  const journal = chaine(path.join(path.resolve(dossier), "service.log"));
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key>${chaine(AGENT)}
-  <key>ProgramArguments</key><array>${chaine(process.execPath)}${chaine(PROGRAMME)}</array>
-  <key>EnvironmentVariables</key><dict>
-${Object.entries(variables(o)).map(([k, v]) => `    <key>${k}</key>${chaine(v)}`).join("\n")}
-  </dict>
+  <key>ProgramArguments</key><array>${chaine(commande)}${chaine("service")}</array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ThrottleInterval</key><integer>30</integer>
@@ -67,12 +57,16 @@ ${Object.entries(variables(o)).map(([k, v]) => `    <key>${k}</key>${chaine(v)}`
 }
 
 // `lancer` et `systeme` se remplacent dans les tests : rien n'est pose sur la machine qui les joue.
-export function gestesSession({ dossier, port, env = process.env, systeme = process.platform, personnel = os.homedir(), lancer = (c, a) => execFileSync(c, a, { stdio: ["ignore", "ignore", "pipe"] }) }) {
+export function gestesSession({ dossier, commande = process.env.BERLIOZ_COMMANDE, systeme = process.platform, personnel = os.homedir(), lancer = (c, a) => execFileSync(c, a, { stdio: ["ignore", "ignore", "pipe"] }) }) {
   const mac = systeme === "darwin";
   if (!mac && systeme !== "linux") throw new Error("le démarrage avec la session n'existe que sous Linux et sur Mac");
+  if (!commande) throw new Error("le démarrage avec la session se règle par la commande « berlioz », une fois Berlioz installé");
+  // Sous Linux, l'unite reste dans le dossier de l'installation et systemd recoit son chemin : il pose
+  // lui-meme le lien la ou il lit ses unites, qui n'est pas ici quand le bureau a un autre HOME.
   const fichier = mac ? path.join(personnel, "Library", "LaunchAgents", `${AGENT}.plist`)
-    : path.join(env.XDG_CONFIG_HOME || path.join(personnel, ".config"), "systemd", "user", UNITE);
-  const contenu = (mac ? agentLaunchd : uniteSystemd)({ dossier, port, env });
+    : path.join(path.dirname(path.dirname(commande)), UNITE);
+  const contenu = (mac ? agentLaunchd : uniteSystemd)({ commande, dossier });
+  const systemctl = (...a) => { if (!mac) lancer("systemctl", ["--user", ...a]); };
   return {
     fichier, contenu,
     posee: () => fs.existsSync(fichier),
@@ -80,15 +74,19 @@ export function gestesSession({ dossier, port, env = process.env, systeme = proc
       fs.mkdirSync(path.dirname(fichier), { recursive: true });
       fs.writeFileSync(fichier, contenu, { mode: 0o600 });
       // Sur Mac, le fichier suffit : launchd le lit a l'ouverture de la session.
-      if (!mac) { lancer("systemctl", ["--user", "daemon-reload"]); lancer("systemctl", ["--user", "enable", UNITE]); }
-      return { texte: `Berlioz démarrera avec ta session (${fichier}).` };
+      try {
+        systemctl("enable", fichier);
+      } catch (e) {
+        fs.rmSync(fichier);
+        throw new Error(`systemd n'a pas accepté le démarrage avec la session : ${String(e.stderr || e.message).trim()}`);
+      }
+      return { texte: "Berlioz démarrera avec ta session." };
     },
     // Le service qui tourne n'est pas arrete : c'est le geste « arreter ».
     retirer() {
       if (!fs.existsSync(fichier)) return { texte: "Berlioz ne démarre pas avec ta session." };
-      if (!mac) lancer("systemctl", ["--user", "disable", UNITE]);
+      systemctl("disable", UNITE);
       fs.rmSync(fichier);
-      if (!mac) lancer("systemctl", ["--user", "daemon-reload"]);
       return { texte: "Berlioz ne démarrera plus avec ta session." };
     },
   };
