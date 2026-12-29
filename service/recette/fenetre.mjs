@@ -1,5 +1,5 @@
 // La recette de la fenetre native, sur un ecran virtuel : rien ne s'ouvre sur le bureau. La coque lance le
-// service, ouvre la page, se ferme sans rien arreter, se rouvre ; la page ne peut rien demander a la machine.
+// service, ouvre la page, se ferme sans rien arreter, se rouvre ; la page ne peut rien demander a la machine, sauf l'image du presse-papiers (celui de l'ecran virtuel).
 //
 //   (cd coque && cargo build --release) ; pnpm build
 //   RECETTE_X=<dossier> BERLIOZ_FENETRE=<dist-v2> node service/recette/fenetre.mjs
@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PORT, attendre, banc, dors, lieu, nommer, poserLanceur, preparerDossier } from "./outils.mjs";
+import { SONDE, coller } from "./coller.mjs";
 import { branchees, capturer as capture, cliquer, envX, fermer as fermerFenetres, lancer, lances, ouvrirEcran, toutArreter, vues, xdo } from "./ecran.mjs";
 
 const RACINE = lieu("recette-fenetre");
@@ -123,15 +124,23 @@ async function jouer() {
   geste("start", { BERLIOZ_FENETRE: sonde });
   const f2 = await b.ouvrirFenetre();
   const lus = await essayer(COQUE);
-  verifier(lus?.interne && lus.essais.length >= 8 && lus.essais.every((e) => !e.reussi), "toute commande est refusée", JSON.stringify(lus));
+  verifier(lus?.interne && lus.essais.length >= 8 && lus.essais.every((e) => !e.reussi), "toute autre commande est refusée", JSON.stringify(lus));
   if (process.env.RECETTE_COQUE_TEMOIN) {
     const avec = await essayer(process.env.RECETTE_COQUE_TEMOIN);
     verifier(avec?.essais.some((e) => e.reussi), "témoin : avec des droits, le même essai réussit", JSON.stringify(avec?.essais.filter((e) => e.reussi).map((e) => e.commande)));
   } else console.log("     (pas de coque témoin : RECETTE_COQUE_TEMOIN)");
+
+  console.log("\n7. Coller une image : la coque la lit, la page l'envoie");
+  await f2.attacher(nom);
+  verifier(await attendre(() => f2.etats(nom).at(-1) === "libre", 20_000), "l'agent est revenu", nom);
+  ouvrirCoque({ BERLIOZ_FENETRE: sonde });
+  verifier(await attendre(() => branchees() >= 1, 15_000), "la page est ouverte");
+  await coller({ f: f2, nom, racine: RACINE, verifier, vit: () => vues("Berlioz").length === 1 && branchees() >= 1 });
+  await fermer();
   f2.ws.close();
   geste("stop");
 
-  console.log("\n7. Ce qui manque est dit");
+  console.log("\n8. Ce qui manque est dit");
   for (const [cas, plus] of [
     ["service-introuvable", { BERLIOZ_SERVICE: "/absent/berlioz-service.mjs" }],
     ["node-introuvable", { BERLIOZ_NODE: "/absent/node" }],
@@ -156,22 +165,6 @@ async function jouer() {
   const traces = [b.sortie, ...lances.map((p) => p.dit), fs.readFileSync(path.join(DOSSIER, "service.log"), "utf8")].join("\n");
   verifier(jeton.length >= 32 && !traces.includes(jeton), "le jeton n'est dans aucune sortie ni dans le journal du service");
 }
-
-// Appelle les commandes de Tauri depuis la page, puis depose le resultat dans les notes par le service.
-const SONDE = `
-const q = new URLSearchParams(location.search);
-const t = window.__TAURI_INTERNALS__;
-const COMMANDES = [["plugin:app|version"], ["plugin:path|resolve_directory", { directory: 21 }], ["plugin:window|set_title", { value: "prise" }], ["plugin:window|get_all_windows"],
-  ["plugin:event|emit", { event: "x" }], ["plugin:webview|create_webview_window", { options: { label: "y", url: "https://exemple.org" } }], ["plugin:shell|execute", { program: "id", args: [] }],
-  ["plugin:opener|open_url", { url: "https://exemple.org" }], ["plugin:dialog|open", { options: {} }], ["greet", { name: "x" }]];
-const borne = (p) => Promise.race([p, new Promise((_, non) => setTimeout(() => non("sans reponse"), 3000))]);
-(async () => {
-  const essais = await Promise.all(COMMANDES.map(([commande, args]) => borne(t.invoke(commande, args))
-    .then(() => ({ commande, reussi: true }), (e) => ({ commande, reussi: false, dit: String(e).slice(0, 60) }))));
-  const ws = new WebSocket("ws://127.0.0.1:" + q.get("port") + "/?jeton=" + q.get("jeton"));
-  ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: "notes.ajouter", params: { texte: "sonde " + JSON.stringify({ interne: !!t, essais }) } }));
-})();
-`;
 
 await b.jouer(async () => {
   try {

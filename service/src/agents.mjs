@@ -100,7 +100,8 @@ export class Agents {
     if (!TYPES.includes(type)) throw new ErreurRequete(PERDU);
     let affiche = lireNomAffiche(nom_affiche);
     let place;
-    let neuf = null; // le dossier que Berlioz cree pour cet agent
+    let neuf = null; // le dossier que Berlioz cree pour cet agent, quand l'utilisateur n'en choisit pas
+    const chez = (dossier, nom) => (dossier ? this.#dossierLibre(dossier) : (neuf = path.join(this.lieux.persistants, nom)));
     if (type === "principal") {
       if ([...this.#agents.values()].some((a) => a.fiche.type === "principal")) {
         throw new ErreurRequete("There is already a main agent, and Berlioz has only one. Use that one.");
@@ -108,16 +109,16 @@ export class Agents {
       const { nom, dossier } = lireReglages(this.lieux).principal ?? {};
       affiche ??= lireNomAffiche(nom) ?? PRINCIPAL.nom_affiche;
       const choisi = identifiant(affiche);
-      place = { nom: !choisi || RESERVES.includes(choisi) ? PRINCIPAL.nom : choisi, dossier: this.#dossierLibre(voulu || dossier || this.lieux.dossier), projet: null, parent: null };
+      const id = !choisi || RESERVES.includes(choisi) ? PRINCIPAL.nom : choisi;
+      place = { nom: id, dossier: chez(voulu || dossier, id), projet: null, parent: null };
       if (this.#pris(place.nom)) throw new ErreurRequete(`Another agent is already called ${place.nom}. Choose another name for the main agent in the settings.`);
     } else if (type === "persistant") {
       if (!affiche) throw new ErreurRequete("Give this agent a name first.");
       const choisi = identifiant(affiche);
       const nom = choisi ? this.#identifier(choisi) : this.#numeroter("agent");
-      // Sans dossier choisi, un neuf : au nom demande, pas a l'identifiant numerote, pour que « Vera » retiree puis
-      // refaite retrouve son ancien dossier par le refus au lieu d'en recevoir un vide.
-      if (!voulu) neuf = path.join(this.lieux.persistants, choisi || nom);
-      place = { nom, dossier: neuf ?? this.#dossierLibre(voulu), projet: null, parent: null };
+      // Au nom demande, pas a l'identifiant numerote : « Scout » retire puis refait retrouve son ancien dossier par le
+      // refus, au lieu d'en recevoir un vide.
+      place = { nom, dossier: chez(voulu, choisi || nom), projet: null, parent: null };
     } else if (type === "equipier") {
       if (!parent) throw new ErreurRequete("Choose the agent this teammate will help.");
       const p = this.#trouver(parent).fiche;

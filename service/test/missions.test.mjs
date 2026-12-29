@@ -8,7 +8,7 @@ import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
 import { dossierProjet, gestesProjets, langages, lireDecisions } from "../src/projets.mjs";
-import { traduire } from "../src/harnais/claude-code.mjs";
+import { reglagesAgent, traduire } from "../src/harnais/claude-code.mjs";
 import { attendre, monter } from "./faux.mjs";
 
 const FICHE = `# Mission
@@ -72,7 +72,7 @@ test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
     assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "work-3.relecteur-1" }, t);
   }
   assert.deepEqual(lire("Attente : le retour de mon sous-agent"), { type: "agent", question: null, agent: null, sous_agent: true });
-  assert.equal(lire("Attente : un agent : vera").agent, "vera");
+  assert.equal(lire("Attente : un agent : scout").agent, "scout");
   assert.equal(lire("Attente : un agent : relecteur (pas encore allumé)").agent, "relecteur");
   // La question a l'utilisateur peut parler d'un agent : c'est toujours lui qu'on attend.
   for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier work-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur work-3.relecteur-1"]) {
@@ -118,9 +118,9 @@ test("courrier : le nom affiche d'un agent permis est refuse avec la bonne adres
 test("boucle : douze reponses de suite entre deux agents alertent, une fois, sans rien bloquer", () => {
   const m = monterRegles();
   const p = m.ouvrir({ type: "principal" });
-  const dossier = path.join(m.l.dossier, "vera");
+  const dossier = path.join(m.l.dossier, "scout");
   fs.mkdirSync(dossier);
-  const v = m.ouvrir({ type: "persistant", nom_affiche: "Vera", dossier });
+  const v = m.ouvrir({ type: "persistant", nom_affiche: "Scout", dossier });
   const boucles = () => m.evenements.filter(([e, x]) => e === "alerte" && x.type === "boucle").map(([, x]) => [x.agent.nom, x.avec.nom, x.reponses]);
   let n = 0;
   const ecrire = (de, vers, remis = true) => {
@@ -139,11 +139,11 @@ test("boucle : douze reponses de suite entre deux agents alertent, une fois, san
   reponses(BOUCLE - 1);
   assert.deepEqual(boucles(), []);
   ecrire(v, p);
-  assert.deepEqual(boucles(), [["vera", "main-agent", BOUCLE]]);
+  assert.deepEqual(boucles(), [["scout", "main-agent", BOUCLE]]);
   reponses(BOUCLE - 1);
   assert.equal(boucles().length, 1);
   ecrire(v, p);
-  assert.deepEqual(boucles()[1], ["vera", "main-agent", 2 * BOUCLE]);
+  assert.deepEqual(boucles()[1], ["scout", "main-agent", 2 * BOUCLE]);
 });
 
 test("boucle : dix minutes de silence rompent la suite", () => {
@@ -626,4 +626,11 @@ test("agenda : la demande part a l'agent principal, avec les garde-fous d'un mes
   m.h.libre = true;
   await m.agents.eteindre("main-agent");
   await assert.rejects(demander("Dentiste"), /^Error: main is off\. Turn it on first\.$/);
+});
+
+test("moyens : le principal lit les missions sans projet et le courrier, sans droit d'y ecrire", () => {
+  const m = monterRegles();
+  const p = m.ouvrir({ type: "principal" });
+  const { permissions } = reglagesAgent(p.t.options);
+  assert.deepEqual(permissions.allow, [`Read(/${m.l.missions}/**)`, `Read(/${m.l.courrier})`]);
 });

@@ -220,7 +220,7 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   assert.deepEqual(reste, { dossier_projets: null, principal: null, projets: [], plein_ecran: true });
   assert.deepEqual(departs.map((x) => x.url), ["https://github.com", "https://vercel.com", "https://claude.ai"]);
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
-  const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
+  const liens = [{ nom: "Docs", url: "https://example.org" }];
   assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], plein_ecran: true, apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
@@ -368,6 +368,30 @@ test("persistant sans dossier : un neuf, chez Berlioz et a son nom ; jamais un d
   assert.ok(!noms().includes("rate"));
 });
 
+test("principal : sans dossier choisi, un a lui comme les autres ; celui d'avant et celui des reglages restent", async () => {
+  const { l, agents } = monter();
+  const f = agents.ouvrir({ type: "principal" });
+  assert.deepEqual([f.dossier, fs.existsSync(f.dossier)], [path.join(l.persistants, "main-agent"), true]);
+  const { "reglages.ecrire": ecrire } = gestesReglages(l, () => {}, () => agents.fiche(f.nom));
+  // Les reglages sans dossier, ou avec le sien, ne demandent rien ; un autre est refuse.
+  for (const dossier of [undefined, null, f.dossier]) ecrire({ principal: { nom: "main", dossier } });
+  assert.throws(() => ecrire({ principal: { dossier: l.missions } }), /works in/);
+  // Un principal d'avant travaille a la racine du dossier de Berlioz : il y revient.
+  await agents.eteindre(f.nom);
+  const avant = { ...lireJson(l.agent(f.nom).fiche), dossier: l.dossier };
+  ecrireJson(l.agent(f.nom).fiche, avant);
+  const r = monter(l);
+  await r.agents.rallumer(f.nom);
+  assert.equal(r.h.lances[0].agent.dossier, l.dossier);
+  // Choisi dans les reglages avant sa creation.
+  const autre = monter();
+  const choisi = path.join(autre.l.dossier, "choisi");
+  fs.mkdirSync(choisi);
+  ecrireJson(autre.l.reglages, { principal: { nom: "Chief", dossier: choisi } });
+  const c = autre.agents.ouvrir({ type: "principal" });
+  assert.deepEqual([c.nom, c.dossier, fs.existsSync(autre.l.persistants)], ["chief", choisi, false]);
+});
+
 test("examiner un dossier : qui s'en sert, et si un persistant peut s'y ouvrir ; rien n'est lance", () => {
   const { l, h, agents } = monter();
   const veille = path.join(l.dossier, "veille");
@@ -375,10 +399,10 @@ test("examiner un dossier : qui s'en sert, et si un persistant peut s'y ouvrir ;
   fs.symlinkSync(veille, path.join(l.dossier, "lien"));
   assert.deepEqual(agents.examiner(path.join(l.dossier, "lien")), { dossier: veille, refus: null, agents: [], sessions: [] });
   assert.equal(h.lances.length, 0);
-  agents.ouvrir({ type: "persistant", nom_affiche: "Vera", dossier: veille });
+  agents.ouvrir({ type: "persistant", nom_affiche: "Scout", dossier: veille });
   const r = agents.examiner(veille);
-  assert.match(r.refus, /^Vera already works in this folder/);
-  assert.deepEqual(r.agents, [{ nom: "vera", nom_affiche: "Vera", type: "persistant", etat: "demarre" }]);
+  assert.match(r.refus, /^Scout already works in this folder/);
+  assert.deepEqual(r.agents, [{ nom: "scout", nom_affiche: "Scout", type: "persistant", etat: "demarre" }]);
   assert.deepEqual([agents.examiner(path.join(veille, "sous")).refus, agents.examiner(path.join(veille, "sous")).agents], [null, []]);
   for (const c of ["/absent", "veille", path.join(l.dossier, "berlioz.json")]) assert.throws(() => agents.examiner(c), /can't find this folder/, c);
 });
@@ -412,19 +436,19 @@ test("retirer : l'agent quitte Berlioz, son dossier reste entier, son identifian
   fs.writeFileSync(path.join(dossier, "CLAUDE.md"), "mes regles");
   fs.writeFileSync(path.join(dossier, ".claude", "settings.json"), "{}");
   const avant = fs.readdirSync(dossier, { recursive: true }).sort();
-  const p = { type: "persistant", nom_affiche: "Vera", dossier };
+  const p = { type: "persistant", nom_affiche: "Scout", dossier };
   agents.ouvrir(p);
   dire("allume", { source: "startup" });
-  await agents.retirer("vera");
+  await agents.retirer("scout");
   assert.equal(h.lances[0].vivant, false);
-  assert.deepEqual(evenements.at(-1), ["agent.retire", { nom: "vera" }]);
+  assert.deepEqual(evenements.at(-1), ["agent.retire", { nom: "scout" }]);
   assert.deepEqual([agents.lister(), monter(l).agents.lister()], [[], []]);
-  assert.throws(() => agents.fiche("vera"), /no agent called/);
+  assert.throws(() => agents.fiche("scout"), /no agent called/);
   assert.equal(dire("fin-de-tour"), null);
   assert.deepEqual(fs.readdirSync(dossier, { recursive: true }).sort(), avant);
   assert.equal(fs.readFileSync(path.join(dossier, "CLAUDE.md"), "utf8"), "mes regles");
   const neuve = agents.ouvrir(p);
-  assert.deepEqual([neuve.nom, neuve.nom_affiche, h.lances.at(-1).mode], ["vera-2", "Vera", "lancer"]);
+  assert.deepEqual([neuve.nom, neuve.nom_affiche, h.lances.at(-1).mode], ["scout-2", "Scout", "lancer"]);
   agents.ouvrir({ type: "principal" });
   agents.ouvrir({ type: "travail" });
   await assert.rejects(agents.retirer("main-agent"), /main is the main agent/);

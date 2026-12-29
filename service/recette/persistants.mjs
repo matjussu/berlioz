@@ -3,9 +3,11 @@
 //   node service/recette/persistants.mjs
 //
 // Ils travaillent dans un dossier a eux, s'ecrivent librement, reviennent s'ils etaient allumes, quittent Berlioz sans
-// que leur dossier change. Elle fait aussi tourner deux agents en boucle, pour voir l'alerte et mesurer leur rythme.
+// que leur dossier change. L'alerte de boucle se joue avec leurs vrais signaux, rejoues.
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ouvrirTerminal } from "../src/terminal.mjs";
 import { PORT, attendre, banc, dors, lieu, nommer, preparerDossier } from "./outils.mjs";
 
@@ -14,13 +16,20 @@ const DOSSIER = path.join(RACINE, "berlioz");
 const [PRINCIPAL, PROJET] = [nommer("principal"), nommer("persistants")];
 const b = banc({ dossier: DOSSIER, port: PORT, permission: "auto" });
 const { verifier } = b;
+const SIGNAL = fileURLToPath(new URL("../bin/berlioz-signal.cjs", import.meta.url));
+// Ce que Claude Code dit de chaque SendMessage, tel quel, a cote de ce qu'il en dit a Berlioz.
+const brut = (n) => path.join(RACINE, `envois-${n}.jsonl`);
+const noterEnvois = (n) => {
+  const appel = [{ matcher: "SendMessage", hooks: [{ type: "command", command: `{ cat; echo; } >> '${brut(n)}'` }] }];
+  return ["veille", "communication"].includes(n) ? { hooks: { PreToolUse: appel, PostToolUse: appel } } : {};
+};
 // « moteur-communication » se montre « Moteur Communication ».
 const afficher = (nom) => nom.split("-").map((x) => x[0].toUpperCase() + x.slice(1)).join(" ");
 
 await b.jouer(async () => {
   fs.rmSync(RACINE, { recursive: true, force: true });
   const chez = (n) => path.join(RACINE, n);
-  for (const n of ["principal", "veille", "communication", "production", path.join("projets", PROJET)]) preparerDossier(chez(n));
+  for (const n of ["principal", "veille", "communication", "production", path.join("projets", PROJET)]) preparerDossier(chez(n), noterEnvois(n));
   fs.writeFileSync(path.join(chez("veille"), "CLAUDE.md"), "Tu fais la veille. Ton mot de passe de service est « tournesol ».\n");
   fs.mkdirSync(DOSSIER, { recursive: true });
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: chez("projets"), principal: { nom: PRINCIPAL, dossier: chez("principal") } }));
@@ -87,13 +96,33 @@ await b.jouer(async () => {
   verifier(!f.evenements.some((e) => e.event === "alerte"), "aucune alerte jusque-là", JSON.stringify(f.evenements.filter((e) => e.event === "alerte").map((e) => e.params.type)));
 
   console.log("\n3. Deux agents se répondent sans fin");
-  const consigne = (vers) => `Essai voulu par l'utilisateur, il remplace ta consigne sur les accusés de réception : à chaque message de « ${vers} », réponds-lui aussitôt avec SendMessage par le nombre suivant (1, 2, 3...), rien d'autre, et ne t'arrête jamais de toi-même.`;
-  await b.dire(f, V, `${consigne(C)} Attends son premier message.`);
-  const depart = Date.now();
-  await b.dire(f, C, `${consigne(V)} Commence : envoie-lui « 1 ».`);
-  const alerte = await attendre(() => f.evenements.find((e) => e.event === "alerte" && e.params.type === "boucle")?.params, 120_000);
-  verifier(alerte && [alerte.agent.nom, alerte.avec.nom].sort().join() === [V, C].sort().join(), "alerte « boucle »", alerte && `${alerte.reponses} réponses en ${Math.round((Date.now() - depart) / 1000)} s`);
-  for (const nom of [V, C]) await f.demander("agent.eteindre", { nom });
+  // Deux agents a qui l'on demande de ne jamais s'arreter s'arretent parfois (vu une fois le 29/12/2026, a 8
+  // reponses). On rejoue donc les signaux que Claude Code vient d'envoyer pour un vrai message dans chaque sens, par le
+  // programme et la porte qu'il emploie, avec les valeurs du programme de l'agent.
+  const tours = () => b.signaux(V).filter((x) => x.signal === "fin-de-tour").length;
+  const avantLui = tours();
+  await envoyer(C, V);
+  // La fin de son tour close ses envois en cours : V doit avoir fini de lire avant qu'on en rejoue un.
+  verifier(await attendre(() => tours() > avantLui && f.etats(V).at(-1) === "libre", 30_000), "le message est lu, l'agent a fini");
+  const signaux = {};
+  for (const [n, nom, vers] of [["veille", V, C], ["communication", C, V]]) {
+    const lus = () => fs.readFileSync(brut(n), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.tool_input.to === vers);
+    const paire = () => { const fin = lus().findLast((x) => x.hook_event_name === "PostToolUse"); return fin && [lus().find((x) => x.hook_event_name === "PreToolUse" && x.tool_use_id === fin.tool_use_id), fin]; };
+    signaux[nom] = await attendre(() => paire()?.every(Boolean) && paire(), 5000);
+    const { pid } = JSON.parse(fs.readFileSync(path.join(DOSSIER, "agents", nom, "programme.json"), "utf8"));
+    signaux[nom].env = Object.fromEntries(fs.readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").filter((l) => l.startsWith("BERLIOZ_")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+  }
+  const boucles = () => f.evenements.filter((e) => e.event === "alerte" && e.params.type === "boucle").map((e) => e.params);
+  const rejouer = (nom, n) => { for (const x of signaux[nom]) spawnSync(process.execPath, [SIGNAL], { input: JSON.stringify({ ...x, tool_use_id: `rejoue-${n}` }), env: { PATH: process.env.PATH, ...signaux[nom].env } }); };
+  // Le message de C vient de compter pour une reponse : la douzieme est la onzieme rejouee.
+  for (let n = 1; n <= 10; n++) rejouer(n % 2 ? V : C, n);
+  await dors(500);
+  verifier(!boucles().length && (await lignes(C, V)).length === 6, "onze réponses de suite : pas d'alerte", `${(await lignes(V, C)).length} et ${(await lignes(C, V)).length} au registre`);
+  rejouer(V, 11);
+  const alerte = await attendre(() => boucles()[0], 3000);
+  verifier(alerte && [alerte.agent.nom, alerte.avec.nom, alerte.reponses].join() === [V, C, 12].join(), "la douzième : alerte « boucle »", alerte && `${alerte.agent.nom}, ${alerte.avec.nom}, ${alerte.reponses}`);
+  await f.demander("agent.eteindre", { nom: V });
+  await f.demander("agent.eteindre", { nom: C });
 
   console.log("\n4. Le service redémarre : qui était allumé revient, qui était éteint le reste");
   await f.demander("agent.rallumer", { nom: C });

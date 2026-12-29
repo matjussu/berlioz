@@ -12,10 +12,18 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
-# Ni plugin, ni commande : la page n'a rien a appeler.
+# Aucun plugin. Une seule commande, `lire_image` (src/presse_papiers.rs).
 [dependencies]
 tauri = { version = "2", features = [] }
 serde_json = "1"
+base64 = "0.22"
+
+# La version que Tauri utilise deja.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 
 [features]
 default = ["custom-protocol"]

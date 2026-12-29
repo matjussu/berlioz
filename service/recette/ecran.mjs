@@ -8,7 +8,7 @@ import path from "node:path";
 import { PORT, attendre, dors } from "./outils.mjs";
 
 const X = process.env.RECETTE_X || "/";
-const PYTHON = process.env.RECETTE_PYTHON || "python3"; // avec Pillow, pour les captures
+export const PYTHON = process.env.RECETTE_PYTHON || "python3"; // avec Pillow, pour les captures
 const ECRAN = ":97";
 
 // Ce qu'il faut a une fenetre pour s'afficher la, et la marque de cette recette sur tout ce qui en descend.
