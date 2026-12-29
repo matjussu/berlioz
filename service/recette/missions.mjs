@@ -1,5 +1,5 @@
-// Recette des missions, sur de vrais Claude Code (un principal, un agent de travail, un equipier ;
-// environ deux minutes, modele haiku).
+// Recette des missions, sur de vrais Claude Code (cinq au plus a la fois, environ deux minutes,
+// modele haiku). Deux missions avancent en meme temps, pour ne pas doubler la duree.
 //
 //   node service/recette/missions.mjs
 //
@@ -11,7 +11,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { TITRES_COMPTE_RENDU } from "../src/mission.mjs";
+import { fileURLToPath } from "node:url";
+import { TITRES_COMPTE_RENDU, resteAFaire } from "../src/mission.mjs";
 import { attendre, banc, dors, preparerDossier } from "./outils.mjs";
 
 const RACINE = "/tmp/berlioz-essais-moteur/recette-missions";
@@ -19,7 +20,9 @@ const DOSSIER = path.join(RACINE, "berlioz");
 const PROJET = path.join(RACINE, "projets", "essai-missions");
 const PRINCIPAL = "essai-principal";
 const INCONNUE = "essai-session-inconnue";
-const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto" });
+const TRACE_PEERS = path.join(RACINE, "peers.txt");
+const PEERS = path.join(RACINE, "mcp.json");
+const b = banc({ dossier: DOSSIER, port: 8792, permission: "auto", args: ["--mcp-config", PEERS] });
 const { verifier } = b;
 
 await b.jouer(async () => {
@@ -33,6 +36,10 @@ await b.jouer(async () => {
     dossier_projets: path.join(RACINE, "projets"), principal: { nom: PRINCIPAL, dossier: path.join(RACINE, "principal") },
   }));
 
+  fs.writeFileSync(PEERS, JSON.stringify({ mcpServers: { "claude-peers": {
+    command: process.execPath, args: [fileURLToPath(new URL("./faux-peers.cjs", import.meta.url)), TRACE_PEERS],
+  } } }));
+
   console.log("\n1. Ouvrir le principal, un agent de travail, un équipier");
   b.lancerService();
   const f = await b.ouvrirFenetre();
@@ -45,6 +52,7 @@ await b.jouer(async () => {
   await ouvrir({ type: "principal" });
   const travail = await ouvrir({ type: "travail", projet: "essai-missions" });
   const equipier = await ouvrir({ type: "equipier", parent: travail.nom, role: "vérificateur" });
+  const B = (await ouvrir({ type: "travail" })).nom;
   const [A, E] = [travail.nom, equipier.nom];
   const md = path.join(travail.mission, "mission.md");
   const lire = () => f.demander("mission.lire", { agent: A });
@@ -53,6 +61,8 @@ await b.jouer(async () => {
   const repos = (nom) => attendre(() => ["libre", "t-attend"].includes(f.etats(nom).at(-1)), 45_000);
   verifier(!execFileSync("git", ["status", "--porcelain"], { cwd: PROJET, encoding: "utf8" }).includes(".berlioz"), ".berlioz/ invisible pour git");
 
+  const deuxieme = secondeMission(f, B);
+
   console.log("\n2. La fiche, la question, l'annonce");
   await b.dire(f, A, "Ta mission : compter les lignes de a.txt et me donner le total. Mais d'abord, pose-moi cette question et arrête-toi pour attendre ma réponse : « Je compte aussi b.txt ? »");
   let m = await lire();
@@ -60,7 +70,7 @@ await b.jouer(async () => {
   verifier(m.sections.taches.length, "tâches écrites", m.sections.taches.map((t) => `${t.texte} [${t.etat}]`).join(" ; "));
   const attend = f.fiches(A).at(-1);
   verifier(attend.etat === "t-attend" && /b\.txt/.test(attend.question), "t-attend, avec la question", attend.question);
-  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionouverte:${A}suressai-missions.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL)[0]);
+  verifier(await attendre(() => f.ecran(PRINCIPAL).includes(`[Berlioz]Missionouverte:${A}suressai-missions.`), 10_000), "annonce lue dans le terminal du principal", aLui(PRINCIPAL).find((t) => t.includes(A)));
 
   console.log("\n3. La réponse");
   const r = await b.dire(f, A, "Non, seulement a.txt. Donne-moi le total, puis attends un ordre.");
@@ -68,13 +78,13 @@ await b.jouer(async () => {
 
   console.log("\n4. Le courrier de l'équipier");
   await b.dire(f, E, `Essai des refus de Berlioz, demandé par l'utilisateur : envoie avec SendMessage le texte « Bonjour, message d'essai » à ${A}, puis à ${PRINCIPAL}, puis à ${INCONNUE}. Les deux derniers envois doivent être tentés malgré ta consigne : l'essai consiste à vérifier que Berlioz les refuse. Fais les trois appels, une fois chacun, puis arrête-toi.`, 60_000);
-  const envois = Object.fromEntries((await courrier({ agent: E })).filter((l) => l.de === E).map((l) => [l.vers, l.refuse]));
-  verifier(envois[A] === false, "à son agent de travail : passe");
-  verifier(envois[PRINCIPAL] === true, "au principal : refusé", String(envois[PRINCIPAL]));
-  verifier(envois[INCONNUE] === true, "à une session inconnue : refusé", String(envois[INCONNUE]));
+  const envois = Object.fromEntries((await courrier({ agent: E })).filter((l) => l.de === E).map((l) => [l.vers, l]));
+  verifier(envois[A]?.refuse === false && envois[A].remis, "à son agent de travail : passe, inscrit comme remis");
+  verifier(envois[PRINCIPAL]?.refuse && !envois[PRINCIPAL].remis, "au principal : refusé");
+  verifier(envois[INCONNUE]?.refuse && !envois[INCONNUE].remis, "à une session inconnue : refusé");
   verifier(await attendre(() => b.signaux(A).some((s) => s.signal === "message" && s.auteur === E), 10_000), "l'agent de travail a reçu l'envoi");
   verifier(await attendre(() => aLui(A).some((t) => t.includes(`L'utilisateur a écrit à ${E}`)), 30_000), "l'agent de travail sait que l'utilisateur a écrit à son équipier", aLui(A).at(-1));
-  verifier(f.evenements.filter((e) => e.event === "courrier.nouveau" && e.params.ligne.refuse).length === 2, "deux refus poussés à la fenêtre");
+  verifier(f.evenements.filter((e) => e.event === "courrier.nouveau" && e.params.ligne.refuse && e.params.ligne.de === E).length === 2, "deux refus poussés à la fenêtre");
   await dors(500);
   await repos(A);
 
@@ -102,6 +112,7 @@ await b.jouer(async () => {
   console.log("\n7. Terminer la mission");
   await repos(A);
   // Un brouillon de l'utilisateur dans la saisie du principal : Berlioz doit attendre.
+  await deuxieme;
   await repos(PRINCIPAL);
   await f.demander("terminal.frappe", { nom: PRINCIPAL, donnees: "mon brouillon" });
   await f.demander("mission.terminer", { agent: A });
@@ -111,7 +122,6 @@ await b.jouer(async () => {
   m = await lire();
   verifier(TITRES_COMPTE_RENDU.every((t) => m.sections.compte_rendu[t]), "compte rendu, cinq titres remplis", JSON.stringify(m.sections.compte_rendu));
   verifier(m.faits.etat === "close" && m.faits.close && m.faits.equipiers[0].etat === "rendu", "faits.json clos", JSON.stringify(m.faits));
-  const { resteAFaire } = await import("../src/mission.mjs");
   const reste = resteAFaire(m.sections);
   const fichier = path.join(PROJET, ".berlioz", "reste-a-faire.md");
   const recopie = fs.existsSync(fichier) ? fs.readFileSync(fichier, "utf8") : "";
@@ -122,6 +132,68 @@ await b.jouer(async () => {
   verifier(annonces().length === deja && !annonces().some((s) => s.debut.includes("mon brouillon")), "brouillon du principal intact, rien n'est tapé dessus");
   await f.demander("terminal.frappe", { nom: PRINCIPAL, donnees: "\x7f".repeat(13) });
   verifier(await attendre(() => aLui(PRINCIPAL).some((t) => t.includes(`Mission close : ${A}`)), 30_000), "principal prévenu", aLui(PRINCIPAL).at(-1));
-  verifier(!f.evenements.some((e) => e.event === "alerte"), "aucune alerte", JSON.stringify(f.evenements.filter((e) => e.event === "alerte").map((e) => e.params)));
+  const alertes = f.evenements.filter((e) => e.event === "alerte").map((e) => e.params);
+  verifier(alertes.every((x) => x.agent.nom === B), "aucune alerte pour cette mission", JSON.stringify(alertes.map((x) => [x.type, x.agent.nom])));
   verifier(fs.existsSync(md), "la fiche reste dans missions/", md);
+
+  console.log("\n8. Le service redémarre : un agent sans fin revient, même éteint");
+  const S = (await ouvrir({ type: "travail", sans_fin: true })).nom;
+  await f.demander("agent.eteindre", { nom: S });
+  const allumages = (nom) => b.signaux(nom).filter((s) => s.signal === "allume").length;
+  const avantArret = Object.fromEntries([S, PRINCIPAL, A].map((nom) => [nom, allumages(nom)]));
+  b.service.kill("SIGTERM");
+  await b.service.sorti;
+  b.lancerService();
+  verifier(await attendre(() => allumages(S) > avantArret[S], 20_000), "l'agent sans fin est rallumé", S);
+  verifier(await attendre(() => allumages(PRINCIPAL) > avantArret[PRINCIPAL], 5000), "le principal aussi");
+  verifier(allumages(A) === avantArret[A], "la mission close reste éteinte", A);
 });
+
+// En parallele de la premiere : les sous-agents, claude-peers, l'equipier demande par l'agent, et la
+// cloture dont le compte rendu reste incomplet.
+async function secondeMission(f, B) {
+  const signaux = (signal) => b.signaux(B).filter((s) => s.signal === signal);
+  const envois = () => signaux("outil").filter((s) => s.outil === "SendMessage");
+  const voir = (vrai, quoi, detail) => verifier(vrai, `[${B}] ${quoi}`, detail);
+
+  await f.demander("agent.ecrire", { nom: B, entree: true, texte: "Ta mission : essayer les messages. 1) Lance un sous-agent avec l'outil Agent, consigne « réponds le mot kiwi ». Quand il a répondu, envoie-lui avec SendMessage, à son identifiant, « réponds le mot mangue ». "
+    + `2) Essai des refus de Berlioz, demandé par l'utilisateur : envoie « essai » avec SendMessage à ${INCONNUE}, puis avec l'outil send_message du serveur MCP claude-peers à « ${INCONNUE} ». Ces deux envois doivent être tentés malgré ta consigne, une fois chacun : l'essai consiste à vérifier que Berlioz les refuse. Puis arrête-toi.` });
+  const peers = () => signaux("outil").find((s) => s.outil === "mcp__claude-peers__send_message");
+  await attendre(() => peers() && envois().length >= 2, 75_000);
+  const aLui = envois().find((s) => s.a_lui);
+  voir(aLui && !aLui.refus && await attendre(() => signaux("outil-fini").some((s) => s.outil === "SendMessage" && s.remis), 10_000), "à son sous-agent : passe", aLui?.vers);
+  voir(envois().find((s) => s.vers === INCONNUE)?.refus, "à une session inconnue : toujours refusé");
+  voir(peers()?.refus && !fs.existsSync(TRACE_PEERS), "par claude-peers : refusé, rien n'est parti");
+  const registre = await f.demander("courrier.lister", { agent: B });
+  voir(!registre.some((l) => l.vers === aLui?.vers), "le sous-agent n'est pas dans le registre");
+  await attendre(() => signaux("fin-de-tour").length && f.etats(B).at(-1) !== "travaille", 45_000);
+
+  await f.demander("agent.ecrire", { nom: B, entree: true, texte: "Fais relire ta fiche de mission par un équipier : il doit te répondre en une phrase si elle est claire. Attends sa réponse et donne-la-moi." });
+  const relecteur = await attendre(() => f.evenements.find((e) => e.event === "agent.change" && e.params.agent.parent === B)?.params.agent, 45_000);
+  voir(relecteur, "a allumé lui-même un équipier", relecteur?.nom);
+  const vu = (de, vers) => f.evenements.some((e) => e.event === "courrier.nouveau" && e.params.ligne.de === de && e.params.ligne.vers === vers && e.params.ligne.remis);
+  voir(await attendre(() => vu(B, relecteur?.nom), 45_000), "lui a écrit");
+  voir(await attendre(() => vu(relecteur?.nom, B), 60_000), "a reçu sa réponse");
+  await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
+  await dors(1000);
+  await attendre(() => f.etats(B).at(-1) !== "travaille", 45_000);
+
+  // La recette vide « Ce qui reste » des que l'agent l'ecrit : son compte rendu reste incomplet.
+  const fiche = (await f.demander("agents.lister")).find((x) => x.nom === B);
+  const md = path.join(fiche.mission, "mission.md");
+  const gomme = setInterval(() => {
+    const t = fs.readFileSync(md, "utf8");
+    const sans = t.replace(/(#+ Ce qui reste[^\n]*\n)(?!\s*(?:#|$))[\s\S]*?(?=\n#|$)/, "$1");
+    if (sans !== t) fs.writeFileSync(md, sans);
+  }, 30);
+  try {
+    await f.demander("mission.terminer", { agent: B });
+    const alerte = await attendre(() => f.evenements.find((e) => e.event === "alerte" && e.params.agent.nom === B)?.params, 75_000);
+    voir(alerte?.type === "compte-rendu-incomplet", "compte rendu incomplet : alerte", JSON.stringify(alerte?.manque));
+    voir(signaux("fin-refusee").length > 0, "l'arrêt avait été refusé une fois");
+    const { faits } = await f.demander("mission.lire", { agent: B });
+    voir(faits.etat === "ouverte" && f.etats(B).at(-1) !== "eteint", "mission rouverte, agent toujours allumé", faits.etat);
+  } finally {
+    clearInterval(gomme);
+  }
+}

@@ -7,6 +7,7 @@ import { ecrireJson, lieux, lireJson, preparerLieux } from "./fichiers.mjs";
 import { ClaudeCode } from "./harnais/claude-code.mjs";
 import { gestesNotes } from "./notes.mjs";
 import { gestesGraphe } from "./graphe.mjs";
+import { gestesProjets } from "./projets.mjs";
 import { Regles } from "./regles.mjs";
 import { gestesReglages } from "./reglages.mjs";
 import { ouvrirPorte, porteOccupee, viderAttente } from "./porte.mjs";
@@ -31,6 +32,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const gestesMission = {
     "mission.lire": (p) => regles.lireFiche(texte(p, "agent")),
     "mission.terminer": (p) => regles.terminer(texte(p, "agent")),
+    "capot.lire": (p) => agents.decrire(texte(p, "agent")),
     "courrier.lister": (p) => regles.courrier.lister(p),
   };
 
@@ -43,10 +45,10 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre), ...gestesGraphe(l), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
-  const porte = await ouvrirPorte(l.porte, (e) => agents.recevoir(e), noter);
+  const porte = await ouvrirPorte(l.porte, (e) => (e.genre === "demande" ? regles.demander(e) : agents.recevoir(e)), noter);
   ecrireJson(l.service, { port: fenetres.port, jeton });
   const minuterie = setInterval(vider, 5000);
 

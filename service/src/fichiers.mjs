@@ -61,6 +61,7 @@ export function lieux(dossier) {
       reglages: dans("agents", nom, "reglages.json"),
       journalTerminal: dans("agents", nom, "terminal.log"),
       programme: dans("agents", nom, "programme.json"),
+      lancement: dans("agents", nom, "lancement.json"),
     }),
   };
 }

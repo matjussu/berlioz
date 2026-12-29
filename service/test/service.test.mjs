@@ -192,10 +192,10 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
   const l = neuf();
   const pousses = [];
   const g = gestesReglages(l, (e, p) => pousses.push([e, p.reglages.liens.length]));
-  assert.deepEqual(g["reglages.lire"](), { dossier_projets: null, principal: null, liens: [] });
+  assert.deepEqual(g["reglages.lire"](), { dossier_projets: null, principal: null, liens: [], projets: [] });
   g["reglages.ecrire"]({ dossier_projets: l.dossier, apparence: { theme: "nuit" } });
   const liens = [{ nom: "Clairière", url: "https://clairiere.eu" }];
-  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, apparence: { theme: "nuit" } });
+  assert.deepEqual(g["reglages.ecrire"]({ liens }), { dossier_projets: l.dossier, principal: null, liens, projets: [], apparence: { theme: "nuit" } });
   for (const faux of [
     { liens: [{ nom: "x", url: "javascript:alert(1)" }] }, { liens: "x" }, { dossier_projets: "projets" },
     { dossier_projets: "/absent/nulle/part" }, { principal: { nom: "../x" } }, { principal: { nom: "a.b" } },
@@ -207,11 +207,13 @@ test("reglages : une cle a la fois, valeurs controlees", () => {
 
 test("graphe : une place par agent, gardee sur disque", () => {
   const { l } = monter();
+  const pousses = [];
   assert.deepEqual(gestesGraphe(l)["graphe.lire"](), {});
-  const placer = gestesGraphe(l)["graphe.placer"];
+  const placer = gestesGraphe(l, (e, p) => pousses.push([e, Object.keys(p.positions).length]))["graphe.placer"];
   placer({ nom: "essai-1", x: 10, y: -4.5 });
   placer({ nom: "travail-1", x: 0, y: 0 });
   placer({ nom: "essai-1", x: 12, y: 3 });
   assert.deepEqual(gestesGraphe(l)["graphe.lire"](), { "essai-1": { x: 12, y: 3 }, "travail-1": { x: 0, y: 0 } });
   for (const p of [{ nom: "a", x: "1", y: 2 }, { nom: "a", x: 1 }, { x: 1, y: 2 }]) assert.throws(() => placer(p));
+  assert.deepEqual(pousses, [["graphe.change", 1], ["graphe.change", 2], ["graphe.change", 2]]);
 });

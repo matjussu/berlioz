@@ -35,7 +35,9 @@ export async function ouvrirPorte(chemin, recevoir, noter = () => {}) {
         } catch (e) {
           noter(`signal ignore : ${e.message}`);
         }
-        prise.write(JSON.stringify({ sortie }) + "\n");
+        // Une demande d'agent (allumer un equipier) prend quelques secondes ; un signal repond de suite.
+        Promise.resolve(sortie).catch((e) => { noter(`demande ignoree : ${e.message}`); return null; })
+          .then((s) => { if (!prise.destroyed) prise.write(JSON.stringify({ sortie: s ?? null }) + "\n"); });
       }
     });
   });

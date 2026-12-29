@@ -7,6 +7,7 @@ import { refusCourrier } from "../src/courrier.mjs";
 import { ecrireJson, lireJson } from "../src/fichiers.mjs";
 import { GABARIT, TITRES_COMPTE_RENDU, lireMission, rappelFiche, resteAFaire, titresManquants } from "../src/mission.mjs";
 import { Regles } from "../src/regles.mjs";
+import { dossierProjet, gestesProjets, langages } from "../src/projets.mjs";
 import { attendre, monter } from "./faux.mjs";
 
 const FICHE = `# Mission
@@ -221,7 +222,14 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   const p = m.ouvrir({ type: "principal" });
   const a = m.ouvrir({ type: "travail" });
   const e = m.ouvrir({ type: "equipier", parent: a.nom, role: "relire" });
-  const envoyer = (qui, vers) => qui.dire("outil", { outil: "SendMessage", vers, debut: "x" });
+  // Un envoi accepte ne s'inscrit qu'avec son resultat.
+  let n = 0;
+  const envoyer = (qui, vers, remis = true) => {
+    const appel = `t${++n}`;
+    const refus = qui.dire("outil", { outil: "SendMessage", vers, debut: "x", appel });
+    if (!refus && remis !== null) qui.dire("outil-fini", { outil: "SendMessage", appel, remis });
+    return refus;
+  };
   assert.equal(envoyer(e, a.nom), null);
   assert.match(envoyer(e, p.nom), /Destinataires permis : ton agent de travail/);
   assert.match(envoyer(e, "Agent d'Ella"), /ne peux pas écrire/);
@@ -230,9 +238,23 @@ test("courrier : refus, registre, et l'utilisateur qui ecrit a un equipier", asy
   const envoi = { outil: "SendMessage", vers: e.nom, debut: "x" };
   assert.match(a.dire("outil", { ...envoi, reference: true, adresse_vers: "uds:/a/1.sock" }), /to = "uds:\/a\/1\.sock"/);
   assert.match(a.dire("outil", { ...envoi, adresse_vers: null }), /pas encore joignable/);
+  const lignes = () => m.regles.courrier.lister().map((l) => [l.refuse, l.remis]);
+  const avant = lignes().length;
+  assert.equal(envoyer(a, e.nom, false), null);
+  assert.deepEqual(lignes().at(-1), [false, false]);
+  // Ni resultat ni refus : solde a la fin du tour.
+  assert.equal(envoyer(a, e.nom, null), null);
+  assert.equal(lignes().length, avant + 1);
+  a.dire("fin-de-tour", { relance: true });
+  assert.deepEqual(lignes().slice(avant), [[false, false], [false, false]]);
+  // Ses propres sous-agents : ni regle, ni registre.
+  assert.equal(a.dire("outil", { outil: "SendMessage", vers: "a170a39312687bd6e", debut: "x", appel: "s", a_lui: true }), null);
+  assert.match(a.dire("outil", { outil: "SendMessage", vers: "a170a39312687bd6e", debut: "x", appel: "s" }), /ne peux pas écrire/);
+  assert.match(a.dire("outil", { outil: "mcp__claude-peers__send_message" }), /SendMessage/);
+  assert.equal(a.dire("outil", { outil: "mcp__claude-peers__list_peers" }), null);
   await m.agents.eteindre(e.nom);
   assert.match(envoyer(a, e.nom), /éteint/);
-  assert.deepEqual(m.regles.courrier.lister().map((l) => l.refuse), [false, true, true, false, true, true, true]);
+  assert.deepEqual(m.regles.courrier.lister().map((l) => l.refuse), [false, true, true, false, true, true, false, false, true, true]);
   assert.equal(m.regles.courrier.lister({ agent: p.nom }).length, 1);
   assert.deepEqual(m.regles.courrier.lister({ depuis: "2100-01-01" }), []);
   await m.agents.rallumer(e.nom);
@@ -253,4 +275,73 @@ test("saisie prise : Berlioz ne tape rien, renonce et alerte", async () => {
   m.h.libre = true;
   assert.equal(await m.regles.prevenir(a.nom, "[Berlioz] y"), true);
   assert.equal(a.t.tape, "[Berlioz] y");
+});
+
+test("un agent de travail demande un equipier, lui seul", async () => {
+  const m = monterRegles();
+  const p = m.ouvrir({ type: "principal" });
+  const a = m.ouvrir({ type: "travail" });
+  const demander = (qui, plus = {}) => m.regles.demander({ agent: qui.nom, lancement: qui.t.agent.lancement, charge: { role: "relecteur" }, ...plus });
+  const attente = demander(a);
+  m.dire("allume", { source: "startup" }, m.h.lances.at(-1));
+  const r = await attente;
+  assert.equal(r.ok, true);
+  assert.match(r.texte, /Équipier allumé : travail-1\.relecteur-1\. .*to = "travail-1\.relecteur-1"/);
+  const e = m.h.lances.at(-1);
+  assert.equal(m.agents.fiche("travail-1.relecteur-1").parent, a.nom);
+  const ouverts = () => m.agents.fiches().length;
+  const avant = ouverts();
+  for (const refus of [demander(p), demander({ nom: e.agent.nom, t: e }), demander(a, { lancement: "autre" }), demander(a, { agent: "inconnu" })]) {
+    assert.equal((await refus).ok, false);
+  }
+  await m.regles.terminer(a.nom);
+  assert.match((await demander(a)).texte, /se termine/);
+  assert.equal(ouverts(), avant);
+});
+
+test("projets : creer, lister, lire", async () => {
+  const m = monterRegles({ projet: true });
+  const pousses = [];
+  const g = gestesProjets(m.l, (e, p) => pousses.push([e, p.reglages.projets.length]));
+  assert.deepEqual(g["projets.lister"](), []);
+  await assert.rejects(g["projet.lire"]({ nom: "essai" }), /pas encore un projet/);
+  const avant = fs.readdirSync(m.projet);
+  assert.deepEqual(g["projet.creer"]({ dossier: m.projet }), { nom: "essai", dossier: m.projet, missions_ouvertes: 0, derniere_activite: null });
+  assert.deepEqual(fs.readdirSync(m.projet).filter((n) => !avant.includes(n)), [".berlioz"]);
+  assert.deepEqual(pousses, []);
+  // Hors du dossier des projets : ajoute a la main. Deux projets n'ont pas le meme nom.
+  const ailleurs = path.join(m.l.dossier, "ailleurs", "memoire");
+  const homonyme = path.join(m.l.dossier, "ailleurs", "essai");
+  for (const d of [ailleurs, homonyme]) fs.mkdirSync(d, { recursive: true });
+  g["projet.creer"]({ dossier: `${ailleurs}/` });
+  g["projet.creer"]({ dossier: ailleurs });
+  assert.deepEqual(pousses, [["reglages.change", 1]]);
+  assert.equal(dossierProjet(m.l, "memoire"), ailleurs);
+  assert.ok(!fs.existsSync(path.join(ailleurs, ".git")));
+  for (const d of [homonyme, "essai", "/absent/nulle/part", "/", process.env.HOME, path.dirname(process.env.HOME)]) {
+    assert.throws(() => g["projet.creer"]({ dossier: d }), undefined, d);
+  }
+  assert.ok(!fs.existsSync(path.join(homonyme, ".berlioz")));
+
+  fs.writeFileSync(path.join(m.projet, "README.md"), "x");
+  const a = m.ouvrir({ type: "travail", projet: "essai", sans_fin: true });
+  assert.equal(a.f.dossier, m.projet);
+  fs.writeFileSync(a.md, FICHE);
+  await m.regles.terminer(a.nom);
+  m.ouvrir({ type: "travail", projet: "essai" });
+  const p = await g["projet.lire"]({ nom: "essai" });
+  assert.deepEqual(p.missions.map((x) => [x.agent, x.etat]).sort(), [["essai-1", "close"], ["essai-2", "ouverte"]]);
+  assert.equal(p.missions.find((x) => x.agent === "essai-1").fiche, a.md);
+  assert.deepEqual(p.reste, { agent: "essai-1", lignes: ["ranger les vieux fichiers", "prévenir Ella"] });
+  assert.deepEqual(p.documents, [{ nom: "README.md", chemin: path.join(m.projet, "README.md") }]);
+  assert.deepEqual(p.git, { commits: [], langages: [] });
+  assert.equal((await g["projet.lire"]({ nom: "memoire" })).git, null);
+  assert.deepEqual(g["projets.lister"]().map((x) => [x.nom, x.missions_ouvertes]), [["essai", 1], ["memoire", 0]]);
+});
+
+test("langages d'un depot, en parts d'octets", () => {
+  const liste = ["100644 blob abc     300\tsrc/a b.mjs", "100644 blob abc     100\tstyle.css", "100644 blob abc    9000\timage.png",
+    "160000 commit abc       -\tsous-module.js"].join("\0");
+  assert.deepEqual(langages(liste), [{ nom: "JavaScript", pct: 75 }, { nom: "CSS", pct: 25 }]);
+  assert.deepEqual(langages(""), []);
 });
