@@ -180,6 +180,10 @@ Le journal des signaux porte en plus `outil-fini`, `reponse`, `interruption` et 
 
 Tous **prouvés**. La ligne d'état de l'utilisateur est conservée : Berlioz se place devant et lui repasse la main (**prouvé**).
 
+### Le sens d'un geste
+
+Chaque outil utilisé est classé : `lecture` (il rapporte, il ne change rien), `ecriture` (il change quelque chose ; dans le doute, c'est une écriture), `delegation` (il lance un sous-agent dont on ne voit pas le détail), `commit` (un commit ou une fusion : le travail devient une trace). La règle est celle du Berlioz actuel (`sidecar/src/observability/sens-outil.mjs`), recopiée dans `service/`. Le sismographe trace l'écriture vers le haut, la lecture vers le bas, le commit en barre orange, sur dix minutes.
+
 ## 7. Le courrier
 
 Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claude Code). Berlioz ne le transporte pas : il le voit passer, l'inscrit, et refuse ce que la règle interdit. **Prouvé** : envoi, réveil en une seconde, refus.
@@ -269,7 +273,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | Requête | Rend | Chantier |
 |---|---|---|
 | `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
-| `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null` | 1 |
+| `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
@@ -294,6 +298,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
 | `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
+| `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `alerte { type, agent }` | mission interrompue |
 
 ## 13. Dans le dépôt
