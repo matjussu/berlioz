@@ -67,11 +67,11 @@ function Pastilles({ noms }: { noms: string[] }) {
 export function Capot({ agent, service }: { agent: FicheAgent; service: Service }) {
   const { t } = useHeureMinute();
   const [lu, setLu] = useState<string | null>(null);
-  const { valeur: c, erreur } = useLecture<Definition>(service, "capot.lire", JSON.stringify({ agent: agent.nom }), "agent.change mission.change");
+  const { valeur: c, avis } = useLecture<Definition>(service, "capot.lire", JSON.stringify({ agent: agent.nom }), "agent.change mission.change");
   if (!c) {
     return (
       <div className="v2-bientot">
-        {erreur ?? ""}
+        {avis ?? ""}
       </div>
     );
   }
@@ -82,6 +82,7 @@ export function Capot({ agent, service }: { agent: FicheAgent; service: Service 
   return (
     <div role="region" aria-label="Sous le capot" tabIndex={0} className="v2-panneau">
       {lu && <Lecture key={lu} chemin={lu} service={service} onFermer={() => setLu(null)} />}
+      {avis && <p role="alert" className="v2-capot-attente v2-refus">{avis}</p>}
       {attendu && <p className="v2-capot-attente">Claude Code dit ce qu'il a chargé à son premier message. La liste sera complète à ce moment-là.</p>}
       <Bloc titre="Ce que cet agent lit au démarrage" note="dans cet ordre">
         <ol className="v2-lus">

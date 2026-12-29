@@ -136,7 +136,8 @@ const MODES: { id: Mode; libelle: string }[] = [
 
 type PropsGeneral = {
   service: Service;
-  reglages: Valeurs | null;
+  /** null : ils ne se lisent pas. undefined : pas encore lus. */
+  reglages: Valeurs | null | undefined;
   agents: FicheAgent[];
   onEcrire: Ecrire;
   onCreerPrincipal: (p: Principal) => Promise<string | null>;
@@ -218,7 +219,7 @@ function General({ service, reglages, agents, onEcrire, onCreerPrincipal }: Prop
           </Groupe>
         </>
       ) : (
-        <p className="v2-vide">Les réglages ne sont pas disponibles.</p>
+        reglages === null && <p role="alert" className="v2-vide">Les réglages ne sont pas disponibles.</p>
       )}
       <Groupe titre="Apparence" aide="Pour cette fenêtre seulement.">
         <div role="group" aria-label="Mode" className="v2-choix">

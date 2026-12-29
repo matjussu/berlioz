@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bande, entre, ligneJournal, missionsOuvertes, moment } from "./mission.ts";
+import { bande, entre, ligneJournal, missionsOuvertes, moment, neSeRelitPlus } from "./mission.ts";
 
 const mission = (taches, etat = "ouverte") => ({
   faits: { etat },
@@ -43,6 +43,11 @@ test("un moment ne porte sa date que s'il n'est pas d'aujourd'hui", () => {
   assert.equal(moment(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "08h05");
   assert.equal(moment(new Date(2026, 11, 28, 23, 59).toISOString(), midi), "28/12 23h59");
   assert.equal(moment("illisible", midi), "");
+});
+
+test("une lecture qui date dit son heure, et son jour s'il a changé", () => {
+  assert.equal(neSeRelitPlus(new Date(2026, 11, 29, 8, 5).toISOString(), midi), "Ne se relit plus, lu à 08h05");
+  assert.equal(neSeRelitPlus(new Date(2026, 11, 28, 23, 59).toISOString(), midi, "service occupé"), "Ne se relit plus, lu le 28/12 23h59 : service occupé");
 });
 
 test("le courrier entre deux agents va dans les deux sens, et ignore les autres", () => {

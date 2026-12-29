@@ -167,8 +167,8 @@ const PROJETS = (): Projet[] => {
         langages: [{ nom: "TypeScript", pct: 68 }, { nom: "CSS", pct: 21 }, { nom: "HTML", pct: 9 }, { nom: "Shell", pct: 2 }],
       },
     }),
-    p("application", { derniere_activite: ilYA(75) }),
     p("vitrine", { derniere_activite: ilYA(41) }),
+    p("application", { derniere_activite: ilYA(75) }),
     p("rapport", { derniere_activite: ilYA(1100) }),
     p("documentation-technique-de-toutes-les-boutiques", {}),
   ];
@@ -389,7 +389,10 @@ export function priseExemple(): Prise {
     prise.onclose?.();
   };
   const alerter = (nom: string, type: string, plus: object = {}) => dire({ event: "alerte", params: { type, agent: agents.find((a) => a.nom === nom), ...plus } });
-  (window as unknown as { berliozExemple: unknown }).berliozExemple = { message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, rendre: () => (depart.coupe = false), alerter };
+  /** Un événement nu, pour faire relire l'écran : `annoncer("mission.change", { agent: "boutique-5" })`. Avec
+   *  `berliozDepart.refus = { "mission.lire": "…" }` posé juste avant, la relecture échoue. */
+  const annoncer = (event: string, params: object = {}) => dire({ event, params });
+  (window as unknown as { berliozExemple: unknown }).berliozExemple = { annoncer, message, poserJour, poserClaude: (v: string | null) => (claude = v), poserAgent, couper, rendre: () => (depart.coupe = false), alerter };
   let notes: Note[] = neuve ? [] : [
     { id: "1", texte: "Relire les textes de la page d'accueil", fait: false, creee: ilYA(300) },
     { id: "2", texte: "Commander des cartons", fait: false, creee: ilYA(200) },

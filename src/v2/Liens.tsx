@@ -8,7 +8,7 @@ import { adresse } from "./adresse";
 import { logoDe } from "./logos";
 import type { Lien } from "./types";
 
-export function Liens({ liens, children }: { liens: Lien[] | null; children: ReactNode }) {
+export function Liens({ liens, children }: { /** null : ils ne se lisent pas. undefined : pas encore lus. */ liens: Lien[] | null | undefined; children: ReactNode }) {
   const piste = useRef<HTMLDivElement>(null);
   const [reste, setReste] = useState({ avant: false, apres: false });
 
@@ -33,6 +33,7 @@ export function Liens({ liens, children }: { liens: Lien[] | null; children: Rea
     <nav aria-label="Liens" className="rk-reglette">
       {!!liens?.length && <span className="rk-reglette-etiquette rk-libelle-fort v2-liens-titre">Liens</span>}
       <div ref={piste} className="rk-reglette-piste">
+        {liens === null && <p role="alert" className="v2-refus self-center px-4">Liens indisponibles.</p>}
         {(liens ?? []).map((l) => {
           if (!adresse(l.url)) return null;
           const logo = logoDe(l.url);
