@@ -52,6 +52,7 @@ async function jouer() {
   const env = {
     HOME: maison, CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-essai-faux", ANTHROPIC_BASE_URL: `http://127.0.0.1:${FOURNISSEUR}`,
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", CLAUDE_CODE_MAX_RETRIES: "1",
+    BERLIOZ_SABOTAGE: "minute-breve", // une minute d'essai dure deux secondes : 10, 30 et 90 s au lieu de 5, 15 et 45 min
   };
   console.log(`     HOME=${env.HOME} CLAUDE_CONFIG_DIR=${env.CLAUDE_CONFIG_DIR} PATH=${process.env.PATH}`);
   await ouvrirFournisseur();
@@ -90,21 +91,7 @@ async function jouer() {
   await f.demander("agent.eteindre", { nom: trois });
   verifier((await fiche(trois)).etat === "eteint", "le troisième, éteint par l'utilisateur entre-temps");
 
-  console.log("\n2. Le fournisseur injoignable");
-  faux.mode = "bon";
-  await fermerFournisseur();
-  await dire(quatre, "Travaille.");
-  verifier(await f.attendreEtat(quatre, "interrompu", 30_000), "interrompu", quatre);
-  await attendre(() => f.evenements.some((e) => e.event === "alerte" && e.params.agent.nom === quatre), 5000);
-  const panne = (await fiche(quatre)).interruption;
-  verifier(panne.cause === "fournisseur" && panne.erreur && panne.retour === null && panne.reprise_prevue === null, "sa raison, et aucune reprise prévue", JSON.stringify(panne));
-  await ouvrirFournisseur();
-  f.evenements.length = 0;
-  await f.demander("agent.rallumer", { nom: quatre });
-  verifier(await f.attendreEtat(quatre, "libre", 30_000), "« Turn on » le relance, il finit", f.etats(quatre).join(", "));
-  verifier(signaux(quatre).some((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("Une erreur de Claude")), "par le message de Berlioz");
-
-  console.log("\n3. Le retour de la limite");
+  console.log("\n2. Le retour de la limite");
   faux.mode = "limite";
   const n = signaux().length;
   const relances = () => signaux().slice(n).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("La limite d'usage"));
@@ -117,7 +104,7 @@ async function jouer() {
   const fin = await faits(un);
   verifier(fin.etat === "ouverte" && fin.coupures.length === 1 && fin.coupures[0].reprise, "la reprise est aux faits", JSON.stringify(fin.coupures));
 
-  console.log("\n4. L'utilisateur n'attend pas");
+  console.log("\n3. L'utilisateur n'attend pas");
   faux.retour = Math.ceil(Date.now() / 1000) + 3600;
   f.ecrans[un] = "";
   await dire(un, "Encore.");
@@ -128,7 +115,43 @@ async function jouer() {
   await dire(un, "Reprends maintenant.");
   verifier(await f.attendreEtat(un, "libre", 20_000), "son message ferme le menu et part", f.etats(un).join(", "));
   verifier((await fiche(un)).interruption === null, "plus aucune reprise prévue");
+
+  console.log("\n4. Une panne qui passe");
+  await fermerFournisseur();
+  f.evenements.length = 0;
+  const alertes = (nom) => f.evenements.filter((e) => e.event === "alerte" && e.params.type === "interrompu" && e.params.agent.nom === nom).length;
+  const essais = (nom) => signaux(nom).filter((s) => s.signal === "message" && s.auteur === "berlioz" && s.debut.includes("Une erreur de Claude"));
+  for (const nom of [quatre, deux]) await dire(nom, "Travaille.");
+  for (const nom of [quatre, deux]) verifier(await attendre(() => alertes(nom) === 1, 30_000), `${nom} : interrompu, une alerte`);
+  const pannes = (await Promise.all([quatre, deux].map(fiche))).map((x) => x.interruption);
+  for (const i of pannes) verifier(i.cause === "fournisseur" && i.erreur && i.retour === null && i.essai === 1 && i.essais === 3, "sa raison, essai 1 sur 3", JSON.stringify(i));
+  const [p1, p2] = pannes.map((i) => Date.parse(i.reprise_prevue));
+  verifier(p1 - Date.parse(pannes[0].quand) >= 10_000 && p1 - Date.parse(pannes[0].quand) < 12_000 && Math.abs(p2 - p1) >= 20_000, "à l'heure dite, pas ensemble", `${(p2 - p1) / 1000} s d'écart`);
+  const essai = (nom) => f.fiches(nom).at(-1)?.interruption?.essai;
+  verifier(await attendre(() => essais(quatre).length === 1 && essai(quatre) === 2, 40_000), "le premier essai rate, le deuxième est prévu", JSON.stringify(f.fiches(quatre).at(-1).interruption));
+  await ouvrirFournisseur();
+  verifier(await attendre(() => [quatre, deux].every((x) => f.etats(x).at(-1) === "libre"), 90_000), "Claude revient : ils repartent seuls et finissent", f.etats(quatre).join(", "));
+  verifier(alertes(quatre) === 1 && alertes(deux) === 1, "toujours une alerte chacun");
+  const lignes = (await faits(quatre)).coupures;
+  verifier(lignes.length === 1 && lignes[0].cause === "fournisseur" && Date.parse(lignes[0].reprise) > Date.parse(lignes[0].heure) + 20_000, "aux faits : une coupure, et la reprise qui a pris", JSON.stringify(lignes));
+
+  console.log("\n5. Une panne qui dure");
+  await fermerFournisseur();
+  f.evenements.length = 0;
+  const deja = essais(quatre).length;
+  await dire(quatre, "Travaille encore.");
+  verifier(await attendre(() => alertes(quatre) === 2, 150_000), "une alerte à la coupure, une au renoncement", `${alertes(quatre)} alertes`);
+  const renonce = (await fiche(quatre)).interruption;
+  verifier(essais(quatre).length - deja === 3 && /stopped trying/.test(renonce.erreur) && renonce.reprise_prevue === null && renonce.essai === null, "trois essais, puis il le dit", JSON.stringify(renonce));
+  verifier(!f.etats(quatre).includes("libre"), "jamais « Ready »", f.etats(quatre).join(", "));
+  verifier((await faits(quatre)).coupures.length === 2, "une seule coupure de plus aux faits");
+  await ouvrirFournisseur();
+  await dors(12_000);
+  verifier((await fiche(quatre)).etat === "interrompu", "il attend l'utilisateur, même si Claude est revenu");
+  await f.demander("agent.rallumer", { nom: quatre });
+  verifier(await f.attendreEtat(quatre, "libre", 30_000), "« Turn on » le relance, il finit");
+  verifier((await faits(quatre)).coupures.at(-1).reprise, "la reprise est notée");
   await fermerFournisseur();
 }
 
-await b.jouer(jouer, 400_000);
+await b.jouer(jouer, 560_000);

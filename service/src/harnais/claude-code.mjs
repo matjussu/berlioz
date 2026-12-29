@@ -113,7 +113,8 @@ export function traduire(c) {
     case "StopFailure":
       return {
         signal: "tour-coupe", modele: c.model ?? null, effort: c.effort?.level ?? null, erreur: debut(c.error ?? "unknown"),
-        cause: c.error === "rate_limit" ? "limite-usage" : "fournisseur", raison: RAISONS[c.error] ?? "Claude couldn't finish this turn.",
+        // `passagere` : revenir plus tard peut suffire. Un compte, une facture ou un modele demandent l'utilisateur.
+        cause: c.error === "rate_limit" ? "limite-usage" : "fournisseur", passagere: c.error === "server_error", raison: RAISONS[c.error] ?? "Claude couldn't finish this turn.",
         detail: debut(c.last_assistant_message, 300) || null,
       };
     case "Notification":
