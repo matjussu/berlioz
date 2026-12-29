@@ -118,9 +118,9 @@ async function jouer() {
     return lu ? JSON.parse(lu.texte.slice(6)) : null;
   };
   f.ws.close();
-  geste("arreter");
+  geste("stop");
   // Le service sert alors la sonde a la place de la fenetre.
-  geste("demarrer", { BERLIOZ_FENETRE: sonde });
+  geste("start", { BERLIOZ_FENETRE: sonde });
   const f2 = await b.ouvrirFenetre();
   const lus = await essayer(COQUE);
   verifier(lus?.interne && lus.essais.length >= 8 && lus.essais.every((e) => !e.reussi), "toute commande est refusée", JSON.stringify(lus));
@@ -129,7 +129,7 @@ async function jouer() {
     verifier(avec?.essais.some((e) => e.reussi), "témoin : avec des droits, le même essai réussit", JSON.stringify(avec?.essais.filter((e) => e.reussi).map((e) => e.commande)));
   } else console.log("     (pas de coque témoin : RECETTE_COQUE_TEMOIN)");
   f2.ws.close();
-  geste("arreter");
+  geste("stop");
 
   console.log("\n7. Ce qui manque est dit");
   for (const [cas, plus] of [
@@ -152,7 +152,7 @@ async function jouer() {
     }
     await fermer();
   }
-  geste("arreter");
+  geste("stop");
   const traces = [b.sortie, ...lances.map((p) => p.dit), fs.readFileSync(path.join(DOSSIER, "service.log"), "utf8")].join("\n");
   verifier(jeton.length >= 32 && !traces.includes(jeton), "le jeton n'est dans aucune sortie ni dans le journal du service");
 }
@@ -177,7 +177,7 @@ await b.jouer(async () => {
   try {
     await jouer();
   } finally {
-    console.log(geste("arreter"));
-    await toutArreter();
+    console.log(geste("stop"));
+    await toutArreter(b.verifier);
   }
 });

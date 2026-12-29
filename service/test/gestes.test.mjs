@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -26,39 +26,59 @@ async function monter({ claude = true } = {}) {
 test("demarrer, etat, arreter : un seul service par dossier", async () => {
   const m = await monter();
   try {
-    assert.deepEqual([m.geste("etat").code, m.geste("arreter").code], [3, 0]);
-    const un = m.geste("demarrer");
+    assert.deepEqual([m.geste("status").code, m.geste("stop").code], [3, 0]);
+    const un = m.geste("start");
     assert.match(un.dit, /has started/, un.dit);
     const { pid, jeton } = m.service();
-    const deux = m.geste("demarrer");
+    const deux = m.geste("start");
     assert.deepEqual([deux.code, /already running/.test(deux.dit), m.service().pid], [0, true, pid]);
     // Meme sur un autre port, et meme au premier plan.
     const force = spawnSync(process.execPath, [PROGRAMME], { env: { ...m.env, BERLIOZ_PORT: String(await portLibre()) }, encoding: "utf8", timeout: 20_000 });
     assert.deepEqual([force.status, /already running/.test(force.stderr)], [2, true]);
-    const etat = JSON.parse(m.geste("etat", "--json").dit);
+    const etat = JSON.parse(m.geste("status", "--json").dit);
     assert.deepEqual([etat.marche, etat.pid, etat.agents, etat.harnais[0].version], [true, pid, [], "9.9.9"]);
-    assert.ok(!(un.dit + deux.dit + m.geste("etat").dit + fs.readFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.log"), "utf8")).includes(jeton), "jeton jamais dit");
-    assert.match(m.geste("arreter").dit, /has stopped/);
+    assert.ok(!(un.dit + deux.dit + m.geste("status").dit + fs.readFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.log"), "utf8")).includes(jeton), "jeton jamais dit");
+    assert.match(m.geste("stop").dit, /has stopped/);
     assert.throws(() => process.kill(pid, 0));
     // service.json reste, avec un numero de programme mort ou repris : il ne trompe pas.
     fs.writeFileSync(path.join(m.env.BERLIOZ_DOSSIER, "service.json"), JSON.stringify({ ...m.service?.(), pid: process.pid }));
-    assert.equal(m.geste("etat").code, 3);
-    assert.match(m.geste("arreter").dit, /isn't running/);
+    assert.equal(m.geste("status").code, 3);
+    assert.match(m.geste("stop").dit, /isn't running/);
   } finally {
-    m.geste("arreter");
+    m.geste("stop");
   }
+});
+
+test("les gestes n'ont qu'un nom, en anglais", async () => {
+  const m = await monter();
+  for (const ancien of ["demarrer", "arreter", "etat", "retirer"]) assert.match(m.geste(ancien).dit, /Unknown command: \w+\. Use start, stop, status, session/, ancien);
+});
+
+test("berlioz teammate, dans un agent : en demander un, le rendre", async () => {
+  const porte = path.join(neuf(), "s.sock");
+  const recues = [];
+  const service = net.createServer((p) => p.once("data", (d) => { recues.push(JSON.parse(d).charge); p.end(JSON.stringify({ sortie: { ok: true, texte: "fait" } }) + "\n"); })).listen(porte);
+  await new Promise((ok) => service.once("listening", ok));
+  const lancer = (...mots) => new Promise((ok) => {
+    execFile(path.join(path.dirname(PROGRAMME), "agent/berlioz"), mots, { env: { PATH: "/usr/bin:/bin", BERLIOZ_NODE: process.execPath, BERLIOZ_PORTE: porte, BERLIOZ_AGENT: "a", BERLIOZ_LANCEMENT: "l" } }, (e, dit) => ok([e?.code ?? 0, dit.trim()]));
+  });
+  assert.deepEqual(await lancer("teammate", "relire les tests"), [0, "fait"]);
+  assert.deepEqual(await lancer("teammate", "dismiss", "a.relire-1"), [0, "fait"]);
+  for (const mots of [["equipier", "relire"], ["teammate"], ["teammate", "dismiss"]]) assert.equal((await lancer(...mots))[0], 2, mots.join(" "));
+  assert.deepEqual(recues, [{ verbe: "allumer", role: "relire les tests" }, { verbe: "rendre", nom: "a.relire-1" }]);
+  service.close();
 });
 
 test("demarrer : ce qui manque est dit en une phrase", async () => {
   const sans = await monter({ claude: false });
-  const refus = sans.geste("demarrer");
-  sans.geste("arreter");
+  const refus = sans.geste("start");
+  sans.geste("stop");
   assert.deepEqual([refus.code, /Claude Code is missing/.test(refus.dit)], [1, true]);
   const m = await monter();
   const intrus = net.createServer().listen(Number(m.env.BERLIOZ_PORT), "127.0.0.1");
   await new Promise((ok) => intrus.once("listening", ok));
   // `spawnSync` bloque ce programme, mais le port reste tenu par le systeme.
-  const r = m.geste("demarrer");
+  const r = m.geste("start");
   intrus.close();
   assert.deepEqual([r.code, new RegExp(`Port ${m.env.BERLIOZ_PORT} is already used`).test(r.dit)], [1, true], r.dit);
 });
@@ -81,8 +101,8 @@ function installer(valeurs) {
 
 test("commande berlioz : les valeurs figees l'emportent, prises a la lettre", () => {
   const { v, app, lancer } = installer();
-  const r = JSON.parse(lancer("etat", "--json").stdout);
-  assert.deepEqual(r.args, ["etat", "--json"]);
+  const r = JSON.parse(lancer("status", "--json").stdout);
+  assert.deepEqual(r.args, ["status", "--json"]);
   for (const [n, x] of Object.entries(v)) assert.equal(r.env[n], x, n);
   // Celle du bureau, que le fichier ne donne pas, ne passe pas.
   assert.equal(r.env.CLAUDE_CONFIG_DIR, undefined);
@@ -93,13 +113,13 @@ test("commande berlioz : les valeurs figees l'emportent, prises a la lettre", ()
 
 test("commande berlioz : ce qui a bouge est dit, avec quoi faire", () => {
   const sansNode = installer({ BERLIOZ_NODE: "/absent/node" });
-  const r = sansNode.lancer("demarrer");
+  const r = sansNode.lancer("start");
   assert.deepEqual([r.status, r.stderr.includes("/absent/node") && r.stderr.includes("Run the Berlioz installer again")], [1, true], r.stderr);
   assert.match(sansNode.lancer("diagnostic").stdout, /HOME=\/tmp\/ma maison/);
-  assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("etat").stderr, /service is missing \(\/absent\/x\.mjs\)/);
+  assert.match(installer({ BERLIOZ_SERVICE: "/absent/x.mjs" }).lancer("status").stderr, /service is missing \(\/absent\/x\.mjs\)/);
   const { base, lancer } = installer();
   fs.rmSync(path.join(base, "lanceur.conf"));
-  assert.match(lancer("etat").stderr, /lanceur\.conf is missing/);
+  assert.match(lancer("status").stderr, /lanceur\.conf is missing/);
   assert.equal(lancer().stdout.split("|")[1], "");
 });
 

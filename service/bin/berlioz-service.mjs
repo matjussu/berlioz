@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Le service de Berlioz.
 //   berlioz-service                      au premier plan (c'est ce que lancent les gestes ci-dessous)
-//   berlioz-service demarrer             detache ; ne lance rien s'il tourne deja
-//   berlioz-service arreter
-//   berlioz-service etat [--json]        code 0 s'il tourne, 3 sinon
-//   berlioz-service session [poser|retirer|voir]   demarrer avec la session de l'utilisateur
+//   berlioz-service start                detache ; ne lance rien s'il tourne deja
+//   berlioz-service stop
+//   berlioz-service status [--json]      code 0 s'il tourne, 3 sinon
+//   berlioz-service session [install|remove|show]   demarrer avec la session de l'utilisateur
 //   berlioz-service diagnostic           ce qu'il lui faut et ce qu'il trouve ; code 1 si un point est a corriger
 // BERLIOZ_DOSSIER et BERLIOZ_PORT le deplacent ; BERLIOZ_FENETRE designe la fenetre construite, `dist-v2`
 // du depot par defaut. Installe, il se lance par la commande `berlioz` (paquet/berlioz), qui les fixe.
@@ -34,9 +34,9 @@ const session = async () => (await import("../src/session.mjs")).gestesSession({
 const dire = (r) => console.log(option === "--json" ? JSON.stringify({ ...r, texte: undefined }) : r.texte);
 
 const gestes = {
-  demarrer: async () => dire(await (await import("../src/gestes.mjs")).demarrer({ dossier, port })),
-  arreter: async () => dire(await (await import("../src/gestes.mjs")).arreter({ dossier })),
-  async etat() {
+  start: async () => dire(await (await import("../src/gestes.mjs")).demarrer({ dossier, port })),
+  stop: async () => dire(await (await import("../src/gestes.mjs")).arreter({ dossier })),
+  async status() {
     const r = await (await import("../src/gestes.mjs")).etat({ dossier });
     dire(r);
     if (!r.marche) process.exitCode = 3;
@@ -49,17 +49,17 @@ const gestes = {
   },
   async session() {
     const s = await session();
-    if (option === "poser") return console.log(s.poser().texte);
-    if (option === "retirer") return console.log(s.retirer().texte);
-    if (option === "voir") return process.stdout.write(s.contenu);
-    if (option) throw new Error("Use session poser (start at login), session retirer (stop doing so) or session voir (show the file).");
+    if (option === "install") return console.log(s.poser().texte);
+    if (option === "remove") return console.log(s.retirer().texte);
+    if (option === "show") return process.stdout.write(s.contenu);
+    if (option) throw new Error("Use session install (start at login), session remove (stop doing so) or session show (show the file).");
     console.log(s.posee() ? "Berlioz starts when you log in." : "Berlioz doesn't start when you log in.");
   },
 };
 
 try {
   if (parseInt(process.versions.node, 10) < 22) throw new Error(`Node ${process.versions.node} is too old (${process.execPath}). Install Node 22 or later.`);
-  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`Unknown command: ${geste}. Use demarrer (start), arreter (stop), etat (status), session (start at login) or diagnostic (check-up).`);
+  if (geste && !Object.hasOwn(gestes, geste)) throw new Error(`Unknown command: ${geste}. Use start, stop, status, session (start at login) or diagnostic (check-up).`);
   await (geste ? gestes[geste]() : premierPlan());
 } catch (e) {
   const service = path.dirname(path.dirname(fileURLToPath(import.meta.url)));

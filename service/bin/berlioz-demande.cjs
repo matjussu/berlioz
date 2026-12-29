@@ -3,12 +3,12 @@ const net = require("node:net");
 
 const { BERLIOZ_PORTE, BERLIOZ_AGENT, BERLIOZ_LANCEMENT } = process.env;
 const [commande, ...reste] = process.argv.slice(2);
-const rendre = reste[0] === "rendre";
+const rendre = reste[0] === "dismiss";
 const objet = reste.slice(rendre ? 1 : 0).join(" ").trim();
 
 const finir = (texte, code) => { console.log(texte); process.exit(code); };
-if (commande !== "equipier" || !objet) {
-  finir('Usage : berlioz equipier "<rôle de l\'équipier>" pour en allumer un, berlioz equipier rendre "<son nom>" pour l\'éteindre.', 2);
+if (commande !== "teammate" || !objet) {
+  finir('Usage : berlioz teammate "<rôle de l\'équipier>" pour en allumer un, berlioz teammate dismiss "<son nom>" pour l\'éteindre.', 2);
 }
 if (!BERLIOZ_PORTE || !BERLIOZ_AGENT) finir("Cette commande ne marche que dans un agent de Berlioz.", 2);
 

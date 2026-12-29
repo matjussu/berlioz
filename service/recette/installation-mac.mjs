@@ -109,23 +109,23 @@ async function jouer() {
   const attendus = [".local", ".local/bin", ".local/bin/berlioz", ".local/share", ".local/share/berlioz", ".local/share/berlioz/app", ".local/share/berlioz/lanceur.conf", ".local/share/berlioz/pose", "Applications", "Applications/Berlioz.app"];
   verifier(poses().join() === attendus.join(), "rien d'autre n'est posé", poses().join(" ; "));
   indenter(lire(CONF));
-  verifier(berlioz("etat").code === 3, "aucun service lancé d'office");
+  verifier(berlioz("status").code === 3, "aucun service lancé d'office");
   verifier(spawnSync("plutil", ["-lint", path.join(APPLICATION, "Contents", "Info.plist")]).status === 0, "description de l'application valide");
 
   console.log("\n3. Démarrer avec la session");
   verifier(berlioz("session").dit === "Berlioz doesn't start when you log in.", "rien n'est réglé d'office");
-  indenter(berlioz("session", "poser").dit);
-  verifier(fs.existsSync(PLIST) && spawnSync("plutil", ["-lint", PLIST]).status === 0 && lire(PLIST) === spawnSync(COMMANDE, ["session", "voir"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }).stdout, "posé, valide, et « voir » le montre", PLIST.slice(MAISON.length));
+  indenter(berlioz("session", "install").dit);
+  verifier(fs.existsSync(PLIST) && spawnSync("plutil", ["-lint", PLIST]).status === 0 && lire(PLIST) === spawnSync(COMMANDE, ["session", "show"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }).stdout, "posé, valide, et « voir » le montre", PLIST.slice(MAISON.length));
   // L'ouverture de la session, jouee : launchd lit ce fichier, sous une etiquette d'essai.
   fs.writeFileSync(PLIST, lire(PLIST).replace("eu.berlioz.service<", `${TACHE}<`));
   execFileSync("launchctl", ["bootstrap", domaine, PLIST]);
-  verifier(await attendre(() => berlioz("etat").code === 0) && etatTache() === "running", "launchd démarre Berlioz", etatTache());
+  verifier(await attendre(() => berlioz("status").code === 0) && etatTache() === "running", "launchd démarre Berlioz", etatTache());
 
   console.log("\n4. Mettre à jour pendant que la session le tient");
   const un = service().pid;
   const r2 = installer(archive());
   indenter(r2.dit.split("\n")[0]);
-  verifier(r2.code === 0 && berlioz("etat").code === 0 && service().pid !== un && !vit(un) && etatTache() === "running", "arrêté, remplacé, relancé par launchd", `${un} puis ${service()?.pid}`);
+  verifier(r2.code === 0 && berlioz("status").code === 0 && service().pid !== un && !vit(un) && etatTache() === "running", "arrêté, remplacé, relancé par launchd", `${un} puis ${service()?.pid}`);
   const casse = path.join(RACINE, "casse");
   fs.mkdirSync(casse);
   execFileSync("tar", ["-xf", archive(), "-C", casse]);
@@ -133,8 +133,8 @@ async function jouer() {
   execFileSync("tar", ["-cJf", path.join(RACINE, "casse.tar.xz"), "-C", casse, "app"]);
   const r3 = installer(path.join(RACINE, "casse.tar.xz"));
   indenter(r3.dit);
-  verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && await attendre(() => berlioz("etat").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
-  const r4 = berlioz("retirer");
+  verifier(r3.code === 1 && /previous one is back in place/.test(r3.dit) && await attendre(() => berlioz("status").code === 0, 40_000) && etatTache() === "running", "une version cassée est refusée, l'ancienne repart", etatTache());
+  const r4 = berlioz("uninstall");
   indenter(r4.dit);
   verifier(r4.code === 0 && etatTache() === "absente" && !fs.existsSync(PLIST), "retiré : plus de tâche, plus de fichier");
   const reste = contenu(MAISON).filter((f) => !fs.statSync(path.join(MAISON, f)).isDirectory());
@@ -156,8 +156,8 @@ async function jouer() {
   const lance = service().pid;
   verifier(await quitter(c.pid), "quittée comme par son menu", String(c.fin));
   await dors(1000);
-  verifier(vit(lance) && berlioz("etat").code === 0, "le service est toujours là", String(lance));
-  berlioz("arreter");
+  verifier(vit(lance) && berlioz("status").code === 0, "le service est toujours là", String(lance));
+  berlioz("stop");
 
   console.log("\n6. Un vrai agent dans la fenêtre");
   const page = path.join(RACINE, "page");
@@ -167,7 +167,7 @@ async function jouer() {
   fs.writeFileSync(CONF, lire(CONF).replace(/^BERLIOZ_FENETRE=.*$/m, `BERLIOZ_FENETRE=${page}`));
   preparerDossier(path.join(RACINE, "projets", nommer("fenetre")));
   fs.writeFileSync(path.join(DOSSIER, "berlioz.json"), JSON.stringify({ dossier_projets: path.join(RACINE, "projets") }));
-  verifier(berlioz("demarrer").code === 0, "service démarré par sa commande");
+  verifier(berlioz("start").code === 0, "service démarré par sa commande");
   const f = await b.ouvrirFenetre();
   const { nom } = await f.demander("agent.ouvrir", { type: "travail", projet: nommer("fenetre") });
   await f.attacher(nom);
@@ -203,7 +203,7 @@ async function jouer() {
   console.log("\n8. Retirer, service en marche");
   f.ws.close();
   const dernier = service().pid;
-  const r5 = berlioz("retirer");
+  const r5 = berlioz("uninstall");
   indenter(r5.dit);
   await dors(500);
   verifier(r5.code === 0 && !vit(dernier) && !vit(avant), "retiré, service et agent arrêtés");
@@ -218,6 +218,6 @@ await b.jouer(async () => {
   } finally {
     for (const pid of coques()) process.kill(pid, "SIGTERM");
     spawnSync("launchctl", ["bootout", `${domaine}/${TACHE}`]);
-    if (fs.existsSync(COMMANDE)) console.log(berlioz("arreter").dit);
+    if (fs.existsSync(COMMANDE)) console.log(berlioz("stop").dit);
   }
 }, 420_000);
