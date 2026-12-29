@@ -113,7 +113,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 }
 ```
 
-`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (Vera, la CM) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
+`etat` : `ouverte`, `en-cloture`, `close`, `interrompue`. `en-cloture` : l'utilisateur a demandé la fin, le compte rendu est attendu ; redevient `ouverte` si la clôture est abandonnée (compte rendu incomplet, demande non remise, agent éteint au milieu, service redémarré au milieu), et le bouton « Terminer la mission » réapparaît. `sans_fin: true` pour un agent permanent (une veille quotidienne, par exemple) : jamais de compte rendu de fin réclamé, rallumé à chaque démarrage.
 
 ### Le contrôle de fin de tour
 
