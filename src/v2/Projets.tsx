@@ -1,0 +1,314 @@
+// Les projets : la liste, puis la page de l'un d'eux, d'après la planche validée. Un
+// projet est un dossier. Rien ne s'y range à la main : tout vient des fiches de mission.
+
+import { useState, type FormEvent, type ReactNode } from "react";
+import { AgentAvatar } from "@/components/roster/AgentAvatar";
+import { useHeureMinute } from "@/components/roster/Horloge";
+import { illustrationProjet } from "@/lib/agentAvatar";
+import { ouvrirDehors } from "@/lib/ouvrir-dehors";
+import { adresse } from "./adresse";
+import { court } from "./chemin";
+import { duree } from "./duree";
+import { agentDe, dureeMission, jour, ranger } from "./projets-lecture";
+import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import { EnLigne } from "./Texte";
+import type { FicheAgent, MissionProjet, Projet, ResumeProjet } from "./types";
+import { useLecture } from "./useLecture";
+import type { Service } from "./useService";
+
+/** `projets.change` arrive avec l'ordre 04 du moteur ; d'ici là, les missions suffisent. */
+const SUIVIS = "mission.change projets.change agent.change reglages.change";
+const MONTREES = 3;
+
+function Illustration({ nom, className }: { nom: string; className: string }) {
+  return <div aria-hidden className={className} dangerouslySetInnerHTML={{ __html: illustrationProjet(`projet:${nom}`) }} />;
+}
+
+function Ajouter({ service, onAjoute, onAnnuler }: { service: Service; onAjoute: (nom: string) => void; onAnnuler: () => void }) {
+  const [dossier, setDossier] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const ajouter = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!dossier.trim() || enCours) return;
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const projet = await service.client.demander<ResumeProjet>("projet.creer", { dossier: dossier.trim() });
+      onAjoute(projet.nom);
+    } catch (e2) {
+      setErreur((e2 as Error).message);
+      setEnCours(false);
+    }
+  };
+  return (
+    <form onSubmit={(e) => void ajouter(e)} className="v2-ajouter">
+      <label className="v2-reglage">
+        <span className="v2-etiquette">Dossier du projet</span>
+        <input
+          autoFocus
+          value={dossier}
+          onChange={(e) => setDossier(e.target.value)}
+          spellCheck={false}
+          placeholder="/home/toi/projets/mon-projet"
+          className="rk-champ"
+        />
+      </label>
+      <button type="submit" disabled={enCours || !dossier.trim()} className="rk-btn-2 v2-btn-plein">
+        Ajouter
+      </button>
+      <button type="button" onClick={onAnnuler} className="rk-btn-2">
+        Annuler
+      </button>
+      <p role={erreur ? "alert" : undefined} data-erreur={erreur ? "" : undefined}>
+        {erreur ?? "Un dossier qui existe déjà. Berlioz y range ses fiches dans .berlioz, et ne touche à rien d'autre."}
+      </p>
+    </form>
+  );
+}
+
+function Liste({ service, onProjet }: { service: Service; onProjet: (nom: string) => void }) {
+  const { t } = useHeureMinute();
+  const { valeur: projets, erreur } = useLecture<ResumeProjet[]>(service, "projets.lister", "{}", SUIVIS);
+  const [ajout, setAjout] = useState(false);
+  return (
+    <main data-surface="projets" className="v2-ecran">
+      <header className="v2-ecran-tete">
+        <h1 className="rk-libelle-fort">Projets{projets ? ` · ${projets.length}` : ""}</h1>
+        {!ajout && (
+          <button type="button" data-action="ajouter-projet" onClick={() => setAjout(true)} className="v2-ouvrir">
+            + Ajouter un projet
+          </button>
+        )}
+      </header>
+      {ajout && <Ajouter service={service} onAjoute={onProjet} onAnnuler={() => setAjout(false)} />}
+      {erreur && <p role="alert" className="v2-vide">{erreur}</p>}
+      {projets?.length === 0 && <p className="v2-vide">Aucun projet. Ajoute le dossier d'un projet pour commencer.</p>}
+      <ul className="v2-projets">
+        {projets?.map((p) => (
+          <li key={p.nom}>
+            <button type="button" data-projet={p.nom} onClick={() => onProjet(p.nom)} className="v2-projet">
+              <Illustration nom={p.nom} className="v2-projet-image" />
+              <span className="min-w-0">
+                <span className="v2-projet-nom">{p.nom}</span>
+                <span className="v2-projet-dossier" title={p.dossier}>
+                  {court(p.dossier)}
+                </span>
+              </span>
+              <span className={p.missions_ouvertes ? "v2-projet-ouvertes" : "v2-projet-ouvertes v2-rien"}>
+                {p.missions_ouvertes === 0
+                  ? "Aucune mission ouverte"
+                  : p.missions_ouvertes === 1
+                    ? "1 mission ouverte"
+                    : `${p.missions_ouvertes} missions ouvertes`}
+              </span>
+              <span className="v2-projet-quand">{p.derniere_activite ? duree(p.derniere_activite, t) : "jamais"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+/** Trois lignes, le reste à un clic. */
+function Bloc<T>({ titre, lignes, vide, liste, children }: {
+  titre: string;
+  lignes: T[];
+  vide?: string;
+  liste: string;
+  children: (l: T, i: number) => ReactNode;
+}) {
+  const [toutes, setToutes] = useState(false);
+  return (
+    <section className="v2-bloc" aria-label={titre}>
+      <header>
+        <h3>{titre}</h3>
+        {lignes.length > MONTREES && (
+          <button type="button" aria-expanded={toutes} onClick={() => setToutes((v) => !v)} className="v2-lien">
+            {toutes ? "replier" : `les ${lignes.length}`}
+          </button>
+        )}
+      </header>
+      {lignes.length === 0 ? (
+        <p className="v2-rien">{vide}</p>
+      ) : (
+        <ul className={liste}>{(toutes ? lignes : lignes.slice(0, MONTREES)).map(children)}</ul>
+      )}
+    </section>
+  );
+}
+
+const SANS_TITRE = <span className="v2-rien">Pas encore d'objectif</span>;
+
+function Ouverte({ mission, agent, onOuvrir }: { mission: MissionProjet; agent: FicheAgent | undefined; onOuvrir: (nom: string) => void }) {
+  return (
+    <li>
+      <button type="button" data-mission={mission.agent} disabled={!agent} onClick={() => agent && onOuvrir(agent.nom)} className="v2-mission-ouverte">
+        <AgentAvatar slug={mission.agent} taille={24} etat={agent ? cadreAvatar(agent.etat) : "pause"} />
+        <span className="v2-mission-titre">
+          <strong>{mission.agent}</strong>
+          <span title={mission.titre ?? undefined}>{mission.titre ? <EnLigne>{mission.titre}</EnLigne> : SANS_TITRE}</span>
+        </span>
+        {agent && <PuceEtat etat={agent.etat} />}
+      </button>
+    </li>
+  );
+}
+
+function Page({ nom, agents, service, onListe, onOuvrir, onMission, onNouveau }: {
+  nom: string;
+  agents: FicheAgent[];
+  service: Service;
+  onListe: () => void;
+  onOuvrir: (nom: string) => void;
+  onMission: (nom: string) => void;
+  onNouveau: (projet: string) => Promise<unknown>;
+}) {
+  const { t } = useHeureMinute();
+  const { valeur: projet, erreur } = useLecture<Projet>(service, "projet.lire", JSON.stringify({ nom }), SUIVIS);
+  const [ouverture, setOuverture] = useState(false);
+  const { ouvertes, passees } = ranger(projet?.missions ?? []);
+  const liens = (projet?.liens ?? []).filter((l) => adresse(l.url));
+  const ouvrir = async () => {
+    setOuverture(true);
+    await onNouveau(nom);
+    setOuverture(false);
+  };
+  return (
+    <main data-surface="projet" data-projet={nom} className="v2-ecran">
+      <Illustration nom={nom} className="v2-projet-bandeau" />
+      <header className="v2-projet-tete">
+        <div className="min-w-0 flex-1">
+          <button type="button" data-action="liste-projets" onClick={onListe} className="v2-lien v2-projet-retour">
+            Tous les projets
+          </button>
+          <h1 className="v2-projet-titre">
+            {nom}
+            {projet?.etat && <span className="v2-projet-etat">{projet.etat}</span>}
+          </h1>
+          {projet?.description && <p className="v2-projet-description">{projet.description}</p>}
+          {projet && (
+            <p className="v2-projet-dossier" title={projet.dossier}>
+              {court(projet.dossier)}
+            </p>
+          )}
+        </div>
+        <button type="button" data-action="ouvrir-ici" disabled={!projet || ouverture} onClick={() => void ouvrir()} className="v2-ouvrir">
+          {ouverture ? "Ouverture…" : "+ Ouvrir un agent"}
+        </button>
+      </header>
+      {erreur && <p role="alert" className="v2-vide">{erreur}</p>}
+      {projet && (
+        <>
+          <section className="v2-bloc" aria-label="Missions ouvertes">
+            <header>
+              <h3>Missions ouvertes{ouvertes.length > 0 && ` · ${ouvertes.length}`}</h3>
+            </header>
+            {ouvertes.length === 0 ? (
+              <p className="v2-rien">Aucune. Ouvre un agent pour en commencer une.</p>
+            ) : (
+              <ul className="v2-missions-ouvertes">
+                {ouvertes.map((m) => (
+                  <Ouverte key={m.fiche} mission={m} agent={agentDe(agents, m)} onOuvrir={onOuvrir} />
+                ))}
+              </ul>
+            )}
+          </section>
+          <div className="v2-projet-colonnes">
+            <div>
+              <Bloc
+                titre={projet.reste ? `Reste à faire, laissé par ${projet.reste.agent}` : "Reste à faire"}
+                lignes={projet.reste?.lignes ?? []}
+                vide={projet.reste ? "La dernière mission n'a rien laissé." : "Se remplit quand une mission se termine."}
+                liste="v2-restes"
+              >
+                {(l, i) => (
+                  <li key={i}>
+                    <span>{i + 1}</span>
+                    <span className="min-w-0">
+                      <EnLigne>{l}</EnLigne>
+                    </span>
+                  </li>
+                )}
+              </Bloc>
+              <Bloc titre="Missions passées" lignes={passees} vide="Aucune." liste="v2-datees v2-passees">
+                {(m) => {
+                  const agent = agentDe(agents, m);
+                  const fin = m.close ?? m.ouverte;
+                  return (
+                    <li key={m.fiche}>
+                      <button type="button" data-passee={m.agent} disabled={!agent} onClick={() => agent && onMission(agent.nom)}>
+                        <span className="v2-quand">{jour(fin, t)}</span>
+                        <span className="min-w-0">
+                          <span className="v2-passee-titre">{m.titre ? <EnLigne>{m.titre}</EnLigne> : <span className="v2-rien">Sans objectif écrit</span>}</span>
+                          <span className="v2-passee-detail">
+                            {m.agent} · {dureeMission(m.ouverte, fin)}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                }}
+              </Bloc>
+            </div>
+            <div>
+              {liens.length > 0 && (
+                <Bloc titre="Liens" lignes={liens} liste="v2-projet-liens">
+                  {(l) => (
+                    <li key={l.url}>
+                      <button type="button" title={l.url} onClick={() => void ouvrirDehors(l.url)}>
+                        <span className="truncate">{l.nom}</span>
+                        <span aria-hidden>↗</span>
+                      </button>
+                    </li>
+                  )}
+                </Bloc>
+              )}
+              <Bloc titre="Documents clés" lignes={projet.documents} vide="Ni README ni CLAUDE.md dans ce dossier." liste="v2-documents">
+                {(d) => (
+                  <li key={d.chemin} title={d.chemin}>
+                    <span className="v2-extension">{/\.([^.]+)$/.exec(d.nom)?.[1] ?? "doc"}</span>
+                    <span className="truncate">{d.nom.replace(/\.[^.]+$/, "")}</span>
+                  </li>
+                )}
+              </Bloc>
+              {projet.git && (
+                <div className="v2-projet-git">
+                  <Bloc titre="Derniers commits" lignes={projet.git.commits} vide="Aucun commit." liste="v2-datees">
+                    {(c) => (
+                      <li key={c.sha} title={`${c.sha}, ${c.auteur}`}>
+                        <span className="v2-quand">{jour(c.heure, t)}</span>
+                        <span className="v2-commit">{c.sujet}</span>
+                      </li>
+                    )}
+                  </Bloc>
+                  {projet.git.langages.length > 0 && (
+                    <section className="v2-bloc" aria-label="Langages">
+                      <header>
+                        <h3>Langages</h3>
+                      </header>
+                      <p>{projet.git.langages.map((l) => `${l.nom} ${l.pct} %`).join(" · ")}</p>
+                    </section>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}
+
+export function Projets({ projet, onProjet, ...reste }: {
+  /** Le projet lu ; null pour la liste. */
+  projet: string | null;
+  onProjet: (nom: string | null) => void;
+} & Omit<Parameters<typeof Page>[0], "nom" | "onListe">) {
+  return projet ? (
+    <Page key={projet} nom={projet} onListe={() => onProjet(null)} {...reste} />
+  ) : (
+    <Liste service={reste.service} onProjet={onProjet} />
+  );
+}

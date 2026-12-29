@@ -4,7 +4,7 @@
 
 import type { Prise } from "../client";
 import { LIENS_UTILES } from "@/lib/liens-utiles.mjs";
-import type { FicheAgent, Geste, Jauge, LigneCourrier, Mission, Note, Sections } from "../types";
+import type { Capot, FicheAgent, Geste, Jauge, LigneCourrier, Mission, MissionProjet, Note, Projet, Reglages, Sections } from "../types";
 
 const JAUGE: Jauge = {
   contexte_pct: 9,
@@ -35,7 +35,8 @@ function fiche(nom: string, plus: Partial<FicheAgent>): FicheAgent {
   };
 }
 
-const AGENTS = (): FicheAgent[] => FICHES().map((a) => ({ ...a, mission: a.type === "travail" ? `/exemple/${a.nom}` : null }));
+const dossierMission = (nom: string) => `/exemple/missions/${nom}`;
+const AGENTS = (): FicheAgent[] => FICHES().map((a) => ({ ...a, mission: a.type === "travail" ? dossierMission(a.nom) : null }));
 const FICHES = (): FicheAgent[] => [
   fiche("ridkod-1", { projet: "ridkod", etat: "travaille", depuis: ilYA(12), jauge: { ...JAUGE, contexte_pct: 61 }, activite: gestes([9.4, L], [9.2, L], [8.9, L], [7.6, E], [7.1, E], [6.8, C], [5, L], [4.6, L], [3.1, E], [2.2, E], [1.4, L], [0.6, C]) }),
   fiche("berlioz-1", { projet: "berlioz", etat: "travaille", depuis: ilYA(4), jauge: { ...JAUGE, contexte_pct: 38 }, activite: gestes([4, L], [3.8, L], [3.5, L], [2.9, D], [1.6, E], [1.2, E], [0.8, E]) }),
@@ -50,6 +51,7 @@ const FICHES = (): FicheAgent[] => [
     question: "Je fusionne la branche des prépas, ou tu veux la relire avant ?",
   }),
   fiche("sans-projet-3", { depuis: ilYA(95) }),
+  fiche("berlioz-0", { projet: "berlioz", etat: "eteint", depuis: ilYA(3180), jauge: null }),
   fiche("memoire-1", { projet: "memoire", etat: "interrompu", depuis: ilYA(18) }),
 ];
 
@@ -78,6 +80,7 @@ function mission(agent: string, projet: string | null, min: number, s: Partial<S
   };
 }
 
+const close = (m: Mission, min: number): Mission => ({ ...m, faits: { ...m.faits!, etat: "close", close: ilYA(min) } });
 const MISSIONS = (): Record<string, Mission> => ({
   "berlioz-1": mission("berlioz-1", "berlioz", 320, {
     objectif: "Reprendre Berlioz : revoir les écrans et le moteur, cadrer la V1 avant tout développement.",
@@ -119,14 +122,59 @@ const MISSIONS = (): Record<string, Mission> => ({
     taches: [{ etat: "a-faire", texte: "Plan du chapitre 2" }],
   }),
   "sans-projet-3": mission("sans-projet-3", null, 95, {}),
+  "berlioz-0": close(mission("berlioz-0", "berlioz", 4320, {
+    objectif: "Le graphe se trace seul et garde ses cartes.",
+    taches: [{ etat: "fait", texte: "Tracer les liens" }, { etat: "fait", texte: "Garder les cartes posées" }],
+    compte_rendu: {
+      "Ce que tu voulais": "Un graphe qui se dessine tout seul.",
+      "Ce qui est fait": "- Les liens se tracent\n- Une carte posée reste où on l'a mise",
+      "Ce qui reste": "- Écrire le cadrage de la V1\n- Installation en un clic",
+      "Les difficultés": "Aucune.",
+      "Les règles à revoir": "Rien.",
+    },
+  }), 3180),
 });
 
+const passee = (agent: string, titre: string, ouverte: number, close: number): MissionProjet => ({
+  titre, agent, etat: "close", ouverte: ilYA(ouverte), close: ilYA(close), sans_fin: false, fiche: `${dossierMission(agent)}/mission.md`,
+});
+const J = 1440;
+const PROJETS = (): Projet[] => {
+  const p = (nom: string, plus: Partial<Projet>): Projet => ({
+    nom, dossier: `/home/exemple/projets/${nom}`, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif",
+    liens: [], documents: [{ nom: "README.md", chemin: `/home/exemple/projets/${nom}/README.md` }], missions: [], reste: null, git: null, ...plus,
+  });
+  return [
+    p("berlioz", {
+      derniere_activite: ilYA(2),
+      description: "Application de bureau pour piloter une équipe d'agents.",
+      liens: [{ nom: "Dépôt GitHub", url: "https://github.com" }, { nom: "Maquette de référence", url: "https://claude.ai" }],
+      documents: ["README.md", "CLAUDE.md", "docs/v2/CONTRAT.md", "docs/v2/CADRAGE.md"].map((d) => ({ nom: d.split("/").pop()!, chemin: `/home/exemple/projets/berlioz/${d}` })),
+      missions: [
+        passee("berlioz-mac", "Livrer la version Mac", 40 * J, 19 * J),
+        passee("berlioz-refonte", "Refondre les écrans d'après la charte", 110 * J, 105 * J),
+        passee("berlioz-debut", "Créer le projet", 160 * J, 160 * J - 45),
+      ],
+      reste: { agent: "berlioz-0", lignes: ["Écrire le cadrage de la V1", "Remplacer le moteur par de vrais Claude Code", "Installation en un clic", "Relire la page d'accueil sur un petit écran"] },
+      git: {
+        commits: ["Contrat : registre du courrier, projets, capot", "Planning et graphe", "Mission dans la fiche", "Le cadre de la fenêtre"].map((sujet, i) => ({ sha: `c08ec4${i}`, heure: ilYA(200 + i * 900), auteur: "Exemple", sujet })),
+        langages: [{ nom: "JavaScript", pct: 58 }, { nom: "TypeScript", pct: 31 }, { nom: "CSS", pct: 9 }, { nom: "HTML", pct: 2 }],
+      },
+    }),
+    p("ridkod", { derniere_activite: ilYA(75) }),
+    p("clairiere", { derniere_activite: ilYA(41) }),
+    p("memoire", { derniere_activite: ilYA(1100) }),
+    p("un-projet-au-nom-vraiment-tres-long-pour-voir", {}),
+  ];
+};
+
 const COURRIER = (): LigneCourrier[] => [
-  { heure: ilYA(318), de: "berlioz", vers: "jarvis", debut: "Mission ouverte : berlioz-1 sur berlioz. Objectif : reprendre Berlioz.", refuse: false },
-  { heure: ilYA(130), de: "berlioz-1", vers: "berlioz-1.claudette-1", debut: "Monte un prototype du terminal, les deux versions côte à côte. Rends-moi une capture de chaque.", refuse: false },
-  { heure: ilYA(96), de: "berlioz-1.claudette-1", vers: "berlioz-1", debut: "Les deux versions tournent. Captures dans artefacts/. La molette saccade dans la seconde.", refuse: false },
-  { heure: ilYA(90), de: "berlioz-1.claudette-1", vers: "jarvis", debut: "Le prototype du terminal est prêt.", refuse: true },
-  { heure: ilYA(12), de: "berlioz-1", vers: "jarvis", debut: "Règle à ranger : dans le choix du modèle, on ferme par Échap, jamais par Entrée.", refuse: false },
+  { heure: ilYA(318), de: "berlioz", vers: "jarvis", debut: "Mission ouverte : berlioz-1 sur berlioz. Objectif : reprendre Berlioz.", refuse: false, remis: true },
+  { heure: ilYA(130), de: "berlioz-1", vers: "berlioz-1.claudette-1", debut: "Monte un prototype du terminal, les deux versions côte à côte. Rends-moi une capture de chaque.", refuse: false, remis: true },
+  { heure: ilYA(96), de: "berlioz-1.claudette-1", vers: "berlioz-1", debut: "Les deux versions tournent. Captures dans artefacts/. La molette saccade dans la seconde.", refuse: false, remis: true },
+  { heure: ilYA(90), de: "berlioz-1.claudette-1", vers: "jarvis", debut: "Le prototype du terminal est prêt.", refuse: true, remis: false },
+  { heure: ilYA(34), de: "berlioz", vers: "berlioz-1.claudette-1", debut: "Ton agent a changé d'objectif : relis sa fiche avant de continuer.", refuse: false, remis: false },
+  { heure: ilYA(12), de: "berlioz-1", vers: "jarvis", debut: "Règle à ranger : dans le choix du modèle, on ferme par Échap, jamais par Entrée.", refuse: false, remis: true },
 ];
 
 const G = "\x1b[38;5;246m";
@@ -152,14 +200,56 @@ const ecran = (colonnes: number) =>
     `  \x1b[33m⏵⏵ auto mode on${N} ${G}(shift+tab to cycle)${N}`,
   ].join("\r\n") + "\x1b[2A\r\x1b[2C";
 
+/** sans-projet-3 n'a encore rien reçu : sa liste n'est pas complète. */
+const capot = (nom: string): Capot => {
+  const consigne = `Tu es « ${nom} », un agent de travail de Berlioz. Ta mission est ce que l'utilisateur te demande dans son premier message. Tu tiens ta fiche de mission dès le premier tour et avant chaque fin de tour : l'objectif en une phrase, les tâches, le journal, une ligne par décision ou difficulté.`;
+  const neuf = nom === "sans-projet-3";
+  return {
+    constate: !neuf,
+    harnais: { nom: "claude-code", version: "2.1.358" },
+    lance: ilYA(320),
+    commande: ["/usr/local/bin/claude", "--name", nom, "--settings", `/home/exemple/Berlioz/agents/${nom}/reglages.json`, "--append-system-prompt", consigne],
+    consigne,
+    reglages: { fichier: `/home/exemple/Berlioz/agents/${nom}/reglages.json`, signaux: ["SessionStart", "PreToolUse", "Stop"], permissions: ["Edit(mission.md)", "Bash(berlioz equipier *)"] },
+    fichiers: [
+      { chemin: "/home/exemple/.claude/CLAUDE.md", type: "User", taille: 4300 },
+      { chemin: "/home/exemple/projets/berlioz/CLAUDE.md", type: "Project", taille: 31000 },
+      ...(neuf ? [] : [{ chemin: "/home/exemple/.claude/projects/berlioz/memory/MEMORY.md", type: "AutoMem", taille: 18200 }]),
+    ],
+    mcp: neuf ? null : [["vault-obsidian", 14], ["gmail", 22], ["agenda", 9], ["lecteur-pdf", 1]].map(([n, o]) => ({ nom: String(n), etat: "branche" as const, outils: Number(o) })).concat([{ nom: "whisper", etat: "en-echec" as never, outils: 0 }]),
+    skills: neuf ? null : ["decision", "deploy-berlioz", "docx", "impeccable", "journal", "order", "planning", "prism", "verify-web", "vocal"],
+  };
+};
+
+const refuser = (m: string): never => {
+  throw new Error(m);
+};
+
 export function priseExemple(): Prise {
   let agents = AGENTS();
   const missions = MISSIONS();
   const courrier = COURRIER();
+  let projets = PROJETS();
+  let reglages: Reglages = {
+    dossier_projets: "/home/exemple/projets",
+    principal: { nom: "jarvis", dossier: "/home/exemple" },
+    liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })),
+    projets: [],
+  };
+  /** Un projet, avec les missions que les agents d'exemple portent en ce moment. */
+  const projet = (nom: unknown): Projet | undefined => {
+    const p = projets.find((x) => x.nom === nom);
+    if (!p) return undefined;
+    const vivantes = Object.values(missions).flatMap(({ faits: f, sections }): MissionProjet[] =>
+      f && f.projet === nom ? [{ titre: sections.objectif || null, agent: f.agent, etat: f.etat, ouverte: f.ouverte, close: f.close, sans_fin: false, fiche: `${dossierMission(f.agent)}/mission.md` }] : [],
+    );
+    const toutes = [...vivantes, ...p.missions];
+    return { ...p, missions: toutes, missions_ouvertes: toutes.filter((m) => m.etat !== "close").length };
+  };
   const posees: Record<string, { x: number; y: number }> = {};
   // Un faux message, pour voir passer un carré : `berliozExemple.message(de, vers)`.
-  const message = (de: string, vers: string, refuse = false) => {
-    const ligne = { heure: ilYA(0), de, vers, debut: "Un message d'exemple.", refuse };
+  const message = (de: string, vers: string, refuse = false, remis = !refuse) => {
+    const ligne = { heure: ilYA(0), de, vers, debut: "Un message d'exemple.", refuse, remis };
     courrier.push(ligne);
     dire({ event: "courrier.nouveau", params: { ligne } });
   };
@@ -211,10 +301,25 @@ export function priseExemple(): Prise {
         }, 1500);
         return null;
       }
+      case "projets.lister":
+        return projets.map((p2) => {
+          const { nom, dossier, missions_ouvertes, derniere_activite } = projet(p2.nom)!;
+          return { nom, dossier, missions_ouvertes, derniere_activite };
+        });
+      case "projet.lire":
+        return projet(p.nom) ?? refuser(`projet inconnu : ${p.nom}`);
+      case "projet.creer": {
+        const dossier = String(p.dossier);
+        if (!dossier.startsWith("/")) return refuser("dossier : chemin complet d'un dossier existant attendu");
+        const neuf: Projet = { nom: dossier.split("/").pop()!, dossier, missions_ouvertes: 0, derniere_activite: null, description: null, etat: "actif", liens: [], documents: [], missions: [], reste: null, git: null };
+        projets = [neuf, ...projets];
+        return neuf;
+      }
       case "graphe.lire":
         return posees;
       case "graphe.placer":
         posees[String(p.nom)] = { x: Number(p.x), y: Number(p.y) };
+        dire({ event: "graphe.change", params: { positions: posees } });
         return null;
       case "courrier.lister":
         return courrier.filter((l) => !p.agent || l.de === p.agent || l.vers === p.agent);
@@ -227,8 +332,11 @@ export function priseExemple(): Prise {
           poserMission(parent.nom, { ...m, faits: { ...m.faits!, equipiers: [...m.faits!.equipiers, { nom: neuf.nom, role: String(p.role), etat: "allume" }] } });
           return neuf;
         }
-        const neuf = fiche(`sans-projet-${agents.length}`, { depuis: ilYA(0), jauge: null });
+        const nomProjet = p.projet ? String(p.projet) : null;
+        const nom = `${nomProjet ?? "travail"}-${agents.length}`;
+        const neuf = fiche(nom, { projet: nomProjet, mission: dossierMission(nom), etat: "demarre", depuis: ilYA(0), jauge: null });
         agents = [...agents, neuf];
+        poserMission(nom, mission(nom, nomProjet, 0, {}));
         return neuf;
       }
       case "agent.eteindre":
@@ -244,7 +352,14 @@ export function priseExemple(): Prise {
       case "notes.retirer":
         return poserNotes(notes.filter((n) => n.id !== p.id));
       case "reglages.lire":
-        return { liens: LIENS_UTILES.map(({ nom, url }) => ({ nom, url })) };
+        return reglages;
+      case "reglages.ecrire":
+        if (p.dossier_projets && !String(p.dossier_projets).startsWith("/")) return refuser("dossier_projets : chemin complet d'un dossier existant attendu");
+        reglages = { ...reglages, ...p };
+        dire({ event: "reglages.change", params: { reglages } });
+        return reglages;
+      case "capot.lire":
+        return capot(String(p.agent));
       case "terminal.attacher":
         return { tampon: ecran(Number(p.colonnes)) };
       case "terminal.frappe":
@@ -256,7 +371,13 @@ export function priseExemple(): Prise {
   }
   function send(texte: string) {
     const { id, method, params } = JSON.parse(texte);
-    setTimeout(() => dire({ id, ok: true, result: repondre(method, params) }), 60);
+    setTimeout(() => {
+      try {
+        dire({ id, ok: true, result: repondre(method, params) });
+      } catch (e) {
+        dire({ id, ok: false, error: (e as Error).message });
+      }
+    }, 60);
   }
   setTimeout(() => prise.onopen?.(), 30);
   return prise;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lignesPlanning } from "./planning.ts";
+import { lignesPlanning } from "./planning-lignes.ts";
 
 const depuis = "2026-12-29T00:00:00Z";
 const agent = (nom, etat, plus = {}) => ({ nom, type: "travail", etat, depuis, parent: null, question: null, ...plus });

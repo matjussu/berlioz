@@ -108,7 +108,10 @@ export function poserJauge(agents: FicheAgent[], nom: string, jauge: Jauge): Fic
 export const equipiersDe = (agents: FicheAgent[], nom: string): FicheAgent[] =>
   agents.filter((a) => a.parent === nom && a.etat !== "eteint");
 
+export const libelleEffort = (j: Jauge | null | undefined): string | null => (j?.effort ? (EFFORTS[j.effort] ?? j.effort) : null);
+
 export function libelleModele(j: Jauge | null | undefined): string | null {
   if (!j?.modele) return null;
-  return j.effort ? `${j.modele} · ${EFFORTS[j.effort] ?? j.effort}` : j.modele;
+  const effort = libelleEffort(j);
+  return effort ? `${j.modele} · ${effort}` : j.modele;
 }
