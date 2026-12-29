@@ -1,0 +1,244 @@
+// Le graphe : les agents allumés, reliés d'après qui a allumé qui. Un carré par vrai
+// message qui passe, jamais d'animation sans message. Les cartes se posent à la main.
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { AgentAvatar } from "@/components/roster/AgentAvatar";
+import { useFenetreVisible } from "@/hooks/useFenetreVisible";
+import { useMouvementReduit } from "@/hooks/useMouvementReduit";
+import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
+import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
+import { LIBELLE_TYPE, nomCourt } from "./agents";
+import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe";
+import { PuceEtat, cadreAvatar } from "./PuceEtat";
+import type { FicheAgent } from "./types";
+
+/** Le temps d'un carré pour longer son trait, et celui où le trait reste plein après. */
+const COURSE_MS = 2400;
+const PLEIN_MS = 60_000;
+const SEUIL_CLIC = 4;
+const ZOOM = { min: 0.35, max: 2, cran: 1.1 };
+/** Les cartes se posent sur une trame : deux cartes voisines s'alignent sans viser. */
+const TRAME = 10;
+const caler = (n: number) => Math.round(n / TRAME) * TRAME;
+
+/** L'heure, image par image tant qu'un carré court, puis au prochain trait qui s'éteint. */
+function useHorloge(passages: Pulse[], anime: boolean, visible: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!visible) return;
+    let image = 0;
+    let minuterie = 0;
+    const cycle = () => {
+      const t = Date.now();
+      setNow(t);
+      const { enCourse, dansMs } = prochainReveil(passages, t, { dureeMs: COURSE_MS, fenetreMs: PLEIN_MS });
+      if (anime && enCourse) image = requestAnimationFrame(cycle);
+      else if (dansMs != null) minuterie = window.setTimeout(cycle, dansMs);
+    };
+    cycle();
+    return () => {
+      cancelAnimationFrame(image);
+      clearTimeout(minuterie);
+    };
+  }, [passages, anime, visible]);
+  return now;
+}
+
+type Prise = { nom: string | null; x: number; y: number; origine: Pos; bouge: boolean };
+
+export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir, onCourrier }: {
+  agents: FicheAgent[];
+  /** L'agent dont la fiche est ouverte à côté. */
+  lue: string | null;
+  passages: Pulse[];
+  posees: Record<string, Pos>;
+  /** Les cases reçues par les cartes que personne n'a posées ; survit au changement de page. */
+  cases: { current: Map<string, Pos> };
+  onPoser: (nom: string, p: Pos) => void;
+  onOuvrir: (nom: string) => void;
+  onCourrier: (nom: string, avec: string) => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  const [taille, setTaille] = useState({ l: 0, h: 0 });
+  /** null : la vue suit les cartes. Sinon, celle que l'utilisateur a choisie. */
+  const [vueChoisie, setVue] = useState<Vue | null>(null);
+  const [enMain, setEnMain] = useState<{ nom: string; p: Pos } | null>(null);
+  const prise = useRef<Prise | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const mesurer = () => setTaille({ l: el.clientWidth, h: el.clientHeight });
+    mesurer();
+    const ro = new ResizeObserver(mesurer);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const place = useMemo(
+    () => placer(agents, enMain ? { ...posees, [enMain.nom]: enMain.p } : posees, cases.current),
+    [agents, posees, enMain, cases],
+  );
+  useEffect(() => {
+    cases.current = place.cases;
+  }, [place, cases]);
+  const { positions } = place;
+  const liens = useMemo(() => liensDe(agents), [agents]);
+
+  const cadree = cadrer(positions.values(), taille.l, taille.h, positions.get(lue ?? ""));
+  // Pendant qu'on tient une carte, la vue ne se recadre pas sous la main.
+  const figee = useRef(cadree);
+  if (!enMain) figee.current = cadree;
+  const vue = vueChoisie ?? figee.current;
+  const refVue = useRef(vue);
+  refVue.current = vue;
+
+  const visible = useFenetreVisible();
+  const anime = !useMouvementReduit() && visible;
+  const now = useHorloge(passages, anime, visible);
+  const trafic = traficDepuisPulses(passages);
+
+  // React écoute la molette en passif : il faut l'écoute native pour garder la page en place.
+  useEffect(() => {
+    const el = ref.current!;
+    const molette = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const facteur = e.deltaY < 0 ? ZOOM.cran : 1 / ZOOM.cran;
+      setVue((v) => zoomAutourDe(v ?? refVue.current, { x: e.clientX - r.left, y: e.clientY - r.top }, facteur, ZOOM.min, ZOOM.max));
+    };
+    el.addEventListener("wheel", molette, { passive: false });
+    return () => el.removeEventListener("wheel", molette);
+  }, []);
+
+  const saisir = (nom: string | null, origine: Pos) => (e: PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    prise.current = { nom, x: e.clientX, y: e.clientY, origine, bouge: false };
+  };
+  const bouger = (e: PointerEvent) => {
+    const d = prise.current;
+    if (!d) return;
+    const dx = e.clientX - d.x;
+    const dy = e.clientY - d.y;
+    d.bouge ||= depasseSeuil(dx, dy, SEUIL_CLIC);
+    if (!d.bouge) return;
+    if (d.nom) setEnMain({ nom: d.nom, p: { x: caler(d.origine.x + dx / vue.k), y: caler(d.origine.y + dy / vue.k) } });
+    else setVue({ ...vue, x: d.origine.x + dx, y: d.origine.y + dy });
+  };
+  const lacher = () => {
+    const d = prise.current;
+    prise.current = null;
+    if (!d?.nom) return;
+    if (!d.bouge) onOuvrir(d.nom);
+    else if (enMain) {
+      // La carte posée, la vue reste : elle sauterait si elle se recadrait à cet instant.
+      setVue(vue);
+      onPoser(enMain.nom, enMain.p);
+    }
+    setEnMain(null);
+  };
+  const annuler = () => {
+    prise.current = null;
+    setEnMain(null);
+  };
+
+  const traits = liens
+    .map(({ parent, enfant }) => {
+      const p = positions.get(parent);
+      const e = positions.get(enfant);
+      const cle = cleArete(parent, enfant);
+      return p && e ? { cle, parent, enfant, points: tracer(p, e), plein: now - (trafic[cle] ?? 0) <= PLEIN_MS } : null;
+    })
+    .filter((t) => t !== null)
+    // Les traits partagent un tronc : ceux où un message vient de passer se dessinent dessus.
+    .sort((a, b) => Number(a.plein) - Number(b.plein));
+
+  return (
+    <main
+      ref={ref}
+      data-surface="graphe"
+      className="v2-graphe"
+      style={{ backgroundPosition: `${vue.x}px ${vue.y}px`, backgroundSize: `${40 * vue.k}px ${40 * vue.k}px` }}
+      onPointerDown={saisir(null, vue)}
+      onPointerMove={bouger}
+      onPointerUp={lacher}
+      onPointerCancel={annuler}
+    >
+      {positions.size === 0 && <p className="v2-vide">Aucun agent allumé.</p>}
+      <div className="v2-graphe-monde" style={{ transform: `translate(${vue.x}px, ${vue.y}px) scale(${vue.k})` }}>
+        <svg className="v2-graphe-traits" width="1" height="1">
+          {traits.map(({ cle, parent, enfant, points, plein }) => {
+            const trace = points.map((q) => `${q.x},${q.y}`).join(" ");
+            const bout = points[points.length - 1];
+            const ouvrir = () => onCourrier(enfant, parent);
+            return (
+              <g
+                key={cle}
+                data-trait={`${parent}>${enfant}`}
+                data-plein={plein ? "" : undefined}
+                role="button"
+                tabIndex={0}
+                aria-label={`Courrier entre ${parent} et ${enfant}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={ouvrir}
+                onKeyDown={(e) => e.key === "Enter" && ouvrir()}
+              >
+                <polyline points={trace} className="v2-trait-prise" />
+                <polyline points={trace} className={plein ? "rk-graphe-fil" : "rk-graphe-fil rk-graphe-fil--silencieux"} />
+                <rect x={bout.x - 4} y={bout.y - 4} width={8} height={8} className={plein ? "rk-graphe-port" : "rk-graphe-port rk-graphe-port--silencieux"} />
+              </g>
+            );
+          })}
+          {anime &&
+            pulsesActifs(passages, now, COURSE_MS).map((m) => {
+              const t = traits.find((x) => x.cle === cleArete(m.from, m.to));
+              if (!t) return null;
+              const fait = Math.min(1, Math.max(0, (now - m.at) / COURSE_MS));
+              const q = pointSurTrajet(t.points, m.from === t.parent ? fait : 1 - fait);
+              return <rect key={m.id} data-carre={m.id} x={q.x - 6} y={q.y - 6} width={12} height={12} className="v2-carre" />;
+            })}
+        </svg>
+        {agents.map((a) => {
+          const p = positions.get(a.nom);
+          if (!p) return null;
+          return (
+            <button
+              key={a.nom}
+              type="button"
+              data-carte={a.nom}
+              data-glisse={enMain?.nom === a.nom ? "" : undefined}
+              title={a.nom}
+              onPointerDown={saisir(a.nom, p)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
+                onOuvrir(a.nom);
+              }}
+              className="rk-graphe-carte rk-ombre-dure v2-carte"
+              style={{ left: p.x - CARTE.l / 2, top: p.y - CARTE.h / 2, width: CARTE.l, height: CARTE.h }}
+            >
+              <AgentAvatar slug={a.nom} taille={40} etat={cadreAvatar(a.etat)} />
+              <span className="min-w-0 flex-1">
+                <span className="rk-graphe-nom">{nomCourt(a)}</span>
+                <span className="rk-graphe-role">{a.type === "travail" ? (a.projet ?? "Sans projet") : LIBELLE_TYPE[a.type]}</span>
+                <PuceEtat etat={a.etat} />
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {vueChoisie && (
+        <button
+          type="button"
+          data-action="recentrer"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setVue(null)}
+          className="rk-btn-2 v2-recentrer"
+        >
+          Tout voir
+        </button>
+      )}
+    </main>
+  );
+}

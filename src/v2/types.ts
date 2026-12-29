@@ -35,4 +35,34 @@ export type FicheAgent = {
   activite?: Geste[] | null;
 };
 
+export type EtatTache = "a-faire" | "en-cours" | "t-attend" | "fait";
+export type Tache = { etat: EtatTache; texte: string };
+
+/** `faits.json` : ce que Berlioz sait de la mission. */
+export type Faits = {
+  titre: string | null;
+  projet: string | null;
+  agent: string;
+  ouverte: string;
+  ouverte_par: string;
+  dossier: string;
+  etat: "ouverte" | "en-cloture" | "close" | "interrompue";
+  sans_fin: boolean;
+  equipiers: { nom: string; role: string | null; etat: string }[];
+  close: string | null;
+};
+
+/** `mission.md`, lu par le service : ce que l'agent en écrit. */
+export type Sections = {
+  objectif: string;
+  taches: Tache[];
+  attente: { type: "ordre" | "reponse"; question: string | null } | null;
+  journal: string[];
+  /** Le texte sous chacun des cinq titres, ceux qui manquent sont absents. */
+  compte_rendu: Record<string, string>;
+};
+export type Mission = { faits: Faits | null; texte: string; sections: Sections };
+
+export type LigneCourrier = { heure: string; de: string; vers: string; debut: string; refuse: boolean };
+
 export type Evenement = { event: string; params: Record<string, unknown> };

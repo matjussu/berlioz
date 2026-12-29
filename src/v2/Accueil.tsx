@@ -1,7 +1,7 @@
 // L'accueil : le ciel, les liens, et les agents allumés, celui qui t'attend en
 // premier. Les équipiers se rangent sous leur agent.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { useHeureMinute } from "@/components/roster/Horloge";
 import { useFenetreVisible } from "@/hooks/useFenetreVisible";
@@ -13,13 +13,32 @@ import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Sismographe } from "./Sismographe";
 import type { FicheAgent, Lien, Note } from "./types";
 
-function Ligne({ agent, sous, fin, t, onOuvrir, children }: {
+function Rallumer({ nom, onRallumer }: { nom: string; onRallumer: (nom: string) => Promise<unknown> }) {
+  const [enCours, setEnCours] = useState(false);
+  return (
+    <button
+      type="button"
+      data-action="rallumer"
+      disabled={enCours}
+      onClick={() => {
+        setEnCours(true);
+        void onRallumer(nom).finally(() => setEnCours(false));
+      }}
+      className="rk-btn-2 v2-rallumer"
+    >
+      {enCours ? "Rallumage…" : "Rallumer"}
+    </button>
+  );
+}
+
+function Ligne({ agent, sous, fin, t, onOuvrir, onRallumer, children }: {
   agent: FicheAgent;
   /** Vrai pour un équipier rangé sous son agent. */
   sous?: boolean;
   fin: number;
   t: number;
   onOuvrir: (nom: string) => void;
+  onRallumer: (nom: string) => Promise<unknown>;
   children?: ReactNode;
 }) {
   const question = agent.etat === "t-attend" ? agent.question : null;
@@ -42,12 +61,12 @@ function Ligne({ agent, sous, fin, t, onOuvrir, children }: {
                 <span className="v2-role-type">
                   {agent.type === "equipier" && agent.parent ? `Équipier de ${agent.parent}` : LIBELLE_TYPE[agent.type]}
                 </span>
-                <span className="v2-role-projet">{agent.projet ?? "Sans projet"}</span>
+                <span className="v2-role-projet">{agent.type === "principal" ? LIBELLE_TYPE.principal : (agent.projet ?? "Sans projet")}</span>
               </span>
             )}
           </span>
         </button>
-        <span className="v2-ligne-projet">{!sous && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
+        <span className="v2-ligne-projet">{!sous && agent.type !== "principal" && (agent.projet ?? <span className="v2-rien">Sans projet</span>)}</span>
         <span className="v2-ligne-etat">
           <PuceEtat etat={agent.etat} />
         </span>
@@ -58,6 +77,7 @@ function Ligne({ agent, sous, fin, t, onOuvrir, children }: {
             </span>
           )}
           {estAllume(agent) && <Sismographe activite={agent.activite} etat={agent.etat} fin={fin} />}
+          {agent.etat === "interrompu" && <Rallumer nom={agent.nom} onRallumer={onRallumer} />}
         </span>
         <span className="v2-ligne-duree">{duree(agent.depuis, t)}</span>
       </li>
@@ -66,13 +86,14 @@ function Ligne({ agent, sous, fin, t, onOuvrir, children }: {
   );
 }
 
-export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir, onNouveau }: {
+export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir, onRallumer, onNouveau }: {
   agents: FicheAgent[];
   notes: Note[] | null;
   liens: Lien[] | null;
   gestesNotes: GestesNotes;
   ouverture: boolean;
   onOuvrir: (nom: string) => void;
+  onRallumer: (nom: string) => Promise<unknown>;
   onNouveau: () => void;
 }) {
   const { hh, mm, t } = useHeureMinute();
@@ -95,9 +116,9 @@ export function Accueil({ agents, notes, liens, gestesNotes, ouverture, onOuvrir
         ) : (
           <ul className="rk-flotte-lignes v2-lignes">
             {lignes.map(({ agent, equipiers }) => (
-              <Ligne key={agent.nom} agent={agent} fin={fin} t={t} onOuvrir={onOuvrir}>
+              <Ligne key={agent.nom} agent={agent} fin={fin} t={t} onOuvrir={onOuvrir} onRallumer={onRallumer}>
                 {equipiers.map((e) => (
-                  <Ligne key={e.nom} sous agent={e} fin={fin} t={t} onOuvrir={onOuvrir} />
+                  <Ligne key={e.nom} sous agent={e} fin={fin} t={t} onOuvrir={onOuvrir} onRallumer={onRallumer} />
                 ))}
               </Ligne>
             ))}

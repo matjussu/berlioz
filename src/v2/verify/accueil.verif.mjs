@@ -12,7 +12,7 @@ try {
   await page.waitForSelector("[data-agent]");
   const lignes = await page.locator("[data-agent]").evaluateAll((l) => l.map((e) => e.dataset.agent));
   check(
-    lignes.join() === "jarvis,clairiere-2,sans-projet-3,ridkod-1,berlioz-1,berlioz-1.claudette-1,berlioz-1.relecteur-1",
+    lignes.join() === "jarvis,memoire-1,clairiere-2,sans-projet-3,ridkod-1,berlioz-1,berlioz-1.claudette-1,berlioz-1.relecteur-1",
     `ordre des lignes, équipiers sous leur agent : ${lignes.join(", ")}`,
   );
   const sens = await page.locator('[data-agent="ridkod-1"] [data-sens]').evaluateAll((l) => l.map((e) => e.dataset.sens));
@@ -30,7 +30,7 @@ try {
   await page.locator("[data-note]", { hasText: "essai" }).waitFor({ state: "detached" });
   check((await notes.count()) === 3, "et se retire");
 
-  await page.locator('[data-agent="berlioz-1"] button').click();
+  await page.locator('[data-agent="berlioz-1"] .v2-sismo').click({ force: true }); // au milieu de la ligne, sur la trace
   await page.waitForSelector(".xterm-rows");
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "changer" }).click();

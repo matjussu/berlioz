@@ -1,6 +1,6 @@
 // La fenêtre : la barre haute, l'accueil, et les fiches ouvertes à droite.
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { InterrupteurTheme } from "@/components/roster/InterrupteurTheme";
 import { MarqueBerlioz } from "@/components/roster/MarqueBerlioz";
 import { dockVide, fermerFiche, lireDock, ouvrirFiche, serialiserDock, type Dock as EtatDock } from "@/lib/dock-agents.mjs";
@@ -9,12 +9,26 @@ import { estAllume } from "./agents";
 import type { Prise } from "./client";
 import { connexionDeLaPage } from "./connexion";
 import { Dock } from "./Dock";
+import type { Demande } from "./FicheAgent";
+import { Graphe } from "./Graphe";
+import type { Pos } from "./graphe";
+import { Planning } from "./Planning";
 import type { Quota } from "./types";
 import { useService } from "./useService";
 
 const CLE_DOCK = "berlioz.v2.dock";
 /** Une fiche porte un terminal : à 860, il offre une centaine de colonnes. */
 const LARGEUR_FICHE = 860;
+
+const PAGES = [
+  { id: "accueil", libelle: "Accueil" },
+  { id: "planning", libelle: "Planning" },
+  { id: "graphe", libelle: "Graphe" },
+] as const;
+type Page = (typeof PAGES)[number]["id"];
+
+/** La page vit dans l'adresse : recharger la fenêtre y revient. */
+const pageDeLAdresse = (): Page => PAGES.find((p) => `#${p.id}` === window.location.hash)?.id ?? "accueil";
 
 function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
   if (pct == null) return null;
@@ -29,20 +43,25 @@ function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
   );
 }
 
-function BarreHaute({ allumes, quota, exemple }: { allumes: number | null; quota: Quota | null; exemple: boolean }) {
+function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onPage: (p: Page) => void; allumes: number | null; quota: Quota | null; exemple: boolean }) {
   return (
     <header className="flex h-[72px] flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
       <div className="flex flex-none items-center border-r border-rk-line px-4 min-[1180px]:px-6">
         <MarqueBerlioz taille={40} logotype="auto" />
       </div>
       <nav className="flex flex-none items-stretch" aria-label="Navigation principale">
-        <button
-          type="button"
-          aria-current="page"
-          className="border-r border-rk-line bg-rk-act px-3 text-[11px] font-bold tracking-[0.14em] text-rk-act-fg uppercase min-[1280px]:px-[22px]"
-        >
-          Accueil
-        </button>
+        {PAGES.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            data-page={p.id}
+            aria-current={p.id === page ? "page" : undefined}
+            onClick={() => onPage(p.id)}
+            className="v2-page"
+          >
+            {p.libelle}
+          </button>
+        ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
         {exemple && <span className="v2-exemple">Données d'exemple</span>}
@@ -113,6 +132,9 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const [dock, setDock] = useState<EtatDock>(dockVide);
   const [largeur, setLargeur] = useState(LARGEUR_FICHE);
   const [restaure, setRestaure] = useState(false);
+  const [page, setPage] = useState<Page>(pageDeLAdresse);
+  const [demande, setDemande] = useState<Demande | null>(null);
+  const cases = useRef(new Map<string, Pos>());
   const [ouverture, setOuverture] = useState(false);
 
   // Les fiches ouvertes reviennent avec la fenêtre, une fois les agents connus.
@@ -130,9 +152,18 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
     if (restaure) localStorage.setItem(CLE_DOCK, serialiserDock(dock, largeur));
   }, [restaure, dock, largeur]);
 
-  const ouvrirLaFiche = useCallback((nom: string) => setDock((d) => ouvrirFiche(d, nom).dock), []);
+  // Une demande ne vaut que pour l'ouverture qui la porte.
+  const ouvrirSur = useCallback((nom: string, d: Demande | null) => {
+    setDemande(d);
+    setDock((l) => ouvrirFiche(l, nom).dock);
+  }, []);
+  const ouvrirLaFiche = useCallback((nom: string) => ouvrirSur(nom, null), [ouvrirSur]);
   const fermerLaFiche = useCallback((nom: string) => setDock((d) => fermerFiche(d, nom)), []);
 
+  const allerA = (p: Page) => {
+    window.history.replaceState(null, "", `#${p}`);
+    setPage(p);
+  };
   const ouvrirUnAgent = async () => {
     setOuverture(true);
     const fiche = await service.ouvrir();
@@ -142,7 +173,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
-      <BarreHaute allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
+      <BarreHaute page={page} onPage={allerA} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
       {agents && liaison === "coupe" && (
         <p role="status" className="v2-bandeau">
           Le service ne répond plus. Ce que tu vois date de la coupure.
@@ -156,22 +187,50 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
           </button>
         </p>
       )}
+      {service.alerte && (
+        <p role="alert" className="v2-bandeau">
+          {service.alerte}
+          <button type="button" onClick={service.oublierAlerte} className="v2-lien">
+            fermer
+          </button>
+        </p>
+      )}
       {agents ? (
         <div className="relative flex min-h-0 flex-1">
-          <Accueil
+          {page === "planning" ? (
+            <Planning
+              agents={agents}
+              missions={service.missions}
+              onOuvrir={ouvrirLaFiche}
+              onMission={(nom) => ouvrirSur(nom, { nom, onglet: "mission" })}
+            />
+          ) : page === "graphe" ? (
+            <Graphe
+              agents={agents}
+              lue={dock.lue}
+              passages={service.passages}
+              posees={service.posees}
+              cases={cases}
+              onPoser={service.poserCarte}
+              onOuvrir={ouvrirLaFiche}
+              onCourrier={(nom, avec) => ouvrirSur(nom, { nom, onglet: "courrier", avec })}
+            />
+          ) : <Accueil
             agents={agents}
             notes={service.notes}
             liens={service.liens}
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}
+            onRallumer={service.rallumer}
             onNouveau={() => void ouvrirUnAgent()}
-          />
+          />}
           <Dock
             dock={dock}
             largeur={largeur}
             agents={agents}
             service={service}
+            demande={demande}
             onOuvrir={ouvrirLaFiche}
             onFermer={fermerLaFiche}
             onLargeur={setLargeur}

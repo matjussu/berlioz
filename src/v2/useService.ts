@@ -3,10 +3,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService } from "./connexion";
+import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
-import type { FicheAgent, Geste, Jauge, Lien, Note, Quota, TypeAgent } from "./types";
+import type { Pos } from "./graphe";
+import type { Missions } from "./mission";
+import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quota, TypeAgent } from "./types";
 
 export type Service = ReturnType<typeof useService>;
+
+/** Ce que dit une alerte du service, ou null si l'écran le montre déjà. */
+function phraseAlerte(type: string, nom: string, manque: string[]): string | null {
+  if (type === "compte-rendu-incomplet") {
+    const quoi = manque.length ? ` Il manque : ${manque.join(", ")}.` : "";
+    return `${nom} n'a pas fini son compte rendu, sa mission reste ouverte.${quoi}`;
+  }
+  if (type === "message-non-remis") return `Un message de Berlioz n'a pas pu être remis à ${nom}.`;
+  return null;
+}
 
 export function useService(creer?: (adresse: string) => Prise) {
   const [liaison, setLiaison] = useState<Liaison>("connexion");
@@ -16,7 +29,17 @@ export function useService(creer?: (adresse: string) => Prise) {
   /** null : le service ne les a pas données. */
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [liens, setLiens] = useState<Lien[] | null>(null);
+  /** Les fiches de mission lues, par nom d'agent. */
+  const [missions, setMissions] = useState<Missions>({});
+  /** Les clôtures demandées ici, le temps que la fiche de mission le dise elle-même. */
+  const [clotures, setClotures] = useState<string[]>([]);
+  /** Les cartes du graphe posées à la main. */
+  const [posees, setPosees] = useState<Record<string, Pos>>({});
+  /** Les derniers messages passés, pour les carrés et les traits pleins du graphe. */
+  const [passages, setPassages] = useState<Pulse[]>([]);
+  const refPassage = useRef(0);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [alerte, setAlerte] = useState<string | null>(null);
 
   const refCreer = useRef(creer);
   const client = useMemo(
@@ -29,11 +52,26 @@ export function useService(creer?: (adresse: string) => Prise) {
   );
 
   useEffect(() => {
+    const finCloture = (nom: string) => setClotures((l) => l.filter((n) => n !== nom));
+    // Sans réponse, la fiche dit qu'elle n'a pas de mission à montrer : pas d'erreur en plus.
+    const suivies = new Set<string>();
+    const lireMission = (nom: string) => {
+      suivies.add(nom);
+      client.demander<Mission>("mission.lire", { agent: nom }).then(
+        (m) => {
+          if (!m?.sections) return;
+          setMissions((l) => ({ ...l, [nom]: m }));
+          if (m.faits?.etat !== "ouverte") finCloture(nom);
+        },
+        () => {},
+      );
+    };
     const lister = () =>
       client
         .demander<FicheAgent[]>("agents.lister")
         .then((l) => {
           setAgents(l);
+          l.filter((a) => a.mission).forEach((a) => lireMission(a.nom));
           setErreur(null);
           const q = l.find((a) => a.jauge?.quota)?.jauge?.quota;
           if (q) setQuota((avant) => avant ?? q);
@@ -44,12 +82,29 @@ export function useService(creer?: (adresse: string) => Prise) {
       if (l !== "branche") return;
       void lister();
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
+      client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
       client.demander<{ liens?: Lien[] }>("reglages.lire").then((r) => setLiens(r?.liens ?? []), () => setLiens(null));
     });
     const finEvenements = client.ecouter(({ event, params }) => {
       if (event === "agent.change") {
         const fiche = params.agent as FicheAgent;
         setAgents((l) => (l ? poserFiche(l, fiche) : l));
+        if (fiche.mission && !suivies.has(fiche.nom)) lireMission(fiche.nom);
+        if (fiche.etat === "interrompu") finCloture(fiche.nom);
+      } else if (event === "mission.change") {
+        lireMission(params.agent as string);
+      } else if (event === "courrier.nouveau") {
+        const { de, vers, refuse } = params.ligne as LigneCourrier;
+        // Un message refusé n'est pas passé : pas de carré.
+        if (!refuse) {
+          const id = String((refPassage.current += 1));
+          setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
+        }
+      } else if (event === "alerte") {
+        const { nom } = params.agent as FicheAgent;
+        if (params.type === "compte-rendu-incomplet") finCloture(nom);
+        const phrase = phraseAlerte(String(params.type), nom, (params.manque as string[] | undefined) ?? []);
+        if (phrase) setAlerte(phrase);
       } else if (event === "agent.jauge") {
         const { nom, ...jauge } = params as unknown as Jauge & { nom: string };
         setAgents((l) => (l ? poserJauge(l, nom, jauge) : l));
@@ -85,6 +140,27 @@ export function useService(creer?: (adresse: string) => Prise) {
     [client],
   );
 
+  const terminer = useCallback(
+    async (nom: string) => {
+      setClotures((l) => (l.includes(nom) ? l : [...l, nom]));
+      try {
+        await client.demander("mission.terminer", { agent: nom });
+      } catch (e) {
+        setClotures((l) => l.filter((n) => n !== nom));
+        setErreur((e as Error).message);
+      }
+    },
+    [client],
+  );
+
+  const poserCarte = useCallback(
+    (nom: string, { x, y }: Pos) => {
+      setPosees((l) => ({ ...l, [nom]: { x, y } }));
+      client.demander("graphe.placer", { nom, x, y }).catch((e: Error) => setErreur(e.message));
+    },
+    [client],
+  );
+
   /** Un geste sur les notes : la liste revient par `notes.change`. */
   const gesteNote = useCallback(
     (methode: string, params: Record<string, unknown>) =>
@@ -114,10 +190,45 @@ export function useService(creer?: (adresse: string) => Prise) {
     notes,
     liens,
     gestesNotes,
+    posees,
+    poserCarte,
+    passages,
+    missions,
+    clotures,
+    terminer,
+    alerte,
+    oublierAlerte: useCallback(() => setAlerte(null), []),
+    allumerEquipier: useCallback(
+      (parent: string, role: string) => geste("agent.ouvrir", { type: "equipier", parent, role }),
+      [geste],
+    ),
     erreur,
     oublierErreur: useCallback(() => setErreur(null), []),
     ouvrir: useCallback((type: TypeAgent = "travail") => geste("agent.ouvrir", { type }), [geste]),
     eteindre: useCallback((nom: string) => geste("agent.eteindre", { nom }), [geste]),
     rallumer: useCallback((nom: string) => geste("agent.rallumer", { nom }), [geste]),
   };
+}
+
+/** Le courrier d'un agent, du plus ancien au plus récent. null : pas encore reçu. */
+export function useCourrier({ client, liaison }: Pick<Service, "client" | "liaison">, agent: string) {
+  const [lignes, setLignes] = useState<LigneCourrier[] | null>(null);
+  useEffect(() => {
+    if (liaison !== "branche") return;
+    let ici = true;
+    client.demander<LigneCourrier[]>("courrier.lister", { agent }).then(
+      (l) => ici && setLignes(l ?? []),
+      () => ici && setLignes(null),
+    );
+    const fin = client.ecouter(({ event, params }) => {
+      if (event !== "courrier.nouveau") return;
+      const ligne = params.ligne as LigneCourrier;
+      if (ligne.de === agent || ligne.vers === agent) setLignes((l) => [...(l ?? []), ligne]);
+    });
+    return () => {
+      ici = false;
+      fin();
+    };
+  }, [client, liaison, agent]);
+  return lignes;
 }

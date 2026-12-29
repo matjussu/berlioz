@@ -1,37 +1,138 @@
 // La fiche d'un agent : qui il est, où il en est, et son terminal.
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "@/components/roster/NonMesure";
-import { LIBELLE_TYPE, equipiersDe, libelleModele } from "./agents";
+import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
+import { Courrier } from "./Courrier";
+import { bande, missionsOuvertes, type MissionOuverte } from "./mission";
+import { OngletMission } from "./OngletMission";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { Terminal, type PriseTerminal } from "./Terminal";
-import type { Service } from "./useService";
-import type { FicheAgent as Agent, Jauge } from "./types";
+import { EnLigne } from "./Texte";
+import { useCourrier, type Service } from "./useService";
+import type { FicheAgent as Agent, Jauge, Mission } from "./types";
 
-type Onglet = "terminal" | "mission" | "courrier" | "capot";
+export type Onglet = "terminal" | "mission" | "courrier" | "capot";
 
-const ONGLETS: { id: Onglet; libelle: string; bientot?: string }[] = [
+/** Ce qu'un autre écran demande à la fiche : un onglet, ou l'échange avec un agent.
+ *  Un objet neuf à chaque demande, pour que la redemander la rejoue. */
+export type Demande = { nom: string; onglet: Onglet; avec?: string };
+
+const ONGLETS: { id: Onglet; libelle: string }[] = [
   { id: "terminal", libelle: "Terminal" },
-  { id: "mission", libelle: "Mission", bientot: "La fiche de mission arrive." },
-  { id: "courrier", libelle: "Courrier", bientot: "Le courrier de l'agent arrive." },
-  { id: "capot", libelle: "Sous le capot", bientot: "Ce qui définit cet agent arrive." },
+  { id: "mission", libelle: "Mission" },
+  { id: "courrier", libelle: "Courrier" },
+  { id: "capot", libelle: "Sous le capot" },
 ];
 
-function Equipiers({ equipiers, onOuvrir }: { equipiers: Agent[]; onOuvrir: (nom: string) => void }) {
-  if (equipiers.length === 0) return <p className="v2-equipiers-vide">Aucun équipier.</p>;
+function Equipiers({ equipiers, allumable, onOuvrir, onAllumer }: {
+  equipiers: Agent[];
+  allumable: boolean;
+  onOuvrir: (nom: string) => void;
+  onAllumer: (role: string) => Promise<unknown>;
+}) {
+  const [role, setRole] = useState("");
+  const [enCours, setEnCours] = useState(false);
+  const allumer = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!role.trim() || enCours) return;
+    setEnCours(true);
+    const fiche = await onAllumer(role.trim());
+    setEnCours(false);
+    if (fiche) setRole("");
+  };
   return (
-    <ul className="v2-equipiers">
-      {equipiers.map((e) => (
-        <li key={e.nom}>
-          <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-equipier">
-            <AgentAvatar slug={e.nom} taille={24} etat={cadreAvatar(e.etat)} />
-            <span className="v2-equipier-nom">{e.nom}</span>
-            <PuceEtat etat={e.etat} />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <div className="v2-equipiers">
+      <ul>
+        {equipiers.map((e) => (
+          <li key={e.nom}>
+            <button type="button" onClick={() => onOuvrir(e.nom)} className="v2-equipier">
+              <AgentAvatar slug={e.nom} taille={24} etat={cadreAvatar(e.etat)} />
+              <span className="v2-equipier-nom">{nomCourt(e)}</span>
+              <PuceEtat etat={e.etat} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={(e) => void allumer(e)} className="v2-allumer">
+        <input
+          value={role}
+          onChange={(e) => setRole(e.target.value)}
+          disabled={!allumable || enCours}
+          aria-label="Rôle de l'équipier"
+          placeholder="Son rôle : relecteur, testeur…"
+          className="rk-champ"
+        />
+        <button type="submit" disabled={!allumable || enCours || !role.trim()} className="rk-btn-2">
+          {enCours ? "Allumage…" : "Allumer un équipier"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function Case({ titre, texte, children }: { titre: string; texte?: string | null; children?: ReactNode }) {
+  return (
+    <div>
+      <dt className="v2-etiquette">{titre}</dt>
+      <dd title={texte ?? undefined}>{texte ? <EnLigne>{texte}</EnLigne> : children}</dd>
+    </div>
+  );
+}
+
+/** Projet, en cours, ensuite. Un équipier n'a pas de mission à lui : son rôle suffit. */
+function Bande({ agent, mission, role }: { agent: Agent; mission: Mission | undefined; role: string | null }) {
+  const b = mission && bande(mission);
+  return (
+    <dl className="v2-bande" data-cases={agent.type === "equipier" ? 2 : undefined}>
+      <Case titre="Projet" texte={agent.projet}>
+        <span className="v2-rien">Sans projet</span>
+      </Case>
+      {agent.type === "equipier" ? (
+        <Case titre="Rôle" texte={role} />
+      ) : (
+        <>
+          <Case titre={b?.autres ? `En cours · ${b.autres + 1}` : "En cours"} texte={b?.enCours} />
+          <Case titre="Ensuite" texte={b?.ensuite} />
+        </>
+      )}
+    </dl>
+  );
+}
+
+const MONTREES = 3;
+
+/** À la place de la bande, chez l'agent principal : tout ce qui est ouvert. Trois
+ *  lignes, puis le reste à la demande : le terminal garde sa place. */
+function MissionsOuvertes({ missions, onOuvrir }: { missions: MissionOuverte[]; onOuvrir: (nom: string) => void }) {
+  const [toutes, setToutes] = useState(false);
+  const caches = missions.length - MONTREES;
+  return (
+    <section className="v2-ouvertes" aria-label="Missions ouvertes">
+      <h3 className="v2-etiquette">Missions ouvertes · {missions.length}</h3>
+      {missions.length > 0 && (
+        <ul>
+          {(toutes ? missions : missions.slice(0, MONTREES)).map(({ agent, mission }) => (
+            <li key={agent.nom}>
+              <button type="button" data-ouverte={agent.nom} onClick={() => onOuvrir(agent.nom)} className="v2-equipier">
+                <AgentAvatar slug={agent.nom} taille={24} etat={cadreAvatar(agent.etat)} />
+                <span className="v2-ouverte-nom">{agent.nom}</span>
+                <span className="v2-equipier-nom" title={mission.sections.objectif}>
+                  {mission.sections.objectif || <span className="v2-rien">Pas encore d'objectif</span>}
+                </span>
+                <PuceEtat etat={agent.etat} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {caches > 0 && (
+        <button type="button" aria-expanded={toutes} onClick={() => setToutes((v) => !v)} className="v2-lien v2-replier">
+          {toutes ? "Replier" : `${caches} de plus`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -85,25 +186,43 @@ export function FicheAgent({
   agent,
   agents,
   service,
+  demande,
   onOuvrir,
   onFermer,
 }: {
   agent: Agent;
+  demande: Demande | null;
   agents: Agent[];
   service: Service;
   onOuvrir: (nom: string) => void;
   onFermer: () => void;
 }) {
   const [onglet, setOnglet] = useState<Onglet>("terminal");
+  const [avec, setAvec] = useState<string | null>(null);
+  useEffect(() => {
+    if (demande?.nom !== agent.nom) return;
+    setOnglet(demande.onglet);
+    setAvec(demande.avec ?? null);
+  }, [demande, agent.nom]);
   const [voirEquipiers, setVoirEquipiers] = useState(false);
   const [geste, setGeste] = useState(false);
   const [avis, setAvis] = useState<string | null>(null);
   const refTerminal = useRef<PriseTerminal>(null);
 
+  const [aConfirmer, setAConfirmer] = useState(false);
+
   const equipiers = equipiersDe(agents, agent.nom);
+  const mission = service.missions[agent.nom];
+  const courrier = useCourrier(service, agent.nom);
+  const role = service.missions[agent.parent ?? ""]?.faits?.equipiers.find((e) => e.nom === agent.nom)?.role ?? null;
+  // Seul un agent de travail a une fiche de mission (contrat, section 3).
+  const onglets = ONGLETS.filter((o) => o.id !== "mission" || agent.type === "travail");
   const arrete = agent.etat === "eteint" || agent.etat === "interrompu";
 
   const basculer = async () => {
+    // Le principal tient la mémoire des autres : on ne l'éteint pas d'un clic perdu.
+    if (agent.type === "principal" && !arrete && !aConfirmer) return setAConfirmer(true);
+    setAConfirmer(false);
     setGeste(true);
     await (arrete ? service.rallumer(agent.nom) : service.eteindre(agent.nom));
     setGeste(false);
@@ -115,7 +234,6 @@ export function FicheAgent({
     if (!fait) setAvis(`${commande} n'est pas parti : le terminal attend autre chose, ou ta ligne n'est pas vide.`);
   };
 
-  const courant = ONGLETS.find((o) => o.id === onglet)!;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="rk-fiche-tete">
@@ -130,10 +248,22 @@ export function FicheAgent({
           <PuceEtat etat={agent.etat} />
         </div>
         <div className="rk-fiche-actions v2-gestes">
-          <button type="button" data-action="basculer" disabled={geste} onClick={() => void basculer()} className="rk-btn-2">
-            {arrete ? "Rallumer" : "Éteindre"}
-          </button>
-          {agent.type !== "equipier" && (
+          {/* Mission close : un projet se reprend avec un agent neuf (contrat, section 8). */}
+          {!(arrete && mission?.faits?.etat === "close") && <button
+            type="button"
+            data-action="basculer"
+            disabled={geste}
+            onClick={() => void basculer()}
+            className={aConfirmer || agent.etat === "interrompu" ? "rk-btn-2 v2-btn-plein" : "rk-btn-2"}
+          >
+            {arrete ? "Rallumer" : aConfirmer ? "Éteindre l'agent principal ?" : "Éteindre"}
+          </button>}
+          {aConfirmer && (
+            <button type="button" autoFocus onClick={() => setAConfirmer(false)} className="rk-btn-2">
+              Annuler
+            </button>
+          )}
+          {agent.type === "travail" && mission?.faits?.etat !== "close" && (
             <button
               type="button"
               aria-expanded={voirEquipiers}
@@ -147,32 +277,41 @@ export function FicheAgent({
             Fermer
           </button>
         </div>
-        {voirEquipiers && <Equipiers equipiers={equipiers} onOuvrir={onOuvrir} />}
+        {voirEquipiers && (
+          <Equipiers
+            equipiers={equipiers}
+            allumable={!arrete && service.liaison === "branche"}
+            onOuvrir={onOuvrir}
+            onAllumer={(r) => service.allumerEquipier(agent.nom, r)}
+          />
+        )}
       </header>
+      {agent.etat === "interrompu" && (
+        <p role="alert" className="v2-avis">
+          Son programme s'est arrêté sans prévenir. Rallumé, il reprend sa conversation.
+        </p>
+      )}
 
-      <dl className="v2-bande">
-        <div>
-          <dt className="v2-etiquette">Projet</dt>
-          <dd>{agent.projet ?? <span className="v2-rien">Sans projet</span>}</dd>
-        </div>
-        <div>
-          <dt className="v2-etiquette">En cours</dt>
-          <dd />
-        </div>
-        <div>
-          <dt className="v2-etiquette">Ensuite</dt>
-          <dd />
-        </div>
-      </dl>
+      {agent.type === "principal" ? (
+        <MissionsOuvertes
+          missions={missionsOuvertes(lignesAccueil(agents, true).map((l) => l.agent), service.missions)}
+          onOuvrir={onOuvrir}
+        />
+      ) : (
+        <Bande agent={agent} mission={mission} role={role} />
+      )}
 
       <div role="tablist" aria-label={`Fiche de ${agent.nom}`} className="v2-onglets">
-        {ONGLETS.map((o) => (
+        {onglets.map((o) => (
           <button
             key={o.id}
             type="button"
             role="tab"
             aria-selected={o.id === onglet}
-            onClick={() => setOnglet(o.id)}
+            onClick={() => {
+              setOnglet(o.id);
+              setAvec(null);
+            }}
           >
             {o.libelle}
           </button>
@@ -191,9 +330,22 @@ export function FicheAgent({
             </p>
           )}
         </>
+      ) : onglet === "mission" ? (
+        <OngletMission
+          agent={agent}
+          mission={mission}
+          courrier={courrier}
+          enCloture={service.clotures.includes(agent.nom)}
+          onTerminer={() => void service.terminer(agent.nom)}
+          onCourrier={() => setOnglet("courrier")}
+          onOuvrir={onOuvrir}
+          ouvrables={agents}
+        />
+      ) : onglet === "courrier" ? (
+        <Courrier agent={agent.nom} lignes={courrier} avec={avec} onTous={() => setAvec(null)} />
       ) : (
         <div role="tabpanel" className="v2-bientot">
-          {courant.bientot}
+          Ce qui définit cet agent arrive.
         </div>
       )}
 

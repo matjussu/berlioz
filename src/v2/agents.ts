@@ -52,9 +52,13 @@ const parAttention = (rang: (a: FicheAgent) => number) => (a: FicheAgent, b: Fic
  *
  *  Un équipier se range sous son agent. S'il attend l'utilisateur, il fait monter
  *  la ligne de son agent ; s'il attend un ordre, c'est l'affaire de son agent. Un
- *  équipier dont l'agent n'est plus à l'écran garde sa propre ligne. */
-export function lignesAccueil(agents: FicheAgent[]): LigneAccueil[] {
-  const visibles = agents.filter((a) => a.type === "principal" || estAllume(a) || a.etat === "interrompu");
+ *  équipier dont l'agent n'est plus à l'écran garde sa propre ligne.
+ *
+ *  `eteintsAussi` : le même ordre pour ce qui suit les missions, pas les programmes. */
+export function lignesAccueil(agents: FicheAgent[], eteintsAussi = false): LigneAccueil[] {
+  const visibles = agents.filter(
+    (a) => eteintsAussi || a.type === "principal" || estAllume(a) || a.etat === "interrompu",
+  );
   const tetes = new Set(visibles.filter((a) => a.type !== "equipier").map((a) => a.nom));
   const sous = (nom: string) => visibles.filter((a) => a.type === "equipier" && a.parent === nom);
   const rang = (a: FicheAgent) =>
@@ -69,7 +73,7 @@ export function lignesAccueil(agents: FicheAgent[]): LigneAccueil[] {
 }
 
 /** « berlioz-1.claudette-1 » se lit « claudette-1 » sous berlioz-1. */
-export const nomCourt = (a: FicheAgent): string =>
+export const nomCourt = (a: Pick<FicheAgent, "nom" | "parent">): string =>
   a.parent && a.nom.startsWith(`${a.parent}.`) ? a.nom.slice(a.parent.length + 1) : a.nom;
 
 const FENETRE_MS = 10 * 60_000;
