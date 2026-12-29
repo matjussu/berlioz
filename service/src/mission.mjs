@@ -47,9 +47,9 @@ function lireAttente(texte) {
   const dit = trouvees.at(-1)[1].replace(/[*_]+$/, "").trim();
   // Avant les deux-points ou la citation : ce qui est attendu. Dans le doute, c'est l'utilisateur.
   const quoi = /^[^:«]*/.exec(dit)[0];
-  const nom = /(?:^|[\s'’])([a-z0-9_]+(?:[.-][a-z0-9_-]+)*-\d+)(?=$|[\s,;.:)])/.exec(dit)?.[1] ?? null;
+  const nom = (/(?:^|[\s'’`«])([a-z0-9_]+(?:[.-][a-z0-9_-]+)*-\d+)(?=$|[\s,;.:)`»])/.exec(dit) ?? /^un (?:autre )?agent\s*:\s*[`«\s]*([a-z0-9_][a-z0-9_.-]*[a-z0-9_])/.exec(dit))?.[1] ?? null;
   if (!/utilisateur/i.test(quoi) && (/\b(?:sous-)?agents?\b|équipiers?|equipiers?/i.test(quoi) || (nom && quoi.includes(nom)))) {
-    return { type: "agent", question: null, agent: nom };
+    return { type: "agent", question: null, agent: nom, ...(/sous-agent/i.test(quoi) ? { sous_agent: true } : {}) };
   }
   if (!/^(?:une |la |ta )?r[ée]ponse/i.test(dit)) return { type: "ordre", question: null };
   const citee = /«\s*(.+?)\s*»/.exec(dit)?.[1] ?? /:\s*(.+)$/.exec(dit)?.[1];

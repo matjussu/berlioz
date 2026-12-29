@@ -20,7 +20,7 @@ import { Trousseau } from "./trousseau.mjs";
 
 const VERSION = lireJson(new URL("../package.json", import.meta.url)).version;
 
-export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "" }) {
+export async function demarrerService({ dossier, port, noter = console.log, sabotage = process.env.BERLIOZ_SABOTAGE ?? "", fenetre = process.env.BERLIOZ_FENETRE || undefined }) {
   const l = lieux(path.resolve(dossier));
   preparerLieux(l);
   if (await porteOccupee(l.porte)) throw new Error(`un service tourne déjà sur ${l.dossier}`);
@@ -50,7 +50,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const etat = async () => ({ version: VERSION, dossier: l.dossier, harnais: await versions });
 
   // Le port d'abord : s'il est pris, rien n'a encore ete lance.
-  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
+  fenetres = await ouvrirFenetres({ port, jeton, agents, etat, fenetre, plus: { ...gestesNotes(l, emettre), ...gestesReglages(l, emettre, () => regles.principal()), ...gestesGraphe(l, emettre), ...gestesProjets(l, emettre), ...gestesLecture({ lieux: l, agents }), ...aujourdhui.gestes(), ...automatisations.gestes(), ...gestesMission } });
   const vider = () => { for (const e of viderAttente(l.attente)) agents.recevoir(e, { retard: true }); };
   vider();
   const porte = await ouvrirPorte(l.porte, (e) => (e.genre === "demande" ? regles.demander(e) : agents.recevoir(e)), noter);

@@ -102,7 +102,7 @@ export class Agents {
     const fiche = {
       nom: place.nom, type, harnais: "claude-code", dossier: place.dossier, projet: place.projet,
       mission: null, parent: place.parent, session: null, cree: maintenant, etat: "eteint", depuis: maintenant,
-      question: null, origine: "berlioz",
+      question: null, attend: null, origine: "berlioz",
     };
     fs.mkdirSync(this.lieux.agent(fiche.nom).dossier, { mode: 0o700, recursive: true });
     const a = this.#ajouter(fiche);
@@ -312,7 +312,7 @@ export class Agents {
   #poser(a, vie, plus = {}) {
     a.vie = vie;
     const f = a.fiche;
-    const neuf = { ...f, ...plus, etat: vie.etat, question: vie.question };
+    const neuf = { ...f, ...plus, etat: vie.etat, question: vie.question, attend: vie.attend };
     if (neuf.etat !== f.etat) neuf.depuis = heure();
     if (Object.keys(neuf).every((k) => neuf[k] === f[k])) return;
     Object.assign(f, neuf);
@@ -328,7 +328,8 @@ export class Agents {
     a.lancement = randomUUID();
     const pour = { ...a.fiche, lancement: a.lancement };
     // Sa question tient toujours s'il etait au repos ; s'il a ete coupe en plein tour, elle est perimee.
-    a.relire = reprise && !["travaille", "interrompu", "demarre"].includes(a.vie.etat);
+    // `attend` ne se pose qu'a la fin d'un tour : lui aussi etait au repos.
+    a.relire = reprise && (!!a.fiche.attend || !["travaille", "interrompu", "demarre"].includes(a.vie.etat));
     const consigne = this.regles?.consigne(a.fiche) ?? null;
     const options = { ...a.taille, ...this.regles?.moyens(a.fiche) };
     const h = this.#harnais(a);

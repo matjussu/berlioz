@@ -71,7 +71,9 @@ test("ligne Attente : formes rencontrees, derniere ligne retenue", () => {
   for (const t of ["une réponse de travail-3.relecteur-1", "un agent : travail-3.relecteur-1", "la réponse de l'équipier travail-3.relecteur-1 : « ma fiche est-elle claire ? »", "**travail-3.relecteur-1**"]) {
     assert.deepEqual(lire(`Attente : ${t}`), { type: "agent", question: null, agent: "travail-3.relecteur-1" }, t);
   }
-  assert.equal(lire("Attente : le retour de mon sous-agent").type, "agent");
+  assert.deepEqual(lire("Attente : le retour de mon sous-agent"), { type: "agent", question: null, agent: null, sous_agent: true });
+  assert.equal(lire("Attente : un agent : vera").agent, "vera");
+  assert.equal(lire("Attente : un agent : relecteur (pas encore allumé)").agent, "relecteur");
   // La question a l'utilisateur peut parler d'un agent : c'est toujours lui qu'on attend.
   for (const t of ["une réponse de l'utilisateur : « j'éteins l'équipier travail-3.relecteur-1 ? »", "une réponse : « un autre agent ? »", "une réponse de l'utilisateur sur travail-3.relecteur-1"]) {
     assert.equal(lire(`Attente : ${t}`).type, "reponse", t);
@@ -331,7 +333,21 @@ test("un agent de travail demande un equipier, lui seul", async () => {
   fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, "Attente : une réponse de travail-1.relecteur-1"));
   a.dire("message", { auteur: "utilisateur", debut: "x" });
   a.dire("fin-de-tour", { reponse: "ok" });
-  assert.deepEqual([a.etat().etat, a.etat().question], ["travaille", null]);
+  assert.deepEqual([a.etat().etat, a.etat().question, a.etat().attend], ["travaille", null, "travail-1.relecteur-1"]);
+  // `attend` ne vaut qu'une fois le tour fini, et pour un agent connu et allume.
+  const finir = (attente) => {
+    a.dire("message", { auteur: "utilisateur", debut: "x" });
+    fs.writeFileSync(a.md, FICHE.replace(/^Attente : .*$/m, `Attente : ${attente}`));
+    const pendant = a.etat().attend;
+    a.dire("fin-de-tour", { reponse: "ok" });
+    return [pendant, a.etat().etat, a.etat().attend];
+  };
+  const NOM = "travail-1.relecteur-1";
+  assert.deepEqual(["un agent : relecteur-1", "un agent : relecteur (déjà allumé)", "un agent : correcteur (pas encore allumé)", "un agent : travail-9", "un agent : travail-1", "le retour de mon sous-agent", "mon équipier", "un ordre", `un agent : ${NOM}`].map(finir), [
+    [null, "travaille", NOM], [null, "travaille", NOM], [null, "libre", null], [null, "libre", null], [null, "libre", null],
+    [null, "travaille", null], [null, "travaille", null], [null, "libre", null], [null, "travaille", NOM],
+  ]);
+  assert.equal(lireJson(m.l.agent(a.nom).fiche).attend, NOM);
   const autre = m.ouvrir({ type: "travail" });
   const rendre = (qui, nom) => demander(qui, { charge: { verbe: "rendre", nom } });
   assert.match((await rendre(autre, "travail-1.relecteur-1")).texte, /pas un de tes équipiers.*aucun/);
@@ -339,7 +355,7 @@ test("un agent de travail demande un equipier, lui seul", async () => {
   assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "libre");
   assert.deepEqual(await rendre(a, "travail-1.relecteur-1"), { ok: true, texte: "Équipier éteint : travail-1.relecteur-1." });
   assert.equal(m.agents.fiche("travail-1.relecteur-1").etat, "eteint");
-  assert.equal(a.etat().etat, "libre");
+  assert.deepEqual([a.etat().etat, a.etat().attend], ["libre", null]);
   const ouverts = () => m.agents.fiches().length;
   const avant = ouverts();
   for (const refus of [demander(p), demander({ nom: e.agent.nom, t: e }), demander(a, { lancement: "autre" }), demander(a, { agent: "inconnu" })]) {

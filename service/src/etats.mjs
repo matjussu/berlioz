@@ -5,21 +5,22 @@
 //   pret     : le programme a signale son demarrage depuis son lancement ;
 //   fermee   : il a signale une vraie fermeture (pas un /clear, qui ferme la session sans quitter) ;
 //   ailleurs : son tour est fini, mais il attend un autre agent : pour l'utilisateur, il travaille ;
+//   attend   : le nom de cet agent, s'il est connu et allume ;
 //   demandes : les permissions en attente d'une reponse, la plus ancienne d'abord.
 
 export const ALLUMES = ["demarre", "travaille", "t-attend", "libre"];
 export const estAllume = (etat) => ALLUMES.includes(etat);
 
 export const vieNeuve = (etat = "eteint", question = null) =>
-  ({ etat, question, pret: false, fermee: false, ailleurs: false, demandes: [] });
+  ({ etat, question, pret: false, fermee: false, ailleurs: false, attend: null, demandes: [] });
 
-const travaille = (v) => ({ ...v, etat: "travaille", question: null, ailleurs: false, demandes: [] });
-const libre = (v) => ({ ...v, etat: "libre", question: null, ailleurs: false, demandes: [] });
+const travaille = (v) => ({ ...v, etat: "travaille", question: null, ailleurs: false, attend: null, demandes: [] });
+const libre = (v) => ({ ...v, etat: "libre", question: null, ailleurs: false, attend: null, demandes: [] });
 
 // `question` : celle que la ligne Attente de sa fiche pose a l'utilisateur.
 // `ailleurs` : elle dit qu'il attend un autre agent.
 const repose = (v, s) => (s.question ? { ...libre(v), etat: "t-attend", question: s.question }
-  : s.ailleurs ? { ...travaille(v), ailleurs: true } : libre(v));
+  : s.ailleurs ? { ...travaille(v), ailleurs: true, attend: s.attend ?? null } : libre(v));
 
 function sansDemande(v, demandes) {
   if (demandes.length === v.demandes.length) return v;
