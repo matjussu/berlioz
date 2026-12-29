@@ -134,9 +134,12 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   "cree": "2026-12-28T15:10:00+01:00",
   "etat": "travaille",
   "depuis": "2026-12-29T00:52:25+01:00",
+  "question": null,
   "origine": "berlioz"
 }
 ```
+
+- `question` : ce que l'agent attend de l'utilisateur quand l'état est `t-attend` (la question de la ligne Attente, ou la permission demandée), sinon `null`.
 
 - `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
 - `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`. Équipier : `<parent>.<role>-<n>`. La règle du courrier repose sur ce nom.
@@ -147,7 +150,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 | État | Affiché | Vient de |
 |---|---|---|
 | `travaille` | Travaille | message reçu, outil utilisé |
-| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse » |
+| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse », ou demande de permission |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
@@ -251,7 +254,7 @@ Deux gestes de lecture, sans lesquels un harnais reste utilisable : `jauge(agent
 
 ## 12. La fenêtre et le service
 
-La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791` par défaut, protégé par un jeton lu dans `~/Berlioz/service.json`. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`) :
+La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton=<jeton>` par défaut. Le service écrit à son démarrage `service.json` dans le dossier de Berlioz, lisible par l'utilisateur seul : `{ "port": 8791, "jeton": "..." }`. Le terminal circule en texte : `tampon` et `donnees` sont des chaînes. Plusieurs fenêtres peuvent être branchées en même temps. L'enveloppe est celle du moteur actuel (`sidecar/src/protocol.mjs`) :
 
 - requête : `{ "id", "method", "params" }`
 - réponse : `{ "id", "ok": true, "result" }` ou `{ "id", "ok": false, "error" }`
@@ -260,11 +263,11 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791` par d
 | Requête | Rend | Chantier |
 |---|---|---|
 | `service.etat` | version, dossier, harnais disponibles et leur version | 1 |
-| `agents.lister` | les fiches d'agent, avec leur dernière jauge | 1 |
+| `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null` | 1 |
 | `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
-| `terminal.attacher { nom, colonnes, lignes }` | le tampon du terminal, puis des événements `terminal.sortie` | 1 |
+| `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
 | `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
 | `mission.lire { agent }` | `faits`, le texte de `mission.md`, et ses sections lues (objectif, tâches, attente, journal, compte rendu) | 2 |
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
@@ -278,7 +281,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791` par d
 | Événement | Quand |
 |---|---|
 | `agent.change { agent }` | la fiche d'un agent change (état, session, création, extinction) |
-| `agent.jauge { nom, contexte_pct, modele, effort }` | la ligne d'état a parlé |
+| `agent.jauge { nom, contexte_pct, modele, effort, quota }` | la ligne d'état a parlé. `quota` : `{ cinq_heures_pct, semaine_pct }` ou `null` ; il vaut pour le compte entier, la fenêtre affiche le plus récent |
 | `terminal.sortie { nom, donnees }` | le terminal a écrit |
 | `mission.change { agent }` | `mission.md` ou `faits.json` a changé |
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
