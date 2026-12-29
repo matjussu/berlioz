@@ -83,6 +83,7 @@ Une phrase, d'après le premier message de l'utilisateur.
 ## Attente
 Attente : un ordre
 (ou) Attente : une réponse de l'utilisateur : « la question »
+(ou) Attente : un agent : <son nom>
 
 ## Journal
 - 29/12 20h00 : décision, fait marquant ou difficulté, une ligne.
@@ -152,7 +153,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 |---|---|---|
 | `demarre` | Démarre | l'agent vient d'être lancé ou rallumé, son harnais n'a pas encore signalé l'ouverture de la session. Au bout de 5 secondes sans signal, l'agent passe en `t-attend` avec la question « Répondre dans le terminal » : une question du harnais y est sans doute ouverte (la confiance dans un dossier, par exemple) |
 | `travaille` | Travaille | message reçu, outil utilisé |
-| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse », ou demande de permission |
+| `t-attend` | T'attend, avec la question | fin de tour + ligne « Attente : une réponse de l'utilisateur », ou demande de permission. « T'attend » veut dire que l'utilisateur doit agir : un agent qui attend un autre agent (« Attente : un agent : <nom> ») reste `travaille`, sans question, et passe à `libre` si l'agent attendu s'éteint |
 | `libre` | Attend un ordre | fin de tour + ligne « Attente : un ordre » |
 | `eteint` | Éteint | session fermée proprement |
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
@@ -200,7 +201,7 @@ Le courrier passe par l'outil natif du harnais (SendMessage entre sessions Claud
 - `courrier.jsonl`, une ligne par message, écrite une fois le résultat de l'envoi connu : `{ "heure", "de", "vers", "debut", "refuse", "remis" }`. `remis: true` : arrivé dans la boîte du destinataire, pas forcément lu. Refusé par la règle : `refuse: true, remis: false`. Accepté mais pas parti : `refuse: false, remis: false`. Le graphe y lit ses carrés (messages remis seulement), l'onglet Courrier sa liste.
 - La règle porte sur les envois vers une autre session. Un agent écrit librement à ses propres sous-agents (ceux qu'il a lancés lui-même, reconnus par la trace que le harnais en garde dans le dossier de sa session) ; ces envois ne vont pas au registre. **Prouvé** (ordre 03).
 - Tout destinataire inconnu de Berlioz est refusé. L'envoi par un autre canal (`mcp__claude-peers__send_message`) est refusé dans un agent de Berlioz, avec un motif qui renvoie à SendMessage. **Prouvé** (ordre 03).
-- Un agent de travail allume lui-même un équipier par la commande `berlioz equipier "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée au principal, à un équipier et pendant une clôture. **Prouvé** (ordre 03).
+- Un agent de travail allume lui-même un équipier par la commande `berlioz equipier "<rôle>"`, que sa consigne lui présente et qui ne demande pas de permission. Refusée au principal, à un équipier et pendant une clôture. **Prouvé** (ordre 03). Il le rend par `berlioz equipier rendre "<nom>"`, pour ses propres équipiers seulement. **Prouvé** (ordre 04).
 
 ### Les messages de Berlioz au principal
 
@@ -216,8 +217,8 @@ Les règles à retenir, l'agent de travail les envoie lui-même au principal, r�
 
 1. **Ouverture.** L'utilisateur clique « Ouvrir un agent » (accueil ou page d'un projet). Berlioz crée le dossier de mission, `faits.json`, un `mission.md` vide, puis lance l'agent dans le dossier du projet. Le premier message de l'utilisateur dit la mission.
 2. **Annonce.** Dès que l'objectif est écrit, Berlioz prévient le principal.
-3. **Travail.** L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, ordre 03 du moteur : la forme de cette demande).
-4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu, le contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
+3. **Travail.** Avant de commencer, l'agent relit `ou-en-est-on.md`, `decisions.md` et `reste-a-faire.md` du projet (sa consigne le lui dit) ; il inscrit dans `decisions.md` chaque décision de l'utilisateur, et reste dans le dossier du projet. L'agent tient sa fiche. Il allume des équipiers par le bouton Équipiers ou en le demandant à Berlioz (**à essayer**, ordre 03 du moteur : la forme de cette demande).
+4. **Clôture.** C'est l'utilisateur qui la déclenche, par le bouton « Terminer la mission » ou en le disant à l'agent. Jamais l'agent seul. Berlioz réclame le compte rendu et, dans un projet, `ou-en-est-on.md` réécrit pendant la mission et signé du nom de l'agent (sinon même traitement qu'un compte rendu incomplet, avec « Où en est-on » dans `manque`), les contrôle, recopie « Ce qui reste » dans `reste-a-faire.md`, prévient le principal, éteint l'agent et ses équipiers.
 5. **Après.** La mission sort du graphe et de l'accueil. Sa fiche reste dans `missions/` du projet.
 6. **Reprise d'un projet.** Toujours un agent neuf, qui relit `.berlioz/` du projet. Une mission close ne se rallume pas.
 7. **Équipiers quand l'agent s'arrête.** Si l'agent de travail est éteint, ses équipiers s'éteignent avec lui. S'il meurt (mission interrompue), ils restent allumés : il les retrouve quand on le rallume.
@@ -285,16 +286,18 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
 | `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
 | `terminal.frappe { nom, donnees }`, `terminal.taille { nom, colonnes, lignes }`, `terminal.detacher { nom }` | rien | 1 |
-| `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse", question }` | 2 |
+| `mission.lire { agent }` | `{ faits, texte, sections }` : `faits.json`, le texte de `mission.md`, et `sections` = `{ objectif, taches: [{ etat, texte }], attente, journal: [texte], compte_rendu: { titre: texte } }`. `taches[].etat` : `a-faire`, `en-cours`, `t-attend`, `fait`. `attente` : `null` ou `{ type: "ordre" \| "reponse" \| "agent", question, agent? }` | 2 |
 | `mission.terminer { agent }` | rien, la clôture suit son cours | 2 |
 | `courrier.lister { agent?, depuis? }` | les lignes de `courrier.jsonl` | 2 |
 | `projets.lister` | `[{ nom, dossier, missions_ouvertes, derniere_activite }]`, le plus récent d'abord. `missions_ouvertes` compte tout ce qui n'est pas `close`. `derniere_activite` : dernière écriture d'une fiche de mission, ou `null` | 5 |
-| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, sans_fin, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt) | 5 |
+| `projet.lire { nom }` | les quatre champs de la liste, plus `description, etat, liens`, `documents: [{ nom, chemin }]` (la liste de `projet.json`, à défaut README.md et CLAUDE.md), `missions: [{ titre, agent, etat, ouverte, close, sans_fin, fiche }]` la plus récente d'abord (`titre` est `null` tant que l'objectif n'est pas écrit), `reste: { agent, lignes } \| null` (de la dernière mission close), `git: { commits: [{ sha, heure, auteur, sujet }], langages: [{ nom, pct }] } \| null` (dix commits, cinq langages au plus, `null` hors d'un dépôt), `ou_en_est_on: { texte, heure } \| null`, `decisions: [{ date, texte }]` (`date` en AAAA-MM-JJ ou `null`), `artefacts: [{ nom, chemin, type }]` le plus récent d'abord (`type` : `image`, `page`, `texte`, `document`, `video`, `dossier`, `autre`). Un document clé situé hors du dossier du projet n'est pas rendu | 5 |
 | `projet.creer { dossier }` | crée `.berlioz/` (avec un `projet.json` de départ) dans un dossier existant et rend sa ligne de `projets.lister`. Seule écriture hors de `.berlioz/` : la ligne `.berlioz/` dans `.git/info/exclude`. Un dossier hors de `dossier_projets` est ajouté à `projets: [chemins]` de `berlioz.json`, et `reglages.change` part. Refusés : le dossier personnel et ses parents, un dossier caché, un nom déjà pris | 5 |
-| `capot.lire { agent }` | lecture seule, aucun secret : `{ constate, harnais: { nom, version }, lance, commande: [mots], consigne, reglages: { fichier, signaux, permissions }, fichiers: [{ chemin, type, taille }], mcp: [{ nom, etat: "branche" \| "en-echec", outils }] \| null, skills: [noms] \| null }`. Fichiers, serveurs et skills sont ceux que la session a vraiment chargés, connus après son premier message ; avant, `constate: false`, `mcp` et `skills` à `null`, `fichiers` = les CLAUDE.md trouvés sur le disque. Dans `commande`, un argument qui commence par `{` est masqué | 6 |
+| `fichier.lire { chemin }` | `{ chemin, nom, taille, texte, tronque }`, lecture seule, texte coupé à 512 Ko. Fermé par défaut : ne s'ouvrent que les documents clés d'un projet, les fiches de mission, les fichiers posés directement dans `artefacts/` et les fichiers rendus par `capot.lire` (appelé depuis le dernier démarrage du service). Même désignés, restent refusés : fichiers cachés, réglages, clés, lien qui sort du projet, binaire (une image ne s'ouvre pas par ce verbe) | 5 |
+| `dossiers.lister { chemin? }` | `{ chemin, parent, dossiers: [noms] }` : les sous-dossiers visibles, sous le dossier personnel seulement (sans `chemin` : le dossier personnel, `parent: null`). Ni fichiers, ni dossiers cachés, ni liens | 5 |
+| `capot.lire { agent }` | lecture seule, aucun secret : `{ constate, harnais: { nom, version }, lance, commande: [mots], consigne, reglages: { fichier, signaux, permissions }, fichiers: [{ chemin, type, taille }], mcp: [{ nom, etat: "branche" \| "en-echec", outils }] \| null, skills: [noms] \| null }`. Fichiers, serveurs et skills sont ceux que la session a vraiment chargés, connus après son premier message (`constate: true` dès que la session les a rendus, même sans aucun fichier) ; avant, `constate: false`, `mcp` et `skills` à `null`, `fichiers` = les CLAUDE.md trouvés sur le disque. Dans `commande`, un argument qui commence par `{` est masqué | 6 |
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
-| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil) | 1 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Changer le nom d'un principal déjà créé est refusé, avec son nom actuel dans l'erreur | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
 | `aujourdhui.lire` | l'agenda du jour et les derniers emails (section 11), ou pour chacun `{ connecte: false }` | 3 |
 
@@ -310,6 +313,7 @@ La fenêtre parle au service par un WebSocket local, `ws://127.0.0.1:8791/?jeton
 | `courrier.nouveau { ligne }` | un message est passé ou a été refusé |
 | `agent.activite { nom, heure, sens }` | l'agent vient d'utiliser un outil. `sens` : `lecture`, `ecriture`, `delegation` ou `commit` (un commit ou une fusion). C'est ce que trace le sismographe de l'accueil |
 | `notes.change { notes }` | les notes ont changé |
+| `projets.change { projets }` | un projet a été créé, une mission s'est ouverte ou close (la liste de `projets.lister`) |
 | `graphe.change { positions }` | une carte du graphe a été placée |
 | `reglages.change { reglages }` | les réglages ont changé (réglages entiers, après chaque `reglages.ecrire`) |
 | `alerte { type, agent, … }` | `agent` est toujours la fiche complète, comme dans `agent.change`. Trois types, liste entière |

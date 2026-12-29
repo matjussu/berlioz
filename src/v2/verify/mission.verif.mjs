@@ -1,6 +1,6 @@
 // Vérifie la mission dans la fiche sur les données d'exemple : le dessin et les gestes,
-// jamais le service. Lancer `pnpm dev:v2` d'abord, puis `node src/v2/verify/mission.verif.mjs`.
-import { launchPage, makeCheck } from "/home/matteo_linux/projets/.claude/verify-kit/harness.mjs";
+// jamais le service. Lancer `pnpm dev:v2` d'abord, puis `VERIFY_KIT=<dossier du harnais> node src/v2/verify/mission.verif.mjs`.
+import { launchPage, makeCheck } from "./kit.mjs";
 
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
@@ -44,6 +44,7 @@ try {
   check((await onglet("Mission").count()) === 0, "et n'a pas d'onglet Mission");
   await onglet("Courrier").click();
   check((await page.locator("[data-courrier][data-refuse]").count()) === 1, "un refus se voit comme tel");
+  check((await page.locator("[data-courrier][data-pas-parti]").innerText()).includes("Pas arrivé"), "un message accepté mais pas arrivé se voit comme tel");
 
   await ouvrir("berlioz-1");
   await onglet("Mission").click();

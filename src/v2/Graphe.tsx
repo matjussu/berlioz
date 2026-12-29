@@ -8,7 +8,7 @@ import { useMouvementReduit } from "@/hooks/useMouvementReduit";
 import { depasseSeuil, pointSurTrajet, zoomAutourDe } from "@/lib/graphe-layout.mjs";
 import { cleArete, prochainReveil, pulsesActifs, traficDepuisPulses, type Pulse } from "@/lib/pulse-graphe.mjs";
 import { LIBELLE_TYPE, nomCourt } from "./agents";
-import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe";
+import { CARTE, cadrer, liensDe, placer, tracer, type Pos, type Vue } from "./graphe-calcul";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import type { FicheAgent } from "./types";
 
@@ -62,6 +62,10 @@ export function Graphe({ agents, lue, passages, posees, cases, onPoser, onOuvrir
   const [taille, setTaille] = useState({ l: 0, h: 0 });
   /** null : la vue suit les cartes. Sinon, celle que l'utilisateur a choisie. */
   const [vueChoisie, setVue] = useState<Vue | null>(null);
+  // Ouvrir une fiche rétrécit le graphe : une vue réglée avant cacherait la carte lue.
+  useEffect(() => {
+    if (lue) setVue(null);
+  }, [lue]);
   const [enMain, setEnMain] = useState<{ nom: string; p: Pos } | null>(null);
   const prise = useRef<Prise | null>(null);
 

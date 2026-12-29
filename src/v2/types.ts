@@ -63,6 +63,67 @@ export type Sections = {
 };
 export type Mission = { faits: Faits | null; texte: string; sections: Sections };
 
-export type LigneCourrier = { heure: string; de: string; vers: string; debut: string; refuse: boolean };
+/** `berlioz.json`. */
+export type Reglages = {
+  dossier_projets: string | null;
+  principal: { nom?: string | null; dossier?: string | null } | null;
+  liens: Lien[];
+  projets: string[];
+};
+
+/** `capot.lire` : ce que la session d'un agent a chargé. null : pas encore connu. */
+export type Capot = {
+  constate: boolean;
+  harnais: { nom: string; version: string | null };
+  lance: string | null;
+  commande: string[] | null;
+  consigne: string | null;
+  reglages: { fichier: string; signaux: string[]; permissions: string[] } | null;
+  fichiers: { chemin: string; type: string | null; taille: number | null }[];
+  mcp: { nom: string; etat: "branche" | "en-echec"; outils: number }[] | null;
+  skills: string[] | null;
+};
+
+export type Horaire = { type: "interval"; minutes: number } | { type: "daily"; heure: string } | { type: "weekly"; jours: string[]; heure: string };
+export type Cible = { agent: string } | { nouvel_agent: { projet: string | null } };
+/** Un passage : `reussi` à null tant qu'il est en cours. */
+export type Passage = { heure: string; reussi: boolean | null; pourquoi: string | null };
+/** Une ligne de `automatisations.lister`. */
+export type Automatisation = {
+  slug: string;
+  phrase: string;
+  horaire: Horaire;
+  cible: Cible;
+  texte: string;
+  active: boolean;
+  prochain: string | null;
+  passages: Passage[];
+  en_cours: boolean;
+};
+/** `automatisations.interpreter` : ce que Berlioz a compris d'une phrase. null : pas compris. */
+export type Compris = { nom: string; phrase: string; horaire: Horaire | null; cible: Cible | null; texte: string; problemes: string[] };
+/** `fichier.lire`. */
+export type Fichier = { chemin: string; nom: string; taille: number; texte: string; tronque: boolean };
+
+/** Une ligne de `projets.lister`. */
+export type ResumeProjet = { nom: string; dossier: string; missions_ouvertes: number; derniere_activite: string | null };
+export type MissionProjet = Pick<Faits, "titre" | "agent" | "etat" | "ouverte" | "close" | "sans_fin"> & { fiche: string };
+export type Projet = ResumeProjet & {
+  description: string | null;
+  etat: string;
+  liens: Lien[];
+  documents: { nom: string; chemin: string }[];
+  missions: MissionProjet[];
+  /** Les trois suivants arrivent avec l'ordre 04 du moteur : absents avant. */
+  ou_en_est_on?: { texte: string; heure: string } | null;
+  decisions?: { date: string | null; texte: string }[];
+  artefacts?: { nom: string; chemin: string; type: string }[];
+  /** Ce que la dernière mission close a laissé. */
+  reste: { agent: string; lignes: string[] } | null;
+  git: { commits: { sha: string; heure: string; auteur: string; sujet: string }[]; langages: { nom: string; pct: number }[] } | null;
+};
+
+/** Ni refusé ni remis : Berlioz l'a accepté, et il n'est pas arrivé. */
+export type LigneCourrier = { heure: string; de: string; vers: string; debut: string; refuse: boolean; remis: boolean };
 
 export type Evenement = { event: string; params: Record<string, unknown> };

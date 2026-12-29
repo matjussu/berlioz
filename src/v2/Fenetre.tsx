@@ -11,8 +11,11 @@ import { connexionDeLaPage } from "./connexion";
 import { Dock } from "./Dock";
 import type { Demande } from "./FicheAgent";
 import { Graphe } from "./Graphe";
-import type { Pos } from "./graphe";
+import type { Pos } from "./graphe-calcul";
 import { Planning } from "./Planning";
+import { Projets } from "./Projets";
+import type { Principal } from "./CreerPrincipal";
+import { Reglages } from "./Reglages";
 import type { Quota } from "./types";
 import { useService } from "./useService";
 
@@ -24,11 +27,24 @@ const PAGES = [
   { id: "accueil", libelle: "Accueil" },
   { id: "planning", libelle: "Planning" },
   { id: "graphe", libelle: "Graphe" },
+  { id: "projets", libelle: "Projets" },
+  { id: "reglages", libelle: "Réglages" },
 ] as const;
 type Page = (typeof PAGES)[number]["id"];
 
+/** Une page, et ce qu'on y lit : le projet ouvert. */
+type Lieu = { page: Page; detail: string | null };
+
 /** La page vit dans l'adresse : recharger la fenêtre y revient. */
-const pageDeLAdresse = (): Page => PAGES.find((p) => `#${p.id}` === window.location.hash)?.id ?? "accueil";
+function lieuDeLAdresse(): Lieu {
+  const [id, detail] = window.location.hash.slice(1).split("/");
+  const page = PAGES.find((p) => p.id === id)?.id ?? "accueil";
+  try {
+    return { page, detail: detail ? decodeURIComponent(detail) : null };
+  } catch {
+    return { page, detail: null };
+  }
+}
 
 function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
   if (pct == null) return null;
@@ -64,7 +80,7 @@ function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onP
         ))}
       </nav>
       <div className="flex min-w-0 flex-1 items-stretch justify-end overflow-hidden">
-        {exemple && <span className="v2-exemple">Données d'exemple</span>}
+        {exemple && <span title="Données d'exemple" className="v2-exemple">Exemple</span>}
         {quota && (
           <>
             <JaugeQuota libelle="5 H" pct={quota.cinq_heures_pct} />
@@ -132,7 +148,7 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const [dock, setDock] = useState<EtatDock>(dockVide);
   const [largeur, setLargeur] = useState(LARGEUR_FICHE);
   const [restaure, setRestaure] = useState(false);
-  const [page, setPage] = useState<Page>(pageDeLAdresse);
+  const [{ page, detail }, setLieu] = useState<Lieu>(lieuDeLAdresse);
   const [demande, setDemande] = useState<Demande | null>(null);
   const cases = useRef(new Map<string, Pos>());
   const [ouverture, setOuverture] = useState(false);
@@ -160,20 +176,26 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
   const ouvrirLaFiche = useCallback((nom: string) => ouvrirSur(nom, null), [ouvrirSur]);
   const fermerLaFiche = useCallback((nom: string) => setDock((d) => fermerFiche(d, nom)), []);
 
-  const allerA = (p: Page) => {
-    window.history.replaceState(null, "", `#${p}`);
-    setPage(p);
+  const allerA = (p: Page, d: string | null = null) => {
+    window.history.replaceState(null, "", d ? `#${p}/${encodeURIComponent(d)}` : `#${p}`);
+    setLieu({ page: p, detail: d });
   };
-  const ouvrirUnAgent = async () => {
+  const ouvrirUnAgent = async (projet?: string) => {
     setOuverture(true);
-    const fiche = await service.ouvrir();
+    const fiche = await service.ouvrir(projet);
     setOuverture(false);
     if (fiche) ouvrirLaFiche(fiche.nom);
+  };
+  const creerPrincipal = async (p: Principal) => {
+    const r = await service.creerPrincipal(p);
+    if ("refus" in r) return r.refus ?? null;
+    ouvrirLaFiche(r.fiche.nom);
+    return null;
   };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-rk-bg text-rk-text">
-      <BarreHaute page={page} onPage={allerA} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
+      <BarreHaute page={page} onPage={(p) => allerA(p)} allumes={agents && agents.filter(estAllume).length} quota={quota} exemple={!!prise} />
       {agents && liaison === "coupe" && (
         <p role="status" className="v2-bandeau">
           Le service ne répond plus. Ce que tu vois date de la coupure.
@@ -215,10 +237,23 @@ export function Fenetre({ prise }: { prise?: (adresse: string) => Prise }) {
               onOuvrir={ouvrirLaFiche}
               onCourrier={(nom, avec) => ouvrirSur(nom, { nom, onglet: "courrier", avec })}
             />
+          ) : page === "projets" ? (
+            <Projets
+              projet={detail}
+              onProjet={(nom) => allerA("projets", nom)}
+              agents={agents}
+              service={service}
+              onOuvrir={ouvrirLaFiche}
+              onMission={(nom) => ouvrirSur(nom, { nom, onglet: "mission" })}
+              onNouveau={ouvrirUnAgent}
+            />
+          ) : page === "reglages" ? (
+            <Reglages onglet={detail} onOnglet={(o) => allerA("reglages", o)} service={service} reglages={service.reglages} agents={agents} onEcrire={service.ecrireReglages} onCreerPrincipal={creerPrincipal} />
           ) : <Accueil
             agents={agents}
             notes={service.notes}
-            liens={service.liens}
+            reglages={service.reglages}
+            onCreerPrincipal={creerPrincipal}
             gestesNotes={service.gestesNotes}
             ouverture={ouverture}
             onOuvrir={ouvrirLaFiche}

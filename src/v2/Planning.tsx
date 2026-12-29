@@ -3,7 +3,7 @@
 
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import type { Missions } from "./mission";
-import { lignesPlanning } from "./planning";
+import { lignesPlanning } from "./planning-lignes";
 import { PuceEtat, cadreAvatar } from "./PuceEtat";
 import { EnLigne } from "./Texte";
 import type { FicheAgent } from "./types";

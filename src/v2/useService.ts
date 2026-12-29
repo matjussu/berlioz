@@ -5,9 +5,9 @@ import { ClientService, type Liaison, type Prise } from "./client";
 import { adresseService } from "./connexion";
 import type { Pulse } from "@/lib/pulse-graphe.mjs";
 import { poserFiche, poserGeste, poserJauge } from "./agents";
-import type { Pos } from "./graphe";
+import type { Pos } from "./graphe-calcul";
 import type { Missions } from "./mission";
-import type { FicheAgent, Geste, Jauge, Lien, LigneCourrier, Mission, Note, Quota, TypeAgent } from "./types";
+import type { FicheAgent, Geste, Jauge, LigneCourrier, Mission, Note, Quota, Reglages } from "./types";
 
 export type Service = ReturnType<typeof useService>;
 
@@ -28,7 +28,7 @@ export function useService(creer?: (adresse: string) => Prise) {
   const [quota, setQuota] = useState<Quota | null>(null);
   /** null : le service ne les a pas données. */
   const [notes, setNotes] = useState<Note[] | null>(null);
-  const [liens, setLiens] = useState<Lien[] | null>(null);
+  const [reglages, setReglages] = useState<Reglages | null>(null);
   /** Les fiches de mission lues, par nom d'agent. */
   const [missions, setMissions] = useState<Missions>({});
   /** Les clôtures demandées ici, le temps que la fiche de mission le dise elle-même. */
@@ -83,7 +83,7 @@ export function useService(creer?: (adresse: string) => Prise) {
       void lister();
       client.demander<Note[]>("notes.lister").then(setNotes, () => setNotes(null));
       client.demander<Record<string, Pos>>("graphe.lire").then((p) => setPosees(p ?? {}), () => {});
-      client.demander<{ liens?: Lien[] }>("reglages.lire").then((r) => setLiens(r?.liens ?? []), () => setLiens(null));
+      client.demander<Reglages>("reglages.lire").then(setReglages, () => setReglages(null));
     });
     const finEvenements = client.ecouter(({ event, params }) => {
       if (event === "agent.change") {
@@ -94,9 +94,9 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "mission.change") {
         lireMission(params.agent as string);
       } else if (event === "courrier.nouveau") {
-        const { de, vers, refuse } = params.ligne as LigneCourrier;
-        // Un message refusé n'est pas passé : pas de carré.
-        if (!refuse) {
+        const { de, vers, remis } = params.ligne as LigneCourrier;
+        // Un carré est un message arrivé : ni un refusé, ni un accepté resté en route.
+        if (remis) {
           const id = String((refPassage.current += 1));
           setPassages((l) => [...l.slice(-39), { id, from: de, to: vers, at: Date.now() }]);
         }
@@ -112,6 +112,10 @@ export function useService(creer?: (adresse: string) => Prise) {
       } else if (event === "agent.activite") {
         const { nom, ...geste } = params as unknown as Geste & { nom: string };
         setAgents((l) => (l ? poserGeste(l, nom, geste) : l));
+      } else if (event === "reglages.change") {
+        setReglages(params.reglages as Reglages);
+      } else if (event === "graphe.change") {
+        setPosees((params.positions as Record<string, Pos> | undefined) ?? {});
       } else if (event === "notes.change") {
         setNotes(params.notes as Note[]);
       }
@@ -161,6 +165,36 @@ export function useService(creer?: (adresse: string) => Prise) {
     [client],
   );
 
+  /** Écrit les clés données ; rend la raison d'un refus, ou null. Le refus se lit à côté du champ. */
+  const ecrireReglages = useCallback(
+    (cles: Partial<Reglages>) =>
+      client.demander<Reglages>("reglages.ecrire", cles).then(
+        (r) => {
+          setReglages(r);
+          return null;
+        },
+        (e: Error) => e.message,
+      ),
+    [client],
+  );
+
+  /** L'agent principal prend son nom et son dossier dans les réglages : on les écrit d'abord. */
+  const creerPrincipal = useCallback(
+    async ({ nom, dossier }: { nom: string; dossier: string }) => {
+      const voulu = nom || dossier ? { ...(nom ? { nom } : {}), ...(dossier ? { dossier } : {}) } : null;
+      const refus = await ecrireReglages({ principal: voulu });
+      if (refus) return { refus };
+      try {
+        const fiche = await client.demander<FicheAgent>("agent.ouvrir", { type: "principal" });
+        setAgents((l) => poserFiche(l ?? [], fiche));
+        return { fiche };
+      } catch (e) {
+        return { refus: (e as Error).message };
+      }
+    },
+    [client, ecrireReglages],
+  );
+
   /** Un geste sur les notes : la liste revient par `notes.change`. */
   const gesteNote = useCallback(
     (methode: string, params: Record<string, unknown>) =>
@@ -188,7 +222,9 @@ export function useService(creer?: (adresse: string) => Prise) {
     agents,
     quota,
     notes,
-    liens,
+    reglages,
+    ecrireReglages,
+    creerPrincipal,
     gestesNotes,
     posees,
     poserCarte,
@@ -204,7 +240,10 @@ export function useService(creer?: (adresse: string) => Prise) {
     ),
     erreur,
     oublierErreur: useCallback(() => setErreur(null), []),
-    ouvrir: useCallback((type: TypeAgent = "travail") => geste("agent.ouvrir", { type }), [geste]),
+    ouvrir: useCallback(
+      (projet?: string) => geste("agent.ouvrir", { type: "travail", ...(projet ? { projet } : {}) }),
+      [geste],
+    ),
     eteindre: useCallback((nom: string) => geste("agent.eteindre", { nom }), [geste]),
     rallumer: useCallback((nom: string) => geste("agent.rallumer", { nom }), [geste]),
   };

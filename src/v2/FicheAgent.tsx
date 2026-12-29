@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { AgentAvatar } from "@/components/roster/AgentAvatar";
 import { NonMesure } from "@/components/roster/NonMesure";
 import { LIBELLE_TYPE, equipiersDe, libelleModele, lignesAccueil, nomCourt } from "./agents";
+import { Capot } from "./Capot";
 import { Courrier } from "./Courrier";
 import { bande, missionsOuvertes, type MissionOuverte } from "./mission";
 import { OngletMission } from "./OngletMission";
@@ -344,9 +345,7 @@ export function FicheAgent({
       ) : onglet === "courrier" ? (
         <Courrier agent={agent.nom} lignes={courrier} avec={avec} onTous={() => setAvec(null)} />
       ) : (
-        <div role="tabpanel" className="v2-bientot">
-          Ce qui définit cet agent arrive.
-        </div>
+        <Capot key={agent.nom} agent={agent} service={service} />
       )}
 
       <Pied
