@@ -4,7 +4,7 @@ import path from "node:path";
 import { ecrireJson, lireJson } from "./fichiers.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 
-const DEFAUTS = { dossier_projets: null, principal: null, liens: [] };
+const DEFAUTS = { dossier_projets: null, principal: null, liens: [], projets: [] };
 const objet = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const refuser = (m) => { throw new ErreurRequete(m); };
 
@@ -22,6 +22,10 @@ const CONTROLES = {
     // Le nom est aussi un nom de dossier, et le point separe un equipier de son agent.
     if (v.nom != null && !/^[a-z0-9][a-z0-9_-]*$/.test(v.nom)) refuser("principal.nom : minuscules, chiffres et tirets attendus");
     if (v.dossier != null) dossier(v.dossier, "principal.dossier");
+  },
+  // Les projets ajoutes a la main. Un dossier disparu depuis n'empeche pas de lire le reste.
+  projets: (v) => {
+    if (!Array.isArray(v) || !v.every((d) => typeof d === "string" && path.isAbsolute(d))) refuser("projets : liste de chemins complets attendue");
   },
   liens: (v) => {
     if (!Array.isArray(v)) refuser("liens : liste attendue");

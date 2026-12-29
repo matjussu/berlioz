@@ -21,7 +21,7 @@ export function preparerDossier(dossier) {
 // Le terminal deplace le curseur au lieu d'ecrire des espaces : on compare sans blancs.
 export const lisible = (t) => t.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;?<>=]*[a-zA-Z]/g, "").replace(/\s+/g, "");
 
-export function banc({ dossier, port, permission }) {
+export function banc({ dossier, port, permission, args = [] }) {
   const t0 = Date.now();
   const b = { service: null, echecs: 0 };
 
@@ -36,7 +36,7 @@ export function banc({ dossier, port, permission }) {
       stdio: ["ignore", "inherit", "inherit"],
       env: {
         ...process.env, BERLIOZ_DOSSIER: dossier, BERLIOZ_PORT: String(port),
-        BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", permission]),
+        BERLIOZ_CLAUDE_ARGS: JSON.stringify(["--strict-mcp-config", "--model", "haiku", "--setting-sources", "project,local", "--permission-mode", permission, ...args]),
       },
     });
     b.service.sorti = new Promise((ok) => b.service.on("exit", ok));

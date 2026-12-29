@@ -1,5 +1,4 @@
 // Les regles de Berlioz autour des agents : missions, controle de fin de tour, courrier, cloture.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { refusCourrier, registreCourrier } from "./courrier.mjs";
@@ -8,6 +7,7 @@ import { ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
 import {
   GABARIT, consigne, demandeCompteRendu, lireMission, rappelCompteRendu, rappelFiche, resteAFaire, titresManquants,
 } from "./mission.mjs";
+import { preparerProjet } from "./projets.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 
 const VEILLE_MS = 1500;
@@ -18,6 +18,7 @@ const court = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 export class Regles {
   #vus = new Map(); // agent -> date et taille de mission.md a la derniere lecture
   #clotures = new Map(); // agent -> { vue, minuterie }
+  #envois = new Map(); // appel d'outil -> envoi accepte dont on attend le resultat
   #files = new Map(); // agent -> promesse : les messages de Berlioz partent dans l'ordre
 
   // `sabotage` : courrier-ouvert (aucun refus d'envoi), controle-muet (aucun controle de fin de tour).
@@ -36,12 +37,8 @@ export class Regles {
   // ---- la fiche de mission ----
 
   ouvrirMission(fiche, { sansFin = false } = {}) {
-    const racine = fiche.projet ? path.join(fiche.dossier, ".berlioz") : null;
-    if (racine && !fs.existsSync(racine)) {
-      fs.mkdirSync(racine);
-      exclureDeGit(fiche.dossier);
-    }
-    const missions = racine ? path.join(racine, "missions") : this.lieux.missions;
+    if (fiche.projet) preparerProjet(fiche.dossier);
+    const missions = fiche.projet ? path.join(fiche.dossier, ".berlioz", "missions") : this.lieux.missions;
     const dossier = path.join(missions, `${jour()}-${fiche.nom}`);
     fs.mkdirSync(dossier, { recursive: true });
     fs.writeFileSync(path.join(dossier, "mission.md"), GABARIT, { flag: "wx" });
@@ -83,8 +80,33 @@ export class Regles {
     return consigne(fiche, { principal: this.principal()?.nom, role, chemin: fiche.mission && this.#md(fiche) });
   }
 
-  // Les fichiers que l'agent doit pouvoir tenir sans demander la permission a chaque fois.
-  fichiersTenus(fiche) { return fiche.mission ? [this.#md(fiche)] : []; }
+  // Ce que Berlioz met a la portee de l'agent, sans permission a demander : sa fiche, et pour un
+  // agent de travail la commande qui allume un equipier.
+  moyens(fiche) {
+    return fiche.type === "travail" ? { tenus: [this.#md(fiche)], commandes: ["berlioz equipier *"] } : {};
+  }
+
+  // La commande « berlioz equipier <role> » d'un agent de travail, pour lui-meme.
+  async demander({ agent, lancement, charge }) {
+    const non = (texte) => ({ ok: false, texte });
+    if (!this.agents.estCourant(agent, lancement)) return non("Berlioz ne reconnaît pas cet agent.");
+    const fiche = this.agents.fiche(agent);
+    if (fiche.type !== "travail") return non("Règle Berlioz : seul un agent de travail peut demander un équipier.");
+    if (this.faits(fiche)?.etat !== "ouverte") return non("Règle Berlioz : la mission se termine, aucun équipier ne s'ouvre.");
+    let nom;
+    try {
+      ({ nom } = this.agents.ouvrir({ type: "equipier", parent: agent, role: String(charge?.role ?? "") }));
+    } catch (e) {
+      return non(`Équipier refusé : ${e.message}`);
+    }
+    const suite = `Écris-lui avec SendMessage, to = "${nom}" : il ne sait rien de ta mission. Il te répondra de la même façon, et s'éteindra avec toi.`;
+    try {
+      await this.agents.attendrePret(nom, 20_000);
+      return { ok: true, texte: `Équipier allumé : ${nom}. ${suite}` };
+    } catch (e) {
+      return { ok: true, texte: `Équipier ouvert : ${nom}, mais pas encore prêt (${e.message}). N'en ouvre pas un autre. ${suite}` };
+    }
+  }
 
   ajouterEquipier(fiche, role) {
     this.#changerFaits(this.agents.fiche(fiche.parent), (f) => ({
@@ -111,6 +133,10 @@ export class Regles {
   // Avant qu'un signal ne compte. Rend la raison d'un refus, ou null.
   juger(fiche, s) {
     if (s.signal === "outil" && s.vers !== undefined) return this.#jugerEnvoi(fiche, s);
+    // Un autre reseau d'agents : ni regle ni registre. Ses outils de lecture restent permis.
+    if (s.signal === "outil" && /^mcp__(?:.*_)?claude-peers__send_message$/.test(s.outil) && !this.sabotage.includes("courrier-ouvert")) {
+      return "Règle Berlioz : dans un agent de Berlioz, les messages entre agents passent par l'outil SendMessage, pas par claude-peers.";
+    }
     if (s.signal === "fin-de-tour" && fiche.mission && !s.erreur && !this.estClose(fiche)) return this.#jugerFin(fiche, s);
     return null;
   }
@@ -118,6 +144,8 @@ export class Regles {
   #jugerEnvoi(fiche, s) {
     // Un sous-agent qui rend compte a sa propre session n'ecrit a personne d'autre.
     if (s.sous_agent && s.vers === "main") return null;
+    // Ses propres sous-agents ne sont pas une autre session : la regle ne les concerne pas.
+    if (s.a_lui) return null;
     const vers = this.agents.fiches().find((f) => f.nom === s.vers) ?? null;
     let refus = refusCourrier(fiche, vers, { nomVers: s.vers, principal: this.principal()?.nom });
     // Un agent eteint ne lit rien, et une session etrangere pourrait porter son nom.
@@ -129,7 +157,8 @@ export class Regles {
     // l'adresse. La remplacer dans l'appel ne marche pas, le mode automatique refuse un appel modifie.
     if (!refus && s.reference) refus = `Règle Berlioz : plusieurs sessions s'appellent « ${vers.nom} ». L'agent de Berlioz est à cette adresse : renvoie-lui ton message avec to = "${s.adresse_vers}".`;
     if (this.sabotage.includes("courrier-ouvert")) refus = null;
-    this.#inscrire(fiche.nom, s.vers, s.debut, !!refus);
+    if (refus) this.#inscrire(fiche.nom, s.vers, s.debut, { refuse: true, remis: false });
+    else this.#envois.set(s.appel, { de: fiche.nom, vers: s.vers, debut: s.debut, sous_agent: !!s.sous_agent });
     return refus;
   }
 
@@ -148,12 +177,28 @@ export class Regles {
     return s.relance ? null : rappelFiche(m, this.#md(fiche));
   }
 
+  // Un envoi accepte s'inscrit quand on sait s'il est parti. Sans resultat a la fin du tour
+  // (permission refusee, tour interrompu), il n'est pas parti.
+  #solderEnvois(fiche, s) {
+    if (s.signal === "outil-fini" && this.#envois.has(s.appel)) this.#solder(s.appel, s.remis === true);
+    const fini = ["fin-de-tour", "interruption"].includes(s.signal);
+    if (!fini && s.signal !== "eteint") return;
+    for (const [appel, e] of this.#envois) if (e.de === fiche.nom && !(fini && e.sous_agent)) this.#solder(appel, false);
+  }
+
+  #solder(appel, remis) {
+    const { de, vers, debut } = this.#envois.get(appel);
+    this.#envois.delete(appel);
+    this.#inscrire(de, vers, debut, { remis });
+  }
+
   // Apres qu'un signal a compte.
   suite(fiche, s) {
+    this.#solderEnvois(fiche, s);
     if (s.signal === "message") {
       const cloture = this.#clotures.get(fiche.nom);
       if (s.auteur === "berlioz" && cloture) cloture.vue = true;
-      if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut, false);
+      if (s.externe) this.#inscrire(s.auteur, fiche.nom, s.debut);
       if (s.auteur === "utilisateur" && fiche.type === "equipier") {
         this.prevenir(fiche.parent, `[Berlioz] L'utilisateur a écrit à ${fiche.nom} : « ${court(uneLigne(s.debut), 150)} »`);
       }
@@ -170,6 +215,7 @@ export class Regles {
 
   // Le programme d'un agent a disparu.
   fin(fiche) {
+    this.#solderEnvois(fiche, { signal: "eteint" });
     if (fiche.type === "equipier") this.#noterEquipier(fiche, fiche.etat === "interrompu" ? "interrompu" : "rendu");
     if (fiche.etat === "eteint" && this.#clotures.has(fiche.nom)) {
       this.#renoncer(fiche, "compte-rendu-incomplet", { manque: titresManquants(this.#lire(fiche)) });
@@ -261,8 +307,9 @@ export class Regles {
 
   // ---- les messages ----
 
-  #inscrire(de, vers, debut, refuse) {
-    const ligne = { heure: heure(), de, vers, debut: court(uneLigne(debut), 200), refuse };
+  // `remis` : le message est arrive dans la boite du destinataire. Ne dit pas qu'il l'a lu.
+  #inscrire(de, vers, debut, { refuse = false, remis = true } = {}) {
+    const ligne = { heure: heure(), de, vers, debut: court(uneLigne(debut), 200), refuse, remis };
     this.courrier.inscrire(ligne);
     this.emettre("courrier.nouveau", { ligne });
   }
@@ -278,9 +325,10 @@ export class Regles {
     const file = (this.#files.get(nom) ?? Promise.resolve()).then(async () => {
       try {
         await this.agents.ecrire(nom, texte, { patience: this.patience, attendreAllume: true });
-        this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""), false);
+        this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""));
         return true;
       } catch (e) {
+        this.#inscrire("berlioz", nom, texte.replace(/^\[Berlioz\] /, ""), { remis: false });
         this.noter(`message non remis à ${nom} : ${e.message}`);
         this.emettre("alerte", { type: "message-non-remis", agent: this.agents.fiche(nom), texte });
         return false;
@@ -302,21 +350,4 @@ function ajouterReste(fichier, lignes) {
   if (!neuves.length) return;
   if (!texte.endsWith("\n")) texte += "\n";
   fs.writeFileSync(fichier, texte + neuves.map((l) => `- ${l}\n`).join(""));
-}
-
-// Rien du dossier .berlioz/ ne part en ligne par accident. Fait une fois, a la creation du dossier :
-// l'utilisateur peut retirer la ligne.
-export function exclureDeGit(dossier) {
-  let exclusion;
-  try {
-    exclusion = path.resolve(dossier, execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], {
-      cwd: dossier, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
-    }).trim());
-  } catch {
-    return; // pas un depot
-  }
-  let texte = "";
-  try { texte = fs.readFileSync(exclusion, "utf8"); } catch { fs.mkdirSync(path.dirname(exclusion), { recursive: true }); }
-  if (/^\/?\.berlioz\/?$/m.test(texte)) return;
-  fs.appendFileSync(exclusion, `${texte && !texte.endsWith("\n") ? "\n" : ""}.berlioz/\n`);
 }

@@ -1,0 +1,167 @@
+// Les projets (contrat, section 2) : un dossier ou il y a tout. Berlioz n'ecrit que dans `.berlioz/`,
+// et une ligne dans l'exclusion locale de git pour que ce dossier ne parte pas en ligne.
+import { execFile, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ecrireJson, heure, lireJson } from "./fichiers.mjs";
+import { lireMission, resteAFaire } from "./mission.mjs";
+import { ErreurRequete, texte } from "./protocole.mjs";
+import { lireReglages } from "./reglages.mjs";
+
+const estDossier = (d) => !!fs.statSync(d, { throwIfNoEntry: false })?.isDirectory();
+const berliozDe = (dossier) => path.join(dossier, ".berlioz");
+
+// Le dossier d'un projet par son nom : un sous-dossier de `dossier_projets`, ou un projet ajoute a la main.
+export function dossierProjet(lieux, nom) {
+  if (typeof nom !== "string" || !nom || path.basename(nom) !== nom || nom.startsWith(".")) {
+    throw new ErreurRequete("projet : nom d'un dossier attendu, sans chemin");
+  }
+  const { dossier_projets, projets } = lireReglages(lieux);
+  const candidats = [...(dossier_projets ? [path.join(dossier_projets, nom)] : []), ...projets.filter((d) => path.basename(d) === nom)];
+  const dossier = candidats.find(estDossier);
+  if (!dossier) throw new ErreurRequete(`projet inconnu : ${nom}${dossier_projets ? "" : " (berlioz.json, dossier_projets n'est pas réglé)"}`);
+  return dossier;
+}
+
+// Le seul endroit qui cree `.berlioz/`. Sans effet s'il existe deja.
+export function preparerProjet(dossier) {
+  if (fs.existsSync(berliozDe(dossier))) return;
+  fs.mkdirSync(path.join(berliozDe(dossier), "missions"), { recursive: true });
+  ecrireJson(path.join(berliozDe(dossier), "projet.json"), {
+    nom: path.basename(dossier), description: null, etat: "actif", liens: [], documents: [],
+  });
+  exclureDeGit(dossier);
+}
+
+// Fait une fois, a la creation du dossier : l'utilisateur peut retirer la ligne.
+function exclureDeGit(dossier) {
+  let exclusion;
+  try {
+    exclusion = path.resolve(dossier, execFileSync("git", ["rev-parse", "--git-path", "info/exclude"], {
+      cwd: dossier, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+    }).trim());
+  } catch {
+    return; // pas un depot
+  }
+  let texte = "";
+  try { texte = fs.readFileSync(exclusion, "utf8"); } catch { fs.mkdirSync(path.dirname(exclusion), { recursive: true }); }
+  if (/^\/?\.berlioz\/?$/m.test(texte)) return;
+  fs.appendFileSync(exclusion, `${texte && !texte.endsWith("\n") ? "\n" : ""}.berlioz/\n`);
+}
+
+// Toutes les missions, la plus recente d'abord.
+function missions(dossier) {
+  const racine = path.join(berliozDe(dossier), "missions");
+  let noms = [];
+  try { noms = fs.readdirSync(racine); } catch { return []; }
+  return noms.flatMap((n) => {
+    const fiche = path.join(racine, n, "mission.md");
+    const faits = path.join(racine, n, "faits.json");
+    let f = null;
+    try { f = lireJson(faits); } catch { /* illisible : absente de la page */ }
+    if (!f) return [];
+    const vue = Math.max(...[fiche, faits].map((x) => fs.statSync(x, { throwIfNoEntry: false })?.mtimeMs ?? 0));
+    const { titre, agent, etat, ouverte, close, sans_fin } = f;
+    return [{ titre, agent, etat, ouverte, close, sans_fin, fiche, vue }];
+  }).sort((a, b) => Date.parse(b.ouverte) - Date.parse(a.ouverte));
+}
+
+function resume(dossier) {
+  const m = missions(dossier);
+  return {
+    nom: path.basename(dossier), dossier,
+    missions_ouvertes: m.filter((x) => x.etat !== "close").length,
+    derniere_activite: m.length ? heure(new Date(Math.max(...m.map((x) => x.vue)))) : null,
+  };
+}
+
+function connus(lieux) {
+  const { dossier_projets, projets } = lireReglages(lieux);
+  let freres = [];
+  try { freres = fs.readdirSync(dossier_projets).filter((n) => !n.startsWith(".")).map((n) => path.join(dossier_projets, n)); } catch { /* non regle */ }
+  return [...new Set([...freres, ...projets])].filter((d) => estDossier(berliozDe(d)));
+}
+
+const git = (dossier, args) => new Promise((ok) => {
+  execFile("git", args, { cwd: dossier, maxBuffer: 64 << 20, timeout: 10_000 }, (e, sortie) => ok(e ? null : sortie));
+});
+
+const LANGAGES = {
+  JavaScript: "js mjs cjs jsx", TypeScript: "ts tsx mts cts", Python: "py", Rust: "rs", Go: "go", Java: "java", Kotlin: "kt kts",
+  Swift: "swift", C: "c h", "C++": "cpp cc hpp cxx", "C#": "cs", Ruby: "rb", PHP: "php", Shell: "sh bash zsh", HTML: "html htm",
+  CSS: "css scss sass less", SQL: "sql", Dart: "dart", Vue: "vue", Svelte: "svelte", Lua: "lua", TeX: "tex",
+};
+const PAR_EXTENSION = new Map(Object.entries(LANGAGES).flatMap(([l, e]) => e.split(" ").map((x) => [x, l])));
+
+// `liste` : la sortie de `git ls-tree -r -l -z`. Parts en octets, les cinq premiers langages.
+export function langages(liste) {
+  const poids = new Map();
+  for (const ligne of liste.split("\0")) {
+    const [, taille, extension] = /^\S+ blob \S+\s+(\d+)\t.*\.([A-Za-z0-9]+)$/s.exec(ligne) ?? [];
+    const l = PAR_EXTENSION.get(extension?.toLowerCase());
+    if (l) poids.set(l, (poids.get(l) ?? 0) + Number(taille));
+  }
+  const total = [...poids.values()].reduce((a, b) => a + b, 0);
+  return [...poids].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nom, p]) => ({ nom, pct: Math.round((100 * p) / total) }));
+}
+
+async function lireGit(dossier) {
+  if (await git(dossier, ["rev-parse", "--git-dir"]) === null) return null;
+  const [log, arbre] = await Promise.all([
+    git(dossier, ["log", "-10", "--format=%h%x00%cI%x00%an%x00%s", "--", "."]), git(dossier, ["ls-tree", "-r", "-l", "-z", "HEAD"]),
+  ]);
+  return {
+    commits: (log ?? "").split("\n").filter(Boolean).map((l) => {
+      const [sha, quand, auteur, sujet] = l.split("\0");
+      return { sha, heure: quand, auteur, sujet };
+    }),
+    langages: langages(arbre ?? ""),
+  };
+}
+
+function documents(dossier, designes) {
+  const chemins = designes.length ? designes : ["README.md", "CLAUDE.md"];
+  return chemins.filter((d) => typeof d === "string").map((d) => ({ nom: path.basename(d), chemin: path.resolve(dossier, d) }))
+    .filter((d) => fs.existsSync(d.chemin));
+}
+
+export function gestesProjets(lieux, emettre) {
+  return {
+    "projets.lister": () => connus(lieux).map(resume)
+      .sort((a, b) => (Date.parse(b.derniere_activite) || 0) - (Date.parse(a.derniere_activite) || 0) || a.nom.localeCompare(b.nom)),
+    "projet.lire": async (p) => {
+      const dossier = dossierProjet(lieux, texte(p, "nom"));
+      if (!estDossier(berliozDe(dossier))) throw new ErreurRequete(`${p.nom} n'est pas encore un projet de Berlioz (projet.creer)`);
+      const { description = null, etat = "actif", liens = [], documents: designes = [] } = lireJson(path.join(berliozDe(dossier), "projet.json"), {});
+      const toutes = missions(dossier);
+      const derniere = toutes.filter((m) => m.close).sort((a, b) => Date.parse(b.close) - Date.parse(a.close))[0];
+      let reste = null;
+      if (derniere) {
+        try { reste = { agent: derniere.agent, lignes: resteAFaire(lireMission(fs.readFileSync(derniere.fiche, "utf8"))) }; } catch { /* fiche effacee */ }
+      }
+      return {
+        ...resume(dossier), description, etat, liens, documents: documents(dossier, Array.isArray(designes) ? designes : []),
+        missions: toutes.map(({ vue, ...m }) => m), reste, git: await lireGit(dossier),
+      };
+    },
+    "projet.creer": (p) => {
+      const dossier = path.resolve(texte(p, "dossier"));
+      if (!path.isAbsolute(p.dossier) || !estDossier(dossier)) throw new ErreurRequete("dossier : chemin complet d'un dossier existant attendu");
+      const nom = path.basename(dossier);
+      if (`${os.homedir()}${path.sep}`.startsWith(dossier.endsWith(path.sep) ? dossier : dossier + path.sep) || nom.startsWith(".")) {
+        throw new ErreurRequete(`${dossier} ne peut pas être un projet`);
+      }
+      const { dossier_projets, projets } = lireReglages(lieux);
+      let deja = null;
+      try { deja = dossierProjet(lieux, nom); } catch { /* nom libre */ }
+      if (deja && deja !== dossier) throw new ErreurRequete(`un autre projet s'appelle déjà ${nom} : ${deja}`);
+      preparerProjet(dossier);
+      if (path.dirname(dossier) !== dossier_projets && !projets.includes(dossier)) {
+        ecrireJson(lieux.reglages, { ...lireJson(lieux.reglages, {}), projets: [...projets, dossier] });
+        emettre("reglages.change", { reglages: lireReglages(lieux) });
+      }
+      return resume(dossier);
+    },
+  };
+}

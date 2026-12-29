@@ -132,5 +132,7 @@ export function consigne(fiche, { principal = null, role = null, chemin = null }
     "les tâches (- [ ] à faire, - [~] en cours, - [?] attend l'utilisateur, - [x] faite), le journal, une ligne par décision ou difficulté. " +
     `Sous « ## Attente », une seule ligne dit ce que tu attends : ${ATTENTE}. ` +
     "Le compte rendu reste vide jusqu'à ce que l'utilisateur termine la mission ; ce n'est jamais toi qui la termines. " +
-    `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers, à personne d'autre. ${BERLIOZ}`;
+    `Avec SendMessage, tu peux écrire ${principal ? `à l'agent principal « ${principal} » et ` : ""}à tes équipiers et à tes propres sous-agents, à personne d'autre. ` +
+    'Un équipier est un autre agent, dans ton dossier, que l\'utilisateur voit et à qui il peut parler : pour en allumer un, lance la commande ' +
+    `berlioz equipier "<son rôle, en un ou deux mots>", qui te rend son nom. ${BERLIOZ}`;
 }

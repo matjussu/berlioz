@@ -3,8 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { lireCharge } from "../src/harnais/conversation.mjs";
 import { sensOutil } from "../src/harnais/sens-outil.mjs";
-import { adresseDe, estInterruption, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
+import { adresseDe, estInterruption, estSousAgent, lignesNeuves, lireJauge, programmeDe, reglagesAgent, saisieFinitPar, saisieLibre, texteTapable, traduire } from "../src/harnais/claude-code.mjs";
 
 test("reglages generes : tous les signaux du contrat, ligne d'etat devant celle de l'utilisateur", () => {
   const r = reglagesAgent({ node: "/n/node", signal: "/un dossier/l'app/s.cjs", ligneEtat: { type: "command", command: "bash a.sh", padding: 2 } });
@@ -22,12 +23,13 @@ test("message d'un autre agent : auteur et debut sans l'enveloppe", () => {
   const s = traduire({ hook_event_name: "UserPromptSubmit", prompt: '<cross-session-message from="uds:/x.sock" from-name="essai-d" from-mode="prompting">\nAjoute aussi abricots\n</cross-session-message>' });
   assert.deepEqual(s, { signal: "message", auteur: "essai-d", adresse: "uds:/x.sock", debut: "Ajoute aussi abricots" });
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "[Berlioz] Bonjour" }).auteur, "berlioz");
+  assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: '<agent-message from="a170a39312687bd6e">\n[Subagent hand-back]' }).auteur, "harnais");
   assert.equal(traduire({ hook_event_name: "UserPromptSubmit", prompt: "Bonjour" }).auteur, "utilisateur");
 });
 
 test("SendMessage porte son destinataire ; signal inconnu ignore", () => {
-  const s = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to: "essai-b", message: "Salut" } });
-  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", sens: "ecriture", vers: "essai-b", debut: "Salut" });
+  const s = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_use_id: "t1", tool_input: { to: "essai-b", message: "Salut" } });
+  assert.deepEqual(s, { signal: "outil", outil: "SendMessage", sens: "ecriture", vers: "essai-b", debut: "Salut", appel: "t1" });
   assert.equal(traduire({ hook_event_name: "PreCompact" }), null);
 });
 
@@ -110,4 +112,34 @@ test("envoi : le nom, et la reference qui choisit entre deux homonymes", () => {
   const vers = (to) => { const { vers: v, reference } = traduire({ hook_event_name: "PreToolUse", tool_name: "SendMessage", tool_input: { to } }); return [v, reference]; };
   assert.deepEqual(vers("essai-1"), ["essai-1", undefined]);
   assert.deepEqual(vers("essai-1 [39d208]"), ["essai-1", true]);
+});
+
+test("envoi : parti ou non, et sous-agent reconnu a sa trace dans la session", () => {
+  const fini = (evenement, tool_response) => traduire({ hook_event_name: evenement, tool_name: "SendMessage", tool_use_id: "t1", tool_input: { to: "x" }, tool_response });
+  assert.deepEqual([fini("PostToolUse", { success: true }), fini("PostToolUse", { success: false }), fini("PostToolUse", undefined), fini("PostToolUseFailure", { success: true })]
+    .map((s) => [s.appel, s.remis]), [["t1", true], ["t1", false], ["t1", false], ["t1", false]]);
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "berlioz-test-"));
+  fs.mkdirSync(path.join(d, "s1", "subagents"), { recursive: true });
+  fs.writeFileSync(path.join(d, "s1", "subagents", "agent-a170a39312687bd6e.jsonl"), "");
+  assert.equal(estSousAgent(path.join(d, "s1.jsonl"), "a170a39312687bd6e"), true);
+  assert.equal(estSousAgent(path.join(d, "s2.jsonl"), "a170a39312687bd6e"), false);
+  for (const id of ["a170a39312687bd6f", "Agent d'Ella", "../subagents/agent-a170a39312687bd6e", ""]) assert.equal(estSousAgent(path.join(d, "s1.jsonl"), id), false, id);
+  assert.equal(estSousAgent(undefined, "a170a39312687bd6e"), false);
+});
+
+test("sous le capot : ce que la conversation dit avoir charge", () => {
+  const vide = lireCharge([]);
+  assert.deepEqual(vide, { fichiers: null, skills: null, mcp: null });
+  const c = lireCharge([
+    { type: "instructions", files: [{ path: "/p/CLAUDE.md", type: "Project", content: "SECRET" }] },
+    { type: "deferred_tools_delta", addedNames: ["WebSearch", "mcp__claude_ai_Notion__a", "mcp__claude_ai_Notion__b", "mcp__vieux__x"], pendingMcpServers: ["claude.ai Notion"], failedMcpServers: ["greptile"] },
+    { type: "deferred_tools_delta", addedNames: [], removedNames: ["mcp__vieux__x"], failedMcpServers: ["greptile"] },
+    { type: "prompt_snapshot", tools: [{ name: "Bash" }, { name: "mcp__claude-artifacts__guide" }] },
+    { type: "skill_listing", isInitial: true, names: ["loop"] }, { type: "skill_listing", isInitial: false, names: ["dataviz"] },
+  ]);
+  assert.deepEqual(c.mcp, [
+    { nom: "claude-artifacts", etat: "branche", outils: 1 }, { nom: "claude.ai Notion", etat: "branche", outils: 2 }, { nom: "greptile", etat: "en-echec", outils: 0 },
+  ]);
+  assert.deepEqual([c.skills, c.fichiers], [["dataviz", "loop"], [{ chemin: "/p/CLAUDE.md", type: "Project" }]]);
+  assert.ok(!JSON.stringify(c).includes("SECRET"));
 });

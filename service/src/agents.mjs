@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { estAllume, suivant, vieNeuve } from "./etats.mjs";
 import { ecrireFichier, ecrireJson, heure, jour, lireJson } from "./fichiers.mjs";
+import { dossierProjet } from "./projets.mjs";
 import { ErreurRequete } from "./protocole.mjs";
 import { lireReglages } from "./reglages.mjs";
 
@@ -94,7 +95,7 @@ export class Agents {
       if (!r) throw new ErreurRequete("role : nom illisible");
       place = { nom: this.#numeroter(`${p.nom}.${r}`), dossier: p.dossier, projet: p.projet, parent: p.nom };
     } else {
-      const dossier = projet ? this.#dossierProjet(projet) : this.lieux.missions;
+      const dossier = projet ? dossierProjet(this.lieux, projet) : this.lieux.missions;
       place = { nom: this.#numeroter((projet && enNom(projet)) || "travail"), dossier, projet: projet || null, parent: null };
     }
     const maintenant = heure();
@@ -143,8 +144,8 @@ export class Agents {
     return { ...a.fiche };
   }
 
-  // Au demarrage du service : l'agent principal, les agents sans fin, et chaque agent qui etait allume reprend sa conversation, l'un apres
-  // l'autre pour ne pas tous les lancer dans la meme seconde.
+  // Au demarrage du service : l'agent principal, les agents sans fin, et chaque agent qui etait
+  // allume reprend sa conversation, l'un apres l'autre pour ne pas tous les lancer dans la meme seconde.
   async reprendreTous() {
     for (const a of this.#agents.values()) {
       const permanent = a.fiche.etat === "eteint" && this.regles?.estPermanent(a.fiche);
@@ -203,6 +204,20 @@ export class Agents {
     }
   }
 
+  // Le programme en cours de cet agent est-il bien celui qui parle ?
+  estCourant(nom, lancement) {
+    const a = this.#agents.get(nom);
+    return !!a?.terminal?.vivant && !!lancement && a.lancement === lancement;
+  }
+
+  attendrePret(nom, ms) { return this.#attendrePret(this.#trouver(nom), ms); }
+
+  // Sous le capot : ce qui definit cet agent, en lecture seule.
+  decrire(nom) {
+    const a = this.#trouver(nom);
+    return this.#harnais(a).decrire({ ...a.fiche });
+  }
+
   frapper(nom, donnees) {
     const a = this.#trouver(nom);
     if (!a.terminal?.vivant) throw new ErreurRequete(`${nom} n'est pas allumé`);
@@ -257,7 +272,7 @@ export class Agents {
     const vie = applique ? suivant(a.vie, s) : a.vie;
     const change = vie !== a.vie;
     if (DERIVES.includes(s.signal) && !change) return;
-    const { cle, continue: _, ...contenu } = s;
+    const { cle, appel, continue: _, ...contenu } = s;
     this.#journal({ heure: heure(new Date(a.quand ?? Date.now())), agent: nom, ...contenu, ...(refus ? { refus: true } : {}), ...(a.retard ? { retard: true } : {}) });
     if (s.signal === "outil" && s.sens) this.#agir(a, { heure: heure(new Date(a.quand ?? Date.now())), sens: s.sens });
     if (!applique) return;
@@ -314,7 +329,7 @@ export class Agents {
     // Sa question tient toujours s'il etait au repos ; s'il a ete coupe en plein tour, elle est perimee.
     a.relire = reprise && !["travaille", "interrompu", "demarre"].includes(a.vie.etat);
     const consigne = this.regles?.consigne(a.fiche) ?? null;
-    const options = { ...a.taille, tenus: this.regles?.fichiersTenus(a.fiche) ?? [] };
+    const options = { ...a.taille, ...this.regles?.moyens(a.fiche) };
     const h = this.#harnais(a);
     const t = reprise ? h.reprendre(pour, consigne, options) : h.lancer(pour, consigne, options);
     a.terminal = t;
@@ -381,17 +396,6 @@ export class Agents {
     let n = 1;
     while (this.#agents.has(`${racine}-${n}`) || fs.existsSync(this.lieux.agent(`${racine}-${n}`).dossier)) n++;
     return `${racine}-${n}`;
-  }
-
-  #dossierProjet(projet) {
-    if (typeof projet !== "string" || path.basename(projet) !== projet || projet.startsWith(".")) {
-      throw new ErreurRequete("projet : nom d'un dossier attendu, sans chemin");
-    }
-    const racine = lireReglages(this.lieux).dossier_projets;
-    if (!racine) throw new ErreurRequete("le dossier des projets n'est pas réglé (berlioz.json, dossier_projets)");
-    const dossier = path.join(racine, projet);
-    if (!fs.existsSync(dossier)) throw new ErreurRequete(`projet inconnu : ${dossier}`);
-    return dossier;
   }
 }
 

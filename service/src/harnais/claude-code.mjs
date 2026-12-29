@@ -14,9 +14,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ecrireJson, lireJson } from "../fichiers.mjs";
+import { ecrireJson, heure, lireJson } from "../fichiers.mjs";
+import { lireConversation } from "./conversation.mjs";
 import { sensOutil } from "./sens-outil.mjs";
 
+const OUTILS_AGENT = fileURLToPath(new URL("../../bin/agent", import.meta.url));
 const PROGRAMME_SIGNAL = fileURLToPath(new URL("../../bin/berlioz-signal.cjs", import.meta.url));
 const dors = (ms) => new Promise((r) => setTimeout(r, ms));
 const debut = (t, n = 200) => String(t ?? "").slice(0, n);
@@ -25,18 +27,19 @@ const debut = (t, n = 200) => String(t ?? "").slice(0, n);
 
 const cite = (t) => `'${String(t).replaceAll("'", `'\\''`)}'`;
 
-export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, tenus = [] } = {}) {
+export function reglagesAgent({ node = process.execPath, signal = PROGRAMME_SIGNAL, ligneEtat = null, tenus = [], commandes = [] } = {}) {
+  const permis = [...tenus.flatMap((f) => [`Read(/${f})`, `Edit(/${f})`]), ...commandes.map((c) => `Bash(${c})`)];
   const appel = (plus = {}, matcher) => [
     { ...(matcher ? { matcher } : {}), hooks: [{ type: "command", command: node, args: [signal], timeout: 5, ...plus }] },
   ];
   return {
     // Une regle Edit vaut pour tous les outils qui ecrivent un fichier ; « // » ouvre un chemin complet.
-    ...(tenus.length ? { permissions: { allow: tenus.flatMap((f) => [`Read(/${f})`, `Edit(/${f})`]) } } : {}),
+    ...(permis.length ? { permissions: { allow: permis } } : {}),
     hooks: {
       SessionStart: appel(),
       UserPromptSubmit: appel(),
       PreToolUse: appel(),
-      // Ne servent qu'a clore une permission : l'agent n'attend pas leur reponse.
+      // Closent une permission et disent si un envoi est parti : l'agent n'attend pas leur reponse.
       PostToolUse: appel({ async: true }),
       PostToolUseFailure: appel({ async: true }),
       PermissionRequest: appel(),
@@ -72,8 +75,9 @@ export function traduire(c) {
       const texte = c.prompt ?? "";
       const pair = /^\s*<cross-session-message\b([^>]*)>\s*/.exec(texte);
       if (!pair) {
-        // Suppose, non mesure : la fin d'une tache de fond peut arriver comme un message.
-        const auteur = texte.startsWith("[Berlioz]") ? "berlioz" : /^\s*<task-notification\b/.test(texte) ? "harnais" : "utilisateur";
+        // Le rapport d'un sous-agent arrive comme un message : « <agent-message from=… » (mesure du
+        // 29/12/2026). La fin d'une tache de fond, « <task-notification », aussi : suppose, non mesure.
+        const auteur = texte.startsWith("[Berlioz]") ? "berlioz" : /^\s*<(?:task-notification|agent-message)\b/.test(texte) ? "harnais" : "utilisateur";
         return { signal: "message", auteur, debut: debut(texte) };
       }
       const champ = (nom) => new RegExp(`\\b${nom}="([^"]*)"`).exec(pair[1])?.[1] ?? null;
@@ -86,11 +90,13 @@ export function traduire(c) {
       return {
         signal: "outil", outil: c.tool_name, ...sousAgent,
         sens: sensOutil(c.tool_name, c.tool_input, { sousAgent: !!c.agent_id }),
-        ...(c.tool_name === "SendMessage" ? { ...destinataire(c.tool_input?.to), debut: debut(c.tool_input?.message) } : {}),
+        ...(c.tool_name === "SendMessage" ? { ...destinataire(c.tool_input?.to), debut: debut(c.tool_input?.message), appel: c.tool_use_id } : {}),
       };
     case "PostToolUse":
     case "PostToolUseFailure":
-      return { signal: "outil-fini", outil: c.tool_name, cle: cleOutil(c), ...sousAgent };
+      return { signal: "outil-fini", outil: c.tool_name, cle: cleOutil(c), ...sousAgent,
+        // Un envoi qui n'est pas parti rend `success: false` sans etre un echec de l'outil (mesure du 29/12/2026).
+        ...(c.tool_name === "SendMessage" ? { appel: c.tool_use_id, remis: c.hook_event_name === "PostToolUse" && c.tool_response?.success === true } : {}) };
     case "PermissionRequest":
       return { signal: "demande", outil: c.tool_name, cle: cleOutil(c), question: questionPermission(c),
         // Un questionnaire peut compter plusieurs questions : une touche Entree ne le clot pas.
@@ -112,6 +118,14 @@ export function traduire(c) {
 function destinataire(to) {
   const [, vers, ref] = /^(.*?)( \[[^\]]*\])?$/s.exec(String(to ?? ""));
   return ref ? { vers, reference: true } : { vers };
+}
+
+// Un sous-agent s'adresse par son identifiant, et Claude Code garde sa trace dans le dossier de la
+// session qui l'a lance (mesure du 29/12/2026) : le fichier prouve a qui il est, et survit a un
+// redemarrage du service.
+export function estSousAgent(conversation, id) {
+  return !!conversation && /^a[A-Za-z0-9_-]{8,}$/.test(id) &&
+    fs.existsSync(path.join(conversation.replace(/\.jsonl$/, ""), "subagents", `agent-${id}.jsonl`));
 }
 
 // La reponse a un signal que Berlioz refuse.
@@ -154,6 +168,9 @@ export function saisieFinitPar(ecran, texte) {
   return !!s && serre(s.vif).endsWith(serre(texte).slice(-20));
 }
 
+// Une configuration passee en clair (--mcp-config '{…}') peut porter un jeton.
+const sansSecret = (arg) => (arg.trimStart().startsWith("{") ? "{…}" : arg);
+
 const pct = (v) => (typeof v === "number" ? v : null);
 
 export function lireJauge(c) {
@@ -192,6 +209,7 @@ export class ClaudeCode {
   #lieux;
   #ouvrirTerminal;
   #ecouteurs = new Map();
+  #version = null;
   #agents = new Map(); // nom -> { terminal, jauge, tour, file }
 
   constructor({ lieux, ouvrirTerminal, env = process.env }) {
@@ -229,7 +247,8 @@ export class ClaudeCode {
 
   // ---- les gestes ----
 
-  // `options` : la taille du terminal, et les fichiers que l'agent tient sans demander (`tenus`).
+  // `options` : la taille du terminal, et ce que l'agent fait sans demander, tenir des fichiers
+  // (`tenus`) et lancer des commandes de Berlioz (`commandes`).
   lancer(agent, consigne = null, options = {}) {
     return this.#demarrer(agent, consigne, [], options);
   }
@@ -283,6 +302,39 @@ export class ClaudeCode {
     return this.#agents.get(agent.nom)?.jauge ?? null;
   }
 
+  // Sous le capot. Rien que des noms, des chemins et des tailles : ni environnement, ni contenu de
+  // fichier, ni configuration de serveur. Ce que la session a charge ne se lit qu'apres son premier
+  // message ; avant, `constate` est faux, et seuls les CLAUDE.md presents sur le disque sont listes.
+  async decrire(agent) {
+    const l = this.#lieux.agent(agent.nom);
+    const conversation = agent.session && this.#conversation(agent.session);
+    const charge = conversation ? await lireConversation(conversation) : { fichiers: null, skills: null, mcp: null };
+    const reglages = lireJson(l.reglages, null);
+    const lancement = lireJson(l.lancement, null);
+    const fichiers = charge.fichiers ?? this.#instructionsPresentes(agent.dossier);
+    return {
+      constate: !!charge.fichiers,
+      harnais: { nom: this.nom, version: await (this.#version ??= this.version()) },
+      lance: lancement?.heure ?? null,
+      commande: lancement?.commande ?? null,
+      consigne: lancement?.consigne ?? null,
+      reglages: reglages && { fichier: l.reglages, signaux: Object.keys(reglages.hooks ?? {}), permissions: reglages.permissions?.allow ?? [] },
+      fichiers: fichiers.map((f) => ({ ...f, taille: fs.statSync(f.chemin, { throwIfNoEntry: false })?.size ?? null })),
+      mcp: charge.mcp,
+      skills: charge.skills,
+    };
+  }
+
+  #instructionsPresentes(dossier) {
+    const vus = [];
+    for (let d = dossier; ; d = path.dirname(d)) {
+      for (const n of ["CLAUDE.local.md", path.join(".claude", "CLAUDE.md"), "CLAUDE.md"]) {
+        if (fs.existsSync(path.join(d, n))) vus.unshift({ chemin: path.join(d, n), type: n === "CLAUDE.local.md" ? "Local" : "Project" });
+      }
+      if (d === path.dirname(d)) return vus;
+    }
+  }
+
   // Deux Ctrl+C d'abord : le premier interrompt le tour ou ferme une question ouverte, le second
   // vide la ligne de saisie. Sans eux, « /exit » s'ajouterait a un brouillon et partirait comme
   // un message (mesure du 29/12/2026), et son Entree validerait une permission en attente.
@@ -324,6 +376,7 @@ export class ClaudeCode {
       s.vers = this.#agentA(s.vers) ?? s.vers;
       const cible = this.#agents.get(s.vers)?.terminal;
       if (cible?.vivant) s.adresse_vers = adresseDe(cible.pid);
+      if (estSousAgent(charge.transcript_path, s.vers)) s.a_lui = true;
     }
     if (s.adresse !== undefined) {
       const connu = this.#agentA(s.adresse);
@@ -351,11 +404,11 @@ export class ClaudeCode {
 
   // ---- interne ----
 
-  #demarrer(agent, consigne, args, { colonnes, lignes, tenus = [] } = {}) {
+  #demarrer(agent, consigne, args, { colonnes, lignes, tenus = [], commandes = [] } = {}) {
     const programme = this.#programme();
     const l = this.#lieux.agent(agent.nom);
     const ligneEtat = this.#ligneEtatUtilisateur(agent.dossier);
-    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, tenus }));
+    ecrireJson(l.reglages, reglagesAgent({ ligneEtat, tenus, commandes }));
     const env = { ...this.env };
     for (const nom of Object.keys(env)) if (HERITAGE.includes(nom) || nom.startsWith("BERLIOZ_")) delete env[nom];
     Object.assign(env, {
@@ -365,14 +418,17 @@ export class ClaudeCode {
       BERLIOZ_AGENT: agent.nom,
       BERLIOZ_LANCEMENT: agent.lancement,
       ...(ligneEtat ? { BERLIOZ_LIGNE_ETAT: ligneEtat.command } : {}),
+      ...(commandes.length ? { BERLIOZ_NODE: process.execPath, PATH: `${OUTILS_AGENT}${path.delimiter}${env.PATH ?? ""}` } : {}),
     });
+    const complets = [
+      ...args, "--name", agent.nom, "--settings", l.reglages,
+      ...(consigne ? ["--append-system-prompt", consigne] : []),
+      ...this.argsEnPlus,
+    ];
+    ecrireJson(l.lancement, { heure: heure(), commande: [programme, ...complets].map(sansSecret), consigne });
     const terminal = this.#ouvrirTerminal({
       programme, env, colonnes, lignes, dossier: agent.dossier,
-      args: [
-        ...args, "--name", agent.nom, "--settings", l.reglages,
-        ...(consigne ? ["--append-system-prompt", consigne] : []),
-        ...this.argsEnPlus,
-      ],
+      args: complets,
     });
     const a = { terminal, jauge: null, tour: null, file: Promise.resolve() };
     this.#agents.set(agent.nom, a);
