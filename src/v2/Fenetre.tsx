@@ -65,8 +65,9 @@ function JaugeQuota({ libelle, pct }: { libelle: string; pct: number | null }) {
 function BarreHaute({ page, onPage, allumes, quota, exemple }: { page: Page; onPage: (p: Page) => void; allumes: number | null; quota: Quota | null; exemple: boolean }) {
   return (
     <header className="flex h-[72px] flex-none items-stretch overflow-hidden border-b border-rk-rule bg-rk-header">
-      <div className="flex flex-none items-center border-r border-rk-line px-4 min-[1180px]:px-6">
-        <MarqueBerlioz taille={40} logotype="auto" />
+      {/* Un pixel en haut : sous le filet, la hauteur est impaire et la marque tomberait entre deux pixels. */}
+      <div className="flex flex-none items-center border-r border-rk-line px-4 pt-px min-[1180px]:px-6">
+        <MarqueBerlioz logotype="auto" />
       </div>
       <nav className="flex flex-none items-stretch" aria-label="Main navigation">
         {PAGES.map((p) => (
