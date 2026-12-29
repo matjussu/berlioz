@@ -61,6 +61,14 @@ await b.jouer(async () => {
   const repos = (nom) => attendre(() => ["libre", "t-attend"].includes(f.etats(nom).at(-1)), 45_000);
   verifier(!execFileSync("git", ["status", "--porcelain"], { cwd: PROJET, encoding: "utf8" }).includes(".berlioz"), ".berlioz/ invisible pour git");
 
+  // Rien a ajouter : l'essai porte sur l'arrivee du message, pas sur ce que l'agent en fait.
+  const demande = "ceci est un essai de Berlioz. N'ajoute aucun événement, n'utilise aucun outil, réponds seulement « bien reçu ».";
+  const lus = b.signaux(PRINCIPAL).length;
+  const recu = await f.demander("agenda.demander", { texte: demande });
+  const suite = () => b.signaux(PRINCIPAL).slice(lus);
+  verifier(await attendre(() => suite().some((s) => s.signal === "fin-de-tour"), 45_000), "une demande d'événement arrive au principal", JSON.stringify(recu));
+  verifier(suite().find((s) => s.signal === "message")?.auteur === "utilisateur" && !suite().some((s) => s.signal === "outil"), "comme un message de l'utilisateur", suite().find((s) => s.signal === "message")?.debut);
+
   const deuxieme = secondeMission(f, B);
 
   console.log("\n2. La fiche, la question, l'annonce");

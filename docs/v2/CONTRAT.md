@@ -129,6 +129,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 ```json
 {
   "nom": "berlioz-1",
+  "nom_affiche": "berlioz-1",
   "type": "travail",
   "harnais": "claude-code",
   "dossier": "/home/.../projets/berlioz",
@@ -141,6 +142,7 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
   "depuis": "2026-12-29T00:52:25+01:00",
   "question": null,
   "attend": null,
+  "interruption": null,
   "origine": "berlioz"
 }
 ```
@@ -149,7 +151,17 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 - `attend` : le nom de l'agent qu'il attend, seulement quand son tour est fini (il reste `travaille`) et que cet agent est connu et allumé ; sinon `null`. Pendant un tour, la ligne Attente ne compte pas. `null` aussi quand il attend un de ses sous-agents.
 
 - `type` : `principal`, `travail`, `equipier`. `parent` : le nom de celui qui l'a allumé (l'agent de travail pour un équipier).
-- `nom` : unique, donné par Berlioz, passé au harnais (`--name`). Travail : `<projet>-<n>`, ou `travail-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : nom et dossier pris dans `berlioz.json` (`principal: { nom, dossier }`), par défaut le dossier de Berlioz. La règle du courrier repose sur ce nom.
+- `nom` : l'identifiant, unique, fabriqué par Berlioz, jamais changé ensuite. Il sert aux dossiers, aux verbes, au harnais (`--name`) et aux messages entre agents ; la règle du courrier repose sur lui. Travail : tiré du nom affiché s'il y en a un, sinon `<projet>-<n>`, ou `work-<n>` sans projet (dossier : `missions/` du dossier de Berlioz). Équipier : `<parent>.<role>-<n>`. Principal : tiré du nom de `berlioz.json` (`principal: { nom, dossier }`), sinon `main-agent`, affiché `main` ; par défaut dans le dossier de Berlioz.
+- `nom_affiche` : le nom à montrer, écrit librement par l'utilisateur (majuscules, espaces, accents, 40 caractères au plus) ; égal à `nom` quand il n'en a pas donné. Se donne à l'ouverture (`agent.ouvrir`) ou après (`agent.nommer`). Les phrases d'erreur citent ce nom-là.
+- De l'un à l'autre : accents retirés, minuscules, tout le reste devient un tiret, 40 caractères au plus (« Community Manager » donne `community-manager`). Identifiant déjà pris, même par un agent éteint : `community-manager-2`. `main` n'est jamais un identifiant : pour Claude Code, c'est l'adresse de la conversation qui parle, et un message envoyé là ne part pas (mesuré le 29/12, 2.1.358). Un principal nommé « Main » a donc l'identifiant `main-agent` ; un agent de travail nommé « Main », `main-2`. Rien à en tirer (« 日本 ») : le nom fabriqué habituel.
+- Doublon : un nom affiché déjà porté par un autre agent, ou égal à son identifiant, est refusé sans tenir compte des majuscules. Un agent de travail ou un équipier éteint ne garde pas le sien.
+- `interruption` : pourquoi l'agent est `interrompu`, `null` dans tout autre état. Seulement ce que le service sait ; chaque champ vaut `null` quand il ne sait pas, et la fenêtre n'en dit alors rien :
+  - `cause` : `programme-arrete` (le programme de l'agent s'est arrêté seul, le service l'a vu), `jamais-pret` (arrêté avant d'être prêt), `pas-repris` (le service redémarrait et n'a pas pu le rallumer) ;
+  - `quand` : l'heure de l'arrêt. Pour `pas-repris`, celle où le service s'est arrêté, `null` s'il a été tué sans pouvoir la noter. À montrer à la place de `depuis`, qui donne alors l'heure du redémarrage ;
+  - `en_tour` : il travaillait encore à ce moment ;
+  - `ordinateur_redemarre` : l'ordinateur a redémarré depuis que ce programme tournait. Vrai ne dit pas que c'est lui qui a arrêté l'agent : le service a pu s'arrêter avant ;
+  - `code`, `signal` : ceux du programme, pour `programme-arrete` et `jamais-pret`. Un `signal` ne dit pas qui l'a envoyé ;
+  - `erreur` : pour `pas-repris`, la phrase à montrer (« The folder … is gone. Put it back, then try again. »).
 - Modèle, effort, contexte, MCP, skills ne sont PAS recopiés ici : ils se lisent dans le harnais au moment de l'affichage (onglet Sous le capot).
 
 ## 5. Les états
@@ -164,6 +176,8 @@ Les quatre marques de tâche donnent les quatre colonnes du planning : À faire,
 | `interrompu` | Mission interrompue (alerte) | le programme a disparu sans signal de fermeture |
 
 Une permission donnée, refusée ou un tour interrompu ne produisent pas toujours de signal : le service les lit aussi dans les touches tapées par la fenêtre et, en dernier recours, dans le fichier de conversation du harnais (lecture seule). Un agent `interrompu` n'est jamais rallumé tout seul : c'est l'utilisateur qui le rallume.
+
+Un arrêt du service ou de l'ordinateur n'interrompt pas un agent : il est repris au retour du service. Il ne devient `interrompu` que si cette reprise échoue. `interruption` (section 4) dit ce que le service en sait.
 
 Les cinq premiers signaux sont **prouvés**. La détection d'une mort sans signal (le service surveille le terminal qu'il tient) : **à essayer** (chantier 1).
 
@@ -303,6 +317,7 @@ L'accueil garde, dans le ciel à côté de l'horloge, les blocs du Berlioz actue
   - agenda : `{ connecte: true, lu, erreur, evenements: [{ debut, fin, titre, lieu, journee }] }` ;
   - emails : `{ connecte: true, lu, erreur, compte, non_lus, derniers: [{ de, objet, heure, lu }] }`.
 - `agenda.connecter { adresse }` et `emails.connecter { hote, port?, identifiant, mot_de_passe }` essaient d'abord : en cas d'échec l'erreur est lisible et rien n'est gardé. Ils rendent la partie concernée, comme `agenda.deconnecter` et `emails.deconnecter` (qui retirent le secret du trousseau).
+- `agenda.demander { texte }` → `{ agent }`, l'agent principal qui a reçu la demande. Berlioz lit l'agenda sans pouvoir y écrire : il tape au principal « Ajoute cet événement à mon agenda, avec tes propres accès : <texte> », comme un message de l'utilisateur, avec les garde-fous de `agent.ecrire`. Il ne vérifie pas que l'événement a été créé : la fenêtre dit « demandé », pas « ajouté ». Refus en clair : texte vide, pas d'agent principal, agent éteint, pas encore prêt, saisie occupée (après 15 secondes d'attente). L'agenda peut ne pas être branché.
 - Événement `aujourdhui.change` : la même forme que `aujourdhui.lire`.
 
 **Prouvé** le 29/12 par `recette/aujourdhui.mjs` sur un calendrier et un serveur IMAP d'essai, avec un vrai trousseau dans une session à part : aucune commande d'écriture reçue par le serveur, rien marqué lu, aucun secret dans le dossier de Berlioz, les réponses ou le journal. **À essayer** (chantier 8) : un vrai agenda, une vraie boîte, le trousseau de la session de l'utilisateur sous Linux. Même recette verte sur un Mac le 29/12, dans le vrai trousseau, sous le chemin du dossier d'essai, retirée ensuite, sans demande restée en attente. Supposé : avec le Node de Homebrew, non signé, une mise à jour de Node ferait redemander l'accès.
@@ -385,7 +400,8 @@ L'enveloppe des messages :
 |---|---|---|
 | `service.etat` | version, dossier, `harnais: [{ nom, version, minimum, convient }]`. `version` null : absent. `convient` faux avec une version : trop ancien. Relue à chaque appel tant qu'elle ne convient pas | 1 |
 | `agents.lister` | un tableau de fiches d'agent (section 4), chacune avec `jauge` (même forme que l'événement `agent.jauge`, sans `nom`) ou `null`, et `activite` : les gestes des dix dernières minutes, `[{ heure, sens }]` | 1 |
-| `agent.ouvrir { type, projet?, parent?, role? }` | la fiche du nouvel agent | 1 |
+| `agent.ouvrir { type, projet?, parent?, role?, nom_affiche? }` | la fiche du nouvel agent | 1 |
+| `agent.nommer { nom, nom_affiche }` | la fiche à jour. Change le nom affiché seulement (section 4) ; `null` ou vide : il redevient égal à `nom` | 1 |
 | `agent.eteindre { nom }`, `agent.rallumer { nom }` | la fiche à jour | 1 |
 | `agent.ecrire { nom, texte, entree }` | rien | 1 |
 | `terminal.attacher { nom, colonnes, lignes }` | `{ tampon }`, puis des événements `terminal.sortie` | 1 |
@@ -402,9 +418,9 @@ L'enveloppe des messages :
 | `automatisations.lister / interpreter / creer / modifier / supprimer / lancer` | section 10 | 6 |
 | `artefact.image { chemin }` | `{ chemin, nom, taille, type, base64 }` : une image posée directement dans `artefacts/` d'un projet, PNG, JPEG, GIF ou WebP reconnus à leur contenu, 4 Mo au plus. Un SVG est refusé ici : `fichier.lire` le rend en texte | 5 |
 | `graphe.lire`, `graphe.placer { nom, x, y }` | positions des cartes, une par nom d'agent, gardées dans `graphe.json` ; un agent éteint garde sa place | 4 |
-| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Tant que la clé `liens` est absente, trois liens neutres (GitHub, Vercel, Claude) ; une liste vide enregistrée reste vide. Changer le nom ou le dossier d'un principal déjà créé est refusé, avec la valeur actuelle dans l'erreur | 1 |
+| `reglages.lire`, `reglages.ecrire` | `berlioz.json` (dont `liens: [{ nom, url }]`, la barre de liens de l'accueil). Tant que la clé `liens` est absente, trois liens neutres (GitHub, Vercel, Claude) ; une liste vide enregistrée reste vide. `principal.nom` est un nom affiché, libre. Changer ici le nom ou le dossier d'un principal déjà créé est refusé, avec la valeur actuelle dans l'erreur (son nom affiché se change par `agent.nommer`) | 1 |
 | `notes.lister`, `notes.ajouter { texte }`, `notes.cocher { id }`, `notes.retirer { id }` | les notes de l'accueil, `[{ id, texte, fait, creee }]`, gardées dans `notes.json` du dossier de Berlioz | 1 |
-| `aujourdhui.lire`, `agenda.connecter / deconnecter`, `emails.connecter / deconnecter` | section 11 | 3 |
+| `aujourdhui.lire`, `agenda.connecter / deconnecter / demander`, `emails.connecter / deconnecter` | section 11 | 3 |
 
 - `agent.ecrire` ne tape jamais Entrée à l'aveugle : tant qu'une question du harnais ou une demande de permission est ouverte dans le terminal, il attend, puis rend une erreur. `terminal.frappe` passe toujours : c'est l'utilisateur qui tape.
 - Quand un agent est rallumé, les fenêtres attachées restent attachées et reçoivent d'abord un vidage d'écran.

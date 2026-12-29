@@ -38,6 +38,7 @@ export async function demarrerService({ dossier, port, noter = console.log, sabo
   const gestesMission = {
     "mission.lire": (p) => regles.lireFiche(texte(p, "agent")),
     "mission.terminer": (p) => regles.terminer(texte(p, "agent")),
+    "agenda.demander": (p) => regles.demanderEvenement(typeof p.texte === "string" ? p.texte : ""),
     "courrier.lister": (p) => regles.courrier.lister(p),
   };
 

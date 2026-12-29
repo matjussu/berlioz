@@ -85,11 +85,14 @@ async function jouer() {
   process.kill(JSON.parse(fs.readFileSync(programme, "utf8")).pid, "SIGKILL");
   verifier(await f.attendreEtat(nom, "interrompu", 5000), "état interrompu");
   verifier(f.evenements.some((e) => e.event === "alerte" && e.params.agent.nom === nom), "alerte reçue");
+  const pourquoi = (await f.demander("agents.lister"))[0].interruption;
+  verifier(pourquoi?.cause === "programme-arrete" && pourquoi.signal === 9 && Date.now() - Date.parse(pourquoi.quand) < 10_000, "la raison est dite", JSON.stringify(pourquoi));
 
   console.log("\n6. Rallumer, puis éteindre");
   const m = signaux().length;
   await f.demander("agent.rallumer", { nom });
   verifier(await attendrePret(f, nom, m), "rallumé");
+  verifier((await f.demander("agents.lister"))[0].interruption === null, "la raison est effacée");
   f.evenements.length = 0;
   const eteint = await f.demander("agent.eteindre", { nom });
   verifier(eteint.etat === "eteint" && !f.evenements.some((e) => e.event === "alerte"), "éteint, sans alerte", eteint.etat);

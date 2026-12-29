@@ -384,7 +384,7 @@ export class ClaudeCode {
   // Une frappe a la fois par agent : deux messages simultanes ne se melangent pas.
   ecrire(agent, texte, { entree = true } = {}) {
     const a = this.#agents.get(agent.nom);
-    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom} is off. Turn it on first.`));
+    if (!a?.terminal.vivant) return Promise.reject(new Error(`${agent.nom_affiche ?? agent.nom} is off. Turn it on first.`));
     const propre = texteTapable(texte);
     a.file = a.file.catch(() => {}).then(async () => {
       // Par petits morceaux : une longue arrivee d'un seul tenant serait prise pour un collage.
@@ -396,7 +396,7 @@ export class ClaudeCode {
       // Entree seulement quand le texte est visible dans la saisie : si une question s'est ouverte
       // entre-temps, elle ne doit pas recevoir de reponse.
       for (const limite = Date.now() + 3000; !saisieFinitPar(a.terminal.ecran(), propre); await dors(50)) {
-        if (Date.now() > limite) throw new Error(`The text is typed in the terminal of ${agent.nom} but not sent. Look at its terminal, then press Enter there.`);
+        if (Date.now() > limite) throw new Error(`The text is typed in the terminal of ${agent.nom_affiche ?? agent.nom} but not sent. Look at its terminal, then press Enter there.`);
       }
       await dors(100);
       a.terminal.frapper("\r");
