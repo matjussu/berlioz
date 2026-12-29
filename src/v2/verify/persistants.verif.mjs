@@ -4,11 +4,15 @@
 // terminal prend le clavier pendant qu'on écrit un nom). Chacun doit faire échouer le scénario.
 import { launchPage, makeCheck } from "./kit.mjs";
 
+const BASE = process.env.BASE ?? "http://localhost:1421";
 const { check, done } = makeCheck();
 const s = await launchPage({ device: "desktop" });
 const { page } = s;
 const sabotage = process.env.BERLIOZ_SABOTAGE;
 page.setDefaultTimeout(10_000);
+// Sur les données d'exemple, la page ne cherche pas le vrai service, qu'il soit là ou non.
+const cherche = [];
+page.on("request", (r) => /__berlioz|127\.0\.0\.1/.test(r.url()) && cherche.push(r.url()));
 const agent = (nom) => page.locator(`[data-agent="${nom}"]`);
 const texte = (selecteur) => page.locator(selecteur).innerText();
 const envoyer = () => page.locator('[data-creer] button[type="submit"]').click();
@@ -20,7 +24,7 @@ try {
   await page.addInitScript(() => {
     window.berliozDepart = { examen: (e) => ({ ...e, sessions: window.berliozSession ? [{ nom: "research", depuis: null }] : [] }) };
   });
-  await page.goto("http://localhost:1421/v2.html?exemple=persistants");
+  await page.goto(`${BASE}/v2.html?exemple=persistants`);
   await agent("personal").waitFor();
 
   const eteint = agent("personal");
@@ -122,7 +126,8 @@ try {
   await page.mouse.wheel(0, 5000);
   await page.waitForTimeout(300);
   check(cache && (await visible(ouvrir)), "un dossier très chargé défile jusqu'à ses boutons");
-  check(s.consoleErrors.length === 0, "aucune erreur console");
+  check(cherche.length === 0, `le vrai service n'est pas cherché (${cherche.length} demande(s))`);
+  check(s.consoleErrors.length === 0, `aucune erreur console ${s.consoleErrors.join(" | ")}`);
 } finally {
   await s.close();
 }

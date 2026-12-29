@@ -65,7 +65,8 @@ export function useService(creer?: (adresse: string) => Prise) {
   const client = useMemo(
     () =>
       new ClientService({
-        adresse: adresseService,
+        // Une prise fournie (données d'exemple) n'a pas d'adresse : on ne cherche pas le vrai service.
+        adresse: refCreer.current ? async () => "" : adresseService,
         creer: refCreer.current ?? ((a) => new WebSocket(a) as unknown as Prise),
         surEchec: () => void motifCoupure().then((motif) => setCoupure((c) => c && { ...c, motif })),
       }),
